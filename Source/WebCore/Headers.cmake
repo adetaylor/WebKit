@@ -1625,7 +1625,11 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/parser/HTMLInputStream.h
     html/parser/HTMLNameCache.h
     html/parser/HTMLParserIdioms.h
+    html/parser/HTMLParserOptions.h
     html/parser/HTMLParserScriptingFlagPolicy.h
+    html/parser/HTMLToken.h
+    html/parser/HTMLTokenizer.h
+    html/parser/InputStreamPreprocessor.h
 
     html/shadow/TextControlInnerElements.h
     html/shadow/TextPlaceholderElement.h
