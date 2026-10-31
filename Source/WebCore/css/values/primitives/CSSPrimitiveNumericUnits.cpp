@@ -40,7 +40,7 @@ ASCIILiteral unitString(AngleUnit angleUnit)
     case Turn:   return "turn"_s;
     }
 
-    WTF_UNREACHABLE();
+    RELEASE_ASSERT_NOT_REACHED();
 }
 
 ASCIILiteral unitString(LengthUnit lengthUnit)
@@ -100,7 +100,7 @@ ASCIILiteral unitString(LengthUnit lengthUnit)
     case Cqmax:     return "cqmax"_s;
     }
 
-    WTF_UNREACHABLE();
+    RELEASE_ASSERT_NOT_REACHED();
 
 }
 
@@ -113,7 +113,7 @@ ASCIILiteral unitString(TimeUnit timeUnit)
     case Ms:   return "ms"_s;
     }
 
-    WTF_UNREACHABLE();
+    RELEASE_ASSERT_NOT_REACHED();
 }
 
 ASCIILiteral unitString(FrequencyUnit frequencyUnit)
@@ -125,7 +125,7 @@ ASCIILiteral unitString(FrequencyUnit frequencyUnit)
     case Khz:   return "khz"_s;;
     }
 
-    WTF_UNREACHABLE();
+    RELEASE_ASSERT_NOT_REACHED();
 }
 
 ASCIILiteral unitString(ResolutionUnit resolutionUnit)
@@ -139,7 +139,7 @@ ASCIILiteral unitString(ResolutionUnit resolutionUnit)
     case Dpcm:   return "dpcm"_s;
     }
 
-    WTF_UNREACHABLE();
+    RELEASE_ASSERT_NOT_REACHED();
 }
 
 // Ensure the angle units in `AngleUnit` and `AnglePercentageUnit` are all equal.
