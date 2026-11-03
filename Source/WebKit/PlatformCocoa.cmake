@@ -344,6 +344,8 @@ set(WebKit_SWIFT_INCLUDE_DIRECTORIES
     "${WEBKIT_DIR}/Platform/spi/ios"
     # WTF's Swift module, which shadows the wtf Clang module.
     "$<TARGET_PROPERTY:WTF,BINARY_DIR>"
+    # WebCore's Swift module, for the GPU process's Swift receiver of image buffer drawing.
+    "${CMAKE_BINARY_DIR}/Source/WebCore"
 )
 
 set(WebKit_FORWARDING_HEADERS_FILES
