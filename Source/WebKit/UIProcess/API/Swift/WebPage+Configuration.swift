@@ -196,6 +196,7 @@ extension WebPage {
         @diagnose(DeprecatedDeclaration, as: ignored, reason: "Intentionally exposes processPool SPI for testing")
         #endif
         @_spi(Testing)
+        @diagnose(DeprecatedDeclaration, as: warning)
         public var processPool: WKProcessPool? = nil
 
         #if WTF_PLATFORM_MAC
