@@ -55,8 +55,8 @@ class RenderTable : public RenderBlock {
     friend class Paint::TableHitTester;
     friend class Paint::TablePainter;
 public:
-    RenderTable(Type, Element&, UniqueRef<Style::ComputedStyle>&&);
-    RenderTable(Type, Document&, UniqueRef<Style::ComputedStyle>&&);
+    SWIFT_UNAVAILABLE_IN_SWIFT RenderTable(Type, Element&, UniqueRef<Style::ComputedStyle>&&);
+    SWIFT_UNAVAILABLE_IN_SWIFT RenderTable(Type, Document&, UniqueRef<Style::ComputedStyle>&&);
     virtual ~RenderTable();
 
     // Per CSS 3 writing-mode: "The first and second values of the 'border-spacing' property represent spacing between columns
