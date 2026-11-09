@@ -1,0 +1,21 @@
+# <commit on main> ours|not-ours <title>
+99bbbea193f8b8c1699447aed283374f14bf2f39 ours [Swift] Compile Swift as a whole module outside Debug
+9cce7a6a3ea0a8dad66efbed8ed7766806afdd4d ours [Swift] Optionally decode IPC arguments into Swift types
+47ae1e73b851358f27d08f935dfcd17573908332 ours Some C++ headers do not invalidate Swift generated header
+70e3ec24678d8a54da41a0ce7b993fcf5f36e1e6 not-ours Long running command buffers can hang the system
+816b473514197eca9fa7eee8f91246cc339f0779 ours [Swift] Build WTF Swift on all platforms that build Swift
+9970a34dc5a68e4cdc654589d6a209618fbca47e ours Don't include the NUL terminator when converting Swift.String to WTF.String (part two)
+f7abd36ec781de66a888a4372b7778cdcca82c4c ours [Swift] Import WTF's reference counting functions as unsafe
+620b099071f633111ef5b5b294859606ade2ea3a ours Don't include the NUL terminator when converting Swift.String to WTF.String
+a7f0ebb44157653b2fcb720556ce3c3ef1f8099a ours [Swift] Enable NonisolatedNonsendingByDefault
+e8f704815e94c772521069c5aa025098413ca16d ours [Swift] Cease to tie ASSERT_ENABLED and LOG_DISABLED
+bbfbc41dc9f79bcc0fec169c92d5691a90f7ea9d ours [Swift] WTF logging from Swift
+cb301771331894552dbb667cbc44b7bfa3452ca3 ours [Swift] Remove redundant compiler guards
+2fe794df22df380e19d7bf116a5a857cd4d7f1d1 ours [Swift] Enable Swift IPC testing on Windows and GTK
+8b079718a535153683a3faddb3e23f0842934260 ours Use WTF_NONNULL in IPC code
+325af7e46bd6cab772e0495eefab4e03922eef66 ours [macOS Touch] Port WKAppKitGestureController to Swift
+92bbbf9bbc5df7c413278202e97165f22a525784 ours Re-land [macOS Touch] Port WKAppKitGestureController to Swift
+a561dc1124809c2bb767b5f223b7f0e5cb6fcb71 ours WKIdentityDocumentPresentmentError.h defines a global in every includer
+9fbb8c48b5661305814541fae210e31414893c3d ours Move GPU process parameter and media configuration types out of GPUProcess/
+b4c79564f4a43dd03d2cf63ae35ca8201228e252 not-ours WebGPU: Move the C API implementation into its own directory and namespace
+bf1a923326c3bee69c7f6338570d9d539dd4883f not-ours [JSC] Add JavaScriptCore/RegularExpression.cpp to the TestWebKitAPI Xcode project

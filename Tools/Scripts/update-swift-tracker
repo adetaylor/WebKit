@@ -22,17 +22,27 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-# Records the proportion of WebKit's C-family and Swift code that is Swift, for
+# Records the proportion of WebKit's C-family code that has been retired, for
 # main and swift-experiments-main, in the weekly rows of a Quip tracking
 # spreadsheet.
 #
-#     update-swift-tracker [--dry-run]
+#     update-swift-tracker [--dry-run] [--no-fetch]
 #
 # --dry-run reads the spreadsheet and measures and prints the same figures, but
-# writes nothing to it and does not open it.
+# writes nothing to it and does not open it. --no-fetch measures the branches
+# as last fetched into refs/swift-progress/ instead of fetching them.
 #
-# Run it from a WebKit worktree with no uncommitted changes to tracked files; it
-# checks out historical commits and restores the original checkout when done.
+# The C-family code retired at a commit is the proportion of C-family code it
+# has removed relative to a hypothetical main without the commits that landed
+# work from swift-experiments-main, which update-swift-tracker-landed-commits
+# lists. That hypothetical branch has the C-family code of the commit's merge
+# base with main, plus whatever those commits had removed from main by then, so
+# work that has landed on main still counts as retired, for main too. The same
+# proportion is recorded for the code of each kind in CATEGORIES on
+# swift-experiments-main, and for the GPU process's code in
+# GPU_PROCESS_DIRECTORIES on both branches, counting only the files of that kind
+# in the commit, in the merge base and in the landed commits.
+#
 # Each row is the week that starts on its date. The row for the current week is
 # measured at the tip of each branch on every run, so that it ends up with the
 # week's last run. An earlier week keeps the commits recorded for it, or if they
@@ -43,15 +53,12 @@
 # recorded next to "Last run script revision"), so a rebased branch is still
 # measured at the commit originally chosen. Fetched branches and measured
 # commits are kept under refs/swift-progress/. It also prints the current
-# figures for the tip of each branch.
-#
-# For swift-experiments-main it also records the proportion that is Swift of
-# each kind of code in CATEGORIES, for comparison with the overall proportion,
-# and for both branches the proportion that is Swift of the GPU process's code
-# in GPU_PROCESS_DIRECTORIES.
+# figures for the tip of each branch, then the commits on main whose changes
+# resemble those of a commit of swift-experiments-main but which
+# update-swift-tracker-landed-commits does not list yet.
 #
 # Lines of code are counted by cloc in Source/, excluding vendored third-party
-# code, untracked files, blank lines and comments.
+# code, blank lines and comments, from git's objects rather than a checkout.
 #
 # Needs the URL of the spreadsheet, including the "#..." suffix that identifies
 # its table, in git config, and a Quip API token from
@@ -70,6 +77,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -85,11 +93,20 @@ KEYCHAIN_SERVICE = 'quip-api-token'
 DATE_HEADER = 'Date'
 FINGERPRINT_LABEL = 'Last run script revision'
 
-Branch = collections.namedtuple('Branch', ['name', 'repository', 'commit_header', 'percentage_header', 'gpu_process_header'])
+Branch = collections.namedtuple('Branch', ['name', 'repository', 'commit_header', 'retired_header', 'gpu_process_header'])
 BRANCHES = [
     Branch('main', 'git@github.com:WebKit/WebKit.git', 'git reference used for main', 'main', 'GPU process (main)'),
     Branch('swift-experiments-main', 'git@github.com:adetaylor/WebKit.git', 'git reference used for swift-experiments-main', 'swift-adoption', 'GPU process (swift-experiments-main)'),
 ]
+MAIN_BRANCH = 'main'
+
+# Commits on main, one per line as "<commit> ours|not-ours <title>": "ours" for those that landed work from
+# LANDED_FROM_BRANCH, "not-ours" for those this script suggested that did not.
+LANDED_COMMITS_PATH = os.path.join(os.path.dirname(SCRIPT_PATH), 'update-swift-tracker-landed-commits')
+LANDED_FROM_BRANCH = 'swift-experiments-main'
+# A commit on main is suggested if at least this proportion of its changed lines, and of those of a commit of
+# LANDED_FROM_BRANCH, are the same.
+SIMILARITY_THRESHOLD = 0.25
 
 # Kinds of code each covering a quarter to a third of the counted code. A directory ending in "/" counts
 # its whole subtree; one without counts only the files directly in it.
@@ -200,7 +217,6 @@ GPU_PROCESS_DIRECTORIES = [
 
 REF_NAMESPACE = 'refs/swift-progress'
 
-SWIFT_LANGUAGE = 'Swift'
 C_FAMILY_LANGUAGES = ['C', 'C++', 'C/C++ Header', 'Objective-C', 'Objective-C++']
 COUNTED_DIRECTORY = 'Source/'
 EXCLUDED_DIRECTORIES = (
@@ -213,7 +229,6 @@ EXCLUDED_DIRECTORIES = (
 Spreadsheet = collections.namedtuple('Spreadsheet', ['url', 'document_id', 'table_id'])
 Cell = collections.namedtuple('Cell', ['name', 'section_id', 'text', 'is_formula'])
 Row = collections.namedtuple('Row', ['date', 'cells'])
-Measurement = collections.namedtuple('Measurement', ['swift', 'c_family'])
 
 WEEK = datetime.timedelta(days=7)
 
@@ -221,6 +236,15 @@ WEEK = datetime.timedelta(days=7)
 def categories_of(branch):
     categories = CATEGORIES if branch.name == CATEGORIES_BRANCH else []
     return categories + [Category(branch.gpu_process_header, GPU_PROCESS_DIRECTORIES)]
+
+
+def measurements_of(branch):
+    """The whole of the counted code, then each category of the branch."""
+    return [Category(branch.retired_header, None)] + categories_of(branch)
+
+
+def label_of(branch, category):
+    return branch.name if category.directories is None else category.header
 
 
 def run(*command, capture=True, check=True):
@@ -367,13 +391,13 @@ class Sheet:
         self.fingerprint_cell = header[fingerprint_label_column + 1]
 
         date_column = column(DATE_HEADER)
-        self.columns = {branch.name: (column(branch.commit_header), column(branch.percentage_header)) for branch in BRANCHES}
-        self.category_columns = {branch.name: [column(category.header) for category in categories_of(branch)] for branch in BRANCHES}
-        all_category_columns = [index for indices in self.category_columns.values() for index in indices]
+        self.commit_columns = {branch.name: column(branch.commit_header) for branch in BRANCHES}
+        self.retired_columns = {branch.name: [column(category.header) for category in measurements_of(branch)] for branch in BRANCHES}
+        all_columns = list(self.commit_columns.values()) + [index for indices in self.retired_columns.values() for index in indices]
         self.rows = []
         for row in parser.rows[1:]:
             cells = cells_of(row)
-            if len(cells) <= max(date_column, *all_category_columns, *(index for pair in self.columns.values() for index in pair)):
+            if len(cells) <= max(date_column, *all_columns):
                 continue
             date_cell = cells[date_column]
             if not date_cell.text:
@@ -386,46 +410,40 @@ class Sheet:
 
         self.writable_section_ids = {self.fingerprint_cell.section_id}
         for row in self.rows:
-            for pair in self.columns.values():
-                self.writable_section_ids.update(row.cells[index].section_id for index in pair)
-            self.writable_section_ids.update(row.cells[index].section_id for index in all_category_columns)
+            self.writable_section_ids.update(row.cells[index].section_id for index in all_columns)
         if None in self.writable_section_ids:
             sys.exit('Some spreadsheet cells have no section ID')
 
     def cells(self, row, branch):
-        commit_column, percentage_column = self.columns[branch.name]
-        category_cells = [row.cells[index] for index in self.category_columns[branch.name]]
-        return row.cells[commit_column], row.cells[percentage_column], category_cells
-
-
-def check_worktree_is_clean():
-    if git('status', '--porcelain', '--untracked-files=no'):
-        sys.exit('This worktree has uncommitted changes to tracked files; commit or stash them first.')
+        """The cell of the branch's commit, and those of its measurements_of()."""
+        return row.cells[self.commit_columns[branch.name]], [row.cells[index] for index in self.retired_columns[branch.name]]
 
 
 def fetch_branches():
     for branch in BRANCHES:
         print(f'Fetching {branch.name} from {branch.repository}')
-        git('fetch', '--no-tags', branch.repository, f'+refs/heads/{branch.name}:{tracking_ref(branch)}', capture=False)
+        git('fetch', '--no-tags', branch.repository, f'+refs/heads/{branch.name}:{tracking_ref(branch.name)}', capture=False)
 
 
-def tracking_ref(branch):
-    return f'{REF_NAMESPACE}/{branch.name}'
+def tracking_ref(branch_name):
+    return f'{REF_NAMESPACE}/{branch_name}'
 
 
 def commit_before(branch, date):
     end_of_previous_day = datetime.datetime.combine(date, datetime.time(), datetime.timezone.utc) - datetime.timedelta(seconds=1)
-    return git('rev-list', '-1', '--first-parent', f'--before={end_of_previous_day.isoformat()}', tracking_ref(branch)) or None
+    return git('rev-list', '-1', '--first-parent', f'--before={end_of_previous_day.isoformat()}', tracking_ref(branch.name)) or None
 
 
-def ensure_commit_is_available(branch, commit):
+def ensure_commit_is_available(branch, commit, fetch):
     if subprocess.run(['git', 'cat-file', '-e', f'{commit}^{{commit}}'], stderr=subprocess.DEVNULL).returncode:
+        if not fetch:
+            sys.exit(f'Recorded commit {commit} of {branch.name} is not in this repository, and --no-fetch was given')
         print(f'Fetching recorded commit {commit} from {branch.repository}')
         git('fetch', '--no-tags', branch.repository, commit, capture=False)
 
 
 def counted_extensions():
-    languages = set(C_FAMILY_LANGUAGES + [SWIFT_LANGUAGE])
+    languages = set(C_FAMILY_LANGUAGES)
     extensions = set()
     for line in run('cloc', '--show-ext').splitlines():
         extension, separator, language = line.partition('->')
@@ -435,41 +453,243 @@ def counted_extensions():
     return extensions
 
 
-def measure(commit, extensions):
-    git('checkout', '--quiet', '--detach', commit)
-    files = []
-    for path in git('ls-files', '-z', '--', COUNTED_DIRECTORY).split('\0'):
-        extension = os.path.splitext(path)[1][1:]
-        if (extension in extensions or extension.lower() in extensions) and not path.startswith(EXCLUDED_DIRECTORIES):
-            files.append(path)
+def is_counted(path, extensions):
+    extension = os.path.splitext(path)[1][1:]
+    return (extension in extensions or extension.lower() in extensions) and path.startswith(COUNTED_DIRECTORY) and not path.startswith(EXCLUDED_DIRECTORIES)
+
+
+def cloc_by_file(paths):
     with tempfile.NamedTemporaryFile('w', suffix='.txt') as list_file:
-        list_file.write('\n'.join(files) + '\n')
+        list_file.write('\n'.join(paths) + '\n')
         list_file.flush()
-        counts = json.loads(run('cloc', '--quiet', '--json', '--by-file', '--timeout=0', f'--include-lang={",".join(C_FAMILY_LANGUAGES + [SWIFT_LANGUAGE])}', f'--list-file={list_file.name}'))
-    return {path: Measurement(swift=entry['code'], c_family=0) if entry['language'] == SWIFT_LANGUAGE else Measurement(swift=0, c_family=entry['code'])
-            for path, entry in counts.items() if path not in ('header', 'SUM')}
+        output = run('cloc', '--quiet', '--json', '--by-file', '--timeout=0', f'--include-lang={",".join(C_FAMILY_LANGUAGES)}', f'--list-file={list_file.name}')
+    return {path: entry for path, entry in (json.loads(output) if output else {}).items() if path not in ('header', 'SUM')}
+
+
+class BlobCounter:
+    """Counts the C-family code of commits from git's objects, without checking them out, running cloc once on each
+    distinct file content. Each of scopes is None for the whole of the counted code, or a list of directories as in
+    CATEGORIES."""
+
+    def __init__(self, extensions, directory, scopes):
+        self.extensions = extensions
+        self.directory = directory
+        self.scopes = list(dict.fromkeys(None if scope is None else tuple(scope) for scope in scopes))
+        self.counts = {}
+        self.scopes_of_directory = {}
+        self.totals = {}
+
+    def c_family(self, commit, directories=None):
+        if commit not in self.totals:
+            self.totals[commit] = self.measure(commit)
+        return self.totals[commit][self.scopes.index(None if directories is None else tuple(directories))]
+
+    def measure(self, commit):
+        paths = {}
+        for entry in git('ls-tree', '-r', '-z', '--full-tree', commit, '--', COUNTED_DIRECTORY).split('\0'):
+            metadata, _, path = entry.partition('\t')
+            mode, kind, blob = metadata.split() if metadata else (None, None, None)
+            if kind == 'blob' and mode != '120000' and is_counted(path, self.extensions):
+                paths.setdefault(path, blob)
+        new_blobs = {}
+        for path, blob in paths.items():
+            if blob not in self.counts:
+                new_blobs.setdefault(blob, path)
+        self.count(new_blobs)
+        # Like cloc, count identical files once.
+        blobs = [set() for _ in self.scopes]
+        for path, blob in paths.items():
+            for index, in_scope in enumerate(self.scopes_of(os.path.dirname(path))):
+                if in_scope:
+                    blobs[index].add(blob)
+        return [sum(self.counts[blob] for blob in scope_blobs) for scope_blobs in blobs]
+
+    def scopes_of(self, directory):
+        if directory not in self.scopes_of_directory:
+            self.scopes_of_directory[directory] = [scope is None or in_directories(f'{directory}/-', scope) for scope in self.scopes]
+        return self.scopes_of_directory[directory]
+
+    def count(self, paths):
+        # Each round writes each path once, so that two contents of one file are counted separately.
+        while paths:
+            batch, written = {}, set()
+            for blob, path in paths.items():
+                if path not in written:
+                    batch[blob] = path
+                    written.add(path)
+            self.count_batch(batch)
+            paths = {blob: path for blob, path in paths.items() if blob not in batch}
+
+    def count_batch(self, paths):
+        process = subprocess.Popen(['git', 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+        def request():
+            process.stdin.write(''.join(f'{blob}\n' for blob in paths).encode())
+            process.stdin.close()
+
+        writer = threading.Thread(target=request)
+        writer.start()
+        blobs = {}
+        for blob, path in paths.items():
+            size = int(process.stdout.readline().split()[2])
+            destination = os.path.join(self.directory, path)
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            with open(destination, 'wb') as file:
+                file.write(process.stdout.read(size))
+            process.stdout.read(1)
+            blobs[destination] = blob
+        writer.join()
+        process.wait()
+        counts = cloc_by_file(blobs)
+        for destination, blob in blobs.items():
+            entry = counts.get(destination)
+            self.counts[blob] = entry['code'] if entry and entry['language'] in C_FAMILY_LANGUAGES else 0
+
+
+def landed_commits():
+    ours, not_ours = set(), set()
+    if not os.path.exists(LANDED_COMMITS_PATH):
+        return ours, not_ours
+    with open(LANDED_COMMITS_PATH) as file:
+        for number, line in enumerate(file, 1):
+            fields = line.split(maxsplit=2)
+            if not fields or fields[0].startswith('#'):
+                continue
+            if len(fields) < 2 or not re.fullmatch('[0-9a-f]{40}', fields[0]) or fields[1] not in ('ours', 'not-ours'):
+                sys.exit(f'{LANDED_COMMITS_PATH}:{number} should be "<full commit hash> ours|not-ours <title>"')
+            (ours if fields[1] == 'ours' else not_ours).add(fields[0])
+    return ours, not_ours
+
+
+def reverts_of(commits):
+    """Returns the commits on main that revert any of commits, or revert those reverts."""
+    names = {}
+
+    def add_names(commit, message):
+        names[commit[:12]] = commit
+        identifier = re.search(r'https://commits\.webkit\.org/(\d+@main)', message)
+        if identifier:
+            names[identifier.group(1)] = commit
+
+    for commit in commits:
+        add_names(commit, git('log', '-1', '--format=%B', commit))
+    if not names:
+        return set()
+    oldest = min(int(git('log', '-1', '--format=%ct', commit)) for commit in commits)
+    since = datetime.datetime.fromtimestamp(oldest, datetime.timezone.utc).isoformat()
+    fields = git('log', '-i', '--grep=revert', f'--since={since}', '--reverse', '--format=%H%x00%B%x00', tracking_ref(MAIN_BRANCH)).split('\0')
+    reverts = set()
+    for commit, message in zip(fields[0::2], fields[1::2]):
+        commit = commit.strip()
+        if commit not in commits and any(name in message for name in names):
+            reverts.add(commit)
+            add_names(commit, message)
+    return reverts
+
+
+def is_ancestor(ancestor, descendant):
+    return not subprocess.run(['git', 'merge-base', '--is-ancestor', ancestor, descendant]).returncode
+
+
+class Retirement:
+    """The proportion of C-family code retired: removed relative to main without the commits that landed work from
+    LANDED_FROM_BRANCH."""
+
+    def __init__(self, counter, landed):
+        self.counter = counter
+        self.landed = sorted(landed, key=lambda commit: int(git('log', '-1', '--format=%ct', commit)))
+        self.bases = {}
+        self.landed_in = {}
+        for commit in self.landed:
+            print(f'Landed {commit[:12]} changed C-family code by {self.change(commit, None):+} lines: {git("log", "-1", "--format=%s", commit)}')
+
+    def change(self, commit, directories):
+        return self.counter.c_family(commit, directories) - self.counter.c_family(f'{commit}^', directories)
+
+    def retired(self, commit, directories, label):
+        if commit not in self.bases:
+            self.bases[commit] = git('merge-base', commit, tracking_ref(MAIN_BRANCH))
+        base = self.bases[commit]
+        if base not in self.landed_in:
+            self.landed_in[base] = [landed for landed in self.landed if is_ancestor(landed, base)]
+        hypothetical = self.counter.c_family(base, directories) - sum(self.change(landed, directories) for landed in self.landed_in[base])
+        remaining = self.counter.c_family(commit, directories)
+        result = (hypothetical - remaining) / hypothetical
+        print(f'{label}: ({hypothetical} C-family at {base[:12]} without landed work - {remaining} C-family) / {hypothetical} = {result:.4%} retired')
+        return result
+
+
+def changed_lines(*log_arguments):
+    output = subprocess.run(['git', 'log', '-p', '-U0', '--no-merges', '--no-renames', '--format=%x00%H %s', *log_arguments, '--', 'Source', 'Tools'],
+                            stdout=subprocess.PIPE, text=True, errors='replace', check=True).stdout
+    commits = {}
+    lines = path = None
+    in_file_header = False
+    for line in output.splitlines():
+        if line.startswith('\0'):
+            commit, _, title = line[1:].partition(' ')
+            lines = set()
+            commits[commit] = (title, lines)
+        elif line.startswith('diff --git '):
+            in_file_header = True
+        elif line.startswith('@@'):
+            in_file_header = False
+        elif in_file_header:
+            if line.startswith(('--- a/', '+++ b/')):
+                path = line[6:]
+        elif lines is not None and line[:1] in ('+', '-') and len(line[1:].strip()) > 3:
+            lines.add((path, line[0], line[1:].strip()))
+    return commits
+
+
+def remember_landed_from_branch_tip():
+    tip = git('rev-parse', tracking_ref(LANDED_FROM_BRANCH))
+    git('update-ref', f'{REF_NAMESPACE}/seen/{LANDED_FROM_BRANCH}/{tip}', tip)
+
+
+def suggest_landed_commits(since, known):
+    print(f'Looking for commits on {MAIN_BRANCH} since {since} that resemble commits of {LANDED_FROM_BRANCH}')
+    tips = git('for-each-ref', '--format=%(objectname)', tracking_ref(LANDED_FROM_BRANCH), f'{REF_NAMESPACE}/measured/{LANDED_FROM_BRANCH}', f'{REF_NAMESPACE}/seen/{LANDED_FROM_BRANCH}').split()
+    if git('rev-parse', '--verify', '--quiet', f'refs/heads/{LANDED_FROM_BRANCH}', check=False):
+        tips += git('reflog', '--format=%H', f'refs/heads/{LANDED_FROM_BRANCH}').split()
+    branch_commits = changed_lines(*sorted(set(tips)), '--not', tracking_ref(MAIN_BRANCH))
+    index = collections.defaultdict(set)
+    for commit, (title, lines) in branch_commits.items():
+        for line in lines:
+            index[line].add(commit)
+
+    suggestions = []
+    for commit, (title, lines) in changed_lines(f'--since={since.isoformat()}', tracking_ref(MAIN_BRANCH)).items():
+        if commit in known or not lines:
+            continue
+        shared = collections.Counter(match for line in lines for match in index.get(line, ()))
+        similarities = {match: min(count / len(lines), count / len(branch_commits[match][1])) for match, count in shared.items()}
+        match = max(similarities, key=similarities.get, default=None)
+        if match and similarities[match] >= SIMILARITY_THRESHOLD:
+            suggestions.append(f'    {commit} ours {title}\n        ({similarities[match]:.0%} similar to {match[:12]} {branch_commits[match][0]})')
+    if suggestions:
+        print(f'These commits on {MAIN_BRANCH} may have landed work from {LANDED_FROM_BRANCH}. Add each to {LANDED_COMMITS_PATH} as "ours" or "not-ours":')
+        print('\n'.join(suggestions))
 
 
 def in_directories(path, directories):
     return any(path.startswith(directory) if directory.endswith('/') else os.path.dirname(path) == directory for directory in directories)
 
 
-def total(files, directories=None):
-    selected = [measurement for path, measurement in files.items() if directories is None or in_directories(path, directories)]
-    return Measurement(swift=sum(m.swift for m in selected), c_family=sum(m.c_family for m in selected))
-
-
 def main():
-    parser = argparse.ArgumentParser(description='Record the Swift share of WebKit in the Quip tracking spreadsheet.')
+    parser = argparse.ArgumentParser(description='Record the proportion of WebKit\'s C-family code retired in the Quip tracking spreadsheet.')
     parser.add_argument('--dry-run', action='store_true', help='measure and print the figures, but write nothing to the spreadsheet')
-    dry_run = parser.parse_args().dry_run
+    parser.add_argument('--no-fetch', action='store_true', help=f'measure the branches as last fetched into {REF_NAMESPACE}/, without fetching them')
+    arguments = parser.parse_args()
+    dry_run, fetch = arguments.dry_run, not arguments.no_fetch
     sys.stdout.reconfigure(line_buffering=True)
     os.chdir(git('rev-parse', '--show-toplevel'))
     current_fingerprint = fingerprint()
     spreadsheet = configured_spreadsheet()
     quip = Quip(quip_token(), spreadsheet)
-    check_worktree_is_clean()
-    fetch_branches()
+    if fetch:
+        fetch_branches()
+    remember_landed_from_branch_tip()
 
     sheet = Sheet(quip.document_html(), spreadsheet)
     remeasure_everything = sheet.fingerprint_cell.text != current_fingerprint
@@ -483,9 +703,9 @@ def main():
             continue
         is_current_week = today < row.date + WEEK
         for branch in BRANCHES:
-            commit_cell, percentage_cell, category_cells = sheet.cells(row, branch)
-            if is_current_week or remeasure_everything or not all(cell.text for cell in [commit_cell, percentage_cell, *category_cells]):
-                jobs.append((row, branch, commit_cell, percentage_cell, category_cells, is_current_week))
+            commit_cell, retired_cells = sheet.cells(row, branch)
+            if is_current_week or remeasure_everything or not all(cell.text for cell in [commit_cell, *retired_cells]):
+                jobs.append((row, branch, commit_cell, retired_cells, is_current_week))
 
     def write(cell, value):
         if cell.section_id not in sheet.writable_section_ids:
@@ -496,53 +716,39 @@ def main():
         print(f'    {cell.name} = {value}')
         quip.replace_cell(cell, value)
 
-    original_checkout = git('symbolic-ref', '--quiet', '--short', 'HEAD', check=False) or git('rev-parse', 'HEAD')
-    extensions = counted_extensions()
-    measurements = {}
+    ours, not_ours = landed_commits()
+    landed = ours | reverts_of(ours)
+    scopes = [category.directories for branch in BRANCHES for category in measurements_of(branch)]
+    with tempfile.TemporaryDirectory() as blob_directory:
+        retirement = Retirement(BlobCounter(counted_extensions(), blob_directory, scopes), landed)
 
-    def files_at(commit, label):
-        if commit not in measurements:
-            print(f'{label}: measuring {commit}')
-            measurements[commit] = measure(commit, extensions)
-        return measurements[commit]
-
-    def proportion(files, label, directories=None):
-        measurement = total(files, directories)
-        result = measurement.swift / (measurement.swift + measurement.c_family)
-        print(f'{label}: {measurement.swift} Swift / ({measurement.swift} Swift + {measurement.c_family} C-family) = {result:.4%}')
-        return result
-
-    try:
-        for row, branch, commit_cell, percentage_cell, category_cells, is_current_week in jobs:
+        for row, branch, commit_cell, retired_cells, is_current_week in jobs:
             if is_current_week:
-                commit = git('rev-parse', tracking_ref(branch))
+                commit = git('rev-parse', tracking_ref(branch.name))
             elif commit_cell.text:
                 commit = commit_cell.text
                 if not re.fullmatch('[0-9a-f]{40}', commit):
                     sys.exit(f'{commit_cell.name} should contain a full commit hash but contains "{commit}"')
-                ensure_commit_is_available(branch, commit)
+                ensure_commit_is_available(branch, commit, fetch)
             else:
                 commit = commit_before(branch, row.date + WEEK)
                 if not commit:
                     print(f'{row.date} {branch.name}: no commit found before the end of the week; skipping')
                     continue
             git('update-ref', f'{REF_NAMESPACE}/measured/{branch.name}/{row.date}', commit)
-            files = files_at(commit, f'{row.date} {branch.name}')
-            row_proportion = proportion(files, f'{row.date} {branch.name}')
+            print(f'{row.date} {branch.name}: measuring {commit}')
             if commit_cell.text != commit:
                 write(commit_cell, commit)
-            write(percentage_cell, f'{row_proportion:.2%}')
-            for category, category_cell in zip(categories_of(branch), category_cells):
-                write(category_cell, f'{proportion(files, f"{row.date} {category.header}", category.directories):.2%}')
+            for category, cell in zip(measurements_of(branch), retired_cells):
+                write(cell, f'{retirement.retired(commit, category.directories, f"{row.date} {label_of(branch, category)}"):.2%}')
 
         for branch in BRANCHES:
-            files = files_at(git('rev-parse', tracking_ref(branch)), f'Now {branch.name}')
-            proportion(files, f'Now {branch.name}')
-            for category in categories_of(branch):
-                proportion(files, f'Now {category.header}', category.directories)
-    finally:
-        git('checkout', '--quiet', original_checkout)
+            tip = git('rev-parse', tracking_ref(branch.name))
+            for category in measurements_of(branch):
+                retirement.retired(tip, category.directories, f'Now {label_of(branch, category)}')
 
+    if sheet.rows:
+        suggest_landed_commits(sheet.rows[0].date, ours | not_ours | landed)
     if remeasure_everything:
         write(sheet.fingerprint_cell, current_fingerprint)
     if not jobs:
