@@ -77,6 +77,7 @@ public:
     Element* URLElement() const LIFETIME_BOUND { return m_innerURLElement.get(); }
 
     void setScrollbar(RefPtr<Scrollbar>&&);
+    void setScrollbarForSwift(Scrollbar*);
     Scrollbar* scrollbar() const LIFETIME_BOUND { return m_scrollbar.get(); }
 
     bool isOverWidget() const { return m_isOverWidget; }
