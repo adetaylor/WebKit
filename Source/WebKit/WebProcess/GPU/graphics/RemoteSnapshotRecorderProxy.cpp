@@ -28,10 +28,15 @@
 
 #if ENABLE(GPU_PROCESS)
 
-#include "RemoteSnapshotRecorderMessages.h"
 #include <WebCore/NativeImage.h>
 #include <WebCore/SharedBuffer.h>
 #include <wtf/TZoneMallocInlines.h>
+
+#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+#include "RemoteCGRendererMessages.h"
+#else
+#include "RemoteSnapshotRecorderMessages.h"
+#endif
 
 namespace WebKit {
 using namespace WebCore;
@@ -50,7 +55,11 @@ void RemoteSnapshotRecorderProxy::drawSnapshotFrame(FrameIdentifier frameIdentif
 {
     sendPendingDrawsIfNecessary();
     appendStateChangeItemIfNecessary();
+#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+    send(Messages::RemoteCGRenderer::DrawSnapshotFrame(frameIdentifier));
+#else
     send(Messages::RemoteSnapshotRecorder::DrawSnapshotFrame(frameIdentifier));
+#endif
 }
 
 void RemoteSnapshotRecorderProxy::drawPDFPage(RenderingResourceIdentifier documentIdentifier, RefPtr<SharedBuffer>&& data, unsigned pageIndex, const FloatRect& pageRect, RefPtr<NativeImage>&& fallbackImage)
@@ -60,7 +69,11 @@ void RemoteSnapshotRecorderProxy::drawPDFPage(RenderingResourceIdentifier docume
     std::optional<RenderingResourceIdentifier> fallbackImageIdentifier;
     if (fallbackImage && recordResourceUse(*fallbackImage))
         fallbackImageIdentifier = fallbackImage->renderingResourceIdentifier();
+#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+    send(Messages::RemoteCGRenderer::DrawPDFPage(documentIdentifier, WTF::move(data), pageIndex, pageRect, fallbackImageIdentifier));
+#else
     send(Messages::RemoteSnapshotRecorder::DrawPDFPage(documentIdentifier, WTF::move(data), pageIndex, pageRect, fallbackImageIdentifier));
+#endif
 }
 
 }
