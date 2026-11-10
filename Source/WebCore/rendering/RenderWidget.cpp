@@ -330,7 +330,7 @@ void RenderWidget::paintContents(PaintInfo& paintInfo, const LayoutPoint& paintO
         paintRect.move(-widgetPaintOffset.width(), -widgetPaintOffset.height());
     }
 
-    CheckedPtr regionContext = paintInfo.regionContext;
+    CheckedPtr regionContext = paintInfo.regionContext();
     if (regionContext) {
         AffineTransform transform;
         transform.translate(snappedPaintOffset);
