@@ -22,7 +22,7 @@
 
 #if ENABLE(GPU_PROCESS)
 
-[AdditionalEncoder=StreamConnectionEncoder] struct WebKit::WebGPU::BindGroupEntry {
+[AdditionalEncoder=StreamConnectionEncoder, Swift] struct WebKit::WebGPU::BindGroupEntry {
     uint32_t binding
     Variant<WebKit::WebGPUSamplerIdentifier, WebKit::WebGPUTextureIdentifier, WebKit::WebGPUTextureViewIdentifier, WebKit::WebGPU::BufferBinding, WebKit::WebGPUExternalTextureIdentifier> resource
 }

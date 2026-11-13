@@ -26,12 +26,13 @@
 #include "config.h"
 #include "RemoteQueueProxy.h"
 
-#if ENABLE(GPU_PROCESS)
+#if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
 #include "RemoteBufferProxy.h"
 #include "RemoteQueueMessages.h"
 #include "WebGPUDescriptorSerializers.h"
 #include "WebGPUProxyIdentifiers.h"
+#include "WebGPUImageCopyExternalImage.h"
 #include "WebProcess.h"
 #include <WebCore/NativeImage.h>
 #include <WebCore/WebCodecsVideoFrame.h>
@@ -109,7 +110,7 @@ void RemoteQueueProxy::writeTexture(const ::WebGPU::TexelCopyTextureInfo& destin
         });
         UNUSED_VARIABLE(sendResult);
     } else {
-        auto sendResult = send(Messages::RemoteQueue::WriteTextureWithCopy(*convertedDestination, Vector(data), dataLayout, writeSize));
+        auto sendResult = send(Messages::RemoteQueue::WriteTextureWithCopy(*convertedDestination, data, dataLayout, writeSize));
         UNUSED_VARIABLE(sendResult);
     }
 }
@@ -193,7 +194,7 @@ void RemoteQueueProxy::copyExternalImageFromVideoFrameToTexture(
     // Sent asynchronously, unlike the ImageBuffer copy above: the frame either travels with the
     // message or is named by a media player the GPU process resolves for itself, so there is no
     // identifier on another stream whose lifetime this call has to hold open.
-    auto sendResult = send(Messages::RemoteQueue::CopyExternalImageFromVideoFrameToTexture(WTF::move(*convertedSource), *convertedDestination, copySize));
+    auto sendResult = send(Messages::RemoteQueue::CopyExternalImageFromVideoFrameToTexture(convertedSource->origin, convertedSource->flipY, convertedSource->mediaIdentifier, convertedSource->sourceSize, WTF::move(convertedSource->sharedFrame), *convertedDestination, copySize));
     UNUSED_VARIABLE(sendResult);
 }
 #endif
@@ -225,4 +226,4 @@ RefPtr<WebCore::NativeImage> RemoteQueueProxy::getNativeImage(WebCore::VideoFram
 
 } // namespace WebKit::WebGPU
 
-#endif // ENABLE(GPU_PROCESS)
+#endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

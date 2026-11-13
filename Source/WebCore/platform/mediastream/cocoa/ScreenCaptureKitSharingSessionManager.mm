@@ -28,138 +28,27 @@
 
 #if HAVE(SCREEN_CAPTURE_KIT)
 
-#import "CaptureDevice.h"
-#import "Logging.h"
+#import "DisplayCaptureSourceHandle.h"
 #import "MockRealtimeMediaSourceCenter.h"
-#import "PlatformMediaSessionManager.h"
-#import "ScreenCaptureKitCaptureSource.h"
-#import <ScreenCaptureKit/SCContentSharingPicker.h>
-#import <wtf/cocoa/Entitlements.h>
-
-#import <pal/mac/ScreenCaptureKitSoftLink.h>
-
-@interface WebDisplayMediaPromptHelper : NSObject <SCContentSharingPickerObserver> {
-    WeakPtr<WebCore::ScreenCaptureKitSharingSessionManager> _callback;
-    BOOL _observingPicker;
-}
-
-- (instancetype)initWithCallback:(WebCore::ScreenCaptureKitSharingSessionManager*)callback;
-- (void)disconnect;
-- (void)startObservingPicker:(SCContentSharingPicker *)session;
-- (void)stopObservingPicker:(SCContentSharingPicker *)session;
-- (void)contentSharingPicker:(SCContentSharingPicker *)picker didUpdateWithFilter:(SCContentFilter *)filter forStream:(SCStream *)stream;
-- (void)contentSharingPicker:(SCContentSharingPicker *)picker didCancelForStream:(SCStream *)stream;
-- (void)contentSharingPickerStartDidFailWithError:(NSError *)error;
-@end
-
-@implementation WebDisplayMediaPromptHelper
-- (instancetype)initWithCallback:(WebCore::ScreenCaptureKitSharingSessionManager*)callback
-{
-    self = [super init];
-    if (self) {
-        _callback = WeakPtr { callback };
-        _observingPicker = NO;
-    }
-
-    return self;
-}
-
-- (void)disconnect
-{
-    _callback = nullptr;
-}
-
-- (void)contentSharingPicker:(SCContentSharingPicker *)picker didCancelForStream:(SCStream *)stream
-{
-    UNUSED_PARAM(picker);
-    RunLoop::mainSingleton().dispatch([self, protectedSelf = RetainPtr { self }]() mutable {
-        if (RefPtr callback = _callback.get())
-            callback->cancelPicking();
-    });
-}
-
-- (void)contentSharingPickerStartDidFailWithError:(NSError *)error
-{
-    RunLoop::mainSingleton().dispatch([self, protectedSelf = RetainPtr { self }, error = RetainPtr { error }]() mutable {
-        if (RefPtr callback = _callback.get())
-            callback->contentSharingPickerFailedWithError(error.get());
-    });
-}
-
-- (void)contentSharingPicker:(SCContentSharingPicker *)picker didUpdateWithFilter:(SCContentFilter *)filter forStream:(SCStream *)stream {
-    UNUSED_PARAM(picker);
-    RunLoop::mainSingleton().dispatch([self, protectedSelf = RetainPtr { self }, filter = RetainPtr { filter }, stream = RetainPtr { stream }]() mutable {
-        if (RefPtr callback = _callback.get())
-            callback->contentSharingPickerUpdatedFilterForStream(filter.get(), stream.get());
-    });
-}
-
-- (void)startObservingPicker:(SCContentSharingPicker *)picker
-{
-    if (_observingPicker)
-        return;
-
-    [picker setActive:YES];
-
-    _observingPicker = YES;
-    [picker addObserver:self];
-}
-
-- (void)stopObservingPicker:(SCContentSharingPicker *)picker
-{
-    if (!_observingPicker)
-        return;
-
-    [picker setActive:NO];
-
-    _observingPicker = NO;
-    [picker removeObserver:self];
-}
-
-@end
-
-@interface SCContentSharingPickerConfiguration (WK_SCContentSharingPickerConfiguration)
-@property (nonatomic, assign) BOOL showsMicrophoneControl;
-@end
+#import <wtf/MainThread.h>
+#import <wtf/NeverDestroyed.h>
 
 namespace WebCore {
 
 bool ScreenCaptureKitSharingSessionManager::isAvailable()
 {
-    return PAL::getSCContentSharingPickerClassSingleton();
+    return ScreenCaptureKitSharingSession::isPickerAvailable();
 }
 
 ScreenCaptureKitSharingSessionManager& ScreenCaptureKitSharingSessionManager::singleton()
 {
     ASSERT(isMainThread());
-    static NeverDestroyed<Ref<ScreenCaptureKitSharingSessionManager>> manager = adoptRef(*new ScreenCaptureKitSharingSessionManager);
-    return manager.get().get();
+    static NeverDestroyed<ScreenCaptureKitSharingSessionManager> manager;
+    return manager.get();
 }
 
-ScreenCaptureKitSharingSessionManager::ScreenCaptureKitSharingSessionManager()
+void ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia(DisplayCapturePromptType promptType, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler)
 {
-}
-
-ScreenCaptureKitSharingSessionManager::~ScreenCaptureKitSharingSessionManager()
-{
-    m_activeSources.clear();
-    cancelPicking();
-
-    if (m_promptHelper) {
-        [m_promptHelper disconnect];
-        m_promptHelper = nullptr;
-    }
-}
-
-void ScreenCaptureKitSharingSessionManager::cancelGetDisplayMediaPrompt()
-{
-    if (promptingInProgress())
-        cancelPicking();
-}
-
-void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t windowID, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler)
-{
-#if HAVE(WINDOW_CAPTURE)
     ASSERT(isMainThread());
 
     if (MockRealtimeMediaSourceCenter::mockRealtimeMediaSourceCenterEnabled()) {
@@ -168,369 +57,47 @@ void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t wind
     }
 
     ASSERT(isAvailable());
-    if (!isAvailable()) {
-        completionHandler(std::nullopt);
-        return;
-    }
-
-    ASSERT(!m_completionHandler);
-    if (m_completionHandler) {
-        RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::selectWindowForCapture with a pending completion handler");
-        cancelPicking();
-    }
-    RELEASE_LOG_INFO(WebRTC, "ScreenCaptureKitSharingSessionManager::selectWindowForCapture");
-
-    m_completionHandler = WTF::move(completionHandler);
-    ++m_requestCount;
-
-    auto lookupBlock = makeBlockPtr([weakThis = WeakPtr { *this }, windowID, requestCount = m_requestCount](SCShareableContent *content, NSError *error) mutable {
-        callOnMainThread([weakThis = WTF::move(weakThis), windowID, content = retainPtr(content), error = retainPtr(error), requestCount] {
-            RefPtr protectedThis = weakThis;
-            if (!protectedThis || protectedThis->m_requestCount != requestCount)
-                return;
-
-            protectedThis->completeDeviceSelection([&] -> RetainPtr<SCContentFilter> {
-                if (error || !content) {
-                    RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::selectWindowForCapture - SCShareableContent failed.");
-                    return nullptr;
-                }
-
-                RetainPtr<SCWindow> targetWindow;
-                for (SCWindow *window in [content windows]) {
-                    if ([window windowID] == windowID) {
-                        targetWindow = window;
-                        break;
-                    }
-                }
-
-                if (!targetWindow) {
-                    RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::selectWindowForCapture - window %u not found.", static_cast<unsigned>(windowID));
-                    return nullptr;
-                }
-
-                return adoptNS([PAL::allocSCContentFilterInstance() initWithDesktopIndependentWindow:targetWindow]);
-            }(), IsTab::Yes);
-        });
-    });
-
-    [PAL::getSCShareableContentClassSingleton() getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:NO completionHandler:lookupBlock.get()];
-
-    constexpr Seconds selectWatchdogInterval = 10_s;
-    m_watchdogTimer = makeUnique<RunLoop::Timer>(RunLoop::mainSingleton(), "ScreenCaptureKitSharingSessionManager::selectWindowForCapture Timer"_s, [weakThis = WeakPtr { *this }, interval = selectWatchdogInterval]() mutable {
-        RefPtr protectedThis = weakThis.get();
-        if (!protectedThis)
-            return;
-
-        RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::selectWindowForCapture nothing received after %f seconds, cancelling.", interval.value());
-
-        protectedThis->cancelPicking();
-    });
-    m_watchdogTimer->startOneShot(selectWatchdogInterval);
-#else
-    UNUSED_PARAM(windowID);
-    completionHandler(std::nullopt);
-#endif
-}
-
-void ScreenCaptureKitSharingSessionManager::cancelPicking()
-{
-    RELEASE_ASSERT(isMainThread());
-
-    m_watchdogTimer = nullptr;
-    ++m_requestCount;
-
-    if (m_activeSources.isEmpty()) {
-        RetainPtr picker = [PAL::getSCContentSharingPickerClassSingleton() sharedPicker];
-        [m_promptHelper stopObservingPicker:picker.get()];
-    }
-
-    if (!m_completionHandler)
-        return;
-
-    auto completionHandler = std::exchange(m_completionHandler, nullptr);
-    completionHandler(std::nullopt);
-}
-
-void ScreenCaptureKitSharingSessionManager::completeDeviceSelection(SCContentFilter* contentFilter, IsTab isTab)
-{
-    m_watchdogTimer = nullptr;
-
-    if (!contentFilter || !m_completionHandler) {
-        if (m_completionHandler)
-            m_completionHandler(std::nullopt);
-        return;
-    }
-
-    std::optional<CaptureDevice> device;
-
-#if HAVE(WINDOW_CAPTURE)
-    switch (contentFilter.style) {
-    case SCShareableContentStyleWindow: {
-        RetainPtr windows = retainPtr(contentFilter.includedWindows);
-        ASSERT([windows count] == 1);
-        if (![windows count])
-            return;
-
-        RetainPtr window = retainPtr(windows.get()[0]);
-        auto deviceType = isTab == IsTab::Yes ? CaptureDevice::DeviceType::BrowserTab : CaptureDevice::DeviceType::Window;
-        device = CaptureDevice(String::number([window windowID]), deviceType, [window title], emptyString(), true);
-        break;
-    }
-    case SCShareableContentStyleDisplay: {
-        RetainPtr displays = retainPtr(contentFilter.includedDisplays);
-        ASSERT([displays count] == 1);
-        if (![displays count])
-            return;
-
-        device = CaptureDevice(String::number(displays.get()[0].displayID), CaptureDevice::DeviceType::Screen, "Screen "_str, emptyString(), true);
-        break;
-    }
-    case SCShareableContentStyleNone:
-    case SCShareableContentStyleApplication:
-    default:
-        ASSERT_NOT_REACHED();
-        return;
-    }
-#else
-    UNUSED_PARAM(isTab);
-    device = CaptureDevice("1"_str, CaptureDevice::DeviceType::Screen, "Screen "_str, emptyString(), true);
-#endif
-
-    m_pendingContentSelection = { contentFilter, String { device->persistentId() }, device->type() };
-
-    auto completionHandler = std::exchange(m_completionHandler, nullptr);
-    completionHandler(device);
-}
-
-void ScreenCaptureKitSharingSessionManager::contentSharingPickerSelectedFilterForStream(SCContentFilter* contentFilter, SCStream*)
-{
-    RELEASE_ASSERT(isMainThread());
-    RELEASE_LOG(WebRTC, "ScreenCaptureKitSharingSessionManager::contentSharingPickerSelectedFilterForStream");
-
-    completeDeviceSelection(contentFilter);
-}
-
-void ScreenCaptureKitSharingSessionManager::contentSharingPickerUpdatedFilterForStream(SCContentFilter* contentFilter, SCStream* stream)
-{
-    RELEASE_ASSERT(isMainThread());
-    RELEASE_LOG(WebRTC, "ScreenCaptureKitSharingSessionManager::contentSharingPickerUpdatedFilterForStream");
-
-    auto index = m_activeSources.findIf([stream](auto activeSource) {
-        return activeSource && [stream isEqual:protect(activeSource->stream())];
-    });
-    if (index == notFound) {
-        if (stream) {
-            RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::contentFilterWasUpdated - unexpected stream!");
-            return;
-        }
-        completeDeviceSelection(contentFilter);
-        return;
-    }
-
-    RefPtr activeSource = m_activeSources[index];
-    if (!activeSource->observer()) {
-        RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::contentFilterWasUpdated - null session observer!");
-        m_activeSources.removeAt(index);
-        return;
-    }
-
-    activeSource->updateContentFilter(contentFilter);
-}
-
-void ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia(DisplayCapturePromptType promptType, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler)
-{
-    ASSERT(isAvailable());
     ASSERT(!m_completionHandler);
 
-    RELEASE_LOG(WebRTC, "ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia - %s", promptType == DisplayCapturePromptType::Window ? "Window" : "Screen");
-
-    if (!isAvailable()) {
-        completionHandler(std::nullopt);
-        return;
-    }
-
-    if (!m_promptHelper)
-        m_promptHelper = adoptNS([[WebDisplayMediaPromptHelper alloc] initWithCallback:this]);
-
     m_completionHandler = WTF::move(completionHandler);
-    ++m_requestCount;
-
-    bool showingPicker = promptWithSCContentSharingPicker(promptType);
-    if (!showingPicker) {
-        m_completionHandler(std::nullopt);
-        return;
-    }
-
-    constexpr Seconds userPromptWatchdogInterval = 60_s;
-    m_watchdogTimer = makeUnique<RunLoop::Timer>(RunLoop::mainSingleton(), "ScreenCaptureKitSharingSessionManager::PromptWatchdogTimer"_s, [weakThis = WeakPtr { *this }, interval = userPromptWatchdogInterval]() mutable {
-        RefPtr protectedThis = weakThis.get();
-        if (!protectedThis)
-            return;
-
-        RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia nothing picked after %f seconds, cancelling.", interval.value());
-
-        protectedThis->cancelPicking();
-    });
-    m_watchdogTimer->startOneShot(userPromptWatchdogInterval);
+    ScreenCaptureKitSharingSession::prompt(promptType);
 }
 
-bool ScreenCaptureKitSharingSessionManager::promptWithSCContentSharingPicker(DisplayCapturePromptType promptType)
-{
-    auto configuration = adoptNS([PAL::allocSCContentSharingPickerConfigurationInstance() init]);
-
-#if HAVE(WINDOW_CAPTURE)
-    SCShareableContentStyle shareableContentStyle = SCShareableContentStyleNone;
-    switch (promptType) {
-    case DisplayCapturePromptType::Window:
-        [configuration setAllowedPickerModes:SCContentSharingPickerModeSingleWindow];
-        shareableContentStyle = SCShareableContentStyleWindow;
-        break;
-    case DisplayCapturePromptType::Screen:
-        [configuration setAllowedPickerModes:SCContentSharingPickerModeSingleDisplay];
-        shareableContentStyle = SCShareableContentStyleDisplay;
-        break;
-    case DisplayCapturePromptType::UserChoose:
-        [configuration setAllowedPickerModes:SCContentSharingPickerModeSingleWindow | SCContentSharingPickerModeSingleDisplay];
-        shareableContentStyle = SCShareableContentStyleNone;
-        break;
-    }
-#else
-    UNUSED_PARAM(promptType);
-#endif
-
-    RetainPtr picker = [PAL::getSCContentSharingPickerClassSingleton() sharedPicker];
-    [m_promptHelper startObservingPicker:picker.get()];
-
-IGNORE_CLANG_WARNINGS_BEGIN("unguarded-availability-new")
-    if ([configuration respondsToSelector:@selector(setShowsMicrophoneControl:)])
-        [configuration setShowsMicrophoneControl:NO];
-IGNORE_CLANG_WARNINGS_END
-
-    [picker setDefaultConfiguration:configuration.get()];
-
-#if HAVE(WINDOW_CAPTURE)
-    [picker setMaximumStreamCount:@(std::numeric_limits<unsigned>::max())];
-    if (shareableContentStyle != SCShareableContentStyleNone)
-        [picker presentPickerUsingContentStyle:shareableContentStyle];
-    else
-#endif
-        [picker present];
-
-    return true;
-}
-
-bool ScreenCaptureKitSharingSessionManager::promptingInProgress() const
-{
-    return !!m_completionHandler;
-}
-
-void ScreenCaptureKitSharingSessionManager::contentSharingPickerFailedWithError(NSError* error)
+void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t windowID, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler)
 {
     ASSERT(isMainThread());
-
-    RELEASE_LOG_ERROR_IF(error, WebRTC, "ScreenCaptureKitSharingSessionManager::contentSharingPickerFailedWithError content sharing picker failed with error '%s'", [[error localizedDescription] UTF8String]);
-
-    cancelPicking();
-}
-
-void ScreenCaptureKitSharingSessionManager::captureSourceWasDestroyedWithoutSession()
-{
-    RELEASE_ASSERT(isMainThread());
-
-    if (!promptingInProgress() && !m_pendingContentSelection)
-        cancelPicking();
-}
-
-ScreenCaptureKitSelection ScreenCaptureKitSharingSessionManager::takeContentSelection(const CaptureDevice& device)
-{
-    RELEASE_ASSERT(isMainThread());
-
-    if (!m_pendingContentSelection || m_pendingContentSelection.deviceID() != device.persistentId() || m_pendingContentSelection.deviceType() != device.type()) {
-        RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::takeContentSelection - unknown capture device.");
-        return { };
-    }
-
-    return std::exchange(m_pendingContentSelection, { });
-}
-
-RefPtr<ScreenCaptureSessionSource> ScreenCaptureKitSharingSessionManager::createSessionSourceForDevice(WeakPtr<ScreenCaptureSessionSourceObserver> observer, SCContentFilter* contentFilter, SCStreamConfiguration* configuration, SCStreamDelegate* delegate)
-{
-    RELEASE_ASSERT(isMainThread());
-
-    RetainPtr<SCStream> stream = adoptNS([PAL::allocSCStreamInstance() initWithFilter:contentFilter configuration:configuration delegate:(id<SCStreamDelegate> _Nullable)delegate]);
-
-    if (!stream) {
-        RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::createSessionSourceForDevice - unable to create SCStream.");
-        return nullptr;
-    }
-
-    auto cleanupFunction = [weakThis = WeakPtr { *this }](ScreenCaptureSessionSource& source) mutable {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->cleanupSessionSource(source);
-    };
-
-    auto newSession = ScreenCaptureSessionSource::create(WTF::move(observer), WTF::move(stream), contentFilter, WTF::move(cleanupFunction));
-    m_activeSources.append(newSession);
-
-    return newSession;
-}
-
-void ScreenCaptureKitSharingSessionManager::cleanupSessionSource(ScreenCaptureSessionSource& source)
-{
-    auto index = m_activeSources.findIf([&source](auto activeSource) {
-        return &source == activeSource.get();
-    });
-    if (index == notFound) {
-        RELEASE_LOG_ERROR(WebRTC, "ScreenCaptureKitSharingSessionManager::cleanupSessionSource - unknown source.");
+    ASSERT(isAvailable());
+    if (!isAvailable()) {
+        completionHandler(std::nullopt);
         return;
     }
 
-    m_activeSources.removeAt(index);
-
-    if (!promptingInProgress())
-        cancelPicking();
+    // Completes a pending prompt's handler before this one is kept; the selection completes later.
+    ScreenCaptureKitSharingSession::selectWindowForCapture(windowID);
+    m_completionHandler = WTF::move(completionHandler);
 }
 
-Ref<ScreenCaptureSessionSource> ScreenCaptureSessionSource::create(WeakPtr<ScreenCaptureSessionSourceObserver> observer, RetainPtr<SCStream> stream, RetainPtr<SCContentFilter> filter, CleanupFunction&& cleanupFunction)
+void ScreenCaptureKitSharingSessionManager::cancelGetDisplayMediaPrompt()
 {
-    return adoptRef(*new ScreenCaptureSessionSource(WTF::move(observer), WTF::move(stream), WTF::move(filter), WTF::move(cleanupFunction)));
+    ScreenCaptureKitSharingSession::cancelPrompt();
 }
 
-ScreenCaptureSessionSource::ScreenCaptureSessionSource(WeakPtr<ScreenCaptureSessionSourceObserver>&& observer, RetainPtr<SCStream>&& stream, RetainPtr<SCContentFilter>&& filter, CleanupFunction&& cleanupFunction)
-    : m_stream(WTF::move(stream))
-    , m_contentFilter(WTF::move(filter))
-    , m_observer(WTF::move(observer))
-    , m_cleanupFunction(WTF::move(cleanupFunction))
+void ScreenCaptureKitSharingSessionManager::promptDidComplete(std::optional<CaptureDevice>&& device)
 {
+    if (auto completionHandler = std::exchange(m_completionHandler, nullptr))
+        completionHandler(WTF::move(device));
 }
 
-ScreenCaptureSessionSource::~ScreenCaptureSessionSource()
+void screenCaptureKitPromptDidComplete(bool hasDevice, bool isWindow, uint32_t deviceID, NSString *title)
 {
-    m_cleanupFunction(*this);
-}
-
-bool ScreenCaptureSessionSource::operator==(const ScreenCaptureSessionSource& other) const
-{
-    if (![m_stream isEqual:protect(other.stream())])
-        return false;
-
-    if (![m_contentFilter isEqual:protect(other.contentFilter())])
-        return false;
-
-    return m_observer == other.observer();
-}
-
-void ScreenCaptureSessionSource::updateContentFilter(SCContentFilter* contentFilter)
-{
-    ASSERT(m_observer);
-    m_contentFilter = contentFilter;
-    CheckedRef { *m_observer }->sessionFilterDidChange(contentFilter);
-}
-
-void ScreenCaptureSessionSource::streamDidEnd()
-{
-    ASSERT(m_observer);
-    CheckedRef { *m_observer }->sessionStreamDidEnd(m_stream.get());
+    std::optional<CaptureDevice> device;
+    if (hasDevice) {
+        if (isWindow)
+            device = CaptureDevice(String::number(deviceID), CaptureDevice::DeviceType::Window, title, emptyString(), true);
+        else
+            device = CaptureDevice(String::number(deviceID), CaptureDevice::DeviceType::Screen, "Screen "_str, emptyString(), true);
+    }
+    ScreenCaptureKitSharingSessionManager::singleton().promptDidComplete(WTF::move(device));
 }
 
 } // namespace WebCore

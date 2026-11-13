@@ -340,7 +340,7 @@ public:
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
     RemoteLegacyCDMFactory& legacyCDMFactory() LIFETIME_BOUND;
 #endif
-#if ENABLE(ENCRYPTED_MEDIA)
+#if ENABLE(GPU_PROCESS_CDM_SWIFT)
     RemoteCDMFactory& cdmFactory() LIFETIME_BOUND;
 #endif
     RemoteMediaEngineConfigurationFactory& mediaEngineConfigurationFactory() LIFETIME_BOUND;
