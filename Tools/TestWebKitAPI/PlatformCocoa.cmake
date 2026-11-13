@@ -194,6 +194,8 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/ContentSecurityPolicyBench.cpp
     Tests/WebCore/HysteresisActivityTests.cpp
     Tests/WebCore/ISOBox.cpp
+    Tests/WebCore/KeyboardScrollingKeys.cpp
+    Tests/WebCore/ISOVTTCueTests.cpp
     Tests/WebCore/Logging.cpp
     Tests/WebCore/MarkedText.cpp
     Tests/WebCore/PlatformCAAnimationKeyPath.cpp
@@ -207,10 +209,12 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/cocoa/AudioStreamDescriptionCocoa.mm
     Tests/WebCore/cocoa/AudioVideoRendererAVFObjCTests.mm
     Tests/WebCore/cocoa/BifurcatedGraphicsContextTestsCG.cpp
+    Tests/WebCore/cocoa/CDMFairPlayStreamingTests.cpp
     Tests/WebCore/cocoa/CaptionPreferencesTests.mm
     Tests/WebCore/cocoa/CoreMediaUtilities.mm
     Tests/WebCore/cocoa/DatabaseTrackerTest.mm
     Tests/WebCore/cocoa/DecodedMediaSamplesBlockTests.mm
+    Tests/WebCore/cocoa/FormatDescriptionUtilitiesTests.mm
     Tests/WebCore/cocoa/GraphicsContextCGTests.mm
     Tests/WebCore/cocoa/H264UtilitiesCocoaTests.mm
     Tests/WebCore/cocoa/HEVCUtilitiesCocoaTests.mm
@@ -234,6 +238,7 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/cocoa/TestUTIUtilities.cpp
     Tests/WebCore/cocoa/VideoFrameLibWebRTCTests.mm
     Tests/WebCore/cocoa/VideoMediaSampleRendererTests.mm
+    Tests/WebCore/cocoa/VP9UtilitiesCocoaTests.mm
     Tests/WebCore/cocoa/WebCoreDecompressionSessionTests.mm
     Tests/WebCore/cocoa/WebCoreNSURLSession.mm
     Tests/WebCore/cocoa/XMLParsing.mm
