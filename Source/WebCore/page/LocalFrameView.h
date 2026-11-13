@@ -132,6 +132,7 @@ public:
 
     NODELETE const LocalFrameViewLayoutContext& layoutContext() const LIFETIME_BOUND { return m_layoutContext; }
     NODELETE LocalFrameViewLayoutContext& layoutContext() LIFETIME_BOUND { return m_layoutContext; }
+    bool isInRenderTreeLayoutForSwift() const { return m_layoutContext->isInRenderTreeLayout(); }
 
     NODELETE WEBCORE_EXPORT bool didFirstLayout() const;
 
