@@ -41,10 +41,8 @@
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 
-// Workaround for rdar://162358154. StdlibExtras.swift uses this even without BACK_FORWARD_LIST_SWIFT.
+// Workaround for rdar://162358154.
 using SpanConstChar = std::span<const char>;
-
-#if ENABLE(BACK_FORWARD_LIST_SWIFT)
 
 // Workaround for rdar://162357139
 template<typename T>
@@ -98,4 +96,3 @@ unsigned maxFrameStateDepthForMessageCheck();
 // Message types are not visible to Swift.
 void sendDidAddHistoryItemToBackForwardItem(WebKit::WebProcessProxy&, WebCore::FrameIdentifier, const WebKit::FrameState&, const WebCore::BackForwardItemIdentifier&);
 
-#endif // ENABLE(BACK_FORWARD_LIST_SWIFT)
