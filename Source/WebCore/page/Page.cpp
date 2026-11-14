@@ -2210,6 +2210,7 @@ void Page::lockAllOverlayScrollbarsToHidden(bool lockOverlayScrollbars)
         if (!scrollableAreas)
             continue;
 
+        LocalFrameView::ScrollableAreaIterationScope iterationScope(*frameView);
         // Unlocking runs pending scroll bar style updates, which can add and remove scrollable areas.
         for (auto& weakArea : copyToVectorOf<WeakPtr<ScrollableArea>>(*scrollableAreas)) {
             if (CheckedPtr area = weakArea.get())
@@ -3787,6 +3788,7 @@ void Page::stopKeyboardScrollAnimation()
         if (!scrollableAreas)
             continue;
 
+        LocalFrameView::ScrollableAreaIterationScope iterationScope(*frameView);
         for (CheckedRef area : *scrollableAreas) {
             // First call stopAsyncAnimatedScroll() to prepare for the keyboard scroller running on the scrolling thread.
             area->stopAsyncAnimatedScroll();
