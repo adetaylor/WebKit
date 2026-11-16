@@ -33,10 +33,6 @@
 #include <wtf/Vector.h>
 #include <wtf/text/WTFString.h>
 
-namespace WTF {
-class BumpPointerAllocator;
-}
-
 namespace JSC::Yarr {
 struct BytecodePattern;
 }
@@ -69,7 +65,6 @@ public:
 
 private:
     struct CompiledPattern {
-        UniqueRef<WTF::BumpPointerAllocator> allocator;
         UniqueRef<JSC::Yarr::BytecodePattern> bytecode;
     };
 
