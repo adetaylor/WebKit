@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Apple Inc. All rights reserved.
+ * Copyright (C) 2021-2023 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -25,30 +25,22 @@
 
 #pragma once
 
-#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+#include "WebGPUSupportedLimits.h"
+#include <WebCore/WebGPUCppAPI.h>
 
-#include <WebCore/CGRendererSwiftBridge.h>
-#include <WebCore/PathSegment.h>
+#if ENABLE(GPU_PROCESS)
 
 namespace WebKit {
 
-// The segment of RemoteCGRenderer's FillPathSegment and StrokePathSegment. It goes as RemoteGraphicsContext's PathSegment does,
-// and the GPU process decodes it into plain values, which is what the Swift handler takes: the dispatch of every message of the
-// receiver would otherwise hold a PathSegment, whose storage costs that dispatch work at its entry and its exit.
-class RemoteCGRendererPathSegment {
-public:
-    explicit RemoteCGRendererPathSegment(const WebCore::PathSegment& segment)
-        : m_values(CGRendererPathSegmentValues(segment))
-    {
-    }
-
-    WebCore::PathSegment segment() const { return CGRendererPathSegmentFromValues(m_values); }
-    CGRendererPathSegment values() const { return m_values; }
-
-private:
-    CGRendererPathSegment m_values;
+struct RemoteGPURequestAdapterResponse {
+    String name;
+    Vector<::WebGPU::FeatureName> features;
+    WebGPU::SupportedLimits limits;
+    bool isFallbackAdapter;
+    uint32_t subgroupMinSize { 0 };
+    uint32_t subgroupMaxSize { 0 };
 };
 
 } // namespace WebKit
 
-#endif // ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+#endif // ENABLE(GPU_PROCESS)
