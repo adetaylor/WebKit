@@ -115,18 +115,6 @@ WebCore::FloatSize RemoteMediaPlayerProxy::mediaPlayerVideoLayerSize() const
     return m_layerHostingContextManager->videoLayerSize();
 }
 
-#if !ENABLE(GPU_PROCESS_MEDIA_SWIFT)
-void RemoteMediaPlayerProxy::colorSpace(CompletionHandler<void(WebCore::ColorSpace)>&& completionHandler)
-{
-    if (!m_player) {
-        completionHandler(WebCore::ColorSpace::SRGB());
-        return;
-    }
-
-    completionHandler(m_player->colorSpace());
-}
-#endif
-
 } // namespace WebKit
 
 #endif // ENABLE(GPU_PROCESS) && PLATFORM(COCOA)
