@@ -87,7 +87,7 @@ void RenderLayerFilters::updateReferenceFilterClients(const Style::Filter& filte
         WTF::switchOn(value,
             [&](const Style::FilterReference& filterReference) {
                 // Add layer as a client so we can trigger filter repaint on SVG attribute change.
-                CheckedPtr layer = m_layer.get();
+                auto* layer = m_layer.get();
                 if (!layer)
                     return;
                 RefPtr filterElement = protect(layer->renderer().document())->getElementById(filterReference.cachedFragment);
@@ -106,7 +106,7 @@ void RenderLayerFilters::updateReferenceFilterClients(const Style::Filter& filte
 
 void RenderLayerFilters::removeReferenceFilterClients()
 {
-    if (CheckedPtr layer = m_layer.get()) {
+    if (auto* layer = m_layer.get()) {
         for (auto& filterElement : m_internalSVGReferences) {
             if (CheckedPtr renderer = filterElement->renderer())
                 downcast<LegacyRenderSVGResourceContainer>(*renderer).removeClientRenderLayer(*layer);
@@ -265,7 +265,7 @@ void RenderLayerFilters::applyFilterEffect(GraphicsContext& destinationContext)
 
     auto colorSpace = ColorSpace::SRGB();
 #if !USE(CAIRO)
-    if (CheckedPtr layer = m_layer.get()) {
+    if (auto* layer = m_layer.get()) {
         if (layer->renderer().isSVGLayerAwareRenderer() && !layer->renderer().isRenderSVGRoot())
             colorSpace = ColorSpace::LinearSRGB();
     }
