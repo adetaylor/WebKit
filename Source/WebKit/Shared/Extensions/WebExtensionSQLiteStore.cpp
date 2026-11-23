@@ -404,6 +404,8 @@ void WebExtensionSQLiteStore::rollbackToSavepoint(WTF::UUID& savepointIdentifier
         ASSERT(protectedThis->m_database);
 
         DatabaseResult result = SQLiteDatabaseExecute(*(protectedThis->m_database), makeString("ROLLBACK TO SAVEPOINT "_s, protectedThis->savepointNameFromUUID(savepointIdentifier)));
+        if (result == SQLITE_DONE)
+            result = SQLiteDatabaseExecute(*(protectedThis->m_database), makeString("RELEASE SAVEPOINT "_s, protectedThis->savepointNameFromUUID(savepointIdentifier)));
         if (result != SQLITE_DONE) {
             RELEASE_LOG_ERROR(Extensions, "Failed to rollback to storage savepoint for extension %s. %s (%d)", makeUTF8CString(protectedThis->m_uniqueIdentifier), protectedThis->m_database->m_lastErrorMessage, result);
             errorMessage = "Failed to rollback to savepoint."_s;
