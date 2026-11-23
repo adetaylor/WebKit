@@ -158,7 +158,12 @@ bool SQLiteDatabase::open(const String& filename, OpenMode openMode, OptionSet<O
         int result = SQLITE_OK;
         {
             SQLiteTransactionInProgressAutoCounter transactionCounter;
-            result = sqliteOpen(FileSystem::fileSystemRepresentation(filename), &m_db, flags);
+            sqlite3* db = nullptr;
+            result = sqliteOpen(FileSystem::fileSystemRepresentation(filename), &db, flags);
+            {
+                Locker locker { m_databaseClosingMutex };
+                m_db = db;
+            }
 #if PLATFORM(COCOA)
             if (result == SQLITE_OK && options.contains(OpenOptions::CanSuspendWhileLocked))
                 SQLiteFileSystem::setCanSuspendLockedFileAttribute(filename);
