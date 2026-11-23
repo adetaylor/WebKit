@@ -28,7 +28,7 @@
 #include <span>
 #include <wtf/EnumTraits.h>
 #include <wtf/SHA1.h>
-#include <wtf/persistence/PersistentCoders.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WTF::Persistence {
 
@@ -37,7 +37,8 @@ template<typename> struct Coder;
 class Decoder {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(Decoder);
 public:
-    WTF_EXPORT_PRIVATE Decoder(std::span<const uint8_t>);
+    WTF_EXPORT_PRIVATE Decoder(std::span<const uint8_t> buffer LIFETIME_BOUND);
+    static Decoder fromSpan(std::span<const uint8_t> buffer LIFETIME_BOUND) { return Decoder { buffer }; }
     NODELETE WTF_EXPORT_PRIVATE ~Decoder();
 
     size_t length() const { return m_buffer.size(); }
@@ -100,6 +101,9 @@ private:
     std::span<const uint8_t>::iterator m_bufferPosition;
 
     SHA1 m_sha1;
-};
+} SWIFT_VIEW;
 
 } 
+
+// The coders' bodies need the complete Decoder.
+#include <wtf/persistence/PersistentCoders.h>

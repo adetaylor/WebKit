@@ -132,7 +132,6 @@ template<typename T, size_t inlineCapacity> struct VectorCoder<false, T, inlineC
             encoder << vector[i];
     }
 
-    template<typename Decoder>
     static std::optional<Vector<T, inlineCapacity>> decodeForPersistence(Decoder& decoder)
     {
         std::optional<uint64_t> size;
@@ -204,7 +203,6 @@ template<typename KeyArg, typename MappedArg, typename HashArg, typename KeyTrai
             encoder << *it;
     }
 
-    template<typename Decoder>
     static std::optional<HashMapType> decodeForPersistence(Decoder& decoder)
     {
         std::optional<uint64_t> hashMapSize;
