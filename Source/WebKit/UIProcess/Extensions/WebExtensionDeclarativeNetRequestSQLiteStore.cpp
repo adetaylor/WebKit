@@ -257,8 +257,10 @@ Ref<JSON::Array> WebExtensionDeclarativeNetRequestSQLiteStore::getKeysAndValuesF
     while (row != nullptr) {
         auto rule = row->getData(1);
 
-        if (!rule)
+        if (!rule) {
+            row = rows->next();
             continue;
+        }
 
         auto ruleObject = JSON::Value::optionalParseJSON(byteCast<Latin1Character>(rule->span()));
         if (ruleObject)

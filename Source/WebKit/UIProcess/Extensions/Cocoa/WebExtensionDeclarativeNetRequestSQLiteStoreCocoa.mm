@@ -63,6 +63,7 @@ void WebExtensionDeclarativeNetRequestSQLiteStore::migrateData()
 
             if (error) {
                 RELEASE_LOG_ERROR(Extensions, "Failed to deserialize dynamic declarative net request rule for extension %s", makeUTF8CString(uniqueIdentifier()));
+                row = rows->next();
                 continue;
             }
 

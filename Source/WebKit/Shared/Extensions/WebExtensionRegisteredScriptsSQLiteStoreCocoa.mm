@@ -62,6 +62,7 @@ void WebExtensionRegisteredScriptsSQLiteStore::migrateData()
 
             if (error) {
                 RELEASE_LOG_ERROR(Extensions, "Failed to deserialize registered content scripts for extension %s", makeUTF8CString(uniqueIdentifier()));
+                row = rows->next();
                 continue;
             }
 
