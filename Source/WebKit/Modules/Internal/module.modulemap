@@ -197,6 +197,12 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module WebEventConversion {
+        requires cplusplus20,macos
+        header "../../Shared/WebEventConversion.h"
+        export *
+    }
+
     module NativeWebGestureEvent {
         requires cplusplus20,objc,macos
         header "../../Shared/NativeWebGestureEvent.h"
@@ -603,6 +609,12 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module RemoteLayerTreeDrawingAreaProxyIOS {
+        requires cplusplus20,objc
+        header "../../UIProcess/RemoteLayerTree/ios/RemoteLayerTreeDrawingAreaProxyIOS.h"
+        export *
+    }
+
     module RemoteLayerTreeEventDispatcher {
         requires cplusplus20,objc
         header "../../UIProcess/RemoteLayerTree/mac/RemoteLayerTreeEventDispatcher.h"
@@ -630,6 +642,12 @@ module WebKit_Internal [system] {
     module RemoteScrollingCoordinatorProxyMac {
         requires cplusplus20,objc
         header "../../UIProcess/RemoteLayerTree/mac/RemoteScrollingCoordinatorProxyMac.h"
+        export *
+    }
+
+    module RemoteScrollingCoordinatorProxyIOS {
+        requires cplusplus20,objc
+        header "../../UIProcess/RemoteLayerTree/ios/RemoteScrollingCoordinatorProxyIOS.h"
         export *
     }
 
@@ -666,6 +684,12 @@ module WebKit_Internal [system] {
     module ScrollingTreePluginScrollingNodeRemoteMac {
         requires cplusplus20,objc
         header "../../UIProcess/RemoteLayerTree/mac/ScrollingTreePluginScrollingNodeRemoteMac.h"
+        export *
+    }
+
+    module ScrollingTreeFrameScrollingNodeRemoteIOS {
+        requires cplusplus20,objc
+        header "../../UIProcess/RemoteLayerTree/ios/ScrollingTreeFrameScrollingNodeRemoteIOS.h"
         export *
     }
 

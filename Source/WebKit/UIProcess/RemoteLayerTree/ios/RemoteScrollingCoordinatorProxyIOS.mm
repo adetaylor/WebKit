@@ -631,19 +631,6 @@ void RemoteScrollingCoordinatorProxyIOS::connectStateNodeLayers(ScrollingStateTr
     }
 }
 
-FloatRect RemoteScrollingCoordinatorProxyIOS::currentLayoutViewport() const
-{
-    // FIXME: does this give a different value to the last value pushed onto us?
-    Ref page = webPageProxy();
-    return page->computeLayoutViewportRect(page->unobscuredContentRect(), page->unobscuredContentRectRespectingInputViewBounds(), protect(webPageProxy())->layoutViewportRect(),
-        page->displayedContentScale(), LayoutViewportConstraint::Unconstrained);
-}
-
-void RemoteScrollingCoordinatorProxyIOS::scrollingTreeNodeWillStartPanGesture(ScrollingNodeID nodeID)
-{
-    protect(webPageProxy())->scrollingNodeScrollViewWillStartPanGesture(nodeID);
-}
-
 // This is not called for the main scroll view.
 void RemoteScrollingCoordinatorProxyIOS::scrollingTreeNodeWillStartScroll(ScrollingNodeID nodeID)
 {
@@ -792,14 +779,7 @@ void RemoteScrollingCoordinatorProxyIOS::updateSnapIndicesForMainFrameOffset(CGP
     }
 }
 
-void RemoteScrollingCoordinatorProxyIOS::displayDidRefresh(PlatformDisplayID displayID)
-{
-#if ENABLE(THREADED_ANIMATIONS)
-    updateTimeDependentAnimationStacks();
-#endif
-}
-
-void RemoteScrollingCoordinatorProxyIOS::viewportChangedViaDelegatedScrolling(const WebCore::FloatPoint& scrollPosition, const WebCore::FloatRect& layoutViewport, double scale, WebCore::DeferViewportConstrainedLayerRepositioning deferViewportConstrainedLayerRepositioning)
+void RemoteScrollingCoordinatorProxyIOS::viewportChangedViaDelegatedScrolling(WebCore::FloatPoint scrollPosition, WebCore::FloatRect layoutViewport, double scale, WebCore::DeferViewportConstrainedLayerRepositioning deferViewportConstrainedLayerRepositioning)
 {
     RemoteScrollingCoordinatorProxy::viewportChangedViaDelegatedScrolling(scrollPosition, layoutViewport, scale, deferViewportConstrainedLayerRepositioning);
 #if ENABLE(THREADED_ANIMATIONS)
