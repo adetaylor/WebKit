@@ -1200,6 +1200,12 @@ if (TARGET WebCoreSwiftSupport)
     webkit_target_add_swift_options(WebKit "-I${WebCoreSwiftSupport_SWIFT_MODULE_DIR}")
     add_dependencies(WebKit_SwiftGeneratedDeps WebCoreSwiftSupport)
 endif ()
+# WebCore's Swift imports the image codec libraries' owners, and Embedded Swift loads every module that a module
+# WebKit's Swift imports was built with.
+if (TARGET WebCoreImageCodecLibraries)
+    webkit_target_add_swift_options(WebKit "-I${WebCoreImageCodecLibraries_SWIFT_MODULE_DIR}")
+    add_dependencies(WebKit_SwiftGeneratedDeps WebCoreImageCodecLibraries)
+endif ()
 if (TARGET WebCoreEME)
     webkit_target_add_swift_options(WebKit
         "-I${WebCoreEME_SWIFT_MODULE_DIR}"
@@ -2366,10 +2372,10 @@ WEBKIT_DEFINE_SUBTARGET_WITH_PREFIX(WebKit WebKitShared
     DIRS DerivedSources)
 
 WEBKIT_FRAMEWORK(WebKit)
-# WebCore's and PAL's Swift are linked into WebKit's image off the Apple ports.
+# WebCore's and PAL's Swift, and the image codec libraries' owners, are linked into WebKit's image off the Apple ports.
 if (NOT USE_SWIFT_EMBEDDED)
     # The Embedded Swift link is below.
-    WEBKIT_LINK_SWIFT_RUNTIME(WebKit TARGETS WebKit WebCore PAL)
+    WEBKIT_LINK_SWIFT_RUNTIME(WebKit TARGETS WebKit WebCore PAL WebCoreImageCodecLibraries)
 endif ()
 if (USE_APPLE_INTERNAL_SDK)
     WEBKIT_TARGET_USE_PGO(WebKit PROFILE WebKit)
