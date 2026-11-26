@@ -50,6 +50,9 @@ namespace JSC {
         ALWAYS_INLINE UniquedStringImpl* makeLatin1Identifier(VM&, std::span<const char16_t> characters);
         ALWAYS_INLINE UniquedStringImpl* makeIdentifier(VM&, SymbolImpl*);
 
+        // The cached one-character identifier, or null when the character is not cached (yet).
+        ALWAYS_INLINE UniquedStringImpl* cachedShortIdentifier(unsigned character) const { return character < MaximumCachableCharacter ? m_shortIdentifiers[character] : nullptr; }
+
         UniquedStringImpl* makeBigIntDecimalIdentifier(VM&, UniquedStringImpl*, uint8_t radix);
         UniquedStringImpl* makeNumericIdentifier(VM&, double number);
         UniquedStringImpl* makePrivateIdentifier(VM&, ASCIILiteral, unsigned);
@@ -70,6 +73,10 @@ namespace JSC {
         IdentifierVector m_identifiers;
         std::array<UniquedStringImpl*, MaximumCachableCharacter> m_shortIdentifiers { };
         std::array<UniquedStringImpl*, MaximumCachableCharacter> m_recentIdentifiers { };
+
+        // The one-character cache miss, out of line so that the hit path of makeIdentifier needs no call frame.
+        template <typename T>
+        NEVER_INLINE UniquedStringImpl* makeShortIdentifierOnMiss(VM&, std::span<const T> characters);
     };
 
     template <typename T>
@@ -84,15 +91,21 @@ namespace JSC {
         if (characters.size() == 1) {
             if (SUPPRESS_UNCOUNTED_LOCAL UniquedStringImpl* impl = m_shortIdentifiers[characters.front()])
                 return impl;
-            m_identifiers.append(Identifier::fromString(vm, characters).releaseImpl().releaseNonNull());
-            m_shortIdentifiers[characters.front()] = m_identifiers.last().ptr();
-            return m_identifiers.last().ptr();
+            return makeShortIdentifierOnMiss(vm, characters);
         }
         SUPPRESS_UNCOUNTED_LOCAL UniquedStringImpl* impl = m_recentIdentifiers[characters.front()];
         if (impl && Identifier::equal(impl, characters))
             return impl;
         m_identifiers.append(Identifier::fromString(vm, characters).releaseImpl().releaseNonNull());
         m_recentIdentifiers[characters.front()] = m_identifiers.last().ptr();
+        return m_identifiers.last().ptr();
+    }
+
+    template <typename T>
+    NEVER_INLINE UniquedStringImpl* IdentifierArena::makeShortIdentifierOnMiss(VM& vm, std::span<const T> characters)
+    {
+        m_identifiers.append(Identifier::fromString(vm, characters).releaseImpl().releaseNonNull());
+        m_shortIdentifiers[characters.front()] = m_identifiers.last().ptr();
         return m_identifiers.last().ptr();
     }
 
@@ -115,9 +128,7 @@ namespace JSC {
         if (characters.size() == 1) {
             if (UniquedStringImpl* impl = m_shortIdentifiers[characters.front()])
                 return impl;
-            m_identifiers.append(Identifier::fromString(vm, characters).releaseImpl().releaseNonNull());
-            m_shortIdentifiers[characters.front()] = m_identifiers.last().ptr();
-            return m_identifiers.last().ptr();
+            return makeShortIdentifierOnMiss(vm, characters);
         }
         SUPPRESS_UNCOUNTED_LOCAL UniquedStringImpl* impl = m_recentIdentifiers[characters.front()];
         if (impl && Identifier::equal(impl, characters))
