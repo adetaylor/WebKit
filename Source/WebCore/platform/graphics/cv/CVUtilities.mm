@@ -34,6 +34,7 @@
 #import "PixelBufferConverterCV.h"
 #import "PlanarImageConverterCV.h"
 #import "RealtimeVideoUtilities.h"
+#import "SharedBuffer.h"
 #import "VideoFrame.h"
 #import <array>
 #import <pal/spi/cf/CoreVideoSPI.h>
@@ -289,8 +290,13 @@ std::expected<RetainPtr<CVPixelBufferRef>, CVReturn> createPixelBufferWithAlpha(
     return output;
 }
 
-bool copyPlanarYUVToPixelBuffer(std::span<const uint8_t> source, VideoPixelFormat sourceFormat, bool isFullRange, CVPixelBufferRef destination)
+bool copyPlanarYUVToPixelBuffer(const FragmentedSharedBuffer& buffer, VideoPixelFormat sourceFormat, bool isFullRange, CVPixelBufferRef destination)
 {
+    if (!destination)
+        return false;
+
+    Ref contiguousBuffer = buffer.makeContiguous();
+    auto source = contiguousBuffer->span();
     bool hasAlpha = pixelFormatHasAlpha(sourceFormat);
     auto layout = planarYUVFormatLayout(pixelFormatWithoutAlpha(sourceFormat));
     IntSize size { static_cast<int>(CVPixelBufferGetWidth(destination)), static_cast<int>(CVPixelBufferGetHeight(destination)) };

@@ -39,6 +39,7 @@ typedef CVBufferRef CVImageBufferRef;
 typedef CVImageBufferRef CVPixelBufferRef;
 
 namespace WebCore {
+class FragmentedSharedBuffer;
 class ProcessIdentity;
 enum class VideoPixelFormat;
 namespace PlanarImageConverter {
@@ -70,7 +71,7 @@ std::optional<int> bitDepthOfPixelFormatWithAlphaPlane(OSType);
 std::expected<RetainPtr<CVPixelBufferRef>, CVReturn> createPixelBufferWithAlpha(CVPixelBufferRef colorBuffer, CVPixelBufferRef alphaBuffer, CVPixelBufferPoolRef);
 bool copyAlphaIntoAlphaPlane(CVPixelBufferRef destination, CVPixelBufferRef alphaBuffer);
 bool copyAlphaFromLumaPlane(CVPixelBufferRef alphaBuffer, std::span<uint8_t> destination, PlanarImageConverter::SampleFormat);
-bool copyPlanarYUVToPixelBuffer(std::span<const uint8_t> source, VideoPixelFormat sourceFormat, bool isFullRange, CVPixelBufferRef destination);
+bool copyPlanarYUVToPixelBuffer(const FragmentedSharedBuffer&, VideoPixelFormat sourceFormat, bool isFullRange, CVPixelBufferRef destination);
 // The color planes of a pixel buffer with an alpha plane, in the bi-planar format with the same layout.
 WEBCORE_EXPORT RetainPtr<CVPixelBufferRef> createPixelBufferWithoutAlphaPlane(CVPixelBufferRef);
 // VideoToolbox doesn't support the pixel formats WebKit registers: those are replaced by their color planes, without alpha.
