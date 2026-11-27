@@ -226,7 +226,8 @@ struct UniqueOwnerKey<T: UniquelyOwnable> {
     let identity: T.Identity
 }
 
-private final class UniqueOwnerNodesBrand {}
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+final class UniqueOwnerNodesBrand {}
 
 /// One object's owner and the state its weak references read, in the object's slot. A node holds an owner, or, while the
 /// owner's drop releases the object, the object's identity; and the conformance's attachment for the object.
@@ -433,8 +434,9 @@ private struct UniqueOwnerNodesCore<T: UniquelyOwnable>: ~Copyable {
 }
 
 /// The nodes of a UniqueOwnerNodes. Its weak references hold it, and name a slot in it.
-private final class UniqueOwnerNodesStore<T: UniquelyOwnable> {
-    var core = UniqueOwnerNodesCore<T>()
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+final class UniqueOwnerNodesStore<T: UniquelyOwnable> {
+    fileprivate var core = UniqueOwnerNodesCore<T>()
 }
 
 /// Owners held by handle, one node per object. A dropped node's generation advances, so a stale handle traps and a

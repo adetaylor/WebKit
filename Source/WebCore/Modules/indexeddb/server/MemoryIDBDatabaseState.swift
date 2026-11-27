@@ -66,7 +66,8 @@ enum MemoryIDBIndexLocation {
 
 /// Which object store holds an index an aborting transaction's changes name: a registered one, one of the transaction's
 /// deleted object stores, or none (the index is among the transaction's detached indexes).
-private enum MemoryIDBAbortingIndexOwner {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+enum MemoryIDBAbortingIndexOwner {
     case registered(Int)
     case deleted(Int)
     case detached(Int)

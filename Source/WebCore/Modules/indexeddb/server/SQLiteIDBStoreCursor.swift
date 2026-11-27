@@ -79,7 +79,8 @@ private enum SQLiteIDBFetchResult {
 }
 
 /// The cursor's statements, in one value so that a fetch steps them through one access.
-private struct SQLiteIDBStoreCursorStatements: ~Copyable {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct SQLiteIDBStoreCursorStatements: ~Copyable {
     var preIndex: WebCore.SQLiteStatementOwner? = nil
     var main: WebCore.SQLiteStatementOwner? = nil
     var cachedObjectStore: WebCore.SQLiteStatementOwner? = nil

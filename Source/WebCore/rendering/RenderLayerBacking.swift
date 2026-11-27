@@ -2739,7 +2739,8 @@ private func computeOffsetFromAncestorGraphicsLayer(
     return ancestorRendererOffsetFromAncestorGraphicsLayer + WebCore.toLayoutSize(location)
 }
 
-private struct ComputedOffsets {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct ComputedOffsets {
     let renderLayer: WebCore.RenderLayer
     let compositingAncestor: WebCore.RenderLayer?
     // Location is relative to the renderer.

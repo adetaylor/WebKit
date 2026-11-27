@@ -6439,7 +6439,8 @@ extension WebCore.RenderLayer {
 
 // GraphicsContextStateSaver(context, false): saves when asked to, and restores at the end of its scope if it saved.
 // SVGPaintOrderLayerItem, while the list is collected.
-private struct SVGPaintOrderEntry {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct SVGPaintOrderEntry {
     enum Kind {
         case layered
         case atomic
@@ -8951,7 +8952,8 @@ extension WebCore.RenderLayer {
         }
     }
 
-    private struct SVGTransformScopeChild {
+    // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+    struct SVGTransformScopeChild {
         var renderer: WebCore.RenderElement
         var zIndex: Int32
         var index: Int
