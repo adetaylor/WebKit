@@ -24,6 +24,14 @@
 
 #if canImport(SQLite3)
 import SQLite3
+#else
+// The non-Apple ports have no SQLite3 Swift module: sqlite3.h's result codes, which are part of SQLite's stable interface.
+// swift-format-ignore: AlwaysUseLowerCamelCase
+private let SQLITE_OK: Int32 = 0
+// swift-format-ignore: AlwaysUseLowerCamelCase
+private let SQLITE_ROW: Int32 = 100
+// swift-format-ignore: AlwaysUseLowerCamelCase
+private let SQLITE_DONE: Int32 = 101
 #endif
 import WebKit_Internal
 #if hasFeature(Embedded)
