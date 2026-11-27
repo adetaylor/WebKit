@@ -4712,6 +4712,7 @@ else ()
         platform/ScrollbarTheme.h
         platform/ScrollbarThemeComposite.h
         platform/graphics/GraphicsLayer.h
+        platform/graphics/GraphicsLayerAnimation.h
         rendering/RenderBlock.h
         rendering/RenderBox.h
         rendering/RenderElement.h
