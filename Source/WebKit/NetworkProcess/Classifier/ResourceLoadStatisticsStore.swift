@@ -3160,7 +3160,8 @@ extension WebKit.ResourceLoadStatisticsStore {
         builder.append(pieces.boolean(statement.columnInt(ObservedDomainsColumn.IsVeryPrevalent.rawValue) != 0))
         builder.append(pieces.newline)
         builder.append(pieces.dataRecordsRemoved)
-        builder.append(WTF.String.number(statement.columnInt(ObservedDomainsColumn.DataRecordsRemoved.rawValue)))
+        // Int32 is both int and long on the Win port, so number(int) and number(long) tie; Int64 is long long on every port.
+        builder.append(WTF.String.number(Int64(statement.columnInt(ObservedDomainsColumn.DataRecordsRemoved.rawValue))))
         builder.append(pieces.newline)
     }
 
