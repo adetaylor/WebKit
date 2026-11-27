@@ -178,7 +178,10 @@ private struct MemoryIDBIndexRestoreOrder {
 
     private mutating func removeName(at slot: Int) {
         if let key = addedIndexes[slot].nameKey {
-            addedSlotsByName[key]?.removeAll { $0 == slot }
+            // FIXME: Use addedSlotsByName[key]?.removeAll once that links under ThinLTO on Windows: its Dictionary
+            // modify accessor stays an unsplit coroutine whose continuation prototypes the link cannot resolve.
+            // Every read of addedSlotsByName takes an absent key as [], so this is the same.
+            addedSlotsByName[key, default: []].removeAll { $0 == slot }
         }
         addedIndexes[slot].nameKey = nil
     }
