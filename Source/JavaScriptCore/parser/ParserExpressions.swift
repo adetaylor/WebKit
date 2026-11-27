@@ -566,7 +566,7 @@ extension Parser {
         var hasLogicalOperator = false
         var hasCoalesceOperator = false
 
-        var previousOperator: UInt32 = 0
+        var previousOperator: JSC.JSTokenType.RawValue = 0
         while true {
             let exprStart = tokenStartPosition
             let initialAssignments = parserState.assignmentCount
@@ -656,7 +656,7 @@ extension Parser {
                 context.appendBinaryOperation(&facade, location, &operandStackDepth, &operatorStackDepth, lhs, rhs)
                 context.operatorStackPop(&facade, &operatorStackDepth)
             }
-            context.operatorStackAppend(&facade, &operatorStackDepth, Int32(bitPattern: operatorToken), precedence)
+            context.operatorStackAppend(&facade, &operatorStackDepth, Int32(truncatingIfNeeded: operatorToken), precedence)
             previousOperator = operatorToken
         }
         while operatorStackDepth != 0 {

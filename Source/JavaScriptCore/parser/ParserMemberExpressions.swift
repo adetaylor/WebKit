@@ -676,7 +676,7 @@ extension Parser {
             }
             lastOperator = token.type
             parserState.nonLHSCount &+= 1
-            context.appendUnaryToken(&facade, &tokenStackDepth, Int32(bitPattern: token.type.rawValue), tokenStartPosition)
+            context.appendUnaryToken(&facade, &tokenStackDepth, Int32(truncatingIfNeeded: token.type.rawValue), tokenStartPosition)
             next([], &facade)
             parserState.nonTrivialExpressionCount &+= 1
         }
@@ -747,7 +747,9 @@ extension Parser {
         let end = lastTokenEndPosition
         while tokenStackDepth != 0 {
             subExprStart = context.unaryTokenStackLastStart(&facade, &tokenStackDepth)
-            let tokenType = JSC.JSTokenType(rawValue: UInt32(bitPattern: context.unaryTokenStackLastType(&facade, &tokenStackDepth)))
+            let tokenType = JSC.JSTokenType(
+                rawValue: JSC.JSTokenType.RawValue(truncatingIfNeeded: context.unaryTokenStackLastType(&facade, &tokenStackDepth))
+            )
             switch tokenType {
             case .exclamation:
                 expr = context.createLogicalNot(&facade, location, expr)
