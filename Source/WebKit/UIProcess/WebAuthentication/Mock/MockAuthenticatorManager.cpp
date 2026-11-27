@@ -68,7 +68,7 @@ void MockAuthenticatorManager::respondReceivedInternal(Respond&& respond, bool s
     requestTimeOutTimer().stop();
 }
 
-void MockAuthenticatorManager::filterTransports(TransportSet& transports) const
+auto MockAuthenticatorManager::filterTransports(TransportSet transports) const -> TransportSet
 {
 #if PLATFORM(COCOA)
     if (!m_testConfiguration.nfc)
@@ -82,6 +82,7 @@ void MockAuthenticatorManager::filterTransports(TransportSet& transports) const
     // There are no mock services for this platform yet.
     transports.clear();
 #endif
+    return transports;
 }
 
 void MockAuthenticatorManager::validateHidExpectedCommands()
