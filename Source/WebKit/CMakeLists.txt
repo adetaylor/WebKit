@@ -970,6 +970,15 @@ if (NOT APPLE)
         "-Xcc -D__glibcxx_want_coroutine=1"
         "-Xcc -fmodule-map-file=${WTF_HEADERS_DIR}/module.modulemap"
     )
+    if (WIN32)
+        list(APPEND WebKit_SWIFT_CLANG_FLAG_PAIRS
+            # As JavaScriptCore's and WebCore's Swift: WebKit's C++ is built without exceptions. With the importer's default,
+            # the Windows Swift 6.5-dev compiler emits C++ calls as invokes whose funclet cleanups do not verify
+            # ("CleanupPadInst not the first non-PHI instruction", PrivateClickMeasurementManager.swift).
+            "-Xcc -fignore-exceptions"
+            "-Xcc -fno-exceptions"
+        )
+    endif ()
     foreach (_dir IN LISTS WebKit_SWIFT_CLANG_INCLUDE_DIRS)
         list(APPEND WebKit_SWIFT_CLANG_FLAG_PAIRS "-Xcc -I${_dir}")
     endforeach ()
