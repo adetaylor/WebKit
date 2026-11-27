@@ -5234,9 +5234,15 @@ else ()
             "        export *\n"
             "    }\n")
     endif ()
+    set(_webcore_swift_prelude_module "")
+    if (WIN32)
+        # One string, so that no CMake list ";" reaches the module map.
+        set(_webcore_swift_prelude_module "    module SwiftMSVCSTLPrelude {\n        header \"${WEBCORE_DIR}/platform/SwiftMSVCSTLPrelude.h\"\n        requires cplusplus\n        export *\n    }\n")
+    endif ()
     set(_webcore_swift_module_dir "${CMAKE_CURRENT_BINARY_DIR}/SwiftModuleMap")
     file(WRITE "${_webcore_swift_module_dir}/module.modulemap.in"
         "module WebCore_Private [system] {\n"
+        "${_webcore_swift_prelude_module}"
         "    module PlatformExportMacros {\n"
         "        header \"${WEBCORE_DIR}/platform/PlatformExportMacros.h\"\n"
         "        export *\n"
