@@ -979,9 +979,17 @@ if (NOT APPLE)
     # Importer flags contributed by the Platform*.cmake file (included above).
     list(APPEND WebKit_SWIFT_CLANG_FLAG_PAIRS ${WebKit_PLATFORM_SWIFT_CLANG_FLAG_PAIRS})
 
-    foreach (_pair IN LISTS WebKit_SWIFT_CLANG_FLAG_PAIRS)
-        target_compile_options(WebKit PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${_pair}>")
-    endforeach ()
+    if (WIN32)
+        # In a response file, one pair a line: with the importer's include directories on the command line, WebKit's Swift
+        # compile command is over CreateProcess's 32,767 characters on the Win port.
+        string(REPLACE ";" "\n" _webkit_swift_clang_flags "${WebKit_SWIFT_CLANG_FLAG_PAIRS}")
+        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/WebKit/SwiftModules/clang-flags.rsp" CONTENT "${_webkit_swift_clang_flags}\n")
+        webkit_target_add_swift_options(WebKit "@${CMAKE_BINARY_DIR}/WebKit/SwiftModules/clang-flags.rsp")
+    else ()
+        foreach (_pair IN LISTS WebKit_SWIFT_CLANG_FLAG_PAIRS)
+            target_compile_options(WebKit PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${_pair}>")
+        endforeach ()
+    endif ()
 endif ()
 
 set(WebKit_SWIFT_INTEROP_SOURCES
