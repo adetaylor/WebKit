@@ -111,7 +111,7 @@ extension WebKit.BackgroundFetchStoreManager {
             return .InternalError
         }
         if let index = responseBodyIndexToClear.value {
-            _ = WTF.FileSystemImpl.deleteFile(createFetchResponseBodyFile(filePath, Int(bitPattern: index)))
+            _ = WTF.FileSystemImpl.deleteFile(createFetchResponseBodyFile(filePath, Int(bitPattern: UInt(truncatingIfNeeded: index))))
         }
         return .OK
     }
