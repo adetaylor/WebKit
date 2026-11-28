@@ -54,7 +54,9 @@ struct SwiftClosureResultFrame {
     void* WTF_NONNULL result;
 };
 
-#ifdef __swift__
+// Not on Apple platforms, where Swift in WebKit (GPUProcess, WebAuthentication) makes a Function from a closure, as a
+// block, with the constructor below; those call sites move to init(sendable:) separately.
+#if defined(__swift__) && !defined(__APPLE__)
 #define WTF_FUNCTION_SWIFT_UNAVAILABLE __attribute__((availability(swift, unavailable)))
 #else
 #define WTF_FUNCTION_SWIFT_UNAVAILABLE
@@ -117,7 +119,15 @@ public:
 
 #if defined(__APPLE__)
     // Always use C++ lambdas to create a WTF::Function in Objective-C++.
+    // Always use Swift closures (implicitly as Objective-C blocks) to create a WTF::Function in Swift.
+#ifndef __swift__
     Function(Out (^block)(In... args)) = delete;
+#else
+    Function(Out (^block)(In... args))
+        : m_callableWrapper(makeCallableWrapper(std::forward<Out (^)(In...)>(block)))
+    {
+    }
+#endif
 #endif // defined(__APPLE__)
 
 #ifdef __swift__
