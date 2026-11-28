@@ -25,6 +25,8 @@
 
 #include "config.h"
 #include <JavaScriptCore/InitializeThreading.h>
+#include <JavaScriptCore/JSStringRefCPP.h>
+#include <JavaScriptCore/JavaScript.h>
 #include <JavaScriptCore/RegularExpression.h>
 #include <JavaScriptCore/YarrFlags.h>
 
@@ -82,6 +84,78 @@ TEST(JavaScriptCore_RegularExpression, DuplicateNamedCaptureGroupSearchRev)
 
     EXPECT_EQ(3, re.searchRev("abxyz"_s));
     EXPECT_EQ(1, re.matchedLength());
+}
+
+// What `input.match(new RegExp(pattern))` gives through the C API, as each element's characters, a null String for
+// undefined; nullopt when the pattern is invalid or there is no match.
+static std::optional<Vector<String>> javaScriptMatch(JSGlobalContextRef context, const String& pattern, const String& input)
+{
+    JSValueRef exception = nullptr;
+    JSValueRef patternValue = JSValueMakeString(context, createJSString(pattern).get());
+    JSObjectRef regexp = JSObjectMakeRegExp(context, 1, &patternValue, &exception);
+    if (!regexp || exception)
+        return std::nullopt;
+    JSValueRef inputValue = JSValueMakeString(context, createJSString(input).get());
+    JSObjectRef inputObject = JSValueToObject(context, inputValue, nullptr);
+    JSObjectRef match = JSValueToObject(context, JSObjectGetProperty(context, inputObject, createJSString("match"_s).get(), nullptr), nullptr);
+    JSValueRef regexpValue = regexp;
+    JSValueRef result = JSObjectCallAsFunction(context, match, inputObject, 1, &regexpValue, nullptr);
+    if (!result || !JSValueIsArray(context, result))
+        return std::nullopt;
+    JSObjectRef array = JSValueToObject(context, result, nullptr);
+    size_t length = JSValueToNumber(context, JSObjectGetProperty(context, array, createJSString("length"_s).get(), nullptr), nullptr);
+    Vector<String> elements;
+    for (size_t i = 0; i < length; ++i) {
+        JSValueRef element = JSObjectGetPropertyAtIndex(context, array, i, nullptr);
+        if (JSValueIsUndefined(context, element)) {
+            elements.constructAndAppend();
+            continue;
+        }
+        RefPtr string = adoptRef(JSValueToStringCopy(context, element, nullptr));
+        elements.append(string->string());
+    }
+    return elements;
+}
+
+TEST(JavaScriptCore_RegularExpression, MatchWithSubpatternsAgreesWithJavaScriptMatch)
+{
+    JSC::initialize();
+    JSGlobalContextRef context = JSGlobalContextCreate(nullptr);
+
+    const char16_t loneLead[] = { 'a', 0xD800, 'b' };
+    const char16_t loneTrail[] = { 0xDC00, 'x' };
+    const char16_t pair[] = { 'x', 0xD83D, 0xDE00, 'y' };
+    Vector<String> inputs { String(), emptyString(), "a"_str, "ab"_str, "abc"_str, "http://example.com/path?query=1#fragment"_str,
+        "abcdefghijklmnop"_str, String::fromUTF8("caf\xC3\xA9/\xE2\x82\xAC"), String(std::span<const char16_t> { loneLead }), String(std::span<const char16_t> { loneTrail }), String(std::span<const char16_t> { pair }) };
+    Vector<String> patterns { emptyString(), "a"_str, "(a)|(b)"_str, "(x)?a"_str, "(a?)(z?)"_str, "^$"_str, ".*"_str,
+        "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)"_str, "^(https?)://([^/]+)(/[^?#]*)?(\\?[^#]*)?(#.*)?$"_str, "(?<name>b)"_str, "(?<=a)b"_str,
+        "(a)\\1"_str, "[\\uD800-\\uDBFF]"_str, "([\\uD800-\\uDFFF])"_str, "(.)"_str, "\\u00e9|\\u20ac"_str, "\\k"_str, "]"_str, "{"_str, "null"_str,
+        "("_str, "["_str, "a**"_str, "(?<a>x)(?<a>y)"_str, "\\"_str };
+
+    for (auto& pattern : patterns) {
+        auto regularExpression = RegularExpression::withPattern(pattern);
+        for (auto& input : inputs) {
+            auto expected = javaScriptMatch(context, pattern, input);
+            auto actual = regularExpression.matchWithSubpatterns(input);
+            if (!expected) {
+                EXPECT_TRUE(actual.isEmpty()) << pattern.utf8().toStdString();
+                continue;
+            }
+            EXPECT_TRUE(regularExpression.isValid()) << pattern.utf8().toStdString();
+            ASSERT_EQ(actual.size(), expected->size()) << pattern.utf8().toStdString();
+            for (size_t i = 0; i < actual.size(); ++i) {
+                EXPECT_EQ(actual[i].isNull(), (*expected)[i].isNull()) << pattern.utf8().toStdString() << " " << i;
+                EXPECT_EQ(actual[i], (*expected)[i]) << pattern.utf8().toStdString() << " " << i;
+            }
+        }
+        // An invalid pattern is one the JavaScript constructor refuses.
+        JSValueRef exception = nullptr;
+        JSValueRef patternValue = JSValueMakeString(context, createJSString(pattern).get());
+        JSObjectMakeRegExp(context, 1, &patternValue, &exception);
+        EXPECT_EQ(regularExpression.isValid(), !exception) << pattern.utf8().toStdString();
+    }
+
+    JSGlobalContextRelease(context);
 }
 
 } // namespace TestWebKitAPI

@@ -139,6 +139,32 @@ int RegularExpression::match(StringView str, unsigned startFrom, int* matchLengt
     return offsetVector[0];
 }
 
+RegularExpression RegularExpression::withPattern(const String& pattern)
+{
+    return RegularExpression { StringView { pattern } };
+}
+
+Vector<String> RegularExpression::matchWithSubpatterns(const String& input) const
+{
+    if (!d->m_regExpByteCode)
+        return { };
+
+    StringView subject = input.isNull() ? StringView { emptyString() } : StringView { input };
+    if (subject.length() > INT_MAX)
+        return { };
+
+    Vector<unsigned, 32> offsets(FillWith { }, d->m_regExpByteCode->m_offsetsSize, offsetNoMatch);
+    if (interpret(d->m_regExpByteCode.get(), subject, 0, offsets.mutableSpan().data()) == offsetNoMatch)
+        return { };
+
+    return Vector<String>(d->m_numSubpatterns + 1, [&](size_t index) {
+        unsigned start = offsets[2 * index];
+        if (start == offsetNoMatch)
+            return String();
+        return subject.substring(start, offsets[2 * index + 1] - start).toString();
+    });
+}
+
 int RegularExpression::searchRev(StringView str) const
 {
     // FIXME: This could be faster if it actually searched backwards.
