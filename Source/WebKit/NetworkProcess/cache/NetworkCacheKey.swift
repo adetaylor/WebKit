@@ -200,7 +200,12 @@ extension WebKit.NetworkCache.Key {
     ) -> WebKit.NetworkCache.Key {
         let hash = hashOfFields(partition, type, identifier, range, salt, includesCredentials)
         let partitionHash = hashOfPartition(partition, salt)
+        #if canImport(Darwin)
+        // Here the by-value parameters of an @implementation cannot be consumed (the compiler rejects it): the key copies them.
+        return makeWithHashes(copy partition, copy type, copy identifier, copy range, hash, partitionHash)
+        #else
         return makeWithHashes(consume partition, consume type, consume identifier, consume range, hash, partitionHash)
+        #endif
     }
 
     @cxx
@@ -227,12 +232,23 @@ extension WebKit.NetworkCache.Key {
         if Int(string.length()) != 2 * hashByteCount {
             return OptionalHashType()
         }
+        #if canImport(Darwin)
+        // A span of the parameter cannot be used here (its lifetime is reported as escaping): read a copy of the string.
+        let owned = copy string
+        if owned.is8Bit() {
+            let characters: Span<WTF.Latin1Character> = owned.span8()
+            return OptionalHashType(optional: hexDigitsToHash { UInt16(characters[$0].value) })
+        }
+        let characters: Span<UInt16> = owned.checkedSpan16()
+        return OptionalHashType(optional: hexDigitsToHash { characters[$0] })
+        #else
         if string.is8Bit() {
             let characters: Span<WTF.Latin1Character> = string.span8()
             return OptionalHashType(optional: hexDigitsToHash { UInt16(characters[$0].value) })
         }
         let characters: Span<UInt16> = string.checkedSpan16()
         return OptionalHashType(optional: hexDigitsToHash { characters[$0] })
+        #endif
     }
 
     /// The record type the key's type names, or nil for any other type.
