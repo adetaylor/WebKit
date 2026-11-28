@@ -303,7 +303,7 @@ final class VideoFrameHeap: Sendable {
 
     #if WTF_PLATFORM_COCOA
     // Adds a frame under a newly generated reference, whose identifier this returns, with version 0.
-    func lend(_ pixelBuffer: CVPixelBuffer?, rotation: UInt16, isMirrored: Bool) -> UInt64 {
+    func lend(_ pixelBuffer: CVPixelBufferRef?, rotation: UInt16, isMirrored: Bool) -> UInt64 {
         let identifier = WebKit.RemoteVideoFrameObjectHeap.generateFrameIdentifier()
         add(VideoFrameReference(identifier: identifier, version: 0), HeapFrame(pixelBuffer: pixelBuffer, rotation: rotation, isMirrored: isMirrored))
         return identifier

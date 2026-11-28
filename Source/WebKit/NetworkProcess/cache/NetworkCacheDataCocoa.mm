@@ -59,11 +59,6 @@ Data Data::copyData() const
     return { protect(dispatchData()), m_isMap ? Backing::Map : Backing::Buffer };
 }
 
-Data dataWithDispatchData(dispatch_data_t dispatchData, bool isMap)
-{
-    return { protect(dispatchData), isMap ? Data::Backing::Map : Data::Backing::Buffer };
-}
-
 Data Data::empty()
 {
     return { protect(dispatch_data_empty) };

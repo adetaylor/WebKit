@@ -120,7 +120,11 @@ Data mapFile(const String& path);
 
 #if PLATFORM(COCOA)
 // A Data over the dispatch data, for the blob memory cache.
-Data dataWithDispatchData(dispatch_data_t, bool isMap);
+// Inline: the symbol of an out-of-line one mangles dispatch_data_t differently in Objective-C++ and in the C++ Swift imports.
+inline Data dataWithDispatchData(dispatch_data_t dispatchData, bool isMap)
+{
+    return { protect(dispatchData), isMap ? Data::Backing::Map : Data::Backing::Buffer };
+}
 #endif
 
 using Salt = FileSystem::Salt;
