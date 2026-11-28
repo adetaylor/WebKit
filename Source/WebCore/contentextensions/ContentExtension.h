@@ -40,7 +40,7 @@ class CompiledContentExtension;
 class ContentExtension : public RefCounted<ContentExtension> {
 public:
     enum class ShouldCompileCSS : bool { No, Yes };
-    static Ref<ContentExtension> create(const String& identifier, Ref<CompiledContentExtension>&&, URL&&, ShouldCompileCSS);
+    WEBCORE_EXPORT static Ref<ContentExtension> create(const String& identifier, Ref<CompiledContentExtension>&&, URL&&, ShouldCompileCSS);
 
     const String& identifier() const LIFETIME_BOUND { return m_identifier; }
     const URL& extensionBaseURL() const LIFETIME_BOUND { return m_extensionBaseURL; }
