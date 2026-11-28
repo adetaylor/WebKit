@@ -3092,7 +3092,7 @@ TEST_F(ContentExtensionTest, CombinedQuantifiedOneOrMoreRangesCase11And13InGroup
 
 TEST_F(ContentExtensionTest, ValidSelector)
 {
-    EXPECT_TRUE(WebCore::ContentExtensions::isValidCSSSelector("a[href*=hsv]"_s));
+    EXPECT_TRUE(contentExtensionsIsValidCSSSelector("a[href*=hsv]"_s));
 }
 
 TEST_F(ContentExtensionTest, Serialization)

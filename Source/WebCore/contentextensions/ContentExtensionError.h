@@ -34,8 +34,10 @@
 namespace WebCore::ContentExtensions {
 
 enum class ContentExtensionError {
+    None = 0,
+
     // JSON parser error
-    JSONInvalid = 1,
+    JSONInvalid,
 
     // JSON semantics error
     JSONTopLevelStructureNotAnArray,

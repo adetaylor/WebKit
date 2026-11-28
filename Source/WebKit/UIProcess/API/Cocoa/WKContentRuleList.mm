@@ -92,7 +92,7 @@ RefPtr<WebCompiledContentRuleList> createCompiledContentRuleList(WKContentRuleLi
 + (NSError *)_parseRuleList:(NSString *)ruleList
 {
 #if ENABLE(CONTENT_EXTENSIONS)
-    std::error_code error = API::ContentRuleList::parseRuleList(ruleList, WebCore::ContentExtensions::CSSSelectorsAllowed::Yes);
+    std::error_code error = API::ContentRuleList::parseRuleList(ruleList);
     if (!error)
         return nil;
 

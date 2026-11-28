@@ -411,6 +411,81 @@ std::error_code compileRuleList(ContentExtensionCompilationClient& client, Strin
     return { };
 }
 
+static ContentExtensionError toContentExtensionError(std::error_code error)
+{
+    ASSERT(error && error.category() == contentExtensionErrorCategory());
+    return static_cast<ContentExtensionError>(error.value());
+}
+
+static CompiledContentRuleListParts failedParts(std::error_code error)
+{
+    CompiledContentRuleListParts parts;
+    parts.error = toContentExtensionError(error);
+    return parts;
+}
+
+static CompiledContentRuleListParts compileParsedRuleList(String&& ruleJSON, Vector<ContentExtensionRule>&& parsedRuleList)
+{
+    class PartsClient final : public ContentExtensionCompilationClient {
+    public:
+        explicit PartsClient(CompiledContentRuleListParts& parts)
+            : m_parts(parts)
+        {
+        }
+
+    private:
+        void writeSource(String&& source) final { m_parts.source = WTF::move(source); }
+        void writeActions(Vector<SerializedActionByte>&& actions) final { m_parts.actions = WTF::move(actions); }
+        void writeURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final { appendBytecode(m_parts.urlFilters, WTF::move(bytecode)); }
+        void writeTopURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final { appendBytecode(m_parts.topURLFilters, WTF::move(bytecode)); }
+        void writeFrameURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final { appendBytecode(m_parts.frameURLFilters, WTF::move(bytecode)); }
+        void finalize() final { }
+
+        static void appendBytecode(Vector<DFABytecode>& section, Vector<DFABytecode>&& bytecode)
+        {
+            if (section.isEmpty())
+                section = WTF::move(bytecode);
+            else
+                section.appendVector(bytecode);
+        }
+
+        CompiledContentRuleListParts& m_parts;
+    };
+
+    CompiledContentRuleListParts parts;
+    PartsClient client(parts);
+    if (auto error = compileRuleList(client, WTF::move(ruleJSON), WTF::move(parsedRuleList)))
+        return failedParts(error);
+    return parts;
+}
+
+CompiledContentRuleListParts compileCheckedContentRuleList(String ruleJSON, Vector<uint8_t> selectorIsValid)
+{
+    auto parsedRuleList = parseRuleListWithCheckedSelectors(ruleJSON, selectorIsValid.span());
+    if (!parsedRuleList)
+        return failedParts(parsedRuleList.error());
+    return compileParsedRuleList(WTF::move(ruleJSON), WTF::move(*parsedRuleList));
+}
+
+CompiledContentRuleListParts compileContentRuleListWithoutSelectors(String ruleJSON)
+{
+    auto parsedRuleList = parseRuleList(ruleJSON, CSSSelectorsAllowed::No);
+    if (!parsedRuleList)
+        return failedParts(parsedRuleList.error());
+    return compileParsedRuleList(WTF::move(ruleJSON), WTF::move(*parsedRuleList));
+}
+
 } // namespace WebCore::ContentExtensions
+
+WebCore::ContentExtensions::CheckedContentRuleList contentExtensionsCheckRuleList(String ruleJSON)
+{
+    using namespace WebCore::ContentExtensions;
+    CheckedContentRuleList checked;
+    if (auto parsedRuleList = parseRuleListCheckingSelectors(ruleJSON, checked.selectorIsValid); !parsedRuleList) {
+        checked.error = toContentExtensionError(parsedRuleList.error());
+        checked.selectorIsValid.clear();
+    }
+    return checked;
+}
 
 #endif // ENABLE(CONTENT_EXTENSIONS)

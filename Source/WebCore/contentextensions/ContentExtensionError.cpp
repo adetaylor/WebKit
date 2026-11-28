@@ -47,6 +47,8 @@ const std::error_category& contentExtensionErrorCategory()
         std::string message(int errorCode) const override
         {
             switch (static_cast<ContentExtensionError>(errorCode)) {
+            case ContentExtensionError::None:
+                break;
             case ContentExtensionError::JSONInvalid:
                 return "Failed to parse the JSON String.";
             case ContentExtensionError::JSONTopLevelStructureNotAnArray:
