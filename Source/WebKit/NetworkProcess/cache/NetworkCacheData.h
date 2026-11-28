@@ -119,12 +119,10 @@ bool bytesEqual(const Data&, const Data&);
 Data mapFile(const String& path);
 
 #if PLATFORM(COCOA)
-// A Data over the dispatch data, for the blob memory cache.
-// Inline: the symbol of an out-of-line one mangles dispatch_data_t differently in Objective-C++ and in the C++ Swift imports.
-inline Data dataWithDispatchData(dispatch_data_t dispatchData, bool isMap)
-{
-    return { protect(dispatchData), isMap ? Data::Backing::Map : Data::Backing::Buffer };
-}
+// A Data over the dispatch data, which the pointer names (an OS_dispatch_data, borrowed). The parameter is a plain pointer: Swift
+// imports dispatch_data_t as a C++ class pointer and Objective-C++ as an Objective-C one, which mangle differently, and an inline
+// definition would construct the OSObjectPtr with the other ARC setting than NetworkCacheDataCocoa.mm.
+Data dataWithDispatchData(const void* dispatchData, bool isMap);
 #endif
 
 using Salt = FileSystem::Salt;
