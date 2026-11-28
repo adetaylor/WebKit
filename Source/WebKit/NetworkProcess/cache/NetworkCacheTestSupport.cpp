@@ -139,7 +139,7 @@ static WebCore::ResourceResponse makeResponse(const NCTSResponse& spec, long lon
 
 static RefPtr<WebCore::FragmentedSharedBuffer> makeBuffer(const uint8_t* body, size_t length)
 {
-    return WebCore::SharedBuffer::create(std::span { body, length });
+    return WebCore::SharedBuffer::create(unsafeMakeSpan(body, length));
 }
 
 static Salt makeSalt(const uint8_t* salt)
@@ -284,7 +284,7 @@ static void describeAndCopy(Entry& entry, char* text, size_t textCapacity, size_
     size_t length = buffer ? buffer->size() : 0;
     *bodyLength = length;
     if (buffer && body)
-        buffer->copyTo(std::span { body, std::min(length, bodyCapacity) });
+        buffer->copyTo(unsafeMakeSpan(body, std::min(length, bodyCapacity)));
 }
 
 } // namespace WebKit::NetworkCache::TestSupport
@@ -576,7 +576,7 @@ size_t NCTSKeyHash(const char16_t* partition, size_t partitionLength, const char
 {
     if (!salt || !hash || !partitionHash || !hashString || !validRange(partition, partitionLength) || !validRange(type, typeLength) || !validRange(range, rangeLength) || !validRange(identifier, identifierLength))
         return 0;
-    Key key { String(std::span { partition, partitionLength }), String(std::span { type, typeLength }), String(std::span { range, rangeLength }), String(std::span { identifier, identifierLength }), makeSalt(salt), includesCredentials ? WebCore::IncludesCredentials::Yes : WebCore::IncludesCredentials::No };
+    Key key { String(unsafeMakeSpan(partition, partitionLength)), String(unsafeMakeSpan(type, typeLength)), String(unsafeMakeSpan(range, rangeLength)), String(unsafeMakeSpan(identifier, identifierLength)), makeSalt(salt), includesCredentials ? WebCore::IncludesCredentials::Yes : WebCore::IncludesCredentials::No };
     memcpySpan(unsafeMakeSpan(hash, key.hash().size()), std::span { key.hash() });
     memcpySpan(unsafeMakeSpan(partitionHash, key.partitionHash().size()), std::span { key.partitionHash() });
     return copyOut(key.hashAsString().utf8(), hashString, 40);
@@ -586,7 +586,7 @@ int NCTSKeyStringToHash(const char16_t* string, size_t length, uint8_t* hash)
 {
     if (!hash || !validRange(string, length))
         return 0;
-    auto optionalResult = Key::stringToHash(String(std::span { string, length }));
+    auto optionalResult = Key::stringToHash(String(unsafeMakeSpan(string, length)));
     if (!optionalResult)
         return 0;
     auto& result = *optionalResult;
@@ -623,7 +623,7 @@ int NCTSEntryDecode(const char* partition, const char* type, const char* range, 
         memcpySpan(std::span { value }, unsafeMakeSpan(bodyHash, value.size()));
         digest = value;
     }
-    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { std::span { header, headerLength } }, Data { std::span { body, bodyLength } }, digest };
+    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { unsafeMakeSpan(body, bodyLength) }, digest };
     auto decoded = Entry::decodeStorageRecordForTesting(record);
     if (!decoded.isDecoded())
         return -1;
@@ -636,7 +636,7 @@ long long NCTSSubresourcesDecode(const char* partition, const char* type, const 
 {
     if (!salt || !validRange(header, headerLength))
         return -1;
-    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { std::span { header, headerLength } }, Data { }, std::nullopt };
+    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { }, std::nullopt };
     auto entry = WebKit::NetworkCacheSubresourcesEntry::decodeStorageRecord(record);
     if (!entry)
         return -1;
@@ -741,7 +741,7 @@ int NCTSCacheCompressionDictionaryMatch(uint64_t handle, const NCTSRequest* requ
         if (buffer) {
             *bodyLength = buffer->size();
             if (body)
-                buffer->copyTo(std::span { body, std::min(buffer->size(), bodyCapacity) });
+                buffer->copyTo(unsafeMakeSpan(body, std::min(buffer->size(), bodyCapacity)));
         }
         done = true;
     }).ptr());
@@ -775,7 +775,7 @@ int NCTSPrefetchTake(const char* url, char* text, size_t textCapacity, size_t* t
     if (RefPtr buffer = entry.get().buffer()) {
         *bodyLength = buffer->size();
         if (body)
-            buffer->copyTo(std::span { body, std::min(buffer->size(), bodyCapacity) });
+            buffer->copyTo(unsafeMakeSpan(body, std::min(buffer->size(), bodyCapacity)));
     }
     return 1;
 }
@@ -797,7 +797,7 @@ long long NCTSKeyDecode(const uint8_t* bytes, size_t length, char* text, size_t 
 {
     if (!bytes || !validRange(bytes, length))
         return -1;
-    WTF::Persistence::Decoder decoder(std::span { bytes, length });
+    WTF::Persistence::Decoder decoder(unsafeMakeSpan(bytes, length));
     std::optional<Key> key;
     decoder >> key;
     if (!key)
@@ -831,7 +831,7 @@ long long NCTSRecordEncode(uint64_t handle, const char* partition, const char* t
     if (!cache || !header || !body || !std::isfinite(timestampMs))
         return -1;
     auto storage = cache->getStorage();
-    Storage::Record record { makeKey(partition, type, range, identifier, storage.getSalt().data()), WallTime::fromRawSeconds(timestampMs / 1000), Data { std::span { header, headerLength } }, Data { std::span { body, bodyLength } }, std::nullopt };
+    Storage::Record record { makeKey(partition, type, range, identifier, storage.getSalt().data()), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { unsafeMakeSpan(body, bodyLength) }, std::nullopt };
     SHA1::Digest digest { };
     if (blobHash)
         memcpySpan(std::span { digest }, unsafeMakeSpan(blobHash, digest.size()));
@@ -851,7 +851,7 @@ long long NCTSRecordRead(uint64_t handle, const uint8_t* file, size_t length, ch
     Storage::Record record;
     // Storage::readRecord is for the IO queue, not the main thread.
     Thread::create("NCTS record"_s, [&] {
-        record = storage.testReadRecord(Data { std::span { file, length } });
+        record = storage.testReadRecord(Data { unsafeMakeSpan(file, length) });
     })->waitForCompletion();
     if (record.isNull())
         return -1;
@@ -867,7 +867,7 @@ long long NCTSEntryDecodeResponseURL(const char* partition, const char* type, co
 {
     if (!salt || !validRange(header, headerLength) || !std::isfinite(timestampMs))
         return -1;
-    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { std::span { header, headerLength } }, Data { }, std::nullopt };
+    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { }, std::nullopt };
     auto url = Entry::decodeStorageRecordResponseURL(record.header);
     if (!url)
         return -1;
@@ -878,7 +878,7 @@ long long NCTSCompressionDictionaryDecode(const char* partition, const char* typ
 {
     if (!salt || !validRange(header, headerLength) || !validRange(body, bodyLength) || !std::isfinite(timestampMs))
         return -1;
-    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { std::span { header, headerLength } }, Data { std::span { body, bodyLength } }, std::nullopt };
+    Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { unsafeMakeSpan(body, bodyLength) }, std::nullopt };
     auto entry = decodeNetworkCacheEntry<CompressionDictionaryEntry>(record);
     if (!entry)
         return -1;
@@ -954,7 +954,7 @@ long long NCTSBlobAddGet(const char* directory, const uint8_t* salt, const uint8
     long long result = -1;
     // BlobStorage is synchronous and not for the main thread.
     Thread::create("NCTS blob"_s, [&] {
-        auto got = NetworkCacheStorage::testBlobAddGet(blobDirectory, makeSalt(salt), recordPath, Data { std::span { data, length } });
+        auto got = NetworkCacheStorage::testBlobAddGet(blobDirectory, makeSalt(salt), recordPath, Data { unsafeMakeSpan(data, length) });
         memcpySpan(unsafeMakeSpan(hash, got.hash.size()), std::span { got.hash });
         *shareCount = got.shareCount;
         result = got.data.size();

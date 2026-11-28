@@ -924,6 +924,20 @@ public final class NetworkDiskCache {
             return
         }
 
+        retrieveFromStorage(request, storageKey, priority, frameID, loadOptions, info, box)
+    }
+
+    // Apart from retrieve, which also hands request on to retrieveSpeculatively: a request that an escaping closure
+    // captures is boxed, and where request is not Copyable (Cocoa) a box cannot also be consumed in the same function.
+    private func retrieveFromStorage(
+        _ request: consuming WebCore.ResourceRequest,
+        _ storageKey: WebKit.NetworkCache.Key,
+        _ priority: UInt32,
+        _ frameID: WebKit.NetworkCache.OptionalFrameID,
+        _ loadOptions: NetworkCacheLoadOptions,
+        _ info: WebKit.NetworkCache.RetrieveInfo,
+        _ box: NetworkCacheHandlerBox<WebKit.NetworkCache.RetrieveCompletionHandler?>
+    ) {
         storage.retrieve(storageKey, priority: priority) { [self, request] record, timings in
             var info = info
             info.storageTimings = timings

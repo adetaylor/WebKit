@@ -494,7 +494,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @MainActor
     func swiftEnableRoutingArbitration() {
         precondition(state.routingArbitration == nil, "The connection does the routing arbitration")
-        let ipcConnection = connection()
+        nonisolated(unsafe) let ipcConnection = connection()
         // The functions reference the connection until its process terminates.
         let routingArbitration = WebCore.AudioSessionRoutingArbitrationCallbacks.create(
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.BeginCallback { [self] category, callback in
