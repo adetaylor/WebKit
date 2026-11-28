@@ -52,6 +52,9 @@
 #include <wtf/text/StringBuilder.h>
 #include <wtf/text/StringToIntegerConversion.h>
 
+// Test entry points for the cache: C ABI over raw buffers and lengths, so outside the unsafe-buffer checks.
+WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
+
 // Test entry points for the cache. They run on the main thread and spin the main RunLoop to await each operation; the
 // product never calls them.
 
@@ -1003,3 +1006,5 @@ long long NCTSSpecDecisions(uint64_t handle, char* text, size_t textCapacity)
 }
 
 } // extern "C"
+
+WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
