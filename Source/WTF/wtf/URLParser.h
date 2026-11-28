@@ -56,10 +56,14 @@ public:
     using URLEncodedForm = Vector<KeyValuePair<String, String>>;
     WTF_EXPORT_PRIVATE static URLEncodedForm parseURLEncodedForm(StringView);
     WTF_EXPORT_PRIVATE static std::optional<KeyValuePair<String, String>> parseQueryNameAndValue(StringView);
+    // For Swift, which cannot pass a StringView: parseQueryNameAndValue(nameAndValue).
+    static std::optional<KeyValuePair<String, String>> parseQueryNameAndValueString(const String& nameAndValue) { return parseQueryNameAndValue(StringView { nameAndValue }); }
     WTF_EXPORT_PRIVATE static String serialize(const URLEncodedForm&);
 
     NODELETE WTF_EXPORT_PRIVATE static bool isSpecialScheme(StringView);
     WTF_EXPORT_PRIVATE static std::optional<String> maybeCanonicalizeScheme(StringView scheme);
+    // For Swift, which cannot pass a StringView: maybeCanonicalizeScheme(scheme).
+    static std::optional<String> maybeCanonicalizeSchemeString(const String& scheme) { return maybeCanonicalizeScheme(StringView { scheme }); }
 
     static const UIDNA& internationalDomainNameTranscoder();
     NODELETE static bool isInUserInfoEncodeSet(char16_t);

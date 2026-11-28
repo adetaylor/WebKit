@@ -73,6 +73,9 @@ public:
     {
     }
 
+    // For Swift, which cannot pass the constructors' encoding pointer: URL { absoluteURL }.
+    static URL fromAbsoluteString(const String& absoluteURL) { return URL { absoluteURL }; }
+
     URL(const URL&) = default;
     URL& operator=(const URL&) = default;
 
@@ -143,6 +146,8 @@ public:
 
     const String& string() const & LIFETIME_BOUND { return m_string; }
     String string() && { m_isValid = false; return WTF::move(m_string); }
+    // For Swift, which cannot hold the reference string() returns.
+    String stringValue() const { return m_string; }
     WTF_EXPORT_PRIVATE String stringCenterEllipsizedToLength(unsigned length = 1024) const;
 
     // Unlike user() and password(), encodedUser() and encodedPassword() don't decode escape sequences.
@@ -157,6 +162,10 @@ public:
     NODELETE WTF_EXPORT_PRIVATE StringView lastPathComponent() const LIFETIME_BOUND;
     NODELETE WTF_EXPORT_PRIVATE StringView query() const LIFETIME_BOUND;
     NODELETE WTF_EXPORT_PRIVATE StringView fragmentIdentifier() const LIFETIME_BOUND;
+
+    // For Swift, which cannot hold a StringView: query() as a String, null when the URL has no query
+    // and empty when it has an empty one, as query() is.
+    String queryString() const;
 
     NODELETE WTF_EXPORT_PRIVATE StringView queryWithLeadingQuestionMark() const LIFETIME_BOUND;
     NODELETE WTF_EXPORT_PRIVATE StringView fragmentIdentifierWithLeadingNumberSign() const LIFETIME_BOUND;
@@ -220,6 +229,22 @@ public:
 
     WTF_EXPORT_PRIVATE void setFragmentIdentifier(StringView);
     WTF_EXPORT_PRIVATE void removeFragmentIdentifier();
+
+    // For Swift, which cannot pass a StringView: the setters above taking a String. A null String
+    // stays a null StringView, so setQueryString(String()) clears the query where
+    // setQueryString(emptyString()) leaves a "?". The names differ from the setters' so that
+    // a call such as setPath("/"_s), whose literal converts to both String and StringView, stays
+    // unambiguous.
+    bool setProtocolString(const String& protocol) { return setProtocol(StringView { protocol }); }
+    bool setHostString(const String& host) { return setHost(StringView { host }); }
+    void setUserString(const String& user) { setUser(StringView { user }); }
+    void setPasswordString(const String& password) { setPassword(StringView { password }); }
+    void setPathString(const String& path) { setPath(StringView { path }); }
+    void setQueryString(const String& query) { setQuery(StringView { query }); }
+    void setFragmentIdentifierString(const String& identifier) { setFragmentIdentifier(StringView { identifier }); }
+    // For Swift, which cannot name std::optional<uint16_t>: setPort with a port, and with none.
+    void setPortNumber(uint16_t port) { setPort(port); }
+    void removePort() { setPort(std::nullopt); }
     WTF_EXPORT_PRIVATE String consumeFragmentDirective();
     WTF_EXPORT_PRIVATE void removeQueryAndFragmentIdentifier();
 
@@ -390,6 +415,14 @@ inline bool URL::hasCredentials() const
 inline bool URL::hasQuery() const
 {
     return m_queryEnd > m_pathEnd;
+}
+
+inline String URL::queryString() const
+{
+    auto query = this->query();
+    if (query.isNull())
+        return { };
+    return query.toString();
 }
 
 inline bool URL::hasFragmentIdentifier() const

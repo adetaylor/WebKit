@@ -708,4 +708,130 @@ TEST_F(WTF_URL, ProtocolIsSecure)
     EXPECT_FALSE(aboutURL.protocolIsSecure());
 }
 
+// Every part of the two URLs is the same, a null part and an empty one told apart.
+static void expectSameURLParts(const URL& actual, const URL& expected)
+{
+    EXPECT_EQ(actual.string(), expected.string());
+    EXPECT_EQ(actual.string().isNull(), expected.string().isNull());
+    EXPECT_EQ(actual.isValid(), expected.isValid());
+    EXPECT_EQ(actual.hasOpaquePath(), expected.hasOpaquePath());
+    EXPECT_EQ(actual.hasCredentials(), expected.hasCredentials());
+    EXPECT_EQ(actual.hasQuery(), expected.hasQuery());
+    EXPECT_EQ(actual.hasFragmentIdentifier(), expected.hasFragmentIdentifier());
+    EXPECT_TRUE(actual.port() == expected.port());
+    auto expectSamePart = [](StringView actualPart, StringView expectedPart) {
+        EXPECT_EQ(actualPart.isNull(), expectedPart.isNull());
+        EXPECT_EQ(actualPart.toString(), expectedPart.toString());
+    };
+    expectSamePart(actual.protocol(), expected.protocol());
+    expectSamePart(actual.host(), expected.host());
+    expectSamePart(actual.user(), expected.user());
+    expectSamePart(actual.password(), expected.password());
+    expectSamePart(actual.path(), expected.path());
+    expectSamePart(actual.query(), expected.query());
+    expectSamePart(actual.fragmentIdentifier(), expected.fragmentIdentifier());
+}
+
+TEST_F(WTF_URL, StringForms)
+{
+    auto url = URL::fromAbsoluteString("http://example.com/path?query#fragment"_s);
+    EXPECT_TRUE(url.isValid());
+    EXPECT_EQ(url.stringValue(), url.string());
+    EXPECT_EQ(url.queryString(), "query"_s);
+    EXPECT_TRUE(URL::fromAbsoluteString("http://example.com/"_s).queryString().isNull());
+    EXPECT_FALSE(URL::fromAbsoluteString("http://example.com/?"_s).queryString().isNull());
+    EXPECT_TRUE(URL::fromAbsoluteString("http://example.com/?"_s).queryString().isEmpty());
+    EXPECT_FALSE(URL::fromAbsoluteString("not a URL"_s).isValid());
+    EXPECT_TRUE(URL::fromAbsoluteString(String()).isNull());
+    EXPECT_FALSE(URL::fromAbsoluteString(emptyString()).isValid());
+
+    // Each String form gives what its StringView form gives, a null String acting as a null view and
+    // an empty one as an empty view.
+    auto check = [](const String& value, auto&& viewForm, auto&& stringForm) {
+        for (auto& start : { "http://user:pass@example.com:8080/path?query#fragment"_s, "foo://example.com/path?query#fragment"_s, "foo:opaque?query#fragment"_s }) {
+            auto expected = createURL(start);
+            viewForm(expected, value.isNull() ? StringView() : StringView(value));
+            auto actual = createURL(start);
+            stringForm(actual, value);
+            expectSameURLParts(actual, expected);
+        }
+    };
+    struct Forms {
+        void (*viewForm)(URL&, StringView);
+        void (*stringForm)(URL&, const String&);
+    };
+    const Forms setters[] = {
+        { [](URL& url, StringView view) { url.setProtocol(view); },
+            [](URL& url, const String& string) { url.setProtocolString(string); } },
+        { [](URL& url, StringView view) { url.setHost(view); },
+            [](URL& url, const String& string) { url.setHostString(string); } },
+        { [](URL& url, StringView view) { url.setUser(view); },
+            [](URL& url, const String& string) { url.setUserString(string); } },
+        { [](URL& url, StringView view) { url.setPassword(view); },
+            [](URL& url, const String& string) { url.setPasswordString(string); } },
+        { [](URL& url, StringView view) { url.setPath(view); },
+            [](URL& url, const String& string) { url.setPathString(string); } },
+        { [](URL& url, StringView view) { url.setQuery(view); },
+            [](URL& url, const String& string) { url.setQueryString(string); } },
+        { [](URL& url, StringView view) { url.setFragmentIdentifier(view); },
+            [](URL& url, const String& string) { url.setFragmentIdentifierString(string); } },
+    };
+    for (auto& value : { String(), emptyString(), "#"_str, "?"_str, "/"_str, "//x"_str, "https"_str, "new.example"_str, "a b"_str, String::fromUTF8("\xC3\xA9") }) {
+        for (auto& setter : setters)
+            check(value, setter.viewForm, setter.stringForm);
+    }
+
+    // setQuery keeps the difference between a null and an empty query.
+    auto withoutQuery = createURL("http://example.com/path?query"_s);
+    withoutQuery.setQueryString(String());
+    EXPECT_EQ(withoutQuery.string(), "http://example.com/path"_s);
+    auto withEmptyQuery = createURL("http://example.com/path?query"_s);
+    withEmptyQuery.setQueryString(emptyString());
+    EXPECT_EQ(withEmptyQuery.string(), "http://example.com/path?"_s);
+
+    EXPECT_EQ(URL::fromAbsoluteString("https://a.example"_s).setProtocolString("http"_s), true);
+
+    // setPortNumber and removePort give what setPort gives with a port and with none, a default port
+    // included.
+    for (auto& start : { "http://example.com:8080/path"_s, "http://example.com/path"_s, "foo://example.com/path"_s }) {
+        for (uint16_t port : { 0, 80, 443, 8080, 65535 }) {
+            auto expected = createURL(start);
+            expected.setPort(port);
+            auto actual = createURL(start);
+            actual.setPortNumber(port);
+            expectSameURLParts(actual, expected);
+        }
+        auto expected = createURL(start);
+        expected.setPort(std::nullopt);
+        auto actual = createURL(start);
+        actual.removePort();
+        expectSameURLParts(actual, expected);
+        EXPECT_FALSE(actual.port());
+    }
+}
+
+TEST_F(WTF_URL, URLParserStringForms)
+{
+    for (auto& value : { String(), emptyString(), "a"_str, "a=b"_str, "=b"_str, "a="_str, "a+b=c%20d"_str, "a=b=c"_str }) {
+        auto expected = WTF::URLParser::parseQueryNameAndValue(value.isNull() ? StringView() : StringView(value));
+        auto actual = WTF::URLParser::parseQueryNameAndValueString(value);
+        EXPECT_EQ(actual.has_value(), expected.has_value());
+        if (actual && expected) {
+            EXPECT_EQ(actual->key, expected->key);
+            EXPECT_EQ(actual->key.isNull(), expected->key.isNull());
+            EXPECT_EQ(actual->value, expected->value);
+            EXPECT_EQ(actual->value.isNull(), expected->value.isNull());
+        }
+    }
+    for (auto& value : { String(), emptyString(), "HTTP"_str, "https"_str, "Foo"_str, "1x"_str }) {
+        auto expected = WTF::URLParser::maybeCanonicalizeScheme(value.isNull() ? StringView() : StringView(value));
+        auto actual = WTF::URLParser::maybeCanonicalizeSchemeString(value);
+        EXPECT_EQ(actual.has_value(), expected.has_value());
+        if (actual && expected) {
+            EXPECT_EQ(*actual, *expected);
+            EXPECT_EQ(actual->isNull(), expected->isNull());
+        }
+    }
+}
+
 } // namespace TestWebKitAPI
