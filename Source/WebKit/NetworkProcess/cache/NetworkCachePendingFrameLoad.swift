@@ -114,7 +114,7 @@ final class NetworkCachePendingFrameLoad {
         }
         let log = WebKit.LogChannel.NetworkCacheSpeculativePreloading().debugLog
         log.log(
-            "(NetworkProcess) Saving to disk list of subresources for '\(mainResourceKey.identifierCopy().description, privacy: .public)':"
+            "(NetworkProcess) Saving to disk list of subresources for '\(self.mainResourceKey.identifierCopy().description, privacy: .public)':"
         )
         for subresourceLoad in subresourceLoads {
             log.log("(NetworkProcess) * Subresource: '\(subresourceLoad.key.identifierCopy().description, privacy: .public)'.")

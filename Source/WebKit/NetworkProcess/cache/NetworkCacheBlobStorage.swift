@@ -80,7 +80,7 @@ final class NetworkCacheBlobStorage: Sendable {
 
         WebKit.LogChannel.NetworkCacheStorage().debugLog
             .log(
-                "(NetworkProcess) blob synchronization completed approximateSize=\(approximateSizeInBytes.load(ordering: .sequentiallyConsistent))"
+                "(NetworkProcess) blob synchronization completed approximateSize=\(self.approximateSizeInBytes.load(ordering: .sequentiallyConsistent))"
             )
     }
 

@@ -96,6 +96,7 @@ public final class NetworkDiskCache {
     /// Called once, with the SpeculativeRevalidation option.
     ///
     /// The notifiers report each power state change.
+    @available(macOS 26, iOS 26, tvOS 26, watchOS 26, visionOS 26, *)
     public func enableSpeculativeRevalidation(_ notifiers: WebKit.NetworkCache.SpeculationNotifiers) {
         speculationNotifiers = notifiers
         if notifiers.shouldUseSpeculativeLoadManager() {

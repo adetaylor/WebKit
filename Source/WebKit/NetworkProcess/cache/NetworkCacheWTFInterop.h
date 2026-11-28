@@ -29,6 +29,7 @@
 #include <WebCore/HTTPHeaderNames.h>
 #include <WebCore/SharedBuffer.h>
 #include <span>
+#include <wtf/SHA1.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/URL.h>
 #include <wtf/WallTime.h>
@@ -47,6 +48,9 @@ inline String recordTypeNameString(RecordType type) { return recordTypeName(type
 // For Swift, which cannot read a RefPtr without an unsafe pointer.
 inline bool bufferIsNull(const RefPtr<WebCore::FragmentedSharedBuffer>& buffer) { return !buffer; }
 inline size_t networkCacheBufferSize(const RefPtr<WebCore::FragmentedSharedBuffer>& buffer) { return buffer ? buffer->size() : 0; }
+
+// libc++'s std::array is not a Sequence in Swift (Cocoa), so digests compare here.
+inline bool digestsAreEqual(const SHA1::Digest& a, const SHA1::Digest& b) { return a == b; }
 
 // WallTime::fromRawSeconds is a static of the CRTP base GenericTimeMixin, which Swift does not import.
 inline WallTime wallTimeFromRawSeconds(double seconds) { return WallTime::fromRawSeconds(seconds); }
