@@ -110,6 +110,9 @@ public:
     static RefPtr<Value> parseJSON(StringView);
     static RefPtr<Value> parseJSON(StringView, ParsingMode);
     static std::optional<Ref<Value>> optionalParseJSON(StringView);
+    // parseJSON(StringView) for callers that hold a String, such as Swift, which cannot pass a StringView safely.
+    // A distinct name, so that parseJSON("..."_s) does not become ambiguous.
+    static RefPtr<Value> parseJSONString(const String&);
 
     String toJSONString() const;
 
