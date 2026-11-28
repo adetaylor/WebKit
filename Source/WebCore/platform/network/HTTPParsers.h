@@ -127,6 +127,11 @@ WEBCORE_EXPORT std::optional<ASCIILiteral> requestHeaderAppendDelimiter(const St
 // Request headers, and header values, that an extension can't set or append to, because the network stack manages them.
 WEBCORE_EXPORT bool isRequestHeaderUnsafeToModify(const String& header, StringView value);
 
+// For Swift, which cannot use an ASCIILiteral or pass a StringView: whether requestHeaderAppendDelimiter(header)
+// has a delimiter, and isRequestHeaderUnsafeToModify(header, value). A null value stays a null view.
+inline bool canAppendToRequestHeader(const String& header) { return !!requestHeaderAppendDelimiter(header); }
+inline bool isRequestHeaderUnsafeToModifyForString(const String& header, const String& value) { return isRequestHeaderUnsafeToModify(header, StringView { value }); }
+
 template<class HashType = DefaultHash<String>>
 std::optional<HashSet<String, HashType>> parseAccessControlAllowList(const String&);
 template<> WEBCORE_EXPORT std::optional<HashSet<String>> parseAccessControlAllowList<DefaultHash<String>>(const String&);

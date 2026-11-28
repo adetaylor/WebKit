@@ -387,6 +387,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/RenderStyleChange.cpp
         Tests/WebCore/ResourceResponsePersistence.cpp
         Tests/WebCore/SQLiteConnectionTests.cpp
+        Tests/WebCore/SQLiteDatabase.cpp
         Tests/WebCore/SQLiteSwiftBench.cpp
         Tests/WebCore/STUNMessageParsingTest.cpp
         Tests/WebCore/SWServerBench.cpp
