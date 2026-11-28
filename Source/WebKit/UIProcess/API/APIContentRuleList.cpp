@@ -30,7 +30,7 @@
 
 #include "WebCompiledContentRuleList.h"
 #include <WebCore/CombinedURLFilters.h>
-#include <WebCore/ContentExtensionParser.h>
+#include <WebCore/ContentExtensionCompiler.h>
 #include <WebCore/URLFilterParser.h>
 
 namespace API {
@@ -76,13 +76,13 @@ bool ContentRuleList::supportsRegularExpression(const WTF::String& regex)
     return false;
 }
 
-std::error_code ContentRuleList::parseRuleList(const WTF::String& ruleList, WebCore::ContentExtensions::CSSSelectorsAllowed cssSelectorsAllowed)
+std::error_code ContentRuleList::parseRuleList(const WTF::String& ruleList)
 {
-    auto result = WebCore::ContentExtensions::parseRuleList(ruleList, cssSelectorsAllowed);
-    if (result.has_value())
+    auto error = contentExtensionsCheckRuleList(ruleList).error;
+    if (error == WebCore::ContentExtensions::ContentExtensionError::None)
         return { };
 
-    return result.error();
+    return error;
 }
 
 } // namespace API

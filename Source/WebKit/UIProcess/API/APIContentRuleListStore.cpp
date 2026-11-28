@@ -311,121 +311,12 @@ static bool writeDataToFile(const WebKit::NetworkCache::Data& fileData, FileHand
     return success;
 }
 
-static std::expected<MappedData, std::error_code> compiledToFile(WTF::String&& json, Vector<WebCore::ContentExtensions::ContentExtensionRule>&& parsedRules, const WTF::String& finalFilePath)
+static std::expected<MappedData, std::error_code> compiledToFile(WebCore::ContentExtensions::CompiledContentRuleListParts&& parts, const WTF::String& finalFilePath)
 {
-    using namespace WebCore::ContentExtensions;
-
-    class CompilationClient final : public ContentExtensionCompilationClient {
-    public:
-        CompilationClient(FileSystem::FileHandle&& fileHandle, ContentRuleListMetaData& metaData)
-            : m_fileHandle(WTF::move(fileHandle))
-            , m_metaData(metaData)
-        {
-            ASSERT(!metaData.sourceSize);
-            ASSERT(!metaData.actionsSize);
-            ASSERT(!metaData.urlFiltersBytecodeSize);
-            ASSERT(!metaData.topURLFiltersBytecodeSize);
-            ASSERT(!metaData.frameURLFiltersBytecodeSize);
-        }
-
-        void writeSource(WTF::String&& sourceJSON) final
-        {
-            ASSERT(!m_sourceWritten);
-            ASSERT(!m_actionsWritten);
-            ASSERT(!m_urlFiltersBytecodeWritten);
-            ASSERT(!m_topURLFiltersBytecodeWritten);
-            ASSERT(!m_frameURLFiltersBytecodeWritten);
-
-            writeToFile(sourceJSON.is8Bit());
-            m_sourceWritten += sizeof(bool);
-            if (sourceJSON.is8Bit()) {
-                writeToFile(WebKit::NetworkCache::Data(sourceJSON.span8()));
-                m_sourceWritten += sourceJSON.length();
-            } else {
-                writeToFile(WebKit::NetworkCache::Data(asBytes(sourceJSON.span16())));
-                m_sourceWritten += sourceJSON.length() * sizeof(char16_t);
-            }
-        }
-
-        void writeActions(Vector<SerializedActionByte>&& actions) final
-        {
-            ASSERT(!m_actionsWritten);
-            ASSERT(!m_urlFiltersBytecodeWritten);
-            ASSERT(!m_topURLFiltersBytecodeWritten);
-            ASSERT(!m_frameURLFiltersBytecodeWritten);
-            m_actionsWritten += actions.size();
-            writeToFile(WebKit::NetworkCache::Data(borrow(actions)->span()));
-        }
-
-        void writeURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final
-        {
-            ASSERT(!m_topURLFiltersBytecodeWritten);
-            ASSERT(!m_frameURLFiltersBytecodeWritten);
-            m_urlFiltersBytecodeWritten += bytecode.size();
-            writeToFile(WebKit::NetworkCache::Data(borrow(bytecode)->span()));
-        }
-
-        void writeTopURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final
-        {
-            ASSERT(!m_frameURLFiltersBytecodeWritten);
-            m_topURLFiltersBytecodeWritten += bytecode.size();
-            writeToFile(WebKit::NetworkCache::Data(borrow(bytecode)->span()));
-        }
-
-        void writeFrameURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final
-        {
-            m_frameURLFiltersBytecodeWritten += bytecode.size();
-            writeToFile(WebKit::NetworkCache::Data(borrow(bytecode)->span()));
-        }
-
-        void finalize() final
-        {
-            m_metaData.sourceSize = m_sourceWritten;
-            m_metaData.actionsSize = m_actionsWritten;
-            m_metaData.urlFiltersBytecodeSize = m_urlFiltersBytecodeWritten;
-            m_metaData.topURLFiltersBytecodeSize = m_topURLFiltersBytecodeWritten;
-            m_metaData.frameURLFiltersBytecodeSize = m_frameURLFiltersBytecodeWritten;
-
-            WebKit::NetworkCache::Data header = encodeContentRuleListMetaData(m_metaData);
-            if (!m_hadFileError && !m_fileHandle.seek(0ll, FileSeekOrigin::Beginning)) {
-                RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: seek to file beginning failed");
-                m_fileHandle = { };
-                m_hadFileError = true;
-                return;
-            }
-
-            writeToFile(header);
-
-            // Close file to flush changes to disk.
-            m_fileHandle = { };
-        }
-
-        NODELETE bool hadErrorWhileWritingToFile() { return m_hadFileError; }
-
-    private:
-        void writeToFile(bool value)
-        {
-            writeToFile(WebKit::NetworkCache::Data(asByteSpan(value)));
-        }
-
-        void writeToFile(const WebKit::NetworkCache::Data& data)
-        {
-            if (!m_hadFileError && !writeDataToFile(data, m_fileHandle)) {
-                RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: writeDataToFile failed");
-                m_fileHandle = { };
-                m_hadFileError = true;
-            }
-        }
-
-        FileSystem::FileHandle m_fileHandle;
-        ContentRuleListMetaData& m_metaData;
-        size_t m_sourceWritten { 0 };
-        size_t m_actionsWritten { 0 };
-        size_t m_urlFiltersBytecodeWritten { 0 };
-        size_t m_topURLFiltersBytecodeWritten { 0 };
-        size_t m_frameURLFiltersBytecodeWritten { 0 };
-        bool m_hadFileError { false };
-    };
+    if (parts.error != WebCore::ContentExtensions::ContentExtensionError::None) {
+        RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: Compiling failed.");
+        return makeUnexpected(parts.error);
+    }
 
     auto [temporaryFilePath, temporaryFileHandle] = openTemporaryFile("ContentRuleList"_s, { }, parentPath(finalFilePath));
     if (!temporaryFileHandle) {
@@ -436,24 +327,45 @@ static std::expected<MappedData, std::error_code> compiledToFile(WTF::String&& j
     std::array<uint8_t, currentVersionFileHeaderSize> invalidHeader;
     invalidHeader.fill(0xFF);
 
-    // This header will be rewritten in CompilationClient::finalize.
+    // This header is rewritten once the sections are written.
     if (!temporaryFileHandle.write(invalidHeader)) {
         RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: Writing header to file failed.");
         return makeUnexpected(ContentRuleListStore::Error::CompileFailed);
     }
 
-    ContentRuleListMetaData metaData;
-    CompilationClient compilationClient(WTF::move(temporaryFileHandle), metaData);
-    
-    if (auto compilerError = compileRuleList(compilationClient, WTF::move(json), WTF::move(parsedRules))) {
-        RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: Compiling failed.");
-        return makeUnexpected(compilerError);
-    }
+    bool is8Bit = parts.source.is8Bit();
+    auto sourceBytes = is8Bit ? byteCast<uint8_t>(parts.source.span8()) : asBytes(parts.source.span16());
 
-    if (compilationClient.hadErrorWhileWritingToFile()) {
-        RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: Writing to file failed.");
+    ContentRuleListMetaData metaData;
+    metaData.sourceSize = sizeof(bool) + sourceBytes.size();
+    metaData.actionsSize = parts.actions.size();
+    metaData.urlFiltersBytecodeSize = parts.urlFilters.size();
+    metaData.topURLFiltersBytecodeSize = parts.topURLFilters.size();
+    metaData.frameURLFiltersBytecodeSize = parts.frameURLFilters.size();
+
+    bool wroteSections = writeDataToFile(WebKit::NetworkCache::Data(asByteSpan(is8Bit)), temporaryFileHandle)
+        && writeDataToFile(WebKit::NetworkCache::Data(sourceBytes), temporaryFileHandle)
+        && writeDataToFile(WebKit::NetworkCache::Data(parts.actions.span()), temporaryFileHandle)
+        && writeDataToFile(WebKit::NetworkCache::Data(parts.urlFilters.span()), temporaryFileHandle)
+        && writeDataToFile(WebKit::NetworkCache::Data(parts.topURLFilters.span()), temporaryFileHandle)
+        && writeDataToFile(WebKit::NetworkCache::Data(parts.frameURLFilters.span()), temporaryFileHandle);
+    if (!wroteSections) {
+        RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: writeDataToFile failed");
         return makeUnexpected(ContentRuleListStore::Error::CompileFailed);
     }
+
+    if (!temporaryFileHandle.seek(0ll, FileSeekOrigin::Beginning)) {
+        RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: seek to file beginning failed");
+        return makeUnexpected(ContentRuleListStore::Error::CompileFailed);
+    }
+
+    if (!writeDataToFile(encodeContentRuleListMetaData(metaData), temporaryFileHandle)) {
+        RELEASE_LOG_ERROR(ContentRuleLists, "Content Rule List compiling failed: writeDataToFile failed");
+        return makeUnexpected(ContentRuleListStore::Error::CompileFailed);
+    }
+
+    // Close file to flush changes to disk.
+    temporaryFileHandle = { };
 
     // Try and delete any files at the destination instead of overwriting them
     // in case there is already a file there and it is mmapped.
@@ -631,27 +543,21 @@ void ContentRuleListStore::compileContentRuleListFile(WTF::String&& filePath, WT
     WebCore::initializeCommonAtomStrings();
     WebCore::QualifiedName::init();
 
-    std::expected<Vector<WebCore::ContentExtensions::ContentExtensionRule>, std::error_code> parsedRules;
+    // The CSS parser runs on the main thread, so a rule list that allows selectors is checked here and compiled
+    // on the work queue from the selector results.
+    Vector<uint8_t> selectorIsValid;
     if (cssSelectorsAllowed == WebCore::ContentExtensions::CSSSelectorsAllowed::Yes) {
-        parsedRules = WebCore::ContentExtensions::parseRuleList(json, cssSelectorsAllowed);
-        if (!parsedRules.has_value())
-            return completionHandler(nullptr, parsedRules.error());
+        auto checked = contentExtensionsCheckRuleList(json);
+        if (checked.error != WebCore::ContentExtensions::ContentExtensionError::None)
+            return completionHandler(nullptr, checked.error);
+        selectorIsValid = WTF::move(checked.selectorIsValid);
     }
 
-    m_workQueue->dispatch([protectedThis = Ref { *this }, filePath = WTF::move(filePath).isolatedCopy(), identifier = WTF::move(identifier).isolatedCopy(), json = WTF::move(json).isolatedCopy(), parsedRules = crossThreadCopy(WTF::move(parsedRules).value()), storePath = m_storePath.isolatedCopy(), completionHandler = WTF::move(completionHandler), cssSelectorsAllowed] () mutable {
-        if (cssSelectorsAllowed == WebCore::ContentExtensions::CSSSelectorsAllowed::No) {
-            auto parsedRulesOnBackgroundQueue = WebCore::ContentExtensions::parseRuleList(json, cssSelectorsAllowed);
-            if (!parsedRulesOnBackgroundQueue.has_value()) {
-                RunLoop::mainSingleton().dispatch([protectedThis = WTF::move(protectedThis), error = parsedRulesOnBackgroundQueue.error(), completionHandler = WTF::move(completionHandler)] mutable {
-                    completionHandler(nullptr, error);
-                });
-                return;
-            }
-
-            parsedRules = parsedRulesOnBackgroundQueue.value();
-        }
-
-        auto result = compiledToFile(WTF::move(json), WTF::move(parsedRules), filePath);
+    m_workQueue->dispatch([protectedThis = Ref { *this }, filePath = WTF::move(filePath).isolatedCopy(), identifier = WTF::move(identifier).isolatedCopy(), json = WTF::move(json).isolatedCopy(), selectorIsValid = WTF::move(selectorIsValid), storePath = m_storePath.isolatedCopy(), completionHandler = WTF::move(completionHandler), cssSelectorsAllowed] mutable {
+        auto parts = cssSelectorsAllowed == WebCore::ContentExtensions::CSSSelectorsAllowed::Yes
+            ? WebCore::ContentExtensions::compileCheckedContentRuleList(WTF::move(json), WTF::move(selectorIsValid))
+            : WebCore::ContentExtensions::compileContentRuleListWithoutSelectors(WTF::move(json));
+        auto result = compiledToFile(WTF::move(parts), filePath);
 
         if (!result.has_value()) {
             RunLoop::mainSingleton().dispatch([protectedThis = WTF::move(protectedThis), error = WTF::move(result.error()), completionHandler = WTF::move(completionHandler)] () mutable {

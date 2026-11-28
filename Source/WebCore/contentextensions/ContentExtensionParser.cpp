@@ -211,17 +211,21 @@ static std::expected<Trigger, std::error_code> loadTrigger(const JSON::Object& r
     return trigger;
 }
 
-bool isValidCSSSelector(const String& selector)
+} // namespace WebCore::ContentExtensions
+
+bool contentExtensionsIsValidCSSSelector(const String& selector)
 {
     ASSERT_WITH_SECURITY_IMPLICATION(isMainThread());
-    ProcessWarming::initializeNames();
+    WebCore::ProcessWarming::initializeNames();
 
     // This explicitly does not use the CSSParserContext created in contentExtensionCSSParserContext because
     // we want to use quirks mode in parsing, but automatic mode when actually applying the content blocker styles.
     // FIXME: rdar://105733691 (Parse/apply content blocker style sheets in both standards and quirks mode lazily).
-    WebCore::CSSParserContext context(HTMLQuirksMode);
-    return !!CSSSelectorParser::parseSelectorList(selector, context);
+    WebCore::CSSParserContext context(WebCore::HTMLQuirksMode);
+    return !!WebCore::CSSSelectorParser::parseSelectorList(selector, context);
 }
+
+namespace WebCore::ContentExtensions {
 
 WebCore::CSSParserContext contentExtensionCSSParserContext()
 {
@@ -229,7 +233,41 @@ WebCore::CSSParserContext contentExtensionCSSParserContext()
     return context;
 }
 
-static std::optional<std::expected<Action, std::error_code>> loadAction(const JSON::Object& ruleObject, const String& urlFilter, CSSSelectorsAllowed selectorsAllowed)
+// Where the parser gets each css-display-none selector's validity: the CSS parser, optionally recording each answer,
+// or the answers a parse of the same JSON recorded, in the order the parser meets the selectors.
+class SelectorValidity {
+public:
+    SelectorValidity() = default;
+
+    explicit SelectorValidity(Vector<uint8_t>& answersToRecord)
+        : m_answersToRecord(&answersToRecord)
+    {
+    }
+
+    explicit SelectorValidity(std::span<const uint8_t> recordedAnswers)
+        : m_recordedAnswers(recordedAnswers)
+    {
+    }
+
+    bool isValid(const String& selector)
+    {
+        if (m_recordedAnswers) {
+            RELEASE_ASSERT(m_nextRecordedAnswer < m_recordedAnswers->size());
+            return (*m_recordedAnswers)[m_nextRecordedAnswer++];
+        }
+        bool valid = contentExtensionsIsValidCSSSelector(selector);
+        if (m_answersToRecord)
+            m_answersToRecord->append(valid);
+        return valid;
+    }
+
+private:
+    Vector<uint8_t>* m_answersToRecord { nullptr };
+    std::optional<std::span<const uint8_t>> m_recordedAnswers;
+    size_t m_nextRecordedAnswer { 0 };
+};
+
+static std::optional<std::expected<Action, std::error_code>> loadAction(const JSON::Object& ruleObject, const String& urlFilter, CSSSelectorsAllowed selectorsAllowed, SelectorValidity& selectorValidity)
 {
     auto actionObject = ruleObject.getObject("action"_s);
     if (!actionObject)
@@ -255,7 +293,7 @@ static std::optional<std::expected<Action, std::error_code>> loadAction(const JS
         String selectorString = actionObject->getString("selector"_s);
         if (!selectorString)
             return makeUnexpected(ContentExtensionError::JSONInvalidCSSDisplayNoneActionType);
-        if (!isValidCSSSelector(selectorString))
+        if (!selectorValidity.isValid(selectorString))
             return std::nullopt; // Skip rules with invalid selectors to be backwards-compatible.
         return Action { CSSDisplayNoneSelectorAction { { WTF::move(selectorString) } } };
     }
@@ -282,13 +320,13 @@ static std::optional<std::expected<Action, std::error_code>> loadAction(const JS
     return makeUnexpected(ContentExtensionError::JSONInvalidActionType);
 }
 
-static std::optional<std::expected<ContentExtensionRule, std::error_code>> loadRule(const JSON::Object& ruleObject, CSSSelectorsAllowed selectorsAllowed)
+static std::optional<std::expected<ContentExtensionRule, std::error_code>> loadRule(const JSON::Object& ruleObject, CSSSelectorsAllowed selectorsAllowed, SelectorValidity& selectorValidity)
 {
     auto trigger = loadTrigger(ruleObject);
     if (!trigger.has_value())
         return makeUnexpected(trigger.error());
 
-    auto action = loadAction(ruleObject, trigger->urlFilter, selectorsAllowed);
+    auto action = loadAction(ruleObject, trigger->urlFilter, selectorsAllowed, selectorValidity);
     if (!action)
         return std::nullopt;
     if (!action->has_value())
@@ -316,7 +354,7 @@ static std::optional<std::expected<ContentExtensionRule, std::error_code>> loadR
     return { { { WTF::move(trigger.value()), Action { ReportIdentifierAction { rulesetIdentifier, identifier.value() } } } } };
 }
 
-static std::expected<Vector<ContentExtensionRule>, std::error_code> loadEncodedRules(const String& ruleJSON, CSSSelectorsAllowed selectorsAllowed)
+static std::expected<Vector<ContentExtensionRule>, std::error_code> loadEncodedRules(const String& ruleJSON, CSSSelectorsAllowed selectorsAllowed, SelectorValidity& selectorValidity)
 {
     auto decodedRules = JSON::Value::parseJSON(ruleJSON);
 
@@ -336,7 +374,7 @@ static std::expected<Vector<ContentExtensionRule>, std::error_code> loadEncodedR
         if (!ruleObject)
             return makeUnexpected(ContentExtensionError::JSONInvalidRule);
 
-        auto rule = loadRule(*ruleObject, selectorsAllowed);
+        auto rule = loadRule(*ruleObject, selectorsAllowed, selectorValidity);
         if (!rule)
             continue;
         if (!rule->has_value())
@@ -354,13 +392,13 @@ static std::expected<Vector<ContentExtensionRule>, std::error_code> loadEncodedR
     return ruleList;
 }
 
-std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleList(const String& ruleJSON, CSSSelectorsAllowed selectorsAllowed)
+static std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleListWithSelectorValidity(const String& ruleJSON, CSSSelectorsAllowed selectorsAllowed, SelectorValidity&& selectorValidity)
 {
 #if CONTENT_EXTENSIONS_PERFORMANCE_REPORTING
     MonotonicTime loadExtensionStartTime = MonotonicTime::now();
 #endif
 
-    auto ruleList = loadEncodedRules(ruleJSON, selectorsAllowed);
+    auto ruleList = loadEncodedRules(ruleJSON, selectorsAllowed, selectorValidity);
 
     if (!ruleList.has_value())
         return makeUnexpected(ruleList.error());
@@ -374,6 +412,21 @@ std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleList(const
 #endif
 
     return ruleList;
+}
+
+std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleList(const String& ruleJSON, CSSSelectorsAllowed selectorsAllowed)
+{
+    return parseRuleListWithSelectorValidity(ruleJSON, selectorsAllowed, SelectorValidity { });
+}
+
+std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleListCheckingSelectors(const String& ruleJSON, Vector<uint8_t>& selectorIsValid)
+{
+    return parseRuleListWithSelectorValidity(ruleJSON, CSSSelectorsAllowed::Yes, SelectorValidity { selectorIsValid });
+}
+
+std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleListWithCheckedSelectors(const String& ruleJSON, std::span<const uint8_t> selectorIsValid)
+{
+    return parseRuleListWithSelectorValidity(ruleJSON, CSSSelectorsAllowed::Yes, SelectorValidity { selectorIsValid });
 }
 
 } // namespace WebCore::ContentExtensions
