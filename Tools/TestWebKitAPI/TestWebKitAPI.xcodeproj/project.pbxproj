@@ -1041,6 +1041,7 @@
 				WebCore/SharedBufferTest.cpp,
 				WebCore/SharedMemoryTests.cpp,
 				WebCore/SharedTimebaseTests.cpp,
+				WebCore/SQLiteDatabase.cpp,
 				WebCore/StaticRangeValidity.cpp,
 				WebCore/StringUtilities.mm,
 				WebCore/StringWithDirection.cpp,

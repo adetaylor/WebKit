@@ -1695,4 +1695,14 @@ TEST(HTTPParsers, UncommonHeaderCounts)
     }
 }
 
+TEST(HTTPParsers, RequestHeaderStringForms)
+{
+    // Each String form gives what the original gives, a null value acting as a null view.
+    for (auto& header : { String(), emptyString(), "accept"_str, "Accept"_str, "cookie"_str, "host"_str, "content-length"_str, "x-custom"_str, "user-agent"_str, "if-none-match"_str }) {
+        EXPECT_EQ(WebCore::canAppendToRequestHeader(header), !!WebCore::requestHeaderAppendDelimiter(header));
+        for (auto& value : { String(), emptyString(), "a"_str, "a, b"_str, "100"_str })
+            EXPECT_EQ(WebCore::isRequestHeaderUnsafeToModifyForString(header, value), WebCore::isRequestHeaderUnsafeToModify(header, value.isNull() ? StringView() : StringView(value)));
+    }
+}
+
 } // namespace TestWebKitAPI
