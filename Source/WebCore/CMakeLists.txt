@@ -4211,6 +4211,12 @@ if (APPLE)
             endif ()
         endforeach ()
     endforeach ()
+    # Use the one beside the Swift compiler being built with: another toolchain's prints the SDK's C pointer
+    # typealiases differently (@unsafe), and the generator marks its accessors unsafe from that.
+    file(REAL_PATH "${ORIGINAL_Swift_COMPILER}/.." _swift_compiler_dir)
+    if (EXISTS "${_swift_compiler_dir}/swift-synthesize-interface")
+        set(_swift_synthesize_interface "${_swift_compiler_dir}/swift-synthesize-interface")
+    endif ()
     WEBKIT_RESOLVE_TOOL(_swift_synthesize_interface swift-synthesize-interface)
     set(_soft_link_synthesize_arguments
         --synthesize-argument=-cxx-interoperability-mode=default --synthesize-argument=-Xcc --synthesize-argument=-std=c++2b)
