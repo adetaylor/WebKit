@@ -28,6 +28,9 @@
 
 #include "AuxiliaryProcess.h"
 #include <wtf/StdFilesystem.h>
+#if PLATFORM(COCOA)
+#include <sys/stat.h>
+#endif
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/MakeString.h>
 #include <wtf/text/StringToIntegerConversion.h>
@@ -110,6 +113,16 @@ std::optional<unsigned> versionOfDirectory(const String& directoryName)
         return std::nullopt;
     return parseInteger<unsigned>(StringView { directoryName }.substring(networkCacheVersionDirectoryPrefix.length()));
 }
+
+#if PLATFORM(COCOA)
+GlibFileTimes darwinFileTimes(const String& path)
+{
+    struct stat fileInfo;
+    if (FileSystem::statFile(FileSystem::fileSystemRepresentation(path).spanIncludingNullTerminator(), fileInfo))
+        return { };
+    return { WallTime::fromRawSeconds(static_cast<double>(fileInfo.st_birthtimespec.tv_sec)), WallTime::fromRawSeconds(static_cast<double>(fileInfo.st_mtimespec.tv_sec)) };
+}
+#endif
 
 GlibFileTimes glibFileTimes(const String& path)
 {

@@ -76,6 +76,11 @@ struct GlibFileTimes {
     WallTime modification;
 };
 GlibFileTimes glibFileTimes(const String& path);
+#if PLATFORM(COCOA)
+// Kept in C++: stat takes the path as a std::span, which Swift imports as unsafe. The same pair, from st_birthtimespec and
+// st_mtimespec; none when stat fails.
+GlibFileTimes darwinFileTimes(const String& path);
+#endif
 // FileSystem takes a std::span<const uint8_t>; Swift passes a Span.
 inline bool networkCacheOverwriteEntireFile(const String& path, NOESCAPE std::span<const uint8_t> data) { return !!FileSystem::overwriteEntireFile(path, data); }
 

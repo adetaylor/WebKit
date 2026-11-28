@@ -71,15 +71,8 @@ struct NetworkCacheFileTimes {
 
 func fileTimes(_ path: borrowing WTF.String) -> NetworkCacheFileTimes {
     #if canImport(Darwin)
-    var fileInfo = Darwin.stat()
-    let representation = WTF.FileSystemImpl.fileSystemRepresentation(path)
-    if WTF.FileSystemImpl.statFile(representation.spanIncludingNullTerminator(), &fileInfo) != 0 {
-        return NetworkCacheFileTimes()
-    }
-    return NetworkCacheFileTimes(
-        creation: WebKit.NetworkCache.wallTimeFromRawSeconds(Double(fileInfo.st_birthtimespec.tv_sec)),
-        modification: WebKit.NetworkCache.wallTimeFromRawSeconds(Double(fileInfo.st_mtimespec.tv_sec))
-    )
+    let times = WebKit.NetworkCache.darwinFileTimes(path)
+    return NetworkCacheFileTimes(creation: times.creation, modification: times.modification)
     #elseif os(Windows)
     let creation = WTF.FileSystemImpl.fileCreationTime(path).value ?? WTF.WallTime()
     let modification = WTF.FileSystemImpl.fileModificationTime(path).value ?? WTF.WallTime()
