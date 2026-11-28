@@ -1044,6 +1044,22 @@ TEST_F(FileSystemTest, createTemporaryFileInDirectory)
     EXPECT_TRUE(FileSystem::parentPath(filePath) == tempEmptyFolderPath());
 }
 
+#if PLATFORM(COCOA)
+TEST_F(FileSystemTest, openTemporaryFileInDefaultTemporaryFileDirectory)
+{
+    auto directory = FileSystem::defaultTemporaryFileDirectory();
+    EXPECT_FALSE(directory.isEmpty());
+    auto [filePath, fileHandle] = FileSystem::openTemporaryFileInDirectory("tempTestFile"_s, directory);
+    EXPECT_TRUE(!!fileHandle);
+    EXPECT_TRUE(FileSystem::fileType(filePath) == FileSystem::FileType::Regular);
+    EXPECT_TRUE(FileSystem::isAncestor(directory, filePath));
+    auto [defaultPath, defaultHandle] = FileSystem::openTemporaryFile("tempTestFile"_s);
+    EXPECT_TRUE(FileSystem::parentPath(defaultPath) == FileSystem::parentPath(filePath));
+    FileSystem::deleteFile(filePath);
+    FileSystem::deleteFile(defaultPath);
+}
+#endif
+
 #if !PLATFORM(PLAYSTATION)
 // The WTF::openTemporaryFile() implementation on Windows and Playstation asserts that the suffix is empty.
 TEST_F(FileSystemTest, createTemporaryFileInDirectoryWithSuffix)

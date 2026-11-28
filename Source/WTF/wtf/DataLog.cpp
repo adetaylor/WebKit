@@ -34,6 +34,7 @@
 #include <wtf/LockedPrintStream.h>
 #include <wtf/ProcessID.h>
 #include <wtf/text/StringCommon.h>
+#include <wtf/text/WTFString.h>
 
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
 
@@ -207,6 +208,11 @@ void dataLogF(const char* format, ...)
 void dataLogFString(const char* str)
 {
     dataFile().printf("%s", str);
+}
+
+void dataLogLnString(const String& line)
+{
+    dataLogLn(line);
 }
 
 } // namespace WTF

@@ -559,6 +559,11 @@ RefPtr<Value> Value::parseJSON(StringView json, ParsingMode parsingMode)
     return result;
 }
 
+RefPtr<Value> Value::parseJSONString(const String& json)
+{
+    return parseJSON(json);
+}
+
 std::optional<Ref<Value>> Value::optionalParseJSON(StringView json)
 {
     auto value = parseJSON(json);

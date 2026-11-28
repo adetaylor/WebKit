@@ -175,6 +175,19 @@ std::pair<String, FileHandle> openTemporaryFile(StringView prefix, StringView su
     return { String::fromUTF8(temporaryFilePath.span().data()), WTF::move(fileHandle) };
 }
 
+String defaultTemporaryFileDirectory()
+{
+    Vector<char> temporaryDirectory(PATH_MAX);
+    if (!confstr(_CS_DARWIN_USER_TEMP_DIR, temporaryDirectory.mutableSpan().data(), temporaryDirectory.size()))
+        return { };
+    return String::fromUTF8(temporaryDirectory.span().data());
+}
+
+std::pair<String, FileHandle> openTemporaryFileInDirectory(const String& prefix, const String& temporaryDirectory)
+{
+    return openTemporaryFile(prefix, { }, temporaryDirectory);
+}
+
 NSString *createTemporaryDirectory(NSString *directoryPrefix)
 {
     NSString *tempDirectory = NSTemporaryDirectory();
