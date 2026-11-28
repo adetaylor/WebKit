@@ -33,7 +33,7 @@ private struct EntryFlags: OptionSet {
 
 /// The network cache's entry: a response, its body and what the cache keeps with them.
 @_expose(Cxx)
-public final class NetworkCacheEntry {
+final class NetworkCacheEntry {
     private let entryKey: WebKit.NetworkCache.Key
     private let entryTimeStamp: WTF.WallTime
     private var entryResponse: WebCore.ResourceResponse
@@ -76,7 +76,7 @@ public final class NetworkCacheEntry {
     }
 
     /// An entry for a response and its body, stamped now.
-    public static func make(
+    static func make(
         key: consuming WebKit.NetworkCache.Key,
         response: consuming WebCore.ResourceResponse,
         privateRelayed: Bool,
@@ -97,7 +97,7 @@ public final class NetworkCacheEntry {
     }
 
     /// An entry for a redirect, stamped now, with an isolated copy of the request without its body.
-    public static func makeRedirect(
+    static func makeRedirect(
         key: consuming WebKit.NetworkCache.Key,
         response: consuming WebCore.ResourceResponse,
         redirectRequest: consuming WebCore.ResourceRequest,
@@ -134,17 +134,17 @@ public final class NetworkCacheEntry {
     // MARK: Getters
 
     /// The key the entry is stored under.
-    public func key() -> WebKit.NetworkCache.Key { entryKey }
+    func key() -> WebKit.NetworkCache.Key { entryKey }
     /// When the entry was stored.
-    public func timeStamp() -> WTF.WallTime { entryTimeStamp }
+    func timeStamp() -> WTF.WallTime { entryTimeStamp }
     /// The stored response.
-    public func response() -> WebCore.ResourceResponse { entryResponse }
+    func response() -> WebCore.ResourceResponse { entryResponse }
     /// The request headers the response varies on, with their values.
-    public func varyingRequestHeaders() -> WebKit.NetworkCache.HeaderPairs { entryVaryingRequestHeaders }
+    func varyingRequestHeaders() -> WebKit.NetworkCache.HeaderPairs { entryVaryingRequestHeaders }
     /// The redirect's request, for a redirect entry.
-    public func redirectRequest() -> WebKit.NetworkCache.OptionalRequest { entryRedirectRequest }
+    func redirectRequest() -> WebKit.NetworkCache.OptionalRequest { entryRedirectRequest }
     /// Whether the response came through a private relay.
-    public func privateRelayed() -> WebKit.PrivateRelayed { entryPrivateRelayed ? .Yes : .No }
+    func privateRelayed() -> WebKit.PrivateRelayed { entryPrivateRelayed ? .Yes : .No }
 
     /// Calls `body` with the stored response read in place, which `response()` would copy, and `argument`.
     ///
@@ -166,7 +166,7 @@ public final class NetworkCacheEntry {
     }
 
     /// The entry as the network cache's test support prints it, built from the fields read in place.
-    public func descriptionForTesting() -> WTF.String {
+    func descriptionForTesting() -> WTF.String {
         Self.describeForTesting(&entryResponse, self)
     }
 
@@ -184,7 +184,7 @@ public final class NetworkCacheEntry {
     }
 
     /// The body: the buffer the entry was made with, or one made from the stored body on first use.
-    public func buffer() -> WebKit.NetworkCache.FragmentedBufferPtr {
+    func buffer() -> WebKit.NetworkCache.FragmentedBufferPtr {
         if !Bool(fromCxx: entryBuffer) {
             entryBuffer = WebKit.NetworkCache.bufferFromStorageBody(shareableResource(), sourceBody)
         }
@@ -194,7 +194,7 @@ public final class NetworkCacheEntry {
     /// The shareable resource over the stored body's shared memory, made once.
     ///
     /// Null where the platform has none or the body has no shared memory, and made again on the next call then.
-    public func shareableResource() -> WebKit.NetworkCache.ShareableResourcePtr {
+    func shareableResource() -> WebKit.NetworkCache.ShareableResourcePtr {
         if !Bool(fromCxx: entryShareableResource) {
             entryShareableResource = WebKit.NetworkCache.shareableResourceFromBody(sourceBody)
         }
@@ -202,7 +202,7 @@ public final class NetworkCacheEntry {
     }
 
     /// Whether the entry must be validated before it is used.
-    public func needsValidation() -> Bool {
+    func needsValidation() -> Bool {
         entryNeedsValidation
     }
 
@@ -212,7 +212,7 @@ public final class NetworkCacheEntry {
     }
 
     /// Whether the response is older than the max-age cap for prevalent resources.
-    public func hasReachedPrevalentResourceAgeCap() -> Bool {
+    func hasReachedPrevalentResourceAgeCap() -> Bool {
         guard let maxAgeCap = maxAgeCap.value else {
             return false
         }
@@ -226,7 +226,7 @@ public final class NetworkCacheEntry {
     // MARK: The storage record
 
     /// The storage record: the entry's key and time stamp, its header and its body, with no body hash.
-    public func encodeAsStorageRecord() -> WebKit.NetworkCache.Storage.Record {
+    func encodeAsStorageRecord() -> WebKit.NetworkCache.Storage.Record {
         let header = encodeStorageRecordHeader()
         let body = Self.contiguousBody(&entryBuffer)
         return WebKit.NetworkCache.Storage.Record(entryKey, entryTimeStamp, header, body, .init())
@@ -284,7 +284,7 @@ public final class NetworkCacheEntry {
     /// An entry from a storage record; nil at the first field that fails and at a bad checksum.
     ///
     /// The header span is read only by the decoders called here.
-    public static func decodeStorageRecord(_ record: borrowing WebKit.NetworkCache.Storage.Record) -> NetworkCacheEntry? {
+    static func decodeStorageRecord(_ record: borrowing WebKit.NetworkCache.Storage.Record) -> NetworkCacheEntry? {
         let headerBytes: Span<UInt8> = record.header.span()
         var decoder = WTF.Persistence.makeDecoder(headerBytes)
 
@@ -352,14 +352,14 @@ public final class NetworkCacheEntry {
     /// passes a local it owns for the whole call. The C++ called with `record` is the decoders `decodeStorageRecord`
     /// calls, on a span of its header that lives only while it decodes, and the key, time stamp and body copies. None
     /// holds a pointer back to the caller or calls out.
-    public static func decodeStorageRecordForTesting(
+    static func decodeStorageRecordForTesting(
         _ record: borrowing WebKit.NetworkCache.Storage.Record
     ) -> NetworkCacheDecodedEntry {
         NetworkCacheDecodedEntry(decodeStorageRecord(record))
     }
 
     /// The response's URL from a stored header without decoding the rest: a null flag, then the URL; no checksum.
-    public static func decodeStorageRecordResponseURL(header: borrowing WebKit.NetworkCache.Data) -> WTF.URL? {
+    static func decodeStorageRecordResponseURL(header: borrowing WebKit.NetworkCache.Data) -> WTF.URL? {
         let headerBytes: Span<UInt8> = header.span()
         var decoder = WTF.Persistence.makeDecoder(headerBytes)
 
@@ -377,7 +377,7 @@ public final class NetworkCacheEntry {
 
 /// What `decodeStorageRecordForTesting` returns: the decoded entry, if any, which C++ tests and then takes.
 @_expose(Cxx)
-public struct NetworkCacheDecodedEntry {
+struct NetworkCacheDecodedEntry {
     private var entry: NetworkCacheEntry?
 
     fileprivate init(_ entry: consuming NetworkCacheEntry?) {
@@ -385,10 +385,10 @@ public struct NetworkCacheDecodedEntry {
     }
 
     /// Whether the record decoded.
-    public var isDecoded: Bool { entry != nil }
+    var isDecoded: Bool { entry != nil }
 
     /// Moves the entry out; a record that did not decode, or an entry taken twice, traps.
-    public mutating func take() -> NetworkCacheEntry {
+    mutating func take() -> NetworkCacheEntry {
         guard let entry = entry.take() else {
             fatalError("A decoded entry was taken twice or the record did not decode")
         }

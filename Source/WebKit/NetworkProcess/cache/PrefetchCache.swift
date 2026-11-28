@@ -26,14 +26,14 @@ import wtf
 
 /// A prefetched response with its body, or a redirect response with its redirect request.
 @_expose(Cxx)
-public final class PrefetchCacheEntry {
+final class PrefetchCacheEntry {
     private enum Kind {
         case response(privateRelayed: WebKit.PrivateRelayed, buffer: WebKit.NetworkCache.FragmentedBufferPtr)
         case redirect(WebCore.ResourceRequest)
     }
 
     /// The response, or for a redirect the redirect response.
-    public let response: WebCore.ResourceResponse
+    let response: WebCore.ResourceResponse
     private let kind: Kind
 
     init(
@@ -51,7 +51,7 @@ public final class PrefetchCacheEntry {
     }
 
     /// Whether the response came through a private relay; never for a redirect.
-    public func privateRelayed() -> WebKit.PrivateRelayed {
+    func privateRelayed() -> WebKit.PrivateRelayed {
         switch kind {
         case .response(let privateRelayed, _):
             privateRelayed
@@ -61,7 +61,7 @@ public final class PrefetchCacheEntry {
     }
 
     /// The prefetched body; null for a redirect.
-    public func buffer() -> WebKit.NetworkCache.FragmentedBufferPtr {
+    func buffer() -> WebKit.NetworkCache.FragmentedBufferPtr {
         switch kind {
         case .response(_, let buffer):
             buffer
@@ -71,7 +71,7 @@ public final class PrefetchCacheEntry {
     }
 
     /// The redirect's request; a null request unless the entry is a redirect.
-    public func redirectRequest() -> WebCore.ResourceRequest {
+    func redirectRequest() -> WebCore.ResourceRequest {
         switch kind {
         case .response:
             WebCore.ResourceRequest()
@@ -83,7 +83,7 @@ public final class PrefetchCacheEntry {
 
 /// The session's cross-origin prefetches, each kept until the navigation that takes it or the expiration timeout.
 @_expose(Cxx)
-public final class PrefetchCache {
+final class PrefetchCache {
     private static let expirationTimeout: Double = 5
 
     // Keyed by the URL's string, which is what URL equality compares.
@@ -92,7 +92,7 @@ public final class PrefetchCache {
     private let expirationTimer = WebKit.NetworkCache.OneShotTimer.create().get()
 
     /// An empty cache.
-    public init() {
+    init() {
     }
 
     deinit {
@@ -101,14 +101,14 @@ public final class PrefetchCache {
     }
 
     /// Removes every prefetch.
-    public func clear() {
+    func clear() {
         expirationTimer.stop()
         sessionExpirationList.removeAll()
         sessionPrefetches.removeAll()
     }
 
     /// Removes and returns the prefetch for a URL.
-    public func take(_ url: WTF.URL) -> PrefetchCacheEntry? {
+    func take(_ url: WTF.URL) -> PrefetchCacheEntry? {
         let key = NetworkCacheIsolatedString(url.stringCopy())
         sessionExpirationList.removeAll { $0.url == key }
         let entry = sessionPrefetches.removeValue(forKey: key)
@@ -117,7 +117,7 @@ public final class PrefetchCache {
     }
 
     /// Keeps a prefetched response and its body for a URL, unless one is already kept.
-    public func store(
+    func store(
         _ requestURL: consuming WTF.URL,
         _ response: consuming WebCore.ResourceResponse,
         _ privateRelayed: WebKit.PrivateRelayed,
@@ -133,7 +133,7 @@ public final class PrefetchCache {
     }
 
     /// Keeps a prefetched redirect for a URL, replacing any kept one.
-    public func storeRedirect(
+    func storeRedirect(
         _ requestURL: consuming WTF.URL,
         _ redirectResponse: consuming WebCore.ResourceResponse,
         _ redirectRequest: consuming WebCore.ResourceRequest

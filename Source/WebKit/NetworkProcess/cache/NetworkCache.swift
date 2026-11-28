@@ -31,13 +31,13 @@ import wtf
 
 /// A session's disk cache: the decisions, the entries and the storage under them.
 @_expose(Cxx)
-public final class NetworkDiskCache {
+final class NetworkDiskCache {
     /// The cache's records on disk.
-    public let storage: NetworkCacheStorage
+    let storage: NetworkCacheStorage
     /// The session the cache belongs to.
-    public let sessionID: PAL.SessionID
+    let sessionID: PAL.SessionID
     /// The directory the cache was opened at.
-    public let storageDirectory: WTF.String
+    let storageDirectory: WTF.String
     // Set once, with the SpeculativeRevalidation option.
     private var speculationNotifiers: WebKit.NetworkCache.SpeculationNotifiers?
     private var speculativeLoadManager: NetworkCacheSpeculativeLoadManager?
@@ -65,7 +65,7 @@ public final class NetworkDiskCache {
     /// Opens the cache.
     ///
     /// `options` is an `OptionSet<CacheOption>`'s bits: Swift cannot spell the instantiation.
-    public static func open(_ cachePath: consuming WTF.String, _ options: UInt8, _ sessionID: PAL.SessionID) -> NetworkDiskCache? {
+    static func open(_ cachePath: consuming WTF.String, _ options: UInt8, _ sessionID: PAL.SessionID) -> NetworkDiskCache? {
         if !WTF.FileSystemImpl.makeAllDirectories(cachePath) {
             return nil
         }
@@ -97,7 +97,7 @@ public final class NetworkDiskCache {
     ///
     /// The notifiers report each power state change.
     @available(macOS 26, iOS 26, tvOS 26, watchOS 26, visionOS 26, *)
-    public func enableSpeculativeRevalidation(_ notifiers: WebKit.NetworkCache.SpeculationNotifiers) {
+    func enableSpeculativeRevalidation(_ notifiers: WebKit.NetworkCache.SpeculationNotifiers) {
         speculationNotifiers = notifiers
         if notifiers.shouldUseSpeculativeLoadManager() {
             speculativeLoadManager = NetworkCacheSpeculativeLoadManager(cache: self, storage: storage)
@@ -105,7 +105,7 @@ public final class NetworkDiskCache {
     }
 
     /// Starts or stops speculative loading to match the session's setting.
-    public func updateSpeculativeLoadManagerEnabledState() {
+    func updateSpeculativeLoadManagerEnabledState() {
         assert(WTF.RunLoop.isMain())
         guard let notifiers = speculationNotifiers else {
             return
@@ -122,7 +122,7 @@ public final class NetworkDiskCache {
     }
 
     /// Cancels the frame's async revalidations.
-    public func browsingContextRemoved(_ frameID: WebKit.NetworkCache.GlobalFrameID) {
+    func browsingContextRemoved(_ frameID: WebKit.NetworkCache.GlobalFrameID) {
         guard let revalidations = pendingAsyncRevalidationByPage.removeValue(forKey: NetworkCacheHashableFrameID(frameID)) else {
             return
         }
@@ -132,20 +132,20 @@ public final class NetworkDiskCache {
     }
 
     /// A weak reference to this cache, for C++ objects that must not keep it alive.
-    public func makeWeakReference() -> NetworkDiskCacheWeakReference {
+    func makeWeakReference() -> NetworkDiskCacheWeakReference {
         NetworkDiskCacheWeakReference(self)
     }
 
     /// The storage's capacity in bytes.
-    public func capacity() -> Int { storage.capacity }
+    func capacity() -> Int { storage.capacity }
 
     /// Sets the storage's capacity from the free space of the volume it is on.
-    public func updateCapacity() {
+    func updateCapacity() {
         storage.setCapacity(WebKit.NetworkCache.computeCapacity(storage.basePathIsolatedCopy()))
     }
 
     /// The records directory, as a copy safe to hand to another thread.
-    public func recordsPathIsolatedCopy() -> WTF.String { storage.recordsPathIsolatedCopy() }
+    func recordsPathIsolatedCopy() -> WTF.String { storage.recordsPathIsolatedCopy() }
 
     /// Registers a main resource's response with the speculative load manager, if there is one.
     ///
@@ -154,7 +154,7 @@ public final class NetworkDiskCache {
     /// calls `shouldRegisterLoad` and `isRedirection()` first, then marks the frame load's main resource response as
     /// received, which can run tasks waiting on that load. Both arguments are read before that, and the tasks do not
     /// reach either.
-    public func registerMainResourceLoadResponse(
+    func registerMainResourceLoadResponse(
         _ frameID: WebKit.NetworkCache.GlobalFrameID,
         _ request: borrowing WebCore.ResourceRequest,
         _ response: borrowing WebCore.ResourceResponse
@@ -188,7 +188,7 @@ public final class NetworkDiskCache {
     /// the decoders `decodeStorageRecord` calls, on a span of its header that lives only while it decodes, and the
     /// key, time stamp and body copies; with `request`, what `makeUseDecision` calls. None holds a pointer back to
     /// the caller or calls out.
-    public static func useDecisionForTesting(
+    static func useDecisionForTesting(
         _ sessionID: PAL.SessionID,
         _ record: borrowing WebKit.NetworkCache.Storage.Record,
         _ request: borrowing WebCore.ResourceRequest
@@ -203,7 +203,7 @@ public final class NetworkDiskCache {
     ///
     /// `request` is borrowed for the call. The callers are NetworkCacheTestSupport (a local) and retrieve, with the
     /// request it owns. The C++ called with it is `cachePolicy`, `isGETRequest` and `isConditional`, all getters.
-    public static func makeRetrieveDecision(_ request: WebCore.ResourceRequest) -> WebKit.NetworkCache.RetrieveDecision {
+    static func makeRetrieveDecision(_ request: WebCore.ResourceRequest) -> WebKit.NetworkCache.RetrieveDecision {
         assert(request.cachePolicy() != .DoNotUseAnyCache)
 
         // FIXME: Support HEAD requests.
@@ -222,7 +222,7 @@ public final class NetworkDiskCache {
     /// store, storeRedirect and storeCompressionDictionary pass their own borrowed parameters. The C++ called with
     /// them is getters, `parseRequestDirectives` and `computeFreshnessLifetimeForHTTPFamily`, which are free functions
     /// that read and return values.
-    public static func makeStoreDecision(
+    static func makeStoreDecision(
         _ originalRequest: WebCore.ResourceRequest,
         _ response: WebCore.ResourceResponse,
         _ bodySize: Int
@@ -299,7 +299,7 @@ public final class NetworkDiskCache {
     /// speculative load pass theirs. The C++ called with it is `makeCacheKey` (getters and the `Key` constructor) and
     /// the Vary collection (`networkCacheCollectVaryingRequestHeaders`, which can read the session's cookies), and
     /// neither reaches the request's owner.
-    public func makeEntry(
+    func makeEntry(
         _ request: borrowing WebCore.ResourceRequest,
         _ response: consuming WebCore.ResourceResponse,
         _ privateRelayed: WebKit.PrivateRelayed,
@@ -320,7 +320,7 @@ public final class NetworkDiskCache {
     ///
     /// `request` is borrowed for the call, as in makeEntry: NetworkResourceLoader, storeRedirect and the speculative
     /// load pass their own, and the C++ called with it is the same `makeCacheKey` and Vary collection.
-    public func makeRedirectEntry(
+    func makeRedirectEntry(
         _ request: borrowing WebCore.ResourceRequest,
         _ response: consuming WebCore.ResourceResponse,
         _ redirectRequest: consuming WebCore.ResourceRequest
@@ -347,7 +347,7 @@ public final class NetworkDiskCache {
     /// when its capacity is zero, and removeKey on the not-stored path drops the handlers of other pending writes.
     /// Either can release the loader, and both happen after the last read of `request` and `response`
     /// (`isTopSite` and `httpStatusCode` come first).
-    public func store(
+    func store(
         _ request: borrowing WebCore.ResourceRequest,
         _ response: borrowing WebCore.ResourceResponse,
         _ privateRelayed: WebKit.PrivateRelayed,
@@ -409,7 +409,7 @@ public final class NetworkDiskCache {
     /// called with them is makeStoreDecision and the URL getters; makeRedirectEntry gets copies of `response` and
     /// `redirectRequest`. Everything is read and copied before `storage.store`, which gets only the record and no
     /// completion handler.
-    public func storeRedirect(
+    func storeRedirect(
         _ request: borrowing WebCore.ResourceRequest,
         _ response: borrowing WebCore.ResourceResponse,
         _ redirectRequest: borrowing WebCore.ResourceRequest,
@@ -448,7 +448,7 @@ public final class NetworkDiskCache {
     /// original request with a response it holds, and NetworkCacheTestSupport passes temporaries. The C++ called with
     /// them is `makeCacheKey` and makeStoreDecision. Both are last read before removeKey or `storage.store`, which
     /// has no completion handler, and the index is Swift.
-    public func storeCompressionDictionary(
+    func storeCompressionDictionary(
         _ request: borrowing WebCore.ResourceRequest,
         _ response: borrowing WebCore.ResourceResponse,
         _ responseData: consuming WebKit.NetworkCache.FragmentedBufferPtr,
@@ -488,7 +488,7 @@ public final class NetworkDiskCache {
     /// speculative load passes its own. The C++ called with them is `updateResponseHeadersAfterRevalidation` (into a
     /// copy of the entry's response), `ipAddressSpace`, the Vary collection and `isTopSite`. `originalRequest` is
     /// last read before `storage.store`, which has no completion handler.
-    public func update(
+    func update(
         _ originalRequest: borrowing WebCore.ResourceRequest,
         _ existingEntry: NetworkCacheEntry,
         _ validatingResponse: borrowing WebCore.ResourceResponse,
@@ -527,7 +527,7 @@ public final class NetworkDiskCache {
     ///
     /// `partition` is borrowed from a local of the C++ caller (NetworkCacheWebsiteData). It is copied into an
     /// isolated string first, and the rest is Swift.
-    public func compressionDictionaryKeys(_ partition: borrowing WTF.String) -> WebKit.NetworkCache.KeyVector {
+    func compressionDictionaryKeys(_ partition: borrowing WTF.String) -> WebKit.NetworkCache.KeyVector {
         var keys = WebKit.NetworkCache.KeyVector()
         for entry in compressionDictionaryIndex.entries(inPartition: NetworkCacheIsolatedString(partition)) {
             keys.append(consuming: entry.key)
@@ -540,7 +540,7 @@ public final class NetworkDiskCache {
     /// `partition` is borrowed for the call. The C++ callers pass `String()` or a local (NetworkCacheWebsiteData,
     /// NetworkCacheTestSupport). The storage compares it in place with the pending records' partitions, and no C++
     /// other than the string comparison and the `Key` copies runs.
-    public func pendingKeys(
+    func pendingKeys(
         _ types: UInt8,
         _ hasPartition: Bool,
         _ partition: borrowing WTF.String
@@ -570,7 +570,7 @@ public final class NetworkDiskCache {
     /// `request` is read again after `storage.remove`, which destroys pending write operations. The only write with a
     /// completion handler is store's, under a resource key. Every dictionary write passes none, so what is destroyed
     /// here holds only records, and no destructor that runs reaches the request.
-    public func bestCompressionDictionaryMatch(
+    func bestCompressionDictionaryMatch(
         _ request: borrowing WebCore.ResourceRequest,
         _ destination: WebCore.FetchOptions.Destination
     ) -> WebKit.NetworkCache.OptionalDictionaryMatch {
@@ -616,7 +616,7 @@ public final class NetworkDiskCache {
     }
 
     /// Retrieves the compression dictionary stored under a key, if its hash matches.
-    public func retrieveCompressionDictionary(
+    func retrieveCompressionDictionary(
         _ key: consuming WebKit.NetworkCache.Key,
         _ hash: WebKit.NetworkCache.CompressionDictionaryHash,
         _ completionHandler: WebKit.NetworkCache.SharedBufferHandlerBox
@@ -694,7 +694,7 @@ public final class NetworkDiskCache {
     /// `key` is borrowed for the call. NetworkResourceLoader passes the by-value result of `entry->key()`, a
     /// temporary on its stack, and the Swift callers pass locals. The index and `storage.remove` are Swift, and the
     /// storage copies the key for its IO, so destroying pending writes cannot free the argument.
-    public func removeKey(_ key: borrowing WebKit.NetworkCache.Key) {
+    func removeKey(_ key: borrowing WebKit.NetworkCache.Key) {
         compressionDictionaryIndex.remove(key, registeredNotAfter: .infinity)
         storage.remove(key)
     }
@@ -704,7 +704,7 @@ public final class NetworkDiskCache {
     /// `request` is borrowed for the call. NetworkResourceLoader passes `networkLoad->currentRequest()` (the load is
     /// held by a local `RefPtr`) and NetworkCacheTestSupport a temporary. The only C++ called with it is
     /// `makeCacheKey`, which finishes before removeKey runs.
-    public func removeRequest(_ request: borrowing WebCore.ResourceRequest) {
+    func removeRequest(_ request: borrowing WebCore.ResourceRequest) {
         removeKey(makeCacheKey(.Resource, request))
     }
 
@@ -714,7 +714,7 @@ public final class NetworkDiskCache {
     /// `cacheKeysToDelete`, which are captures of the traversal lambda that is running. The loop copies each key
     /// into `keysToRemove` and reads `keys` for the last time before `storage.remove`. Until then only Swift
     /// (the compression dictionary index) runs.
-    public func removeKeys(
+    func removeKeys(
         _ keys: borrowing WebKit.NetworkCache.KeyVector,
         _ completionHandler: WebKit.NetworkCache.VoidHandlerBox,
         _ dictionariesRegisteredNotAfter: WTF.WallTime
@@ -728,7 +728,7 @@ public final class NetworkDiskCache {
     }
 
     /// Removes the records modified since a time, then calls the completion handler.
-    public func clear(_ modifiedSince: WTF.WallTime, _ completionHandler: WebKit.NetworkCache.VoidHandlerBox) {
+    func clear(_ modifiedSince: WTF.WallTime, _ completionHandler: WebKit.NetworkCache.VoidHandlerBox) {
         clear(modifiedSince, WebKit.NetworkCache.takeVoidHandler(completionHandler))
     }
 
@@ -745,7 +745,7 @@ public final class NetworkDiskCache {
     // MARK: Traversal
 
     /// Calls the handler with each stored resource record, then once with none.
-    public func traverseRecords(_ traverseHandler: WebKit.NetworkCache.TraversalHandlerBox) {
+    func traverseRecords(_ traverseHandler: WebKit.NetworkCache.TraversalHandlerBox) {
         // Protect against clients making excessive traversal requests.
         if traverseCount >= Self.maximumTraverseCount {
             WebKit.LogChannel.NetworkCache().releaseLog.error("Maximum parallel cache traverse count exceeded. Ignoring traversal request.")
@@ -770,7 +770,7 @@ public final class NetworkDiskCache {
     }
 
     /// Calls the handler with each stored resource and dictionary record in a partition, then once with none.
-    public func traverseRecordsInPartition(
+    func traverseRecordsInPartition(
         _ partition: consuming WTF.String,
         _ traverseHandler: WebKit.NetworkCache.TraversalHandlerBox
     ) {
@@ -778,7 +778,7 @@ public final class NetworkDiskCache {
     }
 
     /// Calls the handler with each stored compression dictionary record in a partition, then once with none.
-    public func traverseCompressionDictionaryRecords(
+    func traverseCompressionDictionaryRecords(
         _ partition: consuming WTF.String,
         _ traverseHandler: WebKit.NetworkCache.TraversalHandlerBox
     ) {
@@ -825,7 +825,7 @@ public final class NetworkDiskCache {
     // MARK: Dump
 
     /// Writes the cache's records as JSON to `dump.json`.
-    public func dumpContentsToFile() {
+    func dumpContentsToFile() {
         let dumpFile = WebKit.NetworkCache.DumpFile.create().get()
         if !dumpFile.open(dumpFilePath()) {
             return
@@ -874,7 +874,7 @@ public final class NetworkDiskCache {
     // MARK: Retrieve
 
     /// The storage's or the speculative load's completion keeps `request`, so it is taken `consuming`.
-    public func retrieve(
+    func retrieve(
         _ request: consuming WebCore.ResourceRequest,
         _ frameID: WebKit.NetworkCache.OptionalFrameID,
         _ isNavigatingToAppBoundDomain: WebKit.NetworkCache.OptionalAppBoundDomain,
@@ -944,7 +944,7 @@ public final class NetworkDiskCache {
     /// Takes the entry a token names.
     ///
     /// A token 0 is a miss, which the C++ caller tests first. A token taken twice, never parked or 0 traps.
-    public func takeRetrievedEntry(_ token: UInt64) -> NetworkCacheEntry {
+    func takeRetrievedEntry(_ token: UInt64) -> NetworkCacheEntry {
         guard let entry = retrievedEntries.take(token) else {
             fatalError("A retrieved entry's token was taken twice or never parked")
         }
@@ -956,7 +956,7 @@ public final class NetworkDiskCache {
 
 /// A weak reference to the cache, for C++ code that refers to it without owning it.
 @_expose(Cxx)
-public final class NetworkDiskCacheWeakReference {
+final class NetworkDiskCacheWeakReference {
     private weak var cache: NetworkDiskCache?
 
     init(_ cache: NetworkDiskCache) {
@@ -964,7 +964,7 @@ public final class NetworkDiskCacheWeakReference {
     }
 
     /// The cache, if it still exists.
-    public func get() -> NetworkDiskCache? { cache }
+    func get() -> NetworkDiskCache? { cache }
 }
 
 extension NetworkCacheHandlerBox where Handler == WebKit.NetworkCache.SharedBufferCompletionHandler? {

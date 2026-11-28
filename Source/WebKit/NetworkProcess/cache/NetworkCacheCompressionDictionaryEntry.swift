@@ -32,7 +32,7 @@ import wtf
 ///
 /// See https://www.rfc-editor.org/rfc/rfc9842#name-use-as-dictionary.
 @_expose(Cxx)
-public final class NetworkCacheCompressionDictionaryEntry {
+final class NetworkCacheCompressionDictionaryEntry {
     // Incrementing this discards only the stored dictionaries, not the whole cache like Storage::version does.
     private static let version: UInt8 = 1
 
@@ -61,7 +61,7 @@ public final class NetworkCacheCompressionDictionaryEntry {
     }
 
     /// A dictionary for a response body, stamped now, with the SHA-256 of the body.
-    public static func make(
+    static func make(
         key: consuming WebKit.NetworkCache.Key,
         info: consuming WebKit.NetworkCache.CompressionDictionaryInfo,
         buffer: borrowing WebKit.NetworkCache.FragmentedBufferPtr
@@ -79,16 +79,16 @@ public final class NetworkCacheCompressionDictionaryEntry {
     }
 
     /// The key the dictionary is stored under.
-    public func key() -> WebKit.NetworkCache.Key { entryKey }
+    func key() -> WebKit.NetworkCache.Key { entryKey }
     /// When the dictionary was stored.
-    public func timeStamp() -> WTF.WallTime { entryTimeStamp }
+    func timeStamp() -> WTF.WallTime { entryTimeStamp }
     /// The dictionary's match pattern, identifier, destinations and expiration time.
-    public func info() -> WebKit.NetworkCache.CompressionDictionaryInfo { entryInfo }
+    func info() -> WebKit.NetworkCache.CompressionDictionaryInfo { entryInfo }
     /// The SHA-256 hash of the dictionary's contents.
-    public func hash() -> WebKit.NetworkCache.CompressionDictionaryHash { entryHash }
+    func hash() -> WebKit.NetworkCache.CompressionDictionaryHash { entryHash }
 
     /// The dictionary's contents.
-    public func buffer() -> WebKit.NetworkCache.SharedBufferPtr {
+    func buffer() -> WebKit.NetworkCache.SharedBufferPtr {
         if !Bool(fromCxx: entryBuffer) {
             entryBuffer = WebKit.NetworkCache.sharedBufferFromData(sourceBody)
         }
@@ -96,7 +96,7 @@ public final class NetworkCacheCompressionDictionaryEntry {
     }
 
     /// The storage record: the key and time stamp, the header and the body, with no body hash.
-    public func encodeAsStorageRecord() -> WebKit.NetworkCache.Storage.Record {
+    func encodeAsStorageRecord() -> WebKit.NetworkCache.Storage.Record {
         var encoder = WTF.Persistence.Encoder()
         WebKit.NetworkCache.networkCacheEncode(&encoder, Self.version)
         WebKit.NetworkCache.networkCacheEncode(&encoder, entryInfo.match)
@@ -115,7 +115,7 @@ public final class NetworkCacheCompressionDictionaryEntry {
     /// checksum.
     ///
     /// The header span is read only by the decoders called here.
-    public static func decodeStorageRecord(
+    static func decodeStorageRecord(
         _ record: borrowing WebKit.NetworkCache.Storage.Record
     ) -> NetworkCacheCompressionDictionaryEntry? {
         let headerBytes: Span<UInt8> = record.header.span()

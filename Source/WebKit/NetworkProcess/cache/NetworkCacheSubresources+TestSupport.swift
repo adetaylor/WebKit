@@ -54,21 +54,21 @@ extension NetworkCacheSubresourceInfo {
 
 /// The loads the test support passes to `makeForTesting`, appended one by one from C++.
 @_expose(Cxx)
-public final class NetworkCacheSubresourceLoadList {
+final class NetworkCacheSubresourceLoadList {
     fileprivate(set) var loads: [NetworkCacheSubresourceLoad] = []
     /// An empty list.
-    public init() {}
+    init() {}
     /// Appends a load of a request under a key; the load keeps both, so they are taken `consuming`.
-    public func append(_ request: consuming WebCore.ResourceRequest, _ key: consuming WebKit.NetworkCache.Key) {
+    func append(_ request: consuming WebCore.ResourceRequest, _ key: consuming WebKit.NetworkCache.Key) {
         loads.append(NetworkCacheSubresourceLoad(request, key))
     }
 }
 
 /// What `infoCoderRoundTrip` returns: the info encoded again, and whether its decode read all of the input.
 @_expose(Cxx)
-public struct NetworkCacheSubresourceInfoRoundTrip {
+struct NetworkCacheSubresourceInfoRoundTrip {
     /// The info encoded again; null when the input does not decode.
-    public let data: WebKit.NetworkCache.Data
+    let data: WebKit.NetworkCache.Data
     /// Whether the decode read all of the input.
-    public let consumedAll: Bool
+    let consumedAll: Bool
 }
