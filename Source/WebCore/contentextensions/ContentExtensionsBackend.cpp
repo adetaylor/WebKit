@@ -59,6 +59,21 @@ namespace WebCore::ContentExtensions {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ContentExtensionsBackend);
 
+ContentExtensionsBackend::ContentExtensionsBackend() = default;
+ContentExtensionsBackend::ContentExtensionsBackend(ContentExtensionsBackend&&) = default;
+ContentExtensionsBackend& ContentExtensionsBackend::operator=(ContentExtensionsBackend&&) = default;
+ContentExtensionsBackend::~ContentExtensionsBackend() = default;
+
+ContentExtensionsBackend::ContentExtensionsBackend(HashMap<String, Ref<ContentExtension>>&& contentExtensions)
+    : m_contentExtensions(WTF::move(contentExtensions))
+{
+}
+
+ContentExtensionsBackend ContentExtensionsBackend::isolatedCopy() &&
+{
+    return ContentExtensionsBackend { crossThreadCopy(WTF::move(m_contentExtensions)) };
+}
+
 #if USE(APPLE_INTERNAL_SDK)
 #import <WebKitAdditions/ContentRuleListAdditions.mm>
 #else

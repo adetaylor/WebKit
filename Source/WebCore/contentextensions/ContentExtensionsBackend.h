@@ -87,14 +87,15 @@ public:
 
     WEBCORE_EXPORT static bool shouldBeMadeSecure(const URL&);
 
-    ContentExtensionsBackend() = default;
-    ContentExtensionsBackend isolatedCopy() && { return ContentExtensionsBackend { crossThreadCopy(WTF::move(m_contentExtensions)) }; }
+    WEBCORE_EXPORT ContentExtensionsBackend();
+    WEBCORE_EXPORT ContentExtensionsBackend(ContentExtensionsBackend&&);
+    WEBCORE_EXPORT ContentExtensionsBackend& operator=(ContentExtensionsBackend&&);
+    WEBCORE_EXPORT ~ContentExtensionsBackend();
+
+    WEBCORE_EXPORT ContentExtensionsBackend isolatedCopy() &&;
 
 private:
-    explicit ContentExtensionsBackend(HashMap<String, Ref<ContentExtension>>&& contentExtensions)
-        : m_contentExtensions(WTF::move(contentExtensions))
-    {
-    }
+    explicit ContentExtensionsBackend(HashMap<String, Ref<ContentExtension>>&&);
 
     ActionsFromContentRuleList actionsFromContentRuleList(const ContentExtension&, const String& urlString, const ResourceLoadInfo&, ResourceFlags) const;
 
