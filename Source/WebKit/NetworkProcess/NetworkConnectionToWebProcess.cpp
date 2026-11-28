@@ -83,7 +83,6 @@
 #include <WebCore/CookieStoreGetOptions.h>
 #include <WebCore/CrossOriginEmbedderPolicy.h>
 #include <WebCore/DeprecatedGlobalSettings.h>
-#include <WebCore/DocumentStorageAccess.h>
 #include <WebCore/HTTPCookieAcceptPolicy.h>
 #include <WebCore/LogInitialization.h>
 #include <WebCore/LoginStatus.h>
@@ -1383,26 +1382,14 @@ void NetworkConnectionToWebProcess::allCookiesDeleted()
 
 #endif
 
-void NetworkConnectionToWebProcess::subscribeToStorageAccessPermissionChanges(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedTopFrameDomain, IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedSubFrameDomain)
+void NetworkConnectionToWebProcess::startListeningForStorageAccessPermissionChanges(WebResourceLoadStatisticsStore& resourceLoadStatistics, RegistrableDomain&& topFrameDomain, RegistrableDomain&& subFrameDomain)
 {
-    auto topFrameDomain = WTF::move(untrustedTopFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-    auto subFrameDomain = WTF::move(untrustedSubFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics())
-            resourceLoadStatistics->startListeningForStorageAccessPermissionChanges(*this, WTF::move(topFrameDomain), WTF::move(subFrameDomain));
-    }
+    resourceLoadStatistics.startListeningForStorageAccessPermissionChanges(*this, WTF::move(topFrameDomain), WTF::move(subFrameDomain));
 }
 
-void NetworkConnectionToWebProcess::unsubscribeFromStorageAccessPermissionChanges(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedTopFrameDomain, IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedSubFrameDomain)
+void NetworkConnectionToWebProcess::stopListeningForStorageAccessPermissionChanges(WebResourceLoadStatisticsStore& resourceLoadStatistics, RegistrableDomain&& topFrameDomain, RegistrableDomain&& subFrameDomain)
 {
-    auto topFrameDomain = WTF::move(untrustedTopFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-    auto subFrameDomain = WTF::move(untrustedSubFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics())
-            resourceLoadStatistics->stopListeningForStorageAccessPermissionChanges(*this, WTF::move(topFrameDomain), WTF::move(subFrameDomain));
-    }
+    resourceLoadStatistics.stopListeningForStorageAccessPermissionChanges(*this, WTF::move(topFrameDomain), WTF::move(subFrameDomain));
 }
 
 void NetworkConnectionToWebProcess::storageAccessPermissionChanged(const RegistrableDomain& topFrameDomain, const RegistrableDomain& subFrameDomain)
@@ -1671,148 +1658,34 @@ void NetworkConnectionToWebProcess::removeStorageAccessForFrame(FrameIdentifier 
         storageSession->removeStorageAccessForFrame(frameID, webPageProxyID);
 }
 
-void NetworkConnectionToWebProcess::logUserInteraction(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedDomain)
+WebResourceLoadStatisticsStore* NetworkConnectionToWebProcess::resourceLoadStatisticsForSwift()
 {
-    auto domain = WTF::move(untrustedDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (!NetworkProcess::singleton().allowsFirstPartyForCookies(m_webProcessIdentifier, domain)) {
-        ASSERT_NOT_REACHED();
-        return;
-    }
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics())
-            resourceLoadStatistics->logUserInteraction(WTF::move(domain), [] { });
-    }
+    CheckedPtr networkSession = this->networkSession();
+    return networkSession ? networkSession->resourceLoadStatistics() : nullptr;
 }
 
-// Validate that the WebContent process is not setting fields it has no authority over. The WCP-side ResourceLoadObserver
-// never populates these; only the network grocess grant/classification paths should write them.
-static bool resourceLoadStatisticsContainsOnlyObservableFields(const ResourceLoadStatistics& statistics)
+void NetworkConnectionToWebProcess::hasCookiesForSwift(const RegistrableDomain& domain, uint64_t replyIdentifier)
 {
-    return statistics.storageAccessUnderTopFrameDomains.isEmpty()
-        && !statistics.grandfathered
-        && !statistics.isPrevalentResource
-        && !statistics.isVeryPrevalentResource
-        && !statistics.dataRecordsRemoved
-        && !statistics.timesAccessedAsFirstPartyDueToUserInteraction
-        && !statistics.timesAccessedAsFirstPartyDueToStorageAccessAPI;
+    if (!networkSession())
+        return WebResourceLoadStatisticsStore::completeStatisticsBoolReplyForSwift(replyIdentifier, false);
+    CheckedRef { *storageSession() }->hasCookies(domain, [replyIdentifier](bool hasCookies) {
+        WebResourceLoadStatisticsStore::completeStatisticsBoolReplyForSwift(replyIdentifier, hasCookies);
+    });
 }
 
-void NetworkConnectionToWebProcess::resourceLoadStatisticsUpdated(Vector<ResourceLoadStatistics>&& statistics, CompletionHandler<void()>&& completionHandler)
+Seconds NetworkConnectionToWebProcess::loginStatusTimeToLiveAuthentication()
 {
-    for (auto& statistic : borrow(statistics))
-        MESSAGE_CHECK_COMPLETION(resourceLoadStatisticsContainsOnlyObservableFields(statistic), completionHandler());
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (networkSession->sessionID().isEphemeral()) {
-            completionHandler();
-            return;
-        }
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics()) {
-            resourceLoadStatistics->resourceLoadStatisticsUpdated(WTF::move(statistics), WTF::move(completionHandler));
-            return;
-        }
-    }
-    completionHandler();
+    return WebCore::LoginStatus::TimeToLiveAuthentication;
 }
 
-void NetworkConnectionToWebProcess::hasStorageAccess(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedSubFrameDomain, IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedTopFrameDomain, FrameIdentifier frameID, WebPageProxyIdentifier webPageProxyID, CompletionHandler<void(bool)>&& completionHandler)
+WebCore::LoginStatusAuthenticationType NetworkConnectionToWebProcess::unmanagedLoginStatusAuthenticationType()
 {
-    auto subFrameDomain = WTF::move(untrustedSubFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-    auto topFrameDomain = WTF::move(untrustedTopFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics()) {
-            resourceLoadStatistics->hasStorageAccess(WTF::move(subFrameDomain), WTF::move(topFrameDomain), frameID, webPageProxyID, WTF::move(completionHandler));
-            return;
-        }
-        CheckedRef { *storageSession() }->hasCookies(subFrameDomain, WTF::move(completionHandler));
-        return;
-    }
-
-    completionHandler(false);
-}
-
-void NetworkConnectionToWebProcess::requestStorageAccess(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedSubFrameDomain, IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedTopFrameDomain, FrameIdentifier frameID, WebPageProxyIdentifier webPageProxyID, StorageAccessScope scope, HasUserGestureOrNoUserGestureRequired hasUserGestureOrNoUserGestureRequired, CompletionHandler<void(WebCore::RequestStorageAccessResult result)>&& completionHandler)
-{
-    auto subFrameDomain = WTF::move(untrustedSubFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-    auto topFrameDomain = WTF::move(untrustedTopFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics()) {
-            resourceLoadStatistics->requestStorageAccess(WTF::move(subFrameDomain), WTF::move(topFrameDomain), frameID, webPageProxyID, scope, hasUserGestureOrNoUserGestureRequired, WTF::move(completionHandler));
-            return;
-        }
-    }
-
-    completionHandler({ WebCore::StorageAccessWasGranted::Yes, WebCore::StorageAccessPromptWasShown::No, scope, topFrameDomain, subFrameDomain });
-}
-
-void NetworkConnectionToWebProcess::queryStorageAccessPermission(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedSubFrameDomain, IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedTopFrameDomain, std::optional<WebPageProxyIdentifier> webPageProxyID, CompletionHandler<void(WebCore::PermissionState)>&& completionHandler)
-{
-    auto subFrameDomain = WTF::move(untrustedSubFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-    auto topFrameDomain = WTF::move(untrustedTopFrameDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics()) {
-            resourceLoadStatistics->queryStorageAccessPermission(WTF::move(subFrameDomain), WTF::move(topFrameDomain), webPageProxyID, WTF::move(completionHandler));
-            return;
-        }
-    }
-
-    completionHandler(PermissionState::Denied);
-}
-
-void NetworkConnectionToWebProcess::setLoginStatus(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedDomain, IsLoggedIn loggedInStatus, std::optional<WebCore::LoginStatus>&& lastAuthentication, CompletionHandler<void()>&& completionHandler)
-{
-    auto domain = WTF::move(untrustedDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (isLoginStatusAPIRequiresWebAuthnEnabled() && !lastAuthentication) {
-        auto umanagedAuthentication = LoginStatus::create(domain, emptyString(), WebCore::LoginStatus::CredentialTokenType::HTTPStateToken, WebCore::LoginStatus::AuthenticationType::Unmanaged, WebCore::LoginStatus::TimeToLiveAuthentication);
-        if (umanagedAuthentication.hasException())
-            return completionHandler();
-        lastAuthentication = umanagedAuthentication.releaseReturnValue();
-    }
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics()) {
-            resourceLoadStatistics->setLoginStatus(WTF::move(domain), loggedInStatus, WTF::move(lastAuthentication), WTF::move(completionHandler));
-            return;
-        }
-    }
-    completionHandler();
-}
-
-void NetworkConnectionToWebProcess::isLoggedIn(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedDomain, CompletionHandler<void(bool)>&& completionHandler)
-{
-    auto domain = WTF::move(untrustedDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics()) {
-            resourceLoadStatistics->isLoggedIn(WTF::move(domain), WTF::move(completionHandler));
-            return;
-        }
-    }
-    completionHandler(false);
+    return WebCore::LoginStatusAuthenticationType::Unmanaged;
 }
 
 void NetworkConnectionToWebProcess::storageAccessQuirkForTopFrameDomain(URL&& topFrameURL, CompletionHandler<void(Vector<RegistrableDomain>)>&& completionHandler)
 {
     completionHandler(WebCore::storageAccessQuirkForTopFrameDomain(topFrameURL));
-}
-
-void NetworkConnectionToWebProcess::requestStorageAccessUnderOpener(IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedDomainInNeedOfStorageAccess, WebPageProxyIdentifier openerWebPageProxyID, IPC::Untrusted<WebCore::RegistrableDomain>&& untrustedOpenerDomain)
-{
-    auto domainInNeedOfStorageAccess = WTF::move(untrustedDomainInNeedOfStorageAccess).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-    auto openerDomain = WTF::move(untrustedOpenerDomain).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
-
-    MESSAGE_CHECK(NetworkProcess::singleton().allowsFirstPartyForCookies(m_webProcessIdentifier, domainInNeedOfStorageAccess));
-
-    if (CheckedPtr networkSession = this->networkSession()) {
-        if (RefPtr resourceLoadStatistics = networkSession->resourceLoadStatistics())
-            resourceLoadStatistics->requestStorageAccessUnderOpener(WTF::move(domainInNeedOfStorageAccess), openerWebPageProxyID, WTF::move(openerDomain));
-    }
 }
 
 void NetworkConnectionToWebProcess::addOriginAccessAllowListEntry(const String& sourceOrigin, const String& destinationProtocol, const String& destinationHost, bool allowDestinationSubdomains)
