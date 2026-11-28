@@ -232,6 +232,12 @@ private struct VideoFrameTable {
 
 // The frames of a RemoteVideoFrameObjectHeap, for any thread, which its Swift readers and producers use directly, and the
 // target of its messages, which its generated forwarder dispatches on the heap's work queue.
+#if WTF_PLATFORM_COCOA
+// The pixel buffer type of lend's signature. The caller's reference to lend mangles the parameter as the CVPixelBufferRef spelling
+// that WebCore's C++ declares, and the definition as CVBuffer: named here, both sides agree on the one name.
+typealias LentPixelBuffer = CVPixelBuffer
+#endif
+
 final class VideoFrameHeap: Sendable {
     fileprivate let frames = Mutex(VideoFrameTable())
     // Whether the heap has stopped its messages, on the main thread.
@@ -303,7 +309,7 @@ final class VideoFrameHeap: Sendable {
 
     #if WTF_PLATFORM_COCOA
     // Adds a frame under a newly generated reference, whose identifier this returns, with version 0.
-    func lend(_ pixelBuffer: CVPixelBufferRef?, rotation: UInt16, isMirrored: Bool) -> UInt64 {
+    func lend(_ pixelBuffer: LentPixelBuffer?, rotation: UInt16, isMirrored: Bool) -> UInt64 {
         let identifier = WebKit.RemoteVideoFrameObjectHeap.generateFrameIdentifier()
         add(VideoFrameReference(identifier: identifier, version: 0), HeapFrame(pixelBuffer: pixelBuffer, rotation: rotation, isMirrored: isMirrored))
         return identifier
