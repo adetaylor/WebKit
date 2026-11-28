@@ -452,6 +452,7 @@ TEST_F(WKContentRuleListStoreTest, NonDefaultStore)
 {
     NSURL *tempDir = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"ContentRuleListTest"] isDirectory:YES];
     WKContentRuleListStore *store = [WKContentRuleListStore storeWithURL:tempDir];
+    [store _removeAllContentRuleLists];
     NSString *identifier = @"TestRuleList";
     NSString *fileName = @"ContentRuleList-TestRuleList";
 
@@ -1509,4 +1510,6 @@ TEST_F(WKContentRuleListStoreTest, ConcurrentCompilationsMultipleStores)
     }
     while (finishedCount < totalRequests)
         TestWebKitAPI::Util::spinRunLoop();
+
+    [stores[0] _removeAllContentRuleLists];
 }
