@@ -4226,7 +4226,9 @@ def check_braces(clean_lines, line_number, file_state, error):
         for base in ['override', 'final', 'noexcept', 'LIFETIME_BOUND']:
             qualifiers.extend([base, 'const ' + base])
         function_qualifiers = '|'.join(['const'] + qualifiers)
-        if ((not search(r'[;:}{)=]\s*$|\)\s*((' + function_qualifiers + r')\s*)?(->\s*\S+)?\s*$', previous_line)
+        # A ref-qualifier ('&' or '&&', after any cv-qualifier) comes before the other qualifiers.
+        ref_qualifier = r'((const\s*)?&&?\s*)?'
+        if ((not search(r'[;:}{)=]\s*$|\)\s*' + ref_qualifier + r'((' + function_qualifiers + r')\s*)?(->\s*\S+)?\s*$', previous_line)
              or search(r'\b(if|for|while|switch|else|CF_OPTIONS|NS_ENUM|NS_ERROR_ENUM|NS_OPTIONS)\b', previous_line)
              or regex_for_lambdas_and_blocks(previous_line, line_number, file_state, error))
             and previous_line.find('#') < 0
@@ -4858,6 +4860,28 @@ def check_safer_cpp(clean_lines, line_number, error):
               "Do not use protect() for variable initialization. Use the declared type (not auto) and remove the call to protect().")
 
 
+_KEYWORDS_BEFORE_EXPRESSION = r'\b(return|co_return|co_yield|throw|case|else|if|while|for|switch|do|delete|new|not|and|or)\b'
+
+
+def is_ref_qualified_function_declarator(line):
+    """Returns True if line is a function declarator ending in an rvalue
+    ref-qualifier, such as 'Foo Foo::isolatedCopy() &&' or 'T& value() const &&',
+    whose trailing '&&' is not a boolean operator.
+
+    It must start with a return type (one or more identifiers, each optionally
+    followed by template arguments and '*' or '&'), then a function name, a
+    parenthesized parameter list and an optional cv-qualifier, with no
+    expression keyword (return, if, ...) and no brace or semicolon on the line.
+    """
+    line = line.strip()
+    matched = match(r'((?:[A-Za-z_][\w:]*(?:<[^&|()=;]*>)?[*&]*\s+)+)[A-Za-z_~][\w:~]*\s*\((.*)\)\s*(?:const\s*)?(?:volatile\s*)?&&$', line)
+    if not matched:
+        return False
+    if search(_KEYWORDS_BEFORE_EXPRESSION, line) or search(r'[{};]', line):
+        return False
+    return line.count('(') == line.count(')')
+
+
 def check_style(clean_lines, line_number, file_extension, class_state, file_state, enum_state, error, line_numbers=None):
     """Checks rules from the 'C++ style rules' section of cppguide.html.
 
@@ -4914,7 +4938,8 @@ def check_style(clean_lines, line_number, file_extension, class_state, file_stat
         error(line_number, 'whitespace/newline', 4,
               'More than one command on the same line')
 
-    if cleansed_line.strip().endswith('||') or cleansed_line.strip().endswith(' &&'):
+    stripped_line = cleansed_line.strip()
+    if stripped_line.endswith('||') or (stripped_line.endswith(' &&') and not is_ref_qualified_function_declarator(cleansed_line)):
         error(line_number, 'whitespace/operators', 4,
               'Boolean expressions that span multiple lines should have their '
               'operators on the left side of the line instead of the right side.')
