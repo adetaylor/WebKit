@@ -504,10 +504,10 @@ extension WebKit.GPUConnectionToWebProcess {
                 if isAlwaysOnLoggingAllowed() {
                     audioSessionLog.log("LocalAudioSessionRoutingArbitrator::beginRoutingArbitrationWithCategory \(category.rawValue)")
                 }
-                WebKit.sendBeginRoutingArbitration(ipcConnection, category, callback)
+                unsafe WebKit.sendBeginRoutingArbitration(ipcConnection, category, callback)
             },
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.LeaveCallback {
-                WebKit.sendEndRoutingArbitration(ipcConnection)
+                unsafe WebKit.sendEndRoutingArbitration(ipcConnection)
             },
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.CanLogCallback { [self] in
                 isAlwaysOnLoggingAllowed()
