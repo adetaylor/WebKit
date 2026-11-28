@@ -32,6 +32,7 @@
 #include <wtf/Function.h>
 #include <wtf/MappedFileData.h>
 #include <wtf/SHA1.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/Vector.h>
 #include <wtf/text/WTFString.h>
@@ -56,7 +57,7 @@ namespace WebKit {
 
 namespace NetworkCache {
 
-class Data {
+class SWIFT_SAFE Data { // Safely encapsulates the dispatch_data_t that Cocoa holds; Swift never sees the raw pointer.
 public:
     Data() { }
     Data(NOESCAPE std::span<const uint8_t>); // NOESCAPE: Swift passes a Span.
