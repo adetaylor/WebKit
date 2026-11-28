@@ -103,7 +103,7 @@ public:
 
     NODELETE std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess() const;
 
-    // Public because the Swift members that take it are serialized into WebKit's module, which a private C++ type crashes.
+    // Public: the Swift compiler crashes serializing a member that takes a private C++ type.
     enum class ShouldSetSource : bool { No, Yes };
 
 private:
@@ -149,10 +149,15 @@ private:
 
     // Swift cannot start, stop or read a WebCore::Timer.
     void startTimeoutTimer();
-    void stopTimeoutTimer() { if (m_timeoutTimer) m_timeoutTimer->stop(); }
+    void stopTimeoutTimer()
+    {
+        if (m_timeoutTimer)
+            m_timeoutTimer->stop();
+    }
     bool isTimeoutTimerActive() const { return m_timeoutTimer && m_timeoutTimer->isActive(); }
     // Swift cannot build the WTF::Function that waitForPreloadResponse() passes.
     void waitForPreloadResponse();
+    // Points m_serviceWorkerConnection, a WeakPtr, at the connection, or clears it.
     void setServiceWorkerConnection(WebSWServerToContextConnection*);
     // Swift cannot move a value out of an std::optional.
     bool finishLoadingWithPendingCacheResponse();
@@ -171,7 +176,7 @@ private:
     static String errorDomain(const WebCore::ResourceError&);
     // FIXME: (rdar://130765784) Swift takes a foreign reference's address only through unsafeBitCast, which is not
     // memory safe, so it logs it as "%p" through this.
-    String logIdentifier() const { return WTF::toString(RawPointer(this)); } // RELEASE_LOG's "%p" of this.
+    String logAddress() const { return WTF::toString(RawPointer(this)); } // RELEASE_LOG's "%p" of this.
 
     WeakPtr<WebSWServerConnection> m_swServerConnection;
     WeakPtr<NetworkResourceLoader> m_loader;
