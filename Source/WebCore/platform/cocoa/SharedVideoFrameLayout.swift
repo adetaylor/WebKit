@@ -35,20 +35,23 @@ private let encodedLayoutByteCount = 32
 
 // The functions C++ calls take and return CoreVideo's CVBuffer: WebCore's own CVPixelBufferRef declarations make
 // CVPixelBuffer resolve differently in the generated header than in the compiled Swift.
-#if BUILDING_WITH_CMAKE && USE_APPLE_INTERNAL_SDK
-// Apple CMake builds with the internal SDK import CVPixelBuffer as a class of its own, which the CoreVideo functions
-// below take. With the public SDK it resolves as it does in Xcode builds, so these take CVBuffer there too.
-typealias SharedVideoFramePixelBuffer = CVPixelBuffer
-#else
+// Builds that import CVPixelBuffer as a class of its own (Apple CMake) still export CVBuffer, so the symbols the C++
+// callers link against are the same in every build; the bodies below use the CVPixelBuffer the CoreVideo functions take.
 typealias SharedVideoFramePixelBuffer = CVBuffer
-#endif
+
+private func cvPixelBuffer(_ buffer: CVBuffer) -> CVPixelBuffer {
+    // Newer Swift compilers wrongly diagnose a cast to a named CoreVideo type as failing; this is the same cast.
+    func cast<Target: AnyObject>(to _: Target.Type) -> Target { buffer as! Target }
+    return cast(to: CVPixelBuffer.self)
+}
 
 @_expose(Cxx)
 func sharedVideoFrameLayout(_ pixelBuffer: SharedVideoFramePixelBuffer?) -> WebCore.SharedVideoFrameLayout {
     var layout = WebCore.SharedVideoFrameLayout()
-    guard let pixelBuffer else {
+    guard let buffer = pixelBuffer else {
         return layout
     }
+    let pixelBuffer = cvPixelBuffer(buffer)
     layout.bufferType = CVPixelBufferGetPixelFormatType(pixelBuffer)
     if layout.bufferType == kCVPixelFormatType_32BGRA || layout.bufferType == kCVPixelFormatType_32ARGB {
         layout.width = UInt32(truncatingIfNeeded: CVPixelBufferGetWidth(pixelBuffer))
@@ -433,7 +436,7 @@ func sharedVideoFrameCreatePixelBuffer(
     _ pool: CVPixelBufferPool?
 ) -> SharedVideoFramePixelBuffer? {
     let bytes: Span<UInt8> = source.span()
-    return makePixelBuffer(layout, from: bytes, pool: pool)
+    return makePixelBuffer(layout, from: bytes, pool: pool).map { cvBuffer($0) }
 }
 
 /// The header of a frame that a SharedVideoFrameWriter wrote into shared memory, before its planes, for WebKit's readers.
@@ -523,7 +526,11 @@ func sharedVideoFrameWritePixelBuffer(
     headerSize: UInt,
     _ destination: inout WebCore.MutablePixelBytes
 ) -> WebCore.SharedVideoFrameWriteResult {
-    guard let pixelBuffer, CVPixelBufferLockBaseAddress(pixelBuffer, CVPixelBufferLockFlags.readOnly.rawValue) == kCVReturnSuccess else {
+    guard let buffer = pixelBuffer else {
+        return .LockFailed
+    }
+    let pixelBuffer = cvPixelBuffer(buffer)
+    guard CVPixelBufferLockBaseAddress(pixelBuffer, CVPixelBufferLockFlags.readOnly.rawValue) == kCVReturnSuccess else {
         return .LockFailed
     }
     defer {
