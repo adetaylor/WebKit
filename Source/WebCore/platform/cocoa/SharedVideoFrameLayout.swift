@@ -35,8 +35,9 @@ private let encodedLayoutByteCount = 32
 
 // The functions C++ calls take and return CoreVideo's CVBuffer: WebCore's own CVPixelBufferRef declarations make
 // CVPixelBuffer resolve differently in the generated header than in the compiled Swift.
-#if BUILDING_WITH_CMAKE
-// Apple CMake builds import CVPixelBuffer as a class of its own, which the CoreVideo functions below take.
+#if BUILDING_WITH_CMAKE && USE_APPLE_INTERNAL_SDK
+// Apple CMake builds with the internal SDK import CVPixelBuffer as a class of its own, which the CoreVideo functions
+// below take. With the public SDK it resolves as it does in Xcode builds, so these take CVBuffer there too.
 typealias SharedVideoFramePixelBuffer = CVPixelBuffer
 #else
 typealias SharedVideoFramePixelBuffer = CVBuffer
