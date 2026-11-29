@@ -168,6 +168,20 @@ static unsigned benchmarkPassCount()
     return count ? static_cast<unsigned>(count) : defaultPassCount;
 }
 
+// The checksum recorded for this platform: the first on Windows (and other ports), the second on Cocoa, recorded on macOS. The encoded
+// response carries platform types (CertificateInfo, NetworkLoadMetrics) and Cocoa's response and cache decisions differ in places, so
+// the shapes that digest encoded records or decisions have one value per platform. The C++ and Swift builds agree on both.
+static constexpr uint64_t recordedChecksum(uint64_t other, uint64_t cocoa)
+{
+#if PLATFORM(COCOA)
+    UNUSED_PARAM(other);
+    return cocoa;
+#else
+    UNUSED_PARAM(cocoa);
+    return other;
+#endif
+}
+
 struct PassResult {
     uint64_t checksum;
     uint64_t bytes;
@@ -481,9 +495,9 @@ static void runDecodeEntry(ASCIILiteral name, uint64_t expected, size_t bodySize
     });
 }
 
-TEST(NetworkCacheBench, EncodeEntry1K) { runEncodeEntry("EncodeEntry1K"_s, 0x59c860b0dbe65d04ull, 1 << 10); }
-TEST(NetworkCacheBench, EncodeEntry16K) { runEncodeEntry("EncodeEntry16K"_s, 0xaae94f22c22d13e8ull, 16 << 10); }
-TEST(NetworkCacheBench, EncodeEntry256K) { runEncodeEntry("EncodeEntry256K"_s, 0x559e39b014841819ull, 256 << 10); }
+TEST(NetworkCacheBench, EncodeEntry1K) { runEncodeEntry("EncodeEntry1K"_s, recordedChecksum(0x59c860b0dbe65d04ull, 0x45d131fb94bd6f1cull), 1 << 10); }
+TEST(NetworkCacheBench, EncodeEntry16K) { runEncodeEntry("EncodeEntry16K"_s, recordedChecksum(0xaae94f22c22d13e8ull, 0xe7c39cda33fc64d6ull), 16 << 10); }
+TEST(NetworkCacheBench, EncodeEntry256K) { runEncodeEntry("EncodeEntry256K"_s, recordedChecksum(0x559e39b014841819ull, 0x4971955058a56e02ull), 256 << 10); }
 TEST(NetworkCacheBench, DecodeEntry1K) { runDecodeEntry("DecodeEntry1K"_s, 0x008ae58c2635c14eull, 1 << 10); }
 TEST(NetworkCacheBench, DecodeEntry16K) { runDecodeEntry("DecodeEntry16K"_s, 0x7190c83770054926ull, 16 << 10); }
 TEST(NetworkCacheBench, DecodeEntry256K) { runDecodeEntry("DecodeEntry256K"_s, 0xe413eb57d4f7c68aull, 256 << 10); }
@@ -668,7 +682,7 @@ TEST(NetworkCacheBench, ValidationDecisions)
 {
     ensureSession();
     auto pairs = makeDecisionPairs(10000);
-    runShape("ValidationDecisions"_s, 0xb98fd6ecee73facfull, [&] {
+    runShape("ValidationDecisions"_s, recordedChecksum(0xb98fd6ecee73facfull, 0x4ab775362c4c726bull), [&] {
         Digest digest;
         uint64_t bytes = 0;
         unsigned storeSeen[16] = { }, retrieveSeen[16] = { }, useSeen[16] = { };
@@ -770,7 +784,7 @@ TEST(NetworkCacheBench, RedirectEntry)
     ensureSession();
     constexpr unsigned count = 150;
     RetrieveBuffers buffers;
-    runShape("RedirectEntry"_s, 0xbd5e88b8a4c32ddfull, [&] {
+    runShape("RedirectEntry"_s, recordedChecksum(0xbd5e88b8a4c32ddfull, 0xc66ad7daaa84b094ull), [&] {
         Digest digest;
         uint64_t bytes = 0;
         retrievesFound = retrievesMissed = 0;
@@ -835,7 +849,7 @@ TEST(NetworkCacheBench, Traverse)
             NCTSCacheFlush(cache);
     }
     ASSERT_EQ(waitForRecords(cache, count), count);
-    runShape("Traverse"_s, 0xe1f2e2be0dd0b0bcull, [&] {
+    runShape("Traverse"_s, recordedChecksum(0xe1f2e2be0dd0b0bcull, 0x22735b28e90fb2daull), [&] {
         TraverseState state;
         // The traversal's order is the directory's: the digest sums over the records.
         NCTSCacheTraverse(cache, [](void* context, const char* url, const uint8_t* keyHash, size_t headerLength, size_t bodyLength) {
@@ -875,7 +889,7 @@ TEST(NetworkCacheBench, BlobStore)
     }
     RetrieveBuffers buffers;
     std::vector<uint8_t> out(256 << 10);
-    runShape("BlobStore"_s, 0x3a51999a36c944bcull, [&] {
+    runShape("BlobStore"_s, recordedChecksum(0x3a51999a36c944bcull, 0x816df060a60e9c8dull), [&] {
         Digest digest;
         uint64_t bytes = 0;
         retrievesFound = retrievesMissed = 0;
