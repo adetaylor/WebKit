@@ -260,15 +260,24 @@ static String makeTemporaryDirectory()
 }
 
 // The storage's salt is random per directory and every key's hash derives from it; the file is made first, with a fixed salt, so
-// the keys' hashes and the traversal are the same in every run. (Storage::version is 18.)
-static uint64_t openCache(const String& directory)
+// the keys' hashes and the traversal are the same in every run. (Storage::version is 18.) On Mac, a WebKit that is not the
+// system's keeps its cache in a Development subdirectory (makeCachePath), so the salt goes there too.
+static void writeSalt(const String& cacheDirectory)
 {
-    auto versionDirectory = FileSystem::pathByAppendingComponent(directory, "Version 18"_s);
+    auto versionDirectory = FileSystem::pathByAppendingComponent(cacheDirectory, "Version 18"_s);
     auto saltPath = FileSystem::pathByAppendingComponent(versionDirectory, "salt"_s);
     if (!FileSystem::fileExists(saltPath)) {
         FileSystem::makeAllDirectories(versionDirectory);
         FileSystem::overwriteEntireFile(saltPath, std::span<const uint8_t> { salt, 8 });
     }
+}
+
+static uint64_t openCache(const String& directory)
+{
+    writeSalt(directory);
+#if PLATFORM(MAC)
+    writeSalt(FileSystem::pathByAppendingComponent(directory, "Development"_s));
+#endif
     return NCTSCacheOpen(reinterpret_cast<const char*>(directory.utf8().span().data()), 1, sessionID);
 }
 
