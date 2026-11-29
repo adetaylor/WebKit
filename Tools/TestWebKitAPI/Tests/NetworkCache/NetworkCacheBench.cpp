@@ -25,7 +25,7 @@
 
 #include "config.h"
 
-#if OS(WINDOWS)
+#if OS(WINDOWS) || OS(DARWIN)
 
 #include "Helpers/Test.h"
 #include "NetworkCacheTestSupport.h"
@@ -139,6 +139,7 @@ private:
 };
 
 // WEBKIT_BENCH_NOTES=1 prints what a pass observed (decision classes, hit counts), to check a shape reaches what it names.
+static void note(const char* format, ...) WTF_ATTRIBUTE_PRINTF(1, 2);
 static void note(const char* format, ...)
 {
     if (!getenv("WEBKIT_BENCH_NOTES"))
@@ -987,4 +988,4 @@ TEST(NetworkCacheBench, RetrieveCorrupt)
 
 } // namespace TestWebKitAPI
 
-#endif // OS(WINDOWS)
+#endif // OS(WINDOWS) || OS(DARWIN)

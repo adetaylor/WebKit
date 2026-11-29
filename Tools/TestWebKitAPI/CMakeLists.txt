@@ -676,8 +676,8 @@ if (ENABLE_WEBKIT)
 
     WEBKIT_EXECUTABLE_DECLARE(TestWebKit)
 
-    # TestNetworkCache: the network cache's tests, through the test-support layer WebKit2.dll exports.
-    if (PORT STREQUAL "Win")
+    # TestNetworkCache: the network cache's tests, through the test-support layer WebKit exports.
+    if (PORT STREQUAL "Win" OR APPLE)
         set(TestNetworkCache_SOURCES
             Tests/NetworkCache/NetworkCacheBench.cpp
             Tests/NetworkCache/NetworkCacheReach.cpp
@@ -693,6 +693,11 @@ if (ENABLE_WEBKIT)
         set(TestNetworkCache_FRAMEWORKS
             WebKit
         )
+        if (APPLE)
+            list(APPEND TestNetworkCache_LIBRARIES
+                WebKit::JavaScriptCore
+            )
+        endif ()
         WEBKIT_EXECUTABLE_DECLARE(TestNetworkCache)
         target_compile_definitions(TestNetworkCache PRIVATE BUILDING_TestWebKit)
     endif ()
@@ -916,7 +921,7 @@ if (ENABLE_WEBKIT)
         WEBKIT_COMPUTE_SOURCES(TestWebKit)
     endif ()
     WEBKIT_TEST(TestWebKit)
-    if (PORT STREQUAL "Win")
+    if (PORT STREQUAL "Win" OR APPLE)
         WEBKIT_TEST(TestNetworkCache)
     endif ()
     if (APPLE OR PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
