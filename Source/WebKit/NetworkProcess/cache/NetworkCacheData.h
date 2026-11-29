@@ -31,6 +31,7 @@
 #include <wtf/FileSystem.h>
 #include <wtf/MappedFileData.h>
 #include <wtf/SHA1.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/Vector.h>
 #include <wtf/text/WTFString.h>
@@ -55,7 +56,9 @@ namespace WebKit {
 
 namespace NetworkCache {
 
-class Data {
+// A Data owns or holds a reference to every byte it points to, so a copy can outlive the original. One Data must
+// not be used from two threads at once, because span() fills in its mutable members on first use.
+class SWIFT_SELF_CONTAINED SWIFT_NONSENDABLE Data {
 public:
     Data() { }
     Data(std::span<const uint8_t>);
