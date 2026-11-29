@@ -57,13 +57,15 @@ private func decodeRecordMetaData(_ fileData: borrowing WebKit.NetworkCache.Data
     return metaData
 }
 
+// Element by element: libc++'s std::array is not imported as a Sequence.
 private func digestsEqual(_ a: borrowing WTF.SHA1.Digest, _ b: borrowing WTF.SHA1.Digest) -> Bool {
-    #if canImport(Darwin)
-    // libc++'s std::array is not imported as a Sequence, so compare through C++.
-    WebKit.NetworkCache.digestsAreEqual(a, b)
-    #else
-    a.elementsEqual(b)
-    #endif
+    guard a.size() == b.size() else {
+        return false
+    }
+    for index in 0..<Int(a.size()) where a[index] != b[index] {
+        return false
+    }
+    return true
 }
 
 extension WebKit.NetworkCache.RecordFormat {
