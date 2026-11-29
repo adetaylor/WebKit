@@ -562,7 +562,7 @@ final class RemoteDevice {
         var pixelBuffer: CVBuffer?
         switch sharedFrame {
         case .some(let frame):
-            pixelBuffer = videoFrames.read(frame).map { cvBuffer($0.pixelBuffer) }
+            pixelBuffer = videoFrames.read(frame).map { $0.pixelBuffer }
         case .none:
             if let mediaIdentifier {
                 pixelBuffer = copyMediaPlayerFrame(objects.renderingBackend, mediaIdentifier.rawValue).pixelBuffer

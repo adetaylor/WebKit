@@ -808,15 +808,6 @@ func gpuByteOwner(_ memory: IPCTypes.ReadOnlySharedMemory) -> GPUByteOwner {
     unsafe GPUByteOwner(memory)
 }
 
-#if WTF_PLATFORM_COCOA && ENABLE_VIDEO
-// CoreVideo's CVPixelBuffer is CVBuffer itself in some builds and a class of its own in others.
-func cvBuffer<PixelBuffer: AnyObject>(_ pixelBuffer: PixelBuffer) -> CVBuffer {
-    // Newer Swift compilers wrongly diagnose a cast to a named CoreVideo type as failing; this is the same cast.
-    func cast<Target: AnyObject>(to _: Target.Type) -> Target { pixelBuffer as! Target }
-    return cast(to: CVBuffer.self)
-}
-#endif
-
 // A Swift receiver's link to the registry that owns it: its entry, which it removes when the web process destructs its
 // object, and the objects its messages name, which most messages look up. Strong, because a weak reference costs as much
 // to load as the lookup itself. The cycle through the registry's entries ends when the RemoteGPU empties the registry, as

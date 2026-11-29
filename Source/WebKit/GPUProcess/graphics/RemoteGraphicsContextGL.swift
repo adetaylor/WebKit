@@ -388,13 +388,6 @@ extension WebKit.RemoteGraphicsContextGLClient {
     }
 }
 
-// CoreVideo's CVPixelBuffer is CVBuffer itself in some builds and a class of its own in others.
-private func pixelBufferAsCVBuffer<PixelBuffer: AnyObject>(_ pixelBuffer: PixelBuffer) -> CVBuffer {
-    // Newer Swift compilers wrongly diagnose a cast to a named CoreVideo type as failing; this is the same cast.
-    func cast<Target: AnyObject>(to _: Target.Type) -> Target { pixelBuffer as! Target }
-    return cast(to: CVBuffer.self)
-}
-
 extension WebKit.RemoteGraphicsContextGLClient {
     @cxx
     @implementation
@@ -535,7 +528,19 @@ extension RemoteGraphicsContextGL {
             context.recordVideoUploadForTesting(.NoFrame, 0)
             return false
         }
-        return WebKit.copyTextureFromVideoFrame(context, pixelBufferAsCVBuffer(read.pixelBuffer), read.rotation, read.isMirrored, names.get(texture), glTarget, level, internalFormat, type, unpackFlipY, unpackPremultiplyAlpha)
+        return WebKit.copyTextureFromVideoFrame(
+            context,
+            read.pixelBuffer,
+            read.rotation,
+            read.isMirrored,
+            names.get(texture),
+            glTarget,
+            level,
+            internalFormat,
+            type,
+            unpackFlipY,
+            unpackPremultiplyAlpha
+        )
     }
 
     func setSharedVideoFrameSemaphore(semaphore: consuming IPCTypes.Semaphore) {
