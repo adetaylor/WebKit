@@ -25,13 +25,15 @@ endif ()
 set(LLD_UNUSABLE_BECAUSE_OF_ADDRESS_SPACE_EXHAUSTION ${BUILDING_ON_32_BITS})
 
 # Use ld.lld when building with LTO, or for debug builds, if available.
+# Apple platforms link with the SDK's ld: a Swift toolchain from swift.org has
+# an ld64.lld that answers the probe below but can't link for them.
 # FIXME: With CMake 3.22+ full conditional syntax can be used in
 #        cmake_dependent_option()
 if (LTO_MODE OR DEVELOPER_MODE AND (NOT LLD_UNUSABLE_BECAUSE_OF_ADDRESS_SPACE_EXHAUSTION))
     set(TRY_USE_LD_LLD ON)
 endif ()
 CMAKE_DEPENDENT_OPTION(USE_LD_LLD "Use LLD linker" ON
-                       "TRY_USE_LD_LLD;NOT WIN32" OFF)
+                       "TRY_USE_LD_LLD;NOT WIN32;NOT APPLE" OFF)
 if (USE_LD_LLD)
     execute_process(COMMAND ${CMAKE_C_COMPILER} -fuse-ld=lld -Wl,--version ERROR_QUIET OUTPUT_VARIABLE LD_VERSION)
     if (LD_VERSION MATCHES "(^|[ \t])LLD ")
