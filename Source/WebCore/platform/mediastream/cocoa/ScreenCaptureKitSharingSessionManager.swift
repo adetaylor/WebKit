@@ -65,6 +65,14 @@ final class ScreenCaptureSessionSource {
     }
 }
 
+// What the prompt picked: the content filter, with the ID and surface of the device it made for it. The capturer owns it
+// from its creation.
+struct DisplayContentSelection {
+    var filter: SCContentFilter
+    let deviceID: Swift.String
+    let surface: WebCore.DisplayCaptureSurface
+}
+
 private struct WeakSessionSource {
     weak var source: ScreenCaptureSessionSource?
 }
@@ -139,7 +147,7 @@ final class ScreenCaptureKitSharingSessionManager {
     static let shared = ScreenCaptureKitSharingSessionManager()
 
     private var activeSources: [WeakSessionSource] = []
-    private var pendingContentFilter: SCContentFilter?
+    private var pendingContentSelection: DisplayContentSelection?
     private var promptObserver: PickerObserver?
     private var isPrompting = false
     private var watchdog: DispatchWorkItem?
@@ -152,9 +160,9 @@ final class ScreenCaptureKitSharingSessionManager {
     }
 
     // Completes the prompt with what it picked, or nothing.
-    private func completePrompt(isWindow: Bool = false, deviceID: UInt32 = 0, title: Swift.String? = nil, hasDevice: Bool) {
+    private func completePrompt(surface: WebCore.DisplayCaptureSurface = .Monitor, deviceID: UInt32 = 0, title: Swift.String? = nil, hasDevice: Bool) {
         isPrompting = false
-        WebCore.screenCaptureKitPromptDidComplete(hasDevice, isWindow, deviceID, title)
+        WebCore.screenCaptureKitPromptDidComplete(hasDevice, surface, deviceID, title)
     }
 
     func cancelGetDisplayMediaPrompt() {
@@ -180,7 +188,7 @@ final class ScreenCaptureKitSharingSessionManager {
         completePrompt(hasDevice: false)
     }
 
-    private func completeDeviceSelection(_ contentFilter: SCContentFilter?) {
+    private func completeDeviceSelection(_ contentFilter: SCContentFilter?, isTab: Bool = false) {
         precondition(WTF.isMainThread())
         watchdog?.cancel()
         watchdog = nil
@@ -192,8 +200,6 @@ final class ScreenCaptureKitSharingSessionManager {
             return
         }
 
-        pendingContentFilter = contentFilter
-
         switch contentFilter.style {
         case .window:
             let windows = ScreenCaptureKitMember.includedWindows(of: contentFilter)?.includedWindows ?? NSArray()
@@ -201,14 +207,17 @@ final class ScreenCaptureKitSharingSessionManager {
             guard windows.count > 0, let window = ScreenCaptureKitClass.cast(windows[0] as AnyObject, to: ScreenCaptureKitClass.SCWindow) else {
                 return
             }
-            completePrompt(isWindow: true, deviceID: window.windowID, title: window.title, hasDevice: true)
+            let surface = isTab ? WebCore.DisplayCaptureSurface.Browser : .Window
+            pendingContentSelection = DisplayContentSelection(filter: contentFilter, deviceID: Swift.String(window.windowID), surface: surface)
+            completePrompt(surface: surface, deviceID: window.windowID, title: window.title, hasDevice: true)
         case .display:
             let displays = ScreenCaptureKitMember.includedDisplays(of: contentFilter)?.includedDisplays ?? NSArray()
             assert(displays.count == 1)
             guard displays.count > 0, let display = ScreenCaptureKitClass.cast(displays[0] as AnyObject, to: ScreenCaptureKitClass.SCDisplay) else {
                 return
             }
-            completePrompt(isWindow: false, deviceID: display.displayID, hasDevice: true)
+            pendingContentSelection = DisplayContentSelection(filter: contentFilter, deviceID: Swift.String(display.displayID), surface: .Monitor)
+            completePrompt(surface: .Monitor, deviceID: display.displayID, hasDevice: true)
         default:
             assertionFailure()
             return
@@ -311,7 +320,7 @@ final class ScreenCaptureKitSharingSessionManager {
         if requestCount != self.requestCount {
             return
         }
-        completeDeviceSelection(contentFilter(forWindow: windowID, in: reply))
+        completeDeviceSelection(contentFilter(forWindow: windowID, in: reply), isTab: true)
     }
 
     private func contentFilter(forWindow windowID: UInt32, in reply: ShareableContentReply) -> SCContentFilter? {
@@ -374,51 +383,25 @@ final class ScreenCaptureKitSharingSessionManager {
         cancelPicking()
     }
 
-    // Whether the filter captures the display, or the window if isWindow, with this ID.
-    private func filter(_ filter: SCContentFilter, matchesWindow isWindow: Bool, deviceID: UInt32) -> Bool {
-        if !isWindow {
-            if filter.style != .display {
-                return false
-            }
-            let displays = ScreenCaptureKitMember.includedDisplays(of: filter)?.includedDisplays ?? NSArray()
-            guard displays.count > 0, let display = ScreenCaptureKitClass.cast(displays[0] as AnyObject, to: ScreenCaptureKitClass.SCDisplay) else {
-                return false
-            }
-            return display.displayID == deviceID
+    // The capturer was destroyed before it created a session: the picker stops unless a prompt is in progress or a
+    // selection is pending.
+    func captureSourceWasDestroyedWithoutSession() {
+        precondition(WTF.isMainThread())
+        if !isPrompting && pendingContentSelection == nil {
+            cancelPicking()
         }
-
-        if filter.style != .window {
-            return false
-        }
-        let windows = ScreenCaptureKitMember.includedWindows(of: filter)?.includedWindows ?? NSArray()
-        assert(windows.count == 1)
-        guard windows.count > 0, let window = ScreenCaptureKitClass.cast(windows[0] as AnyObject, to: ScreenCaptureKitClass.SCWindow) else {
-            return false
-        }
-        return window.windowID == deviceID
     }
 
-    func cancelPendingSession(isWindow: Bool, deviceID: UInt32) {
+    // The selection that the prompt picked for this device, which only one capturer takes.
+    func takeContentSelection(deviceID: Swift.String, surface: WebCore.DisplayCaptureSurface) -> DisplayContentSelection? {
         precondition(WTF.isMainThread())
-        guard let pendingContentFilter, filter(pendingContentFilter, matchesWindow: isWindow, deviceID: deviceID) else {
-            logger.error("ScreenCaptureKitSharingSessionManager::cancelPendingSessionForDevice - unknown capture device.")
-            return
-        }
-
-        self.pendingContentFilter = nil
-        cancelPicking()
-    }
-
-    // The content filter that the prompt picked for this display or window, which only one capturer takes.
-    func takeContentFilter(isWindow: Bool, deviceID: UInt32) -> SCContentFilter? {
-        precondition(WTF.isMainThread())
-        guard let pendingContentFilter, filter(pendingContentFilter, matchesWindow: isWindow, deviceID: deviceID) else {
-            logger.error("ScreenCaptureKitSharingSessionManager::contentFilterFromCaptureDevice - unknown capture device.")
+        guard let pendingContentSelection, pendingContentSelection.deviceID == deviceID, pendingContentSelection.surface == surface else {
+            logger.error("ScreenCaptureKitSharingSessionManager::takeContentSelection - unknown capture device.")
             return nil
         }
 
-        self.pendingContentFilter = nil
-        return pendingContentFilter
+        self.pendingContentSelection = nil
+        return pendingContentSelection
     }
 
     func createSessionSource(observer: any ScreenCaptureSessionSourceObserver, contentFilter: SCContentFilter, configuration: SCStreamConfiguration, delegate: any SCStreamDelegate) -> ScreenCaptureSessionSource? {

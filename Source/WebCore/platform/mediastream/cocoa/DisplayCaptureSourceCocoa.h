@@ -74,7 +74,7 @@ private:
     bool isCaptureSource() const final { return true; }
     const RealtimeMediaSourceCapabilities& capabilities() final;
     const RealtimeMediaSourceSettings& settings() final;
-    CaptureDevice::DeviceType deviceType() const final { return m_source.isWindow() ? CaptureDevice::DeviceType::Window : CaptureDevice::DeviceType::Screen; }
+    CaptureDevice::DeviceType deviceType() const final;
     void endApplyingConstraints() final { commitConfiguration(); }
     IntSize computeResizedVideoFrameSize(IntSize desiredSize, IntSize actualSize) final;
     void setSizeFrameRateAndZoom(const VideoPresetConstraints&) final;

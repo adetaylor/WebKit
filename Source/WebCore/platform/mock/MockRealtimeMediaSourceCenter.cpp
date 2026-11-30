@@ -149,7 +149,12 @@ static MockDisplayLookup mockDisplayLookup(const MockMediaDevice* device)
     auto& properties = std::get<MockDisplayProperties>(device->properties);
     auto [red, green, blue, alpha] = properties.fillColor.toColorTypeLossy<SRGBA<uint8_t>>().resolved();
     auto kind = properties.type == CaptureDevice::DeviceType::Window ? MockVideoSourceKind::Window : MockVideoSourceKind::Screen;
-    return { { { kind, red, green, blue, alpha }, properties.defaultSize.width(), properties.defaultSize.height() }, true };
+    auto surface = DisplayCaptureSurface::Monitor;
+    if (properties.type == CaptureDevice::DeviceType::Window)
+        surface = DisplayCaptureSurface::Window;
+    else if (properties.type == CaptureDevice::DeviceType::BrowserTab)
+        surface = DisplayCaptureSurface::Browser;
+    return { { { kind, red, green, blue, alpha }, surface, properties.defaultSize.width(), properties.defaultSize.height() }, true };
 }
 
 MockDisplayLookup mockDisplay(uint64_t handle)

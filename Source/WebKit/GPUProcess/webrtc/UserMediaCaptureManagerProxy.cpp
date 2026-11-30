@@ -37,10 +37,6 @@
 #include <wtf/NativePromise.h>
 #include <wtf/cocoa/Entitlements.h>
 
-#if PLATFORM(IOS_FAMILY) && HAVE(AVCAPTUREDEVICEROTATIONCOORDINATOR)
-#include <WebCore/AVVideoCaptureSource.h>
-#endif
-
 namespace WebKit {
 using namespace WebCore;
 
@@ -107,9 +103,6 @@ void provideUserMediaCapturePresentingApplicationPID(GPUConnectionToWebProcess& 
 void userMediaCaptureCameraWillStart(GPUConnectionToWebProcess& connection, uint64_t pageIdentifier)
 {
     connection.providePresentingApplicationPID(PageIdentifier { pageIdentifier });
-#if HAVE(AVCAPTUREDEVICEROTATIONCOORDINATOR)
-    AVVideoCaptureSource::setUseAVCaptureDeviceRotationCoordinatorAPI(connection.sharedPreferencesForWebProcess() && connection.sharedPreferencesForWebProcess()->useAVCaptureDeviceRotationCoordinatorAPI);
-#endif
 }
 #endif
 

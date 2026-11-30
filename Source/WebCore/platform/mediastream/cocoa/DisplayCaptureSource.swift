@@ -52,8 +52,8 @@ enum DisplayFrame {
 protocol DisplayCapturer: AnyObject {
     var source: DisplaySource? { get set }
     var currentFrame: DisplayFrame? { get }
-    // Whether the capturer captures a window, not a display.
-    var isWindow: Bool { get }
+    // What the capturer captures: a display, a window or a browser tab.
+    var surface: WebCore.DisplayCaptureSurface { get }
 
     func start() -> Bool
     func stop()
@@ -187,8 +187,8 @@ final class DisplaySource {
         capturer.invalidate()
     }
 
-    var isWindow: Bool {
-        capturer.isWindow
+    var surface: WebCore.DisplayCaptureSurface {
+        capturer.surface
     }
 
     func intrinsicSize() -> WebCore.DisplayCaptureSize {
@@ -201,8 +201,8 @@ final class DisplaySource {
         settings.frameRate = Float(frameRate)
         settings.width = UInt32(truncatingIfNeeded: width)
         settings.height = UInt32(truncatingIfNeeded: height)
-        // DisplaySurfaceType::Window and Monitor.
-        settings.displaySurface = capturer.isWindow ? 1 : 0
+        // DisplaySurfaceType, which DisplayCaptureSurface has the values of.
+        settings.displaySurface = capturer.surface.rawValue
         settings.logicalSurface = false
         // RealtimeMediaSourceSupportedConstraints's width, height, frame rate, device ID, display surface and logical
         // surface.
@@ -336,6 +336,7 @@ private weak var latestMockDisplayCapturer: MockDisplayCapturer?
 private final class MockDisplayCapturer: DisplayCapturer {
     weak var source: DisplaySource?
     private var display: WebCore.MockDisplayDescription
+    let surface: WebCore.DisplayCaptureSurface
     private var generator: MockVideoGenerator
     private var frameRate: Float = 0
     private var isRunning = false
@@ -344,6 +345,7 @@ private final class MockDisplayCapturer: DisplayCapturer {
 
     init(display: WebCore.MockDisplayDescription) {
         self.display = display
+        surface = display.surface
         generator = Self.makeGenerator(display)
     }
 
@@ -360,10 +362,6 @@ private final class MockDisplayCapturer: DisplayCapturer {
 
     var currentFrame: DisplayFrame? {
         generator.latestImage.map { DisplayFrame.image($0) }
-    }
-
-    var isWindow: Bool {
-        false
     }
 
     func start() -> Bool {
@@ -499,10 +497,14 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
     private var whenReadyCompletion: (@MainActor (CaptureSourceFailure?) -> Void)?
 
 #if HAVE_SCREEN_CAPTURE_KIT
-    // A capture of the display, or the window if isWindow, with this ID.
-    static func create(isWindow: Bool, deviceID: UInt32) -> DisplayCaptureBackend {
-        DisplayCaptureBackend(identifier: makeDisplayCaptureSource { identifier in
-            ScreenCaptureKitCapturer(identifier: identifier, isWindow: isWindow, deviceID: deviceID)
+    // A capture of the display, window or browser tab that the prompt picked with this ID, or nothing if it picked
+    // none that matches.
+    static func create(surface: WebCore.DisplayCaptureSurface, deviceID: Swift.String) -> DisplayCaptureBackend? {
+        guard let selection = ScreenCaptureKitSharingSessionManager.shared.takeContentSelection(deviceID: deviceID, surface: surface) else {
+            return nil
+        }
+        return DisplayCaptureBackend(identifier: makeDisplayCaptureSource { identifier in
+            ScreenCaptureKitCapturer(identifier: identifier, surface: surface, selection: selection)
         })
     }
 #endif
@@ -535,10 +537,6 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
 
     private var display: DisplaySource? {
         displayCaptureSources[identifier]
-    }
-
-    var isWindow: Bool {
-        display?.isWindow ?? false
     }
 
     // MARK: CaptureSourceBackend
@@ -682,11 +680,14 @@ extension WebCore.DisplayCaptureSourceHandle {
 #if HAVE_SCREEN_CAPTURE_KIT
     @cxx
     @implementation
-    static func create(_ isWindow: Bool, _ deviceID: UInt32) -> WebCore.DisplayCaptureSourceHandle {
+    static func create(_ surface: WebCore.DisplayCaptureSurface, _ deviceID: UInt32) -> WebCore.DisplayCaptureSourceHandle {
         var handle = WebCore.DisplayCaptureSourceHandle()
-        handle.m_identifier = MainActor.assumeIsolated {
-            makeDisplayCaptureSource { identifier in
-                ScreenCaptureKitCapturer(identifier: identifier, isWindow: isWindow, deviceID: deviceID)
+        handle.m_identifier = MainActor.assumeIsolated { () -> UInt64 in
+            guard let selection = ScreenCaptureKitSharingSessionManager.shared.takeContentSelection(deviceID: Swift.String(deviceID), surface: surface) else {
+                return 0
+            }
+            return makeDisplayCaptureSource { identifier in
+                ScreenCaptureKitCapturer(identifier: identifier, surface: surface, selection: selection)
             }
         }
         return handle
@@ -818,9 +819,9 @@ extension WebCore.DisplayCaptureSourceHandle {
 
     @cxx
     @implementation
-    func isWindow() -> Bool {
+    func surface() -> WebCore.DisplayCaptureSurface {
         MainActor.assumeIsolated {
-            source?.isWindow ?? false
+            source?.surface ?? .Monitor
         }
     }
 

@@ -36,6 +36,7 @@
 #include <wtf/MainThread.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/TZoneMallocInlines.h>
+#include <wtf/text/StringToIntegerConversion.h>
 
 #if HAVE(SCREEN_CAPTURE_KIT)
 #include "ScreenCaptureKitCaptureSource.h"
@@ -87,21 +88,29 @@ CaptureSourceOrError DisplayCaptureSourceCocoa::create(const CaptureDevice& devi
 {
     switch (device.type()) {
     case CaptureDevice::DeviceType::Screen:
-    case CaptureDevice::DeviceType::Window: {
+    case CaptureDevice::DeviceType::Window:
+    case CaptureDevice::DeviceType::BrowserTab: {
 #if HAVE(SCREEN_CAPTURE_KIT)
         if (!ScreenCaptureKitCaptureSource::isAvailable()) {
             ASSERT_NOT_REACHED();
             return { };
         }
-        auto deviceID = ScreenCaptureKitCaptureSource::computeDeviceID(device);
-        if (!deviceID)
-            return CaptureSourceOrError { WTF::move(deviceID).error() };
-        return create(DisplayCaptureSourceHandle::create(device.type() == CaptureDevice::DeviceType::Window, deviceID.value()), device, WTF::move(hashSalts), constraints, pageIdentifier);
+        // The prompt's selection has the ID as the device has it, so an ID that is not a number picks nothing.
+        auto deviceID = parseInteger<uint32_t>(device.persistentId());
+        auto surface = DisplayCaptureSurface::Monitor;
+        if (device.type() == CaptureDevice::DeviceType::Window)
+            surface = DisplayCaptureSurface::Window;
+        else if (device.type() == CaptureDevice::DeviceType::BrowserTab)
+            surface = DisplayCaptureSurface::Browser;
+        auto handle = deviceID ? DisplayCaptureSourceHandle::create(surface, *deviceID) : DisplayCaptureSourceHandle { };
+        if (!handle.isValid())
+            return CaptureSourceOrError { CaptureSourceError { "Unknown display device"_s, MediaAccessDenialReason::PermissionDenied } };
+        return create(handle, device, WTF::move(hashSalts), constraints, pageIdentifier);
 #else
         UNUSED_PARAM(hashSalts);
         UNUSED_PARAM(constraints);
         UNUSED_PARAM(pageIdentifier);
-        ASSERT(device.type() == CaptureDevice::DeviceType::Window);
+        ASSERT(device.type() == CaptureDevice::DeviceType::Window || device.type() == CaptureDevice::DeviceType::BrowserTab);
         return { };
 #endif
     }
@@ -152,6 +161,20 @@ DisplayCaptureSourceCocoa::~DisplayCaptureSourceCocoa()
             callback({ "Source no longer needed"_s, MediaAccessDenialReason::InvalidAccess });
         });
     }
+}
+
+CaptureDevice::DeviceType DisplayCaptureSourceCocoa::deviceType() const
+{
+    switch (m_source.surface()) {
+    case DisplayCaptureSurface::Monitor:
+        return CaptureDevice::DeviceType::Screen;
+    case DisplayCaptureSurface::Window:
+        return CaptureDevice::DeviceType::Window;
+    case DisplayCaptureSurface::Browser:
+        return CaptureDevice::DeviceType::BrowserTab;
+    }
+    ASSERT_NOT_REACHED();
+    return CaptureDevice::DeviceType::Screen;
 }
 
 const RealtimeMediaSourceCapabilities& DisplayCaptureSourceCocoa::capabilities()

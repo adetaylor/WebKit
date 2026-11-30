@@ -48,6 +48,13 @@ OBJC_CLASS NSString;
 
 namespace WebCore {
 
+// What a display capture captures, with the values of DisplaySurfaceType.
+enum class DisplayCaptureSurface : uint8_t {
+    Monitor = 0,
+    Window = 1,
+    Browser = 3,
+};
+
 struct DisplayCaptureSize {
     int32_t width { 0 };
     int32_t height { 0 };
@@ -65,9 +72,10 @@ struct DisplayCaptureFloatRect {
     float height { 0 };
 };
 
-// A mock display: what it draws and its size.
+// A mock display: what it draws, what it captures and its size.
 struct MockDisplayDescription {
     MockVideoSourceDescription video;
+    DisplayCaptureSurface surface { DisplayCaptureSurface::Monitor };
     int32_t width { 0 };
     int32_t height { 0 };
 };
@@ -92,9 +100,9 @@ public:
     DisplayCaptureSourceHandle() = default;
 
 #if HAVE(SCREEN_CAPTURE_KIT)
-    // A source for the display, or the window if isWindow, with this ID, which ScreenCaptureKitSharingSessionManager's
-    // prompt picked.
-    static DisplayCaptureSourceHandle create(bool isWindow, uint32_t deviceID);
+    // A source for the display, window or browser tab with this ID, which ScreenCaptureKitSharingSessionManager's prompt
+    // picked and which no other source has taken. The handle is not valid if the prompt picked no such device.
+    static DisplayCaptureSourceHandle create(DisplayCaptureSurface, uint32_t deviceID);
 #endif
     // A source for the mock display.
     static DisplayCaptureSourceHandle createMock(MockDisplayDescription);
@@ -116,8 +124,8 @@ public:
     void commitConfiguration(uint32_t width, uint32_t height, float frameRate);
     void whenReady();
     DisplayCaptureSize intrinsicSize() const;
-    // Whether the capturer captures a window, not a display.
-    bool isWindow() const;
+    // What the capturer captures.
+    DisplayCaptureSurface surface() const;
     // DisplayCaptureSourceCocoa's settings at this frame rate and size, and its capabilities.
     CaptureSettingsValues settings(double frameRate, int32_t width, int32_t height) const;
     CaptureCapabilityValues capabilities(uint32_t settingsSupportedConstraints) const;
@@ -153,9 +161,9 @@ void displayCaptureSourceDidEmitFrame(uint64_t identifier, CMSampleBufferRef WTF
 CMSampleBufferRef WTF_NULLABLE displayCaptureSourceCopyCroppedFrame(uint64_t identifier, CMSampleBufferRef WTF_NONNULL, DisplayCaptureFloatRect, DisplayCaptureFloatSize) CF_RETURNS_RETAINED;
 
 #if HAVE(SCREEN_CAPTURE_KIT)
-// Implemented by ScreenCaptureKitSharingSessionManager.mm. The prompt picked nothing (!hasDevice), or a window with
-// this ID and title, or a display with this ID.
-void screenCaptureKitPromptDidComplete(bool hasDevice, bool isWindow, uint32_t deviceID, NSString * WTF_NULLABLE title);
+// Implemented by ScreenCaptureKitSharingSessionManager.mm. The prompt picked nothing (!hasDevice), or a browser tab or
+// a window with this ID and title, or a display with this ID.
+void screenCaptureKitPromptDidComplete(bool hasDevice, DisplayCaptureSurface, uint32_t deviceID, NSString * WTF_NULLABLE title);
 #endif
 
 } // namespace WebCore

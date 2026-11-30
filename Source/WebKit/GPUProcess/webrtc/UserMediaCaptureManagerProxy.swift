@@ -179,6 +179,8 @@ private func deviceKind(_ type: IPCTypes.DeviceType) -> CaptureDeviceKind? {
         return .screen
     case .window:
         return .window
+    case .browserTab:
+        return .browserTab
     default:
         return nil
     }
@@ -470,7 +472,7 @@ final class CaptureSourceProxy: CaptureSourceObserver {
     }
 
     func captureSourceConfigurationChanged() {
-        if isObservingMedia && (source.device.kind == .screen || source.device.kind == .window), let videoConstraints, updateVideoConstraints(videoConstraints) {
+        if isObservingMedia && source.device.kind.isVideoScreenShare, let videoConstraints, updateVideoConstraints(videoConstraints) {
             source.removeVideoFrameObserver(frameSender)
             source.addVideoFrameObserver(frameSender, width: widthConstraint, height: heightConstraint, frameRate: frameRateConstraint)
         }
@@ -785,7 +787,7 @@ final class UserMediaCaptureManagerProxyState {
             return access.audio
         case .camera:
             return access.video
-        case .screen, .window:
+        case .screen, .window, .browserTab:
             return access.display
         }
     }

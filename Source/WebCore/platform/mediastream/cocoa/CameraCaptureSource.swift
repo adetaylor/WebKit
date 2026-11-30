@@ -59,6 +59,21 @@ private let rotationUpsideDown: UInt16 = 180
 private let rotationRight: UInt16 = 90
 private let rotationLeft: UInt16 = 270
 
+private func makeSureRotationIsBetween0And360(_ rotation: Int) -> Int {
+    ((rotation % 360) + 360) % 360
+}
+
+// parseVideoFrameRotation(): the rotation rounded to a multiple of 90 degrees.
+private func parseVideoFrameRotation(_ rotation: Double) -> UInt16 {
+    let rotation360 = makeSureRotationIsBetween0And360(Int(rotation.truncatingRemainder(dividingBy: 360).rounded(.down)))
+    return UInt16(makeSureRotationIsBetween0And360(((rotation360 + 45) / 90) * 90))
+}
+
+// subtractVideoFrameRotations().
+private func subtractVideoFrameRotations(_ baseRotation: UInt16, _ rotation: UInt16) -> UInt16 {
+    UInt16(makeSureRotationIsBetween0And360(Int(baseRotation) - Int(rotation)))
+}
+
 // MARK: Device types
 
 // The camera device types, in the order that selects the preferred back camera.
@@ -88,9 +103,6 @@ private func isExternalUnknown(_ deviceType: AVCaptureDevice.DeviceType) -> Bool
     deviceType == AVFoundationSoftLink.AVCaptureDeviceTypeExternalUnknown
 }
 
-@MainActor
-private var useRotationCoordinatorAPI = false
-
 // MARK: Key-value observation
 
 // The one string-key KVO registration of this file, with no context: Swift's typed KVO would name the observed class.
@@ -114,6 +126,10 @@ private struct CameraCaptureState {
     var sensorOrientation: Int32 = 0
     var deviceOrientation: Int32 = 0
     var videoFrameRotation: UInt16 = 0
+    // The rotation that the rotation coordinator asks for, and the one the video connection applies; the frames are
+    // rotated by the difference.
+    var rotationCoordinatorVideoFrameRotation: UInt16 = 0
+    var connectionVideoFrameRotation: UInt16 = 0
     var useSensorAndDeviceOrientation = true
     var interrupted = false
     var isRunning = false
@@ -152,6 +168,14 @@ private struct CameraCaptureState {
 
     mutating func horizonLevelRotationDidChange(_ rotation: UInt16) -> Bool {
         useSensorAndDeviceOrientation = false
+        rotationCoordinatorVideoFrameRotation = rotation
+        return updateVideoFrameRotationFromRotationCoordinator()
+    }
+
+    // Returns whether the rotation of the frames changed.
+    mutating func updateVideoFrameRotationFromRotationCoordinator() -> Bool {
+        assert(!useSensorAndDeviceOrientation)
+        let rotation = subtractVideoFrameRotations(rotationCoordinatorVideoFrameRotation, connectionVideoFrameRotation)
         if rotation == videoFrameRotation {
             return false
         }
@@ -1262,8 +1286,13 @@ private final class CameraCaptureSource {
             return
         }
 
+        logVideoFrameRotation()
         setVideoFrameRotation()
         event(.VideoFrameRotationChanged)
+    }
+
+    private func logVideoFrameRotation() {
+        logger.log("CameraCaptureSource rotation = \(self.state.videoFrameRotation), connection rotation = \(self.state.connectionVideoFrameRotation)")
     }
 
     var videoFrameRotation: UInt16 {
@@ -1363,9 +1392,18 @@ private final class CameraCaptureSource {
         session.addOutput(videoOutput)
 
 #if os(iOS) || os(visionOS) || os(tvOS)
-        if useRotationCoordinatorAPI, let connection = videoOutput.connection(with: AVFoundationSoftLink.AVMediaTypeVideo), connection.isVideoRotationAngleSupported(0) {
-            logger.log("Setting AVVideoCaptureSource connection angle to 0")
-            connection.videoRotationAngle = 0
+        if let connection = videoOutput.connection(with: AVFoundationSoftLink.AVMediaTypeVideo) {
+            // The connection keeps AVFoundation's default rotation angle, which is 180 for the front camera of devices
+            // whose camera sensor is on the side.
+            state.connectionVideoFrameRotation = parseVideoFrameRotation(Double(connection.videoRotationAngle))
+            if state.connectionVideoFrameRotation != rotationNone && state.connectionVideoFrameRotation != rotationUpsideDown {
+                logger.error("CameraCaptureSource connection rotation is unexpected: \(self.state.connectionVideoFrameRotation)")
+            }
+        }
+        if !state.useSensorAndDeviceOrientation && state.updateVideoFrameRotationFromRotationCoordinator() {
+            logVideoFrameRotation()
+            setVideoFrameRotation()
+            event(.VideoFrameRotationChanged)
         }
 #endif
 
@@ -2264,14 +2302,6 @@ extension WebCore.CameraCaptureSourceHandle {
     @MainActor
     private var source: CameraCaptureSource? {
         cameraCaptureSources[m_identifier]
-    }
-
-    @cxx
-    @implementation
-    static func setUseRotationCoordinatorAPI(_ value: Bool) {
-        MainActor.assumeIsolated {
-            useRotationCoordinatorAPI = value
-        }
     }
 
     @cxx

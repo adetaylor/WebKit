@@ -50,12 +50,6 @@ ScreenCaptureKitSharingSessionManager& ScreenCaptureKitSharingSessionManager::si
 void ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia(DisplayCapturePromptType promptType, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler)
 {
     ASSERT(isMainThread());
-
-    if (MockRealtimeMediaSourceCenter::mockRealtimeMediaSourceCenterEnabled()) {
-        completionHandler(MockRealtimeMediaSourceCenter::tabForCapture());
-        return;
-    }
-
     ASSERT(isAvailable());
     ASSERT(!m_completionHandler);
 
@@ -66,6 +60,12 @@ void ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia(DisplayCapt
 void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t windowID, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler)
 {
     ASSERT(isMainThread());
+
+    if (MockRealtimeMediaSourceCenter::mockRealtimeMediaSourceCenterEnabled()) {
+        completionHandler(MockRealtimeMediaSourceCenter::tabForCapture());
+        return;
+    }
+
     ASSERT(isAvailable());
     if (!isAvailable()) {
         completionHandler(std::nullopt);
@@ -88,14 +88,21 @@ void ScreenCaptureKitSharingSessionManager::promptDidComplete(std::optional<Capt
         completionHandler(WTF::move(device));
 }
 
-void screenCaptureKitPromptDidComplete(bool hasDevice, bool isWindow, uint32_t deviceID, NSString *title)
+void screenCaptureKitPromptDidComplete(bool hasDevice, DisplayCaptureSurface surface, uint32_t deviceID, NSString *title)
 {
     std::optional<CaptureDevice> device;
     if (hasDevice) {
-        if (isWindow)
+        switch (surface) {
+        case DisplayCaptureSurface::Browser:
+            device = CaptureDevice(String::number(deviceID), CaptureDevice::DeviceType::BrowserTab, title, emptyString(), true);
+            break;
+        case DisplayCaptureSurface::Window:
             device = CaptureDevice(String::number(deviceID), CaptureDevice::DeviceType::Window, title, emptyString(), true);
-        else
+            break;
+        case DisplayCaptureSurface::Monitor:
             device = CaptureDevice(String::number(deviceID), CaptureDevice::DeviceType::Screen, "Screen "_str, emptyString(), true);
+            break;
+        }
     }
     ScreenCaptureKitSharingSessionManager::singleton().promptDidComplete(WTF::move(device));
 }

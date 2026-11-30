@@ -221,11 +221,10 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
 
     weak var source: DisplaySource?
     private let identifier: UInt64
-    private(set) var isWindow: Bool
-    private var deviceID: UInt32
+    private(set) var surface: WebCore.DisplayCaptureSurface
     private var content: Content?
     private var delegate: ScreenCaptureDelegate?
-    private var contentFilter: SCContentFilter?
+    private var contentSelection: DisplayContentSelection
     private var frame: CMSampleBuffer?
     private var sessionSource: ScreenCaptureSessionSource?
     private var configuration: SCStreamConfiguration?
@@ -234,7 +233,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
     private var isWaitingForReady = false
 
     // The content size, the configuration asked for, and the intrinsic size.
-    private var contentSize = WebCore.DisplayCaptureFloatSize()
+    private var contentSize: WebCore.DisplayCaptureFloatSize
     private var width: UInt32 = 0
     private var height: UInt32 = 0
     private var frameRate: Float = 0
@@ -244,10 +243,12 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
     private var didReceiveVideoFrame = false
     private var isPrewarming = false
 
-    init(identifier: UInt64, isWindow: Bool, deviceID: UInt32) {
+    init(identifier: UInt64, surface: WebCore.DisplayCaptureSurface, selection: DisplayContentSelection) {
         self.identifier = identifier
-        self.isWindow = isWindow
-        self.deviceID = deviceID
+        self.surface = surface
+        contentSelection = selection
+        let contentRect = selection.filter.contentRect
+        contentSize = Self.scaledContentSize(width: contentRect.size.width, height: contentRect.size.height, pointPixelScale: selection.filter.pointPixelScale)
     }
 
     private var manager: ScreenCaptureKitSharingSessionManager {
@@ -264,7 +265,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
 
     func invalidate() {
         if sessionSource == nil {
-            manager.cancelPendingSession(isWindow: isWindow, deviceID: deviceID)
+            manager.captureSourceWasDestroyedWithoutSession()
         }
         setSessionSource(nil)
     }
@@ -329,7 +330,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
 
         // Keep the session source, so the picker stays active: it helps capture in some fullscreen cases.
         if let sessionSource {
-            contentFilter = sessionSource.contentFilter
+            contentSelection.filter = sessionSource.contentFilter
         }
     }
 
@@ -363,8 +364,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
             guard windows.count > 0, let window = ScreenCaptureKitClass.cast(windows[0] as AnyObject, to: ScreenCaptureKitClass.SCWindow) else {
                 return
             }
-            isWindow = true
-            deviceID = window.windowID
+            surface = .Window
             content = .window(window)
         case .display:
             let displays = includedDisplays(of: contentFilter)
@@ -372,8 +372,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
             guard displays.count > 0, let display = ScreenCaptureKitClass.cast(displays[0] as AnyObject, to: ScreenCaptureKitClass.SCDisplay) else {
                 return
             }
-            isWindow = false
-            deviceID = display.displayID
+            surface = .Monitor
             content = .display(display)
         default:
             assertionFailure()
@@ -436,7 +435,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
     }
 
     // The content filter's content rect size and point pixel scale.
-    private func setContentSize(width: Double, height: Double, pointPixelScale: Float) {
+    private static func scaledContentSize(width: Double, height: Double, pointPixelScale: Float) -> WebCore.DisplayCaptureFloatSize {
         var contentSize = WebCore.DisplayCaptureFloatSize(width: Float(width), height: Float(height))
         if isEmpty(contentSize.width, contentSize.height) {
             contentSize = WebCore.DisplayCaptureFloatSize(width: Float(defaultIntrinsicSize.width), height: Float(defaultIntrinsicSize.height))
@@ -445,7 +444,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
             contentSize.width *= pointPixelScale
             contentSize.height *= pointPixelScale
         }
-        self.contentSize = contentSize
+        return contentSize
     }
 
     private func startContentStream() {
@@ -457,21 +456,9 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
             self.delegate = delegate
         }
 
-        if case .none = contentFilter {
-            contentFilter = manager.takeContentFilter(isWindow: isWindow, deviceID: deviceID)
-            let contentRect = contentFilter?.contentRect ?? .zero
-            let pointPixelScale = contentFilter?.pointPixelScale ?? 0
-            setContentSize(width: contentRect.size.width, height: contentRect.size.height, pointPixelScale: pointPixelScale)
+        logger.log("ScreenCaptureKitCaptureSource::startContentStream contentFilter.contentRect = \(self.contentSize.width) x \(self.contentSize.height), contentFilter.pointPixelScale = \(self.contentSelection.filter.pointPixelScale)")
 
-            logger.log("ScreenCaptureKitCaptureSource::startContentStream contentFilter.contentRect = \(self.contentSize.width) x \(self.contentSize.height), contentFilter.pointPixelScale = \(pointPixelScale)")
-        }
-
-        guard let contentFilter else {
-            sessionFailed(nil, "Unknown display device - no content filter")
-            return
-        }
-
-        setSessionSource(manager.createSessionSource(observer: self, contentFilter: contentFilter, configuration: streamConfiguration(), delegate: delegate))
+        setSessionSource(manager.createSessionSource(observer: self, contentFilter: contentSelection.filter, configuration: streamConfiguration(), delegate: delegate))
         guard let sessionSource else {
             sessionFailed(nil, "Failed to allocate stream")
             return

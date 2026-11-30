@@ -122,7 +122,6 @@ public:
     {
     }
 
-    static void setUseRotationCoordinatorAPI(bool);
     void destroy();
     bool isValid() const { return !!m_identifier; }
     uint64_t identifier() const { return m_identifier; }

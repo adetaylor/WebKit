@@ -253,9 +253,15 @@ import WebCore_Private.Core.RealtimeMediaSourceCenter
     case camera
     case screen
     case window
+    case browserTab
 
     public var isVideo: Bool {
         self != .microphone
+    }
+
+    // CaptureDevice::isVideoScreenShare().
+    public var isVideoScreenShare: Bool {
+        self == .screen || self == .window || self == .browserTab
     }
 }
 
@@ -1520,7 +1526,7 @@ private func constraintCapabilities(_ capabilities: CaptureCapabilities) -> WebC
         switch device.kind {
         case .camera:
             return usesMocks ? createMockCamera(device, pageIdentifier) : createCamera(device, pageIdentifier)
-        case .screen, .window:
+        case .screen, .window, .browserTab:
             return usesMocks ? createMockDisplay(device, pageIdentifier) : createDisplay(device, pageIdentifier)
         case .microphone:
             return createMicrophone(device, pageIdentifier, usesMocks: usesMocks)
@@ -1581,10 +1587,18 @@ private func constraintCapabilities(_ capabilities: CaptureCapabilities) -> WebC
         guard WebCore.ScreenCaptureKitSharingSession.isFrameworkAvailable() else {
             return .failure(CaptureSourceFailure(message: "ScreenCaptureKit is unavailable", denialReason: CaptureSourceFailure.permissionDenied))
         }
-        guard let deviceID = UInt32(device.persistentID) else {
-            return .failure(CaptureSourceFailure(message: "Invalid display device ID", denialReason: CaptureSourceFailure.permissionDenied))
+        let surface: WebCore.DisplayCaptureSurface
+        switch device.kind {
+        case .window:
+            surface = .Window
+        case .browserTab:
+            surface = .Browser
+        default:
+            surface = .Monitor
         }
-        let backend = DisplayCaptureBackend.create(isWindow: device.kind == .window, deviceID: deviceID)
+        guard let backend = DisplayCaptureBackend.create(surface: surface, deviceID: device.persistentID) else {
+            return .failure(CaptureSourceFailure(message: "Unknown display device", denialReason: CaptureSourceFailure.permissionDenied))
+        }
         return .success(CaptureSource(device: device, pageIdentifier: pageIdentifier, backend: backend))
 #else
         return .failure(CaptureSourceFailure(message: "No display capture", denialReason: CaptureSourceFailure.permissionDenied))
