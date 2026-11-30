@@ -90,16 +90,16 @@ final class MacScrollerPair: Sendable {
 
     // MARK: Creation and teardown
 
-    /// Gives the new NSScrollerImpPair its delegate and the recommended scroller style, and returns that style.
+    /// Gives the new NSScrollerImpPair its delegate and the scrolling tree's scroller style, and returns that style.
     @_expose(Cxx)
-    func setUpScrollerImpPair(_ scrollerImpPair: NSScrollerImpPair) -> WebCore.ScrollbarStyle {
+    func setUpScrollerImpPair(_ scrollerImpPair: NSScrollerImpPair, _ pair: WebCore.ScrollerPairMac) -> WebCore.ScrollbarStyle {
         let delegate = WebScrollerImpPairDelegateMac(scrollerPair: self)
         scrollerImpPairDelegate.withLock { $0 = delegate }
         WebCore.bindScrollerImpPairDelegate(scrollerImpPair, delegate)
-        let style = WebCore.ScrollerStyle.recommendedScrollerStyle()
-        scrollerImpPair.scrollerStyle = style
-        self.style.store(WebCore.scrollbarStyle(style).rawValue, ordering: .sequentiallyConsistent)
-        return WebCore.scrollbarStyle(style)
+        let style = pair.scrollingTreeScrollbarStyle()
+        scrollerImpPair.scrollerStyle = WebCore.nsScrollerStyle(style)
+        self.style.store(style.rawValue, ordering: .sequentiallyConsistent)
+        return style
     }
 
     /// Attaches the vertical, then the horizontal scroller to a new NSScrollerImp.
@@ -384,8 +384,12 @@ final class MacScrollerPair: Sendable {
     }
 
     /// Stores the style, then gives the scrollers new NSScrollerImps and the NSScrollerImpPair the style on the main
-    /// thread.
+    /// thread. Does nothing when the style is the current one.
     fileprivate func setScrollbarStyle(_ pair: WebCore.ScrollerPairMac, _ style: WebCore.ScrollbarStyle) {
+        if scrollbarStyle() == style {
+            return
+        }
+
         self.style.store(style.rawValue, ordering: .sequentiallyConsistent)
         pair.ensureOnMainThreadWithScrollerImp(nil) { [self] scrollerImpPair, _ in
             guard let pair = self.pair.get().get() else {
@@ -562,12 +566,24 @@ private final class MacScroller: Sendable {
             scrollerImpDelegate.withLock { $0 }?.invalidate()
             let delegate = WebScrollerImpDelegateMac(scrollerPair: scrollerPair, orientation: orientation)
             scrollerImpDelegate.withLock { $0 = delegate }
+            removeScrollerImpFromHostLayer()
             setScrollerImp(pair, makeScrollerImp(scrollerPair, pair))
             if let scrollerImp = state.scrollerImp {
                 WebCore.bindScrollerImpDelegate(scrollerImp, delegate)
             }
 
             CATransaction.unlock()
+        }
+    }
+
+    /// Takes the NSScrollerImp off the host layer and off its delegate. Call this before replacing the NSScrollerImp,
+    /// or its part layers stay in the host layer, where they pile up and can keep showing an old track.
+    private func removeScrollerImpFromHostLayer() {
+        state.withLock { state in
+            if let scrollerImp = state.scrollerImp {
+                scrollerImp.layer = nil
+                WebCore.bindScrollerImpDelegate(scrollerImp, nil)
+            }
         }
     }
 
@@ -598,6 +614,7 @@ private final class MacScroller: Sendable {
             state.isHiddenByStyle = isHiddenByStyle
             if isHiddenByStyle {
                 detach()
+                removeScrollerImpFromHostLayer()
                 setScrollerImp(pair, nil)
             } else {
                 attach(scrollerPair, pair)
@@ -632,6 +649,8 @@ private final class MacScroller: Sendable {
     func updateScrollbarStyle(_ scrollerPair: MacScrollerPair, _ pair: WebCore.ScrollerPairMac) {
         state.withLock { state in
             CATransaction.lock()
+
+            removeScrollerImpFromHostLayer()
 
             setScrollerImp(pair, makeScrollerImp(scrollerPair, pair))
             if let scrollerImp = state.scrollerImp {
@@ -1051,7 +1070,8 @@ private final class WebScrollerImpPairDelegateMac: NSObject, NSScrollerImpPairDe
             return
         }
 
-        scrollerPair.setScrollbarStyle(pair, WebCore.scrollbarStyle(newRecommendedScrollerStyle))
+        // The page can override the recommended style.
+        scrollerPair.setScrollbarStyle(pair, pair.scrollingTreeScrollbarStyle())
     }
 }
 

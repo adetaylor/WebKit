@@ -214,6 +214,11 @@ NSScrollerImp *ScrollbarThemeMac::scrollerImpForScrollbar(Scrollbar& scrollbar)
     return nil;
 }
 
+ScrollbarStyle ScrollbarThemeMac::scrollbarStyleForScrollbar(Scrollbar& scrollbar)
+{
+    return protect(scrollbar.scrollableArea())->scrollbarStyle();
+}
+
 bool ScrollbarThemeMac::isLayoutDirectionRTL(Scrollbar& scrollbar)
 {
 #if PLATFORM(MAC)

@@ -62,7 +62,7 @@ ScrollerPairMac::ScrollerPairMac(ScrollingTreeScrollingNode& node)
 void ScrollerPairMac::init()
 {
     m_state->scrollerImpPair = adoptNS([[NSScrollerImpPair alloc] init]);
-    m_state->scrollers.setUpScrollerImpPair(m_state->scrollerImpPair.get());
+    m_state->scrollers.setUpScrollerImpPair(m_state->scrollerImpPair.get(), this);
     m_state->scrollers.attachScrollers(this);
 }
 
@@ -81,6 +81,15 @@ ScrollerPairMac::~ScrollerPairMac()
         RELEASE_ASSERT(isMainThread());
         state->scrollers.scrollersWillBeDestroyed();
     });
+}
+
+ScrollbarStyle ScrollerPairMac::scrollingTreeScrollbarStyle() const
+{
+    RefPtr node = this->node();
+    RefPtr scrollingTree = node ? node->scrollingTree() : nullptr;
+    if (!scrollingTree)
+        return WebCore::scrollbarStyle(ScrollerStyle::recommendedScrollerStyle());
+    return scrollingTree->overlayScrollbarsEnabled() ? ScrollbarStyle::Overlay : ScrollbarStyle::AlwaysVisible;
 }
 
 MacScrollerPair& ScrollerPairMac::scrollers()

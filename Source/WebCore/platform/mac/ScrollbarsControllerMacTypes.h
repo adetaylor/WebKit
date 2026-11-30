@@ -177,6 +177,11 @@ struct __attribute__((swift_attr("~Sendable"))) ScrollbarsControllerMacArea {
         if (CheckedPtr area = m_area)
             area->scrollbarStyleChanged(style, forceUpdate);
     }
+    ScrollbarStyle scrollbarStyle() const
+    {
+        CheckedPtr area = m_area;
+        return area ? area->scrollbarStyle() : ScrollbarStyle::AlwaysVisible;
+    }
     bool isHandlingWheelEvent() const
     {
         CheckedPtr area = m_area;

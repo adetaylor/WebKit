@@ -151,7 +151,7 @@ final class WebScrollerImpPairDelegate: NSObject, NSScrollerImpPairDelegate {
             return
         }
 
-        scrollerImpPair.scrollerStyle = newRecommendedScrollerStyle
+        // The page can override the recommended style, so the controller takes the style from the scrollable area.
         controller?.updateScrollerStyle()
     }
 }
@@ -581,7 +581,7 @@ final class MacScrollbarsController {
         pairDelegate = WebScrollerImpPairDelegate(pairArea)
         pairDelegate.controller = self
         scrollerImpPair.delegate = pairDelegate
-        scrollerImpPair.scrollerStyle = WebCore.ScrollerStyle.recommendedScrollerStyle()
+        scrollerImpPair.scrollerStyle = WebCore.nsScrollerStyle(self.area.scrollbarStyle())
     }
 
     /// Called on the main thread by ScrollbarsControllerMac's destructor.
@@ -706,11 +706,11 @@ final class MacScrollbarsController {
 
     /// Called on the main thread by ScrollbarsControllerMac's mouseEnteredScrollbar() and mouseExitedScrollbar().
     ///
-    /// Returns true when the recommended scroller style is legacy and the overlay scroller state is not locked.
+    /// Returns true when the scroller style is legacy and the overlay scroller state is not locked.
     @_expose(Cxx)
     func scrollbarMouseNotificationsAreSent() -> Bool {
         // At this time, only legacy scrollbars needs to send notifications here.
-        if WebCore.ScrollerStyle.recommendedScrollerStyle() != .legacy {
+        if scrollerImpPair.scrollerStyle != .legacy {
             return false
         }
 
@@ -927,7 +927,7 @@ final class MacScrollbarsController {
     @_expose(Cxx)
     func scrollbarsAlwaysParticipateInHitTesting() -> Bool {
         // Non-overlay scrollbars should always participate in hit testing.
-        WebCore.ScrollerStyle.recommendedScrollerStyle() != .overlay
+        scrollerImpPair.scrollerStyle != .overlay
     }
 
     /// Called on the main thread by Scrollbar, for each hit test, with the scrollbar's NSScrollerImp, when
@@ -971,6 +971,16 @@ final class MacScrollbarsController {
     /// Called on the main thread by ScrollableArea, Internals and the NSScrollerImpPair delegate.
     @_expose(Cxx)
     func updateScrollerStyle() {
+        // FIXME: In WebKitLegacy, the theme's setting is refreshed by an NSPreferredScrollerStyleDidChangeNotification
+        // observer, which can run after AppKit asks the pairs to update. Then this is the old style, and the early
+        // return below skips the update.
+        let newStyle = area.scrollbarStyle()
+
+        // A change of one page's style asks every scroller pair in the process to update.
+        if !needsScrollerStyleUpdate && scrollerImpPair.scrollerStyle == WebCore.nsScrollerStyle(newStyle) {
+            return
+        }
+
         if scrollerImpPair.overlayScrollerStateIsLocked() {
             needsScrollerStyleUpdate = true
             return
@@ -981,7 +991,7 @@ final class MacScrollbarsController {
             return
         }
 
-        let newStyle = scrollerImpPair.scrollerStyle
+        scrollerImpPair.scrollerStyle = WebCore.nsScrollerStyle(newStyle)
 
         updateScrollerImps()
 
@@ -992,7 +1002,7 @@ final class MacScrollbarsController {
 
         // If needsScrollerStyleUpdate is true, then the page is restoring from the back/forward cache, and
         // a relayout will happen on its own. Otherwise, we must initiate a re-layout ourselves.
-        area.scrollbarStyleChanged(newStyle == .overlay ? .Overlay : .AlwaysVisible, !needsScrollerStyleUpdate)
+        area.scrollbarStyleChanged(newStyle, !needsScrollerStyleUpdate)
 
         needsScrollerStyleUpdate = false
     }

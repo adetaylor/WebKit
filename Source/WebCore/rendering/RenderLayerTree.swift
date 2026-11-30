@@ -3954,7 +3954,7 @@ extension WebCore.RenderLayer {
         var result = WebCore.RenderLayer.OverflowControlRects()
 
         if haveResizer {
-            let scrollbarThickness = WebCore.RenderLayerScrollableArea.themeScrollbarThickness(.Auto)
+            let scrollbarThickness = WebCore.RenderLayerScrollableArea.themeScrollbarThickness(page().scrollbarStyle(), .Auto)
             result.resizer = overflowControlsCornerRect(
                 overflowControlsPositioningRect,
                 WebCore.IntSize(scrollbarThickness, scrollbarThickness),
@@ -9618,7 +9618,7 @@ extension WebCore.RenderLayerScrollableArea {
             if scrollbarsAvoidCorner {
                 result.resizer = result.scrollCorner
             } else {
-                let scrollbarThickness = WebCore.RenderLayerScrollableArea.themeScrollbarThickness(.Auto)
+                let scrollbarThickness = WebCore.RenderLayerScrollableArea.themeScrollbarThickness(scrollbarStyle(), .Auto)
                 result.resizer = overflowControlsCornerRect(
                     overflowControlsPositioningRect,
                     WebCore.IntSize(scrollbarThickness, scrollbarThickness),
@@ -9676,9 +9676,9 @@ extension WebCore.RenderLayerScrollableArea {
         }
 
         if vBar == nil && isHorizontalWritingMode
-            && !(scrollbarGutterStyle().isAuto() || WebCore.RenderLayerScrollableArea.themeUsesOverlayScrollbars())
+            && !(scrollbarGutterStyle().isAuto() || usesOverlayScrollbars())
         {
-            return WebCore.RenderLayerScrollableArea.themeScrollbarThickness(scrollbarWidthStyle())
+            return WebCore.RenderLayerScrollableArea.themeScrollbarThickness(scrollbarStyle(), scrollbarWidthStyle())
         }
 
         guard let vBar, showsOverflowControls() else {
@@ -9697,9 +9697,9 @@ extension WebCore.RenderLayerScrollableArea {
         }
 
         if hBar == nil && !isHorizontalWritingMode
-            && !(scrollbarGutterStyle().isAuto() || WebCore.RenderLayerScrollableArea.themeUsesOverlayScrollbars())
+            && !(scrollbarGutterStyle().isAuto() || usesOverlayScrollbars())
         {
-            return WebCore.RenderLayerScrollableArea.themeScrollbarThickness(scrollbarWidthStyle())
+            return WebCore.RenderLayerScrollableArea.themeScrollbarThickness(scrollbarStyle(), scrollbarWidthStyle())
         }
 
         guard let hBar, showsOverflowControls() else {

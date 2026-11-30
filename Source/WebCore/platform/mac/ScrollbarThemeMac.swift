@@ -136,7 +136,11 @@ extension WebCore.ScrollbarThemeMac {
             return WebCore.IntRect()
         }
 
-        let thickness = scrollbarThickness(scrollbar.widthStyle(), .IncludeOverlayScrollbarSize)
+        let thickness = scrollbarThickness(
+            WebCore.ScrollbarThemeMac.scrollbarStyleForScrollbar(scrollbar),
+            scrollbar.widthStyle(),
+            .IncludeOverlayScrollbarSize
+        )
         let index = scrollbarWidthToIndex(scrollbar.widthStyle())
         let outerButton =
             part == WebCore.BackButtonStartPart
@@ -196,7 +200,11 @@ extension WebCore.ScrollbarThemeMac {
             return WebCore.IntRect()
         }
 
-        let thickness = scrollbarThickness(scrollbar.widthStyle(), .IncludeOverlayScrollbarSize)
+        let thickness = scrollbarThickness(
+            WebCore.ScrollbarThemeMac.scrollbarStyleForScrollbar(scrollbar),
+            scrollbar.widthStyle(),
+            .IncludeOverlayScrollbarSize
+        )
         let outerButtonLength = cOuterButtonLength[scrollbarWidthToIndex(scrollbar.widthStyle())]
         let buttonLength = cButtonLength[scrollbarWidthToIndex(scrollbar.widthStyle())]
 
@@ -259,7 +267,11 @@ extension WebCore.ScrollbarThemeMac {
             return scrollbar.frameRect()
         }
 
-        let thickness = scrollbarThickness(scrollbar.widthStyle(), .IncludeOverlayScrollbarSize)
+        let thickness = scrollbarThickness(
+            WebCore.ScrollbarThemeMac.scrollbarStyleForScrollbar(scrollbar),
+            scrollbar.widthStyle(),
+            .IncludeOverlayScrollbarSize
+        )
         let outerButtonLength = cOuterButtonLength[scrollbarWidthToIndex(scrollbar.widthStyle())]
         let buttonLength = cButtonLength[scrollbarWidthToIndex(scrollbar.widthStyle())]
         let doubleButtonLength = outerButtonLength &+ buttonLength

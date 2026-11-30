@@ -65,6 +65,9 @@ public:
 
     static void setPaintCharacteristicsForScrollbar(NSScrollerImp *, Scrollbar&);
 
+    // The style of the scrollbar's scrollable area, which can come from its page's override (ScrollbarThemeMac.swift).
+    static ScrollbarStyle scrollbarStyleForScrollbar(Scrollbar&);
+
     NODELETE static bool isCurrentlyDrawingIntoLayer();
     NODELETE static void setIsCurrentlyDrawingIntoLayer(bool);
 

@@ -154,8 +154,7 @@ public:
     int verticalScrollbarWidth(OverlayScrollbarSizeRelevancy = OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, bool isHorizontalWritingMode = true) const;
     int horizontalScrollbarHeight(OverlayScrollbarSizeRelevancy = OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, bool isHorizontalWritingMode = true) const;
 
-    static int themeScrollbarThickness(ScrollbarWidth width) { return ScrollbarTheme::theme().scrollbarThickness(width); }
-    static bool themeUsesOverlayScrollbars() { return ScrollbarTheme::theme().usesOverlayScrollbars(); }
+    static int themeScrollbarThickness(ScrollbarStyle style, ScrollbarWidth width) { return ScrollbarTheme::theme().scrollbarThickness(style, width); }
 
     NODELETE bool hasOverflowControls() const;
     bool hitTestOverflowControls(HitTestResultView, IntPoint localPoint);

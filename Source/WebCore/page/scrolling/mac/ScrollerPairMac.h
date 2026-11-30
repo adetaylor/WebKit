@@ -80,6 +80,9 @@ public:
 
     RefPtr<ScrollingTreeScrollingNode> node() const { return m_scrollingNode.get(); }
 
+    // The scrolling tree's style, which comes from the page; the recommended style when there is no tree.
+    ScrollbarStyle scrollingTreeScrollbarStyle() const;
+
     // The scrollers (ScrollerPairMac.swift).
     MacScrollerPair& scrollers() CF_SWIFT_UNAVAILABLE("For C++ callers");
 
