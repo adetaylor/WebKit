@@ -53,6 +53,13 @@ SWIFT_INCLUDE_PATHS_ = $(SRCROOT)/../../Source/WebKit/Platform/spi/Cocoa;
 TEST_BUILD_STYLE = $(TEST_BUILD_STYLE_$(USE_INTERNAL_SDK));
 TEST_BUILD_STYLE_YES = _APPLEINTERNAL;
 
+// Xcode's own toolchain leaves TOOLCHAIN_VERSION unset, and Xcode's Testing.framework is linked. A toolchain chosen with
+// TOOLCHAINS (or Xcode's Toolchains menu) sets it: a swift.org toolchain brings its own Swift Testing, which its testing
+// macros are built for, and Swift links whichever Testing the tests import (the toolchain's, copied next to the tests by
+// "Embed Testing.framework"), so Xcode's is not linked as a second copy.
+WK_TESTING_LDFLAGS = $(WK_TESTING_LDFLAGS_$(TOOLCHAIN_VERSION));
+WK_TESTING_LDFLAGS_ = -framework Testing;
+
 HEADER_SEARCH_PATHS = $(ALTERNATE_HEADER_SEARCH_PATHS) ${BUILT_PRODUCTS_DIR}/usr/local/include $(LIBWEBRTC_HEADER_SEARCH_PATHS) $(WEBCORE_PRIVATE_HEADERS_DIR)/ForwardingHeaders $(BUILT_PRODUCTS_DIR)/WebKitTestSupport $(WEBKIT_TESTSUPPORT_INSTALLED_DIR) ${SRCROOT} $(PROJECT_HEADER_SEARCH_PATHS);
 
 WEBKIT_TESTSUPPORT_INSTALLED_DIR[config=Production] = $(SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_HEADERS_FOLDER_PATH)/WebKitTestSupport;
