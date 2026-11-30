@@ -53,7 +53,7 @@ public:
     void registerResourceMonitor(ResourceMonitor&);
     void unregisterResourceMonitor(ResourceMonitor&);
 
-    void checkEligibility(ContentExtensions::ResourceLoadInfo&&, CompletionHandler<void(Eligibility)>&&);
+    WEBCORE_EXPORT void checkEligibility(ContentExtensions::ResourceLoadInfo&&, CompletionHandler<void(Eligibility)>&&);
 
     WEBCORE_EXPORT void setContentRuleList(ContentExtensions::ContentExtensionsBackend&&);
     WEBCORE_EXPORT void setNetworkUsageThreshold(size_t threshold, double randomness = defaultNetworkUsageThresholdRandomness);
