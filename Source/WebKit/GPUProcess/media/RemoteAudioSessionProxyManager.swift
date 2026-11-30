@@ -494,7 +494,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @MainActor
     func swiftEnableRoutingArbitration() {
         precondition(state.routingArbitration == nil, "The connection does the routing arbitration")
-        nonisolated(unsafe) let ipcConnection = connection()
+        let ipcConnection = connection()
         // The functions reference the connection until its process terminates.
         let routingArbitration = WebCore.AudioSessionRoutingArbitrationCallbacks.create(
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.BeginCallback { [self] category, callback in
@@ -504,10 +504,10 @@ extension WebKit.GPUConnectionToWebProcess {
                 if isAlwaysOnLoggingAllowed() {
                     audioSessionLog.log("LocalAudioSessionRoutingArbitrator::beginRoutingArbitrationWithCategory \(category.rawValue)")
                 }
-                unsafe WebKit.sendBeginRoutingArbitration(ipcConnection, category, callback)
+                WebKit.sendBeginRoutingArbitration(ipcConnection, category, callback)
             },
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.LeaveCallback {
-                unsafe WebKit.sendEndRoutingArbitration(ipcConnection)
+                WebKit.sendEndRoutingArbitration(ipcConnection)
             },
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.CanLogCallback { [self] in
                 isAlwaysOnLoggingAllowed()
