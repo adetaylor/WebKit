@@ -118,14 +118,56 @@ void CSSCalcSwiftSerializer::appendPayload(uint32_t payload)
         [&](const auto& value) { CSS::serializationForCSS(state.builder, state.context, value); });
 }
 
+// Early scopes have no keyword, so they serialize as their <random-ua-ident>.
+static void serializeEarlyRandomUAIdent(StringBuilder& builder, const CSSCalc::RandomScopedProperty& scopedProperty, std::optional<unsigned> index)
+{
+    ASSERT(scopedProperty.early);
+    auto propertyName = WTF::switchOn(scopedProperty.property,
+        [](CSSPropertyID property) -> StringView {
+            ASSERT(property != CSSPropertyID::Invalid && property != CSSPropertyID::Custom);
+            return nameLiteral(property);
+        },
+        [](const AtomString& customPropertyName) -> StringView {
+            ASSERT(!customPropertyName.isEmpty());
+            return customPropertyName;
+        }
+    );
+    if (index)
+        serializeIdentifier(builder, makeString("ua-early-"_s, propertyName, '-', *index + 1));
+    else
+        serializeIdentifier(builder, makeString("ua-early-"_s, propertyName));
+}
+
+void CSSCalcSwiftSerializer::appendEarlyRandomUAIdent(uint32_t payload)
+{
+    auto& state = static_cast<CSSCalc::SwiftSerializerState&>(*this);
+    WTF::switchOn(state.storage.payloads[payload],
+        [&](const CSSCalc::RandomSharingAuto& sharing) {
+            serializeEarlyRandomUAIdent(state.builder, sharing.property, sharing.index);
+        },
+        [&](const CSSCalc::RandomSharingKey& key) {
+            RELEASE_ASSERT(key.propertyScoped);
+            WTF::switchOn(*key.propertyScoped,
+                [&](const CSSCalc::RandomSharingKey::PropertyScoped& scoped) {
+                    serializeEarlyRandomUAIdent(state.builder, scoped.property, std::nullopt);
+                },
+                [&](const CSSCalc::RandomSharingKey::PropertyIndexScoped& scoped) {
+                    serializeEarlyRandomUAIdent(state.builder, scoped.property, scoped.index);
+                });
+        },
+        [](const auto&) { RELEASE_ASSERT_NOT_REACHED(); });
+}
+
 CSSCalcSwiftRandomSharing CSSCalcSwiftSerializer::randomSharing(uint32_t payload)
 {
     return WTF::switchOn(static_cast<CSSCalc::SwiftSerializerState&>(*this).storage.payloads[payload],
-        [](const CSSCalc::RandomSharingAuto&) -> CSSCalcSwiftRandomSharing { return { 0, 0, 0, 0 }; },
+        [](const CSSCalc::RandomSharingAuto& sharing) -> CSSCalcSwiftRandomSharing { return { 0, 0, sharing.elementScoped.has_value(), 0, sharing.property.early }; },
         [](const CSSCalc::RandomSharingKey& key) -> CSSCalcSwiftRandomSharing {
-            return { 1, key.name.has_value(), key.elementScoped.has_value(), static_cast<uint8_t>(key.propertyScoped ? key.propertyScoped->index() + 1 : 0) };
+            auto propertyScope = static_cast<uint8_t>(key.propertyScoped ? key.propertyScoped->index() + 1 : 0);
+            bool early = key.propertyScoped && WTF::switchOn(*key.propertyScoped, [](const auto& scoped) { return scoped.property.early; });
+            return { 1, key.name.has_value(), key.elementScoped.has_value(), propertyScope, early };
         },
-        [](const CSS::Number<CSS::ClosedUnitRange>&) -> CSSCalcSwiftRandomSharing { return { 2, 0, 0, 0 }; },
+        [](const CSS::Number<CSS::ClosedUnitRange>&) -> CSSCalcSwiftRandomSharing { return { 2, 0, 0, 0, 0 }; },
         [](const auto&) -> CSSCalcSwiftRandomSharing { RELEASE_ASSERT_NOT_REACHED(); });
 }
 

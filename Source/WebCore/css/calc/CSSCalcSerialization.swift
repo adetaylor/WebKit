@@ -327,7 +327,11 @@ private struct CalcSerialization {
                 if wroteSomething {
                     out.append(" ")
                 }
-                out.append(keyword: sharing.propertyScope == 1 ? .PropertyScoped : .PropertyIndexScoped)
+                if sharing.early != 0 {
+                    out.appendEarlyRandomUAIdent(node.payload)
+                } else {
+                    out.append(keyword: sharing.propertyScope == 1 ? .PropertyScoped : .PropertyIndexScoped)
+                }
             }
             out.append(", ")
         case 2:
@@ -336,8 +340,15 @@ private struct CalcSerialization {
             out.appendPayload(node.payload)
             out.append(", ")
         default:
-            // `auto` serializes as omitted.
-            break
+            // `auto` serializes as omitted, unless it is early.
+            if sharing.early != 0 {
+                if sharing.elementScoped != 0 {
+                    out.append(keyword: .ElementScoped)
+                    out.append(" ")
+                }
+                out.appendEarlyRandomUAIdent(node.payload)
+                out.append(", ")
+            }
         }
 
         serializeCalculationTree(node.child(0), grouping: false, &out)

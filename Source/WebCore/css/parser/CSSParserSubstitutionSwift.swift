@@ -354,8 +354,8 @@ enum CSSParserSubstitution {
 
     /// `isValidDeclarationValueArgument`: one comma-separated argument that is a <declaration-value> under the
     /// comma-containing-production rules: a {}-wrapped block groups internal commas, but may not be mixed with other
-    /// values, and a bare {} is not a valid value. `allowEmpty` tells <declaration-value>?# (random-item() items) from
-    /// <declaration-value># (dashed functions).
+    /// values, and a bare {} is not a valid value. `allowEmpty` tells <declaration-value>? (random-item() items and the
+    /// attr() fallback) from <declaration-value># (dashed functions).
     /// https://drafts.csswg.org/css-values-5/#component-function-commas
     private static func isValidDeclarationValueArgument<Tokens: CSSParserTokenSource & ~Copyable>(
         _ tokens: borrowing Tokens,
@@ -536,10 +536,7 @@ enum CSSParserSubstitution {
         guard range.consumeComma(tokens) else {
             return range.atEnd
         }
-        if range.atEnd {
-            return true
-        }
-        return classifyBlock(tokens, range, flags) != nil
+        return isValidDeclarationValueArgument(tokens, range, flags, allowEmpty: true)
     }
 
     /// <random-item-args> = random-item( <declaration-value>, [ <declaration-value>? ]# )

@@ -149,6 +149,7 @@ struct CSSCalcSwiftRandomSharing {
     uint8_t hasName;
     uint8_t elementScoped;
     uint8_t propertyScope; // 0 none, 1 property-scoped, 2 property-index-scoped.
+    uint8_t early; // The auto or property scope is an early random cache name (ua-early-PROPERTY[-INDEX]).
 };
 
 // The facades Swift calls back through during one entry. Each is an empty base of state on the C++ entry's stack,
@@ -210,6 +211,9 @@ struct __attribute__((swift_attr("~Sendable"))) CSSCalcSwiftSerializer : CSSCalc
     void appendValueIDName(uint16_t valueID);
     // An anchor name, a calc-mix weight, a random() key's name or fixed value.
     void appendPayload(uint32_t payload);
+    // The ua-early-PROPERTY[-INDEX] identifier of a random() payload whose `early` is set: an auto's, or a key's
+    // property scope (with the index of a property-index-scoped one).
+    void appendEarlyRandomUAIdent(uint32_t payload);
     CSSCalcSwiftRandomSharing randomSharing(uint32_t payload);
 protected:
     CSSCalcSwiftSerializer() = default;

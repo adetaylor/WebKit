@@ -175,6 +175,11 @@ enum CSSParserSyntax {
         }
 
         let multiplier = consumeMultiplier(&state, &position, end)
+
+        skipSpaces(&state, &position, end)
+        if position < end {
+            return nil
+        }
         return WebCore.CSSCustomPropertySyntax.Component(type: .Ident, multiplier: multiplier, ident: ident)
     }
 

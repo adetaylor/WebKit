@@ -1190,6 +1190,12 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                 failed = true
                 return false
             }
+            if nameLength == 21 && isCustomElementRegistryAttributeName(nameStart) {
+                // The attribute gives the element a null custom element registry, which only the full parser sets up.
+                position = cursor
+                failed = true
+                return false
+            }
             // A hash, which wraps.
             let nameHash = (unit(input, nameStart) | 0x20) &* 3 &+ UInt32(truncatingIfNeeded: nameLength)
             let nameHashBit: UInt64 = 1 << UInt64(nameHash & 63)
@@ -1393,6 +1399,21 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
     func startsWithOn(_ start: Int, _ length: Int) -> Bool {
         // length > 2 code units remain at start, so start + 1 < input.count.
         length > 2 && unit(input, start) | 0x20 == 0x6F && unit(input, start + 1) | 0x20 == 0x6E
+    }
+
+    /// Whether the 21 code units at `start` are "customelementregistry", ignoring ASCII case.
+    @inline(never)
+    func isCustomElementRegistryAttributeName(_ start: Int) -> Bool {
+        // The attribute name's 21 code units are in the input, so start + k is below input.count.
+        var k = 0
+        for expected in "customelementregistry".utf8 {
+            // Attribute names are ASCII letters, digits, '-' and '_', so setting bit 5 folds case and nothing else.
+            if unit(input, start &+ k) | 0x20 != UInt32(expected) {
+                return false
+            }
+            k &+= 1
+        }
+        return true
     }
 
     /// Whether the attribute name of `length` code units at `start` equals, ignoring ASCII case, the name of one of

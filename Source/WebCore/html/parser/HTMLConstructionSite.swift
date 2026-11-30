@@ -1032,6 +1032,9 @@ final class HTMLConstructionSite {
     private func createElement(_ token: inout AtomHTMLToken, _ namespaceURI: WTF.AtomString) -> WebCore.Element {
         let element = ownerDocumentForCurrentNode.createElement(qualifiedNameForTag(token, namespaceURI), true, nil)
             .get()
+        if containerForCurrentNode.usesNullCustomElementRegistry() && WebCore.documentHasCustomElementRegistry(ownerDocumentForCurrentNode) {
+            element.setUsesNullCustomElementRegistry()
+        }
         setAttributes(element, &token)
         return element
     }

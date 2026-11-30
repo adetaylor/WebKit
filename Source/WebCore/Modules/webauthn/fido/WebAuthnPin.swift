@@ -292,7 +292,7 @@ extension fido.pin {
         if pin.length() < 4 {
             return WTF.UTF8CString()
         }
-        let utf8 = pin.utf8()
+        let utf8 = WTF.makeUTF8CString(pin)
         let length = fido.utf8CStringLength(utf8)
         if length < fido.pin.kMinBytes || length > fido.pin.kMaxBytes {
             return WTF.UTF8CString()
