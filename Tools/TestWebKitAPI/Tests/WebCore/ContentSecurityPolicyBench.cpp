@@ -402,7 +402,7 @@ using HashAlgorithm = PAL::Crypto::CryptoDigest::Algorithm;
 static String hashSource(HashAlgorithm algorithm, StringView content, bool urlSafe = false)
 {
     auto digest = PAL::Crypto::CryptoDigest::create(algorithm);
-    auto utf8 = content.utf8();
+    auto utf8 = makeUTF8CString(content);
     digest->addBytes(byteCast<uint8_t>(utf8.span()));
     auto hash = digest->computeHash();
     ASCIILiteral prefix = algorithm == HashAlgorithm::SHA_256 ? "'sha256-"_s : algorithm == HashAlgorithm::SHA_384 ? "'sha384-"_s : "'sha512-"_s;
@@ -413,7 +413,7 @@ static String hashSource(HashAlgorithm algorithm, StringView content, bool urlSa
 static String integrityAttribute(StringView content)
 {
     auto digest = PAL::Crypto::CryptoDigest::create(HashAlgorithm::SHA_384);
-    auto utf8 = content.utf8();
+    auto utf8 = makeUTF8CString(content);
     digest->addBytes(byteCast<uint8_t>(utf8.span()));
     auto hash = digest->computeHash();
     return makeString("sha384-"_s, base64EncodeToString(hash.span()));

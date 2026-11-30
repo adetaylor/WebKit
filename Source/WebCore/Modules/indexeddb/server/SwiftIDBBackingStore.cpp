@@ -589,7 +589,7 @@ void sqliteIDBPrepareOpenedMemoryDatabase(SQLiteDatabase& database)
 
 void sqliteIDBLogOpenFailure(const String& databasePath, SQLiteDatabase& database)
 {
-    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::getOrEstablishDatabaseInfo: Failed to open database at path '%" PUBLIC_LOG_STRING "' (%d) - %" PUBLIC_LOG_STRING, databasePath.utf8(), database.lastError(), database.lastErrorMsg());
+    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::getOrEstablishDatabaseInfo: Failed to open database at path '%" PUBLIC_LOG_STRING "' (%d) - %" PUBLIC_LOG_STRING, makeUTF8CString(databasePath), database.lastError(), database.lastErrorMsg());
 }
 
 void sqliteIDBLogMismatchedMetadataVersion()
@@ -599,12 +599,12 @@ void sqliteIDBLogMismatchedMetadataVersion()
 
 void sqliteIDBLogMissingObjectStore(const String& function)
 {
-    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::%" PUBLIC_LOG_STRING ": object store cannot be found in database", function.utf8());
+    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::%" PUBLIC_LOG_STRING ": object store cannot be found in database", makeUTF8CString(function));
 }
 
 void sqliteIDBLogMissingDatabaseInfo(const String& function)
 {
-    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::%" PUBLIC_LOG_STRING ": database info is null", function.utf8());
+    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::%" PUBLIC_LOG_STRING ": database info is null", makeUTF8CString(function));
 }
 
 void sqliteIDBPrepareOpenedDatabase(SQLiteDatabase& database)

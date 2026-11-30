@@ -147,7 +147,7 @@ static void runShape(ShapeFunction shape, ASCIILiteral name, uint64_t recorded, 
     }
     bool benchmarking = getenv("WEBKIT_RUN_BENCHMARKS");
     if (!benchmarking) {
-        SAFE_PRINTF("%s: checksum=%016llx ui-requests=%s\n", name, static_cast<unsigned long long>(first.checksum.value), String([rig.uiDelegate.get().requests componentsJoinedByString:@","]).utf8());
+        SAFE_PRINTF("%s: checksum=%016llx ui-requests=%s\n", name, static_cast<unsigned long long>(first.checksum.value), makeUTF8CString(String([rig.uiDelegate.get().requests componentsJoinedByString:@","])));
         controllerWrites = nullptr;
         EXPECT_EQ(first.checksum.value, recorded) << name.characters() << " recorded value is " << std::hex << first.checksum.value;
         return;

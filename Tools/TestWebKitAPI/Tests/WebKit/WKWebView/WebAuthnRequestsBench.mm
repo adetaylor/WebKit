@@ -120,7 +120,7 @@ public:
     void add(const String& string)
     {
         add(static_cast<uint64_t>(string.isNull()));
-        auto utf8 = string.utf8();
+        auto utf8 = makeUTF8CString(string);
         add(byteCast<uint8_t>(utf8.span()));
     }
 
@@ -966,7 +966,7 @@ TEST(WebAuthnRequestsBench, RelatedOriginsParse)
     Vector<Vector<uint8_t>> bodies;
     size_t bytes = 0;
     for (auto& resource : resources) {
-        auto utf8 = resource.utf8();
+        auto utf8 = makeUTF8CString(resource);
         bodies.append(Vector<uint8_t>(byteCast<uint8_t>(utf8.span())));
         bytes += utf8.length() * std::size(callers);
     }

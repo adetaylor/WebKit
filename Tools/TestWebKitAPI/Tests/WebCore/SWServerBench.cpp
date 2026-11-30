@@ -2166,7 +2166,7 @@ static void run(ASCIILiteral name, uint64_t recorded, size_t benchmarkPasses, co
     if (recorded != checksum)
         SAFE_PRINTF("%s: checksum=%016llx (recorded %016llx)\n", name, static_cast<unsigned long long>(checksum), static_cast<unsigned long long>(recorded));
     if (!capacitiesOfPass().isNull())
-        SAFE_PRINTF("%s capacities %s\n", name, capacitiesOfPass().utf8());
+        SAFE_PRINTF("%s capacities %s\n", name, makeUTF8CString(capacitiesOfPass()));
     fflush(stdout);
     if (!runsBenchmarks())
         return;

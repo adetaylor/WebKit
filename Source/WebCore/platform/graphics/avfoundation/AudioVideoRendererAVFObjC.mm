@@ -910,7 +910,7 @@ void AudioVideoRendererAVFObjC::log(AudioVideoRendererLogLevel level, std::span<
     auto text = String::fromUTF8(message);
     switch (level) {
     case AudioVideoRendererLogLevel::Performance:
-        RELEASE_LOG_DEBUG(MediaPerformance, "%{public}s", safePrintfType(text.utf8()));
+        RELEASE_LOG_DEBUG(MediaPerformance, "%{public}s", safePrintfType(makeUTF8CString(text)));
         return;
     case AudioVideoRendererLogLevel::Always:
         ALWAYS_LOG(LOGIDENTIFIER, text);

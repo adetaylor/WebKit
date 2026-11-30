@@ -220,7 +220,7 @@ public:
     void observe()
     {
         for (bool vertical : { true, false }) {
-            auto state = webKitScrollbarState(vertical ? m_view->verticalScrollbarStateForTesting() : m_view->horizontalScrollbarStateForTesting()).utf8();
+            auto state = makeUTF8CString(webKitScrollbarState(vertical ? m_view->verticalScrollbarStateForTesting() : m_view->horizontalScrollbarStateForTesting()));
             TraceLine(m_trace, 'S', vertical ? "vertical" : "horizontal").u(state.length());
             m_trace.bytes(state.data(), state.length());
             auto* bar = scrollbar(vertical);

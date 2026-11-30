@@ -938,7 +938,7 @@ TEST(HTTPParsers, LinkHeaderDelimiterOffsets)
 // parseHTTPDate's result is WTF::parseDate's on the date's UTF-8.
 static std::optional<WallTime> parseDateFromUTF8(const String& date)
 {
-    double milliseconds = WTF::parseDate(byteCast<Latin1Character>(date.utf8().span()));
+    double milliseconds = WTF::parseDate(byteCast<Latin1Character>(makeUTF8CString(date).span()));
     if (!std::isfinite(milliseconds))
         return std::nullopt;
     return WallTime::fromRawSeconds(milliseconds / 1000.0);
@@ -1122,7 +1122,7 @@ TEST(HTTPParsers, ServerTimingQuotedValueLengths)
 TEST(HTTPParsers, CharacterScanOffsets)
 {
     auto parse = [](const String& line, bool strict, String& name, String& value) {
-        auto bytes = line.utf8();
+        auto bytes = makeUTF8CString(line);
         String failureReason;
         StringView nameView;
         size_t consumed = parseHTTPHeader(byteCast<uint8_t>(bytes.span()), failureReason, nameView, value, strict);
@@ -1280,7 +1280,7 @@ TEST(HTTPParsers, HeaderLineFailureReasonLengths)
     // The longest message that takes a sample, with a sample of 128 bytes, and of 129, which is cut with an ellipsis.
     for (unsigned length : { 128u, 129u }) {
         auto sample = repeatedLetters(length);
-        auto line = makeString("a: b\r"_s, sample).utf8();
+        auto line = makeUTF8CString(makeString("a: b\r"_s, sample));
         String failureReason;
         StringView name;
         String value;

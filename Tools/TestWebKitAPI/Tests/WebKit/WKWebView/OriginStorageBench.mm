@@ -169,7 +169,7 @@ public:
         id result = [m_webView objectByCallingAsyncFunction:script withArguments:arguments error:&error];
         EXPECT_NULL(error);
         if (error)
-            SAFE_PRINTF("script failed: %s\n", String { error.userInfo[@"WKJavaScriptExceptionMessage"] ?: error.localizedDescription }.utf8());
+            SAFE_PRINTF("script failed: %s\n", makeUTF8CString(String { error.userInfo[@"WKJavaScriptExceptionMessage"] ?: error.localizedDescription }));
         return [result isKindOfClass:NSDictionary.class] ? (NSDictionary *)result : nil;
     }
 
@@ -201,7 +201,7 @@ static void runPass(Fixture& fixture, const Shape& shape, unsigned pass, bool re
     if (checksum)
         *checksum = String { (NSString *)reply[@"checksum"] };
     if (NSString *note = reply[@"note"])
-        SAFE_PRINTF("%s note: %s\n", shape.name, String { note }.utf8());
+        SAFE_PRINTF("%s note: %s\n", shape.name, makeUTF8CString(String { note }));
 }
 
 static void runShape(const Shape& shape)
@@ -225,7 +225,7 @@ static void runShape(const Shape& shape)
         for (unsigned i = 0; i < shape.iterations; ++i)
             runPass(fixture, shape, i + 1, shape.relaunch, &milliseconds, &bytes, nullptr);
     }
-    SAFE_PRINTF("%s: %.1f ms %.3f MB/s checksum=%s\n", shape.name, milliseconds, milliseconds ? bytes / (milliseconds * 1000) : 0.0, checksum.utf8());
+    SAFE_PRINTF("%s: %.1f ms %.3f MB/s checksum=%s\n", shape.name, milliseconds, milliseconds ? bytes / (milliseconds * 1000) : 0.0, makeUTF8CString(checksum));
     fflush(stdout);
 }
 
@@ -369,7 +369,7 @@ static void printTally(ASCIILiteral name, const HashMap<String, unsigned>& tally
     auto keys = copyToVector(tally.keys());
     std::ranges::sort(keys, codePointCompareLessThan);
     for (auto& key : keys)
-        SAFE_PRINTF("%s outcome=%s count=%u\n", name, key.utf8(), tally.get(key));
+        SAFE_PRINTF("%s outcome=%s count=%u\n", name, makeUTF8CString(key), tally.get(key));
     fflush(stdout);
 }
 

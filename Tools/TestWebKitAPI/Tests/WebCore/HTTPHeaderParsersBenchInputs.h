@@ -1080,7 +1080,7 @@ inline HeaderLineInputs makeHeaderLineInputs()
         inputs.data.append(literal.span8());
     };
     auto appendString = [&](const String& string) {
-        auto utf8 = string.utf8();
+        auto utf8 = makeUTF8CString(string);
         inputs.data.append(utf8.span());
     };
     for (unsigned i = 0; i < 420; ++i) {

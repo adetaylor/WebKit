@@ -74,9 +74,9 @@ static void appendToProcessFile(std::span<const uint8_t> data)
     if (!confstr(_CS_DARWIN_USER_TEMP_DIR, temporaryDirectory.data(), temporaryDirectory.size()))
         return;
     auto directory = makeString(String::fromUTF8(temporaryDirectory.data()), "cgcapture"_s);
-    auto directoryPath = directory.utf8();
+    auto directoryPath = makeUTF8CString(directory);
     mkdir(safePrintfType(directoryPath), 0700);
-    auto path = makeString(directory, '/', getpid(), ".gcop"_s).utf8();
+    auto path = makeUTF8CString(makeString(directory, '/', getpid(), ".gcop"_s));
     int fd = open(safePrintfType(path), O_WRONLY | O_APPEND | O_CREAT, 0600);
     if (fd < 0)
         return;
@@ -356,7 +356,7 @@ static void writeColorSpace(CGColorSpaceRef colorSpace, Vector<uint8_t>& data)
     };
     RetainPtr<CFStringRef> name = colorSpace ? adoptCF(CGColorSpaceCopyName(colorSpace)) : nullptr;
     if (name) {
-        auto utf8 = String(name.get()).utf8();
+        auto utf8 = makeUTF8CString(String(name.get()));
         data.append(static_cast<uint8_t>(0));
         append32(utf8.length());
         data.append(byteCast<uint8_t>(utf8.span()));
@@ -433,7 +433,7 @@ std::optional<uint32_t> GraphicsContextCGCapture::fontIdentifier(const FontBase&
 
     begin(Op::DefineFont);
     writeValue(identifier);
-    auto utf8 = name.utf8();
+    auto utf8 = makeUTF8CString(name);
     writeValue(static_cast<uint32_t>(utf8.length()));
     write(byteCast<uint8_t>(utf8.span()));
     writeValue(ctFontSize);

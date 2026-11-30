@@ -32,8 +32,11 @@ AccessibilityObjectAtspi* AccessibilityObjectAtspi::activeDescendant() const
     if (!m_coreObject)
         return nullptr;
 
-    if (RefPtr activeDescendant = m_coreObject->activeDescendant())
-        return activeDescendant->wrapper();
+    if (RefPtr activeDescendant = m_coreObject->activeDescendant()) {
+        // A raw local: the wrapper is not owned by the RefPtr, which only keeps the core object alive here.
+        AccessibilityObjectAtspi* wrapper = activeDescendant->wrapper();
+        return wrapper;
+    }
 
     return nullptr;
 }

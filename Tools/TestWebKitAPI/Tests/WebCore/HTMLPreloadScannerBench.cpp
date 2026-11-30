@@ -601,7 +601,7 @@ TEST(HTMLPreloadScannerBench, LongImportRules)
         });
         auto expected = makeString(importRequest("a.css"_s), importRequest(repeated('b', length - 2)), importRequest("c.css"_s),
             importRequest(repeated('d', length - 5)), importRequest("e.css"_s));
-        EXPECT_EQ(requests.toString().utf8().toStdString(), expected.utf8().toStdString()) << "length " << length;
+        EXPECT_EQ(makeUTF8CString(requests.toString()).toStdString(), makeUTF8CString(expected).toStdString()) << "length " << length;
     }
 }
 

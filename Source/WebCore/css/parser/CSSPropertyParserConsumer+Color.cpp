@@ -205,7 +205,9 @@ RefPtr<CSSValue> consumeColor(CSSParserTokenRange& range, CSS::PropertyParserSta
     return consumePropertyWithSwift(range, state, CSSPropertyConsumerSwiftConsumer::Color, options.allowedColorTypes.toRaw());
 }
 
-} // namespace CSSPropertyParserHelpers
+} // namespace WebCore::CSSPropertyParserHelpers
+
+namespace WebCore {
 
 // Swift's color consumers check a percentage of color-mix() or dynamic-range-limit-mix() against [0, 100], and parse
 // calc() in the channels of the color functions in the range of CSS::Number<>, CSS::Percentage<> and CSS::Angle<>.
@@ -884,7 +886,9 @@ Ref<CSSValue> makeBackgroundRepeatValue(uint16_t horizontal, uint16_t vertical)
     return CSSBackgroundRepeatValue::create(static_cast<CSSValueID>(horizontal), static_cast<CSSValueID>(vertical));
 }
 
-namespace CSSPropertyParserHelpers {
+} // namespace WebCore
+
+namespace WebCore::CSSPropertyParserHelpers {
 
 // MARK: - Raw parsing entry points
 

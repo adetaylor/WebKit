@@ -751,7 +751,8 @@ AccessibilityObjectAtspi* AccessibilityObjectAtspi::highestEditableAncestor() co
         return nullptr;
 
     auto ancestor = m_coreObject->highestEditableAncestor();
-    return ancestor ? ancestor->wrapper() : nullptr;
+    AccessibilityObjectAtspi* wrapper = ancestor ? ancestor->wrapper() : nullptr;
+    return wrapper;
 }
 
 OptionSet<Atspi::State> AccessibilityObjectAtspi::states() const

@@ -137,7 +137,7 @@ static void reportOrCheck(const char* shape, [[maybe_unused]] uint64_t expected,
     }
     double ms = seconds * 1000;
     double mbPerSecond = seconds > 0 ? bytes / seconds / 1e6 : 0;
-    SAFE_PRINTF("%s: %.2f ms %.1f MB/s checksum=%016llx\n", String::fromLatin1(shape).utf8(), ms, mbPerSecond, static_cast<unsigned long long>(digest.checksum()));
+    SAFE_PRINTF("%s: %.2f ms %.1f MB/s checksum=%016llx\n", makeUTF8CString(String::fromLatin1(shape)), ms, mbPerSecond, static_cast<unsigned long long>(digest.checksum()));
     fflush(stdout);
 }
 

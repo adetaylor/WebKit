@@ -758,7 +758,7 @@ TEST(SwiftCodingEdgeCases, ReusedLentBytesPositionLeavesNoStaleBytes)
 
 static std::string utf8Of(const String& string)
 {
-    auto utf8 = string.utf8();
+    auto utf8 = makeUTF8CString(string);
     return std::string(reinterpret_cast<const char*>(utf8.span().data()), utf8.span().size());
 }
 

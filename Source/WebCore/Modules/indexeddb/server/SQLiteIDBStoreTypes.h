@@ -113,7 +113,7 @@ ALWAYS_INLINE String sqliteIDBStringFromUInt64(uint64_t value)
 
 ALWAYS_INLINE bool sqliteIDBStringsEqualAsUTF8(const String& a, const String& b)
 {
-    return a.utf8() == b.utf8();
+    return makeUTF8CString(a) == makeUTF8CString(b);
 }
 
 ALWAYS_INLINE IDBDatabaseInfo makeSQLiteIDBDatabaseInfo(const String& name, uint64_t version, uint64_t maxIndexID)

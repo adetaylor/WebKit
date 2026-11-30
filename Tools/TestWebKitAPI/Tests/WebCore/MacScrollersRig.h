@@ -680,7 +680,7 @@ public:
             bool appKitState = m_observation == ScrollbarObservation::WebKitAndAppKitState;
             for (auto orientation : { ScrollbarOrientation::Vertical, ScrollbarOrientation::Horizontal }) {
                 auto fullState = node->scrollbarStateForOrientation(orientation);
-                auto state = (appKitState ? fullState : webKitScrollbarState(fullState)).utf8();
+                auto state = makeUTF8CString(appKitState ? fullState : webKitScrollbarState(fullState));
                 m_digest.u(state.length()).bytes(state.data(), state.length());
             }
             // Overlay scrollbars are hit-testable only while AppKit shows them.

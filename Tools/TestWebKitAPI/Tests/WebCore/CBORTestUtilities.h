@@ -79,7 +79,7 @@ inline CBORItem cborBytes(std::span<const uint8_t> bytes)
 
 inline CBORItem cborText(const String& string)
 {
-    auto utf8 = string.utf8();
+    auto utf8 = makeUTF8CString(string);
     CBORItem item;
     appendCBORHead(item, 3, utf8.length());
     item.append(utf8.span());

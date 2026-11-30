@@ -652,7 +652,7 @@ void IPCTester::sendSwiftStreamMessagesInProcess(CompletionHandler<void(String&&
     }
     for (const auto& text : { String("ascii"_s), String::fromLatin1("caf\xe9"), String::fromUTF8("\xe6\x97\xa5\xe6\x9c\xac \xe2\x98\xba") }) {
         check(streamConnection->send(Messages::IPCSwiftStreamTester::RecordTextSwift(text), identifier) == IPC::Error::NoError, "RecordTextSwift"_s);
-        auto utf8 = text.utf8();
+        auto utf8 = makeUTF8CString(text);
         for (auto byte : utf8.span())
             expectedDigest = expectedDigest * 31 + static_cast<uint8_t>(byte);
         expectedDigest *= 31;

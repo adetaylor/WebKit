@@ -565,7 +565,7 @@ TEST(ImageBufferTests, IOSurfaceBackendFlushesAndInvalidatesAsBefore)
     StringBuilder description;
     for (auto& step : steps)
         description.append('{', step[0], ',', step[1], ',', step[2], ',', step[3], ',', step[4], ',', step[5], ',', step[6], "} "_s);
-    WTFLogAlways("IOSurfaceBackendFlushesAndInvalidatesAsBefore steps: %s", reinterpret_cast<const char*>(description.toString().utf8().data()));
+    WTFLogAlways("IOSurfaceBackendFlushesAndInvalidatesAsBefore steps: %s", reinterpret_cast<const char*>(makeUTF8CString(description.toString()).data()));
 
     Vector<std::array<uint64_t, 7>> expected {
         { 0, 0, 0, 0, 0, 0, 0 }, { 1, 0, 0, 0, 0, 0, 0 }, { 1, 0, 0, 0, 0, 0, 0 }, { 1, 0, 0, 1, 0, 0, 0 },

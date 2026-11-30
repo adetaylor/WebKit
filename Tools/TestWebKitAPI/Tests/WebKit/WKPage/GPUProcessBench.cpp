@@ -91,7 +91,7 @@ std::string coreIPCSource()
     source = makeStringByReplacingAll(source, makeString('\n', exportKeyword), "\n"_s);
     if (source.startsWith(exportKeyword))
         source = source.substring(exportKeyword.length());
-    return source.utf8().toStdString();
+    return makeUTF8CString(source).toStdString();
 }
 
 constexpr auto commonScript = R"JS(
