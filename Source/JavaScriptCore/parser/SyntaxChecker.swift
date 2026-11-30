@@ -66,6 +66,7 @@ struct SyntaxChecker: TreeBuilder {
         case unaryExpr
         case binaryExpr
         case optionalChain
+        case privateOptionalChain
         case privateDotExpr
         case conditionalExpr
         case assignmentExpr
@@ -459,7 +460,7 @@ struct SyntaxChecker: TreeBuilder {
         _ base: Node,
         _ expr: Node,
         _ isOutermost: Bool
-    ) -> Node { Node(kind: .optionalChain) }
+    ) -> Node { expr == Node(kind: .privateDotExpr) ? Node(kind: .privateOptionalChain) : Node(kind: .optionalChain) }
     @inline(always)
     mutating func createConditionalExpr(
         _ facade: inout JSC.JSParseFacade,
@@ -814,7 +815,9 @@ struct SyntaxChecker: TreeBuilder {
         isLocation(&facade, node) || node == Node(kind: .destructuringAssignment)
     }
     @inline(always)
-    mutating func isPrivateLocation(_ facade: inout JSC.JSParseFacade, _ node: Node) -> Bool { node == Node(kind: .privateDotExpr) }
+    mutating func isPrivateLocation(_ facade: inout JSC.JSParseFacade, _ node: Node) -> Bool {
+        node == Node(kind: .privateDotExpr) || node == Node(kind: .privateOptionalChain)
+    }
     @inline(always)
     mutating func isObjectOrArrayLiteral(_ facade: inout JSC.JSParseFacade, _ node: Node) -> Bool {
         node == Node(kind: .objectLiteralExpr) || node == Node(kind: .arrayLiteralExpr)
