@@ -147,9 +147,9 @@ JSParseState::JSParseState(VM& vm, ParserArena& arena, const SourceCode& source,
     m_identifiers.grow(1 + wellKnownCount);
     size_t wellKnownIndex = 0;
 #define JSC_PARSER_SWIFT_STORE_WELL_KNOWN(expression) { \
-        const Identifier* pointer = &(expression); \
+        UniquedStringImpl* pointer = (expression).impl(); \
         m_identifiers[1 + wellKnownIndex] = pointer; \
-        m_wellKnownKeys[wellKnownIndex] = std::bit_cast<uintptr_t>(pointer->impl()); \
+        m_wellKnownKeys[wellKnownIndex] = std::bit_cast<uintptr_t>(pointer); \
         ++wellKnownIndex; \
     }
 #define JSC_PARSER_SWIFT_STORE_KEYWORD(name) JSC_PARSER_SWIFT_STORE_WELL_KNOWN(names.name##Keyword)
@@ -359,7 +359,7 @@ void JSParseState::finalizeSloppyModeFunctionHoisting(JSParseScopeStorage& stora
 {
     for (auto& iterator : storage.sloppyModeFunctionHoistingCandidates) {
         FunctionMetadataNode* metadata = iterator.key;
-        auto* function = metadata->ident().impl();
+        auto* function = metadata->ident();
         if (storage.lexicalVariables.contains(function))
             continue;
         auto addResult = storage.declaredVariables.add(function);
@@ -376,7 +376,7 @@ void JSParseState::bubbleSloppyModeFunctionHoistingCandidates(JSParseScopeStorag
 {
     for (auto& iterator : from.sloppyModeFunctionHoistingCandidates) {
         FunctionMetadataNode* metadata = iterator.key;
-        if (!iterator.value || !from.lexicalVariables.contains(metadata->ident().impl()) || isSimpleCatchParameterScope)
+        if (!iterator.value || !from.lexicalVariables.contains(metadata->ident()) || isSimpleCatchParameterScope)
             into.sloppyModeFunctionHoistingCandidates.set(metadata, true);
     }
 }
@@ -453,16 +453,9 @@ JSParseIdentifier JSParseState::markExportedBindingsAsExported(JSParseScope hand
             storage.lexicalVariables.markVariableAsExported(uid);
             continue;
         }
-        return addIdentifierForUid(uid);
+        return addIdentifier(uid);
     }
     return { };
-}
-
-JSParseIdentifier JSParseState::addIdentifierForUid(UniquedStringImpl* uid)
-{
-    if (uid->is8Bit())
-        return addIdentifier(identifierArena().makeIdentifier(m_vm, uid->span8()));
-    return addIdentifier(identifierArena().makeIdentifier(m_vm, uid->span16()));
 }
 
 static ALWAYS_INLINE bool isParserPrivateFieldName(UniquedStringImpl* uid)
@@ -481,7 +474,7 @@ JSParseIdentifier JSParseState::undeclaredPrivateName(JSParseScope handle)
                 continue;
             if (storage.lexicalVariables.contains(impl))
                 continue;
-            return addIdentifierForUid(impl);
+            return addIdentifier(impl);
         }
     }
     return { };
@@ -544,13 +537,13 @@ void JSParseState::copyParentScopePrivateNames(JSParseScope handle)
 
 bool JSParseState::isRegularExpressionCached(JSParseIdentifier pattern, JSParseIdentifier flags)
 {
-    auto parsedFlags = Yarr::parseFlags(identifier(flags).string());
-    return parsedFlags && m_vm.regExpCache()->lookup(m_vm, identifier(pattern).string(), *parsedFlags);
+    auto parsedFlags = Yarr::parseFlags(StringView { identifier(flags) });
+    return parsedFlags && m_vm.regExpCache()->lookup(m_vm, identifier(pattern), *parsedFlags);
 }
 
 uint8_t JSParseState::checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags)
 {
-    return static_cast<uint8_t>(Yarr::checkSyntax(identifier(pattern).string(), identifier(flags).string()));
+    return static_cast<uint8_t>(Yarr::checkSyntax(StringView { identifier(pattern) }, StringView { identifier(flags) }));
 }
 
 void JSParseState::appendRegularExpressionErrorMessage(uint8_t errorCode)
@@ -589,7 +582,7 @@ static std::unique_ptr<ParsedNode> parseWithSwiftWithoutTiming(VM& vm, const Sou
 
     modes.startOffset = source.startOffset();
     modes.endOffset = source.endOffset();
-    modes.calleeName = calleeName && !calleeName->isNull() ? state.addIdentifier(*calleeName) : JSParseIdentifier { };
+    modes.calleeName = calleeName && !calleeName->isNull() ? state.addIdentifier(calleeName->impl()) : JSParseIdentifier { };
     modes.rootKind = swiftParseRootKind<ParsedNode>();
     modes.hasParentScopePrivateNames = !!parentScopePrivateNames;
     modes.useSourceProviderCache = Options::useSourceProviderCache();
