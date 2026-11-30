@@ -285,8 +285,18 @@ void ScrollingTree::mainFrameViewportChangedViaDelegatedScrolling(const FloatPoi
     Ref protectedThis { *this };
     Locker locker { m_treeLock };
 
-    ScrollingTreeLockedAccess locked { *this, ScrollingTreeAccessMode::Event };
-    scrollingTreeMainFrameViewportChangedViaDelegatedScrolling(locked, scrollPosition, layoutViewport, scale, deferViewportConstrainedLayerRepositioning);
+    bool wasDeferring = std::exchange(m_deferMainFrameViewportConstrainedLayerRepositioning, deferViewportConstrainedLayerRepositioning == DeferViewportConstrainedLayerRepositioning::Yes);
+
+    {
+        ScrollingTreeLockedAccess locked { *this, ScrollingTreeAccessMode::Event };
+        scrollingTreeMainFrameViewportChangedViaDelegatedScrolling(locked, scrollPosition, layoutViewport, scale);
+    }
+
+    // The viewport-constrained layers whose repositioning was deferred follow the viewport now.
+    if (wasDeferring && !m_deferMainFrameViewportConstrainedLayerRepositioning) {
+        if (RefPtr rootNode = m_rootNode)
+            notifyRelatedNodesAfterScrollPositionChange(*rootNode);
+    }
 }
 
 void ScrollingTree::setOverlayScrollbarsEnabled(bool enabled)

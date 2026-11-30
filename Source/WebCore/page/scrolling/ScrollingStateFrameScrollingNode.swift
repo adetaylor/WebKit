@@ -41,9 +41,6 @@ extension WebCore.ScrollingStateFrameScrollingNode {
     var scrollBehaviorForFixedElementsValue: WebCore.ScrollBehaviorForFixedElements { m_behaviorForFixed }
     var obscuredContentInsetsValue: WebCore.FloatBoxExtent { m_obscuredContentInsets }
     var insetForLeftScrollbarSpaceValue: Int32 { m_insetForLeftScrollbarSpace }
-    #if HAVE_NSREFRESHCONTROLLER
-    var topScrollStretchForRefreshControllerValue: Float { m_topScrollStretchForRefreshController }
-    #endif
     var visualViewportIsSmallerThanLayoutViewportValue: Bool { m_visualViewportIsSmallerThanLayoutViewport }
     var layoutViewportValue: WebCore.FloatRect { m_layoutViewport }
     var sizeForVisibleContentValue: WebCore.FloatSize { m_sizeForVisibleContent }
@@ -59,9 +56,6 @@ extension WebCore.ScrollingStateFrameScrollingNode {
             .FrameScaleFactor, .EventTrackingRegion, .RootContentsLayer, .CounterScrollingLayer, .InsetClipLayer,
             .ContentShadowLayer, .HeaderHeight, .FooterHeight, .HeaderLayer, .FooterLayer, .BehaviorForFixedElements,
             .ObscuredContentInsets))
-        #if HAVE_NSREFRESHCONTROLLER
-        properties.add(.init(.TopScrollStretchForRefreshController))
-        #endif
         properties.add(.init(
             .VisualViewportIsSmallerThanLayoutViewport, .AsyncFrameOrOverflowScrollingEnabled,
             .WheelEventGesturesBecomeNonBlocking, .ScrollingPerformanceTestingEnabled, .LayoutViewport,
@@ -185,19 +179,6 @@ extension WebCore.ScrollingStateFrameScrollingNode {
         m_insetForLeftScrollbarSpace = insetForLeftScrollbarSpace
         setPropertyChanged(.InsetForLeftScrollbarSpace)
     }
-
-    #if HAVE_NSREFRESHCONTROLLER
-    @cxx
-    @implementation
-    public func setTopScrollStretchForRefreshController(_ topScrollStretchForRefreshController: Float) {
-        if m_topScrollStretchForRefreshController == topScrollStretchForRefreshController {
-            return
-        }
-
-        m_topScrollStretchForRefreshController = topScrollStretchForRefreshController
-        setPropertyChanged(.TopScrollStretchForRefreshController)
-    }
-    #endif
 
     @cxx
     @implementation

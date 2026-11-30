@@ -66,12 +66,6 @@ extension WebCore.ScrollingTreeFrameScrollingNode {
             m_insetForLeftScrollbarSpace = state.insetForLeftScrollbarSpaceValue
         }
 
-        #if HAVE_NSREFRESHCONTROLLER
-        if changedProperties.contains(.TopScrollStretchForRefreshController) {
-            m_topScrollStretchForRefreshController = state.topScrollStretchForRefreshControllerValue
-        }
-        #endif
-
         if changedProperties.contains(.VisualViewportIsSmallerThanLayoutViewport) {
             m_visualViewportIsSmallerThanLayoutViewport = state.visualViewportIsSmallerThanLayoutViewportValue
         }
@@ -223,13 +217,6 @@ extension WebCore.ScrollingTreeFrameScrollingNode {
         for (name, side) in obscuredContentInsetProperties where m_obscuredContentInsets[side] != 0 {
             ts.writeScrollingProperty(name) { $0.append(m_obscuredContentInsets[side]) }
         }
-        #if HAVE_NSREFRESHCONTROLLER
-        if m_topScrollStretchForRefreshController != 0 {
-            ts.writeScrollingProperty("top scroll stretch for refresh controller") {
-                $0.append(m_topScrollStretchForRefreshController)
-            }
-        }
-        #endif
 
         if m_headerHeight != 0 {
             ts.writeScrollingProperty("header height") { $0.append(m_headerHeight) }

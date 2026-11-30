@@ -220,7 +220,14 @@ final class ScrollingTreeScrollPhysicsDelegate {
             return true
         }
 
-        return controller.handleWheelEvent(&c, wheelEvent, timestamp)
+        let handled = controller.handleWheelEvent(&c, wheelEvent, timestamp)
+#if os(macOS)
+        // The momentum scrolls that began while rubber-banding are ignored: the momentum signpost interval ends.
+        if controller.momentumBeganDuringCurrentRubberBand && controller.isIgnoringMomentumScrolls() && tree.scrollingPerformanceTestingEnabled() {
+            tree.setIsIgnoringMomentumScrollsDuringRubberBand(true)
+        }
+#endif
+        return handled
     }
 
 #if os(macOS)
@@ -249,6 +256,10 @@ final class ScrollingTreeScrollPhysicsDelegate {
         let isInMomentumPhase = inMomentumPhase
         if wasInMomentumPhase != isInMomentumPhase {
             scrollerPair.setUsePresentationValues(isInMomentumPhase)
+        }
+
+        if momentumPhase == .Began {
+            controller.momentumBeganDuringCurrentRubberBand = controller.isRubberBandInProgress()
         }
 
         return handleWheelEvent(client: &c, wheelEvent, timestamp)

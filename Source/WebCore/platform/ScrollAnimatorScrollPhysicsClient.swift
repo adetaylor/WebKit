@@ -186,9 +186,8 @@ extension WebCore.ScrollAnimatorScrollPhysicsClient: ScrollPhysicsClientProtocol
 #endif
 
     mutating func scrollOffset() -> WebCore.FloatPoint {
-        let position = roundedIntPoint(ScrollPoint(currentPosition()))
-        let offset = scrollableAreaScrollOffsetFromPosition(&self, WebCore.IntPoint(position.x, position.y))
-        return WebCore.FloatPoint(Float(offset.x()), Float(offset.y()))
+        let offset = scrollableAreaScrollOffsetFromPosition(&self, ScrollPoint(currentPosition()))
+        return WebCore.FloatPoint(offset.x, offset.y)
     }
 
     mutating func willStartAnimatedScroll() {

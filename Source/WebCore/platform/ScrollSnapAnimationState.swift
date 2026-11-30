@@ -1282,11 +1282,12 @@ private func closestSnapOffsetForAxis<C: ScrollPhysicsClientProtocol & ~Copyable
     }
 
     // Both remaining candidates are valid targets in the scroll direction. Prefer whichever is closest
-    // to the scroll destination, and fall back to the scroll direction to break an exact tie.
+    // to the scroll destination. Break an exact tie using the scroll direction, preferring the previous offset when
+    // there is none.
     let distanceToPrevious = layoutUnitDifference(scrollDestinationOffset, previousCandidate.offset)
     let distanceToNext = layoutUnitDifference(nextCandidate.offset, scrollDestinationOffset)
     if distanceToPrevious == distanceToNext {
-        return velocity < 0 ? previousCandidate.result : nextCandidate.result
+        return velocity <= 0 ? previousCandidate.result : nextCandidate.result
     }
     return distanceToPrevious < distanceToNext ? previousCandidate.result : nextCandidate.result
 }

@@ -844,10 +844,8 @@ void RemoteLayerTreeEventDispatcher::endMomentumSignpostInterval()
 
 void RemoteLayerTreeEventDispatcher::endMomentumSignpostIntervalBecauseMomentumIsIgnored()
 {
-    if (m_momentumIntervalIsActive) {
+    if (remoteEventDispatcherEndMomentumInterval(*m_signpostState))
         WTFEndSignpostAlways(nullptr, ScrollingPerformanceTestMomentumInterval, "isAnimation=YES; reason=momentumIgnored;");
-        m_momentumIntervalIsActive = false;
-    }
 }
 
 #if ENABLE(MOMENTUM_EVENT_DISPATCHER)

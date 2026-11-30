@@ -264,6 +264,8 @@ final class ScrollPhysicsController {
     private var momentumScrollInProgress = false
     private var ignoreMomentumScrolls = false
     private var isRubberBanding = false
+    // Whether the momentum phase began while rubber-banding. Cleared when the rubber-banding state changes.
+    var momentumBeganDuringCurrentRubberBand = false
 
     private var cumulativeGestureDelta = ScrollSize.zero
     private var lastGestureEventTime: Double = 0
@@ -1576,6 +1578,10 @@ final class ScrollPhysicsController {
         isRubberBanding
     }
 
+    func isIgnoringMomentumScrolls() -> Bool {
+        ignoreMomentumScrolls
+    }
+
     func rubberbandHyperbolicCoefficientForTesting() -> Float {
         rubberbandHyperbolicCoefficient
     }
@@ -1770,6 +1776,7 @@ final class ScrollPhysicsController {
     @inline(never)
     private func rubberBandingStateDidChange<C: ScrollPhysicsClientProtocol & ~Copyable>(_ c: inout C, _ isRubberBanding: Bool) {
         self.isRubberBanding = isRubberBanding
+        momentumBeganDuringCurrentRubberBand = false
         if isRubberBanding {
             updateRubberBandingEdges(c.stretchAmount())
         } else {
