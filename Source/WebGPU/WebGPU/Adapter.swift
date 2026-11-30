@@ -30,26 +30,37 @@ public import WebGPU_Private.WebGPUCpp
 @_spi(WebKitGPU)
 public typealias AdapterReference = AdapterImpl
 
+// Why requestDevice() made no device.
+@_spi(WebKitGPU)
+public struct DeviceRequestError: Error {
+    public let message: Swift.String
+}
+
 // The operations of an adapter for Swift callers.
 @_spi(WebKitGPU)
 extension AdapterImpl {
-    // https://gpuweb.github.io/gpuweb/#dom-gpuadapter-requestdevice: nil if the request fails, which invalidates the
-    // adapter if it has already made a device. A null label is empty.
+    // https://gpuweb.github.io/gpuweb/#dom-gpuadapter-requestdevice: the device, or else why the request fails, which
+    // invalidates the adapter if it has already made a device. A null label is empty.
     public func requestDevice(
         requiredFeatures: [WebGPU.FeatureName],
         requiredLimits: WebGPU.Limits?,
         label: Swift.String?
-    ) -> DeviceReference? {
+    ) -> Result<DeviceReference, DeviceRequestError> {
         var capabilities = GPUCapabilities(limits: WebGPU.Limits.zero, features: requiredFeatures, baseCapabilities: .none)
         var invalidatesAdapter = false
-        if errorRequestingDevice(requiredLimits != nil, requiredLimits ?? WebGPU.Limits.zero, &capabilities, &invalidatesAdapter) != nil {
+        if let error = errorRequestingDevice(requiredLimits != nil, requiredLimits ?? WebGPU.Limits.zero, &capabilities, &invalidatesAdapter) {
             if invalidatesAdapter {
                 makeInvalid()
             }
-            return nil
+            return .failure(DeviceRequestError(message: error as Swift.String))
         }
 
-        return makeDevice(device(), label, capabilities, self)
+        return .success(makeDevice(device(), label, capabilities, self))
+    }
+
+    // Whether the CPU and the GPU share memory, as on an integrated GPU.
+    public var hasUnifiedMemory: Bool {
+        device()?.hasUnifiedMemory ?? false
     }
 
     // https://gpuweb.github.io/gpuweb/#gpuadapterinfo: a Metal device is never a fallback adapter.

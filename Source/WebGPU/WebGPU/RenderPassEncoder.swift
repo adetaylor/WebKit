@@ -2230,7 +2230,12 @@ public final class RenderPassEncoderImpl: GPUObjectReference {
                         lostTheDevice = true
                         return
                     }
-                    setVertexBytes(commandEncoder, indexData, .zero)
+                    // An unbounded count leaves out the strip restart value, as the other indexed draws' clamps do.
+                    var clampIndexData = indexData
+                    if data.vertices == .unbounded {
+                        clampIndexData.minVertexCount &-= primitiveOffset
+                    }
+                    setVertexBytes(commandEncoder, clampIndexData, .zero)
                     parentImpl.addBuffer(indirectCommandBufferContainer)
                     setVertexBuffer(commandEncoder, indirectCommandBufferContainer, 0, .one)
                     let mtlIndexBuffer = indexBuffer.buffer()
@@ -3529,6 +3534,13 @@ public final class RenderPassEncoderImpl: GPUObjectReference {
     @_spi(WebKitGPU)
     public func setLabel(_ label: Swift.String?) {
         backingRenderCommandEncoder?.label = label ?? ""
+    }
+
+    // https://gpuweb.github.io/gpuweb/#abstract-opdef-validate-a-render-pass-encoder-state: makes the pass invalid with
+    // `error`, which finishing the command encoder generates.
+    @_spi(WebKitGPU)
+    public func makeInvalid(error: Swift.String) {
+        makeInvalid(error as Swift.String?)
     }
 
     // setBindGroup, for a Swift caller.

@@ -65,22 +65,30 @@ final class RemoteAdapter {
         link.remove()
     }
 
-    // An empty reply if the adapter makes no device, or the registry has gone.
+    // A reply without a device has the reason, and no features and zero limits: the adapter's, or that the registry has
+    // gone. The error is nil when there's a device.
     func requestDevice(
         deviceDescriptor: IPCTypes.DeviceDescriptor,
         identifier: IPCTypes.WebGPUDeviceIdentifier,
         queueIdentifier: IPCTypes.WebGPUQueueIdentifier
-    ) -> (features: [IPCTypes.FeatureName], supportedLimits: IPCTypes.Limits) {
-        let device = adapter.requestDevice(
+    ) -> (features: [IPCTypes.FeatureName], supportedLimits: IPCTypes.Limits, error: String?) {
+        let result = adapter.requestDevice(
             requiredFeatures: deviceDescriptor.requiredFeatures.map { sameNumbering($0) },
             requiredLimits: deviceDescriptor.requiredLimits.map { WebGPU.Limits($0) },
             label: deviceDescriptor.label
         )
-        guard let device, let objects = link.objects else {
-            return ([], IPCTypes.Limits(WebGPU.Limits.zero))
+        let device: DeviceReference
+        switch result {
+        case .success(let requestedDevice):
+            device = requestedDevice
+        case .failure(let error):
+            return ([], IPCTypes.Limits(WebGPU.Limits.zero), error.message)
+        }
+        guard let objects = link.objects else {
+            return ([], IPCTypes.Limits(WebGPU.Limits.zero), "Web Process connection is closed")
         }
         objects.addDevice(device, identifier.rawValue, queueIdentifier.rawValue)
-        return (device.features.map { sameNumbering($0) }, IPCTypes.Limits(device.limits))
+        return (device.features.map { sameNumbering($0) }, IPCTypes.Limits(device.limits), nil)
     }
 }
 

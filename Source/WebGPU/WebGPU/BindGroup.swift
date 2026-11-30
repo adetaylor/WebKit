@@ -1734,5 +1734,9 @@ extension DeviceReference {
     }
 }
 
+func makeInvalidBindGroupImpl(_ deviceImpl: DeviceImpl) -> BindGroupImpl {
+    .invalid(deviceImpl)
+}
+
 @_spi(WebKitGPU)
 public typealias BindGroupReference = BindGroupImpl

@@ -213,6 +213,10 @@ final class RemoteRenderPassEncoder {
         impl.endPass()
     }
 
+    func makeInvalid(error: String?) {
+        impl.makeInvalid(error: error ?? "")
+    }
+
     func setLabel(label: String?) {
         impl.setLabel(label)
     }

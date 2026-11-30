@@ -161,7 +161,13 @@ final class RemoteGPU {
             webProcessResourceOwner: webProcessResourceOwner
         )
         let gpu = RemoteGPU(owner, identifier, scheduler)
-        gpu.registry = WebGPUImplTable(owner: owner, renderingBackend: renderingBackend, videoFrameSources: videoFrameSources, instance: instance)
+        gpu.registry = WebGPUImplTable(
+            owner: owner,
+            gpuIdentifier: identifier,
+            renderingBackend: renderingBackend,
+            videoFrameSources: videoFrameSources,
+            instance: instance
+        )
         gpu.startReceiving(on: owner)
         scheduler.schedule { [owner] in
             RemoteGPUProxyMessages.wasCreated(on: owner, to: identifier, didSucceed: true)

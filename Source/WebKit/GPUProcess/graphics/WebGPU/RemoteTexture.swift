@@ -69,6 +69,13 @@ final class RemoteTexture {
         RemoteTextureView.add(texture.createView(descriptor.map { GPUTextureViewDescriptor($0) }, label: descriptor?.label), viewLink)
     }
 
+    func createInvalidView(identifier: IPCTypes.WebGPUTextureViewIdentifier) {
+        guard let viewLink = link.child(identifier) else {
+            return
+        }
+        RemoteTextureView.add(texture.createInvalidView(), viewLink)
+    }
+
     func destroy() {
         texture.destroy()
     }

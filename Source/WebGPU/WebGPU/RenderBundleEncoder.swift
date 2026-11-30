@@ -2535,4 +2535,9 @@ extension RenderBundleEncoderImpl {
     public func setLabel(_ label: Swift.String?) {
         setLabel(NSString(string: label ?? ""))
     }
+
+    // Makes the encoder invalid with `error`, which finishing it generates.
+    public func makeInvalid(error: Swift.String) {
+        makeInvalid(error as NSString)
+    }
 }

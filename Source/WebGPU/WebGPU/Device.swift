@@ -51,8 +51,9 @@ public final class DeviceImpl: GPUObjectReference, LinkedImpl {
     private var errorScopes: [ErrorScope] = []
     private var errorReportingPaused = false
 
-    // Always taken out before being called: a callback can re-enter and register the next one.
-    private var uncapturedErrorCallback: ((Bool, CaughtError?) -> Void)?
+    // Called with each error that no error scope catches, until the device is lost or the callback is replaced. A call
+    // holds the callback it runs, which it can replace or drop.
+    private var uncapturedErrorCallback: ((CaughtError) -> Void)?
     private var deviceLostCallback: ((WebGPU.DeviceLostReason) -> Void)?
 
     let capabilities: DeviceCapabilities
@@ -187,15 +188,17 @@ public final class DeviceImpl: GPUObjectReference, LinkedImpl {
         defaultQueueImpl.makeInvalid()
     }
 
-    // The callback runs between the adapter's invalidation and the queue's.
+    // The callback runs between the adapter's invalidation and the queue's, and sees the device lost.
     func loseTheDevice(_ reason: WebGPU.DeviceLostReason) {
         metalDevice = nil
         adapterImpl.makeInvalid()
+        lost = true
         if let callback = deviceLostCallback.take() {
             callback(reason)
         }
         defaultQueueImpl.makeInvalid()
-        lost = true
+        // No errors are surfaced from a lost device.
+        uncapturedErrorCallback = nil
     }
 
     public func destroy() {
@@ -219,10 +222,11 @@ public final class DeviceImpl: GPUObjectReference, LinkedImpl {
         }
     }
 
-    // resolveUncapturedErrorEvent's callback; nil registers nothing.
-    func setUncapturedErrorCallback(_ callback: ((Bool, CaughtError?) -> Void)?) {
-        if let previous = uncapturedErrorCallback.take() {
-            previous(false, nil)
+    // nil stops the reporting. A lost device reports no errors, so it doesn't keep the callback.
+    func setUncapturedErrorCallback(_ callback: ((CaughtError) -> Void)?) {
+        guard let callback, !lost else {
+            uncapturedErrorCallback = nil
+            return
         }
         uncapturedErrorCallback = callback
     }
@@ -231,9 +235,7 @@ public final class DeviceImpl: GPUObjectReference, LinkedImpl {
         if let callback = deviceLostCallback.take() {
             callback(.Destroyed)
         }
-        if let callback = uncapturedErrorCallback.take() {
-            callback(false, nil)
-        }
+        uncapturedErrorCallback = nil
     }
 
     // MARK: Error scopes
@@ -255,8 +257,16 @@ public final class DeviceImpl: GPUObjectReference, LinkedImpl {
             }
             return
         }
-        if let callback = uncapturedErrorCallback.take() {
-            callback(true, (type: type, message: message))
+        dispatchUncapturedError((type: type, message: message))
+    }
+
+    // https://www.w3.org/TR/webgpu/#abstract-opdef-dispatch-error
+    private func dispatchUncapturedError(_ error: CaughtError) {
+        if lost {
+            return
+        }
+        if let callback = uncapturedErrorCallback {
+            callback(error)
         }
     }
 
@@ -765,6 +775,11 @@ public final class DeviceWeakReference {
     public func destroy() {
         link.impl?.destroy()
     }
+
+    // A device that's gone is lost.
+    public var isLost: Bool {
+        link.impl?.isLost() ?? true
+    }
 }
 
 @_spi(WebKitGPU)
@@ -799,21 +814,90 @@ extension DeviceImpl {
         }
     }
 
-    // The next uncaptured error, or false without one when another callback replaces this one or the device goes.
-    public func resolveUncapturedErrorEvent(_ completion: @escaping (Bool, GPUError?) -> Void) {
-        setUncapturedErrorCallback { success, error in
-            completion(success, error.map { GPUError(type: $0.type, message: $0.message) })
+    // Calls the callback, in the call that generates it, with each error that no error scope catches, until the device is
+    // lost or the callback is replaced. Errors generated before are not reported. nil stops the reporting.
+    public func setUncapturedErrorCallback(_ callback: ((GPUError) -> Void)?) {
+        guard let callback else {
+            setUncapturedErrorCallback(nil as ((CaughtError) -> Void)?)
+            return
+        }
+        setUncapturedErrorCallback { (error: CaughtError) in
+            callback(GPUError(type: error.type, message: error.message))
         }
     }
 
-    public func resolveDeviceLostPromise(_ completion: @escaping (WebGPU.DeviceLostReason) -> Void) {
-        setDeviceLostCallback(completion)
+    // `completion` gets the reason, and whether the device is lost: it isn't when another callback replaces this one. The
+    // device holds the callback, so the callback holds the device weakly, and a device that's gone is lost.
+    public func resolveDeviceLostPromise(_ completion: @escaping (WebGPU.DeviceLostReason, Bool) -> Void) {
+        let device = weakReference
+        setDeviceLostCallback { reason in
+            completion(reason, device.isLost)
+        }
     }
 
-    // Completes the callbacks that resolveDeviceLostPromise() and resolveUncapturedErrorEvent() hold, and holds none.
+    // Completes the callback that resolveDeviceLostPromise() holds, and stops the uncaptured error reporting.
     public func completeHeldCallbacks() {
         setDeviceLostCallback(nil)
-        setUncapturedErrorCallback(nil)
+        setUncapturedErrorCallback(nil as ((CaughtError) -> Void)?)
+    }
+
+    // https://gpuweb.github.io/gpuweb/#abstract-opdef-generate-a-validation-error
+    public func generateAValidationError(message: Swift.String) {
+        generateAValidationError(message)
+    }
+
+    // The objects that creating an invalid one makes, which generates no error.
+    public func createInvalidBindGroup() -> BindGroupReference {
+        makeInvalidBindGroupImpl(self)
+    }
+
+    public func createInvalidBindGroupLayout() -> BindGroupLayoutReference {
+        makeInvalidBindGroupLayoutImpl(self)
+    }
+
+    public func createInvalidBuffer() -> BufferReference {
+        makeInvalidBufferImpl(self)
+    }
+
+    public func createInvalidCommandBuffer() -> CommandBufferReference {
+        makeInvalidCommandBufferImpl(self)
+    }
+
+    public func createInvalidCommandEncoder() -> CommandEncoderReference {
+        makeInvalidCommandEncoderImpl(self)
+    }
+
+    public func createInvalidComputePipeline() -> ComputePipelineReference {
+        makeInvalidComputePipeline(self)
+    }
+
+    public func createInvalidPipelineLayout() -> PipelineLayoutReference {
+        makeInvalidPipelineLayoutImpl(self)
+    }
+
+    public func createInvalidQuerySet() -> QuerySetReference {
+        makeInvalidQuerySetImpl(self)
+    }
+
+    // `error` is what finishing the encoder generates.
+    public func createInvalidRenderBundleEncoder(error: Swift.String) -> RenderBundleEncoderReference {
+        makeInvalidRenderBundleEncoderImpl(self, error as NSString)
+    }
+
+    public func createInvalidRenderPipeline() -> RenderPipelineReference {
+        makeInvalidRenderPipeline(self)
+    }
+
+    public func createInvalidSampler() -> SamplerReference {
+        makeInvalidSamplerImpl(self)
+    }
+
+    public func createInvalidShaderModule() -> ShaderModuleReference {
+        makeInvalidShaderModuleImpl(self)
+    }
+
+    public func createInvalidTexture() -> TextureReference {
+        makeInvalidTextureImpl(self)
     }
 
     public func pauseAllErrorReporting(_ pause: Bool) {

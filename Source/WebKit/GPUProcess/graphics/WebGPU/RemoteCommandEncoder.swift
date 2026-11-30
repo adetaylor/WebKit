@@ -88,6 +88,20 @@ final class RemoteCommandEncoder {
         RemoteComputePassEncoder.add(encoder.beginComputePass(computePassDescriptor, label: descriptor?.label), passLink)
     }
 
+    func beginInvalidRenderPass(error: String?, identifier: IPCTypes.WebGPURenderPassEncoderIdentifier) {
+        guard let passLink = link.child(identifier) else {
+            return
+        }
+        RemoteRenderPassEncoder.add(encoder.beginInvalidRenderPass(error: error ?? ""), passLink)
+    }
+
+    func beginInvalidComputePass(error: String?, identifier: IPCTypes.WebGPUComputePassEncoderIdentifier) {
+        guard let passLink = link.child(identifier) else {
+            return
+        }
+        RemoteComputePassEncoder.add(encoder.beginInvalidComputePass(error: error ?? ""), passLink)
+    }
+
     func copyBufferToBuffer(
         source: IPCTypes.WebGPUBufferIdentifier,
         sourceOffset: UInt64,
@@ -206,6 +220,10 @@ final class RemoteCommandEncoder {
             return
         }
         RemoteCommandBuffer.add(encoder.finish(label: descriptor.label), commandBufferLink)
+    }
+
+    func makeInvalid(error: String?) {
+        encoder.makeInvalid(error: error ?? "")
     }
 
     func setLabel(label: String?) {

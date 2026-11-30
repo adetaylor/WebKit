@@ -1599,4 +1599,9 @@ extension TextureImpl {
     public func createView(_ descriptor: GPUTextureViewDescriptor?, label: Swift.String?) -> TextureViewReference {
         createView((descriptor ?? GPUTextureViewDescriptor()).parameters, label)
     }
+
+    // The view that createView() makes when it fails, which generates no error.
+    public func createInvalidView() -> TextureViewReference {
+        invalidView()
+    }
 }

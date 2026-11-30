@@ -146,10 +146,6 @@ final class RemoteBuffer {
         buffer.destroy()
     }
 
-    func generateAValidationError() {
-        buffer.generateAValidationError()
-    }
-
     func destruct() {
         link.remove()
     }

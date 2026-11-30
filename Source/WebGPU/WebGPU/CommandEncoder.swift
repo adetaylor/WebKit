@@ -246,6 +246,21 @@ extension CommandEncoderImpl {
     public func finish(label: Swift.String?) -> CommandBufferReference {
         finishEncoding(label: label)
     }
+
+    // Begins a pass as beginRenderPass() does, and the pass is invalid with `error`, which finishing this encoder
+    // generates.
+    public func beginInvalidRenderPass(error: Swift.String) -> RenderPassEncoderReference {
+        makeInvalidRenderPass(error)
+    }
+
+    public func beginInvalidComputePass(error: Swift.String) -> ComputePassEncoderReference {
+        makeInvalidComputePass(error)
+    }
+
+    // Makes the encoder invalid with `error`, which finishing it generates.
+    public func makeInvalid(error: Swift.String) {
+        makeInvalid(error as NSString)
+    }
 }
 
 @_spi(WebKitGPU)

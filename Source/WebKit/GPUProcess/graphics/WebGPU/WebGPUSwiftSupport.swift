@@ -196,6 +196,8 @@ final class WebGPUImplTable {
     }
 
     let owner: IPC.SwiftReceiverOwner
+    // The identifier of the RemoteGPU that owns the registry, which the messages to its web process proxy are sent to.
+    let gpuIdentifier: UInt64
     let renderingBackend: WebKit.RemoteRenderingBackend
     let videoFrameSources: GPUVideoFrameSources
     private let instance: InstanceReference
@@ -206,11 +208,13 @@ final class WebGPUImplTable {
 
     init(
         owner: IPC.SwiftReceiverOwner,
+        gpuIdentifier: UInt64,
         renderingBackend: WebKit.RemoteRenderingBackend,
         videoFrameSources: GPUVideoFrameSources,
         instance: InstanceReference
     ) {
         self.owner = owner
+        self.gpuIdentifier = gpuIdentifier
         self.renderingBackend = renderingBackend
         self.videoFrameSources = videoFrameSources
         self.instance = instance
@@ -256,7 +260,8 @@ final class WebGPUImplTable {
             limits: IPCTypes.Limits(adapter.limits),
             isFallbackAdapter: false,
             subgroupMinSize: subgroupSizes.min,
-            subgroupMaxSize: subgroupSizes.max
+            subgroupMaxSize: subgroupSizes.max,
+            hasUnifiedMemory: adapter.hasUnifiedMemory
         )
     }
 

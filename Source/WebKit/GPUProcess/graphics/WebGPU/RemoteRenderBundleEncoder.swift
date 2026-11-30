@@ -175,6 +175,10 @@ final class RemoteRenderBundleEncoder {
         RemoteRenderBundle.add(encoder.finish(label: descriptor.label), bundleLink)
     }
 
+    func makeInvalid(error: String?) {
+        encoder.makeInvalid(error: error ?? "")
+    }
+
     func setLabel(label: String?) {
         encoder.setLabel(label)
     }

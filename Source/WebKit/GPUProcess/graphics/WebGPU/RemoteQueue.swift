@@ -93,9 +93,9 @@ final class RemoteQueue {
 
     func onSubmittedWorkDone(reply: consuming RemoteQueueOnSubmittedWorkDoneReply) {
         let pendingReply = CopyableBox(value: reply)
-        queue.onSubmittedWorkDone { _ in
+        queue.onSubmittedWorkDone { success in
             if let reply = pendingReply.take() {
-                reply.send()
+                reply.send(success)
             }
         }
     }

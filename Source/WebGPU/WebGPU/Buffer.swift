@@ -621,13 +621,15 @@ public final class BufferImpl: GPUObjectReference, LinkedImpl {
     func takeSlowIndexValidationPath(_ commandBuffer: CommandBufferImpl, _ key: DrawIndexKey, vertexCount: UInt32) {
         let isUInt16 = key.indexTypeRawValue == MTLIndexType.uint16.rawValue
         deviceImpl.defaultQueueImpl.makeGPUWritesVisible(backingBuffer)
+        // An unbounded count is UInt32.max, less the strip restart value, which no index may be.
+        let checkedVertexCount = vertexCount == UInt32.max ? vertexCount &- key.primitiveOffset : vertexCount
         let verified = verifyIndexBufferForSlowPath(
             backingBuffer,
             key.firstIndex,
             key.indexCount,
             isUInt16,
             key.primitiveOffset,
-            vertexCount
+            checkedVertexCount
         )
         if !verified {
             clearIndexBuffer(for: commandBuffer)
@@ -1078,11 +1080,6 @@ extension BufferImpl {
 
     public func setLabel(_ label: Swift.String?) {
         backingBuffer?.label = nonEmptyLabel(label)
-    }
-
-    // Buffer::generateAValidationError.
-    public func generateAValidationError() {
-        deviceImpl.generateAValidationError("Buffer state was not unmapped")
     }
 }
 
