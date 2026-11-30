@@ -268,6 +268,7 @@ class SCROLLING_LOCK_HOLDER_ATTRIBUTES RemoteLayerTreeAnimationsAccess {
 public:
     bool hasAnimationStacks() const { return !stacks().isEmpty(); }
     bool monotonicTimelinesNonEmpty() const { return registry() && !registry()->isEmpty(); }
+    bool hasVisibleMonotonicAnimations() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { return m_owner->m_animationVisibility.hasVisibleMonotonicAnimations(); }
 
 private:
     std::unique_ptr<RemoteMonotonicTimelineRegistry>& registry() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { return m_owner->m_monotonicTimelineRegistry; }

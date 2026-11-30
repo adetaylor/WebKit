@@ -53,7 +53,6 @@ extension WebKit.RemoteScrollingCoordinatorProxyIOS {
     override func displayDidRefresh(_: WebCore.PlatformDisplayID) {
         #if ENABLE_THREADED_ANIMATIONS
         updateTimeDependentAnimationStacks()
-        drawingAreaIOS().updateHighImpactMonotonicAnimations()
         #endif
     }
 }

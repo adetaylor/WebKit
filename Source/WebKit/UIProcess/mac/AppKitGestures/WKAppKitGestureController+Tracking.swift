@@ -131,6 +131,15 @@ extension WKAppKitGestureController {
 
     private func mouseTrackingDidBegin(_ gesture: WKMouseTrackingGestureRecognizer) {
         mouseTrackingIsSuppressedForTransformGesture = false
+        if let previousGesture = activeMouseTrackingGestureRecognizer, previousGesture !== gesture {
+            Logger.viewGestures.debug(
+                """
+                [pageProxyID=\(self.pageLogIdentifier)] \(#function): \
+                Handing off mouse tracking from a gesture that has not ended
+                """
+            )
+            handOffMouseTracking(from: previousGesture)
+        }
         activeMouseTrackingGestureRecognizer = gesture
         if mouseTrackingDelivery == .mouseDown {
             gesture.beginTrackingMouseInherited(
@@ -261,7 +270,7 @@ extension WKAppKitGestureController {
                     Handing off mouse tracking to another gesture
                     """
                 )
-                mouseTrackingStartLocationInWindow = WebCore.FloatPoint(gesture.mouseLocationInWindow)
+                handOffMouseTracking(from: gesture)
                 return
             }
 
@@ -277,6 +286,23 @@ extension WKAppKitGestureController {
                 reportingMovementFor: gesture
             )
         }
+    }
+
+    // Ends `gesture`'s part in mouse tracking without ending the mouse down it delivered, so the
+    // next gesture continues the drag from where this one left off.
+    private func handOffMouseTracking(from gesture: WKMouseTrackingGestureRecognizer) {
+        activeMouseTrackingGestureRecognizer = nil
+
+        if mouseTrackingDelivery == .mouseMoves {
+            mouseTrackingDelivery = .none
+            return
+        }
+
+        guard mouseTrackingDelivery == .mouseDown else {
+            return
+        }
+
+        mouseTrackingStartLocationInWindow = WebCore.FloatPoint(gesture.mouseLocationInWindow)
     }
 
     func canTrackMouse(with gesture: NSPressGestureRecognizer) -> Bool {

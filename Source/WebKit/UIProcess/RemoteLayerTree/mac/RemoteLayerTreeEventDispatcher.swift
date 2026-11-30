@@ -506,7 +506,7 @@ extension WebKit.RemoteLayerTreeEventDispatcher {
         #if ENABLE_THREADED_ANIMATIONS
         do {
             let animations = lockAnimations()
-            if animations.monotonicTimelinesNonEmpty() {
+            if animations.monotonicTimelinesNonEmpty() && animations.hasVisibleMonotonicAnimations() {
                 return true
             }
         }

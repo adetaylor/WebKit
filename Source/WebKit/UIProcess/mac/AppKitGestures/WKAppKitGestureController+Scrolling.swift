@@ -251,6 +251,8 @@ extension WKAppKitGestureController {
         {
             gestureDelta = WebCore.FloatSize()
             gestureController.moveMagnificationOrigin(locationInView)
+        } else if magnificationGestureRecognizer?.state == .ended {
+            gestureDelta = WebCore.FloatSize()
         }
 
         let pinnedState = page.pinnedStateIncludingAncestorsAtPoint(locationInView)
