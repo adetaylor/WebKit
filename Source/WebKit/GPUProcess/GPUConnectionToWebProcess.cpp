@@ -581,7 +581,7 @@ void GPUConnectionToWebProcess::createGPUModel(RemoteRenderingBackend& rendering
 #endif
 
 #else
-void GPUConnectionToWebProcess::createGPU(WebGPUIdentifier, RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnection::Handle&& connectionHandle)
+void GPUConnectionToWebProcess::createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnection::Handle&& connectionHandle)
 {
     if (!swiftHasRenderingBackend(renderingBackendIdentifier.toUInt64()))
         return;

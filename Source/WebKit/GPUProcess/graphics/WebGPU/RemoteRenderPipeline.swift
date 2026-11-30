@@ -73,7 +73,7 @@ final class RemoteRenderPipeline {
     // "A new GPUBindGroupLayout wrapper is returned each time"
     func getBindGroupLayout(
         index: UInt32,
-        identifier: IPCTypes.WebGPUIdentifier
+        identifier: IPCTypes.WebGPUBindGroupLayoutIdentifier
     ) {
         guard let layoutLink = link.child(identifier) else {
             return

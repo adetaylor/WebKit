@@ -70,7 +70,7 @@ final class RemoteXRBinding {
         depthStencilFormat: IPCTypes.TextureFormat?,
         textureUsage: IPCTypes.TextureUsage,
         scaleFactor: Double,
-        identifier: IPCTypes.WebGPUIdentifier
+        identifier: IPCTypes.WebGPUXRProjectionLayerIdentifier
     ) {
         guard let layerLink = link.child(identifier) else {
             return
@@ -84,11 +84,11 @@ final class RemoteXRBinding {
         RemoteXRProjectionLayer.add(layer, layerLink)
     }
 
-    func getViewSubImage(projectionLayerIdentifier: IPCTypes.WebGPUIdentifier, identifier: IPCTypes.WebGPUIdentifier) {
+    func getViewSubImage(projectionLayerIdentifier: IPCTypes.WebGPUXRProjectionLayerIdentifier, identifier: IPCTypes.WebGPUXRSubImageIdentifier) {
         guard let subImageLink = link.child(identifier) else {
             return
         }
-        guard let projectionLayer = link.objects?.object(projectionLayerIdentifier, as: XRProjectionLayerReference.self) else {
+        guard let projectionLayer = link.objects?.object(projectionLayerIdentifier) else {
             // FIXME: Add MESSAGE_CHECK call
             return
         }

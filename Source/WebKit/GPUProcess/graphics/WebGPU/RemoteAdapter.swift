@@ -68,8 +68,8 @@ final class RemoteAdapter {
     // An empty reply if the adapter makes no device, or the registry has gone.
     func requestDevice(
         deviceDescriptor: IPCTypes.DeviceDescriptor,
-        identifier: IPCTypes.WebGPUIdentifier,
-        queueIdentifier: IPCTypes.WebGPUIdentifier
+        identifier: IPCTypes.WebGPUDeviceIdentifier,
+        queueIdentifier: IPCTypes.WebGPUQueueIdentifier
     ) -> (features: [IPCTypes.FeatureName], supportedLimits: IPCTypes.Limits) {
         let device = adapter.requestDevice(
             requiredFeatures: deviceDescriptor.requiredFeatures.map { sameNumbering($0) },

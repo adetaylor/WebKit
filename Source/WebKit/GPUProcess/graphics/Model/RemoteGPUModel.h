@@ -67,7 +67,7 @@ class RemoteRenderingBackend;
 class RemoteGPUModel final : public IPC::StreamMessageReceiver, public CanMakeWeakPtr<RemoteGPUModel> {
     WTF_MAKE_TZONE_ALLOCATED(RemoteGPUModel);
 public:
-    static Ref<RemoteGPUModel> create(GPUConnectionToWebProcess&, RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, WebGPUIdentifier);
+    static Ref<RemoteGPUModel> create(GPUConnectionToWebProcess&, RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, RemoteGPUIdentifier);
 
     virtual ~RemoteGPUModel();
 
@@ -78,7 +78,7 @@ public:
     static Vector<UniqueRef<WebCore::IOSurface>> createRenderBuffers(unsigned width, unsigned height, const WebCore::ProcessIdentity&, bool standardDynamicRange = false);
 
 private:
-    RemoteGPUModel(GPUConnectionToWebProcess&, RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, WebGPUIdentifier);
+    RemoteGPUModel(GPUConnectionToWebProcess&, RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, RemoteGPUIdentifier);
 
     void didReceiveStreamMessage(IPC::StreamServerConnection&, IPC::Decoder&) final;
 
@@ -88,7 +88,7 @@ private:
     const Ref<RemoteRenderingBackend> m_renderingBackend;
     const Ref<IPC::SwiftReceiverOwner> m_owner;
     const Ref<ModelObjectHeap> m_modelObjectHeap;
-    const WebGPUIdentifier m_identifier;
+    const RemoteGPUIdentifier m_identifier;
 };
 
 } // namespace WebKit

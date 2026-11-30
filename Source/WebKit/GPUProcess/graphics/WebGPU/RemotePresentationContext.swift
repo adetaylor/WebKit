@@ -70,7 +70,7 @@ final class RemotePresentationContext {
 
     // Does nothing if the configuration's device doesn't exist, as converting the configuration did.
     func configure(configuration: IPCTypes.CanvasConfiguration) {
-        guard let device = link.objects?.object(configuration.device, as: DeviceReference.self) else {
+        guard let device = link.objects?.object(configuration.device) else {
             return
         }
         var canvasConfiguration = GPUCanvasConfiguration(device: device)
@@ -92,7 +92,7 @@ final class RemotePresentationContext {
 
     // The web process names the texture rather than waiting for a reply, so each current texture gets a receiver of its
     // own under the identifier it names, even when it is one that an earlier message got.
-    func getCurrentTexture(identifier: IPCTypes.WebGPUIdentifier, frameIndex: UInt32) {
+    func getCurrentTexture(identifier: IPCTypes.WebGPUTextureIdentifier, frameIndex: UInt32) {
         guard let texture = presentationContext.getCurrentTexture(frameIndex), let textureLink = link.child(identifier) else {
             return
         }

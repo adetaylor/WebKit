@@ -67,23 +67,23 @@ final class RemoteRenderBundleEncoder {
         link.sharedPreferencesForWebProcess()
     }
 
-    private func buffer(_ identifier: IPCTypes.WebGPUIdentifier) -> BufferReference? {
-        link.objects?.object(identifier, as: BufferReference.self)
+    private func buffer(_ identifier: IPCTypes.WebGPUBufferIdentifier) -> BufferReference? {
+        link.objects?.object(identifier)
     }
 
     func destruct() {
         link.remove()
     }
 
-    func setPipeline(identifier: IPCTypes.WebGPUIdentifier) {
-        guard let pipeline = link.objects?.object(identifier, as: RenderPipelineReference.self) else {
+    func setPipeline(identifier: IPCTypes.WebGPURenderPipelineIdentifier) {
+        guard let pipeline = link.objects?.object(identifier) else {
             return
         }
         encoder.setPipeline(pipeline)
     }
 
     func setIndexBuffer(
-        identifier: IPCTypes.WebGPUIdentifier,
+        identifier: IPCTypes.WebGPUBufferIdentifier,
         indexFormat: IPCTypes.IndexFormat,
         offset: UInt64,
         size: UInt64?
@@ -96,7 +96,7 @@ final class RemoteRenderBundleEncoder {
 
     func setVertexBuffer(
         slot: UInt32,
-        identifier: IPCTypes.WebGPUIdentifier,
+        identifier: IPCTypes.WebGPUBufferIdentifier,
         offset: UInt64,
         size: UInt64?
     ) {
@@ -124,14 +124,14 @@ final class RemoteRenderBundleEncoder {
         encoder.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance)
     }
 
-    func drawIndirect(indirectBuffer: IPCTypes.WebGPUIdentifier, indirectOffset: UInt64) {
+    func drawIndirect(indirectBuffer: IPCTypes.WebGPUBufferIdentifier, indirectOffset: UInt64) {
         guard let buffer = buffer(indirectBuffer) else {
             return
         }
         encoder.drawIndirect(buffer, indirectOffset)
     }
 
-    func drawIndexedIndirect(indirectBuffer: IPCTypes.WebGPUIdentifier, indirectOffset: UInt64) {
+    func drawIndexedIndirect(indirectBuffer: IPCTypes.WebGPUBufferIdentifier, indirectOffset: UInt64) {
         guard let buffer = buffer(indirectBuffer) else {
             return
         }
@@ -140,14 +140,14 @@ final class RemoteRenderBundleEncoder {
 
     func setBindGroup(
         index: UInt32,
-        identifier: IPCTypes.WebGPUIdentifier?,
+        identifier: IPCTypes.WebGPUBindGroupIdentifier?,
         dynamicOffsets: [UInt32]?
     ) {
         guard let identifier else {
             encoder.setBindGroup(index, nil, dynamicOffsets: dynamicOffsets)
             return
         }
-        guard let group = link.objects?.object(identifier, as: BindGroupReference.self) else {
+        guard let group = link.objects?.object(identifier) else {
             return
         }
         encoder.setBindGroup(index, group, dynamicOffsets: dynamicOffsets)
@@ -167,7 +167,7 @@ final class RemoteRenderBundleEncoder {
 
     func finish(
         descriptor: IPCTypes.RenderBundleDescriptor,
-        identifier: IPCTypes.WebGPUIdentifier
+        identifier: IPCTypes.WebGPURenderBundleIdentifier
     ) {
         guard let bundleLink = link.child(identifier) else {
             return

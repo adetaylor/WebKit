@@ -74,14 +74,14 @@ final class RemoteQueue {
         link.remove()
     }
 
-    func submit(commandBuffers: [IPCTypes.WebGPUIdentifier]) {
+    func submit(commandBuffers: [IPCTypes.WebGPUCommandBufferIdentifier]) {
         guard let objects = link.objects else {
             return
         }
         var references: [CommandBufferReference] = []
         references.reserveCapacity(commandBuffers.count)
         for identifier in commandBuffers {
-            let commandBuffer = objects.object(identifier, as: CommandBufferReference.self)
+            let commandBuffer = objects.object(identifier)
             assert(commandBuffer != nil)
             guard let commandBuffer else {
                 return
@@ -118,8 +118,8 @@ final class RemoteQueue {
         body(copy.span)
     }
 
-    func writeBufferWithCopy(identifier: IPCTypes.WebGPUIdentifier, bufferOffset: UInt64, data: IPC.LentBytes) throws(InvalidMessage) {
-        let buffer = link.objects?.object(identifier, as: BufferReference.self)
+    func writeBufferWithCopy(identifier: IPCTypes.WebGPUBufferIdentifier, bufferOffset: UInt64, data: IPC.LentBytes) throws(InvalidMessage) {
+        let buffer = link.objects?.object(identifier)
         assert(buffer != nil)
         guard let buffer else {
             return
@@ -133,12 +133,12 @@ final class RemoteQueue {
     }
 
     func writeBuffer(
-        identifier: IPCTypes.WebGPUIdentifier,
+        identifier: IPCTypes.WebGPUBufferIdentifier,
         bufferOffset: UInt64,
         data: consuming IPCTypes.SharedMemoryHandle?,
         reply: consuming RemoteQueueWriteBufferReply
     ) {
-        let buffer = link.objects?.object(identifier, as: BufferReference.self)
+        let buffer = link.objects?.object(identifier)
         assert(buffer != nil)
         guard let buffer else {
             reply.send(false)
@@ -161,7 +161,7 @@ final class RemoteQueue {
         reply: consuming RemoteQueueWriteTextureReply
     ) {
         let bytes = mapWebGPUWriteSharedMemory(dataHandle)
-        let texture = link.objects?.object(destination.texture, as: TextureReference.self)
+        let texture = link.objects?.object(destination.texture)
         assert(texture != nil)
         guard let texture, let bytes else {
             reply.send(false)
@@ -183,7 +183,7 @@ final class RemoteQueue {
         imageDataLayout: IPCTypes.ImageDataLayout,
         size: IPCTypes.Extent3D
     ) throws(InvalidMessage) {
-        let texture = link.objects?.object(destination.texture, as: TextureReference.self)
+        let texture = link.objects?.object(destination.texture)
         assert(texture != nil)
         guard let texture else {
             return
@@ -203,7 +203,7 @@ final class RemoteQueue {
         destination: IPCTypes.ImageCopyTextureTagged,
         copySize: IPCTypes.Extent3D
     ) {
-        let texture = link.objects?.object(destination.texture, as: TextureReference.self)
+        let texture = link.objects?.object(destination.texture)
         assert(texture != nil)
         guard let objects = link.objects, let texture, let imageBufferIdentifier = source.imageBufferIdentifier else {
             return
@@ -255,7 +255,7 @@ final class RemoteQueue {
             sourceSize.width >= 0 && sourceSize.height >= 0
         }
         let objects = link.objects
-        let texture = objects?.object(destination.texture, as: TextureReference.self)
+        let texture = objects?.object(destination.texture)
         assert(texture != nil)
         guard let objects, let texture, let videoFrames else {
             return

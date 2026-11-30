@@ -215,7 +215,7 @@ final class RemoteGPU {
     // https://gpuweb.github.io/gpuweb/#dom-gpu-requestadapter: nil if there's no adapter.
     func requestAdapter(
         options: IPCTypes.RequestAdapterOptions,
-        identifier: IPCTypes.WebGPUIdentifier
+        identifier: IPCTypes.WebGPUAdapterIdentifier
     ) -> IPCTypes.RemoteGPURequestAdapterResponse? {
         #if arch(x86_64)
         let powerPreference: WebGPU.PowerPreference? = .HighPerformance
@@ -227,7 +227,7 @@ final class RemoteGPU {
 
     func createPresentationContext(
         descriptor: IPCTypes.PresentationContextDescriptor,
-        identifier: IPCTypes.WebGPUIdentifier
+        identifier: IPCTypes.WebGPUPresentationContextIdentifier
     ) throws(InvalidMessage) {
         let table = self.table
         try messageCheck {
@@ -235,7 +235,7 @@ final class RemoteGPU {
         }
     }
 
-    func createCompositorIntegration(identifier: IPCTypes.WebGPUIdentifier) {
+    func createCompositorIntegration(identifier: IPCTypes.WebGPUCompositorIntegrationIdentifier) {
         table.addCompositorIntegration(identifier.rawValue)
     }
 

@@ -69,9 +69,9 @@ final class RemoteBindGroup {
     }
 
     func updateExternalTextures(
-        externalTextureIdentifier: IPCTypes.WebGPUIdentifier
+        externalTextureIdentifier: IPCTypes.WebGPUExternalTextureIdentifier
     ) -> Bool {
-        guard let externalTexture = link.objects?.object(externalTextureIdentifier, as: ExternalTextureReference.self) else {
+        guard let externalTexture = link.objects?.object(externalTextureIdentifier) else {
             return false
         }
         return bindGroup.updateExternalTextures(externalTexture)

@@ -49,12 +49,12 @@ namespace WebKit {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RemoteGPUModel);
 
-Ref<RemoteGPUModel> RemoteGPUModel::create(GPUConnectionToWebProcess& gpuConnectionToWebProcess, RemoteRenderingBackend& renderingBackend, IPC::SwiftReceiverOwner& owner, WebGPUIdentifier identifier)
+Ref<RemoteGPUModel> RemoteGPUModel::create(GPUConnectionToWebProcess& gpuConnectionToWebProcess, RemoteRenderingBackend& renderingBackend, IPC::SwiftReceiverOwner& owner, RemoteGPUIdentifier identifier)
 {
     return adoptRef(*new RemoteGPUModel(gpuConnectionToWebProcess, renderingBackend, owner, identifier));
 }
 
-RemoteGPUModel::RemoteGPUModel(GPUConnectionToWebProcess& gpuConnectionToWebProcess, RemoteRenderingBackend& renderingBackend, IPC::SwiftReceiverOwner& owner, WebGPUIdentifier identifier)
+RemoteGPUModel::RemoteGPUModel(GPUConnectionToWebProcess& gpuConnectionToWebProcess, RemoteRenderingBackend& renderingBackend, IPC::SwiftReceiverOwner& owner, RemoteGPUIdentifier identifier)
     : m_gpuConnectionToWebProcess(gpuConnectionToWebProcess)
     , m_renderingBackend(renderingBackend)
     , m_owner(owner)

@@ -72,14 +72,14 @@ final class RemoteCommandEncoder {
         link.objects
     }
 
-    func beginRenderPass(descriptor: IPCTypes.RenderPassDescriptor, identifier: IPCTypes.WebGPUIdentifier) throws(InvalidMessage) {
+    func beginRenderPass(descriptor: IPCTypes.RenderPassDescriptor, identifier: IPCTypes.WebGPURenderPassEncoderIdentifier) throws(InvalidMessage) {
         guard let objects, let passLink = link.child(identifier) else {
             return
         }
         RemoteRenderPassEncoder.add(encoder.beginRenderPass(try GPURenderPassDescriptor(descriptor, objects)), passLink)
     }
 
-    func beginComputePass(descriptor: IPCTypes.ComputePassDescriptor?, identifier: IPCTypes.WebGPUIdentifier) {
+    func beginComputePass(descriptor: IPCTypes.ComputePassDescriptor?, identifier: IPCTypes.WebGPUComputePassEncoderIdentifier) {
         guard let objects, let passLink = link.child(identifier) else {
             return
         }
@@ -89,15 +89,15 @@ final class RemoteCommandEncoder {
     }
 
     func copyBufferToBuffer(
-        source: IPCTypes.WebGPUIdentifier,
+        source: IPCTypes.WebGPUBufferIdentifier,
         sourceOffset: UInt64,
-        destination: IPCTypes.WebGPUIdentifier,
+        destination: IPCTypes.WebGPUBufferIdentifier,
         destinationOffset: UInt64,
         size: UInt64
     ) {
-        let sourceBuffer = objects?.object(source, as: BufferReference.self)
+        let sourceBuffer = objects?.object(source)
         assert(sourceBuffer != nil)
-        let destinationBuffer = objects?.object(destination, as: BufferReference.self)
+        let destinationBuffer = objects?.object(destination)
         assert(destinationBuffer != nil)
         guard let sourceBuffer, let destinationBuffer else {
             return
@@ -110,9 +110,9 @@ final class RemoteCommandEncoder {
         destination: IPCTypes.ImageCopyTexture,
         copySize: IPCTypes.Extent3D
     ) {
-        let sourceBuffer = objects?.object(source.buffer, as: BufferReference.self)
+        let sourceBuffer = objects?.object(source.buffer)
         assert(sourceBuffer != nil)
-        let destinationTexture = objects?.object(destination.texture, as: TextureReference.self)
+        let destinationTexture = objects?.object(destination.texture)
         assert(destinationTexture != nil)
         guard let sourceBuffer, let destinationTexture else {
             return
@@ -125,9 +125,9 @@ final class RemoteCommandEncoder {
         destination: IPCTypes.ImageCopyBuffer,
         copySize: IPCTypes.Extent3D
     ) {
-        let sourceTexture = objects?.object(source.texture, as: TextureReference.self)
+        let sourceTexture = objects?.object(source.texture)
         assert(sourceTexture != nil)
-        let destinationBuffer = objects?.object(destination.buffer, as: BufferReference.self)
+        let destinationBuffer = objects?.object(destination.buffer)
         assert(destinationBuffer != nil)
         guard let sourceTexture, let destinationBuffer else {
             return
@@ -140,9 +140,9 @@ final class RemoteCommandEncoder {
         destination: IPCTypes.ImageCopyTexture,
         copySize: IPCTypes.Extent3D
     ) {
-        let sourceTexture = objects?.object(source.texture, as: TextureReference.self)
+        let sourceTexture = objects?.object(source.texture)
         assert(sourceTexture != nil)
-        let destinationTexture = objects?.object(destination.texture, as: TextureReference.self)
+        let destinationTexture = objects?.object(destination.texture)
         assert(destinationTexture != nil)
         guard let sourceTexture, let destinationTexture else {
             return
@@ -150,8 +150,8 @@ final class RemoteCommandEncoder {
         encoder.copyTextureToTexture(sourceTexture, TextureCopyLocation(source), destinationTexture, TextureCopyLocation(destination), WebGPU.Extent3D(copySize))
     }
 
-    func clearBuffer(buffer: IPCTypes.WebGPUIdentifier, offset: UInt64, size: UInt64?) {
-        let clearedBuffer = objects?.object(buffer, as: BufferReference.self)
+    func clearBuffer(buffer: IPCTypes.WebGPUBufferIdentifier, offset: UInt64, size: UInt64?) {
+        let clearedBuffer = objects?.object(buffer)
         assert(clearedBuffer != nil)
         guard let clearedBuffer else {
             return
@@ -175,8 +175,8 @@ final class RemoteCommandEncoder {
         encoder.insertDebugMarker(markerLabel)
     }
 
-    func writeTimestamp(identifier: IPCTypes.WebGPUIdentifier, queryIndex: UInt32) {
-        let querySet = objects?.object(identifier, as: QuerySetReference.self)
+    func writeTimestamp(identifier: IPCTypes.WebGPUQuerySetIdentifier, queryIndex: UInt32) {
+        let querySet = objects?.object(identifier)
         assert(querySet != nil)
         guard let querySet else {
             return
@@ -185,15 +185,15 @@ final class RemoteCommandEncoder {
     }
 
     func resolveQuerySet(
-        identifier: IPCTypes.WebGPUIdentifier,
+        identifier: IPCTypes.WebGPUQuerySetIdentifier,
         firstQuery: UInt32,
         queryCount: UInt32,
-        destination: IPCTypes.WebGPUIdentifier,
+        destination: IPCTypes.WebGPUBufferIdentifier,
         destinationOffset: UInt64
     ) {
-        let querySet = objects?.object(identifier, as: QuerySetReference.self)
+        let querySet = objects?.object(identifier)
         assert(querySet != nil)
-        let destinationBuffer = objects?.object(destination, as: BufferReference.self)
+        let destinationBuffer = objects?.object(destination)
         assert(destinationBuffer != nil)
         guard let querySet, let destinationBuffer else {
             return
@@ -201,7 +201,7 @@ final class RemoteCommandEncoder {
         encoder.resolveQuerySet(querySet, firstQuery, queryCount, destinationBuffer, destinationOffset)
     }
 
-    func finish(descriptor: IPCTypes.CommandBufferDescriptor, identifier: IPCTypes.WebGPUIdentifier) {
+    func finish(descriptor: IPCTypes.CommandBufferDescriptor, identifier: IPCTypes.WebGPUCommandBufferIdentifier) {
         guard let commandBufferLink = link.child(identifier) else {
             return
         }
@@ -214,14 +214,19 @@ final class RemoteCommandEncoder {
 }
 
 extension GPURenderPassAttachmentView {
-    // The texture view with that identifier, or else the texture, as ConvertFromBackingContext looked them up.
-    fileprivate init?(_ identifier: IPCTypes.WebGPUIdentifier, _ objects: WebGPUImplTable) {
-        if let view = objects.object(identifier, as: TextureViewReference.self) {
+    // The texture view or the texture that the identifier names, as its type says. nil if there isn't one.
+    fileprivate init?(_ identifier: IPCTypes.WebGPURenderPassAttachmentViewIdentifier, _ objects: WebGPUImplTable) {
+        switch identifier {
+        case .webGPUTextureViewIdentifier(let identifier):
+            guard let view = objects.object(identifier) else {
+                return nil
+            }
             self = .textureView(view)
-        } else if let texture = objects.object(identifier, as: TextureReference.self) {
+        case .webGPUTextureIdentifier(let identifier):
+            guard let texture = objects.object(identifier) else {
+                return nil
+            }
             self = .texture(texture)
-        } else {
-            return nil
         }
     }
 }
@@ -230,7 +235,7 @@ extension GPUPassTimestampWrites {
     // nil if the query set doesn't exist, which leaves the pass without timestamp writes, as ConvertFromBackingContext
     // did.
     fileprivate init?(_ timestampWrites: IPCTypes.RenderPassTimestampWrites, _ objects: WebGPUImplTable) {
-        guard let querySet = objects.object(timestampWrites.querySet, as: QuerySetReference.self) else {
+        guard let querySet = objects.object(timestampWrites.querySet) else {
             return nil
         }
         self.init(querySet: querySet)
@@ -280,7 +285,7 @@ extension GPURenderPassDescriptor {
         }
 
         if let occlusionQuerySet = descriptor.occlusionQuerySet {
-            self.occlusionQuerySet = try messageChecked(objects.object(occlusionQuerySet, as: QuerySetReference.self))
+            self.occlusionQuerySet = try messageChecked(objects.object(occlusionQuerySet))
         }
         timestampWrites = descriptor.timestampWrites.flatMap { GPUPassTimestampWrites($0, objects) }
         maxDrawCount = descriptor.maxDrawCount

@@ -101,7 +101,7 @@ final class RemoteCompositorIntegration {
         destinationColorSpace: IPCTypes.ColorSpace,
         alphaMode: IPCTypes.AlphaPremultiplication,
         textureFormat: IPCTypes.TextureFormat,
-        deviceIdentifier: IPCTypes.WebGPUIdentifier,
+        deviceIdentifier: IPCTypes.WebGPUDeviceIdentifier,
         reply: consuming RemoteCompositorIntegrationRecreateRenderBuffersReply
     ) throws(InvalidMessage) {
         try messageCheck {

@@ -75,8 +75,8 @@ final class RemoteComputePassEncoder {
         link.remove()
     }
 
-    func setPipeline(identifier: IPCTypes.WebGPUIdentifier) {
-        let pipeline = objects?.object(identifier, as: ComputePipelineReference.self)
+    func setPipeline(identifier: IPCTypes.WebGPUComputePipelineIdentifier) {
+        let pipeline = objects?.object(identifier)
         guard let pipeline else {
             return
         }
@@ -87,8 +87,8 @@ final class RemoteComputePassEncoder {
         impl.dispatch(workgroupCountX, workgroupCountY, workgroupCountZ)
     }
 
-    func dispatchIndirect(indirectBuffer: IPCTypes.WebGPUIdentifier, indirectOffset: UInt64) {
-        let buffer = objects?.object(indirectBuffer, as: BufferReference.self)
+    func dispatchIndirect(indirectBuffer: IPCTypes.WebGPUBufferIdentifier, indirectOffset: UInt64) {
+        let buffer = objects?.object(indirectBuffer)
         guard let buffer else {
             return
         }
@@ -101,14 +101,14 @@ final class RemoteComputePassEncoder {
 
     func setBindGroup(
         index: UInt32,
-        identifier: IPCTypes.WebGPUIdentifier?,
+        identifier: IPCTypes.WebGPUBindGroupIdentifier?,
         dynamicOffsets: [UInt32]?
     ) {
         guard let identifier else {
             impl.setBindGroup(index, nil, dynamicOffsets: dynamicOffsets)
             return
         }
-        let group = objects?.object(identifier, as: BindGroupReference.self)
+        let group = objects?.object(identifier)
         guard let group else {
             return
         }

@@ -75,44 +75,64 @@ where Target.RawValue: FixedWidthInteger, Source.RawValue: FixedWidthInteger {
     return target
 }
 
-// The registry of the WebGPU objects of a RemoteGPU, by identifier: each object's reference, its receiver, and the
+// The kinds of WebGPU object. Each kind has its own identifiers, so an identifier is only unique among the objects of its
+// kind: a buffer and a texture can have the same one.
+enum WebGPUObjectKind: CaseIterable {
+    case adapter
+    case bindGroup
+    case bindGroupLayout
+    case buffer
+    case commandBuffer
+    case commandEncoder
+    case compositorIntegration
+    case computePassEncoder
+    case computePipeline
+    case device
+    case externalTexture
+    case pipelineLayout
+    case presentationContext
+    case querySet
+    case queue
+    case renderBundle
+    case renderBundleEncoder
+    case renderPassEncoder
+    case renderPipeline
+    case sampler
+    case shaderModule
+    case texture
+    case textureView
+    case xrBinding
+    case xrProjectionLayer
+    case xrSubImage
+    case xrView
+}
+
+// The registry of the WebGPU objects of a RemoteGPU, by kind and identifier: each object's reference, its receiver, and the
 // registration that keeps its messages coming on the RemoteGPU owner's stream connection, which the receiver removes when
 // the web process destructs the object. It has the RemoteGPU's instance, which makes the adapters and canvas contexts, and
 // its rendering backend, whose image buffers the canvases draw to and read. Used only on the RemoteGPU's work queue. The
 // RemoteGPU owns the registry (RemoteGPU.swift), and empties and releases it when it stops.
 final class WebGPUImplTable {
+    typealias Kind = WebGPUObjectKind
+
+    // What names an entry: the kind of the object, and its identifier among those of its kind.
+    private struct EntryKey: Hashable {
+        let kind: Kind
+        let identifier: UInt64
+    }
+
     private final class Entry {
         let object: AnyObject
         let receiver: AnyObject
         let registration: IPC.SwiftStreamReceiverRegistration?
-        let kind: Kind?
+        let kind: Kind
 
-        init(_ object: AnyObject, _ receiver: AnyObject, _ registration: IPC.SwiftStreamReceiverRegistration?, _ kind: Kind?) {
+        init(_ object: AnyObject, _ receiver: AnyObject, _ registration: IPC.SwiftStreamReceiverRegistration?, _ kind: Kind) {
             self.object = object
             self.receiver = receiver
             self.registration = registration
             self.kind = kind
         }
-    }
-
-    // The kinds of object that messages name, which the stores look up by identifier as their own types.
-    private enum Kind {
-        case bindGroup
-        case bindGroupLayout
-        case buffer
-        case commandBuffer
-        case computePipeline
-        case device
-        case externalTexture
-        case pipelineLayout
-        case querySet
-        case renderBundle
-        case renderPipeline
-        case sampler
-        case shaderModule
-        case texture
-        case textureView
-        case xrProjectionLayer
     }
 
     private struct Stores {
@@ -168,6 +188,9 @@ final class WebGPUImplTable {
                 return textureViews.remove(identifier)
             case .xrProjectionLayer:
                 return xrProjectionLayers.remove(identifier)
+            case .adapter, .commandEncoder, .compositorIntegration, .computePassEncoder, .presentationContext, .queue,
+                .renderBundleEncoder, .renderPassEncoder, .xrBinding, .xrSubImage, .xrView:
+                return nil
             }
         }
     }
@@ -176,7 +199,7 @@ final class WebGPUImplTable {
     let renderingBackend: WebKit.RemoteRenderingBackend
     let videoFrameSources: GPUVideoFrameSources
     private let instance: InstanceReference
-    private var entries: [UInt64: Entry] = [:]
+    private var entries: [EntryKey: Entry] = [:]
     private var stores = Stores()
     // Every device made: work in flight can keep a device alive after its entry is removed.
     private var devices: [DeviceWeakReference] = []
@@ -193,8 +216,8 @@ final class WebGPUImplTable {
         self.instance = instance
     }
 
-    func remove(_ identifier: UInt64) {
-        guard let entry = entries.removeValue(forKey: identifier), let kind = entry.kind else {
+    func remove(_ kind: Kind, _ identifier: UInt64) {
+        guard entries.removeValue(forKey: EntryKey(kind: kind, identifier: identifier)) != nil else {
             return
         }
         _ = stores.remove(identifier, kind)
@@ -202,7 +225,7 @@ final class WebGPUImplTable {
 
     func removeAll() {
         // What's removed is released after the registry is empty.
-        var removedEntries: [UInt64: Entry] = [:]
+        var removedEntries: [EntryKey: Entry] = [:]
         var removedStores = Stores()
         swap(&entries, &removedEntries)
         swap(&stores, &removedStores)
@@ -225,7 +248,7 @@ final class WebGPUImplTable {
         else {
             return nil
         }
-        RemoteAdapter.add(adapter, WebGPURegistryLink(self, identifier))
+        RemoteAdapter.add(adapter, WebGPURegistryLink(self, .adapter, identifier))
         let subgroupSizes = adapter.subgroupSizes
         return IPCTypes.RemoteGPURequestAdapterResponse(
             name: adapter.name,
@@ -239,39 +262,42 @@ final class WebGPUImplTable {
 
     // Makes the receivers of a device that an adapter made, and of its queue.
     func addDevice(_ device: DeviceReference, _ identifier: UInt64, _ queueIdentifier: UInt64) {
-        guard !hasEntry(identifier) else {
+        guard !hasEntry(.device, identifier) else {
             return
         }
         devices.append(device.weakReference)
-        let receiver = RemoteDevice(device, link: WebGPURegistryLink(self, identifier))
+        let receiver = RemoteDevice(device, link: WebGPURegistryLink(self, .device, identifier))
         add(
             identifier,
             device,
             receiver: receiver,
             registration: IPC.registerSwiftStreamReceiver(owner, receiver.getMessageReceiver(), .RemoteDevice, identifier)
         )
-        RemoteQueue.add(device.queue, WebGPURegistryLink(self, queueIdentifier))
+        RemoteQueue.add(device.queue, WebGPURegistryLink(self, .queue, queueIdentifier))
     }
 
     // Makes the receiver of a compositor integration, whose canvas context comes later (addPresentationContext()).
     func addCompositorIntegration(_ identifier: UInt64) {
-        RemoteCompositorIntegration.add(WebGPURegistryLink(self, identifier))
+        RemoteCompositorIntegration.add(WebGPURegistryLink(self, .compositorIntegration, identifier))
     }
 
     // Makes a canvas context, and its receiver, for the compositor integration that shows it. False if there's no
     // compositor integration with that identifier.
     func addPresentationContext(_ identifier: UInt64, _ compositorIntegrationIdentifier: UInt64) -> Bool {
-        guard let compositorIntegration = entries[compositorIntegrationIdentifier]?.receiver as? RemoteCompositorIntegration else {
+        guard
+            let compositorIntegration = entries[EntryKey(kind: .compositorIntegration, identifier: compositorIntegrationIdentifier)]?.receiver
+                as? RemoteCompositorIntegration
+        else {
             return false
         }
         let presentationContext = instance.createPresentationContext()
-        RemotePresentationContext.add(presentationContext, WebGPURegistryLink(self, identifier))
+        RemotePresentationContext.add(presentationContext, WebGPURegistryLink(self, .presentationContext, identifier))
         compositorIntegration.setCanvas(WebGPUCompositorCanvas(presentationContext))
         return true
     }
 
-    func hasEntry(_ identifier: UInt64) -> Bool {
-        entries[identifier] != nil
+    func hasEntry(_ kind: Kind, _ identifier: UInt64) -> Bool {
+        entries[EntryKey(kind: kind, identifier: identifier)] != nil
     }
 
     func hasDevice(_ identifier: UInt64) -> Bool {
@@ -286,39 +312,46 @@ final class WebGPUImplTable {
         devices = []
     }
 
-    // Whether there's an object with that identifier, and whether it's valid, as WebGPUIntegration::isValid() says for
-    // its shell.
+    // Whether there's an object of any kind with that identifier, and whether every one that there is, is valid, as
+    // WebGPU::ObjectHeap::objectExistsAndValid() says.
     func objectState(_ identifier: UInt64) -> (exists: Bool, valid: Bool) {
-        guard let object = entries[identifier]?.object else {
-            return (false, false)
+        var exists = false
+        var everyObjectIsValid = true
+        for kind in Kind.allCases {
+            guard let object = entries[EntryKey(kind: kind, identifier: identifier)]?.object else {
+                continue
+            }
+            exists = true
+            // The WebXR objects and the compositor integrations are never invalid, as when C++ received their messages.
+            if let reference = object as? any GPUObjectReference, !reference.isValid {
+                everyObjectIsValid = false
+            }
         }
-        // The WebXR objects are never invalid, as when C++ received their messages.
-        guard let reference = object as? any GPUObjectReference else {
-            return (true, true)
-        }
-        return (true, reference.isValid)
+        return (exists, exists && everyObjectIsValid)
     }
 
     // Adds an object that Swift owns, with its receiver and the registration that keeps the receiver's messages coming,
-    // unless the identifier is in use. A kind of object that messages name goes in its store too. Callers check first
-    // (WebGPURegistryLink.objectsForNewEntry): dropping a registration can stop the messages of the entry that stays.
+    // unless the identifier is in use by an object of its kind. A kind of object that messages name goes in its store too.
+    // Callers check first (WebGPURegistryLink.objectsForNewEntry): dropping a registration can stop the messages of the
+    // entry that stays.
     @discardableResult
     private func add(_ identifier: UInt64, _ entry: Entry) -> Bool {
-        guard entries[identifier] == nil else {
-            assertionFailure("WebGPU object identifier \(identifier) is in use")
+        let key = EntryKey(kind: entry.kind, identifier: identifier)
+        guard entries[key] == nil else {
+            assertionFailure("WebGPU \(entry.kind) identifier \(identifier) is in use")
             return false
         }
-        entries[identifier] = entry
+        entries[key] = entry
         return true
     }
 
     func add(_ identifier: UInt64, _ compositorIntegration: RemoteCompositorIntegration, registration: IPC.SwiftStreamReceiverRegistration?)
     {
-        add(identifier, Entry(compositorIntegration, compositorIntegration, registration, nil))
+        add(identifier, Entry(compositorIntegration, compositorIntegration, registration, .compositorIntegration))
     }
 
     func add(_ identifier: UInt64, _ object: AdapterReference, receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .adapter))
     }
 
     func add(_ identifier: UInt64, _ object: BindGroupReference, receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?) {
@@ -361,7 +394,7 @@ final class WebGPUImplTable {
         receiver: AnyObject,
         registration: IPC.SwiftStreamReceiverRegistration?
     ) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .commandEncoder))
     }
 
     func add(
@@ -370,7 +403,7 @@ final class WebGPUImplTable {
         receiver: AnyObject,
         registration: IPC.SwiftStreamReceiverRegistration?
     ) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .computePassEncoder))
     }
 
     func add(
@@ -418,7 +451,7 @@ final class WebGPUImplTable {
         receiver: AnyObject,
         registration: IPC.SwiftStreamReceiverRegistration?
     ) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .presentationContext))
     }
 
     func add(_ identifier: UInt64, _ object: QuerySetReference, receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?) {
@@ -428,7 +461,7 @@ final class WebGPUImplTable {
     }
 
     func add(_ identifier: UInt64, _ object: QueueReference, receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .queue))
     }
 
     func add(_ identifier: UInt64, _ object: RenderBundleReference, receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?)
@@ -444,7 +477,7 @@ final class WebGPUImplTable {
         receiver: AnyObject,
         registration: IPC.SwiftStreamReceiverRegistration?
     ) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .renderBundleEncoder))
     }
 
     func add(
@@ -453,7 +486,7 @@ final class WebGPUImplTable {
         receiver: AnyObject,
         registration: IPC.SwiftStreamReceiverRegistration?
     ) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .renderPassEncoder))
     }
 
     func add(
@@ -494,7 +527,7 @@ final class WebGPUImplTable {
     }
 
     func add(_ identifier: UInt64, _ object: XRBindingReference, receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .xrBinding))
     }
 
     func add(
@@ -509,76 +542,76 @@ final class WebGPUImplTable {
     }
 
     func add(_ identifier: UInt64, _ object: XRSubImageReference, receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?) {
-        add(identifier, Entry(object, receiver, registration, nil))
+        add(identifier, Entry(object, receiver, registration, .xrSubImage))
     }
 
     // A WebXR view has no object of its own, so its receiver is its entry's object too.
     func add(_ identifier: UInt64, view receiver: AnyObject, registration: IPC.SwiftStreamReceiverRegistration?) {
-        add(identifier, Entry(receiver, receiver, registration, nil))
+        add(identifier, Entry(receiver, receiver, registration, .xrView))
     }
 
-    // The object with that identifier, if there is one of that type.
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: BindGroupReference.Type) -> BindGroupReference? {
+    // The object with that identifier, if there is one: identifiers are of one kind of object.
+    func object(_ identifier: IPCTypes.WebGPUBindGroupIdentifier) -> BindGroupReference? {
         stores.bindGroups.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: BindGroupLayoutReference.Type) -> BindGroupLayoutReference? {
+    func object(_ identifier: IPCTypes.WebGPUBindGroupLayoutIdentifier) -> BindGroupLayoutReference? {
         stores.bindGroupLayouts.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: BufferReference.Type) -> BufferReference? {
+    func object(_ identifier: IPCTypes.WebGPUBufferIdentifier) -> BufferReference? {
         stores.buffers.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: CommandBufferReference.Type) -> CommandBufferReference? {
+    func object(_ identifier: IPCTypes.WebGPUCommandBufferIdentifier) -> CommandBufferReference? {
         stores.commandBuffers.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: ComputePipelineReference.Type) -> ComputePipelineReference? {
+    func object(_ identifier: IPCTypes.WebGPUComputePipelineIdentifier) -> ComputePipelineReference? {
         stores.computePipelines.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: DeviceReference.Type) -> DeviceReference? {
+    func object(_ identifier: IPCTypes.WebGPUDeviceIdentifier) -> DeviceReference? {
         stores.devices.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: ExternalTextureReference.Type) -> ExternalTextureReference? {
+    func object(_ identifier: IPCTypes.WebGPUExternalTextureIdentifier) -> ExternalTextureReference? {
         stores.externalTextures.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: PipelineLayoutReference.Type) -> PipelineLayoutReference? {
+    func object(_ identifier: IPCTypes.WebGPUPipelineLayoutIdentifier) -> PipelineLayoutReference? {
         stores.pipelineLayouts.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: QuerySetReference.Type) -> QuerySetReference? {
+    func object(_ identifier: IPCTypes.WebGPUQuerySetIdentifier) -> QuerySetReference? {
         stores.querySets.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: RenderBundleReference.Type) -> RenderBundleReference? {
+    func object(_ identifier: IPCTypes.WebGPURenderBundleIdentifier) -> RenderBundleReference? {
         stores.renderBundles.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: RenderPipelineReference.Type) -> RenderPipelineReference? {
+    func object(_ identifier: IPCTypes.WebGPURenderPipelineIdentifier) -> RenderPipelineReference? {
         stores.renderPipelines.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: SamplerReference.Type) -> SamplerReference? {
+    func object(_ identifier: IPCTypes.WebGPUSamplerIdentifier) -> SamplerReference? {
         stores.samplers.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: ShaderModuleReference.Type) -> ShaderModuleReference? {
+    func object(_ identifier: IPCTypes.WebGPUShaderModuleIdentifier) -> ShaderModuleReference? {
         stores.shaderModules.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: TextureReference.Type) -> TextureReference? {
+    func object(_ identifier: IPCTypes.WebGPUTextureIdentifier) -> TextureReference? {
         stores.textures.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: TextureViewReference.Type) -> TextureViewReference? {
+    func object(_ identifier: IPCTypes.WebGPUTextureViewIdentifier) -> TextureViewReference? {
         stores.textureViews.object(identifier.rawValue)
     }
 
-    func object(_ identifier: IPCTypes.WebGPUIdentifier, as: XRProjectionLayerReference.Type) -> XRProjectionLayerReference? {
+    func object(_ identifier: IPCTypes.WebGPUXRProjectionLayerIdentifier) -> XRProjectionLayerReference? {
         stores.xrProjectionLayers.object(identifier.rawValue)
     }
 }
@@ -784,26 +817,112 @@ func cvBuffer<PixelBuffer: AnyObject>(_ pixelBuffer: PixelBuffer) -> CVBuffer {
 // gone by then, registers nothing.
 struct WebGPURegistryLink {
     let objects: WebGPUImplTable?
+    let kind: WebGPUObjectKind
     let identifier: UInt64
 
-    init(_ objects: WebGPUImplTable, _ identifier: UInt64) {
+    init(_ objects: WebGPUImplTable, _ kind: WebGPUObjectKind, _ identifier: UInt64) {
         self.objects = objects
+        self.kind = kind
         self.identifier = identifier
     }
 
-    // The registry, if it has no entry with the link's identifier. An object made for an identifier in use is dropped and
-    // the entry kept, as WebGPU::ObjectHeap::addObject() kept it.
+    // The registry, if it has no entry of the link's kind with the link's identifier. An object made for an identifier in
+    // use is dropped and the entry kept, as WebGPU::ObjectHeap::addObject() kept it.
     var objectsForNewEntry: WebGPUImplTable? {
-        objects.flatMap { $0.hasEntry(identifier) ? nil : $0 }
+        objects.flatMap { $0.hasEntry(kind, identifier) ? nil : $0 }
     }
 
-    // A link for a child of the receiver's object, in the same registry.
-    func child(_ identifier: IPCTypes.WebGPUIdentifier) -> WebGPURegistryLink? {
-        objects.map { WebGPURegistryLink($0, identifier.rawValue) }
+    // A link for a child of the receiver's object, in the same registry, of the kind its identifier's type says.
+    private func child(_ kind: WebGPUObjectKind, _ identifier: UInt64) -> WebGPURegistryLink? {
+        objects.map { WebGPURegistryLink($0, kind, identifier) }
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUBindGroupIdentifier) -> WebGPURegistryLink? {
+        child(.bindGroup, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUBindGroupLayoutIdentifier) -> WebGPURegistryLink? {
+        child(.bindGroupLayout, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUBufferIdentifier) -> WebGPURegistryLink? {
+        child(.buffer, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUCommandBufferIdentifier) -> WebGPURegistryLink? {
+        child(.commandBuffer, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUCommandEncoderIdentifier) -> WebGPURegistryLink? {
+        child(.commandEncoder, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUComputePassEncoderIdentifier) -> WebGPURegistryLink? {
+        child(.computePassEncoder, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUComputePipelineIdentifier) -> WebGPURegistryLink? {
+        child(.computePipeline, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUExternalTextureIdentifier) -> WebGPURegistryLink? {
+        child(.externalTexture, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUPipelineLayoutIdentifier) -> WebGPURegistryLink? {
+        child(.pipelineLayout, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUQuerySetIdentifier) -> WebGPURegistryLink? {
+        child(.querySet, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPURenderBundleIdentifier) -> WebGPURegistryLink? {
+        child(.renderBundle, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPURenderBundleEncoderIdentifier) -> WebGPURegistryLink? {
+        child(.renderBundleEncoder, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPURenderPassEncoderIdentifier) -> WebGPURegistryLink? {
+        child(.renderPassEncoder, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPURenderPipelineIdentifier) -> WebGPURegistryLink? {
+        child(.renderPipeline, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUSamplerIdentifier) -> WebGPURegistryLink? {
+        child(.sampler, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUShaderModuleIdentifier) -> WebGPURegistryLink? {
+        child(.shaderModule, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUTextureIdentifier) -> WebGPURegistryLink? {
+        child(.texture, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUTextureViewIdentifier) -> WebGPURegistryLink? {
+        child(.textureView, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUXRBindingIdentifier) -> WebGPURegistryLink? {
+        child(.xrBinding, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUXRProjectionLayerIdentifier) -> WebGPURegistryLink? {
+        child(.xrProjectionLayer, identifier.rawValue)
+    }
+
+    func child(_ identifier: IPCTypes.WebGPUXRSubImageIdentifier) -> WebGPURegistryLink? {
+        child(.xrSubImage, identifier.rawValue)
     }
 
     func remove() {
-        objects?.remove(identifier)
+        objects?.remove(kind, identifier)
     }
 
     func sharedPreferencesForWebProcess() -> WebKit.OptionalSharedPreferencesForWebProcess {

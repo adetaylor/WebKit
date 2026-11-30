@@ -904,7 +904,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @cxx
     @implementation
     @MainActor
-    func releaseGPU(_ identifier: WebKit.WebGPUIdentifier) {
+    func releaseGPU(_ identifier: WebKit.RemoteGPUIdentifier) {
         let owner = state.gpuOwners.removeValue(forKey: identifier.toUInt64())
         assert(owner != nil, "The GPU has not been added")
         owner?.stopListeningForIPC()

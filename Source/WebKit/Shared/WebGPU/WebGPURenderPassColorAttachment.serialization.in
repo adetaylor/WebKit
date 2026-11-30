@@ -21,10 +21,12 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #if ENABLE(GPU_PROCESS)
+[Swift] using WebKit::WebGPURenderPassAttachmentViewIdentifier = Variant<WebKit::WebGPUTextureViewIdentifier, WebKit::WebGPUTextureIdentifier>;
+
 [AdditionalEncoder=StreamConnectionEncoder, Swift] struct WebKit::WebGPU::RenderPassColorAttachment {
-    Variant<WebKit::WebGPUTextureViewIdentifier, WebKit::WebGPUTextureIdentifier> view
+    WebKit::WebGPURenderPassAttachmentViewIdentifier view
     std::optional<uint32_t> depthSlice
-    std::optional<Variant<WebKit::WebGPUTextureViewIdentifier, WebKit::WebGPUTextureIdentifier>> resolveTarget
+    std::optional<WebKit::WebGPURenderPassAttachmentViewIdentifier> resolveTarget
 
     std::optional<::WebGPU::Color> clearValue
     ::WebGPU::LoadOp loadOp

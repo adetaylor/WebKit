@@ -423,8 +423,8 @@ private:
     SWIFT_MAIN_ACTOR void releaseGPU(RemoteGPUIdentifier);
 #else
     // No WebGPU on this port: the messages exist on every port, and CreateGPU only validates its arguments.
-    void createGPU(WebGPUIdentifier, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-    void releaseGPU(WebGPUIdentifier) { }
+    void createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
+    void releaseGPU(RemoteGPUIdentifier) { }
 #endif
 
     void setNowPlayingInfoForPage(WebCore::NowPlayingInfo&&, std::optional<WebCore::PageIdentifier>);

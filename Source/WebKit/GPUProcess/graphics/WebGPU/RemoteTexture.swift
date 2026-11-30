@@ -62,7 +62,7 @@ final class RemoteTexture {
         link.sharedPreferencesForWebProcess()
     }
 
-    func createView(descriptor: IPCTypes.TextureViewDescriptor?, identifier: IPCTypes.WebGPUIdentifier) {
+    func createView(descriptor: IPCTypes.TextureViewDescriptor?, identifier: IPCTypes.WebGPUTextureViewIdentifier) {
         guard let viewLink = link.child(identifier) else {
             return
         }

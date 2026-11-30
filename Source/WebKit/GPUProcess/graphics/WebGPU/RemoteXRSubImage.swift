@@ -66,15 +66,15 @@ final class RemoteXRSubImage {
         link.remove()
     }
 
-    func getColorTexture(identifier: IPCTypes.WebGPUIdentifier) {
+    func getColorTexture(identifier: IPCTypes.WebGPUTextureIdentifier) {
         addTexture(subImage.colorTexture, identifier)
     }
 
-    func getDepthTexture(identifier: IPCTypes.WebGPUIdentifier) {
+    func getDepthTexture(identifier: IPCTypes.WebGPUTextureIdentifier) {
         addTexture(subImage.depthStencilTexture, identifier)
     }
 
-    private func addTexture(_ texture: TextureReference?, _ identifier: IPCTypes.WebGPUIdentifier) {
+    private func addTexture(_ texture: TextureReference?, _ identifier: IPCTypes.WebGPUTextureIdentifier) {
         guard let textureLink = link.child(identifier) else {
             return
         }

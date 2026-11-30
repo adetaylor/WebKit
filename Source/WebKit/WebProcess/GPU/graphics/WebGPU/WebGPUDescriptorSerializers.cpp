@@ -250,7 +250,7 @@ std::optional<ProgrammableStage> serialize(const ::WebGPU::ProgrammableStage& pr
 {
     auto module = identifier(protect(programmableStage.module).get());
     auto constants = WTF::map(programmableStage.constants, [](auto& constant) {
-        return makeKeyValuePair(constant.key, constant.value);
+        return PipelineConstant { constant.key, constant.value };
     });
     return { { module, programmableStage.entryPoint, WTF::move(constants) } };
 }
@@ -357,7 +357,7 @@ std::optional<RenderPipelineDescriptor> serialize(const ::WebGPU::RenderPipeline
 std::optional<ShaderModuleDescriptor> serialize(const ::WebGPU::ShaderModuleDescriptor& shaderModuleDescriptor)
 {
     auto hints = WTF::map(shaderModuleDescriptor.hints, [&](auto& hint) {
-        return makeKeyValuePair(hint.entryPoint, ShaderModuleCompilationHint { identifier(hint.layout.get()) });
+        return ShaderModuleCompilationHintEntry { hint.entryPoint, ShaderModuleCompilationHint { identifier(hint.layout.get()) } };
     });
     return { { { shaderModuleDescriptor.label }, shaderModuleDescriptor.code, WTF::move(hints) } };
 }

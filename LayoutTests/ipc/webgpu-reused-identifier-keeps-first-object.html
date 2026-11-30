@@ -1,6 +1,6 @@
 <!DOCTYPE html><!-- webkit-test-runner [ IPCTestingAPIEnabled=true WebGPUEnabled=true ] -->
 <body>
-<p>This test passes if a WebGPU object created under an identifier that is already in use is dropped, and the object that has the identifier keeps it and keeps receiving its messages.</p>
+<p>This test passes if a WebGPU object created under an identifier that is already in use by an object of its own type is dropped, and the object that has the identifier keeps it and keeps receiving its messages.</p>
 <pre id="log"></pre>
 <script>
 testRunner?.dumpAsText();
@@ -68,30 +68,14 @@ async function run()
     if (!gotAdapter)
         return 'FAIL: no reply to RemoteGPU::RequestAdapter';
 
-    function requestDevice(identifier, queueIdentifier)
-    {
-        let gotDevice = false;
-        iface('RemoteAdapter', adapter).RequestDevice({
-            deviceDescriptor: { label: '', requiredFeatures: [], requiredLimits: [] },
-            identifier,
-            queueIdentifier,
-        }, () => { gotDevice = true; });
-        return gotDevice;
-    }
-
-    // Whether there's an object with the identifier, or null if the stream gave no reply.
-    function exists(identifier)
-    {
-        let result = null;
-        try {
-            remoteGPU.IsValid({ identifier }, (reply) => { result = reply.exists; });
-        } catch {
-        }
-        return result;
-    }
-
     const device = freshId();
-    if (!requestDevice(device, freshId()))
+    let gotDevice = false;
+    iface('RemoteAdapter', adapter).RequestDevice({
+        deviceDescriptor: { label: '', requiredFeatures: [], requiredLimits: [] },
+        identifier: device,
+        queueIdentifier: freshId(),
+    }, () => { gotDevice = true; });
+    if (!gotDevice)
         return 'FAIL: no reply to RemoteAdapter::RequestDevice';
     const remoteDevice = iface('RemoteDevice', device);
 
@@ -141,27 +125,6 @@ async function run()
     let failure = await checkFirstBuffer(buffer, 'a buffer made again under its identifier');
     if (failure)
         return failure;
-
-    const otherBuffer = freshId();
-    createBuffer(otherBuffer, 16, MapRead | CopyDst);
-    remoteDevice.CreateCommandEncoder({ descriptor: { optionalValue: alias('WebKit::WebGPU::CommandEncoderDescriptor', { label: '' }) }, identifier: otherBuffer });
-    failure = await checkFirstBuffer(otherBuffer, 'a command encoder made under a buffer\'s identifier');
-    if (failure)
-        return failure;
-
-    // A device whose queue is given the device's identifier keeps it; the queue is dropped.
-    const sharedDevice = freshId();
-    if (!requestDevice(sharedDevice, sharedDevice))
-        return 'FAIL: no reply to RemoteAdapter::RequestDevice with the queue under the device\'s identifier';
-    if (exists(sharedDevice) !== true)
-        return 'FAIL: the device whose queue had its identifier is gone';
-    const bufferOfSharedDevice = freshId();
-    iface('RemoteDevice', sharedDevice).CreateBuffer({
-        descriptor: alias('WebKit::WebGPU::BufferDescriptor', { label: '', size: size64(16), usage: alias('WebCore::WebGPU::BufferUsageFlags', CopyDst), mappedAtCreation: false }),
-        identifier: bufferOfSharedDevice,
-    });
-    if (exists(bufferOfSharedDevice) !== true)
-        return 'FAIL: the device whose queue had its identifier no longer receives its messages';
 
     return 'PASS';
 }
