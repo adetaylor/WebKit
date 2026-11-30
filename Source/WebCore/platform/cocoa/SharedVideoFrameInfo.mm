@@ -69,6 +69,19 @@ SharedVideoFrameInfo SharedVideoFrameInfo::fromCVPixelBuffer(CVPixelBufferRef pi
     return SharedVideoFrameInfo { sharedVideoFrameLayout(pixelBuffer) };
 }
 
+std::optional<SharedVideoFramePlanarFormat> sharedVideoFramePlanarFormat(uint32_t bufferType)
+{
+    auto description = PlanarImageConverter::pixelFormatDescription(bufferType);
+    if (!description)
+        return std::nullopt;
+    return SharedVideoFramePlanarFormat {
+        static_cast<uint8_t>(description->color.sampleSize()),
+        static_cast<uint8_t>(PlanarImageConverter::horizontalChromaFactor(description->subsampling)),
+        static_cast<uint8_t>(PlanarImageConverter::verticalChromaFactor(description->subsampling)),
+        static_cast<uint8_t>(description->alpha ? description->alpha->sampleSize() : 0)
+    };
+}
+
 bool SharedVideoFrameInfo::isReadWriteSupported() const
 {
     return sharedVideoFrameIsReadWriteSupported(layout());

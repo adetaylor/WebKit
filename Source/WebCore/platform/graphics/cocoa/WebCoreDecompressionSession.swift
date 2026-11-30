@@ -253,17 +253,24 @@ func alphaDecoderPixelBufferAttributes(isFullRange: Bool) -> NSDictionary {
     ])
 }
 
-// VideoToolbox fails to convert '420f' into 'x0a8' at some sizes (rdar://192565918), so 8-bit full range is merged on the CPU.
+// The nearest format with alpha that VideoToolbox handles, of the stream's format with alpha: the registered formats and the
+// 10-bit formats with 8-bit alpha are replaced.
 func colorDecoderPixelBufferAttributesWithAlpha(_ description: CMFormatDescription?) -> NSDictionary {
-    if let format = decodedPixelFormat(description) {
-        if format.isFullRange && !format.isTenBit {
-            return pixelBufferAttributesWithFormats([NSNumber(value: format.format)])
-        }
-        if let formatWithAlpha = Optional(fromCxx: WebCore.pixelFormatWithAlpha(format.format)) {
-            return pixelBufferAttributesWithFormats([NSNumber(value: formatWithAlpha)])
-        }
+    if let format = decodedPixelFormat(description),
+        let formatWithAlpha = Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(format.format))
+    {
+        return pixelBufferAttributesWithFormats([NSNumber(value: WebCore.PixelBufferConverter.nearestCVPixelFormat(formatWithAlpha))])
     }
     return pixelBufferAttributesWithFormats(WebCore.createPixelFormatsWithAlphaPlaneArray() as NSArray)
+}
+
+private func hasSameSubsampling(_ format: OSType, _ otherFormat: OSType) -> Bool {
+    guard let description = Optional(fromCxx: WebCore.PlanarImageConverter.pixelFormatDescription(format)),
+        let otherDescription = Optional(fromCxx: WebCore.PlanarImageConverter.pixelFormatDescription(otherFormat))
+    else {
+        return false
+    }
+    return description.subsampling == otherDescription.subsampling
 }
 
 func defaultPixelBufferAttributes() -> NSDictionary {
@@ -723,7 +730,7 @@ final class DecompressionSessionCore: Sendable {
                                 } ?? false
                             if !isSameSource {
                                 q.mergedPixelBufferPool = nil
-                                if !hasAlphaPlane && Optional(fromCxx: WebCore.pixelFormatWithAlpha(colorFormat)) == nil {
+                                if !hasAlphaPlane && Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(colorFormat)) == nil {
                                     mediaLog.error(
                                         "WebM alpha merge: unsupported colour format \(fourCCString(colorFormat), privacy: .public), playing without alpha"
                                     )
@@ -731,9 +738,12 @@ final class DecompressionSessionCore: Sendable {
                                 q.mergedFormatDescription = nil
                                 q.mergedSourceFormatDescription = colorFormatDescription
                             }
-                            if !hasAlphaPlane && q.mergedPixelBufferPool == nil,
-                                let mergedFormat = Optional(fromCxx: WebCore.pixelFormatWithAlpha(colorFormat))
-                            {
+                            var mergedFormat: OSType?
+                            if !hasAlphaPlane, let formatWithAlpha = Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(colorFormat)) {
+                                mergedFormat = WebCore.PixelBufferConverter.nearestCVPixelFormat(formatWithAlpha)
+                            }
+                            let mergeChangesSubsampling = mergedFormat.map { !hasSameSubsampling(colorFormat, $0) } ?? false
+                            if let mergedFormat, !mergeChangesSubsampling, q.mergedPixelBufferPool == nil {
                                 var poolStatus: CVReturn = kCVReturnSuccess
                                 guard
                                     let pool = WebCore.createMergedPixelBufferPool(
@@ -753,6 +763,15 @@ final class DecompressionSessionCore: Sendable {
                             if hasAlphaPlane {
                                 if let colorPixelBuffer, WebCore.copyAlphaIntoAlphaPlane(colorPixelBuffer, alphaPixelBuffer) {
                                     merged = colorPixelBuffer
+                                }
+                            } else if let mergedFormat, mergeChangesSubsampling, let colorPixelBuffer {
+                                let holder = q.mergedPixelBufferConverter ?? MergedPixelBufferConverter()
+                                q.mergedPixelBufferConverter = holder
+                                if let converted = WebCore.copyConvertedPixelBuffer(&holder.converter, colorPixelBuffer, mergedFormat) {
+                                    CVBufferPropagateAttachments(castBuffer(colorPixelBuffer, to: CVBuffer.self), castBuffer(converted, to: CVBuffer.self))
+                                    if WebCore.copyAlphaIntoAlphaPlane(converted, alphaPixelBuffer) {
+                                        merged = converted
+                                    }
                                 }
                             } else if let pool = q.mergedPixelBufferPool {
                                 guard let mergedBuffer = WebCore.createMergedPixelBuffer(colorPixelBuffer, alphaPixelBuffer, pool) else {

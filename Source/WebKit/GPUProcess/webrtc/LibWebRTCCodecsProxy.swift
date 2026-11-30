@@ -144,6 +144,12 @@ private func isValidEncoderConfiguration(_ codecType: WebCore.VideoCodecType, _ 
     return unsafe WebCore.isValidWebRTCEncoderConfiguration(codecType, WTF.StringView(codecString), useLowLatency, scalabilityMode)
 }
 
+private let maximumEncoderDimension: Int32 = 16384
+
+private func isValidEncoderSize(_ size: IPCTypes.IntSize) -> Bool {
+    size.width >= 0 && size.height >= 0 && size.width <= maximumEncoderDimension && size.height <= maximumEncoderDimension
+}
+
 private func isValidEncoderInitialization(codecType: IPCTypes.VideoCodecType, useLowLatency: Bool, width: UInt16, height: UInt16) -> Bool {
     switch codecType {
     case .h264:
@@ -363,6 +369,7 @@ actor LibWebRTCCodecsProxy: GPUConnectionReceiver {
         useLowLatency: Bool,
         useAnnexB: Bool,
         scalabilityMode: IPCTypes.VideoEncoderScalabilityMode,
+        size: IPCTypes.IntSize,
         reply: consuming LibWebRTCCodecsProxyCreateEncoderReply
     ) throws(InvalidMessage) {
         guard encoders[id] == nil else {
@@ -377,7 +384,8 @@ actor LibWebRTCCodecsProxy: GPUConnectionReceiver {
         }
 
         guard areLibWebRTCCodecFrameworksAvailable,
-            isValidEncoderConfiguration(codecType.cxxValue, codecString, useLowLatency, scalabilityMode.cxxValue)
+            isValidEncoderConfiguration(codecType.cxxValue, codecString, useLowLatency, scalabilityMode.cxxValue),
+            isValidEncoderSize(size)
         else {
             reply.send(false)
             return
@@ -409,6 +417,7 @@ actor LibWebRTCCodecsProxy: GPUConnectionReceiver {
                 parameters: parameters,
                 isLowLatencyEnabled: useLowLatency,
                 scalabilityMode: scalabilityMode,
+                size: size,
                 output: output,
                 frameSource: frameSource,
                 pixelBufferConverter: pixelBufferConverter

@@ -244,4 +244,9 @@ RetainPtr<CVPixelBufferRef> PixelBufferConverter::convert(CVPixelBufferRef sourc
     return convertWithVideoToolbox(source, destinationFormat, colorSpace);
 }
 
+CVPixelBufferRef copyConvertedPixelBuffer(PixelBufferConverter& converter, CVPixelBufferRef pixelBuffer, OSType destinationFormat)
+{
+    return converter.convert(pixelBuffer, destinationFormat).leakRef();
+}
+
 } // namespace WebCore

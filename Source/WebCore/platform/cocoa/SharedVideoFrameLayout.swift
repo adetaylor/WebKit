@@ -61,25 +61,24 @@ func sharedVideoFrameLayout(_ pixelBuffer: SharedVideoFramePixelBuffer?) -> WebC
     layout.widthPlaneB = UInt32(truncatingIfNeeded: CVPixelBufferGetWidthOfPlane(pixelBuffer, 1))
     layout.heightPlaneB = UInt32(truncatingIfNeeded: CVPixelBufferGetHeightOfPlane(pixelBuffer, 1))
     layout.bytesPerRowPlaneB = UInt32(truncatingIfNeeded: CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1))
-    if layout.bufferType == kCVPixelFormatType_420YpCbCr8VideoRange_8A_TriPlanar {
+    if hasAlphaPlane(layout.bufferType) {
         layout.bytesPerRowPlaneAlpha = UInt32(truncatingIfNeeded: CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 2))
     }
     return layout
 }
 
+private func hasAlphaPlane(_ bufferType: UInt32) -> Bool {
+    Optional(fromCxx: WebCore.sharedVideoFramePlanarFormat(bufferType)).map { $0.alphaSampleSize > 0 } ?? false
+}
+
 @_expose(Cxx)
 func sharedVideoFrameIsReadWriteSupported(_ layout: WebCore.SharedVideoFrameLayout) -> Bool {
     switch layout.bufferType {
-    case kCVPixelFormatType_32BGRA, kCVPixelFormatType_32ARGB, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
-        kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,
-        kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange,
-        kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_444YpCbCr8BiPlanarFullRange,
-        kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_444YpCbCr10BiPlanarFullRange,
-        kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8VideoRange_8A_TriPlanar:
+    case kCVPixelFormatType_32BGRA, kCVPixelFormatType_32ARGB:
         return true
     default:
-        return false
+        // Every format in the planar converter's table, bi-planar or with an alpha plane.
+        return Optional(fromCxx: WebCore.sharedVideoFramePlanarFormat(layout.bufferType)) != nil
     }
 }
 
@@ -92,7 +91,7 @@ func sharedVideoFrameStorageSize(_ layout: WebCore.SharedVideoFrameLayout, heade
     else {
         return 0
     }
-    if layout.bufferType == kCVPixelFormatType_420YpCbCr8VideoRange_8A_TriPlanar {
+    if hasAlphaPlane(layout.bufferType) {
         let sizePlaneAlpha = UInt(layout.bytesPerRowPlaneAlpha).checkedMultiplied(by: UInt(layout.height))
         guard let sizeWithAlpha = sizePlaneAlpha?.checkedAdding(size) else {
             return 0
@@ -332,26 +331,16 @@ private func encodedPlanesFillFrame(_ layout: WebCore.SharedVideoFrameLayout, by
         return false
     }
     // The chroma plane has a sample pair for each `chromaColumns` pixels of a row and a row for each `chromaRows` rows.
-    let planes: (bytesPerPixel: Int, chromaBytesPerPixel: Int, chromaColumns: Int, chromaRows: Int, hasAlphaPlane: Bool)
+    let planes: (bytesPerPixel: Int, chromaBytesPerPixel: Int, chromaColumns: Int, chromaRows: Int, alphaBytesPerPixel: Int)
     switch layout.bufferType {
     case kCVPixelFormatType_32BGRA, kCVPixelFormatType_32ARGB:
-        planes = (4, 0, 1, 1, false)
-    case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
-        planes = (1, 2, 2, 2, false)
-    case kCVPixelFormatType_420YpCbCr10BiPlanarFullRange, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange:
-        planes = (2, 4, 2, 2, false)
-    case kCVPixelFormatType_422YpCbCr8BiPlanarFullRange, kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange:
-        planes = (1, 2, 2, 1, false)
-    case kCVPixelFormatType_422YpCbCr10BiPlanarFullRange, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange:
-        planes = (2, 4, 2, 1, false)
-    case kCVPixelFormatType_444YpCbCr8BiPlanarFullRange, kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange:
-        planes = (1, 2, 1, 1, false)
-    case kCVPixelFormatType_444YpCbCr10BiPlanarFullRange, kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange:
-        planes = (2, 4, 1, 1, false)
-    case kCVPixelFormatType_420YpCbCr8VideoRange_8A_TriPlanar:
-        planes = (1, 2, 2, 2, true)
+        planes = (4, 0, 1, 1, 0)
     default:
-        return false
+        guard let format = Optional(fromCxx: WebCore.sharedVideoFramePlanarFormat(layout.bufferType)) else {
+            return false
+        }
+        let sampleSize = Int(format.sampleSize)
+        planes = (sampleSize, 2 * sampleSize, Int(format.horizontalChromaFactor), Int(format.verticalChromaFactor), Int(format.alphaSampleSize))
     }
     let width = Int(layout.width)
     let height = Int(layout.height)
@@ -379,11 +368,11 @@ private func encodedPlanesFillFrame(_ layout: WebCore.SharedVideoFrameLayout, by
         }
         total = sum
     }
-    if planes.hasAlphaPlane {
+    if planes.alphaBytesPerPixel > 0 {
         guard
             let alpha = encodedPlaneByteCount(
                 rows: height,
-                pixelBytesPerRow: width,
+                pixelBytesPerRow: width * planes.alphaBytesPerPixel,
                 encodedRows: layout.height,
                 encodedBytesPerRow: layout.bytesPerRowPlaneAlpha
             ),

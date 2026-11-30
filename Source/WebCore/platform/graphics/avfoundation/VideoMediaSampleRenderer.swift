@@ -36,8 +36,10 @@
 
 internal import AVFoundation
 internal import CoreMedia
+internal import CoreVideo
 internal import Synchronization
 import WebCore_Private.Core.AudioVideoRendererHost
+import WebCore_Private.Core.CMParsingTypes
 
 // MediaTime's semantics over CMTime, as PAL's toMediaTime() maps one to the other.
 
@@ -234,6 +236,10 @@ struct VideoMediaSampleMainRenderer {
     let videoRenderer: VideoRendererHandle?
 }
 
+private final class PixelBufferConverterHolder {
+    var converter = WebCore.PixelBufferConverter(.Yes, .Yes)
+}
+
 final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBufferListenerClient {
     private let host: WebCore.AudioVideoRendererHost
     private let queue: DispatchQueue
@@ -279,6 +285,8 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
     private var renderer: VideoRendererHandle?
     private var compressedSampleQueue: [CompressedSample] = []
     private var decodedSampleQueue: [DecodedSample] = []
+    // Converts the frames in the formats WebKit registers with CoreVideo; created when the first one arrives.
+    private var pixelBufferConverter: PixelBufferConverterHolder?
     private var decompressionSessionWasBlocked = false
     private var isDecodingSample = false
     private var isDisplayingSample = false
@@ -717,8 +725,6 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
             }
             self.pendingSamplesCountValue.wrappingSubtract(1, ordering: .sequentiallyConsistent)
             if sample.flushId != self.flushId {
-                self.compressedSamplesCountValue.store(0, ordering: .sequentiallyConsistent)
-                self.compressedSampleQueue.removeAll()
                 self.maybeBecomeReadyForMoreMediaData()
                 return
             }
@@ -756,8 +762,6 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
 
         pendingSamplesCountValue.wrappingAdd(1, ordering: .sequentiallyConsistent)
         let sampleFlushId = flushId
-        let decodedSample = DecodedSample(sampleBuffer: sampleBuffer, presentationTime: RendererTime(time: info.presentationTime))
-        let compressedSample = CompressedSample(sampleBuffer: sampleBuffer, info: info, minimumUpcomingTime: nil, flushId: sampleFlushId, decompressionSessionBlocked: true)
         queue.async { [weak self] in
             guard let self else {
                 return
@@ -768,6 +772,9 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
                 return
             }
             self.increment(self.totalVideoFramesValue)
+            let displayableSampleBuffer = self.sampleBufferWithCoreVideoPixelFormat(sampleBuffer)
+            let decodedSample = DecodedSample(sampleBuffer: displayableSampleBuffer, presentationTime: RendererTime(time: info.presentationTime))
+            let compressedSample = CompressedSample(sampleBuffer: displayableSampleBuffer, info: info, minimumUpcomingTime: nil, flushId: sampleFlushId, decompressionSessionBlocked: true)
             if self.hasDecompressionSession.withLock({ $0 }) && (!self.compressedSampleQueue.isEmpty || self.isDecodingSample) {
                 // Compressed samples are still waiting to be decoded; the decoded sample goes through the same queue to stay behind them.
                 self.compressedSampleQueue.append(compressedSample)
@@ -777,6 +784,33 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
             self.decodedFrameAvailable(decodedSample, sampleFlushId)
             self.maybeBecomeReadyForMoreMediaData()
         }
+    }
+
+    // The sample in the nearest format VideoToolbox handles if its pixel format is one WebKit registers with CoreVideo, which
+    // VideoToolbox and AVFoundation don't support; the sample otherwise, or if the conversion fails.
+    private func sampleBufferWithCoreVideoPixelFormat(_ sampleBuffer: CMSampleBuffer) -> CMSampleBuffer {
+        assertOnQueue()
+
+        guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer), CFGetTypeID(imageBuffer) == CVPixelBufferGetTypeID() else {
+            return sampleBuffer
+        }
+        let pixelBuffer = castBuffer(imageBuffer, to: CVPixelBuffer.self)
+        let pixelFormat = CVPixelBufferGetPixelFormatType(pixelBuffer)
+        guard WebCore.PlanarImageConverter.isRegisteredPixelFormat(pixelFormat) else {
+            return sampleBuffer
+        }
+
+        let converter = pixelBufferConverter ?? PixelBufferConverterHolder()
+        pixelBufferConverter = converter
+        guard
+            let convertedPixelBuffer = WebCore.copyConvertedPixelBuffer(&converter.converter, pixelBuffer, WebCore.PixelBufferConverter.nearestCVPixelFormat(pixelFormat)),
+            let formatDescription = formatDescriptionWithAlphaImpl(castBuffer(convertedPixelBuffer, to: CVBuffer.self)),
+            let convertedSampleBuffer = createSampleBufferWithPixelBuffer(convertedPixelBuffer, sampleBuffer, formatDescription)
+        else {
+            log(.Always, "VideoMediaSampleRenderer: converting \(fourCCString(pixelFormat)) to a CoreVideo format failed")
+            return sampleBuffer
+        }
+        return convertedSampleBuffer
     }
 
     // MARK: Decoding (queue)
@@ -1205,10 +1239,18 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
 
     // MARK: Flushing
 
+    // The compressed samples are dropped on the queue, after the work dispatched to it before the flush.
     private func flushCompressedSampleQueue() {
         flushIdValue.wrappingAdd(1, ordering: .sequentiallyConsistent)
         compressedSamplesCountValue.store(0, ordering: .sequentiallyConsistent)
         gotDecodingErrorValue.store(false, ordering: .sequentiallyConsistent)
+        queue.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.compressedSampleQueue.removeAll()
+            self.compressedSamplesCountValue.store(0, ordering: .sequentiallyConsistent)
+        }
     }
 
     private func flushDecodedSampleQueue() {

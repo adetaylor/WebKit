@@ -26,6 +26,12 @@
 internal import CoreMedia
 internal import CoreVideo
 internal import Synchronization
+import WebCore_Private.Core.CMParsingTypes
+
+/// The pooled converter that merges the alpha of a frame into a colour frame of another subsampling.
+final class MergedPixelBufferConverter {
+    var converter = WebCore.PixelBufferConverter(.Yes, .Yes)
+}
 
 /// A decompression session's MV-HEVC tag collections and WebM alpha merge state, which only its queue uses.
 ///
@@ -38,6 +44,7 @@ final class QueueState: @unchecked Sendable {
     private var mergedPixelBufferPool: CVPixelBufferPool?
     private var mergedFormatDescription: CMFormatDescription?
     private var mergedSourceFormatDescription: CMFormatDescription?
+    private var mergedPixelBufferConverter: MergedPixelBufferConverter?
 
     struct Locked: ~Copyable, ~Sendable {
         private let state: QueueState
@@ -61,6 +68,10 @@ final class QueueState: @unchecked Sendable {
         var mergedSourceFormatDescription: CMFormatDescription? {
             get { state.mergedSourceFormatDescription }
             nonmutating set { state.mergedSourceFormatDescription = newValue }
+        }
+        var mergedPixelBufferConverter: MergedPixelBufferConverter? {
+            get { state.mergedPixelBufferConverter }
+            nonmutating set { state.mergedPixelBufferConverter = newValue }
         }
     }
 

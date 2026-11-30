@@ -1082,18 +1082,18 @@ private func pixelFormatTypeForDecodedVideo(_ videoInfo: WebCore.VideoInfo, _ co
         return nil
     }
 
-    // The 8-bit planar formats are repacked into a biplanar buffer when the CVPixelBuffer is created, or a triplanar one with alpha.
-    let biPlanarFormat =
-        Optional(fromCxx: colorSpace.fullRange) ?? false
-        ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    switch pixelFormat {
-    case .I420:
-        return biPlanarFormat
-    case .I420A:
-        return Optional(fromCxx: WebCore.pixelFormatWithAlpha(biPlanarFormat))
-    default:
+    // The planar formats are repacked into a biplanar buffer when the CVPixelBuffer is created, or a triplanar one with alpha.
+    let hasAlpha = WebCore.pixelFormatHasAlpha(pixelFormat)
+    guard let layout = Optional(fromCxx: WebCore.planarYUVFormatLayout(WebCore.pixelFormatWithoutAlpha(pixelFormat))),
+        let sampleFormat = Optional(fromCxx: WebCore.PlanarImageConverter.pixelBufferSampleFormat(layout.format)),
+        let colorFormat = Optional(fromCxx: WebCore.PlanarImageConverter.biPlanarPixelFormat(layout.subsampling, sampleFormat, Optional(fromCxx: colorSpace.fullRange) ?? false))
+    else {
         return nil
     }
+    if !hasAlpha {
+        return colorFormat
+    }
+    return Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(colorFormat))
 }
 
 // Calls add() with every property that can be expressed both as a CMFormatDescription extension and
@@ -1205,10 +1205,10 @@ private func makeDecodedVideoSampleBuffer(
     }
 
     let colorSpace = videoInfo.colorSpace()
-    let hasAlpha = Optional(fromCxx: videoInfo.pixelFormat()) == .I420A
-    guard let pixelFormatType = pixelFormatTypeForDecodedVideo(videoInfo, colorSpace) else {
+    guard let pixelFormatType = pixelFormatTypeForDecodedVideo(videoInfo, colorSpace), let pixelFormat = Optional(fromCxx: videoInfo.pixelFormat()) else {
         throw .unsupportedDecodedVideoPixelFormat
     }
+    let hasAlpha = WebCore.pixelFormatHasAlpha(pixelFormat)
 
     guard let sampleData = block[0].data.get() else {
         throw .noDecodedVideoData
@@ -1233,7 +1233,7 @@ private func makeDecodedVideoSampleBuffer(
         throw .createPixelBufferFailed
     }
 
-    guard WebCore.copyI420ToPixelBuffer(sampleData, width, height, pixelBuffer) else {
+    guard WebCore.copyPlanarYUVToPixelBuffer(sampleData, pixelFormat, Optional(fromCxx: colorSpace.fullRange) ?? false, pixelBuffer) else {
         throw .invalidDecodedVideoData
     }
 
@@ -1304,11 +1304,11 @@ private func videoFormatDescription(_ info: WebCore.TrackInfo, _ videoInfo: WebC
         codecType = pixelFormatType
     }
 
-    // The pixel formats with an alpha plane are video range only.
-    let alphaPlaneBitDepth = Optional(fromCxx: WebCore.bitDepthOfPixelFormatWithAlphaPlane(codecType))
-    if Optional(fromCxx: colorSpace.fullRange) ?? false, alphaPlaneBitDepth == nil {
+    if Optional(fromCxx: colorSpace.fullRange) ?? false {
         extensions.setExtension(CoreMediaSoftLink.kCMFormatDescriptionExtension_FullRangeVideo, kCFBooleanTrue)
     }
+
+    let alphaPlaneBitDepth = Optional(fromCxx: WebCore.bitDepthOfPixelFormatWithAlphaPlane(codecType))
 
     if alphaPlaneBitDepth != nil {
         extensions.setExtension(CoreMediaSoftLink.kCMFormatDescriptionExtension_ContainsAlphaChannel, kCFBooleanTrue)

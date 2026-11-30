@@ -26,6 +26,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 // CoreVideo's own typedef chain. Swift treats a CVPixelBufferRef as CoreVideo's CVPixelBuffer only when the
 // declarations it sees match it; `typedef struct __CVBuffer* CVPixelBufferRef` makes it a distinct class.
@@ -47,6 +48,18 @@ struct SharedVideoFrameLayout {
     uint32_t bytesPerRowPlaneB { 0 };
     uint32_t bytesPerRowPlaneAlpha { 0 };
 };
+
+// The planes of a planar pixel format of PlanarImageConverter's table, bi-planar or with an alpha plane. alphaSampleSize is
+// 0 for a format without an alpha plane.
+struct SharedVideoFramePlanarFormat {
+    uint8_t sampleSize { 0 };
+    uint8_t horizontalChromaFactor { 1 };
+    uint8_t verticalChromaFactor { 1 };
+    uint8_t alphaSampleSize { 0 };
+};
+
+// Nil if bufferType isn't in the table. Defined in SharedVideoFrameInfo.mm.
+std::optional<SharedVideoFramePlanarFormat> sharedVideoFramePlanarFormat(uint32_t bufferType);
 
 enum class SharedVideoFrameWriteResult : uint8_t {
     Success,

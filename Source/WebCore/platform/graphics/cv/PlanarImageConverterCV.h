@@ -75,6 +75,9 @@ struct YUVPixelFormatDescription {
 WEBCORE_EXPORT std::optional<YUVPixelFormatDescription> pixelFormatDescription(OSType);
 WEBCORE_EXPORT std::optional<OSType> pixelFormat(ChromaSubsampling, SampleFormat color, bool isFullRange, std::optional<SampleFormat> alpha = { });
 
+// pixelFormat() without alpha, for Swift, which can't use the default argument.
+inline std::optional<OSType> biPlanarPixelFormat(ChromaSubsampling subsampling, SampleFormat color, bool isFullRange) { return pixelFormat(subsampling, color, isFullRange); }
+
 // One of the formats registered with CoreVideo above. VideoToolbox and AVFoundation don't support them.
 WEBCORE_EXPORT bool isRegisteredPixelFormat(OSType);
 

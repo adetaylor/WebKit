@@ -353,17 +353,34 @@ final class LibWebRTCCodecsDecoderOutput: @unchecked Sendable {
     }
 }
 
-private func pixelBufferAttributes(_ format: CMFormatDescription) -> CFDictionary {
+// The chroma format of the stream, from the chroma_format_idc of the hvcC atom (ISO/IEC 14496-15 8.3.3.1: byte 16 of the
+// 23-byte fixed part of the HEVCDecoderConfigurationRecord). 4:2:0 if there is none.
+private func chromaSubsampling(_ format: CMFormatDescription) -> WebCore.PlanarImageConverter.ChromaSubsampling {
+    guard let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any],
+        let record = atoms["hvcC"] as? Data,
+        record.count >= 23
+    else {
+        return .HorizontalAndVertical
+    }
+    switch record[record.startIndex + 16] & 0x3 {
+    case 2:
+        return .Horizontal
+    case 3:
+        return .None
+    default:
+        return .HorizontalAndVertical
+    }
+}
+
+// Nil if there is no bi-planar pixel format for the stream's bit depth, chroma format and range.
+private func pixelBufferAttributes(_ format: CMFormatDescription) -> CFDictionary? {
     let isFullRange = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_FullRangeVideo) === kCFBooleanTrue
     let bitDepth = (CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent) as? NSNumber)?.int32Value ?? 8
-    assert(bitDepth == 8 || bitDepth == 10)
-
-    let pixelFormat: OSType =
-        if bitDepth > 8 {
-            isFullRange ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-        } else {
-            isFullRange ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        }
+    guard let sampleFormat = Optional(fromCxx: WebCore.PlanarImageConverter.pixelBufferSampleFormat(WebCore.PlanarImageConverter.SampleFormat(bitDepth: UInt8(truncatingIfNeeded: bitDepth), isMSBAligned: false))),
+        let pixelFormat = Optional(fromCxx: WebCore.PlanarImageConverter.biPlanarPixelFormat(chromaSubsampling(format), sampleFormat, isFullRange))
+    else {
+        return nil
+    }
     #if os(macOS)
     let compatibilityKey = kCVPixelBufferOpenGLCompatibilityKey
     #else
@@ -547,13 +564,16 @@ final class LibWebRTCCodecsDecoder {
             VTDecompressionSessionInvalidate(session)
         }
 
+        guard let attributes = pixelBufferAttributes(format) else {
+            return nil
+        }
         let decoderSpecification = NSDictionary(object: true as NSNumber, forKey: kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder as NSString) as CFDictionary
         var sessionOut: VTDecompressionSession?
         let status = unsafe VTDecompressionSessionCreate(
             allocator: kCFAllocatorDefault,
             formatDescription: format,
             decoderSpecification: decoderSpecification,
-            imageBufferAttributes: pixelBufferAttributes(format),
+            imageBufferAttributes: attributes,
             outputCallback: nil,
             decompressionSessionOut: &sessionOut
         )

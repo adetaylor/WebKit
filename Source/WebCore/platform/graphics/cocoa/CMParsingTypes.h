@@ -31,7 +31,10 @@
 #include <WebCore/MediaChannelLayout.h>
 #include <WebCore/MediaParsersCxxBridging.h>
 #include <WebCore/MediaSamplesBlock.h>
+#include <WebCore/PixelBufferConverterCV.h>
+#include <WebCore/PlanarImageConverterCV.h>
 #include <WebCore/VideoCodecParameterTypes.h>
+#include <WebCore/VideoPixelFormat.h>
 #include <WebCore/WebMAudioUtilitiesCocoa.h>
 #include <algorithm>
 #include <cstddef>

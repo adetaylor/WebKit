@@ -220,8 +220,8 @@ private func vtProfileLevel(profile: H264Profile, level: H264Level) -> CFString 
     }
 }
 
-private func isProfileLevelIdName(_ name: String) -> Bool {
-    let expected = "profile-level-id".utf8
+private func isParameterName(_ name: String, _ expectedName: String) -> Bool {
+    let expected = expectedName.utf8
     guard name.utf8.count == expected.count else {
         return false
     }
@@ -235,7 +235,7 @@ private func computeVTProfileLevel(_ parameters: [(String?, String?)]) -> CFStri
     // https://datatracker.ietf.org/doc/html/rfc6184#section-8.1: default to Constrained Baseline Level 3.1 when profile-level-id is absent.
     var profileLevelId: (profile: H264Profile, level: H264Level) = (.constrainedBaseline, .level3_1)
     for (name, value) in parameters {
-        guard let name, isProfileLevelIdName(name) else {
+        guard let name, isParameterName(name, "profile-level-id") else {
             continue
         }
         if let value, let parsed = parseH264ProfileLevelId(value) {
@@ -244,6 +244,115 @@ private func computeVTProfileLevel(_ parameters: [(String?, String?)]) -> CFStri
         break
     }
     return vtProfileLevel(profile: profileLevelId.profile, level: profileLevelId.level)
+}
+
+// MARK: HEVC profile
+
+// The profile_idc, and the 48 bits of general_progressive_source_flag to general_reserved_zero_*, of an HEVC profile that an
+// encoder's format parameters name.
+private struct HEVCProfile {
+    var generalProfileIDC: UInt8
+    var generalConstraintIndicatorFlags: [UInt8] = [0, 0, 0, 0, 0, 0]
+
+    // ISO/IEC 23008-2 7.3.3: the general_max_*_constraint_flags follow general_frame_only_constraint_flag.
+    var isMain42210: Bool {
+        guard generalProfileIDC == hevcRangeExtensionsProfileIDC else {
+            return false
+        }
+        let flags = generalConstraintIndicatorFlags
+        let max10Bit = flags[0] & 0x04 != 0
+        let max422Chroma = flags[0] & 0x01 != 0
+        let max420Chroma = flags[1] & 0x80 != 0
+        let maxMonochrome = flags[1] & 0x40 != 0
+        let intra = flags[1] & 0x20 != 0
+        let onePictureOnly = flags[1] & 0x10 != 0
+        return max10Bit && max422Chroma && !max420Chroma && !maxMonochrome && !intra && !onePictureOnly
+    }
+}
+
+private let hevcRangeExtensionsProfileIDC: UInt8 = 4
+
+// The profile of the RFC 7798 profile-id and interop-constraints parameters, https://datatracker.ietf.org/doc/html/rfc7798#section-7.1.
+// Nil if there is no profile-id, or a value is invalid. Interop constraints of the wrong length are ignored.
+private func hevcProfile(_ parameters: [(String?, String?)]) -> HEVCProfile? {
+    var profile: HEVCProfile?
+    var interopConstraints: String?
+    for (name, value) in parameters {
+        guard let name else {
+            continue
+        }
+        if isParameterName(name, "profile-id") {
+            guard let value, let profileIDC = UInt8(value) else {
+                return nil
+            }
+            profile = HEVCProfile(generalProfileIDC: profileIDC)
+        } else if isParameterName(name, "interop-constraints") {
+            interopConstraints = value
+        }
+    }
+    guard var profile else {
+        return nil
+    }
+
+    guard let interopConstraints, interopConstraints.utf8.count == 2 * profile.generalConstraintIndicatorFlags.count else {
+        return profile
+    }
+    let digits = Array(interopConstraints.utf8)
+    for index in profile.generalConstraintIndicatorFlags.indices {
+        guard let flag = UInt8(String(decoding: digits[(2 * index)..<(2 * index + 2)], as: UTF8.self), radix: 16) else {
+            return nil
+        }
+        profile.generalConstraintIndicatorFlags[index] = flag
+    }
+    return profile
+}
+
+// The VideoToolbox profile of the encoder's parameters, if they name one VideoToolbox encodes: Main, Main 10 or Main 4:2:2 10.
+private func computeHEVCVTProfileLevel(_ parameters: [(String?, String?)]) -> CFString? {
+    guard let profile = hevcProfile(parameters) else {
+        return nil
+    }
+    switch profile.generalProfileIDC {
+    case 1:
+        return kVTProfileLevel_HEVC_Main_AutoLevel
+    case 2:
+        return kVTProfileLevel_HEVC_Main10_AutoLevel
+    case hevcRangeExtensionsProfileIDC:
+        return profile.isMain42210 ? kVTProfileLevel_HEVC_Main42210_AutoLevel : nil
+    default:
+        return nil
+    }
+}
+
+private func encoderSpecification() -> CFDictionary {
+    #if os(macOS) && !targetEnvironment(macCatalyst)
+    [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true] as CFDictionary
+    #else
+    [CFString: Any]() as CFDictionary
+    #endif
+}
+
+// Whether the HEVC encoder that VideoToolbox selects for the size lists the profile.
+private func isHEVCProfileLevelSupported(_ profileLevel: CFString, width: Int32, height: Int32) -> Bool {
+    var encoderID: CFString?
+    var supportedProperties: CFDictionary?
+    // Safety: the out parameters are local variables of the right types.
+    let status = unsafe VTCopySupportedPropertyDictionaryForEncoder(
+        width: width,
+        height: height,
+        codecType: kCMVideoCodecType_HEVC,
+        encoderSpecification: encoderSpecification(),
+        encoderIDOut: &encoderID,
+        supportedPropertiesOut: &supportedProperties
+    )
+    guard status == noErr,
+        let properties = supportedProperties as? [CFString: Any],
+        let profileLevelProperty = properties[kVTCompressionPropertyKey_ProfileLevel] as? [CFString: Any],
+        let supportedValues = profileLevelProperty[kVTPropertySupportedValueListKey] as? [CFString]
+    else {
+        return false
+    }
+    return supportedValues.contains { CFEqual($0, profileLevel) }
 }
 
 // MARK: Bitrate adjustment
@@ -726,13 +835,16 @@ final class LibWebRTCCodecsEncoder {
     private var targetBitrateBps: UInt32 = 0
     private var colorSpace = WebCore.PlatformVideoColorSpaceValues()
     private let pixelBufferConverter: LibWebRTCCodecsPixelBufferConverter
+    // Converts the frames with an alpha plane or in a format that VideoToolbox doesn't support to the format without alpha.
+    private var colorPlanesConverter = WebCore.PixelBufferConverter(.Yes, .Yes)
 
-    // Nil if there is no encoder for the codec and the scalability mode.
+    // Nil if there is no encoder for the codec, the scalability mode and the profile at the size.
     init?(
         codecType: IPCTypes.VideoCodecType,
         parameters: [(String?, String?)],
         isLowLatencyEnabled: Bool,
         scalabilityMode: IPCTypes.VideoEncoderScalabilityMode,
+        size: IPCTypes.IntSize,
         output: LibWebRTCCodecsEncoderOutput,
         frameSource: SharedVideoFrameSource,
         pixelBufferConverter: LibWebRTCCodecsPixelBufferConverter
@@ -741,7 +853,11 @@ final class LibWebRTCCodecsEncoder {
         case .h265:
             // We only support L1T1 for H265.
             self.scalabilityMode = .l1T1
-            profileLevel = nil
+            let profileLevel = computeHEVCVTProfileLevel(parameters)
+            if let profileLevel, size.width > 0, size.height > 0, !isHEVCProfileLevelSupported(profileLevel, width: size.width, height: size.height) {
+                return nil
+            }
+            self.profileLevel = profileLevel
         case .h264:
             guard scalabilityMode != .l1T3 else {
                 return nil
@@ -795,6 +911,11 @@ final class LibWebRTCCodecsEncoder {
         if CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA {
             frameColorSpace = IPCTypes.PlatformVideoColorSpace(primaries: .bt709, transfer: .iec6196621, matrix: .bt709, fullRange: true, chromaLocation: nil).colorSpaceValues
             guard let converted = pixelBufferConverter.convertToFullRange420(pixelBuffer) else {
+                return false
+            }
+            pixelBuffer = converted
+        } else if let pixelFormat = Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithoutAlpha(CVPixelBufferGetPixelFormatType(pixelBuffer))) {
+            guard let converted = WebCore.copyConvertedPixelBuffer(&colorPlanesConverter, pixelBuffer, pixelFormat) else {
                 return false
             }
             pixelBuffer = converted
@@ -869,18 +990,13 @@ final class LibWebRTCCodecsEncoder {
             VTCompressionSessionInvalidate(session)
         }
 
-        #if os(macOS) && !targetEnvironment(macCatalyst)
-        let encoderSpecification = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true] as CFDictionary
-        #else
-        let encoderSpecification = [CFString: Any]() as CFDictionary
-        #endif
         var sessionOut: VTCompressionSession?
         let status = unsafe VTCompressionSessionCreate(
             allocator: kCFAllocatorDefault,
             width: Int32(width),
             height: Int32(height),
             codecType: cmCodecType,
-            encoderSpecification: encoderSpecification,
+            encoderSpecification: encoderSpecification(),
             imageBufferAttributes: nil,
             compressedDataAllocator: nil,
             outputCallback: nil,

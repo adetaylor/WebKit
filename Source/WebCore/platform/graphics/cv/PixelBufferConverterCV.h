@@ -77,4 +77,7 @@ private:
     PlatformVideoColorSpace m_transferSessionColorSpace;
 };
 
+// For Swift, which can't take a RetainPtr: convert() with the default colour space, returned +1.
+WEBCORE_EXPORT CVPixelBufferRef copyConvertedPixelBuffer(PixelBufferConverter&, CVPixelBufferRef, OSType destinationFormat) CF_RETURNS_RETAINED;
+
 } // namespace WebCore
