@@ -28,6 +28,7 @@
 #if ENABLE(CONTENT_EXTENSIONS)
 
 #include "Helpers/Utilities.h"
+#include <WebCore/ResourceMonitorChecker.h>
 #include <WebCore/ResourceMonitorThrottlerHolder.h>
 #include <wtf/FileSystem.h>
 #include <wtf/MainThread.h>
@@ -215,6 +216,51 @@ TEST_F(ResourceMonitorTest, ThrottlerCreateAndDelete)
     disposeThrottler();
 
     EXPECT_FALSE(throttler());
+}
+
+// Defined in ContentExtensions.cpp.
+ContentExtensions::ContentExtensionsBackend makeBackend(String&&);
+
+static ContentExtensions::ResourceLoadInfo scriptLoad(const URL& url)
+{
+    return { url, url, url, ContentExtensions::ResourceType::Script };
+}
+
+static ResourceMonitorEligibility checkerEligibility(ASCIILiteral urlString)
+{
+    auto result = ResourceMonitorEligibility::Unsure;
+    bool completed = false;
+    ResourceMonitorChecker::singleton().checkEligibility(scriptLoad(URL { urlString }), [&](ResourceMonitorEligibility eligibility) {
+        result = eligibility;
+        completed = true;
+    });
+    Util::run(&completed);
+    return result;
+}
+
+TEST_F(ResourceMonitorTest, CheckerTakesRuleListsInOrder)
+{
+    // The checker is created on first use and lives for the process, so this test must be the first to use it. It
+    // leaves the second list set.
+    auto firstList = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"first-list\"}}]"_s);
+    auto secondList = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"second-list\"}}]"_s);
+
+    bool pendingCompleted = false;
+    auto pendingEligibility = ResourceMonitorEligibility::Unsure;
+    ResourceMonitorChecker::singleton().checkEligibility(scriptLoad(URL { "https://example.com/first-list"_s }), [&](ResourceMonitorEligibility eligibility) {
+        pendingEligibility = eligibility;
+        pendingCompleted = true;
+    });
+
+    // Set two rule lists back to back. The waiting query is answered by the first, and later queries by the second.
+    ResourceMonitorChecker::singleton().setContentRuleList(WTF::move(firstList));
+    ResourceMonitorChecker::singleton().setContentRuleList(WTF::move(secondList));
+
+    Util::run(&pendingCompleted);
+    EXPECT_EQ(pendingEligibility, ResourceMonitorEligibility::Eligible);
+
+    EXPECT_EQ(checkerEligibility("https://example.com/first-list"_s), ResourceMonitorEligibility::NotEligible);
+    EXPECT_EQ(checkerEligibility("https://example.com/second-list"_s), ResourceMonitorEligibility::Eligible);
 }
 
 } // namespace TestWebKitAPI
