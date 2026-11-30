@@ -65,7 +65,9 @@ additional_forward_declaration: typedef struct CF_BRIDGED_TYPE(id) __SecKeychain
 
 #endif
 
-additional_forward_declaration: typedef struct CF_BRIDGED_TYPE(id) __CVBuffer *CVPixelBufferRef
+additional_forward_declaration: typedef struct CF_BRIDGED_TYPE(id) __CVBuffer *CVBufferRef
+additional_forward_declaration: typedef CVBufferRef CVImageBufferRef
+additional_forward_declaration: typedef CVImageBufferRef CVPixelBufferRef
 [WebKitPlatform, CustomHeader, ToCFMethod=result->toCF()] CVPixelBufferRef wrapped by WebKit::CoreIPCCVPixelBufferRef {
 }
 
