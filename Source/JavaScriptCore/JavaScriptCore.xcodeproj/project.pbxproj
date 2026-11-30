@@ -13436,6 +13436,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = CDAB8A13AA6F0C8A7D95A0DD /* Build configuration list for PBXNativeTarget "JavaScriptCoreTools" */;
 			buildPhases = (
+				FC9A7777FE655DBE7C9E1E99 /* Public SDK gate */,
 				0F73B81D27D8B848DDFD4BA2 /* Sources */,
 			);
 			buildRules = (
@@ -14247,6 +14248,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "Scripts/process-entitlements.sh\n";
+		};
+		FC9A7777FE655DBE7C9E1E99 /* Public SDK gate */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(WK_AVAILABILITY_OVERLAY_YAML)",
+			);
+			name = "Public SDK gate";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/public-sdk-ready.timestamp",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "touch \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 		};
 		FE35E0580C774FF6AC63188E /* Generate Entitlements */ = {
 			isa = PBXShellScriptBuildPhase;
