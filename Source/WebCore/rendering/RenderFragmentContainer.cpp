@@ -374,7 +374,7 @@ LayoutRect RenderFragmentContainer::layoutOverflowRectForBoxForPropagation(const
     bool hasTransform = box.isTransformed();
     if (box.isInFlowPositioned() || hasTransform) {
         if (hasTransform)
-            rect = protect(box.layer())->currentTransform().mapRect(rect);
+            rect = box.layer()->currentTransform().mapRect(rect);
 
         if (box.isInFlowPositioned())
             rect.move(box.offsetForInFlowPosition());

@@ -96,6 +96,7 @@ struct PaintInfo {
     }
 
     RenderObject* subtreePaintRoot() const { return std::bit_cast<RenderObject*>(m_subtreePaintRoot); }
+    void setSubtreePaintRoot(RenderObject* root) { m_subtreePaintRoot = std::bit_cast<uintptr_t>(root); }
     const RenderLayerModelObject* paintContainer() const { return std::bit_cast<const RenderLayerModelObject*>(m_paintContainer); }
 
     RegionContext* regionContext() const { return std::bit_cast<RegionContext*>(m_regionContext); }

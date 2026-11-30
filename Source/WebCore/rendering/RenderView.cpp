@@ -406,7 +406,7 @@ void RenderView::repaintRootContents()
     }
 
     if (layer()->isComposited()) {
-        protect(layer())->setBackingNeedsRepaint(GraphicsLayerShouldClipToLayer::DoNotClip);
+        layer()->setBackingNeedsRepaint(GraphicsLayerShouldClipToLayer::DoNotClip);
         return;
     }
 
@@ -723,7 +723,7 @@ IntRect RenderView::documentRect() const
 {
     FloatRect overflowRect(unscaledDocumentRect());
     if (isTransformed())
-        overflowRect = protect(layer())->currentTransform().mapRect(overflowRect);
+        overflowRect = layer()->currentTransform().mapRect(overflowRect);
     return IntRect(overflowRect);
 }
 

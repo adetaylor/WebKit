@@ -151,7 +151,7 @@ void BlockPainter::pushParent(const RenderBlock* enclosingBlock)
 {
     std::optional<PaintInfoState> savedPaintInfoState;
     if (enclosingBlock) {
-        savedPaintInfoState = PaintInfoState { m_paintInfo.phase, m_paintInfo.subtreePaintRoot, m_paintInfo.paintBehavior };
+        savedPaintInfoState = PaintInfoState { m_paintInfo.phase, m_paintInfo.subtreePaintRoot(), m_paintInfo.paintBehavior };
         adjustPaintInfoForBlockChildren(*enclosingBlock, m_paintInfo);
     }
     m_parentStack.append({ WTF::move(savedPaintInfoState), m_paintInfo.phase });
@@ -162,7 +162,7 @@ void BlockPainter::popParent()
     auto parent = m_parentStack.takeLast();
     if (auto& state = parent.savedPaintInfoState) {
         m_paintInfo.phase = state->phase;
-        m_paintInfo.subtreePaintRoot = state->subtreePaintRoot.get();
+        m_paintInfo.setSubtreePaintRoot(state->subtreePaintRoot.get());
         m_paintInfo.paintBehavior = state->paintBehavior;
     }
 }
@@ -175,7 +175,7 @@ bool BlockPainter::beginStackingContainer(RenderBlock& block, const RenderBlock&
     ASSERT(!block.hasSelfPaintingLayer());
 
     auto preservePhase = isNonPaintingTraversalPhase(m_paintInfo.phase);
-    auto stackingContainer = StackingContainer { depth, { m_paintInfo.phase, m_paintInfo.subtreePaintRoot, m_paintInfo.paintBehavior }, { } };
+    auto stackingContainer = StackingContainer { depth, { m_paintInfo.phase, m_paintInfo.subtreePaintRoot(), m_paintInfo.paintBehavior }, { } };
 
     if (!is<RenderBlockFlow>(enclosingBlock)) {
         // Grid and flex items paint in the foreground phase of their container, with the paint info
@@ -222,7 +222,7 @@ void BlockPainter::endStackingContainer()
 {
     auto stackingContainer = m_stackingContainerStack.takeLast();
     m_paintInfo.phase = stackingContainer.savedPaintInfoState.phase;
-    m_paintInfo.subtreePaintRoot = stackingContainer.savedPaintInfoState.subtreePaintRoot.get();
+    m_paintInfo.setSubtreePaintRoot(stackingContainer.savedPaintInfoState.subtreePaintRoot.get());
     m_paintInfo.paintBehavior = stackingContainer.savedPaintInfoState.paintBehavior;
     if (stackingContainer.savedContext)
         m_paintInfo.context().restore();

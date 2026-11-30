@@ -7698,7 +7698,7 @@ static void collectUnregisteredScrollableAreas(RenderLayer& layer, const LocalFr
         if (!registeredScrollableAreas || !registeredScrollableAreas->contains(*scrollableArea))
             scrollableAreas.append(*scrollableArea);
     }
-    for (CheckedPtr child = layer.firstChild(); child; child = child->nextSibling())
+    for (auto* child = layer.firstChild(); child; child = child->nextSibling())
         collectUnregisteredScrollableAreas(*child, registeredScrollableAreas, scrollableAreas);
 }
 

@@ -746,7 +746,7 @@ void RenderLayerModelObject::updateTransformAndRepaintForSVGAfterAttributeChange
             updateTransform();
             auto currentTransform = layerTransform() ? layerTransform()->toAffineTransform() : identity;
             if (previousTransform.isIdentity() && !currentTransform.isIdentity())
-                protect(layer())->forceStackingContextIfNeeded();
+                layer()->forceStackingContextIfNeeded();
             layer()->setSelfAndDescendantsNeedPositionUpdate();
             return { previousTransform, currentTransform };
         }

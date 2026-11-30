@@ -82,7 +82,7 @@ void RenderReplica::paint(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
         LayerFreeForbiddenScope layerFreeForbiddenScope;
         RenderLayer::LayerPaintingInfo paintingInfo(rootPaintingLayer, paintInfo.rect, PaintBehavior::Normal, LayoutSize(), 0);
         OptionSet<RenderLayer::PaintLayerFlag> flags { RenderLayer::PaintLayerFlag::HaveTransparency, RenderLayer::PaintLayerFlag::AppliedTransform, RenderLayer::PaintLayerFlag::TemporaryClipRects, RenderLayer::PaintLayerFlag::PaintingReflection };
-        protect(layer()->parent())->paintLayer(LentGraphicsContext { paintInfo.context() }, paintingInfo, flags);
+        layer()->parent()->paintLayer(LentGraphicsContext { paintInfo.context() }, paintingInfo, flags);
     } else if (paintInfo.phase == PaintPhase::Mask)
         Paint::MaskPainter { *this, paintInfo, adjustedPaintOffset }.paintMask();
 }

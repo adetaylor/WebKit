@@ -1909,7 +1909,7 @@ bool RenderLayerBacking::rendererMayHaveNonZeroOpacity() const
 
 bool RenderLayerBacking::isBitmapOnly() const
 {
-    return protect(m_owningLayer)->isBitmapOnly();
+    return m_owningLayer.isBitmapOnly();
 }
 
 #if ENABLE(RE_DYNAMIC_CONTENT_SCALING)
