@@ -1802,6 +1802,13 @@ list(APPEND WebKit_SOURCES
     ${WebKit_DERIVED_SOURCES_DIR}/IPCTesterReceiverMessageReceiver.swift
 )
 
+if (NOT APPLE)
+    # WTF's Swift module, with the CxxCompletionHandler protocol, is built only for Apple (Source/WTF/wtf/CMakeLists.txt).
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/Shared/WTFCompletionHandlerNonApple+Extras.swift
+    )
+endif ()
+
 if (SWIFT_REQUIRED AND APPLE)
     set_source_files_properties(
         ${WebKit_DERIVED_SOURCES_DIR}/LibWebRTCCodecsProxyMessageReceiver.swift

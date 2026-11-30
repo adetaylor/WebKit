@@ -27,33 +27,20 @@ import WebCore_Private
 import WebKit_Internal
 import wtf
 
-// The CxxCompletionHandler conformances the WebAuthn request handlers share; each type may conform only once. Not
-// @unsafe, as WebPageProxy.swift's are not: that would make each .init an unsafe expression.
+// The WebAuthn request handlers conform to WTF's `CxxCompletionHandler` through C++ on the Apple ports, with nothing to
+// declare: WebKit.WebAuthnRespondHandler (AuthenticatorManager::handleRequest's callback), WebAuthnOptionalBoolCompletionHandler
+// (the embedder's consent to a conditional registration), WebAuthnPanelResultCompletionHandler (runWebAuthenticationPanel's
+// result), DataReceivedCallback (the CCID and NFC connections' once-called data callbacks) and LocalUserVerificationHandler
+// (LocalConnection::verifyUser's handler, LocalAuthenticator.swift). The other ports, where WTF's Swift is not built,
+// declare them here against WTFCompletionHandlerNonApple+Extras.swift's copy of the protocol. Not @unsafe, so that no .init is
+// an unsafe expression.
 
-// AuthenticatorManager::handleRequest's callback (handleRequest and the panel).
-extension WebKit.WebAuthnRespondHandler: CxxCompletionHandler {
-    typealias Argument = WebKit.AuthenticatorManager.Respond
-}
-
-// The embedder's consent to a conditional registration.
-extension WebKit.WebAuthnOptionalBoolCompletionHandler: CxxCompletionHandler {
-    typealias Argument = WebCore.OptionalBool
-}
-
-// runWebAuthenticationPanel's result.
-extension WebKit.WebAuthnPanelResultCompletionHandler: CxxCompletionHandler {
-    typealias Argument = WebKit.WebAuthenticationPanelResult
-}
-
-// The CCID and NFC connections' once-called data callbacks.
-extension WebKit.DataReceivedCallback: CxxCompletionHandler {
-    typealias Argument = WTF.VectorUInt8
-}
-
-// LocalConnection::verifyUser's handler for the platform authenticator's credential creation
-// (LocalAuthenticator.swift).
-extension WebKit.LocalUserVerificationHandler: CxxCompletionHandler {
-    typealias Argument = WebKit.LocalConnection.UserVerification
-}
+#if compiler(>=6.4) && !canImport(Darwin)
+extension WebKit.WebAuthnRespondHandler: CxxCompletionHandler {}
+extension WebKit.WebAuthnOptionalBoolCompletionHandler: CxxCompletionHandler {}
+extension WebKit.WebAuthnPanelResultCompletionHandler: CxxCompletionHandler {}
+extension WebKit.DataReceivedCallback: CxxCompletionHandler {}
+extension WebKit.LocalUserVerificationHandler: CxxCompletionHandler {}
+#endif
 
 #endif // ENABLE_WEB_AUTHN

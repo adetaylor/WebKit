@@ -41,19 +41,43 @@ DatabaseUtilities::DatabaseUtilities(WorkQueue& queue, String&& storageFilePath)
     : m_storageFilePath(WTF::move(storageFilePath))
     , m_database(makeUniqueRef<WebCore::SQLiteDatabase>())
     , m_transaction(m_database.get())
-    , m_queue(queue)
+    , m_queue(&queue)
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
+}
+
+DatabaseUtilities::DatabaseUtilities(String&& storageFilePath)
+    : m_storageFilePath(WTF::move(storageFilePath))
+    , m_database(makeUniqueRef<WebCore::SQLiteDatabase>())
+    , m_transaction(m_database.get())
+{
+    assertIsOnDatabaseThread();
+}
+
+void DatabaseUtilities::assertIsOnDatabaseThread() const
+{
+    if (m_queue)
+        assertIsCurrent(*m_queue);
+    else
+        ASSERT(!RunLoop::isMain());
+}
+
+void DatabaseUtilities::releaseAssertIsOnDatabaseThread() const
+{
+    if (m_queue)
+        releaseAssertIsCurrent(*m_queue);
+    else
+        RELEASE_ASSERT(!RunLoop::isMain());
 }
 
 DatabaseUtilities::~DatabaseUtilities()
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
 }
 
 WebCore::SQLiteStatementAutoResetScope DatabaseUtilities::scopedStatement(std::unique_ptr<WebCore::SQLiteStatement>& statement, ASCIILiteral query, ASCIILiteral logString) const
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
     if (!statement) {
         statement = m_database->prepareStatement(query);
         if (!statement) {
@@ -67,7 +91,7 @@ WebCore::SQLiteStatementAutoResetScope DatabaseUtilities::scopedStatement(std::u
 
 ScopeExit<Function<void()>> DatabaseUtilities::beginTransactionIfNecessary()
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
     if (m_transaction.inProgress())
         return makeScopeExit(Function<void()> { [] { } });
 
@@ -86,7 +110,7 @@ static bool evaluateStatementAndExpect(std::unique_ptr<WebCore::SQLiteStatement>
 
 auto DatabaseUtilities::openDatabaseAndCreateSchemaIfNecessary() -> CreatedNewFile
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
     CreatedNewFile createdNewFile = CreatedNewFile::No;
     if (!FileSystem::fileExists(m_storageFilePath)) {
         if (!FileSystem::makeAllDirectories(FileSystem::parentPath(m_storageFilePath))) {
@@ -125,7 +149,7 @@ void DatabaseUtilities::enableForeignKeys()
 
 void DatabaseUtilities::close()
 {
-    releaseAssertIsCurrent(m_queue);
+    releaseAssertIsOnDatabaseThread();
     destroyStatements();
     if (m_database->isOpen())
         m_database->close();
@@ -133,14 +157,14 @@ void DatabaseUtilities::close()
 
 void DatabaseUtilities::interrupt()
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
     if (m_database->isOpen())
         m_database->interrupt();
 }
 
 WebCore::PrivateClickMeasurement DatabaseUtilities::buildPrivateClickMeasurementFromDatabase(WebCore::SQLiteStatement& statement, PrivateClickMeasurementAttributionType attributionType) const
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
     auto sourceSiteDomain = getDomainStringFromDomainID(statement.columnInt(0));
     auto destinationSiteDomain = getDomainStringFromDomainID(statement.columnInt(1));
     auto sourceID = statement.columnInt(2);
@@ -270,7 +294,7 @@ static std::unique_ptr<WebCore::SQLiteStatement> insertDistinctValuesInTableStat
 
 void DatabaseUtilities::migrateDataToNewTablesIfNecessary()
 {
-    assertIsCurrent(m_queue);
+    assertIsOnDatabaseThread();
     if (!needsUpdatedSchema())
         return;
 

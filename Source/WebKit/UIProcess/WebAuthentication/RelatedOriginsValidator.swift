@@ -30,10 +30,12 @@ import wtf
 
 private let webAuthnOriginsMember = "origins"
 
-// The related origins fetch's handler.
-extension WebKit.RelatedOriginsValidation.FetchCompletionHandler: CxxCompletionHandler {
-    typealias Argument = WebKit.WellKnownFetchResult
-}
+// The related origins fetch's handler, `WebKit.RelatedOriginsValidation.FetchCompletionHandler`, conforms to WTF's
+// `CxxCompletionHandler` through C++ on the Apple ports; the others declare it here (see
+// WTFCompletionHandlerNonApple+Extras.swift).
+#if compiler(>=6.4) && !canImport(Darwin)
+extension WebKit.RelatedOriginsValidation.FetchCompletionHandler: CxxCompletionHandler {}
+#endif
 
 extension WebKit.RelatedOriginsValidation {
     /// Whether `callerOrigin` is related to `relyingPartyIdentifier` by its list, and the origins the list names.

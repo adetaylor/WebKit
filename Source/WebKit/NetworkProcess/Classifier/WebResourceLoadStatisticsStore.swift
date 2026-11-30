@@ -671,13 +671,9 @@ final class StatisticsMainSide {
     #endif
 }
 
-#if compiler(>=6.4) && !SWIFT_WEBKIT_TOOLCHAIN
-// Safe as WebPageProxy's conformance is: no requirement is implemented here, and a consuming handler has no
-// continuation initializer, so its domains (`WTF.String`s) cannot reach another thread through one.
-extension WebKit.RegistrableDomainVectorCompletionHandler: CxxConsumingCompletionHandler {
-    typealias Argument = WebKit.StatisticsRegistrableDomains
-}
-#endif
+// `WebKit.RegistrableDomainVectorCompletionHandler` takes its domains by rvalue reference, so WTF's `CxxCompletionHandler`
+// gives it only the initializer that takes a `consuming` argument and no continuation initializer: its domains
+// (`WTF.String`s) cannot reach another thread through one.
 
 /// A C++ domain the store hands back to C++ through the actor, held as its string's code units.
 ///

@@ -30,18 +30,9 @@ import os
 import wtf
 import wtf.Core.CryptographicallyRandomNumber
 
-// The completion handlers passed to the store and the network loader.
-extension WebKit.PCM.NetworkLoader.Callback: CxxCompletionHandler {
-    typealias Argument = WebKit.PCM.NetworkLoader.Response
-}
-
-extension WebKit.PCM.Store.AttributionHandler: CxxCompletionHandler {
-    typealias Argument = WebKit.PCM.AttributionResult
-}
-
-extension WebKit.PCM.Store.AllAttributedHandler: CxxCompletionHandler {
-    typealias Argument = WebKit.PCM.Store.PrivateClickMeasurementVector
-}
+// The completion handlers passed to the store and the network loader (`WebKit.PCM.NetworkLoader.Callback`,
+// `WebKit.PCM.Store.AttributionHandler`, `WebKit.PCM.Store.AllAttributedHandler`) conform to WTF's `CxxCompletionHandler`
+// through C++, with nothing to declare here.
 
 extension WebKit.PrivateClickMeasurementManager {
     // MARK: ManagerInterface overrides

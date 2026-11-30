@@ -3449,22 +3449,15 @@ extension WebKit.ResourceLoadStatisticsStore {
 #if compiler(>=6.4) && !SWIFT_WEBKIT_TOOLCHAIN
 
 // The function objects the store's members are called with on the statistics actor (WebResourceLoadStatisticsStore.h),
-// so that Swift can build them from closures. `CxxCompletionHandler` also gives each one a continuation initializer
-// whose `Argument: Sendable` bound is only a warning for a C++ type: for an argument that is not `Sendable` it would
-// carry the actor's value to the continuation's thread. Those conformances declare an `@unsafe` initializer of the same
-// shape, which overload resolution prefers, so that such a call does not compile without `unsafe`.
+// so that Swift can build them from closures. Every `WTF::CompletionHandler` already conforms to WTF's
+// `CxxCompletionHandler` (WTFCompletionHandler+Extras.swift; the non-Apple ports' copy is
+// WTFCompletionHandlerNonApple+Extras.swift), which gives each one a continuation initializer whose
+// `SwiftArgument: Sendable` bound is only a warning for a C++ type: for an argument that is not `Sendable` it would
+// carry the actor's value to the continuation's thread. `WebKit.StatisticsStringCompletionHandler`, the one
+// whose argument is not, declares an `@unsafe` initializer of the same shape on the type itself, which overload
+// resolution prefers over the protocol extension's, so that such a call does not compile without `unsafe`.
 
-extension WebKit.StorageAccessStatusCompletionHandler: @unsafe CxxCompletionHandler {
-    typealias Argument = WebKit.StorageAccessStatus
-}
-
-extension WebKit.StorageAccessWasGrantedCompletionHandler: @unsafe CxxCompletionHandler {
-    typealias Argument = WebCore.StorageAccessWasGranted
-}
-
-extension WebKit.StatisticsStringCompletionHandler: @unsafe CxxCompletionHandler {
-    typealias Argument = WTF.String
-
+extension WebKit.StatisticsStringCompletionHandler {
     /// Do not use: a `WTF.String` made on the statistics actor would reach the continuation's thread, and its reference
     /// count is not atomic.
     @unsafe

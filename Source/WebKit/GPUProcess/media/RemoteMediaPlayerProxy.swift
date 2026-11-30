@@ -35,16 +35,8 @@ private let metricsAdvanceUpdate = 0.25
 extension WebKit.RemoteMediaPlayerProxy.MediaTimeResult: CxxExpected {}
 extension WebKit.RemoteMediaPlayerProxy.VideoPlaybackQualityMetricsResult: CxxExpected {}
 
-// This is safe because all conformances to the protocol are safe as long as they don't implement any of the
-// requirements themselves.
-extension WebKit.RemoteMediaPlayerProxy.MediaTimePromiseHandler: @unsafe CxxCompletionHandler {
-    typealias Argument = WebKit.RemoteMediaPlayerProxy.MediaTimeResult
-}
-
-// As above.
-extension WebKit.RemoteMediaPlayerProxy.VideoPlaybackQualityMetricsPromiseHandler: @unsafe CxxCompletionHandler {
-    typealias Argument = WebKit.RemoteMediaPlayerProxy.VideoPlaybackQualityMetricsResult
-}
+// `MediaTimePromiseHandler` and `VideoPlaybackQualityMetricsPromiseHandler` conform to WTF's `CxxCompletionHandler`
+// through C++, with nothing to declare here.
 
 extension WebKit.RemoteMediaPlayerProxy {
     // MARK: Loading and playback

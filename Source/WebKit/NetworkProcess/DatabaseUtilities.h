@@ -46,6 +46,9 @@ using TableAndIndexPair = std::pair<String, std::optional<String>>;
 class DatabaseUtilities {
 protected:
     DatabaseUtilities(WorkQueue&, String&& storageFilePath);
+    // For a database used on a thread that is not a WorkQueue's, such as the statistics actor's (Swift's default
+    // executor): there is no queue to assert on, and what is asserted is that it is not the main thread.
+    explicit DatabaseUtilities(String&& storageFilePath);
     ~DatabaseUtilities();
 
     WebCore::SQLiteStatementAutoResetScope scopedStatement(std::unique_ptr<WebCore::SQLiteStatement>&, ASCIILiteral query, ASCIILiteral logString) const;
@@ -73,7 +76,11 @@ protected:
     const String m_storageFilePath;
     const UniqueRef<WebCore::SQLiteDatabase> m_database;
     mutable WebCore::SQLiteTransaction m_transaction;
-    const Ref<WorkQueue> m_queue;
+    // Null for the database made without a queue.
+    const RefPtr<WorkQueue> m_queue;
+
+    void assertIsOnDatabaseThread() const;
+    void releaseAssertIsOnDatabaseThread() const;
 };
 
 } // namespace WebKit

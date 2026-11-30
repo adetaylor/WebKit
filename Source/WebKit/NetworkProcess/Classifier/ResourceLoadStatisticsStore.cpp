@@ -193,11 +193,11 @@ Seconds OperatingDate::secondsSinceEpoch() const
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ResourceLoadStatisticsStore);
 
 ResourceLoadStatisticsStore::ResourceLoadStatisticsStore(ShouldIncludeLocalhost shouldIncludeLocalhost, const String& storageDirectoryPath, PAL::SessionID sessionID)
-    : DatabaseUtilities(WebResourceLoadStatisticsStore::statisticsQueueSingleton(), FileSystem::pathByAppendingComponent(storageDirectoryPath, "observations.db"_s))
+    : DatabaseUtilities(FileSystem::pathByAppendingComponent(storageDirectoryPath, "observations.db"_s))
     , m_sessionID(sessionID)
     , m_shouldIncludeLocalhost(shouldIncludeLocalhost)
 {
-    releaseAssertIsCurrent(m_workQueue);
+    RELEASE_ASSERT(!RunLoop::isMain());
 
     openAndUpdateSchemaIfNecessary();
     enableForeignKeys();
@@ -210,7 +210,7 @@ ResourceLoadStatisticsStore::ResourceLoadStatisticsStore(ShouldIncludeLocalhost 
 
 ResourceLoadStatisticsStore::~ResourceLoadStatisticsStore()
 {
-    releaseAssertIsCurrent(m_workQueue);
+    RELEASE_ASSERT(!RunLoop::isMain());
     close();
 }
 
@@ -227,7 +227,7 @@ Ref<ResourceLoadStatisticsStore> ResourceLoadStatisticsStore::createForStatistic
 
 std::optional<HashMap<RegistrableDomain, WallTime>> ResourceLoadStatisticsStore::loadWebsitesWithUserInteraction()
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
 
     HashMap<RegistrableDomain, WallTime> results;
     auto statement = m_database->prepareStatement(domainWithUserInteractionQuery);
@@ -272,7 +272,7 @@ void ResourceLoadStatisticsStore::setManagedDomainsForSwift(Vector<RegistrableDo
 
 void ResourceLoadStatisticsStore::scheduleStatisticsProcessingRequestIfNecessary()
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
 
     m_pendingStatisticsProcessingRequestIdentifier = ++m_lastStatisticsProcessingRequestIdentifier;
     m_pendingPosts.append({ .kind = StatisticsStorePost::Kind::StatisticsProcessingRequest, .seconds = minimumStatisticsProcessingInterval, .statisticsProcessingRequestIdentifier = *m_pendingStatisticsProcessingRequestIdentifier });
@@ -280,14 +280,14 @@ void ResourceLoadStatisticsStore::scheduleStatisticsProcessingRequestIfNecessary
 
 void ResourceLoadStatisticsStore::cancelPendingStatisticsProcessingRequest()
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
 
     m_pendingStatisticsProcessingRequestIdentifier = std::nullopt;
 }
 
 void ResourceLoadStatisticsStore::updateCacheMaxAgeCap()
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
     
     m_pendingPosts.append({ .kind = StatisticsStorePost::Kind::CacheMaxAgeCap, .seconds = m_parameters.cacheMaxAgeCapTime });
 }
@@ -551,7 +551,7 @@ bool ResourceLoadStatisticsStore::createUniqueIndices()
 
 bool ResourceLoadStatisticsStore::createSchema()
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
 
     if (!m_database->executeCommand(createObservedDomain)) {
         ITP_RELEASE_LOG_DATABASE_ERROR("createSchema: failed to execute statement createObservedDomain");
@@ -633,7 +633,7 @@ static void retireGeneration(uint64_t& generation)
 
 bool ResourceLoadStatisticsStore::beginTransactionIfNecessaryForSwift()
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
     if (m_transaction.inProgress())
         return false;
 
@@ -657,7 +657,7 @@ DomainIDVector ResourceLoadStatisticsStore::hashMapIterationOrder(DomainIDVector
 
 void ResourceLoadStatisticsStore::destroyStatements()
 {
-    releaseAssertIsCurrent(m_workQueue);
+    RELEASE_ASSERT(!RunLoop::isMain());
 
     for (auto& slot : m_statements) {
         slot.statement = nullptr;
@@ -678,7 +678,7 @@ static SQLiteStatement& resolveStatement(auto& slots, uint32_t index, uint64_t g
 
 SQLStatementHandle ResourceLoadStatisticsStore::prepareCachedStatement(uint8_t index, const String& query, const String& logLabel) const
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
     RELEASE_ASSERT(index < resourceLoadStatisticsCachedStatementCount);
     auto& slot = m_statements[index];
     if (!slot.statement) {
@@ -769,7 +769,7 @@ void ResourceLoadStatisticsStore::incrementRecordsDeletedCountForDomains(HashSet
 
 void ResourceLoadStatisticsStore::grandfatherDataForDomains(const HashSet<RegistrableDomain>& domains)
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
 
     if (domains.isEmpty())
         return;
@@ -801,7 +801,7 @@ String ResourceLoadStatisticsStore::stringFromBuilder(StringBuilder& builder)
 
 void ResourceLoadStatisticsStore::dumpResourceLoadStatistics(CompletionHandler<void(String)>&& completionHandler)
 {
-    releaseAssertIsCurrent(m_workQueue);
+    RELEASE_ASSERT(!RunLoop::isMain());
     if (m_dataRecordsBeingRemoved) {
         // AnyThread, here and on the handler it holds: the statistics actor may run them on another of its threads.
         // The handler moves into a new one with the same function, only its call thread differs.
@@ -817,7 +817,7 @@ void ResourceLoadStatisticsStore::dumpResourceLoadStatistics(CompletionHandler<v
 
 HashMap<RegistrableDomain, WallTime> ResourceLoadStatisticsStore::allDomainsWithLastAccessedTime() const
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
 
     HashMap<RegistrableDomain, WallTime> result;
     for (auto& domainData : domains()) {
@@ -851,7 +851,7 @@ bool ResourceLoadStatisticsStore::websitesWithUserInteractionForSwift(Registrabl
 
 HashMap<TopFrameDomain, Vector<SubResourceDomain>> ResourceLoadStatisticsStore::domainsWithStorageAccess() const
 {
-    assertIsCurrent(m_workQueue);
+    ASSERT(!RunLoop::isMain());
 
     HashMap<WebCore::RegistrableDomain, Vector<WebCore::RegistrableDomain>> results;
     auto statement = m_database->prepareStatement("SELECT subFrameDomain, registrableDomain FROM (SELECT o.registrableDomain as subFrameDomain, s.topLevelDomainID as topLevelDomainID FROM ObservedDomains as o INNER JOIN StorageAccessUnderTopFrameDomains as s WHERE o.domainID = s.domainID) as z INNER JOIN ObservedDomains ON domainID = z.topLevelDomainID;"_s);
