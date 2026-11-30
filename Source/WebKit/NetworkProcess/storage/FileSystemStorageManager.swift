@@ -143,7 +143,7 @@ extension WebKit.FileSystemStorageManager {
         name: [UInt16]?,
         createIfNecessary: Bool
     ) -> FileSystemStorageResult<FileSystemStorageHandleCreated> {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         guard let path, !path.isEmpty else {
             return .failure(IPCUnexpected(.unknown))
@@ -236,7 +236,7 @@ extension WebKit.FileSystemStorageManager {
     @cxx
     @implementation
     func connectionClosed(_ connection: IPC.Connection.UniqueID) {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         let connectionKey = connection.toUInt64()
         let identifiers = fileSystemStorageManagerStates.withState(for: swiftKey()) { $0.handlesByConnection[connectionKey] }
@@ -302,7 +302,7 @@ extension WebKit.FileSystemStorageManager {
     @cxx
     @implementation
     func close() {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         let handlesByConnection = fileSystemStorageManagerStates.withState(for: swiftKey()) {
             exchange(&$0.handlesByConnection, with: [:])
@@ -340,13 +340,13 @@ extension WebKit.FileSystemStorageManager {
     }
 
     func addGlobalIdentifierReference(_ globalIdentifier: FileSystemHandleGlobalIdentifier) {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         fileSystemStorageManagerStates.withState(for: swiftKey()) { $0.addReference(globalIdentifier) }
     }
 
     private func removeGlobalIdentifierReference(_ globalIdentifier: FileSystemHandleGlobalIdentifier) {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         fileSystemStorageManagerStates.withState(for: swiftKey()) { $0.removeReference(globalIdentifier) }
     }
@@ -363,7 +363,7 @@ extension WebKit.FileSystemStorageManager {
         connection: IPC.Connection.UniqueID,
         _ globalIdentifier: FileSystemHandleGlobalIdentifier
     ) -> FileSystemStorageResult<IPCTypes.FileSystemHandleIdentifier> {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         let entry = fileSystemStorageManagerStates.withState(for: swiftKey()) { $0.globalIdentifierRegistry[globalIdentifier] }
         guard let entry else {
@@ -388,7 +388,7 @@ extension WebKit.FileSystemStorageManager {
     }
 
     func lookupHandle(_ globalIdentifier: FileSystemHandleGlobalIdentifier) -> WebCore.FileSystemHandleRecord? {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         let entry = fileSystemStorageManagerStates.withState(for: swiftKey()) { $0.globalIdentifierRegistry[globalIdentifier] }
         guard let entry, let uuid = globalIdentifier.uuid else {
@@ -424,7 +424,7 @@ extension WebKit.FileSystemStorageManager {
         path: [UInt16]?,
         name: [UInt16]?
     ) {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
 
         fileSystemStorageManagerStates.withState(for: swiftKey()) { state in
             if state.globalIdentifierRegistry[globalIdentifier] == nil {

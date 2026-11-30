@@ -36,7 +36,7 @@ extension WebKit.FidoService {
         let weakThis = WebKit.WeakPtrFidoService(self, .Yes)
         let weakDriver = WebKit.WeakPtrCtapDriver(driver.get(), .Yes)
         let callback = WebKit.CtapDriver.ResponseCallback { (response: cbor.Bytes) in
-            assert(WTF.RunLoop.isMain())
+            precondition(WTF.RunLoop.isMain())
             if let this = WebKit.FidoService.protectedService(weakThis).get(),
                 let driver = WebKit.FidoService.protectedDriver(weakDriver).get()
             {

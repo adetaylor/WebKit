@@ -1586,6 +1586,7 @@ public final class FairPlaySession: FairPlayContentKeySessionClient {
         currentRequest = nil
         pendingRequests = []
         requests = []
+        updateKeyStatuses()
     }
 
     @_spi(WebKitGPU) public func removeSessionData(_ licenseType: WebCore.CDMSessionType, sessionId requestedSessionId: Swift.String) -> FairPlayRemoveSessionDataResult {

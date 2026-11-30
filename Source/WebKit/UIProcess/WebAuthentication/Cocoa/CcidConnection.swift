@@ -48,7 +48,7 @@ extension WebKit.CcidConnection {
         transact(
             consuming: makeByteVector(kGetUidCommand),
             consuming: .init { response in
-                assert(WTF.RunLoop.isMain())
+                precondition(WTF.RunLoop.isMain())
                 guard let protectedThis = weakThis.get().get() else {
                     return
                 }
@@ -68,7 +68,7 @@ extension WebKit.CcidConnection {
         transact(
             consuming: makeByteVector(Array(fido.kCtapNfcAppletSelectionCommand)),
             consuming: .init { response in
-                assert(WTF.RunLoop.isMain())
+                precondition(WTF.RunLoop.isMain())
                 guard let protectedThis = weakThis.get().get() else {
                     return
                 }
@@ -85,7 +85,7 @@ extension WebKit.CcidConnection {
                 protectedThis.transact(
                     consuming: makeByteVector(Array(fido.kCtapNfcU2fVersionCommand)),
                     consuming: .init { response in
-                        assert(WTF.RunLoop.isMain())
+                        precondition(WTF.RunLoop.isMain())
                         guard let protectedThis = weakThis.get().get() else {
                             return
                         }
