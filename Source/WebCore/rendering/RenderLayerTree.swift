@@ -1352,9 +1352,6 @@ extension WebCore.RenderLayer {
         } else {
             parent.dirtyAncestorChainHasSelfPaintingLayerDescendantStatus()
             clearRepaintRects()
-            if let box = renderBox(), box.isFloating() {
-                box.updateFloatPainterAfterSelfPaintingLayerChange()
-            }
         }
     }
 

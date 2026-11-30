@@ -214,8 +214,6 @@ private:
     bool createLayerIfAllowed();
     void removeOnlyThisLayerWithRepaint();
 
-    AffineTransform convertToUserSpaceTransform(const AffineTransform& nominalTransform) const;
-
     std::optional<AffineTransform> nominalTransformBeforeStyleChange(const Style::ComputedStyle& oldStyle) const;
     bool markSVGTextForRelayoutIfScaleChanged(const AffineTransform& previousTransform, const AffineTransform& currentTransform);
 

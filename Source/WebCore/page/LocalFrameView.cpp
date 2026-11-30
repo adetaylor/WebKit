@@ -7708,7 +7708,7 @@ void LocalFrameView::scrollbarStyleDidChange()
     // scroll bars and maybe no scroll bars controller. They still need to add or remove scroll bars.
     Vector<WeakPtr<ScrollableArea>> unregisteredScrollableAreas;
     if (CheckedPtr renderView = this->renderView()) {
-        CheckedPtr layer = renderView->layer();
+        auto* layer = renderView->layer();
         collectUnregisteredScrollableAreas(*layer, this->scrollableAreas(), unregisteredScrollableAreas);
     }
 

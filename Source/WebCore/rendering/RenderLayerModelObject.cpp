@@ -918,13 +918,6 @@ AffineTransform RenderLayerModelObject::computeNominalTransform() const
     return transform.toAffineTransform();
 }
 
-AffineTransform RenderLayerModelObject::computeUserSpaceTransform() const
-{
-    if (!isTransformed())
-        return { };
-    return convertToUserSpaceTransform(computeNominalTransform());
-}
-
 AffineTransform RenderLayerModelObject::nominalTransform() const
 {
     if (hasLayer()) {
