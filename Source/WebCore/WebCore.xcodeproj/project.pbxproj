@@ -46,6 +46,7 @@
 			isa = PBXAggregateTarget;
 			buildConfigurationList = DD041FC109D9DDDC0010AF2A /* Build configuration list for PBXAggregateTarget "Derived Sources" */;
 			buildPhases = (
+				77AD78DA17626BBEBCE85262 /* Public SDK gate */,
 				DDE99306278D07DB00F60D26 /* Product Dependencies */,
 				DD453D902EC3A5B400C1D6A8 /* Generate <wtf/Platform.h> args */,
 				DD041FBD09D9DDBE0010AF2A /* Generate Derived Sources */,
@@ -52000,6 +52001,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = FB720E96E20445A6AD6207ED /* Build configuration list for PBXNativeTarget "WebCoreSwiftSupport" */;
 			buildPhases = (
+				D88C08B2320B4F72A5CB6C40 /* Public SDK gate */,
 				CFD4752108B143D383EEA19D /* Sources */,
 				7BCDFF38326D45F89E489E6B /* Frameworks */,
 			);
@@ -52298,6 +52300,26 @@
 			shellPath = /bin/zsh;
 			shellScript = "\"${SRCROOT}/Scripts/create-symlink-to-cryptex.sh\"\n";
 		};
+		77AD78DA17626BBEBCE85262 /* Public SDK gate */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(WK_AVAILABILITY_OVERLAY_YAML)",
+			);
+			name = "Public SDK gate";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/public-sdk-ready.timestamp",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "touch \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+		};
 		947D341A2BA12DD50051D6D0 /* Remove stale PALSwift.h added in 275246@main */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -52331,6 +52353,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# FIXME: Remove once rdar://134862667 is available in all build configurations.\nif [[ ${WK_PLATFORM_NAME} != \"macosx\" ]]; then\n    exit 0\nfi\n\nif [[ ${WK_USE_OVERRIDE_FRAMEWORKS_DIR} == \"YES\" ]]; then\n    exit 0\nfi\n\n# ENABLE_WEB_RTC cannot be relied on because of its conditionals.\nif [[ ${CONFIGURATION} == \"Production\" && ${TARGET_MAC_OS_X_VERSION_MAJOR} < 101300 ]]; then\n    exit 0\nfi\n\nln -shf Versions/Current/Frameworks \"$TARGET_BUILD_DIR/WebCore.framework/Frameworks\"\n";
+		};
+		D88C08B2320B4F72A5CB6C40 /* Public SDK gate */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(WK_AVAILABILITY_OVERLAY_YAML)",
+			);
+			name = "Public SDK gate";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/public-sdk-ready.timestamp",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "touch \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 		};
 		DD041FBD09D9DDBE0010AF2A /* Generate Derived Sources */ = {
 			isa = PBXShellScriptBuildPhase;
