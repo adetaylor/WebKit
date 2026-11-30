@@ -1052,10 +1052,7 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func adjustTiledBackingCoverage() {
         if m_isFrameLayerWithTiledBacking {
-            let tileCoverage = computePageTiledBackingCoverage()
-            if let tiled = tiledBacking() {
-                tiled.setTileCoverage(tileCoverage)
-            }
+            graphicsLayer()!.setTileCoverage(computePageTiledBackingCoverage())
         }
 
         if m_owningLayer.hasCompositedScrollableOverflow(), let scrolled = scrolledContentsLayer() {
@@ -2299,6 +2296,8 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func updateAfterDescendantsInScope() {
+        updateAnimationExtent()
+
         // FIXME: this potentially duplicates work we did in updateConfiguration().
         var contentsInfo = PaintedContentsInfo()
 

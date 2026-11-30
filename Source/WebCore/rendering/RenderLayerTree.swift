@@ -2772,6 +2772,11 @@ extension WebCore.RenderLayer {
             return
         }
 
+        // Layer positions are not up to date while a layout is pending.
+        if renderer().view().frameView().needsLayout() {
+            return
+        }
+
         var unusedFlags = WebCore.RenderLayer.UpdateLayerPositionsFlags()
         _ = updateLayerPosition(&unusedFlags, recordingFlags: false, verifyOnly: true)
 
@@ -11395,6 +11400,12 @@ extension WebCore.RenderLayerScrollableArea {
         )
         let snappedPosition = scrollPositionFromOffsetForSwift(snappedOffset)
 
+        // The scrolling tree applies originalScrollDelta without snapping, so send the snapped position instead.
+        var adjustedOptions = options
+        if !isSameIntPoint(snappedOffset, clampedScrollOffset) {
+            adjustedOptions.originalScrollDelta = .init()
+        }
+
         if scrollAnimationStatus() == .Animating {
             // If a smooth scroll animation is already running and the new request is also
             // animated, retarget the running animation to the new destination instead of
@@ -11419,8 +11430,8 @@ extension WebCore.RenderLayerScrollableArea {
 
         if options.animated == .Yes {
             registerScrollableAreaForAnimatedScroll()
-            scrollToPositionWithAnimationForSwift(WebCore.FloatPoint(snappedPosition), options)
-        } else if !requestScrollToPosition(snappedPosition, options) {
+            scrollToPositionWithAnimationForSwift(WebCore.FloatPoint(snappedPosition), adjustedOptions)
+        } else if !requestScrollToPosition(snappedPosition, adjustedOptions) {
             _ = scrollToPositionWithoutAnimationForSwift(WebCore.FloatPoint(snappedPosition), options.clamping)
         }
 

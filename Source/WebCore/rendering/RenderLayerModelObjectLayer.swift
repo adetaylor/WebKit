@@ -250,20 +250,29 @@ extension WebCore.RenderLayerModelObject {
         }
     }
 
-    // MARK: Renderer transform
+    // MARK: User-space transform
 
     @cxx
     @implementation
-    public func computeRendererTransform() -> WebCore.AffineTransform {
+    public func computeUserSpaceTransform() -> WebCore.AffineTransform {
         if !isTransformed() {
             return WebCore.AffineTransform()
         }
-        if let renderLayer = layer() {
-            return renderLayer.currentTransform(WebCore.RenderLayer.individualTransformOperations()).toAffineTransform()
+        return convertToUserSpaceTransform(computeNominalTransform())
+    }
+
+    // The nominal transform is relative to nominalSVGLayoutLocation(); this one is relative to the user space origin.
+    private func convertToUserSpaceTransform(_ nominalTransform: WebCore.AffineTransform) -> WebCore.AffineTransform {
+        if nominalTransform.isIdentity() {
+            return nominalTransform
         }
-        var matrix = WebCore.TransformationMatrix()
-        let referenceBoxRect = transformReferenceBoxRect(self[.Style])
-        applyTransform(&matrix, self[.Style], referenceBoxRect, WebCore.RenderLayer.individualTransformOperations())
-        return matrix.toAffineTransform()
+        let location = WebCore.FloatPoint(nominalSVGLayoutLocation())
+        let offsetX = Double(location.x())
+        let offsetY = Double(location.y())
+        var transform = WebCore.AffineTransform()
+        _ = transform.translate(offsetX, offsetY)
+        _ = transform.multiply(nominalTransform)
+        _ = transform.translate(-offsetX, -offsetY)
+        return transform
     }
 }
