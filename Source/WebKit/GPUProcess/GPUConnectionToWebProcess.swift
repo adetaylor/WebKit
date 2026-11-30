@@ -802,14 +802,14 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func terminateWebProcess(_ invalidMessageName: IPC.MessageName) {
-        gpuProcess().terminateWebProcess(webProcessIdentifier(), invalidMessageName)
+        unsafe gpuProcess().terminateWebProcess(webProcessIdentifier(), invalidMessageName)
     }
 
     @cxx
     @implementation
     @MainActor
     func tryExitIfUnusedAndUnderMemoryPressure() {
-        gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
+        unsafe gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
     }
 
     @cxx
@@ -828,7 +828,7 @@ extension WebKit.GPUConnectionToWebProcess {
     func releaseRenderingBackend(_ identifier: WebKit.RemoteRenderingBackendIdentifier) {
         let found = state.releaseRenderingBackend(identifier.toUInt64())
         assert(found, "The rendering backend has not been added")
-        gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
+        unsafe gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
     }
 
     #if ENABLE_WEBGL
@@ -845,7 +845,7 @@ extension WebKit.GPUConnectionToWebProcess {
         let owner: IPC.SwiftReceiverOwner? = state.graphicsContextGLOwners.removeValue(forKey: identifier.toUInt64())
         owner?.stopListeningForIPC()
         if state.graphicsContextGLOwners.isEmpty {
-            gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
+            unsafe gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
         }
     }
 
@@ -919,21 +919,21 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func abandonSnapshotFrame(_ snapshotIdentifier: WebKit.RemoteSnapshotIdentifier, _ frameIdentifier: WebCore.FrameIdentifier) {
-        gpuProcess().abandonSnapshotFrame(snapshotIdentifier, frameIdentifier)
+        unsafe gpuProcess().abandonSnapshotFrame(snapshotIdentifier, frameIdentifier)
     }
 
     @cxx
     @implementation
     @MainActor
     func failSnapshot(_ snapshotIdentifier: WebKit.RemoteSnapshotIdentifier) {
-        gpuProcess().failSnapshot(snapshotIdentifier)
+        unsafe gpuProcess().failSnapshot(snapshotIdentifier)
     }
 
     @cxx
     @implementation
     @MainActor
     func releaseTransferredImageBuffer(_ identifier: WebCore.ImageBufferTransferIdentifier) {
-        gpuProcess().releaseTransferredImageBuffer(identifier)
+        unsafe gpuProcess().releaseTransferredImageBuffer(identifier)
     }
 
     #if ENABLE_MEDIA_STREAM && WTF_PLATFORM_COCOA

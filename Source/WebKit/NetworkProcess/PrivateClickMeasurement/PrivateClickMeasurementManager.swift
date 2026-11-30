@@ -193,7 +193,7 @@ extension WebKit.PrivateClickMeasurementManager {
         if !featureEnabled() {
             return
         }
-        store().markAllUnattributedPrivateClickMeasurementAsExpiredForTesting()
+        unsafe store().markAllUnattributedPrivateClickMeasurementAsExpiredForTesting()
     }
 
     @cxx
@@ -324,7 +324,7 @@ extension WebKit.PrivateClickMeasurementManager {
         if !featureEnabled() {
             return
         }
-        store().clearExpiredPrivateClickMeasurement()
+        unsafe store().clearExpiredPrivateClickMeasurement()
     }
 
     // MARK: Token signing
@@ -894,7 +894,7 @@ extension WebKit.PrivateClickMeasurementManager {
             return
         }
 
-        store().clearSentAttribution(consuming: sentConversion, attributionReportEndpoint)
+        unsafe store().clearSentAttribution(consuming: sentConversion, attributionReportEndpoint)
     }
 
     /// Writes a message of ASCII text (literals and numbers) to the console.

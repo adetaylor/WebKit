@@ -88,8 +88,8 @@ extension WebKit.WebSWServerConnection {
     @implementation
     override func fireUpdateFoundEvent(_ identifier: WebCore.ServiceWorkerRegistrationIdentifier) {
         let registration = Self.ipcRegistrationIdentifier(identifier)
-        WebSWClientConnectionMessages.fireUpdateFoundEvent(on: ipcConnection(), to: 0, identifier: registration)
-        if let connection = m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        unsafe WebSWClientConnectionMessages.fireUpdateFoundEvent(on: ipcConnection(), to: 0, identifier: registration)
+        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
             WebSWContextManagerConnectionMessages.fireUpdateFoundEvent(on: connection, to: 0, identifier: registration)
         }
     }
@@ -102,13 +102,13 @@ extension WebKit.WebSWServerConnection {
     ) {
         let registration = Self.ipcRegistrationIdentifier(identifier)
         let seconds = lastUpdateTime.secondsSinceEpoch().value()
-        WebSWClientConnectionMessages.setRegistrationLastUpdateTime(
+        unsafe WebSWClientConnectionMessages.setRegistrationLastUpdateTime(
             on: ipcConnection(),
             to: 0,
             identifier: registration,
             lastUpdateTime: seconds
         )
-        if let connection = m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
             WebSWContextManagerConnectionMessages.setRegistrationLastUpdateTime(
                 on: connection,
                 to: 0,
@@ -128,13 +128,13 @@ extension WebKit.WebSWServerConnection {
         // The [Swift] form has the C++ enumerators in the C++ order, so the raw values agree.
         // swift-format-ignore: NeverForceUnwrap
         let value = IPCTypes.ServiceWorkerUpdateViaCache(rawValue: updateViaCache.rawValue)!
-        WebSWClientConnectionMessages.setRegistrationUpdateViaCache(
+        unsafe WebSWClientConnectionMessages.setRegistrationUpdateViaCache(
             on: ipcConnection(),
             to: 0,
             identifier: registration,
             updateViaCache: value
         )
-        if let connection = m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
             WebSWContextManagerConnectionMessages.setRegistrationUpdateViaCache(
                 on: connection,
                 to: 0,
@@ -151,13 +151,13 @@ extension WebKit.WebSWServerConnection {
         let identifier = IPCTypes.ServiceWorkerIdentifier(rawValue: worker.toUInt64())!
         // swift-format-ignore: NeverForceUnwrap
         let value = IPCTypes.ServiceWorkerState(rawValue: state.rawValue)!
-        WebSWClientConnectionMessages.updateWorkerState(
+        unsafe WebSWClientConnectionMessages.updateWorkerState(
             on: ipcConnection(),
             to: 0,
             serviceWorkerIdentifier: identifier,
             state: value
         )
-        if let connection = m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
             WebSWContextManagerConnectionMessages.updateWorkerState(
                 on: connection,
                 to: 0,

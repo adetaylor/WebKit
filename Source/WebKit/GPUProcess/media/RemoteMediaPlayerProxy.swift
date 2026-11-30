@@ -253,7 +253,7 @@ extension WebKit.RemoteMediaPlayerProxy {
     }
 
     func audioOutputDeviceChanged(connection _: IPC.Connection, deviceId: String?) {
-        m_configuration.audioOutputDeviceId = WTF.String(deviceId)
+        m_configuration.audioOutputDeviceId = unsafe WTF.String(deviceId)
         player().audioOutputDeviceChanged()
 
         #if WTF_PLATFORM_IOS_FAMILY && USE_AUDIO_SESSION

@@ -235,7 +235,7 @@ extension WebKit.ServiceWorkerFetchTask {
         }
         // swift-format-ignore: NeverForceUnwrap
         let loader = loader()!
-        guard let swConnection = loader.connectionToWebProcess().swConnection() else {
+        guard let swConnection = unsafe loader.connectionToWebProcess().swConnection() else {
             return
         }
         guard let server = swConnection.server() else {
@@ -513,6 +513,6 @@ extension WebKit.ServiceWorkerFetchTask {
             return WebKit.OptionalSharedPreferencesForWebProcess()
         }
 
-        return loader.connectionToWebProcess().sharedPreferencesForWebProcess()
+        return unsafe loader.connectionToWebProcess().sharedPreferencesForWebProcess()
     }
 }
