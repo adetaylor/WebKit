@@ -35,28 +35,28 @@ using namespace WebCore;
 
 TEST(SQLiteDatabase, IndexExistsForString)
 {
-    SQLiteDatabase database;
+    auto database = makeUniqueRef<SQLiteDatabase>();
 
     // A database that is not open has no index.
-    EXPECT_FALSE(database.indexExistsForString("RecordsByName"_str));
+    EXPECT_FALSE(database->indexExistsForString("RecordsByName"_str));
 
-    ASSERT_TRUE(database.open(SQLiteDatabase::inMemoryPath()));
-    ASSERT_TRUE(database.executeCommand("CREATE TABLE Records (name TEXT)"_s));
-    ASSERT_TRUE(database.executeCommand("CREATE INDEX RecordsByName ON Records (name)"_s));
+    ASSERT_TRUE(database->open(SQLiteDatabase::inMemoryPath()));
+    ASSERT_TRUE(database->executeCommand("CREATE TABLE Records (name TEXT)"_s));
+    ASSERT_TRUE(database->executeCommand("CREATE INDEX RecordsByName ON Records (name)"_s));
 
     // Each answer is the StringView form's, a null name acting as a null view.
     for (auto& name : { String(), emptyString(), "RecordsByName"_str, "RecordsByNam"_str, "Records"_str, "Missing"_str })
-        EXPECT_EQ(database.indexExistsForString(name), database.indexExists(name.isNull() ? StringView() : StringView(name)));
+        EXPECT_EQ(database->indexExistsForString(name), database->indexExists(name.isNull() ? StringView() : StringView(name)));
 
-    EXPECT_TRUE(database.indexExistsForString("RecordsByName"_str));
-    EXPECT_FALSE(database.indexExistsForString(String()));
-    EXPECT_FALSE(database.indexExistsForString(emptyString()));
+    EXPECT_TRUE(database->indexExistsForString("RecordsByName"_str));
+    EXPECT_FALSE(database->indexExistsForString(String()));
+    EXPECT_FALSE(database->indexExistsForString(emptyString()));
     // A table is not an index.
-    EXPECT_FALSE(database.indexExistsForString("Records"_str));
-    EXPECT_TRUE(database.tableExistsForString("Records"_str));
+    EXPECT_FALSE(database->indexExistsForString("Records"_str));
+    EXPECT_TRUE(database->tableExistsForString("Records"_str));
 
-    ASSERT_TRUE(database.executeCommand("DROP INDEX RecordsByName"_s));
-    EXPECT_FALSE(database.indexExistsForString("RecordsByName"_str));
+    ASSERT_TRUE(database->executeCommand("DROP INDEX RecordsByName"_s));
+    EXPECT_FALSE(database->indexExistsForString("RecordsByName"_str));
 }
 
 } // namespace TestWebKitAPI
