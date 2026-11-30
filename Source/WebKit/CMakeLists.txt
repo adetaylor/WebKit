@@ -1796,7 +1796,6 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/Shared/IPCSwiftWorkQueueTester.swift
     ${WEBKIT_DIR}/Shared/IPCTesterReceiver.swift
     ${WEBKIT_DIR}/Shared/RunJavaScriptResult.swift
-    ${WEBKIT_DIR}/Shared/WTFCompletionHandler+Extras.swift
     ${WEBKIT_DIR}/Shared/WTFExpected+Extras.swift
     ${WebKit_DERIVED_SOURCES_DIR}/IPCSwiftStreamTesterMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/IPCSwiftWorkQueueTesterMessageReceiver.swift
