@@ -600,6 +600,17 @@ messages -> TestReceiver %s {
         with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.SwiftMessage takes Swift types, which is not supported on a receiver with 'WantsAsyncDispatchMessage'"):
             parse(['SwiftReceiver'], 'WantsAsyncDispatchMessage')
 
+    def test_cxx_decoded_untrusted_argument(self):
+        # A message that takes Swift types carries an IPC::Untrusted<> argument only as a C++-decoded one, which its Swift handler
+        # opens with a function C++ declares for Swift.
+        receiver = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], """
+    Message([CxxDecoded] struct IPC::Untrusted<WebCore::ClientOrigin> origin, uint32_t value)
+""")
+        self.assertIn('using MessageOrigin = IPC::CxxDecodedArgument<struct IPC::Untrusted<WebCore::ClientOrigin>>;', messages.generate_messages_header(receiver))
+        self.assertIn('guard let decodedOrigin = CxxDecodedArguments.TestReceiver.MessageOrigin.decode(&decoder) else {', messages.generate_swift_message_handler(receiver))
+        with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Message takes Swift types, which is not supported with an IPC::Untrusted<> parameter 'origin'"):
+            parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], '    Message(struct IPC::Untrusted<WebCore::ClientOrigin> origin)')
+
     def test_cxx_decoded_arguments(self):
         receiver = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], """
     Message(uint32_t value, [CxxDecoded] WebKit::NoSwiftForm argument)

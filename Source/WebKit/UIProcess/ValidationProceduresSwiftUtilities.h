@@ -27,8 +27,11 @@
 
 #include "Connection.h"
 #include "MessageNames.h"
+#include "SwiftCoding.h"
 #include "Untrusted.h"
 #include "ValidationProcedures.h"
+#include <WebCore/ClientOrigin.h>
+#include <WebCore/RegistrableDomain.h>
 #include <WebCore/SecurityOriginData.h>
 #include <optional>
 #include <wtf/text/WTFString.h>
@@ -84,6 +87,25 @@ inline std::optional<WebCore::SecurityOriginData> extractProcessSpeaksForDomainW
 inline std::optional<WebCore::SecurityOriginData> extractValidatedElsewhere(IPC::Untrusted<std::optional<WebCore::SecurityOriginData>> untrustedOrigin)
 {
     return WTF::move(untrustedOrigin).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::ValidatedElsewhere);
+}
+
+// The value of a C++-decoded IPC::Untrusted argument of a message that takes Swift types, which the network process's
+// handlers open as IPC::UnvalidatedReason::NeedsReview does: without a validation procedure, keeping the checks they
+// have. std::nullopt if it was taken.
+inline std::optional<WebCore::ClientOrigin> takeUnvalidatedNeedsReview(IPC::CxxDecodedArgument<IPC::Untrusted<WebCore::ClientOrigin>>& argument)
+{
+    auto untrusted = argument.take();
+    if (!untrusted)
+        return std::nullopt;
+    return WTF::move(*untrusted).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
+}
+
+inline std::optional<WebCore::RegistrableDomain> takeUnvalidatedNeedsReview(IPC::CxxDecodedArgument<IPC::Untrusted<WebCore::RegistrableDomain>>& argument)
+{
+    auto untrusted = argument.take();
+    if (!untrusted)
+        return std::nullopt;
+    return WTF::move(*untrusted).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
 }
 
 } // namespace WebKit

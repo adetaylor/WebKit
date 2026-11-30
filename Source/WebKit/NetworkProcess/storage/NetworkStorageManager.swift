@@ -51,6 +51,16 @@ private func takeName(_ argument: DecodedName) -> WTF.String? {
     return IPC.takeCxxDecodedString(argument, &name) ? name : nil
 }
 
+// The origin of a message's C++-decoded IPC::Untrusted<ClientOrigin> argument, opened without a validation procedure
+// (IPC::UnvalidatedReason::NeedsReview): the handlers keep their own site checks. Each argument is taken once, by the
+// handler it is passed to.
+private func takeOrigin(_ argument: CxxDecodedArguments.NetworkStorageManager.FileSystemGetDirectoryOrigin) -> WebCore.ClientOrigin {
+    guard let origin = WebKit.takeUnvalidatedNeedsReview(argument).value else {
+        fatalError("a C++-decoded argument is taken once")
+    }
+    return origin
+}
+
 // A reply that a completion handler sends later, taken out of it once.
 private final class PendingReply<Reply: ~Copyable> {
     private var reply: Reply?
@@ -115,9 +125,10 @@ extension WebKit.NetworkStorageManager {
 
     func fileSystemGetDirectory(
         connection: IPC.Connection,
-        origin: WebCore.ClientOrigin,
+        origin: CxxDecodedArguments.NetworkStorageManager.FileSystemGetDirectoryOrigin,
         reply: consuming NetworkStorageManagerFileSystemGetDirectoryReply
     ) {
+        let origin = takeOrigin(origin)
         assert(!WTF.RunLoop.isMain())
         guard storageSiteCheck(connection, origin) else {
             reply.send(.failure(IPCUnexpected(.unknown)))
@@ -406,9 +417,10 @@ extension WebKit.NetworkStorageManager {
 
     func addGlobalIdentifierReference(
         connection: IPC.Connection,
-        origin: WebCore.ClientOrigin,
+        origin: CxxDecodedArguments.NetworkStorageManager.AddGlobalIdentifierReferenceOrigin,
         globalIdentifier: FileSystemHandleGlobalIdentifier
     ) throws(InvalidMessage) {
+        let origin = takeOrigin(origin)
         assert(workQueue().isCurrent())
 
         try messageCheck("the connection may use the origin's site") {
@@ -420,9 +432,10 @@ extension WebKit.NetworkStorageManager {
 
     func removeGlobalIdentifierReferences(
         connection: IPC.Connection,
-        origin: WebCore.ClientOrigin,
+        origin: CxxDecodedArguments.NetworkStorageManager.RemoveGlobalIdentifierReferencesOrigin,
         globalIdentifiers: [FileSystemHandleGlobalIdentifier]
     ) throws(InvalidMessage) {
+        let origin = takeOrigin(origin)
         assert(workQueue().isCurrent())
 
         try messageCheck("the connection may use the origin's site") {
@@ -434,10 +447,11 @@ extension WebKit.NetworkStorageManager {
 
     func resolveGlobalIdentifier(
         connection: IPC.Connection,
-        origin: WebCore.ClientOrigin,
+        origin: CxxDecodedArguments.NetworkStorageManager.ResolveGlobalIdentifierOrigin,
         globalIdentifier: FileSystemHandleGlobalIdentifier,
         reply: consuming NetworkStorageManagerResolveGlobalIdentifierReply
     ) {
+        let origin = takeOrigin(origin)
         assert(workQueue().isCurrent())
 
         do throws(InvalidMessage) {
@@ -494,10 +508,11 @@ extension WebKit.NetworkStorageManager {
 
     func cacheStorageOpenCache(
         connection: IPC.Connection,
-        origin: WebCore.ClientOrigin,
+        origin: CxxDecodedArguments.NetworkStorageManager.CacheStorageOpenCacheOrigin,
         cacheName: CxxDecodedArguments.NetworkStorageManager.CacheStorageOpenCacheCacheName,
         reply: consuming NetworkStorageManagerCacheStorageOpenCacheReply
     ) {
+        let origin = takeOrigin(origin)
         guard storageSiteCheck(connection, origin), let name = takeName(cacheName) else {
             reply.send(.failure(IPCUnexpected(.internal)))
             return
@@ -514,10 +529,11 @@ extension WebKit.NetworkStorageManager {
 
     func cacheStorageAllCaches(
         connection: IPC.Connection,
-        origin: WebCore.ClientOrigin,
+        origin: CxxDecodedArguments.NetworkStorageManager.CacheStorageAllCachesOrigin,
         updateCounter: UInt64,
         reply: consuming NetworkStorageManagerCacheStorageAllCachesReply
     ) {
+        let origin = takeOrigin(origin)
         guard storageSiteCheck(connection, origin) else {
             reply.send(.failure(IPCUnexpected(.internal)))
             return
@@ -546,14 +562,16 @@ extension WebKit.NetworkStorageManager {
         manager.dereference(connection.uniqueID(), cacheIdentifier)
     }
 
-    func lockCacheStorage(connection: IPC.Connection, origin: WebCore.ClientOrigin) {
+    func lockCacheStorage(connection: IPC.Connection, origin: CxxDecodedArguments.NetworkStorageManager.LockCacheStorageOrigin) {
+        let origin = takeOrigin(origin)
         guard storageSiteCheck(connection, origin) else {
             return
         }
         cacheStorageManager(origin, .No).get().lockStorage(connection.uniqueID())
     }
 
-    func unlockCacheStorage(connection: IPC.Connection, origin: WebCore.ClientOrigin) {
+    func unlockCacheStorage(connection: IPC.Connection, origin: CxxDecodedArguments.NetworkStorageManager.UnlockCacheStorageOrigin) {
+        let origin = takeOrigin(origin)
         guard storageSiteCheck(connection, origin) else {
             return
         }
@@ -614,9 +632,10 @@ extension WebKit.NetworkStorageManager {
 
     func cacheStorageClearMemoryRepresentation(
         connection: IPC.Connection,
-        origin: WebCore.ClientOrigin,
+        origin: CxxDecodedArguments.NetworkStorageManager.CacheStorageClearMemoryRepresentationOrigin,
         reply: consuming NetworkStorageManagerCacheStorageClearMemoryRepresentationReply
     ) {
+        let origin = takeOrigin(origin)
         guard storageSiteCheck(connection, origin) else {
             reply.send()
             return

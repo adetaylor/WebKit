@@ -23,11 +23,22 @@
 
 import WebKit_Internal
 
+// The domain of a message's C++-decoded IPC::Untrusted<RegistrableDomain> argument, opened without a validation procedure
+// (IPC::UnvalidatedReason::NeedsReview): the handlers keep their own checks. Each argument is taken once, by the handler it
+// is passed to.
+private func takeDomain(_ argument: CxxDecodedArguments.NetworkConnectionToWebProcess.LogUserInteractionDomain) -> IPCTypes.RegistrableDomain {
+    guard let domain = WebKit.takeUnvalidatedNeedsReview(argument).value else {
+        fatalError("a C++-decoded argument is taken once")
+    }
+    return IPCTypes.RegistrableDomain(string: IPCCoding.WTFString.swiftString(WebKit.ResourceLoadStatisticsStore.string(domain)))
+}
+
 @MainActor
 extension WebKit.NetworkConnectionToWebProcess {
     // MARK: Login status and user interaction
 
-    func isLoggedIn(connection: IPC.Connection, domain: IPCTypes.RegistrableDomain) async -> Bool {
+    func isLoggedIn(connection: IPC.Connection, domain: CxxDecodedArguments.NetworkConnectionToWebProcess.IsLoggedInDomain) async -> Bool {
+        let domain = takeDomain(domain)
         guard let store = resourceLoadStatisticsForSwift() else {
             return false
         }
@@ -36,10 +47,11 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     func setLoginStatus(
         connection: IPC.Connection,
-        domain: IPCTypes.RegistrableDomain,
+        domain: CxxDecodedArguments.NetworkConnectionToWebProcess.SetLoginStatusDomain,
         loggedInStatus: IPCTypes.IsLoggedIn,
         lastAuthentication: IPCTypes.LoginStatus?
     ) async {
+        let domain = takeDomain(domain)
         let loginStatus: WebCore.LoginStatus?
         if let lastAuthentication {
             loginStatus = WebCore.LoginStatus(lastAuthentication)
@@ -66,7 +78,8 @@ extension WebKit.NetworkConnectionToWebProcess {
         store.setLoginStatus(consuming: .fromIPC(domain), .init(loggedInStatus), consuming: loginStatus.map { .init($0) } ?? .init())
     }
 
-    func logUserInteraction(connection: IPC.Connection, domain: IPCTypes.RegistrableDomain) {
+    func logUserInteraction(connection: IPC.Connection, domain: CxxDecodedArguments.NetworkConnectionToWebProcess.LogUserInteractionDomain) {
+        let domain = takeDomain(domain)
         guard
             WebKit.NetworkProcess.singleton()
                 .allowsFirstPartyForCookies(webProcessIdentifier(), .fromIPC(domain))
@@ -84,12 +97,14 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     func hasStorageAccess(
         connection: IPC.Connection,
-        subFrameDomain: IPCTypes.RegistrableDomain,
-        topFrameDomain: IPCTypes.RegistrableDomain,
+        subFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.HasStorageAccessSubFrameDomain,
+        topFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.HasStorageAccessTopFrameDomain,
         frameID: IPCTypes.FrameIdentifier,
         webPageProxyID: IPCTypes.WebPageProxyIdentifier,
         reply: consuming NetworkConnectionToWebProcessHasStorageAccessReply
     ) {
+        let subFrameDomain = takeDomain(subFrameDomain)
+        let topFrameDomain = takeDomain(topFrameDomain)
         guard let store = resourceLoadStatisticsForSwift() else {
             hasCookiesForSwift(.fromIPC(subFrameDomain), StatisticsBoolReplies.shared.add(reply.completionHandler()))
             return
@@ -99,14 +114,16 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     func requestStorageAccess(
         connection: IPC.Connection,
-        subFrameDomain: IPCTypes.RegistrableDomain,
-        topFrameDomain: IPCTypes.RegistrableDomain,
+        subFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.RequestStorageAccessSubFrameDomain,
+        topFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.RequestStorageAccessTopFrameDomain,
         frameID: IPCTypes.FrameIdentifier,
         webPageProxyID: IPCTypes.WebPageProxyIdentifier,
         scope: IPCTypes.StorageAccessScope,
         hasUserGestureOrNoUserGestureRequired: IPCTypes.HasUserGestureOrNoUserGestureRequired,
         reply: consuming NetworkConnectionToWebProcessRequestStorageAccessReply
     ) {
+        let subFrameDomain = takeDomain(subFrameDomain)
+        let topFrameDomain = takeDomain(topFrameDomain)
         guard let store = resourceLoadStatisticsForSwift() else {
             reply.send(
                 .init(
@@ -132,11 +149,13 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     func queryStorageAccessPermission(
         connection: IPC.Connection,
-        subFrameDomain: IPCTypes.RegistrableDomain,
-        topFrameDomain: IPCTypes.RegistrableDomain,
+        subFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.QueryStorageAccessPermissionSubFrameDomain,
+        topFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.QueryStorageAccessPermissionTopFrameDomain,
         webPageProxyID: IPCTypes.WebPageProxyIdentifier?,
         reply: consuming NetworkConnectionToWebProcessQueryStorageAccessPermissionReply
     ) {
+        let subFrameDomain = takeDomain(subFrameDomain)
+        let topFrameDomain = takeDomain(topFrameDomain)
         guard let store = resourceLoadStatisticsForSwift() else {
             reply.send(.denied)
             return
@@ -146,10 +165,12 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     func requestStorageAccessUnderOpener(
         connection: IPC.Connection,
-        domainInNeedOfStorageAccess: IPCTypes.RegistrableDomain,
+        domainInNeedOfStorageAccess: CxxDecodedArguments.NetworkConnectionToWebProcess.RequestStorageAccessUnderOpenerDomainInNeedOfStorageAccess,
         openerWebPageProxyID: IPCTypes.WebPageProxyIdentifier,
-        openerDomain: IPCTypes.RegistrableDomain
+        openerDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.RequestStorageAccessUnderOpenerOpenerDomain
     ) throws(InvalidMessage) {
+        let domainInNeedOfStorageAccess = takeDomain(domainInNeedOfStorageAccess)
+        let openerDomain = takeDomain(openerDomain)
         try messageCheck {
             WebKit.NetworkProcess.singleton()
                 .allowsFirstPartyForCookies(
@@ -165,9 +186,11 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     func subscribeToStorageAccessPermissionChanges(
         connection: IPC.Connection,
-        topFrameDomain: IPCTypes.RegistrableDomain,
-        subFrameDomain: IPCTypes.RegistrableDomain
+        topFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.SubscribeToStorageAccessPermissionChangesTopFrameDomain,
+        subFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.SubscribeToStorageAccessPermissionChangesSubFrameDomain
     ) {
+        let topFrameDomain = takeDomain(topFrameDomain)
+        let subFrameDomain = takeDomain(subFrameDomain)
         guard let store = resourceLoadStatisticsForSwift() else {
             return
         }
@@ -176,9 +199,11 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     func unsubscribeFromStorageAccessPermissionChanges(
         connection: IPC.Connection,
-        topFrameDomain: IPCTypes.RegistrableDomain,
-        subFrameDomain: IPCTypes.RegistrableDomain
+        topFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.UnsubscribeFromStorageAccessPermissionChangesTopFrameDomain,
+        subFrameDomain: CxxDecodedArguments.NetworkConnectionToWebProcess.UnsubscribeFromStorageAccessPermissionChangesSubFrameDomain
     ) {
+        let topFrameDomain = takeDomain(topFrameDomain)
+        let subFrameDomain = takeDomain(subFrameDomain)
         guard let store = resourceLoadStatisticsForSwift() else {
             return
         }
