@@ -261,7 +261,7 @@ extension WebCore.RenderLayerCompositor {
 
         if let compositingAncestorLayer {
             let ancestorBacking = compositingAncestorLayer.backing()!
-            if !(ancestorBacking.graphicsLayer()!.drawsContent() || ancestorBacking.paintsIntoWindow()
+            if unsafe !(ancestorBacking.graphicsLayer()!.drawsContent() || ancestorBacking.paintsIntoWindow()
                 || ancestorBacking.paintsIntoCompositedAncestor())
             {
                 return true
@@ -3141,7 +3141,7 @@ extension WebCore.RenderLayerCompositor {
             m_renderView.get().setNeedsRepaintHackAfterCompositingLayerUpdateForDebugOverlaysOnly(false)
         }
 
-        if scrolledContentsLayer() != nil {
+        if unsafe scrolledContentsLayer() != nil {
             updateOverflowControlsLayers()
         }
 
@@ -3176,7 +3176,7 @@ extension WebCore.RenderLayerCompositor {
         // composited layers that we didn't hit in our traversal (e.g. because of visibility:hidden).
         if childList.isEmpty && !needsCompositingForContentOrOverlays() {
             destroyRootLayer()
-        } else if let rootContentsLayer = rootContentsLayer() {
+        } else if let rootContentsLayer = unsafe rootContentsLayer() {
             setChildren(rootContentsLayer, childList)
         }
     }
@@ -3325,7 +3325,7 @@ extension WebCore.RenderLayerCompositor {
                         // If the layer has a clipping layer the overflow controls layers will be siblings of the clipping layer.
                         // Otherwise, the overflow control layers are normal children.
                         if !layerBacking.hasClippingLayer() && !layerBacking.hasScrollingLayer() {
-                            if let overflowControlLayer = layerBacking.overflowControlsContainer() {
+                            if let overflowControlLayer = unsafe layerBacking.overflowControlsContainer() {
                                 layerChildren.append(overflowControlLayer)
                             }
                         }
@@ -3386,7 +3386,7 @@ extension WebCore.RenderLayerCompositor {
             // Same thing for `spatial: portal` elements.
             let needsForegroundLayer =
                 layer.paintOrderListCount(.Negative) > 0 || WebCore.RenderLayerCompositor.isSpatialPortalForSwift(layer.renderer())
-            if needsForegroundLayer, let layerBacking, let foregroundLayer = layerBacking.foregroundLayer() {
+            if needsForegroundLayer, let layerBacking, let foregroundLayer = unsafe layerBacking.foregroundLayer() {
                 childList.append(foregroundLayer)
             }
         }
@@ -3515,7 +3515,7 @@ extension WebCore.RenderLayerCompositor {
                 continue
             }
 
-            guard var overflowContainerLayer = overflowBacking.overflowControlsContainer() else {
+            guard var overflowContainerLayer = unsafe overflowBacking.overflowControlsContainer() else {
                 continue
             }
 
@@ -3616,15 +3616,15 @@ extension WebCore.RenderLayerCompositor {
         m_useDynamicContentScalingDisplayListsForDOMRendering = useDynamicContentScalingDisplayListsForDOMRendering
 
         if debugBordersChanged {
-            if let layer = layerForHorizontalScrollbar() {
+            if let layer = unsafe layerForHorizontalScrollbar() {
                 layer.setShowDebugBorder(m_showDebugBorders)
             }
 
-            if let layer = layerForVerticalScrollbar() {
+            if let layer = unsafe layerForVerticalScrollbar() {
                 layer.setShowDebugBorder(m_showDebugBorders)
             }
 
-            if let layer = layerForScrollCorner() {
+            if let layer = unsafe layerForScrollCorner() {
                 layer.setShowDebugBorder(m_showDebugBorders)
             }
         }
@@ -3710,7 +3710,7 @@ extension WebCore.RenderLayerCompositor {
             layer.setNeedsCompositingGeometryUpdate()
         }
 
-        if scrolledContentsLayer() != nil {
+        if unsafe scrolledContentsLayer() != nil {
             updateScrollLayerClipping()
             frameViewDidScroll()
             updateOverflowControlsLayers()
@@ -3724,7 +3724,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func frameViewDidScroll() {
-        if scrolledContentsLayer() == nil {
+        if unsafe scrolledContentsLayer() == nil {
             return
         }
 
@@ -3854,7 +3854,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateRootContentsLayerBackgroundColor() {
-        guard let rootContentsLayer = rootContentsLayer() else {
+        guard let rootContentsLayer = unsafe rootContentsLayer() else {
             return
         }
 
@@ -4317,7 +4317,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateRootLayerPosition() {
-        if let rootContentsLayer = rootContentsLayer() {
+        if let rootContentsLayer = unsafe rootContentsLayer() {
             let frameView = m_renderView.get().frameView()
             rootContentsLayer.setSize(WebCore.FloatSize(frameView.contentsSize()))
             rootContentsLayer.setPosition(frameView.positionForRootContentLayer())
@@ -4394,9 +4394,9 @@ extension WebCore.RenderLayerCompositor {
         #endif
 
         if requiresHorizontalScrollbarLayer() {
-            if layerForHorizontalScrollbar() == nil {
+            if unsafe layerForHorizontalScrollbar() == nil {
                 createGraphicsLayer(.HorizontalScrollbarContainer, .Normal)
-                let layer = layerForHorizontalScrollbar()!
+                let layer = unsafe layerForHorizontalScrollbar()!
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setAllowsTiling(false)
                 layer.setShowDebugBorder(m_showDebugBorders)
@@ -4407,16 +4407,16 @@ extension WebCore.RenderLayerCompositor {
 
                 frameViewScrollbarLayerDidChange(.Horizontal)
             }
-        } else if layerForHorizontalScrollbar() != nil {
+        } else if unsafe layerForHorizontalScrollbar() != nil {
             unparentAndClearGraphicsLayer(.HorizontalScrollbarContainer)
 
             frameViewScrollbarLayerDidChange(.Horizontal)
         }
 
         if requiresVerticalScrollbarLayer() {
-            if layerForVerticalScrollbar() == nil {
+            if unsafe layerForVerticalScrollbar() == nil {
                 createGraphicsLayer(.VerticalScrollbarContainer, .Normal)
-                let layer = layerForVerticalScrollbar()!
+                let layer = unsafe layerForVerticalScrollbar()!
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setAllowsTiling(false)
                 layer.setShowDebugBorder(m_showDebugBorders)
@@ -4427,16 +4427,16 @@ extension WebCore.RenderLayerCompositor {
 
                 frameViewScrollbarLayerDidChange(.Vertical)
             }
-        } else if layerForVerticalScrollbar() != nil {
+        } else if unsafe layerForVerticalScrollbar() != nil {
             unparentAndClearGraphicsLayer(.VerticalScrollbarContainer)
 
             frameViewScrollbarLayerDidChange(.Vertical)
         }
 
         if requiresScrollCornerLayer() {
-            if layerForScrollCorner() == nil {
+            if unsafe layerForScrollCorner() == nil {
                 createGraphicsLayer(.ScrollCorner, .Normal)
-                let layer = layerForScrollCorner()!
+                let layer = unsafe layerForScrollCorner()!
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setShowDebugBorder(m_showDebugBorders)
                 #if canImport(Darwin) // USE(CA)
@@ -4462,9 +4462,9 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        if rootContentsLayer() == nil {
+        if unsafe rootContentsLayer() == nil {
             createGraphicsLayer(.ContentRoot, .Normal)
-            let rootContentsLayer = self.rootContentsLayer()!
+            let rootContentsLayer = unsafe self.rootContentsLayer()!
             let overflowRect = WebCore.snappedIntRect(m_renderView.get().layoutOverflowRect())
             rootContentsLayer.setSize(WebCore.FloatSize(Float(overflowRect.maxX()), Float(overflowRect.maxY())))
             rootContentsLayer.setPosition(WebCore.FloatPoint())
@@ -4483,7 +4483,7 @@ extension WebCore.RenderLayerCompositor {
                 let overflowControlsHostLayer = self.overflowControlsHostLayer()!
 
                 createGraphicsLayer(.FrameScrolledContents, .ScrolledContents)
-                let scrolledContentsLayer = self.scrolledContentsLayer()!
+                let scrolledContentsLayer = unsafe self.scrolledContentsLayer()!
                 scrolledContentsLayer.setAnchorPoint(WebCore.FloatPoint3D())
 
                 #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS) // PLATFORM(IOS_FAMILY)
@@ -4500,9 +4500,9 @@ extension WebCore.RenderLayerCompositor {
                 #endif
                 // FIXME: m_scrollContainerLayer and m_clipLayer have similar roles here, but m_clipLayer has some special positioning to
                 // account for clipping and top content inset (see LocalFrameView::insetClipLayerRect()).
-                if scrollContainerLayer() == nil {
+                if unsafe scrollContainerLayer() == nil {
                     createGraphicsLayer(.FrameClipping, .Normal)
-                    let clipLayer = self.clipLayer()!
+                    let clipLayer = unsafe self.clipLayer()!
                     clipLayer.setMasksToBounds(true)
                     clipLayer.setAnchorPoint(WebCore.FloatPoint3D())
 
@@ -4510,7 +4510,7 @@ extension WebCore.RenderLayerCompositor {
                     overflowControlsHostLayer.addChildForSwift(clipLayer)
                 }
 
-                scrolledContentsLayer.addChildForSwift(rootContentsLayer()!)
+                unsafe scrolledContentsLayer.addChildForSwift(rootContentsLayer()!)
 
                 updateScrollLayerClipping()
                 updateOverflowControlsLayers()
@@ -4541,7 +4541,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func destroyRootLayer() {
-        if rootContentsLayer() == nil {
+        if unsafe rootContentsLayer() == nil {
             return
         }
 
@@ -4553,7 +4553,7 @@ extension WebCore.RenderLayerCompositor {
 
         let frameView = m_renderView.get().frameView()
 
-        if layerForHorizontalScrollbar() != nil {
+        if unsafe layerForHorizontalScrollbar() != nil {
             unparentAndClearGraphicsLayer(.HorizontalScrollbarContainer)
             frameViewScrollbarLayerDidChange(.Horizontal)
             if let horizontalScrollbar = frameView.horizontalScrollbar() {
@@ -4564,7 +4564,7 @@ extension WebCore.RenderLayerCompositor {
             }
         }
 
-        if layerForVerticalScrollbar() != nil {
+        if unsafe layerForVerticalScrollbar() != nil {
             unparentAndClearGraphicsLayer(.VerticalScrollbarContainer)
             frameViewScrollbarLayerDidChange(.Vertical)
             if let verticalScrollbar = frameView.verticalScrollbar() {
@@ -4575,7 +4575,7 @@ extension WebCore.RenderLayerCompositor {
             }
         }
 
-        if layerForScrollCorner() != nil {
+        if unsafe layerForScrollCorner() != nil {
             unparentAndClearGraphicsLayer(.ScrollCorner)
             frameView.invalidateScrollCornerForSwift(frameView.scrollCornerRect())
         }
@@ -4592,7 +4592,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func attachRootLayer(_ attachment: WebCore.RenderLayerCompositor.RootLayerAttachment) {
-        if rootContentsLayer() == nil {
+        if unsafe rootContentsLayer() == nil {
             return
         }
 
@@ -4621,7 +4621,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func detachRootLayer() {
-        if rootContentsLayer() == nil || m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerUnattached {
+        if unsafe rootContentsLayer() == nil || m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerUnattached {
             return
         }
 
@@ -4635,7 +4635,7 @@ extension WebCore.RenderLayerCompositor {
             if let layer = overflowControlsHostLayer() {
                 layer.removeFromParent()
             } else {
-                rootContentsLayer()!.removeFromParent()
+                unsafe rootContentsLayer()!.removeFromParent()
             }
 
             if let ownerElement = m_renderView.get().document().ownerElement() {
@@ -4690,7 +4690,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         let overlayHost = layerWithDocumentOverlays()
-        rootContentsLayer()!.addChildForSwift(overlayHost)
+        unsafe rootContentsLayer()!.addChildForSwift(overlayHost)
     }
 
     @cxx
@@ -4761,13 +4761,13 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateRootContentLayerClipping() {
-        rootContentsLayer()!.setMasksToBounds(!m_renderView.get().settings().backgroundShouldExtendBeyondPage())
+        unsafe rootContentsLayer()!.setMasksToBounds(!m_renderView.get().settings().backgroundShouldExtendBeyondPage())
     }
 
     @cxx
     @implementation
     public func updateRootContentsLayerAppliesPageScale() {
-        guard let rootContentsLayer = rootContentsLayer(), m_renderView.get().frameView().frame().isRootFrame() else {
+        guard let rootContentsLayer = unsafe rootContentsLayer(), m_renderView.get().frameView().frame().isRootFrame() else {
             return
         }
 
@@ -4920,7 +4920,7 @@ extension WebCore.RenderLayerCompositor {
         // We use scroll position here because the root content layer is offset to account for scrollOrigin (see
         // LocalFrameView::positionForRootContentLayer).
         // Wraps at INT_MIN, as int negation does in practice.
-        scrolledContentsLayer()!.setPosition(WebCore.FloatPoint(Float(0 &- scrollPosition.x()), Float(0 &- scrollPosition.y())))
+        unsafe scrolledContentsLayer()!.setPosition(WebCore.FloatPoint(Float(0 &- scrollPosition.x()), Float(0 &- scrollPosition.y())))
 
         if let fixedBackgroundLayer = fixedRootBackgroundLayer() {
             let position = frameView.scrollPositionForFixedPosition()
@@ -5194,7 +5194,7 @@ extension WebCore.RenderLayerCompositor {
 
         #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
         if nodeType == .Subframe {
-            clipLayer()!.setScrollingNodeID(.init(nodeID))
+            unsafe clipLayer()!.setScrollingNodeID(.init(nodeID))
         }
         #endif
 
@@ -5326,7 +5326,7 @@ extension WebCore.RenderLayerCompositor {
 
         if changes.layer {
             let backing = layer.backing()!
-            scrollingCoordinator!.setNodeLayers(
+            unsafe scrollingCoordinator!.setNodeLayers(
                 newNodeID,
                 layer: backing.viewportClippingOrAnchorLayer(),
                 viewportAnchorLayer: backing.viewportAnchorLayer()
@@ -5361,7 +5361,7 @@ extension WebCore.RenderLayerCompositor {
 
         if layer.isRenderViewLayer() {
             let frameView = m_renderView.get().frameView()
-            scrollingCoordinator.setNodeLayers(
+            unsafe scrollingCoordinator.setNodeLayers(
                 nodeID,
                 scrollContainerLayer: scrollContainerLayer(),
                 scrolledContentsLayer: scrolledContentsLayer(),
@@ -5376,7 +5376,7 @@ extension WebCore.RenderLayerCompositor {
             assert(scrollableArea != nil)
 
             let backing = layer.backing()!
-            scrollingCoordinator.setNodeLayers(
+            unsafe scrollingCoordinator.setNodeLayers(
                 nodeID,
                 layer: backing.graphicsLayer(),
                 scrollContainerLayer: backing.scrollContainerLayer(),
@@ -5518,7 +5518,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if changes.layer {
-            setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
+            unsafe setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
         }
 
         WebCore.RenderLayerCompositor.setLayerHostingContextIdentifierForSwift(scrollingCoordinator!, newNodeID, layer)
@@ -5573,7 +5573,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if changes.layer {
-            setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
+            unsafe setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
         }
 
         if changes.layerGeometry && treeState.hasParent {
@@ -5583,7 +5583,7 @@ extension WebCore.RenderLayerCompositor {
             var relatedNodeIDs = collectRelatedCoordinatedScrollingNodes(layer, positioningBehavior)
             scrollingCoordinator!.setRelatedOverflowScrollingNodes(newNodeID, relatedNodeIDs.takeNodeIDs())
 
-            let graphicsLayer = backing.graphicsLayer()!
+            let graphicsLayer = unsafe backing.graphicsLayer()!
             var constraints = WebCore.AbsolutePositionConstraints()
             constraints.setAlignmentOffset(graphicsLayer.pixelAlignmentOffset())
             constraints.setLayerPositionAtLastLayout(graphicsLayer.positionForSwift())

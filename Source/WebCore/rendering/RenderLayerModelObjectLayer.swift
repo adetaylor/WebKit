@@ -271,7 +271,7 @@ extension WebCore.RenderLayerModelObject {
         let offsetY = Double(location.y())
         var transform = WebCore.AffineTransform()
         _ = transform.translate(offsetX, offsetY)
-        _ = transform.multiply(nominalTransform)
+        _ = unsafe transform.multiply(nominalTransform)
         _ = transform.translate(-offsetX, -offsetY)
         return transform
     }

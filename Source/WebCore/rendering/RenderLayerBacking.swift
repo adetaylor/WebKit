@@ -121,13 +121,13 @@ extension WebCore.RenderLayerBacking {
         // A fixed root background splits the RenderView's layers, and the contents containment layer carries the
         // flag for the pair. Only one of the two may apply the scale, and neither may when the root contents layer
         // above already does, or we scale twice.
-        if let containment = contentsContainmentLayer() {
+        if let containment = unsafe contentsContainmentLayer() {
             containment.setAppliesPageScale(appliesPageScale)
-            graphicsLayer()!.setAppliesPageScale(false)
+            unsafe graphicsLayer()!.setAppliesPageScale(false)
             return
         }
 
-        graphicsLayer()!.setAppliesPageScale(appliesPageScale)
+        unsafe graphicsLayer()!.setAppliesPageScale(appliesPageScale)
     }
 
     @cxx
@@ -135,10 +135,10 @@ extension WebCore.RenderLayerBacking {
     public func updateReflectionLayer() {
         if m_owningLayer.hasReflection() {
             if let reflectionBacking = m_owningLayer.reflectionLayer()!.backing() {
-                graphicsLayer()!.setReplicatedByLayerForSwift(reflectionBacking.graphicsLayer())
+                unsafe graphicsLayer()!.setReplicatedByLayerForSwift(reflectionBacking.graphicsLayer())
             }
         } else {
-            graphicsLayer()!.setReplicatedByLayerForSwift(nil)
+            unsafe graphicsLayer()!.setReplicatedByLayerForSwift(nil)
         }
     }
 
@@ -155,9 +155,9 @@ extension WebCore.RenderLayerBacking {
     public func updateForegroundLayer(_ needsForegroundLayer: Bool) -> Bool {
         var layerChanged = false
         if needsForegroundLayer {
-            if foregroundLayer() == nil {
+            if unsafe foregroundLayer() == nil {
                 createGraphicsLayer(.Foreground, .Normal)
-                foregroundLayer()!.setDrawsContent(true)
+                unsafe foregroundLayer()!.setDrawsContent(true)
                 layerChanged = true
             }
         } else if destroyGraphicsLayer(.Foreground) {
@@ -172,16 +172,16 @@ extension WebCore.RenderLayerBacking {
     public func updateBackgroundLayer(_ needsBackgroundLayer: Bool) -> Bool {
         var layerChanged = false
         if needsBackgroundLayer {
-            if backgroundLayer() == nil {
+            if unsafe backgroundLayer() == nil {
                 createGraphicsLayer(.Background, .Normal)
-                backgroundLayer()!.setDrawsContent(true)
-                backgroundLayer()!.setAnchorPoint(WebCore.FloatPoint3D())
+                unsafe backgroundLayer()!.setDrawsContent(true)
+                unsafe backgroundLayer()!.setAnchorPoint(WebCore.FloatPoint3D())
                 layerChanged = true
             }
-            if !WebCore.RenderLayerBacking.modelProcessEnabledForSwift() && contentsContainmentLayer() == nil {
+            if unsafe !WebCore.RenderLayerBacking.modelProcessEnabledForSwift() && contentsContainmentLayer() == nil {
                 createGraphicsLayer(.ContentsContainment, .Normal)
-                contentsContainmentLayer()!.setAppliesPageScale(true)
-                graphicsLayer()!.setAppliesPageScale(false)
+                unsafe contentsContainmentLayer()!.setAppliesPageScale(true)
+                unsafe graphicsLayer()!.setAppliesPageScale(false)
                 layerChanged = true
             }
         } else {
@@ -190,7 +190,7 @@ extension WebCore.RenderLayerBacking {
             }
             if !WebCore.RenderLayerBacking.modelProcessEnabledForSwift() && destroyGraphicsLayer(.ContentsContainment) {
                 layerChanged = true
-                graphicsLayer()!.setAppliesPageScale(true)
+                unsafe graphicsLayer()!.setAppliesPageScale(true)
             }
         }
 
@@ -244,7 +244,7 @@ extension WebCore.RenderLayerBacking {
         }
 
         if needsAnchorLayer {
-            if viewportAnchorLayer() == nil {
+            if unsafe viewportAnchorLayer() == nil {
                 createGraphicsLayer(.ViewportAnchor, .Structural)
                 layerChanged = true
             }
@@ -374,17 +374,17 @@ extension WebCore.RenderLayerBacking {
 
         // These rects are relative to the borderBoxRect.
         let rects = scrollableArea.overflowControlsRects()
-        if let layer = layerForHorizontalScrollbar() {
+        if let layer = unsafe layerForHorizontalScrollbar() {
             positionScrollbarLayer(layer, rects.horizontalScrollbar)
             layer.setDrawsContent(scrollableArea.horizontalScrollbar() != nil && !layer.usesContentsLayer())
         }
 
-        if let layer = layerForVerticalScrollbar() {
+        if let layer = unsafe layerForVerticalScrollbar() {
             positionScrollbarLayer(layer, rects.verticalScrollbar)
             layer.setDrawsContent(scrollableArea.verticalScrollbar() != nil && !layer.usesContentsLayer())
         }
 
-        if let layer = layerForScrollCorner() {
+        if let layer = unsafe layerForScrollCorner() {
             let cornerRect = rects.scrollCornerOrResizerRect()
             layer.setPosition(WebCore.FloatPoint(cornerRect.location() - paddingBoxInset))
             layer.setSize(WebCore.FloatSize(cornerRect.size()))
@@ -395,35 +395,35 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func updateScrollingLayers(_ needsScrollingLayers: Bool) -> Bool {
-        if needsScrollingLayers == (scrollContainerLayer() != nil) {
+        if unsafe needsScrollingLayers == (scrollContainerLayer() != nil) {
             return false
         }
 
-        if scrollContainerLayer() == nil {
+        if unsafe scrollContainerLayer() == nil {
             // Outer layer which corresponds with the scroll view. This never paints content.
             createGraphicsLayer(.ScrollContainer, .ScrollContainer)
-            let container = scrollContainerLayer()!
+            let container = unsafe scrollContainerLayer()!
             container.setPaintingPhase(WebCore.GraphicsLayerPaintingPhases())
             container.setDrawsContent(false)
             container.setMasksToBounds(true)
 
             // Inner layer which renders the content that scrolls.
             createGraphicsLayer(.ScrolledContents, .ScrolledContents)
-            let contents = scrolledContentsLayer()!
+            let contents = unsafe scrolledContentsLayer()!
             contents.setDrawsContent(true)
             contents.setAnchorPoint(WebCore.FloatPoint3D())
             container.addChildForSwift(contents)
         } else {
             compositor().willRemoveScrollingLayerWithBacking(self)
 
-            willDestroyLayer(scrollContainerLayer())
-            willDestroyLayer(scrolledContentsLayer())
+            unsafe willDestroyLayer(scrollContainerLayer())
+            unsafe willDestroyLayer(scrolledContentsLayer())
 
             unparentAndClearGraphicsLayer(.ScrollContainer)
             unparentAndClearGraphicsLayer(.ScrolledContents)
         }
 
-        if scrollContainerLayer() != nil {
+        if unsafe scrollContainerLayer() != nil {
             compositor().didAddScrollingLayer(m_owningLayer)
         }
 
@@ -437,19 +437,19 @@ extension WebCore.RenderLayerBacking {
 
         if m_isFrameLayerWithTiledBacking {
             createGraphicsLayer(.PageTiledBackingContainment, .Normal)
-            graphicsLayer()!.addChildForSwift(childContainmentLayer()!)
+            unsafe graphicsLayer()!.addChildForSwift(childContainmentLayer()!)
         }
 
         #if !(os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) // !PLATFORM(IOS_FAMILY)
         if m_isMainFrameRenderViewLayer {
-            graphicsLayer()!.setContentsOpaque(!viewHasTransparentBackgroundForSwift())
+            unsafe graphicsLayer()!.setContentsOpaque(!viewHasTransparentBackgroundForSwift())
         }
         #endif
         updateAppliesPageScale()
 
         if WebCore.RenderLayerBacking.usesCAForSwift() && !compositor().acceleratedDrawingEnabled() && renderer().isRenderHTMLCanvas() {
             if canvasShouldAccelerate() {
-                graphicsLayer()!.setAcceleratesDrawing(true)
+                unsafe graphicsLayer()!.setAcceleratesDrawing(true)
             }
         }
         updateOpacity()
@@ -472,13 +472,13 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func destroyGraphicsLayers() {
-        if graphicsLayer() != nil {
-            if graphicsLayer()!.hasContentsDisplayDelegate() {
+        if unsafe graphicsLayer() != nil {
+            if unsafe graphicsLayer()!.hasContentsDisplayDelegate() {
                 clearCanvasContentsFromLayer()
             }
-            graphicsLayer()!.setMaskLayerForSwift(nil)
-            graphicsLayer()!.setReplicatedByLayerForSwift(nil)
-            willDestroyLayer(graphicsLayer())
+            unsafe graphicsLayer()!.setMaskLayerForSwift(nil)
+            unsafe graphicsLayer()!.setReplicatedByLayerForSwift(nil)
+            unsafe willDestroyLayer(graphicsLayer())
         }
 
         clearGraphicsLayer(.Mask)
@@ -527,7 +527,7 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(viewportClipping)
         }
 
-        if let viewportAnchor = viewportAnchorLayer() {
+        if let viewportAnchor = unsafe viewportAnchorLayer() {
             orderedLayers.append(viewportAnchor)
         }
 
@@ -537,10 +537,10 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(systemPreviewWrapper)
         }
 
-        if let containment = contentsContainmentLayer() {
+        if let containment = unsafe contentsContainmentLayer() {
             containment.removeAllChildren()
 
-            if let background = backgroundLayer() {
+            if let background = unsafe backgroundLayer() {
                 containment.addChildForSwift(background)
             }
 
@@ -548,7 +548,7 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(containment)
         }
 
-        orderedLayers.append(graphicsLayer()!)
+        unsafe orderedLayers.append(graphicsLayer()!)
 
         // The transform flattening layer is outside the clipping stack, so we need
         // to make sure we add the first layer in the clipping stack as its child.
@@ -564,7 +564,7 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(childContainment)
         }
 
-        if let scrollContainer = scrollContainerLayer() {
+        if let scrollContainer = unsafe scrollContainerLayer() {
             orderedLayers.append(scrollContainer)
         }
 
@@ -587,21 +587,21 @@ extension WebCore.RenderLayerBacking {
         // The clip for child layers does not include space for overflow controls, so they exist as
         // siblings of the clipping layer if we have one. Normal children of this layer are set as
         // children of the clipping layer.
-        if let overflowControls = overflowControlsContainer() {
-            if let horizontalScrollbar = layerForHorizontalScrollbar() {
+        if let overflowControls = unsafe overflowControlsContainer() {
+            if let horizontalScrollbar = unsafe layerForHorizontalScrollbar() {
                 overflowControls.addChildForSwift(horizontalScrollbar)
             }
 
-            if let verticalScrollbar = layerForVerticalScrollbar() {
+            if let verticalScrollbar = unsafe layerForVerticalScrollbar() {
                 overflowControls.addChildForSwift(verticalScrollbar)
             }
 
-            if let scrollCorner = layerForScrollCorner() {
+            if let scrollCorner = unsafe layerForScrollCorner() {
                 overflowControls.addChildForSwift(scrollCorner)
             }
 
             // The overflow controls container may get reparented later.
-            graphicsLayer()!.addChildForSwift(overflowControls)
+            unsafe graphicsLayer()!.addChildForSwift(overflowControls)
         }
     }
 
@@ -642,7 +642,7 @@ extension WebCore.RenderLayerBacking {
             let paintsContent = !maskPhases.isEmpty()
             let requiredLayerType: WebCore.GraphicsLayerType = paintsContent ? .Normal : .Shape
             if maskLayer() != nil && maskLayer()!.type() != requiredLayerType {
-                graphicsLayer()!.setMaskLayerForSwift(nil)
+                unsafe graphicsLayer()!.setMaskLayerForSwift(nil)
                 willDestroyLayer(maskLayer())
                 clearGraphicsLayer(.Mask)
             }
@@ -650,14 +650,14 @@ extension WebCore.RenderLayerBacking {
             if maskLayer() == nil {
                 createGraphicsLayer(.Mask, requiredLayerType)
                 layerChanged = true
-                graphicsLayer()!.setMaskLayerForSwift(maskLayer())
+                unsafe graphicsLayer()!.setMaskLayerForSwift(maskLayer())
                 // We need a geometry update to size the new mask layer.
                 m_owningLayer.setNeedsCompositingGeometryUpdate()
             }
             maskLayer()!.setDrawsContent(paintsContent)
             maskLayer()!.setPaintingPhase(maskPhases)
         } else if maskLayer() != nil {
-            graphicsLayer()!.setMaskLayerForSwift(nil)
+            unsafe graphicsLayer()!.setMaskLayerForSwift(nil)
             willDestroyLayer(maskLayer())
             clearGraphicsLayer(.Mask)
             layerChanged = true
@@ -919,10 +919,10 @@ extension WebCore.RenderLayerBacking {
             m_scrollingNodeID = .init()
 
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
-            scrollContainerLayer()?.setScrollingNodeID(.init())
-            layerForHorizontalScrollbar()?.setScrollingNodeID(.init())
-            layerForVerticalScrollbar()?.setScrollingNodeID(.init())
-            layerForScrollCorner()?.setScrollingNodeID(.init())
+            unsafe scrollContainerLayer()?.setScrollingNodeID(.init())
+            unsafe layerForHorizontalScrollbar()?.setScrollingNodeID(.init())
+            unsafe layerForVerticalScrollbar()?.setScrollingNodeID(.init())
+            unsafe layerForScrollCorner()?.setScrollingNodeID(.init())
             #endif
         }
 
@@ -949,7 +949,7 @@ extension WebCore.RenderLayerBacking {
             scrollingCoordinator.unparentChildrenAndDestroyNode(scrollingNodeIDForRole(.Positioning))
             m_positioningNodeID = .init()
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
-            graphicsLayer()!.setScrollingNodeID(.init())
+            unsafe graphicsLayer()!.setScrollingNodeID(.init())
             #endif
         }
     }
@@ -961,10 +961,10 @@ extension WebCore.RenderLayerBacking {
         case .Scrolling:
             m_scrollingNodeID = .init(nodeID)
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
-            scrollContainerLayer()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
-            layerForHorizontalScrollbar()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
-            layerForVerticalScrollbar()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
-            layerForScrollCorner()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
+            unsafe scrollContainerLayer()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
+            unsafe layerForHorizontalScrollbar()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
+            unsafe layerForVerticalScrollbar()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
+            unsafe layerForScrollCorner()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
             #endif
         case .ScrollingProxy:
             // These node IDs are stored in the ancestor clipping stack.
@@ -978,7 +978,7 @@ extension WebCore.RenderLayerBacking {
         case .Positioning:
             m_positioningNodeID = .init(nodeID)
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
-            graphicsLayer()!.setScrollingNodeID(scrollingNodeIDForRole(.Positioning))
+            unsafe graphicsLayer()!.setScrollingNodeID(scrollingNodeIDForRole(.Positioning))
             #endif
         @unknown default:
             break
@@ -1052,10 +1052,10 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func adjustTiledBackingCoverage() {
         if m_isFrameLayerWithTiledBacking {
-            graphicsLayer()!.setTileCoverage(computePageTiledBackingCoverage())
+            unsafe graphicsLayer()!.setTileCoverage(computePageTiledBackingCoverage())
         }
 
-        if m_owningLayer.hasCompositedScrollableOverflow(), let scrolled = scrolledContentsLayer() {
+        if m_owningLayer.hasCompositedScrollableOverflow(), let scrolled = unsafe scrolledContentsLayer() {
             let tileCoverage = computeOverflowTiledBackingCoverage()
             scrolled.setTileCoverage(tileCoverage)
         }
@@ -1265,20 +1265,20 @@ extension WebCore.RenderLayerBacking {
 
         // RenderLayerCompositor::adjustOverflowScrollbarContainerLayers() may have reparented the overflowControlsContainer
         // in an earlier update, so always put it back here. We don't yet know if it will get reparented again.
-        if let overflowControls = overflowControlsContainer(),
-            !WebCore.RenderLayerBacking.isSameGraphicsLayer(overflowControls.parent(), graphicsLayer())
+        if let overflowControls = unsafe overflowControlsContainer(),
+            unsafe !WebCore.RenderLayerBacking.isSameGraphicsLayer(overflowControls.parent(), graphicsLayer())
         {
-            graphicsLayer()!.addChildForSwift(overflowControls)
+            unsafe graphicsLayer()!.addChildForSwift(overflowControls)
             // Ensure that we fix up the position of m_overflowControlsContainer.
             m_owningLayer.setNeedsCompositingGeometryUpdate()
         }
 
         // FIXME: Overlow controls need to be above the flattening layer?
-        if let flatteningLayer = tileCacheFlatteningLayer() {
-            if layerConfigChanged || !WebCore.RenderLayerBacking.isSameGraphicsLayer(flatteningLayer.parent(), graphicsLayer()) {
+        if let flatteningLayer = unsafe tileCacheFlatteningLayer() {
+            if unsafe layerConfigChanged || !WebCore.RenderLayerBacking.isSameGraphicsLayer(flatteningLayer.parent(), graphicsLayer()) {
                 // FIXME: m_graphicsLayer children are clobbered in RenderLayerCompositor::updateBackingAndHierarchy(); this probably
                 // doesn't work.
-                graphicsLayer()!.addChildForSwift(flatteningLayer)
+                unsafe graphicsLayer()!.addChildForSwift(flatteningLayer)
             }
         }
 
@@ -1304,15 +1304,15 @@ extension WebCore.RenderLayerBacking {
         }
 
         let unscaledBitmap = contentsInfo.isUnscaledBitmapOnly(self)
-        if unscaledBitmap == graphicsLayer()!.appliesDeviceScale() {
-            graphicsLayer()!.setAppliesDeviceScale(!unscaledBitmap)
+        if unsafe unscaledBitmap == graphicsLayer()!.appliesDeviceScale() {
+            unsafe graphicsLayer()!.setAppliesDeviceScale(!unscaledBitmap)
             layerConfigChanged = true
         }
 
         let shouldPaintUsingCompositeCopy = unscaledBitmap && renderer().isRenderHTMLCanvas() && m_owningLayer.hasVisibleContent()
         if shouldPaintUsingCompositeCopy != m_shouldPaintUsingCompositeCopy {
             m_shouldPaintUsingCompositeCopy = shouldPaintUsingCompositeCopy
-            graphicsLayer()!.setShouldPaintUsingCompositeCopy(shouldPaintUsingCompositeCopy)
+            unsafe graphicsLayer()!.setShouldPaintUsingCompositeCopy(shouldPaintUsingCompositeCopy)
             layerConfigChanged = true
         }
 
@@ -1335,7 +1335,7 @@ extension WebCore.RenderLayerBacking {
         let clipsDescendants = WebCore.RenderLayerCompositor.hasCompositedWidgetContents(renderer())
         #endif
         if clipsDescendants {
-            graphicsLayer()!.setContentsRectClipsDescendants(true)
+            unsafe graphicsLayer()!.setContentsRectClipsDescendants(true)
             updateContentsRects()
         }
 
@@ -1386,17 +1386,17 @@ extension WebCore.RenderLayerBacking {
         var backgroundColor = WebCore.Color()
         let viewIsTransparent = viewHasTransparentBackgroundForSwift(&backgroundColor)
 
-        if m_backgroundLayerPaintsFixedRootBackground, let background = backgroundLayer() {
+        if m_backgroundLayerPaintsFixedRootBackground, let background = unsafe backgroundLayer() {
             if m_isMainFrameRenderViewLayer {
                 background.setBackgroundColor(backgroundColor)
                 background.setContentsOpaque(!viewIsTransparent)
             }
 
-            graphicsLayer()!.setBackgroundColor(WebCore.Color())
-            graphicsLayer()!.setContentsOpaque(false)
+            unsafe graphicsLayer()!.setBackgroundColor(WebCore.Color())
+            unsafe graphicsLayer()!.setContentsOpaque(false)
         } else if m_isMainFrameRenderViewLayer {
-            graphicsLayer()!.setBackgroundColor(backgroundColor)
-            graphicsLayer()!.setContentsOpaque(!viewIsTransparent)
+            unsafe graphicsLayer()!.setBackgroundColor(backgroundColor)
+            unsafe graphicsLayer()!.setContentsOpaque(!viewIsTransparent)
         }
     }
 
@@ -1405,10 +1405,10 @@ extension WebCore.RenderLayerBacking {
         var primaryLayerPhases = WebCore.GraphicsLayerPaintingPhases(.Background)
         primaryLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.Foreground))
 
-        if let foreground = foregroundLayer() {
+        if let foreground = unsafe foregroundLayer() {
             var foregroundLayerPhases = WebCore.GraphicsLayerPaintingPhases(.Foreground)
 
-            if scrolledContentsLayer() != nil {
+            if unsafe scrolledContentsLayer() != nil {
                 foregroundLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.OverflowContents))
             }
 
@@ -1416,15 +1416,15 @@ extension WebCore.RenderLayerBacking {
             primaryLayerPhases.remove(WebCore.GraphicsLayerPaintingPhases(.Foreground))
         }
 
-        if let background = backgroundLayer() {
+        if let background = unsafe backgroundLayer() {
             background.setPaintingPhase(WebCore.GraphicsLayerPaintingPhases(.Background))
             primaryLayerPhases.remove(WebCore.GraphicsLayerPaintingPhases(.Background))
         }
 
-        if let scrolledContents = scrolledContentsLayer() {
+        if let scrolledContents = unsafe scrolledContentsLayer() {
             var scrolledContentLayerPhases = WebCore.GraphicsLayerPaintingPhases(.OverflowContents)
             scrolledContentLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.CompositedScroll))
-            if foregroundLayer() == nil {
+            if unsafe foregroundLayer() == nil {
                 scrolledContentLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.Foreground))
             }
             scrolledContents.setPaintingPhase(scrolledContentLayerPhases)
@@ -1433,12 +1433,12 @@ extension WebCore.RenderLayerBacking {
             primaryLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.CompositedScroll))
         }
 
-        graphicsLayer()!.setPaintingPhase(primaryLayerPhases)
+        unsafe graphicsLayer()!.setPaintingPhase(primaryLayerPhases)
 
         // Overlay segment layers paint the foreground of their flat-list range. The primary graphics layer
         // keeps the Foreground phase (it paints the primary segment). Each layer's content is scoped by limiting its range,
         // not by removing a phase. A foreground layer and segments are never used together.
-        assert(foregroundLayer() == nil || !hasSVGPaintOrderSegments())
+        unsafe assert(foregroundLayer() == nil || !hasSVGPaintOrderSegments())
         for index in 0..<svgSegmentCountForSwift() {
             svgSegmentLayerForSwift(index)?.setPaintingPhase(WebCore.GraphicsLayerPaintingPhases(.Foreground))
         }
@@ -1542,8 +1542,8 @@ extension WebCore.RenderLayerBacking {
             ? WebCore.FloatPoint3D() : WebCore.FloatPoint3D(0.5, 0.5, 0)
 
         if !renderer().hasTransformRelatedProperty() || renderer().effectiveCapturedInViewTransition() {
-            graphicsLayer()!.setAnchorPoint(defaultAnchorPoint)
-            if let containment = contentsContainmentLayer() {
+            unsafe graphicsLayer()!.setAnchorPoint(defaultAnchorPoint)
+            if let containment = unsafe contentsContainmentLayer() {
                 containment.setAnchorPoint(defaultAnchorPoint)
             }
 
@@ -1551,11 +1551,11 @@ extension WebCore.RenderLayerBacking {
                 childContainment.setAnchorPoint(defaultAnchorPoint)
             }
 
-            if let scrollContainer = scrollContainerLayer() {
+            if let scrollContainer = unsafe scrollContainerLayer() {
                 scrollContainer.setAnchorPoint(defaultAnchorPoint)
             }
 
-            if let scrolledContents = scrolledContentsLayer() {
+            if let scrolledContents = unsafe scrolledContentsLayer() {
                 scrolledContents.setPreserves3D(false)
             }
             return
@@ -1574,10 +1574,10 @@ extension WebCore.RenderLayerBacking {
             transformOrigin.z()
         )
 
-        if let containment = contentsContainmentLayer() {
+        if let containment = unsafe contentsContainmentLayer() {
             containment.setAnchorPoint(anchor)
         } else {
-            graphicsLayer()!.setAnchorPoint(anchor)
+            unsafe graphicsLayer()!.setAnchorPoint(anchor)
         }
 
         func removeChildrenTransformFromLayers(_ layerToIgnore: WebCore.GraphicsLayer? = nil) {
@@ -1586,15 +1586,15 @@ extension WebCore.RenderLayerBacking {
                 clippingLayer.setAnchorPoint(defaultAnchorPoint)
             }
 
-            if let scrollContainer = scrollContainerLayer(), !WebCore.RenderLayerBacking.isSameGraphicsLayer(scrollContainer, layerToIgnore)
+            if let scrollContainer = unsafe scrollContainerLayer(), !WebCore.RenderLayerBacking.isSameGraphicsLayer(scrollContainer, layerToIgnore)
             {
                 scrollContainer.setChildrenTransform(WebCore.TransformationMatrix())
                 scrollContainer.setAnchorPoint(defaultAnchorPoint)
-                scrolledContentsLayer()!.setPreserves3D(false)
+                unsafe scrolledContentsLayer()!.setPreserves3D(false)
             }
 
-            if !WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer(), layerToIgnore) {
-                graphicsLayer()!.setChildrenTransform(WebCore.TransformationMatrix())
+            if unsafe !WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer(), layerToIgnore) {
+                unsafe graphicsLayer()!.setChildrenTransform(WebCore.TransformationMatrix())
             }
         }
 
@@ -1605,7 +1605,7 @@ extension WebCore.RenderLayerBacking {
 
         let layerForPerspective: WebCore.GraphicsLayer
         let layerForPerspectiveRect: WebCore.FloatRect
-        if let scrollContainer = scrollContainerLayer() {
+        if let scrollContainer = unsafe scrollContainerLayer() {
             // Scroll container layers are only created for RenderBox derived renderers.
             layerForPerspective = scrollContainer
             layerForPerspectiveRect = floatRect(renderer().asRenderBox()!.paddingBoxRect())
@@ -1613,15 +1613,15 @@ extension WebCore.RenderLayerBacking {
             layerForPerspective = clipping
             layerForPerspectiveRect = floatRect(clippingLayerBoxForSwift())
         } else {
-            layerForPerspective = graphicsLayer()!
+            layerForPerspective = unsafe graphicsLayer()!
             layerForPerspectiveRect = renderer().transformReferenceBoxRect(renderer()[.Style])
         }
 
-        if !WebCore.RenderLayerBacking.isSameGraphicsLayer(layerForPerspective, graphicsLayer()) {
+        if unsafe !WebCore.RenderLayerBacking.isSameGraphicsLayer(layerForPerspective, graphicsLayer()) {
             // If we have scrolling layers, we need the children transform on m_scrollContainerLayer to
             // affect children of m_scrolledContentsLayer, so set setPreserves3D(true).
-            if WebCore.RenderLayerBacking.isSameGraphicsLayer(layerForPerspective, scrollContainerLayer()) {
-                scrolledContentsLayer()!.setPreserves3D(true)
+            if unsafe WebCore.RenderLayerBacking.isSameGraphicsLayer(layerForPerspective, scrollContainerLayer()) {
+                unsafe scrolledContentsLayer()!.setPreserves3D(true)
             }
 
             let perspectiveAnchorPoint = WebCore.FloatPoint3D(
@@ -1655,11 +1655,11 @@ extension WebCore.RenderLayerBacking {
             willBeBackdropRoot = false
         }
 
-        if graphicsLayer()!.isBackdropRoot() == willBeBackdropRoot {
+        if unsafe graphicsLayer()!.isBackdropRoot() == willBeBackdropRoot {
             return false
         }
 
-        graphicsLayer()!.setIsBackdropRoot(willBeBackdropRoot)
+        unsafe graphicsLayer()!.setIsBackdropRoot(willBeBackdropRoot)
         return true
     }
 
@@ -1668,7 +1668,7 @@ extension WebCore.RenderLayerBacking {
     public func shouldClipCompositedBounds() -> Bool {
         #if !(os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) // !PLATFORM(IOS_FAMILY)
         // Scrollbar layers use this layer for relative positioning, so don't clip.
-        if layerForHorizontalScrollbar() != nil || layerForVerticalScrollbar() != nil {
+        if unsafe layerForHorizontalScrollbar() != nil || layerForVerticalScrollbar() != nil {
             return false
         }
         #endif
@@ -1773,24 +1773,24 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func updateAllowsBackingStoreDetaching(_ allowDetachingForFixed: Bool) {
         func setAllowsBackingStoreDetaching(_ allowDetaching: Bool) {
-            if graphicsLayer()!.allowsBackingStoreDetaching() == allowDetaching {
+            if unsafe graphicsLayer()!.allowsBackingStoreDetaching() == allowDetaching {
                 return
             }
 
             // isDirectlyCompositedImage depends on this value
             m_owningLayer.setNeedsCompositingConfigurationUpdate()
 
-            graphicsLayer()!.setAllowsBackingStoreDetaching(allowDetaching)
-            if let foreground = foregroundLayer() {
+            unsafe graphicsLayer()!.setAllowsBackingStoreDetaching(allowDetaching)
+            if let foreground = unsafe foregroundLayer() {
                 foreground.setAllowsBackingStoreDetaching(allowDetaching)
             }
             for index in 0..<svgSegmentCountForSwift() {
                 svgSegmentLayerForSwift(index)?.setAllowsBackingStoreDetaching(allowDetaching)
             }
-            if let background = backgroundLayer() {
+            if let background = unsafe backgroundLayer() {
                 background.setAllowsBackingStoreDetaching(allowDetaching)
             }
-            if let scrolledContents = scrolledContentsLayer() {
+            if let scrolledContents = unsafe scrolledContentsLayer() {
                 scrolledContents.setAllowsBackingStoreDetaching(allowDetaching)
             }
         }
@@ -2137,7 +2137,7 @@ extension WebCore.RenderLayerBacking {
 
         // Scroll containers intentionally use the bitmap path for their background
         // in updateDrawsContent(), so they are not simple containers.
-        if scrollContainerLayer() != nil {
+        if unsafe scrollContainerLayer() != nil {
             return false
         }
 
@@ -2240,8 +2240,8 @@ extension WebCore.RenderLayerBacking {
 
     fileprivate func updateDirectlyCompositedBackgroundColor(_ contentsInfo: inout PaintedContentsInfo, _ didUpdateContentsRect: inout Bool)
     {
-        if let background = backgroundLayer(), !m_backgroundLayerPaintsFixedRootBackground, !contentsInfo.paintsBoxDecorations(self) {
-            graphicsLayer()!.setContentsToSolidColor(WebCore.Color())
+        if let background = unsafe backgroundLayer(), !m_backgroundLayerPaintsFixedRootBackground, !contentsInfo.paintsBoxDecorations(self) {
+            unsafe graphicsLayer()!.setContentsToSolidColor(WebCore.Color())
             background.setContentsToSolidColor(rendererBackgroundColor())
 
             var contentsRect = backgroundBoxForSimpleContainerPainting()
@@ -2254,17 +2254,17 @@ extension WebCore.RenderLayerBacking {
         }
 
         if !contentsInfo.isSimpleContainer(self) || (renderer().asRenderBox() != nil && !boxPaintsOwnBackground()) {
-            graphicsLayer()!.setContentsToSolidColor(WebCore.Color())
+            unsafe graphicsLayer()!.setContentsToSolidColor(WebCore.Color())
             return
         }
 
         let backgroundColor = rendererBackgroundColor()
 
         // An unset (invalid) color will remove the solid color.
-        graphicsLayer()!.setContentsToSolidColor(backgroundColor)
+        unsafe graphicsLayer()!.setContentsToSolidColor(backgroundColor)
         let contentsRect = backgroundBoxForSimpleContainerPainting()
-        graphicsLayer()!.setContentsRect(contentsRect)
-        graphicsLayer()!.setContentsClippingRect(WebCore.FloatRoundedRect(contentsRect, WebCore.CornerRadii()))
+        unsafe graphicsLayer()!.setContentsRect(contentsRect)
+        unsafe graphicsLayer()!.setContentsClippingRect(WebCore.FloatRoundedRect(contentsRect, WebCore.CornerRadii()))
         didUpdateContentsRect = true
     }
 
@@ -2304,7 +2304,7 @@ extension WebCore.RenderLayerBacking {
         if !m_owningLayer.isRenderViewLayer() {
             var didUpdateContentsRect = false
             updateDirectlyCompositedBoxDecorations(&contentsInfo, &didUpdateContentsRect)
-            if !didUpdateContentsRect && graphicsLayer()!.usesContentsLayer() {
+            if unsafe !didUpdateContentsRect && graphicsLayer()!.usesContentsLayer() {
                 resetContentsRect()
             }
         }
@@ -2313,20 +2313,20 @@ extension WebCore.RenderLayerBacking {
 
         if !m_isMainFrameRenderViewLayer && !m_isFrameLayerWithTiledBacking && !m_requiresBackgroundLayer {
             // For non-root layers, background is always painted by the primary graphics layer.
-            assert(backgroundLayer() == nil)
-            graphicsLayer()!
+            unsafe assert(backgroundLayer() == nil)
+            unsafe graphicsLayer()!
                 .setContentsOpaque(!m_hasSubpixelRounding && m_owningLayer.backgroundIsKnownToBeOpaqueInRect(compositedBounds()))
         }
 
-        graphicsLayer()!.setContentsVisible(m_owningLayer.hasVisibleContent() || hasVisibleNonCompositedDescendants())
-        if let scrollContainer = scrollContainerLayer() {
+        unsafe graphicsLayer()!.setContentsVisible(m_owningLayer.hasVisibleContent() || hasVisibleNonCompositedDescendants())
+        if let scrollContainer = unsafe scrollContainerLayer() {
             scrollContainer.setContentsVisible(renderer().usedVisibility() == .Visible)
 
             let userInteractive = renderer().visibleToHitTesting(.init())
             scrollContainer.setUserInteractionEnabled(userInteractive)
-            layerForHorizontalScrollbar()?.setUserInteractionEnabled(userInteractive)
-            layerForVerticalScrollbar()?.setUserInteractionEnabled(userInteractive)
-            layerForScrollCorner()?.setUserInteractionEnabled(userInteractive)
+            unsafe layerForHorizontalScrollbar()?.setUserInteractionEnabled(userInteractive)
+            unsafe layerForVerticalScrollbar()?.setUserInteractionEnabled(userInteractive)
+            unsafe layerForScrollCorner()?.setUserInteractionEnabled(userInteractive)
         }
 
         updatePortalPromotedChildrenForSwift()
@@ -2334,8 +2334,8 @@ extension WebCore.RenderLayerBacking {
 
     fileprivate func resetContentsRect() {
         updateContentsRects()
-        graphicsLayer()!.setContentsTileSize(WebCore.FloatSize())
-        graphicsLayer()!.setContentsTilePhase(WebCore.FloatSize())
+        unsafe graphicsLayer()!.setContentsTileSize(WebCore.FloatSize())
+        unsafe graphicsLayer()!.setContentsTilePhase(WebCore.FloatSize())
     }
 
     // The body of updateDrawsContent(), called inside its LayerFreeForbiddenScope.
@@ -2347,19 +2347,19 @@ extension WebCore.RenderLayerBacking {
     }
 
     fileprivate func updateDrawsContent(_ contentsInfo: inout PaintedContentsInfo) {
-        if scrollContainerLayer() != nil {
+        if unsafe scrollContainerLayer() != nil {
             // We don't have to consider overflow controls, because we know that the scrollbars are drawn elsewhere.
             // m_graphicsLayer only needs backing store if the non-scrolling parts (background, outlines, borders, shadows etc) need to
             // paint.
             // m_scrollContainerLayer never has backing store.
             // m_scrolledContentsLayer only needs backing store if the scrolled contents need to paint.
             let hasNonScrollingPaintedContent = m_owningLayer.hasVisibleContent() && m_owningLayer.hasVisibleBoxDecorationsOrBackground()
-            graphicsLayer()!.setDrawsContent(hasNonScrollingPaintedContent)
+            unsafe graphicsLayer()!.setDrawsContent(hasNonScrollingPaintedContent)
 
             let hasScrollingPaintedContent =
                 hasBackingSharingLayers()
                 || (m_owningLayer.hasVisibleContent() && (renderer().hasBackground() || contentsInfo.paintsContent(self)))
-            scrolledContentsLayer()!.setDrawsContent(hasScrollingPaintedContent)
+            unsafe scrolledContentsLayer()!.setDrawsContent(hasScrollingPaintedContent)
             return
         }
 
@@ -2372,8 +2372,8 @@ extension WebCore.RenderLayerBacking {
         let hasPaintedContent = containsPaintedContent(&contentsInfo)
 
         // FIXME: we could refine this to only allocate backing for one of these layers if possible.
-        graphicsLayer()!.setDrawsContent(hasPaintedContent)
-        if let foreground = foregroundLayer() {
+        unsafe graphicsLayer()!.setDrawsContent(hasPaintedContent)
+        if let foreground = unsafe foregroundLayer() {
             foreground.setDrawsContent(hasPaintedContent)
         }
 
@@ -2381,7 +2381,7 @@ extension WebCore.RenderLayerBacking {
             updateSVGSegmentLayersDrawsContent(hasPaintedContent)
         }
 
-        if let background = backgroundLayer() {
+        if let background = unsafe backgroundLayer() {
             background.setDrawsContent(
                 m_backgroundLayerPaintsFixedRootBackground ? hasPaintedContent : contentsInfo.paintsBoxDecorations(self)
             )
@@ -2407,7 +2407,7 @@ extension WebCore.RenderLayerBacking {
                 updateImageContents(&contentsInfo)
                 return
             }
-            if contentsInfo.isUnscaledBitmapOnly(self) != graphicsLayer()!.appliesDeviceScale() {
+            if unsafe contentsInfo.isUnscaledBitmapOnly(self) != graphicsLayer()!.appliesDeviceScale() {
                 compositor().scheduleCompositingLayerUpdate()
                 return
             }
@@ -2440,9 +2440,9 @@ extension WebCore.RenderLayerBacking {
                 }
 
                 if let rect = dirtyRect.value {
-                    graphicsLayer()!.setContentsNeedsDisplayInRect(rect)
+                    unsafe graphicsLayer()!.setContentsNeedsDisplayInRect(rect)
                 } else {
-                    graphicsLayer()!.setContentsNeedsDisplay()
+                    unsafe graphicsLayer()!.setContentsNeedsDisplay()
                 }
                 return
             }
@@ -2571,7 +2571,7 @@ private func intersectsWithAncestor(
 
 extension WebCore.RenderLayerBacking {
     fileprivate func updateOpacity() {
-        graphicsLayer()!.setOpacity(compositingOpacity(renderer()[.Style].opacityValue()))
+        unsafe graphicsLayer()!.setOpacity(compositingOpacity(renderer()[.Style].opacityValue()))
     }
 
     fileprivate func updateBlendMode() {
@@ -2579,9 +2579,9 @@ extension WebCore.RenderLayerBacking {
         let blendMode = renderer()[.Style].usedBlendMode()
         if hasClippingStack(.Ancestor) {
             clippingStackEntryLayer(.Ancestor, 0, .Clipping)!.setBlendMode(blendMode)
-            graphicsLayer()!.setBlendMode(.Normal)
+            unsafe graphicsLayer()!.setBlendMode(.Normal)
         } else {
-            graphicsLayer()!.setBlendMode(blendMode)
+            unsafe graphicsLayer()!.setBlendMode(blendMode)
         }
     }
 
@@ -2607,7 +2607,7 @@ extension WebCore.RenderLayerBacking {
                 videoGravity = .Resize
             }
         }
-        graphicsLayer()!.setVideoGravity(videoGravity)
+        unsafe graphicsLayer()!.setVideoGravity(videoGravity)
     }
 
     fileprivate func updateContentsScalingFilters() {
@@ -2624,8 +2624,8 @@ extension WebCore.RenderLayerBacking {
         default:
             break
         }
-        graphicsLayer()!.setContentsMinificationFilter(minificationFilter)
-        graphicsLayer()!.setContentsMagnificationFilter(magnificationFilter)
+        unsafe graphicsLayer()!.setContentsMinificationFilter(minificationFilter)
+        unsafe graphicsLayer()!.setContentsMagnificationFilter(magnificationFilter)
     }
 }
 
@@ -2942,7 +2942,7 @@ extension WebCore.RenderLayerBacking {
                 animationExtent = WebCore.RenderLayer.OptionalFloatRect(floatRect(animatedBounds))
             }
         }
-        graphicsLayer()!.setAnimationExtent(animationExtent)
+        unsafe graphicsLayer()!.setAnimationExtent(animationExtent)
     }
 
     fileprivate func updateScrollOffset(_ scrollOffset: WebCore.ScrollOffset) {
@@ -2950,15 +2950,15 @@ extension WebCore.RenderLayerBacking {
 
         if scrollableArea.currentScrollTypeForSwift() == .User {
             // If scrolling is happening externally, we don't want to touch the layer bounds origin here because that will cause jitter.
-            scrollContainerLayer()!.syncBoundsOrigin(WebCore.FloatPoint(scrollOffset))
+            unsafe scrollContainerLayer()!.syncBoundsOrigin(WebCore.FloatPoint(scrollOffset))
             scrollableArea.setRequiresScrollPositionReconciliation(true)
         } else {
             // Note that we implement the contents offset via the bounds origin on this layer, rather than a position on the sublayer.
-            scrollContainerLayer()!.setBoundsOrigin(WebCore.FloatPoint(scrollOffset))
+            unsafe scrollContainerLayer()!.setBoundsOrigin(WebCore.FloatPoint(scrollOffset))
             scrollableArea.setRequiresScrollPositionReconciliation(false)
         }
 
-        assert(scrolledContentsLayer()!.positionForSwift().isZero())
+        unsafe assert(scrolledContentsLayer()!.positionForSwift().isZero())
     }
 
     @cxx
@@ -3038,7 +3038,7 @@ extension WebCore.RenderLayerBacking {
         // FIXME: reflections should force transform-style to be flat in the style: https://bugs.webkit.org/show_bug.cgi?id=106959
         let preserves3D = renderer()[.Style].usedTransformStyle3D() == .Preserve3D && !renderer().hasReflection()
 
-        if let viewportAnchorLayer = viewportAnchorLayer() {
+        if let viewportAnchorLayer = unsafe viewportAnchorLayer() {
             if let viewportClippingLayer = graphicsLayerForSwift(.ViewportClipping) {
                 assert(isSameRenderLayer(compositedAncestor, renderer().view().layer()))
                 var fixedPositionRect = renderer().view().frameView().rectForFixedPositionLayout()
@@ -3071,7 +3071,7 @@ extension WebCore.RenderLayerBacking {
             systemPreviewWrapperLayer.setSize(floatSize(primaryGraphicsLayerRect.size()))
         }
 
-        if let contentsContainmentLayer = contentsContainmentLayer() {
+        if let contentsContainmentLayer = unsafe contentsContainmentLayer() {
             contentsContainmentLayer.setPreserves3D(preserves3D)
             contentsContainmentLayer.setPosition(floatPoint(primaryLayerPosition))
             primaryLayerPosition = WebCore.LayoutPoint()
@@ -3079,7 +3079,7 @@ extension WebCore.RenderLayerBacking {
             contentsContainmentLayer.setSize(floatSize(primaryGraphicsLayerRect.size()))
         }
 
-        let graphicsLayer = self.graphicsLayer()!
+        let graphicsLayer = unsafe self.graphicsLayer()!
         updateAnimationExtent()
         graphicsLayer.setPreserves3D(preserves3D)
         graphicsLayer.setBackfaceVisibility(renderer()[.Style].backfaceVisibility() == .Visible)
@@ -3149,14 +3149,14 @@ extension WebCore.RenderLayerBacking {
             // but the reflected layer is the bounds of this layer, so we need to position it appropriately.
             let layerBounds = floatRect(compositedBounds())
             let reflectionLayerBounds = floatRect(reflectionBacking.compositedBounds())
-            reflectionBacking.graphicsLayer()!
+            unsafe reflectionBacking.graphicsLayer()!
                 .setReplicatedLayerPosition(
                     WebCore.FloatPoint(layerBounds.x() - reflectionLayerBounds.x(), layerBounds.y() - reflectionLayerBounds.y())
                 )
         }
 
-        if let scrollContainerLayer = scrollContainerLayer() {
-            let scrolledContentsLayer = scrolledContentsLayer()!
+        if let scrollContainerLayer = unsafe scrollContainerLayer() {
+            let scrolledContentsLayer = unsafe scrolledContentsLayer()!
             let scrollContainerBox = renderer().asRenderBox()!.paddingBoxRect()
             let parentLayerBounds = clippingLayer() != nil ? scrollContainerBox : compositedBounds()
 
@@ -3213,7 +3213,7 @@ extension WebCore.RenderLayerBacking {
             adjustTiledBackingCoverage()
         }
 
-        if let overflowControlsContainer = overflowControlsContainer() {
+        if let overflowControlsContainer = unsafe overflowControlsContainer() {
             let overflowControlsBox = renderer().asRenderBox()!.paddingBoxRectIncludingScrollbar()
             let boxOffsetFromGraphicsLayer =
                 WebCore.toLayoutSize(overflowControlsBox.location()) + rendererOffset.fromPrimaryGraphicsLayer()
@@ -3235,7 +3235,7 @@ extension WebCore.RenderLayerBacking {
         func foregroundLikeGeometry() -> (
             size: WebCore.FloatSize, offset: WebCore.FloatSize, needsDisplay: WebCore.GraphicsLayer.ShouldSetNeedsDisplay
         ) {
-            if let scrolledContentsLayer = scrolledContentsLayer() {
+            if let scrolledContentsLayer = unsafe scrolledContentsLayer() {
                 let offsetFromRenderer = scrolledContentsLayer.offsetFromRenderer()
                 let scrollOffset = floatSize(WebCore.toLayoutSize(WebCore.LayoutPoint(scrolledContentsLayer.scrollOffset())))
                 return (
@@ -3254,7 +3254,7 @@ extension WebCore.RenderLayerBacking {
             return (floatSize(primaryGraphicsLayerRect.size()), graphicsLayer.offsetFromRenderer(), .Set)
         }
 
-        if let foregroundLayer = foregroundLayer() {
+        if let foregroundLayer = unsafe foregroundLayer() {
             let geometry = foregroundLikeGeometry()
             foregroundLayer.setPosition(WebCore.FloatPoint())
             foregroundLayer.setSize(geometry.size)
@@ -3268,7 +3268,7 @@ extension WebCore.RenderLayerBacking {
 
         updateSystemPreviewBadgeLayerGeometryForSwift()
 
-        if let backgroundLayer = backgroundLayer() {
+        if let backgroundLayer = unsafe backgroundLayer() {
             var backgroundPosition: WebCore.FloatPoint
             var backgroundSize: WebCore.FloatSize
             if backgroundLayerPaintsFixedRootBackground() {
@@ -3314,7 +3314,7 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func adjustOverflowControlsPositionRelativeToAncestor(_ borrowedAncestorLayer: borrowing WebCore.RenderLayer) {
         let ancestorLayer = copy borrowedAncestorLayer
-        assert(overflowControlsContainer() != nil)
+        unsafe assert(overflowControlsContainer() != nil)
         assert(ancestorLayer.isComposited())
         if ancestorLayer.backing() == nil {
             return
@@ -3340,7 +3340,7 @@ extension WebCore.RenderLayerBacking {
         let boxOffsetFromGraphicsLayer = WebCore.toLayoutSize(overflowControlsRect.location()) + rendererOffset.fromParentGraphicsLayer()
         let snappedBoxInfo = snappedGraphicsLayer(boxOffsetFromGraphicsLayer, overflowControlsRect.size(), renderer())
 
-        let overflowControlsContainer = overflowControlsContainer()!
+        let overflowControlsContainer = unsafe overflowControlsContainer()!
         overflowControlsContainer.setPosition(floatPoint(snappedBoxInfo.snappedRect.location()))
         overflowControlsContainer.setSize(floatSize(snappedBoxInfo.snappedRect.size()))
     }
@@ -3391,7 +3391,7 @@ extension WebCore.RenderLayerBacking {
             frameView.addTrackedRepaintRect(m_owningLayer.absoluteBoundingBoxForPainting())
         }
 
-        if let graphicsLayer = graphicsLayer(), graphicsLayer.drawsContent() {
+        if let graphicsLayer = unsafe graphicsLayer(), graphicsLayer.drawsContent() {
             // By default, setNeedsDisplay will clip to the size of the GraphicsLayer, which does not include margin tiles.
             // So if the TiledBacking has a margin that needs to be invalidated, we need to send in a rect to setNeedsDisplayInRect
             // that is large enough to include the margin. TiledBacking::bounds() includes the margin.
@@ -3404,7 +3404,7 @@ extension WebCore.RenderLayerBacking {
             graphicsLayer.setNeedsDisplayInRect(rectToRepaint, shouldClip)
         }
 
-        if let foregroundLayer = foregroundLayer(), foregroundLayer.drawsContent() {
+        if let foregroundLayer = unsafe foregroundLayer(), foregroundLayer.drawsContent() {
             foregroundLayer.setNeedsDisplay()
         }
 
@@ -3414,7 +3414,7 @@ extension WebCore.RenderLayerBacking {
             }
         }
 
-        if let backgroundLayer = backgroundLayer(), backgroundLayer.drawsContent() {
+        if let backgroundLayer = unsafe backgroundLayer(), backgroundLayer.drawsContent() {
             backgroundLayer.setNeedsDisplay()
         }
 
@@ -3422,7 +3422,7 @@ extension WebCore.RenderLayerBacking {
             maskLayer.setNeedsDisplay()
         }
 
-        if let scrolledContentsLayer = scrolledContentsLayer(), scrolledContentsLayer.drawsContent() {
+        if let scrolledContentsLayer = unsafe scrolledContentsLayer(), scrolledContentsLayer.drawsContent() {
             scrolledContentsLayer.setNeedsDisplay()
         }
 
@@ -3472,18 +3472,18 @@ extension WebCore.RenderLayerBacking {
             layer.setNeedsDisplayInRect(layerDirtyRect, shouldClip)
         }
 
-        if let graphicsLayer = graphicsLayer(), graphicsLayer.drawsContent() {
+        if let graphicsLayer = unsafe graphicsLayer(), graphicsLayer.drawsContent() {
             setLayerNeedsDisplay(graphicsLayer)
         }
 
-        if let foregroundLayer = foregroundLayer(), foregroundLayer.drawsContent() {
+        if let foregroundLayer = unsafe foregroundLayer(), foregroundLayer.drawsContent() {
             setLayerNeedsDisplay(foregroundLayer)
         }
 
         setSVGSegmentLayersNeedDisplayInRect(pixelSnappedRectForPainting, shouldClip)
 
         // FIXME: need to split out repaints for the background.
-        if let backgroundLayer = backgroundLayer(), backgroundLayer.drawsContent() {
+        if let backgroundLayer = unsafe backgroundLayer(), backgroundLayer.drawsContent() {
             setLayerNeedsDisplay(backgroundLayer)
         }
 
@@ -3491,7 +3491,7 @@ extension WebCore.RenderLayerBacking {
             setLayerNeedsDisplay(maskLayer)
         }
 
-        if let scrolledContentsLayer = scrolledContentsLayer(), scrolledContentsLayer.drawsContent() {
+        if let scrolledContentsLayer = unsafe scrolledContentsLayer(), scrolledContentsLayer.drawsContent() {
             var scrollOffset = WebCore.ScrollOffset()
             if let scrollableArea = m_owningLayer.scrollableArea() {
                 scrollOffset = scrollableArea.scrollOffsetForSwift()
@@ -3530,12 +3530,12 @@ extension WebCore.RenderLayerBacking {
         }
 
         if paintingPhase.contains(.CompositedScroll) {
-            if WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer, self.graphicsLayer()) {
+            if unsafe WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer, self.graphicsLayer()) {
                 paintFlags.add(WebCore.RenderLayer.PaintLayerFlags(.PaintingOverflowContainer))
             }
         }
 
-        if WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer, backgroundLayer()) && m_backgroundLayerPaintsFixedRootBackground {
+        if unsafe WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer, backgroundLayer()) && m_backgroundLayerPaintsFixedRootBackground {
             // Need PaintingCompositingForegroundPhase to walk child layers.
             paintFlags.add(WebCore.RenderLayer.PaintLayerFlags(.PaintingRootBackgroundOnly))
             paintFlags.add(WebCore.RenderLayer.PaintLayerFlags(.PaintingCompositingForegroundPhase))
@@ -3550,7 +3550,7 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func updateDebugIndicators(_ showBorder: Bool, _ showRepaintCounter: Bool) {
         // The remote frame's process draws its own repaint counter at the same corner.
-        let graphicsLayer = self.graphicsLayer()!
+        let graphicsLayer = unsafe self.graphicsLayer()!
         graphicsLayer.setShowDebugBorder(showBorder)
         graphicsLayer.setShowRepaintCounter(showRepaintCounter && !rendererHostsRemoteFrame())
 
@@ -3562,7 +3562,7 @@ extension WebCore.RenderLayerBacking {
             clippingStackEntryLayer(.Ancestor, index, .Clipping)!.setShowDebugBorder(showBorder)
         }
 
-        if let foregroundLayer = foregroundLayer() {
+        if let foregroundLayer = unsafe foregroundLayer() {
             foregroundLayer.setShowDebugBorder(showBorder)
             foregroundLayer.setShowRepaintCounter(showRepaintCounter)
         }
@@ -3574,7 +3574,7 @@ extension WebCore.RenderLayerBacking {
             }
         }
 
-        contentsContainmentLayer()?.setShowDebugBorder(showBorder)
+        unsafe contentsContainmentLayer()?.setShowDebugBorder(showBorder)
 
         if let childContainmentLayer = childContainmentLayer() {
             childContainmentLayer.setShowDebugBorder(showBorder)
@@ -3586,7 +3586,7 @@ extension WebCore.RenderLayerBacking {
             childContainmentLayer.setShowFrameProcessBorders(showFrameProcessBorders, frameNestingDepth, renderer().frame().frameID())
         }
 
-        if let backgroundLayer = backgroundLayer() {
+        if let backgroundLayer = unsafe backgroundLayer() {
             backgroundLayer.setShowDebugBorder(showBorder)
             backgroundLayer.setShowRepaintCounter(showRepaintCounter)
         }
@@ -3596,17 +3596,17 @@ extension WebCore.RenderLayerBacking {
             maskLayer.setShowRepaintCounter(showRepaintCounter)
         }
 
-        layerForHorizontalScrollbar()?.setShowDebugBorder(showBorder)
-        layerForVerticalScrollbar()?.setShowDebugBorder(showBorder)
-        layerForScrollCorner()?.setShowDebugBorder(showBorder)
-        scrollContainerLayer()?.setShowDebugBorder(showBorder)
+        unsafe layerForHorizontalScrollbar()?.setShowDebugBorder(showBorder)
+        unsafe layerForVerticalScrollbar()?.setShowDebugBorder(showBorder)
+        unsafe layerForScrollCorner()?.setShowDebugBorder(showBorder)
+        unsafe scrollContainerLayer()?.setShowDebugBorder(showBorder)
 
-        if let scrolledContentsLayer = scrolledContentsLayer() {
+        if let scrolledContentsLayer = unsafe scrolledContentsLayer() {
             scrolledContentsLayer.setShowDebugBorder(showBorder)
             scrolledContentsLayer.setShowRepaintCounter(showRepaintCounter)
         }
 
-        overflowControlsContainer()?.setShowDebugBorder(showBorder)
+        unsafe overflowControlsContainer()?.setShowDebugBorder(showBorder)
     }
 
     @cxx
@@ -3653,7 +3653,7 @@ extension WebCore.RenderLayerBacking {
         // misplaces because the layer's anchor point does not seem to be honoured under the transform.
         // That appears to be the underlying cause and needs a follow-up investigation, so for now the
         // origin is kept foreground-aligned to composite identically.
-        let canCrop = scrolledContentsLayer() == nil && !hasClippingLayer() && !m_owningLayer.isTransformed()
+        let canCrop = unsafe scrolledContentsLayer() == nil && !hasClippingLayer() && !m_owningLayer.isTransformed()
         let contentOrigin = floatRect(compositedBounds()).location()
 
         for index in 0..<svgSegmentCountForSwift() {
@@ -3715,7 +3715,7 @@ extension WebCore.RenderLayerBacking {
         // once the foreground's offset is removed. Empty bounds mean we do not know them
         // (for example the overlay was not cropped), so just repaint it.
         let subpixelOffset = floatSize(m_subpixelOffsetFromRenderer)
-        let primaryOffsetFromRenderer = graphicsLayer()!.offsetFromRenderer()
+        let primaryOffsetFromRenderer = unsafe graphicsLayer()!.offsetFromRenderer()
         var foregroundLocalDirtyRect = pixelSnappedRectForPainting
         foregroundLocalDirtyRect.move(
             WebCore.FloatSize(
@@ -3773,7 +3773,7 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func compositingLayerType() -> WebCore.CompositingLayerType {
-        let graphicsLayer = self.graphicsLayer()!
+        let graphicsLayer = unsafe self.graphicsLayer()!
         if graphicsLayer.usesContentsLayer() {
             return WebCore.MediaCompositingLayer
         }
@@ -3790,8 +3790,8 @@ extension WebCore.RenderLayerBacking {
     public func backingStoreMemoryEstimate() -> Double {
         // Layers in m_ancestorClippingStack, m_contentsContainmentLayer and m_childContainmentLayer are just used for masking or
         // containment, so have no backing.
-        var backingMemory = graphicsLayer()!.backingStoreMemoryEstimate()
-        if let foregroundLayer = foregroundLayer() {
+        var backingMemory = unsafe graphicsLayer()!.backingStoreMemoryEstimate()
+        if let foregroundLayer = unsafe foregroundLayer() {
             backingMemory += foregroundLayer.backingStoreMemoryEstimate()
         }
         for index in 0..<svgSegmentCountForSwift() {
@@ -3799,26 +3799,26 @@ extension WebCore.RenderLayerBacking {
                 backingMemory += segmentLayer.backingStoreMemoryEstimate()
             }
         }
-        if let backgroundLayer = backgroundLayer() {
+        if let backgroundLayer = unsafe backgroundLayer() {
             backingMemory += backgroundLayer.backingStoreMemoryEstimate()
         }
         if let maskLayer = maskLayer() {
             backingMemory += maskLayer.backingStoreMemoryEstimate()
         }
 
-        if let scrolledContentsLayer = scrolledContentsLayer() {
+        if let scrolledContentsLayer = unsafe scrolledContentsLayer() {
             backingMemory += scrolledContentsLayer.backingStoreMemoryEstimate()
         }
 
-        if let layer = layerForHorizontalScrollbar() {
+        if let layer = unsafe layerForHorizontalScrollbar() {
             backingMemory += layer.backingStoreMemoryEstimate()
         }
 
-        if let layer = layerForVerticalScrollbar() {
+        if let layer = unsafe layerForVerticalScrollbar() {
             backingMemory += layer.backingStoreMemoryEstimate()
         }
 
-        if let layer = layerForScrollCorner() {
+        if let layer = unsafe layerForScrollCorner() {
             backingMemory += layer.backingStoreMemoryEstimate()
         }
 
@@ -3828,19 +3828,19 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func purgeFrontBufferForTesting() {
-        graphicsLayer()?.purgeFrontBufferForTesting()
+        unsafe graphicsLayer()?.purgeFrontBufferForTesting()
     }
 
     @cxx
     @implementation
     public func purgeBackBufferForTesting() {
-        graphicsLayer()?.purgeBackBufferForTesting()
+        unsafe graphicsLayer()?.purgeBackBufferForTesting()
     }
 
     @cxx
     @implementation
     public func markFrontBufferVolatileForTesting() {
-        graphicsLayer()?.markFrontBufferVolatileForTesting()
+        unsafe graphicsLayer()?.markFrontBufferVolatileForTesting()
     }
 }
 
@@ -3875,7 +3875,7 @@ extension WebCore.RenderLayerBacking {
 
         // Fixed layers that allow detaching won't have a backing store,
         // so using a directly composited image doesn't help (and has non-zero cost)
-        if m_owningLayer.behavesAsFixed() && graphicsLayer()!.allowsBackingStoreDetaching() {
+        if unsafe m_owningLayer.behavesAsFixed() && graphicsLayer()!.allowsBackingStoreDetaching() {
             return false
         }
 
@@ -3909,7 +3909,7 @@ extension WebCore.RenderLayerBacking {
                 return false
             }
 
-            return graphicsLayer()!.canDirectlyCompositeNativeImage()
+            return unsafe graphicsLayer()!.canDirectlyCompositeNativeImage()
         }
 
         return false
@@ -3987,7 +3987,7 @@ extension WebCore.RenderLayerBacking {
             }
 
             if let nativeImage = WebCore.RenderLayerBacking.nativeImageForDirectlyCompositedImage(image).get() {
-                graphicsLayer()!.setContentsToNativeImage(nativeImage)
+                unsafe graphicsLayer()!.setContentsToNativeImage(nativeImage)
             }
 
             // Image animation is "lazy", in that it automatically stops unless someone is drawing
@@ -4093,9 +4093,9 @@ extension WebCore.RenderLayerBacking {
     // FIXME: Avoid repaints when clip path changes.
     fileprivate func updateMaskingLayerGeometry() {
         let maskLayer = maskLayer()!
-        maskLayer.setSize(graphicsLayer()!.sizeForSwift())
+        unsafe maskLayer.setSize(graphicsLayer()!.sizeForSwift())
         maskLayer.setPosition(WebCore.FloatPoint())
-        maskLayer.setOffsetFromRenderer(graphicsLayer()!.offsetFromRenderer(), .Set)
+        unsafe maskLayer.setOffsetFromRenderer(graphicsLayer()!.offsetFromRenderer(), .Set)
 
         if maskLayer.drawsContent() {
             return
@@ -4178,13 +4178,13 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func animationPaused(_ timeOffset: Double, _ animationName: WTF.String) {
-        graphicsLayer()!.pauseAnimation(animationName, timeOffset)
+        unsafe graphicsLayer()!.pauseAnimation(animationName, timeOffset)
     }
 
     @cxx
     @implementation
     public func animationFinished(_ animationName: WTF.String) {
-        graphicsLayer()!.removeAnimation(animationName, nil)
+        unsafe graphicsLayer()!.removeAnimation(animationName, nil)
         m_owningLayer.setNeedsPostLayoutCompositingUpdate()
         m_owningLayer.setNeedsCompositingGeometryUpdate()
         removeFilterAnimationOutsetsForSwift(animationName)
@@ -4193,7 +4193,7 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func transformRelatedPropertyDidChange() {
-        graphicsLayer()!.transformRelatedPropertyDidChange()
+        unsafe graphicsLayer()!.transformRelatedPropertyDidChange()
     }
 
     @cxx
@@ -4308,7 +4308,7 @@ extension WebCore.RenderLayerBacking {
         {
             var croppedContentsRect = renderVideo.croppedVideoBoxForCompositing()
             croppedContentsRect.move(contentOffset)
-            graphicsLayer()!.setContentsRect(WebCore.snapRectToDevicePixelsIfNeeded(croppedContentsRect, renderer()))
+            unsafe graphicsLayer()!.setContentsRect(WebCore.snapRectToDevicePixelsIfNeeded(croppedContentsRect, renderer()))
 
             if updateContentsClippingForSeparatedLayer(false) {
                 return
@@ -4320,16 +4320,16 @@ extension WebCore.RenderLayerBacking {
                 // natural-size rect. Clamping to the (small, pre-transition) border box below,
                 // as the cropping case does, would clip this PiP-sized layer down to the inline
                 // box size, showing only its top-left corner.
-                contentsClippingRect = WebCore.FloatRoundedRect(graphicsLayer()!.contentsRect(), WebCore.CornerRadii())
+                contentsClippingRect = unsafe WebCore.FloatRoundedRect(graphicsLayer()!.contentsRect(), WebCore.CornerRadii())
             } else {
                 contentsClippingRect = replacedContentsClippingRect(renderVideo, true)
                 contentsClippingRect.move(contentOffsetAsFloatSize)
             }
-            graphicsLayer()!.setContentsClippingRect(contentsClippingRect)
+            unsafe graphicsLayer()!.setContentsClippingRect(contentsClippingRect)
             return
         }
 
-        graphicsLayer()!.setContentsRect(WebCore.snapRectToDevicePixelsIfNeeded(contentsBox(), renderer()))
+        unsafe graphicsLayer()!.setContentsRect(WebCore.snapRectToDevicePixelsIfNeeded(contentsBox(), renderer()))
 
         if updateContentsClippingForSeparatedLayer(true) {
             return
@@ -4337,12 +4337,12 @@ extension WebCore.RenderLayerBacking {
 
         if let renderReplaced = rendererAsRenderReplaced() {
             if renderer().isRenderViewTransitionCapture() && !renderer().hasNonVisibleOverflow() {
-                graphicsLayer()!.setContentsClippingRect(WebCore.FloatRoundedRect(graphicsLayer()!.contentsRect(), WebCore.CornerRadii()))
+                unsafe graphicsLayer()!.setContentsClippingRect(WebCore.FloatRoundedRect(graphicsLayer()!.contentsRect(), WebCore.CornerRadii()))
             } else {
                 // FIXME: Support visible overflow for replaced content.
                 var contentsClippingRect = replacedContentsClippingRect(renderReplaced, false)
                 contentsClippingRect.move(contentOffsetAsFloatSize)
-                graphicsLayer()!.setContentsClippingRect(contentsClippingRect)
+                unsafe graphicsLayer()!.setContentsClippingRect(contentsClippingRect)
             }
         }
     }
@@ -4374,9 +4374,9 @@ extension WebCore.RenderLayerBacking {
                 WebCore.snapRectToDevicePixels(boxRect, pixelSnappingScaleFactor()),
                 WebCore.CornerRadii()
             )
-            graphicsLayer()!.setBackdropFiltersShapePath(WebCore.Path())
+            unsafe graphicsLayer()!.setBackdropFiltersShapePath(WebCore.Path())
         }
 
-        graphicsLayer()!.setBackdropFiltersRect(backdropFiltersRect)
+        unsafe graphicsLayer()!.setBackdropFiltersRect(backdropFiltersRect)
     }
 }

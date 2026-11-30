@@ -10779,7 +10779,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollAnimatorEnabled() -> Bool {
-        m_layer.page().settings().scrollAnimatorEnabled()
+        unsafe m_layer.page().settings().scrollAnimatorEnabled()
     }
 }
 

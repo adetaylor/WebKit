@@ -304,7 +304,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @implementation
     public override func applyScrollingTreeLayerPositions() {
         // swift-format-ignore: NeverForceUnwrap
-        scrollingTree()!.applyLayerPositions()
+        unsafe scrollingTree()!.applyLayerPositions()
     }
 
     @cxx
@@ -344,7 +344,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func scrollBySimulatingWheelEventForTesting(_ nodeID: WebCore.ScrollingNodeID, _ delta: WebCore.FloatSize) {
-        if let scrollingTree = scrollingTree() {
+        if let scrollingTree = unsafe scrollingTree() {
             scrollingTree.scrollBySimulatingWheelEventForTesting(nodeID, delta)
         }
     }
@@ -352,7 +352,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func isUserScrollInProgress(_ nodeID: WebCore.OptionalScrollingNodeID) -> Bool {
-        guard let scrollingTree = scrollingTree() else {
+        guard let scrollingTree = unsafe scrollingTree() else {
             return false
         }
 
@@ -362,7 +362,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func isRubberBandInProgress(_ nodeID: WebCore.OptionalScrollingNodeID) -> Bool {
-        guard let scrollingTree = scrollingTree() else {
+        guard let scrollingTree = unsafe scrollingTree() else {
             return false
         }
 
@@ -372,7 +372,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func isScrollSnapInProgress(_ nodeID: WebCore.OptionalScrollingNodeID) -> Bool {
-        guard let scrollingTree = scrollingTree() else {
+        guard let scrollingTree = unsafe scrollingTree() else {
             return false
         }
 
@@ -383,13 +383,13 @@ extension WebCore.AsyncScrollingCoordinator {
     @implementation
     public override func setScrollPinningBehavior(_ pinning: WebCore.ScrollPinningBehavior) {
         // swift-format-ignore: NeverForceUnwrap
-        scrollingTree()!.setScrollPinningBehavior(pinning)
+        unsafe scrollingTree()!.setScrollPinningBehavior(pinning)
     }
 
     @cxx
     @implementation
     public override func haveScrollingTree() -> Bool {
-        scrollingTree() != nil
+        unsafe scrollingTree() != nil
     }
 
     @cxx
@@ -411,7 +411,7 @@ extension WebCore.AsyncScrollingCoordinator {
             return false
         }
 
-        return localMainFrame.settings().scrollAnimatorEnabled()
+        return unsafe localMainFrame.settings().scrollAnimatorEnabled()
     }
 
     @cxx
@@ -428,7 +428,7 @@ extension WebCore.AsyncScrollingCoordinator {
         _ displayID: WebCore.PlatformDisplayID,
         _ nominalFramesPerSecond: WebCore.OptionalFramesPerSecond
     ) {
-        scrollingTree()?.windowScreenDidChange(displayID, nominalFramesPerSecond)
+        unsafe scrollingTree()?.windowScreenDidChange(displayID, nominalFramesPerSecond)
     }
 
     @cxx
