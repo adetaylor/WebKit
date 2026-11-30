@@ -105,17 +105,21 @@ final class RemoteCGRendererRecording {
         RemoteCGRenderer.makeReplayer(resources: resources, snapshotFrames: nil).replay(self, state: &state)
     }
 
-    // The messages as the stream sends them, for the print process: none if one draws what DisplayListData can't send there,
-    // an ARKit badge.
+    // The messages as the stream sends them, for the print process: none if one draws what the print data can't send there, an
+    // ARKit badge, or a PDF page, which the print process doesn't draw from its data, so that the GPU process draws the page's
+    // fallback image.
     @_expose(!Cxx)
     func encodedMessages() -> WebKit.RemoteCGRendererRecordedMessageEncoder? {
-        #if USE_SYSTEM_PREVIEW
         for message in messages {
+            if case .drawPDFPage = message {
+                return nil
+            }
+            #if USE_SYSTEM_PREVIEW
             if case .drawBadgeSystemImage = message {
                 return nil
             }
+            #endif
         }
-        #endif
         var encoder = WebKit.RemoteCGRendererRecordedMessageEncoder()
         RemoteCGRenderer.encode(messages, to: &encoder)
         return encoder
@@ -153,6 +157,9 @@ final class RemoteCGRendererRecorder {
     private var messages: [RemoteCGRenderer.RecordedMessage] = []
     private var images: RemoteCGRendererRecordedImages?
     private var recordedDisplayLists: [RemoteIdentifierKey: RemoteCGRendererRecording] = [:]
+    // The PDF documents that its DrawPDFPage messages have sent the data of, which they name afterwards without it. Their data
+    // is not kept: the GPU process draws a page's fallback image, and doesn't parse the data.
+    private var pdfDocuments: Set<RemoteIdentifierKey> = []
     private var needsContext = false
     private var namesResources = false
     private var videoFrames: RemoteCGRendererVideoFrames
@@ -265,6 +272,8 @@ final class RemoteCGRendererRecorder {
         case .drawGlyphs(let fontIdentifier, let glyphs, _, _):
             namesResource = false
             try messageCheck { resources.recordGlyphs(fontIdentifier, glyphs) }
+        case .drawFreeformGradient(let identifier, _):
+            try messageCheck { resources.recordFreeformGradient(identifier) }
         case .drawMeshGradient(let identifier, _):
             try messageCheck { resources.recordMeshGradient(identifier) }
         case .drawFilteredImageBuffer(let sourceImageIdentifier, let sourceImageRect, let filter):
@@ -310,6 +319,20 @@ final class RemoteCGRendererRecorder {
             }
             if recordedDisplayLists.index(forKey: RemoteIdentifierKey(value: key)) == nil {
                 recordedDisplayLists[RemoteIdentifierKey(value: key)] = recording
+            }
+        case .drawPDFPage(let documentIdentifier, let data, _, _, let fallbackImageIdentifier):
+            namesResource = false
+            if case .none = snapshotFrames {
+                try messageCheck { false }
+                return
+            }
+            let document = RemoteIdentifierKey(value: documentIdentifier.rawValue)
+            if data != nil {
+                try messageCheck { pdfDocuments.insert(document).inserted }
+            }
+            try messageCheck { pdfDocuments.contains(document) }
+            if let fallbackImageIdentifier {
+                try recordNativeImage(key: fallbackImageIdentifier.rawValue)
             }
         case .drawSnapshotFrame(let frameIdentifier):
             namesResource = false

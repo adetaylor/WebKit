@@ -349,6 +349,29 @@ extension WebKit.RemoteRenderingBackend {
             ._withUnsafeGuaranteedRef { state in WebKit.RefPtrImageBuffer(state.imageBuffer(key: key)) }
     }
 
+    #if ENABLE_GPU_PROCESS_IMAGE_BUFFER_SET_SWIFT
+    @cxx
+    @implementation
+    func imageBufferSetIsPreparingForDisplay(_ identifier: WebKit.ImageBufferSetIdentifier) -> Bool {
+        assertIsOnWorkQueue()
+        return state.imageBufferSets[RemoteIdentifierKey(value: identifier.toUInt64())]?.isPreparingForDisplay() ?? false
+    }
+
+    @cxx
+    @implementation
+    func imageBufferSetFrontBuffer(_ identifier: WebKit.ImageBufferSetIdentifier) -> WebKit.RefPtrImageBuffer {
+        assertIsOnWorkQueue()
+        return WebKit.RefPtrImageBuffer(state.imageBufferSets[RemoteIdentifierKey(value: identifier.toUInt64())]?.currentFrontBuffer())
+    }
+    #else
+    @cxx
+    @implementation
+    func imageBufferSet(_ identifier: WebKit.ImageBufferSetIdentifier) -> WebKit.RefPtrRemoteImageBufferSet {
+        assertIsOnWorkQueue()
+        return WebKit.RefPtrRemoteImageBufferSet(state.imageBufferSets[RemoteIdentifierKey(value: identifier.toUInt64())])
+    }
+    #endif
+
     @cxx
     @implementation
     func cachedNativeImage(_ identifier: WebCore.RenderingResourceIdentifier) -> WebKit.RefPtrNativeImage {
@@ -369,6 +392,13 @@ extension WebKit.RemoteRenderingBackend {
     func cachedGradient(_ identifier: WebKit.RemoteGradientIdentifier) -> WebKit.RefPtrGradient {
         assertIsOnWorkQueue()
         return WebKit.RefPtrGradient(state.resources.cache.gradient(key: identifier.toUInt64()))
+    }
+
+    @cxx
+    @implementation
+    func cachedFreeformGradient(_ identifier: WebKit.RemoteFreeformGradientIdentifier) -> WebKit.RefPtrFreeformGradient {
+        assertIsOnWorkQueue()
+        return WebKit.RefPtrFreeformGradient(state.resources.cache.freeformGradient(key: identifier.toUInt64()))
     }
 
     @cxx
@@ -840,8 +870,17 @@ extension WebKit.RemoteRenderingBackend {
         // This transfers ownership of the RemoteImageBuffer contents to the transfer heap.
         var imageBuffer = try takeUnsharedImageBuffer(WebCore.RenderingResourceIdentifier(identifier.rawValue))
         let serializedIdentifier = WebKit.RemoteSerializedImageBufferIdentifier(serializedIdentifier.rawValue)
+        // Avoid leaking cross-RemoteRenderingBackend state through context by releasing the context.
+        let buffer = imageBuffer.get()
+        // Safety: nothing else has the buffer (takeUnsharedImageBuffer()), so nothing draws into it or holds its context.
+        unsafe buffer?.releaseGraphicsContext()
+        // A backend that cannot release its context still holds that state, which the adopting RemoteRenderingBackend would then
+        // touch from its own work queue thread. Display list buffers are exempt because moving them is supported, but their
+        // recorded items and state can still reference image buffers owned by this backend.
+        try messageCheck("ImageBuffer cannot release its GraphicsContext") {
+            buffer.map { !$0.hasGraphicsContext() || $0.renderingMode() == .DisplayList } ?? false
+        }
         try messageCheck("Duplicate SerializedImageBuffer") {
-            // Avoid leaking cross-RemoteRenderingBackend state through context by releasing the context.
             WebKit.RemoteRenderingBackend.addSerializedImageBuffer(sharedResourceCache(), serializedIdentifier, &imageBuffer)
         }
     }
@@ -1023,6 +1062,26 @@ extension WebKit.RemoteRenderingBackend {
     func releaseGradient(_ identifier: WebKit.RemoteGradientIdentifier) {
         handleMessage { () throws(InvalidMessage) in
             try messageCheck("Gradient released before being cached.") { state.resources.releaseGradient(key: identifier.toUInt64()) }
+        }
+    }
+
+    @cxx
+    @implementation
+    func cacheFreeformGradient(_ gradient: WebKit.RefFreeformGradient, _ identifier: WebKit.RemoteFreeformGradientIdentifier) {
+        handleMessage { () throws(InvalidMessage) in
+            try messageCheck("Freeform gradient already cached.") {
+                state.resources.cacheFreeformGradient(gradient.get(), key: identifier.toUInt64())
+            }
+        }
+    }
+
+    @cxx
+    @implementation
+    func releaseFreeformGradient(_ identifier: WebKit.RemoteFreeformGradientIdentifier) {
+        handleMessage { () throws(InvalidMessage) in
+            try messageCheck("Freeform gradient released before being cached.") {
+                state.resources.releaseFreeformGradient(key: identifier.toUInt64())
+            }
         }
     }
 

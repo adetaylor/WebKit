@@ -43,6 +43,7 @@
 namespace WebCore {
 class Gradient;
 class ImageBuffer;
+class FreeformGradient;
 class MeshGradient;
 class NativeImage;
 class PathImpl;
@@ -182,6 +183,7 @@ public:
     void addFont(uint64_t key, SharedFont&);
     void addGradient(uint64_t key, WebCore::Gradient&);
     void addPath(uint64_t key, WebCore::PathImpl&);
+    void addFreeformGradient(uint64_t key, WebCore::FreeformGradient&);
     void addMeshGradient(uint64_t key, WebCore::MeshGradient&);
     // False where the image's pixels can't be copied for the print process.
     bool addNativeImage(uint64_t key, WebCore::NativeImage&);

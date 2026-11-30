@@ -33,6 +33,7 @@
 #include "WebKit-Swift.h"
 #include <WebCore/GraphicsContextCG.h>
 #include <WebCore/ImageBuffer.h>
+#include <WebCore/FreeformGradient.h>
 #include <WebCore/MeshGradient.h>
 #include <WebCore/NativeImage.h>
 #include <WebCore/ProcessIdentity.h>
@@ -93,6 +94,8 @@ bool drawRemoteSnapshotPrintData(RemoteSnapshotPrintData&& data, GraphicsContext
             recordedResources.setGradient(identifier.toUInt64(), const_cast<Gradient*>(gradient.ptr()));
         for (auto& [identifier, pathImpl] : printRecording.paths)
             recordedResources.setPath(identifier.toUInt64(), pathImpl.ptr());
+        for (auto& [identifier, freeformGradient] : printRecording.freeformGradients)
+            recordedResources.setFreeformGradient(identifier.toUInt64(), freeformGradient.ptr());
         for (auto& [identifier, meshGradient] : printRecording.meshGradients)
             recordedResources.setMeshGradient(identifier.toUInt64(), meshGradient.ptr());
         for (auto [key, identifier] : printRecording.nativeImages) {

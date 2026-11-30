@@ -1079,6 +1079,32 @@ final class RemoteCGRenderer {
 
     // RemoteGraphicsContext's draws of what C++ renders: a missing resource is an invalid message.
 
+    // GraphicsContext::drawFreeformGradient(): the image that C++ renders of the gradient, drawn as a native image.
+    func drawFreeformGradient(state: inout CGRendererCore, identifier: WebKit.RemoteFreeformGradientIdentifier, destination: WebCore.FloatRect) throws(InvalidMessage) {
+        let gradient = resources.cachedFreeformGradient(identifier)
+        try messageCheck { gradient != nil }
+        guard let gradient else {
+            return
+        }
+        var facts = CGRendererImageFacts()
+        facts.resolutionScale = 1
+        facts.found = true
+        var options = CGRendererImageOptions()
+        let destinationSize = CGSize(width: CGFloat(destination.width()), height: CGFloat(destination.height()))
+        let image = CGRendererCopyFreeformGradientImage(
+            gradient,
+            state.receiverDeviceCTM(),
+            state.receiverDestinationColorSpace(),
+            destinationSize,
+            &facts,
+            &options
+        )
+        guard let image else {
+            return
+        }
+        state.receiveDrawNativeImage(image, facts, cgRect(destination), CGRect(x: 0, y: 0, width: CGFloat(facts.width), height: CGFloat(facts.height)), options)
+    }
+
     // GraphicsContext::drawMeshGradient(): the image that C++ renders of the gradient, drawn as a native image.
     func drawMeshGradient(state: inout CGRendererCore, identifier: WebKit.RemoteMeshGradientIdentifier, destination: WebCore.FloatRect) throws(InvalidMessage) {
         let gradient = resources.cachedMeshGradient(identifier)
@@ -1414,6 +1440,34 @@ final class RemoteCGRenderer {
         }
         let isDrawn = snapshotFrames.draw(frameIdentifier.toUInt64(), to: self, state: &state)
         assert(isDrawn, "A snapshot is complete only once its frames are")
+    }
+
+    // DisplayList::DrawPDFPage::apply() in the GPU process, which doesn't draw a PDF page from its data: the fallback image, drawn
+    // as a native image, and nothing where the page has none. Only a snapshot's recording has PDF pages to draw.
+    func drawPDFPage(
+        state: inout CGRendererCore,
+        documentIdentifier: IPCTypes.RenderingResourceIdentifier,
+        data: WebCore.SharedBuffer?,
+        pageIndex: UInt32,
+        pageRect: IPCTypes.FloatRect,
+        fallbackImageIdentifier: IPCTypes.RenderingResourceIdentifier?
+    ) throws(InvalidMessage) {
+        guard snapshotFrames != nil else {
+            try messageCheck { false }
+            return
+        }
+        guard let fallbackImageIdentifier else {
+            return
+        }
+        let cached = nativeImage(key: fallbackImageIdentifier.rawValue)
+        try messageCheck { cached != nil }
+        guard let cached, let image = cached.image else {
+            return
+        }
+        let destination = floatRect(pageRect)
+        let source = WebCore.FloatRect(WebCore.FloatPoint(), WebCore.FloatSize(cached.width, cached.height))
+        let options = WebCore.RasterDrawingOptions()
+        state.receiveDrawNativeImage(image, facts(cached, source, options), cgRect(destination), cgRect(source), CGRendererImageOptionsFor(options))
     }
 
     func drawDotsForDocumentMarker(state: inout CGRendererCore, rect: WebCore.FloatRect, mode: WebCore.DocumentMarkerLineStyleMode, color: CGRendererColorValue) {

@@ -111,6 +111,7 @@ final class RemoteCGRendererRecordedResources {
     // The fonts, by identifier: the first that the recording kept, which is most often the only one, and the others.
     private var firstFont: (key: UInt64, font: RemoteCGRendererFont)?
     private var otherFonts: [RemoteIdentifierKey: RemoteCGRendererFont] = [:]
+    private var freeformGradients: [RemoteIdentifierKey: WebCore.FreeformGradient] = [:]
     private var meshGradients: [RemoteIdentifierKey: WebCore.MeshGradient] = [:]
 
     @_expose(!Cxx)
@@ -123,6 +124,7 @@ final class RemoteCGRendererRecordedResources {
         gradients = other.gradients
         firstFont = other.firstFont
         otherFonts = other.otherFonts
+        freeformGradients = other.freeformGradients
         meshGradients = other.meshGradients
     }
 
@@ -153,6 +155,11 @@ final class RemoteCGRendererRecordedResources {
     }
 
     @used
+    func setFreeformGradient(key: UInt64, gradient: WebCore.FreeformGradient) {
+        freeformGradients[RemoteIdentifierKey(value: key)] = gradient
+    }
+
+    @used
     func setMeshGradient(key: UInt64, gradient: WebCore.MeshGradient) {
         meshGradients[RemoteIdentifierKey(value: key)] = gradient
     }
@@ -165,6 +172,11 @@ final class RemoteCGRendererRecordedResources {
     @_expose(!Cxx)
     func gradient(key: UInt64) -> WebCore.Gradient? {
         gradients[RemoteIdentifierKey(value: key)]
+    }
+
+    @_expose(!Cxx)
+    func freeformGradient(key: UInt64) -> WebCore.FreeformGradient? {
+        freeformGradients[RemoteIdentifierKey(value: key)]
     }
 
     @_expose(!Cxx)
@@ -187,6 +199,10 @@ final class RemoteCGRendererRecordedResources {
 
     fileprivate func addGradient(_ gradient: WebCore.Gradient, key: UInt64) {
         _ = storedValue(&gradients[RemoteIdentifierKey(value: key), default: gradient])
+    }
+
+    fileprivate func addFreeformGradient(_ gradient: WebCore.FreeformGradient, key: UInt64) {
+        _ = storedValue(&freeformGradients[RemoteIdentifierKey(value: key), default: gradient])
     }
 
     fileprivate func addMeshGradient(_ gradient: WebCore.MeshGradient, key: UInt64) {
@@ -218,6 +234,9 @@ final class RemoteCGRendererRecordedResources {
         }
         for (key, path) in paths {
             builder.addPath(key.value, path)
+        }
+        for (key, gradient) in freeformGradients {
+            builder.addFreeformGradient(key.value, gradient)
         }
         for (key, gradient) in meshGradients {
             builder.addMeshGradient(key.value, gradient)
@@ -312,6 +331,15 @@ final class RemoteCGRendererResources {
         return cache?.gradient(key: key)
     }
 
+    func cachedFreeformGradient(_ identifier: WebKit.RemoteFreeformGradientIdentifier) -> WebCore.FreeformGradient? {
+        let key = identifier.toUInt64()
+        if let replayed = replayedResources.last {
+            return replayed.freeformGradient(key: key)
+        }
+        assertIsOnWorkQueue()
+        return cache?.freeformGradient(key: key)
+    }
+
     func cachedMeshGradient(_ identifier: WebKit.RemoteMeshGradientIdentifier) -> WebCore.MeshGradient? {
         let key = identifier.toUInt64()
         if let replayed = replayedResources.last {
@@ -363,6 +391,14 @@ final class RemoteCGRendererResources {
             facts = recordedFont.factsForGlyphs(runGlyphs)
         }
         run.setRecordedFont(recordedFont.ctFont, facts: facts)
+        return true
+    }
+
+    func recordFreeformGradient(_ identifier: WebKit.RemoteFreeformGradientIdentifier) -> Bool {
+        guard let gradient = cachedFreeformGradient(identifier) else {
+            return false
+        }
+        recording().addFreeformGradient(gradient, key: identifier.toUInt64())
         return true
     }
 

@@ -90,6 +90,12 @@ final class RemoteImageBufferSet {
         context != nil
     }
 
+    // The front buffer that another process reads (RemoteGPUModel::fetchPortalContentSurfaces()), nil if it has none.
+    @_expose(!Cxx)
+    func currentFrontBuffer() -> WebCore.ImageBuffer? {
+        frontBuffer
+    }
+
     // Tries to swap one of the existing back buffers to the new front buffer, if any are not currently in use.
     private func swapBuffersForDisplay(hasEmptyDirtyRegion: Bool, supportsPartialRepaint: Bool) -> WebKit.SwapBuffersDisplayRequirement {
         var displayRequirement = WebKit.SwapBuffersDisplayRequirement.NeedsNoDisplay

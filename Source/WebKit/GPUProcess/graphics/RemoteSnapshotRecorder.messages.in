@@ -22,7 +22,7 @@
 
 #if ENABLE(GPU_PROCESS) && !ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
 
-# A snapshot recorder with the CG renderer in Swift takes DrawSnapshotFrame as a RemoteCGRenderer message.
+# A snapshot recorder with the CG renderer in Swift takes DrawSnapshotFrame and DrawPDFPage as RemoteCGRenderer messages.
 [
     ExceptionForEnabledBy,
     DispatchedFrom=WebContent,

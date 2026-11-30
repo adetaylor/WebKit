@@ -583,7 +583,7 @@ void RemoteGraphicsContextProxy::drawFreeformGradient(FreeformGradient& gradient
 
     sendPendingDrawsIfNecessary();
     appendStateChangeItemIfNecessary();
-    send(Messages::RemoteGraphicsContext::DrawFreeformGradient(*identifier, destination));
+    SEND_RENDERER_MESSAGE(DrawFreeformGradient, *identifier, destination);
 }
 
 void RemoteGraphicsContextProxy::drawMeshGradient(MeshGradient& gradient, const FloatRect& destination)

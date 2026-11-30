@@ -32,6 +32,7 @@
 #include "PrepareBackingStoreBuffersData.h"
 #include "SwiftCoding.h"
 #include <WebCore/ImageBuffer.h>
+#include <wtf/MachSendRight.h>
 
 namespace WebKit {
 
@@ -53,6 +54,38 @@ void encodeImageBufferSetEndPrepareForDisplayReply(IPC::SwiftReplyEncoder& encod
     encoder.encodeWithArgumentCoder(WTF::move(outputData));
     encoder.encodeWithArgumentCoder(*renderingUpdateID);
 }
+
+#if HAVE(IOSURFACE)
+ImageBufferSetExternalReadResult frontBufferSurfaceForExternalRead(WebCore::ImageBuffer& frontBuffer, const Vector<uint64_t>& alreadyMappedBuffers)
+{
+    if (frontBuffer.setNonVolatile() == WebCore::SetNonVolatileResult::Empty)
+        return { };
+
+    auto bufferIdentifier = frontBuffer.renderingResourceIdentifier().toUInt64();
+    frontBuffer.flushDrawingContext();
+
+    if (alreadyMappedBuffers.contains(bufferIdentifier))
+        return { nullptr, bufferIdentifier };
+
+    auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(frontBuffer.toBackendSharing());
+    if (!sharing)
+        return { };
+
+    auto handle = sharing->createBackendHandle();
+    if (!handle)
+        return { };
+
+    auto* sendRight = std::get_if<MachSendRight>(&*handle);
+    if (!sendRight)
+        return { };
+
+    RetainPtr surface = adoptCF(IOSurfaceLookupFromMachPort(sendRight->sendRight()));
+    if (!surface)
+        return { };
+
+    return { WTF::move(surface), bufferIdentifier };
+}
+#endif
 
 } // namespace WebKit
 

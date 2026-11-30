@@ -539,7 +539,7 @@ void RemoteGraphicsContext::drawDotsForDocumentMarker(const FloatRect& rect, con
 
 void RemoteGraphicsContext::drawFreeformGradient(RemoteFreeformGradientIdentifier identifier, const FloatRect& destination)
 {
-    RefPtr gradient = resourceCache().cachedFreeformGradient(identifier);
+    RefPtr gradient = m_renderingBackend->cachedFreeformGradient(identifier);
     MESSAGE_CHECK(gradient);
 
     context().drawFreeformGradient(*gradient, destination);

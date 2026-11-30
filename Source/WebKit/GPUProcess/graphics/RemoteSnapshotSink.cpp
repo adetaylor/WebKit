@@ -44,6 +44,7 @@
 #include "RemoteSnapshotPrintData.h"
 #include "SharedFont.h"
 #include "WebKit-Swift.h"
+#include <WebCore/FreeformGradient.h>
 #include <WebCore/GraphicsContextCG.h>
 #include <WebCore/ImageBuffer.h>
 #include <WebCore/MeshGradient.h>
@@ -171,6 +172,11 @@ void RemoteSnapshotPrintDataBuilder::addGradient(uint64_t key, Gradient& gradien
 void RemoteSnapshotPrintDataBuilder::addPath(uint64_t key, PathImpl& pathImpl)
 {
     m_data->recordings.last().paths.append({ RemotePathImplIdentifier { key }, pathImpl });
+}
+
+void RemoteSnapshotPrintDataBuilder::addFreeformGradient(uint64_t key, FreeformGradient& gradient)
+{
+    m_data->recordings.last().freeformGradients.append({ RemoteFreeformGradientIdentifier { key }, gradient });
 }
 
 void RemoteSnapshotPrintDataBuilder::addMeshGradient(uint64_t key, MeshGradient& gradient)

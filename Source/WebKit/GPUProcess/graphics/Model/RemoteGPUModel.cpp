@@ -41,6 +41,8 @@
 #include "WebKitMesh.h"
 #include <WebCore/IOSurface.h>
 #include <WebCore/ProcessIdentity.h>
+#include <wtf/BinarySemaphore.h>
+#include <wtf/Scope.h>
 #include <wtf/TZoneMallocInlines.h>
 
 #define MESSAGE_CHECK(assertion) MESSAGE_CHECK_BASE(assertion, m_owner->streamConnection())
@@ -99,6 +101,42 @@ Vector<UniqueRef<WebCore::IOSurface>> RemoteGPUModel::createRenderBuffers(unsign
 
     return ioSurfaces;
 }
+
+#if ENABLE(SPATIAL_PORTAL) && HAVE(IOSURFACE)
+auto RemoteGPUModel::fetchPortalContentSurfaces(const Vector<PortalContentRequest>& requests) -> Vector<PortalContentSurface>
+{
+    assertIsCurrent(workQueue());
+    BinarySemaphore semaphore;
+
+    Vector<PortalContentSurface> surfaces;
+    Ref renderingBackend = m_renderingBackend;
+    renderingBackend->dispatch([&, signalOnExit = makeScopeExit([&] { semaphore.signal(); })] mutable {
+        surfaces = requests.map([&](auto& request) -> PortalContentSurface {
+#if ENABLE(GPU_PROCESS_IMAGE_BUFFER_SET_SWIFT)
+            if (renderingBackend->imageBufferSetIsPreparingForDisplay(request.bufferSet))
+                return { .isBusy = true };
+
+            RefPtr frontBuffer = renderingBackend->imageBufferSetFrontBuffer(request.bufferSet);
+            if (!frontBuffer)
+                return { };
+
+            return frontBufferSurfaceForExternalRead(*frontBuffer, request.mappedBuffers);
+#else
+            RefPtr bufferSet = renderingBackend->imageBufferSet(request.bufferSet);
+            if (!bufferSet)
+                return { };
+
+            return bufferSet->frontBufferSurfaceForExternalRead(request.mappedBuffers);
+#endif
+        });
+        signalOnExit.release();
+        semaphore.signal();
+    });
+    semaphore.wait();
+
+    return surfaces;
+}
+#endif
 
 static RefPtr<WebKit::Mesh> createModelBackingInternal(unsigned width, unsigned height, WebModel::ImageAsset&& diffuseTexture, WebModel::ImageAsset&& specularTexture, const WebCore::ProcessIdentity& processIdentity, bool standardDynamicRange, CompletionHandler<void(Vector<MachSendRight>&&)>&& callback)
 {

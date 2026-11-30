@@ -32,7 +32,7 @@
 # and the semaphore and memory of the video frames are decoded in Swift (SwiftTypes); a DrawGlyphs's run straight into the
 # renderer's storage for it (SwiftDecodeContext=).
 # The display list and snapshot recorders take the same messages, recorded in Swift (RemoteCGRendererRecording.swift),
-# with DrawSnapshotFrame, which only a snapshot recorder takes; a recording doesn't keep video frames, as a WebCore display
+# with DrawSnapshotFrame and DrawPDFPage, which only a snapshot recorder takes; a recording doesn't keep video frames, as a WebCore display
 # list doesn't.
 [
     ExceptionForEnabledBy,
@@ -140,6 +140,7 @@ messages -> RemoteCGRenderer Stream {
     DrawFocusRingPath(WebCore::Path path, float outlineWidth, CGRendererColorValue color, float zoomFactor) StreamBatched SwiftTypes SwiftDecodeContext=pathDecodeContextWithoutBounds
     BeginPage
     EndPage
+    DrawFreeformGradient
     DrawMeshGradient
     DrawFilteredImageBuffer(std::optional<WebCore::RenderingResourceIdentifier> sourceImageIdentifier, WebCore::FloatRect sourceImageRect, Ref<WebCore::Filter> filter) StreamBatched SwiftTypes
     DrawControlPart(Ref<WebCore::ControlPart> part, WebCore::FloatRoundedRect borderRect, float deviceScaleFactor, WebCore::ControlStyle style) StreamBatched SwiftTypes
@@ -154,6 +155,7 @@ messages -> RemoteCGRenderer Stream {
 #endif
     DrawDisplayList(WebKit::RemoteDisplayListIdentifier identifier) StreamBatched
     DrawSnapshotFrame(WebCore::FrameIdentifier frameIdentifier)
+    DrawPDFPage(WebCore::RenderingResourceIdentifier documentIdentifier, RefPtr<WebCore::SharedBuffer> data, unsigned pageIndex, WebCore::FloatRect pageRect, std::optional<WebCore::RenderingResourceIdentifier> fallbackImageIdentifier) NotStreamEncodable SwiftTypes
 #endif
 }
 

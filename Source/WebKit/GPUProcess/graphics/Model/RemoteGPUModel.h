@@ -29,6 +29,8 @@
 
 #if ENABLE(GPU_PROCESS_MODEL) && ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
+#include "ImageBufferSetIdentifier.h"
+#include "RemoteImageBufferSet.h"
 #include "SharedPreferencesForWebProcess.h"
 #include "StreamMessageReceiver.h"
 #include "WebGPUIdentifier.h"
@@ -76,6 +78,23 @@ public:
     RemoteRenderingBackend& renderingBackend() const { return m_renderingBackend.get(); }
 
     static Vector<UniqueRef<WebCore::IOSurface>> createRenderBuffers(unsigned width, unsigned height, const WebCore::ProcessIdentity&, bool standardDynamicRange = false);
+
+#if ENABLE(SPATIAL_PORTAL) && HAVE(IOSURFACE)
+    struct PortalContentRequest {
+        ImageBufferSetIdentifier bufferSet;
+        Vector<uint64_t> mappedBuffers;
+    };
+
+#if ENABLE(GPU_PROCESS_IMAGE_BUFFER_SET_SWIFT)
+    using PortalContentSurface = ImageBufferSetExternalReadResult;
+#else
+    using PortalContentSurface = RemoteImageBufferSet::ExternalReadResult;
+#endif
+
+    // The front buffer's surface of each request's image buffer set, in the order of the requests, read on the rendering
+    // backend's work queue, which this waits for.
+    Vector<PortalContentSurface> fetchPortalContentSurfaces(const Vector<PortalContentRequest>&);
+#endif
 
 private:
     RemoteGPUModel(GPUConnectionToWebProcess&, RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, RemoteGPUIdentifier);

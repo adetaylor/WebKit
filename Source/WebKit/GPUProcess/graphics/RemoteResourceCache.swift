@@ -71,6 +71,7 @@ struct RemoteIdentifierKey: Hashable {
 final class RemoteResourceCache {
     private var paths: [RemoteIdentifierKey: WebCore.PathImpl] = [:]
     private var gradients: [RemoteIdentifierKey: WebCore.Gradient] = [:]
+    private var freeformGradients: [RemoteIdentifierKey: WebCore.FreeformGradient] = [:]
     private var meshGradients: [RemoteIdentifierKey: WebCore.MeshGradient] = [:]
     private var fonts: [RemoteIdentifierKey: RemoteResourceCacheFont] = [:]
     private var fontCustomPlatformDatas: [RemoteIdentifierKey: WebCore.FontCustomPlatformData] = [:]
@@ -86,6 +87,10 @@ final class RemoteResourceCache {
 
     func gradient(key: UInt64) -> WebCore.Gradient? {
         gradients[RemoteIdentifierKey(value: key)]
+    }
+
+    func freeformGradient(key: UInt64) -> WebCore.FreeformGradient? {
+        freeformGradients[RemoteIdentifierKey(value: key)]
     }
 
     func meshGradient(key: UInt64) -> WebCore.MeshGradient? {
@@ -114,6 +119,14 @@ final class RemoteResourceCache {
 
     fileprivate func releaseGradient(key: UInt64) -> Bool {
         RemoteResourceCache.remove(key, from: &gradients)
+    }
+
+    fileprivate func cacheFreeformGradient(_ gradient: WebCore.FreeformGradient, key: UInt64) -> Bool {
+        RemoteResourceCache.add(gradient, key, to: &freeformGradients)
+    }
+
+    fileprivate func releaseFreeformGradient(key: UInt64) -> Bool {
+        RemoteResourceCache.remove(key, from: &freeformGradients)
     }
 
     fileprivate func cacheMeshGradient(_ gradient: WebCore.MeshGradient, key: UInt64) -> Bool {
@@ -175,12 +188,14 @@ final class RemoteResourceCache {
     fileprivate func removeAll() {
         var removedPaths: [RemoteIdentifierKey: WebCore.PathImpl] = [:]
         var removedGradients: [RemoteIdentifierKey: WebCore.Gradient] = [:]
+        var removedFreeformGradients: [RemoteIdentifierKey: WebCore.FreeformGradient] = [:]
         var removedMeshGradients: [RemoteIdentifierKey: WebCore.MeshGradient] = [:]
         var removedFonts: [RemoteIdentifierKey: RemoteResourceCacheFont] = [:]
         var removedFontCustomPlatformDatas: [RemoteIdentifierKey: WebCore.FontCustomPlatformData] = [:]
         var removedFilters: [RemoteIdentifierKey: RemoteResourceCacheFilter] = [:]
         swap(&paths, &removedPaths)
         swap(&gradients, &removedGradients)
+        swap(&freeformGradients, &removedFreeformGradients)
         swap(&meshGradients, &removedMeshGradients)
         swap(&fonts, &removedFonts)
         swap(&fontCustomPlatformDatas, &removedFontCustomPlatformDatas)
@@ -225,6 +240,14 @@ extension RemoteRenderingBackendResources {
 
     func releaseGradient(key: UInt64) -> Bool {
         cache.releaseGradient(key: key)
+    }
+
+    func cacheFreeformGradient(_ gradient: WebCore.FreeformGradient, key: UInt64) -> Bool {
+        cache.cacheFreeformGradient(gradient, key: key)
+    }
+
+    func releaseFreeformGradient(key: UInt64) -> Bool {
+        cache.releaseFreeformGradient(key: key)
     }
 
     func cacheMeshGradient(_ gradient: WebCore.MeshGradient, key: UInt64) -> Bool {

@@ -35,6 +35,12 @@
 #include "RemoteImageBufferSetConfiguration.h"
 #include "RenderingUpdateID.h"
 #include <wtf/Forward.h>
+#include <wtf/RetainPtr.h>
+#include <wtf/Vector.h>
+
+#if HAVE(IOSURFACE)
+#include <IOSurface/IOSurfaceRef.h>
+#endif
 
 namespace IPC {
 template<typename> class CxxDecodedArgument;
@@ -49,6 +55,21 @@ namespace WebKit {
 
 // The reply to a set's EndPrepareForDisplay, for RemoteImageBufferSet.swift: the front buffer's backend handle is a C++ variant.
 void encodeImageBufferSetEndPrepareForDisplayReply(IPC::SwiftReplyEncoder&, IPC::CxxDecodedArgument<RenderingUpdateID>&, WebCore::ImageBuffer* WTF_NULLABLE frontBuffer, WebCore::ImageBuffer* WTF_NULLABLE backBuffer, WebCore::ImageBuffer* WTF_NULLABLE secondaryBackBuffer);
+
+#if HAVE(IOSURFACE)
+// What another process reads of a set's front buffer: the IOSurface, null where the buffer is already mapped there (its
+// identifier is among the buffers it has mapped) or can't be shared, and the buffer's identifier, which is 0 where there is no
+// buffer to read.
+struct ImageBufferSetExternalReadResult {
+    RetainPtr<IOSurfaceRef> surface;
+    uint64_t bufferIdentifier { 0 };
+    bool isBusy { false };
+};
+
+// The front buffer of a set that is not preparing it for display, as RemoteImageBufferSet::frontBufferSurfaceForExternalRead()
+// gives it.
+ImageBufferSetExternalReadResult frontBufferSurfaceForExternalRead(WebCore::ImageBuffer& frontBuffer, const Vector<uint64_t>& alreadyMappedBuffers);
+#endif
 
 } // namespace WebKit
 

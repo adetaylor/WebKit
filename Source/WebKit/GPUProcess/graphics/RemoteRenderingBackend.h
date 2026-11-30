@@ -69,6 +69,7 @@
 
 namespace WebCore {
 class Filter;
+class FreeformGradient;
 class Gradient;
 class MeshGradient;
 class PathImpl;
@@ -89,15 +90,18 @@ enum class SwapBuffersDisplayRequirement : uint8_t;
 
 using RefPtrImageBuffer = RefPtr<WebCore::ImageBuffer>;
 using RefPtrNativeImage = RefPtr<WebCore::NativeImage>;
+using RefPtrRemoteImageBufferSet = RefPtr<RemoteImageBufferSet>;
 #if !ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
 using RefPtrPathImpl = RefPtr<WebCore::PathImpl>;
 using RefPtrGradient = RefPtr<const WebCore::Gradient>;
+using RefPtrFreeformGradient = RefPtr<WebCore::FreeformGradient>;
 using RefPtrMeshGradient = RefPtr<WebCore::MeshGradient>;
 using RefPtrFilter = RefPtr<WebCore::Filter>;
 using RefPtrSharedFont = RefPtr<SharedFont>;
 using RefPtrDisplayList = RefPtr<const WebCore::DisplayList::DisplayList>;
 #endif
 using RefGradient = Ref<const WebCore::Gradient>;
+using RefFreeformGradient = Ref<WebCore::FreeformGradient>;
 using RefMeshGradient = Ref<WebCore::MeshGradient>;
 using RefFilter = Ref<WebCore::Filter>;
 using OptionalRenderingResourceIdentifier = std::optional<WebCore::RenderingResourceIdentifier>;
@@ -170,7 +174,14 @@ public:
     // On the backend's registry of image buffers' receivers and its cache of native images, which Swift draws.
     RefPtrImageBuffer imageBuffer(WebCore::RenderingResourceIdentifier);
     // The image buffer set with that identifier, for the C++ that reads its front buffer (the Model process's portal content).
-    RefPtr<RemoteImageBufferSet> imageBufferSet(ImageBufferSetIdentifier);
+#if ENABLE(GPU_PROCESS_IMAGE_BUFFER_SET_SWIFT)
+    // A Swift set is not a C++ class: whether the set is preparing its front buffer for display, which it then does not give,
+    // and the front buffer, which is null if there is no such set or it has none.
+    bool imageBufferSetIsPreparingForDisplay(ImageBufferSetIdentifier);
+    RefPtrImageBuffer imageBufferSetFrontBuffer(ImageBufferSetIdentifier);
+#else
+    RefPtrRemoteImageBufferSet imageBufferSet(ImageBufferSetIdentifier);
+#endif
     RefPtrNativeImage cachedNativeImage(WebCore::RenderingResourceIdentifier);
     // False if an image already has the identifier.
     bool addCachedNativeImage(Ref<WebCore::NativeImage>&& image, WebCore::RenderingResourceIdentifier identifier) { return putNativeImageInCache(image.get(), identifier, false); }
@@ -196,6 +207,7 @@ public:
     // The cached resources that the C++ drawing names, which Swift caches: null for an identifier that names none.
     RefPtrPathImpl cachedPathImpl(RemotePathImplIdentifier);
     RefPtrGradient cachedGradient(RemoteGradientIdentifier);
+    RefPtrFreeformGradient cachedFreeformGradient(RemoteFreeformGradientIdentifier);
     RefPtrMeshGradient cachedMeshGradient(RemoteMeshGradientIdentifier);
     RefPtrFilter cachedFilter(WebCore::RenderingResourceIdentifier);
     RefPtrSharedFont cachedFont(WebCore::RenderingResourceIdentifier);
@@ -293,6 +305,8 @@ private:
     void swiftCacheSharedNativeImage(WebCore::RenderingResourceIdentifier, bool found, WebCore::NativeImage* WTF_NULLABLE);
     void cacheGradient(RefGradient, RemoteGradientIdentifier);
     void releaseGradient(RemoteGradientIdentifier);
+    void cacheFreeformGradient(RefFreeformGradient, RemoteFreeformGradientIdentifier);
+    void releaseFreeformGradient(RemoteFreeformGradientIdentifier);
     void cacheMeshGradient(RefMeshGradient, RemoteMeshGradientIdentifier);
     void releaseMeshGradient(RemoteMeshGradientIdentifier);
     void cacheFilter(RefFilter);

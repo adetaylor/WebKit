@@ -39,6 +39,7 @@
 #include "FloatConversion.h"
 #include "Font.h"
 #include "FontCascade.h"
+#include "FreeformGradientRendererCPU.h"
 #include "Gradient.h"
 #include "GraphicsContextCGCapture.h"
 #include "ImageBuffer.h"
@@ -714,6 +715,22 @@ CGImageRef CGRendererCopyImageBufferImageForDrawing(WebCore::ImageBuffer* target
     if (!image)
         return nullptr;
     CGRendererSetInvertColorMatrix(*image, scaledSourceRect, options, facts);
+    return copyImage(*image, facts);
+}
+
+CGImageRef CGRendererCopyFreeformGradientImage(const WebCore::FreeformGradient& gradient, CGAffineTransform deviceTransform, const CGRendererDestinationColorSpace& destinationColorSpace, CGSize destinationSize, CGRendererImageFacts& facts, CGRendererImageOptions& options)
+{
+    options = CGRendererImageOptionsFor({ });
+    float scale;
+    auto pixelSize = WebCore::FreeformGradientRenderer::pixelSize(WebCore::AffineTransform { deviceTransform }, WebCore::FloatSize { destinationSize }, scale);
+    if (pixelSize.isEmpty())
+        return nullptr;
+    auto& contextColorSpace = destinationColorSpace.colorSpace() ? *destinationColorSpace.colorSpace() : WebCore::ColorSpace::SRGB();
+    RefPtr image = WebCore::FreeformGradientRendererCPU { }.renderedImage(gradient, pixelSize, scale, contextColorSpace, [](const WebCore::IntSize& size, const WebCore::ColorSpace& colorSpace, WebCore::PixelFormat pixelFormat) {
+        return WebCore::ImageBuffer::create(size, WebCore::RenderingMode::Unaccelerated, WebCore::RenderingPurpose::Unspecified, 1, colorSpace, WebCore::ImageBufferFormat { pixelFormat });
+    });
+    if (!image)
+        return nullptr;
     return copyImage(*image, facts);
 }
 

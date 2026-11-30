@@ -28,9 +28,11 @@
 #if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
 
 #include "DisplayListData.h"
+#include "RemoteFreeformGradientIdentifier.h"
 #include "RemoteGradientIdentifier.h"
 #include "RemoteMeshGradientIdentifier.h"
 #include "RemotePathImplIdentifier.h"
+#include <WebCore/FreeformGradient.h>
 #include <WebCore/Gradient.h>
 #include <WebCore/MeshGradient.h>
 #include <WebCore/NativeImage.h>
@@ -56,6 +58,7 @@ struct RemoteSnapshotPrintRecording {
     Vector<std::pair<WebCore::RenderingResourceIdentifier, uint64_t>> fonts;
     Vector<std::pair<RemoteGradientIdentifier, Ref<const WebCore::Gradient>>> gradients;
     Vector<std::pair<RemotePathImplIdentifier, Ref<WebCore::PathImpl>>> paths;
+    Vector<std::pair<RemoteFreeformGradientIdentifier, Ref<WebCore::FreeformGradient>>> freeformGradients;
     Vector<std::pair<RemoteMeshGradientIdentifier, Ref<WebCore::MeshGradient>>> meshGradients;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> nativeImages;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> imageBuffers;

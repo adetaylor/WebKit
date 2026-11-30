@@ -152,6 +152,7 @@ class FloatPoint;
 class FloatRect;
 class FontBase;
 class FloatRoundedRect;
+class FreeformGradient;
 class GraphicsContext;
 struct FloatSegment;
 class Gradient;
@@ -415,6 +416,10 @@ WEBCORE_EXPORT void CGRendererSetInvertColorMatrix(const WebCore::NativeImage&, 
 // facts: null where the buffer has no image. The context is the target image buffer's, or, without one, the context of the
 // replay that draws it (GraphicsContextCG::lendSwiftRendererForReplay()).
 WEBCORE_EXPORT CGImageRef _Nullable CGRendererCopyImageBufferImageForDrawing(WebCore::ImageBuffer* _Nullable target, WebCore::ImageBuffer&, const WebCore::FloatRect& scaledSourceRect, WebCore::RasterDrawingOptions, CGRendererImageFacts&) CF_RETURNS_RETAINED;
+// The image of a DrawFreeformGradient, which FreeformGradientRenderer renders for the context's device transform and color
+// space at the destination's size in pixels, which the facts give, and the options GraphicsContext draws it with: null where
+// nothing is drawn.
+WEBCORE_EXPORT CGImageRef _Nullable CGRendererCopyFreeformGradientImage(const WebCore::FreeformGradient&, CGAffineTransform deviceTransform, const CGRendererDestinationColorSpace&, CGSize destinationSize, CGRendererImageFacts&, CGRendererImageOptions&) CF_RETURNS_RETAINED;
 // The image of a DrawMeshGradient, which MeshGradientRenderer renders for the context's device transform and color space at
 // the destination's size in pixels, which the facts give, and the options GraphicsContext draws it with: null where nothing is
 // drawn.

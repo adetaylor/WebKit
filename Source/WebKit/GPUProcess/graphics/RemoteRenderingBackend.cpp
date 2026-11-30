@@ -196,7 +196,6 @@ RefPtr<ImageBuffer> RemoteRenderingBackend::createImageBufferAdoptingBitmap(Floa
 
 bool RemoteRenderingBackend::addSerializedImageBuffer(RemoteSharedResourceCache& sharedResourceCache, RemoteSerializedImageBufferIdentifier identifier, RefPtr<ImageBuffer>& imageBuffer)
 {
-    imageBuffer->releaseGraphicsContext();
     return sharedResourceCache.addSerializedImageBuffer(identifier, imageBuffer.releaseNonNull());
 }
 
