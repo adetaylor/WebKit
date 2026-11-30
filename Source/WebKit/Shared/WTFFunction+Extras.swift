@@ -115,10 +115,12 @@ extension CxxVoidFunction where Self: ~Copyable {
     /// - Parameter body: The Swift closure to call.
     @safe
     init(cxxSendable body: @escaping @Sendable () -> Void) {
-        self.init(box: unsafe SwiftSendableClosureBox { argument in
-            unsafe precondition(argument == nil)
-            body()
-        })
+        self.init(
+            box: unsafe SwiftSendableClosureBox { argument in
+                unsafe precondition(argument == nil)
+                body()
+            }
+        )
     }
 }
 
@@ -131,12 +133,14 @@ extension CxxResultFunction where Self: ~Copyable {
     /// - Parameter body: The Swift closure to call.
     @safe
     init(cxxSendable body: @escaping @Sendable () -> Output) {
-        self.init(box: unsafe SwiftSendableClosureBox { argument in
-            // Safe because the C++ caller passes non-nil, aligned, uninitialized storage for an `Output`, and the
-            // closure is called once per call.
-            unsafe precondition(argument != nil)
-            unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: Output.self).initialize(to: body())
-        })
+        self.init(
+            box: unsafe SwiftSendableClosureBox { argument in
+                // Safe because the C++ caller passes non-nil, aligned, uninitialized storage for an `Output`, and the
+                // closure is called once per call.
+                unsafe precondition(argument != nil)
+                unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: Output.self).initialize(to: body())
+            }
+        )
     }
 }
 
@@ -146,11 +150,13 @@ extension CxxArgumentFunction where Self: ~Copyable {
     /// - Parameter body: The Swift closure to call.
     @safe
     init(cxxSendable body: @escaping @Sendable (Argument) -> Void) {
-        self.init(box: unsafe SwiftSendableClosureBox { argument in
-            // Safe because the C++ caller passes the address of its live argument, which is only read here.
-            unsafe precondition(argument != nil)
-            body(unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: Argument.self).pointee)
-        })
+        self.init(
+            box: unsafe SwiftSendableClosureBox { argument in
+                // Safe because the C++ caller passes the address of its live argument, which is only read here.
+                unsafe precondition(argument != nil)
+                body(unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: Argument.self).pointee)
+            }
+        )
     }
 }
 
@@ -163,15 +169,17 @@ extension CxxResultArgumentFunction where Self: ~Copyable {
     /// - Parameter body: The Swift closure to call.
     @safe
     init(cxxSendable body: @escaping @Sendable (Argument) -> Output) {
-        self.init(box: unsafe SwiftSendableClosureBox { argument in
-            // Safe because the C++ caller passes a `WTF::SwiftClosureResultFrame` holding the address of its live
-            // argument, which is only read here, and of non-nil, aligned, uninitialized storage for an `Output`; the
-            // closure is called once per call.
-            unsafe precondition(argument != nil)
-            let frame = unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: WTF.SwiftClosureResultFrame.self).pointee
-            let input = unsafe frame.argument.assumingMemoryBound(to: Argument.self).pointee
-            unsafe frame.result.assumingMemoryBound(to: Output.self).initialize(to: body(input))
-        })
+        self.init(
+            box: unsafe SwiftSendableClosureBox { argument in
+                // Safe because the C++ caller passes a `WTF::SwiftClosureResultFrame` holding the address of its live
+                // argument, which is only read here, and of non-nil, aligned, uninitialized storage for an `Output`; the
+                // closure is called once per call.
+                unsafe precondition(argument != nil)
+                let frame = unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: WTF.SwiftClosureResultFrame.self).pointee
+                let input = unsafe frame.argument.assumingMemoryBound(to: Argument.self).pointee
+                unsafe frame.result.assumingMemoryBound(to: Output.self).initialize(to: body(input))
+            }
+        )
     }
 }
 
@@ -180,15 +188,19 @@ extension CxxResultArgumentFunction where Self: ~Copyable {
 /// Never inlined, as a workaround: the C++ constructor's `unique_ptr` calls `destroy` from an exception cleanup, and with
 /// the release inlined there, the optimizer's ARC pass moves it above the cleanup's `cleanuppad` on Windows, which fails
 /// LLVM's IR verification.
-@unsafe @inline(never)
+@unsafe
+@inline(never)
 private func releaseSwiftSendableClosureBox(_ context: UnsafeMutableRawPointer) {
     unsafe Unmanaged<SwiftSendableClosureBox>.fromOpaque(context).release()
 }
 
-@safe private final class SwiftSendableClosureBox: Sendable {
-    @safe let body: @Sendable (UnsafeMutableRawPointer?) -> Void
+@safe
+private final class SwiftSendableClosureBox: Sendable {
+    @safe
+    let body: @Sendable (UnsafeMutableRawPointer?) -> Void
 
-    @unsafe init(_ body: @escaping @Sendable (UnsafeMutableRawPointer?) -> Void) {
+    @unsafe
+    init(_ body: @escaping @Sendable (UnsafeMutableRawPointer?) -> Void) {
         unsafe self.body = body
     }
 }
