@@ -26,11 +26,12 @@
 # line of Swift and C-family code one of these categories and scores:
 #
 #   B  0     Strictly Safe Swift, no unsafe, not touching C-family APIs or data
-#   C  75    Strictly Safe Swift, no unsafe, touching C-family APIs or data
-#   D  1000  Swift unsafe with an adjacent comment
-#   E  6000  Swift unsafe with no adjacent comment
-#   F  100   C-family code covered by every Safer C++ checker and -Wunsafe-buffer-usage
-#   G  1000  C-family code excluded from one or more of them
+#   C  0.75  Strictly Safe Swift, no unsafe, touching C-family APIs or data
+#   D  10    Swift unsafe with an adjacent comment
+#   E  60    Swift unsafe with no adjacent comment
+#   F  1     C-family code covered by every Safer C++ checker and -Wunsafe-buffer-usage
+#   G  10    C-family code excluded from one or more of them
+#   H  100   Assembly: .asm, .s and .S files, inline asm statements, and generated LLInt assembly
 #
 # Generated code scores a tenth. Blank and comment-only lines are not counted.
 #
@@ -64,8 +65,8 @@ import shlex
 import subprocess
 import sys
 
-CATEGORIES = ['B', 'C', 'D', 'E', 'F', 'G']
-SCORES = {'B': 0, 'C': 75, 'D': 1000, 'E': 6000, 'F': 100, 'G': 1000}
+CATEGORIES = ['B', 'C', 'D', 'E', 'F', 'G', 'H']
+SCORES = {'B': 0, 'C': 0.75, 'D': 10, 'E': 60, 'F': 1, 'G': 10, 'H': 100}
 GENERATED_FACTOR = 0.1
 
 CMAKE_PRESET = 'mac-dev-debug'
@@ -93,10 +94,14 @@ PROJECTS_WITHOUT_BUFFER_WARNINGS = {'WebKitLegacy'}
 PROJECT_ROOTS = {'PAL': 'Source/WebCore/PAL'}
 CPP_EXTENSIONS = {'.cpp', '.cc', '.cxx', '.h', '.hh', '.hpp', '.mm'}
 PLAIN_C_EXTENSIONS = {'.c', '.m'}
+ASSEMBLY_EXTENSIONS = {'.asm', '.s', '.S'}
+GENERATED_ASSEMBLY_FILES = {'LLIntAssembly.h'}
+UNCOUNTED_DIRECTORIES = ('Source/bmalloc/mimalloc/', 'Source/JavaScriptCore/disassembler/zydis/')
 UNCOUNTED_DIRECTORY_NAMES = {'ThirdParty', 'test', 'tests', 'testing', 'gtk', 'wpe', 'glib', 'soup', 'win', 'playstation', 'android',
                              'libwpe', 'gstreamer', 'cairo', 'skia', 'curl', 'atspi', 'atk', 'wayland', 'x11', 'haiku', 'coordinated',
                              'texmap', 'linux', 'freetype', 'harfbuzz', 'gbm', 'drm', 'epoxy', 'egl', 'openxr', 'jhbuild', 'flatpak'}
 
+INLINE_ASSEMBLY = re.compile(r'(?<![\w.])(?:__asm__|asm)\s*(?:volatile|__volatile__)?\s*(?:goto\s*)?\(')
 SUPPRESS_MACRO = re.compile(r'\bSUPPRESS_(UNCOUNTED|UNCHECKED|UNRETAINED|UNBORROWED|FORWARD_DECL|MEMORY_UNSAFE_CAST|NODELETE|RETAINPTR_CTOR_ADOPT|USE_AFTER_MOVE)\w*')
 BUFFER_REGION_BEGIN = re.compile(r'\bWTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN\b')
 BUFFER_REGION_END = re.compile(r'\bWTF_ALLOW_UNSAFE_BUFFER_USAGE_END\b')
@@ -530,7 +535,19 @@ def project_of(path):
 
 
 def is_counted_path(path):
-    return not any(part in UNCOUNTED_DIRECTORY_NAMES for part in path.split('/')[:-1])
+    return not path.startswith(UNCOUNTED_DIRECTORIES) and not any(part in UNCOUNTED_DIRECTORY_NAMES for part in path.split('/')[:-1])
+
+
+def assembly_code_lines(text):
+    return {number for number, line in enumerate(text.split('\n'), 1) if line.strip() and not line.strip().startswith(('#', '//', ';'))}
+
+
+def inline_assembly_lines(text):
+    lines = set()
+    for match in INLINE_ASSEMBLY.finditer(text):
+        end = statement_end(text, match.end() - 1)
+        lines.update(range(text.count('\n', 0, match.start()) + 1, text.count('\n', 0, max(end - 1, match.start())) + 2))
+    return lines
 
 
 def read_blobs(revision, paths):
@@ -651,13 +668,20 @@ def measure_c_family(build_directory):
 
     def count(project, relative_path, text, generated):
         extension = os.path.splitext(relative_path)[1]
+        if extension in ASSEMBLY_EXTENSIONS or os.path.basename(relative_path) in GENERATED_ASSEMBLY_FILES:
+            totals[('H', generated)] += len(assembly_code_lines(text))
+            return
         code, excluded = excluded_c_family_lines(text)
+        assembly = code & inline_assembly_lines(text)
+        code -= assembly
         if is_whole_file_excluded(project, extension, relative_path, expectations):
             excluded = code
+        totals[('H', generated)] += len(assembly)
         totals[('G', generated)] += len(code & excluded)
         totals[('F', generated)] += len(code - excluded)
 
-    candidates = [p for p in paths if os.path.splitext(p)[1] in CPP_EXTENSIONS | PLAIN_C_EXTENSIONS and is_counted_path(p)]
+    counted_extensions = CPP_EXTENSIONS | PLAIN_C_EXTENSIONS | ASSEMBLY_EXTENSIONS
+    candidates = [p for p in paths if os.path.splitext(p)[1] in counted_extensions and is_counted_path(p)]
     for start in range(0, len(candidates), 2000):
         for path, text in read_blobs(revision, candidates[start:start + 2000]).items():
             project = project_of(path)
@@ -668,12 +692,17 @@ def measure_c_family(build_directory):
         for root, directories, files in os.walk(derived_sources):
             directories[:] = [d for d in directories if d != 'unified-sources']
             for name in files:
-                if os.path.splitext(name)[1] not in CPP_EXTENSIONS | PLAIN_C_EXTENSIONS or name.endswith(('-Swift.h', 'Swift-Generated.h')):
+                if os.path.splitext(name)[1] not in counted_extensions or name.endswith(('-Swift.h', 'Swift-Generated.h')):
                     continue
                 path = os.path.join(root, name)
                 with open(path, encoding='utf-8', errors='replace') as file:
                     count(project, os.path.relpath(path, derived_sources), file.read(), True)
     return totals
+
+
+def rounded_score(value):
+    value = round(value, 2)
+    return int(value) if value.is_integer() else value
 
 
 def summarize(totals):
@@ -682,7 +711,7 @@ def summarize(totals):
         hand_written, generated = totals[(category, False)], totals[(category, True)]
         summary[category] = {
             'lines': hand_written + generated,
-            'score': round(SCORES[category] * (hand_written + GENERATED_FACTOR * generated)),
+            'score': rounded_score(SCORES[category] * (hand_written + GENERATED_FACTOR * generated)),
         }
     return summary
 
@@ -710,7 +739,7 @@ def main():
     summary = summarize(totals)
     result = {
         'categories': summary,
-        'total_score': sum(entry['score'] for entry in summary.values()),
+        'total_score': rounded_score(sum(entry['score'] for entry in summary.values())),
         'swift_errors': swift_errors,
     }
     for category in CATEGORIES:

@@ -53,7 +53,7 @@
 #
 # For each branch whose columns are in the spreadsheet, it also records the
 # memory-safety risk measured by measure-memory-safety-risk: the number of lines
-# and the score in each of its categories B to G, in columns headed
+# and the score in each of its categories B to H, in columns headed
 # "<branch> <category> lines" and "<branch> <category> score", and the total in
 # "<branch> total score". That needs a CMake configure and the source-generating
 # ninja steps at each measured commit, in WebKitBuild/memory-safety-risk; set
@@ -83,7 +83,7 @@ import urllib.request
 
 SCRIPT_PATH = os.path.realpath(__file__)
 SAFETY_SCRIPT_PATH = os.path.join(os.path.dirname(SCRIPT_PATH), 'measure-memory-safety-risk')
-SAFETY_CATEGORIES = ['B', 'C', 'D', 'E', 'F', 'G']
+SAFETY_CATEGORIES = ['B', 'C', 'D', 'E', 'F', 'G', 'H']
 
 SPREADSHEET_CONFIG_KEY = 'swift-tracker.quip-url'
 QUIP_API_URL = 'https://platform.quip-apple.com/1'
