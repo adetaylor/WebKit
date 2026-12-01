@@ -57,6 +57,7 @@ list(APPEND WebCore_SOURCES
     platform/generic/KeyedEncoderGeneric.cpp
 
     platform/graphics/PlatformDisplay.cpp
+    platform/graphics/TrackPrivateClientSwiftAdapters.cpp
 
     platform/graphics/angle/PlatformDisplayANGLE.cpp
 
