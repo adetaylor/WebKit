@@ -55,8 +55,8 @@ public:
 
     void invalidateSession(CDMSessionAVContentKeySession*);
 
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
 private:
     struct KeySystemParameters {
@@ -67,7 +67,7 @@ private:
 
     WeakRef<LegacyCDM> m_cdm;
     Vector<CDMSessionAVContentKeySession*> m_sessions;
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/LegacyCDMPrivateAVFObjC.swift");
 
 }
 
