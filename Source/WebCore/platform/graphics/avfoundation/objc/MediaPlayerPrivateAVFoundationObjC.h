@@ -195,7 +195,7 @@ private:
     void createAVPlayerItem() final;
     void createAVPlayerLayer();
     void createAVAssetForURL(const URL&) final;
-    void createAVAssetForURL(const URL&, RetainPtr<NSMutableDictionary>);
+    void createAVAssetForURL(const URL&, NSMutableDictionary *);
     MediaPlayerPrivateAVFoundation::ItemStatus playerItemStatus() const final;
     MediaPlayerPrivateAVFoundation::AssetStatus assetStatus() const final;
     long assetErrorCode() const final;

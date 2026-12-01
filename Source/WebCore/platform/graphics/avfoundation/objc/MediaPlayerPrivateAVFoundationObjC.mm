@@ -769,7 +769,7 @@ void MediaPlayerPrivateAVFoundationObjC::createAVAssetForURL(const URL& url)
 
 #if PLATFORM(IOS_FAMILY)
     if (!PAL::canLoad_AVFoundation_AVURLAssetHTTPCookiesKey()) {
-        createAVAssetForURL(url, WTF::move(options));
+        createAVAssetForURL(url, options.get());
         return;
     }
 
@@ -790,10 +790,10 @@ void MediaPlayerPrivateAVFoundationObjC::createAVAssetForURL(const URL& url)
             [options setObject:nsCookies.get() forKey:AVURLAssetHTTPCookiesKey];
         }
 
-        protectedThis->createAVAssetForURL(url, WTF::move(options));
+        protectedThis->createAVAssetForURL(url, options.get());
     });
 #else
-    createAVAssetForURL(url, WTF::move(options));
+    createAVAssetForURL(url, options.get());
 #endif
 
 }
@@ -845,8 +845,9 @@ static URL conformFragmentIdentifierForURL(const URL& url)
 #endif
 }
 
-void MediaPlayerPrivateAVFoundationObjC::createAVAssetForURL(const URL& url, RetainPtr<NSMutableDictionary> options)
+void MediaPlayerPrivateAVFoundationObjC::createAVAssetForURL(const URL& url, NSMutableDictionary *optionsDictionary)
 {
+    RetainPtr options { optionsDictionary };
     ALWAYS_LOG(LOGIDENTIFIER);
 
     auto player = this->player();
