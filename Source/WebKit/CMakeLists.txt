@@ -1184,9 +1184,10 @@ endif ()
 # Swift compile once WebCore's interop header (the step after WebCore's Swift compile) is a dependency.
 if (SWIFT_REQUIRED AND NOT APPLE)
     webkit_target_add_swift_options(WebKit "-I${CMAKE_BINARY_DIR}/Source/WebCore")
-    if (NOT WIN32)
+    if (NOT WIN32 OR WebCore_LIBRARY_TYPE STREQUAL "OBJECT")
         # WebCore is objects linked into the image itself (no libWebCore): an ELF object's auto-link of WebCore's
-        # Swift module would ask for -lWebCore.
+        # Swift module would ask for -lWebCore, and a COFF object's (the Win port's WebCore is an OBJECT library, in
+        # WebKit2.dll) for WebCore.lib.
         webkit_target_add_swift_options(WebKit "-Xfrontend -disable-autolink-library -Xfrontend WebCore")
     endif ()
     if (TARGET WebCore_SwiftCxxHeader)
