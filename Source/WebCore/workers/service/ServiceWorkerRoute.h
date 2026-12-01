@@ -72,6 +72,16 @@ struct ServiceWorkerRouteCondition {
     bool urlPatternMatches(const URL& url) const { return !urlPattern || urlPattern->matches(url); }
     const ServiceWorkerRouteCondition& operator[](NotConditionTag) const LIFETIME_BOUND { RELEASE_ASSERT(notCondition); return *notCondition; }
 
+    // Swift's matches() reads the condition through these rather than its members: a Swift 6.5 compiler built with
+    // assertions stops in its move-only checker on any member read of this non-copyable struct when it is built for
+    // Windows ("Attempted to set out-of-bounds range!").
+    size_t orConditionCount() const { return orConditions.size(); }
+    const ServiceWorkerRouteCondition& operator[](size_t index) const LIFETIME_BOUND { return orConditions[index]; }
+    bool requestMethodMatches(const String& method) const { return requestMethod.isNull() || requestMethod == method; }
+    std::optional<FetchRequestMode> requestModeValue() const { return requestMode; }
+    std::optional<FetchRequestDestination> requestDestinationValue() const { return requestDestination; }
+    std::optional<RunningStatus> runningStatusValue() const { return runningStatus; }
+
     std::optional<ServiceWorkerRoutePattern> urlPattern;
     String requestMethod;
     std::optional<FetchRequestMode> requestMode;
