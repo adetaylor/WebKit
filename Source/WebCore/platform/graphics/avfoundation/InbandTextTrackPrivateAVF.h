@@ -109,7 +109,7 @@ private:
 #endif
 
     bool processVTTFileHeader(CMFormatDescriptionRef);
-    bool readVTTSampleBuffer(CMSampleBufferRef, RetainPtr<CMFormatDescriptionRef>&);
+    bool readVTTSampleBuffer(CMSampleBufferRef);
 
     MediaTime m_currentCueStartTime;
     MediaTime m_currentCueEndTime;

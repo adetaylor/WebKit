@@ -529,9 +529,10 @@ bool InbandTextTrackPrivateAVF::processVTTFileHeader(CMFormatDescriptionRef form
 
 void InbandTextTrackPrivateAVF::processVTTSample(CMSampleBufferRef sampleBuffer, const MediaTime& presentationTime)
 {
-    RetainPtr<CMFormatDescriptionRef> formatDescription;
-    if (!readVTTSampleBuffer(sampleBuffer, formatDescription))
+    if (!readVTTSampleBuffer(sampleBuffer))
         return;
+
+    RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(sampleBuffer);
 
     CMSampleTimingInfo timingInfo;
     auto status = PAL::CMSampleBufferGetSampleTimingInfo(sampleBuffer, 0, &timingInfo);
@@ -583,7 +584,7 @@ void InbandTextTrackPrivateAVF::processVTTSamples(CFArrayRef nativeSamples, cons
     }
 }
 
-bool InbandTextTrackPrivateAVF::readVTTSampleBuffer(CMSampleBufferRef sampleBuffer, RetainPtr<CMFormatDescriptionRef>& formatDescription)
+bool InbandTextTrackPrivateAVF::readVTTSampleBuffer(CMSampleBufferRef sampleBuffer)
 {
 #if OS(WINDOWS) && HAVE(AVCFPLAYERITEM_CALLBACK_VERSION_2)
     return false;
@@ -598,8 +599,6 @@ bool InbandTextTrackPrivateAVF::readVTTSampleBuffer(CMSampleBufferRef sampleBuff
 
     m_sampleInputBuffer.grow(m_sampleInputBuffer.size() + bufferLength);
     PAL::CMBlockBufferCopyDataBytes(blockBuffer.get(), 0, bufferLength, m_sampleInputBuffer.mutableSpan().last(bufferLength).data());
-
-    formatDescription = PAL::CMSampleBufferGetFormatDescription(sampleBuffer);
 
     return true;
 #endif
