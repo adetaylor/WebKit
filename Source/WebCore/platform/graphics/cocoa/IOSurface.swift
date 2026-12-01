@@ -141,6 +141,11 @@ private func coreVideoFormat(_ format: IOSurfaceFormat, useLosslessCompression: 
     }
 }
 
+func ioSurface(of pixelBuffer: CVPixelBuffer) -> IOSurfaceRef? {
+    // Safety: CVPixelBufferGetIOSurface follows the Get rule; the borrowed pixelBuffer keeps its surface alive until takeUnretainedValue()'s result is retained.
+    unsafe CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue()
+}
+
 private func createSurfaceViaCoreVideo(width: Int32, height: Int32, name: IOSurfaceName, format: IOSurfaceFormat) -> IOSurfaceRef? {
     // FIXME: WebKit shouldn't have to know about size limits: rdar://156866095.
     if width < 32 || height < 32 {
@@ -169,7 +174,7 @@ private func createSurfaceViaCoreVideo(width: Int32, height: Int32, name: IOSurf
         layersLog.error("IOSurface creation via CVPixelBufferCreate failed for size: (\(width) \(height)) and format: (\(format.rawValue)) - error \(status)")
         return nil
     }
-    return unsafe CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue()
+    return ioSurface(of: pixelBuffer)
 }
 
 private func optionsForBiplanarSurface(width: Int32, height: Int32, pixelFormat: OSType, firstPlaneBytesPerPixel: Int, secondPlaneBytesPerPixel: Int, name: IOSurfaceName) -> [CFString: Any] {
@@ -921,8 +926,7 @@ final class TaskIdentityToken: Sendable {
             // Newer Swift compilers wrongly diagnose a cast to a named CoreVideo type as failing; this is the same cast.
             func cast<Target: AnyObject>(to _: Target.Type) -> Target { imageBuffer as! Target }
             let pixelBuffer = cast(to: CVPixelBuffer.self)
-            // Safety: CVPixelBufferGetIOSurface follows the Get rule, and the sample buffer keeps the pixel buffer and its surface.
-            guard let surface = unsafe CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else {
+            guard let surface = ioSurface(of: pixelBuffer) else {
                 return
             }
             withExtendedLifetime(resourceOwner) {
