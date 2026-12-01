@@ -42,7 +42,7 @@ OBJC_CLASS WebVideoContainerLayer;
 
 namespace WebCore {
 
-class SWIFT_NONSENDABLE VideoLayerManagerObjC final
+class SWIFT_PRIVATE_FILEID("WebCore/VideoLayerManagerObjC.swift") SWIFT_NONSENDABLE VideoLayerManagerObjC final
     : public VideoLayerManager
     , public CanMakeThreadSafeCheckedPtr<VideoLayerManagerObjC>
 #if !RELEASE_LOG_DISABLED
@@ -87,8 +87,8 @@ private:
     ASCIILiteral logClassName() const final { return "VideoLayerManagerObjC"_s; }
     WTFLogChannel& logChannel() const final;
 
-    const Ref<const Logger> m_logger;
-    const uint64_t m_logIdentifier;
+    SWIFT_UNSAFE const Ref<const Logger> m_logger;
+    SWIFT_UNSAFE const uint64_t m_logIdentifier;
 #endif
 
     RetainPtr<WebVideoContainerLayer> m_videoInlineLayer;
