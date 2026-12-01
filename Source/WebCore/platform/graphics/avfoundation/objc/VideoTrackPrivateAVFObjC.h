@@ -83,7 +83,7 @@ private:
 
     using VideoTrackConfigurationObserver = Observer<void()>;
     const Ref<VideoTrackConfigurationObserver> m_videoTrackConfigurationObserver;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/VideoTrackPrivateAVFObjC.swift");
 
 }
 

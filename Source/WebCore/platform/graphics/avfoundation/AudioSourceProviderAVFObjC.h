@@ -126,7 +126,7 @@ private:
     RefPtr<TapStorage> m_tapStorage;
     AudioCallback m_audioCallback;
     ConfigureAudioStorageCallback m_configureAudioStorageCallback;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/AudioSourceProviderAVFObjC.swift");
 
 }
 

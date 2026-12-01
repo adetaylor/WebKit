@@ -51,8 +51,8 @@ public:
     }
     virtual ~CDMSessionAVFoundationObjC();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     LegacyCDMSessionType type() const override { return CDMSessionTypeAVFoundationObjC; }
     const String& sessionId() const LIFETIME_BOUND override { return m_sessionId; }
@@ -82,7 +82,7 @@ private:
     const Ref<const Logger> m_logger;
     const uint64_t m_logIdentifier;
 #endif
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/CDMSessionAVFoundationObjC.swift");
 
 }
 
