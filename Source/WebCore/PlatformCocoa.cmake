@@ -1301,6 +1301,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/angle/ANGLEUtilities.h
 
     platform/graphics/avfoundation/AudioSourceProviderAVFObjC.h
+    platform/graphics/avfoundation/AudioTrackPrivateAVF.h
     platform/graphics/avfoundation/AudioVideoRendererAVFObjC.h
     platform/graphics/avfoundation/AVTrackPrivateAVFObjCImpl.h
     platform/graphics/avfoundation/AudioVideoRendererHost.h
@@ -1311,18 +1312,23 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/ISOFairPlayStreamingPsshBox.h
     platform/graphics/avfoundation/ImageDecoderFactoryAVF.h
     platform/graphics/avfoundation/InbandTextTrackPrivateAVF.h
+    platform/graphics/avfoundation/LegacyCDMPrivateAVFObjC.h
     platform/graphics/avfoundation/MediaPlaybackTargetCocoa.h
     platform/graphics/avfoundation/MediaPlayerPrivateAVFoundation.h
     platform/graphics/avfoundation/SampleBufferDisplayLayer.h
+    platform/graphics/avfoundation/VideoTrackPrivateAVF.h
     platform/graphics/avfoundation/WebMediaSessionManagerMac.h
 
     platform/graphics/avfoundation/objc/AVAssetMIMETypeCache.h
+    platform/graphics/avfoundation/objc/AudioTrackPrivateAVFObjC.h
+    platform/graphics/avfoundation/objc/CDMSessionAVFoundationObjC.h
     platform/graphics/avfoundation/objc/ImageDecoderAVFObjC.h
     platform/graphics/avfoundation/objc/LocalSampleBufferDisplayLayer.h
     platform/graphics/avfoundation/objc/MediaPlayerPrivateAVFoundationObjC.h
     platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaStreamAVFObjC.h
     platform/graphics/avfoundation/objc/MediaSampleAVFObjC.h
     platform/graphics/avfoundation/objc/VideoLayerManagerObjC.h
+    platform/graphics/avfoundation/objc/VideoTrackPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/WebCoreAVFResourceLoader.h
 
     platform/graphics/ca/FrameProcessIndicators.h

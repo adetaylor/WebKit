@@ -6366,11 +6366,11 @@
 		CD2F4A2418D89F700063746D /* AudioHardwareListener.h in Headers */ = {isa = PBXBuildFile; fileRef = CD2F4A2218D89F700063746D /* AudioHardwareListener.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD2F4A2818D8A3490063746D /* AudioHardwareListenerMac.h in Headers */ = {isa = PBXBuildFile; fileRef = CD2F4A2618D8A3490063746D /* AudioHardwareListenerMac.h */; };
 		CD3184152E89FBFA00606263 /* DocumentPage.h in Headers */ = {isa = PBXBuildFile; fileRef = CD3184142E89F7B300606263 /* DocumentPage.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD318623199F1E2A0030A0F7 /* LegacyCDMPrivateAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CD318621199F1E2A0030A0F7 /* LegacyCDMPrivateAVFObjC.h */; };
+		CD318623199F1E2A0030A0F7 /* LegacyCDMPrivateAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CD318621199F1E2A0030A0F7 /* LegacyCDMPrivateAVFObjC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD336F6117F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.mm in Sources */ = {isa = PBXBuildFile; fileRef = CD336F5F17F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.mm */; };
 		CD336F6217F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.h in Headers */ = {isa = PBXBuildFile; fileRef = CD336F6017F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD336F6417FA0A4D00DDDCD0 /* VideoTrackPrivateAVF.h in Headers */ = {isa = PBXBuildFile; fileRef = CD336F6317FA0A4D00DDDCD0 /* VideoTrackPrivateAVF.h */; };
-		CD336F6817FA0AC600DDDCD0 /* VideoTrackPrivateAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CD336F6617FA0AC600DDDCD0 /* VideoTrackPrivateAVFObjC.h */; };
+		CD336F6417FA0A4D00DDDCD0 /* VideoTrackPrivateAVF.h in Headers */ = {isa = PBXBuildFile; fileRef = CD336F6317FA0A4D00DDDCD0 /* VideoTrackPrivateAVF.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CD336F6817FA0AC600DDDCD0 /* VideoTrackPrivateAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CD336F6617FA0AC600DDDCD0 /* VideoTrackPrivateAVFObjC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD3570F12EC5B3390054E843 /* CaptionDisplaySettingsOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = CD3570F02EC5B3380054E843 /* CaptionDisplaySettingsOptions.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD3578AE2A28F5AA0059D97D /* MediaPlayerEnumsCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = CD3578AC2A28F5AA0059D97D /* MediaPlayerEnumsCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD3578AF2A28F5AA0059D97D /* MediaPlayerEnumsCocoa.mm in Sources */ = {isa = PBXBuildFile; fileRef = CD3578AD2A28F5AA0059D97D /* MediaPlayerEnumsCocoa.mm */; };
@@ -6551,10 +6551,11 @@
 		CDD08AC2277E554E00EA3755 /* PlatformVideoTrackConfiguration.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD08AC1277E554E00EA3755 /* PlatformVideoTrackConfiguration.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDD7089718359F6F002B3DC6 /* SampleMap.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD7089518359F6F002B3DC6 /* SampleMap.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDDC1E7A18A952F30027A9D4 /* MediaSourcePrivateClient.h in Headers */ = {isa = PBXBuildFile; fileRef = CDDC1E7918A952F30027A9D4 /* MediaSourcePrivateClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CDDE02EC18B3ED6D00CF7FF1 /* CDMSessionAVFoundationObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CDDE02EA18B3ED6D00CF7FF1 /* CDMSessionAVFoundationObjC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDE104F329E6220C00CBAE11 /* AudioSessionCocoa.mm in Sources */ = {isa = PBXBuildFile; fileRef = CDE104F229E621F500CBAE11 /* AudioSessionCocoa.mm */; };
 		CDE104F429E6221500CBAE11 /* AudioSessionCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = CDE104F129E621F500CBAE11 /* AudioSessionCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CDE3A85417F5FCE600C5BE20 /* AudioTrackPrivateAVF.h in Headers */ = {isa = PBXBuildFile; fileRef = CDE3A85217F5FCE600C5BE20 /* AudioTrackPrivateAVF.h */; };
-		CDE3A85817F6020400C5BE20 /* AudioTrackPrivateAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CDE3A85617F6020400C5BE20 /* AudioTrackPrivateAVFObjC.h */; };
+		CDE3A85417F5FCE600C5BE20 /* AudioTrackPrivateAVF.h in Headers */ = {isa = PBXBuildFile; fileRef = CDE3A85217F5FCE600C5BE20 /* AudioTrackPrivateAVF.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CDE3A85817F6020400C5BE20 /* AudioTrackPrivateAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CDE3A85617F6020400C5BE20 /* AudioTrackPrivateAVFObjC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDE3AE1224B4916A00128E7E /* CDMUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = CDE3AE1024B4916900128E7E /* CDMUtilities.h */; };
 		CDE555242405CCF2008A3DDB /* LegacyCDM.h in Headers */ = {isa = PBXBuildFile; fileRef = CDA98E0A1603CD5900FEA3B1 /* LegacyCDM.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDE555252405CCF2008A3DDB /* LegacyCDMPrivate.h in Headers */ = {isa = PBXBuildFile; fileRef = CDA98E0C1603CF3C00FEA3B1 /* LegacyCDMPrivate.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -46136,6 +46137,7 @@
 				CD3CE1012401AADA004BA01D /* CDMProxy.h in Headers */,
 				CD3CE1022401AADA004BA01D /* CDMRequirement.h in Headers */,
 				CD3CE1032401AADA004BA01D /* CDMRestrictions.h in Headers */,
+				CDDE02EC18B3ED6D00CF7FF1 /* CDMSessionAVFoundationObjC.h in Headers */,
 				CD3CE1042401AADA004BA01D /* CDMSessionType.h in Headers */,
 				CDBEEF9C2ECF966900963F77 /* CDMTypesForward.h in Headers */,
 				CDE3AE1224B4916A00128E7E /* CDMUtilities.h in Headers */,
