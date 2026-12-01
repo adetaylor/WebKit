@@ -202,7 +202,7 @@ private:
 
     void getSupportedTypes(HashSet<String>& types) const final
     {
-        return MediaPlayerPrivateMediaStreamAVFObjC::getSupportedTypes(types);
+        types = MediaPlayerPrivateMediaStreamAVFObjC::supportedTypes();
     }
 
     MediaPlayer::SupportsType supportsTypeAndCodecs(const MediaEngineSupportParameters& parameters) const final
@@ -224,13 +224,13 @@ bool MediaPlayerPrivateMediaStreamAVFObjC::isAvailable()
     return PAL::isAVFoundationFrameworkAvailable() && PAL::isCoreMediaFrameworkAvailable() && PAL::getAVSampleBufferDisplayLayerClassSingleton();
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::getSupportedTypes(HashSet<String>& types)
+HashSet<String> MediaPlayerPrivateMediaStreamAVFObjC::supportedTypes()
 {
     // FIXME: Is it really correct to list no supported types?
-    types.clear();
+    return { };
 }
 
-MediaPlayer::SupportsType MediaPlayerPrivateMediaStreamAVFObjC::supportsType(const MediaEngineSupportParameters& parameters)
+MediaPlayer::SupportsType MediaPlayerPrivateMediaStreamAVFObjC::supportsType(MediaEngineSupportParameters parameters)
 {
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     // This engine does not support wireless playback.

@@ -142,12 +142,12 @@ private:
     // engine support
     class Factory;
     static bool isAvailable();
-    static void getSupportedTypes(HashSet<String>& types);
-    static MediaPlayer::SupportsType supportsTypeAndCodecs(const MediaEngineSupportParameters&);
-    static bool supportsKeySystem(const String& keySystem, const String& mimeType);
-    static HashSet<SecurityOriginData> originsInMediaCache(const String&);
-    static void clearMediaCache(const String&, WallTime modifiedSince);
-    static void clearMediaCacheForOrigins(const String&, const HashSet<SecurityOriginData>&);
+    static HashSet<String> supportedTypes();
+    static MediaPlayer::SupportsType supportsTypeAndCodecs(MediaEngineSupportParameters);
+    static bool supportsKeySystem(String keySystem, String mimeType);
+    static HashSet<SecurityOriginData> originsInMediaCache(String);
+    static void clearMediaCache(String, WallTime modifiedSince);
+    static void clearMediaCacheForOrigins(String, HashSet<SecurityOriginData>);
 
     void setBufferingPolicy(MediaPlayer::BufferingPolicy) final;
 
