@@ -62,8 +62,8 @@ class MediaPlayerPrivateMediaStreamAVFObjC final
     , private LoggerHelper
 {
 public:
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     explicit MediaPlayerPrivateMediaStreamAVFObjC(MediaPlayer&);
     virtual ~MediaPlayerPrivateMediaStreamAVFObjC();
@@ -327,7 +327,7 @@ private:
     static NativeImageCreator m_nativeImageCreator;
     Vector<HostingContextPromise::AutoRejectProducer> m_layerHostingContextPromises;
     bool m_shouldMaintainAspectRatio { true };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateMediaStreamAVFObjC.swift");
 
 }
 
