@@ -1,0 +1,727 @@
+#!/usr/bin/env python3
+#
+# Copyright (C) 2026 Apple Inc. All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions
+# are met:
+# 1.  Redistributions of source code must retain the above copyright
+#     notice, this list of conditions and the following disclaimer.
+# 2.  Redistributions in binary form must reproduce the above copyright
+#     notice, this list of conditions and the following disclaimer in the
+#     documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS'' AND ANY
+# EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+# WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+# DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+# (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+# LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+# ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+# SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+# Measures the memory-safety risk of the checked-out WebKit source, giving every
+# line of Swift and C-family code one of these categories and scores:
+#
+#   B  0     Strictly Safe Swift, no unsafe, not touching C-family APIs or data
+#   C  75    Strictly Safe Swift, no unsafe, touching C-family APIs or data
+#   D  1000  Swift unsafe with an adjacent comment
+#   E  6000  Swift unsafe with no adjacent comment
+#   F  100   C-family code covered by every Safer C++ checker and -Wunsafe-buffer-usage
+#   G  1000  C-family code excluded from one or more of them
+#
+# Generated code scores a tenth. Blank and comment-only lines are not counted.
+#
+#     measure-memory-safety-risk [--build-dir DIR] [--json FILE] [--lines FILE]
+#
+# It configures the mac-dev-debug CMake preset into the build directory and runs
+# only the ninja steps that generate sources and the Swift modules the shipping
+# Swift modules import, then type-checks each shipping Swift module with
+# -dump-ast-format json. Set DEVELOPER_DIR to choose the Xcode.
+#
+# Swift lines touch C-family code if they refer to a declaration imported by
+# Clang, have a value of an imported type, or use a Swift type that can hide
+# C-family memory (Span and its relatives, Data, DispatchData, C function
+# pointers and blocks, the Cxx overlays, Strings that came from C-family code
+# in the same function, and structs and enums that store any of those).
+#
+# C-family lines are excluded from a checker if their file is listed in any
+# SaferCPPExpectations file, if they are within an unsafe-buffer-usage region or
+# the statement after a SUPPRESS_* checker macro, if they are plain C or
+# Objective-C, or if their project is not analyzed (bmalloc) or not built with
+# -Wunsafe-buffer-usage (WebKitLegacy). Vendored third-party code, tests and
+# directories for other platforms are not counted.
+
+import argparse
+import bisect
+import collections
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+CATEGORIES = ['B', 'C', 'D', 'E', 'F', 'G']
+SCORES = {'B': 0, 'C': 75, 'D': 1000, 'E': 6000, 'F': 100, 'G': 1000}
+GENERATED_FACTOR = 0.1
+
+CMAKE_PRESET = 'mac-dev-debug'
+DEFAULT_BUILD_DIRECTORY = 'WebKitBuild/memory-safety-risk'
+ORDER_DEPENDENCY_PROJECTS = ['WTF', 'JavaScriptCore', 'PAL', 'WebCore', 'WebGPU', 'WebKit', 'WebKitSwift', 'WebKitGPUProcess', 'WebKitPlatform', '_WebKit_SwiftUI', 'WebKitLegacy']
+EXCLUDED_SWIFT_MODULE_PREFIXES = ('Test', 'MiniBrowser', 'SwiftBrowser', 'SwiftPrewarm', 'wgslc')
+
+CLANG_TYPE = re.compile(r'\b__C(_Synthesized)?\.')
+C_FUNCTION_VALUE = re.compile(r'@convention\((c|block)\b')
+RISKY_SWIFT_TYPES = [
+    ('span', re.compile(r'\bSwift\.(Span|MutableSpan|RawSpan|MutableRawSpan|UTF8Span|OutputSpan|OutputRawSpan)\b')),
+    ('data', re.compile(r'\b(Foundation|FoundationEssentials)\.Data\b|\bDispatch\.DispatchData\b')),
+    ('cxx-overlay', re.compile(r'\b(Cxx|CxxStdlib)\.')),
+    ('c-function-value', C_FUNCTION_VALUE),
+]
+EXTENSION_CONTEXT = re.compile(r'\(extension in (\w+)\):__C(?:_Synthesized)?\.')
+TYPE_NAME_END = r'(?![\w]|\.[\w(])'
+ORIGIN_DEPENDENT_TYPES = re.compile(r'\bSwift\.(String|Substring)\b')
+CXX_OVERLAY_USRS = ('s:3Cxx', 's:9CxxStdlib')
+EXPLICIT_UNSAFE_TEXT = re.compile(r'\bnonisolated\(unsafe\)|@unchecked\s+(@unsafe\s+)?Sendable\b|\bunowned\(unsafe\)|@safe\b')
+SCOPE_KINDS = {'func_decl', 'constructor_decl', 'destructor_decl', 'accessor_decl'}
+
+ANALYZED_PROJECTS = {'JavaScriptCore', 'PAL', 'WebCore', 'WebDriver', 'WebGPU', 'WebInspectorUI', 'WebKit', 'WebKitLegacy', 'WTF'}
+PROJECTS_WITHOUT_BUFFER_WARNINGS = {'WebKitLegacy'}
+PROJECT_ROOTS = {'PAL': 'Source/WebCore/PAL'}
+CPP_EXTENSIONS = {'.cpp', '.cc', '.cxx', '.h', '.hh', '.hpp', '.mm'}
+PLAIN_C_EXTENSIONS = {'.c', '.m'}
+UNCOUNTED_DIRECTORY_NAMES = {'ThirdParty', 'test', 'tests', 'testing', 'gtk', 'wpe', 'glib', 'soup', 'win', 'playstation', 'android',
+                             'libwpe', 'gstreamer', 'cairo', 'skia', 'curl', 'atspi', 'atk', 'wayland', 'x11', 'haiku', 'coordinated',
+                             'texmap', 'linux', 'freetype', 'harfbuzz', 'gbm', 'drm', 'epoxy', 'egl', 'openxr', 'jhbuild', 'flatpak'}
+
+SUPPRESS_MACRO = re.compile(r'\bSUPPRESS_(UNCOUNTED|UNCHECKED|UNRETAINED|UNBORROWED|FORWARD_DECL|MEMORY_UNSAFE_CAST|NODELETE|RETAINPTR_CTOR_ADOPT|USE_AFTER_MOVE)\w*')
+BUFFER_REGION_BEGIN = re.compile(r'\bWTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN\b')
+BUFFER_REGION_END = re.compile(r'\bWTF_ALLOW_UNSAFE_BUFFER_USAGE_END\b')
+IGNORE_WARNINGS_BEGIN = re.compile(r'\bIGNORE_(?:CLANG_|GCC_OR_CLANG_)?WARNINGS_BEGIN\s*\(([^)]*)\)')
+IGNORE_WARNINGS_END = re.compile(r'\bIGNORE_(?:CLANG_|GCC_OR_CLANG_)?WARNINGS_END\b')
+PRAGMA_PUSH = re.compile(r'#\s*pragma\s+clang\s+diagnostic\s+push')
+PRAGMA_POP = re.compile(r'#\s*pragma\s+clang\s+diagnostic\s+pop')
+PRAGMA_IGNORE_BUFFER_WARNINGS = re.compile(r'#\s*pragma\s+clang\s+diagnostic\s+ignored\s+"-Wunsafe-buffer-usage')
+DEFINE = re.compile(r'^\s*#\s*define\b')
+EXPECTATION_PLATFORM_PREFIX = re.compile(r'^\s*\[[^\]]*\]\s*')
+EXPECTATION_INSTALL_PREFIX = re.compile(r'^(usr/local/include/|usr/include/|(Private)?Headers/)')
+
+SWIFTC_OPTIONS_WITH_VALUES_TO_DROP = {
+    '-o', '-j', '-num-threads', '-output-file-map', '-emit-module-path', '-emit-objc-header-path', '-emit-clang-header-path',
+    '-emit-clang-header-min-access', '-emit-dependencies-path', '-emit-module-interface-path', '-emit-private-module-interface-path',
+    '-emit-package-module-interface-path', '-emit-tbd-path', '-emit-abi-descriptor-path', '-emit-api-descriptor-path',
+    '-emit-module-source-info-path', '-index-store-path', '-index-unit-output-path', '-pch-output-dir',
+}
+SWIFTC_OPTIONS_TO_DROP = {
+    '-c', '-emit-module', '-emit-library', '-emit-executable', '-emit-object', '-emit-dependencies', '-emit-objc-header',
+    '-emit-module-interface', '-emit-tbd', '-incremental', '-incremental-dependency-scan', '-explicit-module-build',
+    '-wmo', '-whole-module-optimization', '-no-whole-module-optimization', '-enable-incremental-file-hashing',
+    '-index-ignore-system-modules', '-color-diagnostics',
+}
+
+
+def run(command, **options):
+    return subprocess.run(command, check=True, capture_output=True, text=True, **options).stdout
+
+
+def code_and_comment_lines(lines):
+    code, comment = set(), set()
+    in_block = False
+    for number, line in enumerate(lines, 1):
+        text = line.strip()
+        i = 0
+        while i < len(text):
+            if in_block:
+                comment.add(number)
+                end = text.find('*/', i)
+                in_block = end < 0
+                i = len(text) if in_block else end + 2
+            elif text.startswith('//', i):
+                comment.add(number)
+                break
+            elif text.startswith('/*', i):
+                comment.add(number)
+                in_block = True
+                i += 2
+            else:
+                if not text[i].isspace():
+                    code.add(number)
+                i += 1
+    return code, comment
+
+
+def walk(node):
+    stack = [(node, ())]
+    while stack:
+        current, ancestors = stack.pop()
+        if isinstance(current, dict):
+            if current.get('implicit') and current.get('_kind', '').endswith('_decl'):
+                continue
+            yield current, ancestors
+            child_ancestors = ancestors + (current,)
+            for key, value in current.items():
+                if key not in ('original_init', 'inherits') and isinstance(value, (dict, list)):
+                    stack.append((value, child_ancestors))
+        elif isinstance(current, list):
+            stack.extend((value, ancestors) for value in current if isinstance(value, (dict, list)))
+
+
+class Demangler:
+    def __init__(self):
+        self.cache = {}
+
+    def prime(self, names):
+        pending = sorted(set(names) - self.cache.keys())
+        for start in range(0, len(pending), 20000):
+            chunk = pending[start:start + 20000]
+            output = run(['xcrun', 'swift-demangle'], input='\n'.join(chunk) + '\n').split('\n')
+            self.cache.update(zip(chunk, output))
+
+    def __call__(self, name):
+        return EXTENSION_CONTEXT.sub(r'\1.ext.', self.cache.get(name, name))
+
+
+def mangled_types(ast):
+    names = set()
+    for node, _ in walk(ast):
+        for key in ('type', 'interface_type', 'result'):
+            value = node.get(key)
+            if isinstance(value, str) and value.startswith('$s'):
+                names.add(value)
+    return names
+
+
+def type_name_pattern(names):
+    return re.compile(r'(?<![\w.])(' + '|'.join(re.escape(name) for name in sorted(names, key=len, reverse=True)) + ')' + TYPE_NAME_END)
+
+
+def c_bearing_value_types(asts, demangle):
+    stored_types = collections.defaultdict(list)
+    for ast in asts:
+        for node, _ in walk(ast):
+            if node.get('_kind') not in ('struct_decl', 'enum_decl'):
+                continue
+            name = demangle(node.get('interface_type', ''))
+            if not name.endswith('.Type'):
+                continue
+            name = name[:-len('.Type')]
+            for member in node.get('members') or []:
+                if not isinstance(member, dict):
+                    continue
+                if member.get('_kind') == 'var_decl' and member.get('readImpl') == 'stored':
+                    stored_types[name].append(demangle(member.get('interface_type', '')))
+                elif member.get('_kind') == 'enum_element_decl':
+                    stored_types[name].append(demangle(member.get('interface_type', '')))
+                elif member.get('_kind') == 'enum_case_decl':
+                    stored_types[name].extend(demangle(element.get('interface_type', '')) for element in member.get('elements') or [] if isinstance(element, dict))
+
+    def directly_risky(text):
+        return CLANG_TYPE.search(text) or any(pattern.search(text) for _, pattern in RISKY_SWIFT_TYPES)
+
+    bearing = {name for name, texts in stored_types.items() if any(directly_risky(text) for text in texts)}
+    while bearing:
+        pattern = type_name_pattern(bearing)
+        added = {name for name, texts in stored_types.items() if name not in bearing and any(pattern.search(text) for text in texts)}
+        if not added:
+            break
+        bearing |= added
+    return bearing
+
+
+class TypeClassifier:
+    def __init__(self, demangle, c_bearing_types):
+        self.demangle = demangle
+        self.cache = {}
+        self.c_bearing_pattern = type_name_pattern(c_bearing_types) if c_bearing_types else None
+
+    def reason(self, mangled):
+        if mangled not in self.cache:
+            self.cache[mangled] = self._reason(mangled)
+        return self.cache[mangled]
+
+    def _reason(self, mangled):
+        text = self.demangle(mangled)
+        if ' -> ' in text and not C_FUNCTION_VALUE.search(text):
+            return None
+        if text == mangled:
+            return 'clang-type' if re.search(r'S[oC]\d', mangled) else None
+        if CLANG_TYPE.search(text):
+            return 'clang-type'
+        for name, pattern in RISKY_SWIFT_TYPES:
+            if pattern.search(text):
+                return name
+        if self.c_bearing_pattern and self.c_bearing_pattern.search(text):
+            return 'c-bearing-swift-type'
+        return None
+
+    def is_origin_dependent(self, mangled):
+        return bool(ORIGIN_DEPENDENT_TYPES.search(self.demangle(mangled)))
+
+
+def has_adjacent_comment(line, code, comment):
+    if line in comment:
+        return True
+    previous = line - 1
+    while previous > 0 and previous not in code:
+        if previous in comment:
+            return True
+        previous -= 1
+    return previous in comment
+
+
+def classify_swift_file(ast, source, types):
+    source_bytes = source.encode('utf-8')
+    line_starts = [0] + [i + 1 for i, byte in enumerate(source_bytes) if byte == 0x0A]
+    lines = source.split('\n')
+    code, comment = code_and_comment_lines(lines)
+    reasons = collections.defaultdict(set)
+    unsafe_lines = set()
+    unsafe_anchors = collections.defaultdict(set)
+    container_bases = set()
+    pattern_bindings = []
+
+    def line_of(offset):
+        return bisect.bisect_right(line_starts, offset)
+
+    def line_of_node(node, ancestors, use_ancestor):
+        if node.get('range'):
+            return line_of(node['range']['start'])
+        if not use_ancestor or node.get('implicit'):
+            return None
+        for ancestor in reversed(ancestors):
+            if ancestor.get('range'):
+                return line_of(ancestor['range']['start'])
+        return None
+
+    def line_of_parameter(node, ancestors):
+        parameter_list = next((a for a in reversed(ancestors) if a.get('_kind') == 'parameter_list' and a.get('range')), None)
+        if not parameter_list:
+            return line_of_node(node, ancestors, True)
+        start, end = parameter_list['range']['start'], parameter_list['range']['end'] + 1
+        for name in (node.get('apiName'), node.get('name', {}).get('base_name', {}).get('name')):
+            if name:
+                match = re.search(rb'(?<![\w.])' + re.escape(name.encode()) + rb'\s*:', source_bytes[start:end])
+                if match:
+                    return line_of(start + match.start())
+        return line_of(start)
+
+    def line_of_result(node):
+        if not node.get('range'):
+            return None
+        start = node['range']['start']
+        end = (node.get('body') or {}).get('range', {}).get('start', node['range']['end'])
+        arrow = source_bytes.rfind(b'->', start, end)
+        return line_of(arrow if arrow >= 0 else start)
+
+    def scope_of(ancestors):
+        return next((id(a) for a in reversed(ancestors) if a.get('_kind') in SCOPE_KINDS), 0)
+
+    for node, ancestors in walk(ast):
+        kind = node.get('_kind', '')
+        if kind == 'member_ref_expr' and isinstance(node.get('base'), dict):
+            member_type = node.get('type')
+            if id(node) in container_bases or not (isinstance(member_type, str) and types.reason(member_type)):
+                container_bases.add(id(node['base']))
+        elif kind == 'dot_syntax_call_expr':
+            for argument in (node.get('args') or {}).get('args') or []:
+                if isinstance(argument, dict) and isinstance(argument.get('expr'), dict):
+                    container_bases.add(id(argument['expr']))
+        if id(node) in container_bases and isinstance(node.get('sub_expr'), dict):
+            container_bases.add(id(node['sub_expr']))
+
+        if kind == 'unsafe_expr':
+            line = line_of_node(node, ancestors, True)
+            if line:
+                unsafe_lines.add(line)
+                outermost = next((a for a in ancestors if a.get('_kind') == 'unsafe_expr' and a.get('range')), None)
+                if outermost:
+                    unsafe_anchors[line].add(line_of(outermost['range']['start']))
+
+        declaration = node.get('decl')
+        if isinstance(declaration, dict):
+            usr = declaration.get('decl_usr', '')
+            reason = None
+            if usr.startswith('c:') and not usr.startswith('c:@M@'):
+                reason = 'clang-decl-objc' if usr.startswith('c:objc') else 'clang-decl-c/c++'
+            elif usr.startswith(CXX_OVERLAY_USRS):
+                reason = 'cxx-overlay'
+            line = reason and line_of_node(node, ancestors, True)
+            if line:
+                reasons[line].add(reason)
+
+        mangled = None
+        if kind.endswith('_expr'):
+            mangled = node.get('type')
+        elif kind.startswith('pattern_') or kind == 'var_decl':
+            mangled = node.get('type') or node.get('interface_type')
+        elif kind == 'parameter' and node.get('name', {}).get('base_name', {}).get('name') != 'self':
+            mangled = node.get('interface_type')
+        elif kind == 'func_decl':
+            mangled = node.get('result')
+        if isinstance(mangled, str) and mangled.startswith('$s'):
+            reason = types.reason(mangled)
+            if reason == 'c-bearing-swift-type' and id(node) in container_bases:
+                reason = None
+            if reason:
+                if kind == 'parameter':
+                    line = line_of_parameter(node, ancestors)
+                elif kind == 'func_decl':
+                    line = line_of_result(node)
+                else:
+                    line = line_of_node(node, ancestors, kind.startswith('pattern_') or kind.endswith('_expr'))
+                if line:
+                    reasons[line].add(reason)
+
+        if kind == 'pattern_binding_decl':
+            pattern_bindings.append((node, ancestors))
+
+    tainted_names = collections.defaultdict(set)
+    for node, ancestors in pattern_bindings:
+        if not node.get('range'):
+            continue
+        first, last = line_of(node['range']['start']), line_of(node['range']['end'])
+        if not any(reasons.get(line) for line in range(first, last + 1)):
+            continue
+        for entry in node.get('pattern_entries') or []:
+            for pattern, _ in walk(entry.get('pattern', {})):
+                if pattern.get('_kind') == 'pattern_named' and types.is_origin_dependent(pattern.get('type', '')):
+                    tainted_names[scope_of(ancestors)].add(pattern['name']['base_name']['name'])
+    if tainted_names:
+        for node, ancestors in walk(ast):
+            declaration = node.get('decl')
+            if node.get('_kind') != 'declref_expr' or not isinstance(declaration, dict) or declaration.get('decl_usr'):
+                continue
+            if declaration.get('base_name') in tainted_names.get(scope_of(ancestors), ()):
+                line = line_of_node(node, ancestors, False)
+                if line:
+                    reasons[line].add('string-from-c')
+
+    unsafe_lines.update(line for line in code if EXPLICIT_UNSAFE_TEXT.search(lines[line - 1]))
+
+    result = {}
+    for line in sorted(code):
+        if line in unsafe_lines:
+            commented = any(has_adjacent_comment(anchor, code, comment) for anchor in {line} | unsafe_anchors.get(line, set()))
+            result[line] = ('D' if commented else 'E', ())
+        elif reasons.get(line):
+            result[line] = ('C', tuple(sorted(reasons[line])))
+        else:
+            result[line] = ('B', ())
+    return result, lines
+
+
+def ast_dump_command(arguments, output_directory):
+    real_compiler = [a.split('=', 1)[1] for a in arguments if a.startswith('--original-swift-compiler=')]
+    if real_compiler:
+        arguments = real_compiler[:1] + [a for a in arguments[1:] if not a.startswith('--original-swift-compiler=')]
+    units, i = [], 0
+    while i < len(arguments):
+        if arguments[i] in ('-Xfrontend', '-Xcc', '-Xllvm', '-Xlinker') and i + 1 < len(arguments):
+            units.append((arguments[i], arguments[i + 1]))
+            i += 2
+        else:
+            units.append((None, arguments[i]))
+            i += 1
+    command, skip_value = [], False
+    for prefix, argument in units:
+        if skip_value:
+            skip_value = False
+            continue
+        if prefix in (None, '-Xfrontend'):
+            if argument in SWIFTC_OPTIONS_WITH_VALUES_TO_DROP:
+                skip_value = True
+                continue
+            if argument in SWIFTC_OPTIONS_TO_DROP or re.fullmatch(r'-j\d+', argument) or argument.startswith('--') \
+                    or argument.startswith(('-emit-clang-header-path=', '-emit-module-path=')):
+                continue
+        if prefix:
+            command.append(prefix)
+        command.append(argument)
+    sources = [a for a in command if a.endswith('.swift') and not a.startswith('-')]
+    output_file_map = {source: {'ast-dump': os.path.join(output_directory, f'{i:04d}-{os.path.basename(source)}.json')} for i, source in enumerate(sources)}
+    output_file_map_path = os.path.join(output_directory, 'output-file-map.json')
+    with open(output_file_map_path, 'w') as file:
+        json.dump(output_file_map, file)
+    return command + ['-dump-ast', '-dump-ast-format', 'json', '-j8', '-output-file-map', output_file_map_path]
+
+
+def swift_module_commands(build_directory):
+    with open(os.path.join(build_directory, 'compile_commands.json')) as file:
+        entries = json.load(file)
+    modules = {}
+    for entry in entries:
+        if not entry['file'].endswith('.swift'):
+            continue
+        arguments = entry.get('arguments') or shlex.split(entry['command'])
+        if '-module-name' in arguments:
+            name = arguments[arguments.index('-module-name') + 1]
+            if not name.startswith(EXCLUDED_SWIFT_MODULE_PREFIXES):
+                modules.setdefault(name, (arguments, entry['directory']))
+    return modules
+
+
+def run_logged(command, log_path):
+    with open(log_path, 'w') as log:
+        if subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode:
+            sys.exit(f'{" ".join(command[:3])} failed; see {log_path}')
+
+
+def configure_and_generate(build_directory):
+    os.makedirs(build_directory, exist_ok=True)
+    print(f'Configuring {CMAKE_PRESET} in {build_directory}', file=sys.stderr)
+    run_logged(['xcrun', 'cmake', '--preset', CMAKE_PRESET, '-B', build_directory], os.path.join(build_directory, 'memory-safety-risk-cmake.log'))
+    with open(os.path.join(build_directory, 'build.ninja')) as file:
+        available = set(re.findall(r'^build (cmake_object_order_depends_target_\w+)', file.read(), re.MULTILINE))
+    targets = [f'cmake_object_order_depends_target_{project}' for project in ORDER_DEPENDENCY_PROJECTS]
+    targets = [target for target in targets if target in available]
+    print(f'Generating sources and imported Swift modules in {build_directory}', file=sys.stderr)
+    run_logged(['ninja', '-C', build_directory, *targets], os.path.join(build_directory, 'memory-safety-risk-ninja.log'))
+
+
+def measure_swift(build_directory, work_directory, line_report):
+    totals = collections.Counter()
+    errors = 0
+    asts_by_module = {}
+    for module, (arguments, directory) in sorted(swift_module_commands(build_directory).items()):
+        output_directory = os.path.join(work_directory, module)
+        os.makedirs(output_directory, exist_ok=True)
+        result = subprocess.run(ast_dump_command(arguments, output_directory), cwd=directory, capture_output=True, text=True)
+        module_errors = sum(1 for line in (result.stdout + result.stderr).splitlines() if 'error:' in line)
+        if result.returncode or module_errors:
+            print(f'Swift module {module}: {module_errors} errors (exit status {result.returncode})', file=sys.stderr)
+        errors += module_errors or (1 if result.returncode else 0)
+        asts = []
+        for name in sorted(os.listdir(output_directory)):
+            if name.endswith('.swift.json'):
+                with open(os.path.join(output_directory, name)) as file:
+                    asts.append(json.load(file))
+        asts_by_module[module] = asts
+
+    all_asts = [ast for asts in asts_by_module.values() for ast in asts]
+    demangle = Demangler()
+    demangle.prime(set().union(*(mangled_types(ast) for ast in all_asts)) if all_asts else set())
+    types = TypeClassifier(demangle, c_bearing_value_types(all_asts, demangle))
+    generated_root = os.path.realpath(build_directory) + os.sep
+    seen = set()
+    for module, asts in asts_by_module.items():
+        for ast in asts:
+            path = os.path.realpath(ast['filename'])
+            if path in seen:
+                continue
+            seen.add(path)
+            with open(path, encoding='utf-8', errors='replace') as file:
+                classified, lines = classify_swift_file(ast, file.read(), types)
+            generated = path.startswith(generated_root)
+            for line, (category, why) in classified.items():
+                totals[(category, generated)] += 1
+                if line_report:
+                    line_report.write(f'{module}\t{os.path.relpath(path)}\t{line}\t{category}\t{",".join(why)}\t{lines[line - 1].strip()[:160]}\n')
+    return totals, errors
+
+
+def project_of(path):
+    parts = path.split('/')
+    if len(parts) < 3 or parts[0] != 'Source':
+        return None
+    return 'PAL' if parts[1:3] == ['WebCore', 'PAL'] else parts[1]
+
+
+def is_counted_path(path):
+    return not any(part in UNCOUNTED_DIRECTORY_NAMES for part in path.split('/')[:-1])
+
+
+def read_blobs(revision, paths):
+    data = subprocess.run(['git', 'cat-file', '--batch'], input=''.join(f'{revision}:{path}\n' for path in paths).encode(), capture_output=True, check=True).stdout
+    blobs, offset = {}, 0
+    for path in paths:
+        newline = data.index(b'\n', offset)
+        header = data[offset:newline].split()
+        offset = newline + 1
+        if len(header) == 3 and header[1] == b'blob':
+            size = int(header[2])
+            blobs[path] = data[offset:offset + size].decode('utf-8', errors='replace')
+            offset += size + 1
+    return blobs
+
+
+def load_expectations(revision, paths):
+    expectations = collections.defaultdict(set)
+    for path, text in read_blobs(revision, [p for p in paths if '/SaferCPPExpectations/' in p]).items():
+        project = project_of(path.split('/SaferCPPExpectations/')[0] + '/')
+        for line in text.splitlines():
+            entry = EXPECTATION_INSTALL_PREFIX.sub('', EXPECTATION_PLATFORM_PREFIX.sub('', line).strip())
+            if entry and not entry.startswith('#'):
+                expectations[project].add(entry)
+    return expectations
+
+
+def is_in_expectations(expectations, project, relative_path):
+    parts = relative_path.split('/')
+    return any('/'.join(parts[i:]) in expectations.get(project, ()) for i in range(len(parts)))
+
+
+def statement_end(text, start):
+    parentheses = braces = 0
+    seen_brace = False
+    i, length = start, len(text)
+    while i < length:
+        character = text[i]
+        if text.startswith('//', i):
+            newline = text.find('\n', i)
+            i = length if newline < 0 else newline
+            continue
+        if text.startswith('/*', i):
+            end = text.find('*/', i + 2)
+            i = length if end < 0 else end + 2
+            continue
+        if character in '"\'':
+            j = i + 1
+            while j < length and text[j] not in (character, '\n'):
+                j += 2 if text[j] == '\\' else 1
+            i = j + 1
+            continue
+        if character == '(':
+            parentheses += 1
+        elif character == ')':
+            parentheses -= 1
+        elif character == '{':
+            braces += 1
+            seen_brace = True
+        elif character == '}':
+            braces -= 1
+            if braces <= 0 and seen_brace:
+                return i + 1
+        elif character == ';' and parentheses <= 0 and braces <= 0:
+            return i + 1
+        i += 1
+    return length
+
+
+def excluded_c_family_lines(text):
+    lines = text.split('\n')
+    code, _ = code_and_comment_lines(lines)
+    excluded = set()
+    in_buffer_region = False
+    ignore_stack = []
+    pragma_stack = []
+    pragma_ignores_buffer_warnings = False
+    for number, line in enumerate(lines, 1):
+        if DEFINE.match(line):
+            continue
+        if BUFFER_REGION_BEGIN.search(line):
+            in_buffer_region = True
+        match = IGNORE_WARNINGS_BEGIN.search(line)
+        if match:
+            ignore_stack.append('unsafe-buffer-usage' in match.group(1))
+        if PRAGMA_PUSH.search(line):
+            pragma_stack.append(pragma_ignores_buffer_warnings)
+        if PRAGMA_IGNORE_BUFFER_WARNINGS.search(line):
+            pragma_ignores_buffer_warnings = True
+        if in_buffer_region or pragma_ignores_buffer_warnings or any(ignore_stack):
+            excluded.add(number)
+        if BUFFER_REGION_END.search(line):
+            in_buffer_region = False
+        if IGNORE_WARNINGS_END.search(line) and ignore_stack:
+            ignore_stack.pop()
+        if PRAGMA_POP.search(line):
+            pragma_ignores_buffer_warnings = pragma_stack.pop() if pragma_stack else False
+    for match in SUPPRESS_MACRO.finditer(text):
+        if DEFINE.match(text[text.rfind('\n', 0, match.start()) + 1:match.start() + 1]):
+            continue
+        end = statement_end(text, match.end())
+        first = text.count('\n', 0, match.start()) + 1
+        last = text.count('\n', 0, max(end - 1, match.start())) + 1
+        excluded.update(range(first, last + 1))
+    return code, excluded
+
+
+def is_whole_file_excluded(project, extension, relative_path, expectations):
+    return project not in ANALYZED_PROJECTS or project in PROJECTS_WITHOUT_BUFFER_WARNINGS or extension in PLAIN_C_EXTENSIONS \
+        or is_in_expectations(expectations, project, relative_path)
+
+
+def measure_c_family(build_directory):
+    totals = collections.Counter()
+    revision = run(['git', 'rev-parse', 'HEAD']).strip()
+    paths = run(['git', 'ls-tree', '-r', '--name-only', revision, '--', 'Source']).split('\n')
+    expectations = load_expectations(revision, paths)
+
+    def count(project, relative_path, text, generated):
+        extension = os.path.splitext(relative_path)[1]
+        code, excluded = excluded_c_family_lines(text)
+        if is_whole_file_excluded(project, extension, relative_path, expectations):
+            excluded = code
+        totals[('G', generated)] += len(code & excluded)
+        totals[('F', generated)] += len(code - excluded)
+
+    candidates = [p for p in paths if os.path.splitext(p)[1] in CPP_EXTENSIONS | PLAIN_C_EXTENSIONS and is_counted_path(p)]
+    for start in range(0, len(candidates), 2000):
+        for path, text in read_blobs(revision, candidates[start:start + 2000]).items():
+            project = project_of(path)
+            count(project, os.path.relpath(path, PROJECT_ROOTS.get(project, f'Source/{project}')), text, False)
+
+    for project in sorted(ANALYZED_PROJECTS | {'bmalloc'}):
+        derived_sources = os.path.join(build_directory, project, 'DerivedSources')
+        for root, directories, files in os.walk(derived_sources):
+            directories[:] = [d for d in directories if d != 'unified-sources']
+            for name in files:
+                if os.path.splitext(name)[1] not in CPP_EXTENSIONS | PLAIN_C_EXTENSIONS or name.endswith(('-Swift.h', 'Swift-Generated.h')):
+                    continue
+                path = os.path.join(root, name)
+                with open(path, encoding='utf-8', errors='replace') as file:
+                    count(project, os.path.relpath(path, derived_sources), file.read(), True)
+    return totals
+
+
+def summarize(totals):
+    summary = {}
+    for category in CATEGORIES:
+        hand_written, generated = totals[(category, False)], totals[(category, True)]
+        summary[category] = {
+            'lines': hand_written + generated,
+            'score': round(SCORES[category] * (hand_written + GENERATED_FACTOR * generated)),
+        }
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Measure the memory-safety risk of the checked-out WebKit source.')
+    parser.add_argument('--build-dir', default=DEFAULT_BUILD_DIRECTORY, help=f'CMake build directory to use (default {DEFAULT_BUILD_DIRECTORY})')
+    parser.add_argument('--json', help='write the per-category line counts and scores here as JSON')
+    parser.add_argument('--lines', help='write a tab-separated classification of every Swift line here')
+    arguments = parser.parse_args()
+    os.chdir(run(['git', 'rev-parse', '--show-toplevel']).strip())
+    build_directory = os.path.abspath(arguments.build_dir)
+
+    configure_and_generate(build_directory)
+    work_directory = os.path.join(build_directory, 'memory-safety-risk-ast')
+    subprocess.run(['rm', '-rf', work_directory], check=True)
+    line_report = open(arguments.lines, 'w') if arguments.lines else None
+    try:
+        totals, swift_errors = measure_swift(build_directory, work_directory, line_report)
+    finally:
+        if line_report:
+            line_report.close()
+    totals.update(measure_c_family(build_directory))
+
+    summary = summarize(totals)
+    result = {
+        'categories': summary,
+        'total_score': sum(entry['score'] for entry in summary.values()),
+        'swift_errors': swift_errors,
+    }
+    for category in CATEGORIES:
+        print(f'{category}: {summary[category]["lines"]:9} lines, score {summary[category]["score"]:14,}')
+    print(f'Total score {result["total_score"]:,}')
+    if swift_errors:
+        print(f'Warning: {swift_errors} Swift errors; the Swift categories may be incomplete', file=sys.stderr)
+    if arguments.json:
+        with open(arguments.json, 'w') as file:
+            json.dump(result, file, indent=1)
+
+
+if __name__ == '__main__':
+    main()

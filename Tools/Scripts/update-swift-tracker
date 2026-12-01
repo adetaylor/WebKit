@@ -51,6 +51,14 @@
 # Lines of code are counted by cloc in Source/, excluding vendored third-party
 # code, untracked files, blank lines and comments.
 #
+# For each branch whose columns are in the spreadsheet, it also records the
+# memory-safety risk measured by measure-memory-safety-risk: the number of lines
+# and the score in each of its categories B to G, in columns headed
+# "<branch> <category> lines" and "<branch> <category> score", and the total in
+# "<branch> total score". That needs a CMake configure and the source-generating
+# ninja steps at each measured commit, in WebKitBuild/memory-safety-risk; set
+# DEVELOPER_DIR to choose the Xcode.
+#
 # Needs the URL of the spreadsheet, including the "#..." suffix that identifies
 # its table, in git config, and a Quip API token from
 # https://quip-apple.com/dev/token in the keychain:
@@ -74,6 +82,8 @@ import urllib.parse
 import urllib.request
 
 SCRIPT_PATH = os.path.realpath(__file__)
+SAFETY_SCRIPT_PATH = os.path.join(os.path.dirname(SCRIPT_PATH), 'measure-memory-safety-risk')
+SAFETY_CATEGORIES = ['B', 'C', 'D', 'E', 'F', 'G']
 
 SPREADSHEET_CONFIG_KEY = 'swift-tracker.quip-url'
 QUIP_API_URL = 'https://platform.quip-apple.com/1'
@@ -181,8 +191,14 @@ def git(*arguments, **options):
 
 def fingerprint():
     script_hash = git('hash-object', SCRIPT_PATH)
+    safety_script_hash = git('hash-object', SAFETY_SCRIPT_PATH)
     cloc_version = run('cloc', '--version')
-    return f'{script_hash} cloc-{cloc_version}'
+    return f'{script_hash} {safety_script_hash} cloc-{cloc_version}'
+
+
+def safety_headers(branch):
+    headers = [(category, kind, f'{branch.name} {category} {kind}') for category in SAFETY_CATEGORIES for kind in ('lines', 'score')]
+    return headers + [(None, 'score', f'{branch.name} total score')]
 
 
 def configured_spreadsheet():
@@ -314,10 +330,18 @@ class Sheet:
         date_column = column(DATE_HEADER)
         self.columns = {branch.name: (column(branch.commit_header), column(branch.percentage_header)) for branch in BRANCHES}
         self.category_columns = [column(category.header) for category in CATEGORIES]
+        self.safety_columns = {}
+        for branch in BRANCHES:
+            present = [(category, kind, header_texts.index(title)) for category, kind, title in safety_headers(branch) if header_texts.count(title) == 1]
+            missing = [title for _, _, title in safety_headers(branch) if header_texts.count(title) != 1]
+            if present and missing:
+                sys.exit(f'The spreadsheet has some of the {branch.name} memory-safety columns, but not exactly one of each of: {", ".join(missing)}')
+            self.safety_columns[branch.name] = present
+        all_safety_columns = [index for columns in self.safety_columns.values() for _, _, index in columns]
         self.rows = []
         for row in parser.rows[1:]:
             cells = cells_of(row)
-            if len(cells) <= max(date_column, *self.category_columns, *(index for pair in self.columns.values() for index in pair)):
+            if len(cells) <= max(date_column, *self.category_columns, *all_safety_columns, *(index for pair in self.columns.values() for index in pair)):
                 continue
             date_cell = cells[date_column]
             if not date_cell.text:
@@ -333,13 +357,15 @@ class Sheet:
             for pair in self.columns.values():
                 self.writable_section_ids.update(row.cells[index].section_id for index in pair)
             self.writable_section_ids.update(row.cells[index].section_id for index in self.category_columns)
+            self.writable_section_ids.update(row.cells[index].section_id for index in all_safety_columns)
         if None in self.writable_section_ids:
             sys.exit('Some spreadsheet cells have no section ID')
 
     def cells(self, row, branch):
         commit_column, percentage_column = self.columns[branch.name]
         category_cells = [row.cells[index] for index in self.category_columns] if branch.name == CATEGORIES_BRANCH else []
-        return row.cells[commit_column], row.cells[percentage_column], category_cells
+        safety_cells = [(category, kind, row.cells[index]) for category, kind, index in self.safety_columns[branch.name]]
+        return row.cells[commit_column], row.cells[percentage_column], category_cells, safety_cells
 
 
 def check_worktree_is_clean():
@@ -394,6 +420,20 @@ def measure(commit, extensions):
             for path, entry in counts.items() if path not in ('header', 'SUM')}
 
 
+def measure_safety(commit, safety_script):
+    git('checkout', '--quiet', '--detach', commit)
+    with tempfile.TemporaryDirectory() as directory:
+        script_path = os.path.join(directory, 'measure-memory-safety-risk')
+        result_path = os.path.join(directory, 'result.json')
+        with open(script_path, 'w') as file:
+            file.write(safety_script)
+        if subprocess.run([sys.executable, '-I', script_path, '--json', result_path]).returncode:
+            return None
+        with open(result_path) as file:
+            result = json.load(file)
+    return None if result['swift_errors'] else result
+
+
 def in_directories(path, directories):
     return any(path.startswith(directory) if directory.endswith('/') else os.path.dirname(path) == directory for directory in directories)
 
@@ -427,9 +467,9 @@ def main():
             continue
         is_current_week = today < row.date + WEEK
         for branch in BRANCHES:
-            commit_cell, percentage_cell, category_cells = sheet.cells(row, branch)
-            if is_current_week or remeasure_everything or not all(cell.text for cell in [commit_cell, percentage_cell, *category_cells]):
-                jobs.append((row, branch, commit_cell, percentage_cell, category_cells, is_current_week))
+            commit_cell, percentage_cell, category_cells, safety_cells = sheet.cells(row, branch)
+            if is_current_week or remeasure_everything or not all(cell.text for cell in [commit_cell, percentage_cell, *category_cells, *(cell for _, _, cell in safety_cells)]):
+                jobs.append((row, branch, commit_cell, percentage_cell, category_cells, safety_cells, is_current_week))
 
     def write(cell, value):
         if cell.section_id not in sheet.writable_section_ids:
@@ -443,6 +483,9 @@ def main():
     original_checkout = git('symbolic-ref', '--quiet', '--short', 'HEAD', check=False) or git('rev-parse', 'HEAD')
     extensions = counted_extensions()
     measurements = {}
+    safety_measurements = {}
+    with open(SAFETY_SCRIPT_PATH) as file:
+        safety_script = file.read()
 
     def files_at(commit, label):
         if commit not in measurements:
@@ -450,14 +493,25 @@ def main():
             measurements[commit] = measure(commit, extensions)
         return measurements[commit]
 
+    def safety_at(commit, label):
+        if commit not in safety_measurements:
+            print(f'{label}: measuring memory-safety risk at {commit}')
+            safety_measurements[commit] = measure_safety(commit, safety_script)
+            if safety_measurements[commit] is None:
+                print(f'{label}: could not measure memory-safety risk at {commit}; leaving its cells alone')
+        return safety_measurements[commit]
+
     def proportion(files, label, directories=None):
         measurement = total(files, directories)
         result = measurement.swift / (measurement.swift + measurement.c_family)
         print(f'{label}: {measurement.swift} Swift / ({measurement.swift} Swift + {measurement.c_family} C-family) = {result:.4%}')
         return result
 
+    def safety_value(safety, category, kind):
+        return safety['total_score'] if category is None else safety['categories'][category][kind]
+
     try:
-        for row, branch, commit_cell, percentage_cell, category_cells, is_current_week in jobs:
+        for row, branch, commit_cell, percentage_cell, category_cells, safety_cells, is_current_week in jobs:
             if is_current_week:
                 commit = git('rev-parse', tracking_ref(branch))
             elif commit_cell.text:
@@ -478,13 +532,25 @@ def main():
             write(percentage_cell, f'{row_proportion:.2%}')
             for category, category_cell in zip(CATEGORIES, category_cells):
                 write(category_cell, f'{proportion(files, f"{row.date} {category.header}", category.directories):.2%}')
+            if safety_cells:
+                safety = safety_at(commit, f'{row.date} {branch.name}')
+                if safety:
+                    for category, kind, cell in safety_cells:
+                        write(cell, str(safety_value(safety, category, kind)))
 
         for branch in BRANCHES:
-            files = files_at(git('rev-parse', tracking_ref(branch)), f'Now {branch.name}')
+            tip = git('rev-parse', tracking_ref(branch))
+            files = files_at(tip, f'Now {branch.name}')
             proportion(files, f'Now {branch.name}')
             if branch.name == CATEGORIES_BRANCH:
                 for category in CATEGORIES:
                     proportion(files, f'Now {category.header}', category.directories)
+            if sheet.safety_columns[branch.name]:
+                safety = safety_at(tip, f'Now {branch.name}')
+                if safety:
+                    for category in SAFETY_CATEGORIES:
+                        print(f'Now {branch.name} {category}: {safety_value(safety, category, "lines")} lines, score {safety_value(safety, category, "score")}')
+                    print(f'Now {branch.name} total score: {safety["total_score"]}')
     finally:
         git('checkout', '--quiet', original_checkout)
 
