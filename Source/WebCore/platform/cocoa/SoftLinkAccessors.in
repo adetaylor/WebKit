@@ -121,19 +121,42 @@ class AVFoundation AVPlayerItem
 constant AVFoundation AVPlayerItemDidPlayToEndTimeNotification as NSNotification.Name
 function CoreMedia CMTimeRangeGetEnd
 
-# The AVFoundation player's tracks, outputs, layer and resource loader (MediaPlayerPrivateAVFoundation.swift and the
-# player's other Swift files).
+# The AVFoundation player's assets, tracks, outputs, metadata, layer and resource loader
+# (MediaPlayerPrivateAVFoundation.swift and the player's other Swift files).
 class AVFoundation AVAsset
+class AVFoundation AVAssetCache
+class AVFoundation AVDateRangeMetadataGroup
 class AVFoundation AVMediaSelectionGroup
 class AVFoundation AVMediaSelectionOption
+class AVFoundation AVMutableMetadataItem
 class AVFoundation AVPlayerItemLegibleOutput
 class AVFoundation AVPlayerItemMetadataCollector
 class AVFoundation AVPlayerItemMetadataOutput
+class AVFoundation AVPlayerItemVideoOutput
 class AVFoundation AVPlayerLayer
+constant AVFoundation AVMediaTypeAudio as AVMediaType
+constant AVFoundation AVMediaTypeMetadata as AVMediaType
+constant AVFoundation AVMetadataCommonKeyArtwork as AVMetadataKey
+constant AVFoundation AVMetadataKeySpaceHLSDateRange as AVMetadataKeySpace
+constant AVFoundation AVMetadataKeySpaceID3 as AVMetadataKeySpace
+constant AVFoundation AVMetadataKeySpaceISOUserData as AVMetadataKeySpace
+constant AVFoundation AVMetadataKeySpaceQuickTimeMetadata as AVMetadataKeySpace
+constant AVFoundation AVMetadataKeySpaceQuickTimeUserData as AVMetadataKeySpace
+constant AVFoundation AVMetadataKeySpaceiTunes as AVMetadataKeySpace
+constant AVFoundation AVPlayerItemLegibleOutputTextStylingResolutionSourceAndRulesOnly as AVPlayerItemLegibleOutput.TextStylingResolution
+constant AVFoundation AVStreamingKeyDeliveryContentKeyType
 function AudioToolbox AudioFormatGetProperty
 function AudioToolbox AudioFormatGetPropertyInfo
 function CoreMedia CMBlockBufferCopyDataBytes
 function CoreMedia CMBlockBufferGetDataLength
+member AVFoundation AVAsset chapterMetadataGroupsWithTitleLocale:containingItemsWithCommonKeys: func chapterMetadataGroups(withTitleLocale locale: NSLocale, containingItemsWithCommonKeys commonKeys: NSArray?) -> NSArray
+member AVFoundation AVAsset tracksWithMediaCharacteristic: func tracksWithMediaCharacteristic(_ mediaCharacteristic: NSString) -> NSArray
+member AVFoundation AVAsset tracksWithMediaType: func tracksWithMediaType(_ mediaType: NSString) -> NSArray
+member AVFoundation AVDateRangeMetadataGroup items var items: NSArray { get }
+member AVFoundation AVMediaSelectionGroup options var options: NSArray { get }
+member AVFoundation AVMediaSelectionGroup +playableMediaSelectionOptionsFromArray: func playableMediaSelectionOptions(from mediaSelectionOptions: NSArray) -> NSArray
+member AVFoundation AVMediaSelectionGroup +mediaSelectionOptionsFromArray:filteredAndSortedAccordingToPreferredLanguages: func mediaSelectionOptionsForPreferredLanguages(from mediaSelectionOptions: NSArray, filteredAndSortedAccordingToPreferredLanguages preferredLanguages: NSArray) -> NSArray
+member AVFoundation AVMediaSelectionGroup +mediaSelectionOptionsFromArray:withMediaCharacteristics: func mediaSelectionOptionsWithMediaCharacteristics(from mediaSelectionOptions: NSArray, withMediaCharacteristics mediaCharacteristics: NSArray) -> NSArray
 
 # The AVFoundation players' tracks (AVTrackPrivateAVFObjCImpl.swift).
 class AVFoundation AVMetadataItem
@@ -154,6 +177,30 @@ member AVFoundation AVMediaSelectionOption commonMetadata var commonMetadata: NS
 member AVFoundation AVPlayerItemTrack assetTrack var assetTrack: AVAssetTrack? { get }
 member AVFoundation AVMetadataItem +metadataItemsFromArray:withKey:keySpace: func metadataItemsWithKey(from metadataItems: NSArray, withKey key: AnyObject?, keySpace: NSString?) -> NSArray
 member AVFoundation AVMetadataItem +metadataItemsFromArray:filteredAndSortedAccordingToPreferredLanguages: func metadataItemsForPreferredLanguages(from metadataItems: NSArray, filteredAndSortedAccordingToPreferredLanguages preferredLanguages: NSArray) -> NSArray
+
+# The in-band text tracks' kinds and cue attributes (InbandTextTrackPrivateAVF's and InbandTextTrackPrivateAVFObjC's
+# Swift).
+constant AVFoundation AVMediaCharacteristicEasyToRead as AVMediaCharacteristic
+constant AVFoundation AVMediaCharacteristicMachineGenerated as AVMediaCharacteristic
+constant CoreMedia kCMTextMarkupAlignmentType_End
+constant CoreMedia kCMTextMarkupAlignmentType_Middle
+constant CoreMedia kCMTextMarkupAlignmentType_Start
+constant CoreMedia kCMTextMarkupAttribute_Alignment
+constant CoreMedia kCMTextMarkupAttribute_BackgroundColorARGB
+constant CoreMedia kCMTextMarkupAttribute_BaseFontSizePercentageRelativeToVideoHeight
+constant CoreMedia kCMTextMarkupAttribute_BoldStyle
+constant CoreMedia kCMTextMarkupAttribute_CharacterBackgroundColorARGB
+constant CoreMedia kCMTextMarkupAttribute_FontFamilyName
+constant CoreMedia kCMTextMarkupAttribute_ForegroundColorARGB
+constant CoreMedia kCMTextMarkupAttribute_ItalicStyle
+constant CoreMedia kCMTextMarkupAttribute_OrthogonalLinePositionPercentageRelativeToWritingDirection
+constant CoreMedia kCMTextMarkupAttribute_RelativeFontSize
+constant CoreMedia kCMTextMarkupAttribute_TextPositionPercentageRelativeToWritingDirection
+constant CoreMedia kCMTextMarkupAttribute_UnderlineStyle
+constant CoreMedia kCMTextMarkupAttribute_VerticalLayout
+constant CoreMedia kCMTextMarkupAttribute_WritingDirectionSizePercentage
+constant CoreMedia kCMTextVerticalLayout_LeftToRight
+constant CoreMedia kCMTextVerticalLayout_RightToLeft
 
 # The AVFoundation player's asset status (MediaPlayerPrivateAVFoundation.swift).
 class AVFoundation AVAssetTrack

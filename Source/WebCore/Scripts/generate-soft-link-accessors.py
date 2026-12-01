@@ -596,7 +596,11 @@ class ObjCHeaders:
                 self.superclasses[name] = superclass
             instance_members = self.members.setdefault(name, {})
             class_members = self.class_members.setdefault(name, {})
-            body = re.sub(r'\{[^{}]*\}', ';', body, count=1) if body.lstrip().startswith('{') else body
+            # The @interface pattern above consumes an ivar block's '{' when it ends that line.
+            if m.group(0)[:m.start(3) - m.start(0)].rstrip().endswith('{'):
+                body = re.sub(r'^[^{}]*\}', ';', body, count=1)
+            elif body.lstrip().startswith('{'):
+                body = re.sub(r'\{[^{}]*\}', ';', body, count=1)
             body = re.sub(r'^\s*#.*$', '', body, flags=re.M)
             for statement in body.split(';'):
                 statement = ' '.join(statement.split())
