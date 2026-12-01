@@ -497,7 +497,7 @@ NS_ASSUME_NONNULL_END
 
 #else // __has_feature(modules)
 
-// Swift's view: the content key SPI that WebCore's Swift uses.
+// Swift's view: the SPI that WebCore's Swift uses.
 
 #import <wtf/Platform.h>
 
@@ -544,6 +544,45 @@ NS_ASSUME_NONNULL_END
 #endif // USE(APPLE_INTERNAL_SDK)
 
 #endif // HAVE(AVCONTENTKEYSESSION)
+
+#if USE(APPLE_INTERNAL_SDK)
+
+#import <AVFoundation/AVAssetCache_Private.h>
+#import <AVFoundation/AVAsset_Private.h>
+// FIXME: rdar://138773933
+IGNORE_WARNINGS_BEGIN("#warnings")
+#import <AVFoundation/AVPlayerItemOutput_Private.h>
+IGNORE_WARNINGS_END
+
+#else
+
+#import <AVFoundation/AVAsset.h>
+#import <AVFoundation/AVAssetCache.h>
+#import <AVFoundation/AVPlayerItemOutput.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// Nullable here, unlike the declarations above, because callers handle nil and Swift traps on a nil from a nonnull return.
+@interface AVAssetCache ()
++ (nullable AVAssetCache *)assetCacheWithURL:(NSURL *)URL;
+- (nullable NSArray *)allKeys;
+- (nullable NSDate *)lastModifiedDateOfEntryForKey:(NSString *)key;
+- (void)removeEntryForKey:(NSString *)key;
+@property (nonatomic, readonly, copy, nullable) NSURL *URL;
+@end
+
+@interface AVPlayerItemVideoOutput (AVPlayerItemVideoOutputEarliestTime)
+@property (nonatomic, readonly) CMTime earliestAvailablePixelBufferItemTime;
+- (void)requestNotificationOfMediaDataChangeAsSoonAsPossible;
+@end
+
+@interface AVURLAsset (IsPlayableExtendedMIMETypeWithOptions)
++ (BOOL)isPlayableExtendedMIMEType:(NSString *)extendedMIMEType options:(nullable NSDictionary<NSString *, id> *)options;
+@end
+
+NS_ASSUME_NONNULL_END
+
+#endif // USE(APPLE_INTERNAL_SDK)
 
 #endif // !__has_feature(modules)
 
