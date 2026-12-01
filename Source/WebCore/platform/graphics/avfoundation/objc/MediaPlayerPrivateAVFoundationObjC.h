@@ -128,7 +128,7 @@ public:
 private:
     friend class MediaPlayerAVFoundationHost;
 
-    void durationDidChange(const MediaTime&);
+    void durationDidChange(MediaTime);
     void loadedTimeRangesDidChange();
 
 #if ENABLE(ENCRYPTED_MEDIA)
@@ -211,7 +211,7 @@ private:
     double effectiveRate() const final;
     void setPreservesPitch(bool) final;
     void setPitchCorrectionAlgorithm(MediaPlayer::PitchCorrectionAlgorithm) final;
-    void seekToTargetInternal(const SeekTarget&) final;
+    void seekToTargetInternal(SeekTarget) final;
     unsigned long long totalBytes() const final;
     const PlatformTimeRanges& platformBufferedTimeRanges() const final;
     MediaTime platformMinTimeSeekable() const final;

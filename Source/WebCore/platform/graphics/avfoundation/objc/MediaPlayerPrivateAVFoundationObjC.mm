@@ -1435,7 +1435,7 @@ void MediaPlayerPrivateAVFoundationObjC::currentTimeDidChange(const MediaTime& t
         m_currentTimeDidChangeCallback(time.isFinite() ? time : MediaTime::zeroTime());
 }
 
-void MediaPlayerPrivateAVFoundationObjC::seekToTargetInternal(const SeekTarget& target)
+void MediaPlayerPrivateAVFoundationObjC::seekToTargetInternal(SeekTarget target)
 {
     ASSERT(target.time.isFinite());
 
@@ -3281,7 +3281,7 @@ void MediaPlayerPrivateAVFoundationObjC::metadataDidArrive(const RetainPtr<NSArr
 #endif
 }
 
-void MediaPlayerPrivateAVFoundationObjC::durationDidChange(const MediaTime& duration)
+void MediaPlayerPrivateAVFoundationObjC::durationDidChange(MediaTime duration)
 {
     if (m_cachedDuration == duration)
         return;

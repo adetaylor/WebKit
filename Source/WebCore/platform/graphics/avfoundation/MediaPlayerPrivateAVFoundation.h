@@ -276,7 +276,7 @@ protected:
     virtual void platformPlay() = 0;
     virtual void platformPause() = 0;
     virtual bool platformPaused() const { return !rate(); }
-    virtual void seekToTargetInternal(const SeekTarget&) = 0;
+    virtual void seekToTargetInternal(SeekTarget) = 0;
     unsigned long long totalBytes() const override = 0;
     virtual const PlatformTimeRanges& platformBufferedTimeRanges() const = 0;
     virtual MediaTime platformMaxTimeSeekable() const = 0;
