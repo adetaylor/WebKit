@@ -121,6 +121,20 @@ class AVFoundation AVPlayerItem
 constant AVFoundation AVPlayerItemDidPlayToEndTimeNotification as NSNotification.Name
 function CoreMedia CMTimeRangeGetEnd
 
+# The AVFoundation player's tracks, outputs, layer and resource loader (MediaPlayerPrivateAVFoundation.swift and the
+# player's other Swift files).
+class AVFoundation AVAsset
+class AVFoundation AVMediaSelectionGroup
+class AVFoundation AVMediaSelectionOption
+class AVFoundation AVPlayerItemLegibleOutput
+class AVFoundation AVPlayerItemMetadataCollector
+class AVFoundation AVPlayerItemMetadataOutput
+class AVFoundation AVPlayerLayer
+function AudioToolbox AudioFormatGetProperty
+function AudioToolbox AudioFormatGetPropertyInfo
+function CoreMedia CMBlockBufferCopyDataBytes
+function CoreMedia CMBlockBufferGetDataLength
+
 # The AVFoundation players' tracks (AVTrackPrivateAVFObjCImpl.swift).
 class AVFoundation AVMetadataItem
 constant AVFoundation AVMediaCharacteristicContainsOnlyForcedSubtitles as AVMediaCharacteristic
