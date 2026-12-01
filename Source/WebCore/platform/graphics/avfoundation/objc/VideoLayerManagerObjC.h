@@ -30,24 +30,28 @@
 #include <WebCore/NativeImage.h>
 #include <WebCore/PlatformLayer.h>
 #include <WebCore/VideoLayerManager.h>
+#include <wtf/CheckedRef.h>
 #include <wtf/Function.h>
 #include <wtf/LoggerHelper.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 OBJC_CLASS WebVideoContainerLayer;
 
 namespace WebCore {
 
-class VideoLayerManagerObjC final
+class SWIFT_NONSENDABLE VideoLayerManagerObjC final
     : public VideoLayerManager
+    , public CanMakeThreadSafeCheckedPtr<VideoLayerManagerObjC>
 #if !RELEASE_LOG_DISABLED
     , public LoggerHelper
 #endif
 {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(VideoLayerManagerObjC, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(VideoLayerManagerObjC);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(VideoLayerManagerObjC);
 
 public:
 #if !RELEASE_LOG_DISABLED
@@ -95,6 +99,9 @@ private:
     RetainPtr<PlatformLayer> m_textTrackRepresentationLayer;
 
     RetainPtr<PlatformLayer> m_videoLayer;
-};
+} SWIFT_SHARED_REFERENCE(retainVideoLayerManagerObjC, releaseVideoLayerManagerObjC) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }
+
+SWIFT_UNSAFE inline void retainVideoLayerManagerObjC(WebCore::VideoLayerManagerObjC* manager) { manager->incrementCheckedPtrCount(); }
+SWIFT_UNSAFE inline void releaseVideoLayerManagerObjC(WebCore::VideoLayerManagerObjC* manager) { manager->decrementCheckedPtrCount(); }
