@@ -5123,6 +5123,14 @@ else ()
         -warnings-as-errors
         ${WebCore_PLATFORM_SWIFT_CLANG_FLAG_PAIRS}
     )
+    if (WIN32)
+        # With the MSVC STL, std::optional's operator* is a member of a base class, which Swift calls through a thunk it
+        # synthesizes. Cross-module optimization serializes that thunk into WebCore's Swift module, where WebKit's Swift,
+        # which calls the same thunk, cannot deserialize it ("broken by a context change"). With Swift 6.5-dev on
+        # Windows, one public function that dereferences a std::optional<unsigned> is enough. -Xfrontend -disable-cmo
+        # does not do it: the driver's -enable-default-cmo comes after it.
+        webkit_target_add_swift_options(WebCore -disable-cmo)
+    endif ()
     # The scroll physics' Swift is compiled under the conditions of the C++ it replaced: wheel event phases with
     # ENABLE(ASYNC_SCROLLING) or ENABLE(KINETIC_SCROLLING), which PlatformEnableGlib.h and PlatformEnablePlayStation.h
     # turn on with asynchronous scrolling, and GTK's always.
