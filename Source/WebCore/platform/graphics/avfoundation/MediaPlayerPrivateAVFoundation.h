@@ -45,6 +45,15 @@ namespace WebCore {
 class InbandMetadataTextTrackPrivateAVF;
 class InbandTextTrackPrivateAVF;
 
+// FIXME: Goes when Swift can spell a class template specialization (no radar: not yet filed).
+using StringHashSet = HashSet<String>;
+
+// FIXME: Goes when Swift can call MediaTime's operator< (no radar: not yet filed).
+inline bool mediaTimeIsLessThan(MediaTime a, MediaTime b)
+{
+    return a < b;
+}
+
 // Use eager initialization for the WeakPtrFactory since we construct WeakPtrs on another thread.
 // MediaPlayerPrivateAVFoundation.swift implements the readiness state machine: the network and ready states, page and
 // viewport visibility, the seeks' state, the media's characteristics and size, and the step from metadata to playback.
