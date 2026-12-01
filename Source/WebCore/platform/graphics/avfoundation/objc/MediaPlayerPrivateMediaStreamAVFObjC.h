@@ -77,8 +77,9 @@ public:
 
     // MediaPlayer Factory Methods
     static bool isAvailable();
-    static void getSupportedTypes(HashSet<String>& types);
-    NODELETE static MediaPlayer::SupportsType supportsType(const MediaEngineSupportParameters&);
+    // FIXME: Take const references again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    static HashSet<String> supportedTypes();
+    NODELETE static MediaPlayer::SupportsType supportsType(MediaEngineSupportParameters);
 
     MediaPlayer::NetworkState networkState() const override;
     void setNetworkState(MediaPlayer::NetworkState);

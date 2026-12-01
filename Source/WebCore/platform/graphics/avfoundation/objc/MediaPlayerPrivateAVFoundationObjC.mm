@@ -266,7 +266,7 @@ private:
 
     void getSupportedTypes(HashSet<String>& types) const final
     {
-        return MediaPlayerPrivateAVFoundationObjC::getSupportedTypes(types);
+        types = MediaPlayerPrivateAVFoundationObjC::supportedTypes();
     }
 
     MediaPlayer::SupportsType supportsTypeAndCodecs(const MediaEngineSupportParameters& parameters) const final
@@ -336,7 +336,7 @@ static AVAssetCache *ensureAssetCacheExistsForPath(const String& path)
     return assetCacheForPath(path);
 }
 
-HashSet<SecurityOriginData> MediaPlayerPrivateAVFoundationObjC::originsInMediaCache(const String& path)
+HashSet<SecurityOriginData> MediaPlayerPrivateAVFoundationObjC::originsInMediaCache(String path)
 {
     HashSet<SecurityOriginData> origins;
     RetainPtr assetCache = assetCacheForPath(path);
@@ -357,7 +357,7 @@ static WallTime toSystemClockTime(NSDate *date)
     return WallTime::fromRawSeconds(date.timeIntervalSince1970);
 }
 
-void MediaPlayerPrivateAVFoundationObjC::clearMediaCache(const String& path, WallTime modifiedSince)
+void MediaPlayerPrivateAVFoundationObjC::clearMediaCache(String path, WallTime modifiedSince)
 {
     RetainPtr assetCache = assetCacheForPath(path);
     if (!assetCache)
@@ -401,7 +401,7 @@ void MediaPlayerPrivateAVFoundationObjC::clearMediaCache(const String& path, Wal
         [fileManager removeItemAtURL:fileURL error:nil];
 }
 
-void MediaPlayerPrivateAVFoundationObjC::clearMediaCacheForOrigins(const String& path, const HashSet<SecurityOriginData>& origins)
+void MediaPlayerPrivateAVFoundationObjC::clearMediaCacheForOrigins(String path, HashSet<SecurityOriginData> origins)
 {
     RetainPtr assetCache = assetCacheForPath(path);
     if (!assetCache)
@@ -1661,9 +1661,9 @@ void MediaPlayerPrivateAVFoundationObjC::paint(GraphicsContext& context, const F
     paintCurrentFrameInContext(context, rect);
 }
 
-void MediaPlayerPrivateAVFoundationObjC::getSupportedTypes(HashSet<String>& supportedTypes)
+HashSet<String> MediaPlayerPrivateAVFoundationObjC::supportedTypes()
 {
-    supportedTypes = AVAssetMIMETypeCache::singleton().supportedTypes();
+    return AVAssetMIMETypeCache::singleton().supportedTypes();
 }
 
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
@@ -1675,7 +1675,7 @@ static bool keySystemIsSupported(const String& keySystem)
 }
 #endif
 
-MediaPlayer::SupportsType MediaPlayerPrivateAVFoundationObjC::supportsTypeAndCodecs(const MediaEngineSupportParameters& parameters)
+MediaPlayer::SupportsType MediaPlayerPrivateAVFoundationObjC::supportsTypeAndCodecs(MediaEngineSupportParameters parameters)
 {
     if (parameters.platformType != PlatformMediaDecodingType::FileOrHLS)
         return MediaPlayer::SupportsType::IsNotSupported;
@@ -1697,7 +1697,7 @@ MediaPlayer::SupportsType MediaPlayerPrivateAVFoundationObjC::supportsTypeAndCod
     return MediaPlayer::SupportsType::IsSupported;
 }
 
-bool MediaPlayerPrivateAVFoundationObjC::supportsKeySystem(const String& keySystem, const String& mimeType)
+bool MediaPlayerPrivateAVFoundationObjC::supportsKeySystem(String keySystem, String mimeType)
 {
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
     if (!keySystem.isEmpty()) {
