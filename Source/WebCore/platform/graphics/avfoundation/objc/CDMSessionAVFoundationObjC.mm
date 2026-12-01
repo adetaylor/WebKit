@@ -76,10 +76,8 @@ RefPtr<Uint8Array> CDMSessionAVFoundationObjC::generateKeyRequest(const String& 
         return nullptr;
     }
 
-    String keyURI;
-    String keyID;
-    RefPtr<Uint8Array> certificate;
-    if (!MediaPlayerPrivateAVFoundationObjC::extractKeyURIKeyIDAndCertificateFromInitData(initData, keyURI, keyID, certificate)) {
+    auto [succeeded, keyURI, keyID, certificate] = MediaPlayerPrivateAVFoundationObjC::extractKeyURIKeyIDAndCertificateFromInitData(initData);
+    if (!succeeded) {
         ERROR_LOG(LOGIDENTIFIER, "error: could not extract key info");
         errorCode = LegacyCDM::UnknownError;
         return nullptr;

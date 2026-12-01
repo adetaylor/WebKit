@@ -151,7 +151,13 @@ public:
     };
 
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-    static bool extractKeyURIKeyIDAndCertificateFromInitData(Uint8Array* initData, String& keyURI, String& keyID, RefPtr<Uint8Array>& certificate);
+    struct KeyURIKeyIDAndCertificate {
+        bool succeeded { false };
+        String keyURI;
+        String keyID;
+        RefPtr<Uint8Array> certificate;
+    };
+    static KeyURIKeyIDAndCertificate extractKeyURIKeyIDAndCertificateFromInitData(Uint8Array* initData);
 #endif
 
 #if !RELEASE_LOG_DISABLED

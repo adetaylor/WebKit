@@ -542,12 +542,14 @@ void MediaPlayerPrivateAVFoundation::playbackTargetIsWirelessChanged()
 #endif
 
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-bool MediaPlayerPrivateAVFoundation::extractKeyURIKeyIDAndCertificateFromInitData(Uint8Array* initData, String& keyURI, String& keyID, RefPtr<Uint8Array>& certificate)
+auto MediaPlayerPrivateAVFoundation::extractKeyURIKeyIDAndCertificateFromInitData(Uint8Array* initData) -> KeyURIKeyIDAndCertificate
 {
+    KeyURIKeyIDAndCertificate result;
+
     // initData should have the following layout:
     // [4 bytes: keyURI length][N bytes: keyURI][4 bytes: contentID length], [N bytes: contentID], [4 bytes: certificate length][N bytes: certificate]
     if (initData->byteLength() < 4)
-        return false;
+        return result;
 
     RefPtr<ArrayBuffer> initDataBuffer = initData->unsharedBuffer();
 
@@ -559,37 +561,38 @@ bool MediaPlayerPrivateAVFoundation::extractKeyURIKeyIDAndCertificateFromInitDat
     uint32_t keyURILength = initDataView->get<uint32_t>(offset, true, &status);
     offset += 4;
     if (!status || offset + keyURILength > initData->length())
-        return false;
+        return result;
 
     auto keyURIArray = Uint16Array::tryCreate(initDataBuffer.copyRef(), offset, keyURILength);
     if (!keyURIArray)
-        return false;
+        return result;
 
-    keyURI = spanReinterpretCast<const char16_t>(keyURIArray->span().first(keyURILength));
+    result.keyURI = spanReinterpretCast<const char16_t>(keyURIArray->span().first(keyURILength));
     offset += keyURILength;
 
     uint32_t keyIDLength = initDataView->get<uint32_t>(offset, true, &status);
     offset += 4;
     if (!status || offset + keyIDLength > initData->length())
-        return false;
+        return result;
 
     auto keyIDArray = Uint8Array::tryCreate(initDataBuffer.copyRef(), offset, keyIDLength);
     if (!keyIDArray)
-        return false;
+        return result;
 
-    keyID = spanReinterpretCast<const char16_t>(keyIDArray->span().first(keyIDLength));
+    result.keyID = spanReinterpretCast<const char16_t>(keyIDArray->span().first(keyIDLength));
     offset += keyIDLength;
 
     uint32_t certificateLength = initDataView->get<uint32_t>(offset, true, &status);
     offset += 4;
     if (!status || offset + certificateLength > initData->length())
-        return false;
+        return result;
 
-    certificate = Uint8Array::tryCreate(WTF::move(initDataBuffer), offset, certificateLength);
-    if (!certificate)
-        return false;
+    result.certificate = Uint8Array::tryCreate(WTF::move(initDataBuffer), offset, certificateLength);
+    if (!result.certificate)
+        return result;
 
-    return true;
+    result.succeeded = true;
+    return result;
 }
 #endif
 
