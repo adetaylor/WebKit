@@ -1,0 +1,3 @@
+# API notes for CPNGReader (ImageCodecPNG.h, WebCore's own libpng calls). No entries: PNGReader.swift, the
+# platform safety layer, owns every buffer it passes (CLAIMS.md, P1).
+Name: CPNGReader

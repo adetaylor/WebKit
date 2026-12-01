@@ -13,6 +13,8 @@ the claim first.
   initializer (`AVIFDecoder.makeDecoder`, used by `init` and `parse`; `ColorProfile.init(adopting:)`, private and
   `@unsafe`, used by its two factories), stores it `private`, never returns it, and destroys it once in `deinit`.
   Holds because the handle is never named outside its type, and `~Copyable` runs `deinit` exactly once.
+  `JPEGReader` and `PNGReader` are final classes instead (their decoders hold them as optionals): each handle is made
+  once in `init`, stored `private`, never returned, and destroyed once in `deinit`, which a class runs once.
 - **O2. Destroy before free.** Each `deinit` destroys the handle before the stored inputs and buffers it reads are
   released: the `deinit` body runs before stored properties are destroyed, and the buffers the layer allocates are
   freed after the handle's destroy call in the same body.
@@ -39,7 +41,8 @@ the claim first.
   an owner stores and never mutates has one element address for as long as the owner lives: the owner's reference
   keeps the storage alive, and any other holder's mutation copies it first, since the storage is not uniquely
   referenced. So a pointer from `withUnsafeBufferPointer` on it stays valid after the closure, until the owner is
-  destroyed or replaces the array (only `AVIFDecoder.parse`, after destroying the handle).
+  destroyed or replaces the array (only `AVIFDecoder.parse`, after destroying any handle that was given the old
+  array).
 - **A2. The row closure.** `withoutActuallyEscaping` traps if the closure is still referenced when its body
   returns; `RowSink.row` is cleared by `defer` before then, so the closure is never called after `processInput`.
 - **A3. The callback's context.** `RowSink` is a class instance the `JXLDecoder` holds in a `let` for its whole
@@ -52,6 +55,21 @@ the claim first.
   `avail_out` bytes. The layer sets them for one call and clears them before returning.
 - **Z2.** `inflateInit2_` stores a pointer to the `z_stream` in its state and checks it on each call, so the
   stream must not move: it is a heap allocation, freed in `deinit` after `inflateEnd`.
+
+## libjpeg and libpng (ImageCodecJPEG.c, ImageCodecPNG.c)
+
+- **G1.** Each `wkJPEGReader` call that reads input points libjpeg's source at the bytes it is given and clears the
+  source before it returns (`beginCall`, `endCall`, `fail`), so libjpeg keeps no pointer into them between calls; a
+  later call is given the same bytes or more (A1 is not needed). `wkJPEGReaderReadScanline` checks that the row holds 4
+  bytes for each of `output_width` pixels before libjpeg writes it, and `wkJPEGReaderMarkerData` copies a marker only
+  into a buffer it fits.
+- **P1.** `wkPNGReaderProcess` gives libpng the bytes during `png_process_data` only (libpng copies what it keeps
+  into its own save buffer). The row and chunk pointers a callback passes are libpng's own buffers, valid for the
+  callback: `EventSink.deliver` makes its span for the handler's call only, and the handler's span cannot escape it.
+  The getters copy into buffers they are given the sizes of.
+- **P2. No longjmp through Swift.** libjpeg's and libpng's error functions longjmp to a setjmp in the C function
+  Swift called. Swift code runs inside such a call only as libpng's event handler, which calls no libpng function:
+  what it asks for (pause, fail, gamma) the C callback does after it returns. So the longjmp crosses only C frames.
 
 ## libwebp
 
@@ -75,12 +93,17 @@ the claim first.
 - **W6.** `WebPDemuxPartial`'s state out-parameter is one of `WebPDemuxState`'s four values (demux.h). The layer
   does not rely on it: `WebPDemuxer.State.init` maps every value but the three it names, one the enum does not name
   included, to `parseError`, the state the C++'s only test (`!= WEBP_DEMUX_DONE`) treats as "not complete".
+- **W7.** `WebPDemuxGetFrame` reports the frame's width and height, which size the decoder's buffer and stride (W3).
+  The layer does not rely on them being non-negative: `WebPIncrementalDecoder.init` checks both at entry and gives nil
+  for a negative one (a negative width and height would make a positive size with a negative stride, which libwebp
+  writes backwards from). Zero is accepted: the demuxer reports a partial frame as 0x0 until its header arrives.
 
 ## libavif
 
 - **V1.** `avifDecoderSetIOMemory` keeps the pointer and reads through it (and keeps pointers into it, as a
   persistent memory IO) until the IO is replaced or the decoder destroyed. The layer never replaces the IO on a
-  live handle: `parse` destroys the handle, makes a new one, and then replaces the held array.
+  live handle: the first `parse` uses the handle `init` made (which has no IO and takes the first
+  bytes), and every later `parse` destroys the old handle before it replaces the held array.
 - **V2.** `avifImageYUVToRGB` writes `rowBytes` bytes a row for the image's `height` rows at `pixels`, and no more.
   The layer sets `rowBytes = width * 4` from the image's own width and checks `rowBytes * height` against the span,
   whose elements are `UInt8` or `UInt32` (O4).
