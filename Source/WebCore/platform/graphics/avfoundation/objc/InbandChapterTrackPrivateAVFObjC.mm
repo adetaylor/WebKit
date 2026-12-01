@@ -44,16 +44,17 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(InbandChapterTrackPrivateAVFObjC);
 
-InbandChapterTrackPrivateAVFObjC::InbandChapterTrackPrivateAVFObjC(RetainPtr<NSLocale> locale, TrackID trackID)
+InbandChapterTrackPrivateAVFObjC::InbandChapterTrackPrivateAVFObjC(NSLocale *locale, TrackID trackID)
     : InbandTextTrackPrivate(CueFormat::WebVTT)
-    , m_locale(WTF::move(locale))
+    , m_locale(locale)
     , m_id(trackID)
 {
     setMode(Mode::Hidden);
 }
 
-void InbandChapterTrackPrivateAVFObjC::processChapters(RetainPtr<NSArray<AVTimedMetadataGroup *>> chapters)
+void InbandChapterTrackPrivateAVFObjC::processChapters(NSArray<AVTimedMetadataGroup *> *chapterGroups)
 {
+    RetainPtr chapters { chapterGroups };
     if (!hasClients())
         return;
 
