@@ -40,9 +40,9 @@ namespace WebCore {
 class InbandChapterTrackPrivateAVFObjC : public InbandTextTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED(InbandChapterTrackPrivateAVFObjC);
 public:
-    static Ref<InbandChapterTrackPrivateAVFObjC> create(RetainPtr<NSLocale> locale, TrackID trackID)
+    static Ref<InbandChapterTrackPrivateAVFObjC> create(NSLocale *locale, TrackID trackID)
     {
-        return adoptRef(*new InbandChapterTrackPrivateAVFObjC(WTF::move(locale), trackID));
+        return adoptRef(*new InbandChapterTrackPrivateAVFObjC(locale, trackID));
     }
 
     virtual ~InbandChapterTrackPrivateAVFObjC() = default;
@@ -54,10 +54,10 @@ public:
     int trackIndex() const final { return m_index; }
     void setTextTrackIndex(int index) { m_index = index; }
 
-    void processChapters(RetainPtr<NSArray<AVTimedMetadataGroup *>>);
+    void processChapters(NSArray<AVTimedMetadataGroup *> *);
 
 private:
-    InbandChapterTrackPrivateAVFObjC(RetainPtr<NSLocale>, TrackID);
+    InbandChapterTrackPrivateAVFObjC(NSLocale *, TrackID);
 
     String inBandMetadataTrackDispatchType() const final { return "com.apple.chapters"_s; }
     ASCIILiteral logClassName() const final { return "InbandChapterTrackPrivateAVFObjC"_s; }
