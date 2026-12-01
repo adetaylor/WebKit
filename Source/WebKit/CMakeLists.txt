@@ -949,8 +949,9 @@ if (NOT USE_FRAMEWORK_BUNDLES)
     list(APPEND WebKit_SWIFT_CLANG_INCLUDE_DIRS ${WebCore_Private_SWIFT_MODULEMAP_DIR})
     # WebCore's map names its headers in the source tree, and they include their neighbours by bare name
     # ("ReferrerPolicy.h", "BoxLayoutShape.h", not all of them exported), which WebCore's own include directories
-    # resolve: WebKit's Swift compile (only) searches them after its own, as WebCore's Swift compile does. Not on
-    # Windows, whose 32K command line WebCore's include directories would overflow on top of WebKit's.
+    # resolve: WebKit's Swift compile (only) searches them after its own, as WebCore's Swift compile does. On Windows,
+    # whose 32K command line WebCore's include directories would overflow on top of WebKit's, they go at the end of
+    # the importer's response file below instead.
     if (NOT WIN32)
         target_include_directories(WebKit PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:$<TARGET_PROPERTY:WebCore,INCLUDE_DIRECTORIES>>")
     endif ()
@@ -992,6 +993,12 @@ if (NOT APPLE)
         # In a response file, one pair a line: with the importer's include directories on the command line, WebKit's Swift
         # compile command is over CreateProcess's 32,767 characters on the Win port.
         string(REPLACE ";" "\n" _webkit_swift_clang_flags "${WebKit_SWIFT_CLANG_FLAG_PAIRS}")
+        set(_webkit_swift_webcore_include_dirs "$<TARGET_PROPERTY:WebCore,INCLUDE_DIRECTORIES>")
+        if (NOT USE_FRAMEWORK_BUNDLES)
+            # Quoted: one of them can be in the Swift toolchain's install directory, under "Program Files".
+            string(APPEND _webkit_swift_clang_flags
+                "$<$<BOOL:${_webkit_swift_webcore_include_dirs}>:\n-Xcc \"-I$<JOIN:${_webkit_swift_webcore_include_dirs},\"\n-Xcc \"-I>\">")
+        endif ()
         file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/WebKit/SwiftModules/clang-flags.rsp" CONTENT "${_webkit_swift_clang_flags}\n")
         webkit_target_add_swift_options(WebKit "@${CMAKE_BINARY_DIR}/WebKit/SwiftModules/clang-flags.rsp")
     else ()
