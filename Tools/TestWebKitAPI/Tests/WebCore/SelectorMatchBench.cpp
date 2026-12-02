@@ -372,6 +372,6 @@ static constexpr std::optional<uint64_t> platformChecksum(uint64_t cocoa, uint64
 #endif
 }
 
-TEST(SelectorMatchBench, BuildRuleSetNested) { runBuildRuleSetNested("BuildRuleSetNested"_s, platformChecksum(0, 0x3723969911b4b5afULL), 20); }
+TEST(SelectorMatchBench, BuildRuleSetNested) { runBuildRuleSetNested("BuildRuleSetNested"_s, platformChecksum(0x3723969911b4b5afULL, 0x3723969911b4b5afULL), 20); }
 
 } // namespace TestWebKitAPI

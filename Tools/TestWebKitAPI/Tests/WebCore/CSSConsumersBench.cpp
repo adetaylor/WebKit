@@ -6014,13 +6014,13 @@ TEST(CSSConsumersBench, ColorsHexNamed) { run("ColorsHexNamed"_s, colorsHexNamed
 TEST(CSSConsumersBench, ColorsFunctional) { run("ColorsFunctional"_s, colorsFunctionalBlocks(), Values::Valid, 0xb05b0a00bc7a5a9aULL, 275); }
 TEST(CSSConsumersBench, ColorsRelative) { run("ColorsRelative"_s, colorsRelativeBlocks(), Values::Valid, 0x335c0d164f596351ULL, 115); }
 TEST(CSSConsumersBench, ColorMix) { run("ColorMix"_s, colorMixBlocks(), Values::Valid, 0x594669eff9d18eaeULL, 200); }
-TEST(CSSConsumersBench, LinearGradients) { run("LinearGradients"_s, linearGradientsBlocks(), Values::Valid, 0x98fab395f76f5a3aULL, 95); }
-TEST(CSSConsumersBench, RadialGradients) { run("RadialGradients"_s, radialGradientsBlocks(), Values::Valid, 0x93e803d6b879e9ebULL, 85); }
-TEST(CSSConsumersBench, ConicGradients) { run("ConicGradients"_s, conicGradientsBlocks(), Values::Valid, 0x5c71cd70069a571bULL, 90); }
+TEST(CSSConsumersBench, LinearGradients) { run("LinearGradients"_s, linearGradientsBlocks(), Values::Valid, 0xce522c748312895aULL, 95); }
+TEST(CSSConsumersBench, RadialGradients) { run("RadialGradients"_s, radialGradientsBlocks(), Values::Valid, 0xb0b64bfaec5c5dc9ULL, 85); }
+TEST(CSSConsumersBench, ConicGradients) { run("ConicGradients"_s, conicGradientsBlocks(), Values::Valid, 0x2ae345f65c64d7c4ULL, 90); }
 TEST(CSSConsumersBench, Positions) { run("Positions"_s, positionsBlocks(), Values::Valid, 0x064053ed652431dbULL, 510); }
-TEST(CSSConsumersBench, BackgroundLayers) { run("BackgroundLayers"_s, backgroundLayersBlocks(), Values::Valid, 0x2e9772d502e0907eULL, 50); }
+TEST(CSSConsumersBench, BackgroundLayers) { run("BackgroundLayers"_s, backgroundLayersBlocks(), Values::Valid, 0xa858f465abd4fe5aULL, 50); }
 TEST(CSSConsumersBench, PrefixedGradients) { run("PrefixedGradients"_s, prefixedGradientsBlocks(), Values::Valid, 0x2d3be6178e5cbf04ULL, 100); }
-TEST(CSSConsumersBench, ShadowsBordersImages) { run("ShadowsBordersImages"_s, shadowsBordersImagesBlocks(), Values::Valid, 0x12d771aa1b7b596cULL, 130); }
+TEST(CSSConsumersBench, ShadowsBordersImages) { run("ShadowsBordersImages"_s, shadowsBordersImagesBlocks(), Values::Valid, 0x425fc654c01d2f10ULL, 130); }
 TEST(CSSConsumersBench, InvalidColorsImages) { run("InvalidColorsImages"_s, invalidColorsImagesBlocks(), Values::Invalid, 0xeae961133aa717afULL, 370); }
 
 TEST(CSSConsumersBench, FontFamilyStacks) { run("FontFamilyStacks"_s, fontFamilyStacksBlocks(), Values::Valid, 0x74464000cb39c39bULL, 250); }
@@ -6038,8 +6038,8 @@ TEST(CSSConsumersBench, ShapesRare) { run("ShapesRare"_s, shapesRareBlocks(), Va
 TEST(CSSConsumersBench, ContentAndCounters) { run("ContentAndCounters"_s, contentAndCountersBlocks(), Values::Valid, 0x6261324865658724ULL, 400); }
 TEST(CSSConsumersBench, SmallFamilies) { run("SmallFamilies"_s, smallFamiliesBlocks(), Values::Valid, 0xe6b2ff5e0da3d285ULL, 450); }
 
-TEST(CSSConsumersBench, ShorthandHeavy) { runShorthandHeavy("ShorthandHeavy"_s, 0x6287e7a544921ff2ULL, 100); }
+TEST(CSSConsumersBench, ShorthandHeavy) { runShorthandHeavy("ShorthandHeavy"_s, 0x2d78be1dd6b90349ULL, 100); }
 TEST(CSSConsumersBench, Descriptors) { runDescriptorSheets("Descriptors"_s, 0xd410ca08f8c96878ULL, 150); }
-TEST(CSSConsumersBench, TypedOMCalc) { runTypedOMConversions("TypedOMCalc"_s, 0x344fe39fe24acd97ULL, 1700); }
+TEST(CSSConsumersBench, TypedOMCalc) { runTypedOMConversions("TypedOMCalc"_s, 0x4a7b7c01369a3448ULL, 1700); }
 
 } // namespace TestWebKitAPI

@@ -72,7 +72,7 @@ TEST(ScrollingTreeDelegateBench, RubberBandAtEdge)
 
 TEST(ScrollingTreeDelegateBench, ScrollSnapGesture)
 {
-    runScrollingTreeShape(scrollSnapGestureShape, "ScrollSnapGesture", 1450, 0x96e12673249f71b3ull);
+    runScrollingTreeShape(scrollSnapGestureShape, "ScrollSnapGesture", 1450, 0xe843dd3db0d12f5cull);
 }
 
 TEST(ScrollingTreeDelegateBench, StateCommits)

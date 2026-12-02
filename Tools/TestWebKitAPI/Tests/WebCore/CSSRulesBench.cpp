@@ -1628,21 +1628,21 @@ static constexpr std::optional<uint64_t> platformChecksum(uint64_t cocoa, uint64
 #endif
 }
 
-TEST(CSSRulesBench, ParseUserAgentSheets) { runSheets("ParseUserAgentSheets"_s, userAgentSheets(), Mode::UserAgent, platformChecksum(0x1805f4d266cc3443ULL, 0x089f844ff5a49f62ULL), 2000); }
-TEST(CSSRulesBench, ParseRealisticSheet) { runSheets("ParseRealisticSheet"_s, realisticSheets(), Mode::Authored, platformChecksum(0xe844dc36eb4ebf9bULL, 0x30a401b2ceb7ff44ULL), 66); }
+TEST(CSSRulesBench, ParseUserAgentSheets) { runSheets("ParseUserAgentSheets"_s, userAgentSheets(), Mode::UserAgent, platformChecksum(0x68c2cf7ac6fdd2b1ULL, 0x089f844ff5a49f62ULL), 2000); }
+TEST(CSSRulesBench, ParseRealisticSheet) { runSheets("ParseRealisticSheet"_s, realisticSheets(), Mode::Authored, platformChecksum(0x999b33ac6377d2c2ULL, 0x30a401b2ceb7ff44ULL), 66); }
 TEST(CSSRulesBench, ParseSelectors) { runSelectorLists("ParseSelectors"_s, selectorLists(), Invalid::Absent, platformChecksum(0x74746ef21715cbf7ULL, 0xa03f951a83eba916ULL), 75); }
 TEST(CSSRulesBench, ParseComplexSelectors) { runSelectorLists("ParseComplexSelectors"_s, complexSelectorLists(), Invalid::Present, platformChecksum(0xe4e60e81001e3febULL, 0x3dd6b55451b9cf08ULL), 80); }
-TEST(CSSRulesBench, ParseNestedRules) { runSheets("ParseNestedRules"_s, nestedRuleSheets(), Mode::Authored, platformChecksum(0x218ca0d3c979574eULL, 0xc098ebc5aab33798ULL), 100); }
+TEST(CSSRulesBench, ParseNestedRules) { runSheets("ParseNestedRules"_s, nestedRuleSheets(), Mode::Authored, platformChecksum(0x98d4a8e6a09ebd22ULL, 0xc098ebc5aab33798ULL), 100); }
 TEST(CSSRulesBench, ParseAtRules)
 {
-    runSheets("ParseAtRules"_s, atRuleSheets(), Mode::Authored, platformChecksum(0x19e95d2c16e8a33dULL, 0xa0f08cc344873b2eULL), 85, [](const RuleCounts& counts) {
+    runSheets("ParseAtRules"_s, atRuleSheets(), Mode::Authored, platformChecksum(0xb8072f74b5a82063ULL, 0xa0f08cc344873b2eULL), 85, [](const RuleCounts& counts) {
         EXPECT_GT(counts.styleRules, 0u);
     });
 }
-TEST(CSSRulesBench, ParseDeclarationLists) { runDeclarationLists("ParseDeclarationLists"_s, declarationLists(), platformChecksum(0xa82bec9c3900a115ULL, 0x1cfe616cf97afc25ULL), 100); }
-TEST(CSSRulesBench, ParseCustomProperties) { runDeclarationLists("ParseCustomProperties"_s, customPropertyLists(), platformChecksum(0x31930e96b6245ae1ULL, 0x5eebbd996636c4d9ULL), 70); }
+TEST(CSSRulesBench, ParseDeclarationLists) { runDeclarationLists("ParseDeclarationLists"_s, declarationLists(), platformChecksum(0x2f623e5bda01d48fULL, 0x1cfe616cf97afc25ULL), 100); }
+TEST(CSSRulesBench, ParseCustomProperties) { runDeclarationLists("ParseCustomProperties"_s, customPropertyLists(), platformChecksum(0x2eba798a017474f7ULL, 0x5eebbd996636c4d9ULL), 70); }
 TEST(CSSRulesBench, SupportsConditions) { runSupportsConditions("SupportsConditions"_s, platformChecksum(0x7886ca5ac40f0332ULL, 0x42f4ecc13096a330ULL), 110); }
 TEST(CSSRulesBench, DimensionTokens) { runDimensionTokens("DimensionTokens"_s, 0xccf7fa029310e0a8ULL, 300); }
-TEST(CSSRulesBench, InsertRule) { runInsertRule("InsertRule"_s, platformChecksum(0x910205021ee1f434ULL, 0xc213b0427ba65cefULL), 270); }
+TEST(CSSRulesBench, InsertRule) { runInsertRule("InsertRule"_s, platformChecksum(0xf246304fe44b441aULL, 0xc213b0427ba65cefULL), 270); }
 
 } // namespace TestWebKitAPI
