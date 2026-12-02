@@ -100,6 +100,6 @@ private:
     explicit MediaPlayerAVFoundationHost(MediaPlayerPrivateAVFoundationObjC&);
 
     ThreadSafeWeakPtr<MediaPlayerPrivateAVFoundationObjC> m_player;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateAVFoundation.swift");
 
 } // namespace WebCore

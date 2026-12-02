@@ -29,6 +29,7 @@
 
 #include "InbandTextTrackPrivateAVF.h"
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 OBJC_CLASS AVAsset;
@@ -38,7 +39,7 @@ OBJC_CLASS AVMediaSelectionOption;
 
 namespace WebCore {
 
-class InbandTextTrackPrivateAVFObjC final : public InbandTextTrackPrivateAVF {
+class SWIFT_PRIVATE_FILEID("WebCore/InbandTextTrackPrivateAVFObjC.swift") InbandTextTrackPrivateAVFObjC final : public InbandTextTrackPrivateAVF {
     WTF_MAKE_TZONE_ALLOCATED(InbandTextTrackPrivateAVFObjC);
 public:
     static Ref<InbandTextTrackPrivateAVFObjC> create(AVMediaSelectionGroup *group, AVMediaSelectionOption *selection, TrackID trackID, InbandTextTrackPrivate::CueFormat format, ModeChangedCallback&& callback)
