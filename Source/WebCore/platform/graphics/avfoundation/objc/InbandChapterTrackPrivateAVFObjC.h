@@ -29,6 +29,7 @@
 
 #include "InbandTextTrackPrivate.h"
 #include <wtf/HashSet.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 
@@ -37,7 +38,7 @@ OBJC_CLASS NSLocale;
 
 namespace WebCore {
 
-class InbandChapterTrackPrivateAVFObjC : public InbandTextTrackPrivate {
+class SWIFT_PRIVATE_FILEID("WebCore/InbandChapterTrackPrivateAVFObjC.swift") InbandChapterTrackPrivateAVFObjC : public InbandTextTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED(InbandChapterTrackPrivateAVFObjC);
 public:
     static Ref<InbandChapterTrackPrivateAVFObjC> create(NSLocale *locale, TrackID trackID)
