@@ -355,6 +355,7 @@ set(WebKit_SWIFT_INCLUDE_DIRECTORIES
 # of image buffer drawing does with the CG renderer that its context lends it. WebKit's generated header then includes
 # Shared/WebCoreSwiftForWebKit.h, which has what it needs of WebCore's.
 webkit_target_add_swift_options(WebKit "-Xfrontend -clang-header-expose-module -Xfrontend WebCore=WebCoreSwiftForWebKit.h")
+webkit_target_add_swift_options(WebKit "-Xcc -DHAVE_CORE_PREDICTION=1")
 
 # WebKit's Swift files name CoreVideo's pixel buffer type, which WebCore's headers also forward-declare.
 WEBKIT_SWIFT_WHOLE_MODULE_IN_EVERY_CONFIGURATION(WebKit)

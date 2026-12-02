@@ -462,6 +462,8 @@ private:
 
 #if HAVE(CORE_PREDICTION)
     ResourceLoadStatisticsClassifierCocoa m_resourceLoadStatisticsClassifier;
+#elif PLATFORM(COCOA)
+#error "HAVE(CORE_PREDICTION) must be defined for every compiler that reads this header, Swift's importer included"
 #else
     ResourceLoadStatisticsClassifier m_resourceLoadStatisticsClassifier;
 #endif
