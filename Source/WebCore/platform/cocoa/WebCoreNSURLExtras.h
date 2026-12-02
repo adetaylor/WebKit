@@ -26,6 +26,10 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#pragma once
+
+#import <WebCore/PlatformExportMacros.h>
+
 @class NSURL;
 
 namespace WebCore {
