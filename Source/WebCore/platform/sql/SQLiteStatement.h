@@ -90,6 +90,7 @@ public:
     
 private:
     friend class SQLiteDatabase;
+    friend class SQLiteConnection;
     SQLiteStatement(SQLiteDatabase&, sqlite3_stmt*);
 
     // Returns true if the prepared statement has been stepped at least once using step() but has neither run to completion (returned SQLITE_DONE from step()) nor been reset().

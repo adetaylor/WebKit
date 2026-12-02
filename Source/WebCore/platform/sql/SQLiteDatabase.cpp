@@ -30,10 +30,12 @@
 #include "DatabaseAuthorizer.h"
 #include "Logging.h"
 #include "MemoryRelease.h"
+#include "SQLiteConnection.h"
 #include "SQLiteDatabaseTracker.h"
 #include "SQLiteExtras.h"
 #include "SQLiteFileSystem.h"
 #include "SQLiteStatement.h"
+#include <atomic>
 #include <bmalloc/BPlatform.h>
 #include <mutex>
 #include <sqlite3.h>
@@ -59,8 +61,13 @@ static void unauthorizedSQLFunction(sqlite3_context *context, int, sqlite3_value
     sqliteResultError(context, makeUTF8CString(makeString("Function "_s, unsafeSpan(functionName), " is unauthorized"_s)));
 }
 
+static constinit std::atomic<bool> sqliteIsInitialized { false };
+
 static void initializeSQLiteIfNecessary()
 {
+    if (sqliteIsInitialized.load(std::memory_order_acquire))
+        return;
+
     static std::once_flag flag;
     std::call_once(flag, [] {
         // It should be safe to call this outside of std::call_once, since it is documented to be
@@ -94,7 +101,16 @@ static void initializeSQLiteIfNecessary()
 #endif
             CRASH();
         }
+        sqliteIsInitialized.store(true, std::memory_order_release);
     });
+}
+
+int SQLiteConnection::initializeSQLiteOnCurrentThread()
+{
+    int result = sqlite3_initialize();
+    if (result == SQLITE_OK)
+        sqliteIsInitialized.store(true, std::memory_order_release);
+    return result;
 }
 
 void SQLiteDatabase::useFastMalloc()
@@ -143,6 +159,9 @@ bool SQLiteDatabase::open(const String& filename, OpenMode openMode, OptionSet<O
 
     {
         int flags = SQLITE_OPEN_AUTOPROXY;
+#if PLATFORM(IOS_FAMILY)
+        flags |= m_additionalOpenFlags;
+#endif
         switch (openMode) {
         case OpenMode::ReadOnly:
             flags |= SQLITE_OPEN_READONLY;

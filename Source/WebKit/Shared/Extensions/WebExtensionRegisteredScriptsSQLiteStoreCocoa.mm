@@ -31,9 +31,9 @@
 #import "WebExtensionRegisteredScriptsSQLiteStore.h"
 
 #import "CocoaHelpers.h"
-#import "WKNSData.h"
-#import "WebExtensionSQLiteHelpers.h"
+#import "Logging.h"
 #import <wtf/JSONValues.h>
+#import <wtf/cocoa/SpanCocoa.h>
 
 #if ENABLE(WK_WEB_EXTENSIONS)
 
@@ -51,31 +51,24 @@ void WebExtensionRegisteredScriptsSQLiteStore::migrateData()
 
     ASSERT(errorMessage.isEmpty());
 
-    if (RefPtr rows = SQLiteDatabaseFetch(*database(), "SELECT * FROM registered_scripts"_s)) {
-        RefPtr row = rows->next();
-        while (row != nullptr) {
-            NSError *error;
-            String scriptID = row->getString(0);
-            ASSERT(!scriptID.isEmpty());
+    for (auto& row : legacyScriptRows()) {
+        NSError *error;
+        String scriptID = row.key;
+        ASSERT(!scriptID.isEmpty());
 
-            NSDictionary<NSString *, id> *script = [NSKeyedUnarchiver unarchivedObjectOfClasses:allowedClasses fromData:wrapper(row->getData(1)).get() error:&error];
+        NSDictionary<NSString *, id> *script = [NSKeyedUnarchiver unarchivedObjectOfClasses:allowedClasses fromData:row.script.isEmpty() ? nil : toNSData(row.script.span()).get() error:&error];
 
-            if (error) {
-                RELEASE_LOG_ERROR(Extensions, "Failed to deserialize registered content scripts for extension %s", makeUTF8CString(uniqueIdentifier()));
-                row = rows->next();
-                continue;
-            }
-
-            // Convert the NSDictionary to a JSON Object, which can be used to update the database to a new format
-            // All original data should be a String, Number, Array, or Dictionary, and those are all
-            // serializable to JSON
-            String jsonString = encodeJSONString(script);
-            DatabaseResult result = SQLiteDatabaseExecute(*database(), "UPDATE registered_scripts SET script = ? WHERE key = ?"_s, jsonString, scriptID);
-            if (result != SQLITE_DONE)
-                RELEASE_LOG_ERROR(Extensions, "Failed to update registered content script for extension %s.", makeUTF8CString(uniqueIdentifier()));
-
-            row = rows->next();
+        if (error) {
+            RELEASE_LOG_ERROR(Extensions, "Failed to deserialize registered content scripts for extension %s", makeUTF8CString(uniqueIdentifier()));
+            continue;
         }
+
+        // Convert the NSDictionary to a JSON Object, which can be used to update the database to a new format
+        // All original data should be a String, Number, Array, or Dictionary, and those are all
+        // serializable to JSON
+        String jsonString = encodeJSONString(script);
+        if (!updateScriptRow(scriptID, jsonString))
+            RELEASE_LOG_ERROR(Extensions, "Failed to update registered content script for extension %s.", makeUTF8CString(uniqueIdentifier()));
     }
 }
 

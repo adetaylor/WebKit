@@ -26,18 +26,34 @@
 #pragma once
 
 #include "StorageAreaBase.h"
+#include <WebCore/SQLiteConnection.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
-
-namespace WebCore {
-class SQLiteDatabase;
-class SQLiteStatement;
-class SQLiteStatementAutoResetScope;
-class SQLiteTransaction;
-}
+#include <wtf/Vector.h>
+#include <wtf/WorkQueue.h>
 
 namespace WebKit {
 
-class SQLiteStorageArea final : public StorageAreaBase, public RefCounted<SQLiteStorageArea> {
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; these aliases go when it can.
+using SQLiteStorageAreaItems = HashMap<String, String>;
+using SQLiteStorageAreaError = std::optional<StorageError>;
+
+// What writeItem() and deleteItem() return: the item's old value, or the error.
+// FIXME: (rdar://192728798) A plain struct, because a 16-byte std::expected returned from @cxx @implementation does not
+// write its engaged flag; this becomes std::expected<String, StorageError> when it does.
+struct SQLiteStorageAreaItemChange {
+    String oldValue;
+    SQLiteStorageAreaError error;
+};
+
+// A value over 1 KB keeps only its size; its string is null.
+struct SQLiteStorageAreaCachedValue {
+    String string;
+    unsigned size { 0 };
+    unsigned keySize { 0 };
+};
+
+class SWIFT_PRIVATE_FILEID("WebKit/SQLiteStorageArea.swift") SQLiteStorageArea final : public StorageAreaBase, public RefCounted<SQLiteStorageArea> {
     WTF_MAKE_TZONE_ALLOCATED(SQLiteStorageArea);
 public:
     static Ref<SQLiteStorageArea> create(unsigned quota, const WebCore::ClientOrigin&, const String& path, Ref<WorkQueue>&&);
@@ -48,52 +64,66 @@ public:
     void commitTransactionIfNecessary();
     void clear() final;
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
 private:
+    struct Cache {
+        HashMap<String, SQLiteStorageAreaCachedValue> values;
+        unsigned size { 0 };
+    };
+
     SQLiteStorageArea(unsigned quota, const WebCore::ClientOrigin&, const String& path, Ref<WorkQueue>&&);
 
     // StorageAreaBase
     Type type() const final { return StorageAreaBase::Type::SQLite; };
     StorageType storageType() const final { return StorageAreaBase::StorageType::Local; };
     bool isEmpty() final;
-    HashMap<String, String> allItems() final;
+    SQLiteStorageAreaItems allItems() final;
     std::expected<void, StorageError> setItem(std::optional<IPC::Connection::UniqueID>, std::optional<StorageAreaImplIdentifier>, String&& key, String&& value, const String& urlString) final;
     std::expected<void, StorageError> removeItem(IPC::Connection::UniqueID, StorageAreaImplIdentifier, const String& key, const String& urlString) final;
     std::expected<void, StorageError> clear(IPC::Connection::UniqueID, StorageAreaImplIdentifier, const String& urlString) final;
 
-    bool createTableIfNecessary();
-    enum class ShouldCreateIfNotExists : bool { No, Yes };
-    bool prepareDatabase(ShouldCreateIfNotExists);
-    void startTransactionIfNecessary();
+    // FIXME: (rdar://186220315) Swift does not see the members inherited from StorageAreaBase, so setItem, removeItem and
+    // clear call these Swift halves. They take String&& or const String&, which @cxx @implementation cannot take over, so
+    // they stay C++ even when Swift does see the members.
+    SQLiteStorageAreaItemChange writeItem(String key, String value);
+    SQLiteStorageAreaItemChange deleteItem(String key);
+    SQLiteStorageAreaError deleteAllItems();
+    void updateCacheIfNeeded(String key, String value);
+    void scheduleTransactionCommit();
 
-    enum class StatementType : uint8_t {
-        CountItems,
-        DeleteItem,
-        DeleteAllItems,
-        GetItem,
-        GetAllItems,
-        SetItem,
-        Invalid
-    };
-    ASCIILiteral statementString(StatementType) const;
-    WebCore::SQLiteStatementAutoResetScope cachedStatement(StatementType);
-    std::expected<String, StorageError> getItem(const String& key);
-    std::expected<String, StorageError> getItemFromDatabase(const String& key);
-    enum class IsDatabaseDeleted : bool { No, Yes };
-    IsDatabaseDeleted handleDatabaseErrorIfNeeded(int databaseError);
-    void updateCacheIfNeeded(const String& key, const String& value);
-    bool requestSpace(const String& key, const String& value);
+    // For Swift, which cannot call HashMap's member templates that take forwarding references, and which would copy m_cache
+    // to call a member of it. All but hasCache, resetCache and deleteCache need the cache.
+    static void addItem(SQLiteStorageAreaItems& items, String key, String value) { items.add(WTF::move(key), WTF::move(value)); }
+    bool hasCache() const { return !!m_cache; }
+    void resetCache() { m_cache.emplace(); }
+    void deleteCache() { m_cache.reset(); }
+    unsigned cacheSize() const { return m_cache->size; }
+    void setCacheSize(unsigned size) { m_cache->size = size; }
+    std::optional<SQLiteStorageAreaCachedValue> cachedValue(const String& key) const { return m_cache->values.getOptional(key); }
+    void setCachedValue(String key, String string, unsigned size, unsigned keySize) { m_cache->values.set(WTF::move(key), SQLiteStorageAreaCachedValue { WTF::move(string), size, keySize }); }
+    void removeCachedValue(const String& key) { m_cache->values.remove(key); }
+    bool cacheIsEmpty() const { return m_cache->values.isEmpty(); }
+    unsigned cacheCount() const { return m_cache->values.size(); }
+    Vector<String> cachedKeys() const { return copyToVector(m_cache->values.keys()); }
+
+    // For Swift, which copies the Ref to read m_connection. m_connection owns the connection and is never reassigned.
+    WebCore::SQLiteConnection& sqliteConnection() const SWIFT_RETURNS_UNRETAINED { return m_connection.get(); }
+
+    // For Swift, whose assert() is not compiled where ASSERT_WITH_SECURITY_IMPLICATION is.
+    void assertIsOnQueue() const { assertIsCurrent(m_queue.get()); }
+
+    // FIXME: (rdar://186220315) Swift does not see the members inherited from StorageAreaBase; these go when it does, but
+    // setItem, removeItem and clear stay C++.
+    unsigned quotaForSwift() const { return quota(); }
+    void notifyListenersAboutClearForSwift() { notifyListenersAboutClear(); }
 
     String m_path;
     const Ref<WorkQueue> m_queue;
-    std::unique_ptr<WebCore::SQLiteDatabase> m_database;
-    std::unique_ptr<WebCore::SQLiteTransaction> m_transaction;
-    Vector<std::unique_ptr<WebCore::SQLiteStatement>> m_cachedStatements;
-    using Value = Variant<String, unsigned>;
-    std::optional<HashMap<String, Value>> m_cache;
-    std::optional<unsigned> m_cacheSize;
+    const Ref<WebCore::SQLiteConnection> m_connection;
+    WebCore::SQLiteTransactionHandle m_transaction;
+    std::optional<Cache> m_cache;
 };
 
 } // namespace WebKit

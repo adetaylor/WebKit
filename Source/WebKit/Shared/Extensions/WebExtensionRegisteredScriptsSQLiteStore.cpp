@@ -27,7 +27,6 @@
 #include "WebExtensionRegisteredScriptsSQLiteStore.h"
 
 #include "Logging.h"
-#include "WebExtensionSQLiteHelpers.h"
 #include <wtf/Borrow.h>
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/JSONValues.h>
@@ -44,20 +43,6 @@ static const SchemaVersion currentSchemaVersion = 2;
 
 static constexpr auto idKey = "id"_s;
 static constexpr auto persistAcrossSessionsKey = "persistAcrossSessions"_s;
-
-static String rowFilterStringFromRowKeys(Vector<String> keys)
-{
-    const auto escapedAndQuotedKeys = [&] {
-        Vector<String> escapedAndQuotedKeys;
-        for (const auto& key : borrow(keys)) {
-            auto keyWithSingleQuotesEscaped = makeStringByReplacingAll(key, "'"_s, "''"_s);
-            escapedAndQuotedKeys.append(makeString("'"_s, keyWithSingleQuotesEscaped, "'"_s));
-        }
-        return escapedAndQuotedKeys;
-    }();
-
-    return makeStringByJoining(escapedAndQuotedKeys.span(), ", "_s);
-}
 
 WebExtensionRegisteredScriptsSQLiteStore::WebExtensionRegisteredScriptsSQLiteStore(const String& uniqueIdentifier, const String& directory, bool useInMemoryDatabase)
     : WebExtensionSQLiteStore(uniqueIdentifier, directory, useInMemoryDatabase)
@@ -114,8 +99,7 @@ void WebExtensionRegisteredScriptsSQLiteStore::deleteScriptsWithIDs(Vector<Strin
 
         ASSERT(errorMessage.isEmpty());
 
-        DatabaseResult result = SQLiteDatabaseExecute(*(protectedThis->database()), makeString("DELETE FROM registered_scripts WHERE key in ("_s, rowFilterStringFromRowKeys(ids), ")"_s));
-        if (result != SQLITE_DONE) {
+        if (!protectedThis->deleteScriptRows(WTF::move(ids))) {
             RELEASE_LOG_ERROR(Extensions, "Failed to delete scripts for extension %s.", makeUTF8CString(protectedThis->uniqueIdentifier()));
             errorMessage = "Failed to delete scripts from registered content scripts storage."_s;
         }
@@ -163,7 +147,7 @@ void WebExtensionRegisteredScriptsSQLiteStore::addScripts(Vector<Ref<JSON::Objec
         ASSERT(errorMessage.isEmpty());
 
         for (auto& [scriptID, scriptData] : borrow(persistentScripts))
-            protectedThis->insertScript(scriptID, scriptData, *(protectedThis->database()), errorMessage);
+            protectedThis->insertScript(scriptID, scriptData, errorMessage);
 
         WorkQueue::mainSingleton().dispatch([errorMessage = crossThreadCopy(errorMessage), completionHandler = WTF::move(completionHandler)]() mutable {
             completionHandler(errorMessage);
@@ -199,19 +183,14 @@ Vector<Ref<JSON::Object>> WebExtensionRegisteredScriptsSQLiteStore::getScriptsWi
 
     ASSERT(errorMessage.isEmpty());
 
-    if (RefPtr rows = SQLiteDatabaseFetch(*database(), "SELECT * FROM registered_scripts"_s))
-        return getKeysAndValuesFromRowIterator(*rows);
-    return { };
+    return parseScripts(scriptRows());
 }
 
-Vector<Ref<JSON::Object>> WebExtensionRegisteredScriptsSQLiteStore::getKeysAndValuesFromRowIterator(Ref<WebExtensionSQLiteRowEnumerator> rows)
+Vector<Ref<JSON::Object>> WebExtensionRegisteredScriptsSQLiteStore::parseScripts(const WebExtensionStringVector& scripts)
 {
     Vector<Ref<JSON::Object>> results;
 
-    RefPtr row = rows->next();
-    while (row != nullptr) {
-        auto script = row->getString(1);
-
+    for (auto& script : scripts) {
         if (RefPtr value = JSON::Value::parseJSON(script)) {
             if (RefPtr object = value->asObject())
                 results.append(*object);
@@ -219,20 +198,17 @@ Vector<Ref<JSON::Object>> WebExtensionRegisteredScriptsSQLiteStore::getKeysAndVa
                 RELEASE_LOG_ERROR(Extensions, "Failed to deserialize registered content scripts for extension %s", makeUTF8CString(uniqueIdentifier()));
         } else
             RELEASE_LOG_ERROR(Extensions, "Failed to parse JSON for registered content scripts for extension %s", makeUTF8CString(uniqueIdentifier()));
-
-        row = rows->next();
     }
 
     return results;
 }
 
-void WebExtensionRegisteredScriptsSQLiteStore::insertScript(const String& scriptID, const String& scriptData, Ref<WebExtensionSQLiteDatabase> database, String& errorMessage)
+void WebExtensionRegisteredScriptsSQLiteStore::insertScript(const String& scriptID, const String& scriptData, String& errorMessage)
 {
     assertIsCurrent(queue());
     ASSERT(!scriptID.isEmpty());
 
-    DatabaseResult result = SQLiteDatabaseExecute(database, "INSERT INTO registered_scripts (key, script) VALUES (?, ?)"_s, scriptID, scriptData);
-    if (result != SQLITE_DONE) {
+    if (!insertScriptRow(scriptID, scriptData)) {
         RELEASE_LOG_ERROR(Extensions, "Failed to insert registered content script for extension %s.", makeUTF8CString(uniqueIdentifier()));
         errorMessage = "Failed to add content script."_s;
         return;
@@ -244,17 +220,6 @@ void WebExtensionRegisteredScriptsSQLiteStore::insertScript(const String& script
 SchemaVersion WebExtensionRegisteredScriptsSQLiteStore::currentDatabaseSchemaVersion()
 {
     return currentSchemaVersion;
-}
-
-DatabaseResult WebExtensionRegisteredScriptsSQLiteStore::createFreshDatabaseSchema()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    DatabaseResult result = SQLiteDatabaseExecute(*database(), "CREATE TABLE registered_scripts (key TEXT PRIMARY KEY NOT NULL, script BLOB NOT NULL)"_s);
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to create registered_scripts database for extension %s: %s (%d)", makeUTF8CString(uniqueIdentifier()), lastErrorMessage(), result);
-    return result;
 }
 
 SchemaVersion WebExtensionRegisteredScriptsSQLiteStore::migrateToCurrentSchemaVersionIfNeeded()
@@ -279,33 +244,10 @@ SchemaVersion WebExtensionRegisteredScriptsSQLiteStore::migrateToCurrentSchemaVe
     return WebExtensionSQLiteStore::migrateToCurrentSchemaVersionIfNeeded();
 }
 
-DatabaseResult WebExtensionRegisteredScriptsSQLiteStore::resetDatabaseSchema()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    DatabaseResult result = SQLiteDatabaseExecute(*database(), "DROP TABLE IF EXISTS registered_scripts"_s);
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to reset registered_scripts database schema for extension %s: %s (%d)", makeUTF8CString(uniqueIdentifier()), lastErrorMessage(), result);
-
-    return result;
-}
-
-bool WebExtensionRegisteredScriptsSQLiteStore::isDatabaseEmpty()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    RefPtr rows = SQLiteDatabaseFetch(*database(), "SELECT COUNT(*) FROM registered_scripts"_s);
-    if (RefPtr row = rows->next())
-        return !row->getInt64(0);
-    return true;
-}
-
 URL WebExtensionRegisteredScriptsSQLiteStore::databaseURL()
 {
     if (useInMemoryDatabase())
-        return WebExtensionSQLiteDatabase::inMemoryDatabaseURL();
+        return inMemoryDatabaseURL();
 
     ASSERT(!directory().isEmpty());
     return URL(URL { makeString(directory().string(), "/"_s) }, "RegisteredContentScripts.db"_s);

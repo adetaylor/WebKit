@@ -31,10 +31,9 @@
 #import "WebExtensionDeclarativeNetRequestSQLiteStore.h"
 
 #import "CocoaHelpers.h"
-#import "WKNSData.h"
-#import "WebExtensionSQLiteHelpers.h"
+#import "Logging.h"
 #import <wtf/JSONValues.h>
-#import <wtf/text/MakeString.h>
+#import <wtf/cocoa/SpanCocoa.h>
 
 #if ENABLE(WK_WEB_EXTENSIONS)
 
@@ -52,31 +51,24 @@ void WebExtensionDeclarativeNetRequestSQLiteStore::migrateData()
 
     ASSERT(errorMessage.isEmpty());
 
-    if (RefPtr rows = SQLiteDatabaseFetch(*database(), makeString("SELECT * FROM "_s, m_tableName))) {
-        RefPtr row = rows->next();
-        while (row != nullptr) {
-            NSError *error;
-            String ruleID = row->getString(0);
-            ASSERT(!ruleID.isEmpty());
+    for (auto& row : legacyRuleRows()) {
+        NSError *error;
+        String ruleID = row.ruleID;
+        ASSERT(!ruleID.isEmpty());
 
-            NSDictionary<NSString *, id> *rule = [NSKeyedUnarchiver unarchivedObjectOfClasses:allowedClasses fromData:wrapper(row->getData(1)).get() error:&error];
+        NSDictionary<NSString *, id> *rule = [NSKeyedUnarchiver unarchivedObjectOfClasses:allowedClasses fromData:row.rule.isEmpty() ? nil : toNSData(row.rule.span()).get() error:&error];
 
-            if (error) {
-                RELEASE_LOG_ERROR(Extensions, "Failed to deserialize dynamic declarative net request rule for extension %s", makeUTF8CString(uniqueIdentifier()));
-                row = rows->next();
-                continue;
-            }
-
-            // Convert the NSDictionary to a JSON Object, which can be used to update the database to a new format
-            // All original data should be a String, Number, Array, or Dictionary, and those are all
-            // serializable to JSON
-            String jsonString = encodeJSONString(rule);
-            DatabaseResult result = SQLiteDatabaseExecute(*database(), makeString("UPDATE "_s, m_tableName, " SET rule = ? WHERE id = ?"_s), jsonString, ruleID);
-            if (result != SQLITE_DONE)
-                RELEASE_LOG_ERROR(Extensions, "Failed to update dynamic declarative net request rule for extension %s.", makeUTF8CString(uniqueIdentifier()));
-
-            row = rows->next();
+        if (error) {
+            RELEASE_LOG_ERROR(Extensions, "Failed to deserialize dynamic declarative net request rule for extension %s", makeUTF8CString(uniqueIdentifier()));
+            continue;
         }
+
+        // Convert the NSDictionary to a JSON Object, which can be used to update the database to a new format
+        // All original data should be a String, Number, Array, or Dictionary, and those are all
+        // serializable to JSON
+        String jsonString = encodeJSONString(rule);
+        if (!updateLegacyRuleRow(ruleID, jsonString))
+            RELEASE_LOG_ERROR(Extensions, "Failed to update dynamic declarative net request rule for extension %s.", makeUTF8CString(uniqueIdentifier()));
     }
 }
 

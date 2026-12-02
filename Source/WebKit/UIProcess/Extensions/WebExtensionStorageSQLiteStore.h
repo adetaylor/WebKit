@@ -25,17 +25,30 @@
 
 #pragma once
 
-#include "WebExtensionSQLiteRow.h"
 #include "WebExtensionSQLiteStore.h"
 #include <wtf/Forward.h>
+#include <wtf/HashMap.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
 
 enum class WebExtensionDataType : uint8_t;
 
-class WebExtensionStorageSQLiteStore final : public WebExtensionSQLiteStore {
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using StorageKeyedData = HashMap<String, String>;
+
+// What the size query returns: the size, or the SQLite code of its failure.
+// FIXME: (rdar://192728798) A plain struct, because a 16-byte std::expected returned from @cxx @implementation does not
+// write its engaged flag; this becomes std::expected<int64_t, int> when it does.
+struct StorageSizeResult {
+    int64_t size { 0 };
+    std::optional<int> errorCode;
+};
+
+class SWIFT_PRIVATE_FILEID("WebKit/WebExtensionStorageSQLiteStore.swift") WebExtensionStorageSQLiteStore final : public WebExtensionSQLiteStore {
     WTF_MAKE_TZONE_ALLOCATED(WebExtensionStorageSQLiteStore);
 
 public:
@@ -70,11 +83,29 @@ protected:
 private:
     WebExtensionStorageSQLiteStore(const String& uniqueIdentifier, WebExtensionDataType storageType, const String& directory, UsesInMemoryDatabase useInMemoryDatabase);
 
-    String insertOrUpdateValue(const String& value, const String& key, Ref<WebExtensionSQLiteDatabase>);
-    HashMap<String, String> getValuesForAllKeys(String& errorMessage);
-    HashMap<String, String> getValuesForKeysWithErrorMessage(Vector<String> keys, String& errorMessage);
-    HashMap<String, String> getKeysAndValuesFromRowIterator(Ref<WebExtensionSQLiteRowEnumerator> rows);
+    String insertOrUpdateValue(const String& value, const String& key);
+    StorageKeyedData getValuesForAllKeys(String& errorMessage);
+    StorageKeyedData getValuesForKeysWithErrorMessage(Vector<String> keys, String& errorMessage);
     Vector<String> getAllKeysWithErrorMessage(String& errorMessage);
+
+    // Moves the Strings Swift reads into the containers.
+    static void appendString(WebExtensionStringVector&, String&);
+    static void addKeyedValue(StorageKeyedData&, String& key, String& value);
+
+    // A null column (a database made outside WebKit) reads as the empty String; a null String key would crash the HashMap.
+    static String emptyStorageString() { return WTF::emptyString(); }
+
+    // WebExtensionSQLiteStore's protected members, which Swift does not see through this class.
+    WebCore::SQLiteConnection& storageConnection() const { return connection(); }
+    String identifierForLogging() { return uniqueIdentifier(); }
+
+    // Run on the store's queue by the methods above, in Swift.
+    WebExtensionStringVector selectAllKeys();
+    StorageKeyedData selectAllKeysAndValues();
+    StorageKeyedData selectKeysAndValues(WebExtensionStringVector keys);
+    StorageSizeResult selectStorageSize();
+    bool insertOrReplaceRow(String key, String value);
+    bool deleteRows(WebExtensionStringVector keys);
 
     WebExtensionDataType m_storageType;
 };

@@ -1753,6 +1753,8 @@ list(APPEND WebKit_SOURCES
     ${WebKit_DERIVED_SOURCES_DIR}/NetworkStorageManagerMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/NetworkConnectionToWebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/NetworkProcessMessageReceiver.swift
+    ${WEBKIT_DIR}/NetworkProcess/DatabaseUtilities.swift
+    ${WEBKIT_DIR}/NetworkProcess/storage/SQLiteStorageArea.swift
     ${WebKit_DERIVED_SOURCES_DIR}/RemoteVideoFrameObjectHeapMessageReceiver.swift
     ${WEBKIT_DIR}/NetworkProcess/PrivateClickMeasurement/PrivateClickMeasurementDatabase.swift
     ${WEBKIT_DIR}/NetworkProcess/PrivateClickMeasurement/PrivateClickMeasurementManager.swift
@@ -1770,6 +1772,16 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/StdlibExtras.swift
     ${WEBKIT_DIR}/UIProcess/WebBackForwardList.swift
 )
+
+# The Web Extensions stores' Swift, which only their ENABLE(WK_WEB_EXTENSIONS) C++ calls.
+if (ENABLE_WK_WEB_EXTENSIONS)
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/Shared/Extensions/WebExtensionRegisteredScriptsSQLiteStore.swift
+        ${WEBKIT_DIR}/Shared/Extensions/WebExtensionSQLiteStore.swift
+        ${WEBKIT_DIR}/UIProcess/Extensions/WebExtensionDeclarativeNetRequestSQLiteStore.swift
+        ${WEBKIT_DIR}/UIProcess/Extensions/WebExtensionStorageSQLiteStore.swift
+    )
+endif ()
 
 # These compile to nothing unless ENABLE_SWIFT_IPC_RECEIVERS is set.
 set_source_files_properties(

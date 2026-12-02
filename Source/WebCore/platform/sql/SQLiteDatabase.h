@@ -54,6 +54,9 @@ class SWIFT_NONSENDABLE SQLiteDatabase final : public CanMakeThreadSafeCheckedPt
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(SQLiteDatabase);
 
     friend class SQLiteTransaction;
+#if PLATFORM(IOS_FAMILY)
+    friend class SQLiteConnection;
+#endif
 public:
     NODELETE WEBCORE_EXPORT SQLiteDatabase();
     WEBCORE_EXPORT ~SQLiteDatabase();
@@ -163,7 +166,8 @@ public:
     enum AutoVacuumPragma { AutoVacuumNone = 0, AutoVacuumFull = 1, AutoVacuumIncremental = 2 };
     WEBCORE_EXPORT bool turnOnIncrementalAutoVacuum();
 
-    WEBCORE_EXPORT void setCollationFunction(const String& collationName, Function<int(int, const void*, int, const void*)>&&);
+    // A collation callback must not use the connection it runs on, which a Swift closure could.
+    SWIFT_UNAVAILABLE_IN_SWIFT WEBCORE_EXPORT void setCollationFunction(const String& collationName, Function<int(int, const void*, int, const void*)>&&);
 
     // Set this flag to allow access from multiple threads.  Not all multi-threaded accesses are safe!
     // See http://www.sqlite.org/cvstrac/wiki?p=MultiThreading for more info.
@@ -211,6 +215,9 @@ private:
 
     int m_openError { SQLITE_ERROR };
     UTF8CString m_openErrorMessage;
+#if PLATFORM(IOS_FAMILY)
+    int m_additionalOpenFlags { 0 };
+#endif
 } SWIFT_SHARED_REFERENCE(retainSQLiteDatabase, releaseSQLiteDatabase) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 // The owner Swift holds; Swift reaches the database through get() in a local and never stores the reference.

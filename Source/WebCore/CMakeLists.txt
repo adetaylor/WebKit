@@ -4057,8 +4057,13 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/ScrollbarThemeComposite.swift
         ${WEBCORE_DIR}/platform/ScrollableArea.swift
         ${WEBCORE_DIR}/platform/graphics/transforms/TransformationMatrix.swift
+        ${WEBCORE_DIR}/platform/sql/SQLiteFileSystem.swift
+        ${WEBCORE_DIR}/platform/sql/SwiftSQLiteDatabase.swift
+        ${WEBCORE_DIR}/platform/sql/SwiftSQLiteStatement.swift
+        ${WEBCORE_DIR}/platform/sql/SwiftSQLiteTransaction.swift
         ${WEBCORE_DIR}/style/values/transforms/StyleTransformFunctionSwift.swift
         ${WEBCORE_DIR}/style/values/transforms/StyleTransformListSwift.swift
+        ${WEBCORE_DIR}/workers/service/server/SWRegistrationDatabase.swift
         ${WEBCORE_DIR}/platform/mac/ScrollbarsControllerMac.swift
         ${WEBCORE_DIR}/platform/mac/ScrollbarThemeMac.swift
         ${WebCore_DERIVED_SOURCES_DIR}/CSSPropertyParsingSwift.swift
@@ -4412,8 +4417,13 @@ else ()
         ${WEBCORE_DIR}/html/parser/HTMLElementStack.swift
         ${WEBCORE_DIR}/html/parser/HTMLTreeBuilder.swift
         ${WEBCORE_DIR}/platform/graphics/transforms/TransformationMatrix.swift
+        ${WEBCORE_DIR}/platform/sql/SQLiteFileSystem.swift
+        ${WEBCORE_DIR}/platform/sql/SwiftSQLiteDatabase.swift
+        ${WEBCORE_DIR}/platform/sql/SwiftSQLiteStatement.swift
+        ${WEBCORE_DIR}/platform/sql/SwiftSQLiteTransaction.swift
         ${WEBCORE_DIR}/style/values/transforms/StyleTransformFunctionSwift.swift
         ${WEBCORE_DIR}/style/values/transforms/StyleTransformListSwift.swift
+        ${WEBCORE_DIR}/workers/service/server/SWRegistrationDatabase.swift
         ${WEBCORE_DIR}/platform/KeyboardScrollingAnimator.swift
         ${WEBCORE_DIR}/platform/ScrollAnimator.swift
         ${WEBCORE_DIR}/platform/ScrollAnimatorScrollPhysicsClient.swift
@@ -4681,6 +4691,12 @@ else ()
         platform/sql/SQLiteDatabase.h
         platform/sql/SQLiteStatement.h
         platform/sql/SQLiteTransaction.h)
+    # The SQLite API's Swift and the service worker registration database's.
+    list(APPEND _webcore_swift_core_submodules
+        platform/sql/SQLiteConnection.h
+        platform/sql/SQLiteFileSystem.h
+        workers/service/server/SWRegistrationDatabase.h
+        workers/service/server/SWRegistrationDatabaseRecords.h)
     # The headers the scrollbar, scrolling coordinator and scroll anchoring Swift imports one by one.
     list(APPEND _webcore_swift_core_submodules
         dom/DocumentClasses.h

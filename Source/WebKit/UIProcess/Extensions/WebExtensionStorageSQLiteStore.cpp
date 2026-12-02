@@ -28,7 +28,6 @@
 
 #include "Logging.h"
 #include "WebExtensionDataType.h"
-#include "WebExtensionSQLiteHelpers.h"
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/MakeString.h>
@@ -40,6 +39,16 @@ namespace WebKit {
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WebExtensionStorageSQLiteStore);
 
 static const SchemaVersion currentSchemaVersion = 2;
+
+void WebExtensionStorageSQLiteStore::appendString(WebExtensionStringVector& strings, String& string)
+{
+    strings.append(WTF::move(string));
+}
+
+void WebExtensionStorageSQLiteStore::addKeyedValue(StorageKeyedData& results, String& key, String& value)
+{
+    results.set(WTF::move(key), WTF::move(value));
+}
 
 static String rowFilterStringFromRowKeys(Vector<String> keys)
 {
@@ -137,16 +146,17 @@ void WebExtensionStorageSQLiteStore::getStorageSizeForKeys(Vector<String> keys, 
             return;
         }
 
-        int64_t result = 0;
-        RefPtr<API::Error> error;
-        SQLiteDatabaseEnumerate(*(protectedThis->database()), error, "SELECT SUM(LENGTH(key) + LENGTH(value)) FROM extension_storage"_s, std::tie(result));
+        auto sizeResult = protectedThis->selectStorageSize();
+        std::optional<String> sizeErrorMessage;
+        if (sizeResult.errorCode)
+            sizeErrorMessage = WebCore::SQLiteConnection::errorString(*sizeResult.errorCode);
 
-        WorkQueue::mainSingleton().dispatch([result, error, completionHandler = WTF::move(completionHandler)]() mutable {
-            if (!error)
+        WorkQueue::mainSingleton().dispatch([result = sizeResult.size, errorMessage = crossThreadCopy(sizeErrorMessage), completionHandler = WTF::move(completionHandler)] mutable {
+            if (!errorMessage)
                 completionHandler(result, { });
             else {
-                RELEASE_LOG_ERROR(Extensions, "Failed to calculate storage size for keys: %s", makeUTF8CString(error->localizedDescription()));
-                completionHandler(0, error->localizedDescription());
+                RELEASE_LOG_ERROR(Extensions, "Failed to calculate storage size for keys: %s", makeUTF8CString(*errorMessage));
+                completionHandler(0, *errorMessage);
             }
         });
     });
@@ -223,7 +233,7 @@ void WebExtensionStorageSQLiteStore::setKeyedData(HashMap<String, String> keyedD
 
         Vector<String> keysSuccessfullySet;
         for (auto key : keyedData.keys()) {
-            errorMessage = protectedThis->insertOrUpdateValue(keyedData.get(key), key, *(protectedThis->database()));
+            errorMessage = protectedThis->insertOrUpdateValue(keyedData.get(key), key);
             if (!errorMessage.isEmpty())
                 break;
 
@@ -257,8 +267,7 @@ void WebExtensionStorageSQLiteStore::deleteValuesForKeys(Vector<String> keys, Co
 
         ASSERT(errorMessage.isEmpty());
 
-        DatabaseResult result = SQLiteDatabaseExecute(*(protectedThis->database()), makeString("DELETE FROM extension_storage WHERE key in ("_s, rowFilterStringFromRowKeys(keys), ")"_s));
-        if (result != SQLITE_DONE) {
+        if (!protectedThis->deleteRows(keys)) {
             RELEASE_LOG_ERROR(Extensions, "Failed to delete keys %s for extension %s.", makeUTF8CString(rowFilterStringFromRowKeys(keys)), makeUTF8CString(protectedThis->uniqueIdentifier()));
             errorMessage = makeString("Failed to delete keys "_s, rowFilterStringFromRowKeys(keys));
         }
@@ -272,12 +281,11 @@ void WebExtensionStorageSQLiteStore::deleteValuesForKeys(Vector<String> keys, Co
     });
 }
 
-String WebExtensionStorageSQLiteStore::insertOrUpdateValue(const String& value, const String& key, Ref<WebExtensionSQLiteDatabase> database)
+String WebExtensionStorageSQLiteStore::insertOrUpdateValue(const String& value, const String& key)
 {
     assertIsCurrent(queue());
 
-    DatabaseResult result = SQLiteDatabaseExecute(database, "INSERT OR REPLACE INTO extension_storage (key, value) VALUES (?, ?)"_s, key, value);
-    if (result != SQLITE_DONE) {
+    if (!insertOrReplaceRow(key, value)) {
         RELEASE_LOG_ERROR(Extensions, "Failed to insert value %s for key %s for extension %s.", makeUTF8CString(value), makeUTF8CString(key), makeUTF8CString(uniqueIdentifier()));
         return makeString("Failed to insert value "_s, value, " for key "_s, key);
     }
@@ -285,7 +293,7 @@ String WebExtensionStorageSQLiteStore::insertOrUpdateValue(const String& value, 
     return nullString();
 }
 
-HashMap<String, String> WebExtensionStorageSQLiteStore::getValuesForAllKeys(String& errorMessage)
+StorageKeyedData WebExtensionStorageSQLiteStore::getValuesForAllKeys(String& errorMessage)
 {
     assertIsCurrent(queue());
 
@@ -294,26 +302,7 @@ HashMap<String, String> WebExtensionStorageSQLiteStore::getValuesForAllKeys(Stri
 
     ASSERT(errorMessage.isEmpty());
 
-    if (RefPtr rows = SQLiteDatabaseFetch(*database(), "SELECT * FROM extension_storage"_s))
-        return getKeysAndValuesFromRowIterator(*rows);
-    return { };
-}
-
-HashMap<String, String> WebExtensionStorageSQLiteStore::getKeysAndValuesFromRowIterator(Ref<WebExtensionSQLiteRowEnumerator> rows)
-{
-    HashMap<String, String> results;
-
-    RefPtr row = rows->next();
-    while (row != nullptr) {
-        auto key = row->getString(0);
-        auto value = row->getString(1);
-
-        results.set(key, value);
-
-        row = rows->next();
-    }
-
-    return results;
+    return selectAllKeysAndValues();
 }
 
 Vector<String> WebExtensionStorageSQLiteStore::getAllKeysWithErrorMessage(String& errorMessage)
@@ -325,20 +314,10 @@ Vector<String> WebExtensionStorageSQLiteStore::getAllKeysWithErrorMessage(String
 
     ASSERT(errorMessage.isEmpty());
 
-    Vector<String> keys;
-    if (RefPtr rows = SQLiteDatabaseFetch(*database(), "SELECT key FROM extension_storage"_s)) {
-        RefPtr row = rows->next();
-        while (row != nullptr) {
-            keys.append(row->getString(0));
-
-            row = rows->next();
-        }
-    }
-
-    return keys;
+    return selectAllKeys();
 }
 
-HashMap<String, String> WebExtensionStorageSQLiteStore::getValuesForKeysWithErrorMessage(Vector<String> keys, String& errorMessage)
+StorageKeyedData WebExtensionStorageSQLiteStore::getValuesForKeysWithErrorMessage(Vector<String> keys, String& errorMessage)
 {
     assertIsCurrent(queue());
 
@@ -347,9 +326,7 @@ HashMap<String, String> WebExtensionStorageSQLiteStore::getValuesForKeysWithErro
 
     ASSERT(errorMessage.isEmpty());
 
-    if (RefPtr rows = SQLiteDatabaseFetch(*database(), makeString("SELECT * FROM extension_storage WHERE key in ("_s, rowFilterStringFromRowKeys(keys), ")"_s)))
-        return getKeysAndValuesFromRowIterator(*rows);
-    return { };
+    return selectKeysAndValues(keys);
 }
 
 // MARK: Database Schema
@@ -357,17 +334,6 @@ HashMap<String, String> WebExtensionStorageSQLiteStore::getValuesForKeysWithErro
 SchemaVersion WebExtensionStorageSQLiteStore::currentDatabaseSchemaVersion()
 {
     return currentSchemaVersion;
-}
-
-DatabaseResult WebExtensionStorageSQLiteStore::createFreshDatabaseSchema()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    DatabaseResult result = SQLiteDatabaseExecute(*database(), "CREATE TABLE extension_storage (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)"_s);
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to create the extension_storage table for extension %s: %s (%d)", makeUTF8CString(uniqueIdentifier()), lastErrorMessage(), result);
-    return result;
 }
 
 SchemaVersion WebExtensionStorageSQLiteStore::migrateToCurrentSchemaVersionIfNeeded()
@@ -387,33 +353,10 @@ SchemaVersion WebExtensionStorageSQLiteStore::migrateToCurrentSchemaVersionIfNee
     return WebExtensionSQLiteStore::migrateToCurrentSchemaVersionIfNeeded();
 }
 
-DatabaseResult WebExtensionStorageSQLiteStore::resetDatabaseSchema()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    DatabaseResult result = SQLiteDatabaseExecute(*database(), "DROP TABLE IF EXISTS extension_storage"_s);
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to reset database schema for extension %s: %s (%d)", makeUTF8CString(uniqueIdentifier()), lastErrorMessage(), result);
-
-    return result;
-}
-
-bool WebExtensionStorageSQLiteStore::isDatabaseEmpty()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    RefPtr rows = SQLiteDatabaseFetch(*database(), "SELECT COUNT(*) FROM extension_storage"_s);
-    if (RefPtr row = rows->next())
-        return !row->getInt64(0);
-    return true;
-}
-
 URL WebExtensionStorageSQLiteStore::databaseURL()
 {
     if (useInMemoryDatabase())
-        return WebExtensionSQLiteDatabase::inMemoryDatabaseURL();
+        return inMemoryDatabaseURL();
 
     String databaseName;
     switch (m_storageType) {

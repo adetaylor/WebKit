@@ -26,15 +26,23 @@
 
 #pragma once
 
-#include "WebExtensionSQLiteDatabase.h"
+#include <WebCore/SQLiteConnection.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
 #include <wtf/Function.h>
+#include <wtf/HashMap.h>
 #include <wtf/Markable.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/URL.h>
 #include <wtf/UUID.h>
 #include <wtf/WeakPtr.h>
+#include <wtf/WorkQueue.h>
 #include <wtf/text/WTFString.h>
+
+namespace API {
+class Error;
+}
 
 namespace WebKit {
 
@@ -42,7 +50,10 @@ typedef int SchemaVersion;
 typedef int DatabaseResult;
 using WTF::UUID;
 
-class WebExtensionSQLiteStore : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<WebExtensionSQLiteStore> {
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using WebExtensionStringVector = Vector<String>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/WebExtensionSQLiteStore.swift") WebExtensionSQLiteStore : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<WebExtensionSQLiteStore> {
     WTF_MAKE_TZONE_ALLOCATED(WebExtensionSQLiteStore);
     WTF_MAKE_NONCOPYABLE(WebExtensionSQLiteStore)
 
@@ -50,20 +61,20 @@ public:
     WebExtensionSQLiteStore(const String& uniqueIdentifier, const String& directory, bool useInMemoryDatabase);
     virtual ~WebExtensionSQLiteStore() { close(); };
 
-    SchemaVersion databaseSchemaVersion();
     bool useInMemoryDatabase() { return m_useInMemoryDatabase; };
 
-    bool openDatabaseIfNecessary(String& outErrorMessage, bool createIfNecessary);
-
-    void close();
+    SWIFT_UNAVAILABLE_IN_SWIFT void close();
     void deleteDatabase(CompletionHandler<void(const String& errorMessage)>&&);
-    String deleteDatabaseIfEmpty();
 
     void createSavepoint(CompletionHandler<void(Markable<WTF::UUID> savepointIdentifier, const String& errorMessage)>&&);
     void commitSavepoint(WTF::UUID& savepointIdentifier, CompletionHandler<void(const String& errorMessage)>&&);
     void rollbackToSavepoint(WTF::UUID& savepointIdentifier, CompletionHandler<void(const String& errorMessage)>&&);
 
 protected:
+    SchemaVersion databaseSchemaVersion();
+    bool openDatabaseIfNecessary(String& outErrorMessage, bool createIfNecessary);
+    String deleteDatabaseIfEmpty();
+
     virtual DatabaseResult createFreshDatabaseSchema() = 0;
     virtual DatabaseResult resetDatabaseSchema() = 0;
     virtual bool isDatabaseEmpty() = 0;
@@ -74,28 +85,36 @@ protected:
     virtual SchemaVersion migrateToCurrentSchemaVersionIfNeeded();
 
     WorkQueue& queue() LIFETIME_BOUND { return m_queue; };
-    RefPtr<WebExtensionSQLiteDatabase> database() { return m_database; };
     String uniqueIdentifier() { return m_uniqueIdentifier; };
-    const UTF8CString& lastErrorMessage() LIFETIME_BOUND { return m_database->m_lastErrorMessage; };
     URL directory() { return m_directory; };
+
+    static URL inMemoryDatabaseURL();
+    WebCore::SQLiteConnection& connection() const { return m_connection.get(); }
 
 private:
     void vacuum();
     NODELETE bool isDatabaseOpen();
-    String openDatabase(const URL& databaseURL, WebExtensionSQLiteDatabase::AccessType, bool deleteDatabaseFileOnError);
+    String openDatabase(const URL& databaseURL, bool createIfNecessary, bool deleteDatabaseFileOnError);
+    SWIFT_UNAVAILABLE_IN_SWIFT bool openConnection(const URL& databaseURL, bool createIfNecessary, RefPtr<API::Error>&);
+    int openSQLiteDatabase(String path, bool createIfNecessary);
+    bool enableWAL();
     String deleteDatabaseFileAtURL(const URL& databaseURL, bool reopenDatabase);
     String deleteDatabase();
 
-    String savepointNameFromUUID(const WTF::UUID& savepointIdentifier);
+    WebCore::SQLiteTransactionHandle beginSavepoint();
+    bool releaseSavepoint(WebCore::SQLiteTransactionHandle);
+    bool rollbackSavepoint(WebCore::SQLiteTransactionHandle);
 
     String handleSchemaVersioning(bool deleteDatabaseFileOnError);
 
     String m_uniqueIdentifier;
     URL m_directory;
-    RefPtr<WebExtensionSQLiteDatabase> m_database;
+    SWIFT_UNAVAILABLE_IN_SWIFT const Ref<WebCore::SQLiteConnection> m_connection;
+    bool m_isDatabaseOpen { false };
     const Ref<WorkQueue> m_queue;
     bool m_useInMemoryDatabase;
     bool m_savepointsAreValid { true };
+    SWIFT_UNAVAILABLE_IN_SWIFT HashMap<WTF::UUID, WebCore::SQLiteTransactionHandle> m_savepoints;
 };
 
 } // namespace WebKit

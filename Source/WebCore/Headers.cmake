@@ -3120,6 +3120,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/network/TrackingPreventionTypes.h
 
     platform/sql/SQLValue.h
+    platform/sql/SQLiteConnection.h
     platform/sql/SQLiteDatabase.h
     platform/sql/SQLiteDatabaseTracker.h
     platform/sql/SQLiteDatabaseTrackerClient.h
@@ -3860,6 +3861,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     workers/service/server/SWOriginStore.h
     workers/service/server/SWRegistrationDatabase.h
+    workers/service/server/SWRegistrationDatabaseRecords.h
     workers/service/server/SWRegistrationStore.h
     workers/service/server/SWServer.h
     workers/service/server/SWServerDelegate.h

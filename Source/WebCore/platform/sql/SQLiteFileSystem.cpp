@@ -50,8 +50,6 @@
 
 namespace WebCore {
 
-static constexpr std::array<ASCIILiteral, 3> databaseFileSuffixes { ""_s, "-shm"_s, "-wal"_s };
-
 SQLiteFileSystem::SQLiteFileSystem() = default;
 
 String SQLiteFileSystem::appendDatabaseFileNameToPath(StringView path, StringView fileName)
@@ -59,44 +57,9 @@ String SQLiteFileSystem::appendDatabaseFileNameToPath(StringView path, StringVie
     return FileSystem::pathByAppendingComponent(path, fileName);
 }
 
-bool SQLiteFileSystem::ensureDatabaseDirectoryExists(const String& path)
-{
-    if (path.isEmpty())
-        return false;
-    return FileSystem::makeAllDirectories(path);
-}
-
-bool SQLiteFileSystem::ensureDatabaseFileExists(const String& fileName, bool checkPathOnly)
-{
-    if (fileName.isEmpty())
-        return false;
-
-    if (checkPathOnly) {
-        String dir = FileSystem::parentPath(fileName);
-        return ensureDatabaseDirectoryExists(dir);
-    }
-
-    return FileSystem::fileExists(fileName);
-}
-
-bool SQLiteFileSystem::deleteEmptyDatabaseDirectory(const String& path)
-{
-    return FileSystem::deleteEmptyDirectory(path);
-}
-
-bool SQLiteFileSystem::deleteDatabaseFile(const String& filePath)
-{
-    bool fileExists = false;
-    for (auto suffix : databaseFileSuffixes) {
-        auto path = makeString(filePath, suffix);
-        FileSystem::deleteFile(path);
-        fileExists |= FileSystem::fileExists(path);
-    }
-
-    return !fileExists;
-}
-
 #if PLATFORM(COCOA)
+static constexpr std::array<ASCIILiteral, 3> databaseFileSuffixes { ""_s, "-shm"_s, "-wal"_s };
+
 void SQLiteFileSystem::setCanSuspendLockedFileAttribute(const String& filePath)
 {
     for (auto suffix : databaseFileSuffixes) {
@@ -109,33 +72,14 @@ void SQLiteFileSystem::setCanSuspendLockedFileAttribute(const String& filePath)
 }
 #endif
 
-bool SQLiteFileSystem::moveDatabaseFile(const String& oldFilePath, const String& newFilePath)
-{
-    bool allMoved = true;
-    for (auto suffix : databaseFileSuffixes)
-        allMoved &= FileSystem::moveFile(makeString(oldFilePath, suffix), makeString(newFilePath, suffix));
-
-    return allMoved;
-}
-
 #if PLATFORM(COCOA)
 bool SQLiteFileSystem::truncateDatabaseFile(sqlite3* database)
 {
     return sqlite3_file_control(database, 0, SQLITE_TRUNCATE_DATABASE, 0) == SQLITE_OK;
 }
 #endif
-    
-uint64_t SQLiteFileSystem::databaseFileSize(const String& filePath)
-{
-    uint64_t totalSize = 0;
-    for (auto suffix : databaseFileSuffixes) {
-        if (auto fileSize = FileSystem::fileSize(makeString(filePath, suffix)))
-            totalSize += *fileSize;
-    }
 
-    return totalSize;
-}
-
+// FIXME: (rdar://192728798) A @cxx @implementation returning a 16-byte std::optional does not write its engaged flag; these move to Swift when it does.
 std::optional<WallTime> SQLiteFileSystem::databaseCreationTime(const String& fileName)
 {
     return FileSystem::fileCreationTime(fileName);

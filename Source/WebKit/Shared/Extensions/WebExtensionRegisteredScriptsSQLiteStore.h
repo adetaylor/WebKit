@@ -25,14 +25,29 @@
 
 #pragma once
 
-#include "WebExtensionSQLiteRow.h"
 #include "WebExtensionSQLiteStore.h"
+#include <span>
 #include <wtf/Forward.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/Vector.h>
 
 namespace WebKit {
 
-class WebExtensionRegisteredScriptsSQLiteStore final : public WebExtensionSQLiteStore {
+struct RegisteredScriptsLegacyRow {
+    String key;
+    Vector<uint8_t> script;
+};
+
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using RegisteredScriptsLegacyRowVector = Vector<RegisteredScriptsLegacyRow>;
+
+ALWAYS_INLINE void appendRegisteredScriptsLegacyRow(RegisteredScriptsLegacyRowVector& rows, const String& key, std::span<const uint8_t> bytes NOESCAPE)
+{
+    rows.append({ key, Vector<uint8_t>(bytes) });
+}
+
+class SWIFT_PRIVATE_FILEID("WebKit/WebExtensionRegisteredScriptsSQLiteStore.swift") WebExtensionRegisteredScriptsSQLiteStore final : public WebExtensionSQLiteStore {
     WTF_MAKE_TZONE_ALLOCATED(WebExtensionRegisteredScriptsSQLiteStore);
 
 public:
@@ -61,8 +76,19 @@ private:
     WebExtensionRegisteredScriptsSQLiteStore(const String& uniqueIdentifier, const String& directory, bool useInMemoryDatabase);
 
     Vector<Ref<JSON::Object>> getScriptsWithErrorMessage(String& errorMessage);
-    Vector<Ref<JSON::Object>> getKeysAndValuesFromRowIterator(Ref<WebExtensionSQLiteRowEnumerator> rows);
-    void insertScript(const String& scriptID, const String& scriptData, Ref<WebExtensionSQLiteDatabase>, String& errorMessage);
+    Vector<Ref<JSON::Object>> parseScripts(const WebExtensionStringVector&);
+    void insertScript(const String& scriptID, const String& scriptData, String& errorMessage);
+
+    // WebExtensionSQLiteStore's protected members, which Swift does not see through this class.
+    WebCore::SQLiteConnection& scriptsConnection() const { return connection(); }
+    String identifierForLogging() { return uniqueIdentifier(); }
+
+    // Run on the store's queue by the methods above, in Swift.
+    bool deleteScriptRows(WebExtensionStringVector ids);
+    bool insertScriptRow(String key, String script);
+    WebExtensionStringVector scriptRows();
+    RegisteredScriptsLegacyRowVector legacyScriptRows();
+    bool updateScriptRow(String key, String script);
 
 #if PLATFORM(COCOA)
     void migrateData();

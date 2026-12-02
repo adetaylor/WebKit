@@ -25,9 +25,12 @@
 
 #pragma once
 
+#include <WebCore/SQLiteConnection.h>
+#include <WebCore/SWRegistrationDatabaseRecords.h>
 #include <WebCore/ServiceWorkerTypes.h>
 #include <WebCore/ServiceWorkerUpdateViaCache.h>
 #include <wtf/Forward.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadAssertions.h>
 
@@ -35,9 +38,6 @@ namespace WebCore {
 
 class SecurityOriginData;
 class ServiceWorkerRegistrationKey;
-class SQLiteDatabase;
-class SQLiteStatement;
-class SQLiteStatementAutoResetScope;
 class SWScriptStorage;
 
 struct ClientOrigin;
@@ -63,33 +63,36 @@ public:
 private:
     void close();
     SWScriptStorage& scriptStorage();
-    enum class StatementType : uint8_t {
-        GetAllRecords,
-        GetRecordsByTopOrigin,
-        GetAllTopOrigins,
-        CountAllRecords,
-        InsertRecord,
-        DeleteRecord,
-        Invalid
-    };
-    ASCIILiteral statementString(StatementType) const;
-    SQLiteStatementAutoResetScope cachedStatement(StatementType);
     enum class ShouldCreateIfNotExists : bool { No, Yes };
     bool prepareDatabase(ShouldCreateIfNotExists);
-    bool ensureValidRecordsTable();
     std::optional<uint64_t> recordsCount();
     std::optional<Vector<ServiceWorkerContextData>> importRegistrationsImpl();
     std::optional<Vector<ServiceWorkerContextData>> importRegistrationsImpl(const SecurityOriginData& topOrigin);
     std::optional<HashSet<ClientOrigin>> importOriginsImpl();
-    Vector<ServiceWorkerContextData> collectRegistrationsFromStatement(SQLiteStatement&);
     std::optional<Vector<ServiceWorkerScripts>> updateRegistrationsImpl(const Vector<ServiceWorkerContextData>&, const Vector<ServiceWorkerRegistrationKey>&);
 
     String m_directory;
-    std::unique_ptr<SQLiteDatabase> m_database;
-    Vector<std::unique_ptr<SQLiteStatement>> m_cachedStatements;
+    RefPtr<SQLiteConnection> m_connection;
     std::unique_ptr<SWScriptStorage> m_scriptStorage;
     NO_UNIQUE_ADDRESS ThreadLikeAssertion m_ownerQueue;
 }; // namespace WebCore
+
+// The SQL that SWRegistrationDatabase.swift implements, for SWRegistrationDatabase alone.
+class SWIFT_PRIVATE_FILEID("WebCore/SWRegistrationDatabase.swift") SWRegistrationDatabaseStatements {
+public:
+    SWRegistrationDatabaseStatements() = delete;
+
+private:
+    friend class SWRegistrationDatabase;
+
+    static SWRegistrationPrepareResult prepareConnection(SQLiteConnection&, String directory, String path, bool databaseExists);
+    static SWRegistrationRecordSet selectRecords(SQLiteConnection&);
+    static SWRegistrationRecordSet selectRecords(SQLiteConnection&, String topOriginIdentifier);
+    static SWRegistrationOriginSet selectOrigins(SQLiteConnection&);
+    static bool deleteRecord(SQLiteConnection&, String key);
+    static bool insertRecord(SQLiteConnection&, String key, String origin, String scopePath, String topOrigin, double lastUpdateTime, String updateViaCache, String scriptURL, String workerType, String referrerPolicy, SWRegistrationRecordRowArgument);
+    static SWRegistrationOptionalCount recordsCount(SQLiteConnection&);
+};
 
 struct ImportedScriptAttributes {
     URL responseURL;

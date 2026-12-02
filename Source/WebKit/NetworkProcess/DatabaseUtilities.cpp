@@ -31,15 +31,14 @@
 #include <WebCore/PrivateClickMeasurement.h>
 #include <WebCore/SQLiteStatement.h>
 #include <WebCore/SQLiteStatementAutoResetScope.h>
-#include <wtf/FileSystem.h>
 #include <wtf/RunLoop.h>
-#include <wtf/text/MakeString.h>
 
 namespace WebKit {
 
 DatabaseUtilities::DatabaseUtilities(WorkQueue& queue, String&& storageFilePath)
     : m_storageFilePath(WTF::move(storageFilePath))
-    , m_database(makeUniqueRef<WebCore::SQLiteDatabase>())
+    , m_connection(WebCore::SQLiteConnection::create())
+    , m_database(m_connection->database())
     , m_transaction(m_database.get())
     , m_queue(&queue)
 {
@@ -48,7 +47,8 @@ DatabaseUtilities::DatabaseUtilities(WorkQueue& queue, String&& storageFilePath)
 
 DatabaseUtilities::DatabaseUtilities(String&& storageFilePath)
     : m_storageFilePath(WTF::move(storageFilePath))
-    , m_database(makeUniqueRef<WebCore::SQLiteDatabase>())
+    , m_connection(WebCore::SQLiteConnection::create())
+    , m_database(m_connection->database())
     , m_transaction(m_database.get())
 {
     assertIsOnDatabaseThread();
@@ -101,65 +101,31 @@ ScopeExit<Function<void()>> DatabaseUtilities::beginTransactionIfNecessary()
     } });
 }
 
-static bool evaluateStatementAndExpect(std::unique_ptr<WebCore::SQLiteStatement> statement, int expectedResultCode)
-{
-    if (!statement)
-        return false;
-    return statement->step() != expectedResultCode;
-}
-
 auto DatabaseUtilities::openDatabaseAndCreateSchemaIfNecessary() -> CreatedNewFile
 {
     assertIsOnDatabaseThread();
-    CreatedNewFile createdNewFile = CreatedNewFile::No;
-    if (!FileSystem::fileExists(m_storageFilePath)) {
-        if (!FileSystem::makeAllDirectories(FileSystem::parentPath(m_storageFilePath))) {
-            RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::open failed, error message: Failed to create directory database path: %" PUBLIC_LOG_STRING, this, makeUTF8CString(m_storageFilePath));
-            return createdNewFile;
-        }
-        createdNewFile = CreatedNewFile::Yes;
-    }
-
-    if (!m_database->open(m_storageFilePath, WebCore::SQLiteDatabase::OpenMode::ReadWriteCreate, WebCore::SQLiteDatabase::OpenOptions::CanSuspendWhileLocked)) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::open failed, error message: %" PUBLIC_LOG_STRING ", database path: %" PUBLIC_LOG_STRING, this, m_database->lastErrorMsg(), makeUTF8CString(m_storageFilePath));
-        return createdNewFile;
-    }
-    
-    // Since we are using a workerQueue, the sequential dispatch blocks may be called by different threads.
-    m_database->disableThreadingChecks();
-
-    if (!evaluateStatementAndExpect(m_database->prepareStatement("PRAGMA busy_timeout = 5000"_s), SQLITE_ROW)) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::setBusyTimeout failed, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-    }
-
-    if (createdNewFile == CreatedNewFile::Yes) {
-        if (!createSchema()) {
-            RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::createSchema failed, error message: %" PUBLIC_LOG_STRING ", database path: %" PUBLIC_LOG_STRING, this, m_database->lastErrorMsg(), makeUTF8CString(m_storageFilePath));
-        }
-    }
-    return createdNewFile;
+    auto result = DatabaseUtilitiesStatements::openDatabase(m_connection.get(), std::bit_cast<uintptr_t>(this), m_storageFilePath);
+    if (result.opened && result.createdNewFile && !createSchema())
+        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::createSchema failed, error message: %" PUBLIC_LOG_STRING ", database path: %" PUBLIC_LOG_STRING, this, m_database->lastErrorMsg(), makeUTF8CString(m_storageFilePath));
+    return result.createdNewFile ? CreatedNewFile::Yes : CreatedNewFile::No;
 }
 
 void DatabaseUtilities::enableForeignKeys()
 {
-    if (!evaluateStatementAndExpect(m_database->prepareStatement("PRAGMA foreign_keys = ON"_s), SQLITE_DONE)) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::enableForeignKeys failed, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-    }
+    DatabaseUtilitiesStatements::enableForeignKeys(m_connection.get(), std::bit_cast<uintptr_t>(this));
 }
 
 void DatabaseUtilities::close()
 {
     releaseAssertIsOnDatabaseThread();
     destroyStatements();
-    if (m_database->isOpen())
-        m_database->close();
+    DatabaseUtilitiesStatements::close(m_connection.get());
 }
 
 void DatabaseUtilities::interrupt()
 {
     assertIsOnDatabaseThread();
-    if (m_database->isOpen())
-        m_database->interrupt();
+    DatabaseUtilitiesStatements::interrupt(m_connection.get());
 }
 
 WebCore::PrivateClickMeasurement DatabaseUtilities::buildPrivateClickMeasurementFromDatabase(WebCore::SQLiteStatement& statement, PrivateClickMeasurementAttributionType attributionType) const
@@ -228,68 +194,14 @@ WebCore::PrivateClickMeasurement DatabaseUtilities::buildPrivateClickMeasurement
     return attribution;
 }
 
-String DatabaseUtilities::stripIndexQueryToMatchStoredValue(const char* originalQuery)
+String DatabaseUtilities::stripIndexQueryToMatchStoredValue(ASCIILiteral originalQuery)
 {
-    return makeStringByReplacingAll(String::fromLatin1(originalQuery), "CREATE UNIQUE INDEX IF NOT EXISTS"_s, "CREATE UNIQUE INDEX"_s);
+    return DatabaseUtilitiesStatements::stripIndexQueryToMatchStoredValue(originalQuery);
 }
 
 TableAndIndexPair DatabaseUtilities::currentTableAndIndexQueries(const String& tableName)
 {
-    auto getTableStatement = m_database->prepareStatement("SELECT sql FROM sqlite_master WHERE tbl_name=? AND type = 'table'"_s);
-    if (!getTableStatement) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::currentTableAndIndexQueries Unable to prepare statement to fetch schema for the table, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return { };
-    }
-
-    if (getTableStatement->bindText(1, tableName) != SQLITE_OK) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::currentTableAndIndexQueries Unable to bind statement to fetch schema for the table, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return { };
-    }
-
-    if (getTableStatement->step() != SQLITE_ROW) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::currentTableAndIndexQueries error executing statement to fetch table schema, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return { };
-    }
-
-    String createTableQuery = getTableStatement->columnText(0);
-
-    auto preparedIndexStatement = m_database->prepareStatement("SELECT sql FROM sqlite_master WHERE tbl_name=? AND type = 'index'"_s);
-    if (!preparedIndexStatement) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::currentTableAndIndexQueries Unable to prepare statement to fetch index for the table, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return { };
-    }
-
-    CheckedRef getIndexStatement = *preparedIndexStatement;
-    if (getIndexStatement->bindText(1, tableName) != SQLITE_OK) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::currentTableAndIndexQueries Unable to bind statement to fetch index for the table, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return { };
-    }
-
-    std::optional<String> index;
-    if (getIndexStatement->step() == SQLITE_ROW) {
-        auto rawIndex = String(getIndexStatement->columnText(0));
-        if (!rawIndex.isEmpty())
-            index = rawIndex;
-    }
-
-    return std::make_pair<String, std::optional<String>>(WTF::move(createTableQuery), WTF::move(index));
-}
-
-static std::unique_ptr<WebCore::SQLiteStatement> insertDistinctValuesInTableStatement(WebCore::SQLiteDatabase& database, const String& table)
-{
-    if (table == "SubframeUnderTopFrameDomains"_s)
-        return database.prepareStatement("INSERT INTO SubframeUnderTopFrameDomains SELECT subFrameDomainID, MAX(lastUpdated), topFrameDomainID FROM _SubframeUnderTopFrameDomains GROUP BY subFrameDomainID, topFrameDomainID"_s);
-
-    if (table == "SubresourceUnderTopFrameDomains"_s)
-        return database.prepareStatement("INSERT INTO SubresourceUnderTopFrameDomains SELECT subresourceDomainID, MAX(lastUpdated), topFrameDomainID FROM _SubresourceUnderTopFrameDomains GROUP BY subresourceDomainID, topFrameDomainID"_s);
-
-    if (table == "SubresourceUniqueRedirectsTo"_s)
-        return database.prepareStatement("INSERT INTO SubresourceUniqueRedirectsTo SELECT subresourceDomainID, MAX(lastUpdated), toDomainID FROM _SubresourceUniqueRedirectsTo GROUP BY subresourceDomainID, toDomainID"_s);
-
-    if (table == "TopFrameLinkDecorationsFrom"_s)
-        return database.prepareStatement("INSERT INTO TopFrameLinkDecorationsFrom SELECT toDomainID, MAX(lastUpdated), fromDomainID FROM _TopFrameLinkDecorationsFrom GROUP BY toDomainID, fromDomainID"_s);
-
-    return database.prepareStatementSlow(makeString("INSERT INTO "_s, table, " SELECT DISTINCT * FROM _"_s, table));
+    return DatabaseUtilitiesStatements::currentTableAndIndexQueries(m_connection.get(), std::bit_cast<uintptr_t>(this), tableName);
 }
 
 void DatabaseUtilities::migrateDataToNewTablesIfNecessary()
@@ -302,7 +214,7 @@ void DatabaseUtilities::migrateDataToNewTablesIfNecessary()
     transaction.begin();
 
     for (auto& table : expectedTableAndIndexQueries().keys()) {
-        if (!evaluateStatementAndExpect(m_database->prepareStatementSlow(makeString("ALTER TABLE "_s, table, " RENAME TO _"_s, table)), SQLITE_DONE)) {
+        if (!DatabaseUtilitiesStatements::renameTable(m_connection.get(), table)) {
             RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::migrateDataToNewTablesIfNecessary failed to rename table, error message: %s", this, m_database->lastErrorMsg());
             transaction.rollback();
             return;
@@ -316,7 +228,7 @@ void DatabaseUtilities::migrateDataToNewTablesIfNecessary()
 
     // Maintain the order of tables to make sure the ObservedDomains table is created first. Other tables have foreign key constraints referencing it.
     for (auto& table : sortedTables()) {
-        if (!evaluateStatementAndExpect(insertDistinctValuesInTableStatement(m_database, table), SQLITE_DONE)) {
+        if (!DatabaseUtilitiesStatements::copyTable(m_connection.get(), table)) {
             transaction.rollback();
             RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::migrateDataToNewTablesIfNecessary (table %s) failed to migrate schema, error message: %s", this, table.characters(), m_database->lastErrorMsg());
             return;
@@ -325,7 +237,7 @@ void DatabaseUtilities::migrateDataToNewTablesIfNecessary()
 
     // Drop all tables at the end to avoid trashing data that references data in other tables.
     for (auto& table : sortedTables()) {
-        if (!evaluateStatementAndExpect(m_database->prepareStatementSlow(makeString("DROP TABLE _"_s, table)), SQLITE_DONE)) {
+        if (!DatabaseUtilitiesStatements::dropTable(m_connection.get(), table)) {
             transaction.rollback();
             RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - DatabaseUtilities::migrateDataToNewTablesIfNecessary failed to drop temporary tables, error message: %s", this, m_database->lastErrorMsg());
             return;
@@ -343,36 +255,12 @@ void DatabaseUtilities::migrateDataToNewTablesIfNecessary()
 
 Vector<String> DatabaseUtilities::columnsForTable(ASCIILiteral tableName)
 {
-    auto preparedStatement = m_database->prepareStatementSlow(makeString("PRAGMA table_info("_s, tableName, ')'));
-
-    if (!preparedStatement) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - Database::columnsForTable Unable to prepare statement to fetch schema for table, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return { };
-    }
-
-    Vector<String> columns;
-    CheckedRef statement = *preparedStatement;
-    while (statement->step() == SQLITE_ROW) {
-        auto name = statement->columnText(1);
-        columns.append(name);
-    }
-
-    return columns;
+    return DatabaseUtilitiesStatements::columnsForTable(m_connection.get(), std::bit_cast<uintptr_t>(this), tableName);
 }
 
 bool DatabaseUtilities::addMissingColumnToTable(ASCIILiteral tableName, ASCIILiteral columnName)
 {
-    auto preparedStatement = m_database->prepareStatementSlow(makeString("ALTER TABLE "_s, tableName, " ADD COLUMN "_s, columnName));
-    if (!preparedStatement) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - Database::addMissingColumnToTable Unable to prepare statement to add missing columns to table, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return false;
-    }
-    CheckedRef statement = *preparedStatement;
-    if (statement->step() != SQLITE_DONE) {
-        RELEASE_LOG_ERROR(PrivateClickMeasurement, "%p - Database::addMissingColumnToTable error executing statement to add missing columns to table, error message: %" PRIVATE_LOG_STRING, this, m_database->lastErrorMsg());
-        return false;
-    }
-    return true;
+    return DatabaseUtilitiesStatements::addMissingColumnToTable(m_connection.get(), std::bit_cast<uintptr_t>(this), tableName, columnName);
 }
 
 } // namespace WebKit

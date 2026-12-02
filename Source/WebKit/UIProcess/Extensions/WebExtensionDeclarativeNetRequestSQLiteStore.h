@@ -25,10 +25,12 @@
 
 #pragma once
 
-#include "WebExtensionSQLiteRow.h"
 #include "WebExtensionSQLiteStore.h"
+#include <span>
 #include <wtf/Forward.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
@@ -51,7 +53,37 @@ inline String toString(WebExtensionDeclarativeNetRequestStorageType ruleType)
     }
 }
 
-class WebExtensionDeclarativeNetRequestSQLiteStore final : public WebExtensionSQLiteStore {
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using DeclarativeNetRequestRuleIDVector = Vector<double>;
+
+struct DeclarativeNetRequestRuleRows {
+    Vector<Vector<uint8_t>> rules;
+};
+
+// Nothing when the query failed to prepare.
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using DeclarativeNetRequestOptionalRuleRows = std::optional<DeclarativeNetRequestRuleRows>;
+
+struct DeclarativeNetRequestLegacyRow {
+    String ruleID;
+    Vector<uint8_t> rule;
+};
+
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using DeclarativeNetRequestLegacyRowVector = Vector<DeclarativeNetRequestLegacyRow>;
+
+ALWAYS_INLINE void appendDeclarativeNetRequestRule(DeclarativeNetRequestRuleRows& rows, std::span<const uint8_t> bytes NOESCAPE)
+{
+    rows.rules.constructAndAppend();
+    rows.rules.last().append(bytes);
+}
+
+ALWAYS_INLINE void appendDeclarativeNetRequestLegacyRow(DeclarativeNetRequestLegacyRowVector& rows, const String& ruleID, std::span<const uint8_t> bytes NOESCAPE)
+{
+    rows.append({ ruleID, Vector<uint8_t>(bytes) });
+}
+
+class SWIFT_PRIVATE_FILEID("WebKit/WebExtensionDeclarativeNetRequestSQLiteStore.swift") WebExtensionDeclarativeNetRequestSQLiteStore final : public WebExtensionSQLiteStore {
     WTF_MAKE_TZONE_ALLOCATED(WebExtensionDeclarativeNetRequestSQLiteStore);
 
 public:
@@ -86,11 +118,22 @@ private:
     WebExtensionDeclarativeNetRequestSQLiteStore(const String& uniqueIdentifier, WebExtensionDeclarativeNetRequestStorageType, const String& directory, UsesInMemoryDatabase useInMemoryDatabase);
 
     RefPtr<JSON::Array> getRulesWithRuleIDsInternal(Vector<double> ruleIDs, String& errorMessage);
-    Ref<JSON::Array> getKeysAndValuesFromRowIterator(Ref<WebExtensionSQLiteRowEnumerator> rows);
-    String insertRule(double ruleID, const String& ruleData, Ref<WebExtensionSQLiteDatabase>);
+    Ref<JSON::Array> parseRules(const DeclarativeNetRequestRuleRows&);
+    String insertRule(double ruleID, const String& ruleData);
+
+    // WebExtensionSQLiteStore's protected members, which Swift does not see through this class.
+    WebCore::SQLiteConnection& rulesConnection() const { return connection(); }
+    String identifierForLogging() { return uniqueIdentifier(); }
+
+    // Run on the store's queue by the methods above, in Swift.
+    DeclarativeNetRequestRuleIDVector selectExistingRuleIDs(DeclarativeNetRequestRuleIDVector ruleIDs);
+    bool deleteRuleRows(DeclarativeNetRequestRuleIDVector ruleIDs);
+    DeclarativeNetRequestOptionalRuleRows selectRuleRows(DeclarativeNetRequestRuleIDVector ruleIDs);
+    bool insertRuleRow(double ruleID, String rule);
+    DeclarativeNetRequestLegacyRowVector legacyRuleRows();
+    bool updateLegacyRuleRow(String ruleID, String rule);
 
     WebExtensionDeclarativeNetRequestStorageType m_storageType;
-    String m_tableName;
 
     void migrateData();
 };

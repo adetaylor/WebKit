@@ -27,7 +27,6 @@
 #include "WebExtensionDeclarativeNetRequestSQLiteStore.h"
 
 #include "Logging.h"
-#include "WebExtensionSQLiteHelpers.h"
 #include <wtf/Borrow.h>
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/JSONValues.h>
@@ -46,7 +45,6 @@ WebExtensionDeclarativeNetRequestSQLiteStore::WebExtensionDeclarativeNetRequestS
     : WebExtensionSQLiteStore(uniqueIdentifier, directory, static_cast<bool>(useInMemoryDatabase))
     , m_storageType(storageType)
 {
-    m_tableName = makeString(toString(m_storageType), "_rules"_s);
 }
 
 static Vector<String> ruleIdMapToString(Vector<double> ruleIDs)
@@ -117,30 +115,21 @@ void WebExtensionDeclarativeNetRequestSQLiteStore::addRules(Ref<JSON::Array> rul
 
         ASSERT(rulesIDs.size());
 
-        if (RefPtr rows = SQLiteDatabaseFetch(*(protectedThis->database()), makeString("SELECT id FROM "_s, protectedThis->m_tableName, " WHERE id in ("_s, makeStringByJoining(ruleIdMapToString(rulesIDs).span(), ", "_s), ")"_s))) {
-            Vector<double> existingRuleIDs;
-            RefPtr row = rows->next();
+        auto existingRuleIDs = protectedThis->selectExistingRuleIDs(rulesIDs);
+        if (existingRuleIDs.size() == 1)
+            errorMessage = makeString("Failed to add "_s, toString(protectedThis->m_storageType), " rules. Rule "_s, existingRuleIDs.first(), " does not have a unique ID."_s);
+        else if (existingRuleIDs.size() >= 2)
+            errorMessage = makeString("Failed to add "_s, toString(protectedThis->m_storageType), " rules. Some rules do not have unique IDs ("_s, makeStringByJoining(ruleIdMapToString(rulesIDs).span(), ", "_s), ")"_s);
 
-            while (row != nullptr) {
-                existingRuleIDs.append(row->getInt64(0));
-                row = rows->next();
-            }
-
-            if (existingRuleIDs.size() == 1)
-                errorMessage = makeString("Failed to add "_s, toString(protectedThis->m_storageType), " rules. Rule "_s, existingRuleIDs.first(), " does not have a unique ID."_s);
-            else if (existingRuleIDs.size() >= 2)
-                errorMessage = makeString("Failed to add "_s, toString(protectedThis->m_storageType), " rules. Some rules do not have unique IDs ("_s, makeStringByJoining(ruleIdMapToString(rulesIDs).span(), ", "_s), ")"_s);
-
-            if (!errorMessage.isEmpty()) {
-                WorkQueue::mainSingleton().dispatch([errorMessage = crossThreadCopy(errorMessage), completionHandler = WTF::move(completionHandler)]() mutable {
-                    completionHandler(errorMessage);
-                });
-                return;
-            }
+        if (!errorMessage.isEmpty()) {
+            WorkQueue::mainSingleton().dispatch([errorMessage = crossThreadCopy(errorMessage), completionHandler = WTF::move(completionHandler)] mutable {
+                completionHandler(errorMessage);
+            });
+            return;
         }
 
         for (auto& [ruleID, ruleData] : borrowedSerializedRules) {
-            errorMessage = protectedThis->insertRule(ruleID, ruleData, *(protectedThis->database()));
+            errorMessage = protectedThis->insertRule(ruleID, ruleData);
             if (!errorMessage.isEmpty())
                 break;
         }
@@ -176,10 +165,8 @@ void WebExtensionDeclarativeNetRequestSQLiteStore::deleteRules(Vector<double> ru
         }
 
         ASSERT(errorMessage.isEmpty());
-        ASSERT(protectedThis->database());
 
-        DatabaseResult result = SQLiteDatabaseExecute(*(protectedThis->database()), makeString("DELETE FROM "_s, protectedThis->m_tableName, " WHERE id IN ("_s, makeStringByJoining(ruleIdMapToString(ruleIDs).span(), ", "_s), ")"_s));
-        if (result != SQLITE_DONE) {
+        if (!protectedThis->deleteRuleRows(WTF::move(ruleIDs))) {
             RELEASE_LOG_ERROR(Extensions, "Failed to delete rules for extension %s.", makeUTF8CString(protectedThis->uniqueIdentifier()));
             errorMessage = makeString("Failed to delete rules from "_s, toString(protectedThis->m_storageType), " rules storage."_s);
         }
@@ -219,65 +206,32 @@ RefPtr<JSON::Array> WebExtensionDeclarativeNetRequestSQLiteStore::getRulesWithRu
         return { };
 
     ASSERT(errorMessage.isEmpty());
-    ASSERT(database());
 
-    RefPtr<WebExtensionSQLiteRowEnumerator> rows;
+    auto rows = selectRuleRows(WTF::move(ruleIDs));
+    if (!rows)
+        return { };
 
-    if (ruleIDs.size()) {
-        const Vector bindings = [&] {
-            Vector<String> bindings;
-            for (size_t i = 0; i < ruleIDs.size(); i++)
-                bindings.append("?"_s);
-            return bindings;
-        }();
-
-        auto joinedBindings = makeStringByJoining(bindings.span(), ", "_s);
-        auto query = makeString("SELECT * FROM "_s, m_tableName, " WHERE id IN ("_s, joinedBindings, ")"_s);
-        RefPtr<API::Error> statementError;
-        RefPtr statement = WebExtensionSQLiteStatement::create(*(database()), query, statementError);
-        if (!statement || statementError)
-            return { };
-
-        Borrow borrowedRuleIDs = ruleIDs;
-        for (size_t i = 0; i < ruleIDs.size(); i++)
-            statement->bind(borrowedRuleIDs[i], i + 1);
-
-        rows = statement->fetch();
-    } else
-        rows = SQLiteDatabaseFetch(*(database()), makeString("SELECT * FROM "_s, m_tableName));
-
-    return getKeysAndValuesFromRowIterator(*rows);
+    return parseRules(*rows);
 }
 
-Ref<JSON::Array> WebExtensionDeclarativeNetRequestSQLiteStore::getKeysAndValuesFromRowIterator(Ref<WebExtensionSQLiteRowEnumerator> rows)
+Ref<JSON::Array> WebExtensionDeclarativeNetRequestSQLiteStore::parseRules(const DeclarativeNetRequestRuleRows& rows)
 {
     Ref results = JSON::Array::create();
 
-    RefPtr row = rows->next();
-    while (row != nullptr) {
-        auto rule = row->getData(1);
-
-        if (!rule) {
-            row = rows->next();
-            continue;
-        }
-
-        auto ruleObject = JSON::Value::optionalParseJSON(byteCast<Latin1Character>(rule->span()));
+    for (auto& rule : rows.rules) {
+        auto ruleObject = JSON::Value::optionalParseJSON(byteCast<Latin1Character>(rule.span()));
         if (ruleObject)
             results->pushValue(ruleObject->get());
-
-        row = rows->next();
     }
 
     return results;
 }
 
-String WebExtensionDeclarativeNetRequestSQLiteStore::insertRule(double ruleID, const String& ruleData, Ref<WebExtensionSQLiteDatabase> database)
+String WebExtensionDeclarativeNetRequestSQLiteStore::insertRule(double ruleID, const String& ruleData)
 {
     assertIsCurrent(queue());
 
-    DatabaseResult result = SQLiteDatabaseExecute(database, makeString("INSERT INTO "_s, m_tableName, " (id, rule) VALUES (?, ?)"_s), ruleID, ruleData);
-    if (result != SQLITE_DONE) {
+    if (!insertRuleRow(ruleID, ruleData)) {
         RELEASE_LOG_ERROR(Extensions, "Failed to insert %s rule for extension %s", makeUTF8CString(toString(m_storageType)), makeUTF8CString(uniqueIdentifier()));
         return makeString("Failed to add "_s, toString(m_storageType), " rule."_s);
     }
@@ -295,7 +249,7 @@ SchemaVersion WebExtensionDeclarativeNetRequestSQLiteStore::currentDatabaseSchem
 URL WebExtensionDeclarativeNetRequestSQLiteStore::databaseURL()
 {
     if (useInMemoryDatabase())
-        return WebExtensionSQLiteDatabase::inMemoryDatabaseURL();
+        return inMemoryDatabaseURL();
 
     ASSERT(m_storageType == WebExtensionDeclarativeNetRequestStorageType::Dynamic);
 
@@ -304,17 +258,6 @@ URL WebExtensionDeclarativeNetRequestSQLiteStore::databaseURL()
     ASSERT(!directory().isEmpty());
 
     return URL(URL { makeString(directory().string(), "/"_s) }, databaseName);
-}
-
-DatabaseResult WebExtensionDeclarativeNetRequestSQLiteStore::createFreshDatabaseSchema()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    DatabaseResult result = SQLiteDatabaseExecute(*database(), makeString("CREATE TABLE "_s, m_tableName, " (id INTEGER PRIMARY KEY NOT NULL, rule BLOB NOT NULL)"_s));
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to create %s database for extension %s: %s (%d)", makeUTF8CString(m_tableName), makeUTF8CString(uniqueIdentifier()), lastErrorMessage(), result);
-    return result;
 }
 
 SchemaVersion WebExtensionDeclarativeNetRequestSQLiteStore::migrateToCurrentSchemaVersionIfNeeded()
@@ -334,29 +277,6 @@ SchemaVersion WebExtensionDeclarativeNetRequestSQLiteStore::migrateToCurrentSche
         return currentDeclarativeNetRequestSchemaVersion;
     }
     return WebExtensionSQLiteStore::migrateToCurrentSchemaVersionIfNeeded();
-}
-
-DatabaseResult WebExtensionDeclarativeNetRequestSQLiteStore::resetDatabaseSchema()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    DatabaseResult result = SQLiteDatabaseExecute(*database(), makeString("DROP TABLE IF EXISTS "_s, m_tableName));
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to reset %s database schema for extension %s: %s (%d)", makeUTF8CString(m_tableName), makeUTF8CString(uniqueIdentifier()), lastErrorMessage(), result);
-
-    return result;
-}
-
-bool WebExtensionDeclarativeNetRequestSQLiteStore::isDatabaseEmpty()
-{
-    assertIsCurrent(queue());
-    ASSERT(database());
-
-    RefPtr rows = SQLiteDatabaseFetch(*database(), makeString("SELECT COUNT(*) FROM "_s, m_tableName));
-    if (RefPtr row = rows->next())
-        return !row->getInt64(0);
-    return true;
 }
 
 #endif // ENABLE(WK_WEB_EXTENSIONS)

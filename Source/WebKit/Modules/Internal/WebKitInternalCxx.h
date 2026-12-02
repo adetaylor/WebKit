@@ -37,6 +37,7 @@
 #include "IPCSwiftWorkQueueTesterMessages.h"
 #include "IPCSwiftWorkQueueTesterSupport.h"
 #include "IPCTesterReceiverMessages.h"
+#include "Logging.h"
 #include "SecurityFlags.h"
 
 // ResourceLoadStatisticsStore.swift calls SQLite's C API, which off Apple has no SQLite3 module to come from.
@@ -302,3 +303,8 @@
 #include "NetworkConnectionToWebProcessMessages.h"
 #include "NetworkProcessMessages.h"
 #include "WebResourceLoadStatisticsStore.h"
+#include "SQLiteStorageArea.h"
+#include "WebExtensionDeclarativeNetRequestSQLiteStore.h"
+#include "WebExtensionRegisteredScriptsSQLiteStore.h"
+#include "WebExtensionSQLiteStore.h"
+#include "WebExtensionStorageSQLiteStore.h"

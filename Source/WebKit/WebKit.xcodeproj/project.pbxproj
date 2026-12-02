@@ -1905,6 +1905,7 @@
 		5B11A0C7D2E3F40516273849 /* WebSWServerToContextConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B11A0C6D2E3F40516273849 /* WebSWServerToContextConnection.swift */; };
 		5B11A0C9D2E3F40516273849 /* WebSWServerConnectionMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B11A0C8D2E3F40516273849 /* WebSWServerConnectionMessageReceiver.swift */; };
 		5B11A0CBD2E3F40516273849 /* WebSWServerToContextConnectionMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B11A0CAD2E3F40516273849 /* WebSWServerToContextConnectionMessageReceiver.swift */; };
+		299D1FE52603447ABE38BF6A /* DatabaseUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D2FAF0730674B15AB1F43AB /* DatabaseUtilities.swift */; };
 		7AFBD36F21E546F8005DBACB /* PersistencyUtils.h in Headers */ = {isa = PBXBuildFile; fileRef = 7AFBD36D21E546E3005DBACB /* PersistencyUtils.h */; };
 		7B483F1F25CDDA9C00120486 /* MessageReceiveQueueMap.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B483F1B25CDDA9B00120486 /* MessageReceiveQueueMap.h */; };
 		7B483F2025CDDA9C00120486 /* MessageReceiveQueue.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B483F1C25CDDA9B00120486 /* MessageReceiveQueue.h */; };
@@ -2128,6 +2129,11 @@
 		93E799CF2760497B0074008A /* LocalStorageManager.h in Headers */ = {isa = PBXBuildFile; fileRef = 93E799CB2760497A0074008A /* LocalStorageManager.h */; };
 		93E799D22760AA5B0074008A /* UnifiedSource112.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 93E799D12760AA5A0074008A /* UnifiedSource112.cpp */; };
 		93E799DA276121080074008A /* SQLiteStorageArea.h in Headers */ = {isa = PBXBuildFile; fileRef = 93E799D4276121070074008A /* SQLiteStorageArea.h */; };
+		D89368BD39804F87987B78B5 /* SQLiteStorageArea.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5832977D26C747ECA754DE01 /* SQLiteStorageArea.swift */; };
+		BBC4E40C171C43729ABF1EEC /* WebExtensionRegisteredScriptsSQLiteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F8DBB72F3FD44DFB19F5389 /* WebExtensionRegisteredScriptsSQLiteStore.swift */; };
+		2E9047845E094133A2AE534A /* WebExtensionSQLiteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66CB454610574543A03DF48F /* WebExtensionSQLiteStore.swift */; };
+		B27885A7BAA1497FBE4518D4 /* WebExtensionDeclarativeNetRequestSQLiteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B72720B8AD47E1A0A67345 /* WebExtensionDeclarativeNetRequestSQLiteStore.swift */; };
+		E1F5C1BF5EA94B37A7772AC1 /* WebExtensionStorageSQLiteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0074A157EC44B98614E80D /* WebExtensionStorageSQLiteStore.swift */; };
 		93E799DB276121080074008A /* MemoryStorageArea.h in Headers */ = {isa = PBXBuildFile; fileRef = 93E799D5276121070074008A /* MemoryStorageArea.h */; };
 		93E799DC276121080074008A /* StorageAreaBase.h in Headers */ = {isa = PBXBuildFile; fileRef = 93E799D6276121080074008A /* StorageAreaBase.h */; };
 		93F549B41E3174B7000E7239 /* WKSnapshotConfiguration.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F549B31E3174B7000E7239 /* WKSnapshotConfiguration.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -7166,6 +7172,7 @@
 		5C826D6A26D482EA008AEC91 /* PrivateClickMeasurementDatabase.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = PrivateClickMeasurementDatabase.cpp; sourceTree = "<group>"; };
 		5C826D6E26D58A16008AEC91 /* DatabaseUtilities.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DatabaseUtilities.cpp; sourceTree = "<group>"; };
 		5C826D6F26D58A16008AEC91 /* DatabaseUtilities.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DatabaseUtilities.h; sourceTree = "<group>"; };
+		4D2FAF0730674B15AB1F43AB /* DatabaseUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseUtilities.swift; sourceTree = "<group>"; };
 		5C84CF901F96AC4E00B6705A /* NetworkSessionCreationParameters.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NetworkSessionCreationParameters.h; sourceTree = "<group>"; };
 		5C85C7861C3F23C50061A4FA /* PendingDownload.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = PendingDownload.cpp; sourceTree = "<group>"; };
 		5C8653142EC38A6600B95ED4 /* WebBackForwardListSwiftUtilities.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebBackForwardListSwiftUtilities.h; sourceTree = "<group>"; };
@@ -7684,26 +7691,21 @@
 		7CF47FFD17276AE3008ACB91 /* WKBundlePageBannerMac.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WKBundlePageBannerMac.h; sourceTree = "<group>"; };
 		7D199FE32E1B4ECF0042147F /* WebExtensionDeclarativeNetRequestSQLiteStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionDeclarativeNetRequestSQLiteStore.h; sourceTree = "<group>"; };
 		7D199FE42E1B4ECF0042147F /* WebExtensionDeclarativeNetRequestSQLiteStore.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionDeclarativeNetRequestSQLiteStore.cpp; sourceTree = "<group>"; };
+		B6B72720B8AD47E1A0A67345 /* WebExtensionDeclarativeNetRequestSQLiteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebExtensionDeclarativeNetRequestSQLiteStore.swift; sourceTree = "<group>"; };
 		7D199FE52E1B4EE10042147F /* WebExtensionContextAPIDeclarativeNetRequest.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionContextAPIDeclarativeNetRequest.cpp; sourceTree = "<group>"; };
 		7D1A8A0A2D405B34001715DF /* WebExtensionContextAPIStorage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionContextAPIStorage.cpp; sourceTree = "<group>"; };
 		7D1A8A0C2D405B34001715DF /* WebExtensionStorageSQLiteStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionStorageSQLiteStore.h; sourceTree = "<group>"; };
 		7D1A8A0D2D405B34001715DF /* WebExtensionStorageSQLiteStore.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionStorageSQLiteStore.cpp; sourceTree = "<group>"; };
+		5C0074A157EC44B98614E80D /* WebExtensionStorageSQLiteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebExtensionStorageSQLiteStore.swift; sourceTree = "<group>"; };
 		7D2F27C3301C10470043C2CE /* JSWebExtensionAPIUnified.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSWebExtensionAPIUnified.cpp; sourceTree = "<group>"; };
 		7D3D13B1304398C400289ABF /* JSWebExtensionAPIRuntime.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSWebExtensionAPIRuntime.cpp; sourceTree = "<group>"; };
 		7D3D22B63043A7E200289ABF /* JSWebExtensionAPIWebPageRuntime.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSWebExtensionAPIWebPageRuntime.cpp; sourceTree = "<group>"; };
 		7D3E8A4A2FEFB4D800C57922 /* JSWebExtensionAPINamespace.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSWebExtensionAPINamespace.cpp; sourceTree = "<group>"; };
 		7D3E8A4B2FEFB4D800C57922 /* JSWebExtensionAPIWebPageNamespace.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSWebExtensionAPIWebPageNamespace.cpp; sourceTree = "<group>"; };
 		7D3FF7012ECBBDB100A26C20 /* JSWebExtensionAPIAlarms.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSWebExtensionAPIAlarms.cpp; sourceTree = "<group>"; };
-		7D49D11F2D1AA1AE00C6855E /* WebExtensionSQLiteDatabase.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionSQLiteDatabase.h; sourceTree = "<group>"; };
-		7D49D1202D1AA1AE00C6855E /* WebExtensionSQLiteDatabase.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionSQLiteDatabase.cpp; sourceTree = "<group>"; };
-		7D49D1212D1AA1AE00C6855E /* WebExtensionSQLiteDatatypeTraits.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionSQLiteDatatypeTraits.h; sourceTree = "<group>"; };
-		7D49D1222D1AA1AE00C6855E /* WebExtensionSQLiteHelpers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionSQLiteHelpers.h; sourceTree = "<group>"; };
-		7D49D1232D1AA1AE00C6855E /* WebExtensionSQLiteRow.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionSQLiteRow.h; sourceTree = "<group>"; };
-		7D49D1242D1AA1AE00C6855E /* WebExtensionSQLiteRow.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionSQLiteRow.cpp; sourceTree = "<group>"; };
-		7D49D1252D1AA1AE00C6855E /* WebExtensionSQLiteStatement.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionSQLiteStatement.h; sourceTree = "<group>"; };
-		7D49D1262D1AA1AE00C6855E /* WebExtensionSQLiteStatement.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionSQLiteStatement.cpp; sourceTree = "<group>"; };
 		7D49D1272D1AA1AE00C6855E /* WebExtensionSQLiteStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionSQLiteStore.h; sourceTree = "<group>"; };
 		7D49D1282D1AA1AE00C6855E /* WebExtensionSQLiteStore.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionSQLiteStore.cpp; sourceTree = "<group>"; };
+		66CB454610574543A03DF48F /* WebExtensionSQLiteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebExtensionSQLiteStore.swift; sourceTree = "<group>"; };
 		7D5151492CF818CA0035DD16 /* WebExtensionLocalization.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionLocalization.h; sourceTree = "<group>"; };
 		7D51514A2CF818CA0035DD16 /* WebExtensionLocalization.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionLocalization.cpp; sourceTree = "<group>"; };
 		7D51514B2CF818CA0035DD16 /* WebExtensionUtilities.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionUtilities.cpp; sourceTree = "<group>"; };
@@ -7716,6 +7718,7 @@
 		7DC192E42FEF2D4C0092B7BC /* WebExtensionAPIWebPageNamespace.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionAPIWebPageNamespace.cpp; sourceTree = "<group>"; };
 		7DDEC9D32D4C5DDA000B1353 /* WebExtensionRegisteredScriptsSQLiteStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebExtensionRegisteredScriptsSQLiteStore.h; sourceTree = "<group>"; };
 		7DDEC9D42D4C5DDA000B1353 /* WebExtensionRegisteredScriptsSQLiteStore.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionRegisteredScriptsSQLiteStore.cpp; sourceTree = "<group>"; };
+		0F8DBB72F3FD44DFB19F5389 /* WebExtensionRegisteredScriptsSQLiteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebExtensionRegisteredScriptsSQLiteStore.swift; sourceTree = "<group>"; };
 		7DE4AC4A2E55521C00475DD8 /* WebExtensionDeclarativeNetRequestSQLiteStoreCocoa.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = WebExtensionDeclarativeNetRequestSQLiteStoreCocoa.mm; sourceTree = "<group>"; };
 		7DE892533078968A008F35CE /* WebExtensionDynamicScripts.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionDynamicScripts.cpp; sourceTree = "<group>"; };
 		7DE8A1F83078B379008F35CE /* WebExtensionAPIStorage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebExtensionAPIStorage.cpp; sourceTree = "<group>"; };
@@ -8010,6 +8013,7 @@
 		93E799D12760AA5A0074008A /* UnifiedSource112.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = UnifiedSource112.cpp; sourceTree = "<group>"; };
 		93E799D3276121070074008A /* SQLiteStorageArea.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SQLiteStorageArea.cpp; sourceTree = "<group>"; };
 		93E799D4276121070074008A /* SQLiteStorageArea.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SQLiteStorageArea.h; sourceTree = "<group>"; };
+		5832977D26C747ECA754DE01 /* SQLiteStorageArea.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteStorageArea.swift; sourceTree = "<group>"; };
 		93E799D5276121070074008A /* MemoryStorageArea.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MemoryStorageArea.h; sourceTree = "<group>"; };
 		93E799D6276121080074008A /* StorageAreaBase.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = StorageAreaBase.h; sourceTree = "<group>"; };
 		93E799D7276121080074008A /* StorageAreaBase.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = StorageAreaBase.cpp; sourceTree = "<group>"; };
@@ -10186,7 +10190,6 @@
 			isa = PBXGroup;
 			children = (
 				7E9471F502E0405084EABF9B /* PositionInformationManager.swift */,
-				336E07462EBCC1C100B4D635 /* WKAppKitGestureController.h */,
 				C2AF5045C5214A10AD83C0AF /* WKAppKitGestureController+Arbitration.swift */,
 				A614530B059C483A8FF8B5FD /* WKAppKitGestureController+Clicks.swift */,
 				8CD180E1D5A140659FA66F9E /* WKAppKitGestureController+Drag.swift */,
@@ -10195,6 +10198,7 @@
 				C755B029BD60416BB54B4781 /* WKAppKitGestureController+Scrolling.swift */,
 				744BDE229EFB4633873CC8A8 /* WKAppKitGestureController+Tracking.swift */,
 				FD57E6851BC14F60932B4AF3 /* WKAppKitGestureController+Transform.swift */,
+				336E07462EBCC1C100B4D635 /* WKAppKitGestureController.h */,
 				073B19992FEFB66B00BD5D69 /* WKAppKitGestureController.swift */,
 				FF395CD6FB7C47E5AE7C0E29 /* WKAppKitGestureControllerCxxSupport.h */,
 				F6D6BC14EA0247C987651F65 /* WKAppKitGestureControllerCxxSupport.mm */,
@@ -12304,6 +12308,7 @@
 				B6058CF32B6D98E7006D4C77 /* WebExtensionDataRecord.h */,
 				7D199FE42E1B4ECF0042147F /* WebExtensionDeclarativeNetRequestSQLiteStore.cpp */,
 				7D199FE32E1B4ECF0042147F /* WebExtensionDeclarativeNetRequestSQLiteStore.h */,
+				B6B72720B8AD47E1A0A67345 /* WebExtensionDeclarativeNetRequestSQLiteStore.swift */,
 				7DE892533078968A008F35CE /* WebExtensionDynamicScripts.cpp */,
 				B6D031032AC1F240006C8E0B /* WebExtensionDynamicScripts.h */,
 				1CC78CDA2C95F219003E3CDD /* WebExtensionMatchPattern.cpp */,
@@ -12314,6 +12319,7 @@
 				028D30762C616E8A004F4FC6 /* WebExtensionSidebar.h */,
 				7D1A8A0D2D405B34001715DF /* WebExtensionStorageSQLiteStore.cpp */,
 				7D1A8A0C2D405B34001715DF /* WebExtensionStorageSQLiteStore.h */,
+				5C0074A157EC44B98614E80D /* WebExtensionStorageSQLiteStore.swift */,
 				1C66BDD72A8AD957009D4452 /* WebExtensionTab.h */,
 				1CAB9B8428F7427F00E6C77E /* WebExtensionURLSchemeHandler.h */,
 				1C66BDDD2A8AEADD009D4452 /* WebExtensionWindow.h */,
@@ -14481,13 +14487,13 @@
 				1A8E7D3A18C15149005A702A /* VisitedLinkTableControllerMessageReceiver.cpp */,
 				1A8E7D3B18C15149005A702A /* VisitedLinkTableControllerMessages.h */,
 				57DCED6C2142EAF90016B847 /* WebAuthenticatorCoordinatorProxyMessageReceiver.cpp */,
+				A2141C133F1044A6B5732E9E /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift */,
 				57DCED6D2142EAFA0016B847 /* WebAuthenticatorCoordinatorProxyMessages.h */,
 				1C0A19551C90068F00FE0EBB /* WebAutomationSessionMessageReceiver.cpp */,
 				1C0A19561C90068F00FE0EBB /* WebAutomationSessionMessages.h */,
 				1C0A19511C8FFDFB00FE0EBB /* WebAutomationSessionProxyMessageReceiver.cpp */,
 				1C0A19521C8FFDFB00FE0EBB /* WebAutomationSessionProxyMessages.h */,
 				5C76C0062ED9F46F00615579 /* WebBackForwardListMessageReceiver.swift */,
-				A2141C133F1044A6B5732E9E /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift */,
 				330934431315B9220097A7BC /* WebCookieManagerMessageReceiver.cpp */,
 				330934441315B9220097A7BC /* WebCookieManagerMessages.h */,
 				E3866B062399979C00F88FE9 /* WebDeviceOrientationUpdateProviderMessageReceiver.cpp */,
@@ -14559,11 +14565,11 @@
 				460F488D1F996F6C00CF4B87 /* WebSWContextManagerConnectionMessageReceiver.cpp */,
 				460F488E1F996F6C00CF4B87 /* WebSWContextManagerConnectionMessages.h */,
 				517A52D71F43A9B600DCDC0A /* WebSWServerConnectionMessageReceiver.cpp */,
-				517A52D61F43A9B600DCDC0A /* WebSWServerConnectionMessages.h */,
 				5B11A0C8D2E3F40516273849 /* WebSWServerConnectionMessageReceiver.swift */,
+				517A52D61F43A9B600DCDC0A /* WebSWServerConnectionMessages.h */,
 				515262BA1FB951310070E579 /* WebSWServerToContextConnectionMessageReceiver.cpp */,
-				515262BB1FB951310070E579 /* WebSWServerToContextConnectionMessages.h */,
 				5B11A0CAD2E3F40516273849 /* WebSWServerToContextConnectionMessageReceiver.swift */,
+				515262BB1FB951310070E579 /* WebSWServerToContextConnectionMessages.h */,
 				1AAF08B519269E6D00B6390C /* WebUserContentControllerMessageReceiver.cpp */,
 				1AAF08B619269E6D00B6390C /* WebUserContentControllerMessages.h */,
 			);
@@ -14915,6 +14921,7 @@
 				41E4C3F429A3E38800EA6B3A /* BackgroundFetchLoad.h */,
 				5C826D6E26D58A16008AEC91 /* DatabaseUtilities.cpp */,
 				5C826D6F26D58A16008AEC91 /* DatabaseUtilities.h */,
+				4D2FAF0730674B15AB1F43AB /* DatabaseUtilities.swift */,
 				53F3CAA5206C443E0086490E /* NetworkActivityTracker.cpp */,
 				535BCB902069C49C00CCCE02 /* NetworkActivityTracker.h */,
 				5C3B0A012DA0000000ABCDEF /* NetworkActivityTracker.serialization.in */,
@@ -15413,27 +15420,27 @@
 			isa = PBXGroup;
 			children = (
 				57597EBC2181848F0037F924 /* CtapAuthenticator.cpp */,
-				B94220E65D521286D99CA03D /* CtapAuthenticator.swift */,
 				57597EBB2181848F0037F924 /* CtapAuthenticator.h */,
+				B94220E65D521286D99CA03D /* CtapAuthenticator.swift */,
 				526C5721284ADCBC00E08955 /* CtapCcidDriver.cpp */,
-				1B67A9EF30E2C4308628B3B1 /* CtapCcidDriver.swift */,
 				526C5720284ADCBC00E08955 /* CtapCcidDriver.h */,
+				1B67A9EF30E2C4308628B3B1 /* CtapCcidDriver.swift */,
 				570B73CF230236DD00FAEC53 /* CtapDriver.h */,
 				57597EC021818BE20037F924 /* CtapHidDriver.cpp */,
-				9077879AC58AA61894A10514 /* CtapHidDriver.swift */,
 				57597EB721811D9A0037F924 /* CtapHidDriver.h */,
+				9077879AC58AA61894A10514 /* CtapHidDriver.swift */,
 				570DAAC9230385FD00E8FC04 /* CtapNfcDriver.cpp */,
-				7937A20FC50EDD1BA01166EE /* CtapNfcDriver.swift */,
 				570DAAC8230385FD00E8FC04 /* CtapNfcDriver.h */,
+				7937A20FC50EDD1BA01166EE /* CtapNfcDriver.swift */,
 				57B8E3D62355864A00D5C5D1 /* FidoAuthenticator.cpp */,
-				6B5FACEBC6AD4B57AC9C7B8D /* FidoAuthenticator.swift */,
 				57B8E3D52355864A00D5C5D1 /* FidoAuthenticator.h */,
+				6B5FACEBC6AD4B57AC9C7B8D /* FidoAuthenticator.swift */,
 				57B8264723050C5100B72EB0 /* FidoService.cpp */,
-				5535C6E177072015FA25FCC3 /* FidoService.swift */,
 				57B8264623050C5100B72EB0 /* FidoService.h */,
+				5535C6E177072015FA25FCC3 /* FidoService.swift */,
 				57EB2E3921E1983E00B89CDF /* U2fAuthenticator.cpp */,
-				B09449C1EC74E2106C4F0655 /* U2fAuthenticator.swift */,
 				57EB2E3821E1983E00B89CDF /* U2fAuthenticator.h */,
+				B09449C1EC74E2106C4F0655 /* U2fAuthenticator.swift */,
 			);
 			path = fido;
 			sourceTree = "<group>";
@@ -15457,23 +15464,23 @@
 				57DCEDA42149E64A0016B847 /* Authenticator.cpp */,
 				57DCED8B21485BD70016B847 /* Authenticator.h */,
 				57DCED852147363A0016B847 /* AuthenticatorManager.cpp */,
-				5ABD374AE8CC4E1089395C15 /* AuthenticatorManager.swift */,
 				57DCED842147363A0016B847 /* AuthenticatorManager.h */,
+				5ABD374AE8CC4E1089395C15 /* AuthenticatorManager.swift */,
 				57DCED9921489F4D0016B847 /* AuthenticatorTransportService.cpp */,
 				57DCED8A214853130016B847 /* AuthenticatorTransportService.h */,
 				A11E0C012F0A0001000A0001 /* RelatedOriginsValidator.cpp */,
-				897A9F2902534D4D97F3769A /* RelatedOriginsValidator.swift */,
 				A11E0C022F0A0002000A0002 /* RelatedOriginsValidator.h */,
+				897A9F2902534D4D97F3769A /* RelatedOriginsValidator.swift */,
 				57C6244A234679A400383FE7 /* WebAuthenticationFlags.h */,
 				57DCEDA62149F9DA0016B847 /* WebAuthenticationRequestData.h */,
-				57608296202BD8BA00116678 /* WebAuthenticatorCoordinatorProxy.cpp */,
-				856311D789B04CD1B6F3B7E7 /* WebAuthnRequestsConformances.swift */,
-				9F38EAED42B04A649F988121 /* WebAuthenticatorCoordinatorProxy+Legacy.swift */,
 				4AA23786E3C04BCF8217422E /* WebAuthenticatorCoordinatorProxy+AS.swift */,
-				1D5A388E73584B4B8E232594 /* WebAuthenticatorCoordinatorProxy.swift */,
+				9F38EAED42B04A649F988121 /* WebAuthenticatorCoordinatorProxy+Legacy.swift */,
+				57608296202BD8BA00116678 /* WebAuthenticatorCoordinatorProxy.cpp */,
 				57608295202BD8BA00116678 /* WebAuthenticatorCoordinatorProxy.h */,
-				318E11F9ABB4496897155888 /* WebAuthenticatorCoordinatorProxySwiftUtilities.h */,
 				57608299202BDAE200116678 /* WebAuthenticatorCoordinatorProxy.messages.in */,
+				1D5A388E73584B4B8E232594 /* WebAuthenticatorCoordinatorProxy.swift */,
+				318E11F9ABB4496897155888 /* WebAuthenticatorCoordinatorProxySwiftUtilities.h */,
+				856311D789B04CD1B6F3B7E7 /* WebAuthnRequestsConformances.swift */,
 			);
 			path = WebAuthentication;
 			sourceTree = "<group>";
@@ -16209,13 +16216,11 @@
 				931A075126F06310004474CD /* FileSystemStorageManager.cpp */,
 				931A075026F06310004474CD /* FileSystemStorageManager.h */,
 				7902A73BAA4F464884C9DAC8 /* FileSystemStorageManager.swift */,
+				C80EF67D6B04B6DF102795FF /* IDBQuotaCheckHolder.h */,
 				93B631E327ABA5F700443A44 /* IDBStorageConnectionToClient.cpp */,
 				93B631E427ABA62700443A44 /* IDBStorageConnectionToClient.h */,
-				C80EF67D6B04B6DF102795FF /* IDBQuotaCheckHolder.h */,
 				61E2A109A90DE663B31323F6 /* IDBStorageEndpointHolder.h */,
 				F0FC05870CD23D760825965C /* IDBStorageRegistryLookups.h */,
-				EEAAA90AAE1E0D09280017EA /* SwiftIDBStorageManager.swift */,
-				C0519D0CCF5D7D8BA98E462B /* SwiftIDBStorageRegistry.swift */,
 				93E799C92760497A0074008A /* LocalStorageManager.cpp */,
 				93E799CB2760497A0074008A /* LocalStorageManager.h */,
 				93E799D8276121080074008A /* MemoryStorageArea.cpp */,
@@ -16236,12 +16241,15 @@
 				93E799CA2760497A0074008A /* SessionStorageManager.h */,
 				93E799D3276121070074008A /* SQLiteStorageArea.cpp */,
 				93E799D4276121070074008A /* SQLiteStorageArea.h */,
+				5832977D26C747ECA754DE01 /* SQLiteStorageArea.swift */,
 				A824ABC5B47A4428A79175F2 /* StateTable.swift */,
 				93E799D7276121080074008A /* StorageAreaBase.cpp */,
 				93E799D6276121080074008A /* StorageAreaBase.h */,
 				93E799C5276027360074008A /* StorageAreaRegistry.cpp */,
 				93E799C6276027370074008A /* StorageAreaRegistry.h */,
 				53763FA97A7CA62C5591DA5C /* StorageValidationProcedures.h */,
+				EEAAA90AAE1E0D09280017EA /* SwiftIDBStorageManager.swift */,
+				C0519D0CCF5D7D8BA98E462B /* SwiftIDBStorageRegistry.swift */,
 				41D44BCF2E27CB397C4444C2 /* SwiftStateKey.h */,
 			);
 			path = storage;
@@ -16614,21 +16622,15 @@
 				B69E1A672AFF5F0B000FB98E /* WebExtensionRegisteredScriptParameters.h */,
 				7DDEC9D42D4C5DDA000B1353 /* WebExtensionRegisteredScriptsSQLiteStore.cpp */,
 				7DDEC9D32D4C5DDA000B1353 /* WebExtensionRegisteredScriptsSQLiteStore.h */,
+				0F8DBB72F3FD44DFB19F5389 /* WebExtensionRegisteredScriptsSQLiteStore.swift */,
 				7D5ADAB42E50438300B9AA45 /* WebExtensionRegisteredScriptsSQLiteStoreCocoa.mm */,
 				B6D031082AC1F631006C8E0B /* WebExtensionScriptInjectionParameters.h */,
 				B624FF1A2ABE503000F6EDF6 /* WebExtensionScriptInjectionResultParameters.h */,
 				0237F5E92C4B27F500AD23EF /* WebExtensionSidebarParameters.h */,
 				0237F5E82C4B27DC00AD23EF /* WebExtensionSidebarParameters.serialization.in */,
-				7D49D1202D1AA1AE00C6855E /* WebExtensionSQLiteDatabase.cpp */,
-				7D49D11F2D1AA1AE00C6855E /* WebExtensionSQLiteDatabase.h */,
-				7D49D1212D1AA1AE00C6855E /* WebExtensionSQLiteDatatypeTraits.h */,
-				7D49D1222D1AA1AE00C6855E /* WebExtensionSQLiteHelpers.h */,
-				7D49D1242D1AA1AE00C6855E /* WebExtensionSQLiteRow.cpp */,
-				7D49D1232D1AA1AE00C6855E /* WebExtensionSQLiteRow.h */,
-				7D49D1262D1AA1AE00C6855E /* WebExtensionSQLiteStatement.cpp */,
-				7D49D1252D1AA1AE00C6855E /* WebExtensionSQLiteStatement.h */,
 				7D49D1282D1AA1AE00C6855E /* WebExtensionSQLiteStore.cpp */,
 				7D49D1272D1AA1AE00C6855E /* WebExtensionSQLiteStore.h */,
+				66CB454610574543A03DF48F /* WebExtensionSQLiteStore.swift */,
 				B6B156592B5E1779004F9894 /* WebExtensionStorage.serialization.in */,
 				B6B1565A2B5E177A004F9894 /* WebExtensionStorageAccessLevel.h */,
 				1C4957A22A983E39007D0B64 /* WebExtensionTab.serialization.in */,
@@ -19300,8 +19302,8 @@
 				2DD5A72B1EBF09A7009BA597 /* HiddenPageThrottlingAutoIncreasesCounter.h in Headers */,
 				5772F206217DBD6A0056BF2C /* HidService.h in Headers */,
 				51C0C9741DDD76000032CAD3 /* IconLoadingDelegate.h in Headers */,
-				93B631E527ABA62800443A44 /* IDBStorageConnectionToClient.h in Headers */,
 				71179F35EC78F0FFFCFEC179 /* IDBQuotaCheckHolder.h in Headers */,
+				93B631E527ABA62800443A44 /* IDBStorageConnectionToClient.h in Headers */,
 				59A55B7C1F4C3B525E68DDA8 /* IDBStorageEndpointHolder.h in Headers */,
 				4272650F6A9F5D5CD6DB92A9 /* IDBStorageRegistryLookups.h in Headers */,
 				51E351CB180F2CCC00E53BE9 /* IDBUtilities.h in Headers */,
@@ -19514,9 +19516,9 @@
 				417915B92257046F00D6F97E /* NetworkSocketChannel.h in Headers */,
 				FA5AAE9B2E6A217A00FE693D /* NetworkSoftLink.h in Headers */,
 				93085DE026E5BCFD000EC6A7 /* NetworkStorageManager.h in Headers */,
-				93576D898D794F1A80D0C478 /* NetworkStorageSwiftTypes.h in Headers */,
 				93085DE126E5BD13000EC6A7 /* NetworkStorageManagerMessages.h in Headers */,
 				5CD1E0021234567890ABCDEF /* NetworkStorageSession.h in Headers */,
+				93576D898D794F1A80D0C478 /* NetworkStorageSwiftTypes.h in Headers */,
 				D2E2FE6E29C8C30D00023E6B /* NetworkTaskCocoa.h in Headers */,
 				E9EFF682755BCA9985778FAB /* NetworkValidationProcedures.h in Headers */,
 				570DAAC22303730300E8FC04 /* NfcConnection.h in Headers */,
@@ -22952,28 +22954,32 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F9426F9FAA7CAC30EA4EC629 /* ServiceWorkerFetchTask.swift in Sources */,
-				5B11A0C1D2E3F40516273849 /* ServiceWorkerSoftUpdateLoader.swift in Sources */,
-				5B11A0C3D2E3F40516273849 /* WebSWOriginStore.swift in Sources */,
-				282DB10E78C7A6CF6B65194A /* ServiceWorkerFetchTaskMessageReceiver.swift in Sources */,
-				5B11A0C5D2E3F40516273849 /* WebSWServerConnection.swift in Sources */,
-				5B11A0C7D2E3F40516273849 /* WebSWServerToContextConnection.swift in Sources */,
-				5B11A0C9D2E3F40516273849 /* WebSWServerConnectionMessageReceiver.swift in Sources */,
-				5B11A0CBD2E3F40516273849 /* WebSWServerToContextConnectionMessageReceiver.swift in Sources */,
 				5790A67125679F1A0077C5A7 /* _WKAuthenticationExtensionsClientInputs.mm in Sources */,
 				5790A67D2567A13E0077C5A7 /* _WKAuthenticationExtensionsClientOutputs.mm in Sources */,
+				4CFD4FC19B274F0B8BC17FA9 /* _WKAuthenticatorAssertionResponse.swift in Sources */,
+				EE89E9AEBA56435BB28AC6C2 /* _WKAuthenticatorAttestationResponse.swift in Sources */,
+				DD8DFC16F6984D61B2E0DA34 /* _WKAuthenticatorResponse.swift in Sources */,
+				4820F36DE9A34CC38A375F1B /* _WKAuthenticatorSelectionCriteria.swift in Sources */,
 				97AD28742ECE625300039097 /* _WKCaptionStyleMenuControllerAVKit.mm in Sources */,
 				9732D19C2ECFD0B600AC856D /* _WKCaptionStyleMenuControllerAVKitMac.mm in Sources */,
 				CDFF2D092EAB3CAA00899478 /* _WKCaptionStyleMenuControllerIOS.mm in Sources */,
 				CD89ACBC2EA696A300C76423 /* _WKCaptionStyleMenuControllerMac.mm in Sources */,
 				5CBD595C2280EDF4002B22AA /* _WKCustomHeaderFields.mm in Sources */,
 				511FD1132C51AF4300BD8163 /* _WKMockUserNotificationCenter.mm in Sources */,
+				5790A67525679F740077C5A7 /* _WKPublicKeyCredentialCreationOptions.mm in Sources */,
+				5790A66D25679EB70077C5A7 /* _WKPublicKeyCredentialDescriptor.mm in Sources */,
+				5790A657256799DA0077C5A7 /* _WKPublicKeyCredentialEntity.mm in Sources */,
+				5790A66325679C860077C5A7 /* _WKPublicKeyCredentialParameters.mm in Sources */,
+				5790A65B25679B260077C5A7 /* _WKPublicKeyCredentialRelyingPartyEntity.mm in Sources */,
+				5790A6792567A0CD0077C5A7 /* _WKPublicKeyCredentialRequestOptions.mm in Sources */,
+				5790A65F25679C110077C5A7 /* _WKPublicKeyCredentialUserEntity.mm in Sources */,
 				07F6B5592D719323009F206D /* _WKRectEdge+Extras.swift in Sources */,
 				49FBEFFD239B011D00BD032F /* _WKResourceLoadStatisticsFirstParty.mm in Sources */,
 				49FBEFFF239B012F00BD032F /* _WKResourceLoadStatisticsThirdParty.mm in Sources */,
 				F4FE87B92E2F25030065A3F5 /* _WKTextExtraction.swift in Sources */,
 				E3301EE8BFCE435D21C69C6F /* _WKViewportFitEdges.swift in Sources */,
 				5CA26D83217AD1B800F97A35 /* _WKWarningView.mm in Sources */,
+				5B030F7AB3B4401BAAD00D4F /* _WKWebAuthenticationPanel.swift in Sources */,
 				07E4BDC82A3A7089000D5509 /* _WKWebViewTextInputNotifications.mm in Sources */,
 				EB517B802D7C09690019E451 /* AboutSchemeHandlerCocoa.mm in Sources */,
 				E37AE22D2D5E7A100010402E /* AdditionalFonts.mm in Sources */,
@@ -22985,11 +22991,13 @@
 				57FABB132581827C0059DC95 /* AuthenticationServicesCoreSoftLink.mm in Sources */,
 				523ADC8D2AFC2D2A00B352C3 /* AuthenticationServicesSoftLink.mm in Sources */,
 				52EDB40328C2B8DD002DCF33 /* AuthenticatorManager.cpp in Sources */,
+				FC8F50DB5E58448EABDD6F8D /* AuthenticatorManager.swift in Sources */,
 				9955A6F41C7986DC00EB6A93 /* AutomationBackendDispatchers.cpp in Sources */,
 				99249AD51F1F1E5600B62FBB /* AutomationFrontendDispatchers.cpp in Sources */,
 				9955A6F61C7986E300EB6A93 /* AutomationProtocolObjects.cpp in Sources */,
 				E326E357284E580E00157372 /* AuxiliaryProcessProxyCocoa.mm in Sources */,
 				413E5C9229B0CF7C002F4987 /* BackgroundFetchStateCocoa.mm in Sources */,
+				B0EA45604F2D4477AAEB3FBE /* BackgroundFetchStoreManager.swift in Sources */,
 				F3EEEE5A2DB318270038CC1D /* BidiBrowserAgent.cpp in Sources */,
 				F3272B802DB997C6007B3A9A /* BidiBrowsingContextAgent.cpp in Sources */,
 				2790DB2B37644A61AA0AD21E /* BidiDigitalCredentialsAgent.cpp in Sources */,
@@ -23000,39 +23008,34 @@
 				5EEC72502DC1B32100D012DD /* BidiSessionAgent.cpp in Sources */,
 				5EEC724C2DC1B30700D012DD /* BidiStorageAgent.cpp in Sources */,
 				F3A94F012DB6F3310023CE9D /* BidiUserContext.cpp in Sources */,
+				ABDA362A75394D14881A83FF /* CacheStorageCache.swift in Sources */,
+				053E8C2D8DDD48FCB952A66C /* CacheStorageDiskStore.swift in Sources */,
+				F0BF494409454651A6509E0A /* CacheStorageManager.swift in Sources */,
 				B6DC00362F892F0300FD75E1 /* CALayer+CoreRE.swift in Sources */,
 				4870365830A3CC3B007FE9BB /* CocoaPhoneNumberPossessionManager.swift in Sources */,
 				B394E805E7C74311B20EACF1 /* CapturePreviewManager.swift in Sources */,
+				9C013335202648A5AA0F54A1 /* CcidConnection.swift in Sources */,
 				AD00CE0C2E1A000000000006 /* Concurrency+Extras.swift in Sources */,
 				49DC1DE127E5129100C1CB36 /* CSPExtensionUtilities.mm in Sources */,
 				522F792C28D531970069B45B /* CtapAuthenticator.cpp in Sources */,
-				526C5723284ADCBC00E08955 /* CtapCcidDriver.cpp in Sources */,
 				086669E84B8615B8358018F3 /* CtapAuthenticator.swift in Sources */,
+				526C5723284ADCBC00E08955 /* CtapCcidDriver.cpp in Sources */,
 				5D61E03767AAC53AB6D370FB /* CtapCcidDriver.swift in Sources */,
+				522F792B28D5318A0069B45B /* CtapHidDriver.cpp in Sources */,
 				CB8DF318BB79241F256B4917 /* CtapHidDriver.swift in Sources */,
 				406CB7739BBED76B9D1E2028 /* CtapNfcDriver.swift in Sources */,
-				768A5EE00B3084D349BA27F1 /* FidoAuthenticator.swift in Sources */,
-				01E838920E7BDD54F9EC4805 /* FidoService.swift in Sources */,
-				7C8242B0039549E199EC74D0 /* NetworkConnectionToWebProcess+ResourceLoadStatistics.swift in Sources */,
-				AE5875191F8456E6DE078E74 /* NetworkConnectionToWebProcess+StatisticsUpdated.swift in Sources */,
-				395EF4FCBC264C179BC8C265 /* NetworkProcess+ResourceLoadStatistics.swift in Sources */,
-				CB3D0A31D1EAA0E0F6522C9E /* NetworkProcess+StatisticsDomains.swift in Sources */,
-				ED451274BDCD3032577827B0 /* U2fAuthenticator.swift in Sources */,
-				522F792B28D5318A0069B45B /* CtapHidDriver.cpp in Sources */,
+				299D1FE52603447ABE38BF6A /* DatabaseUtilities.swift in Sources */,
 				2D0C56FE229F1DEA00BD33E7 /* DeviceManagementSoftLink.mm in Sources */,
 				E382D57F2C21D500005F7653 /* DownloadProxyCocoa.mm in Sources */,
 				CDCDC99E248FE8DA00A69522 /* EndowmentStateTracker.mm in Sources */,
 				E31586CE2AD610F30062ED2A /* ExtensionEventHandler.mm in Sources */,
 				E34DAD392B753FA700FABEE2 /* ExtensionProcess.mm in Sources */,
-				074D6A672F3854F0006089F6 /* FloatRectCG.swift in Sources */,
-				0ADBE5DEF5F74906894AA722 /* FloatSizeCG.swift in Sources */,
-				B0EA45604F2D4477AAEB3FBE /* BackgroundFetchStoreManager.swift in Sources */,
-				ABDA362A75394D14881A83FF /* CacheStorageCache.swift in Sources */,
-				053E8C2D8DDD48FCB952A66C /* CacheStorageDiskStore.swift in Sources */,
-				F0BF494409454651A6509E0A /* CacheStorageManager.swift in Sources */,
-				C87F73C42BEA4135B324F7D1 /* OriginQuotaManager.swift in Sources */,
+				768A5EE00B3084D349BA27F1 /* FidoAuthenticator.swift in Sources */,
+				01E838920E7BDD54F9EC4805 /* FidoService.swift in Sources */,
 				393AA34E56E04754804D2D66 /* FileSystemStorageHandle.swift in Sources */,
 				1904EEA06DF9483B89ABE744 /* FileSystemStorageManager.swift in Sources */,
+				074D6A672F3854F0006089F6 /* FloatRectCG.swift in Sources */,
+				0ADBE5DEF5F74906894AA722 /* FloatSizeCG.swift in Sources */,
 				079A4DA72D72CEDC00CA387F /* Foundation+Extras.swift in Sources */,
 				CDA93DB122F8BCF400490A69 /* FullscreenTouchSecheuristicParameters.cpp in Sources */,
 				D89CD6068EF808220467B402 /* GeneratedSerializers.swift in Sources */,
@@ -23088,6 +23091,8 @@
 				449D90DA21FDC30B00F677C0 /* LocalAuthenticationSoftLink.mm in Sources */,
 				6889B0CB4AC571A045659618 /* LocalAuthenticator.swift in Sources */,
 				92D38003BFB0461BB71C0AED /* LocalAuthenticatorKeychain.swift in Sources */,
+				7BD02639758645048A244615 /* LocalConnection.swift in Sources */,
+				6F1F1346CBFA492F943BB64C /* LocalService.swift in Sources */,
 				0715310D2F3036F400B56C0E /* Logger+Extras.swift in Sources */,
 				AA1E0C5A2F00000000000002 /* Logging.swift in Sources */,
 				E326F4DC2CA6C44F00182187 /* LogStream.mm in Sources */,
@@ -23100,17 +23105,22 @@
 				3625771CD7ED2C7CCF7238E1 /* MockPhoneNumberPossessionManager.swift in Sources */,
 				EBA8D3B627A5E33F00CB7900 /* MockPushServiceConnection.mm in Sources */,
 				07D1FE3E79C141B7B597EEBA /* MomentumEventDispatcher.swift in Sources */,
-				9A10C3E5A1F04B2E8D6C7B01 /* ScrollingAccelerationCurve.swift in Sources */,
 				57B826452304F14000B72EB0 /* NearFieldSoftLink.mm in Sources */,
-				6D5E1F02A70E40EA91DACD92 /* WebAuthnSoftLinkForSwift.mm in Sources */,
+				7C8242B0039549E199EC74D0 /* NetworkConnectionToWebProcess+ResourceLoadStatistics.swift in Sources */,
+				AE5875191F8456E6DE078E74 /* NetworkConnectionToWebProcess+StatisticsUpdated.swift in Sources */,
 				C1C1B30F2540F50D00D9100B /* NetworkConnectionToWebProcessMac.mm in Sources */,
 				83D961085E64488BBDE442D7 /* NetworkConnectionToWebProcessMessageReceiver.swift in Sources */,
+				395EF4FCBC264C179BC8C265 /* NetworkProcess+ResourceLoadStatistics.swift in Sources */,
+				CB3D0A31D1EAA0E0F6522C9E /* NetworkProcess+StatisticsDomains.swift in Sources */,
 				AEE7B72AE8AF46C5A03E48D2 /* NetworkProcessMessageReceiver.swift in Sources */,
 				41E242E026E0C908009A8C64 /* NetworkRTCUtilitiesCocoa.mm in Sources */,
 				FA5AAE9C2E6A217A00FE693D /* NetworkSoftLink.mm in Sources */,
 				3535DEBDF2314022BE098637 /* NetworkStorageManager.swift in Sources */,
 				555910C7E10A494BA1BDE627 /* NetworkStorageManagerMessageReceiver.swift in Sources */,
+				24B50133D8AC4C51A2E64506 /* NfcConnection.swift in Sources */,
+				54163C77398B4D5F9BF2D8EA /* NfcService.swift in Sources */,
 				DD4BDE7B2CA38213001A3339 /* ObjectiveCBlockConversions.swift in Sources */,
+				C87F73C42BEA4135B324F7D1 /* OriginQuotaManager.swift in Sources */,
 				652C5CF187D079245D7A20DD /* PhoneNumberPossessionController.swift in Sources */,
 				AD68F1ED46BFEA0437BA3D85 /* PhoneNumberPossessionManaging.swift in Sources */,
 				1CB9138F2E8C6D500002BCB7 /* PlatformUnifiedSource1-ARC.mm in Sources */,
@@ -23127,6 +23137,7 @@
 				EB36B16927A7B4500050E00D /* PushService.mm in Sources */,
 				EBA8D3B727A5E33F00CB7900 /* PushServiceConnection.mm in Sources */,
 				DD5697CE2DC06F7700050321 /* rdar150228472.swift in Sources */,
+				1C8B6FF3F665497CA3F7C5E3 /* RelatedOriginsValidator.swift in Sources */,
 				6DAE1F965DD7CAE4D530D40E /* RemoteAdapter.swift in Sources */,
 				F22096AAC6CB39F166D57453 /* RemoteAdapterMessageReceiver.swift in Sources */,
 				3592DEBDFAC2733BD1784AED /* RemoteAudioDestinationManager.swift in Sources */,
@@ -23190,10 +23201,6 @@
 				58578E524361BF493FE6599A /* RemoteImageDecoderAVFProxyMessageReceiver.swift in Sources */,
 				2D72A1FA212BF46E00517A20 /* RemoteLayerTreeDrawingArea.mm in Sources */,
 				D38F0AEA0C334076B96BECFA /* RemoteLayerTreeEventDispatcher.swift in Sources */,
-				BE4A0C50606DB8E203DBE130 /* RemoteScrollingTreeMac.swift in Sources */,
-				9B65EC3F27E4BC6F66B11C14 /* RemoteScrollingCoordinatorProxyMac.swift in Sources */,
-				4E79AA3F624B73AADC57FE26 /* RemoteScrollingCoordinatorProxyIOS.swift in Sources */,
-				B11A6E0C2F1C4D0100A1B2C3 /* ScrollingTreeScrollingNodeRemoteIOS.swift in Sources */,
 				2DC18FB4218A6E9E0025A88D /* RemoteLayerTreeViews.mm in Sources */,
 				E374F99ABE956566D704D2C4 /* RemoteLegacyCDMFactoryProxy.swift in Sources */,
 				A7B3185105865F859D96EAC4 /* RemoteLegacyCDMFactoryProxyMessageReceiver.swift in Sources */,
@@ -23234,7 +23241,10 @@
 				B63648AB4046B9937840A98A /* RemoteSamplerMessageReceiver.swift in Sources */,
 				18772EF8BB8046AF8CEA0E0B /* RemoteScrollingCoordinator.swift in Sources */,
 				15F91CB834EE4CD8B8B66EC5 /* RemoteScrollingCoordinatorProxy.swift in Sources */,
+				4E79AA3F624B73AADC57FE26 /* RemoteScrollingCoordinatorProxyIOS.swift in Sources */,
+				9B65EC3F27E4BC6F66B11C14 /* RemoteScrollingCoordinatorProxyMac.swift in Sources */,
 				1AF572302D690813008266F2 /* RemoteScrollingTreeCocoa.mm in Sources */,
+				BE4A0C50606DB8E203DBE130 /* RemoteScrollingTreeMac.swift in Sources */,
 				E9B359F98E993DCAE216EA11 /* RemoteShaderModule.swift in Sources */,
 				7255C2D17E57B8B386EC3848 /* RemoteShaderModuleMessageReceiver.swift in Sources */,
 				D0B380CB197443E79AC83409 /* RemoteShapeDetectors.swift in Sources */,
@@ -23258,26 +23268,33 @@
 				EB57C99445F845F5B0BE21C5 /* RemoteXRView.swift in Sources */,
 				D0BCC1BF4CC341B99CD2C0EA /* RemoteXRViewMessageReceiver.swift in Sources */,
 				4F723CF78DC040AE98532353 /* ResourceLoadStatisticsStore.swift in Sources */,
-				DFBB9718F1707A5125F69646 /* SwiftIDBStorageManager.swift in Sources */,
-				F23109F080925A007C87FA54 /* SwiftIDBStorageRegistry.swift in Sources */,
 				0738ABBD304BD9CA00987FFB /* RunJavaScriptParameters.swift in Sources */,
 				0782B70C304680930011880F /* RunJavaScriptResult.swift in Sources */,
 				2CC0CD3B792D4B5D283ECB1D /* ScopedRenderingResourcesRequest.swift in Sources */,
 				7BCF70DE2615D06E00E4FB70 /* ScopedRenderingResourcesRequestCocoa.mm in Sources */,
+				9A10C3E5A1F04B2E8D6C7B01 /* ScrollingAccelerationCurve.swift in Sources */,
+				B11A6E0C2F1C4D0100A1B2C3 /* ScrollingTreeScrollingNodeRemoteIOS.swift in Sources */,
 				9BF622542C3E8559007F7021 /* SecurityFlags.cpp in Sources */,
 				FA745C49302FC7FF007231F3 /* SecuritySoftLink.mm in Sources */,
 				E3D0A9422D62B1C90094538A /* ServiceWorkerDebuggableFrontendChannel.cpp in Sources */,
 				E3E6297F2D5FA8F200DAE50C /* ServiceWorkerDebuggableProxy.cpp in Sources */,
+				F9426F9FAA7CAC30EA4EC629 /* ServiceWorkerFetchTask.swift in Sources */,
+				282DB10E78C7A6CF6B65194A /* ServiceWorkerFetchTaskMessageReceiver.swift in Sources */,
+				5B11A0C1D2E3F40516273849 /* ServiceWorkerSoftUpdateLoader.swift in Sources */,
 				93468E6D2714AF88009983E3 /* SharedFileHandleCocoa.cpp in Sources */,
 				9BF622522C3E8559007F7021 /* SharedPreferencesForWebProcess.cpp in Sources */,
 				6538C5962416EE95F379CAC7 /* SharedVideoFrameImpl.swift in Sources */,
 				575B1BB923CE9C0B0020639A /* SimulatedInputDispatcher.cpp in Sources */,
 				0773A93B3023B0FB002C57FE /* SpatialShim.swift in Sources */,
+				D89368BD39804F87987B78B5 /* SQLiteStorageArea.swift in Sources */,
+				ED008DD6F1C84C7E8A20F925 /* StateTable.swift in Sources */,
 				5CCD53272ED9D2F40001626D /* StdlibExtras.swift in Sources */,
 				2DD137ABE8853C5C798C1C20 /* SwiftCoding.swift in Sources */,
-				ED008DD6F1C84C7E8A20F925 /* StateTable.swift in Sources */,
+				DFBB9718F1707A5125F69646 /* SwiftIDBStorageManager.swift in Sources */,
+				F23109F080925A007C87FA54 /* SwiftIDBStorageRegistry.swift in Sources */,
 				5CAAA85029BFBE99003340AE /* TCCSoftLink.mm in Sources */,
 				E36A00E329CF7AC000AC4E8A /* TextTrackRepresentationCocoa.mm in Sources */,
+				ED451274BDCD3032577827B0 /* U2fAuthenticator.swift in Sources */,
 				EEEEBCBD2EE35A8B000FF6AF /* UIWindowScene+Extras.swift in Sources */,
 				93A883182E7DB8260041D118 /* UnifiedSource1-ARC.mm in Sources */,
 				2D11B7512126A282006F8878 /* UnifiedSource1-nonARC.mm in Sources */,
@@ -23565,38 +23582,20 @@
 				DDFCE8779AA8599FAB5E5889 /* VirtualHidConnection.swift in Sources */,
 				52CDC5C92731DA0D00A3E3EB /* VirtualLocalConnection.mm in Sources */,
 				52CDC5C52731DA0D00A3E3EB /* VirtualService.mm in Sources */,
+				4A3FD286528D440ABDE09D58 /* WebAuthenticationPanelClient.swift in Sources */,
 				C0A6DCEEB850DF834E637DF4 /* WebAuthenticationPanelCredentials.swift in Sources */,
+				1896DFEFA50B454AB87929EE /* WebAuthenticatorCoordinatorProxy+AS.swift in Sources */,
+				DE2043C28A5048A8ABF32BDD /* WebAuthenticatorCoordinatorProxy+Legacy.swift in Sources */,
+				8A40E46A5E174D7697EF4099 /* WebAuthenticatorCoordinatorProxy.swift in Sources */,
+				5247CB3FFEE84EDEA27FF2E3 /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift in Sources */,
+				07CCFE4F9CC04898980A708C /* WebAuthnRequestsConformances.swift in Sources */,
+				6D5E1F02A70E40EA91DACD92 /* WebAuthnSoftLinkForSwift.mm in Sources */,
 				866623F929C2248E0029405A /* WebAutocorrectionData.mm in Sources */,
 				575B1BBA23CE9C130020639A /* WebAutomationSession.cpp in Sources */,
 				1C0A19571C90068F00FE0EBB /* WebAutomationSessionMessageReceiver.cpp in Sources */,
 				575B1BB823CE9BFC0020639A /* WebAutomationSessionProxy.cpp in Sources */,
 				5CDEE4932DACEF3400D2400E /* WebBackForwardList.swift in Sources */,
-				5790A65F25679C110077C5A7 /* _WKPublicKeyCredentialUserEntity.mm in Sources */,
-				5790A6792567A0CD0077C5A7 /* _WKPublicKeyCredentialRequestOptions.mm in Sources */,
-				5790A65B25679B260077C5A7 /* _WKPublicKeyCredentialRelyingPartyEntity.mm in Sources */,
-				5790A66325679C860077C5A7 /* _WKPublicKeyCredentialParameters.mm in Sources */,
-				5790A657256799DA0077C5A7 /* _WKPublicKeyCredentialEntity.mm in Sources */,
-				5790A66D25679EB70077C5A7 /* _WKPublicKeyCredentialDescriptor.mm in Sources */,
-				5790A67525679F740077C5A7 /* _WKPublicKeyCredentialCreationOptions.mm in Sources */,
-				4820F36DE9A34CC38A375F1B /* _WKAuthenticatorSelectionCriteria.swift in Sources */,
-				DD8DFC16F6984D61B2E0DA34 /* _WKAuthenticatorResponse.swift in Sources */,
-				EE89E9AEBA56435BB28AC6C2 /* _WKAuthenticatorAttestationResponse.swift in Sources */,
-				4CFD4FC19B274F0B8BC17FA9 /* _WKAuthenticatorAssertionResponse.swift in Sources */,
-				5B030F7AB3B4401BAAD00D4F /* _WKWebAuthenticationPanel.swift in Sources */,
-				9C013335202648A5AA0F54A1 /* CcidConnection.swift in Sources */,
-				7BD02639758645048A244615 /* LocalConnection.swift in Sources */,
-				6F1F1346CBFA492F943BB64C /* LocalService.swift in Sources */,
-				54163C77398B4D5F9BF2D8EA /* NfcService.swift in Sources */,
-				24B50133D8AC4C51A2E64506 /* NfcConnection.swift in Sources */,
-				4A3FD286528D440ABDE09D58 /* WebAuthenticationPanelClient.swift in Sources */,
-				1C8B6FF3F665497CA3F7C5E3 /* RelatedOriginsValidator.swift in Sources */,
-				FC8F50DB5E58448EABDD6F8D /* AuthenticatorManager.swift in Sources */,
-				07CCFE4F9CC04898980A708C /* WebAuthnRequestsConformances.swift in Sources */,
-				DE2043C28A5048A8ABF32BDD /* WebAuthenticatorCoordinatorProxy+Legacy.swift in Sources */,
-				1896DFEFA50B454AB87929EE /* WebAuthenticatorCoordinatorProxy+AS.swift in Sources */,
-				8A40E46A5E174D7697EF4099 /* WebAuthenticatorCoordinatorProxy.swift in Sources */,
 				5C76C0072ED9F46F00615579 /* WebBackForwardListMessageReceiver.swift in Sources */,
-				5247CB3FFEE84EDEA27FF2E3 /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift in Sources */,
 				EB44A69B2C8A4F6E006595BF /* WebClipCache.mm in Sources */,
 				E39628DE23960CC600658ECD /* WebDeviceOrientationUpdateProvider.cpp in Sources */,
 				E3866AE52397400400F88FE9 /* WebDeviceOrientationUpdateProviderProxy.mm in Sources */,
@@ -23606,7 +23605,11 @@
 				99A514692D5ACF1800937177 /* WebDriverBidiProtocolObjects.cpp in Sources */,
 				1CB0A0010000000000000002 /* WebExtensionAdditionsHook.mm in Sources */,
 				1C974FE72AFAD17D009DE8FC /* WebExtensionCommand.cpp in Sources */,
+				B27885A7BAA1497FBE4518D4 /* WebExtensionDeclarativeNetRequestSQLiteStore.swift in Sources */,
 				1CC1A36C2B0D9A0900373759 /* WebExtensionMenuItem.cpp in Sources */,
+				BBC4E40C171C43729ABF1EEC /* WebExtensionRegisteredScriptsSQLiteStore.swift in Sources */,
+				2E9047845E094133A2AE534A /* WebExtensionSQLiteStore.swift in Sources */,
+				E1F5C1BF5EA94B37A7772AC1 /* WebExtensionStorageSQLiteStore.swift in Sources */,
 				5EA9E78A285873CF0B909BDE /* WebGPUSwiftSupport.swift in Sources */,
 				C18F3A152563334300797E66 /* WebInspectorPreferenceObserver.mm in Sources */,
 				1A6280F31919982A006AD9F9 /* WebKit.m in Sources */,
@@ -23644,8 +23647,13 @@
 				41E0A7CB23B645CD00561060 /* WebSocketChannel.cpp in Sources */,
 				41287D4E225D1ECB009A3E26 /* WebSocketTaskCocoa.mm in Sources */,
 				9356F2DF2152B72300E6D5DF /* WebSWOriginStore.cpp in Sources */,
+				5B11A0C3D2E3F40516273849 /* WebSWOriginStore.swift in Sources */,
 				9356F2E12152B76600E6D5DF /* WebSWServerConnection.cpp in Sources */,
+				5B11A0C5D2E3F40516273849 /* WebSWServerConnection.swift in Sources */,
+				5B11A0C9D2E3F40516273849 /* WebSWServerConnectionMessageReceiver.swift in Sources */,
 				9356F2E02152B75200E6D5DF /* WebSWServerToContextConnection.cpp in Sources */,
+				5B11A0C7D2E3F40516273849 /* WebSWServerToContextConnection.swift in Sources */,
+				5B11A0CBD2E3F40516273849 /* WebSWServerToContextConnectionMessageReceiver.swift in Sources */,
 				07F5FA2C3021E6CA00B40FEE /* WKAlternatePDFHUDView+Testing.swift in Sources */,
 				0739EAFA301563480066ED1B /* WKAlternatePDFHUDView.swift in Sources */,
 				2AB0AD37D6D841CB80BC6A27 /* WKAppKitGestureController+Arbitration.swift in Sources */,

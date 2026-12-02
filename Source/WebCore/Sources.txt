@@ -2945,6 +2945,7 @@ platform/network/StorageAccessQuirks.cpp
 platform/network/SynchronousLoaderClient.cpp
 platform/network/TimingAllowOrigin.cpp
 platform/sql/SQLiteAuthorizer.cpp
+platform/sql/SQLiteConnection.cpp
 platform/sql/SQLiteDatabase.cpp
 platform/sql/SQLiteDatabaseTracker.cpp
 platform/sql/SQLiteFileSystem.cpp
@@ -3791,6 +3792,7 @@ workers/service/context/ServiceWorkerThread.cpp @cost:3
 workers/service/context/ServiceWorkerThreadProxy.cpp @cost:4
 workers/service/server/SWOriginStore.cpp
 workers/service/server/SWRegistrationDatabase.cpp
+workers/service/server/SWRegistrationDatabaseRecords.cpp
 workers/service/server/SWScriptStorage.cpp
 workers/service/server/SWServer.cpp @cost:3
 workers/service/server/SWServerJobQueue.cpp

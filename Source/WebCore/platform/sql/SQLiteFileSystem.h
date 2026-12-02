@@ -55,7 +55,7 @@ public:
     // on the given path.
     //
     // path - The directory.
-    WEBCORE_EXPORT static bool ensureDatabaseDirectoryExists(const String& path);
+    WEBCORE_EXPORT static bool ensureDatabaseDirectoryExists(String path);
 
     // If 'checkPathOnly' is false, then this method only checks if the given file exists.
     // If 'checkPathOnly' is true, then this method makes sure all directories on the
@@ -69,24 +69,24 @@ public:
     // fileName - The file name.
     // checkPathOnly - If true, we only make sure that the given directory exists.
     //                 If false, we only check if the file exists.
-    static bool ensureDatabaseFileExists(const String& fileName, bool checkPathOnly);
+    static bool ensureDatabaseFileExists(String fileName, bool checkPathOnly);
 
     // Deletes an empty database directory.
     //
     // path - The directory.
-    static bool deleteEmptyDatabaseDirectory(const String& path);
+    static bool deleteEmptyDatabaseDirectory(String path);
 
     // Deletes a database file.
     //
     // fileName - The file name.
-    WEBCORE_EXPORT static bool deleteDatabaseFile(const String& filePath);
+    WEBCORE_EXPORT static bool deleteDatabaseFile(String filePath);
 
 #if PLATFORM(COCOA)
     static void setCanSuspendLockedFileAttribute(const String& filePath);
 #endif
 
     // Moves a database file to a new place.
-    WEBCORE_EXPORT static bool moveDatabaseFile(const String& oldFilePath, const String& newFilePath);
+    WEBCORE_EXPORT static bool moveDatabaseFile(String oldFilePath, String newFilePath);
     WEBCORE_EXPORT static String computeHashForFileName(StringView filePath);
 
 #if PLATFORM(COCOA)
@@ -96,7 +96,7 @@ public:
     static bool truncateDatabaseFile(sqlite3* database);
 #endif
     
-    WEBCORE_EXPORT static uint64_t databaseFileSize(const String& fileName);
+    WEBCORE_EXPORT static uint64_t databaseFileSize(String fileName);
     WEBCORE_EXPORT static std::optional<WallTime> databaseCreationTime(const String& fileName);
     WEBCORE_EXPORT static std::optional<WallTime> databaseModificationTime(const String& fileName);
 

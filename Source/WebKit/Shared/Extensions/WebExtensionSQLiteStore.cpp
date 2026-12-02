@@ -27,9 +27,8 @@
 #include "config.h"
 #include "WebExtensionSQLiteStore.h"
 
+#include "APIError.h"
 #include "Logging.h"
-#include "WebExtensionSQLiteHelpers.h"
-#include "WebExtensionSQLiteRow.h"
 #include <sqlite3.h>
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/FileSystem.h>
@@ -41,11 +40,15 @@
 
 namespace WebKit {
 
+static constexpr auto WebExtensionSQLiteErrorDomain = "com.apple.WebKit.SQLite"_s;
+static constexpr auto WebExtensionSQLiteInMemoryDatabasePath = ":memory:"_s;
+
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WebExtensionSQLiteStore);
 
 WebExtensionSQLiteStore::WebExtensionSQLiteStore(const String& uniqueIdentifier, const String& directory, bool useInMemoryDatabase)
     : m_uniqueIdentifier(uniqueIdentifier)
     , m_directory(URL(URL("file:"_s), directory))
+    , m_connection(WebCore::SQLiteConnection::create())
     , m_queue(WorkQueue::create("com.apple.WebKit.WKWebExtensionSQLiteStore"_s))
     , m_useInMemoryDatabase(useInMemoryDatabase)
 {
@@ -53,19 +56,19 @@ WebExtensionSQLiteStore::WebExtensionSQLiteStore(const String& uniqueIdentifier,
 
 void WebExtensionSQLiteStore::close()
 {
-    if (!database())
+    if (!m_isDatabaseOpen)
         return;
 
     if (isMainRunLoop()) {
-        m_queue->dispatchSync([db = RefPtr { database() }] {
-            db->close();
+        m_queue->dispatchSync([connection = m_connection.copyRef()] {
+            connection->close();
         });
 
         return;
     }
 
     assertIsCurrent(queue());
-    database()->close();
+    m_connection->close();
 }
 
 void WebExtensionSQLiteStore::deleteDatabase(CompletionHandler<void(const String& errorMessage)>&& completionHandler)
@@ -80,16 +83,6 @@ void WebExtensionSQLiteStore::deleteDatabase(CompletionHandler<void(const String
 
 // MARK: Database Management
 
-void WebExtensionSQLiteStore::vacuum()
-{
-    assertIsCurrent(queue());
-    ASSERT(m_database);
-
-    DatabaseResult result = SQLiteDatabaseExecute(*m_database, "VACUUM"_s);
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to vacuum database for extension %s: %s (%d)", makeUTF8CString(m_uniqueIdentifier), m_database->m_lastErrorMessage, result);
-}
-
 bool WebExtensionSQLiteStore::openDatabaseIfNecessary(String& outErrorMessage, bool createIfNecessary)
 {
     assertIsCurrent(queue());
@@ -99,12 +92,43 @@ bool WebExtensionSQLiteStore::openDatabaseIfNecessary(String& outErrorMessage, b
         return true;
     }
 
-    auto accessType = createIfNecessary ? WebExtensionSQLiteDatabase::AccessType::ReadWriteCreate : WebExtensionSQLiteDatabase::AccessType::ReadWrite;
-    outErrorMessage = openDatabase(databaseURL(), accessType, true);
+    outErrorMessage = openDatabase(databaseURL(), createIfNecessary, true);
     return isDatabaseOpen();
 }
 
-String WebExtensionSQLiteStore::openDatabase(const URL& databaseURL, WebExtensionSQLiteDatabase::AccessType accessType, bool deleteDatabaseFileOnError)
+URL WebExtensionSQLiteStore::inMemoryDatabaseURL()
+{
+    return URL("file::memory:"_s);
+}
+
+bool WebExtensionSQLiteStore::openConnection(const URL& databaseURL, bool createIfNecessary, RefPtr<API::Error>& outError)
+{
+    bool inMemory = databaseURL == inMemoryDatabaseURL();
+    if (!inMemory) {
+        ASSERT(!databaseURL.isEmpty());
+
+        auto directory = databaseURL.truncatedForUseAsBase().fileSystemPath();
+        if (!FileSystem::makeAllDirectories(directory) || FileSystem::fileType(directory) != FileSystem::FileType::Directory) {
+            RELEASE_LOG_ERROR(Extensions, "Unable to create parent folder for database at path: %s", makeUTF8CString(databaseURL.fileSystemPath()));
+            outError = API::Error::create({ WebExtensionSQLiteErrorDomain, SQLITE_CANTOPEN, databaseURL, WebCore::SQLiteConnection::errorString(SQLITE_CANTOPEN) });
+            return false;
+        }
+    }
+
+    int result = WebCore::SQLiteConnection::initializeSQLiteOnCurrentThread();
+    if (result == SQLITE_OK)
+        result = openSQLiteDatabase(inMemory ? String { WebExtensionSQLiteInMemoryDatabasePath } : databaseURL.fileSystemPath(), createIfNecessary);
+    if (result == SQLITE_OK)
+        return true;
+
+    if (result == SQLITE_CANTOPEN && !createIfNecessary)
+        return false;
+
+    outError = API::Error::create({ WebExtensionSQLiteErrorDomain, result, databaseURL, WebCore::SQLiteConnection::errorString(result) });
+    return false;
+}
+
+String WebExtensionSQLiteStore::openDatabase(const URL& databaseURL, bool createIfNecessary, bool deleteDatabaseFileOnError)
 {
     assertIsCurrent(queue());
     ASSERT(!isDatabaseOpen());
@@ -118,14 +142,15 @@ String WebExtensionSQLiteStore::openDatabase(const URL& databaseURL, WebExtensio
         }
     }
 
-    m_database = WebExtensionSQLiteDatabase::create(databaseURL, m_queue.copyRef());
+    m_isDatabaseOpen = true;
+    m_savepoints.clear();
 
     // FIXME: rdar://87898825 (unlimitedStorage: Allow the SQLite database to be opened as SQLiteDatabaseAccessTypeReadOnly if the request is to calculate storage size).
     RefPtr<API::Error> error;
-    if (RefPtr db = m_database; !db->openWithAccessType(accessType, error)) {
-        if (!error && accessType != WebExtensionSQLiteDatabase::AccessType::ReadWriteCreate) {
+    if (!openConnection(databaseURL, createIfNecessary, error)) {
+        if (!error && !createIfNecessary) {
             // The file didn't exist and we were not asked to create it.
-            m_database = nullptr;
+            m_isDatabaseOpen = false;
             return nullString();
         }
 
@@ -135,22 +160,19 @@ String WebExtensionSQLiteStore::openDatabase(const URL& databaseURL, WebExtensio
         if (usingDatabaseFile && deleteDatabaseFileOnError)
             return deleteDatabaseFileAtURL(databaseURL, true);
 
-        db->close();
-        m_database = nullptr;
+        m_connection->close();
+        m_isDatabaseOpen = false;
 
         return "Failed to open extension storage database."_s;
     }
 
     // Enable write-ahead logging to minimize the impact of SQLite's disk I/O.
-    if (RefPtr db = m_database; !db->enableWAL(error)) {
-        if (error)
-            RELEASE_LOG_ERROR(Extensions, "Failed to enable write-ahead logging on database for extension %s: %s", makeUTF8CString(m_uniqueIdentifier), makeUTF8CString(error->localizedDescription()));
-
+    if (!enableWAL()) {
         if (usingDatabaseFile && deleteDatabaseFileOnError)
             return deleteDatabaseFileAtURL(databaseURL, true);
 
-        db->close();
-        m_database = nullptr;
+        m_connection->close();
+        m_isDatabaseOpen = false;
 
         return "Failed to open extension storage database."_s;
     }
@@ -161,7 +183,7 @@ String WebExtensionSQLiteStore::openDatabase(const URL& databaseURL, WebExtensio
 bool WebExtensionSQLiteStore::isDatabaseOpen()
 {
     assertIsCurrent(queue());
-    return !!m_database;
+    return m_isDatabaseOpen;
 }
 
 String WebExtensionSQLiteStore::deleteDatabaseFileAtURL(const URL& databaseURL, bool reopenDatabase)
@@ -171,9 +193,9 @@ String WebExtensionSQLiteStore::deleteDatabaseFileAtURL(const URL& databaseURL, 
 
     String errorMessage;
     if (isDatabaseOpen()) {
-        if (RefPtr db = database(); db->close() != SQLITE_OK)
+        if (m_connection->close() != SQLITE_OK)
             errorMessage = "Failed to close extension storage database"_s;
-        m_database = nullptr;
+        m_isDatabaseOpen = false;
     }
 
     String databaseFilePath = databaseURL.fileSystemPath();
@@ -189,12 +211,12 @@ String WebExtensionSQLiteStore::deleteDatabaseFileAtURL(const URL& databaseURL, 
     }
 
     if (!reopenDatabase) {
-        m_database = nullptr;
+        m_isDatabaseOpen = false;
         return errorMessage;
     }
 
     // Only try to recover from errors opening the database by deleting the file once.
-    return openDatabase(databaseURL, WebExtensionSQLiteDatabase::AccessType::ReadWriteCreate, false);
+    return openDatabase(databaseURL, true, false);
 }
 
 String WebExtensionSQLiteStore::deleteDatabaseIfEmpty()
@@ -214,11 +236,11 @@ String WebExtensionSQLiteStore::deleteDatabase()
 
     String databaseCloseErrorMessage;
     if (isDatabaseOpen()) {
-        if (RefPtr db = database(); db->close() != SQLITE_OK) {
+        if (m_connection->close() != SQLITE_OK) {
             RELEASE_LOG_ERROR(Extensions, "Failed to close storage database for extension %s", makeUTF8CString(m_uniqueIdentifier));
             databaseCloseErrorMessage = "Failed to close extension storage database."_s;
         }
-        m_database = nullptr;
+        m_isDatabaseOpen = false;
     }
 
     if (m_useInMemoryDatabase)
@@ -241,10 +263,9 @@ String WebExtensionSQLiteStore::handleSchemaVersioning(bool deleteDatabaseFileOn
         if (!m_useInMemoryDatabase && deleteDatabaseFileOnError)
             return deleteDatabaseFileAtURL(databaseURL(), true);
 
-        RefPtr db = database();
-        db->close();
+        m_connection->close();
 
-        m_database = nullptr;
+        m_isDatabaseOpen = false;
 
         return "Failed to open extension storage database because of an invalid schema version."_s;
     }
@@ -285,37 +306,6 @@ SchemaVersion WebExtensionSQLiteStore::migrateToCurrentSchemaVersionIfNeeded()
     return currentDatabaseSchemaVersion();
 }
 
-SchemaVersion WebExtensionSQLiteStore::databaseSchemaVersion()
-{
-    assertIsCurrent(queue());
-    ASSERT(m_database);
-
-    SchemaVersion schemaVersion = 0;
-    Ref rows = SQLiteDatabaseFetch(*m_database, "PRAGMA user_version"_s);
-    if (RefPtr row = rows->next())
-        schemaVersion = row->getInt(0);
-    rows->statement()->invalidate();
-
-    return schemaVersion;
-}
-
-DatabaseResult WebExtensionSQLiteStore::setDatabaseSchemaVersion(SchemaVersion newVersion)
-{
-    assertIsCurrent(queue());
-    ASSERT(m_database);
-
-    DatabaseResult result = SQLiteDatabaseExecute(*m_database, makeString("PRAGMA user_version = "_s, newVersion));
-    if (result != SQLITE_DONE)
-        RELEASE_LOG_ERROR(Extensions, "Failed to set database version for extension %s: %s (%d)", makeUTF8CString(m_uniqueIdentifier), m_database->m_lastErrorMessage, result);
-
-    return result;
-}
-
-String WebExtensionSQLiteStore::savepointNameFromUUID(const WTF::UUID& savepointIdentifier)
-{
-    return makeString("S"_s, makeStringByReplacingAll(savepointIdentifier.toString(), "-"_s, ""_s));
-}
-
 void WebExtensionSQLiteStore::createSavepoint(CompletionHandler<void(Markable<WTF::UUID> savepointIdentifier, const String& errorMessage)>&& completionHandler)
 {
     auto savepointIdentifier = UUID::createVersion4();
@@ -331,13 +321,11 @@ void WebExtensionSQLiteStore::createSavepoint(CompletionHandler<void(Markable<WT
         }
 
         ASSERT(errorMessage.isEmpty());
-        ASSERT(protectedThis->m_database);
 
-        DatabaseResult result = SQLiteDatabaseExecute(*(protectedThis->m_database), makeString("SAVEPOINT "_s, protectedThis->savepointNameFromUUID(savepointIdentifier)));
-        if (result != SQLITE_DONE) {
-            RELEASE_LOG_ERROR(Extensions, "Failed to create storage savepoint for extension %s. %s (%d)", makeUTF8CString(protectedThis->m_uniqueIdentifier), protectedThis->m_database->m_lastErrorMessage, result);
+        if (auto savepoint = protectedThis->beginSavepoint(); savepoint.id)
+            protectedThis->m_savepoints.set(savepointIdentifier, savepoint);
+        else
             errorMessage = "Failed to create savepoint."_s;
-        }
 
         protectedThis->m_savepointsAreValid = errorMessage.isEmpty();
 
@@ -367,13 +355,12 @@ void WebExtensionSQLiteStore::commitSavepoint(WTF::UUID& savepointIdentifier, Co
         }
 
         ASSERT(errorMessage.isEmpty());
-        ASSERT(protectedThis->m_database);
 
-        DatabaseResult result = SQLiteDatabaseExecute(*(protectedThis->m_database), makeString("RELEASE SAVEPOINT "_s, protectedThis->savepointNameFromUUID(savepointIdentifier)));
-        if (result != SQLITE_DONE) {
-            RELEASE_LOG_ERROR(Extensions, "Failed to release storage savepoint for extension %s. %s (%d)", makeUTF8CString(protectedThis->m_uniqueIdentifier), protectedThis->m_database->m_lastErrorMessage, result);
+        auto savepoint = protectedThis->m_savepoints.find(savepointIdentifier);
+        if (savepoint != protectedThis->m_savepoints.end() && protectedThis->releaseSavepoint(savepoint->value))
+            protectedThis->m_savepoints.remove(savepoint);
+        else
             errorMessage = "Failed to release savepoint."_s;
-        }
 
         WorkQueue::mainSingleton().dispatch([errorMessage = crossThreadCopy(errorMessage), completionHandler = WTF::move(completionHandler)]() mutable {
             completionHandler(errorMessage);
@@ -401,15 +388,12 @@ void WebExtensionSQLiteStore::rollbackToSavepoint(WTF::UUID& savepointIdentifier
         }
 
         ASSERT(errorMessage.isEmpty());
-        ASSERT(protectedThis->m_database);
 
-        DatabaseResult result = SQLiteDatabaseExecute(*(protectedThis->m_database), makeString("ROLLBACK TO SAVEPOINT "_s, protectedThis->savepointNameFromUUID(savepointIdentifier)));
-        if (result == SQLITE_DONE)
-            result = SQLiteDatabaseExecute(*(protectedThis->m_database), makeString("RELEASE SAVEPOINT "_s, protectedThis->savepointNameFromUUID(savepointIdentifier)));
-        if (result != SQLITE_DONE) {
-            RELEASE_LOG_ERROR(Extensions, "Failed to rollback to storage savepoint for extension %s. %s (%d)", makeUTF8CString(protectedThis->m_uniqueIdentifier), protectedThis->m_database->m_lastErrorMessage, result);
+        auto savepoint = protectedThis->m_savepoints.find(savepointIdentifier);
+        if (savepoint != protectedThis->m_savepoints.end() && protectedThis->rollbackSavepoint(savepoint->value))
+            protectedThis->m_savepoints.remove(savepoint);
+        else
             errorMessage = "Failed to rollback to savepoint."_s;
-        }
 
         WorkQueue::mainSingleton().dispatch([errorMessage = crossThreadCopy(errorMessage), completionHandler = WTF::move(completionHandler)]() mutable {
             completionHandler(errorMessage);
