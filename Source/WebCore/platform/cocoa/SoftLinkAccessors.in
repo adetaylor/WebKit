@@ -2,6 +2,8 @@
 #     <function|constant|class> <framework> <symbol>
 #     constant <framework> <symbol> as <type>      (an NSString constant of a typed string enum)
 #     class <framework> <symbol> as <type>         (a class that the SDK renames in Swift)
+#     constant <framework> <symbol> typed by pal   (a constant that no public SDK header declares, though its .tbd exports it;
+#                                                  PALSoftLinkTypes.h uses PAL's declared type)
 #     member <framework> <class> <selector> <declaration>
 #                                                  (an Objective-C member whose SDK declaration names a class of the
 #                                                  framework: the Swift declaration, with NSArray and NSDictionary for its
@@ -134,6 +136,8 @@ class AVFoundation AVPlayerItemMetadataCollector
 class AVFoundation AVPlayerItemMetadataOutput
 class AVFoundation AVPlayerItemVideoOutput
 class AVFoundation AVPlayerLayer
+constant AVFoundation AVAssetChapterMetadataGroupsDidChangeNotification as NSNotification.Name
+constant AVFoundation AVAssetPrefersSandboxedParsingOptionKey typed by pal
 constant AVFoundation AVMediaTypeAudio as AVMediaType
 constant AVFoundation AVMediaTypeMetadata as AVMediaType
 constant AVFoundation AVMetadataCommonKeyArtwork as AVMetadataKey
@@ -143,9 +147,31 @@ constant AVFoundation AVMetadataKeySpaceISOUserData as AVMetadataKeySpace
 constant AVFoundation AVMetadataKeySpaceQuickTimeMetadata as AVMetadataKeySpace
 constant AVFoundation AVMetadataKeySpaceQuickTimeUserData as AVMetadataKeySpace
 constant AVFoundation AVMetadataKeySpaceiTunes as AVMetadataKeySpace
+constant AVFoundation AVOutOfBandAlternateTrackDisplayNameKey typed by pal
+constant AVFoundation AVOutOfBandAlternateTrackExtendedLanguageTagKey typed by pal
+constant AVFoundation AVOutOfBandAlternateTrackIdentifierKey typed by pal
+constant AVFoundation AVOutOfBandAlternateTrackIsDefaultKey typed by pal
+constant AVFoundation AVOutOfBandAlternateTrackMediaCharactersticsKey typed by pal
+constant AVFoundation AVOutOfBandAlternateTrackSourceKey typed by pal
 constant AVFoundation AVPlayerItemLegibleOutputTextStylingResolutionSourceAndRulesOnly as AVPlayerItemLegibleOutput.TextStylingResolution
 constant AVFoundation AVStreamingKeyDeliveryContentKeyType
+constant AVFoundation AVURLAssetAllowableAudioCodecTypesKey
+constant AVFoundation AVURLAssetAllowableCaptionFormatsKey
+constant AVFoundation AVURLAssetAllowableTypeCategoriesKey
+constant AVFoundation AVURLAssetAllowableVideoCodecTypesKey
+constant AVFoundation AVURLAssetCacheKey typed by pal
+constant AVFoundation AVURLAssetDoNotLogURLsKey
 constant AVFoundation AVURLAssetExtendedMIMETypePlayabilityTreatPlaylistMIMETypesAsISOBMFFMediaDataContainersKey
+constant AVFoundation AVURLAssetInheritURIQueryComponentFromReferencingURIKey typed by pal
+constant AVFoundation AVURLAssetOutOfBandAlternateTracksKey typed by pal
+constant AVFoundation AVURLAssetOutOfBandMIMETypeKey typed by pal
+constant AVFoundation AVURLAssetReferenceRestrictionsKey
+constant AVFoundation AVURLAssetUseClientURLLoadingExclusively
+constant AVFoundation AVURLAssetUsesNoPersistentCacheKey typed by pal
+constant AVFoundation AVVideoRangeDolbyVisionPQ
+constant AVFoundation AVVideoRangeHDR10
+constant AVFoundation AVVideoRangeHLG
+constant AVFoundation AVVideoRangeSDR
 function AudioToolbox AudioFormatGetProperty
 function AudioToolbox AudioFormatGetPropertyInfo
 function CoreMedia CMBlockBufferCopyDataBytes

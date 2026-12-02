@@ -203,6 +203,9 @@ class Member:
         return f'Member({self.cls}, {self.selector}, {self.declaration})'
 
 
+TYPED_BY_PAL = 'typed by pal'
+
+
 def parse_manifest(lines):
     entries = []
     for number, line in enumerate(lines, 1):
@@ -213,6 +216,9 @@ def parse_manifest(lines):
         if len(words) >= 6 and words[0] == 'member':
             member = Member(words[2], words[3], ' '.join(words[4:]))
             entries.append(('member', words[1], member.key, member))
+            continue
+        if words[0] == 'constant' and words[3:] == ['typed', 'by', 'pal']:
+            entries.append(tuple(words[:3]) + (TYPED_BY_PAL,))
             continue
         if len(words) == 5 and words[0] in ('constant', 'class') and words[3] == 'as':
             entries.append(tuple(words[:3]) + (words[4],))
@@ -227,7 +233,7 @@ def parse_manifest(lines):
             entries.append(tuple(words[:3]) + ('refined sendable',))
             continue
         if len(words) != 3 or words[0] not in KINDS:
-            raise GeneratorError(f'manifest line {number}: expected "<{"|".join(KINDS[:3])}> <framework> <symbol>", "<constant|class> <framework> <symbol> as <type>", "member <framework> <class> <selector> <declaration>", "function <framework> <symbol> with pointer", "function <framework> <symbol> refined", or "function <framework> <symbol> refined sendable"')
+            raise GeneratorError(f'manifest line {number}: expected "<{"|".join(KINDS[:3])}> <framework> <symbol>", "<constant|class> <framework> <symbol> as <type>", "member <framework> <class> <selector> <declaration>", "function <framework> <symbol> with pointer", "function <framework> <symbol> refined", "function <framework> <symbol> refined sendable", or "constant <framework> <symbol> typed by pal"')
         entries.append(tuple(words) + (None,))
     return entries
 
@@ -235,7 +241,7 @@ def parse_manifest(lines):
 def validate(entries, declarations, frameworks):
     errors = []
     seen = set()
-    for kind, framework, name, _ in entries:
+    for kind, framework, name, option in entries:
         if name in seen:
             errors.append(f'{name}: listed twice')
         seen.add(name)
@@ -251,6 +257,8 @@ def validate(entries, declarations, frameworks):
             errors.append(f'{name}: the manifest says {kind} in {framework}, PAL says {declaration.kind} in {declaration.framework}')
         if framework not in FRAMEWORK_HEADERS and kind != 'class':
             errors.append(f'{name}: no SDK header known for {framework}')
+        if option == TYPED_BY_PAL and declaration and not declaration.pal_type:
+            errors.append(f'{name}: the manifest says "typed by pal", but PAL declares no type for it')
     if errors:
         raise GeneratorError('\n'.join(errors))
 
@@ -783,7 +791,7 @@ def framework_path(framework, private_frameworks):
 def accessors_file(framework, entries, declarations, typedefs, interfaces_for, headers_for=None, path=None):
     path = path or framework_path(framework, declarations.private_frameworks)
     members = [member for kind, f, _, member in entries if f == framework and kind == 'member']
-    framework_entries = [(kind, name, swift_type) for kind, f, name, swift_type in entries if f == framework and kind != 'member']
+    framework_entries = [(kind, name, None if swift_type == TYPED_BY_PAL else swift_type) for kind, f, name, swift_type in entries if f == framework and kind != 'member']
     kinds = {kind for kind, _, _ in framework_entries}
     if members:
         headers = headers_for(framework)
@@ -889,9 +897,9 @@ def stub_file(framework):
 
 # A constant that may fail is typed as PAL declares it, not with __typeof__: such a constant may be unavailable on some
 # of the SDK's platforms (an iOS-only device type on macOS), where the SDK's declaration can't be named, though PAL
-# still looks it up at runtime.
-def typed_by_pal(declaration):
-    return declaration is not None and declaration.kind == 'constant' and declaration.may_fail and declaration.pal_type
+# still looks it up at runtime. So is a constant that the manifest marks "typed by pal".
+def typed_by_pal(declaration, option=None):
+    return declaration is not None and declaration.kind == 'constant' and declaration.pal_type and (declaration.may_fail or option == TYPED_BY_PAL)
 
 
 def types_header(entries, declarations=None):
@@ -908,11 +916,11 @@ def types_header(entries, declarations=None):
     w.append('#pragma clang diagnostic push')
     w.append('#pragma clang diagnostic ignored "-Wunguarded-availability-new"')
     w.append('#pragma clang diagnostic ignored "-Wdeprecated-declarations"')
-    for kind, _, name, _ in entries:
+    for kind, _, name, option in entries:
         if kind not in SYMBOL_KINDS:
             continue
         declaration = declarations.symbols.get(name) if declarations else None
-        if typed_by_pal(declaration):
+        if typed_by_pal(declaration, option):
             w.append(f'typedef {declaration.pal_type} const * PALSoftLink_{name}_t;')
         else:
             w.append(f'typedef __typeof__(&{name}) PALSoftLink_{name}_t;')
