@@ -60,4 +60,9 @@ extension _WKAuthenticatorResponse {
         self.attachment = attachment
         super.init()
     }
+
+    @_implementationOnly
+    public override init() {
+        fatalError("init() has not been implemented")
+    }
 }
