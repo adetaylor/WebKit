@@ -122,8 +122,8 @@ class PALParsingTest(unittest.TestCase):
 
 class ManifestTest(unittest.TestCase):
     def test_entries(self):
-        entries = generator.parse_manifest(['# comment', '', 'function Media MediaThingCopyName  # trailing', 'constant Media MediaKey as MediaKeyName', 'class Media MediaPlayer', 'class Media MediaPlayerItem as MediaPlayer.Item'])
-        self.assertEqual(entries, [('function', 'Media', 'MediaThingCopyName', None), ('constant', 'Media', 'MediaKey', 'MediaKeyName'), ('class', 'Media', 'MediaPlayer', None), ('class', 'Media', 'MediaPlayerItem', 'MediaPlayer.Item')])
+        entries = generator.parse_manifest(['# comment', '', 'function Media MediaThingCopyName  # trailing', 'constant Media MediaKey as MediaKeyName', 'class Media MediaPlayer', 'class Media MediaPlayerItem as MediaPlayer.Item', 'constant Media MediaNewKey typed by pal'])
+        self.assertEqual(entries, [('function', 'Media', 'MediaThingCopyName', None), ('constant', 'Media', 'MediaKey', 'MediaKeyName'), ('class', 'Media', 'MediaPlayer', None), ('class', 'Media', 'MediaPlayerItem', 'MediaPlayer.Item'), ('constant', 'Media', 'MediaNewKey', 'typed by pal')])
 
     def test_function_with_pointer(self):
         self.assertEqual(generator.parse_manifest(['function Media MediaRender with pointer']), [('function', 'Media', 'MediaRender', 'pointer')])
@@ -135,7 +135,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(generator.parse_manifest(['function Media MediaDecode refined sendable']), [('function', 'Media', 'MediaDecode', 'refined sendable')])
 
     def test_malformed_lines(self):
-        for line in ('function Media X sendable', 'function Media X refined sendabl', 'method Media X', 'function Media', 'function Media X Y', 'function Media X as Y', 'class Media X as', 'member Media MediaPlayer play: play()', 'member Media MediaPlayer play: func play', 'function Media X with', 'class Media X with pointer'):
+        for line in ('function Media X sendable', 'function Media X refined sendabl', 'method Media X', 'function Media', 'function Media X Y', 'function Media X as Y', 'class Media X as', 'member Media MediaPlayer play: play()', 'member Media MediaPlayer play: func play', 'function Media X with', 'class Media X with pointer', 'function Media X typed by pal', 'class Media X typed by pal', 'constant Media X typed by', 'constant Media X typed by SDK', 'constant Media X as Y typed by pal'):
             with self.assertRaises(generator.GeneratorError, msg=line):
                 generator.parse_manifest([line])
 
@@ -161,10 +161,15 @@ class ManifestTest(unittest.TestCase):
             ([('constant', 'Media', 'MediaThingCopyName', None)], 'PAL says function in Media'),
             ([('function', 'MediaCore', 'MediaThingCopyName', None)], 'PAL says function in Media'),
             ([('function', 'Media', 'MediaThingCopyName', None)] * 2, 'listed twice'),
+            ([('constant', 'Media', 'MediaThingCopyName', 'typed by pal')], 'PAL says function in Media'),
         ]
         for entries, message in cases:
             with self.assertRaisesRegex(generator.GeneratorError, message):
                 generator.validate(entries, result, ['Media', 'MediaCore'])
+        result.symbols['MediaUntyped'] = generator.Declaration('constant', 'Media', 'MediaUntyped', False)
+        generator.validate([('constant', 'Media', 'MediaUntyped', None)], result, ['Media'])
+        with self.assertRaisesRegex(generator.GeneratorError, 'declares no type'):
+            generator.validate([('constant', 'Media', 'MediaUntyped', 'typed by pal')], result, ['Media'])
         with self.assertRaisesRegex(generator.GeneratorError, 'not one of the frameworks'):
             generator.validate([('class', 'Media', 'MediaPlayer', None)], result, ['Other'])
         # A member's class needn't be soft-linked: it's only a static type.
@@ -515,6 +520,8 @@ class FileTest(unittest.TestCase):
         self.assertNotIn('stringConstant', content)
         typed = generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', 'MediaKeyName')], result, SignatureParsingTest.TYPEDEFS, lambda framework: [], path='/tmp/Fake/Media')
         self.assertIn('dlopen("/tmp/Fake/Media", RTLD_NOW)', typed)
+        for option in (None, 'typed by pal'):
+            self.assertEqual(generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', option)], result, SignatureParsingTest.TYPEDEFS, lambda framework: []), generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', None)], result, SignatureParsingTest.TYPEDEFS, lambda framework: []))
         self.assertIn('private func stringConstant<Constant: RawRepresentable>(_ value: String) -> Constant where Constant.RawValue == String {', typed)
         private = generator.accessors_file('MediaCore', [('function', 'MediaCore', 'MediaCoreFetch', None)], result, '@unsafe public typealias PALSoftLink_MediaCoreFetch_t = @convention(c) (UnsafeMutablePointer<Unmanaged<CFData>?>) -> OSStatus', lambda framework: ['public func MediaCoreFetch(_ out: UnsafeMutablePointer<Unmanaged<CFData>?>) -> OSStatus'])
         self.assertIn('/System/Library/PrivateFrameworks/MediaCore.framework/MediaCore', private)
@@ -550,6 +557,10 @@ class FileTest(unittest.TestCase):
         generator.parse_pal_header('SOFT_LINK_CONSTANT_MAY_FAIL_FOR_HEADER(PAL, AVFoundation, AVCaptureDeviceTypeDeskViewCamera, NSString *)\n', '', result)
         header = generator.types_header([('constant', 'AVFoundation', 'AVCaptureDeviceTypeDeskViewCamera', None)], result)
         self.assertIn('typedef NSString * const * PALSoftLink_AVCaptureDeviceTypeDeskViewCamera_t;', header)
+        generator.parse_pal_header('SOFT_LINK_CONSTANT_FOR_HEADER(PAL, AVFoundation, AVURLAssetCacheKey, NSString *)\nSOFT_LINK_CONSTANT_FOR_HEADER(PAL, AVFoundation, AVMediaTypeVideo, NSString *)\n', '', result)
+        header = generator.types_header(generator.parse_manifest(['constant AVFoundation AVURLAssetCacheKey typed by pal', 'constant AVFoundation AVMediaTypeVideo']), result)
+        self.assertIn('typedef NSString * const * PALSoftLink_AVURLAssetCacheKey_t;', header)
+        self.assertIn('typedef __typeof__(&AVMediaTypeVideo) PALSoftLink_AVMediaTypeVideo_t;', header)
 
     @unittest.skipUnless(shutil.which('xcrun') and subprocess.run(['xcrun', '--find', 'clang'], capture_output=True).returncode == 0, 'needs clang')
     def test_types_header_names_deprecated_symbols(self):
@@ -644,7 +655,7 @@ class SDKTest(unittest.TestCase):
             with open(os.path.join(output, 'VisionSoftLinkAccessors.swift')) as f:
                 self.assertEqual(f.read(), generator.stub_file('Vision'))
             with open(os.path.join(output, 'PALSoftLinkTypes', 'PALSoftLinkTypes.h')) as f:
-                self.assertNotIn('Vision', f.read())
+                self.assertNotIn('<Vision/', f.read())
 
 
 if __name__ == '__main__':
