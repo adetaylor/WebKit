@@ -356,6 +356,9 @@ set(WebKit_SWIFT_INCLUDE_DIRECTORIES
 # Shared/WebCoreSwiftForWebKit.h, which has what it needs of WebCore's.
 webkit_target_add_swift_options(WebKit "-Xfrontend -clang-header-expose-module -Xfrontend WebCore=WebCoreSwiftForWebKit.h")
 
+# WebKit's Swift files name CoreVideo's pixel buffer type, which WebCore's headers also forward-declare.
+WEBKIT_SWIFT_WHOLE_MODULE_IN_EVERY_CONFIGURATION(WebKit)
+
 set(WebKit_FORWARDING_HEADERS_FILES
     Platform/cocoa/WKCrashReporter.h
 

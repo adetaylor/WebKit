@@ -136,6 +136,22 @@ function(WEBKIT_SWIFT_LTO_OUTSIDE_DEBUG _target)
     endif ()
 endfunction()
 
+# Compiles a target's Swift as a whole module in every configuration, so that all of its files see one import of
+# the C++ declarations: per-file frontends can resolve a C typedef its headers declare twice to different Swift types.
+function(WEBKIT_SWIFT_WHOLE_MODULE_IN_EVERY_CONFIGURATION _target)
+    set_target_properties(${_target} PROPERTIES Swift_COMPILATION_MODE wholemodule)
+    get_target_property(_options ${_target} COMPILE_OPTIONS)
+    list(REMOVE_ITEM _options
+        "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Debug>>:-enable-batch-mode>"
+        "$<$<COMPILE_LANGUAGE:Swift>:-enable-batch-mode>"
+    )
+    string(FIND "${_options}" "-enable-batch-mode" _batch_mode)
+    if (NOT _batch_mode EQUAL -1)
+        message(FATAL_ERROR "${_target}: -enable-batch-mode would reach its -wmo compile; match the spelling of it above")
+    endif ()
+    set_target_properties(${_target} PROPERTIES COMPILE_OPTIONS "${_options}")
+endfunction()
+
 # Global flag sets
 
 set(WEBKIT_SWIFT_LANGUAGE_FLAGS
