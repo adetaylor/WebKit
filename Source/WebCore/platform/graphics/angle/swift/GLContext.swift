@@ -29,6 +29,25 @@ internal import Synchronization
 internal import CoreVideo
 #endif
 
+#if hasFeature(Embedded)
+// FIXME: Embedded Swift has no CxxStdlib overlay, so no conversions between String and std.string; these copy the
+// bytes.
+extension Swift.String {
+    init(_ string: std.string) {
+        self.init(decoding: string.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+}
+
+extension std.string {
+    init(_ string: Swift.String) {
+        self.init()
+        for byte in string.utf8 {
+            push_back(CChar(bitPattern: byte))
+        }
+    }
+}
+#endif
+
 typealias GLContextCallbacks = WebCore.GLContextCallbacks
 
 // The GL logic of a WebGL context over ANGLE, for every process and port: what GraphicsContextGLANGLE was. It is

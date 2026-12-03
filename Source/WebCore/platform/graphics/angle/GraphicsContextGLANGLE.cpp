@@ -298,7 +298,7 @@ bool GraphicsContextGLANGLE::platformInitialize()
 #if PLATFORM(COCOA)
 bool GraphicsContextGLANGLE::makeCurrent(GCGLDisplay display, GCGLContext context)
 {
-    return GLIslandCalls::makeCurrent(ANGLEHandles::wrap<ANGLEDisplayTag>(display), ANGLEHandles::wrap<ANGLEContextTag>(context));
+    return GLIslandCalls::makeCurrent(ANGLEHandles::wrap<ANGLEDisplay>(display), ANGLEHandles::wrap<ANGLEContext>(context));
 }
 #endif
 
@@ -475,12 +475,12 @@ void GraphicsContextGLANGLE::clampMaxInternalFramebufferSize(IntSize size)
 #if ENABLE(WEBXR)
 GCGLExternalImage GraphicsContextGLANGLE::addExternalImage(void* eglImage)
 {
-    return islandCalls().addExternalImage(ANGLEHandles::wrap<ANGLEImageTag>(eglImage));
+    return islandCalls().addExternalImage(ANGLEHandles::wrap<ANGLEImage>(eglImage));
 }
 
 GCGLExternalSync GraphicsContextGLANGLE::addExternalSync(void* eglSync)
 {
-    return islandCalls().addExternalSync(ANGLEHandles::wrap<ANGLESyncTag>(eglSync));
+    return islandCalls().addExternalSync(ANGLEHandles::wrap<ANGLEEGLSync>(eglSync));
 }
 #endif
 

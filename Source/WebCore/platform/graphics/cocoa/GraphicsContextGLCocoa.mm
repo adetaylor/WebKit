@@ -167,7 +167,7 @@ void GraphicsContextGLCocoa::createIslandContext()
 
 bool GraphicsContextGLCocoa::isDisplayInitializedForTesting(GCGLDisplay display)
 {
-    return GLIslandCalls::isDisplayInitializedForTesting(ANGLEHandles::wrap<ANGLEDisplayTag>(display));
+    return GLIslandCalls::isDisplayInitializedForTesting(ANGLEHandles::wrap<ANGLEDisplay>(display));
 }
 
 bool GraphicsContextGLCocoa::reshapeDrawingBuffer()
