@@ -1756,12 +1756,29 @@ endfunction()
 # The image is linked by the C++ linker (LINKER_LANGUAGE CXX): CMake would otherwise have swiftc link a target with
 # Swift sources, whose driver adds swiftrt.o again ("duplicate symbol: __swift5_reflection_sections"), and WebKit's
 # link flags are the C++ linker's.
+# An OBJECT library (JavaScriptCore on WPE) has no link of its own, so no pre-link step: its OBJECTS are recorded
+# here, and the shared library it is linked into (${_target}_LINKED_INTO) adds them to its own Swift objects when
+# that library calls WEBKIT_LINK_SWIFT_RUNTIME, which must come after both libraries' WEBKIT_FRAMEWORK.
 # Nothing on Apple platforms and Windows.
 function(WEBKIT_LINK_SWIFT_RUNTIME _target)
     if (APPLE OR WIN32)
         return()
     endif ()
     cmake_parse_arguments(PARSE_ARGV 1 _arg "" "" "TARGETS;OBJECTS")
+    get_target_property(_target_type ${_target} TYPE)
+    if (_target_type STREQUAL "OBJECT_LIBRARY")
+        set_property(GLOBAL APPEND PROPERTY WEBKIT_SWIFT_OBJECT_LIBRARIES ${_target})
+        set_property(GLOBAL PROPERTY ${_target}_SWIFT_OBJECTS ${_arg_OBJECTS})
+        return()
+    endif ()
+    get_property(_object_libraries GLOBAL PROPERTY WEBKIT_SWIFT_OBJECT_LIBRARIES)
+    foreach (_library IN LISTS _object_libraries)
+        get_property(_linked_into GLOBAL PROPERTY ${_library}_LINKED_INTO)
+        if (_linked_into STREQUAL _target)
+            get_property(_library_objects GLOBAL PROPERTY ${_library}_SWIFT_OBJECTS)
+            list(APPEND _arg_OBJECTS ${_library_objects})
+        endif ()
+    endforeach ()
     string(JSON _swift_target_paths GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths")
     string(JSON _swift_runtime_library_path GET ${_swift_target_paths} "runtimeLibraryPaths" 0)
     string(JSON _swift_runtime_resource_path GET ${_swift_target_paths} "runtimeResourcePath")
