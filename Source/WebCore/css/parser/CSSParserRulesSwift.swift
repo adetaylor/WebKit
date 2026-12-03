@@ -704,61 +704,9 @@ struct CSSParserRuleParser: ~Copyable {
             if CSSParserTokenKind.isWhitespace(type) || type == CSSParserTokenKind.semicolon {
                 range.consume()
             } else if type == CSSParserTokenKind.ident {
-                let declarationStart = range.index
-                if useObserver {
-                    observe(&s, .YieldCommentsBefore, range.index, range.end)
-                }
-                consumeUntilSemicolon(s, &range)
-                let declaration = CSSParserTokenSpan(index: declarationStart, end: range.index)
-                let (isValidDeclaration, deferredInvalidDeclaration) = consumeDeclaration(&s, declaration, ruleType)
-                if useObserver {
-                    observe(&s, .SkipCommentsBefore, range.index, range.end, 0)
-                }
-                if !isValidDeclaration {
-                    // If it's not a valid declaration, we rewind the parser and try to parse it as a nested style rule.
-                    range = initialRange
-                    let didConsumeNestedRule = consumeNestedRuleOrInvalidSyntax(
-                        &s,
-                        &range,
-                        initialRange,
-                        ruleType,
-                        allowed,
-                        &hasInitialDeclarationBlock
-                    )
-                    // Text like `a:hover { ... }` starts like a declaration but may be consumed as a nested style rule
-                    // instead. Only notify the observer of an invalid declaration if it was not.
-                    if let deferredInvalidDeclaration, !didConsumeNestedRule {
-                        observe(
-                            &s,
-                            .ObserveProperty,
-                            deferredInvalidDeclaration.start,
-                            deferredInvalidDeclaration.end,
-                            deferredInvalidDeclaration.isImportant ? 1 : 0
-                        )
-                    }
-                }
+                consumeIdentInBlock(&s, &range, initialRange, ruleType, allowed, useObserver, &hasInitialDeclarationBlock)
             } else if type == CSSParserTokenKind.atKeyword {
-                if allowed.atRules {
-                    let allowedRules =
-                        ruleType == CSSParserRuleType.function
-                        ? CSSParserAllowedRules.conditionalGroupRules : CSSParserAllowedRules.regularRules
-                    guard let rule = consumeAtRule(&s, &range, allowedRules) else {
-                        continue
-                    }
-                    // Style rule only support nested group rule.
-                    // Small constants.
-                    if lastAncestorRuleType(&s) == CSSParserNestedContextType.style &+ 1 && !CSSParserRuleType.isGroupRule(rule) {
-                        s.placeRule(.Discard)
-                        continue
-                    }
-                    storeDeclarations(&s, ruleType, &hasInitialDeclarationBlock)
-                    s.placeRule(.Context)
-                } else {
-                    // Rule will be ignored, but consuming the tokens is necessary.
-                    if consumeAtRule(&s, &range, CSSParserAllowedRules.noRules) != nil {
-                        s.placeRule(.Discard)
-                    }
-                }
+                consumeAtRuleInBlock(&s, &range, ruleType, allowed, &hasInitialDeclarationBlock)
             } else {
                 _ = consumeNestedRuleOrInvalidSyntax(&s, &range, initialRange, ruleType, allowed, &hasInitialDeclarationBlock)
             }
@@ -777,6 +725,86 @@ struct CSSParserRuleParser: ~Copyable {
             observe(&s, .YieldCommentsBefore, range.index, range.end)
             if !inRuleList {
                 observe(&s, .EndRuleBody, range.index, range.end)
+            }
+        }
+    }
+
+    // consumeBlockContent's branches, each its own function so that the frame every nesting level of a style sheet
+    // keeps on the stack holds only the loop's state: an unoptimised build gives a function one frame for every local
+    // of every branch, and 128 nested rule lists must fit a secondary thread's 512 KB stack.
+
+    /// consumeBlockContent's ident branch: a declaration, else a nested style rule (`a:hover { ... }`).
+    private mutating func consumeIdentInBlock(
+        _ s: inout WebCore.CSSParserSwiftState,
+        _ range: inout CSSParserTokenSpan,
+        _ initialRange: CSSParserTokenSpan,
+        _ ruleType: UInt8,
+        _ allowed: CSSParserBlockAllowedRules,
+        _ useObserver: Bool,
+        _ hasInitialDeclarationBlock: inout Bool
+    ) {
+        let declarationStart = range.index
+        if useObserver {
+            observe(&s, .YieldCommentsBefore, range.index, range.end)
+        }
+        consumeUntilSemicolon(s, &range)
+        let declaration = CSSParserTokenSpan(index: declarationStart, end: range.index)
+        let (isValidDeclaration, deferredInvalidDeclaration) = consumeDeclaration(&s, declaration, ruleType)
+        if useObserver {
+            observe(&s, .SkipCommentsBefore, range.index, range.end, 0)
+        }
+        if !isValidDeclaration {
+            // If it's not a valid declaration, we rewind the parser and try to parse it as a nested style rule.
+            range = initialRange
+            let didConsumeNestedRule = consumeNestedRuleOrInvalidSyntax(
+                &s,
+                &range,
+                initialRange,
+                ruleType,
+                allowed,
+                &hasInitialDeclarationBlock
+            )
+            // Text like `a:hover { ... }` starts like a declaration but may be consumed as a nested style rule
+            // instead. Only notify the observer of an invalid declaration if it was not.
+            if let deferredInvalidDeclaration, !didConsumeNestedRule {
+                observe(
+                    &s,
+                    .ObserveProperty,
+                    deferredInvalidDeclaration.start,
+                    deferredInvalidDeclaration.end,
+                    deferredInvalidDeclaration.isImportant ? 1 : 0
+                )
+            }
+        }
+    }
+
+    /// consumeBlockContent's at-keyword branch.
+    private mutating func consumeAtRuleInBlock(
+        _ s: inout WebCore.CSSParserSwiftState,
+        _ range: inout CSSParserTokenSpan,
+        _ ruleType: UInt8,
+        _ allowed: CSSParserBlockAllowedRules,
+        _ hasInitialDeclarationBlock: inout Bool
+    ) {
+        if allowed.atRules {
+            let allowedRules =
+                ruleType == CSSParserRuleType.function
+                ? CSSParserAllowedRules.conditionalGroupRules : CSSParserAllowedRules.regularRules
+            guard let rule = consumeAtRule(&s, &range, allowedRules) else {
+                return
+            }
+            // Style rule only support nested group rule.
+            // Small constants.
+            if lastAncestorRuleType(&s) == CSSParserNestedContextType.style &+ 1 && !CSSParserRuleType.isGroupRule(rule) {
+                s.placeRule(.Discard)
+                return
+            }
+            storeDeclarations(&s, ruleType, &hasInitialDeclarationBlock)
+            s.placeRule(.Context)
+        } else {
+            // Rule will be ignored, but consuming the tokens is necessary.
+            if consumeAtRule(&s, &range, CSSParserAllowedRules.noRules) != nil {
+                s.placeRule(.Discard)
             }
         }
     }
