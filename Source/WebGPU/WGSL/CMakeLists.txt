@@ -171,7 +171,9 @@ set(wgslc_SOURCES
     wgslc/WGSLBench.swift
     wgslc/wgslc.swift
 )
-set(wgslc_LIBRARIES WGSL)
+# Whole archive: without it the linker drops archive members that hold only types and conformances. One listing,
+# since ld64.lld loads an archive named both by -force_load and on the link line twice.
+set(wgslc_LIBRARIES "$<LINK_LIBRARY:WHOLE_ARCHIVE,WGSL>")
 WEBKIT_EXECUTABLE_DECLARE(wgslc)
 # Before WEBKIT_EXECUTABLE(), which reads the bundle properties.
 if (WEBKIT_SDK_IS_IOS_FAMILY)
@@ -183,8 +185,6 @@ WEBKIT_SWIFT_WHOLE_MODULE_OUTSIDE_DEBUG(wgslc)
 webkit_target_add_swift_options(wgslc
     -parse-as-library
 )
-# Without -force_load the linker drops archive members that hold only types and conformances.
-target_link_options(wgslc PRIVATE "LINKER:-force_load,$<TARGET_FILE:WGSL>")
 
 install(TARGETS wgslc EXCLUDE_FROM_ALL
     RUNTIME DESTINATION "${LIBEXEC_INSTALL_DIR}"

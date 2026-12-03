@@ -189,11 +189,11 @@ target_sources(WebGPU PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/XRProjectionLayer.swift
     ${CMAKE_CURRENT_SOURCE_DIR}/XRSubImage.swift
 )
-target_link_libraries(WebGPU PRIVATE WGSL)
-# Without -force_load the linker drops archive members that hold only types and conformances.
+# Whole archive: without it the linker drops archive members that hold only types and conformances. One listing,
+# since ld64.lld loads an archive named both by -force_load and on the link line twice.
+target_link_libraries(WebGPU PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,WGSL>")
 # The compiler's Swift symbols are an implementation detail of WebGPU.framework.
 target_link_options(WebGPU PRIVATE
-    "LINKER:-force_load,$<TARGET_FILE:WGSL>"
     "LINKER:-unexported_symbol,_$s*4WGSL*"
 )
 webkit_target_compile_definitions(WebGPU PRIVATE HAVE_WGSL_COMPILER=1)

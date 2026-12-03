@@ -739,11 +739,11 @@ if (ENABLE_WEBGPU)
             ${TESTWEBKITAPI_DIR}/Tests/WGSL/WorkaroundGoldenTests.swift
         )
         # END TestWGSL_SWIFT_SOURCES
+        # Whole archive: without it the linker drops archive members that hold only types and conformances. One
+        # listing, since ld64.lld loads an archive named both by -force_load and on the link line twice.
         list(APPEND TestWGSL_LIBRARIES
-            WGSL
+            "$<LINK_LIBRARY:WHOLE_ARCHIVE,WGSL>"
         )
-        # Without -force_load the linker drops archive members that hold only types and conformances.
-        target_link_options(TestWGSL PRIVATE "LINKER:-force_load,$<TARGET_FILE:WGSL>")
     endif ()
 
     list(APPEND TestWGSL_PRIVATE_INCLUDE_DIRECTORIES

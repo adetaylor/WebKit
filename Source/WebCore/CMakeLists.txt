@@ -4307,29 +4307,26 @@ if (APPLE)
         "WebCoreSwift-Generated.h")
 
     # The pure Swift value types, in WebCore.framework, which WebCoreEME, WebCore's Swift and WebKit's Swift import.
-    # Without -force_load the linker drops archive members that hold only types and conformances.
+    # Each of these archives is linked whole: without that the linker drops archive members that hold only types and
+    # conformances. Listed once, since ld64.lld loads an archive named both by -force_load and on the link line twice.
     add_subdirectory(platform/swift/support)
-    target_link_libraries(WebCore PRIVATE WebCoreSwiftSupport)
-    target_link_options(WebCore PRIVATE "LINKER:-force_load,$<TARGET_FILE:WebCoreSwiftSupport>")
+    target_link_libraries(WebCore PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,WebCoreSwiftSupport>")
     webkit_target_add_swift_options(WebCore "-I${WebCoreSwiftSupport_SWIFT_MODULE_DIR}")
     add_dependencies(WebCore_SwiftGeneratedDeps WebCoreSwiftSupport)
 
-    # The encrypted media Swift module, in WebCore.framework, which WebCore's Swift and WebKit's Swift import. Without
-    # -force_load the linker drops archive members that hold only types and conformances.
+    # The encrypted media Swift module, in WebCore.framework, which WebCore's Swift and WebKit's Swift import, linked
+    # whole.
     add_subdirectory(platform/encryptedmedia/swift)
-    target_link_libraries(WebCore PRIVATE WebCoreEME)
-    target_link_options(WebCore PRIVATE "LINKER:-force_load,$<TARGET_FILE:WebCoreEME>")
+    target_link_libraries(WebCore PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,WebCoreEME>")
     webkit_target_add_swift_options(WebCore
         "-I${WebCoreEME_SWIFT_MODULE_DIR}"
         "-Xcc -I${WebCoreEME_INTEROP_MODULE_DIR}")
     add_dependencies(WebCore_SwiftGeneratedDeps WebCoreEME)
 
     if (ENABLE_WEBGL)
-        # The WebGL island's Swift module, in WebCore.framework. Without -force_load the linker drops archive members
-        # that hold only types and conformances.
+        # The WebGL island's Swift module, in WebCore.framework, linked whole.
         add_subdirectory(platform/graphics/angle/swift)
-        target_link_libraries(WebCore PRIVATE WebCoreWebGL)
-        target_link_options(WebCore PRIVATE "LINKER:-force_load,$<TARGET_FILE:WebCoreWebGL>")
+        target_link_libraries(WebCore PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,WebCoreWebGL>")
         # GraphicsContextGLANGLE's members that only call the island, and GraphicsContextGLCocoa's surface members.
         target_sources(WebCore PRIVATE
             ${WEBCORE_DIR}/platform/graphics/angle/GraphicsContextGLANGLE.swift
