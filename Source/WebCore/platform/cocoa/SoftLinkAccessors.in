@@ -181,6 +181,7 @@ member AVFoundation AVAsset chapterMetadataGroupsWithTitleLocale:containingItems
 member AVFoundation AVAsset mediaSelectionGroupForMediaCharacteristic: func mediaSelectionGroupForMediaCharacteristic(_ mediaCharacteristic: NSString) -> AVMediaSelectionGroup?
 member AVFoundation AVAsset tracksWithMediaCharacteristic: func tracksWithMediaCharacteristic(_ mediaCharacteristic: NSString) -> NSArray
 member AVFoundation AVAsset tracksWithMediaType: func tracksWithMediaType(_ mediaType: NSString) -> NSArray
+member AVFoundation AVAssetResourceLoadingRequest streamingContentKeyRequestDataForApp:contentIdentifier:options:error: func streamingContentKeyRequestDataForApp(_ appIdentifier: NSData, contentIdentifier: NSData?, options: NSDictionary?) throws -> NSData
 member AVFoundation AVAssetTrack hasMediaCharacteristic: func hasMediaCharacteristic(_ mediaCharacteristic: NSString) -> Bool
 member AVFoundation AVDateRangeMetadataGroup items var items: NSArray { get }
 member AVFoundation AVMediaSelectionGroup options var options: NSArray { get }
