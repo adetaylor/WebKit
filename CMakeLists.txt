@@ -31,7 +31,14 @@ include(WebKitCommon)
 #------------------------------------------------------------------------------
 if (POLICY CMP0157)
     cmake_policy(SET CMP0157 NEW)
-    set(CMAKE_Swift_COMPILATION_MODE "$<IF:$<CONFIG:Debug>,incremental,wholemodule>")
+    if (USE_SWIFT_EMBEDDED)
+        # Embedded Swift needs whole-module compilation in every configuration.
+        set(CMAKE_Swift_COMPILATION_MODE wholemodule)
+    else ()
+        set(CMAKE_Swift_COMPILATION_MODE "$<IF:$<CONFIG:Debug>,incremental,wholemodule>")
+    endif ()
+elseif (USE_SWIFT_EMBEDDED)
+    message(FATAL_ERROR "USE_SWIFT_EMBEDDED needs CMake 3.29 or newer (policy CMP0157).")
 endif ()
 
 enable_language(Swift)
@@ -66,6 +73,7 @@ if (APPLE)
 endif ()
 set(ORIGINAL_Swift_COMPILER "${CMAKE_Swift_COMPILER}")
 WEBKIT_QUERY_SWIFT_TARGET_INFO(WEBKIT_SWIFT_TARGET_INFO "${ORIGINAL_Swift_COMPILER}")
+webkit_add_swift_embedded_clang_overlay()
 
 if (WIN32)
     string(JSON _swift_runtime_library_path_count ERROR_VARIABLE _swift_runtime_library_paths_error

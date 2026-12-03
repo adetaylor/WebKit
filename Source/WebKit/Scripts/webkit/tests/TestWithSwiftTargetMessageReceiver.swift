@@ -23,6 +23,9 @@
 //
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 @_expose(Cxx)
 final class TestWithSwiftTargetWeakRef {

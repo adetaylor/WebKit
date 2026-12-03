@@ -3475,6 +3475,9 @@ def generate_swift_message_handler(receiver):
     if swift_build_enabled_by(receiver):
         result.append('#if ENABLE_%s\n' % (swift_build_enabled_by(receiver)))
     result.append('import WebKit_Internal\n')
+    result.append('#if hasFeature(Embedded)\n')
+    result.append('import _Concurrency\n')
+    result.append('#endif\n')
     if receiver.condition:
         result.append('#endif\n')
     if swift_build_enabled_by(receiver):

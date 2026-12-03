@@ -23,6 +23,9 @@
 //
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 extension SwiftDispatch.TestWithWorkQueueSwiftImplementation {
     @cxx

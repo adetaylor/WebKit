@@ -24,6 +24,9 @@
 
 #if ENABLE_SWIFT_TEST_CONDITION
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 #endif
 
 #if ENABLE_SWIFT_TEST_CONDITION

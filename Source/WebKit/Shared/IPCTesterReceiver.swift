@@ -28,6 +28,9 @@ import wtf
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 // Proxy interface to test IPC activities related to receiving messages in Swift.
 @_expose(Cxx)
@@ -42,6 +45,9 @@ final class IPCTesterReceiver {
     @MainActor
     private var recordedTexts: [String?] = []
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     // @used ensures these are retained even under -O -wmo: rdar://179098545
     @used
     init() {
@@ -707,6 +713,16 @@ func ipcTesterReencodeCGRendererArguments(_ messageName: UInt16, _ decoder: inou
         return false
     }
     return true
+}
+#endif
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+@used
+func makeIPCTesterReceiver() -> IPCTesterReceiver {
+    IPCTesterReceiver()
 }
 #endif
 
