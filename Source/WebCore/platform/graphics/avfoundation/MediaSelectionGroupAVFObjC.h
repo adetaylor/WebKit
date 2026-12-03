@@ -66,10 +66,10 @@ private:
     void clearGroup() { m_group = nullptr; }
 
     ThreadSafeWeakPtr<MediaSelectionGroupAVFObjC> m_group;
-    const RetainPtr<AVMediaSelectionOption> m_mediaSelectionOption;
+    SWIFT_UNSAFE const RetainPtr<AVMediaSelectionOption> m_mediaSelectionOption;
 };
 
-class MediaSelectionGroupAVFObjC : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<MediaSelectionGroupAVFObjC, WTF::DestructionThread::Main> {
+class SWIFT_PRIVATE_FILEID("WebCore/MediaSelectionGroupAVFObjC.swift") MediaSelectionGroupAVFObjC : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<MediaSelectionGroupAVFObjC, WTF::DestructionThread::Main> {
 public:
     static Ref<MediaSelectionGroupAVFObjC> create(AVPlayerItem*, AVMediaSelectionGroup*, const Vector<String>& characteristics);
     ~MediaSelectionGroupAVFObjC();
@@ -90,8 +90,8 @@ private:
 
     void selectionTimerFired();
 
-    const RetainPtr<AVPlayerItem> m_playerItem;
-    const RetainPtr<AVMediaSelectionGroup> m_mediaSelectionGroup;
+    SWIFT_UNSAFE const RetainPtr<AVPlayerItem> m_playerItem;
+    SWIFT_UNSAFE const RetainPtr<AVMediaSelectionGroup> m_mediaSelectionGroup;
     OptionContainer m_options;
     ThreadSafeWeakPtr<MediaSelectionOptionAVFObjC> m_selectedOption;
     Timer m_selectionTimer;
