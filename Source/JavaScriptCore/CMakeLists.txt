@@ -2227,6 +2227,8 @@ endif ()
 # lowlevelinterpreter lib objects get propogated.
 if (${JavaScriptCore_LIBRARY_TYPE} STREQUAL "OBJECT")
     list(APPEND JavaScriptCore_PRIVATE_LIBRARIES $<TARGET_OBJECTS:LowLevelInterpreterLib>)
+    # Likewise the Swift objects: $<TARGET_OBJECTS:JavaScriptCore> leaves out EXTERNAL_OBJECT sources.
+    list(APPEND JavaScriptCore_PRIVATE_LIBRARIES "${_jsc_swift_obj}" "${_jsc_json_swift_obj}")
 else ()
     list(APPEND JavaScriptCore_PRIVATE_LIBRARIES LowLevelInterpreterLib)
 endif ()
