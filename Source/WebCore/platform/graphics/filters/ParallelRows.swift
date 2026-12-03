@@ -25,7 +25,7 @@
 
 #if ENABLE_THREADING_LIBDISPATCH
 import WebCore_Private.Core.ParallelRowsDispatch
-#else
+#elseif !hasFeature(Embedded)
 import Dispatch
 #endif
 import Synchronization
@@ -36,6 +36,11 @@ import Synchronization
 private func concurrentJobs(_ count: Int, _ body: @Sendable (Int) -> Void) {
     #if ENABLE_THREADING_LIBDISPATCH
     WebCore.dispatchParallelRowJobs(count, body)
+    #elseif hasFeature(Embedded)
+    // FIXME: Embedded Swift has no Dispatch; run the jobs one after another until they can go to WTF's ParallelJobs.
+    for index in 0..<count {
+        body(index)
+    }
     #else
     DispatchQueue.concurrentPerform(iterations: count, execute: body)
     #endif

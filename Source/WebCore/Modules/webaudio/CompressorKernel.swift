@@ -48,6 +48,20 @@ import Darwin
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif hasFeature(Embedded)
+// Embedded Swift has no Glibc overlay, whose Float forms of the C library's math functions this file uses.
+internal import SwiftGlibc
+
+@inline(always)
+private func log10(_ x: Float) -> Float { SwiftGlibc.log10f(x) }
+@inline(always)
+private func pow(_ x: Float, _ y: Float) -> Float { SwiftGlibc.powf(x, y) }
+@inline(always)
+private func exp(_ x: Float) -> Float { SwiftGlibc.expf(x) }
+@inline(always)
+private func sin(_ x: Float) -> Float { SwiftGlibc.sinf(x) }
+@inline(always)
+private func asin(_ x: Float) -> Float { SwiftGlibc.asinf(x) }
 #endif
 
 private let maxPreDelayFrames = 1024

@@ -45,6 +45,12 @@ import Darwin
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif hasFeature(Embedded)
+// Embedded Swift has no Glibc overlay, whose Float forms of the C library's math functions this file uses.
+internal import SwiftGlibc
+
+@inline(always)
+private func log10(_ x: Float) -> Float { SwiftGlibc.log10f(x) }
 #endif
 
 // FIXME: (rdar://186723514) Receiving a std::span safely.

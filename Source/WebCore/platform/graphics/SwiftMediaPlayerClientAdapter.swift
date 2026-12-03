@@ -24,7 +24,9 @@
 
 #if ENABLE_WEBCORE_SWIFT && ENABLE_VIDEO
 
+#if !hasFeature(Embedded)
 import Dispatch
+#endif
 import WebCore_Private.Core.AudioTrackPrivate
 import WebCore_Private.Core.FloatSize
 import WebCore_Private.Core.InbandTextTrackPrivate
@@ -187,7 +189,11 @@ extension WebCore.SwiftMediaPlayerClientAdapter {
 
     // MediaPlayer calls its client on the main thread only.
     private var delegate: (any MediaPlayerClientDelegate)? {
+        #if hasFeature(Embedded)
+        precondition(WTF.isMainThread())
+        #else
         dispatchPrecondition(condition: .onQueue(.main))
+        #endif
         // Safety: m_delegateBox is the adapter's box from its constructor to its destructor.
         return unsafe MediaPlayerClientDelegateBox.loadDelegate(m_delegateBox)
     }
