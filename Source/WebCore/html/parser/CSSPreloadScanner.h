@@ -44,7 +44,7 @@ public:
     // Swift imports a class only if it can be moved.
     CSSPreloadScanner(CSSPreloadScanner&&) = default;
 
-private:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum State {
         Initial,
         MaybeComment,
@@ -58,6 +58,8 @@ private:
         RuleConditions,
         DoneParsingImportRules,
     };
+
+private:
 
     friend std::span<const char16_t> cssPreloadScannerBuffer(const CSSPreloadScanner& scanner LIFETIME_BOUND, unsigned index);
 

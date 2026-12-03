@@ -107,7 +107,8 @@ public:
     void setRCDATAState();
     void setScriptDataState();
 
-private:
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum State {
         DataState,
         CharacterReferenceInDataState,
@@ -187,6 +188,7 @@ private:
         CDATASectionRightSquareBracketState,
         CDATASectionDoubleRightSquareBracketState,
     };
+private:
 
     bool processToken(SegmentedString&);
     bool processToken(SegmentedString&, HTMLTokenAttributes&);

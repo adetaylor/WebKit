@@ -588,11 +588,14 @@ private:
     void computeCompositingRequirements(RenderLayer& rootLayer, RenderLayer& compositingAncestor, NOESCAPE RenderGeometryMapView);
 
     // GraphicsLayer creation for Swift, which cannot pass the compositor as the layer's client or name the layer.
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum class GraphicsLayerName : uint8_t {
         TopOverhangImage, TopOverhangColorExtension, BottomOverhang, Header, Footer, OverhangAreas, ContentShadow,
         HorizontalScrollbarContainer, VerticalScrollbarContainer, ScrollCorner, ContentRoot, OverflowControlsHost,
         FrameScrolledContents, ScrollContainer, FrameClipping,
     };
+private:
     // Each name has its own field. A field's layer has the compositor as its client, so the compositor clears it before dropping it.
     void createGraphicsLayer(GraphicsLayerName, GraphicsLayer::Type);
     void unparentAndClearGraphicsLayer(GraphicsLayerName);

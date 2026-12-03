@@ -180,7 +180,11 @@ private:
     NODELETE bool isStorageAreaTypeEnabled(IPC::Connection&, StorageAreaBase::StorageType) const;
     NODELETE bool useSQLiteMemoryBackingStore() const;
 
+public:
+    // Public for Swift: a private nested type its Swift uses fails to serialize in Embedded Swift.
     enum class ShouldUpdateOriginAccessTime: bool { No, Yes };
+
+private:
     void writeOriginToFileIfNecessary(const WebCore::ClientOrigin&, ShouldUpdateOriginAccessTime, StorageAreaBase* = nullptr);
     enum class ShouldWriteOriginFile : bool { No, Yes };
     CheckedRef<OriginStorageManager> originStorageManager(const WebCore::ClientOrigin&, ShouldWriteOriginFile = ShouldWriteOriginFile::Yes, ShouldUpdateOriginAccessTime = ShouldUpdateOriginAccessTime::No);

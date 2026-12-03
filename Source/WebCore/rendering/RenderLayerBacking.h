@@ -476,11 +476,14 @@ private:
     SWIFT_UNAVAILABLE_IN_SWIFT Ref<GraphicsLayer> createGraphicsLayer(const String&, GraphicsLayerType = GraphicsLayerType::Normal);
 
     // GraphicsLayer creation for Swift, which cannot pass the backing as the layer's client or compose the layer's name.
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum class GraphicsLayerName : uint8_t {
         Primary, PageTiledBackingContainment, Foreground, Background, ContentsContainment, ViewportAnchor, ViewportClipping,
         ChildClipping, Mask, TransformFlattening, HorizontalScrollbar, VerticalScrollbar, ScrollCorner, OverflowControlsContainer,
         ScrollContainer, ScrolledContents,
     };
+private:
     // Each name has its own field. A field's layer has the backing as its client, so the backing clears it before dropping it.
     void createGraphicsLayer(GraphicsLayerName, GraphicsLayerType);
     void unparentAndClearGraphicsLayer(GraphicsLayerName);
@@ -492,7 +495,10 @@ private:
     static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer* b) { return a == b; }
     // The entries of the ancestor clipping stacks for Swift, by stack and index. An entry's layers have the backing as
     // their client, like the backing's own, so C++ creates and drops them.
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum class ClippingStackLayerName : uint8_t { Clipping, Scrolling, ShapeMask };
+private:
     bool hasClippingStack(ClippingStackName name) const { return clippingStack(name); }
     size_t clippingStackSize(ClippingStackName) const;
     bool clippingStackEntryIsOverflowScroll(ClippingStackName, size_t) const;
