@@ -36,6 +36,10 @@
 #if compiler(>=6.4) && !canImport(Darwin)
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+import wtf
+#endif
 import wtf.Core.CompletionHandler
 
 /// The machinery shared by ``CxxCompletionHandler``, ``CxxConsumingCompletionHandler``, and
@@ -170,10 +174,24 @@ extension CxxCompletionHandler where Self: ~Copyable {
     /// - Parameters:
     ///   - isolation: The current isolation.
     ///   - body: The Swift closure to use.
+#if hasFeature(Embedded)
+    // FIXME: Embedded Swift has no #isolation macro. Every caller that does not name an isolation is nonisolated code
+    // C++ calls, where #isolation is nil, so this form records none; a caller with an isolation passes it.
+    @safe
+    init(_ body: @escaping (Argument) -> Void) {
+        self.init(box: SwiftCopyingClosureBox(isolation: nil, body))
+    }
+
+    @safe
+    init(isolation: isolated (any Actor)?, _ body: @escaping (Argument) -> Void) {
+        self.init(box: SwiftCopyingClosureBox(isolation: isolation, body))
+    }
+#else
     @safe
     init(isolation: isolated (any Actor)? = #isolation, _ body: @escaping (Argument) -> Void) {
         self.init(box: SwiftCopyingClosureBox(isolation: isolation, body))
     }
+#endif
 }
 
 extension CxxConsumingCompletionHandler where Self: ~Copyable {
@@ -184,10 +202,24 @@ extension CxxConsumingCompletionHandler where Self: ~Copyable {
     /// - Parameters:
     ///   - isolation: The current isolation.
     ///   - body: The Swift closure to use.
+#if hasFeature(Embedded)
+    // FIXME: Embedded Swift has no #isolation macro. Every caller that does not name an isolation is nonisolated code
+    // C++ calls, where #isolation is nil, so this form records none; a caller with an isolation passes it.
+    @safe
+    init(_ body: @escaping (consuming Argument) -> Void) {
+        self.init(box: SwiftTakingClosureBox(isolation: nil, body))
+    }
+
+    @safe
+    init(isolation: isolated (any Actor)?, _ body: @escaping (consuming Argument) -> Void) {
+        self.init(box: SwiftTakingClosureBox(isolation: isolation, body))
+    }
+#else
     @safe
     init(isolation: isolated (any Actor)? = #isolation, _ body: @escaping (consuming Argument) -> Void) {
         self.init(box: SwiftTakingClosureBox(isolation: isolation, body))
     }
+#endif
 }
 
 extension CxxCompletionHandler where Self: ~Copyable, Argument: Sendable {
@@ -211,10 +243,24 @@ extension CxxVoidCompletionHandler where Self: ~Copyable {
     /// - Parameters:
     ///   - isolation: The current isolation.
     ///   - body: The Swift closure to use.
+#if hasFeature(Embedded)
+    // FIXME: Embedded Swift has no #isolation macro. Every caller that does not name an isolation is nonisolated code
+    // C++ calls, where #isolation is nil, so this form records none; a caller with an isolation passes it.
+    @safe
+    init(_ body: @escaping () -> Void) {
+        self.init(box: SwiftVoidClosureBox(isolation: nil, body))
+    }
+
+    @safe
+    init(isolation: isolated (any Actor)?, _ body: @escaping () -> Void) {
+        self.init(box: SwiftVoidClosureBox(isolation: isolation, body))
+    }
+#else
     @safe
     init(isolation: isolated (any Actor)? = #isolation, _ body: @escaping () -> Void) {
         self.init(box: SwiftVoidClosureBox(isolation: isolation, body))
     }
+#endif
 
     /// A convenience initializer to create a completion handler from a `CheckedContinuation` directly to make bridging to a Swift `async`
     /// context trivial.
@@ -240,7 +286,15 @@ private class SwiftClosureBoxBase {
     }
 
     final func checkIsolation() {
+#if hasFeature(Embedded)
+        // Embedded Swift has no preconditionIsolated(). Its only isolation is the main actor's, and every job runs on the
+        // main run loop (SwiftEmbeddedMainRunLoop.cpp), so this checks for the main thread.
+        if isolation != nil {
+            precondition(WTF.isMainThread(), "A completion handler must be invoked on the isolation that created it")
+        }
+#else
         isolation?.preconditionIsolated("A completion handler must be invoked on the isolation that created it")
+#endif
     }
 }
 

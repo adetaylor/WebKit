@@ -26,6 +26,9 @@
 @_spi(WebKitGPU) internal import WebCore
 import WebCore_Private.Core.MediaPlayer
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 private let lessFrequentTimeupdateEventInterval = 2.0
 private let moreFrequentTimeupdateEventInterval = 0.25
@@ -558,7 +561,11 @@ extension WebKit.RemoteMediaPlayerProxy {
     // MARK: Video playback quality metrics
 
     private var monotonicNow: Double {
+        #if hasFeature(Embedded)
+        WebKit.monotonicTimeSecondsSinceEpochForSwiftEmbedded(WTF.MonotonicTime.now())
+        #else
         WTF.MonotonicTime.now().secondsSinceEpoch().value()
+        #endif
     }
 
     func setVideoPlaybackMetricsUpdateInterval(connection _: IPC.Connection, interval: Double) {

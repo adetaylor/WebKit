@@ -26,6 +26,10 @@
 #if ENABLE_GPU_PROCESS_CORE_SWIFT
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+// Embedded Swift's MainActor is WebCore's.
+internal import WebCore
+#endif
 
 // A web process's listener for the audio hardware's activity and its output device's buffer sizes, which tells the web
 // process (RemoteAudioHardwareListener.messages.in) about them on its connection.

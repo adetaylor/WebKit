@@ -23,9 +23,14 @@
 
 // SWIFT_PRIVATE_FILEID gives this file WebResourceLoadStatisticsStore's private members, the *ForSwift entries among them.
 
+#if !hasFeature(Embedded)
 import Dispatch
+#endif
 import Synchronization
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 extension WebCore.RegistrableDomain {
     /// The C++ domain of the Swift form a message carries, as `fromRawString` decodes it in C++.
@@ -56,7 +61,13 @@ final class StatisticsReply<Result: Sendable> {
     }
 
     // The last release can be in the actor; the completion, and the reply it may hold, are released on the main actor.
+#if hasFeature(Embedded)
+    // FIXME: Embedded Swift fails to compile the isolated deinit of a generic class (IRGen asserts
+    // hasValidSignatureForEmbedded: the specialized deinit refers to the unspecialized isolated body). Every job runs
+    // on the main run loop when Embedded (SwiftEmbeddedMainRunLoop.cpp), so the last release is on the main thread.
+#else
     isolated deinit {}
+#endif
 }
 
 extension StatisticsReply where Result == Void {
@@ -1076,7 +1087,12 @@ actor StatisticsActor {
         let fire: @Sendable () -> Void = {
             inbox.enqueue(.processStatistics(sessionID: sessionID, generation: generation, requestID: requestID))
         }
+        #if hasFeature(Embedded)
+        // Embedded Swift has no Dispatch: a main run loop timer runs it, as a main-thread post.
+        WebKit.dispatchOnMainRunLoopAfterForStatistics(StatisticsMainPosts.shared.add { fire() }, seconds)
+        #else
         DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: fire)
+        #endif
     }
 
     /// Sends on, in their order, the main-thread posts the stores' C++ and `@cxx` members made since the last flush.

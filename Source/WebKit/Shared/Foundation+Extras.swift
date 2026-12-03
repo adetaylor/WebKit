@@ -21,7 +21,9 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-#if os(Windows) || os(Linux)
+#if hasFeature(Embedded)
+// Embedded Swift has no Foundation; nothing WebKit compiles on these ports uses URL.
+#elseif os(Windows) || os(Linux)
 // FIXME: (rdar://185504483) conflict with Swift Foundation's ICU, whose UCharDirection clashes with the system ICU's that WTF imports
 import FoundationEssentials
 

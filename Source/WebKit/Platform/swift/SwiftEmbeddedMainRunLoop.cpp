@@ -62,6 +62,13 @@ __attribute__((swiftcall)) static void enqueueSwiftEmbeddedJobOnMainRunLoop(Swif
     });
 }
 
+void dispatchOnMainRunLoopAfterForSwiftEmbedded(double seconds, CompletionHandler<void()>&& completionHandler)
+{
+    RunLoop::mainSingleton().dispatchAfter(Seconds { seconds }, [completionHandler = WTF::move(completionHandler)] mutable {
+        completionHandler();
+    });
+}
+
 void installSwiftEmbeddedMainRunLoopHooks()
 {
     // InitializeWebKit2() calls this for every API object.
@@ -74,7 +81,8 @@ void installSwiftEmbeddedMainRunLoopHooks()
         // FIXME: Embedded Swift has no MainActor and no libdispatch main queue (the standard build drains it from
         // RunLoopGLib), so every job the runtime would give the global cooperative executor or the main executor runs
         // on the main run loop. Nothing in WebKit's Swift runs off the main thread. Jobs enqueued with a delay or a
-        // deadline (Task.sleep) are not routed, since no WebKit Swift on this platform sleeps. Revisit if Embedded
+        // deadline (Task.sleep) are not routed, since Embedded Swift has no Task.sleep: WebKit's Swift sleeps with
+        // dispatchOnMainRunLoopAfterForSwiftEmbedded() instead. Revisit if Embedded
         // Swift gains a main executor, or WebKit's Swift a nonisolated task.
         swift_task_enqueueGlobal_hook = enqueueSwiftEmbeddedJobOnMainRunLoop;
         swift_task_enqueueMainExecutor_hook = enqueueSwiftEmbeddedJobOnMainRunLoop;

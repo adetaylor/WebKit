@@ -27,6 +27,9 @@
 import Synchronization
 import WebCore_Private
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 // A snapshot's identifier (RemoteSnapshotIdentifier), as the registry keys snapshots by.
 struct RemoteSnapshotRegistryKey: Hashable, Sendable {
@@ -350,7 +353,11 @@ final class RemoteSnapshotRegistry: Sendable {
         if isNew {
             // Identifiers are never reused, so finding one when the deadline comes means it is this snapshot.
             Task { @MainActor in
+#if hasFeature(Embedded)
+                try? await Task.sleepOnMainRunLoop(for: snapshotDeadline)
+#else
                 try? await Task.sleep(for: snapshotDeadline, clock: .suspending)
+#endif
                 remoteSnapshots.deadlineExpired(key)
             }
         }

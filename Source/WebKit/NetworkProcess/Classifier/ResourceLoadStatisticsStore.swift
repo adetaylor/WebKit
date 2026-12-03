@@ -26,6 +26,9 @@
 import SQLite3
 #endif
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 // MARK: SQLite access
 
@@ -375,8 +378,15 @@ extension WebKit.ResourceLoadStatisticsStore {
     @cxx
     @implementation
     func missingReferenceToObservedDomains() -> Bool {
+#if hasFeature(Embedded)
+        // FIXME: Embedded Swift has no _StringProcessing, so no firstRange(of:), and the call fails to produce a diagnostic.
+        let query = Array(currentTableQueryForSwift(WTF.String("TopFrameUniqueRedirectsTo")).description.utf8)
+        let reference = "REFERENCES TopLevelDomains".utf8
+        return query.indices.contains { query[$0...].starts(with: reference) }
+#else
         currentTableQueryForSwift(WTF.String("TopFrameUniqueRedirectsTo")).description.utf8
             .firstRange(of: "REFERENCES TopLevelDomains".utf8) != nil
+#endif
     }
 
     @cxx
@@ -2365,11 +2375,19 @@ extension WebKit.ResourceLoadStatisticsStore {
             return false
         }
 
+#if hasFeature(Embedded)
+        let lastTimeDataRecordsWereRemoved = WebKit.monotonicTimeSecondsSinceEpochForSwiftEmbedded(m_lastTimeDataRecordsWereRemoved)
+        return lastTimeDataRecordsWereRemoved == 0
+            || WebKit.monotonicTimeSecondsSinceEpochForSwiftEmbedded(WTF.MonotonicTime.now())
+                >= lastTimeDataRecordsWereRemoved + m_parameters.minimumTimeBetweenDataRecordsRemoval.value()
+            || m_parameters.isRunningTest
+#else
         let lastTimeDataRecordsWereRemoved = m_lastTimeDataRecordsWereRemoved.secondsSinceEpoch().value()
         return lastTimeDataRecordsWereRemoved == 0
             || WTF.MonotonicTime.now().secondsSinceEpoch().value()
                 >= lastTimeDataRecordsWereRemoved + m_parameters.minimumTimeBetweenDataRecordsRemoval.value()
             || m_parameters.isRunningTest
+#endif
     }
 
     @cxx

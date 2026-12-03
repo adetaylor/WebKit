@@ -29,6 +29,8 @@
 
 #if USE(SWIFT_EMBEDDED)
 
+#include <wtf/CompletionHandler.h>
+
 namespace WebKit {
 
 // The layout of the Swift runtime's executor references, and of Swift's UnownedSerialExecutor.
@@ -40,6 +42,10 @@ struct SwiftEmbeddedSerialExecutorRef {
 // Runs every job the Embedded Swift Concurrency runtime enqueues on the main run loop. Called before any Swift task
 // or actor job is created; calls after the first do nothing.
 void installSwiftEmbeddedMainRunLoopHooks();
+
+// Calls the handler on the main run loop after the delay: the sleep of WebKit's Swift, since Embedded Swift has no
+// Task.sleep (Concurrency+Extras.swift).
+void dispatchOnMainRunLoopAfterForSwiftEmbedded(double seconds, CompletionHandler<void()>&&);
 
 } // namespace WebKit
 

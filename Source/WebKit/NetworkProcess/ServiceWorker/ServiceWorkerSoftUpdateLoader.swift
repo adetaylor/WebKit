@@ -31,7 +31,12 @@ extension WebKit.ServiceWorkerSoftUpdateLoader {
     func policyForResponse(_ response: WebCore.ResourceResponse) -> WebCore.PolicyAction {
         // The load asks for the certificate info (needsCertificateInfo).
         m_certificateInfo = Self.certificateInfo(response)
-        if response.httpStatusCode() == WebCore.httpStatus304NotModified && loadWithCacheEntryIfAny() {
+        #if hasFeature(Embedded)
+        let httpStatusCode = WebKit.httpStatusCodeForSwiftEmbedded(response)
+        #else
+        let httpStatusCode = response.httpStatusCode()
+        #endif
+        if httpStatusCode == WebCore.httpStatus304NotModified && loadWithCacheEntryIfAny() {
             return .Ignore
         }
         let error = processResponse(response)

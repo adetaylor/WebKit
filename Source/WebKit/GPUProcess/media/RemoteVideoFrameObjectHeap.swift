@@ -28,10 +28,87 @@ import CoreGraphics
 import CoreVideo
 #endif
 private import Cxx
+#if hasFeature(Embedded)
+internal import SwiftGlibc
+#else
 import Dispatch
+#endif
 import Synchronization
 import WebCore_Private
 import WebKit_Internal
+
+#if hasFeature(Embedded)
+// Embedded Swift has no Dispatch: the semaphore and the deadline the reads wait with, on the C library's condition
+// variables.
+private struct DispatchTime {
+    fileprivate var timespec: SwiftGlibc.timespec
+
+    static func now() -> DispatchTime {
+        var now = SwiftGlibc.timespec()
+        unsafe clock_gettime(CLOCK_MONOTONIC, &now)
+        return DispatchTime(timespec: now)
+    }
+
+    static func + (time: DispatchTime, seconds: Double) -> DispatchTime {
+        let nanoseconds = Int(time.timespec.tv_nsec) + Int((seconds - seconds.rounded(.towardZero)) * 1_000_000_000)
+        var result = time.timespec
+        result.tv_sec += Int(seconds) + nanoseconds / 1_000_000_000
+        result.tv_nsec = nanoseconds % 1_000_000_000
+        return DispatchTime(timespec: result)
+    }
+}
+
+private enum DispatchTimeoutResult {
+    case success
+    case timedOut
+}
+
+// Safe to use: the C library's mutex and condition are private to the class, initialized in init(), destroyed in deinit
+// and reached only through the pthread calls below, which never let a pointer to them escape. Sendable, as Dispatch's
+// semaphore is: its count is read and written only under its mutex.
+@safe
+private final class DispatchSemaphore: @unchecked Sendable {
+    private var mutex = unsafe pthread_mutex_t()
+    private var condition = pthread_cond_t()
+    private var value: Int
+
+    init(value: Int) {
+        self.value = value
+        unsafe pthread_mutex_init(&mutex, nil)
+        var attributes = pthread_condattr_t()
+        unsafe pthread_condattr_init(&attributes)
+        unsafe pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC)
+        unsafe pthread_cond_init(&condition, &attributes)
+        unsafe pthread_condattr_destroy(&attributes)
+    }
+
+    deinit {
+        unsafe pthread_cond_destroy(&condition)
+        unsafe pthread_mutex_destroy(&mutex)
+    }
+
+    func signal() {
+        unsafe pthread_mutex_lock(&mutex)
+        value += 1
+        unsafe pthread_cond_signal(&condition)
+        unsafe pthread_mutex_unlock(&mutex)
+    }
+
+    func wait(timeout deadline: DispatchTime) -> DispatchTimeoutResult {
+        var deadline = deadline.timespec
+        unsafe pthread_mutex_lock(&mutex)
+        defer { unsafe pthread_mutex_unlock(&mutex) }
+        while value <= 0 {
+            if unsafe pthread_cond_timedwait(&condition, &mutex, &deadline) == ETIMEDOUT && value <= 0 {
+                return .timedOut
+            }
+        }
+        value -= 1
+        return .success
+    }
+}
+#endif
+
 #if WTF_PLATFORM_COCOA
 import os
 
