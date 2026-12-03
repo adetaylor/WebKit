@@ -412,6 +412,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKWebView/OriginStorageBench.mm
     Tests/WebKit/WKWebView/OrthogonalFlowAvailableSize.mm
     Tests/WebKit/WKWebView/ParentalControlsContentFilteringTests.mm
+    Tests/WebKit/WKWebView/ProcessIPCBench.mm
     Tests/WebKit/WKWebView/SmartLists.mm
     Tests/WebKit/WKWebView/SpatialAudioExperience.mm
     Tests/WebKit/WKWebView/WKBackForwardListTests.mm

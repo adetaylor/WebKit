@@ -1351,6 +1351,7 @@
 				WebKit/WKWebView/OriginStorageBench.mm,
 				WebKit/WKWebView/OrthogonalFlowAvailableSize.mm,
 				WebKit/WKWebView/ParentalControlsContentFilteringTests.mm,
+				WebKit/WKWebView/ProcessIPCBench.mm,
 				WebKit/WKWebView/ResourceLoadStatisticsBench.mm,
 				WebKit/WKWebView/SmartLists.mm,
 				WebKit/WKWebView/SpatialAudioExperience.mm,
