@@ -342,8 +342,10 @@ final class WebGPUImplTable {
     @discardableResult
     private func add(_ identifier: UInt64, _ entry: Entry) -> Bool {
         let key = EntryKey(kind: entry.kind, identifier: identifier)
+        // The identifier comes from the web process, so an identifier in use is the web process's doing, not a GPU process
+        // bug, and doesn't assert: the first object keeps the identifier and the new one is dropped, returning false, as
+        // WebGPU::ObjectHeap::addObject() did. The objectsForNewEntry check normally stops it before this.
         guard entries[key] == nil else {
-            assertionFailure("WebGPU \(entry.kind) identifier \(identifier) is in use")
             return false
         }
         entries[key] = entry

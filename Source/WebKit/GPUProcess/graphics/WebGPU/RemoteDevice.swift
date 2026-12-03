@@ -24,6 +24,7 @@
 
 #if ENABLE_GPU_PROCESS && ENABLE_GPU_PROCESS_WEBGPU_SWIFT
 
+import Synchronization
 @_spi(WebKitGPU) import WebGPUSwift
 internal import WebGPU_Private
 import WebKit_Internal
@@ -391,9 +392,13 @@ final class RemoteDevice {
         IPCTypes.WebGPUDeviceIdentifier(rawValue: link.identifier)
     }
 
-    // While the web process listens, the device sends it each uncaptured error as the device generates it, from this work
-    // queue, on the connection that its replies go through, so the web process gets the error before the replies that are
-    // sent after it.
+    // While the web process listens, the device sends it each uncaptured error as the device generates it, on the
+    // connection that its replies go through, so the web process gets the error before the replies that are sent after it.
+    // Threads: the device calls the callback on the instance's API thread, which is this work queue (RemoteGPU.start()'s
+    // isAPIThread; DeviceImpl's Metal handlers hop back through the instance's scheduler), as the C++ lambda that sent on
+    // the stream connection from the generating thread assumed. Nothing here depends on that: the send goes on the
+    // owner's IPC connection, which sends from any thread, and the rate is under its own lock. Sending from where the
+    // error is generated, rather than scheduling the send, is what keeps it ahead of the later replies.
     func setListensForUncapturedErrors(listens: Bool) {
         guard listens, let objects = link.objects, let deviceIdentifier else {
             device.setUncapturedErrorCallback(nil)
@@ -655,12 +660,18 @@ final class RemoteDevice {
 }
 
 // How many errors a device has sent in the current second, which starts with the first error after the previous one ended.
-// The first dropped error of the device is logged. Used only on the work queue.
-private final class UncapturedErrorRate {
+// The first dropped error of the device is logged. The device's callback holds it and runs on the work queue, but the
+// count is under a lock so that it stays right on whichever thread the device generates an error (an uncontended lock
+// costs next to nothing beside the send).
+private final class UncapturedErrorRate: Sendable {
+    private struct Window {
+        var start = SuspendingClock.now
+        var errors = 0
+        var loggedDroppedError = false
+    }
+
     private let limit: Int
-    private var windowStart = SuspendingClock.now
-    private var errorsInWindow = 0
-    private var loggedDroppedError = false
+    private let window = Mutex(Window())
 
     init(limit: Int) {
         self.limit = limit
@@ -668,19 +679,25 @@ private final class UncapturedErrorRate {
 
     func allowsAnotherError() -> Bool {
         let now = SuspendingClock.now
-        if now - windowStart >= .seconds(1) {
-            windowStart = now
-            errorsInWindow = 0
-        }
-        if errorsInWindow >= limit {
-            if !loggedDroppedError {
-                WebKit.LogChannel.IPC().releaseLog.error("RemoteDevice: Dropping uncaptured errors, the device generates more than \(self.limit) per second")
-                loggedDroppedError = true
+        let limit = limit
+        // Whether the error may be sent, and whether it's the first one dropped, which is logged outside the lock.
+        let (allows, logsDroppedError) = window.withLock { window -> (Bool, Bool) in
+            if now - window.start >= .seconds(1) {
+                window.start = now
+                window.errors = 0
             }
-            return false
+            if window.errors >= limit {
+                let isFirstDropped = !window.loggedDroppedError
+                window.loggedDroppedError = true
+                return (false, isFirstDropped)
+            }
+            window.errors += 1
+            return (true, false)
         }
-        errorsInWindow += 1
-        return true
+        if logsDroppedError {
+            WebKit.LogChannel.IPC().releaseLog.error("RemoteDevice: Dropping uncaptured errors, the device generates more than \(limit) per second")
+        }
+        return allows
     }
 }
 
