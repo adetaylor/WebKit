@@ -116,9 +116,12 @@ TEST(FormatDescriptionUtilities, CodecStringsFromUnusableConfigurationRecords)
 
 TEST(FormatDescriptionUtilities, CodecStringOfProtectedContentComesFromItsOriginalFormat)
 {
+    // A MAY_FAIL soft-linked constant is null until its canLoad_ function has run: the key the code under test uses.
+    CFStringRef originalFormatKey = PAL::canLoad_CoreMedia_kCMFormatDescriptionExtension_ProtectedContentOriginalFormat()
+        ? PAL::kCMFormatDescriptionExtension_ProtectedContentOriginalFormat : CFSTR("CommonEncryptionOriginalFormat");
     NSDictionary *extensions = @{
         (__bridge NSString *)PAL::kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms: @{ @"avcC": avcC() },
-        (__bridge NSString *)PAL::kCMFormatDescriptionExtension_ProtectedContentOriginalFormat: @(kCMVideoCodecType_H264),
+        (__bridge NSString *)originalFormatKey: @(kCMVideoCodecType_H264),
     };
     EXPECT_EQ(codecString('encv', extensions), "avc1.64001F"_s);
 }
