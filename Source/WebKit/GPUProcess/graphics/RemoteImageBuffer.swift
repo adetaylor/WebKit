@@ -58,11 +58,17 @@ final class RemoteImageBuffer {
         self.identifier = identifier
         self.backend = backend
         self.context = context
-        unsafe backend.sharedResourceCache().didCreateImageBuffer(imageBuffer.renderingPurpose(), imageBuffer.renderingMode())
+        resourceCache.didCreateImageBuffer(imageBuffer.renderingPurpose(), imageBuffer.renderingMode())
     }
 
     deinit {
         releaseImageBuffer()
+    }
+
+    private var resourceCache: WebKit.RemoteSharedResourceCache {
+        // Safety: the backend, which the receiver holds, holds the cache in a const Ref for its lifetime, and Swift retains the
+        // reference it returns.
+        unsafe backend.sharedResourceCache()
     }
 
     // A receiver of the buffer's messages, which the backend's stream connection keeps until stopReceivingMessages(): nil
@@ -101,7 +107,7 @@ final class RemoteImageBuffer {
             return
         }
         countsImageBuffer = false
-        unsafe backend.sharedResourceCache().didReleaseImageBuffer(imageBuffer.renderingPurpose(), imageBuffer.renderingMode())
+        resourceCache.didReleaseImageBuffer(imageBuffer.renderingPurpose(), imageBuffer.renderingMode())
         renderingResourcesRequest = WebKit.ScopedRenderingResourcesRequest()
         // Volatile image buffers do not have contexts.
         guard imageBuffer.volatilityState() != .Volatile, imageBuffer.hasBackend() else {

@@ -23,6 +23,14 @@
 
 import WebKit_Internal
 
+extension WebKit.NetworkResourceLoader {
+    // The loader's connection to its web process.
+    fileprivate var webProcessConnection: WebKit.NetworkConnectionToWebProcess {
+        // Safety: the loader holds its connection in a Ref for its lifetime, and Swift retains the reference it returns.
+        unsafe connectionToWebProcess()
+    }
+}
+
 extension WebKit.ServiceWorkerFetchTask {
     // The release log's prefix: "%p - [fetchIdentifier=%llu] ServiceWorkerFetchTask::".
     private var logPrefix: Swift.String {
@@ -235,7 +243,7 @@ extension WebKit.ServiceWorkerFetchTask {
         }
         // swift-format-ignore: NeverForceUnwrap
         let loader = loader()!
-        guard let swConnection = unsafe loader.connectionToWebProcess().swConnection() else {
+        guard let swConnection = loader.webProcessConnection.swConnection() else {
             return
         }
         guard let server = swConnection.server() else {
@@ -513,6 +521,6 @@ extension WebKit.ServiceWorkerFetchTask {
             return WebKit.OptionalSharedPreferencesForWebProcess()
         }
 
-        return unsafe loader.connectionToWebProcess().sharedPreferencesForWebProcess()
+        return loader.webProcessConnection.sharedPreferencesForWebProcess()
     }
 }

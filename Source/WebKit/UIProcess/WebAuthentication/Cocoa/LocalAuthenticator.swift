@@ -829,13 +829,20 @@ private func produceHashSet(_ credentialDescriptors: fido.CredentialDescriptorVe
     return result
 }
 
+// The bytes of the credential's raw ID.
+private func rawIDBytes(of credential: WebCore.AuthenticatorAssertionResponse) -> cbor.Bytes {
+    // Safety: the bytes are copied out while the caller holds the credential, which holds its raw ID in a Ref for its
+    // lifetime.
+    unsafe credential.rawId().toVector()
+}
+
 private func base64RawID(of credential: WebCore.AuthenticatorAssertionResponse) -> Swift.String {
-    unsafe base64String(credential.rawId().toVector())
+    base64String(rawIDBytes(of: credential))
 }
 
 // The credential's ID, as the Keychain stores it.
 private func credentialID(of credential: WebCore.AuthenticatorAssertionResponse) -> Data {
-    unsafe Data(credential.rawId().toVector())
+    Data(rawIDBytes(of: credential))
 }
 
 private func authDataFlags(

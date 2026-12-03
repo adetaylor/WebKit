@@ -65,6 +65,12 @@ final class RemoteImageBufferSet {
         context?.stopListeningForIPC()
     }
 
+    private var serverConnection: IPC.StreamServerConnection {
+        // Safety: the backend, which the set holds, holds its stream connection in a const Ref for its lifetime, and Swift
+        // retains the reference it returns.
+        unsafe backend.streamConnection()
+    }
+
     // A set that receives the messages to the identifier on the backend's stream connection: nil if another receiver has it.
     @_expose(!Cxx)
     static func create(
@@ -168,7 +174,7 @@ final class RemoteImageBufferSet {
                     isSync || inputData.dirtyRegion.contains(layerBounds)
                 }
             } catch {
-                unsafe markMessageInvalid(error, on: backend.streamConnection())
+                markMessageInvalid(error, on: serverConnection)
                 return displayRequirement
             }
             inputData.dirtyRegion = layerBounds

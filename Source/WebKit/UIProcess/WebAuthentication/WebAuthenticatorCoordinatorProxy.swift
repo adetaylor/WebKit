@@ -321,7 +321,7 @@ final class WebAuthenticatorCoordinatorProxySwift {
             completionHandler(Self.failure(.InvalidStateError, attachment: .Platform))
             return
         }
-        unsafe webPageProxy.websiteDataStore().authenticatorManager()
+        webPageProxy.authenticatorManager
             .handleRequest(
                 consuming: data,
                 consuming: WebKit.makeAuthenticatorManagerCallback(
@@ -339,7 +339,7 @@ final class WebAuthenticatorCoordinatorProxySwift {
         guard let webPageProxy = livePage else {
             return nil
         }
-        let authenticatorManager = unsafe webPageProxy.websiteDataStore().authenticatorManager()
+        let authenticatorManager = webPageProxy.authenticatorManager
         return authenticatorManager.isMock() || authenticatorManager.isVirtual()
     }
 
@@ -410,6 +410,16 @@ final class WebAuthenticatorCoordinatorProxySwift {
         attachment: WebCore.AuthenticatorAttachment = .Platform
     ) -> RequestReply {
         (WebCore.AuthenticatorResponseData(), attachment, WebCore.ExceptionData(code: code, message: message))
+    }
+}
+
+extension WebKit.WebPageProxy {
+    // The authenticator manager of the page's website data store.
+    @MainActor
+    fileprivate var authenticatorManager: WebKit.AuthenticatorManager {
+        // Safety: Swift retains the data store and its manager as they are returned; the store holds the manager in a Ref
+        // for its lifetime.
+        unsafe websiteDataStore().authenticatorManager()
     }
 }
 

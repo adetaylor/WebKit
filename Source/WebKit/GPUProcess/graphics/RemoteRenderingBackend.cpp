@@ -265,8 +265,15 @@ RefPtr<NativeImage> RemoteRenderingBackend::createTransientNativeImage(CGImageRe
 }
 #endif
 
-Ref<SharedFont> RemoteRenderingBackend::createFont(const FontInternalAttributes& fontAttributes, const FontPlatformDataAttributes& platformData, FontCustomPlatformData* customPlatformData, uint64_t& renderingResourceIdentifier)
+void RemoteRenderingBackend::cacheFont(FontInternalAttributes fontAttributes, FontPlatformDataAttributes platformData, OptionalRenderingResourceIdentifier fontCustomPlatformDataIdentifier)
 {
+    Ref attributes = FontAttributesBox::create(WTF::move(fontAttributes), WTF::move(platformData));
+    swiftCacheFont(attributes, fontCustomPlatformDataIdentifier);
+}
+
+Ref<SharedFont> RemoteRenderingBackend::createFont(const FontAttributesBox& attributes, FontCustomPlatformData* customPlatformData, uint64_t& renderingResourceIdentifier)
+{
+    const auto& [fontAttributes, platformData] = *attributes;
     FontPlatformData platform = FontPlatformData::create(platformData, customPlatformData);
     Ref font = SharedFont::create(platform, fontAttributes.origin, fontAttributes.isInterstitial, fontAttributes.visibility, fontAttributes.isTextOrientationFallback, fontAttributes.isSmallCapsFace, fontAttributes.renderingResourceIdentifier);
     renderingResourceIdentifier = font->renderingResourceIdentifier().toUInt64();

@@ -113,6 +113,10 @@ using OptionalShareableBitmapHandle = std::optional<WebCore::ShareableBitmap::Ha
 using OptionalImageBufferTransferIdentifier = std::optional<WebCore::ImageBufferTransferIdentifier>;
 using RefSharedFont = Ref<SharedFont>;
 using ShareableBitmapHandleBox = WTF::RefCountable<WebCore::ShareableBitmap::Handle>;
+using RefPtrShareableBitmapHandleBox = RefPtr<ShareableBitmapHandleBox>;
+// A font's attributes, for Swift, which holds a box on every platform: FontPlatformDataAttributes is an unsafe type to Swift
+// where it holds platform pointers.
+using FontAttributesBox = WTF::RefCountable<std::pair<WebCore::FontInternalAttributes, WebCore::FontPlatformDataAttributes>>;
 
 // The replies of the backend's messages that have them, which Swift completes through pointee, or, for those that take a move-only
 // value, the complete() functions after the class.
@@ -252,9 +256,16 @@ public:
     static RefPtrImageBuffer takeTransferredImageBuffer(const WebCore::ImageBufferTransferHandle&);
     // A handle to a bitmap of the image, which the image draws from from then on: none if it can't be made.
     OptionalShareableBitmapHandle createBitmapHandleReplacingPlatformImage(WebCore::NativeImage&);
+    // The same handle in a box, for Swift: std::optional<ShareableBitmap::Handle> is an unsafe type to Swift on Linux.
+    RefPtrShareableBitmapHandleBox createBitmapHandleBoxReplacingPlatformImage(WebCore::NativeImage& image)
+    {
+        auto handle = createBitmapHandleReplacingPlatformImage(image);
+        if (!handle)
+            return nullptr;
+        return ShareableBitmapHandleBox::create(WTF::move(*handle));
+    }
     static void appendVolatileBuffers(ImageBufferSetVolatileBuffers& buffers, ImageBufferSetIdentifier identifier, OptionSetBufferInSetType volatileBuffers) { buffers.append({ identifier, volatileBuffers }); }
     static void appendRawVolatileBuffers(ImageBufferSetVolatileBuffers& buffers, ImageBufferSetIdentifier identifier, uint8_t volatileBuffers) { buffers.append({ identifier, OptionSet<BufferInSetType>::fromRaw(volatileBuffers) }); }
-    static bool hasHandle(const OptionalShareableBitmapHandle& handle) { return !!handle; }
     static RefPtrNativeImage createNativeImage(WebCore::ShareableBitmap&);
 #if HAVE(IOSURFACE)
     // The image buffer's IOSurface, if it has one, and whether its colour space is Display P3.
@@ -264,7 +275,7 @@ public:
     // An image that CG doesn't cache.
     static RefPtrNativeImage createTransientNativeImage(CGImageRef);
 #endif
-    static RefSharedFont createFont(const WebCore::FontInternalAttributes&, const WebCore::FontPlatformDataAttributes&, WebCore::FontCustomPlatformData* WTF_NULLABLE, uint64_t& renderingResourceIdentifier);
+    static RefSharedFont createFont(const FontAttributesBox&, WebCore::FontCustomPlatformData* WTF_NULLABLE, uint64_t& renderingResourceIdentifier);
 
 
 private:
@@ -311,6 +322,7 @@ private:
     void releaseMeshGradient(RemoteMeshGradientIdentifier);
     void cacheFilter(RefFilter);
     void cacheFont(WebCore::FontInternalAttributes, WebCore::FontPlatformDataAttributes, OptionalRenderingResourceIdentifier);
+    void swiftCacheFont(FontAttributesBox&, OptionalRenderingResourceIdentifier);
     void cacheFontCustomPlatformData(WebCore::FontCustomPlatformSerializedData&&);
     // Null if the data couldn't be deserialized.
     void swiftCacheFontCustomPlatformData(WebCore::FontCustomPlatformData* WTF_NULLABLE, uint64_t renderingResourceIdentifier);
@@ -363,7 +375,15 @@ private:
     uintptr_t m_swiftState __attribute__((availability(swift, unavailable))) { 0 };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
-inline void complete(NativeImageBitmapCompletionHandler& handler, std::optional<WebCore::ShareableBitmap::Handle>&& handle) { (*handler)(WTF::move(handle)); }
+// Takes the handle out of its box, which is null if there is no handle.
+inline void complete(NativeImageBitmapCompletionHandler& handler, ShareableBitmapHandleBox* WTF_NULLABLE handle)
+{
+    if (!handle) {
+        (*handler)(std::nullopt);
+        return;
+    }
+    (*handler)(WTF::move(**handle));
+}
 
 bool isSmallLayerBacking(const WebCore::ImageBufferParameters&);
 

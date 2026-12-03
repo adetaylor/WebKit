@@ -70,11 +70,18 @@ private func cosePublicKey(_ authData: Span<UInt8>) -> CBORView? {
 }
 
 extension WebCore.AuthenticatorAttestationResponse {
+    // The bytes of the attestation object.
+    private func attestationObjectBytes() -> cbor.Bytes {
+        // Safety: the bytes are copied out while the caller holds the response, which holds its attestation object in a
+        // const Ref for its lifetime.
+        unsafe attestationObject().toVector()
+    }
+
     /// The attestation object's authenticator data, or null when the object has none.
     @cxx
     @implementation
     public func getAuthenticatorData() -> fido.ArrayBufferPtr {
-        let objectBytes = unsafe attestationObject().toVector()
+        let objectBytes = attestationObjectBytes()
         let encoded: Span<UInt8> = objectBytes.span()
         guard let authData = authenticatorData(encoded) else {
             return fido.ArrayBufferPtr()
@@ -87,7 +94,7 @@ extension WebCore.AuthenticatorAttestationResponse {
     @cxx
     @implementation
     public func getPublicKeyAlgorithm() -> Int64 {
-        let objectBytes = unsafe attestationObject().toVector()
+        let objectBytes = attestationObjectBytes()
         let encoded: Span<UInt8> = objectBytes.span()
         guard let authData = authenticatorData(encoded), let key = cosePublicKey(authData), key.isMap else {
             return 0
@@ -104,7 +111,7 @@ extension WebCore.AuthenticatorAttestationResponse {
     @cxx
     @implementation
     public func getPublicKey() -> fido.ArrayBufferPtr {
-        let objectBytes = unsafe attestationObject().toVector()
+        let objectBytes = attestationObjectBytes()
         let encoded: Span<UInt8> = objectBytes.span()
         guard let authData = authenticatorData(encoded), let key = cosePublicKey(authData), key.isMap else {
             return fido.ArrayBufferPtr()

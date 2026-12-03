@@ -783,6 +783,13 @@ extension GPUConnectionState {
 }
 
 extension WebKit.GPUConnectionToWebProcess {
+    @MainActor
+    private var process: WebKit.GPUProcess {
+        // Safety: the connection holds its GPU process in a const Ref for its lifetime, and Swift retains the reference it
+        // returns.
+        unsafe gpuProcess()
+    }
+
     @cxx
     @implementation
     @MainActor
@@ -802,14 +809,14 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func terminateWebProcess(_ invalidMessageName: IPC.MessageName) {
-        unsafe gpuProcess().terminateWebProcess(webProcessIdentifier(), invalidMessageName)
+        process.terminateWebProcess(webProcessIdentifier(), invalidMessageName)
     }
 
     @cxx
     @implementation
     @MainActor
     func tryExitIfUnusedAndUnderMemoryPressure() {
-        unsafe gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
+        process.tryExitIfUnusedAndUnderMemoryPressure()
     }
 
     @cxx
@@ -828,7 +835,7 @@ extension WebKit.GPUConnectionToWebProcess {
     func releaseRenderingBackend(_ identifier: WebKit.RemoteRenderingBackendIdentifier) {
         let found = state.releaseRenderingBackend(identifier.toUInt64())
         assert(found, "The rendering backend has not been added")
-        unsafe gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
+        process.tryExitIfUnusedAndUnderMemoryPressure()
     }
 
     #if ENABLE_WEBGL
@@ -845,7 +852,7 @@ extension WebKit.GPUConnectionToWebProcess {
         let owner: IPC.SwiftReceiverOwner? = state.graphicsContextGLOwners.removeValue(forKey: identifier.toUInt64())
         owner?.stopListeningForIPC()
         if state.graphicsContextGLOwners.isEmpty {
-            unsafe gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
+            process.tryExitIfUnusedAndUnderMemoryPressure()
         }
     }
 
@@ -909,7 +916,7 @@ extension WebKit.GPUConnectionToWebProcess {
         assert(owner != nil, "The GPU has not been added")
         owner?.stopListeningForIPC()
         if state.gpuOwners.isEmpty {
-            unsafe gpuProcess().tryExitIfUnusedAndUnderMemoryPressure()
+            process.tryExitIfUnusedAndUnderMemoryPressure()
         }
     }
     #endif
@@ -919,21 +926,21 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func abandonSnapshotFrame(_ snapshotIdentifier: WebKit.RemoteSnapshotIdentifier, _ frameIdentifier: WebCore.FrameIdentifier) {
-        unsafe gpuProcess().abandonSnapshotFrame(snapshotIdentifier, frameIdentifier)
+        process.abandonSnapshotFrame(snapshotIdentifier, frameIdentifier)
     }
 
     @cxx
     @implementation
     @MainActor
     func failSnapshot(_ snapshotIdentifier: WebKit.RemoteSnapshotIdentifier) {
-        unsafe gpuProcess().failSnapshot(snapshotIdentifier)
+        process.failSnapshot(snapshotIdentifier)
     }
 
     @cxx
     @implementation
     @MainActor
     func releaseTransferredImageBuffer(_ identifier: WebCore.ImageBufferTransferIdentifier) {
-        unsafe gpuProcess().releaseTransferredImageBuffer(identifier)
+        process.releaseTransferredImageBuffer(identifier)
     }
 
     #if ENABLE_MEDIA_STREAM && WTF_PLATFORM_COCOA

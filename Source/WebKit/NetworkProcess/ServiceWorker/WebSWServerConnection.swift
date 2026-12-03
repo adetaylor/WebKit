@@ -83,14 +83,29 @@ extension WebKit.WebSWServerConnection {
         worker.terminate()
     }
 
+    // The client web process's connection.
+    private var contentConnection: IPC.Connection {
+        // Safety: the server connection holds its content connection in a const Ref for its lifetime, and Swift retains the
+        // reference it returns.
+        unsafe ipcConnection()
+    }
+
+    // The network connection's service worker context connection, if it has one.
+    private var serviceWorkerContextConnection: WebKit.WebSWServerToContextConnection? {
+        // Safety: Swift retains the context connection as the network connection returns it, which holds it in a RefPtr. A
+        // server connection never outlives its network connection.
+        // swift-format-ignore: NeverForceUnwrap
+        unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()
+    }
+
     // MARK: Messages to the client web process, and to its context connection if it has one.
 
     @cxx
     @implementation
     override func fireUpdateFoundEvent(_ identifier: WebCore.ServiceWorkerRegistrationIdentifier) {
         let registration = Self.ipcRegistrationIdentifier(identifier)
-        unsafe WebSWClientConnectionMessages.fireUpdateFoundEvent(on: ipcConnection(), to: 0, identifier: registration)
-        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        WebSWClientConnectionMessages.fireUpdateFoundEvent(on: contentConnection, to: 0, identifier: registration)
+        if let connection = serviceWorkerContextConnection?.ipcConnection() {
             WebSWContextManagerConnectionMessages.fireUpdateFoundEvent(on: connection, to: 0, identifier: registration)
         }
     }
@@ -103,13 +118,13 @@ extension WebKit.WebSWServerConnection {
     ) {
         let registration = Self.ipcRegistrationIdentifier(identifier)
         let seconds = lastUpdateTime.secondsSinceEpoch().value()
-        unsafe WebSWClientConnectionMessages.setRegistrationLastUpdateTime(
-            on: ipcConnection(),
+        WebSWClientConnectionMessages.setRegistrationLastUpdateTime(
+            on: contentConnection,
             to: 0,
             identifier: registration,
             lastUpdateTime: seconds
         )
-        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        if let connection = serviceWorkerContextConnection?.ipcConnection() {
             WebSWContextManagerConnectionMessages.setRegistrationLastUpdateTime(
                 on: connection,
                 to: 0,
@@ -129,13 +144,13 @@ extension WebKit.WebSWServerConnection {
         // The [Swift] form has the C++ enumerators in the C++ order, so the raw values agree.
         // swift-format-ignore: NeverForceUnwrap
         let value = IPCTypes.ServiceWorkerUpdateViaCache(rawValue: updateViaCache.rawValue)!
-        unsafe WebSWClientConnectionMessages.setRegistrationUpdateViaCache(
-            on: ipcConnection(),
+        WebSWClientConnectionMessages.setRegistrationUpdateViaCache(
+            on: contentConnection,
             to: 0,
             identifier: registration,
             updateViaCache: value
         )
-        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        if let connection = serviceWorkerContextConnection?.ipcConnection() {
             WebSWContextManagerConnectionMessages.setRegistrationUpdateViaCache(
                 on: connection,
                 to: 0,
@@ -152,13 +167,13 @@ extension WebKit.WebSWServerConnection {
         let identifier = IPCTypes.ServiceWorkerIdentifier(rawValue: worker.toUInt64())!
         // swift-format-ignore: NeverForceUnwrap
         let value = IPCTypes.ServiceWorkerState(rawValue: state.rawValue)!
-        unsafe WebSWClientConnectionMessages.updateWorkerState(
-            on: ipcConnection(),
+        WebSWClientConnectionMessages.updateWorkerState(
+            on: contentConnection,
             to: 0,
             serviceWorkerIdentifier: identifier,
             state: value
         )
-        if let connection = unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()?.ipcConnection() {
+        if let connection = serviceWorkerContextConnection?.ipcConnection() {
             WebSWContextManagerConnectionMessages.updateWorkerState(
                 on: connection,
                 to: 0,

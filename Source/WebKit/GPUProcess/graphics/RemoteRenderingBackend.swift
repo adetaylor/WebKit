@@ -676,13 +676,26 @@ extension WebKit.RemoteRenderingBackend {
     }
 }
 
+// The backend's stream connection and shared resource cache, which its C++ accessors return LIFETIME_BOUND.
+extension WebKit.RemoteRenderingBackend {
+    private var resourceCache: WebKit.RemoteSharedResourceCache {
+        // Safety: the backend holds the cache in a const Ref for its lifetime, and Swift retains the reference it returns.
+        unsafe sharedResourceCache()
+    }
+
+    private var serverConnection: IPC.StreamServerConnection {
+        // Safety: the backend holds the connection in a const Ref for its lifetime, and Swift retains the reference it returns.
+        unsafe streamConnection()
+    }
+}
+
 // The backend's messages, on its work queue. A failed message check marks the message invalid, as the C++ handlers' did.
 extension WebKit.RemoteRenderingBackend {
     private func handleMessage(_ body: () throws(InvalidMessage) -> Void) {
         do {
             try body()
         } catch {
-            unsafe markMessageInvalid(error, on: streamConnection())
+            markMessageInvalid(error, on: serverConnection)
         }
     }
 
@@ -779,21 +792,21 @@ extension WebKit.RemoteRenderingBackend {
                 renderingMode != .PDFDocument && renderingMode != .DisplayList
             }
         } catch {
-            unsafe markMessageInvalid(error, on: streamConnection())
+            markMessageInvalid(error, on: serverConnection)
             return false
         }
         return true
     }
 
     private func reachedCanvasLimit(_ purpose: WebCore.RenderingPurpose) -> Bool {
-        unsafe purpose == .Canvas && sharedResourceCache().reachedImageBufferForCanvasLimit()
+        purpose == .Canvas && resourceCache.reachedImageBufferForCanvasLimit()
     }
 
     private func imageBufferCreationContext(_ base: WebCore.ImageBufferCreationContext = WebCore.ImageBufferCreationContext())
         -> WebCore.ImageBufferCreationContext
     {
         var creationContext = base
-        unsafe WebKit.RemoteRenderingBackend.adjustImageBufferCreationContext(sharedResourceCache(), &creationContext)
+        WebKit.RemoteRenderingBackend.adjustImageBufferCreationContext(resourceCache, &creationContext)
         return creationContext
     }
 
@@ -814,7 +827,7 @@ extension WebKit.RemoteRenderingBackend {
         }
         var renderingMode = requestedRenderingMode
         if renderingMode == .Accelerated,
-            unsafe sharedResourceCache().reachedAcceleratedImageBufferLimit(purpose, acceleratedImageBufferLimit())
+            resourceCache.reachedAcceleratedImageBufferLimit(purpose, acceleratedImageBufferLimit())
         {
             renderingMode = .Unaccelerated
         }
@@ -881,7 +894,7 @@ extension WebKit.RemoteRenderingBackend {
             buffer.map { !$0.hasGraphicsContext() || $0.renderingMode() == .DisplayList } ?? false
         }
         try messageCheck("Duplicate SerializedImageBuffer") {
-            unsafe WebKit.RemoteRenderingBackend.addSerializedImageBuffer(sharedResourceCache(), serializedIdentifier, &imageBuffer)
+            WebKit.RemoteRenderingBackend.addSerializedImageBuffer(resourceCache, serializedIdentifier, &imageBuffer)
         }
     }
 
@@ -890,7 +903,7 @@ extension WebKit.RemoteRenderingBackend {
         imageBufferIdentifier: IPCTypes.RenderingResourceIdentifier,
         contextIdentifier: IPCTypes.RemoteGraphicsContextIdentifier
     ) throws(InvalidMessage) {
-        let imageBuffer = unsafe sharedResourceCache().takeSerializedImageBuffer(WebKit.RemoteSerializedImageBufferIdentifier(identifier.rawValue)).get()
+        let imageBuffer = resourceCache.takeSerializedImageBuffer(WebKit.RemoteSerializedImageBufferIdentifier(identifier.rawValue)).get()
         try messageCheck("Missing SerializedImageBuffer") { imageBuffer != nil }
         guard let imageBuffer else {
             return
@@ -913,7 +926,7 @@ extension WebKit.RemoteRenderingBackend {
     ) {
         var result = WebKit.OptionalImageBufferTransferIdentifier()
         handleMessage { () throws(InvalidMessage) in
-            var imageBuffer = unsafe sharedResourceCache().takeSerializedImageBuffer(serializedIdentifier)
+            var imageBuffer = resourceCache.takeSerializedImageBuffer(serializedIdentifier)
             try messageCheck("Missing SerializedImageBuffer") { imageBuffer.get() != nil }
             result = unsafe WebKit.RemoteRenderingBackend.depositTransferredImageBuffer(
                 gpuConnectionToWebProcess().webProcessIdentifier(),
@@ -985,21 +998,19 @@ extension WebKit.RemoteRenderingBackend {
         }
     }
 
-    // OptionalShareableBitmapHandle is an unsafe type to Swift on Linux, and not on Cocoa, where the marks below would be
-    // "no unsafe operations occur within 'unsafe' expression": they stay for Linux, and this takes that diagnostic off for
-    // the function, which compiles on both without a platform #if.
-    @diagnose(UnnecessaryEffectMarker, as: ignored, reason: "unsafe on Linux only")
+    // The handle crosses in a box: std::optional<ShareableBitmap::Handle> is an unsafe type to Swift on Linux, and a box is a
+    // reference type on every platform.
     @cxx
     @implementation
     func nativeImageBitmap(
         _ imageIdentifier: WebCore.RenderingResourceIdentifier,
         _ completionHandler: WebKit.NativeImageBitmapCompletionHandler?
     ) {
-        var handle = unsafe WebKit.OptionalShareableBitmapHandle()
+        var handle: WebKit.ShareableBitmapHandleBox?
         if let image = state.resources.cachedNativeImage(key: imageIdentifier.toUInt64()) {
-            unsafe handle = unsafe createBitmapHandleReplacingPlatformImage(image)
+            handle = createBitmapHandleBoxReplacingPlatformImage(image).get()
             // Swift draws the image that replaced the native image's platform image from now on.
-            if unsafe WebKit.RemoteRenderingBackend.hasHandle(handle) {
+            if handle != nil {
                 let replaced = putNativeImageInCache(image, imageIdentifier, true)
                 assert(replaced)
             }
@@ -1008,9 +1019,9 @@ extension WebKit.RemoteRenderingBackend {
                 try messageCheck("NativeImage not cached.") { false }
             }
         }
-        unsafe assert(WebKit.RemoteRenderingBackend.hasHandle(handle))
+        assert(handle != nil)
         if let completionHandler {
-            unsafe WebKit.complete(completionHandler, consuming: handle)
+            WebKit.complete(completionHandler, handle)
         }
     }
 
@@ -1030,7 +1041,7 @@ extension WebKit.RemoteRenderingBackend {
     func swiftCacheSharedNativeImage(_ identifier: WebCore.RenderingResourceIdentifier, _ found: Bool, _ image: WebCore.NativeImage?) {
         // Another stream connection publishes the image, possibly on this work queue. Wait without blocking the queue.
         guard found else {
-            unsafe streamConnection().markCurrentlyDispatchedMessageAsDeferred()
+            serverConnection.markCurrentlyDispatchedMessageAsDeferred()
             return
         }
         handleMessage { () throws(InvalidMessage) in
@@ -1125,13 +1136,12 @@ extension WebKit.RemoteRenderingBackend {
         try messageCheck("Filter released before being cached.") { state.resources.releaseFilter(key: identifier.rawValue) }
     }
 
+    // The font's attributes cross in a box: FontPlatformDataAttributes is an unsafe type to Swift on Linux, and a box is a
+    // reference type on every platform.
     @cxx
     @implementation
-    // createFont's arguments are unsafe to Swift on Linux, and not on Cocoa: as nativeImageBitmap's handle is.
-    @diagnose(UnnecessaryEffectMarker, as: ignored, reason: "unsafe on Linux only")
-    func cacheFont(
-        _ fontAttributes: WebCore.FontInternalAttributes,
-        _ platformData: WebCore.FontPlatformDataAttributes,
+    func swiftCacheFont(
+        _ fontAttributes: WebKit.FontAttributesBox,
         _ fontCustomPlatformDataIdentifier: WebKit.OptionalRenderingResourceIdentifier
     ) {
         handleMessage { () throws(InvalidMessage) in
@@ -1141,7 +1151,7 @@ extension WebKit.RemoteRenderingBackend {
                 try messageCheck("CacheFont without caching custom data") { customPlatformData != nil }
             }
             var key: UInt64 = 0
-            let font = unsafe WebKit.RemoteRenderingBackend.createFont(fontAttributes, platformData, customPlatformData, &key)
+            let font = WebKit.RemoteRenderingBackend.createFont(fontAttributes, customPlatformData, &key)
             #if ENABLE_GPU_PROCESS_CG_RENDERER_SWIFT
             try messageCheck("Font already cached.") { state.resources.cacheFont(RemoteCGRendererFont(sharedFont: font.get()), key: key) }
             #else
@@ -1377,7 +1387,7 @@ extension WebKit.RemoteRenderingBackend {
     }
 
     func getImageBufferResourceLimitsForTesting(reply: consuming RemoteRenderingBackendGetImageBufferResourceLimitsForTestingReply) {
-        unsafe reply.send(sharedResourceCache().getResourceLimitsForTesting(acceleratedImageBufferLimit()))
+        reply.send(resourceCache.getResourceLimitsForTesting(acceleratedImageBufferLimit()))
     }
 }
 

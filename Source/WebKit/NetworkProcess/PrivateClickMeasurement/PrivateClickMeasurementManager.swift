@@ -49,6 +49,12 @@ extension WebKit.PCM.Store.AllAttributedHandler: CxxCompletionHandler {
 #endif
 
 extension WebKit.PrivateClickMeasurementManager {
+    // The manager's store, which it makes on first use.
+    private var pcmStore: WebKit.PCM.Store {
+        // Safety: Swift retains the store as the manager returns it, which holds it in a RefPtr.
+        unsafe store()
+    }
+
     // MARK: ManagerInterface overrides
 
     @cxx
@@ -198,7 +204,7 @@ extension WebKit.PrivateClickMeasurementManager {
         if !featureEnabled() {
             return
         }
-        unsafe store().markAllUnattributedPrivateClickMeasurementAsExpiredForTesting()
+        pcmStore.markAllUnattributedPrivateClickMeasurementAsExpiredForTesting()
     }
 
     @cxx
@@ -254,8 +260,6 @@ extension WebKit.PrivateClickMeasurementManager {
         }
 
         let weakThis = weakPtrForSwift()
-        // Only the LIFETIME_BOUND store() needs `unsafe`; the local keeps the call and its arguments checked.
-        let pcmStore = unsafe store()
         pcmStore
             .allAttributedPrivateClickMeasurement(
                 consuming: .init { (attributions: WebKit.PCM.Store.PrivateClickMeasurementVector) in
@@ -331,7 +335,7 @@ extension WebKit.PrivateClickMeasurementManager {
         if !featureEnabled() {
             return
         }
-        unsafe store().clearExpiredPrivateClickMeasurement()
+        pcmStore.clearExpiredPrivateClickMeasurement()
     }
 
     // MARK: Token signing
@@ -715,8 +719,6 @@ extension WebKit.PrivateClickMeasurementManager {
 
         let weakThis = weakPtrForSwift()
         let isRunningLayoutTest: WebCore.PrivateClickMeasurement.IsRunningLayoutTest = m_isRunningTest ? .Yes : .No
-        // Only the LIFETIME_BOUND store() needs `unsafe`; the local keeps the call and its arguments checked.
-        let pcmStore = unsafe store()
         pcmStore
             .attributePrivateClickMeasurement(
                 consuming: sourceSite,
@@ -903,7 +905,7 @@ extension WebKit.PrivateClickMeasurementManager {
             return
         }
 
-        unsafe store().clearSentAttribution(consuming: sentConversion, attributionReportEndpoint)
+        pcmStore.clearSentAttribution(consuming: sentConversion, attributionReportEndpoint)
     }
 
     /// Writes a message of ASCII text (literals and numbers) to the console.
