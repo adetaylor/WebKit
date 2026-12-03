@@ -298,7 +298,7 @@ final class RemoteCGRendererResources {
     private func assertIsOnWorkQueue() {
         #if ASSERT_ENABLED
         if let backend {
-            assert(backend.workQueue().isCurrent())
+            assert(unsafe backend.workQueue().isCurrent())
         }
         #endif
     }

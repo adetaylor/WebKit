@@ -650,7 +650,7 @@ extension WebKit.RemoteRenderingBackend {
     // The backend's registries and caches are its work queue's (assertIsCurrent(workQueue())).
     func assertIsOnWorkQueue() {
         #if ASSERT_ENABLED
-        assert(workQueue().isCurrent())
+        assert(unsafe workQueue().isCurrent())
         #endif
     }
 
