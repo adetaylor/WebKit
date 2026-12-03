@@ -259,15 +259,24 @@ struct IDBDatabaseConnectionRoute {
     }
 }
 
+/// The registry is the network storage manager's work queue's alone. The C++ call that starts a message's IndexedDB work
+/// (a lookup, `setClientSuspended` or `removeConnectionToClient`) stops the process unless it runs on `queue`, as the C++
+/// server's releaseAssertIsCurrent(m_queue) does; what the message then does through a route or `addEndpoint` is covered
+/// by that one check.
 @_expose(Cxx)
 final class IDBStorageRegistry {
     @_expose(!Cxx) // WebCore's router is not declared to C++.
     let router = IDBServerRouter(policy: .keepFirst)
+    /// The network storage manager's work queue, which every message must arrive on.
+    private let queue: WTF.WorkQueue
     // Keyed by the identifier's integer: the identifier type is a C++ template specialization with no Hashable conformance.
     private var endpoints: [UInt64: IDBStorageEndpoint] = [:]
 
     @used
-    init() {}
+    init(queue: WTF.WorkQueue) {
+        assert(queue.isCurrent())
+        self.queue = queue
+    }
 
     deinit {
         // The endpoints go with the registry, each clearing its delegate first, as the endpoint's destructor does.
@@ -277,18 +286,24 @@ final class IDBStorageRegistry {
     }
 
     /// The IPC connection of the endpoint for this client connection, if there is one.
+    ///
+    /// The first call into the registry of every message that opens, deletes or lists databases.
     @used
     func endpointIPCConnection(_ identifier: WebCore.IDBConnectionIdentifier) -> UInt64? {
-        endpoints[identifier.toUInt64()]?.ipcConnection
+        precondition(queue.isCurrent())
+        return endpoints[identifier.toUInt64()]?.ipcConnection
     }
 
     /// Registers the endpoint of a client connection that has none, and the connection to client its delegate backs.
+    ///
+    /// Called only after `endpointIPCConnection` found none, for the same message, which made the release check.
     @used
     func addEndpoint(
         _ holder: WebKit.IDBStorageEndpointHolder,
         ipcConnection: UInt64,
         identifier: WebCore.IDBConnectionIdentifier
     ) {
+        assert(queue.isCurrent())
         assert(endpoints[identifier.toUInt64()] == nil)
         router.addConnectionToClient(delegate: holder.delegate())
         endpoints[identifier.toUInt64()] = IDBStorageEndpoint(holder: holder, ipcConnection: ipcConnection, identifier: identifier)
@@ -304,12 +319,14 @@ final class IDBStorageRegistry {
 
     @used
     func setClientSuspended(_ identifier: WebCore.IDBConnectionIdentifier, _ isSuspended: Bool) {
+        precondition(queue.isCurrent())
         router.setClientSuspended(identifier, isSuspended)
     }
 
     /// Closes and forgets every connection to a client that sends on this IPC connection.
     @used
     func removeConnectionToClient(_ ipcConnection: UInt64) {
+        precondition(queue.isCurrent())
         let identifiers = endpoints.values.filter { $0.ipcConnection == ipcConnection }.map(\.identifier)
         for identifier in identifiers {
             // Closed, then the delegate dropped, then the endpoint freed: the order the delegate's checked count needs.
@@ -328,6 +345,7 @@ final class IDBStorageRegistry {
 
     @used
     func connection(_ identifier: WebCore.IDBDatabaseConnectionIdentifier, ipc ipcConnection: UInt64) -> IDBDatabaseConnectionLookup {
+        precondition(queue.isCurrent())
         guard let handle = router.databaseConnection(identifier) else {
             return .notFound
         }
@@ -341,6 +359,7 @@ final class IDBStorageRegistry {
 
     @used
     func transaction(_ identifier: consuming WebCore.IDBResourceIdentifier, ipc ipcConnection: UInt64) -> IDBTransactionLookup {
+        precondition(queue.isCurrent())
         if Optional(fromCxx: identifier.connectionIdentifier()) == nil {
             return .invalidMessage
         }

@@ -243,7 +243,7 @@ NetworkStorageManager::NetworkStorageManager(NetworkProcess& process, PAL::Sessi
         protectedThis->setStorageSiteValidationEnabledInternal(storageSiteValidationEnabled);
         protectedThis->m_fileSystemStorageHandleRegistry = FileSystemStorageHandleRegistry::create();
         lazyInitialize(protectedThis->m_storageAreaRegistry, makeUnique<StorageAreaRegistry>());
-        lazyInitialize(protectedThis->m_idbStorageRegistry, makeUniqueWithoutFastMallocCheck<IDBStorageRegistry>(IDBStorageRegistry::init()));
+        lazyInitialize(protectedThis->m_idbStorageRegistry, makeUniqueWithoutFastMallocCheck<IDBStorageRegistry>(IDBStorageRegistry::init(&protectedThis->workQueue())));
         lazyInitialize(protectedThis->m_cacheStorageRegistry, CacheStorageRegistry::create());
         protectedThis->m_unifiedOriginStorageLevel = level;
         protectedThis->m_path = path;

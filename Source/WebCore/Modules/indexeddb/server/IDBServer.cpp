@@ -51,7 +51,7 @@ namespace WebCore::IDBServer {
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IDBBackingStore);
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IDBServer);
 
-// Each member forwards to SwiftIDBServer, on the caller's queue.
+// Each member forwards to SwiftIDBServer, which checks that the caller is on m_queue.
 
 IDBServer::IDBServer(WorkQueue& queue, const String& databaseDirectoryPath, SpaceRequester&& spaceRequester)
     : m_queue(queue)
@@ -59,7 +59,7 @@ IDBServer::IDBServer(WorkQueue& queue, const String& databaseDirectoryPath, Spac
     assertIsCurrent(m_queue);
     RELEASE_ASSERT(databaseDirectoryPath.isSafeToSendToAnotherThread());
 
-    m_server = makeUniqueWithoutFastMallocCheck<SwiftIDBServer>(SwiftIDBServer::init(databaseDirectoryPath, IDBSpaceRequesterHolder { WTF::move(spaceRequester) }));
+    m_server = makeUniqueWithoutFastMallocCheck<SwiftIDBServer>(SwiftIDBServer::init(m_queue.ptr(), databaseDirectoryPath, IDBSpaceRequesterHolder { WTF::move(spaceRequester) }));
 }
 
 IDBServer::~IDBServer()

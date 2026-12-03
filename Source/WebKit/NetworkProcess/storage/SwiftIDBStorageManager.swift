@@ -33,27 +33,45 @@ private let indexedDBLog = os.Logger(subsystem: "com.apple.WebKit", category: "I
 #endif
 
 // One origin's IndexedDB databases in the network process.
+//
+// The manager is the network storage manager's work queue's alone, and is checked once for each message or task that
+// reaches it, as upstream's UniqueIDBDatabase checks releaseAssertIsCurrent(m_queue): a method that is the first call
+// into IndexedDB's Swift makes the release check, one that a message reaches only after the registry made it asserts
+// in debug builds, and so do the two queries, which upstream does not check.
 @_expose(Cxx)
 final class IDBStorageManager {
+    /// The network storage manager's work queue, which every call must arrive on.
+    private let queue: WTF.WorkQueue
     private let path: WTF.String
     private let router: IDBServerRouter
     private let core: IDBServerCore
 
     @used
     init(
+        queue: WTF.WorkQueue,
         path: consuming WTF.String,
         registry: IDBStorageRegistry,
         quotaCheck: consuming WebKit.IDBQuotaCheckHolder,
         useSQLiteMemoryBackingStore: Bool
     ) {
+        assert(queue.isCurrent())
         let managerPath = path
         let quota = quotaCheck
+        self.queue = queue
         self.path = managerPath
         router = registry.router
         core = IDBServerCore(
             router: registry.router,
             requestSpace: { _, size, completion in
-                quota.request(size, consuming: WTF.BoolCompletionHandler(completion))
+                quota.request(
+                    size,
+                    consuming: WTF.BoolCompletionHandler { granted in
+                        // The decision resumes a database operation, so it is checked as a message is: the origin's
+                        // quota manager answers on the queue, even after asking the UI process.
+                        precondition(queue.isCurrent())
+                        completion(granted)
+                    }
+                )
             },
             makeStore: { identifier in
                 IDBStorageManager.backingStoreKind(managerPath, useSQLiteMemoryBackingStore, identifier)
@@ -269,21 +287,25 @@ final class IDBStorageManager {
 
     @used
     func isActive() -> Bool {
-        core.isActive
+        assert(queue.isCurrent())
+        return core.isActive
     }
 
     @used
     func hasDataInMemory() -> Bool {
-        core.hasDataInMemory
+        assert(queue.isCurrent())
+        return core.hasDataInMemory
     }
 
     @used
     func closeDatabasesForDeletion() {
+        precondition(queue.isCurrent())
         core.closeDatabasesForDeletion()
     }
 
     @used
     func stopDatabaseActivitiesForSuspend() {
+        precondition(queue.isCurrent())
         if path.isEmpty() {
             return
         }
@@ -293,11 +315,14 @@ final class IDBStorageManager {
 
     @used
     func handleLowMemoryWarning() {
+        precondition(queue.isCurrent())
         core.handleLowMemoryWarning()
     }
 
     @used
     func openDatabase(_ connection: WebCore.IDBConnectionIdentifier, _ requestData: consuming WebCore.IDBOpenRequestData) {
+        // The message's call to the registry (IDBStorageRegistry.endpointIPCConnection) made the release check.
+        assert(queue.isCurrent())
         // The registry made the connection to the client before it forwarded the request.
         guard let connectionToClient = router.connectionToClient(connection) else {
             assertionFailure("A request from a client with no connection")
@@ -308,11 +333,14 @@ final class IDBStorageManager {
 
     @used
     func openDBRequestCancelled(_ requestData: consuming WebCore.IDBOpenRequestData) {
+        precondition(queue.isCurrent())
         core.openDBRequestCancelled(requestData)
     }
 
     @used
     func deleteDatabase(_ connection: WebCore.IDBConnectionIdentifier, _ requestData: consuming WebCore.IDBOpenRequestData) {
+        // The message's call to the registry (IDBStorageRegistry.endpointIPCConnection) made the release check.
+        assert(queue.isCurrent())
         // The registry made the connection to the client before it forwarded the request.
         guard let connectionToClient = router.connectionToClient(connection) else {
             assertionFailure("A request from a client with no connection")
@@ -327,12 +355,16 @@ final class IDBStorageManager {
         _ connection: WebCore.IDBConnectionIdentifier,
         _ requestIdentifier: consuming WebCore.IDBResourceIdentifier
     ) {
+        // The message's call to the registry (IDBStorageRegistry.endpointIPCConnection) made the release check.
+        assert(queue.isCurrent())
         let result = core.allDatabaseNamesAndVersions(inDirectory: path)
         router.connectionToClient(connection)?.didGetAllDatabaseNamesAndVersions(requestIdentifier, result)
     }
 
     @used
     func tryCloseDatabase(_ identifier: WebCore.IDBDatabaseIdentifier) {
+        // The message's call to the registry (IDBStorageRegistry.connection) made the release check.
+        assert(queue.isCurrent())
         if core.tryCloseDatabase(identifier) {
             #if canImport(os)
             indexedDBLog.log("Closed database")

@@ -62,6 +62,7 @@
 #include <wtf/HashSet.h>
 #include <wtf/Vector.h>
 #include <wtf/WallTime.h>
+#include <wtf/WorkQueue.h>
 #include <wtf/text/WTFString.h>
 
 // What the IndexedDB backing stores' Swift (Modules/indexeddb/server/*.swift) needs from C++ that it cannot spell

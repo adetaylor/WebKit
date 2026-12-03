@@ -62,9 +62,13 @@ internal import WebCore_Private.Core.SwiftIDBTypes
 /// The in-process IndexedDB server of WebKitLegacy: one per InProcessIDBServer, used on its queue only.
 ///
 /// C++ calls the `@_expose(Cxx)` methods below with the requests IDBServer received; results go back through the
-/// delegates added with `registerConnection`.
+/// delegates added with `registerConnection`. Each of those methods is one request's entry and stops the process
+/// unless it runs on `queue`, as IDBServer's members do with releaseAssertIsCurrent(m_queue): the server's state is
+/// the queue's alone, so the check is made once per request rather than in every method a request reaches.
 @_expose(Cxx)
 public final class SwiftIDBServer {
+    /// The queue the server runs on, which every request must arrive on.
+    private let queue: WTF.WorkQueue
     private let databaseDirectoryPath: WTF.String
     private let router: IDBServerRouter
     private let core: IDBServerCore
@@ -74,7 +78,9 @@ public final class SwiftIDBServer {
     /// `databaseDirectoryPath` is borrowed: the only caller is the convenience initializer below, which passes its own
     /// consuming parameter, so Swift owns the value for the call. What is kept (the stored path and the store factory's
     /// capture) is copied.
-    init(databaseDirectoryPath: WTF.String, requestSpace: @escaping (WebCore.ClientOrigin, UInt64) -> Bool) {
+    init(queue: WTF.WorkQueue, databaseDirectoryPath: WTF.String, requestSpace: @escaping (WebCore.ClientOrigin, UInt64) -> Bool) {
+        assert(queue.isCurrent())
+        self.queue = queue
         self.databaseDirectoryPath = databaseDirectoryPath
         router = IDBServerRouter(policy: .overwrite)
         core = IDBServerCore(
@@ -89,11 +95,15 @@ public final class SwiftIDBServer {
         SwiftIDBServer.upgradeFilesIfNecessary(databaseDirectoryPath)
     }
 
-    /// The C++ space requester, held for the server's life.
+    /// The C++ space requester, held for the server's life, and the queue of the IDBServer that owns this server.
     @_expose(Cxx)
-    public convenience init(databaseDirectoryPath: consuming WTF.String, spaceRequester: consuming WebCore.IDBSpaceRequesterHolder) {
+    public convenience init(
+        queue: WTF.WorkQueue,
+        databaseDirectoryPath: consuming WTF.String,
+        spaceRequester: consuming WebCore.IDBSpaceRequesterHolder
+    ) {
         let requester = spaceRequester
-        self.init(databaseDirectoryPath: databaseDirectoryPath) { origin, size in
+        self.init(queue: queue, databaseDirectoryPath: databaseDirectoryPath) { origin, size in
             requester.request(origin, size)
         }
     }
@@ -108,12 +118,14 @@ public final class SwiftIDBServer {
     /// The delegate's identifier names the connection in every later request from that client.
     @_expose(Cxx)
     public func registerConnection(_ delegate: WebCore.IDBServer.IDBConnectionToClientDelegate) {
+        precondition(queue.isCurrent())
         router.addConnectionToClient(delegate: delegate)
     }
 
     /// Closes the client's database connections and forgets its connection, as IDBServer::unregisterConnection does.
     @_expose(Cxx)
     public func unregisterConnection(_ identifier: consuming WebCore.IDBConnectionIdentifier) {
+        precondition(queue.isCurrent())
         router.removeConnectionToClient(identifier)
     }
 
@@ -122,6 +134,7 @@ public final class SwiftIDBServer {
     /// WebKitLegacy never suspends its clients.
     @_expose(Cxx)
     public func setClientSuspended(_ identifier: consuming WebCore.IDBConnectionIdentifier, _ isSuspended: Bool) {
+        precondition(queue.isCurrent())
         router.setClientSuspended(identifier, isSuspended)
     }
 
@@ -130,6 +143,7 @@ public final class SwiftIDBServer {
     /// A request whose connection to the client is gone is dropped, as there is no way to report failure.
     @_expose(Cxx)
     public func openDatabase(_ requestData: consuming WebCore.IDBOpenRequestData) {
+        precondition(queue.isCurrent())
         let database = core.getOrCreateDatabase(requestData.databaseIdentifier())
 
         guard let connectionIdentifier = Optional(fromCxx: requestData.requestIdentifier().connectionIdentifier()) else {
@@ -150,6 +164,7 @@ public final class SwiftIDBServer {
     /// A request whose connection to the client is gone is dropped, as there is no way to report failure.
     @_expose(Cxx)
     public func deleteDatabase(_ requestData: consuming WebCore.IDBOpenRequestData) {
+        precondition(queue.isCurrent())
         guard let connectionIdentifier = Optional(fromCxx: requestData.requestIdentifier().connectionIdentifier()) else {
             return
         }
@@ -168,6 +183,7 @@ public final class SwiftIDBServer {
     /// Aborts the transaction, which must still be running; an unknown identifier is ignored, as nothing can carry the failure back.
     @_expose(Cxx)
     public func abortTransaction(_ transactionIdentifier: consuming WebCore.IDBResourceIdentifier) {
+        precondition(queue.isCurrent())
         guard let transaction = router.transaction(transactionIdentifier) else {
             // If there is no transaction there is nothing to abort.
             // We also have no access to a connection over which to message failure-to-abort.
@@ -182,6 +198,7 @@ public final class SwiftIDBServer {
     /// An unknown identifier is ignored, as nothing can carry the failure back.
     @_expose(Cxx)
     public func commitTransaction(_ transactionIdentifier: consuming WebCore.IDBResourceIdentifier, _ handledRequestResultsCount: UInt64) {
+        precondition(queue.isCurrent())
         guard let transaction = router.transaction(transactionIdentifier) else {
             // If there is no transaction there is nothing to commit.
             // We also have no access to a connection over which to message failure-to-commit.
@@ -197,6 +214,7 @@ public final class SwiftIDBServer {
         _ connection: consuming WebCore.IDBDatabaseConnectionIdentifier,
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier
     ) {
+        precondition(queue.isCurrent())
         router.databaseConnection(connection)?.didFinishHandlingVersionChange(transactionIdentifier)
     }
 
@@ -221,6 +239,7 @@ public final class SwiftIDBServer {
     /// copied.
     @_expose(Cxx)
     public func createObjectStore(_ requestData: WebCore.IDBRequestData, _ info: WebCore.IDBObjectStoreInfo) {
+        precondition(queue.isCurrent())
         versionChangeTransaction(requestData)?.createObjectStore(requestData, info)
     }
 
@@ -231,12 +250,14 @@ public final class SwiftIDBServer {
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
         _ newName: consuming WTF.String
     ) {
+        precondition(queue.isCurrent())
         versionChangeTransaction(requestData)?.renameObjectStore(requestData, objectStoreIdentifier, newName)
     }
 
     /// Deletes the named object store in the request's version change transaction.
     @_expose(Cxx)
     public func deleteObjectStore(_ requestData: consuming WebCore.IDBRequestData, _ objectStoreName: consuming WTF.String) {
+        precondition(queue.isCurrent())
         versionChangeTransaction(requestData)?.deleteObjectStore(requestData, objectStoreName)
     }
 
@@ -246,12 +267,14 @@ public final class SwiftIDBServer {
         _ requestData: consuming WebCore.IDBRequestData,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
     ) {
+        precondition(queue.isCurrent())
         transaction(requestData)?.clearObjectStore(requestData, objectStoreIdentifier)
     }
 
     /// Creates an index in the request's version change transaction.
     @_expose(Cxx)
     public func createIndex(_ requestData: consuming WebCore.IDBRequestData, _ info: consuming WebCore.IDBIndexInfo) {
+        precondition(queue.isCurrent())
         versionChangeTransaction(requestData)?.createIndex(requestData, info)
     }
 
@@ -262,6 +285,7 @@ public final class SwiftIDBServer {
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
         _ indexName: consuming WTF.String
     ) {
+        precondition(queue.isCurrent())
         versionChangeTransaction(requestData)?.deleteIndex(requestData, objectStoreIdentifier, indexName)
     }
 
@@ -273,6 +297,7 @@ public final class SwiftIDBServer {
         _ indexIdentifier: consuming WebCore.IDBIndexIdentifier,
         _ newName: consuming WTF.String
     ) {
+        precondition(queue.isCurrent())
         versionChangeTransaction(requestData)?.renameIndex(requestData, objectStoreIdentifier, indexIdentifier, newName)
     }
 
@@ -292,12 +317,14 @@ public final class SwiftIDBServer {
         _ indexKeys: WebCore.IndexIDToIndexKeyMap,
         _ overwriteMode: WebCore.IndexedDB.ObjectStoreOverwriteMode
     ) {
+        precondition(queue.isCurrent())
         router.putOrAdd(transaction: requestData.transactionIdentifier(), requestData, key, value, indexKeys, overwriteMode)
     }
 
     /// Reads one record, or its key, in the request's transaction.
     @_expose(Cxx)
     public func getRecord(_ requestData: consuming WebCore.IDBRequestData, _ getRecordData: consuming WebCore.IDBGetRecordData) {
+        precondition(queue.isCurrent())
         router.getRecord(transaction: requestData.transactionIdentifier(), requestData, getRecordData)
     }
 
@@ -305,30 +332,35 @@ public final class SwiftIDBServer {
     @_expose(Cxx)
     public func getAllRecords(_ requestData: consuming WebCore.IDBRequestData, _ getAllRecordsData: consuming WebCore.IDBGetAllRecordsData)
     {
+        precondition(queue.isCurrent())
         transaction(requestData)?.getAllRecords(requestData, getAllRecordsData)
     }
 
     /// Counts the records in a key range in the request's transaction.
     @_expose(Cxx)
     public func getCount(_ requestData: consuming WebCore.IDBRequestData, _ range: consuming WebCore.IDBKeyRangeData) {
+        precondition(queue.isCurrent())
         transaction(requestData)?.getCount(requestData, range)
     }
 
     /// Deletes the records in a key range in the request's transaction.
     @_expose(Cxx)
     public func deleteRecord(_ requestData: consuming WebCore.IDBRequestData, _ range: consuming WebCore.IDBKeyRangeData) {
+        precondition(queue.isCurrent())
         transaction(requestData)?.deleteRecord(requestData, range)
     }
 
     /// Opens a cursor on a store or index in the request's transaction.
     @_expose(Cxx)
     public func openCursor(_ requestData: consuming WebCore.IDBRequestData, _ info: consuming WebCore.IDBCursorInfo) {
+        precondition(queue.isCurrent())
         transaction(requestData)?.openCursor(requestData, info)
     }
 
     /// Moves an open cursor on in the request's transaction.
     @_expose(Cxx)
     public func iterateCursor(_ requestData: consuming WebCore.IDBRequestData, _ data: consuming WebCore.IDBIterateCursorData) {
+        precondition(queue.isCurrent())
         transaction(requestData)?.iterateCursor(requestData, data)
     }
 
@@ -338,6 +370,7 @@ public final class SwiftIDBServer {
         _ connection: consuming WebCore.IDBDatabaseConnectionIdentifier,
         _ info: __owned WebCore.IDBTransactionInfo
     ) {
+        precondition(queue.isCurrent())
         guard let databaseConnection = router.databaseConnection(connection),
             let databaseIdentifier = databaseConnection.databaseIdentifier
         else {
@@ -351,12 +384,14 @@ public final class SwiftIDBServer {
     /// Marks the connection as closing, so that blocked open and delete requests can go on once it ends.
     @_expose(Cxx)
     public func databaseConnectionPendingClose(_ connection: consuming WebCore.IDBDatabaseConnectionIdentifier) {
+        precondition(queue.isCurrent())
         router.databaseConnection(connection)?.connectionPendingCloseFromClient()
     }
 
     /// Closes the database connection the client closed, and forgets its database if that left it unused.
     @_expose(Cxx)
     public func databaseConnectionClosed(_ connection: consuming WebCore.IDBDatabaseConnectionIdentifier) {
+        precondition(queue.isCurrent())
         guard let databaseConnection = router.databaseConnection(connection),
             let databaseIdentifier = databaseConnection.databaseIdentifier
         else {
@@ -373,6 +408,7 @@ public final class SwiftIDBServer {
         _ connection: consuming WebCore.IDBDatabaseConnectionIdentifier,
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier?
     ) {
+        precondition(queue.isCurrent())
         if let transactionIdentifier {
             router.transaction(transactionIdentifier)?.abortWithoutCallback()
         }
@@ -389,6 +425,7 @@ public final class SwiftIDBServer {
         _ requestIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ connectionClosed: WebCore.IndexedDB.ConnectionClosedOnBehalfOfServer
     ) {
+        precondition(queue.isCurrent())
         router.databaseConnection(connection)?.didFireVersionChangeEvent(requestIdentifier, connectionClosed)
     }
 
@@ -402,12 +439,14 @@ public final class SwiftIDBServer {
         _ indexKey: consuming WebCore.IndexKey,
         _ recordID: Int64?
     ) {
+        precondition(queue.isCurrent())
         router.transaction(transactionIdentifier)?.didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID)
     }
 
     /// Drops a pending open or delete request the client gave up on, and forgets its database if that left it unused.
     @_expose(Cxx)
     public func openDBRequestCancelled(_ requestData: consuming WebCore.IDBOpenRequestData) {
+        precondition(queue.isCurrent())
         guard let database = core.databases[requestData.databaseIdentifier()] else {
             return
         }
@@ -425,6 +464,7 @@ public final class SwiftIDBServer {
         _ requestIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ origin: consuming WebCore.ClientOrigin
     ) {
+        precondition(queue.isCurrent())
         var (result, visitedDatabasePaths) = core.openDatabaseNamesAndVersions(origin: copy origin)
 
         let oldDirectory = WebCore.idbOriginDirectoryRelativeToRoot(origin, databaseDirectoryPath, true)
@@ -441,6 +481,7 @@ public final class SwiftIDBServer {
     /// The security origins that have databases on disk, found in both file versions of the database directory.
     @_expose(Cxx)
     public func getOrigins() -> WebCore.SecurityOriginDataVector {
+        assert(queue.isCurrent())
         var securityOrigins = WebCore.SecurityOriginDataVector()
         if databaseDirectoryPath.isEmpty() {
             return securityOrigins
@@ -462,6 +503,7 @@ public final class SwiftIDBServer {
     /// A time in the future deletes nothing.
     @_expose(Cxx)
     public func closeAndDeleteDatabasesModifiedSince(_ time: WTF.WallTime) {
+        precondition(queue.isCurrent())
         // If the modification time is in the future, don't bother doing anything.
         if WebCore.idbWallTimeIsInFuture(time) {
             return
