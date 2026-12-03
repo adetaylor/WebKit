@@ -635,7 +635,7 @@ static Vector<String> userAgentSheets()
         "html.css"_s, "quirks.css"_s, "svg.css"_s, "mathml.css"_s, "mathmlCoreExtras.css"_s,
         "mathmlCoreMathvariant.css"_s, "mathmlFontSizeMath.css"_s, "mathmlLegacyFontSizeMath.css"_s, "popover.css"_s,
         "counterStyles.css"_s, "fullscreen.css"_s, "horizontalFormControls.css"_s, "htmlSwitchControl.css"_s,
-        "selectMultipleAndListBox.css"_s, "selectMultipleSelectedContent.css"_s, "viewTransitions.css"_s,
+        "selectMultipleAndListBox.css"_s, "viewTransitions.css"_s,
     };
     Vector<String> sheets;
     for (auto name : names) {
@@ -1639,7 +1639,7 @@ TEST(CSSRulesBench, ParseComplexSelectors) { runSelectorLists("ParseComplexSelec
 TEST(CSSRulesBench, ParseNestedRules) { runSheets("ParseNestedRules"_s, nestedRuleSheets(), Mode::Authored, platformChecksum(0xa2197d127e4781cdULL, 0xc098ebc5aab33798ULL), 100); }
 TEST(CSSRulesBench, ParseAtRules)
 {
-    runSheets("ParseAtRules"_s, atRuleSheets(), Mode::Authored, platformChecksum(0xb8072f74b5a82063ULL, 0xa0f08cc344873b2eULL), 85, [](const RuleCounts& counts) {
+    runSheets("ParseAtRules"_s, atRuleSheets(), Mode::Authored, platformChecksum(0x339a865c3e759f6eULL, 0xa0f08cc344873b2eULL), 85, [](const RuleCounts& counts) {
         EXPECT_GT(counts.styleRules, 0u);
     });
 }
