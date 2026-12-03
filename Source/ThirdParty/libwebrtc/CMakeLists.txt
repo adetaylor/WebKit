@@ -4132,7 +4132,9 @@ if (ENABLE_AV1 AND APPLE)
     # An archive rather than an OBJECT library: the source list omits the C
     # files behind the loop restoration, warped motion, CNN and temporal
     # denoising paths, so the objects referencing them link only while nothing
-    # pulls them out of the archive.
+    # pulls them out of the archive. The command-line helpers in common/ stay
+    # out of the bundles for the same reason: libvpx defines the same symbols,
+    # so a bundle holding them beside a file the link needs is a duplicate.
     set(aom_NO_UNIFY_SOURCES
         Source/third_party/libaom/source/libaom/aom/src/aom_encoder.c
         Source/third_party/libaom/source/libaom/aom_dsp/aom_dsp_rtcd.c
@@ -4151,6 +4153,9 @@ if (ENABLE_AV1 AND APPLE)
         Source/third_party/libaom/source/libaom/av1/common/reconintra.c
         Source/third_party/libaom/source/libaom/av1/encoder/arm/pickrst_neon.c
         Source/third_party/libaom/source/libaom/av1/encoder/arm/temporal_filter_neon_dotprod.c
+        Source/third_party/libaom/source/libaom/common/args.c
+        Source/third_party/libaom/source/libaom/common/ivfdec.c
+        Source/third_party/libaom/source/libaom/common/ivfenc.c
     )
     LIBWEBRTC_UNIFY_SOURCES(aom)
     add_library(aom STATIC ${aom_SOURCES})
