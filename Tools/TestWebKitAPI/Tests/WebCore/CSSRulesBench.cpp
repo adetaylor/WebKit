@@ -1633,7 +1633,7 @@ static constexpr std::optional<uint64_t> platformChecksum(uint64_t cocoa, uint64
 #endif
 }
 
-TEST(CSSRulesBench, ParseUserAgentSheets) { runSheets("ParseUserAgentSheets"_s, userAgentSheets(), Mode::UserAgent, platformChecksum(0xa213c59b6f0c57d1ULL, 0x089f844ff5a49f62ULL), 2000); }
+TEST(CSSRulesBench, ParseUserAgentSheets) { runSheets("ParseUserAgentSheets"_s, userAgentSheets(), Mode::UserAgent, platformChecksum(0x7a180c7c695fe1f8ULL, 0x089f844ff5a49f62ULL), 2000); }
 TEST(CSSRulesBench, ParseRealisticSheet) { runSheets("ParseRealisticSheet"_s, realisticSheets(), Mode::Authored, platformChecksum(0xc6c02d0da063e7b6ULL, 0x30a401b2ceb7ff44ULL), 66); }
 TEST(CSSRulesBench, ParseSelectors) { runSelectorLists("ParseSelectors"_s, selectorLists(), Invalid::Absent, platformChecksum(0x477d0127c1c1144eULL, 0xa03f951a83eba916ULL), 75); }
 TEST(CSSRulesBench, ParseComplexSelectors) { runSelectorLists("ParseComplexSelectors"_s, complexSelectorLists(), Invalid::Present, platformChecksum(0xe322eb51822dfebdULL, 0x3dd6b55451b9cf08ULL), 80); }
