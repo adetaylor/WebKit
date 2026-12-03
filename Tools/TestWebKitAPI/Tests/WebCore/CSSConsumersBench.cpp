@@ -6040,8 +6040,8 @@ TEST(CSSConsumersBench, ShapesRare) { run("ShapesRare"_s, shapesRareBlocks(), Va
 TEST(CSSConsumersBench, ContentAndCounters) { run("ContentAndCounters"_s, contentAndCountersBlocks(), Values::Valid, 0x6261324865658724ULL, 400); }
 TEST(CSSConsumersBench, SmallFamilies) { run("SmallFamilies"_s, smallFamiliesBlocks(), Values::Valid, 0xe6b2ff5e0da3d285ULL, 450); }
 
-TEST(CSSConsumersBench, ShorthandHeavy) { runShorthandHeavy("ShorthandHeavy"_s, 0x2d78be1dd6b90349ULL, 100); }
+TEST(CSSConsumersBench, ShorthandHeavy) { runShorthandHeavy("ShorthandHeavy"_s, 0x6d53e6731a8220faULL, 100); }
 TEST(CSSConsumersBench, Descriptors) { runDescriptorSheets("Descriptors"_s, 0xd410ca08f8c96878ULL, 150); }
-TEST(CSSConsumersBench, TypedOMCalc) { runTypedOMConversions("TypedOMCalc"_s, 0x4a7b7c01369a3448ULL, 1700); }
+TEST(CSSConsumersBench, TypedOMCalc) { runTypedOMConversions("TypedOMCalc"_s, 0x96d7e31a0c5c4f08ULL, 1700); }
 
 } // namespace TestWebKitAPI
