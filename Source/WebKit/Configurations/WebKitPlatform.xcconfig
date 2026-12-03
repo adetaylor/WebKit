@@ -32,3 +32,16 @@ SKIP_INSTALL_YES = NO;
 GCC_SYMBOLS_PRIVATE_EXTERN = YES;
 
 OTHER_LDFLAGS = $(inherited) $(SOURCE_VERSION_LDFLAGS);
+
+// The Swift of the IPC core is the module WebKitPlatform, which this static library holds so that TestIPC links it.
+// Unlike WebKit.xcconfig, this does not gate C++ interop on WK_HAS_VALID_OBJCXX_MODULE: that setting is defined only for
+// WebKit, and this module's Swift implements C++ members, so it builds with C++ interop on every SDK.
+SWIFT_OBJC_INTEROP_MODE = objcxx;
+SWIFT_OBJC_INTERFACE_HEADER_NAME = WebKitPlatform-Swift-Generated.h;
+SWIFT_INSTALL_OBJC_HEADER = NO;
+SWIFT_INCLUDE_PATHS = $(SRCROOT)/Modules/Platform $(BUILT_PRODUCTS_DIR)/swift $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift $(SWIFT_INCLUDE_PATHS_$(USE_INTERNAL_SDK));
+SWIFT_INCLUDE_PATHS_ = $(SRCROOT)/Platform/spi/visionos $(SRCROOT)/Platform/spi/ios $(SRCROOT)/Platform/spi/Cocoa $(SRCROOT)/Platform/spi/Cocoa/Modules $(inherited);
+OTHER_SWIFT_FLAGS = $(inherited) -Xfrontend -disable-cross-import-overlays -Xcc -std=c++2b -Xfrontend -emit-clang-header-min-access -Xfrontend internal -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib -enable-experimental-feature CxxImplementation $(WK_SWIFT_ASSERT_CONFIG_FLAGS) -Werror SendableClosureCaptures $(WK_SWIFT_BOUNDS_SAFETY_ATTRIBUTES_FLAGS) -Xcc -I$(CONFIGURATION_TEMP_DIR)/WebKit.build/WebKit-own-target-headers.hmap;
+// Swift's importer reads C++ headers' bounds attributes, as in the CMake build (WebKitSwiftFlags.cmake).
+WK_SWIFT_BOUNDS_SAFETY_ATTRIBUTES_FLAGS = -Xcc -fexperimental-bounds-safety-attributes -Xcc -fexperimental-late-parse-attributes;
+WK_SWIFT_ASSERT_CONFIG_FLAGS[config=Debug] = -assert-config Debug;
