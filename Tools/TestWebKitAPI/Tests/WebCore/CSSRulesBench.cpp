@@ -37,6 +37,7 @@
 #include <WebCore/CSSRule.h>
 #include <WebCore/CSSRuleList.h>
 #include <WebCore/CSSSelector.h>
+#include <WebCore/CSSSelectorInlines.h>
 #include <WebCore/CSSSelectorList.h>
 #include <WebCore/CSSSelectorParser.h>
 #include <WebCore/CSSSerializationContext.h>
