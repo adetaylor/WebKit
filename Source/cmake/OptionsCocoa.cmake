@@ -551,6 +551,11 @@ add_link_options(
 # and WebCore does not link JavaScriptCore directly on all platforms.
 find_library(SWIFTCORE_LIBRARY swiftCore HINTS ${CMAKE_OSX_SYSROOT}/usr/lib/swift REQUIRED)
 link_libraries(${SWIFTCORE_LIBRARY})
+# Swift objects auto-link the SDK's Swift libraries (swiftDispatch, swift_Concurrency, ...). ld64.lld, which the
+# developer presets use, searches only the directories it is given for them, so give it the SDK's Swift directory.
+get_filename_component(_swift_sdk_lib_dir "${SWIFTCORE_LIBRARY}" DIRECTORY)
+add_link_options("-L${_swift_sdk_lib_dir}")
+unset(_swift_sdk_lib_dir)
 
 # Mac Catalyst links Swift's C++ interoperability libraries from the macOS ones.
 if (WEBKIT_SDK_IS_MACCATALYST)
