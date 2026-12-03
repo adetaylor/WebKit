@@ -395,6 +395,10 @@ function(webkit_add_swift_embedded_clang_overlay)
     string(SHA256 _overlay_hash "${_roots}${_libstdcxx_modulemap}")
     string(SUBSTRING "${_overlay_hash}" 0 16 _overlay_hash)
     webkit_add_swift_options("-module-cache-path ${CMAKE_BINARY_DIR}/SwiftModuleCache/Embedded-${_overlay_hash}")
+
+    # The same flags as a list, for the Swift compiles that are custom commands (JavaScriptCore's).
+    set(WEBKIT_SWIFT_EMBEDDED_COMMAND_FLAGS -enable-experimental-feature Embedded -Xcc -ivfsoverlay -Xcc "${_overlay}"
+        -module-cache-path "${CMAKE_BINARY_DIR}/SwiftModuleCache/Embedded-${_overlay_hash}" PARENT_SCOPE)
 endfunction()
 
 # Applies the flags that depend on the Swift compiler's version. CMake knows the version only after
