@@ -53,8 +53,9 @@ void RemoteSnapshotPrintData::setOwnershipOfMemory(const ProcessIdentity& proces
 
 // Draws a snapshot recorded in Swift for GPUProcessConnection::drawSnapshotPrintDataToPDF(): each recording is recorded
 // again, with the resources the GPU process looked up for it, then its root is replayed as the GPU process replays it.
-// The data can't be drawn if an identifier names two images, or an image buffer's pixels don't have its size.
-bool drawRemoteSnapshotPrintData(RemoteSnapshotPrintData&& data, GraphicsContext& context, bool shouldUseLockdownFontParser)
+// The data can't be drawn if an identifier names two images or two PDF documents of a recording, or an image buffer's pixels
+// don't have its size.
+bool drawRemoteSnapshotPrintData(RemoteSnapshotPrintData&& data, GraphicsContext& context, bool shouldUseLockdownFontParser, NOESCAPE const DisplayListData::PDFDocumentFactory& createPDFDocument)
 {
     if (!context.canLendSwiftRenderer())
         return false;
@@ -112,6 +113,11 @@ bool drawRemoteSnapshotPrintData(RemoteSnapshotPrintData&& data, GraphicsContext
             if (!frames.addDisplayListToNextRecording(key, index))
                 return false;
         }
+        for (auto& pdfDocument : printRecording.pdfDocuments) {
+            Ref document = createPDFDocument(pdfDocument.data.copyRef());
+            if (!frames.addPDFDocumentToNextRecording(pdfDocument.identifier.toUInt64(), document.ptr()))
+                return false;
+        }
         Ref forwarder = frames.beginRerecording(recordedResources);
         bool isValid = forwarder->didReceiveRecordedMessages(printRecording.messages.span());
         frames.endRerecording();
@@ -133,6 +139,13 @@ bool drawRemoteSnapshotPrintData(RemoteSnapshotPrintData&& data, GraphicsContext
         isDrawn = frames.draw(data.rootFrameKey, state);
     });
     return isDrawn;
+}
+
+void drawPDFDocumentPage(SharedPDFDocument& document, CGContextRef context, unsigned pageIndex, const FloatRect& pageRect)
+{
+    // The Swift renderer saved the context's graphics state around the draw, so what this context sets doesn't outlast it.
+    GraphicsContextCG graphicsContext(context);
+    document.drawPage(graphicsContext, pageIndex, pageRect);
 }
 
 } // namespace WebKit

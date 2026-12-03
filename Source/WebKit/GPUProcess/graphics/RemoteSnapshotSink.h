@@ -190,6 +190,8 @@ public:
     bool addImageBuffer(uint64_t key, WebCore::ImageBuffer&);
     // A display list that the recording added last draws, by key: the recording at the index.
     void addDisplayList(uint64_t key, uint64_t index);
+    // The data of a PDF document, by key, that the last recording's DrawPDFPage messages name, once.
+    void addPDFDocument(uint64_t key, WebCore::SharedBuffer&);
     void addFrame(uint64_t key, uint64_t index);
     void addAbandonedFrame(uint64_t key);
     RemoteSnapshotPrintData takeData() __attribute__((availability(swift, unavailable)));

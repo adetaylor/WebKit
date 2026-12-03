@@ -1442,8 +1442,10 @@ final class RemoteCGRenderer {
         assert(isDrawn, "A snapshot is complete only once its frames are")
     }
 
-    // DisplayList::DrawPDFPage::apply() in the GPU process, which doesn't draw a PDF page from its data: the fallback image, drawn
-    // as a native image, and nothing where the page has none. Only a snapshot's recording has PDF pages to draw.
+    // DisplayList::DrawPDFPage::apply(): the fallback image, drawn as a native image, where the page has one, which it has only
+    // in the GPU process; otherwise the page, drawn by the document that the print process made of its data
+    // (drawRemoteSnapshotPrintData()). The GPU process doesn't parse the data, and keeps no document, so it draws nothing for a
+    // page without a fallback image. Only a snapshot's recording has PDF pages to draw.
     func drawPDFPage(
         state: inout CGRendererCore,
         documentIdentifier: IPCTypes.RenderingResourceIdentifier,
@@ -1457,6 +1459,14 @@ final class RemoteCGRenderer {
             return
         }
         guard let fallbackImageIdentifier else {
+            let document = replayLevel == 0 ? nil : imageReplays.last?.pdfDocuments[RemoteIdentifierKey(value: documentIdentifier.rawValue)]
+            guard let document else {
+                return
+            }
+            let destination = floatRect(pageRect)
+            state.receiveDrawPDFPage { context in
+                WebKit.drawPDFDocumentPage(document, context, pageIndex, destination)
+            }
             return
         }
         let cached = nativeImage(key: fallbackImageIdentifier.rawValue)

@@ -38,6 +38,7 @@
 #include <WebCore/NativeImage.h>
 #include <WebCore/PathImpl.h>
 #include <WebCore/RenderingResourceIdentifier.h>
+#include <WebCore/SharedPDFDocument.h>
 #include <optional>
 #include <wtf/Vector.h>
 
@@ -52,7 +53,9 @@ namespace WebKit {
 // A recording of a remote snapshot's frame or of a display list it draws, for the print process to record again: its
 // RemoteCGRenderer messages as the stream sends them, and the resources they name, as the GPU process looks them up. The
 // fonts are indices of the snapshot's, the native images and image buffers, by key, identifiers of the snapshot's, and the
-// display lists, by key, indices of earlier recordings.
+// display lists, by key, indices of earlier recordings. The PDF documents that its DrawPDFPage messages name have their data
+// here, once each, by key, and the messages have neither the data nor the fallback image, as DisplayListData sends a
+// DrawPDFPage item: the print process draws the page from the data.
 struct RemoteSnapshotPrintRecording {
     Vector<uint8_t> messages;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, uint64_t>> fonts;
@@ -63,6 +66,7 @@ struct RemoteSnapshotPrintRecording {
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> nativeImages;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> imageBuffers;
     Vector<std::pair<uint64_t, uint64_t>> displayLists;
+    Vector<DisplayListDataPDFDocument> pdfDocuments;
 };
 
 // A remote snapshot, for the print process to draw (RemoteSnapshotPDFDrawingTask): the recordings of its frames and of the
@@ -92,9 +96,14 @@ inline CGImageRef _Nullable nativeImageFactsOf(const WebCore::NativeImage& image
     return image.platformImage().leakRef();
 }
 
-// Draws a snapshot's print data into a context, in the print process, as the GPU process draws the snapshot: false if the
-// data can't be drawn.
-bool drawRemoteSnapshotPrintData(RemoteSnapshotPrintData&&, WebCore::GraphicsContext&, bool shouldUseLockdownFontParser);
+// Draws a snapshot's print data into a context, in the print process, as the GPU process draws the snapshot, but with the PDF
+// pages drawn by the documents that the factory makes of their data, as DisplayListData::createDisplayList() makes them:
+// false if the data can't be drawn.
+bool drawRemoteSnapshotPrintData(RemoteSnapshotPrintData&&, WebCore::GraphicsContext&, bool shouldUseLockdownFontParser, NOESCAPE const DisplayListData::PDFDocumentFactory&);
+
+// For RemoteCGRenderer.drawPDFPage() in the print process, which can't call SharedPDFDocument::drawPage() itself: the page,
+// drawn into the context lent to the Swift renderer, as DisplayList::DrawPDFPage::apply() draws it into a GraphicsContext.
+void drawPDFDocumentPage(WebCore::SharedPDFDocument&, CGContextRef, unsigned pageIndex, const WebCore::FloatRect& pageRect);
 
 } // namespace WebKit
 

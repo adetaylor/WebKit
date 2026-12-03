@@ -402,7 +402,15 @@ void GPUProcessConnection::drawSnapshotPrintDataToPDF(RemoteSnapshotPrintData&& 
         return;
     }
 
-    if (!drawRemoteSnapshotPrintData(WTF::move(printData), buffer->context(), webProcess->isLockdownModeEnabled())) {
+    // The print process draws a PDF page from its data, which the GPU process doesn't parse.
+    bool isDrawn = drawRemoteSnapshotPrintData(WTF::move(printData), buffer->context(), webProcess->isLockdownModeEnabled(), [](Ref<SharedBuffer>&& data) -> Ref<SharedPDFDocument> {
+#if ENABLE(UNIFIED_PDF)
+        return PDFKitDocument::create(WTF::move(data));
+#else
+        return SharedPDFDocument::create(WTF::move(data));
+#endif
+    });
+    if (!isDrawn) {
         completionHandler(nullptr);
         return;
     }

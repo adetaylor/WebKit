@@ -5008,6 +5008,16 @@ extension CGRendererCore {
         context.clip(using: rule == .EvenOdd ? .evenOdd : .winding)
     }
 
+    // A PDF page that the receiver's C++ draws into the context, as SharedPDFDocument::drawPage() draws one into a
+    // GraphicsContextCG's: in a graphics state saved around the draw, so that what the draw sets doesn't outlast it.
+    @_expose(!Cxx)
+    @_spi(WebKitGPU) public mutating func receiveDrawPDFPage(_ draw: (CGContext) -> Void) {
+        hasDrawn = true
+        context.saveGState()
+        draw(context)
+        context.restoreGState()
+    }
+
     // GraphicsContextCG::drawNativeImage() of the image a receiver found. A copy of the image buffer the receiver draws into
     // has the receiver's draws flushed after it, while the copy is still there, as the copy's reads go with them.
     @_expose(!Cxx)

@@ -29,10 +29,17 @@ import Synchronization
 import WebCore_Private
 import WebKit_Internal
 
-// The native images and image buffers that a recording's draws name, by identifier, as the recording found them.
+// The native images and image buffers that a recording's draws name, by identifier, as the recording found them, and, in the
+// print process, the PDF documents that its DrawPDFPage messages name.
 final class RemoteCGRendererRecordedImages {
     fileprivate(set) var nativeImages: [RemoteIdentifierKey: RemoteCGRendererImage] = [:]
     fileprivate(set) var imageBuffers: [RemoteIdentifierKey: WebCore.ImageBuffer] = [:]
+    // The native images that only DrawPDFPage messages name, as the pages' fallback images, which the print process doesn't
+    // draw, so they aren't sent there.
+    fileprivate var pdfPageFallbackImages: Set<RemoteIdentifierKey> = []
+    // The documents that the print process made of the PDF data that the GPU process sent (drawRemoteSnapshotPrintData()),
+    // which draw the pages. The GPU process keeps none: it draws a page's fallback image, and doesn't parse the data.
+    fileprivate(set) var pdfDocuments: [RemoteIdentifierKey: WebCore.SharedPDFDocument] = [:]
 
     fileprivate init() {
     }
@@ -40,12 +47,14 @@ final class RemoteCGRendererRecordedImages {
     fileprivate init(copying other: RemoteCGRendererRecordedImages) {
         nativeImages = other.nativeImages
         imageBuffers = other.imageBuffers
+        pdfPageFallbackImages = other.pdfPageFallbackImages
+        pdfDocuments = other.pdfDocuments
     }
 
     // The images, for the print process (RemoteSnapshotPrintData): the builder's last recording's. False where one's pixels
     // can't be copied.
     fileprivate func export(to builder: WebKit.RemoteSnapshotPrintDataBuilder) -> Bool {
-        for (key, image) in nativeImages {
+        for (key, image) in nativeImages where !pdfPageFallbackImages.contains(key) {
             guard builder.addNativeImage(key.value, image.nativeImage) else {
                 return false
             }
@@ -106,13 +115,14 @@ final class RemoteCGRendererRecording {
     }
 
     // The messages as the stream sends them, for the print process: none if one draws what the print data can't send there, an
-    // ARKit badge, or a PDF page, which the print process doesn't draw from its data, so that the GPU process draws the page's
-    // fallback image.
+    // ARKit badge. A PDF page is sent as DisplayListData sends a DrawPDFPage item, without its document's data, which
+    // exportPDFDocuments() sends once, or its fallback image: the print process draws the page from the data.
     @_expose(!Cxx)
     func encodedMessages() -> WebKit.RemoteCGRendererRecordedMessageEncoder? {
+        var hasPDFPages = false
         for message in messages {
             if case .drawPDFPage = message {
-                return nil
+                hasPDFPages = true
             }
             #if USE_SYSTEM_PREVIEW
             if case .drawBadgeSystemImage = message {
@@ -121,8 +131,36 @@ final class RemoteCGRendererRecording {
             #endif
         }
         var encoder = WebKit.RemoteCGRendererRecordedMessageEncoder()
-        RemoteCGRenderer.encode(messages, to: &encoder)
+        if hasPDFPages {
+            RemoteCGRenderer.encode(messages.map(RemoteCGRendererRecording.messageForPrintProcess), to: &encoder)
+        } else {
+            RemoteCGRenderer.encode(messages, to: &encoder)
+        }
         return encoder
+    }
+
+    private static func messageForPrintProcess(_ message: RemoteCGRenderer.RecordedMessage) -> RemoteCGRenderer.RecordedMessage {
+        guard case .drawPDFPage(let documentIdentifier, _, let pageIndex, let pageRect, _) = message else {
+            return message
+        }
+        return .drawPDFPage(
+            documentIdentifier: documentIdentifier,
+            data: nil,
+            pageIndex: pageIndex,
+            pageRect: pageRect,
+            fallbackImageIdentifier: nil
+        )
+    }
+
+    // The data of the PDF documents that its DrawPDFPage messages name, for the print process: the builder's last recording's.
+    // The first message that names a document has its data, which the recorder checked.
+    @_expose(!Cxx)
+    func exportPDFDocuments(to builder: WebKit.RemoteSnapshotPrintDataBuilder) {
+        for message in messages {
+            if case .drawPDFPage(let documentIdentifier, let data?, _, _, _) = message {
+                builder.addPDFDocument(documentIdentifier.rawValue, data)
+            }
+        }
     }
 }
 
@@ -157,8 +195,9 @@ final class RemoteCGRendererRecorder {
     private var messages: [RemoteCGRenderer.RecordedMessage] = []
     private var images: RemoteCGRendererRecordedImages?
     private var recordedDisplayLists: [RemoteIdentifierKey: RemoteCGRendererRecording] = [:]
-    // The PDF documents that its DrawPDFPage messages have sent the data of, which they name afterwards without it. Their data
-    // is not kept: the GPU process draws a page's fallback image, and doesn't parse the data.
+    // The PDF documents that its DrawPDFPage messages have sent the data of, which they name afterwards without it. The data
+    // stays in the message that sent it, for the print process: the GPU process draws a page's fallback image, and doesn't
+    // parse the data.
     private var pdfDocuments: Set<RemoteIdentifierKey> = []
     private var needsContext = false
     private var namesResources = false
@@ -322,17 +361,29 @@ final class RemoteCGRendererRecorder {
             }
         case .drawPDFPage(let documentIdentifier, let data, _, _, let fallbackImageIdentifier):
             namesResource = false
-            if case .none = snapshotFrames {
+            let document = RemoteIdentifierKey(value: documentIdentifier.rawValue)
+            switch snapshotFrames {
+            case .none:
                 try messageCheck { false }
                 return
+            case .snapshot:
+                if data != nil {
+                    try messageCheck { pdfDocuments.insert(document).inserted }
+                }
+                try messageCheck { pdfDocuments.contains(document) }
+            case .rerecording(let printImages):
+                // The GPU process sends the page without the data, which came with the recording, as a document the print
+                // process made of it.
+                try messageCheck { data == nil }
+                let pdfDocument = printImages.pdfDocuments[document]
+                try messageCheck { pdfDocument != nil }
+                let images = recordedImages()
+                if let pdfDocument, images.pdfDocuments.index(forKey: document) == nil {
+                    images.pdfDocuments[document] = pdfDocument
+                }
             }
-            let document = RemoteIdentifierKey(value: documentIdentifier.rawValue)
-            if data != nil {
-                try messageCheck { pdfDocuments.insert(document).inserted }
-            }
-            try messageCheck { pdfDocuments.contains(document) }
             if let fallbackImageIdentifier {
-                try recordNativeImage(key: fallbackImageIdentifier.rawValue)
+                try recordNativeImage(key: fallbackImageIdentifier.rawValue, isPDFPageFallback: true)
             }
         case .drawSnapshotFrame(let frameIdentifier):
             namesResource = false
@@ -358,13 +409,23 @@ final class RemoteCGRendererRecorder {
         try recordNativeImage(key: identifier.toUInt64())
     }
 
-    private func recordNativeImage(key: UInt64) throws(InvalidMessage) {
+    // `isPDFPageFallback`: a DrawPDFPage's fallback image, which the print process doesn't need unless another draw names it.
+    private func recordNativeImage(key: UInt64, isPDFPageFallback: Bool = false) throws(InvalidMessage) {
         let image = foundNativeImage(key: key)
         try messageCheck { image != nil }
         // As the C++ keeps a recording's other resources, the first one an identifier names.
         let images = recordedImages()
-        if let image, images.nativeImages.index(forKey: RemoteIdentifierKey(value: key)) == nil {
-            images.nativeImages[RemoteIdentifierKey(value: key)] = image
+        let imageKey = RemoteIdentifierKey(value: key)
+        if images.nativeImages.index(forKey: imageKey) == nil {
+            guard let image else {
+                return
+            }
+            images.nativeImages[imageKey] = image
+            if isPDFPageFallback {
+                images.pdfPageFallbackImages.insert(imageKey)
+            }
+        } else if !isPDFPageFallback, !images.pdfPageFallbackImages.isEmpty {
+            images.pdfPageFallbackImages.remove(imageKey)
         }
     }
 
@@ -678,6 +739,18 @@ final class RemoteCGRendererSnapshotFrames {
         return true
     }
 
+    // A PDF document, by key, that the DrawPDFPage messages of the recording that the print process records next name, made of
+    // the data that the GPU process sent: false for a key that another of its documents has.
+    @used
+    func addPDFDocumentToNextRecording(key: UInt64, document: WebCore.SharedPDFDocument) -> Bool {
+        let key = RemoteIdentifierKey(value: key)
+        guard nextImages.pdfDocuments.index(forKey: key) == nil else {
+            return false
+        }
+        nextImages.pdfDocuments[key] = document
+        return true
+    }
+
     // The receiver of the messages of the recording that the print process records next, until endRerecording(), with the
     // resources that the GPU process looked up for it.
     @used
@@ -755,6 +828,7 @@ final class RemoteCGRendererSnapshotFrames {
                 return nil
             }
             builder.addRecording(&encoder)
+            recording.exportPDFDocuments(to: builder)
             recording.resources.export(to: builder)
             if let images = recording.images, !images.export(to: builder) {
                 return nil

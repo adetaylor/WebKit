@@ -151,7 +151,7 @@ RemoteSnapshotPrintDataBuilder::RemoteSnapshotPrintDataBuilder(uint64_t rootFram
 RemoteSnapshotPrintDataBuilder::~RemoteSnapshotPrintDataBuilder() = default;
 
 // DisplayListData's limits: the print process draws no ARKit badge, which Swift checks
-// (RemoteCGRendererRecording.encodedMessages()).
+// (RemoteCGRendererRecording.encodedMessages()). A PDF page's data comes after the recording (addPDFDocument()).
 void RemoteSnapshotPrintDataBuilder::addRecording(RemoteCGRendererRecordedMessageEncoder& encoder)
 {
     RemoteSnapshotPrintRecording recording;
@@ -204,6 +204,11 @@ bool RemoteSnapshotPrintDataBuilder::addImageBuffer(uint64_t key, ImageBuffer& i
 void RemoteSnapshotPrintDataBuilder::addDisplayList(uint64_t key, uint64_t index)
 {
     m_data->recordings.last().displayLists.append({ key, index });
+}
+
+void RemoteSnapshotPrintDataBuilder::addPDFDocument(uint64_t key, SharedBuffer& data)
+{
+    m_data->recordings.last().pdfDocuments.append({ RenderingResourceIdentifier { key }, data });
 }
 
 void RemoteSnapshotPrintDataBuilder::addFrame(uint64_t key, uint64_t index)

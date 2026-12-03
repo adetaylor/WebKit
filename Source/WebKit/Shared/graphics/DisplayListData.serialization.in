@@ -523,6 +523,7 @@ header: "RemoteSnapshotPrintData.h"
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> nativeImages;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> imageBuffers;
     Vector<std::pair<uint64_t, uint64_t>> displayLists;
+    Vector<WebKit::DisplayListDataPDFDocument> pdfDocuments;
 }
 
 header: "RemoteSnapshotPrintData.h"
