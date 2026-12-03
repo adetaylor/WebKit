@@ -47,7 +47,7 @@ struct StylePropertyMetadata {
         ASSERT_WITH_MESSAGE(propertyID < firstShorthandProperty, "unexpected property: %d", std::to_underlying(propertyID));
     }
 
-    CSSPropertyID shorthandID() const;
+    WEBCORE_EXPORT CSSPropertyID shorthandID() const;
     
     friend bool operator==(const StylePropertyMetadata&, const StylePropertyMetadata&) = default;
 

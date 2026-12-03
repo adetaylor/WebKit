@@ -235,7 +235,7 @@ static void addSimpleSelector(Checksum& checksum, const CSSSelector& selector)
         checksum.add(selector.tagQName().namespaceURI());
         return;
     case CSSSelector::Match::PseudoClass:
-        checksum.add(static_cast<uint64_t>(selector.pseudoClass()));
+        checksum.add(CSSSelector::selectorTextForPseudoClass(selector.pseudoClass()));
         break;
     case CSSSelector::Match::PseudoElement:
         checksum.add(static_cast<uint64_t>(selector.pseudoElement()));
@@ -302,9 +302,13 @@ static void addProperties(Checksum& checksum, const StyleProperties& properties)
         auto reference = properties.propertyAt(i);
         auto property = reference.toCSSProperty();
         auto& metadata = property.metadata();
-        checksum.add(static_cast<uint64_t>(reference.id()) | static_cast<uint64_t>(reference.isImportant()) << 16
-            | static_cast<uint64_t>(reference.isImplicit()) << 17 | static_cast<uint64_t>(metadata.m_isSetFromShorthand) << 18
-            | static_cast<uint64_t>(metadata.m_indexInShorthandsVector) << 20);
+        // Names, not CSSPropertyID values or shorthand indices: the build generates those, and each build system
+        // enables its own set of properties, so their numbers differ between Xcode and CMake builds.
+        checksum.add(nameLiteral(reference.id()));
+        checksum.add(static_cast<uint64_t>(reference.isImportant()) | static_cast<uint64_t>(reference.isImplicit()) << 1
+            | static_cast<uint64_t>(metadata.m_isSetFromShorthand) << 2);
+        if (metadata.m_isSetFromShorthand)
+            checksum.add(nameLiteral(property.shorthandID()));
         auto* value = reference.value();
         checksum.add(!!value);
         if (!value)

@@ -142,7 +142,7 @@ public:
     static bool pseudoClassMayHaveArgument(PseudoClass);
     static bool pseudoElementMayHaveArgument(PseudoElement);
 
-    static const ASCIILiteral selectorTextForPseudoClass(PseudoClass);
+    WEBCORE_EXPORT static const ASCIILiteral selectorTextForPseudoClass(PseudoClass);
     static const ASCIILiteral nameForUserAgentPartLegacyAlias(StringView);
 
     // Selectors are kept in an array by CSSSelectorList. Compounds are stored right-to-left

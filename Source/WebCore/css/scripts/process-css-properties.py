@@ -4443,7 +4443,7 @@ class GenerateCSSPropertyNames:
             bool isExposed(CSSPropertyID, const CSSPropertySettings&);
 
             CSSPropertyID findCSSProperty(const char* characters, unsigned length);
-            ASCIILiteral nameLiteral(CSSPropertyID);
+            WEBCORE_EXPORT ASCIILiteral nameLiteral(CSSPropertyID);
             const AtomString& nameString(CSSPropertyID);
             String nameForIDL(CSSPropertyID);
 

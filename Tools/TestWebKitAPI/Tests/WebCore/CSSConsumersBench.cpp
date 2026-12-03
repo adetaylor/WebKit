@@ -5823,11 +5823,13 @@ static uint64_t checksumOfLonghands(const Vector<Block>& blocks, const CSSParser
             auto reference = properties->propertyAt(i);
             auto property = reference.toCSSProperty();
             auto& metadata = property.metadata();
-            checksum.add(static_cast<uint64_t>(reference.id()));
+            // Names, not generated CSSPropertyID values or shorthand indices, which differ between build systems.
+            checksum.add(nameLiteral(reference.id()));
             checksum.add(reference.isImportant());
             checksum.add(reference.isImplicit());
             checksum.add(metadata.m_isSetFromShorthand);
-            checksum.add(metadata.m_indexInShorthandsVector);
+            if (metadata.m_isSetFromShorthand)
+                checksum.add(nameLiteral(property.shorthandID()));
             auto* value = reference.value();
             checksum.add(!!value);
             if (value)
@@ -5941,7 +5943,7 @@ static uint64_t checksumOfTypedOMConversions(const Vector<TypedOMCase>& cases, s
         auto input = builder.toString();
         bytes += input.length();
         checksum.add(input);
-        checksum.add(static_cast<uint64_t>(entry.property));
+        checksum.add(nameLiteral(entry.property));
         auto value = entry.value->toCSSValueWithProperty(entry.property);
         checksum.add(!!value);
         if (!value)
