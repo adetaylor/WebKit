@@ -501,6 +501,14 @@ def constant_accessor(declaration, pointee, swift_type=None):
 
 # swift_name is the class's Swift name when the SDK renames it (`class AVFoundation AVCaptureDeviceFormat as
 # AVCaptureDevice.Format`).
+#
+# The generated cast asks -isKindOfClass: once. It views the object as an NSObject with unsafeDowncast, which every
+# Objective-C object answers -isKindOfClass: as, and not with `as? NSObject`, which is a class check of its own and
+# would make two. The class itself is not the target of a cast: unsafeDowncast to it checks `is <class>` in a debug
+# build, which references the class's metadata and links it, and soft linking exists to avoid that, so the result is
+# an unsafeBitCast once the check has passed. The result is bitcast from `instance`, the NSObject the check bound
+# (`case let instance =`), and not from `object`: Swift rejects an unsafeBitCast from AnyObject to a class ("can be
+# replaced with unsafeDowncast"), a warning that is an error in WebKit's build.
 def class_accessor(declaration, module, swift_name=None):
     name = declaration.name
     qualified = f'{module}.{swift_name or name}'
@@ -515,7 +523,7 @@ def class_accessor(declaration, module, swift_name=None):
             '    }()',
             '',
             f'    static func cast(_ object: AnyObject?, to _: {qualified}.Type?) -> {qualified}? {{',
-            f'        guard let classObject = {name}, let object = object as? NSObject, object.isKind(of: classObject) else {{',
+            f'        guard let classObject = {name}, let object, case let instance = unsafe unsafeDowncast(object, to: NSObject.self), instance.isKind(of: classObject) else {{',
         ]
     else:
         lines += [
@@ -527,12 +535,12 @@ def class_accessor(declaration, module, swift_name=None):
             '    }()',
             '',
             f'    static func cast(_ object: AnyObject?, to _: {qualified}.Type) -> {qualified}? {{',
-            f'        guard let object = object as? NSObject, object.isKind(of: {name}) else {{',
+            f'        guard let object, case let instance = unsafe unsafeDowncast(object, to: NSObject.self), instance.isKind(of: {name}) else {{',
         ]
     lines += [
         '            return nil',
         '        }',
-        f'        return unsafe unsafeBitCast(object as AnyObject, to: {qualified}.self)',
+        f'        return unsafe unsafeBitCast(instance as AnyObject, to: {qualified}.self)',
         '    }',
         '}',
     ]
