@@ -5380,7 +5380,11 @@ if (APPLE)
 
     # Use target_link_options with LINKER: so CMake translates these for
     # whichever linker driver is used (clang or swiftc).
+    # -sub_library names a dylib on the link line. ld64.lld matches it against
+    # the file a dylib was first loaded from, and a framework's re-export loads
+    # libobjc as libobjc.A.dylib, so load libobjc first, ahead of the frameworks.
     target_link_options(WebCore PRIVATE
+        "LINKER:-lobjc"
         "LINKER:-sub_library,libobjc"
         "LINKER:-umbrella,WebKit"
         "LINKER:-weak-lxslt"
