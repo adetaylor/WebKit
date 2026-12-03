@@ -65,6 +65,9 @@ private:
     void close();
     // Swift does not import HashMap's add, a template.
     void addHandle(FileSystemStorageHandle&);
+    // Swift infers m_handles' HashMap unsafe in some builds and safe in others, so it reaches the map only through these.
+    FileSystemStorageHandle* handle(WebCore::FileSystemHandleIdentifier) const;
+    RefPtr<FileSystemStorageHandle> removeHandle(WebCore::FileSystemHandleIdentifier);
     // Swift cannot name WebFileSystemStorageConnection's message classes, which have no CxxSenders.
     static void sendInvalidateAccessHandle(IPC::Connection::UniqueID, WebCore::FileSystemSyncAccessHandleIdentifier);
     static void sendInvalidateWritable(IPC::Connection::UniqueID, WebCore::FileSystemWritableFileStreamIdentifier);

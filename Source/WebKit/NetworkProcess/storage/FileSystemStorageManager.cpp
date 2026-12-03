@@ -70,6 +70,16 @@ void FileSystemStorageManager::addHandle(FileSystemStorageHandle& handle)
     m_handles.add(handle.identifier(), Ref { handle });
 }
 
+FileSystemStorageHandle* FileSystemStorageManager::handle(WebCore::FileSystemHandleIdentifier identifier) const
+{
+    return m_handles.get(identifier);
+}
+
+RefPtr<FileSystemStorageHandle> FileSystemStorageManager::removeHandle(WebCore::FileSystemHandleIdentifier identifier)
+{
+    return m_handles.take(identifier);
+}
+
 void FileSystemStorageManager::sendInvalidateAccessHandle(IPC::Connection::UniqueID connection, WebCore::FileSystemSyncAccessHandleIdentifier identifier)
 {
     IPC::Connection::send(connection, Messages::WebFileSystemStorageConnection::InvalidateAccessHandle(identifier), 0);
