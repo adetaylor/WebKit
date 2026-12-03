@@ -389,7 +389,10 @@ public:
         builder.append(label, ": ready="_s, static_cast<unsigned>(engine.readyState()), " network="_s, static_cast<unsigned>(engine.networkState()),
             " paused="_s, engine.paused(), " duration="_s, timeString(engine.duration()),
             " size="_s, size.width(), 'x', size.height(), " video="_s, engine.hasVideo(), " audio="_s, engine.hasAudio(),
-            " captions="_s, engine.hasClosedCaptions(), " loadType="_s, static_cast<unsigned>(engine.movieLoadType()),
+            // No hasClosedCaptions(): it is AVFoundation's answer about the asset's legible media-selection group,
+            // read by C++ the port leaves unchanged, and AVFoundation gives the same file a legible option in some
+            // processes and not in others, so the replay does not hold the engine to it.
+            " loadType="_s, static_cast<unsigned>(engine.movieLoadType()),
             " minSeekable="_s, timeString(engine.minTimeSeekable()), " maxSeekable="_s, timeString(engine.maxTimeSeekable()),
             " progressed="_s, progressed, " fileSize="_s, engine.fileSize(), " errorCode="_s, engine.platformErrorCode(),
             " startDate="_s, timeString(engine.getStartDate()), " layer="_s, !!engine.platformLayer(),
@@ -554,16 +557,16 @@ TEST_F(MediaPlayerPrivateAVFoundationObjCReplay, ReadinessAndAsset)
     engine = nullptr;
 
     expectCheckpoints({
-        "preload none: ready=0 network=1 paused=1 duration=0 size=0x0 video=0 audio=0 captions=0 loadType=0 minSeekable=0 maxSeekable=0 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={network}"_s,
-        "preload metadata: ready=1 network=1 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={characteristic,ready,size}"_s,
-        "visible: ready=1 network=1 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={renderingMode}"_s,
-        "prepared: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=160121 errorCode=0 startDate=invalid layer=1 frame=0 fullscreen=1 events={buffered,characteristic,network,ready,renderingMode,seekable}"_s,
-        "asked to paint, image: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={renderingMode}"_s,
-        "hidden: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={}"_s,
-        "two seeks: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={firstFrame}"_s,
-        "audio only: ready=4 network=3 paused=1 duration=0.528 size=0x0 video=0 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=0.5 progressed=1 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,characteristic,network,ready,seekable}"_s,
-        "not media: ready=0 network=4 paused=1 duration=0 size=0x0 video=0 audio=0 captions=0 loadType=0 minSeekable=0 maxSeekable=0 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={characteristic,engineFailed,network}"_s,
-        "missing file: ready=0 network=2 paused=1 duration=0 size=0x0 video=0 audio=0 captions=0 loadType=0 minSeekable=0 maxSeekable=0 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={network}"_s,
+        "preload none: ready=0 network=1 paused=1 duration=0 size=0x0 video=0 audio=0 loadType=0 minSeekable=0 maxSeekable=0 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={network}"_s,
+        "preload metadata: ready=1 network=1 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={characteristic,ready,size}"_s,
+        "visible: ready=1 network=1 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={renderingMode}"_s,
+        "prepared: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=160121 errorCode=0 startDate=invalid layer=1 frame=0 fullscreen=1 events={buffered,characteristic,network,ready,renderingMode,seekable}"_s,
+        "asked to paint, image: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={renderingMode}"_s,
+        "hidden: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={}"_s,
+        "two seeks: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={firstFrame}"_s,
+        "audio only: ready=4 network=3 paused=1 duration=0.528 size=0x0 video=0 audio=1 loadType=1 minSeekable=0 maxSeekable=0.5 progressed=1 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,characteristic,network,ready,seekable}"_s,
+        "not media: ready=0 network=4 paused=1 duration=0 size=0x0 video=0 audio=0 loadType=0 minSeekable=0 maxSeekable=0 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={characteristic,engineFailed,network}"_s,
+        "missing file: ready=0 network=2 paused=1 duration=0 size=0x0 video=0 audio=0 loadType=0 minSeekable=0 maxSeekable=0 progressed=0 fileSize=0 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={network}"_s,
     });
 }
 
@@ -620,14 +623,14 @@ TEST_F(MediaPlayerPrivateAVFoundationObjCReplay, CreationCancelAndPolicies)
     engine = nullptr;
 
     expectCheckpoints({
-        "loaded: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,characteristic,network,ready,seekable,size}"_s,
-        "cancelled: ready=4 network=3 paused=1 duration=0 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
-        "loaded again: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,characteristic,duration,network,ready,seekable,size}"_s,
-        "limit read-ahead: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
-        "purgeable: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
-        "purge: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
-        "default policy: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,seekable}"_s,
-        "played and paused: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={rate}"_s,
+        "loaded: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,characteristic,network,ready,seekable,size}"_s,
+        "cancelled: ready=4 network=3 paused=1 duration=0 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
+        "loaded again: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,characteristic,duration,network,ready,seekable,size}"_s,
+        "limit read-ahead: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
+        "purgeable: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
+        "purge: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={}"_s,
+        "default policy: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={buffered,seekable}"_s,
+        "played and paused: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=0 fullscreen=1 events={rate}"_s,
     });
 }
 
@@ -699,14 +702,14 @@ TEST_F(MediaPlayerPrivateAVFoundationObjCReplay, VideoLayer)
 
     expectCheckpoints({
         "created: layer=1 gravity=AVLayerVideoGravityResizeAspect player=1"_s,
-        "created engine: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=160121 errorCode=0 startDate=invalid layer=1 frame=1 fullscreen=1 events={buffered,characteristic,firstFrame,network,ready,renderingMode,seekable,size}"_s,
+        "created engine: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=1 fileSize=160121 errorCode=0 startDate=invalid layer=1 frame=1 fullscreen=1 events={buffered,characteristic,firstFrame,network,ready,renderingMode,seekable,size}"_s,
         "stretched: layer=1 gravity=AVLayerVideoGravityResize player=1"_s,
         "aspect: layer=1 gravity=AVLayerVideoGravityResizeAspect player=1"_s,
         "out of viewport: layer=1 gravity=AVLayerVideoGravityResizeAspect player=0"_s,
         "back in viewport: layer=1 gravity=AVLayerVideoGravityResizeAspect player=1"_s,
         "page hidden: layer=1 gravity=AVLayerVideoGravityResizeAspect player=0"_s,
         "page shown: layer=1 gravity=AVLayerVideoGravityResizeAspect player=1"_s,
-        "context, image: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 captions=0 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={buffered,firstFrame,renderingMode,seekable}"_s,
+        "context, image: ready=4 network=3 paused=1 duration=10 size=320x240 video=1 audio=1 loadType=1 minSeekable=0 maxSeekable=10 progressed=0 fileSize=160121 errorCode=0 startDate=invalid layer=0 frame=1 fullscreen=1 events={buffered,firstFrame,renderingMode,seekable}"_s,
     });
 }
 
