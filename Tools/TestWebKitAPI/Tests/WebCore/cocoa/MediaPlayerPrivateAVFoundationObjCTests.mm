@@ -436,10 +436,20 @@ TEST_F(MediaPlayerPrivateAVFoundationObjCReplay, StateTimeSeekAndRate)
     mediaPlayer->setRate(2);
     checkpoint("rate 2 while paused"_s);
 
+    // While playing, currentTime() extrapolates from the wall clock, so it passes 2 at once; the position a pause keeps
+    // is the item's own time, which advances only once AVFoundation has really started playing. Pause only after the
+    // item has reported a time past 2, so the paused position does not depend on how long the machine took to get there.
+    MediaTime itemTime = MediaTime::invalidTime();
+    mediaPlayer->setCurrentTimeDidChangeCallback([&](const MediaTime& time) {
+        itemTime = time;
+    });
+
     mediaPlayer->play();
     Util::waitFor([&] { return mediaPlayer->effectiveRate() == 2; });
     checkpoint("playing"_s, MediaTime(2, 1));
 
+    EXPECT_TRUE(Util::waitFor([&] { return itemTime.isValid() && itemTime > MediaTime(2, 1); }));
+    mediaPlayer->setCurrentTimeDidChangeCallback(nullptr);
     mediaPlayer->pause();
     Util::waitFor([&] { return !mediaPlayer->effectiveRate(); });
     checkpoint("paused"_s, MediaTime(2, 1));
@@ -462,7 +472,7 @@ TEST_F(MediaPlayerPrivateAVFoundationObjCReplay, StateTimeSeekAndRate)
         "exact seek: ready=4 network=3 paused=1 rate=1 effectiveRate=0 time=2 duration=10 size=320x240 video=1 audio=1 buffered=[0-10] seekable=[0-10] events={}"_s,
         "rate 2 while paused: ready=4 network=3 paused=1 rate=2 effectiveRate=0 time=2 duration=10 size=320x240 video=1 audio=1 buffered=[0-10] seekable=[0-10] events={}"_s,
         "playing: ready=4 network=3 paused=0 rate=2 effectiveRate=2 time>2=1 duration=10 size=320x240 video=1 audio=1 buffered=[0-10] seekable=[0-10] events={buffered,rate,seekable}"_s,
-        "paused: ready=4 network=3 paused=1 rate=2 effectiveRate=0 time>2=0 duration=10 size=320x240 video=1 audio=1 buffered=[0-10] seekable=[0-10] events={rate}"_s,
+        "paused: ready=4 network=3 paused=1 rate=2 effectiveRate=0 time>2=1 duration=10 size=320x240 video=1 audio=1 buffered=[0-10] seekable=[0-10] events={rate}"_s,
         "tolerant seek: ready=4 network=3 paused=1 rate=1 effectiveRate=0 time=5 duration=10 size=320x240 video=1 audio=1 buffered=[0-10] seekable=[0-10] events={}"_s,
         "played to the end: ready=4 network=3 paused=1 rate=1 effectiveRate=0 time=10 duration=10 size=320x240 video=1 audio=1 buffered=[0-10] seekable=[0-10] events={buffered,rate,seekable,time}"_s,
     });
