@@ -475,8 +475,8 @@ public:
     ALWAYS_INLINE JSParseNode createEmptyVarExpression(const JSTokenLocation& location, JSParseIdentifier identifier) { auto& s = state(); return s.add(s.builder().createEmptyVarExpression(location, s.identifier(identifier))); }
     ALWAYS_INLINE JSParseNode createEmptyLetExpression(const JSTokenLocation& location, JSParseIdentifier identifier) { auto& s = state(); return s.add(s.builder().createEmptyLetExpression(location, s.identifier(identifier))); }
     ALWAYS_INLINE JSParseNode createReturnStatement(const JSTokenLocation& location, JSParseNode expression, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createReturnStatement(location, s.template nodeOrNull<ExpressionNode>(expression), start, end)); }
-    ALWAYS_INLINE JSParseNode createBreakStatement(const JSTokenLocation& location, JSParseIdentifier ident, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createBreakStatement(location, s.identifier(ident), start, end)); }
-    ALWAYS_INLINE JSParseNode createContinueStatement(const JSTokenLocation& location, JSParseIdentifier ident, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createContinueStatement(location, s.identifier(ident), start, end)); }
+    ALWAYS_INLINE JSParseNode createBreakStatement(const JSTokenLocation& location, JSParseIdentifier ident, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createBreakStatement(location, s.identifierOrNull(ident), start, end)); }
+    ALWAYS_INLINE JSParseNode createContinueStatement(const JSTokenLocation& location, JSParseIdentifier ident, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createContinueStatement(location, s.identifierOrNull(ident), start, end)); }
     ALWAYS_INLINE JSParseNode createTryStatement(const JSTokenLocation& location, JSParseNode tryBlock, JSParseNode catchPattern, JSParseNode catchBlock, JSParseNode finallyBlock, JSParseEnvironment catchEnvironment) { auto& s = state(); RELEASE_ASSERT(catchBlock.index || finallyBlock.index); return s.add(s.builder().createTryStatement(location, s.template node<StatementNode>(tryBlock), s.template nodeOrNull<DestructuringPatternNode>(catchPattern), s.template nodeOrNull<StatementNode>(catchBlock), s.template nodeOrNull<StatementNode>(finallyBlock), s.takeEnvironment(catchEnvironment))); }
     ALWAYS_INLINE JSParseNode createSwitchStatement(const JSTokenLocation& location, JSParseNode expr, JSParseNode firstClauses, JSParseNode defaultClause, JSParseNode secondClauses, JSParseEnvironment lexicalVariables, JSParseFunctionStack functionStack) { auto& s = state(); return s.add(s.builder().createSwitchStatement(location, s.template node<ExpressionNode>(expr), s.template nodeOrNull<ClauseListNode>(firstClauses), s.template nodeOrNull<CaseClauseNode>(defaultClause), s.template nodeOrNull<ClauseListNode>(secondClauses), s.takeEnvironment(lexicalVariables), s.takeFunctionStack(functionStack))); }
     ALWAYS_INLINE JSParseNode createWhileStatement(const JSTokenLocation& location, JSParseNode expr, JSParseNode statement) { auto& s = state(); return s.add(s.builder().createWhileStatement(location, s.template node<ExpressionNode>(expr), s.template node<StatementNode>(statement))); }
@@ -693,12 +693,14 @@ public:
         return { static_cast<uint32_t>(m_identifiers.size() - 1) };
     }
     JSParseIdentifier addIdentifierOrNull(UniquedStringImpl* identifier) { return identifier ? addIdentifier(identifier) : JSParseIdentifier { }; }
-    // The name of a handle that is not the null handle; the well-known nullIdentifier's handle holds a null pointer, as the
-    // parser's "no name" is a null UniquedStringImpl*.
+    // The name of a handle that has one. The null handle and the well-known nullIdentifier's handle hold a null pointer, as
+    // the parser's "no name" is a null UniquedStringImpl*; a forwarder whose upstream argument may be that null name
+    // (break/continue labels, class and function names) reads it with identifierOrNull.
     UniquedStringImpl* identifier(JSParseIdentifier handle)
     {
-        RELEASE_ASSERT(handle.index);
-        return m_identifiers[handle.index];
+        auto* identifier = m_identifiers[handle.index];
+        RELEASE_ASSERT(identifier);
+        return identifier;
     }
     UniquedStringImpl* identifierOrNull(JSParseIdentifier handle) { return m_identifiers[handle.index]; }
     uintptr_t wellKnownKey(JSParseWellKnownName name) { return m_wellKnownKeys[static_cast<size_t>(name)]; }
@@ -792,7 +794,7 @@ public:
     ParserClassInfo<ASTBuilder> classInfo(const JSParseClassInfo& info)
     {
         RELEASE_ASSERT(info.startOffset <= info.endOffset && info.endOffset <= m_sourceEndOffset);
-        return { identifier(info.className), info.startOffset, info.endOffset };
+        return { identifierOrNull(info.className), info.startOffset, info.endOffset };
     }
     // Whether the property list holds a class element (createPropertyList records it): an object literal's list holds none.
     bool isClassElementList(JSParseNode list) { return m_classElementLists.contains(list.index); }

@@ -762,7 +762,10 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
 
         pendingSamplesCountValue.wrappingAdd(1, ordering: .sequentiallyConsistent)
         let sampleFlushId = flushId
-        // CMSampleBuffer is not Sendable; DecodedSample is how the sample crosses to the queue.
+        // CMSampleBuffer is not Sendable; DecodedSample (@unchecked Sendable) is how the sample crosses to the queue. The
+        // hand-over is safe for the reason the C++ dispatch of a retained CMSampleBufferRef is: a CMSampleBuffer is a CF
+        // object with a thread-safe retain count, this function does not read or change the sample after the dispatch,
+        // and the queue only reads it (sampleBufferWithCoreVideoPixelFormat makes a new buffer rather than mutating it).
         let enqueuedSample = DecodedSample(sampleBuffer: sampleBuffer, presentationTime: RendererTime(time: info.presentationTime))
         queue.async { [weak self] in
             guard let self else {

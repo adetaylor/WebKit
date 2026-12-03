@@ -486,6 +486,25 @@ private final class DisplayCaptureProcessActivity {
     }
 }
 
+#if HAVE_SCREEN_CAPTURE_KIT
+// parseInteger<uint32_t>(String) as DisplayCaptureSourceCocoa.cpp reads a display capture device's ID: ASCII spaces around
+// the number and one leading "+" allowed, nothing else; nil when it is not a number or does not fit.
+private func displayCaptureDeviceNumber(_ deviceID: Swift.String) -> UInt32? {
+    let isSpace = { (byte: UInt8) in byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0C || byte == 0x0D }
+    var bytes = Substring(deviceID).utf8.drop(while: isSpace)
+    while let last = bytes.last, isSpace(last) {
+        bytes = bytes.dropLast()
+    }
+    if bytes.first == UInt8(ascii: "+") {
+        bytes = bytes.dropFirst()
+    }
+    guard !bytes.isEmpty, bytes.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }) else {
+        return nil
+    }
+    return UInt32(Substring(bytes))
+}
+#endif
+
 // A display capture that a Swift capture source of the GPU process owns: what DisplayCaptureSourceCocoa does.
 @MainActor
 final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwner {
@@ -498,9 +517,13 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
 
 #if HAVE_SCREEN_CAPTURE_KIT
     // A capture of the display, window or browser tab that the prompt picked with this ID, or nothing if it picked
-    // none that matches.
+    // none that matches. The ID is read as a number, as the C++ factory reads it, so "0123" picks what the prompt picked
+    // for 123.
     static func create(surface: WebCore.DisplayCaptureSurface, deviceID: Swift.String) -> DisplayCaptureBackend? {
-        guard let selection = ScreenCaptureKitSharingSessionManager.shared.takeContentSelection(deviceID: deviceID, surface: surface) else {
+        guard let numericID = displayCaptureDeviceNumber(deviceID) else {
+            return nil
+        }
+        guard let selection = ScreenCaptureKitSharingSessionManager.shared.takeContentSelection(deviceID: Swift.String(numericID), surface: surface) else {
             return nil
         }
         return DisplayCaptureBackend(identifier: makeDisplayCaptureSource { identifier in

@@ -1869,7 +1869,9 @@ macro(WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER _target _module_n
     # module.modulemap, and Swift's embedded clang already loads the one from
     # /opt/swift/usr/lib/swift/clang/include. Forwarding both makes every
     # _Builtin_* / opencl_c module get defined twice and aborts -emit-module.
-    if (NOT APPLE AND NOT WIN32)
+    # Skip this when cross-compiling. The target sysroot already provides these
+    # headers, and the list can contain host paths such as /usr/include.
+    if (NOT APPLE AND NOT WIN32 AND NOT CMAKE_CROSSCOMPILING)
         foreach (_dir IN LISTS CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
             if (_dir MATCHES "^/usr/lib/gcc/")
                 continue ()
