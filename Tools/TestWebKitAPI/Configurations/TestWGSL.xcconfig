@@ -25,17 +25,25 @@
 
 PRODUCT_NAME = TestWGSL;
 
-// Without ENABLE_WEBGPU_SWIFT there is no WGSL compiler, so TestWGSL then has no WGSL tests.
+// Without ENABLE_WEBGPU_SWIFT there is no WGSL compiler and no Swift WebGPU, so TestWGSL then has no WGSL or WebGPU
+// tests.
 EXCLUDED_SOURCE_FILE_NAMES = $(inherited) $(TESTWGSL_EXCLUDED_SOURCE_FILE_NAMES_$(ENABLE_WEBGPU_SWIFT));
-TESTWGSL_EXCLUDED_SOURCE_FILE_NAMES_ = */Tests/WGSL/*.swift;
+TESTWGSL_EXCLUDED_SOURCE_FILE_NAMES_ = */Tests/WGSL/*.swift */Tests/WebGPU/*.swift;
 TESTWGSL_EXCLUDED_SOURCE_FILE_NAMES_ENABLE_WEBGPU_SWIFT = ;
+
+// The WebGPU tests call WebGPU.framework's Swift module, WebGPUSwift, which WebGPU's build writes here before copying it
+// into the framework (as WebKit.xcconfig finds it). The framework's Modules directory can't be a Swift include path,
+// since clang would read the framework's module maps from there too.
+SWIFT_INCLUDE_PATHS = $(inherited) $(TESTWGSL_WEBGPU_SWIFT_INCLUDE_PATHS_$(ENABLE_WEBGPU_SWIFT));
+TESTWGSL_WEBGPU_SWIFT_INCLUDE_PATHS_ENABLE_WEBGPU_SWIFT = $(OBJROOT)/WebGPU.build/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/WebGPU.build/Objects-normal/$(CURRENT_ARCH) $(SRCROOT)/../../Source/WebGPU/WebGPU/SwiftUnderlyingModule;
+TESTWGSL_WEBGPU_LDFLAGS_ENABLE_WEBGPU_SWIFT = -framework WebGPU;
 
 GCC_ENABLE_OBJC_EXCEPTIONS = YES;
 
 WK_UIKITMACHELPER_LDFLAGS = $(WK_UIKITMACHELPER_LDFLAGS_$(WK_PLATFORM_NAME));
 WK_UIKITMACHELPER_LDFLAGS_maccatalyst = -framework UIKitMacHelper;
 
-OTHER_LDFLAGS = $(inherited) -framework Testing -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libwgsl.a $(WK_UIKITMACHELPER_LDFLAGS) $(OTHER_LDFLAGS_PLATFORM_$(WK_COCOA_TOUCH));
+OTHER_LDFLAGS = $(inherited) -framework Testing -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libwgsl.a $(TESTWGSL_WEBGPU_LDFLAGS_$(ENABLE_WEBGPU_SWIFT)) $(WK_UIKITMACHELPER_LDFLAGS) $(OTHER_LDFLAGS_PLATFORM_$(WK_COCOA_TOUCH));
 OTHER_LDFLAGS_PLATFORM_ = -framework Cocoa -framework Carbon;
 OTHER_LDFLAGS_PLATFORM_cocoatouch = -framework CoreGraphics;
 

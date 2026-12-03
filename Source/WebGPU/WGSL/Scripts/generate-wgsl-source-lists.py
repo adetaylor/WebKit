@@ -33,7 +33,9 @@ WGSL target of Source/WebGPU/WebGPU.xcodeproj (the TypeDeclarations.swift that t
 every .swift file). The tests are every *.swift file directly in Tools/TestWebKitAPI/Tests/WGSL/; they
 become the TestWGSL_SWIFT_SOURCES block of Tools/TestWebKitAPI/PlatformCocoa.cmake and, with the
 goldens/*.golden files TestWGSL copies, the membership exceptions of the TestWGSL target in
-Tools/TestWebKitAPI/TestWebKitAPI.xcodeproj.
+Tools/TestWebKitAPI/TestWebKitAPI.xcodeproj. TestWGSL also builds the tests of the Swift WebGPU, every *.swift file
+directly in Tools/TestWebKitAPI/Tests/WebGPU/, which share its exceptions of the Tests folder; PlatformCocoa.cmake lists
+them by hand, beside the generated block.
 
 Usage: generate-wgsl-source-lists.py [--check] [--wgsl-dir DIR]
   --check         change nothing; exit 1 if either build system disagrees with the files on disk.
@@ -52,6 +54,7 @@ SCRIPT_WGSL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CMAKE_LISTS = os.path.join(SCRIPT_WGSL_DIR, 'CMakeLists.txt')
 PROJECT = os.path.join(os.path.dirname(SCRIPT_WGSL_DIR), 'WebGPU.xcodeproj', 'project.pbxproj')
 TESTS_RELATIVE_DIR = os.path.join('Tools', 'TestWebKitAPI', 'Tests', 'WGSL')
+WEBGPU_TESTS_RELATIVE_DIR = os.path.join('Tools', 'TestWebKitAPI', 'Tests', 'WebGPU')
 TESTS_CMAKE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_WGSL_DIR))), 'Tools', 'TestWebKitAPI', 'PlatformCocoa.cmake')
 TESTS_PROJECT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_WGSL_DIR))), 'Tools', 'TestWebKitAPI', 'TestWebKitAPI.xcodeproj', 'project.pbxproj')
 WGSL_DIR = SCRIPT_WGSL_DIR
@@ -75,8 +78,8 @@ GENERATOR_PHASE = 'Generate TypeDeclarations.swift'
 STUB = 'WGSLStub.c'
 GENERATOR_MODE = '--swift'
 # TestWebKitAPI.xcodeproj's Tests folder is a synchronized group: TestWGSL builds the files the first exception
-# set lists, and its "Copy WGSL Goldens" phase copies those of the second.
-TESTS_PROJECT_SOURCES = ('07C913DF2F820CCA003A09D8', 'WGSL/')
+# set lists, the WGSL/ and WebGPU/ tests, and its "Copy WGSL Goldens" phase copies those of the second.
+TESTS_PROJECT_SOURCES = ('07C913DF2F820CCA003A09D8', '')
 TESTS_PROJECT_GOLDENS = ('E50591ADD7103C24A0B643EF', 'WGSL/goldens/')
 
 
@@ -403,7 +406,9 @@ def main():
     goldens = golden_files(os.path.join(source_root, TESTS_RELATIVE_DIR))
     with open(TESTS_PROJECT) as file:
         tests_project_text = file.read()
-    tests_project_sets = ((TESTS_PROJECT_SOURCES, tests), (TESTS_PROJECT_GOLDENS, goldens))
+    webgpu_tests = test_sources(os.path.join(source_root, WEBGPU_TESTS_RELATIVE_DIR))
+    test_files = ['WGSL/' + name for name in tests] + ['WebGPU/' + name for name in webgpu_tests]
+    tests_project_sets = ((TESTS_PROJECT_SOURCES, test_files), (TESTS_PROJECT_GOLDENS, goldens))
 
     if arguments.check:
         problems = []

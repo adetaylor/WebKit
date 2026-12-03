@@ -243,6 +243,7 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/cocoa/TestUTIRegistry.cpp
     Tests/WebCore/cocoa/TestUTIUtilities.cpp
     Tests/WebCore/cocoa/VideoFrameLibWebRTCTests.mm
+    Tests/WebCore/cocoa/VideoMediaSampleRendererTests.mm
     Tests/WebCore/cocoa/VP9UtilitiesCocoaTests.mm
     Tests/WebCore/cocoa/WebCoreDecompressionSessionTests.mm
     Tests/WebCore/cocoa/WebCoreNSURLSession.mm
@@ -740,6 +741,14 @@ if (ENABLE_WEBGPU)
             ${TESTWEBKITAPI_DIR}/Tests/WGSL/WorkaroundGoldenTests.swift
         )
         # END TestWGSL_SWIFT_SOURCES
+        # The tests of the Swift WebGPU, which import WebGPU.framework's Swift module, WebGPUSwift.
+        list(APPEND TestWGSL_SOURCES
+            ${TESTWEBKITAPI_DIR}/Tests/WebGPU/DeviceLostTests.swift
+            ${TESTWEBKITAPI_DIR}/Tests/WebGPU/InstanceDestroyTests.swift
+            ${TESTWEBKITAPI_DIR}/Tests/WebGPU/WebGPUTestInstance.swift
+        )
+        list(APPEND TestWGSL_FRAMEWORKS WebGPU)
+        webkit_target_add_swift_options(TestWGSL -I${WebGPU_SWIFT_MODULES_DIR})
         # Whole archive: without it the linker drops archive members that hold only types and conformances. One
         # listing, since ld64.lld loads an archive named both by -force_load and on the link line twice.
         list(APPEND TestWGSL_LIBRARIES
