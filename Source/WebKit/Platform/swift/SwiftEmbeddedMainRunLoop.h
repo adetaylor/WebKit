@@ -41,10 +41,6 @@ struct SwiftEmbeddedSerialExecutorRef {
 // or actor job is created; calls after the first do nothing.
 void installSwiftEmbeddedMainRunLoopHooks();
 
-// The Swift runtime's main executor, for the MainActor that WebKit's Swift defines in Embedded Swift
-// (Concurrency+Extras.swift).
-SwiftEmbeddedSerialExecutorRef swiftEmbeddedMainExecutor();
-
 } // namespace WebKit
 
 #endif // USE(SWIFT_EMBEDDED)

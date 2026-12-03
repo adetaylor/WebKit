@@ -81,13 +81,6 @@ void installSwiftEmbeddedMainRunLoopHooks()
     });
 }
 
-SwiftEmbeddedSerialExecutorRef swiftEmbeddedMainExecutor()
-{
-    // Main-actor isolation holds only once the runtime's jobs run on the main run loop.
-    ASSERT(swift_task_enqueueMainExecutor_hook == enqueueSwiftEmbeddedJobOnMainRunLoop);
-    return swift_task_getMainExecutor();
-}
-
 } // namespace WebKit
 
 #endif // USE(SWIFT_EMBEDDED)

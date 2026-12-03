@@ -5195,6 +5195,10 @@ else ()
         "        requires cplusplus\n"
         "        export *\n"
         "    }\n")
+    if (USE_SWIFT_EMBEDDED)
+        # The main executor of MainActorEmbedded.swift.
+        list(APPEND _webcore_swift_core_submodules platform/SwiftEmbeddedMainExecutor.h)
+    endif ()
     list(REMOVE_DUPLICATES _webcore_swift_core_submodules)
     # Every submodule, imported by WebCorePrivateSubmoduleImports.h below.
     string(REGEX MATCHALL "\n    (explicit )?module [A-Za-z0-9_]+ {" _webcore_swift_submodule_decls "\n${_webcore_swift_modules}")
@@ -5293,6 +5297,9 @@ endif ()
 
 list(TRANSFORM WebCore_RENDER_LAYER_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
 target_sources(WebCore PRIVATE ${WebCore_RENDER_LAYER_SWIFT_SOURCES})
+if (USE_SWIFT_EMBEDDED)
+    target_sources(WebCore PRIVATE ${WEBCORE_DIR}/platform/MainActorEmbedded.swift)
+endif ()
 
 list(TRANSFORM WebCore_SERVICE_WORKER_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
 target_sources(WebCore PRIVATE ${WebCore_SERVICE_WORKER_SWIFT_SOURCES})
