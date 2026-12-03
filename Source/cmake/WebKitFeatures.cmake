@@ -559,6 +559,11 @@ macro(WEBKIT_OPTION_END)
     _WEBKIT_OPTION_ENFORCE_ALL_DEPENDS()
     _WEBKIT_OPTION_ENFORCE_ALL_CONFLICTS()
 
+    # GraphicsContextGLANGLEWebGPU uses the WebGPU C API, which the Swift WebGPU implementation replaced on this line.
+    if (ENABLE_WEBGL_WEBGPU)
+        message(FATAL_ERROR "ENABLE_WEBGL_WEBGPU is unsupported on this line: WebGL on WebGPU needs a port to the Swift WebGPU implementation")
+    endif ()
+
     foreach (_name ${_WEBKIT_AVAILABLE_OPTIONS})
         if (${_name})
             list(APPEND FEATURE_DEFINES ${_name})

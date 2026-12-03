@@ -1117,6 +1117,12 @@
 #error "ENABLE(PHONE_NUMBER_POSSESSION) requires ENABLE(WEB_AUTHN)"
 #endif
 
+/* GraphicsContextGLANGLEWebGPU drives ANGLE through the WebGPU C API (WGPUInstance, retainCAPIHandle,
+   destroyContext()), which this line replaced with the Swift WebGPU implementation, so it does not compile here. */
+#if ENABLE(WEBGL_WEBGPU)
+#error "ENABLE(WEBGL_WEBGPU) is unsupported on this line: WebGL on WebGPU needs a port to the Swift WebGPU implementation"
+#endif
+
 #if ENABLE(WEBXR_AR) && !ENABLE(WEBXR)
 #error "ENABLE(WEBXR_AR) requires ENABLE(WEBXR)"
 #endif
