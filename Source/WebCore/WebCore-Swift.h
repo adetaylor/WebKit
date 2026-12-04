@@ -144,6 +144,7 @@
 #include "FloatRect.h"
 #include "GraphicsTypes.h"
 #include "ImageBuffer.h"
+#include "InbandTextTrackPrivate.h"
 #include "IntRect.h"
 #include "IntSize.h"
 #include "LightSourceParameters.h"
@@ -164,6 +165,9 @@
 #endif
 #include "SourceGraphicParameters.h"
 #include "SwiftIDBTypes.h"
+#if PLATFORM(COCOA) // In a directory only the Apple ports have.
+#include "VideoLayerManagerObjC.h"
+#endif
 
 #include "AV1CodecConfigurationRecord.h"
 #include "AnnexBUtilities.h"

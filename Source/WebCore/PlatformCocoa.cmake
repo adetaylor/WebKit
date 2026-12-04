@@ -1038,10 +1038,8 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     platform/mediarecorder/MediaRecorderPrivateAVFImpl.h
 
-    platform/mediastream/AudioTrackPrivateMediaStream.h
     platform/mediastream/RTCIceConnectionState.h
     platform/mediastream/RTCPeerConnectionHandlerClient.h
-    platform/mediastream/VideoTrackPrivateMediaStream.h
 
     platform/mock/mediasource/MockMediaSourcePrivate.h
     platform/mock/mediasource/MockSourceBufferPrivate.h
@@ -1311,6 +1309,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/CDMInstanceFairPlayStreamingHost.h
     platform/graphics/avfoundation/ISOFairPlayStreamingPsshBox.h
     platform/graphics/avfoundation/ImageDecoderFactoryAVF.h
+    platform/graphics/avfoundation/InbandMetadataTextTrackPrivateAVF.h
     platform/graphics/avfoundation/InbandTextTrackPrivateAVF.h
     platform/graphics/avfoundation/LegacyCDMPrivateAVFObjC.h
     platform/graphics/avfoundation/MediaPlaybackTargetCocoa.h
@@ -1332,6 +1331,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaStreamAVFObjC.h
     platform/graphics/avfoundation/objc/MediaSampleAVFObjC.h
     platform/graphics/avfoundation/objc/OutOfBandTextTrackPrivateAVF.h
+    platform/graphics/avfoundation/objc/QueuedVideoOutput.h
     platform/graphics/avfoundation/objc/VideoLayerManagerObjC.h
     platform/graphics/avfoundation/objc/VideoTrackPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/WebCoreAVFResourceLoader.h
@@ -1349,6 +1349,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/ca/cocoa/PlatformCAAnimationCocoa.h
     platform/graphics/ca/cocoa/PlatformCALayerCocoa.h
     platform/graphics/ca/cocoa/PlatformDynamicRangeLimitCocoa.h
+    platform/graphics/ca/cocoa/WebVideoContainerLayer.h
 
     platform/graphics/cg/CGContextStateSaver.h
     platform/graphics/cg/CGWindowUtilities.h

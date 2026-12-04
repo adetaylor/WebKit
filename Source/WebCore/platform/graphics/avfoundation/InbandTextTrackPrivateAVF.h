@@ -33,6 +33,7 @@
 #include <WebCore/InbandTextTrackPrivateClient.h>
 #include <wtf/AbstractRefCountedAndCanMakeWeakPtr.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 typedef const struct opaqueCMFormatDescription* CMFormatDescriptionRef;
@@ -44,7 +45,7 @@ class ArrayBuffer;
 
 namespace WebCore {
 
-class InbandTextTrackPrivateAVF : public InbandTextTrackPrivate {
+class SWIFT_PRIVATE_FILEID("WebCore/InbandTextTrackPrivateAVF.swift") InbandTextTrackPrivateAVF : public InbandTextTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED(InbandTextTrackPrivateAVF);
 public:
     virtual ~InbandTextTrackPrivateAVF();

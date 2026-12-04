@@ -26,14 +26,24 @@
 #pragma once
 
 #include <CoreMedia/CMTime.h>
+#include <optional>
 #include <wtf/EscapableByteSpan.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 
+#if ENABLE(VIDEO)
+#include "VideoPlaybackQualityMetrics.h"
+#endif
+
 namespace WebCore {
 
 class MediaPlayerPrivateAVFoundationObjC;
+
+#if ENABLE(VIDEO)
+// FIXME: Goes when Swift can spell a class template specialization (no radar: not yet filed).
+using OptionalVideoPlaybackQualityMetrics = std::optional<VideoPlaybackQualityMetrics>;
+#endif
 
 // What the Swift player core (MediaPlayerAVFoundationCore.swift) reaches of the C++ MediaPlayerPrivateAVFoundationObjC
 // that owns it: the media player's callbacks, the readiness state machine, the event loop, the pitch algorithm, the
@@ -92,8 +102,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { ThreadSafeRefCounted<MediaPlayerAVFoundationHost>::ref(); }
-    void deref() const { ThreadSafeRefCounted<MediaPlayerAVFoundationHost>::deref(); }
+    SWIFT_UNSAFE void ref() const { ThreadSafeRefCounted<MediaPlayerAVFoundationHost>::ref(); }
+    SWIFT_UNSAFE void deref() const { ThreadSafeRefCounted<MediaPlayerAVFoundationHost>::deref(); }
 #endif
 
 private:
