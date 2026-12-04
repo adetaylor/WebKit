@@ -53,7 +53,7 @@ private func makeRevalidationRequest(
         revalidationRequest.setCacheValidatorHeaders(from: entry.response())
     }
 
-    revalidationRequest.setPriority(info.priority)
+    revalidationRequest.setInternalPriority(info.priority)
     return revalidationRequest
 }
 
@@ -286,7 +286,7 @@ final class NetworkCacheSpeculativeLoadManager {
         _ resourceKey: borrowing WebKit.NetworkCache.Key,
         _ loadOptions: NetworkCacheLoadOptions
     ) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         assert(request.urlCopy().protocolIsInHTTPFamily())
 
         if !request.shouldRegisterLoad {

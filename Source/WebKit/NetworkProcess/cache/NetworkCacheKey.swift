@@ -67,7 +67,7 @@ private func addUTF8Bytes(_ sha1: inout WTF.SHA1, _ string: borrowing WTF.String
         return
     }
     if !string.containsOnlyASCII() {
-        let utf8 = string.utf8()
+        let utf8 = WTF.makeUTF8CString(string)
         // Typed, so that the Span overload is chosen over the unsafe std.span one.
         let characters: Span<UInt8> = WebKit.NetworkCache.utf8Bytes(utf8)
         sha1.addBytes(characters)

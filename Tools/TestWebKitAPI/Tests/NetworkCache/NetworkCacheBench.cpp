@@ -292,7 +292,7 @@ static uint64_t openCache(const String& directory)
 #if PLATFORM(MAC)
     writeSalt(FileSystem::pathByAppendingComponent(directory, "Development"_s));
 #endif
-    return NCTSCacheOpen(reinterpret_cast<const char*>(directory.utf8().span().data()), 1, sessionID);
+    return NCTSCacheOpen(reinterpret_cast<const char*>(makeUTF8CString(directory).span().data()), 1, sessionID);
 }
 
 static NCTSRequest requestFor(const std::string& url, int policy = 2)
@@ -900,7 +900,7 @@ TEST(NetworkCacheBench, BlobStore)
             uint8_t hash[20];
             unsigned shareCount = 0;
             for (unsigned again = 0; again < 2; ++again) {
-                auto length = NCTSBlobAddGet(reinterpret_cast<const char*>(blobDirectory.utf8().span().data()), salt, reinterpret_cast<const uint8_t*>(blobs[i].data()), blobs[i].size(), hash, out.data(), out.size(), &shareCount);
+                auto length = NCTSBlobAddGet(reinterpret_cast<const char*>(makeUTF8CString(blobDirectory).span().data()), salt, reinterpret_cast<const uint8_t*>(blobs[i].data()), blobs[i].size(), hash, out.data(), out.size(), &shareCount);
                 digest.add(static_cast<uint64_t>(length + 1) | static_cast<uint64_t>(shareCount) << 40);
                 digest.add(hash, 20);
                 if (length > 0)

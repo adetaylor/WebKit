@@ -72,13 +72,13 @@ final class NetworkCachePendingFrameLoad {
     }
 
     func registerSubresourceLoad(_ request: WebCore.ResourceRequest, _ subresourceKey: WebKit.NetworkCache.Key) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         subresourceLoads.append(NetworkCacheSubresourceLoad(request, subresourceKey))
         impulse()
     }
 
     func markLoadAsCompleted() {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         if didFinishLoad {
             return
         }

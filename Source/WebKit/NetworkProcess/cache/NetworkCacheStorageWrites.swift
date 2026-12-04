@@ -41,7 +41,7 @@ final class NetworkCacheWriteOperation {
     }
 
     deinit {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
     }
 }
 
@@ -88,7 +88,7 @@ extension NetworkCacheStorage {
     private static let initialWriteDelay = 1.0
 
     func dispatchPendingWriteOperations() {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         while !pendingWriteOperations.isEmpty {
             if activeWriteOperations.count >= Self.maximumActiveWriteOperationCount {
                 return
@@ -144,7 +144,7 @@ extension NetworkCacheStorage {
     }
 
     private func finishWriteOperationActivity(_ identifier: UInt64) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         if !io.removeWriteOperationActivity(identifier) {
             return
         }
@@ -175,7 +175,7 @@ extension NetworkCacheStorage {
         storeBlobInMemoryCache: Bool,
         _ mappedBodyHandler: NetworkCacheStorageMappedBodyHandler?
     ) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         assert(!record.key.isNull())
 
         if capacity == 0 {

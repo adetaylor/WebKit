@@ -89,7 +89,7 @@ struct NetworkCacheSubresourceInfo {
                     isAppInitiated: request.isAppInitiated(),
                     firstPartyForCookies: request.firstPartyForCookiesCopy(),
                     headers: request.httpHeaderFieldsCopy(),
-                    priority: request.priority()
+                    priority: request.internalPriority()
                 )
         )
     }

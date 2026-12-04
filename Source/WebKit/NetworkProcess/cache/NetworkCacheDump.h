@@ -39,7 +39,7 @@ class DumpFile : public RefCounted<DumpFile> {
 public:
     static Ref<DumpFile> create() { return adoptRef(*new DumpFile); }
     bool open(const String& path) { m_handle = FileSystem::openFile(path, FileSystem::FileOpenMode::Truncate); return !!m_handle; }
-    void write(const StringBuilder& json) { m_handle.write(byteCast<uint8_t>(json.toStringPreserveCapacity().utf8().span())); }
+    void write(const StringBuilder& json) { m_handle.write(utf8Bytes(json.toStringPreserveCapacity())); }
     void close() { m_handle = { }; }
 private:
     DumpFile() = default;

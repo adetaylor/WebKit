@@ -293,7 +293,7 @@ final class NetworkCacheStorage {
     }
 
     func addToRecordFilter(_ key: borrowing WebKit.NetworkCache.Key) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         let hash = key.hashCopy()
         recordFilter.add(hash)
 
@@ -310,12 +310,12 @@ final class NetworkCacheStorage {
     }
 
     func mayContain(_ key: borrowing WebKit.NetworkCache.Key) -> Bool {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         return recordFilter.mayContain(key.hashCopy())
     }
 
     func mayContainBlob(_ key: borrowing WebKit.NetworkCache.Key) -> Bool {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         return blobFilter.mayContain(key.hashCopy())
     }
 
@@ -345,7 +345,7 @@ final class NetworkCacheStorage {
     }
 
     func remove(_ key: borrowing WebKit.NetworkCache.Key) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         if !mayContain(key) {
             return
         }
@@ -367,7 +367,7 @@ final class NetworkCacheStorage {
         _ keys: borrowing WebKit.NetworkCache.KeyVector,
         _ completionHandler: consuming WTF.VoidCompletionHandler
     ) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         var keysToRemove: [NetworkCacheIsolatedKey] = []
         for index in 0..<keys.size() {
             let key = keys[index]
@@ -440,7 +440,7 @@ final class NetworkCacheStorage {
         modifiedSince modifiedSinceTime: WTF.WallTime,
         _ completionHandler: consuming WTF.VoidCompletionHandler
     ) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         recordFilter.clear()
         blobFilter.clear()
         approximateRecordsSize = 0

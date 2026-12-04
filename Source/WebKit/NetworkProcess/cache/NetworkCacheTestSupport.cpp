@@ -125,7 +125,7 @@ static WebCore::ResourceRequest makeRequest(const NCTSRequest& spec)
         request.setFirstPartyForCookies(URL { stringFromUTF8(spec.firstPartyURL) });
     request.setCachePolicy(static_cast<WebCore::ResourceRequestCachePolicy>(spec.cachePolicy));
     if (spec.priority >= 0)
-        request.setPriority(static_cast<WebCore::ResourceLoadPriority>(spec.priority));
+        request.setInternalPriority(static_cast<WebCore::ResourceLoadPriority>(spec.priority));
     request.setShouldBlockThirdPartyStorage(!!spec.blockThirdPartyStorage);
     request.setAllowCookies(!!spec.allowCookies);
     return request;
@@ -208,7 +208,7 @@ static String hexString(std::span<const uint8_t> bytes)
 
 static size_t textOut(const String& string, char* text, size_t capacity)
 {
-    return copyOut(string.utf8(), text, capacity);
+    return copyOut(makeUTF8CString(string), text, capacity);
 }
 
 static String describeKey(const Key& key)
@@ -282,7 +282,7 @@ void describeSubresource(StringBuilder& builder, const Key& key, WallTime lastSe
 
 static void describeAndCopy(Entry& entry, char* text, size_t textCapacity, size_t* textLength, uint8_t* body, size_t bodyCapacity, size_t* bodyLength)
 {
-    *textLength = copyOut(entry.descriptionForTesting().utf8(), text, textCapacity);
+    *textLength = copyOut(makeUTF8CString(entry.descriptionForTesting()), text, textCapacity);
     RefPtr buffer = entry.buffer();
     size_t length = buffer ? buffer->size() : 0;
     *bodyLength = length;
@@ -306,7 +306,7 @@ bool dryRunSpeculativeRevalidation(const WebCore::ResourceRequest& request)
 {
     if (!speculativeLoadDecisions)
         return false;
-    speculativeLoadDecisions->append("revalidate "_s, request.url().string(), "\n  priority="_s, static_cast<int>(request.priority()), " firstParty="_s, request.firstPartyForCookies().string(), " sameSite="_s, (request.isSameSite() ? 1 : 0), " topSite="_s, (request.isTopSite() ? 1 : 0), " appInitiated="_s, (request.isAppInitiated() ? 1 : 0), " blockThirdPartyStorage="_s, (request.shouldBlockThirdPartyStorage() ? 1 : 0), '\n');
+    speculativeLoadDecisions->append("revalidate "_s, request.url().string(), "\n  priority="_s, static_cast<int>(request.internalPriority()), " firstParty="_s, request.firstPartyForCookies().string(), " sameSite="_s, (request.isSameSite() ? 1 : 0), " topSite="_s, (request.isTopSite() ? 1 : 0), " appInitiated="_s, (request.isAppInitiated() ? 1 : 0), " blockThirdPartyStorage="_s, (request.shouldBlockThirdPartyStorage() ? 1 : 0), '\n');
     for (auto& header : request.httpHeaderFields())
         speculativeLoadDecisions->append("  "_s, header.key, ": "_s, header.value, '\n');
     return true;
@@ -505,7 +505,7 @@ size_t NCTSCacheTraverse(uint64_t handle, NCTSTraverseCallback callback, void* c
         auto& record = traversal->record;
         auto url = traversal->url();
         ++count;
-        auto urlString = url ? url->string().utf8() : UTF8CString { };
+        auto urlString = url ? makeUTF8CString(url->string()) : UTF8CString { };
         callback(context, url ? rawChars(urlString) : "", record.key.hash().data(), record.header.size(), record.body.size());
     }).ptr());
     spinUntil(done);
@@ -560,7 +560,7 @@ int NCTSUseDecision(uint64_t sessionID, const NCTSRequest* requestSpec, const NC
     if (!NetworkProcess::singleton().storageSession(id) || (!allowsExpired && !NetworkProcess::singleton().networkSession(id)))
         return -1;
     auto response = makeResponse(*responseSpec, 0);
-    auto key = makeKey("", "Resource", "", rawChars(response.url().string().utf8()), testSalt());
+    auto key = makeKey("", "Resource", "", rawChars(makeUTF8CString(response.url().string())), testSalt());
     auto varying = parseHeaders(varyingHeaders);
     // The entry goes through its record, so its timestamp is the one given, moved so that the age the decision reads
     // (the wall clock at the call minus the timestamp) is nowMs - timestampMs; nowMs 0 is the real clock.
@@ -582,7 +582,7 @@ size_t NCTSKeyHash(const char16_t* partition, size_t partitionLength, const char
     Key key { String(unsafeMakeSpan(partition, partitionLength)), String(unsafeMakeSpan(type, typeLength)), String(unsafeMakeSpan(range, rangeLength)), String(unsafeMakeSpan(identifier, identifierLength)), makeSalt(salt), includesCredentials ? WebCore::IncludesCredentials::Yes : WebCore::IncludesCredentials::No };
     memcpySpan(unsafeMakeSpan(hash, key.hash().size()), std::span { key.hash() });
     memcpySpan(unsafeMakeSpan(partitionHash, key.partitionHash().size()), std::span { key.partitionHash() });
-    return copyOut(key.hashAsString().utf8(), hashString, 40);
+    return copyOut(makeUTF8CString(key.hashAsString()), hashString, 40);
 }
 
 int NCTSKeyStringToHash(const char16_t* string, size_t length, uint8_t* hash)
@@ -643,7 +643,7 @@ long long NCTSSubresourcesDecode(const char* partition, const char* type, const 
     auto entry = WebKit::NetworkCacheSubresourcesEntry::decodeStorageRecord(record);
     if (!entry)
         return -1;
-    return copyOut(entry.get().describeForTesting().utf8(), text, textCapacity);
+    return copyOut(makeUTF8CString(entry.get().describeForTesting()), text, textCapacity);
 }
 
 long long NCTSSubresourcesEncode(const char* partition, const char* type, const char* range, const char* identifier, const uint8_t* salt, const char* urls, uint8_t* out, size_t outCapacity, size_t* headerLength)
@@ -653,7 +653,7 @@ long long NCTSSubresourcesEncode(const char* partition, const char* type, const 
     auto loads = WebKit::NetworkCacheSubresourceLoadList::init();
     for (auto line : StringView::fromLatin1(urls).split('\n')) {
         auto request = WebCore::ResourceRequest { URL { line.toString() } };
-        loads.append(request, makeKey("", "Resource", "", rawChars(line.toString().utf8()), salt));
+        loads.append(request, makeKey("", "Resource", "", rawChars(makeUTF8CString(line.toString())), salt));
     }
     auto entry = WebKit::NetworkCacheSubresourcesEntry::makeForTesting(makeKey(partition, type, range, identifier, salt), loads);
     auto record = entry.encodeAsStorageRecord();
@@ -707,10 +707,10 @@ size_t NCTSCacheTraverseEx(uint64_t handle, unsigned flags, NCTSTraverseExCallba
             return;
         }
         ++count;
-        auto type = record->key.type().utf8();
-        auto partition = record->key.partition().utf8();
-        auto identifier = record->key.identifier().utf8();
-        auto bodyHash = info.bodyHash.utf8();
+        auto type = makeUTF8CString(record->key.type());
+        auto partition = makeUTF8CString(record->key.partition());
+        auto identifier = makeUTF8CString(record->key.identifier());
+        auto bodyHash = makeUTF8CString(info.bodyHash);
         callback(context, rawChars(type), rawChars(partition), rawChars(identifier), record->key.hash().data(), record->timeStamp.secondsSinceEpoch().milliseconds(), record->header.size(), record->body.size(), rawChars(bodyHash), info.bodyShareCount, info.worth, info.lastAccessTime.secondsSinceEpoch().milliseconds());
     }).ptr());
     spinUntil(done);
@@ -922,14 +922,14 @@ long long NCTSSubresourcesEncodeEx(const char* partition, const char* type, cons
             request.setFirstPartyForCookies(URL { fields[1] });
         if (fields.size() > 2) {
             if (auto priority = parseInteger<int>(fields[2]))
-                request.setPriority(static_cast<WebCore::ResourceLoadPriority>(*priority));
+                request.setInternalPriority(static_cast<WebCore::ResourceLoadPriority>(*priority));
         }
         for (size_t i = 3; i < fields.size(); ++i) {
             auto colon = fields[i].find(':');
             if (colon != notFound)
                 request.setHTTPHeaderField(fields[i].left(colon), StringView(fields[i]).substring(colon + 1).trim(isASCIIWhitespace<char16_t>).toString());
         }
-        loads.append(request, makeKey("", "Resource", "", rawChars(fields[0].utf8()), salt));
+        loads.append(request, makeKey("", "Resource", "", rawChars(makeUTF8CString(fields[0])), salt));
     }
     auto entry = WebKit::NetworkCacheSubresourcesEntry::makeForTesting(makeKey(partition, type, range, identifier, salt), loads);
     // Each further round sees the infos of the one before: they become non-transient.

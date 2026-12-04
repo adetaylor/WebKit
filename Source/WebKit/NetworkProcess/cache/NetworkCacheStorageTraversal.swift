@@ -42,7 +42,7 @@ extension NetworkCacheStorageIO {
         _ expectedType: NetworkCacheIsolatedString,
         _ flags: UInt8
     ) {
-        assert(!WTF.RunLoop.isMain())
+        precondition(!WTF.RunLoop.isMain())
         let computeWorth = flags & WebKit.NetworkCache.Storage.TraverseFlag.ComputeWorth.rawValue != 0
         let shareCount = flags & WebKit.NetworkCache.Storage.TraverseFlag.ShareCount.rawValue != 0
         let lastAccessedRecordPerPartition = flags & WebKit.NetworkCache.Storage.TraverseFlag.LastAccessedRecordPerPartition.rawValue != 0
@@ -128,7 +128,7 @@ extension NetworkCacheStorageIO {
         WebKit.NetworkCache.readFileOnMain(
             recordPath,
             consuming: .init(sendable: { fileData in
-                assert(WTF.RunLoop.isMain())
+                precondition(WTF.RunLoop.isMain())
                 if let decoded = WebKit.NetworkCache.RecordFormat.decodeRecordHeader(fileData, salt).value {
                     let metaData = decoded.metaData
                     let record = WebKit.NetworkCache.Storage.Record(

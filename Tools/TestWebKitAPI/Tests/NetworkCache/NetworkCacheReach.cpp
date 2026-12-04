@@ -53,7 +53,7 @@ TEST(NetworkCacheReach, StoreAndRetrieve)
 {
     auto directory = makeTemporaryDirectory();
     ASSERT_TRUE(NCTSInstallSession(testSessionID, 0));
-    auto cache = NCTSCacheOpen(reinterpret_cast<const char*>(directory.utf8().span().data()), 1, testSessionID);
+    auto cache = NCTSCacheOpen(reinterpret_cast<const char*>(makeUTF8CString(directory).span().data()), 1, testSessionID);
     ASSERT_NE(cache, 0u);
 
     NCTSRequest request { "http://example.com/a.js", nullptr, nullptr, nullptr, 2 /* ReturnCacheDataElseLoad */, -1, 0, 1 };
@@ -134,7 +134,7 @@ TEST(NetworkCacheReach, DiskStateKeysRecordsAndCoders)
 {
     auto directory = makeTemporaryDirectory();
     ASSERT_TRUE(NCTSInstallSession(testSessionID, 0));
-    auto utf8Directory = directory.utf8();
+    auto utf8Directory = makeUTF8CString(directory);
     auto path = reinterpret_cast<const char*>(utf8Directory.span().data());
     // RegisterNotify is refused: the notification handler would keep the cache's raw pointer past its life.
     EXPECT_EQ(NCTSCacheOpen(path, 2, testSessionID), 0u);

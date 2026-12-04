@@ -66,11 +66,11 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(DirectoryCursor::State);
 // The spellings of WTF's toStdFileSystemPath and fromStdFileSystemPath, file-private there.
 #if HAVE(MISSING_U8STRING)
 ALLOW_DEPRECATED_DECLARATIONS_BEGIN
-static std::filesystem::path toStdPath(const String& path) { return std::filesystem::u8path(path.utf8().data()); }
+static std::filesystem::path toStdPath(const String& path) { return std::filesystem::u8path(makeUTF8CString(path).data()); }
 ALLOW_DEPRECATED_DECLARATIONS_END
 static String fromStdPath(const std::filesystem::path& path) { return String::fromUTF8(unsafeSpan(path.u8string().c_str())); }
 #else
-static std::filesystem::path toStdPath(const String& path) { return { std::u8string(path.utf8().data()) }; }
+static std::filesystem::path toStdPath(const String& path) { return { std::u8string(makeUTF8CString(path).data()) }; }
 static String fromStdPath(const std::filesystem::path& path) { return String::fromUTF8(WTF::span(path.u8string())); }
 #endif
 

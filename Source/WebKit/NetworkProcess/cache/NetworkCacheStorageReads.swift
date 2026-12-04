@@ -71,7 +71,7 @@ final class NetworkCacheReadOperation {
     }
 
     func cancel() {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         if timings.wasCanceled {
             return
         }
@@ -85,7 +85,7 @@ final class NetworkCacheReadOperation {
     }
 
     func finish() -> Bool {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         assert(canFinish)
         guard let handler = completionHandler.take() else {
             return false
@@ -107,7 +107,7 @@ final class NetworkCacheReadOperation {
         recordIOStartTime: WTF.MonotonicTime,
         recordIOEndTime: WTF.MonotonicTime
     ) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         waitsForRecord = false
         // Body is already read from blob storage, and it is not null.
         if blobBodyHash != nil {
@@ -121,7 +121,7 @@ final class NetworkCacheReadOperation {
     }
 
     func finishReadBlob(_ blob: consuming NetworkCacheBlob, blobIOStartTime: WTF.MonotonicTime, blobIOEndTime: WTF.MonotonicTime) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         waitsForBlob = false
         if blob.data.isNull() {
             return
@@ -145,7 +145,7 @@ extension NetworkCacheStorage {
     }
 
     private func dispatchReadOperation(_ readOperation: NetworkCacheReadOperation) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         let identifier = readOperation.identifier
         activeReadOperations[identifier] = readOperation
         activeReadOperationOrder.add(identifier)
@@ -220,7 +220,7 @@ extension NetworkCacheStorage {
     }
 
     private func finishReadOperation(_ identifier: UInt64) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         guard let readOperation = activeReadOperations.removeValue(forKey: identifier) else {
             fatalError("No active read operation")
         }
@@ -240,7 +240,7 @@ extension NetworkCacheStorage {
     }
 
     private func cancelAllReadOperations() {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         // Canceling calls completion handlers, which may start new reads: cancel the operations active now.
         let identifiers = activeReadOperationOrder.inOrder()
         for index in 0..<identifiers.size() {
@@ -262,7 +262,7 @@ extension NetworkCacheStorage {
     }
 
     private func dispatchPendingReadOperations() {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         while !pendingReadOperations.isEmpty {
             if activeReadOperations.count > Self.maximumActiveReadOperationCount {
                 return
@@ -306,7 +306,7 @@ extension NetworkCacheStorage {
     }
 
     func retrieve(_ key: WebKit.NetworkCache.Key, priority: UInt32, _ completionHandler: @escaping NetworkCacheStorageRetrieveHandler) {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         assert(!key.isNull())
 
         if capacity == 0 || !mayContain(key) {

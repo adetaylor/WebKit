@@ -106,7 +106,7 @@ final class NetworkCacheAsyncRevalidation {
 
         revalidationRequest.makeUnconditional()
         revalidationRequest.setCacheValidatorHeaders(from: entry.response())
-        revalidationRequest.setPriority(.Low)
+        revalidationRequest.setInternalPriority(.Low)
         return revalidationRequest
     }
 }

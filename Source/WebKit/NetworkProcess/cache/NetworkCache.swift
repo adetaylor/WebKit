@@ -106,7 +106,7 @@ final class NetworkDiskCache {
 
     /// Starts or stops speculative loading to match the session's setting.
     func updateSpeculativeLoadManagerEnabledState() {
-        assert(WTF.RunLoop.isMain())
+        precondition(WTF.RunLoop.isMain())
         guard let notifiers = speculationNotifiers else {
             return
         }
@@ -265,7 +265,7 @@ final class NetworkDiskCache {
 
         let requester = originalRequest.requester()
         let isMainResource = requester == .Main
-        let storeUnconditionallyForHistoryNavigation = isMainResource || originalRequest.priority() == .VeryHigh
+        let storeUnconditionallyForHistoryNavigation = isMainResource || originalRequest.internalPriority() == .VeryHigh
         if !storeUnconditionallyForHistoryNavigation {
             let now = WTF.WallTime.now()
             let allowedStale = response.cacheControlStaleWhileRevalidate().value?.value() ?? 0
@@ -890,7 +890,7 @@ final class NetworkDiskCache {
         )
 
         let storageKey = makeCacheKey(.Resource, request)
-        let priority = UInt32(request.priority().rawValue)
+        let priority = UInt32(request.internalPriority().rawValue)
         // Named first: the log's interpolation is a non-Escapable value, which would borrow request across the consumes below.
         let urlDescription = request.urlCopy().stringCopy().description
         WebKit.LogChannel.NetworkCache().debugLog
