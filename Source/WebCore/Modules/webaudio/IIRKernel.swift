@@ -214,7 +214,11 @@ private func copyOf(_ span: Span<Double>) -> [Double] {
 }
 
 /// The state of an IIR filter for one channel.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public struct IIRKernel {
     // The old input and output values, as doubles to minimise roundoff. yBuffer[bufferIndex] is the most recent output.
     private var xBuffer: [32 of Double] = .init(repeating: 0)
@@ -382,7 +386,11 @@ public struct IIRKernel {
 /// Builds the state of an IIR kernel and computes its tail time. `feedforward` and `feedback` are copied during the
 /// call.
 /// `knownTailTime` is the tail time of another kernel built from the same arguments, or NaN to compute it.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func makeIIRKernel(
     _ feedforward: AudioDSPSpanConstDouble,
     _ feedback: AudioDSPSpanConstDouble,
@@ -403,7 +411,11 @@ public func makeIIRKernel(
 
 /// Filters the `count` frames of `source` into `destination`, frame by frame; a source that is the destination comes as
 /// an empty span (inputUnlessOutput), and the destination's first `count` frames are filtered in place.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func iirProcess(_ kernel: inout IIRKernel, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
     let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
@@ -419,13 +431,21 @@ public func iirProcess(_ kernel: inout IIRKernel, _ source: AudioDSPSpanConstFlo
 }
 
 /// Clears the filter state.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func iirReset(_ kernel: inout IIRKernel) {
     kernel.reset()
 }
 
 /// The tail time in seconds.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func iirTailTime(_ kernel: borrowing IIRKernel) -> Double {
     kernel.tailTime
 }
@@ -433,7 +453,11 @@ public func iirTailTime(_ kernel: borrowing IIRKernel) -> Double {
 /// Writes the magnitude and phase response at `frequencyHz`, one value per frequency. `magResponse` and `phaseResponse`
 /// overlap neither each other nor `frequencyHz`: script arrays that share memory are passed one frame at a time,
 /// through local copies (computeFrequencyResponseOnDisjointArrays).
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func iirFrequencyResponse(
     _ kernel: borrowing IIRKernel,
     _ frequencyHz: AudioDSPSpanConstFloat,
@@ -446,3 +470,53 @@ public func iirFrequencyResponse(
     var phaseSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: phaseResponse)
     kernel.frequencyResponse(frequencySpan, &magSpan, &phaseSpan, nyquist)
 }
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
+// Embedded Swift C++ holds a IIRKernel in this box, and calls these forms of its functions.
+@_expose(Cxx)
+public final class IIRKernelBox {
+    var kernel: IIRKernel
+
+    init(_ kernel: consuming IIRKernel) {
+        self.kernel = kernel
+    }
+}
+
+@_expose(Cxx)
+public func makeIIRKernelBox(
+    _ feedforward: AudioDSPSpanConstDouble,
+    _ feedback: AudioDSPSpanConstDouble,
+    _ sampleRate: Float,
+    _ isFilterStable: Bool,
+    _ knownTailTime: Double
+) -> IIRKernelBox {
+    unsafe IIRKernelBox(makeIIRKernel(feedforward, feedback, sampleRate, isFilterStable, knownTailTime))
+}
+
+@_expose(Cxx)
+public func iirProcess(_ kernel: IIRKernelBox, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
+    unsafe iirProcess(&kernel.kernel, source, destination, count)
+}
+
+@_expose(Cxx)
+public func iirReset(_ kernel: IIRKernelBox) {
+    iirReset(&kernel.kernel)
+}
+
+@_expose(Cxx)
+public func iirTailTime(_ kernel: IIRKernelBox) -> Double {
+    iirTailTime(kernel.kernel)
+}
+
+@_expose(Cxx)
+public func iirFrequencyResponse(
+    _ kernel: IIRKernelBox,
+    _ frequencyHz: AudioDSPSpanConstFloat,
+    _ magResponse: AudioDSPSpanFloat,
+    _ phaseResponse: AudioDSPSpanFloat,
+    _ nyquist: Double
+) {
+    unsafe iirFrequencyResponse(kernel.kernel, frequencyHz, magResponse, phaseResponse, nyquist)
+}
+#endif

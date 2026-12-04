@@ -44,12 +44,20 @@ static size_t delayDSPKernelMaxDelayFrames(bool hasBuffer, double maxDelayTime, 
     return hasBuffer ? AudioUtilities::timeToSampleFrame(maxDelayTime, sampleRate, AudioUtilities::SampleFrameRounding::Up) : 0;
 }
 
+#if USE(SWIFT_EMBEDDED)
+static std::unique_ptr<AudioDSPSwiftState<DelayKernelBox>> makeDelayKernelForProcessor(DelayProcessor* processor)
+#else
 static std::unique_ptr<AudioDSPSwiftState<DelayKernel>> makeDelayKernelForProcessor(DelayProcessor* processor)
+#endif
 {
     double maxDelayTime = processor ? processor->maxDelayTime() : 0;
     float sampleRate = processor ? processor->sampleRate() : 0;
     bool hasBuffer = processor && sampleRate > 0 && maxDelayTime >= 0;
+#if USE(SWIFT_EMBEDDED)
+    return makeUnique<AudioDSPSwiftState<DelayKernelBox>>(makeDelayKernelBox(maxDelayTime, sampleRate, delayDSPKernelMaxDelayFrames(hasBuffer, maxDelayTime, sampleRate)));
+#else
     return makeUnique<AudioDSPSwiftState<DelayKernel>>(makeDelayKernel(maxDelayTime, sampleRate, delayDSPKernelMaxDelayFrames(hasBuffer, maxDelayTime, sampleRate)));
+#endif
 }
 
 DelayDSPKernel::DelayDSPKernel(DelayProcessor* processor)
@@ -61,7 +69,11 @@ DelayDSPKernel::DelayDSPKernel(DelayProcessor* processor)
 
 DelayDSPKernel::DelayDSPKernel(double maxDelayTime, float sampleRate)
     : AudioDSPKernel(sampleRate)
+#if USE(SWIFT_EMBEDDED)
+    , m_swift(makeUnique<AudioDSPSwiftState<DelayKernelBox>>(makeDelayKernelBoxWithMaxDelayTime(maxDelayTime, sampleRate, delayDSPKernelMaxDelayFrames(!(maxDelayTime <= 0), maxDelayTime, sampleRate))))
+#else
     , m_swift(makeUnique<AudioDSPSwiftState<DelayKernel>>(makeDelayKernelWithMaxDelayTime(maxDelayTime, sampleRate, delayDSPKernelMaxDelayFrames(!(maxDelayTime <= 0), maxDelayTime, sampleRate))))
+#endif
 {
     ASSERT(maxDelayTime > 0.0);
 }

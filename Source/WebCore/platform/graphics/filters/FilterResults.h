@@ -33,7 +33,11 @@
 
 #if !defined(__swift__)
 namespace WebCore {
+#if USE(SWIFT_EMBEDDED)
+class FilterResultsImplBox;
+#else
 class FilterResultsImpl;
+#endif
 }
 #endif
 
@@ -60,7 +64,11 @@ public:
     void clearEffectResult(const Filter&, unsigned effectIndex);
 
 #if !defined(__swift__)
+#if USE(SWIFT_EMBEDDED)
+    FilterResultsImplBox& swiftImpl() LIFETIME_BOUND;
+#else
     FilterResultsImpl& swiftImpl() LIFETIME_BOUND;
+#endif
 #endif
 
 private:
@@ -71,7 +79,7 @@ private:
         void* references;
     };
 
-    // The FilterResultsImpl, which FilterResults.cpp builds in place in the constructor and destroys in the destructor.
+    // The FilterResultsImpl (in Embedded Swift, its box), which FilterResults.cpp builds in place in the constructor and destroys in the destructor.
     alignas(ImplLayout) std::byte m_impl[sizeof(ImplLayout)];
     const std::unique_ptr<ImageBufferAllocator> m_allocator;
     const Ref<FilterImageAllocator> m_imageAllocator;

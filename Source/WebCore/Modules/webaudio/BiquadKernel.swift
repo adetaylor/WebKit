@@ -269,7 +269,11 @@ private func normalizedCoefficients(
 }
 
 /// The state of one channel's biquad filter: Biquad plus the tail time and sample rate of BiquadDSPKernel.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public struct BiquadKernel {
     // y[n] + a1*y[n-1] + a2*y[n-2] = b0*x[n] + b1*x[n-1] + b2*x[n-2], one coefficient set per frame of a render quantum
     // (index 0 serves k-rate): b0, b1, b2, a1, a2 are consecutive runs of biquadRenderQuantumSize elements in one array.
@@ -1100,14 +1104,22 @@ private func hasConstantValue(_ values: Span<Float>) -> Bool {
 // MARK: - Entries
 
 /// Makes the state of one channel's filter, passing the audio through.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func makeBiquadKernel(_ sampleRate: Float) -> BiquadKernel {
     BiquadKernel(sampleRate: sampleRate)
 }
 
 /// Filters the `count` frames of `source` into `destination`; a source that is the destination comes as an empty span
 /// (inputUnlessOutput), and the destination's first `count` frames are filtered in place.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func biquadProcess(_ k: inout BiquadKernel, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
     let source = unsafe Span<Float>(_unsafeCxxSpan: source)
     var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
@@ -1122,7 +1134,11 @@ public func biquadProcess(_ k: inout BiquadKernel, _ source: AudioDSPSpanConstFl
 /// Computes the coefficients for the first `frames` frames from the four parameter arrays, and the tail time from the
 /// last of them; with `detectConstant`, `frames` is the arrays' length and one set of coefficients is computed if every
 /// array holds one value.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func biquadUpdateCoefficients(
     _ k: inout BiquadKernel,
     _ frames: Int,
@@ -1148,13 +1164,21 @@ public func biquadUpdateCoefficients(
 }
 
 /// Clears the filter memory.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func biquadReset(_ k: inout BiquadKernel) {
     k.reset()
 }
 
 /// The tail time.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func biquadTailTime(_ k: borrowing BiquadKernel) -> Double {
     k.tailTime
 }
@@ -1162,7 +1186,11 @@ public func biquadTailTime(_ k: borrowing BiquadKernel) -> Double {
 /// The magnitude and phase response at `frequencyHz`. `magResponse` and `phaseResponse` overlap neither each other nor
 /// `frequencyHz`: script arrays that share memory are passed one frame at a time, through local copies
 /// (computeFrequencyResponseOnDisjointArrays).
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func biquadFrequencyResponse(
     _ k: borrowing BiquadKernel,
     _ frequencyHz: AudioDSPSpanConstFloat,
@@ -1174,3 +1202,60 @@ public func biquadFrequencyResponse(
     var phaseResponse = unsafe MutableSpan<Float>(_unsafeCxxSpan: phaseResponse)
     k.getFrequencyResponse(frequencyHz, &magResponse, &phaseResponse, 0.5 * Double(k.sampleRate))
 }
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
+// Embedded Swift C++ holds a BiquadKernel in this box, and calls these forms of its functions.
+@_expose(Cxx)
+public final class BiquadKernelBox {
+    var kernel: BiquadKernel
+
+    init(_ kernel: consuming BiquadKernel) {
+        self.kernel = kernel
+    }
+}
+
+@_expose(Cxx)
+public func makeBiquadKernelBox(_ sampleRate: Float) -> BiquadKernelBox {
+    BiquadKernelBox(makeBiquadKernel(sampleRate))
+}
+
+@_expose(Cxx)
+public func biquadProcess(_ k: BiquadKernelBox, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
+    unsafe biquadProcess(&k.kernel, source, destination, count)
+}
+
+@_expose(Cxx)
+public func biquadUpdateCoefficients(
+    _ k: BiquadKernelBox,
+    _ frames: Int,
+    _ type: WebCore.BiquadFilterType,
+    _ cutoff: AudioDSPSpanConstFloat,
+    _ q: AudioDSPSpanConstFloat,
+    _ gain: AudioDSPSpanConstFloat,
+    _ detune: AudioDSPSpanConstFloat,
+    _ detectConstant: Bool
+) {
+    unsafe biquadUpdateCoefficients(&k.kernel, frames, type, cutoff, q, gain, detune, detectConstant)
+}
+
+@_expose(Cxx)
+public func biquadReset(_ k: BiquadKernelBox) {
+    biquadReset(&k.kernel)
+}
+
+@_expose(Cxx)
+public func biquadTailTime(_ k: BiquadKernelBox) -> Double {
+    biquadTailTime(k.kernel)
+}
+
+@_expose(Cxx)
+public func biquadFrequencyResponse(
+    _ k: BiquadKernelBox,
+    _ frequencyHz: AudioDSPSpanConstFloat,
+    _ magResponse: AudioDSPSpanFloat,
+    _ phaseResponse: AudioDSPSpanFloat
+) {
+    unsafe biquadFrequencyResponse(k.kernel, frequencyHz, magResponse, phaseResponse)
+}
+#endif

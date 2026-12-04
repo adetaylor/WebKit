@@ -785,3 +785,12 @@ func makeSwiftIDBServer(
     SwiftIDBServer(queue: queue, databaseDirectoryPath: databaseDirectoryPath, spaceRequester: spaceRequester)
 }
 #endif
+
+#if hasFeature(Embedded)
+// The C++ header calls a static member through the class's metatype, which Embedded Swift has no metadata
+// accessor for, so C++ calls these.
+@_expose(Cxx)
+func swiftIDBServerDiskUsage(_ rootDirectory: consuming WTF.String, _ origin: consuming WebCore.ClientOrigin) -> UInt64 {
+    SwiftIDBServer.diskUsage(rootDirectory, origin)
+}
+#endif

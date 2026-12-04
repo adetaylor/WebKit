@@ -32,7 +32,11 @@
 
 namespace WebCore {
 
+#if USE(SWIFT_EMBEDDED)
+class WaveShaperKernelBox;
+#else
 class WaveShaperKernel;
+#endif
 
 // WaveShaperDSPKernel is an AudioDSPKernel and is responsible for non-linear distortion on one channel.
 
@@ -62,7 +66,11 @@ private:
     WaveShaperProcessor* waveShaperProcessor() { return downcast<WaveShaperProcessor>(processor()); }
     const WaveShaperProcessor* waveShaperProcessor() const { return downcast<WaveShaperProcessor>(processor()); }
 
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<WaveShaperKernelBox>> m_swift;
+#else
     std::unique_ptr<AudioDSPSwiftState<WaveShaperKernel>> m_swift;
+#endif
 };
 
 } // namespace WebCore

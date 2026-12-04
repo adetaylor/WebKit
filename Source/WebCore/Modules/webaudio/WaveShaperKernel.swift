@@ -519,7 +519,11 @@ final class WaveShaperOversamplingStorage {
 
 /// The state of one channel of WaveShaperDSPKernel: the oversampling state, allocated by
 /// `waveShaperEnableOversampling`.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public struct WaveShaperKernel {
     private var oversampling: WaveShaperOversamplingStorage?
 
@@ -605,13 +609,21 @@ public struct WaveShaperKernel {
 }
 
 /// Creates the state of one channel, without the samplers.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func makeWaveShaperKernel() -> WaveShaperKernel {
     WaveShaperKernel()
 }
 
 /// Allocates the samplers that oversampling uses, if they do not exist yet.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func waveShaperEnableOversampling(_ kernel: inout WaveShaperKernel) {
     kernel.enableOversampling()
 }
@@ -619,7 +631,11 @@ public func waveShaperEnableOversampling(_ kernel: inout WaveShaperKernel) {
 /// Shapes the `count` frames of `source` into `destination` with `curve` and WaveShaperProcessor's OverSampleType value
 /// `oversample`; a source that is the destination comes as an empty span (inputUnlessOutput), and the destination's
 /// first `count` frames are shaped in place.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func waveShaperProcess(
     _ kernel: inout WaveShaperKernel,
     _ curve: AudioDSPSpanConstFloat,
@@ -635,7 +651,11 @@ public func waveShaperProcess(
 }
 
 /// Resets the samplers if they exist.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func waveShaperReset(_ kernel: inout WaveShaperKernel) {
     kernel.reset()
 }
@@ -655,3 +675,43 @@ public func waveShaperProcessCurve(_ source: AudioDSPSpanConstFloat, _ destinati
     let curveSpan = unsafe Span<Float>(_unsafeCxxSpan: curve)
     waveShaperApplyCurve(sourceSpan, &destinationSpan, curveSpan)
 }
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
+// Embedded Swift C++ holds a WaveShaperKernel in this box, and calls these forms of its functions.
+@_expose(Cxx)
+public final class WaveShaperKernelBox {
+    var kernel: WaveShaperKernel
+
+    init(_ kernel: consuming WaveShaperKernel) {
+        self.kernel = kernel
+    }
+}
+
+@_expose(Cxx)
+public func makeWaveShaperKernelBox() -> WaveShaperKernelBox {
+    WaveShaperKernelBox(makeWaveShaperKernel())
+}
+
+@_expose(Cxx)
+public func waveShaperEnableOversampling(_ kernel: WaveShaperKernelBox) {
+    waveShaperEnableOversampling(&kernel.kernel)
+}
+
+@_expose(Cxx)
+public func waveShaperProcess(
+    _ kernel: WaveShaperKernelBox,
+    _ curve: AudioDSPSpanConstFloat,
+    _ oversample: UInt8,
+    _ source: AudioDSPSpanConstFloat,
+    _ destination: AudioDSPSpanFloat,
+    _ count: Int
+) {
+    unsafe waveShaperProcess(&kernel.kernel, curve, oversample, source, destination, count)
+}
+
+@_expose(Cxx)
+public func waveShaperReset(_ kernel: WaveShaperKernelBox) {
+    waveShaperReset(&kernel.kernel)
+}
+#endif

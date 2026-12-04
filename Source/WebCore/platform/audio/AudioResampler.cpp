@@ -48,7 +48,11 @@ AudioResampler::AudioResampler()
 }
 
 AudioResampler::AudioResampler(unsigned numberOfChannels)
+#if USE(SWIFT_EMBEDDED)
+    : m_swift(makeUnique<AudioDSPSwiftState<AudioResamplerStateBox>>(makeAudioResamplerStateBox(numberOfChannels)))
+#else
     : m_swift(makeUnique<AudioDSPSwiftState<AudioResamplerState>>(makeAudioResamplerState(numberOfChannels)))
+#endif
     , m_sourceBuffers(numberOfChannels, [](size_t) {
         return makeUnique<AudioFloatArray>(sourceBufferSize);
     })

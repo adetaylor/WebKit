@@ -3175,3 +3175,32 @@ func makeSQLiteIDBStore(databaseName: consuming WTF.String, databaseDirectory: c
     SQLiteIDBStore(databaseName: databaseName, databaseDirectory: databaseDirectory, isInMemory: isInMemory)
 }
 #endif
+
+#if hasFeature(Embedded)
+// The C++ header calls a static member through the class's metatype, which Embedded Swift has no metadata
+// accessor for, so C++ calls these.
+@_expose(Cxx)
+func sqliteIDBStoreFullDatabasePathForDirectory(_ directory: consuming WTF.String) -> WTF.String {
+    SQLiteIDBStore.fullDatabasePathForDirectory(directory)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreNameAndVersionFromFile(_ databasePath: consuming WTF.String) -> WebCore.IDBDatabaseNameAndVersion {
+    SQLiteIDBStore.nameAndVersionFromFile(databasePath)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreDatabasesSizeForDirectory(_ directory: consuming WTF.String) -> UInt64 {
+    SQLiteIDBStore.databasesSizeForDirectory(directory)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreEncodeDatabaseName(_ databaseName: consuming WTF.String) -> WTF.String {
+    SQLiteIDBStore.encodeDatabaseName(databaseName)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreDecodeDatabaseName(_ encodedName: consuming WTF.String) -> WTF.String {
+    SQLiteIDBStore.decodeDatabaseName(encodedName)
+}
+#endif

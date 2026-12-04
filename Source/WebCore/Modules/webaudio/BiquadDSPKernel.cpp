@@ -44,7 +44,11 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(BiquadDSPKernel);
 
 BiquadDSPKernel::BiquadDSPKernel(BiquadProcessor* processor)
     : AudioDSPKernel(processor)
+#if USE(SWIFT_EMBEDDED)
+    , m_swift(makeUnique<AudioDSPSwiftState<BiquadKernelBox>>(makeBiquadKernelBox(sampleRate())))
+#else
     , m_swift(makeUnique<AudioDSPSwiftState<BiquadKernel>>(makeBiquadKernel(sampleRate())))
+#endif
 {
 }
 

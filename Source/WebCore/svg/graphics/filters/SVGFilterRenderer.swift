@@ -138,7 +138,11 @@ private func expandLastOutsets(_ outsetsStack: inout ContiguousArray<WebCore.Fil
 }
 
 // SVGFilterRenderer::apply().
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 func svgFilterApply(
     _ filter: WebCore.SVGFilterRendererView,
     _ sourceImage: WebCore.ImageBuffer?,
@@ -275,3 +279,19 @@ struct SVGFilterSourceImage {
 }
 
 #endif // ENABLE_WEBCORE_SWIFT
+
+#if hasFeature(Embedded)
+// Embedded Swift: FilterResults holds its FilterResultsImpl in a box (FilterEngine.swift).
+@_expose(Cxx)
+func svgFilterApply(
+    _ filter: WebCore.SVGFilterRendererView,
+    _ sourceImage: WebCore.ImageBuffer?,
+    _ sourceImageRect: WebCore.FloatRect,
+    _ allocator: WebCore.FilterImageAllocator,
+    _ results: FilterResultsImplBox,
+    _ rendersResult: Bool,
+    _ absoluteImageRect: inout WebCore.IntRect
+) -> WebCore.RefPtrImageBuffer {
+    svgFilterApply(filter, sourceImage, sourceImageRect, allocator, &results.impl, rendersResult, &absoluteImageRect)
+}
+#endif

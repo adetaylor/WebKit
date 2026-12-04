@@ -181,7 +181,11 @@ struct AudioResamplerKernelState {
 }
 
 /// AudioResampler's Swift state, held by the AudioResampler class: the rate and the kernels, one per channel.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public struct AudioResamplerState {
     private(set) var rate: Double = 1
     private var kernels: [AudioResamplerKernelState]
@@ -228,31 +232,51 @@ public struct AudioResamplerState {
 // MARK: AudioResampler entries
 
 /// The state of an AudioResampler of `numberOfChannels` channels, at rate 1.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func makeAudioResamplerState(_ numberOfChannels: Int) -> AudioResamplerState {
     AudioResamplerState(numberOfChannels: numberOfChannels)
 }
 
 /// Adds fresh kernels or removes the last ones, so that `state` has `numberOfChannels`; the others keep their state.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func audioResamplerConfigureChannels(_ state: inout AudioResamplerState, _ numberOfChannels: Int) {
     state.configureChannels(numberOfChannels)
 }
 
 /// Sets the rate of `state`: 0 < rate <= MaxRate; other values are ignored.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func audioResamplerSetRate(_ state: inout AudioResamplerState, _ rate: Double) {
     state.setRate(rate)
 }
 
 /// Resets every channel's kernel to its initial state; the rate is kept.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func audioResamplerReset(_ state: inout AudioResamplerState) {
     state.reset()
 }
 
 /// The number of frames to fill in the source buffer of `channel` before the next process.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func audioResamplerSourceRange(
     _ state: borrowing AudioResamplerState,
     _ channel: Int,
@@ -267,7 +291,11 @@ public func audioResamplerSourceRange(
 
 /// Resamples `framesToProcess` frames of `channel` from `sourceBuffer`, the channel's whole source buffer, into
 /// `destination`.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func audioResamplerProcess(
     _ state: inout AudioResamplerState,
     _ channel: Int,
@@ -279,3 +307,57 @@ public func audioResamplerProcess(
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     state.process(channel: channel, source: &source, destination: &destinationSpan, framesToProcess: framesToProcess)
 }
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
+// Embedded Swift C++ holds a AudioResamplerState in this box, and calls these forms of its functions.
+@_expose(Cxx)
+public final class AudioResamplerStateBox {
+    var kernel: AudioResamplerState
+
+    init(_ kernel: consuming AudioResamplerState) {
+        self.kernel = kernel
+    }
+}
+
+@_expose(Cxx)
+public func makeAudioResamplerStateBox(_ numberOfChannels: Int) -> AudioResamplerStateBox {
+    AudioResamplerStateBox(makeAudioResamplerState(numberOfChannels))
+}
+
+@_expose(Cxx)
+public func audioResamplerConfigureChannels(_ state: AudioResamplerStateBox, _ numberOfChannels: Int) {
+    audioResamplerConfigureChannels(&state.kernel, numberOfChannels)
+}
+
+@_expose(Cxx)
+public func audioResamplerSetRate(_ state: AudioResamplerStateBox, _ rate: Double) {
+    audioResamplerSetRate(&state.kernel, rate)
+}
+
+@_expose(Cxx)
+public func audioResamplerReset(_ state: AudioResamplerStateBox) {
+    audioResamplerReset(&state.kernel)
+}
+
+@_expose(Cxx)
+public func audioResamplerSourceRange(
+    _ state: AudioResamplerStateBox,
+    _ channel: Int,
+    _ framesToProcess: Int,
+    _ bufferSize: Int
+) -> AudioResamplerSourceRange {
+    audioResamplerSourceRange(state.kernel, channel, framesToProcess, bufferSize)
+}
+
+@_expose(Cxx)
+public func audioResamplerProcess(
+    _ state: AudioResamplerStateBox,
+    _ channel: Int,
+    _ sourceBuffer: AudioDSPSpanFloat,
+    _ destination: AudioDSPSpanFloat,
+    _ framesToProcess: Int
+) {
+    unsafe audioResamplerProcess(&state.kernel, channel, sourceBuffer, destination, framesToProcess)
+}
+#endif

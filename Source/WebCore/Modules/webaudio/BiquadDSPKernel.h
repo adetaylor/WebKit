@@ -31,7 +31,11 @@
 
 namespace WebCore {
 
+#if USE(SWIFT_EMBEDDED)
+class BiquadKernelBox;
+#else
 class BiquadKernel;
+#endif
 class BiquadProcessor;
 
 // BiquadDSPKernel is an AudioDSPKernel and is responsible for filtering one channel of a BiquadProcessor using a Biquad object.
@@ -58,7 +62,11 @@ public:
     NODELETE bool requiresTailProcessing() const final;
 
 private:
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<BiquadKernelBox>> m_swift;
+#else
     std::unique_ptr<AudioDSPSwiftState<BiquadKernel>> m_swift;
+#endif
     BiquadProcessor* biquadProcessor() { return downcast<BiquadProcessor>(processor()); }
 
     // To prevent audio glitches when parameters are changed,

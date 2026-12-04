@@ -247,7 +247,11 @@ void IDBServer::closeAndDeleteDatabasesModifiedSince(WallTime modificationTime)
 
 uint64_t IDBServer::diskUsage(const String& rootDirectory, const ClientOrigin& origin)
 {
+#if USE(SWIFT_EMBEDDED)
+    return swiftIDBServerDiskUsage(rootDirectory, origin);
+#else
     return SwiftIDBServer::diskUsage(rootDirectory, origin);
+#endif
 }
 
 } // namespace WebCore::IDBServer

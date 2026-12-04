@@ -65,18 +65,34 @@ inline std::optional<WebCore::IDBConnectionIdentifier> idbEnsureConnectionToClie
     return identifier;
 }
 
+#if USE(SWIFT_EMBEDDED)
+inline std::optional<IDBDatabaseConnectionRouteBox> idbDatabaseConnectionRoute(IDBStorageRegistry& registry, WebCore::IDBDatabaseConnectionIdentifier identifier, IPC::Connection& ipcConnection)
+#else
 inline std::optional<IDBDatabaseConnectionRoute> idbDatabaseConnectionRoute(IDBStorageRegistry& registry, WebCore::IDBDatabaseConnectionIdentifier identifier, IPC::Connection& ipcConnection)
+#endif
 {
+#if USE(SWIFT_EMBEDDED)
+    auto lookup = registry.connectionLookup(identifier, ipcConnection.uniqueID().toUInt64());
+#else
     auto lookup = registry.connection(identifier, ipcConnection.uniqueID().toUInt64());
+#endif
     IDB_LOOKUP_MESSAGE_CHECK(!lookup.isInvalidMessage(), ipcConnection);
     if (!lookup.isFound())
         return std::nullopt;
     return lookup.getFound();
 }
 
+#if USE(SWIFT_EMBEDDED)
+inline std::optional<IDBTransactionRouteBox> idbTransactionRoute(IDBStorageRegistry& registry, const WebCore::IDBResourceIdentifier& identifier, IPC::Connection& ipcConnection)
+#else
 inline std::optional<IDBTransactionRoute> idbTransactionRoute(IDBStorageRegistry& registry, const WebCore::IDBResourceIdentifier& identifier, IPC::Connection& ipcConnection)
+#endif
 {
+#if USE(SWIFT_EMBEDDED)
+    auto lookup = registry.transactionLookup(identifier, ipcConnection.uniqueID().toUInt64());
+#else
     auto lookup = registry.transaction(identifier, ipcConnection.uniqueID().toUInt64());
+#endif
     IDB_LOOKUP_MESSAGE_CHECK(!lookup.isInvalidMessage(), ipcConnection);
     if (!lookup.isFound())
         return std::nullopt;

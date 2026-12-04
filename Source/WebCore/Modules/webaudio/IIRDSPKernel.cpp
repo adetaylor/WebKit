@@ -45,7 +45,11 @@ IIRDSPKernel::IIRDSPKernel(IIRProcessor& processor, const IIRDSPKernel* tailTime
 {
     // NaN asks makeIIRKernel to compute the tail time itself.
     double knownTailTime = tailTimeSource ? tailTimeSource->tailTime() : std::numeric_limits<double>::quiet_NaN();
+#if USE(SWIFT_EMBEDDED)
+    m_swift = makeUnique<AudioDSPSwiftState<IIRKernelBox>>(makeIIRKernelBox(processor.feedforward().span(), processor.feedback().span(), processor.sampleRate(), processor.isFilterStable(), knownTailTime));
+#else
     m_swift = makeUnique<AudioDSPSwiftState<IIRKernel>>(makeIIRKernel(processor.feedforward().span(), processor.feedback().span(), processor.sampleRate(), processor.isFilterStable(), knownTailTime));
+#endif
 }
 
 IIRDSPKernel::~IIRDSPKernel() = default;

@@ -2263,7 +2263,11 @@ extension VectorMathArithmetic.SSE2 {
 /// The state of a SincResampler: its windowed-sinc kernels, its position in the source and the regions of its input
 /// buffer (requestFrames + kernel size frames): r1 and r2 the first and next half kernels, r0 where each request is
 /// read (sincKernelSize / 2, then sincKernelSize), r3 a kernel's width before r0's end.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public struct SincResamplerKernel {
     private var kernelStorage: [Float]
     private let scaleFactor: Double
@@ -2395,26 +2399,42 @@ private func sincKernels(_ scaleFactor: Double) -> [Float] {
 
 /// Creates the state of a SincResampler with the given scale factor (source rate over destination rate) and request
 /// size.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func makeSincResamplerKernel(_ scaleFactor: Double, _ requestFrames: Int) -> SincResamplerKernel {
     SincResamplerKernel(scaleFactor: scaleFactor, requestFrames: requestFrames)
 }
 
 /// The number of destination frames one request of input produces.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func sincResamplerChunkSize(_ kernel: borrowing SincResamplerKernel) -> UInt {
     kernel.chunkSize
 }
 
 /// Where in the input buffer the next request is read.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func sincResamplerInputOffset(_ kernel: borrowing SincResamplerKernel) -> Int {
     kernel.inputOffset
 }
 
 /// Resamples into `destination`; returns true when the caller must read the next request into `inputBuffer` at
 /// sincResamplerInputOffset and call again with the same destination.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 internal func sincResamplerProcess(
     _ kernel: inout SincResamplerKernel,
     _ inputBuffer: AudioDSPSpanFloat,
@@ -2481,3 +2501,40 @@ internal func directConvolve(
     VectorMathPlatform.convolve(buffer.span.extracting(droppingFirst: blockSize - kernel.count + 1), kernel, &destination)
     for i in 0..<blockSize { buffer[i] = buffer[blockSize + i] }
 }
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
+// Embedded Swift C++ holds a SincResamplerKernel in this box, and calls these forms of its functions.
+@_expose(Cxx)
+public final class SincResamplerKernelBox {
+    var kernel: SincResamplerKernel
+
+    init(_ kernel: consuming SincResamplerKernel) {
+        self.kernel = kernel
+    }
+}
+
+@_expose(Cxx)
+public func makeSincResamplerKernelBox(_ scaleFactor: Double, _ requestFrames: Int) -> SincResamplerKernelBox {
+    SincResamplerKernelBox(makeSincResamplerKernel(scaleFactor, requestFrames))
+}
+
+@_expose(Cxx)
+public func sincResamplerChunkSize(_ kernel: SincResamplerKernelBox) -> UInt {
+    sincResamplerChunkSize(kernel.kernel)
+}
+
+@_expose(Cxx)
+public func sincResamplerInputOffset(_ kernel: SincResamplerKernelBox) -> Int {
+    sincResamplerInputOffset(kernel.kernel)
+}
+
+@_expose(Cxx)
+internal func sincResamplerProcess(
+    _ kernel: SincResamplerKernelBox,
+    _ inputBuffer: AudioDSPSpanFloat,
+    _ destination: AudioDSPSpanFloat
+) -> Bool {
+    unsafe sincResamplerProcess(&kernel.kernel, inputBuffer, destination)
+}
+#endif

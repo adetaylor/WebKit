@@ -44,7 +44,11 @@ static_assert(WaveShaperProcessor::OverSampleNone == 0 && WaveShaperProcessor::O
 
 WaveShaperDSPKernel::WaveShaperDSPKernel(WaveShaperProcessor* processor)
     : AudioDSPKernel(processor)
+#if USE(SWIFT_EMBEDDED)
+    , m_swift(makeUnique<AudioDSPSwiftState<WaveShaperKernelBox>>(makeWaveShaperKernelBox()))
+#else
     , m_swift(makeUnique<AudioDSPSwiftState<WaveShaperKernel>>(makeWaveShaperKernel()))
+#endif
 {
     if (processor->oversample() != WaveShaperProcessor::OverSampleNone)
         lazyInitializeOversampling();

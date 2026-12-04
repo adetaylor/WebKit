@@ -271,7 +271,11 @@ NetworkStorageManager::NetworkStorageManager(NetworkProcess& process, PAL::Sessi
         }
 #endif
 
+#if USE(SWIFT_EMBEDDED)
+        idbStorageManagerCreateVersionDirectoryIfNeeded(protectedThis->m_customIDBStoragePath);
+#else
         IDBStorageManager::createVersionDirectoryIfNeeded(protectedThis->m_customIDBStoragePath);
+#endif
         if (timeBasedEvictionMode != TimeBasedEvictionMode::Disabled)
             protectedThis->performTimeBasedEviction(timeBasedEvictionMode, timeBasedEvictionThreshold, timeBasedEvictionIntervalOverride);
     });
@@ -529,7 +533,11 @@ WallTime NetworkStorageManager::lastModificationTimeForOrigin(const WebCore::Cli
         auto localStoragePath = LocalStorageManager::localStorageFilePath(m_customLocalStoragePath, origin);
         auto localStorageModificationTime = valueOrDefault(FileSystem::fileModificationTime(localStoragePath));
         lastModificationTime = std::max(localStorageModificationTime, lastModificationTime);
+#if USE(SWIFT_EMBEDDED)
+        auto idbStoragePath = idbStorageManagerIdbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#else
         auto idbStoragePath = IDBStorageManager::idbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#endif
         auto idbStorageModificationTime = valueOrDefault(FileSystem::fileModificationTime(idbStoragePath));
         lastModificationTime = std::max(idbStorageModificationTime, lastModificationTime);
         [[fallthrough]];
@@ -808,7 +816,11 @@ CheckedRef<OriginStorageManager> NetworkStorageManager::originStorageManager(con
     CheckedRef originStorageManager = *m_originStorageManagers.ensure(origin, [&] {
         auto originDirectory = originDirectoryPath(m_path, origin, m_salt);
         auto localStoragePath = LocalStorageManager::localStorageFilePath(m_customLocalStoragePath, origin);
+#if USE(SWIFT_EMBEDDED)
+        auto idbStoragePath = idbStorageManagerIdbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#else
         auto idbStoragePath = IDBStorageManager::idbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#endif
         auto cacheStoragePath = CacheStorageManager::cacheStorageOriginDirectory(m_customCacheStoragePath, origin);
         CacheStorageManager::copySaltFileToOriginDirectory(m_customCacheStoragePath, cacheStoragePath);
         OriginQuotaManager::IncreaseQuotaFunction increaseQuotaFunction = [sessionID = m_sessionID, origin, connection = m_parentConnection] (auto identifier, auto currentQuota, auto currentUsage, auto requestedIncrease) mutable {
@@ -1165,7 +1177,11 @@ HashSet<WebCore::ClientOrigin> NetworkStorageManager::getAllOrigins()
     for (auto& origin : LocalStorageManager::originsOfLocalStorageData(m_customLocalStoragePath))
         allOrigins.add(WebCore::ClientOrigin { origin, origin });
 
+#if USE(SWIFT_EMBEDDED)
+    for (auto& origin : idbStorageManagerOriginsOfIDBStorageData(m_customIDBStoragePath))
+#else
     for (auto& origin : IDBStorageManager::originsOfIDBStorageData(m_customIDBStoragePath))
+#endif
         allOrigins.add(origin);
 
     for (auto& origin : CacheStorageManager::originsOfCacheStorageData(m_customCacheStoragePath))
@@ -2001,7 +2017,11 @@ void NetworkStorageManager::didFinishHandlingVersionChangeTransaction(IPC::Conne
     }
 }
 
+#if USE(SWIFT_EMBEDDED)
+std::optional<IDBTransactionRouteBox> NetworkStorageManager::idbTransaction(const WebCore::IDBRequestData& requestData, IPC::Connection& connection)
+#else
 std::optional<IDBTransactionRoute> NetworkStorageManager::idbTransaction(const WebCore::IDBRequestData& requestData, IPC::Connection& connection)
+#endif
 {
     return idbTransactionRoute(*m_idbStorageRegistry, requestData.transactionIdentifier(), connection);
 }
