@@ -1172,6 +1172,13 @@ if (NOT USE_SWIFT_EMBEDDED)
     # C++ compiles for memory, so use fewer, larger batches. Embedded Swift
     # compiles the whole module in one job, so it has no batches.
     webkit_target_add_swift_options(WebKit "-driver-batch-count 4")
+else ()
+    # As WebCore's Swift: the C++ is built without exceptions. Embedded Swift copies a C++ element of an Array in
+    # a loop it writes itself, and when the copy constructor may throw, IRGen's loop branches back from a block the
+    # invoke has split, which LLVM's verifier rejects ("PHI node entries do not match predecessors").
+    webkit_target_add_swift_options(WebKit
+        "-Xcc -fno-exceptions"
+        "-Xcc -fignore-exceptions")
 endif ()
 # Lets WebKit's Swift implement members of C++ classes with @cxx @implementation.
 webkit_target_add_swift_options(WebKit "-enable-experimental-feature CxxImplementation")
