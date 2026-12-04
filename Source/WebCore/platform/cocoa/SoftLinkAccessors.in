@@ -176,6 +176,7 @@ function AudioToolbox AudioFormatGetProperty
 function AudioToolbox AudioFormatGetPropertyInfo
 function CoreMedia CMBlockBufferCopyDataBytes
 function CoreMedia CMBlockBufferGetDataLength
+member AVFoundation AVAsset availableChapterLocales var availableChapterLocales: NSArray { get }
 member AVFoundation AVAsset chapterMetadataGroupsWithTitleLocale:containingItemsWithCommonKeys: func chapterMetadataGroups(withTitleLocale locale: NSLocale, containingItemsWithCommonKeys commonKeys: NSArray?) -> NSArray
 member AVFoundation AVAsset mediaSelectionGroupForMediaCharacteristic: func mediaSelectionGroupForMediaCharacteristic(_ mediaCharacteristic: NSString) -> AVMediaSelectionGroup?
 member AVFoundation AVAsset tracksWithMediaCharacteristic: func tracksWithMediaCharacteristic(_ mediaCharacteristic: NSString) -> NSArray
