@@ -5343,8 +5343,16 @@ if (DEFINED WebCore_SWIFT_INTEROP_SOURCES)
         string(JSON _blocks_runtime_dir GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths" "runtimeLibraryPaths" 0)
         string(JSON _blocks_resource_dir GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths" "runtimeResourcePath")
         set_source_files_properties(${WEBCORE_DIR}/page/scrolling/ThreadedScrollingTree.cpp PROPERTIES COMPILE_OPTIONS "-fblocks;-isystem${_blocks_resource_dir}/Block")
-        find_library(BLOCKS_RUNTIME_LIBRARY BlocksRuntime HINTS "${_blocks_runtime_dir}" NO_DEFAULT_PATH REQUIRED)
-        target_link_libraries(WebCore PRIVATE "${BLOCKS_RUNTIME_LIBRARY}")
+        if (USE_SWIFT_EMBEDDED)
+            # FIXME: The toolchain's shared blocks runtime is not visible in the web process's sandbox, and Embedded
+            # WebKit needs no Swift library at run time, so link the static one.
+            string(REPLACE "/lib/swift/" "/lib/swift_static/" _blocks_runtime_dir "${_blocks_runtime_dir}")
+            find_library(BLOCKS_RUNTIME_STATIC_LIBRARY NAMES libBlocksRuntime.a HINTS "${_blocks_runtime_dir}" NO_DEFAULT_PATH REQUIRED)
+            target_link_libraries(WebCore PRIVATE "${BLOCKS_RUNTIME_STATIC_LIBRARY}")
+        else ()
+            find_library(BLOCKS_RUNTIME_LIBRARY BlocksRuntime HINTS "${_blocks_runtime_dir}" NO_DEFAULT_PATH REQUIRED)
+            target_link_libraries(WebCore PRIVATE "${BLOCKS_RUNTIME_LIBRARY}")
+        endif ()
     endif ()
 
     set(_interop_objs "$<FILTER:$<TARGET_OBJECTS:WebCore_SwiftInterop>,EXCLUDE,\\.(g|p)ch$>")

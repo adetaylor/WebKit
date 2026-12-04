@@ -2239,6 +2239,8 @@ if (USE_SWIFT_EMBEDDED)
     # library would bind swift_allocObject and the rest to whichever was loaded first: the archives' symbols, and the
     # runtime functions Embedded Swift emits into WebKit's own objects. Embedded Swift also gives WebKit's own Swift
     # declarations protected visibility, where the standard mode makes them hidden, so their symbols stay local too.
+    # The same holds for the static blocks runtime WebCore links when Embedded (_Block_copy, _NSConcreteStackBlock).
+    list(APPEND _swift_embedded_library_names "libBlocksRuntime.a")
     list(JOIN _swift_embedded_library_names ":" _swift_embedded_library_names)
     target_link_options(WebKit PRIVATE "LINKER:--exclude-libs=${_swift_embedded_library_names}"
         "LINKER:--version-script,${CMAKE_CURRENT_SOURCE_DIR}/swift-embedded-symbols.map")
