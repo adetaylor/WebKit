@@ -32,10 +32,19 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace WebCore {
 
+#ifdef __swift__
+// Swift only: an allowlist, so a pointer-like type under a qualifier nobody foresaw fails closed.
+template<typename U> inline constexpr bool IsAllowedResultForSwift = std::is_arithmetic_v<U> || std::is_enum_v<U>
+    || std::is_class_v<U> || std::is_union_v<U>;
+#endif
+
 // ~Sendable: the value is often a Ref, whose count is not atomic. The release functions are unsafe in Swift:
 // they move the value out, so a second call, or releaseException() on a value, reads a moved-from or
 // inactive member, which only debug builds assert against.
 template<typename T> class __attribute__((swift_attr("~Sendable"))) ExceptionOr {
+#ifdef __swift__
+    static_assert(IsAllowedResultForSwift<T>, "the result would hold an object it does not keep alive");
+#endif
 public:
     using ReturnType = T;
 
@@ -49,7 +58,7 @@ public:
     bool hasException() const;
     const Exception& exception() const LIFETIME_BOUND;
     SWIFT_UNSAFE Exception releaseException();
-    const ReturnType& returnValue() const LIFETIME_BOUND;
+    SWIFT_UNSAFE const ReturnType& returnValue() const LIFETIME_BOUND;
     SWIFT_UNSAFE ReturnType releaseReturnValue();
     
 private:
@@ -59,7 +68,49 @@ private:
 #endif
 };
 
-template<typename T> class __attribute__((swift_attr("~Sendable"))) ExceptionOr<T&> {
+#ifdef __swift__
+template<typename T> class __attribute__((swift_attr("~Sendable"))) __attribute__((swift_attr("unsafe"))) ExceptionOr<T*> {
+public:
+    using ReturnType = T*;
+
+    ExceptionOr(Exception&& exception)
+        : m_value(makeUnexpected(WTF::move(exception)))
+    {
+    }
+    ExceptionOr(ReturnType&& returnValue)
+        : m_value(WTF::move(returnValue))
+    {
+    }
+
+    bool hasException() const { return !m_value.has_value(); }
+    const Exception& exception() const LIFETIME_BOUND
+    {
+        ASSERT(!m_wasReleased);
+        return m_value.error();
+    }
+    SWIFT_UNSAFE Exception releaseException()
+    {
+        ASSERT(!std::exchange(m_wasReleased, true));
+        return WTF::move(m_value.error());
+    }
+    SWIFT_UNSAFE ReturnType releaseReturnValue()
+    {
+        ASSERT(!std::exchange(m_wasReleased, true));
+        return WTF::move(m_value.value());
+    }
+
+private:
+    std::expected<ReturnType, Exception> m_value;
+#if ASSERT_ENABLED
+    bool m_wasReleased { false };
+#endif
+};
+
+static_assert(sizeof(ExceptionOr<void*>) == sizeof(ExceptionOr<uintptr_t>) && alignof(ExceptionOr<void*>) == alignof(ExceptionOr<uintptr_t>),
+    "ExceptionOr<T*> for Swift must have the members of the primary template");
+#endif
+
+template<typename T> class __attribute__((swift_attr("~Sendable"))) __attribute__((swift_attr("unsafe"))) ExceptionOr<T&> {
 public:
     using ReturnType = T&;
     using ReturnReferenceType = T;
@@ -70,7 +121,7 @@ public:
     bool hasException() const;
     const Exception& exception() const LIFETIME_BOUND;
     SWIFT_UNSAFE Exception releaseException();
-    const ReturnReferenceType& returnValue() const LIFETIME_BOUND;
+    SWIFT_UNSAFE const ReturnReferenceType& returnValue() const LIFETIME_BOUND;
     SWIFT_UNSAFE ReturnReferenceType& releaseReturnValue();
     
 private:
@@ -150,6 +201,9 @@ template<typename ReturnReferenceType> inline ExceptionOr<ReturnReferenceType&>:
 template<typename ReturnReferenceType> inline ExceptionOr<ReturnReferenceType&>::ExceptionOr(ReturnReferenceType& returnValue)
     : m_value(&returnValue)
 {
+#ifdef __swift__
+    static_assert(!std::is_reference_v<ReturnType>, "the result would hold an object it does not keep alive");
+#endif
 }
 
 template<typename ReturnReferenceType> inline bool ExceptionOr<ReturnReferenceType&>::hasException() const
@@ -169,6 +223,9 @@ template<typename ReturnReferenceType> inline Exception ExceptionOr<ReturnRefere
 
 template<typename ReturnReferenceType> inline const ReturnReferenceType& ExceptionOr<ReturnReferenceType&>::returnValue() const
 {
+#ifdef __swift__
+    static_assert(!std::is_reference_v<ReturnType>, "the result would hold an object it does not keep alive");
+#endif
     return *m_value.returnValue();
 }
 

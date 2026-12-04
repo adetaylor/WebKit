@@ -809,9 +809,9 @@ final class HTMLConstructionSite {
             }
             // UserAgent is no mode: the attribute is missing or its value is neither open nor closed.
             if mode != .UserAgent, let host = WebCore.dynamicDowncastElement(currentNode) {
-                var result = host.attachDeclarativeShadow(
+                var result = unsafe host.attachDeclarativeShadow(
                     mode, delegatesFocus, clonable, serializable, slotAssignment, referenceTarget, registryKind)
-                if !result.hasException() {
+                if unsafe !result.hasException() {
                     // Released once, after hasException() said it holds a value.
                     let shadowRoot: WebCore.ShadowRoot = unsafe result.releaseReturnValue()
                     let element = createHTMLElement(&token)
