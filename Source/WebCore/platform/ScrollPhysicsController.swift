@@ -486,6 +486,9 @@ final class ScrollPhysicsController {
         return true
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func animatedScrollDestinationOffset() -> WebCore.FloatPoint? {
         guard currentAnimationType == .smooth, smoothAnimation.isActive else {
             return nil

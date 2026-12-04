@@ -179,10 +179,25 @@ struct IDBTransactionRoute {
         handle.iterateCursor(requestData, data)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func databaseIdentifier() -> WebCore.IDBDatabaseIdentifier? {
         handle.databaseIdentifier()
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional: sets `result` and returns true when there is one.
+    @used
+    func databaseIdentifier(_ result: inout WebCore.IDBDatabaseIdentifier) -> Bool {
+        guard let identifier = handle.databaseIdentifier() else {
+            return false
+        }
+        result = identifier
+        return true
+    }
+    #endif
 
     @used
     func abort() {
@@ -199,6 +214,9 @@ struct IDBTransactionRoute {
         handle.commit(handledRequestResultsCount)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func didGenerateIndexKeyForRecord(
         _ createIndexRequestIdentifier: consuming WebCore.IDBResourceIdentifier,
@@ -209,6 +227,21 @@ struct IDBTransactionRoute {
     ) {
         handle.didGenerateIndexKeyForRecord(createIndexRequestIdentifier, info, key, indexKey, recordID)
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional, so C++ passes the record ID's presence beside it.
+    @used
+    func didGenerateIndexKeyForRecord(
+        _ createIndexRequestIdentifier: consuming WebCore.IDBResourceIdentifier,
+        _ info: consuming WebCore.IDBIndexInfo,
+        _ key: consuming WebCore.IDBKeyData,
+        _ indexKey: consuming WebCore.IndexKey,
+        hasRecordID: Bool,
+        recordID: Int64
+    ) {
+        handle.didGenerateIndexKeyForRecord(createIndexRequestIdentifier, info, key, indexKey, hasRecordID ? recordID : nil)
+    }
+    #endif
 }
 
 @_expose(Cxx)
@@ -253,10 +286,25 @@ struct IDBDatabaseConnectionRoute {
         handle.isVersionChangeTransactionFinishingOrFinished(transactionIdentifier)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func databaseIdentifier() -> WebCore.IDBDatabaseIdentifier? {
         handle.databaseIdentifier
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional: sets `result` and returns true when there is one.
+    @used
+    func databaseIdentifier(_ result: inout WebCore.IDBDatabaseIdentifier) -> Bool {
+        guard let identifier = handle.databaseIdentifier else {
+            return false
+        }
+        result = identifier
+        return true
+    }
+    #endif
 }
 
 /// The registry is the network storage manager's work queue's alone. The C++ call that starts a message's IndexedDB work
@@ -288,11 +336,26 @@ final class IDBStorageRegistry {
     /// The IPC connection of the endpoint for this client connection, if there is one.
     ///
     /// The first call into the registry of every message that opens, deletes or lists databases.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func endpointIPCConnection(_ identifier: WebCore.IDBConnectionIdentifier) -> UInt64? {
         precondition(queue.isCurrent())
         return endpoints[identifier.toUInt64()]?.ipcConnection
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional: sets `result` and returns true when there is one.
+    @used
+    func endpointIPCConnection(_ identifier: WebCore.IDBConnectionIdentifier, _ result: inout UInt64) -> Bool {
+        guard let connection = endpointIPCConnection(identifier) else {
+            return false
+        }
+        result = connection
+        return true
+    }
+    #endif
 
     /// Registers the endpoint of a client connection that has none, and the connection to client its delegate backs.
     ///

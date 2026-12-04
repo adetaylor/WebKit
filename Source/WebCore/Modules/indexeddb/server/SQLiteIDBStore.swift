@@ -2933,6 +2933,9 @@ final class SQLiteIDBStore {
 
     /// The object store's info, or nil without one: the check and the copy in one access to the schema, as the C++'s
     /// infoForObjectStore is one call (hasObjectStore then objectStoreInfo is two exclusivity checks per request).
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func objectStoreInfoIfPresent(_ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier) -> WebCore.IDBObjectStoreInfo? {
         requireDatabaseInfo()
         return Self.objectStoreInfo(in: &databaseInfo, objectStoreIdentifier)

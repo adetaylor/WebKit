@@ -273,6 +273,9 @@ private func normalizedCoefficients(
 public struct BiquadKernel {
     // y[n] + a1*y[n-1] + a2*y[n-2] = b0*x[n] + b1*x[n-1] + b2*x[n-2], one coefficient set per frame of a render quantum
     // (index 0 serves k-rate): b0, b1, b2, a1, a2 are consecutive runs of biquadRenderQuantumSize elements in one array.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     var coefficients: [Double]
 
     var x1: Double = 0

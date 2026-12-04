@@ -1933,8 +1933,12 @@ void NetworkStorageManager::databaseConnectionClosed(IPC::Connection& ipcConnect
         return;
 
     WebCore::IDBDatabaseIdentifier databaseIdentifier;
+#if USE(SWIFT_EMBEDDED)
+    if (connection->databaseIdentifier(databaseIdentifier)) {
+#else
     if (auto connectionDatabaseIdentifier = connection->databaseIdentifier()) {
         databaseIdentifier = connectionDatabaseIdentifier.get();
+#endif
         STORAGE_MESSAGE_CHECK(isSiteAllowedForConnection(ipcConnection.uniqueID(), WebCore::RegistrableDomain { databaseIdentifier.origin().topOrigin }), ipcConnection);
         connection->connectionClosedFromClient();
     }
@@ -1963,7 +1967,11 @@ void NetworkStorageManager::didFireVersionChangeEvent(IPC::Connection& ipcConnec
 void NetworkStorageManager::didGenerateIndexKeyForRecord(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& transactionIdentifier, const WebCore::IDBResourceIdentifier& requestIdentifier, const WebCore::IDBIndexInfo& indexInfo, const WebCore::IDBKeyData& key, const WebCore::IndexKey& indexKey, std::optional<int64_t> recordID)
 {
     if (auto transaction = idbTransactionRoute(*m_idbStorageRegistry, transactionIdentifier, connection))
+#if USE(SWIFT_EMBEDDED)
+        transaction->didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID.has_value(), recordID.value_or(0));
+#else
         transaction->didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID ? swift::Optional<int64_t>::init(*recordID) : swift::Optional<int64_t>::none());
+#endif
 }
 
 void NetworkStorageManager::abortTransaction(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& transactionIdentifier)
@@ -2109,10 +2117,17 @@ void NetworkStorageManager::putOrAdd(IPC::Connection& connection, const WebCore:
             RELEASE_LOG_FAULT(IndexedDB, "NetworkStorageManager::putOrAdd: FileSystemHandle storage registry is unavailable");
             return;
         }
+#if USE(SWIFT_EMBEDDED)
+        WebCore::IDBDatabaseIdentifier databaseIdentifier;
+        if (!transaction->databaseIdentifier(databaseIdentifier))
+            return;
+        auto origin = databaseIdentifier.origin();
+#else
         auto databaseIdentifier = transaction->databaseIdentifier();
         if (!databaseIdentifier)
             return;
         auto origin = databaseIdentifier.get().origin();
+#endif
         Ref fileSystemStorageManager = originStorageManager(origin)->fileSystemStorageManager(workQueue(), *protect(m_fileSystemStorageHandleRegistry), origin);
         auto records = fileSystemStorageManager->lookupHandles(value.fileSystemHandleGlobalIdentifiers());
         if (!records) {

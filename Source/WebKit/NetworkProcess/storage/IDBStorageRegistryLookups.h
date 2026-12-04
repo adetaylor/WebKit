@@ -46,13 +46,22 @@ inline std::optional<WebCore::IDBConnectionIdentifier> idbEnsureConnectionToClie
     IDB_LOOKUP_MESSAGE_CHECK(requestIdentifier.connectionIdentifier(), ipcConnection);
     auto identifier = *requestIdentifier.connectionIdentifier();
     auto ipcConnectionIdentifier = ipcConnection.uniqueID().toUInt64();
+#if USE(SWIFT_EMBEDDED)
+    uint64_t endpointConnection = 0;
+    if (!registry.endpointIPCConnection(identifier, endpointConnection)) {
+#else
     auto endpointConnection = registry.endpointIPCConnection(identifier);
     if (!endpointConnection) {
+#endif
         registry.addEndpoint(IDBStorageEndpointHolder::create(makeUnique<IDBStorageConnectionToClient>(ipcConnection.uniqueID(), identifier, networkStorageManager)).ptr(), ipcConnectionIdentifier, identifier);
         return identifier;
     }
 
+#if USE(SWIFT_EMBEDDED)
+    IDB_LOOKUP_MESSAGE_CHECK(endpointConnection == ipcConnectionIdentifier, ipcConnection);
+#else
     IDB_LOOKUP_MESSAGE_CHECK(endpointConnection.get() == ipcConnectionIdentifier, ipcConnection);
+#endif
     return identifier;
 }
 

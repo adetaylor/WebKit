@@ -229,18 +229,30 @@ final class RemoteGraphicsContextGL {
         island.getErrors()
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func drawBuffers(bufs: [UInt32]) {
         island.drawBuffers(bufs)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func drawBuffersEXT(bufs: [UInt32]) {
         island.drawBuffersEXT(bufs)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func invalidateFramebuffer(glTarget: UInt32, attachments: [UInt32]) {
         island.invalidateFramebuffer(glTarget, attachments)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func invalidateSubFramebuffer(glTarget: UInt32, attachments: [UInt32], x: Int32, y: Int32, width: Int32, height: Int32) {
         island.invalidateSubFramebuffer(glTarget, attachments, x, y, width, height)
     }
