@@ -34,6 +34,7 @@
 #include <wtf/RefCounted.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/StdMap.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakHashSet.h>
 
@@ -48,7 +49,7 @@ typedef CVImageBufferRef CVPixelBufferRef;
 
 namespace WebCore {
 
-class QueuedVideoOutput
+class SWIFT_PRIVATE_FILEID("WebCore/QueuedVideoOutput.swift") QueuedVideoOutput
     : public RefCounted<QueuedVideoOutput>
     , public CanMakeWeakPtr<QueuedVideoOutput> {
     WTF_MAKE_TZONE_ALLOCATED(QueuedVideoOutput);
