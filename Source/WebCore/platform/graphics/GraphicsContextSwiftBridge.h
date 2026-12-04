@@ -54,6 +54,7 @@ public:
     void save() const;
     void restore() const;
     void translate(const FloatSize&) const;
+    void concatCTM(const AffineTransform&) const;
     void clip(const FloatRect&) const;
     void resetClip() const;
     // Clips to a path of the rects, with clipPath()'s default fill rule.

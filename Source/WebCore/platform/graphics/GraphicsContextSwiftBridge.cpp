@@ -49,6 +49,11 @@ void GraphicsContextView::translate(const FloatSize& size) const
     m_context.translate(size);
 }
 
+void GraphicsContextView::concatCTM(const AffineTransform& transform) const
+{
+    m_context.concatCTM(transform);
+}
+
 void GraphicsContextView::clip(const FloatRect& rect) const
 {
     m_context.clip(rect);
