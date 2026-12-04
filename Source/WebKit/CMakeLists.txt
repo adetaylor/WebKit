@@ -1229,6 +1229,12 @@ webkit_target_add_swift_options(WebKit "-Werror SendableClosureCaptures")
 if (APPLE AND SWIFT_REQUIRED)
     webkit_target_add_swift_options(WebKit "-I${CMAKE_BINARY_DIR}/Source/WTF/wtf")
 endif ()
+if (WIN32)
+    # On this port the C++ types the Swift uses (std::span, the FileHandle wrappers) import as unsafe in places the
+    # Apple SDK's do not, so the unsafe-use diagnostics, errors on Apple, are warnings here (the later flag wins over the
+    # global -Werror StrictMemorySafety).
+    webkit_target_add_swift_options(WebKit "-Wwarning StrictMemorySafety")
+endif ()
 
 if (WebKit_PUBLIC_FRAMEWORK_HEADERS)
     WEBKIT_COPY_FILES(WebKit_CopyHeaders
