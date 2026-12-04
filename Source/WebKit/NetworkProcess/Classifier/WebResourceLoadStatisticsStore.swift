@@ -63,8 +63,8 @@ final class StatisticsReply<Result: Sendable> {
     // The last release can be in the actor; the completion, and the reply it may hold, are released on the main actor.
 #if hasFeature(Embedded)
     // FIXME: Embedded Swift fails to compile the isolated deinit of a generic class (IRGen asserts
-    // hasValidSignatureForEmbedded: the specialized deinit refers to the unspecialized isolated body). Every job runs
-    // on the main run loop when Embedded (SwiftEmbeddedMainRunLoop.cpp), so the last release is on the main thread.
+    // hasValidSignatureForEmbedded: the specialized deinit refers to the unspecialized isolated body), so the last
+    // release can be off the main thread when Embedded.
 #else
     isolated deinit {}
 #endif

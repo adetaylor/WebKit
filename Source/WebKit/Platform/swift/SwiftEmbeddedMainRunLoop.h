@@ -39,9 +39,13 @@ struct SwiftEmbeddedSerialExecutorRef {
     void* implementation;
 };
 
-// Runs every job the Embedded Swift Concurrency runtime enqueues on the main run loop. Called before any Swift task
-// or actor job is created; calls after the first do nothing.
+// Gives the Embedded Swift Concurrency runtime a main executor that runs its jobs on the main run loop, and a global
+// executor that runs the rest on work queues, off the main thread. Called on the main thread before any Swift task or
+// actor job is created; calls after the first do nothing.
 void installSwiftEmbeddedMainRunLoopHooks();
+
+// Whether a serial executor's identity is the main executor's.
+bool isSwiftEmbeddedMainExecutor(void* identity);
 
 // Calls the handler on the main run loop after the delay: the sleep of WebKit's Swift, since Embedded Swift has no
 // Task.sleep (Concurrency+Extras.swift).

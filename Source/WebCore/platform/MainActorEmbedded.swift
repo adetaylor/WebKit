@@ -35,10 +35,8 @@ public final actor MainActor: GlobalActor {
     public static let shared = MainActor()
 
     // The runtime's main executor, which the runtime takes as the current one on the main thread, so that a main-actor
-    // Task.immediate starts there synchronously, as in the standard build. With Embedded Swift's default executor it is
-    // also the global executor, so the runtime can't tell this actor from nonisolated code; that is sound only while
-    // WebKit's installSwiftEmbeddedMainRunLoopHooks() runs every job of both on the main run loop, and tasks are created
-    // only on the main thread (SwiftEmbeddedTaskCreate.cpp).
+    // Task.immediate starts there synchronously, as in the standard build. WebKit's installSwiftEmbeddedMainRunLoopHooks()
+    // makes it a serial executor of its own that runs its jobs on the main run loop, apart from the global executor.
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
         unsafe unsafeBitCast(WebCore.swiftEmbeddedMainExecutor(), to: UnownedSerialExecutor.self)
     }

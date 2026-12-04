@@ -30,8 +30,6 @@
 #if USE(SWIFT_EMBEDDED)
 
 #include <cstddef>
-#include <wtf/Assertions.h>
-#include <wtf/MainThread.h>
 
 // FIXME: In Embedded Swift, every Task.immediate (and every task API taking `executorPreference:`) compiles to a
 // swift_task_create call whose option list holds an InitialTaskExecutorOwned record (kind 6) even when the preference
@@ -70,11 +68,6 @@ extern "C" __attribute__((swiftcall, visibility("hidden"))) SwiftAsyncTaskAndCon
 SwiftAsyncTaskAndContext __wrap_swift_task_create(size_t flags, SwiftTaskOptionRecord* options,
     const void* futureResultType, void* closureEntry, void* closureContext)
 {
-    // Main-actor code runs on the runtime's generic executor (Concurrency+Extras.swift), so a task that starts in place
-    // (Task.immediate) runs it on the thread that creates the task. Creating tasks only on the main thread keeps
-    // main-actor tasks on WebKit's main thread.
-    RELEASE_ASSERT(isMainThread());
-
     // The records live in the caller's frame for the duration of this call; unlinking one only edits the list.
     for (SwiftTaskOptionRecord** link = &options; *link;) {
         auto* record = *link;

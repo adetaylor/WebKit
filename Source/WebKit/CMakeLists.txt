@@ -2243,8 +2243,8 @@ if (USE_SWIFT_EMBEDDED)
     target_link_options(WebKit PRIVATE "LINKER:--exclude-libs=${_swift_embedded_library_names}"
         "LINKER:--version-script,${CMAKE_CURRENT_SOURCE_DIR}/swift-embedded-symbols.map")
     set_property(TARGET WebKit APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/swift-embedded-symbols.map")
-    # See SwiftEmbeddedTaskCreate.cpp.
-    target_link_options(WebKit PRIVATE "LINKER:--wrap=swift_task_create")
+    # See SwiftEmbeddedTaskCreate.cpp and SwiftEmbeddedMainRunLoop.cpp.
+    target_link_options(WebKit PRIVATE "LINKER:--wrap=swift_task_create" "LINKER:--wrap=swift_task_enqueue")
     # The Swift driver, which links the library when not Embedded, passes --build-id; the C++ driver need not.
     target_link_options(WebKit PRIVATE "LINKER:--build-id")
 endif ()

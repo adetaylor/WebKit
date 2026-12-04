@@ -39,6 +39,8 @@ import WebKit_Internal
 #if hasFeature(Embedded)
 import _Concurrency
 import wtf
+// The main actor, which Embedded Swift does not have (MainActorEmbedded.swift).
+internal import WebCore
 #endif
 import wtf.Core.CompletionHandler
 
@@ -287,9 +289,9 @@ private class SwiftClosureBoxBase {
 
     final func checkIsolation() {
 #if hasFeature(Embedded)
-        // Embedded Swift has no preconditionIsolated(). Its only isolation is the main actor's, and every job runs on the
-        // main run loop (SwiftEmbeddedMainRunLoop.cpp), so this checks for the main thread.
-        if isolation != nil {
+        // Embedded Swift has no preconditionIsolated(). The main actor's isolation is the main thread
+        // (SwiftEmbeddedMainRunLoop.cpp), so this checks for it; another actor's is not checked.
+        if let isolation, isolation === MainActor.shared {
             precondition(WTF.isMainThread(), "A completion handler must be invoked on the isolation that created it")
         }
 #else

@@ -29,14 +29,15 @@
 #if USE(SWIFT_EMBEDDED)
 
 #include <wtf/Assertions.h>
+#include <wtf/MainThread.h>
 
 // FIXME: Embedded Swift's libswift_Concurrency.a (x86_64-unknown-linux-gnu) calls four Swift entry points that its
 // own _Concurrency.o leaves out and that no client gets emitted: _task_serialExecutor_getExecutorRef,
 // _task_serialExecutor_checkIsolated, _task_serialExecutor_isIsolatingCurrentContext and
 // _task_taskExecutor_getTaskExecutorRef. The runtime calls them, with (executor, its type, its conformance's witness
-// table), only for a custom SerialExecutor or a task executor preference. WebKit has only default actors and no
-// executor preference, so these definitions only satisfy the link, and stop the process if that ever changes.
-// Remove them once the Embedded Concurrency library defines them.
+// table), only for a custom SerialExecutor or a task executor preference. WebKit's only custom serial executor is its
+// main executor (SwiftEmbeddedMainRunLoop.cpp), whose isolation is the main thread; any other executor stops the
+// process. Remove them once the Embedded Concurrency library defines them.
 
 using WebKit::SwiftEmbeddedSerialExecutorRef;
 
@@ -57,19 +58,25 @@ SWIFT_EMBEDDED_EXECUTOR_STUB void _task_serialExecutor_checkIsolated(void*, cons
 SWIFT_EMBEDDED_EXECUTOR_STUB signed char _task_serialExecutor_isIsolatingCurrentContext(void*, const void*, const void*);
 SWIFT_EMBEDDED_EXECUTOR_STUB SwiftEmbeddedSerialExecutorRef _task_taskExecutor_getTaskExecutorRef(void*, const void*, const void*);
 
-SwiftEmbeddedSerialExecutorRef _task_serialExecutor_getExecutorRef(void*, const void*, const void*)
+SwiftEmbeddedSerialExecutorRef _task_serialExecutor_getExecutorRef(void* executor, const void*, const void* witnessTable)
 {
-    swiftEmbeddedCustomExecutorUnsupported(__func__);
+    if (!WebKit::isSwiftEmbeddedMainExecutor(executor))
+        swiftEmbeddedCustomExecutorUnsupported(__func__);
+    return { executor, const_cast<void*>(witnessTable) };
 }
 
-void _task_serialExecutor_checkIsolated(void*, const void*, const void*)
+void _task_serialExecutor_checkIsolated(void* executor, const void*, const void*)
 {
-    swiftEmbeddedCustomExecutorUnsupported(__func__);
+    if (!WebKit::isSwiftEmbeddedMainExecutor(executor))
+        swiftEmbeddedCustomExecutorUnsupported(__func__);
+    RELEASE_ASSERT(isMainThread());
 }
 
-signed char _task_serialExecutor_isIsolatingCurrentContext(void*, const void*, const void*)
+signed char _task_serialExecutor_isIsolatingCurrentContext(void* executor, const void*, const void*)
 {
-    swiftEmbeddedCustomExecutorUnsupported(__func__);
+    if (!WebKit::isSwiftEmbeddedMainExecutor(executor))
+        swiftEmbeddedCustomExecutorUnsupported(__func__);
+    return isMainThread() ? 1 : 0;
 }
 
 SwiftEmbeddedSerialExecutorRef _task_taskExecutor_getTaskExecutorRef(void*, const void*, const void*)
