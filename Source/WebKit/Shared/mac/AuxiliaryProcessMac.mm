@@ -34,6 +34,7 @@
 #import "SandboxInitializationParameters.h"
 #import "SandboxUtilities.h"
 #import "WKFoundation.h"
+#import "WebKit-Swift.h"
 #import "XPCServiceEntryPoint.h"
 #import <WebCore/SystemVersion.h>
 #import <mach-o/dyld.h>
@@ -106,26 +107,6 @@ struct SandboxParametersDeleter {
 };
 using SandboxParametersPtr = std::unique_ptr<SandboxParameters, SandboxParametersDeleter>;
 
-constexpr unsigned guidSize = 36 + 1;
-constexpr unsigned versionSize = 31 + 1;
-
-struct CachedSandboxHeader {
-    uint32_t versionNumber;
-    uint32_t libsandboxVersion;
-    uint32_t headerSize;
-    uint32_t builtinSize; // If a builtin doesn't exist, this is UINT_MAX.
-    uint32_t dataSize;
-    std::array<char, guidSize> sandboxBuildID;
-    std::array<char, versionSize> osVersion;
-};
-// The file is layed out on disk like:
-// byte 0
-// CachedSandboxHeader <- sizeof(CachedSandboxHeader) bytes
-// SandboxHeader <- CachedSandboxHeader::headerSize bytes
-// [SandboxBuiltin] optional. Present if CachedSandboxHeader::builtinSize is not UINT_MAX. If present, builtinSize bytes (not including null termination).
-// SandboxData <- CachedSandboxHeader::dataSize bytes
-// byte N
-
 struct SandboxInfo {
     SandboxInfo(const String& parentDirectoryPath, const String& directoryPath, const String& filePath, const SandboxParametersPtr& sandboxParameters, const ASCIICString& header, const WTF::AuxiliaryProcessType& processType, const SandboxInitializationParameters& initializationParameters, const String& profileOrProfilePath, bool isProfilePath)
         : parentDirectoryPath { parentDirectoryPath }
@@ -151,7 +132,6 @@ struct SandboxInfo {
     const bool isProfilePath;
 };
 
-constexpr uint32_t CachedSandboxVersionNumber = 1;
 #endif // USE(CACHE_COMPILED_SANDBOX)
 
 void AuxiliaryProcess::launchServicesCheckIn()
@@ -206,24 +186,6 @@ static std::optional<Vector<uint8_t>> fileContents(const String& path)
     return contents;
 }
 
-// These strings must match the last segment of the "com.apple.rootless.storage.<this part must match>" entry in each
-// process's restricted entitlements file (ex. Configurations/Networking-OSX-restricted.entitlements).
-constexpr ASCIILiteral processStorageClass(WTF::AuxiliaryProcessType type)
-{
-    switch (type) {
-    case WTF::AuxiliaryProcessType::WebContent:
-        return "WebKitWebContentSandbox"_s;
-    case WTF::AuxiliaryProcessType::Network:
-        return "WebKitNetworkingSandbox"_s;
-    case WTF::AuxiliaryProcessType::Plugin:
-        return "WebKitPluginSandbox"_s;
-#if ENABLE(GPU_PROCESS)
-    case WTF::AuxiliaryProcessType::GPU:
-        return "WebKitGPUSandbox"_s;
-#endif
-    }
-}
-
 static std::optional<ASCIICString> setAndSerializeSandboxParameters(const SandboxInitializationParameters& initializationParameters, const SandboxParametersPtr& sandboxParameters, const String& profileOrProfilePath, bool isProfilePath)
 {
     StringBuilder builder;
@@ -251,37 +213,6 @@ static String sandboxDataVaultParentDirectory()
     return WTF::FileSystemImpl::darwinCacheDirectory();
 }
 
-static String sandboxDirectory(WTF::AuxiliaryProcessType processType, const String& parentDirectory)
-{
-    StringBuilder directory;
-    directory.append("/.nofollow"_s);
-    directory.append(parentDirectory);
-    switch (processType) {
-    case WTF::AuxiliaryProcessType::WebContent:
-        directory.append("/com.apple.WebKit.WebContent.Sandbox"_s);
-        break;
-    case WTF::AuxiliaryProcessType::Network:
-        directory.append("/com.apple.WebKit.Networking.Sandbox"_s);
-        break;
-    case WTF::AuxiliaryProcessType::Plugin:
-        WTFLogAlways("sandboxDirectory: Unexpected Plugin process initialization.");
-        CRASH();
-        break;
-#if ENABLE(GPU_PROCESS)
-    case WTF::AuxiliaryProcessType::GPU:
-        directory.append("/com.apple.WebKit.GPU.Sandbox"_s);
-        break;
-#endif
-    }
-
-#if !USE(APPLE_INTERNAL_SDK)
-    // Add .OpenSource suffix so that open source builds don't try to access a data vault used by system Safari.
-    directory.append(".OpenSource"_s);
-#endif
-
-    return directory.toString();
-}
-
 static String sandboxFilePath(const String& directoryPath)
 {
     // The cached header contains paths with the user directory suffix, which starts with the bundle identifier,
@@ -289,95 +220,9 @@ static String sandboxFilePath(const String& directoryPath)
     return makeString(directoryPath, "/CompiledSandbox-"_s, protect([[NSBundle mainBundle] bundleIdentifier]).get());
 }
 
-static bool ensureSandboxCacheDirectory(const SandboxInfo& info)
-{
-    if (FileSystem::fileTypeFollowingSymlinks(info.parentDirectoryPath) != FileSystem::FileType::Directory) {
-        FileSystem::makeAllDirectories(info.parentDirectoryPath);
-        if (FileSystem::fileTypeFollowingSymlinks(info.parentDirectoryPath) != FileSystem::FileType::Directory) {
-            SAFE_WTFLOGALWAYS("%s: Could not create sandbox directory\n", FileSystem::currentExecutableName());
-            return false;
-        }
-    }
-
-#if USE(APPLE_INTERNAL_SDK)
-    auto storageClass = processStorageClass(info.processType);
-    auto directoryPath = FileSystem::fileSystemRepresentation(info.directoryPath);
-    if (directoryPath.isNull())
-        return false;
-
-    auto makeDataVault = [&] {
-        do {
-            if (!rootlessMkdirDatavault(directoryPath, 0700, storageClass))
-                return true;
-        } while (errno == EAGAIN);
-        return false;
-    };
-
-    if (makeDataVault())
-        return true;
-
-    if (errno == EEXIST) {
-        // The directory already exists. First we'll check if it is a data vault. If it is then
-        // we are the ones who created it and we can continue. If it is not a datavault then we'll just
-        // delete it and try to make a new one.
-        if (!rootlessCheckDatavaultFlag(directoryPath, storageClass))
-            return true;
-
-        if (FileSystem::fileType(info.directoryPath) == FileSystem::FileType::Directory) {
-            if (!FileSystem::deleteNonEmptyDirectory(info.directoryPath))
-                return false;
-        } else {
-            if (!FileSystem::deleteFile(info.directoryPath))
-                return false;
-        }
-
-        if (!makeDataVault())
-            return false;
-    } else {
-        SAFE_WTFLOGALWAYS("%s: Sandbox directory couldn't be created: %s", FileSystem::currentExecutableName(), safeStrerror(errno));
-        return false;
-    }
-#else
-    bool hasSandboxDirectory = FileSystem::fileTypeFollowingSymlinks(info.directoryPath) == FileSystem::FileType::Directory;
-    if (!hasSandboxDirectory) {
-        if (FileSystem::makeAllDirectories(info.directoryPath)) {
-            ASSERT(FileSystem::fileTypeFollowingSymlinks(info.directoryPath) == FileSystem::FileType::Directory);
-            hasSandboxDirectory = true;
-        } else {
-            // We may have raced with someone else making it. That's ok.
-            hasSandboxDirectory = FileSystem::fileTypeFollowingSymlinks(info.directoryPath) == FileSystem::FileType::Directory;
-        }
-    }
-
-    if (!hasSandboxDirectory) {
-        // Bailing because we don't have a sandbox directory.
-        return false;
-    }
-#endif // USE(APPLE_INTERNAL_SDK)
-
-    return true;
-}
-
-static bool writeSandboxDataToCacheFile(const SandboxInfo& info, const Vector<uint8_t>& cacheFile)
-{
-    // To avoid locking, write the sandbox data to a temporary path including the current process' PID
-    // then rename it to the final cache path.
-    auto temporaryPath = makeString(info.filePath, '-', getpid());
-    auto fileHandle = FileSystem::openFile(temporaryPath, FileSystem::FileOpenMode::Truncate);
-    if (fileHandle.write(borrow(cacheFile)->span()) != cacheFile.size()) {
-        FileSystem::deleteFile(temporaryPath);
-        return false;
-    }
-    if (!FileSystem::moveFile(temporaryPath, info.filePath)) {
-        FileSystem::deleteFile(temporaryPath);
-        return false;
-    }
-    return true;
-}
-
 static SandboxProfilePtr compileAndCacheSandboxProfile(const SandboxInfo& info)
 {
-    if (!ensureSandboxCacheDirectory(info))
+    if (!ensureSandboxCacheDirectory(info.parentDirectoryPath, info.directoryPath, info.processType))
         return nullptr;
 
     char* error = nullptr;
@@ -391,36 +236,8 @@ static SandboxProfilePtr compileAndCacheSandboxProfile(const SandboxInfo& info)
     }
 
     const bool haveBuiltin = sandboxProfile->builtin;
-    int32_t libsandboxVersion = NSVersionOfRunTimeLibrary("sandbox");
-    RELEASE_ASSERT(libsandboxVersion > 0);
-    String osVersion = systemMarketingVersionSingleton();
-
-    CachedSandboxHeader cachedHeader {
-        CachedSandboxVersionNumber,
-        static_cast<uint32_t>(libsandboxVersion),
-        safeCast<uint32_t>(info.header.length()),
-        haveBuiltin ? safeCast<uint32_t>(unsafeSpan(sandboxProfile->builtin).size()) : std::numeric_limits<uint32_t>::max(),
-        safeCast<uint32_t>(sandboxProfile->size),
-        { 0 },
-        { 0 }
-    };
-
-    auto sandboxBuildID = unsafeSpanIncludingNullTerminator(SANDBOX_BUILD_ID);
-    memcpySpan(std::span { cachedHeader.sandboxBuildID }, sandboxBuildID);
-
-    auto osVersionUTF8 = makeUTF8CString(osVersion);
-    memcpySpan(std::span { cachedHeader.osVersion }, osVersionUTF8.spanIncludingNullTerminator());
-
-    const size_t expectedFileSize = sizeof(cachedHeader) + cachedHeader.headerSize + (haveBuiltin ? cachedHeader.builtinSize : 0) + cachedHeader.dataSize;
-
-    Vector<uint8_t> cacheFile(ReserveCapacityTag { }, expectedFileSize);
-    cacheFile.append(asByteSpan(cachedHeader));
-    cacheFile.append(info.header.span());
-    if (haveBuiltin)
-        cacheFile.append(unsafeMakeSpan(sandboxProfile->builtin, cachedHeader.builtinSize));
-    cacheFile.append(unsafeMakeSpan(sandboxProfile->data, cachedHeader.dataSize));
-
-    if (!writeSandboxDataToCacheFile(info, cacheFile))
+    auto builtin = haveBuiltin ? unsafeSpan(sandboxProfile->builtin) : std::span<const char> { };
+    if (!writeCachedSandbox(info.filePath, asByteSpan(info.header.span()), asByteSpan(unsafeSpanIncludingNullTerminator(SANDBOX_BUILD_ID)), systemMarketingVersionSingleton(), haveBuiltin, asByteSpan(builtin), asByteSpan(unsafeMakeSpan(sandboxProfile->data, sandboxProfile->size))))
         SAFE_WTFLOGALWAYS("%s: Unable to cache compiled sandbox\n", FileSystem::currentExecutableName());
 
     return sandboxProfile;
@@ -428,68 +245,29 @@ static SandboxProfilePtr compileAndCacheSandboxProfile(const SandboxInfo& info)
 
 static bool tryApplyCachedSandbox(const SandboxInfo& info)
 {
-    auto directoryPath = FileSystem::fileSystemRepresentation(info.directoryPath);
-    if (directoryPath.isNull())
-        return false;
-    if (rootlessCheckDatavaultFlag(directoryPath, processStorageClass(info.processType)))
+    if (!isSandboxCacheDirectoryDataVault(info.directoryPath, info.processType))
         return false;
 
     auto contents = fileContents(info.filePath);
-    if (!contents || contents->isEmpty())
+    if (!contents)
         return false;
-    Vector<uint8_t> cachedSandboxContents = WTF::move(*contents);
-    if (sizeof(CachedSandboxHeader) > cachedSandboxContents.size())
-        return false;
-
-    // This data may be corrupted if the sandbox file was cached on a different platform with different endianness
-    CachedSandboxHeader cachedSandboxHeader;
-    memcpySpan(asMutableByteSpan(cachedSandboxHeader), cachedSandboxContents.span().first(sizeof(CachedSandboxHeader)));
-    int32_t libsandboxVersion = NSVersionOfRunTimeLibrary("sandbox");
-    RELEASE_ASSERT(libsandboxVersion > 0);
-    String osVersion = systemMarketingVersionSingleton();
-
-    if (cachedSandboxHeader.versionNumber != CachedSandboxVersionNumber)
-        return false;
-    if (static_cast<uint32_t>(libsandboxVersion) != cachedSandboxHeader.libsandboxVersion)
-        return false;
-    if (!equalSpans(std::span { cachedSandboxHeader.sandboxBuildID }, unsafeSpanIncludingNullTerminator(SANDBOX_BUILD_ID)))
-        return false;
-    if (StringView::fromLatin1(cachedSandboxHeader.osVersion.data()) != osVersion)
-        return false;
-
-    const bool haveBuiltin = cachedSandboxHeader.builtinSize != std::numeric_limits<uint32_t>::max();
-
-    // These values are computed based on the disk layout specified below the definition of the CachedSandboxHeader struct
-    // and must be changed if the layout changes.
-    Borrow borrowedSandboxContents = cachedSandboxContents;
-    auto sandboxHeader = borrowedSandboxContents->mutableSpan().subspan(sizeof(CachedSandboxHeader));
-    auto sandboxBuiltin = sandboxHeader.subspan(cachedSandboxHeader.headerSize);
-    auto sandboxData = haveBuiltin ? sandboxBuiltin.subspan(cachedSandboxHeader.builtinSize) : sandboxBuiltin;
-
-    size_t expectedFileSize = sizeof(CachedSandboxHeader) + cachedSandboxHeader.headerSize + cachedSandboxHeader.dataSize;
-    if (haveBuiltin)
-        expectedFileSize += cachedSandboxHeader.builtinSize;
-    if (cachedSandboxContents.size() != expectedFileSize)
-        return false;
-    if (cachedSandboxHeader.headerSize != info.header.length())
-        return false;
-    if (!spanHasPrefix(sandboxHeader, info.header.span()))
+    auto location = validateCachedSandbox(contents->span(), asByteSpan(info.header.span()), asByteSpan(unsafeSpanIncludingNullTerminator(SANDBOX_BUILD_ID)), systemMarketingVersionSingleton());
+    if (!location)
         return false;
 
     SandboxProfile profile { };
     ASCIICString builtin;
     profile.builtin = nullptr;
-    profile.size = cachedSandboxHeader.dataSize;
-    if (haveBuiltin) {
+    profile.size = location->dataSize;
+    if (location->haveBuiltin) {
         std::span<char> cstringBuffer;
-        builtin = ASCIICString::newUninitialized(cachedSandboxHeader.builtinSize, cstringBuffer);
+        builtin = ASCIICString::newUninitialized(location->builtinSize, cstringBuffer);
         profile.builtin = cstringBuffer.data();
         if (builtin.isNull())
             return false;
-        memcpySpan(builtin.mutableSpan(), sandboxBuiltin.first(cachedSandboxHeader.builtinSize));
+        memcpySpan(builtin.mutableSpan(), asByteSpan(contents->span().subspan(location->builtinOffset, location->builtinSize)));
     }
-    ASSERT(sandboxData.subspan(profile.size).data() <= std::to_address(cachedSandboxContents.end()));
-    profile.data = sandboxData.data();
+    profile.data = contents->mutableSpan().subspan(location->dataOffset, location->dataSize).data();
 
     if (sandbox_apply(&profile)) {
         SAFE_WTFLOGALWAYS("%s: Could not apply cached sandbox: %s\n", FileSystem::currentExecutableName(), safeStrerror(errno));

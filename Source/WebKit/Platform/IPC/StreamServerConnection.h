@@ -96,8 +96,8 @@ public:
     static RefPtr<StreamServerConnection> tryCreate(Handle&&, const StreamServerConnectionParameters&);
     ~StreamServerConnection() final;
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     void startReceivingMessages(StreamMessageReceiver&, ReceiverName, uint64_t destinationID);
     // Stops the message receipt. Note: already received messages might still be delivered.

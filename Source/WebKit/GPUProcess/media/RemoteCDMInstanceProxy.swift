@@ -112,7 +112,7 @@ final class RemoteCDMInstanceProxy {
         guard backend.usesStorageDirectory, cdm != nil, let gpuConnection = factory?.connection else {
             return
         }
-        let mediaKeysStorageDirectory = IPCCoding.WTFString.swiftString(gpuConnection.cdmMediaKeysStorageDirectory()) ?? ""
+        let mediaKeysStorageDirectory = IPCCoding.WTFString.swiftString(gpuConnection.mediaKeysStorageDirectory()) ?? ""
         // Compared by code point, which for Swift strings is what WTF::String::startsWith's comparison of code
         // units gives, rather than by Character.
         guard !mediaKeysStorageDirectory.isEmpty, let directory, directory.utf8.starts(with: mediaKeysStorageDirectory.utf8) else {

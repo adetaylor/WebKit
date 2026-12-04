@@ -151,7 +151,7 @@ namespace NetworkCache {
 struct DataKey;
 }
 
-class NetworkConnectionToWebProcess final
+class SWIFT_PRIVATE_FILEID("WebKit/NetworkConnectionToWebProcess.swift") NetworkConnectionToWebProcess final
     : public RefCounted<NetworkConnectionToWebProcess>
 #if ENABLE(APPLE_PAY_REMOTE_UI)
     , public WebPaymentCoordinatorProxy::Client
@@ -339,6 +339,9 @@ private:
 
     void didFinishPreconnection(WebCore::ResourceLoaderIdentifier preconnectionIdentifier, const WebCore::ResourceError&);
     NODELETE NetworkStorageSession* storageSession();
+    // FIXME: (rdar://130765784) Swift takes a foreign reference's address only through unsafeBitCast, which is not
+    // memory safe, so it logs it as "%p" through this.
+    String logIdentifier() const { return WTF::toString(RawPointer(this)); }
 
     // IPC::Connection::Client
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
@@ -474,8 +477,8 @@ private:
     void storageAccessQuirkForTopFrameDomain(URL&& topFrameURL, CompletionHandler<void(Vector<RegistrableDomain>)>&&);
 
     void dropNonSerializableInProcessCache(WebCore::ProcessIdentifier, WebCore::NonSerializedDataIdentifier);
-    void addOriginAccessAllowListEntry(const String& sourceOrigin, const String& destinationProtocol, const String& destinationHost, bool allowDestinationSubdomains);
-    void removeOriginAccessAllowListEntry(const String& sourceOrigin, const String& destinationProtocol, const String& destinationHost, bool allowDestinationSubdomains);
+    void addOriginAccessAllowListEntry(String sourceOrigin, String destinationProtocol, String destinationHost, bool allowDestinationSubdomains);
+    void removeOriginAccessAllowListEntry(String sourceOrigin, String destinationProtocol, String destinationHost, bool allowDestinationSubdomains);
     void resetOriginAccessAllowLists();
 
     MessageBatchIdentifier nextMessageBatchIdentifier(CompletionHandler<void()>&&);

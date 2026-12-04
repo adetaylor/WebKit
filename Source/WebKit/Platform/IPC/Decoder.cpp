@@ -29,6 +29,8 @@
 #include "ArgumentCoders.h"
 #include "Logging.h"
 #include "MessageFlags.h"
+#include "WebKitPlatform-Swift.h"
+#include <array>
 #include <stdio.h>
 #include <wtf/MallocSpan.h>
 #include <wtf/ObjectIdentifier.h>
@@ -46,6 +48,25 @@ static MallocSpan<uint8_t> copyBuffer(std::span<const uint8_t> buffer)
     }
     memcpySpan(bufferCopy.mutableSpan(), buffer);
     return bufferCopy;
+}
+
+bool isValidMessageFlags(uint8_t flags)
+{
+    return WTF::isValidOptionSet(OptionSet<MessageFlags>::fromRaw(flags));
+}
+
+// DecoderHeader.swift's isValidIdentifier(_:) is a copy of this.
+// FIXME: (rdar://186220315) Swift imports no public member of a class whose destructor is protected, so DecoderHeader.swift cannot call ObjectIdentifierGenericBase::isValidIdentifier.
+static_assert(!ObjectIdentifierGenericBase::isValidIdentifier(0) && !ObjectIdentifierGenericBase::isValidIdentifier(UINT64_MAX) && ObjectIdentifierGenericBase::isValidIdentifier(1));
+
+// A stream's buffer is shared with the sender, so Swift reads a copy of the header, the first 24 bytes at most.
+static DecoderHeader parseHeader(std::span<const uint8_t> buffer, bool isStream, uint64_t streamDestinationID)
+{
+    std::array<uint8_t, 24> bytes { };
+    auto header = buffer.first(std::min(buffer.size(), bytes.size()));
+    memcpySpan(std::span { bytes }, header);
+    auto misalignment = std::distance(roundDownToMultipleOf<alignof(uint64_t)>(buffer.data()), buffer.data());
+    return WebKitPlatform::parseMessageHeader(std::span<const uint8_t> { bytes }.first(header.size()), misalignment, isStream, streamDestinationID);
 }
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(Decoder);
@@ -76,73 +97,26 @@ Decoder::Decoder(std::span<const uint8_t> buffer, BufferDeallocator&& bufferDeal
     , m_bufferPosition { m_buffer.begin() }
     , m_bufferDeallocator { WTF::move(bufferDeallocator) }
     , m_attachments { WTF::move(attachments) }
+    , m_header { parseHeader(buffer, false, 0) }
 {
-    if (reinterpret_cast<uintptr_t>(m_buffer.data()) % alignof(uint64_t)) [[unlikely]] {
+    if (!m_header.isValid) [[unlikely]] {
         markInvalid();
         return;
     }
-
-    auto messageFlags = decode<OptionSet<MessageFlags>>();
-    if (!messageFlags) [[unlikely]]
-        return;
-    m_messageFlags = WTF::move(*messageFlags);
-
-    auto messageName = decode<MessageName>();
-    if (!messageName) [[unlikely]]
-        return;
-    m_messageName = WTF::move(*messageName);
-
-    auto destinationID = decode<uint64_t>();
-    if (!destinationID) [[unlikely]]
-        return;
-    // 0 is a valid destinationID but we can at least reject -1 which is the HashTable deleted value.
-    if (*destinationID && !WTF::ObjectIdentifierGenericBase::isValidIdentifier(*destinationID)) {
-        markInvalid();
-        return;
-    }
-    m_destinationID = WTF::move(*destinationID);
-    if (messageIsAsyncWithReply(m_messageName)) {
-        auto asyncReplyID = decode<AsyncReplyID>();
-        if (!asyncReplyID) [[unlikely]]
-            return;
-        m_replyID = asyncReplyID->toUInt64();
-    } else if (messageIsSync(m_messageName)) {
-        auto syncRequestID = decode<SyncRequestID>();
-        if (!syncRequestID) [[unlikely]]
-            return;
-        m_replyID = syncRequestID->toUInt64();
-    }
-    m_argumentsOffset = currentBufferOffset();
+    m_bufferPosition = m_buffer.begin() + m_header.argumentsOffset;
 }
 
 Decoder::Decoder(std::span<const uint8_t> stream, uint64_t destinationID)
     : m_buffer { stream }
     , m_bufferPosition { m_buffer.begin() }
     , m_bufferDeallocator { nullptr }
-    , m_destinationID { destinationID }
+    , m_header { parseHeader(stream, true, destinationID) }
 {
-    // 0 is a valid destinationID but we can at least reject -1 which is the HashTable deleted value.
-    if (destinationID && !WTF::ObjectIdentifierGenericBase::isValidIdentifier(destinationID)) {
+    if (!m_header.isValid) [[unlikely]] {
         markInvalid();
         return;
     }
-
-    auto messageName = decode<MessageName>();
-    if (!messageName) [[unlikely]]
-        return;
-    m_messageName = WTF::move(*messageName);
-    if (messageIsAsyncWithReply(m_messageName)) {
-        auto asyncReplyID = decode<AsyncReplyID>();
-        if (!asyncReplyID) [[unlikely]]
-            return;
-        m_replyID = asyncReplyID->toUInt64();
-    } else if (messageIsSync(m_messageName)) {
-        auto syncRequestID = decode<SyncRequestID>();
-        if (!syncRequestID) [[unlikely]]
-            return;
-        m_replyID = syncRequestID->toUInt64();
-    }
-    m_argumentsOffset = currentBufferOffset();
+    m_bufferPosition = m_buffer.begin() + m_header.argumentsOffset;
 }
 
 Decoder::~Decoder()
@@ -153,21 +127,22 @@ Decoder::~Decoder()
 
 ShouldDispatchWhenWaitingForSyncReply Decoder::shouldDispatchMessageWhenWaitingForSyncReply() const
 {
-    if (m_messageFlags.contains(MessageFlags::DispatchMessageWhenWaitingForSyncReply))
+    auto messageFlags = OptionSet<MessageFlags>::fromRaw(m_header.messageFlags);
+    if (messageFlags.contains(MessageFlags::DispatchMessageWhenWaitingForSyncReply))
         return ShouldDispatchWhenWaitingForSyncReply::Yes;
-    if (m_messageFlags.contains(MessageFlags::DispatchMessageWhenWaitingForUnboundedSyncReply))
+    if (messageFlags.contains(MessageFlags::DispatchMessageWhenWaitingForUnboundedSyncReply))
         return ShouldDispatchWhenWaitingForSyncReply::YesDuringUnboundedIPC;
     return ShouldDispatchWhenWaitingForSyncReply::No;
 }
 
 bool Decoder::shouldUseFullySynchronousModeForTesting() const
 {
-    return m_messageFlags.contains(MessageFlags::UseFullySynchronousModeForTesting);
+    return OptionSet<MessageFlags>::fromRaw(m_header.messageFlags).contains(MessageFlags::UseFullySynchronousModeForTesting);
 }
 
 bool Decoder::shouldMaintainOrderingWithAsyncMessages() const
 {
-    return m_messageFlags.contains(MessageFlags::MaintainOrderingWithAsyncMessages);
+    return OptionSet<MessageFlags>::fromRaw(m_header.messageFlags).contains(MessageFlags::MaintainOrderingWithAsyncMessages);
 }
 
 #if PLATFORM(MAC)
@@ -206,7 +181,7 @@ std::optional<Attachment> Decoder::takeLastAttachment()
 void Decoder::rewindToArguments()
 {
     ASSERT(isValid());
-    m_bufferPosition = m_buffer.begin() + m_argumentsOffset;
+    m_bufferPosition = m_buffer.begin() + m_header.argumentsOffset;
     m_indicesOfObjectsFailingDecoding.clear();
 }
 

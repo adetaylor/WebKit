@@ -202,7 +202,6 @@ public:
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
     // Asks the web process to reset the track renderer unit, whose timeline jumped.
     void resetAudioMediaStreamTrackRendererInternalUnit(uint64_t identifier);
-    static bool isAudioSessionInterrupted();
 #endif
 #if ENABLE(WEB_AUDIO) && PLATFORM(IOS_FAMILY)
     void audioDestinationWasDeleted(uint64_t destinationIdentifier);
@@ -234,7 +233,6 @@ public:
 #endif
 
 #if ENABLE(MEDIA_STREAM)
-    void reapplyCaptureEnvironment(WebCore::PageIdentifier);
     void updateCaptureOrigin(const WebCore::SecurityOriginData&);
     NODELETE bool setCaptureAttributionString();
     // For the Swift capture access (GPUProcess.swift): a web process that will use echo cancellation can capture audio.
@@ -249,7 +247,6 @@ public:
 
     const WebCore::ProcessIdentity& webProcessIdentity() const LIFETIME_BOUND { return m_webProcessIdentity; }
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
-    String cdmMediaKeysStorageDirectory() const { return mediaKeysStorageDirectory(); }
     // Implemented in Swift: whether the identifier is a CDM instance's at all, since the Swift ClearKey instances have no
     // C++ instance.
     SWIFT_MAIN_ACTOR bool hasCDMInstance(uint64_t identifier) const;
@@ -392,10 +389,8 @@ private:
 #endif
 
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
-    // Implemented in Swift (UserMediaCaptureManagerProxy.swift): the capture receiver's sources stop, and reapply the
-    // page's capture environment.
+    // Implemented in Swift (UserMediaCaptureManagerProxy.swift): the capture receiver's sources stop.
     SWIFT_MAIN_ACTOR void swiftCloseUserMediaCaptureManager();
-    SWIFT_MAIN_ACTOR void swiftReapplyCaptureEnvironment(uint64_t pageIdentifier);
 
     // Implemented in Swift: for the track renderer units, whether this connection's process is the one that most recently
     // started capturing audio, and the audio session's interruptions.

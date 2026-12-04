@@ -113,15 +113,15 @@ private:
     RefPtr<Activity> m_activity;
 };
 
-class ProcessThrottler : public CanMakeWeakPtr<ProcessThrottler> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebKit/ProcessThrottler.swift") ProcessThrottler : public CanMakeWeakPtr<ProcessThrottler> {
 public:
     ProcessThrottler(AuxiliaryProcessProxy&, bool shouldTakeUIBackgroundAssertion);
     ~ProcessThrottler();
 
     using Activity = ProcessThrottlerActivity;
 
-    NODELETE void ref() const;
-    void deref() const;
+    SWIFT_UNSAFE NODELETE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 
     using ForegroundActivity = Activity;
     Ref<Activity> foregroundActivity(ASCIILiteral name);

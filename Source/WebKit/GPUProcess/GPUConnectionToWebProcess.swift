@@ -826,6 +826,33 @@ extension WebKit.GPUConnectionToWebProcess {
     @cxx
     @implementation
     @MainActor
+    func mediaCacheDirectory() -> WTF.String {
+        unsafe gpuProcess().mediaCacheDirectory(sessionID())
+    }
+
+    #if ENABLE_LEGACY_ENCRYPTED_MEDIA || ENABLE_ENCRYPTED_MEDIA
+    @cxx
+    @implementation
+    @MainActor
+    func mediaKeysStorageDirectory() -> WTF.String {
+        unsafe gpuProcess().mediaKeysStorageDirectory(sessionID())
+    }
+    #endif
+
+    #if ENABLE_MEDIA_STREAM && WTF_PLATFORM_COCOA
+    @MainActor
+    func reapplyCaptureEnvironment(_ pageIdentifier: WebCore.PageIdentifier) {
+        state.userMediaCaptureManager?.captureState.reapplyCaptureEnvironment(pageIdentifier.toUInt64())
+    }
+
+    static func isAudioSessionInterrupted() -> Bool {
+        WebCore.AudioSession.singleton().isInterrupted()
+    }
+    #endif
+
+    @cxx
+    @implementation
+    @MainActor
     func configureLoggingChannel(_ channelName: WTF.String, _ channelState: WTFLogChannelState, _ level: WTFLogLevel) {
         for channel in [WebCore.getLogChannel(channelName), WebKit.getLogChannel(channelName)] {
             channel?.state = channelState

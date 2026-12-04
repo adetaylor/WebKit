@@ -32,13 +32,27 @@
 #include <coroutine>
 #endif
 
+#include "AuxiliaryProcess.h"
 #include "IPCSwiftStreamTesterCount.h"
 #include "IPCSwiftStreamTesterMessages.h"
 #include "IPCSwiftWorkQueueTesterMessages.h"
 #include "IPCSwiftWorkQueueTesterSupport.h"
 #include "IPCTesterReceiverMessages.h"
 #include "Logging.h"
+#include "NetworkConnectionToWebProcess.h"
+#include "ProcessThrottler.h"
 #include "SecurityFlags.h"
+#include "StreamConnectionWorkQueue.h"
+#include "WebCookieJar.h"
+#include "WebProcess.h"
+#include "WebProcessSupplement.h"
+// NetworkConnectionToWebProcess.h holds a RefPtr<WebSharedWorkerServerToContextConnection>, whose reset in Swift needs
+// the complete type.
+#include "WebSharedWorkerServerToContextConnection.h"
+
+#if PLATFORM(COCOA)
+#include "XPCEndpointMessages.h"
+#endif
 
 // ResourceLoadStatisticsStore.swift calls SQLite's C API, which off Apple has no SQLite3 module to come from.
 #if !PLATFORM(COCOA)

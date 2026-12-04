@@ -32,6 +32,7 @@
 #include "MessageFlags.h"
 #include "MessageLog.h"
 #include "MessageReceiveQueues.h"
+#include "WebKitPlatform-Swift.h"
 #include "WorkQueueMessageReceiver.h"
 #include <memory>
 #include <wtf/ArgumentCoder.h>
@@ -49,7 +50,6 @@
 #include <wtf/Threading.h>
 #include <wtf/WTFProcess.h>
 #include <wtf/text/WTFString.h>
-#include <wtf/threads/BinarySemaphore.h>
 
 #if PLATFORM(COCOA)
 #include "MachMessage.h"
@@ -63,13 +63,6 @@
 
 namespace IPC {
 
-#if PLATFORM(COCOA)
-// The IPC connection gets killed if the incoming message queue reaches 50000 messages before the main thread has a chance to dispatch them.
-constexpr size_t maxPendingIncomingMessagesKillingThreshold { 50000 };
-#endif
-
-constexpr Seconds largeOutgoingMessageQueueTimeThreshold { 20_s };
-
 std::atomic<unsigned> UnboundedSynchronousIPCScope::unboundedSynchronousIPCCount = 0;
 
 thread_local Connection::MessageDispatchScope* Connection::MessageDispatchScope::s_current { nullptr };
@@ -80,253 +73,32 @@ static UnfairLock s_connectionMapLock;
 static Lock s_connectionMapLock;
 #endif
 
-class Connection::DeferredMainRunLoopDispatcher final : public FunctionDispatcher {
-public:
-    ~DeferredMainRunLoopDispatcher()
-    {
-        for (auto& function : borrow(m_functions))
-            RunLoop::mainSingleton().dispatch(WTF::move(function));
-    }
-
-    void dispatch(Function<void()>&& function) final { m_functions.append(WTF::move(function)); }
-
-private:
-    Vector<Function<void()>, 1> m_functions;
-};
-
-class Connection::SyncMessageState final : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<SyncMessageState> {
-public:
-    static Ref<SyncMessageState> getOrCreate(SerialFunctionDispatcher&);
-    Ref<SerialFunctionDispatcher> dispatcher() const { return m_dispatcher.get(); }
-    ~SyncMessageState();
-
-    void wakeUpClientRunLoop()
-    {
-        m_waitForSyncReplySemaphore.signal();
-    }
-
-    bool wait(Timeout timeout)
-    {
-        return m_waitForSyncReplySemaphore.waitUntil(timeout.deadline());
-    }
-
-    // Returns true if this message will be handled on a client thread that is currently
-    // waiting for a reply to a synchronous message.
-    bool processIncomingMessage(Connection& connectionForLockCheck, UniqueRef<Decoder>&) WTF_REQUIRES_LOCK(connectionForLockCheck.m_incomingMessagesLock);
-
-    // Dispatch pending messages that should be dispatched while waiting for a sync reply.
-    void dispatchMessages(NOESCAPE const Function<void(MessageName, uint64_t)>& willDispatchMessage = { });
-
-    // Dispatch pending messages that should be dispatched while waiting for a sync reply,
-    // up until the message with the provided identifier.
-    void dispatchMessagesUntil(MessageIdentifier lastMessageToDispatch);
-
-    // Add matching pending messages to the provided MessageReceiveQueue.
-    void enqueueMatchingMessages(Connection&, MessageReceiveQueue&, const ReceiverMatcher&);
-
-    // Dispatch pending sync messages for given connection.
-    void dispatchMessagesAndResetDidScheduleDispatchMessagesForConnection(Connection&);
-
-    std::optional<MessageIdentifier> identifierOfLastMessageToDispatchWhileWaitingForSyncReply();
-
-private:
-    explicit SyncMessageState(SerialFunctionDispatcher& dispatcher)
-        : m_dispatcher(dispatcher)
-    {
-    }
-    static Lock syncMessageStateMapLock;
-    NODELETE static HashMap<Ref<SerialFunctionDispatcher>, ThreadSafeWeakPtr<SyncMessageState>>& syncMessageStateMap() WTF_REQUIRES_LOCK(syncMessageStateMapLock)
-    {
-        static NeverDestroyed<HashMap<Ref<SerialFunctionDispatcher>, ThreadSafeWeakPtr<SyncMessageState>>> map;
-        return map;
-    }
-
-    BinarySemaphore m_waitForSyncReplySemaphore;
-
-    // Protects m_didScheduleDispatchMessagesWorkSet and m_messagesToDispatchWhileWaitingForSyncReply.
-    Lock m_lock;
-
-    // The set of connections for which we've scheduled a call to dispatchMessageAndResetDidScheduleDispatchMessagesForConnection.
-    HashSet<Ref<Connection>> m_didScheduleDispatchMessagesWorkSet WTF_GUARDED_BY_LOCK(m_lock);
-    HashSet<Ref<Connection>> m_allMessagesShouldBeDispatchedWhileWaitingForSyncReplySet WTF_GUARDED_BY_LOCK(m_lock);
-
-    struct ConnectionAndIncomingMessage {
-        Ref<Connection> connection;
-        UniqueRef<Decoder> message;
-        MessageIdentifier identifier { MessageIdentifier::generate() };
-
-        void dispatch()
-        {
-            Ref { connection }->dispatchMessage(WTF::move(message));
-        }
-    };
-    Deque<ConnectionAndIncomingMessage> m_messagesBeingDispatched; // Only used on the main thread.
-    Deque<ConnectionAndIncomingMessage> m_messagesToDispatchWhileWaitingForSyncReply WTF_GUARDED_BY_LOCK(m_lock);
-
-    ThreadSafeWeakRef<SerialFunctionDispatcher> m_dispatcher;
-};
-
-Lock Connection::SyncMessageState::syncMessageStateMapLock;
-
-Ref<Connection::SyncMessageState> Connection::SyncMessageState::getOrCreate(SerialFunctionDispatcher& dispatcher)
+static WebKitPlatform::ConnectionState& connectionState(SwiftInlineState& swiftState)
 {
-    Locker locker { syncMessageStateMapLock };
-    auto addResult = syncMessageStateMap().add(dispatcher, nullptr);
-    if (!addResult.isNewEntry)
-        return addResult.iterator->value.get().releaseNonNull();
-    Ref newState = adoptRef(*new SyncMessageState(dispatcher));
-    addResult.iterator->value = newState.get();
-    return newState;
+    return swiftState.get<WebKitPlatform::ConnectionState>();
 }
 
-Connection::SyncMessageState::~SyncMessageState()
+static uint64_t deadlineUptimeNanoseconds(Timeout timeout)
 {
-    Ref dispatcher = this->dispatcher();
-
-    Locker locker { syncMessageStateMapLock };
-    syncMessageStateMap().remove(dispatcher);
+    if (timeout.isInfinity())
+        return std::numeric_limits<uint64_t>::max();
+    return std::min(timeout.deadline().secondsSinceEpoch().nanosecondsAs<uint64_t>(), std::numeric_limits<uint64_t>::max() - 1);
 }
 
-void Connection::SyncMessageState::enqueueMatchingMessages(Connection& connection, MessageReceiveQueue& receiveQueue, const ReceiverMatcher& receiverMatcher)
-{
-    assertIsCurrent(m_dispatcher.get());
-    auto enqueueMatchingMessagesInContainer = [&](Deque<ConnectionAndIncomingMessage>& connectionAndMessages) {
-        Deque<ConnectionAndIncomingMessage> rest;
-        for (auto& connectionAndMessage : connectionAndMessages) {
-            if (connectionAndMessage.connection.ptr() == &connection && connectionAndMessage.message->matches(receiverMatcher))
-                receiveQueue.enqueueMessage(connection, WTF::move(connectionAndMessage.message));
-            else
-                rest.append(WTF::move(connectionAndMessage));
-        }
-        connectionAndMessages = WTF::move(rest);
-    };
-    Locker locker { m_lock };
-    enqueueMatchingMessagesInContainer(m_messagesBeingDispatched);
-    enqueueMatchingMessagesInContainer(m_messagesToDispatchWhileWaitingForSyncReply);
-}
+// FIXME: Move this slot and the async reply handler slots to Swift when Connection's client run loop tasks and async reply handlers are Swift state.
+static thread_local Function<void()>* clientRunLoopTaskToDispatch;
 
-bool Connection::SyncMessageState::processIncomingMessage(Connection& connection, UniqueRef<Decoder>& message)
-{
-    bool shouldDispatch;
-    {
-        Locker locker { m_lock };
-        if (!m_allMessagesShouldBeDispatchedWhileWaitingForSyncReplySet.contains(&connection)) {
-            switch (message->shouldDispatchMessageWhenWaitingForSyncReply()) {
-            case ShouldDispatchWhenWaitingForSyncReply::No:
-                return false;
-            case ShouldDispatchWhenWaitingForSyncReply::YesDuringUnboundedIPC:
-                if (!UnboundedSynchronousIPCScope::hasOngoingUnboundedSyncIPC())
-                    return false;
-                break;
-            case ShouldDispatchWhenWaitingForSyncReply::Yes:
-                break;
-            }
-        }
+// The async reply handlers that ConnectionState.swift reaches with its incoming messages lock held: each points to its
+// C++ caller's local for the Swift call, and a handler runs only from that local, after the call.
+using AsyncReplyHandlerWithDispatcherSlot = CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)>;
+using TakenAsyncReplyHandlers = HashMap<AsyncReplyID, ConnectionAsyncReplyHandlerEntry>;
+using TakenAsyncReplyHandlersWithDispatcher = HashMap<AsyncReplyID, AsyncReplyHandlerWithDispatcherSlot>;
+static thread_local AsyncReplyHandlerWithDispatcherSlot* asyncReplyHandlerWithDispatcherSlot;
+static thread_local TakenAsyncReplyHandlers* takenAsyncReplyHandlersSlot;
+static thread_local TakenAsyncReplyHandlersWithDispatcher* takenAsyncReplyHandlersWithDispatcherSlot;
 
-        shouldDispatch = m_didScheduleDispatchMessagesWorkSet.add(connection).isNewEntry;
-        connection.m_incomingMessagesLock.assertIsOwner();
-        if (message->shouldMaintainOrderingWithAsyncMessages()) {
-            m_allMessagesShouldBeDispatchedWhileWaitingForSyncReplySet.add(connection);
-            // This sync message should maintain ordering with async messages so we need to process the pending async messages first.
-            while (!connection.m_incomingMessages.isEmpty())
-                m_messagesToDispatchWhileWaitingForSyncReply.append(ConnectionAndIncomingMessage { connection, connection.m_incomingMessages.takeFirst() });
-        }
-        m_messagesToDispatchWhileWaitingForSyncReply.append(ConnectionAndIncomingMessage { connection, WTF::move(message) });
-    }
-
-    if (shouldDispatch) {
-        connection.dispatchIncomingMessageWork([protectedConnection = Ref { connection }] mutable {
-            protectedConnection->dispatchSyncStateMessages();
-        });
-    }
-
-    // Signal here rather than after the caller releases connection.m_incomingMessagesLock, since the caller has to drop
-    // its reference to this SyncMessageState while still holding that lock (see Connection::processIncomingMessage()).
-    wakeUpClientRunLoop();
-
-    return true;
-}
-
-void Connection::SyncMessageState::dispatchMessages(NOESCAPE const Function<void(MessageName, uint64_t)>& willDispatchMessage)
-{
-    assertIsCurrent(m_dispatcher.get());
-    {
-        Locker locker { m_lock };
-        if (m_messagesBeingDispatched.isEmpty())
-            m_messagesBeingDispatched = std::exchange(m_messagesToDispatchWhileWaitingForSyncReply, { });
-        else {
-            while (!m_messagesToDispatchWhileWaitingForSyncReply.isEmpty())
-                m_messagesBeingDispatched.append(m_messagesToDispatchWhileWaitingForSyncReply.takeFirst());
-        }
-    }
-
-    while (!m_messagesBeingDispatched.isEmpty()) {
-        auto messageToDispatch = m_messagesBeingDispatched.takeFirst();
-        if (willDispatchMessage)
-            willDispatchMessage(messageToDispatch.message->messageName(), messageToDispatch.message->destinationID());
-        messageToDispatch.dispatch();
-    }
-}
-
-void Connection::SyncMessageState::dispatchMessagesUntil(MessageIdentifier lastMessageToDispatch)
-{
-    assertIsCurrent(m_dispatcher.get());
-    {
-        Locker locker { m_lock };
-        if (!m_messagesToDispatchWhileWaitingForSyncReply.containsIf([&](auto& message) { return message.identifier == lastMessageToDispatch; }))
-            return; // This message has already been dispatched.
-
-        while (!m_messagesToDispatchWhileWaitingForSyncReply.isEmpty()) {
-            m_messagesBeingDispatched.append(m_messagesToDispatchWhileWaitingForSyncReply.takeFirst());
-            if (m_messagesBeingDispatched.last().identifier == lastMessageToDispatch)
-                break;
-        }
-    }
-
-    while (!m_messagesBeingDispatched.isEmpty())
-        m_messagesBeingDispatched.takeFirst().dispatch();
-}
-
-auto Connection::SyncMessageState::identifierOfLastMessageToDispatchWhileWaitingForSyncReply() -> std::optional<MessageIdentifier>
-{
-    Locker locker { m_lock };
-    if (m_messagesToDispatchWhileWaitingForSyncReply.isEmpty())
-        return std::nullopt;
-    return m_messagesToDispatchWhileWaitingForSyncReply.last().identifier;
-}
-
-void Connection::SyncMessageState::dispatchMessagesAndResetDidScheduleDispatchMessagesForConnection(Connection& connection)
-{
-    assertIsCurrent(m_dispatcher.get());
-    {
-        Locker locker { m_lock };
-        ASSERT(m_didScheduleDispatchMessagesWorkSet.contains(&connection));
-        m_didScheduleDispatchMessagesWorkSet.remove(&connection);
-        m_allMessagesShouldBeDispatchedWhileWaitingForSyncReplySet.remove(&connection);
-        Deque<ConnectionAndIncomingMessage> messagesToPutBack;
-        for (auto& connectionAndIncomingMessage : m_messagesToDispatchWhileWaitingForSyncReply) {
-            if (&connection == connectionAndIncomingMessage.connection.ptr())
-                m_messagesBeingDispatched.append(WTF::move(connectionAndIncomingMessage));
-            else
-                messagesToPutBack.append(WTF::move(connectionAndIncomingMessage));
-        }
-        m_messagesToDispatchWhileWaitingForSyncReply = WTF::move(messagesToPutBack);
-    }
-
-    while (!m_messagesBeingDispatched.isEmpty())
-        m_messagesBeingDispatched.takeFirst().dispatch(); // This may cause the function to re-enter when there is a nested run loop.
-}
-
-Connection::PendingSyncReply::PendingSyncReply() = default;
-
-Connection::PendingSyncReply::PendingSyncReply(Connection::SyncRequestID syncRequestID)
-    : syncRequestID(syncRequestID)
-{
-}
-
-Connection::PendingSyncReply::PendingSyncReply(PendingSyncReply&&) = default;
-
-Connection::PendingSyncReply::~PendingSyncReply() = default;
+// FIXME: (rdar://191135319) Pass the connection to ConnectionState.swift once Swift can borrow it for a call without retaining it.
+static thread_local Connection* connectionCallingSwift;
 
 Ref<Connection> Connection::createServerConnection(Identifier&& identifier, Thread::QOS receiveQueueQOS)
 {
@@ -350,6 +122,7 @@ Connection::Connection(Identifier&& identifier, bool isServer, Thread::QOS recei
     , m_connectionQueue(WorkQueue::create("com.apple.IPC.ReceiveQueue"_s, receiveQueueQOS))
     , m_connectionQueueQOS(receiveQueueQOS)
 {
+    m_swiftState.set(WebKitPlatform::ConnectionState::create(ConnectionStateKey { }));
     {
         Locker locker { s_connectionMapLock };
         connectionMap().add(m_uniqueID, this);
@@ -391,48 +164,64 @@ void Connection::setShouldExitOnSyncMessageSendFailure(bool shouldExitOnSyncMess
     m_shouldExitOnSyncMessageSendFailure = shouldExitOnSyncMessageSendFailure;
 }
 
-// Enqueue any pending message to the MessageReceiveQueue that is meant to go on that queue. This is important to maintain the ordering of
-// IPC messages as some messages may get received on the IPC thread before the message receiver registered itself on the main thread.
-void Connection::enqueueMatchingMessagesToMessageReceiveQueue(MessageReceiveQueue& receiveQueue, const ReceiverMatcher& receiverMatcher)
-{
-    if (!isValid())
-        return;
-    // FIXME: m_isValid starts as true. It will be switched to start as false and toggled as true on
-    // open. For the time being, check for m_syncState.
-    if (RefPtr syncState = m_syncState)
-        syncState->enqueueMatchingMessages(*this, receiveQueue, receiverMatcher);
-
-    Deque<UniqueRef<Decoder>> remainingIncomingMessages;
-    for (auto& message : m_incomingMessages) {
-        if (message->matches(receiverMatcher))
-            receiveQueue.enqueueMessage(*this, WTF::move(message));
-        else
-            remainingIncomingMessages.append(WTF::move(message));
-    }
-    m_incomingMessages = WTF::move(remainingIncomingMessages);
-}
-
 void Connection::addMessageReceiveQueue(MessageReceiveQueue& receiveQueue, const ReceiverMatcher& receiverMatcher)
 {
-    Locker incomingMessagesLocker { m_incomingMessagesLock };
-    enqueueMatchingMessagesToMessageReceiveQueue(receiveQueue, receiverMatcher);
-    m_receiveQueues.add(receiveQueue, receiverMatcher);
+    addPendingReceiveQueue(&receiveQueue, nullptr, receiverMatcher);
+}
+
+// Enqueues the pending messages meant for the receive queue to it before adding it, to keep the order of the messages
+// that the connection queue received before the receiver registered.
+void Connection::addPendingReceiveQueue(MessageReceiveQueue* receiveQueue, std::unique_ptr<MessageReceiveQueue>&& ownedReceiveQueue, const ReceiverMatcher& receiverMatcher)
+{
+    PendingReceiveQueue pendingReceiveQueue { receiveQueue, WTF::move(ownedReceiveQueue), receiverMatcher };
+    connectionState(m_swiftState).addPendingReceiveQueue(this, pendingReceiveQueue);
+}
+
+bool Connection::enqueueToPendingReceiveQueueLocked(PendingReceiveQueue& pendingReceiveQueue, ReceivedDecoder& message)
+{
+    if (!message->matches(pendingReceiveQueue.receiverMatcher))
+        return false;
+    pendingReceiveQueue.receiveQueue->enqueueMessage(*this, takeNonNull(message));
+    return true;
+}
+
+void Connection::addPendingReceiveQueueLocked(PendingReceiveQueue& pendingReceiveQueue)
+{
+    if (pendingReceiveQueue.ownedReceiveQueue)
+        m_receiveQueues.add(WTF::move(pendingReceiveQueue.ownedReceiveQueue), pendingReceiveQueue.receiverMatcher);
+    else
+        m_receiveQueues.add(*pendingReceiveQueue.receiveQueue, pendingReceiveQueue.receiverMatcher);
 }
 
 void Connection::removeMessageReceiveQueue(const ReceiverMatcher& receiverMatcher)
 {
-    Locker locker { m_incomingMessagesLock };
+    connectionState(m_swiftState).removePendingReceiveQueue(this, receiverMatcher);
+}
+
+void Connection::removePendingReceiveQueueLocked(const ReceiverMatcher& receiverMatcher)
+{
     m_receiveQueues.remove(receiverMatcher);
+}
+
+void Connection::enqueueToMatchedReceiveQueueLocked(MessageReceiveQueue& receiveQueue, ReceivedDecoder& message)
+{
+    receiveQueue.enqueueMessage(*this, takeNonNull(message));
+}
+
+UniqueRef<Decoder> Connection::takeNonNull(ReceivedDecoder& message)
+{
+    std::unique_ptr decoder = message.release();
+    RELEASE_ASSERT(decoder);
+    return makeUniqueRefFromNonNullUniquePtr(WTF::move(decoder));
 }
 
 void Connection::addWorkQueueMessageReceiver(ReceiverName receiverName, WorkQueue& workQueue, WorkQueueMessageReceiverBase& receiver, uint64_t destinationID)
 {
     auto receiverMatcher = ReceiverMatcher::createWithZeroAsAnyDestination(receiverName, destinationID);
 
-    auto receiveQueue = makeUnique<WorkQueueMessageReceiverQueue>(workQueue, receiver);
-    Locker incomingMessagesLocker { m_incomingMessagesLock };
-    enqueueMatchingMessagesToMessageReceiveQueue(*receiveQueue, receiverMatcher);
-    m_receiveQueues.add(WTF::move(receiveQueue), receiverMatcher);
+    std::unique_ptr<MessageReceiveQueue> receiveQueue = makeUnique<WorkQueueMessageReceiverQueue>(workQueue, receiver);
+    auto* pendingReceiveQueue = receiveQueue.get();
+    addPendingReceiveQueue(pendingReceiveQueue, WTF::move(receiveQueue), receiverMatcher);
 }
 
 void Connection::removeWorkQueueMessageReceiver(ReceiverName receiverName, uint64_t destinationID)
@@ -443,10 +232,9 @@ void Connection::removeWorkQueueMessageReceiver(ReceiverName receiverName, uint6
 void Connection::addMessageReceiver(FunctionDispatcher& dispatcher, MessageReceiver& receiver, ReceiverName receiverName, uint64_t destinationID)
 {
     auto receiverMatcher = ReceiverMatcher::createWithZeroAsAnyDestination(receiverName, destinationID);
-    auto receiveQueue = makeUnique<FunctionDispatcherQueue>(dispatcher, receiver);
-    Locker incomingMessagesLocker { m_incomingMessagesLock };
-    enqueueMatchingMessagesToMessageReceiveQueue(*receiveQueue, receiverMatcher);
-    m_receiveQueues.add(WTF::move(receiveQueue), receiverMatcher);
+    std::unique_ptr<MessageReceiveQueue> receiveQueue = makeUnique<FunctionDispatcherQueue>(dispatcher, receiver);
+    auto* pendingReceiveQueue = receiveQueue.get();
+    addPendingReceiveQueue(pendingReceiveQueue, WTF::move(receiveQueue), receiverMatcher);
 }
 
 void Connection::removeMessageReceiver(ReceiverName receiverName, uint64_t destinationID)
@@ -457,10 +245,9 @@ void Connection::removeMessageReceiver(ReceiverName receiverName, uint64_t desti
 void Connection::addScriptExecutionContextMessageReceiver(ReceiverName receiverName, WebCore::ScriptExecutionContextIdentifier contextIdentifier, ThreadSafeMessageReceiver& receiver, uint64_t destinationID)
 {
     auto receiverMatcher = ReceiverMatcher::createWithZeroAsAnyDestination(receiverName, destinationID);
-    auto receiveQueue = makeUnique<ScriptExecutionContextQueue>(contextIdentifier, receiver);
-    Locker incomingMessagesLocker { m_incomingMessagesLock };
-    enqueueMatchingMessagesToMessageReceiveQueue(*receiveQueue, receiverMatcher);
-    m_receiveQueues.add(WTF::move(receiveQueue), receiverMatcher);
+    std::unique_ptr<MessageReceiveQueue> receiveQueue = makeUnique<ScriptExecutionContextQueue>(contextIdentifier, receiver);
+    auto* pendingReceiveQueue = receiveQueue.get();
+    addPendingReceiveQueue(pendingReceiveQueue, WTF::move(receiveQueue), receiverMatcher);
 }
 
 void Connection::removeScriptExecutionContextMessageReceiver(ReceiverName receiverName, uint64_t destinationID)
@@ -521,8 +308,12 @@ void Connection::setDidCloseOnConnectionWorkQueueCallback(DidCloseOnConnectionWo
 
 void Connection::setOutgoingMessageQueueIsGrowingLargeCallback(OutgoingMessageQueueIsGrowingLargeCallback&& callback)
 {
+#if PLATFORM(COCOA)
+    connectionState(m_swiftState).setOutgoingMessageQueueIsGrowingLargeCallback(OutgoingMessageQueueIsGrowingLargeCallbackBox::create(WTF::move(callback)));
+#else
     Locker locker { m_sendLock };
     m_outgoingMessageQueueIsGrowingLargeCallback = Box<OutgoingMessageQueueIsGrowingLargeCallback>::create(WTF::move(callback));
+#endif
 }
 
 bool Connection::open(Client& client, SerialFunctionDispatcher& dispatcher)
@@ -531,7 +322,9 @@ bool Connection::open(Client& client, SerialFunctionDispatcher& dispatcher)
     if (!platformPrepareForOpen())
         return false;
     m_client = &client;
-    m_syncState = SyncMessageState::getOrCreate(dispatcher);
+    m_dispatcher = dispatcher;
+    m_isOpen = true;
+    connectionState(m_swiftState).open(SyncMessageStateDispatcher { Ref { dispatcher } });
     m_dispatcherIsMainRunLoop = &dispatcher == &RunLoop::mainSingleton();
     platformOpen();
 
@@ -547,6 +340,9 @@ bool Connection::platformPrepareForOpen()
 
 Error Connection::flushSentMessages(Timeout timeout)
 {
+#if PLATFORM(COCOA)
+    return connectionState(m_swiftState).flushSentMessages(this, deadlineUptimeNanoseconds(timeout));
+#else
     Locker locker { m_sendLock };
     do {
         if (!isValid())
@@ -556,6 +352,7 @@ Error Connection::flushSentMessages(Timeout timeout)
         m_outgoingMessagesEmptyCondition.waitUntil(m_sendLock, timeout.deadline());
     } while (!timeout.didTimeOut());
     return Error::Timeout;
+#endif
 }
 
 void Connection::invalidate()
@@ -565,14 +362,16 @@ void Connection::invalidate()
         return;
     assertIsOnDispatcher();
     m_client = nullptr;
+#if PLATFORM(COCOA)
+    connectionState(m_swiftState).setOutgoingMessageQueueIsGrowingLargeCallback(OutgoingMessageQueueIsGrowingLargeCallbackBox { });
+#else
     {
         Locker locker { m_sendLock };
         m_outgoingMessageQueueIsGrowingLargeCallback = nullptr;
     }
-    {
-        Locker locker { m_incomingMessagesLock };
-        m_syncState = nullptr;
-    }
+#endif
+    m_isOpen = false;
+    connectionState(m_swiftState).invalidate();
 
     cancelAsyncReplyHandlers();
 
@@ -702,6 +501,17 @@ Error Connection::sendMessageImpl(UniqueRef<Encoder>&& encoder, OptionSet<SendOp
     if (!message)
         return Error::FailedToEncodeMessageArguments;
 
+#if PLATFORM(COCOA)
+    OutgoingMessageQueueGrowingLargeReport growingLargeReport;
+    auto result = connectionState(m_swiftState).sendMessage(*message, canSendOnCallingThread(qos), growingLargeReport);
+    if (result == OutgoingMessageQueueResult::Sent)
+        return Error::NoError;
+    if (result == OutgoingMessageQueueResult::InvalidConnection)
+        return Error::InvalidConnection;
+    if (growingLargeReport.callback)
+        outgoingMessageQueueIsGrowingLarge(growingLargeReport.outgoingMessagesCount, growingLargeReport.mostCommonName, growingLargeReport.mostCommonCount, growingLargeReport.callback);
+    bool shouldDispatchMessageSend = result == OutgoingMessageQueueResult::QueuedFirst;
+#else
     bool shouldDispatchMessageSend;
     size_t outgoingMessagesCount;
     bool shouldNotifyOfQueueGrowingLarge;
@@ -710,10 +520,6 @@ Error Connection::sendMessageImpl(UniqueRef<Encoder>&& encoder, OptionSet<SendOp
     ASCIILiteral maxOutgoingMessageName;
     {
         Locker locker { m_sendLock };
-#if PLATFORM(COCOA)
-        if (canSendOnCallingThread(qos) && trySendOnCallingThread(*message))
-            return Error::NoError;
-#endif
         if (m_receiverIsGone)
             return Error::InvalidConnection;
         shouldDispatchMessageSend = m_outgoingMessages.isEmpty();
@@ -744,6 +550,7 @@ Error Connection::sendMessageImpl(UniqueRef<Encoder>&& encoder, OptionSet<SendOp
 #endif
         (*outgoingMessageQueueIsGrowingLargeCallback)();
     }
+#endif
 
     // It's not clear if calling dispatchWithQOS() will do anything if Connection::sendOutgoingMessages() is already running.
     if (shouldDispatchMessageSend || qos) {
@@ -827,45 +634,17 @@ Timeout Connection::timeoutRespectingIgnoreTimeoutsForTesting(Timeout timeout) c
     return m_ignoreTimeoutsForTesting ? Timeout::infinity() : timeout;
 }
 
-ASCIILiteral Connection::WaitForMessageState::description() const
+// Without a message name, a wait is for any async reply that can dispatch out of order.
+static ASCIILiteral waitedForMessageDescription(std::optional<MessageName> messageName)
 {
     if (!messageName)
         return "<any async reply that can dispatch out of order>"_s;
-    return IPC::description(*messageName);
-}
-
-// Waiting for an async reply completes also when the reply is cancelled.
-bool Connection::isWaitedForMessage(const WaitForMessageState& waitingForMessage, const Decoder& message)
-{
-    if (!waitingForMessage.messageName)
-        return isAsyncReplyThatCanDispatchOutOfOrder(message);
-    if (message.destinationID() != waitingForMessage.destinationID)
-        return false;
-    if (message.messageName() == *waitingForMessage.messageName)
-        return true;
-    return message.messageName() == MessageName::CancelAsyncReply && messageIsReplyToAsyncWithReply(*waitingForMessage.messageName);
-}
-
-bool Connection::isAsyncReplyThatCanDispatchOutOfOrder(const Decoder& message)
-{
-    if (!message.isAsyncReplyMessage() && message.messageName() != MessageName::CancelAsyncReply)
-        return false;
-    if (!AtomicObjectIdentifier<AsyncReplyIDType>::isValidIdentifier(message.destinationID()))
-        return false;
-    auto it = m_asyncReplyHandlers.find(AtomicObjectIdentifier<AsyncReplyIDType>(message.destinationID()));
-    return it != m_asyncReplyHandlers.end() && it->value.replyCanDispatchOutOfOrder;
-}
-
-auto Connection::waitForMessage(MessageName messageName, uint64_t destinationID, Timeout timeout, OptionSet<WaitForOption> waitForOptions) -> DecoderOrError
-{
-    WaitForMessageState waitingForMessage(messageName, destinationID, waitForOptions);
-    return waitForMessage(waitingForMessage, timeout);
+    return description(*messageName);
 }
 
 auto Connection::waitForAnyAsyncReplyThatCanDispatchOutOfOrder(Timeout timeout) -> DecoderOrError
 {
-    WaitForMessageState waitingForMessage(std::nullopt, 0, { });
-    return waitForMessage(waitingForMessage, timeout);
+    return waitForMessage(std::nullopt, 0, timeout, { });
 }
 
 Error Connection::waitForAnyAsyncReplyAndDispatchImmediately(Timeout timeout)
@@ -886,7 +665,7 @@ Error Connection::waitForAnyAsyncReplyAndDispatchImmediately(Timeout timeout)
     return Error::NoError;
 }
 
-auto Connection::waitForMessage(WaitForMessageState& waitingForMessage, Timeout timeout) -> DecoderOrError
+auto Connection::waitForMessage(std::optional<MessageName> messageName, uint64_t destinationID, Timeout timeout, OptionSet<WaitForOption> waitForOptions) -> DecoderOrError
 {
     if (!isValid())
         return makeUnexpected(Error::InvalidConnection);
@@ -895,7 +674,7 @@ auto Connection::waitForMessage(WaitForMessageState& waitingForMessage, Timeout 
     uintptr_t signpostIdentifier = 0;
     if (signpostsEnabled()) [[unlikely]] {
         signpostIdentifier = generateSignpostIdentifier();
-        WTFBeginSignpost(signpostIdentifier, IPCConnection, "waitForMessage: %" PUBLIC_LOG_STRING, waitingForMessage.description().characters());
+        WTFBeginSignpost(signpostIdentifier, IPCConnection, "waitForMessage: %" PUBLIC_LOG_STRING, waitedForMessageDescription(messageName).characters());
     }
 
     auto endSignpost = makeScopeExit([signpostIdentifier] {
@@ -909,102 +688,22 @@ auto Connection::waitForMessage(WaitForMessageState& waitingForMessage, Timeout 
 
     timeout = timeoutRespectingIgnoreTimeoutsForTesting(timeout);
 
-    {
-        Locker locker { m_waitForMessageLock };
+    Error error = Error::NoError;
+    auto message = connectionState(m_swiftState).waitForMessage(this, messageName.value_or(MessageName::Invalid), !messageName, destinationID, deadlineUptimeNanoseconds(timeout), waitForOptions.contains(WaitForOption::InterruptWaitingIfSyncMessageArrives), waitForOptions.contains(WaitForOption::DispatchIncomingSyncMessagesWhileWaiting), error);
+    if (!message.isNull())
+        return takeNonNull(message);
 
-        // We don't support having multiple clients waiting for messages.
-        ASSERT(!m_waitingForMessage);
-        if (m_waitingForMessage)
-            return makeUnexpected(Error::MultipleWaitingClients);
-
-        // If the connection is already invalidated, don't even start waiting.
-        // Once m_waitingForMessage is set, messageWaitingInterrupted will cover this instead.
-        if (!m_shouldWaitForMessages)
-            return makeUnexpected(Error::AttemptingToWaitOnClosedConnection);
-
-        bool hasIncomingSynchronousMessage = false;
-
-        // First, check if this message is already in the incoming messages queue.
-        {
-            Locker locker { m_incomingMessagesLock };
-            for (auto it = m_incomingMessages.begin(), end = m_incomingMessages.end(); it != end; ++it) {
-                UniqueRef<Decoder>& message = *it;
-
-                if (isWaitedForMessage(waitingForMessage, message)) {
-                    UniqueRef<Decoder> returnedMessage = WTF::move(message);
-
-                    m_incomingMessages.remove(it);
-                    return { WTF::move(returnedMessage) };
-                }
-
-                if (message->isSyncMessage())
-                    hasIncomingSynchronousMessage = true;
-            }
-        }
-
-        // Don't even start waiting if we have InterruptWaitingIfSyncMessageArrives and there's a sync message already in the queue.
-        if (hasIncomingSynchronousMessage && waitingForMessage.waitForOptions.contains(WaitForOption::InterruptWaitingIfSyncMessageArrives))
-            return makeUnexpected(Error::SyncMessageInterruptedWait);
-
-        m_waitingForMessage = &waitingForMessage;
-    }
-
-    // Now wait for it to be set.
-    while (true) {
-        // Handle any messages that are blocked on a response from us.
-        bool wasMessageToWaitForAlreadyDispatched = false;
-        protect(m_syncState)->dispatchMessages([&](auto nameOfMessageToDispatch, uint64_t destinationOfMessageToDispatch) {
-            wasMessageToWaitForAlreadyDispatched |= waitingForMessage.messageName == nameOfMessageToDispatch && waitingForMessage.destinationID == destinationOfMessageToDispatch;
-        });
-
-        Locker locker { m_waitForMessageLock };
-
-        if (wasMessageToWaitForAlreadyDispatched) {
-            m_waitingForMessage = nullptr;
-            return makeUnexpected(Error::WaitingOnAlreadyDispatchedMessage);
-        }
-
-        if (m_inDispatchSyncMessageCount && !timeout.isInfinity()) [[unlikely]] {
-            RELEASE_LOG_ERROR(IPC, "Connection::waitForMessage(%" PUBLIC_LOG_STRING "): Exiting immediately, since we're handling a sync message already", waitingForMessage.description().characters());
-            m_waitingForMessage = nullptr;
-            return makeUnexpected(Error::AttemptingToWaitInsideSyncMessageHandling);
-        }
-
-        if (m_waitingForMessage->decoder) {
-            auto decoder = makeUniqueRefFromNonNullUniquePtr(WTF::move(m_waitingForMessage->decoder));
-            m_waitingForMessage = nullptr;
-            return { WTF::move(decoder) };
-        }
-
-        if (!isValid()) {
-            m_waitingForMessage = nullptr;
-            return makeUnexpected(Error::InvalidConnection);
-        }
-
-        bool didTimeout = !m_waitForMessageCondition.waitUntil(m_waitForMessageLock, timeout.deadline());
-        if (didTimeout) {
-            m_waitingForMessage = nullptr;
-            return makeUnexpected(Error::Timeout);
-        }
-        if (m_waitingForMessage->messageWaitingInterrupted) {
-            m_waitingForMessage = nullptr;
-            if (m_shouldWaitForMessages)
-                return makeUnexpected(Error::SyncMessageInterruptedWait);
-            return makeUnexpected(Error::AttemptingToWaitOnClosedConnection);
-        }
-    }
-
-    return makeUnexpected(Error::Unspecified);
+    // We don't support having multiple clients waiting for messages.
+    ASSERT(error != Error::MultipleWaitingClients);
+    if (error == Error::AttemptingToWaitInsideSyncMessageHandling) [[unlikely]]
+        RELEASE_LOG_ERROR(IPC, "Connection::waitForMessage(%" PUBLIC_LOG_STRING "): Exiting immediately, since we're handling a sync message already", waitedForMessageDescription(messageName).characters());
+    return makeUnexpected(error);
 }
 
 bool Connection::pushPendingSyncRequestID(SyncRequestID syncRequestID)
 {
-    {
-        Locker locker { m_syncReplyStateLock };
-        if (!m_shouldWaitForSyncReplies)
-            return false;
-        m_pendingSyncReplies.append(PendingSyncReply(syncRequestID));
-    }
+    if (!connectionState(m_swiftState).pushPendingSyncRequestID(syncRequestID.toUInt64()))
+        return false;
     ++m_inSendSyncCount;
     return true;
 }
@@ -1012,9 +711,7 @@ bool Connection::pushPendingSyncRequestID(SyncRequestID syncRequestID)
 void Connection::popPendingSyncRequestID(SyncRequestID syncRequestID)
 {
     --m_inSendSyncCount;
-    Locker locker { m_syncReplyStateLock };
-    ASSERT_UNUSED(syncRequestID, m_pendingSyncReplies.last().syncRequestID == syncRequestID);
-    m_pendingSyncReplies.removeLast();
+    connectionState(m_swiftState).popPendingSyncRequestID(syncRequestID.toUInt64());
 }
 
 auto Connection::sendSyncMessage(SyncRequestID syncRequestID, UniqueRef<Encoder>&& encoder, Timeout timeout, OptionSet<SendSyncOption> sendSyncOptions) -> DecoderOrError
@@ -1077,55 +774,22 @@ auto Connection::sendSyncMessage(SyncRequestID syncRequestID, UniqueRef<Encoder>
     return replyOrError;
 }
 
-auto Connection::waitForSyncReply(SyncRequestID syncRequestID, MessageName messageName, Timeout timeout, OptionSet<SendSyncOption> sendSyncOptions) -> DecoderOrError
+auto Connection::waitForSyncReply(SyncRequestID syncRequestID, MessageName messageName, Timeout timeout, OptionSet<SendSyncOption>) -> DecoderOrError
 {
     timeout = timeoutRespectingIgnoreTimeoutsForTesting(timeout);
 
-    bool timedOut = false;
-    while (!timedOut) {
-        // First, check if we have any messages that we need to process.
-        protect(m_syncState)->dispatchMessages();
-
-        {
-            Locker locker { m_syncReplyStateLock };
-
-            // Second, check if there is a sync reply at the top of the stack.
-            ASSERT(!m_pendingSyncReplies.isEmpty());
-
-            ASSERT_UNUSED(syncRequestID, m_pendingSyncReplies.last().syncRequestID == syncRequestID);
-
-            // We found the sync reply.
-            if (m_pendingSyncReplies.last().replyDecoder) {
-                auto replyDecoder = std::exchange(m_pendingSyncReplies.last().replyDecoder, nullptr);
-                if (auto identifierOfLastMessageToDispatchBeforeSyncReply = m_pendingSyncReplies.last().identifierOfLastMessageToDispatchBeforeSyncReply) {
-                    locker.unlockEarly();
-
-                    // Dispatch messages (that return true for shouldDispatchMessageWhenWaitingForSyncReply()) that
-                    // were received before this sync reply, in order to maintain ordering.
-                    protect(m_syncState)->dispatchMessagesUntil(*identifierOfLastMessageToDispatchBeforeSyncReply);
-                }
-
-                return makeUniqueRefFromNonNullUniquePtr(WTF::move(replyDecoder));
-            }
-
-            // The connection was closed.
-            if (!m_shouldWaitForSyncReplies)
-                return makeUnexpected(Error::InvalidConnection);
-        }
-
-        // Processing a sync message could cause the connection to be invalidated.
-        // (If the handler ends up calling Connection::invalidate).
-        // If that happens, we need to stop waiting, or we'll hang since we won't get
-        // any more incoming messages.
-        if (!isValid()) {
-            RELEASE_LOG_ERROR(IPC, "Connection::waitForSyncReply: Connection no longer valid, id=%" PRIu64, syncRequestID.toUInt64());
-            return makeUnexpected(Error::InvalidConnection);
-        }
-
-        // We didn't find a sync reply yet, keep waiting.
-        // This allows the WebProcess to still serve clients while waiting for the message to return.
-        // Notably, it can continue to process accessibility requests, which are on the main thread.
-        timedOut = !protect(m_syncState)->wait(timeout);
+    ReceivedDecoder reply;
+    switch (connectionState(m_swiftState).waitForSyncReply(this, syncRequestID.toUInt64(), deadlineUptimeNanoseconds(timeout), reply)) {
+    case SyncReplyWaitResult::Reply:
+        return takeNonNull(reply);
+    // The connection was closed.
+    case SyncReplyWaitResult::ConnectionClosed:
+        return makeUnexpected(Error::InvalidConnection);
+    case SyncReplyWaitResult::InvalidConnection:
+        RELEASE_LOG_ERROR(IPC, "Connection::waitForSyncReply: Connection no longer valid, id=%" PRIu64, syncRequestID.toUInt64());
+        return makeUnexpected(Error::InvalidConnection);
+    case SyncReplyWaitResult::Timeout:
+        break;
     }
 
 #if OS(DARWIN)
@@ -1137,174 +801,58 @@ auto Connection::waitForSyncReply(SyncRequestID syncRequestID, MessageName messa
     return makeUnexpected(Error::Timeout);
 }
 
-void Connection::processIncomingSyncReply(UniqueRef<Decoder> decoder)
-{
-    {
-        Locker locker { m_syncReplyStateLock };
-
-        // Go through the stack of sync requests that have pending replies and see which one
-        // this reply is for.
-        Borrow borrowedPendingSyncReplies = m_pendingSyncReplies;
-        for (size_t i = m_pendingSyncReplies.size(); i > 0; --i) {
-            PendingSyncReply& pendingSyncReply = borrowedPendingSyncReplies[i - 1];
-
-            if (pendingSyncReply.syncRequestID->toUInt64() != decoder->destinationID())
-                continue;
-
-            ASSERT(!pendingSyncReply.replyDecoder);
-
-            pendingSyncReply.replyDecoder = decoder.moveToUniquePtr();
-
-            {
-                Locker incomingMessagesLocker { m_incomingMessagesLock };
-                if (RefPtr syncState = m_syncState) {
-                    // Keep track of the last message (that returns true for shouldDispatchMessageWhenWaitingForSyncReply())
-                    // we've received before this sync reply. This is to make sure that we dispatch all messages up to this
-                    // one, before the sync reply, to maintain ordering.
-                    pendingSyncReply.identifierOfLastMessageToDispatchBeforeSyncReply = syncState->identifierOfLastMessageToDispatchWhileWaitingForSyncReply();
-
-                    // We got a reply to the last send message, wake up the client run loop so it can be processed.
-                    if (i == m_pendingSyncReplies.size())
-                        syncState->wakeUpClientRunLoop();
-                }
-            }
-            return;
-        }
-    }
-
-    // If we get here, it means we got a reply for a message that wasn't in the sync request stack or map.
-    // This can happen if the send timed out, so it's fine to ignore.
-}
-
-void Connection::processIncomingMessage(UniqueRef<Decoder> message)
+void Connection::processIncomingMessage(ReceivedDecoder message)
 {
     ASSERT(message->messageReceiverName() != ReceiverName::Invalid);
 
-    // Declared before the lockers, so that the waiting thread and the main run loop are woken after the locks are
-    // released, and don't immediately block on them.
-    DeferredMainRunLoopDispatcher deferredMainRunLoopDispatcher;
-    bool shouldNotifyWaitForMessageCondition = false;
-    auto notifyWaitForMessageCondition = makeScopeExit([&] {
-        if (shouldNotifyWaitForMessageCondition)
-            m_waitForMessageCondition.notifyOne();
-    });
-
-    // FIXME: These are practically the same mutex, so maybe they could be merged.
-    Locker waitForMessagesLocker { m_waitForMessageLock };
-
-    Locker incomingMessagesLocker { m_incomingMessagesLock };
-
-    if (auto* receiveQueue = m_receiveQueues.get(message.get())) {
-        receiveQueue->enqueueMessage(*this, WTF::move(message));
+    bool isAsyncReplyOrCancel = message->isValid() && (message->isAsyncReplyMessage() || message->messageName() == MessageName::CancelAsyncReply);
+    AsyncReplyHandlerWithDispatcherSlot replyHandlerWithDispatcher;
+    auto outcome = [&] {
+        SetForScope callingSwift { connectionCallingSwift, this };
+        if (!isAsyncReplyOrCancel)
+            return connectionState(m_swiftState).processIncomingMessage(message, isAsyncReplyOrCancel, m_dispatcherIsMainRunLoop, isIncomingMessagesThrottlingEnabled());
+        SetForScope slot { asyncReplyHandlerWithDispatcherSlot, &replyHandlerWithDispatcher };
+        return connectionState(m_swiftState).processIncomingMessage(message, isAsyncReplyOrCancel, m_dispatcherIsMainRunLoop, isIncomingMessagesThrottlingEnabled());
+    }();
+    switch (outcome) {
+    case IncomingMessageOutcome::Handled:
         return;
-    }
-
-    if (!message->isValid()) {
-        incomingMessagesLocker.unlockEarly();
-        waitForMessagesLocker.unlockEarly();
+    case IncomingMessageOutcome::InvalidMessage:
         // If the message is invalid, we could send back a SyncMessageError. In case the message
         // would need a reply, we do not cancel it as we don't know the destination to cancel it
         // with. Currently ther is no use-case to handle invalid messages.
         dispatchDidReceiveInvalidMessage(message->messageName(), message->indicesOfObjectsFailingDecoding());
         return;
-    }
-
-    if (message->messageName() == MessageName::SyncMessageReply || message->messageName() == MessageName::CancelSyncMessageReply) {
-        incomingMessagesLocker.unlockEarly();
-        waitForMessagesLocker.unlockEarly();
-        processIncomingSyncReply(WTF::move(message));
-        return;
-    }
-
-    RefPtr syncState = m_syncState;
-    if (!syncState)
-        return;
-
-    // A CancelAsyncReply for a dispatcher-registered reply handler must be handled here so the
-    // cancellation runs on the registered dispatcher. Handlers registered without a dispatcher are
-    // cancelled later in dispatchMessage().
-    bool isAsyncReplyCancel = message->messageName() == MessageName::CancelAsyncReply;
-    if (message->isAsyncReplyMessage() || isAsyncReplyCancel) {
-        // Disallow async replies and async reply cancels with invalid destinationIDs to be sent
-        if (!AtomicObjectIdentifier<AsyncReplyIDType>::isValidIdentifier(message->destinationID())) {
-            // Drop our SyncMessageState reference while still holding m_incomingMessagesLock. Otherwise the
-            // ~SyncMessageState triggered by this last deref would run without the lock and could race with
-            // invalidate() dropping its own reference (both under m_incomingMessagesLock) on the dispatcher thread.
-            syncState = nullptr;
-            incomingMessagesLocker.unlockEarly();
-            waitForMessagesLocker.unlockEarly();
+    case IncomingMessageOutcome::InvalidAsyncReplyDestination:
 #if ENABLE(IPC_TESTING_API)
-            // Don't terminate WebContent sender for IPC Testing
-            if (m_ignoreInvalidMessageForTesting)
-                return;
+        // Don't terminate WebContent sender for IPC Testing
+        if (m_ignoreInvalidMessageForTesting)
+            return;
 #endif
-            dispatchDidReceiveInvalidMessage(message->messageName(), message->indicesOfObjectsFailingDecoding());
-            return;
-        }
-        if (auto replyHandlerWithDispatcher = takeAsyncReplyHandlerWithDispatcherWithLockHeld(AtomicObjectIdentifier<AsyncReplyIDType>(message->destinationID()))) {
-            // Drop our SyncMessageState reference while still holding m_incomingMessagesLock, before unlocking to
-            // run the reply handler. Otherwise the ~SyncMessageState triggered by this last deref would run without
-            // the lock and could race with invalidate() dropping its own reference on the dispatcher thread.
-            syncState = nullptr;
-            incomingMessagesLocker.unlockEarly();
-            waitForMessagesLocker.unlockEarly();
-
-            // Invoking with a null decoder runs the handler with the default ("cancelled") reply arguments.
-            if (isAsyncReplyCancel)
-                replyHandlerWithDispatcher(this, nullptr);
-            else
-                replyHandlerWithDispatcher(this, message.moveToUniquePtr());
-            return;
-        }
-        // Fallback to default case, error handling will be performed in dispatchMessage().
-    }
-
-    // All paths below return with the locks held, so this is reset before they are released.
-    SetForScope deferMainRunLoopDispatches { m_deferredMainRunLoopDispatcher, &deferredMainRunLoopDispatcher };
-
-    if (message->isSyncMessage()) {
-        Locker locker { m_incomingSyncMessageCallbackLock };
-
-        for (auto& callback : m_incomingSyncMessageCallbacks.values())
-            m_incomingSyncMessageCallbackQueue->dispatch(WTF::move(callback));
-
-        m_incomingSyncMessageCallbacks.clear();
-    }
-
-    // Check if we're waiting for this message, or if we need to interrupt waiting due to an incoming sync message.
-    if (m_waitingForMessage && !m_waitingForMessage->decoder) {
-        if (isWaitedForMessage(*m_waitingForMessage, message)) {
-            m_waitingForMessage->decoder = message.moveToUniquePtr();
-            ASSERT(m_waitingForMessage->decoder);
-            shouldNotifyWaitForMessageCondition = true;
-            return;
-        }
-
-        if (m_waitingForMessage->waitForOptions.contains(WaitForOption::DispatchIncomingSyncMessagesWhileWaiting) && message->isSyncMessage() && syncState->processIncomingMessage(*this, message)) {
-            shouldNotifyWaitForMessageCondition = true;
-            return;
-        }
-
-        if (m_waitingForMessage->waitForOptions.contains(WaitForOption::InterruptWaitingIfSyncMessageArrives) && message->isSyncMessage()) {
-            m_waitingForMessage->messageWaitingInterrupted = true;
-            shouldNotifyWaitForMessageCondition = true;
-            enqueueIncomingMessage(WTF::move(message));
-            return;
-        }
-    }
-
-    if ((message->shouldDispatchMessageWhenWaitingForSyncReply() == ShouldDispatchWhenWaitingForSyncReply::YesDuringUnboundedIPC && !message->isAllowedWhenWaitingForUnboundedSyncReply()) || (message->shouldDispatchMessageWhenWaitingForSyncReply() == ShouldDispatchWhenWaitingForSyncReply::Yes && !message->isAllowedWhenWaitingForSyncReply())) {
         dispatchDidReceiveInvalidMessage(message->messageName(), message->indicesOfObjectsFailingDecoding());
         return;
-    }
-
-    // Check if this is a sync message or if it's a message that should be dispatched even when waiting for
-    // a sync reply. If it is, and we're waiting for a sync reply this message needs to be dispatched.
-    // If we don't we'll end up with a deadlock where both sync message senders are stuck waiting for a reply.
-    if (syncState->processIncomingMessage(*this, message))
+    case IncomingMessageOutcome::AsyncReplyWithDispatcher: {
+        // A CancelAsyncReply for a dispatcher-registered reply handler is handled here so that the cancellation runs
+        // on the registered dispatcher.
+        ASSERT(replyHandlerWithDispatcher);
+        // Invoking with a null decoder runs the handler with the default ("cancelled") reply arguments.
+        if (message->messageName() == MessageName::CancelAsyncReply)
+            replyHandlerWithDispatcher(this, nullptr);
+        else
+            replyHandlerWithDispatcher(this, message.release());
         return;
+    }
+    }
+}
 
-    enqueueIncomingMessage(WTF::move(message));
+void Connection::dispatchIncomingSyncMessageCallbacks()
+{
+    Locker locker { m_incomingSyncMessageCallbackLock };
+
+    for (auto& callback : m_incomingSyncMessageCallbacks.values())
+        m_incomingSyncMessageCallbackQueue->dispatch(WTF::move(callback));
+
+    m_incomingSyncMessageCallbacks.clear();
 }
 
 uint64_t Connection::installIncomingSyncMessageCallback(WTF::Function<void ()>&& callback)
@@ -1329,18 +877,13 @@ void Connection::uninstallIncomingSyncMessageCallback(uint64_t callbackID)
 
 bool Connection::hasIncomingSyncMessage()
 {
-    Locker locker { m_incomingMessagesLock };
-
-    for (auto& message : m_incomingMessages) {
-        if (message->isSyncMessage())
-            return true;
-    }
-
-    return false;
+    return connectionState(m_swiftState).hasIncomingSyncMessage();
 }
 
 void Connection::enableIncomingMessagesThrottling()
 {
+    // Must be called before open().
+    ASSERT(!m_isOpen);
     if (isIncomingMessagesThrottlingEnabled())
         return;
     m_incomingMessagesThrottlingLevel = 0;
@@ -1355,7 +898,7 @@ void Connection::addMessageObserver(const MessageObserver& observer)
 void Connection::dispatchIncomingMessageForTesting(UniqueRef<Decoder>&& decoder)
 {
     m_connectionQueue->dispatch([protectedThis = Ref { *this }, decoder = WTF::move(decoder)]() mutable {
-        protectedThis->processIncomingMessage(WTF::move(decoder));
+        protectedThis->processIncomingMessage(ReceivedDecoder { decoder.moveToUniquePtr() });
     });
 }
 #endif
@@ -1366,32 +909,7 @@ void Connection::connectionDidClose()
     m_isValid = false;
     platformInvalidate();
 
-    bool hasPendingWaiters = false;
-    {
-        Locker locker { m_syncReplyStateLock };
-
-        ASSERT(m_shouldWaitForSyncReplies);
-        m_shouldWaitForSyncReplies = false;
-
-        hasPendingWaiters = !m_pendingSyncReplies.isEmpty();
-    }
-
-    if (hasPendingWaiters) {
-        Locker locker { m_incomingMessagesLock };
-        if (RefPtr syncState = m_syncState)
-            syncState->wakeUpClientRunLoop();
-    }
-
-    {
-        Locker locker { m_waitForMessageLock };
-
-        ASSERT(m_shouldWaitForMessages);
-        m_shouldWaitForMessages = false;
-
-        if (m_waitingForMessage)
-            m_waitingForMessage->messageWaitingInterrupted = true;
-    }
-    m_waitForMessageCondition.notifyAll();
+    connectionState(m_swiftState).connectionDidClose();
 
     clearOutgoingMessages();
 
@@ -1402,6 +920,12 @@ void Connection::connectionDidClose()
 }
 
 #if PLATFORM(COCOA)
+
+void Connection::outgoingMessageQueueIsGrowingLarge(size_t outgoingMessagesCount, MessageName mostCommonName, unsigned mostCommonCount, const OutgoingMessageQueueIsGrowingLargeCallbackBox& callback)
+{
+    RELEASE_LOG_ERROR(IPC, "Connection::sendMessage(): Too many messages (%zu) in the queue to remote PID: %d (most common: %u %" PUBLIC_LOG_STRING " messages), notifying client", outgoingMessagesCount, remoteProcessID(), mostCommonCount, description(mostCommonName).characters());
+    (*callback)();
+}
 
 bool Connection::canSendOnCallingThread(std::optional<Thread::QOS> qos) const
 {
@@ -1415,25 +939,53 @@ bool Connection::canSendOnCallingThread(std::optional<Thread::QOS> qos) const
     return currentQOS && *currentQOS <= requiredQOS;
 }
 
-bool Connection::trySendOnCallingThread(OutgoingMessage& message)
+void Connection::sendOutgoingMessages()
 {
-    if (!m_outgoingMessages.isEmpty() || !platformCanSendOutgoingMessages())
-        return false;
-
-    switch (platformSendOutgoingMessage(message)) {
-    case PlatformSendResult::Done:
-        break;
-    case PlatformSendResult::ReceiverIsFull:
-        m_outgoingMessages.append(WTF::move(message));
-        break;
-    case PlatformSendResult::ReceiverIsGone:
-        markReceiverGone();
-        break;
-    }
-    return true;
+    assertIsCurrent(m_connectionQueue.get());
+    connectionState(m_swiftState).sendOutgoingMessages();
 }
 
-#endif // PLATFORM(COCOA)
+void Connection::initializeSendSource()
+{
+    ASSERT(m_isConnected);
+    connectionState(m_swiftState).initializeSendSource(this);
+}
+
+void Connection::platformInvalidate()
+{
+    assertIsCurrent(m_connectionQueue.get());
+    bool wasConnected = std::exchange(m_isConnected, false);
+    connectionState(m_swiftState).platformInvalidate(wasConnected, m_isServer, m_uniqueID.toUInt64());
+    m_receivePort = MACH_PORT_NULL;
+}
+
+void Connection::setSendPort(mach_port_t port)
+{
+    connectionState(m_swiftState).setSendPort(port);
+}
+
+void Connection::setReceivePort(mach_port_t port)
+{
+    connectionState(m_swiftState).setReceivePort(port);
+}
+
+void Connection::openReceiveSource()
+{
+    connectionState(m_swiftState).openReceiveSource(this, m_receivePort, m_uniqueID.toUInt64());
+}
+
+auto Connection::identifier() const -> Identifier
+{
+    return Identifier(connectionState(m_swiftState).identifierPort(m_isServer), m_xpcConnection);
+}
+
+void Connection::clearOutgoingMessages()
+{
+    assertIsCurrent(m_connectionQueue.get());
+    connectionState(m_swiftState).clearOutgoingMessages();
+}
+
+#else
 
 void Connection::sendOutgoingMessages()
 {
@@ -1449,14 +1001,11 @@ void Connection::sendOutgoingMessages()
             markReceiverGone();
     }
 
-#if !PLATFORM(COCOA)
     m_sendInProgress = platformHasMessageInFlight();
-#endif
     if (!hasUnsentMessages())
         m_outgoingMessagesEmptyCondition.notifyAll();
 }
 
-#if !PLATFORM(COCOA)
 auto Connection::sendFirstOutgoingMessage(Locker<SendLock>& locker) -> PlatformSendResult
 {
     // Only the connection queue sends, so the message can be sent without m_sendLock.
@@ -1471,14 +1020,11 @@ auto Connection::sendFirstOutgoingMessage(Locker<SendLock>& locker) -> PlatformS
         m_outgoingMessages.prepend(WTF::move(message));
     return result;
 }
-#endif
 
 bool Connection::hasUnsentMessages() const
 {
-#if !PLATFORM(COCOA)
     if (m_sendInProgress)
         return true;
-#endif
     return !m_outgoingMessages.isEmpty() || m_receiverIsGone;
 }
 
@@ -1499,11 +1045,11 @@ void Connection::clearOutgoingMessages()
     Deque<OutgoingMessage> droppedMessages;
     Locker locker { m_sendLock };
     droppedMessages = std::exchange(m_outgoingMessages, { });
-#if !PLATFORM(COCOA)
     m_sendInProgress = false;
-#endif
     m_outgoingMessagesEmptyCondition.notifyAll();
 }
+
+#endif // PLATFORM(COCOA)
 
 void Connection::dispatchSyncMessage(Decoder& decoder)
 {
@@ -1521,8 +1067,8 @@ void Connection::dispatchSyncMessage(Decoder& decoder)
         if (m_fullySynchronousModeIsAllowedForTesting) {
             std::unique_ptr<Decoder> unwrappedDecoder = Decoder::unwrapForTesting(decoder);
             RELEASE_ASSERT(unwrappedDecoder);
-            processIncomingMessage(makeUniqueRefFromNonNullUniquePtr(WTF::move(unwrappedDecoder)));
-            protect(m_syncState)->dispatchMessages();
+            processIncomingMessage(ReceivedDecoder { WTF::move(unwrappedDecoder) });
+            connectionState(m_swiftState).dispatchSyncStateMessagesWhileWaiting();
             sendMessageImpl(WTF::move(replyEncoder), { });
         } else
             decoder.markInvalid();
@@ -1562,11 +1108,10 @@ void Connection::dispatchDidCloseAndInvalidate()
     });
 }
 
-size_t Connection::pendingMessageCountForTesting() const
+size_t Connection::pendingMessageCountForTesting()
 {
     // Note: current testing does not need to inspect the sync message state.
-    Locker lock { m_incomingMessagesLock };
-    return m_incomingMessages.size();
+    return connectionState(m_swiftState).pendingMessageCount();
 }
 
 void Connection::dispatchOnReceiveQueueForTesting(Function<void()>&& completionHandler)
@@ -1582,56 +1127,51 @@ void Connection::didFailToSendSyncMessage(Error)
     exitProcess(0);
 }
 
-void Connection::enqueueIncomingMessage(UniqueRef<Decoder> incomingMessage)
+bool Connection::callerDidRequestProcessTermination()
 {
-    m_incomingMessagesLock.assertIsOwner();
-    {
 #if PLATFORM(COCOA)
-        if (m_didRequestProcessTermination)
-            return;
-
-        if (isIncomingMessagesThrottlingEnabled() && m_incomingMessages.size() >= maxPendingIncomingMessagesKillingThreshold) {
-            m_didRequestProcessTermination = true;
-            dispatchToClientWithIncomingMessagesLock([protectedThis = Ref { *this }] {
-                RefPtr client = protectedThis->m_client.get();
-                if (!client)
-                    return;
-                client->requestRemoteProcessTermination();
-                RELEASE_LOG_FAULT(IPC, "%p - Connection::enqueueIncomingMessage: Over %zu incoming messages have been queued without the main thread processing them, terminating the remote process as it seems to be misbehaving", protectedThis.ptr(), maxPendingIncomingMessagesKillingThreshold);
-                Locker lock { protectedThis->m_incomingMessagesLock };
-                protectedThis->m_incomingMessages.clear();
-            });
-            return;
-        }
+    return caller().m_didRequestProcessTermination;
+#else
+    return false;
 #endif
-
-        m_incomingMessages.append(WTF::move(incomingMessage));
-
-        if (isIncomingMessagesThrottlingEnabled() && m_incomingMessages.size() != 1)
-            return;
-    }
-
-    if (!m_syncState)
-        return;
-    if (isIncomingMessagesThrottlingEnabled()) {
-        dispatchIncomingMessageWork([protectedThis = Ref { *this }] {
-            protectedThis->dispatchIncomingMessages();
-        });
-    } else {
-        dispatchIncomingMessageWork([protectedThis = Ref { *this }] {
-            protectedThis->dispatchOneIncomingMessage();
-        });
-    }
 }
 
-void Connection::dispatchIncomingMessageWork(Function<void()>&& function)
+void Connection::callerRequestRemoteProcessTerminationForPendingMessages()
 {
-    // Only defer dispatches to the main run loop, because it is the only dispatcher that is never
-    // destroyed. See dispatcher().
-    if (m_deferredMainRunLoopDispatcher && m_dispatcherIsMainRunLoop)
-        m_deferredMainRunLoopDispatcher->dispatch(WTF::move(function));
-    else
-        dispatcher()->dispatch(WTF::move(function));
+#if PLATFORM(COCOA)
+    Connection& connection = caller();
+    connection.m_didRequestProcessTermination = true;
+    RefPtr dispatcher = connection.m_dispatcher;
+    RELEASE_ASSERT(dispatcher);
+    dispatcher->dispatch([protectedThis = Ref { connection }] {
+        RefPtr client = protectedThis->m_client;
+        if (!client)
+            return;
+        client->requestRemoteProcessTermination();
+        RELEASE_LOG_FAULT(IPC, "%p - Connection::enqueueIncomingMessage: Over %zu incoming messages have been queued without the main thread processing them, terminating the remote process as it seems to be misbehaving", protectedThis.ptr(), maxPendingIncomingMessagesKillingThreshold);
+        connectionState(protectedThis->m_swiftState).clearIncomingMessages();
+    });
+#endif
+}
+
+void Connection::callerDispatchIncomingMessageWork(IncomingMessageWork work)
+{
+    Connection& connection = caller();
+    RefPtr dispatcher = connection.m_dispatcher;
+    RELEASE_ASSERT(dispatcher);
+    dispatcher->dispatch([protectedThis = Ref { connection }, work] {
+        switch (work) {
+        case IncomingMessageWork::SyncStateMessages:
+            protectedThis->dispatchSyncStateMessages();
+            return;
+        case IncomingMessageWork::OneIncomingMessage:
+            protectedThis->dispatchOneIncomingMessage();
+            return;
+        case IncomingMessageWork::IncomingMessages:
+            protectedThis->dispatchIncomingMessages();
+            return;
+        }
+    });
 }
 
 void Connection::dispatchMessage(Decoder& decoder)
@@ -1688,24 +1228,10 @@ void Connection::dispatchMessage(Decoder& decoder)
 #endif
 }
 
-void Connection::dispatchMessage(UniqueRef<Decoder> message)
+void Connection::dispatchReceivedMessage(ReceivedDecoder& receivedMessage)
 {
-    if (!m_syncState)
-        return;
     assertIsOnDispatcher();
-    {
-        // FIXME: The matches here come from
-        // m_messagesToDispatchWhileWaitingForSyncReply. This causes message
-        // reordering, because some of the messages go to
-        // SyncState::m_messagesToDispatchWhileWaitingForSyncReply while others
-        // go to Connection::m_incomingMessages. Should be fixed by adding all
-        // messages to one list.
-        Locker incomingMessagesLocker { m_incomingMessagesLock };
-        if (auto* receiveQueue = m_receiveQueues.get(message.get())) {
-            receiveQueue->enqueueMessage(*this, WTF::move(message));
-            return;
-        }
-    }
+    UniqueRef message = takeNonNull(receivedMessage);
 
     if (message->shouldUseFullySynchronousModeForTesting()) {
         if (!m_fullySynchronousModeIsAllowedForTesting) {
@@ -1755,7 +1281,7 @@ void Connection::dispatchMessage(UniqueRef<Decoder> message)
         protect(client())->didReceiveInvalidMessage(*this, message->messageName(), message->indicesOfObjectsFailingDecoding());
 }
 
-size_t Connection::numberOfMessagesToProcess(size_t totalMessages)
+size_t Connection::numberOfMessagesToProcessLocked(size_t totalMessages, MessageName firstMessageName)
 {
     // Never dispatch more than 600 messages without returning to the run loop, we can go as low as 60 with maximum throttling level.
     static const size_t maxIncomingMessagesDispatchingBatchSize { 600 };
@@ -1768,128 +1294,122 @@ size_t Connection::numberOfMessagesToProcess(size_t totalMessages)
     else if (*m_incomingMessagesThrottlingLevel)
         --*m_incomingMessagesThrottlingLevel;
 
-    return std::min(totalMessages, batchSize);
-}
-
-Ref<SerialFunctionDispatcher> Connection::dispatcher()
-{
-    RefPtr syncState = m_syncState;
-    RELEASE_ASSERT(syncState);
-    RefPtr dispatcher = syncState->dispatcher();
-    RELEASE_ASSERT(dispatcher);
-
-    // Our syncState is specific to the SerialFunctionDispatcher we have been
-    // bound to during open(), so we can retrieve the SerialFunctionDispatcher
-    // from it (rather than storing another pointer on this class).
-    return dispatcher.releaseNonNull();
+    size_t messagesToProcess = std::min(totalMessages, batchSize);
+    if (messagesToProcess < totalMessages) {
+        RELEASE_LOG_ERROR(IPC, "%p - Connection::dispatchIncomingMessages: IPC throttling was triggered (has %zu pending incoming messages, will only process %zu before yielding)", this, totalMessages, messagesToProcess);
+        RELEASE_LOG_ERROR(IPC, "%p - Connection::dispatchIncomingMessages: first IPC message in queue is %" PUBLIC_LOG_STRING, this, description(firstMessageName).characters());
+    }
+    return messagesToProcess;
 }
 
 void Connection::assertIsOnDispatcher()
 {
-    RELEASE_ASSERT(m_syncState);
+    RELEASE_ASSERT(m_isOpen);
 #if !ASSERT_WITH_SECURITY_IMPLICATION_DISABLED
-    assertIsCurrent(protect(m_syncState)->dispatcher());
+    RefPtr dispatcher = m_dispatcher;
+    RELEASE_ASSERT(dispatcher);
+    assertIsCurrent(*dispatcher);
 #endif
+}
+
+Connection& Connection::caller()
+{
+    RELEASE_ASSERT(connectionCallingSwift);
+    return *connectionCallingSwift;
+}
+
+bool Connection::isCallerDispatcherCurrent()
+{
+    RefPtr dispatcher = caller().m_dispatcher;
+    return dispatcher && dispatcher->isCurrent();
+}
+
+void Connection::callerDispatchIncomingSyncMessageCallbacks()
+{
+    caller().dispatchIncomingSyncMessageCallbacks();
+}
+
+size_t Connection::callerNumberOfMessagesToProcessLocked(size_t totalMessages, MessageName firstMessageName)
+{
+    return caller().numberOfMessagesToProcessLocked(totalMessages, firstMessageName);
+}
+
+bool Connection::callerEnqueueToReceiveQueueLocked(ReceivedDecoder& message)
+{
+    Connection& connection = caller();
+    auto* receiveQueue = connection.m_receiveQueues.get(*message);
+    if (!receiveQueue)
+        return false;
+    connection.enqueueToMatchedReceiveQueueLocked(*receiveQueue, message);
+    return true;
+}
+
+void Connection::callerDispatchReceivedMessage(ReceivedDecoder& message)
+{
+    caller().dispatchReceivedMessage(message);
+}
+
+void Connection::dispatchClientRunLoopTask()
+{
+    RELEASE_ASSERT(clientRunLoopTaskToDispatch);
+    RefPtr dispatcher = m_dispatcher;
+    RELEASE_ASSERT(dispatcher);
+    dispatcher->dispatch(std::exchange(*clientRunLoopTaskToDispatch, nullptr));
 }
 
 void Connection::dispatchOneIncomingMessage()
 {
-    std::unique_ptr<Decoder> message;
-    {
-        Locker locker { m_incomingMessagesLock };
-        if (m_incomingMessages.isEmpty())
-            return;
-
-        message = m_incomingMessages.takeFirst().moveToUniquePtr();
-    }
-
-    dispatchMessage(makeUniqueRefFromNonNullUniquePtr(WTF::move(message)));
+    SetForScope callingSwift { connectionCallingSwift, this };
+    connectionState(m_swiftState).dispatchOneIncomingMessage();
 }
 
 void Connection::dispatchSyncStateMessages()
 {
-    if (RefPtr syncState = m_syncState) {
-        assertIsOnDispatcher();
-        syncState->dispatchMessagesAndResetDidScheduleDispatchMessagesForConnection(*this);
-    }
+    connectionState(m_swiftState).dispatchSyncStateMessages(this);
 }
 
 void Connection::dispatchIncomingMessages()
 {
     if (!isValid())
         return;
+    SetForScope callingSwift { connectionCallingSwift, this };
+    connectionState(m_swiftState).dispatchIncomingMessages();
+}
 
-    std::unique_ptr<Decoder> message;
-    RefPtr<SerialFunctionDispatcher> dispatcherToReschedule;
-
-    size_t messagesToProcess = 0;
-    {
-        Locker locker { m_incomingMessagesLock };
-        if (m_incomingMessages.isEmpty())
-            return;
-
-        message = m_incomingMessages.takeFirst().moveToUniquePtr();
-
-        // Incoming messages may get adding to the queue by the IPC thread while we're dispatching the messages below.
-        // To make sure dispatchIncomingMessages() yields, we only ever process messages that were in the queue when
-        // dispatchIncomingMessages() was called. Additionally, the message throttling may further cap the number of
-        // messages to process to make sure we give the main run loop a chance to process other events.
-        messagesToProcess = numberOfMessagesToProcess(m_incomingMessages.size());
-        if (messagesToProcess < m_incomingMessages.size()) {
-            RELEASE_LOG_ERROR(IPC, "%p - Connection::dispatchIncomingMessages: IPC throttling was triggered (has %zu pending incoming messages, will only process %zu before yielding)", this, m_incomingMessages.size(), messagesToProcess);
-            RELEASE_LOG_ERROR(IPC, "%p - Connection::dispatchIncomingMessages: first IPC message in queue is %" PUBLIC_LOG_STRING, this, description(message->messageName()).characters());
-        }
-
-        // Re-schedule ourselves *before* we dispatch the messages because we want to process follow-up messages if the client
-        // spins a nested run loop while we're dispatching a message. Note that this means we can re-enter this method.
-        if (!m_incomingMessages.isEmpty())
-            dispatcherToReschedule = dispatcher();
-    }
-
-    // Re-dispatch after releasing m_incomingMessagesLock, so that the connection work queue
-    // doesn't wait for the lock while we wake the run loop.
-    if (dispatcherToReschedule) {
-        dispatcherToReschedule->dispatch([protectedThis = Ref { *this }] {
-            protectedThis->dispatchIncomingMessages();
-        });
-    }
-
-    dispatchMessage(makeUniqueRefFromNonNullUniquePtr(WTF::move(message)));
-
-    for (size_t i = 1; i < messagesToProcess; ++i) {
-        {
-            Locker locker { m_incomingMessagesLock };
-            if (m_incomingMessages.isEmpty())
-                return;
-
-            message = m_incomingMessages.takeFirst().moveToUniquePtr();
-        }
-        dispatchMessage(makeUniqueRefFromNonNullUniquePtr(WTF::move(message)));
-    }
+void Connection::dispatchMessageFromSyncState(ReceivedDecoder& message)
+{
+    SetForScope callingSwift { connectionCallingSwift, this };
+    connectionState(m_swiftState).dispatchMessageFromSyncState(message);
 }
 
 void Connection::addAsyncReplyHandler(AsyncReplyHandler&& handler)
 {
-    Locker locker { m_incomingMessagesLock };
+    Locker locker { m_asyncReplyHandlersLock };
     auto result = m_asyncReplyHandlers.add(*handler.replyID, AsyncReplyHandlerEntry { WTF::move(handler.completionHandler), handler.replyCanDispatchOutOfOrder });
     ASSERT_UNUSED(result, result.isNewEntry);
 }
 
 void Connection::addAsyncReplyHandlerWithDispatcher(AsyncReplyHandlerWithDispatcher&& handler)
 {
-    Locker locker { m_incomingMessagesLock };
-    auto result = m_asyncReplyHandlerWithDispatchers.add(*handler.replyID, WTF::move(handler.completionHandler));
-    ASSERT_UNUSED(result, result.isNewEntry);
+    AsyncReplyHandlerWithDispatcherSlot completionHandler = WTF::move(handler.completionHandler);
+    {
+        SetForScope callingSwift { connectionCallingSwift, this };
+        SetForScope slot { asyncReplyHandlerWithDispatcherSlot, &completionHandler };
+        connectionState(m_swiftState).addAsyncReplyHandlerWithDispatcher(handler.replyID->toUInt64());
+    }
+    ASSERT(!completionHandler);
 }
 
 void Connection::cancelAsyncReplyHandlers()
 {
-    AsyncReplyHandlerMap map;
-    AsyncReplyHandlerWithDispatcherMap mapDispatcher;
+    TakenAsyncReplyHandlers map;
+    TakenAsyncReplyHandlersWithDispatcher mapDispatcher;
     {
-        Locker locker { m_incomingMessagesLock };
-        map.swap(m_asyncReplyHandlers);
-        mapDispatcher.swap(m_asyncReplyHandlerWithDispatchers);
+        // This can run inside ~Connection, so Swift reachable from here must not store caller().
+        SetForScope callingSwift { connectionCallingSwift, this };
+        SetForScope slot { takenAsyncReplyHandlersSlot, &map };
+        SetForScope dispatcherSlot { takenAsyncReplyHandlersWithDispatcherSlot, &mapDispatcher };
+        connectionState(m_swiftState).takeAllAsyncReplyHandlers();
     }
 
     for (auto& handler : map.values()) {
@@ -1905,26 +1425,74 @@ void Connection::cancelAsyncReplyHandlers()
 
 CompletionHandler<void(Connection*, Decoder*)> Connection::takeAsyncReplyHandler(AsyncReplyID replyID)
 {
-    Locker locker { m_incomingMessagesLock };
+    Locker locker { m_asyncReplyHandlersLock };
     return m_asyncReplyHandlers.take(replyID).completionHandler;
 }
 
-bool Connection::isAsyncReplyHandlerWithDispatcher(AsyncReplyID replyID)
+bool Connection::asyncReplyCanDispatchOutOfOrder(uint64_t destinationID)
 {
-    Locker locker { m_incomingMessagesLock };
-    return m_asyncReplyHandlerWithDispatchers.contains(replyID);
+    Locker locker { m_asyncReplyHandlersLock };
+    auto it = m_asyncReplyHandlers.find(AtomicObjectIdentifier<AsyncReplyIDType>(destinationID));
+    return it != m_asyncReplyHandlers.end() && it->value.replyCanDispatchOutOfOrder;
+}
+
+bool Connection::callerAsyncReplyCanDispatchOutOfOrder(uint64_t destinationID)
+{
+    return caller().asyncReplyCanDispatchOutOfOrder(destinationID);
+}
+
+bool Connection::hasAsyncReplyHandlerWithDispatcher(AsyncReplyID replyID)
+{
+    SetForScope callingSwift { connectionCallingSwift, this };
+    return connectionState(m_swiftState).hasAsyncReplyHandlerWithDispatcher(replyID.toUInt64());
 }
 
 CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)> Connection::takeAsyncReplyHandlerWithDispatcher(AsyncReplyID replyID)
 {
-    Locker locker { m_incomingMessagesLock };
-    return takeAsyncReplyHandlerWithDispatcherWithLockHeld(replyID);
+    AsyncReplyHandlerWithDispatcherSlot handler;
+    {
+        SetForScope callingSwift { connectionCallingSwift, this };
+        SetForScope slot { asyncReplyHandlerWithDispatcherSlot, &handler };
+        connectionState(m_swiftState).takeAsyncReplyHandlerWithDispatcher(replyID.toUInt64());
+    }
+    return handler;
 }
 
-CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)> Connection::takeAsyncReplyHandlerWithDispatcherWithLockHeld(AsyncReplyID replyID)
+bool Connection::callerAsyncReplyHandlersWithDispatcherLocked(AsyncReplyHandlersOperation operation, uint64_t destinationID)
 {
-    assertIsHeld(m_incomingMessagesLock);
-    return m_asyncReplyHandlerWithDispatchers.take(replyID);
+    Connection& connection = caller();
+    switch (operation) {
+    case AsyncReplyHandlersOperation::Add: {
+        RELEASE_ASSERT(asyncReplyHandlerWithDispatcherSlot);
+        if (!*asyncReplyHandlerWithDispatcherSlot)
+            return false;
+        auto result = connection.m_asyncReplyHandlerWithDispatchers.add(AtomicObjectIdentifier<AsyncReplyIDType>(destinationID), std::exchange(*asyncReplyHandlerWithDispatcherSlot, nullptr));
+        ASSERT_UNUSED(result, result.isNewEntry);
+        return true;
+    }
+    case AsyncReplyHandlersOperation::Take: {
+        auto handler = connection.m_asyncReplyHandlerWithDispatchers.take(AtomicObjectIdentifier<AsyncReplyIDType>(destinationID));
+        if (!handler)
+            return false;
+        RELEASE_ASSERT(asyncReplyHandlerWithDispatcherSlot);
+        ASSERT(!*asyncReplyHandlerWithDispatcherSlot);
+        *asyncReplyHandlerWithDispatcherSlot = WTF::move(handler);
+        return true;
+    }
+    case AsyncReplyHandlersOperation::Contains:
+        return connection.m_asyncReplyHandlerWithDispatchers.contains(AtomicObjectIdentifier<AsyncReplyIDType>(destinationID));
+    case AsyncReplyHandlersOperation::TakeAll: {
+        RELEASE_ASSERT(takenAsyncReplyHandlersSlot && takenAsyncReplyHandlersWithDispatcherSlot);
+        ASSERT(takenAsyncReplyHandlersSlot->isEmpty() && takenAsyncReplyHandlersWithDispatcherSlot->isEmpty());
+        {
+            Locker locker { connection.m_asyncReplyHandlersLock };
+            takenAsyncReplyHandlersSlot->swap(connection.m_asyncReplyHandlers);
+        }
+        takenAsyncReplyHandlersWithDispatcherSlot->swap(connection.m_asyncReplyHandlerWithDispatchers);
+        return true;
+    }
+    }
+    RELEASE_ASSERT_NOT_REACHED();
 }
 
 void Connection::wakeUpRunLoop()
@@ -1938,16 +1506,9 @@ void Connection::wakeUpRunLoop()
 template<typename F>
 void Connection::dispatchToClient(F&& clientRunLoopTask)
 {
-    Locker lock { m_incomingMessagesLock };
-    dispatchToClientWithIncomingMessagesLock(std::forward<F>(clientRunLoopTask));
-}
-
-template<typename F>
-void Connection::dispatchToClientWithIncomingMessagesLock(F&& clientRunLoopTask)
-{
-    if (!m_syncState)
-        return;
-    dispatcher()->dispatch(WTF::move(clientRunLoopTask));
+    Function<void()> task { std::forward<F>(clientRunLoopTask) };
+    SetForScope scope { clientRunLoopTaskToDispatch, &task };
+    connectionState(m_swiftState).dispatchToClient(this);
 }
 
 #if !USE(UNIX_DOMAIN_SOCKETS) && !OS(DARWIN) && !OS(WINDOWS)

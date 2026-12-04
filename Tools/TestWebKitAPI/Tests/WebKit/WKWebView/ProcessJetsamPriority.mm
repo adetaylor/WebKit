@@ -76,4 +76,63 @@ TEST(ProcessJetsamPriority, DisablingJetsamBoostDoesNotAffectForegroundAssertion
     EXPECT_WK_STREQ("foreground", [webView _processAssertionTypeForTesting]);
 }
 
+// A loaded view removed from its window, once its process holds the background assertion; nil when there are four cores
+// or fewer, where WebProcessActivityState::dropVisibleActivity() takes a foreground activity, so hiding the view does
+// not move the process out of the foreground.
+static RetainPtr<TestWKWebView> hiddenWebView()
+{
+    if (NSProcessInfo.processInfo.processorCount <= 4)
+        return nil;
+
+    RetainPtr webView = adoptNS([[TestWKWebView alloc] initWithFrame:NSMakeRect(0, 0, 800, 600)]);
+    [webView synchronouslyLoadHTMLString:@"<body>Hello world!</body>"];
+    EXPECT_TRUE(waitForAssertionType(webView.get(), @"foreground"));
+
+    [webView removeFromSuperview];
+    EXPECT_TRUE(waitForAssertionType(webView.get(), @"background"));
+    return webView;
+}
+
+TEST(ProcessJetsamPriority, HidingAViewTakesTheBackgroundAssertionAndShowingItTakesTheForegroundAssertion)
+{
+    RetainPtr webView = hiddenWebView();
+    if (!webView)
+        return;
+
+    [webView addToTestWindow];
+    EXPECT_TRUE(waitForAssertionType(webView.get(), @"foreground"));
+}
+
+TEST(ProcessJetsamPriority, ShowingAViewHiddenPastTheAssertionCacheLifetimeTakesTheForegroundAssertion)
+{
+    RetainPtr webView = hiddenWebView();
+    if (!webView)
+        return;
+
+    // Past ProcessAssertionCache's one second lifetime.
+    TestWebKitAPI::Util::runFor(1.5_s);
+
+    [webView addToTestWindow];
+    EXPECT_TRUE(waitForAssertionType(webView.get(), @"foreground"));
+}
+
+TEST(ProcessJetsamPriority, IdleJetsamBandIsRecomputedWhileHiddenAndAfterShowing)
+{
+    RetainPtr webView = hiddenWebView();
+    if (!webView)
+        return;
+
+    [webView _setJetsamBoostEnabledForTesting:NO];
+    EXPECT_WK_STREQ("background-idle-jetsam", [webView _processAssertionTypeForTesting]);
+
+    [webView addToTestWindow];
+    EXPECT_TRUE(waitForAssertionType(webView.get(), @"foreground"));
+
+    [webView removeFromSuperview];
+    EXPECT_TRUE(waitForAssertionType(webView.get(), @"background-idle-jetsam"));
+
+    [webView _setJetsamBoostEnabledForTesting:YES];
+    EXPECT_WK_STREQ("background", [webView _processAssertionTypeForTesting]);
+}
+
 #endif // PLATFORM(MAC) && USE(RUNNINGBOARD)

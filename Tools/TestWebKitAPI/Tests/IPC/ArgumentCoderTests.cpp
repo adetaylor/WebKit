@@ -38,6 +38,7 @@
 #include <WebCore/ShareableResource.h>
 #include <WebCore/TransformationMatrix.h>
 #include <limits>
+#include <wtf/PageBlock.h>
 #include <wtf/StdLibExtras.h>
 
 namespace TestWebKitAPI {
@@ -1023,6 +1024,179 @@ TEST(ArgumentCoderBool, NonCanonicalByteIsRejected)
     ASSERT_TRUE(decoder);
     EXPECT_FALSE(decoder->decode<bool>().has_value());
     EXPECT_FALSE(decoder->isValid());
+}
+
+TEST(IPCEncoder, SetShouldDispatchMessageWhenWaitingForSyncReplyKeepsOtherFlags)
+{
+    // MessageFlags.h's bits and ShouldDispatchWhenWaitingForSyncReply's values, which TestIPC cannot include.
+    constexpr uint8_t sync = 1 << 0;
+    constexpr uint8_t unbounded = 1 << 1;
+    constexpr uint8_t otherBits = 1 << 2 | 1 << 3 | 1 << 4;
+    constexpr std::array<std::pair<uint8_t, uint8_t>, 3> modes { { { 0, 0 }, { 1, sync }, { 2, unbounded } } };
+
+    for (uint8_t others : { uint8_t { 0 }, otherBits }) {
+        for (uint8_t dispatchBits : { uint8_t { 0 }, sync, unbounded, uint8_t { sync | unbounded } }) {
+            for (auto [mode, expectedDispatchBits] : modes) {
+                IPC::Encoder encoder(IPC::MessageName::IPCTester_EmptyMessage, 0);
+                encoder.mutableSpan()[0] = static_cast<uint8_t>(dispatchBits | others);
+                encoder.setShouldDispatchMessageWhenWaitingForSyncReply(static_cast<IPC::ShouldDispatchWhenWaitingForSyncReply>(mode));
+                EXPECT_EQ(static_cast<int>(encoder.span()[0]), expectedDispatchBits | others) << "mode " << static_cast<int>(mode) << ", flags " << static_cast<int>(dispatchBits | others);
+            }
+        }
+    }
+}
+
+#if PLATFORM(COCOA)
+TEST(IPCEncoder, ReserveRoundsOutOfLineCapacityToPageSize)
+{
+    for (size_t size : { IPC::Encoder::maximumInlineBodySize + 1, 3 * WTF::pageSize() + 1, 5 * WTF::pageSize() }) {
+        IPC::Encoder encoder(IPC::MessageName::IPCTester_EmptyMessage, 0);
+        encoder.reserve(size);
+        ASSERT_TRUE(encoder.hasOutOfLineBuffer());
+        auto buffer = encoder.releaseOutOfLineBuffer();
+        EXPECT_GE(buffer.span().size(), size);
+        EXPECT_EQ(buffer.span().size() % WTF::pageSize(), 0u) << "size " << size;
+    }
+}
+
+TEST(IPCEncoder, ReserveAtMaximumInlineBodySizeStaysInline)
+{
+    for (size_t size : { IPC::Encoder::maximumInlineBodySize - 1, IPC::Encoder::maximumInlineBodySize }) {
+        SCOPED_TRACE(size);
+        IPC::Encoder encoder(IPC::MessageName::IPCTester_EmptyMessage, 0);
+        encoder.reserve(size);
+        EXPECT_FALSE(encoder.hasOutOfLineBuffer());
+        // Fills the reserved size to the byte, which stays inline.
+        Vector<uint8_t> bytes(FillWith { }, size - encoder.span().size() - sizeof(uint64_t), uint8_t { 7 });
+        encoder << bytes;
+        EXPECT_FALSE(encoder.hasOutOfLineBuffer());
+        EXPECT_EQ(encoder.span().size(), size);
+    }
+    IPC::Encoder encoder(IPC::MessageName::IPCTester_EmptyMessage, 0);
+    encoder.reserve(IPC::Encoder::maximumInlineBodySize);
+    Vector<uint8_t> bytes(FillWith { }, IPC::Encoder::maximumInlineBodySize - encoder.span().size() - sizeof(uint64_t), uint8_t { 7 });
+    encoder << bytes;
+    ASSERT_EQ(encoder.span().size(), IPC::Encoder::maximumInlineBodySize);
+    encoder << uint8_t { 1 };
+    EXPECT_TRUE(encoder.hasOutOfLineBuffer());
+}
+#endif
+
+namespace {
+
+// A message placed the given number of bytes past an 8-byte boundary.
+class MisalignedMessage {
+public:
+    MisalignedMessage(const IPC::Encoder& encoder, size_t misalignment)
+        : m_storage(FillWith { }, encoder.span().size() + 16, uint8_t { 0 })
+        , m_offset(misalignment)
+        , m_size(encoder.span().size())
+    {
+        memcpySpan(m_storage.mutableSpan().subspan(m_offset), encoder.span());
+    }
+
+    std::span<const uint8_t> span() const { return m_storage.span().subspan(m_offset, m_size); }
+
+private:
+    Vector<uint8_t> m_storage;
+    size_t m_offset { 0 };
+    size_t m_size { 0 };
+};
+
+std::unique_ptr<IPC::Decoder> createDecoderOverBuffer(std::span<const uint8_t> buffer)
+{
+    return IPC::Decoder::create(buffer, [](auto) { }, { });
+}
+
+}
+
+TEST(IPCDecoder, NonStreamHeaderMisalignedByOneToSevenBytesIsInvalid)
+{
+    IPC::Encoder encoder(IPC::MessageName::IPCTester_EmptyMessage, 5);
+    for (size_t misalignment = 0; misalignment < 8; ++misalignment) {
+        SCOPED_TRACE(misalignment);
+        MisalignedMessage message { encoder, misalignment };
+        auto decoder = createDecoderOverBuffer(message.span());
+        // The Vector's storage is 16-byte aligned, so the message's misalignment is the offset given.
+        EXPECT_EQ(!!decoder, !misalignment);
+    }
+}
+
+TEST(IPCDecoder, MaximumDestinationIDIsInvalid)
+{
+    for (uint64_t destinationID : { uint64_t { 0 }, uint64_t { 1 }, uint64_t { 2 }, std::numeric_limits<uint64_t>::max() - 1, std::numeric_limits<uint64_t>::max() }) {
+        SCOPED_TRACE(destinationID);
+        IPC::Encoder encoder(IPC::MessageName::IPCTester_EmptyMessage, destinationID);
+        auto decoder = IPC::Decoder::create(encoder.span(), { });
+        if (destinationID == std::numeric_limits<uint64_t>::max()) {
+            EXPECT_FALSE(!!decoder);
+            continue;
+        }
+        ASSERT_TRUE(!!decoder);
+        EXPECT_EQ(decoder->destinationID(), destinationID);
+    }
+}
+
+TEST(IPCDecoder, ZeroAndMaximumReplyIDsAreInvalid)
+{
+    for (uint64_t replyID : { uint64_t { 0 }, uint64_t { 1 }, std::numeric_limits<uint64_t>::max() - 1, std::numeric_limits<uint64_t>::max() }) {
+        SCOPED_TRACE(replyID);
+        for (auto name : { IPC::MessageName::IPCTester_EmptyMessageWithReply, IPC::MessageName::IPCTester_SyncPing }) {
+            IPC::Encoder encoder(name, 3);
+            encoder << replyID;
+            auto decoder = IPC::Decoder::create(encoder.span(), { });
+            bool isValidReplyID = replyID && replyID != std::numeric_limits<uint64_t>::max();
+            EXPECT_EQ(!!decoder, isValidReplyID);
+        }
+    }
+}
+
+TEST(IPCDecoder, MessageNamePastLastIsInvalid)
+{
+    {
+        IPC::Encoder encoder(IPC::MessageName::Last, 0);
+        if (IPC::messageIsSync(IPC::MessageName::Last) || IPC::messageIsAsyncWithReply(IPC::MessageName::Last))
+            encoder << uint64_t { 1 };
+        auto decoder = IPC::Decoder::create(encoder.span(), { });
+        ASSERT_TRUE(!!decoder);
+        EXPECT_EQ(decoder->messageName(), IPC::MessageName::Last);
+    }
+    constexpr auto last = static_cast<uint16_t>(IPC::MessageName::Last);
+    for (uint16_t rawName : { static_cast<uint16_t>(last + 1), std::numeric_limits<uint16_t>::max() }) {
+        SCOPED_TRACE(rawName);
+        IPC::Encoder encoder(IPC::MessageName::IPCTester_EmptyMessage, 0);
+        // The message name is the two bytes after the flags byte and a byte of padding.
+        auto bytes = encoder.mutableSpan();
+        bytes[2] = rawName & 0xff;
+        bytes[3] = rawName >> 8;
+        auto decoder = IPC::Decoder::create(encoder.span(), { });
+        EXPECT_FALSE(!!decoder);
+    }
+}
+
+TEST(IPCStreamDecoder, MaximumDestinationIDIsInvalid)
+{
+    Vector<uint8_t> buffer(FillWith { }, 1024, uint8_t { 0 });
+    IPC::StreamConnectionEncoder encoder { IPC::MessageName::IPCTester_EmptyMessage, buffer.mutableSpan() };
+    for (uint64_t destinationID : { uint64_t { 0 }, uint64_t { 1 }, std::numeric_limits<uint64_t>::max() - 1, std::numeric_limits<uint64_t>::max() }) {
+        SCOPED_TRACE(destinationID);
+        IPC::Decoder decoder { buffer.span().first(encoder.size()), destinationID };
+        EXPECT_EQ(decoder.isValid(), destinationID != std::numeric_limits<uint64_t>::max());
+        if (decoder.isValid())
+            EXPECT_EQ(decoder.destinationID(), destinationID);
+    }
+}
+
+TEST(IPCStreamDecoder, TruncatedHeaderIsInvalid)
+{
+    Vector<uint8_t> buffer(FillWith { }, 1024, uint8_t { 0 });
+    IPC::StreamConnectionEncoder encoder { IPC::MessageName::IPCTester_EmptyMessage, buffer.mutableSpan() };
+    ASSERT_EQ(encoder.size(), 2u);
+    for (size_t size = 0; size <= encoder.size(); ++size) {
+        SCOPED_TRACE(size);
+        IPC::Decoder decoder { buffer.span().first(size), 1 };
+        EXPECT_EQ(decoder.isValid(), size == encoder.size());
+    }
 }
 
 } // namespace TestWebKitAPI

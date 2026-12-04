@@ -55,6 +55,23 @@ enum class ShouldDispatchWhenWaitingForSyncReply : uint8_t;
 
 template<typename> struct ArgumentCoder;
 
+// The fields of a message's header, which Swift's parseMessageHeader (DecoderHeader.swift) decodes.
+struct DecoderHeader {
+    uint64_t destinationID { 0 };
+    // The SyncRequestID (sync messages) or the AsyncReplyID (async messages with a reply). 0 means neither is present.
+    uint64_t replyID { 0 };
+    size_t argumentsOffset { 0 };
+    MessageName messageName { MessageName::Invalid };
+    uint8_t messageFlags { 0 };
+    bool isValid { false };
+};
+static_assert(std::is_trivially_copyable_v<DecoderHeader>);
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it names the header's bytes through this alias.
+using DecoderHeaderBytes = std::span<const uint8_t>;
+// FIXME: (rdar://170854276) Swift cannot spell OptionSet<MessageFlags>, so DecoderHeader.swift checks the flags through this.
+bool isValidMessageFlags(uint8_t);
+
 #ifdef __OBJC__
 template<typename T> using IsObjCObject = std::enable_if_t<std::is_convertible<T *, id>::value, T *>;
 
@@ -80,11 +97,12 @@ public:
     Decoder& operator=(const Decoder&) = delete;
     Decoder& operator=(Decoder&&) = delete;
 
-    ReceiverName messageReceiverName() const { return receiverName(m_messageName); }
-    MessageName messageName() const { return m_messageName; }
-    uint64_t destinationID() const { return m_destinationID; }
-    SyncRequestID syncRequestID() const { ASSERT(m_replyID); return SyncRequestID(m_replyID); }
-    AsyncReplyID asyncReplyID() const { ASSERT(m_replyID); return AsyncReplyID(m_replyID); }
+    const DecoderHeader& header() const LIFETIME_BOUND { return m_header; }
+    ReceiverName messageReceiverName() const { return receiverName(m_header.messageName); }
+    MessageName messageName() const { return m_header.messageName; }
+    uint64_t destinationID() const { return m_header.destinationID; }
+    SyncRequestID syncRequestID() const { ASSERT(m_header.replyID); return SyncRequestID(m_header.replyID); }
+    AsyncReplyID asyncReplyID() const { ASSERT(m_header.replyID); return AsyncReplyID(m_header.replyID); }
     bool matches(const ReceiverMatcher& matcher) const { return matcher.matches(messageReceiverName(), destinationID()); }
 
     bool isSyncMessage() const { return messageIsSync(messageName()); }
@@ -166,23 +184,16 @@ private:
 
     std::span<const uint8_t> m_buffer;
     std::span<const uint8_t>::iterator m_bufferPosition;
-    size_t m_argumentsOffset { 0 };
     BufferDeallocator m_bufferDeallocator;
 
     Vector<Attachment> m_attachments;
 
-    OptionSet<MessageFlags> m_messageFlags;
+    DecoderHeader m_header;
     bool m_isAllowedWhenWaitingForSyncReplyOverride { false };
-    MessageName m_messageName { MessageName::Invalid };
 
 #if PLATFORM(MAC)
     ImportanceAssertion m_importanceAssertion;
 #endif
-
-    uint64_t m_destinationID;
-    // Holds the SyncRequestID (sync messages) or the AsyncReplyID (async messages with a reply),
-    // both decoded from the message header. 0 means neither is present.
-    uint64_t m_replyID { 0 };
 
     Vector<uint32_t> m_indicesOfObjectsFailingDecoding;
 

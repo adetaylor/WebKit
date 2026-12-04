@@ -36,6 +36,7 @@
 #include <WebCore/UserActivity.h>
 #include <wtf/AbstractRefCounted.h>
 #include <wtf/HashMap.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RunLoop.h>
 #include <wtf/RuntimeApplicationChecks.h>
 #include <wtf/Threading.h>
@@ -67,12 +68,19 @@ class SandboxInitializationParameters;
 struct AuxiliaryProcessInitializationParameters;
 struct AuxiliaryProcessCreationParameters;
 
-class AuxiliaryProcess : public IPC::Connection::Client, public IPC::MessageSender {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it names this MoveOnlyArgument through an alias.
+using AuxiliaryProcessInitializationParametersArgument = WTF::MoveOnlyArgument<AuxiliaryProcessInitializationParameters>;
+
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebKit/AuxiliaryProcess.swift") AuxiliaryProcess : public IPC::Connection::Client, public IPC::MessageSender {
     WTF_MAKE_NONCOPYABLE(AuxiliaryProcess);
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(AuxiliaryProcess);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AuxiliaryProcess);
 public:
-    void initialize(AuxiliaryProcessInitializationParameters&&);
+    // FIXME: rdar://165684636 means we have to declare these at this level of the type hierarchy.
+    SWIFT_UNSAFE void ref() const override = 0;
+    SWIFT_UNSAFE void deref() const override = 0;
+
+    void initialize(AuxiliaryProcessInitializationParametersArgument);
 
     // disable and enable termination of the process. when disableTermination is called, the
     // process won't terminate unless a corresponding enableTermination call is made.
@@ -214,7 +222,19 @@ private:
     void didReceiveInvalidMessage(IPC::Connection&, IPC::MessageName, const Vector<uint32_t>& indicesOfObjectsFailingDecoding) final;
 
     void shutDown();
+    // FIXME: Move to Swift when it can set m_connection, a const member that lazyInitialize() sets once; no radar tracks
+    // that yet.
+    void openClientConnection(AuxiliaryProcessInitializationParameters&);
+    // FIXME: Move to Swift when its #if can read LOG_DISABLED and RELEASE_LOG_DISABLED, which guard the body; no radar
+    // tracks that yet.
+    static void initializeProcessLogChannels();
+    // FIXME: Move to Swift when it imports SandboxInitializationParameters, which is neither copyable nor movable, as a
+    // local; no radar tracks that yet.
+    void initializeSandbox(const AuxiliaryProcessInitializationParameters&);
 
+#if PLATFORM(MAC)
+    static void disableDowngradeToLayoutManager();
+#endif
     void platformInitialize(const AuxiliaryProcessInitializationParameters&);
     void platformStopRunLoop();
 
@@ -238,6 +258,18 @@ struct AuxiliaryProcessInitializationParameters {
     HashMap<String, String> extraInitializationData;
     WTF::AuxiliaryProcessType processType;
 };
+
+#if PLATFORM(MAC) || PLATFORM(MACCATALYST)
+// Where a valid cached sandbox's builtin and data are in its file. The sandbox SPI's profile struct holds raw pointers, which Swift cannot make safely.
+struct CachedSandboxProfileLocation {
+    size_t builtinOffset { 0 };
+    size_t builtinSize { 0 };
+    size_t dataOffset { 0 };
+    size_t dataSize { 0 };
+    bool haveBuiltin { false };
+};
+using OptionalCachedSandboxProfileLocation = std::optional<CachedSandboxProfileLocation>;
+#endif
 
 } // namespace WebKit
 

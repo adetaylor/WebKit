@@ -1,0 +1,28 @@
+// The IPC core's headers alone, for the Swift module compiled into WebKitPlatform. WebKit depends on that target, and
+// loading WebKit_Internal makes the Swift compiler read the built WebKit.framework (its headers, module maps and Swift
+// overlay), files the target would have to wait for: the build after the compile that read them reports a dependency
+// cycle between WebKitPlatform and WebKit.
+module WebKit_Platform_IPC [system] {
+    requires cplusplus20
+
+    module Connection {
+        header "../../Platform/IPC/Connection.h"
+        export *
+    }
+
+    module MachMessage {
+        header "../../Platform/IPC/cocoa/MachMessage.h"
+        export *
+    }
+
+    module ReceivedDecoder {
+        header "../../Platform/IPC/ReceivedDecoder.h"
+        header "../../Platform/IPC/MessageFlags.h"
+        export *
+    }
+
+    module StreamServerConnection {
+        header "../../Platform/IPC/StreamServerConnection.h"
+        export *
+    }
+}

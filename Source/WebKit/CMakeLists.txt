@@ -1126,6 +1126,9 @@ if (APPLE)
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/WebGPU/RemoteXRProjectionLayerMessageReceiver.cpp
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/WebGPU/RemoteXRSubImageMessageReceiver.cpp
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/WebGPU/RemoteXRViewMessageReceiver.cpp
+        Shared/EntryPointUtilities/Cocoa/XPCService/XPCServiceMain.mm
+
+        Shared/mac/AuxiliaryProcessMac.mm
 
         UIProcess/API/ios/WKWebViewIOS.mm
         UIProcess/API/mac/WKWebViewMac.mm
@@ -1161,6 +1164,22 @@ foreach (_f IN LISTS WebKit_SWIFT_INTEROP_SOURCES)
     cmake_path(GET _f FILENAME _fn)
     list(APPEND WebKit_UNIFIED_SOURCE_EXCLUDES "(^|[/\\\\])${_fn}( |$)")
 endforeach ()
+
+# The Swift of the IPC core is its own module, compiled into WebKitPlatform so that TestIPC links it with the objects
+# of the C++ it implements. The files that include its generated header build in WebKitPlatform_SwiftInterop.
+if (WebKit_USE_PLATFORM_SUBTARGET)
+    set(WebKitPlatform_SWIFT_INTEROP_SOURCES
+        Platform/IPC/Connection.cpp
+        Platform/IPC/Decoder.cpp
+        Platform/IPC/Encoder.cpp
+
+        Platform/IPC/cocoa/MachMessage.cpp
+    )
+    foreach (_f IN LISTS WebKitPlatform_SWIFT_INTEROP_SOURCES)
+        cmake_path(GET _f FILENAME _fn)
+        list(APPEND WebKitPlatform_UNIFIED_SOURCE_EXCLUDES "(^|[/\\\\])${_fn}( |$)")
+    endforeach ()
+endif ()
 
 WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER(WebKit WebKit
     "${WebKit_SWIFT_INTEROP_MODULE_PATH}"
@@ -2258,6 +2277,20 @@ if (USE_SWIFT_EMBEDDED)
     )
 endif ()
 
+# The Swift of the process lifecycle and the network process's connections.
+if (SWIFT_REQUIRED AND APPLE)
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/NetworkProcess/NetworkConnectionToWebProcess.swift
+        ${WEBKIT_DIR}/Shared/AuxiliaryProcess.swift
+        ${WEBKIT_DIR}/Shared/EntryPointUtilities/Cocoa/XPCService/XPCService.swift
+        ${WEBKIT_DIR}/Shared/mac/Sandbox.swift
+        ${WEBKIT_DIR}/UIProcess/AuxiliaryProcessProxy.swift
+        ${WEBKIT_DIR}/UIProcess/Launcher/ProcessLauncher.swift
+        ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
+        ${WEBKIT_DIR}/WebProcess/Network/NetworkProcessConnection.swift
+    )
+endif ()
+
 list(APPEND WebKit_SOURCES ${WebKit_DERIVED_SOURCES})
 
 if (SWIFT_REQUIRED)
@@ -2272,6 +2305,25 @@ if (DEFINED WebKit_SWIFT_INTEROP_SOURCES)
 endif ()
 if (WebKit_USE_PLATFORM_SUBTARGET)
     WEBKIT_COMPUTE_SOURCES(WebKitPlatform)
+    list(REMOVE_ITEM WebKitPlatform_SOURCES ${WebKitPlatform_SWIFT_INTEROP_SOURCES})
+    set(WebKitPlatform_SWIFT_SOURCES
+        ${WEBKIT_DIR}/Platform/IPC/ConnectionSendLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/ConnectionSendState.swift
+        ${WEBKIT_DIR}/Platform/IPC/ConnectionState.swift
+        ${WEBKIT_DIR}/Platform/IPC/DecoderHeader.swift
+        ${WEBKIT_DIR}/Platform/IPC/Encoder.swift
+        ${WEBKIT_DIR}/Platform/IPC/IncomingMessagesLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/MessageRing.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamServerConnection.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncMessageState.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncMessageStateQueuesLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncMessageStatesLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncReplyLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/WaitForMessageLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/cocoa/MachMessage.swift
+        ${WEBKIT_DIR}/Platform/IPC/darwin/IPCEventDarwin.swift
+        ${WEBKIT_DIR}/Platform/IPC/darwin/IPCSemaphoreDarwin.swift
+    )
 endif ()
 
 WEBKIT_DEFINE_SUBTARGET_WITH_PREFIX(WebKit WebKitUIProcess
@@ -2392,6 +2444,29 @@ endif ()
 
 if (WebKit_USE_PLATFORM_SUBTARGET)
     WEBKIT_DEFINE_SUBTARGET(WebKitPlatform WebKit ${WebKitPlatform_SOURCES})
+    add_library(WebKitPlatformSwift OBJECT ${WebKitPlatform_SWIFT_SOURCES})
+    target_include_directories(WebKitPlatformSwift PRIVATE $<TARGET_PROPERTY:WebKit,INCLUDE_DIRECTORIES>)
+    target_include_directories(WebKitPlatformSwift SYSTEM PRIVATE ${WebKit_SYSTEM_INCLUDE_DIRECTORIES})
+    target_compile_definitions(WebKitPlatformSwift PRIVATE WebKit_EXPORTS $<TARGET_PROPERTY:WebKit,COMPILE_DEFINITIONS>)
+    target_compile_options(WebKitPlatformSwift PRIVATE
+        "$<FILTER:$<TARGET_PROPERTY:WebKit,COMPILE_OPTIONS>,EXCLUDE,import-underlying-module|emit-clang-header|ninja-depfile|emit-compile-stamp|platform-swift-args|emit-dependencies|library-level|library-evolution|swiftinterface|module-interface|Source/WebKit/Modules/Internal>")
+    set(WebKitPlatformSwift_SWIFT_INTEROP_SOURCES ${WebKitPlatform_SWIFT_INTEROP_SOURCES})
+    set(WebKitPlatformSwift_SWIFT_NO_UNDERLYING_MODULE TRUE)
+    set(WebKitPlatformSwift_SWIFT_INTEROP_MODULE_PATH_SWIFT_ONLY TRUE)
+    WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER(WebKitPlatformSwift WebKitPlatform
+        "${WEBKIT_DIR}/Modules/Platform"
+        "${WebKit_DERIVED_SOURCES_DIR}/WebKitPlatform-Swift-Generated.h")
+    add_dependencies(WebKitPlatformSwift_SwiftGeneratedDeps WebKit_SwiftGeneratedDeps)
+    target_sources(WebKit PRIVATE $<TARGET_OBJECTS:WebKitPlatformSwift>)
+    WEBKIT_DEFINE_SUBTARGET(WebKitPlatform_SwiftInterop WebKit ${WebKitPlatform_SWIFT_INTEROP_SOURCES})
+    WEBKIT_REUSE_PREFIX_HEADER(WebKitPlatform_SwiftInterop WebKitPlatform WebKitPrefix.h PREFIX_LANGUAGES CXX OBJCXX)
+    target_compile_definitions(WebKitPlatform_SwiftInterop PRIVATE WK_COMPILING_SWIFT_INTEROP_SUBTARGET)
+    add_dependencies(WebKitPlatform_SwiftInterop WebKitPlatformSwift_SwiftCxxHeader)
+    set(_platform_interop_objs "$<FILTER:$<TARGET_OBJECTS:WebKitPlatform_SwiftInterop>,EXCLUDE,\\.(g|p)ch$>")
+    set(_platform_interop_rsp "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/WebKitPlatform_SwiftInterop.dir/$<CONFIG>/objects.rsp")
+    file(GENERATE OUTPUT "${_platform_interop_rsp}" CONTENT "$<JOIN:${_platform_interop_objs},\n>")
+    target_link_options(WebKit PRIVATE "@${_platform_interop_rsp}")
+    set_property(TARGET WebKit APPEND PROPERTY LINK_DEPENDS "${_platform_interop_objs};${_platform_interop_rsp}")
     # PREFIX_NO_CODEGEN needed for TestIPC: it does not link against full
     # WebKit, so it doesn't get the PCH object.
     WEBKIT_ADD_PREFIX_HEADER(WebKitPlatform WebKitPrefix.h PREFIX_NO_CODEGEN PREFIX_LANGUAGES CXX OBJCXX)

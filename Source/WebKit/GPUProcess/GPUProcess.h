@@ -102,7 +102,7 @@ using GPUConnectionToWebProcessVisitor = WTF::RefCountable<Function<void(GPUConn
 // Swift (GPUProcess.swift) implements most of the process, and holds its state in m_swiftState. C++ keeps what Swift can't
 // take: messages with sandbox extension or connection handles, replies that move C++ values, and accessors that return
 // references.
-class SWIFT_PRIVATE_FILEID("WebKit/GPUProcess.swift") GPUProcess final : public AuxiliaryProcess, public ThreadSafeRefCounted<GPUProcess> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebKit/GPUProcess.swift") GPUProcess final : public AuxiliaryProcess, public ThreadSafeRefCounted<GPUProcess> {
     WTF_MAKE_NONCOPYABLE(GPUProcess);
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(GPUProcess);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(GPUProcess);
@@ -112,8 +112,8 @@ public:
     static GPUProcess& singleton();
     static constexpr WTF::AuxiliaryProcessType processType = WTF::AuxiliaryProcessType::GPU;
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     SWIFT_MAIN_ACTOR void removeGPUConnectionToWebProcess(GPUConnectionToWebProcess&);
     SWIFT_MAIN_ACTOR void forEachWebProcessConnection(GPUConnectionToWebProcessVisitor&) const;
@@ -355,7 +355,7 @@ private:
 #endif
     // A retained reference to the Swift state, as an address, from the constructor to the destructor.
     uintptr_t m_swiftState __attribute__((availability(swift, unavailable))) { 0 };
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+};
 
 } // namespace WebKit
 

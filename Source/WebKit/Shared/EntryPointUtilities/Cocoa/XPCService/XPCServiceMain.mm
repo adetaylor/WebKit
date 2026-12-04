@@ -28,6 +28,7 @@
 #import "LaunchLogHook.h"
 #import "Logging.h"
 #import "WKCrashReporter.h"
+#import "WebKit-Swift.h"
 #import "WebKitServiceNames.h"
 #import "XPCEndpointMessages.h"
 #import "XPCServiceEntryPoint.h"
@@ -54,54 +55,39 @@
 
 namespace WebKit {
 
-NODELETE static Vector<String>& overrideLanguagesFromBootstrap()
-{
-    static NeverDestroyed<Vector<String>> languages;
-    return languages;
-}
-
-NODELETE static void stageOverrideLanguagesForMainThread(Vector<String>&& languages)
-{
-    RELEASE_ASSERT(overrideLanguagesFromBootstrap().isEmpty());
-    overrideLanguagesFromBootstrap().swap(languages);
-}
-
-static void setAppleLanguagesPreference()
-{
-    if (overrideLanguagesFromBootstrap().isEmpty())
-        return;
-    LOG_WITH_STREAM(Language, stream << "Overriding user prefered language: " << overrideLanguagesFromBootstrap());
-    overrideUserPreferredLanguages(overrideLanguagesFromBootstrap());
-}
-
-static void initializeCFPrefs()
-{
-#if ENABLE(CFPREFS_DIRECT_MODE)
-    // Enable CFPrefs direct mode to avoid unsuccessfully attempting to connect to the daemon and getting blocked by the sandbox.
-    _CFPrefsSetDirectModeEnabled(YES);
-    _CFPrefsSetReadOnly(YES);
-#endif // ENABLE(CFPREFS_DIRECT_MODE)
-}
-
-static void initializeLogd(bool disableLogging, xpc_connection_t connection)
-{
 #if ENABLE(LOGD_BLOCKING_IN_WEBCONTENT)
-    if (disableLogging) {
-        os_trace_set_mode(OS_TRACE_MODE_OFF);
-        LaunchLogHook::singleton().initialize(connection);
-        return;
-    }
-#else
-    UNUSED_PARAM(disableLogging);
-
-    // Log a long message to make sure the XPC connection to the log daemon for oversized messages is opened.
-    // This is needed to block launchd after the WebContent process has launched, since access to launchd is
-    // required when opening new XPC connections.
-    std::array<char, 1024> stringWithSpaces;
-    memsetSpan(std::span { stringWithSpaces }, ' ');
-    stringWithSpaces.back() = '\0';
-    RELEASE_LOG(Process, "Initialized logd %s", stringWithSpaces.data());
+void disableLogdAndInitializeLaunchLogHook(xpc_connection_t connection)
+{
+    os_trace_set_mode(OS_TRACE_MODE_OFF);
+    LaunchLogHook::singleton().initialize(connection);
+}
 #endif
+
+XPCServiceInitializerFunction xpcServiceInitializerFunction(CFBundleRef bundle, XPCServiceKind kind)
+{
+    CFStringRef entryPointFunctionName = nullptr;
+    switch (kind) {
+    case XPCServiceKind::WebContent:
+        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(WEBCONTENT_SERVICE_INITIALIZER));
+        break;
+    case XPCServiceKind::Network:
+        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(NETWORK_SERVICE_INITIALIZER));
+        break;
+    case XPCServiceKind::GPU:
+        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(GPU_SERVICE_INITIALIZER));
+        break;
+    case XPCServiceKind::Model:
+        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(MODEL_SERVICE_INITIALIZER));
+        break;
+    }
+    // Swift can make an XPCServiceKind outside the four.
+    RELEASE_ASSERT(entryPointFunctionName);
+    RetainPtr webKitBundle = bundle;
+    typedef void (*InitializerFunction)(xpc_connection_t, xpc_object_t);
+    InitializerFunction initializerFunctionPtr = reinterpret_cast<InitializerFunction>(CFBundleGetFunctionPointerForName(webKitBundle.get(), entryPointFunctionName));
+    if (!initializerFunctionPtr)
+        RELEASE_LOG_FAULT(IPC, "Exiting: Unable to find entry point in WebKit.framework with name: %s", [bridge_cast(entryPointFunctionName) UTF8String]);
+    return initializerFunctionPtr;
 }
 
 #if PLATFORM(MAC) || PLATFORM(MACCATALYST)
@@ -110,7 +96,7 @@ NEVER_INLINE NO_RETURN_DUE_TO_CRASH static void crashDueWebKitFrameworkVersionMi
 {
     CRASH();
 }
-static void checkFrameworkVersion(xpc_object_t message)
+void checkFrameworkVersion(xpc_object_t message)
 {
     auto uiProcessWebKitBundleVersion = xpcDictionaryGetString(message, "WebKitBundleVersion"_s);
     auto webkitBundleVersion = ASCIILiteral { WEBKIT_BUNDLE_VERSION };
@@ -122,163 +108,12 @@ static void checkFrameworkVersion(xpc_object_t message)
 }
 #endif // PLATFORM(MAC)
 
-#if ENABLE(CLOSE_WEBCONTENT_XPC_CONNECTION_POST_LAUNCH)
-static bool s_isWebProcess = false;
-#endif
-
-static void setUserDirSuffix(String&& suffix)
-{
-#if PLATFORM(IOS_FAMILY)
-    if (_set_user_dir_suffix(makeUTF8CString(suffix).legacyCStringPointer())) {
-        RELEASE_LOG(IPC, "Successfully set temp dir");
-        confstr(_CS_DARWIN_USER_TEMP_DIR, nullptr, 0);
-        return;
-    }
-    RELEASE_LOG_ERROR(IPC, "Failed to set temp dir: errno = %d", errno);
-#else
-    UNUSED_PARAM(suffix);
-#endif
-}
-
+// FIXME: Pass xpcServiceEventHandler to xpc_main() and call it from ExtensionEventHandler() once Swift can expose it
+// taking an xpc_connection_t: its generated declaration takes an id<OS_xpc_object>, which xpc_connection_handler_t does
+// not accept.
 void XPCServiceEventHandler(xpc_connection_t peer)
 {
-    OSObjectPtr<xpc_connection_t> retainedPeerConnection(peer);
-
-    xpc_connection_set_target_queue(peer, globalDispatchQueueSingleton(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0));
-    xpc_connection_set_event_handler(peer, ^(xpc_object_t event) {
-        xpc_type_t type = xpc_get_type(event);
-        if (type != XPC_TYPE_DICTIONARY) {
-            RELEASE_LOG_ERROR(IPC, "XPCServiceEventHandler: Received unexpected XPC event type: %{public}s", xpc_type_get_name(type));
-            if (type == XPC_TYPE_ERROR) {
-                if (event == XPC_ERROR_CONNECTION_INVALID || event == XPC_ERROR_TERMINATION_IMMINENT) {
-                    RELEASE_LOG_FAULT(IPC, "Exiting: Received XPC event type: %{public}s", event == XPC_ERROR_CONNECTION_INVALID ? "XPC_ERROR_CONNECTION_INVALID" : "XPC_ERROR_TERMINATION_IMMINENT");
-#if ENABLE(CLOSE_WEBCONTENT_XPC_CONNECTION_POST_LAUNCH)
-                    if (s_isWebProcess)
-                        return;
-#endif
-                    // FIXME: Handle this case more gracefully.
-                    [[NSRunLoop mainRunLoop] performBlock:^{
-                        exitProcess(EXIT_FAILURE);
-                    }];
-                }
-            }
-            return;
-        }
-
-        String messageName = xpcDictionaryGetString(event, "message-name"_s);
-        if (!messageName) {
-            RELEASE_LOG_ERROR(IPC, "XPCServiceEventHandler: 'message-name' is not present in the XPC dictionary");
-            return;
-        }
-        if (messageName == "bootstrap"_s) {
-            WTF::initialize();
-
-            bool disableLogging = xpc_dictionary_get_bool(event, "disable-logging");
-            initializeLogd(disableLogging, retainedPeerConnection.get());
-
-            if (OSObjectPtr<xpc_object_t> languages = xpc_dictionary_get_value(event, "OverrideLanguages")) {
-                Vector<String> newLanguages;
-                @autoreleasepool {
-                    xpc_array_apply(languages.get(), makeBlockPtr([&newLanguages](size_t index, xpc_object_t value) {
-                        newLanguages.append(xpcStringGetString(value));
-                        return true;
-                    }).get());
-                }
-                LOG_WITH_STREAM(Language, stream << "Bootstrap message contains OverrideLanguages: " << newLanguages);
-                stageOverrideLanguagesForMainThread(WTF::move(newLanguages));
-            } else
-                LOG(Language, "Bootstrap message does not contain OverrideLanguages");
-
-#if PLATFORM(IOS_FAMILY)
-            if (RetainPtr containerEnvironmentVariables = xpc_dictionary_get_value(event, "ContainerEnvironmentVariables")) {
-                xpc_dictionary_apply(containerEnvironmentVariables.get(), ^(const char *key, xpc_object_t value) {
-                    setenv(key, xpc_string_get_string_ptr(value), 1);  // NOLINT
-                    return true;
-                });
-            }
-#endif
-            String serviceName = xpcDictionaryGetString(event, "service-name"_s);
-            if (!serviceName) {
-                RELEASE_LOG_ERROR(IPC, "XPCServiceEventHandler: 'service-name' is not present in the XPC dictionary");
-                return;
-            }
-
-            String uiProcessName = xpcDictionaryGetString(event, "ui-process-name"_s);
-
-            CFStringRef entryPointFunctionName = nullptr;
-            if (serviceName.startsWith(webContentServiceName)) {
-#if ENABLE(CLOSE_WEBCONTENT_XPC_CONNECTION_POST_LAUNCH)
-                s_isWebProcess = true;
-#endif
-#if USE(EXTENSIONKIT)
-                setUserDirSuffix(WTF::move(uiProcessName));
-#else
-                setUserDirSuffix(webContentServiceName);
-#endif
-                entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(WEBCONTENT_SERVICE_INITIALIZER));
-            } else if (serviceName == networkingServiceName) {
-                setUserDirSuffix(networkingServiceName);
-                entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(NETWORK_SERVICE_INITIALIZER));
-            } else if (serviceName == gpuServiceName) {
-#if USE(EXTENSIONKIT)
-                setUserDirSuffix(WTF::move(uiProcessName));
-#else
-                setUserDirSuffix(gpuServiceName);
-#endif
-                entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(GPU_SERVICE_INITIALIZER));
-            } else if (serviceName == modelServiceName)
-                entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(MODEL_SERVICE_INITIALIZER));
-            else {
-                RELEASE_LOG_ERROR(IPC, "XPCServiceEventHandler: Unexpected 'service-name': %{public}s", makeUTF8CString(serviceName));
-                return;
-            }
-
-            RetainPtr webKitBundle = CFBundleGetBundleWithIdentifier(CFSTR("com.apple.WebKit"));
-            if (!webKitBundle) {
-                RetainPtr webKitFrameworkURL = adoptCF(CFURLCreateWithFileSystemPath(nullptr, CFSTR("/System/Library/Frameworks/WebKit.framework"), kCFURLPOSIXPathStyle, true));
-                webKitBundle = adoptCF(CFBundleCreate(nullptr, webKitFrameworkURL.get()));
-            }
-            typedef void (*InitializerFunction)(xpc_connection_t, xpc_object_t);
-            InitializerFunction initializerFunctionPtr = reinterpret_cast<InitializerFunction>(CFBundleGetFunctionPointerForName(webKitBundle.get(), entryPointFunctionName));
-            if (!initializerFunctionPtr) {
-                RELEASE_LOG_FAULT(IPC, "Exiting: Unable to find entry point in WebKit.framework with name: %s", [bridge_cast(entryPointFunctionName) UTF8String]);
-                [[NSRunLoop mainRunLoop] performBlock:^{
-                    exitProcess(EXIT_FAILURE);
-                }];
-                return;
-            }
-
-            OSObjectPtr reply = adoptOSObject(xpc_dictionary_create_reply(event));
-            xpc_dictionary_set_string(reply.get(), "message-name", "process-finished-launching");
-            xpc_connection_send_message(OSObjectPtr<xpc_connection_t> { xpc_dictionary_get_remote_connection(event) }.get(), reply.get());
-
-            int fd = xpc_dictionary_dup_fd(event, "stdout");
-            if (fd != -1)
-                dup2(fd, STDOUT_FILENO);
-
-            fd = xpc_dictionary_dup_fd(event, "stderr");
-            if (fd != -1)
-                dup2(fd, STDERR_FILENO);
-
-            WorkQueue::mainSingleton().dispatchSync([initializerFunctionPtr, event = OSObjectPtr<xpc_object_t>(event), retainedPeerConnection] {
-                WTF::initializeMainThread();
-
-                initializeCFPrefs();
-#if PLATFORM(MAC) || PLATFORM(MACCATALYST)
-                checkFrameworkVersion(event.get());
-#endif
-                initializerFunctionPtr(retainedPeerConnection.get(), event.get());
-
-                setAppleLanguagesPreference();
-            });
-
-            return;
-        }
-
-        handleXPCEndpointMessage(event, messageName);
-    });
-
-    xpc_connection_resume(peer);
+    xpcServiceEventHandler(peer);
 }
 
 int XPCServiceMain(int, const char**)

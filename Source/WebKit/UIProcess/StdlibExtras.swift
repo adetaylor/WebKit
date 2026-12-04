@@ -105,6 +105,25 @@ extension WTF.String {
         self = WTF.makeStringFromUTF16Characters(units.span)
     }
 
+    // FIXME: WTF.String(_: Swift.String) ends its result with U+0000 when built with Swift 6.4 or later; use it once it does not.
+    /// Construct a `WTF.String` from UTF-8 bytes as `String::fromUTF8` or an ASCIILiteral does.
+    ///
+    /// The result is the empty string when `string` is empty, an 8-bit string when it is ASCII, and a 16-bit string
+    /// otherwise.
+    init(fromUTF8 string: Swift.String) {
+        let bytes: Span<UInt8> = string.utf8.span
+        if bytes.isEmpty {
+            self = WTF.String(utf16Units: [])
+            return
+        }
+        let isASCII = string.utf8.allSatisfy { $0 < 0x80 }
+        if isASCII {
+            self = WTF.String(WTF.latin1CharactersOfBytes(bytes))
+        } else {
+            self = WTF.String(utf16Units: Array(string.utf16))
+        }
+    }
+
     /// The UTF-16 code units of this string, or nil for the null string.
     var nullableUTF16Units: [UInt16]? {
         isNull() ? nil : utf16Units

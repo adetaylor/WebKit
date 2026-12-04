@@ -54,6 +54,7 @@ $(SRCROOT)/Platform/IPC/MessageSenderInlines.h
 $(SRCROOT)/Platform/IPC/ObjectIdentifierReferenceTracker.h
 $(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/IPC/PushClientConnectionMessages.h
 $(SRCROOT)/Shared/PushMessageForTesting.h
+$(SRCROOT)/Platform/IPC/ReceivedDecoder.h
 $(SRCROOT)/Platform/IPC/ReceiverMatcher.h
 $(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/SecurityFlags.h
 $(SRCROOT)/Platform/IPC/StreamClientConnection.h
@@ -65,6 +66,7 @@ $(SRCROOT)/Platform/IPC/StreamMessageReceiver.h
 $(SRCROOT)/Platform/IPC/StreamServerConnection.h
 $(SRCROOT)/Platform/IPC/StreamServerConnectionBuffer.h
 $(SRCROOT)/Platform/IPC/SwiftCoding.h
+$(SRCROOT)/Platform/IPC/SwiftInlineState.h
 $(SRCROOT)/Platform/IPC/SyncRequestID.h
 $(SRCROOT)/Platform/IPC/ThreadSafeObjectHeap.h
 $(SRCROOT)/Platform/IPC/Timeout.h

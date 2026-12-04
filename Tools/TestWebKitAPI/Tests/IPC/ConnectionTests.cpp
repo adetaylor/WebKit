@@ -214,6 +214,67 @@ TEST_F(SimpleConnectionTest, ClearOutgoingMessages)
     secondServerConnection->invalidate();
 }
 
+// Connections that are opened on one dispatcher and invalidated again and again, on several dispatchers at once, so that
+// a connection opening on a dispatcher can find the state of the one that closed before it still being destroyed.
+TEST_F(SimpleConnectionTest, OpeningConnectionsWhileTheirDispatcherStateIsDestroyed)
+{
+    constexpr unsigned threadCount = 4;
+    constexpr unsigned iterationCount = 100;
+    std::atomic<unsigned> deliveredCount { 0 };
+    Vector<Ref<Thread>> threads;
+    for (unsigned thread = 0; thread < threadCount; ++thread) {
+        threads.append(Thread::create("SimpleConnectionTest dispatcher user"_s, [&deliveredCount] {
+            auto runLoop = RunLoop::create("SimpleConnectionTest dispatcher"_s, ThreadType::Unknown);
+            for (unsigned i = 0; i < iterationCount; ++i) {
+                auto identifiers = IPC::Connection::createConnectionIdentifierPair();
+                ASSERT_NE(identifiers, std::nullopt);
+                Ref<IPC::Connection> server = IPC::Connection::createServerConnection(WTF::move(identifiers->server));
+                Ref<IPC::Connection> client = IPC::Connection::createClientConnection(IPC::Connection::Identifier { WTF::move(identifiers->client) });
+                Ref serverClient = MockConnectionClient::create();
+                Ref clientClient = MockConnectionClient::create();
+
+                BinarySemaphore opened;
+                runLoop->dispatch([&] {
+                    server->open(serverClient);
+                    client->open(clientClient);
+                    opened.signal();
+                });
+                opened.wait();
+
+                server->send(MockTestMessage1 { }, i);
+                auto deadline = MonotonicTime::now() + 10_s;
+                bool delivered = false;
+                while (!delivered && MonotonicTime::now() < deadline) {
+                    delivered = !clientClient->takeMessages().isEmpty();
+                    if (!delivered)
+                        sleep(1_ms);
+                }
+                if (delivered)
+                    ++deliveredCount;
+
+                BinarySemaphore closed;
+                runLoop->dispatch([&] {
+                    server->invalidate();
+                    client->invalidate();
+                    closed.signal();
+                });
+                closed.wait();
+                serverClient->takeMessages();
+                clientClient->takeMessages();
+            }
+            BinarySemaphore stopped;
+            runLoop->dispatch([&] {
+                RunLoop::currentSingleton().stop();
+                stopped.signal();
+            });
+            stopped.wait();
+        }));
+    }
+    for (auto& thread : threads)
+        thread->waitForCompletion();
+    EXPECT_EQ(deliveredCount, threadCount * iterationCount);
+}
+
 class ConnectionTest : public testing::Test, protected ConnectionTestBase {
 public:
     void SetUp() override
@@ -1003,6 +1064,63 @@ TEST_F(ConnectionTest, ClientWithDeadSendPortCloses)
     connection->invalidate();
 }
 
+// A small message without attachments that the server receives after a large one with attachments, one that fills
+// the receive storage and one received on the heap, decodes exactly as it was sent.
+TEST_F(ConnectionTest, SmallMessageAfterLargeComplexMessageDecodesExactly)
+{
+    ASSERT_TRUE(openBoth());
+
+    mach_port_t port = MACH_PORT_NULL;
+    ASSERT_EQ(mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &port), KERN_SUCCESS);
+    auto sendRight = MachSendRight::createFromReceiveRight(port);
+    ASSERT_TRUE(!!sendRight);
+
+    struct TestCase {
+        size_t dataSize;
+        size_t attachmentCount;
+    };
+    Vector<TestCase> testCases { { 4064, 16 }, { 8, 0 }, { 40000, 40 }, { 8, 0 } };
+
+    serverClient().setAsyncMessageHandler([&](IPC::Connection&, IPC::Decoder& decoder) -> bool {
+        auto index = decoder.destinationID();
+        if (index >= testCases.size())
+            return false;
+        auto& testCase = testCases[index];
+        SCOPED_TRACE(index);
+
+        auto data = decoder.decode<std::span<const uint8_t>>();
+        auto attachmentCount = decoder.decode<uint64_t>();
+        EXPECT_TRUE(data && attachmentCount);
+        if (!data || !attachmentCount)
+            return false;
+        EXPECT_TRUE(equalSpans(*data, testDataOfSize(testCase.dataSize).span()));
+        EXPECT_EQ(*attachmentCount, testCase.attachmentCount);
+        for (uint64_t i = 0; i < *attachmentCount; ++i) {
+            auto attachment = decoder.decode<IPC::Attachment>();
+            EXPECT_TRUE(attachment && attachment->sendRight() == port);
+        }
+        EXPECT_FALSE(decoder.hasAttachments());
+        EXPECT_EQ(decoder.currentBufferOffset(), decoder.span().size());
+        return false; // Record the message.
+    });
+
+    for (size_t i = 0; i < testCases.size(); ++i) {
+        auto data = testDataOfSize(testCases[i].dataSize);
+        Vector<IPC::Attachment> attachments(testCases[i].attachmentCount, [&](size_t) {
+            return MachSendRight { sendRight };
+        });
+        EXPECT_EQ(client()->send(MockTestMessageWithDataAndAttachments { data.span(), WTF::move(attachments) }, i), IPC::Error::NoError);
+    }
+    for (size_t i = 0; i < testCases.size(); ++i) {
+        auto message = serverClient().waitForMessage(kDefaultWaitForTimeout);
+        EXPECT_EQ(message.messageName, MockTestMessageWithDataAndAttachments::name());
+        EXPECT_EQ(message.destinationID, i);
+    }
+
+    sendRight = { };
+    mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1);
+}
+
 #endif // PLATFORM(COCOA)
 
 TEST_P(ConnectionTestABBA, IncomingMessageThrottlingWorks)
@@ -1095,6 +1213,107 @@ TEST_P(ConnectionTestABBA, IncomingMessageThrottlingNestedRunLoopDispatches)
         EXPECT_EQ(message.messageName, MockTestMessage1::name());
         EXPECT_EQ(message.destinationID, j);
     }
+}
+
+// The incoming messages are kept in a ring that doubles when it is full. Messages that arrive while the first of
+// them is being dispatched find the ring with its head moved, so growing it has to keep the order.
+TEST_P(ConnectionTestABBA, IncomingMessagesArrivingWhileDispatchingKeepOrderWhenQueueGrows)
+{
+    constexpr uint64_t initialCount = 10;
+    constexpr uint64_t handlerCount = 5;
+    constexpr uint64_t addedCount = 150;
+    ASSERT_TRUE(openBoth());
+
+    bool didSendMore = false;
+    aClient().setAsyncMessageHandler([&](IPC::Connection&, IPC::Decoder& decoder) -> bool {
+        if (decoder.destinationID() != handlerCount - 1 || didSendMore)
+            return false;
+        didSendMore = true;
+        for (uint64_t i = 0; i < addedCount; ++i)
+            b()->send(MockTestMessage1 { }, initialCount + i);
+        // The messages that were not dispatched yet are still queued, and so are the ones added.
+        while (a()->pendingMessageCountForTesting() < initialCount - handlerCount + addedCount)
+            sleep(10_ms);
+        return false;
+    });
+
+    // Nothing is dispatched while the main thread does not run its run loop.
+    for (uint64_t i = 0; i < initialCount; ++i)
+        b()->send(MockTestMessage1 { }, i);
+    while (a()->pendingMessageCountForTesting() < initialCount)
+        sleep(10_ms);
+
+    Vector<MessageInfo> messages;
+    auto deadline = MonotonicTime::now() + 10_s;
+    while (messages.size() < initialCount + addedCount && MonotonicTime::now() < deadline) {
+        Util::spinRunLoop();
+        messages.appendVector(aClient().takeMessages());
+    }
+    ASSERT_EQ(messages.size(), initialCount + addedCount);
+    EXPECT_TRUE(didSendMore);
+    for (uint64_t i = 0; i < messages.size(); ++i)
+        EXPECT_EQ(messages[i].destinationID, i);
+}
+
+// The callback fires when a message is queued past 128, at most once every 20 seconds.
+TEST_P(ConnectionTestABBA, OutgoingMessageQueueIsGrowingLargeCallbackFiresPastThreshold)
+{
+    ASSERT_TRUE(openBoth());
+    IPC::Connection::setSendOnCallingThreadEnabledForTesting(false);
+
+    // Everything a() has to send is sent, so that the messages below are the only ones in its queue.
+    a()->send(MockTestMessage1 { }, 1000);
+    bClient().waitForMessage(kDefaultWaitForTimeout);
+    EXPECT_EQ(a()->flushSentMessages(kDefaultWaitForTimeout), IPC::Error::NoError);
+
+    unsigned callCount = 0;
+    a()->setOutgoingMessageQueueIsGrowingLargeCallback([&callCount] {
+        ++callCount;
+    });
+    ConnectionQueueBlocker blocker { *a() };
+
+    for (uint64_t i = 1; i <= 127; ++i)
+        a()->send(MockTestMessage1 { }, i);
+    EXPECT_EQ(callCount, 0u);
+    a()->send(MockTestMessage1 { }, 128);
+    EXPECT_EQ(callCount, 0u);
+    a()->send(MockTestMessage1 { }, 129);
+    EXPECT_EQ(callCount, 1u);
+
+    // The next call is at least 20 seconds away.
+    for (uint64_t i = 130; i <= 300; ++i)
+        a()->send(MockTestMessage1 { }, i);
+    EXPECT_EQ(callCount, 1u);
+
+    blocker.unblock();
+    for (uint64_t i = 1; i <= 300; ++i)
+        EXPECT_EQ(bClient().waitForMessage(kDefaultWaitForTimeout).destinationID, i);
+}
+
+// The callback is not told of a queue that stays within 128 messages, however often it is filled.
+TEST_P(ConnectionTestABBA, OutgoingMessageQueueIsGrowingLargeCallbackIsNotCalledAtThreshold)
+{
+    ASSERT_TRUE(openBoth());
+    IPC::Connection::setSendOnCallingThreadEnabledForTesting(false);
+    a()->send(MockTestMessage1 { }, 1000);
+    bClient().waitForMessage(kDefaultWaitForTimeout);
+    EXPECT_EQ(a()->flushSentMessages(kDefaultWaitForTimeout), IPC::Error::NoError);
+
+    unsigned callCount = 0;
+    a()->setOutgoingMessageQueueIsGrowingLargeCallback([&callCount] {
+        ++callCount;
+    });
+    for (int round = 0; round < 3; ++round) {
+        {
+            ConnectionQueueBlocker blocker { *a() };
+            for (uint64_t i = 0; i < 128; ++i)
+                a()->send(MockTestMessage1 { }, i);
+        }
+        for (uint64_t i = 0; i < 128; ++i)
+            EXPECT_EQ(bClient().waitForMessage(kDefaultWaitForTimeout).destinationID, i);
+        EXPECT_EQ(a()->flushSentMessages(kDefaultWaitForTimeout), IPC::Error::NoError);
+    }
+    EXPECT_EQ(callCount, 0u);
 }
 
 // Sends a connection that is already closed (invalidated). We still expect to receive the connection
@@ -2522,6 +2741,209 @@ TEST_P(ConnectionRunLoopTest, WaitForAnyAsyncReplyAndDispatchImmediatelyDispatch
     });
     localReferenceBarrier();
 }
+// A message to another receiver than MockTestMessage1's, so that the server can wait for it while MockTestMessage1s
+// stay queued. It borrows WebProcess_SetCacheModel's name for that receiver.
+struct MockTestBarrierMessage {
+    static constexpr bool isSync = false;
+    static constexpr bool canDispatchOutOfOrder = true;
+    static constexpr bool replyCanDispatchOutOfOrder = false;
+    static constexpr IPC::MessageName name() { return IPC::MessageName::WebProcess_SetCacheModel; }
+    template<typename Encoder> void encode(Encoder&) { }
+};
+
+// Borrows WebPage_PreferencesDidChangeDuringDOMPrintOperation's name, which may be dispatched during an unbounded sync IPC.
+struct MockUnboundedSyncIPCMessage {
+    static constexpr bool isSync = false;
+    static constexpr bool canDispatchOutOfOrder = false;
+    static constexpr bool replyCanDispatchOutOfOrder = false;
+    static constexpr IPC::MessageName name() { return IPC::MessageName::WebPage_PreferencesDidChangeDuringDOMPrintOperation; }
+    template<typename Encoder> void encode(Encoder&) { }
+};
+
+// Signals each message it gets, so that a test can wait for one without running the run loop.
+class SignalingMessageReceiveQueue final : public IPC::MessageReceiveQueue {
+public:
+    bool waitForMessage(Seconds timeout) { return m_semaphore.waitFor(timeout); }
+
+private:
+    void enqueueMessage(IPC::Connection&, UniqueRef<IPC::Decoder>&&) final { m_semaphore.signal(); }
+
+    BinarySemaphore m_semaphore;
+};
+
+static Vector<uint64_t> expectedDestinationIDs(uint64_t first, uint64_t last)
+{
+    return Vector<uint64_t>(last - first, [first](size_t index) {
+        return first + index;
+    });
+}
+
+static Vector<uint64_t> destinationIDsOf(const Vector<MessageInfo>& messages)
+{
+    return messages.map([](auto& message) {
+        return message.destinationID;
+    });
+}
+
+// Tests that a message sent to be dispatched during an unbounded sync IPC is dispatched while its receiver waits for
+// a sync reply in an UnboundedSynchronousIPCScope, and only after the wait outside one.
+TEST_P(ConnectionRunLoopTest, UnboundedSyncIPCMessageIsDispatchedWhileWaitingOnlyInScope)
+{
+    ASSERT_TRUE(openA());
+    auto runLoop = createRunLoop(RUN_LOOP_NAME);
+    runLoop->dispatch([&] {
+        bClient().setSyncMessageHandler([&](IPC::Connection& connection, IPC::Decoder& decoder, UniqueRef<IPC::Encoder>& encoder) -> bool {
+            connection.send(MockUnboundedSyncIPCMessage { }, decoder.destinationID(), IPC::SendOption::DispatchMessageEvenWhenWaitingForUnboundedSyncReply);
+            connection.sendSyncReply(WTF::move(encoder));
+            return true;
+        });
+        ASSERT_TRUE(openB());
+    });
+    {
+        IPC::UnboundedSynchronousIPCScope unboundedSynchronousIPCScope;
+        EXPECT_TRUE(a()->sendSync(MockTestSyncMessage { }, 1, kDefaultWaitForTimeout).succeeded());
+        EXPECT_EQ(destinationIDsOf(aClient().takeMessages()), Vector<uint64_t> { 1u });
+    }
+    EXPECT_TRUE(a()->sendSync(MockTestSyncMessage { }, 2, kDefaultWaitForTimeout).succeeded());
+    EXPECT_EQ(aClient().takeMessages().size(), 0u);
+    EXPECT_EQ(aClient().waitForMessage(kDefaultWaitForTimeout).destinationID, 2u);
+    runLoop->dispatch([&] {
+        b()->invalidate();
+    });
+    localReferenceBarrier();
+}
+
+// Tests that the messages queued to be dispatched during an unbounded sync IPC keep their order when more of them
+// are queued than the queues first hold, and when a nested sync send dispatches them while an outer one is.
+TEST_P(ConnectionRunLoopTest, MessagesQueuedWhileDispatchingForSyncReplyKeepOrder)
+{
+    ASSERT_TRUE(openA());
+    auto runLoop = createRunLoop(RUN_LOOP_NAME);
+    dispatchSync(runLoop, [&] {
+        bClient().setSyncMessageHandler([&](IPC::Connection& connection, IPC::Decoder&, UniqueRef<IPC::Encoder>& encoder) -> bool {
+            connection.sendSyncReply(WTF::move(encoder));
+            return true;
+        });
+        ASSERT_TRUE(openB());
+    });
+    auto barrierReceiverName = IPC::receiverName(MockTestBarrierMessage::name());
+    SignalingMessageReceiveQueue barrierQueue;
+    a()->addMessageReceiveQueue(barrierQueue, IPC::ReceiverMatcher { barrierReceiverName });
+    {
+        IPC::UnboundedSynchronousIPCScope unboundedSynchronousIPCScope;
+        for (uint64_t i = 100u; i < 120u; ++i)
+            b()->send(MockUnboundedSyncIPCMessage { }, i, IPC::SendOption::DispatchMessageEvenWhenWaitingForUnboundedSyncReply);
+        b()->send(MockTestBarrierMessage { }, 1u);
+        ASSERT_TRUE(barrierQueue.waitForMessage(kDefaultWaitForTimeout));
+
+        aClient().setAsyncMessageHandler([&](IPC::Connection& connection, IPC::Decoder& decoder) -> bool {
+            if (decoder.destinationID() != 100u)
+                return false;
+            b()->send(MockUnboundedSyncIPCMessage { }, 200u, IPC::SendOption::DispatchMessageEvenWhenWaitingForUnboundedSyncReply);
+            b()->send(MockTestBarrierMessage { }, 2u);
+            EXPECT_TRUE(barrierQueue.waitForMessage(kDefaultWaitForTimeout));
+            EXPECT_TRUE(connection.sendSync(MockTestSyncMessage { }, 1, kDefaultWaitForTimeout).succeeded());
+            return true;
+        });
+        EXPECT_TRUE(a()->sendSync(MockTestSyncMessage { }, 0, 10_s).succeeded());
+    }
+    auto expected = expectedDestinationIDs(101u, 120u);
+    expected.append(200u);
+    EXPECT_EQ(destinationIDsOf(aClient().takeMessages()), expected);
+    Util::spinRunLoop();
+    EXPECT_EQ(aClient().takeMessages().size(), 0u);
+
+    a()->removeMessageReceiveQueue(IPC::ReceiverMatcher { barrierReceiverName });
+    runLoop->dispatch([&] {
+        b()->invalidate();
+    });
+    localReferenceBarrier();
+}
+
+// Tests that a wait for a message with a deadline fails at once inside a sync message handler.
+TEST_P(ConnectionRunLoopTest, WaitForMessageInsideSyncMessageHandlerFails)
+{
+    ASSERT_TRUE(openA());
+    auto runLoop = createRunLoop(RUN_LOOP_NAME);
+    runLoop->dispatch([&] {
+        bClient().setSyncMessageHandler([&](IPC::Connection& connection, IPC::Decoder&, UniqueRef<IPC::Encoder>& encoder) -> bool {
+            EXPECT_EQ(IPC::Error::AttemptingToWaitInsideSyncMessageHandling, connection.waitForAndDispatchImmediately<MockTestMessage1>(0, kDefaultWaitForTimeout));
+            connection.sendSyncReply(WTF::move(encoder));
+            return true;
+        });
+        ASSERT_TRUE(openB());
+    });
+    EXPECT_TRUE(a()->sendSync(MockTestSyncMessage { }, 0, 10_s).succeeded());
+    runLoop->dispatch([&] {
+        b()->invalidate();
+    });
+    localReferenceBarrier();
+}
+
+// Tests that a sync send ends when its peer closes the connection without replying.
+TEST_P(ConnectionRunLoopTest, SendSyncEndsWhenPeerClosesWhileWaiting)
+{
+    ASSERT_TRUE(openA());
+    auto runLoop = createRunLoop(RUN_LOOP_NAME);
+    runLoop->dispatch([&] {
+        bClient().setSyncMessageHandler([&](IPC::Connection& connection, IPC::Decoder&, UniqueRef<IPC::Encoder>& encoder) -> bool {
+            // Taking the reply encoder sends neither a reply nor a cancel.
+            auto unsentReply = WTF::move(encoder);
+            connection.invalidate();
+            return true;
+        });
+        ASSERT_TRUE(openB());
+    });
+    auto result = a()->sendSync(MockTestSyncMessage { }, 0, 10_s);
+    EXPECT_FALSE(result.succeeded());
+    EXPECT_EQ(IPC::Error::InvalidConnection, result.error());
+    EXPECT_TRUE(aClient().waitForDidClose(kDefaultWaitForTimeout));
+    localReferenceBarrier();
+}
+
+#if ENABLE(IPC_TESTING_API) || !ASSERT_ENABLED
+// Tests that a wait for a message dispatches the sync messages that arrive during it with
+// DispatchIncomingSyncMessagesWhileWaiting, and that with InterruptWaitingIfSyncMessageArrives a sync message it does
+// not dispatch interrupts it, as does one queued when it starts. Sending a sync message this way asserts unless it is
+// an IPC testing message.
+TEST_P(ConnectionRunLoopTest, WaitForMessageDispatchesOrIsInterruptedByIncomingSyncMessages)
+{
+    ASSERT_TRUE(openA());
+    auto runLoop = createRunLoop(RUN_LOOP_NAME);
+    std::atomic<bool> waitEnded = false;
+    BinarySemaphore interruptingMessageHandled;
+    runLoop->dispatch([&] {
+        bClient().setSyncMessageHandler([&](IPC::Connection& connection, IPC::Decoder& decoder, UniqueRef<IPC::Encoder>& encoder) -> bool {
+            EXPECT_EQ(waitEnded.load(), decoder.destinationID() == 3u);
+            connection.sendSyncReply(WTF::move(encoder));
+            if (decoder.destinationID() == 3u)
+                interruptingMessageHandled.signal();
+            return true;
+        });
+        ASSERT_TRUE(openB());
+        OptionSet<IPC::WaitForOption> options { IPC::WaitForOption::DispatchIncomingSyncMessagesWhileWaiting, IPC::WaitForOption::InterruptWaitingIfSyncMessageArrives };
+        EXPECT_EQ(IPC::Error::SyncMessageInterruptedWait, b()->waitForAndDispatchImmediately<MockTestMessage1>(0, 10_s, options));
+        waitEnded = true;
+        EXPECT_TRUE(b()->hasIncomingSyncMessage());
+        EXPECT_EQ(IPC::Error::SyncMessageInterruptedWait, b()->waitForAndDispatchImmediately<MockTestMessage1>(0, 10_s, IPC::WaitForOption::InterruptWaitingIfSyncMessageArrives));
+    });
+    // The first message may arrive before the wait starts, but it is dispatched in the wait, so the second arrives
+    // during it.
+    EXPECT_TRUE(a()->sendSync(MockTestSyncMessage { }, 1, kDefaultWaitForTimeout).succeeded());
+    EXPECT_TRUE(a()->sendSync(MockTestSyncMessage { }, 2, kDefaultWaitForTimeout).succeeded());
+    OptionSet<IPC::SendOption> sendOptions;
+#if ENABLE(IPC_TESTING_API)
+    sendOptions.add(IPC::SendOption::IPCTestingMessage);
+#endif
+    auto encoder = a()->createSyncMessageEncoder(MockTestSyncMessage::name(), 3).first;
+    a()->sendMessage(WTF::move(encoder), sendOptions);
+    EXPECT_TRUE(interruptingMessageHandled.waitFor(kDefaultWaitForTimeout));
+    runLoop->dispatch([&] {
+        b()->invalidate();
+    });
+    localReferenceBarrier();
+}
+#endif
 
 #undef RUN_LOOP_NAME
 #undef LOCAL_STRINGIFY
@@ -2561,6 +2983,188 @@ TEST_F(ConnectionTest, WorkQueueMessageReceiverMessageCheckIsReported)
 
     server()->removeWorkQueueMessageReceiver(receiverName);
 }
+
+// Records the destination IDs of the messages a receiver gets, in order.
+class DestinationIDRecorder {
+public:
+    size_t count() const
+    {
+        Locker locker { m_lock };
+        return m_destinationIDs.size();
+    }
+
+    Vector<uint64_t> destinationIDs() const
+    {
+        Locker locker { m_lock };
+        return m_destinationIDs;
+    }
+
+protected:
+    void record(uint64_t destinationID)
+    {
+        Locker locker { m_lock };
+        m_destinationIDs.append(destinationID);
+    }
+
+private:
+    mutable Lock m_lock;
+    Vector<uint64_t> m_destinationIDs WTF_GUARDED_BY_LOCK(m_lock);
+};
+
+class MockOrderRecordingWorkQueueMessageReceiver final : public IPC::WorkQueueMessageReceiver<WTF::DestructionThread::Any>, public DestinationIDRecorder {
+public:
+    static Ref<MockOrderRecordingWorkQueueMessageReceiver> create() { return adoptRef(*new MockOrderRecordingWorkQueueMessageReceiver); }
+
+private:
+    MockOrderRecordingWorkQueueMessageReceiver() = default;
+
+    void didReceiveMessage(IPC::Connection&, IPC::Decoder& decoder) final { record(decoder.destinationID()); }
+};
+
+class MockOrderRecordingMessageReceiveQueue final : public IPC::MessageReceiveQueue, public DestinationIDRecorder {
+private:
+    void enqueueMessage(IPC::Connection&, UniqueRef<IPC::Decoder>&& message) final { record(message->destinationID()); }
+};
+
+// Tests that messages that arrived before a work queue message receiver was added are delivered to it
+// before the messages that arrive after.
+TEST_F(ConnectionTest, WorkQueueMessageReceiverAddedAfterMessagesArrivedReceivesInOrder)
+{
+    ASSERT_TRUE(openBoth());
+
+    for (uint64_t i = 100u; i < 130u; ++i)
+        client()->send(MockTestMessage1 { }, i);
+    client()->send(MockTestBarrierMessage { }, 1u);
+    ASSERT_EQ(IPC::Error::NoError, server()->waitForAndDispatchImmediately<MockTestBarrierMessage>(1u, kDefaultWaitForTimeout));
+    EXPECT_EQ(serverClient().takeMessages().size(), 1u);
+
+    auto receiverName = IPC::receiverName(MockTestMessage1::name());
+    Ref workQueue = WorkQueue::create("MockOrderRecordingWorkQueueMessageReceiver"_s);
+    Ref receiver = MockOrderRecordingWorkQueueMessageReceiver::create();
+    server()->addWorkQueueMessageReceiver(receiverName, workQueue, receiver);
+
+    for (uint64_t i = 130u; i < 160u; ++i)
+        client()->send(MockTestMessage1 { }, i);
+
+    auto deadline = MonotonicTime::now() + 5_s;
+    while (receiver->count() < 60u && MonotonicTime::now() < deadline)
+        RunLoop::currentSingleton().cycle();
+
+    EXPECT_EQ(receiver->destinationIDs(), expectedDestinationIDs(100u, 160u));
+
+    server()->removeWorkQueueMessageReceiver(receiverName);
+}
+
+// Tests that messages that arrived before a message receive queue was added are enqueued to it
+// before the messages that arrive after.
+TEST_F(ConnectionTest, MessageReceiveQueueAddedAfterMessagesArrivedReceivesInOrder)
+{
+    ASSERT_TRUE(openBoth());
+
+    for (uint64_t i = 100u; i < 130u; ++i)
+        client()->send(MockTestMessage1 { }, i);
+    client()->send(MockTestBarrierMessage { }, 1u);
+    ASSERT_EQ(IPC::Error::NoError, server()->waitForAndDispatchImmediately<MockTestBarrierMessage>(1u, kDefaultWaitForTimeout));
+    EXPECT_EQ(serverClient().takeMessages().size(), 1u);
+
+    auto receiverName = IPC::receiverName(MockTestMessage1::name());
+    MockOrderRecordingMessageReceiveQueue receiveQueue;
+    server()->addMessageReceiveQueue(receiveQueue, IPC::ReceiverMatcher { receiverName });
+
+    for (uint64_t i = 130u; i < 160u; ++i)
+        client()->send(MockTestMessage1 { }, i);
+
+    auto deadline = MonotonicTime::now() + 5_s;
+    while (receiveQueue.count() < 60u && MonotonicTime::now() < deadline)
+        RunLoop::currentSingleton().cycle();
+
+    EXPECT_EQ(receiveQueue.destinationIDs(), expectedDestinationIDs(100u, 160u));
+
+    server()->removeMessageReceiveQueue(IPC::ReceiverMatcher { receiverName });
+}
+
+// Tests that a message receive queue takes the messages for it that wait in the sync message state, where they were
+// queued to be dispatched during an unbounded sync IPC.
+TEST_F(ConnectionTest, MessageReceiveQueueAddedTakesMessagesQueuedForSyncReplyWait)
+{
+    ASSERT_TRUE(openBoth());
+    auto barrierReceiverName = IPC::receiverName(MockTestBarrierMessage::name());
+    SignalingMessageReceiveQueue barrierQueue;
+    server()->addMessageReceiveQueue(barrierQueue, IPC::ReceiverMatcher { barrierReceiverName });
+
+    auto receiverName = IPC::receiverName(MockUnboundedSyncIPCMessage::name());
+    MockOrderRecordingMessageReceiveQueue receiveQueue;
+    {
+        IPC::UnboundedSynchronousIPCScope unboundedSynchronousIPCScope;
+        for (uint64_t i = 100u; i < 103u; ++i)
+            client()->send(MockUnboundedSyncIPCMessage { }, i, IPC::SendOption::DispatchMessageEvenWhenWaitingForUnboundedSyncReply);
+        client()->send(MockTestBarrierMessage { }, 1u);
+        ASSERT_TRUE(barrierQueue.waitForMessage(kDefaultWaitForTimeout));
+        EXPECT_EQ(server()->pendingMessageCountForTesting(), 0u);
+
+        server()->addMessageReceiveQueue(receiveQueue, IPC::ReceiverMatcher { receiverName });
+        EXPECT_EQ(receiveQueue.destinationIDs(), expectedDestinationIDs(100u, 103u));
+    }
+    Util::spinRunLoop();
+    EXPECT_EQ(receiveQueue.count(), 3u);
+    EXPECT_EQ(serverClient().takeMessages().size(), 0u);
+
+    server()->removeMessageReceiveQueue(IPC::ReceiverMatcher { receiverName });
+    server()->removeMessageReceiveQueue(IPC::ReceiverMatcher { barrierReceiverName });
+}
+
+#if PLATFORM(COCOA)
+// Tests that a throttled connection with too many pending incoming messages destroys them, and drops the messages
+// that arrive after.
+TEST_F(ConnectionTest, IncomingMessagesPastKillingThresholdAreDestroyed)
+{
+    server()->enableIncomingMessagesThrottling();
+    ASSERT_TRUE(openBoth());
+    auto barrierReceiverName = IPC::receiverName(MockTestBarrierMessage::name());
+    SignalingMessageReceiveQueue barrierQueue;
+    server()->addMessageReceiveQueue(barrierQueue, IPC::ReceiverMatcher { barrierReceiverName });
+
+    for (uint64_t i = 0u; i < IPC::maxPendingIncomingMessagesKillingThreshold + 10u; ++i)
+        client()->send(MockTestMessage1 { }, i);
+    client()->send(MockTestBarrierMessage { }, 1u);
+    ASSERT_TRUE(barrierQueue.waitForMessage(30_s));
+    EXPECT_EQ(server()->pendingMessageCountForTesting(), IPC::maxPendingIncomingMessagesKillingThreshold);
+
+    auto deadline = MonotonicTime::now() + 10_s;
+    while (server()->pendingMessageCountForTesting() && MonotonicTime::now() < deadline)
+        RunLoop::currentSingleton().cycle();
+    EXPECT_EQ(server()->pendingMessageCountForTesting(), 0u);
+    EXPECT_LT(serverClient().takeMessages().size(), IPC::maxPendingIncomingMessagesKillingThreshold);
+
+    client()->send(MockTestMessage1 { }, 0u);
+    client()->send(MockTestBarrierMessage { }, 2u);
+    EXPECT_TRUE(barrierQueue.waitForMessage(kDefaultWaitForTimeout));
+    EXPECT_EQ(server()->pendingMessageCountForTesting(), 0u);
+    Util::spinRunLoop();
+    EXPECT_EQ(serverClient().takeMessages().size(), 0u);
+
+    server()->removeMessageReceiveQueue(IPC::ReceiverMatcher { barrierReceiverName });
+}
+
+// Tests that a server connection is identified by its receive port and a client connection by its send port, which
+// have the same name in one task.
+TEST_F(SimpleConnectionTest, IdentifierIsServerReceivePortAndClientSendPort)
+{
+    auto identifiers = IPC::Connection::createConnectionIdentifierPair();
+    ASSERT_NE(identifiers, std::nullopt);
+    mach_port_t port = identifiers->server.port;
+    Ref<IPC::Connection> serverConnection = IPC::Connection::createServerConnection(WTF::move(identifiers->server));
+    Ref<IPC::Connection> clientConnection = IPC::Connection::createClientConnection(IPC::Connection::Identifier { WTF::move(identifiers->client) });
+    EXPECT_EQ(serverConnection->identifier().port, port);
+    EXPECT_EQ(clientConnection->identifier().port, port);
+    serverConnection->open(m_mockServerClient);
+    clientConnection->open(m_mockClientClient);
+    EXPECT_EQ(serverConnection->identifier().port, port);
+    EXPECT_EQ(clientConnection->identifier().port, port);
+    serverConnection->invalidate();
+    clientConnection->invalidate();
+}
+#endif // PLATFORM(COCOA)
 
 class MockIgnoringWorkQueueMessageReceiver final : public IPC::WorkQueueMessageReceiver<WTF::DestructionThread::Any> {
 public:

@@ -1054,7 +1054,6 @@
 		2D54C31A212F3B330049C174 /* UnifiedSource61-nonARC.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2D54C306212F3B330049C174 /* UnifiedSource61-nonARC.mm */; };
 		2D54C31B212F4DA60049C174 /* ProcessLauncher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1AE117F511DBB30900981615 /* ProcessLauncher.cpp */; };
 		2D56C1C228A367A00081BD25 /* AuxiliaryProcessMain.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CE9120F2293C25F005BEC78 /* AuxiliaryProcessMain.cpp */; };
-		2D56C1C328A367A00081BD25 /* XPCServiceMain.mm in Sources */ = {isa = PBXBuildFile; fileRef = BC82839616B47EC400A278FE /* XPCServiceMain.mm */; };
 		2D56C1C528A367A00081BD25 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC3DE46815A91763008D26FC /* Foundation.framework */; };
 		2D56C1C628A367A00081BD25 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8DC2EF5B0486A6940098B216 /* WebKit.framework */; };
 		2D5C9D0619C81D8F00B3C5C1 /* WebPageOverlay.h in Headers */ = {isa = PBXBuildFile; fileRef = 2D5C9D0419C81D8F00B3C5C1 /* WebPageOverlay.h */; };
@@ -1098,7 +1097,6 @@
 		2D9EA30D1A96CB59002D2807 /* WKPageInjectedBundleClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 2D9EA30C1A96CB59002D2807 /* WKPageInjectedBundleClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		2D9EA30F1A96CBFF002D2807 /* WebPageInjectedBundleClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 2D9EA30E1A96CBFF002D2807 /* WebPageInjectedBundleClient.h */; };
 		2D9FB21C237523830049F936 /* AuxiliaryProcessMain.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CE9120F2293C25F005BEC78 /* AuxiliaryProcessMain.cpp */; };
-		2D9FB21D237523830049F936 /* XPCServiceMain.mm in Sources */ = {isa = PBXBuildFile; fileRef = BC82839616B47EC400A278FE /* XPCServiceMain.mm */; };
 		2D9FB21F237523830049F936 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC3DE46815A91763008D26FC /* Foundation.framework */; };
 		2D9FB220237523830049F936 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8DC2EF5B0486A6940098B216 /* WebKit.framework */; };
 		2DA049B4180CCCD300AAFA9E /* PlatformCALayerRemote.h in Headers */ = {isa = PBXBuildFile; fileRef = 2DA049B2180CCCD300AAFA9E /* PlatformCALayerRemote.h */; };
@@ -1736,7 +1734,6 @@
 		58E7CD6D2E78561D00338ED0 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8DC2EF5B0486A6940098B216 /* WebKit.framework */; };
 		58E7CD812E7862A100338ED0 /* AuxiliaryProcessMain.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CE9120F2293C25F005BEC78 /* AuxiliaryProcessMain.cpp */; };
 		58E7CD822E7862A100338ED0 /* ExtensionEventHandler.mm in Sources */ = {isa = PBXBuildFile; fileRef = E31586CC2AD610F30062ED2A /* ExtensionEventHandler.mm */; };
-		58E7CD832E7862A100338ED0 /* XPCServiceMain.mm in Sources */ = {isa = PBXBuildFile; fileRef = BC82839616B47EC400A278FE /* XPCServiceMain.mm */; };
 		58E7CD852E7862A100338ED0 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC3DE46815A91763008D26FC /* Foundation.framework */; };
 		58E7CD862E7862A100338ED0 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8DC2EF5B0486A6940098B216 /* WebKit.framework */; };
 		58E7CD882E7862A100338ED0 /* WebContentProcess.xib in Resources */ = {isa = PBXBuildFile; fileRef = E1D26A4C1759634E0095BFD1 /* WebContentProcess.xib */; };
@@ -1800,9 +1797,6 @@
 		5C86531A2EC38B3700B95ED4 /* WebKit-Swift.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C8653192EC38B3700B95ED4 /* WebKit-Swift.h */; };
 		5C8BC797218CBB4800813886 /* SafeBrowsing.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5C8BC796218CB58A00813886 /* SafeBrowsing.xcassets */; };
 		5C8DD3801FE4521600F2A556 /* WebsiteAutoplayPolicy.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C8DD37F1FE4519200F2A556 /* WebsiteAutoplayPolicy.h */; };
-		5C9A9111228F69CC005C5B17 /* XPCServiceMain.mm in Sources */ = {isa = PBXBuildFile; fileRef = BC82839616B47EC400A278FE /* XPCServiceMain.mm */; };
-		5C9A9112228F69CC005C5B17 /* XPCServiceMain.mm in Sources */ = {isa = PBXBuildFile; fileRef = BC82839616B47EC400A278FE /* XPCServiceMain.mm */; };
-		5C9A9113228F69CD005C5B17 /* XPCServiceMain.mm in Sources */ = {isa = PBXBuildFile; fileRef = BC82839616B47EC400A278FE /* XPCServiceMain.mm */; };
 		5C9E0F992A577EDD00FC2664 /* WebKitPlatformGeneratedSerializers.mm in Sources */ = {isa = PBXBuildFile; fileRef = 5C9E0F972A577EC400FC2664 /* WebKitPlatformGeneratedSerializers.mm */; };
 		5C9E56831DF7F1B300C9EE33 /* WKWebsitePolicies.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C9E56811DF7F05500C9EE33 /* WKWebsitePolicies.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5CA26D81217ABD5B00F97A35 /* _WKWarningView.h in Headers */ = {isa = PBXBuildFile; fileRef = 5CA26D80217ABBB600F97A35 /* _WKWarningView.h */; };
@@ -1870,6 +1864,30 @@
 		5CE912122293C278005BEC78 /* AuxiliaryProcessMain.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CE9120F2293C25F005BEC78 /* AuxiliaryProcessMain.cpp */; };
 		5CE912142293C280005BEC78 /* WKMain.h in Headers */ = {isa = PBXBuildFile; fileRef = 5CE9120B2293C1E0005BEC78 /* WKMain.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5CF250AF2EE06491006A7172 /* IPCTesterReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CF250AE2EE06491006A7172 /* IPCTesterReceiver.swift */; };
+		1F0A1C4E2FB0B6A100A9C001 /* ConnectionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C002 /* ConnectionState.swift */; };
+		1F0A1C4E2FB0B6A100A9C008 /* DecoderHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C009 /* DecoderHeader.swift */; };
+		1F0A1C4E2FB0B6A100A9C034 /* NetworkProcessConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C035 /* NetworkProcessConnection.swift */; };
+		1F0A1C4E2FB0B6A100A9C030 /* NetworkConnectionToWebProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C031 /* NetworkConnectionToWebProcess.swift */; };
+		1F0A1C4E2FB0B6A100A9C02C /* ProcessThrottler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C02D /* ProcessThrottler.swift */; };
+		1F0A1C4E2FB0B6A100A9C024 /* ProcessLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C025 /* ProcessLauncher.swift */; };
+		1F0A1C4E2FB0B6A100A9C022 /* AuxiliaryProcessProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C023 /* AuxiliaryProcessProxy.swift */; };
+		1F0A1C4E2FB0B6A100A9C020 /* Sandbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C021 /* Sandbox.swift */; };
+		1F0A1C4E2FB0B6A100A9C01E /* XPCService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C01F /* XPCService.swift */; };
+		1F0A1C4E2FB0B6A100A9C01C /* AuxiliaryProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C01D /* AuxiliaryProcess.swift */; };
+		1F0A1C4E2FB0B6A100A9C01A /* IPCSemaphoreDarwin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C01B /* IPCSemaphoreDarwin.swift */; };
+		1F0A1C4E2FB0B6A100A9C018 /* IPCEventDarwin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C019 /* IPCEventDarwin.swift */; };
+		1F0A1C4E2FB0B6A100A9C014 /* MachMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C015 /* MachMessage.swift */; };
+		1F0A1C4E2FB0B6A100A9C012 /* Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C013 /* Encoder.swift */; };
+		1F0A1C4E2FB0B6A100A9C00E /* SyncMessageState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C00F /* SyncMessageState.swift */; };
+		F3C63F025B9B4CD3B4142F56 /* MessageRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B04756266B54408B6F8A201 /* MessageRing.swift */; };
+		A7C3E51F2B9D4C08A1E6F303 /* ConnectionSendLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E51F2B9D4C08A1E6F304 /* ConnectionSendLock.swift */; };
+		A7C3E51F2B9D4C08A1E6F305 /* IncomingMessagesLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E51F2B9D4C08A1E6F306 /* IncomingMessagesLock.swift */; };
+		A7C3E51F2B9D4C08A1E6F307 /* SyncMessageStateQueuesLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E51F2B9D4C08A1E6F308 /* SyncMessageStateQueuesLock.swift */; };
+		A7C3E51F2B9D4C08A1E6F309 /* SyncMessageStatesLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E51F2B9D4C08A1E6F30A /* SyncMessageStatesLock.swift */; };
+		A7C3E51F2B9D4C08A1E6F30B /* SyncReplyLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E51F2B9D4C08A1E6F30C /* SyncReplyLock.swift */; };
+		A7C3E51F2B9D4C08A1E6F30D /* WaitForMessageLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E51F2B9D4C08A1E6F30E /* WaitForMessageLock.swift */; };
+		4E2A6F1C8B3D4A5E9C7B1D22 /* ConnectionSendState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2A6F1C8B3D4A5E9C7B1D23 /* ConnectionSendState.swift */; };
+		1F0A1C4E2FB0B6A100A9C00A /* StreamServerConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C00B /* StreamServerConnection.swift */; };
 		6557892C92BD46381365332E /* IPCSwiftStreamTester.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4617A992E8E49048237BAE2 /* IPCSwiftStreamTester.swift */; };
 		6954CC3CDAFC5D8F4C91FDA6 /* IPCSwiftWorkQueueTester.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27AE835B40CFBD421FD23B91 /* IPCSwiftWorkQueueTester.swift */; };
 		6C6AB760A6A0434568E19A43 /* LibWebRTCCodecsProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F454CC0B491A15CFDA886EB5 /* LibWebRTCCodecsProxyMessageReceiver.swift */; };
@@ -1936,7 +1954,6 @@
 		7A78FF32224191960096483E /* WKStorageAccessAlert.h in Headers */ = {isa = PBXBuildFile; fileRef = 7A78FF2E224191750096483E /* WKStorageAccessAlert.h */; };
 		7A78FF332241919B0096483E /* WKStorageAccessAlert.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7A78FF2F224191760096483E /* WKStorageAccessAlert.mm */; };
 		7A7E8DE92748392500DCC97A /* AuxiliaryProcessMain.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CE9120F2293C25F005BEC78 /* AuxiliaryProcessMain.cpp */; };
-		7A7E8DEA2748392500DCC97A /* XPCServiceMain.mm in Sources */ = {isa = PBXBuildFile; fileRef = BC82839616B47EC400A278FE /* XPCServiceMain.mm */; };
 		7A7E8DEC2748392500DCC97A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC3DE46815A91763008D26FC /* Foundation.framework */; };
 		7A7E8DED2748392500DCC97A /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8DC2EF5B0486A6940098B216 /* WebKit.framework */; };
 		7A7E8DEF2748392500DCC97A /* WebContentProcess.xib in Resources */ = {isa = PBXBuildFile; fileRef = E1D26A4C1759634E0095BFD1 /* WebContentProcess.xib */; };
@@ -1992,6 +2009,7 @@
 		7BE37F9327C7CA51007A6CD3 /* IPCStreamTesterIdentifier.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BE37F9227C7C518007A6CD3 /* IPCStreamTesterIdentifier.h */; };
 		7BE5134B29768F0E00814F18 /* StreamClientConnectionBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BE5134929768F0D00814F18 /* StreamClientConnectionBuffer.h */; };
 		7BE5134C29768F0E00814F18 /* StreamServerConnectionBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BE5134A29768F0E00814F18 /* StreamServerConnectionBuffer.h */; };
+		1F0A1C4E2FB0B6A100A9C006 /* ReceivedDecoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C007 /* ReceivedDecoder.h */; };
 		7BE9326327F5C75A00D5FEFB /* ReceiverMatcher.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BE9326227F5C75A00D5FEFB /* ReceiverMatcher.h */; };
 		7BEDA69E28B396BB00B41C7C /* WebCore.framework in Product Dependencies */ = {isa = PBXBuildFile; fileRef = 1AA1C79A100E7FC50078DEBC /* WebCore.framework */; };
 		7C065F2C1C8CD95F00C2D950 /* WebUserContentControllerDataTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 7C065F2A1C8CD95F00C2D950 /* WebUserContentControllerDataTypes.h */; };
@@ -2381,6 +2399,7 @@
 		A7D792D81767CCA300881CBE /* ActivityAssertion.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D792D41767CB0900881CBE /* ActivityAssertion.h */; };
 		A7E69BCC2B2117A100D43D3F /* BufferAndBackendInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = A7E69BCB2B21179600D43D3F /* BufferAndBackendInfo.h */; };
 		A9D82192AE94106CA8BD4C77 /* SwiftCoding.h in Headers */ = {isa = PBXBuildFile; fileRef = C8E3B43BCEE7D74B03CB891B /* SwiftCoding.h */; };
+		1F0A1C4E2FB0B6A100A9C005 /* SwiftInlineState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C004 /* SwiftInlineState.h */; };
 		AA1057000000000000000005 /* InspectorStorageAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = AA1057000000000000000002 /* InspectorStorageAgent.h */; };
 		AA1057000000000000000006 /* InspectorCookieStoreHelpers.h in Headers */ = {isa = PBXBuildFile; fileRef = AA1057000000000000000004 /* InspectorCookieStoreHelpers.h */; };
 		ABCC0C21BBF7F90D362ECEB4 /* GeneratedSerializersUIProcess.mm in Sources */ = {isa = PBXBuildFile; fileRef = F98D069BBFD9CAA8FCDA2943 /* GeneratedSerializersUIProcess.mm */; };
@@ -7427,6 +7446,32 @@
 		5CEB40A32A535E8E00563C91 /* WebPageProxyMessageReceiverRegistration.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebPageProxyMessageReceiverRegistration.cpp; sourceTree = "<group>"; };
 		5CEB40A42A535E8E00563C91 /* WebPageProxyMessageReceiverRegistration.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebPageProxyMessageReceiverRegistration.h; sourceTree = "<group>"; };
 		5CF250AE2EE06491006A7172 /* IPCTesterReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCTesterReceiver.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C002 /* ConnectionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionState.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C009 /* DecoderHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecoderHeader.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C035 /* NetworkProcessConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Network/NetworkProcessConnection.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C031 /* NetworkConnectionToWebProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkConnectionToWebProcess.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C02D /* ProcessThrottler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessThrottler.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C025 /* ProcessLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessLauncher.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C023 /* AuxiliaryProcessProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuxiliaryProcessProxy.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C021 /* Sandbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sandbox.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C01F /* XPCService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XPCService.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C01D /* AuxiliaryProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuxiliaryProcess.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C01B /* IPCSemaphoreDarwin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCSemaphoreDarwin.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C019 /* IPCEventDarwin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCEventDarwin.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C015 /* MachMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachMessage.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C013 /* Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encoder.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C00F /* SyncMessageState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMessageState.swift; sourceTree = "<group>"; };
+		6B04756266B54408B6F8A201 /* MessageRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageRing.swift; sourceTree = "<group>"; };
+		A7C3E51F2B9D4C08A1E6F304 /* ConnectionSendLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSendLock.swift; sourceTree = "<group>"; };
+		A7C3E51F2B9D4C08A1E6F306 /* IncomingMessagesLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingMessagesLock.swift; sourceTree = "<group>"; };
+		A7C3E51F2B9D4C08A1E6F308 /* SyncMessageStateQueuesLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMessageStateQueuesLock.swift; sourceTree = "<group>"; };
+		A7C3E51F2B9D4C08A1E6F30A /* SyncMessageStatesLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMessageStatesLock.swift; sourceTree = "<group>"; };
+		A7C3E51F2B9D4C08A1E6F30C /* SyncReplyLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncReplyLock.swift; sourceTree = "<group>"; };
+		A7C3E51F2B9D4C08A1E6F30E /* WaitForMessageLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitForMessageLock.swift; sourceTree = "<group>"; };
+		4E2A6F1C8B3D4A5E9C7B1D23 /* ConnectionSendState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSendState.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C00B /* StreamServerConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamServerConnection.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C004 /* SwiftInlineState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SwiftInlineState.h; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C003 /* WebKitPlatform-Swift.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "WebKitPlatform-Swift.h"; sourceTree = "<group>"; };
 		E4617A992E8E49048237BAE2 /* IPCSwiftStreamTester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCSwiftStreamTester.swift; sourceTree = "<group>"; };
 		F9E8B20BC6E714A51D022EB1 /* IPCSwiftStreamTesterCount.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = IPCSwiftStreamTesterCount.h; sourceTree = "<group>"; };
 		27AE835B40CFBD421FD23B91 /* IPCSwiftWorkQueueTester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCSwiftWorkQueueTester.swift; sourceTree = "<group>"; };
@@ -7680,6 +7725,7 @@
 		7BE66B942A388C200059B6F2 /* RemoteImageBufferProxy.messages.in */ = {isa = PBXFileReference; lastKnownFileType = text; path = RemoteImageBufferProxy.messages.in; sourceTree = "<group>"; };
 		7BE726572574F67200E85D98 /* RemoteGraphicsContextGLProxyFunctionsGenerated.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RemoteGraphicsContextGLProxyFunctionsGenerated.cpp; sourceTree = "<group>"; };
 		95DE554DF289988B2D7C83A6 /* RemoteGraphicsContextGLFunctionsGenerated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteGraphicsContextGLFunctionsGenerated.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C007 /* ReceivedDecoder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ReceivedDecoder.h; sourceTree = "<group>"; };
 		7BE9326227F5C75A00D5FEFB /* ReceiverMatcher.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ReceiverMatcher.h; sourceTree = "<group>"; };
 		7BF128B62B7CF631001D1B14 /* RemoteSharedResourceCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RemoteSharedResourceCache.h; sourceTree = "<group>"; };
 		7BF128B72B7CF631001D1B14 /* RemoteSharedResourceCache.messages.in */ = {isa = PBXFileReference; lastKnownFileType = text; path = RemoteSharedResourceCache.messages.in; sourceTree = "<group>"; };
@@ -11011,6 +11057,7 @@
 				CDD08AC3277EBCE500EA3755 /* AudioTrackPrivateRemoteConfiguration.h */,
 				1A2D956E12848564001EB962 /* AuxiliaryProcess.cpp */,
 				1A2D956D12848564001EB962 /* AuxiliaryProcess.h */,
+				1F0A1C4E2FB0B6A100A9C01D /* AuxiliaryProcess.swift */,
 				5164C0941B05B757004F102A /* AuxiliaryProcess.messages.in */,
 				7BDDA33F275652EA0038659E /* AuxiliaryProcessCreationParameters.h */,
 				5157ADF42B22C8F400C0E095 /* AuxiliaryProcessCreationParameters.serialization.in */,
@@ -11764,6 +11811,9 @@
 				BC032DA310F437D10058C15A /* Connection.h */,
 				461A50622B6C489400BF6FA1 /* ConnectionHandle.h */,
 				461A50612B6C489200BF6FA1 /* ConnectionHandle.serialization.in */,
+				A7C3E51F2B9D4C08A1E6F304 /* ConnectionSendLock.swift */,
+				4E2A6F1C8B3D4A5E9C7B1D23 /* ConnectionSendState.swift */,
+				1F0A1C4E2FB0B6A100A9C002 /* ConnectionState.swift */,
 				5CF62B9528D4436A00C0EAE0 /* DaemonCoders.cpp */,
 				5CF62B9428D4436A00C0EAE0 /* DaemonCoders.h */,
 				5C1579E227172A4900ED5280 /* DaemonConnection.cpp */,
@@ -11774,12 +11824,15 @@
 				5C1579EA27172A8B00ED5280 /* DaemonEncoder.h */,
 				BC032D9D10F437D10058C15A /* Decoder.cpp */,
 				BC032D9E10F437D10058C15A /* Decoder.h */,
+				1F0A1C4E2FB0B6A100A9C009 /* DecoderHeader.swift */,
 				BC032D9F10F437D10058C15A /* Encoder.cpp */,
 				BC032DA010F437D10058C15A /* Encoder.h */,
+				1F0A1C4E2FB0B6A100A9C013 /* Encoder.swift */,
 				E3F9E68F2FBCDADA007E5C25 /* FormDataReference.cpp */,
 				4151E5C31FBB90A900E47E2D /* FormDataReference.h */,
 				465237FA2B055C41005B3097 /* FormDataReference.serialization.in */,
 				C0CE72AC1247E78D00BC0EC4 /* HandleMessage.h */,
+				A7C3E51F2B9D4C08A1E6F306 /* IncomingMessagesLock.swift */,
 				A73E66BC2AB107BB005FC327 /* IPCEvent.h */,
 				46BB389C2B69764600F02BE0 /* IPCEvent.serialization.in */,
 				A31F60A225CC7DB800AF14F4 /* IPCSemaphore.h */,
@@ -11801,11 +11854,13 @@
 				1A3EED11161A53D600AEB4F5 /* MessageReceiver.h */,
 				1A3EED0C161A535300AEB4F5 /* MessageReceiverMap.cpp */,
 				1A3EED0D161A535300AEB4F5 /* MessageReceiverMap.h */,
+				6B04756266B54408B6F8A201 /* MessageRing.swift */,
 				1AAB0377185A7C6A00EDF501 /* MessageSender.cpp */,
 				1AAB0378185A7C6A00EDF501 /* MessageSender.h */,
 				93A7081029BE7D2F006CAA2D /* MessageSenderInlines.h */,
 				3D3C75952B6452300013828A /* ObjectIdentifierReference.serialization.in */,
 				7B5A3DC527AE501A006C6F97 /* ObjectIdentifierReferenceTracker.h */,
+				1F0A1C4E2FB0B6A100A9C007 /* ReceivedDecoder.h */,
 				7BE9326227F5C75A00D5FEFB /* ReceiverMatcher.h */,
 				7BAB110F25DD02B2008FC479 /* ScopedActiveMessageReceiveQueue.h */,
 				2DC18001D90DDD15FC6991A9 /* SharedBufferReference.cpp */,
@@ -11824,18 +11879,26 @@
 				F4299506270E234C0032298B /* StreamMessageReceiver.h */,
 				7B73123725CC8524003B2796 /* StreamServerConnection.cpp */,
 				7B73123825CC8524003B2796 /* StreamServerConnection.h */,
+				1F0A1C4E2FB0B6A100A9C00B /* StreamServerConnection.swift */,
 				7BE5134A29768F0E00814F18 /* StreamServerConnectionBuffer.h */,
 				C8E3B43BCEE7D74B03CB891B /* SwiftCoding.h */,
 				9AC1A9B66F5A162913E0254E /* SwiftCoding.swift */,
+				1F0A1C4E2FB0B6A100A9C004 /* SwiftInlineState.h */,
 				F825370C1EFBF5EE263DB203 /* SwiftReceiverOwner.cpp */,
 				4779BCDFA4891C5C8807645D /* SwiftReceiverOwner.h */,
 				872B613F461445249AF71B43 /* SwiftReceiverRegistration.h */,
+				1F0A1C4E2FB0B6A100A9C00F /* SyncMessageState.swift */,
+				A7C3E51F2B9D4C08A1E6F308 /* SyncMessageStateQueuesLock.swift */,
+				A7C3E51F2B9D4C08A1E6F30A /* SyncMessageStatesLock.swift */,
+				A7C3E51F2B9D4C08A1E6F30C /* SyncReplyLock.swift */,
 				7B2E73472CA2C611002C1A84 /* SyncRequestID.h */,
 				7BE37F6F27B1475F007A6CD3 /* ThreadSafeObjectHeap.h */,
 				F48570A22644BEC400C05F71 /* Timeout.h */,
 				7B8486832ED9C1D500E34DC1 /* TransferString.cpp */,
 				7B8486822ED9C1D500E34DC1 /* TransferString.h */,
 				C7A41E902E8F1A0100D3B841 /* Untrusted.h */,
+				A7C3E51F2B9D4C08A1E6F30E /* WaitForMessageLock.swift */,
+				1F0A1C4E2FB0B6A100A9C003 /* WebKitPlatform-Swift.h */,
 				7BDD9DDB28D205C6004CDF48 /* WorkQueueMessageReceiver.h */,
 			);
 			path = IPC;
@@ -14989,6 +15052,7 @@
 				99AA18012F1B00010001AAAA /* NetworkInterceptionSink.h */,
 				5105B0D4162F7A7A00E27709 /* NetworkProcessConnection.cpp */,
 				5105B0D5162F7A7A00E27709 /* NetworkProcessConnection.h */,
+				1F0A1C4E2FB0B6A100A9C035 /* NetworkProcessConnection.swift */,
 				51FB0902163A3B1C00EC324A /* NetworkProcessConnection.messages.in */,
 				E3439B632345463A0011DE0B /* NetworkProcessConnectionInfo.h */,
 				51ABF65616392F1500132A7A /* WebLoaderStrategy.cpp */,
@@ -15049,6 +15113,7 @@
 				98800BF7988C33748997E289 /* NetworkConnectionToWebProcess+StatisticsUpdated.swift */,
 				513A16491630A9BF005D7D22 /* NetworkConnectionToWebProcess.cpp */,
 				513A164A1630A9BF005D7D22 /* NetworkConnectionToWebProcess.h */,
+				1F0A1C4E2FB0B6A100A9C031 /* NetworkConnectionToWebProcess.swift */,
 				513A164B1630A9BF005D7D22 /* NetworkConnectionToWebProcess.messages.in */,
 				41FBE824206DA79C000F0741 /* NetworkContentRuleListManager.cpp */,
 				41FBE822206DA79C000F0741 /* NetworkContentRuleListManager.h */,
@@ -16034,7 +16099,9 @@
 			isa = PBXGroup;
 			children = (
 				A73E66BE2AB10958005FC327 /* IPCEventDarwin.cpp */,
+				1F0A1C4E2FB0B6A100A9C019 /* IPCEventDarwin.swift */,
 				A31F60A625CC7DCF00AF14F4 /* IPCSemaphoreDarwin.cpp */,
+				1F0A1C4E2FB0B6A100A9C01B /* IPCSemaphoreDarwin.swift */,
 				46134B072EA9E74700FA73DA /* MachPort.h */,
 				46134B082EA9E74700FA73DA /* MachPort.mm */,
 			);
@@ -17079,6 +17146,7 @@
 				1AD4C1901B39F33200ABC28E /* ApplicationStateTracker.mm */,
 				E1513C64166EABB200149FCB /* AuxiliaryProcessProxy.cpp */,
 				E1513C65166EABB200149FCB /* AuxiliaryProcessProxy.h */,
+				1F0A1C4E2FB0B6A100A9C023 /* AuxiliaryProcessProxy.swift */,
 				46A2B6061E5675A200C3DEDA /* BackgroundProcessResponsivenessTimer.cpp */,
 				46A2B6071E5675A200C3DEDA /* BackgroundProcessResponsivenessTimer.h */,
 				5C6D69352AC3935D0099BDAF /* BrowsingContextGroup.cpp */,
@@ -17142,6 +17210,7 @@
 				86F9536018FF4FD4001DB2EF /* ProcessAssertion.h */,
 				86E67A22190F411800004AB7 /* ProcessThrottler.cpp */,
 				86E67A21190F411800004AB7 /* ProcessThrottler.h */,
+				1F0A1C4E2FB0B6A100A9C02D /* ProcessThrottler.swift */,
 				5C89817629353FBB006D899A /* ProvisionalFrameProxy.cpp */,
 				5C89817729353FBB006D899A /* ProvisionalFrameProxy.h */,
 				4683569B21E81CC7006E27A3 /* ProvisionalPageProxy.cpp */,
@@ -17642,6 +17711,7 @@
 				469DE801273ECC5D00930276 /* cocoa */,
 				1AE117F511DBB30900981615 /* ProcessLauncher.cpp */,
 				BC1A7C571136E19C00FB7167 /* ProcessLauncher.h */,
+				1F0A1C4E2FB0B6A100A9C025 /* ProcessLauncher.swift */,
 			);
 			path = Launcher;
 			sourceTree = "<group>";
@@ -17663,6 +17733,7 @@
 			isa = PBXGroup;
 			children = (
 				9F54F88E16488E87007DF81A /* AuxiliaryProcessMac.mm */,
+				1F0A1C4E2FB0B6A100A9C021 /* Sandbox.swift */,
 				F4E2A38B2EBA8A9500D7A783 /* CoreIPCDDSecureActionContext.h */,
 				F4E2A38C2EBA8A9500D7A783 /* CoreIPCDDSecureActionContext.mm */,
 				F4E2A38D2EBA8A9500D7A783 /* CoreIPCDDSecureActionContext.serialization.in */,
@@ -17897,6 +17968,7 @@
 				BCBECDE616B6416700047A1A /* XPCServiceEntryPoint.h */,
 				BCBECDE516B6416700047A1A /* XPCServiceEntryPoint.mm */,
 				BC82839616B47EC400A278FE /* XPCServiceMain.mm */,
+				1F0A1C4E2FB0B6A100A9C01F /* XPCService.swift */,
 			);
 			name = XPCService;
 			path = Cocoa/XPCService;
@@ -17987,6 +18059,7 @@
 				1A1EC69D1872092100B951F0 /* ImportanceAssertion.h */,
 				1A6D86BF1DF75265007745E8 /* MachMessage.cpp */,
 				1A6D86C01DF75265007745E8 /* MachMessage.h */,
+				1F0A1C4E2FB0B6A100A9C015 /* MachMessage.swift */,
 				93468E6C2714AF88009983E3 /* SharedFileHandleCocoa.cpp */,
 				EB93FAC92EEB885B00187360 /* TransferStringCocoa.mm */,
 			);
@@ -19773,6 +19846,7 @@
 				411B89CC27B2B89800F9EBD3 /* QueryPermissionResultCallback.h in Headers */,
 				93B631F327ABAD8000443A44 /* QuotaIncreaseRequestIdentifier.h in Headers */,
 				E539DFED2A44A78600769F09 /* RealitySimulationServicesSPI.h in Headers */,
+				1F0A1C4E2FB0B6A100A9C006 /* ReceivedDecoder.h in Headers */,
 				7BE9326327F5C75A00D5FEFB /* ReceiverMatcher.h in Headers */,
 				950FECF4285027200002DE4E /* RecurringPaymentRequest.h in Headers */,
 				57FD318222B3515E008D0E8B /* RedirectSOAuthorizationSession.h in Headers */,
@@ -19926,6 +20000,7 @@
 				296BD85D15019BC30071F424 /* StringUtilities.h in Headers */,
 				57FD318622B3516C008D0E8B /* SubFrameSOAuthorizationSession.h in Headers */,
 				A9D82192AE94106CA8BD4C77 /* SwiftCoding.h in Headers */,
+				1F0A1C4E2FB0B6A100A9C005 /* SwiftInlineState.h in Headers */,
 				971C38F663E232EDE9AAA89F /* SwiftStateKey.h in Headers */,
 				2D0FD45E2F75127900B1A53C /* SwipeProgressTrackerMac.h in Headers */,
 				448AC24E267135A700B28921 /* SynapseSPI.h in Headers */,
@@ -22938,7 +23013,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				2D56C1C228A367A00081BD25 /* AuxiliaryProcessMain.cpp in Sources */,
-				2D56C1C328A367A00081BD25 /* XPCServiceMain.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -22948,7 +23022,6 @@
 			files = (
 				2D9FB21C237523830049F936 /* AuxiliaryProcessMain.cpp in Sources */,
 				E31586D42AD610F30062ED2A /* ExtensionEventHandler.mm in Sources */,
-				2D9FB21D237523830049F936 /* XPCServiceMain.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -22958,7 +23031,6 @@
 			files = (
 				5CE912112293C278005BEC78 /* AuxiliaryProcessMain.cpp in Sources */,
 				E31586D22AD610F30062ED2A /* ExtensionEventHandler.mm in Sources */,
-				5C9A9112228F69CC005C5B17 /* XPCServiceMain.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -22985,7 +23057,6 @@
 			files = (
 				58E7CD812E7862A100338ED0 /* AuxiliaryProcessMain.cpp in Sources */,
 				58E7CD822E7862A100338ED0 /* ExtensionEventHandler.mm in Sources */,
-				58E7CD832E7862A100338ED0 /* XPCServiceMain.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -23047,7 +23118,6 @@
 			files = (
 				7A7E8DE92748392500DCC97A /* AuxiliaryProcessMain.cpp in Sources */,
 				E31586D02AD610F30062ED2A /* ExtensionEventHandler.mm in Sources */,
-				7A7E8DEA2748392500DCC97A /* XPCServiceMain.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -23056,6 +23126,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				51FFD3092AE9A9FC00B0AB70 /* ArgumentCodersCocoa.mm in Sources */,
+				A7C3E51F2B9D4C08A1E6F303 /* ConnectionSendLock.swift in Sources */,
+				4E2A6F1C8B3D4A5E9C7B1D22 /* ConnectionSendState.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C001 /* ConnectionState.swift in Sources */,
 				5187BDEA2AFF5419008A6EE5 /* CoreIPCArray.mm in Sources */,
 				F4B24AA72D5ED4D300725993 /* CoreIPCAVOutputContext.mm in Sources */,
 				5C5786902B6EFA29005D51D5 /* CoreIPCCFArray.mm in Sources */,
@@ -23098,7 +23171,14 @@
 				F430FB742E316C1F003340BB /* CoreIPCStringSet.mm in Sources */,
 				5131D5462AE9D5230016EF39 /* CoreTextHelpers.mm in Sources */,
 				86D5C7232EB2810B006F06CD /* DataDetectionResult.mm in Sources */,
+				1F0A1C4E2FB0B6A100A9C008 /* DecoderHeader.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C012 /* Encoder.swift in Sources */,
 				51AD56862B1AB839001A0ECB /* GeneratedWebKitSecureCoding.mm in Sources */,
+				1F0A1C4E2FB0B6A100A9C018 /* IPCEventDarwin.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C01A /* IPCSemaphoreDarwin.swift in Sources */,
+				A7C3E51F2B9D4C08A1E6F305 /* IncomingMessagesLock.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C014 /* MachMessage.swift in Sources */,
+				F3C63F025B9B4CD3B4142F56 /* MessageRing.swift in Sources */,
 				7B9FC5D128A53014007570E7 /* PlatformUnifiedSource1-nonARC.mm in Sources */,
 				7B9FC5A828A38D1E007570E7 /* PlatformUnifiedSource1.cpp in Sources */,
 				7B9FC5D028A5300D007570E7 /* PlatformUnifiedSource2-nonARC.mm in Sources */,
@@ -23107,6 +23187,12 @@
 				7B9FC5D328A5301D007570E7 /* PlatformUnifiedSource3.cpp in Sources */,
 				7B9FC5D228A53018007570E7 /* PlatformUnifiedSource4.cpp in Sources */,
 				7B9FC5DC28A53C24007570E7 /* PlatformUnifiedSource5.cpp in Sources */,
+				1F0A1C4E2FB0B6A100A9C00A /* StreamServerConnection.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C00E /* SyncMessageState.swift in Sources */,
+				A7C3E51F2B9D4C08A1E6F307 /* SyncMessageStateQueuesLock.swift in Sources */,
+				A7C3E51F2B9D4C08A1E6F309 /* SyncMessageStatesLock.swift in Sources */,
+				A7C3E51F2B9D4C08A1E6F30B /* SyncReplyLock.swift in Sources */,
+				A7C3E51F2B9D4C08A1E6F30D /* WaitForMessageLock.swift in Sources */,
 				5C9E0F992A577EDD00FC2664 /* WebKitPlatformGeneratedSerializers.mm in Sources */,
 				5192DDB92AB54ED700E88DE7 /* WebPushMessageCocoa.mm in Sources */,
 				51E8284F2B213967009119F9 /* WKKeyedCoder.mm in Sources */,
@@ -23117,6 +23203,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1F0A1C4E2FB0B6A100A9C01C /* AuxiliaryProcess.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C022 /* AuxiliaryProcessProxy.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C030 /* NetworkConnectionToWebProcess.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C034 /* NetworkProcessConnection.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C024 /* ProcessLauncher.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C02C /* ProcessThrottler.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C020 /* Sandbox.swift in Sources */,
 				5790A67125679F1A0077C5A7 /* _WKAuthenticationExtensionsClientInputs.mm in Sources */,
 				5790A67D2567A13E0077C5A7 /* _WKAuthenticationExtensionsClientOutputs.mm in Sources */,
 				4CFD4FC19B274F0B8BC17FA9 /* _WKAuthenticatorAssertionResponse.swift in Sources */,
@@ -23931,6 +24024,7 @@
 				0708B49430413DF90014BF6C /* WTFExpected+Extras.swift in Sources */,
 				C14D306924B79BE000480387 /* XPCEndpoint.mm in Sources */,
 				C14D306A24B79BE400480387 /* XPCEndpointClient.mm in Sources */,
+				1F0A1C4E2FB0B6A100A9C01E /* XPCService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -23940,7 +24034,6 @@
 			files = (
 				5CE912102293C277005BEC78 /* AuxiliaryProcessMain.cpp in Sources */,
 				E31586CF2AD610F30062ED2A /* ExtensionEventHandler.mm in Sources */,
-				5C9A9111228F69CC005C5B17 /* XPCServiceMain.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -23950,7 +24043,6 @@
 			files = (
 				5CE912122293C278005BEC78 /* AuxiliaryProcessMain.cpp in Sources */,
 				E31586D32AD610F30062ED2A /* ExtensionEventHandler.mm in Sources */,
-				5C9A9113228F69CD005C5B17 /* XPCServiceMain.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

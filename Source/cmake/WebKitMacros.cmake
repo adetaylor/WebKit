@@ -2113,7 +2113,7 @@ macro(WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER _target _module_n
         # Defer dependency wiring until end-of-directory so if(TARGET ...) inside
         # _webkit_setup_swift_header_deps sees targets declared after this macro
         # call (e.g. ${_target}_CopyHeaders is often created later in the same file).
-        cmake_language(DEFER CALL _webkit_setup_swift_header_deps
-            "${_target}" "${_header_stamp_path}" "${_header_path}" "${_resp_path}")
+        cmake_language(EVAL CODE "cmake_language(DEFER CALL _webkit_setup_swift_header_deps
+            [[${_target}]] [[${_header_stamp_path}]] [[${_header_path}]] [[${_resp_path}]])")
     endif ()
 endmacro()

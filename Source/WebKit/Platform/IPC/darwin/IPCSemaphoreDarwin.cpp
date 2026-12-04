@@ -65,28 +65,6 @@ Semaphore& Semaphore::operator=(Semaphore&& other)
     return *this;
 }
 
-void Semaphore::signal()
-{
-    auto ret = semaphore_signal(m_semaphore);
-    ASSERT_UNUSED(ret, ret == KERN_SUCCESS || ret == KERN_TERMINATED);
-}
-
-bool Semaphore::wait()
-{
-    auto ret = semaphore_wait(m_semaphore);
-    ASSERT(ret == KERN_SUCCESS || ret == KERN_TERMINATED);
-    return ret == KERN_SUCCESS;
-}
-
-bool Semaphore::waitFor(Timeout timeout)
-{
-    Seconds waitTime = timeout.secondsUntilDeadline();
-    auto seconds = waitTime.secondsAs<unsigned>();
-    auto ret = semaphore_timedwait(m_semaphore, { seconds, static_cast<clock_res_t>(waitTime.nanosecondsAs<uint64_t>() - seconds * NSEC_PER_SEC) });
-    ASSERT(ret == KERN_SUCCESS || ret == KERN_OPERATION_TIMED_OUT || ret == KERN_TERMINATED || ret == KERN_ABORTED);
-    return ret == KERN_SUCCESS;
-}
-
 MachSendRight Semaphore::createSendRight() const
 {
     return MachSendRight::create(m_semaphore);

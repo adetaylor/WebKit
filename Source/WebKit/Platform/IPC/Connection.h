@@ -34,7 +34,9 @@
 #include "MessageNames.h"
 #include "MessageReceiveQueueMap.h"
 #include "MessageReceiver.h"
+#include "ReceivedDecoder.h"
 #include "ReceiverMatcher.h"
+#include "SwiftInlineState.h"
 #include "SyncRequestID.h"
 #include "Timeout.h"
 #include <WebCore/ScriptExecutionContextIdentifier.h>
@@ -70,6 +72,7 @@
 #include <wtf/ThreadSafetyAnalysis.h>
 #include <wtf/ThreadingEnums.h>
 #include <wtf/UniqueRef.h>
+#include <wtf/WTFConfig.h>
 #include <wtf/WorkQueue.h>
 #include <wtf/text/ASCIILiteral.h>
 #include <wtf/text/CString.h>
@@ -233,8 +236,9 @@ template<typename T, typename E> struct AsyncReplyError<std::expected<T, E>> {
 
 class Decoder;
 class MachMessage;
+enum class MachMessageReceiveResult : uint8_t;
+class OutgoingMachMessage;
 class UnixMessage;
-enum class MachMessageSendResult : uint8_t;
 class WorkQueueMessageReceiverBase;
 
 // Sync message sender is expected to hold this instance alive as long as the reply() is being
@@ -289,8 +293,107 @@ struct ConnectionAsyncReplyHandler {
     bool replyCanDispatchOutOfOrder { false };
 };
 
+// An entry of Connection's map of async reply handlers, outside the class so that the slot ConnectionState.swift
+// takes them all through can name it.
+struct ConnectionAsyncReplyHandlerEntry {
+    CompletionHandler<void(Connection*, Decoder*)> completionHandler;
+    bool replyCanDispatchOutOfOrder { false };
+};
+
+// The work that ConnectionState.swift dispatches to the connection's dispatcher.
+enum class IncomingMessageWork : uint8_t {
+    SyncStateMessages,
+    OneIncomingMessage,
+    IncomingMessages,
+};
+
+// What Connection::processIncomingMessage() does with a message after ConnectionState.swift received it.
+enum class IncomingMessageOutcome : uint8_t {
+    Handled,
+    InvalidMessage,
+    InvalidAsyncReplyDestination,
+    AsyncReplyWithDispatcher,
+};
+
+// How ConnectionState.swift's wait in Connection::waitForSyncReply() ended.
+enum class SyncReplyWaitResult : uint8_t {
+    Reply,
+    ConnectionClosed,
+    InvalidConnection,
+    Timeout,
+};
+
+#if PLATFORM(COCOA)
+// What Connection::sendMessageImpl() does after ConnectionState.swift sent or queued a message.
+enum class OutgoingMessageQueueResult : uint8_t {
+    Sent,
+    InvalidConnection,
+    Queued,
+    QueuedFirst,
+};
+
+// The IPC connection gets killed if the incoming message queue reaches 50000 messages before the main thread has a chance to dispatch them.
+constexpr size_t maxPendingIncomingMessagesKillingThreshold { 50000 };
+
+using OutgoingMessageQueueIsGrowingLargeCallbackBox = Box<Function<void()>>;
+
+// Filled in by ConnectionState.swift when the queue it appended to is growing large; the callback is valid if so.
+struct OutgoingMessageQueueGrowingLargeReport {
+    OutgoingMessageQueueIsGrowingLargeCallbackBox callback;
+    size_t outgoingMessagesCount { 0 };
+    MessageName mostCommonName { MessageName::Invalid };
+    unsigned mostCommonCount { 0 };
+};
+#endif
+
+enum class AsyncReplyHandlersOperation : uint8_t {
+    Add,
+    Take,
+    Contains,
+    TakeAll,
+};
+
+// The dispatcher of a SyncMessageState in SyncMessageState.swift, which keys the state in the map of SyncMessageStates
+// and keeps the dispatcher alive until the state's entry is removed. Swift can only ask whether it is current, compare
+// and hash it.
+// FIXME: Move this key to Swift when WTF's GuaranteedSerialFunctionDispatcher gives Swift its identity.
+class SyncMessageStateDispatcher {
+public:
+    bool isCurrent() const { return m_dispatcher->isCurrent(); }
+    bool operator==(const SyncMessageStateDispatcher& other) const { return m_dispatcher.ptr() == other.m_dispatcher.ptr(); }
+    unsigned hash() const { return DefaultHash<SerialFunctionDispatcher*>::hash(m_dispatcher.ptr()); }
+
+private:
+    friend class Connection;
+    explicit SyncMessageStateDispatcher(Ref<SerialFunctionDispatcher>&& dispatcher)
+        : m_dispatcher(WTF::move(dispatcher))
+    {
+    }
+
+    Ref<SerialFunctionDispatcher> m_dispatcher;
+};
+
+class ConnectionStateKey {
+private:
+    friend class Connection;
+    ConnectionStateKey() = default;
+};
+
+// The receive queue that Connection registers through ConnectionState.swift, which passes it back to the Locked members.
+struct PendingReceiveQueue {
+    MessageReceiveQueue* receiveQueue;
+    std::unique_ptr<MessageReceiveQueue> ownedReceiveQueue;
+    ReceiverMatcher receiverMatcher;
+};
+
+static constexpr size_t largeOutgoingMessageQueueCountThreshold { 128 };
+constexpr Seconds largeOutgoingMessageQueueTimeThreshold { 20_s };
+
+// FIXME: Ask WTF instead once it gives Swift an accessor of g_wtfConfig's flag, which gates the os_log entries of WTFLogAlways() and LOG_ERROR().
+inline bool forwardsStandardErrorToOSLog() { return !g_wtfConfig.disableForwardingVPrintfStdErrToOSLog; }
+
 // Sendable to Swift: a Connection is thread-safe reference counted, and sending on it is safe from any thread.
-class SWIFT_UNCHECKED_SENDABLE Connection : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Connection, WTF::DestructionThread::MainRunLoop> {
+class SWIFT_UNCHECKED_SENDABLE SWIFT_PRIVATE_FILEID("WebKitPlatform/ConnectionState.swift") Connection : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Connection, WTF::DestructionThread::MainRunLoop> {
 public:
     using SyncRequestID = IPC::SyncRequestID;
     using AsyncReplyID = IPC::AsyncReplyID;
@@ -408,6 +511,8 @@ public:
 
 #if OS(DARWIN)
     xpc_connection_t xpcConnection() const { return m_xpcConnection.get(); }
+    // FIXME: (rdar://191370661) Under thin LTO, Swift over-releases an Objective-C object returned from an inline C++ function, so this is out of line and returns it retained.
+    OS_OBJECT_RETURNS_RETAINED xpc_connection_t retainedXPCConnection() const;
     std::optional<audit_token_t> getAuditToken();
     pid_t remoteProcessID() const;
 #endif
@@ -616,8 +721,35 @@ public:
     void dispatchDidReceiveInvalidMessage(MessageName, const Vector<uint32_t>& indicesOfObjectsFailingDecoding);
     void dispatchDidCloseAndInvalidate();
 
-    size_t pendingMessageCountForTesting() const;
+    size_t pendingMessageCountForTesting();
     void dispatchOnReceiveQueueForTesting(Function<void()>&&);
+
+    // Called by ConnectionState.swift. The Locked ones run with its incoming messages lock held, and the static caller
+    // ones reach the connection whose call into ConnectionState.swift runs on this thread.
+    static Connection& caller();
+    static void callerDispatchIncomingSyncMessageCallbacks();
+    static void callerDispatchIncomingMessageWork(IncomingMessageWork);
+    static bool callerDidRequestProcessTermination();
+    static void callerRequestRemoteProcessTerminationForPendingMessages();
+    SWIFT_UNSAFE static size_t callerNumberOfMessagesToProcessLocked(size_t totalMessages, MessageName firstMessageName);
+    SWIFT_UNSAFE static bool callerEnqueueToReceiveQueueLocked(ReceivedDecoder&);
+    SWIFT_UNSAFE bool enqueueToPendingReceiveQueueLocked(PendingReceiveQueue&, ReceivedDecoder&);
+    SWIFT_UNSAFE void addPendingReceiveQueueLocked(PendingReceiveQueue&);
+    SWIFT_UNSAFE void removePendingReceiveQueueLocked(const ReceiverMatcher&);
+    SWIFT_UNSAFE static bool callerAsyncReplyHandlersWithDispatcherLocked(AsyncReplyHandlersOperation, uint64_t destinationID);
+    // Whether the async reply handler of `destinationID`, if any, can dispatch out of order; takes the async reply
+    // handlers lock.
+    bool asyncReplyCanDispatchOutOfOrder(uint64_t destinationID);
+    static bool callerAsyncReplyCanDispatchOutOfOrder(uint64_t destinationID);
+    void dispatchMessageFromSyncState(ReceivedDecoder&);
+    void dispatchClientRunLoopTask();
+    static bool isCallerDispatcherCurrent();
+#if PLATFORM(COCOA)
+    // FIXME: (rdar://191370661) Under thin LTO, Swift over-releases an Objective-C object returned from an inline C++ function, so this is out of line and returns it retained.
+    OS_OBJECT_RETURNS_RETAINED dispatch_queue_t retainedConnectionDispatchQueue() const;
+    SWIFT_UNSAFE void receiveSourceEventHandler(ReceivedDecoder&&, MachMessageReceiveResult); // Called on the connection queue.
+    void sendOutgoingMessages();
+#endif
 
     template<typename T, typename C> static AsyncReplyHandler makeAsyncReplyHandler(C&& completionHandler, ThreadLikeAssertion callThread = CompletionHandlerCallThread::AnyThread);
 
@@ -675,33 +807,44 @@ private:
     void platformOpen();
     void platformInvalidate();
 
-    bool isAsyncReplyHandlerWithDispatcher(AsyncReplyID);
+    SWIFT_UNSAFE void enqueueToMatchedReceiveQueueLocked(MessageReceiveQueue&, ReceivedDecoder&);
+    void dispatchReceivedMessage(ReceivedDecoder&);
+    static void callerDispatchReceivedMessage(ReceivedDecoder&);
+    SWIFT_UNSAFE size_t numberOfMessagesToProcessLocked(size_t totalMessages, MessageName firstMessageName);
+
     CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)> takeAsyncReplyHandlerWithDispatcher(AsyncReplyID);
+    bool hasAsyncReplyHandlerWithDispatcher(AsyncReplyID);
 
     // Utility methods to avoid code duplication.
     template<typename T, typename C> static CompletionHandler<void(Connection*, Decoder*)> makeAsyncReplyCompletionHandler(C&& completionHandler, ThreadLikeAssertion);
     template<typename T> static CompletionHandler<void(Decoder*)> makeAsyncReplyCompletionHandler(typename T::Promise::Producer&&, ThreadLikeAssertion);
 
-    bool isIncomingMessagesThrottlingEnabled() const { return m_incomingMessagesThrottlingLevel.has_value(); }
-
-    struct WaitForMessageState;
-    DecoderOrError waitForMessage(MessageName, uint64_t destinationID, Timeout, OptionSet<WaitForOption>);
+    // Without a message name, waits for any async reply that can dispatch out of order (ConnectionState.swift).
+    DecoderOrError waitForMessage(std::optional<MessageName>, uint64_t destinationID, Timeout, OptionSet<WaitForOption>);
     DecoderOrError waitForAnyAsyncReplyThatCanDispatchOutOfOrder(Timeout);
-    DecoderOrError waitForMessage(WaitForMessageState&, Timeout);
-    bool isWaitedForMessage(const WaitForMessageState&, const Decoder&) WTF_REQUIRES_LOCK(m_incomingMessagesLock);
-    bool isAsyncReplyThatCanDispatchOutOfOrder(const Decoder&) WTF_REQUIRES_LOCK(m_incomingMessagesLock);
 
     SyncRequestID makeSyncRequestID() { return SyncRequestID::generate(); }
     bool pushPendingSyncRequestID(SyncRequestID);
     void popPendingSyncRequestID(SyncRequestID);
     DecoderOrError waitForSyncReply(SyncRequestID, MessageName, Timeout, OptionSet<SendSyncOption>);
 
-    void enqueueMatchingMessagesToMessageReceiveQueue(MessageReceiveQueue&, const ReceiverMatcher&) WTF_REQUIRES_LOCK(m_incomingMessagesLock);
+    void addPendingReceiveQueue(MessageReceiveQueue*, std::unique_ptr<MessageReceiveQueue>&&, const ReceiverMatcher&);
+    static UniqueRef<Decoder> takeNonNull(ReceivedDecoder&);
+
+    bool isIncomingMessagesThrottlingEnabled() const { return m_incomingMessagesThrottlingLevel.has_value(); }
 
     // Called on the connection work queue.
-    void processIncomingMessage(UniqueRef<Decoder>);
-    void processIncomingSyncReply(UniqueRef<Decoder>);
+    void processIncomingMessage(ReceivedDecoder);
+    void dispatchIncomingSyncMessageCallbacks();
 
+#if PLATFORM(COCOA)
+    using OutgoingMessage = OutgoingMachMessage;
+
+    static std::optional<OutgoingMessage> platformCreateOutgoingMessage(UniqueRef<Encoder>&&);
+    bool canSendOnCallingThread(std::optional<ThreadQOS>) const;
+    void clearOutgoingMessages();
+    void outgoingMessageQueueIsGrowingLarge(size_t outgoingMessagesCount, MessageName mostCommonName, unsigned mostCommonCount, const OutgoingMessageQueueIsGrowingLargeCallbackBox&);
+#else
 #if ENABLE(UNFAIR_LOCK)
     // Threads wait for the lock while another thread sends a message, so it should donate their priority.
     using SendLock = UnfairLock;
@@ -709,11 +852,7 @@ private:
     using SendLock = Lock;
 #endif
 
-#if PLATFORM(COCOA)
-    using OutgoingMessage = UniqueRef<MachMessage>;
-#else
     using OutgoingMessage = UniqueRef<Encoder>;
-#endif
 
     enum class PlatformSendResult : uint8_t {
         Done, // Sent, dropped, or handed off to finish later (see platformHasMessageInFlight()).
@@ -722,21 +861,11 @@ private:
     };
 
     static std::optional<OutgoingMessage> platformCreateOutgoingMessage(UniqueRef<Encoder>&&);
-#if PLATFORM(COCOA)
-    PlatformSendResult platformSendOutgoingMessage(OutgoingMessage&) WTF_REQUIRES_LOCK(m_sendLock);
-    PlatformSendResult didSendMachMessage(MachMessageSendResult) WTF_REQUIRES_LOCK(m_sendLock);
-#else
     PlatformSendResult platformSendOutgoingMessage(OutgoingMessage&) WTF_EXCLUDES_LOCK(m_sendLock);
-#endif
     bool platformCanSendOutgoingMessages() const WTF_REQUIRES_LOCK(m_sendLock);
     // True while an accepted message is still completing asynchronously (Windows OVERLAPPED write,
     // GLib G_IO_OUT).
     NODELETE bool platformHasMessageInFlight() const;
-
-#if PLATFORM(COCOA)
-    bool canSendOnCallingThread(std::optional<ThreadQOS>) const;
-    bool trySendOnCallingThread(OutgoingMessage&) WTF_REQUIRES_LOCK(m_sendLock);
-#endif
 
     void sendOutgoingMessages() WTF_EXCLUDES_LOCK(m_sendLock);
     // Sends the first outgoing message without m_sendLock, and takes it off the queue unless the
@@ -746,13 +875,13 @@ private:
     // Drops the outgoing messages, and the messages sent from now on, because the receiver is gone.
     void markReceiverGone() WTF_REQUIRES_LOCK(m_sendLock);
     void clearOutgoingMessages() WTF_EXCLUDES_LOCK(m_sendLock);
+#endif
     void connectionDidClose();
 
     // Called on the connection run loop.
     void dispatchSyncStateMessages();
     void dispatchOneIncomingMessage();
     void dispatchIncomingMessages();
-    void dispatchMessage(UniqueRef<Decoder>);
     void dispatchMessage(Decoder&);
     void dispatchSyncMessage(Decoder&);
     void didFailToSendSyncMessage(Error);
@@ -761,61 +890,28 @@ private:
     // Returns false if this thread is not dispatching a message for this connection.
     bool markCurrentMessageDispatchScopeAsInvalid();
 
-    // Can be called on any thread.
-    void enqueueIncomingMessage(UniqueRef<Decoder>) WTF_REQUIRES_LOCK(m_incomingMessagesLock);
-    void dispatchIncomingMessageWork(Function<void()>&&) WTF_REQUIRES_LOCK(m_incomingMessagesLock);
-    size_t incomingMessagesDispatchingBatchSize() const;
-    CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)> takeAsyncReplyHandlerWithDispatcherWithLockHeld(AsyncReplyID);
-
     NODELETE Timeout timeoutRespectingIgnoreTimeoutsForTesting(Timeout) const;
 
     Error sendMessageImpl(UniqueRef<Encoder>&&, OptionSet<SendOption> sendOptions, std::optional<ThreadQOS> = std::nullopt);
 
     template<typename F>
-    void dispatchToClient(F&& clientRunLoopTask) WTF_EXCLUDES_LOCK(m_incomingMessagesLock);
+    void dispatchToClient(F&& clientRunLoopTask);
 
-    template<typename F>
-    void dispatchToClientWithIncomingMessagesLock(F&& clientRunLoopTask) WTF_REQUIRES_LOCK(m_incomingMessagesLock);
-
-    size_t numberOfMessagesToProcess(size_t totalMessages);
     bool isThrottlingIncomingMessages() const { return *m_incomingMessagesThrottlingLevel > 0; }
 
-    // Only valid between open() and invalidate().
-    Ref<SerialFunctionDispatcher> dispatcher() WTF_REQUIRES_LOCK(m_incomingMessagesLock);
     void assertIsOnDispatcher();
-
-    class SyncMessageState;
-    class DeferredMainRunLoopDispatcher;
 
     void addAsyncReplyHandler(AsyncReplyHandler&&);
     void addAsyncReplyHandlerWithDispatcher(AsyncReplyHandlerWithDispatcher&&);
     void cancelAsyncReplyHandlers();
 
-    static constexpr size_t largeOutgoingMessageQueueCountThreshold { 128 };
-
-    enum class MessageIdentifierType { };
-    using MessageIdentifier = AtomicObjectIdentifier<MessageIdentifierType>;
-
-    // Represents a sync request for which we're waiting on a reply.
-    struct PendingSyncReply {
-        PendingSyncReply();
-        explicit PendingSyncReply(Connection::SyncRequestID);
-        PendingSyncReply(PendingSyncReply&&);
-        ~PendingSyncReply();
-
-        // The request ID.
-        Markable<Connection::SyncRequestID> syncRequestID;
-        // The reply decoder, will be null if there was an error processing the sync
-        // message on the other side.
-        std::unique_ptr<Decoder> replyDecoder;
-        // To make sure we maintain message ordering, we keep track of the last message (that returns true for shouldDispatchMessageWhenWaitingForSyncReply())
-        // and that was received *before* the sync reply. This is to make sure that we dispatch messages up until this one, before dispatching the sync reply.
-        std::optional<MessageIdentifier> identifierOfLastMessageToDispatchBeforeSyncReply;
-    };
-
+    // The incoming messages, the waits for a message and for a sync reply, and the dispatcher's SyncMessageState
+    // (ConnectionState.swift).
+    mutable SwiftInlineState m_swiftState SWIFT_UNAVAILABLE_IN_SWIFT;
     CheckedPtr<Client> m_client;
-    RefPtr<SyncMessageState> m_syncState;
+    ThreadSafeWeakPtr<SerialFunctionDispatcher> m_dispatcher;
     bool m_dispatcherIsMainRunLoop { false };
+    bool m_isOpen { false };
     UniqueID m_uniqueID;
     bool m_isServer;
     std::atomic<bool> m_isValid { true };
@@ -823,8 +919,10 @@ private:
     bool m_onlySendMessagesAsDispatchWhenWaitingForSyncReplyWhenProcessingSuchAMessage { false };
     bool m_shouldExitOnSyncMessageSendFailure { false };
     DidCloseOnConnectionWorkQueueCallback m_didCloseOnConnectionWorkQueueCallback { nullptr };
+#if !PLATFORM(COCOA)
     Box<OutgoingMessageQueueIsGrowingLargeCallback> m_outgoingMessageQueueIsGrowingLargeCallback WTF_GUARDED_BY_LOCK(m_sendLock);
     MonotonicTime m_lastOutgoingMessageQueueIsGrowingLargeCallbackCallTime WTF_GUARDED_BY_LOCK(m_sendLock);
+#endif
 
     const Ref<WorkQueue> m_connectionQueue;
     const ThreadQOS m_connectionQueueQOS;
@@ -838,78 +936,41 @@ private:
     bool m_ignoreTimeoutsForTesting { false };
     std::optional<uint8_t> m_incomingMessagesThrottlingLevel;
 
-    // Incoming messages.
-#if ENABLE(UNFAIR_LOCK)
-    mutable UnfairLock m_incomingMessagesLock;
-#else
-    mutable Lock m_incomingMessagesLock;
-#endif
-    Deque<UniqueRef<Decoder>> m_incomingMessages WTF_GUARDED_BY_LOCK(m_incomingMessagesLock);
-    MessageReceiveQueueMap m_receiveQueues WTF_GUARDED_BY_LOCK(m_incomingMessagesLock);
-    FunctionDispatcher* m_deferredMainRunLoopDispatcher WTF_GUARDED_BY_LOCK(m_incomingMessagesLock) { nullptr };
+    // Only used with ConnectionState.swift's incoming messages lock held.
+    MessageReceiveQueueMap m_receiveQueues;
 
-    // m_sendLock guards the outgoing messages and the state that the platform sends them with. On
-    // Cocoa, a thread only sends a message itself if no message is queued, and holds m_sendLock for
-    // the duration of the mach_msg() call. The connection queue drops it while it sends a queued
-    // message, but only takes the message off the queue once it has been sent, so that no thread
-    // sends ahead of it. On other platforms, it is dropped for the duration of the syscall that
-    // sends a message, because that code can close the connection, which takes m_sendLock. No other
-    // lock of the connection is taken, and no client code runs, while it is held.
+#if !PLATFORM(COCOA)
+    // m_sendLock guards the outgoing messages and the state that the platform sends them with. It is
+    // dropped for the duration of the syscall that sends a message, because that code can close the
+    // connection, which takes m_sendLock. No other lock of the connection is taken, and no client
+    // code runs, while it is held. On Cocoa, ConnectionState.swift holds this state.
     mutable SendLock m_sendLock;
     Deque<OutgoingMessage> m_outgoingMessages WTF_GUARDED_BY_LOCK(m_sendLock);
     Condition m_outgoingMessagesEmptyCondition WTF_GUARDED_BY_LOCK(m_sendLock);
-#if !PLATFORM(COCOA)
     // True while a message popped from m_outgoingMessages is inside platformSendOutgoingMessage()
     // or still in flight, so flushSentMessages() does not return early.
     bool m_sendInProgress WTF_GUARDED_BY_LOCK(m_sendLock) { false };
-#endif
     // The receiver is gone. Messages are dropped instead of queued, and flushSentMessages() can't succeed
     // anymore.
     bool m_receiverIsGone WTF_GUARDED_BY_LOCK(m_sendLock) { false };
-
-    Condition m_waitForMessageCondition;
-    Lock m_waitForMessageLock;
-
-    struct WaitForMessageState {
-        WaitForMessageState(std::optional<MessageName> messageName, uint64_t destinationID, OptionSet<WaitForOption> waitForOptions)
-            : messageName(messageName)
-            , destinationID(destinationID)
-            , waitForOptions(waitForOptions)
-        {
-        }
-
-        ASCIILiteral description() const;
-
-        // Without a message name, waits for any async reply that can dispatch out of order, see
-        // isAsyncReplyThatCanDispatchOutOfOrder().
-        std::optional<MessageName> messageName;
-        uint64_t destinationID;
-        OptionSet<WaitForOption> waitForOptions;
-        bool messageWaitingInterrupted = false;
-        std::unique_ptr<Decoder> decoder;
-    };
-
-    WaitForMessageState* m_waitingForMessage WTF_GUARDED_BY_LOCK(m_waitForMessageLock) { nullptr }; // NOLINT
-
-    Lock m_syncReplyStateLock;
-    bool m_shouldWaitForSyncReplies WTF_GUARDED_BY_LOCK(m_syncReplyStateLock) { true };
-    bool m_shouldWaitForMessages WTF_GUARDED_BY_LOCK(m_waitForMessageLock) { true };
-
-    Vector<PendingSyncReply> m_pendingSyncReplies WTF_GUARDED_BY_LOCK(m_syncReplyStateLock);
+#endif
 
     Lock m_incomingSyncMessageCallbackLock;
     HashMap<uint64_t, WTF::Function<void()>> m_incomingSyncMessageCallbacks WTF_GUARDED_BY_LOCK(m_incomingSyncMessageCallbackLock);
     const RefPtr<WorkQueue> m_incomingSyncMessageCallbackQueue WTF_GUARDED_BY_LOCK(m_incomingSyncMessageCallbackLock);
     uint64_t m_nextIncomingSyncMessageCallbackID WTF_GUARDED_BY_LOCK(m_incomingSyncMessageCallbackLock) { 0 };
 
-    struct AsyncReplyHandlerEntry {
-        CompletionHandler<void(Connection*, Decoder*)> completionHandler;
-        bool replyCanDispatchOutOfOrder { false };
-    };
+#if ENABLE(UNFAIR_LOCK)
+    UnfairLock m_asyncReplyHandlersLock;
+#else
+    Lock m_asyncReplyHandlersLock;
+#endif
+    using AsyncReplyHandlerEntry = ConnectionAsyncReplyHandlerEntry;
     using AsyncReplyHandlerMap = HashMap<AsyncReplyID, AsyncReplyHandlerEntry>;
-    AsyncReplyHandlerMap m_asyncReplyHandlers WTF_GUARDED_BY_LOCK(m_incomingMessagesLock);
+    AsyncReplyHandlerMap m_asyncReplyHandlers WTF_GUARDED_BY_LOCK(m_asyncReplyHandlersLock);
     using AsyncReplyHandlerWithDispatcherMap = HashMap<AsyncReplyID, CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)>>;
-    AsyncReplyHandlerWithDispatcherMap m_asyncReplyHandlerWithDispatchers WTF_GUARDED_BY_LOCK(m_incomingMessagesLock);
+    // Guarded by ConnectionState.swift's incoming messages lock, and reached through callerAsyncReplyHandlersWithDispatcherLocked() only.
+    AsyncReplyHandlerWithDispatcherMap m_asyncReplyHandlerWithDispatchers;
 
 #if ENABLE(IPC_TESTING_API)
     Vector<WeakPtr<MessageObserver>> m_messageObservers;
@@ -952,19 +1013,14 @@ private:
     RefPtr<WTF::Thread> m_socketMonitor;
 #endif
 #elif OS(DARWIN)
-    // Called on the connection queue.
-    void receiveSourceEventHandler();
-    void initializeSendSource() WTF_EXCLUDES_LOCK(m_sendLock);
-    void cancelReceiveSource();
-    void cancelSendSource() WTF_REQUIRES_LOCK(m_sendLock);
-
-    mach_port_t m_sendPort WTF_GUARDED_BY_LOCK(m_sendLock) { MACH_PORT_NULL };
-    // Non-null while connected to a live send port (until the receiver is gone or the connection is
-    // invalidated).
-    OSObjectPtr<dispatch_source_t> m_sendSource WTF_GUARDED_BY_LOCK(m_sendLock);
+    // Defined in Connection.cpp: ConnectionState.swift holds the send port, the send source and the receive source.
+    // FIXME: (rdar://192229219) Call ConnectionState.swift from ConnectionCocoa.mm once Connection holds it as its Swift class.
+    void initializeSendSource();
+    void setSendPort(mach_port_t);
+    void setReceivePort(mach_port_t);
+    void openReceiveSource();
 
     mach_port_t m_receivePort { MACH_PORT_NULL };
-    OSObjectPtr<dispatch_source_t> m_receiveSource;
 
     OSObjectPtr<xpc_connection_t> m_xpcConnection;
     std::atomic<bool> m_didRequestProcessTermination { false };
@@ -1143,7 +1199,7 @@ template<typename T> Error Connection::waitForAsyncReplyAndDispatchImmediately(A
     bool isCancel = decoder.messageName() == MessageName::CancelAsyncReply;
     ASSERT(decoder.isAsyncReplyMessage() || isCancel);
     ASSERT(decoder.destinationID() == replyID.toUInt64());
-    ASSERT(!isAsyncReplyHandlerWithDispatcher(replyID), "Not supported with AsyncReplyHandlerWithDispatcher");
+    ASSERT(!hasAsyncReplyHandlerWithDispatcher(replyID), "Not supported with AsyncReplyHandlerWithDispatcher");
     auto handler = takeAsyncReplyHandler(AtomicObjectIdentifier<AsyncReplyIDType>(decoder.destinationID()));
     if (!handler) {
         ASSERT_NOT_REACHED();

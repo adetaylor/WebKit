@@ -418,11 +418,6 @@ void GPUConnectionToWebProcess::resetAudioMediaStreamTrackRendererInternalUnit(u
     protect(connection())->send(Messages::GPUProcessConnection::ResetAudioMediaStreamTrackRendererInternalUnit { AudioMediaStreamTrackRendererInternalUnitIdentifier { identifier } }, 0);
 }
 
-bool GPUConnectionToWebProcess::isAudioSessionInterrupted()
-{
-    return WebCore::AudioSession::singleton().isInterrupted();
-}
-
 void GPUConnectionToWebProcess::setLastAudioMediaStreamTrackRendererDeviceUsed(const String& deviceID)
 {
 #if PLATFORM(IOS_FAMILY) && USE(AUDIO_SESSION)
@@ -764,28 +759,7 @@ bool GPUConnectionToWebProcess::dispatchSyncMessage(IPC::Connection& connection,
     return swiftRoutesUnregisteredReceiver(decoder.messageReceiverName());
 }
 
-String GPUConnectionToWebProcess::mediaCacheDirectory() const
-{
-    return m_gpuProcess->mediaCacheDirectory(m_sessionID);
-}
-
-#if ENABLE(LEGACY_ENCRYPTED_MEDIA) || ENABLE(ENCRYPTED_MEDIA)
-String GPUConnectionToWebProcess::mediaKeysStorageDirectory() const
-{
-    return m_gpuProcess->mediaKeysStorageDirectory(m_sessionID);
-}
-#endif
-
 #if ENABLE(MEDIA_STREAM)
-void GPUConnectionToWebProcess::reapplyCaptureEnvironment(WebCore::PageIdentifier pageIdentifier)
-{
-#if PLATFORM(COCOA)
-    swiftReapplyCaptureEnvironment(pageIdentifier.toUInt64());
-#else
-    UNUSED_PARAM(pageIdentifier);
-#endif
-}
-
 void GPUConnectionToWebProcess::prewarmEchoCancellingAudioCapture()
 {
 #if PLATFORM(MAC) && ENABLE(MEDIA_STREAM)

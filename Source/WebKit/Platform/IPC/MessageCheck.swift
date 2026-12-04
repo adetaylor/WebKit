@@ -130,8 +130,8 @@ func extractWithMessageCheck(
     WebKit.extractProcessSpeaksForDomainWithMessageCheck(
         untrustedOrigin,
         connection,
-        WTF.String(function.description),
-        WTF.String(file.description),
+        WTF.String(fromUTF8: function.description),
+        WTF.String(fromUTF8: file.description),
         UInt32(truncatingIfNeeded: line)
     )
     .value
@@ -168,17 +168,32 @@ func dispatchMessage(
 // A check that failed after the handler's first suspension, when the message is no longer being dispatched,
 // terminates the sender directly.
 func markMessageInvalid(_ error: InvalidMessage, on connection: IPC.Connection) {
-    WebKit.markCurrentlyDispatchedMessageAsInvalidOrTerminateSender(connection, WTF.String(error.reason.description))
+    WebKit.markCurrentlyDispatchedMessageAsInvalidOrTerminateSender(connection, WTF.String(fromUTF8: error.reason.description))
 }
 
 func markMessageInvalid(_ error: InvalidMessage, on connection: IPC.StreamServerConnection) {
-    connection.markCurrentlyDispatchedMessageAsInvalid(WTF.String(error.reason.description))
+    connection.markCurrentlyDispatchedMessageAsInvalid(WTF.String(fromUTF8: error.reason.description))
 }
 
 // For a stream message, whose connection treats an invalid decoder as it treats a message marked invalid, and whose
 // dispatch has no connection unless the message is WantsConnection.
 func markMessageInvalid(_ error: InvalidMessage, on decoder: inout IPC.SwiftDecoder) {
     decoder.markInvalid()
+}
+
+/// Equivalent of MESSAGE_CHECK_BASE and MESSAGE_CHECK_WITH_RETURN_VALUE_BASE in a handler that does not throw.
+///
+/// Logs as `messageCheck(_:body:)` does, crashing when testing, then marks the message being dispatched on
+/// `connection` invalid. `reason` is "Message check failed: " followed by the failed condition, as the macro builds it.
+func markMessageInvalidWithoutTerminating(
+    _ reason: StaticString,
+    on connection: IPC.Connection,
+    function: StaticString = #function,
+    file: StaticString = #fileID,
+    line: UInt = #line
+) {
+    logFailedMessageCheck(reason, function: function, file: file, line: line)
+    connection.markCurrentlyDispatchedMessageAsInvalid(WTF.String(fromUTF8: reason.description))
 }
 
 private func logFailedMessageCheck(
@@ -188,10 +203,9 @@ private func logFailedMessageCheck(
     line: UInt
 ) {
     IPC.Connection.logFailedMessageCheck(
-        WTF.String(reason.description),
-        WTF.String(function.description),
-        WTF.String(file.description),
+        WTF.String(fromUTF8: reason.description),
+        WTF.String(fromUTF8: function.description),
+        WTF.String(fromUTF8: file.description),
         UInt32(truncatingIfNeeded: line)
     )
 }
-
