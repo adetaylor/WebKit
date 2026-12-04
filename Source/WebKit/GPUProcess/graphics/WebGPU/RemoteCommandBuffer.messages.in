@@ -24,6 +24,7 @@
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
 [
+    CxxStreamSenders=WebKit::WebGPUCommandBufferIdentifier,
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,
     EnabledBy=WebGPUEnabled,

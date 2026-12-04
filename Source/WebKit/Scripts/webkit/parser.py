@@ -67,6 +67,7 @@ def parse(file):
     swift_actor = False
     cxx_senders = False
     cxx_senders_enabled_by = None
+    cxx_stream_senders_destination = None
     swift_destination_id = False
     messages_from = None
     swift_sends = None
@@ -114,6 +115,9 @@ def parse(file):
                 if match.group('name') == model.CXX_SENDERS_ATTRIBUTE:
                     cxx_senders = True
                     cxx_senders_enabled_by = match.group('value')
+                    continue
+                if match.group('name') == model.CXX_STREAM_SENDERS_ATTRIBUTE:
+                    cxx_stream_senders_destination = match.group('value')
                     continue
                 if match.group('name') == 'SwiftSends':
                     swift_sends = match.group('value').split()
@@ -297,6 +301,20 @@ def parse(file):
                 if parameter.name in ('connection', 'destinationID'):
                     raise Exception("ERROR: Message %s.%s has a parameter named '%s', which its C++ sender ('%s') takes itself" % (destination, message.name, parameter.name, model.CXX_SENDERS_ATTRIBUTE))
         receiver.cxx_senders_enabled_by = cxx_senders_enabled_by
+    if cxx_stream_senders_destination:
+        if not receiver.has_attribute(model.STREAM_ATTRIBUTE):
+            raise Exception("ERROR: Receiver %s has '%s', which is for stream receivers" % (destination, model.CXX_STREAM_SENDERS_ATTRIBUTE))
+        for message in messages:
+            for parameter in message.parameters:
+                if parameter.name in ('connection', 'destinationID', 'sendResult', 'reply'):
+                    raise Exception("ERROR: Message %s.%s has a parameter named '%s', which its C++ sender ('%s') uses itself" % (destination, message.name, parameter.name, model.CXX_STREAM_SENDERS_ATTRIBUTE))
+            for parameter in message.reply_parameters or []:
+                if parameter.name == 'succeeded':
+                    raise Exception("ERROR: Message %s.%s has a reply parameter named 'succeeded', which its C++ sender's result ('%s') has itself" % (destination, message.name, model.CXX_STREAM_SENDERS_ATTRIBUTE))
+                # The result outlives the reply's buffer.
+                if model.has_cxx_stream_sender(message) and model.has_non_owning_type(parameter):
+                    raise Exception("ERROR: Message %s.%s has a reply parameter '%s' of type '%s', which does not own its storage, so its C++ sender's result ('%s') can't hold it" % (destination, message.name, parameter.name, parameter.type, model.CXX_STREAM_SENDERS_ATTRIBUTE))
+        receiver.cxx_stream_senders_destination = cxx_stream_senders_destination
     if not messages_from:
         receiver.enforce_swift_types_constraints()
     return receiver

@@ -278,6 +278,7 @@
 #include "RemoteDeviceMessages.h"
 #include "RemoteExternalTextureMessages.h"
 #include "RemoteGPUMessages.h"
+#include "RemoteMeshMessages.h"
 #include "RemotePipelineLayoutMessages.h"
 #include "RemotePresentationContextMessages.h"
 #include "RemoteQuerySetMessages.h"

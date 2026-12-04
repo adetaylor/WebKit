@@ -519,6 +519,55 @@ messages -> TestReceiver {
         with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Clash has a parameter named 'connection', which its C\+\+ sender \('CxxSenders'\) takes itself"):
             parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxSenders]\nmessages -> TestReceiver {\n    Clash(uint64_t connection)\n}\n'))
 
+    def test_cxx_stream_senders(self):
+        receiver = parser.parse(io.StringIO("""
+[
+    ExceptionForEnabledBy,
+    ExceptionForDispatchedFrom,
+    ExceptionForDispatchedTo,
+    CxxStreamSenders=WebKit::WebGPUIdentifier
+]
+messages -> TestReceiver Stream {
+    PlainMessage(double value, String name)
+    EmptyMessage()
+    MovedMessage(MachSendRight sendRight)
+    RefMessage(Ref<WebKit::TestObject> object, RefPtr<WebKit::TestObject> optionalObject)
+    UntrustedMessage(IPC::Untrusted<MachSendRight> sendRight)
+    SyncMessage(uint32_t value) -> (bool flag, String name) Synchronous
+    EmptySyncMessage() -> () Synchronous
+    AsyncMessage(uint32_t value) -> (bool reply)
+#if HAVE(FEATURE)
+    ConditionalMessage(bool flag)
+#endif
+}
+"""))
+        header = messages.generate_messages_header(receiver)
+        self.assertIn('#include "StreamClientConnection.h"\n', header)
+        self.assertIn('#include "WebGPUIdentifier.h"\n', header)
+        self.assertIn('inline IPC::Error sendPlainMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID, double value, const String& name)\n{\n    return connection.send(PlainMessage(value, name), destinationID);\n}\n', header)
+        self.assertIn('inline IPC::Error sendEmptyMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID)\n{\n    return connection.send(EmptyMessage(), destinationID);\n}\n', header)
+        self.assertIn('inline IPC::Error sendMovedMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID, MachSendRight sendRight)\n{\n    return connection.send(MovedMessage(WTF::move(sendRight)), destinationID);\n}\n', header)
+        self.assertIn('inline IPC::Error sendRefMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID, WebKit::TestObject& object, WebKit::TestObject* optionalObject)\n{\n    return connection.send(RefMessage(Ref { object }, RefPtr { optionalObject }), destinationID);\n}\n', header)
+        self.assertIn('inline IPC::Error sendUntrustedMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID, MachSendRight sendRight)\n{\n    return connection.send(UntrustedMessage(WTF::move(sendRight)), destinationID);\n}\n', header)
+        self.assertIn('struct __attribute__((swift_attr("~Sendable"))) SyncMessageResult {\n    bool succeeded { false };\n    bool flag { };\n    String name { };\n};\n\ninline SyncMessageResult sendSyncMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID, uint32_t value)\n{\n    auto sendResult = connection.sendSync(SyncMessage(value), destinationID);\n    if (!sendResult.succeeded())\n        return { };\n    auto reply = sendResult.takeReply();\n    return { true, WTF::move(std::get<0>(reply)), WTF::move(std::get<1>(reply)) };\n}\n', header)
+        self.assertIn('struct __attribute__((swift_attr("~Sendable"))) EmptySyncMessageResult {\n    bool succeeded { false };\n};\n\ninline EmptySyncMessageResult sendEmptySyncMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID)\n{\n    return { connection.sendSync(EmptySyncMessage(), destinationID).succeeded() };\n}\n', header)
+        self.assertIn('#if HAVE(FEATURE)\ninline IPC::Error sendConditionalMessage(IPC::StreamClientConnection& connection, WebKit::WebGPUIdentifier destinationID, bool flag)\n', header)
+        self.assertNotIn('sendAsyncMessage', header)
+
+        plain = parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo]\nmessages -> TestReceiver Stream {\n    EmptyMessage()\n}\n'))
+        self.assertNotIn('StreamClientConnection', messages.generate_messages_header(plain))
+
+        with self.assertRaisesRegex(Exception, r"ERROR: Receiver TestReceiver has 'CxxStreamSenders', which is for stream receivers"):
+            parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver {\n    EmptyMessage()\n}\n'))
+        with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Clash has a parameter named 'destinationID', which its C\+\+ sender \('CxxStreamSenders'\) uses itself"):
+            parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    Clash(uint64_t destinationID)\n}\n'))
+        with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Clash has a parameter named 'sendResult', which its C\+\+ sender \('CxxStreamSenders'\) uses itself"):
+            parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    Clash(uint64_t sendResult) -> (bool flag) Synchronous\n}\n'))
+        with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Clash has a reply parameter named 'succeeded'"):
+            parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    Clash() -> (bool succeeded) Synchronous\n}\n'))
+        with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.View has a reply parameter 'data' of type 'std::span<const uint8_t>', which does not own its storage"):
+            parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    View() -> (std::span<const uint8_t> data) Synchronous\n}\n'))
+
     def test_swift_state(self):
         def parse(messages_text, receiver_attributes='WorkQueue', attributes=('SwiftImplementation', 'SwiftTypes', 'SwiftState=TestState')):
             return parser.parse(io.StringIO("""

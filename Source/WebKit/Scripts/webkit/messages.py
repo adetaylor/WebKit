@@ -29,7 +29,7 @@ from webkit.opaque_ipc_types import opaque_ipc_types
 from webkit.untrusted_origins import unwrap_if_untrusted, unwrap_untrusted
 from webkit import parser
 from webkit import swift_types
-from webkit.model import CXX_SENDERS_ATTRIBUTE, DESCRIBE_ARGUMENTS_ON_EVERY_PORT_ATTRIBUTE, NOT_RECORDED_ATTRIBUTE, CXX_DECODED_ATTRIBUTE, SENT_FROM_CXX_ATTRIBUTE, CXX_ENCODED_REPLY_ATTRIBUTE, SWIFT_REPLY_VALUE_ATTRIBUTE, LENT_ATTRIBUTE, WANTS_CONNECTION_ATTRIBUTE, SWIFT_MAY_DECLINE_ATTRIBUTE, SWIFT_SYNC_HANDLER_ATTRIBUTE, SWIFT_COMPLETION_HANDLER_ATTRIBUTE, BUILTIN_ATTRIBUTE, SYNCHRONOUS_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLY_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLYDURINGUNBOUNDEDIPC_ATTRIBUTE, MAINTHREADCALLBACK_ATTRIBUTE, ANYTHREADCALLBACK_ATTRIBUTE, STREAM_ATTRIBUTE, WORK_QUEUE_ATTRIBUTE, CALL_WITH_REPLY_ID_ATTRIBUTE, NOT_USING_IPC_CONNECTION_ATTRIBUTE, WANTS_DISPATCH_MESSAGE_ATTRIBUTE, WANTS_ASYNC_DISPATCH_MESSAGE_ATTRIBUTE, SWIFT_ACTOR_ATTRIBUTE, SWIFT_DESTINATION_ID_ATTRIBUTE, MessageReceiver, Message
+from webkit.model import CXX_SENDERS_ATTRIBUTE, DESCRIBE_ARGUMENTS_ON_EVERY_PORT_ATTRIBUTE, NOT_RECORDED_ATTRIBUTE, CXX_DECODED_ATTRIBUTE, SENT_FROM_CXX_ATTRIBUTE, CXX_ENCODED_REPLY_ATTRIBUTE, SWIFT_REPLY_VALUE_ATTRIBUTE, LENT_ATTRIBUTE, WANTS_CONNECTION_ATTRIBUTE, SWIFT_MAY_DECLINE_ATTRIBUTE, SWIFT_SYNC_HANDLER_ATTRIBUTE, SWIFT_COMPLETION_HANDLER_ATTRIBUTE, BUILTIN_ATTRIBUTE, SYNCHRONOUS_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLY_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLYDURINGUNBOUNDEDIPC_ATTRIBUTE, MAINTHREADCALLBACK_ATTRIBUTE, ANYTHREADCALLBACK_ATTRIBUTE, STREAM_ATTRIBUTE, WORK_QUEUE_ATTRIBUTE, CALL_WITH_REPLY_ID_ATTRIBUTE, NOT_USING_IPC_CONNECTION_ATTRIBUTE, WANTS_DISPATCH_MESSAGE_ATTRIBUTE, WANTS_ASYNC_DISPATCH_MESSAGE_ATTRIBUTE, SWIFT_ACTOR_ATTRIBUTE, SWIFT_DESTINATION_ID_ATTRIBUTE, MessageReceiver, Message, has_cxx_stream_sender
 
 # The coder generated Swift uses for a [Lent] argument, whose bytes are lent to its handler.
 LENT_BYTES_CODER = 'IPC.LentBytes'
@@ -468,6 +468,58 @@ def generate_cxx_senders(receiver):
         result.append('\n')
     if receiver.cxx_senders_enabled_by:
         result.append('#endif\n')
+    return result
+
+
+def cxx_stream_sender_parameter(parameter):
+    type = unwrap_if_untrusted(parameter.type)
+    if type_must_be_moved(type):
+        return '%s %s' % (type, parameter.name)
+    return cxx_sender_parameter(parameter)
+
+
+def cxx_stream_sender_argument(parameter):
+    if type_must_be_moved(unwrap_if_untrusted(parameter.type)):
+        return 'WTF::move(%s)' % parameter.name
+    return cxx_sender_argument(parameter)
+
+
+# 'CxxStreamSenders=DestinationType': for Swift, a function per message that sends it on the stream connection.
+def generate_cxx_stream_senders(receiver):
+    result = []
+    for message in receiver.messages:
+        if not has_cxx_stream_sender(message):
+            continue
+        is_sync = message.reply_parameters is not None
+        parameters = ['IPC::StreamClientConnection& connection', '%s destinationID' % receiver.cxx_stream_senders_destination] + [cxx_stream_sender_parameter(x) for x in message.parameters]
+        constructed = '%s(%s)' % (message.name, ', '.join([cxx_stream_sender_argument(x) for x in message.parameters]))
+        sender = []
+        if not is_sync:
+            sender.append('inline IPC::Error send%s(%s)\n' % (message.name, ', '.join(parameters)))
+            sender.append('{\n')
+            sender.append('    return connection.send(%s, destinationID);\n' % constructed)
+            sender.append('}\n')
+        else:
+            # ~Sendable: a reply value may hold a String or a Ref, whose count is not atomic.
+            sender.append('struct __attribute__((swift_attr("~Sendable"))) %sResult {\n' % message.name)
+            sender.append('    bool succeeded { false };\n')
+            for parameter in message.reply_parameters:
+                sender.append('    %s %s { };\n' % (parameter.type, parameter.name))
+            sender.append('};\n')
+            sender.append('\n')
+            sender.append('inline %sResult send%s(%s)\n' % (message.name, message.name, ', '.join(parameters)))
+            sender.append('{\n')
+            if not message.reply_parameters:
+                sender.append('    return { connection.sendSync(%s, destinationID).succeeded() };\n' % constructed)
+            else:
+                sender.append('    auto sendResult = connection.sendSync(%s, destinationID);\n' % constructed)
+                sender.append('    if (!sendResult.succeeded())\n')
+                sender.append('        return { };\n')
+                sender.append('    auto reply = sendResult.takeReply();\n')
+                sender.append('    return { true, %s };\n' % ', '.join(['WTF::move(std::get<%d>(reply))' % i for i in range(len(message.reply_parameters))]))
+            sender.append('}\n')
+        result.append(surround_in_condition(''.join(sender), message.condition))
+        result.append('\n')
     return result
 
 
@@ -1028,6 +1080,13 @@ def forward_declarations_and_headers(receiver):
             match = re.match(r'^(Ref|RefPtr)<(.+)>$', parameter.type)
             if match:
                 headers.update(headers_for_type(match.group(2), for_implementation_file=True))
+
+    if receiver.cxx_stream_senders_destination:
+        headers.add('"StreamClientConnection.h"')
+        headers.update(headers_for_type(receiver.cxx_stream_senders_destination, for_implementation_file=True))
+        for message in filter(has_cxx_stream_sender, receiver.messages):
+            for parameter in message.parameters + (message.reply_parameters or []):
+                headers.update(headers_for_type(unwrap_if_untrusted(parameter.type), for_implementation_file=True))
 
     non_template_wtf_types = frozenset([
         'MachSendRight',
@@ -1682,6 +1741,8 @@ def generate_messages_header(receiver):
     result.append('\n')
     if receiver.has_attribute(CXX_SENDERS_ATTRIBUTE):
         result += generate_cxx_senders(receiver)
+    if receiver.cxx_stream_senders_destination:
+        result += generate_cxx_stream_senders(receiver)
     result.append('} // namespace %s\n} // namespace Messages\n' % receiver.name)
 
     def append_completion_handler_types_for_swift(result):
