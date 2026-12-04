@@ -29,6 +29,7 @@
 
 #if ENABLE(VIDEO) && USE(AVFOUNDATION)
 #include "InbandTextTrackPrivate.h"
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
@@ -40,7 +41,7 @@ struct IncompleteMetaDataCue {
 };
 #endif
 
-class InbandMetadataTextTrackPrivateAVF : public InbandTextTrackPrivate {
+class SWIFT_PRIVATE_FILEID("WebCore/InbandTextTrackPrivateAVF.swift") InbandMetadataTextTrackPrivateAVF : public InbandTextTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED(InbandMetadataTextTrackPrivateAVF);
 public:
     NODELETE static Ref<InbandMetadataTextTrackPrivateAVF> create(Kind, TrackID, CueFormat);
