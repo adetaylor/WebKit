@@ -393,5 +393,11 @@ else ()
         # No WebKit Swift code uses Regex: do not link _StringProcessing and
         # _RegexParser into every process.
         "-Xfrontend -disable-implicit-string-processing-module-import"
+        # An assertions swift-frontend's AST verifier aborts on WTF::ThreadLike::s_uid, a
+        # protected static std::atomic<uint32_t>, as imported into WorkQueue ("VarDecl is
+        # missing a Generic Environment"). The verifier checks the AST and runs only in
+        # assertions compilers, so turning it off does not change the code.
+        # FIXME: remove when the importer bug is fixed.
+        "-Xfrontend -disable-ast-verifier"
     )
 endif ()
