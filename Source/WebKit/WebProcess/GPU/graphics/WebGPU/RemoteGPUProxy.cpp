@@ -257,7 +257,7 @@ RefPtr<WebKit::Mesh> RemoteGPUProxy::createModelBacking(unsigned width, unsigned
 #endif
 }
 
-RefPtr<::WebGPU::PresentationContext> RemoteGPUProxy::createPresentationContext(const WebCore::WebGPUPresentationContextDescriptor& descriptor)
+RefPtr<::WebGPU::PresentationContext> RemoteGPUProxy::createPresentationContext(WebCore::WebGPUPresentationContextDescriptor descriptor)
 {
     // FIXME: Should we be consulting m_lost?
 
@@ -285,7 +285,7 @@ RefPtr<WebCore::WebGPUCompositorIntegration> RemoteGPUProxy::createCompositorInt
     return WebGPU::RemoteCompositorIntegrationProxy::create(*this, identifier);
 }
 
-void RemoteGPUProxy::copyExternalImageToTexture(::WebGPU::Queue& queue, const WebCore::WebGPUExternalImageSource& source, const WebCore::WebGPUImageCopyTextureTagged& destination, const ::WebGPU::Extent3D& copySize)
+void RemoteGPUProxy::copyExternalImageToTexture(::WebGPU::Queue& queue, WebCore::WebGPUExternalImageSource source, WebCore::WebGPUImageCopyTextureTagged destination, ::WebGPU::Extent3D copySize)
 {
     // Every ::WebGPU::Queue in the Web Process is a RemoteQueueProxy.
     downcast<WebGPU::RemoteQueueProxy>(queue).copyExternalImageToTexture(source, destination, copySize);
@@ -296,14 +296,14 @@ RefPtr<WebCore::NativeImage> RemoteGPUProxy::nativeImage(::WebGPU::Queue& queue,
     return downcast<WebGPU::RemoteQueueProxy>(queue).getNativeImage(videoFrame);
 }
 
-RefPtr<::WebGPU::ExternalTexture> RemoteGPUProxy::importExternalTexture(::WebGPU::Device& device, const WebCore::WebGPUExternalTextureDescriptor& descriptor)
+RefPtr<::WebGPU::ExternalTexture> RemoteGPUProxy::importExternalTexture(::WebGPU::Device& device, WebCore::WebGPUExternalTextureDescriptor descriptor)
 {
     // Every ::WebGPU::Device in the Web Process is a RemoteDeviceProxy.
     return downcast<WebGPU::RemoteDeviceProxy>(device).importExternalTexture(descriptor);
 }
 
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
-void RemoteGPUProxy::updateExternalTexture(::WebGPU::Device& device, const ::WebGPU::ExternalTexture& externalTexture, const WebCore::MediaPlayerIdentifier& mediaPlayerIdentifier)
+void RemoteGPUProxy::updateExternalTexture(::WebGPU::Device& device, const ::WebGPU::ExternalTexture& externalTexture, WebCore::MediaPlayerIdentifier mediaPlayerIdentifier)
 {
     downcast<WebGPU::RemoteDeviceProxy>(device).updateExternalTexture(externalTexture, mediaPlayerIdentifier);
 }

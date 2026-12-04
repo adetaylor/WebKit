@@ -59,17 +59,17 @@ public:
 
     virtual void requestAdapter(const ::WebGPU::RequestAdapterOptions&, CompletionHandler<void(RefPtr<::WebGPU::Adapter>&&)>&&) = 0;
 
-    virtual RefPtr<::WebGPU::PresentationContext> createPresentationContext(const WebGPUPresentationContextDescriptor&) = 0;
+    virtual RefPtr<::WebGPU::PresentationContext> createPresentationContext(WebGPUPresentationContextDescriptor) = 0;
 
     virtual RefPtr<WebGPUCompositorIntegration> createCompositorIntegration() = 0;
 
     // The queue commands that take WebCore sources.
-    virtual void copyExternalImageToTexture(::WebGPU::Queue&, const WebGPUExternalImageSource&, const WebGPUImageCopyTextureTagged& destination, const ::WebGPU::Extent3D& copySize) = 0;
+    virtual void copyExternalImageToTexture(::WebGPU::Queue&, WebGPUExternalImageSource, WebGPUImageCopyTextureTagged destination, ::WebGPU::Extent3D copySize) = 0;
     virtual RefPtr<NativeImage> nativeImage(::WebGPU::Queue&, VideoFrame&) = 0;
     // The device commands that take WebCore sources.
-    virtual RefPtr<::WebGPU::ExternalTexture> importExternalTexture(::WebGPU::Device&, const WebGPUExternalTextureDescriptor&) = 0;
+    virtual RefPtr<::WebGPU::ExternalTexture> importExternalTexture(::WebGPU::Device&, WebGPUExternalTextureDescriptor) = 0;
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
-    virtual void updateExternalTexture(::WebGPU::Device&, const ::WebGPU::ExternalTexture&, const MediaPlayerIdentifier&) = 0;
+    virtual void updateExternalTexture(::WebGPU::Device&, const ::WebGPU::ExternalTexture&, MediaPlayerIdentifier) = 0;
 #endif
 
     virtual bool isRemoteGPUProxy() const { return false; }

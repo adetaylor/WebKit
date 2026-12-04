@@ -77,11 +77,11 @@ public:
     void deref() const final { return ThreadSafeRefCounted<RemoteGPUProxy>::deref(); }
     bool isLost() const final { return m_lost; }
 
-    void copyExternalImageToTexture(::WebGPU::Queue&, const WebCore::WebGPUExternalImageSource&, const WebCore::WebGPUImageCopyTextureTagged& destination, const ::WebGPU::Extent3D& copySize) final;
+    void copyExternalImageToTexture(::WebGPU::Queue&, WebCore::WebGPUExternalImageSource, WebCore::WebGPUImageCopyTextureTagged destination, ::WebGPU::Extent3D copySize) final;
     RefPtr<WebCore::NativeImage> nativeImage(::WebGPU::Queue&, WebCore::VideoFrame&) final;
-    RefPtr<::WebGPU::ExternalTexture> importExternalTexture(::WebGPU::Device&, const WebCore::WebGPUExternalTextureDescriptor&) final;
+    RefPtr<::WebGPU::ExternalTexture> importExternalTexture(::WebGPU::Device&, WebCore::WebGPUExternalTextureDescriptor) final;
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
-    void updateExternalTexture(::WebGPU::Device&, const ::WebGPU::ExternalTexture&, const WebCore::MediaPlayerIdentifier&) final;
+    void updateExternalTexture(::WebGPU::Device&, const ::WebGPU::ExternalTexture&, WebCore::MediaPlayerIdentifier) final;
 #endif
     RemoteGPUIdentifier backing() const { return m_backing; }
     NODELETE RefPtr<WebKit::Mesh> createModelBacking(unsigned width, unsigned height, WebModel::ImageAsset&& diffuseTexture, WebModel::ImageAsset&& specularTexture, bool standardDynamicRange, CompletionHandler<void(Vector<MachSendRight>&&)>&&);
@@ -141,7 +141,7 @@ private:
 
     void requestAdapter(const ::WebGPU::RequestAdapterOptions&, CompletionHandler<void(RefPtr<::WebGPU::Adapter>&&)>&&) final;
 
-    RefPtr<::WebGPU::PresentationContext> createPresentationContext(const WebCore::WebGPUPresentationContextDescriptor&) final;
+    RefPtr<::WebGPU::PresentationContext> createPresentationContext(WebCore::WebGPUPresentationContextDescriptor) final;
 
     RefPtr<WebCore::WebGPUCompositorIntegration> createCompositorIntegration() final;
 
