@@ -61,7 +61,11 @@ namespace WebCore {
 // RenderLayer reach the store (RenderLayerOwnersKey), through this file, and the store is never destroyed.
 static RenderLayerOwners& layerOwners(const RenderLayerOwnersKey& key)
 {
+#if USE(SWIFT_EMBEDDED)
+    static NeverDestroyed<RenderLayerOwners> owners(makeRenderLayerOwners(key));
+#else
     static NeverDestroyed<RenderLayerOwners> owners(RenderLayerOwners::init(key));
+#endif
     return owners;
 }
 

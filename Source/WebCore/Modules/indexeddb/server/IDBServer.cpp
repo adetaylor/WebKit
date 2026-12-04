@@ -59,7 +59,11 @@ IDBServer::IDBServer(WorkQueue& queue, const String& databaseDirectoryPath, Spac
     assertIsCurrent(m_queue);
     RELEASE_ASSERT(databaseDirectoryPath.isSafeToSendToAnotherThread());
 
+#if USE(SWIFT_EMBEDDED)
+    m_server = makeUniqueWithoutFastMallocCheck<SwiftIDBServer>(makeSwiftIDBServer(m_queue.ptr(), databaseDirectoryPath, IDBSpaceRequesterHolder { WTF::move(spaceRequester) }));
+#else
     m_server = makeUniqueWithoutFastMallocCheck<SwiftIDBServer>(SwiftIDBServer::init(m_queue.ptr(), databaseDirectoryPath, IDBSpaceRequesterHolder { WTF::move(spaceRequester) }));
+#endif
 }
 
 IDBServer::~IDBServer()

@@ -253,3 +253,12 @@ final class BMPImageDecoderState {
         return result
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeBMPImageDecoderState(premultiplyAlpha: Bool) -> BMPImageDecoderState {
+    BMPImageDecoderState(premultiplyAlpha: premultiplyAlpha)
+}
+#endif

@@ -3166,3 +3166,12 @@ final class SQLiteIDBStore {
 private func sqliteIDBBindBytes(_ statement: WebCore.SQLiteStatement, _ index: Int32, _ bytes: WebCore.IDBSerializedKeyBytes) -> Int32 {
     WebCore.sqliteIDBBindBytes(statement, index, bytes)
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeSQLiteIDBStore(databaseName: consuming WTF.String, databaseDirectory: consuming WTF.String, isInMemory: Bool) -> SQLiteIDBStore {
+    SQLiteIDBStore(databaseName: databaseName, databaseDirectory: databaseDirectory, isInMemory: isInMemory)
+}
+#endif

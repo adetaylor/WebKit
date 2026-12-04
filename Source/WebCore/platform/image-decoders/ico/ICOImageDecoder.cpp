@@ -42,7 +42,11 @@ namespace WebCore {
 
 ICOImageDecoder::ICOImageDecoder(AlphaOption alphaOption, GammaAndColorProfileOption gammaAndColorProfileOption)
     : ScalableImageDecoder(alphaOption, gammaAndColorProfileOption)
+#if USE(SWIFT_EMBEDDED)
+    , m_swift(makeUniqueWithoutFastMallocCheck<ICOImageDecoderState>(makeICOImageDecoderState(m_premultiplyAlpha)))
+#else
     , m_swift(makeUniqueWithoutFastMallocCheck<ICOImageDecoderState>(ICOImageDecoderState::init(m_premultiplyAlpha)))
+#endif
 {
 }
 

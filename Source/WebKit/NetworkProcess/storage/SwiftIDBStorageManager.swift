@@ -372,3 +372,19 @@ final class IDBStorageManager {
         }
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+@used
+func makeIDBStorageManager(
+    queue: WTF.WorkQueue,
+    path: consuming WTF.String,
+    registry: IDBStorageRegistry,
+    quotaCheck: consuming WebKit.IDBQuotaCheckHolder,
+    useSQLiteMemoryBackingStore: Bool
+) -> IDBStorageManager {
+    IDBStorageManager(queue: queue, path: path, registry: registry, quotaCheck: quotaCheck, useSQLiteMemoryBackingStore: useSQLiteMemoryBackingStore)
+}
+#endif

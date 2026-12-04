@@ -36,7 +36,11 @@ namespace WebCore {
 // The latched node, the processing steps of the current gesture, the time of the latched node's last interaction
 // and the gesture state live in Swift (ScrollingTreeLatchingController.swift), under its own lock.
 ScrollingTreeLatchingController::ScrollingTreeLatchingController()
+#if USE(SWIFT_EMBEDDED)
+    : m_state(makeUniqueWithoutFastMallocCheck<ScrollingTreeWheelState>(makeScrollingTreeWheelState()))
+#else
     : m_state(makeUniqueWithoutFastMallocCheck<ScrollingTreeWheelState>(ScrollingTreeWheelState::init()))
+#endif
 {
     static_assert(sizeof(ScrollingTreeLatchingController) == sizeof(StateLayout));
     static_assert(alignof(ScrollingTreeLatchingController) == alignof(StateLayout));

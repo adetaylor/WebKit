@@ -441,3 +441,13 @@ final class IDBStorageRegistry {
         return .found(IDBTransactionRoute(handle: handle))
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+@used
+func makeIDBStorageRegistry(queue: WTF.WorkQueue) -> IDBStorageRegistry {
+    IDBStorageRegistry(queue: queue)
+}
+#endif

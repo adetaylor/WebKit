@@ -244,7 +244,11 @@ SessionStorageManager& OriginStorageManager::StorageBucket::sessionStorageManage
 IDBStorageManager& OriginStorageManager::StorageBucket::idbStorageManager(WorkQueue& queue, IDBStorageRegistry& registry, IDBQuotaCheckHolder::QuotaCheckFunction&& quotaCheckFunction, bool useSQLiteMemoryBackingStore)
 {
     if (!m_idbStorageManager)
+#if USE(SWIFT_EMBEDDED)
+        lazyInitialize(m_idbStorageManager, makeUniqueWithoutFastMallocCheck<IDBStorageManager>(makeIDBStorageManager(&queue, resolvedIDBStoragePath(), registry, IDBQuotaCheckHolder { WTF::move(quotaCheckFunction) }, useSQLiteMemoryBackingStore)));
+#else
         lazyInitialize(m_idbStorageManager, makeUniqueWithoutFastMallocCheck<IDBStorageManager>(IDBStorageManager::init(&queue, resolvedIDBStoragePath(), registry, IDBQuotaCheckHolder { WTF::move(quotaCheckFunction) }, useSQLiteMemoryBackingStore)));
+#endif
     return *m_idbStorageManager;
 }
 

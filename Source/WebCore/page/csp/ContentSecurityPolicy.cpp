@@ -167,7 +167,11 @@ ContentSecurityPolicy::ContentSecurityPolicy(URL&& protectedURL, ContentSecurity
     : m_client { client }
     , m_reportingClient { reportingClient }
     , m_protectedURL { WTF::move(protectedURL) }
+#if USE(SWIFT_EMBEDDED)
+    , m_swiftDirectives { makeUnique<SwiftDirectives>(makeContentSecurityPolicyDirectiveListVector()) }
+#else
     , m_swiftDirectives { makeUnique<SwiftDirectives>(ContentSecurityPolicyDirectiveListVector::init()) }
+#endif
 {
     updateSourceSelf(SecurityOrigin::create(m_protectedURL).get());
 }
@@ -181,7 +185,11 @@ ContentSecurityPolicy::ContentSecurityPolicy(URL&& protectedURL, ScriptExecution
     : m_scriptExecutionContext(scriptExecutionContext)
     , m_reportingClient { scriptExecutionContext.reportingClient() }
     , m_protectedURL { WTF::move(protectedURL) }
+#if USE(SWIFT_EMBEDDED)
+    , m_swiftDirectives { makeUnique<SwiftDirectives>(makeContentSecurityPolicyDirectiveListVector()) }
+#else
     , m_swiftDirectives { makeUnique<SwiftDirectives>(ContentSecurityPolicyDirectiveListVector::init()) }
+#endif
 {
     ASSERT(scriptExecutionContext.securityOrigin());
     Ref securityOrigin = *scriptExecutionContext.securityOrigin();

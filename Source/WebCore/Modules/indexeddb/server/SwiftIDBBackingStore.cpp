@@ -49,7 +49,11 @@ struct SwiftIDBStoreHolder {
     WTF_MAKE_STRUCT_TZONE_ALLOCATED(SwiftIDBStoreHolder);
 
     explicit SwiftIDBStoreHolder(const String& databaseName)
+#if USE(SWIFT_EMBEDDED)
+        : store(makeSwiftIDBStore(databaseName))
+#else
         : store(SwiftIDBStore::init(databaseName))
+#endif
     {
     }
 
@@ -322,7 +326,11 @@ struct SwiftSQLiteIDBStoreHolder {
     WTF_MAKE_STRUCT_TZONE_ALLOCATED(SwiftSQLiteIDBStoreHolder);
 
     SwiftSQLiteIDBStoreHolder(const String& databaseName, const String& databaseDirectory, bool isInMemory)
+#if USE(SWIFT_EMBEDDED)
+        : store(makeSQLiteIDBStore(databaseName, databaseDirectory, isInMemory))
+#else
         : store(SQLiteIDBStore::init(databaseName, databaseDirectory, isInMemory))
+#endif
     {
     }
 

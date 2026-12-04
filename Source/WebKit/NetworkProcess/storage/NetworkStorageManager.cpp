@@ -243,7 +243,11 @@ NetworkStorageManager::NetworkStorageManager(NetworkProcess& process, PAL::Sessi
         protectedThis->setStorageSiteValidationEnabledInternal(storageSiteValidationEnabled);
         protectedThis->m_fileSystemStorageHandleRegistry = FileSystemStorageHandleRegistry::create();
         lazyInitialize(protectedThis->m_storageAreaRegistry, makeUnique<StorageAreaRegistry>());
+#if USE(SWIFT_EMBEDDED)
+        lazyInitialize(protectedThis->m_idbStorageRegistry, makeUniqueWithoutFastMallocCheck<IDBStorageRegistry>(makeIDBStorageRegistry(&protectedThis->workQueue())));
+#else
         lazyInitialize(protectedThis->m_idbStorageRegistry, makeUniqueWithoutFastMallocCheck<IDBStorageRegistry>(IDBStorageRegistry::init(&protectedThis->workQueue())));
+#endif
         lazyInitialize(protectedThis->m_cacheStorageRegistry, CacheStorageRegistry::create());
         protectedThis->m_unifiedOriginStorageLevel = level;
         protectedThis->m_path = path;

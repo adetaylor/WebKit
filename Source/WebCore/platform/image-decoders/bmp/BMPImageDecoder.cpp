@@ -38,7 +38,11 @@ namespace WebCore {
 
 BMPImageDecoder::BMPImageDecoder(AlphaOption alphaOption, GammaAndColorProfileOption gammaAndColorProfileOption)
     : ScalableImageDecoder(alphaOption, gammaAndColorProfileOption)
+#if USE(SWIFT_EMBEDDED)
+    , m_swift(makeUniqueWithoutFastMallocCheck<BMPImageDecoderState>(makeBMPImageDecoderState(m_premultiplyAlpha)))
+#else
     , m_swift(makeUniqueWithoutFastMallocCheck<BMPImageDecoderState>(BMPImageDecoderState::init(m_premultiplyAlpha)))
+#endif
 {
 }
 

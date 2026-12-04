@@ -70,7 +70,11 @@ static void logBitstreamParserEvent(H264BitstreamParserLogEvent event)
 struct H264BitstreamParser::Impl {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(Impl);
 public:
+#if USE(SWIFT_EMBEDDED)
+    H264BitstreamParserState state { makeH264BitstreamParserState() };
+#else
     H264BitstreamParserState state { H264BitstreamParserState::init() };
+#endif
 };
 
 H264BitstreamParser::H264BitstreamParser()

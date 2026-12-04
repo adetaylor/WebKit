@@ -34,7 +34,11 @@ namespace WebCore {
 struct ScrollPhysicsControllerHolder {
     WTF_MAKE_STRUCT_TZONE_ALLOCATED(ScrollPhysicsControllerHolder);
 
+#if USE(SWIFT_EMBEDDED)
+    ScrollPhysicsController controller { makeScrollPhysicsController() };
+#else
     ScrollPhysicsController controller { ScrollPhysicsController::init() };
+#endif
 };
 
 } // namespace WebCore
