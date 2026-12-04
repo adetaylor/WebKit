@@ -458,10 +458,19 @@ extension WebCore.SWServer {
 
         m_isInspectable = inspectable
 
+        // Swift 6.5 imports the Vector<Ref<SWServerToContextConnection>> that contextConnectionValues() returns as an
+        // unsafe type, so using it needs `unsafe`; earlier compilers import it as safe.
+        #if compiler(>=6.5)
+        let connections = unsafe contextConnectionValues()
+        for index in unsafe 0..<connections.size() {
+            unsafe connections[index].get().setInspectable(inspectable)
+        }
+        #else
         let connections = contextConnectionValues()
         for index in 0..<connections.size() {
             connections[index].get().setInspectable(inspectable)
         }
+        #endif
     }
 
     @cxx
