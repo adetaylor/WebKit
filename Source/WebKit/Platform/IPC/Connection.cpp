@@ -90,7 +90,7 @@ static thread_local Function<void()>* clientRunLoopTaskToDispatch;
 
 // The async reply handlers that ConnectionState.swift reaches with its incoming messages lock held: each points to its
 // C++ caller's local for the Swift call, and a handler runs only from that local, after the call.
-using AsyncReplyHandlerWithDispatcherSlot = CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)>;
+using AsyncReplyHandlerWithDispatcherSlot = CompletionHandler<void(Connection*, RefPtr<Decoder>&&)>;
 using TakenAsyncReplyHandlers = HashMap<AsyncReplyID, ConnectionAsyncReplyHandlerEntry>;
 using TakenAsyncReplyHandlersWithDispatcher = HashMap<AsyncReplyID, AsyncReplyHandlerWithDispatcherSlot>;
 static thread_local AsyncReplyHandlerWithDispatcherSlot* asyncReplyHandlerWithDispatcherSlot;
@@ -208,11 +208,11 @@ void Connection::enqueueToMatchedReceiveQueueLocked(MessageReceiveQueue& receive
     receiveQueue.enqueueMessage(*this, takeNonNull(message));
 }
 
-UniqueRef<Decoder> Connection::takeNonNull(ReceivedDecoder& message)
+Ref<Decoder> Connection::takeNonNull(ReceivedDecoder& message)
 {
-    std::unique_ptr decoder = message.release();
+    RefPtr decoder = message.release();
     RELEASE_ASSERT(decoder);
-    return makeUniqueRefFromNonNullUniquePtr(WTF::move(decoder));
+    return decoder.releaseNonNull();
 }
 
 void Connection::addWorkQueueMessageReceiver(ReceiverName receiverName, WorkQueue& workQueue, WorkQueueMessageReceiverBase& receiver, uint64_t destinationID)
@@ -256,7 +256,7 @@ void Connection::removeScriptExecutionContextMessageReceiver(ReceiverName receiv
 }
 
 template<typename MessageReceiverType>
-void Connection::dispatchMessageReceiverMessage(MessageReceiverType& messageReceiver, UniqueRef<Decoder>&& decoder)
+void Connection::dispatchMessageReceiverMessage(MessageReceiverType& messageReceiver, Ref<Decoder>&& decoder)
 {
     bool didReceiveInvalidMessage = false;
     {
@@ -295,9 +295,9 @@ void Connection::dispatchMessageReceiverMessage(MessageReceiverType& messageRece
         dispatchDidReceiveInvalidMessage(decoder->messageName(), decoder->indicesOfObjectsFailingDecoding());
 }
 
-template void Connection::dispatchMessageReceiverMessage<MessageReceiver>(MessageReceiver&, UniqueRef<Decoder>&&);
-template void Connection::dispatchMessageReceiverMessage<WorkQueueMessageReceiverBase>(WorkQueueMessageReceiverBase&, UniqueRef<Decoder>&&);
-template void Connection::dispatchMessageReceiverMessage<ThreadSafeMessageReceiver>(ThreadSafeMessageReceiver&, UniqueRef<Decoder>&&);
+template void Connection::dispatchMessageReceiverMessage<MessageReceiver>(MessageReceiver&, Ref<Decoder>&&);
+template void Connection::dispatchMessageReceiverMessage<WorkQueueMessageReceiverBase>(WorkQueueMessageReceiverBase&, Ref<Decoder>&&);
+template void Connection::dispatchMessageReceiverMessage<ThreadSafeMessageReceiver>(ThreadSafeMessageReceiver&, Ref<Decoder>&&);
 
 void Connection::setDidCloseOnConnectionWorkQueueCallback(DidCloseOnConnectionWorkQueueCallback callback)
 {
@@ -895,10 +895,10 @@ void Connection::addMessageObserver(const MessageObserver& observer)
     m_messageObservers.append(observer);
 }
 
-void Connection::dispatchIncomingMessageForTesting(UniqueRef<Decoder>&& decoder)
+void Connection::dispatchIncomingMessageForTesting(Ref<Decoder>&& decoder)
 {
     m_connectionQueue->dispatch([protectedThis = Ref { *this }, decoder = WTF::move(decoder)]() mutable {
-        protectedThis->processIncomingMessage(ReceivedDecoder { decoder.moveToUniquePtr() });
+        protectedThis->processIncomingMessage(ReceivedDecoder { WTF::move(decoder) });
     });
 }
 #endif
@@ -1065,7 +1065,7 @@ void Connection::dispatchSyncMessage(Decoder& decoder)
     UniqueRef replyEncoder = makeUniqueRef<Encoder>(MessageName::SyncMessageReply, decoder.syncRequestID().toUInt64());
     if (decoder.messageName() == MessageName::WrappedAsyncMessageForTesting) {
         if (m_fullySynchronousModeIsAllowedForTesting) {
-            std::unique_ptr<Decoder> unwrappedDecoder = Decoder::unwrapForTesting(decoder);
+            RefPtr unwrappedDecoder = Decoder::unwrapForTesting(decoder);
             RELEASE_ASSERT(unwrappedDecoder);
             processIncomingMessage(ReceivedDecoder { WTF::move(unwrappedDecoder) });
             connectionState(m_swiftState).dispatchSyncStateMessagesWhileWaiting();
@@ -1231,7 +1231,7 @@ void Connection::dispatchMessage(Decoder& decoder)
 void Connection::dispatchReceivedMessage(ReceivedDecoder& receivedMessage)
 {
     assertIsOnDispatcher();
-    UniqueRef message = takeNonNull(receivedMessage);
+    Ref message = takeNonNull(receivedMessage);
 
     if (message->shouldUseFullySynchronousModeForTesting()) {
         if (!m_fullySynchronousModeIsAllowedForTesting) {
@@ -1447,7 +1447,7 @@ bool Connection::hasAsyncReplyHandlerWithDispatcher(AsyncReplyID replyID)
     return connectionState(m_swiftState).hasAsyncReplyHandlerWithDispatcher(replyID.toUInt64());
 }
 
-CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)> Connection::takeAsyncReplyHandlerWithDispatcher(AsyncReplyID replyID)
+CompletionHandler<void(Connection*, RefPtr<Decoder>&&)> Connection::takeAsyncReplyHandlerWithDispatcher(AsyncReplyID replyID)
 {
     AsyncReplyHandlerWithDispatcherSlot handler;
     {

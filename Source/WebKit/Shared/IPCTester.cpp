@@ -102,7 +102,7 @@ static int sendTestMessage(std::span<const uint8_t> buffer, void* context)
     BinarySemaphore semaphore;
     auto decoder = IPC::Decoder::create(buffer, [&semaphore] (std::span<const uint8_t>) { semaphore.signal(); }, { }); // NOLINT
     if (decoder) {
-        testedConnection->dispatchIncomingMessageForTesting(makeUniqueRefFromNonNullUniquePtr(WTF::move(decoder)));
+        testedConnection->dispatchIncomingMessageForTesting(decoder.releaseNonNull());
         semaphore.wait();
     }
     return 0;
@@ -1066,7 +1066,7 @@ void IPCTester::benchmarkWorkQueueDispatch(uint32_t kind, bool swift, uint32_t m
     }
 
     constexpr uint32_t warmUpCount = 1000;
-    Vector<UniqueRef<IPC::Decoder>> decoders;
+    Vector<Ref<IPC::Decoder>> decoders;
     decoders.reserveInitialCapacity(warmUpCount + messageCount);
     for (uint32_t index = 0; index < warmUpCount + messageCount; ++index) {
         auto decoder = IPC::Decoder::create(encoder->span(), [](auto) { }, { });
@@ -1074,7 +1074,7 @@ void IPCTester::benchmarkWorkQueueDispatch(uint32_t kind, bool swift, uint32_t m
             completionHandler(0);
             return;
         }
-        decoders.append(makeUniqueRefFromNonNullUniquePtr(WTF::move(decoder)));
+        decoders.append(decoder.releaseNonNull());
     }
 
     uint64_t nanoseconds = 0;

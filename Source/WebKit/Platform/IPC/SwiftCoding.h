@@ -349,7 +349,6 @@ public:
 
 private:
     friend class NonEscapableBorrowLender<SwiftDecoder>;
-    friend class NonEscapableBorrowOwningLender<SwiftDecoder>;
     template<typename> friend class CxxDecodedArgument;
 #if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
     friend CGPathRef _Nullable decodeCGRendererPath(SwiftDecoder&, CGRendererPathFacts&, bool computesFastBoundingRect, CGContextRef _Nullable clipContext, bool& addedToClipContextPath);
@@ -498,22 +497,6 @@ private:
 
     std::optional<T> m_value;
 } SWIFT_SHARED_REFERENCE(.swiftRef, .swiftDeref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
-
-// A Decoder that generated Swift decodes from outside the dispatch of a message, such as a value or a reply that
-// C++ encodes as IPC would, for Swift to decode with its messages' coders. It owns the Decoder and lends it as
-// swiftDecoder(), on the thread that made it and until it is destroyed.
-class SwiftOwnedDecoder {
-public:
-    explicit SwiftOwnedDecoder(std::unique_ptr<Decoder>&& decoder)
-        : m_lender(WTF::move(decoder))
-    {
-    }
-
-    SwiftDecoder swiftDecoder() const LIFETIME_BOUND { return m_lender.view(); }
-
-private:
-    NonEscapableBorrowOwningLender<SwiftDecoder> m_lender;
-};
 
 // Takes the String of a C++-decoded argument into `string`, for Swift, which can't call the class template's members. False
 // if it was taken.

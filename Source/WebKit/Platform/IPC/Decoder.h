@@ -38,9 +38,11 @@
 #include <wtf/HashSet.h>
 #include <wtf/Markable.h>
 #include <wtf/OptionSet.h>
+#include <wtf/RefPtr.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/Vector.h>
 #include <wtf/text/ASCIILiteral.h>
 
@@ -81,13 +83,13 @@ template<typename T, typename = IsObjCObject<T>> Class getClass()
 }
 #endif
 
-class Decoder : public CanBorrow {
+class Decoder : public ThreadSafeRefCounted<Decoder>, public CanBorrow {
     WTF_MAKE_TZONE_ALLOCATED(Decoder);
 public:
-    static std::unique_ptr<Decoder> create(std::span<const uint8_t> buffer, Vector<Attachment>&&);
+    static RefPtr<Decoder> create(std::span<const uint8_t> buffer, Vector<Attachment>&&);
     using BufferDeallocator = Function<void(std::span<const uint8_t>)>;
-    static std::unique_ptr<Decoder> create(std::span<const uint8_t> buffer, BufferDeallocator&&, Vector<Attachment>&&);
-    Decoder(std::span<const uint8_t> stream, uint64_t destinationID);
+    static RefPtr<Decoder> create(std::span<const uint8_t> buffer, BufferDeallocator&&, Vector<Attachment>&&);
+    static Ref<Decoder> createForStream(std::span<const uint8_t> stream, uint64_t destinationID);
 
     ~Decoder();
 
@@ -133,7 +135,7 @@ public:
     ASCIILiteral takeErrorString() { return std::exchange(m_errorString, ASCIILiteral { nullptr }); }
 #endif
 
-    static std::unique_ptr<Decoder> unwrapForTesting(Decoder&);
+    static RefPtr<Decoder> unwrapForTesting(Decoder&);
 
     std::span<const uint8_t> span() const { return m_buffer; }
     size_t currentBufferOffset() const { return std::distance(m_buffer.begin(), m_bufferPosition); }
@@ -181,6 +183,7 @@ public:
 
 private:
     Decoder(std::span<const uint8_t> buffer, BufferDeallocator&&, Vector<Attachment>&&);
+    Decoder(std::span<const uint8_t> stream, uint64_t destinationID);
 
     std::span<const uint8_t> m_buffer;
     std::span<const uint8_t>::iterator m_bufferPosition;

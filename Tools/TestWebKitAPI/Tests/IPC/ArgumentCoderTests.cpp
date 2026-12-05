@@ -81,7 +81,7 @@ public:
     size_t headerSize() const { return 16; }
     size_t encoderSize() const { return m_encoder->span().size(); }
 
-    std::unique_ptr<IPC::Decoder> createDecoder() const
+    RefPtr<IPC::Decoder> createDecoder() const
     {
         return IPC::Decoder::create(m_encoder->span(), { });
     }
@@ -103,10 +103,9 @@ public:
     size_t headerSize() const { return 2; }
     size_t encoderSize() const { return m_impl->encoder.size(); }
 
-    std::unique_ptr<IPC::Decoder> createDecoder() const
+    RefPtr<IPC::Decoder> createDecoder() const
     {
-        auto decoder = makeUnique<IPC::Decoder>(m_impl->buffer.span(), 0);
-        return decoder;
+        return IPC::Decoder::createForStream(m_impl->buffer.span(), 0);
     }
 
 private:
@@ -1103,7 +1102,7 @@ private:
     size_t m_size { 0 };
 };
 
-std::unique_ptr<IPC::Decoder> createDecoderOverBuffer(std::span<const uint8_t> buffer)
+RefPtr<IPC::Decoder> createDecoderOverBuffer(std::span<const uint8_t> buffer)
 {
     return IPC::Decoder::create(buffer, [](auto) { }, { });
 }
@@ -1180,10 +1179,10 @@ TEST(IPCStreamDecoder, MaximumDestinationIDIsInvalid)
     IPC::StreamConnectionEncoder encoder { IPC::MessageName::IPCTester_EmptyMessage, buffer.mutableSpan() };
     for (uint64_t destinationID : { uint64_t { 0 }, uint64_t { 1 }, std::numeric_limits<uint64_t>::max() - 1, std::numeric_limits<uint64_t>::max() }) {
         SCOPED_TRACE(destinationID);
-        IPC::Decoder decoder { buffer.span().first(encoder.size()), destinationID };
-        EXPECT_EQ(decoder.isValid(), destinationID != std::numeric_limits<uint64_t>::max());
-        if (decoder.isValid())
-            EXPECT_EQ(decoder.destinationID(), destinationID);
+        Ref decoder = IPC::Decoder::createForStream(buffer.span().first(encoder.size()), destinationID);
+        EXPECT_EQ(decoder->isValid(), destinationID != std::numeric_limits<uint64_t>::max());
+        if (decoder->isValid())
+            EXPECT_EQ(decoder->destinationID(), destinationID);
     }
 }
 
@@ -1194,8 +1193,8 @@ TEST(IPCStreamDecoder, TruncatedHeaderIsInvalid)
     ASSERT_EQ(encoder.size(), 2u);
     for (size_t size = 0; size <= encoder.size(); ++size) {
         SCOPED_TRACE(size);
-        IPC::Decoder decoder { buffer.span().first(size), 1 };
-        EXPECT_EQ(decoder.isValid(), size == encoder.size());
+        Ref decoder = IPC::Decoder::createForStream(buffer.span().first(size), 1);
+        EXPECT_EQ(decoder->isValid(), size == encoder.size());
     }
 }
 

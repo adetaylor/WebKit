@@ -148,7 +148,7 @@ private:
     StreamServerConnection(Ref<Connection>, StreamServerConnectionBuffer&&, Signal&& clientWaitSignal);
 
     // MessageReceiveQueue
-    void enqueueMessage(Connection&, UniqueRef<Decoder>&&) final;
+    void enqueueMessage(Connection&, Ref<Decoder>&&) final;
 
     // Connection::Client
     void didReceiveMessage(Connection&, Decoder&) final;
@@ -175,7 +175,7 @@ private:
     StreamServerConnectionBuffer m_buffer;
 
     Lock m_outOfStreamMessagesLock;
-    Deque<UniqueRef<Decoder>> m_outOfStreamMessages WTF_GUARDED_BY_LOCK(m_outOfStreamMessagesLock);
+    Deque<Ref<Decoder>> m_outOfStreamMessages WTF_GUARDED_BY_LOCK(m_outOfStreamMessagesLock);
 
     std::unique_ptr<IPC::Encoder> m_syncReplyToDispatch;
     Lock m_receiversLock;

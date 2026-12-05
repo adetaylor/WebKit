@@ -26,7 +26,6 @@
 #pragma once
 
 #include "Decoder.h"
-#include <memory>
 #include <wtf/Assertions.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/SwiftBridging.h>
@@ -34,11 +33,10 @@
 namespace IPC {
 
 // Owns a received Decoder. Move-only; SWIFT_SELF_CONTAINED lets Swift hold it without a lifetime annotation.
-// FIXME: (rdar://192678485) Hold the decoder's std::unique_ptr in Swift once Swift imports a uniquely owned C++ object.
 class SWIFT_SELF_CONTAINED ReceivedDecoder {
 public:
     ReceivedDecoder() = default;
-    explicit ReceivedDecoder(std::unique_ptr<Decoder>&& decoder)
+    explicit ReceivedDecoder(RefPtr<Decoder>&& decoder)
         : m_decoder(WTF::move(decoder))
     {
     }
@@ -70,14 +68,14 @@ public:
         RELEASE_ASSERT(m_decoder);
         return m_decoder->isAllowedWhenWaitingForSyncReply();
     }
-    SWIFT_UNSAFE std::unique_ptr<Decoder> release() { return WTF::move(m_decoder); }
+    SWIFT_UNSAFE RefPtr<Decoder> release() { return WTF::move(m_decoder); }
 
     explicit operator bool() const { return !!m_decoder; }
     Decoder* operator->() { return &get(); }
     Decoder& operator*() { return get(); }
 
 private:
-    std::unique_ptr<Decoder> m_decoder;
+    RefPtr<Decoder> m_decoder;
 };
 
 } // namespace IPC

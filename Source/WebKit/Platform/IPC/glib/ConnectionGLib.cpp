@@ -127,7 +127,7 @@ void Connection::platformInvalidate()
     m_isConnected = false;
 }
 
-std::unique_ptr<Decoder> Connection::createMessageDecoder()
+RefPtr<Decoder> Connection::createMessageDecoder()
 {
     if (m_readBuffer.size() < sizeof(MessageInfo)) {
         RELEASE_LOG_FAULT(IPC, "createMessageDecoder: read buffer size is smaller than MessageInfo");
