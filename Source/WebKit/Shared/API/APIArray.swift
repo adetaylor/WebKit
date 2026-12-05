@@ -24,15 +24,16 @@
 import WebKit_Internal
 
 extension API.Array {
-    /// Create an API.Array from a Swift array.
+    /// Create an API.Array whose elements `body` appends, reserving `capacity`.
     // Can't be a designated initializer because we can't see private fields.
-    static func create(list: [API.Object]) -> API.RefAPIArray {
-        var vec = API.VectorRefPtrAPIObject()
-        vec.reserveCapacity(list.count)
-        for item in list {
-            vec.append(consuming: API.RefPtrAPIObject(item))
+    static func create(capacity: Int, populating body: (inout API.VectorRefPtrAPIObject) -> Void) -> API.RefAPIArray {
+        guard capacity > 0 else {
+            return API.Array.create()
         }
-        return API.Array.create(consuming: vec)
+
+        var elements = API.VectorRefPtrAPIObject()
+        elements.reserveCapacity(capacity)
+        body(&elements)
+        return elements.isEmpty() ? API.Array.create() : API.Array.create(consuming: consume elements)
     }
 }
-

@@ -35,7 +35,6 @@
 #include <cstdint>
 #include <wtf/Function.h>
 #include <wtf/Markable.h>
-#include <wtf/RefCountable.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
@@ -66,7 +65,7 @@ inline WebKit::WebFrameProxy* webFrameForFrameID(WebCore::FrameIdentifier frameI
     return WebKit::WebFrameProxy::webFrame(frameID);
 }
 
-using WebBackForwardListItemFilter = WTF::RefCountable<WTF::Function<bool (WebKit::WebBackForwardListItem&)>>;
+using WebBackForwardListItemFilter = WTF::Function<bool(WebKit::WebBackForwardListItem&)>;
 
 // Workaround for rdar://168057355
 inline WebKit::FrameState* getFrameState(WebKit::WebBackForwardListFrameItem& item)
@@ -84,9 +83,7 @@ void setFrameStateBackForwardItemIdentifier(WebKit::FrameState&, const WebCore::
 
 // Workarounds for rdar://171011011
 void appendToBackForwardStateItems(Vector<WebKit::BackForwardListItemState>& items, const WebKit::WebBackForwardListItem& entry);
-Ref<WebKit::WebBackForwardListItem> createItemFromState(const WebKit::BackForwardListItemState&, WebKit::WebPageProxyIdentifier pageIdentifier);
-Vector<Ref<WebKit::WebBackForwardListItem>> createItemsFromState(const WebKit::BackForwardListState&, WebKit::WebPageProxyIdentifier pageIdentifier);
-WebKit::WebBackForwardListItem* itemAtIndexInBackForwardListItemVector(const Vector<Ref<WebKit::WebBackForwardListItem>>& items, size_t index);
+Ref<WebKit::WebBackForwardListItem> createItemFromStateAtIndex(const WebKit::BackForwardListState&, size_t index, WebKit::WebPageProxyIdentifier pageIdentifier);
 size_t frameStateChildCount(const WebKit::FrameState&);
 WebKit::FrameState* frameStateChildAtIndex(const WebKit::FrameState&, size_t index);
 

@@ -30,28 +30,6 @@ import wtf
 // RefPtr.get() and friends frequently; this is functionally similar to force
 // unwrapping so that's been retained.
 
-// rdar://164119356 may allow us to automate some of these conformances
-// using SWIFT_CONFORMS_TO_PROTOCOL
-extension WebKit.RefFrameState: CxxRef {
-    typealias Pointee = WebKit.FrameState
-}
-
-extension WebKit.RefWebBackForwardListItem: CxxRef {
-    typealias Pointee = WebKit.WebBackForwardListItem
-}
-
-extension WebKit.VectorRefFrameState: CxxRefVector {
-    typealias Element = WebKit.RefFrameState
-}
-
-extension WebKit.BackForwardListItemVector: CxxRefVector {
-    typealias Element = WebKit.RefWebBackForwardListItem
-}
-
-extension WebKit.VectorBackForwardListItemState: CxxVector {
-    typealias Element = WebKit.BackForwardListItemState
-}
-
 extension WebKit.WebBackForwardListItem {
     #if hasAttribute(diagnose)
     @diagnose(DeprecatedDeclaration, as: ignored, reason: "Uses __urlUnsafe() until Swift 6.5 is required")
@@ -214,7 +192,7 @@ final class WebBackForwardList {
             return
         }
 
-        var removedItems: [WebKit.WebBackForwardListItem] = []
+        var removedItems = WebKit.BackForwardListItemVector()
 
         if let initialCurrentIndex = currentIndex {
             page.recordAutomaticNavigationSnapshot()
@@ -226,7 +204,7 @@ final class WebBackForwardList {
             while entries.count > targetSize {
                 // swift-format-ignore: NeverForceUnwrap
                 didRemoveItem(item: entries.last!)
-                removedItems.append(entries.removeLast())
+                removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries.removeLast()))
             }
 
             // Toss the first item if the list is getting too big, as long as we're not using it
@@ -235,7 +213,7 @@ final class WebBackForwardList {
             if entries.count >= WebBackForwardList.defaultCapacity && currentIndex! > 0 {
                 // swift-format-ignore: NeverForceUnwrap
                 didRemoveItem(item: entries.first!)
-                removedItems.append(entries.removeFirst())
+                removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries.removeFirst()))
 
                 if entries.isEmpty {
                     currentIndex = nil
@@ -252,8 +230,8 @@ final class WebBackForwardList {
             // But just in case it does happen in practice we'll get back in to a consistent state now before adding the new item.
             for item in entries {
                 didRemoveItem(item: item)
+                removedItems.append(consuming: WebKit.RefWebBackForwardListItem(item))
             }
-            removedItems.append(contentsOf: entries)
             entries.removeAll()
         }
 
@@ -275,7 +253,7 @@ final class WebBackForwardList {
             // m_current should never be pointing past the end of the entries Vector.
             // If it is, something has gone wrong and we should not try to swap in the new item.
             assert(unwrappedCurrentIndex < entries.count)
-            removedItems.append(entries[unwrappedCurrentIndex])
+            removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[unwrappedCurrentIndex]))
             entries[unwrappedCurrentIndex] = newItem
         } else {
             // m_current should never be pointing more than 1 past the end of the entries Vector.
@@ -288,9 +266,9 @@ final class WebBackForwardList {
 
         WebKit.LogChannel.BackForward().debugLog
             .log(
-                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) added an item. Current size \(self.entries.count), current index \(unwrappedCurrentIndex), threw away \(removedItems.count) items"
+                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) added an item. Current size \(self.entries.count), current index \(unwrappedCurrentIndex), threw away \(removedItems.size()) items"
             )
-        page.didChangeBackForwardList(newItem, consuming: WebKit.BackForwardListItemVector(array: removedItems))
+        page.didChangeBackForwardList(newItem, consuming: consume removedItems)
     }
 
     @used
@@ -338,9 +316,9 @@ final class WebBackForwardList {
         }
 
         // If the client said to remove the current item, remove it and then update the target index.
-        var removedItems: [WebKit.WebBackForwardListItem] = []
+        var removedItems = WebKit.BackForwardListItemVector()
         if !shouldKeepCurrentItem {
-            removedItems.append(entries.remove(at: priorCurrentIndex))
+            removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries.remove(at: priorCurrentIndex)))
             // swift-format-ignore: NeverForceUnwrap
             targetIndex = entries.firstIndex(where: { $0 === item })!
         }
@@ -351,7 +329,7 @@ final class WebBackForwardList {
             .log(
                 "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) going to item \(item.identifier().toString().description, privacy: .public), is now at index \(targetIndex)"
             )
-        page.didChangeBackForwardList(Optional.none, consuming: WebKit.BackForwardListItemVector(array: removedItems))
+        page.didChangeBackForwardList(Optional.none, consuming: consume removedItems)
     }
 
     @used
@@ -553,139 +531,112 @@ final class WebBackForwardList {
         return entries.count - (currentIndex + 1)
     }
 
+    private func rawEntryCount(direction: Direction) -> Int {
+        switch direction {
+        case .backward: rawBackListEntryCount()
+        case .forward: rawForwardListEntryCount()
+        }
+    }
+
     @used
     func backListCountForAPI() -> Int {
-        backListWithLimitInternal(limit: UInt(rawBackListEntryCount()), makeAPIArray: false).count
+        listCountForAPI(direction: .backward)
     }
 
     @used
     func forwardListCountForAPI() -> Int {
-        forwardListWithLimitInternal(limit: UInt(rawForwardListEntryCount()), makeAPIArray: false).count
+        listCountForAPI(direction: .forward)
+    }
+
+    private func listCountForAPI(direction: Direction) -> Int {
+        let rawCount = rawEntryCount(direction: direction)
+        guard WebBackForwardList.shouldSkipItemsWithoutUserGestureForWebKitAPI, rawCount > 0, let currentIndex else {
+            return rawCount
+        }
+
+        var count = 0
+        forEachEntrySkippingItemsWithoutUserGesture(direction: direction, startingIndex: currentIndex, limit: rawCount) { _ in
+            count += 1
+        }
+        return count
     }
 
     private func rawCounts() -> WebKit.WebBackForwardListCounts {
         WebKit.WebBackForwardListCounts(backCount: UInt32(rawBackListEntryCount()), forwardCount: UInt32(rawForwardListEntryCount()))
     }
 
-    private static func makeListPairResult(
-        items: [WebKit.WebBackForwardListItem],
-        makeAPIArray: Bool
-    ) -> (count: Int, array: API.RefAPIArray?) {
-        let count = items.count
-        guard makeAPIArray else {
-            return (count: count, array: nil)
-        }
-        let array = count > 0 ? API.Array.create(list: items.map { WebKit.toAPIObject($0) }) : API.Array.create()
-        return (count: count, array: array)
+    @used
+    func backListAsAPIArray() -> API.RefAPIArray {
+        listAsAPIArray(direction: .backward, limit: UInt.max)
+    }
+
+    @used
+    func forwardListAsAPIArray() -> API.RefAPIArray {
+        listAsAPIArray(direction: .forward, limit: UInt.max)
     }
 
     @used
     func backListAsAPIArrayWithLimit(limit: UInt) -> API.RefAPIArray {
-        // swift-format-ignore: NeverForceUnwrap
-        backListWithLimitInternal(limit: limit, makeAPIArray: true).array!
+        listAsAPIArray(direction: .backward, limit: limit)
     }
 
     @used
     func forwardListAsAPIArrayWithLimit(limit: UInt) -> API.RefAPIArray {
-        // swift-format-ignore: NeverForceUnwrap
-        forwardListWithLimitInternal(limit: limit, makeAPIArray: true).array!
+        listAsAPIArray(direction: .forward, limit: limit)
     }
 
-    private func backListWithLimitInternal(limit: UInt, makeAPIArray: Bool) -> (count: Int, array: API.RefAPIArray?) {
-        assertValidIndex()
-
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
-        }
-        #else
-        guard page.__convertToBool() else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
-        }
-        #endif
-
-        guard let unwrappedCurrentIndex = currentIndex else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
-        }
-
-        let backListSize = rawBackListEntryCount()
-        var size = min(backListSize, Int(limit))
-        guard size > 0 else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
-        }
-        assert(backListSize >= size)
-
-        guard !WebBackForwardList.shouldSkipItemsWithoutUserGestureForWebKitAPI else {
-            var items: [WebKit.WebBackForwardListItem] = []
-            var nextStartingIndex = unwrappedCurrentIndex
-            while size > 0 {
-                let result = itemStartingAtIndexSkippingItemsAddedByJSWithoutUserGesture(
-                    direction: .backward,
-                    startingIndex: nextStartingIndex
-                )
-                if let item = result.item {
-                    items.append(item)
-                }
-                size -= 1
-                if result.item == nil || size == 0 || result.index == 0 {
-                    break
-                }
-                nextStartingIndex = result.index
-            }
-            items.reverse()
-            return WebBackForwardList.makeListPairResult(items: items, makeAPIArray: makeAPIArray)
-        }
-
-        let startIndex = backListSize - size
-        let backItems = Array(entries[startIndex..<startIndex + size])
-        return WebBackForwardList.makeListPairResult(items: backItems, makeAPIArray: makeAPIArray)
-    }
-
-    private func forwardListWithLimitInternal(limit: UInt, makeAPIArray: Bool) -> (count: Int, array: API.RefAPIArray?) {
-        assertValidIndex()
-
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
-        }
-        #else
-        guard page.__convertToBool() else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
-        }
-        #endif
-
-        guard let unwrappedCurrentIndex = currentIndex else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
-        }
-
-        var size = min(rawForwardListEntryCount(), Int(limit))
-        guard size > 0 else {
-            return WebBackForwardList.makeListPairResult(items: [], makeAPIArray: makeAPIArray)
+    private func listAsAPIArray(direction: Direction, limit: UInt) -> API.RefAPIArray {
+        let size = Int(min(UInt(rawEntryCount(direction: direction)), limit))
+        guard size > 0, let currentIndex else {
+            return API.Array.create()
         }
 
         guard !WebBackForwardList.shouldSkipItemsWithoutUserGestureForWebKitAPI else {
-            var items: [WebKit.WebBackForwardListItem] = []
-            var nextStartingIndex = unwrappedCurrentIndex
-            while size > 0 {
-                let result = itemStartingAtIndexSkippingItemsAddedByJSWithoutUserGesture(
-                    direction: .forward,
-                    startingIndex: nextStartingIndex
-                )
-                if let item = result.item {
-                    items.append(item)
+            return API.Array.create(capacity: size) { elements in
+                forEachEntrySkippingItemsWithoutUserGesture(direction: direction, startingIndex: currentIndex, limit: size) { item in
+                    elements.append(consuming: API.RefPtrAPIObject(item))
                 }
-                size -= 1
-                if result.item == nil || size == 0 || result.index == 0 {
-                    break
+                if direction == .backward {
+                    elements.reverse()
                 }
-                nextStartingIndex = result.index
             }
-            return WebBackForwardList.makeListPairResult(items: items, makeAPIArray: makeAPIArray)
         }
 
-        let startIndex = unwrappedCurrentIndex + 1
-        let forwardItems = Array(entries[startIndex..<startIndex + size])
-        return WebBackForwardList.makeListPairResult(items: forwardItems, makeAPIArray: makeAPIArray)
+        let startIndex =
+            switch direction {
+            case .backward: currentIndex - size
+            case .forward: currentIndex + 1
+            }
+        return API.Array.create(capacity: size) { elements in
+            for index in startIndex..<startIndex + size {
+                elements.append(consuming: API.RefPtrAPIObject(entries[index]))
+            }
+        }
+    }
+
+    private func forEachEntrySkippingItemsWithoutUserGesture(
+        direction: Direction,
+        startingIndex: Int,
+        limit: Int,
+        _ body: (WebKit.WebBackForwardListItem) -> Void
+    ) {
+        var size = limit
+        var nextStartingIndex = startingIndex
+        while size > 0 {
+            let result = itemStartingAtIndexSkippingItemsAddedByJSWithoutUserGesture(
+                direction: direction,
+                startingIndex: nextStartingIndex
+            )
+            guard let item = result.item else {
+                return
+            }
+            body(item)
+            size -= 1
+            if size == 0 || result.index == 0 {
+                return
+            }
+            nextStartingIndex = result.index
+        }
     }
 
     func removeAllItems() {
@@ -700,14 +651,16 @@ final class WebBackForwardList {
             return
         }
 
+        var removedItems = WebKit.BackForwardListItemVector()
+        removedItems.reserveCapacity(entries.count)
         for item in entries {
             didRemoveItem(item: item)
+            removedItems.append(consuming: WebKit.RefWebBackForwardListItem(item))
         }
         currentIndex = nil
 
-        let entriesCopy = entries
         entries.removeAll()
-        page.didChangeBackForwardList(Optional.none, consuming: WebKit.BackForwardListItemVector(array: entriesCopy))
+        page.didChangeBackForwardList(Optional.none, consuming: consume removedItems)
     }
 
     @used
@@ -740,23 +693,23 @@ final class WebBackForwardList {
             didRemoveItem(item: item)
         }
 
-        var removedItems: [WebKit.WebBackForwardListItem] = []
+        var removedItems = WebKit.BackForwardListItemVector()
         removedItems.reserveCapacity(size - 1)
 
         if let unwrappedCurrentIndex = currentIndex {
             for (i, entry) in entries.enumerated() where i != unwrappedCurrentIndex {
-                removedItems.append(entry)
+                removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entry))
             }
         }
 
         currentIndex = 0
         entries.removeAll()
         entries.append(unwrappedCurrentItem)
-        page.didChangeBackForwardList(nil, consuming: WebKit.BackForwardListItemVector(array: removedItems))
+        page.didChangeBackForwardList(nil, consuming: consume removedItems)
     }
 
     @used
-    func backForwardListState(filter: WebBackForwardListItemFilter) -> WebKit.BackForwardListState {
+    func backForwardListState(filter: borrowing WebBackForwardListItemFilter) -> WebKit.BackForwardListState {
         assertValidIndex()
 
         var backForwardListState = WebKit.BackForwardListState()
@@ -764,13 +717,17 @@ final class WebBackForwardList {
             setOptionalUInt32Value(&backForwardListState.currentIndex, UInt32(currentIndex))
         }
 
+        #if compiler(>=6.5) && !SWIFT_WEBKIT_TOOLCHAIN
+        let hasFilter = Bool(fromCxx: filter)
+        #else
+        let hasFilter = filter.__convertToBool()
+        #endif
+        if !hasFilter && !entries.isEmpty {
+            backForwardListState.items.reserveCapacity(entries.count)
+        }
+
         for (i, entry) in entries.enumerated() {
-            #if compiler(>=6.5) && !SWIFT_WEBKIT_TOOLCHAIN
-            let hasFilter = Bool(fromCxx: filter.pointee)
-            #else
-            let hasFilter = filter.pointee.__convertToBool()
-            #endif
-            if hasFilter && !filter.pointee(entry) {
+            if hasFilter && !filter(entry) {
                 if let stateCurrentIndex = Optional(fromCxx: backForwardListState.currentIndex) {
                     if i <= stateCurrentIndex && stateCurrentIndex != 0 {
                         setOptionalUInt32Value(&backForwardListState.currentIndex, stateCurrentIndex - 1)
@@ -799,20 +756,17 @@ final class WebBackForwardList {
 
         // FIXME: Enable restoring resourceDirectoryURL.
         entries.removeAll()
-        let restoredItems = createItemsFromState(backForwardListState, page.identifier())
-        let count = restoredItems.size()
-        entries.reserveCapacity(count)
-        for i in 0..<count {
-            // swift-format-ignore: NeverForceUnwrap
-            entries.append(itemAtIndexInBackForwardListItemVector(restoredItems, i)!)
-        }
 
+        let stateCount = backForwardListState.items.size()
         let restoredIndex = Optional(fromCxx: backForwardListState.currentIndex).map({ val in Int(val) })
-        if let restoredIndex, restoredIndex < entries.count {
+        if let restoredIndex, restoredIndex < stateCount {
+            entries.reserveCapacity(stateCount)
+            for i in 0..<stateCount {
+                entries.append(createItemFromStateAtIndex(backForwardListState, i, page.identifier()).ptr())
+            }
             currentIndex = restoredIndex
         } else {
             // A missing or out-of-range current index would leave the list inconsistent, so restore an empty list instead.
-            entries.removeAll()
             currentIndex = nil
         }
         WebKit.LogChannel.BackForward().debugLog
@@ -829,8 +783,8 @@ final class WebBackForwardList {
     }
 
     @used
-    func setItemsAsRestoredFromSessionIf(functor: WebBackForwardListItemFilter) {
-        for entry in entries where functor.pointee(entry) {
+    func setItemsAsRestoredFromSessionIf(functor: borrowing WebBackForwardListItemFilter) {
+        for entry in entries where functor(entry) {
             entry.setWasRestoredFromSession()
         }
     }
@@ -1435,17 +1389,20 @@ final class WebBackForwardList {
         frameID: WebCore.FrameIdentifier
     ) -> WebKit.VectorRefFrameState {
         guard let webPageProxy = page.get(), frameOnPage(frameID) != nil else {
-            return WebKit.VectorRefFrameState(array: [])
+            return WebKit.VectorRefFrameState()
         }
 
         let process = WebKit.WebProcessProxy.fromConnection(connection)
-        var frameStates: [WebKit.FrameState] = []
+        var frameStates = WebKit.VectorRefFrameState()
+        if !entries.isEmpty {
+            frameStates.reserveCapacity(entries.count)
+        }
         for item in entries {
             if let frameItem = item.mainFrameItem().childItemForFrameID(frameID) {
-                frameStates.append(frameItem.copyFrameStateWithChildrenForProcess(webPageProxy, process.ptr()).ptr())
+                frameStates.append(consuming: frameItem.copyFrameStateWithChildrenForProcess(webPageProxy, process.ptr()))
             }
         }
-        return WebKit.VectorRefFrameState(array: frameStates)
+        return frameStates
     }
 
     @MainActor
