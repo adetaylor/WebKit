@@ -36,7 +36,7 @@ namespace IPC {
 class SWIFT_SELF_CONTAINED ReceivedDecoder {
 public:
     ReceivedDecoder() = default;
-    explicit ReceivedDecoder(RefPtr<Decoder>&& decoder)
+    SWIFT_UNSAFE explicit ReceivedDecoder(RefPtr<Decoder>&& decoder)
         : m_decoder(WTF::move(decoder))
     {
     }
@@ -48,7 +48,7 @@ public:
     ~ReceivedDecoder() = default;
 
     bool isNull() const { return !m_decoder; }
-    Decoder& get()
+    SWIFT_UNSAFE Decoder& get()
     {
         RELEASE_ASSERT(m_decoder);
         return *m_decoder;
@@ -58,7 +58,7 @@ public:
         RELEASE_ASSERT(m_decoder);
         return m_decoder->header();
     }
-    bool isValid() const
+    SWIFT_UNSAFE bool isValid() const
     {
         RELEASE_ASSERT(m_decoder);
         return m_decoder->isValid();
@@ -71,8 +71,8 @@ public:
     SWIFT_UNSAFE RefPtr<Decoder> release() { return WTF::move(m_decoder); }
 
     explicit operator bool() const { return !!m_decoder; }
-    Decoder* operator->() { return &get(); }
-    Decoder& operator*() { return get(); }
+    SWIFT_UNAVAILABLE_IN_SWIFT Decoder* operator->() { return &get(); }
+    SWIFT_UNAVAILABLE_IN_SWIFT Decoder& operator*() { return get(); }
 
 private:
     RefPtr<Decoder> m_decoder;
