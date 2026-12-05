@@ -35,7 +35,7 @@ public import Foundation
 @_alwaysEmitIntoClient
 // Safety: unsafe because the caller must pass the name of `type`'s own class, or of a subclass of it.
 @unsafe
-public func softLinkedClass<T: NSObject>(named name: String, as type: T.Type) -> T.Type? {
+public func softLinkedClass<T: NSObject>(named name: Swift.String, as type: T.Type) -> T.Type? {
     guard let cls = NSClassFromString(name) else {
         return nil
     }
