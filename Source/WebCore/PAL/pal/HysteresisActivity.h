@@ -28,6 +28,7 @@
 #include <pal/ExportMacros.h>
 #include <wtf/RunLoop.h>
 #include <wtf/Seconds.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace PAL {
@@ -36,7 +37,8 @@ static constexpr Seconds defaultHysteresisDuration { 5_s };
 
 enum class HysteresisState : bool { Started, Stopped };
 
-class HysteresisActivity {
+// SWIFT_UNSAFE: the callbacks capture this; UserActivity inherits it and CountedUserActivity holds one.
+class SWIFT_UNSAFE HysteresisActivity {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(HysteresisActivity, PAL_EXPORT);
 public:
     explicit HysteresisActivity(Function<void(HysteresisState)>&& callback = [](HysteresisState) { }, Seconds hysteresisSeconds = defaultHysteresisDuration)
