@@ -749,13 +749,15 @@ def member_accessor(framework, member, swift_names=None):
         lines.append(f'    {unsafe}@objc({member.selector}) func {member.name}({parameters}){" throws" if member.throws else ""}{result}')
     lines.append('}')
     lines.append('')
+    lines.append(f'private let {protocol}Selector = NSSelectorFromString("{member.selector}")')
+    lines.append('')
     lines.append(f'extension {framework}Member {{')
     if member.is_class_member:
         lines += [
             '    // The class object, seen through the re-declaration, or nil if it doesn\'t answer the selector.',
             f'    static func {member.name}(of classObject: {qualified}.Type) -> (any {protocol})? {{',
             '        let object: AnyObject = classObject',
-            f'        guard object.responds(to: NSSelectorFromString("{member.selector}")) else {{',
+            f'        guard object.responds(to: {protocol}Selector) else {{',
             '            return nil',
             '        }',
             f'        return unsafe unsafeBitCast(object, to: (any {protocol}).self)',
@@ -767,7 +769,7 @@ def member_accessor(framework, member, swift_names=None):
         lines += [
             f'    // A copy of the object\'s {member.counted_by} elements, or nil if the object doesn\'t answer the selector.',
             f'    static func {member.name}(of object: {qualified}{signature}) -> {member.result}? {{',
-            f'        guard object.responds(to: NSSelectorFromString("{member.selector}")) else {{',
+            f'        guard object.responds(to: {protocol}Selector) else {{',
             '            return nil',
             '        }',
             f'        let view = unsafe unsafeBitCast(object, to: (any {protocol}).self)',
@@ -781,7 +783,7 @@ def member_accessor(framework, member, swift_names=None):
         lines += [
             '    // The object, seen through the re-declaration, or nil if it doesn\'t answer the selector.',
             f'    static func {member.name}(of object: {qualified}) -> (any {protocol})? {{',
-            f'        guard object.responds(to: NSSelectorFromString("{member.selector}")) else {{',
+            f'        guard object.responds(to: {protocol}Selector) else {{',
             '            return nil',
             '        }',
             f'        return unsafe unsafeBitCast(object, to: (any {protocol}).self)',
