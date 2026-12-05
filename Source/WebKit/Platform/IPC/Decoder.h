@@ -41,6 +41,7 @@
 #include <wtf/RefPtr.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/StdLibExtras.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/Vector.h>
@@ -83,13 +84,14 @@ template<typename T, typename = IsObjCObject<T>> Class getClass()
 }
 #endif
 
+// SWIFT_UNSAFE marks the factories and each member that reads or changes the decoding state, which another owner's thread may change; the header is fixed once made.
 class Decoder : public ThreadSafeRefCounted<Decoder>, public CanBorrow {
     WTF_MAKE_TZONE_ALLOCATED(Decoder);
 public:
-    static RefPtr<Decoder> create(std::span<const uint8_t> buffer, Vector<Attachment>&&);
+    SWIFT_UNSAFE static RefPtr<Decoder> create(std::span<const uint8_t> buffer, Vector<Attachment>&&);
     using BufferDeallocator = Function<void(std::span<const uint8_t>)>;
-    static RefPtr<Decoder> create(std::span<const uint8_t> buffer, BufferDeallocator&&, Vector<Attachment>&&);
-    static Ref<Decoder> createForStream(std::span<const uint8_t> stream, uint64_t destinationID);
+    SWIFT_UNSAFE static RefPtr<Decoder> create(std::span<const uint8_t> buffer, BufferDeallocator&&, Vector<Attachment>&&);
+    SWIFT_UNSAFE static Ref<Decoder> createForStream(std::span<const uint8_t> stream, uint64_t destinationID);
 
     ~Decoder();
 
@@ -116,32 +118,31 @@ public:
     bool isAllowedWhenWaitingForUnboundedSyncReply() const { return messageAllowedWhenWaitingForUnboundedSyncReply(messageName()); }
     NODELETE bool shouldUseFullySynchronousModeForTesting() const;
     NODELETE bool shouldMaintainOrderingWithAsyncMessages() const;
-    void setIsAllowedWhenWaitingForSyncReplyOverride(bool value) { m_isAllowedWhenWaitingForSyncReplyOverride = value; }
 
-    bool wasHandled() const { return m_wasHandled; }
-    void markHandled() { m_wasHandled = true; }
+    SWIFT_UNSAFE bool wasHandled() const { return m_wasHandled; }
+    SWIFT_UNSAFE void markHandled() { m_wasHandled = true; }
 
 #if PLATFORM(MAC)
-    NODELETE void setImportanceAssertion(ImportanceAssertion&&);
+    NODELETE SWIFT_UNSAFE void setImportanceAssertion(ImportanceAssertion&&);
 #endif
 
 #if ENABLE(IPC_TESTING_API)
-    bool hasErrorString() const { return !m_errorString.isNull(); }
-    void setErrorString(ASCIILiteral error)
+    SWIFT_UNSAFE bool hasErrorString() const { return !m_errorString.isNull(); }
+    SWIFT_UNSAFE void setErrorString(ASCIILiteral error)
     {
         if (!hasErrorString())
             m_errorString = error;
     }
-    ASCIILiteral takeErrorString() { return std::exchange(m_errorString, ASCIILiteral { nullptr }); }
+    SWIFT_UNSAFE ASCIILiteral takeErrorString() { return std::exchange(m_errorString, ASCIILiteral { nullptr }); }
 #endif
 
-    static RefPtr<Decoder> unwrapForTesting(Decoder&);
+    SWIFT_UNSAFE static RefPtr<Decoder> unwrapForTesting(Decoder&);
 
-    std::span<const uint8_t> span() const { return m_buffer; }
-    size_t currentBufferOffset() const { return std::distance(m_buffer.begin(), m_bufferPosition); }
+    SWIFT_UNSAFE std::span<const uint8_t> span() const { return m_buffer; }
+    SWIFT_UNSAFE size_t currentBufferOffset() const { return std::distance(m_buffer.begin(), m_bufferPosition); }
 
-    [[nodiscard]] bool isValid() const { return !!m_buffer.data(); }
-    void markInvalid()
+    [[nodiscard]] SWIFT_UNSAFE bool isValid() const { return !!m_buffer.data(); }
+    SWIFT_UNSAFE void markInvalid()
     {
         auto buffer = std::exchange(m_buffer, { });
         m_bufferPosition = m_buffer.begin();
@@ -150,20 +151,20 @@ public:
     }
 
     template<typename T>
-    [[nodiscard]] std::span<const T> decodeSpan(size_t);
+    [[nodiscard]] SWIFT_UNSAFE std::span<const T> decodeSpan(size_t);
 
     template<typename T>
-    [[nodiscard]] std::optional<T> decodeObject();
+    [[nodiscard]] SWIFT_UNSAFE std::optional<T> decodeObject();
 
     template<typename T>
-    Decoder& operator>>(std::optional<T>& t)
+    SWIFT_UNSAFE Decoder& operator>>(std::optional<T>& t)
     {
         t = decode<T>();
         return *this;
     }
 
     template<typename T>
-    std::optional<T> decode()
+    SWIFT_UNSAFE std::optional<T> decode()
     {
         std::optional<T> t { ArgumentCoder<std::remove_cvref_t<T>>::decode(*this) };
         if (!t) [[unlikely]]
@@ -171,19 +172,25 @@ public:
         return t;
     }
 
-    std::optional<Attachment> takeLastAttachment();
-    bool hasAttachments() const { return !m_attachments.isEmpty(); }
+    SWIFT_UNSAFE std::optional<Attachment> takeLastAttachment();
+    SWIFT_UNSAFE bool hasAttachments() const { return !m_attachments.isEmpty(); }
 
     // Rewinds to the first argument so that the message can be decoded again, for example when a stream message
     // is deferred. The attachments that have been taken are not restored.
-    void rewindToArguments();
+    SWIFT_UNSAFE void rewindToArguments();
 
-    void addIndexOfDecodingFailure(uint32_t indexOfObjectFailingDecoding) { m_indicesOfObjectsFailingDecoding.append(indexOfObjectFailingDecoding); }
-    const Vector<uint32_t>& indicesOfObjectsFailingDecoding() const LIFETIME_BOUND { return m_indicesOfObjectsFailingDecoding; }
+    SWIFT_UNSAFE void addIndexOfDecodingFailure(uint32_t indexOfObjectFailingDecoding) { m_indicesOfObjectsFailingDecoding.append(indexOfObjectFailingDecoding); }
+    SWIFT_UNSAFE const Vector<uint32_t>& indicesOfObjectsFailingDecoding() const LIFETIME_BOUND { return m_indicesOfObjectsFailingDecoding; }
 
 private:
+    // Private, so that Swift cannot read the borrow flag off the decoding thread.
+    using CanBorrow::crashIfBorrowed;
+
     Decoder(std::span<const uint8_t> buffer, BufferDeallocator&&, Vector<Attachment>&&);
     Decoder(std::span<const uint8_t> stream, uint64_t destinationID);
+
+    // Private, so that the override is fixed once unwrapForTesting returns.
+    void setIsAllowedWhenWaitingForSyncReplyOverride(bool value) { m_isAllowedWhenWaitingForSyncReplyOverride = value; }
 
     std::span<const uint8_t> m_buffer;
     std::span<const uint8_t>::iterator m_bufferPosition;
@@ -204,7 +211,7 @@ private:
     ASCIILiteral m_errorString;
 #endif
     bool m_wasHandled { false };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 template<>
 inline std::optional<Attachment> Decoder::decode<Attachment>()

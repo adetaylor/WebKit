@@ -114,7 +114,6 @@ public:
         HasNoMessages,
         HasMoreMessages
     };
-    DispatchResult dispatchStreamMessages(size_t messageLimit);
     NODELETE void markCurrentlyDispatchedMessageAsInvalid(ASCIILiteral error);
     NODELETE void markCurrentlyDispatchedMessageAsInvalid(const String&);
 
@@ -130,7 +129,7 @@ public:
     StreamConnectionWorkQueue* workQueue() const LIFETIME_BOUND { return m_workQueue.get(); }
 
     void open(Client&, StreamConnectionWorkQueue&);
-    void invalidate();
+    SWIFT_UNSAFE void invalidate();
     template<typename T> Error send(T&& message, const ObjectIdentifierGenericBase& destinationID);
 
     template<typename T, typename... Arguments>
@@ -146,6 +145,9 @@ public:
 
 private:
     StreamServerConnection(Ref<Connection>, StreamServerConnectionBuffer&&, Signal&& clientWaitSignal);
+
+    // Runs the receivers on the calling thread, so only the work queue (a friend) calls it.
+    DispatchResult dispatchStreamMessages(size_t messageLimit);
 
     // MessageReceiveQueue
     void enqueueMessage(Connection&, Ref<Decoder>&&) final;

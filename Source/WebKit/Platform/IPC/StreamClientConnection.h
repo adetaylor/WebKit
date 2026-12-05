@@ -77,7 +77,7 @@ public:
     void open(Connection::Client&, SerialFunctionDispatcher& = RunLoop::currentSingleton());
     // Ensures that all sent messages are receiveable by the receiver.
     Error flushSentMessages();
-    void invalidate();
+    SWIFT_UNSAFE void invalidate();
 
     template<typename T, typename U, typename V>
     Error send(T&& message, ObjectIdentifierGeneric<U, V> destinationID);
@@ -98,8 +98,8 @@ public:
     // Dispatches one async reply of a message declared with ReplyCanDispatchOutOfOrder, a stream message or not. See
     // Connection::waitForAnyAsyncReplyAndDispatchImmediately(). The overload without a timeout uses defaultTimeout().
     // Call on the dispatcher of the connection.
-    Error waitForAnyAsyncReplyAndDispatchImmediately();
-    Error waitForAnyAsyncReplyAndDispatchImmediately(Timeout);
+    SWIFT_UNSAFE Error waitForAnyAsyncReplyAndDispatchImmediately();
+    SWIFT_UNSAFE Error waitForAnyAsyncReplyAndDispatchImmediately(Timeout);
 
     // Ensures batched messages are processed sometime in the future. FIXME: Currently distinct from flushSentMessages().
     void flushBatch() { wakeUpServer(WakeUpServer::No); }

@@ -79,11 +79,11 @@ struct ConnectionAndIncomingMessage: ~Copyable, MessageRingElement {
 
     /// Dispatches the message on the connection's dispatcher thread, leaving the entry null; a null entry dispatches
     /// nothing.
-    mutating func dispatch() {
+    fileprivate mutating func dispatch() {
         guard let target = target.take() else {
             return
         }
-        target.dispatchMessageFromSyncState(&message)
+        unsafe target.dispatchMessageFromSyncState(&message) // U5(dispatcher): only dispatchMessagesBeingDispatched calls dispatch(), on the dispatcher whose SyncMessageState queued the entry
     }
 }
 

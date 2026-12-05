@@ -66,7 +66,7 @@ private struct IncomingMessageTraits {
     let maintainsOrderingWithAsyncMessages: Bool
 
     init?(_ header: IPC.DecoderHeader, _ message: borrowing IPC.ReceivedDecoder) {
-        guard message.isValid() else {
+        guard unsafe message.isValid() else { // U5(incoming messages lock): held by incomingMessageAction, the only caller, before the message is queued, so its ReceivedDecoder is the decoder's one owner
             return nil
         }
         let name = header.messageName
@@ -1143,10 +1143,10 @@ final class ConnectionState: Sendable {
 
 extension IPC.Connection {
     // Connection.h keeps callerDispatchReceivedMessage private, and its SWIFT_PRIVATE_FILEID lets only an extension in
-    // this file call it.
+    // this file call it. On the caller connection's dispatcher thread.
     @inline(always)
     fileprivate static func dispatchCallerMessageNoReceiveQueueTook(_ message: inout IPC.ReceivedDecoder) {
-        callerDispatchReceivedMessage(&message)
+        unsafe callerDispatchReceivedMessage(&message) // U5(dispatcher): only finishDispatchMessage calls this, from dispatchMessage
     }
 }
 
