@@ -189,6 +189,7 @@ list(APPEND TestWebCore_SOURCES
     Helpers/cocoa/UtilitiesCocoa.mm
 
     Tests/WebCore/ContentExtensions.cpp
+    Tests/WebCore/ContentRuleListsBench.cpp
     Tests/WebCore/ContentSecurityPolicyBench.cpp
     Tests/WebCore/HysteresisActivityTests.cpp
     Tests/WebCore/ISOBox.cpp
@@ -400,6 +401,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKPage/cocoa/XPCEndpoint.mm
 
     Tests/WebKit/WKWebView/AnimationControl.mm
+    Tests/WebKit/WKWebView/ContentRuleListsBenchDeclarativeNetRequest.mm
     Tests/WebKit/WKWebView/FullscreenLifecycle.mm
     Tests/WebKit/WKWebView/GetUserMediaNavigation.mm
     Tests/WebKit/WKWebView/InjectedBundleHitTest.mm
