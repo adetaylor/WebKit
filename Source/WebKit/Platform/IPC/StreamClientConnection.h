@@ -135,7 +135,7 @@ private:
 
     // MessageReceiveQueue. Receives the builtin MessageName::InitializeStreamClientConnection from
     // the server on the connection receive thread.
-    void enqueueMessage(Connection&, UniqueRef<Decoder>&&) final;
+    void enqueueMessage(Connection&, Ref<Decoder>&&) final;
 
     template<typename T>
     bool trySendStream(std::span<uint8_t>, T& message);
@@ -324,7 +324,7 @@ std::optional<StreamClientConnection::AsyncReplyID> StreamClientConnection::send
     auto replyID = *handler.replyID;
 #if ENABLE(CORE_IPC_SIGNPOSTS)
     if (signpostIdentifier) [[unlikely]] {
-        handler.completionHandler = CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)>([signpostIdentifier, handler = WTF::move(handler.completionHandler)](Connection* connection, std::unique_ptr<Decoder>&& decoder) mutable {
+        handler.completionHandler = CompletionHandler<void(Connection*, RefPtr<Decoder>&&)>([signpostIdentifier, handler = WTF::move(handler.completionHandler)](Connection* connection, RefPtr<Decoder>&& decoder) mutable {
             WTFEndSignpost(signpostIdentifier, StreamClientConnection);
             handler(connection, WTF::move(decoder));
         });
@@ -458,7 +458,7 @@ std::optional<StreamClientConnection::SendSyncResult<T>> StreamClientConnection:
             if (!replySpan)
                 return makeUnexpected(Error::FailedToAcquireReplyBufferSpan);
 
-            auto decoder = makeUniqueRef<Decoder>(*replySpan, m_currentDestinationID);
+            Ref decoder = Decoder::createForStream(*replySpan, m_currentDestinationID);
             if (decoder->messageName() != MessageName::ProcessOutOfStreamMessage) {
                 ASSERT(decoder->messageName() == MessageName::SyncMessageReply || decoder->messageName() == MessageName::CancelSyncMessageReply);
                 return decoder;
@@ -475,7 +475,7 @@ std::optional<StreamClientConnection::SendSyncResult<T>> StreamClientConnection:
 
     if (!decoderResult->has_value())
         return { decoderResult->error() };
-    UniqueRef decoder = WTF::move(decoderResult->value());
+    Ref decoder = WTF::move(decoderResult->value());
     if (decoder->messageName() == MessageName::CancelSyncMessageReply)
         return { Error::SyncMessageCancelled };
     std::optional<typename T::ReplyArguments> replyArguments;

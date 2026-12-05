@@ -140,7 +140,7 @@ bool StreamServerConnection::tryStopReceivingMessages(ReceiverName receiverName,
     return m_receivers.remove(key) || m_didInvalidateReceivers;
 }
 
-void StreamServerConnection::enqueueMessage(Connection&, UniqueRef<Decoder>&& message)
+void StreamServerConnection::enqueueMessage(Connection&, Ref<Decoder>&& message)
 {
     {
         Locker locker { m_outOfStreamMessagesLock };
@@ -193,12 +193,12 @@ StreamServerConnection::DispatchResult StreamServerConnection::dispatchStreamMes
                 CheckedPtr { m_client }->didRunOutOfMessages();
             return DispatchResult::HasNoMessages;
         }
-        IPC::Decoder decoder { *span, m_currentDestinationID };
-        if (!decoder.isValid()) {
+        Ref decoder = Decoder::createForStream(*span, m_currentDestinationID);
+        if (!decoder->isValid()) {
             dispatchDidReceiveInvalidMessage(decoder);
             return DispatchResult::HasNoMessages;
         }
-        if (decoder.messageName() == MessageName::SetStreamDestinationID) {
+        if (decoder->messageName() == MessageName::SetStreamDestinationID) {
             auto destinationID = m_currentDestinationID;
             if (!processSetStreamDestinationID(decoder, currentReceiver))
                 return DispatchResult::HasNoMessages;
@@ -206,7 +206,7 @@ StreamServerConnection::DispatchResult StreamServerConnection::dispatchStreamMes
                 previousReceiver = nullptr;
             continue;
         }
-        if (decoder.messageName() == MessageName::ProcessOutOfStreamMessage) {
+        if (decoder->messageName() == MessageName::ProcessOutOfStreamMessage) {
             auto result = processOutOfStreamMessage(decoder);
             if (result == ProcessResult::Deferred) {
                 // The marker stays in the stream and the message at the front of the out-of-stream messages.
@@ -219,8 +219,8 @@ StreamServerConnection::DispatchResult StreamServerConnection::dispatchStreamMes
             didDispatchMessage = true;
             continue;
         }
-        if (currentReceiverName != static_cast<uint8_t>(decoder.messageReceiverName())) {
-            auto receiverName = static_cast<uint8_t>(decoder.messageReceiverName());
+        if (currentReceiverName != static_cast<uint8_t>(decoder->messageReceiverName())) {
+            auto receiverName = static_cast<uint8_t>(decoder->messageReceiverName());
             if (previousReceiver && previousReceiverName == receiverName && previousReceiverGeneration == m_receiversGeneration.load(std::memory_order_relaxed)) {
                 std::swap(currentReceiver, previousReceiver);
                 std::swap(currentReceiverGeneration, previousReceiverGeneration);
@@ -332,12 +332,12 @@ auto StreamServerConnection::dispatchDeferrableStreamMessage(Decoder& decoder, S
 
 auto StreamServerConnection::processOutOfStreamMessage(Decoder& decoder) -> ProcessResult
 {
-    std::unique_ptr<Decoder> message;
+    RefPtr<Decoder> message;
     {
         Locker locker { m_outOfStreamMessagesLock };
         if (m_outOfStreamMessages.isEmpty())
             return ProcessResult::Invalid;
-        message = m_outOfStreamMessages.takeFirst().moveToUniquePtr();
+        message = m_outOfStreamMessages.takeFirst();
     }
 
     auto key = std::make_pair(static_cast<uint8_t>(message->messageReceiverName()), static_cast<uint64_t>(message->destinationID()));
@@ -363,7 +363,7 @@ auto StreamServerConnection::processOutOfStreamMessage(Decoder& decoder) -> Proc
             // Neither the marker nor the message is released: the message is dispatched again when the marker is.
             message->rewindToArguments();
             Locker locker { m_outOfStreamMessagesLock };
-            m_outOfStreamMessages.prepend(makeUniqueRefFromNonNullUniquePtr(WTF::move(message)));
+            m_outOfStreamMessages.prepend(message.releaseNonNull());
             return ProcessResult::Deferred;
         }
     }

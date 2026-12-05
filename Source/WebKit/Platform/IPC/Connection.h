@@ -252,10 +252,16 @@ public:
         ASSERT(value.error() != Error::NoError);
     }
 
-    ConnectionSendSyncResult(UniqueRef<Decoder>&& decoder, typename T::ReplyArguments&& replyArguments)
+    ConnectionSendSyncResult(Ref<Decoder>&& decoder, typename T::ReplyArguments&& replyArguments)
         : value({ WTF::move(decoder), WTF::move(replyArguments) })
     {
     }
+
+    // Move-only, so the reply's decoder keeps one owner.
+    ConnectionSendSyncResult(const ConnectionSendSyncResult&) = delete;
+    ConnectionSendSyncResult& operator=(const ConnectionSendSyncResult&) = delete;
+    ConnectionSendSyncResult(ConnectionSendSyncResult&&) = default;
+    ConnectionSendSyncResult& operator=(ConnectionSendSyncResult&&) = default;
 
     bool succeeded() const { return value.has_value(); }
     Error error() const { return value.has_value() ? Error::NoError : value.error(); }
@@ -279,7 +285,7 @@ public:
     }
 private:
     struct ReplyData {
-        UniqueRef<Decoder> decoder; // Owns the memory for reply.
+        Ref<Decoder> decoder; // Owns the memory for reply.
         typename T::ReplyArguments reply;
     };
 
@@ -542,7 +548,7 @@ public:
 
     enum UniqueIDType { };
     using UniqueID = AtomicObjectIdentifier<UniqueIDType>;
-    using DecoderOrError = std::expected<UniqueRef<Decoder>, Error>;
+    using DecoderOrError = std::expected<Ref<Decoder>, Error>;
 
     static RefPtr<Connection> connection(UniqueID);
     UniqueID uniqueID() const { return m_uniqueID; }
@@ -673,7 +679,7 @@ public:
     Error sendMessageWithAsyncReply(UniqueRef<Encoder>&&, AsyncReplyHandler, OptionSet<SendOption> sendOptions, std::optional<ThreadQOS> = std::nullopt);
 
     struct AsyncReplyHandlerWithDispatcher {
-        CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)> completionHandler;
+        CompletionHandler<void(Connection*, RefPtr<Decoder>&&)> completionHandler;
         Markable<AsyncReplyID> replyID;
     };
     Error sendMessageWithAsyncReplyWithDispatcher(UniqueRef<Encoder>&&, AsyncReplyHandlerWithDispatcher&&, OptionSet<SendOption> sendOptions, std::optional<ThreadQOS> = std::nullopt);
@@ -717,11 +723,11 @@ public:
 
     void setIgnoreInvalidMessageForTesting() { m_ignoreInvalidMessageForTesting = true; }
     bool ignoreInvalidMessageForTesting() const { return m_ignoreInvalidMessageForTesting; }
-    void dispatchIncomingMessageForTesting(UniqueRef<Decoder>&&);
+    void dispatchIncomingMessageForTesting(Ref<Decoder>&&);
     DecoderOrError waitForMessageForTesting(MessageName, uint64_t destinationID, Timeout, OptionSet<WaitForOption>);
 #endif
 
-    template<typename MessageReceiverType> void dispatchMessageReceiverMessage(MessageReceiverType&, UniqueRef<Decoder>&&);
+    template<typename MessageReceiverType> void dispatchMessageReceiverMessage(MessageReceiverType&, Ref<Decoder>&&);
     // Can be called from any thread.
     void dispatchDidReceiveInvalidMessage(MessageName, const Vector<uint32_t>& indicesOfObjectsFailingDecoding);
     void dispatchDidCloseAndInvalidate();
@@ -817,7 +823,7 @@ private:
     static void callerDispatchReceivedMessage(ReceivedDecoder&);
     SWIFT_UNSAFE size_t numberOfMessagesToProcessLocked(size_t totalMessages, MessageName firstMessageName);
 
-    CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)> takeAsyncReplyHandlerWithDispatcher(AsyncReplyID);
+    CompletionHandler<void(Connection*, RefPtr<Decoder>&&)> takeAsyncReplyHandlerWithDispatcher(AsyncReplyID);
     bool hasAsyncReplyHandlerWithDispatcher(AsyncReplyID);
 
     // Utility methods to avoid code duplication.
@@ -834,7 +840,7 @@ private:
     DecoderOrError waitForSyncReply(SyncRequestID, MessageName, Timeout, OptionSet<SendSyncOption>);
 
     void addPendingReceiveQueue(MessageReceiveQueue*, std::unique_ptr<MessageReceiveQueue>&&, const ReceiverMatcher&);
-    static UniqueRef<Decoder> takeNonNull(ReceivedDecoder&);
+    static Ref<Decoder> takeNonNull(ReceivedDecoder&);
 
     bool isIncomingMessagesThrottlingEnabled() const { return m_incomingMessagesThrottlingLevel.has_value(); }
 
@@ -973,7 +979,7 @@ private:
     using AsyncReplyHandlerEntry = ConnectionAsyncReplyHandlerEntry;
     using AsyncReplyHandlerMap = HashMap<AsyncReplyID, AsyncReplyHandlerEntry>;
     AsyncReplyHandlerMap m_asyncReplyHandlers WTF_GUARDED_BY_LOCK(m_asyncReplyHandlersLock);
-    using AsyncReplyHandlerWithDispatcherMap = HashMap<AsyncReplyID, CompletionHandler<void(Connection*, std::unique_ptr<Decoder>&&)>>;
+    using AsyncReplyHandlerWithDispatcherMap = HashMap<AsyncReplyID, CompletionHandler<void(Connection*, RefPtr<Decoder>&&)>>;
     // Guarded by ConnectionState.swift's incoming messages lock, and reached through callerAsyncReplyHandlersWithDispatcherLocked() only.
     AsyncReplyHandlerWithDispatcherMap m_asyncReplyHandlerWithDispatchers;
 
@@ -991,7 +997,7 @@ private:
     Vector<uint8_t> m_readBuffer;
 
 #if USE(GLIB)
-    std::unique_ptr<Decoder> createMessageDecoder();
+    RefPtr<Decoder> createMessageDecoder();
 
     GRefPtr<GSocket> m_socket;
     GRefPtr<GCancellable> m_cancellable;
@@ -1157,7 +1163,7 @@ template<typename T> Connection::SendSyncResult<T> Connection::sendSync(T&& mess
         return { replyDecoderOrError.error() };
     }
 
-    UniqueRef decoder = WTF::move(replyDecoderOrError.value());
+    Ref decoder = WTF::move(replyDecoderOrError.value());
     if (decoder->messageName() == MessageName::CancelSyncMessageReply)
         return { Error::SyncMessageCancelled };
     std::optional<typename T::ReplyArguments> replyArguments;
@@ -1262,7 +1268,7 @@ Connection::AsyncReplyHandlerWithDispatcher Connection::makeAsyncReplyHandlerWit
     // where it's been created.
     return {
         {
-            [completionHandler = makeAsyncReplyCompletionHandler<T, C>(std::forward<C>(completionHandler), CompletionHandlerCallThread::AnyThread), dispatcher = protect(dispatcher)](Connection* connection, std::unique_ptr<Decoder>&& decoder) mutable {
+            [completionHandler = makeAsyncReplyCompletionHandler<T, C>(std::forward<C>(completionHandler), CompletionHandlerCallThread::AnyThread), dispatcher = protect(dispatcher)](Connection* connection, RefPtr<Decoder>&& decoder) mutable {
                 dispatcher->dispatch([connection = protect(connection), completionHandler = WTF::move(completionHandler), decoder = WTF::move(decoder)]() mutable {
                     completionHandler(connection.get(), decoder.get());
                 });
@@ -1277,7 +1283,7 @@ Connection::AsyncReplyHandlerWithDispatcher Connection::makeAsyncReplyHandlerWit
 {
     return {
         {
-            [producer = WTF::move(producer)](Connection* connection, std::unique_ptr<Decoder>&& decoder) mutable {
+            [producer = WTF::move(producer)](Connection* connection, RefPtr<Decoder>&& decoder) mutable {
                 producer.settleWithFunction([isConnectionValid = !!connection, decoder = WTF::move(decoder)] mutable -> typename Promise::Result {
                     if (!decoder)
                         return PC::convertError(isConnectionValid ? Error::AsyncReplyCancelled : Error::InvalidConnection);

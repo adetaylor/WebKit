@@ -2766,7 +2766,7 @@ public:
     bool waitForMessage(Seconds timeout) { return m_semaphore.waitFor(timeout); }
 
 private:
-    void enqueueMessage(IPC::Connection&, UniqueRef<IPC::Decoder>&&) final { m_semaphore.signal(); }
+    void enqueueMessage(IPC::Connection&, Ref<IPC::Decoder>&&) final { m_semaphore.signal(); }
 
     BinarySemaphore m_semaphore;
 };
@@ -3023,7 +3023,7 @@ private:
 
 class MockOrderRecordingMessageReceiveQueue final : public IPC::MessageReceiveQueue, public DestinationIDRecorder {
 private:
-    void enqueueMessage(IPC::Connection&, UniqueRef<IPC::Decoder>&& message) final { record(message->destinationID()); }
+    void enqueueMessage(IPC::Connection&, Ref<IPC::Decoder>&& message) final { record(message->destinationID()); }
 };
 
 // Tests that messages that arrived before a work queue message receiver was added are delivered to it

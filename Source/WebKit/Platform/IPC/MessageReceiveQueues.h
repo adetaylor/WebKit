@@ -45,7 +45,7 @@ public:
     }
     ~FunctionDispatcherQueue() final = default;
 
-    void enqueueMessage(Connection& connection, UniqueRef<Decoder>&& message) final
+    void enqueueMessage(Connection& connection, Ref<Decoder>&& message) final
     {
         m_dispatcher.dispatch([connection = protect(connection), message = WTF::move(message), receiver = protect(m_receiver.get())]() mutable {
             connection->dispatchMessageReceiverMessage(receiver.get(), WTF::move(message));
@@ -66,7 +66,7 @@ public:
     }
     ~WorkQueueMessageReceiverQueue() final = default;
 
-    void enqueueMessage(Connection& connection, UniqueRef<Decoder>&& message) final
+    void enqueueMessage(Connection& connection, Ref<Decoder>&& message) final
     {
         m_queue->dispatch([connection = protect(connection), message = WTF::move(message), receiver = m_receiver]() mutable {
             connection->dispatchMessageReceiverMessage(receiver.get(), WTF::move(message));
@@ -87,7 +87,7 @@ public:
     }
     ~ScriptExecutionContextQueue() final = default;
 
-    void enqueueMessage(Connection& connection, UniqueRef<Decoder>&& message) final
+    void enqueueMessage(Connection& connection, Ref<Decoder>&& message) final
     {
         WebCore::ScriptExecutionContext::postTaskTo(m_contextIdentifier, [connection = protect(connection), message = WTF::move(message), receiver = m_receiver](WebCore::ScriptExecutionContext&) mutable {
             if (RefPtr protectedReceiver = receiver)

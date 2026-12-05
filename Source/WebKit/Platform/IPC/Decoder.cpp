@@ -71,14 +71,14 @@ static DecoderHeader parseHeader(std::span<const uint8_t> buffer, bool isStream,
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(Decoder);
 
-std::unique_ptr<Decoder> Decoder::create(std::span<const uint8_t> buffer, Vector<Attachment>&& attachments)
+RefPtr<Decoder> Decoder::create(std::span<const uint8_t> buffer, Vector<Attachment>&& attachments)
 {
     auto bufferCopy = copyBuffer(buffer);
     auto bufferCopySpan = bufferCopy.span();
     return Decoder::create(bufferCopySpan, [bufferCopy = WTF::move(bufferCopy)](auto) { }, WTF::move(attachments)); // NOLINT
 }
 
-std::unique_ptr<Decoder> Decoder::create(std::span<const uint8_t> buffer, BufferDeallocator&& bufferDeallocator, Vector<Attachment>&& attachments)
+RefPtr<Decoder> Decoder::create(std::span<const uint8_t> buffer, BufferDeallocator&& bufferDeallocator, Vector<Attachment>&& attachments)
 {
     ASSERT(bufferDeallocator);
     ASSERT(!!buffer.data());
@@ -86,10 +86,15 @@ std::unique_ptr<Decoder> Decoder::create(std::span<const uint8_t> buffer, Buffer
         RELEASE_LOG_FAULT(IPC, "Decoder::create() called with a null buffer (buffer size: %zu)", buffer.size_bytes());
         return nullptr;
     }
-    auto decoder = std::unique_ptr<Decoder>(new Decoder(buffer, WTF::move(bufferDeallocator), WTF::move(attachments)));
+    Ref decoder = adoptRef(*new Decoder(buffer, WTF::move(bufferDeallocator), WTF::move(attachments)));
     if (!decoder->isValid())
         return nullptr;
     return decoder;
+}
+
+Ref<Decoder> Decoder::createForStream(std::span<const uint8_t> stream, uint64_t destinationID)
+{
+    return adoptRef(*new Decoder(stream, destinationID));
 }
 
 Decoder::Decoder(std::span<const uint8_t> buffer, BufferDeallocator&& bufferDeallocator, Vector<Attachment>&& attachments)
@@ -152,7 +157,7 @@ void Decoder::setImportanceAssertion(ImportanceAssertion&& assertion)
 }
 #endif
 
-std::unique_ptr<Decoder> Decoder::unwrapForTesting(Decoder& decoder)
+RefPtr<Decoder> Decoder::unwrapForTesting(Decoder& decoder)
 {
     ASSERT(decoder.isSyncMessage());
 

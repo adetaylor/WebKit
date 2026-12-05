@@ -108,7 +108,7 @@ StreamClientConnection::~StreamClientConnection()
     ASSERT(!m_connection->isValid());
 }
 
-void StreamClientConnection::enqueueMessage(Connection& connection, UniqueRef<Decoder>&& messageIn)
+void StreamClientConnection::enqueueMessage(Connection& connection, Ref<Decoder>&& messageIn)
 {
     auto message = WTF::move(messageIn);
     if (message->messageName() != MessageName::InitializeStreamClientConnection || m_buffer.hasWakeUpSemaphore()) {

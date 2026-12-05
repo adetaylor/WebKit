@@ -67,7 +67,7 @@ static Vector<uint8_t> encodedMessage(Encode&& encode)
     return Vector<uint8_t>(encoder.span());
 }
 
-static std::unique_ptr<Decoder> decoderFor(std::span<const uint8_t> message)
+static RefPtr<Decoder> decoderFor(std::span<const uint8_t> message)
 {
     return Decoder::create(message, { });
 }

@@ -277,7 +277,7 @@ bool AuxiliaryProcessProxy::sendMessageImpl(UniqueRef<IPC::Encoder>&& encoder, O
                 // Wrap the activity in a MainThreadActivityReleaser so the activity destruction can be scheduled
                 // on the main thread whether or not the completion handler is actually called.
                 auto inner = WTF::move(handler.completionHandler);
-                handler.completionHandler = { [activityReleaser = MainThreadActivityReleaser { WTF::move(activity) }, inner = WTF::move(inner)](IPC::Connection* connection, std::unique_ptr<IPC::Decoder>&& decoder) mutable {
+                handler.completionHandler = { [activityReleaser = MainThreadActivityReleaser { WTF::move(activity) }, inner = WTF::move(inner)](IPC::Connection* connection, RefPtr<IPC::Decoder>&& decoder) mutable {
                     inner(connection, WTF::move(decoder));
                 }, CompletionHandlerCallThread::AnyThread };
             });
