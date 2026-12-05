@@ -475,7 +475,8 @@ NS_ASSUME_NONNULL_END
         self.assertIn('@objc protocol MediaMember_MediaPlayer_playItems {', lines)
         self.assertIn('    @objc(playItems:error:) func playItems(_ items: NSArray) throws', lines)
         self.assertIn('    static func playItems(of object: Media.MediaPlayer) -> (any MediaMember_MediaPlayer_playItems)? {', lines)
-        self.assertIn('        guard object.responds(to: NSSelectorFromString("playItems:error:")) else {', lines)
+        self.assertIn('private let MediaMember_MediaPlayer_playItemsSelector = NSSelectorFromString("playItems:error:")', lines)
+        self.assertIn('        guard object.responds(to: MediaMember_MediaPlayer_playItemsSelector) else {', lines)
         self.assertIn('        return unsafe unsafeBitCast(object, to: (any MediaMember_MediaPlayer_playItems).self)', lines)
         lines = generator.member_accessor('Media', self.member('member Media MediaPlayer items var items: NSArray? { get }'))
         self.assertIn('    @objc(items) var items: NSArray? { get }', lines)
@@ -496,7 +497,8 @@ NS_ASSUME_NONNULL_END
         self.assertIn('    @unsafe @objc(itemsFromArray:withKey:) func items(from items: NSArray, withKey key: AnyObject?) -> NSArray', lines)
         self.assertIn('    static func items(of classObject: Media.MediaItem.Type) -> (any MediaMember_MediaItem_items)? {', lines)
         self.assertIn('        let object: AnyObject = classObject', lines)
-        self.assertIn('        guard object.responds(to: NSSelectorFromString("itemsFromArray:withKey:")) else {', lines)
+        self.assertIn('private let MediaMember_MediaItem_itemsSelector = NSSelectorFromString("itemsFromArray:withKey:")', lines)
+        self.assertIn('        guard object.responds(to: MediaMember_MediaItem_itemsSelector) else {', lines)
         self.assertIn('        return unsafe unsafeBitCast(object, to: (any MediaMember_MediaItem_items).self)', lines)
 
     def test_counted_adapter(self):
