@@ -137,6 +137,16 @@ list(APPEND WebKit_SOURCES
     Platform/cocoa/IntRectCG.swift
     Platform/cocoa/WKMaterialHostingSupport.swift
 
+    UIProcess/API/Cocoa/WKContentRuleList.swift
+    UIProcess/API/Cocoa/WKContentRuleListStore.swift
+    UIProcess/API/Cocoa/_WKContentRuleListAction.swift
+    UIProcess/API/Cocoa/_WKUserContentExtensionStore.swift
+
+    UIProcess/Extensions/Cocoa/_WKWebExtensionDeclarativeNetRequestRule.swift
+    UIProcess/Extensions/Cocoa/_WKWebExtensionDeclarativeNetRequestTranslator.swift
+
+    UIProcess/Extensions/Cocoa/API/WebExtensionContextAPIDeclarativeNetRequest.swift
+
     Shared/API/Cocoa/WKMain.mm
 
     Shared/Cocoa/DefaultWebBrowserChecks.mm
@@ -2037,6 +2047,8 @@ list(APPEND WebKit_PRIVATE_FRAMEWORK_HEADERS
     UIProcess/API/ios/WKWebViewIOS.h
 
     UIProcess/DigitalCredentials/WKDigitalCredentialsPicker.h
+
+    UIProcess/Extensions/Cocoa/_WKWebExtensionDeclarativeNetRequestInternal.h
 
     UIProcess/ios/fullscreen/WKFullScreenViewController.h
     UIProcess/ios/fullscreen/WKFullScreenWindowControllerIOS.h

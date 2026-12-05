@@ -20,15 +20,7 @@ bindings/js/JSCustomElementInterface.cpp
 bindings/js/JSIDBRequestCustom.cpp
 bindings/js/SerializedScriptValue.cpp
 bridge/objc/objc_class.mm
-contentextensions/CombinedURLFilters.cpp
 contentextensions/ContentExtensionsBackend.cpp
-contentextensions/DFABytecodeCompiler.cpp
-contentextensions/DFABytecodeInterpreter.cpp
-contentextensions/DFACombiner.cpp
-contentextensions/MutableRangeList.h
-contentextensions/NFAToDFA.cpp
-contentextensions/Term.h
-contentextensions/URLFilterParser.cpp
 crypto/CryptoAlgorithm.cpp
 crypto/SubtleCrypto.cpp
 crypto/cocoa/CryptoAlgorithmAESCBCCocoa.cpp

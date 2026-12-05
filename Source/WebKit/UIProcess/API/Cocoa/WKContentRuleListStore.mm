@@ -24,51 +24,90 @@
  */
 
 #import "config.h"
-#import "WKContentRuleListInternal.h"
 #import "WKContentRuleListStoreInternal.h"
 
-#import "APIContentRuleListStore.h"
-#import "NetworkCacheFileSystem.h"
-#import "WKErrorInternal.h"
+#import "WKContentRuleListInternal.h"
 #import "WebPrivacyHelpers.h"
 #import <WebCore/WebCoreObjCExtras.h>
-#import <wtf/BlockPtr.h>
-#import <wtf/CompletionHandler.h>
-#import <wtf/cocoa/VectorCocoa.h>
+#import <objc/runtime.h>
 
-#if ENABLE(CONTENT_EXTENSIONS)
-NODELETE static WKErrorCode toWKErrorCode(const std::error_code& error)
+// FIXME: Move the API object's storage, `+allocWithZone:`, `dealloc` and `_apiObject` to WKContentRuleListStore.swift when Swift can
+// declare an Objective-C object's extra bytes; API::Object::newObject builds the API object in the wrapper's allocation.
+
+static API::ContentRuleListStore& contentRuleListStoreInStorage(WKContentRuleListStore *store)
 {
-    ASSERT(error.category() == API::contentRuleListStoreErrorCategory());
-    switch (static_cast<API::ContentRuleListStore::Error>(error.value())) {
-    case API::ContentRuleListStore::Error::LookupFailed:
-        return WKErrorContentRuleListStoreLookUpFailed;
-    case API::ContentRuleListStore::Error::VersionMismatch:
-        return WKErrorContentRuleListStoreVersionMismatch;
-    case API::ContentRuleListStore::Error::CompileFailed:
-        return WKErrorContentRuleListStoreCompileFailed;
-    case API::ContentRuleListStore::Error::RemoveFailed:
-        return WKErrorContentRuleListStoreRemoveFailed;
-    }
-    ASSERT_NOT_REACHED();
-    return WKErrorUnknown;
+    static_assert(alignof(API::ContentRuleListStore) <= alignof(void*));
+    return *static_cast<API::ContentRuleListStore*>(object_getIndexedIvars(store));
 }
-#endif
 
-@implementation WKContentRuleListStore
+namespace WebKit {
+
+Ref<API::ContentRuleListStore> protectedContentRuleListStore(WKContentRuleListStore *store)
+{
+    return contentRuleListStoreInStorage(store);
+}
+
+WKContentRuleListStore *contentRuleListStoreWrapper(API::ContentRuleListStore& store)
+{
+    return wrapper(store);
+}
+
+WKContentRuleList *contentRuleListStoreRuleListWrapper(API::ContentRuleList& ruleList)
+{
+    return wrapper(ruleList);
+}
+
+NSString *contentRuleListStoreNSString(const String& string)
+{
+    return string.createNSString().autorelease();
+}
+
+void setContentRuleListStoreForResourceMonitorURLsController(WKContentRuleListStore *store)
+{
+#if ENABLE(ADVANCED_PRIVACY_PROTECTIONS)
+    RetainPtr protectedStore = store;
+    Ref apiStore = contentRuleListStoreInStorage(protectedStore.get());
+    WebKit::ResourceMonitorURLsController::singleton().setContentRuleListStore(apiStore.get());
+#else
+    UNUSED_PARAM(store);
+#endif
+}
+
+} // namespace WebKit
+
+@implementation WKContentRuleListStore (WKObject)
 
 WK_OBJECT_DISABLE_DISABLE_KVC_IVAR_ACCESS;
+
++ (instancetype)allocWithZone:(NSZone *)zone
+{
+    // This is an alloc function: API::Object::newObject builds the API object in the extra bytes, and the result
+    // is adopted once it has been.
+    SUPPRESS_RETAINPTR_CTOR_ADOPT return class_createInstance(self, sizeof(API::ContentRuleListStore));
+}
 
 - (void)dealloc
 {
     if (WebCoreObjCScheduleDeallocateOnMainRunLoop(WKContentRuleListStore.class, self))
         return;
 
-    protect(*_contentRuleListStore)->~ContentRuleListStore();
+    protect(contentRuleListStoreInStorage(self))->~ContentRuleListStore();
 
     [super dealloc];
 }
 
+- (API::Object&)_apiObject
+{
+    return contentRuleListStoreInStorage(self);
+}
+
+@end
+
+// FIXME: Move these to WKContentRuleListStore.swift when a Swift instancetype class method can return an instance of a
+// superclass of the receiving class without a checked downcast.
+@implementation WKContentRuleListStore (WKStoreWithURL)
+
+// The default store, whatever class receives the message.
 + (instancetype)defaultStore
 {
 #if ENABLE(CONTENT_EXTENSIONS)
@@ -80,146 +119,12 @@ WK_OBJECT_DISABLE_DISABLE_KVC_IVAR_ACCESS;
 
 + (instancetype)storeWithURL:(NSURL *)url
 {
-#if ENABLE(CONTENT_EXTENSIONS)
-    return wrapper(API::ContentRuleListStore::storeWithPath(url.absoluteURL.path)).autorelease();
-#else
-    return nil;
-#endif
-}
-
-- (void)compileContentRuleListForIdentifier:(NSString *)identifier encodedContentRuleList:(NSString *)encodedContentRuleList completionHandler:(void (^)(WKContentRuleList *, NSError *))completionHandler
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->compileContentRuleList(identifier, encodedContentRuleList, [completionHandler = makeBlockPtr(completionHandler)](RefPtr<API::ContentRuleList> contentRuleList, std::error_code error) {
-        if (error) {
-            RetainPtr userInfo = @{ NSHelpAnchorErrorKey: adoptNS([[NSString alloc] initWithFormat:@"Rule list compilation failed: %s", error.message().c_str()]).get() };
-
-            // error.value() could have a specific compiler error that is not equal to WKErrorContentRuleListStoreCompileFailed.
-            // We want to use error.message, but here we want to only pass on CompileFailed with userInfo from the std::error_code.
-            return completionHandler(nil, [NSError errorWithDomain:WKErrorDomain code:WKErrorContentRuleListStoreCompileFailed userInfo:userInfo.get()]);
-        }
-        completionHandler(wrapper(WTF::move(contentRuleList)).get(), nil);
-    });
-#endif
-}
-
-- (void)lookUpContentRuleListForIdentifier:(NSString *)identifier completionHandler:(void (^)(WKContentRuleList *, NSError *))completionHandler
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->lookupContentRuleList(identifier, [completionHandler = makeBlockPtr(completionHandler)](RefPtr<API::ContentRuleList> contentRuleList, std::error_code error) {
-        if (error) {
-            RetainPtr userInfo = @{ NSHelpAnchorErrorKey: adoptNS([[NSString alloc] initWithFormat:@"Rule list lookup failed: %s", error.message().c_str()]).get() };
-            auto wkError = toWKErrorCode(error);
-            ASSERT(wkError == WKErrorContentRuleListStoreLookUpFailed || wkError == WKErrorContentRuleListStoreVersionMismatch);
-            return completionHandler(nil, [NSError errorWithDomain:WKErrorDomain code:wkError userInfo:userInfo.get()]);
-        }
-
-        completionHandler(wrapper(WTF::move(contentRuleList)).get(), nil);
-    });
-#endif
-}
-
-- (void)getAvailableContentRuleListIdentifiers:(void (^)(NSArray<NSString *>*))completionHandler
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->getAvailableContentRuleListIdentifiers([completionHandler = makeBlockPtr(completionHandler)](Vector<String> identifiers) {
-        completionHandler(createNSArray(identifiers).get());
-    });
-#endif
-}
-
-- (void)removeContentRuleListForIdentifier:(NSString *)identifier completionHandler:(void (^)(NSError *))completionHandler
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->removeContentRuleList(identifier, [completionHandler = makeBlockPtr(completionHandler)](std::error_code error) {
-        if (error) {
-            RetainPtr userInfo = @{ NSHelpAnchorErrorKey: adoptNS([[NSString alloc] initWithFormat:@"Rule list removal failed: %s", error.message().c_str()]).get() };
-            ASSERT(toWKErrorCode(error) == WKErrorContentRuleListStoreRemoveFailed);
-            return completionHandler([NSError errorWithDomain:WKErrorDomain code:WKErrorContentRuleListStoreRemoveFailed userInfo:userInfo.get()]);
-        }
-
-        completionHandler(nil);
-    });
-#endif
-}
-
-#pragma mark WKObject protocol implementation
-
-- (API::Object&)_apiObject
-{
-    return *_contentRuleListStore;
+    return [self _makeStoreWithURL:url];
 }
 
 @end
 
-@implementation WKContentRuleListStore (WKPrivate)
-
-// For testing only.
-
-- (void)_removeAllContentRuleLists
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->synchronousRemoveAllContentRuleLists();
-#endif
-}
-
-- (void)_invalidateContentRuleListVersionForIdentifier:(NSString *)identifier
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->invalidateContentRuleListVersion(identifier);
-#endif
-}
-
-- (void)_corruptContentRuleListHeaderForIdentifier:(NSString *)identifier usingCurrentVersion:(BOOL)usingCurrentVersion
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->corruptContentRuleListHeader(identifier, usingCurrentVersion);
-#endif
-}
-
-- (void)_corruptContentRuleListActionsMatchingEverythingForIdentifier:(NSString *)identifier
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->corruptContentRuleListActionsMatchingEverything(identifier);
-#endif
-}
-
-- (void)_invalidateContentRuleListHeaderForIdentifier:(NSString *)identifier
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_contentRuleListStore)->invalidateContentRuleListHeader(identifier);
-#endif
-}
-
-- (void)_getContentRuleListSourceForIdentifier:(NSString *)identifier completionHandler:(void (^)(NSString*))completionHandler
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    auto handler = adoptNS([completionHandler copy]);
-    protect(*_contentRuleListStore)->getContentRuleListSource(identifier, [handler](String source) {
-        auto rawHandler = (void (^)(NSString *))handler.get();
-        if (source.isNull()) {
-            // This should not be necessary since there are no nullability annotations
-            // in this file or any other unified source combined herein.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wnonnull"
-            rawHandler(nil);
-#pragma clang diagnostic pop
-        } else
-            rawHandler(source.createNSString().get());
-    });
-#endif
-}
-
-+ (void)_setContentRuleListStoreForResourceMonitorURLsControllerForTesting:(WKContentRuleListStore *)store
-{
-#if ENABLE(ADVANCED_PRIVACY_PROTECTIONS)
-    RetainPtr protectedStore = store;
-    Ref apiStore = *(protectedStore->_contentRuleListStore);
-    WebKit::ResourceMonitorURLsController::singleton().setContentRuleListStore(apiStore.get());
-#else
-    UNUSED_PARAM(store);
-#endif
-}
+@implementation WKContentRuleListStore (WKPrivateStoreWithURL)
 
 + (instancetype)defaultStoreWithLegacyFilename
 {
@@ -232,16 +137,7 @@ WK_OBJECT_DISABLE_DISABLE_KVC_IVAR_ACCESS;
 
 + (instancetype)storeWithURLAndLegacyFilename:(NSURL *)url
 {
-#if ENABLE(CONTENT_EXTENSIONS)
-    return wrapper(API::ContentRuleListStore::storeWithPath(url.absoluteURL.path)).autorelease();
-#else
-    return nil;
-#endif
-}
-
-- (void)removeContentExtensionForIdentifier:(NSString *)identifier completionHandler:(void (^)(NSError *))completionHandler
-{
-    [self removeContentRuleListForIdentifier:identifier completionHandler:completionHandler];
+    return [self _makeStoreWithURL:url];
 }
 
 @end

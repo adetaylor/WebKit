@@ -29,80 +29,10 @@
 
 #include <WebCore/ContentExtensionActions.h>
 #include <WebCore/ResourceLoadInfo.h>
-#include <wtf/Hasher.h>
-#include <wtf/text/WTFString.h>
 
 namespace WebCore::ContentExtensions {
 
-// A ContentExtensionRule is the smallest unit in a ContentExtension.
-//
-// It is composed of a trigger and an action. The trigger defines on what kind of content this extension should apply.
-// The action defines what to perform on that content.
-
-struct Trigger {
-    String urlFilter;
-    bool urlFilterIsCaseSensitive { false };
-    bool topURLFilterIsCaseSensitive { false };
-    bool frameURLFilterIsCaseSensitive { false };
-    ResourceFlags flags { 0 };
-    Vector<String> conditions;
-
-    WEBCORE_EXPORT Trigger isolatedCopy() const &;
-    WEBCORE_EXPORT Trigger isolatedCopy() &&;
-    
-    void checkValidity()
-    {
-        auto actionCondition = static_cast<ActionCondition>(flags & ActionConditionMask);
-        ASSERT_UNUSED(actionCondition, conditions.isEmpty() == (actionCondition == ActionCondition::None));
-        if (topURLFilterIsCaseSensitive)
-            ASSERT(actionCondition == ActionCondition::IfTopURL || actionCondition == ActionCondition::UnlessTopURL);
-        if (frameURLFilterIsCaseSensitive)
-            ASSERT(actionCondition == ActionCondition::IfFrameURL || actionCondition == ActionCondition::UnlessFrameURL);
-    }
-
-    bool isEmpty() const
-    {
-        return urlFilter.isEmpty()
-            && !urlFilterIsCaseSensitive
-            && !topURLFilterIsCaseSensitive
-            && !frameURLFilterIsCaseSensitive
-            && !flags
-            && conditions.isEmpty();
-    }
-
-    friend bool operator==(const Trigger&, const Trigger&) = default;
-};
-
-inline void add(Hasher& hasher, const Trigger& trigger)
-{
-    add(hasher, trigger.urlFilterIsCaseSensitive, trigger.urlFilter, trigger.flags, trigger.conditions);
-}
-
-struct TriggerHashTraits : public WTF::CustomHashTraits<Trigger> {
-    static constexpr bool emptyValueIsZero = false;
-    static constexpr bool hasIsEmptyValueFunction = true;
-
-    static void constructDeletedValue(Trigger& trigger)
-    {
-        new (NotNull, std::addressof(trigger.urlFilter)) String(WTF::HashTableDeletedValue);
-    }
-
-    static bool isDeletedValue(const Trigger& trigger)
-    {
-        return trigger.urlFilter.isHashTableDeletedValue();
-    }
-
-    static Trigger emptyValue()
-    {
-        return Trigger();
-    }
-
-    static bool isEmptyValue(const Trigger& trigger)
-    {
-        return trigger.isEmpty();
-    }
-};
-
+// An action of a content rule list, and one read back from a compiled rule list's serialized actions.
 struct Action {
     Action(ActionData&& data)
         : m_data(WTF::move(data)) { }
@@ -119,10 +49,19 @@ private:
 };
 
 struct DeserializedAction : public Action {
-    static DeserializedAction deserialize(std::span<const uint8_t>, uint32_t location);
-    NODELETE static size_t serializedLength(std::span<const uint8_t>, uint32_t location);
-
     uint32_t actionID() const { return m_actionID; }
+
+    // FIXME: (rdar://155050719) Build the action's Variant in Swift when Swift can make a C++ sum type's alternative.
+    static DeserializedAction makeBlockLoad(uint32_t actionID) { return { actionID, BlockLoadAction { } }; }
+    static DeserializedAction makeBlockCookies(uint32_t actionID) { return { actionID, BlockCookiesAction { } }; }
+    static DeserializedAction makeCSSDisplayNoneSelector(uint32_t actionID, String selector) { return { actionID, CSSDisplayNoneSelectorAction { { WTF::move(selector) } } }; }
+    static DeserializedAction makeNotify(uint32_t actionID, String notification) { return { actionID, NotifyAction { { WTF::move(notification) } } }; }
+    static DeserializedAction makeIgnorePreviousRules(uint32_t actionID) { return { actionID, IgnorePreviousRulesAction { } }; }
+    static DeserializedAction makeIgnoreFollowingRules(uint32_t actionID) { return { actionID, IgnoreFollowingRulesAction { } }; }
+    static DeserializedAction makeMakeHTTPS(uint32_t actionID) { return { actionID, MakeHTTPSAction { } }; }
+    static DeserializedAction makeModifyHeaders(uint32_t actionID, ModifyHeadersAction action) { return { actionID, WTF::move(action) }; }
+    static DeserializedAction makeRedirect(uint32_t actionID, RedirectAction action) { return { actionID, WTF::move(action) }; }
+    static DeserializedAction makeReportIdentifier(uint32_t actionID, String rulesetIdentifier, double identifier) { return { actionID, ReportIdentifierAction { WTF::move(rulesetIdentifier), identifier } }; }
 
 private:
     DeserializedAction(uint32_t actionID, ActionData&& data)
@@ -132,22 +71,7 @@ private:
     const uint32_t m_actionID;
 };
 
-class ContentExtensionRule {
-public:
-    WEBCORE_EXPORT ContentExtensionRule(Trigger&&, Action&&);
-
-    ContentExtensionRule isolatedCopy() const & { return { m_trigger.isolatedCopy(), m_action.isolatedCopy() }; }
-    ContentExtensionRule isolatedCopy() && { return { WTF::move(m_trigger).isolatedCopy(), WTF::move(m_action).isolatedCopy() }; }
-
-    const Trigger& trigger() const LIFETIME_BOUND { return m_trigger; }
-    const Action& action() const LIFETIME_BOUND { return m_action; }
-
-    friend bool operator==(const ContentExtensionRule&, const ContentExtensionRule&) = default;
-
-private:
-    Trigger m_trigger;
-    Action m_action;
-};
+using DeserializedActions = Vector<DeserializedAction>;
 
 } // namespace WebCore::ContentExtensions
 

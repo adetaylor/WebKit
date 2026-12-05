@@ -27,114 +27,76 @@
 #import "_WKUserContentExtensionStoreInternal.h"
 
 #import "WKContentRuleListStoreInternal.h"
-#import "WKContentRuleListStorePrivate.h"
-#import "WKErrorInternal.h"
-#import "_WKUserContentExtensionStorePrivate.h"
-#import "_WKUserContentFilterInternal.h"
 #import "_WKUserContentFilterPrivate.h"
-#import <string>
+
+// The class is implemented in Swift (_WKUserContentExtensionStore.swift). Kept here: the exported constant, -_apiObject (it returns a C++ reference), and the functions that make a filter or a store, whose initializers Swift imports as methods.
+
+ALLOW_DEPRECATED_DECLARATIONS_BEGIN
+
+namespace WebKit {
+
+_WKUserContentFilter *userContentFilter(WKContentRuleList *contentRuleList)
+{
+    return adoptNS([[_WKUserContentFilter alloc] _initWithWKContentRuleList:contentRuleList]).autorelease();
+}
+
+_WKUserContentExtensionStore *userContentExtensionStore(WKContentRuleListStore *contentRuleListStore)
+{
+    return adoptNS([[_WKUserContentExtensionStore alloc] _initWithWKContentRuleListStore:contentRuleListStore]).autorelease();
+}
+
+} // namespace WebKit
+
+ALLOW_DEPRECATED_DECLARATIONS_END
 
 NSString * const _WKUserContentExtensionsDomain = @"WKErrorDomain";
 
-static RetainPtr<NSError> toUserContentRuleListStoreError(const NSError *error)
-{
-    if (!error)
-        return nil;
-
-    ASSERT(error.domain == WKErrorDomain);
-    RetainPtr<NSDictionary<NSString *, id>> userInfo = error.userInfo;
-    switch (error.code) {
-    case WKErrorContentRuleListStoreLookUpFailed:
-        return [NSError errorWithDomain:_WKUserContentExtensionsDomain code:_WKUserContentExtensionStoreErrorLookupFailed userInfo:userInfo.get()];
-    case WKErrorContentRuleListStoreVersionMismatch:
-        return [NSError errorWithDomain:_WKUserContentExtensionsDomain code:_WKUserContentExtensionStoreErrorVersionMismatch userInfo:userInfo.get()];
-    case WKErrorContentRuleListStoreCompileFailed:
-        return [NSError errorWithDomain:_WKUserContentExtensionsDomain code:_WKUserContentExtensionStoreErrorCompileFailed userInfo:userInfo.get()];
-    case WKErrorContentRuleListStoreRemoveFailed:
-        return [NSError errorWithDomain:_WKUserContentExtensionsDomain code:_WKUserContentExtensionStoreErrorRemoveFailed userInfo:userInfo.get()];
-    default:
-        RELEASE_ASSERT_NOT_REACHED();
-    }
-}
-
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-implementations"
-@implementation _WKUserContentExtensionStore
+@implementation _WKUserContentExtensionStore (WKObject)
 #pragma clang diagnostic pop
 
+- (API::Object&)_apiObject
+{
+    return [self._contentRuleListStore _apiObject];
+}
+
+@end
+
+// FIXME: Move these to _WKUserContentExtensionStore.swift when a Swift instancetype class method can return an instance
+// of a superclass of the receiving class without a checked downcast.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-implementations"
+@implementation _WKUserContentExtensionStore (WKStoreWithURL)
+#pragma clang diagnostic pop
+
+// A new store over the default store, whatever class receives the message.
 + (instancetype)defaultStore
 {
-    return adoptNS([[_WKUserContentExtensionStore alloc] _initWithWKContentRuleListStore:[WKContentRuleListStore defaultStoreWithLegacyFilename]]).autorelease();
+    return WebKit::userContentExtensionStore([WKContentRuleListStore defaultStoreWithLegacyFilename]);
 }
 
 + (instancetype)storeWithURL:(NSURL *)url
 {
-    return adoptNS([[_WKUserContentExtensionStore alloc] _initWithWKContentRuleListStore:[WKContentRuleListStore storeWithURLAndLegacyFilename:url]]).autorelease();
-}
-
-- (void)compileContentExtensionForIdentifier:(NSString *)identifier encodedContentExtension:(NSString *)encodedContentRuleList completionHandler:(void (^)(_WKUserContentFilter *, NSError *))completionHandler
-{
-    [_contentRuleListStore compileContentRuleListForIdentifier:identifier encodedContentRuleList:encodedContentRuleList completionHandler:^(WKContentRuleList *contentRuleList, NSError *error) {
-        auto contentFilter = contentRuleList ? adoptNS([[_WKUserContentFilter alloc] _initWithWKContentRuleList:contentRuleList]) : nil;
-        completionHandler(contentFilter.get(), toUserContentRuleListStoreError(error).get());
-    }];
-}
-
-- (void)lookupContentExtensionForIdentifier:(NSString *)identifier completionHandler:(void (^)(_WKUserContentFilter *, NSError *))completionHandler
-{
-    [_contentRuleListStore lookUpContentRuleListForIdentifier:identifier completionHandler:^(WKContentRuleList *contentRuleList, NSError *error) {
-        auto contentFilter = contentRuleList ? adoptNS([[_WKUserContentFilter alloc] _initWithWKContentRuleList:contentRuleList]) : nil;
-        completionHandler(contentFilter.get(), toUserContentRuleListStoreError(error).get());
-    }];
-}
-
-- (void)removeContentExtensionForIdentifier:(NSString *)identifier completionHandler:(void (^)(NSError *))completionHandler
-{
-    [_contentRuleListStore removeContentRuleListForIdentifier:identifier completionHandler:^(NSError *error) {
-        completionHandler(toUserContentRuleListStoreError(error).get());
-    }];
-}
-
-#pragma mark WKObject protocol implementation
-
-- (API::Object&)_apiObject
-{
-    return [_contentRuleListStore _apiObject];
+    return [self _makeStoreWithURL:url];
 }
 
 @end
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-implementations"
-@implementation _WKUserContentExtensionStore (WKPrivate)
+@implementation _WKUserContentExtensionStore (WKPrivateInitialization)
 #pragma clang diagnostic pop
 
-// For testing only.
-
-- (void)_removeAllContentExtensions
-{
-    [_contentRuleListStore _removeAllContentRuleLists];
-}
-
-- (void)_invalidateContentExtensionVersionForIdentifier:(NSString *)identifier
-{
-    [_contentRuleListStore _invalidateContentRuleListVersionForIdentifier:identifier];
-}
-
-- (id)_initWithWKContentRuleListStore:(WKContentRuleListStore*)contentRuleListStore
+- (id)_initWithWKContentRuleListStore:(WKContentRuleListStore *)contentRuleListStore
 {
     self = [super init];
     if (!self)
         return nil;
-    
-    _contentRuleListStore = contentRuleListStore;
-    
-    return self;
-}
 
-- (WKContentRuleListStore *)_contentRuleListStore
-{
-    return _contentRuleListStore.get();
+    [self _setBackingContentRuleListStore:contentRuleListStore];
+
+    return self;
 }
 
 @end

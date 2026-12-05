@@ -906,8 +906,6 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
     bindings/js/WebAssemblyCachedScriptSourceProvider.h
     bindings/js/WebAssemblyScriptSourceCode.h
 
-    contentextensions/SerializedNFA.h
-
     css/CSSComputedStyleDeclaration.h
     css/CSSCounterValue.h
     css/CSSFontPaletteValuesRule.h

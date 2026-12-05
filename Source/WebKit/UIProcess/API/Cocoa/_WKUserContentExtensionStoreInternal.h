@@ -28,10 +28,32 @@
 #import "APIContentRuleListStore.h"
 #import "WKObject.h"
 
+@class WKContentRuleList;
 @class WKContentRuleListStore;
+@class _WKUserContentFilter;
 
-@interface _WKUserContentExtensionStore () <WKObject> {
-@package
-    RetainPtr<WKContentRuleListStore> _contentRuleListStore;
+ALLOW_DEPRECATED_DECLARATIONS_BEGIN
+
+namespace WebKit {
+
+// FIXME: Remove these when Swift can send an Objective-C init-family method to a fresh allocation.
+// A filter wrapping the rule list, autoreleased, for Swift: `-_initWithWKContentRuleList:` imports as a method,
+// not an initializer, so Swift cannot send it to a fresh allocation.
+_WKUserContentFilter *userContentFilter(WKContentRuleList *);
+
+// A store backed by the rule list store, autoreleased, for Swift, for the same reason (`-_initWithWKContentRuleListStore:`).
+_WKUserContentExtensionStore *userContentExtensionStore(WKContentRuleListStore *);
+
 }
+
+ALLOW_DEPRECATED_DECLARATIONS_END
+
+@interface _WKUserContentExtensionStore (WKObject) <WKObject>
+@end
+
+// Implemented in Swift; `+storeWithURL:` and `-_initWithWKContentRuleListStore:` in _WKUserContentExtensionStore.mm
+// call them. FIXME: Remove these when Swift can implement an Objective-C class factory and init-family method.
+@interface _WKUserContentExtensionStore (WKSwift)
++ (_WKUserContentExtensionStore *)_makeStoreWithURL:(NSURL *)url;
+- (void)_setBackingContentRuleListStore:(WKContentRuleListStore *)contentRuleListStore;
 @end

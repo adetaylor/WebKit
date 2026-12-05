@@ -112,14 +112,14 @@ WK_OBJECT_DISABLE_DISABLE_KVC_IVAR_ACCESS;
 - (void)addContentRuleList:(WKContentRuleList *)contentRuleList
 {
 #if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_userContentControllerProxy)->addContentRuleList(Ref { *contentRuleList->_contentRuleList });
+    protect(*_userContentControllerProxy)->addContentRuleList(WebKit::protectedContentRuleList(contentRuleList));
 #endif
 }
 
 - (void)removeContentRuleList:(WKContentRuleList *)contentRuleList
 {
 #if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_userContentControllerProxy)->removeContentRuleList(contentRuleList->_contentRuleList->name());
+    protect(*_userContentControllerProxy)->removeContentRuleList(WebKit::protectedContentRuleList(contentRuleList)->name());
 #endif
 }
 
@@ -326,14 +326,14 @@ private:
 #pragma clang diagnostic pop
 {
 #if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_userContentControllerProxy)->addContentRuleList(Ref { *userContentFilter->_contentRuleList->_contentRuleList });
+    protect(*_userContentControllerProxy)->addContentRuleList(WebKit::protectedContentRuleList(userContentFilter->_contentRuleList.get()));
 #endif
 }
 
 - (void)_addContentRuleList:(WKContentRuleList *)contentRuleList extensionBaseURL:(NSURL *)extensionBaseURL
 {
 #if ENABLE(CONTENT_EXTENSIONS)
-    protect(*_userContentControllerProxy)->addContentRuleList(Ref { *contentRuleList->_contentRuleList }, extensionBaseURL);
+    protect(*_userContentControllerProxy)->addContentRuleList(WebKit::protectedContentRuleList(contentRuleList), extensionBaseURL);
 #endif
 }
 

@@ -36,22 +36,7 @@
 
 namespace WebCore::ContentExtensions {
 
-class ContentExtensionCompilationClient {
-public:
-    virtual ~ContentExtensionCompilationClient() = default;
-    
-    // Functions should be called in this order. All except writeActions and finalize can be called multiple times, though.
-    virtual void writeSource(String&&) = 0;
-    virtual void writeActions(Vector<SerializedActionByte>&&) = 0;
-    virtual void writeURLFiltersBytecode(Vector<DFABytecode>&&) = 0;
-    virtual void writeTopURLFiltersBytecode(Vector<DFABytecode>&&) = 0;
-    virtual void writeFrameURLFiltersBytecode(Vector<DFABytecode>&&) = 0;
-    virtual void finalize() = 0;
-};
-
-WEBCORE_EXPORT std::error_code compileRuleList(ContentExtensionCompilationClient&, String&& ruleJSON, Vector<ContentExtensionRule>&&);
-
-// The sections of a compiled rule list, in the order a client is given them. When error is not None, the sections are empty.
+// The sections of a compiled rule list. When error is not None, the sections are empty.
 struct CompiledContentRuleListParts {
     ContentExtensionError error { ContentExtensionError::None };
     String source;
@@ -73,6 +58,10 @@ WEBCORE_EXPORT CompiledContentRuleListParts compileCheckedContentRuleList(String
 
 // Parses and compiles a rule list that does not allow CSS selectors, so its css-display-none rules are skipped. Any thread.
 WEBCORE_EXPORT CompiledContentRuleListParts compileContentRuleListWithoutSelectors(String ruleJSON);
+
+// Whether the compiler takes the pattern as a rule's URL filter, case-insensitive, including a pattern that matches
+// every URL. Any thread.
+WEBCORE_EXPORT bool isSupportedURLFilterPattern(String pattern);
 
 } // namespace WebCore::ContentExtensions
 

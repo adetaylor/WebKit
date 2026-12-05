@@ -28,12 +28,9 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-#include "Logging.h"
 #include "NetworkProcess.h"
 #include "NetworkProcessProxyMessages.h"
 #include "WebCompiledContentRuleList.h"
-
-#include <wtf/Borrow.h>
 
 namespace WebKit {
 using namespace WebCore;
@@ -41,19 +38,12 @@ using namespace WebCore;
 NetworkContentRuleListManager::NetworkContentRuleListManager(NetworkProcess& networkProcess)
     : m_networkProcess(networkProcess)
 {
+    initializeState();
 }
 
 NetworkContentRuleListManager::~NetworkContentRuleListManager()
 {
-    auto pendingCallbacks = WTF::move(m_pendingCallbacks);
-    if (pendingCallbacks.isEmpty())
-        return;
-
-    WebCore::ContentExtensions::ContentExtensionsBackend backend;
-    for (auto& callbacks : pendingCallbacks.values()) {
-        for (auto& callback : borrow(callbacks))
-            callback(backend);
-    }
+    destroyState();
 }
 
 void NetworkContentRuleListManager::ref() const
@@ -66,77 +56,15 @@ void NetworkContentRuleListManager::deref() const
     m_networkProcess->deref();
 }
 
-void NetworkContentRuleListManager::contentExtensionsBackend(UserContentControllerIdentifier identifier, BackendCallback&& callback)
+void NetworkContentRuleListManager::requestContentExtensionRules(UserContentControllerIdentifier identifier)
 {
-    auto iterator = m_contentExtensionBackends.find(identifier);
-    if (iterator != m_contentExtensionBackends.end()) {
-        callback(*iterator->value);
-        return;
-    }
-    m_pendingCallbacks.ensure(identifier, [] {
-        return Vector<BackendCallback> { };
-    }).iterator->value.append(WTF::move(callback));
     protect(m_networkProcess->parentProcessConnection())->send(Messages::NetworkProcessProxy::ContentExtensionRules { identifier }, 0);
 }
 
-void NetworkContentRuleListManager::addContentRuleLists(UserContentControllerIdentifier identifier, Vector<std::pair<WebCompiledContentRuleListData, URL>>&& contentRuleLists)
+void NetworkContentRuleListManager::callWithBackend(ContentExtensions::ContentRuleListCollection* ruleLists, BackendCallbackBox& callback)
 {
-    auto& backend = *m_contentExtensionBackends.ensure(identifier, [] {
-        return makeUnique<WebCore::ContentExtensions::ContentExtensionsBackend>();
-    }).iterator->value;
-
-    for (auto&& pair : borrow(contentRuleLists)) {
-        auto&& contentRuleList = WTF::move(pair.first);
-        String identifier = contentRuleList.identifier;
-        if (RefPtr compiledContentRuleList = WebCompiledContentRuleList::create(WTF::move(contentRuleList)))
-            backend.addContentExtension(identifier, compiledContentRuleList.releaseNonNull(), WTF::move(pair.second), ContentExtensions::ContentExtension::ShouldCompileCSS::No);
-    }
-
-    auto pendingCallbacks = m_pendingCallbacks.take(identifier);
-    for (auto& callback : borrow(pendingCallbacks))
-        callback(backend);
-
-}
-
-void NetworkContentRuleListManager::removeContentRuleList(UserContentControllerIdentifier identifier, const String& name)
-{
-    auto iterator = m_contentExtensionBackends.find(identifier);
-    if (iterator == m_contentExtensionBackends.end())
-        return;
-
-    iterator->value->removeContentExtension(name);
-}
-
-void NetworkContentRuleListManager::removeAllContentRuleLists(UserContentControllerIdentifier identifier)
-{
-    auto iterator = m_contentExtensionBackends.find(identifier);
-    if (iterator == m_contentExtensionBackends.end())
-        return;
-
-    iterator->value->removeAllContentExtensions();
-}
-
-void NetworkContentRuleListManager::remove(UserContentControllerIdentifier identifier)
-{
-    m_contentExtensionBackends.remove(identifier);
-}
-
-void NetworkContentRuleListManager::setTrackingPreventionContentRuleList(std::optional<WebCompiledContentRuleListData>&& ruleListData)
-{
-    m_trackingPreventionContentExtensionBackend = nullptr;
-    if (!ruleListData)
-        return;
-
-    auto identifier = ruleListData->identifier;
-    RefPtr compiledContentRuleList = WebCompiledContentRuleList::create(WTF::move(*ruleListData));
-    if (!compiledContentRuleList) {
-        RELEASE_LOG_ERROR(ResourceLoadStatistics, "NetworkContentRuleListManager::setTrackingPreventionContentRuleList: Failed to create rule list");
-        return;
-    }
-
-    auto backend = makeUnique<WebCore::ContentExtensions::ContentExtensionsBackend>();
-    backend->addContentExtension(identifier, compiledContentRuleList.releaseNonNull(), { }, ContentExtensions::ContentExtension::ShouldCompileCSS::No);
-    m_trackingPreventionContentExtensionBackend = WTF::move(backend);
+    auto backend = ruleLists ? ContentExtensions::ContentExtensionsBackend { Ref { *ruleLists } } : ContentExtensions::ContentExtensionsBackend { };
+    callback(backend);
 }
 
 } // namespace WebKit

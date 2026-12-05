@@ -42,15 +42,6 @@ bool WebExtensionContext::isDeclarativeNetRequestMessageAllowed(IPC::Decoder& me
     return isLoadedAndPrivilegedMessage(message) && (hasPermission(WebExtensionPermission::declarativeNetRequest()) || hasPermission(WebExtensionPermission::declarativeNetRequestWithHostAccess()));
 }
 
-void WebExtensionContext::declarativeNetRequestGetEnabledRulesets(CompletionHandler<void(Vector<String>&&)>&& completionHandler)
-{
-    Vector<String> enabledRulesets;
-    for (auto& identifier : m_enabledStaticRulesetIDs)
-        enabledRulesets.append(identifier);
-
-    completionHandler(WTF::move(enabledRulesets));
-}
-
 WebExtensionContext::DeclarativeNetRequestValidatedRulesets WebExtensionContext::declarativeNetRequestValidateRulesetIdentifiers(const Vector<String>& rulesetIdentifiers)
 {
     WebExtension::DeclarativeNetRequestRulesetVector validatedRulesets;
@@ -83,10 +74,14 @@ Ref<WebExtensionDeclarativeNetRequestSQLiteStore> WebExtensionContext::declarati
     return *m_declarativeNetRequestSessionRulesStore;
 }
 
-void WebExtensionContext::updateDeclarativeNetRequestRulesInStorage(RefPtr<WebExtensionDeclarativeNetRequestSQLiteStore> storage, const String& storageType, const String& apiName, Ref<JSON::Array> rulesToAdd, Vector<double> ruleIDsToRemove, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&& completionHandler)
+void WebExtensionContext::updateDeclarativeNetRequestRulesInStorage(WebExtensionDeclarativeNetRequestStorageType type, const String& apiName, JSON::Array& rulesToAdd, Vector<double> ruleIDsToRemove, DeclarativeNetRequestResultReply reply)
 {
+    RefPtr<WebExtensionDeclarativeNetRequestSQLiteStore> storage = type == WebExtensionDeclarativeNetRequestStorageType::Dynamic ? declarativeNetRequestDynamicRulesStore() : declarativeNetRequestSessionRulesStore();
+    auto storageType = toString(type);
+    auto completionHandler = reply.take();
+
     if (storage) {
-        storage->createSavepoint([this, protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler), storage, storageType, apiName, rulesToAdd, ruleIDsToRemove](Markable<WTF::UUID> savepointIdentifier, const String& errorMessage) mutable {
+        storage->createSavepoint([this, protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler), storage, storageType, apiName, rulesToAdd = Ref { rulesToAdd }, ruleIDsToRemove](Markable<WTF::UUID> savepointIdentifier, const String& errorMessage) mutable {
             if (!savepointIdentifier || !errorMessage.isEmpty()) {
                 RELEASE_LOG_ERROR(Extensions, "Unable to create %s rules savepoint for extension %s. Error: %s", storageType.utf8(), uniqueIdentifier().utf8(), errorMessage.utf8());
                 completionHandler(toWebExtensionError(apiName, nullString(), errorMessage));
@@ -143,18 +138,12 @@ void WebExtensionContext::updateDeclarativeNetRequestRulesInStorage(RefPtr<WebEx
     }
 }
 
-void WebExtensionContext::declarativeNetRequestGetDynamicRules(Vector<double>&& filter, CompletionHandler<void(std::expected<String, WebExtensionError>&&)>&& completionHandler)
+void WebExtensionContext::declarativeNetRequestGetRulesFromStorage(WebExtensionDeclarativeNetRequestStorageType type, const String& apiName, const Vector<double>& ruleIDs, DeclarativeNetRequestRulesReply reply)
 {
-    auto ruleIDs = compactMap(filter, [&](auto& ruleID) -> std::optional<double> {
-        if (m_dynamicRulesIDs.contains(ruleID))
-            return ruleID;
-
-        return std::nullopt;
-    });
-
-    declarativeNetRequestDynamicRulesStore()->getRulesWithRuleIDs(ruleIDs, [protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)](RefPtr<JSON::Array> rules, const String& errorMessage) mutable {
+    Ref storage = type == WebExtensionDeclarativeNetRequestStorageType::Dynamic ? declarativeNetRequestDynamicRulesStore() : declarativeNetRequestSessionRulesStore();
+    storage->getRulesWithRuleIDs(ruleIDs, [protectedThis = Ref { *this }, completionHandler = reply.take(), apiName](RefPtr<JSON::Array> rules, const String& errorMessage) mutable {
         if (!errorMessage.isEmpty()) {
-            completionHandler(toWebExtensionError("declarativeNetRequest.getDynamicRules()"_s, nullString(), errorMessage));
+            completionHandler(toWebExtensionError(apiName, nullString(), errorMessage));
             return;
         }
 
@@ -162,87 +151,20 @@ void WebExtensionContext::declarativeNetRequestGetDynamicRules(Vector<double>&& 
     });
 }
 
-void WebExtensionContext::declarativeNetRequestUpdateDynamicRules(String&& rulesToAddJSON, Vector<double>&& ruleIDsToDeleteVector, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&& completionHandler)
+Vector<double> WebExtensionContext::declarativeNetRequestStoredRuleIDs(WebExtensionDeclarativeNetRequestStorageType type, const Vector<double>& ruleIDs) const
 {
-    static constexpr auto apiName = "declarativeNetRequest.updateDynamicRules()"_s;
-
-    HashSet<double> ruleIDsToDelete;
-    for (auto ruleID : ruleIDsToDeleteVector) {
-        if (m_dynamicRulesIDs.contains(ruleID))
-            ruleIDsToDelete.add(ruleID);
+    HashSet<double> storedRuleIDs;
+    for (auto ruleID : ruleIDs) {
+        if (declarativeNetRequestHasRule(type, ruleID))
+            storedRuleIDs.add(ruleID);
     }
 
-    Ref rulesToAdd = JSON::Array::create();
-    if (!rulesToAddJSON.isEmpty()) {
-        if (RefPtr parsedJSON = JSON::Value::parseJSON(rulesToAddJSON)) {
-            if (RefPtr rulesArray = parsedJSON->asArray())
-                rulesToAdd = *rulesArray;
-        }
-    }
-
-    if (ruleIDsToDelete.isEmpty() && !rulesToAdd->length()) {
-        completionHandler({ });
-        return;
-    }
-
-    auto updatedDynamicRulesCount = m_dynamicRulesIDs.size() + rulesToAdd->length() - ruleIDsToDelete.size();
-    if (updatedDynamicRulesCount + m_sessionRulesIDs.size() > webExtensionDeclarativeNetRequestMaximumNumberOfDynamicAndSessionRules) {
-        completionHandler(toWebExtensionError(apiName, nullString(), "Failed to add dynamic rules. Maximum number of dynamic and session rules exceeded."_s));
-        return;
-    }
-
-    updateDeclarativeNetRequestRulesInStorage(declarativeNetRequestDynamicRulesStore(), "dynamic"_s, apiName, rulesToAdd, copyToVector(ruleIDsToDelete), WTF::move(completionHandler));
+    return copyToVector(storedRuleIDs);
 }
 
-void WebExtensionContext::declarativeNetRequestGetSessionRules(Vector<double>&& filter, CompletionHandler<void(std::expected<String, WebExtensionError>&&)>&& completionHandler)
+size_t WebExtensionContext::declarativeNetRequestMaximumNumberOfDynamicAndSessionRules()
 {
-    auto ruleIDs = compactMap(filter, [&](auto& ruleID) -> std::optional<double> {
-        if (m_sessionRulesIDs.contains(ruleID))
-            return ruleID;
-
-        return std::nullopt;
-    });
-
-    declarativeNetRequestSessionRulesStore()->getRulesWithRuleIDs(ruleIDs, [protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)](RefPtr<JSON::Array> rules, const String& errorMessage) mutable {
-        if (!errorMessage.isEmpty()) {
-            completionHandler(toWebExtensionError("declarativeNetRequest.getSessionRules()"_s, nullString(), errorMessage));
-            return;
-        }
-
-        completionHandler(rules->toJSONString());
-    });
-}
-
-void WebExtensionContext::declarativeNetRequestUpdateSessionRules(String&& rulesToAddJSON, Vector<double>&& ruleIDsToDeleteVector, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&& completionHandler)
-{
-    static constexpr auto apiName = "declarativeNetRequest.updateSessionRules()"_s;
-
-    HashSet<double> ruleIDsToDelete;
-    for (auto ruleID : ruleIDsToDeleteVector) {
-        if (m_sessionRulesIDs.contains(ruleID))
-            ruleIDsToDelete.add(ruleID);
-    }
-
-    Ref rulesToAdd = JSON::Array::create();
-    if (!rulesToAddJSON.isEmpty()) {
-        if (RefPtr parsedJSON = JSON::Value::parseJSON(rulesToAddJSON)) {
-            if (RefPtr rulesArray = parsedJSON->asArray())
-                rulesToAdd = *rulesArray;
-        }
-    }
-
-    if (ruleIDsToDelete.isEmpty() && !rulesToAdd->length()) {
-        completionHandler({ });
-        return;
-    }
-
-    auto updatedSessionRulesCount = m_sessionRulesIDs.size() + rulesToAdd->length() - ruleIDsToDelete.size();
-    if (updatedSessionRulesCount + m_dynamicRulesIDs.size() > webExtensionDeclarativeNetRequestMaximumNumberOfDynamicAndSessionRules) {
-        completionHandler(toWebExtensionError(apiName, nullString(), "Failed to add session rules. Maximum number of dynamic and session rules exceeded."_s));
-        return;
-    }
-
-    updateDeclarativeNetRequestRulesInStorage(declarativeNetRequestSessionRulesStore(), "session"_s, apiName, rulesToAdd, copyToVector(ruleIDsToDelete), WTF::move(completionHandler));
+    return webExtensionDeclarativeNetRequestMaximumNumberOfDynamicAndSessionRules;
 }
 
 } // namespace WebKit

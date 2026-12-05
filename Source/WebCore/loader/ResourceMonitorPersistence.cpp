@@ -28,15 +28,12 @@
 
 #include "Logging.h"
 #include "SQLiteStatement.h"
+#include <wtf/ContinuousApproximateTime.h>
 #include <wtf/FileSystem.h>
 #include <wtf/MainThread.h>
-#include <wtf/Seconds.h>
 #include <wtf/StdLibExtras.h>
-#include <wtf/text/MakeString.h>
 
 #if ENABLE(CONTENT_EXTENSIONS)
-
-#define RESOURCEMONITOR_RELEASE_LOG(fmt, ...) RELEASE_LOG(ResourceMonitoring, "ResourceMonitorPersistence::" fmt, ##__VA_ARGS__)
 
 namespace WebCore {
 
@@ -53,37 +50,16 @@ ResourceMonitorPersistence::~ResourceMonitorPersistence()
         closeDatabase();
 }
 
-static constexpr auto recordTableName = "records"_s;
-static constexpr auto hostIndexName = "idx_records_host"_s;
-static constexpr auto accessIndexName = "idx_records_access"_s;
-
-static constexpr auto createRecordTableSQL = "CREATE TABLE records (host TEXT NOT NULL, access REAL NOT NULL)"_s;
-static constexpr auto createHostIndexSQL =  "CREATE INDEX idx_records_host ON records(host)"_s;
-static constexpr auto createAccessIndexSQL = "CREATE INDEX idx_records_access ON records(access)"_s;
-
-static constexpr auto selectAllRecordsSQL = "SELECT host,access FROM records ORDER BY access"_s;
-static constexpr auto deleteAllRecordsSQL = "DELETE FROM records"_s;
-static constexpr auto deleteExpiredRecordsSQL = "DELETE FROM records WHERE access < ?"_s;
-static constexpr auto insertRecordSQL = "INSERT INTO records (host, access) VALUES (?, ?)"_s;
-
-static double continuousApproximateTimeToDouble(ContinuousApproximateTime time)
+// FIXME: Move this to Swift when Swift can give a C++ function template an explicit template argument, as
+// approximate<WallTime>() needs.
+double ResourceMonitorPersistence::wallTimeFromContinuousTime(double time)
 {
-    return time.approximate<WallTime>().secondsSinceEpoch().value();
+    return ContinuousApproximateTime::fromRawSeconds(time).approximate<WallTime>().secondsSinceEpoch().value();
 }
 
-static ContinuousApproximateTime doubleToContinuousApproximateTime(double timestamp)
+double ResourceMonitorPersistence::continuousTimeFromWallTime(double timestamp)
 {
-    auto wallTime = WallTime::fromRawSeconds(timestamp);
-    return ContinuousApproximateTime::fromWallTime(wallTime);
-}
-
-void ResourceMonitorPersistence::reportSQLError(ASCIILiteral method, ASCIILiteral action)
-{
-    RELEASE_LOG_ERROR(ResourceMonitoring, "ResourceMonitorPersistence::%" PUBLIC_LOG_STRING ": Failed to %" PUBLIC_LOG_STRING " (%d) - %" PUBLIC_LOG_STRING, method.characters(), action.characters(), m_sqliteDB->lastError(), m_sqliteDB->lastErrorMsg());
-#if RELEASE_LOG_DISABLED
-    UNUSED_PARAM(method);
-    UNUSED_PARAM(action);
-#endif
+    return ContinuousApproximateTime::fromWallTime(WallTime::fromRawSeconds(timestamp)).secondsSinceEpoch().value();
 }
 
 static String databasePath(const String& directoryPath)
@@ -93,7 +69,8 @@ static String databasePath(const String& directoryPath)
     return FileSystem::pathByAppendingComponent(directoryPath, "ResourceMonitorPersistence.db"_s);
 }
 
-bool ResourceMonitorPersistence::openDatabase(String&& directoryPath)
+// Swift never creates or destroys a SQLiteDatabase: its references do not own one (SQLiteDatabase.h).
+bool ResourceMonitorPersistence::createDatabase(const String& directoryPath)
 {
     ASSERT(!isMainThread());
 
@@ -103,105 +80,13 @@ bool ResourceMonitorPersistence::openDatabase(String&& directoryPath)
     // This database is accessed from serial queue ResourceMonitorThrottlerHolder::sharedWorkQueueSingleton().
     m_sqliteDB->disableThreadingChecks();
 
-    auto reportErrorAndCloseDatabase = [&](ASCIILiteral action) {
-        reportSQLError("openDatabase"_s, action);
-        closeDatabase();
-        return false;
-    };
-
-    const auto path = databasePath(directoryPath);
-
-    if (!protect(*m_sqliteDB)->open(path, SQLiteDatabase::OpenMode::ReadWriteCreate, SQLiteDatabase::OpenOptions::CanSuspendWhileLocked))
-        return reportErrorAndCloseDatabase("open database"_s);
-
-    if (!protect(*m_sqliteDB)->tableExists(recordTableName)) {
-        if (!protect(*m_sqliteDB)->executeCommand(createRecordTableSQL))
-            return reportErrorAndCloseDatabase("create `record` table"_s);
-
-        RESOURCEMONITOR_RELEASE_LOG("openDatabase: Table %" PUBLIC_LOG_STRING " created", recordTableName.characters());
-    }
-
-    if (!protect(*m_sqliteDB)->indexExists(hostIndexName)) {
-        if (!protect(*m_sqliteDB)->executeCommand(createHostIndexSQL))
-            return reportErrorAndCloseDatabase("create `host` index on `record` table"_s);
-
-        RESOURCEMONITOR_RELEASE_LOG("openDatabase: Index %" PUBLIC_LOG_STRING " created", hostIndexName.characters());
-    }
-
-    if (!protect(*m_sqliteDB)->indexExists(accessIndexName)) {
-        if (!protect(*m_sqliteDB)->executeCommand(createAccessIndexSQL))
-            return reportErrorAndCloseDatabase("create `access` index on `record` table"_s);
-
-        RESOURCEMONITOR_RELEASE_LOG("openDatabase: Index %" PUBLIC_LOG_STRING " created", accessIndexName.characters());
-    }
-
-    m_insertSQLStatement = protect(*m_sqliteDB)->prepareStatement(insertRecordSQL);
-    if (!m_insertSQLStatement)
-        return reportErrorAndCloseDatabase("prepare insert statement"_s);
-
-    protect(*m_sqliteDB)->turnOnIncrementalAutoVacuum();
-
-    return true;
+    return protect(*m_sqliteDB)->open(databasePath(directoryPath), SQLiteDatabase::OpenMode::ReadWriteCreate, SQLiteDatabase::OpenOptions::CanSuspendWhileLocked);
 }
 
-void ResourceMonitorPersistence::deleteAllRecords()
+bool ResourceMonitorPersistence::prepareInsertStatement()
 {
-    ASSERT(!isMainThread());
-
-    auto deleteStatement = protect(*m_sqliteDB)->prepareStatement(deleteAllRecordsSQL);
-    if (!deleteStatement || !deleteStatement->executeCommand())
-        return reportSQLError("deleteAllRecords"_s, "delete all records"_s);
-
-    RESOURCEMONITOR_RELEASE_LOG("deleteAllRecords: Deleted all records");
-}
-
-void ResourceMonitorPersistence::deleteExpiredRecords(ContinuousApproximateTime now, Seconds duration)
-{
-    ASSERT(!isMainThread());
-
-    auto expirationTime = continuousApproximateTimeToDouble(now - duration);
-
-    auto deleteStatement = protect(*m_sqliteDB)->prepareStatement(deleteExpiredRecordsSQL);
-    if (!deleteStatement || deleteStatement->bindDouble(1, expirationTime) != SQLITE_OK || !deleteStatement->executeCommand())
-        return reportSQLError("deleteExpiredRecords"_s, "delete expired records"_s);
-
-    RESOURCEMONITOR_RELEASE_LOG("deleteExpiredRecords: Deleted expired records");
-}
-
-Vector<ResourceMonitorPersistence::Record> ResourceMonitorPersistence::importRecords()
-{
-    ASSERT(!isMainThread());
-
-    auto selectStatement = protect(*m_sqliteDB)->prepareStatement(selectAllRecordsSQL);
-    if (!selectStatement) {
-        reportSQLError("importRecords"_s, "fetch records of host and access"_s);
-        return { };
-    }
-
-    Vector<Record> records;
-    while (selectStatement->step() == SQLITE_ROW) {
-        auto host = selectStatement->columnText(0);
-        auto access = selectStatement->columnDouble(1);
-
-        records.append({ host, doubleToContinuousApproximateTime(access) });
-    }
-
-    return records;
-}
-
-void ResourceMonitorPersistence::recordAccess(const String& host, ContinuousApproximateTime time)
-{
-    ASSERT(!isMainThread());
-
-    if (!m_insertSQLStatement)
-        return;
-
-    CheckedRef insertStatement = *m_insertSQLStatement;
-    insertStatement->reset();
-
-    double access = continuousApproximateTimeToDouble(time);
-    if (insertStatement->bindText(1, host) != SQLITE_OK || insertStatement->bindDouble(2, access) != SQLITE_OK || !insertStatement->executeCommand())
-        RESOURCEMONITOR_RELEASE_LOG("recordAccess: Failed to insert record (%d) - %" PUBLIC_LOG_STRING, m_sqliteDB->lastError(), m_sqliteDB->lastErrorMsg());
+    m_insertSQLStatement = protect(*m_sqliteDB)->prepareStatement("INSERT INTO records (host, access) VALUES (?, ?)"_s);
+    return !!m_insertSQLStatement;
 }
 
 void ResourceMonitorPersistence::closeDatabase()
@@ -210,8 +95,8 @@ void ResourceMonitorPersistence::closeDatabase()
 
     m_insertSQLStatement = nullptr;
 
-    if (isDatabaseOpen()) {
-        RESOURCEMONITOR_RELEASE_LOG("closeDatabase: Closing database");
+    if (m_sqliteDB && m_sqliteDB->isOpen()) {
+        RELEASE_LOG(ResourceMonitoring, "ResourceMonitorPersistence::closeDatabase: Closing database");
         protect(*m_sqliteDB)->close();
     }
 
@@ -219,7 +104,5 @@ void ResourceMonitorPersistence::closeDatabase()
 }
 
 } // namespace WebCore
-
-#undef RESOURCEMONITOR_RELEASE_LOG
 
 #endif

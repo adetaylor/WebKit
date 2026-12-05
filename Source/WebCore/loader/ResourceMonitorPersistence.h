@@ -26,39 +26,45 @@
 #pragma once
 
 #include "SQLiteDatabase.h"
-#include <wtf/ContinuousApproximateTime.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
-class SQLiteDatabase;
+class SQLiteStatement;
 
-class ResourceMonitorPersistence final {
-    WTF_DEPRECATED_MAKE_FAST_ALLOCATED(ResourceMonitorPersistence);
+// The members not defined inline are in ResourceMonitorPersistence.swift, except the database's creation and
+// destruction, which live in std::unique_ptr members Swift cannot fill or reset, and the time conversions, which call
+// a function template. It is used, and last released, only on ResourceMonitorThrottlerHolder's shared work queue, held
+// there by the throttler's Swift state. Swift holds it only by strong references, counted by ref() and deref(), which
+// are atomic.
+class SWIFT_PRIVATE_FILEID("WebCore/ResourceMonitorPersistence.swift") ResourceMonitorPersistence final : public ThreadSafeRefCounted<ResourceMonitorPersistence> {
 public:
-    struct Record {
-        String host;
-        ContinuousApproximateTime time;
-    };
-
-    WEBCORE_EXPORT ResourceMonitorPersistence();
+    static Ref<ResourceMonitorPersistence> create() { return adoptRef(*new ResourceMonitorPersistence); }
     WEBCORE_EXPORT ~ResourceMonitorPersistence();
 
-    bool openDatabase(String&& directoryPath);
-    bool isDatabaseOpen() const { return m_sqliteDB && m_sqliteDB->isOpen(); }
+    bool openDatabase(String directoryPath);
 
     void deleteAllRecords();
-    void deleteExpiredRecords(ContinuousApproximateTime, Seconds expirationDuration);
-    Vector<Record> importRecords();
-
-    void recordAccess(const String& host, ContinuousApproximateTime);
+    // The times are ContinuousApproximateTime's seconds since its epoch.
+    void deleteExpiredRecords(double now, double expirationDuration);
+    void recordAccess(String host, double time);
 
 private:
+    ResourceMonitorPersistence();
+
+    bool createDatabase(const String& directoryPath);
+    bool prepareInsertStatement();
     void closeDatabase();
-    void reportSQLError(ASCIILiteral method, ASCIILiteral action);
+    SQLiteDatabase* database() const { return m_sqliteDB.get(); }
+    SQLiteStatement* insertStatement() const { return m_insertSQLStatement.get(); }
+
+    static double wallTimeFromContinuousTime(double);
+    static double continuousTimeFromWallTime(double);
 
     std::unique_ptr<SQLiteDatabase> m_sqliteDB;
     std::unique_ptr<SQLiteStatement> m_insertSQLStatement;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 }

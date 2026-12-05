@@ -438,8 +438,8 @@ bool NetworkLoadChecker::shouldBlockForTrackingPolicy(const ResourceRequest& req
         return false;
 
     Ref contentRuleListManager = NetworkProcess::singleton().networkContentRuleListManager();
-    auto* backend = contentRuleListManager->trackingPreventionContentExtensionBackend();
-    if (!backend)
+    RefPtr ruleLists = contentRuleListManager->trackingPreventionRuleLists();
+    if (!ruleLists)
         return false;
 
     CheckedPtr networkSession = NetworkProcess::singleton().networkSession(m_sessionID);
@@ -451,9 +451,10 @@ bool NetworkLoadChecker::shouldBlockForTrackingPolicy(const ResourceRequest& req
             return false;
     }
 
-    auto requestMethod = ContentExtensions::readRequestMethod(request.httpMethod()).value_or(ContentExtensions::RequestMethod::None);
+    auto requestMethod = ContentExtensions::ResourceLoadInfo::readRequestMethod(request.httpMethod());
     auto resourceType = contentExtensionResourceType(request.requester(), m_options.destination);
-    if (!backend->shouldBlockLoad({ request.url(), m_mainDocumentURL, m_frameURL, resourceType, false, requestMethod }))
+    ContentExtensions::ContentExtensionsBackend backend { ruleLists.releaseNonNull() };
+    if (!backend.shouldBlockLoad({ request.url(), m_mainDocumentURL, m_frameURL, resourceType, false, requestMethod }))
         return false;
 
     LOAD_CHECKER_RELEASE_LOG("shouldBlockForTrackingPolicy - Blocked by tracking protections");

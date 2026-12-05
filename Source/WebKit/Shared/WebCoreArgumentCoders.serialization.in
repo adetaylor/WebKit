@@ -4089,7 +4089,7 @@ header: <WebCore/SecurityPolicyViolationEvent.h>
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-[Nested] struct WebCore::ContentRuleListResults::Result {
+[Nested, Swift] struct WebCore::ContentRuleListResults::Result {
     bool blockedLoad;
     bool madeHTTPS;
     bool blockedCookies;
@@ -4098,7 +4098,7 @@ header: <WebCore/SecurityPolicyViolationEvent.h>
     Vector<String> notifications;
 };
 
-[Nested] struct WebCore::ContentRuleListResults::Summary {
+[Nested, Swift] struct WebCore::ContentRuleListResults::Summary {
     bool blockedLoad;
     bool madeHTTPS;
     bool blockedCookies;
@@ -4108,17 +4108,17 @@ header: <WebCore/SecurityPolicyViolationEvent.h>
     [NotSerialized] Vector<std::pair<WebCore::ContentExtensions::RedirectAction, URL>> redirectActions;
 };
 
-struct WebCore::ContentRuleListResults {
+[Swift] struct WebCore::ContentRuleListResults {
     WebCore::ContentRuleListResults::Summary summary;
     Vector<std::pair<String, WebCore::ContentRuleListResults::Result>> results;
 };
 
-struct WebCore::ContentRuleListMatchedRule {
+[Swift] struct WebCore::ContentRuleListMatchedRule {
     WebCore::ContentRuleListMatchedRule::MatchedRule rule;
     WebCore::ContentRuleListMatchedRule::Request request;
 };
 
-[Nested] struct WebCore::ContentRuleListMatchedRule::Request {
+[Nested, Swift] struct WebCore::ContentRuleListMatchedRule::Request {
     double frameId;
     double parentFrameId;
     String method;
@@ -4133,7 +4133,7 @@ struct WebCore::ContentRuleListMatchedRule {
     std::optional<String> parentDocumentId;
 };
 
-[Nested] struct WebCore::ContentRuleListMatchedRule::MatchedRule {
+[Nested, Swift] struct WebCore::ContentRuleListMatchedRule::MatchedRule {
     double ruleId;
     String rulesetId;
     std::optional<String> extensionId;

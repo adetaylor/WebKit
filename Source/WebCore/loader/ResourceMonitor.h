@@ -30,12 +30,15 @@
 #include <WebCore/ResourceMonitorChecker.h>
 #include <wtf/CheckedArithmetic.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
 class LocalFrame;
 
-class ResourceMonitor final : public RefCountedAndCanMakeWeakPtr<ResourceMonitor> {
+// Swift holds a ResourceMonitor only by strong references, counted by ref() and deref(), or by weak pointers. The count
+// is not atomic, so Swift does not treat the type as Sendable, and uses each monitor only on the main thread.
+class SWIFT_PRIVATE_FILEID("WebCore/ResourceMonitor.swift") ResourceMonitor final : public RefCountedAndCanMakeWeakPtr<ResourceMonitor> {
 public:
     using Eligibility = ResourceMonitorEligibility;
     enum class UsageLevel : uint8_t {
@@ -64,9 +67,14 @@ private:
     explicit ResourceMonitor(LocalFrame&);
 
     void didReceiveResponse(const URL&, OptionSet<ContentExtensions::ResourceType>);
-    void continueAfterDidReceiveEligibility(Eligibility, const URL&, OptionSet<ContentExtensions::ResourceType>);
+    void continueAfterDidReceiveEligibility(Eligibility, String resourceURLString, ContentExtensions::ResourceTypes);
     void checkNetworkUsageExcessIfNecessary();
+    // FIXME: Swift cannot call LocalFrameLoaderClient or DiagnosticLoggingClient, abstract classes that are not shared references, so this part of checkNetworkUsageExcessIfNecessary stays C++.
+    void didExceedNetworkUsageThreshold(LocalFrame&);
     ResourceMonitor* parentResourceMonitorIfExists() const;
+    // FIXME: URL::string() imports into Swift as a pointer, from its & and && overloads, so Swift reads the frame's and the main frame's URL strings through these.
+    String frameURLString() const { return m_frameURL.string(); }
+    String mainFrameURLString() const;
 
     WeakPtr<LocalFrame> m_frame;
     URL m_frameURL;
@@ -74,7 +82,9 @@ private:
     CheckedSize m_networkUsage;
     Eligibility m_eligibility { Eligibility::Unsure };
     bool m_networkUsageExceed { false };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+using WeakPtrResourceMonitor = WeakPtr<ResourceMonitor>;
 
 } // namespace WebCore
 

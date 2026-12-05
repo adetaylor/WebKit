@@ -228,6 +228,7 @@ OWNED_SERIALIZED_TYPES = frozenset([
     'WebKit::PrepareForDisplayReply',
     'WebKit::SharedVideoFrame',
     'WebKit::SharedVideoFrame::Buffer',
+    'WebKit::WebCompiledContentRuleListData',
 ])
 
 # Swift Arrays can't hold ~Copyable elements, so the Vectors of owned types that messages carry have their own ~Copyable
@@ -305,6 +306,10 @@ _NESTED_SWIFT_FORM_NAMES = {
     'WebCore::FilterEffectGeometry::Flags': 'FilterEffectGeometryFlags',
     'WebCore::SVGUnitTypes::SVGUnitType': 'SVGUnitType',
     'WebCore::DOMCacheEngine::Error': 'DOMCacheEngineError',
+    'WebCore::ContentRuleListResults::Result': 'ContentRuleListResultsResult',
+    'WebCore::ContentRuleListResults::Summary': 'ContentRuleListResultsSummary',
+    'WebCore::ContentRuleListMatchedRule::Request': 'ContentRuleListMatchedRuleRequest',
+    'WebCore::ContentRuleListMatchedRule::MatchedRule': 'ContentRuleListMatchedRuleMatchedRule',
 }
 
 

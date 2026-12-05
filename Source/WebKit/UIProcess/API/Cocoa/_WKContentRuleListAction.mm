@@ -27,81 +27,57 @@
 #import "_WKContentRuleListActionInternal.h"
 
 #import <WebCore/WebCoreObjCExtras.h>
+#import <objc/runtime.h>
 #import <wtf/cocoa/VectorCocoa.h>
 
-@implementation _WKContentRuleListAction
+// FIXME: Move the API object's storage, `+allocWithZone:`, `dealloc` and `_apiObject` to _WKContentRuleListAction.swift when Swift can
+// declare an Objective-C object's extra bytes; API::Object::newObject builds the API object in the wrapper's allocation.
+
+static API::ContentRuleListAction& contentRuleListActionInStorage(_WKContentRuleListAction *action)
+{
+    static_assert(alignof(API::ContentRuleListAction) <= alignof(void*));
+    return *static_cast<API::ContentRuleListAction*>(object_getIndexedIvars(action));
+}
+
+namespace WebKit {
+
+Ref<API::ContentRuleListAction> protectedContentRuleListAction(_WKContentRuleListAction *action)
+{
+    return contentRuleListActionInStorage(action);
+}
+
+NSArray<NSString *> *contentRuleListActionNotifications(_WKContentRuleListAction *action)
+{
+    auto& notifications = contentRuleListActionInStorage(action).notifications();
+    if (notifications.isEmpty())
+        return nil;
+    return createNSArray(notifications).autorelease();
+}
+
+} // namespace WebKit
+
+@implementation _WKContentRuleListAction (WKObject)
+
++ (instancetype)allocWithZone:(NSZone *)zone
+{
+    // This is an alloc function: API::Object::newObject builds the API object in the extra bytes, and the result
+    // is adopted once it has been.
+    SUPPRESS_RETAINPTR_CTOR_ADOPT return class_createInstance(self, sizeof(API::ContentRuleListAction));
+}
 
 - (void)dealloc
 {
     if (WebCoreObjCScheduleDeallocateOnMainRunLoop(_WKContentRuleListAction.class, self))
         return;
 
-    SUPPRESS_UNRETAINED_ARG _action->~ContentRuleListAction();
-    
+    SUPPRESS_UNRETAINED_ARG contentRuleListActionInStorage(self).~ContentRuleListAction();
+
     [super dealloc];
-}
-
-- (BOOL)blockedLoad
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return _action->blockedLoad();
-#else
-    return NO;
-#endif
-}
-
-- (BOOL)blockedCookies
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return _action->blockedCookies();
-#else
-    return NO;
-#endif
-}
-
-- (BOOL)madeHTTPS
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return _action->madeHTTPS();
-#else
-    return NO;
-#endif
-}
-
-- (BOOL)redirected
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return _action->redirected();
-#else
-    return NO;
-#endif
-}
-
-- (BOOL)modifiedHeaders
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return _action->modifiedHeaders();
-#else
-    return NO;
-#endif
-}
-
-- (NSArray<NSString *> *)notifications
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    Ref action = *_action;
-    auto& vector = action->notifications();
-    if (vector.isEmpty())
-        return nil;
-    return createNSArray(vector).autorelease();
-#else
-    return nil;
-#endif
 }
 
 - (API::Object&)_apiObject
 {
-    return *_action;
+    return contentRuleListActionInStorage(self);
 }
 
 @end

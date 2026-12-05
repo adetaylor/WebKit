@@ -301,3 +301,16 @@
 #include "NetworkConnectionToWebProcessMessages.h"
 #include "NetworkProcessMessages.h"
 #include "WebResourceLoadStatisticsStore.h"
+
+#if ENABLE(CONTENT_EXTENSIONS)
+// The content rule list store, its API objects and the network process's rule list manager, whose members are Swift.
+#include "APIContentRuleList.h"
+#include "APIContentRuleListAction.h"
+#include "APIContentRuleListStore.h"
+#include "NetworkContentRuleListManager.h"
+#include "WebCompiledContentRuleList.h"
+#include "WebCompiledContentRuleListData.h"
+#endif
+
+// The C API's content rule list store, whose type ID is Swift.
+#include "WKUserContentExtensionStoreRef.h"

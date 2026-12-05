@@ -27,9 +27,13 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
+#include "SwiftStateKey.h"
 #include "UserContentControllerIdentifier.h"
 #include "WebCompiledContentRuleListData.h"
 #include <WebCore/ContentExtensionsBackend.h>
+#include <WebCore/ContentRuleListCollection.h>
+#include <wtf/RefCountable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakRef.h>
 
 namespace IPC {
@@ -41,7 +45,14 @@ namespace WebKit {
 
 class NetworkProcess;
 
-class NetworkContentRuleListManager {
+// FIXME: (rdar://170854276) Swift cannot name a class template specialization, so these aliases name the ones it needs.
+using RefPtrContentRuleListCollection = RefPtr<WebCore::ContentExtensions::ContentRuleListCollection>;
+using RefCompiledContentExtension = Ref<WebCore::ContentExtensions::CompiledContentExtension>;
+using OptionalWebCompiledContentRuleListData = std::optional<WebCompiledContentRuleListData>;
+
+// Swift holds the manager only by strong references, counted by ref() and deref() on its NetworkProcess, which owns it
+// by value; that count is atomic.
+class SWIFT_PRIVATE_FILEID("WebKit/NetworkContentRuleListManager.swift") NetworkContentRuleListManager : public SwiftStateKey {
 public:
     NetworkContentRuleListManager(NetworkProcess&);
     ~NetworkContentRuleListManager();
@@ -49,25 +60,36 @@ public:
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&);
 
     using BackendCallback = CompletionHandler<void(WebCore::ContentExtensions::ContentExtensionsBackend&)>;
-    void contentExtensionsBackend(UserContentControllerIdentifier, BackendCallback&&);
+    // The box is made, kept and called on the network process's main thread, and is called once.
+    using BackendCallbackBox = CompletionHandlerBox<void(WebCore::ContentExtensions::ContentExtensionsBackend&)>;
+    void contentExtensionsBackend(UserContentControllerIdentifier identifier, BackendCallback&& callback) { contentExtensionsBackend(identifier, BackendCallbackBox::create(WTF::move(callback)).get()); }
 
-    void setTrackingPreventionContentRuleList(std::optional<WebCompiledContentRuleListData>&&);
-    const WebCore::ContentExtensions::ContentExtensionsBackend* trackingPreventionContentExtensionBackend() const LIFETIME_BOUND { return m_trackingPreventionContentExtensionBackend.get(); }
+    SWIFT_UNSAFE SWIFT_MAIN_ACTOR void contentExtensionsBackend(UserContentControllerIdentifier, BackendCallbackBox&);
+    SWIFT_UNSAFE static void callWithBackend(WebCore::ContentExtensions::ContentRuleListCollection* WTF_NULLABLE, BackendCallbackBox&);
+
+    SWIFT_MAIN_ACTOR void setTrackingPreventionContentRuleList(OptionalWebCompiledContentRuleListData);
+    SWIFT_MAIN_ACTOR RefPtrContentRuleListCollection trackingPreventionRuleLists();
 
     NODELETE SWIFT_UNSAFE void ref() const;
     SWIFT_UNSAFE void deref() const;
 
-private:
-    void addContentRuleLists(UserContentControllerIdentifier, Vector<std::pair<WebCompiledContentRuleListData, URL>>&&);
-    void removeContentRuleList(UserContentControllerIdentifier, const String& name);
-    void removeAllContentRuleLists(UserContentControllerIdentifier);
-    void remove(UserContentControllerIdentifier);
+    // The rule lists AddContentRuleLists carries, each with its extension base URL. Public so that the member's Swift
+    // implementation, which cannot be private (a private Swift implementation is emitted with local linkage), can name it.
+    using RuleListsWithBaseURLs = Vector<std::pair<WebCompiledContentRuleListData, URL>>;
 
-    HashMap<UserContentControllerIdentifier, std::unique_ptr<WebCore::ContentExtensions::ContentExtensionsBackend>> m_contentExtensionBackends;
-    HashMap<UserContentControllerIdentifier, Vector<BackendCallback>> m_pendingCallbacks;
-    std::unique_ptr<WebCore::ContentExtensions::ContentExtensionsBackend> m_trackingPreventionContentExtensionBackend;
+private:
+    SWIFT_MAIN_ACTOR void addContentRuleLists(UserContentControllerIdentifier, RuleListsWithBaseURLs);
+    SWIFT_MAIN_ACTOR void removeContentRuleList(UserContentControllerIdentifier, String name);
+    SWIFT_MAIN_ACTOR void removeAllContentRuleLists(UserContentControllerIdentifier);
+    SWIFT_MAIN_ACTOR void remove(UserContentControllerIdentifier);
+
+    void initializeState();
+    // Calls each kept callback with an empty backend, as the manager is destroyed on the network process's main thread.
+    SWIFT_MAIN_ACTOR void destroyState();
+    void requestContentExtensionRules(UserContentControllerIdentifier);
+
     WeakRef<NetworkProcess> m_networkProcess;
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit
 

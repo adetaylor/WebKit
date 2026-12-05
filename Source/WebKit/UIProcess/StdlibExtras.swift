@@ -34,6 +34,17 @@ extension WTF.String {
     }
 }
 
+#if canImport(ObjectiveC)
+import Foundation
+
+extension WTF.String {
+    /// Construct a `WTF.String` from an Objective-C argument as `WTF::String(NSString *)` does: the null string for nil.
+    init(nullableNSString string: Swift.String?) {
+        self = string.map { WTF.String($0 as NSString) } ?? WTF.String()
+    }
+}
+#endif
+
 // FIXME (rdar://164119356): Move parts of StdLibExtras.swift into WTF
 // (those parts which are not specific to WebKit-level types) - and enable
 // irrespective of BACK_FORWARD_LIST_SWIFT
@@ -213,4 +224,3 @@ extension CxxRefVector {
         self = vec
     }
 }
-

@@ -55,33 +55,15 @@ Ref<ResourceMonitor> ResourceMonitor::create(LocalFrame& frame)
 
 ResourceMonitor::ResourceMonitor(LocalFrame& frame)
     : m_frame(frame)
-    , m_networkUsageThreshold { ResourceMonitorChecker::singleton().networkUsageThresholdWithNoise() }
+    , m_networkUsageThreshold { ResourceMonitorChecker::networkUsageThresholdWithNoise() }
 {
-    ResourceMonitorChecker::singleton().registerResourceMonitor(*this);
+    ResourceMonitorChecker::registerResourceMonitor(*this);
 
     if (RefPtr parentMonitor = parentResourceMonitorIfExists())
         m_eligibility = parentMonitor->eligibility();
 }
 
-ResourceMonitor::~ResourceMonitor()
-{
-    ResourceMonitorChecker::singleton().unregisterResourceMonitor(*this);
-}
-
-void ResourceMonitor::setEligibility(Eligibility eligibility)
-{
-    if (m_eligibility == eligibility || m_eligibility == Eligibility::Eligible)
-        return;
-
-    m_eligibility = eligibility;
-
-    if (isEligible()) {
-        RESOURCEMONITOR_RELEASE_LOG("Frame (%" SENSITIVE_LOG_STRING ") was set as eligible.", m_frameURL.string().utf8());
-
-        if (RefPtr resourceMonitor = parentResourceMonitorIfExists(); !resourceMonitor || !resourceMonitor->isEligible())
-            checkNetworkUsageExcessIfNecessary();
-    }
-}
+ResourceMonitor::~ResourceMonitor() = default;
 
 void ResourceMonitor::setDocumentURL(URL&& url)
 {
@@ -118,84 +100,17 @@ void ResourceMonitor::didReceiveResponse(const URL& url, OptionSet<ContentExtens
         .type = resourceType
     };
 
-    ResourceMonitorChecker::singleton().checkEligibility(WTF::move(info), [weakThis = WeakPtr { *this }, url, resourceType](Eligibility eligibility) {
+    ResourceMonitorChecker::checkEligibility(WTF::move(info), [weakThis = WeakPtr { *this }, url, resourceType](Eligibility eligibility) {
         if (RefPtr protectedThis = weakThis.get())
-            protectedThis->continueAfterDidReceiveEligibility(eligibility, url, resourceType);
+            protectedThis->continueAfterDidReceiveEligibility(eligibility, url.string(), resourceType);
     });
 }
 
-#if !RELEASE_LOG_DISABLED
-static ASCIILiteral eligibilityToString(ResourceMonitorEligibility eligibility)
-{
-    return eligibility == ResourceMonitorEligibility::Eligible ? "eligible"_s : "not eligible"_s;
-}
-#endif
-
-void ResourceMonitor::continueAfterDidReceiveEligibility(Eligibility eligibility, const URL& url, OptionSet<ContentExtensions::ResourceType> resourceType)
+String ResourceMonitor::mainFrameURLString() const
 {
     RefPtr frame = m_frame.get();
     RefPtr page = frame ? frame->page() : nullptr;
-    if (!page)
-        return;
-
-    RESOURCEMONITOR_RELEASE_LOG("resourceURL %" SENSITIVE_LOG_STRING " mainDocumentURL %" SENSITIVE_LOG_STRING " frameURL %" SENSITIVE_LOG_STRING " (%" PUBLIC_LOG_STRING ") is set as %" PUBLIC_LOG_STRING ".",
-        url.string().utf8(),
-        page->mainFrameURL().string().utf8(),
-        m_frameURL.string().utf8(),
-        ContentExtensions::resourceTypeToString(resourceType).characters(),
-        eligibilityToString(eligibility).characters()
-    );
-#if RELEASE_LOG_DISABLED
-    UNUSED_PARAM(url);
-    UNUSED_PARAM(resourceType);
-#endif
-    setEligibility(eligibility);
-}
-
-void ResourceMonitor::addNetworkUsage(size_t bytes)
-{
-    if (m_networkUsageExceed)
-        return;
-
-    m_networkUsage += bytes;
-
-    if (RefPtr parentMonitor = parentResourceMonitorIfExists())
-        parentMonitor->addNetworkUsage(bytes);
-    else if (isEligible())
-        checkNetworkUsageExcessIfNecessary();
-}
-
-ResourceMonitor::UsageLevel ResourceMonitor::networkUsageLevel() const
-{
-    if (m_networkUsage.hasOverflowed() || m_networkUsage > m_networkUsageThreshold)
-        return UsageLevel::Critical;
-
-    if (!m_networkUsage)
-        return UsageLevel::Empty;
-
-    auto percentage = static_cast<unsigned>(100.0 * m_networkUsage.value() / m_networkUsageThreshold);
-
-    if (percentage <= static_cast<unsigned>(UsageLevel::Low))
-        return UsageLevel::Low;
-    if (percentage <= static_cast<unsigned>(UsageLevel::Medium))
-        return UsageLevel::Medium;
-    if (percentage <= static_cast<unsigned>(UsageLevel::High))
-        return UsageLevel::High;
-    return UsageLevel::Critical;
-}
-
-void ResourceMonitor::updateNetworkUsageThreshold(size_t threshold)
-{
-    if (m_networkUsageThreshold == threshold)
-        return;
-
-    RESOURCEMONITOR_RELEASE_LOG("Update network usage threshold: threshold=%zu", threshold);
-    m_networkUsageThreshold = threshold;
-
-    if (RefPtr parentMonitor = parentResourceMonitorIfExists())
-        parentMonitor->updateNetworkUsageThreshold(threshold);
-    else if (isEligible())
-        checkNetworkUsageExcessIfNecessary();
+    return page ? page->mainFrameURL().string() : String();
 }
 
 static DiagnosticLoggingClient::ValueDictionary diagnosticValues()
@@ -207,33 +122,18 @@ static DiagnosticLoggingClient::ValueDictionary diagnosticValues()
     return dictionary;
 }
 
-void ResourceMonitor::checkNetworkUsageExcessIfNecessary()
+void ResourceMonitor::didExceedNetworkUsageThreshold(LocalFrame& frame)
 {
-    ASSERT(!parentResourceMonitorIfExists() || !parentResourceMonitorIfExists()->isEligible());
-    ASSERT(isEligible());
-    if (m_networkUsageExceed)
+    // If the frame has sticky user activation, don't do offloading.
+    if (RefPtr protectedWindow = frame.window(); protectedWindow && protectedWindow->hasStickyActivation()) {
+        if (RefPtr page = frame.page())
+            protect(page->diagnosticLoggingClient())->logDiagnosticMessageWithValueDictionary(DiagnosticLoggingKeys::iframeResourceMonitoringKey(), "IFrame ResourceMonitoring Throttled"_s, diagnosticValues(), ShouldSample::No);
+
+        RESOURCEMONITOR_RELEASE_LOG("But the frame has sticky user activation so ignoring.");
         return;
-
-    if (m_networkUsage.hasOverflowed() || m_networkUsage > m_networkUsageThreshold) {
-        m_networkUsageExceed = true;
-
-        RefPtr frame = m_frame.get();
-        if (!frame)
-            return;
-
-        RESOURCEMONITOR_RELEASE_LOG("The frame exceeds the network usage threshold: used %zu", m_networkUsage.hasOverflowed() ? std::numeric_limits<size_t>::max() : m_networkUsage.value());
-
-        // If the frame has sticky user activation, don't do offloading.
-        if (RefPtr protectedWindow = frame->window(); protectedWindow && protectedWindow->hasStickyActivation()) {
-            if (RefPtr page = frame->page())
-                protect(page->diagnosticLoggingClient())->logDiagnosticMessageWithValueDictionary(DiagnosticLoggingKeys::iframeResourceMonitoringKey(), "IFrame ResourceMonitoring Throttled"_s, diagnosticValues(), ShouldSample::No);
-
-            RESOURCEMONITOR_RELEASE_LOG("But the frame has sticky user activation so ignoring.");
-            return;
-        }
-
-        protect(frame->loader().client())->didExceedNetworkUsageThreshold();
     }
+
+    protect(frame.loader().client())->didExceedNetworkUsageThreshold();
 }
 
 ResourceMonitor* ResourceMonitor::parentResourceMonitorIfExists() const

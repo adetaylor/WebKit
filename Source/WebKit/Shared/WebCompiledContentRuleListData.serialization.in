@@ -22,7 +22,7 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-[DebugDecodingFailure] class WebKit::WebCompiledContentRuleListData {
+[DebugDecodingFailure, Swift] class WebKit::WebCompiledContentRuleListData {
     String identifier;
     std::optional<WebCore::SharedMemoryHandle> createDataHandle();
     uint64_t actionsOffset;

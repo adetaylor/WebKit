@@ -27,11 +27,8 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-#include <span>
-#include <system_error>
 #include <wtf/Forward.h>
 #include <wtf/SwiftBridging.h>
-#include <wtf/Vector.h>
 
 namespace WebCore {
 
@@ -39,21 +36,10 @@ struct CSSParserContext;
 
 namespace ContentExtensions {
 
-class ContentExtensionRule;
-
 enum class CSSSelectorsAllowed : bool {
     No,
     Yes
 };
-
-// With CSSSelectorsAllowed::Yes this checks selectors with the CSS parser, so it runs on the main thread.
-WEBCORE_EXPORT SWIFT_UNSAFE std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleList(const String&, CSSSelectorsAllowed);
-
-// Both parse as parseRuleList(ruleJSON, CSSSelectorsAllowed::Yes) does. The first checks each css-display-none selector
-// with the CSS parser, so it runs on the main thread, and appends one byte per selector, 1 if it is valid, in the order
-// the parser meets them. The second reads each selector's validity from those bytes instead, so it runs on any thread.
-SWIFT_UNSAFE std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleListCheckingSelectors(const String& ruleJSON, Vector<uint8_t>& selectorIsValid);
-std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleListWithCheckedSelectors(const String& ruleJSON, std::span<const uint8_t> selectorIsValid);
 
 CSSParserContext contentExtensionCSSParserContext();
 

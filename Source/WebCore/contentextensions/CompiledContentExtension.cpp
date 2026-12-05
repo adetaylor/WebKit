@@ -25,7 +25,6 @@
 
 #include "config.h"
 #include "CompiledContentExtension.h"
-#include "DFABytecodeInterpreter.h"
 
 #if ENABLE(CONTENT_EXTENSIONS)
 

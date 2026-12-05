@@ -998,6 +998,101 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
     }
 
     @Test
+    func dynamicRulesFromAnOldVersionFile() async throws {
+        var server = try HTTPServer(protocol: .http) {
+            Route("/", headerFields: ["Content-Type": "text/html"]) {
+                "<iframe src='/frame.html'></iframe>"
+            }
+            Route("/frame.html", headerFields: ["Content-Type": "text/html"]) {
+                "<body style='background-color: blue'></body>"
+            }
+        }
+
+        let backgroundScript = """
+            let dynamicRules = await browser.declarativeNetRequest.getDynamicRules()
+            if (dynamicRules.length == 0) {
+              await browser.declarativeNetRequest.updateDynamicRules({ addRules: [{ id: 1, priority: 1, action: {type: 'block'}, condition: { urlFilter: 'frame' } }] })
+              dynamicRules = await browser.declarativeNetRequest.getDynamicRules()
+              browser.test.assertEq(dynamicRules.length, 1)
+
+              browser.test.sendMessage('Unload extension')
+            } else {
+              browser.test.assertEq(dynamicRules.length, 1)
+
+              browser.test.sendMessage('Load Tab')
+            }
+            """
+
+        let declarativeNetRequestManifest: [String: Any] = [
+            "manifest_version": 3,
+            "permissions": ["declarativeNetRequest"],
+            "background": [
+                "scripts": ["background.js"],
+                "type": "module",
+                "persistent": false,
+            ],
+        ]
+
+        try await server.run { configuration in
+            let manager = parseWebExtension(
+                manifest: declarativeNetRequestManifest,
+                resources: ["background.js": backgroundScript],
+                configuration: ._temporary()
+            )
+            let context = try #require(manager.context)
+
+            // Give the extension a unique identifier so it opts into saving data in the temporary configuration.
+            context.uniqueIdentifier = "org.webkit.test.extension (5D2B9A41)"
+
+            // Grant the declarativeNetRequest permission.
+            context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission.declarativeNetRequest)
+
+            let store = try #require(WKContentRuleListStore.default())
+            let identifiersBefore: [String]? = await store.availableIdentifiers()
+            #expect(identifiersBefore?.contains(context.uniqueIdentifier) == false)
+
+            manager.load()
+            try await manager.waitForTestMessage("Unload extension")
+
+            #expect(context.hasContentModificationRules)
+
+            var storageDirectory = try #require(manager.controller.configuration._storageDirectoryPath)
+            storageDirectory = (storageDirectory as NSString).appendingPathComponent(context.uniqueIdentifier)
+            let ruleListFilePath = (storageDirectory as NSString).appendingPathComponent("DeclarativeNetRequestContentRuleList.data")
+            let ruleListFileURL = URL(fileURLWithPath: ruleListFilePath)
+            #expect(FileManager.default.fileExists(atPath: ruleListFileURL.path))
+
+            manager.unload()
+
+            // Mark the file as written by the previous file version, so loading it recompiles its source.
+            let oldFileVersion = Data([21, 0, 0, 0])
+            let fileHandle = try FileHandle(forUpdating: ruleListFileURL)
+            try fileHandle.seek(toOffset: 0)
+            try fileHandle.write(contentsOf: oldFileVersion)
+            try fileHandle.close()
+
+            manager.load()
+            try await manager.waitForTestMessage("Load Tab")
+
+            let webView = try #require(manager.defaultTab?.webView)
+            let navigationDelegate = TestNavigationDelegate()
+
+            webView.navigationDelegate = navigationDelegate
+
+            await navigationDelegate.nextContentRuleListAction {
+                webView.load(URLRequest(url: configuration.localhostAddress))
+            }
+
+            // The recompiled rule list is written to the store's own path for the identifier, not to the file it was read from.
+            let identifiersAfter: [String]? = await store.availableIdentifiers()
+            #expect(identifiersAfter?.contains(context.uniqueIdentifier) == true)
+            #expect(try Data(contentsOf: ruleListFileURL).prefix(4) == oldFileVersion)
+
+            try await store.removeContentRuleList(forIdentifier: context.uniqueIdentifier)
+        }
+    }
+
+    @Test
     func getDynamicRules() async throws {
         let backgroundScript = """
             let dynamicRules = await browser.declarativeNetRequest.getDynamicRules()
