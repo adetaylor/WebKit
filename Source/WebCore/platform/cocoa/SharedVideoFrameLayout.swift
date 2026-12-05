@@ -27,7 +27,12 @@ public import CoreVideo
 // The safe Span overloads Swift synthesizes for the views' span accessors call Cxx's Span(_unsafeCxxSpan:).
 // Xcode builds don't find it unless this file imports Cxx.
 private import Cxx
+#if BUILDING_WITH_CMAKE
+// A CMake build can take the CVBuffer in createPixelBuffer's result as the class this module's headers declare.
+public import WebCore_Private.Core.PixelBufferSwiftBridge
+#else
 import WebCore_Private.Core.PixelBufferSwiftBridge
+#endif
 import WebCore_Private.Core.SharedVideoFrameSwiftBridge
 
 // The encoded layout: its eight fields as native-endian 32-bit integers, in declaration order.

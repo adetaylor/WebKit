@@ -59,6 +59,7 @@ enum class ResourceType : uint32_t {
     Other = 0x2000,
 };
 static constexpr uint32_t ResourceTypeMask = 0x3FFF;
+using ResourceTypes = OptionSet<ResourceType>;
 
 enum class LoadType : uint32_t {
     FirstParty = 0x4000,
@@ -96,13 +97,6 @@ constexpr ResourceFlags AllResourceFlags = LoadTypeMask | ResourceTypeMask | Loa
 static constexpr uint64_t ActionFlagMask = 0x01FFFFFF00000000;
 
 OptionSet<ResourceType> toResourceType(CachedResource::Type, ResourceRequestRequester, bool isMainFrame);
-std::optional<OptionSet<ResourceType>> readResourceType(StringView);
-std::optional<OptionSet<LoadType>> readLoadType(StringView);
-std::optional<OptionSet<LoadContext>> readLoadContext(StringView);
-std::optional<RequestMethod> WEBCORE_EXPORT readRequestMethod(StringView);
-
-ASCIILiteral resourceTypeToString(OptionSet<ResourceType>);
-ASCIILiteral resourceTypeToStringForMatchedRule(OptionSet<ResourceType>);
 
 struct ResourceLoadInfo {
     URL resourceURL;
@@ -112,8 +106,12 @@ struct ResourceLoadInfo {
     bool mainFrameContext { false };
     RequestMethod requestMethod { RequestMethod::None };
 
-    bool isThirdParty() const;
-    ResourceFlags getResourceFlags() const;
+    // The request method named `name`, ignoring ASCII case, or None for any other name.
+    WEBCORE_EXPORT static RequestMethod readRequestMethod(String name);
+
+    // The name of the first resource type in resourceType, a load's resource type flags, in a matched rule's report.
+    static String resourceTypeNameForMatchedRule(ResourceFlags resourceType);
+
     ResourceLoadInfo isolatedCopy() const & { return { resourceURL.isolatedCopy(), mainDocumentURL.isolatedCopy(), frameURL.isolatedCopy(), type, mainFrameContext, requestMethod }; }
     ResourceLoadInfo isolatedCopy() && { return { WTF::move(resourceURL).isolatedCopy(), WTF::move(mainDocumentURL).isolatedCopy(), WTF::move(frameURL).isolatedCopy(), type, mainFrameContext, requestMethod }; }
 };

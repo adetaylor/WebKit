@@ -27,8 +27,7 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-#include "DFAHelpers.h"
-#include <WebCore/DFACombiner.h>
+#include <WebCore/ContentExtensionsTesting.h>
 #include <wtf/MainThread.h>
 
 using namespace WebCore;
@@ -44,80 +43,54 @@ public:
     }
 };
 
-Vector<DFA> combine(Vector<DFA> dfas, unsigned minimumSize)
-{
-    DFACombiner combiner;
-    for (DFA& dfa : dfas)
-        combiner.addDFA(WTF::move(dfa));
-
-    Vector<DFA> output;
-    combiner.combineDFAs(minimumSize, [&output](DFA&& dfa) {
-        output.append(dfa);
-    });
-    return output;
-}
-
 TEST_F(DFACombinerTest, Basic)
 {
-    Vector<DFA> dfas = { buildDFAFromPatterns({ "foo"_s }), buildDFAFromPatterns({ "bar"_s }) };
-    Vector<DFA> combinedDFAs = combine(dfas, 10000);
-    EXPECT_EQ(static_cast<size_t>(1), combinedDFAs.size());
+    auto combinedCounts = combinedDFALiveNodeCountsForTesting({ { "foo"_s }, { "bar"_s } }, 10000);
+    EXPECT_EQ(static_cast<size_t>(1), combinedCounts.size());
 
-    DFA reference = buildDFAFromPatterns({ "foo"_s, "bar"_s });
-    reference.minimize();
-    EXPECT_EQ(countLiveNodes(reference), countLiveNodes(combinedDFAs.first()));
+    auto reference = dfaLiveNodeCountsForTesting({ "foo"_s, "bar"_s });
+    EXPECT_EQ(reference.afterMinimization, combinedCounts.first());
 }
-
 
 TEST_F(DFACombinerTest, IdenticalDFAs)
 {
-    Vector<DFA> dfas = { buildDFAFromPatterns({ "foo"_s }), buildDFAFromPatterns({ "foo"_s }) };
-    Vector<DFA> combinedDFAs = combine(dfas, 10000);
-    EXPECT_EQ(static_cast<size_t>(1), combinedDFAs.size());
+    auto combinedCounts = combinedDFALiveNodeCountsForTesting({ { "foo"_s }, { "foo"_s } }, 10000);
+    EXPECT_EQ(static_cast<size_t>(1), combinedCounts.size());
 
     // The result should have the exact same size as the minimized input.
-    DFA reference = buildDFAFromPatterns({ "foo"_s });
-    reference.minimize();
-    EXPECT_EQ(countLiveNodes(reference), countLiveNodes(combinedDFAs.first()));
+    auto reference = dfaLiveNodeCountsForTesting({ "foo"_s });
+    EXPECT_EQ(reference.afterMinimization, combinedCounts.first());
 }
 
 TEST_F(DFACombinerTest, NoInput)
 {
-    DFACombiner combiner;
-    unsigned counter = 0;
-    combiner.combineDFAs(100000, [&counter](DFA&& dfa) {
-        ++counter;
-    });
-    EXPECT_EQ(static_cast<unsigned>(0), counter);
+    auto combinedCounts = combinedDFALiveNodeCountsForTesting({ }, 100000);
+    EXPECT_EQ(static_cast<size_t>(0), combinedCounts.size());
 }
 
 TEST_F(DFACombinerTest, SingleInput)
 {
-    Vector<DFA> dfas = { buildDFAFromPatterns({ "WebKit"_s }) };
-    Vector<DFA> combinedDFAs = combine(dfas, 10000);
-    EXPECT_EQ(static_cast<size_t>(1), combinedDFAs.size());
+    auto combinedCounts = combinedDFALiveNodeCountsForTesting({ { "WebKit"_s } }, 10000);
+    EXPECT_EQ(static_cast<size_t>(1), combinedCounts.size());
 
-    DFA reference = buildDFAFromPatterns({ "WebKit"_s });
-    reference.minimize();
-    EXPECT_EQ(countLiveNodes(reference), countLiveNodes(combinedDFAs.first()));
+    auto reference = dfaLiveNodeCountsForTesting({ "WebKit"_s });
+    EXPECT_EQ(reference.afterMinimization, combinedCounts.first());
 }
 
 TEST_F(DFACombinerTest, InputTooLargeForMinimumSize)
 {
-    Vector<DFA> dfas = { buildDFAFromPatterns({ "foo"_s }), buildDFAFromPatterns({ "bar"_s }) };
-    Vector<DFA> combinedDFAs = combine(dfas, 2);
-    EXPECT_EQ(static_cast<size_t>(2), combinedDFAs.size());
-    EXPECT_EQ(static_cast<size_t>(4), countLiveNodes(combinedDFAs[0]));
-    EXPECT_EQ(static_cast<size_t>(4), countLiveNodes(combinedDFAs[1]));
+    auto combinedCounts = combinedDFALiveNodeCountsForTesting({ { "foo"_s }, { "bar"_s } }, 2);
+    EXPECT_EQ(static_cast<size_t>(2), combinedCounts.size());
+    EXPECT_EQ(4ull, combinedCounts[0]);
+    EXPECT_EQ(4ull, combinedCounts[1]);
 }
 
 TEST_F(DFACombinerTest, CombinedInputReachesMinimumSize)
 {
-    Vector<DFA> dfas = { buildDFAFromPatterns({ "foo"_s }), buildDFAFromPatterns({ "bar"_s }), buildDFAFromPatterns({ "WebKit"_s }) };
-    Vector<DFA> combinedDFAs = combine(dfas, 5);
-    EXPECT_EQ(static_cast<size_t>(2), combinedDFAs.size());
-    EXPECT_EQ(static_cast<size_t>(7), countLiveNodes(combinedDFAs[0]));
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(combinedDFAs[1]));
+    auto combinedCounts = combinedDFALiveNodeCountsForTesting({ { "foo"_s }, { "bar"_s }, { "WebKit"_s } }, 5);
+    EXPECT_EQ(static_cast<size_t>(2), combinedCounts.size());
+    EXPECT_EQ(7ull, combinedCounts[0]);
+    EXPECT_EQ(6ull, combinedCounts[1]);
 }
 
 } // namespace TestWebKitAPI

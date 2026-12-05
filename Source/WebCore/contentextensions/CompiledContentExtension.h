@@ -30,19 +30,21 @@
 #include <WebCore/ContentExtensionRule.h>
 #include <WebCore/DFABytecode.h>
 #include <span>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 
 namespace WebCore::ContentExtensions {
 
+// Swift holds a CompiledContentExtension only by strong references, counted by ref() and deref(), which are atomic.
 class WEBCORE_EXPORT CompiledContentExtension : public ThreadSafeRefCounted<CompiledContentExtension> {
 public:
     virtual ~CompiledContentExtension();
 
-    virtual std::span<const uint8_t> urlFiltersBytecode() const = 0;
-    virtual std::span<const uint8_t> topURLFiltersBytecode() const = 0;
-    virtual std::span<const uint8_t> frameURLFiltersBytecode() const = 0;
-    virtual std::span<const uint8_t> serializedActions() const = 0;
-};
+    virtual std::span<const uint8_t> urlFiltersBytecode() const LIFETIME_BOUND = 0;
+    virtual std::span<const uint8_t> topURLFiltersBytecode() const LIFETIME_BOUND = 0;
+    virtual std::span<const uint8_t> frameURLFiltersBytecode() const LIFETIME_BOUND = 0;
+    virtual std::span<const uint8_t> serializedActions() const LIFETIME_BOUND = 0;
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebCore::ContentExtensions
 

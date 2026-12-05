@@ -39,6 +39,17 @@ extension WTF.String {
     }
 }
 
+#if canImport(ObjectiveC)
+import Foundation
+
+extension WTF.String {
+    /// Construct a `WTF.String` from an Objective-C argument as `WTF::String(NSString *)` does: the null string for nil.
+    init(nullableNSString string: Swift.String?) {
+        self = string.map { WTF.String($0 as NSString) } ?? WTF.String()
+    }
+}
+#endif
+
 // FIXME(rdar://164119356): conform to LosslessStringConvertible
 // when this moves to WTF (requires members to be public)
 extension WTF.String {

@@ -27,7 +27,6 @@
 
 #import "APIContentRuleListStore.h"
 #import "WKObject.h"
-#import <wtf/AlignedStorage.h>
 
 namespace WebKit {
 
@@ -35,10 +34,28 @@ template<> struct WrapperTraits<API::ContentRuleListStore> {
     using WrapperClass = WKContentRuleListStore;
 };
 
+// FIXME: Remove this when Swift can declare an Objective-C object's extra bytes and holds the API object itself.
+// The API object held in the wrapper's storage (WKContentRuleListStore.mm).
+Ref<API::ContentRuleListStore> protectedContentRuleListStore(WKContentRuleListStore *);
+
+// Swift calls these rather than inline code that returns an Objective-C object (`API::Object::wrapper()`,
+// `createNSString()`), which Swift's Clang would compile under ARC.
+WKContentRuleListStore *contentRuleListStoreWrapper(API::ContentRuleListStore&);
+WKContentRuleList *contentRuleListStoreRuleListWrapper(API::ContentRuleList&);
+NSString *contentRuleListStoreNSString(const String&);
+
+// FIXME: Move this to Swift when WebPrivacyHelpers.h is in a module WebKit's Swift imports.
+void setContentRuleListStoreForResourceMonitorURLsController(WKContentRuleListStore *);
+
 }
 
-@interface WKContentRuleListStore () <WKObject> {
-@package
-    AlignedStorage<API::ContentRuleListStore> _contentRuleListStore;
-}
+// WKContentRuleListStore is implemented in Swift (WKContentRuleListStore.swift). Swift keeps no Objective-C instance
+// variable, so this category in WKContentRuleListStore.mm allocates the API object's storage with the wrapper and
+// keeps `dealloc` and `_apiObject`.
+@interface WKContentRuleListStore (WKObject) <WKObject>
+@end
+
+// Implemented in Swift; the Objective-C class factories in WKContentRuleListStore.mm call it.
+@interface WKContentRuleListStore (WKMakeStore)
++ (WKContentRuleListStore *)_makeStoreWithURL:(NSURL *)url;
 @end

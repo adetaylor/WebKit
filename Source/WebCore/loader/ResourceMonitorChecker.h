@@ -29,10 +29,8 @@
 
 #include <WebCore/ContentExtensionsBackend.h>
 #include <wtf/CompletionHandler.h>
-#include <wtf/Lock.h>
-#include <wtf/NeverDestroyed.h>
 #include <wtf/OptionSet.h>
-#include <wtf/WorkQueue.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -41,44 +39,32 @@ class ResourceMonitor;
 
 enum class ResourceMonitorEligibility : uint8_t { Unsure, NotEligible, Eligible };
 
-class ResourceMonitorChecker final {
-    friend MainThreadNeverDestroyed<ResourceMonitorChecker>;
+class SWIFT_PRIVATE_FILEID("WebCore/ResourceMonitorChecker.swift") ResourceMonitorChecker final {
 public:
     using Eligibility = ResourceMonitorEligibility;
 
-    WEBCORE_EXPORT static ResourceMonitorChecker& singleton();
+    ResourceMonitorChecker() = delete;
 
-    ~ResourceMonitorChecker();
+    SWIFT_MAIN_ACTOR static void registerResourceMonitor(ResourceMonitor&);
 
-    void registerResourceMonitor(ResourceMonitor&);
-    void unregisterResourceMonitor(ResourceMonitor&);
+    SWIFT_MAIN_ACTOR static void checkEligibility(ContentExtensions::ResourceLoadInfo&& info, CompletionHandler<void(Eligibility)>&& completionHandler)
+    {
+        checkEligibility(WTF::move(info), EligibilityCallbackBox::create(WTF::move(completionHandler)).get());
+    }
 
-    WEBCORE_EXPORT void checkEligibility(ContentExtensions::ResourceLoadInfo&&, CompletionHandler<void(Eligibility)>&&);
+    // Called on the main thread by ResourceMonitor; the box is called on the main thread.
+    using EligibilityCallbackBox = CompletionHandlerBox<void(Eligibility)>;
+    SWIFT_UNSAFE SWIFT_MAIN_ACTOR WEBCORE_EXPORT static void checkEligibility(ContentExtensions::ResourceLoadInfo, EligibilityCallbackBox&);
 
-    WEBCORE_EXPORT void setContentRuleList(ContentExtensions::ContentExtensionsBackend&&);
-    WEBCORE_EXPORT void setNetworkUsageThreshold(size_t threshold, double randomness = defaultNetworkUsageThresholdRandomness);
+    SWIFT_MAIN_ACTOR WEBCORE_EXPORT static void setContentRuleList(ContentExtensions::ContentExtensionsBackend&&);
+    // Called on the main thread by setContentRuleList with its isolated copy's rule list, which the checker's work queue
+    // takes, one for each call, in order.
+    SWIFT_MAIN_ACTOR static void didReceiveContentRuleList(ContentExtensions::ContentRuleListCollection&);
+    SWIFT_MAIN_ACTOR WEBCORE_EXPORT static void setNetworkUsageThreshold(size_t threshold, double randomness);
 
-    NODELETE WEBCORE_EXPORT size_t networkUsageThreshold() const;
-    WEBCORE_EXPORT size_t networkUsageThresholdWithNoise() const;
+    SWIFT_MAIN_ACTOR NODELETE WEBCORE_EXPORT static size_t networkUsageThreshold();
+    SWIFT_MAIN_ACTOR WEBCORE_EXPORT static size_t networkUsageThresholdWithNoise();
 
-    static constexpr Seconds ruleListPreparationTimeout = 10_s;
-    static constexpr auto defaultEligibility = ResourceMonitorEligibility::NotEligible;
-    WEBCORE_EXPORT static constexpr size_t defaultNetworkUsageThreshold = 4 * MB;
-    WEBCORE_EXPORT static constexpr double defaultNetworkUsageThresholdRandomness = 0.0325;
-
-private:
-    ResourceMonitorChecker();
-
-    Eligibility checkEligibility(const ContentExtensions::ResourceLoadInfo&);
-    void finishPendingQueries(Function<Eligibility(const ContentExtensions::ResourceLoadInfo&)> checker);
-
-    const Ref<WorkQueue> m_workQueue;
-    std::unique_ptr<ContentExtensions::ContentExtensionsBackend> m_ruleList;
-    Vector<std::pair<ContentExtensions::ResourceLoadInfo, CompletionHandler<void(Eligibility)>>> m_pendingQueries;
-    WeakHashSet<ResourceMonitor> m_resourceMonitors;
-    size_t m_networkUsageThreshold { defaultNetworkUsageThreshold };
-    double m_networkUsageThresholdRandomness { defaultNetworkUsageThresholdRandomness };
-    bool m_ruleListIsPreparing { true };
 };
 
 } // namespace WebCore

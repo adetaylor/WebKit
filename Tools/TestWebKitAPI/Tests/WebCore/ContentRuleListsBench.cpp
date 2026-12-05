@@ -172,7 +172,7 @@ static Vector<Load> makeLoads(const Vector<LoadInput>& inputs, uint64_t& bytes)
     bytes = 0;
     return inputs.map([&](auto& input) {
         bytes += input.url.length();
-        auto method = readRequestMethod(input.httpMethod).value_or(RequestMethod::None);
+        auto method = ResourceLoadInfo::readRequestMethod(input.httpMethod);
         return Load { { URL { input.url }, URL { input.mainDocumentURL }, URL { input.frameURL }, OptionSet<ResourceType>::fromRaw(input.resourceType), input.mainFrameContext, method }, input.httpMethod };
     });
 }
@@ -207,15 +207,19 @@ static void addActions(Digest& digest, const Vector<ContentExtensionsBackend::Ac
                 digest.add(report.string);
                 digest.add(std::bit_cast<uint64_t>(report.identifier));
             }, [&](const RedirectAction& redirect) {
+                ContentRuleListResults results;
+                results.summary.redirected = true;
+                results.summary.redirectActions.append({ redirect.isolatedCopy(), extensionBaseURL() });
                 ResourceRequest request { URL { url } };
-                redirect.isolatedCopy().applyToRequest(request, extensionBaseURL());
+                applyResultsToRequest(WTF::move(results), nullptr, request);
                 addRequest(digest, request);
             }, [&](const ModifyHeadersAction& modifyHeaders) {
                 ResourceRequest request { URL { url } };
                 request.setHTTPHeaderField(HTTPHeaderName::Referer, "https://referrer.example/"_s);
                 request.setHTTPHeaderField(HTTPHeaderName::AcceptLanguage, "en"_s);
-                HashMap<String, ModifyHeadersAction::ModifyHeadersOperationType> firstOperations;
-                modifyHeaders.isolatedCopy().applyToRequest(request, firstOperations);
+                ContentRuleListResults results;
+                results.summary.modifyHeadersActions.append(modifyHeaders.isolatedCopy());
+                applyResultsToRequest(WTF::move(results), nullptr, request);
                 addRequest(digest, request);
             }, [](const auto&) { });
         }

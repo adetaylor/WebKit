@@ -31,7 +31,9 @@
 
 namespace API {
 
-class ContentRuleListAction final : public ObjectImpl<Object::Type::ContentRuleListAction> {
+// Swift holds a ContentRuleListAction only by strong references, counted by refContentRuleListAction() and
+// derefContentRuleListAction() on API::Object's count, which is atomic.
+class SWIFT_PRIVATE_FILEID("WebKit/APIContentRuleListAction.swift") ContentRuleListAction final : public ObjectImpl<Object::Type::ContentRuleListAction> {
 public:
 #if ENABLE(CONTENT_EXTENSIONS)
     static Ref<ContentRuleListAction> create(WebCore::ContentRuleListResults::Result&&);
@@ -49,8 +51,20 @@ private:
 
     WebCore::ContentRuleListResults::Result m_result;
 #endif // ENABLE(CONTENT_EXTENSIONS)
-};
-    
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refContentRuleListAction, derefContentRuleListAction);
+
 } // namespace API
+
+#if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
+inline void refContentRuleListAction(API::ContentRuleListAction* WTF_NONNULL object)
+{
+    object->ref();
+}
+
+inline void derefContentRuleListAction(API::ContentRuleListAction* WTF_NONNULL object)
+{
+    object->deref();
+}
+#endif
 
 SPECIALIZE_TYPE_TRAITS_API_OBJECT(ContentRuleListAction);

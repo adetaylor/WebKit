@@ -29,7 +29,7 @@
 
 #include <system_error>
 
-#include <wtf/Forward.h>
+#include <wtf/text/WTFString.h>
 
 namespace WebCore::ContentExtensions {
 
@@ -93,6 +93,9 @@ enum class ContentExtensionError {
 extern ASCIILiteral WebKitContentBlockerDomain;
     
 NODELETE WEBCORE_EXPORT const std::error_category& contentExtensionErrorCategory();
+
+// The message std::error_code::message() gives for each error.
+WEBCORE_EXPORT String contentExtensionErrorMessage(ContentExtensionError);
 
 inline std::error_code make_error_code(ContentExtensionError error)
 {

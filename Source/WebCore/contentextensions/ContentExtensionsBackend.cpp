@@ -35,7 +35,6 @@
 #include "ContentExtensionsDebugging.h"
 #include "ContentRuleListMatchedRule.h"
 #include "ContentRuleListResults.h"
-#include "DFABytecodeInterpreter.h"
 #include "DocumentInlines.h"
 #include "DocumentLoader.h"
 #include "DocumentPage.h"
@@ -59,21 +58,86 @@ namespace WebCore::ContentExtensions {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ContentExtensionsBackend);
 
-ContentExtensionsBackend::ContentExtensionsBackend() = default;
-ContentExtensionsBackend::ContentExtensionsBackend(ContentExtensionsBackend&&) = default;
-ContentExtensionsBackend& ContentExtensionsBackend::operator=(ContentExtensionsBackend&&) = default;
+WTF_MAKE_TZONE_ALLOCATED_IMPL(ContentRuleListCollection);
+
+Ref<ContentRuleListCollection> ContentRuleListCollection::create()
+{
+    return adoptRef(*new ContentRuleListCollection);
+}
+
+ContentRuleListCollection::~ContentRuleListCollection()
+{
+    destroyState();
+}
+
+void ContentRuleListCollection::set(const String& identifier, Ref<ContentExtension>&& contentExtension)
+{
+    m_contentExtensions.set(identifier, WTF::move(contentExtension));
+    updateOrder();
+}
+
+void ContentRuleListCollection::remove(const String& identifier)
+{
+    m_contentExtensions.remove(identifier);
+    updateOrder();
+}
+
+void ContentRuleListCollection::clear()
+{
+    m_contentExtensions.clear();
+    m_ordered.clear();
+    updateMatchers();
+}
+
+Ref<ContentRuleListCollection> ContentRuleListCollection::isolatedCopy() &&
+{
+    m_ordered.clear();
+    Ref copy = adoptRef(*new ContentRuleListCollection);
+    // The matchers move first, so that the copy's updateMatchers() finds each one by its list and builds none.
+    moveState(copy);
+    copy->m_contentExtensions = crossThreadCopy(std::exchange(m_contentExtensions, { }));
+    copy->updateOrder();
+    return copy;
+}
+
+void ContentRuleListCollection::updateOrder()
+{
+    m_ordered = copyToVector(m_contentExtensions.values());
+    updateMatchers();
+}
+
+ContentExtensionsBackend::ContentExtensionsBackend()
+    : m_ruleLists(ContentRuleListCollection::create())
+{
+}
+
+// A moved-from backend is left empty, as a moved-from HashMap is.
+ContentExtensionsBackend::ContentExtensionsBackend(ContentExtensionsBackend&& other)
+    : m_ruleLists(std::exchange(other.m_ruleLists, ContentRuleListCollection::create()))
+{
+}
+
+ContentExtensionsBackend& ContentExtensionsBackend::operator=(ContentExtensionsBackend&& other)
+{
+    m_ruleLists = std::exchange(other.m_ruleLists, ContentRuleListCollection::create());
+    return *this;
+}
+
 ContentExtensionsBackend::~ContentExtensionsBackend() = default;
 
-ContentExtensionsBackend::ContentExtensionsBackend(HashMap<String, Ref<ContentExtension>>&& contentExtensions)
-    : m_contentExtensions(WTF::move(contentExtensions))
+ContentExtensionsBackend::ContentExtensionsBackend(Ref<ContentRuleListCollection>&& ruleLists)
+    : m_ruleLists(WTF::move(ruleLists))
 {
 }
 
 ContentExtensionsBackend ContentExtensionsBackend::isolatedCopy() &&
 {
-    return ContentExtensionsBackend { crossThreadCopy(WTF::move(m_contentExtensions)) };
+    return ContentExtensionsBackend { WTF::move(m_ruleLists.get()).isolatedCopy() };
 }
 
+// FIXME: Port makeSecureIfNecessary and shouldBeMadeSecure to Swift once WebKitAdditions' ContentRuleListAdditions has a
+// Swift form. Swift cannot include the .mm that replaces this function in internal builds, and moving only the
+// open-source body would have this #if choose between C++ and Swift.
 #if USE(APPLE_INTERNAL_SDK)
 #import <WebKitAdditions/ContentRuleListAdditions.mm>
 #else
@@ -105,80 +169,28 @@ void ContentExtensionsBackend::addContentExtension(const String& identifier, Ref
         return;
     
     auto contentExtension = ContentExtension::create(identifier, WTF::move(compiledContentExtension), WTF::move(extensionBaseURL), shouldCompileCSS);
-    m_contentExtensions.set(identifier, WTF::move(contentExtension));
+    m_ruleLists->set(identifier, WTF::move(contentExtension));
 }
 
 void ContentExtensionsBackend::removeContentExtension(const String& identifier)
 {
-    m_contentExtensions.remove(identifier);
+    m_ruleLists->remove(identifier);
 }
 
 void ContentExtensionsBackend::removeAllContentExtensions()
 {
-    m_contentExtensions.clear();
+    m_ruleLists->clear();
 }
 
-auto ContentExtensionsBackend::actionsFromContentRuleList(const ContentExtension& contentExtension, const String& urlString, const ResourceLoadInfo& resourceLoadInfo, ResourceFlags flags) const -> ActionsFromContentRuleList
+auto ContentExtensionsBackend::actionsFromContentRuleList(size_t index, const String& urlString, const ResourceLoadInfo& resourceLoadInfo, ResourceFlags flags) const -> ActionsFromContentRuleList
 {
+    Ref contentExtension = m_ruleLists->ordered(index);
     ActionsFromContentRuleList actionsStruct;
-    actionsStruct.contentRuleListIdentifier = contentExtension.identifier();
+    actionsStruct.contentRuleListIdentifier = contentExtension->identifier();
 
-    const auto& compiledExtension = contentExtension.compiledExtension();
-
-    auto actionLocations = contentExtension.interpretURLFilters(urlString, flags);
-    auto& topURLActions = contentExtension.topURLActions(resourceLoadInfo.mainDocumentURL);
-    auto& frameURLActions = contentExtension.frameURLActions(resourceLoadInfo.frameURL);
-
-    actionLocations.removeIf([&](uint64_t actionAndFlags) {
-        ResourceFlags flags = actionAndFlags >> 32;
-        auto actionCondition = static_cast<ActionCondition>(flags & ActionConditionMask);
-        switch (actionCondition) {
-        case ActionCondition::None:
-            return false;
-        case ActionCondition::IfTopURL:
-            return !topURLActions.contains(actionAndFlags);
-        case ActionCondition::UnlessTopURL:
-            return topURLActions.contains(actionAndFlags);
-        case ActionCondition::IfFrameURL:
-            return !frameURLActions.contains(actionAndFlags);
-        case ActionCondition::UnlessFrameURL:
-            return frameURLActions.contains(actionAndFlags);
-        }
-        ASSERT_NOT_REACHED();
-        return false;
-    });
-
-    auto serializedActions = compiledExtension.serializedActions();
-
-    const auto& universalActions = contentExtension.universalActions();
-    if (auto totalActionCount = actionLocations.size() + universalActions.size()) {
-        Vector<uint32_t> vector(ReserveCapacityTag { }, totalActionCount);
-        vector.appendContainerWithMapping(actionLocations, [](uint64_t actionLocation) {
-            return static_cast<uint32_t>(actionLocation);
-        });
-        vector.appendContainerWithMapping(universalActions, [](uint64_t actionLocation) {
-            return static_cast<uint32_t>(actionLocation);
-        });
-        std::ranges::sort(vector);
-
-        // We need to handle IgnoreFollowingRules...
-        for (size_t i = 0; i < vector.size(); i++) {
-            auto action = DeserializedAction::deserialize(serializedActions, vector[i]);
-            if (std::holds_alternative<IgnoreFollowingRulesAction>(action.data()))
-                break;
-            actionsStruct.actions.append(WTF::move(action));
-        }
-
-        // ...and iterate in reverse order to properly deal with IgnorePreviousRules.
-        for (auto i = actionsStruct.actions.size(); i; i--) {
-            auto action = actionsStruct.actions[i - 1];
-            if (std::holds_alternative<IgnorePreviousRulesAction>(action.data())) {
-                actionsStruct.sawIgnorePreviousRules = true;
-                actionsStruct.actions.removeAt(0, i);
-                break;
-            }
-        }
-    }
+    auto orderedActions = m_ruleLists->orderedActions(index, urlString, resourceLoadInfo.mainDocumentURL.string(), resourceLoadInfo.frameURL.string(), flags);
+    actionsStruct.sawIgnorePreviousRules = orderedActions.sawIgnorePreviousRules;
+    actionsStruct.actions = WTF::move(orderedActions.actions);
     return actionsStruct;
 }
 
@@ -187,23 +199,17 @@ auto ContentExtensionsBackend::actionsForResourceLoad(const ResourceLoadInfo& re
 #if CONTENT_EXTENSIONS_PERFORMANCE_REPORTING
     MonotonicTime addedTimeStart = MonotonicTime::now();
 #endif
-    if (m_contentExtensions.isEmpty()
-        || !resourceLoadInfo.resourceURL.isValid()
-        || resourceLoadInfo.resourceURL.protocolIsData())
+    auto flags = m_ruleLists->flagsForMatching(resourceLoadInfo);
+    if (!flags)
         return { };
 
     const String& urlString = resourceLoadInfo.resourceURL.string();
-    ASSERT_WITH_MESSAGE(urlString.containsOnlyASCII(), "A decoded URL should only contain ASCII characters. The matching algorithm assumes the input is ASCII.");
-
-    ASSERT(!(resourceLoadInfo.getResourceFlags() & ActionConditionMask));
-    const ResourceFlags flags = resourceLoadInfo.getResourceFlags() | ActionConditionMask;
-    Vector<ActionsFromContentRuleList> actionsVector = WTF::compactMap(m_contentExtensions, [&](auto& entry) -> std::optional<ActionsFromContentRuleList> {
-        const String identifier = entry.key;
-        Ref contentExtension = entry.value;
-        if (ruleListFilter(identifier) == ShouldSkipRuleList::Yes)
-            return std::nullopt;
-        return actionsFromContentRuleList(contentExtension, urlString, resourceLoadInfo, flags);
-    });
+    Vector<ActionsFromContentRuleList> actionsVector;
+    for (size_t index = 0; index < m_ruleLists->orderedCount(); ++index) {
+        if (ruleListFilter(m_ruleLists->ordered(index).identifier()) == ShouldSkipRuleList::Yes)
+            continue;
+        actionsVector.append(actionsFromContentRuleList(index, urlString, resourceLoadInfo, flags));
+    }
 
 #if CONTENT_EXTENSIONS_PERFORMANCE_REPORTING
     MonotonicTime addedTimeEnd = MonotonicTime::now();
@@ -214,37 +220,23 @@ auto ContentExtensionsBackend::actionsForResourceLoad(const ResourceLoadInfo& re
 
 void ContentExtensionsBackend::forEach(NOESCAPE const Function<void(const String&, ContentExtension&)>& apply) const
 {
-    for (auto& pair : m_contentExtensions)
+    for (auto& pair : m_ruleLists->contentExtensions())
         apply(pair.key, pair.value);
 }
 
 StyleSheetContents* ContentExtensionsBackend::globalDisplayNoneStyleSheet(const String& identifier) const
 {
-    const auto& contentExtension = m_contentExtensions.get(identifier);
+    RefPtr contentExtension = m_ruleLists->find(identifier);
     return contentExtension ? contentExtension->globalDisplayNoneStyleSheet() : nullptr;
 }
 
 std::optional<String> customTrackerBlockingMessageForConsole(const ContentRuleListResults& results, const URL& requestURL, const URL& documentURL)
 {
 #if ENABLE(ADVANCED_PRIVACY_PROTECTIONS)
-    bool blockedKnownTracker = results.results.containsIf([](auto& identifierAndResult) {
-        auto& [identifier, result] = identifierAndResult;
-        if (!result.blockedLoad)
-            return false;
-        return identifier.startsWith("com.apple."_s) && identifier.endsWith(".TrackingResourceRequestContentBlocker"_s);
-    });
-
-    if (!blockedKnownTracker)
+    auto message = customTrackerBlockingMessage(results, requestURL, documentURL);
+    if (message.isNull())
         return std::nullopt;
-
-    auto trackerBlockingMessage = "Blocked connection to known tracker"_s;
-    if (!requestURL.isEmpty() && !documentURL.isEmpty())
-        return makeString(trackerBlockingMessage, ' ', requestURL.string(), " in frame displaying "_s, documentURL.string());
-
-    if (!requestURL.isEmpty())
-        return makeString(trackerBlockingMessage, ' ', requestURL.string());
-
-    return trackerBlockingMessage;
+    return message;
 #else
     UNUSED_PARAM(results);
     UNUSED_PARAM(requestURL);
@@ -259,10 +251,10 @@ ContentRuleListResults ContentExtensionsBackend::processContentRuleListsForLoad(
     URL mainDocumentURL;
     URL frameURL;
     bool mainFrameContext = false;
-    RequestMethod requestMethod = readRequestMethod(initiatingDocumentLoader.request().httpMethod()).value_or(RequestMethod::None);
+    RequestMethod requestMethod = ResourceLoadInfo::readRequestMethod(initiatingDocumentLoader.request().httpMethod());
     auto requestId = WTF::UUID::createVersion4Weak().toString();
-    double frameId;
-    double parentFrameId;
+    double frameId = 0;
+    double parentFrameId = -1;
 
     if (RefPtr frame = initiatingDocumentLoader.frame()) {
         mainFrameContext = frame->isMainFrame();
@@ -284,67 +276,64 @@ ContentRuleListResults ContentExtensionsBackend::processContentRuleListsForLoad(
         frameURL = url;
 
     ResourceLoadInfo resourceLoadInfo { url, mainDocumentURL, frameURL, resourceType, mainFrameContext, requestMethod };
-    auto actions = actionsForResourceLoad(resourceLoadInfo, ruleListFilter);
+    auto flags = m_ruleLists->flagsForMatching(resourceLoadInfo);
 
     ContentRuleListResults results;
     if (page.httpsUpgradeEnabled())
         makeSecureIfNecessary(results, url, redirectFrom);
-    results.results.reserveInitialCapacity(actions.size());
-    for (const auto& actionsFromContentRuleList : actions) {
-        const String& contentRuleListIdentifier = actionsFromContentRuleList.contentRuleListIdentifier;
-        ContentRuleListResults::Result result;
-        for (const auto& action : actionsFromContentRuleList.actions) {
-            WTF::switchOn(action.data(), [&](const BlockLoadAction&) {
-                if (results.summary.redirected)
-                    return;
 
-                results.summary.blockedLoad = true;
-                result.blockedLoad = true;
-            }, [&](const BlockCookiesAction&) {
-                results.summary.blockedCookies = true;
-                result.blockedCookies = true;
-            }, [&](const CSSDisplayNoneSelectorAction& actionData) {
+    ContentRuleListLoadInputs lists;
+    for (size_t index = 0; flags && index < m_ruleLists->orderedCount(); ++index) {
+        Ref contentExtension = m_ruleLists->ordered(index);
+        if (ruleListFilter(contentExtension->identifier()) == ShouldSkipRuleList::Yes)
+            continue;
+        auto sameExtensionBaseURL = lists.findIf([&](auto& list) {
+            return m_ruleLists->ordered(list.index).extensionBaseURL() == contentExtension->extensionBaseURL();
+        });
+        lists.append({
+            index,
+            initiatingDocumentLoader.allowsActiveContentRuleListActionsForURL(contentExtension->identifier(), url),
+            static_cast<uint32_t>(sameExtensionBaseURL == notFound ? lists.size() : sameExtensionBaseURL)
+        });
+    }
+
+    bool urlIsUpgradable = (url.protocolIs("http"_s) || url.protocolIs("ws"_s)) && (!url.port() || WTF::isDefaultPortForProtocol(url.port().value(), url.protocol()));
+    auto decision = flags ? m_ruleLists->loadDecision(lists, urlIsUpgradable, url.string(), mainDocumentURL.string(), frameURL.string(), flags) : ContentRuleListLoadDecision { };
+    results.summary.blockedLoad = decision.blockedLoad;
+    results.summary.madeHTTPS |= decision.madeHTTPS;
+    results.summary.blockedCookies = decision.blockedCookies;
+    results.summary.hasNotifications = decision.hasNotifications;
+    results.summary.redirected = decision.redirected;
+    results.results.reserveInitialCapacity(lists.size());
+
+    auto effects = decision.effects.span();
+    for (size_t resultIndex = 0; resultIndex < lists.size(); ++resultIndex) {
+        Ref contentExtension = m_ruleLists->ordered(lists[resultIndex].index);
+        const String& contentRuleListIdentifier = contentExtension->identifier();
+        auto& decided = decision.results[resultIndex];
+        ContentRuleListResults::Result result { decided.blockedLoad, decided.madeHTTPS, decided.blockedCookies, decided.modifiedHeaders, decided.redirected, { } };
+        for (; !effects.empty() && effects.front().result == resultIndex; effects = effects.subspan(1)) {
+            auto& action = effects.front().action;
+            switch (effects.front().type) {
+            case ContentRuleListLoadDecision::EffectType::DisplayNoneSelector: {
+                auto& selector = std::get<CSSDisplayNoneSelectorAction>(action.data()).string;
                 if (resourceType.containsAny({ ResourceType::TopDocument, ResourceType::ChildDocument }))
-                    initiatingDocumentLoader.addPendingContentExtensionDisplayNoneSelector(contentRuleListIdentifier, actionData.string, action.actionID());
+                    initiatingDocumentLoader.addPendingContentExtensionDisplayNoneSelector(contentRuleListIdentifier, selector, action.actionID());
                 else if (currentDocument)
-                    protect(currentDocument->extensionStyleSheets())->addDisplayNoneSelector(contentRuleListIdentifier, actionData.string, action.actionID());
-            }, [&](const NotifyAction& actionData) {
-                results.summary.hasNotifications = true;
-                result.notifications.append(actionData.string);
-            }, [&](const MakeHTTPSAction&) {
-                if ((url.protocolIs("http"_s) || url.protocolIs("ws"_s))
-                    && (!url.port() || WTF::isDefaultPortForProtocol(url.port().value(), url.protocol()))) {
-                    results.summary.madeHTTPS = true;
-                    result.madeHTTPS = true;
-                }
-            }, [&](const IgnorePreviousRulesAction&) {
-                RELEASE_ASSERT_NOT_REACHED();
-            }, [&](const IgnoreFollowingRulesAction&) {
-                RELEASE_ASSERT_NOT_REACHED();
-            }, [&] (const ModifyHeadersAction& action) {
-                if (initiatingDocumentLoader.allowsActiveContentRuleListActionsForURL(contentRuleListIdentifier, url)) {
-                    result.modifiedHeaders = true;
-                    results.summary.modifyHeadersActions.append(action);
-                }
-            }, [&] (const RedirectAction& redirectAction) {
-                auto extensionBaseURL = m_contentExtensions.get(contentRuleListIdentifier)->extensionBaseURL();
-
-                // Only the highest priority redirect applies, but same-priority redirects that only remove query parameters compose.
-                if (results.summary.redirected) {
-                    auto& [winningAction, winningBaseURL] = results.summary.redirectActions.first();
-                    if (redirectAction.priority != winningAction.priority || winningBaseURL != extensionBaseURL || !redirectAction.onlyRemovesQueryParameters() || !winningAction.onlyRemovesQueryParameters())
-                        return;
-                }
-
-                if (initiatingDocumentLoader.allowsActiveContentRuleListActionsForURL(contentRuleListIdentifier, url)) {
-                    if (results.summary.blockedLoad)
-                        return;
-
-                    result.redirected = true;
-                    results.summary.redirected = true;
-                    results.summary.redirectActions.append({ redirectAction, WTF::move(extensionBaseURL) });
-                }
-            }, [&] (const ReportIdentifierAction& reportIdentifierAction) {
+                    protect(currentDocument->extensionStyleSheets())->addDisplayNoneSelector(contentRuleListIdentifier, selector, action.actionID());
+                break;
+            }
+            case ContentRuleListLoadDecision::EffectType::Notification:
+                result.notifications.append(std::get<NotifyAction>(action.data()).string);
+                break;
+            case ContentRuleListLoadDecision::EffectType::ModifyHeaders:
+                results.summary.modifyHeadersActions.append(std::get<ModifyHeadersAction>(action.data()));
+                break;
+            case ContentRuleListLoadDecision::EffectType::Redirect:
+                results.summary.redirectActions.append({ std::get<RedirectAction>(action.data()), contentExtension->extensionBaseURL() });
+                break;
+            case ContentRuleListLoadDecision::EffectType::ReportIdentifier: {
+                auto& reportIdentifierAction = std::get<ReportIdentifierAction>(action.data());
                 std::optional<String> initiator;
                 std::optional<String> documentId;
                 std::optional<String> frameType;
@@ -368,12 +357,14 @@ ContentRuleListResults ContentExtensionsBackend::processContentRuleListsForLoad(
                 // We set the tabId to -1 because it will be filled in by the web extension context.
                 // We create a requestId here since ResourceRequest objects don't have one, and it's a non-optional parameter.
                 // We set documentLifecycle to null because that will require Safari API to be implemented.
-                page.chrome().client().contentRuleListMatchedRule({ { reportIdentifierAction.identifier, reportIdentifierAction.string, contentRuleListIdentifier }, { frameId, parentFrameId, initiatingDocumentLoader.request().httpMethod(), requestId, -1, resourceTypeToStringForMatchedRule(resourceType), url.string(), initiator, documentId, std::nullopt, frameType, std::nullopt } });
-            });
+                page.chrome().client().contentRuleListMatchedRule({ { reportIdentifierAction.identifier, reportIdentifierAction.string, contentRuleListIdentifier }, { frameId, parentFrameId, initiatingDocumentLoader.request().httpMethod(), requestId, -1, ResourceLoadInfo::resourceTypeNameForMatchedRule(resourceType.toRaw()), url.string(), initiator, documentId, std::nullopt, frameType, std::nullopt } });
+                break;
+            }
+            }
         }
 
-        if (!actionsFromContentRuleList.sawIgnorePreviousRules) {
-            if (RefPtr styleSheetContents = globalDisplayNoneStyleSheet(contentRuleListIdentifier)) {
+        if (!decided.sawIgnorePreviousRules) {
+            if (RefPtr styleSheetContents = contentExtension->globalDisplayNoneStyleSheet()) {
                 if (resourceType.containsAny({ ResourceType::TopDocument, ResourceType::ChildDocument }))
                     initiatingDocumentLoader.addPendingContentExtensionSheet(contentRuleListIdentifier, *styleSheetContents);
                 else if (currentDocument)
@@ -415,61 +406,23 @@ ContentRuleListResults ContentExtensionsBackend::processContentRuleListsForLoad(
 
 ContentRuleListResults ContentExtensionsBackend::processContentRuleListsForPingLoad(const URL& url, const URL& mainDocumentURL, const URL& frameURL, const String& httpMethod, MainFrameContext mainFrameContext)
 {
-    RequestMethod requestMethod = readRequestMethod(httpMethod).value_or(RequestMethod::None);
-    ResourceLoadInfo resourceLoadInfo { url, mainDocumentURL, frameURL, ResourceType::Ping, mainFrameContext == MainFrameContext::Yes, requestMethod };
-    auto actions = actionsForResourceLoad(resourceLoadInfo);
+    ResourceLoadInfo resourceLoadInfo { url, mainDocumentURL, frameURL, ResourceType::Ping, mainFrameContext == MainFrameContext::Yes, ResourceLoadInfo::readRequestMethod(httpMethod) };
+    auto actionTypes = m_ruleLists->actionTypesForLoad(WTF::move(resourceLoadInfo));
 
+    // We currently have not implemented notifications from the NetworkProcess to the UIProcess.
+    // We currently have not implemented active actions from the network process (CORS preflight).
     ContentRuleListResults results;
     makeSecureIfNecessary(results, url);
-    for (const auto& actionsFromContentRuleList : actions) {
-        for (const auto& action : actionsFromContentRuleList.actions) {
-            WTF::visit(WTF::makeVisitor([&](const BlockLoadAction&) {
-                results.summary.blockedLoad = true;
-            }, [&](const BlockCookiesAction&) {
-                results.summary.blockedCookies = true;
-            }, [&](const CSSDisplayNoneSelectorAction&) {
-            }, [&](const NotifyAction&) {
-                // We currently have not implemented notifications from the NetworkProcess to the UIProcess.
-            }, [&](const MakeHTTPSAction&) {
-                if ((url.protocolIs("http"_s) || url.protocolIs("ws"_s)) && (!url.port() || WTF::isDefaultPortForProtocol(url.port().value(), url.protocol())))
-                    results.summary.madeHTTPS = true;
-            }, [&](const IgnorePreviousRulesAction&) {
-                RELEASE_ASSERT_NOT_REACHED();
-            }, [&](const IgnoreFollowingRulesAction&) {
-                RELEASE_ASSERT_NOT_REACHED();
-            }, [&] (const ModifyHeadersAction&) {
-                // We currently have not implemented active actions from the network process (CORS preflight).
-            }, [&] (const RedirectAction&) {
-                // We currently have not implemented active actions from the network process (CORS preflight).
-            }, [&] (const ReportIdentifierAction&) {
-                // We currently have not implemented notifications from the NetworkProcess to the UIProcess.
-            }), action.data());
-        }
-    }
-
+    results.summary.blockedLoad = actionTypes.blocksLoad;
+    results.summary.blockedCookies = actionTypes.blocksCookies;
+    if (actionTypes.makesHTTPS && (url.protocolIs("http"_s) || url.protocolIs("ws"_s)) && (!url.port() || WTF::isDefaultPortForProtocol(url.port().value(), url.protocol())))
+        results.summary.madeHTTPS = true;
     return results;
 }
 
 bool ContentExtensionsBackend::shouldBlockLoad(const ResourceLoadInfo& resourceLoadInfo) const
 {
-    return std::ranges::any_of(actionsForResourceLoad(resourceLoadInfo), [](const auto& actionsFromContentRuleList) {
-        return std::ranges::any_of(actionsFromContentRuleList.actions, [](const auto& action) {
-            return WTF::switchOn(action.data(), [](const BlockLoadAction&) {
-                return true;
-            }, [](const IgnorePreviousRulesAction&) -> bool {
-                RELEASE_ASSERT_NOT_REACHED();
-            }, [](const IgnoreFollowingRulesAction&) -> bool {
-                RELEASE_ASSERT_NOT_REACHED();
-            }, [](const auto&) {
-                return false;
-            });
-        });
-    });
-}
-
-bool ContentExtensionsBackend::processContentRuleListsForResourceMonitoring(const URL& url, const URL& mainDocumentURL, const URL& frameURL, OptionSet<ResourceType> resourceType)
-{
-    return shouldBlockLoad({ url, mainDocumentURL, frameURL, resourceType });
+    return m_ruleLists->shouldBlockLoad(resourceLoadInfo);
 }
 
 const String& ContentExtensionsBackend::displayNoneCSSRule()
@@ -483,9 +436,8 @@ void applyResultsToRequestIfCrossOriginRedirect(ContentRuleListResults&& results
     if (!results.summary.redirected)
         return;
 
-    URL url = request.url();
-    for (auto& pair : results.summary.redirectActions)
-        pair.first.modifyURL(url, pair.second);
+    auto redirectedURLs = ContentRuleListCollection::requestRewrite(request.url(), { }, { }, results.summary.redirectActions).redirectedURLs;
+    URL url = redirectedURLs.isEmpty() ? request.url() : redirectedURLs.last();
 
     if (RegistrableDomain { request.url() } == RegistrableDomain { url })
         return;
@@ -505,13 +457,17 @@ void applyResultsToRequest(ContentRuleListResults&& results, Page* page, Resourc
 
     std::ranges::sort(results.summary.modifyHeadersActions, std::ranges::greater { }, &ModifyHeadersAction::priority);
 
-    HashMap<String, ModifyHeadersAction::ModifyHeadersOperationType> headerNameToFirstOperationApplied;
-    for (auto& action : results.summary.modifyHeadersActions)
-        action.applyToRequest(request, headerNameToFirstOperationApplied);
+    auto rewrite = ContentRuleListCollection::requestRewrite(request.url(), request.httpHeaderFields(), results.summary.modifyHeadersActions, redirectURL.isEmpty() ? results.summary.redirectActions : RedirectActionsWithBaseURLs { });
+    for (auto& edit : rewrite.headerEdits) {
+        if (edit.remove)
+            request.removeHTTPHeaderField(edit.name);
+        else
+            request.setHTTPHeaderField(edit.name, edit.value);
+    }
 
     if (redirectURL.isEmpty()) {
-        for (auto& pair : results.summary.redirectActions)
-            pair.first.applyToRequest(request, pair.second);
+        for (auto& url : rewrite.redirectedURLs)
+            request.setURL(WTF::move(url));
     } else
         request.setURL(URL { redirectURL });
 

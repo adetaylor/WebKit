@@ -28,106 +28,51 @@
 
 #if ENABLE(WK_WEB_EXTENSIONS)
 
-#import "CocoaHelpers.h"
-#import "_WKWebExtensionDeclarativeNetRequestRule.h"
+#import "_WKWebExtensionDeclarativeNetRequestInternal.h"
 #import <WebCore/LocalizedStrings.h>
-#import <wtf/cocoa/TypeCastsCocoa.h>
 
-static const NSUInteger maximumNumberOfDeclarativeNetRequestErrorsToSurface = 50;
-
-using namespace WebKit;
+// FIXME: Move these to Swift when Swift can write an NSArray ** out-parameter without unsafe.
 
 @implementation _WKWebExtensionDeclarativeNetRequestTranslator
 
 + (NSArray<NSDictionary<NSString *, id> *> *)translateRules:(NSDictionary<NSString *, NSArray<NSDictionary *> *> *)jsonObjects errorStrings:(NSArray **)outErrorStrings
 {
-    NSMutableArray<_WKWebExtensionDeclarativeNetRequestRule *> *allValidatedRules = [NSMutableArray array];
-    NSMutableDictionary<NSString *, NSMutableSet<NSNumber *> *> *rulesetIDsToRuleIDs = [NSMutableDictionary dictionary];
-    NSMutableArray<NSString *> *errorStrings = [NSMutableArray array];
-    NSUInteger totalErrorCount = 0;
-
-    for (NSString *rulesetID in jsonObjects.allKeys) {
-        for (NSDictionary *ruleJSON in jsonObjects[rulesetID]) {
-            NSString *errorString;
-            _WKWebExtensionDeclarativeNetRequestRule *rule = [[_WKWebExtensionDeclarativeNetRequestRule alloc] initWithDictionary:ruleJSON rulesetID:rulesetID errorString:&errorString];
-
-            if (!rulesetIDsToRuleIDs[rulesetID])
-                rulesetIDsToRuleIDs[rulesetID] = [NSMutableSet set];
-
-            if ([rulesetIDsToRuleIDs[rulesetID] containsObject:@(rule.ruleID)]) {
-                totalErrorCount++;
-                ALLOW_NONLITERAL_FORMAT_BEGIN
-                [errorStrings addObject:[NSString stringWithFormat:WEB_UI_STRING("`declarative_net_request` ruleset with id `%@` duplicates the rule id `%@`.", "WKWebExtensionErrorInvalidDeclarativeNetRequestEntry description for a duplicated rule id").createNSString().get(), rulesetID, @(rule.ruleID)]];
-                ALLOW_NONLITERAL_FORMAT_END
-            }
-
-            [rulesetIDsToRuleIDs[rulesetID] addObject:@(rule.ruleID)];
-
-            if (rule)
-                [allValidatedRules addObject:rule];
-            else if (errorString) {
-                totalErrorCount++;
-
-                if (errorStrings.count < maximumNumberOfDeclarativeNetRequestErrorsToSurface)
-                    [errorStrings addObject:errorString];
-            }
-        }
-    }
-
-    if (totalErrorCount > maximumNumberOfDeclarativeNetRequestErrorsToSurface)
-        [errorStrings addObject:@"Error limit hit. No longer omitting errors."];
-
+    NSMutableArray<NSString *> *errors = [NSMutableArray array];
+    NSArray<NSDictionary<NSString *, id> *> *translatedRules = [self translatedRules:jsonObjects errors:errors];
     if (outErrorStrings)
-        *outErrorStrings = [errorStrings copy];
-
-    [allValidatedRules enumerateObjectsUsingBlock:^(_WKWebExtensionDeclarativeNetRequestRule *rule, NSUInteger index, BOOL *stop) {
-        rule.declarationOrder = index;
-    }];
-
-    allValidatedRules = [allValidatedRules sortedArrayUsingComparator:^NSComparisonResult(_WKWebExtensionDeclarativeNetRequestRule *a, _WKWebExtensionDeclarativeNetRequestRule *b) {
-        return [a compare:b];
-    }].mutableCopy;
-
-    NSMutableArray<NSDictionary<NSString *, id> *> *translatedRules = [NSMutableArray array];
-    for (_WKWebExtensionDeclarativeNetRequestRule *rule in allValidatedRules) {
-        NSArray<NSDictionary<NSString *, id> *> *translatedRule = rule.ruleInWebKitFormat;
-        [translatedRules addObjectsFromArray:translatedRule];
-    }
-
+        *outErrorStrings = [errors copy];
     return translatedRules;
 }
 
 + (NSDictionary<NSString *, NSArray<NSDictionary *> *> *)jsonObjectsFromData:(NSDictionary<NSString *, NSData *> *)jsonData errorStrings:(NSArray **)outErrorStrings
 {
-    NSMutableDictionary *allJSONObjects = [NSMutableDictionary dictionary];
     NSMutableArray<NSString *> *errors = [NSMutableArray array];
-
-    for (NSString *rulesetID in jsonData.allKeys) {
-        NSError *error;
-        id json = parseJSON(jsonData[rulesetID], JSONOptions::FragmentsAllowed, &error);
-
-        if (error) {
-            NSString *errorReason = dynamic_objc_cast<NSString>(error.userInfo[NSDebugDescriptionErrorKey]) ?: error.localizedDescription;
-            ALLOW_NONLITERAL_FORMAT_BEGIN
-            [errors addObject:[NSString stringWithFormat:WEB_UI_STRING("`declarative_net_request` ruleset with id `%@` is invalid. Unable to parse JSON: %@", "WKWebExtensionErrorInvalidDeclarativeNetRequestEntry description for a ruleset that is not valid JSON").createNSString().get(), rulesetID, errorReason]];
-            ALLOW_NONLITERAL_FORMAT_END
-            continue;
-        }
-
-        if (auto *rules = dynamic_objc_cast<NSArray>(json)) {
-            allJSONObjects[rulesetID] = rules;
-            continue;
-        }
-
-        ALLOW_NONLITERAL_FORMAT_BEGIN
-        [errors addObject:[NSString stringWithFormat:WEB_UI_STRING("`declarative_net_request` ruleset with id `%@` is invalid. The top level of the ruleset must be an array.", "WKWebExtensionErrorInvalidDeclarativeNetRequestEntry description for a ruleset that is not an array").createNSString().get(), rulesetID]];
-        ALLOW_NONLITERAL_FORMAT_END
-    }
-
+    NSDictionary<NSString *, NSArray<NSDictionary *> *> *jsonObjects = [self jsonObjectsFromData:jsonData errors:errors];
     if (outErrorStrings)
         *outErrorStrings = [errors copy];
+    return jsonObjects;
+}
 
-    return allJSONObjects;
+// FIXME: Move these to Swift when extract-localizable-strings reads Swift sources.
++ (NSString *)duplicateRuleIDErrorWithRulesetID:(NSString *)rulesetID ruleID:(NSInteger)ruleID
+{
+    ALLOW_NONLITERAL_FORMAT_BEGIN
+    return [NSString stringWithFormat:WEB_UI_STRING("`declarative_net_request` ruleset with id `%@` duplicates the rule id `%@`.", "WKWebExtensionErrorInvalidDeclarativeNetRequestEntry description for a duplicated rule id").createNSString().get(), rulesetID, @(ruleID)];
+    ALLOW_NONLITERAL_FORMAT_END
+}
+
++ (NSString *)invalidJSONErrorWithRulesetID:(NSString *)rulesetID reason:(NSString *)reason
+{
+    ALLOW_NONLITERAL_FORMAT_BEGIN
+    return [NSString stringWithFormat:WEB_UI_STRING("`declarative_net_request` ruleset with id `%@` is invalid. Unable to parse JSON: %@", "WKWebExtensionErrorInvalidDeclarativeNetRequestEntry description for a ruleset that is not valid JSON").createNSString().get(), rulesetID, reason];
+    ALLOW_NONLITERAL_FORMAT_END
+}
+
++ (NSString *)notAnArrayErrorWithRulesetID:(NSString *)rulesetID
+{
+    ALLOW_NONLITERAL_FORMAT_BEGIN
+    return [NSString stringWithFormat:WEB_UI_STRING("`declarative_net_request` ruleset with id `%@` is invalid. The top level of the ruleset must be an array.", "WKWebExtensionErrorInvalidDeclarativeNetRequestEntry description for a ruleset that is not an array").createNSString().get(), rulesetID];
+    ALLOW_NONLITERAL_FORMAT_END
 }
 
 @end

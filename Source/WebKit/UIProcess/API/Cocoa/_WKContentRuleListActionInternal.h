@@ -27,7 +27,6 @@
 
 #import "APIContentRuleListAction.h"
 #import "WKObject.h"
-#import <wtf/AlignedStorage.h>
 
 namespace WebKit {
 
@@ -35,10 +34,18 @@ template<> struct WrapperTraits<API::ContentRuleListAction> {
     using WrapperClass = _WKContentRuleListAction;
 };
 
+// FIXME: Remove these when Swift can declare an Objective-C object's extra bytes and holds the API object itself.
+// The API object held in the wrapper's storage (_WKContentRuleListAction.mm).
+Ref<API::ContentRuleListAction> protectedContentRuleListAction(_WKContentRuleListAction *);
+
+// The action's notifications, autoreleased, or nil when there are none. Swift imports `notifications()`, a reference,
+// as a pointer, and `createNSArray()` is inline: Swift's Clang would compile its RetainPtr under ARC.
+NSArray<NSString *> *contentRuleListActionNotifications(_WKContentRuleListAction *);
+
 }
 
-@interface _WKContentRuleListAction () <WKObject> {
-@package
-    AlignedStorage<API::ContentRuleListAction> _action;
-}
+// _WKContentRuleListAction is implemented in Swift (_WKContentRuleListAction.swift). Swift keeps no Objective-C
+// instance variable, so this category in _WKContentRuleListAction.mm allocates the API object's storage with the
+// wrapper and keeps `dealloc` and `_apiObject`.
+@interface _WKContentRuleListAction (WKObject) <WKObject>
 @end

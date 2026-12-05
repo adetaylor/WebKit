@@ -31,12 +31,16 @@
 WK_CLASS_DEPRECATED_WITH_REPLACEMENT("WKContentRuleListStore", macos(10.11, 13.3), ios(9.0, 16.4))
 @interface _WKUserContentExtensionStore : NSObject
 
-+ (instancetype)defaultStore;
-+ (instancetype)storeWithURL:(NSURL *)url;
-
 - (void)compileContentExtensionForIdentifier:(NSString *)identifier encodedContentExtension:(NSString *) NS_RELEASES_ARGUMENT encodedContentExtension completionHandler:(void (^)(_WKUserContentFilter *, NSError *))completionHandler;
 - (void)lookupContentExtensionForIdentifier:(NSString *)identifier completionHandler:(void (^)(_WKUserContentFilter *, NSError *))completionHandler;
 - (void)removeContentExtensionForIdentifier:(NSString *)identifier completionHandler:(void (^)(NSError *))completionHandler;
+
+@end
+
+@interface _WKUserContentExtensionStore (WKStoreWithURL)
+
++ (instancetype)defaultStore;
++ (instancetype)storeWithURL:(NSURL *)url;
 
 @end
 

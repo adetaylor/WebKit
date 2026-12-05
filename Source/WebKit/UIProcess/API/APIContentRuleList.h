@@ -28,6 +28,7 @@
 #include "APIObject.h"
 #include "NetworkCacheData.h"
 #include <WebCore/ContentExtensionParser.h>
+#include <system_error>
 #include <wtf/text/WTFString.h>
 
 namespace WebKit {
@@ -36,6 +37,8 @@ class WebCompiledContentRuleList;
 
 namespace API {
 
+// Swift holds a ContentRuleList only by strong references, counted by refContentRuleList() and derefContentRuleList()
+// on API::Object's count, which is atomic.
 class ContentRuleList final : public ObjectImpl<Object::Type::ContentRuleList> {
 public:
 #if ENABLE(CONTENT_EXTENSIONS)
@@ -51,14 +54,25 @@ public:
     const WebKit::WebCompiledContentRuleList& compiledRuleList() const LIFETIME_BOUND { return m_compiledRuleList.get(); }
     
     static bool supportsRegularExpression(const WTF::String&);
-    static std::error_code parseRuleList(const WTF::String&);
 
 private:
     const Ref<WebKit::WebCompiledContentRuleList> m_compiledRuleList;
     WebKit::NetworkCache::Data m_mappedFile;
 #endif // ENABLE(CONTENT_EXTENSIONS)
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refContentRuleList, derefContentRuleList);
 
 } // namespace API
+
+#if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
+inline void refContentRuleList(API::ContentRuleList* WTF_NONNULL object)
+{
+    object->ref();
+}
+
+inline void derefContentRuleList(API::ContentRuleList* WTF_NONNULL object)
+{
+    object->deref();
+}
+#endif
 
 SPECIALIZE_TYPE_TRAITS_API_OBJECT(ContentRuleList);
