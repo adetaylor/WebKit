@@ -35,6 +35,7 @@
 #include <wtf/Forward.h>
 #include <wtf/HashFunctions.h>
 #include <wtf/StdLibExtras.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/SuperFastHash.h>
 
 #if USE(CF)
@@ -47,7 +48,8 @@ namespace WTF {
 
 class PrintStream;
 
-class ASCIILiteral final {
+// SWIFT_ESCAPABLE: the characters are static, so a value never borrows. Null and deleted values are SWIFT_UNSAFE.
+class SWIFT_ESCAPABLE ASCIILiteral final {
 public:
     constexpr operator const char*() const { return m_charactersWithNullTerminator.data(); }
 
@@ -57,10 +59,19 @@ public:
         return ASCIILiteral { unsafeMakeSpan(string, std::char_traits<char>::length(string) + 1) };
     }
 
+    // For Swift's StaticString, which the caller checks is an ASCII literal; length excludes the null terminator.
+    SWIFT_UNSAFE static ASCIILiteral fromStaticUTF8Unsafe(const uint8_t* characters, size_t length)
+    {
+        ASSERT(characters);
+        auto charactersWithNullTerminator = spanReinterpretCast<const char>(unsafeMakeSpan(characters, length + 1));
+        ASSERT(!charactersWithNullTerminator[length]);
+        return ASCIILiteral { charactersWithNullTerminator };
+    }
+
     WTF_EXPORT_PRIVATE void dump(PrintStream& out) const;
 
-    ASCIILiteral() = default;
-    constexpr ASCIILiteral(std::nullptr_t)
+    SWIFT_UNSAFE ASCIILiteral() = default;
+    SWIFT_UNSAFE constexpr ASCIILiteral(std::nullptr_t)
         : ASCIILiteral()
     { }
 
@@ -98,7 +109,7 @@ public:
     WTF_EXPORT_PRIVATE RetainPtr<NSString> createNSString() const;
 #endif
 
-    static ASCIILiteral deletedValue();
+    SWIFT_UNSAFE static ASCIILiteral deletedValue();
     bool isDeletedValue() const { return characters() == reinterpret_cast<char*>(-1); }
 
 #if USE(CF)
