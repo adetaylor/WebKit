@@ -519,6 +519,11 @@ extension WebKit.NetworkCache.SynchronizeWork: CxxResultFunction {
     }
 }
 
+// On the Apple ports every `WTF::CompletionHandler` conforms to WTF's `CxxCompletionHandler` through C++, taking a
+// move-only argument as `consuming`; the other ports have no WTF protocol to conform to through C++
+// (WTFCompletionHandlerNonApple+Extras.swift), so they state the conformance and its argument type here.
+#if !canImport(Darwin)
 extension WebKit.NetworkCache.SynchronizeReplyHandler: CxxConsumingCompletionHandler {
     typealias Argument = WebKit.NetworkCache.SynchronizeReply
 }
+#endif

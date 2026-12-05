@@ -381,6 +381,10 @@ extension WebKit.NetworkCache.ReadBlobWork: CxxResultFunction {
     }
 }
 
+// On the Apple ports every `WTF::CompletionHandler` conforms to WTF's `CxxCompletionHandler` through C++, taking a
+// move-only argument as `consuming`; the other ports have no WTF protocol to conform to through C++
+// (WTFCompletionHandlerNonApple+Extras.swift), so they state the conformance and its argument type here.
+#if !canImport(Darwin)
 extension WebKit.NetworkCache.ReadRecordReplyHandler: CxxConsumingCompletionHandler {
     typealias Argument = WebKit.NetworkCache.ReadRecordReply
 }
@@ -388,3 +392,4 @@ extension WebKit.NetworkCache.ReadRecordReplyHandler: CxxConsumingCompletionHand
 extension WebKit.NetworkCache.ReadBlobReplyHandler: CxxConsumingCompletionHandler {
     typealias Argument = WebKit.NetworkCache.ReadBlobReply
 }
+#endif
