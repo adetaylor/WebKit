@@ -71,7 +71,7 @@ final class WebBackForwardList {
 
     private static let defaultCapacity = 100
 
-    var page: WebKit.WeakPtrWebPageProxy
+    private var page: WebKit.WebBackForwardListPageHolder
     // Optional just because of an initialization order issue.
     // Always occupied after initialization finished.
     #if hasFeature(Embedded)
@@ -109,7 +109,7 @@ final class WebBackForwardList {
     // @used ensures these are retained even under -O -wmo: rdar://179098545
     @used
     init(page: WebKit.WeakPtrWebPageProxy) {
-        self.page = page
+        self.page = WebKit.WebBackForwardListPageHolder(page)
         self.messageForwarder = WebKit.WebBackForwardListMessageForwarder.create(target: self)
         WebKit.LogChannel.BackForward().debugLog
             .log("(Back/Forward) Created WebBackForwardList \(logIdentifier, privacy: .public)")
@@ -162,21 +162,17 @@ final class WebBackForwardList {
             )
 
         // We should have always started out with an m_page and we should never close the page twice
-        #if compiler(>=6.4)
-        let pageAvailable = (page.get() != nil)
-        #else
-        let pageAvailable = page.__convertToBool()
-        #endif
-        assert(pageAvailable)
-        if pageAvailable {
+        let page = self.page.get()
+        assert(page != nil)
+        if let page {
             var index = 0
             while index < entries.count {
-                didRemoveItem(item: entries[index])
+                didRemoveItem(entries[index], page: page)
                 index &+= 1
             }
         }
 
-        page.clear()
+        self.page.clear()
         entries = UniqueArray()
         currentIndex = nil
     }
@@ -239,7 +235,7 @@ final class WebBackForwardList {
                 var index = entries.count
                 while index > targetSize {
                     index &-= 1
-                    didRemoveItem(item: entries[index])
+                    didRemoveItem(entries[index], page: page)
                     removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[index]))
                 }
                 entries.removeLast(entries.count - targetSize)
@@ -249,7 +245,7 @@ final class WebBackForwardList {
             // (or even if we are, if we only want 1 entry).
             // swift-format-ignore: NeverForceUnwrap
             if entries.count >= WebBackForwardList.defaultCapacity && currentIndex! > 0 {
-                didRemoveItem(item: entries[0])
+                didRemoveItem(entries[0], page: page)
                 removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries.remove(at: 0)))
 
                 if entries.isEmpty {
@@ -267,7 +263,7 @@ final class WebBackForwardList {
             // But just in case it does happen in practice we'll get back in to a consistent state now before adding the new item.
             var index = 0
             while index < entries.count {
-                didRemoveItem(item: entries[index])
+                didRemoveItem(entries[index], page: page)
                 removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[index]))
                 index &+= 1
             }
@@ -382,15 +378,9 @@ final class WebBackForwardList {
     private func currentEntry() -> WebKit.WebBackForwardListItem? {
         assertValidIndex()
 
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
+        guard page.hasPage() else {
             return nil
         }
-        #else
-        guard page.__convertToBool() else {
-            return nil
-        }
-        #endif
 
         guard let currentIndex else {
             return nil
@@ -407,15 +397,9 @@ final class WebBackForwardList {
     private func backEntry() -> WebKit.WebBackForwardListItem? {
         assertValidIndex()
 
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
+        guard page.hasPage() else {
             return nil
         }
-        #else
-        guard page.__convertToBool() else {
-            return nil
-        }
-        #endif
 
         guard let currentIndex else {
             return nil
@@ -439,15 +423,9 @@ final class WebBackForwardList {
     private func forwardEntry() -> WebKit.WebBackForwardListItem? {
         assertValidIndex()
 
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
+        guard page.hasPage() else {
             return nil
         }
-        #else
-        guard page.__convertToBool() else {
-            return nil
-        }
-        #endif
 
         guard let currentIndex else {
             return nil
@@ -472,15 +450,9 @@ final class WebBackForwardList {
     private func entryAtDeltaFromCurrentIndex(delta: Int, allowSkipping: Bool) -> WebKit.WebBackForwardListItem? {
         assertValidIndex()
 
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
+        guard page.hasPage() else {
             return nil
         }
-        #else
-        guard page.__convertToBool() else {
-            return nil
-        }
-        #endif
 
         guard let currentIndex else {
             return nil
@@ -492,12 +464,8 @@ final class WebBackForwardList {
         }
 
         // API requests to get the current item will always get the current item without any skipping logic.
-        guard delta != 0 else {
-            return itemAtIndexWithoutSkipping(index: currentIndex).item
-        }
-
-        guard allowSkipping && WebBackForwardList.shouldSkipItemsWithoutUserGestureForWebKitAPI else {
-            return itemAtIndexWithoutSkipping(index: currentIndex + delta).item
+        guard delta != 0 && allowSkipping && WebBackForwardList.shouldSkipItemsWithoutUserGestureForWebKitAPI else {
+            return entryAtIndex(targetIndex)
         }
 
         let direction: Direction = delta < 0 ? .backward : .forward
@@ -516,35 +484,26 @@ final class WebBackForwardList {
     }
 
     func itemAtIndexWithoutSkipping(index: Int) -> (item: WebKit.WebBackForwardListItem?, index: Int) {
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
-            return (nil, index)
-        }
-        #else
-        guard page.__convertToBool() else {
-            return (nil, index)
-        }
-        #endif
-
-        if index < 0 || index >= entries.count {
+        guard page.hasPage() else {
             return (nil, index)
         }
 
-        return (entries[index], index)
+        return (entryAtIndex(index), index)
+    }
+
+    private func entryAtIndex(_ index: Int) -> WebKit.WebBackForwardListItem? {
+        guard index >= 0 && index < entries.count else {
+            return nil
+        }
+        return entries[index]
     }
 
     private func rawBackListEntryCount() -> Int {
         assertValidIndex()
 
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
+        guard page.hasPage() else {
             return 0
         }
-        #else
-        guard page.__convertToBool() else {
-            return 0
-        }
-        #endif
 
         guard let currentIndex else {
             return 0
@@ -556,15 +515,9 @@ final class WebBackForwardList {
     private func rawForwardListEntryCount() -> Int {
         assertValidIndex()
 
-        #if compiler(>=6.4)
-        guard (page.get() != nil) else {
+        guard page.hasPage() else {
             return 0
         }
-        #else
-        guard page.__convertToBool() else {
-            return 0
-        }
-        #endif
 
         guard let currentIndex = currentIndex else {
             return 0
@@ -700,7 +653,7 @@ final class WebBackForwardList {
         removedItems.reserveCapacity(entries.count)
         var index = 0
         while index < entries.count {
-            didRemoveItem(item: entries[index])
+            didRemoveItem(entries[index], page: page)
             removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[index]))
             index &+= 1
         }
@@ -739,7 +692,7 @@ final class WebBackForwardList {
         var index = 0
         while index < entries.count {
             if !(entries[index] === unwrappedCurrentItem) {
-                didRemoveItem(item: entries[index])
+                didRemoveItem(entries[index], page: page)
             }
             index &+= 1
         }
@@ -859,10 +812,9 @@ final class WebBackForwardList {
         }
     }
 
-    func didRemoveItem(item: WebKit.WebBackForwardListItem) {
+    private func didRemoveItem(_ item: borrowing WebKit.WebBackForwardListItem, page: borrowing WebKit.WebPageProxy) {
         item.wasRemovedFromBackForwardList()
-        // swift-format-ignore: NeverForceUnwrap
-        page.get()!.backForwardRemovedItem(item.mainFrameItem().identifier())
+        page.backForwardRemovedItem(item.mainFrameItem().identifier())
 
         // rdar://168139870 to clean up use of BUILDING_GTK__ here.
         #if WTF_PLATFORM_COCOA || BUILDING_GTK__

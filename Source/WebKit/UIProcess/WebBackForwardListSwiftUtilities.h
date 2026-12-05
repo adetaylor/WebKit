@@ -35,10 +35,34 @@
 #include <cstdint>
 #include <wtf/Function.h>
 #include <wtf/Markable.h>
+#include <wtf/Noncopyable.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
+
+namespace WebKit {
+
+// FIXME: (rdar://160710053) Reading a WeakPtr stored property of a class copies it; this move-only holder is borrowed in place.
+class WebBackForwardListPageHolder {
+    WTF_MAKE_NONCOPYABLE(WebBackForwardListPageHolder);
+public:
+    explicit WebBackForwardListPageHolder(const WeakPtr<WebPageProxy>& page)
+        : m_page(page)
+    {
+    }
+    WebBackForwardListPageHolder(WebBackForwardListPageHolder&&) = default;
+    WebBackForwardListPageHolder& operator=(WebBackForwardListPageHolder&&) = default;
+
+    bool hasPage() const { return static_cast<bool>(m_page); }
+    WebPageProxy* get() const SWIFT_RETURNS_UNRETAINED { return m_page.get(); }
+    void clear() { m_page.clear(); }
+
+private:
+    WeakPtr<WebPageProxy> m_page;
+};
+
+} // namespace WebKit
 
 // Workaround for rdar://162358154.
 using SpanConstChar = std::span<const char>;
