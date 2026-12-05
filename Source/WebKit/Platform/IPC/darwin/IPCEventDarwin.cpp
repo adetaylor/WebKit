@@ -27,39 +27,14 @@
 #include "IPCEvent.h"
 
 #include "Logging.h"
+#include "MachMessage.h"
 #include "MachUtilities.h"
 #include <mach/mach_init.h>
 #include <mach/mach_port.h>
 #include <mach/message.h>
-#include <mach/notify.h>
 #include <wtf/StdLibExtras.h>
 
 namespace IPC {
-
-// Arbitrary message IDs that do not collide with Mach notification messages.
-constexpr mach_msg_id_t inlineBodyMessageID = 0xdba0dba;
-
-static void requestNoSenderNotifications(mach_port_t port, mach_port_t notify)
-{
-    mach_port_t previousNotificationPort = MACH_PORT_NULL;
-    auto kr = mach_port_request_notification(mach_task_self(), port, MACH_NOTIFY_NO_SENDERS, 0, notify, MACH_MSG_TYPE_MAKE_SEND_ONCE, &previousNotificationPort);
-    ASSERT(kr == KERN_SUCCESS);
-    if (kr != KERN_SUCCESS) {
-        // If mach_port_request_notification fails, 'previousNotificationPort' will be uninitialized.
-        LOG_ERROR("mach_port_request_notification failed: (%x) %s", kr, mach_error_string(kr));
-    } else
-        deallocateSendRightSafely(previousNotificationPort);
-}
-
-static void requestNoSenderNotifications(mach_port_t port)
-{
-    requestNoSenderNotifications(port, port);
-}
-
-static void clearNoSenderNotifications(mach_port_t port)
-{
-    requestNoSenderNotifications(port, MACH_PORT_NULL);
-}
 
 void Signal::signal()
 {
@@ -73,7 +48,7 @@ void signalEventPort(mach_port_t port)
     message.msgh_remote_port = port;
     message.msgh_local_port = MACH_PORT_NULL;
     message.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0);
-    message.msgh_id = inlineBodyMessageID;
+    message.msgh_id = webkitMachMessageID;
 
     auto ret = mach_msg(&message, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof(message), 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
     // MACH_SEND_TIMED_OUT: the queue length is 1, so a pending signal coalesces this one.
@@ -109,51 +84,6 @@ Event::~Event()
         clearNoSenderNotifications(m_receiveRight);
         mach_port_mod_refs(mach_task_self(), m_receiveRight, MACH_PORT_RIGHT_RECEIVE, -1);
     }
-}
-
-// Big enough for both the inline body message from Signal::signal() and the no-senders
-// notification. A too small receive buffer would make mach_msg() destroy the notification and
-// return MACH_RCV_TOO_LARGE, and the next wait would then block forever.
-typedef struct {
-    union {
-        mach_msg_header_t header;
-        mach_no_senders_notification_t noSenders;
-    };
-    mach_msg_trailer_t trailer;
-} ReceiveMessage;
-
-bool Event::wait()
-{
-    if (m_peerDied)
-        return false;
-    ReceiveMessage receiveMessage;
-    zeroBytes(receiveMessage);
-    mach_msg_return_t ret = mach_msg(&receiveMessage.header, MACH_RCV_MSG, 0, sizeof(receiveMessage), m_receiveRight, MACH_MSG_TIMEOUT_NONE, MACH_PORT_NULL);
-    if (ret != MACH_MSG_SUCCESS)
-        return false;
-    if (receiveMessage.header.msgh_id != inlineBodyMessageID) {
-        // The no-senders notification. Remember it: it is sent only once.
-        m_peerDied = true;
-        return false;
-    }
-    return true;
-}
-
-bool Event::waitFor(Timeout timeout)
-{
-    if (m_peerDied)
-        return false;
-    ReceiveMessage receiveMessage;
-    zeroBytes(receiveMessage);
-    mach_msg_return_t ret = mach_msg(&receiveMessage.header, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof(receiveMessage), m_receiveRight, timeout.secondsUntilDeadline().milliseconds(), MACH_PORT_NULL);
-    if (ret != MACH_MSG_SUCCESS)
-        return false;
-    if (receiveMessage.header.msgh_id != inlineBodyMessageID) {
-        // The no-senders notification. Remember it: it is sent only once.
-        m_peerDied = true;
-        return false;
-    }
-    return true;
 }
 
 } // namespace IPC

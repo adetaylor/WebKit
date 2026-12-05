@@ -73,7 +73,7 @@ enum class AlwaysRunsAtBackgroundPriority : bool { No, Yes };
 
 using ExtensionCapabilityGrantMap = HashMap<String, ExtensionCapabilityGrant>;
 
-class AuxiliaryProcessProxy
+class SWIFT_PRIVATE_FILEID("WebKit/AuxiliaryProcessProxy.swift") AuxiliaryProcessProxy
     : public ThreadSafeRefCounted<AuxiliaryProcessProxy, WTF::DestructionThread::MainRunLoop>
     , public ResponsivenessTimer::Client
     , private ProcessLauncher::Client

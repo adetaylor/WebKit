@@ -66,69 +66,18 @@ AuxiliaryProcess::~AuxiliaryProcess()
         connection->invalidate();
 }
 
-void AuxiliaryProcess::didClose(IPC::Connection&)
+void AuxiliaryProcess::initializeSandbox(const AuxiliaryProcessInitializationParameters& parameters)
 {
-// Stop the run loop for GTK and WPE to ensure a normal exit, since stopRunLoop()
-// releases resources like EGL displays before the process exits.
-#if PLATFORM(GTK) || PLATFORM(WPE)
-    stopRunLoop();
-#else
-    terminateProcess(EXIT_SUCCESS);
-#endif
-}
-
-void AuxiliaryProcess::initialize(AuxiliaryProcessInitializationParameters&& parameters)
-{
-    TraceScope traceScope(ProcessInitializeStart, ProcessInitializeEnd);
-
-    WTF::RefCountDebuggerBase::enableThreadingChecksGlobally();
-
-#if PLATFORM(COCOA)
-    // On Cocoa platforms, setAuxiliaryProcessType() is called in XPCServiceInitializer().
-    ASSERT(processType() == parameters.processType);
-#else
-    setAuxiliaryProcessType(parameters.processType);
-#endif
-
-    RELEASE_ASSERT_WITH_MESSAGE(parameters.processIdentifier, "Unable to initialize child process without a WebCore process identifier");
-    Process::setIdentifier(*parameters.processIdentifier);
-
-    platformInitialize(parameters);
-
     SandboxInitializationParameters sandboxParameters;
     initializeSandbox(parameters, sandboxParameters);
+}
 
-    initializeProcess(parameters);
-
-#if !LOG_DISABLED || !RELEASE_LOG_DISABLED
-    WTF::logChannels().initializeLogChannelsIfNecessary();
-    WebCore::logChannels().initializeLogChannelsIfNecessary();
-    WebKit::logChannels().initializeLogChannelsIfNecessary();
-#endif // !LOG_DISABLED || !RELEASE_LOG_DISABLED
-
-    initializeProcessName(parameters);
-
-    // In WebKit2, only the UI process should ever be generating certain identifiers.
-    PAL::SessionID::enableGenerationProtection();
-    WebPageProxyIdentifier::enableGenerationProtection();
-
+void AuxiliaryProcess::openClientConnection(AuxiliaryProcessInitializationParameters& parameters)
+{
     Ref connection = IPC::Connection::createClientConnection(WTF::move(parameters.connectionIdentifier), connectionReceiveQueueQOS());
     lazyInitialize(m_connection, connection.copyRef());
     initializeConnection(connection.ptr());
     connection->open(*this);
-}
-
-void AuxiliaryProcess::enableIPCSendOnCallingThread()
-{
-    IPC::Connection::enableSendOnCallingThread();
-}
-
-void AuxiliaryProcess::setProcessSuppressionEnabled(bool enabled)
-{
-    if (enabled)
-        m_processSuppressionDisabled.stop();
-    else
-        m_processSuppressionDisabled.start();
 }
 
 void AuxiliaryProcess::initializeProcess(const AuxiliaryProcessInitializationParameters&)
@@ -137,17 +86,6 @@ void AuxiliaryProcess::initializeProcess(const AuxiliaryProcessInitializationPar
 
 void AuxiliaryProcess::initializeProcessName(const AuxiliaryProcessInitializationParameters&)
 {
-}
-
-void AuxiliaryProcess::initializeConnection(IPC::Connection* connection)
-{
-#if OS(LINUX) && USE(GLIB)
-    // When bubblewrap sandbox is used isInsideFlatpak() also returns true in the web process.
-    if (isInsideFlatpak())
-        connection->sendCredentials();
-#else
-    UNUSED_PARAM(connection);
-#endif
 }
 
 bool AuxiliaryProcess::dispatchMessage(IPC::Connection& connection, IPC::Decoder& decoder)
@@ -179,36 +117,9 @@ void AuxiliaryProcess::addMessageReceiver(IPC::ReceiverName messageReceiverName,
     m_messageReceiverMap.addMessageReceiver(messageReceiverName, destinationID, messageReceiver);
 }
 
-void AuxiliaryProcess::removeMessageReceiver(IPC::ReceiverName messageReceiverName, uint64_t destinationID)
-{
-    m_messageReceiverMap.removeMessageReceiver(messageReceiverName, destinationID);
-}
-
-void AuxiliaryProcess::removeMessageReceiver(IPC::ReceiverName messageReceiverName)
-{
-    m_messageReceiverMap.removeMessageReceiver(messageReceiverName);
-}
-
 void AuxiliaryProcess::removeMessageReceiver(IPC::MessageReceiver& messageReceiver)
 {
     m_messageReceiverMap.removeMessageReceiver(messageReceiver);
-}
-
-void AuxiliaryProcess::disableTermination()
-{
-    m_terminationCounter++;
-}
-
-void AuxiliaryProcess::enableTermination()
-{
-    ASSERT(m_terminationCounter > 0);
-    m_terminationCounter--;
-
-    if (m_terminationCounter || m_isInShutDown)
-        return;
-
-    if (shouldTerminate())
-        terminate();
 }
 
 void AuxiliaryProcess::mainThreadPing(CompletionHandler<void()>&& completionHandler)
@@ -221,16 +132,6 @@ IPC::Connection* AuxiliaryProcess::messageSenderConnection() const
     return m_connection.get();
 }
 
-uint64_t AuxiliaryProcess::messageSenderDestinationID() const
-{
-    return 0;
-}
-
-void AuxiliaryProcess::stopRunLoop()
-{
-    platformStopRunLoop();
-}
-
 #if !PLATFORM(COCOA)
 void AuxiliaryProcess::platformStopRunLoop()
 {
@@ -238,17 +139,20 @@ void AuxiliaryProcess::platformStopRunLoop()
 }
 #endif
 
+void AuxiliaryProcess::initializeProcessLogChannels()
+{
+#if !LOG_DISABLED || !RELEASE_LOG_DISABLED
+    WTF::logChannels().initializeLogChannelsIfNecessary();
+    WebCore::logChannels().initializeLogChannelsIfNecessary();
+    WebKit::logChannels().initializeLogChannelsIfNecessary();
+#endif // !LOG_DISABLED || !RELEASE_LOG_DISABLED
+}
+
 void AuxiliaryProcess::terminate()
 {
     protect(parentProcessConnection())->invalidate();
 
     stopRunLoop();
-}
-
-void AuxiliaryProcess::shutDown()
-{
-    SetForScope<bool> isInShutDown(m_isInShutDown, true);
-    terminate();
 }
 
 void AuxiliaryProcess::applyProcessCreationParameters(AuxiliaryProcessCreationParameters&& parameters)

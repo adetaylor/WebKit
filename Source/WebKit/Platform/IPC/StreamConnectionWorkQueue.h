@@ -63,8 +63,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { SerialFunctionDispatcher::ref(); }
-    void deref() const { SerialFunctionDispatcher::deref(); }
+    SWIFT_UNSAFE void ref() const { SerialFunctionDispatcher::ref(); }
+    SWIFT_UNSAFE void deref() const { SerialFunctionDispatcher::deref(); }
 #endif
 
 private:

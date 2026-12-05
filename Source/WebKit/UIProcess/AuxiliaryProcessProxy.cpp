@@ -239,46 +239,6 @@ void AuxiliaryProcessProxy::terminate(std::optional<IPC::MessageName> invalidMes
     }
 }
 
-String AuxiliaryProcessProxy::stateString() const
-{
-    auto currentState = state();
-    switch (currentState) {
-    case AuxiliaryProcessProxy::State::Launching:
-        return "Launching"_s;
-    case AuxiliaryProcessProxy::State::Running:
-        return "Running"_s;
-    case AuxiliaryProcessProxy::State::Terminated:
-        return "Terminated"_s;
-    default:
-        RELEASE_ASSERT_NOT_REACHED();
-    }
-}
-
-bool AuxiliaryProcessProxy::wasTerminated() const
-{
-    switch (state()) {
-    case AuxiliaryProcessProxy::State::Launching:
-        return false;
-    case AuxiliaryProcessProxy::State::Terminated:
-        return true;
-    case AuxiliaryProcessProxy::State::Running:
-        break;
-    }
-
-    auto pid = processID();
-    if (!pid)
-        return true;
-
-#if PLATFORM(COCOA)
-    // Use kill() with a signal of 0 to make sure there is indeed still a process with the given PID.
-    // This is needed because it sometimes takes a little bit of time for us to get notified that a process
-    // was terminated.
-    return kill(pid, 0) && errno == ESRCH;
-#else
-    return false;
-#endif
-}
-
 bool AuxiliaryProcessProxy::sendMessage(UniqueRef<IPC::Encoder>&& encoder, OptionSet<IPC::SendOption> sendOptions, std::optional<IPC::Connection::AsyncReplyHandler> asyncReplyHandler, ShouldStartProcessThrottlerActivity shouldStartProcessThrottlerActivity)
 {
     ReplyHandler handler;
@@ -565,10 +525,6 @@ void AuxiliaryProcessProxy::setProcessSuppressionEnabled(bool processSuppression
 #endif
 }
 
-void AuxiliaryProcessProxy::connectionWillOpen(IPC::Connection&)
-{
-}
-
 void AuxiliaryProcessProxy::logInvalidMessage(IPC::Connection& connection, IPC::MessageName messageName)
 {
     RELEASE_LOG_FAULT_WITH_PAYLOAD(IPC, "Received an invalid message %s from %s process with PID %d", description(messageName), processName(), processID());
@@ -597,11 +553,6 @@ bool AuxiliaryProcessProxy::platformIsBeingDebugged() const
 #endif
 }
 
-void AuxiliaryProcessProxy::stopResponsivenessTimer()
-{
-    protect(responsivenessTimer())->stop();
-}
-
 void AuxiliaryProcessProxy::beginResponsivenessChecks()
 {
     m_didBeginResponsivenessChecks = true;
@@ -621,11 +572,6 @@ void AuxiliaryProcessProxy::startResponsivenessTimer(UseLazyStop useLazyStop)
         protect(responsivenessTimer())->startWithLazyStop();
     else
         protect(responsivenessTimer())->start();
-}
-
-bool AuxiliaryProcessProxy::mayBecomeUnresponsive()
-{
-    return !(platformIsBeingDebugged() || throttler().isSuspended());
 }
 
 void AuxiliaryProcessProxy::didBecomeUnresponsive()
@@ -692,11 +638,6 @@ void AuxiliaryProcessProxy::platformStartConnectionTerminationWatchdog()
 }
 
 #endif
-
-void AuxiliaryProcessProxy::requestRemoteProcessTermination()
-{
-    terminate();
-}
 
 #if PLATFORM(MAC) && USE(RUNNINGBOARD)
 void AuxiliaryProcessProxy::setRunningBoardThrottlingEnabled()

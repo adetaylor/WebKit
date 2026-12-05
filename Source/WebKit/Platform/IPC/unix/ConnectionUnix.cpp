@@ -200,7 +200,7 @@ bool Connection::processMessage()
     if (!decoder)
         return false;
 
-    processIncomingMessage(makeUniqueRefFromNonNullUniquePtr(WTF::move(decoder)));
+    processIncomingMessage(ReceivedDecoder { WTF::move(decoder) });
 
     if (m_readBuffer.size() > messageLength) {
         memmoveSpan(m_readBuffer.mutableSpan(), m_readBuffer.subspan(messageLength));

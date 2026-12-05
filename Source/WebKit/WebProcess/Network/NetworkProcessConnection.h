@@ -61,7 +61,7 @@ class WebSharedWorkerObjectConnection;
 
 enum class WebsiteDataType : uint32_t;
 
-class NetworkProcessConnection final : public RefCounted<NetworkProcessConnection>, IPC::Connection::Client {
+class SWIFT_PRIVATE_FILEID("WebKit/NetworkProcessConnection.swift") NetworkProcessConnection final : public RefCounted<NetworkProcessConnection>, IPC::Connection::Client {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(NetworkProcessConnection);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(NetworkProcessConnection);
 public:

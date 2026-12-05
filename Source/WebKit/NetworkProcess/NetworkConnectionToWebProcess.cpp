@@ -894,11 +894,6 @@ void NetworkConnectionToWebProcess::removeLoadIdentifier(WebCore::ResourceLoader
     ASSERT(!m_networkResourceLoaders.contains(identifier));
 }
 
-void NetworkConnectionToWebProcess::pageLoadCompleted(PageIdentifier webPageID)
-{
-    stopAllNetworkActivityTrackingForPage(webPageID, NetworkActivityTracker::CompletionCode::Success);
-}
-
 void NetworkConnectionToWebProcess::browsingContextRemoved(WebPageProxyIdentifier webPageProxyID, PageIdentifier webPageID, FrameIdentifier webFrameID)
 {
     if (CheckedPtr session = NetworkProcess::singleton().networkSession(sessionID())) {
@@ -1015,22 +1010,6 @@ void NetworkConnectionToWebProcess::didFinishPreconnection(WebCore::ResourceLoad
 NetworkStorageSession* NetworkConnectionToWebProcess::storageSession()
 {
     return NetworkProcess::singleton().storageSession(m_sessionID);
-}
-
-bool NetworkConnectionToWebProcess::consumeDownloadAuthorization(DownloadID downloadID)
-{
-    auto authorizedProcess = NetworkProcess::singleton().authorizedProcessForDownload(downloadID);
-
-    if (!authorizedProcess) {
-        CONNECTION_RELEASE_LOG_ERROR(Loading, "consumeDownloadAuthorization: refusing to start download %" PRIu64 " because it is not authorized", downloadID.toUInt64());
-        return false;
-    }
-
-    // FIXME: add runtime feature flag in follow-up.
-    MESSAGE_CHECK_WITH_RETURN_VALUE(*authorizedProcess == m_webProcessIdentifier, false);
-
-    NetworkProcess::singleton().removeAuthorizedDownload(downloadID);
-    return true;
 }
 
 void NetworkConnectionToWebProcess::startDownload(DownloadID downloadID, const ResourceRequest& request, const std::optional<WebCore::SecurityOriginData>& topOrigin, std::optional<NavigatingToAppBoundDomain> isNavigatingToAppBoundDomain, OptionSet<WebCore::AdvancedPrivacyProtections> advancedPrivacyProtections, const String& suggestedName, FromDownloadAttribute fromDownloadAttribute, std::optional<WebCore::FrameIdentifier> frameID, std::optional<WebCore::PageIdentifier> pageID)
@@ -1774,21 +1753,6 @@ void NetworkConnectionToWebProcess::requestStorageAccessUnderOpener(WebCore::Reg
     }
 }
 
-void NetworkConnectionToWebProcess::addOriginAccessAllowListEntry(const String& sourceOrigin, const String& destinationProtocol, const String& destinationHost, bool allowDestinationSubdomains)
-{
-    SecurityPolicy::addOriginAccessAllowlistEntry(SecurityOrigin::createFromString(sourceOrigin).get(), destinationProtocol, destinationHost, allowDestinationSubdomains);
-}
-
-void NetworkConnectionToWebProcess::removeOriginAccessAllowListEntry(const String& sourceOrigin, const String& destinationProtocol, const String& destinationHost, bool allowDestinationSubdomains)
-{
-    SecurityPolicy::removeOriginAccessAllowlistEntry(SecurityOrigin::createFromString(sourceOrigin).get(), destinationProtocol, destinationHost, allowDestinationSubdomains);
-}
-
-void NetworkConnectionToWebProcess::resetOriginAccessAllowLists()
-{
-    SecurityPolicy::resetOriginAccessAllowlists();
-}
-
 std::optional<NetworkActivityTracker> NetworkConnectionToWebProcess::startTrackingResourceLoad(PageIdentifier pageID, WebCore::ResourceLoaderIdentifier resourceID, bool isTopResource)
 {
     if (m_sessionID.isEphemeral())
@@ -1937,12 +1901,6 @@ void NetworkConnectionToWebProcess::establishSharedWorkerServerConnection()
     server->addConnection(WTF::move(connection));
 }
 
-void NetworkConnectionToWebProcess::closeSharedWorkerContextConnection()
-{
-    CONNECTION_RELEASE_LOG(SharedWorker, "closeSharedWorkerContextConnection:");
-    m_sharedWorkerContextConnection = nullptr;
-}
-
 void NetworkConnectionToWebProcess::unregisterSharedWorkerConnection()
 {
     CONNECTION_RELEASE_LOG(SharedWorker, "unregisterSharedWorkerConnection:");
@@ -1965,12 +1923,6 @@ WebSharedWorkerServerConnection* NetworkConnectionToWebProcess::sharedWorkerConn
     if (!m_sharedWorkerConnection)
         establishSharedWorkerServerConnection();
     return m_sharedWorkerConnection.get();
-}
-
-void NetworkConnectionToWebProcess::unregisterSWConnection()
-{
-    if (RefPtr swServer = m_swConnection ? m_swConnection->server() : nullptr)
-        swServer->removeConnection(m_swConnection->identifier());
 }
 
 void NetworkConnectionToWebProcess::establishSWServerConnection()
@@ -2014,18 +1966,6 @@ void NetworkConnectionToWebProcess::establishSWContextConnection(WebPageProxyIde
         m_swContextConnection = WebSWServerToContextConnection::create(*this, webPageProxyID, WTF::move(site), serviceWorkerPageIdentifier, swServer, crossOriginEmbedderPolicy);
     }
     completionHandler();
-}
-
-void NetworkConnectionToWebProcess::closeSWContextConnection()
-{
-    if (RefPtr connection = std::exchange(m_swContextConnection, nullptr))
-        connection->stop();
-}
-
-void NetworkConnectionToWebProcess::terminateIdleServiceWorkers()
-{
-    if (RefPtr connection = m_swContextConnection)
-        connection->terminateIdleServiceWorkers();
 }
 
 void NetworkConnectionToWebProcess::serviceWorkerServerToContextConnectionNoLongerNeeded()
@@ -2354,11 +2294,6 @@ void NetworkConnectionToWebProcess::clearFrameLoadRecordsForStorageAccess(WebCor
         if (RefPtr resourceLoadStatistics = session->resourceLoadStatistics())
             resourceLoadStatistics->clearFrameLoadRecordsForStorageAccess(frameID);
     }
-}
-
-bool NetworkConnectionToWebProcess::isAlwaysOnLoggingAllowed() const
-{
-    return m_sessionID.isAlwaysOnLoggingAllowed() || m_sharedPreferencesForWebProcess.allowPrivacySensitiveOperationsInNonPersistentDataStores;
 }
 
 bool NetworkConnectionToWebProcess::compressionDictionaryEnabled()

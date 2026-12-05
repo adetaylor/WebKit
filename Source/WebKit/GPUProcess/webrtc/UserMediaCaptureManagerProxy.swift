@@ -1175,13 +1175,6 @@ extension UserMediaCaptureManagerProxy: GPUConnectionReceiver {
 }
 
 extension WebKit.GPUConnectionToWebProcess {
-    @cxx
-    @implementation
-    @MainActor
-    func swiftReapplyCaptureEnvironment(_ pageIdentifier: UInt64) {
-        state.userMediaCaptureManager?.captureState.reapplyCaptureEnvironment(pageIdentifier)
-    }
-
     // The sources stop before the connection's frame heap closes.
     @cxx
     @implementation

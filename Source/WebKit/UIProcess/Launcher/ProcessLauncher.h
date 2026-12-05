@@ -33,6 +33,7 @@
 #include <wtf/HashMap.h>
 #include <wtf/ProcessID.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/Threading.h>
 #include <wtf/WeakPtr.h>
@@ -118,7 +119,7 @@ private:
 };
 #endif
 
-class ProcessLauncher : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ProcessLauncher> {
+class SWIFT_PRIVATE_FILEID("WebKit/ProcessLauncher.swift") ProcessLauncher : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ProcessLauncher> {
 public:
     using ProcessType = ProcessLaunchType;
     using LaunchOptions = ProcessLaunchOptions;
@@ -149,7 +150,7 @@ public:
     bool isLaunching() const { return m_isLaunching; }
     ProcessID processID() const { return m_processID; }
 
-    void terminateProcess(const String& reason = { });
+    void terminateProcess(String reason = { });
     void invalidate();
 
 #if USE(EXTENSIONKIT)

@@ -33,6 +33,7 @@
 #include "Helpers/Test.h"
 #include "MachMessage.h"
 #include "MessageNames.h"
+#include "ReceivedDecoder.h"
 #include <mach/mach.h>
 #include <wtf/MachSendRight.h>
 #include <wtf/MathExtras.h>
@@ -155,12 +156,9 @@ protected:
     mach_port_t m_attachmentPort { MACH_PORT_NULL };
 };
 
-// The message ID MachMessage uses. It is private to MachMessage.cpp, so the raw messages below carry a
+// The message ID MachMessage uses. It is private to MachMessage.swift, so the raw messages below carry a
 // copy of it: a message with any other ID is a notification rather than an invalid message.
 constexpr mach_msg_id_t webkitMachMessageID = 0xdba0dba;
-
-// Matches messageStorageSize in MachMessage.cpp (4096-byte inline body + 16 port descriptors).
-constexpr size_t messageStorageSize = 4316;
 
 // Encoded size of makeEncoder(makeBody(128)): 16-byte header + 8-byte length + 128-byte payload.
 constexpr size_t testBodyEncodedSize = 152;
@@ -168,10 +166,10 @@ constexpr size_t testBodyEncodedSize = 152;
 // MachMessage sends every attachment as a port descriptor of its own, however many there are. These are the
 // counts past which that could go wrong: past 127, an earlier version sent the attachments as an out-of-line
 // array of ports instead, which the kernel does not let a sandboxed process send, and past the attachments that
-// fit messageStorageSize together with a test body, the message no longer fits the storage that receiveDecoder()
+// fit machMessageStorageSize together with a test body, the message no longer fits the storage that receiveDecoder()
 // receives into without allocating.
 constexpr size_t manyAttachmentCount = 128;
-constexpr size_t largeMessageAttachmentCount = (messageStorageSize - sizeof(mach_msg_header_t) - sizeof(mach_msg_body_t) - testBodyEncodedSize) / sizeof(mach_msg_port_descriptor_t) + 1;
+constexpr size_t largeMessageAttachmentCount = (IPC::machMessageStorageSize - sizeof(mach_msg_header_t) - sizeof(mach_msg_body_t) - testBodyEncodedSize) / sizeof(mach_msg_port_descriptor_t) + 1;
 
 // A message built by hand, so that receiveDecoder() can be given the messages a sender could send rather than
 // only the ones create() builds, and received by hand, so that a test can inspect the descriptors
@@ -756,6 +754,47 @@ TEST_F(MachMessageTest, SendReceiveMaxAttachments)
     EXPECT_EQ(sendRightCount(m_attachmentPort), attachmentSendRights);
 }
 
+// The largest message this code sends: the most attachments, with the largest inline body, which is machMessageMaxSize.
+// Bodies of one to three bytes less round to the same message size or the next one down.
+TEST_F(MachMessageTest, SendReceiveMessageOfMaximumSize)
+{
+    constexpr size_t attachmentCount = IPC::MachMessage::maxAttachmentCount;
+    static_assert(IPC::machMessageMaxSize == sizeof(mach_msg_header_t) + sizeof(mach_msg_body_t) + attachmentCount * sizeof(mach_msg_port_descriptor_t) + IPC::Encoder::maximumInlineBodySize);
+    auto attachmentSendRights = sendRightCount(m_attachmentPort);
+
+    for (size_t bodySize : { IPC::Encoder::maximumInlineBodySize, IPC::Encoder::maximumInlineBodySize - 1, IPC::Encoder::maximumInlineBodySize - 4 }) {
+        SCOPED_TRACE(bodySize);
+        auto encoder = makeUniqueRef<IPC::Encoder>(testMessageName, testDestinationID);
+        for (size_t i = 0; i < attachmentCount; ++i)
+            encoder.get() << MachSendRight::create(m_attachmentPort);
+        size_t payloadSize = bodySize - encoder->span().size() - sizeof(uint64_t);
+        auto body = makeBody(payloadSize);
+        encoder.get() << body;
+        ASSERT_EQ(encoder->span().size(), bodySize);
+
+        auto [result, retryableMessage] = createAndSend(WTF::move(encoder), m_port);
+        ASSERT_EQ(result, IPC::MachMessage::SendResult::Success);
+
+        {
+            auto received = IPC::MachMessage::receiveDecoder(m_port);
+            ASSERT_TRUE(!!received);
+            auto decoder = WTF::move(received.value());
+            size_t decodedCount = 0;
+            for (; decodedCount < attachmentCount; ++decodedCount) {
+                auto sendRight = decoder->decode<MachSendRight>();
+                if (!sendRight || sendRight->sendRight() != m_attachmentPort)
+                    break;
+            }
+            EXPECT_EQ(decodedCount, attachmentCount);
+            auto decodedBody = decoder->decode<Vector<uint8_t>>();
+            ASSERT_TRUE(!!decodedBody);
+            EXPECT_EQ(*decodedBody, body);
+        }
+        EXPECT_EQ(sendRightCount(m_attachmentPort), attachmentSendRights);
+        EXPECT_FALSE(!!IPC::MachMessage::receiveDecoder(m_port));
+    }
+}
+
 // The messages below are built by hand to reach each way receiveDecoder() refuses a message. They are what a
 // sender that is not this code, or one that has been compromised, could put on the port, so none of them
 // may assert, crash or leak.
@@ -778,6 +817,30 @@ TEST_F(MachMessageTest, ReceiveLargeInvalidMessageIsDestroyed)
     // The message has no body, which does not decode.
     ASSERT_EQ(message.send(m_port), KERN_SUCCESS);
     // Receiving the message copies its rights out to this process, so they have to be released with it.
+    expectInvalidMessage();
+    EXPECT_EQ(sendRightCount(m_attachmentPort), attachmentSendRights);
+}
+
+// A message larger than any this code sends is not received but destroyed, with everything it carries, so that it
+// does not stay at the head of the queue. It is built here rather than in a RawMessage, which is too small for it.
+TEST_F(MachMessageTest, ReceiveMessageLargerThanMaximumIsDestroyed)
+{
+    auto attachmentSendRights = sendRightCount(m_attachmentPort);
+    size_t size = round_msg(IPC::machMessageMaxSize + 1);
+    Vector<uint8_t> storage(FillWith { }, size, static_cast<uint8_t>(0));
+    auto bytes = storage.mutableSpan();
+    auto& header = reinterpretCastSpanStartTo<mach_msg_header_t>(bytes);
+    header.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0) | MACH_MSGH_BITS_COMPLEX;
+    header.msgh_size = static_cast<mach_msg_size_t>(size);
+    header.msgh_remote_port = m_port;
+    header.msgh_id = webkitMachMessageID;
+    reinterpretCastSpanStartTo<mach_msg_body_t>(bytes.subspan(sizeof(mach_msg_header_t))).msgh_descriptor_count = 1;
+    auto& portDescriptor = reinterpretCastSpanStartTo<mach_msg_port_descriptor_t>(bytes.subspan(sizeof(mach_msg_header_t) + sizeof(mach_msg_body_t)));
+    portDescriptor.name = m_attachmentPort;
+    portDescriptor.disposition = MACH_MSG_TYPE_COPY_SEND;
+    portDescriptor.type = MACH_MSG_PORT_DESCRIPTOR;
+    ASSERT_EQ(mach_msg(&header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, header.msgh_size, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL), KERN_SUCCESS);
+    // Receiving it without MACH_RCV_LARGE has the kernel destroy it, releasing the right it carried.
     expectInvalidMessage();
     EXPECT_EQ(sendRightCount(m_attachmentPort), attachmentSendRights);
 }

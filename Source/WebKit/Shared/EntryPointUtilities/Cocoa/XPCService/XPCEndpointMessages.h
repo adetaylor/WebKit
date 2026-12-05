@@ -25,10 +25,30 @@
 
 #pragma once
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <pal/spi/cf/CFUtilitiesSPI.h>
 #include <wtf/spi/darwin/XPCSPI.h>
 
 namespace WebKit {
 
 void handleXPCEndpointMessage(xpc_object_t message, const String& messageName);
+
+// FIXME: Move XPCServiceKind and xpcServiceInitializerFunction() to Swift when the build passes the service initializer names to Swift.
+enum class XPCServiceKind : uint8_t { WebContent, Network, GPU, Model };
+
+using XPCServiceInitializerFunction = void (*)(xpc_connection_t, xpc_object_t);
+// Returns null, and logs a fault, if the bundle has no initializer for the service. Crashes if the kind is none of the
+// four.
+XPCServiceInitializerFunction xpcServiceInitializerFunction(CFBundleRef, XPCServiceKind);
+
+#if PLATFORM(MAC) || PLATFORM(MACCATALYST)
+// FIXME: Move checkFrameworkVersion() to Swift when the build passes WEBKIT_BUNDLE_VERSION to Swift.
+void checkFrameworkVersion(xpc_object_t);
+#endif
+
+#if ENABLE(LOGD_BLOCKING_IN_WEBCONTENT)
+// FIXME: Move disableLogdAndInitializeLaunchLogHook() to Swift when LaunchLogHook is visible to Swift.
+void disableLogdAndInitializeLaunchLogHook(xpc_connection_t);
+#endif
 
 }

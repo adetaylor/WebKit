@@ -111,4 +111,15 @@ private:
 #endif
 };
 
+#if PLATFORM(COCOA)
+// FIXME: (rdar://192181049) Swift assumes `self` of a @cxx @implementation member of a C++ value type unchanged across C++ calls, so Semaphore's members call these.
+void signalMachSemaphore(semaphore_t);
+bool waitMachSemaphore(semaphore_t);
+bool waitForMachSemaphore(semaphore_t, Timeout);
+
+inline void Semaphore::signal() { signalMachSemaphore(m_semaphore); }
+inline bool Semaphore::wait() { return waitMachSemaphore(m_semaphore); }
+inline bool Semaphore::waitFor(Timeout timeout) { return waitForMachSemaphore(m_semaphore, timeout); }
+#endif
+
 } // namespace IPC

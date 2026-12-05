@@ -309,7 +309,7 @@ void ProcessLauncher::launchProcess()
     });
 }
 
-void ProcessLauncher::terminateProcess(const String&)
+void ProcessLauncher::terminateProcess(String)
 {
     if (m_isLaunching) {
         invalidate();

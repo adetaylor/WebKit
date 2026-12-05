@@ -240,20 +240,6 @@ void NetworkProcessConnection::setOnLineState(bool isOnLine)
     protect(WebProcess::singleton().webLoaderStrategy())->setOnLineState(isOnLine);
 }
 
-bool NetworkProcessConnection::cookiesEnabled() const
-{
-    return m_cookieAcceptPolicy != HTTPCookieAcceptPolicy::Never;
-}
-
-void NetworkProcessConnection::cookieAcceptPolicyChanged(HTTPCookieAcceptPolicy newPolicy)
-{
-    if (m_cookieAcceptPolicy == newPolicy)
-        return;
-
-    m_cookieAcceptPolicy = newPolicy;
-    WebProcess::singleton().cookieJar().clearCache();
-}
-
 #if HAVE(COOKIE_CHANGE_LISTENER_API)
 void NetworkProcessConnection::cookiesAdded(const String& host, Vector<WebCore::Cookie>&& cookies)
 {
@@ -264,17 +250,7 @@ void NetworkProcessConnection::cookiesDeleted(const String& host, Vector<WebCore
 {
     WebProcess::singleton().cookieJar().cookiesDeleted(host, WTF::move(cookies));
 }
-
-void NetworkProcessConnection::allCookiesDeleted()
-{
-    WebProcess::singleton().cookieJar().allCookiesDeleted();
-}
 #endif
-
-void NetworkProcessConnection::updateCachedCookiesEnabled()
-{
-    WebProcess::singleton().updateCachedCookiesEnabled();
-}
 
 #if ENABLE(SHAREABLE_RESOURCE)
 void NetworkProcessConnection::didCacheResource(const ResourceRequest& request, ShareableResource::Handle&& handle)

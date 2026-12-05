@@ -249,11 +249,6 @@ ProcessThrottleState ProcessThrottler::expectedThrottleState()
     return ProcessThrottleState::Suspended;
 }
 
-void ProcessThrottler::updateThrottleStateNow()
-{
-    setThrottleState(expectedThrottleState());
-}
-
 String ProcessThrottler::assertionName(ProcessAssertionType type) const
 {
     ASCIILiteral typeString = [type] {
@@ -278,20 +273,6 @@ String ProcessThrottler::assertionName(ProcessAssertionType type) const
     }();
 
     return makeString(protect(m_process)->clientName(), ' ', typeString, " Assertion"_s);
-}
-
-ProcessAssertionType ProcessThrottler::assertionTypeForState(ProcessThrottleState state)
-{
-    switch (state) {
-    case ProcessThrottleState::Foreground:
-        return ProcessAssertionType::Foreground;
-    case ProcessThrottleState::Background:
-        return m_shouldBackgroundActivitiesUseIdleJetsamBand ? ProcessAssertionType::BackgroundIdleJetsam : ProcessAssertionType::Background;
-    case ProcessThrottleState::Suspended:
-        return ProcessAssertionType::NearSuspended;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
 }
 
 #if !USE(RUNNINGBOARD)
@@ -518,17 +499,6 @@ void ProcessThrottler::setAllowsActivities(bool allow)
     ASSERT(m_foregroundActivities.computeIsEmpty());
     ASSERT(m_backgroundActivities.computeIsEmpty());
     m_allowsActivities = allow;
-}
-
-void ProcessThrottler::setShouldBackgroundActivitiesUseIdleJetsamBand(bool shouldBackgroundActivitiesUseIdleJetsamBand)
-{
-    if (m_shouldBackgroundActivitiesUseIdleJetsamBand == shouldBackgroundActivitiesUseIdleJetsamBand)
-        return;
-    m_shouldBackgroundActivitiesUseIdleJetsamBand = shouldBackgroundActivitiesUseIdleJetsamBand;
-
-    // This looks redundant, but forces a throttle state => process assertion type recomputation.
-    if (m_state == ProcessThrottleState::Background)
-        setThrottleState(ProcessThrottleState::Background);
 }
 
 void ProcessThrottler::setShouldTakeNearSuspendedAssertion(bool shouldTakeNearSuspendedAssertion)

@@ -876,7 +876,9 @@ TEST(IPCTestingAPI, SpeechSynthesisWithLockdownMode)
     [WKProcessPool _setCaptivePortalModeEnabledGloballyForTesting:NO];
 }
 
-static RetainPtr<NSString> sendOriginAccessAllowListEntryAndFetchCrossOrigin(bool allowOriginAccessAllowListIPC)
+enum class RemoveEntryAfterAdding : bool { No, Yes };
+
+static RetainPtr<NSString> sendOriginAccessAllowListEntryAndFetchCrossOrigin(bool allowOriginAccessAllowListIPC, RemoveEntryAfterAdding removeEntryAfterAdding = RemoveEntryAfterAdding::No)
 {
     using namespace TestWebKitAPI;
 
@@ -918,6 +920,19 @@ static RetainPtr<NSString> sendOriginAccessAllowListEntryAndFetchCrossOrigin(boo
         "  ]"
         ")", serverPort]];
 
+    if (removeEntryAfterAdding == RemoveEntryAfterAdding::Yes) {
+        [webViewA stringByEvaluatingJavaScript:[NSString stringWithFormat:
+            @"IPC.sendMessage('Networking', 0,"
+            "  IPC.messages.NetworkConnectionToWebProcess_RemoveOriginAccessAllowListEntry.name,"
+            "  ["
+            "    { type: 'String', value: 'http://localhost:%u' },"
+            "    { type: 'String', value: 'http' },"
+            "    { type: 'String', value: '127.0.0.1' },"
+            "    { type: 'bool', value: 1 }"
+            "  ]"
+            ")", serverPort]];
+    }
+
     Util::runFor(0.5_s);
 
     [webViewB evaluateJavaScript:[NSString stringWithFormat:
@@ -943,6 +958,118 @@ TEST(IPCTestingAPI, AddOriginAccessAllowListEntryAllowedWithTestOnlyIPC)
 {
     auto result = sendOriginAccessAllowListEntryAndFetchCrossOrigin(true);
     EXPECT_WK_STREQ(result, "FETCHED:cross-origin-data");
+}
+
+TEST(IPCTestingAPI, RemoveOriginAccessAllowListEntryBlocksCrossOriginFetch)
+{
+    auto result = sendOriginAccessAllowListEntryAndFetchCrossOrigin(true, RemoveEntryAfterAdding::Yes);
+    EXPECT_TRUE([result hasPrefix:@"BLOCKED:"]);
+}
+
+TEST(IPCTestingAPI, StartDownloadWithDownloadAuthorizedForAnotherProcessFailsMessageCheck)
+{
+    using namespace TestWebKitAPI;
+
+    HTTPServer server({
+        { "/page"_s, { "<!DOCTYPE html><body><script>"
+            "var startDownloads = [];"
+            "IPC.addOutgoingMessageListener('Networking', message => {"
+            "    if (message.name === IPC.messages.NetworkConnectionToWebProcess_StartDownload.name)"
+            "        startDownloads.push(Array.from(new Uint8Array(message.buffer.slice(16))));"
+            "});"
+            "function download(name) {"
+            "    const link = document.createElement('a');"
+            "    link.download = name;"
+            "    link.href = '/file.bin';"
+            "    document.body.appendChild(link);"
+            "    link.click();"
+            "}"
+            "</script></body>"_s } },
+        { "/file.bin"_s, { { { "Content-Type"_s, "application/octet-stream"_s } }, "contents"_s } },
+    });
+
+    RetainPtr configuration = adoptNS([[WKWebViewConfiguration alloc] init]);
+    for (_WKFeature *feature in [WKPreferences _features]) {
+        if ([feature.key isEqualToString:@"IPCTestingAPIEnabled"])
+            [[configuration preferences] _setEnabled:YES forFeature:feature];
+    }
+
+    RetainPtr authorizedWebView = adoptNS([[TestWKWebView alloc] initWithFrame:NSMakeRect(0, 0, 800, 600) configuration:configuration.get()]);
+    RetainPtr otherWebView = adoptNS([[TestWKWebView alloc] initWithFrame:NSMakeRect(0, 0, 800, 600) configuration:configuration.get()]);
+
+    __block unsigned downloadDecisions = 0;
+    __block unsigned startedDownloads = 0;
+    __block bool otherProcessTerminated = false;
+    RetainPtr<TestNavigationDelegate> authorizedDelegate = adoptNS([TestNavigationDelegate new]);
+    authorizedDelegate.get().decidePolicyForNavigationAction = ^(WKNavigationAction *action, void (^decisionHandler)(WKNavigationActionPolicy)) {
+        if (!action.shouldPerformDownload) {
+            decisionHandler(WKNavigationActionPolicyAllow);
+            return;
+        }
+        // Keep the authorized process from consuming the second download's authorization until the other process has used it.
+        if (++downloadDecisions == 2)
+            [authorizedWebView evaluateJavaScript:@"(() => { const end = Date.now() + 4000; while (Date.now() < end) { } })()" completionHandler:nil];
+        decisionHandler(WKNavigationActionPolicyDownload);
+    };
+    authorizedDelegate.get().navigationActionDidBecomeDownload = ^(WKNavigationAction *, WKDownload *) {
+        ++startedDownloads;
+    };
+    [authorizedWebView setNavigationDelegate:authorizedDelegate.get()];
+
+    RetainPtr<TestNavigationDelegate> otherDelegate = adoptNS([TestNavigationDelegate new]);
+    otherDelegate.get().webContentProcessDidTerminate = ^(WKWebView *, _WKProcessTerminationReason) {
+        otherProcessTerminated = true;
+    };
+    [otherWebView setNavigationDelegate:otherDelegate.get()];
+
+    [authorizedWebView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%u/page", server.port()]]]];
+    [authorizedDelegate waitForDidFinishNavigation];
+    [otherWebView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"http://localhost:%u/page", server.port()]]]];
+    [otherDelegate waitForDidFinishNavigation];
+    EXPECT_NE([authorizedWebView _webProcessIdentifier], [otherWebView _webProcessIdentifier]);
+
+    [authorizedWebView evaluateJavaScript:@"download('first.bin')" completionHandler:nil];
+    EXPECT_TRUE(Util::waitFor(^{
+        return startedDownloads == 1;
+    }));
+    RetainPtr<NSString> firstStartDownload = [authorizedWebView stringByEvaluatingJavaScript:@"JSON.stringify(startDownloads[0])"];
+
+    [authorizedWebView evaluateJavaScript:@"download('second.bin')" completionHandler:nil];
+    EXPECT_TRUE(Util::waitFor(^{
+        return downloadDecisions == 2;
+    }));
+
+    // Identifiers share one counter, so the other process tries the ones after the first download's in turn, replaying
+    // the first StartDownload with each, until one is the second download's, which the UI process authorized for the
+    // first process.
+    RetainPtr<NSString> result = [otherWebView stringByEvaluatingJavaScript:[NSString stringWithFormat:@"(() => {"
+        "const bytes = new Uint8Array(%@);"
+        "const view = new DataView(bytes.buffer);"
+        "const first = view.getBigUint64(0, true);"
+        "const deadline = Date.now() + 3000;"
+        "while (Date.now() < deadline) {"
+        "    for (let candidate = first + 1n; candidate <= first + 64n; ++candidate) {"
+        "        view.setBigUint64(0, candidate, true);"
+        "        IPC.sendMessage('Networking', 0, IPC.messages.NetworkConnectionToWebProcess_StartDownload.name, bytes);"
+        "        const reply = IPC.sendSyncMessage('Networking', 0, IPC.messages.NetworkConnectionToWebProcess_TakeInvalidMessageStringForTesting.name, 1000, []);"
+        "        const reason = reply && reply.arguments && reply.arguments[0] ? reply.arguments[0].value : '';"
+        "        if (reason)"
+        "            return reason + '|' + candidate.toString();"
+        "    }"
+        "}"
+        "return '';"
+        "})()", firstStartDownload.get()]];
+    RetainPtr<NSArray<NSString *>> reasonAndDownloadID = [result.get() componentsSeparatedByString:@"|"];
+    ASSERT_EQ([reasonAndDownloadID.get() count], 2u);
+    EXPECT_WK_STREQ(@"Message check failed: *authorizedProcess == m_webProcessIdentifier", [reasonAndDownloadID.get() objectAtIndex:0]);
+
+    // The failed check leaves the authorization in place, so the authorized process's own StartDownload still starts it.
+    EXPECT_TRUE(Util::waitFor(^{
+        return startedDownloads == 2;
+    }));
+    EXPECT_WK_STREQ([reasonAndDownloadID.get() objectAtIndex:1], [authorizedWebView stringByEvaluatingJavaScript:@"new DataView(new Uint8Array(startDownloads[1]).buffer).getBigUint64(0, true).toString()"]);
+    EXPECT_WK_STREQ(@"alive", [otherWebView stringByEvaluatingJavaScript:@"'alive'"]);
+    EXPECT_FALSE(otherProcessTerminated);
 }
 
 #if ENABLE(CONTENT_FILTERING)

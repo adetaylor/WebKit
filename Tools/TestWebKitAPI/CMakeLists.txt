@@ -717,6 +717,8 @@ if (ENABLE_WEBKIT)
                 ${WEBKIT_DIR}/Shared/WebFoundTextRange.cpp
 
                 $<TARGET_OBJECTS:WebKitPlatform>
+                $<TARGET_OBJECTS:WebKitPlatformSwift>
+                $<TARGET_OBJECTS:WebKitPlatform_SwiftInterop>
                 $<TARGET_OBJECTS:WebKitPlatformARC>
             )
 

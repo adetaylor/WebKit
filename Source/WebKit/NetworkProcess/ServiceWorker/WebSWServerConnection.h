@@ -192,6 +192,8 @@ private:
 
     URL clientURLFromIdentifier(WebCore::ServiceWorkerOrClientIdentifier);
 
+    // FIXME: (rdar://130765784) Swift takes a foreign reference's address only through unsafeBitCast, which is not
+    // memory safe, so it logs it as "%p" through this.
     String logIdentifier() const { return WTF::toString(RawPointer(this)); } // RELEASE_LOG's "%p" of this.
 
     IPC::Connection* messageSenderConnection() const final { return m_contentConnection.ptr(); }

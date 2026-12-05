@@ -291,7 +291,7 @@ void Connection::readyReadHandler()
             return;
 
         if (auto decoder = createMessageDecoder())
-            processIncomingMessage(makeUniqueRefFromNonNullUniquePtr(WTF::move(decoder)));
+            processIncomingMessage(ReceivedDecoder { WTF::move(decoder) });
         else
             connectionDidClose();
     }
@@ -337,7 +337,7 @@ void Connection::readyReadHandler()
 #endif // OS(ANDROID)
 
         if (auto decoder = createMessageDecoder())
-            processIncomingMessage(makeUniqueRefFromNonNullUniquePtr(WTF::move(decoder)));
+            processIncomingMessage(ReceivedDecoder { WTF::move(decoder) });
         else
             connectionDidClose();
     }

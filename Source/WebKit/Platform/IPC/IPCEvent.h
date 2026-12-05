@@ -36,6 +36,13 @@ namespace IPC {
 struct EventSignalPair;
 std::optional<EventSignalPair> createEventSignalPair();
 
+#if PLATFORM(COCOA)
+// FIXME: (rdar://192181049) Swift assumes `self` of a @cxx @implementation member of a C++ value type unchanged across C++ calls, so Event's members call these.
+enum class EventWaitResult : uint8_t { Signaled, PeerDied, Failed };
+EventWaitResult waitEventPort(mach_port_t);
+EventWaitResult waitForEventPort(mach_port_t, Timeout);
+#endif
+
 // A waitable Event object (and corresponding Signal object), where the
 // Signal object can be serialized across IPC.
 // The wait operation will be interrupted if the Signal instance is
@@ -105,8 +112,15 @@ public:
         return *this;
     }
 
-    bool wait();
-    bool waitFor(Timeout);
+    bool wait()
+    {
+        return !m_peerDied && didWait(waitEventPort(m_receiveRight));
+    }
+
+    bool waitFor(Timeout timeout)
+    {
+        return !m_peerDied && didWait(waitForEventPort(m_receiveRight, timeout));
+    }
 #else
     Event(Event&& other) = default;
     Event& operator=(Event&& other) = default;
@@ -129,6 +143,12 @@ private:
     Event(mach_port_t port)
         : m_receiveRight(port)
     { }
+
+    bool didWait(EventWaitResult result)
+    {
+        m_peerDied = result == EventWaitResult::PeerDied;
+        return result == EventWaitResult::Signaled;
+    }
 #else
     Event(Semaphore&& semaphore)
         : m_semaphore(WTF::move(semaphore))

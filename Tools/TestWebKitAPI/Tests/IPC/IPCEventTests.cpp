@@ -30,6 +30,8 @@
 
 #include "Helpers/Test.h"
 #include "IPCEvent.h"
+#include "IPCSemaphore.h"
+#include <limits>
 #include <wtf/MonotonicTime.h>
 #include <wtf/Seconds.h>
 #include <wtf/Threading.h>
@@ -237,6 +239,97 @@ TEST(IPCEventTests, MovedFromEventDoesNotWait)
     EXPECT_FALSE(pair->event.waitFor(longTimeout));
     pair->signal.signal();
     EXPECT_TRUE(event.waitFor(longTimeout));
+}
+
+// Timeouts beyond what mach_msg() and semaphore_timedwait() take: they are clamped, so that a signalled wait returns at
+// once rather than failing or waiting for the clamped time.
+static constexpr std::array<double, 5> hugeTimeouts { 4294967296, 5e9, 1e12, 1e300, std::numeric_limits<double>::max() };
+// Negative ones are already past, so that the wait times out at once.
+static constexpr std::array<double, 4> pastTimeouts { -1, -4294967296, -1e300, -std::numeric_limits<double>::max() };
+
+TEST(IPCEventTests, WaitForHugeTimeoutReturnsWhenSignalled)
+{
+    auto pair = IPC::createEventSignalPair();
+    ASSERT_TRUE(pair.has_value());
+    for (double seconds : hugeTimeouts) {
+        SCOPED_TRACE(seconds);
+        pair->signal.signal();
+        auto start = MonotonicTime::now();
+        EXPECT_TRUE(pair->event.waitFor(Seconds { seconds }));
+        EXPECT_LT(MonotonicTime::now() - start, longTimeout);
+    }
+    pair->signal.signal();
+    EXPECT_TRUE(pair->event.waitFor(Seconds::infinity()));
+}
+
+TEST(IPCEventTests, WaitForHugeTimeoutIsWokenBySignalOnOtherThread)
+{
+    auto pair = IPC::createEventSignalPair();
+    ASSERT_TRUE(pair.has_value());
+    auto thread = Thread::create("IPCEventTests signaller"_s, [&signal = pair->signal] {
+        Thread::yield();
+        sleep(shortTimeout);
+        signal.signal();
+    });
+    EXPECT_TRUE(pair->event.waitFor(Seconds { 1e300 }));
+    thread->waitForCompletion();
+}
+
+TEST(IPCEventTests, WaitForPastTimeoutTimesOutAtOnce)
+{
+    auto pair = IPC::createEventSignalPair();
+    ASSERT_TRUE(pair.has_value());
+    for (double seconds : pastTimeouts) {
+        SCOPED_TRACE(seconds);
+        auto start = MonotonicTime::now();
+        EXPECT_FALSE(pair->event.waitFor(Seconds { seconds }));
+        EXPECT_LT(MonotonicTime::now() - start, longTimeout);
+    }
+    // A past timeout is not sticky, and a signal that arrived is still there.
+    pair->signal.signal();
+    EXPECT_TRUE(pair->event.waitFor(Seconds { -1 }));
+    EXPECT_FALSE(pair->event.waitFor(Seconds { -1 }));
+}
+
+TEST(IPCEventTests, SemaphoreWaitForHugeTimeoutReturnsWhenSignalled)
+{
+    IPC::Semaphore semaphore;
+    ASSERT_TRUE(!!semaphore);
+    for (double seconds : { 1e300, std::numeric_limits<double>::max() }) {
+        SCOPED_TRACE(seconds);
+        semaphore.signal();
+        auto start = MonotonicTime::now();
+        EXPECT_TRUE(semaphore.waitFor(Seconds { seconds }));
+        EXPECT_LT(MonotonicTime::now() - start, longTimeout);
+    }
+    semaphore.signal();
+    EXPECT_TRUE(semaphore.waitFor(Seconds::infinity()));
+}
+
+TEST(IPCEventTests, SemaphoreWaitForHugeTimeoutIsWokenBySignalOnOtherThread)
+{
+    IPC::Semaphore semaphore;
+    ASSERT_TRUE(!!semaphore);
+    auto thread = Thread::create("IPCEventTests signaller"_s, [&semaphore] {
+        sleep(shortTimeout);
+        semaphore.signal();
+    });
+    EXPECT_TRUE(semaphore.waitFor(Seconds { 1e300 }));
+    thread->waitForCompletion();
+}
+
+TEST(IPCEventTests, SemaphoreWaitForPastTimeoutTimesOutAtOnce)
+{
+    IPC::Semaphore semaphore;
+    ASSERT_TRUE(!!semaphore);
+    for (double seconds : pastTimeouts) {
+        SCOPED_TRACE(seconds);
+        auto start = MonotonicTime::now();
+        EXPECT_FALSE(semaphore.waitFor(Seconds { seconds }));
+        EXPECT_LT(MonotonicTime::now() - start, longTimeout);
+    }
+    semaphore.signal();
+    EXPECT_TRUE(semaphore.waitFor(longTimeout));
 }
 
 #endif // PLATFORM(COCOA)

@@ -219,16 +219,6 @@ static void initializeTimerCoalescingPolicy()
 }
 #endif
 
-#if PLATFORM(MAC)
-static void disableDowngradeToLayoutManager()
-{
-    RetainPtr existingArguments = [[NSUserDefaults standardUserDefaults] volatileDomainForName:NSArgumentDomain];
-    RetainPtr newArguments = checked_objc_cast<NSMutableDictionary>(adoptNS([existingArguments mutableCopy]));
-    [newArguments setValue:@NO forKey:@"NSTextViewAllowsDowngradeToLayoutManager"];
-    [[NSUserDefaults standardUserDefaults] setVolatileDomain:newArguments.get() forName:NSArgumentDomain];
-}
-#endif
-
 void AuxiliaryProcess::platformInitialize(const AuxiliaryProcessInitializationParameters& parameters)
 {
 #if PLATFORM(MAC) || PLATFORM(MACCATALYST)
@@ -272,11 +262,6 @@ void AuxiliaryProcess::didReceiveInvalidMessage(IPC::Connection&, IPC::MessageNa
         return i < indicesOfObjectsFailingDecoding.size() ? indicesOfObjectsFailingDecoding[i] : -1;
     };
     CRASH_WITH_INFO(std::to_underlying(messageName), index(5), index(4), index(3), index(2), index(1), index(0));
-}
-
-bool AuxiliaryProcess::parentProcessHasEntitlement(ASCIILiteral entitlement)
-{
-    return WTF::hasEntitlement(protect(parentProcessConnection()->xpcConnection()).get(), entitlement);
 }
 
 void AuxiliaryProcess::platformStopRunLoop()
@@ -440,17 +425,6 @@ void AuxiliaryProcess::handlePreferenceChange(const String& domain, const String
 
 #endif // ENABLE(CFPREFS_DIRECT_MODE)
 
-void AuxiliaryProcess::setApplicationIsDaemon()
-{
-#if PLATFORM(MAC)
-    // Having a window server connection in this process would result in spin logs (<rdar://problem/13239119>).
-    OSStatus error = SetApplicationIsDaemon(true);
-    ASSERT_UNUSED(error, error == noErr);
-#elif PLATFORM(MACCATALYST)
-    CGSSetDenyWindowServerConnections(true);
-#endif
-}
-
 #if HAVE(AUDIO_COMPONENT_SERVER_REGISTRATIONS)
 void AuxiliaryProcess::consumeAudioComponentRegistrations(const IPC::SharedBufferReference& data)
 {
@@ -469,24 +443,6 @@ void AuxiliaryProcess::consumeAudioComponentRegistrations(const IPC::SharedBuffe
 }
 #endif
 
-bool AuxiliaryProcess::isSystemWebKit()
-{
-    static bool isSystemWebKit = []() -> bool {
-        auto imagePath = class_getImageName([WKWebView class]);
-        if (!imagePath)
-            return false;
-
-        RetainPtr path = adoptNS([[NSString alloc] initWithUTF8String:imagePath]);
-#if HAVE(READ_ONLY_SYSTEM_VOLUME)
-        if ([path hasPrefix:@"/Library/Apple/System/"])
-            return true;
-#endif
-        return [path hasPrefix:RetainPtr { FileSystem::systemDirectoryPath() }.get()];
-    }();
-
-    return isSystemWebKit;
-}
-
 void AuxiliaryProcess::setNotifyOptions()
 {
 #if ENABLE(NOTIFY_BLOCKING)
@@ -494,36 +450,6 @@ void AuxiliaryProcess::setNotifyOptions()
 #elif ENABLE(NOTIFY_FILTERING)
     notify_set_options(NOTIFY_OPT_DISPATCH | NOTIFY_OPT_REGEN | NOTIFY_OPT_FILTERED);
 #endif
-}
-
-void AuxiliaryProcess::increaseFileDescriptorLimit()
-{
-    struct rlimit currentLimits = { };
-    if (int returnCode = getrlimit(RLIMIT_NOFILE, &currentLimits)) {
-        RELEASE_LOG_ERROR(Process, "Could not getrlimit(RLIMIT_NOFILE): %d", returnCode);
-        return;
-    }
-
-    int mib[] = { CTL_KERN, KERN_MAXFILESPERPROC };
-    int maxFilesPerProc = 0;
-    size_t len = sizeof(maxFilesPerProc);
-    if (int returnCode = sysctl(mib, 2, &maxFilesPerProc, &len, NULL, 0)) {
-        RELEASE_LOG_ERROR(Process, "Could not get KERN_MAXFILESPERPROC: %d", returnCode);
-        return;
-    }
-
-    // Set the fd limit to 2560, which is the magic number used by several other frameworks. The
-    // default on macOS is 256 (see `launchctl limit`).
-    struct rlimit newLimits = currentLimits;
-    newLimits.rlim_cur = std::min({ rlim_t { 2560 }, currentLimits.rlim_max, static_cast<rlim_t>(maxFilesPerProc) });
-
-    if (newLimits.rlim_cur < currentLimits.rlim_cur) {
-        RELEASE_LOG_ERROR(Process, "Could not increase fd limit: proposed limit %llu is less than current limit %llu", newLimits.rlim_cur, currentLimits.rlim_cur);
-        return;
-    }
-
-    if (int returnCode = setrlimit(RLIMIT_NOFILE, &newLimits))
-        RELEASE_LOG_ERROR(Process, "Could not setrlimit(RLIMIT_NOFILE): %d", returnCode);
 }
 
 } // namespace WebKit

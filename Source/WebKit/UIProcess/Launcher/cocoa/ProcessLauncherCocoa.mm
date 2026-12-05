@@ -206,14 +206,6 @@ LaunchGrant::~LaunchGrant()
 }
 #endif
 
-void ProcessLauncher::platformDestroy()
-{
-#if USE(EXTENSIONKIT)
-    if (m_process)
-        m_process->invalidate();
-#endif
-}
-
 void ProcessLauncher::launchProcess()
 {
     ASSERT(!m_xpcConnection);
@@ -549,33 +541,6 @@ void ProcessLauncher::tryFinishLaunchingProcess(ASCIILiteral name, Function<void
 
         deref();
     });
-}
-
-void ProcessLauncher::terminateProcess([[maybe_unused]] const String& reason)
-{
-#if USE(EXTENSIONKIT)
-    if (m_process) {
-        if (reason.isEmpty())
-            m_process->invalidate();
-        else
-            m_process->invalidate(reason);
-    }
-#endif
-
-    terminateXPCConnection();
-
-    m_processID = 0;
-}
-
-void ProcessLauncher::platformInvalidate()
-{
-#if USE(EXTENSIONKIT)
-    releaseLaunchGrant();
-    if (m_process)
-        m_process->invalidate();
-#endif
-
-    terminateXPCConnection();
 }
 
 void ProcessLauncher::terminateXPCConnection()

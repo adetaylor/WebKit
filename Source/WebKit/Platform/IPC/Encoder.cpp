@@ -28,6 +28,7 @@
 
 #include "ArgumentCoders.h"
 #include "MessageFlags.h"
+#include "WebKitPlatform-Swift.h"
 #include <algorithm>
 #include <wtf/CheckedArithmetic.h>
 #include <wtf/MathExtras.h>
@@ -59,20 +60,7 @@ Encoder::~Encoder() = default;
 
 void Encoder::setShouldDispatchMessageWhenWaitingForSyncReply(ShouldDispatchWhenWaitingForSyncReply shouldDispatchWhenWaitingForSyncReply)
 {
-    switch (shouldDispatchWhenWaitingForSyncReply) {
-    case ShouldDispatchWhenWaitingForSyncReply::No:
-        messageFlags().remove(MessageFlags::DispatchMessageWhenWaitingForSyncReply);
-        messageFlags().remove(MessageFlags::DispatchMessageWhenWaitingForUnboundedSyncReply);
-        break;
-    case ShouldDispatchWhenWaitingForSyncReply::Yes:
-        messageFlags().add(MessageFlags::DispatchMessageWhenWaitingForSyncReply);
-        messageFlags().remove(MessageFlags::DispatchMessageWhenWaitingForUnboundedSyncReply);
-        break;
-    case ShouldDispatchWhenWaitingForSyncReply::YesDuringUnboundedIPC:
-        messageFlags().remove(MessageFlags::DispatchMessageWhenWaitingForSyncReply);
-        messageFlags().add(MessageFlags::DispatchMessageWhenWaitingForUnboundedSyncReply);
-        break;
-    }
+    messageFlags() = OptionSet<MessageFlags>::fromRaw(WebKitPlatform::messageFlagsSettingDispatchWhenWaiting(messageFlags().toRaw(), shouldDispatchWhenWaitingForSyncReply));
 }
 
 bool Encoder::isFullySynchronousModeForTesting() const
@@ -108,18 +96,9 @@ void Encoder::reserve(size_t size)
     if (size <= oldCapacity)
         return;
 
-    CheckedSize checkedNewCapacity = CheckedSize { oldCapacity } * 2u;
-#if !PLATFORM(COCOA)
-    checkedNewCapacity = roundUpToMultipleOf<4096>(checkedNewCapacity.value());
-#endif
-    while (checkedNewCapacity < size)
-        checkedNewCapacity *= 2u;
-    size_t newCapacity = checkedNewCapacity;
-
 #if PLATFORM(COCOA)
+    size_t newCapacity = WebKitPlatform::encoderGrownCapacity(oldCapacity, size, maximumInlineBodySize, WTF::pageSize());
     if (newCapacity > maximumInlineBodySize) {
-        newCapacity = roundUpToMultipleOf(WTF::pageSize(), newCapacity);
-
         auto newBuffer = MmapSpan<uint8_t>::tryAlloc(newCapacity);
         RELEASE_ASSERT(newBuffer);
         memcpySpan(newBuffer.mutableSpan(), span());
@@ -128,6 +107,8 @@ void Encoder::reserve(size_t size)
         m_buffer.clear();
         return;
     }
+#else
+    size_t newCapacity = WebKitPlatform::encoderGrownCapacity(oldCapacity, size, 4096);
 #endif
 
     m_buffer.reserveCapacity(newCapacity);
