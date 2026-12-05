@@ -70,7 +70,10 @@ final class UnavailablePhoneNumberPossessionManager: PhoneNumberPossessionManagi
 func phoneNumberPossessionChallenge(_ request: WebKit.RefCountedPhoneNumberPossessionRequest) -> Data {
     #if compiler(>=6.5)
     let challengeBuffer = request.pointee.challenge
-    return Data(copying: challengeBuffer.span().bytes)
+    // Not `Data(copying: challengeBuffer.span().bytes)`: the open-source Swift 6.5 compiler imports BufferSource's
+    // span() as the C++ std::span only, without the Span overload, and the public SDK's Data has no initializer that
+    // takes a span. The span is over challengeBuffer, which outlives the copy.
+    return data(unsafe Span(_unsafeCxxSpan: challengeBuffer.span()))
     #else
     // FIXME: rdar://191033367 Reading a request's BufferSource copies it, which crashes the compiler, so read
     // the challenge's bytes through a copy that C++ makes. Remove the copy and this #if once that's fixed.
@@ -100,8 +103,7 @@ extension WebCore.PhoneNumberPossessionResponse {
     }
 }
 
-#if compiler(<6.5)
-// Data has no initializer that takes a Span.
+// Data has no initializer that takes a Span in the public SDK.
 private func data(_ bytes: Span<UInt8>) -> Data {
     var data = Data(capacity: bytes.count)
     for index in bytes.indices {
@@ -109,6 +111,5 @@ private func data(_ bytes: Span<UInt8>) -> Data {
     }
     return data
 }
-#endif
 
 #endif // ENABLE_PHONE_NUMBER_POSSESSION
