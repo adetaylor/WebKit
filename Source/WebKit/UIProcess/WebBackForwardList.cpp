@@ -100,12 +100,12 @@ unsigned WebBackForwardListWrapper::forwardListCountForAPI() const
 
 Ref<API::Array> WebBackForwardListWrapper::backList() const
 {
-    return backListAsAPIArrayWithLimit(backListCountForAPI());
+    return m_impl->backListAsAPIArray();
 }
 
 Ref<API::Array> WebBackForwardListWrapper::forwardList() const
 {
-    return forwardListAsAPIArrayWithLimit(forwardListCountForAPI());
+    return m_impl->forwardListAsAPIArray();
 }
 
 Ref<API::Array> WebBackForwardListWrapper::backListAsAPIArrayWithLimit(unsigned limit) const
@@ -159,24 +159,12 @@ void setFrameStateBackForwardItemIdentifier(WebKit::FrameState& frameState, cons
         setFrameStateBackForwardItemIdentifier(child, itemID);
 }
 
-Ref<WebKit::WebBackForwardListItem> createItemFromState(const WebKit::BackForwardListItemState& itemState, WebKit::WebPageProxyIdentifier pageIdentifier)
+Ref<WebKit::WebBackForwardListItem> createItemFromStateAtIndex(const WebKit::BackForwardListState& state, size_t index, WebKit::WebPageProxyIdentifier pageIdentifier)
 {
+    auto& itemState = state.items[index];
     Ref stateCopy = protect(itemState.frameState)->copy();
     setBackForwardItemIdentifiers(stateCopy, WebCore::BackForwardItemIdentifier::generate());
     return WebKit::WebBackForwardListItem::create(WTF::move(stateCopy), pageIdentifier, itemState.navigatedFrameID);
-}
-
-Vector<Ref<WebKit::WebBackForwardListItem>> createItemsFromState(const WebKit::BackForwardListState& state, WebKit::WebPageProxyIdentifier pageIdentifier)
-{
-    Vector<Ref<WebKit::WebBackForwardListItem>> items(ReserveCapacityTag { }, state.items.size());
-    for (auto& itemState : borrow(state.items))
-        items.append(createItemFromState(itemState, pageIdentifier));
-    return items;
-}
-
-WebKit::WebBackForwardListItem* itemAtIndexInBackForwardListItemVector(const Vector<Ref<WebKit::WebBackForwardListItem>>& items, size_t index)
-{
-    return items[index].ptr();
 }
 
 size_t frameStateChildCount(const WebKit::FrameState& frameState)
