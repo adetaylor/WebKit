@@ -1,0 +1,11 @@
+/* USE_SWIFT_EMBEDDED: the Embedded Swift runtime that WebKit's own Swift objects carry, WebKit's own Swift
+   symbols, and the static blocks runtime WebCore links, stay local. */
+{
+local:
+  swift_*;
+  _swift_*;
+  __swift_*;
+  $e*;
+  _Block_*;
+  _NSConcrete*;
+};

@@ -109,10 +109,16 @@ final class IPCSwiftStreamTester {
         benchSink &+= UInt64(a &+ b &+ c &+ d)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func benchStringSwift(text: String?) {
         benchSink &+= UInt64(text?.utf8.count ?? 0)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func benchVectorSwift(values: [UInt32]) {
         benchSink &+= UInt64(values.count)
     }
@@ -132,6 +138,9 @@ final class IPCSwiftStreamTester {
     }
 
     // Must match the digest IPCTester::sendSwiftStreamMessagesInProcess() computes.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func digestVectorsSwift(
         shorts: [UInt16],
         words: [UInt32],
@@ -188,6 +197,9 @@ final class IPCSwiftStreamTester {
     }
 
     // Records the UTF-8 form of the text, then a terminating 0, so a null string records only the 0.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func recordTextSwift(text: String?) {
         for byte in text?.utf8 ?? "".utf8 {
             recordedDigest = recordedDigest &* 31 &+ UInt32(byte)
@@ -195,5 +207,15 @@ final class IPCSwiftStreamTester {
         recordedDigest = recordedDigest &* 31
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+@used
+func makeIPCSwiftStreamTester() -> IPCSwiftStreamTester {
+    IPCSwiftStreamTester()
+}
+#endif
 
 #endif

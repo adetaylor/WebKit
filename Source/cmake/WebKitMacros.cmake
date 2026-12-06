@@ -1756,12 +1756,29 @@ endfunction()
 # The image is linked by the C++ linker (LINKER_LANGUAGE CXX): CMake would otherwise have swiftc link a target with
 # Swift sources, whose driver adds swiftrt.o again ("duplicate symbol: __swift5_reflection_sections"), and WebKit's
 # link flags are the C++ linker's.
+# An OBJECT library (JavaScriptCore on WPE) has no link of its own, so no pre-link step: its OBJECTS are recorded
+# here, and the shared library it is linked into (${_target}_LINKED_INTO) adds them to its own Swift objects when
+# that library calls WEBKIT_LINK_SWIFT_RUNTIME, which must come after both libraries' WEBKIT_FRAMEWORK.
 # Nothing on Apple platforms and Windows.
 function(WEBKIT_LINK_SWIFT_RUNTIME _target)
     if (APPLE OR WIN32)
         return()
     endif ()
     cmake_parse_arguments(PARSE_ARGV 1 _arg "" "" "TARGETS;OBJECTS")
+    get_target_property(_target_type ${_target} TYPE)
+    if (_target_type STREQUAL "OBJECT_LIBRARY")
+        set_property(GLOBAL APPEND PROPERTY WEBKIT_SWIFT_OBJECT_LIBRARIES ${_target})
+        set_property(GLOBAL PROPERTY ${_target}_SWIFT_OBJECTS ${_arg_OBJECTS})
+        return()
+    endif ()
+    get_property(_object_libraries GLOBAL PROPERTY WEBKIT_SWIFT_OBJECT_LIBRARIES)
+    foreach (_library IN LISTS _object_libraries)
+        get_property(_linked_into GLOBAL PROPERTY ${_library}_LINKED_INTO)
+        if (_linked_into STREQUAL _target)
+            get_property(_library_objects GLOBAL PROPERTY ${_library}_SWIFT_OBJECTS)
+            list(APPEND _arg_OBJECTS ${_library_objects})
+        endif ()
+    endforeach ()
     string(JSON _swift_target_paths GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths")
     string(JSON _swift_runtime_library_path GET ${_swift_target_paths} "runtimeLibraryPaths" 0)
     string(JSON _swift_runtime_resource_path GET ${_swift_target_paths} "runtimeResourcePath")
@@ -1798,21 +1815,25 @@ macro(WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER _target _module_n
     string(JSON _swift_target_paths GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths")
     string(JSON _swift_runtime_resource_path GET ${_swift_target_paths} "runtimeResourcePath")
     target_include_directories(${_target} SYSTEM AFTER PRIVATE "${_swift_runtime_resource_path}")
-    # Swift C++-interop objects auto-link swiftCxx/swiftCxxStdlib; consumers
-    # linked by clang++ need this search path to satisfy those directives.
-    string(JSON _swift_runtime_library_path GET ${_swift_target_paths} "runtimeLibraryPaths" 0)
-    target_link_directories(${_target} INTERFACE "${_swift_runtime_library_path}")
-    if (WIN32 AND DEFINED ENV{SDKROOT})
-        # On Windows the runtime library paths hold the DLLs; the import libraries those directives name are in the
-        # platform SDK, where swiftc's own links find them.
-        cmake_path(CONVERT "$ENV{SDKROOT}" TO_CMAKE_PATH_LIST _swift_sdkroot_for_link)
-        string(JSON _swift_target_arch GET "${WEBKIT_SWIFT_TARGET_INFO}" "target" "arch")
-        target_link_directories(${_target} INTERFACE "${_swift_sdkroot_for_link}/usr/lib/swift/windows/${_swift_target_arch}")
+    # Embedded Swift objects auto-link nothing and the target links no Swift runtime library, so neither
+    # the search path nor the sandbox's bind mount of the runtime is wanted then.
+    if (NOT USE_SWIFT_EMBEDDED)
+        # Swift C++-interop objects auto-link swiftCxx/swiftCxxStdlib; consumers
+        # linked by clang++ need this search path to satisfy those directives.
+        string(JSON _swift_runtime_library_path GET ${_swift_target_paths} "runtimeLibraryPaths" 0)
+        target_link_directories(${_target} INTERFACE "${_swift_runtime_library_path}")
+        if (WIN32 AND DEFINED ENV{SDKROOT})
+            # On Windows the runtime library paths hold the DLLs; the import libraries those directives name are in the
+            # platform SDK, where swiftc's own links find them.
+            cmake_path(CONVERT "$ENV{SDKROOT}" TO_CMAKE_PATH_LIST _swift_sdkroot_for_link)
+            string(JSON _swift_target_arch GET "${WEBKIT_SWIFT_TARGET_INFO}" "target" "arch")
+            target_link_directories(${_target} INTERFACE "${_swift_sdkroot_for_link}/usr/lib/swift/windows/${_swift_target_arch}")
+        endif ()
+        # Expose the path as a compile definition so the bubblewrap sandbox
+        # (BubblewrapLauncher.cpp) can bind-mount it into the child process filesystem.
+        webkit_target_compile_definitions(${_target} PRIVATE
+            "WEBKIT_SWIFT_STDLIB_LIBRARY_PATH=\"${_swift_runtime_library_path}\"")
     endif ()
-    # Expose the path as a compile definition so the bubblewrap sandbox
-    # (BubblewrapLauncher.cpp) can bind-mount it into the child process filesystem.
-    webkit_target_compile_definitions(${_target} PRIVATE
-        "WEBKIT_SWIFT_STDLIB_LIBRARY_PATH=\"${_swift_runtime_library_path}\"")
 
     # Assemble arguments which need to be passed to swiftc.
     # The platform-derived feature flags (HAVE_/USE_/ENABLE_/WTF_PLATFORM_/
@@ -2017,9 +2038,17 @@ macro(WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER _target _module_n
         set(_swift_emit_header_flags
             "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-emit-clang-header-path ${_header_tmp_path}>")
         if (CAN_USE_EMIT_CLANG_HEADER_MIN_ACCESS)
+            # FIXME: In Embedded Swift the header's standard library bindings (String, Array, Optional) need type
+            # metadata, which Embedded Swift has no definition for (TypeMetadataTrait<uint8_t> is used, not defined),
+            # so they are left out and no declaration exposed to C++ may use those types.
+            if (USE_SWIFT_EMBEDDED)
+                set(_swift_expose_decls has-expose-attr)
+            else ()
+                set(_swift_expose_decls has-expose-attr-or-stdlib)
+            endif ()
             list(APPEND _swift_emit_header_flags
                 "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xfrontend -emit-clang-header-min-access -Xfrontend ${${_target}_SWIFT_EMIT_CLANG_HEADER_MIN_ACCESS}>"
-                "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib>"
+                "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xfrontend -clang-header-expose-decls=${_swift_expose_decls}>"
             )
         endif ()
         if (POLICY CMP0157)

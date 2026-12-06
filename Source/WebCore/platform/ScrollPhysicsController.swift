@@ -486,6 +486,9 @@ final class ScrollPhysicsController {
         return true
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func animatedScrollDestinationOffset() -> WebCore.FloatPoint? {
         guard currentAnimationType == .smooth, smoothAnimation.isActive else {
             return nil
@@ -2402,3 +2405,12 @@ struct ScrollIntPoint: Equatable {
 func roundedIntPoint(_ point: ScrollPoint) -> ScrollIntPoint {
     ScrollIntPoint(x: clampToInt32(point.x.rounded()), y: clampToInt32(point.y.rounded()))
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeScrollPhysicsController() -> ScrollPhysicsController {
+    ScrollPhysicsController()
+}
+#endif

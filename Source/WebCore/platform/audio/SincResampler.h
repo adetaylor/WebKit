@@ -40,7 +40,11 @@
 
 namespace WebCore {
 
+#if USE(SWIFT_EMBEDDED)
+class SincResamplerKernelBox;
+#else
 class SincResamplerKernel;
+#endif
 
 // SincResampler is a high-quality sample-rate converter.
 
@@ -69,7 +73,11 @@ private:
     // Source is copied into this buffer for each processing pass.
     AudioFloatArray m_inputBuffer;
 
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<SincResamplerKernelBox>> m_swift;
+#else
     std::unique_ptr<AudioDSPSwiftState<SincResamplerKernel>> m_swift;
+#endif
 };
 
 } // namespace WebCore

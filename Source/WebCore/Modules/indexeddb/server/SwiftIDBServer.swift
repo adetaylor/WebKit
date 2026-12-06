@@ -403,7 +403,11 @@ public final class SwiftIDBServer {
     }
 
     /// Aborts the version change transaction a client abandoned, if it names one, and closes the connection it was opened on.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #else
     @_expose(Cxx)
+    #endif
     public func abortOpenAndUpgradeNeeded(
         _ connection: consuming WebCore.IDBDatabaseConnectionIdentifier,
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier?
@@ -415,6 +419,22 @@ public final class SwiftIDBServer {
 
         router.databaseConnection(connection)?.connectionClosedFromClient()
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional, so C++ calls one of these two forms.
+    @_expose(Cxx)
+    public func abortOpenAndUpgradeNeeded(
+        _ connection: consuming WebCore.IDBDatabaseConnectionIdentifier,
+        transactionIdentifier: consuming WebCore.IDBResourceIdentifier
+    ) {
+        abortOpenAndUpgradeNeeded(connection, .some(transactionIdentifier))
+    }
+
+    @_expose(Cxx)
+    public func abortOpenAndUpgradeNeededWithoutTransaction(_ connection: consuming WebCore.IDBDatabaseConnectionIdentifier) {
+        abortOpenAndUpgradeNeeded(connection, nil)
+    }
+    #endif
 
     /// Records that the client fired the version change event of a pending request at the connection.
     ///
@@ -430,7 +450,11 @@ public final class SwiftIDBServer {
     }
 
     /// Hands the transaction the index key the client computed for a record while an index was being created.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #else
     @_expose(Cxx)
+    #endif
     public func didGenerateIndexKeyForRecord(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ requestIdentifier: consuming WebCore.IDBResourceIdentifier,
@@ -442,6 +466,22 @@ public final class SwiftIDBServer {
         precondition(queue.isCurrent())
         router.transaction(transactionIdentifier)?.didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID)
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional, so C++ passes the record ID's presence beside it.
+    @_expose(Cxx)
+    public func didGenerateIndexKeyForRecord(
+        _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
+        _ requestIdentifier: consuming WebCore.IDBResourceIdentifier,
+        _ indexInfo: consuming WebCore.IDBIndexInfo,
+        _ key: consuming WebCore.IDBKeyData,
+        _ indexKey: consuming WebCore.IndexKey,
+        hasRecordID: Bool,
+        recordID: Int64
+    ) {
+        didGenerateIndexKeyForRecord(transactionIdentifier, requestIdentifier, indexInfo, key, indexKey, hasRecordID ? recordID : nil)
+    }
+    #endif
 
     /// Drops a pending open or delete request the client gave up on, and forgets its database if that left it unused.
     @_expose(Cxx)
@@ -732,3 +772,25 @@ public enum IDBDatabaseFiles {
         SQLiteIDBStore.databaseNameAndVersionFromFile(databasePath)
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeSwiftIDBServer(
+    queue: WTF.WorkQueue,
+    databaseDirectoryPath: consuming WTF.String,
+    spaceRequester: consuming WebCore.IDBSpaceRequesterHolder
+) -> SwiftIDBServer {
+    SwiftIDBServer(queue: queue, databaseDirectoryPath: databaseDirectoryPath, spaceRequester: spaceRequester)
+}
+#endif
+
+#if hasFeature(Embedded)
+// The C++ header calls a static member through the class's metatype, which Embedded Swift has no metadata
+// accessor for, so C++ calls these.
+@_expose(Cxx)
+func swiftIDBServerDiskUsage(_ rootDirectory: consuming WTF.String, _ origin: consuming WebCore.ClientOrigin) -> UInt64 {
+    SwiftIDBServer.diskUsage(rootDirectory, origin)
+}
+#endif

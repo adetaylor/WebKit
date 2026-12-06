@@ -35,7 +35,11 @@ namespace WebCore {
 struct ScrollingTreeScrollPhysicsDelegateHolder {
     WTF_MAKE_STRUCT_TZONE_ALLOCATED(ScrollingTreeScrollPhysicsDelegateHolder);
 
+#if USE(SWIFT_EMBEDDED)
+    ScrollingTreeScrollPhysicsDelegate delegate { makeScrollingTreeScrollPhysicsDelegate() };
+#else
     ScrollingTreeScrollPhysicsDelegate delegate { ScrollingTreeScrollPhysicsDelegate::init() };
+#endif
 };
 
 } // namespace WebCore

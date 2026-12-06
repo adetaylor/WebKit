@@ -55,13 +55,21 @@ std::unique_ptr<IDBBackingStore> makeMemoryIDBBackingStore(const IDBDatabaseIden
 
 String fullDatabasePathForDirectory(const String& databaseDirectory)
 {
+#if USE(SWIFT_EMBEDDED)
+    return sqliteIDBStoreFullDatabasePathForDirectory(databaseDirectory);
+#else
     return SQLiteIDBStore::fullDatabasePathForDirectory(databaseDirectory);
+#endif
 }
 
 std::optional<IDBDatabaseNameAndVersion> databaseNameAndVersionFromFile(const String& databasePath)
 {
     // A database file at version 0 has no name and version.
+#if USE(SWIFT_EMBEDDED)
+    auto nameAndVersion = sqliteIDBStoreNameAndVersionFromFile(databasePath);
+#else
     auto nameAndVersion = SQLiteIDBStore::nameAndVersionFromFile(databasePath);
+#endif
     if (!nameAndVersion.version)
         return std::nullopt;
     return nameAndVersion;
@@ -69,17 +77,29 @@ std::optional<IDBDatabaseNameAndVersion> databaseNameAndVersionFromFile(const St
 
 uint64_t databasesSizeForDirectory(const String& directory)
 {
+#if USE(SWIFT_EMBEDDED)
+    return sqliteIDBStoreDatabasesSizeForDirectory(directory);
+#else
     return SQLiteIDBStore::databasesSizeForDirectory(directory);
+#endif
 }
 
 String encodeDatabaseName(const String& databaseName)
 {
+#if USE(SWIFT_EMBEDDED)
+    return sqliteIDBStoreEncodeDatabaseName(databaseName);
+#else
     return SQLiteIDBStore::encodeDatabaseName(databaseName);
+#endif
 }
 
 String decodeDatabaseName(const String& encodedDatabaseName)
 {
+#if USE(SWIFT_EMBEDDED)
+    return sqliteIDBStoreDecodeDatabaseName(encodedDatabaseName);
+#else
     return SQLiteIDBStore::decodeDatabaseName(encodedDatabaseName);
+#endif
 }
 
 } // namespace IDBServer

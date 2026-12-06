@@ -1373,4 +1373,13 @@ func convertHEVCAnnexBToLengthPrefixedImpl(
     return vpsIsFollowedBySpsAndPps
 }
 
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeHEVCSliceQPParser() -> HEVCSliceQPParser {
+    HEVCSliceQPParser()
+}
+#endif
+
 #endif // ENABLE_WEBCORE_SWIFT

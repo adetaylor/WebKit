@@ -179,7 +179,7 @@ bool GraphicsContextGLEGL::platformInitializeContext()
 
     // WebCoreWebGL makes the EGL objects, and owns them from here.
     bool isSurfacelessDisplay = sharedDisplay.type() == PlatformDisplay::Type::Surfaceless;
-    auto handles = islandCalls().createEGLContext(contextID(), ANGLEHandles::wrap<ANGLEDisplayTag>(m_displayObj), ANGLEHandles::wrap<ANGLEContextTag>(sharedDisplay.angleSharingGLContext()), isSurfacelessDisplay, m_isForWebGL2, contextAttributes().supportWebGLDraftExtensions);
+    auto handles = islandCalls().createEGLContext(contextID(), ANGLEHandles::wrap<ANGLEDisplay>(m_displayObj), ANGLEHandles::wrap<ANGLEContext>(sharedDisplay.angleSharingGLContext()), isSurfacelessDisplay, m_isForWebGL2, contextAttributes().supportWebGLDraftExtensions);
     if (handles.context.isNull())
         return false;
     m_configObj = ANGLEHandles::unwrap(handles.config);

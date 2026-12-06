@@ -24,7 +24,9 @@
 
 #if ENABLE_GPU_PROCESS && ENABLE_GPU_PROCESS_RENDERING_BACKEND_SWIFT
 
+#if !hasFeature(Embedded)
 import Dispatch
+#endif
 import Synchronization
 #if ENABLE_GPU_PROCESS_CG_RENDERER_SWIFT
 @_spi(WebKitGPU) internal import WebCore

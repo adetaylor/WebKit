@@ -35,7 +35,11 @@
 
 namespace WebCore {
 
+#if USE(SWIFT_EMBEDDED)
+class AudioResamplerStateBox;
+#else
 class AudioResamplerState;
+#endif
 
 // AudioResampler resamples the audio stream from an AudioSourceProvider.
 // The audio stream may be single or multi-channel.
@@ -64,7 +68,11 @@ public:
     static constexpr double MaxRate { 8 };
 
 private:
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<AudioResamplerStateBox>> m_swift;
+#else
     std::unique_ptr<AudioDSPSwiftState<AudioResamplerState>> m_swift;
+#endif
     Vector<std::unique_ptr<AudioFloatArray>> m_sourceBuffers;
     Ref<AudioBus> m_sourceBus;
 };

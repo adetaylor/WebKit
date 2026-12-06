@@ -55,21 +55,33 @@ func idbStorageMetadataKeptForCxx() -> [Any.Type] {
 /// What a lookup of an identifier from IPC found.
 ///
 /// A case has one payload, as C++ can represent it.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 enum IDBTransactionLookup {
     case found(IDBTransactionRoute)
     case notFound
     case invalidMessage
 }
 
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 enum IDBDatabaseConnectionLookup {
     case found(IDBDatabaseConnectionRoute)
     case notFound
     case invalidMessage
 }
 
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 struct IDBTransactionRoute {
     fileprivate let handle: IDBTransactionHandle
 
@@ -179,10 +191,25 @@ struct IDBTransactionRoute {
         handle.iterateCursor(requestData, data)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func databaseIdentifier() -> WebCore.IDBDatabaseIdentifier? {
         handle.databaseIdentifier()
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional: sets `result` and returns true when there is one.
+    @used
+    func databaseIdentifier(_ result: inout WebCore.IDBDatabaseIdentifier) -> Bool {
+        guard let identifier = handle.databaseIdentifier() else {
+            return false
+        }
+        result = identifier
+        return true
+    }
+    #endif
 
     @used
     func abort() {
@@ -199,6 +226,9 @@ struct IDBTransactionRoute {
         handle.commit(handledRequestResultsCount)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func didGenerateIndexKeyForRecord(
         _ createIndexRequestIdentifier: consuming WebCore.IDBResourceIdentifier,
@@ -209,9 +239,28 @@ struct IDBTransactionRoute {
     ) {
         handle.didGenerateIndexKeyForRecord(createIndexRequestIdentifier, info, key, indexKey, recordID)
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional, so C++ passes the record ID's presence beside it.
+    @used
+    func didGenerateIndexKeyForRecord(
+        _ createIndexRequestIdentifier: consuming WebCore.IDBResourceIdentifier,
+        _ info: consuming WebCore.IDBIndexInfo,
+        _ key: consuming WebCore.IDBKeyData,
+        _ indexKey: consuming WebCore.IndexKey,
+        hasRecordID: Bool,
+        recordID: Int64
+    ) {
+        handle.didGenerateIndexKeyForRecord(createIndexRequestIdentifier, info, key, indexKey, hasRecordID ? recordID : nil)
+    }
+    #endif
 }
 
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 struct IDBDatabaseConnectionRoute {
     fileprivate let handle: IDBDatabaseConnectionHandle
 
@@ -253,10 +302,25 @@ struct IDBDatabaseConnectionRoute {
         handle.isVersionChangeTransactionFinishingOrFinished(transactionIdentifier)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func databaseIdentifier() -> WebCore.IDBDatabaseIdentifier? {
         handle.databaseIdentifier
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional: sets `result` and returns true when there is one.
+    @used
+    func databaseIdentifier(_ result: inout WebCore.IDBDatabaseIdentifier) -> Bool {
+        guard let identifier = handle.databaseIdentifier else {
+            return false
+        }
+        result = identifier
+        return true
+    }
+    #endif
 }
 
 /// The registry is the network storage manager's work queue's alone. The C++ call that starts a message's IndexedDB work
@@ -288,11 +352,26 @@ final class IDBStorageRegistry {
     /// The IPC connection of the endpoint for this client connection, if there is one.
     ///
     /// The first call into the registry of every message that opens, deletes or lists databases.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func endpointIPCConnection(_ identifier: WebCore.IDBConnectionIdentifier) -> UInt64? {
         precondition(queue.isCurrent())
         return endpoints[identifier.toUInt64()]?.ipcConnection
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift's C++ header has no swift::Optional: sets `result` and returns true when there is one.
+    @used
+    func endpointIPCConnection(_ identifier: WebCore.IDBConnectionIdentifier, _ result: inout UInt64) -> Bool {
+        guard let connection = endpointIPCConnection(identifier) else {
+            return false
+        }
+        result = connection
+        return true
+    }
+    #endif
 
     /// Registers the endpoint of a client connection that has none, and the connection to client its delegate backs.
     ///
@@ -343,6 +422,9 @@ final class IDBStorageRegistry {
         return endpoint.ipcConnection == ipcConnection
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func connection(_ identifier: WebCore.IDBDatabaseConnectionIdentifier, ipc ipcConnection: UInt64) -> IDBDatabaseConnectionLookup {
         precondition(queue.isCurrent())
@@ -357,6 +439,9 @@ final class IDBStorageRegistry {
         return .found(IDBDatabaseConnectionRoute(handle: handle))
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     @used
     func transaction(_ identifier: consuming WebCore.IDBResourceIdentifier, ipc ipcConnection: UInt64) -> IDBTransactionLookup {
         precondition(queue.isCurrent())
@@ -377,4 +462,287 @@ final class IDBStorageRegistry {
 
         return .found(IDBTransactionRoute(handle: handle))
     }
+
+    #if hasFeature(Embedded)
+    // Embedded Swift: connection(_:ipc:) in the box C++ holds a lookup in.
+    @used
+    func connectionLookup(_ identifier: WebCore.IDBDatabaseConnectionIdentifier, ipc ipcConnection: UInt64) -> IDBDatabaseConnectionLookupBox {
+        IDBDatabaseConnectionLookupBox(connection(identifier, ipc: ipcConnection))
+    }
+
+    // Embedded Swift: transaction(_:ipc:) in the box C++ holds a lookup in.
+    @used
+    func transactionLookup(_ identifier: consuming WebCore.IDBResourceIdentifier, ipc ipcConnection: UInt64) -> IDBTransactionLookupBox {
+        IDBTransactionLookupBox(transaction(identifier, ipc: ipcConnection))
+    }
+    #endif
 }
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct or enum with, so in
+// Embedded Swift C++ holds a route or a lookup in one of these boxes, which forward the members C++ calls.
+@_expose(Cxx)
+final class IDBTransactionRouteBox {
+    let route: IDBTransactionRoute
+
+    init(_ route: IDBTransactionRoute) {
+        self.route = route
+    }
+
+    @used
+    func isVersionChange() -> Bool {
+        route.isVersionChange()
+    }
+
+    @used
+    func createObjectStore(_ requestData: WebCore.IDBRequestData, _ info: WebCore.IDBObjectStoreInfo) {
+        route.createObjectStore(requestData, info)
+    }
+
+    @used
+    func deleteObjectStore(_ requestData: consuming WebCore.IDBRequestData, _ objectStoreName: consuming WTF.String) {
+        route.deleteObjectStore(requestData, objectStoreName)
+    }
+
+    @used
+    func renameObjectStore(
+        _ requestData: consuming WebCore.IDBRequestData,
+        _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
+        _ newName: consuming WTF.String
+    ) {
+        route.renameObjectStore(requestData, objectStoreIdentifier, newName)
+    }
+
+    @used
+    func clearObjectStore(_ requestData: consuming WebCore.IDBRequestData, _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier) {
+        route.clearObjectStore(requestData, objectStoreIdentifier)
+    }
+
+    @used
+    func createIndex(_ requestData: consuming WebCore.IDBRequestData, _ info: consuming WebCore.IDBIndexInfo) {
+        route.createIndex(requestData, info)
+    }
+
+    @used
+    func deleteIndex(
+        _ requestData: consuming WebCore.IDBRequestData,
+        _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
+        _ indexName: consuming WTF.String
+    ) {
+        route.deleteIndex(requestData, objectStoreIdentifier, indexName)
+    }
+
+    @used
+    func renameIndex(
+        _ requestData: consuming WebCore.IDBRequestData,
+        _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
+        _ indexIdentifier: WebCore.IDBIndexIdentifier,
+        _ newName: consuming WTF.String
+    ) {
+        route.renameIndex(requestData, objectStoreIdentifier, indexIdentifier, newName)
+    }
+
+    @used
+    func putOrAdd(
+        _ requestData: consuming WebCore.IDBRequestData,
+        _ key: consuming WebCore.IDBKeyData,
+        _ value: consuming WebCore.IDBValue,
+        _ indexKeys: WebCore.IndexIDToIndexKeyMap,
+        _ overwriteMode: WebCore.IndexedDB.ObjectStoreOverwriteMode
+    ) {
+        route.putOrAdd(requestData, key, value, indexKeys, overwriteMode)
+    }
+
+    @used
+    func getRecord(_ requestData: consuming WebCore.IDBRequestData, _ data: consuming WebCore.IDBGetRecordData) {
+        route.getRecord(requestData, data)
+    }
+
+    @used
+    func getAllRecords(_ requestData: consuming WebCore.IDBRequestData, _ data: consuming WebCore.IDBGetAllRecordsData) {
+        route.getAllRecords(requestData, data)
+    }
+
+    @used
+    func getCount(_ requestData: consuming WebCore.IDBRequestData, _ range: consuming WebCore.IDBKeyRangeData) {
+        route.getCount(requestData, range)
+    }
+
+    @used
+    func deleteRecord(_ requestData: consuming WebCore.IDBRequestData, _ range: consuming WebCore.IDBKeyRangeData) {
+        route.deleteRecord(requestData, range)
+    }
+
+    @used
+    func openCursor(_ requestData: consuming WebCore.IDBRequestData, _ info: consuming WebCore.IDBCursorInfo) {
+        route.openCursor(requestData, info)
+    }
+
+    @used
+    func iterateCursor(_ requestData: consuming WebCore.IDBRequestData, _ data: consuming WebCore.IDBIterateCursorData) {
+        route.iterateCursor(requestData, data)
+    }
+
+    @used
+    func databaseIdentifier(_ result: inout WebCore.IDBDatabaseIdentifier) -> Bool {
+        route.databaseIdentifier(&result)
+    }
+
+    @used
+    func abort() {
+        route.abort()
+    }
+
+    @used
+    func abortWithoutCallback() {
+        route.abortWithoutCallback()
+    }
+
+    @used
+    func commit(_ handledRequestResultsCount: UInt64) {
+        route.commit(handledRequestResultsCount)
+    }
+
+    @used
+    func didGenerateIndexKeyForRecord(
+        _ createIndexRequestIdentifier: consuming WebCore.IDBResourceIdentifier,
+        _ info: consuming WebCore.IDBIndexInfo,
+        _ key: consuming WebCore.IDBKeyData,
+        _ indexKey: consuming WebCore.IndexKey,
+        hasRecordID: Bool,
+        recordID: Int64
+    ) {
+        route.didGenerateIndexKeyForRecord(createIndexRequestIdentifier, info, key, indexKey, hasRecordID: hasRecordID, recordID: recordID)
+    }
+}
+
+@_expose(Cxx)
+final class IDBDatabaseConnectionRouteBox {
+    let route: IDBDatabaseConnectionRoute
+
+    init(_ route: IDBDatabaseConnectionRoute) {
+        self.route = route
+    }
+
+    @used
+    func establishTransaction(_ info: __owned WebCore.IDBTransactionInfo) {
+        route.establishTransaction(info)
+    }
+
+    @used
+    func connectionPendingCloseFromClient() {
+        route.connectionPendingCloseFromClient()
+    }
+
+    @used
+    func connectionClosedFromClient() {
+        route.connectionClosedFromClient()
+    }
+
+    @used
+    func didFireVersionChangeEvent(
+        _ requestIdentifier: consuming WebCore.IDBResourceIdentifier,
+        _ connectionClosed: WebCore.IndexedDB.ConnectionClosedOnBehalfOfServer
+    ) {
+        route.didFireVersionChangeEvent(requestIdentifier, connectionClosed)
+    }
+
+    @used
+    func didFinishHandlingVersionChange(_ transactionIdentifier: consuming WebCore.IDBResourceIdentifier) {
+        route.didFinishHandlingVersionChange(transactionIdentifier)
+    }
+
+    @used
+    func isVersionChangeTransactionActive() -> Bool {
+        route.isVersionChangeTransactionActive()
+    }
+
+    @used
+    func isVersionChangeTransactionFinishingOrFinished(_ transactionIdentifier: consuming WebCore.IDBResourceIdentifier) -> Bool {
+        route.isVersionChangeTransactionFinishingOrFinished(transactionIdentifier)
+    }
+
+    @used
+    func databaseIdentifier(_ result: inout WebCore.IDBDatabaseIdentifier) -> Bool {
+        route.databaseIdentifier(&result)
+    }
+}
+
+@_expose(Cxx)
+final class IDBTransactionLookupBox {
+    let lookup: IDBTransactionLookup
+
+    init(_ lookup: IDBTransactionLookup) {
+        self.lookup = lookup
+    }
+
+    @used
+    func isFound() -> Bool {
+        if case .found = lookup {
+            return true
+        }
+        return false
+    }
+
+    @used
+    func isInvalidMessage() -> Bool {
+        if case .invalidMessage = lookup {
+            return true
+        }
+        return false
+    }
+
+    // The route of a lookup that isFound().
+    @used
+    func getFound() -> IDBTransactionRouteBox {
+        guard case .found(let route) = lookup else {
+            preconditionFailure("getFound() of a lookup that found nothing")
+        }
+        return IDBTransactionRouteBox(route)
+    }
+}
+
+@_expose(Cxx)
+final class IDBDatabaseConnectionLookupBox {
+    let lookup: IDBDatabaseConnectionLookup
+
+    init(_ lookup: IDBDatabaseConnectionLookup) {
+        self.lookup = lookup
+    }
+
+    @used
+    func isFound() -> Bool {
+        if case .found = lookup {
+            return true
+        }
+        return false
+    }
+
+    @used
+    func isInvalidMessage() -> Bool {
+        if case .invalidMessage = lookup {
+            return true
+        }
+        return false
+    }
+
+    // The route of a lookup that isFound().
+    @used
+    func getFound() -> IDBDatabaseConnectionRouteBox {
+        guard case .found(let route) = lookup else {
+            preconditionFailure("getFound() of a lookup that found nothing")
+        }
+        return IDBDatabaseConnectionRouteBox(route)
+    }
+}
+#endif
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+@used
+func makeIDBStorageRegistry(queue: WTF.WorkQueue) -> IDBStorageRegistry {
+    IDBStorageRegistry(queue: queue)
+}
+#endif

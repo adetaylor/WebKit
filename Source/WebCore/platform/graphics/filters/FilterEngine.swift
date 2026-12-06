@@ -219,7 +219,11 @@ struct FilterEffectKey: Equatable {
 // The state of a FilterResults, which it stores inline: each effect's result, by renderer and then by effect index, which
 // later applies of the same filter reuse until an effect changes, and for each image the effects whose results were made
 // from it.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 struct FilterResultsImpl {
     // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
     // Not for C++: internal, it would be printed in the generated header, which has no FilterImageBox.
@@ -252,13 +256,17 @@ struct FilterResultsImpl {
     @used
     private static let cxxTypeMetadata: Any.Type = Self.self
 
+    #if !hasFeature(Embedded)
     @_expose(Cxx)
+    #endif
     init() {
     }
 
     // FilterResults::clearEffectResult(): forgets the effect's result, and those of the effects whose results were made
     // from it.
+    #if !hasFeature(Embedded)
     @_expose(Cxx)
+    #endif
     mutating func clearEffectResult(_ renderer: UInt, _ index: UInt32) {
         clearResult(FilterEffectKey(renderer, index))
     }
@@ -873,3 +881,26 @@ extension FilterEngine {
 }
 
 #endif // ENABLE_WEBCORE_SWIFT
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in Embedded
+// Swift FilterResults holds its FilterResultsImpl in this box.
+@_expose(Cxx)
+final class FilterResultsImplBox {
+    var impl = FilterResultsImpl()
+
+    init() {
+    }
+
+    // FilterResults::clearEffectResult(). Marked for C++, as an internal member is otherwise not emitted.
+    @_expose(Cxx)
+    func clearEffectResult(_ renderer: UInt, _ index: UInt32) {
+        impl.clearEffectResult(renderer, index)
+    }
+}
+
+@_expose(Cxx)
+func makeFilterResultsImplBox() -> FilterResultsImplBox {
+    FilterResultsImplBox()
+}
+#endif

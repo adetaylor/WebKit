@@ -328,8 +328,13 @@ extension WebKit.ServiceWorkerFetchTask {
         }
         #endif
 
+        #if hasFeature(Embedded)
+        let httpStatusCode = WebKit.httpStatusCodeForSwiftEmbedded(response)
+        #else
+        let httpStatusCode = response.httpStatusCode()
+        #endif
         WebKit.LogChannel.ServiceWorker().releaseLog.log(
-            "\(self.logPrefix, privacy: .public)processResponse: (httpStatusCode=\(response.httpStatusCode()), MIMEType=\(Self.mimeType(response).description, privacy: .public), expectedContentLength=\(response.expectedContentLength()), needsContinueDidReceiveResponseMessage=\(needsContinueDidReceiveResponseMessage ? 1 : 0), source=\(response.source().rawValue))"
+            "\(self.logPrefix, privacy: .public)processResponse: (httpStatusCode=\(httpStatusCode), MIMEType=\(Self.mimeType(response).description, privacy: .public), expectedContentLength=\(response.expectedContentLength()), needsContinueDidReceiveResponseMessage=\(needsContinueDidReceiveResponseMessage ? 1 : 0), source=\(response.source().rawValue))"
         )
         m_wasHandled = true
         stopTimeoutTimer()

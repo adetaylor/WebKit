@@ -526,7 +526,11 @@ void IPCTester::addReceiverForSwiftTypesTesting(IPC::Connection& connection, Com
 {
     if (!m_threadSafeReceiverForSwiftTypesTesting) {
 #if ENABLE(IPC_TESTING_SWIFT)
+#if USE(SWIFT_EMBEDDED)
+        m_receiverForSwiftTypesTesting = WTF::makeUniqueWithoutFastMallocCheck<IPCTesterReceiver>(makeIPCTesterReceiver());
+#else
         m_receiverForSwiftTypesTesting = WTF::makeUniqueWithoutFastMallocCheck<IPCTesterReceiver>(IPCTesterReceiver::init());
+#endif
         m_threadSafeReceiverForSwiftTypesTesting = MainThreadMessageReceiver::create(m_receiverForSwiftTypesTesting->getMessageReceiver());
 #else
         m_receiverForSwiftTypesTesting = IPCTesterReceiver::create();
@@ -953,7 +957,11 @@ void IPCTester::addSwiftWorkQueueTester(IPC::Connection& connection, uint64_t id
 {
     // Destination 0 would match the messages to every destination.
     if (identifier) {
+#if USE(SWIFT_EMBEDDED)
+        Ref forwarder = makeIPCSwiftWorkQueueTester().getMessageReceiver();
+#else
         Ref forwarder = IPCSwiftWorkQueueTester::init().getMessageReceiver();
+#endif
         forwarder->startReceivingMessages(connection, swiftWorkQueueTesterQueue(), identifier);
     }
     completionHandler();
@@ -992,7 +1000,11 @@ void IPCTester::benchmarkWorkQueueDispatch(uint32_t kind, bool swift, uint32_t m
     constexpr uint64_t destinationID = 1;
     RefPtr<IPC::WorkQueueMessageReceiverBase> receiver;
     if (swift) {
+#if USE(SWIFT_EMBEDDED)
+        Ref forwarder = makeIPCSwiftWorkQueueTester().getMessageReceiver();
+#else
         Ref forwarder = IPCSwiftWorkQueueTester::init().getMessageReceiver();
+#endif
         forwarder->startReceivingMessages(connection.get(), swiftWorkQueueTesterQueue(), destinationID);
         receiver = forwarder.ptr();
     } else

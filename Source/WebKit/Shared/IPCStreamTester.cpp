@@ -70,7 +70,11 @@ void IPCStreamTester::initialize()
         m_streamConnection->open(*this, protect(workQueue()));
         m_streamConnection->startReceivingMessages(*this, Messages::IPCStreamTester::messageReceiverName(), m_identifier.toUInt64());
 #if ENABLE(IPC_TESTING_SWIFT)
+#if USE(SWIFT_EMBEDDED)
+        m_swiftTester = WTF::makeUniqueWithoutFastMallocCheck<IPCSwiftStreamTester>(makeIPCSwiftStreamTester());
+#else
         m_swiftTester = WTF::makeUniqueWithoutFastMallocCheck<IPCSwiftStreamTester>(IPCSwiftStreamTester::init());
+#endif
         Ref swiftReceiver = m_swiftTester->getMessageReceiver();
         swiftReceiver->setSharedPreferencesProvider([] {
             return ipcTesterSharedPreferences();

@@ -53,7 +53,11 @@ std::optional<uint8_t> findHVCCMaxNumReorderPics(const HVCCParameterSets& parame
 struct HEVCBitstreamParser::Impl {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(Impl);
 public:
+#if USE(SWIFT_EMBEDDED)
+    HEVCSliceQPParser parser { makeHEVCSliceQPParser() };
+#else
     HEVCSliceQPParser parser { HEVCSliceQPParser::init() };
+#endif
 };
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(HEVCBitstreamParser);

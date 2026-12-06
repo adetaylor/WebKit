@@ -2824,3 +2824,33 @@ private func findAttributeValue(_ token: borrowing AtomHTMLToken, _ name: WebCor
 private func removeFromParent(_ element: WebCore.Element) {
     _ = element.remove()
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeHTMLTreeBuilder(document: WebCore.HTMLDocument, policy: UInt8, options: WebCore.HTMLParserOptions) -> HTMLTreeBuilder {
+    HTMLTreeBuilder(document: document, policy: policy, options: options)
+}
+
+@_expose(Cxx)
+func makeHTMLTreeBuilder(
+    fragment: WebCore.DocumentFragment,
+    contextElement: WebCore.Element,
+    policy: UInt8,
+    options: WebCore.HTMLParserOptions
+) -> HTMLTreeBuilder {
+    HTMLTreeBuilder(fragment: fragment, contextElement: contextElement, policy: policy, options: options)
+}
+
+@_expose(Cxx)
+func makeHTMLTreeBuilder(
+    fragment: WebCore.DocumentFragment,
+    contextElement: WebCore.Element,
+    policy: UInt8,
+    options: WebCore.HTMLParserOptions,
+    registry: consuming WebCore.CustomElementRegistry
+) -> HTMLTreeBuilder {
+    HTMLTreeBuilder(fragment: fragment, contextElement: contextElement, policy: policy, options: options, registry: registry)
+}
+#endif

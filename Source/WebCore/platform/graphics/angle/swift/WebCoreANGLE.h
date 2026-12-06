@@ -94,49 +94,47 @@
 #include "GLLentMemory.h"
 
 // An EGL handle as a value Swift can hold. Swift sees EGL's handles as unsafe pointers; only C++ makes these, and EGL
-// validates every handle it is given.
-template<typename Tag>
-class ANGLEHandle {
-public:
-    ANGLEHandle() = default;
-    bool isNull() const { return !m_bits; }
-    bool operator==(const ANGLEHandle&) const = default;
-    // Which handle it is, as a number that can't be turned back into the handle.
-    uintptr_t identity() const { return m_bits; }
+// validates every handle it is given. Each kind of handle is a class of its own, not a specialization of a class
+// template: Embedded Swift cannot find a C++ class template specialization that one Swift module's types hold when
+// another Swift module imports that module.
+#define WEBCORE_ANGLE_HANDLE(Name) \
+    class Name { \
+    public: \
+        Name() = default; \
+        bool isNull() const { return !m_bits; } \
+        bool operator==(const Name&) const = default; \
+        /* Which handle it is, as a number that can't be turned back into the handle. */ \
+        uintptr_t identity() const { return m_bits; } \
+    \
+    private: \
+        friend struct ANGLE; \
+        friend struct ANGLECocoa; \
+        friend class ANGLEHandles; \
+    \
+        explicit Name(void* handle) \
+            : m_bits(reinterpret_cast<uintptr_t>(handle)) \
+        { \
+        } \
+        void* get() const { return reinterpret_cast<void*>(m_bits); } \
+    \
+        uintptr_t m_bits { 0 }; \
+    };
 
-private:
-    friend struct ANGLE;
-    friend struct ANGLECocoa;
-    friend class ANGLEHandles;
+WEBCORE_ANGLE_HANDLE(ANGLEDisplay)
+WEBCORE_ANGLE_HANDLE(ANGLEConfig)
+WEBCORE_ANGLE_HANDLE(ANGLEContext)
+WEBCORE_ANGLE_HANDLE(ANGLEImage)
+WEBCORE_ANGLE_HANDLE(ANGLEEGLSync)
+WEBCORE_ANGLE_HANDLE(ANGLESurface)
 
-    explicit ANGLEHandle(void* handle)
-        : m_bits(reinterpret_cast<uintptr_t>(handle))
-    {
-    }
-    void* get() const { return reinterpret_cast<void*>(m_bits); }
-
-    uintptr_t m_bits { 0 };
-};
-
-struct ANGLEDisplayTag;
-struct ANGLEConfigTag;
-struct ANGLEContextTag;
-struct ANGLEImageTag;
-struct ANGLESyncTag;
-struct ANGLESurfaceTag;
-using ANGLEDisplay = ANGLEHandle<ANGLEDisplayTag>;
-using ANGLEConfig = ANGLEHandle<ANGLEConfigTag>;
-using ANGLEContext = ANGLEHandle<ANGLEContextTag>;
-using ANGLEImage = ANGLEHandle<ANGLEImageTag>;
-using ANGLEEGLSync = ANGLEHandle<ANGLESyncTag>;
-using ANGLESurface = ANGLEHandle<ANGLESurfaceTag>;
+#undef WEBCORE_ANGLE_HANDLE
 
 #if !defined(__swift__)
 // For the C++ that makes and uses the handles it gives the island.
 class ANGLEHandles {
 public:
-    template<typename Tag> static ANGLEHandle<Tag> wrap(void* handle) { return ANGLEHandle<Tag> { handle }; }
-    template<typename Tag> static void* unwrap(ANGLEHandle<Tag> handle) { return handle.get(); }
+    template<typename Handle> static Handle wrap(void* handle) { return Handle { handle }; }
+    template<typename Handle> static void* unwrap(Handle handle) { return handle.get(); }
 };
 #endif
 

@@ -120,6 +120,11 @@ SWIFT_MAIN_ACTOR void completeStatisticsSuspendForSwift(uint64_t identifier);
 // already queued there, IPC messages included.
 void dispatchOnMainRunLoopForStatistics(uint64_t identifier);
 
+#if USE(SWIFT_EMBEDDED)
+// The same, after `seconds`; Embedded Swift has no Dispatch for the statistics actor's delayed processing.
+void dispatchOnMainRunLoopAfterForStatistics(uint64_t identifier, double seconds);
+#endif
+
 // The completion handlers of the store members the statistics actor calls, named so that Swift can build them
 // (WTFCompletionHandler+Extras.swift; WebResourceLoadStatisticsStore.swift, StatisticsActor).
 using StorageAccessStatusCompletionHandler = CompletionHandler<void(StorageAccessStatus)>;

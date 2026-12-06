@@ -83,6 +83,9 @@ final class IPCSwiftWorkQueueTester {
         return alwaysDispatchedOnItsQueue
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func recordTextSwift(connection: IPC.Connection, text: String?) {
         noteDispatch()
         recordedTexts.append(text)
@@ -147,6 +150,9 @@ final class IPCSwiftWorkQueueTester {
     }
 
     // Sends Record and RecordTextSwift back to the process that sent this, to the tester there with that identifier.
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func sendRecordBackSwift(connection: IPC.Connection, testerIdentifier: UInt64, value: UInt32, text: String?) {
         noteDispatch()
         Self.IPCSwiftWorkQueueTesterMessages.record(on: connection, to: testerIdentifier, value: value)
@@ -295,10 +301,16 @@ final class IPCSwiftWorkQueueTester {
         benchSink &+= UInt64(a &+ b &+ c &+ d)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func benchStringSwift(connection: IPC.Connection, text: String?) {
         benchSink &+= UInt64(text?.utf8.count ?? 0)
     }
 
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func benchVectorSwift(connection: IPC.Connection, values: [UInt32]) {
         benchSink &+= UInt64(values.count)
     }
@@ -307,5 +319,15 @@ final class IPCSwiftWorkQueueTester {
         reply.send(value)
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+@used
+func makeIPCSwiftWorkQueueTester() -> IPCSwiftWorkQueueTester {
+    IPCSwiftWorkQueueTester()
+}
+#endif
 
 #endif

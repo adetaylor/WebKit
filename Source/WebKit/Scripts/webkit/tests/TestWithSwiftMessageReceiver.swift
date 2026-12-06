@@ -23,6 +23,10 @@
 //
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+internal import WebCore
+#endif
 
 // Safety: target is only written in init, assumeIsolated asserts the main thread, and weak loads are atomic in the Swift runtime
 @_expose(Cxx)

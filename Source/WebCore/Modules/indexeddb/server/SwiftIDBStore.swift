@@ -407,3 +407,12 @@ final class SwiftIDBStore {
         state.objectStoreRecordValues(objectStoreIdentifier.toUInt64())
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeSwiftIDBStore(databaseName: consuming WTF.String) -> SwiftIDBStore {
+    SwiftIDBStore(databaseName: databaseName)
+}
+#endif

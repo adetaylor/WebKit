@@ -23,6 +23,9 @@
 
 import WebKit_Internal
 import wtf
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 
 /// The Swift spelling of the C++ MESSAGE_CHECK_* family (Connection.h).
 ///

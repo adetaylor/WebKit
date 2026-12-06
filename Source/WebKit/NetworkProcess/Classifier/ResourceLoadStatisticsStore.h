@@ -321,6 +321,8 @@ private:
     ResourceLoadStatisticsStore(ShouldIncludeLocalhost, const String& storageDirectoryPath, PAL::SessionID);
 
 
+public:
+    // Public for Swift: a private nested type its Swift uses fails to serialize in Embedded Swift.
     struct Parameters {
         size_t pruneEntriesDownTo { 800 };
         size_t maxStatisticsEntries { 1000 };
@@ -335,6 +337,8 @@ private:
         bool shouldClassifyResourcesBeforeDataRecordsRemoval { true };
         bool isRunningTest { false };
     };
+
+private:
     static String emptyString() { return WTF::emptyString(); }
     // For Swift, which does not accept a call named unchecked*.
     static RegistrableDomain registrableDomainFromHost(const String& host) { return RegistrableDomain::uncheckedCreateFromHost(host); }
@@ -424,6 +428,8 @@ private:
     void deleteStorageFileForSwift() { FileSystem::deleteFile(m_storageFilePath); }
     String currentTableQueryForSwift(const String& table) { return currentTableAndIndexQueries(table).first; }
 
+public:
+    // Public for Swift: a private nested type its Swift uses fails to serialize in Embedded Swift.
     // The columns of ObservedDomains, in the order of its CREATE TABLE and of CachedStatement.insertObservedDomain in Swift.
     enum class ObservedDomainsColumn : int {
         RegistrableDomain = 1,
@@ -439,6 +445,8 @@ private:
         IsScheduledForAllButCookieDataRemoval = 11,
         MostRecentWebPushInteractionTime = 12,
     };
+
+private:
     // For missingUniqueIndices(): createUniqueIndices()'s 12 commands, plus the index SQLite makes for ObservedDomains.
     static constexpr int expectedIndexCount() { return 13; }
 

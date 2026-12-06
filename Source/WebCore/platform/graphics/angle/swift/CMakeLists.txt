@@ -29,6 +29,11 @@ target_include_directories(WebCoreWebGL PRIVATE
     ${CMAKE_BINARY_DIR}/ICU/Headers
     ${ANGLE_FRAMEWORK_HEADERS_DIR}
 )
+if (NOT APPLE)
+    # The include directories of what WTF's module includes (on the GLib ports <glib-object.h>, <sysprof-capture.h>):
+    # WTF's interface include directories, which take in those of the libraries it links publicly.
+    target_include_directories(WebCoreWebGL PRIVATE $<TARGET_PROPERTY:WTF,INTERFACE_INCLUDE_DIRECTORIES>)
+endif ()
 add_dependencies(WebCoreWebGL WTF_CopyHeaders GLESv2Framework)
 
 # As WebCore's Swift: the imported C++ is compiled with WebCore's exception settings, and optimised outside Debug, so

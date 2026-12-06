@@ -77,7 +77,11 @@ func cssFilterOutsets(_ functionOutsets: borrowing WebCore.FilterOutsetsList) ->
 }
 
 // CSSFilterRenderer::apply(): applies the functions in turn, each to the previous one's result.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 func cssFilterApply(
     _ filter: WebCore.CSSFilterRendererView,
     _ sourceImage: WebCore.ImageBuffer?,
@@ -144,3 +148,19 @@ private func cssFilterResult(
 }
 
 #endif // ENABLE_WEBCORE_SWIFT
+
+#if hasFeature(Embedded)
+// Embedded Swift: FilterResults holds its FilterResultsImpl in a box (FilterEngine.swift).
+@_expose(Cxx)
+func cssFilterApply(
+    _ filter: WebCore.CSSFilterRendererView,
+    _ sourceImage: WebCore.ImageBuffer?,
+    _ sourceImageRect: WebCore.FloatRect,
+    _ allocator: WebCore.FilterImageAllocator,
+    _ results: FilterResultsImplBox,
+    _ rendersResult: Bool,
+    _ absoluteImageRect: inout WebCore.IntRect
+) -> WebCore.RefPtrImageBuffer {
+    cssFilterApply(filter, sourceImage, sourceImageRect, allocator, &results.impl, rendersResult, &absoluteImageRect)
+}
+#endif

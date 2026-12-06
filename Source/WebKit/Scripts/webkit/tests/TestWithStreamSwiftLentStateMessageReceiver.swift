@@ -23,6 +23,10 @@
 //
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+internal import WebCore
+#endif
 
 @_expose(Cxx)
 final class TestWithStreamSwiftLentStateWeakRef {

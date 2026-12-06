@@ -230,10 +230,28 @@ extension WebKit.DatabaseUtilitiesStatements {
     @cxx
     @implementation
     static func stripIndexQueryToMatchStoredValue(_ query: WTF.String) -> WTF.String {
+#if hasFeature(Embedded)
+        // Embedded Swift has no _StringProcessing, so no replacing(_:with:).
+        let bytes = query.latin1Bytes
+        let pattern = Array("CREATE UNIQUE INDEX IF NOT EXISTS".utf8)
+        var stripped: [UInt8] = []
+        stripped.reserveCapacity(bytes.count)
+        var index = 0
+        while index < bytes.count {
+            if bytes.count - index >= pattern.count && bytes[index..<(index + pattern.count)].elementsEqual(pattern) {
+                stripped.append(contentsOf: "CREATE UNIQUE INDEX".utf8)
+                index += pattern.count
+            } else {
+                stripped.append(bytes[index])
+                index += 1
+            }
+        }
+#else
         let stripped = query.latin1Bytes.replacing(
             Array("CREATE UNIQUE INDEX IF NOT EXISTS".utf8),
             with: "CREATE UNIQUE INDEX".utf8
         )
+#endif
         return WTF.String(WTF.latin1CharactersOfBytes(stripped.span))
     }
 

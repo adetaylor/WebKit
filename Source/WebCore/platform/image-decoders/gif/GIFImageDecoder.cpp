@@ -38,7 +38,11 @@ static_assert(RepetitionCountOnce == 1 && RepetitionCountInfinite == -1);
 
 GIFImageDecoder::GIFImageDecoder(AlphaOption alphaOption, GammaAndColorProfileOption gammaAndColorProfileOption)
     : ScalableImageDecoder(alphaOption, gammaAndColorProfileOption)
+#if USE(SWIFT_EMBEDDED)
+    , m_swift(makeUniqueWithoutFastMallocCheck<GIFImageDecoderState>(makeGIFImageDecoderState(m_premultiplyAlpha)))
+#else
     , m_swift(makeUniqueWithoutFastMallocCheck<GIFImageDecoderState>(GIFImageDecoderState::init(m_premultiplyAlpha)))
+#endif
 {
 }
 

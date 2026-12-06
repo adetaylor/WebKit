@@ -105,7 +105,11 @@ HTMLDocumentParser::HTMLDocumentParser(HTMLDocument& document, OptionSet<ParserC
     , m_options(document)
     , m_tokenizer(m_options)
     , m_scriptRunner(makeUnique<HTMLScriptRunner>(document, static_cast<HTMLScriptRunnerHost&>(*this)))
+#if USE(SWIFT_EMBEDDED)
+    , m_treeBuilder(makeUniqueRef<HTMLTreeBuilderHolder>(makeHTMLTreeBuilder(&document, parserContentPolicy().toRaw(), m_options), false))
+#else
     , m_treeBuilder(makeUniqueRef<HTMLTreeBuilderHolder>(HTMLTreeBuilder::init(&document, parserContentPolicy().toRaw(), m_options), false))
+#endif
     , m_parserScheduler(HTMLParserScheduler::create(*this))
     , m_preloader(HTMLResourcePreloader::create(document))
     , m_shouldEmitTracePoints(isMainDocumentLoadingFromHTTP(document))
@@ -121,7 +125,11 @@ inline HTMLDocumentParser::HTMLDocumentParser(DocumentFragment& fragment, Elemen
     : ScriptableDocumentParser(protect(fragment.document()), rawPolicy)
     , m_options(protect(fragment.document()))
     , m_tokenizer(m_options)
+#if USE(SWIFT_EMBEDDED)
+    , m_treeBuilder(makeUniqueRef<HTMLTreeBuilderHolder>(registry ? makeHTMLTreeBuilder(&fragment, &contextElement, parserContentPolicy().toRaw(), m_options, registry) : makeHTMLTreeBuilder(&fragment, &contextElement, parserContentPolicy().toRaw(), m_options), true))
+#else
     , m_treeBuilder(makeUniqueRef<HTMLTreeBuilderHolder>(registry ? HTMLTreeBuilder::init(&fragment, &contextElement, parserContentPolicy().toRaw(), m_options, registry) : HTMLTreeBuilder::init(&fragment, &contextElement, parserContentPolicy().toRaw(), m_options), true))
+#endif
     , m_shouldEmitTracePoints(false) // Avoid emitting trace points when parsing fragments like outerHTML.
 {
     // https://html.spec.whatwg.org/multipage/syntax.html#parsing-html-fragments

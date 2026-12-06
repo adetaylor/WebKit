@@ -143,7 +143,7 @@ extension UniqueOwnerView: Sendable {}
 /// A weak reference to an object a UniqueOwnerNodes owns: the nodes' store, the object's slot, and the slot's generation
 /// when the reference was made. It resolves to the object while its owner holds it and while the owner's drop destroys
 /// it.
-struct UniqueOwnerWeak<T: UniquelyOwnable>: CustomReflectable {
+struct UniqueOwnerWeak<T: UniquelyOwnable> {
     fileprivate var store: UniqueOwnerNodesStore<T>?
     fileprivate var slot: UInt32
     fileprivate var generation: UInt32
@@ -194,9 +194,11 @@ struct UniqueOwnerWeak<T: UniquelyOwnable>: CustomReflectable {
         store = nil
     }
 
+#if !hasFeature(Embedded)
     var customMirror: Mirror {
         Mirror(self, children: [:])
     }
+#endif
 }
 
 @available(*, unavailable)
@@ -439,7 +441,7 @@ private final class UniqueOwnerNodesStore<T: UniquelyOwnable> {
 /// stale weak reference resolves to nil; a node whose generation would wrap is never reused. An owner leaves its node
 /// only to be released. When the upper half of the slots is free, the free slots above the highest one in use are
 /// released; a slot added again at a released index starts at generationFloor.
-final class UniqueOwnerNodes<T: UniquelyOwnable>: CustomReflectable {
+final class UniqueOwnerNodes<T: UniquelyOwnable> {
     /// With fewer slots all are kept: at most this many free slots are kept without a release.
     static var slotsNeverReleased: Int { 256 }
 
@@ -554,9 +556,11 @@ final class UniqueOwnerNodes<T: UniquelyOwnable>: CustomReflectable {
         releaseNode(at: live.index, teardown: teardown)
     }
 
+#if !hasFeature(Embedded)
     var customMirror: Mirror {
         Mirror(self, children: [:])
     }
+#endif
 
     private func checkedNode(_ handle: UniqueOwnerHandle<T>) -> Int {
         precondition(handle.nodes === brand, "UniqueOwnerNodes: the handle belongs to other nodes")
@@ -660,3 +664,8 @@ final class UniqueOwnerNodes<T: UniquelyOwnable>: CustomReflectable {
         store.core.recountUpperFree()
     }
 }
+
+#if !hasFeature(Embedded)
+extension UniqueOwnerWeak: CustomReflectable {}
+extension UniqueOwnerNodes: CustomReflectable {}
+#endif

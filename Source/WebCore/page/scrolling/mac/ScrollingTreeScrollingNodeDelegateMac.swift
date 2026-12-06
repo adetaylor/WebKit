@@ -772,4 +772,13 @@ private func intSizeComponent(_ value: Float) -> Int32 {
     return Int32(value)
 }
 
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeScrollingTreeScrollPhysicsDelegate() -> ScrollingTreeScrollPhysicsDelegate {
+    ScrollingTreeScrollPhysicsDelegate()
+}
+#endif
+
 #endif // os(macOS) || ENABLE_SCROLLING_THREAD

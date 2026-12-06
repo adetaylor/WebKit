@@ -27,6 +27,9 @@
 #if ENABLE_GPU_PROCESS
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+import _Concurrency
+#endif
 #if canImport(os)
 import os
 #endif
@@ -52,7 +55,12 @@ final class GPUProcessState {
 #endif
 
     // When the process started, on the clock that stops while the system sleeps, as MonotonicTime.
+#if hasFeature(Embedded)
+    // Embedded Swift has no clocks; on Linux, MonotonicTime reads the clock SuspendingClock does.
+    let creationTime = WTF.MonotonicTime.now()
+#else
     let creationTime = SuspendingClock.now
+#endif
     // The check again for an idle exit, once the process has lived long enough.
     var idleExitCheck: Task<Void, Never>?
 
@@ -438,6 +446,24 @@ extension WebKit.GPUProcess {
 // work in the GPUProcess.
 private let minimumLifetimeBeforeIdleExit: Duration = .seconds(5)
 
+#if hasFeature(Embedded)
+extension Task where Success == Never, Failure == Never {
+    /// `Task.sleep(for:clock: .suspending)` for Embedded Swift, which has no clocks and no `Task.sleep`: the main run
+    /// loop's timer resumes the task (SwiftEmbeddedMainRunLoop.cpp). Its clock is the monotonic one, which on Linux stops
+    /// while the system sleeps, as SuspendingClock does. Unlike `Task.sleep`, it does not end early when the task is
+    /// cancelled; its callers check `Task.isCancelled` after it.
+    static func sleepOnMainRunLoop(for duration: Duration) async throws {
+        let (seconds, attoseconds) = duration.components
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            WebKit.dispatchOnMainRunLoopAfterForSwiftEmbedded(
+                Double(seconds) + Double(attoseconds) / 1e18,
+                consuming: WTF.VoidCompletionHandler(continuation)
+            )
+        }
+    }
+}
+#endif
+
 extension WebKit.GPUProcess {
     @cxx
     @implementation
@@ -479,14 +505,27 @@ extension WebKit.GPUProcess {
         // To avoid exiting the GPUProcess too aggressively while under memory pressure and make sure the WebProcess gets a
         // change to schedule work, we don't exit if we've been running for less than |minimumLifetimeBeforeIdleExit|.
         // In case of simulated memory pressure, we ignore this rule to avoid flakiness in our benchmarks and tests.
+#if hasFeature(Embedded)
+        let lifetime = Duration.nanoseconds(
+            Int64(
+                (WebKit.monotonicTimeSecondsSinceEpochForSwiftEmbedded(WTF.MonotonicTime.now())
+                    - WebKit.monotonicTimeSecondsSinceEpochForSwiftEmbedded(state.creationTime)) * 1_000_000_000
+            )
+        )
+#else
         let lifetime = state.creationTime.duration(to: .now)
+#endif
         if lifetime < minimumLifetimeBeforeIdleExit && !Self.simulatingMemoryPressure {
             WebKit.LogChannel.Process().releaseLog.log("GPUProcess::tryExitIfUnused: GPUProcess is idle and under memory pressure but it is not exiting because it has just launched")
             // Check again after the process have lived long enough (minimumLifetimeBeforeIdleExit) to see if the GPUProcess
             // can idle-exit then.
             if state.idleExitCheck == nil {
                 state.idleExitCheck = Task { @MainActor [self] in
+#if hasFeature(Embedded)
+                    try? await Task.sleepOnMainRunLoop(for: minimumLifetimeBeforeIdleExit - lifetime)
+#else
                     try? await Task.sleep(for: minimumLifetimeBeforeIdleExit - lifetime, clock: .suspending)
+#endif
                     guard !Task.isCancelled else {
                         return
                     }

@@ -56,7 +56,11 @@ SincResampler::SincResampler(double scaleFactor, unsigned requestFrames, Functio
     : m_requestFrames(requestFrames)
     , m_provideInput(WTF::move(provideInput))
     , m_inputBuffer(m_requestFrames + kernelSize)
+#if USE(SWIFT_EMBEDDED)
+    , m_swift(makeUnique<AudioDSPSwiftState<SincResamplerKernelBox>>(makeSincResamplerKernelBox(scaleFactor, requestFrames)))
+#else
     , m_swift(makeUnique<AudioDSPSwiftState<SincResamplerKernel>>(makeSincResamplerKernel(scaleFactor, requestFrames)))
+#endif
 {
     ASSERT(m_provideInput);
     ASSERT(m_requestFrames > 0);

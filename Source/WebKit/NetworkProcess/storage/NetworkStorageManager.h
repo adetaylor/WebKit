@@ -103,7 +103,12 @@ class FileSystemStorageHandle;
 class FileSystemStorageHandleRegistry;
 class FileSystemStorageManager;
 class IDBStorageRegistry;
+#if USE(SWIFT_EMBEDDED)
+// Embedded Swift: C++ holds a route in its box (SwiftIDBStorageRegistry.swift), since the C++ header cannot copy the struct.
+class IDBTransactionRouteBox;
+#else
 class IDBTransactionRoute;
+#endif
 class NetworkProcess;
 class ServiceWorkerStorageManager;
 class StorageAreaBase;
@@ -180,7 +185,11 @@ private:
     NODELETE bool isStorageAreaTypeEnabled(IPC::Connection&, StorageAreaBase::StorageType) const;
     NODELETE bool useSQLiteMemoryBackingStore() const;
 
+public:
+    // Public for Swift: a private nested type its Swift uses fails to serialize in Embedded Swift.
     enum class ShouldUpdateOriginAccessTime: bool { No, Yes };
+
+private:
     void writeOriginToFileIfNecessary(const WebCore::ClientOrigin&, ShouldUpdateOriginAccessTime, StorageAreaBase* = nullptr);
     enum class ShouldWriteOriginFile : bool { No, Yes };
     CheckedRef<OriginStorageManager> originStorageManager(const WebCore::ClientOrigin&, ShouldWriteOriginFile = ShouldWriteOriginFile::Yes, ShouldUpdateOriginAccessTime = ShouldUpdateOriginAccessTime::No);
@@ -292,7 +301,11 @@ private:
     const SuspendableWorkQueue& workQueue() const WTF_RETURNS_CAPABILITY(m_queue.get()) { return m_queue; }
     SuspendableWorkQueue& workQueue() WTF_RETURNS_CAPABILITY(m_queue.get()) { return m_queue; }
     OriginQuotaManager::Parameters originQuotaManagerParameters(const WebCore::ClientOrigin&);
+#if USE(SWIFT_EMBEDDED)
+    std::optional<IDBTransactionRouteBox> idbTransaction(const WebCore::IDBRequestData&, IPC::Connection&);
+#else
     std::optional<IDBTransactionRoute> idbTransaction(const WebCore::IDBRequestData&, IPC::Connection&);
+#endif
     void setStorageSiteValidationEnabledInternal(bool);
     void updateAllowedSitesForConnectionInternal(IPC::Connection::UniqueID, std::optional<HashSet<WebCore::RegistrableDomain>>&&);
     bool isSiteAllowedForConnection(IPC::Connection::UniqueID, const WebCore::RegistrableDomain&) const;

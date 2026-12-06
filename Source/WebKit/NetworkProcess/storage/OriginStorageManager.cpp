@@ -244,7 +244,11 @@ SessionStorageManager& OriginStorageManager::StorageBucket::sessionStorageManage
 IDBStorageManager& OriginStorageManager::StorageBucket::idbStorageManager(WorkQueue& queue, IDBStorageRegistry& registry, IDBQuotaCheckHolder::QuotaCheckFunction&& quotaCheckFunction, bool useSQLiteMemoryBackingStore)
 {
     if (!m_idbStorageManager)
+#if USE(SWIFT_EMBEDDED)
+        lazyInitialize(m_idbStorageManager, makeUniqueWithoutFastMallocCheck<IDBStorageManager>(makeIDBStorageManager(&queue, resolvedIDBStoragePath(), registry, IDBQuotaCheckHolder { WTF::move(quotaCheckFunction) }, useSQLiteMemoryBackingStore)));
+#else
         lazyInitialize(m_idbStorageManager, makeUniqueWithoutFastMallocCheck<IDBStorageManager>(IDBStorageManager::init(&queue, resolvedIDBStoragePath(), registry, IDBQuotaCheckHolder { WTF::move(quotaCheckFunction) }, useSQLiteMemoryBackingStore)));
+#endif
     return *m_idbStorageManager;
 }
 
@@ -557,7 +561,11 @@ String OriginStorageManager::StorageBucket::resolvedIDBStoragePath()
         m_resolvedIDBStoragePath = m_customIDBStoragePath;
     } else {
         auto idbStoragePath = typeStoragePath(StorageType::IndexedDB);
+#if USE(SWIFT_EMBEDDED)
+        auto moved = idbStorageManagerMigrateOriginData(m_customIDBStoragePath, idbStoragePath);
+#else
         auto moved = IDBStorageManager::migrateOriginData(m_customIDBStoragePath, idbStoragePath);
+#endif
         if (!moved && FileSystem::fileExists(idbStoragePath)) {
             auto fileNames = FileSystem::listDirectory(m_customIDBStoragePath);
             auto newFileNames = FileSystem::listDirectory(idbStoragePath);
@@ -649,7 +657,11 @@ Ref<OriginQuotaManager> OriginStorageManager::createQuotaManager(OriginQuotaMana
             if (!totalFileSystemStorageSize.hasOverflowed())
                 fileSystemStorageSize = totalFileSystemStorageSize;
         }
+#if USE(SWIFT_EMBEDDED)
+        return idbStorageManagerIdbStorageSize(idbStoragePath) + CacheStorageManager::cacheStorageSize(cacheStoragePath) + fileSystemStorageSize;
+#else
         return IDBStorageManager::idbStorageSize(idbStoragePath) + CacheStorageManager::cacheStorageSize(cacheStoragePath) + fileSystemStorageSize;
+#endif
     };
 
     return OriginQuotaManager::create(WTF::move(parameters), WTF::move(getUsageFunction));

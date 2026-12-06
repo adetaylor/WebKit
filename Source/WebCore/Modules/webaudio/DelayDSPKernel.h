@@ -31,7 +31,11 @@
 
 namespace WebCore {
 
+#if USE(SWIFT_EMBEDDED)
+class DelayKernelBox;
+#else
 class DelayKernel;
+#endif
 
 class DelayProcessor;
     
@@ -53,7 +57,11 @@ public:
     NODELETE bool requiresTailProcessing() const final;
 
 private:
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<DelayKernelBox>> m_swift;
+#else
     std::unique_ptr<AudioDSPSwiftState<DelayKernel>> m_swift;
+#endif
     double m_desiredDelayFrames { 0 };
 
     DelayProcessor* delayProcessor() { return downcast<DelayProcessor>(processor()); }

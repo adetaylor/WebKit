@@ -108,6 +108,15 @@ void dispatchOnMainRunLoopForStatistics(uint64_t identifier)
     });
 }
 
+#if USE(SWIFT_EMBEDDED)
+void dispatchOnMainRunLoopAfterForStatistics(uint64_t identifier, double seconds)
+{
+    RunLoop::mainSingleton().dispatchAfter(Seconds { seconds }, [identifier] {
+        WebResourceLoadStatisticsStore::runStatisticsMainPostForSwift(identifier);
+    });
+}
+#endif
+
 WebResourceLoadStatisticsStore::WebResourceLoadStatisticsStore(NetworkSession& networkSession, const String& resourceLoadStatisticsDirectory, ShouldIncludeLocalhost shouldIncludeLocalhost, ResourceLoadStatistics::IsEphemeral isEphemeral)
     : m_networkSession(networkSession)
     , m_statisticsSessionID(networkSession.sessionID().toUInt64())

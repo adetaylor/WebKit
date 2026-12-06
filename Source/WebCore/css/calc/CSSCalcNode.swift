@@ -42,6 +42,9 @@ internal import Darwin
 internal import ucrt
 #elseif canImport(Glibc)
 internal import Glibc
+#elseif hasFeature(Embedded)
+// Embedded Swift has no Glibc overlay; the C library is its Clang module.
+internal import SwiftGlibc
 #endif
 
 // This file holds the calculation trees Swift owns while it works on a CSSCalc::Tree or a Style::Calculation::Tree,
@@ -1489,6 +1492,35 @@ private enum CMath {
     static func fmod(_ x: Double, _ y: Double) -> Double { Glibc.fmod(x, y) }
     @inline(always)
     static func floor(_ x: Double) -> Double { Glibc.floor(x) }
+    #elseif hasFeature(Embedded)
+    @inline(always)
+    static func sin(_ x: Double) -> Double { SwiftGlibc.sin(x) }
+    @inline(always)
+    static func cos(_ x: Double) -> Double { SwiftGlibc.cos(x) }
+    @inline(always)
+    static func tan(_ x: Double) -> Double { SwiftGlibc.tan(x) }
+    @inline(always)
+    static func asin(_ x: Double) -> Double { SwiftGlibc.asin(x) }
+    @inline(always)
+    static func acos(_ x: Double) -> Double { SwiftGlibc.acos(x) }
+    @inline(always)
+    static func atan(_ x: Double) -> Double { SwiftGlibc.atan(x) }
+    @inline(always)
+    static func atan2(_ y: Double, _ x: Double) -> Double { SwiftGlibc.atan2(y, x) }
+    @inline(always)
+    static func pow(_ x: Double, _ y: Double) -> Double { SwiftGlibc.pow(x, y) }
+    @inline(always)
+    static func sqrt(_ x: Double) -> Double { SwiftGlibc.sqrt(x) }
+    @inline(always)
+    static func log(_ x: Double) -> Double { SwiftGlibc.log(x) }
+    @inline(always)
+    static func exp(_ x: Double) -> Double { SwiftGlibc.exp(x) }
+    @inline(always)
+    static func fabs(_ x: Double) -> Double { SwiftGlibc.fabs(x) }
+    @inline(always)
+    static func fmod(_ x: Double, _ y: Double) -> Double { SwiftGlibc.fmod(x, y) }
+    @inline(always)
+    static func floor(_ x: Double) -> Double { SwiftGlibc.floor(x) }
     #endif
 }
 

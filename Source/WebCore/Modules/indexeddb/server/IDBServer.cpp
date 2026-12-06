@@ -59,7 +59,11 @@ IDBServer::IDBServer(WorkQueue& queue, const String& databaseDirectoryPath, Spac
     assertIsCurrent(m_queue);
     RELEASE_ASSERT(databaseDirectoryPath.isSafeToSendToAnotherThread());
 
+#if USE(SWIFT_EMBEDDED)
+    m_server = makeUniqueWithoutFastMallocCheck<SwiftIDBServer>(makeSwiftIDBServer(m_queue.ptr(), databaseDirectoryPath, IDBSpaceRequesterHolder { WTF::move(spaceRequester) }));
+#else
     m_server = makeUniqueWithoutFastMallocCheck<SwiftIDBServer>(SwiftIDBServer::init(m_queue.ptr(), databaseDirectoryPath, IDBSpaceRequesterHolder { WTF::move(spaceRequester) }));
+#endif
 }
 
 IDBServer::~IDBServer()
@@ -194,7 +198,14 @@ void IDBServer::databaseConnectionClosed(IDBDatabaseConnectionIdentifier databas
 
 void IDBServer::abortOpenAndUpgradeNeeded(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const std::optional<IDBResourceIdentifier>& transactionIdentifier)
 {
+#if USE(SWIFT_EMBEDDED)
+    if (transactionIdentifier)
+        m_server->abortOpenAndUpgradeNeeded(databaseConnectionIdentifier, *transactionIdentifier);
+    else
+        m_server->abortOpenAndUpgradeNeededWithoutTransaction(databaseConnectionIdentifier);
+#else
     m_server->abortOpenAndUpgradeNeeded(databaseConnectionIdentifier, transactionIdentifier ? swift::Optional<IDBResourceIdentifier>::init(*transactionIdentifier) : swift::Optional<IDBResourceIdentifier>::none());
+#endif
 }
 
 void IDBServer::didFireVersionChangeEvent(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, IndexedDB::ConnectionClosedOnBehalfOfServer connectionClosed)
@@ -204,7 +215,11 @@ void IDBServer::didFireVersionChangeEvent(IDBDatabaseConnectionIdentifier databa
 
 void IDBServer::didGenerateIndexKeyForRecord(const IDBResourceIdentifier& transactionIdentifier, const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo& indexInfo, const IDBKeyData& key, const IndexKey& indexKey, std::optional<int64_t> recordID)
 {
+#if USE(SWIFT_EMBEDDED)
+    m_server->didGenerateIndexKeyForRecord(transactionIdentifier, requestIdentifier, indexInfo, key, indexKey, recordID.has_value(), recordID.value_or(0));
+#else
     m_server->didGenerateIndexKeyForRecord(transactionIdentifier, requestIdentifier, indexInfo, key, indexKey, recordID ? swift::Optional<int64_t>::init(*recordID) : swift::Optional<int64_t>::none());
+#endif
 }
 
 void IDBServer::openDBRequestCancelled(const IDBOpenRequestData& requestData)
@@ -232,7 +247,11 @@ void IDBServer::closeAndDeleteDatabasesModifiedSince(WallTime modificationTime)
 
 uint64_t IDBServer::diskUsage(const String& rootDirectory, const ClientOrigin& origin)
 {
+#if USE(SWIFT_EMBEDDED)
+    return swiftIDBServerDiskUsage(rootDirectory, origin);
+#else
     return SwiftIDBServer::diskUsage(rootDirectory, origin);
+#endif
 }
 
 } // namespace WebCore::IDBServer

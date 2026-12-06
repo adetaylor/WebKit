@@ -29,6 +29,27 @@ import _Concurrency_SPI
 #endif
 #endif
 
+#if hasFeature(Embedded)
+import _Concurrency
+internal import wtf
+// Embedded Swift has no MainActor; WebCore's stands in for it (MainActorEmbedded.swift).
+internal import WebCore
+
+typealias MainActor = WebCore.MainActor
+
+// Embedded Swift has no preconditionIsolated() or assertIsolated(). The main actor runs on the main thread, so these check
+// for it, as its assumeIsolated() does (MainActorEmbedded.swift).
+extension WebCore.MainActor {
+    static func preconditionIsolated(file: StaticString = #fileID, line: UInt = #line) {
+        precondition(WTF.isMainThread(), "Not on the main actor", file: file, line: line)
+    }
+
+    static func assertIsolated(file: StaticString = #fileID, line: UInt = #line) {
+        assert(WTF.isMainThread(), "Not on the main actor", file: file, line: line)
+    }
+}
+#endif
+
 extension Task where Failure == Never {
     /// `Task.immediate` for a main-actor operation: it runs inline until its first suspension, so that
     /// generated dispatch handles a message in order with C++-handled messages. `Task.immediate` needs

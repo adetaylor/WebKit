@@ -29,6 +29,10 @@
 import Dispatch
 #endif
 import WebKit_Internal
+#if hasFeature(Embedded)
+// Embedded Swift's MainActor is WebCore's.
+internal import WebCore
+#endif
 
 // A receiver of a web process's messages that the connection's Swift state owns and routes the messages to while the
 // connection is in the GPU process.

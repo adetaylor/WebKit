@@ -1885,6 +1885,13 @@ endif ()
 if (LTO_MODE AND WEBKIT_SWIFT_LTO)
     list(APPEND _jsc_swift_platform_flags -Xfrontend -lto=llvm-${LTO_MODE} -Xfrontend -emit-bc)
 endif ()
+# FIXME: In Embedded Swift the header's standard library bindings need type metadata Embedded Swift does not define,
+# so the header leaves them out, as WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER does.
+set(_jsc_swift_expose_decls has-expose-attr-or-stdlib)
+if (USE_SWIFT_EMBEDDED)
+    list(APPEND _jsc_swift_platform_flags ${WEBKIT_SWIFT_EMBEDDED_COMMAND_FLAGS})
+    set(_jsc_swift_expose_decls has-expose-attr)
+endif ()
 set(_jsc_swift_shared_flags
     -wmo -swift-version 6 -cxx-interoperability-mode=default
     -Xcc -std=c++2b -Xcc -fvisibility=hidden -Xcc -O2 -Xllvm -enable-dfa-jump-thread
@@ -1895,7 +1902,7 @@ set(_jsc_swift_shared_flags
     -enable-experimental-feature ImportNonPublicCxxMembers -enable-experimental-feature LifetimeDependence
     -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers
     -strict-memory-safety
-    -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib
+    -Xfrontend -clang-header-expose-decls=${_jsc_swift_expose_decls}
     -Xfrontend -emit-clang-header-min-access -Xfrontend internal)
 
 # libJavaScriptCore's Swift, the module JSCSwift. It imports JSCSwiftBoundary.modulemap's headers, which include
@@ -2227,6 +2234,8 @@ endif ()
 # lowlevelinterpreter lib objects get propogated.
 if (${JavaScriptCore_LIBRARY_TYPE} STREQUAL "OBJECT")
     list(APPEND JavaScriptCore_PRIVATE_LIBRARIES $<TARGET_OBJECTS:LowLevelInterpreterLib>)
+    # Likewise the Swift objects: $<TARGET_OBJECTS:JavaScriptCore> leaves out EXTERNAL_OBJECT sources.
+    list(APPEND JavaScriptCore_PRIVATE_LIBRARIES "${_jsc_swift_obj}" "${_jsc_json_swift_obj}")
 else ()
     list(APPEND JavaScriptCore_PRIVATE_LIBRARIES LowLevelInterpreterLib)
 endif ()

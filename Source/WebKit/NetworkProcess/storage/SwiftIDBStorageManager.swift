@@ -372,3 +372,53 @@ final class IDBStorageManager {
         }
     }
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+@used
+func makeIDBStorageManager(
+    queue: WTF.WorkQueue,
+    path: consuming WTF.String,
+    registry: IDBStorageRegistry,
+    quotaCheck: consuming WebKit.IDBQuotaCheckHolder,
+    useSQLiteMemoryBackingStore: Bool
+) -> IDBStorageManager {
+    IDBStorageManager(queue: queue, path: path, registry: registry, quotaCheck: quotaCheck, useSQLiteMemoryBackingStore: useSQLiteMemoryBackingStore)
+}
+#endif
+
+#if hasFeature(Embedded)
+// The C++ header calls a static member through the class's metatype, which Embedded Swift has no metadata
+// accessor for, so C++ calls these.
+@_expose(Cxx)
+@used
+func idbStorageManagerCreateVersionDirectoryIfNeeded(_ rootDirectory: WTF.String) {
+    IDBStorageManager.createVersionDirectoryIfNeeded(rootDirectory)
+}
+
+@_expose(Cxx)
+@used
+func idbStorageManagerIdbStorageOriginDirectory(_ rootDirectory: WTF.String, _ origin: WebCore.ClientOrigin) -> WTF.String {
+    IDBStorageManager.idbStorageOriginDirectory(rootDirectory, origin)
+}
+
+@_expose(Cxx)
+@used
+func idbStorageManagerOriginsOfIDBStorageData(_ rootDirectory: WTF.String) -> WebCore.ClientOriginVector {
+    IDBStorageManager.originsOfIDBStorageData(rootDirectory)
+}
+
+@_expose(Cxx)
+@used
+func idbStorageManagerMigrateOriginData(_ oldOriginDirectory: WTF.String, _ newOriginDirectory: WTF.String) -> Bool {
+    IDBStorageManager.migrateOriginData(oldOriginDirectory, newOriginDirectory)
+}
+
+@_expose(Cxx)
+@used
+func idbStorageManagerIdbStorageSize(_ originDirectory: WTF.String) -> UInt64 {
+    IDBStorageManager.idbStorageSize(originDirectory)
+}
+#endif

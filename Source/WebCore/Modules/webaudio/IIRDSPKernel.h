@@ -32,7 +32,11 @@
 
 namespace WebCore {
 
+#if USE(SWIFT_EMBEDDED)
+class IIRKernelBox;
+#else
 class IIRKernel;
+#endif
 
 class IIRDSPKernel final : public AudioDSPKernel {
     WTF_MAKE_TZONE_ALLOCATED(IIRDSPKernel);
@@ -53,7 +57,11 @@ private:
     void reset() final;
     NODELETE bool requiresTailProcessing() const final;
 
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<IIRKernelBox>> m_swift;
+#else
     std::unique_ptr<AudioDSPSwiftState<IIRKernel>> m_swift;
+#endif
 };
 
 } // namespace WebCore

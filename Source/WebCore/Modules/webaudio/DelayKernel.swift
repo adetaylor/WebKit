@@ -80,7 +80,11 @@ private func copyFloats(
 private let delayRenderQuantumSize = 128
 
 /// The state of a delay line.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public struct DelayKernel {
     // The circular buffer of `length` frames, followed by a copy of its first delayRenderQuantumSize frames:
     // buffer[length + j] == buffer[j] for j < delayRenderQuantumSize. A read of at most a render quantum that starts
@@ -367,7 +371,11 @@ private func delayBufferLength(_ maxDelayFrames: UInt) -> Int {
 /// Creates the delay kernel of a DelayProcessor with `maxDelayTime` and `sampleRate`; without a positive sample rate,
 /// the delay is 0 and has no buffer; a negative or NaN `maxDelayTime` has none either. `maxDelayFrames` is the delay
 /// in frames, rounded up, when there is a buffer.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func makeDelayKernel(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernel {
     guard sampleRate > 0 else {
         return DelayKernel(bufferLength: 0, maxDelayTime: 0, sampleRate: sampleRate)
@@ -379,14 +387,22 @@ public func makeDelayKernel(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDe
 
 /// Creates a delay kernel for delays of up to `maxDelayTime` seconds; one of 0 or less has no buffer. `maxDelayFrames`
 /// is the delay in frames, rounded up, when there is a buffer.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func makeDelayKernelWithMaxDelayTime(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernel {
     let hasBuffer = !(maxDelayTime <= 0)
     return DelayKernel(bufferLength: hasBuffer ? delayBufferLength(maxDelayFrames) : 0, maxDelayTime: maxDelayTime, sampleRate: sampleRate)
 }
 
 /// Whether the kernel has a circular buffer, without which DelayDSPKernel::process does nothing.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func delayHasBuffer(_ kernel: borrowing DelayKernel) -> Bool {
     kernel.hasBuffer
 }
@@ -396,7 +412,11 @@ public func delayHasBuffer(_ kernel: borrowing DelayKernel) -> Bool {
 /// `destinationAlignment` is the offset of `destination` from a 16-byte boundary, in floats. A source that is the
 /// destination comes as an empty span (inputUnlessOutput), and the destination's first `count` frames are delayed in
 /// place.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func delayProcessKRate(
     _ kernel: inout DelayKernel,
     _ source: AudioDSPSpanConstFloat,
@@ -417,7 +437,11 @@ public func delayProcessKRate(
 /// Delays the `count` frames of `source` into `destination` by one delay time per frame, in seconds; a source that is
 /// the destination comes as an empty span (inputUnlessOutput), and the destination's first `count` frames are delayed
 /// in place.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func delayProcessARate(
     _ kernel: inout DelayKernel,
     _ source: AudioDSPSpanConstFloat,
@@ -436,13 +460,82 @@ public func delayProcessARate(
 }
 
 /// Clears the delay line.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func delayReset(_ kernel: inout DelayKernel) {
     kernel.reset()
 }
 
 /// The tail time in seconds.
+#if hasFeature(Embedded)
+@_expose(!Cxx)
+#else
 @_expose(Cxx)
+#endif
 public func delayTailTime(_ kernel: borrowing DelayKernel) -> Double {
     kernel.tailTime
 }
+
+#if hasFeature(Embedded)
+// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
+// Embedded Swift C++ holds a DelayKernel in this box, and calls these forms of its functions.
+@_expose(Cxx)
+public final class DelayKernelBox {
+    var kernel: DelayKernel
+
+    init(_ kernel: consuming DelayKernel) {
+        self.kernel = kernel
+    }
+}
+
+@_expose(Cxx)
+public func makeDelayKernelBox(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernelBox {
+    DelayKernelBox(makeDelayKernel(maxDelayTime, sampleRate, maxDelayFrames))
+}
+
+@_expose(Cxx)
+public func makeDelayKernelBoxWithMaxDelayTime(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernelBox {
+    DelayKernelBox(makeDelayKernelWithMaxDelayTime(maxDelayTime, sampleRate, maxDelayFrames))
+}
+
+@_expose(Cxx)
+public func delayHasBuffer(_ kernel: DelayKernelBox) -> Bool {
+    delayHasBuffer(kernel.kernel)
+}
+
+@_expose(Cxx)
+public func delayProcessKRate(
+    _ kernel: DelayKernelBox,
+    _ source: AudioDSPSpanConstFloat,
+    _ destination: AudioDSPSpanFloat,
+    _ count: Int,
+    _ delayTime: Double,
+    _ destinationAlignment: Int
+) {
+    unsafe delayProcessKRate(&kernel.kernel, source, destination, count, delayTime, destinationAlignment)
+}
+
+@_expose(Cxx)
+public func delayProcessARate(
+    _ kernel: DelayKernelBox,
+    _ source: AudioDSPSpanConstFloat,
+    _ destination: AudioDSPSpanFloat,
+    _ count: Int,
+    _ delayTimes: AudioDSPSpanConstFloat
+) {
+    unsafe delayProcessARate(&kernel.kernel, source, destination, count, delayTimes)
+}
+
+@_expose(Cxx)
+public func delayReset(_ kernel: DelayKernelBox) {
+    delayReset(&kernel.kernel)
+}
+
+@_expose(Cxx)
+public func delayTailTime(_ kernel: DelayKernelBox) -> Double {
+    delayTailTime(kernel.kernel)
+}
+#endif

@@ -398,13 +398,15 @@ public:
     void setSelfAndChildrenNeedPositionUpdate();
     void setSelfAndDescendantsNeedPositionUpdate();
 
-private:
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum class LayerPositionUpdates : uint8_t {
         NeedsPositionUpdate  = 1 << 0,
         DescendantNeedsPositionUpdate = 1 << 1,
         AllChildrenNeedPositionUpdate = 1 << 2,
         AllDescendantsNeedPositionUpdate = 1 << 3,
     };
+private:
 
     // Adds the bit, and returns whether the bits lacked it.
     bool addLayerPositionDirtyBit(LayerPositionUpdates bit)
@@ -1395,6 +1397,8 @@ private:
 
     void willUpdateLayerPositions();
 
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum UpdateLayerPositionsFlag : uint16_t {
         CheckForRepaint                     = 1 << 0,
         NeedsFullRepaintInBacking           = 1 << 1,
@@ -1409,6 +1413,7 @@ private:
         EnvironmentChanged                  = 1 << 10,
         SeenStickyLayer                     = 1 << 11,
     };
+private:
     static OptionSet<UpdateLayerPositionsFlag> flagsForUpdateLayerPositions(RenderLayer& startingLayer);
 
     // UpdateLayerPositionsFlags that describe changes to the layer tree
@@ -1441,6 +1446,8 @@ private:
     // offsetFromContainer() reports its offset through a bool*, which Swift can only pass as an unsafe pointer.
     LayoutPoint locationInInlineBoxContainingBlock(const RenderLayerModelObject& container) const;
 
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum UpdateLayerPositionsAfterScrollFlag {
         IsOverflowScroll                        = 1 << 0,
         HasSeenViewportConstrainedAncestor      = 1 << 1,
@@ -1448,7 +1455,6 @@ private:
         HasChangedAncestor                      = 1 << 3,
         SkipsUnconstrainedSubtrees              = 1 << 4,
     };
-public:
     // Public, so that Swift can name the sets in its definitions of the private members.
     using UpdateLayerPositionsFlags = OptionSet<UpdateLayerPositionsFlag>;
     using UpdateLayerPositionsAfterScrollFlags = OptionSet<UpdateLayerPositionsAfterScrollFlag>;

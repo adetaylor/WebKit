@@ -60,11 +60,14 @@ final class RemoteSnapshotDisplayListsReference: @unchecked Sendable {
     }
 }
 
+// Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
 extension RemoteSnapshotDisplayListsReference: CustomReflectable {
     // Nothing to reflect: the display lists' frames are reached only under their lock, in C++.
     var customMirror: Mirror {
         Mirror(self, children: [])
     }
 }
+#endif
 
 #endif // ENABLE_GPU_PROCESS && !ENABLE_GPU_PROCESS_CG_RENDERER_SWIFT

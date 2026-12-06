@@ -42,8 +42,13 @@ FilterResults::FilterResults(std::unique_ptr<ImageBufferAllocator>&& allocator)
     : m_allocator(allocator ? WTF::move(allocator) : makeUnique<ImageBufferAllocator>())
     , m_imageAllocator(FilterImageAllocator::create(*m_allocator))
 {
+#if USE(SWIFT_EMBEDDED)
+    static_assert(sizeof(FilterResultsImplBox) <= sizeof(m_impl) && alignof(FilterResultsImplBox) <= alignof(ImplLayout));
+    new (m_impl) FilterResultsImplBox(makeFilterResultsImplBox());
+#else
     static_assert(sizeof(FilterResultsImpl) == sizeof(m_impl) && alignof(FilterResultsImpl) == alignof(ImplLayout));
     new (m_impl) FilterResultsImpl(FilterResultsImpl::init());
+#endif
 }
 
 FilterResults::~FilterResults()
@@ -52,10 +57,17 @@ FilterResults::~FilterResults()
     m_imageAllocator->revoke();
 }
 
+#if USE(SWIFT_EMBEDDED)
+FilterResultsImplBox& FilterResults::swiftImpl()
+{
+    return *std::launder(reinterpret_cast<FilterResultsImplBox*>(m_impl));
+}
+#else
 FilterResultsImpl& FilterResults::swiftImpl()
 {
     return *std::launder(reinterpret_cast<FilterResultsImpl*>(m_impl));
 }
+#endif
 
 void FilterResults::clearEffectResult(const Filter& filter, unsigned effectIndex)
 {

@@ -24,6 +24,10 @@
 #if ENABLE_GPU_PROCESS && ENABLE_VIDEO && ENABLE_GPU_PROCESS_MEDIA_SWIFT
 
 import WebKit_Internal
+#if hasFeature(Embedded)
+// Embedded Swift's MainActor is WebCore's.
+internal import WebCore
+#endif
 
 // The media players of the GPU process's RemoteMediaPlayerManagerProxys, one for each web process's connection: by the
 // manager's identifier, then by player identifier.

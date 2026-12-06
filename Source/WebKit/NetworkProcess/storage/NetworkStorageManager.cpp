@@ -243,7 +243,11 @@ NetworkStorageManager::NetworkStorageManager(NetworkProcess& process, PAL::Sessi
         protectedThis->setStorageSiteValidationEnabledInternal(storageSiteValidationEnabled);
         protectedThis->m_fileSystemStorageHandleRegistry = FileSystemStorageHandleRegistry::create();
         lazyInitialize(protectedThis->m_storageAreaRegistry, makeUnique<StorageAreaRegistry>());
+#if USE(SWIFT_EMBEDDED)
+        lazyInitialize(protectedThis->m_idbStorageRegistry, makeUniqueWithoutFastMallocCheck<IDBStorageRegistry>(makeIDBStorageRegistry(&protectedThis->workQueue())));
+#else
         lazyInitialize(protectedThis->m_idbStorageRegistry, makeUniqueWithoutFastMallocCheck<IDBStorageRegistry>(IDBStorageRegistry::init(&protectedThis->workQueue())));
+#endif
         lazyInitialize(protectedThis->m_cacheStorageRegistry, CacheStorageRegistry::create());
         protectedThis->m_unifiedOriginStorageLevel = level;
         protectedThis->m_path = path;
@@ -267,7 +271,11 @@ NetworkStorageManager::NetworkStorageManager(NetworkProcess& process, PAL::Sessi
         }
 #endif
 
+#if USE(SWIFT_EMBEDDED)
+        idbStorageManagerCreateVersionDirectoryIfNeeded(protectedThis->m_customIDBStoragePath);
+#else
         IDBStorageManager::createVersionDirectoryIfNeeded(protectedThis->m_customIDBStoragePath);
+#endif
         if (timeBasedEvictionMode != TimeBasedEvictionMode::Disabled)
             protectedThis->performTimeBasedEviction(timeBasedEvictionMode, timeBasedEvictionThreshold, timeBasedEvictionIntervalOverride);
     });
@@ -525,7 +533,11 @@ WallTime NetworkStorageManager::lastModificationTimeForOrigin(const WebCore::Cli
         auto localStoragePath = LocalStorageManager::localStorageFilePath(m_customLocalStoragePath, origin);
         auto localStorageModificationTime = valueOrDefault(FileSystem::fileModificationTime(localStoragePath));
         lastModificationTime = std::max(localStorageModificationTime, lastModificationTime);
+#if USE(SWIFT_EMBEDDED)
+        auto idbStoragePath = idbStorageManagerIdbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#else
         auto idbStoragePath = IDBStorageManager::idbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#endif
         auto idbStorageModificationTime = valueOrDefault(FileSystem::fileModificationTime(idbStoragePath));
         lastModificationTime = std::max(idbStorageModificationTime, lastModificationTime);
         [[fallthrough]];
@@ -804,7 +816,11 @@ CheckedRef<OriginStorageManager> NetworkStorageManager::originStorageManager(con
     CheckedRef originStorageManager = *m_originStorageManagers.ensure(origin, [&] {
         auto originDirectory = originDirectoryPath(m_path, origin, m_salt);
         auto localStoragePath = LocalStorageManager::localStorageFilePath(m_customLocalStoragePath, origin);
+#if USE(SWIFT_EMBEDDED)
+        auto idbStoragePath = idbStorageManagerIdbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#else
         auto idbStoragePath = IDBStorageManager::idbStorageOriginDirectory(m_customIDBStoragePath, origin);
+#endif
         auto cacheStoragePath = CacheStorageManager::cacheStorageOriginDirectory(m_customCacheStoragePath, origin);
         CacheStorageManager::copySaltFileToOriginDirectory(m_customCacheStoragePath, cacheStoragePath);
         OriginQuotaManager::IncreaseQuotaFunction increaseQuotaFunction = [sessionID = m_sessionID, origin, connection = m_parentConnection] (auto identifier, auto currentQuota, auto currentUsage, auto requestedIncrease) mutable {
@@ -1161,7 +1177,11 @@ HashSet<WebCore::ClientOrigin> NetworkStorageManager::getAllOrigins()
     for (auto& origin : LocalStorageManager::originsOfLocalStorageData(m_customLocalStoragePath))
         allOrigins.add(WebCore::ClientOrigin { origin, origin });
 
+#if USE(SWIFT_EMBEDDED)
+    for (auto& origin : idbStorageManagerOriginsOfIDBStorageData(m_customIDBStoragePath))
+#else
     for (auto& origin : IDBStorageManager::originsOfIDBStorageData(m_customIDBStoragePath))
+#endif
         allOrigins.add(origin);
 
     for (auto& origin : CacheStorageManager::originsOfCacheStorageData(m_customCacheStoragePath))
@@ -1933,8 +1953,12 @@ void NetworkStorageManager::databaseConnectionClosed(IPC::Connection& ipcConnect
         return;
 
     WebCore::IDBDatabaseIdentifier databaseIdentifier;
+#if USE(SWIFT_EMBEDDED)
+    if (connection->databaseIdentifier(databaseIdentifier)) {
+#else
     if (auto connectionDatabaseIdentifier = connection->databaseIdentifier()) {
         databaseIdentifier = connectionDatabaseIdentifier.get();
+#endif
         STORAGE_MESSAGE_CHECK(isSiteAllowedForConnection(ipcConnection.uniqueID(), WebCore::RegistrableDomain { databaseIdentifier.origin().topOrigin }), ipcConnection);
         connection->connectionClosedFromClient();
     }
@@ -1963,7 +1987,11 @@ void NetworkStorageManager::didFireVersionChangeEvent(IPC::Connection& ipcConnec
 void NetworkStorageManager::didGenerateIndexKeyForRecord(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& transactionIdentifier, const WebCore::IDBResourceIdentifier& requestIdentifier, const WebCore::IDBIndexInfo& indexInfo, const WebCore::IDBKeyData& key, const WebCore::IndexKey& indexKey, std::optional<int64_t> recordID)
 {
     if (auto transaction = idbTransactionRoute(*m_idbStorageRegistry, transactionIdentifier, connection))
+#if USE(SWIFT_EMBEDDED)
+        transaction->didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID.has_value(), recordID.value_or(0));
+#else
         transaction->didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID ? swift::Optional<int64_t>::init(*recordID) : swift::Optional<int64_t>::none());
+#endif
 }
 
 void NetworkStorageManager::abortTransaction(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& transactionIdentifier)
@@ -1989,7 +2017,11 @@ void NetworkStorageManager::didFinishHandlingVersionChangeTransaction(IPC::Conne
     }
 }
 
+#if USE(SWIFT_EMBEDDED)
+std::optional<IDBTransactionRouteBox> NetworkStorageManager::idbTransaction(const WebCore::IDBRequestData& requestData, IPC::Connection& connection)
+#else
 std::optional<IDBTransactionRoute> NetworkStorageManager::idbTransaction(const WebCore::IDBRequestData& requestData, IPC::Connection& connection)
+#endif
 {
     return idbTransactionRoute(*m_idbStorageRegistry, requestData.transactionIdentifier(), connection);
 }
@@ -2109,10 +2141,17 @@ void NetworkStorageManager::putOrAdd(IPC::Connection& connection, const WebCore:
             RELEASE_LOG_FAULT(IndexedDB, "NetworkStorageManager::putOrAdd: FileSystemHandle storage registry is unavailable");
             return;
         }
+#if USE(SWIFT_EMBEDDED)
+        WebCore::IDBDatabaseIdentifier databaseIdentifier;
+        if (!transaction->databaseIdentifier(databaseIdentifier))
+            return;
+        auto origin = databaseIdentifier.origin();
+#else
         auto databaseIdentifier = transaction->databaseIdentifier();
         if (!databaseIdentifier)
             return;
         auto origin = databaseIdentifier.get().origin();
+#endif
         Ref fileSystemStorageManager = originStorageManager(origin)->fileSystemStorageManager(workQueue(), *protect(m_fileSystemStorageHandleRegistry), origin);
         auto records = fileSystemStorageManager->lookupHandles(value.fileSystemHandleGlobalIdentifiers());
         if (!records) {

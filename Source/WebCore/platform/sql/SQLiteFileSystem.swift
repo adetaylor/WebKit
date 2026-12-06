@@ -121,7 +121,8 @@ extension WebCore.SQLiteFileSystem {
     @implementation
     public static func databaseFileSize(_ filePath: WTF.String) -> UInt64 {
         databaseFileSuffixes.reduce(0) { totalSize, suffix in
-            totalSize &+ (Optional(fromCxx: FileSystem.fileSize(databaseFilePath(filePath, suffix: suffix))) ?? 0)
+            // uint64_t is UInt64 on Darwin and UInt (unsigned long) on 64-bit Linux.
+            totalSize &+ UInt64(Optional(fromCxx: FileSystem.fileSize(databaseFilePath(filePath, suffix: suffix))) ?? 0)
         }
     }
 }

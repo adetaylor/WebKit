@@ -2933,6 +2933,9 @@ final class SQLiteIDBStore {
 
     /// The object store's info, or nil without one: the check and the copy in one access to the schema, as the C++'s
     /// infoForObjectStore is one call (hasObjectStore then objectStoreInfo is two exclusivity checks per request).
+    #if hasFeature(Embedded)
+    @_expose(!Cxx)
+    #endif
     func objectStoreInfoIfPresent(_ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier) -> WebCore.IDBObjectStoreInfo? {
         requireDatabaseInfo()
         return Self.objectStoreInfo(in: &databaseInfo, objectStoreIdentifier)
@@ -3163,3 +3166,41 @@ final class SQLiteIDBStore {
 private func sqliteIDBBindBytes(_ statement: WebCore.SQLiteStatement, _ index: Int32, _ bytes: WebCore.IDBSerializedKeyBytes) -> Int32 {
     WebCore.sqliteIDBBindBytes(statement, index, bytes)
 }
+
+#if hasFeature(Embedded)
+// The generated C++ header constructs a class by passing its metatype to the initializer, which in Embedded
+// Swift has no metadata accessor to come from, so C++ calls this free function instead.
+@_expose(Cxx)
+func makeSQLiteIDBStore(databaseName: consuming WTF.String, databaseDirectory: consuming WTF.String, isInMemory: Bool) -> SQLiteIDBStore {
+    SQLiteIDBStore(databaseName: databaseName, databaseDirectory: databaseDirectory, isInMemory: isInMemory)
+}
+#endif
+
+#if hasFeature(Embedded)
+// The C++ header calls a static member through the class's metatype, which Embedded Swift has no metadata
+// accessor for, so C++ calls these.
+@_expose(Cxx)
+func sqliteIDBStoreFullDatabasePathForDirectory(_ directory: consuming WTF.String) -> WTF.String {
+    SQLiteIDBStore.fullDatabasePathForDirectory(directory)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreNameAndVersionFromFile(_ databasePath: consuming WTF.String) -> WebCore.IDBDatabaseNameAndVersion {
+    SQLiteIDBStore.nameAndVersionFromFile(databasePath)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreDatabasesSizeForDirectory(_ directory: consuming WTF.String) -> UInt64 {
+    SQLiteIDBStore.databasesSizeForDirectory(directory)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreEncodeDatabaseName(_ databaseName: consuming WTF.String) -> WTF.String {
+    SQLiteIDBStore.encodeDatabaseName(databaseName)
+}
+
+@_expose(Cxx)
+func sqliteIDBStoreDecodeDatabaseName(_ encodedName: consuming WTF.String) -> WTF.String {
+    SQLiteIDBStore.decodeDatabaseName(encodedName)
+}
+#endif

@@ -83,8 +83,7 @@ public:
     NODELETE void startSuppressingScrollAnchoring();
     NODELETE void stopSuppressingScrollAnchoring();
 
-private:
-
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     class DisablementHeuristic {
     public:
         bool disabledByHeuristic(IntSize adjustment);
@@ -98,6 +97,7 @@ private:
         unsigned m_samplingAdjustmentCount { 0 };
     };
 
+private:
     static bool isViableStatus(AnchorSearchStatus status)
     {
         return status == AnchorSearchStatus::Constrain || status == AnchorSearchStatus::Choose;
@@ -115,12 +115,15 @@ private:
 
     NODELETE RenderBox* scrollableAreaBox() const;
 
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     struct Rects {
         FloatRect boundsRelativeToScrolledContent;
         FloatRect scrollerContentsVisibleRect;
     };
 
     enum class RespectScrollPadding : bool { No, Yes };
+private:
     Rects computeScrollerRelativeRects(RenderObject&, RespectScrollPadding) const;
 
     FloatPoint computeOffsetFromOwningScroller(RenderObject&, RenderBox& scrollerBox) const;
