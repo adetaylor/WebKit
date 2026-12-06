@@ -112,12 +112,12 @@ final class WebBackForwardList {
         self.page = WebKit.WebBackForwardListPageHolder(page)
         self.messageForwarder = WebKit.WebBackForwardListMessageForwarder.create(target: self)
         WebKit.LogChannel.BackForward().debugLog
-            .log("(Back/Forward) Created WebBackForwardList \(logIdentifier, privacy: .public)")
+            .log("(Back/Forward) Created WebBackForwardList \(self.logIdentifier, privacy: .public)")
     }
 
     deinit {
         WebKit.LogChannel.BackForward().debugLog
-            .log("(Back/Forward) Destroying WebBackForwardList \(logIdentifier, privacy: .public)")
+            .log("(Back/Forward) Destroying WebBackForwardList \(self.logIdentifier, privacy: .public)")
         // A WebBackForwardList should never be destroyed unless it's associated page has been closed or is invalid.
         assert(page.get().map { !$0.hasRunningProcess() } ?? (currentIndex == nil))
     }
@@ -158,7 +158,7 @@ final class WebBackForwardList {
     func pageClosed() {
         WebKit.LogChannel.BackForward().debugLog
             .log(
-                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) had its page closed with current size \(self.entries.count)"
+                "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) had its page closed with current size \(self.entries.count)"
             )
 
         // We should have always started out with an m_page and we should never close the page twice
@@ -302,9 +302,11 @@ final class WebBackForwardList {
             }
         }
 
+        // Read before the message: an os.Logger message captures what it reads, and removedItems is consumed below.
+        let removedItemCount = removedItems.size()
         WebKit.LogChannel.BackForward().debugLog
             .log(
-                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) added an item. Current size \(self.entries.count), current index \(unwrappedCurrentIndex), threw away \(removedItems.size()) items"
+                "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) added an item. Current size \(self.entries.count), current index \(unwrappedCurrentIndex), threw away \(removedItemCount) items"
             )
         page.didChangeBackForwardList(newItem, consuming: consume removedItems)
     }
@@ -329,7 +331,7 @@ final class WebBackForwardList {
         guard var targetIndex else {
             WebKit.LogChannel.BackForward().debugLog
                 .log(
-                    "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) could not go to item \(item.identifier().toString().description, privacy: .public) \(item.url.description) because it was not found"
+                    "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) could not go to item \(item.identifier().toString().description, privacy: .public) \(item.url.description) because it was not found"
                 )
             return
         }
@@ -365,7 +367,7 @@ final class WebBackForwardList {
 
         WebKit.LogChannel.BackForward().debugLog
             .log(
-                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) going to item \(item.identifier().toString().description, privacy: .public), is now at index \(targetIndex)"
+                "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) going to item \(item.identifier().toString().description, privacy: .public), is now at index \(targetIndex)"
             )
         page.didChangeBackForwardList(Optional.none, consuming: consume removedItems)
     }
@@ -642,7 +644,7 @@ final class WebBackForwardList {
 
         WebKit.LogChannel.BackForward().debugLog
             .log(
-                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) removeAllItems (has \(self.entries.count) of them)"
+                "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) removeAllItems (has \(self.entries.count) of them)"
             )
 
         guard let page = page.get() else {
@@ -669,7 +671,7 @@ final class WebBackForwardList {
 
         WebKit.LogChannel.BackForward().debugLog
             .log(
-                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) clear (has \(self.entries.count) of them)"
+                "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) clear (has \(self.entries.count) of them)"
             )
 
         let size = entries.count
@@ -787,7 +789,7 @@ final class WebBackForwardList {
         }
         WebKit.LogChannel.BackForward().debugLog
             .log(
-                "(Back/Forward) WebBackForwardList \(logIdentifier, privacy: .public) restored from state (has \(self.entries.count) entries)"
+                "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) restored from state (has \(self.entries.count) entries)"
             )
     }
 
