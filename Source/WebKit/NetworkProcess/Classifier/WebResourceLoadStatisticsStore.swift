@@ -777,7 +777,10 @@ struct StatisticsDomainsToBlockCookiesFor: Sendable {
     /// The storage-access map's (top frame, subresource) pairs, in its iteration order.
     var storageAccess: [(topFrame: StatisticsDomain, subResource: StatisticsDomain)]
 
-    init(statistics domains: borrowing WebKit.RegistrableDomainsToBlockCookiesFor) {
+    // __shared, not borrowing: an assertions compiler's move checker aborts reading this C++ struct's fields through a
+    // borrowing parameter, as for StyleTransformFunctionSwift.swift's lists
+    // (https://github.com/swiftlang/swift/pull/94988).
+    init(statistics domains: __shared WebKit.RegistrableDomainsToBlockCookiesFor) {
         blockAndDeleteCookies = StatisticsDomain.list(domains.domainsToBlockAndDeleteCookiesFor)
         blockButKeepCookies = StatisticsDomain.list(domains.domainsToBlockButKeepCookiesFor)
         userInteractionAsFirstParty = StatisticsDomain.list(domains.domainsWithUserInteractionAsFirstParty)
@@ -1108,7 +1111,8 @@ actor StatisticsActor {
         }
     }
 
-    private func send(_ post: borrowing WebKit.StatisticsStorePost, _ sessionID: UInt64, _ session: Session) {
+    // __shared, not borrowing: a StatisticsStorePost holds a RegistrableDomainsToBlockCookiesFor (see above).
+    private func send(_ post: __shared WebKit.StatisticsStorePost, _ sessionID: UInt64, _ session: Session) {
         let mainSide = session.mainSide
         switch post.kind {
         case .ConsoleMessage:

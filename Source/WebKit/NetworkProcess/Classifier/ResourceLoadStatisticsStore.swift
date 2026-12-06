@@ -3632,7 +3632,9 @@ extension WebKit.ResourceLoadStatisticsStore {
     }
 
     func updateCookieBlockingForDomains(
-        _ domainsToBlock: borrowing WebKit.RegistrableDomainsToBlockCookiesFor,
+        // __shared, not borrowing: an assertions compiler's move checker aborts on a borrowing one
+        // (https://github.com/swiftlang/swift/pull/94988).
+        _ domainsToBlock: __shared WebKit.RegistrableDomainsToBlockCookiesFor,
         on actor: isolated StatisticsActor,
         then completion: @escaping () -> Void
     ) {
