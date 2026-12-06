@@ -121,5 +121,12 @@ func cacheStorageReadRecord(
     } else {
         inlineBody = bytes.extracting(0..<0)
     }
+    #if os(Windows)
+    // The Win port's importer gives only the std::span overload, not the Span one SafeInteropWrappers makes for NOESCAPE.
+    // The span is used within this call, while bytes (and so inlineBody) are alive.
+    let inlineBodyBuffer = inlineBody.withUnsafeBufferPointer { unsafe $0 }
+    return unsafe WebKit.makeCacheStorageRecord(consuming: information, .init(inlineBodyBuffer), blob, salt)
+    #else
     return WebKit.makeCacheStorageRecord(consuming: information, inlineBody, blob, salt)
+    #endif
 }

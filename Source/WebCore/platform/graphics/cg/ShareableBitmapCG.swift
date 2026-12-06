@@ -58,13 +58,16 @@ import WebCore_Private.Core.SharedMemory
 
     // The start of the memory, which this object keeps.
     private var baseAddress: UnsafeMutableRawPointer? {
-        return unsafe UnsafeMutableRawPointer(memory.mutableSpan().__dataUnsafe())
+        #if compiler(>=6.5)
+        unsafe UnsafeMutableRawPointer(memory.mutableSpan().data())
+        #else
+        unsafe UnsafeMutableRawPointer(memory.mutableSpan().__dataUnsafe())
+        #endif
     }
 
     public func withBytes<Result>(_ body: (Span<UInt8>) throws -> Result) rethrows -> Result {
-        let span = unsafe memory.span()
-        let buffer = unsafe UnsafeBufferPointer(start: span.__dataUnsafe(), count: span.size())
-        return try body(unsafe buffer.span)
+        // The span is over the memory this object keeps, and cannot escape the call.
+        try body(unsafe Span(_unsafeCxxSpan: memory.span()))
     }
 
     // What a data provider over the pixels keeps: the bitmap, until the provider releases it.

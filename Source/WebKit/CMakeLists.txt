@@ -949,8 +949,9 @@ if (NOT USE_FRAMEWORK_BUNDLES)
     list(APPEND WebKit_SWIFT_CLANG_INCLUDE_DIRS ${WebCore_Private_SWIFT_MODULEMAP_DIR})
     # WebCore's map names its headers in the source tree, and they include their neighbours by bare name
     # ("ReferrerPolicy.h", "BoxLayoutShape.h", not all of them exported), which WebCore's own include directories
-    # resolve: WebKit's Swift compile (only) searches them after its own, as WebCore's Swift compile does. Not on
-    # Windows, whose 32K command line WebCore's include directories would overflow on top of WebKit's.
+    # resolve: WebKit's Swift compile (only) searches them after its own, as WebCore's Swift compile does. On Windows,
+    # whose 32K command line WebCore's include directories would overflow on top of WebKit's, they go at the end of
+    # the importer's response file below instead.
     if (NOT WIN32)
         target_include_directories(WebKit PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:$<TARGET_PROPERTY:WebCore,INCLUDE_DIRECTORIES>>")
     endif ()
@@ -970,6 +971,15 @@ if (NOT APPLE)
         "-Xcc -D__glibcxx_want_coroutine=1"
         "-Xcc -fmodule-map-file=${WTF_HEADERS_DIR}/module.modulemap"
     )
+    if (WIN32)
+        list(APPEND WebKit_SWIFT_CLANG_FLAG_PAIRS
+            # As JavaScriptCore's and WebCore's Swift: WebKit's C++ is built without exceptions. With the importer's default,
+            # the Windows Swift 6.5-dev compiler emits C++ calls as invokes whose funclet cleanups do not verify
+            # ("CleanupPadInst not the first non-PHI instruction", PrivateClickMeasurementManager.swift).
+            "-Xcc -fignore-exceptions"
+            "-Xcc -fno-exceptions"
+        )
+    endif ()
     foreach (_dir IN LISTS WebKit_SWIFT_CLANG_INCLUDE_DIRS)
         list(APPEND WebKit_SWIFT_CLANG_FLAG_PAIRS "-Xcc -I${_dir}")
     endforeach ()
@@ -979,36 +989,81 @@ if (NOT APPLE)
     # Importer flags contributed by the Platform*.cmake file (included above).
     list(APPEND WebKit_SWIFT_CLANG_FLAG_PAIRS ${WebKit_PLATFORM_SWIFT_CLANG_FLAG_PAIRS})
 
-    foreach (_pair IN LISTS WebKit_SWIFT_CLANG_FLAG_PAIRS)
-        target_compile_options(WebKit PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${_pair}>")
-    endforeach ()
+    if (WIN32)
+        # In a response file, one pair a line: with the importer's include directories on the command line, WebKit's Swift
+        # compile command is over CreateProcess's 32,767 characters on the Win port.
+        string(REPLACE ";" "\n" _webkit_swift_clang_flags "${WebKit_SWIFT_CLANG_FLAG_PAIRS}")
+        set(_webkit_swift_webcore_include_dirs "$<TARGET_PROPERTY:WebCore,INCLUDE_DIRECTORIES>")
+        if (NOT USE_FRAMEWORK_BUNDLES)
+            # Quoted: one of them can be in the Swift toolchain's install directory, under "Program Files".
+            string(APPEND _webkit_swift_clang_flags
+                "$<$<BOOL:${_webkit_swift_webcore_include_dirs}>:\n-Xcc \"-I$<JOIN:${_webkit_swift_webcore_include_dirs},\"\n-Xcc \"-I>\">")
+        endif ()
+        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/WebKit/SwiftModules/clang-flags.rsp" CONTENT "${_webkit_swift_clang_flags}\n")
+        webkit_target_add_swift_options(WebKit "@${CMAKE_BINARY_DIR}/WebKit/SwiftModules/clang-flags.rsp")
+    else ()
+        foreach (_pair IN LISTS WebKit_SWIFT_CLANG_FLAG_PAIRS)
+            target_compile_options(WebKit PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${_pair}>")
+        endforeach ()
+    endif ()
 endif ()
 
 set(WebKit_SWIFT_INTEROP_SOURCES
+    NetworkProcess/NetworkConnectionToWebProcess.cpp
+    NetworkProcess/NetworkProcess.cpp
+    NetworkProcess/NetworkResourceLoader.cpp
+    NetworkProcess/NetworkSession.cpp
+
+    NetworkProcess/ServiceWorker/ServiceWorkerNavigationPreloader.cpp
+    NetworkProcess/ServiceWorker/ServiceWorkerSoftUpdateLoader.cpp
+
+    NetworkProcess/cache/NetworkCache.cpp
+    NetworkProcess/cache/NetworkCacheSpeculativeLoad.cpp
+    NetworkProcess/cache/NetworkCacheTestSupport.cpp
+    NetworkProcess/cache/NetworkCacheWebsiteData.cpp
+
     NetworkProcess/storage/CacheStorageDiskStore.cpp
     NetworkProcess/storage/NetworkStorageManager.cpp
     NetworkProcess/storage/OriginStorageManager.cpp
+
     Shared/IPCStreamTester.cpp
     Shared/IPCTester.cpp
+
     UIProcess/ProvisionalPageProxy.cpp
     UIProcess/RemotePageProxy.cpp
     UIProcess/WebBackForwardList.cpp
     UIProcess/WebPageProxy.cpp
+
     UIProcess/Automation/WebAutomationSession.cpp
+
     WebProcess/WebPage/IPCTestingAPI.cpp
-    ${WebKit_DERIVED_SOURCES_DIR}/UIProcess/WebBackForwardListMessageReceiver.cpp
+
+    ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/RemoteGraphicsContextGLMessageReceiver.cpp
+    ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/media/RemoteMediaEngineConfigurationFactoryProxyMessageReceiver.cpp
+    ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/media/RemoteVideoFrameObjectHeapMessageReceiver.cpp
+
     ${WebKit_DERIVED_SOURCES_DIR}/Shared/IPCSwiftStreamTesterMessageReceiver.cpp
     ${WebKit_DERIVED_SOURCES_DIR}/Shared/IPCSwiftWorkQueueTesterMessageReceiver.cpp
     ${WebKit_DERIVED_SOURCES_DIR}/Shared/IPCTesterReceiverMessageReceiver.cpp
-    ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/media/RemoteVideoFrameObjectHeapMessageReceiver.cpp
-    ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/media/RemoteMediaEngineConfigurationFactoryProxyMessageReceiver.cpp
-    ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/RemoteGraphicsContextGLMessageReceiver.cpp
+
+    ${WebKit_DERIVED_SOURCES_DIR}/UIProcess/WebBackForwardListMessageReceiver.cpp
 )
 if (NOT WIN32 AND NOT PORT STREQUAL "WPE")
     list(APPEND WebKit_SWIFT_INTEROP_SOURCES UIProcess/ViewGestureController.cpp)
 endif ()
+if (PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
+    list(APPEND WebKit_SWIFT_INTEROP_SOURCES
+        NetworkProcess/soup/NetworkDataTaskSoup.cpp
+        NetworkProcess/soup/NetworkProcessSoup.cpp
+    )
+endif ()
+if (USE_CURL)
+    list(APPEND WebKit_SWIFT_INTEROP_SOURCES NetworkProcess/curl/NetworkProcessCurl.cpp)
+endif ()
 if (APPLE)
     list(APPEND WebKit_SWIFT_INTEROP_SOURCES
+        NetworkProcess/cocoa/NetworkDataTaskCocoa.mm
+        NetworkProcess/cocoa/NetworkProcessCocoa.mm
 
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/media/RemoteAudioDestinationManagerMessageReceiver.cpp
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/media/RemoteAudioSessionProxyMessageReceiver.cpp
@@ -1129,9 +1184,10 @@ endif ()
 # Swift compile once WebCore's interop header (the step after WebCore's Swift compile) is a dependency.
 if (SWIFT_REQUIRED AND NOT APPLE)
     webkit_target_add_swift_options(WebKit "-I${CMAKE_BINARY_DIR}/Source/WebCore")
-    if (NOT WIN32)
+    if (NOT WIN32 OR WebCore_LIBRARY_TYPE STREQUAL "OBJECT")
         # WebCore is objects linked into the image itself (no libWebCore): an ELF object's auto-link of WebCore's
-        # Swift module would ask for -lWebCore.
+        # Swift module would ask for -lWebCore, and a COFF object's (the Win port's WebCore is an OBJECT library, in
+        # WebKit2.dll) for WebCore.lib.
         webkit_target_add_swift_options(WebKit "-Xfrontend -disable-autolink-library -Xfrontend WebCore")
     endif ()
     if (TARGET WebCore_SwiftCxxHeader)
@@ -1197,6 +1253,12 @@ webkit_target_add_swift_options(WebKit "-Werror SendableClosureCaptures")
 # WTF's Swift module (its CxxCompletionHandler protocol, which CompletionHandler.h conforms to on Apple).
 if (APPLE AND SWIFT_REQUIRED)
     webkit_target_add_swift_options(WebKit "-I${CMAKE_BINARY_DIR}/Source/WTF/wtf")
+endif ()
+if (WIN32)
+    # On this port the C++ types the Swift uses (std::span, the FileHandle wrappers) import as unsafe in places the
+    # Apple SDK's do not, so the unsafe-use diagnostics, errors on Apple, are warnings here (the later flag wins over the
+    # global -Werror StrictMemorySafety).
+    webkit_target_add_swift_options(WebKit "-Wwarning StrictMemorySafety")
 endif ()
 
 if (WebKit_PUBLIC_FRAMEWORK_HEADERS)
@@ -1777,6 +1839,35 @@ list(APPEND WebKit_SOURCES
     ${WebKit_DERIVED_SOURCES_DIR}/WebBackForwardListMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWServerConnectionMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWServerToContextConnectionMessageReceiver.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCache.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheAsyncRevalidation.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheBlobStorage.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheCompressionDictionaryEntry.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheCompressionDictionaryIndex.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheDecisions.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheDump.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheEntry.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheFileSystem.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheHandlerBox.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheIsolatedString.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheKey.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCachePendingFrameLoad.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheRecordFormat.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheRetrieve.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheSpeculativeLoad.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheSpeculativeLoadDiagnostics.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheSpeculativeLoadHeaders.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheSpeculativeLoadManager.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheStorage.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheStorageIO.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheStorageReads.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheStorageTraversal.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheStorageWrites.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheSubresources+TestSupport.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheSubresources.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheTraverseOperation.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheWallTime.swift
+    ${WEBKIT_DIR}/NetworkProcess/cache/PrefetchCache.swift
     ${WEBKIT_DIR}/Platform/Logging.swift
     ${WEBKIT_DIR}/Shared/API/APIArray.swift
     ${WEBKIT_DIR}/UIProcess/StdlibExtras.swift
@@ -1816,13 +1907,16 @@ set_source_files_properties(
     ${WebKit_DERIVED_SOURCES_DIR}/IPCTesterReceiverMessageReceiver.swift
     PROPERTIES GENERATED TRUE)
 list(APPEND WebKit_SOURCES
+    ${WEBKIT_DIR}/Shared/Array+Extras.swift
     ${WEBKIT_DIR}/Shared/Concurrency+Extras.swift
+    ${WEBKIT_DIR}/Shared/CxxOptional+Extras.swift
     ${WEBKIT_DIR}/Shared/Foundation+Extras.swift
     ${WEBKIT_DIR}/Shared/IPCSwiftStreamTester.swift
     ${WEBKIT_DIR}/Shared/IPCSwiftWorkQueueTester.swift
     ${WEBKIT_DIR}/Shared/IPCTesterReceiver.swift
     ${WEBKIT_DIR}/Shared/RunJavaScriptResult.swift
     ${WEBKIT_DIR}/Shared/WTFExpected+Extras.swift
+    ${WEBKIT_DIR}/Shared/WTFFunction+Extras.swift
     ${WebKit_DERIVED_SOURCES_DIR}/IPCSwiftStreamTesterMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/IPCSwiftWorkQueueTesterMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/IPCTesterReceiverMessageReceiver.swift

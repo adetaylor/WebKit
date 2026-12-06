@@ -68,7 +68,9 @@ if (WEBKIT_SDK_IS_IOS_FAMILY)
     set(CMAKE_Swift_FRAMEWORK_SEARCH_FLAG "-Xcc -iquote")
 endif ()
 
-if (APPLE)
+# Keep a Swift compiler the caller chose (-DCMAKE_Swift_COMPILER=<an open-source toolchain's swiftc>), as
+# WEBKIT_RESOLVE_TOOL does for the C and C++ compilers; xcrun finds Xcode's only when none was given.
+if (APPLE AND NOT (CMAKE_Swift_COMPILER AND EXISTS "${CMAKE_Swift_COMPILER}"))
     WEBKIT_XCRUN(CMAKE_Swift_COMPILER --find swiftc)
 endif ()
 set(ORIGINAL_Swift_COMPILER "${CMAKE_Swift_COMPILER}")

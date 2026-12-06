@@ -62,9 +62,9 @@ extension WebCore.ServiceWorkerRouteCondition {
         _ httpMethod: WTF.String,
         isServiceWorkerRunning: Bool
     ) -> Bool {
-        if !orConditions.isEmpty() {
-            for condition in orConditions
-            where condition.matches(mode, destination, url, httpMethod, isServiceWorkerRunning: isServiceWorkerRunning) {
+        if orConditionCount() > 0 {
+            for index in 0..<orConditionCount()
+            where self[index].matches(mode, destination, url, httpMethod, isServiceWorkerRunning: isServiceWorkerRunning) {
                 return true
             }
             return false
@@ -78,19 +78,19 @@ extension WebCore.ServiceWorkerRouteCondition {
             return false
         }
 
-        if !requestMethod.isNull() && !(requestMethod == httpMethod) {
+        if !requestMethodMatches(httpMethod) {
             return false
         }
 
-        if let requestMode = requestMode.value, requestMode != mode {
+        if let requestMode = requestModeValue().value, requestMode != mode {
             return false
         }
 
-        if let requestDestination = requestDestination.value, requestDestination != destination {
+        if let requestDestination = requestDestinationValue().value, requestDestination != destination {
             return false
         }
 
-        if let runningStatus = runningStatus.value, (runningStatus == .Running) != isServiceWorkerRunning {
+        if let runningStatus = runningStatusValue().value, (runningStatus == .Running) != isServiceWorkerRunning {
             return false
         }
 

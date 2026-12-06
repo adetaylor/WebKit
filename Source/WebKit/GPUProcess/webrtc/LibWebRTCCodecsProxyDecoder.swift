@@ -546,7 +546,12 @@ final class LibWebRTCCodecsDecoder {
             ._EnableAsynchronousDecompression,
             nil
         ) { _, _, imageBuffer, _, presentationTimeStamp, _ in
-            output.sessionDidOutput(imageBuffer.map(cvPixelBuffer), timeStamp: presentationTimeStamp.value, usesReorderQueue: usesReorderQueue, reorderSize: reorderSize)
+            output.sessionDidOutput(
+                imageBuffer,
+                timeStamp: presentationTimeStamp.value,
+                usesReorderQueue: usesReorderQueue,
+                reorderSize: reorderSize
+            )
         }
         if status != noErr {
             output.sessionDidOutput(nil, timeStamp: 0, usesReorderQueue: usesReorderQueue, reorderSize: reorderSize)
@@ -587,13 +592,6 @@ final class LibWebRTCCodecsDecoder {
     private func updateFormat(_ videoInfo: WebCore.VideoInfo) {
         format = WebCore.copyFormatDescriptionFromTrackInfo(videoInfo, colorSpaceOverride?.colorSpaceValues ?? WebCore.PlatformVideoColorSpaceValues())
     }
-}
-
-// Xcode builds import WebKit's CVPixelBuffer as a class of its own, distinct from VideoToolbox's CVImageBuffer.
-private func cvPixelBuffer<Buffer: AnyObject>(_ buffer: Buffer) -> CVPixelBuffer {
-    // Newer Swift compilers wrongly diagnose a cast to a named CoreVideo type as failing; this is the same cast.
-    func cast<Target: AnyObject>(to _: Target.Type) -> Target { buffer as! Target }
-    return cast(to: CVPixelBuffer.self)
 }
 
 #endif

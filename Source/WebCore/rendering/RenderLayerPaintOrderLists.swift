@@ -120,7 +120,8 @@
 internal import Synchronization
 internal import WebCore_Private
 
-private struct ZOrderEntry {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct ZOrderEntry {
     var zIndex: Int32
     var layer: WebCore.LayerRef
 }

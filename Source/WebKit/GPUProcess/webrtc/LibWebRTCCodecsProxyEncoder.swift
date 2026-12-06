@@ -958,7 +958,7 @@ final class LibWebRTCCodecsEncoder {
         let output = output
         let status = VTCompressionSessionEncodeFrame(
             session,
-            imageBuffer: cvImageBuffer(pixelBuffer),
+            imageBuffer: pixelBuffer,
             presentationTimeStamp: CMTimeMake(value: captureTimeMS, timescale: 1000),
             duration: .invalid,
             frameProperties: frameProperties,
@@ -1042,13 +1042,6 @@ final class LibWebRTCCodecsEncoder {
         }
         _ = VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: Int32(bitPattern: adjustedBitrateBps)))
     }
-}
-
-// Xcode builds import WebKit's CVPixelBuffer as a class of its own, distinct from VideoToolbox's CVImageBuffer.
-private func cvImageBuffer<Buffer: AnyObject>(_ buffer: Buffer) -> CVImageBuffer {
-    // Newer Swift compilers wrongly diagnose a cast to a named CoreVideo type as failing; this is the same cast.
-    func cast<Target: AnyObject>(to _: Target.Type) -> Target { buffer as! Target }
-    return cast(to: CVImageBuffer.self)
 }
 
 #endif

@@ -79,7 +79,7 @@ using VectorUInt8 = Vector<uint8_t>;
 class SWIFT_SELF_CONTAINED EscapableByteSpan {
     WTF_FORBID_HEAP_ALLOCATION;
 public:
-    explicit EscapableByteSpan(SpanUInt8 bytes LIFETIME_BOUND)
+    explicit EscapableByteSpan(SpanUInt8 bytes LIFETIME_BOUND_EXCEPT_IN_SWIFT)
         : m_span(bytes)
         , m_state(InPlaceType<Count>)
     {

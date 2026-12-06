@@ -32,7 +32,7 @@ GTEST_LDFLAGS = -lgtest;
 
 SWIFT_OBJC_BRIDGING_HEADER = Runner/TestWebKitAPI-Bridging-Header.h;
 
-OTHER_LDFLAGS = $(inherited) -framework Testing;
+OTHER_LDFLAGS = $(inherited) $(WK_TESTING_LDFLAGS);
 
 WEBKIT_FRAMEWORK_RESOURCES_PATH = WebKit.framework;
 WEBKIT_FRAMEWORK_RESOURCES_PATH[sdk=macosx*] = WebKit.framework/Versions/A/Resources;

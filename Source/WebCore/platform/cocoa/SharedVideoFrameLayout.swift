@@ -33,17 +33,8 @@ import WebCore_Private.Core.SharedVideoFrameSwiftBridge
 // The encoded layout: its eight fields as native-endian 32-bit integers, in declaration order.
 private let encodedLayoutByteCount = 32
 
-// The functions C++ calls take and return CoreVideo's CVBuffer: WebCore's own CVPixelBufferRef declarations make
-// CVPixelBuffer resolve differently in the generated header than in the compiled Swift.
-#if BUILDING_WITH_CMAKE
-// Apple CMake builds import CVPixelBuffer as a class of its own, which the CoreVideo functions below take.
-typealias SharedVideoFramePixelBuffer = CVPixelBuffer
-#else
-typealias SharedVideoFramePixelBuffer = CVBuffer
-#endif
-
 @_expose(Cxx)
-func sharedVideoFrameLayout(_ pixelBuffer: SharedVideoFramePixelBuffer?) -> WebCore.SharedVideoFrameLayout {
+func sharedVideoFrameLayout(_ pixelBuffer: CVPixelBuffer?) -> WebCore.SharedVideoFrameLayout {
     var layout = WebCore.SharedVideoFrameLayout()
     guard let pixelBuffer else {
         return layout
@@ -430,7 +421,7 @@ func sharedVideoFrameCreatePixelBuffer(
     _ layout: WebCore.SharedVideoFrameLayout,
     _ source: borrowing WebCore.PixelBytes,
     _ pool: CVPixelBufferPool?
-) -> SharedVideoFramePixelBuffer? {
+) -> CVPixelBuffer? {
     let bytes: Span<UInt8> = source.span()
     return makePixelBuffer(layout, from: bytes, pool: pool)
 }
@@ -472,23 +463,16 @@ func sharedVideoFrameCreatePixelBuffer(
         return sharedVideoFrameStorageSize(layout, headerSize: headerSize)
     }
 
-    /// A new pixel buffer, from `pool` when there is one, holding the planes that follow the header in `storage`. Nil,
-    /// without creating a buffer, when they can't fill every pixel of it. A CVBuffer, which every module takes as
-    /// CoreVideo's type.
-    public func createPixelBuffer(_ storage: RawSpan, headerSize: Int, pool: CVPixelBufferPool?) -> CVBuffer? {
+    /// A new pixel buffer, from `pool` when there is one, holding the planes that follow the header in `storage`.
+    ///
+    /// Nil, without creating a buffer, when they can't fill every pixel of it.
+    public func createPixelBuffer(_ storage: RawSpan, headerSize: Int, pool: CVPixelBufferPool?) -> CVPixelBuffer? {
         guard headerSize >= 0 else {
             return nil
         }
         let bytes = Span<UInt8>(viewing: storage)
-        return makePixelBuffer(layout, from: bytes.extracting(droppingFirst: headerSize), pool: pool).map(cvBuffer)
+        return makePixelBuffer(layout, from: bytes.extracting(droppingFirst: headerSize), pool: pool)
     }
-}
-
-// A CVPixelBuffer is a CVBuffer, which some builds import as a class of its own.
-private func cvBuffer<PixelBuffer: AnyObject>(_ pixelBuffer: PixelBuffer) -> CVBuffer {
-    // Newer Swift compilers wrongly diagnose a cast to a named CoreVideo type as failing; this is the same cast.
-    func cast<Target: AnyObject>(to _: Target.Type) -> Target { pixelBuffer as! Target }
-    return cast(to: CVBuffer.self)
 }
 
 private enum PlaneAppend {
@@ -518,7 +502,7 @@ private func appendPlane(
 @_expose(Cxx)
 func sharedVideoFrameWritePixelBuffer(
     _ layout: WebCore.SharedVideoFrameLayout,
-    _ pixelBuffer: SharedVideoFramePixelBuffer?,
+    _ pixelBuffer: CVPixelBuffer?,
     headerSize: UInt,
     _ destination: inout WebCore.MutablePixelBytes
 ) -> WebCore.SharedVideoFrameWriteResult {

@@ -244,14 +244,16 @@ private let sqliteIDBCachedStatementCount = 64
 // MARK: - The store
 
 /// What extractExistingDatabaseInfo found: no database info table, the info, or an error.
-private enum SQLiteIDBExistingInfo {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+enum SQLiteIDBExistingInfo {
     case none
     case info(WebCore.IDBDatabaseInfo)
     case error(WebCore.IDBError)
 }
 
 /// The key of extractExistingDatabaseInfo's map from an index's old ID (with its object store) to its new one.
-private struct SQLiteIDBIndexKey: Hashable {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct SQLiteIDBIndexKey: Hashable {
     let objectStoreID: UInt64
     let indexID: UInt64
 }

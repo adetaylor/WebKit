@@ -29,15 +29,17 @@
 
 namespace WebCore {
 
+// Numbered, so that a value has the same number with or without OPT_IN_PARTITIONED_COOKIES: the Swift serializers
+// number the values as WebCoreArgumentCoders.serialization.in lists them, AllExceptPartitioned included.
 enum class ThirdPartyCookieBlockingMode : uint8_t {
-    All,
-    AllExceptBetweenAppBoundDomains,
-    AllExceptManagedDomains,
+    All = 0,
+    AllExceptBetweenAppBoundDomains = 1,
+    AllExceptManagedDomains = 2,
 #if ENABLE(OPT_IN_PARTITIONED_COOKIES)
-    AllExceptPartitioned,
+    AllExceptPartitioned = 3,
 #endif
-    AllOnSitesWithoutUserInteraction,
-    OnlyAccordingToPerDomainPolicy
+    AllOnSitesWithoutUserInteraction = 4,
+    OnlyAccordingToPerDomainPolicy = 5
 };
 
 enum class ThirdPartyCookieBlockingDecision : uint8_t {

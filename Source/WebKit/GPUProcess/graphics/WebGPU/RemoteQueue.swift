@@ -263,9 +263,10 @@ final class RemoteQueue {
         var frame: (pixelBuffer: CVBuffer, rotation: UInt16, isMirrored: Bool, width: UInt32, height: UInt32)?
         switch sharedFrame {
         case .some(let sharedFrame):
-            frame = videoFrames.read(sharedFrame).map {
-                (cvBuffer($0.pixelBuffer), $0.rotation, $0.isMirrored, UInt32(sourceSize.width), UInt32(sourceSize.height))
-            }
+            frame = videoFrames.read(sharedFrame)
+                .map {
+                    ($0.pixelBuffer, $0.rotation, $0.isMirrored, UInt32(sourceSize.width), UInt32(sourceSize.height))
+                }
         case .none:
             if let mediaIdentifier {
                 let playerFrame = copyMediaPlayerFrame(objects.renderingBackend, mediaIdentifier.rawValue)

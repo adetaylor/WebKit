@@ -1,7 +1,6 @@
 list(APPEND WebKit_SOURCES
     GPUProcess/graphics/RemoteGraphicsContextGLWC.cpp
 
-    GPUProcess/graphics/wc/RemoteWCLayerTreeHost.cpp
     GPUProcess/graphics/wc/WCContentBufferManager.cpp
     GPUProcess/graphics/wc/WCRemoteFrameHostLayerManager.cpp
     GPUProcess/graphics/wc/WCScene.cpp
@@ -10,14 +9,26 @@ list(APPEND WebKit_SOURCES
     UIProcess/wc/DrawingAreaProxyWC.cpp
 
     WebProcess/GPU/graphics/wc/RemoteGraphicsContextGLProxyWC.cpp
-    WebProcess/GPU/graphics/wc/RemoteWCLayerTreeHostProxy.cpp
 
-    WebProcess/WebPage/wc/DrawingAreaWC.cpp
     WebProcess/WebPage/wc/GraphicsLayerWC.cpp
     WebProcess/WebPage/wc/WCBackingStore.cpp
     WebProcess/WebPage/wc/WCLayerFactory.cpp
     WebProcess/WebPage/wc/WCTileGrid.cpp
 )
+
+# These name the GPU process's connection and the web process's remote rendering, which exist only with it.
+if (ENABLE_GPU_PROCESS)
+    list(APPEND WebKit_SOURCES
+        GPUProcess/graphics/wc/RemoteWCLayerTreeHost.cpp
+
+        WebProcess/GPU/graphics/wc/RemoteWCLayerTreeHostProxy.cpp
+
+        WebProcess/WebPage/wc/DrawingAreaWC.cpp
+    )
+    list(APPEND WebKit_MESSAGES_IN_FILES
+        GPUProcess/graphics/wc/RemoteWCLayerTreeHost
+    )
+endif ()
 
 list(APPEND WebKit_PRIVATE_INCLUDE_DIRECTORIES
     "${WEBKIT_DIR}/GPUProcess/graphics/wc"
@@ -25,10 +36,6 @@ list(APPEND WebKit_PRIVATE_INCLUDE_DIRECTORIES
     "${WEBKIT_DIR}/UIProcess/wc"
     "${WEBKIT_DIR}/WebProcess/GPU/graphics/wc"
     "${WEBKIT_DIR}/WebProcess/WebPage/wc"
-)
-
-list(APPEND WebKit_MESSAGES_IN_FILES
-    GPUProcess/graphics/wc/RemoteWCLayerTreeHost
 )
 
 list(APPEND WebKit_SERIALIZATION_IN_FILES

@@ -27,6 +27,8 @@
 
 #pragma once
 
+#include <optional>
+
 namespace WebKit {
 
 struct WebPreferencesStore;
@@ -49,6 +51,9 @@ struct SharedPreferencesForWebProcess {
 
     bool operator==(const SharedPreferencesForWebProcess&) const = default;
 };
+
+// What a Swift message receiver's sharedPreferencesForWebProcess() returns. Swift cannot name std::optional<T> itself.
+using OptionalSharedPreferencesForWebProcess = std::optional<SharedPreferencesForWebProcess>;
 
 SharedPreferencesForWebProcess sharedPreferencesForWebProcess(const WebPreferencesStore&, bool isLockdownModeEnabled);
 bool updateSharedPreferencesForWebProcess(SharedPreferencesForWebProcess&, const WebPreferencesStore&, bool isLockdownModeEnabled);

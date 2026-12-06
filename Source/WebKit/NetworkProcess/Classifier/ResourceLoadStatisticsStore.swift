@@ -24,6 +24,14 @@
 
 #if canImport(SQLite3)
 import SQLite3
+#else
+// The non-Apple ports have no SQLite3 Swift module: sqlite3.h's result codes, which are part of SQLite's stable interface.
+// swift-format-ignore: AlwaysUseLowerCamelCase
+private let SQLITE_OK: Int32 = 0
+// swift-format-ignore: AlwaysUseLowerCamelCase
+private let SQLITE_ROW: Int32 = 100
+// swift-format-ignore: AlwaysUseLowerCamelCase
+private let SQLITE_DONE: Int32 = 101
 #endif
 import WebKit_Internal
 #if hasFeature(Embedded)
@@ -3152,7 +3160,8 @@ extension WebKit.ResourceLoadStatisticsStore {
         builder.append(pieces.boolean(statement.columnInt(ObservedDomainsColumn.IsVeryPrevalent.rawValue) != 0))
         builder.append(pieces.newline)
         builder.append(pieces.dataRecordsRemoved)
-        builder.append(WTF.String.number(statement.columnInt(ObservedDomainsColumn.DataRecordsRemoved.rawValue)))
+        // Int32 is both int and long on the Win port, so number(int) and number(long) tie; Int64 is long long on every port.
+        builder.append(WTF.String.number(Int64(statement.columnInt(ObservedDomainsColumn.DataRecordsRemoved.rawValue))))
         builder.append(pieces.newline)
     }
 
@@ -3623,7 +3632,9 @@ extension WebKit.ResourceLoadStatisticsStore {
     }
 
     func updateCookieBlockingForDomains(
-        _ domainsToBlock: borrowing WebKit.RegistrableDomainsToBlockCookiesFor,
+        // __shared, not borrowing: an assertions compiler's move checker aborts on a borrowing one
+        // (https://github.com/swiftlang/swift/pull/94988).
+        _ domainsToBlock: __shared WebKit.RegistrableDomainsToBlockCookiesFor,
         on actor: isolated StatisticsActor,
         then completion: @escaping () -> Void
     ) {

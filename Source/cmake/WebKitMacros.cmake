@@ -1521,6 +1521,14 @@ function(_WEBKIT_COMPUTE_SWIFT_SHARED_CLANG_FLAGS _outvar)
         -DWTF_EXPORT_PRIVATE=${_dllimport_decl}
         -D__WEBGPU__
     )
+    if (WIN32)
+        # As OptionsMSVC.cmake's /Zc:dllexportInlines- for the C++: no DLL exports an inline member function of a class
+        # an export macro marks, and each caller emits its own. Without it the importer, which sees those macros as
+        # dllimport, calls the DLL for them, and the link has no such import (RefCounted<JSONImpl::Value>::deref,
+        # CanMakeCheckedPtrBase::incrementCheckedPtrCount).
+        # A cc1 option: the importer's GNU-style driver does not take it.
+        list(APPEND _flags -Xclang -fno-dllexport-inlines)
+    endif ()
         # wtf/Platform.h's ICU setting on Cocoa. ICU's headers are a module of their own (WTF/icu/module.modulemap), which
         # Platform.h doesn't reach, and with renaming its functions are macros that Swift can't call.
         list(APPEND _flags -DU_DISABLE_RENAMING=1)

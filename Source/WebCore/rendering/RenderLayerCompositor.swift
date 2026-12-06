@@ -892,12 +892,14 @@ extension WebCore.RenderLayerCompositor {
 // MARK: - Overlap map
 
 // A layer that encloses others in the overlap map, and its bounds; a clipping scope when the layer has composited scrolling.
-private struct OverlapMapScope {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct OverlapMapScope {
     var layer: WebCore.LayerRef
     var bounds: WebCore.LayoutRect
 }
 
-private struct OverlapRectList {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct OverlapRectList {
     var rects: [WebCore.LayoutRect] = []
     var boundingRect = WebCore.LayoutRect()
 
@@ -960,7 +962,8 @@ private struct OverlapRectList {
 }
 
 // A node of an overlap container's tree of layers with composited scrolling.
-private struct OverlapClippingScope {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct OverlapClippingScope {
     var layer: WebCore.LayerRef
     var bounds = WebCore.LayoutRect() // Bounds of the composited clip.
     var children: [OverlapClippingScope] = []
@@ -981,7 +984,8 @@ private struct OverlapClippingScope {
 // chains contain composited scrollers. The tree always starts at the root layer.
 // Checking for overlap involves finding the node for the clipping layer enclosing the given layer (or the root),
 // and comparing against the bounds of earlier siblings.
-private struct OverlapMapContainer {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct OverlapMapContainer {
     var rootScope: OverlapClippingScope
     let scopeLayer: WebCore.LayerRef
 
@@ -1082,7 +1086,8 @@ private struct OverlapMapContainer {
 
 // The overlap map of one compositing update: the rects of layers that later layers must not overlap without compositing,
 // by compositing container.
-private final class CompositingOverlapMap {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+final class CompositingOverlapMap {
     private var overlapStack: [OverlapMapContainer] = []
     private var speculativeOverlapStack: [OverlapMapContainer] = []
     private let rootLayer: WebCore.LayerRef
@@ -1219,7 +1224,8 @@ private struct OverlapMapContext: ~Escapable {
 // MARK: - Compositing requirements
 
 // The extent of a layer in the overlap map, computed lazily.
-private struct OverlapExtent {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct OverlapExtent {
     var bounds = WebCore.LayoutRect()
     // Roots to leaves; the last is the layer of the innermost scope.
     var clippingScopes: [OverlapMapScope] = []
@@ -1233,7 +1239,8 @@ private struct OverlapExtent {
     var knownToBeHaveExtentUncertainty: Bool { extentComputed && animationCausesExtentUncertainty }
 }
 
-private struct CompositingState {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct CompositingState {
     var compositingAncestor: WebCore.RenderLayer?
     var backingSharingAncestor: WebCore.RenderLayer? = nil
     var stackingContextAncestor: WebCore.RenderLayer? = nil
@@ -1373,7 +1380,8 @@ private struct CompositingState {
 //
 // To debug sharing behavior, enable the "Compositing" log channel and look for the P/p in the hierarchy output.
 
-private struct BackingSharingProvider {
+// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
+struct BackingSharingProvider {
     var providerLayer: WebCore.RenderLayer
     // In paint order; a layer is added at most once in a compositing update.
     var sharingLayers: [WebCore.RenderLayer] = []

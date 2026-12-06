@@ -289,7 +289,8 @@ struct ConnectionAsyncReplyHandler {
     bool replyCanDispatchOutOfOrder { false };
 };
 
-class Connection : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Connection, WTF::DestructionThread::MainRunLoop> {
+// Sendable to Swift: a Connection is thread-safe reference counted, and sending on it is safe from any thread.
+class SWIFT_UNCHECKED_SENDABLE Connection : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Connection, WTF::DestructionThread::MainRunLoop> {
 public:
     using SyncRequestID = IPC::SyncRequestID;
     using AsyncReplyID = IPC::AsyncReplyID;

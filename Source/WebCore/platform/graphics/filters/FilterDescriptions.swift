@@ -93,10 +93,15 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 // The descriptions of filters that WebCore's Swift filter engine applies: Swift values, which the GPU process makes of
 // the filters it decodes in Swift, and C++ makes of its filters for each apply (the `init(_:)`s of the views).
 
+// FIXME: let, not var, for Windows thin LTO: a public var's _modify coroutine leaves its continuation prototype an
+// undefined dllimport at the link.
+
 // FEColorMatrix's parameters.
 @_spi(WebKitGPU) public struct FEColorMatrixValues {
-    public var type: WebCore.ColorMatrixType
-    public var values: [Float]
+    /// The kind of matrix.
+    public let type: WebCore.ColorMatrixType
+    /// The matrix's values, or the single value of a saturate or hue-rotate matrix.
+    public let values: [Float]
 
     public init(type: WebCore.ColorMatrixType, values: [Float]) {
         self.type = type
@@ -111,13 +116,20 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 
 // A ComponentTransferFunction.
 @_spi(WebKitGPU) public struct ComponentTransferFunctionValues {
-    public var type: WebCore.ComponentTransferType
-    public var slope: Float
-    public var intercept: Float
-    public var amplitude: Float
-    public var exponent: Float
-    public var offset: Float
-    public var tableValues: [Float]
+    /// The kind of function.
+    public let type: WebCore.ComponentTransferType
+    /// The slope of a linear function.
+    public let slope: Float
+    /// The intercept of a linear function.
+    public let intercept: Float
+    /// The amplitude of a gamma function.
+    public let amplitude: Float
+    /// The exponent of a gamma function.
+    public let exponent: Float
+    /// The offset of a gamma function.
+    public let offset: Float
+    /// The values of a table or discrete function.
+    public let tableValues: [Float]
 
     public init(
         type: WebCore.ComponentTransferType,
@@ -150,10 +162,14 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 
 // FEComponentTransfer's parameters.
 @_spi(WebKitGPU) public struct FEComponentTransferValues {
-    public var red: ComponentTransferFunctionValues
-    public var green: ComponentTransferFunctionValues
-    public var blue: ComponentTransferFunctionValues
-    public var alpha: ComponentTransferFunctionValues
+    /// The red channel's function.
+    public let red: ComponentTransferFunctionValues
+    /// The green channel's function.
+    public let green: ComponentTransferFunctionValues
+    /// The blue channel's function.
+    public let blue: ComponentTransferFunctionValues
+    /// The alpha channel's function.
+    public let alpha: ComponentTransferFunctionValues
 
     public init(
         red: ComponentTransferFunctionValues,
@@ -177,13 +193,20 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 
 // FEConvolveMatrix's parameters that its appliers read.
 @_spi(WebKitGPU) public struct FEConvolveMatrixValues {
-    public var kernelSize: WebCore.IntSize
-    public var divisor: Float
-    public var bias: Float
-    public var targetOffset: WebCore.IntPoint
-    public var edgeMode: WebCore.EdgeModeType
-    public var preserveAlpha: Bool
-    public var kernel: [Float]
+    /// The kernel's width and height.
+    public let kernelSize: WebCore.IntSize
+    /// The value each sum is divided by.
+    public let divisor: Float
+    /// The value added to each result.
+    public let bias: Float
+    /// The kernel position of the pixel each sum is for.
+    public let targetOffset: WebCore.IntPoint
+    /// How the edges of the input are extended.
+    public let edgeMode: WebCore.EdgeModeType
+    /// Whether the alpha channel is left unchanged.
+    public let preserveAlpha: Bool
+    /// The kernel's values, row by row.
+    public let kernel: [Float]
 
     public init(
         kernelSize: WebCore.IntSize,
@@ -395,8 +418,10 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 
 // A term of an SVG filter's expression: the index of its effect, and the primitive's x, y, width and height.
 @_spi(WebKitGPU) public struct SVGFilterTermDescription {
-    public var effectIndex: UInt32
-    public var geometry: WebCore.FilterEffectGeometryValues
+    /// The index of the term's effect.
+    public let effectIndex: UInt32
+    /// The primitive's x, y, width and height.
+    public let geometry: WebCore.FilterEffectGeometryValues
 
     public init(effectIndex: UInt32, geometry: WebCore.FilterEffectGeometryValues) {
         self.effectIndex = effectIndex
@@ -407,10 +432,14 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 // An SVG filter (SVGFilterRenderer): its expression, a stack program over its effects, and what applying its effects
 // takes. `identifier` identifies it to the FilterResults its results are cached in.
 @_spi(WebKitGPU) public struct SVGFilterDescription {
-    public var identifier: UInt
-    public var renderer: WebCore.FilterRendererParameters
-    public var terms: [SVGFilterTermDescription]
-    public var effects: [FilterEffectDescription]
+    /// The identifier of the filter in the FilterResults its results are cached in.
+    public let identifier: UInt
+    /// What applying the filter's effects takes.
+    public let renderer: WebCore.FilterRendererParameters
+    /// The filter's expression, a stack program over its effects.
+    public let terms: [SVGFilterTermDescription]
+    /// The filter's effects.
+    public let effects: [FilterEffectDescription]
 
     public init(identifier: UInt, renderer: WebCore.FilterRendererParameters, terms: [SVGFilterTermDescription], effects: [FilterEffectDescription]) {
         self.identifier = identifier
@@ -443,9 +472,12 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 // A CSS filter (CSSFilterRenderer): its functions, applied in turn, and what applying its effects takes. Nil functions
 // apply nothing, and make the filter fail.
 @_spi(WebKitGPU) public struct CSSFilterDescription {
-    public var identifier: UInt
-    public var renderer: WebCore.FilterRendererParameters
-    public var functions: [CSSFilterFunctionDescription?]
+    /// The identifier of the filter in the FilterResults its results are cached in.
+    public let identifier: UInt
+    /// What applying the filter's effects takes.
+    public let renderer: WebCore.FilterRendererParameters
+    /// The filter's functions, applied in turn; a nil function makes the filter fail.
+    public let functions: [CSSFilterFunctionDescription?]
 
     public init(identifier: UInt, renderer: WebCore.FilterRendererParameters, functions: [CSSFilterFunctionDescription?]) {
         self.identifier = identifier

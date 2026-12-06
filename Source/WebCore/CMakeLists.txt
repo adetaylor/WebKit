@@ -4211,6 +4211,12 @@ if (APPLE)
             endif ()
         endforeach ()
     endforeach ()
+    # Use the one beside the Swift compiler being built with: another toolchain's prints the SDK's C pointer
+    # typealiases differently (@unsafe), and the generator marks its accessors unsafe from that.
+    file(REAL_PATH "${ORIGINAL_Swift_COMPILER}/.." _swift_compiler_dir)
+    if (EXISTS "${_swift_compiler_dir}/swift-synthesize-interface")
+        set(_swift_synthesize_interface "${_swift_compiler_dir}/swift-synthesize-interface")
+    endif ()
     WEBKIT_RESOLVE_TOOL(_swift_synthesize_interface swift-synthesize-interface)
     set(_soft_link_synthesize_arguments
         --synthesize-argument=-cxx-interoperability-mode=default --synthesize-argument=-Xcc --synthesize-argument=-std=c++2b)
@@ -4712,6 +4718,7 @@ else ()
         platform/ScrollbarTheme.h
         platform/ScrollbarThemeComposite.h
         platform/graphics/GraphicsLayer.h
+        platform/graphics/GraphicsLayerAnimation.h
         rendering/RenderBlock.h
         rendering/RenderBox.h
         rendering/RenderElement.h
@@ -5116,6 +5123,14 @@ else ()
         -warnings-as-errors
         ${WebCore_PLATFORM_SWIFT_CLANG_FLAG_PAIRS}
     )
+    if (WIN32)
+        # With the MSVC STL, std::optional's operator* is a member of a base class, which Swift calls through a thunk it
+        # synthesizes. Cross-module optimization serializes that thunk into WebCore's Swift module, where WebKit's Swift,
+        # which calls the same thunk, cannot deserialize it ("broken by a context change"). With Swift 6.5-dev on
+        # Windows, one public function that dereferences a std::optional<unsigned> is enough. -Xfrontend -disable-cmo
+        # does not do it: the driver's -enable-default-cmo comes after it.
+        webkit_target_add_swift_options(WebCore -disable-cmo)
+    endif ()
     # The scroll physics' Swift is compiled under the conditions of the C++ it replaced: wheel event phases with
     # ENABLE(ASYNC_SCROLLING) or ENABLE(KINETIC_SCROLLING), which PlatformEnableGlib.h and PlatformEnablePlayStation.h
     # turn on with asynchronous scrolling, and GTK's always.
@@ -5234,9 +5249,15 @@ else ()
             "        export *\n"
             "    }\n")
     endif ()
+    set(_webcore_swift_prelude_module "")
+    if (WIN32)
+        # One string, so that no CMake list ";" reaches the module map.
+        set(_webcore_swift_prelude_module "    module SwiftMSVCSTLPrelude {\n        header \"${WEBCORE_DIR}/platform/SwiftMSVCSTLPrelude.h\"\n        requires cplusplus\n        export *\n    }\n")
+    endif ()
     set(_webcore_swift_module_dir "${CMAKE_CURRENT_BINARY_DIR}/SwiftModuleMap")
     file(WRITE "${_webcore_swift_module_dir}/module.modulemap.in"
         "module WebCore_Private [system] {\n"
+        "${_webcore_swift_prelude_module}"
         "    module PlatformExportMacros {\n"
         "        header \"${WEBCORE_DIR}/platform/PlatformExportMacros.h\"\n"
         "        export *\n"

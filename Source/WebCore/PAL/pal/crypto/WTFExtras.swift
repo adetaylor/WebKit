@@ -139,7 +139,11 @@ public func makeVectorUInt8(copying bytes: some ContiguousBytes) -> WTF.VectorUI
         let result = WTF.VectorUInt8(source.count)
         if source.count > 0 {
             // Safe: result was just allocated at source.count bytes, so destination exactly covers its live storage.
+            #if compiler(>=6.5)
+            let start = unsafe UnsafeMutableRawPointer(mutating: result.span().data())
+            #else
             let start = unsafe UnsafeMutableRawPointer(mutating: result.span().__dataUnsafe())
+            #endif
             let destination = unsafe UnsafeMutableRawBufferPointer(
                 start: start,
                 count: result.size()

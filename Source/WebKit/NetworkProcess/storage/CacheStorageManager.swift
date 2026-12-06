@@ -313,7 +313,7 @@ extension WebKit.CacheStorageManager {
         guard let index = cacheIndex(for: cacheIdentifier) else {
             return .success(false)
         }
-        guard writeCachesList(WebKit.OptionalSize(UInt(index))) else {
+        guard writeCachesList(WebKit.OptionalSize(numericCast(index))) else {
             return .failure(IPCUnexpected(.writeDisk))
         }
 

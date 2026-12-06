@@ -29,8 +29,10 @@
 #include <wtf/Box.h>
 #include <wtf/FileHandle.h>
 #include <wtf/FileSystem.h>
+#include <wtf/Function.h>
 #include <wtf/MappedFileData.h>
 #include <wtf/SHA1.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/Vector.h>
 #include <wtf/text/WTFString.h>
@@ -55,10 +57,10 @@ namespace WebKit {
 
 namespace NetworkCache {
 
-class Data {
+class SWIFT_SAFE Data { // Safely encapsulates the dispatch_data_t that Cocoa holds; Swift never sees the raw pointer.
 public:
     Data() { }
-    Data(std::span<const uint8_t>);
+    Data(NOESCAPE std::span<const uint8_t>); // NOESCAPE: Swift passes a Span.
     Data(Vector<uint8_t>&& data);
 
     ~Data() { }
@@ -116,8 +118,29 @@ Data concatenate(const Data&, const Data&);
 bool bytesEqual(const Data&, const Data&);
 Data mapFile(const String& path);
 
+#if PLATFORM(COCOA)
+// A Data over the dispatch data, which the pointer names (an OS_dispatch_data, borrowed). The parameter is a plain pointer: Swift
+// imports dispatch_data_t as a C++ class pointer and Objective-C++ as an Objective-C one, which mangle differently, and an inline
+// definition would construct the OSObjectPtr with the other ARC setting than NetworkCacheDataCocoa.mm.
+Data dataWithDispatchData(const void* dispatchData, bool isMap);
+#endif
+
 using Salt = FileSystem::Salt;
 SHA1::Digest computeSHA1(const Data&, const Salt&);
+
+using FileReadCompletion = Function<void(Data)>;
+
+// The size of the first region of a Cocoa dispatch_data, the whole size elsewhere. Data::apply takes a
+// Function<bool(span)> that needs a mutable capture, which a Swift closure passed as Sendable cannot make.
+inline size_t firstSegmentSize(const Data& data)
+{
+    size_t size = 0;
+    data.apply([&size](std::span<const uint8_t> span) {
+        size = span.size();
+        return false;
+    });
+    return size;
+}
 
 }
 
