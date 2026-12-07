@@ -2542,6 +2542,7 @@ endif ()
 if (TARGET WebGPU)
     webkit_target_add_swift_options(WebKit -I${WebGPU_SWIFT_MODULES_DIR})
     target_link_libraries(WebKit PRIVATE WebGPU)
+    add_dependencies(WebKit WebGPU_SwiftModule)
 endif ()
 
 # Headers which import WebKitAdditions fragments have to be run through the

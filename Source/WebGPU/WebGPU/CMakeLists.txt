@@ -146,6 +146,11 @@ endforeach ()
 
 WEBKIT_FRAMEWORK(WebGPU)
 
+# What a Swift client of WebGPUSwift depends on, rather than WebGPU itself: Ninja starts a target's compiles once the
+# libraries it links have compiled, before they link, and the module above is copied in only after WebGPU links.
+add_custom_target(WebGPU_SwiftModule)
+add_dependencies(WebGPU_SwiftModule WebGPU)
+
 target_sources(WebGPU PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Adapter.swift
     ${CMAKE_CURRENT_SOURCE_DIR}/BindGroup.swift
