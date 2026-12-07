@@ -58,11 +58,9 @@ import WebCore_Private.Core.SharedMemory
 
     // The start of the memory, which this object keeps.
     private var baseAddress: UnsafeMutableRawPointer? {
-        #if compiler(>=6.5)
-        unsafe UnsafeMutableRawPointer(memory.mutableSpan().data())
-        #else
-        unsafe UnsafeMutableRawPointer(memory.mutableSpan().__dataUnsafe())
-        #endif
+        // Not std::span's data() or __dataUnsafe(): each toolchain imports only one of them.
+        unsafe UnsafeMutableRawPointer(
+            mutating: Span<UInt8>(_unsafeCxxSpan: memory.span()).withUnsafeBufferPointer { $0.baseAddress })
     }
 
     public func withBytes<Result>(_ body: (Span<UInt8>) throws -> Result) rethrows -> Result {
