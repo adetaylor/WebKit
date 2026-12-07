@@ -356,6 +356,14 @@ public:
         });
     }
 
+    static bool hasMessageHandlerObservers()
+    {
+        if (!messageHandlerObserverLock().tryLock())
+            return false;
+        Locker locker { AdoptLock, messageHandlerObserverLock() };
+        return !messageHandlerObservers().isEmpty();
+    }
+
     bool hasEnabledInspector() const { return m_hasEnabledInspector; }
     void setHasEnabledInspector(bool hasEnabledInspector) { m_hasEnabledInspector = hasEnabledInspector; }
 
