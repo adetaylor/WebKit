@@ -171,7 +171,7 @@ void Connection::addMessageReceiveQueue(MessageReceiveQueue& receiveQueue, const
 
 // Enqueues the pending messages meant for the receive queue to it before adding it, to keep the order of the messages
 // that the connection queue received before the receiver registered.
-void Connection::addPendingReceiveQueue(MessageReceiveQueue* receiveQueue, std::unique_ptr<MessageReceiveQueue>&& ownedReceiveQueue, const ReceiverMatcher& receiverMatcher)
+void Connection::addPendingReceiveQueue(MessageReceiveQueue* receiveQueue, RefPtr<RefCountedMessageReceiveQueue>&& ownedReceiveQueue, const ReceiverMatcher& receiverMatcher)
 {
     PendingReceiveQueue pendingReceiveQueue { receiveQueue, WTF::move(ownedReceiveQueue), receiverMatcher };
     connectionState(m_swiftState).addPendingReceiveQueue(this, pendingReceiveQueue);
@@ -188,7 +188,7 @@ bool Connection::enqueueToPendingReceiveQueueLocked(PendingReceiveQueue& pending
 void Connection::addPendingReceiveQueueLocked(PendingReceiveQueue& pendingReceiveQueue)
 {
     if (pendingReceiveQueue.ownedReceiveQueue)
-        m_receiveQueues.add(WTF::move(pendingReceiveQueue.ownedReceiveQueue), pendingReceiveQueue.receiverMatcher);
+        m_receiveQueues.add(pendingReceiveQueue.ownedReceiveQueue.releaseNonNull(), pendingReceiveQueue.receiverMatcher);
     else
         m_receiveQueues.add(*pendingReceiveQueue.receiveQueue, pendingReceiveQueue.receiverMatcher);
 }
@@ -219,8 +219,8 @@ void Connection::addWorkQueueMessageReceiver(ReceiverName receiverName, WorkQueu
 {
     auto receiverMatcher = ReceiverMatcher::createWithZeroAsAnyDestination(receiverName, destinationID);
 
-    std::unique_ptr<MessageReceiveQueue> receiveQueue = makeUnique<WorkQueueMessageReceiverQueue>(workQueue, receiver);
-    auto* pendingReceiveQueue = receiveQueue.get();
+    Ref receiveQueue = WorkQueueMessageReceiverQueue::create(workQueue, receiver);
+    MessageReceiveQueue* pendingReceiveQueue = receiveQueue.ptr();
     addPendingReceiveQueue(pendingReceiveQueue, WTF::move(receiveQueue), receiverMatcher);
 }
 
@@ -232,8 +232,8 @@ void Connection::removeWorkQueueMessageReceiver(ReceiverName receiverName, uint6
 void Connection::addMessageReceiver(FunctionDispatcher& dispatcher, MessageReceiver& receiver, ReceiverName receiverName, uint64_t destinationID)
 {
     auto receiverMatcher = ReceiverMatcher::createWithZeroAsAnyDestination(receiverName, destinationID);
-    std::unique_ptr<MessageReceiveQueue> receiveQueue = makeUnique<FunctionDispatcherQueue>(dispatcher, receiver);
-    auto* pendingReceiveQueue = receiveQueue.get();
+    Ref receiveQueue = FunctionDispatcherQueue::create(dispatcher, receiver);
+    MessageReceiveQueue* pendingReceiveQueue = receiveQueue.ptr();
     addPendingReceiveQueue(pendingReceiveQueue, WTF::move(receiveQueue), receiverMatcher);
 }
 
@@ -245,8 +245,8 @@ void Connection::removeMessageReceiver(ReceiverName receiverName, uint64_t desti
 void Connection::addScriptExecutionContextMessageReceiver(ReceiverName receiverName, WebCore::ScriptExecutionContextIdentifier contextIdentifier, ThreadSafeMessageReceiver& receiver, uint64_t destinationID)
 {
     auto receiverMatcher = ReceiverMatcher::createWithZeroAsAnyDestination(receiverName, destinationID);
-    std::unique_ptr<MessageReceiveQueue> receiveQueue = makeUnique<ScriptExecutionContextQueue>(contextIdentifier, receiver);
-    auto* pendingReceiveQueue = receiveQueue.get();
+    Ref receiveQueue = ScriptExecutionContextQueue::create(contextIdentifier, receiver);
+    MessageReceiveQueue* pendingReceiveQueue = receiveQueue.ptr();
     addPendingReceiveQueue(pendingReceiveQueue, WTF::move(receiveQueue), receiverMatcher);
 }
 

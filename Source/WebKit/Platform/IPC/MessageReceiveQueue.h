@@ -26,6 +26,7 @@
 #pragma once
 
 #include <memory>
+#include <wtf/ThreadSafeRefCounted.h>
 
 namespace IPC {
 
@@ -38,6 +39,10 @@ public:
     // Called with Connection incoming message lock held.
     // May be called from multiple threads.
     virtual void enqueueMessage(Connection&, Ref<Decoder>&&) = 0;
+};
+
+// The receive queues that Connection makes for a receiver and holds in its receive queue map (MessageReceiveQueues.h).
+class RefCountedMessageReceiveQueue : public MessageReceiveQueue, public ThreadSafeRefCounted<RefCountedMessageReceiveQueue> {
 };
 
 } // namespace IPC
