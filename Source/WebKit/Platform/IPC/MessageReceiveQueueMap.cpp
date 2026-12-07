@@ -68,7 +68,7 @@ void MessageReceiveQueueMap::remove(const ReceiverMatcher& matcher)
 MessageReceiveQueue* MessageReceiveQueueMap::get(const Decoder& message) const
 {
     auto queueExtractor = WTF::makeVisitor(
-        [](const std::unique_ptr<MessageReceiveQueue>& queue) { return queue.get(); },
+        [](const Ref<RefCountedMessageReceiveQueue>& queue) -> MessageReceiveQueue* { return queue.ptr(); },
         [](MessageReceiveQueue* queue) { return queue; }
     );
 

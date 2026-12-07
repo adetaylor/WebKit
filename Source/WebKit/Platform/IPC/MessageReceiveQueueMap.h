@@ -28,6 +28,7 @@
 #include "MessageReceiveQueue.h"
 #include "ReceiverMatcher.h"
 #include <wtf/HashMap.h>
+#include <wtf/Noncopyable.h>
 #include <wtf/Variant.h>
 
 namespace IPC {
@@ -36,14 +37,17 @@ class Decoder;
 enum class ReceiverName : uint8_t;
 
 class MessageReceiveQueueMap {
+    WTF_MAKE_NONCOPYABLE(MessageReceiveQueueMap);
 public:
+    MessageReceiveQueueMap() = default;
+
     void add(MessageReceiveQueue& queue, const ReceiverMatcher& matcher) { addImpl(StoreType(&queue), matcher); }
-    void add(std::unique_ptr<MessageReceiveQueue>&& queue, const ReceiverMatcher& matcher) { addImpl(StoreType(WTF::move(queue)), matcher); }
+    void add(Ref<RefCountedMessageReceiveQueue>&& queue, const ReceiverMatcher& matcher) { addImpl(StoreType(WTF::move(queue)), matcher); }
     void remove(const ReceiverMatcher&);
 
     MessageReceiveQueue* get(const Decoder&) const;
 private:
-    using StoreType = Variant<MessageReceiveQueue*, std::unique_ptr<MessageReceiveQueue>>;
+    using StoreType = Variant<MessageReceiveQueue*, Ref<RefCountedMessageReceiveQueue>>;
     void addImpl(StoreType&&, const ReceiverMatcher&);
     using QueueMap = HashMap<std::pair<uint8_t, uint64_t>, StoreType>;
     // Key is ReceiverName. FIXME: make it possible to use ReceiverName.

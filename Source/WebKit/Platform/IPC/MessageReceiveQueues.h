@@ -35,13 +35,12 @@
 
 namespace IPC {
 
-class FunctionDispatcherQueue final : public MessageReceiveQueue {
+class FunctionDispatcherQueue final : public RefCountedMessageReceiveQueue {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(FunctionDispatcherQueue);
 public:
-    FunctionDispatcherQueue(FunctionDispatcher& dispatcher, MessageReceiver& receiver)
-        : m_dispatcher(dispatcher)
-        , m_receiver(receiver, EnableWeakPtrThreadingAssertions::No) // FIXME: Re-enable threading assertions when possible.
+    static Ref<FunctionDispatcherQueue> create(FunctionDispatcher& dispatcher, MessageReceiver& receiver)
     {
+        return adoptRef(*new FunctionDispatcherQueue(dispatcher, receiver));
     }
     ~FunctionDispatcherQueue() final = default;
 
@@ -52,17 +51,22 @@ public:
         });
     }
 private:
+    FunctionDispatcherQueue(FunctionDispatcher& dispatcher, MessageReceiver& receiver)
+        : m_dispatcher(dispatcher)
+        , m_receiver(receiver, EnableWeakPtrThreadingAssertions::No) // FIXME: Re-enable threading assertions when possible.
+    {
+    }
+
     FunctionDispatcher& m_dispatcher;
     WeakRef<MessageReceiver> m_receiver;
 };
 
-class WorkQueueMessageReceiverQueue final : public MessageReceiveQueue {
+class WorkQueueMessageReceiverQueue final : public RefCountedMessageReceiveQueue {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(WorkQueueMessageReceiverQueue);
 public:
-    WorkQueueMessageReceiverQueue(WorkQueue& queue, WorkQueueMessageReceiverBase& receiver)
-        : m_queue(queue)
-        , m_receiver(receiver)
+    static Ref<WorkQueueMessageReceiverQueue> create(WorkQueue& queue, WorkQueueMessageReceiverBase& receiver)
     {
+        return adoptRef(*new WorkQueueMessageReceiverQueue(queue, receiver));
     }
     ~WorkQueueMessageReceiverQueue() final = default;
 
@@ -73,17 +77,22 @@ public:
         });
     }
 private:
+    WorkQueueMessageReceiverQueue(WorkQueue& queue, WorkQueueMessageReceiverBase& receiver)
+        : m_queue(queue)
+        , m_receiver(receiver)
+    {
+    }
+
     const Ref<WorkQueue> m_queue;
     const Ref<WorkQueueMessageReceiverBase> m_receiver;
 };
 
-class ScriptExecutionContextQueue final : public MessageReceiveQueue {
+class ScriptExecutionContextQueue final : public RefCountedMessageReceiveQueue {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(ScriptExecutionContextQueue);
 public:
-    ScriptExecutionContextQueue(WebCore::ScriptExecutionContextIdentifier contextIdentifier, ThreadSafeMessageReceiver& receiver)
-        : m_contextIdentifier(contextIdentifier)
-        , m_receiver(receiver)
+    static Ref<ScriptExecutionContextQueue> create(WebCore::ScriptExecutionContextIdentifier contextIdentifier, ThreadSafeMessageReceiver& receiver)
     {
+        return adoptRef(*new ScriptExecutionContextQueue(contextIdentifier, receiver));
     }
     ~ScriptExecutionContextQueue() final = default;
 
@@ -96,6 +105,12 @@ public:
     }
 
 private:
+    ScriptExecutionContextQueue(WebCore::ScriptExecutionContextIdentifier contextIdentifier, ThreadSafeMessageReceiver& receiver)
+        : m_contextIdentifier(contextIdentifier)
+        , m_receiver(receiver)
+    {
+    }
+
     const WebCore::ScriptExecutionContextIdentifier m_contextIdentifier;
     const ThreadSafeWeakPtr<ThreadSafeMessageReceiver> m_receiver;
 };

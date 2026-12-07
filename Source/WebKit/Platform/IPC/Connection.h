@@ -388,9 +388,10 @@ private:
 };
 
 // The receive queue that Connection registers through ConnectionState.swift, which passes it back to the Locked members.
-struct PendingReceiveQueue {
+// Noncopyable in Swift, so that Swift holds no reference of its own to the owned receive queue.
+struct SWIFT_NONCOPYABLE PendingReceiveQueue {
     MessageReceiveQueue* receiveQueue;
-    std::unique_ptr<MessageReceiveQueue> ownedReceiveQueue;
+    RefPtr<RefCountedMessageReceiveQueue> ownedReceiveQueue SWIFT_UNAVAILABLE_IN_SWIFT;
     ReceiverMatcher receiverMatcher;
 };
 
@@ -841,7 +842,7 @@ private:
     void popPendingSyncRequestID(SyncRequestID);
     SWIFT_UNSAFE DecoderOrError waitForSyncReply(SyncRequestID, MessageName, Timeout, OptionSet<SendSyncOption>);
 
-    void addPendingReceiveQueue(MessageReceiveQueue*, std::unique_ptr<MessageReceiveQueue>&&, const ReceiverMatcher&);
+    void addPendingReceiveQueue(MessageReceiveQueue*, RefPtr<RefCountedMessageReceiveQueue>&&, const ReceiverMatcher&);
     SWIFT_UNSAFE static Ref<Decoder> takeNonNull(ReceivedDecoder&);
 
     bool isIncomingMessagesThrottlingEnabled() const { return m_incomingMessagesThrottlingLevel.has_value(); }
