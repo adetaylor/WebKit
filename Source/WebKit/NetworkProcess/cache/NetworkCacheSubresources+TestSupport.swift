@@ -24,6 +24,8 @@
 import WebKit_Internal.NetworkCacheCxx
 import wtf
 
+// The @used declarations are the ones C++ calls: -O -wmo drops an internal declaration that only C++ uses (rdar://179098545).
+
 extension NetworkCacheSubresourceInfo {
     /// The info's lines of the test support's description (NetworkCacheTestSupport.cpp), from its fields in place.
     func describeForTesting(_ builder: inout WTF.StringBuilder) {
@@ -57,8 +59,10 @@ extension NetworkCacheSubresourceInfo {
 final class NetworkCacheSubresourceLoadList {
     fileprivate(set) var loads: [NetworkCacheSubresourceLoad] = []
     /// An empty list.
+    @used
     init() {}
     /// Appends a load of a request under a key; the load keeps both, so they are taken `consuming`.
+    @used
     func append(_ request: consuming WebCore.ResourceRequest, _ key: consuming WebKit.NetworkCache.Key) {
         loads.append(NetworkCacheSubresourceLoad(request, key))
     }
@@ -67,8 +71,19 @@ final class NetworkCacheSubresourceLoadList {
 /// What `infoCoderRoundTrip` returns: the info encoded again, and whether its decode read all of the input.
 @_expose(Cxx)
 struct NetworkCacheSubresourceInfoRoundTrip {
+    // C++ reads both fields and takes this type's metadata, which -O -wmo does not emit for internal declarations only
+    // C++ uses: rdar://179098545
+    @used static func keepTypeMetadata() -> Any.Type { Self.self }
+
     /// The info encoded again; null when the input does not decode.
-    let data: WebKit.NetworkCache.Data
+    var data: WebKit.NetworkCache.Data { @used get { storedData } }
+    private let storedData: WebKit.NetworkCache.Data
     /// Whether the decode read all of the input.
-    let consumedAll: Bool
+    var consumedAll: Bool { @used get { storedConsumedAll } }
+    private let storedConsumedAll: Bool
+
+    init(data: consuming WebKit.NetworkCache.Data, consumedAll: Bool) {
+        storedData = data
+        storedConsumedAll = consumedAll
+    }
 }

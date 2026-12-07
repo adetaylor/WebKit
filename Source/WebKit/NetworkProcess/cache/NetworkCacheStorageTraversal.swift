@@ -25,6 +25,8 @@ import Dispatch
 import WebKit_Internal.NetworkCacheCxx
 import wtf
 
+// The @used declarations are the ones C++ calls: -O -wmo drops an internal declaration that only C++ uses (rdar://179098545).
+
 private struct PartitionEntry {
     let recordPath: WTF.String
     let lastAccessTime: WTF.WallTime
@@ -162,6 +164,7 @@ extension NetworkCacheStorageIO {
 extension NetworkCacheStorage {
     private static let maxParallelActivityCount = 5
 
+    @used
     func traverse(
         _ type: borrowing WTF.String,
         partition: WTF.String?,

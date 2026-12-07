@@ -24,6 +24,8 @@
 import WebKit_Internal.NetworkCacheCxx
 import wtf
 
+// The @used declarations are the ones C++ calls: -O -wmo drops an internal declaration that only C++ uses (rdar://179098545).
+
 /// A dictionary registered by Use-As-Dictionary, stored beside the regular cache entry for the same URL.
 ///
 /// A dictionary is found by matching its pattern against an outbound request rather than by retrieving its own URL, so
@@ -61,6 +63,7 @@ final class NetworkCacheCompressionDictionaryEntry {
     }
 
     /// A dictionary for a response body, stamped now, with the SHA-256 of the body.
+    @used
     static func make(
         key: consuming WebKit.NetworkCache.Key,
         info: consuming WebKit.NetworkCache.CompressionDictionaryInfo,
@@ -79,15 +82,20 @@ final class NetworkCacheCompressionDictionaryEntry {
     }
 
     /// The key the dictionary is stored under.
+    @used
     func key() -> WebKit.NetworkCache.Key { entryKey }
     /// When the dictionary was stored.
+    @used
     func timeStamp() -> WTF.WallTime { entryTimeStamp }
     /// The dictionary's match pattern, identifier, destinations and expiration time.
+    @used
     func info() -> WebKit.NetworkCache.CompressionDictionaryInfo { entryInfo }
     /// The SHA-256 hash of the dictionary's contents.
+    @used
     func hash() -> WebKit.NetworkCache.CompressionDictionaryHash { entryHash }
 
     /// The dictionary's contents.
+    @used
     func buffer() -> WebKit.NetworkCache.SharedBufferPtr {
         if !Bool(fromCxx: entryBuffer) {
             entryBuffer = WebKit.NetworkCache.sharedBufferFromData(sourceBody)
@@ -96,6 +104,7 @@ final class NetworkCacheCompressionDictionaryEntry {
     }
 
     /// The storage record: the key and time stamp, the header and the body, with no body hash.
+    @used
     func encodeAsStorageRecord() -> WebKit.NetworkCache.Storage.Record {
         var encoder = WTF.Persistence.Encoder()
         WebKit.NetworkCache.networkCacheEncode(&encoder, Self.version)
@@ -115,6 +124,7 @@ final class NetworkCacheCompressionDictionaryEntry {
     /// checksum.
     ///
     /// The header span is read only by the decoders called here.
+    @used
     static func decodeStorageRecord(
         _ record: borrowing WebKit.NetworkCache.Storage.Record
     ) -> NetworkCacheCompressionDictionaryEntry? {
