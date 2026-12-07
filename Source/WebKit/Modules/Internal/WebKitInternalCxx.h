@@ -42,16 +42,21 @@
 #include "NetworkConnectionToWebProcess.h"
 #include "ProcessThrottler.h"
 #include "SecurityFlags.h"
+#include "StreamClientConnection.h"
 #include "StreamConnectionWorkQueue.h"
 #include "WebCookieJar.h"
 #include "WebProcess.h"
+// WebProcess.h only forward-declares WebProcessCreationParameters, which Swift needs complete to read its fields.
+#include "WebProcessCreationParameters.h"
 #include "WebProcessSupplement.h"
+#include "WebResourceLoader.h"
 // NetworkConnectionToWebProcess.h holds a RefPtr<WebSharedWorkerServerToContextConnection>, whose reset in Swift needs
 // the complete type.
 #include "WebSharedWorkerServerToContextConnection.h"
 
 #if PLATFORM(COCOA)
 #include "XPCEndpointMessages.h"
+#include "XPCUtilities.h"
 #endif
 
 // ResourceLoadStatisticsStore.swift calls SQLite's C API, which off Apple has no SQLite3 module to come from.
@@ -86,6 +91,7 @@
 #include "GPUConnectionToWebProcess.h"
 #include "GPUConnectionToWebProcessMessages.h"
 #include "GPUProcess.h"
+#include "GPUProcessConnection.h"
 #include "GPUProcessMessages.h"
 #include "RemoteSharedResourceCache.h"
 #include "RemoteSnapshotSink.h"
@@ -98,6 +104,7 @@
 #endif
 
 #if ENABLE(GPU_PROCESS) && ENABLE(VIDEO)
+#include "RemoteMediaPlayerManager.h"
 #include "RemoteVideoFrameObjectHeap.h"
 #include "RemoteVideoFrameObjectHeapMessages.h"
 #endif
@@ -114,12 +121,19 @@
 #include "LibWebRTCCodecsProxyMessages.h"
 #endif
 
+#if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
+#include "UserMediaCaptureManager.h"
+#endif
+
 #if ENABLE(GPU_PROCESS) && ENABLE(MEDIA_STREAM) && PLATFORM(COCOA)
 #include "UserMediaCaptureManagerProxy.h"
 #include "UserMediaCaptureManagerProxyMessages.h"
 #endif
 
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
+// RemoteCDMFactory holds RemoteCDM in a HashMap of unique_ptr, which needs the complete type.
+#include "RemoteCDM.h"
+#include "RemoteCDMFactory.h"
 #include "RemoteCDMFactoryProxyMessages.h"
 #include "RemoteCDMInstanceMessages.h"
 #include "RemoteCDMInstanceProxyMessages.h"
@@ -184,6 +198,7 @@
 #endif
 
 #if ENABLE(GPU_PROCESS) && ENABLE(MEDIA_STREAM) && PLATFORM(COCOA)
+#include "AudioMediaStreamTrackRendererInternalUnitManager.h"
 #include "RemoteAudioMediaStreamTrackRendererInternalUnitManagerMessages.h"
 #endif
 

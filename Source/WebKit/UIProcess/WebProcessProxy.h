@@ -1075,12 +1075,12 @@ inline RefPtr<WebProcessProxy> downcastToWebProcessProxy(AuxiliaryProcessProxy* 
 } // namespace WebKit
 
 #if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
-inline void refWebProcessProxy(WebKit::WebProcessProxy* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void refWebProcessProxy(WebKit::WebProcessProxy* WTF_NONNULL obj)
 {
     obj->ref();
 }
 
-inline void derefWebProcessProxy(WebKit::WebProcessProxy* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void derefWebProcessProxy(WebKit::WebProcessProxy* WTF_NONNULL obj)
 {
     obj->deref();
 }

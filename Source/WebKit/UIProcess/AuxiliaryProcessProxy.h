@@ -223,8 +223,8 @@ public:
 
     ResponsivenessTimer& responsivenessTimer() const LIFETIME_BOUND { return m_responsivenessTimer.get(); }
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     bool operator==(const AuxiliaryProcessProxy& other) const { return (this == &other); }
 
@@ -476,12 +476,12 @@ inline AuxiliaryProcessProxy::State AuxiliaryProcessProxy::state() const
 } // namespace WebKit
 
 #if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
-inline void refAuxiliaryProcessProxy(WebKit::AuxiliaryProcessProxy* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void refAuxiliaryProcessProxy(WebKit::AuxiliaryProcessProxy* WTF_NONNULL obj)
 {
     obj->ref();
 }
 
-inline void derefAuxiliaryProcessProxy(WebKit::AuxiliaryProcessProxy* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void derefAuxiliaryProcessProxy(WebKit::AuxiliaryProcessProxy* WTF_NONNULL obj)
 {
     obj->deref();
 }

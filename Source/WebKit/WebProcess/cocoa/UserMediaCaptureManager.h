@@ -59,15 +59,15 @@ class RemoteRealtimeAudioSource;
 class RemoteRealtimeVideoSource;
 class WebProcess;
 
-class UserMediaCaptureManager final : public WebProcessSupplement, public IPC::MessageReceiver, public CanMakeCheckedPtr<UserMediaCaptureManager> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT UserMediaCaptureManager final : public WebProcessSupplement, public IPC::MessageReceiver, public CanMakeCheckedPtr<UserMediaCaptureManager> {
     WTF_MAKE_TZONE_ALLOCATED(UserMediaCaptureManager);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(UserMediaCaptureManager);
 public:
     explicit UserMediaCaptureManager(WebProcess&);
     ~UserMediaCaptureManager();
 
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     static ASCIILiteral supplementName();
 
