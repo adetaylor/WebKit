@@ -2283,6 +2283,37 @@ class CppStyleTest(CppStyleTestBase):
             '{\n'
             '}\n',
             '')
+        # Ref-qualifiers allow braces on next line
+        self.assert_multi_line_lint(
+            'Foo Foo::isolatedCopy() &&\n'
+            '{\n'
+            '}\n',
+            '')
+        self.assert_multi_line_lint(
+            'Foo Foo::isolatedCopy()&&\n'
+            '{\n'
+            '}\n',
+            '')
+        self.assert_multi_line_lint(
+            'Foo Foo::isolatedCopy() const &\n'
+            '{\n'
+            '}\n',
+            '')
+        self.assert_multi_line_lint(
+            'const T& Foo::value() const & LIFETIME_BOUND\n'
+            '{\n'
+            '}\n',
+            '')
+        self.assert_multi_line_lint(
+            'auto Foo::Info::isolatedCopy() && -> Info\n'
+            '{\n'
+            '}\n',
+            '')
+        self.assert_multi_line_lint(
+            'Foo Foo::isolatedCopy() && override\n'
+            '{\n'
+            '}\n',
+            '')
         self.assert_multi_line_lint(
             '[](int x) {\n'
             '}\n',
@@ -5336,6 +5367,44 @@ class WebKitStyleTest(CppStyleTestBase):
             'Boolean expressions that span multiple lines should have their '
             'operators on the left side of the line instead of the right side.'
             '  [whitespace/operators] [4]')
+        # A ref-qualifier is not a boolean operator.
+        self.assert_multi_line_lint(
+            'Vector<String> Foo::takeStrings(Vector<String>&& strings) const &&\n'
+            '{\n'
+            '}\n',
+            '')
+        self.assert_multi_line_lint(
+            'const T& Foo::value() const &\n'
+            '{\n'
+            '}\n',
+            '')
+        boolean_error = ('Boolean expressions that span multiple lines should have their '
+                         'operators on the left side of the line instead of the right side.'
+                         '  [whitespace/operators] [4]')
+        self.assert_multi_line_lint(
+            '    return foo() &&\n'
+            '        bar();\n',
+            boolean_error)
+        self.assert_multi_line_lint(
+            '    bool result = foo() &&\n'
+            '        bar();\n',
+            boolean_error)
+        self.assert_multi_line_lint(
+            '    foo(a) && bar(b) &&\n'
+            '        baz();\n',
+            boolean_error)
+        self.assert_multi_line_lint(
+            '    return a && foo(b) &&\n'
+            '        baz();\n',
+            boolean_error)
+        self.assert_multi_line_lint(
+            '    bool empty() { return start() == end() &&\n'
+            '        isValid(); }\n',
+            boolean_error)
+        self.assert_multi_line_lint(
+            '    ASSERT(Foo bar() &&\n'
+            '        baz());\n',
+            boolean_error)
 
     def test_spacing(self):
         # 1. Do not place spaces around unary operators.

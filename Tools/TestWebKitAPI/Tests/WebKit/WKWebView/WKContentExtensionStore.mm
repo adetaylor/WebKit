@@ -40,6 +40,7 @@
 #import <WebKit/WKWebpagePreferencesPrivate.h>
 #import <WebKit/WKWebsiteDataStorePrivate.h>
 #import <WebKit/_WKContentRuleListAction.h>
+#import <WebKit/_WKUserContentExtensionStorePrivate.h>
 #import <WebKit/_WKWebsiteDataStoreConfiguration.h>
 #import <wtf/RetainPtr.h>
 #import <wtf/StdLibExtras.h>
@@ -478,6 +479,7 @@ TEST_F(WKContentRuleListStoreTest, NonDefaultStore)
 {
     NSURL *tempDir = [testStoreURL() URLByAppendingPathComponent:@"NonDefaultStore" isDirectory:YES];
     WKContentRuleListStore *store = [WKContentRuleListStore storeWithURL:tempDir];
+    [store _removeAllContentRuleLists];
     NSString *identifier = @"TestRuleList";
     NSString *fileName = @"ContentRuleList-TestRuleList";
 
@@ -528,6 +530,45 @@ TEST_F(WKContentRuleListStoreTest, NonDefaultStore)
     NSData *dataAfterRemoving = [NSData dataWithContentsOfURL:[tempDir URLByAppendingPathComponent:fileName]];
     EXPECT_NULL(dataAfterRemoving);
 }
+
+@interface TestStoreSubclass : WKContentRuleListStore
+@end
+
+@implementation TestStoreSubclass
+@end
+
+TEST_F(WKContentRuleListStoreTest, DefaultStoreOnSubclass)
+{
+    WKContentRuleListStore *defaultStore = [WKContentRuleListStore defaultStore];
+    EXPECT_NOT_NULL(defaultStore);
+    EXPECT_EQ([TestStoreSubclass defaultStore], defaultStore);
+    EXPECT_EQ([TestStoreSubclass defaultStoreWithLegacyFilename], defaultStore);
+
+    NSURL *tempDir = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"ContentRuleListSubclassTest"] isDirectory:YES];
+    EXPECT_NOT_NULL([TestStoreSubclass storeWithURL:tempDir]);
+    [NSFileManager.defaultManager removeItemAtURL:tempDir error:nil];
+}
+
+ALLOW_DEPRECATED_DECLARATIONS_BEGIN
+
+@interface TestUserContentExtensionStoreSubclass : _WKUserContentExtensionStore
+@end
+
+@implementation TestUserContentExtensionStoreSubclass
+@end
+
+TEST_F(WKContentRuleListStoreTest, UserContentExtensionDefaultStoreOnSubclass)
+{
+    _WKUserContentExtensionStore *store = [TestUserContentExtensionStoreSubclass defaultStore];
+    EXPECT_NOT_NULL(store);
+    EXPECT_EQ(store._contentRuleListStore, [WKContentRuleListStore defaultStoreWithLegacyFilename]);
+
+    NSURL *tempDir = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"UserContentExtensionSubclassTest"] isDirectory:YES];
+    EXPECT_NOT_NULL([TestUserContentExtensionStoreSubclass storeWithURL:tempDir]);
+    [NSFileManager.defaultManager removeItemAtURL:tempDir error:nil];
+}
+
+ALLOW_DEPRECATED_DECLARATIONS_END
 
 TEST_F(WKContentRuleListStoreTest, MultipleRuleLists)
 {
@@ -1535,4 +1576,6 @@ TEST_F(WKContentRuleListStoreTest, ConcurrentCompilationsMultipleStores)
     }
     while (finishedCount < totalRequests)
         TestWebKitAPI::Util::spinRunLoop();
+
+    [stores[0] _removeAllContentRuleLists];
 }

@@ -2921,6 +2921,9 @@ def generate_swift_struct(type, swift_names):
     elif any(member.cxx_decoded for member in members):
         # Swift does not compare the C++ objects that C++-decoded WebCore types hold.
         conformances = 'Sendable'
+    elif any('(' in member.type for member in members):
+        # A pair's form is a Swift tuple, and tuples, and arrays and optionals of them, are not Equatable.
+        conformances = 'Sendable'
     result.append(f'    struct {name}: {conformances} {{')
     result.extend(swift_conditional_lines(members, lambda member: [f'        var {swift_identifier(member.name)}: {member.type}']))
     result.append('    }')

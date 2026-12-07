@@ -29,9 +29,7 @@
 #if ENABLE(CONTENT_EXTENSIONS)
 
 #include "WebCompiledContentRuleList.h"
-#include <WebCore/CombinedURLFilters.h>
-#include <WebCore/ContentExtensionParser.h>
-#include <WebCore/URLFilterParser.h>
+#include <WebCore/ContentExtensionCompiler.h>
 
 namespace API {
 
@@ -50,39 +48,7 @@ const WTF::String& ContentRuleList::name() const
 
 bool ContentRuleList::supportsRegularExpression(const WTF::String& regex)
 {
-    using namespace WebCore::ContentExtensions;
-    CombinedURLFilters combinedURLFilters;
-    URLFilterParser urlFilterParser(combinedURLFilters);
-
-    switch (urlFilterParser.addPattern(regex, false, 0)) {
-    case URLFilterParser::Ok:
-    case URLFilterParser::MatchesEverything:
-        return true;
-    case URLFilterParser::NonASCII:
-    case URLFilterParser::UnsupportedCharacterClass:
-    case URLFilterParser::BackReference:
-    case URLFilterParser::ForwardReference:
-    case URLFilterParser::MisplacedStartOfLine:
-    case URLFilterParser::WordBoundary:
-    case URLFilterParser::AtomCharacter:
-    case URLFilterParser::Group:
-    case URLFilterParser::Disjunction:
-    case URLFilterParser::MisplacedEndOfLine:
-    case URLFilterParser::EmptyPattern:
-    case URLFilterParser::YarrError:
-    case URLFilterParser::InvalidQuantifier:
-        break;
-    }
-    return false;
-}
-
-std::error_code ContentRuleList::parseRuleList(const WTF::String& ruleList, WebCore::ContentExtensions::CSSSelectorsAllowed cssSelectorsAllowed)
-{
-    auto result = WebCore::ContentExtensions::parseRuleList(ruleList, cssSelectorsAllowed);
-    if (result.has_value())
-        return { };
-
-    return result.error();
+    return WebCore::ContentExtensions::isSupportedURLFilterPattern(regex);
 }
 
 } // namespace API

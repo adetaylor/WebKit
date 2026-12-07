@@ -33,15 +33,6 @@
 
 using namespace WebKit;
 
-WKTypeID WKUserContentExtensionStoreGetTypeID()
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return toAPI(API::ContentRuleListStore::APIType);
-#else
-    return 0;
-#endif
-}
-
 WKUserContentExtensionStoreRef WKUserContentExtensionStoreCreate(WKStringRef path)
 {
 #if ENABLE(CONTENT_EXTENSIONS)
@@ -52,32 +43,11 @@ WKUserContentExtensionStoreRef WKUserContentExtensionStoreCreate(WKStringRef pat
 #endif
 }
 
-#if ENABLE(CONTENT_EXTENSIONS)
-static inline WKUserContentExtensionStoreResult toResult(const std::error_code& error)
-{
-    if (!error)
-        return kWKUserContentExtensionStoreSuccess;
-
-    switch (static_cast<API::ContentRuleListStore::Error>(error.value())) {
-    case API::ContentRuleListStore::Error::LookupFailed:
-        return kWKUserContentExtensionStoreLookupFailed;
-    case API::ContentRuleListStore::Error::VersionMismatch:
-        return kWKUserContentExtensionStoreVersionMismatch;
-    case API::ContentRuleListStore::Error::CompileFailed:
-        return kWKUserContentExtensionStoreCompileFailed;
-    case API::ContentRuleListStore::Error::RemoveFailed:
-        return kWKUserContentExtensionStoreRemoveFailed;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
-}
-#endif
-
 void WKUserContentExtensionStoreCompile(WKUserContentExtensionStoreRef store, WKStringRef identifier, WKStringRef jsonSource, void* context, WKUserContentExtensionStoreFunction callback)
 {
 #if ENABLE(CONTENT_EXTENSIONS)
     protect(toImpl(store))->compileContentRuleList(toWTFString(identifier), toWTFString(jsonSource), [context, callback](RefPtr<API::ContentRuleList> contentRuleList, std::error_code error) {
-        callback(error ? nullptr : toAPILeakingRef(WTF::move(contentRuleList)), toResult(error), context);
+        callback(error ? nullptr : toAPILeakingRef(WTF::move(contentRuleList)), toUserContentExtensionStoreResult(error.value()), context);
     });
 #else
     UNUSED_PARAM(jsonSource);
@@ -89,7 +59,7 @@ void WKUserContentExtensionStoreLookup(WKUserContentExtensionStoreRef store, WKS
 {
 #if ENABLE(CONTENT_EXTENSIONS)
     protect(toImpl(store))->lookupContentRuleList(toWTFString(identifier), [context, callback](RefPtr<API::ContentRuleList> contentRuleList, std::error_code error) {
-        callback(error ? nullptr : toAPILeakingRef(WTF::move(contentRuleList)), toResult(error), context);
+        callback(error ? nullptr : toAPILeakingRef(WTF::move(contentRuleList)), toUserContentExtensionStoreResult(error.value()), context);
     });
 #else
     callback(nullptr, kWKUserContentExtensionStoreLookupFailed, context);
@@ -100,7 +70,7 @@ void WKUserContentExtensionStoreRemove(WKUserContentExtensionStoreRef store, WKS
 {
 #if ENABLE(CONTENT_EXTENSIONS)
     protect(toImpl(store))->removeContentRuleList(toWTFString(identifier), [context, callback](std::error_code error) {
-        callback(nullptr, toResult(error), context);
+        callback(nullptr, toUserContentExtensionStoreResult(error.value()), context);
     });
 #else
     callback(nullptr, kWKUserContentExtensionStoreRemoveFailed, context);

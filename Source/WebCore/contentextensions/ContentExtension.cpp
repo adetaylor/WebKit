@@ -32,7 +32,7 @@
 #include "ContentExtensionsBackend.h"
 #include "ProcessWarming.h"
 #include "StyleSheetContents.h"
-#include <wtf/text/StringBuilder.h>
+#include <wtf/text/MakeString.h>
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
@@ -40,38 +40,39 @@ namespace WebCore::ContentExtensions {
 
 Ref<ContentExtension> ContentExtension::create(const String& identifier, Ref<CompiledContentExtension>&& compiledExtension, URL&& extensionBaseURL, ShouldCompileCSS shouldCompileCSS)
 {
-    return adoptRef(*new ContentExtension(identifier, WTF::move(compiledExtension), WTF::move(extensionBaseURL), shouldCompileCSS));
+    Ref contentExtension = adoptRef(*new ContentExtension(identifier, WTF::move(compiledExtension), WTF::move(extensionBaseURL)));
+    contentExtension->m_universalActions = contentExtension->actionsMatchingEverything();
+    if (shouldCompileCSS == ShouldCompileCSS::Yes)
+        contentExtension->compileGlobalDisplayNoneStyleSheet();
+    contentExtension->m_universalActions.shrinkToFit();
+    return contentExtension;
 }
 
-ContentExtension::ContentExtension(const String& identifier, Ref<CompiledContentExtension>&& compiledExtension, URL&& extensionBaseURL, ShouldCompileCSS shouldCompileCSS)
+ContentExtension::ContentExtension(const String& identifier, Ref<CompiledContentExtension>&& compiledExtension, URL&& extensionBaseURL)
     : m_identifier(identifier)
     , m_compiledExtension(WTF::move(compiledExtension))
     , m_extensionBaseURL(WTF::move(extensionBaseURL))
-    , m_urlFiltersInterpreter(m_compiledExtension->urlFiltersBytecode(), DFABytecodeInterpreter::EnableResumeCache::Yes)
 {
-    DFABytecodeInterpreter interpreter(m_compiledExtension->urlFiltersBytecode());
-    m_universalActions = copyToVector(interpreter.actionsMatchingEverything());
-
-    if (shouldCompileCSS == ShouldCompileCSS::Yes)
-        compileGlobalDisplayNoneStyleSheet();
-    m_universalActions.shrinkToFit();
 }
 
-DFABytecodeInterpreter::Actions ContentExtension::interpretURLFilters(const String& url, ResourceFlags flags) const
+std::span<const uint8_t> ContentExtensionMatchingData::urlFiltersBytecode() const
 {
-    return m_urlFiltersInterpreter.interpret(url, flags);
+    return m_contentExtension->compiledExtension().urlFiltersBytecode();
 }
 
-uint32_t ContentExtension::findFirstIgnoreRule() const
+std::span<const uint8_t> ContentExtensionMatchingData::topURLFiltersBytecode() const
 {
-    auto serializedActions = m_compiledExtension->serializedActions();
-    uint32_t currentActionIndex = 0;
-    while (currentActionIndex < serializedActions.size()) {
-        if (serializedActions[currentActionIndex] == WTF::alternativeIndexV<IgnorePreviousRulesAction, ActionData> || serializedActions[currentActionIndex] == WTF::alternativeIndexV<IgnoreFollowingRulesAction, ActionData>)
-            return currentActionIndex;
-        currentActionIndex += DeserializedAction::serializedLength(serializedActions, currentActionIndex);
-    }
-    return std::numeric_limits<uint32_t>::max();
+    return m_contentExtension->compiledExtension().topURLFiltersBytecode();
+}
+
+std::span<const uint8_t> ContentExtensionMatchingData::frameURLFiltersBytecode() const
+{
+    return m_contentExtension->compiledExtension().frameURLFiltersBytecode();
+}
+
+std::span<const uint8_t> ContentExtensionMatchingData::serializedActions() const
+{
+    return m_contentExtension->compiledExtension().serializedActions();
 }
 
 StyleSheetContents* ContentExtension::globalDisplayNoneStyleSheet()
@@ -83,86 +84,17 @@ void ContentExtension::compileGlobalDisplayNoneStyleSheet()
 {
     ProcessWarming::initializeNames();
 
-    uint32_t firstIgnoreRule = findFirstIgnoreRule();
-
-    auto serializedActions = m_compiledExtension->serializedActions();
-
-    auto inGlobalDisplayNoneStyleSheet = [&](const uint32_t location) {
-        auto serializedActionSize = serializedActions.size();
-        RELEASE_ASSERT(location < serializedActionSize, location, serializedActionSize);
-        return location < firstIgnoreRule && serializedActions[location] == WTF::alternativeIndexV<CSSDisplayNoneSelectorAction, ActionData>;
-    };
-
-    StringBuilder css;
-    for (uint64_t universalActionLocation : m_universalActions) {
-        if (inGlobalDisplayNoneStyleSheet(universalActionLocation)) {
-            if (!css.isEmpty())
-                css.append(',');
-            auto action = DeserializedAction::deserialize(serializedActions, universalActionLocation);
-            ASSERT(std::holds_alternative<CSSDisplayNoneSelectorAction>(action.data()));
-            if (auto* actionData = std::get_if<CSSDisplayNoneSelectorAction>(&action.data()))
-                css.append(actionData->string);
-        }
-    }
-    if (css.isEmpty())
+    auto selectors = globalDisplayNoneSelectors();
+    if (selectors.selectors.isEmpty())
         return;
-    css.append('{');
-    css.append(ContentExtensionsBackend::displayNoneCSSRule());
-    css.append('}');
 
     Ref styleSheet = StyleSheetContents::create(contentExtensionCSSParserContext());
     styleSheet->setIsUserStyleSheet(true);
-    if (styleSheet->parseString(css.toString()))
+    if (styleSheet->parseString(makeString(selectors.selectors, '{', ContentExtensionsBackend::displayNoneCSSRule(), '}')))
         lazyInitialize(m_globalDisplayNoneStyleSheet, WTF::move(styleSheet));
 
     // These actions don't need to be applied individually any more. They will all be applied to every page as a precompiled style sheet.
-    m_universalActions.removeAllMatching(inGlobalDisplayNoneStyleSheet);
-}
-
-void ContentExtension::populateTopURLActionCacheIfNeeded(const URL& topURL) const
-{
-    if (m_cachedTopURL == topURL)
-        return;
-
-    DFABytecodeInterpreter interpreter(m_compiledExtension->topURLFiltersBytecode());
-    auto topURLActions = interpreter.interpret(topURL.string(), AllResourceFlags);
-
-    m_cachedTopURLActions.clear();
-    for (uint64_t action : topURLActions)
-        m_cachedTopURLActions.add(action);
-    for (uint64_t action : interpreter.actionsMatchingEverything())
-        m_cachedTopURLActions.add(action);
-
-    m_cachedTopURL = topURL;
-}
-
-void ContentExtension::populateFrameURLActionCacheIfNeeded(const URL& frameURL) const
-{
-    if (m_cachedFrameURL == frameURL)
-        return;
-
-    DFABytecodeInterpreter interpreter(m_compiledExtension->frameURLFiltersBytecode());
-    auto frameURLActions = interpreter.interpret(frameURL.string(), AllResourceFlags);
-
-    m_cachedFrameURLActions.clear();
-    for (uint64_t action : frameURLActions)
-        m_cachedFrameURLActions.add(action);
-    for (uint64_t action : interpreter.actionsMatchingEverything())
-        m_cachedFrameURLActions.add(action);
-
-    m_cachedFrameURL = frameURL;
-}
-
-const DFABytecodeInterpreter::Actions& ContentExtension::topURLActions(const URL& topURL) const
-{
-    populateTopURLActionCacheIfNeeded(topURL);
-    return m_cachedTopURLActions;
-}
-
-const DFABytecodeInterpreter::Actions& ContentExtension::frameURLActions(const URL& frameURL) const
-{
-    populateFrameURLActionCacheIfNeeded(frameURL);
-    return m_cachedFrameURLActions;
+    m_universalActions = WTF::move(selectors.remainingUniversalActions);
 }
 
 } // namespace WebCore::ContentExtensions

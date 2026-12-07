@@ -30,6 +30,8 @@
 #include <WebCore/CompiledContentExtension.h>
 #include <WebCore/ContentExtension.h>
 #include <WebCore/ContentExtensionRule.h>
+#include <WebCore/ContentRuleListCollection.h>
+#include <WebCore/ContentRuleListResults.h>
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/HashMap.h>
 #include <wtf/TZoneMalloc.h>
@@ -41,7 +43,6 @@ namespace WebCore {
 class DocumentLoader;
 class Page;
 class ResourceRequest;
-struct ContentRuleListResults;
 
 namespace ContentExtensions {
 
@@ -79,7 +80,6 @@ public:
     enum class MainFrameContext : bool { No, Yes };
     WEBCORE_EXPORT ContentRuleListResults processContentRuleListsForPingLoad(const URL&, const URL& mainDocumentURL, const URL& frameURL, const String& httpMethod, MainFrameContext = MainFrameContext::No);
     WEBCORE_EXPORT bool shouldBlockLoad(const ResourceLoadInfo&) const;
-    bool processContentRuleListsForResourceMonitoring(const URL&, const URL& mainDocumentURL, const URL& frameURL, OptionSet<ResourceType>);
 
     static const String& displayNoneCSSRule();
 
@@ -87,23 +87,28 @@ public:
 
     WEBCORE_EXPORT static bool shouldBeMadeSecure(const URL&);
 
-    ContentExtensionsBackend() = default;
-    ContentExtensionsBackend isolatedCopy() && { return ContentExtensionsBackend { crossThreadCopy(WTF::move(m_contentExtensions)) }; }
+    WEBCORE_EXPORT ContentExtensionsBackend();
+    WEBCORE_EXPORT ContentExtensionsBackend(ContentExtensionsBackend&&);
+    WEBCORE_EXPORT ContentExtensionsBackend& operator=(ContentExtensionsBackend&&);
+    WEBCORE_EXPORT ~ContentExtensionsBackend();
+
+    WEBCORE_EXPORT ContentExtensionsBackend isolatedCopy() &&;
+
+    WEBCORE_EXPORT explicit ContentExtensionsBackend(Ref<ContentRuleListCollection>&&);
+    ContentRuleListCollection& ruleLists() const { return m_ruleLists; }
 
 private:
-    explicit ContentExtensionsBackend(HashMap<String, Ref<ContentExtension>>&& contentExtensions)
-        : m_contentExtensions(WTF::move(contentExtensions))
-    {
-    }
+    ActionsFromContentRuleList actionsFromContentRuleList(size_t index, const String& urlString, const ResourceLoadInfo&, ResourceFlags) const;
 
-    ActionsFromContentRuleList actionsFromContentRuleList(const ContentExtension&, const String& urlString, const ResourceLoadInfo&, ResourceFlags) const;
-
-    HashMap<String, Ref<ContentExtension>> m_contentExtensions;
+    Ref<ContentRuleListCollection> m_ruleLists;
 };
 
 WEBCORE_EXPORT void applyResultsToRequest(ContentRuleListResults&&, Page*, ResourceRequest&, const URL& redirectURL = URL { });
 WEBCORE_EXPORT void applyResultsToRequestIfCrossOriginRedirect(ContentRuleListResults&&, Page*, ResourceRequest&);
 std::optional<String> customTrackerBlockingMessageForConsole(const ContentRuleListResults&, const URL& urlString = { }, const URL& mainDocumentURL = { });
+// The message customTrackerBlockingMessageForConsole returns, or a null string where it returns none, whether or not
+// ADVANCED_PRIVACY_PROTECTIONS is enabled. Implemented in Swift, which takes values.
+String customTrackerBlockingMessage(ContentRuleListResults, URL requestURL, URL documentURL);
 
 } // namespace WebCore::ContentExtensions
 } // namespace WebCore

@@ -27,7 +27,6 @@
 
 #import "APIContentRuleList.h"
 #import "WKObject.h"
-#import <wtf/AlignedStorage.h>
 
 namespace WebKit {
 
@@ -40,10 +39,18 @@ class WebCompiledContentRuleList;
 RefPtr<WebCompiledContentRuleList> createCompiledContentRuleList(WKContentRuleList *);
 #endif
 
+// FIXME: Remove these when Swift can declare an Objective-C object's extra bytes and holds the API object itself.
+// The API object held in the wrapper's storage (WKContentRuleList.mm).
+Ref<API::ContentRuleList> protectedContentRuleList(WKContentRuleList *);
+
+// The rule list's identifier, autoreleased. Swift imports `name()`, a reference, as a pointer, and `createNSString()`
+// is inline: Swift's Clang would compile its RetainPtr under ARC.
+NSString *contentRuleListName(WKContentRuleList *);
+
 }
 
-@interface WKContentRuleList () <WKObject> {
-@package
-    AlignedStorage<API::ContentRuleList> _contentRuleList;
-}
+// WKContentRuleList is implemented in Swift (WKContentRuleList.swift). Swift keeps no Objective-C instance
+// variable, so this category in WKContentRuleList.mm allocates the API object's storage with the wrapper and
+// keeps `dealloc` and `_apiObject`.
+@interface WKContentRuleList (WKObject) <WKObject>
 @end

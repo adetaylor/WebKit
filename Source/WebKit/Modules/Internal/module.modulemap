@@ -162,6 +162,24 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module WebExtensionContext {
+        requires cplusplus20,objc
+        header "../../UIProcess/Extensions/WebExtensionContext.h"
+        export *
+    }
+
+    module CocoaHelpers {
+        requires cplusplus20,objc
+        header "../../Platform/cocoa/CocoaHelpers.h"
+        export *
+    }
+
+    module WKWebExtensionDeclarativeNetRequest {
+        requires objc
+        header "../../UIProcess/Extensions/Cocoa/_WKWebExtensionDeclarativeNetRequestInternal.h"
+        export *
+    }
+
     module WebAutocorrectionData {
         requires cplusplus20
         header "../../Shared/ios/WebAutocorrectionData.h"
@@ -504,6 +522,30 @@ module WebKit_Internal [system] {
 
     module WKPortalVolumetricGestureController {
         header "../../UIProcess/Cocoa/WKPortalVolumetricGestureController.h"
+        export *
+        requires objc
+    }
+
+    module WKContentRuleListInternal {
+        header "../../UIProcess/API/Cocoa/WKContentRuleListInternal.h"
+        export *
+        requires objc
+    }
+
+    module WKContentRuleListStoreInternal {
+        header "../../UIProcess/API/Cocoa/WKContentRuleListStoreInternal.h"
+        export *
+        requires objc
+    }
+
+    module _WKContentRuleListActionInternal {
+        header "../../UIProcess/API/Cocoa/_WKContentRuleListActionInternal.h"
+        export *
+        requires objc
+    }
+
+    module _WKUserContentExtensionStoreInternal {
+        header "../../UIProcess/API/Cocoa/_WKUserContentExtensionStoreInternal.h"
         export *
         requires objc
     }

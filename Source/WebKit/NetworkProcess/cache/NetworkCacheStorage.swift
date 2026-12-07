@@ -24,6 +24,8 @@
 import WebKit_Internal.NetworkCacheCxx
 import wtf
 
+// The @used declarations are the ones C++ calls: -O -wmo drops an internal declaration that only C++ uses (rdar://179098545).
+
 private let saltFileName = "salt"
 
 /// A retrieve's handler, called once.
@@ -177,6 +179,7 @@ final class NetworkCacheStorage {
     ///
     /// `record` is borrowed for the call from a local of NetworkCacheTestSupport. The only C++ called with it is
     /// `RecordFormat::encodeRecord`, which reads it.
+    @used
     func testEncodeRecord(
         _ record: borrowing WebKit.NetworkCache.Storage.Record,
         _ hasBlob: Bool,
@@ -189,6 +192,7 @@ final class NetworkCacheStorage {
     ///
     /// `recordData` is borrowed for the call; NetworkCacheTestSupport passes a temporary. The only C++ called with it
     /// is `RecordFormat::readRecord`, which reads a span of it while it parses.
+    @used
     func testReadRecord(_ recordData: borrowing WebKit.NetworkCache.Data) -> WebKit.NetworkCache.Storage.Record {
         io.readRecord(recordData)?.record ?? WebKit.NetworkCache.Storage.Record()
     }
@@ -198,6 +202,7 @@ final class NetworkCacheStorage {
     /// `blobDirectory`, `path` and `data` are borrowed for the call from locals and a temporary of
     /// NetworkCacheTestSupport. The blob storage copies the directory into an isolated string; adding, counting
     /// shares and reading are Swift, with the SHA-1 of `data` and file IO by path. No callback runs.
+    @used
     static func testBlobAddGet(
         _ blobDirectory: WTF.String,
         _ salt: WebKit.NetworkCache.Salt,
@@ -216,11 +221,13 @@ final class NetworkCacheStorage {
     }
 
     /// No write pending or in progress, and no synchronization or shrink in progress.
+    @used
     func isIdle() -> Bool {
         pendingWriteOperations.isEmpty && activeWriteOperations.isEmpty && !synchronizationInProgress && !shrinkInProgress
     }
 
     /// A read pending or in progress.
+    @used
     func isReading() -> Bool {
         !pendingReadOperations.isEmpty || !activeReadOperations.isEmpty
     }
@@ -235,7 +242,7 @@ final class NetworkCacheStorage {
 
     /// The salt mixed into every key hash of this storage.
     var salt: WebKit.NetworkCache.Salt {
-        io.salt
+        @used get { io.salt }   // C++ reads it: rdar://179098545
     }
 
     /// The storage's directory, as a string the caller's thread owns.
@@ -407,6 +414,7 @@ final class NetworkCacheStorage {
     /// `type` is borrowed for the call. NetworkCacheWebsiteData passes the string `recordTypeName(...)` returns, and
     /// NetworkCacheTestSupport passes `emptyString()`. The traversal takes an isolated copy of it, and no other C++
     /// is called with it.
+    @used
     func traverse(_ type: WTF.String, _ flags: UInt8, _ traverseHandler: WebKit.NetworkCache.StorageTraverseHandlerBox) {
         traverse(type, partition: nil, flags) { record, info in
             if let record {

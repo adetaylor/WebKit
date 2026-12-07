@@ -84,6 +84,13 @@ class GeneratedSwiftTest(unittest.TestCase):
                                    ('std::optional<WebCore::FrameIdentifier>', 'optionalFrameIdentifier')]:
             self.assertEqual(generate_serializers.swift_variant_case_name(cpp_type), expected)
 
+    def test_pair_member_is_not_equatable(self):
+        swift = generate_swift('[Swift] struct WebKit::S {\n    Vector<std::pair<String, bool>> entries;\n}\n')
+        self.assertIn('    struct S: Sendable {\n', swift)
+        self.assertIn('        var entries: [(String?, Bool)]\n', swift)
+        swift = generate_swift('[Swift] struct WebKit::S {\n    Vector<String> names;\n}\n')
+        self.assertIn('    struct S: Sendable, Equatable {\n', swift)
+
     def test_hash_set_member(self):
         swift = generate_swift('''
 [Swift, CreateUsing=fromRawString, SwiftCreateUsing=Memberwise] class WebCore::RegistrableDomain {

@@ -3802,9 +3802,44 @@ endif ()
 
 if (APPLE)
     target_sources(WebCore PRIVATE
+        ${WEBCORE_DIR}/contentextensions/CombinedURLFilters.swift
+        ${WEBCORE_DIR}/contentextensions/CompilerVectors.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtension.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtensionActions.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtensionCompiler.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtensionError.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtensionParser.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtensionRule.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtensionsBackend.swift
+        ${WEBCORE_DIR}/contentextensions/ContentExtensionsTesting.swift
+        ${WEBCORE_DIR}/contentextensions/ContentRuleListCollection.swift
+        ${WEBCORE_DIR}/contentextensions/DFA.swift
+        ${WEBCORE_DIR}/contentextensions/DFABytecodeCompiler.swift
+        ${WEBCORE_DIR}/contentextensions/DFABytecodeInterpreter.swift
+        ${WEBCORE_DIR}/contentextensions/DFACombiner.swift
+        ${WEBCORE_DIR}/contentextensions/DFAMinimizer.swift
+        ${WEBCORE_DIR}/contentextensions/HashTableSlots.swift
+        ${WEBCORE_DIR}/contentextensions/MutableRangeList.swift
+        ${WEBCORE_DIR}/contentextensions/NFA.swift
+        ${WEBCORE_DIR}/contentextensions/NFAToDFA.swift
+        ${WEBCORE_DIR}/contentextensions/OrderedIntegerSet.swift
+        ${WEBCORE_DIR}/contentextensions/RegularExpressionSyntaxParser.swift
+        ${WEBCORE_DIR}/contentextensions/SerializedNFA.swift
+        ${WEBCORE_DIR}/contentextensions/StateTable.swift
+        ${WEBCORE_DIR}/contentextensions/Term.swift
+        ${WEBCORE_DIR}/contentextensions/URLFilterParser.swift
         ${WEBCORE_DIR}/loader/HTTPHeaderField.swift
         ${WEBCORE_DIR}/loader/LinkHeader.swift
         ${WEBCORE_DIR}/loader/PrivateClickMeasurement.swift
+        ${WEBCORE_DIR}/loader/ResourceLoadInfo.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitor.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitorChecker.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitorCheckerEligibilityCallbackHolder.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitorCheckerRuleListState.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitorPersistence.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitorThrottler.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitorThrottlerAccessCallbackHolder.swift
+        ${WEBCORE_DIR}/loader/ResourceMonitorThrottlerClearCallbackHolder.swift
         ${WEBCORE_DIR}/loader/ServerTimingParser.swift
         ${WEBCORE_DIR}/loader/cocoa/PrivateClickMeasurementCocoa.swift
         ${WEBCORE_DIR}/platform/ReferrerPolicy.swift
@@ -4963,6 +4998,68 @@ else ()
         ${WEBCORE_DIR}/platform/network/ResourceResponseBase.swift
         ${WEBCORE_DIR}/platform/network/TimingAllowOrigin.swift
     )
+    # The content rule list compiler and matcher, and the resource monitor over them; the headers they import one
+    # by one.
+    if (ENABLE_CONTENT_EXTENSIONS)
+        target_sources(WebCore PRIVATE
+            ${WEBCORE_DIR}/contentextensions/CombinedURLFilters.swift
+            ${WEBCORE_DIR}/contentextensions/CompilerVectors.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtension.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtensionActions.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtensionCompiler.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtensionError.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtensionParser.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtensionRule.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtensionsBackend.swift
+            ${WEBCORE_DIR}/contentextensions/ContentExtensionsTesting.swift
+            ${WEBCORE_DIR}/contentextensions/ContentRuleListCollection.swift
+            ${WEBCORE_DIR}/contentextensions/DFA.swift
+            ${WEBCORE_DIR}/contentextensions/DFABytecodeCompiler.swift
+            ${WEBCORE_DIR}/contentextensions/DFABytecodeInterpreter.swift
+            ${WEBCORE_DIR}/contentextensions/DFACombiner.swift
+            ${WEBCORE_DIR}/contentextensions/DFAMinimizer.swift
+            ${WEBCORE_DIR}/contentextensions/HashTableSlots.swift
+            ${WEBCORE_DIR}/contentextensions/MutableRangeList.swift
+            ${WEBCORE_DIR}/contentextensions/NFA.swift
+            ${WEBCORE_DIR}/contentextensions/NFAToDFA.swift
+            ${WEBCORE_DIR}/contentextensions/OrderedIntegerSet.swift
+            ${WEBCORE_DIR}/contentextensions/RegularExpressionSyntaxParser.swift
+            ${WEBCORE_DIR}/contentextensions/SerializedNFA.swift
+            ${WEBCORE_DIR}/contentextensions/StateTable.swift
+            ${WEBCORE_DIR}/contentextensions/Term.swift
+            ${WEBCORE_DIR}/contentextensions/URLFilterParser.swift
+            ${WEBCORE_DIR}/loader/ResourceLoadInfo.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitor.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitorChecker.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitorCheckerEligibilityCallbackHolder.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitorCheckerRuleListState.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitorPersistence.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitorThrottler.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitorThrottlerAccessCallbackHolder.swift
+            ${WEBCORE_DIR}/loader/ResourceMonitorThrottlerClearCallbackHolder.swift
+        )
+        list(APPEND _webcore_swift_core_submodules
+            contentextensions/CompiledContentExtension.h
+            contentextensions/ContentExtension.h
+            contentextensions/ContentExtensionActions.h
+            contentextensions/ContentExtensionCompiler.h
+            contentextensions/ContentExtensionError.h
+            contentextensions/ContentExtensionParser.h
+            contentextensions/ContentExtensionsBackend.h
+            contentextensions/ContentExtensionsSwiftTypes.h
+            contentextensions/ContentExtensionsTesting.h
+            contentextensions/ContentRuleListCollection.h
+            contentextensions/ContentRuleListMatchedRule.h
+            contentextensions/ContentRuleListResults.h
+            contentextensions/DFABytecode.h
+
+            loader/ResourceLoadInfo.h
+            loader/ResourceMonitor.h
+            loader/ResourceMonitorChecker.h
+            loader/ResourceMonitorPersistence.h
+            loader/ResourceMonitorThrottlerHolder.h
+        )
+    endif ()
     # Private Click Measurement's parsing and validity checks, which PrivateClickMeasurement.cpp (in
     # _webcore_swift_interop_sources_not_apple) calls on every port; its Cocoa half (PrivateClickMeasurementCocoa.swift)
     # stays Apple's. The headers it imports one by one.

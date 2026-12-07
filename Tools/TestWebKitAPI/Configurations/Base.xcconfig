@@ -142,7 +142,7 @@ SWIFT_OBJC_INTEROP_MODE = objcxx;
 
 _SWIFT_EXPLICIT_MODULES_ALLOW_CXX_INTEROP = YES;
 
-OTHER_SWIFT_FLAGS = $(inherited) @$(BUILT_PRODUCTS_DIR)/DerivedSources/TestWebKitAPI/platform-enabled-swift-args.$(arch).resp -Xcc -std=c++2b -no-verify-emitted-module-interface -Xfrontend -enable-cross-import-overlays;
+OTHER_SWIFT_FLAGS = $(inherited) @$(BUILT_PRODUCTS_DIR)/DerivedSources/TestWebKitAPI/platform-enabled-swift-args.$(arch).resp -Xcc -std=c++2b -no-verify-emitted-module-interface -Xfrontend -enable-cross-import-overlays -Werror ActorIsolatedCall;
 
 // The in-process Swift dependency scan of an assertions-enabled Swift toolchain asserts on this project's Swift ("Wrote
 // the same PCM with different contents", InProcessModuleCache.cpp), which crashes the build service. Build its Swift

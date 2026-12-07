@@ -701,6 +701,15 @@ TEST(JSONValue, ParseJSON)
     }
 }
 
+TEST(JSONValue, ParseJSONString)
+{
+    auto value = JSON::Value::parseJSONString(String("[1, \"a\"]"_s));
+    EXPECT_TRUE(value);
+    EXPECT_EQ(value->toJSONString(), JSON::Value::parseJSON("[1, \"a\"]"_s)->toJSONString());
+    EXPECT_FALSE(JSON::Value::parseJSONString(String("[1,]"_s)));
+    EXPECT_FALSE(JSON::Value::parseJSONString(String()));
+}
+
 TEST(JSONValue, ParseJSONAllowTrailingCommas)
 {
     {

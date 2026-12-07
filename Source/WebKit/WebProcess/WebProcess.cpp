@@ -2630,7 +2630,7 @@ void WebProcess::updateProcessPreferences(const WebPreferencesStore& store)
 
 #if ENABLE(CONTENT_EXTENSIONS)
     if (auto threshold = store.getUInt32ValueForKey(WebPreferencesKey::iFrameResourceMonitorNetworkUsageThresholdForTestingKey()))
-        WebCore::ResourceMonitorChecker::singleton().setNetworkUsageThreshold(threshold, store.getDoubleValueForKey(WebPreferencesKey::iFrameResourceMonitorNetworkUsageThresholdRandomnessForTestingKey()));
+        WebCore::ResourceMonitorChecker::setNetworkUsageThreshold(threshold, store.getDoubleValueForKey(WebPreferencesKey::iFrameResourceMonitorNetworkUsageThresholdRandomnessForTestingKey()));
 #endif
 
 #if ENABLE(VP9) && PLATFORM(COCOA)
@@ -2929,7 +2929,7 @@ void WebProcess::setResourceMonitorContentRuleList(WebCompiledContentRuleListDat
     auto identifier = compiledContentRuleList->data().identifier;
     backend.addContentExtension(identifier, compiledContentRuleList.releaseNonNull(), { }, ContentExtensions::ContentExtension::ShouldCompileCSS::No);
 
-    WebCore::ResourceMonitorChecker::singleton().setContentRuleList(WTF::move(backend));
+    WebCore::ResourceMonitorChecker::setContentRuleList(WTF::move(backend));
 }
 
 void WebProcess::setResourceMonitorContentRuleListAsync(WebCompiledContentRuleListData&& ruleListData, CompletionHandler<void()>&& completionHandler)

@@ -35,6 +35,7 @@
 #include <variant>
 #include <wtf/NoVirtualDestructorBase.h>
 #include <wtf/OrderedHashMap.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Variant.h>
 #include <wtf/text/StringHash.h>
 #include <wtf/text/WTFString.h>
@@ -55,6 +56,8 @@ class Object;
 class ObjectBase;
 
 // FIXME: unify this JSON parser with JSONParse in JavaScriptCore.
+// Swift holds a Value only by strong references, counted by ref() and deref(). The count is not atomic, so Swift does
+// not treat the type as Sendable, and uses each value only on the thread that parsed or created it.
 class WTF_EXPORT_PRIVATE Value : public RefCounted<Value>, public NoVirtualDestructorBase {
 public:
     static constexpr int maxDepth = 1000;
@@ -110,6 +113,9 @@ public:
     static RefPtr<Value> parseJSON(StringView);
     static RefPtr<Value> parseJSON(StringView, ParsingMode);
     static std::optional<Ref<Value>> optionalParseJSON(StringView);
+    // parseJSON(StringView) for callers that hold a String, such as Swift, which cannot pass a StringView safely.
+    // A distinct name, so that parseJSON("..."_s) does not become ambiguous.
+    static RefPtr<Value> parseJSONString(const String&);
 
     String toJSONString() const;
 
@@ -163,8 +169,9 @@ protected:
 
 private:
     WTF::Variant<std::monostate, bool, double, int, String, ObjectTypeTag, ArrayTypeTag> m_value;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
+// Swift holds an ObjectBase only by strong references, through Value's count, which is not atomic: see Value.
 class ObjectBase : public Value {
 private:
     friend class Value;
@@ -223,8 +230,9 @@ private:
     void writeJSONImpl(StringBuilder& output) const;
 
     DataStorage m_map;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
+// Swift holds an Object only by strong references, through Value's count, which is not atomic: see Value.
 class Object : public ObjectBase {
 public:
     NODELETE static WTF_EXPORT_PRIVATE Ref<Object> create();
@@ -255,9 +263,10 @@ public:
     using ObjectBase::keys;
 
     using ObjectBase::size;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 
+// Swift holds an ArrayBase only by strong references, through Value's count, which is not atomic: see Value.
 class WTF_EXPORT_PRIVATE ArrayBase : public Value {
 private:
     friend class Value;
@@ -303,8 +312,9 @@ private:
     void writeJSONImpl(StringBuilder& output) const;
 
     DataStorage m_map;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
+// Swift holds an Array only by strong references, through Value's count, which is not atomic: see Value.
 class Array final : public ArrayBase {
 public:
     NODELETE static WTF_EXPORT_PRIVATE Ref<Array> create();
@@ -330,7 +340,7 @@ public:
 
     using ArrayBase::begin;
     using ArrayBase::end;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 inline ObjectBase::iterator ObjectBase::find(const String& name) LIFETIME_BOUND
 {

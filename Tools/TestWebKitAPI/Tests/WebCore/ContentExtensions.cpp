@@ -30,20 +30,16 @@
 #include "Helpers/Utilities.h"
 #include <JavaScriptCore/InitializeThreading.h>
 #include <WebCore/CSSParserContext.h>
-#include <WebCore/CombinedURLFilters.h>
 #include <WebCore/CommonAtomStrings.h>
 #include <WebCore/ContentExtensionActions.h>
 #include <WebCore/ContentExtensionCompiler.h>
 #include <WebCore/ContentExtensionError.h>
 #include <WebCore/ContentExtensionParser.h>
 #include <WebCore/ContentExtensionsBackend.h>
-#include <WebCore/DFA.h>
-#include <WebCore/DFABytecodeCompiler.h>
-#include <WebCore/DFABytecodeInterpreter.h>
-#include <WebCore/NFA.h>
-#include <WebCore/NFAToDFA.h>
+#include <WebCore/ContentExtensionsTesting.h>
+#include <WebCore/ContentRuleListResults.h>
 #include <WebCore/ResourceLoadInfo.h>
-#include <WebCore/URLFilterParser.h>
+#include <WebCore/ResourceRequest.h>
 #include <wtf/MainThread.h>
 #include <wtf/RunLoop.h>
 #include <wtf/URL.h>
@@ -71,84 +67,18 @@ struct CompiledContentExtensionData {
     Vector<ContentExtensions::DFABytecode> frameURLFilters;
 };
 
-class InMemoryContentExtensionCompilationClient final : public ContentExtensions::ContentExtensionCompilationClient {
-public:
-    InMemoryContentExtensionCompilationClient(CompiledContentExtensionData& data)
-        : m_data(data)
-    {
-        EXPECT_EQ(data.actions.size(), 0ull);
-        EXPECT_EQ(data.urlFilters.size(), 0ull);
-        EXPECT_EQ(data.topURLFilters.size(), 0ull);
-        EXPECT_EQ(data.frameURLFilters.size(), 0ull);
-    }
-
-private:
-    void writeSource(String&&) final
-    {
-        EXPECT_FALSE(sourceWritten);
-        sourceWritten = true;
-    }
-
-    void writeActions(Vector<SerializedActionByte>&& actions) final
-    {
-        EXPECT_TRUE(sourceWritten);
-        EXPECT_FALSE(finalized);
-        EXPECT_EQ(m_data.actions.size(), 0ull);
-        EXPECT_EQ(m_data.urlFilters.size(), 0ull);
-        EXPECT_EQ(m_data.topURLFilters.size(), 0ull);
-        EXPECT_EQ(m_data.frameURLFilters.size(), 0ull);
-        m_data.actions.appendVector(actions);
-    }
-    
-    void writeURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final
-    {
-        EXPECT_TRUE(sourceWritten);
-        EXPECT_FALSE(finalized);
-        EXPECT_EQ(m_data.topURLFilters.size(), 0ull);
-        EXPECT_EQ(m_data.frameURLFilters.size(), 0ull);
-        m_data.urlFilters.appendVector(bytecode);
-    }
-
-    void writeTopURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final
-    {
-        EXPECT_TRUE(sourceWritten);
-        EXPECT_FALSE(finalized);
-        EXPECT_EQ(m_data.frameURLFilters.size(), 0ull);
-        m_data.topURLFilters.appendVector(bytecode);
-    }
-
-    void writeFrameURLFiltersBytecode(Vector<DFABytecode>&& bytecode) final
-    {
-        EXPECT_TRUE(sourceWritten);
-        EXPECT_FALSE(finalized);
-        m_data.frameURLFilters.appendVector(bytecode);
-    }
-    
-    void finalize() final
-    {
-        EXPECT_TRUE(sourceWritten);
-        EXPECT_FALSE(finalized);
-        finalized = true;
-    }
-
-    CompiledContentExtensionData& m_data;
-    bool sourceWritten { false };
-    bool finalized { false };
-};
-
 class InMemoryCompiledContentExtension : public ContentExtensions::CompiledContentExtension {
 public:
     static Ref<InMemoryCompiledContentExtension> create(String&& filter)
     {
-        CompiledContentExtensionData extensionData;
-        InMemoryContentExtensionCompilationClient client(extensionData);
-        auto parsedRules = ContentExtensions::parseRuleList(filter, WebCore::ContentExtensions::CSSSelectorsAllowed::Yes);
-        auto compilerError = ContentExtensions::compileRuleList(client, WTF::move(filter), WTF::move(parsedRules.value()));
+        auto checked = contentExtensionsCheckRuleList(filter);
+        auto parts = ContentExtensions::compileCheckedContentRuleList(WTF::move(filter), WTF::move(checked.selectorIsValid));
 
         // Compiling should always succeed here. We have other tests for compile failures.
-        EXPECT_FALSE(compilerError);
+        EXPECT_EQ(checked.error, ContentExtensions::ContentExtensionError::None);
+        EXPECT_EQ(parts.error, ContentExtensions::ContentExtensionError::None);
 
-        return adoptRef(*new InMemoryCompiledContentExtension(WTF::move(extensionData)));
+        return adoptRef(*new InMemoryCompiledContentExtension({ WTF::move(parts.actions), WTF::move(parts.urlFilters), WTF::move(parts.topURLFilters), WTF::move(parts.frameURLFilters) }));
     }
 
     const CompiledContentExtensionData& data() { return m_data; };
@@ -222,14 +152,38 @@ ContentExtensions::ContentExtensionsBackend makeBackend(String&& json)
     return backend;
 }
 
-static Vector<ContentExtensions::NFA> createNFAs(ContentExtensions::CombinedURLFilters& combinedURLFilters)
+using URLFilterPatterns = Vector<ContentExtensions::URLFilterPatternForTesting>;
+static constexpr uint64_t anyNFASize = std::numeric_limits<uint64_t>::max();
+
+// The node count of each NFA the patterns make, each pattern expected to parse.
+static Vector<uint64_t> nfaNodeCounts(const URLFilterPatterns& patterns, uint64_t maxNFASize = anyNFASize)
 {
-    Vector<ContentExtensions::NFA> nfas;
-    combinedURLFilters.processNFAs(std::numeric_limits<size_t>::max(), [&](ContentExtensions::NFA&& nfa) {
-        nfas.append(WTF::move(nfa));
-        return true;
-    });
-    return nfas;
+    auto parsed = ContentExtensions::parseURLFiltersForTesting(patterns, maxNFASize);
+    EXPECT_EQ(patterns.size(), parsed.statuses.size());
+    for (auto status : parsed.statuses)
+        EXPECT_EQ(ContentExtensions::URLFilterParseStatus::Ok, status);
+    return parsed.nfaNodeCounts;
+}
+
+// The bytecode of the DFAs the patterns make, unminimized, matched as a compiled rule list's URL filters are.
+struct BytecodeForTesting {
+    ContentExtensions::ActionLocations interpret(const String& url, uint32_t resourceFlags) const
+    {
+        return interpret(ContentExtensions::URLVectorForTesting { ContentExtensions::URLForTesting { url, resourceFlags } })[0];
+    }
+
+    // Each call copies the bytecode, so a test matching many URLs passes them in one call.
+    ContentExtensions::ActionLocationsVectorForTesting interpret(ContentExtensions::URLVectorForTesting&& urls) const
+    {
+        return ContentExtensions::interpretBytecodeForTesting(bytecode, WTF::move(urls));
+    }
+
+    ContentExtensions::DFABytecodeVector bytecode;
+};
+
+static BytecodeForTesting bytecodeForPatterns(const URLFilterPatterns& patterns, uint64_t maxNFASize = anyNFASize)
+{
+    return { ContentExtensions::bytecodeForPatternsForTesting(patterns, maxNFASize) };
 }
 
 template <class T> constexpr std::size_t variantIndex = WTF::alternativeIndexV<T, ContentExtensions::ActionData>;
@@ -239,6 +193,65 @@ TEST_F(ContentExtensionTest, Basic)
     auto backend = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"webkit.org\"}}]"_s);
 
     testRequest(backend, mainDocumentRequest("http://webkit.org/"_s), { variantIndex<ContentExtensions::BlockLoadAction> });
+}
+
+TEST_F(ContentExtensionTest, ShouldBlockLoad)
+{
+    ContentExtensions::ContentExtensionsBackend emptyBackend;
+    EXPECT_FALSE(emptyBackend.shouldBlockLoad(mainDocumentRequest("http://webkit.org/"_s)));
+
+    auto backend = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"webkit\"}},"
+        "{\"action\":{\"type\":\"ignore-previous-rules\"},\"trigger\":{\"url-filter\":\"allowed\"}}]"_s);
+    EXPECT_TRUE(backend.shouldBlockLoad(mainDocumentRequest("http://webkit.org/"_s)));
+    EXPECT_TRUE(backend.shouldBlockLoad(subResourceRequest("http://webkit.org/image.png"_s, "http://example.com/"_s, ResourceType::Image)));
+    EXPECT_FALSE(backend.shouldBlockLoad(mainDocumentRequest("http://example.com/"_s)));
+    EXPECT_FALSE(backend.shouldBlockLoad(mainDocumentRequest("http://webkit.org/allowed"_s)));
+    EXPECT_FALSE(backend.shouldBlockLoad(mainDocumentRequest("data:text/plain,webkit"_s)));
+    EXPECT_FALSE(backend.shouldBlockLoad(mainDocumentRequest("webkit"_s)));
+
+    URL url { "http://webkit.org/"_s };
+    EXPECT_TRUE(backend.processContentRuleListsForPingLoad(url, url, url, "GET"_s).summary.blockedLoad);
+    URL dataURL { "data:text/plain,webkit"_s };
+    EXPECT_FALSE(backend.processContentRuleListsForPingLoad(dataURL, url, url, "GET"_s).summary.blockedLoad);
+}
+
+TEST_F(ContentExtensionTest, ActionTypesForLoadFromURLCharacters)
+{
+    auto expectActionTypes = [](ContentExtensions::ContentExtensionsBackend& backend, const ResourceLoadInfo& info, bool blocksLoad, bool blocksCookies, bool makesHTTPS) {
+        auto actionTypes = ContentExtensions::actionTypesForLoadFromURLCharactersForTesting(backend.ruleLists(), info);
+        EXPECT_EQ(actionTypes.blocksLoad, blocksLoad);
+        EXPECT_EQ(actionTypes.blocksCookies, blocksCookies);
+        EXPECT_EQ(actionTypes.makesHTTPS, makesHTTPS);
+        EXPECT_EQ(actionTypes.blocksLoad, backend.shouldBlockLoad(info));
+    };
+
+    ContentExtensions::ContentExtensionsBackend emptyBackend;
+    expectActionTypes(emptyBackend, mainDocumentRequest("http://webkit.org/"_s), false, false, false);
+
+    auto backend = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"block\"}},"
+        "{\"action\":{\"type\":\"block-cookies\"},\"trigger\":{\"url-filter\":\"cookies\",\"load-type\":[\"third-party\"]}},"
+        "{\"action\":{\"type\":\"make-https\"},\"trigger\":{\"url-filter\":\"secure\",\"if-top-url\":[\"top\"]}},"
+        "{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"framed\",\"unless-frame-url\":[\"trusted\"]}},"
+        "{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"image\",\"resource-type\":[\"image\"]}},"
+        "{\"action\":{\"type\":\"ignore-previous-rules\"},\"trigger\":{\"url-filter\":\"allowed\"}}]"_s);
+    expectActionTypes(backend, mainDocumentRequest("http://webkit.org/block"_s), true, false, false);
+    expectActionTypes(backend, mainDocumentRequest("http://webkit.org/block/allowed"_s), false, false, false);
+    expectActionTypes(backend, mainDocumentRequest("http://webkit.org/cookies"_s), false, false, false);
+    expectActionTypes(backend, subResourceRequest("http://webkit.org/cookies"_s, "http://example.com/"_s), false, true, false);
+    expectActionTypes(backend, requestInTopAndFrameURLs("http://webkit.org/secure"_s, "http://top.org/"_s, "http://top.org/"_s), false, false, true);
+    expectActionTypes(backend, requestInTopAndFrameURLs("http://webkit.org/secure"_s, "http://other.org/"_s, "http://top.org/"_s), false, false, false);
+    expectActionTypes(backend, requestInTopAndFrameURLs("http://webkit.org/framed"_s, "http://webkit.org/"_s, "http://webkit.org/"_s), true, false, false);
+    expectActionTypes(backend, requestInTopAndFrameURLs("http://webkit.org/framed"_s, "http://webkit.org/"_s, "http://trusted.org/"_s), false, false, false);
+    expectActionTypes(backend, mainDocumentRequest("http://webkit.org/image"_s), false, false, false);
+    expectActionTypes(backend, mainDocumentRequest("http://webkit.org/image"_s, ResourceType::Image), true, false, false);
+    expectActionTypes(backend, mainDocumentRequest("data:text/plain,block"_s), false, false, false);
+    expectActionTypes(backend, mainDocumentRequest("block"_s), false, false, false);
+
+    // A load whose top and frame URLs are null, and one whose frame URL is an invalid URL with non-ASCII characters.
+    URL url { "http://webkit.org/framed"_s };
+    expectActionTypes(backend, { url, { }, { }, ResourceType::TopDocument }, true, false, false);
+    ResourceLoadInfo wideFrameURLLoad { url, url, URL { String::fromUTF8("trusted \xC3\xA9\xE2\x80\xA6") }, ResourceType::TopDocument };
+    EXPECT_EQ(ContentExtensions::actionTypesForLoadFromURLCharactersForTesting(backend.ruleLists(), wideFrameURLLoad).blocksLoad, backend.shouldBlockLoad(wideFrameURLLoad));
 }
 
 TEST_F(ContentExtensionTest, SingleCharacter)
@@ -557,7 +570,7 @@ TEST_F(ContentExtensionTest, DistinguishablePrefixAreNotMerged)
     testRequest(backend, mainDocumentRequest("http://foo.orgg/"_s), { variantIndex<ContentExtensions::BlockLoadAction> });
 }
 
-static void compareContents(const DFABytecodeInterpreter::Actions& a, const Vector<uint64_t>& b)
+static void compareContents(const ContentExtensions::ActionLocations& a, const Vector<uint64_t>& b)
 {
     EXPECT_EQ(a.size(), b.size());
     for (unsigned i = 0; i < b.size(); ++i)
@@ -566,20 +579,13 @@ static void compareContents(const DFABytecodeInterpreter::Actions& a, const Vect
 
 TEST_F(ContentExtensionTest, SearchSuffixesWithIdenticalActionAreMerged)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("foo\\.org"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("ba\\.org"_s, false, 0));
+    URLFilterPatterns patterns { { "foo\\.org"_s, false, 0 }, { "ba\\.org"_s, false, 0 } };
 
-    Vector<ContentExtensions::NFA> nfas = createNFAs(combinedURLFilters);
-    EXPECT_EQ(1ul, nfas.size());
-    EXPECT_EQ(12ul, nfas.first().nodes.size());
+    auto nodeCounts = nfaNodeCounts(patterns);
+    EXPECT_EQ(1ul, nodeCounts.size());
+    EXPECT_EQ(12ul, nodeCounts.first());
 
-    ContentExtensions::DFA dfa = *ContentExtensions::NFAToDFA::convert(WTF::move(nfas.first()));
-    Vector<ContentExtensions::DFABytecode> bytecode;
-    ContentExtensions::DFABytecodeCompiler compiler(dfa, bytecode);
-    compiler.compile();
-    DFABytecodeInterpreter interpreter(bytecode.span());
+    auto interpreter = bytecodeForPatterns(patterns);
     compareContents(interpreter.interpret("foo.org"_s, 0), { 0 });
     compareContents(interpreter.interpret("ba.org"_s, 0), { 0 });
     compareContents(interpreter.interpret("bar.org"_s, 0), { });
@@ -591,21 +597,13 @@ TEST_F(ContentExtensionTest, SearchSuffixesWithIdenticalActionAreMerged)
 
 TEST_F(ContentExtensionTest, SearchSuffixesWithDistinguishableActionAreNotMerged)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("foo\\.org"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("ba\\.org"_s, false, 1));
+    URLFilterPatterns patterns { { "foo\\.org"_s, false, 0 }, { "ba\\.org"_s, false, 1 } };
 
-    Vector<ContentExtensions::NFA> nfas = createNFAs(combinedURLFilters);
+    auto nodeCounts = nfaNodeCounts(patterns);
+    EXPECT_EQ(1ul, nodeCounts.size());
+    EXPECT_EQ(17ul, nodeCounts.first());
 
-    EXPECT_EQ(1ul, nfas.size());
-    EXPECT_EQ(17ul, nfas.first().nodes.size());
-
-    ContentExtensions::DFA dfa = *ContentExtensions::NFAToDFA::convert(WTF::move(nfas.first()));
-    Vector<ContentExtensions::DFABytecode> bytecode;
-    ContentExtensions::DFABytecodeCompiler compiler(dfa, bytecode);
-    compiler.compile();
-    DFABytecodeInterpreter interpreter(bytecode.span());
+    auto interpreter = bytecodeForPatterns(patterns);
     compareContents(interpreter.interpret("foo.org"_s, 0), { 0 });
     compareContents(interpreter.interpret("ba.org"_s, 0), { 1 });
     compareContents(interpreter.interpret("bar.org"_s, 0), { });
@@ -891,6 +889,44 @@ TEST_F(ContentExtensionTest, MultipleExtensions)
     testRequest(backendWithIgnore, mainDocumentRequest("http://webkit.org/block_load/block_cookies/ignore1/ignore2.html"_s), { }, 0);
 }
 
+TEST_F(ContentExtensionTest, ReplaceListUnderSameIdentifierThenIsolatedCopy)
+{
+    const Vector<size_t> blockLoad = { variantIndex<ContentExtensions::BlockLoadAction> };
+    const Vector<size_t> blockCookies = { variantIndex<ContentExtensions::BlockCookiesAction> };
+    const Vector<size_t> blockLoadAndCookies = { variantIndex<ContentExtensions::BlockLoadAction>, variantIndex<ContentExtensions::BlockCookiesAction> };
+
+    // The first list has a universal action and a top URL condition; the list that replaces it has neither, so a
+    // matcher kept from the first list would still block cookies everywhere, or loads under the old top URL.
+    auto first = InMemoryCompiledContentExtension::create("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"test\\\\.html\", \"if-top-url\":[\"^http://webkit.org\"]}},"
+        "{\"action\":{\"type\":\"block-cookies\"},\"trigger\":{\"url-filter\":\".*\"}}]"_s);
+    auto replacement = InMemoryCompiledContentExtension::create("[{\"action\":{\"type\":\"block-cookies\"},\"trigger\":{\"url-filter\":\"block_cookies\"}}]"_s);
+    auto other = InMemoryCompiledContentExtension::create("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"block_load\"}}]"_s);
+
+    ContentExtensions::ContentExtensionsBackend backend;
+    backend.addContentExtension("testFilter"_s, WTF::move(first), { });
+    testRequest(backend, mainDocumentRequest("http://webkit.org/test.html"_s), blockLoadAndCookies);
+    testRequest(backend, mainDocumentRequest("http://example.com/test.html"_s), blockCookies);
+    testRequest(backend, mainDocumentRequest("http://example.com/block_cookies.html"_s), blockCookies);
+
+    backend.addContentExtension("testFilter"_s, WTF::move(replacement), { });
+    testRequest(backend, mainDocumentRequest("http://webkit.org/test.html"_s), { });
+    testRequest(backend, mainDocumentRequest("http://example.com/test.html"_s), { });
+    testRequest(backend, mainDocumentRequest("http://example.com/block_cookies.html"_s), blockCookies);
+
+    backend.addContentExtension("otherFilter"_s, WTF::move(other), { });
+    testRequest(backend, mainDocumentRequest("http://example.com/block_load.html"_s), blockLoad, 2);
+
+    auto copy = WTF::move(backend).isolatedCopy();
+    testRequest(copy, mainDocumentRequest("http://webkit.org/test.html"_s), { }, 2);
+    testRequest(copy, mainDocumentRequest("http://example.com/block_cookies.html"_s), blockCookies, 2);
+    testRequest(copy, mainDocumentRequest("http://example.com/block_load.html"_s), blockLoad, 2);
+    testRequest(backend, mainDocumentRequest("http://example.com/block_load.html"_s), { }, 0);
+
+    copy.removeContentExtension("testFilter"_s);
+    testRequest(copy, mainDocumentRequest("http://example.com/block_cookies.html"_s), { }, 1);
+    testRequest(copy, mainDocumentRequest("http://example.com/block_load.html"_s), blockLoad, 1);
+}
+
 static bool actionsEqual(const std::pair<Vector<WebCore::ContentExtensions::Action>, Vector<String>>& actual, Vector<WebCore::ContentExtensions::Action>&& expected, bool ignorePreviousRules = false)
 {
     if (ignorePreviousRules) {
@@ -1107,25 +1143,13 @@ TEST_F(ContentExtensionTest, TrailingTermsCarryingNoData)
 
 TEST_F(ContentExtensionTest, UselessTermsMatchingEverythingAreEliminated)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern(".*web"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(.*)web"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(.)*web"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(.+)*web"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(.?)*web"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(.+)?web"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(.?)+web"_s, false, 0));
+    URLFilterPatterns patterns { { ".*web"_s, false, 0 }, { "(.*)web"_s, false, 0 }, { "(.)*web"_s, false, 0 }, { "(.+)*web"_s, false, 0 }, { "(.?)*web"_s, false, 0 }, { "(.+)?web"_s, false, 0 }, { "(.?)+web"_s, false, 0 } };
 
-    Vector<ContentExtensions::NFA> nfas = createNFAs(combinedURLFilters);
-    EXPECT_EQ(1ul, nfas.size());
-    EXPECT_EQ(7ul, nfas.first().nodes.size());
+    auto nodeCounts = nfaNodeCounts(patterns);
+    EXPECT_EQ(1ul, nodeCounts.size());
+    EXPECT_EQ(7ul, nodeCounts.first());
 
-    ContentExtensions::DFA dfa = *ContentExtensions::NFAToDFA::convert(WTF::move(nfas.first()));
-    Vector<ContentExtensions::DFABytecode> bytecode;
-    ContentExtensions::DFABytecodeCompiler compiler(dfa, bytecode);
-    compiler.compile();
-    DFABytecodeInterpreter interpreter(bytecode.span());
+    auto interpreter = bytecodeForPatterns(patterns);
     compareContents(interpreter.interpret("eb"_s, 0), { });
     compareContents(interpreter.interpret("we"_s, 0), { });
     compareContents(interpreter.interpret("weeb"_s, 0), { });
@@ -1292,9 +1316,7 @@ TEST_F(ContentExtensionTest, LargeJumps)
 {
 // A large test like this is necessary to test 24 and 32 bit jumps, but it's so large it times out in debug builds.
 #ifdef NDEBUG
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    
+    URLFilterPatterns patterns;
     uint64_t patternId = 0;
     for (char c1 = 'A'; c1 <= 'Z'; ++c1) {
         for (char c2 = 'A'; c2 <= 'Z'; ++c2) {
@@ -1305,34 +1327,18 @@ TEST_F(ContentExtensionTest, LargeJumps)
                     pattern.append(c2);
                     pattern.append(c3);
                     pattern.append(c4);
-                    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern(pattern.toString(), true, patternId++));
+                    patterns.append(ContentExtensions::URLFilterPatternForTesting { pattern.toString(), true, patternId++ });
                 }
             }
         }
     }
     
-    Vector<ContentExtensions::NFA> nfas;
-    combinedURLFilters.processNFAs(std::numeric_limits<size_t>::max(), [&](ContentExtensions::NFA&& nfa) {
-        nfas.append(WTF::move(nfa));
-        return true;
-    });
-    EXPECT_EQ(nfas.size(), 1ull);
-    
-    Vector<ContentExtensions::DFA> dfas;
-    for (auto&& nfa : WTF::move(nfas))
-        dfas.append(*ContentExtensions::NFAToDFA::convert(WTF::move(nfa)));
-    EXPECT_EQ(dfas.size(), 1ull);
-    
-    Vector<ContentExtensions::DFABytecode> combinedBytecode;
-    for (const auto& dfa : dfas) {
-        Vector<ContentExtensions::DFABytecode> bytecode;
-        ContentExtensions::DFABytecodeCompiler compiler(dfa, bytecode);
-        compiler.compile();
-        combinedBytecode.appendVector(bytecode);
-    }
-    
-    DFABytecodeInterpreter interpreter(combinedBytecode.span());
-    
+    EXPECT_EQ(nfaNodeCounts(patterns).size(), 1ull);
+
+    auto interpreter = bytecodeForPatterns(patterns);
+
+    ContentExtensions::URLVectorForTesting urls;
+    Vector<std::optional<uint64_t>> expectedMatches;
     patternId = 0;
     for (char c1 = 'A'; c1 <= 'Z'; ++c1) {
         for (char c2 = 'A'; c2 <= 'Z'; ++c2) {
@@ -1367,21 +1373,29 @@ TEST_F(ContentExtensionTest, LargeJumps)
                         pattern.append('x');
                         break;
                     }
-                    auto matches = interpreter.interpret(pattern.toString(), 0);
+                    urls.append(ContentExtensions::URLForTesting { pattern.toString(), 0 });
                     switch ((c1 + c2 + c3 + c4) % 4) {
                     case 0:
-                        compareContents(matches, { });
+                        expectedMatches.append(std::nullopt);
                         break;
                     case 1:
                     case 2:
                     case 3:
-                        compareContents(matches, {patternId});
+                        expectedMatches.append(patternId);
                         break;
                     }
                     patternId++;
                 }
             }
         }
+    }
+    auto matches = interpreter.interpret(WTF::move(urls));
+    ASSERT_EQ(expectedMatches.size(), matches.size());
+    for (size_t i = 0; i < matches.size(); ++i) {
+        if (expectedMatches[i])
+            compareContents(matches[i], { *expectedMatches[i] });
+        else
+            compareContents(matches[i], { });
     }
 
     compareContents(interpreter.interpret("CAAAAx"_s, 0), {expectedIndex('C', 4), expectedIndex('A', 1)});
@@ -1399,21 +1413,18 @@ TEST_F(ContentExtensionTest, DeepNFA)
 {
     const unsigned size = 100000;
     
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    
     // FIXME: DFAToNFA::convert takes way too long on these deep NFAs. We should optimize for that case.
     
     StringBuilder lotsOfAs;
     for (unsigned i = 0; i < size; ++i)
         lotsOfAs.append('A');
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern(lotsOfAs.toString(), false, 0));
+    URLFilterPatterns patterns { { lotsOfAs.toString(), false, 0 } };
     
     // FIXME: Yarr ought to be able to handle 2MB regular expressions.
     StringBuilder tooManyAs;
     for (unsigned i = 0; i < size * 20; ++i)
         tooManyAs.append('A');
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::YarrError, parser.addPattern(tooManyAs.toString(), false, 0));
+    patterns.append(ContentExtensions::URLFilterPatternForTesting { tooManyAs.toString(), false, 0 });
     
     StringBuilder nestedGroups;
     for (unsigned i = 0; i < size; ++i)
@@ -1423,19 +1434,19 @@ TEST_F(ContentExtensionTest, DeepNFA)
     // FIXME: Add nestedGroups. Right now it also takes too long. It should be optimized.
     
     // This should not crash and not timeout.
-    EXPECT_EQ(1ul, createNFAs(combinedURLFilters).size());
+    auto parsed = ContentExtensions::parseURLFiltersForTesting(patterns, anyNFASize);
+    ASSERT_EQ(2ul, parsed.statuses.size());
+    EXPECT_EQ(ContentExtensions::URLFilterParseStatus::Ok, parsed.statuses[0]);
+    EXPECT_EQ(ContentExtensions::URLFilterParseStatus::YarrError, parsed.statuses[1]);
+    EXPECT_EQ(1ul, parsed.nfaNodeCounts.size());
 }
 
 void checkCompilerError(String&& json, std::error_code expectedError)
 {
-    CompiledContentExtensionData extensionData;
-    InMemoryContentExtensionCompilationClient client(extensionData);
-    auto parsedRules = ContentExtensions::parseRuleList(json, WebCore::ContentExtensions::CSSSelectorsAllowed::Yes);
-    std::error_code compilerError;
-    if (parsedRules.has_value())
-        compilerError = ContentExtensions::compileRuleList(client, WTF::move(json), WTF::move(parsedRules.value()));
-    else
-        compilerError = parsedRules.error();
+    auto checked = contentExtensionsCheckRuleList(json);
+    std::error_code compilerError = checked.error;
+    if (!compilerError)
+        compilerError = ContentExtensions::compileCheckedContentRuleList(WTF::move(json), WTF::move(checked.selectorIsValid)).error;
     EXPECT_EQ(compilerError.value(), expectedError.value());
     if (compilerError.value())
         EXPECT_STREQ(compilerError.category().name(), expectedError.category().name());
@@ -1680,17 +1691,15 @@ TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines1)
 
 TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines1Partitioning)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
+    URLFilterPatterns patterns {
+        // Those two share a prefix.
+        { "^.*foo"_s, false, 0 },
+        { "bar$"_s, false, 1 },
+        // Not this one.
+        { "^[ab]+bang"_s, false, 0 },
+    };
 
-    // Those two share a prefix.
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("^.*foo"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("bar$"_s, false, 1));
-
-    // Not this one.
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("^[ab]+bang"_s, false, 0));
-
-    EXPECT_EQ(2ul, createNFAs(combinedURLFilters).size());
+    EXPECT_EQ(2ul, nfaNodeCounts(patterns).size());
 }
 
 TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines2)
@@ -1714,16 +1723,10 @@ TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines2)
 
 TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines2Partitioning)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("^foo"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("^.*[a-c]+bar"_s, false, 1));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("^webkit:"_s, false, 2));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("[a-c]+b+oom"_s, false, 3));
+    URLFilterPatterns patterns { { "^foo"_s, false, 0 }, { "^.*[a-c]+bar"_s, false, 1 }, { "^webkit:"_s, false, 2 }, { "[a-c]+b+oom"_s, false, 3 } };
 
     // "^foo" and "^webkit:" can be grouped, the other two have a variable prefix.
-    EXPECT_EQ(3ul, createNFAs(combinedURLFilters).size());
+    EXPECT_EQ(3ul, nfaNodeCounts(patterns).size());
 }
 
 TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines3)
@@ -1746,15 +1749,10 @@ TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines3)
     
 TEST_F(ContentExtensionTest, StrictPrefixSeparatedMachines3Partitioning)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("A*D"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("A*BA+"_s, false, 1));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("A*BC"_s, false, 2));
-    
+    URLFilterPatterns patterns { { "A*D"_s, false, 0 }, { "A*BA+"_s, false, 1 }, { "A*BC"_s, false, 2 } };
+
     // "A*A" and "A*BC" can be grouped, "A*BA+" should not.
-    EXPECT_EQ(2ul, createNFAs(combinedURLFilters).size());
+    EXPECT_EQ(2ul, nfaNodeCounts(patterns).size());
 }
 
 TEST_F(ContentExtensionTest, SplittingLargeNFAs)
@@ -1762,33 +1760,11 @@ TEST_F(ContentExtensionTest, SplittingLargeNFAs)
     const size_t expectedNFACounts[16] = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 1, 1, 1};
     
     for (size_t i = 0; i < 16; i++) {
-        ContentExtensions::CombinedURLFilters combinedURLFilters;
-        ContentExtensions::URLFilterParser parser(combinedURLFilters);
-        
-        EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("A+BBB"_s, false, 1));
-        EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("A+CCC"_s, false, 2));
-        EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("A+DDD"_s, false, 2));
-        
-        Vector<ContentExtensions::NFA> nfas;
-        combinedURLFilters.processNFAs(i, [&](ContentExtensions::NFA&& nfa) {
-            nfas.append(WTF::move(nfa));
-            return true;
-        });
-        EXPECT_EQ(nfas.size(), expectedNFACounts[i]);
-        
-        Vector<ContentExtensions::DFA> dfas;
-        for (auto& nfa : WTF::move(nfas))
-            dfas.append(*ContentExtensions::NFAToDFA::convert(WTF::move(nfa)));
-        
-        Vector<ContentExtensions::DFABytecode> combinedBytecode;
-        for (const auto& dfa : dfas) {
-            Vector<ContentExtensions::DFABytecode> bytecode;
-            ContentExtensions::DFABytecodeCompiler compiler(dfa, bytecode);
-            compiler.compile();
-            combinedBytecode.appendVector(bytecode);
-        }
-        
-        DFABytecodeInterpreter interpreter(combinedBytecode.span());
+        URLFilterPatterns patterns { { "A+BBB"_s, false, 1 }, { "A+CCC"_s, false, 2 }, { "A+DDD"_s, false, 2 } };
+
+        EXPECT_EQ(nfaNodeCounts(patterns, i).size(), expectedNFACounts[i]);
+
+        auto interpreter = bytecodeForPatterns(patterns, i);
         
         EXPECT_EQ(interpreter.interpret("ABBBX"_s, 0).size(), 1ull);
         EXPECT_EQ(interpreter.interpret("ACCCX"_s, 0).size(), 1ull);
@@ -1802,120 +1778,113 @@ TEST_F(ContentExtensionTest, SplittingLargeNFAs)
     
 TEST_F(ContentExtensionTest, QuantifierInGroup)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(((A+)B)C)"_s, false, 0));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(((A)B+)C)"_s, false, 1));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(((A)B+)C)D"_s, false, 2));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(((A)B)C+)"_s, false, 3));
-    EXPECT_EQ(ContentExtensions::URLFilterParser::ParseStatus::Ok, parser.addPattern("(((A)B)C)"_s, false, 4));
-    
+    URLFilterPatterns patterns { { "(((A+)B)C)"_s, false, 0 }, { "(((A)B+)C)"_s, false, 1 }, { "(((A)B+)C)D"_s, false, 2 }, { "(((A)B)C+)"_s, false, 3 }, { "(((A)B)C)"_s, false, 4 } };
+
     // (((A)B+)C) and (((A)B+)C)D should be in the same NFA.
-    EXPECT_EQ(4ul, createNFAs(combinedURLFilters).size());
+    EXPECT_EQ(4ul, nfaNodeCounts(patterns).size());
 }
 
-static void testPatternStatus(String pattern, ContentExtensions::URLFilterParser::ParseStatus status)
+static void testPatternStatus(String pattern, ContentExtensions::URLFilterParseStatus status)
 {
-    ContentExtensions::CombinedURLFilters combinedURLFilters;
-    ContentExtensions::URLFilterParser parser(combinedURLFilters);
-    EXPECT_EQ(status, parser.addPattern(pattern, false, 0));
+    auto parsed = ContentExtensions::parseURLFiltersForTesting(URLFilterPatterns { { WTF::move(pattern), false, 0 } }, anyNFASize);
+    ASSERT_EQ(1ul, parsed.statuses.size());
+    EXPECT_EQ(status, parsed.statuses[0]);
 }
     
 TEST_F(ContentExtensionTest, ParsingFailures)
 {
-    testPatternStatus("a*b?.*.?[a-z]?[a-z]*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("a*b?.*.?[a-z]?[a-z]+"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("a*b?.*.?[a-z]?[a-z]"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus(".*?a"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus(".*a"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
+    testPatternStatus("a*b?.*.?[a-z]?[a-z]*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("a*b?.*.?[a-z]?[a-z]+"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("a*b?.*.?[a-z]?[a-z]"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus(".*?a"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus(".*a"_s, ContentExtensions::URLFilterParseStatus::Ok);
     
-    testPatternStatus("(?!)"_s, ContentExtensions::URLFilterParser::ParseStatus::Group);
-    testPatternStatus("(?=)"_s, ContentExtensions::URLFilterParser::ParseStatus::Group);
-    testPatternStatus("(?!a)"_s, ContentExtensions::URLFilterParser::ParseStatus::Group);
-    testPatternStatus("(?=a)"_s, ContentExtensions::URLFilterParser::ParseStatus::Group);
-    testPatternStatus("(regex)"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("(regex"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
-    testPatternStatus("((regex)"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
-    testPatternStatus("(?:regex)"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("(?:regex"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
-    testPatternStatus("[^.]+"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
+    testPatternStatus("(?!)"_s, ContentExtensions::URLFilterParseStatus::Group);
+    testPatternStatus("(?=)"_s, ContentExtensions::URLFilterParseStatus::Group);
+    testPatternStatus("(?!a)"_s, ContentExtensions::URLFilterParseStatus::Group);
+    testPatternStatus("(?=a)"_s, ContentExtensions::URLFilterParseStatus::Group);
+    testPatternStatus("(regex)"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("(regex"_s, ContentExtensions::URLFilterParseStatus::YarrError);
+    testPatternStatus("((regex)"_s, ContentExtensions::URLFilterParseStatus::YarrError);
+    testPatternStatus("(?:regex)"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("(?:regex"_s, ContentExtensions::URLFilterParseStatus::YarrError);
+    testPatternStatus("[^.]+"_s, ContentExtensions::URLFilterParseStatus::Ok);
     
-    testPatternStatus("a++"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
-    testPatternStatus("[a]++"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
-    testPatternStatus("+"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
+    testPatternStatus("a++"_s, ContentExtensions::URLFilterParseStatus::YarrError);
+    testPatternStatus("[a]++"_s, ContentExtensions::URLFilterParseStatus::YarrError);
+    testPatternStatus("+"_s, ContentExtensions::URLFilterParseStatus::YarrError);
     
-    testPatternStatus("["_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
-    testPatternStatus("[a}"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
+    testPatternStatus("["_s, ContentExtensions::URLFilterParseStatus::YarrError);
+    testPatternStatus("[a}"_s, ContentExtensions::URLFilterParseStatus::YarrError);
     
-    testPatternStatus("a]"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("{"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("{[a]"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("{0"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("{0,"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("{0,1"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("a{0,1"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("a{a,b}"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
+    testPatternStatus("a]"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("{"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("{[a]"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("{0"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("{0,"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("{0,1"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("a{0,1"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("a{a,b}"_s, ContentExtensions::URLFilterParseStatus::Ok);
 
     const char nonASCII[2] = {-1, '\0'};
-    testPatternStatus(String::fromLatin1(nonASCII), ContentExtensions::URLFilterParser::ParseStatus::NonASCII);
-    testPatternStatus("\\xff"_s, ContentExtensions::URLFilterParser::ParseStatus::NonASCII);
+    testPatternStatus(String::fromLatin1(nonASCII), ContentExtensions::URLFilterParseStatus::NonASCII);
+    testPatternStatus("\\xff"_s, ContentExtensions::URLFilterParseStatus::NonASCII);
     
-    testPatternStatus("\\x\\r\\n"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("\\b"_s, ContentExtensions::URLFilterParser::ParseStatus::WordBoundary);
-    testPatternStatus("[\\d]"_s, ContentExtensions::URLFilterParser::ParseStatus::AtomCharacter);
-    testPatternStatus("\\d\\D\\w\\s\\v\\h\\i\\c"_s, ContentExtensions::URLFilterParser::ParseStatus::UnsupportedCharacterClass);
+    testPatternStatus("\\x\\r\\n"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("\\b"_s, ContentExtensions::URLFilterParseStatus::WordBoundary);
+    testPatternStatus("[\\d]"_s, ContentExtensions::URLFilterParseStatus::AtomCharacter);
+    testPatternStatus("\\d\\D\\w\\s\\v\\h\\i\\c"_s, ContentExtensions::URLFilterParseStatus::UnsupportedCharacterClass);
     
-    testPatternStatus("this|that"_s, ContentExtensions::URLFilterParser::ParseStatus::Disjunction);
-    testPatternStatus("a{0,1}b"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok);
-    testPatternStatus("a{0,2}b"_s, ContentExtensions::URLFilterParser::ParseStatus::InvalidQuantifier);
-    testPatternStatus(""_s, ContentExtensions::URLFilterParser::ParseStatus::EmptyPattern);
-    testPatternStatus("$$"_s, ContentExtensions::URLFilterParser::ParseStatus::MisplacedEndOfLine);
-    testPatternStatus("a^"_s, ContentExtensions::URLFilterParser::ParseStatus::MisplacedStartOfLine);
-    testPatternStatus("(^)"_s, ContentExtensions::URLFilterParser::ParseStatus::MisplacedStartOfLine);
+    testPatternStatus("this|that"_s, ContentExtensions::URLFilterParseStatus::Disjunction);
+    testPatternStatus("a{0,1}b"_s, ContentExtensions::URLFilterParseStatus::Ok);
+    testPatternStatus("a{0,2}b"_s, ContentExtensions::URLFilterParseStatus::InvalidQuantifier);
+    testPatternStatus(""_s, ContentExtensions::URLFilterParseStatus::EmptyPattern);
+    testPatternStatus("$$"_s, ContentExtensions::URLFilterParseStatus::MisplacedEndOfLine);
+    testPatternStatus("a^"_s, ContentExtensions::URLFilterParseStatus::MisplacedStartOfLine);
+    testPatternStatus("(^)"_s, ContentExtensions::URLFilterParseStatus::MisplacedStartOfLine);
     
-    testPatternStatus("(a)\\1"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok); // Back references are disabled, it parse as octal 1
-    testPatternStatus("(<A>a)\\k<A>"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok); // Named back references aren't handled, it parse as "k<A>"
-    testPatternStatus("(?<A>a)\\k<A>"_s, ContentExtensions::URLFilterParser::ParseStatus::BackReference);
-    testPatternStatus("\\1(a)"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok); // Forward references are disabled, it parse as octal 1
-    testPatternStatus("\\8(a)"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok); // Forward references are disabled, it parse as '8'
-    testPatternStatus("\\9(a)"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok); // Forward references are disabled, it parse as '9'
-    testPatternStatus("\\k<A>(<A>a)"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok); // Named forward references aren't handled, it parse as "k<A>"
-    testPatternStatus("\\k<A>(?<A>a)"_s, ContentExtensions::URLFilterParser::ParseStatus::YarrError);
-    testPatternStatus("\\k<A>(a)"_s, ContentExtensions::URLFilterParser::ParseStatus::Ok); // Unmatched named forward references aren't handled, it parse as "k<A>"
+    testPatternStatus("(a)\\1"_s, ContentExtensions::URLFilterParseStatus::Ok); // Back references are disabled, it parse as octal 1
+    testPatternStatus("(<A>a)\\k<A>"_s, ContentExtensions::URLFilterParseStatus::Ok); // Named back references aren't handled, it parse as "k<A>"
+    testPatternStatus("(?<A>a)\\k<A>"_s, ContentExtensions::URLFilterParseStatus::BackReference);
+    testPatternStatus("\\1(a)"_s, ContentExtensions::URLFilterParseStatus::Ok); // Forward references are disabled, it parse as octal 1
+    testPatternStatus("\\8(a)"_s, ContentExtensions::URLFilterParseStatus::Ok); // Forward references are disabled, it parse as '8'
+    testPatternStatus("\\9(a)"_s, ContentExtensions::URLFilterParseStatus::Ok); // Forward references are disabled, it parse as '9'
+    testPatternStatus("\\k<A>(<A>a)"_s, ContentExtensions::URLFilterParseStatus::Ok); // Named forward references aren't handled, it parse as "k<A>"
+    testPatternStatus("\\k<A>(?<A>a)"_s, ContentExtensions::URLFilterParseStatus::YarrError);
+    testPatternStatus("\\k<A>(a)"_s, ContentExtensions::URLFilterParseStatus::Ok); // Unmatched named forward references aren't handled, it parse as "k<A>"
 }
 
 TEST_F(ContentExtensionTest, PatternMatchingTheEmptyString)
 {
     // Simple atoms.
-    testPatternStatus(".*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("a*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus(".?"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("a?"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
+    testPatternStatus(".*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("a*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus(".?"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("a?"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
 
     // Character sets.
-    testPatternStatus("[a-z]*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("[a-z]?"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
+    testPatternStatus("[a-z]*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("[a-z]?"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
 
     // Groups.
-    testPatternStatus("(foobar)*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(foobar)?"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(.*)"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(a*)"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(.?)"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(a?)"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("([a-z]*)"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("([a-z]?)"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
+    testPatternStatus("(foobar)*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(foobar)?"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(.*)"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(a*)"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(.?)"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(a?)"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("([a-z]*)"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("([a-z]?)"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
 
-    testPatternStatus("(.)*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(.+)*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(.?)*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(.*)*"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(.+)?"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
-    testPatternStatus("(.?)+"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
+    testPatternStatus("(.)*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(.+)*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(.?)*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(.*)*"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(.+)?"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
+    testPatternStatus("(.?)+"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
 
     // Nested groups.
-    testPatternStatus("((foo)?((.)*)(bar)*)"_s, ContentExtensions::URLFilterParser::ParseStatus::MatchesEverything);
+    testPatternStatus("((foo)?((.)*)(bar)*)"_s, ContentExtensions::URLFilterParseStatus::MatchesEverything);
 }
 
 TEST_F(ContentExtensionTest, MinimizingWithMoreFinalStatesThanNonFinalStates)
@@ -3092,17 +3061,15 @@ TEST_F(ContentExtensionTest, CombinedQuantifiedOneOrMoreRangesCase11And13InGroup
 
 TEST_F(ContentExtensionTest, ValidSelector)
 {
-    EXPECT_TRUE(WebCore::ContentExtensions::isValidCSSSelector("a[href*=hsv]"_s));
+    EXPECT_TRUE(contentExtensionsIsValidCSSSelector("a[href*=hsv]"_s));
 }
 
 TEST_F(ContentExtensionTest, Serialization)
 {
-    auto checkRedirectActionSerialization = [] (const RedirectAction& action, size_t expectedSerializedBufferLength) {
-        Vector<uint8_t> buffer;
-        action.serialize(buffer);
-        EXPECT_EQ(expectedSerializedBufferLength, buffer.size());
-        auto deserialized = RedirectAction::deserialize(buffer.span());
-        EXPECT_EQ(deserialized, action);
+    auto checkRedirectActionSerialization = [](RedirectAction&& action, uint64_t expectedSerializedBufferLength) {
+        auto serialization = ContentExtensions::redirectActionSerializationForTesting(WTF::move(action));
+        EXPECT_EQ(expectedSerializedBufferLength, serialization.serializedLength);
+        EXPECT_TRUE(serialization.roundTrips);
     };
     checkRedirectActionSerialization({ { RedirectAction::ExtensionPathAction { "extensionPath"_s } } }, 22);
     checkRedirectActionSerialization({ { RedirectAction::RegexSubstitutionAction { "regexSubstitution"_s, "regexFilter"_s } } }, 45);
@@ -3129,11 +3096,20 @@ TEST_F(ContentExtensionTest, Serialization)
     }, {
         { { ModifyHeadersAction::ModifyHeaderInfo::RemoveOperation { String::fromUTF8("💩") } } }
     }, 2 };
-    Vector<uint8_t> modifyHeadersBuffer;
-    modifyHeaders.serialize(modifyHeadersBuffer);
-    EXPECT_EQ(modifyHeadersBuffer.size(), 59u);
-    auto deserializedModifyHeaders = ModifyHeadersAction::deserialize(modifyHeadersBuffer.span());
-    EXPECT_EQ(modifyHeaders, deserializedModifyHeaders);
+    auto modifyHeadersSerialization = ContentExtensions::modifyHeadersActionSerializationForTesting(WTF::move(modifyHeaders));
+    EXPECT_EQ(modifyHeadersSerialization.serializedLength, 59u);
+    EXPECT_TRUE(modifyHeadersSerialization.roundTrips);
+}
+
+// The URL a load of `url` is redirected to by `action`, as applyResultsToRequest applies it.
+static URL redirectedURL(RedirectAction::ActionVariant&& action, const URL& url)
+{
+    ContentRuleListResults results;
+    results.summary.redirected = true;
+    results.summary.redirectActions.append({ RedirectAction { WTF::move(action) }, URL { "https://extension.example/"_s } });
+    ResourceRequest request { URL { url } };
+    applyResultsToRequest(WTF::move(results), nullptr, request);
+    return request.url();
 }
 
 TEST_F(ContentExtensionTest, QueryTransformActions)
@@ -3143,8 +3119,9 @@ TEST_F(ContentExtensionTest, QueryTransformActions)
         { "baz"_s }, /* removeParams */
     };
 
-    URL testURL { "https://webkit.org/?foo=garply&baz=test&x+y=z&h%20llo=w%20rld"_s };
-    action.applyToURL(testURL);
+    RedirectAction::URLTransformAction transform;
+    transform.queryTransform = WTF::move(action);
+    URL testURL = redirectedURL(WTF::move(transform), URL { "https://webkit.org/?foo=garply&baz=test&x+y=z&h%20llo=w%20rld"_s });
     EXPECT_EQ("https://webkit.org/?foo=bar&x+y=z&h%20llo=w%20rld&one=two"_s, testURL.string());
 }
 
@@ -3211,8 +3188,7 @@ TEST_F(ContentExtensionTest, RegexSubstitution)
 {
     auto transformURL = [] (String&& regexSubstitution, String&& regexFilter, String&& originalURL, ASCIILiteral expectedTransformedURL) {
         WebCore::ContentExtensions::RedirectAction::RegexSubstitutionAction action { WTF::move(regexSubstitution), WTF::move(regexFilter) };
-        URL url(WTF::move(originalURL));
-        action.applyToURL(url);
+        URL url = redirectedURL(WTF::move(action), URL { WTF::move(originalURL) });
         EXPECT_EQ(url.string(), expectedTransformedURL);
     };
     transformURL("https://\\1.xyz.com/"_s, "^https://www\\.(abc?)\\.xyz\\.com/"_s, "https://www.abc.xyz.com"_s, "https://abc.xyz.com/"_s);

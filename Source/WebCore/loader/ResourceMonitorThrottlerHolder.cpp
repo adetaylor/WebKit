@@ -26,8 +26,6 @@
 #include "config.h"
 #include "ResourceMonitorThrottlerHolder.h"
 
-#include "ResourceMonitorThrottler.h"
-#include "SQLiteDatabase.h"
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/MainThread.h>
 #include <wtf/NeverDestroyed.h>
@@ -44,9 +42,16 @@ Ref<WorkQueue> ResourceMonitorThrottlerHolder::sharedWorkQueueSingleton()
     return workQueue.get();
 }
 
+#if USE(COCOA_EVENT_LOOP)
+void ResourceMonitorThrottlerHolder::dispatchOnSharedWorkQueue(void (^job)(void))
+{
+    dispatch_async(sharedWorkQueueSingleton()->dispatchQueue(), job);
+}
+#endif
+
 Ref<ResourceMonitorThrottlerHolder> ResourceMonitorThrottlerHolder::create()
 {
-    return create(ResourceMonitorThrottler::defaultThrottleAccessCount, ResourceMonitorThrottler::defaultThrottleDuration, ResourceMonitorThrottler::defaultMaxHosts);
+    return create(defaultThrottleAccessCount, defaultThrottleDuration, defaultMaxHosts);
 }
 
 Ref<ResourceMonitorThrottlerHolder> ResourceMonitorThrottlerHolder::create(size_t count, Seconds duration, size_t maxHosts)
@@ -56,7 +61,7 @@ Ref<ResourceMonitorThrottlerHolder> ResourceMonitorThrottlerHolder::create(size_
 
 Ref<ResourceMonitorThrottlerHolder> ResourceMonitorThrottlerHolder::create(const String& databaseDirectoryPath)
 {
-    return create(databaseDirectoryPath, ResourceMonitorThrottler::defaultThrottleAccessCount, ResourceMonitorThrottler::defaultThrottleDuration, ResourceMonitorThrottler::defaultMaxHosts);
+    return create(databaseDirectoryPath, defaultThrottleAccessCount, defaultThrottleDuration, defaultMaxHosts);
 }
 
 Ref<ResourceMonitorThrottlerHolder> ResourceMonitorThrottlerHolder::create(const String& databaseDirectoryPath, size_t count, Seconds duration, size_t maxHosts)
@@ -68,9 +73,8 @@ ResourceMonitorThrottlerHolder::ResourceMonitorThrottlerHolder(const String& dat
 {
     ASSERT(isMainThread());
 
-    sharedWorkQueueSingleton()->dispatch([weakThis = ThreadSafeWeakPtr { *this }, path = crossThreadCopy(databaseDirectoryPath), count, duration, maxHosts] mutable {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->m_throttler = makeUnique<ResourceMonitorThrottler>(WTF::move(path), count, duration, maxHosts);
+    sharedWorkQueueSingleton()->dispatch([swiftKey = swiftKey(), path = crossThreadCopy(databaseDirectoryPath), count, duration, maxHosts] mutable {
+        createThrottlerState(swiftKey, WTF::move(path), count, duration.value(), maxHosts);
     });
 }
 
@@ -78,37 +82,9 @@ ResourceMonitorThrottlerHolder::~ResourceMonitorThrottlerHolder()
 {
     ASSERT(isMainThread());
 
-    sharedWorkQueueSingleton()->dispatch([container = WTF::move(m_throttler)] { });
-}
-
-void ResourceMonitorThrottlerHolder::tryAccess(const String& host, ContinuousApproximateTime time, CompletionHandler<void(bool)>&& completionHandler)
-{
-    ASSERT(isMainThread());
-
-    if (host.isEmpty()) {
-        completionHandler(false);
-        return;
-    }
-
-    sharedWorkQueueSingleton()->dispatch([weakThis = ThreadSafeWeakPtr { *this }, host = crossThreadCopy(host), time, completionHandler = WTF::move(completionHandler)] mutable {
-        RefPtr protectedThis = weakThis.get();
-        bool wasGranted = protectedThis && protectedThis->m_throttler->tryAccess(host, time);
-
-        callOnMainThread([wasGranted, completionHandler = WTF::move(completionHandler)] mutable {
-            completionHandler(wasGranted);
-        });
-    });
-}
-
-void ResourceMonitorThrottlerHolder::clearAllData(CompletionHandler<void()>&& completionHandler)
-{
-    ASSERT(isMainThread());
-
-    sharedWorkQueueSingleton()->dispatch([weakThis = ThreadSafeWeakPtr { *this }, completionHandler = WTF::move(completionHandler)] mutable {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->m_throttler->clearAllData();
-
-        callOnMainThread(WTF::move(completionHandler));
+    markHolderDestroyed(swiftKey());
+    sharedWorkQueueSingleton()->dispatch([swiftKey = swiftKey()] {
+        destroyThrottlerState(swiftKey);
     });
 }
 
@@ -116,9 +92,8 @@ void ResourceMonitorThrottlerHolder::setCountPerDuration(size_t count, Seconds d
 {
     ASSERT(isMainThread());
 
-    sharedWorkQueueSingleton()->dispatch([weakThis = ThreadSafeWeakPtr { *this }, count, duration] mutable {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->m_throttler->setCountPerDuration(count, duration);
+    sharedWorkQueueSingleton()->dispatch([swiftKey = swiftKey(), count, duration] {
+        setThrottlerCountPerDuration(swiftKey, count, duration.value());
     });
 }
 

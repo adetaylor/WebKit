@@ -39,6 +39,9 @@ WTF_EXPORT_PRIVATE void setDataFile(std::unique_ptr<PrintStream>&&);
 WTF_EXPORT_PRIVATE void dataLogFV(const char* format, va_list) WTF_ATTRIBUTE_PRINTF(1, 0);
 WTF_EXPORT_PRIVATE void dataLogF(const char* format, ...) WTF_ATTRIBUTE_PRINTF(1, 2);
 WTF_EXPORT_PRIVATE void dataLogFString(const char*);
+// dataLogLn(line) for callers that cannot use the template, such as Swift. A distinct name keeps every existing
+// dataLogLn call on the template.
+WTF_EXPORT_PRIVATE void dataLogLnString(const String&);
 
 template<typename... Types>
 NEVER_INLINE void dataLog(const Types&... values)
@@ -93,3 +96,4 @@ using WTF::dataLog;
 using WTF::dataLogLn;
 using WTF::dataLogF;
 using WTF::dataLogFString;
+using WTF::dataLogLnString;

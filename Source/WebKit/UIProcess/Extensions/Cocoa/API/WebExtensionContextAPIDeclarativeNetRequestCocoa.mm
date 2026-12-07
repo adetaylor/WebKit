@@ -104,29 +104,19 @@ void WebExtensionContext::declarativeNetRequestToggleRulesets(const Vector<Strin
     }
 }
 
-void WebExtensionContext::declarativeNetRequestUpdateEnabledRulesets(const Vector<String>& rulesetIdentifiersToEnable, const Vector<String>& rulesetIdentifiersToDisable, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&& completionHandler)
+WebExtensionContext::DeclarativeNetRequestResult WebExtensionContext::declarativeNetRequestTooManyEnabledRulesetsFailure()
 {
-    if (rulesetIdentifiersToEnable.isEmpty() && rulesetIdentifiersToDisable.isEmpty()) {
-        completionHandler({ });
-        return;
-    }
+    return toWebExtensionError(@"declarativeNetRequest.updateEnabledRulesets()", nullString(), makeString("The number of enabled static rulesets exceeds the limit. Only "_s, webExtensionDeclarativeNetRequestMaximumNumberOfEnabledRulesets, " rulesets can be enabled at once."_s));
+}
 
-    auto validatedRulesetsToEnable = declarativeNetRequestValidateRulesetIdentifiers(rulesetIdentifiersToEnable);
-    if (!validatedRulesetsToEnable) {
-        completionHandler(makeUnexpected(validatedRulesetsToEnable.error()));
-        return;
-    }
+size_t WebExtensionContext::declarativeNetRequestMaximumNumberOfEnabledRulesets()
+{
+    return webExtensionDeclarativeNetRequestMaximumNumberOfEnabledRulesets;
+}
 
-    auto validatedRulesetsToDisable = declarativeNetRequestValidateRulesetIdentifiers(rulesetIdentifiersToDisable);
-    if (!validatedRulesetsToDisable) {
-        completionHandler(makeUnexpected(validatedRulesetsToDisable.error()));
-        return;
-    }
-
-    if (declarativeNetRequestEnabledRulesetCount() - rulesetIdentifiersToDisable.size() + rulesetIdentifiersToEnable.size() > webExtensionDeclarativeNetRequestMaximumNumberOfEnabledRulesets) {
-        completionHandler(toWebExtensionError(@"declarativeNetRequest.updateEnabledRulesets()", nullString(), makeString("The number of enabled static rulesets exceeds the limit. Only "_s, webExtensionDeclarativeNetRequestMaximumNumberOfEnabledRulesets, " rulesets can be enabled at once."_s)));
-        return;
-    }
+void WebExtensionContext::declarativeNetRequestApplyEnabledRulesets(const Vector<String>& rulesetIdentifiersToEnable, const Vector<String>& rulesetIdentifiersToDisable, DeclarativeNetRequestResultReply reply)
+{
+    auto completionHandler = reply.take();
 
     NSMutableDictionary *rulesetIdentifiersToEnabledState = [NSMutableDictionary dictionary];
     declarativeNetRequestToggleRulesets(rulesetIdentifiersToDisable, false, rulesetIdentifiersToEnabledState);
@@ -168,32 +158,20 @@ void WebExtensionContext::incrementActionCountForTab(WebExtensionTab& tab, ssize
     tabAction->incrementBlockedResourceCount(incrementAmount);
 }
 
-void WebExtensionContext::declarativeNetRequestDisplayActionCountAsBadgeText(bool displayActionCountAsBadgeText, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&& completionHandler)
+void WebExtensionContext::declarativeNetRequestClearBlockedResourceCounts()
 {
-    if (shouldDisplayBlockedResourceCountAsBadgeText() == displayActionCountAsBadgeText) {
-        completionHandler({ });
-        return;
-    }
-
-    saveShouldDisplayBlockedResourceCountAsBadgeText(displayActionCountAsBadgeText);
-    if (!displayActionCountAsBadgeText) {
-        for (auto entry : m_actionTabMap)
-            Ref { entry.value }->clearBlockedResourceCount();
-    }
-
-    completionHandler({ });
+    for (auto entry : m_actionTabMap)
+        Ref { entry.value }->clearBlockedResourceCount();
 }
 
-void WebExtensionContext::declarativeNetRequestIncrementActionCount(WebExtensionTabIdentifier tabIdentifier, double increment, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&& completionHandler)
+bool WebExtensionContext::declarativeNetRequestIncrementActionCountIfTabExists(WebExtensionTabIdentifier tabIdentifier, double increment)
 {
     RefPtr tab = getTab(tabIdentifier);
-    if (!tab) {
-        completionHandler(toWebExtensionError(@"declarativeNetRequest.setExtensionActionOptions()", nullString(), @"tab not found"));
-        return;
-    }
+    if (!tab)
+        return false;
 
     incrementActionCountForTab(*tab, increment);
-    completionHandler({ });
+    return true;
 }
 
 void WebExtensionContext::declarativeNetRequestGetMatchedRules(std::optional<WebExtensionTabIdentifier> tabIdentifier, std::optional<WallTime> minTimeStamp, CompletionHandler<void(std::expected<Vector<WebExtensionMatchedRuleParameters>, WebExtensionError>&&)>&& completionHandler)

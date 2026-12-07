@@ -27,9 +27,8 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-#include <system_error>
 #include <wtf/Forward.h>
-#include <wtf/Vector.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -37,19 +36,18 @@ struct CSSParserContext;
 
 namespace ContentExtensions {
 
-class ContentExtensionRule;
-
 enum class CSSSelectorsAllowed : bool {
     No,
     Yes
 };
 
-WEBCORE_EXPORT std::expected<Vector<ContentExtensionRule>, std::error_code> parseRuleList(const String&, CSSSelectorsAllowed);
-WEBCORE_EXPORT bool isValidCSSSelector(const String&);
-
 CSSParserContext contentExtensionCSSParserContext();
 
 } // namespace ContentExtensions
 } // namespace WebCore
+
+// Declared outside any namespace: Swift imports a namespaced C++ function as a static member, and an unapplied
+// reference to a main-actor static member can be passed to another thread as a sending argument.
+WEBCORE_EXPORT SWIFT_MAIN_ACTOR bool contentExtensionsIsValidCSSSelector(const String&);
 
 #endif // ENABLE(CONTENT_EXTENSIONS)

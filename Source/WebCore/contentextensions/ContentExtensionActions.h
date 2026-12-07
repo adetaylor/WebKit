@@ -29,27 +29,17 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-#include <WebCore/ContentExtensionStringSerialization.h>
-#include <system_error>
-#include <wtf/JSONValues.h>
 #include <wtf/Hasher.h>
-
-namespace WebCore {
-class ResourceRequest;
-}
+#include <wtf/Vector.h>
+#include <wtf/text/WTFString.h>
 
 namespace WebCore::ContentExtensions {
-
-struct Action;
 
 using SerializedActionByte = uint8_t;
 
 template<typename T> struct ActionWithoutMetadata {
     T isolatedCopy() const { return { }; }
     friend bool operator==(const ActionWithoutMetadata&, const ActionWithoutMetadata&) = default;
-    void serialize(Vector<uint8_t>&) const { }
-    static T deserialize(std::span<const uint8_t>) { return { }; }
-    static size_t serializedLength(std::span<const uint8_t>) { return 0; }
 };
 
 template<typename T> struct ActionWithStringMetadata {
@@ -57,9 +47,6 @@ template<typename T> struct ActionWithStringMetadata {
     T isolatedCopy() const & { return { { string.isolatedCopy() } }; }
     T isolatedCopy() && { return { { WTF::move(string).isolatedCopy() } }; }
     friend bool operator==(const ActionWithStringMetadata&, const ActionWithStringMetadata&) = default;
-    void serialize(Vector<uint8_t>& vector) const { serializeString(vector, string); }
-    static T deserialize(std::span<const uint8_t> span) { return { { deserializeString(span) } }; }
-    static size_t serializedLength(std::span<const uint8_t> span) { return stringSerializedLength(span); }
 };
 
 struct BlockLoadAction : public ActionWithoutMetadata<BlockLoadAction> { };
@@ -100,15 +87,21 @@ struct WEBCORE_EXPORT ModifyHeadersAction {
         using OperationVariant = Variant<AppendOperation, SetOperation, RemoveOperation>;
         OperationVariant operation;
 
-        static std::expected<ModifyHeaderInfo, std::error_code> parse(const JSON::Value&);
         ModifyHeaderInfo isolatedCopy() const &;
         ModifyHeaderInfo isolatedCopy() &&;
         friend bool operator==(const ModifyHeaderInfo&, const ModifyHeaderInfo&) = default;
-        void serialize(Vector<uint8_t>&) const;
-        static ModifyHeaderInfo deserialize(std::span<const uint8_t>);
-        NODELETE static size_t serializedLength(std::span<const uint8_t>);
-        void applyToRequest(ResourceRequest&, HashMap<String, ModifyHeadersOperationType>&);
+
+        // FIXME: (rdar://155050719) Read the operation's Variant in Swift when Swift can switch over a C++ sum type. The value is null for a RemoveOperation.
+        ModifyHeadersOperationType operationType() const { return static_cast<ModifyHeadersOperationType>(operation.index() + 1); }
+        String operationHeader() const { return WTF::switchOn(operation, [](const auto& operation) { return operation.header; }); }
+        String operationValue() const { return WTF::switchOn(operation, [](const RemoveOperation&) { return String(); }, [](const auto& operation) { return operation.value; }); }
+
+        // FIXME: (rdar://155050719) Build the operation's Variant in Swift when Swift can make a C++ sum type's alternative.
+        static ModifyHeaderInfo makeAppend(String header, String value) { return { AppendOperation { WTF::move(header), WTF::move(value) } }; }
+        static ModifyHeaderInfo makeSet(String header, String value) { return { SetOperation { WTF::move(header), WTF::move(value) } }; }
+        static ModifyHeaderInfo makeRemove(String header) { return { RemoveOperation { WTF::move(header) } }; }
     };
+    using ModifyHeaderInfos = Vector<ModifyHeaderInfo>;
 
     enum class HashTableType : uint8_t { Empty, Deleted, Full } hashTableType;
     Vector<ModifyHeaderInfo> requestHeaders;
@@ -129,14 +122,9 @@ struct WEBCORE_EXPORT ModifyHeadersAction {
     bool isEmptyValue() const { return hashTableType == HashTableType::Empty; }
     static constexpr bool safeToCompareToHashTableEmptyOrDeletedValue = true;
 
-    static std::expected<ModifyHeadersAction, std::error_code> parse(const JSON::Object&);
     ModifyHeadersAction isolatedCopy() const &;
     ModifyHeadersAction isolatedCopy() &&;
     friend bool operator==(const ModifyHeadersAction&, const ModifyHeadersAction&) = default;
-    void serialize(Vector<uint8_t>&) const;
-    static ModifyHeadersAction deserialize(std::span<const uint8_t>);
-    NODELETE static size_t serializedLength(std::span<const uint8_t>);
-    void applyToRequest(ResourceRequest&, HashMap<String, ModifyHeadersOperationType>&);
 };
 
 struct WEBCORE_EXPORT RedirectAction {
@@ -153,10 +141,7 @@ struct WEBCORE_EXPORT RedirectAction {
 
         RegexSubstitutionAction isolatedCopy() const & { return { regexSubstitution.isolatedCopy(), regexFilter.isolatedCopy() }; }
         RegexSubstitutionAction isolatedCopy() && { return { WTF::move(regexSubstitution).isolatedCopy(), WTF::move(regexFilter).isolatedCopy() }; }
-        void serialize(Vector<uint8_t>&) const;
-        static RegexSubstitutionAction deserialize(std::span<const uint8_t>);
         friend bool operator==(const RegexSubstitutionAction&, const RegexSubstitutionAction&) = default;
-        WEBCORE_EXPORT void applyToURL(URL&) const;
     };
     struct URLTransformAction {
         struct QueryTransform {
@@ -165,26 +150,17 @@ struct WEBCORE_EXPORT RedirectAction {
                 bool replaceOnly { false };
                 String value;
 
-                static std::expected<QueryKeyValue, std::error_code> parse(const JSON::Value&);
                 QueryKeyValue isolatedCopy() const & { return { key.isolatedCopy(), replaceOnly, value.isolatedCopy() }; }
                 QueryKeyValue isolatedCopy() && { return { WTF::move(key).isolatedCopy(), replaceOnly, WTF::move(value).isolatedCopy() }; }
                 friend bool operator==(const QueryKeyValue&, const QueryKeyValue&) = default;
-                void serialize(Vector<uint8_t>&) const;
-                static QueryKeyValue deserialize(std::span<const uint8_t>);
-                NODELETE static size_t serializedLength(std::span<const uint8_t>);
             };
 
             Vector<QueryKeyValue> addOrReplaceParams;
             Vector<String> removeParams;
 
-            static std::expected<QueryTransform, std::error_code> parse(const JSON::Object&);
             QueryTransform isolatedCopy() const &;
             QueryTransform isolatedCopy() &&;
             friend bool operator==(const QueryTransform&, const QueryTransform&) = default;
-            void serialize(Vector<uint8_t>&) const;
-            static QueryTransform deserialize(std::span<const uint8_t>);
-            NODELETE static size_t serializedLength(std::span<const uint8_t>);
-            void applyToURL(URL&) const;
         };
 
         String fragment;
@@ -197,14 +173,19 @@ struct WEBCORE_EXPORT RedirectAction {
         String scheme;
         String username;
 
-        static std::expected<URLTransformAction, std::error_code> parse(const JSON::Object&);
         URLTransformAction isolatedCopy() const &;
         URLTransformAction isolatedCopy() &&;
         friend bool operator==(const URLTransformAction&, const URLTransformAction&) = default;
-        void serialize(Vector<uint8_t>&) const;
-        static URLTransformAction deserialize(std::span<const uint8_t>);
-        NODELETE static size_t serializedLength(std::span<const uint8_t>);
-        void applyToURL(URL&) const;
+
+        // FIXME: (rdar://155050719) Read the query's Variant in Swift when Swift can switch over a C++ sum type. The
+        // query string is null when the transform has none or has a query transform instead.
+        bool hasQueryTransform() const { return WTF::holdsAlternative<QueryTransform>(queryTransform); }
+        String replacementQuery() const { return WTF::switchOn(queryTransform, [](const String& query) { return query; }, [](const QueryTransform&) { return String(); }); }
+        QueryTransform queryTransformValue() const { return WTF::switchOn(queryTransform, [](const QueryTransform& transform) { return transform; }, [](const String&) { return QueryTransform { }; }); }
+
+        // FIXME: (rdar://155050719) Build the query's Variant in Swift when Swift can make a C++ sum type's alternative.
+        void setQuery(String query) { queryTransform = WTF::move(query); }
+        void setQueryTransform(QueryTransform transform) { queryTransform = WTF::move(transform); }
     };
     struct URLAction {
         String url;
@@ -221,6 +202,12 @@ struct WEBCORE_EXPORT RedirectAction {
 
     RedirectAction(ActionVariant&&, uint32_t priority = 0);
 
+    // FIXME: (rdar://155050719) Build the action's Variant in Swift when Swift can make a C++ sum type's alternative.
+    static RedirectAction makeExtensionPath(String extensionPath, uint32_t priority);
+    static RedirectAction makeRegexSubstitution(String regexSubstitution, String regexFilter, uint32_t priority);
+    static RedirectAction makeURLTransform(URLTransformAction, uint32_t priority);
+    static RedirectAction makeURL(String url, uint32_t priority);
+
     enum EmptyValueTag { EmptyValue };
     enum DeletedValueTag { DeletedValue };
     RedirectAction(EmptyValueTag) : hashTableType(HashTableType::Empty) { }
@@ -229,18 +216,18 @@ struct WEBCORE_EXPORT RedirectAction {
     bool isEmptyValue() const { return hashTableType == HashTableType::Empty; }
     static constexpr bool safeToCompareToHashTableEmptyOrDeletedValue = true;
 
-    static std::expected<RedirectAction, std::error_code> parse(const JSON::Object&, const String& urlFilter);
     RedirectAction isolatedCopy() const &;
     RedirectAction isolatedCopy() &&;
     friend bool operator==(const RedirectAction&, const RedirectAction&) = default;
-    void serialize(Vector<uint8_t>&) const;
-    static RedirectAction deserialize(std::span<const uint8_t>);
-    NODELETE static size_t serializedLength(std::span<const uint8_t>);
-    void applyToRequest(ResourceRequest&, const URL&);
-    void modifyURL(URL& originalURL, const URL& extensionBaseURL);
 
-    // Whether the redirect only removes query parameters, so it can be applied together with another one.
-    bool onlyRemovesQueryParameters() const;
+    // FIXME: (rdar://155050719) Read the action's Variant in Swift when Swift can switch over a C++ sum type.
+    // For Swift, which cannot read a Variant's alternatives: the action's kind, and the alternative of each kind,
+    // empty when the action is of another kind.
+    enum class Kind : uint8_t { ExtensionPath, RegexSubstitution, URLTransform, URL };
+    Kind kind() const;
+    String extensionPathOrURL() const;
+    RegexSubstitutionAction regexSubstitutionAction() const;
+    URLTransformAction urlTransformAction() const;
 };
 
 struct ReportIdentifierAction : public ActionWithStringMetadata<ReportIdentifierAction> {
@@ -261,27 +248,6 @@ struct ReportIdentifierAction : public ActionWithStringMetadata<ReportIdentifier
     ReportIdentifierAction isolatedCopy() const & { return { string.isolatedCopy(), identifier }; }
     ReportIdentifierAction isolatedCopy() && { return { WTF::move(string).isolatedCopy(), identifier }; }
     friend bool operator==(const ReportIdentifierAction&, const ReportIdentifierAction&) = default;
-
-    void serialize(Vector<uint8_t>& vector) const
-    {
-        vector.reserveCapacity(vector.size() + sizeof(identifier));
-        vector.append(asByteSpan(identifier));
-
-        ActionWithStringMetadata<ReportIdentifierAction>::serialize(vector);
-    }
-
-    static ReportIdentifierAction deserialize(std::span<const uint8_t> span)
-    {
-        ReportIdentifierAction value = ActionWithStringMetadata<ReportIdentifierAction>::deserialize(span.subspan(sizeof(identifier)));
-        value.identifier = reinterpretCastSpanStartTo<double>(span);
-
-        return value;
-    }
-
-    static size_t serializedLength(std::span<const uint8_t> span)
-    {
-        return ActionWithStringMetadata<ReportIdentifierAction>::serializedLength(span.subspan(sizeof(identifier))) + sizeof(identifier);
-    }
 };
 
 using ActionData = Variant<
@@ -296,6 +262,8 @@ using ActionData = Variant<
     RedirectAction,
     ReportIdentifierAction
 >;
+// ContentExtensionsBackend.swift reads the index byte of each alternative after the first two.
+static_assert(WTF::VariantSizeV<ActionData> == 10);
 
 inline void add(Hasher& hasher, const ModifyHeadersAction::ModifyHeaderInfo::AppendOperation& operation)
 {

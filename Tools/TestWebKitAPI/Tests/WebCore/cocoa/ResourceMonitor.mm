@@ -28,9 +28,11 @@
 #if ENABLE(CONTENT_EXTENSIONS)
 
 #include "Helpers/Utilities.h"
+#include <WebCore/ResourceMonitorChecker.h>
 #include <WebCore/ResourceMonitorThrottlerHolder.h>
 #include <wtf/FileSystem.h>
 #include <wtf/MainThread.h>
+#include <wtf/text/StringBuilder.h>
 
 namespace TestWebKitAPI {
 
@@ -149,6 +151,23 @@ TEST_F(ResourceMonitorTest, ThrottlerMaxHosts)
     EXPECT_TRUE(tryAccess(host1, now()));
 }
 
+TEST_F(ResourceMonitorTest, ThrottlerHostsAccessedAtTheSameTime)
+{
+    prepareThrottler(/* size */ 1, /* duration */ 1_s, /* maxHosts */ 2);
+
+    auto hostA = "a.example"_s;
+    auto hostB = "b.example"_s;
+    auto hostC = "c.example"_s;
+    auto time = now();
+
+    EXPECT_TRUE(tryAccess(hostA, time));
+    EXPECT_TRUE(tryAccess(hostB, time + 1_ms));
+    // A third host makes the throttler forget the host with the oldest newest access, hostA.
+    EXPECT_TRUE(tryAccess(hostC, time + 2_ms));
+    EXPECT_TRUE(tryAccess(hostA, time + 3_ms));
+    EXPECT_FALSE(tryAccess(hostC, time + 3_ms));
+}
+
 TEST_F(ResourceMonitorTest, ThrottlerLeastRecentAccessedHostWillBeRemoved)
 {
     prepareThrottler(/* size */ 2, /* duration */ 1_s, /* maxHosts */ 2);
@@ -215,6 +234,210 @@ TEST_F(ResourceMonitorTest, ThrottlerCreateAndDelete)
     disposeThrottler();
 
     EXPECT_FALSE(throttler());
+}
+
+// Defined in ContentExtensions.cpp.
+ContentExtensions::ContentExtensionsBackend makeBackend(String&&);
+
+static ContentExtensions::ResourceLoadInfo scriptLoad(const URL& url)
+{
+    return { url, url, url, ContentExtensions::ResourceType::Script };
+}
+
+static ResourceMonitorEligibility checkerEligibility(ASCIILiteral urlString)
+{
+    auto result = ResourceMonitorEligibility::Unsure;
+    bool completed = false;
+    ResourceMonitorChecker::checkEligibility(scriptLoad(URL { urlString }), [&](ResourceMonitorEligibility eligibility) {
+        result = eligibility;
+        completed = true;
+    });
+    Util::run(&completed);
+    return result;
+}
+
+TEST_F(ResourceMonitorTest, CheckerTakesRuleListsInOrder)
+{
+    // The checker lives for the process, and its rule list timeout starts at its first use, so this test needs a
+    // process of its own, as run-api-tests gives each test. It leaves the second list set.
+    auto firstList = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"first-list\"}}]"_s);
+    auto secondList = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"second-list\"}}]"_s);
+
+    bool pendingCompleted = false;
+    auto pendingEligibility = ResourceMonitorEligibility::Unsure;
+    ResourceMonitorChecker::checkEligibility(scriptLoad(URL { "https://example.com/first-list"_s }), [&](ResourceMonitorEligibility eligibility) {
+        pendingEligibility = eligibility;
+        pendingCompleted = true;
+    });
+
+    // Set two rule lists back to back. The waiting query is answered by the first, and later queries by the second.
+    ResourceMonitorChecker::setContentRuleList(WTF::move(firstList));
+    ResourceMonitorChecker::setContentRuleList(WTF::move(secondList));
+
+    Util::run(&pendingCompleted);
+    EXPECT_EQ(pendingEligibility, ResourceMonitorEligibility::Eligible);
+
+    EXPECT_EQ(checkerEligibility("https://example.com/first-list"_s), ResourceMonitorEligibility::NotEligible);
+    EXPECT_EQ(checkerEligibility("https://example.com/second-list"_s), ResourceMonitorEligibility::Eligible);
+}
+
+TEST_F(ResourceMonitorTest, CheckerJobTakesTheRuleListOfItsCall)
+{
+    // The checker lives for the process, so this test needs a process of its own, as run-api-tests gives each test.
+    // A first list is taken before the test starts timing anything, so no query below waits for a list or a timeout.
+    ResourceMonitorChecker::setContentRuleList(makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"busy\"}}]"_s));
+    EXPECT_EQ(checkerEligibility("https://example.com/busy"_s), ResourceMonitorEligibility::Eligible);
+
+    auto firstList = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"first-list\"}}]"_s);
+    auto secondList = makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"second-list\"}}]"_s);
+
+    // Keep the checker's work queue busy: each of these queries matches a long URL there, which takes far longer than
+    // the main thread takes to post it, so the queue is still answering them when both lists below have been set.
+    StringBuilder longPath;
+    longPath.append("https://example.com/"_s);
+    for (unsigned i = 0; i < 64 * 1024; ++i)
+        longPath.append('a');
+    longPath.append("/busy"_s);
+    URL longURL { longPath.toString() };
+    URL shortURL { "https://example.com/"_s };
+    constexpr unsigned busyQueryCount = 100;
+    unsigned busyEligibleCount = 0;
+    for (unsigned i = 0; i < busyQueryCount; ++i) {
+        ResourceMonitorChecker::checkEligibility({ longURL, shortURL, shortURL, ContentExtensions::ResourceType::Script }, [&](ResourceMonitorEligibility eligibility) {
+            if (eligibility == ResourceMonitorEligibility::Eligible)
+                ++busyEligibleCount;
+        });
+    }
+
+    // Each list's job is queued behind the busy queries, and the query between the two calls behind the first list's
+    // job, so it is answered by the first list even though the second has arrived before that job runs.
+    ResourceMonitorChecker::setContentRuleList(WTF::move(firstList));
+    bool firstCompleted = false;
+    auto firstEligibility = ResourceMonitorEligibility::Unsure;
+    ResourceMonitorChecker::checkEligibility(scriptLoad(URL { "https://example.com/first-list"_s }), [&](ResourceMonitorEligibility eligibility) {
+        firstEligibility = eligibility;
+        firstCompleted = true;
+    });
+    ResourceMonitorChecker::setContentRuleList(WTF::move(secondList));
+
+    EXPECT_EQ(checkerEligibility("https://example.com/first-list"_s), ResourceMonitorEligibility::NotEligible);
+    EXPECT_TRUE(firstCompleted);
+    EXPECT_EQ(firstEligibility, ResourceMonitorEligibility::Eligible);
+    EXPECT_EQ(busyEligibleCount, busyQueryCount);
+    EXPECT_EQ(checkerEligibility("https://example.com/second-list"_s), ResourceMonitorEligibility::Eligible);
+}
+
+TEST_F(ResourceMonitorTest, CheckerAnswersWithDefaultAfterTimeoutThenTakesRuleList)
+{
+    // The checker lives for the process, and its rule list timeout starts at its first use, so this test needs a
+    // process of its own, as run-api-tests gives each test. The timeout starts with the query below, and the test
+    // waits it out, 10 seconds.
+    bool pendingCompleted = false;
+    auto pendingEligibility = ResourceMonitorEligibility::Unsure;
+    ResourceMonitorChecker::checkEligibility(scriptLoad(URL { "https://example.com/blocked"_s }), [&](ResourceMonitorEligibility eligibility) {
+        pendingEligibility = eligibility;
+        pendingCompleted = true;
+    });
+
+    // No rule list comes, so only the timeout answers the waiting query, with the default eligibility.
+    Util::run(&pendingCompleted);
+    EXPECT_EQ(pendingEligibility, ResourceMonitorEligibility::NotEligible);
+
+    // After the timeout and before any rule list, a query is answered at once with the default, not kept waiting.
+    bool completed = false;
+    auto eligibility = ResourceMonitorEligibility::Unsure;
+    ResourceMonitorChecker::checkEligibility(scriptLoad(URL { "https://example.com/blocked"_s }), [&](ResourceMonitorEligibility result) {
+        eligibility = result;
+        completed = true;
+    });
+    EXPECT_TRUE(Util::runFor(&completed, 1_s));
+    EXPECT_EQ(eligibility, ResourceMonitorEligibility::NotEligible);
+
+    // A rule list set after the timeout is still taken.
+    ResourceMonitorChecker::setContentRuleList(makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"blocked\"}}]"_s));
+    EXPECT_EQ(checkerEligibility("https://example.com/blocked"_s), ResourceMonitorEligibility::Eligible);
+}
+
+TEST_F(ResourceMonitorTest, CheckerKeepsRuleListPastTimeout)
+{
+    // The checker lives for the process, and its rule list timeout starts at its first use, so this test needs a
+    // process of its own, as run-api-tests gives each test. The timeout starts with the rule list set below.
+    ResourceMonitorChecker::setContentRuleList(makeBackend("[{\"action\":{\"type\":\"block\"},\"trigger\":{\"url-filter\":\"blocked\"}}]"_s));
+    EXPECT_EQ(checkerEligibility("https://example.com/blocked"_s), ResourceMonitorEligibility::Eligible);
+
+    // The timeout passes with a rule list set, which it leaves in place.
+    Util::runFor(11_s);
+    EXPECT_EQ(checkerEligibility("https://example.com/blocked"_s), ResourceMonitorEligibility::Eligible);
+    EXPECT_EQ(checkerEligibility("https://example.com/other"_s), ResourceMonitorEligibility::NotEligible);
+}
+
+TEST_F(ResourceMonitorTest, ThrottlerClearAllData)
+{
+    auto host = "example.com"_s;
+
+    prepareThrottler(/* size */ 1, /* duration */ 1_s, /* maxHosts */ 2, /* withPersistence */ true);
+
+    EXPECT_TRUE(tryAccess(host, now()));
+    EXPECT_FALSE(tryAccess(host, now()));
+
+    bool cleared = false;
+    throttler()->clearAllData([&] {
+        cleared = true;
+    });
+    Util::run(&cleared);
+
+    // The hosts and the records are gone, so the host is granted again; reopened, the database holds only that access.
+    EXPECT_TRUE(tryAccess(host, now()));
+    disposeThrottler();
+    prepareThrottler(/* size */ 1, /* duration */ 1_s, /* maxHosts */ 2, /* withPersistence */ true);
+    EXPECT_FALSE(tryAccess(host, now()));
+}
+
+TEST_F(ResourceMonitorTest, ThrottlerDestroyBeforeReply)
+{
+    prepareThrottler(/* size */ 2, /* duration */ 1_s, /* maxHosts */ 2);
+
+    // A holder destroyed with its calls queued still calls each handler, whether or not they ran before.
+    bool accessCompleted = false;
+    throttler()->tryAccess("example.com"_s, now(), [&](bool) {
+        accessCompleted = true;
+    });
+    bool clearCompleted = false;
+    throttler()->clearAllData([&] {
+        clearCompleted = true;
+    });
+    disposeThrottler();
+
+    Util::run(&accessCompleted);
+    Util::run(&clearCompleted);
+    EXPECT_FALSE(throttler());
+}
+
+TEST_F(ResourceMonitorTest, ThrottlerKeepsItsWorkQueueThroughManyCalls)
+{
+    prepareThrottler(/* size */ 1, /* duration */ 1_s, /* maxHosts */ 2);
+
+    // Each clear and access goes through the holders' shared work queue, and thousands of them must leave that queue
+    // alive and in order: every clear makes the host accessible once more.
+    auto host = "example.com"_s;
+    for (unsigned i = 0; i < 3000; ++i) {
+        @autoreleasepool {
+            bool cleared = false;
+            throttler()->clearAllData([&] {
+                cleared = true;
+            });
+            Util::run(&cleared);
+            EXPECT_TRUE(tryAccess(host, now()));
+        }
+    }
+
+    // A new holder's jobs, which the C++ dispatches onto the same queue, still run, in order with the accesses.
+    disposeThrottler();
+    prepareThrottler(/* size */ 1, /* duration */ 1_s, /* maxHosts */ 2);
+    throttler()->setCountPerDuration(2, 1_s);
+    EXPECT_TRUE(tryAccess(host, now()));
+    EXPECT_TRUE(tryAccess(host, now()));
+    EXPECT_FALSE(tryAccess(host, now()));
 }
 
 } // namespace TestWebKitAPI

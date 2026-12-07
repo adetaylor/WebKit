@@ -1807,6 +1807,7 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/NetworkProcess/Classifier/WebResourceLoadStatisticsStore+Messages.swift
     ${WEBKIT_DIR}/NetworkProcess/Classifier/WebResourceLoadStatisticsStore+StorageAccess.swift
     ${WEBKIT_DIR}/NetworkProcess/Classifier/WebResourceLoadStatisticsStore.swift
+    ${WEBKIT_DIR}/NetworkProcess/NetworkContentRuleListManager.swift
     ${WEBKIT_DIR}/NetworkProcess/NetworkConnectionToWebProcess+ResourceLoadStatistics.swift
     ${WEBKIT_DIR}/NetworkProcess/NetworkProcess+ResourceLoadStatistics.swift
     ${WEBKIT_DIR}/NetworkProcess/NetworkProcess+StatisticsDomains.swift
@@ -1870,6 +1871,15 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/NetworkProcess/cache/PrefetchCache.swift
     ${WEBKIT_DIR}/Platform/Logging.swift
     ${WEBKIT_DIR}/Shared/API/APIArray.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListAction.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListStore+File.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListStore+Testing.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListStore.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKUserContentExtensionStoreRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreErrorCallbackHolder.swift
+    ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreIdentifiersCallbackHolder.swift
+    ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreRuleListCallbackHolder.swift
+    ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreSourceCallbackHolder.swift
     ${WEBKIT_DIR}/UIProcess/StdlibExtras.swift
     ${WEBKIT_DIR}/UIProcess/WebBackForwardList.swift
 )

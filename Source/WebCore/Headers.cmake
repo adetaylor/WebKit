@@ -907,8 +907,6 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     bridge/runtime_root.h
 
-    contentextensions/CombinedFiltersAlphabet.h
-    contentextensions/CombinedURLFilters.h
     contentextensions/CompiledContentExtension.h
     contentextensions/ContentExtension.h
     contentextensions/ContentExtensionActions.h
@@ -916,28 +914,16 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     contentextensions/ContentExtensionError.h
     contentextensions/ContentExtensionParser.h
     contentextensions/ContentExtensionRule.h
-    contentextensions/ContentExtensionStringSerialization.h
     contentextensions/ContentExtensionStyleSheet.h
     contentextensions/ContentExtensionsBackend.h
     contentextensions/ContentExtensionsDebugging.h
+    contentextensions/ContentExtensionsSwiftTypes.h
+    contentextensions/ContentExtensionsTesting.h
     contentextensions/ContentRuleListBlockedLoadInfo.h
+    contentextensions/ContentRuleListCollection.h
     contentextensions/ContentRuleListMatchedRule.h
     contentextensions/ContentRuleListResults.h
-    contentextensions/DFA.h
     contentextensions/DFABytecode.h
-    contentextensions/DFABytecodeCompiler.h
-    contentextensions/DFABytecodeInterpreter.h
-    contentextensions/DFACombiner.h
-    contentextensions/DFANode.h
-    contentextensions/ImmutableNFA.h
-    contentextensions/ImmutableNFANodeBuilder.h
-    contentextensions/MutableRange.h
-    contentextensions/MutableRangeList.h
-    contentextensions/NFA.h
-    contentextensions/NFAToDFA.h
-    contentextensions/SerializedNFA.h
-    contentextensions/Term.h
-    contentextensions/URLFilterParser.h
 
     crypto/CommonCryptoUtilities.h
     crypto/CryptoAlgorithm.h
@@ -1953,6 +1939,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     loader/ResourceLoaderTypes.h
     loader/ResourceMonitor.h
     loader/ResourceMonitorChecker.h
+    loader/ResourceMonitorPersistence.h
     loader/ResourceMonitorThrottlerHolder.h
     loader/ResourceTiming.h
     loader/ResourceTimingInformation.h

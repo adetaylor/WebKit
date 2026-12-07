@@ -96,6 +96,7 @@ public:
     bool tableExistsForString(const String& tableName) { return tableExists(tableName); }
     String tableSQLForString(const String& tableName) { return tableSQL(tableName); }
     String indexSQLForString(const String& indexName) { return indexSQL(indexName); }
+    bool indexExistsForString(const String& indexName) { return indexExists(indexName); }
 
     // Aborts the current database operation. This is thread safe.
     WEBCORE_EXPORT void interrupt();

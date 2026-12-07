@@ -78,6 +78,7 @@
 #include <wtf/HashSet.h>
 #include <wtf/Identified.h>
 #include <wtf/ListHashSet.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefPtr.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/RunLoop.h>
@@ -182,7 +183,9 @@ struct WebExtensionMessageTargetParameters;
 struct ContentRuleListMatchedRule;
 #endif
 
-class WebExtensionContext : public API::ObjectImpl<API::Object::Type::WebExtensionContext>, public IPC::MessageReceiver, public Identified<WebExtensionContextIdentifier> {
+// Swift holds a WebExtensionContext only by strong references, counted by refWebExtensionContext() and
+// derefWebExtensionContext() on API::Object's count, which is atomic.
+class SWIFT_PRIVATE_FILEID("WebKit/WebExtensionContextAPIDeclarativeNetRequest.swift") WebExtensionContext : public API::ObjectImpl<API::Object::Type::WebExtensionContext>, public IPC::MessageReceiver, public Identified<WebExtensionContextIdentifier> {
     WTF_MAKE_NONCOPYABLE(WebExtensionContext);
 
 public:
@@ -286,6 +289,17 @@ public:
 
     using DeclarativeNetRequestValidatedRulesets = std::expected<WebExtension::DeclarativeNetRequestRulesetVector, WebExtensionError>;
     using DeclarativeNetRequestMatchedRuleVector = Vector<WebExtensionMatchedRuleParameters>;
+    // FIXME: (rdar://170854276) Swift cannot name a class template specialization, so these aliases name the ones it needs. They are public because an @cxx @implementation cannot name a private member type.
+    using DeclarativeNetRequestRulesetIdentifiersCompletionHandler = CompletionHandler<void(Vector<String>&&)>;
+    using DeclarativeNetRequestRulesetIdentifiersReply = WTF::MoveOnlyArgument<DeclarativeNetRequestRulesetIdentifiersCompletionHandler>;
+    using DeclarativeNetRequestRulesetIdentifiers = Vector<String>;
+    using DeclarativeNetRequestResult = std::expected<void, WebExtensionError>;
+    using DeclarativeNetRequestResultCompletionHandler = CompletionHandler<void(DeclarativeNetRequestResult&&)>;
+    using DeclarativeNetRequestResultReply = WTF::MoveOnlyArgument<DeclarativeNetRequestResultCompletionHandler>;
+    using DeclarativeNetRequestRuleIDs = Vector<double>;
+    using DeclarativeNetRequestRulesResult = std::expected<String, WebExtensionError>;
+    using DeclarativeNetRequestRulesCompletionHandler = CompletionHandler<void(DeclarativeNetRequestRulesResult&&)>;
+    using DeclarativeNetRequestRulesReply = WTF::MoveOnlyArgument<DeclarativeNetRequestRulesCompletionHandler>;
 
     using UserContentControllerProxySet = WeakHashSet<WebUserContentControllerProxy>;
 
@@ -909,7 +923,15 @@ private:
     // Session and dynamic rules.
     Ref<WebExtensionDeclarativeNetRequestSQLiteStore> declarativeNetRequestDynamicRulesStore();
     Ref<WebExtensionDeclarativeNetRequestSQLiteStore> declarativeNetRequestSessionRulesStore();
-    void updateDeclarativeNetRequestRulesInStorage(RefPtr<WebExtensionDeclarativeNetRequestSQLiteStore>, const String& storageType, const String& apiName, Ref<JSON::Array> rulesToAdd, Vector<double> ruleIDsToRemove, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&&);
+    // FIXME: Move these to Swift when the declarative net request SQLite store has a Swift API.
+    void updateDeclarativeNetRequestRulesInStorage(WebExtensionDeclarativeNetRequestStorageType, const String& apiName, JSON::Array& rulesToAdd, Vector<double> ruleIDsToRemove, DeclarativeNetRequestResultReply);
+    void declarativeNetRequestGetRulesFromStorage(WebExtensionDeclarativeNetRequestStorageType, const String& apiName, const Vector<double>& ruleIDs, DeclarativeNetRequestRulesReply);
+    // FIXME: (rdar://191435358) Swift imports a HashSet member as unsafe, so these read and build the rule ID sets.
+    bool declarativeNetRequestHasRule(WebExtensionDeclarativeNetRequestStorageType storageType, double ruleID) const { return (storageType == WebExtensionDeclarativeNetRequestStorageType::Dynamic ? m_dynamicRulesIDs : m_sessionRulesIDs).contains(ruleID); }
+    size_t declarativeNetRequestRuleCount(WebExtensionDeclarativeNetRequestStorageType storageType) const { return (storageType == WebExtensionDeclarativeNetRequestStorageType::Dynamic ? m_dynamicRulesIDs : m_sessionRulesIDs).size(); }
+    Vector<double> declarativeNetRequestStoredRuleIDs(WebExtensionDeclarativeNetRequestStorageType, const Vector<double>& ruleIDs) const;
+    // FIXME: Move this to Swift when WebExtensionConstants.h is in the WebKit_Internal module.
+    static size_t declarativeNetRequestMaximumNumberOfDynamicAndSessionRules();
 
     DeclarativeNetRequestMatchedRuleVector matchedRules() { return m_matchedRules; }
 
@@ -986,18 +1008,42 @@ private:
 
     // DeclarativeNetRequest APIs
     bool isDeclarativeNetRequestMessageAllowed(IPC::Decoder&);
-    void declarativeNetRequestGetEnabledRulesets(CompletionHandler<void(Vector<String>&&)>&&);
-    void declarativeNetRequestUpdateEnabledRulesets(const Vector<String>& rulesetIdentifiersToEnable, const Vector<String>& rulesetIdentifiersToDisable, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&&);
-    void declarativeNetRequestDisplayActionCountAsBadgeText(bool displayActionCountAsBadgeText, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&&);
-    void declarativeNetRequestIncrementActionCount(WebExtensionTabIdentifier, double increment, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&&);
+    // FIXME: (rdar://192229333) Implement these messages in Swift when an @cxx @implementation can take a move-only C++ value or an rvalue reference, such as a CompletionHandler&&; each forwards to its Reply function.
+    void declarativeNetRequestGetEnabledRulesets(DeclarativeNetRequestRulesetIdentifiersCompletionHandler&& completionHandler) { declarativeNetRequestReplyWithEnabledRulesets(WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyWithEnabledRulesets(DeclarativeNetRequestRulesetIdentifiersReply);
+    // FIXME: (rdar://191435358) Swift imports a HashSet member as unsafe, so this reads the enabled rulesets.
+    Vector<String> declarativeNetRequestEnabledStaticRulesetIdentifiers() const { return copyToVector(m_enabledStaticRulesetIDs); }
+    void declarativeNetRequestUpdateEnabledRulesets(const Vector<String>& rulesetIdentifiersToEnable, const Vector<String>& rulesetIdentifiersToDisable, DeclarativeNetRequestResultCompletionHandler&& completionHandler) { declarativeNetRequestReplyToUpdateEnabledRulesets(rulesetIdentifiersToEnable, rulesetIdentifiersToDisable, WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyToUpdateEnabledRulesets(Vector<String> rulesetIdentifiersToEnable, Vector<String> rulesetIdentifiersToDisable, DeclarativeNetRequestResultReply);
+    // FIXME: Move this to Swift when Swift can make a CompletionHandler without an @unsafe conformance and an @cxx @implementation can take an Objective-C parameter.
+    void declarativeNetRequestApplyEnabledRulesets(const Vector<String>& rulesetIdentifiersToEnable, const Vector<String>& rulesetIdentifiersToDisable, DeclarativeNetRequestResultReply);
+    void declarativeNetRequestDisplayActionCountAsBadgeText(bool displayActionCountAsBadgeText, DeclarativeNetRequestResultCompletionHandler&& completionHandler) { declarativeNetRequestReplyToDisplayActionCountAsBadgeText(displayActionCountAsBadgeText, WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyToDisplayActionCountAsBadgeText(bool displayActionCountAsBadgeText, DeclarativeNetRequestResultReply);
+    // FIXME: (rdar://191435358) Swift imports a WeakHashMap member as unsafe, so this walks the tabs' actions.
+    void declarativeNetRequestClearBlockedResourceCounts();
+    void declarativeNetRequestIncrementActionCount(WebExtensionTabIdentifier tabIdentifier, double increment, DeclarativeNetRequestResultCompletionHandler&& completionHandler) { declarativeNetRequestReplyToIncrementActionCount(tabIdentifier, increment, WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyToIncrementActionCount(WebExtensionTabIdentifier, double increment, DeclarativeNetRequestResultReply);
+    // FIXME: Move this to Swift when WebExtensionTab is imported as a shared reference.
+    bool declarativeNetRequestIncrementActionCountIfTabExists(WebExtensionTabIdentifier, double increment);
+    // FIXME: (rdar://155050719) Build these results in Swift when Swift can construct a C++ sum type such as a std::expected from a std::unexpected.
+    static DeclarativeNetRequestResult declarativeNetRequestFailure(const String& apiName, const String& message) { return toWebExtensionError(apiName, nullString(), message); }
+    static DeclarativeNetRequestResult declarativeNetRequestFailure(const WebExtensionError& error) { return makeUnexpected(error); }
+    // FIXME: Move these to Swift when WebExtensionConstants.h is in the WebKit_Internal module.
+    static DeclarativeNetRequestResult declarativeNetRequestTooManyEnabledRulesetsFailure();
+    static size_t declarativeNetRequestMaximumNumberOfEnabledRulesets();
+    WebExtensionError declarativeNetRequestInvalidRulesetIdentifierError(const Vector<String>& rulesetIdentifiers) { return declarativeNetRequestValidateRulesetIdentifiers(rulesetIdentifiers).error_or(nullString()); }
     DeclarativeNetRequestValidatedRulesets declarativeNetRequestValidateRulesetIdentifiers(const Vector<String>&);
     size_t declarativeNetRequestEnabledRulesetCount() { return m_enabledStaticRulesetIDs.size(); }
     void declarativeNetRequestToggleRulesets(const Vector<String>& rulesetIdentifiers, bool newValue, NSMutableDictionary *rulesetIdentifiersToEnabledState);
     void declarativeNetRequestGetMatchedRules(std::optional<WebExtensionTabIdentifier>, std::optional<WallTime> minTimeStamp, CompletionHandler<void(std::expected<Vector<WebExtensionMatchedRuleParameters>, WebExtensionError>&&)>&&);
-    void declarativeNetRequestGetDynamicRules(Vector<double>&& filter, CompletionHandler<void(std::expected<String, WebExtensionError>&&)>&&);
-    void declarativeNetRequestUpdateDynamicRules(String&& rulesToAddJSON, Vector<double>&& ruleIDsToDelete, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&&);
-    void declarativeNetRequestGetSessionRules(Vector<double>&& filter, CompletionHandler<void(std::expected<String, WebExtensionError>&&)>&&);
-    void declarativeNetRequestUpdateSessionRules(String&& rulesToAddJSON, Vector<double>&& ruleIDsToDelete, CompletionHandler<void(std::expected<void, WebExtensionError>&&)>&&);
+    void declarativeNetRequestGetDynamicRules(DeclarativeNetRequestRuleIDs&& filter, DeclarativeNetRequestRulesCompletionHandler&& completionHandler) { declarativeNetRequestReplyWithDynamicRules(WTF::move(filter), WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyWithDynamicRules(DeclarativeNetRequestRuleIDs filter, DeclarativeNetRequestRulesReply);
+    void declarativeNetRequestUpdateDynamicRules(String&& rulesToAddJSON, DeclarativeNetRequestRuleIDs&& ruleIDsToDelete, DeclarativeNetRequestResultCompletionHandler&& completionHandler) { declarativeNetRequestReplyToUpdateDynamicRules(WTF::move(rulesToAddJSON), WTF::move(ruleIDsToDelete), WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyToUpdateDynamicRules(String rulesToAddJSON, DeclarativeNetRequestRuleIDs ruleIDsToDelete, DeclarativeNetRequestResultReply);
+    void declarativeNetRequestGetSessionRules(DeclarativeNetRequestRuleIDs&& filter, DeclarativeNetRequestRulesCompletionHandler&& completionHandler) { declarativeNetRequestReplyWithSessionRules(WTF::move(filter), WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyWithSessionRules(DeclarativeNetRequestRuleIDs filter, DeclarativeNetRequestRulesReply);
+    void declarativeNetRequestUpdateSessionRules(String&& rulesToAddJSON, DeclarativeNetRequestRuleIDs&& ruleIDsToDelete, DeclarativeNetRequestResultCompletionHandler&& completionHandler) { declarativeNetRequestReplyToUpdateSessionRules(WTF::move(rulesToAddJSON), WTF::move(ruleIDsToDelete), WTF::move(completionHandler)); }
+    void declarativeNetRequestReplyToUpdateSessionRules(String rulesToAddJSON, DeclarativeNetRequestRuleIDs ruleIDsToDelete, DeclarativeNetRequestResultReply);
 
 #if ENABLE(INSPECTOR_EXTENSIONS)
     // DevTools APIs
@@ -1355,7 +1401,7 @@ private:
     NODELETE bool hasTestEventListeners(WebExtensionEventListenerType);
     void sendQueuedTestMessagesIfNeeded(WebExtensionEventListenerType);
     void addTestMessageToQueue(const String& message, const String& argument, WebExtensionEventListenerType);
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refWebExtensionContext, derefWebExtensionContext);
 
 template<typename T>
 void WebExtensionContext::sendToProcesses(const WebProcessProxySet& processes, const T& message) const
@@ -1386,5 +1432,17 @@ void WebExtensionContext::sendToContentScriptProcessesForEvent(WebExtensionEvent
 }
 
 } // namespace WebKit
+
+#if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
+inline void refWebExtensionContext(WebKit::WebExtensionContext* WTF_NONNULL object)
+{
+    object->ref();
+}
+
+inline void derefWebExtensionContext(WebKit::WebExtensionContext* WTF_NONNULL object)
+{
+    object->deref();
+}
+#endif
 
 #endif // ENABLE(WK_WEB_EXTENSIONS)

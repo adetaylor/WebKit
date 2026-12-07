@@ -26,81 +26,66 @@
 #import "config.h"
 #import "WKContentRuleListInternal.h"
 
-#import "WKError.h"
 #import "WebCompiledContentRuleList.h"
-#import <WebCore/ContentExtensionParser.h>
 #import <WebCore/WebCoreObjCExtras.h>
+#import <objc/runtime.h>
 
-#if ENABLE(CONTENT_EXTENSIONS)
+// FIXME: Move the API object's storage, `+allocWithZone:`, `dealloc` and `_apiObject` to WKContentRuleList.swift when Swift can
+// declare an Objective-C object's extra bytes; API::Object::newObject builds the API object in the wrapper's allocation.
+
+static API::ContentRuleList& contentRuleListInStorage(WKContentRuleList *list)
+{
+    static_assert(alignof(API::ContentRuleList) <= alignof(void*));
+    return *static_cast<API::ContentRuleList*>(object_getIndexedIvars(list));
+}
 
 namespace WebKit {
 
+Ref<API::ContentRuleList> protectedContentRuleList(WKContentRuleList *list)
+{
+    return contentRuleListInStorage(list);
+}
+
+NSString *contentRuleListName(WKContentRuleList *list)
+{
+    return contentRuleListInStorage(list).name().createNSString().autorelease();
+}
+
+#if ENABLE(CONTENT_EXTENSIONS)
 RefPtr<WebCompiledContentRuleList> createCompiledContentRuleList(WKContentRuleList *list)
 {
     if (!list)
         return nullptr;
 
-    auto data = list->_contentRuleList->compiledRuleList().data();
+    auto data = contentRuleListInStorage(list).compiledRuleList().data();
     return WebCompiledContentRuleList::create(WTF::move(data));
 }
+#endif // ENABLE(CONTENT_EXTENSIONS)
 
 } // namespace WebKit
 
-#endif // ENABLE(CONTENT_EXTENSIONS)
+@implementation WKContentRuleList (WKObject)
 
-@implementation WKContentRuleList
++ (instancetype)allocWithZone:(NSZone *)zone
+{
+    // This is an alloc function: API::Object::newObject builds the API object in the extra bytes, and the result
+    // is adopted once it has been.
+    SUPPRESS_RETAINPTR_CTOR_ADOPT return class_createInstance(self, sizeof(API::ContentRuleList));
+}
 
 - (void)dealloc
 {
     if (WebCoreObjCScheduleDeallocateOnMainRunLoop(WKContentRuleList.class, self))
         return;
 
-    Ref { *_contentRuleList }->~ContentRuleList();
+    Ref { contentRuleListInStorage(self) }->~ContentRuleList();
 
     [super dealloc];
 }
 
-#pragma mark WKObject protocol implementation
-
 - (API::Object&)_apiObject
 {
-    return *_contentRuleList;
-}
-
-- (NSString *)identifier
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return _contentRuleList->name().createNSString().autorelease();
-#else
-    return nil;
-#endif
-}
-
-@end
-
-@implementation WKContentRuleList (WKPrivate)
-
-+ (BOOL)_supportsRegularExpression:(NSString *)regex
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    return API::ContentRuleList::supportsRegularExpression(regex);
-#else
-    return NO;
-#endif
-}
-
-+ (NSError *)_parseRuleList:(NSString *)ruleList
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    std::error_code error = API::ContentRuleList::parseRuleList(ruleList, WebCore::ContentExtensions::CSSSelectorsAllowed::Yes);
-    if (!error)
-        return nil;
-
-    RetainPtr userInfo = @{ NSHelpAnchorErrorKey: adoptNS([[NSString alloc] initWithFormat:@"Rule list parsing failed: %s", error.message().c_str()]).get() };
-    return [NSError errorWithDomain:WKErrorDomain code:WKErrorContentRuleListStoreCompileFailed userInfo:userInfo.get()];
-#else
-    return nil;
-#endif
+    return contentRuleListInStorage(self);
 }
 
 @end

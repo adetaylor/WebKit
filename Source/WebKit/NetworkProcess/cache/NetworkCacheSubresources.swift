@@ -24,6 +24,8 @@
 import WebKit_Internal.NetworkCacheCxx
 import wtf
 
+// The @used declarations are the ones C++ calls: -O -wmo drops an internal declaration that only C++ uses (rdar://179098545).
+
 // The subresources a main resource loaded, kept beside it in the cache for the speculative load manager
 // (NetworkCacheSpeculativeLoadManager.swift). Main thread only.
 
@@ -251,6 +253,7 @@ final class NetworkCacheSubresourcesEntry {
     }
 
     /// The entry as a storage record.
+    @used
     func encodeAsStorageRecord() -> WebKit.NetworkCache.Storage.Record {
         var encoder = WTF.Persistence.Encoder()
         WebKit.NetworkCache.networkCacheEncode(&encoder, UInt64(subresources.count))
@@ -265,6 +268,7 @@ final class NetworkCacheSubresourcesEntry {
     /// An entry from its record; nil at the first field that fails and at a bad checksum.
     ///
     /// The header span is read only by the decoders called here.
+    @used
     static func decodeStorageRecord(_ record: WebKit.NetworkCache.Storage.Record) -> NetworkCacheSubresourcesEntry? {
         assert(record.key.typeCopy() == WTF.String(Self.typeName))
         let headerBytes: Span<UInt8> = record.header.span()
@@ -289,11 +293,13 @@ final class NetworkCacheSubresourcesEntry {
     }
 
     /// The entry with the given loads as a later load of its frame.
+    @used
     func updatingSubresourceLoadsForTesting(_ loads: borrowing NetworkCacheSubresourceLoadList) -> NetworkCacheSubresourcesEntry {
         updatingSubresourceLoads(loads.loads)
     }
 
     /// The entry's description for the test: the count, then each info's lines.
+    @used
     func describeForTesting() -> WTF.String {
         var builder = WTF.StringBuilder()
         builder.append(WTF.String("count="))
@@ -308,6 +314,7 @@ final class NetworkCacheSubresourcesEntry {
     /// Decodes an info from `input` and encodes it again, for the coder test.
     ///
     /// The input span is read only by the decoder called here.
+    @used
     static func infoCoderRoundTrip(_ input: borrowing WebKit.NetworkCache.Data) -> NetworkCacheSubresourceInfoRoundTrip {
         let inputBytes: Span<UInt8> = input.span()
         var decoder = WTF.Persistence.makeDecoder(inputBytes)
@@ -321,6 +328,7 @@ final class NetworkCacheSubresourcesEntry {
     }
 
     /// A first entry for the given loads.
+    @used
     static func makeForTesting(
         _ key: consuming WebKit.NetworkCache.Key,
         _ loads: borrowing NetworkCacheSubresourceLoadList

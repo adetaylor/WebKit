@@ -27,7 +27,7 @@
 
 #if ENABLE(CONTENT_EXTENSIONS)
 
-#include "DFAHelpers.h"
+#include <WebCore/ContentExtensionsTesting.h>
 #include <wtf/MainThread.h>
 
 namespace TestWebKitAPI {
@@ -42,82 +42,72 @@ public:
 
 TEST_F(DFAMinimizerTest, BasicSearch)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ ".*foo"_s, ".*bar"_s, ".*bang"_s });
-    EXPECT_EQ(static_cast<size_t>(8), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(7), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ ".*foo"_s, ".*bar"_s, ".*bang"_s });
+    EXPECT_EQ(8ull, counts.beforeMinimization);
+    EXPECT_EQ(7ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, MergeSuffixes)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ ".*aaa"_s, ".*aab"_s, ".*aba"_s, ".*abb"_s, ".*baa"_s, ".*bab"_s, ".*bba"_s, ".*bbb"_s });
-    EXPECT_EQ(static_cast<size_t>(12), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(4), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ ".*aaa"_s, ".*aab"_s, ".*aba"_s, ".*abb"_s, ".*baa"_s, ".*bab"_s, ".*bba"_s, ".*bbb"_s });
+    EXPECT_EQ(12ull, counts.beforeMinimization);
+    EXPECT_EQ(4ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, MergeInfixes)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ ".*aaakit"_s, ".*aabkit"_s, ".*abakit"_s, ".*abbkit"_s, ".*baakit"_s, ".*babkit"_s, ".*bbakit"_s, ".*bbbkit"_s });
-    EXPECT_EQ(static_cast<size_t>(15), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(7), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ ".*aaakit"_s, ".*aabkit"_s, ".*abakit"_s, ".*abbkit"_s, ".*baakit"_s, ".*babkit"_s, ".*bbakit"_s, ".*bbbkit"_s });
+    EXPECT_EQ(15ull, counts.beforeMinimization);
+    EXPECT_EQ(7ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, FallbackTransitionsWithDifferentiatorDoNotMerge1)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ "^a.a"_s, "^b.a"_s, "^bac"_s, "^bbc"_s, "^BCC"_s });
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ "^a.a"_s, "^b.a"_s, "^bac"_s, "^bbc"_s, "^BCC"_s });
+    EXPECT_EQ(6ull, counts.beforeMinimization);
+    EXPECT_EQ(6ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, FallbackTransitionsWithDifferentiatorDoNotMerge2)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ "^bbc"_s, "^BCC"_s, "^a.a"_s, "^b.a"_s });
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ "^bbc"_s, "^BCC"_s, "^a.a"_s, "^b.a"_s });
+    EXPECT_EQ(6ull, counts.beforeMinimization);
+    EXPECT_EQ(6ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, FallbackTransitionsWithDifferentiatorDoNotMerge3)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ "^a.c"_s, "^b.c"_s, "^baa"_s, "^bba"_s, "^BCA"_s });
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ "^a.c"_s, "^b.c"_s, "^baa"_s, "^bba"_s, "^BCA"_s });
+    EXPECT_EQ(6ull, counts.beforeMinimization);
+    EXPECT_EQ(6ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, FallbackTransitionsWithDifferentiatorDoNotMerge4)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ "^baa"_s, "^bba"_s, "^BCA"_s, "^a.c"_s, "^b.c"_s });
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(6), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ "^baa"_s, "^bba"_s, "^BCA"_s, "^a.c"_s, "^b.c"_s });
+    EXPECT_EQ(6ull, counts.beforeMinimization);
+    EXPECT_EQ(6ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, FallbackTransitionsToOtherNodeInSameGroupDoesNotDifferentiateGroup)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ "^aac"_s, "^a.c"_s, "^b.c"_s });
-    EXPECT_EQ(static_cast<size_t>(5), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(4), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ "^aac"_s, "^a.c"_s, "^b.c"_s });
+    EXPECT_EQ(5ull, counts.beforeMinimization);
+    EXPECT_EQ(4ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, SimpleFallBackTransitionDifferentiator1)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ "^a.bc.de"_s, "^a.bd.ef"_s });
-    EXPECT_EQ(static_cast<size_t>(11), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(11), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ "^a.bc.de"_s, "^a.bd.ef"_s });
+    EXPECT_EQ(11ull, counts.beforeMinimization);
+    EXPECT_EQ(11ull, counts.afterMinimization);
 }
 
 TEST_F(DFAMinimizerTest, SimpleFallBackTransitionDifferentiator2)
 {
-    ContentExtensions::DFA dfa = buildDFAFromPatterns({ "^cb."_s, "^db.b"_s });
-    EXPECT_EQ(static_cast<size_t>(7), countLiveNodes(dfa));
-    dfa.minimize();
-    EXPECT_EQ(static_cast<size_t>(7), countLiveNodes(dfa));
+    auto counts = WebCore::ContentExtensions::dfaLiveNodeCountsForTesting({ "^cb."_s, "^db.b"_s });
+    EXPECT_EQ(7ull, counts.beforeMinimization);
+    EXPECT_EQ(7ull, counts.afterMinimization);
 }
 
 } // namespace TestWebKitAPI

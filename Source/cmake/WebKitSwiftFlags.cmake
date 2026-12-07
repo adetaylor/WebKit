@@ -183,6 +183,7 @@ set(WEBKIT_SWIFT_MEMORY_SAFETY_FLAGS
 )
 
 set(WEBKIT_SWIFT_MEMORY_SAFETY_ERROR_FLAGS
+    "-Werror ActorIsolatedCall"
     "-Werror ForeignReferenceType"
     "-Werror RegionIsolation"
     "-Werror SendableClosureCaptures"
