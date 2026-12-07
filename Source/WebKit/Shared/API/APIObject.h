@@ -257,8 +257,8 @@ public:
     id wrapper() const { return (__bridge id)m_wrapper; }
 #endif
 
-    void ref() const;
-    void deref() const;
+    SWIFT_UNSAFE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 #endif // DELEGATE_REF_COUNTING_TO_COCOA
 
     static void* wrap(API::Object*);
@@ -327,12 +327,12 @@ using RefPtrAPIObject = RefPtr<Object>;
 } // namespace API
 
 #if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
-inline void refObject(API::Object* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void refObject(API::Object* WTF_NONNULL obj)
 {
     obj->ref();
 }
 
-inline void derefObject(API::Object* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void derefObject(API::Object* WTF_NONNULL obj)
 {
     obj->deref();
 }

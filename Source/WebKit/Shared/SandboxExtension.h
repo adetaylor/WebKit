@@ -97,7 +97,7 @@ public:
     ~SandboxExtensionHandle();
 
 #if ENABLE(SANDBOX_EXTENSIONS)
-    std::unique_ptr<SandboxExtensionImpl> takeImpl() { return std::exchange(m_sandboxExtension, nullptr); }
+    SWIFT_UNSAFE std::unique_ptr<SandboxExtensionImpl> takeImpl() { return std::exchange(m_sandboxExtension, nullptr); }
 #endif
 
 private:

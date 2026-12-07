@@ -52,7 +52,7 @@ class RemoteCDM;
 class RemoteCDMInstanceSession;
 class WebProcess;
 
-class RemoteCDMFactory final
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT RemoteCDMFactory final
     : public WebCore::CDMFactory
     , public WebProcessSupplement {
     WTF_MAKE_TZONE_ALLOCATED(RemoteCDMFactory);
@@ -60,8 +60,8 @@ public:
     explicit RemoteCDMFactory(WebProcess&);
     virtual ~RemoteCDMFactory();
 
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     static ASCIILiteral supplementName();
 
