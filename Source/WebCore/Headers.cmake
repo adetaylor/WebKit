@@ -3068,6 +3068,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/network/DNSResolveQueue.h
     platform/network/DataURLDecoder.h
     platform/network/FormData.h
+    platform/network/FormDataBuilder.h
     platform/network/HTTPCookieAcceptPolicy.h
     platform/network/HTTPHeaderMap.h
     platform/network/HTTPHeaderParsersTypes.h
