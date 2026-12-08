@@ -173,10 +173,10 @@ public:
     // In some cases, a node marked for deletion may get ref'd. We need to make sure we no
     // longer mark the node for deletion or it may get deleted while someone is holding a
     // Ref / RefPtr to it.
-    SWIFT_UNSAFE void unmarkForDeletion(AudioNode&);
+    void unmarkForDeletion(AudioNode&);
 
     SWIFT_UNSAFE void addTailProcessingNode(AudioNode&);
-    SWIFT_UNSAFE void removeTailProcessingNode(AudioNode&);
+    void removeTailProcessingNode(AudioNode&);
 
     // AudioContext can pull node(s) at the end of each render quantum even when they are not connected to any downstream nodes.
     // These two methods are called by the nodes who want to add/remove themselves into/from the automatic pull lists.

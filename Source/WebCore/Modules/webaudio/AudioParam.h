@@ -71,9 +71,9 @@ public:
         }
     }
 #endif
-    // A plain C++ accessor Swift reads, and a member Swift implements with @cxx that returns the bus (a foreign reference).
+    // A plain C++ accessor Swift reads, and one that returns the bus retained.
     AudioBus& rawSummingBus() const { return m_summingBus.get(); }
-    AudioBus& summingBusForSwift() const SWIFT_RETURNS_RETAINED;
+    AudioBus& summingBusForSwift() const SWIFT_RETURNS_RETAINED { return m_summingBus.copyRef().leakRef(); }
     static constexpr double SmoothingConstant = 0.05;
     static constexpr double SnapThreshold = 0.001;
 

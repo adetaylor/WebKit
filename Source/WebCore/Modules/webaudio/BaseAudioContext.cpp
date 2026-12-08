@@ -717,6 +717,9 @@ void BaseAudioContext::removeTailProcessingNode(AudioNode& node)
     RELEASE_ASSERT(isGraphOwner());
     ASSERT(node.isTailProcessing());
 
+    // The vector may hold the node's last reference.
+    Ref protectedNode { node };
+
     if (m_tailProcessingNodes.removeFirst(node))
         return;
 

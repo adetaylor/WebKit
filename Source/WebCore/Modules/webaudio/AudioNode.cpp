@@ -244,6 +244,11 @@ void AudioNode::willConnectTo(AudioNode& destination)
         audioContext->defaultDestinationWillBecomeConnected();
 }
 
+void AudioNode::addToTailProcessingNodes()
+{
+    protect(context())->addTailProcessingNode(*this);
+}
+
 void AudioNode::setOutputChannelCountUnderGraphLock(unsigned numberOfChannels)
 {
     RELEASE_ASSERT(isMainThread());

@@ -43,7 +43,7 @@ class AudioNodeOutput;
 // In the case of multiple connections, the input will act as a unity-gain summing junction, mixing all the outputs.
 // The number of channels of the input's bus is the maximum of the number of channels of all its connections.
 
-class AudioNodeInput final : public AudioSummingJunction, public ThreadSafeRefCounted<AudioNodeInput> {
+class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") AudioNodeInput final : public AudioSummingJunction, public ThreadSafeRefCounted<AudioNodeInput> {
     WTF_MAKE_NONCOPYABLE(AudioNodeInput);
     WTF_MAKE_TZONE_ALLOCATED(AudioNodeInput);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioNodeInput);
@@ -131,6 +131,35 @@ inline AudioBus& AudioNodeInput::internalSummingBus()
     ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
 
     return m_internalSummingBus;
+}
+
+inline AudioNode& AudioNodeInput::renderingOutputNode(unsigned i)
+{
+    ASSERT(context());
+    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
+
+    return *renderingOutput(i)->node();
+}
+
+inline AudioBus& AudioNodeInput::renderingOutputBus(unsigned i)
+{
+    ASSERT(context());
+    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
+
+    return renderingOutput(i)->bus();
+}
+
+inline void AudioNodeInput::setRenderingOutputInPlaceBus(unsigned i, AudioBus* inPlaceBus)
+{
+    ASSERT(context());
+    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
+
+    CheckedPtr output = renderingOutput(i);
+    ASSERT(output->renderingFanOutCount() > 0 || output->renderingParamFanOutCount() > 0);
+
+    bool isInPlace = inPlaceBus && inPlaceBus->numberOfChannels() == output->numberOfChannels() && (output->renderingFanOutCount() + output->renderingParamFanOutCount()) == 1;
+
+    output->m_inPlaceBus = isInPlace ? inPlaceBus : nullptr;
 }
 
 } // namespace WebCore

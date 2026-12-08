@@ -39,7 +39,7 @@ class WeakPtrImplWithEventTargetData;
 
 // An AudioSummingJunction represents a point where zero, one, or more AudioNodeOutputs connect.
 
-class AudioSummingJunction : public CanMakeThreadSafeCheckedPtr<AudioSummingJunction> {
+class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") AudioSummingJunction : public CanMakeThreadSafeCheckedPtr<AudioSummingJunction> {
     WTF_MAKE_TZONE_ALLOCATED(AudioSummingJunction);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioSummingJunction);
 public:
