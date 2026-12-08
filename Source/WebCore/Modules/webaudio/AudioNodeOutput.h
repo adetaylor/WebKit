@@ -27,6 +27,7 @@
 #include "AudioBus.h"
 #include "AudioNode.h"
 #include "AudioParam.h"
+#include "BaseAudioContext.h"
 #include <wtf/CheckedRef.h>
 #include <wtf/HashSet.h>
 #include <wtf/RefPtr.h>
@@ -47,7 +48,7 @@ class AudioNodeOutput final : public CanMakeThreadSafeCheckedPtr<AudioNodeOutput
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioNodeOutput);
 public:
     // It's OK to pass 0 for numberOfChannels in which case setNumberOfChannels() must be called later on.
-    AudioNodeOutput(AudioNode*, unsigned numberOfChannels);
+    SWIFT_UNAVAILABLE_IN_SWIFT AudioNodeOutput(AudioNode*, unsigned numberOfChannels);
 
     // Can be called from any thread.
     AudioNode* node() const { return m_node.get(); }
@@ -58,44 +59,46 @@ public:
     // Causes our AudioNode to process if it hasn't already for this render quantum.
     // It returns the bus containing the processed audio for this output, returning inPlaceBus if in-place processing was possible.
     // Called from context's audio thread.
-    AudioBus& pull(AudioBus* inPlaceBus, size_t framesToProcess);
+    SWIFT_UNSAFE AudioBus& pull(AudioBus* inPlaceBus, size_t framesToProcess);
 
     // bus() will contain the rendered audio after pull() is called for each rendering time quantum.
     // Called from context's audio thread.
-    NODELETE AudioBus& bus() const LIFETIME_BOUND;
+    SWIFT_UNSAFE NODELETE AudioBus& bus() const LIFETIME_BOUND;
 
     // renderingFanOutCount() is the number of AudioNodeInputs that we're connected to during rendering.
     // Unlike fanOutCount() it will not change during the course of a render quantum.
-    unsigned renderingFanOutCount() const { return m_renderingFanOutCount; }
+    SWIFT_UNSAFE unsigned renderingFanOutCount() const { return m_renderingFanOutCount; }
 
     // renderingParamFanOutCount() is the number of AudioParams that we're connected to during rendering.
     // Unlike paramFanOutCount() it will not change during the course of a render quantum.
-    unsigned renderingParamFanOutCount() const { return m_renderingParamFanOutCount; }
+    SWIFT_UNSAFE unsigned renderingParamFanOutCount() const { return m_renderingParamFanOutCount; }
 
     // Must be called with the context's graph lock.
-    void disconnectAll();
-    void forEachInputNode(NOESCAPE const Function<void(AudioNode&)>&) const;
+    SWIFT_UNSAFE void disconnectAll();
+    // Takes no lock, and a callback can change m_inputs.
+    SWIFT_UNSAFE void forEachInputNode(NOESCAPE const Function<void(AudioNode&)>&) const;
 
-    void setNumberOfChannels(unsigned);
-    unsigned numberOfChannels() const { return m_numberOfChannels; }
-    bool isChannelCountKnown() const { return numberOfChannels() > 0; }
+    SWIFT_UNSAFE void setNumberOfChannels(unsigned);
+    // Written on the audio thread.
+    SWIFT_UNSAFE unsigned numberOfChannels() const { return m_numberOfChannels; }
+    SWIFT_UNSAFE bool isChannelCountKnown() const { return numberOfChannels() > 0; }
 
-    bool isConnected() { return fanOutCount() > 0 || paramFanOutCount() > 0; }
+    SWIFT_UNSAFE bool isConnected() { return fanOutCount() > 0 || paramFanOutCount() > 0; }
 
-    bool isConnectedTo(AudioNodeInput& input) const { return m_inputs.contains(&input); }
-    bool isConnectedTo(AudioParam& param) const { return m_params.contains(&param); }
+    SWIFT_UNSAFE bool isConnectedTo(AudioNodeInput& input) const { return m_inputs.contains(&input); }
+    SWIFT_UNSAFE bool isConnectedTo(AudioParam& param) const { return m_params.contains(&param); }
 
     // Disable/Enable happens when there are still JavaScript references to a node, but it has otherwise "finished" its work.
     // For example, when a note has finished playing.  It is kept around, because it may be played again at a later time.
     // They must be called with the context's graph lock.
-    void disable();
-    void enable();
+    SWIFT_UNSAFE void disable();
+    SWIFT_UNSAFE void enable();
 
-    bool isEnabled() const { return m_isEnabled; }
+    SWIFT_UNSAFE bool isEnabled() const { return m_isEnabled; }
 
     // updateRenderingState() is called in the audio thread at the start or end of the render quantum to handle any recent changes to the graph state.
     // It must be called with the context's graph lock.
-    void updateRenderingState();
+    SWIFT_UNSAFE void updateRenderingState();
     
 private:
     WeakPtr<AudioNode, WeakPtrImplWithEventTargetData> m_node;
@@ -156,6 +159,17 @@ private:
     unsigned m_renderingParamFanOutCount { 0 };
 
     HashSet<Ref<AudioParam>> m_params;
-};
+} SWIFT_SHARED_REFERENCE(retainAudioNodeOutputChecked, releaseAudioNodeOutputChecked) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+
+inline AudioBus& AudioNodeOutput::bus() const
+{
+    ASSERT_WITH_SECURITY_IMPLICATION(const_cast<AudioNodeOutput*>(this)->context().isAudioThread());
+    return m_inPlaceBus ? *m_inPlaceBus : m_internalBus.get();
+}
 
 } // namespace WebCore
+
+// Retained and released by the checked-pointer count, as AudioNode is (AudioNode.h). Global: the importer does not
+// find them inside namespace WebCore.
+SWIFT_UNSAFE inline void retainAudioNodeOutputChecked(WebCore::AudioNodeOutput* output) { output->incrementCheckedPtrCount(); }
+SWIFT_UNSAFE inline void releaseAudioNodeOutputChecked(WebCore::AudioNodeOutput* output) { output->decrementCheckedPtrCount(); }

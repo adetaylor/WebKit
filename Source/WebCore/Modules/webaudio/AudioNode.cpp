@@ -169,13 +169,6 @@ void AudioNode::addOutput(unsigned numberOfChannels)
     m_outputs.append(makeUnique<AudioNodeOutput>(this, numberOfChannels));
 }
 
-AudioNodeInput* AudioNode::input(unsigned i)
-{
-    if (i < m_inputs.size())
-        return m_inputs[i].ptr();
-    return nullptr;
-}
-
 AudioNodeOutput* AudioNode::output(unsigned i)
 {
     if (i < m_outputs.size())
@@ -806,24 +799,6 @@ ExceptionOr<void> AudioNode::handleAudioNodeOptions(const AudioNodeOptions& opti
         return result.releaseException();
 
     return { };
-}
-
-BaseAudioContext& AudioNode::context()
-{
-    return WTF::switchOn(m_context, [](Ref<BaseAudioContext>& context) -> BaseAudioContext& {
-        return context.get();
-    }, [](WeakPtr<BaseAudioContext, WeakPtrImplWithEventTargetData>& context) -> BaseAudioContext& {
-        return *context;
-    });
-}
-
-const BaseAudioContext& AudioNode::context() const
-{
-    return WTF::switchOn(m_context, [](const Ref<BaseAudioContext>& context) -> const BaseAudioContext& {
-        return context.get();
-    }, [](const WeakPtr<BaseAudioContext, WeakPtrImplWithEventTargetData>& context) -> const BaseAudioContext& {
-        return *context;
-    });
 }
 
 OptionSet<NoiseInjectionPolicy> AudioNode::noiseInjectionPolicies() const

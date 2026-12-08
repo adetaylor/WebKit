@@ -84,8 +84,8 @@ public:
     ~AudioParam();
 
     // AudioSummingJunction
-    bool canUpdateState() override { return true; }
-    void didUpdate() override { }
+    SWIFT_UNSAFE bool canUpdateState() override { return true; }
+    SWIFT_UNSAFE void didUpdate() override { }
 
     // Intrinsic value.
     float value();
@@ -135,8 +135,9 @@ public:
     void calculateSampleAccurateValues(std::span<float> values);
 
     // Connect an audio-rate signal to control this parameter.
-    void connect(AudioNodeOutput*);
-    void disconnect(AudioNodeOutput*);
+    // Checks only this context's lock, not the output's node's: SWIFT_UNSAFE; Swift connects through AudioNode::connectOutput.
+    SWIFT_UNSAFE void connect(AudioNodeOutput*);
+    SWIFT_UNSAFE void disconnect(AudioNodeOutput*);
 
 protected:
     AudioParam(BaseAudioContext&, const String&, float defaultValue, float minValue, float maxValue, AutomationRate, AutomationRateMode);
@@ -171,7 +172,7 @@ private:
     const Ref<const Logger> m_logger;
     const uint64_t m_logIdentifier;
 #endif
-};
+} SWIFT_SHARED_REFERENCE(.swiftRef, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so its signatures name this alias.
 using AudioParamExceptionOr = ExceptionOr<AudioParam&>;

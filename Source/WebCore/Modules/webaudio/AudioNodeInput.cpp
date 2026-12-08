@@ -182,27 +182,6 @@ unsigned AudioNodeInput::numberOfChannels() const
     return maxChannels;
 }
 
-AudioBus& AudioNodeInput::bus() LIFETIME_BOUND
-{
-    ASSERT(context());
-    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
-
-    // Handle single connection specially to allow for in-place processing.
-    if (numberOfRenderingConnections() == 1 && node()->channelCountMode() == ChannelCountMode::Max)
-        SUPPRESS_UNCHECKED_ARG return renderingOutput(0)->bus();
-
-    // Multiple connections case or complex ChannelCountMode (or no connections).
-    return m_internalSummingBus;
-}
-
-AudioBus& AudioNodeInput::internalSummingBus()
-{
-    ASSERT(context());
-    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
-
-    return m_internalSummingBus;
-}
-
 void AudioNodeInput::sumAllConnections(AudioBus& summingBus, size_t framesToProcess)
 {
     ASSERT(context());

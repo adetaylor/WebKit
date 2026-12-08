@@ -615,6 +615,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/webaudio/AudioNode.h
     Modules/webaudio/AudioNodeInput.h
     Modules/webaudio/AudioNodeOptions.h
+    Modules/webaudio/AudioNodeOutput.h
     Modules/webaudio/AudioParam.h
     Modules/webaudio/AudioParamTimeline.h
     Modules/webaudio/AudioScheduledSourceNode.h
