@@ -25,4 +25,9 @@ module WebKit_Platform_IPC [system] {
         header "../../Platform/IPC/StreamServerConnection.h"
         export *
     }
+
+    module XPCUtilities {
+        header "../../Platform/cocoa/XPCUtilities.h"
+        export *
+    }
 }
