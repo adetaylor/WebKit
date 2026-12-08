@@ -25,7 +25,9 @@
 internal import WebCore_Private.Core.ResourceMonitorPersistence
 internal import WebCore_Private.Core.SQLiteDatabase
 internal import WebCore_Private.Core.SQLiteStatement
+#if canImport(os)
 internal import os
+#endif
 
 extension WebCore.ResourceMonitorPersistence {
     /// Opens or creates the database in `directoryPath`, in memory if it is empty, with its table and indexes, and

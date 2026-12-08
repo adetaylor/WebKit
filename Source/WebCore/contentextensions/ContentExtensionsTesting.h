@@ -45,7 +45,7 @@ WEBCORE_EXPORT DFALiveNodeCountsForTesting dfaLiveNodeCountsForTesting(StringVec
 
 // Makes one DFA of each set of patterns as dfaLiveNodeCountsForTesting does, unminimized, combines them as compiling a
 // rule list combines small DFAs, and returns each combined DFA's live node count, in order.
-WEBCORE_EXPORT Vector<uint64_t> combinedDFALiveNodeCountsForTesting(PatternSetVectorForTesting, uint64_t minimumSize);
+WEBCORE_EXPORT Vector<SwiftUInt64> combinedDFALiveNodeCountsForTesting(PatternSetVectorForTesting, uint64_t minimumSize);
 
 // Parses the patterns, converts each NFA of at most maxNFASize nodes they make to a DFA and compiles each DFA to
 // bytecode, in order, concatenated.

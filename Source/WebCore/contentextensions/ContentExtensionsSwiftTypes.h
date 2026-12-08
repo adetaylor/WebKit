@@ -48,7 +48,12 @@ namespace WebCore::ContentExtensions {
 
 using DFABytecodeSpan = std::span<const DFABytecode>;
 using DFABytecodeVector = Vector<DFABytecode>;
-using ActionLocations = Vector<uint64_t>;
+// uint64_t as the Swift sees it on every platform, for the templates the Swift and C++ pass each other: Swift imports
+// uint64_t itself as UInt64, but a template's argument as the type uint64_t names, which on LP64 Linux is unsigned
+// long, imported as UInt. On the Apple platforms uint64_t is this type.
+using SwiftUInt64 = unsigned long long;
+static_assert(sizeof(SwiftUInt64) == sizeof(uint64_t));
+using ActionLocations = Vector<SwiftUInt64>;
 // The indices of a load's actions in a list's serialized actions: its action locations without their flags.
 using ActionIndices = Vector<uint32_t>;
 
@@ -128,7 +133,7 @@ struct ContentRuleListRequestRewrite {
 // the style sheet applies the rest.
 struct GlobalDisplayNoneSelectors {
     String selectors;
-    Vector<uint64_t> remainingUniversalActions;
+    Vector<SwiftUInt64> remainingUniversalActions;
 };
 
 // A bytecode vector built by one bulk copy. Swift gets a Span overload of add (noescape) only on a function whose
@@ -191,7 +196,7 @@ inline bool writeSerializedNFAWords(FileSystem::FileHandle& handle, [[clang::noe
     return writeAllToSerializedNFAFile(handle, words);
 }
 
-inline bool writeSerializedNFAActions(FileSystem::FileHandle& handle, [[clang::noescape]] std::span<const uint64_t> actions)
+inline bool writeSerializedNFAActions(FileSystem::FileHandle& handle, [[clang::noescape]] std::span<const SwiftUInt64> actions)
 {
     return writeAllToSerializedNFAFile(handle, actions);
 }
@@ -241,7 +246,7 @@ using ActionLocationsVectorForTesting = Vector<ActionLocations>;
 // set divides into, in the order the compiler makes them.
 struct ParsedURLFiltersForTesting {
     Vector<URLFilterParseStatus> statuses;
-    Vector<uint64_t> nfaNodeCounts;
+    Vector<SwiftUInt64> nfaNodeCounts;
 };
 
 // A DFA's live node count before and after minimization.

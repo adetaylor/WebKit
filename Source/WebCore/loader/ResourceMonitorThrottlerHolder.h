@@ -82,8 +82,9 @@ private:
 
     // Shared WorkQueue is used to prevent race condition when delete and create Throttler for same database file.
     static Ref<WorkQueue> sharedWorkQueueSingleton();
-#if USE(COCOA_EVENT_LOOP)
-    // Runs Swift's job on the shared work queue, in order with the C++'s.
+#if USE(COCOA_EVENT_LOOP) || (OS(LINUX) && defined(__BLOCKS__))
+    // Runs Swift's job on the shared work queue, in order with the C++'s. Off the Apple platforms it is defined in
+    // ResourceMonitorDispatch.cpp, which is built with blocks.
     // FIXME: (rdar://191370661) Swift compiles the inline shared-queue getter under ARC and over-releases the queue; call it directly when fixed.
     static void dispatchOnSharedWorkQueue(void(^ __attribute__((swift_attr("@Sendable"))) _Nonnull job)(void));
 #endif

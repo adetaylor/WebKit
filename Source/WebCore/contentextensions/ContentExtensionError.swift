@@ -38,7 +38,7 @@ extension WebCore.ContentExtensions {
     @cxx
     @implementation
     public static func contentExtensionErrorMessage(_ error: WebCore.ContentExtensions.ContentExtensionError) -> WTF.String {
-        WTF.String(message(error))
+        WTF.String(swiftString: message(error))
     }
 
     private static func message(_ error: WebCore.ContentExtensions.ContentExtensionError) -> Swift.String {

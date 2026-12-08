@@ -27,6 +27,11 @@ internal import WebCore_Private.Core.ContentExtensionsSwiftTypes
 internal import WebCore_Private.Core.ResourceLoadInfo
 internal import wtf
 
+// @export(interface) keeps the bodies that read a JSON::Object out of clients' Swift. Object inherits its getters from
+// ObjectBase, and Swift calls them through thunks it synthesizes; under Embedded Swift's cross-module optimization a client
+// cannot deserialize such a thunk from this module ("broken by a context change"), as with the MSVC STL's std::optional on
+// Windows (WebCore/CMakeLists.txt).
+
 extension WTF.JSONImpl.Array {
     /// The array's values, in order.
     fileprivate var values: LazyMapCollection<Range<Int>, WTF.JSONImpl.Value> {
@@ -151,6 +156,7 @@ extension ContentRuleListTrigger {
     private typealias ActionCondition = WebCore.ContentExtensions.ActionCondition
 
     /// Reads a rule's `trigger`, or the first error it has.
+    @export(interface)
     fileprivate static func load(
         fromRule rule: WTF.JSONImpl.Object,
         keys: ContentRuleListKeys
@@ -341,6 +347,7 @@ enum ContentRuleListParser {
 
     /// The rules of `json`, skipping css-display-none rules unless `selectorsAllowed`, and those whose selector
     /// `isValidSelector` rejects; `isValidSelector` is asked once per css-display-none rule, in rule order.
+    @export(interface)
     static func parse(
         _ json: WTF.String,
         selectorsAllowed: Bool,
@@ -398,6 +405,7 @@ enum ContentRuleListParser {
 extension ContentRuleListAction {
     /// Reads a rule's `action`; nil for a rule that is skipped, a css-display-none rule where selectors are not
     /// allowed or whose selector is invalid.
+    @export(interface)
     fileprivate static func load(
         fromRule rule: WTF.JSONImpl.Object,
         urlFilter: WTF.String,
@@ -452,6 +460,7 @@ extension ContentRuleListAction {
 
 extension ContentRuleListAction.ModifyHeaders {
     /// Reads a modify-headers action.
+    @export(interface)
     fileprivate static func load(fromAction action: WTF.JSONImpl.Object) throws(ContentExtensionCompileError) -> Self {
         func headers(_ arrayName: Swift.String) throws(ContentExtensionCompileError) -> [Operation] {
             guard let value = action.getValue(jsonKey(arrayName)).get() else {
@@ -478,6 +487,7 @@ extension ContentRuleListAction.ModifyHeaders {
 
 extension ContentRuleListAction.ModifyHeaders.Operation {
     /// Reads one of a modify-headers action's header operations.
+    @export(interface)
     fileprivate static func load(_ value: WTF.JSONImpl.Value) throws(ContentExtensionCompileError) -> Self {
         guard let object = value.asObject().get() else {
             throw ContentExtensionCompileError(code: .JSONModifyHeadersInfoNotADictionary)
@@ -512,6 +522,7 @@ extension ContentRuleListAction.ModifyHeaders.Operation {
 
 extension ContentRuleListAction.Redirect {
     /// Reads a redirect action.
+    @export(interface)
     fileprivate static func load(
         fromAction action: WTF.JSONImpl.Object,
         urlFilter: ContentRuleListString
@@ -550,6 +561,7 @@ extension ContentRuleListAction.Redirect {
 
 extension ContentRuleListAction.Redirect.URLTransform {
     /// Reads a redirect action's URL transform.
+    @export(interface)
     fileprivate static func load(_ transform: WTF.JSONImpl.Object) throws(ContentExtensionCompileError) -> Self {
         func string(_ key: Swift.String) -> ContentRuleListString? {
             ContentRuleListString(nonNull: transform.getString(jsonKey(key)))
@@ -601,6 +613,7 @@ extension ContentRuleListAction.Redirect.URLTransform {
 
 extension ContentRuleListAction.Redirect.QueryTransform {
     /// Reads a URL transform's query transform.
+    @export(interface)
     fileprivate static func load(_ queryTransform: WTF.JSONImpl.Object) throws(ContentExtensionCompileError) -> Self {
         var parsed = Self()
         if let value = queryTransform.getValue(jsonKey("remove-parameters")).get() {
@@ -630,6 +643,7 @@ extension ContentRuleListAction.Redirect.QueryTransform {
 
 extension ContentRuleListAction.Redirect.QueryTransform.KeyValue {
     /// Reads one of a query transform's key-value pairs.
+    @export(interface)
     fileprivate static func load(_ value: WTF.JSONImpl.Value) throws(ContentExtensionCompileError) -> Self {
         guard let keyValue = value.asObject().get() else {
             throw ContentExtensionCompileError(code: .JSONAddOrReplaceParametersKeyValueNotADictionary)

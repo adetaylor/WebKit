@@ -155,12 +155,15 @@ WTF_EXPORT_PRIVATE std::optional<uint64_t> overwriteEntireFile(const String& pat
 // Prefix is what the filename should be prefixed with, not the full path.
 WTF_EXPORT_PRIVATE std::pair<String, FileHandle> openTemporaryFile(StringView prefix, StringView suffix = { }, const String& temporaryDirectory = { });
 WTF_EXPORT_PRIVATE String createTemporaryFile(StringView prefix, StringView suffix = { });
-#if PLATFORM(COCOA)
-// The folder openTemporaryFile() uses when it is given none, confstr(_CS_DARWIN_USER_TEMP_DIR), looked up afresh on
-// each call; a null String when the lookup fails. A caller that creates many files can look it up once and pass it.
+#if !OS(WINDOWS)
+// The folder openTemporaryFile() uses when it is given none, looked up afresh on each call: on the Apple platforms
+// confstr(_CS_DARWIN_USER_TEMP_DIR), a null String when the lookup fails; elsewhere GLib's or TMPDIR's, or /tmp. A caller
+// that creates many files can look it up once and pass it.
 WTF_EXPORT_PRIVATE String defaultTemporaryFileDirectory();
 // openTemporaryFile(prefix, { }, temporaryDirectory) for callers that hold Strings, such as Swift.
 WTF_EXPORT_PRIVATE std::pair<String, FileHandle> openTemporaryFileInDirectory(const String& prefix, const String& temporaryDirectory);
+#endif
+#if PLATFORM(COCOA)
 WTF_EXPORT_PRIVATE std::pair<FileHandle, String> createTemporaryFileInDirectory(const String& directory, const String& suffix);
 #endif
 WTF_EXPORT_PRIVATE FileHandle openFile(const String& path, FileOpenMode, FileAccessPermission = FileAccessPermission::All, OptionSet<FileLockMode> = { }, bool failIfFileExists = false);

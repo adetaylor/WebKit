@@ -5063,6 +5063,13 @@ else ()
             # JavaScriptCore_Private.Cxx.RegularExpression where JavaScriptCore_Private is a module (the Apple ports).
             "${JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS_DIR}/JavaScriptCore/RegularExpression.h"
         )
+        if (NOT WIN32)
+            # The resource monitors' block-taking calls onto the main thread and their throttler's work queue, which
+            # MainThreadBlocks.h and ResourceMonitorThrottlerHolder.cpp have on the Apple ports only; built with blocks
+            # (below), as ThreadedScrollingTree.cpp is.
+            list(APPEND WebCore_SWIFT_INTEROP_SOURCES loader/ResourceMonitorDispatch.cpp)
+            list(APPEND _webcore_swift_core_submodules loader/ResourceMonitorDispatch.h)
+        endif ()
     endif ()
     # Private Click Measurement's parsing and validity checks, which PrivateClickMeasurement.cpp (in
     # _webcore_swift_interop_sources_not_apple) calls on every port; its Cocoa half (PrivateClickMeasurementCocoa.swift)
@@ -5134,7 +5141,7 @@ else ()
         dom/Exception.h dom/ExceptionCode.h dom/OriginKeyed.h dom/SandboxFlags.h Modules/fetch/FetchHeadersGuard.h
         loader/CrossOriginAccessControl.h loader/CrossOriginEmbedderPolicy.h loader/CrossOriginEmbedderPolicyValue.h
         loader/CrossOriginOpenerPolicy.h loader/DocumentIsolationPolicy.h loader/FrameLoaderTypes.h loader/IntegrityPolicy.h
-        loader/ResourceCryptographicDigest.h page/SecurityOrigin.h platform/network/HTTPHeaderMap.h
+        loader/ResourceCryptographicDigest.h page/SecurityOrigin.h page/SecurityPolicy.h platform/network/HTTPHeaderMap.h
         platform/network/HTTPStatusCodes.h platform/network/StoredCredentialsPolicy.h)
     if (USE_CURL)
         list(APPEND _webcore_swift_core_submodules platform/network/curl/ResourceResponse.h)
@@ -5461,10 +5468,13 @@ if (DEFINED WebCore_SWIFT_INTEROP_SOURCES)
 
     if (NOT APPLE AND NOT WIN32)
         # ThreadedScrollingTree::dispatchToScrollingCoordinator takes a block, which Swift calls on every port, so this file is
-        # built with blocks and WebCore links the blocks runtime.
+        # built with blocks and WebCore links the blocks runtime; so is ResourceMonitorDispatch.cpp, for the resource monitors.
         string(JSON _blocks_runtime_dir GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths" "runtimeLibraryPaths" 0)
         string(JSON _blocks_resource_dir GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths" "runtimeResourcePath")
         set_source_files_properties(${WEBCORE_DIR}/page/scrolling/ThreadedScrollingTree.cpp PROPERTIES COMPILE_OPTIONS "-fblocks;-isystem${_blocks_resource_dir}/Block")
+        if (ENABLE_CONTENT_EXTENSIONS)
+            set_source_files_properties(${WEBCORE_DIR}/loader/ResourceMonitorDispatch.cpp PROPERTIES COMPILE_OPTIONS "-fblocks;-isystem${_blocks_resource_dir}/Block")
+        endif ()
         if (USE_SWIFT_EMBEDDED)
             # FIXME: The toolchain's shared blocks runtime is not visible in the web process's sandbox, and Embedded
             # WebKit needs no Swift library at run time, so link the static one.

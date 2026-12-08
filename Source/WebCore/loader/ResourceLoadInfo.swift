@@ -134,7 +134,7 @@ extension WebCore.ContentExtensions.ResourceLoadInfo {
     @cxx
     @implementation
     public static func resourceTypeNameForMatchedRule(_ resourceType: UInt32) -> WTF.String {
-        WTF.String(ContentRuleListLoadInfo.resourceTypeNameForMatchedRule(resourceType).description)
+        WTF.String(swiftString: ContentRuleListLoadInfo.resourceTypeNameForMatchedRule(resourceType).description)
     }
 
     /// The request method named `name`, ignoring ASCII case, or `None` for any other name.
@@ -154,6 +154,15 @@ extension WebCore.ContentExtensions.ResourceLoadInfo {
 }
 
 extension WTF.String {
+    /// A Swift string's characters, on every platform.
+    ///
+    /// `WTF.String(_:)` of a Swift string is the Apple platforms' NSString bridge, and elsewhere the unsafe `const char*`
+    /// initializer. The empty string, not a null one, when there are none.
+    init(swiftString: Swift.String) {
+        let codeUnits = Array(swiftString.utf16)
+        self = WTF.makeStringFromUTF16Characters(codeUnits.span)
+    }
+
     /// Whether the string's code units are the ASCII literal's, ASCII letters folded when `ignoringASCIICase`, as
     /// WTF's equal and equalIgnoringASCIICase compare with an ASCIILiteral.
     func equalsASCII(_ literal: Swift.String, ignoringASCIICase: Bool) -> Bool {

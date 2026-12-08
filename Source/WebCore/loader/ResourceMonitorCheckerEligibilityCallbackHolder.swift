@@ -27,7 +27,7 @@ internal import WebCore_Private.Core.ResourceMonitorChecker
 /// The boxes of the resource monitor checker's `checkEligibility` calls in flight, by the checker and a request.
 ///
 /// Every member runs on the web process's main thread, where the boxes' handlers were constructed and are called.
-final class ResourceMonitorCheckerEligibilityCallbackHolder: Sendable, CustomReflectable {
+final class ResourceMonitorCheckerEligibilityCallbackHolder: Sendable {
     static let shared = ResourceMonitorCheckerEligibilityCallbackHolder()
 
     /// The owner of every box: the checker, of which there is one.
@@ -37,10 +37,6 @@ final class ResourceMonitorCheckerEligibilityCallbackHolder: Sendable, CustomRef
     private let lastRequest = Atomic<UInt64>(0)
 
     private init() {
-    }
-
-    var customMirror: Mirror {
-        Mirror(self, children: [])
     }
 
     /// Called on the main thread: keeps `box` for `owner` until `complete`, and returns its request.
@@ -68,3 +64,10 @@ final class ResourceMonitorCheckerEligibilityCallbackHolder: Sendable, CustomRef
         unsafe box(eligibility) // U5(web main): this runs in a main run loop job, per the doc comment.
     }
 }
+
+// Reflection would read the callbacks without their lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
+extension ResourceMonitorCheckerEligibilityCallbackHolder: CustomReflectable {
+    var customMirror: Mirror { Mirror(self, children: []) }
+}
+#endif

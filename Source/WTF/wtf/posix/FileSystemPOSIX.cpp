@@ -174,6 +174,16 @@ static inline String defaultTemporaryDirectory()
     return "/tmp"_s;
 }
 
+String defaultTemporaryFileDirectory()
+{
+    return defaultTemporaryDirectory();
+}
+
+std::pair<String, FileHandle> openTemporaryFileInDirectory(const String& prefix, const String& temporaryDirectory)
+{
+    return openTemporaryFile(prefix, { }, temporaryDirectory);
+}
+
 std::pair<String, FileHandle> openTemporaryFile(StringView prefix, StringView suffix, const String& temporaryDirectory)
 {
 #if PLATFORM(PLAYSTATION)

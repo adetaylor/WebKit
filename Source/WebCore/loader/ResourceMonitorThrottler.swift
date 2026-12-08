@@ -25,8 +25,12 @@
 internal import Synchronization
 internal import WebCore_Private.Core.ResourceMonitorPersistence
 internal import WebCore_Private.Core.ResourceMonitorThrottlerHolder
+#if canImport(os)
 internal import os
+#endif
+#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
 internal import wtf.Core.cocoa.MainThreadBlocks
+#endif
 
 /// A map from UTF-16 code-unit keys to values that iterates in WTF::HashMap<String, Value>'s order (HashTable.h).
 struct OrderedStringMap<Value> {

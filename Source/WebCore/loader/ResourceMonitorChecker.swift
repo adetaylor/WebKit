@@ -21,13 +21,21 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+#if !hasFeature(Embedded)
 internal import Dispatch
+#else
+internal import WebCore_Private.Core.ResourceMonitorDispatch
+#endif
 internal import WebCore_Private.Core.ContentRuleListCollection
 internal import WebCore_Private.Core.ResourceLoadInfo
 internal import WebCore_Private.Core.ResourceMonitor
 internal import WebCore_Private.Core.ResourceMonitorChecker
+#if canImport(os)
 internal import os
+#endif
+#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
 internal import wtf.Core.cocoa.MainThreadBlocks
+#endif
 
 /// The network usage threshold the checker gives resource monitors, and the monitors, on the main thread.
 @MainActor
@@ -162,21 +170,45 @@ struct ResourceMonitorCheckerQuery: Sendable {
     let resourceURLIsMatchable: Bool
 }
 
+/// The checker's serial work queue: a DispatchQueue, or under Embedded Swift, which has no Dispatch overlay, a
+/// WTF::WorkQueue (ResourceMonitorDispatch.cpp).
+private struct ResourceMonitorCheckerWorkQueue: Sendable {
+    #if !hasFeature(Embedded)
+    private let queue = DispatchQueue(label: "ResourceMonitorChecker Work Queue", qos: .default)
+    #endif
+
+    func async(_ job: @escaping @Sendable () -> Void) {
+        #if hasFeature(Embedded)
+        WebCore.dispatchOnResourceMonitorCheckerQueue(job)
+        #else
+        queue.async(execute: job)
+        #endif
+    }
+
+    func async(afterSeconds seconds: Int, _ job: @escaping @Sendable () -> Void) {
+        #if hasFeature(Embedded)
+        WebCore.dispatchOnResourceMonitorCheckerQueueAfter(Double(seconds), job)
+        #else
+        queue.asyncAfter(deadline: .now() + .seconds(seconds), execute: job)
+        #endif
+    }
+}
+
 /// The checker's work queue and the rule list state its jobs match loads against.
 private final class ResourceMonitorCheckerQueue: Sendable {
     static let shared = ResourceMonitorCheckerQueue()
 
-    private static let ruleListPreparationTimeout = DispatchTimeInterval.seconds(10)
+    private static let ruleListPreparationTimeoutSeconds = 10
     private static let defaultEligibility = WebCore.ResourceMonitorEligibility.NotEligible
 
     // FIXME: Move this queue's work to an actor when an actor can take a DispatchQueue as its executor without unsafe
     // code (UnownedSerialExecutor is unsafe).
-    private let queue = DispatchQueue(label: "ResourceMonitorChecker Work Queue", qos: .default)
+    private let queue = ResourceMonitorCheckerWorkQueue()
     private let state = ResourceMonitorCheckerRuleListState()
 
     private init() {
         // Sends only self, which is Sendable.
-        queue.asyncAfter(deadline: .now() + Self.ruleListPreparationTimeout) { [self] in
+        queue.async(afterSeconds: Self.ruleListPreparationTimeoutSeconds) { [self] in
             state.withLock { state in
                 guard state.ruleList == nil else {
                     return
