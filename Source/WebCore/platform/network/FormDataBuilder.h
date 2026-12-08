@@ -22,24 +22,23 @@
 #pragma once
 
 #include "FormData.h"
+#include <pal/text/TextEncoding.h>
 #include <wtf/Forward.h>
-
-namespace PAL {
-class TextEncoding;
-}
 
 namespace WebCore::FormDataBuilder {
 
+using Bytes = Vector<uint8_t>;
+
 // Helper functions used by HTMLFormElement for multi-part form data.
-WEBCORE_EXPORT Vector<uint8_t> generateUniqueBoundaryString();
-WEBCORE_EXPORT void beginMultiPartHeader(Vector<uint8_t>&, std::span<const uint8_t> boundary, const Vector<uint8_t>& name);
-WEBCORE_EXPORT void addBoundaryToMultiPartHeader(Vector<uint8_t>&, std::span<const uint8_t> boundary, bool isLastBoundary = false);
-WEBCORE_EXPORT void addFilenameToMultiPartHeader(Vector<uint8_t>&, const PAL::TextEncoding&, const String& filename);
-WEBCORE_EXPORT void addContentTypeToMultiPartHeader(Vector<uint8_t>&, const ASCIICString& mimeType);
-WEBCORE_EXPORT void finishMultiPartHeader(Vector<uint8_t>&);
+WEBCORE_EXPORT Bytes generateUniqueBoundaryString();
+WEBCORE_EXPORT Bytes beginMultiPartHeader(Bytes boundary, Bytes name);
+WEBCORE_EXPORT Bytes addBoundaryToMultiPartHeader(Bytes boundary, bool isLastBoundary = false);
+WEBCORE_EXPORT Bytes addFilenameToMultiPartHeader(PAL::TextEncoding, String filename);
+WEBCORE_EXPORT Bytes addContentTypeToMultiPartHeader(ASCIICString mimeType);
+WEBCORE_EXPORT Bytes finishMultiPartHeader();
 
 // Helper functions used by HTMLFormElement for non-multi-part form data.
-WEBCORE_EXPORT void addKeyValuePairAsFormData(Vector<uint8_t>&, const Vector<uint8_t>& key, const Vector<uint8_t>& value, FormData::EncodingType = FormData::EncodingType::FormURLEncoded);
-WEBCORE_EXPORT void encodeStringAsFormData(Vector<uint8_t>&, const UTF8CString&);
+WEBCORE_EXPORT Bytes addKeyValuePairAsFormData(bool isFirstPair, Bytes key, Bytes value, FormData::EncodingType = FormData::EncodingType::FormURLEncoded);
+WEBCORE_EXPORT Bytes encodeStringAsFormData(UTF8CString);
 
 }

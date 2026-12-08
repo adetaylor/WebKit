@@ -230,7 +230,7 @@ void FormData::appendMultiPartFileValue(const File& file, Vector<uint8_t>& heade
     auto name = file.name();
 
     // We have to include the filename=".." part in the header, even if the filename is empty
-    FormDataBuilder::addFilenameToMultiPartHeader(header, encoding, name);
+    header.appendVector(FormDataBuilder::addFilenameToMultiPartHeader(encoding, name));
 
     // Add the content type if available, or "application/octet-stream" otherwise (RFC 1867).
     auto contentType = file.type();
@@ -238,9 +238,9 @@ void FormData::appendMultiPartFileValue(const File& file, Vector<uint8_t>& heade
         contentType = "application/octet-stream"_s;
     ASSERT(Blob::isNormalizedContentType(contentType));
 
-    FormDataBuilder::addContentTypeToMultiPartHeader(header, contentType.ascii());
+    header.appendVector(FormDataBuilder::addContentTypeToMultiPartHeader(contentType.ascii()));
 
-    FormDataBuilder::finishMultiPartHeader(header);
+    header.appendVector(FormDataBuilder::finishMultiPartHeader());
     appendData(header.span());
 
     if (file.size())
@@ -251,7 +251,7 @@ void FormData::appendMultiPartFileValue(const File& file, Vector<uint8_t>& heade
 
 void FormData::appendMultiPartStringValue(const String& string, Vector<uint8_t>& header, PAL::TextEncoding& encoding)
 {
-    FormDataBuilder::finishMultiPartHeader(header);
+    header.appendVector(FormDataBuilder::finishMultiPartHeader());
     appendData(header.span());
 
     auto normalizedStringData = normalizeStringData(encoding, string);
@@ -268,8 +268,7 @@ void FormData::appendMultiPartKeyValuePairItems(const DOMFormData& formData)
     for (auto& item : formData.items()) {
         auto normalizedName = normalizeStringData(encoding, item.name);
     
-        Vector<uint8_t> header;
-        FormDataBuilder::beginMultiPartHeader(header, m_boundary.span(), normalizedName);
+        auto header = FormDataBuilder::beginMultiPartHeader(m_boundary, WTF::move(normalizedName));
 
         WTF::switchOn(item.data,
             [&](const Ref<File>& file) {
@@ -284,7 +283,7 @@ void FormData::appendMultiPartKeyValuePairItems(const DOMFormData& formData)
         appendData(newline);
     }
     
-    FormDataBuilder::addBoundaryToMultiPartHeader(encodedData, m_boundary.span(), true);
+    encodedData.appendVector(FormDataBuilder::addBoundaryToMultiPartHeader(m_boundary, true));
 
     appendData(encodedData.span());
 }
@@ -306,7 +305,7 @@ void FormData::appendNonMultiPartKeyValuePairItems(const DOMFormData& formData, 
 
         auto normalizedName = normalizeStringData(encoding, item.name);
         auto normalizedStringData = normalizeStringData(encoding, stringValue);
-        FormDataBuilder::addKeyValuePairAsFormData(encodedData, normalizedName, normalizedStringData, encodingType);
+        encodedData.appendVector(FormDataBuilder::addKeyValuePairAsFormData(encodedData.isEmpty(), WTF::move(normalizedName), WTF::move(normalizedStringData), encodingType));
     }
 
     appendData(encodedData.span());

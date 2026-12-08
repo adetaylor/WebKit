@@ -114,9 +114,9 @@ static void appendFormURLEncoded(Vector<uint8_t>& buffer, const Vector<uint8_t>&
     appendFormURLEncoded(buffer, string.span());
 }
 
-Vector<uint8_t> generateUniqueBoundaryString()
+Bytes generateUniqueBoundaryString()
 {
-    Vector<uint8_t> boundary;
+    Bytes boundary;
 
     // The RFC 2046 spec says the alphanumeric characters plus the
     // following characters are legal for boundaries:  '()+_,-./:=?
@@ -151,66 +151,79 @@ Vector<uint8_t> generateUniqueBoundaryString()
     return boundary;
 }
 
-void beginMultiPartHeader(Vector<uint8_t>& buffer, std::span<const uint8_t> boundary, const Vector<uint8_t>& name)
+Bytes beginMultiPartHeader(Bytes boundary, Bytes name)
 {
-    addBoundaryToMultiPartHeader(buffer, boundary);
+    auto buffer = addBoundaryToMultiPartHeader(WTF::move(boundary));
 
     // FIXME: This loses data irreversibly if the input name includes characters you can't encode
     // in the website's character set.
     append(buffer, "Content-Disposition: form-data; name=\""_s);
     appendQuoted(buffer, name);
     append(buffer, '"');
+    return buffer;
 }
 
-void addBoundaryToMultiPartHeader(Vector<uint8_t>& buffer, std::span<const uint8_t> boundary, bool isLastBoundary)
+Bytes addBoundaryToMultiPartHeader(Bytes boundary, bool isLastBoundary)
 {
+    Bytes buffer;
     append(buffer, "--"_s);
-    append(buffer, boundary);
+    append(buffer, boundary.span());
 
     if (isLastBoundary)
         append(buffer, "--"_s);
 
     append(buffer, "\r\n"_s);
+    return buffer;
 }
 
-void addFilenameToMultiPartHeader(Vector<uint8_t>& buffer, const PAL::TextEncoding& encoding, const String& filename)
+Bytes addFilenameToMultiPartHeader(PAL::TextEncoding encoding, String filename)
 {
+    Bytes buffer;
     append(buffer, "; filename=\""_s);
     appendQuoted(buffer, encoding.encode(filename, PAL::UnencodableHandling::Entities));
     append(buffer, '"');
+    return buffer;
 }
 
-void addContentTypeToMultiPartHeader(Vector<uint8_t>& buffer, const ASCIICString& mimeType)
+Bytes addContentTypeToMultiPartHeader(ASCIICString mimeType)
 {
     ASSERT(Blob::isNormalizedContentType(mimeType));
+    Bytes buffer;
     append(buffer, "\r\nContent-Type: "_s);
     append(buffer, mimeType);
+    return buffer;
 }
 
-void finishMultiPartHeader(Vector<uint8_t>& buffer)
+Bytes finishMultiPartHeader()
 {
+    Bytes buffer;
     append(buffer, "\r\n\r\n"_s);
+    return buffer;
 }
 
-void addKeyValuePairAsFormData(Vector<uint8_t>& buffer, const Vector<uint8_t>& key, const Vector<uint8_t>& value, FormData::EncodingType encodingType)
+Bytes addKeyValuePairAsFormData(bool isFirstPair, Bytes key, Bytes value, FormData::EncodingType encodingType)
 {
+    Bytes buffer;
     if (encodingType == FormData::EncodingType::TextPlain) {
         append(buffer, key);
         append(buffer, '=');
         append(buffer, value);
         append(buffer, "\r\n"_s);
     } else {
-        if (!buffer.isEmpty())
+        if (!isFirstPair)
             append(buffer, '&');
         appendFormURLEncoded(buffer, key);
         append(buffer, '=');
         appendFormURLEncoded(buffer, value);
     }
+    return buffer;
 }
 
-void encodeStringAsFormData(Vector<uint8_t>& buffer, const UTF8CString& string)
+Bytes encodeStringAsFormData(UTF8CString string)
 {
+    Bytes buffer;
     appendFormURLEncoded(buffer, byteCast<char>(string.span()));
+    return buffer;
 }
 
 }
