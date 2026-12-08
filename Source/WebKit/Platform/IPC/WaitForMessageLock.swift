@@ -40,7 +40,9 @@ final class WaitForMessageLock: @unchecked Sendable {
     }
 }
 
-// Reflection would read the state without the lock.
+// Reflection would read the state without the lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
 extension WaitForMessageLock: CustomReflectable {
     var customMirror: Mirror { Mirror(self, children: [:]) }
 }
+#endif
