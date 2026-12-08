@@ -1141,6 +1141,10 @@ final class ConnectionState: Sendable {
     #endif
 }
 
+extension IPC.Connection: SwiftInlineStateHolder {
+    typealias SwiftState = ConnectionState
+}
+
 extension IPC.Connection {
     // Connection.h keeps callerDispatchReceivedMessage private, and its SWIFT_PRIVATE_FILEID lets only an extension in
     // this file call it. On the caller connection's dispatcher thread.
