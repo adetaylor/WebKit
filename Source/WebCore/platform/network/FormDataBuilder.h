@@ -22,7 +22,6 @@
 #pragma once
 
 #include "FormData.h"
-#include <pal/text/TextEncoding.h>
 #include <wtf/Forward.h>
 
 namespace WebCore::FormDataBuilder {
@@ -33,7 +32,7 @@ using Bytes = Vector<uint8_t>;
 WEBCORE_EXPORT Bytes generateUniqueBoundaryString();
 WEBCORE_EXPORT Bytes beginMultiPartHeader(Bytes boundary, Bytes name);
 WEBCORE_EXPORT Bytes addBoundaryToMultiPartHeader(Bytes boundary, bool isLastBoundary = false);
-WEBCORE_EXPORT Bytes addFilenameToMultiPartHeader(PAL::TextEncoding, String filename);
+WEBCORE_EXPORT Bytes addEncodedFilenameToMultiPartHeader(Bytes encodedFilename);
 WEBCORE_EXPORT Bytes addContentTypeToMultiPartHeader(ASCIICString mimeType);
 WEBCORE_EXPORT Bytes finishMultiPartHeader();
 

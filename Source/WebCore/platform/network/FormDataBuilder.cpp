@@ -176,11 +176,11 @@ Bytes addBoundaryToMultiPartHeader(Bytes boundary, bool isLastBoundary)
     return buffer;
 }
 
-Bytes addFilenameToMultiPartHeader(PAL::TextEncoding encoding, String filename)
+Bytes addEncodedFilenameToMultiPartHeader(Bytes encodedFilename)
 {
     Bytes buffer;
     append(buffer, "; filename=\""_s);
-    appendQuoted(buffer, encoding.encode(filename, PAL::UnencodableHandling::Entities));
+    appendQuoted(buffer, encodedFilename);
     append(buffer, '"');
     return buffer;
 }

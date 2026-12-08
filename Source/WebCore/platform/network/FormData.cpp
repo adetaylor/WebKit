@@ -230,7 +230,7 @@ void FormData::appendMultiPartFileValue(const File& file, Vector<uint8_t>& heade
     auto name = file.name();
 
     // We have to include the filename=".." part in the header, even if the filename is empty
-    header.appendVector(FormDataBuilder::addFilenameToMultiPartHeader(encoding, name));
+    header.appendVector(FormDataBuilder::addEncodedFilenameToMultiPartHeader(encoding.encode(name, PAL::UnencodableHandling::Entities)));
 
     // Add the content type if available, or "application/octet-stream" otherwise (RFC 1867).
     auto contentType = file.type();
