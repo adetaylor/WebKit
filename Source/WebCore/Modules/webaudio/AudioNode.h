@@ -117,7 +117,8 @@ public:
     SWIFT_UNSAFE double lastProcessingTime() const { return m_lastProcessingTime; }
     SWIFT_UNSAFE void setLastProcessingTime(double time) { m_lastProcessingTime = time; }
     SWIFT_UNSAFE void setLastNonSilentTime(double time) { m_lastNonSilentTime = time; }
-    SWIFT_UNSAFE AudioBus& outputBus(unsigned);
+    // Defined in AudioNodeOutput.h, which includes this header.
+    SWIFT_UNSAFE inline AudioBus& outputBus(unsigned);
     SWIFT_UNSAFE virtual void pullInputs(size_t framesToProcess);
 
     // The AudioNodeInput(s) (if any) will already have their input data available when process() is called.
@@ -187,6 +188,9 @@ public:
     // Tells the context when this node is about to make the first connection to its default destination. Traps unless
     // the caller holds the context's graph lock.
     void willConnectTo(AudioNode& destination);
+
+    // Queues this node for tail processing in its own context. Traps unless the caller holds the graph lock.
+    void addToTailProcessingNodes();
 
     // Swift does not import the std::atomic connection count, so enableOutputsIfNecessaryWithLock() reads it here.
     int connectionRefCount() const { return m_connectionRefCount; }

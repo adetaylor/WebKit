@@ -4,7 +4,7 @@
 #include <random>
 namespace WebCore {
 using NoiseEngine = std::mt19937;
-using NoiseDistribution = std::normal_distribution<double>;
+using NoiseDistribution = std::normal_distribution<float>;
 using ComplexFloat = std::complex<float>;
 inline float complexAbs(ComplexFloat c) { return std::abs(c); }
 inline float complexArg(ComplexFloat c) { return std::arg(c); }

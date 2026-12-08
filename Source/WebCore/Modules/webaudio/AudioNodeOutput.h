@@ -42,7 +42,7 @@ class AudioNodeInput;
 // AudioNodeOutput represents a single output for an AudioNode.
 // It may be connected to one or more AudioNodeInputs.
 
-class AudioNodeOutput final : public CanMakeThreadSafeCheckedPtr<AudioNodeOutput> {
+class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") AudioNodeOutput final : public CanMakeThreadSafeCheckedPtr<AudioNodeOutput> {
     WTF_MAKE_TZONE_ALLOCATED(AudioNodeOutput);
     WTF_MAKE_NONCOPYABLE(AudioNodeOutput);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioNodeOutput);
@@ -165,6 +165,11 @@ inline AudioBus& AudioNodeOutput::bus() const
 {
     ASSERT_WITH_SECURITY_IMPLICATION(const_cast<AudioNodeOutput*>(this)->context().isAudioThread());
     return m_inPlaceBus ? *m_inPlaceBus : m_internalBus.get();
+}
+
+inline AudioBus& AudioNode::outputBus(unsigned i)
+{
+    return m_outputs[i]->bus();
 }
 
 } // namespace WebCore
