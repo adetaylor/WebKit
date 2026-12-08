@@ -52,25 +52,26 @@ public:
 
     // This copies m_outputs to m_renderingOutputs. Please see comments for these lists below.
     // This must be called when we own the context's graph lock in the audio thread at the very start or end of the render quantum.
-    void updateRenderingState();
+    SWIFT_UNSAFE void updateRenderingState();
 
     // Rendering code accesses its version of the current connections here.
-    unsigned numberOfRenderingConnections() const { return m_renderingOutputs.size(); }
-    AudioNodeOutput* renderingOutput(unsigned i) { return m_renderingOutputs[i]; }
-    const AudioNodeOutput* renderingOutput(unsigned i) const { return m_renderingOutputs[i]; }
-    bool isConnected() const { return numberOfRenderingConnections() > 0; }
+    // All audio thread, so SWIFT_UNSAFE.
+    SWIFT_UNSAFE unsigned numberOfRenderingConnections() const { return m_renderingOutputs.size(); }
+    SWIFT_UNSAFE AudioNodeOutput* renderingOutput(unsigned i) { return m_renderingOutputs[i]; }
+    SWIFT_UNSAFE const AudioNodeOutput* renderingOutput(unsigned i) const { return m_renderingOutputs[i]; }
+    SWIFT_UNSAFE bool isConnected() const { return numberOfRenderingConnections() > 0; }
 
-    virtual bool canUpdateState() = 0;
-    virtual void didUpdate() = 0;
+    SWIFT_UNSAFE virtual bool canUpdateState() = 0;
+    SWIFT_UNSAFE virtual void didUpdate() = 0;
 
-    bool addOutput(AudioNodeOutput&);
-    bool removeOutput(AudioNodeOutput&);
+    SWIFT_UNSAFE bool addOutput(AudioNodeOutput&);
+    SWIFT_UNSAFE bool removeOutput(AudioNodeOutput&);
 
-    void markRenderingStateAsDirty();
+    SWIFT_UNSAFE void markRenderingStateAsDirty();
 
     // numberOfConnections() should never be called from the audio rendering thread.
     // Instead numberOfRenderingConnections() and renderingOutput() should be used.
-    unsigned numberOfConnections() const { return m_outputs.size(); }
+    SWIFT_UNSAFE unsigned numberOfConnections() const { return m_outputs.size(); }
 
 protected:
     WeakPtr<BaseAudioContext, WeakPtrImplWithEventTargetData> m_context;
@@ -91,6 +92,11 @@ private:
     // The rendering code should never use this directly, but instead uses m_renderingOutputs.
     HashSet<AudioNodeOutput*> m_outputs;
     Vector<AudioNodeOutput*> m_pendingRenderingOutputs;
-};
+} SWIFT_SHARED_REFERENCE(retainAudioSummingJunctionChecked, releaseAudioSummingJunctionChecked) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore
+
+// Retained and released by the checked-pointer count, as AudioNode is (AudioNode.h). Global: the importer does not
+// find them inside namespace WebCore.
+SWIFT_UNSAFE inline void retainAudioSummingJunctionChecked(WebCore::AudioSummingJunction* junction) { junction->incrementCheckedPtrCount(); }
+SWIFT_UNSAFE inline void releaseAudioSummingJunctionChecked(WebCore::AudioSummingJunction* junction) { junction->decrementCheckedPtrCount(); }

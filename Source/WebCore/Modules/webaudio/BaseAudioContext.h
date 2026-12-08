@@ -403,6 +403,24 @@ private:
 // Audio thread only (the destination's render callback), between handlePreRenderTasks and handlePostRenderTasks.
 SWIFT_UNSAFE void audioDestinationRender(BaseAudioContext&, AudioNode& destination, AudioBus& destinationBus, size_t framesToProcess);
 
+inline BaseAudioContext& AudioNode::context()
+{
+    return WTF::switchOn(m_context, [](Ref<BaseAudioContext>& context) -> BaseAudioContext& {
+        return context.get();
+    }, [](WeakPtr<BaseAudioContext, WeakPtrImplWithEventTargetData>& context) -> BaseAudioContext& {
+        return *context;
+    });
+}
+
+inline const BaseAudioContext& AudioNode::context() const
+{
+    return WTF::switchOn(m_context, [](const Ref<BaseAudioContext>& context) -> const BaseAudioContext& {
+        return context.get();
+    }, [](const WeakPtr<BaseAudioContext, WeakPtrImplWithEventTargetData>& context) -> const BaseAudioContext& {
+        return *context;
+    });
+}
+
 } // WebCore
 
 SPECIALIZE_TYPE_TRAITS_EVENTTARGET(BaseAudioContext)

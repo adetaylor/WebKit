@@ -26,7 +26,9 @@
 
 #include "AudioBus.h"
 #include "AudioNode.h"
+#include "AudioNodeOutput.h"
 #include "AudioSummingJunction.h"
+#include "BaseAudioContext.h"
 #include <wtf/CheckedPtr.h>
 #include <wtf/HashSet.h>
 #include <wtf/TZoneMalloc.h>
@@ -49,21 +51,23 @@ public:
     NODELETE static Ref<AudioNodeInput> create(AudioNode*);
 
     // AudioSummingJunction
-    bool canUpdateState() override { return !node()->isMarkedForDeletion(); }
+    SWIFT_UNSAFE bool canUpdateState() override { return !node()->isMarkedForDeletion(); }
     SWIFT_UNSAFE void didUpdate() override;
 
     // Can be called from any thread.
     AudioNode* node() const { return m_node.get(); }
 
     // Must be called with the context's graph lock.
-    void connect(AudioNodeOutput*);
-    void disconnect(AudioNodeOutput*);
+    // Checks only this context's lock, not the output's node's: SWIFT_UNSAFE; Swift connects through AudioNode::connectOutput.
+    SWIFT_UNSAFE void connect(AudioNodeOutput*);
+    SWIFT_UNSAFE void disconnect(AudioNodeOutput*);
 
     // disable() will take the output out of the active connections list and set aside in a disabled list.
     // enable() will put the output back into the active connections list.
     // Must be called with the context's graph lock.
-    void enable(AudioNodeOutput*);
-    void disable(AudioNodeOutput*);
+    // Whether the output is in the disabled list is only an ASSERT.
+    SWIFT_UNSAFE void enable(AudioNodeOutput*);
+    SWIFT_UNSAFE void disable(AudioNodeOutput*);
 
     // pull() processes all of the AudioNodes connected to us.
     // In the case of multiple connections it sums the result into an internal summing bus.
@@ -105,6 +109,28 @@ private:
     void sumAllConnections(AudioBus& summingBus, size_t framesToProcess);
 
     Ref<AudioBus> m_internalSummingBus;
-};
+} SWIFT_SHARED_REFERENCE(.swiftRef, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+
+// Inline so Swift can inline them.
+inline AudioBus& AudioNodeInput::bus()
+{
+    ASSERT(context());
+    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
+
+    // Handle single connection specially to allow for in-place processing.
+    if (numberOfRenderingConnections() == 1 && node()->channelCountMode() == ChannelCountMode::Max)
+        SUPPRESS_UNCHECKED_ARG return renderingOutput(0)->bus();
+
+    // Multiple connections case or complex ChannelCountMode (or no connections).
+    return m_internalSummingBus;
+}
+
+inline AudioBus& AudioNodeInput::internalSummingBus()
+{
+    ASSERT(context());
+    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
+
+    return m_internalSummingBus;
+}
 
 } // namespace WebCore

@@ -95,8 +95,9 @@ public:
     AudioNode(BaseAudioContext&, NodeType);
     virtual ~AudioNode();
 
-    BaseAudioContext& context();
-    const BaseAudioContext& context() const;
+    // Defined in BaseAudioContext.h, which this header cannot include.
+    inline BaseAudioContext& context();
+    inline const BaseAudioContext& context() const;
 
     NodeType nodeType() const { return m_nodeType; }
 
@@ -337,6 +338,14 @@ private:
     bool m_isFinishedSourceNode { false };
     bool m_isTailProcessing { false };
 } SWIFT_SHARED_REFERENCE(retainAudioNodeChecked, releaseAudioNodeChecked) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+
+// Inline so Swift can inline them.
+inline AudioNodeInput* AudioNode::input(unsigned i)
+{
+    if (i < m_inputs.size())
+        return m_inputs[i].ptr();
+    return nullptr;
+}
 
 // FIXME: (rdar://130765784) Swift cannot compare two foreign references for identity, so it calls this.
 inline bool isSameAudioNode(const AudioNode& a, const AudioNode& b) { return &a == &b; }
