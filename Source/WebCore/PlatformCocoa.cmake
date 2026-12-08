@@ -1311,6 +1311,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/ImageDecoderFactoryAVF.h
     platform/graphics/avfoundation/InbandMetadataTextTrackPrivateAVF.h
     platform/graphics/avfoundation/InbandTextTrackPrivateAVF.h
+    platform/graphics/avfoundation/InbandTextTrackPrivateAVFSwift.h
     platform/graphics/avfoundation/LegacyCDMPrivateAVFObjC.h
     platform/graphics/avfoundation/MediaPlaybackTargetCocoa.h
     platform/graphics/avfoundation/MediaPlayerPrivateAVFoundation.h
@@ -1319,6 +1320,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/WebMediaSessionManagerMac.h
 
     platform/graphics/avfoundation/objc/AVAssetMIMETypeCache.h
+    platform/graphics/avfoundation/objc/AVAssetMIMETypeCacheSwift.h
     platform/graphics/avfoundation/objc/AVAssetTrackUtilities.h
     platform/graphics/avfoundation/objc/AudioTrackPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/CDMInstanceFairPlayStreamingAVFObjC.h

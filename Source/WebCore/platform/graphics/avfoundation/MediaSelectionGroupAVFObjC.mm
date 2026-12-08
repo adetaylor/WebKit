@@ -56,32 +56,10 @@ MediaSelectionOptionAVFObjC::MediaSelectionOptionAVFObjC(MediaSelectionGroupAVFO
 {
 }
 
-void MediaSelectionOptionAVFObjC::setSelected(bool selected)
-{
-    RefPtr group = m_group.get();
-    if (!group)
-        return;
-
-    if (selected == this->selected())
-        return;
-
-    group->setSelectedOption(selected ? this : nullptr);
-}
-
 bool MediaSelectionOptionAVFObjC::selected() const
 {
     RefPtr protectedGroup = m_group.get();
     return protectedGroup && this == protectedGroup->selectedOption();
-}
-
-int MediaSelectionOptionAVFObjC::index() const
-{
-    RefPtr protectedGroup = m_group.get();
-    if (!protectedGroup)
-        return 0;
-
-    RetainPtr avMediaSelectionGroup = protectedGroup->avMediaSelectionGroup();
-    return [retainPtr([avMediaSelectionGroup options]) indexOfObject:m_mediaSelectionOption.get()];
 }
 
 AVAssetTrack* MediaSelectionOptionAVFObjC::assetTrack() const
@@ -132,67 +110,6 @@ MediaSelectionGroupAVFObjC::~MediaSelectionGroupAVFObjC()
 {
     for (auto& option : m_options.values())
         option->clearGroup();
-}
-
-void MediaSelectionGroupAVFObjC::updateOptions(const Vector<String>& characteristics)
-{
-    assertIsMainThread();
-
-    RetainPtr<NSSet> newAVOptions = adoptNS([[NSSet alloc] initWithArray:[PAL::getAVMediaSelectionGroupClassSingleton() playableMediaSelectionOptionsFromArray:[m_mediaSelectionGroup options]]]);
-    RetainPtr<NSMutableSet> oldAVOptions = adoptNS([[NSMutableSet alloc] initWithCapacity:m_options.size()]);
-    for (auto& avOption : m_options.keys())
-        [oldAVOptions addObject:(__bridge AVMediaSelectionOption *)avOption];
-
-    RetainPtr<NSMutableSet> addedAVOptions = adoptNS([newAVOptions mutableCopy]);
-    [addedAVOptions minusSet:oldAVOptions.get()];
-
-    RetainPtr<NSMutableSet> removedAVOptions = adoptNS([oldAVOptions mutableCopy]);
-    [removedAVOptions minusSet:newAVOptions.get()];
-
-    for (AVMediaSelectionOption* removedAVOption in removedAVOptions.get()) {
-        if (RefPtr protectedSelectedOption = selectedOption(); protectedSelectedOption && removedAVOption == protectedSelectedOption->avMediaSelectionOption())
-            m_selectedOption = nullptr;
-
-        m_options.remove((__bridge CFTypeRef)removedAVOption);
-    }
-ALLOW_DEPRECATED_DECLARATIONS_BEGIN
-    RetainPtr<AVMediaSelectionOption> selectedOption = [m_playerItem selectedMediaOptionInMediaSelectionGroup:m_mediaSelectionGroup.get()];
-ALLOW_DEPRECATED_DECLARATIONS_END
-    for (AVMediaSelectionOption* addedAVOption in addedAVOptions.get()) {
-        Ref addedOption = MediaSelectionOptionAVFObjC::create(*this, addedAVOption);
-        if (addedAVOption == selectedOption)
-            m_selectedOption = addedOption.get();
-        m_options.set((__bridge CFTypeRef)addedAVOption, WTF::move(addedOption));
-    }
-
-    if (!m_shouldSelectOptionAutomatically)
-        return;
-
-    RetainPtr filteredOptions = [PAL::getAVMediaSelectionGroupClassSingleton() mediaSelectionOptionsFromArray:[m_mediaSelectionGroup options]
-        filteredAndSortedAccordingToPreferredLanguages:createNSArray(userPreferredLanguages(ShouldMinimizeLanguages::No)).get()];
-
-    if (![filteredOptions count] && characteristics.isEmpty())
-        return;
-
-    // If no options match our language selection, search for matching characteristics across all the group's options
-    if (![filteredOptions count])
-        filteredOptions = [m_mediaSelectionGroup options];
-
-    RetainPtr optionsWithCharacteristics = [PAL::getAVMediaSelectionGroupClassSingleton() mediaSelectionOptionsFromArray:filteredOptions.get() withMediaCharacteristics:createNSArray(characteristics).get()];
-    if (optionsWithCharacteristics && [optionsWithCharacteristics count])
-        filteredOptions = optionsWithCharacteristics;
-
-    if (![filteredOptions count])
-        return;
-
-    RetainPtr preferredOption = [filteredOptions objectAtIndex:0];
-    if (RefPtr protectedSelectedOption = this->selectedOption(); protectedSelectedOption && protectedSelectedOption->avMediaSelectionOption() == preferredOption)
-        return;
-
-    ASSERT(m_options.contains((__bridge CFTypeRef)preferredOption.get()));
-    RefPtr selectedOptionAVFObjC = m_options.get((__bridge CFTypeRef)preferredOption.get());
-    m_selectedOption = selectedOptionAVFObjC;
-    m_selectionTimer.startOneShot(0_s);
 }
 
 void MediaSelectionGroupAVFObjC::setSelectedOption(MediaSelectionOptionAVFObjC* option)

@@ -79,6 +79,12 @@ public:
     WEBCORE_EXPORT void setTextTrackRepresentationLayer(PlatformLayer*) final;
     WEBCORE_EXPORT void syncTextTrackBounds() final;
 
+    // FIXME: Move this logging to Swift when WebCore's logging has a Swift form.
+    void logDidDestroyVideoLayer() const;
+#if ENABLE(VIDEO_PRESENTATION_MODE)
+    void logSetVideoFullscreenFrame(FloatRect) const;
+#endif
+
 private:
 
 #if !RELEASE_LOG_DISABLED

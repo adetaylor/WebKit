@@ -37,7 +37,6 @@
 #include "Logging.h"
 #include "PlatformLayer.h"
 #include "PlatformTimeRanges.h"
-#include "ScriptDisallowedScope.h"
 #include "Settings.h"
 #include <CoreMedia/CoreMedia.h>
 #include <JavaScriptCore/DataView.h>
@@ -68,7 +67,6 @@ MediaPlayerPrivateAVFoundation::MediaPlayerPrivateAVFoundation(MediaPlayer& play
     , m_cachedDuration(MediaTime::invalidTime())
     , m_maxTimeLoadedAtLastDidLoadingProgress(MediaTime::invalidTime())
     , m_delayCharacteristicsChangedNotification(0)
-    , m_mainThreadCallPending(false)
     , m_assetIsPlayable(false)
     , m_pageIsVisible(false)
     , m_loadingMetadata(false)
@@ -91,6 +89,7 @@ MediaPlayerPrivateAVFoundation::~MediaPlayerPrivateAVFoundation()
     setIgnoreLoadStateChanges(true);
 }
 
+// FIXME: Move these three to Swift when Swift no longer retains the player around each virtual call (no radar: not yet filed).
 MediaPlayerPrivateAVFoundation::MediaRenderingMode MediaPlayerPrivateAVFoundation::currentRenderingMode() const
 {
     if (hasVideoInlineLayer())
@@ -117,53 +116,15 @@ MediaPlayerPrivateAVFoundation::MediaRenderingMode MediaPlayerPrivateAVFoundatio
     return MediaRenderingMode::MediaRenderingToContext;
 }
 
-bool MediaPlayerPrivateAVFoundation::hasSetUpVideoRendering() const
+MediaPlayerMovieLoadType MediaPlayerPrivateAVFoundation::movieLoadType() const
 {
-    return hasLayerRenderer() || hasContextRenderer();
-}
+    if (!metaDataAvailable() || assetStatus() == MediaPlayerAVAssetStatusUnknown)
+        return MediaPlayer::MovieLoadType::Unknown;
 
-void MediaPlayerPrivateAVFoundation::setUpVideoRendering()
-{
-    if (!isReadyForVideoSetup())
-        return;
+    if (isHLS())
+        return MediaPlayer::MovieLoadType::HttpLiveStream;
 
-    MediaRenderingMode currentMode = currentRenderingMode();
-    MediaRenderingMode preferredMode = preferredRenderingMode();
-
-    if (currentMode == preferredMode && currentMode != MediaRenderingMode::MediaRenderingNone)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, preferredMode);
-
-    switch (preferredMode) {
-    case MediaRenderingMode::MediaRenderingNone:
-        tearDownVideoRendering();
-        break;
-
-    case MediaRenderingMode::MediaRenderingToContext:
-        destroyVideoLayer();
-        createContextVideoRenderer();
-        break;
-
-    case MediaRenderingMode::MediaRenderingToLayer:
-        destroyContextVideoRenderer();
-        createVideoLayer();
-        break;
-    }
-
-    // If using a movie layer, inform the client so the compositing tree is updated.
-    if (currentMode == MediaRenderingMode::MediaRenderingToLayer || preferredMode == MediaRenderingMode::MediaRenderingToLayer)
-        setNeedsRenderingModeChanged();
-}
-
-void MediaPlayerPrivateAVFoundation::tearDownVideoRendering()
-{
-    INFO_LOG(LOGIDENTIFIER);
-
-    destroyContextVideoRenderer();
-
-    if (platformLayer())
-        destroyVideoLayer();
+    return MediaPlayer::MovieLoadType::Download;
 }
 
 void MediaPlayerPrivateAVFoundation::setNeedsRenderingModeChanged()
@@ -178,14 +139,6 @@ void MediaPlayerPrivateAVFoundation::setNeedsRenderingModeChanged()
         if (RefPtr protectedThis = weakThis.get())
             protectedThis->renderingModeChanged();
     });
-}
-
-void MediaPlayerPrivateAVFoundation::renderingModeChanged()
-{
-    ASSERT(m_needsRenderingModeChanged);
-    m_needsRenderingModeChanged = false;
-    if (RefPtr player = m_player.get())
-        player->renderingModeChanged();
 }
 
 void MediaPlayerPrivateAVFoundation::load(const String& url)
@@ -218,26 +171,6 @@ void MediaPlayerPrivateAVFoundation::load(const URL&, const LoadOptions&, MediaS
 }
 #endif
 
-void MediaPlayerPrivateAVFoundation::prepareToPlay()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    setPreload(MediaPlayer::Preload::Auto);
-}
-
-MediaTime MediaPlayerPrivateAVFoundation::duration() const
-{
-    if (m_cachedDuration.isValid())
-        return m_cachedDuration;
-
-    MediaTime duration = platformDuration();
-    if (!duration || duration.isInvalid())
-        return MediaTime::zeroTime();
-
-    m_cachedDuration = duration;
-
-    return m_cachedDuration;
-}
-
 Ref<MediaTimePromise> MediaPlayerPrivateAVFoundation::seekToTarget(const SeekTarget& target)
 {
     m_seekPromise.emplace(PlatformMediaError::Cancelled);
@@ -253,26 +186,6 @@ Ref<MediaTimePromise> MediaPlayerPrivateAVFoundation::seekToTarget(const SeekTar
     Ref promise = m_seekPromise->promise();
     seekInternal(target);
     return promise;
-}
-
-void MediaPlayerPrivateAVFoundation::seekInternal(const SeekTarget& target)
-{
-    m_seeking = true;
-
-    if (!metaDataAvailable())
-        return;
-
-    SeekTarget adjustedTarget = target;
-    if (target.time > duration())
-        adjustedTarget.time = duration();
-
-    if (RefPtr track = currentTextTrack().get())
-        track->beginSeeking();
-
-    ALWAYS_LOG(LOGIDENTIFIER, "seeking to ", adjustedTarget.time);
-
-    m_lastSeekTime = adjustedTarget.time;
-    seekToTargetInternal(adjustedTarget);
 }
 
 const PlatformTimeRanges& MediaPlayerPrivateAVFoundation::buffered() const
@@ -302,133 +215,10 @@ MediaTime MediaPlayerPrivateAVFoundation::minTimeSeekable() const
     return m_cachedMinTimeSeekable;
 }
 
-MediaTime MediaPlayerPrivateAVFoundation::maxTimeLoaded() const
-{
-    if (!metaDataAvailable())
-        return MediaTime::zeroTime();
-
-    if (!m_cachedMaxTimeLoaded)
-        m_cachedMaxTimeLoaded = platformMaxTimeLoaded();
-
-    return m_cachedMaxTimeLoaded;   
-}
-
-bool MediaPlayerPrivateAVFoundation::didLoadingProgress() const
-{
-    if (!duration())
-        return false;
-    MediaTime currentMaxTimeLoaded = maxTimeLoaded();
-    bool didLoadingProgress = currentMaxTimeLoaded != m_maxTimeLoadedAtLastDidLoadingProgress;
-    m_maxTimeLoadedAtLastDidLoadingProgress = currentMaxTimeLoaded;
-
-    return didLoadingProgress;
-}
-
-bool MediaPlayerPrivateAVFoundation::paused() const
-{
-    if (!metaDataAvailable())
-        return true;
-
-    return platformPaused();
-}
-
-bool MediaPlayerPrivateAVFoundation::seeking() const
-{
-    if (!metaDataAvailable())
-        return false;
-
-    return m_seeking;
-}
-
-FloatSize MediaPlayerPrivateAVFoundation::naturalSize() const
-{
-    if (!metaDataAvailable())
-        return IntSize();
-
-    // In spite of the name of this method, return the natural size transformed by the 
-    // initial movie scale because the spec says intrinsic size is:
-    //
-    //    ... the dimensions of the resource in CSS pixels after taking into account the resource's 
-    //    dimensions, aspect ratio, clean aperture, resolution, and so forth, as defined for the 
-    //    format used by the resource
-
-    return m_cachedNaturalSize;
-}
-
-bool MediaPlayerPrivateAVFoundation::isReadyForVideoSetup() const
-{
-    // AVFoundation will not return true for firstVideoFrameAvailable until
-    // an AVPlayerLayer has been added to the AVPlayerItem, so allow video setup
-    // here if a video track to trigger allocation of a AVPlayerLayer.
-    return (m_isAllowedToRender || m_cachedHasVideo) && m_readyState >= MediaPlayer::ReadyState::HaveMetadata && m_pageIsVisible;
-}
-
-MediaPlayerMovieLoadType MediaPlayerPrivateAVFoundation::movieLoadType() const
-{
-    if (!metaDataAvailable() || assetStatus() == MediaPlayerAVAssetStatusUnknown)
-        return MediaPlayer::MovieLoadType::Unknown;
-
-    if (isHLS())
-        return MediaPlayer::MovieLoadType::HttpLiveStream;
-
-    return MediaPlayer::MovieLoadType::Download;
-}
-
-void MediaPlayerPrivateAVFoundation::prepareForRendering()
-{
-    if (m_isAllowedToRender)
-        return;
-    m_isAllowedToRender = true;
-
-    setUpVideoRendering();
-
-    if (currentRenderingMode() == MediaRenderingMode::MediaRenderingToLayer || preferredRenderingMode() == MediaRenderingMode::MediaRenderingToLayer)
-        setNeedsRenderingModeChanged();
-}
-
-void MediaPlayerPrivateAVFoundation::acceleratedRenderingStateChanged()
-{
-    // Set up or change the rendering path if necessary.
-    setUpVideoRendering();
-}
-
-bool MediaPlayerPrivateAVFoundation::supportsFullscreen() const
-{
-    // FIXME: WebVideoFullscreenController assumes a QTKit/QuickTime media engine
-#if ENABLE(FULLSCREEN_API) || (PLATFORM(IOS_FAMILY) && HAVE(AVKIT))
-    return true;
-#else
-    return false;
-#endif
-}
-
 void MediaPlayerPrivateAVFoundation::setResolvedURL(URL&& resolvedURL)
 {
     m_resolvedURL = WTF::move(resolvedURL);
     m_resolvedOrigin = SecurityOrigin::create(m_resolvedURL);
-}
-
-void MediaPlayerPrivateAVFoundation::updateStates()
-{
-    // MediaPlayerPrivateAVFoundation.swift's raw values.
-    static_assert(MediaPlayerPrivateAVFoundation::MediaPlayerAVAssetStatusDoesNotExist == 0 && MediaPlayerPrivateAVFoundation::MediaPlayerAVAssetStatusLoading == 2
-        && MediaPlayerPrivateAVFoundation::MediaPlayerAVAssetStatusFailed == 3 && MediaPlayerPrivateAVFoundation::MediaPlayerAVAssetStatusCancelled == 4 && MediaPlayerPrivateAVFoundation::MediaPlayerAVAssetStatusNetworkError == 5
-        && MediaPlayerPrivateAVFoundation::MediaPlayerAVAssetStatusLoaded == 6 && MediaPlayerPrivateAVFoundation::MediaPlayerAVAssetStatusPlayable == 7);
-    static_assert(MediaPlayerPrivateAVFoundation::MediaPlayerAVPlayerItemStatusUnknown == 1 && MediaPlayerPrivateAVFoundation::MediaPlayerAVPlayerItemStatusFailed == 2
-        && MediaPlayerPrivateAVFoundation::MediaPlayerAVPlayerItemStatusReadyToPlay == 3 && MediaPlayerPrivateAVFoundation::MediaPlayerAVPlayerItemStatusPlaybackBufferEmpty == 4
-        && MediaPlayerPrivateAVFoundation::MediaPlayerAVPlayerItemStatusPlaybackBufferFull == 5 && MediaPlayerPrivateAVFoundation::MediaPlayerAVPlayerItemStatusPlaybackLikelyToKeepUp == 6);
-
-    if (m_ignoreLoadStateChanges)
-        return;
-
-    ScriptDisallowedScope::InMainThread scriptDisallowedScope;
-    updateReadiness();
-}
-
-void MediaPlayerPrivateAVFoundation::timeChanged(const MediaTime& time)
-{
-    UNUSED_PARAM(time);
-    INFO_LOG(LOGIDENTIFIER, "- ", time);
 }
 
 void MediaPlayerPrivateAVFoundation::resolveSeekPromiseIfNeeded()
@@ -441,182 +231,14 @@ void MediaPlayerPrivateAVFoundation::resolveSeekPromiseIfNeeded()
     }
 }
 
-void MediaPlayerPrivateAVFoundation::setPreload(MediaPlayer::Preload preload)
+RefPtr<InbandTextTrackPrivateAVF> MediaPlayerPrivateAVFoundation::textTrackAt(size_t index) const
 {
-    ALWAYS_LOG(LOGIDENTIFIER, " - ", static_cast<int>(preload));
-    m_preload = preload;
-    if (m_assetURL.isEmpty())
-        return;
-
-    if (m_preload >= MediaPlayer::Preload::MetaData && assetStatus() == MediaPlayerAVAssetStatusDoesNotExist)
-        createAVAssetForURL(m_assetURL);
-
-    // Don't force creation of the player and player item unless we already know that the asset is playable. If we aren't
-    // there yet, or if we already know it is not playable, creating them now won't help.
-    if (m_preload == MediaPlayer::Preload::Auto && m_assetIsPlayable) {
-        createAVPlayerItem();
-        createAVPlayer();
-    }
+    return m_textTracks[index];
 }
 
-void MediaPlayerPrivateAVFoundation::configureInbandTracks()
+void MediaPlayerPrivateAVFoundation::clearTextTrackList()
 {
-    RefPtr<InbandTextTrackPrivateAVF> trackToEnable;
-    
-    synchronizeTextTrackState();
-
-    // AVFoundation can only emit cues for one track at a time, so enable the first track that is showing, or the first that
-    // is hidden if none are showing. Otherwise disable all tracks.
-    for (unsigned i = 0; i < m_textTracks.size(); ++i) {
-        RefPtr<InbandTextTrackPrivateAVF> track = m_textTracks[i];
-        if (track->mode() == InbandTextTrackPrivate::Mode::Showing) {
-            trackToEnable = track;
-            break;
-        }
-        if (track->mode() == InbandTextTrackPrivate::Mode::Hidden)
-            trackToEnable = track;
-    }
-
-    setCurrentTextTrack(trackToEnable.get());
-}
-
-void MediaPlayerPrivateAVFoundation::trackModeChanged()
-{
-    configureInbandTracks();
-}
-
-void MediaPlayerPrivateAVFoundation::clearTextTracks()
-{
-    auto player = this->player();
-    for (auto& track : m_textTracks) {
-        if (player)
-            player->removeTextTrack(*track);
-        track->disconnect();
-    }
     m_textTracks.clear();
-}
-
-void MediaPlayerPrivateAVFoundation::processNewAndRemovedTextTracks(const Vector<RefPtr<InbandTextTrackPrivateAVF>>& removedTextTracks)
-{
-    auto player = this->player();
-    if (removedTextTracks.size()) {
-        for (unsigned i = 0; i < m_textTracks.size(); ) {
-            if (!removedTextTracks.contains(m_textTracks[i])) {
-                ++i;
-                continue;
-            }
-            if (player)
-                player->removeTextTrack(Ref { *m_textTracks[i] });
-            m_textTracks.removeAt(i);
-        }
-    }
-
-    unsigned trackCount = m_textTracks.size();
-    unsigned inBandCount = 0;
-    for (unsigned i = 0; i < trackCount; ++i) {
-        RefPtr<InbandTextTrackPrivateAVF> track = m_textTracks[i];
-
-        if (track->textTrackCategory() == InbandTextTrackPrivateAVF::OutOfBand)
-            continue;
-
-        track->setTextTrackIndex(inBandCount);
-        ++inBandCount;
-        if (track->hasBeenReported())
-            continue;
-
-        track->setHasBeenReported(true);
-        if (player)
-            player->addTextTrack(*track);
-    }
-
-    if (trackCount != m_textTracks.size())
-        INFO_LOG(LOGIDENTIFIER, "found ", m_textTracks.size(), " text tracks");
-}
-
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-void MediaPlayerPrivateAVFoundation::playbackTargetIsWirelessChanged()
-{
-    if (RefPtr player = m_player.get())
-        player->currentPlaybackTargetIsWirelessChanged(player->isCurrentPlaybackTargetWireless());
-}
-#endif
-
-#if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-auto MediaPlayerPrivateAVFoundation::extractKeyURIKeyIDAndCertificateFromInitData(Uint8Array* initData) -> KeyURIKeyIDAndCertificate
-{
-    KeyURIKeyIDAndCertificate result;
-
-    // initData should have the following layout:
-    // [4 bytes: keyURI length][N bytes: keyURI][4 bytes: contentID length], [N bytes: contentID], [4 bytes: certificate length][N bytes: certificate]
-    if (initData->byteLength() < 4)
-        return result;
-
-    RefPtr<ArrayBuffer> initDataBuffer = initData->unsharedBuffer();
-
-    // Use a DataView to read uint32 values from the buffer, as Uint32Array requires the reads be aligned on 4-byte boundaries. 
-    auto initDataView = JSC::DataView::create(initDataBuffer.copyRef(), 0, initDataBuffer->byteLength());
-    uint32_t offset = 0;
-    bool status = true;
-
-    uint32_t keyURILength = initDataView->get<uint32_t>(offset, true, &status);
-    offset += 4;
-    if (!status || offset + keyURILength > initData->length())
-        return result;
-
-    auto keyURIArray = Uint16Array::tryCreate(initDataBuffer.copyRef(), offset, keyURILength);
-    if (!keyURIArray)
-        return result;
-
-    result.keyURI = spanReinterpretCast<const char16_t>(keyURIArray->span().first(keyURILength));
-    offset += keyURILength;
-
-    uint32_t keyIDLength = initDataView->get<uint32_t>(offset, true, &status);
-    offset += 4;
-    if (!status || offset + keyIDLength > initData->length())
-        return result;
-
-    auto keyIDArray = Uint8Array::tryCreate(initDataBuffer.copyRef(), offset, keyIDLength);
-    if (!keyIDArray)
-        return result;
-
-    result.keyID = spanReinterpretCast<const char16_t>(keyIDArray->span().first(keyIDLength));
-    offset += keyIDLength;
-
-    uint32_t certificateLength = initDataView->get<uint32_t>(offset, true, &status);
-    offset += 4;
-    if (!status || offset + certificateLength > initData->length())
-        return result;
-
-    result.certificate = Uint8Array::tryCreate(WTF::move(initDataBuffer), offset, certificateLength);
-    if (!result.certificate)
-        return result;
-
-    result.succeeded = true;
-    return result;
-}
-#endif
-
-bool MediaPlayerPrivateAVFoundation::canSaveMediaData() const
-{
-    URL url = resolvedURL();
-
-    if (url.protocolIsFile())
-        return true;
-
-    if (!url.protocolIsInHTTPFamily())
-        return false;
-
-    if (isLiveStream())
-        return false;
-
-    return true;
-}
-
-bool MediaPlayerPrivateAVFoundation::shouldEnableInheritURIQueryComponent() const
-{
-    static NeverDestroyed<const AtomString> iTunesInheritsURIQueryComponent(MAKE_STATIC_STRING_IMPL("x-itunes-inherit-uri-query-component"));
-    auto player = this->player();
-    return player && player->doesHaveAttribute(iTunesInheritsURIQueryComponent);
 }
 
 void MediaPlayerPrivateAVFoundation::queueTaskOnEventLoop(Function<void()>&& task)
@@ -624,48 +246,6 @@ void MediaPlayerPrivateAVFoundation::queueTaskOnEventLoop(Function<void()>&& tas
     ASSERT_WITH_SECURITY_IMPLICATION(isMainThread());
     if (RefPtr player = m_player.get())
         player->queueTaskOnEventLoop(WTF::move(task));
-}
-
-void MediaPlayerPrivateAVFoundation::notifyMediaPlayer(MediaPlayerNotification notification) const
-{
-    RefPtr player = m_player.get();
-    if (!player)
-        return;
-    switch (notification) {
-    case MediaPlayerNotification::NetworkStateChanged:
-        player->networkStateChanged();
-        return;
-    case MediaPlayerNotification::ReadyStateChanged:
-        player->readyStateChanged();
-        return;
-    case MediaPlayerNotification::SizeChanged:
-        player->sizeChanged();
-        return;
-    case MediaPlayerNotification::CharacteristicChanged:
-        player->characteristicChanged();
-        return;
-    case MediaPlayerNotification::FirstVideoFrameAvailable:
-        player->firstVideoFrameAvailable();
-        return;
-    case MediaPlayerNotification::RateChanged:
-        player->rateChanged();
-        return;
-    case MediaPlayerNotification::BufferedTimeRangesChanged:
-        player->bufferedTimeRangesChanged();
-        return;
-    case MediaPlayerNotification::SeekableTimeRangesChanged:
-        player->seekableTimeRangesChanged();
-        return;
-    case MediaPlayerNotification::TimeChanged:
-        player->timeChanged();
-        return;
-    }
-}
-
-bool MediaPlayerPrivateAVFoundation::mediaPlayerRenderingCanBeAccelerated() const
-{
-    RefPtr player = m_player.get();
-    return player && player->renderingCanBeAccelerated();
 }
 
 bool MediaPlayerPrivateAVFoundation::runPendingSeek()
@@ -678,32 +258,17 @@ bool MediaPlayerPrivateAVFoundation::runPendingSeek()
     return true;
 }
 
-void MediaPlayerPrivateAVFoundation::endSeekingCurrentTextTrack()
-{
-    if (RefPtr track = currentTextTrack().get())
-        track->endSeeking();
-}
-
-bool MediaPlayerPrivateAVFoundation::hasLoadedBeyondCurrentTime() const
-{
-    return maxTimeLoaded() > currentTime();
-}
-
-bool MediaPlayerPrivateAVFoundation::hasLoadedToDuration() const
-{
-    return maxTimeLoaded() >= duration();
-}
-
-bool MediaPlayerPrivateAVFoundation::willLogFromSwift(MediaPlayerAVFoundationLogLevel level) const
+bool MediaPlayerPrivateAVFoundation::willLogFromSwift(MediaPlayerAVFoundationLogLevel level, [[maybe_unused]] bool tellsObserversOnce) const
 {
 #if !RELEASE_LOG_DISABLED
-    // The logger filters again, and tells its observers.
+    // The logger filters again, and tells its observers. A line that logFromSwift's macros log tells them there instead,
+    // so it is built when the logger would emit it or an observer would take it.
     switch (level) {
     case MediaPlayerAVFoundationLogLevel::Always:
     case MediaPlayerAVFoundationLogLevel::Error:
-        return logger().enabled();
+        return logger().enabled() || (tellsObserversOnce && Logger::hasMessageHandlerObservers());
     case MediaPlayerAVFoundationLogLevel::Info:
-        return logger().willLog(logChannel(), WTFLogLevel::Info, { });
+        return tellsObserversOnce ? (logger().enabled() && logChannel().state != WTFLogChannelState::Off && logChannel().level >= WTFLogLevel::Info) || Logger::hasMessageHandlerObservers() : logger().willLog(logChannel(), WTFLogLevel::Info, { });
     case MediaPlayerAVFoundationLogLevel::Debug:
         return logger().willLog(logChannel(), WTFLogLevel::Debug, { });
     }
@@ -716,20 +281,72 @@ bool MediaPlayerPrivateAVFoundation::willLogFromSwift(MediaPlayerAVFoundationLog
 void MediaPlayerPrivateAVFoundation::logFromSwift(MediaPlayerAVFoundationLogLevel level, WTF::SpanUInt8 message NOESCAPE) const
 {
 #if !RELEASE_LOG_DISABLED
-    auto text = String::fromUTF8(message);
-    switch (level) {
-    case MediaPlayerAVFoundationLogLevel::Always:
-        ALWAYS_LOG(LOGIDENTIFIER, text);
+    // A message that starts with a unit separator is the log site's method, then each argument the logger takes as a value,
+    // each after a unit separator. A method that contains "::" is the whole site name. Any other message is one text, logged under this function's name.
+    static constexpr uint8_t separator = 0x1F;
+    if (message.empty() || message[0] != separator) {
+        auto text = String::fromUTF8(message);
+        switch (level) {
+        case MediaPlayerAVFoundationLogLevel::Always:
+            ALWAYS_LOG(LOGIDENTIFIER, text);
+            return;
+        case MediaPlayerAVFoundationLogLevel::Error:
+            ERROR_LOG(LOGIDENTIFIER, text);
+            return;
+        case MediaPlayerAVFoundationLogLevel::Info:
+            INFO_LOG(LOGIDENTIFIER, text);
+            return;
+        case MediaPlayerAVFoundationLogLevel::Debug:
+            DEBUG_LOG(LOGIDENTIFIER, text);
+            return;
+        }
         return;
-    case MediaPlayerAVFoundationLogLevel::Error:
-        ERROR_LOG(LOGIDENTIFIER, text);
+    }
+
+    auto parts = String::fromUTF8(message.subspan(1)).splitAllowingEmptyEntries(separator);
+    if (parts.isEmpty())
         return;
-    case MediaPlayerAVFoundationLogLevel::Info:
-        INFO_LOG(LOGIDENTIFIER, text);
-        return;
-    case MediaPlayerAVFoundationLogLevel::Debug:
-        DEBUG_LOG(LOGIDENTIFIER, text);
-        return;
+
+    String method = parts[0];
+    CString methodName { byteCast<char>(method.utf8().span()) };
+    Logger::LogSiteIdentifier identifier = method.contains("::"_s) ? Logger::LogSiteIdentifier(methodName.data(), logIdentifier()) : Logger::LogSiteIdentifier(logClassName(), methodName.data(), logIdentifier());
+
+    auto log = [&](const auto&... arguments) {
+        switch (level) {
+        case MediaPlayerAVFoundationLogLevel::Always:
+            ALWAYS_LOG(identifier, arguments...);
+            return;
+        case MediaPlayerAVFoundationLogLevel::Error:
+            ERROR_LOG(identifier, arguments...);
+            return;
+        case MediaPlayerAVFoundationLogLevel::Info:
+            INFO_LOG(identifier, arguments...);
+            return;
+        case MediaPlayerAVFoundationLogLevel::Debug:
+            DEBUG_LOG(identifier, arguments...);
+            return;
+        }
+    };
+
+    switch (parts.size()) {
+    case 1:
+        return log();
+    case 2:
+        return log(parts[1]);
+    case 3:
+        return log(parts[1], parts[2]);
+    case 4:
+        return log(parts[1], parts[2], parts[3]);
+    case 5:
+        return log(parts[1], parts[2], parts[3], parts[4]);
+    case 6:
+        return log(parts[1], parts[2], parts[3], parts[4], parts[5]);
+    case 7:
+        return log(parts[1], parts[2], parts[3], parts[4], parts[5], parts[6]);
+    case 8:
+        return log(parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7]);
+    default:
+        return log(parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7], parts[8]);
     }
 #else
     UNUSED_PARAM(level);

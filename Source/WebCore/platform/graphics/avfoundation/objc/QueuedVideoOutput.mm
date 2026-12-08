@@ -197,14 +197,6 @@ QueuedVideoOutput::~QueuedVideoOutput()
     invalidate();
 }
 
-bool QueuedVideoOutput::valid()
-{
-    return m_videoTimebaseObserver
-        && m_videoOutput
-        && m_player
-        && m_playerItem;
-}
-
 void QueuedVideoOutput::invalidate()
 {
     RetainPtr videoOutput = std::exchange(m_videoOutput, nil);
@@ -342,14 +334,6 @@ void QueuedVideoOutput::purgeVideoFrameEntries()
 void QueuedVideoOutput::purgeImagesBeforeTime(const MediaTime& time)
 {
     m_videoFrames.erase(m_videoFrames.begin(), findImageForTime(m_videoFrames, time));
-}
-
-void QueuedVideoOutput::rateChanged(float rate)
-{
-    m_paused = !rate;
-
-    if (m_paused)
-        [m_videoOutput requestNotificationOfMediaDataChangeAsSoonAsPossible];
 }
 
 }

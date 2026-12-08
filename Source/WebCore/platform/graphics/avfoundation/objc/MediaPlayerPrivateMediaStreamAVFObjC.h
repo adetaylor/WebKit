@@ -28,10 +28,13 @@
 #include <wtf/Platform.h>
 #if ENABLE(MEDIA_STREAM) && USE(AVFOUNDATION)
 
+// FIXME: Goes with paintCurrentFrameInContextFromSwift (no radar: not yet filed).
+#include <WebCore/GraphicsContextSwiftBridge.h>
 #include <WebCore/MediaPlayerPrivate.h>
 #include <WebCore/MediaStreamPrivate.h>
 #include <WebCore/SampleBufferDisplayLayer.h>
 #include <wtf/Deque.h>
+#include <wtf/EscapableByteSpan.h>
 #include <wtf/Forward.h>
 #include <wtf/Lock.h>
 #include <wtf/LoggerHelper.h>
@@ -51,6 +54,9 @@ class VideoLayerManagerObjC;
 class VideoTrackPrivateMediaStream;
 
 enum class VideoFrameRotation : uint16_t;
+
+// FIXME: (rdar://170854276) Goes when Swift can spell a class template specialization.
+using OptionalVideoFrameMetadata = std::optional<VideoFrameMetadata>;
 
 class MediaPlayerPrivateMediaStreamAVFObjC final
     : public MediaPlayerPrivateInterface
@@ -93,6 +99,11 @@ public:
     ASCIILiteral logClassName() const override { return "MediaPlayerPrivateMediaStreamAVFObjC"_s; }
     uint64_t logIdentifier() const final { return m_logIdentifier; }
     WTFLogChannel& logChannel() const final;
+
+    // FIXME: Goes when Swift can call Logger's variadic log members (no radar: not yet filed).
+    bool willLogFromSwift(WTFLogLevel) const;
+    void logFromSwift(WTFLogLevel, WTF::SpanUInt8 method NOESCAPE) const;
+    void logFromSwift(WTFLogLevel, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const;
 
     USING_CAN_MAKE_WEAKPTR(MediaStreamTrackPrivateObserver);
 
@@ -185,7 +196,6 @@ private:
     void updateReadyState();
 
     void updateTracks();
-    void updateRenderingMode();
     void scheduleRenderingModeChanged();
     void checkSelectedVideoTrack();
     void updateDisplayLayer();
@@ -207,6 +217,9 @@ private:
     DisplayMode currentDisplayMode() const;
     bool updateDisplayMode();
     void updateCurrentFrameImage();
+    // Implemented in Swift.
+    // FIXME: Goes, with paintCurrentFrameInContext's call of it, when Swift can name GraphicsContext (no radar: not yet filed).
+    void paintCurrentFrameInContextFromSwift(GraphicsContextView, FloatRect, bool paintItBlack);
 
     enum class PlaybackState {
         None,

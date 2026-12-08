@@ -251,6 +251,35 @@ TEST_F(MediaPlayerPrivateAVFoundationObjCTest, IsAudibleIgnoresAudioTrackLossWhi
     EXPECT_EQ(playerPrivate->isAudible(), false);
 }
 
+#if ENABLE(LEGACY_ENCRYPTED_MEDIA)
+
+// "\016" is 0x0E, which equalLettersIgnoringASCIICase() takes for '.' since it sets the 0x20 bit of every character.
+// equalIgnoringASCIICase() folds only A-Z.
+TEST_F(MediaPlayerPrivateAVFoundationObjCTest, SupportsKeySystemComparesNamesAsLetters)
+{
+    auto supports = [](ASCIILiteral keySystem, ASCIILiteral mimeType = ""_s) {
+        return WebCore::MediaPlayer::supportsKeySystem(keySystem, mimeType);
+    };
+
+    EXPECT_TRUE(supports("com.apple.fps"_s));
+    EXPECT_TRUE(supports("COM.APPLE.FPS"_s));
+    EXPECT_TRUE(supports("com\016apple\016fps"_s));
+    EXPECT_TRUE(supports("org.w3c.clearkey"_s));
+    EXPECT_TRUE(supports("ORG.W3C.CLEARKEY"_s));
+    EXPECT_TRUE(supports("org\016w3c\016clearkey"_s));
+
+    EXPECT_TRUE(supports("com.apple.fps.1_0"_s));
+    EXPECT_TRUE(supports("COM.APPLE.FPS.1_0"_s));
+    EXPECT_FALSE(supports("com\016apple\016fps\0161_0"_s));
+    EXPECT_FALSE(supports("com.apple.fps.2_0"_s));
+
+    EXPECT_FALSE(supports(""_s));
+    EXPECT_FALSE(supports("org.w3c.clearkey"_s, "video/mp4"_s));
+    EXPECT_FALSE(supports("org\016w3c\016clearkey"_s, "video/mp4"_s));
+}
+
+#endif
+
 TEST_F(MediaPlayerPrivateAVFoundationObjCReplay, StateTimeSeekAndRate)
 {
     mediaPlayer->load(videoWithAudioURL(), { });

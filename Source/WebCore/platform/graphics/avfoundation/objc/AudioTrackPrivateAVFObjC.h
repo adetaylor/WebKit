@@ -72,6 +72,9 @@ public:
 
     NODELETE MediaSelectionOptionAVFObjC* mediaSelectionOption();
 
+    // FIXME: Make this private when WebKit's Swift honours a C++ friend declaration (no radar: not yet filed).
+    void resetPropertiesFromTrack();
+
 private:
     friend class MediaPlayerPrivateAVFoundationObjC;
     AudioTrackPrivateAVFObjC(AVPlayerItemTrack*);
@@ -79,7 +82,15 @@ private:
     AudioTrackPrivateAVFObjC(MediaSelectionOptionAVFObjC&);
     AudioTrackPrivateAVFObjC(Ref<AVTrackPrivateAVFObjCImpl>&&);
 
-    void resetPropertiesFromTrack();
+    // FIXME: Remove these using declarations when AudioTrackPrivateAVF's setters are public, for the Swift extension.
+    using AudioTrackPrivateAVF::setTrackIndex;
+    using AudioTrackPrivateAVF::setKind;
+    using AudioTrackPrivateAVF::setId;
+    using AudioTrackPrivateAVF::setLabel;
+    using AudioTrackPrivateAVF::setLanguage;
+    // FIXME: Remove setEnabledFromTrack when WebKit's Swift can call a base class member that its derived class overrides (no radar: not yet filed).
+    void setEnabledFromTrack(bool value) { AudioTrackPrivateAVF::setEnabled(value); }
+
     void audioTrackConfigurationChanged();
     const Ref<AVTrackPrivateAVFObjCImpl> m_impl;
 

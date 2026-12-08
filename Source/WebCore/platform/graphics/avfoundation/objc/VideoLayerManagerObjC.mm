@@ -29,7 +29,7 @@
 #import "Color.h"
 #import "Logging.h"
 #import "TextTrackRepresentation.h"
-#import "WebCoreCALayerExtras.h"
+#import "WebCore-Swift.h"
 #import "WebVideoContainerLayer.h"
 #import <mach/mach_init.h>
 #import <mach/mach_port.h>
@@ -38,10 +38,6 @@
 #import <wtf/Logger.h>
 #import <wtf/MachSendRight.h>
 #import <wtf/TZoneMallocInlines.h>
-
-#import <pal/cocoa/AVFoundationSoftLink.h>
-
-OBJC_CLASS AVPlayerLayer;
 
 namespace WebCore {
 
@@ -62,48 +58,12 @@ PlatformLayer* VideoLayerManagerObjC::videoInlineLayer() const
     return m_videoInlineLayer.get();
 }
 
+// FIXME: Move this logging to Swift when WebCore's logging has a Swift form.
 void VideoLayerManagerObjC::setVideoLayer(PlatformLayer *videoLayer, FloatSize contentSize)
 {
     ALWAYS_LOG(LOGIDENTIFIER, contentSize);
 
-    m_videoLayer = videoLayer;
-    [m_videoLayer web_disableAllActions];
-
-    m_videoInlineLayer = adoptNS([[WebVideoContainerLayer alloc] init]);
-    [m_videoInlineLayer setName:@"WebVideoContainerLayer"];
-    [m_videoInlineLayer setFrame:CGRectMake(0, 0, contentSize.width(), contentSize.height())];
-    [m_videoInlineLayer setContentsGravity:kCAGravityResizeAspect];
-    if (PAL::isAVFoundationFrameworkAvailable() && [videoLayer isKindOfClass:PAL::getAVPlayerLayerClassSingleton()])
-        [m_videoInlineLayer setPlayerLayer:(AVPlayerLayer *)videoLayer];
-
-#if ENABLE(VIDEO_PRESENTATION_MODE)
-    if (m_videoFullscreenLayer) {
-        [m_videoLayer setFrame:m_videoFullscreenFrame];
-        [m_videoFullscreenLayer insertSublayer:m_videoLayer.get() atIndex:0];
-    } else
-#endif
-    {
-        [m_videoLayer setFrame:m_videoInlineLayer.get().bounds];
-        [m_videoInlineLayer insertSublayer:m_videoLayer.get() atIndex:0];
-    }
-}
-
-void VideoLayerManagerObjC::setPresentationSize(FloatSize contentSize)
-{
-    [m_videoInlineLayer setFrame:CGRectMake(0, 0, contentSize.width(), contentSize.height())];
-}
-
-void VideoLayerManagerObjC::didDestroyVideoLayer()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-#if ENABLE(VIDEO_PRESENTATION_MODE)
-    setTextTrackRepresentationLayer(nil);
-#endif
-    [m_videoLayer removeFromSuperlayer];
-
-    m_videoInlineLayer = nil;
-    m_videoLayer = nil;
+    WebCore::videoLayerManagerSetVideoLayer(this, videoLayer, contentSize);
 }
 
 #if ENABLE(VIDEO_PRESENTATION_MODE)
@@ -160,23 +120,6 @@ void VideoLayerManagerObjC::setVideoFullscreenLayer(PlatformLayer *videoFullscre
     [CATransaction commit];
 }
 
-FloatRect VideoLayerManagerObjC::videoFullscreenFrame() const
-{
-    return m_videoFullscreenFrame;
-}
-
-void VideoLayerManagerObjC::setVideoFullscreenFrame(FloatRect videoFullscreenFrame)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, videoFullscreenFrame.x(), ", ", videoFullscreenFrame.y(), ", ", videoFullscreenFrame.width(), ", ", videoFullscreenFrame.height());
-
-    m_videoFullscreenFrame = videoFullscreenFrame;
-    if (!m_videoFullscreenLayer)
-        return;
-
-    [m_videoLayer setFrame:m_videoFullscreenFrame];
-    syncTextTrackBounds();
-}
-
 void VideoLayerManagerObjC::updateVideoFullscreenInlineImage(PlatformImagePtr image)
 {
     if (m_videoInlineLayer)
@@ -185,24 +128,7 @@ void VideoLayerManagerObjC::updateVideoFullscreenInlineImage(PlatformImagePtr im
 
 #endif
 
-void VideoLayerManagerObjC::syncTextTrackBounds()
-{
-#if ENABLE(VIDEO_PRESENTATION_MODE)
-    if (!m_videoFullscreenLayer || !m_textTrackRepresentationLayer)
-        return;
-
-    if (m_textTrackRepresentationLayer.get().bounds == m_videoFullscreenFrame)
-        return;
-
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-
-    [m_textTrackRepresentationLayer setFrame:m_videoFullscreenFrame];
-
-    [CATransaction commit];
-#endif
-}
-
+// FIXME: Move this logging to Swift when WebCore's logging has a Swift form.
 void VideoLayerManagerObjC::setTextTrackRepresentationLayer(PlatformLayer* representationLayer)
 {
 #if !ENABLE(VIDEO_PRESENTATION_MODE)
@@ -210,27 +136,27 @@ void VideoLayerManagerObjC::setTextTrackRepresentationLayer(PlatformLayer* repre
 #else
     ALWAYS_LOG(LOGIDENTIFIER);
 
-    if (representationLayer == m_textTrackRepresentationLayer) {
-        syncTextTrackBounds();
-        return;
-    }
-
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-
-    if (m_textTrackRepresentationLayer)
-        [m_textTrackRepresentationLayer removeFromSuperlayer];
-
-    m_textTrackRepresentationLayer = representationLayer;
-
-    if (m_videoFullscreenLayer && m_textTrackRepresentationLayer) {
-        syncTextTrackBounds();
-        [m_videoFullscreenLayer addSublayer:m_textTrackRepresentationLayer.get()];
-    }
-
-    [CATransaction commit];
+    WebCore::videoLayerManagerSetTextTrackRepresentationLayer(this, representationLayer);
 #endif
 }
+
+void VideoLayerManagerObjC::logDidDestroyVideoLayer() const
+{
+#if !RELEASE_LOG_DISABLED
+    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), "didDestroyVideoLayer", logIdentifier()));
+#endif
+}
+
+#if ENABLE(VIDEO_PRESENTATION_MODE)
+void VideoLayerManagerObjC::logSetVideoFullscreenFrame(FloatRect videoFullscreenFrame) const
+{
+#if !RELEASE_LOG_DISABLED
+    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), "setVideoFullscreenFrame", logIdentifier()), videoFullscreenFrame.x(), ", ", videoFullscreenFrame.y(), ", ", videoFullscreenFrame.width(), ", ", videoFullscreenFrame.height());
+#else
+    UNUSED_PARAM(videoFullscreenFrame);
+#endif
+}
+#endif
 
 WTFLogChannel& VideoLayerManagerObjC::logChannel() const
 {

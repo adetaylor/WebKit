@@ -55,9 +55,12 @@ public:
 
 #if ENABLE(DATACUE_VALUE)
     void addDataCue(const MediaTime& start, const MediaTime& end, Ref<SerializedPlatformDataCue>&&, const String&);
-    void updatePendingCueEndTimes(const MediaTime&);
+    // Implemented in Swift.
+    // FIXME: Take a const MediaTime& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    void updatePendingCueEndTimes(MediaTime);
 #endif
 
+    // Implemented in Swift.
     void flushPartialCues();
 
 private:
@@ -65,6 +68,18 @@ private:
 
 #if !RELEASE_LOG_DISABLED
     ASCIILiteral logClassName() const final { return "InbandMetadataTextTrackPrivateAVF"_s; }
+#endif
+
+    // FIXME: These go when Swift sees the protected hasClients and hasOneClient as protected, not private (no radar: not yet filed).
+    bool hasClientsFromSwift() const { return hasClients(); }
+    bool hasOneClientFromSwift() const { return hasOneClient(); }
+#if ENABLE(DATACUE_VALUE)
+    // FIXME: These go when Swift can call the track's logger from here, so the logs need not stay under the methods that make them (no radar: not yet filed).
+    void logNegativeLengthCues(const MediaTime& end) const;
+    void logFlushingCues() const;
+    // FIXME: These go when Swift can form the Function that notifyMainThreadClient takes; the update's log goes with it (no radar: not yet filed).
+    void notifyUpdatedCue(const IncompleteMetaDataCue&, const MediaTime& end);
+    void notifyRemovedCue(const IncompleteMetaDataCue&);
 #endif
 
     Kind m_kind;

@@ -366,8 +366,13 @@ private var zeroMediaTime: WTF.MediaTime {
 }
 
 extension WTF.MediaTime {
+    // FIXME: Use MediaTime::invalidTime(), zeroTime() and positiveInfiniteTime() when Swift imports a const reference return as a value (no radar: not yet filed).
+    static var invalid: Self { Self(-1, 1, 0) }
+    static var zero: Self { Self(0, 1, UInt8(Valid)) }
+    static var positiveInfinite: Self { Self(0, 1, UInt8(PositiveInfinite | Valid)) }
+
     // PAL::toCMTime().
-    fileprivate var cmTime: CMTime {
+    var cmTime: CMTime {
         let scale = Int32(truncatingIfNeeded: timeScale())
         var time =
             hasDoubleValue()

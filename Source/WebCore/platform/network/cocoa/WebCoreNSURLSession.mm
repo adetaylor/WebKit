@@ -30,6 +30,7 @@
 #import "PlatformMediaResourceLoader.h"
 #import "SharedBuffer.h"
 #import "SubresourceLoader.h"
+#import "WebCore-Swift.h"
 #import "WebCoreObjCExtras.h"
 #import <pal/spi/cf/CFNetworkSPI.h>
 #import <wtf/BlockPtr.h>
@@ -48,218 +49,30 @@ using namespace WTF;
 
 NS_ASSUME_NONNULL_BEGIN
 
-static NSDate * __nullable networkLoadMetricsDate(MonotonicTime time)
+// FIXME: Move this to Swift when it can test NW_CONNECTION_HAS_PRIVACY_STANCE_FAILED_UNREACHABLE (no radar: not yet filed).
+static nw_connection_privacy_stance_t toConnectionPrivacyStance(WebCore::PrivacyStance privacyStance)
 {
-    if (!time)
-        return nil;
-    NSTimeInterval value = time.approximate<WallTime>().secondsSinceEpoch().seconds();
-    if (value <= 0)
-        return nil;
-    return [NSDate dateWithTimeIntervalSince1970:value];
-}
-
-@interface WebCoreNSURLSessionTaskTransactionMetrics : NSObject
-- (instancetype)_initWithMetrics:(WebCore::NetworkLoadMetrics&&)metrics onTarget:(GuaranteedSerialFunctionDispatcher*)targetDispatcher;
-@property (nullable, copy, readonly) NSDate *fetchStartDate;
-@property (nullable, copy, readonly) NSDate *domainLookupStartDate;
-@property (nullable, copy, readonly) NSDate *domainLookupEndDate;
-@property (nullable, copy, readonly) NSDate *connectStartDate;
-@property (nullable, copy, readonly) NSDate *secureConnectionStartDate;
-@property (nullable, copy, readonly) NSDate *connectEndDate;
-@property (nullable, copy, readonly) NSDate *requestStartDate;
-@property (nullable, copy, readonly) NSDate *responseStartDate;
-@property (nullable, copy, readonly) NSDate *responseEndDate;
-@property (nullable, copy, readonly) NSString *networkProtocolName;
-@property (assign, readonly, getter=isReusedConnection) BOOL reusedConnection;
-@property (readonly, getter=isCellular) BOOL cellular;
-@property (readonly, getter=isExpensive) BOOL expensive;
-@property (readonly, getter=isConstrained) BOOL constrained;
-@property (readonly, getter=isMultipath) BOOL multipath;
-@property (assign, readonly) nw_connection_privacy_stance_t _privacyStance;
-@end
-
-@implementation WebCoreNSURLSessionTaskTransactionMetrics {
-    WebCore::NetworkLoadMetrics _metrics;
-    RefPtr<GuaranteedSerialFunctionDispatcher> _targetDispatcher;
-}
-
-- (instancetype)_initWithMetrics:(WebCore::NetworkLoadMetrics&&)metrics onTarget:(GuaranteedSerialFunctionDispatcher*)dispatcher
-{
-    assertIsCurrent(*dispatcher);
-
-    if (!(self = [super init]))
-        return nil;
-    _metrics = WTF::move(metrics);
-    _targetDispatcher = dispatcher;
-    return self;
-}
-
-- (void)dealloc
-{
-    _targetDispatcher->dispatch([metrics = WTF::move(_metrics)] { });
-
-    [super dealloc];
-}
-
-@dynamic fetchStartDate;
-- (nullable NSDate *)fetchStartDate
-{
-    return networkLoadMetricsDate(_metrics.fetchStart);
-}
-
-@dynamic domainLookupStartDate;
-- (nullable NSDate *)domainLookupStartDate
-{
-    return networkLoadMetricsDate(_metrics.domainLookupStart);
-}
-
-@dynamic domainLookupEndDate;
-- (nullable NSDate *)domainLookupEndDate
-{
-    return networkLoadMetricsDate(_metrics.domainLookupEnd);
-}
-
-@dynamic connectStartDate;
-- (nullable NSDate *)connectStartDate
-{
-    return networkLoadMetricsDate(_metrics.connectStart);
-}
-
-@dynamic secureConnectionStartDate;
-- (nullable NSDate *)secureConnectionStartDate
-{
-    if (_metrics.secureConnectionStart == reusedTLSConnectionSentinel)
-        return nil;
-    return networkLoadMetricsDate(_metrics.secureConnectionStart);
-}
-
-@dynamic connectEndDate;
-- (nullable NSDate *)connectEndDate
-{
-    return networkLoadMetricsDate(_metrics.connectEnd);
-}
-
-@dynamic requestStartDate;
-- (nullable NSDate *)requestStartDate
-{
-    return networkLoadMetricsDate(_metrics.requestStart);
-}
-
-@dynamic responseStartDate;
-- (nullable NSDate *)responseStartDate
-{
-    return networkLoadMetricsDate(_metrics.responseStart);
-}
-
-@dynamic responseEndDate;
-- (nullable NSDate *)responseEndDate
-{
-    return networkLoadMetricsDate(_metrics.responseEnd);
-}
-
-@dynamic networkProtocolName;
-- (nullable NSString *)networkProtocolName
-{
-    return _metrics.protocol.createNSString().autorelease();
-}
-
-@dynamic reusedConnection;
-- (BOOL)isReusedConnection
-{
-    return _metrics.isReusedConnection;
-}
-
-@dynamic _privacyStance;
-- (nw_connection_privacy_stance_t)_privacyStance
-{
-    auto toConnectionPrivacyStance = [] (WebCore::PrivacyStance privacyStance) {
-        switch (privacyStance) {
-        case WebCore::PrivacyStance::Unknown:
-            return nw_connection_privacy_stance_unknown;
-        case WebCore::PrivacyStance::NotEligible:
-            return nw_connection_privacy_stance_not_eligible;
-        case WebCore::PrivacyStance::Proxied:
-            return nw_connection_privacy_stance_proxied;
-        case WebCore::PrivacyStance::Failed:
-            return nw_connection_privacy_stance_failed;
-        case WebCore::PrivacyStance::Direct:
-            return nw_connection_privacy_stance_direct;
-        case WebCore::PrivacyStance::FailedUnreachable:
-#if defined(NW_CONNECTION_HAS_PRIVACY_STANCE_FAILED_UNREACHABLE)
-            return nw_connection_privacy_stance_failed_unreachable;
-#else
-            return nw_connection_privacy_stance_unknown;
-#endif
-        }
-        ASSERT_NOT_REACHED();
+    switch (privacyStance) {
+    case WebCore::PrivacyStance::Unknown:
         return nw_connection_privacy_stance_unknown;
-    };
-    return toConnectionPrivacyStance(_metrics.privacyStance);
+    case WebCore::PrivacyStance::NotEligible:
+        return nw_connection_privacy_stance_not_eligible;
+    case WebCore::PrivacyStance::Proxied:
+        return nw_connection_privacy_stance_proxied;
+    case WebCore::PrivacyStance::Failed:
+        return nw_connection_privacy_stance_failed;
+    case WebCore::PrivacyStance::Direct:
+        return nw_connection_privacy_stance_direct;
+    case WebCore::PrivacyStance::FailedUnreachable:
+#if defined(NW_CONNECTION_HAS_PRIVACY_STANCE_FAILED_UNREACHABLE)
+        return nw_connection_privacy_stance_failed_unreachable;
+#else
+        return nw_connection_privacy_stance_unknown;
+#endif
+    }
+    ASSERT_NOT_REACHED();
+    return nw_connection_privacy_stance_unknown;
 }
-
-@dynamic cellular;
-- (BOOL)cellular
-{
-    return _metrics.cellular;
-}
-
-@dynamic expensive;
-- (BOOL)expensive
-{
-    return _metrics.expensive;
-}
-
-@dynamic constrained;
-- (BOOL)constrained
-{
-    return _metrics.constrained;
-}
-
-@dynamic multipath;
-- (BOOL)multipath
-{
-    return _metrics.multipath;
-}
-
-@end
-
-@interface WebCoreNSURLSessionTaskMetrics : NSObject
-- (instancetype)_initWithMetrics:(WebCore::NetworkLoadMetrics&&)metrics onTarget:(nonnull GuaranteedSerialFunctionDispatcher *)targetDispatcher;
-@property (copy, readonly) NSArray<NSURLSessionTaskTransactionMetrics *> *transactionMetrics;
-@end
-
-@implementation WebCoreNSURLSessionTaskMetrics {
-    RetainPtr<WebCoreNSURLSessionTaskTransactionMetrics> _transactionMetrics;
-    RefPtr<GuaranteedSerialFunctionDispatcher> _targetDispatcher;
-}
-
-- (instancetype)_initWithMetrics:(WebCore::NetworkLoadMetrics&&)metrics onTarget:(nonnull GuaranteedSerialFunctionDispatcher *)targetDispatcher
-{
-    assertIsCurrent(*targetDispatcher);
-
-    if (!(self = [super init]))
-        return nil;
-    _targetDispatcher = targetDispatcher;
-    _transactionMetrics = adoptNS([[WebCoreNSURLSessionTaskTransactionMetrics alloc] _initWithMetrics:WTF::move(metrics) onTarget:targetDispatcher]);
-    return self;
-}
-
-- (void)dealloc
-{
-    _targetDispatcher->dispatch([metrics = WTF::move(_transactionMetrics)] { });
-
-    [super dealloc];
-}
-
-@dynamic transactionMetrics;
-- (NSArray<NSURLSessionTaskTransactionMetrics *> *)transactionMetrics
-{
-    // TODO: This is likely not thread-safe. How to handle this object?
-    // Accessed from delegate thread.
-    return @[ (NSURLSessionTaskTransactionMetrics *)self->_transactionMetrics.get() ];
-}
-
-@end
 
 @interface WebCoreNSURLSession ()
 @property (readonly) PlatformMediaResourceLoader& loader;
@@ -319,12 +132,6 @@ NS_ASSUME_NONNULL_END
     }
 
     [super dealloc];
-}
-
-- (id)copyWithZone:(NSZone *)zone
-{
-    UNUSED_PARAM(zone);
-    return [self retain];
 }
 
 #pragma mark - Internal Methods
@@ -421,12 +228,6 @@ NS_ASSUME_NONNULL_END
 - (PlatformMediaResourceLoader&)loader
 {
     return *_loader;
-}
-
-@dynamic didPassCORSAccessChecks;
-- (BOOL)didPassCORSAccessChecks
-{
-    return self.corsResults == WebCoreNSURLSessionCORSAccessCheckResults::Pass;
 }
 
 - (BOOL)isCrossOrigin:(const WebCore::SecurityOrigin &)origin
@@ -527,11 +328,6 @@ NS_ASSUME_NONNULL_END
     return (NSURLSessionDataTask *)task.autorelease();
 }
 
-- (NSURLSessionDataTask *)dataTaskWithURL:(NSURL *)url
-{
-    return [self dataTaskWithRequest:[NSURLRequest requestWithURL:url]];
-}
-
 - (void)sendH2Ping:(NSURL *)url pongHandler:(void (^)(NSError *error, NSTimeInterval interval))pongHandler
 {
     _targetDispatcher->dispatch([protectedSelf = retainPtr(self), self, url = retainPtr(url), pongHandler = makeBlockPtr(pongHandler)] () mutable {
@@ -550,64 +346,6 @@ NS_ASSUME_NONNULL_END
             }];
         });
     });
-}
-
-- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromFile:(NSURL *)fileURL
-{
-    UNUSED_PARAM(request);
-    UNUSED_PARAM(fileURL);
-    return nil;
-}
-
-- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromData:(NSData *)bodyData
-{
-    UNUSED_PARAM(request);
-    UNUSED_PARAM(bodyData);
-    return nil;
-}
-
-- (NSURLSessionUploadTask *)uploadTaskWithStreamedRequest:(NSURLRequest *)request
-{
-    UNUSED_PARAM(request);
-    return nil;
-}
-
-- (NSURLSessionDownloadTask *)downloadTaskWithRequest:(NSURLRequest *)request
-{
-    UNUSED_PARAM(request);
-    return nil;
-}
-
-- (NSURLSessionDownloadTask *)downloadTaskWithURL:(NSURL *)url
-{
-    UNUSED_PARAM(url);
-    return nil;
-}
-
-- (NSURLSessionDownloadTask *)downloadTaskWithResumeData:(NSData *)resumeData
-{
-    UNUSED_PARAM(resumeData);
-    return nil;
-}
-
-- (NSURLSessionStreamTask *)streamTaskWithHostName:(NSString *)hostname port:(NSInteger)port
-{
-    UNUSED_PARAM(hostname);
-    UNUSED_PARAM(port);
-    return nil;
-}
-
-- (NSURLSessionStreamTask *)streamTaskWithNetService:(NSNetService *)service
-{
-    UNUSED_PARAM(service);
-    return nil;
-}
-
-- (BOOL)isKindOfClass:(Class)aClass
-{
-    if (aClass == [NSURLSession class])
-        return YES;
-    return [super isKindOfClass:aClass];
 }
 @end
 
@@ -742,12 +480,6 @@ void WebCoreNSURLSessionDataTaskClient::loadFinished(PlatformMediaResource& reso
         self->_originalRequest = self->_currentRequest = request;
 
     return self;
-}
-
-- (id)copyWithZone:(NSZone *)zone
-{
-    UNUSED_PARAM(zone);
-    return [self retain];
 }
 
 #pragma mark - Internal methods
@@ -902,14 +634,6 @@ void WebCoreNSURLSessionDataTaskClient::loadFinished(PlatformMediaResource& reso
     [super dealloc];
 }
 
-#pragma mark - NSURLSession SPI
-
-- (NSDictionary *)_timingData
-{
-    // FIXME: Make sure nobody is using this and remove this. It is replaced by WebCoreNSURLSessionTaskTransactionMetrics.
-    return @{ };
-}
-
 #pragma mark - PlatformMediaResourceClient callbacks
 
 - (void)resource:(PlatformMediaResource*)resource sentBytes:(unsigned long long)bytesSent totalBytesToBeSent:(unsigned long long)totalBytesToBeSent
@@ -1029,7 +753,8 @@ void WebCoreNSURLSessionDataTaskClient::loadFinished(PlatformMediaResource& reso
     RetainPtr<WebCoreNSURLSessionDataTask> strongSelf { self };
     RetainPtr<WebCoreNSURLSession> strongSession { self.session };
     RetainPtr<NSError> strongError { error };
-    auto taskMetrics = adoptNS([[WebCoreNSURLSessionTaskMetrics alloc] _initWithMetrics:metrics.isolatedCopy() onTarget:_targetDispatcher.get()]);
+    // FIXME: Goes with toConnectionPrivacyStance, when that moves to Swift (no radar: not yet filed).
+    RetainPtr taskMetrics = adoptNS(makeWebCoreNSURLSessionTaskMetrics(metrics, toConnectionPrivacyStance(metrics.privacyStance)));
     [strongSession addDelegateOperation:[strongSelf, strongSession, strongError, taskMetrics = WTF::move(taskMetrics), targetDispatcher = _targetDispatcher] () mutable {
         RetainPtr<id<NSURLSessionTaskDelegate>> delegate = (id<NSURLSessionTaskDelegate>)strongSession.get().delegate;
 

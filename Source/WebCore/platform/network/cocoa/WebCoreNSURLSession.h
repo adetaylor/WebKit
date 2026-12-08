@@ -92,7 +92,6 @@ WEBCORE_EXPORT @interface WebCoreNSURLSession : NSObject {
 @property (nullable, readonly) id <NSURLSessionDelegate> delegate;
 @property (readonly, copy) NSURLSessionConfiguration *configuration;
 @property (copy) NSString *sessionDescription;
-@property (readonly) BOOL didPassCORSAccessChecks;
 @property (assign, atomic) WebCoreNSURLSessionCORSAccessCheckResults corsResults;
 @property (assign, atomic) BOOL invalidated;
 - (void)finishTasksAndInvalidate;
@@ -105,15 +104,22 @@ WEBCORE_EXPORT @interface WebCoreNSURLSession : NSObject {
 - (void)getAllTasksWithCompletionHandler:(void (^)(NSArray<__kindof NSURLSessionTask *> *tasks))completionHandler;
 
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request;
+@end
+
+// FIXME: Goes when WebCoreNSURLSession's Objective-C++ callers, RangeResponseGenerator.mm and MediaPlayerPrivateAVFoundationObjC.mm, are ported to Swift, or an @implementation extension of an Objective-C class needs no hand-written category in this header (no radar: not yet filed).
+@interface WebCoreNSURLSession (WebCoreNSURLSessionSwift)
+@property (readonly) BOOL didPassCORSAccessChecks;
+- (id)copyWithZone:(nullable NSZone *)zone;
+- (BOOL)isKindOfClass:(Class)aClass;
 - (NSURLSessionDataTask *)dataTaskWithURL:(NSURL *)url;
-- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromFile:(NSURL *)fileURL;
-- (NSURLSessionUploadTask *)uploadTaskWithRequest:(NSURLRequest *)request fromData:(NSData *)bodyData;
-- (NSURLSessionUploadTask *)uploadTaskWithStreamedRequest:(NSURLRequest *)request;
-- (NSURLSessionDownloadTask *)downloadTaskWithRequest:(NSURLRequest *)request;
-- (NSURLSessionDownloadTask *)downloadTaskWithURL:(NSURL *)url;
-- (NSURLSessionDownloadTask *)downloadTaskWithResumeData:(NSData *)resumeData;
-- (NSURLSessionStreamTask *)streamTaskWithHostName:(NSString *)hostname port:(NSInteger)port;
-- (NSURLSessionStreamTask *)streamTaskWithNetService:(NSNetService *)service;
+- (nullable NSURLSessionStreamTask *)streamTaskWithNetService:(NSNetService *)service;
+- (nullable NSURLSessionUploadTask *)uploadTaskWithRequest:(nullable NSURLRequest *)request fromFile:(nullable NSURL *)fileURL;
+- (nullable NSURLSessionUploadTask *)uploadTaskWithRequest:(nullable NSURLRequest *)request fromData:(nullable NSData *)bodyData;
+- (nullable NSURLSessionUploadTask *)uploadTaskWithStreamedRequest:(nullable NSURLRequest *)request;
+- (nullable NSURLSessionDownloadTask *)downloadTaskWithRequest:(nullable NSURLRequest *)request;
+- (nullable NSURLSessionDownloadTask *)downloadTaskWithURL:(nullable NSURL *)url;
+- (nullable NSURLSessionDownloadTask *)downloadTaskWithResumeData:(nullable NSData *)resumeData;
+- (nullable NSURLSessionStreamTask *)streamTaskWithHostName:(nullable NSString *)hostname port:(NSInteger)port;
 @end
 
 @interface WebCoreNSURLSession (NSURLSessionAsynchronousConvenience)
@@ -165,6 +171,13 @@ WEBCORE_EXPORT @interface WebCoreNSURLSession : NSObject {
 - (void)cancel;
 - (void)suspend;
 - (void)resume;
+@end
+
+// Implemented in WebCoreNSURLSession.swift.
+// FIXME: Goes when WebCoreNSURLSession's Objective-C++ callers, RangeResponseGenerator.mm and MediaPlayerPrivateAVFoundationObjC.mm, are ported to Swift, or an @implementation extension of an Objective-C class needs no hand-written category in this header (no radar: not yet filed).
+@interface WebCoreNSURLSessionDataTask (WebCoreNSURLSessionDataTaskSwift)
+- (id)copyWithZone:(nullable NSZone *)zone;
+- (NSDictionary *)_timingData;
 @end
 
 @interface WebCoreNSURLSessionDataTask (WebKitInternal)

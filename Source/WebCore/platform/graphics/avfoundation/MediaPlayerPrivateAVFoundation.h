@@ -47,6 +47,8 @@ class InbandTextTrackPrivateAVF;
 
 // FIXME: Goes when Swift can spell a class template specialization (no radar: not yet filed).
 using StringHashSet = HashSet<String>;
+// FIXME: (rdar://170854276) Goes when Swift can spell a class template specialization.
+using SecurityOriginDataHashSet = HashSet<SecurityOriginData>;
 
 // FIXME: Goes when Swift can call MediaTime's operator< (no radar: not yet filed).
 inline bool mediaTimeIsLessThan(MediaTime a, MediaTime b)
@@ -55,8 +57,7 @@ inline bool mediaTimeIsLessThan(MediaTime a, MediaTime b)
 }
 
 // Use eager initialization for the WeakPtrFactory since we construct WeakPtrs on another thread.
-// MediaPlayerPrivateAVFoundation.swift implements the readiness state machine: the network and ready states, page and
-// viewport visibility, the seeks' state, the media's characteristics and size, and the step from metadata to playback.
+// MediaPlayerPrivateAVFoundation.swift implements the members this doesn't define.
 class SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateAVFoundation.swift") MediaPlayerPrivateAVFoundation
     : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<MediaPlayerPrivateAVFoundation, WTF::DestructionThread::Main>
     , public MediaPlayerPrivateInterface
@@ -75,90 +76,18 @@ public:
     virtual void metadataLoaded();
     virtual void playabilityKnown();
     virtual void rateChanged();
-    virtual void loadedTimeRangesChanged();
     virtual void seekableTimeRangesChanged();
-    virtual void timeChanged(const MediaTime&);
+    // FIXME: Take a const MediaTime& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    virtual void timeChanged(MediaTime);
     virtual void seekCompleted(bool);
     virtual void didEnd(double);
     virtual void contentsNeedsDisplay() { }
     virtual void configureInbandTracks();
     virtual void setCurrentTextTrack(InbandTextTrackPrivateAVF*) { }
     virtual ThreadSafeWeakPtr<InbandTextTrackPrivateAVF> currentTextTrack() const = 0;
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-    void playbackTargetIsWirelessChanged();
-#endif
 
     void queueTaskOnEventLoop(Function<void()>&&);
     
-    class Notification {
-    public:
-#define FOR_EACH_MEDIAPLAYERPRIVATEAVFOUNDATION_NOTIFICATION_TYPE(macro) \
-    macro(None) \
-    macro(ItemDidPlayToEndTime) \
-    macro(ItemTracksChanged) \
-    macro(ItemStatusChanged) \
-    macro(ItemSeekableTimeRangesChanged) \
-    macro(ItemLoadedTimeRangesChanged) \
-    macro(ItemPresentationSizeChanged) \
-    macro(ItemIsPlaybackLikelyToKeepUpChanged) \
-    macro(ItemIsPlaybackBufferEmptyChanged) \
-    macro(ItemIsPlaybackBufferFullChanged) \
-    macro(AssetMetadataLoaded) \
-    macro(AssetPlayabilityKnown) \
-    macro(PlayerRateChanged) \
-    macro(PlayerTimeChanged) \
-    macro(SeekCompleted) \
-    macro(DurationChanged) \
-    macro(ContentsNeedsDisplay) \
-    macro(InbandTracksNeedConfiguration) \
-    macro(TargetIsWirelessChanged) \
-
-        enum Type {
-#define DEFINE_TYPE_ENUM(type) type,
-            FOR_EACH_MEDIAPLAYERPRIVATEAVFOUNDATION_NOTIFICATION_TYPE(DEFINE_TYPE_ENUM)
-#undef DEFINE_TYPE_ENUM
-            FunctionType,
-        };
-        
-        Notification()
-            : m_type(None)
-            , m_finished(false)
-        {
-        }
-
-        Notification(Type type, const MediaTime& time)
-            : m_type(type)
-            , m_time(time)
-            , m_finished(false)
-        {
-        }
-        
-        Notification(Type type, bool finished)
-            : m_type(type)
-            , m_finished(finished)
-        {
-        }
-
-        Notification(Function<void()>&& function)
-            : m_type(FunctionType)
-            , m_finished(false)
-            , m_function(WTF::move(function))
-        {
-        }
-        
-        Type type() { return m_type; }
-        bool isValid() { return m_type != None; }
-        MediaTime time() { return m_time; }
-        bool finished() { return m_finished; }
-        Function<void ()>& function() { return m_function; }
-        
-    private:
-        Type m_type;
-        MediaTime m_time;
-        bool m_finished;
-        Function<void()> m_function;
-    };
-
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
     struct KeyURIKeyIDAndCertificate {
         bool succeeded { false };
@@ -180,6 +109,19 @@ public:
         MediaRenderingNone,
         MediaRenderingToContext,
         MediaRenderingToLayer
+    };
+
+    // FIXME: Move MediaPlayerNotification back to protected when Swift can serialize an enum declared there (no radar: not yet filed).
+    enum class MediaPlayerNotification : uint8_t {
+        NetworkStateChanged,
+        ReadyStateChanged,
+        SizeChanged,
+        CharacteristicChanged,
+        FirstVideoFrameAvailable,
+        RateChanged,
+        BufferedTimeRangesChanged,
+        SeekableTimeRangesChanged,
+        TimeChanged,
     };
 
     enum ItemStatus : uint8_t {
@@ -209,7 +151,8 @@ public:
     bool shouldMaintainAspectRatio() const { return m_shouldMaintainAspectRatio; }
 
     // For the Swift parts of the player, which log through the player's logger.
-    bool willLogFromSwift(MediaPlayerAVFoundationLogLevel) const;
+    // FIXME: Goes when Swift can call the logger's variadic members (no radar: not yet filed).
+    bool willLogFromSwift(MediaPlayerAVFoundationLogLevel, bool tellsObserversOnce) const;
     void logFromSwift(MediaPlayerAVFoundationLogLevel, WTF::SpanUInt8 message NOESCAPE) const;
 
 protected:
@@ -238,7 +181,9 @@ protected:
     void setPageIsVisible(bool) final;
     ViewportVisibility viewportVisibility() const { return m_viewportVisibility; }
     void setViewportVisibility(ViewportVisibility) final;
-    MediaTime duration() const override;
+    // FIXME: This goes when Swift stops taking a reference to the player around any C++ call it makes before it finishes with the player, so its cache test can move into the Swift fill, fillDuration (no radar: not yet filed).
+    MediaTime duration() const override { return m_cachedDuration.isValid() ? m_cachedDuration : fillDuration(); }
+    MediaTime fillDuration() const;
     MediaTime currentTime() const override = 0;
     Ref<MediaTimePromise> seekToTarget(const SeekTarget&) final;
     NODELETE bool seeking() const;
@@ -271,7 +216,8 @@ protected:
 
 protected:
     // Required interfaces for concrete derived classes.
-    virtual void createAVAssetForURL(const URL&) = 0;
+    // FIXME: Take a const URL& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    virtual void createAVAssetForURL(URL) = 0;
     virtual void createAVPlayer() = 0;
     virtual void createAVPlayerItem() = 0;
 
@@ -285,6 +231,7 @@ protected:
     virtual void platformPlay() = 0;
     virtual void platformPause() = 0;
     virtual bool platformPaused() const { return !rate(); }
+    // FIXME: Take a const SeekTarget& again when @implementation can borrow a C++ value type (no radar: not yet filed).
     virtual void seekToTargetInternal(SeekTarget) = 0;
     unsigned long long totalBytes() const override = 0;
     virtual const PlatformTimeRanges& platformBufferedTimeRanges() const = 0;
@@ -305,7 +252,6 @@ protected:
     bool hasAvailableVideoFrame() const override = 0;
 
     virtual bool hasContextRenderer() const = 0;
-    virtual bool hasLayerRenderer() const = 0;
     virtual bool hasVideoInlineLayer() const = 0;
 
     virtual void updateVideoLayerGravity() = 0;
@@ -330,16 +276,16 @@ protected:
 
     MediaRenderingMode currentRenderingMode() const;
     MediaRenderingMode preferredRenderingMode() const;
+    // FIXME: Read the two modes in setUpVideoRendering when Swift no longer retains the player around each C++ call (no radar: not yet filed).
+    ALWAYS_INLINE void setUpVideoRenderingWhenReady() { setUpVideoRenderingWhenReady(currentRenderingMode(), preferredRenderingMode()); }
+    void setUpVideoRenderingWhenReady(MediaRenderingMode currentMode, MediaRenderingMode preferredMode);
 
     MediaTime maxTimeLoaded() const;
     NODELETE bool isReadyForVideoSetup() const;
     void setUpVideoRendering();
     void tearDownVideoRendering();
     virtual bool haveBeenAskedToPaint() const { return false; }
-    bool hasSetUpVideoRendering() const;
 
-    void mainThreadCallback();
-    
     NODELETE void invalidateCachedDuration();
 
     const String& assetURL() const LIFETIME_BOUND { return m_assetURL.string(); }
@@ -351,9 +297,15 @@ protected:
 
     void trackModeChanged();
     virtual void synchronizeTextTrackState() { }
-    void processNewAndRemovedTextTracks(const Vector<RefPtr<InbandTextTrackPrivateAVF>>&);
+    // FIXME: Call this from Swift when a derived class's extension can reach the base class's protected members (no radar: not yet filed).
+    void processNewAndRemovedTextTracks();
     void clearTextTracks();
     Vector<RefPtr<InbandTextTrackPrivateAVF>> m_textTracks;
+    // FIXME: Read m_textTracks in Swift when a Vector of RefPtr imports as safe (no radar: not yet filed).
+    size_t textTrackCount() const { return m_textTracks.size(); }
+    // FIXME: These two go when a Vector of RefPtr imports as safe, as textTrackCount does (no radar: not yet filed).
+    RefPtr<InbandTextTrackPrivateAVF> textTrackAt(size_t) const;
+    void clearTextTrackList();
 
     void setResolvedURL(URL&&);
     const URL& resolvedURL() const LIFETIME_BOUND { return m_resolvedURL; }
@@ -361,26 +313,11 @@ protected:
     void setNeedsRenderingModeChanged();
     void renderingModeChanged();
 
-    bool shouldEnableInheritURIQueryComponent() const;
-
     // What MediaPlayerPrivateAVFoundation.swift reaches of the media player, the seek promise, the text track and the
     // logger.
-    enum class MediaPlayerNotification : uint8_t {
-        NetworkStateChanged,
-        ReadyStateChanged,
-        SizeChanged,
-        CharacteristicChanged,
-        FirstVideoFrameAvailable,
-        RateChanged,
-        BufferedTimeRangesChanged,
-        SeekableTimeRangesChanged,
-        TimeChanged,
-    };
     void notifyMediaPlayer(MediaPlayerNotification) const;
-    bool mediaPlayerRenderingCanBeAccelerated() const;
     // Runs the seek that seekToTarget() saved while another was in flight, if there is one.
     bool runPendingSeek();
-    void endSeekingCurrentTextTrack();
     bool hasLoadedBeyondCurrentTime() const;
     bool hasLoadedToDuration() const;
 
@@ -414,7 +351,6 @@ protected:
     mutable MediaTime m_cachedDuration;
     mutable MediaTime m_maxTimeLoadedAtLastDidLoadingProgress;
     int m_delayCharacteristicsChangedNotification;
-    bool m_mainThreadCallPending;
     bool m_assetIsPlayable;
     bool m_pageIsVisible { false };
     bool m_loadingMetadata;
@@ -432,10 +368,9 @@ protected:
     bool m_disableTeardownOnVisibilityChange { false };
 
 private:
-    void seekInternal(const SeekTarget&);
+    // FIXME: Take a const SeekTarget& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    void seekInternal(SeekTarget);
     void resolveSeekPromiseIfNeeded();
-    // updateStates() once it has checked m_ignoreLoadStateChanges and disallowed script.
-    void updateReadiness();
 };
 
 String convertEnumerationToString(MediaPlayerPrivateAVFoundation::MediaRenderingMode);

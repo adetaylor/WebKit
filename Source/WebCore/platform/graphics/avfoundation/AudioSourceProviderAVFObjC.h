@@ -63,11 +63,7 @@ public:
     static RefPtr<AudioSourceProviderAVFObjC> create(AVPlayerItem*);
     virtual ~AudioSourceProviderAVFObjC();
 
-    void setPlayerItem(AVPlayerItem *);
     void setAudioTrack(AVAssetTrack *);
-    void setPlaybackRate(double);
-    NODELETE void setPreservesPitch(bool);
-    NODELETE void setVolume(double);
 
     using AudioCallback = Function<void(uint64_t startFrame, uint64_t numberOfFrames, bool needFlush)>;
     WEBCORE_EXPORT void setAudioCallback(AudioCallback&&);

@@ -45,8 +45,9 @@ public:
     { }
     ~LegacyCDMPrivateAVFObjC();
 
-    static bool supportsKeySystem(const String&);
-    static bool supportsKeySystemAndMimeType(const String& keySystem, const String& mimeType);
+    // FIXME: Move these two to Swift when LegacyCDM's factory table is ported to Swift, and take const String& again then, as Swift cannot implement a const String& parameter without @unsafe (no radar: not yet filed).
+    static bool supportsKeySystem(String);
+    static bool supportsKeySystemAndMimeType(String keySystem, String mimeType);
 
     bool supportsMIMEType(const String& mimeType) const override;
     RefPtr<LegacyCDMSession> createSession(LegacyCDMSessionClient&) override;
@@ -58,12 +59,25 @@ public:
     SWIFT_UNSAFE void ref() const final;
     SWIFT_UNSAFE void deref() const final;
 
-private:
+    // FIXME: Make KeySystemParameters private when Swift can serialize a module that names a private nested C++ type (no radar: not yet filed).
     struct KeySystemParameters {
         int version;
         Vector<int> protocols;
     };
-    static std::optional<KeySystemParameters> parseKeySystem(const String& keySystem);
+    // FIXME: (rdar://170854276) Goes when Swift can spell a class template specialization.
+    using OptionalKeySystemParameters = std::optional<KeySystemParameters>;
+
+private:
+    // FIXME: Take a const String& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    static OptionalKeySystemParameters parseKeySystem(String);
+    // FIXME: Move queryDecoderAvailability to Swift when VideoToolbox's soft-linked VTGetGVADecoderAvailability is imported into Swift.
+    static bool queryDecoderAvailability();
+    // FIXME: Move contentKeySessionIsAvailable to Swift when CDMSessionAVContentKeySession is ported to Swift.
+    static bool contentKeySessionIsAvailable();
+    // FIXME: Move mediaSupportsMIMEType to Swift when MediaPlayerPrivateMediaSourceAVFObjC is ported to Swift.
+    static bool mediaSupportsMIMEType(const String& keySystem, const String& mimeType);
+    // FIXME: Remove supportsMIMETypeForKeySystem when supportsMIMEType is implemented in Swift.
+    static bool supportsMIMETypeForKeySystem(String keySystem, String mimeType);
 
     WeakRef<LegacyCDM> m_cdm;
     Vector<CDMSessionAVContentKeySession*> m_sessions;

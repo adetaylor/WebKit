@@ -52,6 +52,8 @@ InbandChapterTrackPrivateAVFObjC::InbandChapterTrackPrivateAVFObjC(NSLocale *loc
     setMode(Mode::Hidden);
 }
 
+InbandChapterTrackPrivateAVFObjC::~InbandChapterTrackPrivateAVFObjC() = default;
+
 void InbandChapterTrackPrivateAVFObjC::processChapters(NSArray<AVTimedMetadataGroup *> *chapterGroups)
 {
     RetainPtr chapters { chapterGroups };
@@ -98,15 +100,6 @@ void InbandChapterTrackPrivateAVFObjC::processChapters(NSArray<AVTimedMetadataGr
             }
         }
     }
-}
-
-String InbandChapterTrackPrivateAVFObjC::language() const
-{
-    if (!m_language.isEmpty())
-        return m_language;
-
-    m_language = [m_locale localeIdentifier];
-    return m_language;
 }
 
 } // namespace WebCore

@@ -22,14 +22,17 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 // What WebCoreAVFResourceLoader reads of and tells the AVAssetResourceLoadingRequest it answers: the requested range,
-// the content information, the data, and the end of the load. objc/WebCoreAVFResourceLoader.mm keeps the C++ class
-// that the AVFoundation player creates for each request, the loads through WebCore's media resource loader and the
-// data URL decoder, the timeout, the logging, and finishing a request, which can throw.
+// the content information, the data, the end of the load, and the timeout. objc/WebCoreAVFResourceLoader.mm keeps the
+// C++ class that the AVFoundation player creates for each request, the loads through WebCore's media resource loader and
+// the data URL decoder, and the logging.
 //
 // Threads: the media resource loader's target dispatcher.
 
 internal import AVFoundation
+import WebCore_Private.Core.ParsedContentRange
+import WebCore_Private.Core.UTIUtilities
 import WebCore_Private.Core.WebCoreAVFResourceLoader
+import WebCore_Private.Core.WebCoreObjCExceptionCatching
 
 extension WebCore.WebCoreAVFResourceLoader {
     @cxx
@@ -60,6 +63,57 @@ extension WebCore.WebCoreAVFResourceLoader {
             request?.finishLoading(with: nil)
         @unknown default:
             return
+        }
+    }
+
+    @cxx
+    @implementation
+    private func startResourceLoad(_ requestsRange: Bool, _ requestsAllDataToEndOfResource: Bool) -> LoadStart {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        let nsRequest = m_avRequest.get()?.request
+        var request = WebCore.ResourceRequest(nsRequest)
+        request.setPriority(.Low)
+
+        m_loadStartTime = .init(WTF.MonotonicTime.now())
+
+        let url = WTF.URL(nsRequest?.url as NSURL?)
+        let failedYet = false
+        logStartResourceLoad(url, failedYet)
+
+        if requestsRange && !request.hasHTTPHeaderField(.Range) {
+            let rangeEnd =
+                requestsAllDataToEndOfResource ? "" : Swift.String(m_requestedOffset &+ m_requestedLength &- 1)
+            request.addHTTPHeaderField(.Range, WTF.String("bytes=\(m_requestedOffset)-\(rangeEnd)"))
+        }
+
+        if url.protocolIsData() {
+            m_dataURLMediaLoader = WebCore.DataURLResourceMediaLoader.create(self, consuming: request)
+            return .LoadingDataURL
+        }
+
+        m_resourceMediaLoader = WebCore.PlatformResourceMediaLoader.create(self, consuming: request)
+        if m_resourceMediaLoader.get() == nil {
+            let failed = true
+            logStartResourceLoad(url, failed)
+            return .Failed
+        }
+        return .Loading
+    }
+
+    @cxx
+    @implementation
+    func isLoadingDataURL() -> Bool {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        return m_dataURLMediaLoader.get() != nil
+    }
+
+    @cxx
+    @implementation
+    func finishRequestLoading() {
+        if let exception = WebCoreCatchingObjCException({ m_avRequest.get()?.finishLoading() }) {
+            ReportBlockedObjCException(exception)
         }
     }
 
@@ -166,5 +220,128 @@ extension WebCore.WebCoreAVFResourceLoader {
 
         request?.finishLoading(with: error.map { $0 as any Error })
         stopLoading()
+    }
+
+    @cxx
+    @implementation
+    func responseReceived(
+        _ mimeType: WTF.String,
+        _ status: Int32,
+        _ contentRange: WebCore.ParsedContentRange,
+        _ expectedContentLength: Int
+    ) -> Bool {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        logResponseReceived(status, contentRange, expectedContentLength)
+
+        let responseOffset: UInt64 = contentRange.isValid() ? UInt64(bitPattern: contentRange.firstBytePosition()) : 0
+        let contentLength: Int64 = contentRange.isValid() ? contentRange.instanceLength() : Int64(expectedContentLength)
+        let contentType = WebCore.UTIFromMIMEType(mimeType).createNSString().get().map { $0 as CFString }
+        return didReceiveResponse(status, responseOffset, contentLength, contentType, isLoadingDataURL())
+    }
+
+    @cxx
+    @implementation
+    func loadFailed(_ error: WebCore.ResourceError) {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        logLoadFailed(error)
+
+        failLoading(error.nsError().map { $0 as CFError })
+    }
+
+    @cxx
+    @implementation
+    func loadFinished() {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        logLoadFinished()
+
+        finishRequestLoading()
+        stopLoading()
+    }
+
+    @cxx
+    @implementation
+    func stopLoadingTimer() {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        if var group = m_loadingTimerCancellationGroup.value {
+            group.cancel()
+        }
+    }
+
+    @cxx
+    @implementation
+    func loadTimedOut() {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        logLoadTimedOut()
+
+        let error = NSError(
+            domain: NSURLErrorDomain,
+            code: NSURLErrorTimedOut,
+            userInfo: [
+                NSLocalizedDescriptionKey: "The media resource loading request was not answered in time."
+            ]
+        )
+        loadFailed(WebCore.ResourceError(error))
+    }
+
+    @cxx
+    @implementation
+    func newDataStoredInSharedBuffer(_ data: borrowing WebCore.FragmentedSharedBuffer) -> Bool {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        return respondWithData(data.createNSDataArray().get() as CFArray)
+    }
+
+    private static let defaultResourceLoadTimeout = WTF.Seconds(10)
+
+    @cxx
+    @implementation
+    static func resourceLoadTimeout() -> WTF.Seconds {
+        let milliseconds = WebCore.DeprecatedGlobalSettings.mediaResourceLoadTimeoutForTesting()
+        if milliseconds != 0 {
+            return WTF.Seconds.fromMilliseconds(Double(milliseconds))
+        }
+        return defaultResourceLoadTimeout
+    }
+}
+
+// FIXME: Call loadFailed and loadFinished directly when Swift can reach them from a friend (no radar: not yet filed).
+extension WebCore.WebCoreAVFResourceLoader {
+    fileprivate func resourceLoadFailed(_ error: WebCore.ResourceError) {
+        loadFailed(error)
+    }
+
+    fileprivate func resourceLoadFinished() {
+        loadFinished()
+    }
+}
+
+extension WebCore.PlatformResourceMediaLoader {
+    @cxx
+    @implementation
+    func loadFailed(_ error: WebCore.ResourceError) {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        guard let parent = m_parent.get().get() else {
+            assertionFailure()
+            return
+        }
+        parent.resourceLoadFailed(error)
+    }
+
+    @cxx
+    @implementation
+    func loadFinished() {
+        assert(m_targetDispatcher.get().isCurrent())
+
+        guard let parent = m_parent.get().get() else {
+            assertionFailure()
+            return
+        }
+        parent.resourceLoadFinished()
     }
 }

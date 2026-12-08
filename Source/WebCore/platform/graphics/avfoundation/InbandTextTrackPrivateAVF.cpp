@@ -30,12 +30,14 @@
 
 #include "FourCC.h"
 #include "ISOVTTCue.h"
+#include "InbandTextTrackPrivateAVFSwift.h"
 #include "InbandTextTrackPrivateClient.h"
 #include "Logging.h"
 #include "MediaPlayer.h"
 #include <JavaScriptCore/ArrayBuffer.h>
 #include <JavaScriptCore/DataView.h>
 #include <JavaScriptCore/Int8Array.h>
+#include <array>
 #include <pal/avfoundation/MediaTimeAVFoundation.h>
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/MediaTime.h>
@@ -54,6 +56,11 @@
 #endif
 
 #include <pal/cf/CoreMediaSoftLink.h>
+
+WebCore::Color inbandGenericCueColorFromARGB(float alpha, float red, float green, float blue)
+{
+    return WebCore::convertColor<WebCore::SRGBA<uint8_t>>(WebCore::SRGBA<float> { red, green, blue, alpha });
+}
 
 namespace WebCore {
 
@@ -74,394 +81,6 @@ InbandTextTrackPrivateAVF::InbandTextTrackPrivateAVF(TrackID trackID, CueFormat 
 InbandTextTrackPrivateAVF::~InbandTextTrackPrivateAVF()
 {
     disconnect();
-}
-
-static std::optional<SRGBA<uint8_t>> makeSimpleColorFromARGBCFArray(CFArrayRef colorArray)
-{
-    if (CFArrayGetCount(colorArray) < 4)
-        return std::nullopt;
-
-    std::array<float, 4> componentArray;
-    for (int i = 0; i < 4; ++i) {
-        RetainPtr value = dynamic_cf_cast<CFNumberRef>(CFArrayGetValueAtIndex(colorArray, i));
-        if (!value)
-            return std::nullopt;
-
-        float component;
-        CFNumberGetValue(value.get(), kCFNumberFloatType, &component);
-        componentArray[i] = component;
-    }
-
-    return convertColor<SRGBA<uint8_t>>(SRGBA<float> { componentArray[1], componentArray[2], componentArray[3], componentArray[0] });
-}
-
-Ref<InbandGenericCue> InbandTextTrackPrivateAVF::processCueAttributes(CFAttributedStringRef attributedString)
-{
-    // Some of the attributes we translate into per-cue WebVTT settings are repeated on each part of an attributed string so only
-    // process the first instance of each.
-    enum AttributeFlags {
-        Line = 1 << 0,
-        Position = 1 << 1,
-        Size = 1 << 2,
-        Vertical = 1 << 3,
-        Align = 1 << 4,
-        FontName = 1 << 5
-    };
-    unsigned processed = 0;
-
-    auto cueData = InbandGenericCue::create();
-    StringBuilder content;
-    String attributedStringValue = CFAttributedStringGetString(attributedString);
-    CFIndex length = attributedStringValue.length();
-    if (!length)
-        return cueData;
-
-    CFRange effectiveRange = CFRangeMake(0, 0);
-    while ((effectiveRange.location + effectiveRange.length) < length) {
-
-        RetainPtr<CFDictionaryRef> attributes = CFAttributedStringGetAttributes(attributedString, effectiveRange.location + effectiveRange.length, &effectiveRange);
-        if (!attributes)
-            continue;
-
-        StringBuilder tagStart;
-        String tagEnd;
-        CFIndex attributeCount = CFDictionaryGetCount(attributes.get());
-        Vector<const void*> keys(attributeCount);
-        Vector<const void*> values(attributeCount);
-        CFDictionaryGetKeysAndValues(attributes.get(), keys.mutableSpan().data(), values.mutableSpan().data());
-
-        for (CFIndex i = 0; i < attributeCount; ++i) {
-            RetainPtr key = dynamic_cf_cast<CFStringRef>(keys[i]);
-            RetainPtr<CFTypeRef> value = values[i];
-            if (!key || !CFStringGetLength(key.get()))
-                continue;
-
-            if (PAL::canLoad_CoreMedia_kCMTextMarkupAttribute_PreventLineWrapping() && (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_PreventLineWrapping, 0) == kCFCompareEqualTo))
-                cueData->setPreventLineWrapping(value.get() == kCFBooleanTrue);
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_Alignment, 0) == kCFCompareEqualTo) {
-                RetainPtr valueString = dynamic_cf_cast<CFStringRef>(value.get());
-                if (!valueString || !CFStringGetLength(valueString.get()))
-                    continue;
-                if (processed & Align)
-                    continue;
-                processed |= Align;
-
-                if (CFStringCompare(valueString.get(), PAL::kCMTextMarkupAlignmentType_Start, 0) == kCFCompareEqualTo)
-                    cueData->setAlign(GenericCueData::Alignment::Start);
-                else if (CFStringCompare(valueString.get(), PAL::kCMTextMarkupAlignmentType_Middle, 0) == kCFCompareEqualTo)
-                    cueData->setAlign(GenericCueData::Alignment::Middle);
-                else if (CFStringCompare(valueString.get(), PAL::kCMTextMarkupAlignmentType_End, 0) == kCFCompareEqualTo)
-                    cueData->setAlign(GenericCueData::Alignment::End);
-                else
-                    ASSERT_NOT_REACHED();
-
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_BoldStyle, 0) == kCFCompareEqualTo) {
-                if (value.get() != kCFBooleanTrue)
-                    continue;
-
-                tagStart.append("<b>"_s);
-                tagEnd = makeString("</b>"_s, tagEnd);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_ItalicStyle, 0) == kCFCompareEqualTo) {
-                if (value.get() != kCFBooleanTrue)
-                    continue;
-
-                tagStart.append("<i>"_s);
-                tagEnd = makeString("</i>"_s, tagEnd);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_UnderlineStyle, 0) == kCFCompareEqualTo) {
-                if (value.get() != kCFBooleanTrue)
-                    continue;
-
-                tagStart.append("<u>"_s);
-                tagEnd = makeString("</u>"_s, tagEnd);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_OrthogonalLinePositionPercentageRelativeToWritingDirection, 0) == kCFCompareEqualTo) {
-                RetainPtr valueNumber = dynamic_cf_cast<CFNumberRef>(value.get());
-                if (!valueNumber)
-                    continue;
-                if (processed & Line)
-                    continue;
-                processed |= Line;
-
-                double line;
-                CFNumberGetValue(valueNumber.get(), kCFNumberFloat64Type, &line);
-                cueData->setLine(line);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_TextPositionPercentageRelativeToWritingDirection, 0) == kCFCompareEqualTo) {
-                RetainPtr valueNumber = dynamic_cf_cast<CFNumberRef>(value.get());
-                if (!valueNumber)
-                    continue;
-                if (processed & Position)
-                    continue;
-                processed |= Position;
-
-                double position;
-                CFNumberGetValue(valueNumber.get(), kCFNumberFloat64Type, &position);
-                cueData->setPosition(position);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_WritingDirectionSizePercentage, 0) == kCFCompareEqualTo) {
-                RetainPtr valueNumber = dynamic_cf_cast<CFNumberRef>(value.get());
-                if (!valueNumber)
-                    continue;
-                if (processed & Size)
-                    continue;
-                processed |= Size;
-
-                double size;
-                CFNumberGetValue(valueNumber.get(), kCFNumberFloat64Type, &size);
-                cueData->setSize(size);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_VerticalLayout, 0) == kCFCompareEqualTo) {
-                RetainPtr valueString = dynamic_cf_cast<CFStringRef>(value.get());
-                if (!valueString || !CFStringGetLength(valueString.get()))
-                    continue;
-
-                if (CFStringCompare(valueString.get(), PAL::kCMTextVerticalLayout_LeftToRight, 0) == kCFCompareEqualTo)
-                    tagStart.append(leftToRightMark);
-                else if (CFStringCompare(valueString.get(), PAL::kCMTextVerticalLayout_RightToLeft, 0) == kCFCompareEqualTo)
-                    tagStart.append(rightToLeftMark);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_BaseFontSizePercentageRelativeToVideoHeight, 0) == kCFCompareEqualTo) {
-                RetainPtr valueNumber = dynamic_cf_cast<CFNumberRef>(value.get());
-                if (!valueNumber)
-                    continue;
-
-                double baseFontSize;
-                CFNumberGetValue(valueNumber.get(), kCFNumberFloat64Type, &baseFontSize);
-                cueData->setBaseFontSize(baseFontSize);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_RelativeFontSize, 0) == kCFCompareEqualTo) {
-                RetainPtr valueNumber = dynamic_cf_cast<CFNumberRef>(value.get());
-                if (!valueNumber)
-                    continue;
-
-                double relativeFontSize;
-                CFNumberGetValue(valueNumber.get(), kCFNumberFloat64Type, &relativeFontSize);
-                cueData->setRelativeFontSize(relativeFontSize);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_FontFamilyName, 0) == kCFCompareEqualTo) {
-                RetainPtr valueString = dynamic_cf_cast<CFStringRef>(value.get());
-                if (!valueString || !CFStringGetLength(valueString.get()))
-                    continue;
-                if (processed & FontName)
-                    continue;
-                processed |= FontName;
-
-                cueData->setFontName(valueString.get());
-                continue;
-            }
-
-            auto applyColorAttribute = [&](void (InbandGenericCue::*setter)(const Color&)) {
-                RetainPtr arrayValue = dynamic_cf_cast<CFArrayRef>(value.get());
-                if (!arrayValue)
-                    return;
-
-                auto color = makeSimpleColorFromARGBCFArray(arrayValue.get());
-                if (!color)
-                    return;
-                (cueData.get().*setter)(*color);
-            };
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_ForegroundColorARGB, 0) == kCFCompareEqualTo) {
-                applyColorAttribute(&InbandGenericCue::setForegroundColor);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_BackgroundColorARGB, 0) == kCFCompareEqualTo) {
-                applyColorAttribute(&InbandGenericCue::setBackgroundColor);
-                continue;
-            }
-
-            if (CFStringCompare(key.get(), PAL::kCMTextMarkupAttribute_CharacterBackgroundColorARGB, 0) == kCFCompareEqualTo) {
-                applyColorAttribute(&InbandGenericCue::setHighlightColor);
-                continue;
-            }
-        }
-
-        content.append(tagStart);
-        content.append(StringView(attributedStringValue).substring(effectiveRange.location, effectiveRange.length));
-        content.append(tagEnd);
-    }
-
-    // AVFoundation cue "position" is to the center of the text so calculate the correct position and positionAlign
-    // relative to the cue's indicated alignment, size, and initial position.
-    if (cueData->position() >= 0 && cueData->size() >= 0) {
-        switch (cueData->align()) {
-        case GenericCueData::Alignment::None:
-            // By default, VTT cues alignment align as "start"
-            [[fallthrough]];
-        case GenericCueData::Alignment::Middle:
-            // AVFoundation generates "middle" alignment cues for single line cues
-            // and cues multi-line cues with lines of equal length, so just treat
-            // "middle" alignment the same as "start"
-            [[fallthrough]];
-        case GenericCueData::Alignment::Start:
-            cueData->setPositionAlign(GenericCueData::Alignment::Start);
-            cueData->setPosition(cueData->position() - cueData->size() / 2);
-            break;
-        case GenericCueData::Alignment::End:
-            cueData->setPositionAlign(GenericCueData::Alignment::End);
-            cueData->setPosition(cueData->position() + cueData->size() / 2);
-        }
-    }
-
-    if (content.length())
-        cueData->setContent(content.toString());
-
-    return cueData;
-}
-
-void InbandTextTrackPrivateAVF::processCue(CFArrayRef attributedStrings, CFArrayRef nativeSamples, const MediaTime& time)
-{
-    if (!hasClients())
-        return;
-
-    processAttributedStrings(attributedStrings, time);
-    if (nativeSamples && CFArrayGetCount(nativeSamples))
-        processVTTSamples(nativeSamples, time);
-}
-
-void InbandTextTrackPrivateAVF::processAttributedStrings(CFArrayRef attributedStrings, const MediaTime& time)
-{
-    ASSERT_WITH_SECURITY_IMPLICATION(isMainThread());
-    CFIndex count = attributedStrings ? CFArrayGetCount(attributedStrings) : 0;
-
-    if (count)
-        INFO_LOG(LOGIDENTIFIER, "added ", count, count > 1 ? " cues" : " cue", " at time ", time);
-
-    Vector<Ref<InbandGenericCue>> arrivingCues;
-    if (count) {
-        for (CFIndex i = 0; i < count; i++) {
-            RetainPtr attributedString = static_cast<CFAttributedStringRef>(CFArrayGetValueAtIndex(attributedStrings, i));
-
-            if (!attributedString || !CFAttributedStringGetLength(attributedString.get()))
-                continue;
-
-            auto cueData = processCueAttributes(attributedString.get());
-            if (!cueData->content().length())
-                continue;
-
-            cueData->setStartTime(time);
-            cueData->setEndTime(MediaTime::positiveInfiniteTime());
-            cueData->setStatus(GenericCueData::Status::Partial);
-
-            arrivingCues.append(WTF::move(cueData));
-        }
-    }
-
-    if (m_pendingCueStatus != None) {
-        // Cues do not have an explicit duration, they are displayed until the next "cue" (which might be empty) is emitted.
-        m_currentCueEndTime = time;
-
-        if (m_currentCueEndTime >= m_currentCueStartTime) {
-            for (Ref cueData : m_cues) {
-                // See if one of the newly-arrived cues is an extension of this cue.
-                Vector<Ref<InbandGenericCue>> nonExtensionCues;
-                for (auto& arrivingCue : arrivingCues) {
-                    if (!arrivingCue->doesExtendCueData(cueData))
-                        nonExtensionCues.append(WTF::move(arrivingCue));
-                    else
-                        INFO_LOG(LOGIDENTIFIER, "found an extension cue ", cueData.get());
-                }
-
-                bool currentCueIsExtended = (arrivingCues.size() != nonExtensionCues.size());
-
-                arrivingCues = WTF::move(nonExtensionCues);
-
-                if (currentCueIsExtended)
-                    continue;
-
-                if (m_pendingCueStatus == Valid) {
-                    cueData->setEndTime(m_currentCueEndTime);
-                    cueData->setStatus(GenericCueData::Status::Complete);
-
-                    INFO_LOG(LOGIDENTIFIER, "updating cue ", cueData.get());
-
-                    notifyMainThreadClient([&cueData](auto& client) {
-                        downcast<InbandTextTrackPrivateClient>(client).updateGenericCue(cueData);
-                    });
-                } else {
-                    // We have to assume the implicit duration is invalid for cues delivered during a seek because the AVF decode pipeline may not
-                    // see every cue, so DO NOT update cue duration while seeking.
-                    INFO_LOG(LOGIDENTIFIER, "ignoring cue delivered during seek ", cueData.get());
-                }
-            }
-        } else
-            ERROR_LOG(LOGIDENTIFIER, "negative length cue(s): ", MediaTimeRange { m_currentCueStartTime, m_currentCueEndTime });
-
-        removeCompletedCues();
-    }
-
-    if (arrivingCues.isEmpty())
-        return;
-
-    m_currentCueStartTime = time;
-
-    for (Ref cueData : arrivingCues) {
-        m_cues.append(cueData.get());
-        INFO_LOG(LOGIDENTIFIER, "adding cue ", cueData.get());
-        notifyMainThreadClient([&cueData](auto& client) {
-            downcast<InbandTextTrackPrivateClient>(client).addGenericCue(cueData);
-        });
-    }
-
-    m_pendingCueStatus = seeking() ? DeliveredDuringSeek : Valid;
-}
-
-void InbandTextTrackPrivateAVF::beginSeeking()
-{
-    // Forget any partially accumulated cue data as the seek could be to a time outside of the cue's
-    // range, which will mean that the next cue delivered will result in the current cue getting the
-    // incorrect duration.
-    resetCueValues();
-    m_seeking = true;
-}
-
-void InbandTextTrackPrivateAVF::disconnect()
-{
-    m_index = 0;
-}
-
-void InbandTextTrackPrivateAVF::removeCompletedCues()
-{
-    if (hasClients()) {
-        m_cues.removeAllMatching([&](auto cue) {
-            if (cue->status() != GenericCueData::Status::Complete)
-                return false;
-
-            INFO_LOG(LOGIDENTIFIER, "removing cue ", cue.get());
-            return true;
-        });
-    }
-
-    if (m_cues.isEmpty())
-        m_pendingCueStatus = None;
-
-    m_currentCueStartTime = MediaTime::zeroTime();
-    m_currentCueEndTime = MediaTime::zeroTime();
 }
 
 void InbandTextTrackPrivateAVF::resetCueValues()
@@ -489,40 +108,16 @@ void InbandTextTrackPrivateAVF::setMode(InbandTextTrackPrivate::Mode newMode)
     m_modeChangedCallback();
 }
 
-bool InbandTextTrackPrivateAVF::processVTTFileHeader(CMFormatDescriptionRef formatDescription)
+void InbandTextTrackPrivateAVF::notifyWebVTTFileHeader(CFDataRef webvttHeaderData)
 {
-    ASSERT(!m_haveReportedVTTHeader);
-    ASSERT(formatDescription);
-
-    RefPtr<ArrayBuffer> buffer;
-
-    RetainPtr extensions = PAL::CMFormatDescriptionGetExtensions(formatDescription);
-    if (!extensions)
-        return false;
-
-    RetainPtr sampleDescriptionExtensions = static_cast<CFDictionaryRef>(CFDictionaryGetValue(extensions.get(), PAL::kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms));
-    if (!sampleDescriptionExtensions)
-        return false;
-
-    RetainPtr webvttHeaderData = static_cast<CFDataRef>(CFDictionaryGetValue(sampleDescriptionExtensions.get(), CFSTR("vttC")));
-    if (!webvttHeaderData)
-        return false;
-
-    auto headerData = span(webvttHeaderData.get());
-    if (headerData.empty())
-        return false;
-
-    auto identifier = LOGIDENTIFIER;
-    notifyMainThreadClient([headerData = WTF::move(headerData), identifier, this, protectedThis = Ref { *this }](auto& client) {
+    notifyMainThreadClient([webvttHeaderData = RetainPtr { webvttHeaderData }, this, protectedThis = Ref { *this }](auto& client) {
         // A WebVTT header is terminated by "One or more WebVTT line terminators" so append two line feeds to make sure the parser
         // reccognizes this string as a full header.
-        auto header = makeString(headerData, "\n\n"_s);
+        auto header = makeString(span(webvttHeaderData.get()), "\n\n"_s);
 
-        INFO_LOG(identifier, "VTT header ", header);
+        INFO_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "processVTTFileHeader"_s, logIdentifier()), "VTT header ", header);
         downcast<InbandTextTrackPrivateClient>(client).parseWebVTTFileHeader(WTF::move(header));
     });
-
-    return true;
 }
 
 #if ENABLE(WEBCORE_SWIFT)
@@ -564,24 +159,40 @@ void InbandTextTrackPrivateAVF::processVTTSample(CMSampleBufferRef sampleBuffer,
 
 #endif // ENABLE(WEBCORE_SWIFT)
 
-void InbandTextTrackPrivateAVF::processVTTSamples(CFArrayRef nativeSamples, const MediaTime& presentationTime)
+void InbandTextTrackPrivateAVF::logRemovedCue([[maybe_unused]] const InbandGenericCue& cue) const
 {
-    ASSERT(isMainThread());
+    INFO_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "removeCompletedCues"_s, logIdentifier()), "removing cue ", cue);
+}
 
-    if (!nativeSamples)
-        return;
+void InbandTextTrackPrivateAVF::logAddedCues([[maybe_unused]] CFIndex count, [[maybe_unused]] const MediaTime& time) const
+{
+    INFO_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "processAttributedStrings"_s, logIdentifier()), "added ", count, count > 1 ? " cues" : " cue", " at time ", time);
+}
 
-    auto count = CFArrayGetCount(nativeSamples);
-    if (!count)
-        return;
+void InbandTextTrackPrivateAVF::logCue([[maybe_unused]] CueLog kind, [[maybe_unused]] const InbandGenericCue& cueData) const
+{
+    static constexpr std::array messages { "found an extension cue "_s, "updating cue "_s, "ignoring cue delivered during seek "_s, "adding cue "_s };
+    INFO_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "processAttributedStrings"_s, logIdentifier()), messages[static_cast<size_t>(kind)], cueData);
+}
 
-    ALWAYS_LOG(LOGIDENTIFIER, count, " sample buffers at time ", presentationTime);
+void InbandTextTrackPrivateAVF::logNegativeLengthCues() const
+{
+    ERROR_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "processAttributedStrings"_s, logIdentifier()), "negative length cue(s): ", MediaTimeRange { m_currentCueStartTime, m_currentCueEndTime });
+}
 
-    for (CFIndex i = 0; i < count; i++) {
-        RetainPtr sampleBuffer = reinterpret_cast<CMSampleBufferRef>(const_cast<void*>(CFArrayGetValueAtIndex(nativeSamples, i)));
-        if (sampleBuffer)
-            processVTTSample(sampleBuffer.get(), presentationTime);
-    }
+void InbandTextTrackPrivateAVF::notifyCue(InbandGenericCue& cueData)
+{
+    notifyMainThreadClient([&cueData](auto& client) {
+        if (cueData.status() == GenericCueData::Status::Partial)
+            downcast<InbandTextTrackPrivateClient>(client).addGenericCue(cueData);
+        else
+            downcast<InbandTextTrackPrivateClient>(client).updateGenericCue(cueData);
+    });
+}
+
+void InbandTextTrackPrivateAVF::logVTTSampleCount([[maybe_unused]] CFIndex count, [[maybe_unused]] const MediaTime& presentationTime) const
+{
+    ALWAYS_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "processVTTSamples"_s, logIdentifier()), count, " sample buffers at time ", presentationTime);
 }
 
 bool InbandTextTrackPrivateAVF::readVTTSampleBuffer(CMSampleBufferRef sampleBuffer)

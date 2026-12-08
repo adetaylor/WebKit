@@ -31,10 +31,14 @@
 #include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/ThreadSafeWeakPtr.h>
+#include <wtf/text/WTFString.h>
 
 #if ENABLE(VIDEO)
 #include "VideoPlaybackQualityMetrics.h"
 #endif
+
+// FIXME: This goes with the members below that take it, when Swift can reach the player's lock-guarded resource loader map and form the Function ensureOnMainThread takes (no radar: not yet filed).
+OBJC_CLASS AVAssetResourceLoadingRequest;
 
 namespace WebCore {
 
@@ -47,7 +51,9 @@ using OptionalVideoPlaybackQualityMetrics = std::optional<VideoPlaybackQualityMe
 
 // What the Swift player core (MediaPlayerAVFoundationCore.swift) reaches of the C++ MediaPlayerPrivateAVFoundationObjC
 // that owns it: the media player's callbacks, the readiness state machine, the event loop, the pitch algorithm, the
-// tracks and the logger. Refers to the C++ player weakly. On the main thread, apart from the logging.
+// tracks and the logger. Refers to the C++ player weakly. On the main thread, apart from the logging and the three
+// loader delegate members below, which WebCoreAVFLoaderDelegate.swift calls on its queue; they reach the player only
+// through m_player.
 
 enum class MediaPlayerAVFoundationLogLevel : uint8_t {
     Always,
@@ -72,33 +78,20 @@ public:
     static Ref<MediaPlayerAVFoundationHost> create(MediaPlayerPrivateAVFoundationObjC&);
     ~MediaPlayerAVFoundationHost();
 
-    // Any thread.
-    bool willLog(MediaPlayerAVFoundationLogLevel) const;
-    void log(MediaPlayerAVFoundationLogLevel, WTF::SpanUInt8 message NOESCAPE) const;
-
     // Runs the core's change `identifier` from the media player's event loop.
     void queueChange(uint64_t identifier) const;
 
-    void playabilityLoaded() const;
+    // Runs the player's processChapterTracks from the media player's event loop, outside the script-disallowed scope queueChange opens.
+    // FIXME: This goes when Swift can form the Function queueTaskOnEventLoop takes (no radar: not yet filed).
+    void queueChapterTracks() const;
+
     void metadataLoadingCompleted() const;
-    void updateStates() const;
-    void tracksChanged() const;
-    void tracksDidChange() const;
-    void firstFrameAvailableDidChange(bool) const;
-    void trackEnabledDidChange(bool) const;
-    void sizeChanged() const;
-    void rateChanged() const;
-    void durationDidChange(CMTime) const;
-    void loadedTimeRangesDidChange() const;
-    void seekableTimeRangesDidChange() const;
-    void seekCompleted(bool finished) const;
-    void didEnd(double currentTime) const;
-    void updateIsAudible() const;
-    void applyAudioTimePitchAlgorithm() const;
-    void currentTimeDidChange(CMTime) const;
-    bool seeking() const;
-    bool isCurrentPlaybackTargetWireless() const;
-    void playbackStateChanged() const;
+
+    // What WebCoreAVFLoaderDelegate.swift calls on its queue.
+    // FIXME: These three go when Swift can reach the player's lock-guarded resource loader map and form the Function ensureOnMainThread takes (no radar: not yet filed).
+    bool ensureAVFResourceLoader(AVAssetResourceLoadingRequest *) const;
+    bool scheduleShouldWaitForLoadingOfResource(AVAssetResourceLoadingRequest *) const;
+    void scheduleDidCancelLoadingRequest(AVAssetResourceLoadingRequest *) const;
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.

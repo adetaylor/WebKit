@@ -51,7 +51,8 @@ public:
         return adoptRef(*new InbandTextTrackPrivateAVFObjC(track, trackID, format));
     }
 
-    ~InbandTextTrackPrivateAVFObjC() = default;
+    // FIXME: (rdar://192229165) Goes when a key function implemented in Swift no longer leaves the destructor undefined.
+    ~InbandTextTrackPrivateAVFObjC();
 
     InbandTextTrackPrivate::Kind kind() const final;
     bool isClosedCaptions() const final;
@@ -77,8 +78,8 @@ protected:
     bool isInbandTextTrackPrivateAVFObjC() const final { return true; }
 
 private:
-    String mediaType() const;
-    bool hasMediaCharacteristic(const String&) const;
+    // FIXME: This goes when Swift can call the base class's disconnect() from its own override of it (no radar: not yet filed).
+    void disconnectFromBase() { InbandTextTrackPrivateAVF::disconnect(); }
 
     RetainPtr<AVMediaSelectionGroup> m_mediaSelectionGroup;
     RetainPtr<AVMediaSelectionOption> m_mediaSelectionOption;

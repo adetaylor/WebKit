@@ -579,14 +579,12 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
         #if WTF_PLATFORM_WATCHOS
         return nil
         #else
-        let renderer = videoRenderer.mainRendererObject
-        let rendererMetrics = renderer?.value(forKey: "videoPerformanceMetrics") as? NSObject
-        func count(_ key: Swift.String) -> UInt64 { (rendererMetrics?.value(forKey: key) as? NSNumber)?.uint64Value ?? 0 }
+        let rendererMetrics = VideoPerformanceMetricsReader(of: videoRenderer.mainRendererObject)
         return AudioVideoRendererPlaybackQuality(
-            totalVideoFrames: UInt32(truncatingIfNeeded: count("totalNumberOfVideoFrames")),
-            droppedVideoFrames: UInt32(truncatingIfNeeded: count("numberOfDroppedVideoFrames") &+ UInt64(metrics.droppedVideoFramesOffset)),
-            corruptedVideoFrames: UInt32(truncatingIfNeeded: count("numberOfCorruptedVideoFrames") &+ UInt64(metrics.corruptedVideoFrames)),
-            totalFrameDelay: (rendererMetrics?.value(forKey: "totalFrameDelay") as? NSNumber)?.doubleValue ?? 0,
+            totalVideoFrames: UInt32(truncatingIfNeeded: rendererMetrics.totalVideoFrames),
+            droppedVideoFrames: UInt32(truncatingIfNeeded: rendererMetrics.droppedVideoFrames &+ UInt64(metrics.droppedVideoFramesOffset)),
+            corruptedVideoFrames: UInt32(truncatingIfNeeded: rendererMetrics.corruptedVideoFrames &+ UInt64(metrics.corruptedVideoFrames)),
+            totalFrameDelay: rendererMetrics.totalFrameDelay,
             displayCompositedVideoFrames: videoRenderer.totalDisplayedFrames()
         )
         #endif

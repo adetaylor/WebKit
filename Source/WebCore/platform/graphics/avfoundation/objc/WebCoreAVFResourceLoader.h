@@ -27,6 +27,11 @@
 
 #if ENABLE(VIDEO) && USE(AVFOUNDATION)
 
+#include "DataURLDecoder.h"
+#include "PlatformMediaResourceLoader.h"
+#include "ResourceError.h"
+#include "ResourceRequest.h"
+#include "SharedBuffer.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <wtf/CancellableTask.h>
 #include <wtf/Forward.h>
@@ -38,20 +43,16 @@
 #include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeWeakPtr.h>
+#include <wtf/WorkQueue.h>
 
 OBJC_CLASS AVAssetResourceLoadingRequest;
 
 namespace WebCore {
 
-class CachedResourceMediaLoader;
 class DataURLResourceMediaLoader;
-class FragmentedSharedBuffer;
 class MediaPlayerPrivateAVFoundationObjC;
 class ParsedContentRange;
-class PlatformMediaResourceLoader;
 class PlatformResourceMediaLoader;
-class ResourceError;
-class ResourceResponse;
 
 // Answers an AVAssetResourceLoadingRequest from WebCore's media resource loader. WebCoreAVFResourceLoader.swift implements
 // the members this doesn't define: what it reads of and tells the AVFoundation request.
@@ -65,6 +66,13 @@ public:
     void startLoading();
     void stopLoading();
 
+    // FIXME: Make LoadStart private when Swift can serialize a module that names a private nested C++ type (no radar: not yet filed).
+    enum class LoadStart : uint8_t {
+        Loading,
+        LoadingDataURL,
+        Failed,
+    };
+
 #if !RELEASE_LOG_DISABLED
     void setLogIdentifier(uint64_t logIdentifier) { m_logIdentifier = logIdentifier; }
     uint64_t logIdentifier() const { return m_logIdentifier; }
@@ -73,33 +81,37 @@ public:
 private:
     WebCoreAVFResourceLoader(MediaPlayerPrivateAVFoundationObjC* parent, AVAssetResourceLoadingRequest*, Ref<PlatformMediaResourceLoader>&&, GuaranteedSerialFunctionDispatcher&);
 
-    friend class CachedResourceMediaLoader;
     friend class DataURLResourceMediaLoader;
     friend class PlatformResourceMediaLoader;
 
     // Return true if stopLoading() got called, indicating that no further processing should occur.
-    bool responseReceived(const String&, int, const ParsedContentRange&, size_t);
+    // FIXME: Take const references again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    bool responseReceived(String, int, ParsedContentRange, size_t);
     bool newDataStoredInSharedBuffer(const FragmentedSharedBuffer&);
 
-    void loadFailed(const ResourceError&);
+    // FIXME: Take a const ResourceError& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    void loadFailed(ResourceError);
     void loadFinished();
+    // FIXME: Move this logging to Swift when WebCore's logging has a Swift form.
+    void logResponseReceived(int, const ParsedContentRange&, size_t) const;
+    void logLoadFailed(const ResourceError&) const;
+    void logLoadFinished() const;
+    void logLoadTimedOut() const;
+    void logStartResourceLoad(const URL&, bool failed) const;
 
     // Implemented in Swift. didReceiveResponse() and respondWithData() return true when no further processing should occur.
     bool didReceiveResponse(int status, uint64_t responseOffset, int64_t contentLength, CFStringRef contentType, bool isLoadingDataURL);
     bool respondWithData(CFArrayRef segments);
     void failLoading(CFErrorRef);
 
-    enum class LoadStart : uint8_t {
-        Loading,
-        LoadingDataURL,
-        Failed,
-    };
     LoadStart startResourceLoad(bool requestsRange, bool requestsAllDataToEndOfResource);
     bool isLoadingDataURL() const;
     void finishRequestLoading();
 
+    // FIXME: These go when Swift can form the CancellableTask that startLoadingTimer hands the dispatcher, and the timer moves to Swift with it (no radar: not yet filed).
+    static Seconds resourceLoadTimeout();
     void startLoadingTimer();
-    NODELETE void stopLoadingTimer();
+    void stopLoadingTimer();
     void loadTimedOut();
 
 #if !RELEASE_LOG_DISABLED
@@ -127,6 +139,58 @@ private:
     const Ref<const Logger> m_logger;
     uint64_t m_logIdentifier;
 #endif
+};
+
+class SWIFT_PRIVATE_FILEID("WebCore/WebCoreAVFResourceLoader.swift") PlatformResourceMediaLoader final : public PlatformMediaResourceClient {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(PlatformResourceMediaLoader);
+public:
+    // FIXME: Take the PlatformMediaResourceLoader again when Swift can pass a reference to an abstract class (no radar: not yet filed).
+    static RefPtr<PlatformResourceMediaLoader> create(WebCoreAVFResourceLoader&, ResourceRequest&&);
+    ~PlatformResourceMediaLoader() = default;
+
+    void stop();
+
+private:
+    PlatformResourceMediaLoader(WebCoreAVFResourceLoader&, Ref<PlatformMediaResource>&&);
+
+    // Implemented in Swift.
+    // FIXME: Take a const ResourceError& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    void loadFailed(ResourceError);
+    void loadFinished();
+
+    // PlatformMediaResourceClient
+    void responseReceived(PlatformMediaResource&, const ResourceResponse&, CompletionHandler<void(ShouldContinuePolicyCheck)>&&) final;
+    void redirectReceived(PlatformMediaResource&, ResourceRequest&& request, const ResourceResponse&, CompletionHandler<void(ResourceRequest&&)>&& completionHandler) final { completionHandler(WTF::move(request)); }
+    bool shouldCacheResponse(PlatformMediaResource&, const ResourceResponse&) final { return false; }
+    void dataSent(PlatformMediaResource&, unsigned long long, unsigned long long) final { }
+    void dataReceived(PlatformMediaResource&, const SharedBuffer&) final;
+    void accessControlCheckFailed(PlatformMediaResource&, const ResourceError& error) final { loadFailed(error); }
+    void loadFailed(PlatformMediaResource&, const ResourceError& error) final { loadFailed(error); }
+    void loadFinished(PlatformMediaResource&, const NetworkLoadMetrics&) final { loadFinished(); }
+
+    ThreadSafeWeakPtr<WebCoreAVFResourceLoader> m_parent;
+    const Ref<GuaranteedSerialFunctionDispatcher> m_targetDispatcher;
+    RefPtr<PlatformMediaResource> m_resource WTF_GUARDED_BY_CAPABILITY(m_targetDispatcher.get());
+    SharedBufferBuilder m_buffer WTF_GUARDED_BY_CAPABILITY(m_targetDispatcher.get());
+};
+
+class DataURLResourceMediaLoader : public ThreadSafeRefCounted<DataURLResourceMediaLoader> {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(DataURLResourceMediaLoader);
+public:
+    // FIXME: Return Ref again when Swift can assign a Ref to a RefPtr member (no radar: not yet filed).
+    static RefPtr<DataURLResourceMediaLoader> create(WebCoreAVFResourceLoader& loader, ResourceRequest&& request)
+    {
+        return adoptRef(*new DataURLResourceMediaLoader(loader, WTF::move(request)));
+    }
+
+private:
+    DataURLResourceMediaLoader(WebCoreAVFResourceLoader&, ResourceRequest&&);
+    void handleDecodeResult(std::optional<DataURLDecoder::Result>&&);
+
+    static WorkQueue& decodeQueue();
+
+    ThreadSafeWeakPtr<WebCoreAVFResourceLoader> m_parent;
+    ResourceRequest m_request;
 };
 
 }

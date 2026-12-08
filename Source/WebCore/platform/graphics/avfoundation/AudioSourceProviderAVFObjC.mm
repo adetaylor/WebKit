@@ -190,57 +190,12 @@ void AudioSourceProviderAVFObjC::setClient(WeakPtr<AudioSourceProviderClient>&& 
     createMixIfNeeded();
 }
 
-void AudioSourceProviderAVFObjC::setPlayerItem(AVPlayerItem *avPlayerItem)
-{
-    if (m_avPlayerItem == avPlayerItem)
-        return;
-    destroyMixIfNeeded();
-    m_avPlayerItem = avPlayerItem;
-    createMixIfNeeded();
-}
-
 void AudioSourceProviderAVFObjC::setAudioTrack(AVAssetTrack *avAssetTrack)
 {
     if (m_avAssetTrack == avAssetTrack)
         return;
     destroyMixIfNeeded();
     m_avAssetTrack = avAssetTrack;
-    createMixIfNeeded();
-}
-
-void AudioSourceProviderAVFObjC::setPlaybackRate(double rate)
-{
-    rate = abs(rate);
-    if (m_playbackRate == rate)
-        return;
-
-    destroyMixIfNeeded();
-    m_playbackRate = rate;
-    createMixIfNeeded();
-}
-
-void AudioSourceProviderAVFObjC::setPreservesPitch(bool preservesPitch)
-{
-    if (m_preservesPitch == preservesPitch)
-        return;
-
-    m_preservesPitch = preservesPitch;
-}
-
-void AudioSourceProviderAVFObjC::setVolume(double volume)
-{
-    if (m_volume == volume)
-        return;
-
-    m_volume = volume;
-}
-
-void AudioSourceProviderAVFObjC::recreateAudioMixIfNeeded()
-{
-    if (!m_avAudioMix)
-        return;
-
-    destroyMixIfNeeded();
     createMixIfNeeded();
 }
 
