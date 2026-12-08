@@ -266,7 +266,6 @@ platform/mock/mediasource/MockMediaSourcePrivate.cpp
 platform/mock/mediasource/MockSourceBufferPrivate.cpp
 platform/network/BlobResourceHandle.cpp
 platform/network/FormData.cpp
-platform/network/FormDataBuilder.cpp
 platform/network/HTTPHeaderMap.h
 platform/network/HTTPParsers.cpp
 platform/network/ResourceRequestBase.cpp

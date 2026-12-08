@@ -467,6 +467,7 @@
 		9C41A7E2D05B4F18A3E6B203 /* SWServerWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C41A7E2D05B4F18A3E6B204 /* SWServerWorker.swift */; };
 		9C41A7E2D05B4F18A3E6B201 /* ServiceWorkerRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C41A7E2D05B4F18A3E6B202 /* ServiceWorkerRoute.swift */; };
 		32F3E81AEAF3467D8F698B2E /* CacheValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAA1976F4E8146B58E771CE3 /* CacheValidation.swift */; };
+		9B63B59FE0B04769A900548C /* FormDataBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF09B53468E24696B9536FBB /* FormDataBuilder.swift */; };
 		DF322B9C422742B1965AD990 /* RFC8941.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041CD30082B142D9A333CFA1 /* RFC8941.swift */; };
 		73FC2C4848AE4B508B0E0CE8 /* SecurityPoliciesSwiftTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 55494FF478F54036850837C7 /* SecurityPoliciesSwiftTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7DDAA97A27A449BA89D62987 /* TimingAllowOrigin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E87D3DEA2BE4983BA8225CC /* TimingAllowOrigin.swift */; };
@@ -8881,8 +8882,8 @@
 		0854B0091255E4E600B9CDD0 /* RenderSVGTextPath.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = RenderSVGTextPath.h; sourceTree = "<group>"; };
 		0854B0121255E4E600B9CDD0 /* SVGTextQuery.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SVGTextQuery.cpp; sourceTree = "<group>"; };
 		0854B0131255E4E600B9CDD0 /* SVGTextQuery.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGTextQuery.h; sourceTree = "<group>"; };
-		085B92B80EFDE73D00E6123C /* FormDataBuilder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FormDataBuilder.cpp; sourceTree = "<group>"; };
 		085B92B90EFDE73D00E6123C /* FormDataBuilder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = FormDataBuilder.h; sourceTree = "<group>"; };
+		CF09B53468E24696B9536FBB /* FormDataBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormDataBuilder.swift; sourceTree = "<group>"; };
 		086BBD0E136039C2008B15D8 /* Glyph.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Glyph.h; sourceTree = "<group>"; };
 		0873B86A136064EA00A522C2 /* GlyphPage.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = GlyphPage.h; sourceTree = "<group>"; };
 		087558C413B4A57D00F49307 /* SurrogatePairAwareTextIterator.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SurrogatePairAwareTextIterator.h; sourceTree = "<group>"; };
@@ -31979,8 +31980,8 @@
 				FA6E466FCD0418A9966A5B60 /* DNSResolveQueue.h */,
 				514C765A0CE923A1007EF3CD /* FormData.cpp */,
 				514C765B0CE923A1007EF3CD /* FormData.h */,
-				085B92B80EFDE73D00E6123C /* FormDataBuilder.cpp */,
 				085B92B90EFDE73D00E6123C /* FormDataBuilder.h */,
+				CF09B53468E24696B9536FBB /* FormDataBuilder.swift */,
 				46C0962023D78DD600657C09 /* HTTPCookieAcceptPolicy.h */,
 				0B8C56D30F28627F000502E1 /* HTTPHeaderMap.cpp */,
 				514C765C0CE923A1007EF3CD /* HTTPHeaderMap.h */,
@@ -52891,6 +52892,7 @@
 				44428BC0239608D55EA7B2DD /* FilterMath.swift in Sources */,
 				7CE6CBFD187F394900D46BF5 /* FormatConverter.cpp in Sources */,
 				182D187F1A4EF0CCD58D4057 /* FormatDescriptionCodecString.swift in Sources */,
+				9B63B59FE0B04769A900548C /* FormDataBuilder.swift in Sources */,
 				4667EA3E2968D9DA00BAB1E2 /* GameControllerHapticEffect.mm in Sources */,
 				46FE73D32968E52000B8064C /* GameControllerHapticEngines.mm in Sources */,
 				5130F2F624AEA60A00E1D0A0 /* GameControllerSoftLink.mm in Sources */,

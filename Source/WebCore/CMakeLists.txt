@@ -3844,6 +3844,7 @@ if (APPLE)
         ${WEBCORE_DIR}/loader/cocoa/PrivateClickMeasurementCocoa.swift
         ${WEBCORE_DIR}/platform/ReferrerPolicy.swift
         ${WEBCORE_DIR}/platform/network/CacheValidation.swift
+        ${WEBCORE_DIR}/platform/network/FormDataBuilder.swift
         ${WEBCORE_DIR}/platform/network/HTTPParsers.swift
         ${WEBCORE_DIR}/platform/network/ParsedContentRange.swift
         ${WEBCORE_DIR}/platform/network/ParsedContentType.swift
@@ -4880,6 +4881,7 @@ else ()
         ${WEBCORE_DIR}/platform/media-parsers/MutableSpanCopy.swift
         ${WEBCORE_DIR}/platform/media-parsers/WTFCompatParsing.swift
         ${WEBCORE_DIR}/platform/network/CacheValidation.swift
+        ${WEBCORE_DIR}/platform/network/FormDataBuilder.swift
         ${WEBCORE_DIR}/platform/network/HTTPParsers.swift
         ${WEBCORE_DIR}/platform/network/ParsedContentRange.swift
         ${WEBCORE_DIR}/platform/network/ParsedContentType.swift
@@ -4951,6 +4953,7 @@ else ()
         platform/graphics/iso/ISOParseResults.h
         platform/graphics/transforms/AffineTransform.h
         platform/network/CacheValidation.h
+        platform/network/FormDataBuilder.h
         platform/network/HTTPParsers.h
         platform/network/ParsedContentRange.h
         rendering/CSSFilterRendererView.h
