@@ -73,9 +73,11 @@ final class NetworkCacheTraverseOperation: @unchecked Sendable {
     }
 }
 
-// So a debugger or print never reads `handler` outside the lock.
+// So a debugger or print never reads `handler` outside the lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
 extension NetworkCacheTraverseOperation: CustomReflectable {
     var customMirror: Mirror {
         Mirror(self, children: [])
     }
 }
+#endif

@@ -50,18 +50,10 @@ namespace WebKit::NetworkCache {
 
 using HeaderPairs = Vector<std::pair<String, String>>;
 using OptionalRequest = std::optional<WebCore::ResourceRequest>;
+using OptionalURL = std::optional<URL>;
 using FragmentedBufferPtr = RefPtr<WebCore::FragmentedSharedBuffer>;
 using ShareableResourcePtr = RefPtr<WebCore::ShareableResource>;
 using SharedBufferPtr = RefPtr<WebCore::SharedBuffer>;
-
-template<typename EntryType>
-std::unique_ptr<EntryType> decodeNetworkCacheEntry(const Storage::Record& record)
-{
-    auto entry = EntryType::decodeStorageRecord(record);
-    if (!entry)
-        return nullptr;
-    return makeUniqueWithoutFastMallocCheck<EntryType>(entry.get());
-}
 
 // An isolated copy of the request without its body: the redirect body is not needed even if it exists.
 inline OptionalRequest redirectRequestForEntry(const WebCore::ResourceRequest& redirectRequest)

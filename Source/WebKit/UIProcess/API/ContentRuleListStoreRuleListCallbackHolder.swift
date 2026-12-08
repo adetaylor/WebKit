@@ -32,17 +32,13 @@ private typealias Store = API.ContentRuleListStore
 /// Each box is parked and called on the main thread, where the callers of the compile and lookup members
 /// (WKContentRuleListStore, the C API, the GLib store, WebExtensionContext) make the handler. A lookup that compiles
 /// its file's source again keeps its box parked under the same request until the compile completes it.
-final class ContentRuleListStoreRuleListCallbackHolder: Sendable, CustomReflectable {
+final class ContentRuleListStoreRuleListCallbackHolder: Sendable {
     static let shared = ContentRuleListStoreRuleListCallbackHolder()
 
     private let callbacks = Mutex<[UInt64: [UInt64: API.ContentRuleListStore.RuleListCallbackBox]]>([:])
     private let lastRequest = Atomic<UInt64>(0)
 
     private init() {
-    }
-
-    var customMirror: Mirror {
-        Mirror(self, children: [])
     }
 
     /// Called on the main thread: keeps `box` for `owner` until `complete`, and returns its request.
@@ -91,3 +87,10 @@ final class ContentRuleListStoreRuleListCallbackHolder: Sendable, CustomReflecta
         unsafe Store.callWithRuleList(box, storeError, compilerError, name, mappedFile, sections) // U5(main): parked on main.
     }
 }
+
+// Reflection would read the callbacks without their lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
+extension ContentRuleListStoreRuleListCallbackHolder: CustomReflectable {
+    var customMirror: Mirror { Mirror(self, children: []) }
+}
+#endif

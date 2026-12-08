@@ -2298,6 +2298,15 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
         ${WEBKIT_DIR}/WebProcess/Network/NetworkProcessConnection.swift
     )
+elseif (SWIFT_REQUIRED)
+    # The same, without the XPC service, the sandbox and the launcher's Cocoa half.
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/NetworkProcess/NetworkConnectionToWebProcess.swift
+        ${WEBKIT_DIR}/Shared/AuxiliaryProcess.swift
+        ${WEBKIT_DIR}/UIProcess/AuxiliaryProcessProxy.swift
+        ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
+        ${WEBKIT_DIR}/WebProcess/Network/NetworkProcessConnection.swift
+    )
 endif ()
 
 list(APPEND WebKit_SOURCES ${WebKit_DERIVED_SOURCES})

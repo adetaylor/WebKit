@@ -44,9 +44,9 @@ private func decodeRecordMetaData(_ fileData: borrowing WebKit.NetworkCache.Data
         WebKit.NetworkCache.networkCacheDecode(&decoder, &metaData.key),
         WebKit.NetworkCache.networkCacheDecode(&decoder, &metaData.timeStamp),
         WebKit.NetworkCache.networkCacheDecode(&decoder, &metaData.headerHash),
-        WebKit.NetworkCache.networkCacheDecode(&decoder, &metaData.headerSize),
+        WebKit.NetworkCache.networkCacheDecodeUInt64(&decoder, &metaData.headerSize),
         WebKit.NetworkCache.networkCacheDecode(&decoder, &metaData.bodyHash),
-        WebKit.NetworkCache.networkCacheDecode(&decoder, &metaData.bodySize),
+        WebKit.NetworkCache.networkCacheDecodeUInt64(&decoder, &metaData.bodySize),
         WebKit.NetworkCache.networkCacheDecode(&decoder, &metaData.isBodyInline),
         decoder.verifyChecksum()
     else {
@@ -160,9 +160,9 @@ extension WebKit.NetworkCache.RecordFormat {
         WebKit.NetworkCache.networkCacheEncode(&encoder, key)
         WebKit.NetworkCache.networkCacheEncode(&encoder, timeStamp)
         WebKit.NetworkCache.networkCacheEncode(&encoder, headerHash)
-        WebKit.NetworkCache.networkCacheEncode(&encoder, UInt64(header.size()))
+        WebKit.NetworkCache.networkCacheEncodeUInt64(&encoder, UInt64(header.size()))
         WebKit.NetworkCache.networkCacheEncode(&encoder, bodyHash)
-        WebKit.NetworkCache.networkCacheEncode(&encoder, UInt64(body.size()))
+        WebKit.NetworkCache.networkCacheEncodeUInt64(&encoder, UInt64(body.size()))
         WebKit.NetworkCache.networkCacheEncode(&encoder, isBodyInline)
         encoder.encodeChecksum()
 

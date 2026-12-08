@@ -188,7 +188,11 @@ struct NetworkCacheSubresourceInfo {
 /// The subresources entry of a main resource (type "SubResources").
 @_expose(Cxx)
 final class NetworkCacheSubresourcesEntry {
+    // The members with a Swift String, Array or Optional are Swift's (@_expose(!Cxx)): under Embedded Swift the generated
+    // header has no bindings for them.
+
     /// The record type of a subresources entry's key.
+    @_expose(!Cxx)
     static let typeName = "SubResources"
 
     private let entryKey: WebKit.NetworkCache.Key
@@ -204,6 +208,7 @@ final class NetworkCacheSubresourcesEntry {
     /// A new entry for the loads of a frame, stamped now.
     ///
     /// Every subresource of a first entry is non-transient.
+    @_expose(!Cxx)
     convenience init(_ key: consuming WebKit.NetworkCache.Key, _ loads: [NetworkCacheSubresourceLoad]) {
         assert(key.typeCopy() == WTF.String(Self.typeName))
         self.init(key: consume key, timeStamp: WTF.WallTime.now(), subresources: Self.makeInfos(loads, previous: nil))
@@ -215,6 +220,7 @@ final class NetworkCacheSubresourcesEntry {
     func timeStamp() -> WTF.WallTime { entryTimeStamp }
 
     /// The entry with the subresources of a later load of its frame, under the same key and time stamp.
+    @_expose(!Cxx)
     func updatingSubresourceLoads(_ loads: [NetworkCacheSubresourceLoad]) -> NetworkCacheSubresourcesEntry {
         NetworkCacheSubresourcesEntry(key: entryKey, timeStamp: entryTimeStamp, subresources: Self.makeInfos(loads, previous: subresources))
     }
@@ -256,7 +262,7 @@ final class NetworkCacheSubresourcesEntry {
     @used
     func encodeAsStorageRecord() -> WebKit.NetworkCache.Storage.Record {
         var encoder = WTF.Persistence.Encoder()
-        WebKit.NetworkCache.networkCacheEncode(&encoder, UInt64(subresources.count))
+        WebKit.NetworkCache.networkCacheEncodeUInt64(&encoder, UInt64(subresources.count))
         for info in subresources {
             info.encode(&encoder)
         }
@@ -268,13 +274,13 @@ final class NetworkCacheSubresourcesEntry {
     /// An entry from its record; nil at the first field that fails and at a bad checksum.
     ///
     /// The header span is read only by the decoders called here.
-    @used
+    @_expose(!Cxx)
     static func decodeStorageRecord(_ record: WebKit.NetworkCache.Storage.Record) -> NetworkCacheSubresourcesEntry? {
         assert(record.key.typeCopy() == WTF.String(Self.typeName))
         let headerBytes: Span<UInt8> = record.header.span()
         var decoder = WTF.Persistence.makeDecoder(headerBytes)
         var count: UInt64 = 0
-        guard WebKit.NetworkCache.networkCacheDecode(&decoder, &count) else {
+        guard WebKit.NetworkCache.networkCacheDecodeUInt64(&decoder, &count) else {
             return nil
         }
         // Appended one by one, never reserved from the decoded count, which comes from disk.
@@ -311,10 +317,15 @@ final class NetworkCacheSubresourcesEntry {
         return WebKit.NetworkCache.TestSupport.stringFromBuilder(&builder)
     }
 
+    /// The description of the entry a record decodes to, for the test support; a null string if it does not decode, as
+    /// C++ sees no generic Optional.
+    static func describeStorageRecordForTesting(_ record: WebKit.NetworkCache.Storage.Record) -> WTF.String {
+        decodeStorageRecord(record)?.describeForTesting() ?? WTF.String()
+    }
+
     /// Decodes an info from `input` and encodes it again, for the coder test.
     ///
     /// The input span is read only by the decoder called here.
-    @used
     static func infoCoderRoundTrip(_ input: borrowing WebKit.NetworkCache.Data) -> NetworkCacheSubresourceInfoRoundTrip {
         let inputBytes: Span<UInt8> = input.span()
         var decoder = WTF.Persistence.makeDecoder(inputBytes)
@@ -328,7 +339,6 @@ final class NetworkCacheSubresourcesEntry {
     }
 
     /// A first entry for the given loads.
-    @used
     static func makeForTesting(
         _ key: consuming WebKit.NetworkCache.Key,
         _ loads: borrowing NetworkCacheSubresourceLoadList
@@ -342,4 +352,39 @@ extension WebKit.NetworkCache.Key {
     func subresourcesKey(salt: WebKit.NetworkCache.Salt) -> WebKit.NetworkCache.Key {
         WebKit.NetworkCache.Key(partitionCopy(), WTF.String(NetworkCacheSubresourcesEntry.typeName), rangeCopy(), identifierCopy(), salt)
     }
+}
+
+// C++ calls the free functions below, never a static member or an initializer of a Swift type: under Embedded Swift
+// the generated header reaches those through the type's metadata, which Embedded Swift does not emit. Each is @used, as
+// -O -wmo drops an internal declaration only C++ uses: rdar://179098545
+
+/// `NetworkCacheSubresourcesEntry.describeStorageRecordForTesting`.
+@used
+@_expose(Cxx)
+func describeNetworkCacheSubresourcesRecordForTesting(_ record: WebKit.NetworkCache.Storage.Record) -> WTF.String {
+    NetworkCacheSubresourcesEntry.describeStorageRecordForTesting(record)
+}
+
+/// `NetworkCacheSubresourcesEntry.infoCoderRoundTrip`.
+@used
+@_expose(Cxx)
+func networkCacheSubresourceInfoCoderRoundTrip(_ input: borrowing WebKit.NetworkCache.Data) -> NetworkCacheSubresourceInfoRoundTrip {
+    NetworkCacheSubresourcesEntry.infoCoderRoundTrip(input)
+}
+
+/// `NetworkCacheSubresourcesEntry.makeForTesting`.
+@used
+@_expose(Cxx)
+func makeNetworkCacheSubresourcesEntryForTesting(
+    _ key: consuming WebKit.NetworkCache.Key,
+    _ loads: borrowing NetworkCacheSubresourceLoadList
+) -> NetworkCacheSubresourcesEntry {
+    NetworkCacheSubresourcesEntry.makeForTesting(key, loads)
+}
+
+/// An empty `NetworkCacheSubresourceLoadList`.
+@used
+@_expose(Cxx)
+func makeNetworkCacheSubresourceLoadList() -> NetworkCacheSubresourceLoadList {
+    NetworkCacheSubresourceLoadList()
 }

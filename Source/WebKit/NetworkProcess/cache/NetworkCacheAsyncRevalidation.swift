@@ -29,10 +29,19 @@ import wtf
 ///
 /// Main thread only; the cache owns it until it completes.
 final class NetworkCacheAsyncRevalidation {
-    enum Outcome {
+    enum Outcome: CustomStringConvertible {
         case failure
         case timeout
         case success
+
+        // The case's name, as String(describing:) gives it; Embedded Swift has no String(describing:) for an enum.
+        var description: String {
+            switch self {
+            case .failure: "failure"
+            case .timeout: "timeout"
+            case .success: "success"
+            }
+        }
     }
 
     private var load: NetworkCacheSpeculativeLoad?

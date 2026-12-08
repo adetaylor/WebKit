@@ -22,7 +22,20 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import WebKit_Internal.NetworkCacheCxx
+#if hasFeature(Embedded)
+import WebKit_Internal.SwiftEmbeddedInheritedMembers
+#endif
 import wtf
+
+/// A monotonic time's seconds; under Embedded Swift through SwiftEmbeddedInheritedMembers.h, since WebCore's Swift also
+/// calls the inherited secondsSinceEpoch().
+private func seconds(_ time: WTF.MonotonicTime) -> Double {
+    #if hasFeature(Embedded)
+    WebKit.monotonicTimeSecondsSinceEpochForSwiftEmbedded(time)
+    #else
+    time.secondsSinceEpoch().value()
+    #endif
+}
 
 // The cache's retrieve, after its entry point (NetworkDiskCache.retrieve): the speculative and stored paths, their
 // completion, and the async revalidation a stale entry starts.
@@ -54,7 +67,7 @@ extension NetworkDiskCache {
             }
             WebKit.LogChannel.NetworkCache().debugLog
                 .log(
-                    "(NetworkProcess) revalidation completed for '\(pendingKey.key.identifierCopy().description, privacy: .public)' with result \(String(describing: result), privacy: .public)"
+                    "(NetworkProcess) revalidation completed for '\(pendingKey.key.identifierCopy().description, privacy: .public)' with result \(result, privacy: .public)"
                 )
         }
         let frameKey = NetworkCacheHashableFrameID(frameID)
@@ -121,7 +134,7 @@ extension NetworkDiskCache {
         let startTime = info.startTime
         WebKit.LogChannel.NetworkCache().debugLog
             .log(
-                "(NetworkProcess) retrieve complete useDecision=\(decision.rawValue) priority=\(priority) time=\(Int64((WTF.MonotonicTime.now().secondsSinceEpoch().value() - startTime.secondsSinceEpoch().value()) * 1000))ms"
+                "(NetworkProcess) retrieve complete useDecision=\(decision.rawValue) priority=\(priority) time=\(Int64((seconds(WTF.MonotonicTime.now()) - seconds(startTime)) * 1000))ms"
             )
 
         switch decision {

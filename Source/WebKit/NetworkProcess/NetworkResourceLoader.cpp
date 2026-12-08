@@ -356,9 +356,10 @@ void NetworkResourceLoader::retrieveCacheEntry(const ResourceRequest& request)
     if (isMainFrameLoad()) {
         ASSERT(m_parameters.options.mode == FetchOptions::Mode::Navigate);
         if (CheckedPtr session = protect(NetworkProcess::singleton())->networkSession(sessionID())) {
-            if (auto entry = session->prefetchCache().take(request.url())) {
-                auto response = entry.get().getResponse();
-                auto redirectRequest = entry.get().redirectRequest();
+            if (auto prefetch = session->prefetchCache().take(request.url()); prefetch.isPresent()) {
+                auto entry = prefetch.take();
+                auto response = entry.getResponse();
+                auto redirectRequest = entry.redirectRequest();
                 LOADER_RELEASE_LOG("retrieveCacheEntry: retrieved an entry from the prefetch cache (isRedirect=%d)", !redirectRequest.isNull());
                 if (!redirectRequest.isNull()) {
                     auto cacheEntry = NetworkCache::entryPointer(cache.makeRedirectEntry(request, response, redirectRequest));
@@ -367,8 +368,8 @@ void NetworkResourceLoader::retrieveCacheEntry(const ResourceRequest& request)
                     cache.storeRedirect(request, response, redirectRequest, maxAgeCap);
                     return;
                 }
-                auto buffer = entry.get().buffer().releaseNonNull();
-                auto privateRelayed = entry.get().privateRelayed();
+                auto buffer = entry.buffer().releaseNonNull();
+                auto privateRelayed = entry.privateRelayed();
                 auto cacheEntry = NetworkCache::entryPointer(cache.makeEntry(request, response, privateRelayed, buffer.copyRef()));
                 retrieveCacheEntryInternal(WTF::move(cacheEntry), ResourceRequest { request });
                 cache.store(request, response, privateRelayed, WTF::move(buffer), NetworkCache::MappedBodyHandlerBox::create().ptr());

@@ -40,6 +40,10 @@ namespace WebCore {
 class FragmentedSharedBuffer;
 }
 
+namespace WebKit::NetworkCache {
+class NetworkCacheQueue;
+}
+
 namespace API {
 
 class ContentRuleList;
@@ -136,6 +140,8 @@ public:
     // on the main thread: stores of one path share a queue, so their work on its files is in call order.
     SWIFT_MAIN_ACTOR static void retainQueueForStorePath(WTF::String);
     SWIFT_MAIN_ACTOR static void releaseQueueForStorePath(WTF::String);
+    // A store path's serial queue, for the Swift that has no Dispatch overlay (Embedded Swift).
+    static Ref<WebKit::NetworkCache::NetworkCacheQueue> makeQueue();
     uint64_t swiftKey() const { return m_swiftKey.toUInt64(); }
 
     // For testing only.

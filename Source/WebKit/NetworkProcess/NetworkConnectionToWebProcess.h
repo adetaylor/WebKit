@@ -69,6 +69,7 @@
 #include <wtf/OptionSet.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SHA1.h>
+#include <wtf/StringPrintStream.h>
 #include <wtf/URLHash.h>
 
 #if ENABLE(IPC_TESTING_API)

@@ -166,8 +166,8 @@ std::optional<URL> TraversalRecord::url() const
     std::optional<URL> url;
     if (*recordType == RecordType::CompressionDictionary)
         url = URL { record.key.identifier() };
-    else if (auto responseURL = Entry::decodeStorageRecordResponseURL(record.header))
-        url = responseURL.get();
+    else
+        url = decodeNetworkCacheResponseURL(record.header);
 
     if (url && !url->isValid())
         return std::nullopt;
@@ -232,30 +232,32 @@ void PrefetchCacheDeleter::operator()(PrefetchCache* prefetchCache) const
 
 PrefetchCachePtr makePrefetchCache()
 {
-    return PrefetchCachePtr { new PrefetchCache(PrefetchCache::init()) };
+    return PrefetchCachePtr { new PrefetchCache(newPrefetchCache()) };
 }
 
 #if PLATFORM(GTK) || PLATFORM(WPE)
 static void dumpFileChanged(NetworkDiskCacheWeakReference* cache)
 {
-    if (auto strongCache = cache->get())
-        strongCache.get().dumpContentsToFile();
+    auto strongCache = cache->get();
+    if (strongCache.isPresent())
+        strongCache.take().dumpContentsToFile();
 }
 #endif
 
 NetworkCachePtr openNetworkCache(const String& cachePath, OptionSet<CacheOption> options, PAL::SessionID sessionID)
 {
-    auto openedCache = Cache::open(cachePath, options.toRaw(), sessionID);
-    LOG(NetworkCache, "(NetworkProcess) opened cache storage, success %d", !!openedCache);
-    if (!openedCache)
+    auto openedCache = openNetworkDiskCache(cachePath, options.toRaw(), sessionID);
+    LOG(NetworkCache, "(NetworkProcess) opened cache storage, success %d", openedCache.isPresent());
+    if (!openedCache.isPresent())
         return nullptr;
 
-    auto cache = NetworkCachePtr { new Cache(openedCache.get()) };
+    auto cache = NetworkCachePtr { new Cache(openedCache.take()) };
 
     if (options.contains(CacheOption::SpeculativeRevalidation)) {
         Ref notifiers = SpeculationNotifiers::create([weakCache = cache->makeWeakReference()] mutable {
-            if (auto strongCache = weakCache.get())
-                strongCache.get().updateSpeculativeLoadManagerEnabledState();
+            auto strongCache = weakCache.get();
+            if (strongCache.isPresent())
+                strongCache.take().updateSpeculativeLoadManagerEnabledState();
         });
         cache->enableSpeculativeRevalidation(notifiers.ptr());
     }
@@ -268,8 +270,9 @@ NetworkCachePtr openNetworkCache(const String& cachePath, OptionSet<CacheOption>
         notify_register_dispatch("com.apple.WebKit.Cache.dump", &token, mainDispatchQueueSingleton(), makeBlockPtr([weakCache](int) {
             // A block's captures are const and the Swift class's methods are not.
             auto reference = weakCache;
-            if (auto strongCache = reference.get())
-                strongCache.get().dumpContentsToFile();
+            auto strongCache = reference.get();
+            if (strongCache.isPresent())
+                strongCache.take().dumpContentsToFile();
         }).get());
 #endif
 #if PLATFORM(GTK) || PLATFORM(WPE)

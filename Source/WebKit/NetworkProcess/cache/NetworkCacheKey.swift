@@ -127,7 +127,11 @@ private func hexDigitsToHash(_ character: (Int) -> UInt16) -> WebKit.NetworkCach
 
 /// The uppercase hexadecimal digit of a nibble's low four bits.
 func asciiHexDigit(_ nibble: UInt8) -> WTF.Latin1Character {
-    WTF.Latin1Character(UInt8(bitPattern: WTF.lowerNibbleToASCIIHexDigit(nibble)))
+    // Not Latin1Character(UInt8): that constructor is a C++ template, and under Embedded Swift WebCore's Swift module
+    // refers to its own instantiation, which this module then cannot deserialize ("broken by a context change").
+    var digit = WTF.Latin1Character()
+    digit.value = UInt8(bitPattern: WTF.lowerNibbleToASCIIHexDigit(nibble))
+    return digit
 }
 
 /// The SHA-1 of a key's salt, strings and credentials flag, reading the strings in place.
@@ -200,12 +204,8 @@ extension WebKit.NetworkCache.Key {
     ) -> WebKit.NetworkCache.Key {
         let hash = hashOfFields(partition, type, identifier, range, salt, includesCredentials)
         let partitionHash = hashOfPartition(partition, salt)
-        #if canImport(Darwin)
         // Here the by-value parameters of an @implementation cannot be consumed (the compiler rejects it): the key copies them.
         return makeWithHashes(copy partition, copy type, copy identifier, copy range, hash, partitionHash)
-        #else
-        return makeWithHashes(consume partition, consume type, consume identifier, consume range, hash, partitionHash)
-        #endif
     }
 
     @cxx
@@ -232,7 +232,6 @@ extension WebKit.NetworkCache.Key {
         if Int(string.length()) != 2 * hashByteCount {
             return OptionalHashType()
         }
-        #if canImport(Darwin)
         // A span of the parameter cannot be used here (its lifetime is reported as escaping): read a copy of the string.
         let owned = copy string
         if owned.is8Bit() {
@@ -241,14 +240,6 @@ extension WebKit.NetworkCache.Key {
         }
         let characters: Span<UInt16> = owned.checkedSpan16()
         return OptionalHashType(optional: hexDigitsToHash { characters[$0] })
-        #else
-        if string.is8Bit() {
-            let characters: Span<WTF.Latin1Character> = string.span8()
-            return OptionalHashType(optional: hexDigitsToHash { UInt16(characters[$0].value) })
-        }
-        let characters: Span<UInt16> = string.checkedSpan16()
-        return OptionalHashType(optional: hexDigitsToHash { characters[$0] })
-        #endif
     }
 
     /// The record type the key's type names, or nil for any other type.

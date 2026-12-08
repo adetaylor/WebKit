@@ -115,6 +115,8 @@ final class NetworkCacheStorage {
     let backgroundIOQueue: WebKit.NetworkCache.NetworkCacheQueue
     private let serialBackgroundIOQueue: WebKit.NetworkCache.NetworkCacheQueue
 
+    // Swift's: an Optional, which the generated header has no binding for under Embedded Swift.
+    @_expose(!Cxx)
     static func open(
         at baseCachePath: WTF.String,
         mode: WebKit.NetworkCache.Storage.Mode,
@@ -202,7 +204,6 @@ final class NetworkCacheStorage {
     /// `blobDirectory`, `path` and `data` are borrowed for the call from locals and a temporary of
     /// NetworkCacheTestSupport. The blob storage copies the directory into an isolated string; adding, counting
     /// shares and reading are Swift, with the SHA-1 of `data` and file IO by path. No callback runs.
-    @used
     static func testBlobAddGet(
         _ blobDirectory: WTF.String,
         _ salt: WebKit.NetworkCache.Salt,
@@ -246,6 +247,7 @@ final class NetworkCacheStorage {
     }
 
     /// The storage's directory, as a string the caller's thread owns.
+    @used // C++ calls it (NetworkCache.cpp).
     func basePathIsolatedCopy() -> WTF.String {
         io.basePath.string
     }
@@ -535,3 +537,19 @@ extension WebKit.NetworkCache.SynchronizeReplyHandler: CxxConsumingCompletionHan
     typealias Argument = WebKit.NetworkCache.SynchronizeReply
 }
 #endif
+
+// C++ calls the free functions below, never a static member or an initializer of a Swift type: under Embedded Swift
+// the generated header reaches those through the type's metadata, which Embedded Swift does not emit. Each is @used, as
+// -O -wmo drops an internal declaration only C++ uses: rdar://179098545
+
+/// `NetworkCacheStorage.testBlobAddGet`.
+@used
+@_expose(Cxx)
+func networkCacheStorageTestBlobAddGet(
+    _ blobDirectory: WTF.String,
+    _ salt: WebKit.NetworkCache.Salt,
+    _ path: WTF.String,
+    _ data: WebKit.NetworkCache.Data
+) -> WebKit.NetworkCache.TestBlobResult {
+    NetworkCacheStorage.testBlobAddGet(blobDirectory, salt, path, data)
+}

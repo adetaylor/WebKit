@@ -71,6 +71,18 @@ void networkCacheEncode(WTF::Persistence::Encoder& encoder, const T& value)
     encoder << value;
 }
 
+// A Swift UInt64 instantiates the templates above with unsigned long long, which is not uint64_t where that is unsigned
+// long (LP64 Linux) and has no coder; a uint64_t parameter imports as UInt64 everywhere.
+inline void networkCacheEncodeUInt64(WTF::Persistence::Encoder& encoder, uint64_t value)
+{
+    encoder << value;
+}
+
+inline bool networkCacheDecodeUInt64(WTF::Persistence::Decoder& decoder, uint64_t& result)
+{
+    return networkCacheDecode(decoder, result);
+}
+
 template<typename Array>
 void networkCacheEncodeFixedLengthData(WTF::Persistence::Encoder& encoder, const Array& data)
 {

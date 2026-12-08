@@ -158,6 +158,11 @@ protected:
     virtual void terminate();
 
     virtual void stopRunLoop();
+#if PLATFORM(GTK) || PLATFORM(WPE)
+    // For AuxiliaryProcess.swift's didClose: there the name stopRunLoop finds the Swift @implementation, which does not
+    // dispatch to the GLib processes' overrides.
+    void dispatchStopRunLoop() { stopRunLoop(); }
+#endif
     virtual bool filterUnhandledMessage(IPC::Connection&, IPC::Decoder&);
 
 #if USE(OS_STATE)
@@ -249,7 +254,9 @@ private:
     UserActivity m_processSuppressionDisabled;
 };
 
-struct AuxiliaryProcessInitializationParameters {
+// Unsafe in Swift on every platform, since on Cocoa its connection identifier holds a Mach port and an XPC connection,
+// so that AuxiliaryProcess.swift's initialize reads it the same way everywhere.
+struct SWIFT_UNSAFE AuxiliaryProcessInitializationParameters {
     String uiProcessName;
     String clientIdentifier;
     String clientBundleIdentifier;
