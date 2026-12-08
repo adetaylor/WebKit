@@ -205,6 +205,7 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/UserAgentStringParser.cpp
     Tests/WebCore/YouTubePluginReplacement.cpp
 
+    Tests/WebCore/cocoa/AVFoundationPlayerBench.mm
     Tests/WebCore/cocoa/AVFoundationSoftLinkTest.mm
     Tests/WebCore/cocoa/AttributedStringFontCache.mm
     Tests/WebCore/cocoa/AudioOutputUnitTests.cpp
