@@ -23,7 +23,11 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+#if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.RegularExpression
+#else
+internal import WebCore_Private.Core.RegularExpression
+#endif
 internal import WebCore_Private.Core.ContentExtensionsBackend
 internal import WebCore_Private.Core.ContentRuleListCollection
 internal import WebCore_Private.Core.ContentRuleListResults

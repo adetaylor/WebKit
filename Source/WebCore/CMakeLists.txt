@@ -5058,6 +5058,10 @@ else ()
             loader/ResourceMonitorChecker.h
             loader/ResourceMonitorPersistence.h
             loader/ResourceMonitorThrottlerHolder.h
+
+            # JSC::Yarr::RegularExpression, which ContentExtensionsBackend.swift imports as
+            # JavaScriptCore_Private.Cxx.RegularExpression where JavaScriptCore_Private is a module (the Apple ports).
+            "${JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS_DIR}/JavaScriptCore/RegularExpression.h"
         )
     endif ()
     # Private Click Measurement's parsing and validity checks, which PrivateClickMeasurement.cpp (in
