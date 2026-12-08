@@ -132,7 +132,7 @@ public:
         builder.append('}');
         m_events.clear();
         auto line = builder.toString();
-        SAFE_FPRINTF(stderr, "AV4-REPLAY %s\n", line.utf8());
+        SAFE_FPRINTF(stderr, "AV4-REPLAY %s\n", makeUTF8CString(line));
         m_checkpoints.append(WTF::move(line));
     }
 
@@ -187,7 +187,7 @@ public:
         builder.append('}');
         m_events.clear();
         auto line = builder.toString();
-        SAFE_FPRINTF(stderr, "AV4D-REPLAY %s\n", line.utf8());
+        SAFE_FPRINTF(stderr, "AV4D-REPLAY %s\n", makeUTF8CString(line));
         m_checkpoints.append(WTF::move(line));
     }
 

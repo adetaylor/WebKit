@@ -43,7 +43,8 @@ public:
         return adoptRef(*new OutOfBandTextTrackPrivateAVF(selection, trackID, WTF::move(callback)));
     }
     
-    void processCue(CFArrayRef, CFArrayRef, const MediaTime&) override { }
+    // FIXME: Take a const MediaTime& again when InbandTextTrackPrivateAVF::processCue can (no radar: not yet filed).
+    void processCue(CFArrayRef, CFArrayRef, MediaTime) override { }
     void resetCueValues() override { }
     
     Category textTrackCategory() const override { return OutOfBand; }

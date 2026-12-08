@@ -62,6 +62,9 @@ public:
         return adoptRef(*new VideoTrackPrivateAVFObjC(option));
     }
 
+    // FIXME: (rdar://192229165) Goes when a key function implemented in Swift no longer leaves the destructor undefined.
+    virtual ~VideoTrackPrivateAVFObjC();
+
     void setSelected(bool) override;
 
     NODELETE AVPlayerItemTrack* playerItemTrack();
@@ -70,6 +73,9 @@ public:
 
     NODELETE MediaSelectionOptionAVFObjC* mediaSelectionOption();
 
+    // FIXME: Make this private when WebKit's Swift honours a C++ friend declaration (no radar: not yet filed).
+    void resetPropertiesFromTrack();
+
 private:
     friend class MediaPlayerPrivateAVFoundationObjC;
     explicit VideoTrackPrivateAVFObjC(AVPlayerItemTrack*);
@@ -77,7 +83,15 @@ private:
     explicit VideoTrackPrivateAVFObjC(MediaSelectionOptionAVFObjC&);
     explicit VideoTrackPrivateAVFObjC(Ref<AVTrackPrivateAVFObjCImpl>&&);
 
-    void resetPropertiesFromTrack();
+    // FIXME: Remove these using declarations when VideoTrackPrivateAVF's setters are public, for the Swift extension.
+    using VideoTrackPrivateAVF::setTrackIndex;
+    using VideoTrackPrivateAVF::setKind;
+    using VideoTrackPrivateAVF::setId;
+    using VideoTrackPrivateAVF::setLabel;
+    using VideoTrackPrivateAVF::setLanguage;
+    // FIXME: Remove setSelectedFromTrack when WebKit's Swift can call a base class member that its derived class overrides (no radar: not yet filed).
+    void setSelectedFromTrack(bool value) { VideoTrackPrivateAVF::setSelected(value); }
+
     void videoTrackConfigurationChanged();
     const Ref<AVTrackPrivateAVFObjCImpl> m_impl;
 

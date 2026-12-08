@@ -75,48 +75,32 @@ void InbandMetadataTextTrackPrivateAVF::addDataCue(const MediaTime& start, const
     });
 }
 
-void InbandMetadataTextTrackPrivateAVF::updatePendingCueEndTimes(const MediaTime& time)
+void InbandMetadataTextTrackPrivateAVF::logNegativeLengthCues([[maybe_unused]] const MediaTime& end) const
 {
-    RELEASE_ASSERT(isMainThread());
-    ASSERT(time >= MediaTime::zeroTime());
+    WARNING_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "updatePendingCueEndTimes"_s, logIdentifier()), "negative length cue(s) ignored: start = ", m_currentCueStartTime, ", end = ", end);
+}
 
-    if (time >= m_currentCueStartTime) {
-        if (hasClients()) {
-            ASSERT(hasOneClient());
-            for (auto& partialCue : m_incompleteCues) {
-                INFO_LOG(LOGIDENTIFIER, "updating cue: start = ", partialCue.startTime, ", end = ", time);
-                notifyMainThreadClient([&](auto& client) {
-                    downcast<InbandTextTrackPrivateClient>(client).updateDataCue(partialCue.startTime, time, *protect(partialCue.cueData));
-                });
-            }
-        }
-    } else
-        WARNING_LOG(LOGIDENTIFIER, "negative length cue(s) ignored: start = ", m_currentCueStartTime, ", end = ", time);
+void InbandMetadataTextTrackPrivateAVF::logFlushingCues() const
+{
+    INFO_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "flushPartialCues"_s, logIdentifier()), "flushing incomplete data for cues: start = ", m_currentCueStartTime);
+}
 
-    m_incompleteCues.shrink(0);
-    m_currentCueStartTime = MediaTime::zeroTime();
+void InbandMetadataTextTrackPrivateAVF::notifyUpdatedCue(const IncompleteMetaDataCue& partialCue, const MediaTime& time)
+{
+    INFO_LOG(WTF::Logger::LogSiteIdentifier(logClassName(), "updatePendingCueEndTimes"_s, logIdentifier()), "updating cue: start = ", partialCue.startTime, ", end = ", time);
+    notifyMainThreadClient([&](auto& client) {
+        downcast<InbandTextTrackPrivateClient>(client).updateDataCue(partialCue.startTime, time, *protect(partialCue.cueData));
+    });
+}
+
+void InbandMetadataTextTrackPrivateAVF::notifyRemovedCue(const IncompleteMetaDataCue& partialCue)
+{
+    notifyMainThreadClient([&](TrackPrivateBaseClient& client) {
+        downcast<InbandTextTrackPrivateClient>(client).removeDataCue(partialCue.startTime, MediaTime::positiveInfiniteTime(), protect(*partialCue.cueData));
+    });
 }
 
 #endif
-
-void InbandMetadataTextTrackPrivateAVF::flushPartialCues()
-{
-    RELEASE_ASSERT(isMainThread());
-    if (m_currentCueStartTime && m_incompleteCues.size())
-        INFO_LOG(LOGIDENTIFIER, "flushing incomplete data for cues: start = ", m_currentCueStartTime);
-
-    if (hasClients()) {
-        ASSERT(hasOneClient());
-        for (auto& partialCue : m_incompleteCues) {
-            notifyMainThreadClient([&](TrackPrivateBaseClient& client) {
-                downcast<InbandTextTrackPrivateClient>(client).removeDataCue(partialCue.startTime, MediaTime::positiveInfiniteTime(), protect(*partialCue.cueData));
-            });
-        }
-    }
-
-    m_incompleteCues.shrink(0);
-    m_currentCueStartTime = MediaTime::zeroTime();
-}
 
 } // namespace WebCore
 

@@ -32,7 +32,6 @@
 #import "CachedResourceLoader.h"
 #import "CachedResourceRequest.h"
 #import "DataURLDecoder.h"
-#import "DeprecatedGlobalSettings.h"
 #import "Logging.h"
 #import "MediaPlayerPrivateAVFoundationObjC.h"
 #import "PlatformMediaResourceLoader.h"
@@ -42,7 +41,6 @@
 #import <AVFoundation/AVAssetResourceLoader.h>
 #import <WebCore/HTTPStatusCodes.h>
 #import <objc/runtime.h>
-#import <wtf/BlockObjCExceptions.h>
 #import <wtf/LoggerHelper.h>
 #import <wtf/Scope.h>
 #import <wtf/SoftLinking.h>
@@ -54,145 +52,12 @@
 
 namespace WebCore {
 
-static constexpr Seconds defaultResourceLoadTimeout = 10_s;
-
-NODELETE static Seconds resourceLoadTimeout()
-{
-    if (auto milliseconds = DeprecatedGlobalSettings::mediaResourceLoadTimeoutForTesting())
-        return Seconds::fromMilliseconds(milliseconds);
-    return defaultResourceLoadTimeout;
-}
-
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WebCoreAVFResourceLoader);
 
-class CachedResourceMediaLoader final : public RefCounted<CachedResourceMediaLoader>, CachedRawResourceClient {
-    WTF_MAKE_TZONE_ALLOCATED_INLINE(CachedResourceMediaLoader);
-public:
-    static RefPtr<CachedResourceMediaLoader> create(WebCoreAVFResourceLoader&, CachedResourceLoader&, ResourceRequest&&);
-    ~CachedResourceMediaLoader() { stop(); }
-
-    // CachedResourceClient.
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
-
-private:
-    CachedResourceMediaLoader(WebCoreAVFResourceLoader&, CachedResourceHandle<CachedRawResource>&&);
-
-    void stop();
-
-    // CachedRawResourceClient
-    void responseReceived(const CachedResource&, const ResourceResponse&, CompletionHandler<void()>&&) final;
-    void dataReceived(CachedResource&, const SharedBuffer&) final;
-    void notifyFinished(CachedResource&, const NetworkLoadMetrics&, LoadWillContinueInAnotherProcess) final;
-
-    void fulfillRequestWithResource(CachedResource&);
-
-    ThreadSafeWeakPtr<WebCoreAVFResourceLoader> m_parent;
-    CachedResourceHandle<CachedRawResource> m_resource;
-};
-
-RefPtr<CachedResourceMediaLoader> CachedResourceMediaLoader::create(WebCoreAVFResourceLoader& parent, CachedResourceLoader& loader, ResourceRequest&& resourceRequest)
+// FIXME: Take the PlatformMediaResourceLoader again when Swift can pass a reference to an abstract class (no radar: not yet filed).
+RefPtr<PlatformResourceMediaLoader> PlatformResourceMediaLoader::create(WebCoreAVFResourceLoader& parent, ResourceRequest&& request)
 {
-    // FIXME: Skip Content Security Policy check if the element that inititated this request
-    // is in a user-agent shadow tree. See <https://bugs.webkit.org/show_bug.cgi?id=173498>.
-    ResourceLoaderOptions loaderOptions(
-        SendCallbackPolicy::SendCallbacks,
-        ContentSniffingPolicy::DoNotSniffContent,
-        DataBufferingPolicy::BufferData,
-        StoredCredentialsPolicy::DoNotUse,
-        ClientCredentialPolicy::CannotAskClientForCredentials,
-        FetchOptions::Credentials::Omit,
-        SecurityCheckPolicy::DoSecurityCheck,
-        FetchOptions::Mode::NoCors,
-        CertificateInfoPolicy::DoNotIncludeCertificateInfo,
-        ContentSecurityPolicyImposition::DoPolicyCheck,
-        DefersLoadingPolicy::AllowDefersLoading,
-        CachingPolicy::DisallowCaching
-    );
-    loaderOptions.destination = FetchOptions::Destination::Video;
-    CachedResourceRequest request(WTF::move(resourceRequest), loaderOptions);
-
-    RefPtr<CachedRawResource> resource;
-    if (auto result = loader.requestMedia(WTF::move(request)))
-        resource = WTF::move(result.value());
-    if (!resource)
-        return nullptr;
-    return adoptRef(*new CachedResourceMediaLoader { parent, WTF::move(resource) });
-}
-
-CachedResourceMediaLoader::CachedResourceMediaLoader(WebCoreAVFResourceLoader& parent, CachedResourceHandle<CachedRawResource>&& resource)
-    : m_parent(parent)
-    , m_resource(WTF::move(resource))
-{
-    protect(*m_resource)->addClient(*this);
-}
-
-void CachedResourceMediaLoader::stop()
-{
-    if (!m_resource)
-        return;
-
-    protect(*m_resource)->removeClient(*this);
-    m_resource = nullptr;
-}
-
-void CachedResourceMediaLoader::responseReceived(const CachedResource& resource, const ResourceResponse& response, CompletionHandler<void()>&& completionHandler)
-{
-    ASSERT_UNUSED(resource, &resource == m_resource);
-    CompletionHandlerCallingScope completionHandlerCaller(WTF::move(completionHandler));
-
-    m_parent.get()->responseReceived(response.mimeType(), response.httpStatusCode(), response.contentRange(), response.expectedContentLength());
-}
-
-void CachedResourceMediaLoader::notifyFinished(CachedResource& resource, const NetworkLoadMetrics&, LoadWillContinueInAnotherProcess)
-{
-    if (resource.loadFailedOrCanceled()) {
-        m_parent.get()->loadFailed(resource.resourceError());
-        return;
-    }
-    m_parent.get()->loadFinished();
-}
-
-void CachedResourceMediaLoader::dataReceived(CachedResource& resource, const SharedBuffer&)
-{
-    ASSERT(&resource == m_resource);
-    if (RefPtr data = resource.resourceBuffer())
-        m_parent.get()->newDataStoredInSharedBuffer(*data);
-}
-
-class PlatformResourceMediaLoader final : public PlatformMediaResourceClient {
-    WTF_MAKE_TZONE_ALLOCATED_INLINE(PlatformResourceMediaLoader);
-public:
-    static RefPtr<PlatformResourceMediaLoader> create(WebCoreAVFResourceLoader&, PlatformMediaResourceLoader&, ResourceRequest&&);
-    ~PlatformResourceMediaLoader() = default;
-
-    void stop();
-
-private:
-    PlatformResourceMediaLoader(WebCoreAVFResourceLoader&, Ref<PlatformMediaResource>&&);
-
-    void loadFailed(const ResourceError&);
-    void loadFinished();
-
-    // PlatformMediaResourceClient
-    void responseReceived(PlatformMediaResource&, const ResourceResponse&, CompletionHandler<void(ShouldContinuePolicyCheck)>&&) final;
-    void redirectReceived(PlatformMediaResource&, ResourceRequest&& request, const ResourceResponse&, CompletionHandler<void(ResourceRequest&&)>&& completionHandler) final { completionHandler(WTF::move(request)); }
-    bool shouldCacheResponse(PlatformMediaResource&, const ResourceResponse&) final { return false; }
-    void dataSent(PlatformMediaResource&, unsigned long long, unsigned long long) final { }
-    void dataReceived(PlatformMediaResource&, const SharedBuffer&) final;
-    void accessControlCheckFailed(PlatformMediaResource&, const ResourceError& error) final { loadFailed(error); }
-    void loadFailed(PlatformMediaResource&, const ResourceError& error) final { loadFailed(error); }
-    void loadFinished(PlatformMediaResource&, const NetworkLoadMetrics&) final { loadFinished(); }
-
-    ThreadSafeWeakPtr<WebCoreAVFResourceLoader> m_parent;
-    const Ref<GuaranteedSerialFunctionDispatcher> m_targetDispatcher;
-    RefPtr<PlatformMediaResource> m_resource WTF_GUARDED_BY_CAPABILITY(m_targetDispatcher.get());
-    SharedBufferBuilder m_buffer WTF_GUARDED_BY_CAPABILITY(m_targetDispatcher.get());
-};
-
-RefPtr<PlatformResourceMediaLoader> PlatformResourceMediaLoader::create(WebCoreAVFResourceLoader& parent, PlatformMediaResourceLoader& loader, ResourceRequest&& request)
-{
-    RefPtr resource = loader.requestResource(WTF::move(request), PlatformMediaResourceLoader::LoadOption::DisallowCaching);
+    RefPtr resource = parent.m_platformMediaLoader->requestResource(WTF::move(request), PlatformMediaResourceLoader::LoadOption::DisallowCaching);
     if (!resource)
         return nullptr;
     Ref client = adoptRef(*new PlatformResourceMediaLoader { parent, *resource });
@@ -222,22 +87,12 @@ void PlatformResourceMediaLoader::responseReceived(PlatformMediaResource&, const
 {
     assertIsCurrent(m_targetDispatcher.get());
 
-    m_parent.get()->responseReceived(response.mimeType(), response.httpStatusCode(), response.contentRange(), response.expectedContentLength());
+    RefPtr parent = m_parent;
+    ASSERT(parent);
+    if (!parent)
+        return completionHandler(ShouldContinuePolicyCheck::No);
+    parent->responseReceived(response.mimeType(), response.httpStatusCode(), response.contentRange(), response.expectedContentLength());
     completionHandler(ShouldContinuePolicyCheck::Yes);
-}
-
-void PlatformResourceMediaLoader::loadFailed(const ResourceError& error)
-{
-    assertIsCurrent(m_targetDispatcher.get());
-
-    m_parent.get()->loadFailed(error);
-}
-
-void PlatformResourceMediaLoader::loadFinished()
-{
-    assertIsCurrent(m_targetDispatcher.get());
-
-    m_parent.get()->loadFinished();
 }
 
 void PlatformResourceMediaLoader::dataReceived(PlatformMediaResource&, const SharedBuffer& buffer)
@@ -245,26 +100,10 @@ void PlatformResourceMediaLoader::dataReceived(PlatformMediaResource&, const Sha
     assertIsCurrent(m_targetDispatcher.get());
 
     m_buffer.append(buffer);
-    m_parent.get()->newDataStoredInSharedBuffer(protect(*m_buffer.buffer()));
+    ASSERT(m_parent.get());
+    if (RefPtr parent = m_parent)
+        parent->newDataStoredInSharedBuffer(protect(*m_buffer.buffer()));
 }
-
-class DataURLResourceMediaLoader : public ThreadSafeRefCounted<DataURLResourceMediaLoader> {
-    WTF_MAKE_TZONE_ALLOCATED_INLINE(DataURLResourceMediaLoader);
-public:
-    static Ref<DataURLResourceMediaLoader> create(WebCoreAVFResourceLoader& loader, ResourceRequest&& request)
-    {
-        return adoptRef(*new DataURLResourceMediaLoader(loader, WTF::move(request)));
-    }
-
-private:
-    DataURLResourceMediaLoader(WebCoreAVFResourceLoader&, ResourceRequest&&);
-    void handleDecodeResult(std::optional<DataURLDecoder::Result>&&);
-
-    static WorkQueue& decodeQueue();
-
-    ThreadSafeWeakPtr<WebCoreAVFResourceLoader> m_parent;
-    ResourceRequest m_request;
-};
 
 WorkQueue& DataURLResourceMediaLoader::decodeQueue()
 {
@@ -337,51 +176,6 @@ WebCoreAVFResourceLoader::WebCoreAVFResourceLoader(MediaPlayerPrivateAVFoundatio
 
 WebCoreAVFResourceLoader::~WebCoreAVFResourceLoader() = default;
 
-auto WebCoreAVFResourceLoader::startResourceLoad(bool requestsRange, bool requestsAllDataToEndOfResource) -> LoadStart
-{
-    assertIsCurrent(m_targetDispatcher.get());
-
-    RetainPtr<NSURLRequest> nsRequest = [m_avRequest request];
-
-    ResourceRequest request(nsRequest.get());
-    request.setInternalPriority(ResourceLoadPriority::Low);
-
-    m_loadStartTime = MonotonicTime::now();
-
-    ALWAYS_LOG(LOGIDENTIFIER, "protocol: ", request.url().protocol(), ", offset: ", m_currentOffset, ", length: ", m_requestedLength);
-
-    if (requestsRange && !request.hasHTTPHeaderField(HTTPHeaderName::Range)) {
-        String rangeEnd = requestsAllDataToEndOfResource ? emptyString() : makeString(m_requestedOffset + m_requestedLength - 1);
-        request.addHTTPHeaderField(HTTPHeaderName::Range, makeString("bytes="_s, m_requestedOffset, '-', rangeEnd));
-    }
-
-    if (request.url().protocolIsData()) {
-        m_dataURLMediaLoader = DataURLResourceMediaLoader::create(*this, WTF::move(request));
-        return LoadStart::LoadingDataURL;
-    }
-
-    m_resourceMediaLoader = PlatformResourceMediaLoader::create(*this, m_platformMediaLoader, WTF::move(request));
-    if (!m_resourceMediaLoader) {
-        ERROR_LOG(LOGIDENTIFIER, "Failed to start load for media at url ", URL { [nsRequest URL] }.string());
-        return LoadStart::Failed;
-    }
-    return LoadStart::Loading;
-}
-
-bool WebCoreAVFResourceLoader::isLoadingDataURL() const
-{
-    assertIsCurrent(m_targetDispatcher.get());
-
-    return !!m_dataURLMediaLoader;
-}
-
-void WebCoreAVFResourceLoader::finishRequestLoading()
-{
-    BEGIN_BLOCK_OBJC_EXCEPTIONS
-    [m_avRequest finishLoading];
-    END_BLOCK_OBJC_EXCEPTIONS
-}
-
 // No code accessing `this` should ever be used after calling stopLoading().
 void WebCoreAVFResourceLoader::stopLoading()
 {
@@ -405,17 +199,6 @@ void WebCoreAVFResourceLoader::stopLoading()
     });
 }
 
-bool WebCoreAVFResourceLoader::responseReceived(const String& mimeType, int status, const ParsedContentRange& contentRange, size_t expectedContentLength)
-{
-    assertIsCurrent(m_targetDispatcher.get());
-
-    ALWAYS_LOG(LOGIDENTIFIER, "status: ", status, ", range: ", contentRange.firstBytePosition(), "-", contentRange.lastBytePosition(), "/", contentRange.instanceLength(), ", expectedContentLength: ", expectedContentLength);
-
-    uint64_t responseOffset = contentRange.isValid() ? static_cast<NSUInteger>(contentRange.firstBytePosition()) : 0;
-    int64_t contentLength = contentRange.isValid() ? contentRange.instanceLength() : static_cast<int64_t>(expectedContentLength);
-    return didReceiveResponse(status, responseOffset, contentLength, UTIFromMIMEType(mimeType).createCFString().get(), isLoadingDataURL());
-}
-
 void WebCoreAVFResourceLoader::startLoadingTimer()
 {
     assertIsCurrent(m_targetDispatcher.get());
@@ -431,51 +214,43 @@ void WebCoreAVFResourceLoader::startLoadingTimer()
     }));
 }
 
-void WebCoreAVFResourceLoader::stopLoadingTimer()
+void WebCoreAVFResourceLoader::logResponseReceived([[maybe_unused]] int status, [[maybe_unused]] const ParsedContentRange& contentRange, [[maybe_unused]] size_t expectedContentLength) const
 {
-    assertIsCurrent(m_targetDispatcher.get());
-
-    if (m_loadingTimerCancellationGroup)
-        m_loadingTimerCancellationGroup->cancel();
+#if !RELEASE_LOG_DISABLED
+    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), "responseReceived", logIdentifier()), "status: ", status, ", range: ", contentRange.firstBytePosition(), "-", contentRange.lastBytePosition(), "/", contentRange.instanceLength(), ", expectedContentLength: ", expectedContentLength);
+#endif
 }
 
-void WebCoreAVFResourceLoader::loadTimedOut()
+void WebCoreAVFResourceLoader::logLoadFailed([[maybe_unused]] const ResourceError& error) const
 {
-    assertIsCurrent(m_targetDispatcher.get());
-
-    ERROR_LOG(LOGIDENTIFIER, "timed out after ", resourceLoadTimeout().seconds());
-
-    RetainPtr error = adoptNS([[NSError alloc] initWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:@{
-        NSLocalizedDescriptionKey: @"The media resource loading request was not answered in time."
-    }]);
-    loadFailed(ResourceError { error.get() });
+#if !RELEASE_LOG_DISABLED
+    ERROR_LOG(Logger::LogSiteIdentifier(logClassName(), "loadFailed", logIdentifier()), error.sanitizedDescription());
+#endif
 }
 
-void WebCoreAVFResourceLoader::loadFailed(const ResourceError& error)
+void WebCoreAVFResourceLoader::logLoadFinished() const
 {
-    assertIsCurrent(m_targetDispatcher.get());
-
-    ERROR_LOG(LOGIDENTIFIER, error.sanitizedDescription());
-
-    RetainPtr nsError = error.nsError();
-    failLoading(bridge_cast(nsError.get()));
+#if !RELEASE_LOG_DISABLED
+    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), "loadFinished", logIdentifier()));
+#endif
 }
 
-void WebCoreAVFResourceLoader::loadFinished()
+void WebCoreAVFResourceLoader::logLoadTimedOut() const
 {
-    assertIsCurrent(m_targetDispatcher.get());
-
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    finishRequestLoading();
-    stopLoading();
+#if !RELEASE_LOG_DISABLED
+    ERROR_LOG(Logger::LogSiteIdentifier(logClassName(), "loadTimedOut", logIdentifier()), "timed out after ", resourceLoadTimeout().seconds());
+#endif
 }
 
-bool WebCoreAVFResourceLoader::newDataStoredInSharedBuffer(const FragmentedSharedBuffer& data)
+void WebCoreAVFResourceLoader::logStartResourceLoad([[maybe_unused]] const URL& url, [[maybe_unused]] bool failed) const
 {
-    assertIsCurrent(m_targetDispatcher.get());
-
-    return respondWithData(bridge_cast(data.createNSDataArray().get()));
+#if !RELEASE_LOG_DISABLED
+    auto site = Logger::LogSiteIdentifier(logClassName(), "startResourceLoad", logIdentifier());
+    if (failed)
+        ERROR_LOG(site, "Failed to start load for media at url ", url.string());
+    else
+        ALWAYS_LOG(site, "protocol: ", url.protocol(), ", offset: ", m_currentOffset, ", length: ", m_requestedLength);
+#endif
 }
 
 #if !RELEASE_LOG_DISABLED

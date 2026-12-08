@@ -50,10 +50,7 @@ class SWIFT_PRIVATE_FILEID("WebCore/MediaSelectionGroupAVFObjC.swift") MediaSele
 public:
     NODELETE static Ref<MediaSelectionOptionAVFObjC> create(MediaSelectionGroupAVFObjC&, AVMediaSelectionOption *);
 
-    void setSelected(bool);
     bool selected() const;
-
-    int index() const;
 
     RetainPtr<AVMediaSelectionOption> avMediaSelectionOption() const { return m_mediaSelectionOption; }
     AVAssetTrack *assetTrack() const;
@@ -77,9 +74,12 @@ public:
     void setSelectedOption(MediaSelectionOptionAVFObjC*);
     RefPtr<MediaSelectionOptionAVFObjC> selectedOption() const { return m_selectedOption.get(); }
 
-    void updateOptions(const Vector<String>& characteristics);
+    // FIXME: (rdar://170854276) Goes when Swift can spell a class template specialization.
+    using StringVector = Vector<String>;
+    void updateOptions(StringVector characteristics);
 
-    using OptionContainer = HashMap<CFTypeRef, Ref<MediaSelectionOptionAVFObjC>>;
+    // FIXME: Key by CFTypeRef again when Swift can build a CFTypeRef key without an unsafe pointer conversion (no radar: not yet filed).
+    using OptionContainer = HashMap<uintptr_t, Ref<MediaSelectionOptionAVFObjC>>;
     typename OptionContainer::ValuesIteratorRange options() { return m_options.values(); }
 
     AVMediaSelectionGroup *avMediaSelectionGroup() const { return m_mediaSelectionGroup.get(); }
@@ -90,6 +90,11 @@ private:
 
     void selectionTimerFired();
 
+    // FIXME: Move setSelectedOptionWithoutTimer to Swift when Swift can assign a ThreadSafeWeakPtr member on its immutable self (no radar: not yet filed).
+    void setSelectedOptionWithoutTimer(MediaSelectionOptionAVFObjC* option) { m_selectedOption = option; }
+    // FIXME: Move startSelectionTimer to Swift when Swift can call a non-const Timer member on its immutable self (no radar: not yet filed).
+    void startSelectionTimer() { m_selectionTimer.startOneShot(0_s); }
+
     SWIFT_UNSAFE const RetainPtr<AVPlayerItem> m_playerItem;
     SWIFT_UNSAFE const RetainPtr<AVMediaSelectionGroup> m_mediaSelectionGroup;
     OptionContainer m_options;
@@ -97,6 +102,9 @@ private:
     Timer m_selectionTimer;
     bool m_shouldSelectOptionAutomatically { true };
 };
+
+// FIXME: (rdar://130765784) Compare the options with === when Swift can compare two foreign references for identity.
+inline bool isSameMediaSelectionOption(const MediaSelectionOptionAVFObjC& a, const MediaSelectionOptionAVFObjC& b) { return &a == &b; }
 
 }
 

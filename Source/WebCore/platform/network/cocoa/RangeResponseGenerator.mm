@@ -26,18 +26,17 @@
 #import "config.h"
 #import "RangeResponseGenerator.h"
 
-#import "HTTPParsers.h"
 #import "HTTPStatusCodes.h"
 #import "NetworkLoadMetrics.h"
 #import "PlatformMediaResourceLoader.h"
 #import "ResourceResponse.h"
 #import "SharedBuffer.h"
+#import "WebCore-Swift.h"
 #import "WebCoreNSURLSession.h"
 #import <pal/spi/cf/CFNetworkSPI.h>
 #import <wtf/CheckedPtr.h>
 #import <wtf/FastMalloc.h>
 #import <wtf/FunctionDispatcher.h>
-#import <wtf/text/MakeString.h>
 #import <wtf/text/StringBuilder.h>
 
 namespace WebCore {
@@ -97,32 +96,6 @@ HashMap<String, std::unique_ptr<RangeResponseGenerator::Data>>& RangeResponseGen
     IGNORE_CLANG_WARNINGS_END
 }
 
-// AVFoundation always sends closed ranges (e.g., "bytes=0-1"), so reject the others.
-static std::optional<std::pair<uint64_t, uint64_t>> resolvedRange(StringView rangeHeader)
-{
-    auto httpRange = parseRange(rangeHeader, RangeAllowWhitespace::No);
-    if (!httpRange || !httpRange->start || !httpRange->end)
-        return { };
-
-    return { { *httpRange->start, *httpRange->end } };
-}
-
-static ResourceResponse synthesizedResponseForRange(const ResourceResponse& originalResponse, uint64_t begin, uint64_t end, std::optional<size_t> totalContentLength)
-{
-    auto newContentRange = makeString("bytes "_s, begin, '-', end, '/', (totalContentLength ? makeString(*totalContentLength) : "*"_s));
-    auto newContentLength = makeString(end - begin + 1);
-
-    ResourceResponse newResponse = originalResponse;
-    newResponse.setHTTPHeaderField(HTTPHeaderName::ContentRange, newContentRange);
-    newResponse.setHTTPHeaderField(HTTPHeaderName::ContentLength, newContentLength);
-    newResponse.setHTTPStatusCode(httpStatus206PartialContent);
-
-    // Values from setHTTPStatusCode and setHTTPHeaderField are not reflected in the newly generated response without this.
-    newResponse.initNSURLResponse();
-
-    return newResponse;
-}
-
 void RangeResponseGenerator::removeTask(WebCoreNSURLSessionDataTask *task)
 {
     RetainPtr<NSURL> url = task.originalRequest.URL;
@@ -178,7 +151,8 @@ void RangeResponseGenerator::giveResponseToTaskIfBytesInRangeReceived(WebCoreNSU
 
     switch (taskData->responseState) {
     case RangeResponseGeneratorDataTaskData::ResponseState::NotSynthesizedYet: {
-        auto response = synthesizedResponseForRange(data.originalResponse, taskData->begin, taskData->end, expectedContentLength);
+        // FIXME: Pass the std::optional itself when Swift can take a C++ std::optional parameter (no radar: not yet filed).
+        auto response = rangeResponseSynthesizedResponse(data.originalResponse, taskData->begin, taskData->end, expectedContentLength.has_value(), expectedContentLength.value_or(0));
         [task resource:nullptr receivedResponse:response completionHandler:[giveBytesToTask = WTF::move(giveBytesToTask), taskData = WeakPtr { *taskData }, task = retainPtr(task)] (WebCore::ShouldContinuePolicyCheck shouldContinue) mutable {
             if (taskData)
                 taskData->responseState = RangeResponseGeneratorDataTaskData::ResponseState::SessionCalledCompletionHandler;
@@ -229,13 +203,13 @@ bool RangeResponseGenerator::willHandleRequest(WebCoreNSURLSessionDataTask *task
     if (!data)
         return false;
 
-    auto range = resolvedRange(String([request valueForHTTPHeaderField:@"Range"]));
-    if (!range)
+    // FIXME: Return a std::optional pair again when Swift can return a C++ std::optional of a pair (no radar: not yet filed).
+    auto range = rangeResponseResolvedRange(String([request valueForHTTPHeaderField:@"Range"]));
+    if (!range.isValid)
         return false;
 
     auto expectedContentLength = expectedContentLengthFromData(*data);
-    auto [begin, end] = *range;
-    data->taskData.add(task, makeUnique<RangeResponseGeneratorDataTaskData>(begin, end));
+    data->taskData.add(task, makeUnique<RangeResponseGeneratorDataTaskData>(range.start, range.end));
     giveResponseToTaskIfBytesInRangeReceived(task, expectedContentLength, *data);
 
     return true;
@@ -325,17 +299,16 @@ bool RangeResponseGenerator::willSynthesizeRangeResponses(WebCoreNSURLSessionDat
     if (!response.httpHeaderField(HTTPHeaderName::ContentRange).isEmpty())
         return false;
 
-    auto range = resolvedRange(String([originalRequest valueForHTTPHeaderField:@"Range"]));
-    if (!range)
+    // FIXME: Return a std::optional pair again when Swift can return a C++ std::optional of a pair (no radar: not yet filed).
+    auto range = rangeResponseResolvedRange(String([originalRequest valueForHTTPHeaderField:@"Range"]));
+    if (!range.isValid)
         return false;
-
-    auto [begin, end] = *range;
 
     resource.setClient(adoptRef(new MediaResourceClient(*this, originalRequest.get().URL)));
 
     m_map.ensure(originalRequest.get().URL.absoluteString, [&] {
         return makeUnique<Data>(response, resource);
-    }).iterator->value->taskData.add(task, makeUnique<RangeResponseGeneratorDataTaskData>(begin, end));
+    }).iterator->value->taskData.add(task, makeUnique<RangeResponseGeneratorDataTaskData>(range.start, range.end));
 
     return true;
 }

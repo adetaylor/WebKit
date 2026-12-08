@@ -24,9 +24,12 @@
 // The AVFoundation player's core: the AVPlayerItem's status, buffering, ranges, duration, size and enabled media as
 // key-value observing reports them, the AVPlayer's rate and time control status, the requested rate and playing state,
 // the current time and its extrapolation, seeking, the end of playback, and the video layer's readiness for display.
-// MediaPlayerPrivateAVFoundationObjC.mm keeps the C++ player that implements MediaPlayerPrivateInterface, creates the
-// AVPlayer, AVPlayerItem and video layer, and reaches this through MediaPlayerAVFoundationCore's calls; this reaches it
-// through MediaPlayerAVFoundationHost.
+// MediaPlayerPrivateAVFoundationObjC.mm keeps the C++ player that implements MediaPlayerPrivateInterface, allocates the
+// AVAsset and the AVPlayerItem (createAVURLAsset, createAVPlayerItemFromAsset) and hops the video layer's creation to
+// the main thread. MediaPlayerPrivateAVFoundation.swift creates the AVPlayer and the AVPlayerLayer, sets up the AVAsset
+// and the AVPlayerItem and handles the asset's loading, chapters, external playback, output obscuring and resource
+// loader delegate; it reaches this through MediaPlayerAVFoundationCore's calls, and this reaches it through
+// MediaPlayerAVFoundationHost.
 //
 // WebCore soft-links AVFoundation and CoreMedia: their symbols come from the generated accessors. No AVFoundation class
 // is used where its class object would be needed.
@@ -37,28 +40,9 @@ internal import AVFoundation
 internal import CoreMedia
 internal import Synchronization
 import WebCore_Private.Core.MediaPlayerAVFoundationHost
+import WebCore_Private.Core.MediaPlayerPrivateAVFoundation
 
-// MediaPlayerPrivateAVFoundation::ItemStatus.
-private enum ItemStatus: UInt8 {
-    case doesNotExist = 0
-    case unknown
-    case failed
-    case readyToPlay
-    case playbackBufferEmpty
-    case playbackBufferFull
-    case playbackLikelyToKeepUp
-}
-
-// AVPlayerItemStatus and AVPlayerTimeControlStatus, as the KVO changes and the C++ player have them.
-private let itemStatusUnknown = 0
-private let itemStatusFailed = 2
-private let timeControlStatusPaused = 0
-private let timeControlStatusWaitingToPlayAtSpecifiedRate = 1
-private let timeControlStatusPlaying = 2
-
-private func utf8(_ string: Swift.String) -> ContiguousArray<UInt8> {
-    ContiguousArray(string.utf8)
-}
+private typealias Player = WebCore.MediaPlayerPrivateAVFoundation
 
 // Only differences of it are used. Not Foundation's Date: its resilient layout costs a metadata lookup per call.
 private func wallClockNow() -> Double {
@@ -79,7 +63,7 @@ private enum PlayerChange: Sendable {
     case willChangeLikelyToKeepUp
     case willChangeBufferEmpty
     case willChangeBufferFull
-    case itemStatus(Int)
+    case itemStatus(AVPlayerItem.Status)
     case likelyToKeepUp(Bool)
     case bufferEmpty(Bool)
     case bufferFull(Bool)
@@ -92,12 +76,19 @@ private enum PlayerChange: Sendable {
     case canPlayFastForward(Bool)
     case canPlayFastReverse(Bool)
     case rate(Double)
-    case timeControlStatus(Int)
+    case timeControlStatus(AVPlayer.TimeControlStatus)
     case didEnd(Double)
     case tracks(ObjectBox?)
     case trackEnabled(Bool)
     case readyForDisplay(Bool)
-    // A change that only logs, as the C++ observer's task did, or does nothing.
+    #if ENABLE_WIRELESS_PLAYBACK_TARGET
+    case playbackTargetIsWireless(Swift.String, Bool)
+    #endif
+    #if ENABLE_LEGACY_ENCRYPTED_MEDIA || ENABLE_ENCRYPTED_MEDIA
+    case outputObscured(Bool)
+    #endif
+    case asset(AVURLAsset?)
+    // A change that only logs, or does nothing.
     case logOnly(Swift.String)
     case none
 }
@@ -120,6 +111,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     private let tableKey: UInt64
     private let host: WebCore.MediaPlayerAVFoundationHost
     private let listener: MediaPlayerItemListener
+    private let loaderDelegate: any AVAssetResourceLoaderDelegate
     private var asset: AVAsset?
     private var player: AVPlayer?
     private var item: AVPlayerItem?
@@ -134,7 +126,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     private var changes: [UInt64: PlayerChange] = [:]
     private var lastChangeIdentifier: UInt64 = 0
 
-    private var cachedItemStatus = 0
+    private var cachedItemStatus = AVPlayerItem.Status.unknown
     private var pendingStatusChanges = 0
     private var cachedLikelyToKeepUp = false
     private var cachedBufferEmpty = false
@@ -150,7 +142,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     private var cachedLiveUpdateInterval: Double?
 
     private var cachedRate: Double = 0
-    private var cachedTimeControlStatus = timeControlStatusPaused
+    private var cachedTimeControlStatus = AVPlayer.TimeControlStatus.paused
     private var shouldObserveTimeControlStatus = false
     // The player whose time control status is observed, so that removing the observation can't throw.
     private var timeControlStatusObservedPlayer: AVPlayer?
@@ -159,7 +151,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     private var requestedRate: Double = 1
 
     private var wallClockAtCachedCurrentTime: Double?
-    private var timeControlStatusAtCachedCurrentTime = timeControlStatusPaused
+    private var timeControlStatusAtCachedCurrentTime = AVPlayer.TimeControlStatus.paused
     private var requestedRateAtCachedCurrentTime: Double = 0
     private var lastPeriodicObserverTime = RendererTime.zero
 
@@ -170,6 +162,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
             return table.lastKey
         }
         self.host = host
+        loaderDelegate = makeLoaderDelegate(host)
         listener = MediaPlayerItemListener()
         listener.core = self
         coreTable.withLock { [tableKey] table in
@@ -198,16 +191,6 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         }
     }
 
-    // MARK: Logging
-
-    private func log(_ level: WebCore.MediaPlayerAVFoundationLogLevel, _ message: @autoclosure () -> Swift.String) {
-        guard host.willLog(level) else {
-            return
-        }
-        let bytes = utf8(message())
-        host.log(level, bytes.span)
-    }
-
     // MARK: The AVPlayer and AVPlayerItem
 
     // The asset, AVPlayer and AVPlayerItem that the C++ player has: the asset replaces the one before; the player and
@@ -215,6 +198,16 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     @_expose(!Cxx)
     func attachAsset(_ newAsset: AVAsset?) {
         asset = newAsset
+    }
+
+    @_expose(!Cxx)
+    func observeChapters(of asset: AVAsset?) {
+        listener.observeChapters(of: asset)
+    }
+
+    @_expose(!Cxx)
+    func attachLoaderDelegate(to resourceLoader: AVAssetResourceLoader?) {
+        setLoaderDelegate(loaderDelegate, of: resourceLoader)
     }
 
     @_expose(!Cxx)
@@ -228,26 +221,37 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         automaticallyWaitsToMinimizeStalling = newPlayer.automaticallyWaitsToMinimizeStalling
         setShouldObserveTimeControlStatus(true)
 
-        periodicTimeObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10, flags: .valid, epoch: 0), queue: .main) { [weak self] time in
-            guard let self else {
-                return
-            }
-            let mediaTime = RendererTime(time: time)
-            if mediaTime == .zero && self.lastPeriodicObserverTime > .zero && !self.host.seeking() {
-                self.log(.Always, "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver called with zero")
-            }
-            if mediaTime < .zero {
-                self.log(.Always, "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver called with negative time \(mediaTime.logDescription)")
-            }
-            if mediaTime < self.lastPeriodicObserverTime {
-                self.log(.Always, "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver went backwards, was \(self.lastPeriodicObserverTime.logDescription), is now \(mediaTime.logDescription)")
-            }
-            if !mediaTime.isFinite {
-                self.log(.Always, "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver called with called with infinite time")
-            }
-            self.lastPeriodicObserverTime = mediaTime
-            self.currentTimeDidChange(time)
-        } as AnyObject
+        periodicTimeObserver =
+            newPlayer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10, flags: .valid, epoch: 0), queue: .main) {
+                [weak self] time in
+                guard let self else {
+                    return
+                }
+                let mediaTime = RendererTime(time: time)
+                if mediaTime == .zero && self.lastPeriodicObserverTime > .zero && !self.host.seeking() {
+                    self.host.log(.Always, "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver called with zero")
+                }
+                if mediaTime < .zero {
+                    self.host.log(
+                        .Always,
+                        "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver called with negative time \(mediaTime.logDescription)"
+                    )
+                }
+                if mediaTime < self.lastPeriodicObserverTime {
+                    self.host.log(
+                        .Always,
+                        "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver went backwards, was \(self.lastPeriodicObserverTime.logDescription), is now \(mediaTime.logDescription)"
+                    )
+                }
+                if !mediaTime.isFinite {
+                    self.host.log(
+                        .Always,
+                        "MediaPlayerPrivateAVFoundationObjC::createAVPlayer PeriodicTimeObserver called with called with infinite time"
+                    )
+                }
+                self.lastPeriodicObserverTime = mediaTime
+                self.currentTimeDidChange(time)
+            } as AnyObject
     }
 
     @_expose(!Cxx)
@@ -263,6 +267,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     // The C++ player cancels loading: stop observing and forget what was observed.
     @_expose(Cxx)
     func detach() {
+        listener.stopObservingChapters()
         if let item {
             listener.stopObservingItem(item)
         }
@@ -282,7 +287,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         isDetached = true
 
         pendingStatusChanges = 0
-        cachedItemStatus = Int(ItemStatus.doesNotExist.rawValue)
+        cachedItemStatus = .unknown
         cachedSeekableRanges = nil
         cachedHasEnabledAudio = false
         cachedHasEnabledVideo = false
@@ -350,7 +355,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         let weakCore = WeakCore(self)
         loadValues(of: asset, assetMetadataKeys) {
             WTF.callOnMainThreadWithBlock {
-                if let asset = weakCore.core?.asset, hasLoaded(asset, "tracks") {
+                if let asset = weakCore.core?.asset, hasLoaded(asset, forKey: "tracks") {
                     for element in AVFoundationMember.tracks(of: asset)?.tracks ?? NSArray() {
                         guard let track = AVFoundationClass.cast(element as AnyObject, to: AVFoundationClass.AVAssetTrack) else {
                             continue
@@ -374,13 +379,21 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     // MARK: Changes, in the order key-value observing reported them
 
     fileprivate func enqueue(_ change: PlayerChange) {
-        // As the C++ observer's disconnect did: what reaches the main thread after the load was cancelled is dropped.
+        // What reaches the main thread after the load was cancelled is dropped.
         if isDetached {
             return
         }
         lastChangeIdentifier += 1
         changes[lastChangeIdentifier] = change
         host.queueChange(lastChangeIdentifier)
+    }
+
+    // What reaches the main thread after the load was cancelled is dropped.
+    fileprivate func queueChapterTracks() {
+        if isDetached {
+            return
+        }
+        host.queueChapterTracks()
     }
 
     // From the media player's event loop.
@@ -420,13 +433,13 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
             host.seekableTimeRangesDidChange()
             host.updateStates()
         case .hasEnabledAudio(let value):
-            log(.Always, "MediaPlayerPrivateAVFoundationObjC::hasEnabledAudioDidChange \(value)")
+            host.log(.Always, "MediaPlayerPrivateAVFoundationObjC::hasEnabledAudioDidChange \(value)")
             cachedHasEnabledAudio = value
             host.tracksChanged()
             host.updateStates()
             logChange(change)
         case .hasEnabledVideo(let value):
-            log(.Always, "MediaPlayerPrivateAVFoundationObjC::hasEnabledVideoDidChange \(value)")
+            host.log(.Always, "MediaPlayerPrivateAVFoundationObjC::hasEnabledVideoDidChange \(value)")
             cachedHasEnabledVideo = value
             host.tracksChanged()
             host.updateStates()
@@ -461,9 +474,22 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         case .readyForDisplay(let ready):
             host.firstFrameAvailableDidChange(ready)
             logChange(change)
+        #if ENABLE_WIRELESS_PLAYBACK_TARGET
+        case .playbackTargetIsWireless:
+            host.playbackTargetIsWirelessDidChange()
+            logChange(change)
+        #endif
+        #if ENABLE_LEGACY_ENCRYPTED_MEDIA || ENABLE_ENCRYPTED_MEDIA
+        case .outputObscured(let obscured):
+            host.outputObscuredDueToInsufficientExternalProtectionChanged(obscured)
+            logChange(change)
+        #endif
+        case .asset(let asset):
+            host.setAsset(asset)
+            logChange(change)
         case .didEnd(let currentTime):
             requestedPlaying = false
-            timeControlStatusAtCachedCurrentTime = timeControlStatusPaused
+            timeControlStatusAtCachedCurrentTime = .paused
             wallClockAtCachedCurrentTime = nil
             host.didEnd(currentTime)
         case .logOnly:
@@ -482,7 +508,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         case .willChangeLikelyToKeepUp: description = "will change 'playbackLikelyToKeepUp'"
         case .willChangeBufferEmpty: description = "will change 'playbackBufferEmpty'"
         case .willChangeBufferFull: description = "will change 'playbackBufferFull'"
-        case .itemStatus(let value): description = "did change 'status' to \(value)"
+        case .itemStatus(let value): description = "did change 'status' to \(value.rawValue)"
         case .likelyToKeepUp(let value): description = "did change 'playbackLikelyToKeepUp' to \(value ? 1 : 0)"
         case .bufferEmpty(let value): description = "did change 'playbackBufferEmpty' to \(value ? 1 : 0)"
         case .bufferFull(let value): description = "did change 'playbackBufferFull' to \(value ? 1 : 0)"
@@ -493,15 +519,35 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         case .canPlayFastForward(let value): description = "did change 'canPlayFastForward' to \(value ? 1 : 0)"
         case .canPlayFastReverse(let value): description = "did change 'canPlayFastReverse' to \(value ? 1 : 0)"
         case .rate(let value): description = "did change 'rate' to \(value)"
-        case .timeControlStatus(let value): description = "did change 'timeControlStatus' to \(value)"
+        case .timeControlStatus(let value): description = "did change 'timeControlStatus' to \(value.rawValue)"
+        case .logOnly("asset"):
+            logObservedChange(["will", " change '", "asset", "'"])
+            return
         case .logOnly(let keyPath): description = "will change '\(keyPath)'"
         case .tracks: description = "did change 'tracks'"
         case .trackEnabled(let value): description = "did change 'enabled' to \(value ? 1 : 0)"
         case .readyForDisplay(let value): description = "did change 'readyForDisplay' to \(value ? 1 : 0)"
+        #if ENABLE_WIRELESS_PLAYBACK_TARGET
+        case .playbackTargetIsWireless(let keyPath, let value):
+            logObservedChange(["did change '", keyPath, "' to ", value ? "1" : "0"])
+            return
+        #endif
+        #if ENABLE_LEGACY_ENCRYPTED_MEDIA || ENABLE_ENCRYPTED_MEDIA
+        case .outputObscured(let value):
+            logObservedChange(["did change '", "outputObscuredDueToInsufficientExternalProtection", "' to ", value ? "1" : "0"])
+            return
+        #endif
+        case .asset:
+            logObservedChange(["did", " change '", "asset", "'"])
+            return
         case .loadedTimeRanges, .seekableTimeRanges, .didEnd, .none:
             return
         }
-        log(.Debug, "MediaPlayerPrivateAVFoundation::observeValueForKeyPath \(description)")
+        host.log(.Debug, "MediaPlayerPrivateAVFoundation::observeValueForKeyPath \(description)")
+    }
+
+    private func logObservedChange(_ arguments: [Swift.String]) {
+        host.log(.Debug, method: "MediaPlayerPrivateAVFoundation::observeValueForKeyPath", arguments)
     }
 
     private func settlePendingStatusChange() {
@@ -518,24 +564,24 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
     @_expose(Cxx)
     func itemStatus() -> UInt8 {
         guard let _ = item else {
-            return ItemStatus.doesNotExist.rawValue
+            return Player.MediaPlayerAVPlayerItemStatusDoesNotExist.rawValue
         }
-        if cachedItemStatus == itemStatusUnknown {
-            return ItemStatus.unknown.rawValue
+        if cachedItemStatus == .unknown {
+            return Player.MediaPlayerAVPlayerItemStatusUnknown.rawValue
         }
-        if cachedItemStatus == itemStatusFailed {
-            return ItemStatus.failed.rawValue
+        if cachedItemStatus == .failed {
+            return Player.MediaPlayerAVPlayerItemStatusFailed.rawValue
         }
         if cachedLikelyToKeepUp {
-            return ItemStatus.playbackLikelyToKeepUp.rawValue
+            return Player.MediaPlayerAVPlayerItemStatusPlaybackLikelyToKeepUp.rawValue
         }
         if cachedBufferFull {
-            return ItemStatus.playbackBufferFull.rawValue
+            return Player.MediaPlayerAVPlayerItemStatusPlaybackBufferFull.rawValue
         }
         if cachedBufferEmpty {
-            return ItemStatus.playbackBufferEmpty.rawValue
+            return Player.MediaPlayerAVPlayerItemStatusPlaybackBufferEmpty.rawValue
         }
-        return ItemStatus.readyToPlay.rawValue
+        return Player.MediaPlayerAVPlayerItemStatusReadyToPlay.rawValue
     }
 
     @_expose(Cxx)
@@ -664,17 +710,17 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
 
     @_expose(Cxx)
     func effectiveRate() -> Double {
-        cachedTimeControlStatus == timeControlStatusWaitingToPlayAtSpecifiedRate ? 0 : cachedRate
+        cachedTimeControlStatus == .waitingToPlayAtSpecifiedRate ? 0 : cachedRate
     }
 
     @_expose(Cxx)
     func timeControlStatus() -> Int {
-        cachedTimeControlStatus
+        cachedTimeControlStatus.rawValue
     }
 
     @_expose(Cxx)
     func isPaused() -> Bool {
-        cachedTimeControlStatus == timeControlStatusPaused
+        cachedTimeControlStatus == .paused
     }
 
     @_expose(Cxx)
@@ -714,7 +760,10 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
 
         if let hostTime {
             let cmHostTime = CMClockMakeHostTimeFromSystemUnits(hostTime)
-            log(.Info, "MediaPlayerPrivateAVFoundationObjC::setPlayerRate setting rate to \(rate) at host time \(CMTimeGetSeconds(cmHostTime))")
+            host.log(
+                .Info,
+                "MediaPlayerPrivateAVFoundationObjC::setPlayerRate setting rate to \(rate) at host time \(CMTimeGetSeconds(cmHostTime))"
+            )
             player?.setRate(Float(rate), time: RendererTime.invalid.time, atHostTime: cmHostTime)
         } else {
             player?.rate = Float(rate)
@@ -738,7 +787,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
                 listener.observeTimeControlStatus(player)
                 timeControlStatusObservedPlayer = player
             }
-            timeControlStatusDidChange(player.timeControlStatus.rawValue)
+            timeControlStatusDidChange(player.timeControlStatus)
         } else if let observedPlayer = timeControlStatusObservedPlayer {
             listener.stopObservingTimeControlStatus(observedPlayer)
             timeControlStatusObservedPlayer = nil
@@ -754,12 +803,15 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         host.rateChanged()
     }
 
-    private func timeControlStatusDidChange(_ timeControlStatus: Int) {
+    private func timeControlStatusDidChange(_ timeControlStatus: AVPlayer.TimeControlStatus) {
         if cachedTimeControlStatus == timeControlStatus {
             return
         }
 
-        log(.Always, "MediaPlayerPrivateAVFoundationObjC::timeControlStatusDidChange \(timeControlStatus), observing = \(shouldObserveTimeControlStatus ? 1 : 0)")
+        host.log(
+            .Always,
+            "MediaPlayerPrivateAVFoundationObjC::timeControlStatusDidChange \(timeControlStatus.rawValue), observing = \(shouldObserveTimeControlStatus ? 1 : 0)"
+        )
 
         if !shouldObserveTimeControlStatus {
             return
@@ -774,7 +826,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
             return
         }
 
-        let playerIsPlaying = cachedTimeControlStatus != timeControlStatusPaused
+        let playerIsPlaying = cachedTimeControlStatus != .paused
         if playerIsPlaying != requestedPlaying {
             requestedPlaying = playerIsPlaying
             host.playbackStateChanged()
@@ -790,7 +842,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         guard let wallClockAtCachedCurrentTime else {
             return refreshCurrentTime()
         }
-        guard timeControlStatusAtCachedCurrentTime == timeControlStatusPlaying else {
+        guard timeControlStatusAtCachedCurrentTime == .playing else {
             return WebCore.MediaPlayerAVFoundationTimeSample(elapsed: 0, extrapolate: false)
         }
         return WebCore.MediaPlayerAVFoundationTimeSample(elapsed: (wallClockNow() - wallClockAtCachedCurrentTime) * requestedRateAtCachedCurrentTime, extrapolate: true)
@@ -801,7 +853,7 @@ final class MediaPlayerAVFoundationCore: @unchecked Sendable {
         if let item {
             currentTimeDidChange(item.currentTime())
         }
-        guard timeControlStatusAtCachedCurrentTime == timeControlStatusPlaying, let wallClockAtCachedCurrentTime else {
+        guard timeControlStatusAtCachedCurrentTime == .playing, let wallClockAtCachedCurrentTime else {
             return WebCore.MediaPlayerAVFoundationTimeSample(elapsed: 0, extrapolate: false)
         }
         return WebCore.MediaPlayerAVFoundationTimeSample(elapsed: (wallClockNow() - wallClockAtCachedCurrentTime) * requestedRateAtCachedCurrentTime, extrapolate: true)
@@ -872,6 +924,7 @@ private func intValue(_ value: Any?) -> Int {
 }
 
 private let itemKeyPaths = [
+    "asset",
     "presentationSize",
     "status",
     "seekableTimeRanges",
@@ -887,6 +940,18 @@ private let itemKeyPaths = [
     "tracks",
 ]
 private let rateKeyPath = "rate"
+private let playerKeyPaths: [Swift.String] = {
+    var keyPaths: [Swift.String] = []
+    #if ENABLE_WIRELESS_PLAYBACK_TARGET
+    keyPaths.append("externalPlaybackActive")
+    keyPaths.append("allowsExternalPlayback")
+    #endif
+    #if ENABLE_LEGACY_ENCRYPTED_MEDIA || ENABLE_ENCRYPTED_MEDIA
+    keyPaths.append("outputObscuredDueToInsufficientExternalProtection")
+    #endif
+    keyPaths.append(rateKeyPath)
+    return keyPaths
+}()
 private let tracksKeyPath = "tracks"
 private let enabledKeyPath = "enabled"
 private let readyForDisplayKeyPath = "readyForDisplay"
@@ -916,6 +981,23 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
         }
     }
 
+    func observeChapters(of asset: AVAsset?) {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(chaptersDidChange(_:)),
+            name: AVFoundationSoftLink.AVAssetChapterMetadataGroupsDidChangeNotification,
+            object: asset
+        )
+    }
+
+    func stopObservingChapters() {
+        NotificationCenter.default.removeObserver(
+            self,
+            name: AVFoundationSoftLink.AVAssetChapterMetadataGroupsDidChangeNotification,
+            object: nil
+        )
+    }
+
     func observeEnabled(_ track: NSObject) {
         unsafe track.addObserver(self, forKeyPath: enabledKeyPath, options: [.new], context: nil)
     }
@@ -932,12 +1014,17 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
         layer.removeObserver(self, forKeyPath: readyForDisplayKeyPath)
     }
 
-    func observePlayer(_ player: NSObject) {
-        unsafe player.addObserver(self, forKeyPath: rateKeyPath, options: [.new], context: nil)
+    // Safe: the context is nil, and nothing reads it.
+    fileprivate func observePlayer(_ player: NSObject) {
+        for keyPath in playerKeyPaths {
+            unsafe player.addObserver(self, forKeyPath: keyPath, options: [.new], context: nil)
+        }
     }
 
     func stopObservingPlayer(_ player: NSObject) {
-        player.removeObserver(self, forKeyPath: rateKeyPath)
+        for keyPath in playerKeyPaths {
+            player.removeObserver(self, forKeyPath: keyPath)
+        }
     }
 
     func observeTimeControlStatus(_ player: NSObject) {
@@ -951,6 +1038,13 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
     private func enqueue(_ change: PlayerChange) {
         ensureOnWebCoreMainThread { [weak self] in
             self?.core?.enqueue(change)
+        }
+    }
+
+    @objc
+    private func chaptersDidChange(_ notification: Notification) {
+        ensureOnWebCoreMainThread { [weak self] in
+            self?.core?.queueChapterTracks()
         }
     }
 
@@ -974,7 +1068,7 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
             return
         }
         if keyPath == timeControlStatusKeyPath {
-            enqueue(.timeControlStatus(intValue(newValue)))
+            enqueue(.timeControlStatus(AVPlayer.TimeControlStatus(rawValue: intValue(newValue)) ?? .paused))
             return
         }
         if keyPath == enabledKeyPath {
@@ -1016,7 +1110,7 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
 
         switch keyPath {
         case "status":
-            enqueue(.itemStatus(intValue(newValue)))
+            enqueue(.itemStatus(AVPlayerItem.Status(rawValue: intValue(newValue)) ?? .unknown))
         case "playbackLikelyToKeepUp":
             enqueue(.likelyToKeepUp(boolValue(newValue)))
         case "playbackBufferEmpty":
@@ -1046,6 +1140,16 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
             enqueue(.none)
         case tracksKeyPath:
             enqueue(.tracks((newValue as? NSArray).map { ObjectBox(object: $0) }))
+        #if ENABLE_WIRELESS_PLAYBACK_TARGET
+        case "externalPlaybackActive", "allowsExternalPlayback":
+            enqueue(.playbackTargetIsWireless(keyPath, boolValue(newValue)))
+        #endif
+        #if ENABLE_LEGACY_ENCRYPTED_MEDIA || ENABLE_ENCRYPTED_MEDIA
+        case "outputObscuredDueToInsufficientExternalProtection":
+            enqueue(.outputObscured(boolValue(newValue)))
+        #endif
+        case "asset":
+            enqueue(.asset(AVFoundationClass.cast(newValue as AnyObject?, to: AVFoundationClass.AVURLAsset)))
         default:
             break
         }
@@ -1069,7 +1173,7 @@ let assetMetadataKeys = [
 private let assetTrackMetadataKeys = ["totalSampleDataLength", "mediaType", "enabled", "preferredTransform", "naturalSize", "formatDescriptions"]
 
 // WTF's ensureOnMainThread(): WebCore's main thread, which is the web thread in iOS WebKitLegacy.
-private func ensureOnWebCoreMainThread(_ body: @escaping @Sendable () -> Void) {
+func ensureOnWebCoreMainThread(_ body: @escaping @Sendable () -> Void) {
     if WTF.isMainThread() {
         body()
         return

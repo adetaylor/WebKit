@@ -28,6 +28,7 @@
 #if ENABLE(VIDEO) && USE(AVFOUNDATION)
 
 #include <CoreMedia/CMTime.h>
+#include <CoreVideo/CVPixelBuffer.h>
 #include <WebCore/MediaPlayerPrivateAVFoundation.h>
 #include <WebCore/SharedBuffer.h>
 #include <WebCore/VideoFrameMetadata.h>
@@ -39,7 +40,11 @@
 
 OBJC_CLASS AVAssetTrack;
 OBJC_CLASS AVAssetResourceLoadingRequest;
+OBJC_CLASS AVContentKeySession;
 OBJC_CLASS AVMediaSelectionGroup;
+// FIXME: These two go with the text track members and addMetadataCue that take them, when Swift can downcast a text track, reach the base's protected m_textTracks, and move SerializedPlatformDataCueValue's RetainPtr (no radar: not yet filed).
+OBJC_CLASS AVMediaSelectionOption;
+OBJC_CLASS AVMetadataItem;
 OBJC_CLASS AVOutputContext;
 OBJC_CLASS AVPlayerItem;
 OBJC_CLASS AVPlayerItemLegibleOutput;
@@ -50,18 +55,19 @@ OBJC_CLASS AVPlayerLayer;
 OBJC_CLASS AVURLAsset;
 OBJC_CLASS NSArray;
 OBJC_CLASS NSMutableDictionary;
-OBJC_CLASS WebCoreAVFLoaderDelegate;
 OBJC_CLASS WebCoreAVFMovieObserver;
 
+// FIXME: Goes with trackFormatIsPlayable, which takes it, when trackIsPlayable moves to Swift.
+typedef const struct opaqueCMFormatDescription* CMFormatDescriptionRef;
 typedef struct CGImage *CGImageRef;
-typedef struct __CVBuffer* CVBufferRef;
-typedef CVBufferRef CVImageBufferRef;
-typedef CVImageBufferRef CVPixelBufferRef;
 typedef struct OpaqueFigVideoTarget *FigVideoTargetRef;
 typedef NSString *AVMediaCharacteristic;
 typedef double NSTimeInterval;
 
 namespace WebCore {
+
+// FIXME: Goes with setTextTrackModeFromSwift, which takes it, when Swift can reach the base's protected m_textTracks (no radar: not yet filed).
+enum class InbandTextTrackPrivateMode : uint8_t;
 
 class AudioSourceProviderAVFObjC;
 class AudioTrackPrivateAVFObjC;
@@ -81,8 +87,7 @@ class WebCoreAVFResourceLoader;
 
 enum class MediaPlayerAVFoundationCachedAnswer : uint8_t { Unknown, No, Yes };
 
-// MediaPlayerPrivateAVFoundation.swift implements what the readiness state machine asks of the asset: its status,
-// whether its tracks are playable, its start date and size, and whether its media selection groups have loaded.
+// MediaPlayerPrivateAVFoundation.swift implements the members this doesn't define.
 class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateAVFoundation.swift") MediaPlayerPrivateAVFoundationObjC final : public MediaPlayerPrivateAVFoundation {
 public:
     explicit MediaPlayerPrivateAVFoundationObjC(MediaPlayer&);
@@ -90,7 +95,6 @@ public:
 
     static void registerMediaEngine(MediaEngineRegistrar);
 
-    void setAsset(RetainPtr<id>&&);
     void metadataLoaded() final;
 
     void processCue(NSArray *, NSArray *, const MediaTime&);
@@ -118,6 +122,7 @@ public:
 
     MediaTime currentTime() const final;
     void outputMediaDataWillChange();
+    // Implemented in Swift.
     void processChapterTracks();
 
     Ref<WebCoreAVFResourceLoader> ensureAVFResourceLoader(AVAssetResourceLoadingRequest *);
@@ -131,7 +136,21 @@ private:
     void durationDidChange(MediaTime);
     void loadedTimeRangesDidChange();
 
+    // FIXME: Move processChapterTrackFromSwift to Swift when Swift can hand a lambda to m_chapterTracks's ensure (no radar: not yet filed).
+    void processChapterTrackFromSwift(id);
+
 #if ENABLE(ENCRYPTED_MEDIA)
+    // FIXME: This goes when Swift can downcast a CDMInstance (no radar: not yet filed).
+    RefPtr<CDMInstanceFairPlayStreamingAVFObjC> newFairPlayInstance(CDMInstance&) const;
+    // FIXME: Move addContentKeyRecipientFromSwift to Swift when attemptToDecryptWithInstance no longer sends AVContentKeySession a nil asset, which AVContentKeySession.h declares nonnull.
+    void addContentKeyRecipientFromSwift(AVContentKeySession *) const;
+
+    // FIXME: Remove these four when Swift can read a Vector member's size or one element without copying: size() copies the Vector, and [i] copies the element's Ref, a retain and release each (no radar: not yet filed).
+    size_t audioTrackCountFromSwift() const;
+    AudioTrackPrivateAVFObjC& audioTrackFromSwift(size_t) const;
+    size_t videoTrackCountFromSwift() const;
+    VideoTrackPrivateAVFObjC& videoTrackFromSwift(size_t) const;
+    // Implemented in Swift.
     void cdmInstanceAttached(CDMInstance&) final;
     void cdmInstanceDetached(CDMInstance&) final;
     void attemptToDecryptWithInstance(CDMInstance&) final;
@@ -143,11 +162,19 @@ private:
     class Factory;
     static bool isAvailable();
     static HashSet<String> supportedTypes();
+    // Implemented in Swift.
     static MediaPlayer::SupportsType supportsTypeAndCodecs(MediaEngineSupportParameters);
     static bool supportsKeySystem(String keySystem, String mimeType);
-    static HashSet<SecurityOriginData> originsInMediaCache(String);
+    // FIXME: Move these three to Swift when MediaPlayer's engine factory is ported to Swift, and take const references again then, as Swift cannot implement a const String& parameter without @unsafe (no radar: not yet filed).
+    static SecurityOriginDataHashSet originsInMediaCache(String);
     static void clearMediaCache(String, WallTime modifiedSince);
-    static void clearMediaCacheForOrigins(String, HashSet<SecurityOriginData>);
+    static void clearMediaCacheForOrigins(String, SecurityOriginDataHashSet);
+    // FIXME: Move canDecodeMIMEType to Swift when Swift can name AVAssetMIMETypeCache (no radar: not yet filed).
+    static MediaPlayer::SupportsType canDecodeMIMEType(const String&);
+#if ENABLE(LEGACY_ENCRYPTED_MEDIA)
+    // FIXME: Take a const String& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    static bool keySystemIsSupported(String);
+#endif
 
     void setBufferingPolicy(MediaPlayer::BufferingPolicy) final;
 
@@ -156,7 +183,12 @@ private:
     void cancelLoad() final;
 
     void notifyTrackModeChanged() final;
+    // Implemented in Swift.
     void synchronizeTextTrackState() final;
+    // FIXME: These go when Swift can downcast to OutOfBandTextTrackPrivateAVF and reach the base's protected m_textTracks (no radar: not yet filed).
+    size_t textTrackCountFromSwift() const;
+    AVMediaSelectionOption* outOfBandOptionFromSwift(size_t) const;
+    void setTextTrackModeFromSwift(size_t, InbandTextTrackPrivateMode);
 
     bool timeIsProgressing() const final { return effectiveRate(); }
     void platformPageIsVisibleChanged(bool) final;
@@ -190,12 +222,62 @@ private:
 
     bool supportsAcceleratedRendering() const final { return true; }
     MediaTime mediaTimeForTimeValue(const MediaTime&) const final;
+    // FIXME: Take a const MediaTime& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    MediaTime mediaTimeForTimeValueByValue(MediaTime) const;
 
     void createAVPlayer() final;
     void createAVPlayerItem() final;
+    // FIXME: Goes when Swift can form the Function that ensureOnMainThread takes, and createVideoLayer moves with it (no radar: not yet filed).
+    void createVideoLayerOnMainThread();
     void createAVPlayerLayer();
-    void createAVAssetForURL(const URL&) final;
+    // FIXME: Remove lastPixelBuffer when Swift can read a RetainPtr member without retaining it (no radar: not yet filed).
+    static CVPixelBufferRef lastPixelBuffer(const MediaPlayerPrivateAVFoundationObjC&) CF_RETURNS_NOT_RETAINED;
+    // FIXME: Move notifyNewVideoFrameMetadata to Swift when Swift can move a C++ std::optional member's value into a call without a RefPtr retain and release per frame (no radar: not yet filed).
+    void notifyNewVideoFrameMetadata();
+    // FIXME: Take a const URL& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    void createAVAssetForURL(URL) final;
+    // FIXME: Move to Swift's createAVAssetForURL when Swift can call the base's protected setNetworkState (no radar: not yet filed).
     void createAVAssetForURL(const URL&, NSMutableDictionary *);
+#if PLATFORM(IOS_FAMILY)
+    // FIXME: Move to Swift's createAVAssetForURL when Swift can hand a closure to MediaPlayer::getRawCookies (no radar: not yet filed).
+    void createAVAssetForURLWithCookies(const URL&, NSMutableDictionary *);
+#endif
+    // FIXME: Move disconnectObserver to Swift when WebCoreAVFMovieObserver is declared in a header Swift imports.
+    void disconnectObserver();
+    // FIXME: Move createAVPlayerItemFromAsset to Swift when WebCore's media player members can be main-actor isolated, for AVPlayerItem's initializer.
+    void createAVPlayerItemFromAsset();
+#if ENABLE(WIRELESS_PLAYBACK_TARGET) && !PLATFORM(IOS_FAMILY)
+    // FIXME: Move restorePlaybackTarget to Swift when Swift can call this class's final virtual setShouldPlayToPlaybackTarget on its immutable self (no radar: not yet filed).
+    void restorePlaybackTarget();
+#endif
+    // FIXME: Move resumeVideoFrameMetadataGathering to Swift when Swift can call this class's final virtual startVideoFrameMetadataGathering on its immutable self (no radar: not yet filed).
+    void resumeVideoFrameMetadataGathering();
+#if PLATFORM(MAC)
+    // FIXME: Move setAVPlayerScreenReserved to Swift when AVPlayerAdditions.mm is a header Swift imports.
+    void setAVPlayerScreenReserved(bool);
+#endif
+#if ENABLE(LEGACY_ENCRYPTED_MEDIA) || ENABLE(ENCRYPTED_MEDIA)
+    // FIXME: Move rememberKeyRequest to Swift when Swift can call the key request map's set, and fulfillRequestFromCachedKey when Swift can pass the cached key's span to toNSData without an unsafe read of the buffer's bytes (no radar: not yet filed).
+    void rememberKeyRequest(const String& keyURI, AVAssetResourceLoadingRequest *);
+#if ENABLE(LEGACY_ENCRYPTED_MEDIA)
+    bool fulfillRequestFromCachedKey(const String& keyID, AVAssetResourceLoadingRequest *);
+#endif
+#endif
+#if ENABLE(ENCRYPTED_MEDIA) && HAVE(AVCONTENTKEYSESSION)
+    // FIXME: Move noteKeyIDForKeyURI to Swift when Swift can assign a RefPtr<SharedBuffer> member on its immutable self (no radar: not yet filed).
+    void noteKeyIDForKeyURI(const String& keyURI);
+#endif
+    // FIXME: Move captionManualSelectionMode to Swift when MTEnableCaption2015Behavior has a soft-link accessor.
+    static bool captionManualSelectionMode();
+#if PLATFORM(IOS_FAMILY)
+    // FIXME: Move setIOSFamilyAssetOptions to Swift when an iOS build checks this file's Swift.
+    void setIOSFamilyAssetOptions(MediaPlayer*, NSMutableDictionary *);
+#endif
+    // FIXME: (rdar://193738426) Move setAllowedMediaTypes to Swift when MediaPlayer's const-reference accessors import as safe reads.
+    static void setAllowedMediaTypes(MediaPlayer*, NSMutableDictionary *);
+    // FIXME: Move attachResourceLoaderSession and createAVURLAsset to Swift when WebKit exposes WebCoreNSURLSession's initializer and PAL's soft-linked AVURLAsset to Swift.
+    void attachResourceLoaderSession();
+    void createAVURLAsset(NSURL *, NSMutableDictionary *);
     MediaPlayerPrivateAVFoundation::ItemStatus playerItemStatus() const final;
     MediaPlayerPrivateAVFoundation::AssetStatus assetStatus() const final;
     long assetErrorCode() const final;
@@ -209,6 +291,7 @@ private:
     double effectiveRate() const final;
     void setPreservesPitch(bool) final;
     void setPitchCorrectionAlgorithm(MediaPlayer::PitchCorrectionAlgorithm) final;
+    // FIXME: Take a const SeekTarget& again when @implementation can borrow a C++ value type (no radar: not yet filed).
     void seekToTargetInternal(SeekTarget) final;
     unsigned long long totalBytes() const final;
     const PlatformTimeRanges& platformBufferedTimeRanges() const final;
@@ -231,7 +314,6 @@ private:
     void destroyVideoLayer() final;
 
     bool hasContextRenderer() const final;
-    bool hasLayerRenderer() const final;
     bool hasVideoInlineLayer() const final;
 
 
@@ -264,6 +346,8 @@ private:
     void createVideoOutput();
     void destroyVideoOutput();
     bool updateLastPixelBuffer();
+    // FIXME: Rotate in Swift when ImageRotationSessionVT is declared in a header Swift imports.
+    void rotateLastPixelBuffer();
     bool videoOutputHasAvailableFrame();
     void paintWithVideoOutput(GraphicsContext&, const FloatRect&);
     RefPtr<VideoFrame> videoFrameForCurrentTime() final;
@@ -280,26 +364,35 @@ private:
 
     String languageOfPrimaryAudioTrack() const final;
 
+    // Implemented in Swift.
     void processMediaSelectionOptions();
+    // FIXME: This goes when Swift can downcast a text track, hand a ModeChangedCallback to a track's create, and edit the base's protected m_textTracks (no radar: not yet filed).
+    AVMediaSelectionOption* textTrackOptionFromSwift(InbandTextTrackPrivateAVF&) const;
+    // FIXME: This goes when Swift can assign a ThreadSafeWeakPtr (m_currentTextTrack) (no radar: not yet filed).
+    void storeCurrentTextTrackFromSwift(InbandTextTrackPrivateAVF*);
+    // FIXME: (rdar://130765784) This goes when Swift can compare a C++ reference type's pointer with ===, which this does for the ThreadSafeWeakPtr's get().
+    bool isCurrentTextTrackFromSwift(const InbandTextTrackPrivateAVF*) const;
+    // FIXME: Move to Swift when Swift can call the base's protected textTrackAt (no radar: not yet filed).
+    bool textTrackHasOptionFromSwift(size_t, AVMediaSelectionOption *) const;
+    // FIXME: Move this call to Swift when Swift can call AVPlayer.closedCaptionDisplayEnabled, which is deprecated, without lowering the deprecation error (no radar: not yet filed).
+    void setClosedCaptionDisplayEnabledFromSwift(bool) const;
+    // FIXME: Move playableLegibleOptionsFromSwift to Swift when WebKit exposes AVMediaSelectionGroup's class to Swift through PAL's soft link.
+    NSArray *playableLegibleOptionsFromSwift(AVMediaSelectionGroup *) const;
+    // FIXME: These two go when Swift can hand a ModeChangedCallback to a track's create and edit the base's protected m_textTracks (no radar: not yet filed).
+    void appendTextTrackFromSwift(AVMediaSelectionGroup *, AVMediaSelectionOption *);
+    void removeTextTrackFromSwift(size_t);
+    // FIXME: This goes when Swift sees the base's protected processNewAndRemovedTextTracks as protected, not private (no radar: not yet filed).
+    void reportTextTracksFromSwift();
     bool hasLoadedMediaSelectionGroups();
-
-    AVMediaSelectionGroup *safeMediaSelectionGroupForLegibleMedia();
-    AVMediaSelectionGroup *safeMediaSelectionGroupForAudibleMedia();
-    AVMediaSelectionGroup *safeMediaSelectionGroupForVisualMedia();
-
-    AVAssetTrack* firstEnabledAudibleTrack() const;
-    AVAssetTrack* firstEnabledVisibleTrack() const;
-    AVAssetTrack* firstEnabledTrack(AVMediaCharacteristic) const;
 
 #if ENABLE(DATACUE_VALUE)
     void processMetadataTrack();
+    // FIXME: Move addMetadataCue to Swift when SerializedPlatformDataCueValue's RetainPtr no longer crosses ARC there.
+    void addMetadataCue(InbandMetadataTextTrackPrivateAVF&, AVMetadataItem*, const MediaTime& start, const MediaTime& end);
 #endif
 
     void setCurrentTextTrack(InbandTextTrackPrivateAVF*) final;
     ThreadSafeWeakPtr<InbandTextTrackPrivateAVF> currentTextTrack() const final { return m_currentTextTrack; }
-
-    void updateAudioTracks();
-    void updateVideoTracks();
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     bool hasVideo() const final;
@@ -315,6 +408,12 @@ private:
     OptionSet<MediaPlaybackTargetType> supportedPlaybackTargetTypes() const final;
     static OptionSet<MediaPlaybackTargetType> playbackTargetTypes();
     void updateDisableExternalPlayback();
+    // FIXME: Goes when Swift can form the Function that ensureOnMainThread takes (no radar: not yet filed).
+    void queuePlaybackTargetIsWirelessDidChange();
+#if PLATFORM(IOS_FAMILY)
+    // FIXME: Move externalDeviceDisplayName to Swift when an iOS build checks this file's Swift.
+    String externalDeviceDisplayName() const;
+#endif
 #endif
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
@@ -371,6 +470,13 @@ private:
     void configureAVPlayer(bool shouldDisableHDR, bool shouldDisableSleep);
 
     bool trackIsPlayable(AVAssetTrack*) const;
+    // Implemented in Swift.
+    // FIXME: Goes when trackIsPlayable moves to Swift.
+    bool trackFormatIsPlayable(CMFormatDescriptionRef) const;
+    // FIXME: (rdar://193738426) Move this to Swift when MediaPlayer's const-reference accessors import as safe reads.
+    static bool codecIsAllowed(MediaPlayer&, uint32_t mediaType, uint32_t codec);
+    // FIXME: Move canDecodeContentType to Swift when Swift can name AVAssetMIMETypeCache (no radar: not yet filed).
+    static MediaPlayer::SupportsType canDecodeContentType(const ContentType&);
     // Implemented in Swift: the status of the asset's metadata keys, or Loaded once they have all loaded.
     MediaPlayerPrivateAVFoundation::AssetStatus assetKeysStatus() const;
     // Implemented in Swift: hands the asset, AVPlayer, AVPlayerItem and video layer to the Swift core once made.
@@ -379,8 +485,8 @@ private:
     void tracksDidChange();
     // Implemented in Swift: assetStatus() until the asset's caches below are all known, filling them; Loaded once they are.
     MediaPlayerPrivateAVFoundation::AssetStatus fillAssetStatusCaches() const;
-
-    std::optional<VideoPlaybackQualityMetrics> videoPlaybackQualityMetrics(AVPlayerLayer*) const;
+    // FIXME: Take an NSArray * again when Swift can import an NSArray * parameter without a Swift array, which boxes each element (no radar: not yet filed).
+    void setCurrentMetaData(id);
 
     void setVideoTarget(const PlatformVideoTarget&) final;
 
@@ -448,8 +554,8 @@ private:
     friend class WebCoreAVFResourceLoader;
     mutable Lock m_resourceLoaderMapLock;
     HashMap<RetainPtr<AVAssetResourceLoadingRequest>, Ref<WebCoreAVFResourceLoader>> m_resourceLoaderMap WTF_GUARDED_BY_LOCK(m_resourceLoaderMapLock);
-    const RetainPtr<WebCoreAVFLoaderDelegate> m_loaderDelegate;
-    MemoryCompactRobinHoodHashMap<String, RetainPtr<AVAssetResourceLoadingRequest>> m_keyURIToRequestMap;
+    using KeyURIToRequestMap = MemoryCompactRobinHoodHashMap<String, RetainPtr<AVAssetResourceLoadingRequest>>;
+    KeyURIToRequestMap m_keyURIToRequestMap;
 
     RetainPtr<AVPlayerItemLegibleOutput> m_legibleOutput;
 
@@ -537,6 +643,14 @@ private:
     uint64_t m_childIdentifierSeed { 0 };
 #endif
 };
+
+inline CVPixelBufferRef MediaPlayerPrivateAVFoundationObjC::lastPixelBuffer(const MediaPlayerPrivateAVFoundationObjC& player)
+{
+    return player.m_lastPixelBuffer.get();
+}
+
+// FIXME: Read the track's natural size and transform in Swift when it can read a deprecated AVAssetTrack property without lowering the deprecation error (no radar: not yet filed).
+FloatSize transformedNaturalSize(AVAssetTrack *);
 
 }
 

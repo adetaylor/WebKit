@@ -33,35 +33,14 @@
 #import "LegacyCDM.h"
 #import "MediaPlayer.h"
 #import "MediaPlayerPrivateMediaSourceAVFObjC.h"
-#import <JavaScriptCore/RegularExpression.h>
-#import <wtf/NeverDestroyed.h>
 #import <wtf/TZoneMallocInlines.h>
-#import <wtf/text/StringToIntegerConversion.h>
 #import <wtf/text/StringView.h>
 
 #import "VideoToolboxSoftLink.h"
 
-using JSC::Yarr::RegularExpression;
-
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(LegacyCDMPrivateAVFObjC);
-
-auto LegacyCDMPrivateAVFObjC::parseKeySystem(const String& keySystem) -> std::optional<KeySystemParameters>
-{
-    static NeverDestroyed<RegularExpression> keySystemRE("^com\\.apple\\.fps\\.[23]_\\d+(?:,\\d+)*$"_s, OptionSet<JSC::Yarr::Flags> { JSC::Yarr::Flags::IgnoreCase });
-
-    if (keySystemRE.get().match(keySystem) < 0)
-        return std::nullopt;
-
-    StringView keySystemView { keySystem };
-
-    int cdmVersion = parseInteger<int>(keySystemView.substring(14, 1)).value();
-    Vector<int> protocolVersions;
-    for (auto protocolVersionString : keySystemView.substring(16).split(','))
-        protocolVersions.append(parseInteger<int>(protocolVersionString).value());
-    return { { cdmVersion, WTF::move(protocolVersions) } };
-}
 
 LegacyCDMPrivateAVFObjC::~LegacyCDMPrivateAVFObjC()
 {
@@ -69,7 +48,7 @@ LegacyCDMPrivateAVFObjC::~LegacyCDMPrivateAVFObjC()
         session->invalidateCDM();
 }
 
-static bool queryDecoderAvailability()
+bool LegacyCDMPrivateAVFObjC::queryDecoderAvailability()
 {
     if (!canLoad_VideoToolbox_VTGetGVADecoderAvailability())
         return true;
@@ -79,34 +58,15 @@ static bool queryDecoderAvailability()
     return status == noErr && totalInstanceCount;
 }
 
-bool LegacyCDMPrivateAVFObjC::supportsKeySystem(const String& keySystem)
+bool LegacyCDMPrivateAVFObjC::contentKeySessionIsAvailable()
 {
-    if (!queryDecoderAvailability())
-        return false;
-
-    auto parameters = parseKeySystem(keySystem);
-    if (!parameters)
-        return false;
-
-    if (parameters.value().version == 3 && !CDMSessionAVContentKeySession::isAvailable())
-        return false;
-
-    return true;
+    return CDMSessionAVContentKeySession::isAvailable();
 }
 
-bool LegacyCDMPrivateAVFObjC::supportsKeySystemAndMimeType(const String& keySystem, const String& mimeType)
+bool LegacyCDMPrivateAVFObjC::mediaSupportsMIMEType(const String& keySystem, const String& mimeType)
 {
-    if (!supportsKeySystem(keySystem))
-        return false;
-
-    if (mimeType.isEmpty())
-        return true;
-
 #if ENABLE(MEDIA_SOURCE)
-    // FIXME: Why is this ignoring case since the check in supportsMIMEType is checking case?
-    if (equalLettersIgnoringASCIICase(mimeType, "keyrelease"_s))
-        return true;
-
+    UNUSED_PARAM(keySystem);
     MediaEngineSupportParameters parameters {
         .platformType = PlatformMediaDecodingType::MediaSource,
         .type = ContentType(mimeType)
@@ -120,20 +80,7 @@ bool LegacyCDMPrivateAVFObjC::supportsKeySystemAndMimeType(const String& keySyst
 
 bool LegacyCDMPrivateAVFObjC::supportsMIMEType(const String& mimeType) const
 {
-#if ENABLE(MEDIA_SOURCE)
-    // FIXME: Why is this checking case since the check in supportsKeySystemAndMimeType is ignoring case?
-    if (mimeType == "keyrelease"_s)
-        return true;
-
-    MediaEngineSupportParameters parameters {
-        .platformType = PlatformMediaDecodingType::MediaSource,
-        .type = ContentType(mimeType)
-    };
-
-    return MediaPlayerPrivateMediaSourceAVFObjC::supportsTypeAndCodecs(parameters) != MediaPlayer::SupportsType::IsNotSupported;
-#else
-    return MediaPlayer::supportsKeySystem(m_cdm->keySystem(), mimeType);
-#endif
+    return supportsMIMETypeForKeySystem(m_cdm->keySystem(), mimeType);
 }
 
 RefPtr<LegacyCDMSession> LegacyCDMPrivateAVFObjC::createSession(LegacyCDMSessionClient& client)

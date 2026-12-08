@@ -3636,12 +3636,18 @@ if (APPLE)
         platform/graphics/HEVCUtilities.cpp
         platform/graphics/VP9Utilities.cpp
 
+        platform/graphics/avfoundation/AVTrackPrivateAVFObjCImpl.mm
         platform/graphics/avfoundation/AudioVideoRendererAVFObjC.mm
         platform/graphics/avfoundation/CDMFairPlayStreaming.cpp
         platform/graphics/avfoundation/FormatDescriptionUtilities.cpp
+
+        platform/graphics/avfoundation/objc/AVAssetMIMETypeCache.mm
+        platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaStreamAVFObjC.mm
         platform/graphics/avfoundation/objc/CDMFairPlayStreamingAVFObjC.mm
         platform/graphics/avfoundation/objc/CDMInstanceFairPlayStreamingAVFObjC.mm
+        platform/graphics/avfoundation/objc/CDMSessionAVFoundationObjC.mm
         platform/graphics/avfoundation/objc/MediaPlayerPrivateAVFoundationObjC.mm
+        platform/graphics/avfoundation/objc/VideoLayerManagerObjC.mm
         platform/graphics/avfoundation/ISOFairPlayStreamingPsshBox.cpp
         platform/graphics/avfoundation/InbandTextTrackPrivateAVF.cpp
 
@@ -3659,6 +3665,9 @@ if (APPLE)
         platform/graphics/iso/ISOSchemeTypeBox.cpp
         platform/graphics/iso/ISOTrackEncryptionBox.cpp
         platform/graphics/iso/ISOVTTCue.cpp
+
+        platform/network/cocoa/RangeResponseGenerator.mm
+        platform/network/cocoa/WebCoreNSURLSession.mm
     )
     if (ENABLE_WEBGL)
         # The C++ that calls the WebGL island's Swift, through the headers beside its module maps.
@@ -3955,18 +3964,32 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/SwiftMediaPlayerClientAdapter.swift
         ${WEBCORE_DIR}/platform/graphics/TrackPrivateClientSwiftAdapters.swift
         ${WEBCORE_DIR}/platform/graphics/VP9Utilities.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/AudioSourceProviderAVFObjC.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/AudioVideoRendererAVFObjC.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/CDMFairPlayStreamingParsing.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/AVTrackPrivateAVFObjCImpl.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/MediaSelectionGroupAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/LegacyCDMPrivateAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/AudioTrackPrivateAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/CDMSessionAVFoundationObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/InbandChapterTrackPrivateAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/InbandTextTrackPrivateAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaStreamAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/VideoTrackPrivateAVFObjC.swift
         ${WEBCORE_DIR}/platform/SwiftDelegateBox.swift
         ${WEBCORE_DIR}/platform/graphics/TrackPrivateClientSwiftAdapters.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/AVAssetMIMETypeCache.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/CDMInstanceFairPlayStreamingAVF.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/FormatDescriptionCodecString.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/ISOFairPlayStreamingPssh.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/InbandTextTrackPrivateAVF.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/MediaPlayerAVFoundationCore.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/MediaPlayerPrivateAVFoundation.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/QueuedVideoOutput.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/VideoLayerManagerObjC.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/VideoMediaSampleRenderer.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/WebAVSampleBufferListener.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/WebCoreAVFLoaderDelegate.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/WebCoreAVFResourceLoader.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/CMUtilitiesBuilders.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/CMUtilitiesParsing.swift
@@ -3982,6 +4005,8 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/media-parsers/ByteCursor.swift
         ${WEBCORE_DIR}/platform/media-parsers/MutableSpanCopy.swift
         ${WEBCORE_DIR}/platform/media-parsers/WTFCompatParsing.swift
+        ${WEBCORE_DIR}/platform/network/cocoa/RangeResponseGenerator.swift
+        ${WEBCORE_DIR}/platform/network/cocoa/WebCoreNSURLSession.swift
 
         ${WEBCORE_DIR}/Modules/ShapeDetection/Implementation/Cocoa/ShapeDetectionFacade.swift
         ${WEBCORE_DIR}/Modules/ShapeDetection/Implementation/Cocoa/ShapeDetectionVision.swift

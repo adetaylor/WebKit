@@ -63,38 +63,6 @@ AudioTrackPrivateAVFObjC::AudioTrackPrivateAVFObjC(Ref<AVTrackPrivateAVFObjCImpl
 
 AudioTrackPrivateAVFObjC::~AudioTrackPrivateAVFObjC() = default;
 
-void AudioTrackPrivateAVFObjC::resetPropertiesFromTrack()
-{
-    auto properties = m_impl->properties();
-
-    // Don't call this->setEnabled() because it also sets the enabled state of the
-    // AVPlayerItemTrack
-    AudioTrackPrivateAVF::setEnabled(properties.enabled);
-
-    setTrackIndex(properties.index);
-    setKind(properties.audioKind);
-    setId(properties.id);
-    setLabel(properties.label);
-    setLanguage(properties.language);
-
-    // Occasionally, when tearing down an AVAssetTrack in a HLS stream, the track
-    // will go from having a formatDescription (and therefore having valid values
-    // for properties that are derived from the format description, like codec() or
-    // sampleRate()) to not having a format description. AVAssetTrack is ostensibly an
-    // invariant, and properties like formatDescription should never move from
-    // non-null to null. When this happens, ignore the configuration change.
-    auto newConfiguration = properties.audioTrackConfiguration();
-    if (!configuration().codec.isEmpty() && newConfiguration.codec.isEmpty())
-        return;
-
-    setConfiguration(WTF::move(newConfiguration));
-}
-
-void AudioTrackPrivateAVFObjC::audioTrackConfigurationChanged()
-{
-    setConfiguration(m_impl->properties().audioTrackConfiguration());
-}
-
 AVPlayerItemTrack* AudioTrackPrivateAVFObjC::playerItemTrack()
 {
     return m_impl->playerItemTrack();
@@ -108,12 +76,6 @@ AVAssetTrack* AudioTrackPrivateAVFObjC::assetTrack()
 MediaSelectionOptionAVFObjC* AudioTrackPrivateAVFObjC::mediaSelectionOption()
 {
     return m_impl->mediaSelectionOption();
-}
-
-void AudioTrackPrivateAVFObjC::setEnabled(bool enabled)
-{
-    AudioTrackPrivateAVF::setEnabled(enabled);
-    m_impl->setEnabled(enabled);
 }
 
 }

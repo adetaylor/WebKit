@@ -30,13 +30,15 @@
 // WebCore soft-links AVFoundation and CoreMedia: their symbols come from the generated accessors. No AVFoundation class
 // is used where its class object would be needed.
 //
-// Threads: the track private's. An AVPlayerItemTrack's asset track is reached through a re-declared selector, as the C++
-// did: the SDK isolates it to the main actor, but the AVPlayer player runs on WebCore's main thread, which is the web
+// Threads: the track private's. An AVPlayerItemTrack's asset track is reached through a re-declared selector: the SDK isolates it to the main actor, but the AVPlayer player runs on WebCore's main thread, which is the web
 // thread in WebKitLegacy on iOS.
 
 internal import AVFoundation
 internal import CoreMedia
 import WebCore_Private.Core.AVTrackPrivateAVFObjCImpl
+import WebCore_Private.Core.FormatDescriptionUtilities
+import WebCore_Private.Core.PlatformAudioTrackConfiguration
+import WebCore_Private.Core.PlatformVideoTrackConfiguration
 
 private func wtfString(_ string: Swift.String) -> WTF.String {
     let units = ContiguousArray(string.utf16)
@@ -70,7 +72,7 @@ private func isLoaded(_ track: AVAssetTrack, _ key: Swift.String) -> Bool {
 #if hasAttribute(diagnose)
 @diagnose(DeprecatedDeclaration, as: ignored, reason: "the C++ track privates read these synchronously, once loaded")
 #endif
-private func hasCharacteristic(_ track: AVAssetTrack, _ characteristic: AVMediaCharacteristic) -> Bool {
+func hasCharacteristic(_ track: AVAssetTrack, _ characteristic: AVMediaCharacteristic) -> Bool {
     track.hasMediaCharacteristic(characteristic)
 }
 
@@ -158,11 +160,87 @@ private func videoKind(_ hasMediaCharacteristic: (AVMediaCharacteristic) -> Bool
     return .None
 }
 
+@_expose(Cxx)
+func assetTrackConfigurationKeyNames() -> NSArray {
+    ["formatDescriptions", "estimatedDataRate", "nominalFrameRate"] as NSArray
+}
+
+private func textKind(
+    _ mediaType: AVMediaType,
+    _ hasMediaCharacteristic: (AVMediaCharacteristic) -> Bool
+) -> WebCore.InbandTextTrackPrivate.Kind {
+    if mediaType == AVFoundationSoftLink.AVMediaTypeClosedCaption {
+        return .Captions
+    }
+    if mediaType == AVFoundationSoftLink.AVMediaTypeSubtitle {
+        if hasMediaCharacteristic(AVFoundationSoftLink.AVMediaCharacteristicContainsOnlyForcedSubtitles) {
+            return .Forced
+        }
+        // An "SDH" track is a subtitle track created for the deaf or hard-of-hearing. "captions" in WebVTT are
+        // "labeled as appropriate for the hard-of-hearing", so tag SDH subtitles as "captions".
+        if hasMediaCharacteristic(AVFoundationSoftLink.AVMediaCharacteristicTranscribesSpokenDialogForAccessibility) {
+            return .Captions
+        }
+        if hasMediaCharacteristic(AVFoundationSoftLink.AVMediaCharacteristicDescribesMusicAndSoundForAccessibility) {
+            return .Captions
+        }
+        return .Subtitles
+    }
+    return .Captions
+}
+
+func textKind(of track: AVAssetTrack) -> WebCore.InbandTextTrackPrivate.Kind {
+    textKind(track.mediaType) { hasCharacteristic(track, $0) }
+}
+
+func textKind(of option: AVMediaSelectionOption) -> WebCore.InbandTextTrackPrivate.Kind {
+    textKind(option.mediaType) { option.hasMediaCharacteristic($0) }
+}
+
+private func localeLanguageCode(_ option: AVMediaSelectionOption) -> NSString? {
+    guard let locale = option.locale else {
+        return nil
+    }
+    return (locale as NSLocale).object(forKey: NSLocale.Key.languageCode) as? NSString
+}
+
+// WTF::emptyString(): the empty string, which is not null.
+func emptyWTFString() -> WTF.String {
+    WTF.String("" as CFString)
+}
+
+private func language(_ tag: NSString?, _ fallback: () -> NSString?) -> WTF.String {
+    // If the language code is stored as a QuickTime 5-bit packed code there aren't enough bits for a full
+    // RFC 4646 language tag so extendedLanguageTag returns NULL. In this case languageCode will return the
+    // ISO 639-2/T language code so check it.
+    // Some legacy tracks have "und" as a language, treat that the same as no language at all.
+    guard let language = tag ?? fallback(), !(language.length == 3 && language.isEqual(to: "und")) else {
+        return emptyWTFString()
+    }
+    return WTF.String(language as CFString)
+}
+
+func language(of track: AVAssetTrack) -> WTF.String {
+    language(AVFoundationMember.extendedLanguageTag(of: track)?.extendedLanguageTag) {
+        AVFoundationMember.languageCode(of: track)?.languageCode
+    }
+}
+
+func language(of option: AVMediaSelectionOption) -> WTF.String {
+    language(AVFoundationMember.extendedLanguageTag(of: option)?.extendedLanguageTag) { localeLanguageCode(option) }
+}
+
+// CoreMedia returns null, or a pointer to the format description's own stream description, which is read and copied
+// here while the caller's reference keeps the format description alive.
+private func streamBasicDescription(of formatDescription: CMFormatDescription) -> AudioStreamBasicDescription? {
+    unsafe CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)?[0]
+}
+
 private func index(of track: AVAssetTrack) -> Int32 {
     guard let asset = track.asset, let tracks = AVFoundationMember.tracks(of: asset)?.tracks else {
         return 0
     }
-    // NSArray's NSNotFound, converted to an int as the C++ did.
+    // NSArray's NSNotFound, converted to an int.
     return Int32(truncatingIfNeeded: tracks.index(of: track))
 }
 
@@ -173,29 +251,51 @@ private func identifier(of option: AVMediaSelectionOption) -> UInt64 {
     return identifier.uint64Value
 }
 
-// The title in commonMetadata, in one of the user's preferred languages if possible: empty if there is no title, and nil
-// if it has no string value.
-private func metadataTitle(_ commonMetadata: NSArray?) -> Swift.String? {
+// The title items of the common metadata, and those of them in the user's preferred languages: nil if there is no title
+// or a soft-linked accessor is missing. Each of the two soft-linked AVMetadataItem class methods it calls is an unsafe
+// protocol method.
+private func loadTitleItems(_ commonMetadata: NSArray) -> (titles: NSArray, inPreferredLanguages: NSArray)? {
     guard let withKey = AVFoundationMember.metadataItemsWithKey(of: AVFoundationClass.AVMetadataItem),
         let forPreferredLanguages = AVFoundationMember.metadataItemsForPreferredLanguages(of: AVFoundationClass.AVMetadataItem)
     else {
-        return ""
+        return nil
     }
     // Both arrays come from AVFoundation, which the re-declaration's NSArray parameter erases: commonMetadata, and the
     // titles filtered from it.
     let titles = unsafe withKey.metadataItemsWithKey(
-        from: commonMetadata ?? NSArray(),
+        from: commonMetadata,
         withKey: AVFoundationSoftLink.AVMetadataCommonKeyTitle.rawValue as NSString,
         keySpace: AVFoundationSoftLink.AVMetadataKeySpaceCommon.rawValue as NSString
     )
     guard titles.count > 0 else {
-        return ""
+        return nil
     }
     let titlesForPreferredLanguages = unsafe forPreferredLanguages.metadataItemsForPreferredLanguages(
         from: titles,
         filteredAndSortedAccordingToPreferredLanguages: NSLocale.preferredLanguages as NSArray
     )
-    let first = titlesForPreferredLanguages.count > 0 ? titlesForPreferredLanguages.object(at: 0) : titles.object(at: 0)
+    return (titles, titlesForPreferredLanguages)
+}
+
+// The title items of the track's common metadata, as loadTitleItems gives them: nil also if the track has no common
+// metadata accessor.
+func titleItems(of track: AVAssetTrack) -> (titles: NSArray, inPreferredLanguages: NSArray)? {
+    AVFoundationMember.commonMetadata(of: track).flatMap { loadTitleItems($0.commonMetadata) }
+}
+
+// The title items of the option's common metadata, as loadTitleItems gives them: nil also if the option has no common
+// metadata accessor.
+func titleItems(of option: AVMediaSelectionOption) -> (titles: NSArray, inPreferredLanguages: NSArray)? {
+    AVFoundationMember.commonMetadata(of: option).flatMap { loadTitleItems($0.commonMetadata) }
+}
+
+// The title in commonMetadata, in one of the user's preferred languages if possible: empty if there is no title, and nil
+// if it has no string value.
+private func metadataTitle(_ commonMetadata: NSArray?) -> Swift.String? {
+    guard let (titles, inPreferredLanguages) = loadTitleItems(commonMetadata ?? NSArray()) else {
+        return ""
+    }
+    let first = inPreferredLanguages.count > 0 ? inPreferredLanguages.object(at: 0) : titles.object(at: 0)
     guard let item = AVFoundationClass.cast(first as AnyObject, to: AVFoundationClass.AVMetadataItem) else {
         return nil
     }
@@ -286,6 +386,19 @@ extension WebCore.AVTrackPrivateAVFObjCImpl {
             }
         }
         properties.audioKind = audioKind(assetTrack, option)
+        if let assetTrack {
+            properties.textKind = textKind(of: assetTrack)
+        } else if selectionOption != nil {
+            properties.textKind = option.map { textKind(of: $0) } ?? .Captions
+        }
+        var textLanguage = emptyWTFString()
+        if let assetTrack {
+            textLanguage = language(of: assetTrack)
+        }
+        if textLanguage.isEmpty(), let option {
+            textLanguage = language(of: option)
+        }
+        properties.language = textLanguage
         properties.label = readLabel()
         readFormat(&properties)
         return properties
@@ -299,5 +412,49 @@ extension WebCore.AVTrackPrivateAVFObjCImpl {
             return
         }
         m_mediaSelectionOption.get()?.setSelected(enabled)
+    }
+
+    /// The video track configuration of the format description and the track's size, frame rate and bit rate.
+    @cxx
+    @implementation
+    public static func videoTrackConfiguration(
+        _ formatDescription: CMFormatDescription?,
+        _ width: UInt32,
+        _ height: UInt32,
+        _ framerate: Double,
+        _ bitrate: UInt64
+    ) -> WebCore.PlatformVideoTrackConfiguration {
+        var configuration = WebCore.PlatformVideoTrackConfiguration()
+        configuration.codec = WebCore.codecFromFormatDescription(formatDescription)
+        configuration.width = width
+        configuration.height = height
+        configuration.colorSpace =
+            Optional(fromCxx: WebCore.colorSpaceFromFormatDescription(formatDescription)) ?? WebCore.PlatformVideoColorSpace()
+        configuration.framerate = framerate
+        configuration.bitrate = bitrate
+        configuration.immersiveVideoMetadata = WebCore.immersiveVideoMetadataFromFormatDescription(formatDescription)
+        configuration.isProtected = WebCore.formatDescriptionIsProtected(formatDescription)
+        return configuration
+    }
+
+    /// The audio track configuration of the format description and the track's bit rate.
+    @cxx
+    @implementation
+    public static func audioTrackConfiguration(
+        _ formatDescription: CMFormatDescription?,
+        _ bitrate: UInt64
+    ) -> WebCore.PlatformAudioTrackConfiguration {
+        var configuration = WebCore.PlatformAudioTrackConfiguration()
+        configuration.codec = WebCore.codecFromFormatDescription(formatDescription)
+        if let formatDescription, let description = streamBasicDescription(of: formatDescription) {
+            let sampleRate = description.mSampleRate
+            if sampleRate.isFinite, sampleRate >= 0, sampleRate <= Double(UInt32.max) {
+                configuration.sampleRate = UInt32(sampleRate)
+            }
+            configuration.numberOfChannels = description.mChannelsPerFrame
+        }
+        configuration.bitrate = bitrate
+        configuration.isProtected = WebCore.formatDescriptionIsProtected(formatDescription)
+        return configuration
     }
 }

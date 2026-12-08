@@ -33,6 +33,7 @@
 #import "Logging.h"
 #import "MediaPlayer.h"
 #import "MediaPlayerPrivateAVFoundationObjC.h"
+#import "WebCore-Swift.h"
 #import "WebCoreNSErrorExtras.h"
 #import <AVFoundation/AVAsset.h>
 #import <AVFoundation/AVAssetResourceLoader.h>
@@ -43,6 +44,7 @@
 #import <wtf/TZoneMallocInlines.h>
 #import <wtf/UUID.h>
 #import <wtf/cocoa/SpanCocoa.h>
+#import <wtf/cocoa/TypeCastsCocoa.h>
 
 namespace WebCore {
 
@@ -90,18 +92,16 @@ RefPtr<Uint8Array> CDMSessionAVFoundationObjC::generateKeyRequest(const String& 
         return nullptr;
     }
 
-    RetainPtr certificateData = WTF::toNSData(certificate->span());
     RetainPtr assetString = keyID.createNSString();
     RetainPtr<NSData> assetID = [assetString dataUsingEncoding:NSUTF8StringEncoding];
-    NSError* nsError = nullptr;
-ALLOW_DEPRECATED_DECLARATIONS_BEGIN
-    RetainPtr<NSData> keyRequest = [m_request streamingContentKeyRequestDataForApp:certificateData.get() contentIdentifier:assetID.get() options:nil error:&nsError];
-ALLOW_DEPRECATED_DECLARATIONS_END
-
+    // FIXME: Move generateKeyRequest to Swift when Swift can take a Uint8Array and return a RefPtr of one, and pass the certificate's span to toNSData without an unsafe read of its bytes (no radar: not yet filed).
+    RetainPtr<NSObject> outcome = adoptNS(keyRequestDataOrError(m_request.get(), WTF::toNSData(certificate->span()).get(), assetID.get()));
+    RetainPtr keyRequest = dynamic_objc_cast<NSData>(outcome.get());
     if (!keyRequest) {
-        ERROR_LOG(LOGIDENTIFIER, "failed to generate key request with error: ", nsError);
+        RetainPtr nsError = dynamic_objc_cast<NSError>(outcome.get());
+        ERROR_LOG(LOGIDENTIFIER, "failed to generate key request with error: ", nsError.get());
         errorCode = LegacyCDM::DomainError;
-        systemCode = mediaKeyErrorSystemCode(nsError);
+        systemCode = mediaKeyErrorSystemCode(nsError.get());
         return nullptr;
     }
 
@@ -120,9 +120,11 @@ void CDMSessionAVFoundationObjC::releaseKeys()
 
 bool CDMSessionAVFoundationObjC::update(Uint8Array* key, RefPtr<Uint8Array>& nextMessage, unsigned short& errorCode, uint32_t& systemCode)
 {
-    RetainPtr keyData = WTF::toNSData(key->span());
-    [retainPtr([m_request dataRequest]) respondWithData:keyData.get()];
-    [m_request finishLoading];
+    // FIXME: Move update to Swift when Swift can take a Uint8Array and set a RefPtr of one, and pass the key's span to toNSData without an unsafe read of its bytes (no radar: not yet filed).
+    if (!provideKeyToRequest(m_request.get(), key ? WTF::toNSData(key->span()).get() : nil)) {
+        errorCode = LegacyCDM::UnknownError;
+        return false;
+    }
     errorCode = MediaPlayer::NoError;
     systemCode = 0;
     nextMessage = nullptr;

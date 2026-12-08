@@ -37,6 +37,7 @@
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
 #include <JavaScriptCore/ArrayBuffer.h>
 #include <JavaScriptCore/Uint8Array.h>
+#include <JavaScriptCore/WeakInlines.h>
 #include <WebCore/LegacyCDM.h>
 #include <WebCore/LegacyCDMSession.h>
 #endif

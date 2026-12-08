@@ -68,7 +68,8 @@ public:
     bool hasBeenReported() const { return m_hasBeenReported; }
     void setHasBeenReported(bool reported) { m_hasBeenReported = reported; }
 
-    virtual void processCue(CFArrayRef attributedStrings, CFArrayRef nativeSamples, const MediaTime&);
+    // FIXME: Take a const MediaTime& again when @implementation can borrow a C++ value type (no radar: not yet filed).
+    virtual void processCue(CFArrayRef attributedStrings, CFArrayRef nativeSamples, MediaTime);
     virtual void resetCueValues();
 
     void beginSeeking();
@@ -97,9 +98,6 @@ protected:
     void setLabel(const String& label) { m_label = label; }
     void setLanguage(const String& language) { m_language = language; }
 
-    Ref<InbandGenericCue> processCueAttributes(CFAttributedStringRef);
-    void processAttributedStrings(CFArrayRef, const MediaTime&);
-    void processVTTSamples(CFArrayRef, const MediaTime&);
     void removeCompletedCues();
 
     Vector<uint8_t> m_sampleInputBuffer;
@@ -111,6 +109,22 @@ private:
 
     bool processVTTFileHeader(CMFormatDescriptionRef);
     bool readVTTSampleBuffer(CMSampleBufferRef);
+
+    // FIXME: Remove this when Swift sees the protected hasClients as protected, not private (no radar: not yet filed).
+    bool hasClientsFromSwift() const { return hasClients(); }
+    // FIXME: Log from Swift when Swift can reach the track's logger (no radar: not yet filed).
+    void logVTTSampleCount(CFIndex, const MediaTime&) const;
+    // FIXME: This goes when Swift can call the track's logger from here, so the log need not stay under removeCompletedCues (no radar: not yet filed).
+    void logRemovedCue(const InbandGenericCue&) const;
+    // FIXME: These go when Swift can call the track's logger from here, so the logs need not stay under processAttributedStrings (no radar: not yet filed).
+    enum class CueLog : uint8_t { Extension, Updating, Ignored, Adding };
+    void logCue(CueLog, const InbandGenericCue&) const;
+    void logAddedCues(CFIndex, const MediaTime&) const;
+    void logNegativeLengthCues() const;
+
+    // FIXME: These go when Swift can form the Function that notifyMainThreadClient takes (no radar: not yet filed).
+    void notifyWebVTTFileHeader(CFDataRef);
+    void notifyCue(InbandGenericCue&);
 
     MediaTime m_currentCueStartTime;
     MediaTime m_currentCueEndTime;

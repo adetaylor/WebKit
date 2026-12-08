@@ -69,12 +69,13 @@ struct AVTrackSwiftProperties {
     // The asset track's first format description once loaded, as the address of a +1 reference that
     // AVTrackPrivateAVFObjCImpl::properties() adopts.
     uintptr_t retainedFormatDescription { 0 };
+
+    InbandTextTrackPrivate::Kind textKind { InbandTextTrackPrivate::Kind::None };
+    String language;
 };
 
 // A track's properties, for the track privates to cache.
 struct AVTrackProperties : AVTrackSwiftProperties {
-    InbandTextTrackPrivate::Kind textKind { InbandTextTrackPrivate::Kind::None };
-    String language;
     RetainPtr<CMFormatDescriptionRef> formatDescription;
 
     PlatformVideoTrackConfiguration videoTrackConfiguration() const;
@@ -97,11 +98,8 @@ public:
     AVTrackProperties properties() const;
     void setEnabled(bool);
 
-    static InbandTextTrackPrivate::Kind textKindForAVAssetTrack(const AVAssetTrack *);
-    static InbandTextTrackPrivate::Kind textKindForAVMediaSelectionOption(const AVMediaSelectionOption *);
-
-    static String languageForAVAssetTrack(const AVAssetTrack *);
-    static String languageForAVMediaSelectionOption(const AVMediaSelectionOption *);
+    static PlatformVideoTrackConfiguration videoTrackConfiguration(CMFormatDescriptionRef, uint32_t width, uint32_t height, double framerate, uint64_t bitrate);
+    static PlatformAudioTrackConfiguration audioTrackConfiguration(CMFormatDescriptionRef, uint64_t bitrate);
 
     using VideoTrackConfigurationObserver = Observer<void()>;
     NODELETE void setVideoTrackConfigurationObserver(VideoTrackConfigurationObserver&);

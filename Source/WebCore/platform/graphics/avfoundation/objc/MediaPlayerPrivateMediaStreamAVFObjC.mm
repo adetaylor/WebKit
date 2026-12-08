@@ -42,9 +42,12 @@
 #import "VideoFrameMetadata.h"
 #import "VideoLayerManagerObjC.h"
 #import "VideoTrackPrivateMediaStream.h"
+// FIXME: Move to Swift's own import when MediaPlayerPrivateMediaStreamAVFObjC is ported to Swift.
+#import "WebCore-Swift.h"
 #import <objc_runtime.h>
 #import <pal/avfoundation/MediaTimeAVFoundation.h>
 #import <pal/spi/cocoa/AVFoundationSPI.h>
+#import <wtf/BlockPtr.h>
 #import <wtf/HexNumber.h>
 #import <wtf/Lock.h>
 #import <wtf/MachSendRightAnnotated.h>
@@ -57,77 +60,6 @@
 #import "CoreVideoSoftLink.h"
 #import <pal/cf/CoreMediaSoftLink.h>
 #import <pal/cocoa/AVFoundationSoftLink.h>
-
-@interface WebRootSampleBufferBoundsChangeListener : NSObject {
-    Function<void()> _callback;
-    RetainPtr<CALayer> _rootLayer;
-}
-
-- (id)initWithCallback:(Function<void()>&&) callback;
-- (void)invalidate;
-- (void)begin:(CALayer*) layer;
-- (void)stop;
-@end
-
-@implementation WebRootSampleBufferBoundsChangeListener
-
-- (id)initWithCallback:(Function<void()>&&) callback
-{
-    if (!(self = [super init]))
-        return nil;
-
-    _callback = WTF::move(callback);
-
-    return self;
-}
-
-- (void)dealloc
-{
-    [self invalidate];
-    [super dealloc];
-}
-
-- (void)invalidate
-{
-    [self stop];
-    _callback = nullptr;
-}
-
-- (void)begin:(CALayer*) layer
-{
-    ASSERT(_callback);
-    _rootLayer = layer;
-    [_rootLayer addObserver:self forKeyPath:@"bounds" options:NSKeyValueObservingOptionNew context:nil];
-}
-
-- (void)stop
-{
-    if (!_rootLayer)
-        return;
-
-    [_rootLayer removeObserver:self forKeyPath:@"bounds"];
-    _rootLayer = nullptr;
-}
-
-- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context
-{
-    UNUSED_PARAM(context);
-    UNUSED_PARAM(keyPath);
-
-    if ([[change valueForKey:NSKeyValueChangeNotificationIsPriorKey] boolValue])
-        return;
-
-    if ((CALayer *)object == _rootLayer.get()) {
-        if ([keyPath isEqualToString:@"bounds"]) {
-            ensureOnMainThread([retainedSelf = retainPtr(self)] {
-                if (retainedSelf->_callback)
-                    retainedSelf->_callback();
-            });
-        }
-    }
-
-}
-@end
 
 namespace WebCore {
 
@@ -150,10 +82,12 @@ MediaPlayerPrivateMediaStreamAVFObjC::MediaPlayerPrivateMediaStreamAVFObjC(Media
 {
     INFO_LOG(LOGIDENTIFIER);
     // MediaPlayerPrivateMediaStreamAVFObjC::processNewVideoFrame expects a weak pointer to be created in the constructor.
-    lazyInitialize(m_boundsChangeListener, adoptNS([[WebRootSampleBufferBoundsChangeListener alloc] initWithCallback:[weakThis = WeakPtr { *this }] {
+    // FIXME: Take a WTF::Function again when the Swift listener can take one instead of the Objective-C block (makeBlockPtr) this is (no radar: not yet filed).
+    auto boundsDidChange = makeBlockPtr([weakThis = WeakPtr { *this }] {
         if (RefPtr protectedThis = weakThis)
             protectedThis->rootLayerBoundsDidChange();
-    }]));
+    });
+    lazyInitialize(m_boundsChangeListener, adoptNS([[WebRootSampleBufferBoundsChangeListener alloc] initWithCallback:boundsDidChange.get()]));
 }
 
 MediaPlayerPrivateMediaStreamAVFObjC::~MediaPlayerPrivateMediaStreamAVFObjC()
@@ -219,26 +153,10 @@ void MediaPlayerPrivateMediaStreamAVFObjC::registerMediaEngine(MediaEngineRegist
     registrar(makeUnique<MediaPlayerFactoryMediaStreamAVFObjC>());
 }
 
-bool MediaPlayerPrivateMediaStreamAVFObjC::isAvailable()
-{
-    return PAL::isAVFoundationFrameworkAvailable() && PAL::isCoreMediaFrameworkAvailable() && PAL::getAVSampleBufferDisplayLayerClassSingleton();
-}
-
 HashSet<String> MediaPlayerPrivateMediaStreamAVFObjC::supportedTypes()
 {
     // FIXME: Is it really correct to list no supported types?
     return { };
-}
-
-MediaPlayer::SupportsType MediaPlayerPrivateMediaStreamAVFObjC::supportsType(MediaEngineSupportParameters parameters)
-{
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-    // This engine does not support wireless playback.
-    if (parameters.playbackTargetType != MediaPlaybackTargetType::None)
-        return MediaPlayer::SupportsType::IsNotSupported;
-#endif
-
-    return (parameters.platformType == PlatformMediaDecodingType::MediaStream && !parameters.requiresRemotePlayback) ? MediaPlayer::SupportsType::IsSupported : MediaPlayer::SupportsType::IsNotSupported;
 }
 
 #pragma mark -
@@ -356,26 +274,6 @@ AudioSourceProvider* MediaPlayerPrivateMediaStreamAVFObjC::audioSourceProvider()
     return nullptr;
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::sampleBufferDisplayLayerStatusDidFail()
-{
-    destroyLayers();
-    updateLayersAsNeeded();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::updateVideoFrameCounters(uint64_t totalFrameCount, uint64_t droppedFrameCount)
-{
-    m_totalFrameCount = totalFrameCount;
-    m_droppedFrameCount = droppedFrameCount;
-}
-
-std::optional<VideoPlaybackQualityMetrics> MediaPlayerPrivateMediaStreamAVFObjC::videoPlaybackQualityMetrics()
-{
-    return VideoPlaybackQualityMetrics {
-        .totalVideoFrames = static_cast<uint32_t>(m_totalFrameCount),
-        .droppedVideoFrames = static_cast<uint32_t>(m_droppedFrameCount)
-    };
-}
-
 #if PLATFORM(IOS_FAMILY)
 bool MediaPlayerPrivateMediaStreamAVFObjC::canShowWhileLocked() const
 {
@@ -393,12 +291,6 @@ void MediaPlayerPrivateMediaStreamAVFObjC::applicationDidBecomeActive()
             enqueueVideoFrame(Ref { *m_imagePainter.videoFrame });
         updateDisplayMode();
     }
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::flushRenderers()
-{
-    if (RefPtr sampleBufferDisplayLayer = m_sampleBufferDisplayLayer)
-        sampleBufferDisplayLayer->flush();
 }
 
 void MediaPlayerPrivateMediaStreamAVFObjC::ensureLayers()
@@ -544,23 +436,6 @@ MediaStreamTrackPrivate* MediaPlayerPrivateMediaStreamAVFObjC::activeVideoTrack(
     return (m_mediaStreamPrivate && player && player->isVideoPlayer()) ? m_mediaStreamPrivate->activeVideoTrack() : nullptr;
 }
 
-bool MediaPlayerPrivateMediaStreamAVFObjC::didPassCORSAccessCheck() const
-{
-    return true;
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::cancelLoad()
-{
-    INFO_LOG(LOGIDENTIFIER);
-    if (playing())
-        pause();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::prepareToPlay()
-{
-    INFO_LOG(LOGIDENTIFIER);
-}
-
 PlatformLayer* MediaPlayerPrivateMediaStreamAVFObjC::platformLayer()
 {
     RefPtr sampleBufferDisplayLayer = m_sampleBufferDisplayLayer;
@@ -668,116 +543,12 @@ void MediaPlayerPrivateMediaStreamAVFObjC::pause()
     });
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::setVolume(float volume)
-{
-    if (m_volume == volume)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, volume);
-    m_volume = volume;
-    for (const auto& track : m_audioTrackMap.values())
-        track->setVolume(m_volume);
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setMuted(bool muted)
-{
-    if (muted == m_muted)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, muted);
-    m_muted = muted;
-    for (const auto& track : m_audioTrackMap.values())
-        track->setMuted(m_muted);
-}
-
-bool MediaPlayerPrivateMediaStreamAVFObjC::hasVideo() const
-{
-    return !m_videoTrackMap.isEmpty();
-}
-
-bool MediaPlayerPrivateMediaStreamAVFObjC::hasAudio() const
-{
-    return !m_audioTrackMap.isEmpty();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setPageIsVisible(bool isVisible)
-{
-    if (m_isPageVisible == isVisible)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, isVisible);
-    m_isPageVisible = isVisible;
-    flushRenderers();
-    reenqueueCurrentVideoFrameIfNeeded();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setVisibleForCanvas(bool)
-{
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setViewportVisibility(ViewportVisibility visibility)
-{
-    if (visibility == ViewportVisibility::NotVisible || visibility == ViewportVisibility::IntersectingViewport)
-        m_isVisibleInViewPort = false;
-    else
-        m_isVisibleInViewPort = true;
-}
-
-MediaTime MediaPlayerPrivateMediaStreamAVFObjC::duration() const
-{
-    return MediaTime::positiveInfiniteTime();
-}
-
 MediaTime MediaPlayerPrivateMediaStreamAVFObjC::currentTime() const
 {
     if (paused())
         return m_pausedTime;
 
     return MediaTime::createWithDouble(MonotonicTime::now().secondsSinceEpoch().value()) - m_startTime;
-}
-
-MediaPlayer::NetworkState MediaPlayerPrivateMediaStreamAVFObjC::networkState() const
-{
-    return m_networkState;
-}
-
-MediaPlayer::ReadyState MediaPlayerPrivateMediaStreamAVFObjC::readyState() const
-{
-    return m_readyState;
-}
-
-MediaPlayer::ReadyState MediaPlayerPrivateMediaStreamAVFObjC::currentReadyState()
-{
-    RefPtr mediaStreamPrivate = m_mediaStreamPrivate;
-    if (!mediaStreamPrivate || !mediaStreamPrivate->active() || !mediaStreamPrivate->hasTracks())
-        return MediaPlayer::ReadyState::HaveNothing;
-
-    bool waitingForImage = activeVideoTrack() && !m_imagePainter.videoFrame;
-    if (waitingForImage && (!m_haveSeenMetadata || m_waitingForFirstImage))
-        return MediaPlayer::ReadyState::HaveNothing;
-
-    bool allTracksAreLive = !waitingForImage;
-    if (allTracksAreLive) {
-        mediaStreamPrivate->forEachTrack([&](auto& track) {
-            if (!track.enabled() || track.readyState() != MediaStreamTrackPrivate::ReadyState::Live)
-                allTracksAreLive = false;
-        });
-    }
-
-    if (m_waitingForFirstImage || (!allTracksAreLive && !m_haveSeenMetadata))
-        return MediaPlayer::ReadyState::HaveMetadata;
-
-    return MediaPlayer::ReadyState::HaveEnoughData;
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::updateReadyState()
-{
-    MediaPlayer::ReadyState newReadyState = currentReadyState();
-
-    if (newReadyState != m_readyState) {
-        ALWAYS_LOG(LOGIDENTIFIER, "updated to ", (int)newReadyState);
-        setReadyState(newReadyState);
-    }
 }
 
 void MediaPlayerPrivateMediaStreamAVFObjC::activeStatusChanged()
@@ -804,12 +575,6 @@ void MediaPlayerPrivateMediaStreamAVFObjC::activeStatusChanged()
     });
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::updateRenderingMode()
-{
-    if (updateDisplayMode())
-        scheduleRenderingModeChanged();
-}
-
 void MediaPlayerPrivateMediaStreamAVFObjC::scheduleRenderingModeChanged()
 {
     scheduleDeferredTask([weakThis = WeakPtr { *this }] {
@@ -821,26 +586,6 @@ void MediaPlayerPrivateMediaStreamAVFObjC::scheduleRenderingModeChanged()
             player->renderingModeChanged();
         protectedThis->reenqueueCurrentVideoFrameIfNeeded();
     });
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::characteristicsChanged()
-{
-    SizeChanged sizeChanged = SizeChanged::No;
-
-    IntSize intrinsicSize = protect(m_mediaStreamPrivate)->intrinsicSize();
-    if (intrinsicSize.isEmpty() || m_intrinsicSize.isEmpty()) {
-        if (intrinsicSize.height() != m_intrinsicSize.height() || intrinsicSize.width() != m_intrinsicSize.width()) {
-            m_intrinsicSize = intrinsicSize;
-            sizeChanged = SizeChanged::Yes;
-            if (m_playbackState == PlaybackState::None)
-                m_playbackState = PlaybackState::Paused;
-        }
-    }
-
-    updateTracks();
-    updateDisplayMode();
-
-    scheduleTaskForCharacteristicsChanged(sizeChanged);
 }
 
 void MediaPlayerPrivateMediaStreamAVFObjC::scheduleTaskForCharacteristicsChanged(SizeChanged sizeChanged)
@@ -863,16 +608,6 @@ void MediaPlayerPrivateMediaStreamAVFObjC::scheduleTaskForCharacteristicsChanged
         if (!protectedThis->m_sampleBufferDisplayLayer && !protectedThis->m_intrinsicSize.isEmpty())
             protectedThis->updateLayersAsNeeded();
     });
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::didAddTrack(MediaStreamTrackPrivate&)
-{
-    updateTracks();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::didRemoveTrack(MediaStreamTrackPrivate&)
-{
-    updateTracks();
 }
 
 void MediaPlayerPrivateMediaStreamAVFObjC::readyStateChanged(MediaStreamTrackPrivate&)
@@ -1111,40 +846,13 @@ void MediaPlayerPrivateMediaStreamAVFObjC::updateCurrentFrameImage()
         m_imagePainter.cgImage = m_imagePainter.pixelBufferConformer->createImageFromPixelBuffer(pixelBuffer);
 }
 
-static inline CGAffineTransform videoTransformationMatrix(VideoFrame& videoFrame)
-{
-    auto size = videoFrame.presentationSize();
-    size_t width = static_cast<size_t>(size.width());
-    size_t height = static_cast<size_t>(size.height());
-    if (!width || !height)
-        return CGAffineTransformIdentity;
-
-    return videoFrame.affineTransform();
-}
-
 void MediaPlayerPrivateMediaStreamAVFObjC::paintCurrentFrameInContext(GraphicsContext& context, const FloatRect& destRect)
 {
     if (m_displayMode == None || !metaDataAvailable() || context.paintingDisabled())
         return;
 
-    if (m_displayMode != PaintItBlack && m_imagePainter.videoFrame)
-        updateCurrentFrameImage();
-
-    GraphicsContextStateSaver stateSaver(context);
-    if (m_displayMode == PaintItBlack) {
-        context.fillRect(IntRect(IntPoint(), IntSize(destRect.width(), destRect.height())), Color::black);
-        return;
-    }
-
-    if (!m_imagePainter.cgImage || !m_imagePainter.videoFrame)
-        return;
-
-    auto& image = m_imagePainter.cgImage;
-    FloatRect imageRect { FloatPoint::zero(), image->size() };
-    AffineTransform videoTransform = videoTransformationMatrix(Ref { *m_imagePainter.videoFrame });
-    FloatRect transformedDestRect = valueOrDefault(videoTransform.inverse()).mapRect(destRect);
-    context.concatCTM(videoTransform);
-    context.drawNativeImage(*image, transformedDestRect, imageRect);
+    // FIXME: Goes when Swift can name GraphicsContext (no radar: not yet filed).
+    paintCurrentFrameInContextFromSwift(GraphicsContextView { context }, destRect, m_displayMode == PaintItBlack);
 }
 
 RefPtr<VideoFrame> MediaPlayerPrivateMediaStreamAVFObjC::videoFrameForCurrentTime()
@@ -1161,73 +869,6 @@ ColorSpace MediaPlayerPrivateMediaStreamAVFObjC::colorSpace()
     updateCurrentFrameImage();
     RefPtr cgImage = m_imagePainter.cgImage;
     return cgImage ? cgImage->colorSpace() : ColorSpace::SRGB();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::updateLayersAsNeeded()
-{
-    auto player = m_player.get();
-    if (player && player->renderingCanBeAccelerated())
-        ensureLayers();
-    else
-        destroyLayers();
-}
-
-String MediaPlayerPrivateMediaStreamAVFObjC::engineDescription() const
-{
-    static NeverDestroyed<String> description(MAKE_STATIC_STRING_IMPL("AVFoundation MediaStream Engine"));
-    return description;
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setReadyState(MediaPlayer::ReadyState readyState)
-{
-    if (m_readyState == readyState)
-        return;
-
-    if (readyState != MediaPlayer::ReadyState::HaveNothing)
-        m_haveSeenMetadata = true;
-    m_readyState = readyState;
-    characteristicsChanged();
-
-    if (auto player = m_player.get())
-        player->readyStateChanged();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setNetworkState(MediaPlayer::NetworkState networkState)
-{
-    if (m_networkState == networkState)
-        return;
-
-    m_networkState = networkState;
-    if (auto player = m_player.get())
-        player->networkStateChanged();
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setBufferingPolicy(MediaPlayer::BufferingPolicy policy)
-{
-    if (policy != MediaPlayer::BufferingPolicy::Default) {
-        if (RefPtr sampleBufferDisplayLayer = m_sampleBufferDisplayLayer)
-            sampleBufferDisplayLayer->flushAndRemoveImage();
-    }
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit platformDynamicRangeLimit)
-{
-    if (RefPtr sampleBufferDisplayLayer = m_sampleBufferDisplayLayer) {
-        if (RetainPtr rootLayer = sampleBufferDisplayLayer->rootLayer())
-            setLayerDynamicRangeLimit(rootLayer, platformDynamicRangeLimit);
-    }
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::audioOutputDeviceChanged()
-{
-    auto player = m_player.get();
-    if (!player)
-        return;
-    auto deviceId = player->audioOutputDeviceId();
-    if (deviceId.isEmpty())
-        deviceId = AudioMediaStreamTrackRenderer::defaultDeviceID();
-    for (auto& audioTrack : m_audioTrackMap.values())
-        audioTrack->setAudioOutputDevice(deviceId);
 }
 
 void MediaPlayerPrivateMediaStreamAVFObjC::scheduleDeferredTask(Function<void ()>&& function)
@@ -1263,31 +904,53 @@ WTFLogChannel& MediaPlayerPrivateMediaStreamAVFObjC::logChannel() const
     return LogMedia;
 }
 
-std::optional<VideoFrameMetadata> MediaPlayerPrivateMediaStreamAVFObjC::videoFrameMetadata()
+bool MediaPlayerPrivateMediaStreamAVFObjC::willLogFromSwift([[maybe_unused]] WTFLogLevel level) const
 {
-    if (m_sampleCount == m_lastVideoFrameMetadataSampleCount)
-        return { };
-    m_lastVideoFrameMetadataSampleCount = m_sampleCount;
-
-    VideoFrameMetadata metadata;
-    metadata.width = m_intrinsicSize.width();
-    metadata.height = m_intrinsicSize.height();
-    metadata.presentedFrames = m_sampleCount;
-    metadata.presentationTime = m_presentationTime.seconds();
-    metadata.expectedDisplayTime = m_presentationTime.seconds();
-    metadata.processingDuration = m_sampleMetadata.processingDuration;
-    if (m_sampleMetadata.captureTime)
-        metadata.captureTime = m_sampleMetadata.captureTime->seconds();
-    if (m_sampleMetadata.receiveTime)
-        metadata.receiveTime = m_sampleMetadata.receiveTime->seconds();
-    metadata.rtpTimestamp = m_sampleMetadata.rtpTimestamp;
-
-    return metadata;
+#if !RELEASE_LOG_DISABLED
+    // The macros in logFromSwift tell the observers once and then filter: build a line the logger would emit or an observer would take.
+    return (logger().enabled() && (level == WTFLogLevel::Always || (logChannel().state != WTFLogChannelState::Off && logChannel().level >= WTFLogLevel::Info))) || Logger::hasMessageHandlerObservers();
+#else
+    return false;
+#endif
 }
 
-HostingContext MediaPlayerPrivateMediaStreamAVFObjC::hostingContext() const
+void MediaPlayerPrivateMediaStreamAVFObjC::logFromSwift(WTFLogLevel level, WTF::SpanUInt8 method NOESCAPE) const
 {
-    return m_sampleBufferDisplayLayer ? protect(m_sampleBufferDisplayLayer)->hostingContext() : HostingContext();
+#if !RELEASE_LOG_DISABLED
+    CString methodName { byteCast<char>(method) };
+    Logger::LogSiteIdentifier identifier { logClassName(), methodName.data(), logIdentifier() };
+    if (level == WTFLogLevel::Always)
+        ALWAYS_LOG(identifier);
+    else
+        INFO_LOG(identifier);
+#else
+    UNUSED_PARAM(level);
+    UNUSED_PARAM(method);
+#endif
+}
+
+void MediaPlayerPrivateMediaStreamAVFObjC::logFromSwift(WTFLogLevel level, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const
+{
+#if !RELEASE_LOG_DISABLED
+    CString methodName { byteCast<char>(method) };
+    Logger::LogSiteIdentifier identifier { logClassName(), methodName.data(), logIdentifier() };
+    auto text = String::fromUTF8(message);
+    auto log = [&](const auto&... arguments) {
+        if (level == WTFLogLevel::Always)
+            ALWAYS_LOG(identifier, arguments...);
+        else
+            INFO_LOG(identifier, arguments...);
+    };
+    // A unit separator ends the text and starts a second value, as the logger takes them.
+    auto separator = text.find(static_cast<char16_t>(0x1F));
+    if (separator == notFound)
+        return log(text);
+    log(text.left(separator), text.substring(separator + 1));
+#else
+    UNUSED_PARAM(level);
+    UNUSED_PARAM(method);
+    UNUSED_PARAM(message);
+#endif
 }
 
 void MediaPlayerPrivateMediaStreamAVFObjC::setVideoLayerSizeFenced(const FloatSize& size, WTF::MachSendRightAnnotated&& fence)
@@ -1312,13 +975,6 @@ Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateMediaStreamAVFObjC::re
     Ref promise = producer.promise();
     m_layerHostingContextPromises.append(WTF::move(producer));
     return promise;
-}
-
-void MediaPlayerPrivateMediaStreamAVFObjC::setShouldMaintainAspectRatio(bool shouldMaintainAspectRatio)
-{
-    m_shouldMaintainAspectRatio = shouldMaintainAspectRatio;
-    if (RefPtr sampleBufferDisplayLayer = m_sampleBufferDisplayLayer)
-        sampleBufferDisplayLayer->setShouldMaintainAspectRatio(shouldMaintainAspectRatio);
 }
 
 }

@@ -46,7 +46,8 @@ public:
         return adoptRef(*new InbandChapterTrackPrivateAVFObjC(locale, trackID));
     }
 
-    virtual ~InbandChapterTrackPrivateAVFObjC() = default;
+    // FIXME: (rdar://192229165) Goes when a key function implemented in Swift no longer leaves the destructor undefined.
+    virtual ~InbandChapterTrackPrivateAVFObjC();
 
     TrackID id() const final { return m_id; }
     InbandTextTrackPrivate::Kind kind() const final { return InbandTextTrackPrivate::Kind::Chapters; }
