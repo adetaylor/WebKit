@@ -1888,6 +1888,7 @@
 		A7C3E51F2B9D4C08A1E6F30D /* WaitForMessageLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E51F2B9D4C08A1E6F30E /* WaitForMessageLock.swift */; };
 		4E2A6F1C8B3D4A5E9C7B1D22 /* ConnectionSendState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2A6F1C8B3D4A5E9C7B1D23 /* ConnectionSendState.swift */; };
 		1F0A1C4E2FB0B6A100A9C00A /* StreamServerConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C00B /* StreamServerConnection.swift */; };
+		1F0A1C4E2FB0B6A100A9C0F1 /* SwiftInlineState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C0F2 /* SwiftInlineState.swift */; };
 		6557892C92BD46381365332E /* IPCSwiftStreamTester.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4617A992E8E49048237BAE2 /* IPCSwiftStreamTester.swift */; };
 		6954CC3CDAFC5D8F4C91FDA6 /* IPCSwiftWorkQueueTester.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27AE835B40CFBD421FD23B91 /* IPCSwiftWorkQueueTester.swift */; };
 		6C6AB760A6A0434568E19A43 /* LibWebRTCCodecsProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F454CC0B491A15CFDA886EB5 /* LibWebRTCCodecsProxyMessageReceiver.swift */; };
@@ -7470,6 +7471,7 @@
 		A7C3E51F2B9D4C08A1E6F30E /* WaitForMessageLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitForMessageLock.swift; sourceTree = "<group>"; };
 		4E2A6F1C8B3D4A5E9C7B1D23 /* ConnectionSendState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSendState.swift; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C00B /* StreamServerConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamServerConnection.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C0F2 /* SwiftInlineState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftInlineState.swift; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C004 /* SwiftInlineState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SwiftInlineState.h; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C003 /* WebKitPlatform-Swift.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "WebKitPlatform-Swift.h"; sourceTree = "<group>"; };
 		E4617A992E8E49048237BAE2 /* IPCSwiftStreamTester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCSwiftStreamTester.swift; sourceTree = "<group>"; };
@@ -11884,6 +11886,7 @@
 				C8E3B43BCEE7D74B03CB891B /* SwiftCoding.h */,
 				9AC1A9B66F5A162913E0254E /* SwiftCoding.swift */,
 				1F0A1C4E2FB0B6A100A9C004 /* SwiftInlineState.h */,
+				1F0A1C4E2FB0B6A100A9C0F2 /* SwiftInlineState.swift */,
 				F825370C1EFBF5EE263DB203 /* SwiftReceiverOwner.cpp */,
 				4779BCDFA4891C5C8807645D /* SwiftReceiverOwner.h */,
 				872B613F461445249AF71B43 /* SwiftReceiverRegistration.h */,
@@ -23188,6 +23191,7 @@
 				7B9FC5D228A53018007570E7 /* PlatformUnifiedSource4.cpp in Sources */,
 				7B9FC5DC28A53C24007570E7 /* PlatformUnifiedSource5.cpp in Sources */,
 				1F0A1C4E2FB0B6A100A9C00A /* StreamServerConnection.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C0F1 /* SwiftInlineState.swift in Sources */,
 				1F0A1C4E2FB0B6A100A9C00E /* SyncMessageState.swift in Sources */,
 				A7C3E51F2B9D4C08A1E6F307 /* SyncMessageStateQueuesLock.swift in Sources */,
 				A7C3E51F2B9D4C08A1E6F309 /* SyncMessageStatesLock.swift in Sources */,

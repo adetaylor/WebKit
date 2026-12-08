@@ -750,6 +750,8 @@ public:
     SWIFT_UNSAFE bool enqueueToPendingReceiveQueueLocked(PendingReceiveQueue&, ReceivedDecoder&);
     SWIFT_UNSAFE void addPendingReceiveQueueLocked(PendingReceiveQueue&);
     SWIFT_UNSAFE void removePendingReceiveQueueLocked(const ReceiverMatcher&);
+    // For SwiftInlineStateHolder (SwiftInlineState.swift): Swift reads m_swiftState through its swiftState, never directly.
+    SWIFT_INLINE_STATE_ACCESSOR(m_swiftState)
     SWIFT_UNSAFE static bool callerAsyncReplyHandlersWithDispatcherLocked(AsyncReplyHandlersOperation, uint64_t destinationID);
     // Whether the async reply handler of `destinationID`, if any, can dispatch out of order; takes the async reply
     // handlers lock.

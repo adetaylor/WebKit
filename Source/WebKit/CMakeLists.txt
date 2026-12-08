@@ -2339,6 +2339,7 @@ if (WebKit_USE_PLATFORM_SUBTARGET)
         ${WEBKIT_DIR}/Platform/IPC/IncomingMessagesLock.swift
         ${WEBKIT_DIR}/Platform/IPC/MessageRing.swift
         ${WEBKIT_DIR}/Platform/IPC/StreamServerConnection.swift
+        ${WEBKIT_DIR}/Platform/IPC/SwiftInlineState.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageState.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageStateQueuesLock.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageStatesLock.swift
