@@ -71,8 +71,12 @@ private let defaultPreDelayFrames = 256
 // Metering hits peaks instantly, but releases this fast (in seconds).
 private let meteringReleaseTimeConstant: Float = 0.325
 
-// AudioUtilities::linearToDecibels and decibelsToLinear. Clang turns powf(10, y) into exp10f, and so does
-// the Swift one.
+// WTF's piOverTwoFloat. Float.pi is not used: -O inlines the SDK's value and -Onone calls the OS's,
+// which can differ in the last bit.
+private let piOverTwoFloat: Float = 0x1.921fb6p0
+
+// AudioUtilities::linearToDecibels and decibelsToLinear. Clang and Swift -O turn powf(10, y) into __exp10f;
+// Swift -Onone calls powf, whose result can differ in the last bit, so decibelsToLinear calls __exp10f.
 @inline(always)
 private func linearToDecibels(_ linear: Float) -> Float {
     20 * log10(linear)
@@ -80,7 +84,11 @@ private func linearToDecibels(_ linear: Float) -> Float {
 
 @inline(always)
 private func decibelsToLinear(_ decibels: Float) -> Float {
+    #if canImport(Darwin)
+    __exp10f(0.05 * decibels)
+    #else
     pow(10, 0.05 * decibels)
+    #endif
 }
 
 // A float converted to unsigned as arm64 converts it: NaN and negative values give 0, large values saturate.
@@ -383,7 +391,7 @@ public struct CompressorKernel {
             let desiredGain = detectorAverage
 
             // Pre-warp so we get desiredGain after sin() warp below.
-            let scaledDesiredGain = asin(desiredGain) / (0.5 * Float.pi)
+            let scaledDesiredGain = asin(desiredGain) / piOverTwoFloat
 
             // envelopeRate is the rate we slew from current compressor level to the desired level.
             // The exact rate depends on if we're attacking or releasing and by how much.
@@ -503,7 +511,7 @@ public struct CompressorKernel {
                 }
 
                 // Warp pre-compression gain to smooth out sharp exponential transition points.
-                let postWarpCompressorGain = sin(0.5 * Float.pi * compressorGain)
+                let postWarpCompressorGain = sin(piOverTwoFloat * compressorGain)
 
                 // Calculate total gain using master gain and effect blend.
                 let totalGain = dryMix.addingContractedProduct(wetMix * masterLinearGain, postWarpCompressorGain)

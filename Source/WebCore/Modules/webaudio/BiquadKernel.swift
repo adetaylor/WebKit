@@ -45,8 +45,26 @@ public import WebCore_Private.AudioDSPBoundaryTypes
 internal import WebCore_Private.Core.BiquadFilterType
 internal import wtf.Core.Stopwatch
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+
 // AudioUtilities::renderQuantumSize: the length of the per-frame coefficient arrays.
 private let biquadRenderQuantumSize = 128
+
+// Clang and Swift -O turn pow(10, y) into __exp10; -Onone calls pow, which can differ in the last bit.
+@inline(always)
+private func exp10(_ y: Double) -> Double {
+    #if canImport(Darwin)
+    __exp10(y)
+    #else
+    pow(10.0, y)
+    #endif
+}
 
 // Maximum and minimum that return the first argument when the compare is false, so they differ from Swift's on NaN.
 @inline(always)
@@ -607,7 +625,7 @@ public struct BiquadKernel {
             return normalizedCoefficients(1, 0, 0, 1, 0, 0)
         } else if cutoff > 0 {
             // Compute biquad coefficients for lowpass filter.
-            let resonance = pow(10.0, 0.05 * resonance)
+            let resonance = exp10(0.05 * resonance)
 
             let theta = Double.pi * cutoff
             let alpha = sin(theta) / (2 * resonance)
@@ -638,7 +656,7 @@ public struct BiquadKernel {
             return normalizedCoefficients(0, 0, 0, 1, 0, 0)
         } else if cutoff > 0 {
             // Compute biquad coefficients for highpass filter.
-            let resonance = pow(10.0, 0.05 * resonance)
+            let resonance = exp10(0.05 * resonance)
 
             let theta = Double.pi * cutoff
             let alpha = sin(theta) / (2 * resonance)
@@ -664,7 +682,7 @@ public struct BiquadKernel {
         // Clip frequencies to between 0 and 1, inclusive.
         let frequency = cppMax(0.0, cppMin(frequency, 1.0))
 
-        let A = pow(10.0, dbGain / 40)
+        let A = exp10(dbGain / 40)
 
         if frequency == 1 {
             // The z-transform is a constant gain.
@@ -696,7 +714,7 @@ public struct BiquadKernel {
         // Clip frequencies to between 0 and 1, inclusive.
         let frequency = cppMax(0.0, cppMin(frequency, 1.0))
 
-        let A = pow(10.0, dbGain / 40)
+        let A = exp10(dbGain / 40)
 
         if frequency == 1 {
             // The z-transform is 1.
@@ -731,7 +749,7 @@ public struct BiquadKernel {
         // Don't let Q go negative, which causes an unstable filter.
         let Q = cppMax(0.0, Q)
 
-        let A = pow(10.0, dbGain / 40)
+        let A = exp10(dbGain / 40)
 
         guard frequency > 0 && frequency < 1 else {
             // When frequency is 0 or 1, the z-transform is 1.
