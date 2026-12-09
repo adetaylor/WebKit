@@ -269,7 +269,7 @@ struct TemporaryNFAFolder: ~Copyable {
     private var folder: WTF.String?
     private var firstFolder: WTF.String?
     private var looksUpPerNFA = false
-    private let filePrefix = WTF.String("SerializedNFA")
+    private let filePrefix = WTF.String(swiftString: "SerializedNFA")
 
     /// Creates the next NFA's file and passes its path and handle to `body`, or returns false without calling it when
     /// `openTemporaryFileInDirectory` fails.

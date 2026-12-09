@@ -27,17 +27,13 @@ internal import WebCore_Private.Core.ResourceMonitorThrottlerHolder
 /// The boxes of the resource monitor throttler holder's `clearAllData` calls in flight, by the holder's state key and a request.
 ///
 /// Every member runs on the network main thread, where the boxes' handlers were constructed and are called.
-final class ResourceMonitorThrottlerClearCallbackHolder: Sendable, CustomReflectable {
+final class ResourceMonitorThrottlerClearCallbackHolder: Sendable {
     static let shared = ResourceMonitorThrottlerClearCallbackHolder()
 
     private let callbacks = Mutex<[UInt64: [UInt64: WebCore.ResourceMonitorThrottlerHolder.ClearCallbackBox]]>([:])
     private let lastRequest = Atomic<UInt64>(0)
 
     private init() {
-    }
-
-    var customMirror: Mirror {
-        Mirror(self, children: [])
     }
 
     /// Called on the main thread: keeps `box` for `owner` until `complete`, and returns its request.
@@ -65,3 +61,10 @@ final class ResourceMonitorThrottlerClearCallbackHolder: Sendable, CustomReflect
         unsafe box() // U5(network main): this runs in a network main thread job, per the doc comment.
     }
 }
+
+// Reflection would read the callbacks without their lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
+extension ResourceMonitorThrottlerClearCallbackHolder: CustomReflectable {
+    var customMirror: Mirror { Mirror(self, children: []) }
+}
+#endif

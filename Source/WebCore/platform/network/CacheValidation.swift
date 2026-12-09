@@ -101,6 +101,10 @@ extension WebCore {
 /// but the response's own cache of parsed header values and the fields `lazyInit()` fills from its platform response,
 /// and none of them runs script or reaches the response another way.
 @_expose(Cxx)
+// Its body stays out of clients: it calls ResourceResponse's members inherited from ResourceResponseBase through thunks
+// Swift synthesizes, which a client's Swift cannot deserialize from this module ("broken by a context change") under
+// Embedded Swift's cross-module optimization.
+@export(interface)
 func cacheFreshnessLifetime(_ response: borrowing WebCore.ResourceResponse, _ responseTimestamp: WTF.WallTime) -> WTF.Seconds {
     if !response.isInHTTPFamily() {
         return WTF.Seconds(0)
@@ -170,6 +174,8 @@ private func cacheCurrentAgeValue(_ date: WTF.WallTime?, _ age: WTF.Seconds?, _ 
 /// cache of parsed header values and the fields `lazyInit()` fills from its platform response, and none of them runs
 /// script or reaches the response another way.
 @_expose(Cxx)
+// Its body stays out of clients, as cacheFreshnessLifetime()'s does.
+@export(interface)
 func updateCacheRedirectChainStatus(
     _ status: inout WebCore.RedirectChainCacheStatus,
     _ response: borrowing WebCore.ResourceResponse,

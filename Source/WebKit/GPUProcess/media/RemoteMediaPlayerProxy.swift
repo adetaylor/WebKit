@@ -38,6 +38,24 @@ private let metricsAdvanceUpdate = 0.25
 extension WebKit.RemoteMediaPlayerProxy.MediaTimeResult: CxxExpected {}
 extension WebKit.RemoteMediaPlayerProxy.VideoPlaybackQualityMetricsResult: CxxExpected {}
 
+// Off the Apple platforms a Swift closure is not converted to a WTF::Function directly (WTF_FUNCTION_SWIFT_UNAVAILABLE).
+extension WebKit.MediaPlayerTimeTask: CxxArgumentFunction {
+    typealias Argument = WTF.MediaTime
+
+    init(sendable body: @escaping @Sendable (WTF.MediaTime) -> Void) {
+        self.init(cxxSendable: body)
+    }
+}
+
+/// The proxy's weak pointer in its PerformTaskAtTime task, which a Sendable closure can capture.
+///
+/// Safety: only the main thread touches the pointer. MediaPlayer::performTaskAtTime is called on the main thread, and
+/// the players run the task on the main run loop (MediaPlayerPrivateGStreamer dispatches it there) and destroy it
+/// there, or replace it in a later performTaskAtTime, on the main thread.
+private struct TaskAtTimeProxy: @unchecked Sendable {
+    let weakThis: WebKit.RemoteMediaPlayerProxy.WeakRemoteMediaPlayerProxy
+}
+
 // `MediaTimePromiseHandler` and `VideoPlaybackQualityMetricsPromiseHandler` conform to WTF's `CxxCompletionHandler`
 // through C++ on the Apple ports, with nothing to declare here. The others declare them as before WTF's protocol
 // (WTFCompletionHandlerNonApple+Extras.swift).
@@ -1020,13 +1038,13 @@ extension WebKit.RemoteMediaPlayerProxy {
             return IPCTypes.MediaTime(currentTime)
         }
 
-        let weakThis = weakPtrForSwift()
+        let weakThis = TaskAtTimeProxy(weakThis: weakPtrForSwift())
         return await withCheckedContinuation { (reply: CheckedContinuation<IPCTypes.MediaTime?, Never>) in
             state.waitForTaskAtTime(reply)
             // -> Void: the optional chain's Void? does not convert to the C++ Function's void result.
-            let task = WebKit.MediaPlayerTimeTask { (time: WTF.MediaTime) -> Void in
-                weakThis.get()?.swiftState.replyToTaskAtTime(IPCTypes.MediaTime(time))
-            }
+            let task = WebKit.MediaPlayerTimeTask(sendable: { (time: WTF.MediaTime) -> Void in
+                weakThis.weakThis.get()?.swiftState.replyToTaskAtTime(IPCTypes.MediaTime(time))
+            })
             _ = WebKit.performMediaPlayerTaskAtTime(player, consuming: task, taskTime)
         }
     }

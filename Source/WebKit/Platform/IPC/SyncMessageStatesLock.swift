@@ -37,7 +37,9 @@ final class SyncMessageStatesLock: @unchecked Sendable {
     }
 }
 
-// Reflection would read the states without the lock.
+// Reflection would read the states without the lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
 extension SyncMessageStatesLock: CustomReflectable {
     var customMirror: Mirror { Mirror(self, children: [:]) }
 }
+#endif

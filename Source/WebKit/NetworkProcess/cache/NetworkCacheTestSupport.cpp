@@ -225,7 +225,7 @@ static PrefetchCache& prefetchCache()
 // SubresourceInfo's coder is the Swift type's (NetworkCacheSubresources.swift).
 static long long subresourceInfoRoundTrip(std::span<const uint8_t> input, uint8_t* out, size_t capacity)
 {
-    auto result = WebKit::NetworkCacheSubresourcesEntry::infoCoderRoundTrip(Data { input });
+    auto result = WebKit::networkCacheSubresourceInfoCoderRoundTrip(Data { input });
     auto encoded = result.getData();
     if (encoded.isNull())
         return -1;
@@ -528,7 +528,7 @@ int NCTSStoreDecision(const NCTSRequest* requestSpec, const NCTSResponse* respon
 {
     if (!requestSpec || !responseSpec || !requestSpec->url || !responseSpec->url)
         return -1;
-    return static_cast<int>(Cache::makeStoreDecision(makeRequest(*requestSpec), makeResponse(*responseSpec, bodySize), bodySize));
+    return static_cast<int>(networkDiskCacheStoreDecision(makeRequest(*requestSpec), makeResponse(*responseSpec, bodySize), bodySize));
 }
 
 int NCTSRetrieveDecision(const NCTSRequest* requestSpec)
@@ -539,7 +539,7 @@ int NCTSRetrieveDecision(const NCTSRequest* requestSpec)
     // The decision asserts the policy is not DoNotUseAnyCache (Cache::retrieve is never called with it).
     if (request.cachePolicy() == WebCore::ResourceRequestCachePolicy::DoNotUseAnyCache)
         return -1;
-    return static_cast<int>(Cache::makeRetrieveDecision(request));
+    return static_cast<int>(networkDiskCacheRetrieveDecision(request));
 }
 
 int NCTSUseDecision(uint64_t sessionID, const NCTSRequest* requestSpec, const NCTSResponse* responseSpec, const char* varyingHeaders, double timestampMs, double nowMs, int hasRedirect)
@@ -565,14 +565,14 @@ int NCTSUseDecision(uint64_t sessionID, const NCTSRequest* requestSpec, const NC
     // The entry goes through its record, so its timestamp is the one given, moved so that the age the decision reads
     // (the wall clock at the call minus the timestamp) is nowMs - timestampMs; nowMs 0 is the real clock.
     constexpr bool isPrivateRelayed = false;
-    auto built = hasRedirect ? Entry::makeRedirect(key, response, request, varying) : Entry::make(key, response, isPrivateRelayed, makeBuffer(nullptr, 0), varying);
+    auto built = hasRedirect ? makeNetworkCacheRedirectEntry(key, response, request, varying) : makeNetworkCacheEntry(key, response, isPrivateRelayed, makeBuffer(nullptr, 0), varying);
     auto record = built.encodeAsStorageRecord();
     auto ageSeconds = (nowMs - timestampMs) / 1000;
     if (!std::isfinite(ageSeconds))
         return -1;
     record.timeStamp = nowMs ? WallTime::now() - Seconds { ageSeconds } : WallTime::fromRawSeconds(timestampMs / 1000);
     // Decoded and decided in Swift, as the cache's retrieve does: -1 when the record does not decode.
-    return Cache::useDecisionForTesting(id, record, request);
+    return networkDiskCacheUseDecisionForTesting(id, record, request);
 }
 
 size_t NCTSKeyHash(const char16_t* partition, size_t partitionLength, const char16_t* type, size_t typeLength, const char16_t* range, size_t rangeLength, const char16_t* identifier, size_t identifierLength, const uint8_t* salt, int includesCredentials, uint8_t* hash, uint8_t* partitionHash, char* hashString)
@@ -602,7 +602,7 @@ long long NCTSEntryEncode(const char* partition, const char* type, const char* r
     if (!salt || !responseSpec || !body || !headerLength || !bodyHash || !hasBodyHash || !validRange(out, outCapacity))
         return -1;
     constexpr bool isPrivateRelayed = false;
-    auto entry = Entry::make(makeKey(partition, type, range, identifier, salt), makeResponse(*responseSpec, bodyLength), isPrivateRelayed, makeBuffer(body, bodyLength), parseHeaders(varyingHeaders));
+    auto entry = makeNetworkCacheEntry(makeKey(partition, type, range, identifier, salt), makeResponse(*responseSpec, bodyLength), isPrivateRelayed, makeBuffer(body, bodyLength), parseHeaders(varyingHeaders));
     auto record = entry.encodeAsStorageRecord();
     *headerLength = record.header.size();
     *hasBodyHash = !!record.bodyHash;
@@ -627,7 +627,7 @@ int NCTSEntryDecode(const char* partition, const char* type, const char* range, 
         digest = value;
     }
     Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { unsafeMakeSpan(body, bodyLength) }, digest };
-    auto decoded = Entry::decodeStorageRecordForTesting(record);
+    auto decoded = decodeNetworkCacheEntryForTesting(record);
     if (!decoded.isDecoded())
         return -1;
     auto entry = entryPointer(decoded.take());
@@ -640,22 +640,22 @@ long long NCTSSubresourcesDecode(const char* partition, const char* type, const 
     if (!salt || !validRange(header, headerLength))
         return -1;
     Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { }, std::nullopt };
-    auto entry = WebKit::NetworkCacheSubresourcesEntry::decodeStorageRecord(record);
-    if (!entry)
+    auto description = WebKit::describeNetworkCacheSubresourcesRecordForTesting(record);
+    if (description.isNull())
         return -1;
-    return copyOut(makeUTF8CString(entry.get().describeForTesting()), text, textCapacity);
+    return copyOut(makeUTF8CString(description), text, textCapacity);
 }
 
 long long NCTSSubresourcesEncode(const char* partition, const char* type, const char* range, const char* identifier, const uint8_t* salt, const char* urls, uint8_t* out, size_t outCapacity, size_t* headerLength)
 {
     if (!salt || !urls || !headerLength || !validRange(out, outCapacity))
         return -1;
-    auto loads = WebKit::NetworkCacheSubresourceLoadList::init();
+    auto loads = WebKit::makeNetworkCacheSubresourceLoadList();
     for (auto line : StringView::fromLatin1(urls).split('\n')) {
         auto request = WebCore::ResourceRequest { URL { line.toString() } };
         loads.append(request, makeKey("", "Resource", "", rawChars(makeUTF8CString(line.toString())), salt));
     }
-    auto entry = WebKit::NetworkCacheSubresourcesEntry::makeForTesting(makeKey(partition, type, range, identifier, salt), loads);
+    auto entry = WebKit::makeNetworkCacheSubresourcesEntryForTesting(makeKey(partition, type, range, identifier, salt), loads);
     auto record = entry.encodeAsStorageRecord();
     *headerLength = record.header.size();
     size_t total = record.header.size() + record.body.size();
@@ -766,16 +766,17 @@ int NCTSPrefetchTake(const char* url, char* text, size_t textCapacity, size_t* t
         return -1;
     *textLength = 0;
     *bodyLength = 0;
-    auto entry = prefetchCache().take(URL { stringFromUTF8(url) });
-    if (!entry)
+    auto prefetch = prefetchCache().take(URL { stringFromUTF8(url) });
+    if (!prefetch.isPresent())
         return 0;
-    auto response = entry.get().getResponse();
+    auto entry = prefetch.take();
+    auto response = entry.getResponse();
     StringBuilder builder;
-    builder.append("status="_s, response.httpStatusCode(), "\nurl="_s, response.url().string(), "\nmime="_s, response.mimeType(), "\nprivateRelayed="_s, static_cast<int>(entry.get().privateRelayed()), "\nheaders:\n"_s);
+    builder.append("status="_s, response.httpStatusCode(), "\nurl="_s, response.url().string(), "\nmime="_s, response.mimeType(), "\nprivateRelayed="_s, static_cast<int>(entry.privateRelayed()), "\nheaders:\n"_s);
     for (auto& header : response.httpHeaderFields())
         builder.append(header.key, ": "_s, header.value, '\n');
     *textLength = textOut(builder.toString(), text, textCapacity);
-    if (RefPtr buffer = entry.get().buffer()) {
+    if (RefPtr buffer = entry.buffer()) {
         *bodyLength = buffer->size();
         if (body)
             buffer->copyTo(unsafeMakeSpan(body, std::min(buffer->size(), bodyCapacity)));
@@ -871,10 +872,10 @@ long long NCTSEntryDecodeResponseURL(const char* partition, const char* type, co
     if (!salt || !validRange(header, headerLength) || !std::isfinite(timestampMs))
         return -1;
     Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { }, std::nullopt };
-    auto url = Entry::decodeStorageRecordResponseURL(record.header);
+    auto url = decodeNetworkCacheResponseURL(record.header);
     if (!url)
         return -1;
-    return textOut(url.get().string(), text, textCapacity);
+    return textOut(url->string(), text, textCapacity);
 }
 
 long long NCTSCompressionDictionaryDecode(const char* partition, const char* type, const char* range, const char* identifier, const uint8_t* salt, double timestampMs, const uint8_t* header, size_t headerLength, const uint8_t* body, size_t bodyLength, char* text, size_t textCapacity)
@@ -882,9 +883,10 @@ long long NCTSCompressionDictionaryDecode(const char* partition, const char* typ
     if (!salt || !validRange(header, headerLength) || !validRange(body, bodyLength) || !std::isfinite(timestampMs))
         return -1;
     Storage::Record record { makeKey(partition, type, range, identifier, salt), WallTime::fromRawSeconds(timestampMs / 1000), Data { unsafeMakeSpan(header, headerLength) }, Data { unsafeMakeSpan(body, bodyLength) }, std::nullopt };
-    auto entry = decodeNetworkCacheEntry<CompressionDictionaryEntry>(record);
-    if (!entry)
+    auto decoded = decodeNetworkCacheCompressionDictionaryEntryForTesting(record);
+    if (!decoded.isDecoded())
         return -1;
+    auto entry = makeUniqueWithoutFastMallocCheck<CompressionDictionaryEntry>(decoded.take());
     auto info = entry->info();
     RefPtr buffer = entry->buffer();
     return textOut(makeString(describeKey(entry->key()), "timestampMs="_s, millisecondsOut(entry->timeStamp()), "\nmatch="_s, info.match, "\nid="_s, info.id, "\ndestinations="_s, info.matchDest.toRaw(), "\nexpirationMs="_s, millisecondsOut(info.expirationTime), "\nhash="_s, hexString(entry->hash()), "\nbodyLength="_s, buffer ? buffer->size() : 0, '\n'), text, textCapacity);
@@ -894,7 +896,7 @@ long long NCTSCompressionDictionaryEncode(const char* partition, const char* typ
 {
     if (!salt || !body || !headerLength || !std::isfinite(expirationMs))
         return -1;
-    auto entry = CompressionDictionaryEntry::make(makeKey(partition, type, range, identifier, salt), { stringFromUTF8(match), stringFromUTF8(id), CompressionDictionaryDestinationSet::fromRaw(destinationBits), WallTime::fromRawSeconds(expirationMs / 1000) }, makeBuffer(body, bodyLength));
+    auto entry = makeNetworkCacheCompressionDictionaryEntry(makeKey(partition, type, range, identifier, salt), { stringFromUTF8(match), stringFromUTF8(id), CompressionDictionaryDestinationSet::fromRaw(destinationBits), WallTime::fromRawSeconds(expirationMs / 1000) }, makeBuffer(body, bodyLength));
     auto record = entry.encodeAsStorageRecord();
     *headerLength = record.header.size();
     size_t total = record.header.size() + record.body.size();
@@ -910,7 +912,7 @@ long long NCTSSubresourcesEncodeEx(const char* partition, const char* type, cons
 {
     if (!salt || !loadLines || !headerLength || rounds < 1)
         return -1;
-    auto loads = WebKit::NetworkCacheSubresourceLoadList::init();
+    auto loads = WebKit::makeNetworkCacheSubresourceLoadList();
     for (auto line : StringView::fromLatin1(loadLines).split('\n')) {
         Vector<String> fields;
         for (auto field : line.split('|'))
@@ -931,7 +933,7 @@ long long NCTSSubresourcesEncodeEx(const char* partition, const char* type, cons
         }
         loads.append(request, makeKey("", "Resource", "", rawChars(makeUTF8CString(fields[0])), salt));
     }
-    auto entry = WebKit::NetworkCacheSubresourcesEntry::makeForTesting(makeKey(partition, type, range, identifier, salt), loads);
+    auto entry = WebKit::makeNetworkCacheSubresourcesEntryForTesting(makeKey(partition, type, range, identifier, salt), loads);
     // Each further round sees the infos of the one before: they become non-transient.
     for (int round = 1; round < std::min(rounds, 2); ++round)
         entry = entry.updatingSubresourceLoadsForTesting(loads);
@@ -957,7 +959,7 @@ long long NCTSBlobAddGet(const char* directory, const uint8_t* salt, const uint8
     long long result = -1;
     // BlobStorage is synchronous and not for the main thread.
     Thread::create("NCTS blob"_s, [&] {
-        auto got = NetworkCacheStorage::testBlobAddGet(blobDirectory, makeSalt(salt), recordPath, Data { unsafeMakeSpan(data, length) });
+        auto got = networkCacheStorageTestBlobAddGet(blobDirectory, makeSalt(salt), recordPath, Data { unsafeMakeSpan(data, length) });
         memcpySpan(unsafeMakeSpan(hash, got.hash.size()), std::span { got.hash });
         *shareCount = got.shareCount;
         result = got.data.size();

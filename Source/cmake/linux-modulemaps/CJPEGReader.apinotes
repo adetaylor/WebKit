@@ -1,0 +1,3 @@
+# API notes for CJPEGReader (ImageCodecJPEG.h, WebCore's own libjpeg calls). No entries: JPEGReader.swift, the
+# platform safety layer, owns every buffer it passes (CLAIMS.md, G1).
+Name: CJPEGReader

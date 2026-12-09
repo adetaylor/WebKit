@@ -70,6 +70,10 @@ class ServiceWorkerNavigationPreloader;
 class WebSWServerConnection;
 class WebSWServerToContextConnection;
 
+// The type sharedPreferencesForWebProcess() returns, as ServiceWorkerFetchTask.swift names it. The generated messages
+// headers declare it only for receivers with EnabledBy, and without the GPU process (GTK) none of those is visible here.
+using OptionalSharedPreferencesForWebProcess = std::optional<SharedPreferencesForWebProcess>;
+
 class SWIFT_PRIVATE_FILEID("WebKit/ServiceWorkerFetchTask.swift") ServiceWorkerFetchTask : public RefCountedAndCanMakeWeakPtr<ServiceWorkerFetchTask> {
     WTF_MAKE_TZONE_ALLOCATED(ServiceWorkerFetchTask);
 public:

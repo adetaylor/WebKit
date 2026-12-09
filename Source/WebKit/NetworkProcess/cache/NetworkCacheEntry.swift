@@ -78,7 +78,6 @@ final class NetworkCacheEntry {
     }
 
     /// An entry for a response and its body, stamped now.
-    @used
     static func make(
         key: consuming WebKit.NetworkCache.Key,
         response: consuming WebCore.ResourceResponse,
@@ -100,7 +99,6 @@ final class NetworkCacheEntry {
     }
 
     /// An entry for a redirect, stamped now, with an isolated copy of the request without its body.
-    @used
     static func makeRedirect(
         key: consuming WebKit.NetworkCache.Key,
         response: consuming WebCore.ResourceResponse,
@@ -298,6 +296,7 @@ final class NetworkCacheEntry {
     /// An entry from a storage record; nil at the first field that fails and at a bad checksum.
     ///
     /// The header span is read only by the decoders called here.
+    @_expose(!Cxx) // Swift's: C++, which sees no generic Optional, calls decodeStorageRecordForTesting.
     static func decodeStorageRecord(_ record: borrowing WebKit.NetworkCache.Storage.Record) -> NetworkCacheEntry? {
         let headerBytes: Span<UInt8> = record.header.span()
         var decoder = WTF.Persistence.makeDecoder(headerBytes)
@@ -366,7 +365,6 @@ final class NetworkCacheEntry {
     /// passes a local it owns for the whole call. The C++ called with `record` is the decoders `decodeStorageRecord`
     /// calls, on a span of its header that lives only while it decodes, and the key, time stamp and body copies. None
     /// holds a pointer back to the caller or calls out.
-    @used
     static func decodeStorageRecordForTesting(
         _ record: borrowing WebKit.NetworkCache.Storage.Record
     ) -> NetworkCacheDecodedEntry {
@@ -374,8 +372,13 @@ final class NetworkCacheEntry {
     }
 
     /// The response's URL from a stored header without decoding the rest: a null flag, then the URL; no checksum.
-    @used
-    static func decodeStorageRecordResponseURL(header: borrowing WebKit.NetworkCache.Data) -> WTF.URL? {
+    ///
+    /// A C++ optional: under Embedded Swift the generated header has no generic `Optional`.
+    static func decodeStorageRecordResponseURL(header: borrowing WebKit.NetworkCache.Data) -> WebKit.NetworkCache.OptionalURL {
+        WebKit.NetworkCache.OptionalURL(optional: responseURL(header: header))
+    }
+
+    private static func responseURL(header: borrowing WebKit.NetworkCache.Data) -> WTF.URL? {
         let headerBytes: Span<UInt8> = header.span()
         var decoder = WTF.Persistence.makeDecoder(headerBytes)
 
@@ -393,10 +396,7 @@ final class NetworkCacheEntry {
 
 /// What `decodeStorageRecordForTesting` returns: the decoded entry, if any, which C++ tests and then takes.
 @_expose(Cxx)
-struct NetworkCacheDecodedEntry {
-    // C++ takes this type's metadata, which -O -wmo does not emit for an internal type only C++ uses: rdar://179098545
-    @used static func keepTypeMetadata() -> Any.Type { Self.self }
-
+final class NetworkCacheDecodedEntry {
     private var entry: NetworkCacheEntry?
 
     fileprivate init(_ entry: consuming NetworkCacheEntry?) {
@@ -408,10 +408,64 @@ struct NetworkCacheDecodedEntry {
 
     /// Moves the entry out; a record that did not decode, or an entry taken twice, traps.
     @used
-    mutating func take() -> NetworkCacheEntry {
+    func take() -> NetworkCacheEntry {
         guard let entry = entry.take() else {
             fatalError("A decoded entry was taken twice or the record did not decode")
         }
         return entry
     }
+}
+
+// C++ calls the free functions below, never a static member or an initializer of a Swift type: under Embedded Swift
+// the generated header reaches those through the type's metadata, which Embedded Swift does not emit. Each is @used, as
+// -O -wmo drops an internal declaration only C++ uses: rdar://179098545
+
+/// `NetworkCacheEntry.make`.
+@used
+@_expose(Cxx)
+func makeNetworkCacheEntry(
+    key: consuming WebKit.NetworkCache.Key,
+    response: consuming WebCore.ResourceResponse,
+    privateRelayed: Bool,
+    buffer: consuming WebKit.NetworkCache.FragmentedBufferPtr,
+    varyingRequestHeaders: consuming WebKit.NetworkCache.HeaderPairs
+) -> NetworkCacheEntry {
+    NetworkCacheEntry.make(
+        key: key,
+        response: response,
+        privateRelayed: privateRelayed,
+        buffer: buffer,
+        varyingRequestHeaders: varyingRequestHeaders
+    )
+}
+
+/// `NetworkCacheEntry.makeRedirect`.
+@used
+@_expose(Cxx)
+func makeNetworkCacheRedirectEntry(
+    key: consuming WebKit.NetworkCache.Key,
+    response: consuming WebCore.ResourceResponse,
+    redirectRequest: consuming WebCore.ResourceRequest,
+    varyingRequestHeaders: consuming WebKit.NetworkCache.HeaderPairs
+) -> NetworkCacheEntry {
+    NetworkCacheEntry.makeRedirect(
+        key: key,
+        response: response,
+        redirectRequest: redirectRequest,
+        varyingRequestHeaders: varyingRequestHeaders
+    )
+}
+
+/// `NetworkCacheEntry.decodeStorageRecordForTesting`.
+@used
+@_expose(Cxx)
+func decodeNetworkCacheEntryForTesting(_ record: borrowing WebKit.NetworkCache.Storage.Record) -> NetworkCacheDecodedEntry {
+    NetworkCacheEntry.decodeStorageRecordForTesting(record)
+}
+
+/// `NetworkCacheEntry.decodeStorageRecordResponseURL`.
+@used
+@_expose(Cxx)
+func decodeNetworkCacheResponseURL(header: borrowing WebKit.NetworkCache.Data) -> WebKit.NetworkCache.OptionalURL {
+    NetworkCacheEntry.decodeStorageRecordResponseURL(header: header)
 }

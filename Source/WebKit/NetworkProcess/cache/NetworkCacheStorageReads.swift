@@ -244,7 +244,8 @@ extension NetworkCacheStorage {
         // Canceling calls completion handlers, which may start new reads: cancel the operations active now.
         let identifiers = activeReadOperationOrder.inOrder()
         for index in 0..<identifiers.size() {
-            activeReadOperations[identifiers[index]]?.cancel()
+            // UInt64: Vector<uint64_t>'s elements are UInt where uint64_t is unsigned long (LP64 Linux).
+            activeReadOperations[UInt64(identifiers[index])]?.cancel()
         }
 
         while !pendingReadOperations.isEmpty {

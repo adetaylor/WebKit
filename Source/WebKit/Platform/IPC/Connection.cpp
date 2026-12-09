@@ -122,7 +122,7 @@ Connection::Connection(Identifier&& identifier, bool isServer, Thread::QOS recei
     , m_connectionQueue(WorkQueue::create("com.apple.IPC.ReceiveQueue"_s, receiveQueueQOS))
     , m_connectionQueueQOS(receiveQueueQOS)
 {
-    m_swiftState.set(WebKitPlatform::ConnectionState::create(ConnectionStateKey { }));
+    m_swiftState.set(WebKitPlatform::makeConnectionState(ConnectionStateKey { }));
     {
         Locker locker { s_connectionMapLock };
         connectionMap().add(m_uniqueID, this);

@@ -26,10 +26,68 @@ internal import WebCore_Private.Core.LocalFrame
 internal import WebCore_Private.Core.Page
 internal import WebCore_Private.Core.ResourceMonitor
 internal import WebCore_Private.Core.ResourceMonitorChecker
+#if canImport(os)
 internal import os
+#endif
+#if os(Linux)
+internal import WebCore_Private.Core.ResourceMonitorDispatch
+#endif
 
+#if canImport(os)
 /// The ResourceMonitoring log channel, which the resource monitors and their checker share.
 let resourceMonitoringLogger = Logger(subsystem: "com.apple.WebKit", category: "ResourceMonitoring")
+#else
+/// The ResourceMonitoring log channel, which the resource monitors and their checker share.
+///
+/// Without the os module (off the Apple platforms) its messages are dropped, as ScrollAnchoringController's are.
+let resourceMonitoringLogger = ResourceMonitoringLogger()
+
+/// What the resource monitors call of os's Logger: messages are not formatted, and their values not evaluated.
+struct ResourceMonitoringLogger {
+    /// Drops a message.
+    func log(_ message: ResourceMonitoringLogMessage) {}
+    /// Drops an error message.
+    func error(_ message: ResourceMonitoringLogMessage) {}
+}
+
+/// A log message written as os's OSLogMessage is, with the interpolations the resource monitors use.
+struct ResourceMonitoringLogMessage: ExpressibleByStringInterpolation {
+    /// os's OSLogPrivacy cases the messages use.
+    enum Privacy {
+        case `public`
+        case sensitive
+    }
+
+    /// os's OSLogFloatFormatting cases the messages use.
+    enum Format {
+        case fixed(precision: Int)
+    }
+
+    /// The interpolations, whose values are not evaluated.
+    struct StringInterpolation: StringInterpolationProtocol {
+        init(literalCapacity: Int, interpolationCount: Int) {}
+        mutating func appendLiteral(_ literal: Swift.String) {}
+        mutating func appendInterpolation<T>(_ value: @autoclosure () -> T, format: Format? = nil, privacy: Privacy? = nil) {}
+    }
+
+    init(stringLiteral value: Swift.String) {}
+    init(stringInterpolation: StringInterpolation) {}
+}
+#endif
+
+#if os(Linux)
+extension WTF {
+    /// MainThreadBlocks.h's callOnMainThreadWithBlock, which WTF declares on the Apple platforms only.
+    static func callOnMainThreadWithBlock(_ block: @escaping @Sendable () -> Void) {
+        WebCore.callOnMainThreadWithBlock(block)
+    }
+
+    /// MainThreadBlocks.h's callOnMainRunLoopWithBlock, which WTF declares on the Apple platforms only.
+    static func callOnMainRunLoopWithBlock(_ block: @escaping @Sendable () -> Void) {
+        WebCore.callOnMainRunLoopWithBlock(block)
+    }
+}
+#endif
 
 extension WebCore.ResourceMonitor {
     /// Sets whether the frame is eligible for offloading.

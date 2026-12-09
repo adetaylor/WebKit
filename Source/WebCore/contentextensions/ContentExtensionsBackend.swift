@@ -23,12 +23,16 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import JavaScriptCore_Private.Cxx.RegularExpression
 internal import WebCore_Private.Core.ContentExtensionsBackend
 internal import WebCore_Private.Core.ContentRuleListCollection
 internal import WebCore_Private.Core.ContentRuleListResults
 internal import WebCore_Private.Core.HTTPHeaderMap
 internal import WebCore_Private.Core.ResourceLoadInfo
+#if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
+internal import JavaScriptCore_Private.Cxx.RegularExpression
+#else
+internal import WebCore_Private.Core.RegularExpression
+#endif
 
 /// The order in which a rule list's matched actions apply to a load.
 enum ContentRuleListActionOrder {
@@ -520,7 +524,7 @@ extension WebCore.ContentExtensions.RedirectAction.RegexSubstitutionAction {
     fileprivate func substitutedURL(_ url: WTF.URL) -> WTF.URL {
         var regularExpression = JSC.Yarr.RegularExpression.withPattern(regexFilter)
         if !regularExpression.isValid() {
-            regularExpression = JSC.Yarr.RegularExpression.withPattern(WTF.String("null"))
+            regularExpression = JSC.Yarr.RegularExpression.withPattern(WTF.String(swiftString: "null"))
         }
         let groups = regularExpression.matchWithSubpatterns(url.stringCopy())
         if groups.isEmpty() {
@@ -685,7 +689,7 @@ extension WebCore.ContentExtensions.RedirectAction.URLTransformAction.QueryTrans
         }
         var transformed = url
         // An empty query keeps its "?".
-        transformed.setQueryString(transformedQuery.isEmpty ? WTF.String("") : WTF.String(transformedQuery.span))
+        transformed.setQueryString(transformedQuery.isEmpty ? WTF.String(swiftString: "") : WTF.String(transformedQuery.span))
         return transformed
     }
 }
@@ -695,7 +699,7 @@ extension WebCore.ContentExtensions.RedirectAction.URLTransformAction.QueryTrans
 extension ContentRuleListString {
     /// The WTF string of these code units: an empty string, not a null one, when there are none.
     fileprivate var wtfString: WTF.String {
-        codeUnits.isEmpty ? WTF.String("") : WTF.String(codeUnits.span)
+        codeUnits.isEmpty ? WTF.String(swiftString: "") : WTF.String(codeUnits.span)
     }
 }
 

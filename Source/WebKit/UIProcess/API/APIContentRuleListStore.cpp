@@ -33,6 +33,7 @@
 #include "APIContentRuleList.h"
 #include "Logging.h"
 #include "NetworkCacheData.h"
+#include "NetworkCacheStorageIO.h"
 #include "WebCompiledContentRuleList.h"
 #include <WebCore/CommonAtomStrings.h>
 #include <WebCore/ContentExtension.h>
@@ -219,6 +220,11 @@ void ContentRuleListStore::dispatchOnMainRunLoopForReply(uint64_t token, WebKit:
     RunLoop::mainSingleton().dispatch([token, mappedFile = WTF::move(mappedFile)] mutable {
         reply(token, WTF::move(mappedFile));
     });
+}
+
+Ref<WebKit::NetworkCache::NetworkCacheQueue> ContentRuleListStore::makeQueue()
+{
+    return WebKit::NetworkCache::NetworkCacheQueue::create(WorkQueue::create("ContentRuleListStore Queue"_s));
 }
 
 void ContentRuleListStore::synchronousRemoveAllContentRuleLists()

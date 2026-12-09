@@ -38,7 +38,9 @@ final class IncomingMessagesLock: @unchecked Sendable {
     }
 }
 
-// Reflection would read the state without the lock.
+// Reflection would read the state without the lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
 extension IncomingMessagesLock: CustomReflectable {
     var customMirror: Mirror { Mirror(self, children: [:]) }
 }
+#endif

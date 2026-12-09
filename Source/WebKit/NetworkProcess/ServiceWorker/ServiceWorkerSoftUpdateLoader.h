@@ -27,6 +27,7 @@
 
 #include "NetworkCacheForward.h"
 #include "NetworkLoadClient.h"
+#include <WebCore/CertificateInfo.h>
 #include <WebCore/ContentSecurityPolicyResponseHeaders.h>
 #include <WebCore/CrossOriginEmbedderPolicy.h>
 #include <WebCore/FetchOptions.h>

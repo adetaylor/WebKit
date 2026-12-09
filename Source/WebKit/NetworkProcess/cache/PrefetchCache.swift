@@ -87,6 +87,14 @@ final class PrefetchCacheEntry {
     }
 }
 
+/// Whether `string`'s UTF-8 contains `part`'s.
+///
+/// Embedded Swift has no _StringProcessing, so no String.contains(_: String).
+private func utf8Contains(_ string: String, _ part: String) -> Bool {
+    let bytes = Array(string.utf8)
+    return bytes.indices.contains { bytes[$0...].starts(with: part.utf8) }
+}
+
 /// The session's cross-origin prefetches, each kept until the navigation that takes it or the expiration timeout.
 @_expose(Cxx)
 final class PrefetchCache {
@@ -98,7 +106,6 @@ final class PrefetchCache {
     private let expirationTimer = WebKit.NetworkCache.OneShotTimer.create().get()
 
     /// An empty cache.
-    @used
     init() {
     }
 
@@ -115,13 +122,18 @@ final class PrefetchCache {
         sessionPrefetches.removeAll()
     }
 
-    /// Removes and returns the prefetch for a URL.
+    /// Removes and returns the prefetch for a URL, in a holder C++ tests and then takes: under Embedded Swift the
+    /// generated header has no generic `Optional`.
     @used
-    func take(_ url: WTF.URL) -> PrefetchCacheEntry? {
+    func take(_ url: WTF.URL) -> PrefetchCacheEntryIfPresent {
+        PrefetchCacheEntryIfPresent(takeEntry(url))
+    }
+
+    private func takeEntry(_ url: WTF.URL) -> PrefetchCacheEntry? {
         let key = NetworkCacheIsolatedString(url.stringCopy())
         sessionExpirationList.removeAll { $0.url == key }
         let entry = sessionPrefetches.removeValue(forKey: key)
-        assert(!(entry?.response.httpHeaderField(WebCore.HTTPHeaderName.Vary).description.contains("Cookie") ?? false))
+        assert(!(entry.map { utf8Contains($0.response.httpHeaderField(WebCore.HTTPHeaderName.Vary).description, "Cookie") } ?? false))
         return entry
     }
 
@@ -187,4 +199,40 @@ final class PrefetchCache {
         }
         expirationTimer.startOneShot(delay)
     }
+}
+
+/// What `PrefetchCache.take` returns: the prefetch, if there was one, which C++ tests and then takes.
+@_expose(Cxx)
+final class PrefetchCacheEntryIfPresent {
+    private var entry: PrefetchCacheEntry?
+
+    fileprivate init(_ entry: consuming PrefetchCacheEntry?) {
+        self.entry = entry
+    }
+
+    /// Whether there was a prefetch.
+    var isPresent: Bool {
+        @used
+        get { entry != nil }
+    }
+
+    /// Moves the prefetch out; with none, or one taken twice, traps.
+    @used
+    func take() -> PrefetchCacheEntry {
+        guard let entry = entry.take() else {
+            fatalError("No prefetch, or a prefetch taken twice")
+        }
+        return entry
+    }
+}
+
+// C++ calls the free functions below, never a static member or an initializer of a Swift type: under Embedded Swift
+// the generated header reaches those through the type's metadata, which Embedded Swift does not emit. Each is @used, as
+// -O -wmo drops an internal declaration only C++ uses: rdar://179098545
+
+/// An empty `PrefetchCache`.
+@used
+@_expose(Cxx)
+func newPrefetchCache() -> PrefetchCache {
+    PrefetchCache()
 }

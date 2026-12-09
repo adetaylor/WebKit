@@ -38,9 +38,11 @@ extension IPC.ReceivedDecoder: MessageRingElement {
     static func null() -> Self { Self() }
 }
 
+#if canImport(Darwin)
 extension IPC.OutgoingMachMessage: MessageRingElement {
     static func null() -> Self { Self() }
 }
+#endif
 
 // FIXME: (rdar://151276000) withLock cannot take a value from outside its closure into the state, or return one taken
 // from it, so elements move in and out of the ring only by swap.
@@ -177,6 +179,7 @@ extension MessageRing where Element == IPC.ReceivedDecoder {
     }
 }
 
+#if canImport(Darwin)
 /// While the connection queue sends the first message, its slot is null and still counted.
 extension MessageRing where Element == IPC.OutgoingMachMessage {
     /// Moves the first message into `message`, which must be null, leaving its slot null and counted.
@@ -214,6 +217,7 @@ extension MessageRing where Element == IPC.OutgoingMachMessage {
         return storage[index].isNull() ? nil : storage[index].messageName()
     }
 }
+#endif
 
 extension MessageRing where Element == ConnectionAndIncomingMessage {
     /// Queues a non-null decoder for the connection, leaving `decoder` null.

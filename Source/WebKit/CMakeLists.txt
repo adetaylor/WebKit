@@ -1160,6 +1160,15 @@ if (APPLE)
         WebProcess/GPU/webrtc/SharedVideoFrame.cpp
     )
 endif ()
+if (NOT APPLE)
+    # IPC::Connection keeps its state in the IPC core's Swift module (WebKitPlatformSwift, below), whose generated header
+    # the core's C++ includes; with no WebKitPlatform subtarget off the Apple ports, that C++ builds here.
+    list(APPEND WebKit_SWIFT_INTEROP_SOURCES
+        Platform/IPC/Connection.cpp
+        Platform/IPC/Decoder.cpp
+        Platform/IPC/Encoder.cpp
+    )
+endif ()
 foreach (_f IN LISTS WebKit_SWIFT_INTEROP_SOURCES)
     cmake_path(GET _f FILENAME _fn)
     list(APPEND WebKit_UNIFIED_SOURCE_EXCLUDES "(^|[/\\\\])${_fn}( |$)")
@@ -1190,6 +1199,12 @@ WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER(WebKit WebKit
 if (TARGET WebCoreSwiftSupport)
     webkit_target_add_swift_options(WebKit "-I${WebCoreSwiftSupport_SWIFT_MODULE_DIR}")
     add_dependencies(WebKit_SwiftGeneratedDeps WebCoreSwiftSupport)
+endif ()
+# WebCore's Swift imports the image codec libraries' owners, and Embedded Swift loads every module that a module
+# WebKit's Swift imports was built with.
+if (TARGET WebCoreImageCodecLibraries)
+    webkit_target_add_swift_options(WebKit "-I${WebCoreImageCodecLibraries_SWIFT_MODULE_DIR}")
+    add_dependencies(WebKit_SwiftGeneratedDeps WebCoreImageCodecLibraries)
 endif ()
 if (TARGET WebCoreEME)
     webkit_target_add_swift_options(WebKit
@@ -2289,6 +2304,15 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
         ${WEBKIT_DIR}/WebProcess/Network/NetworkProcessConnection.swift
     )
+elseif (SWIFT_REQUIRED)
+    # The same, without the XPC service, the sandbox and the launcher's Cocoa half.
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/NetworkProcess/NetworkConnectionToWebProcess.swift
+        ${WEBKIT_DIR}/Shared/AuxiliaryProcess.swift
+        ${WEBKIT_DIR}/UIProcess/AuxiliaryProcessProxy.swift
+        ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
+        ${WEBKIT_DIR}/WebProcess/Network/NetworkProcessConnection.swift
+    )
 endif ()
 
 list(APPEND WebKit_SOURCES ${WebKit_DERIVED_SOURCES})
@@ -2348,10 +2372,10 @@ WEBKIT_DEFINE_SUBTARGET_WITH_PREFIX(WebKit WebKitShared
     DIRS DerivedSources)
 
 WEBKIT_FRAMEWORK(WebKit)
-# WebCore's and PAL's Swift are linked into WebKit's image off the Apple ports.
+# WebCore's and PAL's Swift, and the image codec libraries' owners, are linked into WebKit's image off the Apple ports.
 if (NOT USE_SWIFT_EMBEDDED)
     # The Embedded Swift link is below.
-    WEBKIT_LINK_SWIFT_RUNTIME(WebKit TARGETS WebKit WebCore PAL)
+    WEBKIT_LINK_SWIFT_RUNTIME(WebKit TARGETS WebKit WebCore PAL WebCoreImageCodecLibraries)
 endif ()
 if (USE_APPLE_INTERNAL_SDK)
     WEBKIT_TARGET_USE_PGO(WebKit PROFILE WebKit)
@@ -2477,6 +2501,79 @@ if (WebKit_USE_PLATFORM_SUBTARGET)
         WEBKIT_ADD_PREFIX_HEADER(WebKitPlatformARC WebKitPrefix.h PREFIX_NO_CODEGEN PREFIX_LANGUAGES OBJCXX)
         target_sources(WebKit PRIVATE $<TARGET_OBJECTS:WebKitPlatformARC>)
     endif ()
+endif ()
+
+if (NOT APPLE)
+    # The IPC core's Swift module off the Apple ports: IPC::Connection's incoming-message, wait-for-message, sync reply
+    # and sync message state, without the Mach send state (ConnectionSendLock.swift, ConnectionSendState.swift) and the
+    # Mach and Darwin files, since these ports send in C++ (Connection::platformSendOutgoingMessage), and with POSIX
+    # semaphores for the Mach ones its waits use. Its module map is Modules/Platform's without MachMessage.
+    set(WebKitPlatform_SWIFT_SOURCES
+        ${WEBKIT_DIR}/Platform/IPC/ConnectionState.swift
+        ${WEBKIT_DIR}/Platform/IPC/DecoderHeader.swift
+        ${WEBKIT_DIR}/Platform/IPC/Encoder.swift
+        ${WEBKIT_DIR}/Platform/IPC/IncomingMessagesLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/MessageRing.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamServerConnection.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncMessageState.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncMessageStateQueuesLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncMessageStatesLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/SyncReplyLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/WaitForMessageLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/unix/IPCSemaphorePOSIX.swift
+    )
+    set(_webkit_platform_module_dir "${WebKit_DERIVED_SOURCES_DIR}/Modules/Platform")
+    file(MAKE_DIRECTORY "${_webkit_platform_module_dir}")
+    file(WRITE "${_webkit_platform_module_dir}/module.modulemap.tmp"
+        "module WebKit_Platform_IPC [system] {\n"
+        "    requires cplusplus20\n"
+        "    // First: makes WebCore's declarations visible to the submodules below, as WebKit_Internal's does.\n"
+        "    module WebCoreSwiftModuleImports {\n"
+        "        header \"WebCoreSwiftModuleImports.h\"\n"
+        "        export *\n"
+        "    }\n"
+        "    module Connection {\n"
+        "        header \"${WEBKIT_DIR}/Platform/IPC/Connection.h\"\n"
+        "        export *\n"
+        "    }\n"
+        "    module ReceivedDecoder {\n"
+        "        header \"${WEBKIT_DIR}/Platform/IPC/ReceivedDecoder.h\"\n"
+        "        header \"${WEBKIT_DIR}/Platform/IPC/MessageFlags.h\"\n"
+        "        export *\n"
+        "    }\n"
+        "    module StreamServerConnection {\n"
+        "        header \"${WEBKIT_DIR}/Platform/IPC/StreamServerConnection.h\"\n"
+        "        export *\n"
+        "    }\n"
+        "}\n")
+    file(COPY_FILE "${_webkit_platform_module_dir}/module.modulemap.tmp" "${_webkit_platform_module_dir}/module.modulemap"
+        ONLY_IF_DIFFERENT)
+    # Modules/Internal/WebCoreSwiftModuleImports.h's include, here so that naming it does not load WebKit_Internal's module
+    # map, whose headers include Connection.h.
+    file(WRITE "${_webkit_platform_module_dir}/WebCoreSwiftModuleImports.h.tmp"
+        "#pragma once\n"
+        "#include <wtf/Platform.h>\n"
+        "#if __has_include(<WebCorePrivateSubmoduleImports.h>)\n"
+        "#include <WebCorePrivateSubmoduleImports.h>\n"
+        "#endif\n")
+    file(COPY_FILE "${_webkit_platform_module_dir}/WebCoreSwiftModuleImports.h.tmp"
+        "${_webkit_platform_module_dir}/WebCoreSwiftModuleImports.h" ONLY_IF_DIFFERENT)
+    add_library(WebKitPlatformSwift OBJECT ${WebKitPlatform_SWIFT_SOURCES})
+    target_include_directories(WebKitPlatformSwift PRIVATE $<TARGET_PROPERTY:WebKit,INCLUDE_DIRECTORIES>)
+    target_include_directories(WebKitPlatformSwift SYSTEM PRIVATE ${WebKit_SYSTEM_INCLUDE_DIRECTORIES})
+    target_compile_definitions(WebKitPlatformSwift PRIVATE WebKit_EXPORTS $<TARGET_PROPERTY:WebKit,COMPILE_DEFINITIONS>)
+    target_compile_options(WebKitPlatformSwift PRIVATE
+        "$<FILTER:$<TARGET_PROPERTY:WebKit,COMPILE_OPTIONS>,EXCLUDE,import-underlying-module|emit-clang-header|ninja-depfile|emit-compile-stamp|platform-swift-args|emit-dependencies|library-level|library-evolution|swiftinterface|module-interface|Source/WebKit/Modules/Internal>")
+    # The C++ that includes the generated header, which builds in WebKit_SwiftInterop (above).
+    set(WebKitPlatformSwift_SWIFT_INTEROP_SOURCES Platform/IPC/Connection.cpp Platform/IPC/Decoder.cpp Platform/IPC/Encoder.cpp)
+    set(WebKitPlatformSwift_SWIFT_NO_UNDERLYING_MODULE TRUE)
+    set(WebKitPlatformSwift_SWIFT_INTEROP_MODULE_PATH_SWIFT_ONLY TRUE)
+    WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER(WebKitPlatformSwift WebKitPlatform
+        "${_webkit_platform_module_dir}"
+        "${WebKit_DERIVED_SOURCES_DIR}/WebKitPlatform-Swift-Generated.h")
+    add_dependencies(WebKitPlatformSwift_SwiftGeneratedDeps WebKit_SwiftGeneratedDeps)
+    target_sources(WebKit PRIVATE $<TARGET_OBJECTS:WebKitPlatformSwift>)
+    add_dependencies(WebKit_SwiftInterop WebKitPlatformSwift_SwiftCxxHeader)
 endif ()
 
 if (WEBKIT_SDK_IS_MACOS OR WEBKIT_SDK_IS_IOS_FAMILY)

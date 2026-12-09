@@ -70,9 +70,13 @@ final class NetworkDiskCache {
 
     /// Opens the cache.
     ///
-    /// `options` is an `OptionSet<CacheOption>`'s bits: Swift cannot spell the instantiation.
-    @used
-    static func open(_ cachePath: consuming WTF.String, _ options: UInt8, _ sessionID: PAL.SessionID) -> NetworkDiskCache? {
+    /// `options` is an `OptionSet<CacheOption>`'s bits: Swift cannot spell the instantiation. C++ sees no generic
+    /// `Optional`, so the cache, if it opened, comes in a NetworkDiskCacheIfPresent.
+    static func open(_ cachePath: consuming WTF.String, _ options: UInt8, _ sessionID: PAL.SessionID) -> NetworkDiskCacheIfPresent {
+        NetworkDiskCacheIfPresent(openCache(cachePath, options, sessionID))
+    }
+
+    private static func openCache(_ cachePath: consuming WTF.String, _ options: UInt8, _ sessionID: PAL.SessionID) -> NetworkDiskCache? {
         if !WTF.FileSystemImpl.makeAllDirectories(cachePath) {
             return nil
         }
@@ -203,7 +207,6 @@ final class NetworkDiskCache {
     /// the decoders `decodeStorageRecord` calls, on a span of its header that lives only while it decodes, and the
     /// key, time stamp and body copies; with `request`, what `makeUseDecision` calls. None holds a pointer back to
     /// the caller or calls out.
-    @used
     static func useDecisionForTesting(
         _ sessionID: PAL.SessionID,
         _ record: borrowing WebKit.NetworkCache.Storage.Record,
@@ -219,7 +222,6 @@ final class NetworkDiskCache {
     ///
     /// `request` is borrowed for the call. The callers are NetworkCacheTestSupport (a local) and retrieve, with the
     /// request it owns. The C++ called with it is `cachePolicy`, `isGETRequest` and `isConditional`, all getters.
-    @used
     static func makeRetrieveDecision(_ request: WebCore.ResourceRequest) -> WebKit.NetworkCache.RetrieveDecision {
         assert(request.cachePolicy() != .DoNotUseAnyCache)
 
@@ -239,7 +241,6 @@ final class NetworkDiskCache {
     /// store, storeRedirect and storeCompressionDictionary pass their own borrowed parameters. The C++ called with
     /// them is getters, `parseRequestDirectives` and `computeFreshnessLifetimeForHTTPFamily`, which are free functions
     /// that read and return values.
-    @used
     static func makeStoreDecision(
         _ originalRequest: WebCore.ResourceRequest,
         _ response: WebCore.ResourceResponse,
@@ -374,12 +375,13 @@ final class NetworkDiskCache {
         _ privateRelayed: WebKit.PrivateRelayed,
         _ responseData: consuming WebKit.NetworkCache.FragmentedBufferPtr,
         _ completionHandler: WebKit.NetworkCache.MappedBodyHandlerBox
-    ) -> NetworkCacheEntry? {
-        store(request, response, privateRelayed, responseData, WebKit.NetworkCache.takeMappedBodyHandler(completionHandler))
+    ) -> Bool {
+        // Whether it stored: C++ sees no generic Optional.
+        store(request, response, privateRelayed, responseData, WebKit.NetworkCache.takeMappedBodyHandler(completionHandler)) != nil
     }
 
-    // The C++ entry boxes the mapped body handler and this one takes it, so store has two overloads.
-    @used
+    // The C++ entry boxes the mapped body handler and this one takes it, so store has two overloads; this one is Swift's.
+    @_expose(!Cxx)
     func store(
         _ request: borrowing WebCore.ResourceRequest,
         _ response: borrowing WebCore.ResourceResponse,
@@ -424,6 +426,18 @@ final class NetworkDiskCache {
         return cacheEntry
     }
 
+    /// `storeRedirect` for C++, which sees no generic Optional: whether it stored.
+    @_expose(Cxx, "storeRedirect")
+    @used
+    func storeRedirectFromCxx(
+        _ request: borrowing WebCore.ResourceRequest,
+        _ response: borrowing WebCore.ResourceResponse,
+        _ redirectRequest: borrowing WebCore.ResourceRequest,
+        _ maxAgeCap: WebKit.NetworkCache.OptionalSeconds
+    ) -> Bool {
+        storeRedirect(request, response, redirectRequest, maxAgeCap) != nil
+    }
+
     /// Stores a redirect response, keyed by the request.
     ///
     /// `request`, `response` and `redirectRequest` are borrowed for the call. NetworkResourceLoader passes locals and
@@ -431,7 +445,7 @@ final class NetworkDiskCache {
     /// called with them is makeStoreDecision and the URL getters; makeRedirectEntry gets copies of `response` and
     /// `redirectRequest`. Everything is read and copied before `storage.store`, which gets only the record and no
     /// completion handler.
-    @used
+    @_expose(!Cxx)
     func storeRedirect(
         _ request: borrowing WebCore.ResourceRequest,
         _ response: borrowing WebCore.ResourceResponse,
@@ -1002,9 +1016,35 @@ final class NetworkDiskCacheWeakReference {
         self.cache = cache
     }
 
-    /// The cache, if it still exists.
+    /// The cache, if it still exists, in a NetworkDiskCacheIfPresent: C++ sees no generic `Optional`.
     @used
-    func get() -> NetworkDiskCache? { cache }
+    func get() -> NetworkDiskCacheIfPresent { NetworkDiskCacheIfPresent(cache) }
+}
+
+/// A cache if there is one, which C++ tests and then takes: under Embedded Swift the generated header has no generic
+/// `Optional`.
+@_expose(Cxx)
+final class NetworkDiskCacheIfPresent {
+    private var cache: NetworkDiskCache?
+
+    fileprivate init(_ cache: NetworkDiskCache?) {
+        self.cache = cache
+    }
+
+    /// Whether there is a cache.
+    var isPresent: Bool {
+        @used
+        get { cache != nil }
+    }
+
+    /// Moves the cache out; with no cache, or a cache taken twice, traps.
+    @used
+    func take() -> NetworkDiskCache {
+        guard let cache = cache.take() else {
+            fatalError("No cache, or a cache taken twice")
+        }
+        return cache
+    }
 }
 
 extension NetworkCacheHandlerBox where Handler == WebKit.NetworkCache.SharedBufferCompletionHandler? {
@@ -1014,4 +1054,44 @@ extension NetworkCacheHandlerBox where Handler == WebKit.NetworkCache.SharedBuff
         }
         WebKit.NetworkCache.invokeSharedBufferCompletionHandler(consuming: handler, buffer)
     }
+}
+
+// C++ calls the free functions below, never a static member or an initializer of a Swift type: under Embedded Swift
+// the generated header reaches those through the type's metadata, which Embedded Swift does not emit. Each is @used, as
+// -O -wmo drops an internal declaration only C++ uses: rdar://179098545
+
+/// `NetworkDiskCache.open`.
+@used
+@_expose(Cxx)
+func openNetworkDiskCache(_ cachePath: consuming WTF.String, _ options: UInt8, _ sessionID: PAL.SessionID) -> NetworkDiskCacheIfPresent {
+    NetworkDiskCache.open(cachePath, options, sessionID)
+}
+
+/// `NetworkDiskCache.useDecisionForTesting`.
+@used
+@_expose(Cxx)
+func networkDiskCacheUseDecisionForTesting(
+    _ sessionID: PAL.SessionID,
+    _ record: borrowing WebKit.NetworkCache.Storage.Record,
+    _ request: borrowing WebCore.ResourceRequest
+) -> Int32 {
+    NetworkDiskCache.useDecisionForTesting(sessionID, record, request)
+}
+
+/// `NetworkDiskCache.makeRetrieveDecision`.
+@used
+@_expose(Cxx)
+func networkDiskCacheRetrieveDecision(_ request: WebCore.ResourceRequest) -> WebKit.NetworkCache.RetrieveDecision {
+    NetworkDiskCache.makeRetrieveDecision(request)
+}
+
+/// `NetworkDiskCache.makeStoreDecision`.
+@used
+@_expose(Cxx)
+func networkDiskCacheStoreDecision(
+    _ originalRequest: WebCore.ResourceRequest,
+    _ response: WebCore.ResourceResponse,
+    _ bodySize: Int
+) -> WebKit.NetworkCache.StoreDecision {
+    NetworkDiskCache.makeStoreDecision(originalRequest, response, bodySize)
 }

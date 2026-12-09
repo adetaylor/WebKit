@@ -21,11 +21,49 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+#if hasFeature(Embedded)
+// Embedded Swift has no Glibc overlay; the C library is its Clang module.
+internal import SwiftGlibc
+#else
 import Dispatch
+#endif
 import WebKit_Internal.NetworkCacheCxx
 import wtf
 
 // The @used declarations are the ones C++ calls: -O -wmo drops an internal declaration that only C++ uses (rdar://179098545).
+
+#if hasFeature(Embedded)
+/// The limit of a traversal's reads in progress under Embedded Swift, which has no Dispatch overlay: DispatchSemaphore's
+/// members that the traversal uses, over a POSIX semaphore.
+@safe
+private final class TraversalSlots: @unchecked Sendable {
+    // sem_post and sem_wait are safe from any thread; the pointer is the semaphore's, from init to deinit.
+    private let semaphore: UnsafeMutablePointer<sem_t>
+
+    init(value: Int) {
+        unsafe semaphore = UnsafeMutablePointer<sem_t>.allocate(capacity: 1)
+        let result = unsafe sem_init(semaphore, 0, UInt32(value))
+        precondition(result == 0)
+    }
+
+    deinit {
+        _ = unsafe sem_destroy(semaphore)
+        unsafe semaphore.deallocate()
+    }
+
+    func signal() {
+        _ = unsafe sem_post(semaphore)
+    }
+
+    /// Takes a slot, waiting for one; a wait an interrupt ends early is repeated.
+    func wait() {
+        while unsafe sem_wait(semaphore) != 0 {
+        }
+    }
+}
+#else
+private typealias TraversalSlots = DispatchSemaphore
+#endif
 
 private struct PartitionEntry {
     let recordPath: WTF.String
@@ -39,7 +77,7 @@ extension NetworkCacheStorageIO {
     /// the limit of reads in progress.
     fileprivate func traverseRecords(
         _ operation: NetworkCacheTraverseOperation,
-        _ slots: DispatchSemaphore,
+        _ slots: TraversalSlots,
         _ partitionName: NetworkCacheIsolatedString?,
         _ expectedType: NetworkCacheIsolatedString,
         _ flags: UInt8
@@ -122,7 +160,7 @@ extension NetworkCacheStorageIO {
     /// Reads one record file through IOChannel; on the main thread, decodes its header and calls the traversal's handler.
     fileprivate func traverseReadRecord(
         _ operation: NetworkCacheTraverseOperation,
-        _ slots: DispatchSemaphore,
+        _ slots: TraversalSlots,
         _ recordPath: borrowing WTF.String,
         _ detail: TraverseRecordDetail
     ) {
@@ -185,7 +223,7 @@ extension NetworkCacheStorage {
     ) {
         assert(WTF.RunLoop.isMain())
         let traverseOperation = NetworkCacheTraverseOperation(traverseHandler)
-        let slots = DispatchSemaphore(value: Self.maxParallelActivityCount)
+        let slots = TraversalSlots(value: Self.maxParallelActivityCount)
         let io = io
         let isolatedType = NetworkCacheIsolatedString(type)
         ioQueue.dispatch(

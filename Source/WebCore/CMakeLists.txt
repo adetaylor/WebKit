@@ -5086,7 +5086,18 @@ else ()
             loader/ResourceMonitorChecker.h
             loader/ResourceMonitorPersistence.h
             loader/ResourceMonitorThrottlerHolder.h
+
+            # JSC::Yarr::RegularExpression, which ContentExtensionsBackend.swift imports as
+            # JavaScriptCore_Private.Cxx.RegularExpression where JavaScriptCore_Private is a module (the Apple ports).
+            "${JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS_DIR}/JavaScriptCore/RegularExpression.h"
         )
+        if (NOT WIN32)
+            # The resource monitors' block-taking calls onto the main thread and their throttler's work queue, which
+            # MainThreadBlocks.h and ResourceMonitorThrottlerHolder.cpp have on the Apple ports only; built with blocks
+            # (below), as ThreadedScrollingTree.cpp is.
+            list(APPEND WebCore_SWIFT_INTEROP_SOURCES loader/ResourceMonitorDispatch.cpp)
+            list(APPEND _webcore_swift_core_submodules loader/ResourceMonitorDispatch.h)
+        endif ()
     endif ()
     # Private Click Measurement's parsing and validity checks, which PrivateClickMeasurement.cpp (in
     # _webcore_swift_interop_sources_not_apple) calls on every port; its Cocoa half (PrivateClickMeasurementCocoa.swift)
@@ -5158,7 +5169,7 @@ else ()
         dom/Exception.h dom/ExceptionCode.h dom/OriginKeyed.h dom/SandboxFlags.h Modules/fetch/FetchHeadersGuard.h
         loader/CrossOriginAccessControl.h loader/CrossOriginEmbedderPolicy.h loader/CrossOriginEmbedderPolicyValue.h
         loader/CrossOriginOpenerPolicy.h loader/DocumentIsolationPolicy.h loader/FrameLoaderTypes.h loader/IntegrityPolicy.h
-        loader/ResourceCryptographicDigest.h page/SecurityOrigin.h platform/network/HTTPHeaderMap.h
+        loader/ResourceCryptographicDigest.h page/SecurityOrigin.h page/SecurityPolicy.h platform/network/HTTPHeaderMap.h
         platform/network/HTTPStatusCodes.h platform/network/StoredCredentialsPolicy.h)
     if (USE_CURL)
         list(APPEND _webcore_swift_core_submodules platform/network/curl/ResourceResponse.h)
@@ -5191,6 +5202,8 @@ else ()
         html/parser/HTMLResourcePreloader.h html/parser/CSSPreloadScanner.h html/parser/HTMLPreloadScanner.h
         html/HTMLImageElement.h loader/LinkLoader.h)
     target_sources(WebCore PRIVATE
+        ${WEBCORE_DIR}/platform/image-decoders/ImageDecoderCore.swift
+        ${WEBCORE_DIR}/platform/image-decoders/ImageDecoderFrameCache.swift
         ${WEBCORE_DIR}/platform/image-decoders/ImageFrameBuffer.swift
         ${WEBCORE_DIR}/platform/image-decoders/bmp/BMPImageDecoder.swift
         ${WEBCORE_DIR}/platform/image-decoders/bmp/BMPImageReader.swift
@@ -5198,11 +5211,20 @@ else ()
         ${WEBCORE_DIR}/platform/image-decoders/gif/GIFImageReader.swift
         ${WEBCORE_DIR}/platform/image-decoders/ico/ICODirectory.swift
         ${WEBCORE_DIR}/platform/image-decoders/ico/ICOImageDecoder.swift
+        ${WEBCORE_DIR}/platform/image-decoders/jpeg/JPEGImageDecoder.swift
+        ${WEBCORE_DIR}/platform/image-decoders/png/PNGAnimation.swift
+        ${WEBCORE_DIR}/platform/image-decoders/png/PNGImageDecoder.swift
+        ${WEBCORE_DIR}/platform/image-decoders/png/PNGImageReader.swift
+        ${WEBCORE_DIR}/platform/image-decoders/webp/WEBPImageDecoder.swift
     )
-    set(_webcore_swift_image_decoder_sources
-        platform/image-decoders/bmp/BMPImageDecoder.cpp
-        platform/image-decoders/gif/GIFImageDecoder.cpp
-        platform/image-decoders/ico/ICOImageDecoder.cpp)
+    if (USE_JPEGXL)
+        target_sources(WebCore PRIVATE ${WEBCORE_DIR}/platform/image-decoders/jpegxl/JPEGXLImageDecoder.swift)
+    endif ()
+    if (USE_AVIF)
+        target_sources(WebCore PRIVATE ${WEBCORE_DIR}/platform/image-decoders/avif/AVIFImageDecoder.swift)
+    endif ()
+    list(APPEND _webcore_swift_core_submodules platform/graphics/ImageBackingStore.h)
+    set(_webcore_swift_image_decoder_sources platform/image-decoders/SwiftImageDecoder.cpp)
     list(REMOVE_ITEM WebCore_SOURCES ${_webcore_swift_image_decoder_sources})
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES ${_webcore_swift_image_decoder_sources})
     string(APPEND _webcore_swift_modules
@@ -5406,6 +5428,15 @@ else ()
         add_dependencies(WebCore_SwiftGeneratedDeps WebCoreWebGL)
     endif ()
 
+    # The owners of the image codec libraries' handles, which the image decoders' Swift imports instead of the
+    # libraries' modules. A static library linked into WebCore.
+    if ("CZlib" IN_LIST WEBKIT_SWIFT_IMAGE_LIBRARY_MODULES AND "CWebP" IN_LIST WEBKIT_SWIFT_IMAGE_LIBRARY_MODULES)
+        add_subdirectory(platform/image-decoders/libraries)
+        target_link_libraries(WebCore PRIVATE WebCoreImageCodecLibraries)
+        webkit_target_add_swift_options(WebCore "-I${WebCoreImageCodecLibraries_SWIFT_MODULE_DIR}")
+        add_dependencies(WebCore_SwiftGeneratedDeps WebCoreImageCodecLibraries)
+    endif ()
+
     if (WIN32)
         # The shared importer flags declare WebCore's and PAL's exports __declspec(dllimport), as every
         # other Swift target sees them. WebCore's own Swift is in WebCore.dll, with PAL, so it references
@@ -5485,10 +5516,13 @@ if (DEFINED WebCore_SWIFT_INTEROP_SOURCES)
 
     if (NOT APPLE AND NOT WIN32)
         # ThreadedScrollingTree::dispatchToScrollingCoordinator takes a block, which Swift calls on every port, so this file is
-        # built with blocks and WebCore links the blocks runtime.
+        # built with blocks and WebCore links the blocks runtime; so is ResourceMonitorDispatch.cpp, for the resource monitors.
         string(JSON _blocks_runtime_dir GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths" "runtimeLibraryPaths" 0)
         string(JSON _blocks_resource_dir GET "${WEBKIT_SWIFT_TARGET_INFO}" "paths" "runtimeResourcePath")
         set_source_files_properties(${WEBCORE_DIR}/page/scrolling/ThreadedScrollingTree.cpp PROPERTIES COMPILE_OPTIONS "-fblocks;-isystem${_blocks_resource_dir}/Block")
+        if (ENABLE_CONTENT_EXTENSIONS)
+            set_source_files_properties(${WEBCORE_DIR}/loader/ResourceMonitorDispatch.cpp PROPERTIES COMPILE_OPTIONS "-fblocks;-isystem${_blocks_resource_dir}/Block")
+        endif ()
         if (USE_SWIFT_EMBEDDED)
             # FIXME: The toolchain's shared blocks runtime is not visible in the web process's sandbox, and Embedded
             # WebKit needs no Swift library at run time, so link the static one.

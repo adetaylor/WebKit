@@ -25,7 +25,9 @@
 // The members of AuxiliaryProcessProxy that are Swift. The class's SWIFT_PRIVATE_FILEID names this file, so its protected
 // and private members are visible here and nowhere else in Swift.
 
+#if WTF_PLATFORM_COCOA
 import Foundation
+#endif
 import WebKit_Internal
 
 extension WebKit.AuxiliaryProcessProxy {

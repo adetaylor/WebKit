@@ -63,7 +63,6 @@ final class NetworkCacheCompressionDictionaryEntry {
     }
 
     /// A dictionary for a response body, stamped now, with the SHA-256 of the body.
-    @used
     static func make(
         key: consuming WebKit.NetworkCache.Key,
         info: consuming WebKit.NetworkCache.CompressionDictionaryInfo,
@@ -124,7 +123,7 @@ final class NetworkCacheCompressionDictionaryEntry {
     /// checksum.
     ///
     /// The header span is read only by the decoders called here.
-    @used
+    @_expose(!Cxx) // Swift's: C++, which sees no generic Optional, calls decodeStorageRecordForTesting.
     static func decodeStorageRecord(
         _ record: borrowing WebKit.NetworkCache.Storage.Record
     ) -> NetworkCacheCompressionDictionaryEntry? {
@@ -167,4 +166,61 @@ final class NetworkCacheCompressionDictionaryEntry {
             sourceBody: record.body
         )
     }
+
+    /// `decodeStorageRecord` for the test support's `NCTSCompressionDictionaryDecode`, which tests the result and then
+    /// takes the entry: C++ sees no generic `Optional`.
+    static func decodeStorageRecordForTesting(
+        _ record: borrowing WebKit.NetworkCache.Storage.Record
+    ) -> NetworkCacheDecodedCompressionDictionaryEntry {
+        NetworkCacheDecodedCompressionDictionaryEntry(decodeStorageRecord(record))
+    }
+}
+
+/// What `decodeStorageRecordForTesting` returns: the decoded entry, if any, which C++ tests and then takes.
+@_expose(Cxx)
+final class NetworkCacheDecodedCompressionDictionaryEntry {
+    private var entry: NetworkCacheCompressionDictionaryEntry?
+
+    fileprivate init(_ entry: consuming NetworkCacheCompressionDictionaryEntry?) {
+        self.entry = entry
+    }
+
+    /// Whether the record decoded.
+    var isDecoded: Bool {
+        @used
+        get { entry != nil }
+    }
+
+    /// Moves the entry out; a record that did not decode, or an entry taken twice, traps.
+    @used
+    func take() -> NetworkCacheCompressionDictionaryEntry {
+        guard let entry = entry.take() else {
+            fatalError("A decoded entry was taken twice or the record did not decode")
+        }
+        return entry
+    }
+}
+
+// C++ calls the free functions below, never a static member or an initializer of a Swift type: under Embedded Swift
+// the generated header reaches those through the type's metadata, which Embedded Swift does not emit. Each is @used, as
+// -O -wmo drops an internal declaration only C++ uses: rdar://179098545
+
+/// `NetworkCacheCompressionDictionaryEntry.make`.
+@used
+@_expose(Cxx)
+func makeNetworkCacheCompressionDictionaryEntry(
+    key: consuming WebKit.NetworkCache.Key,
+    info: consuming WebKit.NetworkCache.CompressionDictionaryInfo,
+    buffer: borrowing WebKit.NetworkCache.FragmentedBufferPtr
+) -> NetworkCacheCompressionDictionaryEntry {
+    NetworkCacheCompressionDictionaryEntry.make(key: key, info: info, buffer: buffer)
+}
+
+/// `NetworkCacheCompressionDictionaryEntry.decodeStorageRecordForTesting`.
+@used
+@_expose(Cxx)
+func decodeNetworkCacheCompressionDictionaryEntryForTesting(
+    _ record: borrowing WebKit.NetworkCache.Storage.Record
+) -> NetworkCacheDecodedCompressionDictionaryEntry {
+    NetworkCacheCompressionDictionaryEntry.decodeStorageRecordForTesting(record)
 }

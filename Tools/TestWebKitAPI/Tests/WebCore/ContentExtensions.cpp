@@ -156,7 +156,7 @@ using URLFilterPatterns = Vector<ContentExtensions::URLFilterPatternForTesting>;
 static constexpr uint64_t anyNFASize = std::numeric_limits<uint64_t>::max();
 
 // The node count of each NFA the patterns make, each pattern expected to parse.
-static Vector<uint64_t> nfaNodeCounts(const URLFilterPatterns& patterns, uint64_t maxNFASize = anyNFASize)
+static Vector<ContentExtensions::SwiftUInt64> nfaNodeCounts(const URLFilterPatterns& patterns, uint64_t maxNFASize = anyNFASize)
 {
     auto parsed = ContentExtensions::parseURLFiltersForTesting(patterns, maxNFASize);
     EXPECT_EQ(patterns.size(), parsed.statuses.size());

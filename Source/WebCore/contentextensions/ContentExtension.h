@@ -52,7 +52,7 @@ public:
     const URL& extensionBaseURL() const LIFETIME_BOUND { return m_extensionBaseURL; }
     const CompiledContentExtension& compiledExtension() const { return m_compiledExtension.get(); }
     NODELETE StyleSheetContents* globalDisplayNoneStyleSheet();
-    const Vector<uint64_t>& universalActions() const LIFETIME_BOUND { return m_universalActions; }
+    const Vector<SwiftUInt64>& universalActions() const LIFETIME_BOUND { return m_universalActions; }
 
     // Tells this object from any other, as a collection's Swift matchers do: never reused, unlike an address.
     uint64_t swiftKey() const { return m_swiftKey.toUInt64(); }
@@ -73,7 +73,7 @@ private:
     const RefPtr<StyleSheetContents> m_globalDisplayNoneStyleSheet;
     void compileGlobalDisplayNoneStyleSheet();
 
-    Vector<uint64_t> m_universalActions;
+    Vector<SwiftUInt64> m_universalActions;
     AtomicObjectIdentifier<ContentExtension> m_swiftKey { AtomicObjectIdentifier<ContentExtension>::generate() };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
@@ -96,7 +96,7 @@ public:
     std::span<const uint8_t> topURLFiltersBytecode() const LIFETIME_BOUND;
     std::span<const uint8_t> frameURLFiltersBytecode() const LIFETIME_BOUND;
     std::span<const uint8_t> serializedActions() const LIFETIME_BOUND;
-    std::span<const uint64_t> universalActions() const LIFETIME_BOUND { return m_contentExtension->universalActions().span(); }
+    std::span<const SwiftUInt64> universalActions() const LIFETIME_BOUND { return m_contentExtension->universalActions().span(); }
 
 private:
     Ref<ContentExtension> m_contentExtension;

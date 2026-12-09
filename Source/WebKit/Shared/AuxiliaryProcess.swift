@@ -26,8 +26,10 @@
 // The members of AuxiliaryProcess that are Swift. The class's SWIFT_PRIVATE_FILEID names this file, so its protected and
 // private members are visible here and nowhere else in Swift.
 
+#if WTF_PLATFORM_COCOA
 import Darwin
 import Foundation
+#endif
 import WebKit_Internal
 
 extension WebKit.AuxiliaryProcess {
@@ -37,7 +39,7 @@ extension WebKit.AuxiliaryProcess {
         // Stop the run loop for GTK and WPE to ensure a normal exit, since stopRunLoop()
         // releases resources like EGL displays before the process exits.
         #if WTF_PLATFORM_GTK || WTF_PLATFORM_WPE
-        stopRunLoop()
+        dispatchStopRunLoop()
         #else
         WTF.terminateProcess(EXIT_SUCCESS)
         #endif
@@ -204,7 +206,7 @@ extension WebKit.AuxiliaryProcess {
         // C++: Source/WebKit/Shared/AuxiliaryProcess.cpp:88
         assert(unsafe WTF.processType().value == parameters.processType)
         #else
-        WTF.setAuxiliaryProcessType(parameters.processType)
+        unsafe WTF.setAuxiliaryProcessType(parameters.processType)
         #endif
 
         // C++: Source/WebKit/Shared/AuxiliaryProcess.cpp:93

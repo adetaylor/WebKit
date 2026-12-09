@@ -254,7 +254,10 @@ final class ConnectionState: Sendable {
     private let waitForMessage = WaitForMessageLock()
     private let incoming = IncomingMessagesLock()
     private let syncReply = SyncReplyLock()
+    #if canImport(Darwin)
+    // The Mach send state. The other platforms send in C++ (Connection::platformSendOutgoingMessage).
     private let send: ConnectionSendLock
+    #endif
     /// The bound SyncMessageState's scheduling of this connection.
     ///
     /// Guarded, with syncStateSerial, by the state's queues lock: relaxed loads and stores inside queues.withLock only.
@@ -263,10 +266,11 @@ final class ConnectionState: Sendable {
     let syncStateSerial = Atomic<UInt64>(0)
 
     private init(_ key: IPC.ConnectionStateKey) {
+        #if canImport(Darwin)
         send = ConnectionSendLock(key)
+        #endif
     }
 
-    @used
     static func create(_ key: IPC.ConnectionStateKey) -> ConnectionState {
         ConnectionState(key)
     }
@@ -1037,6 +1041,7 @@ final class ConnectionState: Sendable {
         incoming.withLock { $0.messages.removeAll() }
     }
 
+    #if canImport(Darwin)
     /// Sends the message on the calling thread if it may and nothing is queued, or queues it; any thread.
     ///
     /// A message sent directly, or refused, stays in `message` for the C++ caller to destroy. A queue growing large
@@ -1133,6 +1138,7 @@ final class ConnectionState: Sendable {
         var callback = callback
         send.withLock { swap(&$0.growingLargeCallback, &callback) }
     }
+    #endif
 }
 
 extension IPC.Connection {
@@ -1142,4 +1148,15 @@ extension IPC.Connection {
     fileprivate static func dispatchCallerMessageNoReceiveQueueTook(_ message: inout IPC.ReceivedDecoder) {
         callerDispatchReceivedMessage(&message)
     }
+}
+
+// C++ calls the free functions below, never a static member or an initializer of a Swift type: under Embedded Swift
+// the generated header reaches those through the type's metadata, which Embedded Swift does not emit. Each is @used, as
+// -O -wmo drops an internal declaration only C++ uses: rdar://179098545
+
+/// `ConnectionState.create`.
+@used
+@_expose(Cxx)
+func makeConnectionState(_ key: IPC.ConnectionStateKey) -> ConnectionState {
+    ConnectionState.create(key)
 }

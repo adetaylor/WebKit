@@ -28,17 +28,13 @@ internal import WebKit_Internal
 ///
 /// Each box is parked and called on the main thread, where the callers of `removeContentRuleList` and
 /// `removeContentRuleListFile` (WKContentRuleListStore, the C API, WebExtensionContext) make the handler.
-final class ContentRuleListStoreErrorCallbackHolder: Sendable, CustomReflectable {
+final class ContentRuleListStoreErrorCallbackHolder: Sendable {
     static let shared = ContentRuleListStoreErrorCallbackHolder()
 
     private let callbacks = Mutex<[UInt64: [UInt64: API.ContentRuleListStore.ErrorCallbackBox]]>([:])
     private let lastRequest = Atomic<UInt64>(0)
 
     private init() {
-    }
-
-    var customMirror: Mirror {
-        Mirror(self, children: [])
     }
 
     /// Called on the main thread: keeps `box` for `owner` until `complete`, and returns its request.
@@ -67,3 +63,10 @@ final class ContentRuleListStoreErrorCallbackHolder: Sendable, CustomReflectable
         unsafe API.ContentRuleListStore.callWithError(box, error) // U5(main): parked on main.
     }
 }
+
+// Reflection would read the callbacks without their lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
+extension ContentRuleListStoreErrorCallbackHolder: CustomReflectable {
+    var customMirror: Mirror { Mirror(self, children: []) }
+}
+#endif

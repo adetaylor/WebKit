@@ -23,7 +23,9 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+#if !hasFeature(Embedded)
 import Dispatch
+#endif
 internal import Synchronization
 internal import WebCore_Private
 internal import WebCore_Private.Core.ContentExtensionCompiler
@@ -381,9 +383,17 @@ private var lastContentRuleListStoreClosureRequest: UInt64 = 0
 private let contentRuleListStoreReplies = Mutex<[UInt64: ContentRuleListStoreReply]>([:])
 private let lastContentRuleListStoreReplyToken = Atomic<UInt64>(0)
 
+/// A store path's serial queue: a DispatchQueue, or under Embedded Swift, which has no Dispatch overlay, a WTF WorkQueue
+/// (ContentRuleListStore::makeQueue()).
+#if hasFeature(Embedded)
+private typealias ContentRuleListStoreQueue = WebKit.NetworkCache.NetworkCacheQueue
+#else
+private typealias ContentRuleListStoreQueue = DispatchQueue
+#endif
+
 /// The queue of each store path, by the path's code units, and the number of stores of the path.
 @MainActor
-private var contentRuleListStoreQueues: [[UInt16]: (queue: DispatchQueue, storeCount: Int)] = [:]
+private var contentRuleListStoreQueues: [[UInt16]: (queue: ContentRuleListStoreQueue, storeCount: Int)] = [:]
 
 /// The store of each reply in flight, by token, which the reply releases after completing its request.
 @MainActor
@@ -586,7 +596,11 @@ extension API.ContentRuleListStore {
             return
         }
         // Serial, at the default QoS, with an autorelease pool around each job, as the C++'s WTF WorkQueue is.
+        #if hasFeature(Embedded)
+        let queue = makeQueue().get()
+        #else
         let queue = DispatchQueue(label: "ContentRuleListStore Queue", qos: .default, autoreleaseFrequency: .workItem)
+        #endif
         contentRuleListStoreQueues[key] = (queue, 1)
     }
 
@@ -711,9 +725,17 @@ extension API.ContentRuleListStore {
             preconditionFailure("A store keeps its path's queue until it is destroyed")
         }
         // Sends only the token and body, which are Sendable.
+        #if hasFeature(Embedded)
+        queue.dispatch(
+            consuming: .init(sendable: {
+                Self.runOnStoreQueue(token, body)
+            })
+        )
+        #else
         queue.async {
             Self.runOnStoreQueue(token, body)
         }
+        #endif
     }
 
     private nonisolated static func runOnStoreQueue(

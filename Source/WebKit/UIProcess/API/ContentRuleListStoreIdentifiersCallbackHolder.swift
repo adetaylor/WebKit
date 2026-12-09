@@ -29,17 +29,13 @@ internal import wtf
 ///
 /// Each box is parked and called on the main thread, where the callers of `getAvailableContentRuleListIdentifiers`
 /// (WKContentRuleListStore, the C API, WebKitUserContentFilterStore) make the handler.
-final class ContentRuleListStoreIdentifiersCallbackHolder: Sendable, CustomReflectable {
+final class ContentRuleListStoreIdentifiersCallbackHolder: Sendable {
     static let shared = ContentRuleListStoreIdentifiersCallbackHolder()
 
     private let callbacks = Mutex<[UInt64: [UInt64: API.ContentRuleListStore.IdentifiersCallbackBox]]>([:])
     private let lastRequest = Atomic<UInt64>(0)
 
     private init() {
-    }
-
-    var customMirror: Mirror {
-        Mirror(self, children: [])
     }
 
     /// Called on the main thread: keeps `box` for `owner` until `complete`, and returns its request.
@@ -72,3 +68,10 @@ final class ContentRuleListStoreIdentifiersCallbackHolder: Sendable, CustomRefle
         unsafe API.ContentRuleListStore.callWithIdentifiers(box, identifierVector) // U5(main): parked on main.
     }
 }
+
+// Reflection would read the callbacks without their lock. Embedded Swift has no reflection.
+#if !hasFeature(Embedded)
+extension ContentRuleListStoreIdentifiersCallbackHolder: CustomReflectable {
+    var customMirror: Mirror { Mirror(self, children: []) }
+}
+#endif

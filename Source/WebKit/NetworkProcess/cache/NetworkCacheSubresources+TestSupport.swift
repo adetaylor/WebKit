@@ -57,9 +57,9 @@ extension NetworkCacheSubresourceInfo {
 /// The loads the test support passes to `makeForTesting`, appended one by one from C++.
 @_expose(Cxx)
 final class NetworkCacheSubresourceLoadList {
+    @_expose(!Cxx) // An Array, which the generated header has no binding for under Embedded Swift; C++ appends.
     fileprivate(set) var loads: [NetworkCacheSubresourceLoad] = []
     /// An empty list.
-    @used
     init() {}
     /// Appends a load of a request under a key; the load keeps both, so they are taken `consuming`.
     @used
@@ -70,10 +70,8 @@ final class NetworkCacheSubresourceLoadList {
 
 /// What `infoCoderRoundTrip` returns: the info encoded again, and whether its decode read all of the input.
 @_expose(Cxx)
-struct NetworkCacheSubresourceInfoRoundTrip {
-    // C++ reads both fields and takes this type's metadata, which -O -wmo does not emit for internal declarations only
-    // C++ uses: rdar://179098545
-    @used static func keepTypeMetadata() -> Any.Type { Self.self }
+final class NetworkCacheSubresourceInfoRoundTrip {
+    // C++ reads both fields, which -O -wmo does not emit for internal declarations only C++ uses: rdar://179098545
 
     /// The info encoded again; null when the input does not decode.
     var data: WebKit.NetworkCache.Data { @used get { storedData } }
