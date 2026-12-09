@@ -253,6 +253,57 @@ shapes.WebToGPUStreamLarge = {
     }
 };
 
+// Drawing that moves between two canvases every 16 calls, alternating fillRect and fillText, with a 768x768 image write
+// (2.25 MB, over the 2 MB stream buffer) as every 1024th call. Each canvas has its own destination in the one stream, so
+// every move sends SetStreamDestinationID and makes the GPU process look the receiver up, and each image write goes out
+// of stream. (Both calls reach the same receiver type: fillText is not a second receiver.) Two reads, one pixel each,
+// wait for the pass.
+shapes.WebToGPUStreamDestinationSwitch = {
+    count: 4096,
+    setup() {
+        const image = new ImageData(768, 768);
+        const words = new Uint32Array(image.data.buffer), next = rng(0x3c5e);
+        for (let i = 0; i < words.length; ++i) words[i] = (next() | 0xff000000) >>> 0;
+        const contexts = [makeContext(256), makeContext(256)];
+        for (const ctx of contexts) ctx.font = '12px Helvetica';
+        prepared = { contexts, image, texts: Array.from({ length: 8 }, (_, i) => 'bench ' + i) };
+    },
+    async run(pass) {
+        const { contexts, image, texts } = prepared, next = rng(0x6e51);
+        const t0 = performance.now();
+        for (const ctx of contexts) {
+            ctx.fillStyle = 'rgb(0, 0, 0)';
+            ctx.fillRect(0, 0, 256, 256);
+        }
+        for (let i = 0; i < this.count; ++i) {
+            const ctx = contexts[(i >> 4) & 1];
+            if ((i & 1023) == 1023) {
+                ctx.putImageData(image, 0, 0);
+                continue;
+            }
+            ctx.fillStyle = colors[next() & 63];
+            if (i & 1)
+                ctx.fillText(texts[next() & 7], next() & 255, next() & 255);
+            else
+                ctx.fillRect(next() & 255, next() & 255, 1 + (next() & 31), 1 + (next() & 31));
+        }
+        for (const ctx of contexts)
+            ctx.getImageData(0, 0, 1, 1);
+        const ms = performance.now() - t0;
+        const hash = new Hash();
+        if (pass == 0) {
+            hash.str('WebToGPUStreamDestinationSwitch');
+            for (const ctx of contexts) hash.bytes(ctx.getImageData(0, 0, 256, 256).data);
+        }
+        return { ms, bytes: this.count * 48 + 4 * 768 * 768 * 4, checksum: pass == 0 ? hash.hex() : '' };
+    }
+};
+
+// The shapes the four-queue kind runs on four pages at once: each page runs the single-page shape under another name.
+shapes.WebToGPUStreamDrawFourQueues = shapes.WebToGPUStreamDraw;
+shapes.WebToGPUStreamLargeFourQueues = shapes.WebToGPUStreamLarge;
+shapes.WebToGPUStreamDestinationSwitchFourQueues = shapes.WebToGPUStreamDestinationSwitch;
+
 // Draws once, so that the page's web process opens its connection to the GPU process.
 shapes.Lifecycle = {
     async run() {
@@ -265,9 +316,37 @@ shapes.Lifecycle = {
     }
 };
 
+// Cache API lookups, many in flight at once: each is a message to the network process whose reply is a promise
+// (Connection::sendWithPromisedReply), so the reply runs through the connection's reply dispatcher. Needs a secure
+// context, so the page comes from the local server.
+shapes.WebToNetworkPromisedReply = {
+    count: 1000,
+    async setup() {
+        const cache = await caches.open('bench');
+        for (let i = 0; i < 64; ++i)
+            await cache.put('/entry/' + i, new Response('body' + i, { status: 200 + (i % 3), headers: { 'x-n': String(i) } }));
+        prepared = cache;
+    },
+    async run(pass) {
+        const cache = prepared;
+        const lookups = new Array(this.count);
+        const t0 = performance.now();
+        for (let i = 0; i < this.count; ++i)
+            lookups[i] = cache.match('/entry/' + (i % 64));
+        const responses = await Promise.all(lookups);
+        const ms = performance.now() - t0;
+        const hash = new Hash();
+        if (pass == 0) {
+            hash.str('WebToNetworkPromisedReply');
+            for (const r of responses) { hash.num(r.status); hash.str(r.headers.get('x-n')); hash.str(r.type); }
+        }
+        return { ms, bytes: this.count * 64, checksum: pass == 0 ? hash.hex() : '' };
+    }
+};
+
 return {
     shapes,
-    async setup(name) { const shape = shapes[name]; if (shape.setup) shape.setup(); },
+    async setup(name) { const shape = shapes[name]; if (shape.setup) await shape.setup(); },
     async run(name, pass) { return await shapes[name].run(pass); },
 };
 })();
