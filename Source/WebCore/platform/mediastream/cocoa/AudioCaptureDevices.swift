@@ -87,8 +87,11 @@ private func propertyAddress(_ selector: AudioObjectPropertySelector, _ scope: A
 private func stringProperty(_ objectID: AudioObjectID, _ address: AudioObjectPropertyAddress) -> (OSStatus, CFString?) {
     var address = address
     var value: Unmanaged<CFString>?
+    // Safety: only the byte size of the Unmanaged output, which the call takes as its capacity.
     var size = unsafe UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    // Safety: address, size and the output are live locals, and size is the output's capacity in bytes.
     let status = unsafe AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, &value)
+    // Safety: the HAL returns the string retained (+1), which takeRetainedValue takes over once.
     return (status, unsafe value?.takeRetainedValue())
 }
 
@@ -96,6 +99,7 @@ private func uint32Property(_ objectID: AudioObjectID, _ address: AudioObjectPro
     var address = address
     var value: UInt32 = 0
     var size = UInt32(MemoryLayout<UInt32>.size)
+    // Safety: address, size and the output are live locals, and size is the output's capacity in bytes.
     let status = unsafe AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, &value)
     return (status, value)
 }
@@ -123,16 +127,21 @@ private func deviceInfo(_ deviceID: AudioObjectID, isMicrophone: Bool) -> (persi
         var address = propertyAddress(kAudioDevicePropertyDataSourceNameForIDCFString, scope)
         status = withUnsafeMutablePointer(to: &inputDeviceID) { input in
             withUnsafeMutablePointer(to: &name) { output in
+                // Safety: input and output point at live locals of the sizes stated, valid for the closure.
                 var translation = unsafe AudioValueTranslation(
                     mInputData: UnsafeMutableRawPointer(input),
                     mInputDataSize: UInt32(MemoryLayout<AudioObjectID>.size),
                     mOutputData: UnsafeMutableRawPointer(output),
+                    // Safety: only the byte size of the Unmanaged output, which the call takes as its capacity.
                     mOutputDataSize: unsafe UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
                 )
+                // Safety: only the size of the translation, which the call reads and writes.
                 var size = unsafe UInt32(MemoryLayout<AudioValueTranslation>.size)
+                // Safety: translation points at live locals, with the sizes stated above.
                 return unsafe AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &translation)
             }
         }
+        // Safety: the HAL returns the name retained (+1), which takeRetainedValue takes over once.
         localizedName = unsafe name?.takeRetainedValue()
     }
 
@@ -185,6 +194,7 @@ private func makeDevice(_ deviceID: AudioObjectID, isMicrophone: Bool, groupID: 
 private func relatedAudioDeviceIDs(_ deviceID: AudioObjectID) -> [AudioObjectID] {
     var address = propertyAddress(kAudioDevicePropertyRelatedDevices, kAudioDevicePropertyScopeOutput)
     var size: UInt32 = 0
+    // Safety: address and size are live locals, and the call writes only size.
     var error = unsafe AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &size)
     if error != noErr || size == 0 {
         return []
@@ -194,6 +204,8 @@ private func relatedAudioDeviceIDs(_ deviceID: AudioObjectID) -> [AudioObjectID]
         guard let data = bytes.baseAddress else {
             return kAudio_ParamError
         }
+        size = UInt32(bytes.count)
+        // Safety: data is the array's storage, and size was set to its byte count above.
         return unsafe AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, data)
     }
     if error != noErr {
@@ -205,16 +217,21 @@ private func relatedAudioDeviceIDs(_ deviceID: AudioObjectID) -> [AudioObjectID]
 private func deviceHasStreams(_ deviceID: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Bool {
     var address = propertyAddress(kAudioDevicePropertyStreamConfiguration, scope)
     var size: UInt32 = 0
+    // Safety: address and size are live locals, and the call writes only size.
     var error = unsafe AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &size)
-    if error != noErr || size == 0 {
+    if error != noErr || size < UInt32(MemoryLayout<UInt32>.size) {
         return false
     }
     let bufferList = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
     defer {
+        // Safety: bufferList was allocated above and this defer deallocates it once.
         unsafe bufferList.deallocate()
     }
+    // Safety: bufferList has size bytes, as allocated above.
     unsafe bufferList.initializeMemory(as: UInt8.self, repeating: 0, count: Int(size))
+    // Safety: bufferList has size bytes, and size is its capacity.
     error = unsafe AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, bufferList)
+    // Safety: size >= 4 (checked above), and the bytes are initialized.
     return error == noErr && (unsafe bufferList.load(as: UInt32.self)) != 0
 }
 
@@ -230,6 +247,7 @@ private func isValidMicrophoneDevice(_ device: AudioCaptureDeviceRecord, filterT
 #else
         var address = propertyAddress(kAudioDevicePropertyTapEnabled, kAudioDevicePropertyScopeOutput)
 #endif
+        // Safety: address is a live local that the call only reads.
         if unsafe AudioObjectHasProperty(device.deviceID, &address) {
             logger.log("Ignoring output device that have input only for echo cancellation")
             return false
@@ -280,6 +298,7 @@ private func hasDevice(_ devices: [AudioCaptureDeviceRecord], _ deviceID: AudioO
 private func computeAudioDeviceList(filterTapEnabledDevices: Bool) -> [AudioCaptureDeviceRecord] {
     var address = propertyAddress(kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal)
     var size: UInt32 = 0
+    // Safety: address and size are live locals, and the call writes only size.
     var error = unsafe AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size)
     if error != noErr {
         logger.log("computeAudioDeviceList failed to get size of device list \(error) (\(fourCharacters(error), privacy: .public))")
@@ -290,6 +309,8 @@ private func computeAudioDeviceList(filterTapEnabledDevices: Bool) -> [AudioCapt
         guard let data = bytes.baseAddress else {
             return noErr
         }
+        size = UInt32(bytes.count)
+        // Safety: data is the array's storage, and size was set to its byte count above.
         return unsafe AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, data)
     }
     if error != noErr {
@@ -377,8 +398,10 @@ private final class AudioCaptureDevices: @unchecked Sendable {
         refresh(notify: false)
 
         let listener: AudioObjectPropertyListenerBlock = { count, rawProperties in
+            // Safety: CoreAudio passes count addresses at rawProperties, valid during the listener block.
             let properties = unsafe UnsafeBufferPointer(start: rawProperties, count: Int(count))
             var notify = false
+            // Safety: properties is the buffer made above, valid during this block.
             for unsafe property in unsafe properties {
                 notify = notify || property.mSelector == kAudioHardwarePropertyDevices
                     || property.mSelector == kAudioHardwarePropertyDefaultInputDevice
@@ -390,6 +413,7 @@ private final class AudioCaptureDevices: @unchecked Sendable {
         }
         for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice] {
             var address = propertyAddress(selector, kAudioObjectPropertyScopeGlobal)
+            // Safety: address is a live local that the call copies, and the listener block is retained by CoreAudio.
             let error = unsafe AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, listener)
             if error != noErr {
                 logger.debug(
