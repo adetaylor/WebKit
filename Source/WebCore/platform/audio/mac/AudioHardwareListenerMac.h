@@ -39,8 +39,8 @@ class AudioHardwareListenerMac : public RefCountedAndCanMakeWeakPtr<AudioHardwar
 public:
     static Ref<AudioHardwareListenerMac> create(Client&);
     virtual ~AudioHardwareListenerMac();
-    void ref() const final { return RefCounted<AudioHardwareListenerMac>::ref(); }
-    void deref() const final { return RefCounted<AudioHardwareListenerMac>::deref(); }
+    SWIFT_UNSAFE void ref() const final { return RefCounted<AudioHardwareListenerMac>::ref(); }
+    SWIFT_UNSAFE void deref() const final { return RefCounted<AudioHardwareListenerMac>::deref(); }
 
 private:
     AudioHardwareListenerMac(Client&);

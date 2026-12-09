@@ -2655,6 +2655,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/audio/VectorMath.h
     platform/audio/ZeroPole.h
 
+    platform/audio/mac/AudioHardwareListenerMac.h
     platform/audio/mac/AudioSessionMac.h
     platform/cocoa/RemoteCommandListenerCocoa.h
     platform/encryptedmedia/CDMEncryptionScheme.h
