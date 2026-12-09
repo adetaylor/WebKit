@@ -27,7 +27,9 @@
 
 [
     DispatchedFrom=GPU,
-    DispatchedTo=WebContent
+    DispatchedTo=WebContent,
+    SwiftImplementation,
+    SwiftSends=RemoteAudioSessionProxy
 ]
 messages -> RemoteAudioSession {
     ConfigurationChanged(struct WebKit::RemoteAudioSessionConfiguration configuration)
