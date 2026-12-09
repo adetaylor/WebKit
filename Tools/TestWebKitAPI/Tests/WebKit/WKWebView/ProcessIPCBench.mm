@@ -64,6 +64,9 @@
 //    prompt through the UI delegate (synchronous), small and large.
 //  * Web process to GPU process: a 2D canvas, whose drawing is a stream of messages (small calls, and 4 MB image
 //    writes) and whose reads are synchronous messages (one pixel, and 4 MB).
+//    A shape that switches between two canvases and writes images over the stream buffer's size (the stream server's
+//    destination lookup and its out-of-stream messages), and the stream shapes on four web views at once (four stream
+//    work queues in the one GPU process).
 //  * Web process to network process: a page on a local HTTP server fetching 256 subresources at once, in a persistent
 //    session (the loads an ephemeral session does not track).
 //  * The lifecycle: a web process launched with its pool and exited with it, a web process killed and relaunched, and a
@@ -102,10 +105,13 @@ enum class Kind : uint8_t {
     Page, // the page's script runs the pass (bench.run)
     UIToWebSmall,
     UIToWebLarge,
+    UIToWebManyConnections, // the small messages spread over several web views, each with its own process and connection
+    PageFromServer, // the page's script runs the pass, in a page served from the local server (a secure context)
     LaunchTerminate,
     WebProcessRelaunch,
     GPUProcessRelaunch,
     NetworkSubresourceLoad,
+    PageFourQueues, // the page's script runs the pass on four web views at once, each in its own pool and sharing the one GPU process
 };
 
 struct Shape {
@@ -170,15 +176,16 @@ static void enableFeature(WKWebViewConfiguration *configuration, NSString *key)
     }
 }
 
-enum class FixturePage : bool { Blank, Bench };
+enum class FixturePage : uint8_t { Blank, Bench, BenchFromServer };
 enum class FixtureDataStore : bool { NonPersistent, Persistent };
 
 // A web view with its own process pool and a non-persistent data store (or the default, persistent one), the delegate
 // that answers the page's messages, and, for the page's shapes, the page.
 class Fixture {
 public:
-    explicit Fixture(FixturePage page, FixtureDataStore dataStore = FixtureDataStore::NonPersistent)
-        : m_delegate(adoptNS([[ProcessIPCBenchDelegate alloc] init]))
+    explicit Fixture(FixturePage page, FixtureDataStore dataStore = FixtureDataStore::NonPersistent, const HTTPServer* server = nullptr)
+        : m_server(server)
+        , m_delegate(adoptNS([[ProcessIPCBenchDelegate alloc] init]))
         , m_pool(adoptNS([[WKProcessPool alloc] init]))
         , m_configuration(adoptNS([[WKWebViewConfiguration alloc] init]))
         , m_page(page)
@@ -211,10 +218,13 @@ private:
         [m_webView setUIDelegate:m_delegate.get()];
         if (m_page == FixturePage::Bench)
             [m_webView synchronouslyLoadHTMLString:makeString("<!DOCTYPE html><meta charset=utf-8><script>"_s, pageScript, "</script>"_s).createNSString().get()];
+        else if (m_page == FixturePage::BenchFromServer)
+            [m_webView synchronouslyLoadRequest:m_server->request()];
         else
             [m_webView synchronouslyLoadHTMLString:@"<!DOCTYPE html><p>process IPC bench</p>"];
     }
 
+    const HTTPServer* m_server { nullptr };
     RetainPtr<ProcessIPCBenchDelegate> m_delegate;
     RetainPtr<WKProcessPool> m_pool;
     RetainPtr<WKWebViewConfiguration> m_configuration;
@@ -289,6 +299,96 @@ static PassResult runUIToWebPass(Fixture& fixture, const Shape& shape, bool larg
             digest.add((NSString *)value);
         else
             digest.add([value unsignedLongLongValue]);
+    }
+    result.checksum = digest.hexString();
+    return result;
+}
+
+// The small evaluations of runUIToWebPass, the same total, spread over several web views at once, each in its own
+// process pool and so with its own connections to the UI process: what the cost per message does as the connections
+// that share the process-wide reply-handler table multiply.
+static constexpr unsigned manyConnectionsCount = 8;
+using ManyFixtures = std::array<std::optional<Fixture>, manyConnectionsCount>;
+
+static PassResult runUIToWebManyConnectionsPass(ManyFixtures& fixtures, const Shape& shape)
+{
+    unsigned count = smallCount;
+    RetainPtr results = adoptNS([[NSMutableArray alloc] init]);
+    for (unsigned i = 0; i < count; ++i)
+        [results addObject:NSNull.null];
+
+    __block unsigned remaining = count;
+    __block bool done = false;
+    auto finish = ^(unsigned index, id value, NSError *error) {
+        EXPECT_NULL(error);
+        if (value)
+            [results replaceObjectAtIndex:index withObject:value];
+        if (!--remaining)
+            done = true;
+    };
+
+    MonotonicTime start = MonotonicTime::now();
+    for (unsigned i = 0; i < count; ++i) {
+        [fixtures[i % fixtures.size()]->webView() evaluateJavaScript:[NSString stringWithFormat:@"%u + 1", i] completionHandler:^(id value, NSError *error) {
+            finish(i, value, error);
+        }];
+    }
+    Util::run(&done);
+    PassResult result;
+    result.milliseconds = (MonotonicTime::now() - start).milliseconds();
+    result.bytes = count * 16.0;
+
+    Digest digest;
+    digest.add(@(shape.name.characters()));
+    for (id value in results.get())
+        digest.add([value unsignedLongLongValue]);
+    result.checksum = digest.hexString();
+    return result;
+}
+
+// The page's pass of a stream shape on four web views at once. Each view has its own process pool and web process, and
+// they share the one GPU process; each page has its own rendering backend, so each has its own stream work queue in
+// that process. What the cost of a stream message does as the work queues that run at once multiply. The time is the
+// UI process's wall time from starting the four passes to the last reply.
+static constexpr unsigned fourQueuesCount = 4;
+using FourQueueFixtures = std::array<std::optional<Fixture>, fourQueuesCount>;
+
+static PassResult runPageFourQueuesPass(FourQueueFixtures& fixtures, const Shape& shape, unsigned pass)
+{
+    RetainPtr replies = adoptNS([[NSMutableArray alloc] init]);
+    for (unsigned i = 0; i < fourQueuesCount; ++i)
+        [replies addObject:NSNull.null];
+
+    __block unsigned remaining = fourQueuesCount;
+    __block bool done = false;
+    auto finish = ^(unsigned index, id value, NSError *error) {
+        EXPECT_NULL(error);
+        if (error)
+            SAFE_PRINTF("script failed: %s\n", makeUTF8CString(String { (NSString *)(error.userInfo[@"WKJavaScriptExceptionMessage"] ?: error.localizedDescription) }));
+        if (value)
+            [replies replaceObjectAtIndex:index withObject:value];
+        if (!--remaining)
+            done = true;
+    };
+
+    MonotonicTime start = MonotonicTime::now();
+    for (unsigned i = 0; i < fourQueuesCount; ++i) {
+        [fixtures[i]->webView() callAsyncJavaScript:@"return await bench.run(name, pass)" arguments:@{ @"name": @(shape.name.characters()), @"pass": @(pass) } inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value, NSError *error) {
+            finish(i, value, error);
+        }];
+    }
+    Util::run(&done);
+    PassResult result;
+    result.milliseconds = (MonotonicTime::now() - start).milliseconds();
+
+    Digest digest;
+    digest.add(@(shape.name.characters()));
+    for (id reply in replies.get()) {
+        EXPECT_TRUE([reply isKindOfClass:NSDictionary.class]);
+        if (![reply isKindOfClass:NSDictionary.class])
+            continue;
+        result.bytes += [reply[@"bytes"] doubleValue];
+        digest.add((NSString *)reply[@"checksum"] ?: @"");
     }
     result.checksum = digest.hexString();
     return result;
@@ -412,6 +512,15 @@ static HTTPServer makeNetworkServer()
     return HTTPServer(WTF::move(responses));
 }
 
+// A server whose one page is the bench page, so that the page runs in a secure context (the Cache API needs one).
+static HTTPServer makeBenchPageServer()
+{
+    HTTPServer::ResponseMap responses;
+    Vector<WTF::KeyValuePair<String, String>> pageHeaders { { "Content-Type"_s, "text/html"_s }, { "Cache-Control"_s, "no-store"_s } };
+    responses.add("/"_s, HTTPResponse { WTF::move(pageHeaders), makeString("<!DOCTYPE html><meta charset=utf-8><script>"_s, pageScript, "</script>"_s) });
+    return HTTPServer(WTF::move(responses));
+}
+
 // A navigation to the server's page, timed until the page has fetched every subresource.
 static PassResult runNetworkSubresourceLoadPass(Fixture& fixture, const HTTPServer& server, const Shape& shape)
 {
@@ -438,25 +547,45 @@ static PassResult runNetworkSubresourceLoadPass(Fixture& fixture, const HTTPServ
 static void runShape(const Shape& shape)
 {
     auto page = shape.kind == Kind::Page ? FixturePage::Bench : FixturePage::Blank;
-    bool usesFixture = shape.kind != Kind::LaunchTerminate && shape.kind != Kind::GPUProcessRelaunch;
+    if (shape.kind == Kind::PageFromServer)
+        page = FixturePage::BenchFromServer;
+    bool usesFixture = shape.kind != Kind::LaunchTerminate && shape.kind != Kind::GPUProcessRelaunch && shape.kind != Kind::PageFourQueues;
     bool loadsSubresources = shape.kind == Kind::NetworkSubresourceLoad;
     std::optional<HTTPServer> server;
     if (loadsSubresources)
         server.emplace(makeNetworkServer());
+    else if (page == FixturePage::BenchFromServer)
+        server.emplace(makeBenchPageServer());
     std::optional<Fixture> fixture;
     if (usesFixture)
-        fixture.emplace(page, loadsSubresources ? FixtureDataStore::Persistent : FixtureDataStore::NonPersistent);
-    if (page == FixturePage::Bench)
+        fixture.emplace(page, loadsSubresources ? FixtureDataStore::Persistent : FixtureDataStore::NonPersistent, server ? &*server : nullptr);
+    ManyFixtures fixtures;
+    if (shape.kind == Kind::UIToWebManyConnections) {
+        for (auto& manyFixture : fixtures)
+            manyFixture.emplace(FixturePage::Blank);
+    }
+    FourQueueFixtures fourQueueFixtures;
+    if (shape.kind == Kind::PageFourQueues) {
+        for (auto& fourQueueFixture : fourQueueFixtures)
+            fourQueueFixture.emplace(FixturePage::Bench);
+        for (auto& fourQueueFixture : fourQueueFixtures)
+            EXPECT_NOT_NULL(fourQueueFixture->call(@"await bench.setup(name); return { ok: true }", @{ @"name": @(shape.name.characters()) }));
+    } else if (page != FixturePage::Blank)
         EXPECT_NOT_NULL(fixture->call(@"await bench.setup(name); return { ok: true }", @{ @"name": @(shape.name.characters()) }));
 
     auto runPass = [&](unsigned pass) {
         switch (shape.kind) {
         case Kind::Page:
+        case Kind::PageFromServer:
             return runPagePass(*fixture, shape, pass);
+        case Kind::PageFourQueues:
+            return runPageFourQueuesPass(fourQueueFixtures, shape, pass);
         case Kind::UIToWebSmall:
             return runUIToWebPass(*fixture, shape, false);
         case Kind::UIToWebLarge:
             return runUIToWebPass(*fixture, shape, true);
+        case Kind::UIToWebManyConnections:
+            return runUIToWebManyConnectionsPass(fixtures, shape);
         case Kind::LaunchTerminate:
             return runLaunchTerminatePass(shape);
         case Kind::WebProcessRelaunch:
@@ -565,6 +694,45 @@ TEST(ProcessIPCBench, LifecycleGPUProcessRelaunch)
 TEST(ProcessIPCBench, NetworkSubresourceLoad)
 {
     runShape({ "NetworkSubresourceLoad"_s, Kind::NetworkSubresourceLoad, 20, 0x0c90a0387f452715ull });
+}
+
+// Cache API lookups in flight at once: asynchronous messages to the network process, each with a promised reply.
+TEST(ProcessIPCBench, WebToNetworkPromisedReply)
+{
+    runShape({ "WebToNetworkPromisedReply"_s, Kind::PageFromServer, 200, 0xb26200280856c763ull });
+}
+
+// The small evaluations of UIToWebAsyncSmall, spread over eight web views and so eight connections.
+TEST(ProcessIPCBench, UIToWebAsyncSmallManyConnections)
+{
+    runShape({ "UIToWebAsyncSmallManyConnections"_s, Kind::UIToWebManyConnections, 250, 0xa32387d97befeca6ull });
+}
+
+// The destination lookup and the out-of-stream message of the GPU process's stream server, not two receivers: with the
+// Swift CG renderer on, fillRect and fillText both go to RemoteCGRenderer, one receiver per canvas. The drawing moves
+// between two canvases every 16 calls (SetStreamDestinationID, then the receiver lookup), and every 1024th call is a
+// 2.25 MB image write, over the 2 MB stream buffer, which goes out of stream. A pass takes about
+// 100 ms, so 10 passes.
+TEST(ProcessIPCBench, WebToGPUStreamDestinationSwitch)
+{
+    runShape({ "WebToGPUStreamDestinationSwitch"_s, Kind::Page, 10, 0xe47d83d69d956c5bull });
+}
+
+// The stream shapes on four web views at once: four stream work queues in the one GPU process, as one is in the shapes
+// above. Each runs the passes of its single-view shape, so the counts are theirs.
+TEST(ProcessIPCBench, WebToGPUStreamDrawFourQueues)
+{
+    runShape({ "WebToGPUStreamDrawFourQueues"_s, Kind::PageFourQueues, 58, 0xd73291f1b4642648ull });
+}
+
+TEST(ProcessIPCBench, WebToGPUStreamLargeFourQueues)
+{
+    runShape({ "WebToGPUStreamLargeFourQueues"_s, Kind::PageFourQueues, 53, 0x61f769e38f95104dull });
+}
+
+TEST(ProcessIPCBench, WebToGPUStreamDestinationSwitchFourQueues)
+{
+    runShape({ "WebToGPUStreamDestinationSwitchFourQueues"_s, Kind::PageFourQueues, 24, 0xe779d74f499ac402ull });
 }
 
 } // namespace TestWebKitAPI
