@@ -209,6 +209,7 @@
 #endif
 #include "RemoteAudioSessionProxyMessages.h"
 #include "RemoteAudioSession.h"
+#include "RemoteAudioSessionMessages.h"
 #endif
 
 #if ENABLE(GPU_PROCESS) && ENABLE(VIDEO) && PLATFORM(COCOA)
