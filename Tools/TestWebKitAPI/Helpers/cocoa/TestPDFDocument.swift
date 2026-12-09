@@ -104,6 +104,7 @@ extension TestPDFPage {
 
         // FIXME: document safety invariants here.
         #if HAVE_CGCONTEXT_INIT_WITH_BITMAP_INFO_AND_NULLABLE_COLORSPACE
+        // Safety: with nil data the context allocates and owns its bitmap, so no caller memory is involved.
         let context = unsafe CGContext(
             data: nil,
             width: Int(boundsRect.size.width),
@@ -114,6 +115,7 @@ extension TestPDFPage {
             bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Big)
         )
         #else
+        // Safety: see above.
         let context = unsafe CGContext(
             data: nil,
             width: Int(boundsRect.size.width),
@@ -133,14 +135,20 @@ extension TestPDFPage {
 
         let x = Int(point.x)
         let y = Int(point.y)
+        precondition(x >= 0 && x < context.width && y >= 0 && y < context.height, "The point is outside the page")
         let index = (y * context.width * 4) + (x * 4)
 
         // FIXME: document safety invariants here. Is CGContext always guaranteed to
         // contain a context.data of the right size at this point?
+        // Safety: the context owns a width * height * 4 byte bitmap (bytesPerRow is width * 4), alive with it.
         let pixels = unsafe UnsafeMutableRawBufferPointer(start: context.data, count: context.width * context.height * 4)
+        // Safety: the precondition above keeps the point inside the page, so index + 3 is inside the bitmap.
         let r = unsafe pixels[index]
+        // Safety: see above.
         let g = unsafe pixels[index + 1]
+        // Safety: see above.
         let b = unsafe pixels[index + 2]
+        // Safety: see above.
         let a = unsafe pixels[index + 3]
 
         if a == 0 {
