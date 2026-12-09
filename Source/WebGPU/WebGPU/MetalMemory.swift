@@ -363,6 +363,7 @@ struct ArgumentConstantWriter {
         let encodedLength = UInt(encoder.encodedLength)
         // Safety: pointers as integers, for the bounds check below.
         let contents = unsafe UInt(bitPattern: buffer.contents())
+        // Safety: see above.
         let constant = unsafe UInt(bitPattern: encoder.constantData(at: Int(index)))
         let start = contents &+ UInt(offset)
         precondition(

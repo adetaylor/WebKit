@@ -47,6 +47,7 @@ internal import wtf.Core.text.WTFString
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseServerTimingEntry8(_ headerValue: WebCore.HTTPHeaderLatin1Span, _ start: inout UInt32) -> WebCore.ServerTiming {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(headerValue))
     return parseServerTimingEntryBody(characters, &start)
 }
@@ -56,6 +57,7 @@ func parseServerTimingEntry8(_ headerValue: WebCore.HTTPHeaderLatin1Span, _ star
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseServerTimingEntry16(_ headerValue: WebCore.HTTPHeaderUTF16Span, _ start: inout UInt32) -> WebCore.ServerTiming {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: headerValue)
     return parseServerTimingEntryBody(characters, &start)
 }

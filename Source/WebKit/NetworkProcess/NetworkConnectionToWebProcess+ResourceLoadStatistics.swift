@@ -30,6 +30,7 @@ import WebKit_Internal
 // passed to.
 // FIXME: Replace NeedsReview with a validation procedure when the C++ handlers' follow-up does.
 private func takeDomain(_ argument: CxxDecodedArguments.NetworkConnectionToWebProcess.LogUserInteractionDomain) -> IPCTypes.RegistrableDomain {
+    // Safety: takes the argument that C++ decoded, once; a repeated take gives nil, which the guard rejects.
     guard let domain = unsafe WebKit.takeUnvalidatedNeedsReview(argument).value else {
         fatalError("a C++-decoded argument is taken once")
     }

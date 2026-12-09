@@ -33,15 +33,19 @@ import WebKit_Internal
 // The line strokes of StrokeLinesWithColorAndThickness, the line segments of DrawLinesForText, and the glyphs and advances of
 // DrawGlyphs, which go as spans of them. Each is made of floats and integers alone, so every bit pattern of it is a value.
 extension WebCore.PathDataLineColorThickness: IPCTrivialSpanElement {
+    // Safety: the type is made of floats and integers alone, as the comment above says.
     @unsafe static var everyBitPatternIsAValue: Void { () }
 }
 extension WebCore.FloatSegment: IPCTrivialSpanElement {
+    // Safety: see above.
     @unsafe static var everyBitPatternIsAValue: Void { () }
 }
 extension CGGlyph: IPCTrivialSpanElement {
+    // Safety: see above.
     @unsafe static var everyBitPatternIsAValue: Void { () }
 }
 extension CGSize: IPCTrivialSpanElement {
+    // Safety: see above.
     @unsafe static var everyBitPatternIsAValue: Void { () }
 }
 

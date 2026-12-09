@@ -567,9 +567,11 @@ extension WebKit.RemoteSnapshotSink {
     }
 
     private static func stateAddress(_ swiftState: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: swiftState) else {
             preconditionFailure("The sink has no Swift state")
         }
+        // Safety: the address stays valid until destroySwiftState().
         return unsafe address
     }
 

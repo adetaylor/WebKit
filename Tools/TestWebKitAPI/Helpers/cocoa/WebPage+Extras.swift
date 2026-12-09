@@ -287,6 +287,7 @@ extension WebPage {
         clickCount: Int,
         pressure: Float
     ) -> NSEvent {
+        // Safety: window is an assign property, alive while the web view is in it, and is used within this call.
         guard let window = unsafe backingWebView.window else {
             preconditionFailure("Could not create NSEvent because there is no NSWindow.")
         }
@@ -316,6 +317,7 @@ extension WebPage {
         phase: CGScrollPhase,
         momentumPhase: CGMomentumScrollPhase
     ) -> NSEvent {
+        // Safety: window is an assign property, alive while the web view is in it, and is used within this call.
         guard let window = unsafe backingWebView.window else {
             preconditionFailure("Could not create scroll NSEvent because there is no NSWindow.")
         }

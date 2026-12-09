@@ -45,6 +45,7 @@ internal import wtf.Core.text.WTFString
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentTypeMIMEType8(_ contentType: WebCore.HTTPHeaderLatin1Span) -> WebCore.HTTPHeaderListItem {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(contentType))
     return parseContentTypeMIMETypeBody(characters)
 }
@@ -54,6 +55,7 @@ func parseContentTypeMIMEType8(_ contentType: WebCore.HTTPHeaderLatin1Span) -> W
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentTypeMIMEType16(_ contentType: WebCore.HTTPHeaderUTF16Span) -> WebCore.HTTPHeaderListItem {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: contentType)
     return parseContentTypeMIMETypeBody(characters)
 }
@@ -67,6 +69,7 @@ func parseContentTypeMIMEType16(_ contentType: WebCore.HTTPHeaderUTF16Span) -> W
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentTypeParameter8(_ contentType: WebCore.HTTPHeaderLatin1Span, _ index: UInt32) -> WebCore.HTTPHeaderContentTypeParameter {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(contentType))
     return parseContentTypeParameterBody(characters, index)
 }
@@ -76,6 +79,7 @@ func parseContentTypeParameter8(_ contentType: WebCore.HTTPHeaderLatin1Span, _ i
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentTypeParameter16(_ contentType: WebCore.HTTPHeaderUTF16Span, _ index: UInt32) -> WebCore.HTTPHeaderContentTypeParameter {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: contentType)
     return parseContentTypeParameterBody(characters, index)
 }

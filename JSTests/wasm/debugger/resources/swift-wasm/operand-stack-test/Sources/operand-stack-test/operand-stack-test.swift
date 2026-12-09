@@ -8,7 +8,9 @@
 //   pressure()             -- `c` must survive three further calls before it is used, so it is
 //       spilled to a wasm local: qWasmLocal.
 
+// Safety: this single-threaded wasm program is its only user, so nothing accesses it concurrently.
 nonisolated(unsafe) var sink: Int32 = 0
+// Safety: see above.
 nonisolated(unsafe) var sink64: Int64 = 0
 
 @inline(never) func produce(_ n: Int32) -> Int32 { return n &* 3 &+ 1 }

@@ -901,6 +901,7 @@ struct WKWebExtensionAPIWebNavigationTests {
         ]
 
         let filter = try requireNonNil(
+            // Safety: errorString is a live local, which the call writes.
             unsafe _WKWebExtensionWebNavigationURLFilter(dictionary: filterDictionary, outErrorMessage: &errorString)
         )
         expectNil(errorString)
@@ -925,6 +926,7 @@ struct WKWebExtensionAPIWebNavigationTests {
         ]
 
         let filter = try requireNonNil(
+            // Safety: see above.
             unsafe _WKWebExtensionWebNavigationURLFilter(dictionary: filterDictionary, outErrorMessage: &errorString)
         )
         expectNil(errorString)
@@ -948,6 +950,7 @@ struct WKWebExtensionAPIWebNavigationTests {
         ]
 
         let filter = try requireNonNil(
+            // Safety: see above.
             unsafe _WKWebExtensionWebNavigationURLFilter(dictionary: filterDictionary, outErrorMessage: &errorString)
         )
         expectNil(errorString)
@@ -972,6 +975,7 @@ struct WKWebExtensionAPIWebNavigationTests {
             column: Int = #column
         ) {
             var error: NSString?
+            // Safety: see above.
             let filter = unsafe _WKWebExtensionWebNavigationURLFilter(dictionary: inputDictionary, outErrorMessage: &error)
             if let expectedError {
                 expectEqual(error as String?, expectedError, fileID: fileID, filePath: filePath, line: line, column: column)

@@ -970,6 +970,7 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
             if keyPath == "duration" {
                 options.insert(.initial)
             }
+            // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
             unsafe item.addObserver(self, forKeyPath: keyPath, options: options, context: nil)
         }
     }
@@ -999,6 +1000,7 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
     }
 
     func observeEnabled(_ track: NSObject) {
+        // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
         unsafe track.addObserver(self, forKeyPath: enabledKeyPath, options: [.new], context: nil)
     }
 
@@ -1007,6 +1009,7 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
     }
 
     func observeReadyForDisplay(_ layer: NSObject) {
+        // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
         unsafe layer.addObserver(self, forKeyPath: readyForDisplayKeyPath, options: [.new], context: nil)
     }
 
@@ -1017,6 +1020,7 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
     // Safe: the context is nil, and nothing reads it.
     fileprivate func observePlayer(_ player: NSObject) {
         for keyPath in playerKeyPaths {
+            // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
             unsafe player.addObserver(self, forKeyPath: keyPath, options: [.new], context: nil)
         }
     }
@@ -1028,6 +1032,7 @@ final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
     }
 
     func observeTimeControlStatus(_ player: NSObject) {
+        // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
         unsafe player.addObserver(self, forKeyPath: timeControlStatusKeyPath, options: [.new], context: nil)
     }
 

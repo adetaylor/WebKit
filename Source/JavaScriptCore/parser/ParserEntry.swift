@@ -31,6 +31,7 @@ internal import JSCSwiftBoundary
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jscParse8(_ input: JSC.JSParseInput8, _ modes: JSC.JSParseModes, _ facade: inout JSC.JSParseFacade) -> JSC.JSParseResult {
+    // Safety: the characters stay allocated and unwritten for the call, as the comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: input)
     return parseSource(characters, modes, &facade)
 }
@@ -40,6 +41,7 @@ func jscParse8(_ input: JSC.JSParseInput8, _ modes: JSC.JSParseModes, _ facade: 
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jscParse16(_ input: JSC.JSParseInput16, _ modes: JSC.JSParseModes, _ facade: inout JSC.JSParseFacade) -> JSC.JSParseResult {
+    // Safety: see above.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: input)
     return parseSource(characters, modes, &facade)
 }

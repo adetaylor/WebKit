@@ -140,6 +140,7 @@ func webAuthnFindOriginInWellKnownList(
     _ memberName: consuming WTF.String,
     _ policy: WebCore.WellKnownOriginListPolicy
 ) -> WebCore.WellKnownOriginListResult {
+    // Safety: the caller keeps the bytes allocated and unwritten for the call, as the doc comment states.
     let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: resource)
     return wellKnownFindOrigin(callerOrigin, bytes, memberName, policy)
 }
@@ -155,6 +156,7 @@ func webAuthnParseOriginsFromWellKnownList(
     _ memberName: consuming WTF.String,
     _ policy: WebCore.WellKnownOriginListPolicy
 ) -> WebCore.WellKnownStringVector {
+    // Safety: the caller keeps the bytes allocated and unwritten for the call, as the doc comment states.
     let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: resource)
     return wellKnownListedOrigins(bytes, memberName, policy)
 }

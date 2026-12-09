@@ -260,6 +260,7 @@ private typealias CDMInstanceClientDelegateBox = SwiftDelegateBox<any CDMInstanc
 
 extension WebCore.CDMInstanceClientSwiftAdapter {
     private var delegate: (any CDMInstanceClientDelegate)? {
+        // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
         unsafe CDMInstanceClientDelegateBox.loadDelegate(m_delegateBox)
     }
 
@@ -274,6 +275,7 @@ extension WebCore.CDMInstanceClientSwiftAdapter {
     @cxx
     @implementation
     static func releaseDelegateBox(_ box: UInt) {
+        // Safety: the adapter's destructor passes the box its factory retained, once.
         unsafe CDMInstanceClientDelegateBox.release(box)
     }
 }
@@ -332,6 +334,7 @@ private typealias LegacyCDMSessionClientDelegateBox = SwiftDelegateBox<any Legac
 
 extension WebCore.LegacyCDMClientSwiftAdapter {
     private var delegate: (any LegacyCDMClientDelegate)? {
+        // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
         unsafe LegacyCDMClientDelegateBox.loadDelegate(m_delegateBox)
     }
 
@@ -346,12 +349,14 @@ extension WebCore.LegacyCDMClientSwiftAdapter {
     @cxx
     @implementation
     static func releaseDelegateBox(_ box: UInt) {
+        // Safety: the adapter's destructor passes the box its factory retained, once.
         unsafe LegacyCDMClientDelegateBox.release(box)
     }
 }
 
 extension WebCore.LegacyCDMSessionClientSwiftAdapter {
     private var delegate: (any LegacyCDMSessionClientDelegate)? {
+        // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
         unsafe LegacyCDMSessionClientDelegateBox.loadDelegate(m_delegateBox)
     }
 
@@ -382,6 +387,7 @@ extension WebCore.LegacyCDMSessionClientSwiftAdapter {
     @cxx
     @implementation
     static func releaseDelegateBox(_ box: UInt) {
+        // Safety: the adapter's destructor passes the box its factory retained, once.
         unsafe LegacyCDMSessionClientDelegateBox.release(box)
     }
 }

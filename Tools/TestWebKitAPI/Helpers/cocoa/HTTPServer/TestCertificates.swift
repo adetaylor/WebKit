@@ -86,6 +86,7 @@ extension TestCertificates {
         // so Swift imports it as returning an Unmanaged value, while the public SDK imports it as
         // returning an owned value.
         #if USE_APPLE_INTERNAL_SDK
+        // Safety: SecIdentityCreate returns an owned (+1) reference, which takeRetainedValue takes once.
         return unsafe SecIdentityCreate(kCFAllocatorDefault, certificate, key).takeRetainedValue()
         #else
         // Guaranteed to be non-nil because the certificate and key are guaranteed to be valid.

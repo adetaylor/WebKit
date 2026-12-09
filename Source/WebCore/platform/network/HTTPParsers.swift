@@ -48,6 +48,7 @@ internal import wtf.Core.text.WTFString
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidReasonPhrase8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return HTTPHeaderValueValidation.isValidReasonPhrase(characters)
 }
@@ -57,6 +58,7 @@ func isValidReasonPhrase8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidReasonPhrase16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return HTTPHeaderValueValidation.isValidReasonPhrase(characters)
 }
@@ -70,6 +72,7 @@ func isValidReasonPhrase16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidHTTPHeaderValue8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return HTTPHeaderValueValidation.isValidHTTPHeaderValue(characters)
 }
@@ -79,6 +82,7 @@ func isValidHTTPHeaderValue8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidHTTPHeaderValue16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return HTTPHeaderValueValidation.isValidHTTPHeaderValue(characters)
 }
@@ -92,6 +96,7 @@ func isValidHTTPHeaderValue16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidAcceptHeaderValue8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return HTTPHeaderValueValidation.isValidAcceptHeaderValue(characters)
 }
@@ -101,6 +106,7 @@ func isValidAcceptHeaderValue8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidAcceptHeaderValue16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return HTTPHeaderValueValidation.isValidAcceptHeaderValue(characters)
 }
@@ -114,6 +120,7 @@ func isValidAcceptHeaderValue16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidLanguageHeaderValue8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return HTTPHeaderValueValidation.isValidLanguageHeaderValue(characters)
 }
@@ -123,6 +130,7 @@ func isValidLanguageHeaderValue8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidLanguageHeaderValue16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return HTTPHeaderValueValidation.isValidLanguageHeaderValue(characters)
 }
@@ -136,6 +144,7 @@ func isValidLanguageHeaderValue16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidHTTPToken8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return HTTPHeaderValueValidation.isValidHTTPToken(characters)
 }
@@ -145,6 +154,7 @@ func isValidHTTPToken8(_ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isValidHTTPToken16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return HTTPHeaderValueValidation.isValidHTTPToken(characters)
 }
@@ -158,6 +168,7 @@ func isValidHTTPToken16(_ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseHTTPDate8(_ value: WebCore.HTTPHeaderLatin1Span) -> Double {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return parseHTTPDateBody(characters)
 }
@@ -167,6 +178,7 @@ func parseHTTPDate8(_ value: WebCore.HTTPHeaderLatin1Span) -> Double {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseHTTPDate16(_ value: WebCore.HTTPHeaderUTF16Span) -> Double {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return parseHTTPDateBody(characters)
 }
@@ -180,6 +192,7 @@ func parseHTTPDate16(_ value: WebCore.HTTPHeaderUTF16Span) -> Double {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func filenameFromHTTPContentDisposition8(_ value: WebCore.HTTPHeaderLatin1Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return httpHeaderExtent(httpContentDispositionFilenameExtent(characters))
 }
@@ -189,6 +202,7 @@ func filenameFromHTTPContentDisposition8(_ value: WebCore.HTTPHeaderLatin1Span) 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func filenameFromHTTPContentDisposition16(_ value: WebCore.HTTPHeaderUTF16Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return httpHeaderExtent(httpContentDispositionFilenameExtent(characters))
 }
@@ -202,6 +216,7 @@ func filenameFromHTTPContentDisposition16(_ value: WebCore.HTTPHeaderUTF16Span) 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func extractMIMETypeFromMediaType8(_ mediaType: WebCore.HTTPHeaderLatin1Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(mediaType))
     return httpHeaderExtent(httpMediaTypeMIMETypeExtent(characters))
 }
@@ -211,6 +226,7 @@ func extractMIMETypeFromMediaType8(_ mediaType: WebCore.HTTPHeaderLatin1Span) ->
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func extractMIMETypeFromMediaType16(_ mediaType: WebCore.HTTPHeaderUTF16Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: mediaType)
     return httpHeaderExtent(httpMediaTypeMIMETypeExtent(characters))
 }
@@ -224,6 +240,7 @@ func extractMIMETypeFromMediaType16(_ mediaType: WebCore.HTTPHeaderUTF16Span) ->
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func extractCharsetFromMediaType8(_ mediaType: WebCore.HTTPHeaderLatin1Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(mediaType))
     return httpHeaderExtent(httpMediaTypeCharsetExtent(characters))
 }
@@ -233,6 +250,7 @@ func extractCharsetFromMediaType8(_ mediaType: WebCore.HTTPHeaderLatin1Span) -> 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func extractCharsetFromMediaType16(_ mediaType: WebCore.HTTPHeaderUTF16Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: mediaType)
     return httpHeaderExtent(httpMediaTypeCharsetExtent(characters))
 }
@@ -246,6 +264,7 @@ func extractCharsetFromMediaType16(_ mediaType: WebCore.HTTPHeaderUTF16Span) -> 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentTypeOptionsHeader8(_ header: WebCore.HTTPHeaderLatin1Span) -> WebCore.ContentTypeOptionsDisposition {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
     return parseContentTypeOptionsHeaderBody(characters)
 }
@@ -255,6 +274,7 @@ func parseContentTypeOptionsHeader8(_ header: WebCore.HTTPHeaderLatin1Span) -> W
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentTypeOptionsHeader16(_ header: WebCore.HTTPHeaderUTF16Span) -> WebCore.ContentTypeOptionsDisposition {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
     return parseContentTypeOptionsHeaderBody(characters)
 }
@@ -268,6 +288,7 @@ func parseContentTypeOptionsHeader16(_ header: WebCore.HTTPHeaderUTF16Span) -> W
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func extractReasonPhraseFromHTTPStatusLine8(_ statusLine: WebCore.HTTPHeaderLatin1Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(statusLine))
     return extractReasonPhraseFromHTTPStatusLineBody(characters)
 }
@@ -277,6 +298,7 @@ func extractReasonPhraseFromHTTPStatusLine8(_ statusLine: WebCore.HTTPHeaderLati
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func extractReasonPhraseFromHTTPStatusLine16(_ statusLine: WebCore.HTTPHeaderUTF16Span) -> WebCore.HTTPHeaderExtent {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: statusLine)
     return extractReasonPhraseFromHTTPStatusLineBody(characters)
 }
@@ -290,6 +312,7 @@ func extractReasonPhraseFromHTTPStatusLine16(_ statusLine: WebCore.HTTPHeaderUTF
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseXFrameOptionsHeader8(_ header: WebCore.HTTPHeaderLatin1Span) -> WebCore.XFrameOptionsDisposition {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
     return HTTPResponseHeaderParsing.parseXFrameOptionsHeader(characters)
 }
@@ -299,6 +322,7 @@ func parseXFrameOptionsHeader8(_ header: WebCore.HTTPHeaderLatin1Span) -> WebCor
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseXFrameOptionsHeader16(_ header: WebCore.HTTPHeaderUTF16Span) -> WebCore.XFrameOptionsDisposition {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
     return HTTPResponseHeaderParsing.parseXFrameOptionsHeader(characters)
 }
@@ -312,6 +336,7 @@ func parseXFrameOptionsHeader16(_ header: WebCore.HTTPHeaderUTF16Span) -> WebCor
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseClearSiteDataHeader8(_ header: WebCore.HTTPHeaderLatin1Span) -> UInt8 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
     return HTTPResponseHeaderParsing.parseClearSiteDataHeader(characters)
 }
@@ -321,6 +346,7 @@ func parseClearSiteDataHeader8(_ header: WebCore.HTTPHeaderLatin1Span) -> UInt8 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseClearSiteDataHeader16(_ header: WebCore.HTTPHeaderUTF16Span) -> UInt8 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
     return HTTPResponseHeaderParsing.parseClearSiteDataHeader(characters)
 }
@@ -334,6 +360,7 @@ func parseClearSiteDataHeader16(_ header: WebCore.HTTPHeaderUTF16Span) -> UInt8 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseRange8(_ range: WebCore.HTTPHeaderLatin1Span, _ allowWhitespace: Bool) -> WebCore.HTTPHeaderRangeResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(range))
     return parseRangeBody(characters, allowWhitespace)
 }
@@ -343,6 +370,7 @@ func parseRange8(_ range: WebCore.HTTPHeaderLatin1Span, _ allowWhitespace: Bool)
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseRange16(_ range: WebCore.HTTPHeaderUTF16Span, _ allowWhitespace: Bool) -> WebCore.HTTPHeaderRangeResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: range)
     return parseRangeBody(characters, allowWhitespace)
 }
@@ -356,6 +384,7 @@ func parseRange16(_ range: WebCore.HTTPHeaderUTF16Span, _ allowWhitespace: Bool)
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentLength8(_ value: WebCore.HTTPHeaderLatin1Span) -> WebCore.HTTPHeaderOptionalUInt64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return parseContentLengthBody(characters)
 }
@@ -365,6 +394,7 @@ func parseContentLength8(_ value: WebCore.HTTPHeaderLatin1Span) -> WebCore.HTTPH
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentLength16(_ value: WebCore.HTTPHeaderUTF16Span) -> WebCore.HTTPHeaderOptionalUInt64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return parseContentLengthBody(characters)
 }
@@ -379,6 +409,7 @@ func parseContentLength16(_ value: WebCore.HTTPHeaderUTF16Span) -> WebCore.HTTPH
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isForbiddenHeaderName8(_ name: WebCore.HTTPHeaderLatin1Span, _ isKnownName: Bool, _ headerName: WebCore.HTTPHeaderName) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
     return isForbiddenHeaderNameBody(characters, isKnownName, headerName)
 }
@@ -388,6 +419,7 @@ func isForbiddenHeaderName8(_ name: WebCore.HTTPHeaderLatin1Span, _ isKnownName:
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isForbiddenHeaderName16(_ name: WebCore.HTTPHeaderUTF16Span, _ isKnownName: Bool, _ headerName: WebCore.HTTPHeaderName) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
     return isForbiddenHeaderNameBody(characters, isKnownName, headerName)
 }
@@ -409,7 +441,9 @@ func isForbiddenHeader8And8(
     _ headerName: WebCore.HTTPHeaderName,
     _ value: WebCore.HTTPHeaderLatin1Span
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
+    // Safety: see above.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return isForbiddenHeaderBody(nameCharacters, isKnownName, headerName, characters)
 }
@@ -424,7 +458,9 @@ func isForbiddenHeader8And16(
     _ headerName: WebCore.HTTPHeaderName,
     _ value: WebCore.HTTPHeaderUTF16Span
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
+    // Safety: see above.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return isForbiddenHeaderBody(nameCharacters, isKnownName, headerName, characters)
 }
@@ -439,7 +475,9 @@ func isForbiddenHeader16And8(
     _ headerName: WebCore.HTTPHeaderName,
     _ value: WebCore.HTTPHeaderLatin1Span
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return isForbiddenHeaderBody(nameCharacters, isKnownName, headerName, characters)
 }
@@ -454,7 +492,9 @@ func isForbiddenHeader16And16(
     _ headerName: WebCore.HTTPHeaderName,
     _ value: WebCore.HTTPHeaderUTF16Span
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return isForbiddenHeaderBody(nameCharacters, isKnownName, headerName, characters)
 }
@@ -472,6 +512,7 @@ func isNoCORSSafelistedRequestHeaderName8(
     _ isKnownName: Bool,
     _ headerName: WebCore.HTTPHeaderName
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
     return isNoCORSSafelistedRequestHeaderNameBody(characters, isKnownName, headerName)
 }
@@ -485,6 +526,7 @@ func isNoCORSSafelistedRequestHeaderName16(
     _ isKnownName: Bool,
     _ headerName: WebCore.HTTPHeaderName
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
     return isNoCORSSafelistedRequestHeaderNameBody(characters, isKnownName, headerName)
 }
@@ -502,6 +544,7 @@ func isPriviledgedNoCORSRequestHeaderName8(_ name: WebCore.HTTPHeaderLatin1Span,
     guard length == 5 else {
         return false
     }
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
     return FetchHeaderChecks.isPriviledgedNoCORSRequestHeaderName(characters)
 }
@@ -514,6 +557,7 @@ func isPriviledgedNoCORSRequestHeaderName16(_ name: WebCore.HTTPHeaderUTF16Span,
     guard length == 5 else {
         return false
     }
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
     return FetchHeaderChecks.isPriviledgedNoCORSRequestHeaderName(characters)
 }
@@ -531,6 +575,7 @@ func isForbiddenResponseHeaderName8(_ name: WebCore.HTTPHeaderLatin1Span, _ leng
     guard length == 10 || length == 11 else {
         return false
     }
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
     return FetchHeaderChecks.isForbiddenResponseHeaderName(characters)
 }
@@ -543,6 +588,7 @@ func isForbiddenResponseHeaderName16(_ name: WebCore.HTTPHeaderUTF16Span, _ leng
     guard length == 10 || length == 11 else {
         return false
     }
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
     return FetchHeaderChecks.isForbiddenResponseHeaderName(characters)
 }
@@ -560,6 +606,7 @@ func isForbiddenMethod8(_ name: WebCore.HTTPHeaderLatin1Span, _ length: UInt32) 
     guard length == 5 || length == 7 else {
         return false
     }
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
     return FetchHeaderChecks.isForbiddenMethod(characters)
 }
@@ -572,6 +619,7 @@ func isForbiddenMethod16(_ name: WebCore.HTTPHeaderUTF16Span, _ length: UInt32) 
     guard length == 5 || length == 7 else {
         return false
     }
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
     return FetchHeaderChecks.isForbiddenMethod(characters)
 }
@@ -586,6 +634,7 @@ func isForbiddenMethod16(_ name: WebCore.HTTPHeaderUTF16Span, _ length: UInt32) 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isCrossOriginSafeRequestHeader8(_ name: WebCore.HTTPHeaderName, _ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return isCrossOriginSafeRequestHeaderBody(name, characters)
 }
@@ -595,6 +644,7 @@ func isCrossOriginSafeRequestHeader8(_ name: WebCore.HTTPHeaderName, _ value: We
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isCrossOriginSafeRequestHeader16(_ name: WebCore.HTTPHeaderName, _ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return isCrossOriginSafeRequestHeaderBody(name, characters)
 }
@@ -608,6 +658,7 @@ func isCrossOriginSafeRequestHeader16(_ name: WebCore.HTTPHeaderName, _ value: W
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func normalizedHTTPMethod8(_ method: WebCore.HTTPHeaderLatin1Span) -> WTF.String {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(method))
     return normalizedHTTPMethodBody(characters)
 }
@@ -617,6 +668,7 @@ func normalizedHTTPMethod8(_ method: WebCore.HTTPHeaderLatin1Span) -> WTF.String
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func normalizedHTTPMethod16(_ method: WebCore.HTTPHeaderUTF16Span) -> WTF.String {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: method)
     return normalizedHTTPMethodBody(characters)
 }
@@ -630,6 +682,7 @@ func normalizedHTTPMethod16(_ method: WebCore.HTTPHeaderUTF16Span) -> WTF.String
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isSafeMethod8(_ method: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(method))
     return FetchHeaderChecks.isSafeMethod(characters)
 }
@@ -639,6 +692,7 @@ func isSafeMethod8(_ method: WebCore.HTTPHeaderLatin1Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isSafeMethod16(_ method: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: method)
     return FetchHeaderChecks.isSafeMethod(characters)
 }
@@ -652,6 +706,7 @@ func isSafeMethod16(_ method: WebCore.HTTPHeaderUTF16Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseCrossOriginResourcePolicyHeader8(_ header: WebCore.HTTPHeaderLatin1Span) -> WebCore.CrossOriginResourcePolicy {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
     return HTTPResponseHeaderParsing.parseCrossOriginResourcePolicyHeader(characters)
 }
@@ -661,6 +716,7 @@ func parseCrossOriginResourcePolicyHeader8(_ header: WebCore.HTTPHeaderLatin1Spa
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseCrossOriginResourcePolicyHeader16(_ header: WebCore.HTTPHeaderUTF16Span) -> WebCore.CrossOriginResourcePolicy {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
     return HTTPResponseHeaderParsing.parseCrossOriginResourcePolicyHeader(characters)
 }
@@ -674,6 +730,7 @@ func parseCrossOriginResourcePolicyHeader16(_ header: WebCore.HTTPHeaderUTF16Spa
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func requestHeaderAppendDelimiterIndex8(_ header: WebCore.HTTPHeaderLatin1Span) -> UInt8 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
     return requestHeaderAppendDelimiterIndexBody(characters)
 }
@@ -683,6 +740,7 @@ func requestHeaderAppendDelimiterIndex8(_ header: WebCore.HTTPHeaderLatin1Span) 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func requestHeaderAppendDelimiterIndex16(_ header: WebCore.HTTPHeaderUTF16Span) -> UInt8 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
     return requestHeaderAppendDelimiterIndexBody(characters)
 }
@@ -698,7 +756,9 @@ func requestHeaderAppendDelimiterIndex16(_ header: WebCore.HTTPHeaderUTF16Span) 
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRequestHeaderUnsafeToModify8And8(_ header: WebCore.HTTPHeaderLatin1Span, _ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let headerCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
+    // Safety: see above.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return isRequestHeaderUnsafeToModifyBody(headerCharacters, characters)
 }
@@ -708,7 +768,9 @@ func isRequestHeaderUnsafeToModify8And8(_ header: WebCore.HTTPHeaderLatin1Span, 
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRequestHeaderUnsafeToModify8And16(_ header: WebCore.HTTPHeaderLatin1Span, _ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let headerCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
+    // Safety: see above.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return isRequestHeaderUnsafeToModifyBody(headerCharacters, characters)
 }
@@ -718,7 +780,9 @@ func isRequestHeaderUnsafeToModify8And16(_ header: WebCore.HTTPHeaderLatin1Span,
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRequestHeaderUnsafeToModify16And8(_ header: WebCore.HTTPHeaderUTF16Span, _ value: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let headerCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
+    // Safety: see above.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return isRequestHeaderUnsafeToModifyBody(headerCharacters, characters)
 }
@@ -728,7 +792,9 @@ func isRequestHeaderUnsafeToModify16And8(_ header: WebCore.HTTPHeaderUTF16Span, 
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRequestHeaderUnsafeToModify16And16(_ header: WebCore.HTTPHeaderUTF16Span, _ value: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let headerCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
+    // Safety: see above.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return isRequestHeaderUnsafeToModifyBody(headerCharacters, characters)
 }
@@ -742,6 +808,7 @@ func isRequestHeaderUnsafeToModify16And16(_ header: WebCore.HTTPHeaderUTF16Span,
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func accessControlAllowListToken8(_ string: WebCore.HTTPHeaderLatin1Span, _ start: UInt32) -> WebCore.HTTPHeaderListItem {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(string))
     return accessControlAllowListTokenBody(characters, start)
 }
@@ -751,6 +818,7 @@ func accessControlAllowListToken8(_ string: WebCore.HTTPHeaderLatin1Span, _ star
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func accessControlAllowListToken16(_ string: WebCore.HTTPHeaderUTF16Span, _ start: UInt32) -> WebCore.HTTPHeaderListItem {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: string)
     return accessControlAllowListTokenBody(characters, start)
 }
@@ -777,6 +845,7 @@ func crossOriginHeaderSafety(_ name: WebCore.HTTPHeaderName) -> WebCore.HTTPHead
 /// FIXME: Take the bytes as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseHTTPHeaderLine(_ data: WebCore.HTTPHeaderByteSpan, _ strict: Bool) -> WebCore.HTTPHeaderLineResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: data)
     return parseHTTPHeaderLineBody(bytes, strict)
 }

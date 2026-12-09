@@ -34,8 +34,10 @@ func vImageColorMatrixMultiply(_ pixels: inout MutableSpan<UInt8>, width: Int, h
         return
     }
     var matrix = matrix
+    // Safety: geometry was checked against pixels.count, and the nil source is the destination, as documented.
     _ = unsafe withVImageBuffers(source: nil, geometry, destination: &pixels, geometry) { source, destination in
         withUnsafeBytes(of: &matrix) { matrixBytes in
+            // Safety: matrixBytes is the 32 bytes of matrix, valid in this closure, and the buffers are as above.
             unsafe vImageMatrixMultiply_ARGB8888(
                 &source,
                 &destination,

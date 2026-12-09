@@ -233,6 +233,7 @@ func language(of option: AVMediaSelectionOption) -> WTF.String {
 // CoreMedia returns null, or a pointer to the format description's own stream description, which is read and copied
 // here while the caller's reference keeps the format description alive.
 private func streamBasicDescription(of formatDescription: CMFormatDescription) -> AudioStreamBasicDescription? {
+    // Safety: the pointer is null or the description's own, read at once while formatDescription is alive.
     unsafe CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)?[0]
 }
 
@@ -270,6 +271,7 @@ private func loadTitleItems(_ commonMetadata: NSArray) -> (titles: NSArray, inPr
     guard titles.count > 0 else {
         return nil
     }
+    // Safety: titles is the NSArray of AVMetadataItems that the call above returned, which the parameter takes.
     let titlesForPreferredLanguages = unsafe forPreferredLanguages.metadataItemsForPreferredLanguages(
         from: titles,
         filteredAndSortedAccordingToPreferredLanguages: NSLocale.preferredLanguages as NSArray

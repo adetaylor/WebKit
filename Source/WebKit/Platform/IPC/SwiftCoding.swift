@@ -834,6 +834,7 @@ enum IPCCoding {
                 throw IPCDecodingError()
             }
             var decoded = false
+            // Safety: the closure initializes count elements only when decodeBytes succeeds, and counts none otherwise.
             let result = unsafe [Element](unsafeUninitializedCapacity: count) { storage, initializedCount in
                 // Sound: the decoder writes every byte of the count elements, or fails, when none of them is counted.
                 decoded = unsafe decoder.decodeBytes(into: UnsafeMutableRawBufferPointer(storage), alignment: MemoryLayout<Element>.alignment)
@@ -1089,6 +1090,7 @@ extension IPC.SwiftDecoder {
             // bytes the decoder writes make valid elements; and it writes only within these count elements, which storage
             // lends for this call.
             let bytes = unsafe UnsafeMutableRawBufferPointer(rebasing: UnsafeMutableRawBufferPointer(storage)[0..<(count * MemoryLayout<Element>.stride)])
+            // Safety: bytes covers the first count elements of the lent storage, and the decoder writes only within it.
             return unsafe decodeBytes(into: bytes, alignment: MemoryLayout<Element>.alignment)
         }
         guard let decoded else {
@@ -1101,6 +1103,7 @@ extension IPC.SwiftDecoder {
     /// the caller must lend bytes for the call, and the bytes must make valid values of the type it decodes.
     @unsafe
     mutating func decodeBytes(into bytes: UnsafeMutableRawBufferPointer, alignment: Int) -> Bool {
+        // Safety: bytes is lent for the call, as the doc comment requires, and the span lives only in this function.
         var span = unsafe MutableSpan<UInt8>(_unsafeBytes: bytes)
         return decodeBytes(&span, alignment)
     }
@@ -1116,6 +1119,7 @@ extension IPC.SwiftReplyEncoder {
         let encoded: Void? = elements.withContiguousStorageIfAvailable { storage in
             // Sound: the bytes are only read, within these count elements, which storage lends for this call.
             let bytes = unsafe UnsafeRawBufferPointer(rebasing: UnsafeRawBufferPointer(storage)[0..<(count * MemoryLayout<Element>.stride)])
+            // Safety: bytes lies within storage, which is lent for this call, and the span ends with the closure.
             encodeBytes(unsafe Span<UInt8>(_unsafeBytes: bytes), alignment)
         }
         guard encoded != nil else {
@@ -1529,9 +1533,11 @@ extension IPC.SwiftDecoder {
             return decodeElements(into: &storage, count: count)
         }
         var decoded = false
+        // Safety: the closure initializes count elements only when decodeBytes succeeds, and counts none otherwise.
         storage = unsafe ContiguousArray(unsafeUninitializedCapacity: count) { buffer, initializedCount in
             // Sound: the decoder writes every byte of the count elements, or fails, when none of them is counted.
             let bytes = unsafe UnsafeMutableRawBufferPointer(rebasing: UnsafeMutableRawBufferPointer(buffer)[0..<(count * MemoryLayout<Element>.stride)])
+            // Safety: bytes lies within the lent buffer, and every bit pattern of Element is valid.
             decoded = unsafe self.decodeBytes(into: bytes, alignment: MemoryLayout<Element>.alignment)
             initializedCount = decoded ? count : 0
         }
@@ -1572,7 +1578,9 @@ extension IPC.SwiftReplyEncoder {
 @unsafe
 private func roundAdvancesToFloatPrecision(_ advances: UnsafeMutableBufferPointer<CGSize>) {
     for index in advances.indices {
+        // Safety: index comes from advances.indices, and the buffer is valid for the call, as the declaration requires.
         let advance = unsafe advances[index]
+        // Safety: see above.
         unsafe advances[index] = CGSize(width: CGFloat(Float(advance.width)), height: CGFloat(Float(advance.height)))
     }
 }
@@ -1614,17 +1622,21 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
         if count == 0 {
             return IPCRecordedGlyphRun(buffer: buffer)
         }
+        // Safety: elements is the capacity that create() allocated for count advances and glyphs, valid here.
         let decoded = unsafe buffer.withUnsafeMutablePointerToElements { elements in
             // Sound: the advances are the first count elements, and the glyphs, bound as CGGlyph here and only ever read as
             // CGGlyph, are the bytes after them, all within the capacity that create() allocated for count, which the header
             // keeps and nothing outside this file can change; the decoder writes every byte of each, or fails, when the run is
             // dropped, and every bit pattern of a CGGlyph and a CGSize is a value.
             let glyphs = unsafe UnsafeMutableRawPointer(elements + count).bindMemory(to: CGGlyph.self, capacity: count)
+            // Safety: both byte ranges lie within that capacity, and the decoder writes only within them, as above.
             guard unsafe decoder.decodeBytes(into: UnsafeMutableRawBufferPointer(start: glyphs, count: count * MemoryLayout<CGGlyph>.stride), alignment: MemoryLayout<CGGlyph>.alignment),
+                // Safety: see above.
                 unsafe decoder.decodeBytes(into: UnsafeMutableRawBufferPointer(start: elements, count: count * MemoryLayout<CGSize>.stride), alignment: MemoryLayout<CGSize>.alignment)
             else {
                 return false
             }
+            // Safety: the buffer covers the count advances that were just decoded, within that capacity.
             unsafe roundAdvancesToFloatPrecision(UnsafeMutableBufferPointer(start: elements, count: count))
             return true
         }
@@ -1642,6 +1654,7 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
     func setRecordedFont(_ font: CTFont?, facts: CGRendererGlyphFontFacts) {
         precondition(!buffer.header.hasFont, "A recorded run gets its font once")
         buffer.header.font = font
+        // Safety: only takes the font's address, which is stored with the font that keeps it alive.
         buffer.header.fontAddress = font.map { UInt(bitPattern: unsafe Unmanaged.passUnretained($0).toOpaque()) } ?? 0
         buffer.header.facts = facts
         buffer.header.hasFont = true
@@ -1654,9 +1667,11 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
             body(Span(), Span())
             return
         }
+        // Safety: elements is the capacity that create() allocated for count advances and glyphs, valid in the closure.
         unsafe buffer.withUnsafeMutablePointerToElements { elements in
             // Sound: as in decode(); the run keeps its storage while body has the spans.
             let glyphs = unsafe UnsafeRawPointer(elements + count).assumingMemoryBound(to: CGGlyph.self)
+            // Safety: the spans cover count elements of the run's storage, which outlives body.
             body(unsafe Span(_unsafeStart: glyphs, count: count), unsafe Span(_unsafeStart: UnsafePointer(elements), count: count))
         }
     }
@@ -1664,6 +1679,7 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
     /// Calls body with the font that the recorder found for the run, without retaining it, and with the run's glyphs and advances,
     /// which last only for the call, unless the run has no font.
     func withFontGlyphsAndAdvances(_ body: (CTFont, Span<CGGlyph>, Span<CGSize>) -> Void) {
+        // Safety: only converts the stored address, which is 0 or the header's font's.
         guard let address = unsafe UnsafeRawPointer(bitPattern: buffer.header.fontAddress) else {
             return
         }
@@ -1681,10 +1697,13 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
         if count == 0 {
             return
         }
+        // Safety: elements is the capacity that create() allocated for count advances and glyphs, valid in the closure.
         unsafe buffer.withUnsafeMutablePointerToElements { elements in
             // Sound: as in decode(); the bytes are only read, while the run keeps its storage.
             let glyphs = unsafe UnsafeRawPointer(elements + count)
+            // Safety: the span covers the count glyphs within that capacity, only read while the run keeps its storage.
             encoder.encodeBytes(unsafe Span<UInt8>(_unsafeBytes: UnsafeRawBufferPointer(start: glyphs, count: count * MemoryLayout<CGGlyph>.stride)), MemoryLayout<CGGlyph>.alignment)
+            // Safety: the span covers the count advances within that capacity, only read while the run is kept.
             encoder.encodeBytes(unsafe Span<UInt8>(_unsafeBytes: UnsafeRawBufferPointer(start: elements, count: count * MemoryLayout<CGSize>.stride)), MemoryLayout<CGSize>.alignment)
         }
     }

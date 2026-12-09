@@ -1816,6 +1816,7 @@ extension TemporalISO8601.TimeZoneAnnotation {
 /// nothing this function calls writes them. Every byte is a valid `Latin1Character`.
 @_expose(Cxx)
 func temporalParseDuration8(_ string: JSC.TemporalLatin1Span, _ duration: inout JSC.ISO8601.Duration) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(string))
     return temporalStore(TemporalISO8601.parseDuration(characters), &duration)
 }
@@ -1826,6 +1827,7 @@ func temporalParseDuration8(_ string: JSC.TemporalLatin1Span, _ duration: inout 
 /// nothing this function calls writes them. Every value is a valid `char16_t`.
 @_expose(Cxx)
 func temporalParseDuration16(_ string: JSC.TemporalUTF16Span, _ duration: inout JSC.ISO8601.Duration) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: string)
     return temporalStore(TemporalISO8601.parseDuration(characters), &duration)
 }
@@ -1840,6 +1842,7 @@ func temporalParseUTCOffset8(
     _ subMinutePrecision: JSC.ISO8601.SubMinutePrecision,
     _ offset: inout Int64
 ) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(string))
     return temporalStore(TemporalISO8601.parseUTCOffset(characters, subMinutePrecision), &offset)
 }
@@ -1854,6 +1857,7 @@ func temporalParseUTCOffset16(
     _ subMinutePrecision: JSC.ISO8601.SubMinutePrecision,
     _ offset: inout Int64
 ) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: string)
     return temporalStore(TemporalISO8601.parseUTCOffset(characters, subMinutePrecision), &offset)
 }
@@ -1864,6 +1868,7 @@ func temporalParseUTCOffset16(
 /// nothing this function calls writes them. Every byte is a valid `Latin1Character`.
 @_expose(Cxx)
 func temporalParseUTCOffsetInMinutes8(_ string: JSC.TemporalLatin1Span, _ offset: inout Int64) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(string))
     return temporalStore(TemporalISO8601.parseUTCOffsetInMinutes(characters), &offset)
 }
@@ -1874,6 +1879,7 @@ func temporalParseUTCOffsetInMinutes8(_ string: JSC.TemporalLatin1Span, _ offset
 /// nothing this function calls writes them. Every value is a valid `char16_t`.
 @_expose(Cxx)
 func temporalParseUTCOffsetInMinutes16(_ string: JSC.TemporalUTF16Span, _ offset: inout Int64) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: string)
     return temporalStore(TemporalISO8601.parseUTCOffsetInMinutes(characters), &offset)
 }
@@ -1915,6 +1921,7 @@ private func temporalTimeZoneIdentifierRecord<Unit: TemporalCodeUnit>(
 /// The record is returned by value.
 @_expose(Cxx)
 func temporalParseTimeZoneIdentifier8(_ identifier: JSC.TemporalLatin1Span) -> JSC.TemporalOptionalTimeZoneIdentifierParseRecord {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(identifier))
     return temporalTimeZoneIdentifierRecord(characters, TemporalISO8601.parseTimeZoneIdentifier(characters))
 }
@@ -1926,6 +1933,7 @@ func temporalParseTimeZoneIdentifier8(_ identifier: JSC.TemporalLatin1Span) -> J
 /// The record is returned by value.
 @_expose(Cxx)
 func temporalParseTimeZoneIdentifier16(_ identifier: JSC.TemporalUTF16Span) -> JSC.TemporalOptionalTimeZoneIdentifierParseRecord {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: identifier)
     return temporalTimeZoneIdentifierRecord(characters, TemporalISO8601.parseTimeZoneIdentifier(characters))
 }
@@ -1942,6 +1950,7 @@ func temporalParseISODateTimeTokens8(
     _ allowed: UInt8,
     _ tokens: inout JSC.TemporalISODateTimeTokens
 ) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(string))
     return TemporalISO8601.tokenizeISODateTime(characters, allowed, &tokens)
 }
@@ -1958,6 +1967,7 @@ func temporalParseISODateTimeTokens16(
     _ allowed: UInt8,
     _ tokens: inout JSC.TemporalISODateTimeTokens
 ) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: string)
     return TemporalISO8601.tokenizeISODateTime(characters, allowed, &tokens)
 }
@@ -1975,6 +1985,7 @@ func temporalParsedISODateTime8(
     _ string: JSC.TemporalLatin1Span,
     _ tokens: JSC.TemporalISODateTimeTokens
 ) -> JSC.ISO8601.ParsedISODateTime {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(string))
     return TemporalISO8601.parsedISODateTime(characters, tokens)
 }
@@ -1992,6 +2003,7 @@ func temporalParsedISODateTime16(
     _ string: JSC.TemporalUTF16Span,
     _ tokens: JSC.TemporalISODateTimeTokens
 ) -> JSC.ISO8601.ParsedISODateTime {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: string)
     return TemporalISO8601.parsedISODateTime(characters, tokens)
 }
@@ -2003,6 +2015,7 @@ func temporalParsedISODateTime16(
 /// The record is returned by value.
 @_expose(Cxx)
 func temporalParseTemporalTimeZoneString8(_ string: JSC.TemporalLatin1Span) -> JSC.TemporalOptionalTimeZoneIdentifierParseRecord {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(string))
     return temporalTimeZoneIdentifierRecord(characters, TemporalISO8601.parseTemporalTimeZoneString(characters))
 }
@@ -2014,6 +2027,7 @@ func temporalParseTemporalTimeZoneString8(_ string: JSC.TemporalLatin1Span) -> J
 /// The record is returned by value.
 @_expose(Cxx)
 func temporalParseTemporalTimeZoneString16(_ string: JSC.TemporalUTF16Span) -> JSC.TemporalOptionalTimeZoneIdentifierParseRecord {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: string)
     return temporalTimeZoneIdentifierRecord(characters, TemporalISO8601.parseTemporalTimeZoneString(characters))
 }

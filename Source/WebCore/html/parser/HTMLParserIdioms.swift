@@ -60,6 +60,7 @@ internal import wtf.Core.cocoa.RuntimeApplicationChecksCocoa
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxParseInteger8(_ characters: WebCore.HTMLMicrosyntaxSpan8) -> WebCore.HTMLMicrosyntaxIntegerResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
     return htmlMicrosyntaxParseHTMLInteger(span)
 }
@@ -70,6 +71,7 @@ func htmlMicrosyntaxParseInteger8(_ characters: WebCore.HTMLMicrosyntaxSpan8) ->
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxParseInteger16(_ characters: WebCore.HTMLMicrosyntaxSpan16) -> WebCore.HTMLMicrosyntaxIntegerResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return htmlMicrosyntaxParseHTMLInteger(span)
 }
@@ -165,6 +167,7 @@ func htmlMicrosyntaxParseFloatingPointNumberValue8(
     _ fallbackValue: Double,
     _ isNumberType: Bool
 ) -> Double {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
     return isNumberType ? parseToDoubleForNumberType(span, fallbackValue) : parseHTMLFloatingPointNumberValue(span, fallbackValue)
 }
@@ -179,6 +182,7 @@ func htmlMicrosyntaxParseFloatingPointNumberValue16(
     _ fallbackValue: Double,
     _ isNumberType: Bool
 ) -> Double {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return isNumberType ? parseToDoubleForNumberType(span, fallbackValue) : parseHTMLFloatingPointNumberValue(span, fallbackValue)
 }
@@ -315,7 +319,9 @@ func htmlMicrosyntaxParseListOfFloatingPointNumbers8(
     _ characters: WebCore.HTMLMicrosyntaxSpan8,
     _ numbers: WebCore.HTMLMicrosyntaxDoubles
 ) -> UInt32 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
+    // Safety: the caller owns this storage for the call and nothing else accesses it, as the doc comment states.
     let output = unsafe MutableSpan<Double>(_unsafeCxxSpan: numbers)
     return parseHTMLListOfFloatingPointNumbers(span, output)
 }
@@ -330,7 +336,9 @@ func htmlMicrosyntaxParseListOfFloatingPointNumbers16(
     _ characters: WebCore.HTMLMicrosyntaxSpan16,
     _ numbers: WebCore.HTMLMicrosyntaxDoubles
 ) -> UInt32 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
+    // Safety: the caller owns this storage for the call and nothing else accesses it, as the doc comment states.
     let output = unsafe MutableSpan<Double>(_unsafeCxxSpan: numbers)
     return parseHTMLListOfFloatingPointNumbers(span, output)
 }
@@ -370,6 +378,7 @@ func htmlMicrosyntaxParseMetaRefresh8(
     _ characters: WebCore.HTMLMicrosyntaxSpan8,
     _ delay: inout Double
 ) -> WebCore.HTMLMicrosyntaxRefreshResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
     return parseHTMLRefresh(span, &delay)
 }
@@ -383,6 +392,7 @@ func htmlMicrosyntaxParseMetaRefresh16(
     _ characters: WebCore.HTMLMicrosyntaxSpan16,
     _ delay: inout Double
 ) -> WebCore.HTMLMicrosyntaxRefreshResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return parseHTMLRefresh(span, &delay)
 }
@@ -509,6 +519,7 @@ private func parseHTMLRefresh<CodeUnit: HTMLMicrosyntaxCodeUnit>(
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxParseDimension8(_ characters: WebCore.HTMLMicrosyntaxSpan8, _ isMultiLength: Bool) -> WebCore.HTMLDimension {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
     return parseHTMLDimension(span, isMultiLength)
 }
@@ -519,6 +530,7 @@ func htmlMicrosyntaxParseDimension8(_ characters: WebCore.HTMLMicrosyntaxSpan8, 
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxParseDimension16(_ characters: WebCore.HTMLMicrosyntaxSpan16, _ isMultiLength: Bool) -> WebCore.HTMLDimension {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return parseHTMLDimension(span, isMultiLength)
 }
@@ -596,6 +608,7 @@ extension Span where Element: HTMLMicrosyntaxCodeUnit {
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxCountDimensions8(_ characters: WebCore.HTMLMicrosyntaxSpan8) -> UInt32 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
     return countHTMLDimensions(span)
 }
@@ -606,6 +619,7 @@ func htmlMicrosyntaxCountDimensions8(_ characters: WebCore.HTMLMicrosyntaxSpan8)
 /// FIXME: Take the characters as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxCountDimensions16(_ characters: WebCore.HTMLMicrosyntaxSpan16) -> UInt32 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return countHTMLDimensions(span)
 }
@@ -639,7 +653,9 @@ private func countHTMLDimensions<CodeUnit: HTMLMicrosyntaxCodeUnit>(_ characters
 /// FIXME: Take the characters and the values as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxParseDimensionsList8(_ characters: WebCore.HTMLMicrosyntaxSpan8, _ values: WebCore.HTMLMicrosyntaxDimensions) {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
+    // Safety: the caller owns this storage for the call and nothing else accesses it, as the doc comment states.
     let output = unsafe MutableSpan<WebCore.HTMLDimensionsListValue>(_unsafeCxxSpan: values)
     parseHTMLDimensionsList(span, output)
 }
@@ -652,7 +668,9 @@ func htmlMicrosyntaxParseDimensionsList8(_ characters: WebCore.HTMLMicrosyntaxSp
 /// FIXME: Take the characters and the values as Spans when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func htmlMicrosyntaxParseDimensionsList16(_ characters: WebCore.HTMLMicrosyntaxSpan16, _ values: WebCore.HTMLMicrosyntaxDimensions) {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
+    // Safety: the caller owns this storage for the call and nothing else accesses it, as the doc comment states.
     let output = unsafe MutableSpan<WebCore.HTMLDimensionsListValue>(_unsafeCxxSpan: values)
     parseHTMLDimensionsList(span, output)
 }

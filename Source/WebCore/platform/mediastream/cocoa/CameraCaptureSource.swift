@@ -107,6 +107,7 @@ private func isExternalUnknown(_ deviceType: AVCaptureDevice.DeviceType) -> Bool
 
 // The one string-key KVO registration of this file, with no context: Swift's typed KVO would name the observed class.
 private func addKeyValueObserver(_ observer: NSObject, to object: NSObject, keyPath: Swift.String) {
+    // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
     unsafe object.addObserver(observer, forKeyPath: keyPath, options: .new, context: nil)
 }
 
@@ -2270,6 +2271,7 @@ func cameraCaptureSourceSetAssumedIdentity(_ identifier: UInt64, _ identity: bor
     }
     let box = ObjectBox(identity)
     MainActor.assumeIsolated {
+        // Safety: the precondition above checks the object is a tcc_identity_t, so the cast is to its own type.
         cameraCaptureSources[identifier]?.assumedIdentity = unsafe unsafeBitCast(box.object, to: tcc_identity_t?.self)
     }
 }

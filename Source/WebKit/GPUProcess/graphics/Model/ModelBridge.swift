@@ -635,8 +635,10 @@ func toData<T>(_ input: [T]) -> Data {
     // rdar://164559261 - this is needed because there is no way to represnt an NSArray of
     // primitive types in Objective-C
     #if compiler(>=6.4)
+    // Safety: the bytes are copied into the Data inside the closure, so none outlive the array.
     input.withUnsafeBytes { unsafe Data($0) }
     #else
+    // Safety: the bytes are copied into the Data inside the closure, so none outlive the array.
     unsafe input.withUnsafeBytes { unsafe Data($0) }
     #endif
 }

@@ -1094,7 +1094,9 @@ public func decodeUTF8ToLatin1(
     _ flush: Bool,
     _ stopOnError: Bool
 ) -> PAL.TextCodecUTF8DecodeResult {
+    // Safety: source is owned by TextCodecUTF8::decode for the call, as the doc comment states.
     let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the doc comment states.
     var characters = unsafe MutableSpan<UInt8>(_unsafeCxxSpan: destination)
     let sourceBytes = bytes.bytes
 
@@ -1207,7 +1209,9 @@ public func decodeUTF8ToUTF16(
     _ flush: Bool,
     _ stopOnError: Bool
 ) -> PAL.TextCodecUTF8DecodeResult {
+    // Safety: source is owned by TextCodecUTF8::decode for the call, as the doc comment states.
     let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the doc comment states.
     var characters = unsafe MutableSpan<UInt16>(_unsafeCxxSpan: destination)
     let sourceBytes = bytes.bytes
 

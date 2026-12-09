@@ -51,6 +51,7 @@ func jsonParse8(
     _ needsFullSourceInfo: Bool,
     _ sink: inout JSC.JSONParseSink8
 ) -> Bool {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: input)
     var parser = JSONParser<UInt8, JSC.JSONParseSink8>(
         entry: entry,
@@ -72,6 +73,7 @@ func jsonParse16(
     _ needsFullSourceInfo: Bool,
     _ sink: inout JSC.JSONParseSink16
 ) -> Bool {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: input)
     var parser = JSONParser<UInt16, JSC.JSONParseSink16>(
         entry: entry,
@@ -86,6 +88,7 @@ func jsonParse16(
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jsonParseStrict8(_ input: JSC.JSONParseInput8, _ entry: UInt8, _ sink: inout JSC.JSONParseSinkStrict8) -> Bool {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: input)
     var parser = JSONParser<UInt8, JSC.JSONParseSinkStrict8>(
         entry: entry,
@@ -100,6 +103,7 @@ func jsonParseStrict8(_ input: JSC.JSONParseInput8, _ entry: UInt8, _ sink: inou
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jsonParseStrict16(_ input: JSC.JSONParseInput16, _ entry: UInt8, _ sink: inout JSC.JSONParseSinkStrict16) -> Bool {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: input)
     var parser = JSONParser<UInt16, JSC.JSONParseSinkStrict16>(
         entry: entry,
@@ -114,6 +118,7 @@ func jsonParseStrict16(_ input: JSC.JSONParseInput16, _ entry: UInt8, _ sink: in
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jsonParseSloppy8(_ input: JSC.JSONParseInput8, _ sink: inout JSC.JSONParseSinkSloppy8) -> Bool {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: input)
     var parser = JSONParser<UInt8, JSC.JSONParseSinkSloppy8>(
         entry: JSC.JSONParseEntry.Eval.rawValue,
@@ -128,6 +133,7 @@ func jsonParseSloppy8(_ input: JSC.JSONParseInput8, _ sink: inout JSC.JSONParseS
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jsonParseSloppy16(_ input: JSC.JSONParseInput16, _ sink: inout JSC.JSONParseSinkSloppy16) -> Bool {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: input)
     var parser = JSONParser<UInt16, JSC.JSONParseSinkSloppy16>(
         entry: JSC.JSONParseEntry.Eval.rawValue,
@@ -2285,6 +2291,7 @@ private func parseFailure(_ lexError: JSONLexError?, _ parseError: JSONParseErro
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jsonParseErrorMessage8(_ input: JSC.JSONParseInput8, _ failure: JSC.JSONParseFailure, _ message: inout JSC.JSONParseErrorMessage) {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: input)
     appendErrorMessage(failure, characters, &message)
 }
@@ -2293,6 +2300,7 @@ func jsonParseErrorMessage8(_ input: JSC.JSONParseInput8, _ failure: JSC.JSONPar
 // FIXME: Receive the characters as a Span once a std::span parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
 func jsonParseErrorMessage16(_ input: JSC.JSONParseInput16, _ failure: JSC.JSONParseFailure, _ message: inout JSC.JSONParseErrorMessage) {
+    // Safety: the input stays allocated and unwritten for the call, as the doc comment of jsonParse8 states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: input)
     appendErrorMessage(failure, characters, &message)
 }

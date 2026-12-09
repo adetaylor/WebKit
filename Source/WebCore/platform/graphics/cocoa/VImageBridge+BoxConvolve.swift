@@ -48,6 +48,7 @@ func vImageBoxBlur(_ image: inout MutableSpan<UInt8>, _ temporary: inout Mutable
 
     // vImage returns the size of the buffer it needs, or an error (which is negative).
     let bufferSize = unsafe withVImageBuffers(source: image.span, geometry, destination: &temporary, geometry) { source, destination in
+        // Safety: the buffers cover the checked geometry, and the flag only asks for the temporary buffer size.
         unsafe vImageBoxConvolve_ARGB8888(&source, &destination, nil, 0, 0, size, size, nil, flags | vImage_Flags(kvImageGetTempBufferSize))
     }
     if bufferSize <= 0 {
@@ -57,11 +58,14 @@ func vImageBoxBlur(_ image: inout MutableSpan<UInt8>, _ temporary: inout Mutable
     // zeroing it would add about 10% to the blur.
     let temporaryBuffer = UnsafeMutableRawPointer.allocate(byteCount: bufferSize, alignment: 16)
     defer {
+        // Safety: temporaryBuffer was allocated above, and this defer deallocates it once.
         unsafe temporaryBuffer.deallocate()
     }
 
     func boxConvolve(source: Span<UInt8>, destination: inout MutableSpan<UInt8>) -> Bool {
+        // Safety: withVImageBuffers checks the geometry against the spans, as its comment says.
         let error = unsafe withVImageBuffers(source: source, geometry, destination: &destination, geometry) { source, destination in
+            // Safety: temporaryBuffer has the bufferSize bytes vImage asked for, and the buffers are as above.
             unsafe vImageBoxConvolve_ARGB8888(&source, &destination, temporaryBuffer, 0, 0, size, size, nil, flags)
         }
         return error == kvImageNoError

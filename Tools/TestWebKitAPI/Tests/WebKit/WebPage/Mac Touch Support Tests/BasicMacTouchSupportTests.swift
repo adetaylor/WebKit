@@ -2245,6 +2245,7 @@ extension MacTouchSupportTests.Basic {
 
         let hud = try #require(page.pdfHUDs.first)
 
+        // Safety: the selector takes no arguments and returns void, and the result is not used.
         unsafe hud.perform(Selector(("_hideForTesting")))
 
         // Reach in to the view hierarchy and get the view whose opacity actually changes,

@@ -90,7 +90,9 @@ import WebCore_Private.Core.SharedMemory
     // A context that draws into the bitmap, with the origin at the top left. The context keeps the bitmap.
     public func createCGContext() -> CGContext? {
         let data = ContextData(self)
+        // Safety: the +1 retain on data is balanced by the release callback below, or by the release on failure.
         let info = unsafe Unmanaged.passRetained(data)
+        // Safety: baseAddress has bytesPerRow * height bytes (checked by init), kept alive by the retained data.
         let context = unsafe CGContext(
             data: baseAddress,
             width: Int(width),
@@ -100,11 +102,15 @@ import WebCore_Private.Core.SharedMemory
             space: colorSpace,
             bitmapInfo: bitmapInfo,
             releaseCallback: { info, _ in
+                // Safety: only unwraps info, the retained ContextData that was passed as releaseInfo.
                 guard let info = unsafe info else {
                     return
                 }
+                // Safety: info is the retained ContextData passed as releaseInfo, which CoreGraphics releases once.
                 let data = unsafe Unmanaged<ContextData>.fromOpaque(info)
+                // Safety: see above.
                 unsafe data.takeUnretainedValue().released = true
+                // Safety: this callback owns the +1 from passRetained, and releases it once.
                 unsafe data.release()
             },
             releaseInfo: info.toOpaque()
@@ -113,6 +119,7 @@ import WebCore_Private.Core.SharedMemory
             // When CGBitmapContextCreateWithData fails and returns null, it will only call the release callback in some
             // circumstances <rdar://82228446>.
             if !data.released {
+                // Safety: the callback has not run (data.released is false), so this releases the +1 once.
                 unsafe info.release()
             }
             return nil
@@ -137,6 +144,7 @@ import WebCore_Private.Core.SharedMemory
         if copyBackingStore {
             let copy = withBytes { bytes in
                 bytes.withUnsafeBufferPointer { buffer in
+                    // Safety: buffer has buffer.count valid bytes in the closure, and CFDataCreate copies them.
                     unsafe CFDataCreate(kCFAllocatorDefault, buffer.baseAddress, buffer.count)
                 }
             }
@@ -145,25 +153,33 @@ import WebCore_Private.Core.SharedMemory
             }
             provider = copyProvider
         } else {
+            // Safety: only reads the optional base address, which is passed to the provider with sizeInBytes below.
             guard sizeInBytes > 0, let baseAddress = unsafe baseAddress else {
                 return nil
             }
             let box = ProviderData(self)
+            // Safety: the +1 retain on box is balanced by the release callback below, or by the release on failure.
             let data = unsafe Unmanaged.passRetained(box)
+            // Safety: baseAddress has sizeInBytes bytes, which init checks fit memory; the retained box keeps it alive.
             guard let dataProvider = unsafe CGDataProvider(
                 dataInfo: data.toOpaque(),
                 data: baseAddress,
                 size: sizeInBytes,
                 releaseData: { info, _, _ in
+                        // Safety: only unwraps info, the retained ProviderData that was passed as dataInfo.
                     guard let info = unsafe info else {
                         return
                     }
+                        // Safety: info is the retained ProviderData passed as dataInfo, which CoreGraphics releases once.
                     let data = unsafe Unmanaged<ProviderData>.fromOpaque(info)
+                        // Safety: see above.
                     unsafe data.takeUnretainedValue().released = true
+                        // Safety: this callback owns the +1 from passRetained, and releases it once.
                     unsafe data.release()
                 }
             ) else {
                 if !box.released {
+                    // Safety: the callback has not run (box.released is false), so this releases the +1 once.
                     unsafe data.release()
                 }
                 return nil
@@ -174,6 +190,7 @@ import WebCore_Private.Core.SharedMemory
         let bitsPerPixel = bytesPerPixel * 8
         #if HAVE_SUPPORT_HDR_DISPLAY_APIS
         if headroom > 1 {
+            // Safety: the provider holds bytesPerRow * height bytes, which the width, height and bytesPerRow describe.
             return unsafe CGImage(
                 headroom: headroom,
                 width: Int(width),
@@ -190,6 +207,7 @@ import WebCore_Private.Core.SharedMemory
             )
         }
         #endif
+        // Safety: see above.
         return unsafe CGImage(
             width: Int(width),
             height: Int(height),
@@ -226,10 +244,12 @@ import WebCore_Private.Core.SharedMemory
 
 extension WebCore.ShareableBitmap {
     @_spi(WebKitGPU) public var core: ShareableBitmapCore {
+        // Safety: m_swiftState is the pointer createSwiftState retained, owned by the bitmap until destroySwiftState().
         unsafe Unmanaged<ShareableBitmapCore>.fromOpaque(UnsafeRawPointer(bitPattern: m_swiftState)!).takeUnretainedValue()
     }
 
     static func borrowed(_ swiftState: UInt) -> ShareableBitmapCore {
+        // Safety: swiftState is the pointer createSwiftState retained, which its bitmap owns until destroySwiftState().
         unsafe Unmanaged<ShareableBitmapCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
     }
 
@@ -259,24 +279,28 @@ extension WebCore.ShareableBitmap {
             headroom: headroom,
             sizeInBytes: Int(sizeInBytes)
         )
+        // Safety: the retained core is released by destroySwiftState(), which the bitmap destructor calls once.
         return UInt(bitPattern: unsafe Unmanaged.passRetained(core).toOpaque())
     }
 
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is the core createSwiftState retained, which its bitmap releases here, once.
         unsafe Unmanaged<ShareableBitmapCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).release()
     }
 
     @cxx
     @implementation
     static func swiftCreateCGContext(_ swiftState: UInt) -> Unmanaged<CGContext>? {
+        // Safety: see borrowed() above; the +1 retain passes to the C++ caller, which adopts it.
         unsafe borrowed(swiftState).createCGContext().map { unsafe Unmanaged.passRetained($0) }
     }
 
     @cxx
     @implementation
     static func swiftCreateBasePlatformImage(_ swiftState: UInt, _ copyBackingStore: Bool, _ shouldInterpolate: Bool) -> Unmanaged<CGImage>? {
+        // Safety: see borrowed() above; the +1 retain passes to the C++ caller, which adopts it.
         unsafe borrowed(swiftState).createBasePlatformImage(copyBackingStore: copyBackingStore, shouldInterpolate: shouldInterpolate).map { unsafe Unmanaged.passRetained($0) }
     }
 

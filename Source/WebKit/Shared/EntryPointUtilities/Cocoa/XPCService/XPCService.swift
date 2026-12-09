@@ -41,29 +41,36 @@ private func sameBytes(_ a: String, _ b: String) -> Bool {
 // Safety: each XPC string is NUL-terminated and String copies it at once, each key is a Swift string
 // bridged for the call, and the event is held by the caller.
 private func dictionaryString(_ dictionary: xpc_object_t, _ key: String) -> String? {
+    // Safety: see the comment above the function.
     guard let characters = unsafe xpc_dictionary_get_string(dictionary, key) else { return nil }
+    // Safety: see above.
     return unsafe String(validatingCString: characters)
 }
 
 // Safety: the pointer is a NUL-terminated string that String copies at once, and `value` outlives the call.
 // Nil, as xpcStringGetString's null String is, for a value that is not a string and for bytes that are not valid UTF-8.
 private func stringValue(_ value: xpc_object_t) -> String? {
+    // Safety: see the comment above the function.
     guard let characters = unsafe xpc_string_get_string_ptr(value) else { return nil }
+    // Safety: see above.
     return unsafe String(validatingCString: characters)
 }
 
 // Safety: the key is a Swift string bridged to a C string for the call.
 private func dictionaryBool(_ dictionary: xpc_object_t, _ key: String) -> Bool {
+    // Safety: see the comment above the function.
     unsafe xpc_dictionary_get_bool(dictionary, key)
 }
 
 // Safety: the key is a Swift string bridged to a C string for the call.
 private func dictionaryValue(_ dictionary: xpc_object_t, _ key: String) -> xpc_object_t? {
+    // Safety: see the comment above the function.
     unsafe xpc_dictionary_get_value(dictionary, key)
 }
 
 // Safety: the key is a Swift string bridged to a C string for the call.
 private func duplicatedDescriptor(_ dictionary: xpc_object_t, _ key: String) -> Int32 {
+    // Safety: see the comment above the function.
     unsafe xpc_dictionary_dup_fd(dictionary, key)
 }
 
@@ -72,6 +79,7 @@ private func sendProcessFinishedLaunching(for event: xpc_object_t) {
     guard let reply = xpc_dictionary_create_reply(event), let connection = xpc_dictionary_get_remote_connection(event) else {
         fatalError("The bootstrap message has no reply or no remote connection")
     }
+    // Safety: see the comment above the function.
     unsafe xpc_dictionary_set_string(reply, "message-name", "process-finished-launching")
     xpc_connection_send_message(connection, reply)
 }
@@ -84,11 +92,14 @@ private enum EventKind {
 // Safety: the type pointer is XPC's, which is never freed, and is only compared and named at once; its name is a
 // NUL-terminated string that String copies.
 private func eventKind(_ event: xpc_object_t) -> EventKind {
+    // Safety: see the comment above the function.
     let type = unsafe xpc_get_type(event)
+    // Safety: see above.
     if unsafe type == XPC_TYPE_DICTIONARY {
         return .dictionary
     }
     var exitReason: String?
+    // Safety: see above.
     if unsafe type == XPC_TYPE_ERROR {
         if event === XPC_ERROR_CONNECTION_INVALID {
             exitReason = "XPC_ERROR_CONNECTION_INVALID"
@@ -96,6 +107,7 @@ private func eventKind(_ event: xpc_object_t) -> EventKind {
             exitReason = "XPC_ERROR_TERMINATION_IMMINENT"
         }
     }
+    // Safety: see above.
     return .other(typeName: unsafe String(cString: xpc_type_get_name(type)), exitReason: exitReason)
 }
 
@@ -155,8 +167,10 @@ private func initializeLogd(_ disableLogging: Bool, _ connection: xpc_connection
 // and confstr with a nil buffer and length 0 only returns a size.
 private func setUserDirSuffix(_ suffix: String?) {
     #if WTF_PLATFORM_IOS_FAMILY
+    // Safety: see the comment above the function.
     if unsafe _set_user_dir_suffix(suffix) {
         WebKit.LogChannel.IPC().releaseLog.log("Successfully set temp dir")
+        // Safety: see above.
         unsafe confstr(_CS_DARWIN_USER_TEMP_DIR, nil, 0)
         return
     }
@@ -167,7 +181,9 @@ private func setUserDirSuffix(_ suffix: String?) {
 #if WTF_PLATFORM_IOS_FAMILY
 // Safety: xpc_dictionary_apply passes each key as a NUL-terminated string valid for the call, and each value is a string object.
 private func setEnvironmentVariables(_ variables: xpc_object_t) {
+    // Safety: see the comment above the function.
     unsafe xpc_dictionary_apply(variables) { key, value in
+        // Safety: key is the NUL-terminated string that the apply passes, and the value is a string object.
         unsafe setenv(key, xpc_string_get_string_ptr(value), 1)
         return true
     }

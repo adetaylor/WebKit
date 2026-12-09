@@ -52,9 +52,11 @@ extension Cxx.MoveOnlyProbeExpected: TestWTFLibrary.CxxConsumingExpected {
 }
 
 // Noncopyable, and notices if the value is relocated byte-wise on its way out.
+// Safety: unsafe because __take assumes a value, which the consume() that calls it has checked.
 extension Cxx.SelfReferentialProbeExpected: @unsafe TestWTFLibrary.CxxConsumingExpected {
     // swift-format-ignore: AllPublicDeclarationsHaveDocumentation, AlwaysUseLowerCamelCase, NoLeadingUnderscores
     public static func __take(_ expected: consuming Self) -> Value {
+        // Safety: only called by consume() after has_value() is true, so the expected holds a value to move out.
         unsafe Cxx.takeSelfReferentialProbeValue(consuming: expected)
     }
 }
@@ -336,7 +338,9 @@ struct SwiftCxxInteropTests {
         Cxx.callSelfReferentialProbeCompletionHandler(
             7,
             consuming: .init { (probe: consuming Cxx.SelfReferentialProbe) in
+                // Safety: the probe is live, and the test checks its pointer into itself, which a move keeps valid.
                 unsafe recorder.values.append(probe.interiorPointerIsValid() ? 1 : 0)
+                // Safety: see above.
                 unsafe recorder.values.append(probe.valueThroughInteriorPointer())
             }
         )
@@ -551,6 +555,7 @@ struct SwiftCxxInteropTests {
         // consumingAnUnexpectedThrowsItsError() covers the failure path for a value Swift imports as
         // safe; this covers it for one Swift imports as `@unsafe`.
         let thrown = try #require(throws: CxxUnexpected<Cxx.ProbeError>.self) {
+            // Safety: consume() takes the probe error, which exists for this unexpected, once.
             _ = try unsafe Cxx.makeSelfReferentialProbeUnexpected(.TooSmall).consume()
         }
 
@@ -584,9 +589,12 @@ struct SwiftCxxInteropTests {
         // an expected rather than into a completion handler: taking the value has to run the C++ move
         // constructor, or the probe's pointer into itself is left aimed at storage C++ has abandoned.
         // takeSelfReferentialProbeValue()'s static assertion is what makes Swift do that.
+        // Safety: consume() takes the value of an expected that holds one, once.
         let probe = try unsafe Cxx.makeSelfReferentialProbeExpected(7).consume()
 
+        // Safety: the probe is live here, and the test checks its pointer into itself, which a move keeps valid.
         let interiorPointerIsValid = unsafe probe.interiorPointerIsValid()
+        // Safety: see above.
         let valueThroughInteriorPointer = unsafe probe.valueThroughInteriorPointer()
 
         #expect(

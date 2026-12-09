@@ -434,8 +434,10 @@ private enum ParameterSetCodec {
         let status =
             switch self {
             case .h264:
+                // Safety: see above.
                 unsafe CMVideoFormatDescriptionGetH264ParameterSetAtIndex(description, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: &nalUnitHeaderLength)
             case .hevc:
+                // Safety: see above.
                 unsafe CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(description, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: &nalUnitHeaderLength)
             }
         return status == noErr ? (count, nalUnitHeaderLength) : nil
@@ -449,10 +451,13 @@ private enum ParameterSetCodec {
         let status =
             switch self {
             case .h264:
+                // Safety: see above.
                 unsafe CMVideoFormatDescriptionGetH264ParameterSetAtIndex(description, parameterSetIndex: index, parameterSetPointerOut: &pointer, parameterSetSizeOut: &size, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil)
             case .hevc:
+                // Safety: see above.
                 unsafe CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(description, parameterSetIndex: index, parameterSetPointerOut: &pointer, parameterSetSizeOut: &size, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil)
             }
+        // Safety: only reads the out pointer, which the status check makes valid.
         guard status == noErr, let pointer = unsafe pointer else {
             return false
         }
@@ -779,6 +784,7 @@ final class LibWebRTCCodecsPixelBufferConverter {
     func convertToFullRange420(_ pixelBuffer: CVPixelBuffer) -> CVPixelBuffer? {
         if pixelTransferSession == nil {
             var sessionOut: VTPixelTransferSession?
+            // Safety: the out parameters are live locals of the types the call writes.
             guard unsafe VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &sessionOut) == noErr else {
                 return nil
             }
@@ -798,6 +804,7 @@ final class LibWebRTCCodecsPixelBufferConverter {
                 kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
             ]
             var poolOut: CVPixelBufferPool?
+            // Safety: the out parameters are live locals of the types the call writes.
             guard unsafe CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &poolOut) == kCVReturnSuccess else {
                 pixelBufferPool = nil
                 return nil
@@ -809,6 +816,7 @@ final class LibWebRTCCodecsPixelBufferConverter {
         }
 
         var destinationOut: CVPixelBuffer?
+        // Safety: the out parameters are live locals of the types the call writes.
         guard unsafe CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pixelBufferPool, &destinationOut) == kCVReturnSuccess, let destination = destinationOut else {
             return nil
         }
@@ -991,6 +999,7 @@ final class LibWebRTCCodecsEncoder {
         }
 
         var sessionOut: VTCompressionSession?
+        // Safety: the nil callback and refcon are allowed, and the out parameter is a live local.
         let status = unsafe VTCompressionSessionCreate(
             allocator: kCFAllocatorDefault,
             width: Int32(width),

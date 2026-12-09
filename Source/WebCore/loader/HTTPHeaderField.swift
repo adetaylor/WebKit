@@ -49,7 +49,9 @@ func parseHTTPHeaderField8And8(
     _ name: WebCore.HTTPHeaderLatin1Span,
     _ value: WebCore.HTTPHeaderLatin1Span
 ) -> WebCore.HTTPHeaderFieldExtents {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
+    // Safety: see above.
     let valueCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return httpHeaderFieldExtents(nameCharacters, valueCharacters)
 }
@@ -62,7 +64,9 @@ func parseHTTPHeaderField8And16(
     _ name: WebCore.HTTPHeaderLatin1Span,
     _ value: WebCore.HTTPHeaderUTF16Span
 ) -> WebCore.HTTPHeaderFieldExtents {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
+    // Safety: see above.
     let valueCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return httpHeaderFieldExtents(nameCharacters, valueCharacters)
 }
@@ -75,7 +79,9 @@ func parseHTTPHeaderField16And8(
     _ name: WebCore.HTTPHeaderUTF16Span,
     _ value: WebCore.HTTPHeaderLatin1Span
 ) -> WebCore.HTTPHeaderFieldExtents {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let valueCharacters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return httpHeaderFieldExtents(nameCharacters, valueCharacters)
 }
@@ -88,7 +94,9 @@ func parseHTTPHeaderField16And16(
     _ name: WebCore.HTTPHeaderUTF16Span,
     _ value: WebCore.HTTPHeaderUTF16Span
 ) -> WebCore.HTTPHeaderFieldExtents {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let nameCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let valueCharacters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return httpHeaderFieldExtents(nameCharacters, valueCharacters)
 }

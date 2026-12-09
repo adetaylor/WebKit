@@ -579,9 +579,11 @@ final class RemoteCGRendererRecordedDrawing: @unchecked Sendable {
     }
 
     private static func address(_ drawing: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: drawing) else {
             preconditionFailure("A placeholder has no recorded drawing")
         }
+        // Safety: the address stays valid while the placeholder holds the drawing.
         return unsafe address
     }
 }

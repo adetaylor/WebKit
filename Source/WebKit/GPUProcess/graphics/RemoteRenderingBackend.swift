@@ -652,6 +652,7 @@ extension WebKit.RemoteRenderingBackend {
     // The backend's registries and caches are its work queue's (assertIsCurrent(workQueue())).
     func assertIsOnWorkQueue() {
         #if ASSERT_ENABLED
+        // Safety: workQueue() is the backend's own queue, which it keeps for its life.
         assert(unsafe workQueue().isCurrent())
         #endif
     }
@@ -930,6 +931,7 @@ extension WebKit.RemoteRenderingBackend {
         handleMessage { () throws(InvalidMessage) in
             var imageBuffer = resourceCache.takeSerializedImageBuffer(serializedIdentifier)
             try messageCheck("Missing SerializedImageBuffer") { imageBuffer.get() != nil }
+            // Safety: imageBuffer is a live local, which the call moves from, and the identifier is a value.
             result = unsafe WebKit.RemoteRenderingBackend.depositTransferredImageBuffer(
                 gpuConnectionToWebProcess().webProcessIdentifier(),
                 &imageBuffer
@@ -1234,6 +1236,7 @@ extension WebKit.RemoteRenderingBackend {
 
     @cxx
     @implementation
+    // Safety: the inputs are the caller's, which nothing else uses during the call, as the C++ declaration says.
     @unsafe
     func swiftPrepareImageBufferSetsForDisplay(_ inputs: inout WebKit.ImageBufferSetPrepareBufferForDisplayInputs) {
         handleMessage { () throws(InvalidMessage) in
@@ -1256,6 +1259,7 @@ extension WebKit.RemoteRenderingBackend {
 
     @cxx
     @implementation
+    // Safety: the caller's inputs and requirements are used by nothing else; requirements has one element per input.
     @unsafe
     func swiftEnsureBuffersForDisplay(
         _ inputs: inout WebKit.ImageBufferSetPrepareBufferForDisplayInputs,
@@ -1282,6 +1286,7 @@ extension WebKit.RemoteRenderingBackend {
 
     @cxx
     @implementation
+    // Safety: the inputs are the caller's, which nothing else uses during the call, as the C++ declaration says.
     @unsafe
     func swiftPrepareBuffersForDisplay(_ inputs: inout WebKit.ImageBufferSetPrepareBufferForDisplayInputs) {
         let state = self.state
@@ -1350,6 +1355,7 @@ extension WebKit.RemoteRenderingBackend {
         _ size: WebCore.FloatSize,
         _ completionHandler: WebKit.CreateSnapshotCompletionHandler?
     ) {
+        // Safety: singleton() is the process-wide GPUProcess, which lives as long as the process.
         unsafe WebKit.GPUProcess.singleton().createSnapshot(
             snapshotIdentifier,
             rootFrameIdentifier,

@@ -80,6 +80,7 @@ func cssCalcSimplify(
     _ output: inout WebCore.CSSCalcSwiftOutput,
     _ options: WebCore.CSSCalcSwiftSimplificationOptions
 ) {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     cssCalcSimplifyImpl(unsafe Span(_unsafeCxxSpan: nodes), &resolver, &output, options)
 }
 
@@ -92,6 +93,7 @@ func cssCalcEvaluate(
     _ resolver: inout WebCore.CSSCalcSwiftResolver,
     _ hasConversionData: Bool
 ) -> WebCore.CSSCalcSwiftNumericResult {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     cssCalcEvaluateImpl(unsafe Span(_unsafeCxxSpan: nodes), &resolver, hasConversionData: hasConversionData)
 }
 
@@ -109,6 +111,7 @@ func cssCalcSerialize(
     _ asFunctionArgument: Bool
 ) {
     cssCalcSerializeImpl(
+        // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
         unsafe Span(_unsafeCxxSpan: nodes),
         &serializer,
         computed: computed,
@@ -123,6 +126,7 @@ func cssCalcSerialize(
 /// Records and facades: see Entry points above.
 @_expose(Cxx)
 func cssCalcReify(_ nodes: WebCore.CSSCalcNodeSpan, _ builder: inout WebCore.CSSCalcSwiftNumericValueBuilder) -> Bool {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     cssCalcReifyImpl(unsafe Span(_unsafeCxxSpan: nodes), &builder)
 }
 
@@ -136,6 +140,7 @@ func styleCalcToStyle(
     _ output: inout WebCore.StyleCalcSwiftOutput,
     _ options: WebCore.CSSCalcSwiftSimplificationOptions
 ) {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     toStyleImpl(unsafe Span(_unsafeCxxSpan: nodes), &resolver, &output, options)
 }
 
@@ -149,6 +154,7 @@ func styleCalcToCSS(
     _ output: inout WebCore.CSSCalcSwiftOutput,
     _ category: UInt8
 ) -> UInt64 {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     toCSSImpl(unsafe Span(_unsafeCxxSpan: nodes), &resolver, &output, category: category)
 }
 
@@ -163,6 +169,7 @@ func styleCalcEvaluate(
     _ sizeResolutionLength: Double
 ) -> Double {
     evaluateImpl(
+        // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
         unsafe Span(_unsafeCxxSpan: nodes),
         percentResolutionLength: percentResolutionLength,
         usedZoom: usedZoom,
@@ -181,6 +188,7 @@ func styleCalcCombine(
     _ progress: Double,
     _ output: inout WebCore.StyleCalcSwiftOutput
 ) {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     combineImpl(combination, unsafe Span(_unsafeCxxSpan: a), unsafe Span(_unsafeCxxSpan: b), progress: progress, &output)
 }
 
@@ -193,6 +201,7 @@ func styleCalcSubstituteSize(
     _ insertion: WebCore.StyleCalcNodeSpan,
     _ output: inout WebCore.StyleCalcSwiftOutput
 ) -> Bool {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     substituteSizeImpl(unsafe Span(_unsafeCxxSpan: nodes), unsafe Span(_unsafeCxxSpan: insertion), &output)
 }
 
@@ -201,6 +210,7 @@ func styleCalcSubstituteSize(
 /// Records and facades: see Entry points above.
 @_expose(Cxx)
 func styleCalcDePercentify(_ nodes: WebCore.StyleCalcNodeSpan, _ output: inout WebCore.StyleCalcSwiftOutput) {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     dePercentifyImpl(unsafe Span(_unsafeCxxSpan: nodes), &output)
 }
 
@@ -209,6 +219,7 @@ func styleCalcDePercentify(_ nodes: WebCore.StyleCalcNodeSpan, _ output: inout W
 /// Records and facades: see Entry points above.
 @_expose(Cxx)
 func styleCalcDepth(_ nodes: WebCore.StyleCalcNodeSpan) -> UInt {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     depthImpl(unsafe Span(_unsafeCxxSpan: nodes))
 }
 
@@ -217,5 +228,6 @@ func styleCalcDepth(_ nodes: WebCore.StyleCalcNodeSpan) -> UInt {
 /// Records and facades: see Entry points above.
 @_expose(Cxx)
 func styleCalcDump(_ nodes: WebCore.StyleCalcNodeSpan, _ sink: inout WebCore.StyleCalcSwiftDumpSink) {
+    // Safety: the caller holds the tree for the whole call and nothing writes it, as Entry points above states.
     dumpImpl(unsafe Span(_unsafeCxxSpan: nodes), &sink)
 }

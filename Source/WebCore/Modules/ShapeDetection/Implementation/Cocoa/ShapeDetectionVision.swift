@@ -214,12 +214,14 @@ private func configureRequestToUseCPUOrGPU(_ request: VNRequest) {
         var set = false
         // The devices are Vision's own compute devices for the stage, which the re-declaration's AnyObject parameter erases.
         for device in devices where isGPUComputeDevice(device) {
+            // Safety: device is one of Vision's own compute devices for this stage, as the selector takes.
             unsafe VisionMember.setComputeDevice(of: request)?.setComputeDevice(device as AnyObject, forComputeStage: computeStage)
             set = true
             break
         }
         if !set {
             for device in devices where isGPUComputeDevice(device) {
+                // Safety: see above.
                 unsafe VisionMember.setComputeDevice(of: request)?.setComputeDevice(device as AnyObject, forComputeStage: computeStage)
                 break
             }

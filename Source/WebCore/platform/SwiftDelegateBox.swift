@@ -36,25 +36,30 @@ final class SwiftDelegateBox<Delegate> {
     }
 
     static func retained(_ delegate: @escaping () -> Delegate?) -> UInt {
+        // Safety: the box is released only by release(), which the adapter calls once from its destructor.
         UInt(bitPattern: unsafe Unmanaged.passRetained(SwiftDelegateBox(delegate)).toOpaque())
     }
 
     // Unsafe: the box must be one that retained() made, of this type, and not yet released.
     @unsafe
     static func loadDelegate(_ box: UInt) -> Delegate? {
+        // Safety: the caller passes a live box of this type, as the comment above requires.
         unsafe Unmanaged<SwiftDelegateBox>.fromOpaque(address(box)).takeUnretainedValue().delegate()
     }
 
     // Unsafe: the box must be one that retained() made, of this type, released once.
     @unsafe
     static func release(_ box: UInt) {
+        // Safety: the caller passes a box of this type that has not been released, as the comment above requires.
         unsafe Unmanaged<SwiftDelegateBox>.fromOpaque(address(box)).release()
     }
 
     private static func address(_ box: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the integer to a pointer, which is dereferenced by the callers above.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: box) else {
             preconditionFailure("The adapter has no delegate box")
         }
+        // Safety: only returns the pointer, which is dereferenced by the callers above.
         return unsafe address
     }
 }

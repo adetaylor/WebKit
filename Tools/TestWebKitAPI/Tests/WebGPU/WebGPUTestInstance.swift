@@ -34,6 +34,7 @@ import wtf
 
 private func currentThreadID() -> UInt64 {
     var threadID: UInt64 = 0
+    // Safety: a nil thread means the current one, and threadID is a live local.
     _ = unsafe pthread_threadid_np(nil, &threadID)
     return threadID
 }

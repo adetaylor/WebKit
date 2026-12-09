@@ -44,6 +44,7 @@ extension WebKit.FidoAuthenticator {
 
     @cxx @implementation
     func transportForDebugging() -> WTF.String {
+        // Safety: driver() is the authenticator's own driver, live while it is, and the call returns a new string.
         unsafe WebCore.toString(driver().transport())
     }
 }

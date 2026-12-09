@@ -3487,14 +3487,17 @@ extension WebKit.ResourceLoadStatisticsStore {
 #if !canImport(Darwin)
 // The other ports have no WTF protocol to conform to through C++ (WTFCompletionHandlerNonApple+Extras.swift): as the
 // line had it, with the argument type stated. `StatisticsStringCompletionHandler`'s is below with its initializer.
+// Safety: unsafe because a wrong Argument reads other storage; the compiler checks it against operator().
 extension WebKit.StorageAccessStatusCompletionHandler: @unsafe CxxCompletionHandler {
     typealias Argument = WebKit.StorageAccessStatus
 }
 
+// Safety: unsafe because a wrong Argument reads other storage; the compiler checks it against operator().
 extension WebKit.StorageAccessWasGrantedCompletionHandler: @unsafe CxxCompletionHandler {
     typealias Argument = WebCore.StorageAccessWasGranted
 }
 
+// Safety: unsafe because a wrong Argument reads other storage; the compiler checks it against operator().
 extension WebKit.StatisticsStringCompletionHandler: @unsafe CxxCompletionHandler {
     typealias Argument = WTF.String
 }

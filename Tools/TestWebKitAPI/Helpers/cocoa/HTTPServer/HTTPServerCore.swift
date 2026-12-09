@@ -456,6 +456,7 @@ extension HTTPServerCore {
         }
 
         if `protocol` == .http2Raw || `protocol` == .http2 || `protocol` == .http2Proxy {
+            // Safety: the string literal is bridged to a NUL-terminated C string for the call, which copies it.
             unsafe sec_protocol_options_add_tls_application_protocol(securityOptions, "h2")
         }
 

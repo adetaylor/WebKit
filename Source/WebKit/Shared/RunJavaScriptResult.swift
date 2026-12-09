@@ -29,9 +29,11 @@ import WebKit_Internal
 import JavaScriptCore_Private.Cxx
 #endif
 
+// Safety: unsafe because __take assumes a value, which consume() checks first.
 extension WebKit.RunJavaScriptResult: @unsafe CxxConsumingExpected {
     // swift-format-ignore: AlwaysUseLowerCamelCase,NoLeadingUnderscores
     static func __take(_ expected: consuming Self) -> Value {
+        // Safety: consume() calls this only after has_value() is true, so takeValue moves out a value that exists.
         unsafe WebKit.CxxInteropSupport.takeValue(consuming: expected)
     }
 }

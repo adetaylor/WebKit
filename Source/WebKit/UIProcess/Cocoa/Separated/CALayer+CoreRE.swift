@@ -41,6 +41,7 @@ extension CALayer {
         guard let component = unsafe RECALayerGetCALayerClientComponent(self) else {
             return nil
         }
+        // Safety: component is the non-nil client component of this layer, so its entity is valid, as above.
         return unsafe Entity.fromCore(REComponentGetEntity(component))
         #else
         return nil

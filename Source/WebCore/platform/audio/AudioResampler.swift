@@ -303,7 +303,9 @@ public func audioResamplerProcess(
     _ destination: AudioDSPSpanFloat,
     _ framesToProcess: Int
 ) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var source = unsafe MutableSpan<Float>(_unsafeCxxSpan: sourceBuffer)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     state.process(channel: channel, source: &source, destination: &destinationSpan, framesToProcess: framesToProcess)
 }
@@ -358,6 +360,7 @@ public func audioResamplerProcess(
     _ destination: AudioDSPSpanFloat,
     _ framesToProcess: Int
 ) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe audioResamplerProcess(&state.kernel, channel, sourceBuffer, destination, framesToProcess)
 }
 #endif

@@ -47,6 +47,7 @@ private func opusDecodeChannelLayoutTags() -> [AudioChannelLayoutTag] {
     let specifierSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
 
     var propertySize: UInt32 = 0
+    // Safety: asbd and propertySize are live locals of the sizes the call is given, and it writes only propertySize.
     var error = unsafe AudioFormatGetPropertyInfo(
         kAudioFormatProperty_AvailableDecodeChannelLayoutTags,
         specifierSize,
@@ -59,6 +60,7 @@ private func opusDecodeChannelLayoutTags() -> [AudioChannelLayoutTag] {
 
     var tags = [AudioChannelLayoutTag](repeating: 0, count: Int(propertySize) / MemoryLayout<AudioChannelLayoutTag>.size)
     propertySize = UInt32(tags.count * MemoryLayout<AudioChannelLayoutTag>.size)
+    // Safety: tags has propertySize bytes, as set above, and asbd and propertySize are live locals.
     error = unsafe AudioFormatGetProperty(
         kAudioFormatProperty_AvailableDecodeChannelLayoutTags,
         specifierSize,
@@ -280,6 +282,7 @@ private func isStaticContainerType<C: FixedWidthInteger & UnsignedInteger>(_ cha
 // FIXME: (rdar://186723514) Take the characters as a Span when Swift can receive a std::span safely.
 @_expose(Cxx)
 func avAssetMIMETypeCacheIsUnsupportedContainerType8(_ type: AVAssetMIMETypeLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     isUnsupportedContainerType(unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(type)))
 }
 
@@ -287,6 +290,7 @@ func avAssetMIMETypeCacheIsUnsupportedContainerType8(_ type: AVAssetMIMETypeLati
 // FIXME: (rdar://186723514) Take the characters as a Span when Swift can receive a std::span safely.
 @_expose(Cxx)
 func avAssetMIMETypeCacheIsUnsupportedContainerType16(_ type: AVAssetMIMETypeUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     isUnsupportedContainerType(unsafe Span<UInt16>(_unsafeCxxSpan: type))
 }
 
@@ -294,6 +298,7 @@ func avAssetMIMETypeCacheIsUnsupportedContainerType16(_ type: AVAssetMIMETypeUTF
 // FIXME: (rdar://186723514) Take the characters as a Span when Swift can receive a std::span safely.
 @_expose(Cxx)
 func avAssetMIMETypeCacheIsStaticContainerType8(_ type: AVAssetMIMETypeLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     isStaticContainerType(unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(type)))
 }
 
@@ -301,6 +306,7 @@ func avAssetMIMETypeCacheIsStaticContainerType8(_ type: AVAssetMIMETypeLatin1Spa
 // FIXME: (rdar://186723514) Take the characters as a Span when Swift can receive a std::span safely.
 @_expose(Cxx)
 func avAssetMIMETypeCacheIsStaticContainerType16(_ type: AVAssetMIMETypeUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     isStaticContainerType(unsafe Span<UInt16>(_unsafeCxxSpan: type))
 }
 

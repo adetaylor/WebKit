@@ -737,6 +737,7 @@ public final class FairPlayInstance: FairPlayContentKeySessionClient {
         let fileManager = FileManager.default
         let storagePath = (directory as NSString).appendingPathComponent("SecureStop.plist")
         var isDirectory: ObjCBool = false
+        // Safety: isDirectory is a live local that the call writes through and does not keep.
         if unsafe !fileManager.fileExists(atPath: directory, isDirectory: &isDirectory) {
             guard (try? fileManager.createDirectory(atPath: directory, withIntermediateDirectories: true)) != nil else {
                 return

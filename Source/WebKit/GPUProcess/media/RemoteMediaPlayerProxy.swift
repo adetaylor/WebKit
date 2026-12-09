@@ -993,6 +993,7 @@ extension WebKit.RemoteMediaPlayerProxy {
         let tracks = MainActor.assumeIsolated {
             RemoteMediaPlayerTracks()
         }
+        // Safety: the C++ owner releases this +1 reference once, in destroySwiftTracks(), at destruction.
         return UInt(bitPattern: unsafe Unmanaged.passRetained(RemoteMediaPlayerSwiftState(tracks: tracks)).toOpaque())
     }
 
@@ -1004,9 +1005,11 @@ extension WebKit.RemoteMediaPlayerProxy {
     }
 
     private static func tracksAddress(_ swiftTracks: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: swiftTracks) else {
             preconditionFailure("The player has no tracks")
         }
+        // Safety: the address stays valid until destroySwiftTracks().
         return unsafe address
     }
 

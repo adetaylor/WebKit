@@ -425,7 +425,9 @@ public func delayProcessKRate(
     _ delayTime: Double,
     _ destinationAlignment: Int
 ) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     if audioInputIsOutput(sourceSpan, count) {
         kernel.processKRateInPlace(&destinationSpan, count, delayTime, destinationAlignment)
@@ -449,8 +451,11 @@ public func delayProcessARate(
     _ count: Int,
     _ delayTimes: AudioDSPSpanConstFloat
 ) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let delayTimesSpan = unsafe Span<Float>(_unsafeCxxSpan: delayTimes)
     if audioInputIsOutput(sourceSpan, count) {
         kernel.processARateInPlace(&destinationSpan, count, delayTimesSpan)
@@ -515,6 +520,7 @@ public func delayProcessKRate(
     _ delayTime: Double,
     _ destinationAlignment: Int
 ) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe delayProcessKRate(&kernel.kernel, source, destination, count, delayTime, destinationAlignment)
 }
 
@@ -526,6 +532,7 @@ public func delayProcessARate(
     _ count: Int,
     _ delayTimes: AudioDSPSpanConstFloat
 ) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe delayProcessARate(&kernel.kernel, source, destination, count, delayTimes)
 }
 

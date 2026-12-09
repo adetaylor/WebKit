@@ -692,6 +692,7 @@ final class RemoteCGRenderer {
         guard let path = resources.cachedPath(identifier) else {
             return nil
         }
+        // Safety: path is the live cached path, and the copy returns a reference that the wrapper takes ownership of.
         return unsafe CGRendererPlatformPath(CGRendererCopyPlatformPath(path))
     }
 

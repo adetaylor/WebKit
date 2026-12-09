@@ -61,7 +61,9 @@ private struct ProxyHandshake {
     mutating func handleInput(framer: NWProtocolFramer.Instance, definition: NWProtocolFramer.Definition) -> Int {
         framer.passThroughOutput()
 
+        // Safety: the closure gets the buffer for the call only, and nothing here keeps it.
         _ = unsafe framer.parseInput(minimumIncompleteLength: 1, maximumLength: .max) { buffer, isComplete in
+            // Safety: only reads the count of the buffer, which is nil or valid for the closure.
             let length = unsafe buffer?.count ?? 0
 
             switch state {
@@ -70,6 +72,7 @@ private struct ProxyHandshake {
                 state = .didRequestCredentials
 
             case .didRequestCredentials:
+                // Safety: buffer is valid for the closure, and Data copies it at once.
                 if let buffer = unsafe buffer, unsafe Data(buffer).range(of: Data(Self.expectedAuthorization)) == nil {
                     fatalError("The proxy did not receive the expected credentials")
                 }

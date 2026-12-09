@@ -78,16 +78,19 @@ extension CxxCompletionHandler where Self: ~Copyable {
     fileprivate init(box: SwiftClosureBoxBase) {
         // This is all safe because all uses of the raw pointer are encapsulated in the C++ implementation and its lifetime
         // is not modified elsewhere.
+        // Safety: the handler owns the retained box, passes it to invoke while alive, and calls destroy on it once.
         unsafe self.init(
             invoke: { context, argument in
                 // This uses `SwiftClosureBoxBase` and not `SwiftClosureBox<Argument>` because a C function pointer
                 // cannot be formed from a closure that captures generic parameters.
+                // Safety: context is the box retained below, which destroy releases only once the handler is gone.
                 unsafe Unmanaged<SwiftClosureBoxBase>.fromOpaque(context).takeUnretainedValue().call(with: argument)
             },
             destroy: { context in
+                // Safety: the handler's owner calls destroy once, balancing the retain below.
                 unsafe Unmanaged<AnyObject>.fromOpaque(context).release()
             },
-            context: unsafe Unmanaged.passRetained(box).toOpaque()
+            context: unsafe Unmanaged.passRetained(box).toOpaque() // Safety: see above.
         )
     }
 
@@ -197,7 +200,7 @@ private final class SwiftVoidClosureBox: SwiftClosureBoxBase {
     }
 
     override func call(with pointer: UnsafeMutableRawPointer?) {
-        unsafe precondition(pointer == nil)
+        unsafe precondition(pointer == nil) // Safety: only compares the pointer with nil.
         checkIsolation()
         body()
     }
@@ -213,6 +216,7 @@ private final class SwiftCopyingClosureBox<Argument>: SwiftClosureBoxBase {
     }
 
     override func call(with pointer: UnsafeMutableRawPointer?) {
+        // Safety: only unwraps the pointer, which is read below.
         guard let pointer = unsafe pointer else {
             preconditionFailure("A completion handler taking an argument must be passed a pointer to one")
         }
@@ -234,6 +238,7 @@ private final class SwiftCopyingClosureBox<Argument>: SwiftClosureBoxBase {
         //     leave C++'s object deinitialized behind its back.
         // Isolation: `checkIsolation()` above.
 
+        // Safety: the pointer is C++'s live argument during this synchronous call, and is only copied (as above).
         body(unsafe pointer.assumingMemoryBound(to: Argument.self).pointee)
     }
 }
@@ -248,6 +253,7 @@ private final class SwiftTakingClosureBox<Argument: ~Copyable>: SwiftClosureBoxB
     }
 
     override func call(with pointer: UnsafeMutableRawPointer?) {
+        // Safety: only unwraps the pointer, which is read below.
         guard let pointer = unsafe pointer else {
             preconditionFailure("A completion handler taking an argument must be passed a pointer to one")
         }
@@ -269,6 +275,7 @@ private final class SwiftTakingClosureBox<Argument: ~Copyable>: SwiftClosureBoxB
         //     move constructor. `WTF::CompletionHandler` static-asserts that such an argument has a
         //     non-trivial destructor, which is what makes Swift use the move constructor instead.
 
+        // Safety: the pointer is a value C++ built only to hand over and never touches again, so it is moved once.
         body(unsafe pointer.assumingMemoryBound(to: Argument.self).move())
     }
 }

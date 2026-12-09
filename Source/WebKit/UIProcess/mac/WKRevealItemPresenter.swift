@@ -62,7 +62,9 @@ extension WKRevealItemPresenter {
         // Safety: These are safe since the names and types are statically written.
         // FIXME: (rdar://193567775) WebKit should not soft link Reveal.
         guard PAL.isRevealFrameworkAvailable(),
+            // Safety: see the comment above: the names and types are statically written.
             let presenterClass = unsafe softLinkedClass(named: "RVPresenter", as: RVPresenter.self),
+            // Safety: see above.
             let presentingContextClass = unsafe softLinkedClass(named: "RVPresentingContext", as: RVPresentingContext.self)
         else {
             return

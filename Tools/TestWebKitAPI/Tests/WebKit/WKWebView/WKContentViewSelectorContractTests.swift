@@ -53,31 +53,40 @@ private struct MethodTypeEncodings {
     let argumentTypes: [String]
 
     init?(_ targetClass: AnyClass?, _ selector: Selector) {
+        // Safety: the class and selector are live values, and the call only looks up a method.
         guard let targetClass, let method = unsafe class_getInstanceMethod(targetClass, selector) else {
             return nil
         }
 
+        // Safety: method was found above, and the call only reads its argument count.
         let argumentCount = unsafe method_getNumberOfArguments(method)
+        // Safety: method was found above, and string(consuming:) frees the copied encoding once.
         returnType = unsafe Self.string(consuming: method_copyReturnType(method))
+        // Safety: index is below the argument count, and each copied encoding is freed once.
         argumentTypes = (2..<argumentCount).map { index in unsafe Self.string(consuming: method_copyArgumentType(method, index)) }
     }
 
     private static func string(consuming encoding: UnsafeMutablePointer<CChar>?) -> String {
+        // Safety: only unwraps the copied encoding, a NUL-terminated string that this function frees.
         guard let encoding = unsafe encoding else {
             return ""
         }
 
+        // Safety: encoding came from method_copy*Type, a malloc'd copy that the caller frees once.
         defer { unsafe free(encoding) }
+        // Safety: the encoding is NUL-terminated, and String copies it before the defer frees it.
         return unsafe String(cString: encoding)
     }
 }
 
 /// The current implementation of an instance method, as a C function of the given type.
 private func implementation<Function>(of targetClass: AnyClass, _ selector: Selector, as type: Function.Type) -> Function? {
+    // Safety: the class and selector are live values, and the call only looks up a method.
     guard let method = unsafe class_getInstanceMethod(targetClass, selector) else {
         return nil
     }
 
+    // Safety: `type` names the function type of the method's IMP, which is the method's own.
     return unsafe unsafeBitCast(method_getImplementation(method), to: type)
 }
 
@@ -422,6 +431,7 @@ struct WKContentViewSelectorContractTests {
                 continueContextMenuInteractionCalled = true
                 // Accessibility features read these keys here. -_contentsOfUserInterfaceItem: is declared on WKWebView
                 // (WKWebViewPrivateForTesting.h), but WKContentView implements it too.
+                // Safety: the selector takes one object and returns an autoreleased one, which this retains.
                 let contents = unsafe contentView.perform(contentsSelector, with: "contextMenu")?.takeUnretainedValue()
                 contextMenuContentsWhenContinuing = contents as? NSDictionary
             }

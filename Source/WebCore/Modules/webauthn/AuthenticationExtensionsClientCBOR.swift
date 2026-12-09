@@ -44,6 +44,7 @@ internal import WebCore_Private.Core.WebAuthnSwiftTypes
 /// FIXME: Take a `Span<UInt8>` parameter once a `std::span` can cross safely (rdar://186723514).
 @_expose(Cxx)
 func webAuthnExtensionInputsFromCBOR(_ buffer: cbor.ByteSpan) -> fido.OptionalClientInputs {
+    // Safety: the caller keeps the bytes allocated and unwritten for the call, as the doc comment states.
     let data = unsafe Span<UInt8>(_unsafeCxxSpan: buffer)
     guard let root = CBORView(data), root.isMap else {
         return fido.OptionalClientInputs()
@@ -171,6 +172,7 @@ private func writePRFValues(_ writer: inout CBORWriter, _ values: borrowing WebC
 /// FIXME: Take a `Span<UInt8>` parameter once a `std::span` can cross safely (rdar://186723514).
 @_expose(Cxx)
 func webAuthnExtensionOutputsFromCBOR(_ buffer: cbor.ByteSpan) -> fido.OptionalClientOutputs {
+    // Safety: the caller keeps the bytes allocated and unwritten for the call, as the doc comment states.
     let data = unsafe Span<UInt8>(_unsafeCxxSpan: buffer)
     guard let root = CBORView(data), root.isMap else {
         return fido.OptionalClientOutputs()

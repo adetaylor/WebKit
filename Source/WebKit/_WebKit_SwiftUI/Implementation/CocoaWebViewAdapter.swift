@@ -95,6 +95,7 @@ class CocoaWebViewAdapter: CocoaView {
         // We therefore have to guarantee that webView and self
         // outlive the interaction. rdar://163268246 is working on this.
         unsafe interaction.client = webView
+        // Safety: see above.
         unsafe interaction.findBarContainer = self
         #else
         guard let interaction = webView?.findInteraction else {

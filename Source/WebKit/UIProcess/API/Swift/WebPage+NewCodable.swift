@@ -47,6 +47,7 @@ extension WebPage {
             fatalError()
         }
 
+        // Safety: builds the C++ parameters from values this function owns, with no pointers.
         let parameters = unsafe WebKit.RunJavaScriptParameters(
             source: transferString,
             taintedness: .Untainted,
@@ -57,6 +58,7 @@ extension WebPage {
             removeTransientActivation: false,
         )
 
+        // Safety: page is the live page this object wraps, and parameters is a live local that the call consumes.
         let result = unsafe try await page.runJavaScriptInMainFrame(parameters: parameters, wantsResult: true)
 
         let decoder = JavaScriptEvaluationResultDecoder()

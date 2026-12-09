@@ -56,6 +56,7 @@ struct MachSemaphore: ~Copyable, Sendable {
     // The out-parameter is a local.
     private static func create() -> semaphore_t {
         var created = semaphore_t()
+        // Safety: created is a live local, which the kernel writes.
         let result = unsafe semaphore_create(machTaskSelf, &created, SYNC_POLICY_FIFO, 0)
         precondition(result == KERN_SUCCESS)
         return created

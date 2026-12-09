@@ -38,6 +38,7 @@ func parseMessageHeader(
     _ isStream: Bool,
     _ streamDestinationID: UInt64
 ) -> IPC.DecoderHeader {
+    // Safety: see the comment above the function.
     let header = unsafe Span<UInt8>(_unsafeCxxSpan: bytes)
     var result = IPC.DecoderHeader()
     var position = 0

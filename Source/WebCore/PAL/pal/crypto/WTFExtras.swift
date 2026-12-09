@@ -42,6 +42,7 @@ extension WTF.EscapableByteSpan: ContiguousBytes {
         #if compiler(>=6.4)
         return try elements.bytes.withUnsafeBytes(body)
         #else
+        // Safety: the buffer is valid for the call, and body must not keep its pointer, as ContiguousBytes requires.
         return try unsafe elements.bytes.withUnsafeBytes(body)
         #endif
     }
@@ -89,14 +90,18 @@ public struct NonNullBytes: ContiguousBytes, DataProtocol, RandomAccessCollectio
             var placeholder: UInt8 = 0
             #if compiler(>=6.4)
             return try Swift.withUnsafeBytes(of: &placeholder) { (raw: UnsafeRawBufferPointer) throws(E) in
+                // Safety: the buffer has count 0 over the live placeholder, so body can read nothing through it.
                 try unsafe body(UnsafeRawBufferPointer(start: raw.baseAddress, count: 0))
             }
             #else
+            // Safety: placeholder is a live local, borrowed for the closure only.
             return try unsafe Swift.withUnsafeBytes(of: &placeholder) { (raw: UnsafeRawBufferPointer) throws(E) in
+                // Safety: see above.
                 try unsafe body(UnsafeRawBufferPointer(start: raw.baseAddress, count: 0))
             }
             #endif
         }
+        // Safety: bytes is not empty here, so this is the borrowed bytes' buffer, valid for the call.
         return try unsafe bytes.withUnsafeBytes(body)
     }
 
@@ -142,6 +147,7 @@ public func makeVectorUInt8(copying bytes: some ContiguousBytes) -> WTF.VectorUI
             // Not std::span's data() or __dataUnsafe(): each toolchain imports only one of them.
             let start = unsafe UnsafeMutableRawPointer(
                 mutating: Span<UInt8>(_unsafeCxxSpan: result.span()).withUnsafeBufferPointer { $0.baseAddress })
+            // Safety: start is the base of result's live storage and result.size() is its byte count.
             let destination = unsafe UnsafeMutableRawBufferPointer(
                 start: start,
                 count: result.size()

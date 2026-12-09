@@ -89,7 +89,9 @@ func writeMachMessage(
     _ bodySize: Int,
     _ bodyIsOutOfLine: Bool
 ) -> Int {
+    // Safety: see the comment above the function.
     var message = unsafe MutableSpan<UInt8>(_unsafeCxxSpan: messageBytes)
+    // Safety: see above.
     var attachments = unsafe MutableSpan<WTF.MachSendRight>(_unsafeCxxSpan: attachmentRights)
     let messageSize = message.count
     let descriptorCount = attachments.count + (bodyIsOutOfLine ? 1 : 0)
@@ -143,6 +145,7 @@ func sendMachMessage(
     _ timeout: IPC.Timeout,
     _ messageName: IPC.MessageName
 ) -> IPC.MachMessageSendResult {
+    // Safety: see the comment above the function.
     var header = unsafe MutableSpan<UInt8>(_unsafeCxxSpan: headerBytes)
     precondition(state != .Sent)
     do {
@@ -423,6 +426,7 @@ private func requestNoSenderNotification(_ port: mach_port_t, notify: mach_port_
 
 // The out-parameter is a local, which the kernel writes only on success.
 private func requestNotification(_ port: mach_port_t, _ notify: mach_port_t, _ previous: inout mach_port_t) -> kern_return_t {
+    // Safety: previous is the inout local, which the kernel writes only on success, as the comment above says.
     unsafe mach_port_request_notification(
         machTaskSelf,
         port,

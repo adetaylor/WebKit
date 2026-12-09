@@ -255,14 +255,19 @@ public nonisolated(nonsending) func withSwizzledObjectiveCInstanceMethod<Result,
     with implementation: Any,
     perform body: @concurrent () async throws(Failure) -> sending Result
 ) async throws(Failure) -> sending Result where Result: ~Copyable, Failure: Error {
+    // Safety: the class and selector are live values, and the call only looks up a method.
     guard let targetMethod = unsafe class_getInstanceMethod(`class`, name) else {
         fatalError("\(`class`) does not respond to \(name)")
     }
 
+    // Safety: the block matches the method's signature, as this helper's tests pass it; the IMP is removed below.
     let replacementImplementation = unsafe imp_implementationWithBlock(implementation)
+    // Safety: the method is the one found above, and its original IMP is put back below.
     let originalImplementation = unsafe method_setImplementation(targetMethod, replacementImplementation)
     defer {
+        // Safety: restores the original IMP of the same method, in the defer.
         unsafe method_setImplementation(targetMethod, originalImplementation)
+        // Safety: removes the IMP made above once, after the method no longer uses it.
         unsafe imp_removeBlock(replacementImplementation)
     }
 
@@ -314,13 +319,16 @@ nonisolated(nonsending) public func withSwizzledObjectiveCClassMethod<Result, Fa
     with implementationBlock: Any,
     perform body: nonisolated(nonsending) () async throws(Failure) -> sending Result
 ) async throws(Failure) -> sending Result where Result: ~Copyable, Failure: Error {
+    // Safety: the class and selector are live values, and the call only looks up a method.
     guard let method = unsafe class_getClassMethod(`class`, selector) else {
         preconditionFailure("failed to get class method")
     }
 
+    // Safety: the block matches the method's signature, as callers pass it, and the original IMP is put back below.
     let originalImplementation = unsafe method_setImplementation(method, imp_implementationWithBlock(implementationBlock))
 
     defer {
+        // Safety: restores the original IMP of the same method, in the defer.
         unsafe method_setImplementation(method, originalImplementation)
     }
 

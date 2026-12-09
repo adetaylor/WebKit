@@ -338,7 +338,9 @@ func validateCachedSandbox(
     if bytes.count < layout.size {
         return WebKit.OptionalCachedSandboxProfileLocation()
     }
+    // Safety: the C++ caller owns the spans and keeps them, at their lengths and unwritten, until this returns.
     let expectedHeader = unsafe Span<UInt8>(_unsafeCxxSpan: header)
+    // Safety: see above.
     let expectedBuildID = unsafe Span<UInt8>(_unsafeCxxSpan: buildID)
 
     let libsandbox = libsandboxVersion()
@@ -407,8 +409,11 @@ func writeCachedSandbox(
     let layout = CachedSandboxHeader.self
     // Safety: the C++ caller owns the four spans and keeps them, at their lengths and unwritten, until this returns.
     let headerBytes = unsafe Span<UInt8>(_unsafeCxxSpan: header)
+    // Safety: see above.
     let buildIDBytes = unsafe Span<UInt8>(_unsafeCxxSpan: buildID)
+    // Safety: see above.
     let builtinBytes = unsafe Span<UInt8>(_unsafeCxxSpan: builtin)
+    // Safety: see above.
     let dataBytes = unsafe Span<UInt8>(_unsafeCxxSpan: data)
 
     let libsandbox = libsandboxVersion()

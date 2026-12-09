@@ -75,7 +75,9 @@ func parseStructuredField8(
     _ type: WebCore.HTTPHeaderStructuredFieldType,
     _ buffer: WebCore.HTTPHeaderStructuredFieldStepSpan
 ) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the doc comments state.
     var steps = unsafe MutableSpan<WebCore.HTTPHeaderStructuredFieldStep>(_unsafeCxxSpan: buffer)
     return parseStructuredFieldBody(characters, type, &steps)
 }
@@ -89,7 +91,9 @@ func parseStructuredField16(
     _ type: WebCore.HTTPHeaderStructuredFieldType,
     _ buffer: WebCore.HTTPHeaderStructuredFieldStepSpan
 ) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the doc comments state.
     var steps = unsafe MutableSpan<WebCore.HTTPHeaderStructuredFieldStep>(_unsafeCxxSpan: buffer)
     return parseStructuredFieldBody(characters, type, &steps)
 }
@@ -109,6 +113,7 @@ func structuredFieldString8(
     _ length: UInt32,
     _ escapesAndWidth: Int64
 ) -> WTF.String {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
     return structuredFieldStringBody(characters, start, length, escapesAndWidth)
 }
@@ -123,6 +128,7 @@ func structuredFieldString16(
     _ length: UInt32,
     _ escapesAndWidth: Int64
 ) -> WTF.String {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
     return structuredFieldStringBody(characters, start, length, escapesAndWidth)
 }
@@ -136,6 +142,7 @@ func structuredFieldString16(
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func escapeStructuredFieldString8(_ input: WebCore.HTTPHeaderLatin1Span) -> WTF.String {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(input))
     return escapeStructuredFieldStringBody(characters)
 }
@@ -145,6 +152,7 @@ func escapeStructuredFieldString8(_ input: WebCore.HTTPHeaderLatin1Span) -> WTF.
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func escapeStructuredFieldString16(_ input: WebCore.HTTPHeaderUTF16Span) -> WTF.String {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: input)
     return escapeStructuredFieldStringBody(characters)
 }

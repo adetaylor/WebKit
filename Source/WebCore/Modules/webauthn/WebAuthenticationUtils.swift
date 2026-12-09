@@ -502,6 +502,7 @@ func webAuthnClientDataJSON(
 /// FIXME: Take a `Span<UInt8>` parameter once a `std::span` can cross safely (rdar://186723514).
 @_expose(Cxx)
 func webAuthnClientDataHash(_ clientData: cbor.ByteSpan) -> cbor.Bytes {
+    // Safety: the caller keeps the bytes allocated and unwritten for the call, as the doc comment states.
     let data = unsafe Span<UInt8>(_unsafeCxxSpan: clientData)
     var sink = fido.WebAuthnByteSink()
     sink.reserve(data.count)

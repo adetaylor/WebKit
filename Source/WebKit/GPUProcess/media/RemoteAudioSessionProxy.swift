@@ -212,6 +212,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @cxx
     @implementation
     @MainActor
+    // Safety: C++ lends the speaker ID for the call, which only reads it, as the comment above says.
     @unsafe
     func setAudioSessionPreferredSpeakerID(_ speakerID: borrowing WTF.String) {
         state.audioSessionProxy?.setPreferredSpeakerID(IPCCoding.WTFString.swiftString(speakerID) ?? "")

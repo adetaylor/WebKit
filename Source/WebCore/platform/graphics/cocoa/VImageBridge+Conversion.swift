@@ -73,9 +73,13 @@ func vImagePermuteInsertingOpaqueAlpha(
     // 0x8 is the first of the four channels, 0x1 the last.
     let lastChannelMask: UInt8 = 0x1
     let map: SIMD4<UInt8> = swapComponentOrder ? SIMD4(2, 1, 0, 3) : SIMD4(0, 1, 2, 3)
+    // Safety: withVImageBuffers checks the geometry against the spans, so the buffers stay inside them.
     unsafe withVImageBuffers(source: source, sourceGeometry, destination: &destination, destinationGeometry) { source, destination in
+        // Safety: withVImageBytes gives a pointer to four bytes, valid in the closure.
         unsafe withVImageBytes(map) { map in
+            // Safety: see above.
             unsafe withVImageBytes(SIMD4(0, 0, 0, 255)) { opaqueAlpha in
+                // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
                 _ = unsafe vImagePermuteChannelsWithMaskedInsert_ARGB8888(&source, &destination, map, lastChannelMask, opaqueAlpha, noFlags)
             }
         }
@@ -91,22 +95,29 @@ func vImageConvertAlpha(
     destination: inout MutableSpan<UInt8>,
     _ destinationGeometry: VImageGeometry
 ) {
+    // Safety: withVImageBuffers checks the geometry against the spans, so the buffers stay inside them.
     unsafe withVImageBuffers(source: source, sourceGeometry, destination: &destination, destinationGeometry) { source, destination in
         switch (layout, unpremultiply) {
         case (.alphaLast8888, true):
+            // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
             _ = unsafe vImageUnpremultiplyData_RGBA8888(&source, &destination, noFlags)
         case (.alphaLast8888, false):
+            // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
             _ = unsafe vImagePremultiplyData_RGBA8888(&source, &destination, noFlags)
         #if ENABLE_PIXEL_FORMAT_RGBA16F
         case (.rgba16F, true):
+            // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
             _ = unsafe vImageUnpremultiplyData_RGBA16F(&source, &destination, noFlags)
         case (.rgba16F, false):
+            // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
             _ = unsafe vImagePremultiplyData_RGBA16F(&source, &destination, noFlags)
         #endif
         #if ENABLE_PIXEL_FORMAT_RGBA16
         case (.rgba16U, true):
+            // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
             _ = unsafe vImageUnpremultiplyData_RGBA16U(&source, &destination, noFlags)
         case (.rgba16U, false):
+            // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
             _ = unsafe vImagePremultiplyData_RGBA16U(&source, &destination, noFlags)
         #endif
         }
@@ -121,8 +132,11 @@ func vImageSwapFirstAndThirdComponents(
     destination: inout MutableSpan<UInt8>,
     _ destinationGeometry: VImageGeometry
 ) {
+    // Safety: withVImageBuffers checks the geometry against the spans, so the buffers stay inside them.
     unsafe withVImageBuffers(source: source, sourceGeometry, destination: &destination, destinationGeometry) { source, destination in
+        // Safety: withVImageBytes gives a pointer to four bytes, valid in the closure.
         unsafe withVImageBytes(SIMD4(2, 1, 0, 3)) { map in
+            // Safety: the buffers come from withVImageBuffers over checked spans, and each map is four bytes.
             _ = unsafe vImagePermuteChannels_ARGB8888(&source, &destination, map, noFlags)
         }
     }
@@ -204,6 +218,7 @@ private func vImageConverter(from source: VImageConverterFormat, to destination:
         return cached.converter
     }
 
+    // Safety: the format holds source.colorSpace unretained, which source keeps alive past the converter creation.
     var sourceCGImageFormat = unsafe vImage_CGImageFormat(
         bitsPerComponent: source.bitsPerComponent,
         bitsPerPixel: source.bitsPerPixel,
@@ -213,6 +228,7 @@ private func vImageConverter(from source: VImageConverterFormat, to destination:
         decode: nil,
         renderingIntent: .defaultIntent
     )
+    // Safety: the format holds destination.colorSpace unretained, which destination keeps alive as above.
     var destinationCGImageFormat = unsafe vImage_CGImageFormat(
         bitsPerComponent: destination.bitsPerComponent,
         bitsPerPixel: destination.bitsPerPixel,
@@ -223,6 +239,7 @@ private func vImageConverter(from source: VImageConverterFormat, to destination:
         renderingIntent: .defaultIntent
     )
     var error = kvImageNoError
+    // Safety: both formats and error are live locals, and the color spaces they name are alive, as above.
     let converter = unsafe vImageConverter_CreateWithCGImageFormat(
         &sourceCGImageFormat,
         &destinationCGImageFormat,
@@ -258,9 +275,11 @@ func vImageConvertAnyToAny(
     guard let converter = vImageConverter(from: VImageConverterFormat(sourceFormat), to: VImageConverterFormat(destinationFormat)) else {
         return false
     }
+    // Safety: withVImageBuffers checks the geometry against the spans, so the buffers stay inside them.
     let error = unsafe withVImageBuffers(source: source, sourceGeometry, destination: &destination, destinationGeometry) {
         source,
         destination in
+        // Safety: the converter is live, and the buffers come from withVImageBuffers over checked spans.
         unsafe vImageConvert_AnyToAny(converter, &source, &destination, nil, noFlags)
     }
     guard error == kvImageNoError else {

@@ -200,6 +200,7 @@ private struct NetworkCacheBlobMemoryCache: ~Copyable, Sendable {
         }
         // Safety: the entry keeps the dispatch data alive across the call, which retains it into the Data.
         let dispatchData = unsafe entry.dispatchData.map { unsafe UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) }
+        // Safety: the dispatch data is kept alive by the entry across the call, as the comment above says.
         let data = unsafe WebKit.NetworkCache.dataWithDispatchData(dispatchData, entry.isMap)
         return NetworkCacheBlob(data: data, hash: entry.hash)
     }

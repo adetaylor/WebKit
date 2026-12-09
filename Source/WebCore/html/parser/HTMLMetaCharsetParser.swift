@@ -56,7 +56,9 @@ func htmlMicrosyntaxScanMetaCharsetAttributeName8Value8(
     _ name: WebCore.HTMLMicrosyntaxSpan8,
     _ value: WebCore.HTMLMicrosyntaxSpan8
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let nameSpan = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let valueSpan = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: value)
     return scanMetaCharsetAttribute(&scan, index, nameSpan, valueSpan)
 }
@@ -72,7 +74,9 @@ func htmlMicrosyntaxScanMetaCharsetAttributeName8Value16(
     _ name: WebCore.HTMLMicrosyntaxSpan8,
     _ value: WebCore.HTMLMicrosyntaxSpan16
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let nameSpan = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let valueSpan = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return scanMetaCharsetAttribute(&scan, index, nameSpan, valueSpan)
 }
@@ -88,7 +92,9 @@ func htmlMicrosyntaxScanMetaCharsetAttributeName16Value8(
     _ name: WebCore.HTMLMicrosyntaxSpan16,
     _ value: WebCore.HTMLMicrosyntaxSpan8
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let nameSpan = unsafe Span<UInt16>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let valueSpan = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: value)
     return scanMetaCharsetAttribute(&scan, index, nameSpan, valueSpan)
 }
@@ -104,7 +110,9 @@ func htmlMicrosyntaxScanMetaCharsetAttributeName16Value16(
     _ name: WebCore.HTMLMicrosyntaxSpan16,
     _ value: WebCore.HTMLMicrosyntaxSpan16
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let nameSpan = unsafe Span<UInt16>(_unsafeCxxSpan: name)
+    // Safety: see above.
     let valueSpan = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return scanMetaCharsetAttribute(&scan, index, nameSpan, valueSpan)
 }

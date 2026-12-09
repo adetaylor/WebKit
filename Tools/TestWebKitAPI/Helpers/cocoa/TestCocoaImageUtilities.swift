@@ -82,6 +82,7 @@ public func makePDFData(size: CGSize, color: CocoaColor) -> Data {
     var mediaBox = CGRect(origin: .zero, size: size)
 
     guard let consumer = CGDataConsumer(data: data as CFMutableData),
+        // Safety: mediaBox is a live local, which the call reads while creating the context.
         let context = unsafe CGContext(consumer: consumer, mediaBox: &mediaBox, nil)
     else {
         preconditionFailure("Could not create a PDF context for a \(size) page.")
@@ -142,6 +143,7 @@ private func makeBitmap(size: CGSize, draw: () -> Void) -> CGImage? {
     }
 
     #if HAVE_CGCONTEXT_INIT_WITH_BITMAP_INFO_AND_NULLABLE_COLORSPACE
+    // Safety: with nil data the context allocates and owns its bitmap, so no caller memory is involved.
     let context = unsafe CGContext(
         data: nil,
         width: width,
@@ -152,6 +154,7 @@ private func makeBitmap(size: CGSize, draw: () -> Void) -> CGImage? {
         bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Big)
     )
     #else
+    // Safety: see above.
     let context = unsafe CGContext(
         data: nil,
         width: width,
@@ -279,6 +282,7 @@ extension TestCocoaImageUtilities {
         NSRect(origin: .zero, size: size).fill()
         image.unlockFocus()
 
+        // Safety: the nil rect, context and hints are allowed and mean the whole image.
         guard let cgImage = unsafe image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             preconditionFailure("Could not get a bitmap for a \(size) image that was just drawn.")
         }

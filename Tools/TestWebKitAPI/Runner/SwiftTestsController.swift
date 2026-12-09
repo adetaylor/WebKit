@@ -32,6 +32,7 @@ actor SwiftTestsController: TestRunner {
 
     static let shared = SwiftTestsController()
 
+    // Safety: swt_abiv0_getEntryPoint() returns the Swift Testing ABI v0 entry point, of the type EntryPoint declares.
     private static let entryPoint = unsafe unsafeBitCast(swt_abiv0_getEntryPoint(), to: SwiftTestingABI.EntryPoint.self)
 
     private let decoder = JSONDecoder()
@@ -102,17 +103,21 @@ actor SwiftTestsController: TestRunner {
 
         let mutableBuffer = UnsafeMutableRawBufferPointer.allocate(byteCount: encodedConfiguration.count, alignment: 1)
         defer {
+            // Safety: mutableBuffer was allocated above, and is deallocated once, when the function ends.
             unsafe mutableBuffer.deallocate()
         }
+        // Safety: mutableBuffer has the byte count of encodedConfiguration, so the copy fits.
         unsafe encodedConfiguration.copyBytes(to: mutableBuffer)
         let buffer = UnsafeRawBufferPointer(mutableBuffer)
 
+        // Safety: buffer lives until the defer runs after this await, and the entry point does not keep it.
         let status = unsafe try await Self.entryPoint(buffer) { [self, abiConfiguration] recordJSON in
             // Nothing runs when only listing tests, so there is nothing to record or log.
             guard abiConfiguration.listTests == false else {
                 return
             }
 
+            // Safety: recordJSON is valid for this callback, and Data copies it at once.
             let data = unsafe Data(recordJSON)
             // The program should terminate if this `try` fails, any other behavior would lead to unexpected results.
             // swift-format-ignore: NeverUseForceTry

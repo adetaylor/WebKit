@@ -52,6 +52,7 @@ extension WebKit.WebPageProxy {
         parameters: consuming WebKit.RunJavaScriptParameters,
         wantsResult: Bool
     ) async throws -> WebKit.JavaScriptEvaluationResult {
+        // Safety: the box holds the parameters until take() moves them out, once, below.
         let parametersBox = unsafe CopyableBox(value: parameters)
 
         let box = try await withCheckedThrowingContinuation { continuation in
@@ -62,6 +63,7 @@ extension WebKit.WebPageProxy {
                 wantsResult,
                 consuming: .init { result in
                     do {
+                        // Safety: consume() takes the C++ result, which this callback receives once.
                         let evaluationResult = try unsafe result.consume()
                         let box = CopyableBox(value: evaluationResult)
                         continuation.resume(returning: box)
@@ -82,6 +84,7 @@ extension WebKit.WebPageProxy {
     @diagnose(DeprecatedDeclaration, as: ignored, reason: "Uses __editorStateUnsafe() until Swift 6.5 is required")
     #endif
     private borrowing func editorStateCopy() -> WebKit.EditorState {
+        // Safety: the pointer is into self, borrowed for this call, and .pointee copies it at once.
         unsafe __editorStateUnsafe().pointee
     }
 

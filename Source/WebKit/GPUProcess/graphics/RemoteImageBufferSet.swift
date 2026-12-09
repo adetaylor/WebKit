@@ -275,9 +275,11 @@ final class RemoteImageBufferSet {
             // Safety: the set is not preparing for display (RemoteRenderingBackend checks it), so no receiver draws into
             // the buffer or holds its context.
             if forcePurge {
+                // Safety: see above.
                 unsafe imageBuffer.setVolatileAndPurgeForTesting()
                 madeVolatile = true
             } else {
+                // Safety: see the comment above the if.
                 unsafe imageBuffer.releaseGraphicsContext()
                 madeVolatile = imageBuffer.setVolatile()
             }

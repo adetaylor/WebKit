@@ -53,6 +53,7 @@ func consumeHTMLEntity8(
     _ additionalAllowedCharacter: UInt16,
     _ entity: inout WebCore.DecodedHTMLEntity
 ) -> UInt {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(characters))
     return UInt(consumeHTMLEntity(characters, additionalAllowedCharacter, &entity))
 }
@@ -69,6 +70,7 @@ func consumeHTMLEntity16(
     _ additionalAllowedCharacter: UInt16,
     _ entity: inout WebCore.DecodedHTMLEntity
 ) -> UInt {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return UInt(consumeHTMLEntity(characters, additionalAllowedCharacter, &entity))
 }
@@ -81,6 +83,7 @@ func consumeHTMLEntity16(
 /// FIXME: Take a Span once a std::span can cross safely (rdar://186723514).
 @_expose(Cxx)
 func decodeNamedHTMLEntityForXMLParser(_ name: WebCore.HTMLFastPathLatin1Span) -> WebCore.DecodedHTMLEntity {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let name = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(name))
     let table = WebCore.HTMLEntityTable()
     // The name's characters are char, so a byte above 0x7F sign-extends to 0xFF80-0xFFFF.

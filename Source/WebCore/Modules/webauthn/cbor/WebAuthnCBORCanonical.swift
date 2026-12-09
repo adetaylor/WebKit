@@ -267,6 +267,7 @@ func readCanonicalCBOR(
     _ allowTrailingData: Bool,
     _ result: inout cbor.CanonicalReadResult
 ) {
+    // Safety: the caller keeps the bytes allocated and unwritten for the call, as the doc comment states.
     let data = unsafe Span<UInt8>(_unsafeCxxSpan: input)
     let (error, bytesConsumed) = CBORDecoder.read(data, maxNestingLevel: maxNestingLevel, allowTrailingData: allowTrailingData)
     result.error = error

@@ -348,6 +348,7 @@ extension WebCore.PublicKeyCredential {
     @cxx
     @implementation
     public func toJSON() -> WebCore.PublicKeyCredentialJSON {
+        // Safety: response() is a reference to m_response, which self holds, so the RefPtr retains a live response.
         if let attestationResponse = unsafe fido.attestationResponse(response()).get() {
             let encodedId = rawId().base64URLEncodedString
             return fido.publicKeyCredentialJSON(
@@ -361,6 +362,7 @@ extension WebCore.PublicKeyCredential {
                 )
             )
         }
+        // Safety: see above.
         if let assertionResponse = unsafe fido.assertionResponse(response()).get() {
             let encodedId = rawId().base64URLEncodedString
             return fido.publicKeyCredentialJSON(

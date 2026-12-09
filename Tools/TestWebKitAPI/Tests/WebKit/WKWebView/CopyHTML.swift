@@ -107,6 +107,7 @@ struct CopyHTMLTests {
         let archiveData = readWebArchiveDataFromPasteboard()
         #expect((archiveData?.count ?? 0) > 0)
 
+        // Safety: the nil format pointer is allowed, so nothing is written through it.
         let propertyList = archiveData.flatMap { try? unsafe PropertyListSerialization.propertyList(from: $0, options: 0, format: nil) }
         let archive = propertyList as? [String: Any]
         let mainResource = archive?["WebMainResource"] as? [String: Any]
@@ -166,6 +167,7 @@ struct CopyHTMLTests {
         #expect(copiedMarkup.contains("我叫謝文昇"))
         #expect(copiedMarkup.contains("</span>"))
 
+        // Safety: the nil documentAttributes pointer is allowed, so nothing is written through it.
         let attributedString = try unsafe NSAttributedString(
             data: try #require(readHTMLDataFromPasteboard()),
             options: [.documentType: NSAttributedString.DocumentType.html],
@@ -213,6 +215,7 @@ struct CopyHTMLTests {
             #expect(copiedMarkup.contains("我叫謝文昇"))
             #expect(copiedMarkup.contains("</span>"))
 
+            // Safety: see above.
             let attributedString = try unsafe NSAttributedString(
                 data: try #require(copiedData),
                 options: [.documentType: NSAttributedString.DocumentType.html],
@@ -221,10 +224,12 @@ struct CopyHTMLTests {
             #expect(attributedString.string == "我叫謝文昇")
 
             var foundColorAttribute = false
+            // Safety: the closure runs during the call, and the range is inside the string.
             unsafe attributedString.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: 5)) { value, _, _ in
                 var redComponent: CGFloat = 0
                 var greenComponent: CGFloat = 0
                 var blueComponent: CGFloat = 0
+                // Safety: the color components are live locals, which the call writes, and the nil alpha is allowed.
                 unsafe (value as? CocoaColor)?.getRed(&redComponent, green: &greenComponent, blue: &blueComponent, alpha: nil)
 
                 #expect(redComponent == 1)
@@ -247,6 +252,7 @@ struct CopyHTMLTests {
 
         let resultString = try await copyAndLoadAttributedStringUsingWebArchive(webView)
         var links: [Any?] = []
+        // Safety: see above.
         unsafe resultString.enumerateAttribute(.link, in: NSRange(location: 0, length: 5)) { value, _, _ in
             links.append(value)
         }
@@ -267,6 +273,7 @@ struct CopyHTMLTests {
 
         var paragraphCount = 0
         let plainText = resultString.string
+        // Safety: see above.
         unsafe resultString.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: resultString.length)) { value, _, _ in
             #expect((value as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft)
             paragraphCount += 1

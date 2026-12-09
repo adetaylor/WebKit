@@ -145,7 +145,9 @@ struct WebPageTests {
             let qualifiedServerTrustKeyRepresentation = SecKeyCopyExternalRepresentation(qualifiedServerTrustKey, nil)
             let serverKeyRepresentation = SecKeyCopyExternalRepresentation(serverKey, nil)
             #else
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             let qualifiedServerTrustKeyRepresentation = unsafe SecKeyCopyExternalRepresentation(qualifiedServerTrustKey, nil)
+            // Safety: see above.
             let serverKeyRepresentation = unsafe SecKeyCopyExternalRepresentation(serverKey, nil)
             #endif
             let qualifiedServerTrustKeyData = try #require(qualifiedServerTrustKeyRepresentation)

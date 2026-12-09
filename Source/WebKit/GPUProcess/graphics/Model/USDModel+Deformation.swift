@@ -33,6 +33,7 @@ import RealityKit
 // Safe wrapper of unsafe functions
 extension MTLBuffer {
     func copyMemory<T>(fromSpan: Span<T>, byteOffset: Int) where T: BitwiseCopyable {
+        // Safety: the called overload checks the range against the buffer length before copying.
         unsafe copyMemory(from: fromSpan.bytes, byteOffset: byteOffset)
     }
 
@@ -44,11 +45,13 @@ extension MTLBuffer {
             guard let baseAddress = sourceBuffer.baseAddress else {
                 fatalError("Unable to get the base address of the buffer")
             }
+            // Safety: the preconditions above keep byteOffset plus the count within the buffer, whose memory this is.
             unsafe self.contents().advanced(by: byteOffset).copyMemory(from: baseAddress, byteCount: sourceBuffer.count)
         }
         #if compiler(>=6.4)
         span.withUnsafeBytes(copyBytes)
         #else
+        // Safety: the closure copies at once, and the pointer does not outlive the call.
         unsafe span.withUnsafeBytes(copyBytes)
         #endif
     }
@@ -109,8 +112,10 @@ extension MTLCommandBuffer {
 private func writeData(into span: inout MutableRawSpan, from data: Data) {
     let copyCount = min(data.count, span.byteCount)
     #if compiler(>=6.4)
+    // Safety: copyBytes writes at most copyCount <= span.byteCount bytes, so it stays within the span.
     span.withUnsafeMutableBytes { unsafe $0.copyBytes(from: data.prefix(copyCount)) }
     #else
+    // Safety: copyBytes writes at most copyCount <= span.byteCount bytes, so it stays within the span.
     unsafe span.withUnsafeMutableBytes { unsafe $0.copyBytes(from: data.prefix(copyCount)) }
     #endif
 }

@@ -457,8 +457,11 @@ extension WebCore.SWServer {
         // an unsafe type, so using it needs `unsafe`; Xcode's Swift 6.5 and earlier compilers import it as safe, and so
         // does Swift 6.5-dev on Linux.
         #if compiler(>=6.5) && SWIFT_DEV_TOOLCHAIN && !os(Linux)
+        // Safety: the vector is a local copy, so it holds a Ref to each connection for the loop.
         let connections = unsafe contextConnectionValues()
+        // Safety: only reads the size of the local vector.
         for index in unsafe 0..<connections.size() {
+            // Safety: index < connections.size(), and the vector holds a Ref to the connection.
             unsafe connections[index].get().setInspectable(inspectable)
         }
         #else

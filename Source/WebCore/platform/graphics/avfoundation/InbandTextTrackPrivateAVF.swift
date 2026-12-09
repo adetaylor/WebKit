@@ -94,6 +94,7 @@ private func doubleValue(_ value: AnyObject) -> Double? {
 
 // Safety: the pointer is to an inout parameter backed by the caller's local, which the call writes the range through and does not keep.
 private func cfAttributes(of string: CFAttributedString, at index: CFIndex, effectiveRange: inout CFRange) -> CFDictionary? {
+    // Safety: effectiveRange is storage the caller lends, which the call writes and does not keep.
     unsafe CFAttributedStringGetAttributes(string, index, &effectiveRange)
 }
 

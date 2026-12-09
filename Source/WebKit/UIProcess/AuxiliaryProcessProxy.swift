@@ -78,12 +78,14 @@ extension WebKit.AuxiliaryProcessProxy {
     @cxx
     @implementation
     func stopResponsivenessTimer() {
+        // Safety: the timer is the proxy's own member, live while the proxy is.
         unsafe responsivenessTimer().stop()
     }
 
     @cxx
     @implementation
     func mayBecomeUnresponsive() -> Bool {
+        // Safety: the debug check and the throttler are the proxy's own members, live while the proxy is.
         unsafe !(platformIsBeingDebugged() || throttler().isSuspended())
     }
 

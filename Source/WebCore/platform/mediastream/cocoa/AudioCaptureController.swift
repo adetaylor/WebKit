@@ -748,9 +748,11 @@ final class AudioCaptureController {
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
+        // Safety: address is a live local that the call only reads.
         if unsafe AudioObjectHasProperty(AudioObjectID(kAudioObjectSystemObject), &address) {
             var deviceID: AudioDeviceID = 0
             var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+            // Safety: address, size and the output are live locals, and size is the output's capacity in bytes.
             let status = unsafe AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID)
             return (status, deviceID)
         }
@@ -811,6 +813,7 @@ final class AudioCaptureController {
         assert(hasClients)
 
         var timebaseInfo = mach_timebase_info_data_t()
+        // Safety: timebaseInfo is a live local that the call writes.
         unsafe mach_timebase_info(&timebaseInfo)
         dtsConversionRatio = 1e-9 * Double(timebaseInfo.numer) / Double(timebaseInfo.denom)
 
@@ -935,6 +938,7 @@ final class AudioCaptureController {
             )
             var nominalSampleRate: Float64 = 0
             var size = UInt32(MemoryLayout<Float64>.size)
+            // Safety: address, size and the output are live locals, and size is the output's capacity in bytes.
             if unsafe AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &nominalSampleRate) == noErr {
                 setSampleRate(integerSampleRate(nominalSampleRate))
             }
@@ -1094,6 +1098,7 @@ final class AudioCaptureController {
         }
         if !unit.hasCxxDeliveryContext {
             precondition(!unit.isRunning)
+            // Safety: cxxDeliveryContext is the C++ delivery context, which outlives the unit it is attached to.
             unsafe unit.renderState.setCxxDeliveryContext(UnsafeMutableRawPointer(bitPattern: cxxDeliveryContext))
             unit.hasCxxDeliveryContext = true
         }

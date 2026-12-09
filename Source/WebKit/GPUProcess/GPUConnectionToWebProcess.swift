@@ -385,12 +385,14 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     func createSwiftState(_ webProcessIdentifier: UInt64, _ isLockdownModeEnabled: Bool) -> UInt {
         let state = GPUConnectionState(processIdentifier: webProcessIdentifier, isLockdownModeEnabled: isLockdownModeEnabled)
+        // Safety: the C++ owner releases this +1 reference once, in destroySwiftState(), at destruction.
         return UInt(bitPattern: unsafe Unmanaged.passRetained(state).toOpaque())
     }
 
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is the address that createSwiftState() retained, and is taken back only here.
         let state = unsafe Unmanaged<GPUConnectionState>.fromOpaque(stateAddress(swiftState)).takeRetainedValue()
         MainActor.assumeIsolated {
             // The receivers stop rendering here, on the main thread.
@@ -400,9 +402,11 @@ extension WebKit.GPUConnectionToWebProcess {
     }
 
     private static func stateAddress(_ swiftState: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: swiftState) else {
             preconditionFailure("The connection has no Swift state")
         }
+        // Safety: the address stays valid until destroySwiftState().
         return unsafe address
     }
 
@@ -827,6 +831,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func mediaCacheDirectory() -> WTF.String {
+        // Safety: m_gpuProcess is a Ref that this connection holds, so the process outlives the call.
         unsafe gpuProcess().mediaCacheDirectory(sessionID())
     }
 
@@ -835,6 +840,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func mediaKeysStorageDirectory() -> WTF.String {
+        // Safety: see above.
         unsafe gpuProcess().mediaKeysStorageDirectory(sessionID())
     }
     #endif

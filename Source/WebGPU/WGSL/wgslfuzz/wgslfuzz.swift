@@ -27,9 +27,11 @@ import WGSL
 ///
 /// libFuzzer's C ABI hands over a raw buffer; copying it out is the tools' only unsafe operation.
 @_cdecl("LLVMFuzzerTestOneInput")
+// Safety: unsafe because libFuzzer hands over a raw buffer, as the comment above says.
 @unsafe
 public func fuzzerTestOneInput(_ data: UnsafePointer<UInt8>?, _ size: Int) -> Int32 {
     let configuration = Configuration()
+    // Safety: libFuzzer passes size valid bytes at data for the call, and they are copied at once.
     let source = SourceText(decodingUTF8WithLatin1Fallback: unsafe Array(UnsafeBufferPointer(start: data, count: size)))
     switch staticCheck(source, configuration: configuration) {
     case .success(let shaderModule):

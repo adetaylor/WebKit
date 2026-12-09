@@ -115,6 +115,7 @@ extension WebCore.SwiftAudioTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live label, which is valid for the call only.
     @unsafe
     func labelChanged(_ label: borrowing WTF.String) {
         delegate?.labelChanged(copy label)
@@ -124,6 +125,7 @@ extension WebCore.SwiftAudioTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live language, which is valid for the call only.
     @unsafe
     func languageChanged(_ language: borrowing WTF.String) {
         delegate?.languageChanged(copy language)
@@ -147,6 +149,7 @@ extension WebCore.SwiftAudioTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live configuration, which is valid for the call only.
     @unsafe
     func configurationChanged(_ configuration: borrowing WebCore.PlatformAudioTrackConfiguration) {
         delegate?.configurationChanged(copy configuration)
@@ -198,6 +201,7 @@ extension WebCore.SwiftVideoTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live label, which is valid for the call only.
     @unsafe
     func labelChanged(_ label: borrowing WTF.String) {
         delegate?.labelChanged(copy label)
@@ -207,6 +211,7 @@ extension WebCore.SwiftVideoTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live language, which is valid for the call only.
     @unsafe
     func languageChanged(_ language: borrowing WTF.String) {
         delegate?.languageChanged(copy language)
@@ -230,6 +235,7 @@ extension WebCore.SwiftVideoTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live configuration, which is valid for the call only.
     @unsafe
     func configurationChanged(_ configuration: borrowing WebCore.PlatformVideoTrackConfiguration) {
         delegate?.configurationChanged(copy configuration)
@@ -277,6 +283,7 @@ extension WebCore.SwiftInbandTextTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live label, which is valid for the call only.
     @unsafe
     func labelChanged(_ label: borrowing WTF.String) {
         delegate?.labelChanged(copy label)
@@ -286,6 +293,7 @@ extension WebCore.SwiftInbandTextTrackPrivateClientAdapter {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ must pass a live language, which is valid for the call only.
     @unsafe
     func languageChanged(_ language: borrowing WTF.String) {
         delegate?.languageChanged(copy language)

@@ -169,6 +169,7 @@ private func createSurfaceViaCoreVideo(width: Int32, height: Int32, name: IOSurf
     ]
 
     var pixelBuffer: CVPixelBuffer?
+    // Safety: pixelBuffer is a live local that the call writes through the out-parameter; the rest are values.
     let status = unsafe CVPixelBufferCreate(kCFAllocatorDefault, Int(width), Int(height), pixelFormat, attributes as CFDictionary, &pixelBuffer)
     guard status == kCVReturnSuccess, let pixelBuffer else {
         layersLog.error("IOSurface creation via CVPixelBufferCreate failed for size: (\(width) \(height)) and format: (\(format.rawValue)) - error \(status)")
@@ -385,6 +386,7 @@ final class TaskIdentityToken: Sendable {
     let port: mach_port_t
 
     init?(copying port: mach_port_t) {
+        // Safety: only a Mach call on a port name, which fails with an error if it is not a port right.
         guard port != mach_port_t(MACH_PORT_NULL), unsafe mach_port_mod_refs(mach_task_self_, port, MACH_PORT_RIGHT_SEND, 1) == KERN_SUCCESS else {
             return nil
         }
@@ -392,6 +394,7 @@ final class TaskIdentityToken: Sendable {
     }
 
     deinit {
+        // Safety: port is the send right init added a reference to, which this releases once.
         unsafe mach_port_deallocate(mach_task_self_, port)
     }
 }
@@ -727,6 +730,7 @@ final class TaskIdentityToken: Sendable {
         let resourceOwner = mutableState.withLock { $0.resourceOwner }
         // The surface's own size, with the bits of the format it was made or looked up with.
         let context = withExtendedLifetime(resourceOwner) {
+            // Safety: surface is this core's live IOSurfaceRef; withExtendedLifetime keeps the owner's port valid.
             unsafe WebCore.ioSurfaceContextCreate(
                 surface,
                 Int(width),
@@ -769,6 +773,7 @@ final class TaskIdentityToken: Sendable {
     fileprivate func createBitmapContextWhileLocked() -> CGContext? {
         let configuration = bitmapConfiguration
         let bytesPerRow = self.bytesPerRow
+        // Safety: the surface has bytesPerRow * height bytes, which the caller keeps locked and alive, as above.
         let context = unsafe CGContext(
             data: IOSurfaceGetBaseAddress(surface),
             width: Int(width),
@@ -792,6 +797,7 @@ final class TaskIdentityToken: Sendable {
                 return .Valid
             }
             var currentState: UInt32 = 0
+            // Safety: currentState is a live local that the call writes through the out-parameter.
             let result = unsafe IOSurfaceSetPurgeable(surface, IOSurfacePurgeabilityState.purgeableKeepCurrent.rawValue, &currentState)
             guard result == KERN_SUCCESS else {
                 assertionFailure()
@@ -818,6 +824,7 @@ final class TaskIdentityToken: Sendable {
             }
             var previousState: UInt32 = 0
             let newState = isVolatile ? IOSurfacePurgeabilityState.purgeableVolatile.rawValue : purgeableNonVolatile
+            // Safety: previousState is a live local that the call writes through the out-parameter.
             let result = unsafe IOSurfaceSetPurgeable(surface, newState, &previousState)
             guard result == KERN_SUCCESS else {
                 assertionFailure()
@@ -1298,24 +1305,29 @@ extension IOSurfaceCore {
         guard let surface else {
             return 0
         }
+        // Safety: the +1 retain is released by destroySwiftState() or adopted(), which the facade calls once.
         return UInt(bitPattern: unsafe Unmanaged.passRetained(surface).toOpaque())
     }
 
     // The surface a facade's swiftState refers to, which the facade keeps alive.
     static func borrowed(_ swiftState: UInt) -> IOSurfaceCore {
+        // Safety: swiftState is the pointer retained() made, which its facade owns until it releases or adopts it.
         unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
     }
 
     fileprivate static func adopted(_ swiftState: UInt) -> IOSurfaceCore {
+        // Safety: swiftState is the pointer retained() made, whose +1 this takes over, once.
         unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeRetainedValue()
     }
 }
 
 extension IOSurfacePoolCore {
     static func borrowed(_ poolState: UInt) -> IOSurfacePoolCore? {
+        // Safety: only converts the integer to an optional pointer, which is dereferenced below.
         guard let pointer = unsafe UnsafeRawPointer(bitPattern: poolState) else {
             return nil
         }
+        // Safety: poolState is the pointer createPoolSwiftState() retained, released after its last use.
         return unsafe Unmanaged<IOSurfacePoolCore>.fromOpaque(pointer).takeUnretainedValue()
     }
 }
@@ -1401,6 +1413,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func swiftStateSurface(_ swiftState: UInt) -> Unmanaged<IOSurfaceRef>? {
+        // Safety: returned unretained; the facade's core keeps the surface alive while the caller uses it.
         unsafe Unmanaged.passUnretained(IOSurfaceCore.borrowed(swiftState).surface)
     }
 
@@ -1444,24 +1457,28 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func swiftNameString(_ swiftState: UInt) -> Unmanaged<CFString>? {
+        // Safety: the +1 retain passes to the C++ caller, which adopts it, as IOSurface.h says.
         unsafe Unmanaged.passRetained(IOSurfaceCore.borrowed(swiftState).name.string)
     }
 
     @cxx
     @implementation
     static func swiftCreatePlatformContext(_ swiftState: UInt, _ displayID: UInt32, _ hasAlphaInfo: Bool, _ alphaInfo: CGImageAlphaInfo, _ useWebKitBehavior: Bool) -> Unmanaged<CGContext>? {
+        // Safety: the +1 retain passes to the C++ caller, which adopts it, as IOSurface.h says.
         unsafe IOSurfaceCore.borrowed(swiftState).createPlatformContext(displayID: displayID, overrideAlphaInfo: hasAlphaInfo ? alphaInfo : nil, useWebKitBehavior: useWebKitBehavior).map { unsafe Unmanaged.passRetained($0.context) }
     }
 
     @cxx
     @implementation
     static func swiftCreatePlatformContextForNativeImage(_ swiftState: UInt, _ shouldForceOpaque: WebCore.IOSurface.ShouldForceOpaque) -> Unmanaged<CGContext>? {
+        // Safety: the +1 retain passes to the C++ caller, which adopts it, as IOSurface.h says.
         unsafe IOSurfaceCore.borrowed(swiftState).createPlatformContextForNativeImage(forceOpaque: shouldForceOpaque == .Yes).map { unsafe Unmanaged.passRetained($0.context) }
     }
 
     @cxx
     @implementation
     static func swiftCreateBitmapContextWhileLocked(_ swiftState: UInt) -> Unmanaged<CGContext>? {
+        // Safety: the +1 retain passes to the C++ caller, which adopts it, as IOSurface.h says.
         unsafe IOSurfaceCore.borrowed(swiftState).createBitmapContextWhileLocked().map { unsafe Unmanaged.passRetained($0) }
     }
 
@@ -1486,6 +1503,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func swiftColorSpace(_ swiftState: UInt) -> Unmanaged<CGColorSpace>? {
+        // Safety: the +1 retain passes to the C++ caller, which adopts it, as IOSurface.h says.
         unsafe Unmanaged.passRetained(IOSurfaceCore.borrowed(swiftState).colorSpace)
     }
 
@@ -1541,12 +1559,14 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func createPoolSwiftState() -> UInt {
+        // Safety: the retained pool is released by destroyPoolSwiftState(), which the pool facade calls once.
         UInt(bitPattern: unsafe Unmanaged.passRetained(IOSurfacePoolCore()).toOpaque())
     }
 
     @cxx
     @implementation
     static func destroyPoolSwiftState(_ poolState: UInt) {
+        // Safety: poolState is the pointer createPoolSwiftState() retained, which the pool facade releases here, once.
         unsafe Unmanaged<IOSurfacePoolCore>.fromOpaque(UnsafeRawPointer(bitPattern: poolState)!).release()
     }
 

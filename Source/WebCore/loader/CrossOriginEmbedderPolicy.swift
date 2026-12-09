@@ -82,6 +82,7 @@ func crossOriginEmbedderPolicyFromHeaders(
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRecognizedCrossOriginEmbedderPolicyToken8(_ token: WebCore.HTTPHeaderLatin1Span, _ supportsCredentialless: Bool) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(token))
     return crossOriginEmbedderPolicyTokenIsRecognized(characters, supportsCredentialless)
 }
@@ -92,6 +93,7 @@ func isRecognizedCrossOriginEmbedderPolicyToken8(_ token: WebCore.HTTPHeaderLati
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRecognizedCrossOriginEmbedderPolicyToken16(_ token: WebCore.HTTPHeaderUTF16Span, _ supportsCredentialless: Bool) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: token)
     return crossOriginEmbedderPolicyTokenIsRecognized(characters, supportsCredentialless)
 }
@@ -104,6 +106,7 @@ func isRecognizedCrossOriginEmbedderPolicyToken16(_ token: WebCore.HTTPHeaderUTF
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isUnsupportedCrossOriginEmbedderPolicyToken8(_ token: WebCore.HTTPHeaderLatin1Span, _ supportsCredentialless: Bool) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(token))
     // A Span cannot be captured by the autoclosure of &&.
     if supportsCredentialless {
@@ -118,6 +121,7 @@ func isUnsupportedCrossOriginEmbedderPolicyToken8(_ token: WebCore.HTTPHeaderLat
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isUnsupportedCrossOriginEmbedderPolicyToken16(_ token: WebCore.HTTPHeaderUTF16Span, _ supportsCredentialless: Bool) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: token)
     // A Span cannot be captured by the autoclosure of &&.
     if supportsCredentialless {

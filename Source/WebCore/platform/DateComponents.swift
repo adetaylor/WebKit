@@ -64,6 +64,7 @@ func dateComponentsFromParsing8(
     _ type: WebCore.DateComponentsType,
     _ date: inout WebCore.DateComponents
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
     return date.parse(span, as: type)
 }
@@ -78,6 +79,7 @@ func dateComponentsFromParsing16(
     _ type: WebCore.DateComponentsType,
     _ date: inout WebCore.DateComponents
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return date.parse(span, as: type)
 }

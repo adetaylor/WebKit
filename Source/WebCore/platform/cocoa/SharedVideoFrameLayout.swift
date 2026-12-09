@@ -184,6 +184,7 @@ private func withPlaneBytes<Result>(
 ) -> Result? {
     let wholeBuffer = isWholeBuffer(pixelBuffer, plane)
     guard let byteCount = planeByteCount(pixelBuffer, plane),
+        // Safety: only gets the base address, which is dereferenced below, where the reason is given.
         let base = unsafe wholeBuffer
             ? CVPixelBufferGetBaseAddress(pixelBuffer) : CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, plane)
     else {
@@ -201,6 +202,7 @@ private func withMutablePlaneBytes<Result>(
 ) -> Result? {
     let wholeBuffer = isWholeBuffer(pixelBuffer, plane)
     guard let byteCount = planeByteCount(pixelBuffer, plane),
+        // Safety: only gets the base address, which is dereferenced below, where the reason is given.
         let base = unsafe wholeBuffer
             ? CVPixelBufferGetBaseAddress(pixelBuffer) : CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, plane)
     else {
@@ -391,8 +393,10 @@ private func makePixelBuffer(_ layout: WebCore.SharedVideoFrameLayout, from byte
     // Both only write the new buffer through the out-parameter.
     let status =
         if let pool {
+            // Safety: created is a local that CoreVideo writes through the out-parameter, as the comment above says.
             unsafe CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &created)
         } else {
+            // Safety: see above.
             unsafe CVPixelBufferCreate(
                 kCFAllocatorDefault,
                 Int(bitPattern: UInt(layout.width)),
@@ -517,6 +521,7 @@ func sharedVideoFrameWritePixelBuffer(
     defer {
         CVPixelBufferUnlockBaseAddress(pixelBuffer, CVPixelBufferLockFlags.readOnly.rawValue)
     }
+    // Safety: only compares the base address with nil; pixelBuffer is locked for reading above.
     guard unsafe CVPixelBufferGetBaseAddress(pixelBuffer) != nil else {
         return .NotReadable
     }

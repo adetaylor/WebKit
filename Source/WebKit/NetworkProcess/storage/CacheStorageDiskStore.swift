@@ -83,6 +83,7 @@ func cacheStorageReadRecordInformation(
     _ salt: WTF.FileSystemImpl.Salt,
     _ fileData: WTF.SpanUInt8
 ) -> WebKit.OptionalCacheStorageStoredRecordInformation {
+    // Safety: see the comment above the function.
     let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: fileData)
     guard let metaData = readRecordMetaData(bytes) else {
         return WebKit.OptionalCacheStorageStoredRecordInformation()
@@ -103,6 +104,7 @@ func cacheStorageReadRecord(
     _ fileData: WTF.SpanUInt8,
     _ blob: WebCore.SharedBuffer?
 ) -> WebKit.OptionalCacheStorageRecord {
+    // Safety: see the comment above the function.
     let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: fileData)
     guard let metaData = readRecordMetaData(bytes) else {
         return WebKit.OptionalCacheStorageRecord()
@@ -125,6 +127,7 @@ func cacheStorageReadRecord(
     // The Win port's importer gives only the std::span overload, not the Span one SafeInteropWrappers makes for NOESCAPE.
     // The span is used within this call, while bytes (and so inlineBody) are alive.
     let inlineBodyBuffer = inlineBody.withUnsafeBufferPointer { unsafe $0 }
+    // Safety: inlineBodyBuffer is a pointer into bytes, which are alive for this call, and the callee does not keep it.
     return unsafe WebKit.makeCacheStorageRecord(consuming: information, .init(inlineBodyBuffer), blob, salt)
     #else
     return WebKit.makeCacheStorageRecord(consuming: information, inlineBody, blob, salt)

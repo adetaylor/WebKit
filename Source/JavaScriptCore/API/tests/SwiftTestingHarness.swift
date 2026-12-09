@@ -116,6 +116,7 @@ func require<T>(
 @c
 @implementation
 func testSwiftAPI(_ filter: UnsafePointer<CChar>?) -> CInt {
+    // Safety: filter is nil or the NUL-terminated argv[1] that testapi.c passes, alive for the whole run.
     let filterString = unsafe filter.map { unsafe String(cString: $0) }
 
     var failed: CInt = 0

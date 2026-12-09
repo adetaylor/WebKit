@@ -33,10 +33,12 @@ public import Foundation
 /// - Important: This function is unsafe, since it does not statically guarantee that `type` and `name` represent the same Objective-C class at runtime.
 @_transparent
 @_alwaysEmitIntoClient
+// Safety: unsafe because the caller must pass the name of `type`'s own class, or of a subclass of it.
 @unsafe
 public func softLinkedClass<T: NSObject>(named name: String, as type: T.Type) -> T.Type? {
     guard let cls = NSClassFromString(name) else {
         return nil
     }
+    // Safety: `name` names `T` or a subclass, as the declaration requires of the caller.
     return unsafe unsafeBitCast(cls, to: T.Type.self)
 }

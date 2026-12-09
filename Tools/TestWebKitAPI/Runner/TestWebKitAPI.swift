@@ -34,6 +34,7 @@ struct TestWebKitAPI {
         let theClass = NSClassFromString("WKPreferences") as? NSObject.Type
         let sel = Selector(("_forceSiteIsolationAlwaysOnForTesting"))
         if let theClass, theClass.responds(to: sel) {
+            // Safety: the selector takes no arguments and returns void, and the result is not used.
             unsafe theClass.perform(sel)
         }
     }

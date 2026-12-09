@@ -268,12 +268,14 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
     @cxx
     @implementation
     func createSwiftState(_ connection: sending IPC.Connection) -> UInt {
+        // Safety: the C++ owner releases this +1 reference once, in destroySwiftState(), at destruction.
         UInt(bitPattern: unsafe Unmanaged.passRetained(RemoteAudioVideoRendererProxyManagerState(connection: connection)).toOpaque())
     }
 
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is the address that createSwiftState() retained, and is taken back only here.
         let state = unsafe Unmanaged<RemoteAudioVideoRendererProxyManagerState>.fromOpaque(stateAddress(swiftState)).takeRetainedValue()
         MainActor.assumeIsolated {
             state.removeAll()
@@ -281,9 +283,11 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
     }
 
     private static func stateAddress(_ swiftState: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: swiftState) else {
             preconditionFailure("The manager has no Swift state")
         }
+        // Safety: the address stays valid until destroySwiftState().
         return unsafe address
     }
 
@@ -303,6 +307,7 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
             guard let core = AudioVideoRendererMainActorCore.renderer(forToken: token) else {
                 preconditionFailure("The renderer has no Swift core")
             }
+            // Safety: the renderer is ref-counted, the new renderer object holds it, and both stay on the main thread.
             let renderer = RemoteAudioVideoRenderer(identifier: identifier, core: core, renderer: unsafe cxxRenderer, state: state)
             core.setClient(renderer)
             state.renderers[identifier] = renderer

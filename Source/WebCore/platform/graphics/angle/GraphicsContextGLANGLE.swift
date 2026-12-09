@@ -33,12 +33,14 @@ extension WebCore.GraphicsContextGLANGLE {
     // Only after initialize() made the context.
     @inline(always)
     private var island: GLContext {
+        // Safety: islandShell() is the reference made in the constructor, which only the destructor releases.
         unsafe GLShell.fromReference(islandShell()).context!
     }
 
     @cxx
     @implementation
     func makeContextCurrent() -> Bool {
+        // Safety: islandShell() is the reference made in the constructor, which only the destructor releases.
         unsafe GLShell.fromReference(islandShell()).context?.makeCurrentForPlatform() ?? false
     }
 

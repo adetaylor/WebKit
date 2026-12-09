@@ -179,10 +179,12 @@ private func makeMTLTextureFromImageAsset(
                 return false
             }
 
+            // Safety: the guard above checks the source window lies inside the asset, and only it is read.
             unsafe mtlTexture.replace(
                 region: MTLRegionMake2D(0, 0, mipWidth, mipHeight),
                 mipmapLevel: mipLevel,
                 slice: face,
+                // Safety: the guard above keeps bytesOffset inside the asset, so the address is too.
                 withBytes: unsafe baseAddress.advanced(by: bytesOffset),
                 bytesPerRow: bytesPerRow,
                 bytesPerImage: 0
@@ -282,6 +284,7 @@ private func makeMTLTextureFromImageAsset(
     #if compiler(>=6.4)
     imageAssetData.bytes.withUnsafeBytes(uploadTexture)
     #else
+    // Safety: uploadTexture checks each window against the byte count, and does not keep the pointer.
     unsafe imageAssetData.bytes.withUnsafeBytes(uploadTexture)
     #endif
 

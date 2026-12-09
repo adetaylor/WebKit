@@ -51,6 +51,7 @@ extension WebCore.ThreadedScrollingCoordinator {
     public override func startMonitoringWheelEvents(_ clearLatchingState: Bool) {
         // setIsMonitoringWheelEvents() is called on the root node via AsyncScrollingCoordinator::frameViewLayoutUpdated().
         if clearLatchingState {
+            // Safety: the pointer is m_scrollingTree's referent, which only pageDestroyed() releases.
             unsafe scrollingTree()?.clearLatchedNode()
         }
     }

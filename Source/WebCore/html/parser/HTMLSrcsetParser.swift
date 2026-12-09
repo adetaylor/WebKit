@@ -56,6 +56,7 @@ func htmlMicrosyntaxNextSrcsetCandidate8(
     _ characters: WebCore.HTMLMicrosyntaxSpan8,
     _ position: inout UInt32
 ) -> WebCore.HTMLMicrosyntaxSrcsetCandidate {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: characters)
     return nextSrcsetCandidate(span, &position)
 }
@@ -69,6 +70,7 @@ func htmlMicrosyntaxNextSrcsetCandidate16(
     _ characters: WebCore.HTMLMicrosyntaxSpan16,
     _ position: inout UInt32
 ) -> WebCore.HTMLMicrosyntaxSrcsetCandidate {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let span = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
     return nextSrcsetCandidate(span, &position)
 }
@@ -287,6 +289,7 @@ func htmlMicrosyntaxPickBestSrcsetCandidate(
     _ sourceSize: Float,
     _ hasSourceSize: Bool
 ) -> UInt32 {
+    // Safety: the caller owns this storage for the call and nothing else accesses it, as the doc comment states.
     let span = unsafe MutableSpan<WebCore.HTMLMicrosyntaxSrcsetPickKey>(_unsafeCxxSpan: keys)
     return pickBestSrcsetCandidate(deviceScaleFactor, span, hasSourceSize ? sourceSize : nil)
 }

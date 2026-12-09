@@ -1575,7 +1575,9 @@ extension VectorMathArithmetic.Cocoa {
 @_expose(Cxx)
 internal func vmMultiplyByScalarThenAddToOutput(_ input: AudioDSPSpanConstFloat, _ count: Int, _ scalar: Float, _ output: AudioDSPSpanFloat)
 {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.multiplyByScalarThenAddToOutput(audioInputIsOutput(input, count) ? nil : input, count, scalar, &output)
 }
@@ -1589,8 +1591,11 @@ internal func vmAddVectorsThenMultiplyByScalar(
     _ count1: Int,
     _ count2: Int
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input1 = unsafe Span<Float>(_unsafeCxxSpan: input1)
+    // Safety: see above.
     let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.addVectorsThenMultiplyByScalar(
         audioInputIsOutput(input1, count1) ? nil : input1,
@@ -1604,14 +1609,18 @@ internal func vmAddVectorsThenMultiplyByScalar(
 
 @_expose(Cxx)
 internal func vmMultiplyByScalar(_ input: AudioDSPSpanConstFloat, _ count: Int, _ scalar: Float, _ output: AudioDSPSpanFloat) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.multiplyByScalar(audioInputIsOutput(input, count) ? nil : input, count, scalar, &output)
 }
 
 @_expose(Cxx)
 internal func vmAddScalar(_ input: AudioDSPSpanConstFloat, _ count: Int, _ scalar: Float, _ output: AudioDSPSpanFloat) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.addScalar(audioInputIsOutput(input, count) ? nil : input, count, scalar, &output)
 }
@@ -1625,8 +1634,11 @@ internal func vmSubstract(
     _ count1: Int,
     _ count2: Int
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input1 = unsafe Span<Float>(_unsafeCxxSpan: input1)
+    // Safety: see above.
     let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.substract(
         audioInputIsOutput(input1, count1) ? nil : input1,
@@ -1645,8 +1657,11 @@ internal func vmAddFloat(
     _ count1: Int,
     _ count2: Int
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input1 = unsafe Span<Float>(_unsafeCxxSpan: input1)
+    // Safety: see above.
     let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.add(
         audioInputIsOutput(input1, count1) ? nil : input1,
@@ -1665,8 +1680,11 @@ internal func vmAddDouble(
     _ count1: Int,
     _ count2: Int
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input1 = unsafe Span<Double>(_unsafeCxxSpan: input1)
+    // Safety: see above.
     let input2 = unsafe Span<Double>(_unsafeCxxSpan: input2)
+    // Safety: see above.
     var output = unsafe MutableSpan<Double>(_unsafeCxxSpan: output)
     VectorMathPlatform.add(
         audioInputIsOutput(input1, count1) ? nil : input1,
@@ -1685,8 +1703,11 @@ internal func vmMultiply(
     _ count1: Int,
     _ count2: Int
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input1 = unsafe Span<Float>(_unsafeCxxSpan: input1)
+    // Safety: see above.
     let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.multiply(
         audioInputIsOutput(input1, count1) ? nil : input1,
@@ -1700,6 +1721,7 @@ internal func vmMultiply(
 /// The largest magnitude in the input. `alignment` is the input's offset from a 16-byte boundary, in floats.
 @_expose(Cxx)
 internal func vmMaximumMagnitude(_ input: AudioDSPSpanConstFloat, _ alignment: Int) -> Float {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
     return VectorMathPlatform.maximumMagnitude(input, alignment)
 }
@@ -1721,11 +1743,17 @@ internal func vmMultiplyComplex(
     _ imag2Count: Int,
     _ simdAligned: Bool
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let real1 = unsafe Span<Float>(_unsafeCxxSpan: real1)
+    // Safety: see above.
     let imag1 = unsafe Span<Float>(_unsafeCxxSpan: imag1)
+    // Safety: see above.
     let real2 = unsafe Span<Float>(_unsafeCxxSpan: real2)
+    // Safety: see above.
     let imag2 = unsafe Span<Float>(_unsafeCxxSpan: imag2)
+    // Safety: see above.
     var realOut = unsafe MutableSpan<Float>(_unsafeCxxSpan: realOut)
+    // Safety: see above.
     var imagOut = unsafe MutableSpan<Float>(_unsafeCxxSpan: imagOut)
     let counts = VectorMathArithmetic.ComplexCounts(real1: real1Count, imag1: imag1Count, real2: real2Count, imag2: imag2Count)
     VectorMathPlatform.multiplyComplex(
@@ -1742,7 +1770,9 @@ internal func vmMultiplyComplex(
 
 @_expose(Cxx)
 internal func vmClamp(_ input: AudioDSPSpanConstFloat, _ count: Int, _ minimum: Float, _ maximum: Float, _ output: AudioDSPSpanFloat) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.clamp(audioInputIsOutput(input, count) ? nil : input, count, minimum, maximum, &output)
 }
@@ -1750,21 +1780,27 @@ internal func vmClamp(_ input: AudioDSPSpanConstFloat, _ count: Int, _ minimum: 
 /// The sum of the squares of the input. `alignment` as vmMaximumMagnitude's.
 @_expose(Cxx)
 internal func vmSumOfSquares(_ input: AudioDSPSpanConstFloat, _ alignment: Int) -> Float {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
     return VectorMathPlatform.sumOfSquares(input, alignment)
 }
 
 @_expose(Cxx)
 internal func vmDotProduct(_ input1: AudioDSPSpanConstFloat, _ input2: AudioDSPSpanConstFloat) -> Float {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input1 = unsafe Span<Float>(_unsafeCxxSpan: input1)
+    // Safety: see above.
     let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
     return VectorMathPlatform.dotProduct(input1, input2)
 }
 
 @_expose(Cxx)
 internal func vmConvolve(_ signal: AudioDSPSpanConstFloat, _ filter: AudioDSPSpanConstFloat, _ output: AudioDSPSpanFloat) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let signal = unsafe Span<Float>(_unsafeCxxSpan: signal)
+    // Safety: see above.
     let filter = unsafe Span<Float>(_unsafeCxxSpan: filter)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.convolve(signal, filter, &output)
 }
@@ -1772,7 +1808,9 @@ internal func vmConvolve(_ signal: AudioDSPSpanConstFloat, _ filter: AudioDSPSpa
 /// out[i] = 20 * log10(in[i]), each port's log10.
 @_expose(Cxx)
 internal func vmLinearToDecibels(_ input: AudioDSPSpanConstFloat, _ count: Int, _ output: AudioDSPSpanFloat) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
+    // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.linearToDecibels(audioInputIsOutput(input, count) ? nil : input, count, &output)
 }
@@ -1890,8 +1928,11 @@ internal func vmAddInt(
     _ count1: Int,
     _ count2: Int
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input1 = unsafe Span<Int32>(_unsafeCxxSpan: input1)
+    // Safety: see above.
     let input2 = unsafe Span<Int32>(_unsafeCxxSpan: input2)
+    // Safety: see above.
     var output = unsafe MutableSpan<Int32>(_unsafeCxxSpan: output)
     combineElements(
         audioInputIsOutput(input1, count1) ? nil : input1,
@@ -1957,7 +1998,9 @@ internal func zeroPoleProcess(
 ) {
     let n = Int(nFrames)
     guard n > 0 else { return }
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let source = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: see above.
     var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     zeroPoleFilter(
         audioInputIsOutput(source, n) ? nil : source,
@@ -2022,9 +2065,13 @@ internal func eppPan(
     let pos = nCh == 1 ? (az + 90) / 180 : (az <= 0 ? (az + 90) / 90 : az / 90)
     let gainL = Float(cos(kPiOverTwo * pos))
     let gainR = Float(sin(kPiOverTwo * pos))
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
+    // Safety: see above.
     let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
+    // Safety: see above.
     var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
+    // Safety: see above.
     var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
     if nCh == 1 {
         scale(srcL, gainL, &dstL, n)
@@ -2051,10 +2098,15 @@ internal func eppPanSampleAccurate(
 ) {
     let n = Int(nFrames)
     guard n > 0 else { return }
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let azimuths = unsafe Span<Double>(_unsafeCxxSpan: azimuthSpan)
+    // Safety: see above.
     let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
+    // Safety: see above.
     let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
+    // Safety: see above.
     var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
+    // Safety: see above.
     var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
     let nCh = Int(nInputChannels)
     // Every span is indexed up to n; the second source only for a stereo source.
@@ -2109,10 +2161,15 @@ internal func spPanWithSampleAccurateValues(
 ) {
     let n = Int(nFrames)
     guard n > 0 else { return }
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
+    // Safety: see above.
     let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
+    // Safety: see above.
     var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
+    // Safety: see above.
     var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
+    // Safety: see above.
     let panValues = unsafe Span<Float>(_unsafeCxxSpan: panValues)
     let nCh = Int(nInputChannels)
     for i in 0..<n {
@@ -2150,9 +2207,13 @@ internal func spPanToTargetValue(
     let n = Int(nFrames)
     // n = 0 still reaches the variants' length checks.
     guard n >= 0 else { return }
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
+    // Safety: see above.
     let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
+    // Safety: see above.
     var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
+    // Safety: see above.
     var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
     let nCh = Int(nInputChannels)
     // The clamped value is narrowed to float, so `pan + 1` is a float addition.
@@ -2440,7 +2501,9 @@ internal func sincResamplerProcess(
     _ inputBuffer: AudioDSPSpanFloat,
     _ destination: AudioDSPSpanFloat
 ) -> Bool {
+    // Safety: the span is the C++ caller's buffer, live for the call and not aliased, as the file's contract says.
     var buffer = unsafe MutableSpan<Float>(_unsafeCxxSpan: inputBuffer)
+    // Safety: see above.
     var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     return kernel.process(&buffer, &destination)
 }
@@ -2449,7 +2512,9 @@ internal func sincResamplerProcess(
 /// quantum at a time and zero-padding past its end.
 @_expose(Cxx)
 internal func sincResamplerProcessBuffer(_ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ scaleFactor: Double) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let source = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: see above.
     var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     precondition(destination.count == Int(Double(source.count) / scaleFactor))
     let requestFrames = sincProcessBufferRequestFrames
@@ -2478,9 +2543,13 @@ internal func directConvolverProcess(
     _ source: AudioDSPSpanConstFloat,
     _ destination: AudioDSPSpanFloat
 ) {
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let kernel = unsafe Span<Float>(_unsafeCxxSpan: kernel)
+    // Safety: see above.
     var buffer = unsafe MutableSpan<Float>(_unsafeCxxSpan: buffer)
+    // Safety: see above.
     let source = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: see above.
     var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     directConvolve(kernel, &buffer, source, &destination)
 }
@@ -2535,6 +2604,7 @@ internal func sincResamplerProcess(
     _ inputBuffer: AudioDSPSpanFloat,
     _ destination: AudioDSPSpanFloat
 ) -> Bool {
+    // Safety: the spans are the C++ caller's, live for the call, as the contract at the top of the file says.
     unsafe sincResamplerProcess(&kernel.kernel, inputBuffer, destination)
 }
 #endif

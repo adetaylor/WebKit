@@ -57,6 +57,7 @@ private func takeName(_ argument: DecodedName) -> WTF.String? {
 // passed to.
 // FIXME: Replace NeedsReview with a validation procedure when the C++ handlers' follow-up does.
 private func takeOrigin(_ argument: CxxDecodedArguments.NetworkStorageManager.FileSystemGetDirectoryOrigin) -> WebCore.ClientOrigin {
+    // Safety: takes the argument that C++ decoded, once; a repeated take gives nil, which the guard rejects.
     guard let origin = unsafe WebKit.takeUnvalidatedNeedsReview(argument).value else {
         fatalError("a C++-decoded argument is taken once")
     }

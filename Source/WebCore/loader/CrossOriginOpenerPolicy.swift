@@ -171,6 +171,7 @@ func crossOriginOpenerPolicyReportOnlyRequiresBrowsingContextGroupSwitch(
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRecognizedCrossOriginOpenerPolicyToken8(_ token: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(token))
     return crossOriginOpenerPolicyTokenIsRecognized(characters)
 }
@@ -181,6 +182,7 @@ func isRecognizedCrossOriginOpenerPolicyToken8(_ token: WebCore.HTTPHeaderLatin1
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isRecognizedCrossOriginOpenerPolicyToken16(_ token: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: token)
     return crossOriginOpenerPolicyTokenIsRecognized(characters)
 }

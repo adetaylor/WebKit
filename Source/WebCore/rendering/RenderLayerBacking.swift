@@ -123,10 +123,12 @@ extension WebCore.RenderLayerBacking {
         // above already does, or we scale twice.
         if let containment = unsafe contentsContainmentLayer() {
             containment.setAppliesPageScale(appliesPageScale)
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setAppliesPageScale(false)
             return
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setAppliesPageScale(appliesPageScale)
     }
 
@@ -135,9 +137,11 @@ extension WebCore.RenderLayerBacking {
     public func updateReflectionLayer() {
         if m_owningLayer.hasReflection() {
             if let reflectionBacking = m_owningLayer.reflectionLayer()!.backing() {
+                // Safety: that backing exists, so its primary layer does, kept by its RefPtr.
                 unsafe graphicsLayer()!.setReplicatedByLayerForSwift(reflectionBacking.graphicsLayer())
             }
         } else {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setReplicatedByLayerForSwift(nil)
         }
     }
@@ -155,8 +159,10 @@ extension WebCore.RenderLayerBacking {
     public func updateForegroundLayer(_ needsForegroundLayer: Bool) -> Bool {
         var layerChanged = false
         if needsForegroundLayer {
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if unsafe foregroundLayer() == nil {
                 createGraphicsLayer(.Foreground, .Normal)
+                // Safety: createGraphicsLayer() just made this layer, which self's RefPtr owns.
                 unsafe foregroundLayer()!.setDrawsContent(true)
                 layerChanged = true
             }
@@ -172,15 +178,21 @@ extension WebCore.RenderLayerBacking {
     public func updateBackgroundLayer(_ needsBackgroundLayer: Bool) -> Bool {
         var layerChanged = false
         if needsBackgroundLayer {
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if unsafe backgroundLayer() == nil {
                 createGraphicsLayer(.Background, .Normal)
+                // Safety: createGraphicsLayer() just made this layer, which self's RefPtr owns.
                 unsafe backgroundLayer()!.setDrawsContent(true)
+                // Safety: see above.
                 unsafe backgroundLayer()!.setAnchorPoint(WebCore.FloatPoint3D())
                 layerChanged = true
             }
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if unsafe !WebCore.RenderLayerBacking.modelProcessEnabledForSwift() && contentsContainmentLayer() == nil {
                 createGraphicsLayer(.ContentsContainment, .Normal)
+                // Safety: createGraphicsLayer() just made this layer, which self's RefPtr owns.
                 unsafe contentsContainmentLayer()!.setAppliesPageScale(true)
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setAppliesPageScale(false)
                 layerChanged = true
             }
@@ -190,6 +202,7 @@ extension WebCore.RenderLayerBacking {
             }
             if !WebCore.RenderLayerBacking.modelProcessEnabledForSwift() && destroyGraphicsLayer(.ContentsContainment) {
                 layerChanged = true
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setAppliesPageScale(true)
             }
         }
@@ -244,6 +257,7 @@ extension WebCore.RenderLayerBacking {
         }
 
         if needsAnchorLayer {
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if unsafe viewportAnchorLayer() == nil {
                 createGraphicsLayer(.ViewportAnchor, .Structural)
                 layerChanged = true
@@ -374,16 +388,19 @@ extension WebCore.RenderLayerBacking {
 
         // These rects are relative to the borderBoxRect.
         let rects = scrollableArea.overflowControlsRects()
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let layer = unsafe layerForHorizontalScrollbar() {
             positionScrollbarLayer(layer, rects.horizontalScrollbar)
             layer.setDrawsContent(scrollableArea.horizontalScrollbar() != nil && !layer.usesContentsLayer())
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let layer = unsafe layerForVerticalScrollbar() {
             positionScrollbarLayer(layer, rects.verticalScrollbar)
             layer.setDrawsContent(scrollableArea.verticalScrollbar() != nil && !layer.usesContentsLayer())
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let layer = unsafe layerForScrollCorner() {
             let cornerRect = rects.scrollCornerOrResizerRect()
             layer.setPosition(WebCore.FloatPoint(cornerRect.location() - paddingBoxInset))
@@ -395,13 +412,16 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func updateScrollingLayers(_ needsScrollingLayers: Bool) -> Bool {
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if unsafe needsScrollingLayers == (scrollContainerLayer() != nil) {
             return false
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if unsafe scrollContainerLayer() == nil {
             // Outer layer which corresponds with the scroll view. This never paints content.
             createGraphicsLayer(.ScrollContainer, .ScrollContainer)
+            // Safety: createGraphicsLayer() just made this layer, which self's RefPtr owns.
             let container = unsafe scrollContainerLayer()!
             container.setPaintingPhase(WebCore.GraphicsLayerPaintingPhases())
             container.setDrawsContent(false)
@@ -409,6 +429,7 @@ extension WebCore.RenderLayerBacking {
 
             // Inner layer which renders the content that scrolls.
             createGraphicsLayer(.ScrolledContents, .ScrolledContents)
+            // Safety: createGraphicsLayer() just made this layer, which self's RefPtr owns.
             let contents = unsafe scrolledContentsLayer()!
             contents.setDrawsContent(true)
             contents.setAnchorPoint(WebCore.FloatPoint3D())
@@ -416,13 +437,16 @@ extension WebCore.RenderLayerBacking {
         } else {
             compositor().willRemoveScrollingLayerWithBacking(self)
 
+            // Safety: the layers are owned by self's RefPtrs, which are cleared only after this call.
             unsafe willDestroyLayer(scrollContainerLayer())
+            // Safety: see above.
             unsafe willDestroyLayer(scrolledContentsLayer())
 
             unparentAndClearGraphicsLayer(.ScrollContainer)
             unparentAndClearGraphicsLayer(.ScrolledContents)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if unsafe scrollContainerLayer() != nil {
             compositor().didAddScrollingLayer(m_owningLayer)
         }
@@ -437,11 +461,13 @@ extension WebCore.RenderLayerBacking {
 
         if m_isFrameLayerWithTiledBacking {
             createGraphicsLayer(.PageTiledBackingContainment, .Normal)
+            // Safety: the primary layer lives as above, and createGraphicsLayer() just made the containment layer.
             unsafe graphicsLayer()!.addChildForSwift(childContainmentLayer()!)
         }
 
         #if !(os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) // !PLATFORM(IOS_FAMILY)
         if m_isMainFrameRenderViewLayer {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setContentsOpaque(!viewHasTransparentBackgroundForSwift())
         }
         #endif
@@ -449,6 +475,7 @@ extension WebCore.RenderLayerBacking {
 
         if WebCore.RenderLayerBacking.usesCAForSwift() && !compositor().acceleratedDrawingEnabled() && renderer().isRenderHTMLCanvas() {
             if canvasShouldAccelerate() {
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setAcceleratesDrawing(true)
             }
         }
@@ -472,12 +499,17 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func destroyGraphicsLayers() {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         if unsafe graphicsLayer() != nil {
+            // Safety: see above.
             if unsafe graphicsLayer()!.hasContentsDisplayDelegate() {
                 clearCanvasContentsFromLayer()
             }
+            // Safety: see above.
             unsafe graphicsLayer()!.setMaskLayerForSwift(nil)
+            // Safety: see above.
             unsafe graphicsLayer()!.setReplicatedByLayerForSwift(nil)
+            // Safety: the layer is still owned by self's RefPtr, which is cleared only after this call.
             unsafe willDestroyLayer(graphicsLayer())
         }
 
@@ -527,6 +559,7 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(viewportClipping)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let viewportAnchor = unsafe viewportAnchorLayer() {
             orderedLayers.append(viewportAnchor)
         }
@@ -537,9 +570,11 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(systemPreviewWrapper)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let containment = unsafe contentsContainmentLayer() {
             containment.removeAllChildren()
 
+            // Safety: see above.
             if let background = unsafe backgroundLayer() {
                 containment.addChildForSwift(background)
             }
@@ -548,6 +583,7 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(containment)
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe orderedLayers.append(graphicsLayer()!)
 
         // The transform flattening layer is outside the clipping stack, so we need
@@ -564,6 +600,7 @@ extension WebCore.RenderLayerBacking {
             orderedLayers.append(childContainment)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrollContainer = unsafe scrollContainerLayer() {
             orderedLayers.append(scrollContainer)
         }
@@ -588,14 +625,17 @@ extension WebCore.RenderLayerBacking {
         // siblings of the clipping layer if we have one. Normal children of this layer are set as
         // children of the clipping layer.
         if let overflowControls = unsafe overflowControlsContainer() {
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let horizontalScrollbar = unsafe layerForHorizontalScrollbar() {
                 overflowControls.addChildForSwift(horizontalScrollbar)
             }
 
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let verticalScrollbar = unsafe layerForVerticalScrollbar() {
                 overflowControls.addChildForSwift(verticalScrollbar)
             }
 
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let scrollCorner = unsafe layerForScrollCorner() {
                 overflowControls.addChildForSwift(scrollCorner)
             }
@@ -642,6 +682,7 @@ extension WebCore.RenderLayerBacking {
             let paintsContent = !maskPhases.isEmpty()
             let requiredLayerType: WebCore.GraphicsLayerType = paintsContent ? .Normal : .Shape
             if maskLayer() != nil && maskLayer()!.type() != requiredLayerType {
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setMaskLayerForSwift(nil)
                 willDestroyLayer(maskLayer())
                 clearGraphicsLayer(.Mask)
@@ -650,6 +691,7 @@ extension WebCore.RenderLayerBacking {
             if maskLayer() == nil {
                 createGraphicsLayer(.Mask, requiredLayerType)
                 layerChanged = true
+                // Safety: createGraphicsLayer() just made the mask layer, which self's RefPtr owns.
                 unsafe graphicsLayer()!.setMaskLayerForSwift(maskLayer())
                 // We need a geometry update to size the new mask layer.
                 m_owningLayer.setNeedsCompositingGeometryUpdate()
@@ -657,6 +699,7 @@ extension WebCore.RenderLayerBacking {
             maskLayer()!.setDrawsContent(paintsContent)
             maskLayer()!.setPaintingPhase(maskPhases)
         } else if maskLayer() != nil {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setMaskLayerForSwift(nil)
             willDestroyLayer(maskLayer())
             clearGraphicsLayer(.Mask)
@@ -919,9 +962,13 @@ extension WebCore.RenderLayerBacking {
             m_scrollingNodeID = .init()
 
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             unsafe scrollContainerLayer()?.setScrollingNodeID(.init())
+            // Safety: see above.
             unsafe layerForHorizontalScrollbar()?.setScrollingNodeID(.init())
+            // Safety: see above.
             unsafe layerForVerticalScrollbar()?.setScrollingNodeID(.init())
+            // Safety: see above.
             unsafe layerForScrollCorner()?.setScrollingNodeID(.init())
             #endif
         }
@@ -949,6 +996,7 @@ extension WebCore.RenderLayerBacking {
             scrollingCoordinator.unparentChildrenAndDestroyNode(scrollingNodeIDForRole(.Positioning))
             m_positioningNodeID = .init()
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setScrollingNodeID(.init())
             #endif
         }
@@ -961,9 +1009,13 @@ extension WebCore.RenderLayerBacking {
         case .Scrolling:
             m_scrollingNodeID = .init(nodeID)
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             unsafe scrollContainerLayer()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
+            // Safety: see above.
             unsafe layerForHorizontalScrollbar()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
+            // Safety: see above.
             unsafe layerForVerticalScrollbar()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
+            // Safety: see above.
             unsafe layerForScrollCorner()?.setScrollingNodeID(scrollingNodeIDForRole(.Scrolling))
             #endif
         case .ScrollingProxy:
@@ -978,6 +1030,7 @@ extension WebCore.RenderLayerBacking {
         case .Positioning:
             m_positioningNodeID = .init(nodeID)
             #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setScrollingNodeID(scrollingNodeIDForRole(.Positioning))
             #endif
         @unknown default:
@@ -1052,9 +1105,11 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func adjustTiledBackingCoverage() {
         if m_isFrameLayerWithTiledBacking {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setTileCoverage(computePageTiledBackingCoverage())
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if m_owningLayer.hasCompositedScrollableOverflow(), let scrolled = unsafe scrolledContentsLayer() {
             let tileCoverage = computeOverflowTiledBackingCoverage()
             scrolled.setTileCoverage(tileCoverage)
@@ -1266,8 +1321,10 @@ extension WebCore.RenderLayerBacking {
         // RenderLayerCompositor::adjustOverflowScrollbarContainerLayers() may have reparented the overflowControlsContainer
         // in an earlier update, so always put it back here. We don't yet know if it will get reparented again.
         if let overflowControls = unsafe overflowControlsContainer(),
+            // Safety: only compares the two layers' addresses, without dereferencing them.
             unsafe !WebCore.RenderLayerBacking.isSameGraphicsLayer(overflowControls.parent(), graphicsLayer())
         {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.addChildForSwift(overflowControls)
             // Ensure that we fix up the position of m_overflowControlsContainer.
             m_owningLayer.setNeedsCompositingGeometryUpdate()
@@ -1275,6 +1332,7 @@ extension WebCore.RenderLayerBacking {
 
         // FIXME: Overlow controls need to be above the flattening layer?
         if let flatteningLayer = unsafe tileCacheFlatteningLayer() {
+            // Safety: only compares the two layers' addresses, without dereferencing them.
             if unsafe layerConfigChanged || !WebCore.RenderLayerBacking.isSameGraphicsLayer(flatteningLayer.parent(), graphicsLayer()) {
                 // FIXME: m_graphicsLayer children are clobbered in RenderLayerCompositor::updateBackingAndHierarchy(); this probably
                 // doesn't work.
@@ -1304,7 +1362,9 @@ extension WebCore.RenderLayerBacking {
         }
 
         let unscaledBitmap = contentsInfo.isUnscaledBitmapOnly(self)
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         if unsafe unscaledBitmap == graphicsLayer()!.appliesDeviceScale() {
+            // Safety: see above.
             unsafe graphicsLayer()!.setAppliesDeviceScale(!unscaledBitmap)
             layerConfigChanged = true
         }
@@ -1312,6 +1372,7 @@ extension WebCore.RenderLayerBacking {
         let shouldPaintUsingCompositeCopy = unscaledBitmap && renderer().isRenderHTMLCanvas() && m_owningLayer.hasVisibleContent()
         if shouldPaintUsingCompositeCopy != m_shouldPaintUsingCompositeCopy {
             m_shouldPaintUsingCompositeCopy = shouldPaintUsingCompositeCopy
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setShouldPaintUsingCompositeCopy(shouldPaintUsingCompositeCopy)
             layerConfigChanged = true
         }
@@ -1335,6 +1396,7 @@ extension WebCore.RenderLayerBacking {
         let clipsDescendants = WebCore.RenderLayerCompositor.hasCompositedWidgetContents(renderer())
         #endif
         if clipsDescendants {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setContentsRectClipsDescendants(true)
             updateContentsRects()
         }
@@ -1386,16 +1448,21 @@ extension WebCore.RenderLayerBacking {
         var backgroundColor = WebCore.Color()
         let viewIsTransparent = viewHasTransparentBackgroundForSwift(&backgroundColor)
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if m_backgroundLayerPaintsFixedRootBackground, let background = unsafe backgroundLayer() {
             if m_isMainFrameRenderViewLayer {
                 background.setBackgroundColor(backgroundColor)
                 background.setContentsOpaque(!viewIsTransparent)
             }
 
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setBackgroundColor(WebCore.Color())
+            // Safety: see above.
             unsafe graphicsLayer()!.setContentsOpaque(false)
         } else if m_isMainFrameRenderViewLayer {
+            // Safety: see above.
             unsafe graphicsLayer()!.setBackgroundColor(backgroundColor)
+            // Safety: see above.
             unsafe graphicsLayer()!.setContentsOpaque(!viewIsTransparent)
         }
     }
@@ -1405,9 +1472,11 @@ extension WebCore.RenderLayerBacking {
         var primaryLayerPhases = WebCore.GraphicsLayerPaintingPhases(.Background)
         primaryLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.Foreground))
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let foreground = unsafe foregroundLayer() {
             var foregroundLayerPhases = WebCore.GraphicsLayerPaintingPhases(.Foreground)
 
+            // Safety: see above.
             if unsafe scrolledContentsLayer() != nil {
                 foregroundLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.OverflowContents))
             }
@@ -1416,14 +1485,17 @@ extension WebCore.RenderLayerBacking {
             primaryLayerPhases.remove(WebCore.GraphicsLayerPaintingPhases(.Foreground))
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let background = unsafe backgroundLayer() {
             background.setPaintingPhase(WebCore.GraphicsLayerPaintingPhases(.Background))
             primaryLayerPhases.remove(WebCore.GraphicsLayerPaintingPhases(.Background))
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrolledContents = unsafe scrolledContentsLayer() {
             var scrolledContentLayerPhases = WebCore.GraphicsLayerPaintingPhases(.OverflowContents)
             scrolledContentLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.CompositedScroll))
+            // Safety: see above.
             if unsafe foregroundLayer() == nil {
                 scrolledContentLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.Foreground))
             }
@@ -1433,6 +1505,7 @@ extension WebCore.RenderLayerBacking {
             primaryLayerPhases.add(WebCore.GraphicsLayerPaintingPhases(.CompositedScroll))
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setPaintingPhase(primaryLayerPhases)
 
         // Overlay segment layers paint the foreground of their flat-list range. The primary graphics layer
@@ -1542,7 +1615,9 @@ extension WebCore.RenderLayerBacking {
             ? WebCore.FloatPoint3D() : WebCore.FloatPoint3D(0.5, 0.5, 0)
 
         if !renderer().hasTransformRelatedProperty() || renderer().effectiveCapturedInViewTransition() {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setAnchorPoint(defaultAnchorPoint)
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let containment = unsafe contentsContainmentLayer() {
                 containment.setAnchorPoint(defaultAnchorPoint)
             }
@@ -1551,10 +1626,12 @@ extension WebCore.RenderLayerBacking {
                 childContainment.setAnchorPoint(defaultAnchorPoint)
             }
 
+            // Safety: the layer is nil or owned by self's RefPtr, and setAnchorPoint() below does not release it.
             if let scrollContainer = unsafe scrollContainerLayer() {
                 scrollContainer.setAnchorPoint(defaultAnchorPoint)
             }
 
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let scrolledContents = unsafe scrolledContentsLayer() {
                 scrolledContents.setPreserves3D(false)
             }
@@ -1574,9 +1651,11 @@ extension WebCore.RenderLayerBacking {
             transformOrigin.z()
         )
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let containment = unsafe contentsContainmentLayer() {
             containment.setAnchorPoint(anchor)
         } else {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setAnchorPoint(anchor)
         }
 
@@ -1586,14 +1665,18 @@ extension WebCore.RenderLayerBacking {
                 clippingLayer.setAnchorPoint(defaultAnchorPoint)
             }
 
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let scrollContainer = unsafe scrollContainerLayer(), !WebCore.RenderLayerBacking.isSameGraphicsLayer(scrollContainer, layerToIgnore)
             {
                 scrollContainer.setChildrenTransform(WebCore.TransformationMatrix())
                 scrollContainer.setAnchorPoint(defaultAnchorPoint)
+                // Safety: the scroll container and scrolled contents layers are made and cleared together.
                 unsafe scrolledContentsLayer()!.setPreserves3D(false)
             }
 
+            // Safety: only compares the two layers' addresses, without dereferencing them.
             if unsafe !WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer(), layerToIgnore) {
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setChildrenTransform(WebCore.TransformationMatrix())
             }
         }
@@ -1605,6 +1688,7 @@ extension WebCore.RenderLayerBacking {
 
         let layerForPerspective: WebCore.GraphicsLayer
         let layerForPerspectiveRect: WebCore.FloatRect
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrollContainer = unsafe scrollContainerLayer() {
             // Scroll container layers are only created for RenderBox derived renderers.
             layerForPerspective = scrollContainer
@@ -1613,14 +1697,17 @@ extension WebCore.RenderLayerBacking {
             layerForPerspective = clipping
             layerForPerspectiveRect = floatRect(clippingLayerBoxForSwift())
         } else {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             layerForPerspective = unsafe graphicsLayer()!
             layerForPerspectiveRect = renderer().transformReferenceBoxRect(renderer()[.Style])
         }
 
+        // Safety: only compares the two layers' addresses, without dereferencing them.
         if unsafe !WebCore.RenderLayerBacking.isSameGraphicsLayer(layerForPerspective, graphicsLayer()) {
             // If we have scrolling layers, we need the children transform on m_scrollContainerLayer to
             // affect children of m_scrolledContentsLayer, so set setPreserves3D(true).
             if unsafe WebCore.RenderLayerBacking.isSameGraphicsLayer(layerForPerspective, scrollContainerLayer()) {
+                // Safety: the scroll container and scrolled contents layers are made and cleared together.
                 unsafe scrolledContentsLayer()!.setPreserves3D(true)
             }
 
@@ -1655,10 +1742,12 @@ extension WebCore.RenderLayerBacking {
             willBeBackdropRoot = false
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         if unsafe graphicsLayer()!.isBackdropRoot() == willBeBackdropRoot {
             return false
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setIsBackdropRoot(willBeBackdropRoot)
         return true
     }
@@ -1773,6 +1862,7 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func updateAllowsBackingStoreDetaching(_ allowDetachingForFixed: Bool) {
         func setAllowsBackingStoreDetaching(_ allowDetaching: Bool) {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             if unsafe graphicsLayer()!.allowsBackingStoreDetaching() == allowDetaching {
                 return
             }
@@ -1780,16 +1870,20 @@ extension WebCore.RenderLayerBacking {
             // isDirectlyCompositedImage depends on this value
             m_owningLayer.setNeedsCompositingConfigurationUpdate()
 
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setAllowsBackingStoreDetaching(allowDetaching)
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let foreground = unsafe foregroundLayer() {
                 foreground.setAllowsBackingStoreDetaching(allowDetaching)
             }
             for index in 0..<svgSegmentCountForSwift() {
                 svgSegmentLayerForSwift(index)?.setAllowsBackingStoreDetaching(allowDetaching)
             }
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let background = unsafe backgroundLayer() {
                 background.setAllowsBackingStoreDetaching(allowDetaching)
             }
+            // Safety: see above.
             if let scrolledContents = unsafe scrolledContentsLayer() {
                 scrolledContents.setAllowsBackingStoreDetaching(allowDetaching)
             }
@@ -2240,7 +2334,9 @@ extension WebCore.RenderLayerBacking {
 
     fileprivate func updateDirectlyCompositedBackgroundColor(_ contentsInfo: inout PaintedContentsInfo, _ didUpdateContentsRect: inout Bool)
     {
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let background = unsafe backgroundLayer(), !m_backgroundLayerPaintsFixedRootBackground, !contentsInfo.paintsBoxDecorations(self) {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setContentsToSolidColor(WebCore.Color())
             background.setContentsToSolidColor(rendererBackgroundColor())
 
@@ -2254,6 +2350,7 @@ extension WebCore.RenderLayerBacking {
         }
 
         if !contentsInfo.isSimpleContainer(self) || (renderer().asRenderBox() != nil && !boxPaintsOwnBackground()) {
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setContentsToSolidColor(WebCore.Color())
             return
         }
@@ -2263,7 +2360,9 @@ extension WebCore.RenderLayerBacking {
         // An unset (invalid) color will remove the solid color.
         unsafe graphicsLayer()!.setContentsToSolidColor(backgroundColor)
         let contentsRect = backgroundBoxForSimpleContainerPainting()
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setContentsRect(contentsRect)
+        // Safety: see above.
         unsafe graphicsLayer()!.setContentsClippingRect(WebCore.FloatRoundedRect(contentsRect, WebCore.CornerRadii()))
         didUpdateContentsRect = true
     }
@@ -2304,6 +2403,7 @@ extension WebCore.RenderLayerBacking {
         if !m_owningLayer.isRenderViewLayer() {
             var didUpdateContentsRect = false
             updateDirectlyCompositedBoxDecorations(&contentsInfo, &didUpdateContentsRect)
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             if unsafe !didUpdateContentsRect && graphicsLayer()!.usesContentsLayer() {
                 resetContentsRect()
             }
@@ -2314,18 +2414,24 @@ extension WebCore.RenderLayerBacking {
         if !m_isMainFrameRenderViewLayer && !m_isFrameLayerWithTiledBacking && !m_requiresBackgroundLayer {
             // For non-root layers, background is always painted by the primary graphics layer.
             unsafe assert(backgroundLayer() == nil)
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!
                 .setContentsOpaque(!m_hasSubpixelRounding && m_owningLayer.backgroundIsKnownToBeOpaqueInRect(compositedBounds()))
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setContentsVisible(m_owningLayer.hasVisibleContent() || hasVisibleNonCompositedDescendants())
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrollContainer = unsafe scrollContainerLayer() {
             scrollContainer.setContentsVisible(renderer().usedVisibility() == .Visible)
 
             let userInteractive = renderer().visibleToHitTesting(.init())
             scrollContainer.setUserInteractionEnabled(userInteractive)
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             unsafe layerForHorizontalScrollbar()?.setUserInteractionEnabled(userInteractive)
+            // Safety: see above.
             unsafe layerForVerticalScrollbar()?.setUserInteractionEnabled(userInteractive)
+            // Safety: see above.
             unsafe layerForScrollCorner()?.setUserInteractionEnabled(userInteractive)
         }
 
@@ -2334,7 +2440,9 @@ extension WebCore.RenderLayerBacking {
 
     fileprivate func resetContentsRect() {
         updateContentsRects()
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setContentsTileSize(WebCore.FloatSize())
+        // Safety: see above.
         unsafe graphicsLayer()!.setContentsTilePhase(WebCore.FloatSize())
     }
 
@@ -2347,6 +2455,7 @@ extension WebCore.RenderLayerBacking {
     }
 
     fileprivate func updateDrawsContent(_ contentsInfo: inout PaintedContentsInfo) {
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if unsafe scrollContainerLayer() != nil {
             // We don't have to consider overflow controls, because we know that the scrollbars are drawn elsewhere.
             // m_graphicsLayer only needs backing store if the non-scrolling parts (background, outlines, borders, shadows etc) need to
@@ -2354,11 +2463,13 @@ extension WebCore.RenderLayerBacking {
             // m_scrollContainerLayer never has backing store.
             // m_scrolledContentsLayer only needs backing store if the scrolled contents need to paint.
             let hasNonScrollingPaintedContent = m_owningLayer.hasVisibleContent() && m_owningLayer.hasVisibleBoxDecorationsOrBackground()
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setDrawsContent(hasNonScrollingPaintedContent)
 
             let hasScrollingPaintedContent =
                 hasBackingSharingLayers()
                 || (m_owningLayer.hasVisibleContent() && (renderer().hasBackground() || contentsInfo.paintsContent(self)))
+            // Safety: the scroll container and scrolled contents layers are made and cleared together.
             unsafe scrolledContentsLayer()!.setDrawsContent(hasScrollingPaintedContent)
             return
         }
@@ -2373,6 +2484,7 @@ extension WebCore.RenderLayerBacking {
 
         // FIXME: we could refine this to only allocate backing for one of these layers if possible.
         unsafe graphicsLayer()!.setDrawsContent(hasPaintedContent)
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let foreground = unsafe foregroundLayer() {
             foreground.setDrawsContent(hasPaintedContent)
         }
@@ -2381,6 +2493,7 @@ extension WebCore.RenderLayerBacking {
             updateSVGSegmentLayersDrawsContent(hasPaintedContent)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let background = unsafe backgroundLayer() {
             background.setDrawsContent(
                 m_backgroundLayerPaintsFixedRootBackground ? hasPaintedContent : contentsInfo.paintsBoxDecorations(self)
@@ -2407,6 +2520,7 @@ extension WebCore.RenderLayerBacking {
                 updateImageContents(&contentsInfo)
                 return
             }
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             if unsafe contentsInfo.isUnscaledBitmapOnly(self) != graphicsLayer()!.appliesDeviceScale() {
                 compositor().scheduleCompositingLayerUpdate()
                 return
@@ -2440,8 +2554,10 @@ extension WebCore.RenderLayerBacking {
                 }
 
                 if let rect = dirtyRect.value {
+                    // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                     unsafe graphicsLayer()!.setContentsNeedsDisplayInRect(rect)
                 } else {
+                    // Safety: see above.
                     unsafe graphicsLayer()!.setContentsNeedsDisplay()
                 }
                 return
@@ -2571,6 +2687,7 @@ private func intersectsWithAncestor(
 
 extension WebCore.RenderLayerBacking {
     fileprivate func updateOpacity() {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setOpacity(compositingOpacity(renderer()[.Style].opacityValue()))
     }
 
@@ -2579,8 +2696,10 @@ extension WebCore.RenderLayerBacking {
         let blendMode = renderer()[.Style].usedBlendMode()
         if hasClippingStack(.Ancestor) {
             clippingStackEntryLayer(.Ancestor, 0, .Clipping)!.setBlendMode(blendMode)
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setBlendMode(.Normal)
         } else {
+            // Safety: see above.
             unsafe graphicsLayer()!.setBlendMode(blendMode)
         }
     }
@@ -2607,6 +2726,7 @@ extension WebCore.RenderLayerBacking {
                 videoGravity = .Resize
             }
         }
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setVideoGravity(videoGravity)
     }
 
@@ -2624,7 +2744,9 @@ extension WebCore.RenderLayerBacking {
         default:
             break
         }
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setContentsMinificationFilter(minificationFilter)
+        // Safety: see above.
         unsafe graphicsLayer()!.setContentsMagnificationFilter(magnificationFilter)
     }
 }
@@ -2943,6 +3065,7 @@ extension WebCore.RenderLayerBacking {
                 animationExtent = WebCore.RenderLayer.OptionalFloatRect(floatRect(animatedBounds))
             }
         }
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setAnimationExtent(animationExtent)
     }
 
@@ -2959,6 +3082,7 @@ extension WebCore.RenderLayerBacking {
             scrollableArea.setRequiresScrollPositionReconciliation(false)
         }
 
+        // Safety: the scroll container and scrolled contents layers are made and cleared together.
         unsafe assert(scrolledContentsLayer()!.positionForSwift().isZero())
     }
 
@@ -3039,6 +3163,7 @@ extension WebCore.RenderLayerBacking {
         // FIXME: reflections should force transform-style to be flat in the style: https://bugs.webkit.org/show_bug.cgi?id=106959
         let preserves3D = renderer()[.Style].usedTransformStyle3D() == .Preserve3D && !renderer().hasReflection()
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let viewportAnchorLayer = unsafe viewportAnchorLayer() {
             if let viewportClippingLayer = graphicsLayerForSwift(.ViewportClipping) {
                 assert(isSameRenderLayer(compositedAncestor, renderer().view().layer()))
@@ -3072,6 +3197,7 @@ extension WebCore.RenderLayerBacking {
             systemPreviewWrapperLayer.setSize(floatSize(primaryGraphicsLayerRect.size()))
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let contentsContainmentLayer = unsafe contentsContainmentLayer() {
             contentsContainmentLayer.setPreserves3D(preserves3D)
             contentsContainmentLayer.setPosition(floatPoint(primaryLayerPosition))
@@ -3080,6 +3206,7 @@ extension WebCore.RenderLayerBacking {
             contentsContainmentLayer.setSize(floatSize(primaryGraphicsLayerRect.size()))
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         let graphicsLayer = unsafe self.graphicsLayer()!
         updateAnimationExtent()
         graphicsLayer.setPreserves3D(preserves3D)
@@ -3150,13 +3277,16 @@ extension WebCore.RenderLayerBacking {
             // but the reflected layer is the bounds of this layer, so we need to position it appropriately.
             let layerBounds = floatRect(compositedBounds())
             let reflectionLayerBounds = floatRect(reflectionBacking.compositedBounds())
+            // Safety: that backing exists, so its primary layer does, kept by its RefPtr.
             unsafe reflectionBacking.graphicsLayer()!
                 .setReplicatedLayerPosition(
                     WebCore.FloatPoint(layerBounds.x() - reflectionLayerBounds.x(), layerBounds.y() - reflectionLayerBounds.y())
                 )
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrollContainerLayer = unsafe scrollContainerLayer() {
+            // Safety: the scroll container and scrolled contents layers are made and cleared together.
             let scrolledContentsLayer = unsafe scrolledContentsLayer()!
             let scrollContainerBox = renderer().asRenderBox()!.paddingBoxRect()
             let parentLayerBounds = clippingLayer() != nil ? scrollContainerBox : compositedBounds()
@@ -3214,6 +3344,7 @@ extension WebCore.RenderLayerBacking {
             adjustTiledBackingCoverage()
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let overflowControlsContainer = unsafe overflowControlsContainer() {
             let overflowControlsBox = renderer().asRenderBox()!.paddingBoxRectIncludingScrollbar()
             let boxOffsetFromGraphicsLayer =
@@ -3236,6 +3367,7 @@ extension WebCore.RenderLayerBacking {
         func foregroundLikeGeometry() -> (
             size: WebCore.FloatSize, offset: WebCore.FloatSize, needsDisplay: WebCore.GraphicsLayer.ShouldSetNeedsDisplay
         ) {
+            // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
             if let scrolledContentsLayer = unsafe scrolledContentsLayer() {
                 let offsetFromRenderer = scrolledContentsLayer.offsetFromRenderer()
                 let scrollOffset = floatSize(WebCore.toLayoutSize(WebCore.LayoutPoint(scrolledContentsLayer.scrollOffset())))
@@ -3255,6 +3387,7 @@ extension WebCore.RenderLayerBacking {
             return (floatSize(primaryGraphicsLayerRect.size()), graphicsLayer.offsetFromRenderer(), .Set)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let foregroundLayer = unsafe foregroundLayer() {
             let geometry = foregroundLikeGeometry()
             foregroundLayer.setPosition(WebCore.FloatPoint())
@@ -3269,6 +3402,7 @@ extension WebCore.RenderLayerBacking {
 
         updateSystemPreviewBadgeLayerGeometryForSwift()
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let backgroundLayer = unsafe backgroundLayer() {
             var backgroundPosition: WebCore.FloatPoint
             var backgroundSize: WebCore.FloatSize
@@ -3315,6 +3449,7 @@ extension WebCore.RenderLayerBacking {
     @implementation
     public func adjustOverflowControlsPositionRelativeToAncestor(_ borrowedAncestorLayer: borrowing WebCore.RenderLayer) {
         let ancestorLayer = copy borrowedAncestorLayer
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         unsafe assert(overflowControlsContainer() != nil)
         assert(ancestorLayer.isComposited())
         if ancestorLayer.backing() == nil {
@@ -3341,6 +3476,7 @@ extension WebCore.RenderLayerBacking {
         let boxOffsetFromGraphicsLayer = WebCore.toLayoutSize(overflowControlsRect.location()) + rendererOffset.fromParentGraphicsLayer()
         let snappedBoxInfo = snappedGraphicsLayer(boxOffsetFromGraphicsLayer, overflowControlsRect.size(), renderer())
 
+        // Safety: the caller got this container from the backing and kept it, so it is non-nil and owned by self.
         let overflowControlsContainer = unsafe overflowControlsContainer()!
         overflowControlsContainer.setPosition(floatPoint(snappedBoxInfo.snappedRect.location()))
         overflowControlsContainer.setSize(floatSize(snappedBoxInfo.snappedRect.size()))
@@ -3392,6 +3528,7 @@ extension WebCore.RenderLayerBacking {
             frameView.addTrackedRepaintRect(m_owningLayer.absoluteBoundingBoxForPainting())
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         if let graphicsLayer = unsafe graphicsLayer(), graphicsLayer.drawsContent() {
             // By default, setNeedsDisplay will clip to the size of the GraphicsLayer, which does not include margin tiles.
             // So if the TiledBacking has a margin that needs to be invalidated, we need to send in a rect to setNeedsDisplayInRect
@@ -3405,6 +3542,7 @@ extension WebCore.RenderLayerBacking {
             graphicsLayer.setNeedsDisplayInRect(rectToRepaint, shouldClip)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let foregroundLayer = unsafe foregroundLayer(), foregroundLayer.drawsContent() {
             foregroundLayer.setNeedsDisplay()
         }
@@ -3415,6 +3553,7 @@ extension WebCore.RenderLayerBacking {
             }
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let backgroundLayer = unsafe backgroundLayer(), backgroundLayer.drawsContent() {
             backgroundLayer.setNeedsDisplay()
         }
@@ -3423,6 +3562,7 @@ extension WebCore.RenderLayerBacking {
             maskLayer.setNeedsDisplay()
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrolledContentsLayer = unsafe scrolledContentsLayer(), scrolledContentsLayer.drawsContent() {
             scrolledContentsLayer.setNeedsDisplay()
         }
@@ -3473,10 +3613,12 @@ extension WebCore.RenderLayerBacking {
             layer.setNeedsDisplayInRect(layerDirtyRect, shouldClip)
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         if let graphicsLayer = unsafe graphicsLayer(), graphicsLayer.drawsContent() {
             setLayerNeedsDisplay(graphicsLayer)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let foregroundLayer = unsafe foregroundLayer(), foregroundLayer.drawsContent() {
             setLayerNeedsDisplay(foregroundLayer)
         }
@@ -3492,6 +3634,7 @@ extension WebCore.RenderLayerBacking {
             setLayerNeedsDisplay(maskLayer)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrolledContentsLayer = unsafe scrolledContentsLayer(), scrolledContentsLayer.drawsContent() {
             var scrollOffset = WebCore.ScrollOffset()
             if let scrollableArea = m_owningLayer.scrollableArea() {
@@ -3531,11 +3674,13 @@ extension WebCore.RenderLayerBacking {
         }
 
         if paintingPhase.contains(.CompositedScroll) {
+            // Safety: only compares the two layers' addresses, without dereferencing them.
             if unsafe WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer, self.graphicsLayer()) {
                 paintFlags.add(WebCore.RenderLayer.PaintLayerFlags(.PaintingOverflowContainer))
             }
         }
 
+        // Safety: only compares the two layers' addresses, without dereferencing them.
         if unsafe WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer, backgroundLayer()) && m_backgroundLayerPaintsFixedRootBackground {
             // Need PaintingCompositingForegroundPhase to walk child layers.
             paintFlags.add(WebCore.RenderLayer.PaintLayerFlags(.PaintingRootBackgroundOnly))
@@ -3563,6 +3708,7 @@ extension WebCore.RenderLayerBacking {
             clippingStackEntryLayer(.Ancestor, index, .Clipping)!.setShowDebugBorder(showBorder)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let foregroundLayer = unsafe foregroundLayer() {
             foregroundLayer.setShowDebugBorder(showBorder)
             foregroundLayer.setShowRepaintCounter(showRepaintCounter)
@@ -3575,6 +3721,7 @@ extension WebCore.RenderLayerBacking {
             }
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         unsafe contentsContainmentLayer()?.setShowDebugBorder(showBorder)
 
         if let childContainmentLayer = childContainmentLayer() {
@@ -3587,6 +3734,7 @@ extension WebCore.RenderLayerBacking {
             childContainmentLayer.setShowFrameProcessBorders(showFrameProcessBorders, frameNestingDepth, renderer().frame().frameID())
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let backgroundLayer = unsafe backgroundLayer() {
             backgroundLayer.setShowDebugBorder(showBorder)
             backgroundLayer.setShowRepaintCounter(showRepaintCounter)
@@ -3597,16 +3745,22 @@ extension WebCore.RenderLayerBacking {
             maskLayer.setShowRepaintCounter(showRepaintCounter)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         unsafe layerForHorizontalScrollbar()?.setShowDebugBorder(showBorder)
+        // Safety: see above.
         unsafe layerForVerticalScrollbar()?.setShowDebugBorder(showBorder)
+        // Safety: see above.
         unsafe layerForScrollCorner()?.setShowDebugBorder(showBorder)
+        // Safety: see above.
         unsafe scrollContainerLayer()?.setShowDebugBorder(showBorder)
 
+        // Safety: see above.
         if let scrolledContentsLayer = unsafe scrolledContentsLayer() {
             scrolledContentsLayer.setShowDebugBorder(showBorder)
             scrolledContentsLayer.setShowRepaintCounter(showRepaintCounter)
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         unsafe overflowControlsContainer()?.setShowDebugBorder(showBorder)
     }
 
@@ -3716,6 +3870,7 @@ extension WebCore.RenderLayerBacking {
         // once the foreground's offset is removed. Empty bounds mean we do not know them
         // (for example the overlay was not cropped), so just repaint it.
         let subpixelOffset = floatSize(m_subpixelOffsetFromRenderer)
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         let primaryOffsetFromRenderer = unsafe graphicsLayer()!.offsetFromRenderer()
         var foregroundLocalDirtyRect = pixelSnappedRectForPainting
         foregroundLocalDirtyRect.move(
@@ -3774,6 +3929,7 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func compositingLayerType() -> WebCore.CompositingLayerType {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         let graphicsLayer = unsafe self.graphicsLayer()!
         if graphicsLayer.usesContentsLayer() {
             return WebCore.MediaCompositingLayer
@@ -3792,6 +3948,7 @@ extension WebCore.RenderLayerBacking {
         // Layers in m_ancestorClippingStack, m_contentsContainmentLayer and m_childContainmentLayer are just used for masking or
         // containment, so have no backing.
         var backingMemory = unsafe graphicsLayer()!.backingStoreMemoryEstimate()
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let foregroundLayer = unsafe foregroundLayer() {
             backingMemory += foregroundLayer.backingStoreMemoryEstimate()
         }
@@ -3800,6 +3957,7 @@ extension WebCore.RenderLayerBacking {
                 backingMemory += segmentLayer.backingStoreMemoryEstimate()
             }
         }
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let backgroundLayer = unsafe backgroundLayer() {
             backingMemory += backgroundLayer.backingStoreMemoryEstimate()
         }
@@ -3807,18 +3965,22 @@ extension WebCore.RenderLayerBacking {
             backingMemory += maskLayer.backingStoreMemoryEstimate()
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let scrolledContentsLayer = unsafe scrolledContentsLayer() {
             backingMemory += scrolledContentsLayer.backingStoreMemoryEstimate()
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let layer = unsafe layerForHorizontalScrollbar() {
             backingMemory += layer.backingStoreMemoryEstimate()
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let layer = unsafe layerForVerticalScrollbar() {
             backingMemory += layer.backingStoreMemoryEstimate()
         }
 
+        // Safety: the layer is nil or owned by self's RefPtr, and no layer is destroyed while this pointer is used.
         if let layer = unsafe layerForScrollCorner() {
             backingMemory += layer.backingStoreMemoryEstimate()
         }
@@ -3829,18 +3991,21 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func purgeFrontBufferForTesting() {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()?.purgeFrontBufferForTesting()
     }
 
     @cxx
     @implementation
     public func purgeBackBufferForTesting() {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()?.purgeBackBufferForTesting()
     }
 
     @cxx
     @implementation
     public func markFrontBufferVolatileForTesting() {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()?.markFrontBufferVolatileForTesting()
     }
 }
@@ -3910,6 +4075,7 @@ extension WebCore.RenderLayerBacking {
                 return false
             }
 
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             return unsafe graphicsLayer()!.canDirectlyCompositeNativeImage()
         }
 
@@ -3988,6 +4154,7 @@ extension WebCore.RenderLayerBacking {
             }
 
             if let nativeImage = WebCore.RenderLayerBacking.nativeImageForDirectlyCompositedImage(image).get() {
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setContentsToNativeImage(nativeImage)
             }
 
@@ -4094,8 +4261,10 @@ extension WebCore.RenderLayerBacking {
     // FIXME: Avoid repaints when clip path changes.
     fileprivate func updateMaskingLayerGeometry() {
         let maskLayer = maskLayer()!
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe maskLayer.setSize(graphicsLayer()!.sizeForSwift())
         maskLayer.setPosition(WebCore.FloatPoint())
+        // Safety: see above.
         unsafe maskLayer.setOffsetFromRenderer(graphicsLayer()!.offsetFromRenderer(), .Set)
 
         if maskLayer.drawsContent() {
@@ -4179,12 +4348,14 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func animationPaused(_ timeOffset: Double, _ animationName: WTF.String) {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.pauseAnimation(animationName, timeOffset)
     }
 
     @cxx
     @implementation
     public func animationFinished(_ animationName: WTF.String) {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.removeAnimation(animationName, nil)
         m_owningLayer.setNeedsPostLayoutCompositingUpdate()
         m_owningLayer.setNeedsCompositingGeometryUpdate()
@@ -4194,6 +4365,7 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func transformRelatedPropertyDidChange() {
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.transformRelatedPropertyDidChange()
     }
 
@@ -4309,6 +4481,7 @@ extension WebCore.RenderLayerBacking {
         {
             var croppedContentsRect = renderVideo.croppedVideoBoxForCompositing()
             croppedContentsRect.move(contentOffset)
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setContentsRect(WebCore.snapRectToDevicePixelsIfNeeded(croppedContentsRect, renderer()))
 
             if updateContentsClippingForSeparatedLayer(false) {
@@ -4326,10 +4499,12 @@ extension WebCore.RenderLayerBacking {
                 contentsClippingRect = replacedContentsClippingRect(renderVideo, true)
                 contentsClippingRect.move(contentOffsetAsFloatSize)
             }
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setContentsClippingRect(contentsClippingRect)
             return
         }
 
+        // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
         unsafe graphicsLayer()!.setContentsRect(WebCore.snapRectToDevicePixelsIfNeeded(contentsBox(), renderer()))
 
         if updateContentsClippingForSeparatedLayer(true) {
@@ -4338,11 +4513,13 @@ extension WebCore.RenderLayerBacking {
 
         if let renderReplaced = rendererAsRenderReplaced() {
             if renderer().isRenderViewTransitionCapture() && !renderer().hasNonVisibleOverflow() {
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setContentsClippingRect(WebCore.FloatRoundedRect(graphicsLayer()!.contentsRect(), WebCore.CornerRadii()))
             } else {
                 // FIXME: Support visible overflow for replaced content.
                 var contentsClippingRect = replacedContentsClippingRect(renderReplaced, false)
                 contentsClippingRect.move(contentOffsetAsFloatSize)
+                // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
                 unsafe graphicsLayer()!.setContentsClippingRect(contentsClippingRect)
             }
         }
@@ -4375,9 +4552,11 @@ extension WebCore.RenderLayerBacking {
                 WebCore.snapRectToDevicePixels(boxRect, pixelSnappingScaleFactor()),
                 WebCore.CornerRadii()
             )
+            // Safety: the primary layer lives from construction to destruction, kept by self's RefPtr.
             unsafe graphicsLayer()!.setBackdropFiltersShapePath(WebCore.Path())
         }
 
+        // Safety: see above.
         unsafe graphicsLayer()!.setBackdropFiltersRect(backdropFiltersRect)
     }
 }

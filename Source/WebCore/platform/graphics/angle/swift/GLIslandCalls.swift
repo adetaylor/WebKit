@@ -69,12 +69,14 @@ public final class GLShell {
     // reference while it is alive, may use it.
     @unsafe
     public static func fromReference(_ reference: UInt) -> GLShell {
+        // Safety: reference is a shell createShell() made and destroyShell() has not released, as above.
         unsafe Unmanaged<GLShell>.fromOpaque(UnsafeRawPointer(bitPattern: reference)!).takeUnretainedValue()
     }
 }
 
 extension WebCore.GLIslandCalls {
     private var islandShell: GLShell {
+        // Safety: shell is a GraphicsContextGLANGLE's m_islandShell, which lives until its destructor, past this value.
         unsafe GLShell.fromReference(shell)
     }
 
@@ -94,13 +96,16 @@ extension WebCore.GLIslandCalls {
     @cxx
     @implementation
     public static func createShell() -> UInt {
+        // Safety: the retained shell is released only by destroyShell(), which the context destructor calls once.
         UInt(bitPattern: unsafe Unmanaged.passRetained(GLShell()).toOpaque())
     }
 
     @cxx
     @implementation
+    // Safety: unsafe because the caller must pass a shell that createShell() retained and that is not yet released.
     @unsafe
     public static func destroyShell(_ reference: UInt) {
+        // Safety: reference is the shell createShell() retained, passed once, as the unsafe above says.
         unsafe Unmanaged<GLShell>.fromOpaque(UnsafeRawPointer(bitPattern: reference)!).release()
     }
 

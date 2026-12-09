@@ -361,6 +361,7 @@ private func decodeNonArrayKey(_ type: SerializedIDBKeyType, _ data: inout Span<
 /// FIXME: Take the bytes as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func deserializeIDBKeyDataBody(_ data: WebCore.IDBSerializedKeySpan, _ result: inout WebCore.IDBKeyData) -> Bool {
+    // Safety: data is the caller's key bytes, allocated and unwritten for the call, as the doc comment states.
     var bytes = unsafe Span<UInt8>(_unsafeCxxSpan: data)
     // Verify this is a SerializedIDBKey version we understand.
     guard !bytes.isEmpty, bytes[0] == serializedIDBKeyVersion else {

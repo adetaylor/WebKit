@@ -93,6 +93,7 @@ private func shouldCropFrame(_ contentRect: WebCore.DisplayCaptureFloatRect, _ f
 // SCStreamConfiguration's colorSpaceName and colorMatrix are assign properties, which keep the string without retaining
 // it. Both strings are CF constants, which live as long as the process.
 private func setColorProperties(of configuration: SCStreamConfiguration) {
+    // Safety: sRGB is a CF constant that lives as long as the process, as the comment above says.
     unsafe configuration.colorSpaceName = CGColorSpace.sRGB
     // kCGDisplayStreamYCbCrMatrix_SMPTE_240M_1995, which CGDisplayStream.h gives the CoreVideo string's value.
     unsafe configuration.colorMatrix = kCVImageBufferYCbCrMatrix_SMPTE_240M_1995

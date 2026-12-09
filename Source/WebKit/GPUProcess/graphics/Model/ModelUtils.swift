@@ -92,8 +92,10 @@ private func copyDataIntoBuffer(_ buffer: inout MutableRawSpan, from data: Data)
 
     // unsafe used here as that is the method for populating a MTLBuffer
     #if compiler(>=6.4)
+    // Safety: the guard above checks data fits the buffer, and copyBytes writes only data.count bytes.
     buffer.withUnsafeMutableBytes { unsafe $0.copyBytes(from: data) }
     #else
+    // Safety: the guard above checks data fits the buffer, and copyBytes writes only data.count bytes.
     unsafe buffer.withUnsafeMutableBytes { unsafe $0.copyBytes(from: data) }
     #endif
 }

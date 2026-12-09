@@ -35,6 +35,7 @@ func isSameImageBuffer(_ imageBuffer: WebCore.ImageBuffer, _ other: WebCore.Imag
     guard let other else {
         return false
     }
+    // Safety: see the comment above the function.
     return unsafe unsafeBitCast(imageBuffer, to: UInt.self) == unsafeBitCast(other, to: UInt.self)
 }
 
@@ -57,6 +58,7 @@ final class RemoteCGRendererFont: @unchecked Sendable {
         var facts = CGRendererGlyphFontFacts()
         let ctFont = WebKit.glyphFontFactsOf(sharedFont, &facts)
         self.ctFont = ctFont
+        // Safety: only takes the font's address, which this object keeps the font alive for.
         self.ctFontAddress = ctFont.map { UInt(bitPattern: unsafe Unmanaged.passUnretained($0).toOpaque()) } ?? 0
         self.sharedFont = sharedFont
         self.facts = facts
@@ -66,6 +68,7 @@ final class RemoteCGRendererFont: @unchecked Sendable {
     // and release it, as an Objective-C object. False if the font has none.
     @_expose(!Cxx)
     func withCTFont(_ body: (CTFont) -> Void) -> Bool {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeRawPointer(bitPattern: ctFontAddress) else {
             return false
         }
@@ -298,6 +301,7 @@ final class RemoteCGRendererResources {
     private func assertIsOnWorkQueue() {
         #if ASSERT_ENABLED
         if let backend {
+            // Safety: backend is a strong reference that this object holds, so its work queue is live.
             assert(unsafe backend.workQueue().isCurrent())
         }
         #endif

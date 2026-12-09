@@ -178,16 +178,20 @@ extension WKPanGestureRecognizer {
         // FIXME: (rdar://145054011) Remove `unsafe` when possible.
 
         if abs(delta.x) > abs(delta.y) {
+            // Safety: see the comment above: the accessor result is copied at once from pinnedState, which is live.
             if unsafe delta.x < 0 && pinnedState.__rightUnsafe().pointee {
                 return .fail
             }
+            // Safety: see above.
             if unsafe delta.x > 0 && pinnedState.__leftUnsafe().pointee {
                 return .fail
             }
         } else {
+            // Safety: see above.
             if unsafe delta.y < 0 && pinnedState.__topUnsafe().pointee {
                 return .fail
             }
+            // Safety: see above.
             if unsafe delta.y > 0 && pinnedState.__bottomUnsafe().pointee {
                 return .fail
             }

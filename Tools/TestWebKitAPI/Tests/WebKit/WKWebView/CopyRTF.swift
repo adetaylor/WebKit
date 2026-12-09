@@ -73,6 +73,7 @@ struct CopyRTFTests {
         _ = await webView._executeEditCommand("Copy", argument: nil)
 
         let rtfData = try #require(readRTFDataFromPasteboard(), sourceLocation: sourceLocation)
+        // Safety: the nil documentAttributes pointer is allowed, so nothing is written through it.
         return try unsafe NSAttributedString(data: rtfData, options: [:], documentAttributes: nil)
     }
 
@@ -91,6 +92,7 @@ struct CopyRTFTests {
         var observedGreen: CGFloat = 0
         var observedBlue: CGFloat = 0
         var observedAlpha: CGFloat = 0
+        // Safety: the four components are live locals, which the call writes.
         unsafe color?.getRed(&observedRed, green: &observedGreen, blue: &observedBlue, alpha: &observedAlpha)
 
         #expect(observedRed == red, sourceLocation: sourceLocation)
@@ -108,6 +110,7 @@ struct CopyRTFTests {
 
         var index = 0
         let range = NSRange(location: 0, length: attributedString.length)
+        // Safety: the closure runs during the call, and the range is inside the string.
         unsafe attributedString.enumerateAttribute(.foregroundColor, in: range) { value, _, _ in
             switch index {
             case 0:
@@ -135,6 +138,7 @@ struct CopyRTFTests {
 
         var index = 0
         let range = NSRange(location: 0, length: attributedString.length)
+        // Safety: see above.
         unsafe attributedString.enumerateAttribute(.foregroundColor, in: range) { value, _, _ in
             switch index {
             case 0:
@@ -166,6 +170,7 @@ struct CopyRTFTests {
 
         var index = 0
         let range = NSRange(location: 0, length: attributedString.length)
+        // Safety: see above.
         unsafe attributedString.enumerateAttribute(.link, in: range) { value, _, _ in
             switch index {
             case 0:

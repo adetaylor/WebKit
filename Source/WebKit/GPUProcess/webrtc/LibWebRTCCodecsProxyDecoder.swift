@@ -397,6 +397,7 @@ private func pixelBufferAttributes(_ format: CMFormatDescription) -> CFDictionar
 private func makeSampleBuffer(_ data: IPC.LentBytes, format: CMFormatDescription) -> CMSampleBuffer? {
     let count = data.size()
     var blockBufferOut: CMBlockBuffer?
+    // Safety: the buffer allocates count bytes itself (nil block, assure-memory flag); the out parameter is live.
     let createStatus = unsafe CMBlockBufferCreateWithMemoryBlock(
         allocator: kCFAllocatorDefault,
         memoryBlock: nil,
@@ -415,7 +416,9 @@ private func makeSampleBuffer(_ data: IPC.LentBytes, format: CMFormatDescription
 
     var lengthAtOffset = 0
     var dataPointer: UnsafeMutablePointer<CChar>?
+    // Safety: atOffset 0 is inside the buffer of count bytes, and the out parameters are live locals.
     let pointerStatus = unsafe CMBlockBufferGetDataPointer(blockBuffer, atOffset: 0, lengthAtOffsetOut: &lengthAtOffset, totalLengthOut: nil, dataPointerOut: &dataPointer)
+    // Safety: only reads the out pointer, which the status check above makes valid.
     guard pointerStatus == noErr, lengthAtOffset == count, let dataPointer = unsafe dataPointer else {
         WebKit.LogChannel.Media().releaseLog.error("CMBlockBufferReplaceDataBytes failed with: \(pointerStatus)")
         return nil
@@ -424,15 +427,18 @@ private func makeSampleBuffer(_ data: IPC.LentBytes, format: CMFormatDescription
     // while this holds it, and nothing else uses them yet.
     let destination = unsafe UnsafeMutableRawBufferPointer(start: dataPointer, count: count).bindMemory(to: UInt8.self)
     if #available(macOS 26, iOS 26, visionOS 26, *) {
+        // Safety: destination covers the count bytes of the block buffer, which the sample buffer owns.
         var span = unsafe destination.mutableSpan
         data.copyBytes(into: &span)
     } else {
         for index in 0..<count {
+            // Safety: index < count, the size of destination.
             unsafe destination[index] = data.byteAt(index)
         }
     }
 
     var sampleBufferOut: CMSampleBuffer?
+    // Safety: blockBuffer and format are live, and the out parameter is a live local; nil arrays go with zero counts.
     let sampleStatus = unsafe CMSampleBufferCreate(
         allocator: kCFAllocatorDefault,
         dataBuffer: blockBuffer,
@@ -574,6 +580,7 @@ final class LibWebRTCCodecsDecoder {
         }
         let decoderSpecification = NSDictionary(object: true as NSNumber, forKey: kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder as NSString) as CFDictionary
         var sessionOut: VTDecompressionSession?
+        // Safety: format and attributes are live, the nil callback is allowed, and the out parameter is a live local.
         let status = unsafe VTDecompressionSessionCreate(
             allocator: kCFAllocatorDefault,
             formatDescription: format,

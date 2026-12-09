@@ -41,6 +41,7 @@ extension WebKit.NetworkProcessConnection {
             return
         }
         m_cookieAcceptPolicy = newPolicy
+        // Safety: singleton() is the process-wide WebProcess, which lives for the process and owns the cookie jar.
         unsafe WebKit.WebProcess.singleton().cookieJar().clearCache()
     }
 
@@ -54,6 +55,7 @@ extension WebKit.NetworkProcessConnection {
     @cxx
     @implementation
     func allCookiesDeleted() {
+        // Safety: see above.
         unsafe WebKit.WebProcess.singleton().cookieJar().allCookiesDeleted()
     }
     #endif

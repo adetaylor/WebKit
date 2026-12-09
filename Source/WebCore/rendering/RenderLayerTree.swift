@@ -10778,6 +10778,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollAnimatorEnabled() -> Bool {
+        // Safety: the layer's page is live while the layer is, and settings() is that page's own object.
         unsafe m_layer.page().settings().scrollAnimatorEnabled()
     }
 }

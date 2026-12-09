@@ -50,6 +50,7 @@ internal import wtf.Core.text.WTFString
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isSupportedSandboxPolicy8(_ policy: WebCore.HTTPHeaderLatin1Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(policy))
     return isSupportedSandboxPolicy(characters)
 }
@@ -60,6 +61,7 @@ func isSupportedSandboxPolicy8(_ policy: WebCore.HTTPHeaderLatin1Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func isSupportedSandboxPolicy16(_ policy: WebCore.HTTPHeaderUTF16Span) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: policy)
     return isSupportedSandboxPolicy(characters)
 }
@@ -73,6 +75,7 @@ func isSupportedSandboxPolicy16(_ policy: WebCore.HTTPHeaderUTF16Span) -> Bool {
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseSandboxPolicy8(_ policy: WebCore.HTTPHeaderLatin1Span) -> WebCore.SandboxPolicyParseResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(policy))
     return parseSandboxPolicy(characters)
 }
@@ -83,6 +86,7 @@ func parseSandboxPolicy8(_ policy: WebCore.HTTPHeaderLatin1Span) -> WebCore.Sand
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseSandboxPolicy16(_ policy: WebCore.HTTPHeaderUTF16Span) -> WebCore.SandboxPolicyParseResult {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: policy)
     return parseSandboxPolicy(characters)
 }

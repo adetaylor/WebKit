@@ -103,19 +103,23 @@ extension WebKit.GPUProcess {
         #if ENABLE_GPU_PROCESS_CORE_SWIFT
         WebKit.LogChannel.Process().releaseLog.log("GPUProcess::GPUProcess:")
         #endif
+        // Safety: the C++ owner releases this +1 reference once, in destroySwiftState(), at destruction.
         return UInt(bitPattern: unsafe Unmanaged.passRetained(GPUProcessState()).toOpaque())
     }
 
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is the address that createSwiftState() retained, and is released only here.
         unsafe Unmanaged<GPUProcessState>.fromOpaque(stateAddress(swiftState)).release()
     }
 
     private static func stateAddress(_ swiftState: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: swiftState) else {
             preconditionFailure("The GPU process has no Swift state")
         }
+        // Safety: the address stays valid until destroySwiftState().
         return unsafe address
     }
 
@@ -608,6 +612,7 @@ extension WebKit.GPUProcess {
     @cxx
     @implementation
     @MainActor
+    // Safety: unsafe because C++ lends the parameters for the call, and the function only reads values from them.
     @unsafe
     func swiftInitializeGPUProcess(_ parameters: borrowing WebKit.GPUProcessCreationParameters) {
         WebKit.LogChannel.Process().releaseLog.log("GPUProcess::initializeGPUProcess:")

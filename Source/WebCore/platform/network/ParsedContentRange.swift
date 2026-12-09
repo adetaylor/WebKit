@@ -46,6 +46,7 @@ internal import wtf.Core.text.WTFString
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentRange8(_ headerValue: WebCore.HTTPHeaderLatin1Span) -> WebCore.ParsedContentRange {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(headerValue))
     return parseContentRangeBody(characters)
 }
@@ -55,6 +56,7 @@ func parseContentRange8(_ headerValue: WebCore.HTTPHeaderLatin1Span) -> WebCore.
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseContentRange16(_ headerValue: WebCore.HTTPHeaderUTF16Span) -> WebCore.ParsedContentRange {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: headerValue)
     return parseContentRangeBody(characters)
 }

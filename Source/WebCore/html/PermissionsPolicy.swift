@@ -48,6 +48,7 @@ internal import wtf.Core.text.WTFString
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func permissionsPolicyFeatureIdentifier8(_ value: WebCore.HTTPHeaderLatin1Span) -> WebCore.PermissionsPolicyFeatureIdentifier {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(value))
     return permissionsPolicyFeatureIdentifier(characters)
 }
@@ -57,6 +58,7 @@ func permissionsPolicyFeatureIdentifier8(_ value: WebCore.HTTPHeaderLatin1Span) 
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func permissionsPolicyFeatureIdentifier16(_ value: WebCore.HTTPHeaderUTF16Span) -> WebCore.PermissionsPolicyFeatureIdentifier {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: value)
     return permissionsPolicyFeatureIdentifier(characters)
 }

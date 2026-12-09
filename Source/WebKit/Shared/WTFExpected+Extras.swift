@@ -113,9 +113,11 @@ extension CxxExpected {
             //     intact and readable again.
 
             guard has_value() else {
+                // Safety: the properties above hold: the error pointer is into the borrowed self.
                 throw unsafe CxxUnexpected(error: __errorUnsafe().pointee)
             }
 
+            // Safety: the properties above hold: the value pointer is into the borrowed self.
             return unsafe __valueUnsafe().pointee
         }
     }
@@ -182,6 +184,7 @@ extension CxxConsumingExpected where Self: ~Copyable, Value: ~Copyable {
         // still live when the error is read out below.
 
         guard has_value() else {
+            // Safety: the properties above hold: the error pointer is into self, still live here.
             throw unsafe CxxUnexpected(error: __errorUnsafe().pointee)
         }
 

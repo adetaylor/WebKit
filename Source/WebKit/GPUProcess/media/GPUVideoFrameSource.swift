@@ -47,6 +47,7 @@ func copyMediaPlayerFrame(_ renderingBackend: WebKit.RemoteRenderingBackend, _ m
         var frame = MediaPlayerFrame()
     }
     let reader = Reader()
+    // Safety: the backend keeps its connection, and the callback only writes reader, which the caller waits on.
     unsafe renderingBackend.gpuConnectionToWebProcess().performWithMediaPlayerOnMainThread(
         WebCore.MediaPlayerIdentifier(mediaPlayerIdentifier),
         consuming: WebKit.MediaPlayerCallback { (player: WebCore.MediaPlayer) in

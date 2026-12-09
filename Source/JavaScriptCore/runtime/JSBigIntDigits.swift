@@ -39,15 +39,19 @@ internal import JSCSwiftBoundary
 @inline(__always)
 @_lifetime(borrow digits)
 private func digitSpan(_ digits: borrowing JSC.JSBigIntDigits) -> Span<UInt64> {
+    // Safety: digits is a span valid for this call, as the contract at the top of the file states.
     let span = unsafe Span(_unsafeCxxSpan: digits)
+    // Safety: the elements are uint64_t, so the view is aligned and whole; it borrows digits, which outlives it.
     return unsafe _overrideLifetime(span.bytes._unsafeView(as: UInt64.self), borrowing: digits)
 }
 
 @inline(__always)
 @_lifetime(borrow digits)
 private func mutableDigitSpan(_ digits: borrowing JSC.JSBigIntMutableDigits) -> MutableSpan<UInt64> {
+    // Safety: digits is a span valid for this call, as the contract at the top of the file states.
     var span = unsafe MutableSpan(_unsafeCxxSpan: digits)
     var bytes = span.mutableBytes
+    // Safety: the elements are uint64_t, so the view is aligned and whole; it borrows digits, which outlives it.
     return unsafe _overrideLifetime(bytes._unsafeMutableView(as: UInt64.self), borrowing: digits)
 }
 
@@ -61,8 +65,11 @@ func jsBigIntMultiplyDigits(
     _ isSquare: Bool,
     _ result: JSC.JSBigIntMutableDigits
 ) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let y = unsafe digitSpan(y)
+    // Safety: see above.
     var result = unsafe mutableDigitSpan(result)
     // One-digit operands skip the size dispatch.
     if x.count == 1 {
@@ -81,8 +88,11 @@ func jsBigIntMultiplyDigits(
 /// `result` overlaps neither operand.
 @_expose(Cxx)
 func jsBigIntAddDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let y = unsafe digitSpan(y)
+    // Safety: see above.
     var result = unsafe mutableDigitSpan(result)
     // An x of one or two digits and a y no longer than x skip the size dispatch and the call to it, in a path short
     // enough for the C++ caller to inline this entry. A one-digit y has 0 as its second digit.
@@ -107,8 +117,11 @@ func jsBigIntAddDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ resul
 /// `result` overlaps neither operand.
 @_expose(Cxx)
 func jsBigIntSubDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let y = unsafe digitSpan(y)
+    // Safety: see above.
     var result = unsafe mutableDigitSpan(result)
     // As in jsBigIntAddDigits. With x >= y, the second digit has no borrow out.
     if x.count <= 2 && y.count >= 1 && y.count <= x.count {
@@ -129,8 +142,11 @@ func jsBigIntSubDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ resul
 /// `result` overlaps neither operand.
 @_expose(Cxx)
 func jsBigIntAndDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let y = unsafe digitSpan(y)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     assert(result.count >= min(x.count, y.count))
     return absoluteAnd(x, y, result)
@@ -141,8 +157,11 @@ func jsBigIntAndDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ resul
 /// `result` overlaps neither operand.
 @_expose(Cxx)
 func jsBigIntOrDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let y = unsafe digitSpan(y)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     assert(result.count >= max(x.count, y.count))
     return absoluteOr(x, y, result)
@@ -153,8 +172,11 @@ func jsBigIntOrDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ result
 /// `result` overlaps neither operand.
 @_expose(Cxx)
 func jsBigIntAndNotDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let y = unsafe digitSpan(y)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     return absoluteAndNot(x, y, result)
 }
@@ -164,8 +186,11 @@ func jsBigIntAndNotDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ re
 /// `result` overlaps neither operand.
 @_expose(Cxx)
 func jsBigIntXorDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let y = unsafe digitSpan(y)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     assert(result.count >= max(x.count, y.count))
     return absoluteXor(x, y, result)
@@ -176,7 +201,9 @@ func jsBigIntXorDigits(_ x: JSC.JSBigIntDigits, _ y: JSC.JSBigIntDigits, _ resul
 /// `result` does not overlap `x`.
 @_expose(Cxx)
 func jsBigIntAddOneDigits(_ x: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     return absoluteAddOne(x, result)
 }
@@ -186,7 +213,9 @@ func jsBigIntAddOneDigits(_ x: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutable
 /// `result` does not overlap `x`.
 @_expose(Cxx)
 func jsBigIntSubOneDigits(_ x: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     return absoluteSubOne(x, result)
 }
@@ -197,7 +226,9 @@ func jsBigIntSubOneDigits(_ x: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutable
 /// jsBigIntDivideSingleInPlace.
 @_expose(Cxx)
 func jsBigIntDivideSingle(_ quotient: JSC.JSBigIntMutableDigits, _ a: JSC.JSBigIntDigits, _ divisor: UInt64) -> UInt64 {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let quotient = unsafe mutableDigitSpan(quotient)
+    // Safety: see above.
     let a = unsafe digitSpan(a)
     return divideSingle(quotient, a, divisor)
 }
@@ -207,6 +238,7 @@ func jsBigIntDivideSingle(_ quotient: JSC.JSBigIntMutableDigits, _ a: JSC.JSBigI
 /// `digits` is a Vector the caller owns, which nothing else reads or writes during the call.
 @_expose(Cxx)
 func jsBigIntDivideSingleInPlace(_ digits: JSC.JSBigIntMutableDigits, _ divisor: UInt64) -> UInt64 {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let digits = unsafe mutableDigitSpan(digits)
     return divideSingleInPlace(digits, divisor)
 }
@@ -222,9 +254,13 @@ func jsBigIntDivideDigits(
     _ a: JSC.JSBigIntDigits,
     _ b: JSC.JSBigIntDigits
 ) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     var quotient = unsafe mutableDigitSpan(quotient)
+    // Safety: see above.
     var remainder = unsafe mutableDigitSpan(remainder)
+    // Safety: see above.
     let a = unsafe digitSpan(a)
+    // Safety: see above.
     let b = unsafe digitSpan(b)
     return divideDigits(&quotient, &remainder, a, b)
 }
@@ -241,9 +277,13 @@ func jsBigIntDivideDigitsInto(
     _ a: JSC.JSBigIntDigits,
     _ b: JSC.JSBigIntDigits
 ) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     var quotient = unsafe mutableDigitSpan(quotient)
+    // Safety: see above.
     var remainder = unsafe mutableDigitSpan(remainder)
+    // Safety: see above.
     let a = unsafe digitSpan(a)
+    // Safety: see above.
     let b = unsafe digitSpan(b)
     let (quotientCount, remainderCount) = divideDigitsInto(&quotient, &remainder, a, b)
     return quotientCount << 32 | remainderCount
@@ -254,7 +294,9 @@ func jsBigIntDivideDigitsInto(
 /// `a` and `b` have the same length, of at least two digits.
 @_expose(Cxx)
 func jsBigIntDivideSameSize(_ a: JSC.JSBigIntDigits, _ b: JSC.JSBigIntDigits) -> UInt64 {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let a = unsafe digitSpan(a)
+    // Safety: see above.
     let b = unsafe digitSpan(b)
     return divideSameSize(a, b)
 }
@@ -268,8 +310,11 @@ func jsBigIntRemainderSameSize(
     _ a: JSC.JSBigIntDigits,
     _ b: JSC.JSBigIntDigits
 ) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let remainder = unsafe mutableDigitSpan(remainder)
+    // Safety: see above.
     let a = unsafe digitSpan(a)
+    // Safety: see above.
     let b = unsafe digitSpan(b)
     return remainderSameSize(remainder, a, b)
 }
@@ -286,9 +331,13 @@ func jsBigIntCachedMod(
     _ foldFactor: UInt64,
     _ inverse: JSC.JSBigIntDigits
 ) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     var remainder = unsafe mutableDigitSpan(remainder)
+    // Safety: see above.
     let a = unsafe digitSpan(a)
+    // Safety: see above.
     let b = unsafe digitSpan(b)
+    // Safety: see above.
     let inverse = unsafe digitSpan(inverse)
     return cachedMod(&remainder, a, b, foldFactor, inverse)
 }
@@ -296,6 +345,7 @@ func jsBigIntCachedMod(
 /// Returns the fold factor for the divisor `b`, or 0 if `b` has none.
 @_expose(Cxx)
 func jsBigIntCachedModFoldFactor(_ b: JSC.JSBigIntDigits) -> UInt64 {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let b = unsafe digitSpan(b)
     return cachedModFoldFactor(b)
 }
@@ -306,7 +356,9 @@ func jsBigIntCachedModFoldFactor(_ b: JSC.JSBigIntDigits) -> UInt64 {
 /// `b`.
 @_expose(Cxx)
 func jsBigIntCachedModMakeInverse(_ b: JSC.JSBigIntDigits, _ inverse: JSC.JSBigIntMutableDigits) {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let b = unsafe digitSpan(b)
+    // Safety: see above.
     var inverse = unsafe mutableDigitSpan(inverse)
     cachedModMakeInverse(b, &inverse)
 }
@@ -316,6 +368,7 @@ func jsBigIntCachedModMakeInverse(_ b: JSC.JSBigIntDigits, _ inverse: JSC.JSBigI
 /// `digits` is a Vector the caller owns, which nothing else reads or writes during the call.
 @_expose(Cxx)
 func jsBigIntMultiplyAddInPlace(_ digits: JSC.JSBigIntMutableDigits, _ factor: UInt64, _ summand: UInt64) {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     var digits = unsafe mutableDigitSpan(digits)
     multiplyAddInPlace(&digits, factor, summand)
 }
@@ -330,7 +383,9 @@ func jsBigIntShiftLeftDigits(
     _ bitsShift: Int,
     _ result: JSC.JSBigIntMutableDigits
 ) {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     shiftLeftDigits(x, digitShift, bitsShift, result)
 }
@@ -346,7 +401,9 @@ func jsBigIntShiftRightDigits(
     _ roundDown: Bool,
     _ result: JSC.JSBigIntMutableDigits
 ) {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let x = unsafe digitSpan(x)
+    // Safety: see above.
     let result = unsafe mutableDigitSpan(result)
     shiftRightDigits(x, digitShift, bitsShift, roundDown, result)
 }
@@ -356,7 +413,9 @@ func jsBigIntShiftRightDigits(
 /// `result` has `value.count + 2` digits and does not overlap `value`.
 @_expose(Cxx)
 func jsBigIntSqrtDigits(_ value: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let value = unsafe digitSpan(value)
+    // Safety: see above.
     var result = unsafe mutableDigitSpan(result)
     return sqrtDigits(value, &result)
 }
@@ -366,7 +425,9 @@ func jsBigIntSqrtDigits(_ value: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutab
 /// `result` has `value.count + 2` digits and does not overlap `value`.
 @_expose(Cxx)
 func jsBigIntCbrtDigits(_ value: JSC.JSBigIntDigits, _ result: JSC.JSBigIntMutableDigits) -> Int {
+    // Safety: the span is valid for this call and nothing else accesses it, per the contract at the top of the file.
     let value = unsafe digitSpan(value)
+    // Safety: see above.
     var result = unsafe mutableDigitSpan(result)
     return cbrtDigits(value, &result)
 }

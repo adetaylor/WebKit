@@ -452,6 +452,7 @@ extension WebKit.LocalAuthenticator {
         let userID = bufferSourceBytes(creationOptions.user.id)
         for index in 0..<existingCredentialCount() {
             let credential = existingCredential(index).get()
+            // Safety: the pointer is into credential, which is live in this iteration, and is used only within it.
             guard let userHandle = unsafe credential.userHandle() else {
                 preconditionFailure("A Keychain credential without a user handle")
             }

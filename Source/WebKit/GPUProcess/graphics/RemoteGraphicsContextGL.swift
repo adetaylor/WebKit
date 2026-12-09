@@ -799,16 +799,19 @@ extension RemoteGraphicsContextGL {
 extension WebKit.RemoteGraphicsContextGLResources {
     @cxx
     @implementation
+    // Safety: unsafe because it takes the address of the context's shell, as the comment below says.
     @unsafe
     func createSwiftState(_ islandShell: UInt) -> UInt {
         // Safety: the caller keeps alive the context whose islandShell() this is, and so its shell.
         let receiver = RemoteGraphicsContextGL(island: unsafe GLShell.fromReference(islandShell).context!)
         receiver.startReceiving(on: swiftReceiverOwner())
+        // Safety: the +1 reference is taken back once, by destroySwiftState().
         return UInt(bitPattern: unsafe Unmanaged.passRetained(receiver).toOpaque())
     }
 
     @cxx
     @implementation
+    // Safety: unsafe because it takes back the retained receiver at an address, as the comment below says.
     @unsafe
     static func destroySwiftState(_ swiftState: UInt) {
         // Safety: createSwiftState() retained the receiver at this address, and only this releases it.
@@ -816,9 +819,11 @@ extension WebKit.RemoteGraphicsContextGLResources {
     }
 
     private static func stateAddress(_ swiftState: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: swiftState) else {
             preconditionFailure("RemoteGraphicsContextGLResources has no Swift state")
         }
+        // Safety: the address stays valid until destroySwiftState().
         return unsafe address
     }
 

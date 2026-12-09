@@ -264,7 +264,9 @@ final class WebAVSampleBufferListener: NSObject, @unchecked Sendable {
     func beginObservingVideoRenderer(_ renderer: NSObject) {
         precondition(Thread.isMainThread)
         videoRenderers.append(renderer)
+        // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
         unsafe renderer.addObserver(self, forKeyPath: errorKeyPath, options: .new, context: nil)
+        // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
         unsafe renderer.addObserver(self, forKeyPath: outputObscuredDueToInsufficientExternalProtectionKeyPath, options: .new, context: nil)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(layerFailedToDecode(_:)), name: AVFoundationSoftLink.AVSampleBufferDisplayLayerFailedToDecodeNotification, object: renderer)
@@ -293,6 +295,7 @@ final class WebAVSampleBufferListener: NSObject, @unchecked Sendable {
     func beginObservingAudioRenderer(_ renderer: NSObject) {
         precondition(Thread.isMainThread)
         audioRenderers.append(renderer)
+        // Safety: the context is nil, and observeValue(forKeyPath:) reads none.
         unsafe renderer.addObserver(self, forKeyPath: errorKeyPath, options: .new, context: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(audioRendererWasAutomaticallyFlushed(_:)), name: AVFoundationSoftLink.AVSampleBufferAudioRendererWasFlushedAutomaticallyNotification, object: renderer)
     }

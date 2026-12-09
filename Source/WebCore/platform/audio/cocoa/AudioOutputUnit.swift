@@ -543,12 +543,14 @@ public final class TrackRendererUnit {
     private init(_ source: Source?) {
         self.source = source
         identifier = nextAudioUnitIdentifier()
+        // Safety: the table is only used on the main thread, as its comment says.
         unsafe trackRendererUnits[identifier] = WeakTrackRendererUnit(self)
     }
 
     deinit {
         precondition(WTF.isMainThread())
         stop()
+        // Safety: see above.
         _ = unsafe trackRendererUnits.removeValue(forKey: identifier)
     }
 
@@ -628,6 +630,7 @@ public final class TrackRendererUnit {
     @unsafe
     fileprivate func setCxxRenderCallback(_ render: AURenderCallback, _ refCon: UInt) {
         precondition(WTF.isMainThread() && source == nil)
+        // Safety: the caller keeps what refCon points to alive until the unit goes, as the comment above says.
         source = unsafe .cxx(render, refCon)
     }
 
@@ -663,6 +666,7 @@ public final class TrackRendererUnit {
             case .playout(let track):
                 made.attachTrackPlayout(track)
             case .cxx(let render, let refCon):
+                // Safety: refCon is the address the caller attached, which it keeps alive until the unit goes.
                 unsafe made.setCxxRenderCallback(render, UnsafeMutableRawPointer(bitPattern: refCon))
             case nil:
                 preconditionFailure()
@@ -702,12 +706,14 @@ nonisolated(unsafe) private var cxxTrackRendererUnits: [UInt64: TrackRendererUni
 
 private func trackRendererUnit(_ identifier: UInt64) -> TrackRendererUnit? {
     precondition(WTF.isMainThread())
+    // Safety: the table is only used on the main thread, as its comment says.
     return unsafe trackRendererUnits[identifier]?.unit
 }
 
 // The Swift owners' units' events; the C++ owners take theirs by identifier (audioOutputUnitTakeEvents()).
 private func dispatchTrackRendererUnitEvents() {
     precondition(WTF.isMainThread())
+    // Safety: the table is only used on the main thread, as its comment says.
     for identifier in unsafe trackRendererUnits.keys.sorted() {
         trackRendererUnit(identifier)?.dispatchEvents()
     }
@@ -719,12 +725,14 @@ private func dispatchTrackRendererUnitEvents() {
 func audioTrackRendererUnitCreate() -> UInt64 {
     precondition(WTF.isMainThread())
     let unit = TrackRendererUnit()
+    // Safety: the table is only used on the main thread, as its comment says.
     unsafe cxxTrackRendererUnits[unit.identifier] = unit
     return unit.identifier
 }
 
 private func destroyCxxTrackRendererUnit(_ identifier: UInt64) -> Bool {
     precondition(WTF.isMainThread())
+    // Safety: see above.
     return unsafe cxxTrackRendererUnits.removeValue(forKey: identifier) != nil
 }
 
@@ -733,9 +741,11 @@ private func destroyCxxTrackRendererUnit(_ identifier: UInt64) -> Bool {
 @unsafe
 func setTrackRendererUnitCxxRenderCallback(_ identifier: UInt64, _ render: AURenderCallback, _ refCon: UnsafeMutableRawPointer?) -> Bool {
     precondition(WTF.isMainThread())
+    // Safety: the table is only used on the main thread, as its comment says.
     guard let unit = unsafe cxxTrackRendererUnits[identifier] else {
         return false
     }
+    // Safety: the caller keeps what refCon points to alive until the unit goes, as the comment above says.
     unsafe unit.setCxxRenderCallback(render, UInt(bitPattern: refCon))
     return true
 }

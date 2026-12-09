@@ -526,10 +526,12 @@ final class ImageBufferSurfaceCore {
 extension ImageBufferSurfaceCore {
     // The core a facade's swiftState refers to, which the facade keeps alive.
     fileprivate static func borrowed(_ swiftState: UInt) -> ImageBufferSurfaceCore {
+        // Safety: swiftState is the pointer retained() made, which its facade owns until destroySwiftState().
         unsafe Unmanaged<ImageBufferSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
     }
 
     fileprivate static func retained(_ core: ImageBufferSurfaceCore) -> UInt {
+        // Safety: the retained core is released by destroySwiftState(), which the owning facade calls once.
         UInt(bitPattern: unsafe Unmanaged.passRetained(core).toOpaque())
     }
 }
@@ -606,12 +608,14 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is the core retained() made, which its facade releases here, once.
         unsafe Unmanaged<ImageBufferSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).release()
     }
 
     @cxx
     @implementation
     static func swiftPlatformContext(_ swiftState: UInt) -> Unmanaged<CGContext>? {
+        // Safety: see borrowed() above; the +1 retain passes to the C++ caller, which adopts it with adoptCF.
         unsafe ImageBufferSurfaceCore.borrowed(swiftState).context.map { unsafe Unmanaged.passRetained($0) }
     }
 
@@ -621,6 +625,7 @@ extension WebCore.ImageBufferSurface {
         guard let image = ImageBufferSurfaceCore.borrowed(swiftState).createImage() else {
             return nil
         }
+        // Safety: the +1 retain passes to the C++ caller, which adopts it with adoptCF.
         return unsafe Unmanaged.passRetained(image)
     }
 
@@ -630,6 +635,7 @@ extension WebCore.ImageBufferSurface {
         guard let image = ImageBufferSurfaceCore.borrowed(swiftState).createImageReference() else {
             return nil
         }
+        // Safety: the +1 retain passes to the C++ caller, which adopts it with adoptCF.
         return unsafe Unmanaged.passRetained(image)
     }
 
@@ -664,6 +670,7 @@ extension WebCore.ImageBufferSurface {
         guard let image = ImageBufferSurfaceCore.borrowed(swiftState).sinkIntoImage() else {
             return nil
         }
+        // Safety: the +1 retain passes to the C++ caller, which adopts it with adoptCF.
         return unsafe Unmanaged.passRetained(image)
     }
 
@@ -712,6 +719,7 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func swiftCreateDisplayCopy(_ swiftState: UInt) -> Unmanaged<CGContext>? {
+        // Safety: see borrowed() above; the +1 retain passes to the C++ caller, which adopts it with adoptCF.
         unsafe ImageBufferSurfaceCore.borrowed(swiftState).createDisplayCopy().map { unsafe Unmanaged.passRetained($0) }
     }
 

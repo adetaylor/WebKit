@@ -98,6 +98,7 @@ extension WebCore.MediaSelectionGroupAVFObjC {
     // options(), a range over m_options itself: m_options.values() ranges over a copy freed before the loop runs.
     private func heldAVOptions() -> NSMutableSet {
         let held = NSMutableSet(capacity: Int(m_options.size()))
+        // Safety: options() ranges over m_options itself, which self holds and the loop does not change.
         for unsafe option in unsafe options() {
             if let avOption = option.ptr().avMediaSelectionOption().get() {
                 held.add(avOption)

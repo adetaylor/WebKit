@@ -644,8 +644,11 @@ public func waveShaperProcess(
     _ destination: AudioDSPSpanFloat,
     _ count: Int
 ) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let curveSpan = unsafe Span<Float>(_unsafeCxxSpan: curve)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     kernel.processSpans(curveSpan, oversample, sourceSpan, &destinationSpan, count)
 }
@@ -670,8 +673,11 @@ public func waveShaperLatencyFrames(_ oversample: UInt8) -> Int {
 /// `source`, which `destination` must have room for.
 @_expose(Cxx)
 public func waveShaperProcessCurve(_ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ curve: AudioDSPSpanConstFloat) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let curveSpan = unsafe Span<Float>(_unsafeCxxSpan: curve)
     waveShaperApplyCurve(sourceSpan, &destinationSpan, curveSpan)
 }
@@ -707,6 +713,7 @@ public func waveShaperProcess(
     _ destination: AudioDSPSpanFloat,
     _ count: Int
 ) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe waveShaperProcess(&kernel.kernel, curve, oversample, source, destination, count)
 }
 

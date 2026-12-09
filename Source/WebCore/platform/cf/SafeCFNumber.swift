@@ -106,6 +106,7 @@ extension CFNumber {
     func value<T: CFNumberRepresentable>(as _: T.Type = T.self) -> (value: T, exact: Bool) {
         let type = T.cfNumberType.type
         var value = T.zero
+        // Safety: the pointer is value's address, valid for the closure, with the size of the type T names.
         let exact = withUnsafeMutablePointer(to: &value) { unsafe CFNumberGetValue(self, type, $0) }
         return (value, exact)
     }
@@ -113,6 +114,7 @@ extension CFNumber {
     /// CFNumberCreate.
     static func make<T: CFNumberRepresentable>(_ value: T) -> CFNumber {
         let type = T.cfNumberType.type
+        // Safety: the pointer is value's address, valid for the closure, with the size of the type T names.
         return withUnsafePointer(to: value) { unsafe CFNumberCreate(kCFAllocatorDefault, type, $0) }
     }
 

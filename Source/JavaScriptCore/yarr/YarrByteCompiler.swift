@@ -1954,6 +1954,7 @@ func yarrReleaseSpareStorage() {
 // FIXME: Take a Span parameter once a std::span can cross safely (rdar://186723514).
 @_expose(Cxx)
 func yarrByteCompile(_ pattern: JSC.Yarr.YarrPatternWords, _ dump: Bool) -> JSC.Yarr.YarrCompiledWords {
+    // Safety: the pattern is a Vector that byteCompile() owns and nothing writes during the call, as above.
     let words = unsafe Span<UInt32>(_unsafeCxxSpan: pattern)
     var model = YarrPatternModel()
     spareModel.withLock { swap(&$0, &model) }

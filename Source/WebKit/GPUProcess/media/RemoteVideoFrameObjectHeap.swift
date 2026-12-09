@@ -45,6 +45,7 @@ private struct DispatchTime {
 
     static func now() -> DispatchTime {
         var now = SwiftGlibc.timespec()
+        // Safety: now is a live local, which clock_gettime only writes.
         unsafe clock_gettime(CLOCK_MONOTONIC, &now)
         return DispatchTime(timespec: now)
     }
@@ -68,37 +69,51 @@ private enum DispatchTimeoutResult {
 // semaphore is: its count is read and written only under its mutex.
 @safe
 private final class DispatchSemaphore: @unchecked Sendable {
+    // Safety: only zero-initializes the mutex, which init() initializes before any use.
     private var mutex = unsafe pthread_mutex_t()
     private var condition = pthread_cond_t()
     private var value: Int
 
     init(value: Int) {
         self.value = value
+        // Safety: mutex and condition are stored in this class, whose address is stable, and are used after init().
         unsafe pthread_mutex_init(&mutex, nil)
         var attributes = pthread_condattr_t()
+        // Safety: attributes is a live local.
         unsafe pthread_condattr_init(&attributes)
+        // Safety: see above.
         unsafe pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC)
+        // Safety: condition is stored in this class as above, and attributes is the initialized local.
         unsafe pthread_cond_init(&condition, &attributes)
+        // Safety: attributes was initialized above, and is destroyed once.
         unsafe pthread_condattr_destroy(&attributes)
     }
 
     deinit {
+        // Safety: deinit runs once, when no thread waits, so the condition and mutex are destroyed once, unused.
         unsafe pthread_cond_destroy(&condition)
+        // Safety: see above.
         unsafe pthread_mutex_destroy(&mutex)
     }
 
     func signal() {
+        // Safety: mutex and condition are stored in this class, whose address is stable, and are used after init().
         unsafe pthread_mutex_lock(&mutex)
         value += 1
+        // Safety: mutex and condition are stored in this class, whose address is stable, and are used after init().
         unsafe pthread_cond_signal(&condition)
+        // Safety: mutex and condition are stored in this class, whose address is stable, and are used after init().
         unsafe pthread_mutex_unlock(&mutex)
     }
 
     func wait(timeout deadline: DispatchTime) -> DispatchTimeoutResult {
         var deadline = deadline.timespec
+        // Safety: mutex and condition are stored in this class, whose address is stable, and are used after init().
         unsafe pthread_mutex_lock(&mutex)
+        // Safety: this thread locked the mutex above, so it unlocks it.
         defer { unsafe pthread_mutex_unlock(&mutex) }
         while value <= 0 {
+            // Safety: the mutex is locked by this thread, and deadline is a live local.
             if unsafe pthread_cond_timedwait(&condition, &mutex, &deadline) == ETIMEDOUT && value <= 0 {
                 return .timedOut
             }
@@ -462,20 +477,24 @@ extension WebKit.RemoteVideoFrameObjectHeap {
     @cxx
     @implementation
     static func createSwiftState() -> UInt {
+        // Safety: the retained reference is released once, by destroySwiftState(), as the comment above says.
         UInt(bitPattern: unsafe Unmanaged.passRetained(VideoFrameHeap()).toOpaque())
     }
 
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is the address that createSwiftState() retained, which is released only here.
         let state = unsafe Unmanaged<VideoFrameHeap>.fromOpaque(stateAddress(swiftState)).takeRetainedValue()
         assert(state.isClosed.load(ordering: .sequentiallyConsistent))
     }
 
     private static func stateAddress(_ swiftState: UInt) -> UnsafeMutableRawPointer {
+        // Safety: only converts the address, which the guard checks is non-zero.
         guard let address = unsafe UnsafeMutableRawPointer(bitPattern: swiftState) else {
             preconditionFailure("The heap has no Swift state")
         }
+        // Safety: the address stays valid until destroySwiftState(), as the comment above says.
         return unsafe address
     }
 

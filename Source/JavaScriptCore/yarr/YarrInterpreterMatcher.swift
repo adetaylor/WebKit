@@ -2193,8 +2193,11 @@ func yarrInterpret8(
     _ maxStackSize: UInt32,
     _ pageSize: Int
 ) -> UInt32 {
+    // Safety: the BytecodePattern owns the bytecode and never changes it, as the doc comment above states.
     let code = unsafe Span<UInt32>(_unsafeCxxSpan: bytecode)
+    // Safety: the subject is the caller StringView's, kept alive and unchanged for the call, as above.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: input)
+    // Safety: output is the caller's offset vector, which nothing else accesses during the call, as above.
     let offsets = unsafe MutableSpan<UInt32>(_unsafeCxxSpan: output)
     var matcher = Matcher(code: code, input: characters, start: start, output: offsets, maxStackSize: Int(maxStackSize), pageSize: pageSize)
     return matcher.interpret()
@@ -2212,8 +2215,11 @@ func yarrInterpret16(
     _ maxStackSize: UInt32,
     _ pageSize: Int
 ) -> UInt32 {
+    // Safety: the BytecodePattern owns the bytecode and never changes it, as the doc comment above states.
     let code = unsafe Span<UInt32>(_unsafeCxxSpan: bytecode)
+    // Safety: the subject is the caller StringView's, kept alive and unchanged for the call, as above.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: input)
+    // Safety: output is the caller's offset vector, which nothing else accesses during the call, as above.
     let offsets = unsafe MutableSpan<UInt32>(_unsafeCxxSpan: output)
     var matcher = Matcher(code: code, input: characters, start: start, output: offsets, maxStackSize: Int(maxStackSize), pageSize: pageSize)
     return matcher.interpret()

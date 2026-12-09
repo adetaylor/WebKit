@@ -1121,7 +1121,9 @@ public func makeBiquadKernel(_ sampleRate: Float) -> BiquadKernel {
 @_expose(Cxx)
 #endif
 public func biquadProcess(_ k: inout BiquadKernel, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let source = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     if audioInputIsOutput(source, count) {
         precondition(destination.count >= count)
@@ -1149,9 +1151,13 @@ public func biquadUpdateCoefficients(
     _ detune: AudioDSPSpanConstFloat,
     _ detectConstant: Bool
 ) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let cutoff = unsafe Span<Float>(_unsafeCxxSpan: cutoff)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let q = unsafe Span<Float>(_unsafeCxxSpan: q)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let gain = unsafe Span<Float>(_unsafeCxxSpan: gain)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let detune = unsafe Span<Float>(_unsafeCxxSpan: detune)
     var numberOfFrames = frames
     if detectConstant {
@@ -1197,8 +1203,11 @@ public func biquadFrequencyResponse(
     _ magResponse: AudioDSPSpanFloat,
     _ phaseResponse: AudioDSPSpanFloat
 ) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let frequencyHz = unsafe Span<Float>(_unsafeCxxSpan: frequencyHz)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var magResponse = unsafe MutableSpan<Float>(_unsafeCxxSpan: magResponse)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var phaseResponse = unsafe MutableSpan<Float>(_unsafeCxxSpan: phaseResponse)
     k.getFrequencyResponse(frequencyHz, &magResponse, &phaseResponse, 0.5 * Double(k.sampleRate))
 }
@@ -1222,6 +1231,7 @@ public func makeBiquadKernelBox(_ sampleRate: Float) -> BiquadKernelBox {
 
 @_expose(Cxx)
 public func biquadProcess(_ k: BiquadKernelBox, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe biquadProcess(&k.kernel, source, destination, count)
 }
 
@@ -1236,6 +1246,7 @@ public func biquadUpdateCoefficients(
     _ detune: AudioDSPSpanConstFloat,
     _ detectConstant: Bool
 ) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe biquadUpdateCoefficients(&k.kernel, frames, type, cutoff, q, gain, detune, detectConstant)
 }
 
@@ -1256,6 +1267,7 @@ public func biquadFrequencyResponse(
     _ magResponse: AudioDSPSpanFloat,
     _ phaseResponse: AudioDSPSpanFloat
 ) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe biquadFrequencyResponse(k.kernel, frequencyHz, magResponse, phaseResponse)
 }
 #endif

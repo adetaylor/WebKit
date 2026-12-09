@@ -57,6 +57,7 @@ struct WKWebExtensionAPIWebRequestTests {
         column: Int = #column
     ) throws -> _WKWebExtensionWebRequestFilter {
         var error: NSString?
+        // Safety: error is a live local, which the call writes.
         let filter = unsafe _WKWebExtensionWebRequestFilter(dictionary: dictionary, outErrorMessage: &error)
         expectNil(error, fileID: fileID, filePath: filePath, line: line, column: column)
 
@@ -2326,6 +2327,7 @@ struct WKWebExtensionAPIWebRequestTests {
         var error: NSString?
         var filter: _WKWebExtensionWebRequestFilter?
 
+        // Safety: the nil error message pointer is allowed, so nothing is written through it.
         filter = unsafe _WKWebExtensionWebRequestFilter(
             dictionary: [
                 "urls": ["http://foo.com/*", "http://bar.org/*"]
@@ -2335,6 +2337,7 @@ struct WKWebExtensionAPIWebRequestTests {
         expectNotNil(filter)
         expectNil(error)
 
+        // Safety: see above.
         filter = unsafe _WKWebExtensionWebRequestFilter(
             dictionary: [
                 "urls": ["http://foo.com/*", "http://bar.org/*"],
@@ -2346,6 +2349,7 @@ struct WKWebExtensionAPIWebRequestTests {
         expectNotNil(filter)
         expectNil(error)
 
+        // Safety: see above.
         filter = unsafe _WKWebExtensionWebRequestFilter(
             dictionary: [
                 "urls": ["http://foo.com/*", "http://bar.org/*"],
@@ -2357,6 +2361,7 @@ struct WKWebExtensionAPIWebRequestTests {
         expectNotNil(filter)
         expectNil(error)
 
+        // Safety: see above.
         filter = unsafe _WKWebExtensionWebRequestFilter(
             dictionary: [
                 "urls": ["http://has.both.a.tab.id.and.window.id.com/*"],
@@ -2369,6 +2374,7 @@ struct WKWebExtensionAPIWebRequestTests {
         expectNotNil(filter)
         expectNil(error)
 
+        // Safety: see above.
         filter = unsafe _WKWebExtensionWebRequestFilter(
             dictionary: [
                 "urls": []
@@ -2378,6 +2384,7 @@ struct WKWebExtensionAPIWebRequestTests {
         expectNotNil(filter)
         expectNil(error)
 
+        // Safety: see above.
         filter = unsafe _WKWebExtensionWebRequestFilter(
             dictionary: [
                 "urls": ["http://foo.com/*", 3]
@@ -2387,6 +2394,7 @@ struct WKWebExtensionAPIWebRequestTests {
         expectNil(filter)
         expectEqual(error, "'urls' is expected to be an array of strings, but a number was provided in the array")
 
+        // Safety: see above.
         filter = unsafe _WKWebExtensionWebRequestFilter(
             dictionary: [
                 "urls": ["$"]

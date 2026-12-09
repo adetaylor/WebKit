@@ -94,6 +94,7 @@ import wtf.Core.RuntimeApplicationChecks
 // its main-actor code on that thread without checking it.
 private func enterControlDrawing<Argument, Result>(_ argument: Argument, _ body: @MainActor (Argument) -> Result) -> Result {
     withoutActuallyEscaping(body) { body in
+        // Safety: only the main-actor isolation of the closure changes; one thread uses each cells object, as above.
         unsafe unsafeBitCast(body, to: ((Argument) -> Result).self)(argument)
     }
 }
@@ -306,8 +307,10 @@ private func sliderTrackGradientInterpolate(
     let darkAlpha: Float = 0.678
     let lightColor: Float = 0
     let lightAlpha: Float = 0.13
+    // Safety: CG passes the one input component (domainDimension 1), and room for four outputs (rangeDimension 4).
     let a = Float(unsafe inData[0])
     let color = CGFloat((1 - a) * darkColor + a * lightColor)
+    // Safety: see above.
     unsafe (outData[0], outData[1], outData[2], outData[3]) = (color, color, color, CGFloat((1 - a) * darkAlpha + a * lightAlpha))
 }
 
@@ -1283,6 +1286,7 @@ private final class MacControlCells {
         let view = drawingView(rect, state)
         withCurrentGraphicsContext(context) {
             cell.draw(withFrame: rect.cgRect, in: view)
+            // Safety: assigns nil, so the cell keeps no unretained pointer to the view, which is freed after this.
             unsafe cell.controlView = nil
         }
     }
@@ -1301,6 +1305,7 @@ private final class MacControlCells {
         context.saveGState()
 
         var focusRingStyle = CGFocusRingStyle()
+        // Safety: focusRingStyle is a live local that the call writes.
         _ = unsafe NSInitializeCGFocusRingStyleForTime(.only, &focusRingStyle, .greatestFiniteMagnitude)
 
         // We want to respect the CGContext clipping and also not overpaint any
@@ -1858,6 +1863,7 @@ private final class MacControlCells {
         // Interpolates from { 0, 0, 0, 0.678 } to { 0, 0, 0, 0.13 }.
         var callbacks = unsafe CGFunctionCallbacks(version: 0, evaluate: sliderTrackGradientInterpolate, releaseInfo: nil)
         guard
+            // Safety: info is nil and the callback uses none; callbacks is a live local, which CGFunction copies.
             let function = unsafe CGFunction(
                 info: nil,
                 domainDimension: 1,
@@ -2283,6 +2289,7 @@ private final class MacControlCells {
                 // Color::black and Color::darkGray, in sRGB.
                 let gray: CGFloat = enabled ? 0 : CGFloat(Float(128) / 255)
                 if let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+                    // Safety: components has four values, as many as sRGB has with alpha.
                     let strokeColor = unsafe CGColor(colorSpace: colorSpace, components: [gray, gray, gray, 1])
                 {
                     context.setStrokeColor(strokeColor)
@@ -2410,10 +2417,13 @@ func drawMacControlPart(
 extension WebCore.MacControlPainter {
     // The factory's cells, made on first use. m_swiftState holds a +1 reference, which destroySwiftState() releases.
     private mutating func controlCells() -> MacControlCells {
+        // Safety: m_swiftState is 0 or the +1 reference made below, which destroySwiftState() releases.
         if let state = unsafe UnsafeRawPointer(bitPattern: m_swiftState) {
+            // Safety: see above.
             return unsafe Unmanaged<MacControlCells>.fromOpaque(state).takeUnretainedValue()
         }
         let cells = enterControlDrawing(()) { _ in MacControlCells() }
+        // Safety: the +1 retain is released by destroySwiftState(), which the painter calls once.
         m_swiftState = UInt(bitPattern: unsafe Unmanaged.passRetained(cells).toOpaque())
         return cells
     }
@@ -2421,7 +2431,9 @@ extension WebCore.MacControlPainter {
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is 0 or the +1 reference controlCells() made.
         if let state = unsafe UnsafeRawPointer(bitPattern: swiftState) {
+            // Safety: see above.
             unsafe Unmanaged<MacControlCells>.fromOpaque(state).release()
         }
     }
@@ -2470,6 +2482,7 @@ extension WebCore.MacControlPainter {
             let count = unsafe WebCore.MacControlPainter.tickRatioCount(state.tickRatios)
             tickRatios.reserveCapacity(count)
             for index in 0..<count {
+                // Safety: index < count, and state.tickRatios is valid until this draw returns, as above.
                 unsafe tickRatios.append(WebCore.MacControlPainter.tickRatio(state.tickRatios, index))
             }
         }

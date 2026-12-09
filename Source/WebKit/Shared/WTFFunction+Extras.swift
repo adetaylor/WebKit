@@ -96,11 +96,14 @@ extension CxxFunctionBase where Self: ~Copyable {
         // retained once here, released once by `destroy` (the C++ `unique_ptr` that owns it), and only read in between.
         unsafe self.init(
             invoke: { context, argument in
+                // Safety: context is the box retained below, which stays alive until destroy runs, after the last call.
                 unsafe Unmanaged<SwiftSendableClosureBox>.fromOpaque(context).takeUnretainedValue().body(argument)
             },
             destroy: { context in
+                // Safety: context is the box retained once below, and the C++ owner calls destroy once.
                 unsafe releaseSwiftSendableClosureBox(context)
             },
+            // Safety: the retain is released once by destroy, as the comment above says.
             context: unsafe Unmanaged.passRetained(box).toOpaque()
         )
     }
@@ -116,7 +119,9 @@ extension CxxVoidFunction where Self: ~Copyable {
     @safe
     init(cxxSendable body: @escaping @Sendable () -> Void) {
         self.init(
+            // Safety: this closure takes the raw pointer only to check that it is nil.
             box: unsafe SwiftSendableClosureBox { argument in
+                // Safety: only compares the pointer with nil.
                 unsafe precondition(argument == nil)
                 body()
             }
@@ -134,10 +139,12 @@ extension CxxResultFunction where Self: ~Copyable {
     @safe
     init(cxxSendable body: @escaping @Sendable () -> Output) {
         self.init(
+            // Safety: the closure takes the raw storage pointer, which it checks and uses as below.
             box: unsafe SwiftSendableClosureBox { argument in
                 // Safe because the C++ caller passes non-nil, aligned, uninitialized storage for an `Output`, and the
                 // closure is called once per call.
                 unsafe precondition(argument != nil)
+                // Safety: see the comment above: the storage is non-nil, aligned and uninitialized for an Output.
                 unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: Output.self).initialize(to: body())
             }
         )
@@ -151,9 +158,11 @@ extension CxxArgumentFunction where Self: ~Copyable {
     @safe
     init(cxxSendable body: @escaping @Sendable (Argument) -> Void) {
         self.init(
+            // Safety: the closure takes the raw argument pointer, which it checks and reads as below.
             box: unsafe SwiftSendableClosureBox { argument in
                 // Safe because the C++ caller passes the address of its live argument, which is only read here.
                 unsafe precondition(argument != nil)
+                // Safety: see the comment above: the pointer is the address of the caller's live argument.
                 body(unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: Argument.self).pointee)
             }
         )
@@ -170,13 +179,17 @@ extension CxxResultArgumentFunction where Self: ~Copyable {
     @safe
     init(cxxSendable body: @escaping @Sendable (Argument) -> Output) {
         self.init(
+            // Safety: the closure takes the raw frame pointer, which it checks and uses as below.
             box: unsafe SwiftSendableClosureBox { argument in
                 // Safe because the C++ caller passes a `WTF::SwiftClosureResultFrame` holding the address of its live
                 // argument, which is only read here, and of non-nil, aligned, uninitialized storage for an `Output`; the
                 // closure is called once per call.
                 unsafe precondition(argument != nil)
+                // Safety: see the comment above: the frame is the caller's, with live argument and result addresses.
                 let frame = unsafe argument.unsafelyUnwrapped.assumingMemoryBound(to: WTF.SwiftClosureResultFrame.self).pointee
+                // Safety: see above.
                 let input = unsafe frame.argument.assumingMemoryBound(to: Argument.self).pointee
+                // Safety: see above.
                 unsafe frame.result.assumingMemoryBound(to: Output.self).initialize(to: body(input))
             }
         )
@@ -191,6 +204,7 @@ extension CxxResultArgumentFunction where Self: ~Copyable {
 @unsafe
 @inline(never)
 private func releaseSwiftSendableClosureBox(_ context: UnsafeMutableRawPointer) {
+    // Safety: context is the box retained once at construction, released here once by the C++ owner.
     unsafe Unmanaged<SwiftSendableClosureBox>.fromOpaque(context).release()
 }
 
@@ -199,14 +213,17 @@ private final class SwiftSendableClosureBox: Sendable {
     @safe
     let body: @Sendable (UnsafeMutableRawPointer?) -> Void
 
+    // Safety: unsafe because the closure takes a raw pointer, so only this file's initializers make boxes.
     @unsafe
     init(_ body: @escaping @Sendable (UnsafeMutableRawPointer?) -> Void) {
+        // Safety: only stores the closure, as the declaration says.
         unsafe self.body = body
     }
 }
 
 // MARK: - Conformances
 
+// Safety: unsafe because a wrong Argument or Output reads other storage; the compiler checks both against operator().
 extension WTF.SpanApplyFunction: @unsafe CxxResultArgumentFunction {
     typealias Argument = WTF.SpanApplyArgument
     typealias Output = Bool
@@ -220,6 +237,7 @@ extension WTF.SpanApplyFunction: @unsafe CxxResultArgumentFunction {
     }
 }
 
+// Safety: the C++ operator() takes no argument and returns void, so no storage is read or written.
 extension WTF.VoidFunction: @unsafe CxxVoidFunction {}
 
 extension WTF.VoidFunction {

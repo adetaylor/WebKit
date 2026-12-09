@@ -1492,6 +1492,7 @@ private func tokenize<Unit: CSSCodeUnit>(_ data: Span<Unit>, _ sink: inout WebCo
 /// FIXME: Receive the input as a `Span` once an exposed function can (rdar://186723514).
 @_expose(Cxx)
 func cssHasUnpairedSurrogate(_ input: WebCore.CSSTokenizerSpan16) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     hasUnpairedSurrogate(unsafe Span<UInt16>(_unsafeCxxSpan: input))
 }
 
@@ -1515,6 +1516,7 @@ func cssHasUnpairedSurrogate(_ input: WebCore.CSSTokenizerSpan16) -> Bool {
 /// FIXME: Receive the input as a `Span` once an exposed function can (rdar://186723514).
 @_expose(Cxx)
 func cssTokenize8(_ input: WebCore.CSSTokenizerSpan8, _ sink: inout WebCore.CSSTokenizerSink) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     tokenize(unsafe Span<UInt8>(_unsafeCxxSpan: input), &sink)
 }
 
@@ -1526,5 +1528,6 @@ func cssTokenize8(_ input: WebCore.CSSTokenizerSpan8, _ sink: inout WebCore.CSST
 /// FIXME: Receive the input as a `Span` once an exposed function can (rdar://186723514).
 @_expose(Cxx)
 func cssTokenize16(_ input: WebCore.CSSTokenizerSpan16, _ sink: inout WebCore.CSSTokenizerSink) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     tokenize(unsafe Span<UInt16>(_unsafeCxxSpan: input), &sink)
 }

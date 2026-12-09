@@ -1,6 +1,10 @@
+// Safety: this single-threaded wasm program is its only user, so nothing accesses it concurrently.
 nonisolated(unsafe) var globalCounter1: Int32 = 0
+// Safety: see above.
 nonisolated(unsafe) var globalCounter2: Int32 = 0
+// Safety: see above.
 nonisolated(unsafe) var globalCounter3: Int32 = 0
+// Safety: see above.
 nonisolated(unsafe) var globalCounter4: Int32 = 0
 
 func helper() {

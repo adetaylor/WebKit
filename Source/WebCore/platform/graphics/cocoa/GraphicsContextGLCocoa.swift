@@ -81,6 +81,7 @@ final class GraphicsContextGLCocoaSurfaces: CocoaGLSurfaceFactory {
 
 extension WebCore.GraphicsContextGLCocoa {
     private var shell: GLShell {
+        // Safety: islandShell() is the reference made in the constructor, which only the destructor releases.
         unsafe GLShell.fromReference(islandShell())
     }
 

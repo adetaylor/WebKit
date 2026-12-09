@@ -287,10 +287,12 @@ private func makeXRRasterizationRateMaps(
     let left = makeDescriptor(horizontalSamplesLeft)
     let right = makeDescriptor(horizontalSamplesRight)
     let rateMap = softLink_cp_proxy_process_rasterization_rate_map_create(device, layerRendererLayoutDedicated, 2)
+    // Safety: the references are unretained, and the two descriptors are kept alive below while they are read.
     let descriptors = unsafe [Unmanaged.passUnretained(left), Unmanaged.passUnretained(right)]
     // Safety: the function reads the two descriptors during the call, which `left` and `right` keep alive.
     withExtendedLifetime((left, right)) {
         descriptors.withUnsafeBufferPointer { buffer in
+            // Safety: buffer holds the two descriptors, which are alive as above, and the call only reads them.
             unsafe softLink_cp_rasterization_rate_map_update_from_descriptor(rateMap, buffer.baseAddress!)
         }
     }
@@ -311,19 +313,24 @@ private typealias RasterizationRateMapUpdateFromDescriptors = @convention(c) (An
 // cp_proxy_process_rasterization_rate_map_get_metal_maps(map) -> NSArray<id<MTLRasterizationRateMap>> *.
 private typealias RasterizationRateMapGetMetalMaps = @convention(c) (AnyObject?) -> NSArray?
 
+// Safety: the handle is only passed to dlsym, and is never closed.
 nonisolated(unsafe) private let compositorServicesHandle: UnsafeMutableRawPointer = {
+    // Safety: the path is a string literal, bridged to a NUL-terminated C string for the call.
     guard let handle = unsafe dlopen("/System/Library/Frameworks/CompositorServices.framework/CompositorServices", RTLD_NOW) else {
         preconditionFailure("CompositorServices failed to load")
     }
+    // Safety: only returns the handle, which the guard checked is non-nil.
     return unsafe handle
 }()
 
 // Unsafe: the name must be one of the NUL-terminated names below.
 @unsafe
 private func compositorServicesSymbol<Name>(_ name: Name) -> UnsafeMutableRawPointer {
+    // Safety: name is one of the NUL-terminated names below, as the comment above requires, and the handle is live.
     guard let symbol = withUnsafePointer(to: name, { unsafe dlsym(compositorServicesHandle, UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self)) }) else {
         preconditionFailure("a symbol of CompositorServices is missing")
     }
+    // Safety: only returns the symbol, which the guard checked is non-nil.
     return unsafe symbol
 }
 
@@ -333,7 +340,9 @@ private func compositorServicesSymbol<Name>(_ name: Name) -> UnsafeMutableRawPoi
 
 // Safety: each symbol is the function of the type it is cast to, as CompositorServices declares it.
 private let softLink_cp_proxy_process_rasterization_rate_map_create = unsafe unsafeBitCast(compositorServicesSymbol(auditedName_cp_proxy_process_rasterization_rate_map_create), to: RasterizationRateMapCreate.self)
+// Safety: see above.
 private let softLink_cp_rasterization_rate_map_update_from_descriptor = unsafe unsafeBitCast(compositorServicesSymbol(auditedName_cp_rasterization_rate_map_update_from_descriptor), to: RasterizationRateMapUpdateFromDescriptors.self)
+// Safety: see above.
 private let softLink_cp_proxy_process_rasterization_rate_map_get_metal_maps = unsafe unsafeBitCast(compositorServicesSymbol(auditedName_cp_proxy_process_rasterization_rate_map_get_metal_maps), to: RasterizationRateMapGetMetalMaps.self)
 
 #else

@@ -62,6 +62,7 @@ func withVImageBuffers<Result>(
     precondition(destinationGeometry.byteCount <= destination.count)
     precondition(sourceGeometry.byteCount <= (source?.count ?? destination.count))
     return destination.withUnsafeMutableBufferPointer { destinationPointer in
+        // Safety: destinationGeometry.byteCount <= destination.count (checked above), so the rows lie inside the span.
         var destinationBuffer = unsafe vImage_Buffer(
             data: destinationPointer.baseAddress,
             height: destinationGeometry.height,
@@ -69,12 +70,14 @@ func withVImageBuffers<Result>(
             rowBytes: destinationGeometry.rowBytes
         )
         guard let source else {
+            // Safety: sourceGeometry.byteCount <= destination.count (checked above), so the rows lie inside the span.
             var sourceBuffer = unsafe vImage_Buffer(
                 data: destinationPointer.baseAddress,
                 height: sourceGeometry.height,
                 width: sourceGeometry.width,
                 rowBytes: sourceGeometry.rowBytes
             )
+            // Safety: the buffers cover spans valid in this closure, geometry checked above; body keeps neither.
             return unsafe body(&sourceBuffer, &destinationBuffer)
         }
         return source.withUnsafeBufferPointer { sourcePointer in
@@ -85,6 +88,7 @@ func withVImageBuffers<Result>(
                 width: sourceGeometry.width,
                 rowBytes: sourceGeometry.rowBytes
             )
+            // Safety: the buffers cover spans valid in this closure, geometry checked above; body keeps neither.
             return unsafe body(&sourceBuffer, &destinationBuffer)
         }
     }
@@ -96,6 +100,7 @@ func withVImageBuffers<Result>(
 func withVImageBytes<Result>(_ bytes: SIMD4<UInt8>, _ body: (UnsafePointer<UInt8>) -> Result) -> Result {
     var bytes = bytes
     return withUnsafeBytes(of: &bytes) { buffer in
+        // Safety: buffer is the four bytes of a SIMD4<UInt8>, so its base address is non-nil and valid for the call.
         unsafe body(buffer.assumingMemoryBound(to: UInt8.self).baseAddress.unsafelyUnwrapped)
     }
 }

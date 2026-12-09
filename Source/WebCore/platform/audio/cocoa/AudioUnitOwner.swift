@@ -80,18 +80,23 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
             componentFlags: 0,
             componentFlagsMask: 0
         )
+        // Safety: description is a live local, which AudioComponentFindNext only reads.
         guard let component = unsafe AudioComponentFindNext(nil, &description) else {
             return .noComponent
         }
         var instance: AudioComponentInstance?
+        // Safety: component came from AudioComponentFindNext, and instance is a live out-parameter.
         let status = unsafe AudioComponentInstanceNew(component, &instance)
+        // Safety: only reads the out-parameter, which is non-nil when the status is noErr.
         guard status == noErr, let instance = unsafe instance else {
             return .failed(status)
         }
+        // Safety: instance is a live unit that nothing else owns, so the owner takes it.
         return .made(unsafe AudioUnitOwner(instance, renderSampleCapacity))
     }
 
     private init(_ instance: AudioUnit, _ renderSampleCapacity: Int) {
+        // Safety: instance is a live unit that nothing else owns, so the owner takes it.
         unsafe unit = instance
         renderState = makeRenderState(sampleCapacity: renderSampleCapacity)
     }
@@ -100,9 +105,11 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     // The stored voice processing unit, if there's one (storeForReuse(), prewarmVoiceProcessingUnit()).
     static func takeStoredVoiceProcessingUnit(renderSampleCapacity: Int) -> AudioUnitOwner? {
         precondition(WTF.isMainThread())
+        // Safety: the atomic holds nil or a unit that this type made and nothing else owns or disposes of.
         guard let stored = unsafe storedVoiceProcessingUnit.exchange(nil, ordering: .acquiring) else {
             return nil
         }
+        // Safety: stored was stored from a live unit by storeForReuse() or prewarmVoiceProcessingUnit().
         return unsafe AudioUnitOwner(AudioUnit(OpaquePointer(stored)), renderSampleCapacity)
     }
 
@@ -110,12 +117,17 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     // Its callbacks go, with the state they render with.
     consuming func storeForReuse() {
         precondition(WTF.isMainThread())
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         _ = unsafe setRenderCallback(nil, nil, property: kAudioOutputUnitProperty_SetInputCallback, scope: kAudioUnitScope_Global, element: 1)
+        // Safety: see above.
         _ = unsafe setRenderCallback(nil, nil, property: kAudioUnitProperty_SetRenderCallback, scope: kAudioUnitScope_Input, element: 0)
         freeRenderState(renderState)
+        // Safety: only converts the unit, which stays live until the atomic hands it on.
         let raw = unsafe UnsafeMutableRawPointer(unit)
         discard self
+        // Safety: the atomic holds nil or a unit that this type made and nothing else owns or disposes of.
         if let previous = unsafe storedVoiceProcessingUnit.exchange(raw, ordering: .acquiringAndReleasing) {
+            // Safety: previous is a unit stored earlier, which this exchange removed, so nothing else uses it.
             _ = unsafe AudioComponentInstanceDispose(AudioUnit(OpaquePointer(previous)))
         }
     }
@@ -129,15 +141,19 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
             componentFlags: 0,
             componentFlagsMask: 0
         )
+        // Safety: description is a live local, which AudioComponentFindNext only reads.
         guard let component = unsafe AudioComponentFindNext(nil, &description) else {
             return false
         }
         var instance: AudioComponentInstance?
+        // Safety: component came from AudioComponentFindNext, and instance is a live out-parameter.
         guard unsafe AudioComponentInstanceNew(component, &instance) == noErr, let instance = unsafe instance else {
             return false
         }
         let raw = UnsafeMutableRawPointer(instance)
+        // Safety: the atomic holds nil or a unit that this type made and nothing else owns or disposes of.
         if !(unsafe storedVoiceProcessingUnit.compareExchange(expected: nil, desired: raw, ordering: .acquiringAndReleasing).exchanged) {
+            // Safety: the unit was just made here and was not stored, so nothing else uses it.
             _ = unsafe AudioComponentInstanceDispose(instance)
         }
         return true
@@ -146,7 +162,9 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     // The main thread's, after a while without a capture.
     static func deallocateStoredVoiceProcessingUnit() {
         precondition(WTF.isMainThread())
+        // Safety: the atomic holds nil or a unit that this type made and nothing else owns or disposes of.
         if let stored = unsafe storedVoiceProcessingUnit.exchange(nil, ordering: .acquiring) {
+            // Safety: stored was removed by this exchange, so nothing else uses it.
             _ = unsafe AudioComponentInstanceDispose(AudioUnit(OpaquePointer(stored)))
         }
     }
@@ -161,13 +179,16 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
             componentFlags: 0,
             componentFlagsMask: 0
         )
+        // Safety: description is a live local, which AudioComponentFindNext only reads.
         guard let component = unsafe AudioComponentFindNext(nil, &description) else {
             return nil
         }
         var instance: AudioComponentInstance?
+        // Safety: component came from AudioComponentFindNext, and instance is a live out-parameter.
         guard unsafe AudioComponentInstanceNew(component, &instance) == noErr, let instance = unsafe instance else {
             return nil
         }
+        // Safety: instance is a live unit that nothing else owns, so the owner takes it.
         unsafe unit = instance
         renderState = makeRenderState(sampleCapacity: renderSampleCapacity)
     }
@@ -177,15 +198,18 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     }
 
     func initialize() -> OSStatus {
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         unsafe AudioUnitInitialize(unit)
     }
 
     func uninitialize() -> OSStatus {
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         unsafe AudioUnitUninitialize(unit)
     }
 
     func setUInt32(_ value: UInt32, for property: AudioUnitPropertyID, scope: AudioUnitScope, element: AudioUnitElement = 0) -> OSStatus {
         var value = value
+        // Safety: value is a live local, and the size passed is its size.
         return unsafe AudioUnitSetProperty(unit, property, scope, element, &value, UInt32(MemoryLayout<UInt32>.size))
     }
 
@@ -195,6 +219,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     {
         precondition(size <= 8)
         var value = value
+        // Safety: value is a live local, and size <= 8 (checked above) is within it.
         return unsafe AudioUnitSetProperty(unit, property, scope, element, &value, size)
     }
 
@@ -203,30 +228,35 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         -> OSStatus
     {
         var value = value
+        // Safety: value is a live local, and the size passed is its size.
         return unsafe AudioUnitSetProperty(unit, property, scope, element, &value, UInt32(MemoryLayout<Value>.size))
     }
 
     func uint32(for property: AudioUnitPropertyID, scope: AudioUnitScope, element: AudioUnitElement) -> (OSStatus, UInt32) {
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
+        // Safety: value and size are live locals, and size is the size of value.
         let status = unsafe AudioUnitGetProperty(unit, property, scope, element, &value, &size)
         return (status, value)
     }
 
     func streamFormat(_ format: inout AudioStreamBasicDescription, scope: AudioUnitScope, element: AudioUnitElement = 0) -> OSStatus {
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        // Safety: format is the live inout, and size is the size of the structure.
         return unsafe AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, scope, element, &format, &size)
     }
 
     func streamFormat(scope: AudioUnitScope) -> AudioStreamBasicDescription {
         var format = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        // Safety: value and size are live locals, and size is the size of value.
         _ = unsafe AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, scope, 0, &format, &size)
         return format
     }
 
     func setStreamFormat(_ format: AudioStreamBasicDescription, scope: AudioUnitScope, element: AudioUnitElement = 0) -> OSStatus {
         var format = format
+        // Safety: format is a live local, and the size passed is its size.
         return unsafe AudioUnitSetProperty(
             unit,
             kAudioUnitProperty_StreamFormat,
@@ -243,6 +273,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         scope: AudioUnitScope,
         element: AudioUnitElement = 0
     ) -> OSStatus {
+        // Safety: renderState.refCon stays live until dispose() frees it, after the unit stops calling.
         unsafe setRenderCallback(callback.function, renderState.refCon, property: property, scope: scope, element: element)
     }
 
@@ -253,7 +284,9 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         scope: AudioUnitScope,
         element: AudioUnitElement = 0
     ) -> OSStatus {
+        // Safety: only builds the structure; the refCon is the caller's, kept live as the unit requires.
         var callbackStruct = unsafe AURenderCallbackStruct(inputProc: callback, inputProcRefCon: refCon)
+        // Safety: callbackStruct is a live local, and the size passed is its size; the unit copies it.
         return unsafe AudioUnitSetProperty(
             unit,
             property,
@@ -269,6 +302,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     // WebCore when speech starts.
     func setMutedSpeechActivityListener(_ enable: Bool) -> OSStatus {
         if !enable {
+            // Safety: a nil value with size 0 removes the listener, which reads nothing.
             return unsafe AudioUnitSetProperty(unit, kAUVoiceIOProperty_MutedSpeechActivityEventListener, kAudioUnitScope_Global, 0, nil, 0)
         }
         let listener: AUVoiceIOMutedSpeechActivityEventListener = { event in
@@ -280,7 +314,9 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         // The property's value is the block pointer, which the unit copies.
         let audioUnit = unsafe unit
         return withExtendedLifetime(listener) {
+            // Safety: only reinterprets the block as its pointer, and the block stays live in withExtendedLifetime.
             var block = unsafe unsafeBitCast(listener, to: UnsafeRawPointer.self)
+            // Safety: block is a live local of the pointer's size, which the unit copies.
             return unsafe AudioUnitSetProperty(
                 audioUnit,
                 kAUVoiceIOProperty_MutedSpeechActivityEventListener,
@@ -297,12 +333,15 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     // on the main thread, so that the IO thread never resolves the soft link.
     func attachCaptureRender() {
         precondition(WTF.isMainThread())
+        // Safety: softLinkPointer_AudioUnitRender is AudioUnitRender, which has the CaptureRenderFunction signature.
         let render = unsafe unsafeBitCast(softLinkPointer_AudioUnitRender, to: CaptureRenderFunction.self)
+        // Safety: unit is live until dispose(), after which the render state is freed too.
         unsafe renderState.setCaptureRender(render, target: UnsafeMutableRawPointer(unit))
     }
 
     // A global property whose value is an object, passed as AudioUnitSetProperty()'s data, as the C++ did.
     func setObject(_ object: UnsafeMutableRawPointer?, for property: AudioUnitPropertyID) -> OSStatus {
+        // Safety: object is the caller's, which it keeps live while the unit uses it, as AudioUnitSetProperty needs.
         unsafe AudioUnitSetProperty(unit, property, kAudioUnitScope_Global, 0, object, UInt32(MemoryLayout<UnsafeRawPointer>.size))
     }
 
@@ -310,6 +349,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     func latency() -> UInt64 {
         var latency: Float64 = 0
         var size = UInt32(MemoryLayout<Float64>.size)
+        // Safety: value and size are live locals, and size is the size of value.
         guard unsafe AudioUnitGetProperty(unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &latency, &size) == noErr
         else {
             return 0
@@ -319,6 +359,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
 
     // AudioOutputUnitStop() on a unit that isn't running, which the C++ also called.
     func stopWhileStopped() -> OSStatus {
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         unsafe AudioOutputUnitStop(unit)
     }
 
@@ -336,12 +377,15 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         timeStamp.mSampleTime = sampleTime
         timeStamp.mFlags = .sampleTimeValid
         if throughAudioUnit {
+            // Safety: unit is live, and ioData, actionFlags and timeStamp are live and typed as the call requires.
             return unsafe AudioUnitRender(unit, actionFlags, &timeStamp, 0, frameCount, ioData)
         }
+        // Safety: the callback takes this unit's render state as refCon, and the pointers are live.
         return unsafe renderCallback.function(renderState.refCon, actionFlags, &timeStamp, 0, frameCount, ioData)
     }
 
     consuming func start() -> AudioUnitStartResult {
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         let status = unsafe AudioOutputUnitStart(unit)
         if status != noErr {
             return .stopped(self, status)
@@ -350,17 +394,21 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     }
 
     consuming func dispose() {
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         _ = unsafe AudioUnitUninitialize(unit)
+        // Safety: see above.
         _ = unsafe AudioComponentInstanceDispose(unit)
         freeRenderState(renderState)
         discard self
     }
 
     fileprivate func stopUnit() -> OSStatus {
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         unsafe AudioOutputUnitStop(unit)
     }
 
     fileprivate func startUnit() -> OSStatus {
+        // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         unsafe AudioOutputUnitStart(unit)
     }
 
@@ -380,6 +428,7 @@ func setDeviceVoiceActivityDetection(_ deviceID: AudioObjectID, _ enable: Bool) 
         mElement: kAudioObjectPropertyElementMain
     )
     var shouldEnable: UInt32 = enable ? 1 : 0
+    // Safety: enableAddress and shouldEnable are live locals, and the size passed is the size of shouldEnable.
     let status = unsafe AudioObjectSetPropertyData(deviceID, &enableAddress, 0, nil, UInt32(MemoryLayout<UInt32>.size), &shouldEnable)
     if status != noErr {
         return (status, 1)
@@ -387,7 +436,9 @@ func setDeviceVoiceActivityDetection(_ deviceID: AudioObjectID, _ enable: Bool) 
     var stateAddress = voiceActivityStateAddress
     let listenerStatus =
         enable
+        // Safety: stateAddress is a live local, and the listener is a function that uses no context.
         ? unsafe AudioObjectAddPropertyListener(deviceID, &stateAddress, voiceActivityListener, nil)
+        // Safety: see above.
         : unsafe AudioObjectRemovePropertyListener(deviceID, &stateAddress, voiceActivityListener, nil)
     return (listenerStatus, listenerStatus == noErr ? 0 : 2)
 }
@@ -410,6 +461,7 @@ private func voiceActivityListener(
     var address = voiceActivityStateAddress
     var voiceDetected: UInt32 = 0
     var size = UInt32(MemoryLayout<UInt32>.size)
+    // Safety: value and size are live locals, and size is the size of value.
     if unsafe AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &voiceDetected) == kAudioHardwareNoError && voiceDetected == 1 {
         audioCaptureVoiceActivityDetected()
     }
@@ -453,6 +505,7 @@ struct RunningAudioUnit: ~Copyable {
     }
 
     func setObject(_ object: UnsafeMutableRawPointer?, for property: AudioUnitPropertyID) -> OSStatus {
+        // Safety: object is the caller's, which it keeps live while the unit uses it.
         unsafe owner.setObject(object, for: property)
     }
 

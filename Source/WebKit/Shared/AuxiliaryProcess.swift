@@ -253,6 +253,7 @@ extension WebKit.AuxiliaryProcess {
 // Out-parameters point to locals alive for the call and are read back at once.
 private func currentFileDescriptorLimits() -> (code: Int32, limits: rlimit) {
     var limits = rlimit()
+    // Safety: limits is a live local, which getrlimit writes.
     let code = unsafe getrlimit(RLIMIT_NOFILE, &limits)
     return (code, limits)
 }
@@ -262,6 +263,7 @@ private func maxFilesPerProcess() -> (code: Int32, value: Int32) {
     var mib: [Int32] = [CTL_KERN, KERN_MAXFILESPERPROC]
     var maxFilesPerProc: Int32 = 0
     var length = MemoryLayout<Int32>.size
+    // Safety: mib has the 2 elements passed, and length is the size of maxFilesPerProc, which is a live local.
     let code = unsafe sysctl(&mib, 2, &maxFilesPerProc, &length, nil, 0)
     return (code, maxFilesPerProc)
 }
@@ -269,14 +271,17 @@ private func maxFilesPerProcess() -> (code: Int32, value: Int32) {
 // The pointer is to a local copy alive for the call.
 private func setFileDescriptorLimits(_ limits: rlimit) -> Int32 {
     var newLimits = limits
+    // Safety: newLimits is a live local copy, which setrlimit only reads.
     return unsafe setrlimit(RLIMIT_NOFILE, &newLimits)
 }
 
 // dyld owns the image path while the image is loaded. String(validatingCString:) copies it; like NSString, nil if not UTF-8.
 private func systemWebKitImagePath() -> String? {
+    // Safety: class_getImageName takes a class and returns a path that dyld owns while the image is loaded.
     guard let imagePath = unsafe class_getImageName(WKWebView.self) else {
         return nil
     }
+    // Safety: the path is NUL-terminated, as dyld stores it, and String copies it at once.
     return unsafe String(validatingCString: imagePath)
 }
 

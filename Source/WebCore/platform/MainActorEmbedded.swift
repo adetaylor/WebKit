@@ -38,6 +38,7 @@ public final actor MainActor: GlobalActor {
     // Task.immediate starts there synchronously, as in the standard build. WebKit's installSwiftEmbeddedMainRunLoopHooks()
     // makes it a serial executor of its own that runs its jobs on the main run loop, apart from the global executor.
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
+        // Safety: SwiftEmbeddedSerialExecutorRef has the layout of UnownedSerialExecutor, as its header comment says.
         unsafe unsafeBitCast(WebCore.swiftEmbeddedMainExecutor(), to: UnownedSerialExecutor.self)
     }
 
@@ -46,6 +47,7 @@ public final actor MainActor: GlobalActor {
         precondition(WTF.isMainThread(), "MainActor.assumeIsolated called off the main thread")
         typealias Nonisolated = () throws -> T
         return try withoutActuallyEscaping(operation) { (operation: @escaping @MainActor () throws -> T) in
+            // Safety: only the isolation of the same closure type changes, and the main-thread check above holds.
             try unsafe unsafeBitCast(operation, to: Nonisolated.self)()
         }
     }

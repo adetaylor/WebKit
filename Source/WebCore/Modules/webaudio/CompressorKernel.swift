@@ -566,9 +566,13 @@ public func compressorProcess(
     _ releaseZone3: Float,
     _ releaseZone4: Float
 ) -> Float {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let sourceLeftSpan = unsafe Span<Float>(_unsafeCxxSpan: sourceLeft)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let sourceRightSpan = unsafe Span<Float>(_unsafeCxxSpan: sourceRight)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationLeftSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destinationLeft)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationRightSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destinationRight)
     kernel.process(
         sourceLeftSpan,

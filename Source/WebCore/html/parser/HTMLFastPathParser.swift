@@ -61,6 +61,7 @@ func parseHTMLFragmentForFastPath(
     _ destinationParent: WebCore.ContainerNode,
     _ contextElement: WebCore.Element
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let input = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(source))
     return parseFragment(input, document, destinationParent, contextElement)
 }
@@ -78,6 +79,7 @@ func parseHTMLFragmentForFastPath16(
     _ destinationParent: WebCore.ContainerNode,
     _ contextElement: WebCore.Element
 ) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     let input = unsafe Span<UInt16>(_unsafeCxxSpan: source)
     return parseFragment(input, document, destinationParent, contextElement)
 }

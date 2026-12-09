@@ -45,6 +45,7 @@ private func createReadySampleBuffer(
     sizes: [Int]
 ) -> (CMSampleBuffer?, OSStatus) {
     var buffer: CMSampleBuffer?
+    // Safety: each array is passed with its own count, and buffer is a live local that the call writes.
     let status = unsafe CMSampleBufferCreateReady(
         allocator: kCFAllocatorDefault,
         dataBuffer: data,
@@ -77,6 +78,7 @@ private func createReadySampleBufferWithImageBuffer(
 ) -> (CMSampleBuffer?, OSStatus) {
     var timing = timing
     var buffer: CMSampleBuffer?
+    // Safety: timing and buffer are live locals; the call reads one timing and writes one reference.
     let status = unsafe CMSampleBufferCreateReadyWithImageBuffer(
         allocator: kCFAllocatorDefault,
         imageBuffer: imageBuffer,
@@ -98,6 +100,7 @@ func makeReadySampleBufferWithImageBuffer(
 // The callee writes one reference to the out-parameter, a local of this function, and nothing else.
 private func createVideoFormatDescriptionForImageBuffer(_ imageBuffer: CVBuffer) -> (CMVideoFormatDescription?, OSStatus) {
     var format: CMVideoFormatDescription?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe CMVideoFormatDescriptionCreateForImageBuffer(
         allocator: kCFAllocatorDefault,
         imageBuffer: imageBuffer,
@@ -118,6 +121,7 @@ private func createVideoFormatDescription(
     extensions: CFDictionary?
 ) -> (CMVideoFormatDescription?, OSStatus) {
     var format: CMVideoFormatDescription?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe CMVideoFormatDescriptionCreate(
         allocator: kCFAllocatorDefault,
         codecType: codecType,
@@ -138,12 +142,14 @@ private func createAudioFormatDescription(
     var description = description
     var format: CMAudioFormatDescription?
     let cookieSize = cookie.map { CFDataGetLength($0) } ?? 0
+    // Safety: description is a live local, and the cookie bytes are held by the CFData for the call.
     let status = unsafe CMAudioFormatDescriptionCreate(
         allocator: kCFAllocatorDefault,
         asbd: &description,
         layoutSize: 0,
         layout: nil,
         magicCookieSize: cookieSize,
+        // Safety: the pointer is the CFData's own bytes, held for the call, with cookieSize bytes.
         magicCookie: cookieSize == 0 ? nil : cookie.flatMap { unsafe CFDataGetBytePtr($0) },
         extensions: extensions,
         formatDescriptionOut: &format
@@ -154,6 +160,7 @@ private func createAudioFormatDescription(
 // The callee reads the attributes, which the call holds, and writes one reference to the out-parameter, a local of this function.
 private func createPixelBuffer(width: Int, height: Int, pixelFormat: OSType, attributes: CFDictionary?) -> (CVPixelBuffer?, CVReturn) {
     var buffer: CVPixelBuffer?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe CVPixelBufferCreate(kCFAllocatorDefault, width, height, pixelFormat, attributes, &buffer)
     return (buffer, status)
 }
@@ -162,6 +169,7 @@ private func createPixelBuffer(width: Int, height: Int, pixelFormat: OSType, att
 private func copySampleTimingInfo(of buffer: CMSampleBuffer, at index: Int) -> CMSampleTimingInfo? {
     guard index >= 0, index < CMSampleBufferGetNumSamples(buffer) else { return nil }
     var timing = CMSampleTimingInfo()
+    // Safety: timing is a live local that the call writes one value to, for an index checked above.
     guard unsafe CMSampleBufferGetSampleTimingInfo(buffer, at: index, timingInfoOut: &timing) == noErr else { return nil }
     return timing
 }
@@ -173,6 +181,7 @@ func sampleTimingInfo(of buffer: CMSampleBuffer, at index: Int) -> CMSampleTimin
 // The callee reads the group, held for the call, and writes one reference to the out-parameter, a local of this function.
 private func createTaggedBufferGroupFormatDescription(group: __CMTaggedBufferGroup) -> (CMTaggedBufferGroupFormatDescription?, OSStatus) {
     var format: CMTaggedBufferGroupFormatDescription?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe CMTaggedBufferGroupFormatDescriptionCreateForTaggedBufferGroup(kCFAllocatorDefault, group, &format)
     return (format, status)
 }
@@ -187,6 +196,7 @@ private func createTaggedBufferGroupFormatDescription(
     extensions: CFDictionary?
 ) -> (CMTaggedBufferGroupFormatDescription?, OSStatus) {
     var format: CMTaggedBufferGroupFormatDescription?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe CMTaggedBufferGroupFormatDescriptionCreateForTaggedBufferGroupWithExtensions(
         kCFAllocatorDefault,
         group,
@@ -211,6 +221,7 @@ private func createTaggedBufferGroupSampleBuffer(
     format: CMTaggedBufferGroupFormatDescription
 ) -> (CMSampleBuffer?, OSStatus) {
     var buffer: CMSampleBuffer?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe CMSampleBufferCreateForTaggedBufferGroup(
         kCFAllocatorDefault,
         group,
@@ -238,6 +249,7 @@ private func createDecompressionSession(
     imageBufferAttributes: CFDictionary?
 ) -> (VTDecompressionSession?, OSStatus) {
     var session: VTDecompressionSession?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe VTDecompressionSessionCreate(
         kCFAllocatorDefault,
         format,
@@ -260,6 +272,7 @@ func makeDecompressionSession(
 // The key is fixed and its value is one CFBoolean, so the callee writes one retained object to the out-parameter, a fresh nil local of this function, never an array.
 private func copyIsUsingHardwareAcceleratedDecoder(_ session: VTDecompressionSession) -> Bool {
     var value: CFTypeRef?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe VTSessionCopyProperty(
         session,
         VideoToolboxSoftLink.kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder,
@@ -277,6 +290,7 @@ func isUsingHardwareAcceleratedDecoder(_ session: VTDecompressionSession) -> Boo
 // The callee writes one retained CFArray to the out-parameter, a local of this function.
 private func copyTagCollectionArray(of format: CMVideoFormatDescription) -> (CFArray?, OSStatus) {
     var array: CFArray?
+    // Safety: the out-parameter is a live local that the call writes one reference to.
     let status = unsafe CMVideoFormatDescriptionCopyTagCollectionArray(format, &array)
     return (array, status)
 }
@@ -289,6 +303,7 @@ func tagCollectionArray(of format: CMVideoFormatDescription) -> (CFArray?, OSSta
 private func copyFirstTag(of collection: __CMTagCollection, category: __CMTagCategory) -> (OSStatus, __CMTag?) {
     var tags = [__CMTag()]
     var copied: CMItemCount = 0
+    // Safety: tags has tags.count elements, which bounds what the call writes; copied is a live local.
     let status = unsafe CMTagCollectionGetTagsWithCategory(collection, category, &tags, tags.count, &copied)
     return (status, copied == 1 ? tags[0] : nil)
 }
@@ -300,6 +315,7 @@ func firstTag(of collection: __CMTagCollection, category: __CMTagCategory) -> (O
 // The callee reads tags.count tags from the array held for the call and writes one reference to the out-parameter, a local of this function.
 private func createTagCollection(tags: [__CMTag]) -> (__CMTagCollection?, OSStatus) {
     var collection: __CMTagCollection?
+    // Safety: tags is read for tags.count elements, and collection is a live local that the call writes.
     let status = unsafe CMTagCollectionCreate(kCFAllocatorDefault, tags, tags.count, &collection)
     return (collection, status)
 }
@@ -315,6 +331,7 @@ private let taggedBufferGroupParamErr: OSStatus = -15780
 private func createTaggedBufferGroup(tagCollections: [__CMTagCollection], buffers: [CVPixelBuffer]) -> (__CMTaggedBufferGroup?, OSStatus) {
     guard tagCollections.count == buffers.count else { return (nil, taggedBufferGroupParamErr) }
     var group: __CMTaggedBufferGroup?
+    // Safety: the arrays have equal length (checked above), and group is a live local that the call writes.
     let status = unsafe CMTaggedBufferGroupCreate(
         kCFAllocatorDefault,
         tagCollections as NSArray as CFArray,

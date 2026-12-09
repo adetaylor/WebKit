@@ -40,6 +40,7 @@ extension WTF.String: LosslessStringConvertible {
         #if compiler(>=6.4)
         createNSString().get()
         #else
+        // Safety: the temporary RetainPtr keeps the NSString alive while it is converted to a String.
         unsafe createNSString().get()
         #endif
     }
@@ -57,6 +58,7 @@ extension WTF.String: ExpressibleByNilLiteral {
     // Protocol requirement; no documentation needed.
     // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
     public init(nilLiteral: ()) {
+        // Safety: nullString() returns a reference to a static string, which .pointee copies.
         self = unsafe WTF.nullString().pointee
     }
 }

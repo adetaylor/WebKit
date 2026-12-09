@@ -398,7 +398,9 @@ public func makeIIRKernel(
     _ isFilterStable: Bool,
     _ knownTailTime: Double
 ) -> IIRKernel {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let feedforwardSpan = unsafe Span<Double>(_unsafeCxxSpan: feedforward)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let feedbackSpan = unsafe Span<Double>(_unsafeCxxSpan: feedback)
     return IIRKernel(
         feedforward: feedforwardSpan,
@@ -417,7 +419,9 @@ public func makeIIRKernel(
 @_expose(Cxx)
 #endif
 public func iirProcess(_ kernel: inout IIRKernel, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
     if audioInputIsOutput(sourceSpan, count) {
         precondition(destinationSpan.count >= count)
@@ -465,8 +469,11 @@ public func iirFrequencyResponse(
     _ phaseResponse: AudioDSPSpanFloat,
     _ nyquist: Double
 ) {
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     let frequencySpan = unsafe Span<Float>(_unsafeCxxSpan: frequencyHz)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var magSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: magResponse)
+    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
     var phaseSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: phaseResponse)
     kernel.frequencyResponse(frequencySpan, &magSpan, &phaseSpan, nyquist)
 }
@@ -491,11 +498,13 @@ public func makeIIRKernelBox(
     _ isFilterStable: Bool,
     _ knownTailTime: Double
 ) -> IIRKernelBox {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe IIRKernelBox(makeIIRKernel(feedforward, feedback, sampleRate, isFilterStable, knownTailTime))
 }
 
 @_expose(Cxx)
 public func iirProcess(_ kernel: IIRKernelBox, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe iirProcess(&kernel.kernel, source, destination, count)
 }
 
@@ -517,6 +526,7 @@ public func iirFrequencyResponse(
     _ phaseResponse: AudioDSPSpanFloat,
     _ nyquist: Double
 ) {
+    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
     unsafe iirFrequencyResponse(kernel.kernel, frequencyHz, magResponse, phaseResponse, nyquist)
 }
 #endif

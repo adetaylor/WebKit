@@ -1619,6 +1619,7 @@ private func scanTransformList<Unit: CSSFastPathCodeUnit>(
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathNumericColor8(_ characters: WebCore.CSSFastPathSpan8, _ quirksMode: Bool) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanNumericColor(unsafe Span<UInt8>(_unsafeCxxSpan: characters), quirksMode: quirksMode)
 }
 
@@ -1628,6 +1629,7 @@ func cssFastPathNumericColor8(_ characters: WebCore.CSSFastPathSpan8, _ quirksMo
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathNumericColor16(_ characters: WebCore.CSSFastPathSpan16, _ quirksMode: Bool) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanNumericColor(unsafe Span<UInt16>(_unsafeCxxSpan: characters), quirksMode: quirksMode)
 }
 
@@ -1637,6 +1639,7 @@ func cssFastPathNumericColor16(_ characters: WebCore.CSSFastPathSpan16, _ quirks
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathSimpleColor8(_ characters: WebCore.CSSFastPathSpan8, _ quirksMode: Bool) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanSimpleColor(unsafe Span<UInt8>(_unsafeCxxSpan: characters), quirksMode: quirksMode)
 }
 
@@ -1646,6 +1649,7 @@ func cssFastPathSimpleColor8(_ characters: WebCore.CSSFastPathSpan8, _ quirksMod
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathSimpleColor16(_ characters: WebCore.CSSFastPathSpan16, _ quirksMode: Bool) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanSimpleColor(unsafe Span<UInt16>(_unsafeCxxSpan: characters), quirksMode: quirksMode)
 }
 
@@ -1655,6 +1659,7 @@ func cssFastPathSimpleColor16(_ characters: WebCore.CSSFastPathSpan16, _ quirksM
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathHexColor8(_ characters: WebCore.CSSFastPathSpan8) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanHexColor(unsafe Span<UInt8>(_unsafeCxxSpan: characters))
 }
 
@@ -1664,6 +1669,7 @@ func cssFastPathHexColor8(_ characters: WebCore.CSSFastPathSpan8) -> Int64 {
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathHexColor16(_ characters: WebCore.CSSFastPathSpan16) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanHexColor(unsafe Span<UInt16>(_unsafeCxxSpan: characters))
 }
 
@@ -1673,6 +1679,7 @@ func cssFastPathHexColor16(_ characters: WebCore.CSSFastPathSpan16) -> Int64 {
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathNamedColor8(_ characters: WebCore.CSSFastPathSpan8) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanNamedColor(unsafe Span<UInt8>(_unsafeCxxSpan: characters))
 }
 
@@ -1682,6 +1689,7 @@ func cssFastPathNamedColor8(_ characters: WebCore.CSSFastPathSpan8) -> Int64 {
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathNamedColor16(_ characters: WebCore.CSSFastPathSpan16) -> Int64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanNamedColor(unsafe Span<UInt16>(_unsafeCxxSpan: characters))
 }
 
@@ -1697,6 +1705,7 @@ func cssFastPathLength8(
     _ minimum: Double,
     _ maximum: Double
 ) -> WebCore.CSSFastPathNumber {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanLength(unsafe Span<UInt8>(_unsafeCxxSpan: characters), svgAttributeMode: svgAttributeMode, minimum: minimum, maximum: maximum)
 }
 
@@ -1711,6 +1720,7 @@ func cssFastPathLength16(
     _ minimum: Double,
     _ maximum: Double
 ) -> WebCore.CSSFastPathNumber {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanLength(unsafe Span<UInt16>(_unsafeCxxSpan: characters), svgAttributeMode: svgAttributeMode, minimum: minimum, maximum: maximum)
 }
 
@@ -1720,6 +1730,7 @@ func cssFastPathLength16(
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathOpacity8(_ characters: WebCore.CSSFastPathSpan8) -> WebCore.CSSFastPathNumber {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanOpacity(unsafe Span<UInt8>(_unsafeCxxSpan: characters))
 }
 
@@ -1729,6 +1740,7 @@ func cssFastPathOpacity8(_ characters: WebCore.CSSFastPathSpan8) -> WebCore.CSSF
 /// (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathOpacity16(_ characters: WebCore.CSSFastPathSpan16) -> WebCore.CSSFastPathNumber {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanOpacity(unsafe Span<UInt16>(_unsafeCxxSpan: characters))
 }
 
@@ -1745,6 +1757,7 @@ func cssFastPathOpacity16(_ characters: WebCore.CSSFastPathSpan16) -> WebCore.CS
 /// FIXME: Receive `characters` as a `Span` once an exposed function can (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathTransform8(_ characters: WebCore.CSSFastPathSpan8, _ sink: inout WebCore.CSSFastPathTransformSink) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanTransformList(unsafe Span<UInt8>(_unsafeCxxSpan: characters), &sink)
 }
 
@@ -1755,5 +1768,6 @@ func cssFastPathTransform8(_ characters: WebCore.CSSFastPathSpan8, _ sink: inout
 /// FIXME: Receive `characters` as a `Span` once an exposed function can (rdar://186723514).
 @_expose(Cxx)
 func cssFastPathTransform16(_ characters: WebCore.CSSFastPathSpan16, _ sink: inout WebCore.CSSFastPathTransformSink) -> Bool {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the comments above state.
     scanTransformList(unsafe Span<UInt16>(_unsafeCxxSpan: characters), &sink)
 }

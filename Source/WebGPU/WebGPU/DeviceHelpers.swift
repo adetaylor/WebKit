@@ -687,12 +687,14 @@ extension MTLBlitCommandEncoder {
 
 extension MTLComputeCommandEncoder {
     func useResources(_ resources: [any MTLResource], usage: MTLResourceUsage) {
+        // Safety: the array passes a pointer to its elements for the call, and count is its length.
         unsafe __use(resources, count: resources.count, usage: usage)
     }
 }
 
 extension MTLRenderCommandEncoder {
     func useResources(_ resources: [any MTLResource], usage: MTLResourceUsage, stages: MTLRenderStages) {
+        // Safety: see above.
         unsafe __use(resources, count: resources.count, usage: usage, stages: stages)
     }
 

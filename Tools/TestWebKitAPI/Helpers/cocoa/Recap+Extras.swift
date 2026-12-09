@@ -78,17 +78,21 @@ extension RCPEventStreamComposer {
 
             var origin = [start]
 
+            // Safety: the array is a live local holding touchCount points, which the call reads.
             unsafe touchDown(atPoints: &origin, touchCount: 1)
             advanceTime(0.1)
 
             var dragged = [first]
+            // Safety: the array is a live local holding touchCount points, which the call reads.
             unsafe move(toPoints: &dragged, touchCount: 1, duration: duration / .seconds(1) / 3)
             advanceTime(0.1)
 
             var arriving = [second]
+            // Safety: the array is a live local holding touchCount points, which the call reads.
             unsafe touchDown(atPoints: &arriving, touchCount: 1)
         } else {
             var both = [first, second]
+            // Safety: the array is a live local holding touchCount points, which the call reads.
             unsafe touchDown(atPoints: &both, touchCount: 2)
         }
 
@@ -98,6 +102,7 @@ extension RCPEventStreamComposer {
             CGPoint(x: first.x - unit.width * spread, y: first.y - unit.height * spread),
             CGPoint(x: second.x + unit.width * spread, y: second.y + unit.height * spread),
         ]
+        // Safety: the array is a live local holding touchCount points, which the call reads.
         unsafe move(toPoints: &spreadPoints, touchCount: 2, duration: duration / .seconds(1))
 
         guard let translation else {
@@ -109,6 +114,7 @@ extension RCPEventStreamComposer {
         var translated = spreadPoints.map {
             CGPoint(x: $0.x + translation.width, y: $0.y + translation.height)
         }
+        // Safety: the array is a live local holding touchCount points, which the call reads.
         unsafe move(toPoints: &translated, touchCount: 2, duration: duration / .seconds(1))
     }
 
@@ -153,14 +159,17 @@ extension RCPEventStreamComposer {
         movingFirstTo early: CGPoint
     ) {
         var startPoints = [start]
+        // Safety: the array is a live local holding touchCount points, which the call reads.
         unsafe touchDown(atPoints: &startPoints, touchCount: 1)
 
         var earlyPoints = [early]
+        // Safety: the array is a live local holding touchCount points, which the call reads.
         unsafe move(toPoints: &earlyPoints, touchCount: 1, duration: 0.03)
 
         advanceTime(tapAndWait / .seconds(1))
 
         var endPoints = [end]
+        // Safety: the array is a live local holding touchCount points, which the call reads.
         unsafe move(toPoints: &endPoints, touchCount: 1, duration: duration / .seconds(1))
 
         liftUpAtAllActivePoints()
@@ -184,6 +193,7 @@ extension RCPEventStreamComposer {
         } else {
             var pointArray = [startLocation, endLocation]
 
+            // Safety: pointArray is a live local holding numPoints points, which the call reads.
             unsafe multifingerDrag(
                 withPointArray: &pointArray,
                 numPoints: UInt(pointArray.count),

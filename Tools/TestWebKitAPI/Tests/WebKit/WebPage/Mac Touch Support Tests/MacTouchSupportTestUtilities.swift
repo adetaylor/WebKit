@@ -43,6 +43,7 @@ actor Recap {
             guard let composer else {
                 preconditionFailure()
             }
+            // Safety: the Create function returns an owned (+1) reference, which takeRetainedValue takes once.
             let displayUUID = unsafe CGDisplayCreateUUIDFromDisplayID(CGMainDisplayID())?.takeRetainedValue()
             composer.senderProperties = .touchScreenDigitizerSender(
                 forDisplayUUID: displayUUID.map { CFUUIDCreateString(nil, $0) as String }

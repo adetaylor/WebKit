@@ -344,6 +344,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func scrollBySimulatingWheelEventForTesting(_ nodeID: WebCore.ScrollingNodeID, _ delta: WebCore.FloatSize) {
+        // Safety: the pointer is m_scrollingTree's referent, which only pageDestroyed() releases.
         if let scrollingTree = unsafe scrollingTree() {
             scrollingTree.scrollBySimulatingWheelEventForTesting(nodeID, delta)
         }
@@ -352,6 +353,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func isUserScrollInProgress(_ nodeID: WebCore.OptionalScrollingNodeID) -> Bool {
+        // Safety: see above.
         guard let scrollingTree = unsafe scrollingTree() else {
             return false
         }
@@ -362,6 +364,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func isRubberBandInProgress(_ nodeID: WebCore.OptionalScrollingNodeID) -> Bool {
+        // Safety: see above.
         guard let scrollingTree = unsafe scrollingTree() else {
             return false
         }
@@ -372,6 +375,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func isScrollSnapInProgress(_ nodeID: WebCore.OptionalScrollingNodeID) -> Bool {
+        // Safety: see above.
         guard let scrollingTree = unsafe scrollingTree() else {
             return false
         }
@@ -389,6 +393,7 @@ extension WebCore.AsyncScrollingCoordinator {
     @cxx
     @implementation
     public override func haveScrollingTree() -> Bool {
+        // Safety: only compares the pointer with nil.
         unsafe scrollingTree() != nil
     }
 
@@ -411,6 +416,7 @@ extension WebCore.AsyncScrollingCoordinator {
             return false
         }
 
+        // Safety: settings() refers to the Settings that localMainFrame holds, which outlives this call.
         return unsafe localMainFrame.settings().scrollAnimatorEnabled()
     }
 
@@ -428,6 +434,7 @@ extension WebCore.AsyncScrollingCoordinator {
         _ displayID: WebCore.PlatformDisplayID,
         _ nominalFramesPerSecond: WebCore.OptionalFramesPerSecond
     ) {
+        // Safety: the pointer is m_scrollingTree's referent, which only pageDestroyed() releases.
         unsafe scrollingTree()?.windowScreenDidChange(displayID, nominalFramesPerSecond)
     }
 

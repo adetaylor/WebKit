@@ -40,8 +40,10 @@ extension WebKit.RunJavaScriptParameters {
         forceUserGesture: Bool,
         removeTransientActivation: Bool,
     ) {
+        // Safety: only builds a C++ value from the arguments, which are consumed.
         let argumentsBox = unsafe Self.makeCxxArguments(consume arguments)
 
+        // Safety: the C++ initializer takes the values built above, each live for the call, and copies or moves them.
         unsafe self.init(
             source: source,
             taintedness: taintedness,
@@ -61,18 +63,24 @@ extension WebKit.RunJavaScriptParameters {
         _ arguments: consuming UniqueArray<JavaScriptArgument>?
     ) -> Cxx.OptionalRunJavaScriptParametersArguments {
         guard var arguments else {
+            // Safety: constructs an empty C++ optional.
             return unsafe .init()
         }
 
+        // Safety: constructs an empty C++ Vector.
         var vector = unsafe Cxx.RunJavaScriptParametersArguments()
+        // Safety: a plain member call on a local C++ Vector that nothing else uses, with valid arguments.
         unsafe vector.reserveInitialCapacity(arguments.count)
 
         while let argument = arguments.popLast() {
+            // Safety: a plain member call on a local C++ Vector that nothing else uses, with valid arguments.
             unsafe vector.append(consuming: .init(first: WTF.String(argument.key), second: argument.value))
         }
 
+        // Safety: a plain member call on a local C++ Vector that nothing else uses, with valid arguments.
         unsafe vector.reverse()
 
+        // Safety: moves the local vector, which nothing uses afterwards, into the optional.
         return unsafe Cxx.makeOptionalArguments(consuming: vector)
     }
 }

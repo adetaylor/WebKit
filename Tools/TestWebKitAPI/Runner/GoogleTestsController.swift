@@ -32,8 +32,10 @@ final class GoogleTestsController: TestRunner {
     @MainActor
     func run(with configuration: Configuration) async throws -> (status: Bool, didRunAnyTest: Bool) {
         let arguments = Self.parseArguments(configuration: configuration)
+        // Safety: the helper lends argc and argv, valid until the body returns, and the body does not keep them.
         return unsafe withUnsafeMutableCStyleArguments(arguments) { argc, argv in
             var didRunAnyTest = false
+            // Safety: argv holds argc strings and a nil terminator, as the helper builds; didRunAnyTest is live.
             let status = unsafe TestWebKitAPIRunTests(argc, argv, &didRunAnyTest)
             return (status, didRunAnyTest)
         }
@@ -89,28 +91,37 @@ private func withUnsafeMutableCStyleArguments<R>(
     _ arguments: some Sequence<String>,
     _ body: (_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) throws -> R
 ) rethrows -> R {
+    // Safety: strdup copies each argument, and the copies are freed below.
     var pointers = unsafe arguments.map { unsafe strdup($0) }
+    // Safety: only compares the array with empty.
     unsafe precondition(!pointers.isEmpty)
     // GTest's InitGoogleTest reads argv[argc] when removing recognized flags.
+    // Safety: appends the nil terminator that GTest reads past the last argument.
     unsafe pointers.append(nil)
 
     defer {
+        // Safety: the loop only reads the array of the pointers made above.
         for unsafe pointer in unsafe pointers {
+            // Safety: each pointer came from strdup above (or is nil), and is freed once, after the body.
             unsafe free(pointer)
         }
     }
 
+    // Safety: only copies the pointer array, which the body may reorder while the originals are freed.
     var mutablePointers = unsafe pointers
     #if compiler(>=6.4)
     return try mutablePointers.withUnsafeMutableBufferPointer { buffer in
         // Guaranteed to be non-nil because of the precondition at the beginning.
         // swift-format-ignore: NeverForceUnwrap
+        // Safety: the buffer holds the pointers and the terminator, so count - 1 is argc, and it lasts for the body.
         unsafe try body(Int32(buffer.count - 1), buffer.baseAddress!)
     }
     #else
+    // Safety: see above.
     return try unsafe mutablePointers.withUnsafeMutableBufferPointer { buffer in
         // Guaranteed to be non-nil because of the precondition at the beginning.
         // swift-format-ignore: NeverForceUnwrap
+        // Safety: see above.
         unsafe try body(Int32(buffer.count - 1), buffer.baseAddress!)
     }
     #endif

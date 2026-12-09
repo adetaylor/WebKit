@@ -1023,6 +1023,7 @@ func temporalTemporalYearMonthToString8(
     _ isoPlainDate: JSC.ISO8601.PlainDate,
     _ calendarId: UInt32
 ) -> WTF.String {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(calendarName))
     return TemporalISO8601.temporalYearMonthToString(isoPlainDate, characters, calendarId)
 }
@@ -1037,6 +1038,7 @@ func temporalTemporalYearMonthToString16(
     _ isoPlainDate: JSC.ISO8601.PlainDate,
     _ calendarId: UInt32
 ) -> WTF.String {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: calendarName)
     return TemporalISO8601.temporalYearMonthToString(isoPlainDate, characters, calendarId)
 }
@@ -1051,6 +1053,7 @@ func temporalTemporalMonthDayToString8(
     _ isoPlainDate: JSC.ISO8601.PlainDate,
     _ calendarId: UInt32
 ) -> WTF.String {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(calendarName))
     return TemporalISO8601.temporalMonthDayToString(isoPlainDate, characters, calendarId)
 }
@@ -1065,6 +1068,7 @@ func temporalTemporalMonthDayToString16(
     _ isoPlainDate: JSC.ISO8601.PlainDate,
     _ calendarId: UInt32
 ) -> WTF.String {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: calendarName)
     return TemporalISO8601.temporalMonthDayToString(isoPlainDate, characters, calendarId)
 }
@@ -1075,6 +1079,7 @@ func temporalTemporalMonthDayToString16(
 /// nothing this function calls writes them. Every byte is a valid `Latin1Character`.
 @_expose(Cxx)
 func temporalParseMonthCode8(_ monthCode: JSC.TemporalLatin1Span, _ parsed: inout JSC.ParsedMonthCode) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(monthCode))
     return temporalStore(TemporalISO8601.parseMonthCode(characters), &parsed)
 }
@@ -1085,6 +1090,7 @@ func temporalParseMonthCode8(_ monthCode: JSC.TemporalLatin1Span, _ parsed: inou
 /// nothing this function calls writes them. Every value is a valid `char16_t`.
 @_expose(Cxx)
 func temporalParseMonthCode16(_ monthCode: JSC.TemporalUTF16Span, _ parsed: inout JSC.ParsedMonthCode) -> Bool {
+    // Safety: the characters stay allocated and unwritten for the call, as the doc comment above states.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: monthCode)
     return temporalStore(TemporalISO8601.parseMonthCode(characters), &parsed)
 }

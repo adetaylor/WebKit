@@ -53,6 +53,7 @@ func parseReferrerPolicy8(
     _ isNull: Bool,
     _ source: WebCore.ReferrerPolicySource
 ) -> WebCore.HTTPHeaderOptionalUInt64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(policyString))
     return parseReferrerPolicyBody(characters, isNull, source)
 }
@@ -66,6 +67,7 @@ func parseReferrerPolicy16(
     _ isNull: Bool,
     _ source: WebCore.ReferrerPolicySource
 ) -> WebCore.HTTPHeaderOptionalUInt64 {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: policyString)
     return parseReferrerPolicyBody(characters, isNull, source)
 }

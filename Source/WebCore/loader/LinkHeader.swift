@@ -45,6 +45,7 @@ internal import wtf.Core.text.WTFString
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseLinkHeader8(_ header: WebCore.HTTPHeaderLatin1Span, _ start: inout UInt32) -> WebCore.LinkHeader {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt8>(_unsafeCxxSpan: WTF.bytesOfLatin1Characters(header))
     return WebCore.LinkHeader.parsed(characters, &start)
 }
@@ -54,6 +55,7 @@ func parseLinkHeader8(_ header: WebCore.HTTPHeaderLatin1Span, _ start: inout UIn
 /// FIXME: Take the characters as a Span when Swift can receive a std::span safely (rdar://186723514).
 @_expose(Cxx)
 func parseLinkHeader16(_ header: WebCore.HTTPHeaderUTF16Span, _ start: inout UInt32) -> WebCore.LinkHeader {
+    // Safety: the caller keeps the characters allocated and unwritten for the call, as the doc comments state.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: header)
     return WebCore.LinkHeader.parsed(characters, &start)
 }

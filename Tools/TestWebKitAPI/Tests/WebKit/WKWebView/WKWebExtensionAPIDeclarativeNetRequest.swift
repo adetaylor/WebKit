@@ -3646,6 +3646,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule1 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule1, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule1 != nil)
 
@@ -3656,6 +3657,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 "resourceTypes": ["script"],
             ],
         ]
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule2 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule2, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule2 == nil)
 
@@ -3666,6 +3668,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 "resourceTypes": ["script"],
             ],
         ]
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule3 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule3, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule3 == nil)
 
@@ -3673,6 +3676,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             "id": 1,
             "action": ["type": "block"],
         ]
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule4 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule4, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule4 == nil)
     }
@@ -3689,6 +3693,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule1 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule1, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule1 == nil)
 
@@ -3701,6 +3706,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 "resourceTypes": ["script"],
             ],
         ]
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule2 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule2, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule2 == nil)
     }
@@ -3717,6 +3723,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule1 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule1, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule1 == nil)
 
@@ -3730,6 +3737,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule2 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule2, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule2 == nil)
 
@@ -3744,6 +3752,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
         ]
 
         let validatedRuleWithNonIntegerPriority = try #require(
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             unsafe _WKWebExtensionDeclarativeNetRequestRule(
                 dictionary: ruleWithNonIntegerPriority,
                 rulesetID: "Test Ruleset",
@@ -3767,6 +3776,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -3783,6 +3793,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -3814,6 +3825,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
         ]
 
         let validatedRule = try #require(
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         )
         #expect(validatedRule.ruleID == 1)
@@ -3834,6 +3846,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -3862,6 +3875,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -3890,6 +3904,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -3918,6 +3933,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -3947,6 +3963,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule1 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule1, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule1 = try #require(validatedRule1?.ruleInWebKitFormat.first)
 
@@ -3973,6 +3990,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule2 = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule2, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule2 = try #require(validatedRule2?.ruleInWebKitFormat.first)
 
@@ -4000,6 +4018,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4030,6 +4049,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4060,6 +4080,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
         #expect(convertedRules.count == 2)
@@ -4100,6 +4121,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
         #expect(convertedRules.count == 2)
@@ -4139,6 +4161,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
         ]
 
         let validatedRule = try #require(
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         )
         #expect(validatedRule.priority == 1)
@@ -4156,6 +4179,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4172,6 +4196,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4199,6 +4224,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4230,6 +4256,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4247,6 +4274,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = validatedRule?.ruleInWebKitFormat.first
         #expect(convertedRule == nil)
@@ -4263,6 +4291,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4278,6 +4307,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4295,6 +4325,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4326,6 +4357,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4360,6 +4392,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4376,6 +4409,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4391,6 +4425,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4431,6 +4466,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 "condition": condition,
             ]
 
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(
                 dictionary: rule,
                 rulesetID: "Test Ruleset",
@@ -4485,6 +4521,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
         #expect(convertedRules.count == 3)
@@ -4534,6 +4571,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4565,6 +4603,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4597,6 +4636,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
 
@@ -4637,6 +4677,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4666,6 +4707,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4681,6 +4723,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -4709,6 +4752,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
         #expect(convertedRules.count == 2)
@@ -4747,6 +4791,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4762,6 +4807,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4777,6 +4823,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
 
@@ -4817,6 +4864,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
 
@@ -4869,6 +4917,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRules = try #require(validatedRule?.ruleInWebKitFormat)
 
@@ -4909,6 +4958,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4924,6 +4974,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -4941,6 +4992,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 ],
             ]
 
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(
                 dictionary: rule,
                 rulesetID: "Test Ruleset",
@@ -4991,6 +5043,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -5009,6 +5062,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -5023,6 +5077,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         #expect(validatedRule == nil)
     }
@@ -5039,6 +5094,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -5074,6 +5130,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 ],
             ]
 
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(
                 dictionary: rule,
                 rulesetID: "Test Ruleset",
@@ -5174,6 +5231,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 ],
             ]
 
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(
                 dictionary: rule,
                 rulesetID: "Test Ruleset",
@@ -5333,6 +5391,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
                 ],
             ]
 
+            // Safety: the nil error pointer is allowed, so nothing is written through it.
             return unsafe _WKWebExtensionDeclarativeNetRequestRule(
                 dictionary: rule,
                 rulesetID: "Test Ruleset",
@@ -5394,6 +5453,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
         ]
 
         var errorStrings: NSArray?
+        // Safety: errorStrings is a live local, which the call writes.
         let translatedRules = unsafe _WKWebExtensionDeclarativeNetRequestTranslator.translateRules(rules, errorStrings: &errorStrings)
 
         #expect(translatedRules.count == 2)
@@ -5422,6 +5482,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = try #require(validatedRule?.ruleInWebKitFormat.first)
 
@@ -5464,6 +5525,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let validatedRule = unsafe _WKWebExtensionDeclarativeNetRequestRule(dictionary: rule, rulesetID: "Test Ruleset", errorString: nil)
         let convertedRule = validatedRule?.ruleInWebKitFormat.first
         #expect(convertedRule == nil)
@@ -5496,6 +5558,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ],
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let sortedTranslatedRules = unsafe _WKWebExtensionDeclarativeNetRequestTranslator.translateRules(rules, errorStrings: nil)
 
         #expect(actionType(of: sortedTranslatedRules[0]) == "ignore-following-rules")
@@ -5526,6 +5589,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ]
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let sortedTranslatedRules = unsafe _WKWebExtensionDeclarativeNetRequestTranslator.translateRules(rules, errorStrings: nil)
 
         #expect(actionType(of: sortedTranslatedRules[0]) == "block")
@@ -5585,6 +5649,7 @@ struct WKWebExtensionAPIDeclarativeNetRequestTests {
             ]
         ]
 
+        // Safety: the nil error pointer is allowed, so nothing is written through it.
         let sortedTranslatedRules = unsafe _WKWebExtensionDeclarativeNetRequestTranslator.translateRules(rules, errorStrings: nil)
 
         #expect(actionType(of: sortedTranslatedRules[0]) == "ignore-following-rules")
