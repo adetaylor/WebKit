@@ -30,16 +30,13 @@
 #include "Helpers/Test.h"
 #include <WebCore/AudioBus.h>
 #include <WebCore/AudioChannel.h>
+#include <WebCore/AudioDSPBenchProcessor.h>
 #include <WebCore/AudioParam.h>
-#include <WebCore/AudioProcessor.h>
 #include <WebCore/BiquadFilterType.h>
-#include <WebCore/BiquadProcessor.h>
 #include <WebCore/CommonAtomStrings.h>
-#include <WebCore/DelayProcessor.h>
 #include <WebCore/DocumentInlines.h>
 #include <WebCore/HTMLBodyElement.h>
 #include <WebCore/HTMLHtmlElement.h>
-#include <WebCore/IIRProcessor.h>
 #include <WebCore/OfflineAudioContext.h>
 #include <WebCore/ProcessWarming.h>
 #include <WebCore/Settings.h>
@@ -57,9 +54,8 @@
 #include <wtf/text/WTFString.h>
 
 // Helpers shared by AudioDSPBench.cpp and AudioDSPKernelBench.cpp: both drive the audio processors through
-// AudioProcessor's virtual interface and the processors' own constructors, so they do not depend on the layout of the
-// kernels the processors create. Processors are heap-allocated: they use checked pointers, whose Debug assertion
-// needs the class operator delete.
+// WebCore::AudioDSPBenchProcessor, so they depend neither on the layout of the processors and their kernels nor on
+// which classes implement them.
 
 namespace TestWebKitAPI {
 
@@ -156,7 +152,7 @@ struct ProcessorRun {
 };
 
 // One pass over the input through `processor`. State persists between passes only through what reset() keeps.
-static void runPass(WebCore::AudioProcessor& processor, WebCore::AudioBus& source, WebCore::AudioBus& destination, const Vector<Vector<float>>& input, ProcessorRun& run, Digest* digest)
+static void runPass(WebCore::AudioDSPBenchProcessor& processor, WebCore::AudioBus& source, WebCore::AudioBus& destination, const Vector<Vector<float>>& input, ProcessorRun& run, Digest* digest)
 {
     processor.reset();
     for (unsigned q = 0; q < run.quanta; ++q) {
@@ -180,7 +176,7 @@ static void runPass(WebCore::AudioProcessor& processor, WebCore::AudioBus& sourc
         run.afterPass(*digest);
 }
 
-static void benchProcessor(const char* shape, WebCore::AudioProcessor& processor, ProcessorRun run, unsigned iterations, uint64_t expected)
+static void benchProcessor(const char* shape, WebCore::AudioDSPBenchProcessor& processor, ProcessorRun run, unsigned iterations, uint64_t expected)
 {
     Vector<Vector<float>> input;
     for (unsigned c = 0; c < run.channels; ++c)

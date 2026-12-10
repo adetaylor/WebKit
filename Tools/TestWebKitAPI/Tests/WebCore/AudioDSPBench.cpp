@@ -36,7 +36,6 @@
 #include <WebCore/AudioChannel.h>
 #include <WebCore/AudioResampler.h>
 #include <WebCore/AudioSourceProvider.h>
-#include <WebCore/DynamicsCompressor.h>
 #include <WebCore/MultiChannelResampler.h>
 #include <WebCore/SincResampler.h>
 #include <WebCore/StereoPanner.h>
@@ -120,7 +119,7 @@ static double wallClock()
 }
 
 
-// The four filter shapes drive BiquadProcessor and IIRProcessor, the entry points that WebCore's callers use
+// The four filter shapes drive the biquad and IIR processors, the entry points that WebCore's callers use
 // (BiquadDelayNode, BiquadFilterNode and IIRFilterNode create them). One pass is 341 quanta of 128 frames.
 
 // Checksums of the output bits, recorded on ARM64 Cocoa. They depend on the results of libm and Accelerate, so they are
@@ -140,11 +139,11 @@ static constexpr unsigned iterationsIIRFilter4 = 5000;
 TEST(AudioDSPBench, BiquadLowpass)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 1, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.setType(BiquadFilterType::Lowpass);
-    processor.parameter1().setValue(440);
-    processor.parameter2().setValue(1);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 1, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.setBiquadType(BiquadFilterType::Lowpass);
+    processor.parameter(0).setValue(440);
+    processor.parameter(1).setValue(1);
     benchProcessor("BiquadLowpass", processor, { .channels = 1, .inputSalt = 1 }, iterationsBiquadLowpass, expectedBiquadLowpass);
     EXPECT_FALSE(processor.hasSampleAccurateValues());
 }
@@ -152,11 +151,11 @@ TEST(AudioDSPBench, BiquadLowpass)
 TEST(AudioDSPBench, BiquadHighpass)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 1, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.setType(BiquadFilterType::Highpass);
-    processor.parameter1().setValue(440);
-    processor.parameter2().setValue(1);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 1, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.setBiquadType(BiquadFilterType::Highpass);
+    processor.parameter(0).setValue(440);
+    processor.parameter(1).setValue(1);
     benchProcessor("BiquadHighpass", processor, { .channels = 1, .inputSalt = 1 }, iterationsBiquadHighpass, expectedBiquadHighpass);
     EXPECT_FALSE(processor.hasSampleAccurateValues());
 }
@@ -165,10 +164,10 @@ TEST(AudioDSPBench, BiquadHighpass)
 TEST(AudioDSPBench, BiquadSampleAccurate)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 1, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.setType(BiquadFilterType::Lowpass);
-    setParameterRamp(processor.parameter1(), 440, 876);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 1, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.setBiquadType(BiquadFilterType::Lowpass);
+    setParameterRamp(processor.parameter(0), 440, 876);
     benchProcessor("BiquadSampleAccurate", processor, { .channels = 1, .inputSalt = 1 }, iterationsBiquadSampleAccurate, expectedBiquadSampleAccurate);
     EXPECT_TRUE(processor.hasSampleAccurateValues());
 }
@@ -178,8 +177,8 @@ TEST(AudioDSPBench, IIRFilter4)
 {
     Vector<double> feedforward { 0.00482434, 0.01929736, 0.02894604, 0.01929736, 0.00482434 };
     Vector<double> feedback { 1.0, -2.36951301, 2.31398841, -1.05472877, 0.18737949 };
-    auto processorStorage = makeUnique<IIRProcessor>(sampleRate, 1, feedforward, feedback, true);
-    IIRProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeIIR(sampleRate, 1, feedforward, feedback, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
     benchProcessor("IIRFilter4", processor, { .channels = 1, .inputSalt = 1 }, iterationsIIRFilter4, expectedIIRFilter4);
 }
@@ -204,19 +203,15 @@ TEST(AudioDSPBench, DynamicsCompress)
     auto noiseL = makeNoise(kQuanta * quantumSize, 42);
     auto noiseR = makeNoise(kQuanta * quantumSize, 99);
 
-    // No exported WebCore entry builds a DynamicsCompressor, and its layout can differ between the WebCore builds this
-    // binary runs against. WebCore's constructor therefore runs in storage sized for the largest layout, and the
-    // object is never destroyed. The test touches no member directly.
-    alignas(DynamicsCompressor) static char dcStorage[sizeof(DynamicsCompressor)];
-    static DynamicsCompressor* dcInstance = ::new (dcStorage) DynamicsCompressor(sampleRate, 2);
+    auto compressor = AudioDSPBenchProcessor::makeCompressor(sampleRate, 2);
 
     auto runOnce = [&](BenchCRC& crc) {
-        DynamicsCompressor& dc = *dcInstance;
+        AudioDSPBenchProcessor& dc = *compressor;
         dc.reset();
-        dc.setParameterValue(DynamicsCompressor::ParamThreshold, -24.0f);
-        dc.setParameterValue(DynamicsCompressor::ParamRatio,     4.0f);
-        dc.setParameterValue(DynamicsCompressor::ParamAttack,    0.003f);
-        dc.setParameterValue(DynamicsCompressor::ParamRelease,   0.25f);
+        dc.setParameter(AudioDSPBenchProcessor::CompressorParameter::Threshold, -24.0f);
+        dc.setParameter(AudioDSPBenchProcessor::CompressorParameter::Ratio,     4.0f);
+        dc.setParameter(AudioDSPBenchProcessor::CompressorParameter::Attack,    0.003f);
+        dc.setParameter(AudioDSPBenchProcessor::CompressorParameter::Release,   0.25f);
 
         for (unsigned q = 0; q < kQuanta; ++q) {
             auto src = AudioBus::create(2, quantumSize);

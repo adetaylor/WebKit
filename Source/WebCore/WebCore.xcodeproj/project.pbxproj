@@ -4192,7 +4192,7 @@
 		83198FBF24A160DD00420B05 /* BaseAudioContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 83198FBE24A160C100420B05 /* BaseAudioContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		831C738A94C0624DA28D7466 /* airplay-placard@1x.png in Copy Modern Media Controls Images */ = {isa = PBXBuildFile; fileRef = 71D6AA711DA4EAF700B23969 /* airplay-placard@1x.png */; platformFilters = (ios, maccatalyst, tvos, xros, ); };
 		8321507E1F27EA1B0095B136 /* NavigatorBeacon.h in Headers */ = {isa = PBXBuildFile; fileRef = 8321507B1F27EA150095B136 /* NavigatorBeacon.h */; };
-		8326BF8E24D35C33001F8A85 /* OverSampleType.h in Headers */ = {isa = PBXBuildFile; fileRef = 8326BF8924D35C20001F8A85 /* OverSampleType.h */; };
+		8326BF8E24D35C33001F8A85 /* OverSampleType.h in Headers */ = {isa = PBXBuildFile; fileRef = 8326BF8924D35C20001F8A85 /* OverSampleType.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8326BF8F24D35C39001F8A85 /* WaveShaperOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = 8326BF8C24D35C20001F8A85 /* WaveShaperOptions.h */; };
 		83274FCF252E26B7001E35DC /* AudioWorkletProcessorConstructionData.h in Headers */ = {isa = PBXBuildFile; fileRef = 83274FCD252E26A8001E35DC /* AudioWorkletProcessorConstructionData.h */; };
 		832B843419D8E55100B26055 /* SVGAnimateElementBase.h in Headers */ = {isa = PBXBuildFile; fileRef = 832B843319D8E55100B26055 /* SVGAnimateElementBase.h */; };
@@ -8286,6 +8286,7 @@
 		FD31607C12B026F700C1A359 /* AudioBus.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604612B026F700C1A359 /* AudioBus.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31607E12B026F700C1A359 /* AudioChannel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604812B026F700C1A359 /* AudioChannel.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31607F12B026F700C1A359 /* AudioDestination.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604912B026F700C1A359 /* AudioDestination.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A7E1C0D25F3B4A6E9C1D2E10 /* AudioDSPBenchProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = A7E1C0D25F3B4A6E9C1D2E11 /* AudioDSPBenchProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		484E29CA10A14D4FA8B254CE /* AudioDSPBoundaryTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 836D8CC03B6C421F9945AF99 /* AudioDSPBoundaryTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31608012B026F700C1A359 /* AudioDSPKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604A12B026F700C1A359 /* AudioDSPKernel.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31608212B026F700C1A359 /* AudioDSPKernelProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604C12B026F700C1A359 /* AudioDSPKernelProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -25231,6 +25232,8 @@
 		FD31604712B026F700C1A359 /* AudioChannel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioChannel.cpp; sourceTree = "<group>"; };
 		FD31604812B026F700C1A359 /* AudioChannel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioChannel.h; sourceTree = "<group>"; };
 		FD31604912B026F700C1A359 /* AudioDestination.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioDestination.h; sourceTree = "<group>"; };
+		A7E1C0D25F3B4A6E9C1D2E12 /* AudioDSPBenchProcessor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AudioDSPBenchProcessor.cpp; sourceTree = "<group>"; };
+		A7E1C0D25F3B4A6E9C1D2E11 /* AudioDSPBenchProcessor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioDSPBenchProcessor.h; sourceTree = "<group>"; };
 		836D8CC03B6C421F9945AF99 /* AudioDSPBoundaryTypes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioDSPBoundaryTypes.h; sourceTree = "<group>"; };
 		FD31604A12B026F700C1A359 /* AudioDSPKernel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioDSPKernel.h; sourceTree = "<group>"; };
 		FD31604B12B026F700C1A359 /* AudioDSPKernelProcessor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioDSPKernelProcessor.cpp; sourceTree = "<group>"; };
@@ -45798,6 +45801,8 @@
 				FD31604912B026F700C1A359 /* AudioDestination.h */,
 				7BC9642B291E765D00377DF1 /* AudioDestinationResampler.cpp */,
 				7BC9642A291E765D00377DF1 /* AudioDestinationResampler.h */,
+				A7E1C0D25F3B4A6E9C1D2E12 /* AudioDSPBenchProcessor.cpp */,
+				A7E1C0D25F3B4A6E9C1D2E11 /* AudioDSPBenchProcessor.h */,
 				836D8CC03B6C421F9945AF99 /* AudioDSPBoundaryTypes.h */,
 				FD31604A12B026F700C1A359 /* AudioDSPKernel.h */,
 				FD31604B12B026F700C1A359 /* AudioDSPKernelProcessor.cpp */,
@@ -46467,6 +46472,7 @@
 				9B1229C423FE4BD2008CA751 /* AudioDestinationCocoa.h in Headers */,
 				FD31600812B0267600C1A359 /* AudioDestinationNode.h in Headers */,
 				7BC9642C291E76BE00377DF1 /* AudioDestinationResampler.h in Headers */,
+				A7E1C0D25F3B4A6E9C1D2E10 /* AudioDSPBenchProcessor.h in Headers */,
 				484E29CA10A14D4FA8B254CE /* AudioDSPBoundaryTypes.h in Headers */,
 				FD31608012B026F700C1A359 /* AudioDSPKernel.h in Headers */,
 				FD31608212B026F700C1A359 /* AudioDSPKernelProcessor.h in Headers */,

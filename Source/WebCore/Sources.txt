@@ -2456,6 +2456,7 @@ platform/animation/values/shapes/AcceleratedEffectRayFunction.cpp
 platform/animation/values/shapes/AcceleratedEffectShapeFunction.cpp
 platform/audio/AudioBus.cpp
 platform/audio/AudioChannel.cpp
+platform/audio/AudioDSPBenchProcessor.cpp
 platform/audio/AudioDSPKernelProcessor.cpp
 platform/audio/AudioDestinationResampler.cpp
 platform/audio/AudioHardwareListener.cpp
