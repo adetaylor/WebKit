@@ -774,7 +774,6 @@ if (ENABLE_WEBKIT)
                 ${WEBKIT_DIR}/Platform/IPC/Encoder.cpp
                 ${WEBKIT_DIR}/Platform/IPC/IPCUtilities.cpp
                 ${WEBKIT_DIR}/Platform/IPC/MessageLog.cpp
-                ${WEBKIT_DIR}/Platform/IPC/MessageReceiveQueueMap.cpp
                 ${WEBKIT_DIR}/Platform/IPC/MessageReceiverMap.cpp
                 ${WEBKIT_DIR}/Platform/IPC/MessageSender.cpp
                 ${WEBKIT_DIR}/Platform/IPC/SharedBufferReference.cpp

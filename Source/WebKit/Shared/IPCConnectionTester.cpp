@@ -28,7 +28,6 @@
 
 #if ENABLE(IPC_TESTING_API)
 #include "IPCConnectionTesterMessages.h"
-#include "IPCUtilities.h"
 
 namespace WebKit {
 
@@ -71,20 +70,6 @@ void IPCConnectionTester::didClose(IPC::Connection&)
 void IPCConnectionTester::didReceiveInvalidMessage(IPC::Connection&, IPC::MessageName, const Vector<uint32_t>&)
 {
     ASSERT_NOT_REACHED();
-}
-
-void IPCConnectionTester::asyncMessage(uint32_t value)
-{
-    if (m_previousAsyncMessageValue != value - 1) {
-        ASSERT_IS_TESTING_IPC();
-        return;
-    }
-    m_previousAsyncMessageValue = value;
-}
-
-void IPCConnectionTester::syncMessage(uint32_t value, CompletionHandler<void(uint32_t)>&& completionHandler)
-{
-    completionHandler(value + m_previousAsyncMessageValue);
 }
 
 }

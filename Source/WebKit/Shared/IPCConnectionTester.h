@@ -40,7 +40,7 @@ class Connection;
 namespace WebKit {
 
 // Interface to test various IPC::Connection related activities.
-class IPCConnectionTester final : public RefCounted<IPCConnectionTester>, private IPC::Connection::Client {
+class SWIFT_PRIVATE_FILEID("WebKit/IPCConnectionTester.swift") IPCConnectionTester final : public RefCounted<IPCConnectionTester>, private IPC::Connection::Client {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(IPCConnectionTester);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(IPCConnectionTester);
 public:
@@ -64,7 +64,6 @@ private:
 
     // Messages.
     void asyncMessage(uint32_t value);
-    void syncMessage(uint32_t value, CompletionHandler<void(uint32_t sameValue)>&&);
 
     const Ref<IPC::Connection> m_connection;
     const Ref<IPC::Connection> m_testedConnection;

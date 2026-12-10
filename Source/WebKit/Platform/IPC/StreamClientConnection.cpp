@@ -125,25 +125,12 @@ void StreamClientConnection::enqueueMessage(Connection& connection, Ref<Decoder>
     m_buffer.setWakeUpSemaphore(WTF::move(*wakeUp));
 }
 
-void StreamClientConnection::setMaxBatchSize(unsigned size)
-{
-    m_maxBatchSize = size;
-    m_buffer.wakeUpServer();
-}
-
 void StreamClientConnection::open(Connection::Client& receiver, SerialFunctionDispatcher& dispatcher)
 {
     lazyInitialize(m_dedicatedConnectionClient, makeUniqueWithoutRefCountedCheck<DedicatedConnectionClient>(*this, receiver));
     m_hasMessageReceiveQueue = true;
     m_connection->addMessageReceiveQueue(*this, { ReceiverName::IPC, 0 });
     m_connection->open(protect(*m_dedicatedConnectionClient), dispatcher);
-}
-
-Error StreamClientConnection::flushSentMessages()
-{
-    auto timeout = defaultTimeout();
-    wakeUpServer(WakeUpServer::Yes);
-    return m_connection->flushSentMessages(WTF::move(timeout));
 }
 
 Error StreamClientConnection::waitForAnyAsyncReplyAndDispatchImmediately()
@@ -166,23 +153,6 @@ void StreamClientConnection::invalidate()
     m_connection->removeMessageReceiveQueue({ ReceiverName::IPC, 0 });
 }
 
-void StreamClientConnection::wakeUpServer(WakeUpServer wakeUpResult)
-{
-    if (wakeUpResult == WakeUpServer::No && !m_batchSize)
-        return;
-    m_buffer.wakeUpServer();
-    m_batchSize = 0;
-}
-
-void StreamClientConnection::wakeUpServerBatched(WakeUpServer wakeUpResult)
-{
-    if (wakeUpResult == WakeUpServer::Yes || m_batchSize) {
-        m_batchSize++;
-        if (m_batchSize >= m_maxBatchSize)
-            wakeUpServer(WakeUpServer::Yes);
-    }
-}
-
 StreamClientConnectionBuffer& StreamClientConnection::bufferForTesting() LIFETIME_BOUND
 {
     return m_buffer;
@@ -196,11 +166,6 @@ Connection& StreamClientConnection::connectionForTesting() LIFETIME_BOUND
 void StreamClientConnection::addWorkQueueMessageReceiver(ReceiverName name, WorkQueue& workQueue, WorkQueueMessageReceiverBase& receiver, uint64_t destinationID)
 {
     m_connection->addWorkQueueMessageReceiver(name, workQueue, receiver, destinationID);
-}
-
-void StreamClientConnection::removeWorkQueueMessageReceiver(ReceiverName name, uint64_t destinationID)
-{
-    m_connection->removeWorkQueueMessageReceiver(name, destinationID);
 }
 
 #if ENABLE(CORE_IPC_SIGNPOSTS)

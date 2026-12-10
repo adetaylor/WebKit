@@ -57,7 +57,7 @@ namespace IPC {
 // The whole IPC::Connection message order is not preserved.
 //
 // The StreamClientConnection trusts the StreamServerConnection.
-class StreamClientConnection final : public ThreadSafeRefCounted<StreamClientConnection>, public CanMakeThreadSafeCheckedPtr<StreamClientConnection>, private MessageReceiveQueue {
+class SWIFT_PRIVATE_FILEID("WebKitPlatform/StreamClientConnection.swift") StreamClientConnection final : public ThreadSafeRefCounted<StreamClientConnection>, public CanMakeThreadSafeCheckedPtr<StreamClientConnection>, private MessageReceiveQueue {
     WTF_MAKE_TZONE_ALLOCATED(StreamClientConnection);
     WTF_MAKE_NONCOPYABLE(StreamClientConnection);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(StreamClientConnection);
@@ -135,7 +135,7 @@ private:
 
     // MessageReceiveQueue. Receives the builtin MessageName::InitializeStreamClientConnection from
     // the server on the connection receive thread.
-    void enqueueMessage(Connection&, Ref<Decoder>&&) final;
+    SWIFT_UNSAFE void enqueueMessage(Connection&, Ref<Decoder>&&) final;
 
     template<typename T>
     bool trySendStream(std::span<uint8_t>, T& message);
@@ -162,6 +162,10 @@ private:
     using WakeUpServer = StreamClientConnectionBuffer::WakeUpServer;
     void wakeUpServerBatched(WakeUpServer);
     void wakeUpServer(WakeUpServer);
+    // FIXME: Move wakeUpServerThroughBuffer to StreamClientConnection.swift when a reference to the buffer imports into Swift without being writable.
+    void wakeUpServerThroughBuffer() { m_buffer.wakeUpServer(); }
+    // FIXME: Move flushConnectionSentMessages to StreamClientConnection.swift when calling the connection through a returned reference retains neither the connection nor this object.
+    Error flushConnectionSentMessages(Timeout timeout) { return m_connection->flushSentMessages(WTF::move(timeout)); }
 
 #if ENABLE(CORE_IPC_SIGNPOSTS)
     enum class SignpostState : uint8_t { NotChecked, Disabled, Enabled };
@@ -172,7 +176,8 @@ private:
     void emitSendSignpost(MessageName);
 #endif
 
-    const Ref<Connection> m_connection;
+    // FIXME: Remove SWIFT_UNSAFE from m_connection below when Swift refuses to assign it in an extension in the type's own file.
+    SWIFT_UNSAFE const Ref<Connection> m_connection;
     class DedicatedConnectionClient final : public Connection::Client {
         WTF_MAKE_TZONE_ALLOCATED(DedicatedConnectionClient);
         WTF_MAKE_NONCOPYABLE(DedicatedConnectionClient);
@@ -194,11 +199,11 @@ private:
     };
     const std::unique_ptr<DedicatedConnectionClient> m_dedicatedConnectionClient;
     uint64_t m_currentDestinationID { 0 };
-    StreamClientConnectionBuffer m_buffer;
+    SWIFT_UNSAFE StreamClientConnectionBuffer m_buffer;
     unsigned m_maxBatchSize { 100 }; // Number of messages marked as StreamBatched to accumulate before notifying the server.
     unsigned m_batchSize { 0 };
-    const Seconds m_defaultTimeoutDuration;
-    bool m_hasMessageReceiveQueue { false };
+    SWIFT_UNSAFE const Seconds m_defaultTimeoutDuration;
+    SWIFT_UNSAFE bool m_hasMessageReceiveQueue { false };
 
     friend class WebKit::IPCTestingAPI::JSIPCStreamClientConnection;
 };
@@ -324,9 +329,9 @@ std::optional<StreamClientConnection::AsyncReplyID> StreamClientConnection::send
     auto replyID = *handler.replyID;
 #if ENABLE(CORE_IPC_SIGNPOSTS)
     if (signpostIdentifier) [[unlikely]] {
-        handler.completionHandler = CompletionHandler<void(Connection*, RefPtr<Decoder>&&)>([signpostIdentifier, handler = WTF::move(handler.completionHandler)](Connection* connection, RefPtr<Decoder>&& decoder) mutable {
+        handler.completionHandler = CompletionHandler<void(Connection*, Decoder*)>([signpostIdentifier, handler = WTF::move(handler.completionHandler)](Connection* connection, Decoder* decoder) mutable {
             WTFEndSignpost(signpostIdentifier, StreamClientConnection);
-            handler(connection, WTF::move(decoder));
+            handler(connection, decoder);
         });
     }
 #endif

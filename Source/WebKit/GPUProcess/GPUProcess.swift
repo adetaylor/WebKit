@@ -49,10 +49,10 @@ import Synchronization
 // The Swift state of the GPU process (GPUProcess.h), which GPUProcess::m_swiftState holds.
 @MainActor
 final class GPUProcessState {
-#if ENABLE_MEDIA_STREAM && WTF_PLATFORM_COCOA
+    #if ENABLE_MEDIA_STREAM && WTF_PLATFORM_COCOA
     // The capture preview of a getUserMedia prompt, while there is one (CapturePreviewManager.swift).
     var capturePreview: CapturePreviewManager?
-#endif
+    #endif
 
     // When the process started, on the clock that stops while the system sleeps, as MonotonicTime.
 #if hasFeature(Embedded)
@@ -64,13 +64,13 @@ final class GPUProcessState {
     // The check again for an idle exit, once the process has lived long enough.
     var idleExitCheck: Task<Void, Never>?
 
-#if ENABLE_GPU_PROCESS_CORE_SWIFT
+    #if ENABLE_GPU_PROCESS_CORE_SWIFT
     var preferences = Preferences()
     var haveEnabledVP9Decoder = false
     var haveEnabledSWVP9Decoder = false
     // The media directories of each session, by PAL::SessionID.
     var sessions: [UInt64: (mediaCacheDirectory: WTF.String, mediaKeysStorageDirectory: WTF.String)] = [:]
-#if ENABLE_MEDIA_STREAM
+    #if ENABLE_MEDIA_STREAM
     #if WTF_PLATFORM_COCOA
     // The page whose getUserMedia prompt shows the capture preview, the layer its camera shows in, while it does, and
     // the camera whose rotation the UI process monitors for it, with its page.
@@ -80,8 +80,8 @@ final class GPUProcessState {
     var capturePreviewVideoPage: WebCore.PageIdentifier?
     #endif
     var lastCaptureEnvironment: (process: WebCore.ProcessIdentifier, page: WebCore.PageIdentifier)?
-#endif
-#endif
+    #endif
+    #endif
 
     fileprivate nonisolated init() {
     }
@@ -214,7 +214,10 @@ final class NowPlayingArbiter {
         }
         guard remoteCommandTarget.process == process else {
             assertionFailure()
-            WebKit.LogChannel.Media().releaseLog.error("GPUProcess::remoteCommandTargetSessionInProcess: command target belongs to another process; delivering nothing rather than a cross-process identifier")
+            WebKit.LogChannel.Media().releaseLog
+                .error(
+                    "GPUProcess::remoteCommandTargetSessionInProcess: command target belongs to another process; delivering nothing rather than a cross-process identifier"
+                )
             return nil
         }
         return remoteCommandTarget.session
@@ -244,7 +247,9 @@ final class NowPlayingArbiter {
 
         // Seed with the current owner so that equal candidates keep the incumbent, since the candidates are in
         // dictionaries whose iteration order is not stable.
-        if let activeOwner, let connection = webProcessConnections[activeOwner.process], let state = connection.state.nowPlayingCandidates[activeOwner.page] {
+        if let activeOwner, let connection = webProcessConnections[activeOwner.process],
+            let state = connection.state.nowPlayingCandidates[activeOwner.page]
+        {
             winner = (connection, activeOwner.process, activeOwner.page, state)
         }
 
@@ -294,7 +299,9 @@ final class NowPlayingArbiter {
             seated?.connection.becomeRemoteCommandFallbackTarget()
         }
 
-        let ownerChanged = eligibleOwner.map { OwnerPage(page: $0.page, process: $0.process) } != activeOwner.map { OwnerPage(page: $0.page, process: $0.process) }
+        let ownerChanged =
+            eligibleOwner.map { OwnerPage(page: $0.page, process: $0.process) }
+            != activeOwner.map { OwnerPage(page: $0.page, process: $0.process) }
         activeOwner = eligibleOwner
         remoteCommandTarget = commandTarget
 
@@ -306,9 +313,11 @@ final class NowPlayingArbiter {
                     on: connection,
                     to: 0,
                     ownerPage: eligibleOwner.flatMap { owner in
-                        IPCTypes.PageIdentifier(rawValue: owner.page).flatMap { page in
-                            IPCTypes.ProcessIdentifier(rawValue: owner.process).map { IPCTypes.QualifiedPageIdentifier(object: page, processIdentifier: $0) }
-                        }
+                        IPCTypes.PageIdentifier(rawValue: owner.page)
+                            .flatMap { page in
+                                IPCTypes.ProcessIdentifier(rawValue: owner.process)
+                                    .map { IPCTypes.QualifiedPageIdentifier(object: page, processIdentifier: $0) }
+                            }
                     }
                 )
             }
@@ -347,7 +356,9 @@ extension WebKit.GPUProcess {
 
     @MainActor
     func setNowPlayingFallbackSession(connection: IPC.Connection, session: IPCTypes.QualifiedMediaSessionIdentifier?) {
-        nowPlayingArbiter.setFallbackSession(session.map { NowPlayingArbiter.QualifiedSession(session: $0.object.rawValue, process: $0.processIdentifier.rawValue) })
+        nowPlayingArbiter.setFallbackSession(
+            session.map { NowPlayingArbiter.QualifiedSession(session: $0.object.rawValue, process: $0.processIdentifier.rawValue) }
+        )
     }
 
     // Sent by the UI process when a page commits a new main-frame load. The page re-enters the election on its next
@@ -428,9 +439,10 @@ extension WebKit.GPUProcess {
         willUseEchoCancellation: Bool,
         processID: IPCTypes.ProcessIdentifier
     ) {
-        WebKit.LogChannel.WebRTC().releaseLog.log(
-            "GPUProcess::updateCaptureAccess: Entering (audio=\(allowAudioCapture ? 1 : 0), video=\(allowVideoCapture ? 1 : 0), display=\(allowDisplayCapture ? 1 : 0), echoCancellation=\(willUseEchoCancellation ? 1 : 0))"
-        )
+        WebKit.LogChannel.WebRTC().releaseLog
+            .log(
+                "GPUProcess::updateCaptureAccess: Entering (audio=\(allowAudioCapture ? 1 : 0), video=\(allowVideoCapture ? 1 : 0), display=\(allowDisplayCapture ? 1 : 0), echoCancellation=\(willUseEchoCancellation ? 1 : 0))"
+            )
         #if WTF_PLATFORM_COCOA
         ensureAVCaptureServerConnection()
         #endif
@@ -520,7 +532,10 @@ extension WebKit.GPUProcess {
         let lifetime = state.creationTime.duration(to: .now)
 #endif
         if lifetime < minimumLifetimeBeforeIdleExit && !Self.simulatingMemoryPressure {
-            WebKit.LogChannel.Process().releaseLog.log("GPUProcess::tryExitIfUnused: GPUProcess is idle and under memory pressure but it is not exiting because it has just launched")
+            WebKit.LogChannel.Process().releaseLog
+                .log(
+                    "GPUProcess::tryExitIfUnused: GPUProcess is idle and under memory pressure but it is not exiting because it has just launched"
+                )
             // Check again after the process have lived long enough (minimumLifetimeBeforeIdleExit) to see if the GPUProcess
             // can idle-exit then.
             if state.idleExitCheck == nil {
@@ -542,7 +557,10 @@ extension WebKit.GPUProcess {
         state.idleExitCheck?.cancel()
         state.idleExitCheck = nil
 
-        WebKit.LogChannel.Process().releaseLog.log("GPUProcess::tryExitIfUnused: GPUProcess is exiting because we are under memory pressure and the process is no longer useful.")
+        WebKit.LogChannel.Process().releaseLog
+            .log(
+                "GPUProcess::tryExitIfUnused: GPUProcess is exiting because we are under memory pressure and the process is no longer useful."
+            )
         Self.sendToUIProcess { WebKit.GPUProcess.GPUProcessProxyMessages.processIsReadyToExit(on: $0, to: 0) }
     }
 
@@ -550,7 +568,8 @@ extension WebKit.GPUProcess {
     @implementation
     @MainActor
     func lowMemoryHandler(_ critical: WTF.Critical, _ synchronous: WTF.Synchronous) {
-        WebKit.LogChannel.Process().releaseLog.log("GPUProcess::lowMemoryHandler: critical=\(critical == .Yes ? 1 : 0), synchronous=\(synchronous == .Yes ? 1 : 0)")
+        WebKit.LogChannel.Process().releaseLog
+            .log("GPUProcess::lowMemoryHandler: critical=\(critical == .Yes ? 1 : 0), synchronous=\(synchronous == .Yes ? 1 : 0)")
         tryExitIfUnused()
 
         for connection in webProcessConnections.all.values {
@@ -573,7 +592,6 @@ extension WebKit.GPUProcess {
         WTF.MemoryPressureHandler.singleton().isSimulatingMemoryPressure()
     }
 }
-
 
 #if ENABLE_GPU_PROCESS_CORE_SWIFT
 // The process's own messages and lifecycle (GPUProcess.h); C++ keeps only what Swift can't take.
@@ -664,7 +682,8 @@ extension WebKit.GPUProcess {
         _ parameters: WebKit.GPUProcessConnectionParametersArgument,
         _ completionHandler: WebKit.GPUProcessVoidReply
     ) {
-        WebKit.LogChannel.Process().releaseLog.log("GPUProcess::createGPUConnectionToWebProcess: processIdentifier=\(identifier.toUInt64())")
+        WebKit.LogChannel.Process().releaseLog
+            .log("GPUProcess::createGPUConnectionToWebProcess: processIdentifier=\(identifier.toUInt64())")
         defer {
             completionHandler.pointee()
         }
@@ -677,7 +696,8 @@ extension WebKit.GPUProcess {
         #if ENABLE_IPC_TESTING_API
         let ignoreInvalidMessageForTesting = parameters.ignoreInvalidMessageForTesting
         #endif
-        let connection = WebKit.GPUConnectionToWebProcess.create(self, identifier, sessionID, consuming: handle, consuming: parameters).ptr()
+        let connection = WebKit.GPUConnectionToWebProcess.create(self, identifier, sessionID, consuming: handle, consuming: parameters)
+            .ptr()
         #if ENABLE_IPC_TESTING_API
         if ignoreInvalidMessageForTesting {
             connection.connection().setIgnoreInvalidMessageForTesting()
@@ -790,8 +810,13 @@ extension WebKit.GPUProcess {
     @cxx
     @implementation
     @MainActor
-    func prepareToSuspend(_ isSuspensionImminent: Bool, _ estimatedSuspendTime: WTF.MonotonicTime, _ completionHandler: WebKit.GPUProcessVoidReply) {
-        WebKit.LogChannel.ProcessSuspension().releaseLog.log("GPUProcess::prepareToSuspend(), isSuspensionImminent: \(isSuspensionImminent ? 1 : 0)")
+    func prepareToSuspend(
+        _ isSuspensionImminent: Bool,
+        _ estimatedSuspendTime: WTF.MonotonicTime,
+        _ completionHandler: WebKit.GPUProcessVoidReply
+    ) {
+        WebKit.LogChannel.ProcessSuspension().releaseLog
+            .log("GPUProcess::prepareToSuspend(), isSuspensionImminent: \(isSuspensionImminent ? 1 : 0)")
         lowMemoryHandler(.Yes, .Yes)
         completionHandler.pointee()
     }
@@ -801,6 +826,15 @@ extension WebKit.GPUProcess {
     @MainActor
     func processDidResume() {
         WebKit.LogChannel.ProcessSuspension().releaseLog.log("GPUProcess::processDidResume()")
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func updateSandboxAccess(_ extensions: WebKit.GPUProcessSandboxExtensionsArgument) {
+        let extensions = extensions.take()
+        WebKit.LogChannel.WebRTC().releaseLog.log("GPUProcess::updateSandboxAccess: Adding \(extensions.size()) extensions")
+        WebKit.SandboxExtension.consumePermanently(extensions)
     }
 
     @cxx
@@ -1085,7 +1119,6 @@ extension WebKit.GPUProcess {
 #endif
 #endif // ENABLE_GPU_PROCESS_CORE_SWIFT
 
-
 #if ENABLE_GPU_PROCESS_CORE_SWIFT && ENABLE_MEDIA_STREAM
 // Capture: the mock devices, the capture origin and environment, and the capture preview of a getUserMedia prompt.
 extension WebKit.GPUProcess {
@@ -1234,19 +1267,21 @@ extension WebKit.GPUProcess {
         _ orientation: Int32
     ) -> WebCore.HostingContext {
         let state = state
-        let result = CapturePreviewStart(rawValue: swiftStartCapturePreview(
-            pageIdentifier.toUInt64(),
-            videoDeviceID,
-            videoDeviceLabel,
-            videoDeviceIsDefault,
-            audioDeviceID,
-            audioDeviceLabel,
-            audioDeviceIsDefault,
-            previewSize.width(),
-            previewSize.height(),
-            orientation,
-            layer
-        ))
+        let result = CapturePreviewStart(
+            rawValue: swiftStartCapturePreview(
+                pageIdentifier.toUInt64(),
+                videoDeviceID,
+                videoDeviceLabel,
+                videoDeviceIsDefault,
+                audioDeviceID,
+                audioDeviceLabel,
+                audioDeviceIsDefault,
+                previewSize.width(),
+                previewSize.height(),
+                orientation,
+                layer
+            )
+        )
         if result == CapturePreviewStart.started {
             state.capturePreviewLayer = layer
         } else if result != CapturePreviewStart.unchanged {
@@ -1262,9 +1297,14 @@ extension WebKit.GPUProcess {
     }
 
     @MainActor
-    private func setUpCapturePreviewEnvironment(_ pageIdentifier: WebCore.PageIdentifier, _ origin: WebCore.SecurityOriginData, hasCamera: Bool) -> Bool {
+    private func setUpCapturePreviewEnvironment(
+        _ pageIdentifier: WebCore.PageIdentifier,
+        _ origin: WebCore.SecurityOriginData,
+        hasCamera: Bool
+    ) -> Bool {
         guard setCaptureAttributionString(origin) else {
-            WebKit.LogChannel.WebRTC().releaseLog.error("GPUProcess::startCapturePreview: unable to set capture attribution, refusing to preview")
+            WebKit.LogChannel.WebRTC().releaseLog
+                .error("GPUProcess::startCapturePreview: unable to set capture attribution, refusing to preview")
             return false
         }
         #if WTF_PLATFORM_IOS_FAMILY
@@ -1304,13 +1344,29 @@ extension WebKit.GPUProcess {
     private func setCapturePreviewVideoDevice(_ persistentID: WTF.String, _ pageIdentifier: WebCore.PageIdentifier?) {
         let state = state
         let connection = uiProcessConnection()
-        if let connection, !state.capturePreviewVideoDeviceID.isEmpty, let page = state.capturePreviewVideoPage.flatMap({ IPCTypes.PageIdentifier(rawValue: $0.toUInt64()) }) {
-            WebKit.GPUProcess.GPUProcessProxyMessages.stopMonitoringCaptureDeviceRotation(on: connection, to: 0, pageID: page, devicePersistentId: state.capturePreviewVideoDeviceID, reason: .capturePreview)
+        if let connection, !state.capturePreviewVideoDeviceID.isEmpty,
+            let page = state.capturePreviewVideoPage.flatMap({ IPCTypes.PageIdentifier(rawValue: $0.toUInt64()) })
+        {
+            WebKit.GPUProcess.GPUProcessProxyMessages.stopMonitoringCaptureDeviceRotation(
+                on: connection,
+                to: 0,
+                pageID: page,
+                devicePersistentId: state.capturePreviewVideoDeviceID,
+                reason: .capturePreview
+            )
         }
         state.capturePreviewVideoDeviceID = pageIdentifier != nil ? IPCCoding.WTFString.swiftString(persistentID) ?? "" : ""
         state.capturePreviewVideoPage = pageIdentifier
-        if let connection, !state.capturePreviewVideoDeviceID.isEmpty, let page = pageIdentifier.flatMap({ IPCTypes.PageIdentifier(rawValue: $0.toUInt64()) }) {
-            WebKit.GPUProcess.GPUProcessProxyMessages.startMonitoringCaptureDeviceRotation(on: connection, to: 0, pageID: page, devicePersistentId: state.capturePreviewVideoDeviceID, reason: .capturePreview)
+        if let connection, !state.capturePreviewVideoDeviceID.isEmpty,
+            let page = pageIdentifier.flatMap({ IPCTypes.PageIdentifier(rawValue: $0.toUInt64()) })
+        {
+            WebKit.GPUProcess.GPUProcessProxyMessages.startMonitoringCaptureDeviceRotation(
+                on: connection,
+                to: 0,
+                pageID: page,
+                devicePersistentId: state.capturePreviewVideoDeviceID,
+                reason: .capturePreview
+            )
         }
     }
 
@@ -1331,10 +1387,38 @@ extension WebKit.GPUProcess {
         guard let page = IPCTypes.PageIdentifier(rawValue: pageIdentifier) else {
             return
         }
-        sendToUIProcess { WebKit.GPUProcess.GPUProcessProxyMessages.capturePreviewAudioLevelChanged(on: $0, to: 0, pageIdentifier: page, level: level) }
+        sendToUIProcess {
+            WebKit.GPUProcess.GPUProcessProxyMessages.capturePreviewAudioLevelChanged(on: $0, to: 0, pageIdentifier: page, level: level)
+        }
     }
     #endif
 }
 #endif // ENABLE_GPU_PROCESS_CORE_SWIFT && ENABLE_MEDIA_STREAM
+
+#if ENABLE_GPU_PROCESS_CORE_SWIFT && WTF_PLATFORM_COCOA
+// The Cocoa members of the process.
+extension WebKit.GPUProcess {
+    #if ENABLE_MEDIA_STREAM && !WTF_PLATFORM_IOS_FAMILY
+    // FIXME: iOS keeps its saved microphone in GPUProcessCocoa.mm until WebCore's AVAudioSessionCaptureDeviceManager imports.
+    @cxx
+    @implementation
+    @MainActor
+    static func beginCapturePreviewAudioSession(_ generation: UInt64) {
+        #if ENABLE_ROUTING_ARBITRATION && USE_AUDIO_SESSION
+        singleton().swiftBeginCapturePreviewAudioSession(generation)
+        #endif
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    static func endCapturePreviewAudioSession() {
+        #if ENABLE_ROUTING_ARBITRATION && USE_AUDIO_SESSION
+        singleton().swiftEndCapturePreviewAudioSession()
+        #endif
+    }
+    #endif
+}
+#endif // ENABLE_GPU_PROCESS_CORE_SWIFT && WTF_PLATFORM_COCOA
 
 #endif // ENABLE_GPU_PROCESS

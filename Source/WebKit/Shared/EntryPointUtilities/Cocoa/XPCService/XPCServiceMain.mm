@@ -63,30 +63,16 @@ void disableLogdAndInitializeLaunchLogHook(xpc_connection_t connection)
 }
 #endif
 
-XPCServiceInitializerFunction xpcServiceInitializerFunction(CFBundleRef bundle, XPCServiceKind kind)
+XPCServiceInitializerFunction xpcServiceInitializerFunction(CFBundleRef bundle, ASCIILiteral name)
 {
-    CFStringRef entryPointFunctionName = nullptr;
-    switch (kind) {
-    case XPCServiceKind::WebContent:
-        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(WEBCONTENT_SERVICE_INITIALIZER));
-        break;
-    case XPCServiceKind::Network:
-        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(NETWORK_SERVICE_INITIALIZER));
-        break;
-    case XPCServiceKind::GPU:
-        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(GPU_SERVICE_INITIALIZER));
-        break;
-    case XPCServiceKind::Model:
-        entryPointFunctionName = CFSTR(STRINGIZE_VALUE_OF(MODEL_SERVICE_INITIALIZER));
-        break;
-    }
-    // Swift can make an XPCServiceKind outside the four.
-    RELEASE_ASSERT(entryPointFunctionName);
+    RELEASE_ASSERT(name == webContentServiceInitializerName || name == networkServiceInitializerName || name == gpuServiceInitializerName || name == modelServiceInitializerName);
+    RetainPtr entryPointFunctionNameString = String(name).createCFString();
+    CFStringRef entryPointFunctionName = entryPointFunctionNameString.get();
     RetainPtr webKitBundle = bundle;
     typedef void (*InitializerFunction)(xpc_connection_t, xpc_object_t);
     InitializerFunction initializerFunctionPtr = reinterpret_cast<InitializerFunction>(CFBundleGetFunctionPointerForName(webKitBundle.get(), entryPointFunctionName));
     if (!initializerFunctionPtr)
-        RELEASE_LOG_FAULT(IPC, "Exiting: Unable to find entry point in WebKit.framework with name: %s", [bridge_cast(entryPointFunctionName) UTF8String]);
+        RELEASE_LOG_FAULT(IPC, "Exiting: Unable to find entry point in WebKit.framework with name: %s", name.characters());
     return initializerFunctionPtr;
 }
 

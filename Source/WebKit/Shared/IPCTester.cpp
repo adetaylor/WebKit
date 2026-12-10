@@ -47,7 +47,6 @@
 #include "IPCWorkQueueTesterMessages.h"
 #include "Logging.h"
 #include "StreamClientConnection.h"
-#include "TestParameter.h"
 #include "WebKit-Swift.h"
 #include <WebCore/ExceptionData.h>
 #include <array>
@@ -154,12 +153,6 @@ void IPCTester::startMessageTesting(IPC::Connection& connection, String&& driver
     });
 }
 
-void IPCTester::stopMessageTesting(CompletionHandler<void()>&& completionHandler)
-{
-    stopIfNeeded();
-    completionHandler();
-}
-
 void IPCTester::createStreamTester(IPC::Connection& connection, IPCStreamTesterIdentifier identifier, IPC::StreamServerConnection::Handle&& serverConnection)
 {
     auto addResult = m_streamTesters.ensure(identifier, [&] {
@@ -263,22 +256,6 @@ void IPCTester::releaseConnectionTester(IPCConnectionTesterIdentifier identifier
     completionHandler();
 }
 
-void IPCTester::asyncPing(uint32_t value, CompletionHandler<void(uint32_t)>&& completionHandler)
-{
-    completionHandler(value + 1);
-}
-
-void IPCTester::syncPing(IPC::Connection&, uint32_t value, CompletionHandler<void(uint32_t)>&& completionHandler)
-{
-    completionHandler(value + 1);
-}
-
-void IPCTester::syncPingEmptyReply(IPC::Connection&, uint32_t value, CompletionHandler<void()>&& completionHandler)
-{
-    UNUSED_PARAM(value);
-    completionHandler();
-}
-
 void IPCTester::asyncOptionalExceptionData(IPC::Connection&, bool sendEngaged, CompletionHandler<void(std::optional<WebCore::ExceptionData>, String)>&& completionHandler)
 {
     if (sendEngaged) {
@@ -295,16 +272,6 @@ void IPCTester::stopIfNeeded()
         testQueue->dispatchSync([] { });
         m_testQueue = nullptr;
     }
-}
-
-void IPCTester::emptyMessageWithReply(CompletionHandler<void(uint64_t)>&& completionHandler)
-{
-    completionHandler(0x1);
-}
-
-void IPCTester::checkTestParameter(IPC::Connection& connection, TestParameter param)
-{
-    MESSAGE_CHECK_WITH_MESSAGE_BASE(param.value < 100, connection, "Test parameter must be less than 100");
 }
 
 static bool nodesAreEqual(const IPCTesterNode& a, const IPCTesterNode& b)

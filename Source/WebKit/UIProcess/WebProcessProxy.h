@@ -198,7 +198,7 @@ using WebProcessWithMediaStreamingToken = WebProcessWithMediaStreamingCounter::T
 enum class CheckBackForwardList : bool { No, Yes };
 enum class LockdownMode : bool { Disabled, Enabled };
 
-class WebProcessProxy final : public AuxiliaryProcessProxy {
+class SWIFT_PRIVATE_FILEID("WebKit/WebProcessProxy.swift") WebProcessProxy final : public AuxiliaryProcessProxy {
     WTF_MAKE_TZONE_ALLOCATED(WebProcessProxy);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(WebProcessProxy);
 public:
@@ -882,9 +882,10 @@ private:
     void sendMessageToInspector(WebCore::ServiceWorkerIdentifier, String&& message);
 #endif
 
-    const UniqueRef<BackgroundProcessResponsivenessTimer> m_backgroundResponsivenessTimer;
+    // FIXME: Remove SWIFT_UNSAFE from the const members below when Swift refuses to assign them in an extension in the type's own file.
+    SWIFT_UNSAFE const UniqueRef<BackgroundProcessResponsivenessTimer> m_backgroundResponsivenessTimer;
     
-    const WeakPtr<WebProcessPool> m_processPool;
+    SWIFT_UNSAFE const WeakPtr<WebProcessPool> m_processPool;
     // Keeps m_processPool alive. Null for pre-warmed and cached processes, since they must not keep their pool alive.
     RefPtr<WebProcessPool> m_processPoolKeepAlive;
 
@@ -917,7 +918,7 @@ private:
     bool m_lastNotifiedNetworkProcessSuspended { false };
 
 #if HAVE(DISPLAY_LINK)
-    const UniqueRef<DisplayLinkProcessProxyClient> m_displayLinkClient;
+    SWIFT_UNSAFE const UniqueRef<DisplayLinkProcessProxyClient> m_displayLinkClient;
 #endif
 
 #if PLATFORM(COCOA)
@@ -959,7 +960,7 @@ private:
     bool m_isPrintProcess { false };
     LockdownMode m_lockdownMode { LockdownMode::Disabled };
     EnhancedSecurity m_enhancedSecurity { EnhancedSecurity::Disabled };
-    const ProcessCrossOriginIsolation m_crossOriginIsolation;
+    SWIFT_UNSAFE const ProcessCrossOriginIsolation m_crossOriginIsolation;
 #if PLATFORM(COCOA)
     bool m_hasNetworkExtensionSandboxAccess { false };
     bool m_sentFontdMachExtensionHandles { false };
@@ -973,7 +974,7 @@ private:
     MediaCaptureSandboxExtensions m_mediaCaptureSandboxExtensions { SandboxExtensionType::None };
     MachSendRight m_taskNamePort;
 #endif
-    const RefPtr<Logger> m_logger;
+    SWIFT_UNSAFE const RefPtr<Logger> m_logger;
 
     struct RemoteWorkerInformation {
         WebPageProxyIdentifier remoteWorkerPageProxyID;
@@ -1012,7 +1013,7 @@ private:
     const std::unique_ptr<SpeechRecognitionRemoteRealtimeMediaSourceManager> m_speechRecognitionRemoteRealtimeMediaSourceManager;
 #endif
     const std::unique_ptr<WebLockRegistryProxy> m_webLockRegistry;
-    const UniqueRef<WebPermissionControllerProxy> m_webPermissionController;
+    SWIFT_UNSAFE const UniqueRef<WebPermissionControllerProxy> m_webPermissionController;
 #if ENABLE(ROUTING_ARBITRATION)
     const std::unique_ptr<AudioSessionRoutingArbitratorProxy> m_routingArbitrator;
 #endif

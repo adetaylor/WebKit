@@ -133,7 +133,7 @@ struct WebPushMessage;
 struct WebsiteData;
 struct WebsiteDataStoreParameters;
 
-class NetworkProcessProxy final : public AuxiliaryProcessProxy {
+class SWIFT_PRIVATE_FILEID("WebKit/NetworkProcessProxy.swift") NetworkProcessProxy final : public AuxiliaryProcessProxy {
     WTF_MAKE_TZONE_ALLOCATED(NetworkProcessProxy);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(NetworkProcessProxy);
 public:
@@ -495,7 +495,8 @@ private:
 
     const std::unique_ptr<DownloadProxyMap> m_downloadProxyMap;
 
-    const UniqueRef<API::CustomProtocolManagerClient> m_customProtocolManagerClient;
+    // FIXME: Remove SWIFT_UNSAFE from m_customProtocolManagerClient below when Swift refuses to assign it in an extension in the type's own file.
+    SWIFT_UNSAFE const UniqueRef<API::CustomProtocolManagerClient> m_customProtocolManagerClient;
 #if ENABLE(LEGACY_CUSTOM_PROTOCOL_MANAGER)
     LegacyCustomProtocolManagerProxy m_customProtocolManagerProxy;
 #endif
@@ -503,7 +504,7 @@ private:
     RefPtr<ProcessThrottler::Activity> m_activityFromWebProcesses;
 
 #if ENABLE(ADVANCED_PRIVACY_PROTECTIONS)
-    const RefPtr<ListDataObserver> m_storageAccessPromptQuirksDataUpdateObserver;
+    SWIFT_UNSAFE const RefPtr<ListDataObserver> m_storageAccessPromptQuirksDataUpdateObserver;
 #endif
 
     struct UploadActivity {
@@ -538,12 +539,12 @@ private:
     // because the network process is not allowed to talk to talk to runningboardd due
     // to sandboxing. See rdar://112406083 & rdar://112086186 for potential long-term
     // fixes.
-    const Ref<ProcessThrottlerActivity> m_backgroundActivityToPreventSuspension;
+    SWIFT_UNSAFE const Ref<ProcessThrottlerActivity> m_backgroundActivityToPreventSuspension;
 #endif
 
 #if PLATFORM(IOS_FAMILY)
-    const RetainPtr<id> m_backgroundObserver;
-    const RetainPtr<id> m_foregroundObserver;
+    SWIFT_UNSAFE const RetainPtr<id> m_backgroundObserver;
+    SWIFT_UNSAFE const RetainPtr<id> m_foregroundObserver;
 #endif
 };
 

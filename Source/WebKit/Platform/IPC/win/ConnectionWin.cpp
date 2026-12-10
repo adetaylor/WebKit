@@ -146,7 +146,7 @@ void Connection::readEventHandler()
             ASSERT(decoder);
             if (!decoder)
                 return;
-            processIncomingMessage(ReceivedDecoder { WTF::move(decoder) });
+            processIncomingMessage(*decoder);
         }
 
         // Find out the size of the next message in the pipe (if there is one) so that we can read

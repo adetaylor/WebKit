@@ -33,7 +33,6 @@
 #include "IPCUtilities.h"
 #include "StreamConnectionWorkQueue.h"
 #include "StreamServerConnection.h"
-#include <wtf/WTFProcess.h>
 
 #if ENABLE(IPC_TESTING_SWIFT)
 #include "IPCSwiftStreamTesterMessages.h"
@@ -120,16 +119,6 @@ void IPCStreamTester::syncMessageReturningSharedMemory1(uint32_t byteCount, Comp
     completionHandler(WTF::move(result));
 }
 
-void IPCStreamTester::syncMessageEmptyReply(uint32_t, CompletionHandler<void()>&& completionHandler)
-{
-    completionHandler();
-}
-
-void IPCStreamTester::syncMessage(uint32_t value, CompletionHandler<void(uint32_t)>&& completionHandler)
-{
-    completionHandler(value);
-}
-
 void IPCStreamTester::syncMessageNotStreamEncodableReply(uint32_t value, CompletionHandler<void(uint32_t)>&& completionHandler)
 {
     completionHandler(value);
@@ -138,29 +127,6 @@ void IPCStreamTester::syncMessageNotStreamEncodableReply(uint32_t value, Complet
 void IPCStreamTester::syncMessageNotStreamEncodableBoth(uint32_t value, CompletionHandler<void(uint32_t)>&& completionHandler)
 {
     completionHandler(value);
-}
-
-void IPCStreamTester::syncCrashOnZero(int32_t value, CompletionHandler<void(int32_t)>&& completionHandler)
-{
-    if (!value) {
-        // Use exit so that we don't leave a crash report.
-        terminateProcess(EXIT_SUCCESS);
-    }
-    completionHandler(value);
-}
-
-void IPCStreamTester::asyncPing(uint32_t value, CompletionHandler<void(uint32_t)>&& completionHandler)
-{
-    completionHandler(value + 1);
-}
-
-void IPCStreamTester::emptyMessage()
-{
-}
-
-void IPCStreamTester::checkInvalidMessages(CompletionHandler<void(uint32_t)>&& completionHandler)
-{
-    completionHandler(std::exchange(m_invalidMessages, 0));
 }
 
 #if USE(FOUNDATION)

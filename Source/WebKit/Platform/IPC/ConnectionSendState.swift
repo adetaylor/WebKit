@@ -394,12 +394,12 @@ extension ConnectionSendLock {
             state.sendPortState = .connected(sendPort, source)
             // Messages queued before the source was registered get no send-possible notification, so send
             // them once the source is registered.
-            source.setRegistrationHandler {
-                connection.sendOutgoingMessages()
+            source.setRegistrationHandler { [self] in
+                withExtendedLifetime(connection) { sendOutgoingMessages() }
             }
             // The receiver may have room for the queued messages now.
-            source.setEventHandler {
-                connection.sendOutgoingMessages()
+            source.setEventHandler { [self] in
+                withExtendedLifetime(connection) { sendOutgoingMessages() }
             }
             source.setCancelHandler {
                 // Release our send right.
@@ -420,17 +420,17 @@ extension ConnectionSendLock {
     }
 
     /// In open, once the receive right has its no-senders notification; the source owns the right from here.
-    func openReceiveSource(_ connection: IPC.Connection, port: mach_port_t, guardContext: UInt64) {
+    func openReceiveSource(
+        _ connection: IPC.Connection,
+        port: mach_port_t,
+        guardContext: UInt64,
+        eventHandler: @escaping DispatchSourceProtocol.DispatchSourceHandler
+    ) {
         guard let queue = connection.retainedConnectionDispatchQueue() else {
             fatalError()
         }
         let source = DispatchSource.makeMachReceiveSource(port: port, queue: queue)
-        let storage = MachMessageReceiveStorage()
-        source.setEventHandler {
-            var error = IPC.MachMessageReceiveResult.InvalidMessage
-            let decoder = storage.receive(port, &error)
-            unsafe connection.receiveSourceEventHandler(consuming: decoder, error) // U5(connection queue): the source's queue
-        }
+        source.setEventHandler(handler: eventHandler)
         source.setCancelHandler {
             withExtendedLifetime(connection) { destroyReceiveRight(port, guardContext) }
         }

@@ -1182,6 +1182,7 @@ if (WebKit_USE_PLATFORM_SUBTARGET)
         Platform/IPC/Decoder.cpp
         Platform/IPC/Encoder.cpp
 
+        Platform/IPC/cocoa/ConnectionCocoa.mm
         Platform/IPC/cocoa/MachMessage.cpp
     )
     foreach (_f IN LISTS WebKitPlatform_SWIFT_INTEROP_SOURCES)
@@ -1817,6 +1818,9 @@ list(APPEND WebKit_SOURCES
 set_source_files_properties(
     ${WebKit_DERIVED_SOURCES_DIR}/GPUConnectionToWebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/GPUProcessMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/IPCConnectionTesterMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/IPCStreamTesterMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/IPCTesterMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/NetworkConnectionToWebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/NetworkProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/NetworkStorageManagerMessageReceiver.swift
@@ -1824,12 +1828,14 @@ set_source_files_properties(
     ${WebKit_DERIVED_SOURCES_DIR}/ServiceWorkerFetchTaskMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebAuthenticatorCoordinatorProxyMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebBackForwardListMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/WebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWServerConnectionMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWServerToContextConnectionMessageReceiver.swift
     PROPERTIES GENERATED TRUE)
 list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/GPUProcess/GPUConnectionToWebProcess.swift
     ${WEBKIT_DIR}/GPUProcess/GPUProcess.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/GPUProcessConnection.swift
     ${WEBKIT_DIR}/GPUProcess/RemoteSharedResourceCache.swift
     ${WEBKIT_DIR}/GPUProcess/graphics/RemoteSnapshot.swift
     ${WEBKIT_DIR}/GPUProcess/graphics/RemoteSnapshotDisplayLists.swift
@@ -1870,8 +1876,12 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/NetworkProcess/ServiceWorker/WebSWOriginStore.swift
     ${WEBKIT_DIR}/NetworkProcess/ServiceWorker/WebSWServerConnection.swift
     ${WEBKIT_DIR}/NetworkProcess/ServiceWorker/WebSWServerToContextConnection.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/IPCConnectionTesterMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/IPCStreamTesterMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/IPCTesterMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/ServiceWorkerFetchTaskMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebBackForwardListMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/WebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWServerConnectionMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWServerToContextConnectionMessageReceiver.swift
     ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCache.swift
@@ -2298,11 +2308,18 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WEBKIT_DIR}/NetworkProcess/NetworkConnectionToWebProcess.swift
         ${WEBKIT_DIR}/Shared/AuxiliaryProcess.swift
         ${WEBKIT_DIR}/Shared/EntryPointUtilities/Cocoa/XPCService/XPCService.swift
+        ${WEBKIT_DIR}/Shared/IPCConnectionTester.swift
+        ${WEBKIT_DIR}/Shared/IPCStreamTester.swift
+        ${WEBKIT_DIR}/Shared/IPCTester.swift
         ${WEBKIT_DIR}/Shared/mac/Sandbox.swift
         ${WEBKIT_DIR}/UIProcess/AuxiliaryProcessProxy.swift
+        ${WEBKIT_DIR}/UIProcess/GPU/GPUProcessProxy.swift
         ${WEBKIT_DIR}/UIProcess/Launcher/ProcessLauncher.swift
+        ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy.swift
         ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
+        ${WEBKIT_DIR}/UIProcess/WebProcessProxy.swift
         ${WEBKIT_DIR}/WebProcess/Network/NetworkProcessConnection.swift
+        ${WEBKIT_DIR}/WebProcess/WebProcess.swift
     )
 elseif (SWIFT_REQUIRED)
     # The same, without the XPC service, the sandbox and the launcher's Cocoa half.
@@ -2331,14 +2348,20 @@ if (WebKit_USE_PLATFORM_SUBTARGET)
     WEBKIT_COMPUTE_SOURCES(WebKitPlatform)
     list(REMOVE_ITEM WebKitPlatform_SOURCES ${WebKitPlatform_SWIFT_INTEROP_SOURCES})
     set(WebKitPlatform_SWIFT_SOURCES
+        ${WEBKIT_DIR}/Platform/IPC/AsyncReplyHandlers.swift
         ${WEBKIT_DIR}/Platform/IPC/ConnectionSendLock.swift
         ${WEBKIT_DIR}/Platform/IPC/ConnectionSendState.swift
         ${WEBKIT_DIR}/Platform/IPC/ConnectionState.swift
         ${WEBKIT_DIR}/Platform/IPC/DecoderHeader.swift
         ${WEBKIT_DIR}/Platform/IPC/Encoder.swift
+        ${WEBKIT_DIR}/Platform/IPC/IdentifierHashTable.swift
         ${WEBKIT_DIR}/Platform/IPC/IncomingMessagesLock.swift
         ${WEBKIT_DIR}/Platform/IPC/MessageRing.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamClientConnection.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamConnectionWorkQueue.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamConnectionWorkQueueLock.swift
         ${WEBKIT_DIR}/Platform/IPC/StreamServerConnection.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamServerReceiversLock.swift
         ${WEBKIT_DIR}/Platform/IPC/SwiftInlineState.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageState.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageStateQueuesLock.swift

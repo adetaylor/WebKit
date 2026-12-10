@@ -33,10 +33,15 @@
 #endif
 
 #include "AuxiliaryProcess.h"
+#include "IPCConnectionTester.h"
+#include "IPCConnectionTesterMessages.h"
+#include "IPCStreamTester.h"
+#include "IPCStreamTesterMessages.h"
 #include "IPCSwiftStreamTesterCount.h"
 #include "IPCSwiftStreamTesterMessages.h"
 #include "IPCSwiftWorkQueueTesterMessages.h"
 #include "IPCSwiftWorkQueueTesterSupport.h"
+#include "IPCTesterMessages.h"
 #include "IPCTesterReceiverMessages.h"
 #include "Logging.h"
 #include "NetworkConnectionToWebProcess.h"
@@ -44,12 +49,16 @@
 #include "SecurityFlags.h"
 #include "StreamClientConnection.h"
 #include "StreamConnectionWorkQueue.h"
+#include "TestParameter.h"
 #include "WebCookieJar.h"
+#include "WebIDBConnectionToServer.h"
 #include "WebProcess.h"
 // WebProcess.h only forward-declares WebProcessCreationParameters, which Swift needs complete to read its fields.
 #include "WebProcessCreationParameters.h"
+#include "WebProcessMessages.h"
 #include "WebProcessSupplement.h"
 #include "WebResourceLoader.h"
+#include "WebSWClientConnection.h"
 // NetworkConnectionToWebProcess.h holds a RefPtr<WebSharedWorkerServerToContextConnection>, whose reset in Swift needs
 // the complete type.
 #include "WebSharedWorkerServerToContextConnection.h"
@@ -96,6 +105,10 @@
 #include "RemoteSharedResourceCache.h"
 #include "RemoteSnapshotSink.h"
 #include "SwiftReceiverRegistration.h"
+#endif
+
+#if ENABLE(GPU_PROCESS) && ENABLE(GPU_PROCESS_MODEL)
+#include "RemoteGPUModel.h"
 #endif
 
 #if ENABLE(GPU_PROCESS_CORE_SWIFT)

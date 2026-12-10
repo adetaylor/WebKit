@@ -26,13 +26,20 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+import Foundation
 import Synchronization
 import WebKit_Platform_IPC
 
 // What processIncomingMessage decided for the message with its locks held, acted on once both are released.
 private enum IncomingMessageAction: Sendable {
-    // Nothing more to do here; the outcome goes to the C++ caller.
-    case finish(IPC.IncomingMessageOutcome)
+    // Nothing more to do.
+    case handled
+    // Invalid: the client is told.
+    case invalidMessage
+    // An async reply or cancel for an invalid destination: the client is told.
+    case invalidAsyncReplyDestination
+    // An async reply or cancel whose handler, registered with a dispatcher, was taken: it is called.
+    case asyncReplyWithDispatcher
     // A sync reply, for its pending sync request.
     case processSyncReply
     // Queued, or for no one: dispatch the work for the main run loop, if any.
@@ -53,7 +60,6 @@ private enum IncomingMessageAction: Sendable {
 // What processIncomingMessage needs to know of its connection, which does not change once the connection is open.
 private struct ReceivingConnection {
     let dispatcherIsMainRunLoop: Bool
-    let isIncomingMessagesThrottlingEnabled: Bool
 }
 
 // What processIncomingMessage needs to know of a received message that no receive queue took.
@@ -65,8 +71,10 @@ private struct IncomingMessageTraits {
     let dispatchWhenWaitingForSyncReply: IPC.ShouldDispatchWhenWaitingForSyncReply
     let maintainsOrderingWithAsyncMessages: Bool
 
-    init?(_ header: IPC.DecoderHeader, _ message: borrowing IPC.ReceivedDecoder) {
-        guard unsafe message.isValid() else { // U5(incoming messages lock): held by incomingMessageAction, the only caller, before the message is queued, so its ReceivedDecoder is the decoder's one owner
+    init?(_ header: IPC.DecoderHeader, _ message: borrowing ReceivedDecoder) {
+        // The lock is held by incomingMessageAction, the only caller, before the message is queued, so its
+        // ReceivedDecoder is the decoder's one Swift owner.
+        guard unsafe message.decoder.isValid() else { // U5(incoming messages lock): held
             return nil
         }
         let name = header.messageName
@@ -77,7 +85,7 @@ private struct IncomingMessageTraits {
         maintainsOrderingWithAsyncMessages = header.shouldMaintainOrderingWithAsyncMessages
         isDisallowedWhileWaitingForSyncReply =
             (dispatchWhenWaitingForSyncReply == .YesDuringUnboundedIPC && !IPC.messageAllowedWhenWaitingForUnboundedSyncReply(name))
-            || (dispatchWhenWaitingForSyncReply == .Yes && !message.isAllowedWhenWaitingForSyncReply())
+            || (dispatchWhenWaitingForSyncReply == .Yes && !message.decoder.isAllowedWhenWaitingForSyncReply())
     }
 }
 
@@ -169,7 +177,7 @@ struct WaitForMessageState: ~Copyable {
     var active: ActiveWait?
     var shouldWaitForMessages = true
     var semaphore: SharedMachSemaphore?
-    private var slot = IPC.ReceivedDecoder()
+    private var slot = ReceivedDecoder()
 
     init() {
     }
@@ -177,13 +185,13 @@ struct WaitForMessageState: ~Copyable {
     var hasMessage: Bool { !slot.isNull() }
 
     /// Fills the empty slot from `decoder`, leaving it null.
-    mutating func fill(from decoder: inout IPC.ReceivedDecoder) {
+    mutating func fill(from decoder: inout ReceivedDecoder) {
         precondition(active != nil && slot.isNull())
         swap(&slot, &decoder)
     }
 
     /// Ends the wait, and moves the slot into `decoder`, which must be null.
-    mutating func finish(into decoder: inout IPC.ReceivedDecoder) {
+    mutating func finish(into decoder: inout ReceivedDecoder) {
         precondition(decoder.isNull())
         active = nil
         swap(&slot, &decoder)
@@ -194,15 +202,116 @@ struct WaitForMessageState: ~Copyable {
 extension WaitForMessageState: Sendable {
 }
 
+/// The connection's receive queues, and the receiver names and destinations of the messages each takes.
+private struct ReceiveQueues {
+    private struct DestinationKey: Hashable {
+        let receiverName: UInt8
+        let destinationID: UInt64
+
+        init(_ receiverName: IPC.ReceiverName, _ destinationID: UInt64) {
+            self.receiverName = receiverName.rawValue
+            self.destinationID = destinationID
+        }
+    }
+
+    private var anyDestinationQueues: [(receiverName: IPC.ReceiverName, queue: IPC.RefCountedMessageReceiveQueue)] = []
+    private var destinationQueues: [DestinationKey: IPC.RefCountedMessageReceiveQueue] = [:]
+    private(set) var anyReceiverQueue: IPC.RefCountedMessageReceiveQueue?
+
+    var isEmpty: Bool {
+        anyReceiverQueue == nil && anyDestinationQueues.isEmpty && destinationQueues.isEmpty
+    }
+
+    /// The queue of a valid message to `receiverName` and `destinationID`: its receiver's for any destination, before
+    /// its receiver's for that destination.
+    @inline(always)
+    func queue(_ receiverName: IPC.ReceiverName, _ destinationID: UInt64) -> IPC.RefCountedMessageReceiveQueue? {
+        if let queue = anyDestinationQueues.first(where: { $0.receiverName == receiverName })?.queue {
+            return queue
+        }
+        return destinationQueues.isEmpty ? nil : destinationQueues[DestinationKey(receiverName, destinationID)]
+    }
+
+    /// Adds the queue for the messages that `receiverMatcher` matches; for a receiver that has one, the first is kept,
+    /// and the queue for any receiver replaces the one before.
+    mutating func add(_ queue: IPC.RefCountedMessageReceiveQueue, _ receiverMatcher: IPC.ReceiverMatcher) {
+        guard let receiverName = Optional(fromCxx: receiverMatcher.receiverName) else {
+            assert(anyReceiverQueue == nil)
+            anyReceiverQueue = queue
+            return
+        }
+        guard let destinationID = Optional(fromCxx: receiverMatcher.destinationID) else {
+            let isNew = !anyDestinationQueues.contains { $0.receiverName == receiverName }
+            assert(isNew)
+            if isNew {
+                anyDestinationQueues.append((receiverName, queue))
+            }
+            return
+        }
+        let key = DestinationKey(receiverName, destinationID)
+        let isNew = destinationQueues[key] == nil
+        assert(isNew)
+        if isNew {
+            destinationQueues[key] = queue
+        }
+    }
+
+    mutating func remove(_ receiverMatcher: IPC.ReceiverMatcher) {
+        guard let receiverName = Optional(fromCxx: receiverMatcher.receiverName) else {
+            assert(anyReceiverQueue != nil)
+            anyReceiverQueue = nil
+            return
+        }
+        guard let destinationID = Optional(fromCxx: receiverMatcher.destinationID) else {
+            let index = anyDestinationQueues.firstIndex { $0.receiverName == receiverName }
+            assert(index != nil)
+            if let index {
+                anyDestinationQueues.remove(at: index)
+            }
+            return
+        }
+        let removed = destinationQueues.removeValue(forKey: DestinationKey(receiverName, destinationID))
+        assert(removed != nil)
+    }
+}
+
 /// The state behind the connection's incoming messages lock; IncomingMessagesLock names the threads that reach it.
 ///
-/// The connection's receive queue map, in C++, is reached with this lock held only, through SWIFT_UNSAFE members. A
-/// decoder leaves the messages only by swap with a null one.
+/// A decoder leaves the messages only by swap with a null one.
 struct IncomingMessagesState: ~Copyable {
-    var messages = MessageRing<IPC.ReceivedDecoder>(capacity: 16)
+    var messages = MessageRing<ReceivedDecoder>(capacity: 16)
     var syncState: SyncMessageState?
+    fileprivate var receiveQueues = ReceiveQueues()
+    /// Nil unless throttling was enabled, before the connection opened.
+    var throttlingLevel: UInt8?
+    /// Set once the remote process's termination was requested; no message is queued after it.
+    var didRequestProcessTermination = false
 
     init() {
+    }
+
+    /// The number of the `totalMessages` pending messages that dispatchIncomingMessages dispatches before yielding.
+    ///
+    /// It moves the throttling level up or down by one. Throttling must be enabled.
+    @inline(always)
+    mutating func numberOfMessagesToProcess(_ totalMessages: Int) -> Int {
+        // Never dispatch more than 600 messages without returning to the run loop, we can go as low as 60 with maximum throttling level.
+        let maxIncomingMessagesDispatchingBatchSize = 600
+        let maxThrottlingLevel: UInt8 = 9
+
+        guard let level = throttlingLevel else {
+            preconditionFailure("throttling is not enabled")
+        }
+        let batchSize = maxIncomingMessagesDispatchingBatchSize / (Int(level) + 1)
+
+        if totalMessages > maxIncomingMessagesDispatchingBatchSize {
+            // The C++'s `uint8_t` narrowing wraps 256 to 0, not on purpose: the level is at most 9, so it cannot reach 255.
+            throttlingLevel = min(level &+ 1, maxThrottlingLevel)
+        } else if level != 0 {
+            throttlingLevel = level - 1
+        }
+
+        return min(totalMessages, batchSize)
     }
 }
 
@@ -215,7 +324,7 @@ extension IncomingMessagesState: Sendable {
 /// A null reply decoder is no reply yet.
 struct PendingSyncReply: ~Copyable {
     let syncRequestID: UInt64
-    var replyDecoder = IPC.ReceivedDecoder()
+    var replyDecoder = ReceivedDecoder()
     var identifierOfLastMessageToDispatchBeforeSyncReply: UInt64?
 
     init(syncRequestID: UInt64) {
@@ -238,17 +347,31 @@ struct SyncReplyState: ~Copyable {
 extension SyncReplyState: Sendable {
 }
 
+/// A connection's key into AsyncReplyHandlers, which only this file makes.
+///
+/// It holds the slot's generation, the slot and the stripe, and AsyncReplyHandlers never issues it again.
+struct AsyncReplyHandlersOwner: ~Copyable {
+    private let key: UInt64
+
+    fileprivate init(_ key: UInt64) {
+        self.key = key
+    }
+
+    var identifier: UInt64 { key }
+}
+
 /// The state of one IPC::Connection: its incoming messages, its wait for a message, its pending sync replies, its
 /// dispatcher's SyncMessageState, and on Cocoa its outgoing messages and send port.
 ///
 /// Held by the Connection from its constructor to its destructor. No reference to a connection is dropped with a lock
-/// held: each entry borrows its C++ caller's, and the async reply handlers leave the lock only in the C++ caller's
-/// slots.
+/// held: each entry borrows its C++ caller's. Its connection's async reply handlers are in AsyncReplyHandlers, under the
+/// key AsyncReplyHandlers issued for it, until its destructor.
 ///
-/// Lock order: receive queue registration (C++), then wait-for-message, then incoming messages, then SyncMessageState;
-/// sync reply, then incoming messages, then SyncMessageState; incoming messages, then the async reply handlers lock
-/// (C++, a leaf). The send lock nests no other and is nested in none, and the wait-for-message and sync reply locks
-/// never nest.
+/// Each entry takes an IPC::ConnectionStateKey, which only IPC::Connection can make, so only its C++ calls them.
+///
+/// Lock order: wait-for-message, then incoming messages, then SyncMessageState; sync reply, then incoming messages,
+/// then SyncMessageState; incoming messages, then the connection's async reply handlers stripe lock (a leaf). The send
+/// lock nests no other and is nested in none, and the wait-for-message and sync reply locks never nest.
 @_expose(Cxx)
 final class ConnectionState: Sendable {
     private let waitForMessage = WaitForMessageLock()
@@ -258,140 +381,197 @@ final class ConnectionState: Sendable {
     // The Mach send state. The other platforms send in C++ (Connection::platformSendOutgoingMessage).
     private let send: ConnectionSendLock
     #endif
-    /// The bound SyncMessageState's scheduling of this connection.
-    ///
-    /// Guarded, with syncStateSerial, by the state's queues lock: relaxed loads and stores inside queues.withLock only.
-    let syncStateScheduling = Atomic<SyncStateScheduling>(.idle)
-    /// The serial of the SyncMessageState the scheduling belongs to; 0 if never bound.
-    let syncStateSerial = Atomic<UInt64>(0)
+    private let asyncReplyHandlersOwner: AsyncReplyHandlersOwner
+    private let syncStateBinding = SyncStateBinding()
 
     private init(_ key: IPC.ConnectionStateKey) {
         #if canImport(Darwin)
         send = ConnectionSendLock(key)
         #endif
+        asyncReplyHandlersOwner = AsyncReplyHandlersOwner(AsyncReplyHandlers.shared.issueOwnerKey())
+    }
+
+    /// Drops the async reply handlers left, on the thread that destroys the connection.
+    deinit {
+        AsyncReplyHandlers.shared.removeOwner(asyncReplyHandlersOwner)
     }
 
     static func create(_ key: IPC.ConnectionStateKey) -> ConnectionState {
         ConnectionState(key)
     }
 
+    /// The key of the connection's async reply handlers, which the Connection constructor reads once.
+    @used
+    func asyncReplyHandlersOwnerKey(_ key: IPC.ConnectionStateKey) -> UInt64 {
+        asyncReplyHandlersOwner.identifier
+    }
+
     /// Binds the connection to its dispatcher's SyncMessageState.
     ///
     /// On the thread that opens it, before it receives.
     @used
-    func open(_ dispatcher: consuming IPC.SyncMessageStateDispatcher) {
+    func open(_ key: IPC.ConnectionStateKey, _ dispatcher: consuming IPC.SyncMessageStateDispatcher) {
         let syncState = SyncMessageState.getOrCreate(dispatcher)
         incoming.withLock { incoming in
-            syncState.bind(self)
+            syncState.bind(syncStateBinding)
             incoming.syncState = syncState
         }
     }
 
     /// Drops the SyncMessageState with the incoming messages lock held, on the dispatcher's thread.
     @used
-    func invalidate() {
+    func invalidate(_ key: IPC.ConnectionStateKey) {
         incoming.withLock { $0.syncState = nil }
     }
 
-    /// Dispatches the C++ caller's task to the dispatcher if the connection is open; any thread.
+    /// Dispatches the call to the connection's client on the dispatcher if the connection is open; any thread.
     ///
-    /// The task is dispatched with the incoming messages lock held.
-    @used
-    func dispatchToClient(_ connection: IPC.Connection) {
+    /// The call is dispatched with the incoming messages lock held.
+    fileprivate func dispatchToClient(
+        _ connection: IPC.Connection,
+        _ call: IPC.ClientCall,
+        _ messageName: IPC.MessageName,
+        _ indicesOfObjectsFailingDecoding: consuming IPC.IndicesOfObjectsFailingDecoding
+    ) {
+        var pendingIndices = Optional(indicesOfObjectsFailingDecoding)
         incoming.withLock { incoming in
-            if incoming.syncState != nil {
-                connection.dispatchClientRunLoopTask()
+            if incoming.syncState != nil, let indices = pendingIndices.take() {
+                dispatchClientHop(connection, call, messageName, indices)
             }
         }
     }
 
-    // The C++ caller points the handler slots at its locals for the call.
-    private func asyncReplyHandlersWithDispatcher(
-        _ operation: IPC.AsyncReplyHandlersOperation,
+    // Has the dispatcher request the termination of the remote process, with the incoming messages lock held.
+    @inline(never)
+    private func requestRemoteProcessTermination() {
+        dispatchClientHop(IPC.Connection.caller(), .RequestRemoteProcessTermination, .Invalid, IPC.IndicesOfObjectsFailingDecoding())
+    }
+
+    private func dispatchClientHop(
+        _ connection: IPC.Connection,
+        _ call: IPC.ClientCall,
+        _ messageName: IPC.MessageName,
+        _ indicesOfObjectsFailingDecoding: consuming IPC.IndicesOfObjectsFailingDecoding
+    ) {
+        connection.dispatchClientHop(call, messageName, indicesOfObjectsFailingDecoding) // U6(client hop): by value, holding no reference
+    }
+
+    /// Calls the connection's async reply handlers as cancelled, on the thread that invalidates or destroys it.
+    @used
+    func cancelAsyncReplyHandlers(_ key: IPC.ConnectionStateKey) {
+        AsyncReplyHandlers.shared.cancelAll(asyncReplyHandlersOwner)
+    }
+
+    // Gives the message to `queueIfValid` if it is valid, or else to `queue`, with the incoming messages lock held.
+    @inline(always)
+    private func enqueue(
+        _ message: inout ReceivedDecoder,
+        _ queueIfValid: IPC.RefCountedMessageReceiveQueue?,
+        _ queue: IPC.RefCountedMessageReceiveQueue?
+    ) -> Bool {
+        // Taken out first, so that Swift adds no reference of its own around the call.
+        let decoder = message.take()
+        let isEnqueued = unsafe IPC.Connection.callerEnqueueToReceiveQueueLocked( // U5(incoming messages lock): held
+            decoder,
+            queueIfValid,
+            queue
+        )
+        if !isEnqueued {
+            message = ReceivedDecoder(consume decoder)
+        }
+        return isEnqueued
+    }
+
+    @inline(always)
+    private func enqueueToReceiveQueue(
+        _ message: inout ReceivedDecoder,
+        _ receiverName: IPC.ReceiverName,
         _ destinationID: UInt64,
         _ incoming: inout IncomingMessagesState
     ) -> Bool {
-        unsafe IPC.Connection.callerAsyncReplyHandlersWithDispatcherLocked(operation, destinationID) // U5(incoming messages lock): held
-    }
-
-    @used
-    func addAsyncReplyHandlerWithDispatcher(_ destinationID: UInt64) {
-        incoming.withLock { _ = asyncReplyHandlersWithDispatcher(.Add, destinationID, &$0) }
-    }
-
-    @used
-    func takeAsyncReplyHandlerWithDispatcher(_ destinationID: UInt64) {
-        incoming.withLock { _ = asyncReplyHandlersWithDispatcher(.Take, destinationID, &$0) }
-    }
-
-    @used
-    func hasAsyncReplyHandlerWithDispatcher(_ destinationID: UInt64) -> Bool {
-        incoming.withLock { asyncReplyHandlersWithDispatcher(.Contains, destinationID, &$0) }
-    }
-
-    @used
-    func takeAllAsyncReplyHandlers() {
-        incoming.withLock { _ = asyncReplyHandlersWithDispatcher(.TakeAll, 0, &$0) }
-    }
-
-    private func enqueueToReceiveQueue(
-        _ message: inout IPC.ReceivedDecoder,
-        _ incoming: inout IncomingMessagesState
-    ) -> Bool {
-        unsafe IPC.Connection.callerEnqueueToReceiveQueueLocked(&message) // U5(incoming messages lock): held
+        let queueIfValid = incoming.receiveQueues.queue(receiverName, destinationID)
+        guard queueIfValid != nil || incoming.receiveQueues.anyReceiverQueue != nil else {
+            return false
+        }
+        return enqueue(&message, queueIfValid, incoming.receiveQueues.anyReceiverQueue)
     }
 
     /// Receives a message on the connection queue (or, for a test's unwrapped message, the dispatcher's thread).
     ///
-    /// A message that the outcome names stays in `message` for the caller.
+    /// Of the C++ this calls, callerEnqueueToReceiveQueueLocked keeps the decoder, as a receive queue's reference,
+    /// as does the only handler run inline, an async reply handler with a dispatcher, after both locks are released.
     ///
-    /// Safety: `message` is the by-value parameter of `Connection::processIncomingMessage`, passed by reference, so
-    /// Swift has sole access to it for the call. During the borrow Swift calls `ReceivedDecoder`'s `header`, `isValid`,
-    /// `isAllowedWhenWaitingForSyncReply`, `isNull`, constructor, move constructor and destructor; `messageIsSync`,
-    /// `messageAllowedWhenWaitingForUnboundedSyncReply`, `messageIsReplyToAsyncWithReply` and
-    /// `UnboundedSynchronousIPCScope::hasOngoingUnboundedSyncIPC`; `Connection::caller` (with a `Connection` ref),
-    /// `callerEnqueueToReceiveQueueLocked`, `callerAsyncReplyHandlersWithDispatcherLocked`,
-    /// `callerDispatchIncomingSyncMessageCallbacks`, `callerDidRequestProcessTermination`,
-    /// `callerRequestRemoteProcessTerminationForPendingMessages` and `callerDispatchIncomingMessageWork`; and
-    /// `semaphore_signal`. Only the `ReceivedDecoder` members and `callerEnqueueToReceiveQueueLocked`, which moves the
-    /// decoder out to a receive queue, reach `message`, each through Swift's reference. The others run no handler
-    /// inline.
+    /// `receivingConnection` is the connection the message arrived on, borrowed for the call.
     @used
     func processIncomingMessage(
-        _ message: inout IPC.ReceivedDecoder,
+        _ key: IPC.ConnectionStateKey,
+        _ decoder: IPC.Decoder,
+        _ receiverName: IPC.ReceiverName,
         _ isAsyncReplyOrCancel: Bool,
         dispatcherIsMainRunLoop: Bool,
-        isIncomingMessagesThrottlingEnabled: Bool
-    ) -> IPC.IncomingMessageOutcome {
-        let connection = ReceivingConnection(
-            dispatcherIsMainRunLoop: dispatcherIsMainRunLoop,
-            isIncomingMessagesThrottlingEnabled: isIncomingMessagesThrottlingEnabled
-        )
+        receivingConnection: borrowing IPC.Connection?
+    ) {
+        assert(receiverName != .Invalid)
+        let connection = ReceivingConnection(dispatcherIsMainRunLoop: dispatcherIsMainRunLoop)
+        var message = ReceivedDecoder(decoder)
         let header = message.header()
         // FIXME: These are practically the same mutex, so maybe they could be merged.
         let action = waitForMessage.withLock { wait -> IncomingMessageAction in
             incoming.withLock { incoming -> IncomingMessageAction in
-                incomingMessageAction(connection, &message, header, isAsyncReplyOrCancel, &wait, &incoming)
+                incomingMessageAction(connection, &message, header, receiverName, isAsyncReplyOrCancel, &wait, &incoming)
             }
         }
         switch consume action {
-        case .finish(let outcome):
-            return outcome
+        case .handled:
+            return
+        case .invalidMessage:
+            dispatchDidReceiveInvalidMessage(message)
+        case .invalidAsyncReplyDestination:
+            #if ENABLE_IPC_TESTING_API
+            // Don't terminate WebContent sender for IPC Testing
+            if IPC.Connection.caller().ignoreInvalidMessageForTesting() {
+                return
+            }
+            #endif
+            dispatchDidReceiveInvalidMessage(message)
+        case .asyncReplyWithDispatcher:
+            callTakenAsyncReplyHandler(receivingConnection, message, header)
         case .processSyncReply:
             processIncomingSyncReply(&message)
-            return .Handled
         case .dispatch(let mainRunLoopWork):
             if let mainRunLoopWork {
                 IPC.Connection.callerDispatchIncomingMessageWork(mainRunLoopWork)
             }
-            return .Handled
         case .wakeAndDispatch(let waiter, let mainRunLoopWork):
             waiter.signal()
             if let mainRunLoopWork {
                 IPC.Connection.callerDispatchIncomingMessageWork(mainRunLoopWork)
             }
-            return .Handled
         }
+    }
+
+    @inline(never)
+    private func dispatchDidReceiveInvalidMessage(_ message: borrowing ReceivedDecoder) {
+        IPC.Connection.caller().dispatchDidReceiveInvalidMessage(message.decoder)
+    }
+
+    @inline(never)
+    private func callTakenAsyncReplyHandler(
+        _ connection: borrowing IPC.Connection?,
+        _ message: borrowing ReceivedDecoder,
+        _ header: IPC.DecoderHeader
+    ) {
+        // A CancelAsyncReply for a dispatcher-registered reply handler is handled here so that the cancellation runs
+        // on the registered dispatcher.
+        // Invoking with a null decoder runs the handler with the default ("cancelled") reply arguments.
+        let replyDecoder = header.messageName == .CancelAsyncReply ? nil : message.decoder
+        _ = AsyncReplyHandlers.shared.callHandler(
+            asyncReplyHandlersOwner,
+            .taken,
+            header.destinationID,
+            connection,
+            replyDecoder
+        )
     }
 
     // processIncomingMessage with its wait-for-message and incoming messages locks held: gives the message to a receive
@@ -400,34 +580,35 @@ final class ConnectionState: Sendable {
     @inline(always)
     private func incomingMessageAction(
         _ connection: ReceivingConnection,
-        _ message: inout IPC.ReceivedDecoder,
+        _ message: inout ReceivedDecoder,
         _ header: IPC.DecoderHeader,
+        _ receiverName: IPC.ReceiverName,
         _ isAsyncReplyOrCancel: Bool,
         _ wait: inout WaitForMessageState,
         _ incoming: inout IncomingMessagesState
     ) -> IncomingMessageAction {
-        if enqueueToReceiveQueue(&message, &incoming) {
-            return .finish(.Handled)
+        if enqueueToReceiveQueue(&message, receiverName, header.destinationID, &incoming) {
+            return .handled
         }
         guard let traits = IncomingMessageTraits(header, message) else {
             // If the message is invalid, we could send back a SyncMessageError. In case the message
             // would need a reply, we do not cancel it as we don't know the destination to cancel it
             // with. Currently ther is no use-case to handle invalid messages.
-            return .finish(.InvalidMessage)
+            return .invalidMessage
         }
         if traits.isSyncReply {
             return .processSyncReply
         }
         guard let syncState = incoming.syncState else {
-            return .finish(.Handled)
+            return .handled
         }
         if isAsyncReplyOrCancel {
             // Disallow async replies and async reply cancels with invalid destinationIDs to be sent
             guard traits.hasValidAsyncReplyDestination else {
-                return .finish(.InvalidAsyncReplyDestination)
+                return .invalidAsyncReplyDestination
             }
-            if asyncReplyHandlersWithDispatcher(.Take, header.destinationID, &incoming) {
-                return .finish(.AsyncReplyWithDispatcher)
+            if AsyncReplyHandlers.shared.takeHandlerToCall(asyncReplyHandlersOwner, .withDispatcher, header.destinationID) {
+                return .asyncReplyWithDispatcher
             }
             // Fallback to default case, error handling will be performed in dispatchMessage().
         }
@@ -441,14 +622,14 @@ final class ConnectionState: Sendable {
                 active.messageName,
                 active.destinationID,
                 header,
-                canDispatchOutOfOrder: { IPC.Connection.callerAsyncReplyCanDispatchOutOfOrder($0) }
+                canDispatchOutOfOrder: { AsyncReplyHandlers.shared.canDispatchOutOfOrder(asyncReplyHandlersOwner, $0) }
             ) {
                 wait.fill(from: &message)
                 return IncomingMessageAction(waking: wait.semaphore, mainRunLoopWork: nil)
             }
             if active.dispatchesIncomingSyncMessagesWhileWaiting && traits.isSyncMessage {
                 let queued = syncState.processIncomingMessage(
-                    self,
+                    syncStateBinding,
                     &message,
                     traits.dispatchWhenWaitingForSyncReply,
                     maintainsOrderingWithAsyncMessages: traits.maintainsOrderingWithAsyncMessages,
@@ -470,7 +651,7 @@ final class ConnectionState: Sendable {
         // a sync reply. If it is, and we're waiting for a sync reply this message needs to be dispatched.
         // If we don't we'll end up with a deadlock where both sync message senders are stuck waiting for a reply.
         let queued = syncState.processIncomingMessage(
-            self,
+            syncStateBinding,
             &message,
             traits.dispatchWhenWaitingForSyncReply,
             maintainsOrderingWithAsyncMessages: traits.maintainsOrderingWithAsyncMessages,
@@ -512,28 +693,28 @@ final class ConnectionState: Sendable {
     @inline(always)
     private func enqueueIncomingMessage(
         _ connection: ReceivingConnection,
-        _ message: inout IPC.ReceivedDecoder,
+        _ message: inout ReceivedDecoder,
         _ incoming: inout IncomingMessagesState
     ) -> IPC.IncomingMessageWork? {
-        if IPC.Connection.callerDidRequestProcessTermination() {
+        if incoming.didRequestProcessTermination {
             return nil
         }
-        if connection.isIncomingMessagesThrottlingEnabled
-            && incoming.messages.count >= IPC.maxPendingIncomingMessagesKillingThreshold
-        {
-            IPC.Connection.callerRequestRemoteProcessTerminationForPendingMessages()
+        let isThrottlingEnabled = incoming.throttlingLevel != nil
+        if isThrottlingEnabled && incoming.messages.count >= IPC.maxPendingIncomingMessagesKillingThreshold {
+            incoming.didRequestProcessTermination = true
+            requestRemoteProcessTermination()
             return nil
         }
         incoming.messages.append(from: &message)
-        if connection.isIncomingMessagesThrottlingEnabled {
+        if isThrottlingEnabled {
             return incoming.messages.count == 1 ? .IncomingMessages : nil
         }
         return .OneIncomingMessage
     }
 
-    private func processIncomingSyncReply(_ message: inout IPC.ReceivedDecoder) {
+    private func processIncomingSyncReply(_ message: inout ReceivedDecoder) {
         let syncRequestID = message.header().destinationID
-        var reply = IPC.ReceivedDecoder()
+        var reply = ReceivedDecoder()
         swap(&reply, &message)
         syncReply.withLock { syncReply in
             // Go through the stack of sync requests that have pending replies and see which one
@@ -568,7 +749,8 @@ final class ConnectionState: Sendable {
         incoming.withLock { $0.syncState }
     }
 
-    // FIXME: (rdar://126558127) @_expose(Cxx) refuses a noncopyable type, so this returns the message through `error`.
+    // FIXME: (rdar://126558127) @_expose(Cxx) refuses a noncopyable type, so this returns the message as a RefPtr and
+    // its failure through `error`.
     /// Waits for a message on the dispatcher's thread, dispatching the sync messages that arrive meanwhile. With
     /// `anyAsyncReplyThatCanDispatchOutOfOrder`, `name` and `destinationID` are ignored, and the wait is for any async
     /// reply, or reply cancel, whose handler can dispatch out of order.
@@ -576,6 +758,7 @@ final class ConnectionState: Sendable {
     /// A null result has `error` set.
     @used
     func waitForMessage(
+        _ key: IPC.ConnectionStateKey,
         _ connection: IPC.Connection,
         _ name: IPC.MessageName,
         _ anyAsyncReplyThatCanDispatchOutOfOrder: Bool,
@@ -584,8 +767,8 @@ final class ConnectionState: Sendable {
         _ interruptsIfSyncMessageArrives: Bool,
         _ dispatchesIncomingSyncMessagesWhileWaiting: Bool,
         _ error: inout IPC.Error
-    ) -> IPC.ReceivedDecoder {
-        var found = IPC.ReceivedDecoder()
+    ) -> IPC.DecoderRefPtr {
+        var found = ReceivedDecoder()
         let waitedForName: IPC.MessageName? = anyAsyncReplyThatCanDispatchOutOfOrder ? nil : name
         let request = ActiveWait(
             messageName: waitedForName,
@@ -599,14 +782,13 @@ final class ConnectionState: Sendable {
         switch start {
         case .found:
             error = .NoError
-            return found
         case .failed(let startError):
             error = startError
-            return found
         case .wait(let semaphore, let syncState):
             let deadline = WaitDeadline(uptimeNanoseconds: deadlineUptimeNanoseconds)
-            return continueWaitForMessage(connection, waitedForName, destinationID, deadline, semaphore, syncState, &error)
+            continueWaitForMessage(connection, waitedForName, destinationID, deadline, semaphore, syncState, &found, &error)
         }
+        return found.takeForCxx()
     }
 
     // waitForMessage's start, with its wait-for-message lock held: takes the waited-for message if it is queued, or
@@ -615,7 +797,7 @@ final class ConnectionState: Sendable {
         _ connection: IPC.Connection,
         _ request: ActiveWait,
         _ wait: inout WaitForMessageState,
-        _ found: inout IPC.ReceivedDecoder
+        _ found: inout ReceivedDecoder
     ) -> WaitForMessageStart {
         if wait.active != nil {
             return .failed(.MultipleWaitingClients)
@@ -634,7 +816,7 @@ final class ConnectionState: Sendable {
                     request.messageName,
                     request.destinationID,
                     header,
-                    canDispatchOutOfOrder: { connection.asyncReplyCanDispatchOutOfOrder($0) }
+                    canDispatchOutOfOrder: { AsyncReplyHandlers.shared.canDispatchOutOfOrder(asyncReplyHandlersOwner, $0) }
                 ) {
                     incoming.messages.remove(at: offset, into: &found)
                     return .found
@@ -667,7 +849,7 @@ final class ConnectionState: Sendable {
     }
 
     // waitForMessage once its wait started: dispatches the sync messages that arrive, and waits until the message
-    // fills the slot, the wait fails, or the deadline passes.
+    // fills the slot, the wait fails, or the deadline passes. The message, if found, moves to `found`.
     private func continueWaitForMessage(
         _ connection: IPC.Connection,
         _ name: IPC.MessageName?,
@@ -675,15 +857,15 @@ final class ConnectionState: Sendable {
         _ deadline: WaitDeadline,
         _ semaphore: SharedMachSemaphore,
         _ syncState: SyncMessageState,
+        _ found: inout ReceivedDecoder,
         _ error: inout IPC.Error
-    ) -> IPC.ReceivedDecoder {
-        var found = IPC.ReceivedDecoder()
+    ) {
         // Now wait for it to be set.
         while true {
             // Handle any messages that are blocked on a response from us.
             let alreadyDispatched = syncState.dispatchMessages(checking: { $0 == name && $1 == destinationID })
             // A message that filled the slot after a failure is destroyed once the lock is released.
-            var abandoned = IPC.ReceivedDecoder()
+            var abandoned = ReceivedDecoder()
             let step = waitForMessage.withLock { wait -> WaitForMessageStep in
                 if alreadyDispatched {
                     wait.finish(into: &abandoned)
@@ -706,10 +888,10 @@ final class ConnectionState: Sendable {
             switch step {
             case .found:
                 error = .NoError
-                return found
+                return
             case .failed(let stepError):
                 error = stepError
-                return found
+                return
             case .wait:
                 break
             }
@@ -729,14 +911,14 @@ final class ConnectionState: Sendable {
             }
             if case .failed(let waitError) = afterWait {
                 error = waitError
-                return found
+                return
             }
         }
     }
 
     /// Pushes a sync request on the dispatcher's thread; false once the connection closed.
     @used
-    func pushPendingSyncRequestID(_ syncRequestID: UInt64) -> Bool {
+    func pushPendingSyncRequestID(_ key: IPC.ConnectionStateKey, _ syncRequestID: UInt64) -> Bool {
         syncReply.withLock { syncReply -> Bool in
             guard syncReply.shouldWaitForSyncReplies else {
                 return false
@@ -748,7 +930,7 @@ final class ConnectionState: Sendable {
 
     /// Pops the top sync request on the dispatcher's thread, destroying any reply with the lock held.
     @used
-    func popPendingSyncRequestID(_ syncRequestID: UInt64) {
+    func popPendingSyncRequestID(_ key: IPC.ConnectionStateKey, _ syncRequestID: UInt64) {
         syncReply.withLock { syncReply in
             precondition(syncReply.pendingSyncReplies.count > 0)
             assert(syncReply.pendingSyncReplies[syncReply.pendingSyncReplies.count - 1].syncRequestID == syncRequestID)
@@ -764,25 +946,26 @@ final class ConnectionState: Sendable {
     ///
     /// Safety: `reply` is a stack local of `Connection::waitForSyncReply`, passed by reference, so Swift has sole
     /// access to it for the call. During the borrow Swift calls `Connection::isValid`,
-    /// `SyncMessageStateDispatcher::isCurrent`, `ReceivedDecoder`'s `isNull`, constructor, move constructor and
-    /// destructor, the Mach semaphore waits and `clock_gettime_nsec_np`, and
+    /// `SyncMessageStateDispatcher::isCurrent`, the Mach semaphore waits and `clock_gettime_nsec_np`, and
     /// `Connection::dispatchMessageFromSyncState`, which runs client handlers and the calls named at
     /// `dispatchMessageFromSyncState`, then a `Connection` deref. If a handler's invalidation leaves this call the last
     /// reference to the `SyncMessageState`, its deinit runs `SyncMessageStateDispatcher`'s `hash`, `==`, move
-    /// constructor and destructor, its queued entries' destructors and `semaphore_destroy`. Only the `ReceivedDecoder`
-    /// members, in Swift's swap with the top request's reply under the sync reply lock, reach `reply`, through Swift's
-    /// reference. A client handler, a nested `waitForSyncReply` with its own local included, cannot reach it.
+    /// constructor and destructor, its queued entries' destructors and `semaphore_destroy`. Only Swift's assignment of
+    /// the reply, after the dispatches, reaches `reply`, through Swift's reference. A client handler, a nested
+    /// `waitForSyncReply` with its own local included, cannot reach it.
     @used
     func waitForSyncReply(
+        _ key: IPC.ConnectionStateKey,
         _ connection: IPC.Connection,
         _ syncRequestID: UInt64,
         _ deadlineUptimeNanoseconds: UInt64,
-        _ reply: inout IPC.ReceivedDecoder
+        _ reply: inout IPC.DecoderRefPtr
     ) -> IPC.SyncReplyWaitResult {
         let deadline = WaitDeadline(uptimeNanoseconds: deadlineUptimeNanoseconds)
         guard let syncState = currentSyncState() else {
             fatalError()
         }
+        var replyDecoder = ReceivedDecoder()
         while true {
             // First, check if we have any messages that we need to process.
             syncState.dispatchMessages()
@@ -793,7 +976,7 @@ final class ConnectionState: Sendable {
                 assert(syncReply.pendingSyncReplies[top].syncRequestID == syncRequestID)
                 // We found the sync reply.
                 if !syncReply.pendingSyncReplies[top].replyDecoder.isNull() {
-                    swap(&syncReply.pendingSyncReplies[top].replyDecoder, &reply)
+                    swap(&syncReply.pendingSyncReplies[top].replyDecoder, &replyDecoder)
                     return .reply(syncReply.pendingSyncReplies[top].identifierOfLastMessageToDispatchBeforeSyncReply)
                 }
                 return syncReply.shouldWaitForSyncReplies ? .wait : .closed
@@ -805,6 +988,7 @@ final class ConnectionState: Sendable {
                     // were received before this sync reply, in order to maintain ordering.
                     syncState.dispatchMessagesUntil(lastMessageToDispatch)
                 }
+                reply = replyDecoder.takeForCxx()
                 return .Reply
             case .closed:
                 return .ConnectionClosed
@@ -829,32 +1013,32 @@ final class ConnectionState: Sendable {
 
     /// Dispatches the queued sync state messages on the dispatcher's thread (a test's fully synchronous dispatch).
     @used
-    func dispatchSyncStateMessagesWhileWaiting() {
+    func dispatchSyncStateMessagesWhileWaiting(_ key: IPC.ConnectionStateKey) {
         currentSyncState()?.dispatchMessages()
     }
 
     /// The dispatch scheduled for the connection's sync state messages, on the dispatcher's thread.
     @used
-    func dispatchSyncStateMessages(_ connection: IPC.Connection) {
+    func dispatchSyncStateMessages(_ key: IPC.ConnectionStateKey, _ connection: IPC.Connection) {
         guard let syncState = currentSyncState() else {
             return
         }
-        syncState.dispatchScheduledMessages(for: connection, self)
+        syncState.dispatchScheduledMessages(for: connection, syncStateBinding)
     }
 
     /// Dispatches the first incoming message on the dispatcher's thread.
     @used
-    func dispatchOneIncomingMessage() {
-        var message = IPC.ReceivedDecoder()
+    func dispatchOneIncomingMessage(_ key: IPC.ConnectionStateKey, _ connection: IPC.Connection) {
+        var message = ReceivedDecoder()
         let step = takeFirstIncomingMessage(&message)
-        finishDispatchMessage(&message, step)
+        finishDispatchMessage(connection, &message, step)
     }
 
     /// Dispatches a throttled batch of the incoming messages on the dispatcher's thread of a valid connection,
     /// rescheduling itself first if more remain.
     @used
-    func dispatchIncomingMessages() {
-        var message = IPC.ReceivedDecoder()
+    func dispatchIncomingMessages(_ key: IPC.ConnectionStateKey, _ connection: IPC.Connection) {
+        var message = ReceivedDecoder()
         let batch = incoming.withLock { incoming -> (count: Int, step: LockedDispatchStep) in
             guard incoming.messages.count > 0 else {
                 return (0, .empty)
@@ -864,9 +1048,11 @@ final class ConnectionState: Sendable {
             // To make sure dispatchIncomingMessages() yields, we only ever process messages that were in the queue when
             // dispatchIncomingMessages() was called. Additionally, the message throttling may further cap the number of
             // messages to process to make sure we give the main run loop a chance to process other events.
-            let name = message.header().messageName
             let pending = incoming.messages.count
-            let count = unsafe IPC.Connection.callerNumberOfMessagesToProcessLocked(pending, name) // U5(incoming messages lock): held
+            let count = incoming.numberOfMessagesToProcess(pending)
+            if count < pending {
+                connection.logIncomingMessagesThrottling(pending, count, message.header().messageName)
+            }
             // Re-schedule ourselves *before* we dispatch the messages because we want to process follow-up messages if the client
             // spins a nested run loop while we're dispatching a message. Note that this means we can re-enter this method.
             let reschedules = !incoming.messages.isEmpty
@@ -875,7 +1061,6 @@ final class ConnectionState: Sendable {
             guard !reschedules else {
                 return (count, .taken)
             }
-            assert(IPC.Connection.isCallerDispatcherCurrent())
             return (count, dispatchMessageLocked(&message, &incoming))
         }
         switch batch.step {
@@ -885,84 +1070,103 @@ final class ConnectionState: Sendable {
             // Re-dispatch after releasing the incoming messages lock, so that the connection work queue
             // doesn't wait for the lock while we wake the run loop.
             IPC.Connection.callerDispatchIncomingMessageWork(.IncomingMessages)
-            dispatchMessage(&message)
+            dispatchMessage(connection, &message)
         default:
-            finishDispatchMessage(&message, batch.step)
+            finishDispatchMessage(connection, &message, batch.step)
         }
         for _ in stride(from: 1, to: batch.count, by: 1) {
-            var next = IPC.ReceivedDecoder()
+            var next = ReceivedDecoder()
             let step = takeFirstIncomingMessage(&next)
             guard step != .empty else {
                 return
             }
-            finishDispatchMessage(&next, step)
+            finishDispatchMessage(connection, &next, step)
         }
     }
 
     /// Takes the first incoming message on the dispatcher's thread and runs dispatchMessageLocked on it, with the lock
     /// held once.
     @inline(always)
-    private func takeFirstIncomingMessage(_ message: inout IPC.ReceivedDecoder) -> LockedDispatchStep {
+    private func takeFirstIncomingMessage(_ message: inout ReceivedDecoder) -> LockedDispatchStep {
         incoming.withLock { incoming -> LockedDispatchStep in
             guard incoming.messages.count > 0 else {
                 return .empty
             }
             incoming.messages.popFirst(into: &message)
-            assert(IPC.Connection.isCallerDispatcherCurrent())
             return dispatchMessageLocked(&message, &incoming)
         }
     }
 
     /// Dispatches a message that the SyncMessageState queued, on the dispatcher's thread.
     ///
-    /// Safety: `message` is the message of `entry`, a local of `SyncMessageState.dispatchMessagesBeingDispatched`,
-    /// which `Connection::dispatchMessageFromSyncState` passes back by reference. During the borrow Swift calls
-    /// `Connection::isCallerDispatcherCurrent`, `callerEnqueueToReceiveQueueLocked` and
-    /// `callerDispatchReceivedMessage`. The last two are given `message` through Swift's reference and move its decoder
-    /// out (`takeNonNull`) before a receive queue or the client's handler gets it. The handler runs during the borrow
-    /// but cannot reach `entry`, and nothing else has its address.
+    /// The C++ caller keeps its reference to `decoder` for the call.
     @used
-    func dispatchMessageFromSyncState(_ message: inout IPC.ReceivedDecoder) {
-        dispatchMessage(&message)
+    func dispatchMessageFromSyncState(_ key: IPC.ConnectionStateKey, _ connection: IPC.Connection, _ decoder: IPC.Decoder) {
+        var message = ReceivedDecoder(decoder)
+        dispatchMessage(connection, &message)
     }
 
     // Dispatches a message on the dispatcher's thread, giving it to its receive queue if it has one.
     @inline(always)
-    private func dispatchMessage(_ message: inout IPC.ReceivedDecoder) {
-        assert(IPC.Connection.isCallerDispatcherCurrent())
+    private func dispatchMessage(_ connection: IPC.Connection, _ message: inout ReceivedDecoder) {
         let step = incoming.withLock { dispatchMessageLocked(&message, &$0) }
-        finishDispatchMessage(&message, step)
+        finishDispatchMessage(connection, &message, step)
     }
 
     // Gives the message to its receive queue, with the incoming messages lock held on the dispatcher's thread.
     @inline(always)
     private func dispatchMessageLocked(
-        _ message: inout IPC.ReceivedDecoder,
+        _ message: inout ReceivedDecoder,
         _ incoming: inout IncomingMessagesState
     ) -> LockedDispatchStep {
         guard incoming.syncState != nil else {
             return .handled
         }
+        assert(incoming.syncState?.isDispatcherCurrent() == true)
         // FIXME: The matches here come from
         // toDispatch. This causes message
         // reordering, because some of the messages go to
         // the sync state's toDispatch while others
         // go to incoming.messages. Should be fixed by adding all
         // messages to one list.
-        return enqueueToReceiveQueue(&message, &incoming) ? .handled : .dispatch
+        guard !incoming.receiveQueues.isEmpty else {
+            return .dispatch
+        }
+        let header = message.header()
+        let receiverName = IPC.receiverName(header.messageName)
+        return enqueueToReceiveQueue(&message, receiverName, header.destinationID, &incoming) ? .handled : .dispatch
     }
 
     // Has the dispatcher dispatch a message no receive queue took, once the lock is released.
     @inline(always)
-    private func finishDispatchMessage(_ message: inout IPC.ReceivedDecoder, _ step: LockedDispatchStep) {
+    private func finishDispatchMessage(
+        _ connection: IPC.Connection,
+        _ message: inout ReceivedDecoder,
+        _ step: LockedDispatchStep
+    ) {
         if step == .dispatch {
-            IPC.Connection.dispatchCallerMessageNoReceiveQueueTook(&message)
+            connection.dispatchMessageNoReceiveQueueTook(&message)
         }
+    }
+
+    /// Before the connection opens.
+    @used
+    func enableIncomingMessagesThrottling(_ key: IPC.ConnectionStateKey) {
+        incoming.withLock { incoming in
+            if incoming.throttlingLevel == nil {
+                incoming.throttlingLevel = 0
+            }
+        }
+    }
+
+    /// Any thread, once the remote process's termination is requested.
+    fileprivate func didRequestProcessTermination() {
+        incoming.withLock { $0.didRequestProcessTermination = true }
     }
 
     /// Stops the waits when the connection closes, on the connection queue.
     @used
-    func connectionDidClose() {
+    func connectionDidClose(_ key: IPC.ConnectionStateKey) {
         let hasPendingWaiters = syncReply.withLock { syncReply -> Bool in
             assert(syncReply.shouldWaitForSyncReplies)
             syncReply.shouldWaitForSyncReplies = false
@@ -984,60 +1188,62 @@ final class ConnectionState: Sendable {
     }
 
     /// Registers the C++ caller's receive queue, moving the queued messages it matches to it first.
-    ///
-    /// Safety: `queue` is a stack local of `Connection::addPendingReceiveQueue`, passed by reference, so Swift has sole
-    /// access to it for the call. During the borrow, under the incoming messages lock, Swift calls `Connection`'s
-    /// `isValid`, `uniqueID` (with `toUInt64`, also on each queued entry's connection),
-    /// `enqueueToPendingReceiveQueueLocked` and `addPendingReceiveQueueLocked`;
-    /// `SyncMessageStateDispatcher::isCurrent`; `ReceivedDecoder`'s `isNull`, constructor, move constructor and
-    /// destructor; and a `Connection` deref for each entry it empties. Only the two Locked members reach `queue`,
-    /// through Swift's reference: the first gives its receive queue a message's moved-out decoder, the second adds its
-    /// receive queue to the receive queue map. Nothing else has its address.
     @used
-    func addPendingReceiveQueue(_ connection: IPC.Connection, _ queue: inout IPC.PendingReceiveQueue) {
+    func addReceiveQueue(
+        _ key: IPC.ConnectionStateKey,
+        _ connection: IPC.Connection,
+        _ queue: IPC.RefCountedMessageReceiveQueue,
+        _ receiverMatcher: IPC.ReceiverMatcher
+    ) {
         // Enqueue any pending message to the MessageReceiveQueue that is meant to go on that queue. This is important to maintain
         // the ordering of IPC messages as some messages may get received on the IPC thread before the message receiver registered
         // itself on the main thread.
         incoming.withLock { incoming in
+            func enqueueToPendingReceiveQueue(_ message: inout ReceivedDecoder) {
+                let header = message.header()
+                if receiverMatcher.matches(IPC.receiverName(header.messageName), header.destinationID) {
+                    _ = enqueue(&message, queue, queue)
+                }
+            }
             if connection.isValid() {
                 // FIXME: isValid() starts as true. It will be switched to start as false and toggled as true on
                 // open. For the time being, check for syncState.
                 if let syncState = incoming.syncState {
-                    syncState.removeTakenMessages(for: connection) { message in
-                        _ = unsafe connection.enqueueToPendingReceiveQueueLocked(&queue, &message) // U5(incoming messages lock): held
-                    }
+                    syncState.removeTakenMessages(for: connection, enqueueToPendingReceiveQueue)
                 }
-                incoming.messages.removeTaken { message in
-                    _ = unsafe connection.enqueueToPendingReceiveQueueLocked(&queue, &message) // U5(incoming messages lock): held
-                }
+                incoming.messages.removeTaken(enqueueToPendingReceiveQueue)
             }
-            unsafe connection.addPendingReceiveQueueLocked(&queue) // U5(incoming messages lock): held
+            incoming.receiveQueues.add(queue, receiverMatcher)
         }
     }
 
     /// Removes the receive queue that the receiver matcher names.
     @used
-    func removePendingReceiveQueue(_ connection: IPC.Connection, _ receiverMatcher: IPC.ReceiverMatcher) {
-        incoming.withLock { _ in
-            unsafe connection.removePendingReceiveQueueLocked(receiverMatcher) // U5(incoming messages lock): held
-        }
+    func removeReceiveQueue(_ key: IPC.ConnectionStateKey, _ receiverMatcher: IPC.ReceiverMatcher) {
+        incoming.withLock { $0.receiveQueues.remove(receiverMatcher) }
     }
 
+    /// Drops the receive queues once the lock is released, on the thread that destroys the connection.
     @used
-    func hasIncomingSyncMessage() -> Bool {
+    func removeAllReceiveQueues(_ key: IPC.ConnectionStateKey) {
+        var receiveQueues = ReceiveQueues()
+        incoming.withLock { swap(&receiveQueues, &$0.receiveQueues) }
+    }
+
+    fileprivate func hasIncomingSyncMessage() -> Bool {
         incoming.withLock { incoming in
             (0..<incoming.messages.count).contains { IPC.messageIsSync(incoming.messages.header(at: $0).messageName) }
         }
     }
 
     @used
-    func pendingMessageCount() -> Int {
+    func pendingMessageCount(_ key: IPC.ConnectionStateKey) -> Int {
         incoming.withLock { $0.messages.count }
     }
 
     /// Destroys the incoming messages after a termination request, on the dispatcher's thread.
     @used
-    func clearIncomingMessages() {
+    func clearIncomingMessages(_ key: IPC.ConnectionStateKey) {
         incoming.withLock { $0.messages.removeAll() }
     }
 
@@ -1056,6 +1262,7 @@ final class ConnectionState: Sendable {
     /// reference. Nothing else has their addresses.
     @used
     func sendMessage(
+        _ key: IPC.ConnectionStateKey,
         _ message: inout IPC.OutgoingMachMessage,
         _ canSendOnCallingThread: Bool,
         _ growingLargeReport: inout IPC.OutgoingMessageQueueGrowingLargeReport
@@ -1075,31 +1282,31 @@ final class ConnectionState: Sendable {
 
     /// Sends the queued messages until the receiver is full or gone, on the connection queue.
     @used
-    func sendOutgoingMessages() {
+    func sendOutgoingMessages(_ key: IPC.ConnectionStateKey) {
         send.sendOutgoingMessages()
     }
 
     /// Waits until the queued messages are sent, the connection is invalid, or the deadline passes; any thread.
     @used
-    func flushSentMessages(_ connection: IPC.Connection, _ deadlineUptimeNanoseconds: UInt64) -> IPC.Error {
+    func flushSentMessages(_ key: IPC.ConnectionStateKey, _ connection: IPC.Connection, _ deadlineUptimeNanoseconds: UInt64) -> IPC.Error {
         send.flushSentMessages(connection, until: WaitDeadline(uptimeNanoseconds: deadlineUptimeNanoseconds))
     }
 
     /// On the connection queue.
     @used
-    func clearOutgoingMessages() {
+    func clearOutgoingMessages(_ key: IPC.ConnectionStateKey) {
         send.clearOutgoingMessages()
     }
 
     /// On the connection queue, once connected.
     @used
-    func initializeSendSource(_ connection: IPC.Connection) {
+    func initializeSendSource(_ key: IPC.ConnectionStateKey, _ connection: IPC.Connection) {
         send.initializeSendSource(connection)
     }
 
     /// Invalidates the ports on the connection queue.
     @used
-    func platformInvalidate(_ wasConnected: Bool, _ isServer: Bool, _ guardContext: UInt64) {
+    func platformInvalidate(_ key: IPC.ConnectionStateKey, _ wasConnected: Bool, _ isServer: Bool, _ guardContext: UInt64) {
         send.platformInvalidate(
             wasConnected: wasConnected,
             isServer: isServer,
@@ -1109,36 +1316,48 @@ final class ConnectionState: Sendable {
 
     /// In open: receives on `port` on the connection queue.
     @used
-    func openReceiveSource(_ connection: IPC.Connection, _ port: mach_port_t, _ guardContext: UInt64) {
-        send.openReceiveSource(connection, port: port, guardContext: guardContext)
+    func openReceiveSource(_ key: IPC.ConnectionStateKey, _ connection: IPC.Connection, _ port: mach_port_t, _ guardContext: UInt64) {
+        let storage = MachMessageReceiveStorage()
+        send.openReceiveSource(connection, port: port, guardContext: guardContext) {
+            var error = IPC.MachMessageReceiveResult.InvalidMessage
+            let decoder = storage.receive(port, &error)
+            connection.receiveSourceEventHandler(decoder.decoderIfAny, error)
+        }
     }
 
     /// The port identifier() names; any thread.
     @used
-    func identifierPort(_ isServer: Bool) -> mach_port_t {
+    func identifierPort(_ key: IPC.ConnectionStateKey, _ isServer: Bool) -> mach_port_t {
         send.withLock { isServer ? $0.receivePort : $0.sendPortState.port }
     }
 
     /// Takes the send right `port` names, which the caller owns, before the send source exists: in platformInitialize,
     /// or on the connection queue.
     @used
-    func setSendPort(_ port: mach_port_t) {
+    func setSendPort(_ key: IPC.ConnectionStateKey, _ port: mach_port_t) {
         send.setSendPort(port)
     }
 
     /// In platformInitialize.
     @used
-    func setReceivePort(_ port: mach_port_t) {
+    func setReceivePort(_ key: IPC.ConnectionStateKey, _ port: mach_port_t) {
         send.withLock { $0.receivePort = port }
     }
 
     /// Any thread; the old callback is destroyed once the lock is released.
     @used
-    func setOutgoingMessageQueueIsGrowingLargeCallback(_ callback: consuming IPC.OutgoingMessageQueueIsGrowingLargeCallbackBox) {
+    func setOutgoingMessageQueueIsGrowingLargeCallback(
+        _ key: IPC.ConnectionStateKey,
+        _ callback: consuming IPC.OutgoingMessageQueueIsGrowingLargeCallbackBox
+    ) {
         var callback = callback
         send.withLock { swap(&$0.growingLargeCallback, &callback) }
     }
     #endif
+}
+
+extension ConnectionState: CustomReflectable {
+    var customMirror: Mirror { Mirror(self, children: [:]) }
 }
 
 extension IPC.Connection: SwiftInlineStateHolder {
@@ -1146,11 +1365,232 @@ extension IPC.Connection: SwiftInlineStateHolder {
 }
 
 extension IPC.Connection {
-    // Connection.h keeps callerDispatchReceivedMessage private, and its SWIFT_PRIVATE_FILEID lets only an extension in
-    // this file call it. On the caller connection's dispatcher thread.
+    // Connection.h keeps the members this reaches private, and its SWIFT_PRIVATE_FILEID lets only an extension in this
+    // file reach them. On the connection's dispatcher thread, for a message that no receive queue took.
     @inline(always)
-    fileprivate static func dispatchCallerMessageNoReceiveQueueTook(_ message: inout IPC.ReceivedDecoder) {
-        unsafe callerDispatchReceivedMessage(&message) // U5(dispatcher): only finishDispatchMessage calls this, from dispatchMessage
+    fileprivate func dispatchMessageNoReceiveQueueTook(_ message: inout ReceivedDecoder) {
+        let header = message.header()
+        // Taken here, the decoder is freed when the dispatch returns.
+        let decoder = message.take()
+        if dispatchReceivedMessage(decoder, header) {
+            unsafe clientDidReceiveInvalidMessage(decoder) // U5(dispatcher): only finishDispatchMessage calls this, from dispatchMessage
+        }
+    }
+
+    // Dispatches the message to its receiver, returning whether the client is told that it is invalid.
+    @inline(always)
+    private func dispatchReceivedMessage(_ decoder: IPC.Decoder, _ header: IPC.DecoderHeader) -> Bool {
+        let usesFullySynchronousMode = header.shouldUseFullySynchronousModeForTesting
+        if usesFullySynchronousMode {
+            if !m_fullySynchronousModeIsAllowedForTesting {
+                return true
+            }
+            // The C++'s unsigned `++` wraps, not on purpose: a wrap needs 2^32 nested dispatches, and would make the count read as zero.
+            m_inDispatchMessageMarkedToUseFullySynchronousModeForTesting &+= 1
+        }
+
+        let dispatchWhenWaitingForSyncReply = header.shouldDispatchMessageWhenWaitingForSyncReply
+        let isDispatchingMessageWhileWaitingForSyncReply =
+            dispatchWhenWaitingForSyncReply == .Yes
+            || (dispatchWhenWaitingForSyncReply == .YesDuringUnboundedIPC
+                && IPC.UnboundedSynchronousIPCScope.hasOngoingUnboundedSyncIPC())
+
+        if isDispatchingMessageWhileWaitingForSyncReply {
+            // The C++'s unsigned `++` wraps, not on purpose: a wrap needs 2^32 nested dispatches, and would make the count read as zero.
+            m_inDispatchMessageMarkedDispatchWhenWaitingForSyncReplyCount &+= 1
+        }
+
+        let isInvalid = unsafe dispatchToReceiver(decoder) // U5(dispatcher): its one caller's thread
+
+        // FIXME: For synchronous messages, we should not decrement the counter until we send a response.
+        // Otherwise, we would deadlock if processing the message results in a sync message back after we exit this function.
+        if isDispatchingMessageWhileWaitingForSyncReply {
+            // The C++'s unsigned `--` wraps, not on purpose: it follows this call's own increment, so the count is at least one.
+            m_inDispatchMessageMarkedDispatchWhenWaitingForSyncReplyCount &-= 1
+        }
+
+        if usesFullySynchronousMode {
+            // The C++'s unsigned `--` wraps, not on purpose: it follows this call's own increment, so the count is at least one.
+            m_inDispatchMessageMarkedToUseFullySynchronousModeForTesting &-= 1
+        }
+
+        return isInvalid && isValid()
+    }
+
+    /// On the connection queue, for each event of the receive source: a received message, or nil and the reason.
+    fileprivate func receiveSourceEventHandler(_ decoder: IPC.Decoder?, _ result: IPC.MachMessageReceiveResult) {
+        // MACH_PORT_VALID: neither MACH_PORT_NULL nor MACH_PORT_DEAD.
+        assert(m_receivePort != mach_port_t(MACH_PORT_NULL) && m_receivePort != mach_port_t.max)
+        guard let decoder else {
+            if result == .NoSenders {
+                connectionDidClose()
+            }
+            return
+        }
+
+        let messageName = decoder.headerCopy().messageName
+        if messageName == .InitializeConnection {
+            assert(m_isServer)
+            if m_isConnected {
+                didReceiveInvalidInitializeConnection()
+                return
+            }
+            guard unsafe takeMachSendRight(decoder) else { // U5(connection queue): this handler's queue
+                didReceiveInvalidInitializeConnection()
+                return
+            }
+
+            m_isConnected = true
+
+            // If the client went away before this message was received, the send right is dead.
+            // The connection stays open until it has received the messages that the client sent.
+            // Then it closes on the no-senders notification.
+            initializeSendSource()
+            return
+        }
+
+        if shouldLogIncomingMessageHandling {
+            logIncomingMessageHandling(messageName)
+        }
+
+        unsafe processIncomingMessage(decoder) // U5(connection queue): this handler's queue
+    }
+
+    @cxx
+    @implementation
+    func hasIncomingSyncMessage() -> Bool {
+        swiftState.hasIncomingSyncMessage()
+    }
+
+    /// Can be called from any thread.
+    @cxx
+    @implementation
+    func dispatchDidReceiveInvalidMessage(
+        _ messageName: IPC.MessageName,
+        _ indicesOfObjectsFailingDecoding: IPC.IndicesOfObjectsFailingDecoding
+    ) {
+        swiftState.dispatchToClient(self, .DidReceiveInvalidMessage, messageName, indicesOfObjectsFailingDecoding)
+    }
+
+    /// Can be called from any thread.
+    @cxx
+    @implementation
+    func dispatchDidCloseAndInvalidate() {
+        swiftState.dispatchToClient(self, .DidClose, .Invalid, IPC.IndicesOfObjectsFailingDecoding())
+    }
+
+    @cxx
+    @implementation
+    func wakeUpRunLoop() {
+        guard isValid() else {
+            return
+        }
+        if m_dispatcherIsMainRunLoop {
+            WTF.RunLoop.mainSingleton().wakeUp()
+        }
+    }
+
+    #if WTF_PLATFORM_COCOA && !USE_EXTENSIONKIT_PROCESS_TERMINATION
+    @cxx
+    @implementation
+    func kill(_ invalidMessageName: IPC.OptionalMessageName) -> Bool {
+        if let xpcConnection = retainedXPCConnection() {
+            let reasonCode: WebKitReasonCode = invalidMessageName.hasValue ? .MessageCheckKilled : .ConnectionKilled
+            terminate(xpcConnection, reasonCode, invalidMessageName)
+            swiftState.didRequestProcessTermination()
+            return true
+        }
+        return false
+    }
+
+    private func terminate(
+        _ xpcConnection: xpc_connection_t,
+        _ reasonCode: WebKitReasonCode,
+        _ invalidMessageName: IPC.OptionalMessageName
+    ) {
+        // Safety: terminateWithReason reads the literal reason only during the call, and the caller holds the connection.
+        unsafe WebKit.terminateWithReason(xpcConnection, reasonCode, "Connection::kill", invalidMessageName)
+    }
+    #endif
+
+    /// Keeps the async reply handler in `box`, or a null one, until its reply; on the sending thread, from
+    /// `Connection::sendMessageWithAsyncReply` and `StreamClientConnection::sendWithAsyncReply`. The handler may be
+    /// called on the thread that `makeAsyncReplyHandler`'s `callThread` names, any thread by default.
+    @cxx
+    @implementation
+    func addAsyncReplyHandler(_ replyID: IPC.AsyncReplyID, _ box: consuming IPC.AsyncReplyHandlerBox?, _ replyCanDispatchOutOfOrder: Bool) {
+        let owner = AsyncReplyHandlersOwner(asyncReplyHandlersOwnerKey())
+        AsyncReplyHandlers.shared.park(
+            owner,
+            .main,
+            replyID.toUInt64(),
+            box,
+            canDispatchOutOfOrder: replyCanDispatchOutOfOrder
+        )
+    }
+
+    /// Keeps the async reply handler in `box` until its reply, and drops a null one; on the sending thread, from
+    /// `Connection::sendMessageWithAsyncReplyWithDispatcher` and `StreamClientConnection::sendWithAsyncReplyOnDispatcher`.
+    /// `makeAsyncReplyHandlerWithDispatcher` makes the handler for any thread, and it dispatches the reply to its
+    /// dispatcher.
+    @cxx
+    @implementation
+    func addAsyncReplyHandlerWithDispatcher(_ replyID: IPC.AsyncReplyID, _ box: consuming IPC.AsyncReplyHandlerBox?) {
+        guard box != nil else {
+            return
+        }
+        let owner = AsyncReplyHandlersOwner(asyncReplyHandlersOwnerKey())
+        AsyncReplyHandlers.shared.park(
+            owner,
+            .withDispatcher,
+            replyID.toUInt64(),
+            box,
+            canDispatchOutOfOrder: false
+        )
+    }
+
+    /// Calls the async reply handler of `replyID` on the caller's thread, returning whether there was one: on the
+    /// dispatcher from `Connection::dispatchMessage` and `waitForAnyAsyncReplyAndDispatchImmediately`, and on the main
+    /// thread from `waitForAsyncReplyAndDispatchImmediately` and `RemoteLayerTreeDrawingAreaProxy`.
+    @cxx
+    @implementation
+    func callAsyncReplyHandler(
+        _ replyID: IPC.AsyncReplyID,
+        _ connection: borrowing IPC.Connection?,
+        _ decoder: borrowing IPC.Decoder?
+    ) -> Bool {
+        let owner = AsyncReplyHandlersOwner(asyncReplyHandlersOwnerKey())
+        return AsyncReplyHandlers.shared.callHandler(owner, .main, replyID.toUInt64(), connection, decoder)
+    }
+
+    /// Gives the async reply handler of `replyID`, if any, to the `Connection::takeAsyncReplyHandler` that calls this,
+    /// on its thread: the main thread from the drawing area proxies and the IPC testing API, and the sending thread from
+    /// `Connection::sendMessageWithAsyncReply` and `StreamClientConnection::sendWithAsyncReply`.
+    @cxx
+    @implementation
+    func takeAsyncReplyHandlerForAdoption(_ replyID: IPC.AsyncReplyID) {
+        let owner = AsyncReplyHandlersOwner(asyncReplyHandlersOwnerKey())
+        AsyncReplyHandlers.shared.takeForAdoption(owner, .main, replyID.toUInt64())
+    }
+
+    /// Gives the async reply handler with a dispatcher of `replyID`, if any, to the
+    /// `Connection::takeAsyncReplyHandlerWithDispatcher` that calls this, on the sending thread: from
+    /// `Connection::sendMessageWithAsyncReplyWithDispatcher` and `StreamClientConnection::sendWithAsyncReplyOnDispatcher`.
+    @cxx
+    @implementation
+    func takeAsyncReplyHandlerWithDispatcherForAdoption(_ replyID: IPC.AsyncReplyID) {
+        let owner = AsyncReplyHandlersOwner(asyncReplyHandlersOwnerKey())
+        AsyncReplyHandlers.shared.takeForAdoption(owner, .withDispatcher, replyID.toUInt64())
+    }
+
+    /// Whether there is an async reply handler with a dispatcher of `replyID`.
+    ///
+    /// Any thread; from `Connection::waitForAsyncReplyAndDispatchImmediately`'s assertion.
+    @cxx
+    @implementation
+    func hasAsyncReplyHandlerWithDispatcher(_ replyID: IPC.AsyncReplyID) -> Bool {
+        let owner = AsyncReplyHandlersOwner(asyncReplyHandlersOwnerKey())
+        return AsyncReplyHandlers.shared.contains(owner, .withDispatcher, replyID.toUInt64())
     }
 }
 
@@ -1164,3 +1604,5 @@ extension IPC.Connection {
 func makeConnectionState(_ key: IPC.ConnectionStateKey) -> ConnectionState {
     ConnectionState.create(key)
 }
+
+private let shouldLogIncomingMessageHandling = ProcessInfo.processInfo.environment["WEBKIT_LOG_INCOMING_MESSAGES"] != nil

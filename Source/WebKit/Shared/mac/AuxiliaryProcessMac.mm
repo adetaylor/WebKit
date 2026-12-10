@@ -512,16 +512,6 @@ void AuxiliaryProcess::applySandboxProfileForDaemon(const String& profilePath, c
     RELEASE_ASSERT(success);
 }
 
-#if PLATFORM(MAC)
-void AuxiliaryProcess::stopNSRunLoop()
-{
-    ASSERT([NSRunLoop mainRunLoop]);
-    [[NSRunLoop mainRunLoop] performBlock:^{
-        exitProcess(0);
-    }];
-}
-#endif // PLATFORM(MAC)
-
 void AuxiliaryProcess::setQOS(int latencyQOS, int throughputQOS)
 {
     if (!latencyQOS && !throughputQOS)

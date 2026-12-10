@@ -27,19 +27,31 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <pal/spi/cf/CFUtilitiesSPI.h>
+#include <wtf/StdLibExtras.h>
 #include <wtf/spi/darwin/XPCSPI.h>
+#include <wtf/text/ASCIILiteral.h>
 
 namespace WebKit {
 
 void handleXPCEndpointMessage(xpc_object_t message, const String& messageName);
 
-// FIXME: Move XPCServiceKind and xpcServiceInitializerFunction() to Swift when the build passes the service initializer names to Swift.
+// The entry points define these functions, and XPCServiceKind's switch in XPCService.swift picks one by name.
+#define WEBCONTENT_SERVICE_INITIALIZER WebContentServiceInitializer
+#define NETWORK_SERVICE_INITIALIZER NetworkServiceInitializer
+#define GPU_SERVICE_INITIALIZER GPUServiceInitializer
+#define MODEL_SERVICE_INITIALIZER ModelServiceInitializer
+
+constexpr auto webContentServiceInitializerName = WTF_CONCAT(STRINGIZE_VALUE_OF(WEBCONTENT_SERVICE_INITIALIZER), _s);
+constexpr auto networkServiceInitializerName = WTF_CONCAT(STRINGIZE_VALUE_OF(NETWORK_SERVICE_INITIALIZER), _s);
+constexpr auto gpuServiceInitializerName = WTF_CONCAT(STRINGIZE_VALUE_OF(GPU_SERVICE_INITIALIZER), _s);
+constexpr auto modelServiceInitializerName = WTF_CONCAT(STRINGIZE_VALUE_OF(MODEL_SERVICE_INITIALIZER), _s);
+
 enum class XPCServiceKind : uint8_t { WebContent, Network, GPU, Model };
 
 using XPCServiceInitializerFunction = void (*)(xpc_connection_t, xpc_object_t);
-// Returns null, and logs a fault, if the bundle has no initializer for the service. Crashes if the kind is none of the
-// four.
-XPCServiceInitializerFunction xpcServiceInitializerFunction(CFBundleRef, XPCServiceKind);
+// FIXME: Move xpcServiceInitializerFunction() to Swift when casting CFBundleGetFunctionPointerForName's result to XPCServiceInitializerFunction needs no unsafeBitCast.
+// Crashes unless the name is one of the four above. Returns null, and logs a fault, if the bundle has no function with the name.
+XPCServiceInitializerFunction xpcServiceInitializerFunction(CFBundleRef, ASCIILiteral);
 
 #if PLATFORM(MAC) || PLATFORM(MACCATALYST)
 // FIXME: Move checkFrameworkVersion() to Swift when the build passes WEBKIT_BUNDLE_VERSION to Swift.

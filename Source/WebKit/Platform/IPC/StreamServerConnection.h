@@ -84,7 +84,7 @@ protected:
 //   void didReceiveStreamMessage(StreamServerConnection&, Decoder&);
 //
 // The StreamServerConnection does not trust the StreamClientConnection.
-class StreamServerConnection final : public ThreadSafeRefCounted<StreamServerConnection>, private MessageReceiveQueue, private Connection::Client {
+class SWIFT_PRIVATE_FILEID("WebKitPlatform/StreamServerConnection.swift") StreamServerConnection final : public ThreadSafeRefCounted<StreamServerConnection>, private MessageReceiveQueue, private Connection::Client {
     WTF_MAKE_NONCOPYABLE(StreamServerConnection);
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(StreamServerConnection);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(StreamServerConnection);
@@ -109,6 +109,10 @@ public:
 
     Connection& connection() LIFETIME_BOUND { return m_connection; }
     bool isCurrentWorkQueue() const;
+    // FIXME: Remove identityForSwift when each connection holds its own state, not StreamServerReceiversLock, and
+    // StreamConnectionWorkQueue.swift does not compare its connections by it.
+    // The key of this connection in the Swift tables: a number no other connection has had.
+    uint64_t identityForSwift() const { return m_identityForSwift; }
 
     enum DispatchResult : bool {
         HasNoMessages,
@@ -116,6 +120,9 @@ public:
     };
     NODELETE void markCurrentlyDispatchedMessageAsInvalid(ASCIILiteral error);
     NODELETE void markCurrentlyDispatchedMessageAsInvalid(const String&);
+    // Runs the receivers on the calling thread: only the processing thread of the work queue this connection was
+    // opened with calls it, from StreamConnectionWorkQueue.swift's processStreams().
+    SWIFT_UNSAFE DispatchResult dispatchStreamMessages(size_t messageLimit);
 
     // Called from a stream message handler. True if the handler can defer the message, i.e. the message is
     // an asynchronous message without a reply or attachments.
@@ -128,7 +135,7 @@ public:
     // The work queue that dispatches the messages of this connection. Null until open().
     StreamConnectionWorkQueue* workQueue() const LIFETIME_BOUND { return m_workQueue.get(); }
 
-    void open(Client&, StreamConnectionWorkQueue&);
+    SWIFT_UNSAFE void open(Client&, StreamConnectionWorkQueue&);
     SWIFT_UNSAFE void invalidate();
     template<typename T> Error send(T&& message, const ObjectIdentifierGenericBase& destinationID);
 
@@ -146,8 +153,15 @@ public:
 private:
     StreamServerConnection(Ref<Connection>, StreamServerConnectionBuffer&&, Signal&& clientWaitSignal);
 
-    // Runs the receivers on the calling thread, so only the work queue (a friend) calls it.
-    DispatchResult dispatchStreamMessages(size_t messageLimit);
+    // Implemented in Swift, under StreamServerReceiversLock.
+    StreamMessageReceiver* WTF_NULLABLE lookUpReceiver(uint8_t receiverName, uint64_t destinationID) SWIFT_RETURNS_RETAINED;
+    bool hasNoReceivers();
+    void invalidateReceivers();
+    void eraseReceivers();
+    // FIXME: Move incrementReceiversGeneration and receiversGeneration to StreamServerConnection.swift when Swift imports std::atomic<unsigned> members.
+    // m_receiversGeneration changes only under StreamServerReceiversLock.
+    void incrementReceiversGeneration() { m_receiversGeneration.fetch_add(1, std::memory_order_relaxed); }
+    unsigned receiversGeneration() const { return m_receiversGeneration.load(std::memory_order_relaxed); }
 
     // MessageReceiveQueue
     void enqueueMessage(Connection&, Ref<Decoder>&&) final;
@@ -158,47 +172,43 @@ private:
     void didClose(Connection&) final;
     void didReceiveInvalidMessage(Connection&, MessageName, const Vector<uint32_t>& indicesOfObjectsFailingDecoding) final;
 
-    bool processSetStreamDestinationID(Decoder&, RefPtr<StreamMessageReceiver>& currentReceiver);
+    // Not for Swift: these run on the work queue's processing thread or need a lock.
+    bool processSetStreamDestinationID(Decoder&, RefPtr<StreamMessageReceiver>& currentReceiver) __attribute__((availability(swift, unavailable)));
     enum class ProcessResult : uint8_t { Processed, Deferred, Invalid };
-    ProcessResult processStreamMessage(Decoder&, StreamMessageReceiver&);
-    ProcessResult processOutOfStreamMessage(Decoder&);
-    ProcessResult dispatchDeferrableStreamMessage(Decoder&, StreamMessageReceiver&);
-    bool dispatchStreamMessage(Decoder&, StreamMessageReceiver&);
-    void dispatchDidReceiveInvalidMessage(Decoder&);
+    ProcessResult processStreamMessage(Decoder&, StreamMessageReceiver&) __attribute__((availability(swift, unavailable)));
+    ProcessResult processOutOfStreamMessage(Decoder&) __attribute__((availability(swift, unavailable)));
+    ProcessResult dispatchDeferrableStreamMessage(Decoder&, StreamMessageReceiver&) __attribute__((availability(swift, unavailable)));
+    bool dispatchStreamMessage(Decoder&, StreamMessageReceiver&) __attribute__((availability(swift, unavailable)));
+    void dispatchDidReceiveInvalidMessage(Decoder&) __attribute__((availability(swift, unavailable)));
     // If an async-reply message was not handled (no receiver, or the receiver did not take ownership
     // of the reply handler), tell the sender to cancel its pending reply handler over the underlying
     // connection so it is not orphaned.
-    void sendAsyncReplyCancelIfNeeded(const Decoder&);
+    void sendAsyncReplyCancelIfNeeded(const Decoder&) __attribute__((availability(swift, unavailable)));
 
     using WakeUpClient = StreamServerConnectionBuffer::WakeUpClient;
-    const Ref<IPC::Connection> m_connection;
-    RefPtr<StreamConnectionWorkQueue> m_workQueue;
-    CheckedPtr<Client> m_client;
-    StreamServerConnectionBuffer m_buffer;
+    const Ref<IPC::Connection> m_connection __attribute__((availability(swift, unavailable)));
+    RefPtr<StreamConnectionWorkQueue> m_workQueue __attribute__((availability(swift, unavailable)));
+    CheckedPtr<Client> m_client __attribute__((availability(swift, unavailable)));
+    StreamServerConnectionBuffer m_buffer __attribute__((availability(swift, unavailable)));
 
-    Lock m_outOfStreamMessagesLock;
-    Deque<Ref<Decoder>> m_outOfStreamMessages WTF_GUARDED_BY_LOCK(m_outOfStreamMessagesLock);
+    Lock m_outOfStreamMessagesLock __attribute__((availability(swift, unavailable)));
+    Deque<Ref<Decoder>> m_outOfStreamMessages WTF_GUARDED_BY_LOCK(m_outOfStreamMessagesLock) __attribute__((availability(swift, unavailable)));
 
-    std::unique_ptr<IPC::Encoder> m_syncReplyToDispatch;
-    Lock m_receiversLock;
-    using ReceiversMap = HashMap<std::pair<uint8_t, uint64_t>, Ref<StreamMessageReceiver>>;
-    ReceiversMap m_receivers WTF_GUARDED_BY_LOCK(m_receiversLock);
-    // Set by invalidate(), which lets go of the receivers.
-    bool m_didInvalidateReceivers WTF_GUARDED_BY_LOCK(m_receiversLock) { false };
-    // Changed, under m_receiversLock, whenever a receiver stops receiving messages, so that dispatch can tell whether a
-    // receiver it looked up earlier may have stopped.
-    std::atomic<unsigned> m_receiversGeneration { 0 };
-    uint64_t m_currentDestinationID { 0 };
+    std::unique_ptr<IPC::Encoder> m_syncReplyToDispatch __attribute__((availability(swift, unavailable)));
+    // Changed, under StreamServerReceiversLock, whenever a receiver stops receiving messages, so that dispatch
+    // can tell whether a receiver it looked up earlier may have stopped.
+    std::atomic<unsigned> m_receiversGeneration __attribute__((availability(swift, unavailable))) { 0 };
+    const uint64_t m_identityForSwift __attribute__((availability(swift, unavailable)));
+    uint64_t m_currentDestinationID __attribute__((availability(swift, unavailable))) { 0 };
     // Signalled to release the client from ring buffer backpressure.
-    Signal m_clientWaitSignal;
-    bool m_isProcessingStreamMessage { false };
+    Signal m_clientWaitSignal __attribute__((availability(swift, unavailable)));
+    bool m_isProcessingStreamMessage __attribute__((availability(swift, unavailable))) { false };
     bool m_canCurrentlyDispatchedMessageWait { false };
     bool m_isCurrentlyDispatchedMessageDeferred { false };
     bool m_didReceiveInvalidMessage { false };
 #if ASSERT_ENABLED
     bool m_isDispatchingMessage { false };
 #endif
-    friend class StreamConnectionWorkQueue;
     friend class SwiftReplyEncoder;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refStreamServerConnection, derefStreamServerConnection);
 

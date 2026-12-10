@@ -56,6 +56,7 @@ RefPtr<StreamServerConnection> StreamServerConnection::tryCreate(Handle&& handle
 StreamServerConnection::StreamServerConnection(Ref<Connection> connection, StreamServerConnectionBuffer&& stream, Signal&& clientWaitSignal)
     : m_connection(WTF::move(connection))
     , m_buffer(WTF::move(stream))
+    , m_identityForSwift(StreamConnectionWorkQueue::nextIdentityForSwift())
     , m_clientWaitSignal(WTF::move(clientWaitSignal))
 {
 }
@@ -63,6 +64,7 @@ StreamServerConnection::StreamServerConnection(Ref<Connection> connection, Strea
 StreamServerConnection::~StreamServerConnection()
 {
     ASSERT(!m_connection->isValid());
+    eraseReceivers();
 }
 
 void StreamServerConnection::open(Client& client, StreamConnectionWorkQueue& workQueue)
@@ -85,16 +87,8 @@ void StreamServerConnection::open(Client& client, StreamConnectionWorkQueue& wor
 void StreamServerConnection::invalidate()
 {
     // A receiver often holds this connection, which holds the receiver while it is registered, so a receiver
-    // that is never unregistered would keep both alive. Let go of the receivers, outside the lock, since one
-    // that is destroyed may unregister itself.
-    ReceiversMap receivers;
-    {
-        Locker locker { m_receiversLock };
-        m_didInvalidateReceivers = true;
-        m_receiversGeneration.fetch_add(1, std::memory_order_relaxed);
-        receivers = std::exchange(m_receivers, { });
-    }
-    receivers.clear();
+    // that is never unregistered would keep both alive.
+    invalidateReceivers();
 
     Ref connection = m_connection;
     if (!m_workQueue) {
@@ -110,36 +104,6 @@ void StreamServerConnection::invalidate()
     m_outOfStreamMessages.clear();
 }
 
-bool StreamServerConnection::isCurrentWorkQueue() const
-{
-    RefPtr workQueue = m_workQueue;
-    return workQueue && workQueue->isCurrent();
-}
-
-void StreamServerConnection::startReceivingMessages(StreamMessageReceiver& receiver, ReceiverName receiverName, uint64_t destinationID)
-{
-    bool didStart = tryStartReceivingMessages(receiver, receiverName, destinationID);
-    ASSERT_UNUSED(didStart, didStart);
-}
-
-bool StreamServerConnection::tryStartReceivingMessages(StreamMessageReceiver& receiver, ReceiverName receiverName, uint64_t destinationID)
-{
-    auto key = std::make_pair(static_cast<uint8_t>(receiverName), destinationID);
-    Locker locker { m_receiversLock };
-    if (m_didInvalidateReceivers)
-        return true;
-    return m_receivers.add(key, receiver).isNewEntry;
-}
-
-bool StreamServerConnection::tryStopReceivingMessages(ReceiverName receiverName, uint64_t destinationID)
-{
-    auto key = std::make_pair(static_cast<uint8_t>(receiverName), destinationID);
-    Locker locker { m_receiversLock };
-    m_receiversGeneration.fetch_add(1, std::memory_order_relaxed);
-    // Receivers can be unregistered after invalidate(), which has already let go of them.
-    return m_receivers.remove(key) || m_didInvalidateReceivers;
-}
-
 void StreamServerConnection::enqueueMessage(Connection&, Ref<Decoder>&& message)
 {
     {
@@ -150,20 +114,10 @@ void StreamServerConnection::enqueueMessage(Connection&, Ref<Decoder>&& message)
     protect(m_workQueue)->wakeUp();
 }
 
-void StreamServerConnection::didReceiveMessage(Connection&, Decoder&)
-{
-    // All messages go to message queue.
-    ASSERT_NOT_REACHED();
-}
 void StreamServerConnection::didReceiveSyncMessage(Connection&, Decoder&, UniqueRef<Encoder>&)
 {
     // All messages go to message queue.
     ASSERT_NOT_REACHED();
-}
-
-void StreamServerConnection::didClose(Connection&)
-{
-    // Client is expected to listen to didClose from the main connection.
 }
 
 void StreamServerConnection::didReceiveInvalidMessage(Connection&, MessageName, const Vector<uint32_t>&)
@@ -221,7 +175,7 @@ StreamServerConnection::DispatchResult StreamServerConnection::dispatchStreamMes
         }
         if (currentReceiverName != static_cast<uint8_t>(decoder->messageReceiverName())) {
             auto receiverName = static_cast<uint8_t>(decoder->messageReceiverName());
-            if (previousReceiver && previousReceiverName == receiverName && previousReceiverGeneration == m_receiversGeneration.load(std::memory_order_relaxed)) {
+            if (previousReceiver && previousReceiverName == receiverName && previousReceiverGeneration == receiversGeneration()) {
                 std::swap(currentReceiver, previousReceiver);
                 std::swap(currentReceiverGeneration, previousReceiverGeneration);
             } else {
@@ -231,10 +185,9 @@ StreamServerConnection::DispatchResult StreamServerConnection::dispatchStreamMes
             previousReceiverName = std::exchange(currentReceiverName, receiverName);
         }
         if (!currentReceiver) {
-            auto key = std::make_pair(static_cast<uint8_t>(currentReceiverName), m_currentDestinationID);
-            Locker locker { m_receiversLock };
-            currentReceiver = m_receivers.get(key);
-            currentReceiverGeneration = m_receiversGeneration.load(std::memory_order_relaxed);
+            // Read before the lookup's lock, so never newer than the receiver found: a stale one only looks up again.
+            currentReceiverGeneration = receiversGeneration();
+            currentReceiver = adoptRef(lookUpReceiver(currentReceiverName, m_currentDestinationID));
         }
         if (!currentReceiver) {
             // Valid scenario is when receiver has been removed, but there are messages for it in the buffer.
@@ -243,8 +196,7 @@ StreamServerConnection::DispatchResult StreamServerConnection::dispatchStreamMes
             // Currently we assert that the receivers are empty, as we only have up to one receiver in
             // a stream connection until possibility of skipping is implemented properly.
             sendAsyncReplyCancelIfNeeded(decoder);
-            Locker locker { m_receiversLock };
-            ASSERT(m_receivers.isEmpty());
+            ASSERT(hasNoReceivers());
             return DispatchResult::HasNoMessages;
         }
         auto result = processStreamMessage(decoder, *currentReceiver);
@@ -350,11 +302,7 @@ auto StreamServerConnection::processOutOfStreamMessage(Decoder& decoder) -> Proc
         return ProcessResult::Invalid;
     }
 
-    RefPtr<StreamMessageReceiver> receiver;
-    {
-        Locker locker { m_receiversLock };
-        receiver = m_receivers.get(key);
-    }
+    RefPtr<StreamMessageReceiver> receiver = adoptRef(lookUpReceiver(key.first, key.second));
     if (receiver) {
         auto processResult = dispatchDeferrableStreamMessage(*message, *receiver);
         if (processResult == ProcessResult::Invalid)
@@ -416,23 +364,9 @@ void StreamServerConnection::dispatchDidReceiveInvalidMessage(Decoder& message)
     invalidate();
 }
 
-void StreamServerConnection::markCurrentlyDispatchedMessageAsInvalid(ASCIILiteral error)
-{
-    UNUSED_PARAM(error);
-    ASSERT(m_isDispatchingMessage);
-    m_didReceiveInvalidMessage = true;
-}
-
 void StreamServerConnection::markCurrentlyDispatchedMessageAsInvalid(const String&)
 {
     markCurrentlyDispatchedMessageAsInvalid(ASCIILiteral { });
-}
-
-void StreamServerConnection::markCurrentlyDispatchedMessageAsDeferred()
-{
-    ASSERT(m_isDispatchingMessage);
-    ASSERT(m_canCurrentlyDispatchedMessageWait);
-    m_isCurrentlyDispatchedMessageDeferred = m_canCurrentlyDispatchedMessageWait;
 }
 
 }

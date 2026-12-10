@@ -30,6 +30,7 @@
 #include "WorkQueueMessageReceiver.h"
 #include <wtf/Box.h>
 #include <wtf/Threading.h>
+#include <wtf/WeakRandom.h>
 #include <wtf/threads/BinarySemaphore.h>
 
 // libproc is private on iOS, so the send benchmarks are macOS only.
@@ -3669,5 +3670,44 @@ INSTANTIATE_TEST_SUITE_P(ConnectionTest,
     ConnectionDidReceiveInvalidMessageTest,
     testing::Combine(testing::Values(ConnectionTestDirection::ServerIsA, ConnectionTestDirection::ClientIsA), testing::Values(InvalidMessageTestType::DecodeError, InvalidMessageTestType::ValidationError)),
     TestParametersToStringFormatter());
+
+// IdentifierHashTable.swift hashes an AsyncReplyID's raw value with IPC::identifierHash, which must equal DefaultHash<AsyncReplyID>
+// so that a closing connection calls its reply handlers in WTF's HashMap order.
+TEST(ConnectionIdentifierHash, EqualsWTFHashOfAsyncReplyID)
+{
+    auto expectSameHash = [](uint64_t value) {
+        EXPECT_EQ(IPC::identifierHash(value), DefaultHash<IPC::AsyncReplyID>::hash(IPC::AsyncReplyID { value })) << value;
+    };
+    for (uint64_t value = 1; value <= 4096; ++value)
+        expectSameHash(value);
+    for (unsigned shift = 12; shift < 64; ++shift) {
+        uint64_t base = 1ULL << shift;
+        for (uint64_t offset : { base - 1, base, base + 1, base * 3 + 7 }) {
+            if (IPC::AsyncReplyID::isValidIdentifier(offset))
+                expectSameHash(offset);
+        }
+    }
+    WeakRandom random { 0x1234 };
+    for (unsigned i = 0; i < 10000; ++i) {
+        uint64_t value = (static_cast<uint64_t>(random.getUint32()) << 32) | random.getUint32();
+        if (IPC::AsyncReplyID::isValidIdentifier(value))
+            expectSameHash(value);
+    }
+}
+
+#if PLATFORM(COCOA)
+// AuxiliaryProcessProxy.swift's TaskInfoWords read the results of task_info() by word index.
+TEST(AuxiliaryProcessProxyTaskInfo, WordIndicesMatchTheMachStructs)
+{
+    static_assert(sizeof(integer_t) == 4);
+    static_assert(MACH_TASK_BASIC_INFO_COUNT == 12);
+    static_assert(offsetof(mach_task_basic_info, suspend_count) == 11 * sizeof(integer_t));
+    static_assert(TASK_ABSOLUTETIME_INFO_COUNT == 8);
+    static_assert(!offsetof(task_absolutetime_info, total_user));
+    static_assert(offsetof(task_absolutetime_info, total_system) == 2 * sizeof(integer_t));
+    static_assert(TASK_VM_INFO_REV1_COUNT == 38);
+    static_assert(offsetof(task_vm_info, phys_footprint) == 36 * sizeof(integer_t));
+}
+#endif
 
 }

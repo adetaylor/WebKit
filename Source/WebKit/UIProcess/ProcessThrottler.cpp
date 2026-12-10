@@ -47,7 +47,7 @@
 namespace WebKit {
     
 static constexpr Seconds processSuspensionTimeout { 20_s };
-static constexpr Seconds removeAllAssertionsTimeout { 4_min };
+static constexpr Seconds removeAllAssertionsTimeout { removeAllAssertionsTimeoutInSeconds };
 static constexpr Seconds processAssertionCacheLifetime { 1_s };
 
 Ref<ProcessThrottlerActivity> ProcessThrottlerActivity::create(ProcessThrottler& throttler, ASCIILiteral name, ProcessThrottlerActivityType type, IsQuietActivity isQuietActivity)
@@ -132,12 +132,6 @@ namespace WebKit {
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ProcessThrottler::ProcessAssertionCache);
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ProcessThrottler::ProcessAssertionCache::CachedAssertion);
 
-NODELETE static uint64_t generatePrepareToSuspendRequestID()
-{
-    static uint64_t prepareToSuspendRequestID = 0;
-    return ++prepareToSuspendRequestID;
-}
-
 ProcessThrottler::ProcessThrottler(AuxiliaryProcessProxy& process, bool shouldTakeUIBackgroundAssertion)
     : m_assertionCache(makeUniqueRef<ProcessAssertionCache>())
     , m_process(process)
@@ -171,7 +165,7 @@ NEVER_INLINE static void crashDueToApplicationCallingMainThreadOnlyWebKitAPIFrom
 #endif
 }
 
-static void assertIfCalledFromBackgroundThread()
+void ProcessThrottler::assertIfCalledFromBackgroundThread()
 {
     if (isMainRunLoop()) [[likely]]
         return;
@@ -231,15 +225,6 @@ void ProcessThrottler::invalidateAllActivities()
     PROCESSTHROTTLER_RELEASE_LOG("invalidateAllActivities: END");
 }
 
-void ProcessThrottler::invalidateAllActivitiesAndDropAssertion()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("invalidateAllActivitiesAndDropAssertion:");
-    invalidateAllActivities();
-    clearPendingRequestToSuspend();
-    m_dropNearSuspendedAssertionTimer.stop();
-    clearAssertion();
-}
-
 ProcessThrottleState ProcessThrottler::expectedThrottleState()
 {
     if (!const_cast<const WeakHashSet<Activity>&>(m_foregroundActivities).computeIsEmpty())
@@ -273,28 +258,6 @@ String ProcessThrottler::assertionName(ProcessAssertionType type) const
     }();
 
     return makeString(protect(m_process)->clientName(), ' ', typeString, " Assertion"_s);
-}
-
-#if !USE(RUNNINGBOARD)
-NO_RETURN_DUE_TO_ASSERT
-#endif
-void ProcessThrottler::setThrottleState(ProcessThrottleState newState)
-{
-#if !USE(RUNNINGBOARD)
-    ASSERT_NOT_REACHED();
-#endif
-
-    assertIfCalledFromBackgroundThread();
-
-    bool didChange = m_state != newState;
-    m_state = newState;
-
-    // It's possible for the throttle state to be unchanged but the assertion type to change due to
-    // m_shouldBackgroundActivitiesUseIdleJetsamBand, so this has to be called unconditionally.
-    acquireAssertion(assertionTypeForState(newState));
-
-    if (didChange && m_isConnectedToProcess)
-        protect(m_process)->didChangeThrottleState(newState);
 }
 
 void ProcessThrottler::acquireAssertion(ProcessAssertionType newType)
@@ -382,106 +345,6 @@ void ProcessThrottler::updateThrottleStateIfNeeded(ASCIILiteral lastAddedActivit
     updateThrottleStateNow();
 }
 
-void ProcessThrottler::didConnectToProcess(AuxiliaryProcessProxy& process)
-{
-    PROCESSTHROTTLER_RELEASE_LOG("didConnectToProcess");
-    RELEASE_ASSERT(!m_assertion);
-
-    m_isConnectedToProcess = true;
-    updateThrottleStateNow();
-    RELEASE_ASSERT(m_assertion || (m_state == ProcessThrottleState::Suspended && !m_shouldTakeNearSuspendedAssertion));
-}
-
-void ProcessThrottler::didDisconnectFromProcess()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("didDisconnectFromProcess:");
-
-    m_dropNearSuspendedAssertionTimer.stop();
-    clearPendingRequestToSuspend();
-    m_isConnectedToProcess = false;
-    m_assertion = nullptr;
-}
-    
-void ProcessThrottler::prepareToSuspendTimeoutTimerFired()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("prepareToSuspendTimeoutTimerFired: Updating process assertion to allow suspension");
-    RELEASE_ASSERT(m_pendingRequestToSuspendID);
-    updateThrottleStateNow();
-}
-
-void ProcessThrottler::dropNearSuspendedAssertionTimerFired()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("dropNearSuspendedAssertionTimerFired: Removing near-suspended process assertion");
-    RELEASE_ASSERT(isHoldingNearSuspendedAssertion());
-    ASSERT(m_shouldDropNearSuspendedAssertionAfterDelay);
-    clearAssertion();
-}
-
-void ProcessThrottler::processReadyToSuspend()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("processReadyToSuspend: Updating process assertion to allow suspension");
-
-    RELEASE_ASSERT(m_pendingRequestToSuspendID);
-    clearPendingRequestToSuspend();
-
-    if (m_state != ProcessThrottleState::Suspended)
-        updateThrottleStateNow();
-}
-
-void ProcessThrottler::clearPendingRequestToSuspend()
-{
-    m_prepareToSuspendTimeoutTimer.stop();
-    m_pendingRequestToSuspendID = std::nullopt;
-}
-
-void ProcessThrottler::sendPrepareToSuspendIPC(IsSuspensionImminent isSuspensionImminent)
-{
-    if (!m_isConnectedToProcess)
-        return;
-
-    if (m_pendingRequestToSuspendID) {
-        // Do not send a new PrepareToSuspend IPC for imminent suspension if we've already sent a non-imminent PrepareToSuspend IPC.
-        RELEASE_ASSERT(isSuspensionImminent == IsSuspensionImminent::Yes);
-        PROCESSTHROTTLER_RELEASE_LOG("sendPrepareToSuspendIPC: Not sending PrepareToSuspend(isSuspensionImminent=%d) IPC because there is already one in flight (%" PRIu64 ")", isSuspensionImminent == IsSuspensionImminent::Yes, *m_pendingRequestToSuspendID);
-    } else {
-        m_pendingRequestToSuspendID = generatePrepareToSuspendRequestID();
-        Ref process = m_process.get();
-        double remainingRunTime = ProcessAssertion::remainingRunTimeInSeconds(process->processID());
-        PROCESSTHROTTLER_RELEASE_LOG("sendPrepareToSuspendIPC: Sending PrepareToSuspend(%" PRIu64 ", isSuspensionImminent=%d) IPC, remainingRunTime=%fs", *m_pendingRequestToSuspendID, isSuspensionImminent == IsSuspensionImminent::Yes, remainingRunTime);
-        process->sendPrepareToSuspend(isSuspensionImminent, remainingRunTime, [weakThis = WeakPtr { *this }, requestToSuspendID = *m_pendingRequestToSuspendID]() mutable {
-            RefPtr protectedThis = weakThis.get();
-            if (protectedThis && protectedThis->m_pendingRequestToSuspendID && *protectedThis->m_pendingRequestToSuspendID == requestToSuspendID)
-                protectedThis->processReadyToSuspend();
-        });
-    }
-
-    setThrottleState(isSuspensionImminent == IsSuspensionImminent::Yes ? ProcessThrottleState::Suspended : ProcessThrottleState::Background);
-}
-
-void ProcessThrottler::uiAssertionWillExpireImminently()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("uiAssertionWillExpireImminently:");
-    sendPrepareToSuspendIPC(IsSuspensionImminent::Yes);
-    invalidateAllActivities();
-    m_prepareToSuspendTimeoutTimer.stop();
-}
-
-void ProcessThrottler::assertionWasInvalidated()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("assertionWasInvalidated:");
-    invalidateAllActivities();
-}
-
-bool ProcessThrottler::isValidBackgroundActivity(const ProcessThrottler::Activity* activity)
-{
-    return activity && activity->isValid() && !activity->isForeground();
-}
-
-bool ProcessThrottler::isValidForegroundActivity(const ProcessThrottler::Activity* activity)
-{
-    return activity && activity->isValid() && activity->isForeground();
-}
-
 void ProcessThrottler::setAllowsActivities(bool allow)
 {
     if (m_allowsActivities == allow)
@@ -499,67 +362,6 @@ void ProcessThrottler::setAllowsActivities(bool allow)
     ASSERT(m_foregroundActivities.computeIsEmpty());
     ASSERT(m_backgroundActivities.computeIsEmpty());
     m_allowsActivities = allow;
-}
-
-void ProcessThrottler::setShouldTakeNearSuspendedAssertion(bool shouldTakeNearSuspendedAssertion)
-{
-    m_shouldTakeNearSuspendedAssertion = shouldTakeNearSuspendedAssertion;
-    if (shouldTakeNearSuspendedAssertion) {
-        if (!m_assertion && m_isConnectedToProcess) {
-            PROCESSTHROTTLER_RELEASE_LOG("setShouldTakeNearSuspendedAssertion: Taking near-suspended assertion");
-            setThrottleState(ProcessThrottleState::Suspended);
-        }
-    } else {
-        if (isHoldingNearSuspendedAssertion()) {
-            PROCESSTHROTTLER_RELEASE_LOG("setShouldTakeNearSuspendedAssertion: Releasing near-suspended assertion");
-            m_dropNearSuspendedAssertionTimer.stop();
-            clearAssertion();
-        }
-    }
-}
-
-void ProcessThrottler::setShouldDropNearSuspendedAssertionAfterDelay(bool shouldDropAfterDelay)
-{
-    if (m_shouldDropNearSuspendedAssertionAfterDelay == shouldDropAfterDelay)
-        return;
-
-    m_shouldDropNearSuspendedAssertionAfterDelay = shouldDropAfterDelay;
-    if (shouldDropAfterDelay) {
-        if (isHoldingNearSuspendedAssertion())
-            m_dropNearSuspendedAssertionTimer.startOneShot(removeAllAssertionsTimeout);
-    } else
-        m_dropNearSuspendedAssertionTimer.stop();
-}
-
-void ProcessThrottler::prepareToDropLastAssertionTimeoutTimerFired()
-{
-    PROCESSTHROTTLER_RELEASE_LOG("prepareToDropLastAssertionTimeoutTimerFired:");
-    m_assertionToClearAfterPrepareToDropLastAssertion = nullptr;
-}
-
-void ProcessThrottler::clearAssertion()
-{
-    if (!m_assertion)
-        return;
-
-    PROCESSTHROTTLER_RELEASE_LOG("clearAssertion:");
-
-    if (!m_prepareToDropLastAssertionTimeoutTimer.isActive())
-        m_prepareToDropLastAssertionTimeoutTimer.startOneShot(10_s);
-
-    m_assertionToClearAfterPrepareToDropLastAssertion = std::exchange(m_assertion, nullptr);
-    protect(m_process)->prepareToDropLastAssertion([weakThis = WeakPtr { *this }] {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->dropLastAssertion();
-    });
-}
-
-void ProcessThrottler::dropLastAssertion() {
-    PROCESSTHROTTLER_RELEASE_LOG("clearAssertion: Releasing near-suspended assertion");
-    m_prepareToDropLastAssertionTimeoutTimer.stop();
-    m_assertionToClearAfterPrepareToDropLastAssertion = nullptr;
-    if (!m_assertion)
-        protect(m_process)->didDropLastAssertion();
 }
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ProcessThrottlerTimedActivity);
@@ -590,27 +392,6 @@ void ProcessThrottlerTimedActivity::activityTimedOut()
     // ProcessThrottlerActivity gets destroyed. This is important as destroying the activity runs code
     // that may use / modify m_activity.
     std::exchange(m_activity, nullptr);
-}
-
-void ProcessThrottlerTimedActivity::updateTimer()
-{
-    if (!m_activity)
-        m_timer.stop();
-    else
-        m_timer.startOneShot(m_timeout);
-}
-
-void ProcessThrottlerTimedActivity::setTimeout(Seconds timeout)
-{
-    if (timeout < 0_s || m_timeout == timeout)
-        return;
-
-    m_timeout = timeout;
-
-    if (m_timer.isActive()) {
-        Seconds secondsUntilFire = std::max(m_timer.secondsUntilFire(), 0_s);
-        m_timer.startOneShot(timeout > secondsUntilFire ? timeout - secondsUntilFire : 0_s);
-    }
 }
 
 #define PROCESSTHROTTLER_ACTIVITY_RELEASE_LOG(msg, ...) RELEASE_LOG(ProcessSuspension, "%p - [PID=%d, throttler=%p] ProcessThrottler::Activity::" msg, this, m_throttler ? m_throttler->m_process->processID() : 0, m_throttler.get(), ##__VA_ARGS__)

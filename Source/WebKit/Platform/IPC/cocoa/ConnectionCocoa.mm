@@ -34,7 +34,7 @@
 #import "MachPort.h"
 #import "MachUtilities.h"
 #import "WKCrashReporter.h"
-#import "XPCUtilities.h"
+#import "WebKitPlatform-Swift.h"
 #import <WebCore/AXObjectCache.h>
 #import <WebCore/SharedMemory.h>
 #import <mach/mach_error.h>
@@ -132,51 +132,25 @@ auto Connection::platformCreateOutgoingMessage(UniqueRef<Encoder>&& encoder) -> 
     return OutgoingMachMessage { WTF::move(message) };
 }
 
-static bool shouldLogIncomingMessageHandling()
+void Connection::didReceiveInvalidInitializeConnection()
 {
-    static bool shouldLog = !!getenv("WEBKIT_LOG_INCOMING_MESSAGES");
-    return shouldLog;
+    // The sender sent an invalid message deliberately, close immediately.
+    ASSERT_IS_TESTING_IPC();
+    connectionDidClose();
 }
 
-void Connection::receiveSourceEventHandler(ReceivedDecoder&& decoder, MachMessageReceiveResult result)
+bool Connection::takeMachSendRight(Decoder& decoder)
 {
-    ASSERT(MACH_PORT_VALID(m_receivePort));
-    if (!decoder) {
-        if (result == MachMessage::ReceiveResult::NoSenders)
-            connectionDidClose();
-        return;
-    }
+    auto sendRight = decoder.decode<MachSendRight>();
+    if (!sendRight)
+        return false;
+    setSendPort(sendRight->leakSendRight());
+    return true;
+}
 
-    if (decoder->messageName() == MessageName::InitializeConnection) {
-        ASSERT(m_isServer);
-        if (m_isConnected) {
-            // The sender sent an invalid message deliberately, close immediately.
-            ASSERT_IS_TESTING_IPC();
-            connectionDidClose();
-            return;
-        }
-        auto sendRight = decoder->decode<MachSendRight>();
-        if (!sendRight) {
-            // The sender sent an invalid message deliberately, close immediately.
-            ASSERT_IS_TESTING_IPC();
-            connectionDidClose();
-            return;
-        }
-
-        m_isConnected = true;
-
-        // If the client went away before this message was received, the send right is dead.
-        // The connection stays open until it has received the messages that the client sent.
-        // Then it closes on the no-senders notification.
-        setSendPort(sendRight->leakSendRight());
-        initializeSendSource();
-        return;
-    }
-
-    if (shouldLogIncomingMessageHandling()) [[unlikely]]
-        RELEASE_LOG(IPCMessages, "Connection::processIncomingMessage(%p) received %" PUBLIC_LOG_STRING " from port 0x%08x", this, description(decoder->messageName()).characters(), m_receivePort);
-
-    processIncomingMessage(WTF::move(decoder));
+void Connection::logIncomingMessageHandling(MessageName messageName)
+{
+    RELEASE_LOG(IPCMessages, "Connection::processIncomingMessage(%p) received %" PUBLIC_LOG_STRING " from port 0x%08x", this, description(messageName).characters(), m_receivePort);
 }
 
 std::optional<audit_token_t> Connection::getAuditToken()
@@ -192,19 +166,6 @@ std::optional<audit_token_t> Connection::getAuditToken()
     m_auditToken = auditToken;
     return WTF::move(auditToken);
 }
-
-#if !USE(EXTENSIONKIT_PROCESS_TERMINATION)
-bool Connection::kill(std::optional<MessageName> invalidMessageName)
-{
-    if (OSObjectPtr xpcConnection = m_xpcConnection) {
-        auto reasonCode = invalidMessageName ? WebKitReasonCode::MessageCheckKilled : WebKitReasonCode::ConnectionKilled;
-        WebKit::terminateWithReason(xpcConnection, reasonCode, "Connection::kill", invalidMessageName);
-        m_didRequestProcessTermination = true;
-        return true;
-    }
-    return false;
-}
-#endif
 
 dispatch_queue_t Connection::retainedConnectionDispatchQueue() const
 {

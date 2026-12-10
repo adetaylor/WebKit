@@ -25,11 +25,12 @@
 [
     ExceptionForDispatchedFrom,
     ExceptionForDispatchedTo,
-    ExceptionForEnabledBy
+    ExceptionForEnabledBy,
+    SwiftImplementation
 ]
 messages -> IPCConnectionTester {
     AsyncMessage(uint32_t value)
-    SyncMessage(uint32_t value) -> (uint32_t sameValue) Synchronous
+    SyncMessage(uint32_t value) -> (uint32_t sameValue) Synchronous SwiftTypes
 }
 
 #endif

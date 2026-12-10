@@ -74,8 +74,9 @@ WebCore::NowPlayingManager& GPUProcess::nowPlayingManager()
     return *m_nowPlayingManager;
 }
 
-void GPUProcess::updateSandboxAccess(const Vector<SandboxExtension::Handle>& extensions)
+void GPUProcess::updateSandboxAccess(GPUProcessSandboxExtensionsArgument extensionsArgument)
 {
+    auto extensions = extensionsArgument.take();
     RELEASE_LOG(WebRTC, "GPUProcess::updateSandboxAccess: Adding %zu extensions", extensions.size());
     SandboxExtension::consumePermanently(extensions);
 }

@@ -115,4 +115,20 @@ private:
     const ThreadSafeWeakPtr<ThreadSafeMessageReceiver> m_receiver;
 };
 
+// FIXME: Remove MessageReceiveQueueForwarder when ConnectionState.swift holds a MessageReceiveQueue registered by reference.
+class MessageReceiveQueueForwarder final : public RefCountedMessageReceiveQueue {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(MessageReceiveQueueForwarder);
+public:
+    static Ref<MessageReceiveQueueForwarder> create(MessageReceiveQueue& queue) { return adoptRef(*new MessageReceiveQueueForwarder(queue)); }
+
+    void enqueueMessage(Connection& connection, Ref<Decoder>&& message) final { m_queue.enqueueMessage(connection, WTF::move(message)); }
+private:
+    explicit MessageReceiveQueueForwarder(MessageReceiveQueue& queue)
+        : m_queue(queue)
+    {
+    }
+
+    MessageReceiveQueue& m_queue;
+};
+
 } // namespace IPC

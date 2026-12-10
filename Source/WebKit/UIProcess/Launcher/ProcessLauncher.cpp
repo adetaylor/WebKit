@@ -79,10 +79,4 @@ void ProcessLauncher::didFinishLaunchingProcess(ProcessID processIdentifier, IPC
     client->didFinishLaunching(this, WTF::move(identifier));
 }
 
-void ProcessLauncher::invalidate()
-{
-    m_client = nullptr;
-    platformInvalidate();
-}
-
 } // namespace WebKit

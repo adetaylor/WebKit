@@ -102,6 +102,8 @@ public:
     Decoder& operator=(Decoder&&) = delete;
 
     const DecoderHeader& header() const LIFETIME_BOUND { return m_header; }
+    // FIXME: Remove headerCopy() when Decoder::header() imports into Swift as a value, not as an UnsafePointer.
+    DecoderHeader headerCopy() const { return m_header; }
     ReceiverName messageReceiverName() const { return receiverName(m_header.messageName); }
     MessageName messageName() const { return m_header.messageName; }
     uint64_t destinationID() const { return m_header.destinationID; }
@@ -212,6 +214,9 @@ private:
 #endif
     bool m_wasHandled { false };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it hands a decoder to C++ through this.
+using DecoderRefPtr = RefPtr<Decoder>;
 
 template<>
 inline std::optional<Attachment> Decoder::decode<Attachment>()

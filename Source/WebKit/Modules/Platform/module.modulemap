@@ -15,14 +15,24 @@ module WebKit_Platform_IPC [system] {
         export *
     }
 
-    module ReceivedDecoder {
-        header "../../Platform/IPC/ReceivedDecoder.h"
+    module Decoder {
+        header "../../Platform/IPC/Decoder.h"
         header "../../Platform/IPC/MessageFlags.h"
         export *
     }
 
     module StreamServerConnection {
         header "../../Platform/IPC/StreamServerConnection.h"
+        export *
+    }
+
+    module StreamClientConnection {
+        header "../../Platform/IPC/StreamClientConnection.h"
+        export *
+    }
+
+    module StreamConnectionWorkQueue {
+        header "../../Platform/IPC/StreamConnectionWorkQueue.h"
         export *
     }
 

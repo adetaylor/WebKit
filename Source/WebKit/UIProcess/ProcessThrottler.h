@@ -31,6 +31,7 @@
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
 #include <wtf/RefCounter.h>
 #include <wtf/RunLoop.h>
+#include <wtf/StringPrintStream.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/UniqueRef.h>
 #include <wtf/WeakPtr.h>
@@ -44,6 +45,9 @@ namespace WebKit {
 
 class AuxiliaryProcessProxy;
 class ProcessThrottler;
+
+// Read by ProcessThrottler.cpp and ProcessThrottler.swift.
+static constexpr double removeAllAssertionsTimeoutInSeconds { 4 * 60 };
 
 enum UserObservablePageCounterType { };
 using UserObservablePageCounter = RefCounter<UserObservablePageCounterType>;
@@ -91,7 +95,7 @@ private:
     IsQuietActivity m_isQuietActivity;
 };
 
-class ProcessThrottlerTimedActivity : public RefCountedAndCanMakeWeakPtr<ProcessThrottlerTimedActivity> {
+class SWIFT_PRIVATE_FILEID("WebKit/ProcessThrottler.swift") ProcessThrottlerTimedActivity : public RefCountedAndCanMakeWeakPtr<ProcessThrottlerTimedActivity> {
     WTF_MAKE_TZONE_ALLOCATED(ProcessThrottlerTimedActivity);
     WTF_MAKE_NONCOPYABLE(ProcessThrottlerTimedActivity);
     using Activity = ProcessThrottlerActivity;
@@ -154,10 +158,14 @@ private:
     friend class ProcessThrottlerActivity;
     friend WTF::TextStream& operator<<(WTF::TextStream&, const ProcessThrottler&);
 
+    String logIdentifier() const { return WTF::toString(RawPointer(this)); } // RELEASE_LOG's "%p" of this.
+
     NODELETE ProcessThrottleState expectedThrottleState();
     void updateThrottleStateIfNeeded(ASCIILiteral);
     void updateThrottleStateNow();
     void setThrottleState(ProcessThrottleState);
+    // FIXME: Move assertIfCalledFromBackgroundThread to ProcessThrottler.swift when ProcessThrottler.cpp's callers are Swift.
+    static void assertIfCalledFromBackgroundThread();
     void acquireAssertion(ProcessAssertionType);
     void prepareToSuspendTimeoutTimerFired();
     void dropNearSuspendedAssertionTimerFired();
@@ -180,7 +188,8 @@ private:
 
     class ProcessAssertionCache;
 
-    const UniqueRef<ProcessAssertionCache> m_assertionCache;
+    // FIXME: Remove SWIFT_UNSAFE from m_assertionCache below when Swift refuses to assign it in an extension in the type's own file.
+    SWIFT_UNSAFE const UniqueRef<ProcessAssertionCache> m_assertionCache;
     WeakRef<AuxiliaryProcessProxy> m_process;
     RefPtr<ProcessAssertion> m_assertion;
     RefPtr<ProcessAssertion> m_assertionToClearAfterPrepareToDropLastAssertion;
@@ -196,7 +205,7 @@ private:
     ProcessThrottleState m_state { ProcessThrottleState::Foreground };
 #endif
     bool m_shouldDropNearSuspendedAssertionAfterDelay { false };
-    const bool m_shouldTakeUIBackgroundAssertion { false };
+    SWIFT_UNSAFE const bool m_shouldTakeUIBackgroundAssertion { false };
     bool m_shouldTakeNearSuspendedAssertion { true };
     bool m_shouldBackgroundActivitiesUseIdleJetsamBand { false };
     bool m_allowsActivities { true };
@@ -219,5 +228,8 @@ inline auto ProcessThrottler::quietBackgroundActivity(ASCIILiteral name) -> Ref<
 }
 
 WTF::TextStream& operator<<(WTF::TextStream&, const ProcessThrottler&);
+
+// The name ProcessThrottler.swift spells for the instantiation.
+using WeakPtrProcessThrottler = WeakPtr<ProcessThrottler>;
 
 } // namespace WebKit

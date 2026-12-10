@@ -252,14 +252,6 @@ GPUConnectionToWebProcess::~GPUConnectionToWebProcess()
     --gObjectCountForTesting;
 }
 
-#if PLATFORM(COCOA) && USE(LIBWEBRTC)
-void GPUConnectionToWebProcess::stopLibWebRTCCodecsProxy()
-{
-    if (std::exchange(m_libWebRTCCodecsProxy, nullptr))
-        m_connection->removeWorkQueueMessageReceiver(Messages::LibWebRTCCodecsProxy::messageReceiverName());
-}
-#endif
-
 Ref<RemoteSharedResourceCache> GPUConnectionToWebProcess::sharedResourceCache()
 {
     if (!m_sharedResourceCache)
@@ -269,46 +261,17 @@ Ref<RemoteSharedResourceCache> GPUConnectionToWebProcess::sharedResourceCache()
 
 uint64_t GPUConnectionToWebProcess::gObjectCountForTesting = 0;
 
-void GPUConnectionToWebProcess::didClose(IPC::Connection& connection)
-{
-    assertIsMainThread();
-
-    if (m_isNowPlayingManagerClient)
-        nowPlayingClientDidClose();
-
-#if ENABLE(ROUTING_ARBITRATION) && HAVE(AVAUDIO_ROUTING_ARBITER)
-    swiftRoutingArbitrationProcessDidTerminate();
-#endif
-
-#if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
-    swiftCloseUserMediaCaptureManager();
-#endif
-#if ENABLE(VIDEO)
-    protect(videoFrameObjectHeap())->close();
-    protect(remoteMediaPlayerManagerProxy())->connectionToWebProcessClosed();
-#endif
-    swiftCloseStreamReceivers();
 #if USE(GRAPHICS_LAYER_WC)
+void GPUConnectionToWebProcess::closeWCResources()
+{
     remoteGraphicsStreamWorkQueue().dispatch([webProcessIdentifier = m_webProcessIdentifier] {
 #if ENABLE(WEBGL)
         WCContentBufferManager::singleton().removeAllContentBuffersForProcess(webProcessIdentifier);
 #endif
         WCRemoteFrameHostLayerManager::singleton().removeAllLayersForProcess(webProcessIdentifier);
     });
-#endif
-#if PLATFORM(COCOA) && USE(LIBWEBRTC)
-    stopLibWebRTCCodecsProxy();
-#endif
-
-#if ENABLE(VIDEO) && PLATFORM(COCOA)
-    if (m_remoteAudioVideoRendererProxyManager)
-        m_remoteAudioVideoRendererProxyManager->connectionToWebProcessClosed();
-#endif
-
-    Ref gpuProcess = this->gpuProcess();
-    gpuProcess->connectionToWebProcessClosed(connection);
-    gpuProcess->removeGPUConnectionToWebProcess(*this); // May destroy |this|.
 }
+#endif
 
 #if HAVE(VISIBILITY_PROPAGATION_VIEW)
 void GPUConnectionToWebProcess::createVisibilityPropagationContextForPage(WebPageProxyIdentifier pageProxyID, WebCore::PageIdentifier pageID, bool canShowWhileLocked)
@@ -413,11 +376,6 @@ void GPUConnectionToWebProcess::audioDestinationWasDeleted(uint64_t identifier)
 #endif
 
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
-void GPUConnectionToWebProcess::resetAudioMediaStreamTrackRendererInternalUnit(uint64_t identifier)
-{
-    protect(connection())->send(Messages::GPUProcessConnection::ResetAudioMediaStreamTrackRendererInternalUnit { AudioMediaStreamTrackRendererInternalUnitIdentifier { identifier } }, 0);
-}
-
 void GPUConnectionToWebProcess::setLastAudioMediaStreamTrackRendererDeviceUsed(const String& deviceID)
 {
 #if PLATFORM(IOS_FAMILY) && USE(AUDIO_SESSION)
@@ -567,14 +525,6 @@ void GPUConnectionToWebProcess::createGPU(RemoteGPUIdentifier identifier, Remote
 #endif
 }
 
-#if ENABLE(GPU_PROCESS_MODEL)
-void GPUConnectionToWebProcess::createGPUModel(RemoteRenderingBackend& renderingBackend, IPC::SwiftReceiverOwner& owner, uint64_t identifier)
-{
-    // It receives messages from the start, as RemoteGPU does once it has started.
-    RemoteGPUModel::create(*this, renderingBackend, owner, RemoteGPUIdentifier { identifier });
-}
-#endif
-
 #else
 void GPUConnectionToWebProcess::createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnection::Handle&& connectionHandle)
 {
@@ -696,40 +646,6 @@ void GPUConnectionToWebProcess::setMediaOverridesForTesting(MediaOverridesForTes
 #endif
 }
 
-// The children that are still C++ are routed by name here. The Swift receivers are routed by the receiver map, and
-// swiftRoutesUnregisteredReceiver() decides about the other names.
-bool GPUConnectionToWebProcess::dispatchMessage(IPC::Connection& connection, IPC::Decoder& decoder)
-{
-    switch (decoder.messageReceiverName()) {
-#if ENABLE(VIDEO)
-    case IPC::ReceiverName::RemoteMediaPlayerManagerProxy:
-        protect(remoteMediaPlayerManagerProxy())->didReceiveMessageFromWebProcess(connection, decoder);
-        return true;
-    case IPC::ReceiverName::RemoteMediaPlayerProxy:
-        protect(remoteMediaPlayerManagerProxy())->didReceivePlayerMessage(connection, decoder);
-        return true;
-#endif
-#if ENABLE(VIDEO) && PLATFORM(COCOA)
-    case IPC::ReceiverName::RemoteAudioVideoRendererProxyManager:
-        protect(remoteAudioVideoRendererProxyManager())->didReceiveMessage(connection, decoder);
-        return true;
-#endif
-    case IPC::ReceiverName::RemoteSharedResourceCache:
-        sharedResourceCache()->didReceiveMessage(connection, decoder);
-        return true;
-#if ENABLE(IPC_TESTING_API)
-    case IPC::ReceiverName::IPCTester:
-        m_ipcTester->didReceiveMessage(connection, decoder);
-        return true;
-#endif
-    default:
-        break;
-    }
-    if (m_messageReceiverMap.dispatchMessage(connection, decoder))
-        return true;
-    return swiftRoutesUnregisteredReceiver(decoder.messageReceiverName());
-}
-
 bool GPUConnectionToWebProcess::dispatchSyncMessage(IPC::Connection& connection, IPC::Decoder& decoder, UniqueRef<IPC::Encoder>& replyEncoder)
 {
     switch (decoder.messageReceiverName()) {
@@ -767,11 +683,6 @@ void GPUConnectionToWebProcess::prewarmEchoCancellingAudioCapture()
 #endif
 }
 
-void GPUConnectionToWebProcess::updateCaptureOrigin(const WebCore::SecurityOriginData& originData)
-{
-    m_captureOrigin = originData.securityOrigin();
-}
-
 
 bool GPUConnectionToWebProcess::setCaptureAttributionString()
 {
@@ -798,35 +709,6 @@ void GPUConnectionToWebProcess::updateSampleBufferDisplayLayerBoundsAndPosition(
 }
 #endif
 
-void GPUConnectionToWebProcess::updateSharedPreferencesForWebProcess(SharedPreferencesForWebProcess sharedPreferencesForWebProcess)
-{
-    m_sharedPreferencesForWebProcess = WTF::move(sharedPreferencesForWebProcess);
-#if PLATFORM(COCOA) && USE(LIBWEBRTC)
-    if (RefPtr libWebRTCCodecsProxy = m_libWebRTCCodecsProxy)
-        libWebRTCCodecsProxy->updateSharedPreferences(m_sharedPreferencesForWebProcess);
-#endif
-#if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
-    if (RefPtr sampleBufferDisplayLayers = m_sampleBufferDisplayLayers)
-        sampleBufferDisplayLayers->updateSharedPreferences(m_sharedPreferencesForWebProcess);
-    if (RefPtr sampleBufferDisplayLayerManager = m_sampleBufferDisplayLayerManager)
-        sampleBufferDisplayLayerManager->updateSharedPreferences(m_sharedPreferencesForWebProcess);
-#endif
-
-    enableMediaPlaybackIfNecessary();
-}
-
-void GPUConnectionToWebProcess::enableMediaPlaybackIfNecessary()
-{
-#if USE(AUDIO_SESSION)
-    if (!WebCore::AudioSession::enableMediaPlayback())
-        return;
-#endif
-
-#if ENABLE(ROUTING_ARBITRATION) && HAVE(AVAUDIO_ROUTING_ARBITER)
-    swiftEnableRoutingArbitration();
-#endif
-}
-
 #if HAVE(AUDIT_TOKEN)
 std::optional<audit_token_t> GPUConnectionToWebProcess::presentingApplicationAuditToken(WebCore::PageIdentifier pageIdentifier) const
 {
@@ -838,14 +720,6 @@ std::optional<audit_token_t> GPUConnectionToWebProcess::presentingApplicationAud
         return *parentAuditToken;
 
     return std::nullopt;
-}
-
-ProcessID GPUConnectionToWebProcess::presentingApplicationPID(WebCore::PageIdentifier pageIdentifier) const
-{
-    if (auto auditToken = presentingApplicationAuditToken(pageIdentifier))
-        return pidFromAuditToken(*auditToken);
-
-    return { };
 }
 
 void GPUConnectionToWebProcess::setPresentingApplicationAuditToken(WebCore::PageIdentifier pageIdentifier, std::optional<CoreIPCAuditToken> auditToken)

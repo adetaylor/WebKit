@@ -1858,17 +1858,6 @@ ProcessTerminationReason WebProcessProxy::terminationReason() const
     return ProcessTerminationReason::NonMainFrameWebContentProcessCrash;
 }
 
-void WebProcessProxy::didClose(IPC::Connection& connection)
-{
-#if OS(DARWIN)
-    WEBPROCESSPROXY_RELEASE_LOG_ERROR(Process, "didClose: (web process %d crash)", connection.remoteProcessID());
-#else
-    WEBPROCESSPROXY_RELEASE_LOG_ERROR(Process, "didClose (web process crash)");
-#endif
-
-    processDidTerminateOrFailedToLaunch(terminationReason());
-}
-
 struct PageProcessTermination {
     Ref<WebPageProxy> page;
     ProcessTerminationScope scope;
@@ -2044,27 +2033,6 @@ void WebProcessProxy::didBecomeUnresponsive()
         disableRemoteWorkers({ RemoteWorkerType::ServiceWorker, RemoteWorkerType::SharedWorker });
         terminate();
     }
-}
-
-void WebProcessProxy::didBecomeResponsive()
-{
-    WEBPROCESSPROXY_RELEASE_LOG(Process, "didBecomeResponsive:");
-    m_isResponsive = NoOrMaybe::Maybe;
-
-    for (Ref page : pages())
-        page->processDidBecomeResponsive(*this);
-}
-
-void WebProcessProxy::willChangeIsResponsive()
-{
-    for (Ref page : pages())
-        page->willChangeProcessIsResponsive();
-}
-
-void WebProcessProxy::didChangeIsResponsive()
-{
-    for (Ref page : pages())
-        page->didChangeProcessIsResponsive();
 }
 
 #if ENABLE(IPC_TESTING_API)
@@ -2437,19 +2405,6 @@ void WebProcessProxy::deleteWebsiteDataForOrigins(PAL::SessionID sessionID, Opti
         completionHandler();
         WEBPROCESSPROXY_RELEASE_LOG(ProcessSuspension, "deleteWebsiteDataForOrigins: Releasing a background assertion because the Web process is done deleting Website data for several origins");
     });
-}
-
-void WebProcessProxy::requestTermination(ProcessTerminationReason reason, std::optional<IPC::MessageName> invalidMessageName)
-{
-    if (state() == State::Terminated)
-        return;
-
-    Ref protectedThis { *this };
-    WEBPROCESSPROXY_RELEASE_LOG_ERROR(Process, "requestTermination: reason=%" PUBLIC_LOG_STRING, processTerminationReasonToString(reason).characters());
-
-    AuxiliaryProcessProxy::terminate(invalidMessageName);
-
-    processDidTerminateOrFailedToLaunch(reason);
 }
 
 void WebProcessProxy::enableSuddenTermination()

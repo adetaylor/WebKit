@@ -105,6 +105,7 @@ struct RemoteAudioDestinationSpatialTarget {
 class GPUProcess;
 class LayerHostingContext;
 class LibWebRTCCodecsProxyMessageForwarder;
+using RefPtrLibWebRTCCodecsProxyMessageForwarder = RefPtr<LibWebRTCCodecsProxyMessageForwarder>;
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
 using RefPtrCDMInstance = RefPtr<WebCore::CDMInstance>;
 #endif
@@ -153,7 +154,7 @@ public:
 
     std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess() const { return m_sharedPreferencesForWebProcess; }
     const SharedPreferencesForWebProcess& sharedPreferencesForWebProcessValue() const LIFETIME_BOUND { return m_sharedPreferencesForWebProcess; }
-    void updateSharedPreferencesForWebProcess(SharedPreferencesForWebProcess);
+    SWIFT_MAIN_ACTOR void updateSharedPreferencesForWebProcess(SharedPreferencesForWebProcess);
 
 #if ENABLE(WEBXR)
     bool isWebXREnabled() const { return m_sharedPreferencesForWebProcess.webXREnabled; }
@@ -233,7 +234,7 @@ public:
 #endif
 
 #if ENABLE(MEDIA_STREAM)
-    void updateCaptureOrigin(const WebCore::SecurityOriginData&);
+    SWIFT_MAIN_ACTOR void updateCaptureOrigin(WebCore::SecurityOriginData);
     NODELETE bool setCaptureAttributionString();
     // For the Swift capture access (GPUProcess.swift): a web process that will use echo cancellation can capture audio.
     static void prewarmEchoCancellingAudioCapture();
@@ -334,6 +335,19 @@ private:
     // m_swiftState, for Swift, which can only read it.
     uintptr_t swiftState() const { return m_swiftState; }
 
+    // For GPUConnectionToWebProcess.swift's dispatchMessage.
+    // FIXME: Move dispatchThroughReceiverMap to GPUConnectionToWebProcess.swift when the receiver map imports into Swift without an unsafe pointer.
+    bool dispatchThroughReceiverMap(IPC::Connection& connection, IPC::Decoder& decoder) { return m_messageReceiverMap.dispatchMessage(connection, decoder); }
+#if ENABLE(VIDEO)
+    // FIXME: Remove these tag subscripts when Swift imports a LIFETIME_BOUND accessor of these members without an unsafe pointer.
+    enum class MediaPlayerManagerProxyTag : uint8_t { PlayerManager };
+    RemoteMediaPlayerManagerProxy& operator[](MediaPlayerManagerProxyTag) LIFETIME_BOUND { return m_remoteMediaPlayerManagerProxy.get(); }
+#if PLATFORM(COCOA)
+    enum class AudioVideoRendererProxyManagerTag : uint8_t { RendererManager };
+    RemoteAudioVideoRendererProxyManager& operator[](AudioVideoRendererProxyManagerTag) LIFETIME_BOUND { return remoteAudioVideoRendererProxyManager(); }
+#endif
+#endif
+
     // Implemented in Swift: the Swift state holds the rendering backends and the owners of the WebGL and WebGPU receivers until
     // they are released or the connection closes, and stops them then.
     SWIFT_MAIN_ACTOR bool swiftHasRenderingBackend(uint64_t identifier);
@@ -356,7 +370,7 @@ private:
     SWIFT_MAIN_ACTOR void swiftAddGPU(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::SwiftReceiverOwner&, MachSendRight webProcessResourceOwner);
 #endif
 #if ENABLE(GPU_PROCESS_MODEL)
-    void createGPUModel(RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, uint64_t identifier);
+    SWIFT_MAIN_ACTOR void createGPUModel(RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, uint64_t identifier);
 #endif
 #endif
     SWIFT_MAIN_ACTOR void swiftCloseStreamReceivers();
@@ -466,9 +480,12 @@ private:
     void createWCLayerTreeHost(WebKit::WCLayerTreeHostIdentifier, uint64_t nativeWindow, bool usesOffscreenRendering);
     void releaseWCLayerTreeHost(WebKit::WCLayerTreeHostIdentifier);
 #endif
+#if USE(GRAPHICS_LAYER_WC)
+    void closeWCResources();
+#endif
 
     // IPC::Connection::Client
-    void didClose(IPC::Connection&) final;
+    SWIFT_MAIN_ACTOR void didClose(IPC::Connection&) final;
     void didReceiveInvalidMessage(IPC::Connection&, IPC::MessageName, const Vector<uint32_t>& indicesOfObjectsFailingDecoding) final;
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
     void didReceiveSyncMessage(IPC::Connection&, IPC::Decoder&, UniqueRef<IPC::Encoder>&) final;
@@ -484,26 +501,27 @@ private:
     // NowPlayingManagerClient
     void didReceiveRemoteControlCommand(WebCore::PlatformMediaSession::RemoteControlCommandType, const WebCore::PlatformMediaSession::RemoteCommandArgument&) final;
 
-    void enableMediaPlaybackIfNecessary();
+    SWIFT_MAIN_ACTOR void enableMediaPlaybackIfNecessary();
 
     static uint64_t gObjectCountForTesting;
 
-    const RefPtr<Logger> m_logger;
+    // FIXME: Remove SWIFT_UNSAFE from the const members below when Swift refuses to assign them in an extension in the type's own file.
+    SWIFT_UNSAFE const RefPtr<Logger> m_logger;
 
-    const Ref<IPC::Connection> m_connection;
+    SWIFT_UNSAFE const Ref<IPC::Connection> m_connection;
     IPC::MessageReceiverMap m_messageReceiverMap;
-    const Ref<GPUProcess> m_gpuProcess;
-    const WebCore::ProcessIdentifier m_webProcessIdentifier;
-    const WebCore::ProcessIdentity m_webProcessIdentity;
+    SWIFT_UNSAFE const Ref<GPUProcess> m_gpuProcess;
+    SWIFT_UNSAFE const WebCore::ProcessIdentifier m_webProcessIdentifier;
+    SWIFT_UNSAFE const WebCore::ProcessIdentity m_webProcessIdentity;
 #if ENABLE(WEB_AUDIO) && PLATFORM(IOS_FAMILY)
     HashMap<uint64_t, String> m_audioDestinationSceneIdentifiers;
 #endif
-    const RefPtr<RemoteSharedResourceCache> m_sharedResourceCache;
+    SWIFT_UNSAFE const RefPtr<RemoteSharedResourceCache> m_sharedResourceCache;
 #if ENABLE(VIDEO) && PLATFORM(COCOA)
-    const RefPtr<RemoteAudioVideoRendererProxyManager> m_remoteAudioVideoRendererProxyManager;
+    SWIFT_UNSAFE const RefPtr<RemoteAudioVideoRendererProxyManager> m_remoteAudioVideoRendererProxyManager;
 #endif
 #if ENABLE(VIDEO)
-    const Ref<RemoteMediaPlayerManagerProxy> m_remoteMediaPlayerManagerProxy;
+    SWIFT_UNSAFE const Ref<RemoteMediaPlayerManagerProxy> m_remoteMediaPlayerManagerProxy;
 #endif
 #if ENABLE(LINEAR_MEDIA_PLAYER)
     const LazyUniqueRef<GPUConnectionToWebProcess, VideoReceiverEndpointManager> m_videoReceiverEndpointManager;
@@ -528,7 +546,7 @@ private:
     HashMap<WebCore::PageIdentifier, CoreIPCAuditToken> m_presentingApplicationAuditTokens;
 #endif
 #if PLATFORM(COCOA)
-    const String m_applicationBundleIdentifier;
+    SWIFT_UNSAFE const String m_applicationBundleIdentifier;
 #endif
 
 #if PLATFORM(IOS_FAMILY)
@@ -545,7 +563,7 @@ private:
 #endif
 
     bool m_isNowPlayingManagerClient { false };
-    const bool m_isLockdownModeEnabled { false };
+    SWIFT_UNSAFE const bool m_isLockdownModeEnabled { false };
 
 #if ENABLE(IPC_TESTING_API)
     const Ref<IPCTester> m_ipcTester;

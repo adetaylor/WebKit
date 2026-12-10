@@ -52,12 +52,12 @@ private let nextIncomingMessageIdentifier = Atomic<UInt64>(1)
 /// The null entry has no connection and a null message.
 struct ConnectionAndIncomingMessage: ~Copyable, MessageRingElement {
     private var target: IPC.Connection?
-    var message: IPC.ReceivedDecoder
+    var message: ReceivedDecoder
     private(set) var identifier: UInt64
 
     init() {
         target = nil
-        message = IPC.ReceivedDecoder()
+        message = ReceivedDecoder()
         identifier = 0
     }
 
@@ -83,7 +83,10 @@ struct ConnectionAndIncomingMessage: ~Copyable, MessageRingElement {
         guard let target = target.take() else {
             return
         }
-        unsafe target.dispatchMessageFromSyncState(&message) // U5(dispatcher): only dispatchMessagesBeingDispatched calls dispatch(), on the dispatcher whose SyncMessageState queued the entry
+        let decoder = message.take()
+        // Only dispatchMessagesBeingDispatched calls dispatch(), on the dispatcher whose SyncMessageState queued the
+        // entry.
+        unsafe target.dispatchMessageFromSyncState(decoder) // U5(dispatcher): see above
     }
 }
 
@@ -93,6 +96,16 @@ enum SyncStateScheduling: UInt8, AtomicRepresentable {
     case idle
     case scheduled
     case scheduledDispatchingAllMessages
+}
+
+/// A connection's scheduling by its bound SyncMessageState, which only its ConnectionState holds.
+struct SyncStateBinding: ~Copyable, Sendable {
+    /// The bound SyncMessageState's scheduling of this connection.
+    ///
+    /// Guarded, with syncStateSerial, by the state's queues lock: relaxed loads and stores inside queues.withLock only.
+    let syncStateScheduling = Atomic<SyncStateScheduling>(.idle)
+    /// The serial of the SyncMessageState the scheduling belongs to; 0 if never bound.
+    let syncStateSerial = Atomic<UInt64>(0)
 }
 
 /// What SyncMessageState.processIncomingMessage did with a message.
@@ -184,13 +197,17 @@ final class SyncMessageState: Sendable {
     /// Sets the connection's scheduling to idle if it was last bound to another state; a rebinding to this state keeps it.
     ///
     /// With the connection's incoming messages lock held, before the state is published to it.
-    func bind(_ owner: ConnectionState) {
+    func bind(_ owner: borrowing SyncStateBinding) {
         queues.withLock { _ in
             if owner.syncStateSerial.load(ordering: .relaxed) != serial {
                 owner.syncStateSerial.store(serial, ordering: .relaxed)
                 owner.syncStateScheduling.store(.idle, ordering: .relaxed)
             }
         }
+    }
+
+    func isDispatcherCurrent() -> Bool {
+        dispatcher.isCurrent()
     }
 
     func wakeUpClientRunLoop() {
@@ -209,8 +226,8 @@ final class SyncMessageState: Sendable {
     /// scheduling.
     @inline(always)
     func processIncomingMessage(
-        _ owner: ConnectionState,
-        _ message: inout IPC.ReceivedDecoder,
+        _ owner: borrowing SyncStateBinding,
+        _ message: inout ReceivedDecoder,
         _ dispatchWhenWaitingForSyncReply: IPC.ShouldDispatchWhenWaitingForSyncReply,
         maintainsOrderingWithAsyncMessages: Bool,
         _ incomingMessages: inout IncomingMessagesState
@@ -299,7 +316,7 @@ final class SyncMessageState: Sendable {
     }
 
     /// Dispatch pending sync messages for given connection, and let the connection schedule again.
-    func dispatchScheduledMessages(for connection: IPC.Connection, _ owner: ConnectionState) {
+    func dispatchScheduledMessages(for connection: IPC.Connection, _ owner: borrowing SyncStateBinding) {
         assert(dispatcher.isCurrent())
         let connectionIdentifier = connection.uniqueID().toUInt64()
         queues.withLock { queues in
@@ -312,7 +329,7 @@ final class SyncMessageState: Sendable {
     }
 
     /// Offers the connection's queued messages to `body`, in order, with the incoming messages lock held.
-    func removeTakenMessages(for connection: IPC.Connection, _ body: (inout IPC.ReceivedDecoder) -> Void) {
+    func removeTakenMessages(for connection: IPC.Connection, _ body: (inout ReceivedDecoder) -> Void) {
         assert(dispatcher.isCurrent())
         let connectionIdentifier = connection.uniqueID().toUInt64()
         queues.withLock { queues in
@@ -322,7 +339,7 @@ final class SyncMessageState: Sendable {
     }
 
     // A dispatch can re-enter through a nested run loop, so the lock is taken for each entry.
-    private func dispatchMessagesBeingDispatched(_ willDispatchMessage: (inout IPC.ReceivedDecoder) -> Void) {
+    private func dispatchMessagesBeingDispatched(_ willDispatchMessage: (inout ReceivedDecoder) -> Void) {
         assert(dispatcher.isCurrent())
         while true {
             var entry = ConnectionAndIncomingMessage()

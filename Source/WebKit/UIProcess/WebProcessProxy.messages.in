@@ -26,7 +26,7 @@
     DispatchedTo=UI
 ]
 messages -> WebProcessProxy WantsDispatchMessage {
-    DidDestroyUserGestureToken(WebCore::PageIdentifier pageID, WebCore::UserGestureTokenIdentifier userGestureTokenID)
+    DidDestroyUserGestureToken(WebCore::PageIdentifier pageID, WebCore::UserGestureTokenIdentifier userGestureTokenID) SentFromCxx
 
     ShouldTerminate() -> (bool shouldTerminate) Synchronous
 
@@ -38,13 +38,13 @@ messages -> WebProcessProxy WantsDispatchMessage {
     WaitForSharedPreferencesForWebProcessToSync(uint64_t sharedPreferencesVersion) -> (bool success) Synchronous
 
 #if ENABLE(GPU_PROCESS)
-    CreateGPUProcessConnection(WebKit::GPUProcessConnectionIdentifier identifier, IPC::ConnectionHandle connectionHandle) AllowedWhenWaitingForSyncReply
+    CreateGPUProcessConnection(WebKit::GPUProcessConnectionIdentifier identifier, IPC::ConnectionHandle connectionHandle) AllowedWhenWaitingForSyncReply SentFromCxx
     GPUProcessConnectionDidBecomeUnresponsive(WebKit::GPUProcessConnectionIdentifier identifier)
-    [EnabledBy=SiteIsolationEnabled] DrawFrameToSnapshot(WebCore::FrameIdentifier frameID, WebCore::IntRect rectRelativeToVisibleContent, WebKit::RemoteSnapshotIdentifier snapshotIdentifier, WebCore::RenderingMode renderingMode, WebCore::FloatSize scale) AllowedWhenWaitingForSyncReply
+    [EnabledBy=SiteIsolationEnabled] DrawFrameToSnapshot(WebCore::FrameIdentifier frameID, WebCore::IntRect rectRelativeToVisibleContent, WebKit::RemoteSnapshotIdentifier snapshotIdentifier, WebCore::RenderingMode renderingMode, WebCore::FloatSize scale) AllowedWhenWaitingForSyncReply SentFromCxx
 #endif
 
 #if ENABLE(MODEL_PROCESS)
-    [EnabledBy=ModelElementEnabled && ModelProcessEnabled] CreateModelProcessConnection(IPC::ConnectionHandle connectionIdentifier) AllowedWhenWaitingForSyncReply
+    [EnabledBy=ModelElementEnabled && ModelProcessEnabled] CreateModelProcessConnection(IPC::ConnectionHandle connectionIdentifier) AllowedWhenWaitingForSyncReply SentFromCxx
 #endif
 
     DidExceedActiveMemoryLimit()
@@ -80,7 +80,7 @@ messages -> WebProcessProxy WantsDispatchMessage {
 #endif
 
 #if PLATFORM(GTK) || PLATFORM(WPE)
-    SendMessageToWebContext(struct WebKit::UserMessage userMessage)
+    SendMessageToWebContext(struct WebKit::UserMessage userMessage) SentFromCxx
     SendMessageToWebContextWithReply(struct WebKit::UserMessage userMessage) -> (struct WebKit::UserMessage replyMessage)
 #endif
 
@@ -94,10 +94,10 @@ messages -> WebProcessProxy WantsDispatchMessage {
     RequestAXAuthenticationDecision(struct WebKit::CoreIPCAuditToken requester) -> (uint32_t decision) Synchronous
 #endif
 
-    AccessibilityModeDidChange(enum:uint8_t WebCore::AccessibilityMode mode)
+    AccessibilityModeDidChange(enum:uint8_t WebCore::AccessibilityMode mode) SentFromCxx
 
 #if HAVE(MEDIA_ACCESSIBILITY_FRAMEWORK)
-    SetCaptionDisplayMode(enum:uint8_t WebCore::CaptionUserPreferencesDisplayMode mode)
+    SetCaptionDisplayMode(enum:uint8_t WebCore::CaptionUserPreferencesDisplayMode mode) SentFromCxx
     SetCaptionLanguage(String language)
 #endif
 
@@ -137,14 +137,14 @@ messages -> WebProcessProxy WantsDispatchMessage {
 #endif
 
 #if ENABLE(OFFSCREEN_CANVAS) && ENABLE(GPU_PROCESS)
-    OffscreenCanvasPlaceholderCreated(WebCore::PlaceholderRenderingContextIdentifier identifier)
-    OffscreenCanvasPlaceholderDestroyed(WebCore::PlaceholderRenderingContextIdentifier identifier)
+    OffscreenCanvasPlaceholderCreated(WebCore::PlaceholderRenderingContextIdentifier identifier) SentFromCxx
+    OffscreenCanvasPlaceholderDestroyed(WebCore::PlaceholderRenderingContextIdentifier identifier) SentFromCxx
     CommitOffscreenCanvasPlaceholderFrame(WebCore::RemotePlaceholderRenderingContextIdentifier identifier, struct WebCore::ImageBufferTransferHandle transferHandle, std::optional<WebKit::ImageBufferBackendHandle> layerContentsHandle, bool originClean, bool opaque) -> (bool placeholderMayExist)
 #endif
 
 #if HAVE(IOSURFACE)
     [EnabledBy=RemoteSnapshottingEnabled] CompleteDisplayOnlyImage(WebCore::PageIdentifier pageID, WebKit::RemoteSnapshotIdentifier imageIdentifier, WebCore::FrameIdentifier rootFrameIdentifier, float scale, WebCore::ColorSpace colorSpace) -> (bool success)
-    [EnabledBy=RemoteSnapshottingEnabled] ReleaseDisplayOnlyImage(WebCore::PageIdentifier pageID, WebKit::RemoteSnapshotIdentifier imageIdentifier)
+    [EnabledBy=RemoteSnapshottingEnabled] ReleaseDisplayOnlyImage(WebCore::PageIdentifier pageID, WebKit::RemoteSnapshotIdentifier imageIdentifier) SentFromCxx
 #endif
     EnsureMediaKeysStorageDirectory(WebCore::FrameIdentifier frameID)
 }

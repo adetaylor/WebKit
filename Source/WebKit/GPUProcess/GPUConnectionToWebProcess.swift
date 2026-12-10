@@ -493,7 +493,15 @@ extension WebKit.GPUConnectionToWebProcess {
     }
 
     #if ENABLE_MEDIA_STREAM && WTF_PLATFORM_COCOA
-
+    @cxx
+    @implementation
+    func resetAudioMediaStreamTrackRendererInternalUnit(_ identifier: UInt64) {
+        WebKit.GPUConnectionToWebProcess.GPUProcessConnectionMessages.resetAudioMediaStreamTrackRendererInternalUnit(
+            on: connection(),
+            to: 0,
+            identifier: IPCTypes.AudioMediaStreamTrackRendererInternalUnitIdentifier(generated: identifier)
+        )
+    }
     #endif
 
     #if ENABLE_WEB_AUDIO && WTF_PLATFORM_IOS_FAMILY
@@ -763,7 +771,6 @@ struct GPUVideoFrameSources {
     #endif
 }
 
-
 #if ENABLE_GPU_PROCESS_CORE_SWIFT
 extension GPUConnectionState {
     // Whether the messages to a receiver name that nothing is registered for are dropped rather than invalid.
@@ -798,11 +805,60 @@ extension WebKit.GPUConnectionToWebProcess {
         unsafe gpuProcess()
     }
 
+    #if ENABLE_VIDEO && WTF_PLATFORM_COCOA
+    @MainActor
+    private var audioVideoRendererProxyManager: WebKit.RemoteAudioVideoRendererProxyManager? {
+        // Safety: the connection holds its renderer proxy manager in a const RefPtr for its lifetime, and Swift retains
+        // the reference it returns.
+        unsafe m_remoteAudioVideoRendererProxyManager.get()
+    }
+    #endif
+
     @cxx
     @implementation
     @MainActor
     func swiftRoutesUnregisteredReceiver(_ receiverName: IPC.ReceiverName) -> Bool {
         GPUConnectionState.routesUnregisteredReceiver(receiverName)
+    }
+
+    // The children that are still C++ are routed by name here. The Swift receivers are routed by the receiver map, and
+    // routesUnregisteredReceiver decides about the other names. The map-hit path takes no actor hop: only the miss, which
+    // the connection takes on the main thread, asserts it.
+    @cxx
+    @implementation
+    func dispatchMessage(_ connection: borrowing IPC.Connection, _ decoder: borrowing IPC.Decoder) -> Bool {
+        let receiverName = decoder.messageReceiverName()
+        switch receiverName {
+        #if ENABLE_VIDEO
+        case .RemoteMediaPlayerManagerProxy:
+            self[.PlayerManager].didReceiveMessageFromWebProcess(connection, decoder)
+            return true
+        case .RemoteMediaPlayerProxy:
+            self[.PlayerManager].didReceivePlayerMessage(connection, decoder)
+            return true
+        #endif
+        #if ENABLE_VIDEO && WTF_PLATFORM_COCOA
+        case .RemoteAudioVideoRendererProxyManager:
+            self[.RendererManager].didReceiveMessage(connection, decoder)
+            return true
+        #endif
+        case .RemoteSharedResourceCache:
+            sharedResourceCache().get().didReceiveMessage(connection, decoder)
+            return true
+        #if ENABLE_IPC_TESTING_API
+        case .IPCTester:
+            m_ipcTester.get().didReceiveMessage(connection, decoder)
+            return true
+        #endif
+        default:
+            break
+        }
+        if dispatchThroughReceiverMap(connection, decoder) {
+            return true
+        }
+        return MainActor.assumeIsolated {
+            GPUConnectionState.routesUnregisteredReceiver(receiverName)
+        }
     }
 
     // The GPU process doesn't exit under memory pressure on Cocoa.
@@ -811,6 +867,20 @@ extension WebKit.GPUConnectionToWebProcess {
     @MainActor
     func allowsExitUnderMemoryPressure() -> Bool {
         false
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func enableMediaPlaybackIfNecessary() {
+        #if USE_AUDIO_SESSION
+        guard WebCore.AudioSession.enableMediaPlayback() else {
+            return
+        }
+        #endif
+        #if ENABLE_ROUTING_ARBITRATION && HAVE_AVAUDIO_ROUTING_ARBITER
+        swiftEnableRoutingArbitration()
+        #endif
     }
 
     @cxx
@@ -905,7 +975,11 @@ extension WebKit.GPUConnectionToWebProcess {
     @cxx
     @implementation
     @MainActor
-    func swiftShouldCreateGraphicsContextGL(_ identifier: UInt64, _ supportsDraftExtensions: Bool, _ renderingBackendIdentifier: UInt64) -> Bool {
+    func swiftShouldCreateGraphicsContextGL(
+        _ identifier: UInt64,
+        _ supportsDraftExtensions: Bool,
+        _ renderingBackendIdentifier: UInt64
+    ) -> Bool {
         do {
             try messageCheck { !isLockdownModeEnabled() }
             try messageCheck { !supportsDraftExtensions || sharedPreferencesForWebProcess().value?.webGLDraftExtensionsEnabled == true }
@@ -1073,6 +1147,105 @@ extension WebKit.GPUConnectionToWebProcess {
         resignNowPlayingManagerClient()
         swiftNowPlayingClientDidClose()
     }
+
+    @cxx
+    @implementation
+    @MainActor
+    func updateSharedPreferencesForWebProcess(_ sharedPreferencesForWebProcess: WebKit.SharedPreferencesForWebProcess) {
+        m_sharedPreferencesForWebProcess = sharedPreferencesForWebProcess
+        #if USE_LIBWEBRTC && WTF_PLATFORM_COCOA
+        if let libWebRTCCodecsProxy = m_libWebRTCCodecsProxy.get() {
+            libWebRTCCodecsProxy.updateSharedPreferences(m_sharedPreferencesForWebProcess)
+        }
+        #endif
+        #if WTF_PLATFORM_COCOA && ENABLE_MEDIA_STREAM
+        if let sampleBufferDisplayLayers = m_sampleBufferDisplayLayers.get() {
+            sampleBufferDisplayLayers.updateSharedPreferences(m_sharedPreferencesForWebProcess)
+        }
+        if let sampleBufferDisplayLayerManager = m_sampleBufferDisplayLayerManager.get() {
+            sampleBufferDisplayLayerManager.updateSharedPreferences(m_sharedPreferencesForWebProcess)
+        }
+        #endif
+        enableMediaPlaybackIfNecessary()
+    }
+
+    #if HAVE_AUDIT_TOKEN
+    @cxx
+    @implementation
+    func presentingApplicationPID(_ pageIdentifier: WebCore.PageIdentifier) -> Int32 {
+        if let auditToken = Optional(fromCxx: presentingApplicationAuditToken(pageIdentifier)) {
+            return WTF.pidFromAuditToken(auditToken)
+        }
+        return 0
+    }
+    #endif
+
+    @cxx
+    @implementation
+    @MainActor
+    func didClose(_ connection: IPC.Connection) {
+        MainActor.assertIsolated()
+        if m_isNowPlayingManagerClient {
+            nowPlayingClientDidClose()
+        }
+        #if ENABLE_ROUTING_ARBITRATION && HAVE_AVAUDIO_ROUTING_ARBITER
+        swiftRoutingArbitrationProcessDidTerminate()
+        #endif
+        #if WTF_PLATFORM_COCOA && ENABLE_MEDIA_STREAM
+        swiftCloseUserMediaCaptureManager()
+        #endif
+        #if ENABLE_VIDEO
+        videoFrameObjectHeap().close()
+        self[.PlayerManager].connectionToWebProcessClosed()
+        #endif
+        swiftCloseStreamReceivers()
+        #if USE_GRAPHICS_LAYER_WC
+        closeWCResources()
+        #endif
+        #if WTF_PLATFORM_COCOA && USE_LIBWEBRTC
+        stopLibWebRTCCodecsProxy()
+        #endif
+        #if ENABLE_VIDEO && WTF_PLATFORM_COCOA
+        if let rendererManager = audioVideoRendererProxyManager {
+            rendererManager.connectionToWebProcessClosed()
+        }
+        #endif
+        let gpuProcess = process
+        gpuProcess.connectionToWebProcessClosed(connection)
+        // May destroy |this|.
+        gpuProcess.removeGPUConnectionToWebProcess(self)
+    }
+
+    #if WTF_PLATFORM_COCOA && USE_LIBWEBRTC
+    @cxx
+    @implementation
+    func stopLibWebRTCCodecsProxy() {
+        if !Bool(fromCxx: m_libWebRTCCodecsProxy) {
+            return
+        }
+        m_libWebRTCCodecsProxy = WebKit.RefPtrLibWebRTCCodecsProxyMessageForwarder()
+        connection().removeWorkQueueMessageReceiver(IPC.ReceiverName.LibWebRTCCodecsProxy, 0)
+    }
+    #endif
+
+    #if ENABLE_GPU_PROCESS_MODEL
+    @cxx
+    @implementation
+    @MainActor
+    func createGPUModel(_ renderingBackend: WebKit.RemoteRenderingBackend, _ owner: IPC.SwiftReceiverOwner, _ identifier: UInt64) {
+        // It receives messages from the start, as RemoteGPU does once it has started.
+        WebKit.RemoteGPUModel.create(self, renderingBackend, owner, WebKit.RemoteGPUIdentifier(identifier))
+    }
+    #endif
+
+    #if ENABLE_MEDIA_STREAM
+    @cxx
+    @implementation
+    @MainActor
+    func updateCaptureOrigin(_ originData: WebCore.SecurityOriginData) {
+        m_captureOrigin = originData.securityOrigin()
+    }
+    #endif
 
     #if ENABLE_EXTENSION_CAPABILITIES
     @cxx

@@ -148,13 +148,6 @@ void AuxiliaryProcess::initializeProcessLogChannels()
 #endif // !LOG_DISABLED || !RELEASE_LOG_DISABLED
 }
 
-void AuxiliaryProcess::terminate()
-{
-    protect(parentProcessConnection())->invalidate();
-
-    stopRunLoop();
-}
-
 void AuxiliaryProcess::applyProcessCreationParameters(AuxiliaryProcessCreationParameters&& parameters)
 {
 #if !LOG_DISABLED || !RELEASE_LOG_DISABLED

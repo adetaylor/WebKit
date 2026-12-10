@@ -175,6 +175,8 @@ private:
 
 #if PLATFORM(COCOA)
     void terminateXPCConnection();
+    // FIXME: (rdar://191370661) Under thin LTO, Swift over-releases an Objective-C object returned from an inline C++ function, so this is out of line and returns it retained.
+    OS_OBJECT_RETURNS_RETAINED xpc_connection_t retainedXPCConnection() const;
 #endif
 
     CheckedPtr<Client> m_client;
@@ -193,7 +195,8 @@ private:
     WTF::Win32Handle m_hProcess;
 #endif
 
-    const LaunchOptions m_launchOptions;
+    // FIXME: Remove SWIFT_UNSAFE from m_launchOptions below when Swift refuses to assign it in an extension in the type's own file.
+    SWIFT_UNSAFE const LaunchOptions m_launchOptions;
     bool m_isLaunching { true };
     ProcessID m_processID { 0 };
 
