@@ -23,7 +23,13 @@
 
 #if ENABLE_IPC_TESTING_API
 
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(ucrt)
+import ucrt
+#endif
 import WebKit_Internal
 
 // The IPCStreamTester messages that Swift implements. The class's SWIFT_PRIVATE_FILEID names this file, so its private

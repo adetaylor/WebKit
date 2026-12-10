@@ -22,8 +22,20 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-import ObjectiveC
 import WebKit_Platform_IPC
+
+#if canImport(ObjectiveC)
+import ObjectiveC
+#endif
+
+// Runs the body in an autorelease pool where there is one (the Apple platforms), and directly elsewhere.
+private func withAutoreleasePool<Result>(_ body: () throws -> Result) rethrows -> Result {
+    #if canImport(ObjectiveC)
+    try autoreleasepool(invoking: body)
+    #else
+    try body()
+    #endif
+}
 
 extension IPC.StreamConnectionWorkQueue {
     private var stateKey: UInt {
@@ -201,7 +213,7 @@ extension IPC.StreamConnectionWorkQueue {
             var hasMoreToProcess = false
             repeat {
                 // Each pass drains its own pool.
-                autoreleasepool {
+                withAutoreleasePool {
                     let (functions, connections) = takeWork()
                     // The pass keeps its functions until the streams are dispatched.
                     defer { withExtendedLifetime(functions) {} }
