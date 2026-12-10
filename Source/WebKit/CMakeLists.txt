@@ -2326,9 +2326,16 @@ elseif (SWIFT_REQUIRED)
     list(APPEND WebKit_SOURCES
         ${WEBKIT_DIR}/NetworkProcess/NetworkConnectionToWebProcess.swift
         ${WEBKIT_DIR}/Shared/AuxiliaryProcess.swift
+        ${WEBKIT_DIR}/Shared/IPCConnectionTester.swift
+        ${WEBKIT_DIR}/Shared/IPCStreamTester.swift
+        ${WEBKIT_DIR}/Shared/IPCTester.swift
         ${WEBKIT_DIR}/UIProcess/AuxiliaryProcessProxy.swift
+        ${WEBKIT_DIR}/UIProcess/GPU/GPUProcessProxy.swift
+        ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy.swift
         ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
+        ${WEBKIT_DIR}/UIProcess/WebProcessProxy.swift
         ${WEBKIT_DIR}/WebProcess/Network/NetworkProcessConnection.swift
+        ${WEBKIT_DIR}/WebProcess/WebProcess.swift
     )
 endif ()
 
@@ -2531,14 +2538,22 @@ if (NOT APPLE)
     # The IPC core's Swift module off the Apple ports: IPC::Connection's incoming-message, wait-for-message, sync reply
     # and sync message state, without the Mach send state (ConnectionSendLock.swift, ConnectionSendState.swift) and the
     # Mach and Darwin files, since these ports send in C++ (Connection::platformSendOutgoingMessage), and with POSIX
-    # semaphores for the Mach ones its waits use. Its module map is Modules/Platform's without MachMessage.
+    # semaphores for the Mach ones its waits use. Its module map is Modules/Platform's without MachMessage and
+    # XPCUtilities.
     set(WebKitPlatform_SWIFT_SOURCES
+        ${WEBKIT_DIR}/Platform/IPC/AsyncReplyHandlers.swift
         ${WEBKIT_DIR}/Platform/IPC/ConnectionState.swift
         ${WEBKIT_DIR}/Platform/IPC/DecoderHeader.swift
         ${WEBKIT_DIR}/Platform/IPC/Encoder.swift
+        ${WEBKIT_DIR}/Platform/IPC/IdentifierHashTable.swift
         ${WEBKIT_DIR}/Platform/IPC/IncomingMessagesLock.swift
         ${WEBKIT_DIR}/Platform/IPC/MessageRing.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamClientConnection.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamConnectionWorkQueue.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamConnectionWorkQueueLock.swift
         ${WEBKIT_DIR}/Platform/IPC/StreamServerConnection.swift
+        ${WEBKIT_DIR}/Platform/IPC/StreamServerReceiversLock.swift
+        ${WEBKIT_DIR}/Platform/IPC/SwiftInlineState.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageState.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageStateQueuesLock.swift
         ${WEBKIT_DIR}/Platform/IPC/SyncMessageStatesLock.swift
@@ -2560,13 +2575,21 @@ if (NOT APPLE)
         "        header \"${WEBKIT_DIR}/Platform/IPC/Connection.h\"\n"
         "        export *\n"
         "    }\n"
-        "    module ReceivedDecoder {\n"
-        "        header \"${WEBKIT_DIR}/Platform/IPC/ReceivedDecoder.h\"\n"
+        "    module Decoder {\n"
+        "        header \"${WEBKIT_DIR}/Platform/IPC/Decoder.h\"\n"
         "        header \"${WEBKIT_DIR}/Platform/IPC/MessageFlags.h\"\n"
         "        export *\n"
         "    }\n"
         "    module StreamServerConnection {\n"
         "        header \"${WEBKIT_DIR}/Platform/IPC/StreamServerConnection.h\"\n"
+        "        export *\n"
+        "    }\n"
+        "    module StreamClientConnection {\n"
+        "        header \"${WEBKIT_DIR}/Platform/IPC/StreamClientConnection.h\"\n"
+        "        export *\n"
+        "    }\n"
+        "    module StreamConnectionWorkQueue {\n"
+        "        header \"${WEBKIT_DIR}/Platform/IPC/StreamConnectionWorkQueue.h\"\n"
         "        export *\n"
         "    }\n"
         "}\n")
