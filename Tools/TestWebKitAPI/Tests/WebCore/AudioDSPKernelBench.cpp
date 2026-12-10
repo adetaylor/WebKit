@@ -28,7 +28,7 @@
 #if ENABLE(WEB_AUDIO)
 
 #include "AudioDSPBenchSupport.h"
-#include <WebCore/WaveShaperProcessor.h>
+#include <WebCore/OverSampleType.h>
 #include <limits>
 
 namespace TestWebKitAPI {
@@ -92,10 +92,10 @@ static constexpr unsigned iterationsWaveShaperOversampleSwitch = 2100;
 TEST(AudioDSPKernelBench, BiquadProcessorLowpass)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 1, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.setType(BiquadFilterType::Lowpass);
-    processor.parameter1().setValue(440);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 1, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.setBiquadType(BiquadFilterType::Lowpass);
+    processor.parameter(0).setValue(440);
     benchProcessor("BiquadProcessorLowpass", processor, { .channels = 1 }, iterationsBiquadProcessorLowpass, expectedBiquadProcessorLowpass);
     EXPECT_FALSE(processor.hasSampleAccurateValues());
 }
@@ -104,11 +104,11 @@ TEST(AudioDSPKernelBench, BiquadProcessorLowpass)
 TEST(AudioDSPKernelBench, BiquadProcessorInPlace)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 2, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.setType(BiquadFilterType::Lowpass);
-    processor.parameter1().setValue(1000);
-    processor.parameter2().setValue(5);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 2, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.setBiquadType(BiquadFilterType::Lowpass);
+    processor.parameter(0).setValue(1000);
+    processor.parameter(1).setValue(5);
     benchProcessor("BiquadProcessorInPlace", processor, { .channels = 2, .inPlace = true }, iterationsBiquadProcessorInPlace, expectedBiquadProcessorInPlace);
 }
 
@@ -116,18 +116,18 @@ TEST(AudioDSPKernelBench, BiquadProcessorInPlace)
 TEST(AudioDSPKernelBench, BiquadProcessorAllTypes)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 2, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.parameter1().setValue(2000);
-    processor.parameter2().setValue(3);
-    processor.parameter3().setValue(6);
-    processor.parameter4().setValue(100);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 2, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.parameter(0).setValue(2000);
+    processor.parameter(1).setValue(3);
+    processor.parameter(2).setValue(6);
+    processor.parameter(3).setValue(100);
     constexpr BiquadFilterType types[] = { BiquadFilterType::Lowpass, BiquadFilterType::Highpass, BiquadFilterType::Bandpass,
         BiquadFilterType::Lowshelf, BiquadFilterType::Highshelf, BiquadFilterType::Peaking, BiquadFilterType::Notch, BiquadFilterType::Allpass };
     ProcessorRun run { .channels = 2 };
     run.beforeQuantum = [&](unsigned quantum) {
         if (!(quantum % 40))
-            processor.setType(types[(quantum / 40) % std::size(types)]);
+            processor.setBiquadType(types[(quantum / 40) % std::size(types)]);
     };
     benchProcessor("BiquadProcessorAllTypes", processor, WTF::move(run), iterationsBiquadProcessorAllTypes, expectedBiquadProcessorAllTypes);
 }
@@ -136,10 +136,10 @@ TEST(AudioDSPKernelBench, BiquadProcessorAllTypes)
 TEST(AudioDSPKernelBench, BiquadProcessorSampleAccurate)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 1, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.setType(BiquadFilterType::Lowpass);
-    setParameterRamp(processor.parameter1(), 200, 8000);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 1, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.setBiquadType(BiquadFilterType::Lowpass);
+    setParameterRamp(processor.parameter(0), 200, 8000);
     benchProcessor("BiquadProcessorSampleAccurate", processor, { .channels = 1 }, iterationsBiquadProcessorSampleAccurate, expectedBiquadProcessorSampleAccurate);
     EXPECT_TRUE(processor.hasSampleAccurateValues());
     EXPECT_TRUE(processor.shouldUseARate());
@@ -149,10 +149,10 @@ TEST(AudioDSPKernelBench, BiquadProcessorSampleAccurate)
 TEST(AudioDSPKernelBench, BiquadProcessorSampleAccurateConstant)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 1, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.setType(BiquadFilterType::Lowpass);
-    setParameterRamp(processor.parameter1(), 440, 440);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 1, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.setBiquadType(BiquadFilterType::Lowpass);
+    setParameterRamp(processor.parameter(0), 440, 440);
     benchProcessor("BiquadProcessorSampleAccurateConstant", processor, { .channels = 1 }, iterationsBiquadProcessorSampleAccurateConstant, expectedBiquadProcessorSampleAccurateConstant);
     EXPECT_TRUE(processor.hasSampleAccurateValues());
 }
@@ -161,11 +161,11 @@ TEST(AudioDSPKernelBench, BiquadProcessorSampleAccurateConstant)
 TEST(AudioDSPKernelBench, BiquadProcessorResponse)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, 1, true);
-    BiquadProcessor& processor = *processorStorage;
-    processor.parameter1().setValue(3000);
-    processor.parameter2().setValue(4);
-    processor.parameter3().setValue(-6);
+    auto processorStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, 1, true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
+    processor.parameter(0).setValue(3000);
+    processor.parameter(1).setValue(4);
+    processor.parameter(2).setValue(-6);
     constexpr BiquadFilterType types[] = { BiquadFilterType::Lowpass, BiquadFilterType::Highpass, BiquadFilterType::Bandpass,
         BiquadFilterType::Lowshelf, BiquadFilterType::Highshelf, BiquadFilterType::Peaking, BiquadFilterType::Notch, BiquadFilterType::Allpass };
     Vector<float> frequencies(512);
@@ -183,7 +183,7 @@ TEST(AudioDSPKernelBench, BiquadProcessorResponse)
 
     auto pass = [&](Digest* digest) {
         for (auto type : types) {
-            processor.setType(type);
+            processor.setBiquadType(type);
             processor.process(source, destination, quantumSize);
             processor.getFrequencyResponse(frequencies.span(), magnitude.mutableSpan(), phase.mutableSpan());
             if (digest) {
@@ -246,24 +246,24 @@ static Vector<double> iir20Feedback()
 
 TEST(AudioDSPKernelBench, IIRProcessor4)
 {
-    auto processorStorage = makeUnique<IIRProcessor>(sampleRate, 1, iir4Feedforward(), iir4Feedback(), true);
-    IIRProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeIIR(sampleRate, 1, iir4Feedforward(), iir4Feedback(), true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
     benchProcessor("IIRProcessor4", processor, { .channels = 1 }, iterationsIIRProcessor4, expectedIIRProcessor4);
 }
 
 TEST(AudioDSPKernelBench, IIRProcessor20)
 {
-    auto processorStorage = makeUnique<IIRProcessor>(sampleRate, 2, iir20Feedforward(), iir20Feedback(), true);
-    IIRProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeIIR(sampleRate, 2, iir20Feedforward(), iir20Feedback(), true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
     benchProcessor("IIRProcessor20", processor, { .channels = 2 }, iterationsIIRProcessor20, expectedIIRProcessor20);
 }
 
 TEST(AudioDSPKernelBench, IIRProcessorResponse)
 {
-    auto processorStorage = makeUnique<IIRProcessor>(sampleRate, 1, iir4Feedforward(), iir4Feedback(), true);
-    IIRProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeIIR(sampleRate, 1, iir4Feedforward(), iir4Feedback(), true);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
     Vector<float> frequencies(512);
     for (unsigned i = 0; i < frequencies.size(); ++i)
@@ -296,8 +296,8 @@ TEST(AudioDSPKernelBench, IIRProcessorResponse)
 TEST(AudioDSPKernelBench, IIRProcessorInit)
 {
     auto pass = [&](Digest* digest) {
-        auto processorStorage = makeUnique<IIRProcessor>(sampleRate, 2, iir4Feedforward(), iir4Feedback(), true);
-        IIRProcessor& processor = *processorStorage;
+        auto processorStorage = AudioDSPBenchProcessor::makeIIR(sampleRate, 2, iir4Feedforward(), iir4Feedback(), true);
+        AudioDSPBenchProcessor& processor = *processorStorage;
         processor.initialize();
         if (digest) {
             digest->add(processor.tailTime());
@@ -328,22 +328,22 @@ TEST(AudioDSPKernelBench, IIRProcessorInit)
 TEST(AudioDSPKernelBench, DelayKRate)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<DelayProcessor>(fixture.context, sampleRate, 1, 1.0);
-    DelayProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeDelay(fixture.context, sampleRate, 1, 1.0);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
-    processor.delayTime().setValue(0.0123f);
+    processor.parameter(0).setValue(0.0123f);
     benchProcessor("DelayKRate", processor, { .channels = 1 }, iterationsDelayKRate, expectedDelayKRate);
-    EXPECT_FALSE(processor.delayTime().hasSampleAccurateValues());
+    EXPECT_FALSE(processor.parameter(0).hasSampleAccurateValues());
 }
 
 // Constant delay of exactly 22,050 frames: no interpolation.
 TEST(AudioDSPKernelBench, DelayKRateInteger)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<DelayProcessor>(fixture.context, sampleRate, 1, 1.0);
-    DelayProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeDelay(fixture.context, sampleRate, 1, 1.0);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
-    processor.delayTime().setValue(0.5f);
+    processor.parameter(0).setValue(0.5f);
     benchProcessor("DelayKRateInteger", processor, { .channels = 1 }, iterationsDelayKRateInteger, expectedDelayKRateInteger);
 }
 
@@ -351,23 +351,23 @@ TEST(AudioDSPKernelBench, DelayKRateInteger)
 TEST(AudioDSPKernelBench, DelayARate)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<DelayProcessor>(fixture.context, sampleRate, 1, 1.0);
-    DelayProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeDelay(fixture.context, sampleRate, 1, 1.0);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
-    setParameterRamp(processor.delayTime(), 0.005f, 0.05f);
+    setParameterRamp(processor.parameter(0), 0.005f, 0.05f);
     benchProcessor("DelayARate", processor, { .channels = 1 }, iterationsDelayARate, expectedDelayARate);
-    EXPECT_TRUE(processor.delayTime().hasSampleAccurateValues());
-    EXPECT_EQ(AutomationRate::ARate, processor.delayTime().automationRate());
+    EXPECT_TRUE(processor.parameter(0).hasSampleAccurateValues());
+    EXPECT_EQ(AutomationRate::ARate, processor.parameter(0).automationRate());
 }
 
 // A buffer of about 90 + 128 frames, so that every quantum wraps the circular buffer, with a fractional delay.
 TEST(AudioDSPKernelBench, DelayWrap)
 {
     AudioBenchContext fixture;
-    auto processorStorage = makeUnique<DelayProcessor>(fixture.context, sampleRate, 2, 0.002);
-    DelayProcessor& processor = *processorStorage;
+    auto processorStorage = AudioDSPBenchProcessor::makeDelay(fixture.context, sampleRate, 2, 0.002);
+    AudioDSPBenchProcessor& processor = *processorStorage;
     processor.initialize();
-    processor.delayTime().setValue(0.0015f);
+    processor.parameter(0).setValue(0.0015f);
     benchProcessor("DelayWrap", processor, { .channels = 2 }, iterationsDelayWrap, expectedDelayWrap);
 }
 
@@ -383,10 +383,10 @@ TEST(AudioDSPKernelBench, KernelInit)
 
     auto pass = [&](Digest* digest) {
         for (unsigned channels : channelCounts) {
-            auto biquadStorage = makeUnique<BiquadProcessor>(fixture.context, sampleRate, channels, false);
-            BiquadProcessor& biquad = *biquadStorage;
-            auto delayStorage = makeUnique<DelayProcessor>(fixture.context, sampleRate, channels, 1.0);
-            DelayProcessor& delay = *delayStorage;
+            auto biquadStorage = AudioDSPBenchProcessor::makeBiquad(fixture.context, sampleRate, channels, false);
+            AudioDSPBenchProcessor& biquad = *biquadStorage;
+            auto delayStorage = AudioDSPBenchProcessor::makeDelay(fixture.context, sampleRate, channels, 1.0);
+            AudioDSPBenchProcessor& delay = *delayStorage;
             for (unsigned i = 0; i < cycles; ++i) {
                 biquad.initialize();
                 delay.initialize();
@@ -437,18 +437,14 @@ static void amplifyInput(unsigned, Vector<float>& input)
         sample *= 2.5f;
 }
 
-static std::unique_ptr<WaveShaperProcessor> makeWaveShaperProcessor(unsigned channels, Vector<float>&& curve, WaveShaperProcessor::OverSampleType oversample)
+static std::unique_ptr<AudioDSPBenchProcessor> makeWaveShaperProcessor(unsigned channels, Vector<float>&& curve, OverSampleType oversample)
 {
-    auto processor = makeUnique<WaveShaperProcessor>(sampleRate, channels);
-    processor->initialize();
-    processor->setCurveForBindings(WTF::move(curve));
-    processor->setOversampleForBindings(oversample);
-    return processor;
+    return AudioDSPBenchProcessor::makeWaveShaper(sampleRate, channels, WTF::move(curve), oversample);
 }
 
 TEST(AudioDSPKernelBench, WaveShaperNone)
 {
-    auto processor = makeWaveShaperProcessor(2, softClipCurve(4096), WaveShaperProcessor::OverSampleNone);
+    auto processor = makeWaveShaperProcessor(2, softClipCurve(4096), OverSampleType::None);
     ProcessorRun run { .channels = 2, .prepareInput = amplifyInput };
     run.afterPass = [&](Digest& digest) {
         digest.add(processor->latencyTime());
@@ -458,7 +454,7 @@ TEST(AudioDSPKernelBench, WaveShaperNone)
 
 TEST(AudioDSPKernelBench, WaveShaper2x)
 {
-    auto processor = makeWaveShaperProcessor(2, softClipCurve(4096), WaveShaperProcessor::OverSample2x);
+    auto processor = makeWaveShaperProcessor(2, softClipCurve(4096), OverSampleType::_2x);
     ProcessorRun run { .channels = 2, .prepareInput = amplifyInput };
     run.afterPass = [&](Digest& digest) {
         digest.add(processor->latencyTime());
@@ -469,7 +465,7 @@ TEST(AudioDSPKernelBench, WaveShaper2x)
 
 TEST(AudioDSPKernelBench, WaveShaper4x)
 {
-    auto processor = makeWaveShaperProcessor(2, softClipCurve(4096), WaveShaperProcessor::OverSample4x);
+    auto processor = makeWaveShaperProcessor(2, softClipCurve(4096), OverSampleType::_4x);
     ProcessorRun run { .channels = 2, .prepareInput = amplifyInput };
     run.afterPass = [&](Digest& digest) {
         digest.add(processor->latencyTime());
@@ -481,21 +477,21 @@ TEST(AudioDSPKernelBench, WaveShaper4x)
 // No curve: the input passes through unchanged.
 TEST(AudioDSPKernelBench, WaveShaperNoCurve)
 {
-    auto processor = makeWaveShaperProcessor(2, { }, WaveShaperProcessor::OverSampleNone);
+    auto processor = makeWaveShaperProcessor(2, { }, OverSampleType::None);
     benchProcessor("WaveShaperNoCurve", *processor, { .channels = 2, .prepareInput = amplifyInput }, iterationsWaveShaperNoCurve, expectedWaveShaperNoCurve);
 }
 
 // The shortest curve, two points, oversampled 2x.
 TEST(AudioDSPKernelBench, WaveShaperShortCurve)
 {
-    auto processor = makeWaveShaperProcessor(1, { -0.5f, 0.75f }, WaveShaperProcessor::OverSample2x);
+    auto processor = makeWaveShaperProcessor(1, { -0.5f, 0.75f }, OverSampleType::_2x);
     benchProcessor("WaveShaperShortCurve", *processor, { .channels = 1, .prepareInput = amplifyInput }, iterationsWaveShaperShortCurve, expectedWaveShaperShortCurve);
 }
 
 // NaN and infinities among the samples, and samples exactly at the ends of the curve and between two of its points.
 TEST(AudioDSPKernelBench, WaveShaperNonFinite)
 {
-    auto processor = makeWaveShaperProcessor(1, softClipCurve(1025), WaveShaperProcessor::OverSampleNone);
+    auto processor = makeWaveShaperProcessor(1, softClipCurve(1025), OverSampleType::None);
     auto prepare = [](unsigned channel, Vector<float>& input) {
         amplifyInput(channel, input);
         for (size_t i = 0; i < input.size(); ++i) {
@@ -518,13 +514,12 @@ TEST(AudioDSPKernelBench, WaveShaperNonFinite)
 // the changes.
 TEST(AudioDSPKernelBench, WaveShaperOversampleSwitch)
 {
-    auto processor = makeWaveShaperProcessor(2, softClipCurve(1024), WaveShaperProcessor::OverSampleNone);
-    constexpr WaveShaperProcessor::OverSampleType sequence[] = { WaveShaperProcessor::OverSampleNone, WaveShaperProcessor::OverSample2x,
-        WaveShaperProcessor::OverSample4x, WaveShaperProcessor::OverSample2x };
+    auto processor = makeWaveShaperProcessor(2, softClipCurve(1024), OverSampleType::None);
+    constexpr OverSampleType sequence[] = { OverSampleType::None, OverSampleType::_2x, OverSampleType::_4x, OverSampleType::_2x };
     ProcessorRun run { .channels = 2, .prepareInput = amplifyInput };
     run.beforeQuantum = [&](unsigned quantum) {
         if (!(quantum % 31))
-            processor->setOversampleForBindings(sequence[(quantum / 31) % std::size(sequence)]);
+            processor->setOversample(sequence[(quantum / 31) % std::size(sequence)]);
     };
     run.afterPass = [&](Digest& digest) {
         digest.add(processor->latencyTime());

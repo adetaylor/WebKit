@@ -644,6 +644,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/webaudio/OfflineAudioDestinationNode.h
     Modules/webaudio/OscillatorScheduling.h
     Modules/webaudio/OscillatorType.h
+    Modules/webaudio/OverSampleType.h
     Modules/webaudio/PeriodicWave.h
     Modules/webaudio/PeriodicWaveConstraints.h
     Modules/webaudio/PeriodicWaveOptions.h
@@ -2620,6 +2621,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/audio/AudioArray.h
     platform/audio/AudioBus.h
     platform/audio/AudioChannel.h
+    platform/audio/AudioDSPBenchProcessor.h
     platform/audio/AudioDSPBoundaryTypes.h
     platform/audio/AudioDestination.h
     platform/audio/AudioDestinationResampler.h
