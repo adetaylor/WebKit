@@ -222,7 +222,7 @@ final class WebBackForwardList {
             return
         }
 
-        var removedItems = WebKit.BackForwardListItemVector()
+        var removedItems = WebKit.WebBackForwardListRemovedItems()
 
         if let initialCurrentIndex = currentIndex {
             page.recordAutomaticNavigationSnapshot()
@@ -236,7 +236,7 @@ final class WebBackForwardList {
                 while index > targetSize {
                     index &-= 1
                     didRemoveItem(entries[index], page: page)
-                    removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[index]))
+                    removedItems.append(entries[index])
                 }
                 entries.removeLast(entries.count - targetSize)
             }
@@ -246,7 +246,7 @@ final class WebBackForwardList {
             // swift-format-ignore: NeverForceUnwrap
             if entries.count >= WebBackForwardList.defaultCapacity && currentIndex! > 0 {
                 didRemoveItem(entries[0], page: page)
-                removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries.remove(at: 0)))
+                removedItems.append(entries.remove(at: 0))
 
                 if entries.isEmpty {
                     currentIndex = nil
@@ -264,7 +264,7 @@ final class WebBackForwardList {
             var index = 0
             while index < entries.count {
                 didRemoveItem(entries[index], page: page)
-                removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[index]))
+                removedItems.append(entries[index])
                 index &+= 1
             }
             entries.removeAll()
@@ -288,7 +288,7 @@ final class WebBackForwardList {
             // m_current should never be pointing past the end of the entries Vector.
             // If it is, something has gone wrong and we should not try to swap in the new item.
             assert(unwrappedCurrentIndex < entries.count)
-            removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[unwrappedCurrentIndex]))
+            removedItems.append(entries[unwrappedCurrentIndex])
             entries[unwrappedCurrentIndex] = newItem
         } else {
             // m_current should never be pointing more than 1 past the end of the entries Vector.
@@ -308,7 +308,7 @@ final class WebBackForwardList {
             .log(
                 "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) added an item. Current size \(self.entries.count), current index \(unwrappedCurrentIndex), threw away \(removedItemCount) items"
             )
-        page.didChangeBackForwardList(newItem, consuming: consume removedItems)
+        WebKit.didChangeBackForwardList(page, newItem, consuming: consume removedItems)
     }
 
     @used
@@ -356,9 +356,9 @@ final class WebBackForwardList {
         }
 
         // If the client said to remove the current item, remove it and then update the target index.
-        var removedItems = WebKit.BackForwardListItemVector()
+        var removedItems = WebKit.WebBackForwardListRemovedItems()
         if !shouldKeepCurrentItem {
-            removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries.remove(at: priorCurrentIndex)))
+            removedItems.append(entries.remove(at: priorCurrentIndex))
             // swift-format-ignore: NeverForceUnwrap
             targetIndex = indexOfEntry(item)!
         }
@@ -369,7 +369,7 @@ final class WebBackForwardList {
             .log(
                 "(Back/Forward) WebBackForwardList \(self.logIdentifier, privacy: .public) going to item \(item.identifier().toString().description, privacy: .public), is now at index \(targetIndex)"
             )
-        page.didChangeBackForwardList(Optional.none, consuming: consume removedItems)
+        WebKit.didChangeBackForwardList(page, Optional.none, consuming: consume removedItems)
     }
 
     @used
@@ -651,18 +651,18 @@ final class WebBackForwardList {
             return
         }
 
-        var removedItems = WebKit.BackForwardListItemVector()
+        var removedItems = WebKit.WebBackForwardListRemovedItems()
         removedItems.reserveCapacity(entries.count)
         var index = 0
         while index < entries.count {
             didRemoveItem(entries[index], page: page)
-            removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[index]))
+            removedItems.append(entries[index])
             index &+= 1
         }
         currentIndex = nil
 
         entries = UniqueArray()
-        page.didChangeBackForwardList(Optional.none, consuming: consume removedItems)
+        WebKit.didChangeBackForwardList(page, Optional.none, consuming: consume removedItems)
     }
 
     @used
@@ -699,14 +699,14 @@ final class WebBackForwardList {
             index &+= 1
         }
 
-        var removedItems = WebKit.BackForwardListItemVector()
+        var removedItems = WebKit.WebBackForwardListRemovedItems()
         removedItems.reserveCapacity(size - 1)
 
         if let unwrappedCurrentIndex = currentIndex {
             index = 0
             while index < entries.count {
                 if index != unwrappedCurrentIndex {
-                    removedItems.append(consuming: WebKit.RefWebBackForwardListItem(entries[index]))
+                    removedItems.append(entries[index])
                 }
                 index &+= 1
             }
@@ -716,7 +716,7 @@ final class WebBackForwardList {
         // Keeps the capacity for the items that follow.
         entries.removeAll()
         appendEntry(unwrappedCurrentItem)
-        page.didChangeBackForwardList(nil, consuming: consume removedItems)
+        WebKit.didChangeBackForwardList(page, nil, consuming: consume removedItems)
     }
 
     @used

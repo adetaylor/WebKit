@@ -374,7 +374,7 @@ public:
 // The values the media engines query are fields here, read without leaving C++; the owner sets them. The members whose
 // types Swift can't take are functions the owner sets. Everything else goes to the delegate, which the adapter keeps
 // alive.
-class WEBCORE_EXPORT SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/SwiftMediaPlayerClientAdapter.swift") SwiftMediaPlayerClientAdapter final
+class WEBCORE_EXPORT SWIFT_SHARED_REFERENCE(refSwiftMediaPlayerClientAdapter, derefSwiftMediaPlayerClientAdapter) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/SwiftMediaPlayerClientAdapter.swift") SwiftMediaPlayerClientAdapter final
     : public MediaPlayerClient
     , public RefCounted<SwiftMediaPlayerClientAdapter> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(SwiftMediaPlayerClientAdapter, WEBCORE_EXPORT);
@@ -1201,6 +1201,10 @@ inline bool MediaPlayer::hasMediaEngine() const
 }
 
 } // namespace WebCore
+
+// Not members: newer Swift compilers find a cycle in looking up a member of a class with a private file ID.
+inline void refSwiftMediaPlayerClientAdapter(WebCore::SwiftMediaPlayerClientAdapter* WTF_NONNULL adapter) { adapter->ref(); }
+inline void derefSwiftMediaPlayerClientAdapter(WebCore::SwiftMediaPlayerClientAdapter* WTF_NONNULL adapter) { adapter->deref(); }
 
 using WebCore::TrackID;
 

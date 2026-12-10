@@ -21,7 +21,7 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.DeprecatedGlobalSettings
+public import WebCore_Private.Core.DeprecatedGlobalSettings
 internal import WebCore_Private.Core.FloatPoint
 internal import WebCore_Private.Core.ScrollTypes
 internal import WebCore_Private.Core.Scrollbar

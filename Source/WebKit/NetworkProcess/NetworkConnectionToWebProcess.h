@@ -199,7 +199,7 @@ public:
     PAL::SessionID sessionID() const { return m_sessionID; }
     NetworkSession* networkSession();
 
-    IPC::Connection& connection() LIFETIME_BOUND { return m_connection.get(); }
+    IPC::Connection& connection() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_connection.get(); }
 
     bool usesSingleWebProcess() const { return m_sharedPreferencesForWebProcess.usesSingleWebProcess; }
     bool blobFileAccessEnforcementEnabled() const { return m_sharedPreferencesForWebProcess.blobFileAccessEnforcementEnabled; }
@@ -305,7 +305,7 @@ public:
 #endif
 #endif
 
-    WebSWServerToContextConnection* swContextConnection() LIFETIME_BOUND { return m_swContextConnection.get(); }
+    WebSWServerToContextConnection* swContextConnection() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_swContextConnection.get(); }
     void clearFrameLoadRecordsForStorageAccess(WebCore::FrameIdentifier);
     void allowAccessToFile(const String& path);
     void loadCancelledDownloadRedirectRequestInFrame(const WebCore::ResourceRequest&, const WebCore::FrameIdentifier&, const WebCore::PageIdentifier&);

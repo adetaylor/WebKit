@@ -344,6 +344,8 @@ private:
     void updateLastImage(NOESCAPE UpdateCompletion&&);
 
     void createVideoOutput();
+    // FIXME: Remove once newer Swift compilers can import Observer<void()> again.
+    void addCurrentImageChangedObserversFromSwift(QueuedVideoOutput&);
     void destroyVideoOutput();
     bool updateLastPixelBuffer();
     // FIXME: Rotate in Swift when ImageRotationSessionVT is declared in a header Swift imports.

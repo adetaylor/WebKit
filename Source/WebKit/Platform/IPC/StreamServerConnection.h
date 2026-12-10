@@ -133,7 +133,7 @@ public:
     // and must not have done anything with the message. Only when canCurrentlyDispatchedMessageWait().
     void markCurrentlyDispatchedMessageAsDeferred();
     // The work queue that dispatches the messages of this connection. Null until open().
-    StreamConnectionWorkQueue* workQueue() const LIFETIME_BOUND { return m_workQueue.get(); }
+    StreamConnectionWorkQueue* workQueue() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_workQueue.get(); }
 
     SWIFT_UNSAFE void open(Client&, StreamConnectionWorkQueue&);
     SWIFT_UNSAFE void invalidate();

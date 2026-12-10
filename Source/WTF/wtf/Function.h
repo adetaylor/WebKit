@@ -112,10 +112,11 @@ public:
     WTF_FUNCTION_SWIFT_UNAVAILABLE Function(CallableType&& callable)
         : m_callableWrapper(makeCallableWrapper(std::forward<CallableType>(callable))) { }
 
-    template<typename FunctionType>
-        requires (std::is_pointer_v<FunctionType> && std::is_function_v<typename std::remove_pointer_t<FunctionType>>)
-    WTF_FUNCTION_SWIFT_UNAVAILABLE Function(FunctionType f)
-        : m_callableWrapper(makeCallableWrapper(std::forward<FunctionType>(f))) { }
+    // Deduced from the pointer type rather than constrained: Swift ignores requires clauses (rdar://191670130), and
+    // newer compilers choose a constrained template for a closure, as a block, and then fail its constraints.
+    template<typename FunctionOut, typename... FunctionIn>
+    WTF_FUNCTION_SWIFT_UNAVAILABLE Function(FunctionOut (*f)(FunctionIn...))
+        : m_callableWrapper(makeCallableWrapper(std::forward<FunctionOut (*)(FunctionIn...)>(f))) { }
 
 #if defined(__APPLE__)
     // Always use C++ lambdas to create a WTF::Function in Objective-C++.

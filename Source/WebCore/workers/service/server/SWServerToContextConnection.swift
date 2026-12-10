@@ -21,7 +21,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.SWServer
+public import WebCore_Private.Core.SWServer
 internal import WebCore_Private.Core.SWServerToContextConnection
 internal import WebCore_Private.Core.SWServerWorker
 internal import WebCore_Private.Core.ServiceWorkerContextData

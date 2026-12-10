@@ -48,8 +48,8 @@ namespace WTF {
 
 class PrintStream;
 
-// SWIFT_ESCAPABLE: the characters are static, so a value never borrows. Null and deleted values are SWIFT_UNSAFE.
-class SWIFT_ESCAPABLE ASCIILiteral final {
+// SWIFT_SELF_CONTAINED: the characters are static, so a value never borrows. Null and deleted values are SWIFT_UNSAFE.
+class SWIFT_SELF_CONTAINED ASCIILiteral final {
 public:
     constexpr operator const char*() const { return m_charactersWithNullTerminator.data(); }
 

@@ -1193,7 +1193,7 @@ extension WebKit.NetworkProcess {
     /// under `completionIdentifier`.
     @cxx
     @implementation
-    public func suspendStatisticsInboxForSwift(_ completionIdentifier: UInt64) {
+    func suspendStatisticsInboxForSwift(_ completionIdentifier: UInt64) {
         StatisticsInbox.shared.suspend(
             StatisticsReply<Void>(ifNoStore: {}) { WebKit.completeStatisticsSuspendForSwift(completionIdentifier) }
         )
@@ -1202,7 +1202,7 @@ extension WebKit.NetworkProcess {
     /// `WebResourceLoadStatisticsStore::resume()`.
     @cxx
     @implementation
-    public func resumeStatisticsInboxForSwift() {
+    func resumeStatisticsInboxForSwift() {
         StatisticsInbox.shared.resume()
     }
 }
@@ -1212,7 +1212,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// Makes this session's store on the statistics actor, which owns it from then on.
     @cxx
     @implementation
-    public func createStatisticsStoreForSwift(_ directory: WTF.String, _ includeLocalhost: Bool) {
+    func createStatisticsStoreForSwift(_ directory: WTF.String, _ includeLocalhost: Bool) {
         sendToStatisticsActor(
             .create(
                 sessionID: statisticsSessionIDForSwift(),
@@ -1226,7 +1226,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// Runs and forgets the statistics actor's main-thread post waiting under `identifier`.
     @cxx
     @implementation
-    public static func runStatisticsMainPostForSwift(_ identifier: UInt64) {
+    static func runStatisticsMainPostForSwift(_ identifier: UInt64) {
         StatisticsMainPosts.shared.take(identifier)?()
     }
 
@@ -1234,7 +1234,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `completionIdentifier`.
     @cxx
     @implementation
-    public func destroyStatisticsStoreForSwift(_ completionIdentifier: UInt64) {
+    func destroyStatisticsStoreForSwift(_ completionIdentifier: UInt64) {
         let reply = StatisticsReply<Void>(ifNoStore: {}, { [self] in completePendingCompletionForSwift(completionIdentifier) })
         sendToStatisticsActor(.destroy(sessionID: statisticsSessionIDForSwift(), reply: reply))
     }
@@ -1242,7 +1242,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `WebResourceLoadStatisticsStore::setResourceLoadStatisticsDebugMode()`: nothing for an ephemeral session.
     @cxx
     @implementation
-    public func setResourceLoadStatisticsDebugMode(_ value: Bool) {
+    func setResourceLoadStatisticsDebugMode(_ value: Bool) {
         if isEphemeral() {
             return
         }
@@ -1253,7 +1253,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `WebResourceLoadStatisticsStore::setPrevalentResourceForDebugMode()`: nothing for an ephemeral session.
     @cxx
     @implementation
-    public func setPrevalentResourceForDebugMode(_ domain: WebCore.RegistrableDomain) {
+    func setPrevalentResourceForDebugMode(_ domain: WebCore.RegistrableDomain) {
         if isEphemeral() {
             return
         }
@@ -1263,14 +1263,14 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// The store work of `WebResourceLoadStatisticsStore::setThirdPartyCookieBlockingMode()`.
     @cxx
     @implementation
-    public func setThirdPartyCookieBlockingModeForSwift(_ mode: WebCore.ThirdPartyCookieBlockingMode) {
+    func setThirdPartyCookieBlockingModeForSwift(_ mode: WebCore.ThirdPartyCookieBlockingMode) {
         onStatisticsActor(.setThirdPartyCookieBlockingMode(mode))
     }
 
     /// `WebResourceLoadStatisticsStore::setSameSiteStrictEnforcementEnabled()`: nothing for an ephemeral session.
     @cxx
     @implementation
-    public func setSameSiteStrictEnforcementEnabled(_ enabled: WebCore.SameSiteStrictEnforcementEnabled) {
+    func setSameSiteStrictEnforcementEnabled(_ enabled: WebCore.SameSiteStrictEnforcementEnabled) {
         if isEphemeral() {
             return
         }
@@ -1280,7 +1280,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `WebResourceLoadStatisticsStore::setFirstPartyWebsiteDataRemovalMode()`: nothing for an ephemeral session.
     @cxx
     @implementation
-    public func setFirstPartyWebsiteDataRemovalMode(_ mode: WebCore.FirstPartyWebsiteDataRemovalMode) {
+    func setFirstPartyWebsiteDataRemovalMode(_ mode: WebCore.FirstPartyWebsiteDataRemovalMode) {
         if isEphemeral() {
             return
         }
@@ -1291,7 +1291,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// domain.
     @cxx
     @implementation
-    public func setStandaloneApplicationDomain(_ domain: WebCore.RegistrableDomain) {
+    func setStandaloneApplicationDomain(_ domain: WebCore.RegistrableDomain) {
         if isEphemeral() || domain.isEmpty() {
             return
         }
@@ -1312,7 +1312,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// waiting under `completionIdentifier`.
     @cxx
     @implementation
-    public func logCrossSiteLoadWithLinkDecorationForSwift(
+    func logCrossSiteLoadWithLinkDecorationForSwift(
         _ fromDomain: WebCore.RegistrableDomain,
         _ toDomain: WebCore.RegistrableDomain,
         _ didFilterKnownLinkDecoration: Bool,
@@ -1330,7 +1330,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// waiting under `completionIdentifier`.
     @cxx
     @implementation
-    public func setMostRecentWebPushInteractionTimeForSwift(_ domain: WebCore.RegistrableDomain, _ completionIdentifier: UInt64) {
+    func setMostRecentWebPushInteractionTimeForSwift(_ domain: WebCore.RegistrableDomain, _ completionIdentifier: UInt64) {
         onStatisticsActor(.setMostRecentWebPushInteractionTime(StatisticsDomain(domain)), completionIdentifier: completionIdentifier)
     }
 
@@ -1338,14 +1338,14 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `completionIdentifier`.
     @cxx
     @implementation
-    public func removeDataForDomainForSwift(_ domain: WebCore.RegistrableDomain, _ completionIdentifier: UInt64) {
+    func removeDataForDomainForSwift(_ domain: WebCore.RegistrableDomain, _ completionIdentifier: UInt64) {
         onStatisticsActor(.removeDataForDomain(StatisticsDomain(domain)), completionIdentifier: completionIdentifier)
     }
 
     /// Sends the domain-list query `kind`, then runs the handler waiting under `completionIdentifier` with its list.
     @cxx
     @implementation
-    public func domainListForSwift(_ kind: UInt8, _ completionIdentifier: UInt64) {
+    func domainListForSwift(_ kind: UInt8, _ completionIdentifier: UInt64) {
         guard let query = StatisticsDomainListRequest(rawValue: kind) else {
             preconditionFailure("unknown domain-list kind \(kind)")
         }
@@ -1374,7 +1374,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `WebResourceLoadStatisticsStore::populateMemoryStoreFromDisk()`.
     @cxx
     @implementation
-    public func populateMemoryStoreFromDisk() {
+    func populateMemoryStoreFromDisk() {
         onStatisticsActor(.populateMemoryStoreFromDisk) {}
     }
 
@@ -1382,14 +1382,14 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// waiting under `completionIdentifier`.
     @cxx
     @implementation
-    public func scheduleClearInMemoryAndPersistentForSwift(_ shouldGrandfather: Bool, _ completionIdentifier: UInt64) {
+    func scheduleClearInMemoryAndPersistentForSwift(_ shouldGrandfather: Bool, _ completionIdentifier: UInt64) {
         onStatisticsActor(.clearInMemoryAndPersistent(shouldGrandfather: shouldGrandfather), completionIdentifier: completionIdentifier)
     }
 
     /// `WebResourceLoadStatisticsStore::setPersistedDomains()`: nothing for an ephemeral session or no domains.
     @cxx
     @implementation
-    public func setPersistedDomains(_ domains: WebKit.RegistrableDomainVector) {
+    func setPersistedDomains(_ domains: WebKit.RegistrableDomainVector) {
         if isEphemeral() || domains.isEmpty() {
             return
         }
@@ -1401,7 +1401,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `completionIdentifier`.
     @cxx
     @implementation
-    public func setAppBoundDomainsOnStatisticsActorForSwift(_ domains: WebKit.RegistrableDomainVector, _ completionIdentifier: UInt64) {
+    func setAppBoundDomainsOnStatisticsActorForSwift(_ domains: WebKit.RegistrableDomainVector, _ completionIdentifier: UInt64) {
         onStatisticsActor(.setAppBoundStatisticsDomains(StatisticsDomain.list(domains)), completionIdentifier: completionIdentifier)
     }
     #endif
@@ -1411,7 +1411,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// `completionIdentifier`.
     @cxx
     @implementation
-    public func setManagedDomainsOnStatisticsActorForSwift(_ domains: WebKit.RegistrableDomainVector, _ completionIdentifier: UInt64) {
+    func setManagedDomainsOnStatisticsActorForSwift(_ domains: WebKit.RegistrableDomainVector, _ completionIdentifier: UInt64) {
         onStatisticsActor(.setManagedStatisticsDomains(StatisticsDomain.list(domains)), completionIdentifier: completionIdentifier)
     }
     #endif

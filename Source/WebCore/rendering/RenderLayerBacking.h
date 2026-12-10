@@ -147,7 +147,7 @@ public:
     
     void updateAfterLayout(bool needsClippingUpdate, bool needsFullRepaint);
     
-    GraphicsLayer* graphicsLayer() const LIFETIME_BOUND { return m_graphicsLayer.get(); }
+    GraphicsLayer* graphicsLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_graphicsLayer.get(); }
     bool hasContentsDisplayDelegate() const;
 
     // Layer to clip children
@@ -189,12 +189,12 @@ public:
     GraphicsLayer* overflowControlsHostClippingFirstLayerForSwift() const { return m_overflowControlsHostLayerAncestorClippingStack ? m_overflowControlsHostLayerAncestorClippingStack->firstLayer() : nullptr; }
     GraphicsLayer* overflowControlsHostClippingLastLayerForSwift() const { return m_overflowControlsHostLayerAncestorClippingStack ? m_overflowControlsHostLayerAncestorClippingStack->lastLayer() : nullptr; }
 
-    GraphicsLayer* contentsContainmentLayer() const LIFETIME_BOUND { return m_contentsContainmentLayer.get(); }
-    GraphicsLayer* viewportAnchorLayer() const LIFETIME_BOUND { return m_viewportAnchorLayer.get(); }
-    GraphicsLayer* viewportClippingOrAnchorLayer() const LIFETIME_BOUND { return m_viewportClippingLayer.get() ?: viewportAnchorLayer(); }
+    GraphicsLayer* contentsContainmentLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_contentsContainmentLayer.get(); }
+    GraphicsLayer* viewportAnchorLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_viewportAnchorLayer.get(); }
+    GraphicsLayer* viewportClippingOrAnchorLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_viewportClippingLayer.get() ?: viewportAnchorLayer(); }
 
-    GraphicsLayer* foregroundLayer() const LIFETIME_BOUND { return m_foregroundLayer.get(); }
-    GraphicsLayer* backgroundLayer() const LIFETIME_BOUND { return m_backgroundLayer.get(); }
+    GraphicsLayer* foregroundLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_foregroundLayer.get(); }
+    GraphicsLayer* backgroundLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_backgroundLayer.get(); }
     bool backgroundLayerPaintsFixedRootBackground() const { return m_backgroundLayerPaintsFixedRootBackground; }
 
     bool hasSVGPaintOrderSegments() const { return !m_svgPaintOrderSegments.isEmpty(); }
@@ -208,7 +208,7 @@ public:
     NODELETE std::optional<WTF::Range<unsigned>> svgSegmentRangeForGraphicsLayer(const GraphicsLayer&) const;
 
 #if USE(SYSTEM_PREVIEW) && ENABLE(MODEL_PROCESS)
-    GraphicsLayer* systemPreviewBadgeLayer() const LIFETIME_BOUND { return m_systemPreviewBadgeLayer.get(); }
+    GraphicsLayer* systemPreviewBadgeLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_systemPreviewBadgeLayer.get(); }
 #endif
 
     bool needsRepaintOnCompositedScroll() const;
@@ -217,8 +217,8 @@ public:
     NODELETE void setRequiresBackgroundLayer(bool);
 
     bool hasScrollingLayer() const { return m_scrollContainerLayer != nullptr; }
-    GraphicsLayer* scrollContainerLayer() const LIFETIME_BOUND { return m_scrollContainerLayer.get(); }
-    GraphicsLayer* scrolledContentsLayer() const LIFETIME_BOUND { return m_scrolledContentsLayer.get(); }
+    GraphicsLayer* scrollContainerLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_scrollContainerLayer.get(); }
+    GraphicsLayer* scrolledContentsLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_scrolledContentsLayer.get(); }
 
     void detachFromScrollingCoordinator(OptionSet<ScrollCoordinationRole>);
 
@@ -430,10 +430,10 @@ public:
     // For informative purposes only.
     WEBCORE_EXPORT CompositingLayerType compositingLayerType() const;
     
-    GraphicsLayer* layerForHorizontalScrollbar() const LIFETIME_BOUND { return m_layerForHorizontalScrollbar.get(); }
-    GraphicsLayer* layerForVerticalScrollbar() const LIFETIME_BOUND { return m_layerForVerticalScrollbar.get(); }
-    GraphicsLayer* layerForScrollCorner() const LIFETIME_BOUND { return m_layerForScrollCorner.get(); }
-    GraphicsLayer* overflowControlsContainer() const LIFETIME_BOUND { return m_overflowControlsContainer.get(); }
+    GraphicsLayer* layerForHorizontalScrollbar() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForHorizontalScrollbar.get(); }
+    GraphicsLayer* layerForVerticalScrollbar() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForVerticalScrollbar.get(); }
+    GraphicsLayer* layerForScrollCorner() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForScrollCorner.get(); }
+    GraphicsLayer* overflowControlsContainer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_overflowControlsContainer.get(); }
 
     GraphicsLayer* layerForContents() const;
 
@@ -696,7 +696,7 @@ private:
     bool addAnimationForSwift(AnimatedProperty, NOESCAPE BlendingKeyframesView, FloatSize referenceBoxSize, const GraphicsLayerAnimation&, double timeOffset);
 
     bool hasTiledBackingFlatteningLayer() const { return (m_childContainmentLayer && m_isFrameLayerWithTiledBacking); }
-    GraphicsLayer* tileCacheFlatteningLayer() const LIFETIME_BOUND { return m_isFrameLayerWithTiledBacking ? m_childContainmentLayer.get() : nullptr; }
+    GraphicsLayer* tileCacheFlatteningLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_isFrameLayerWithTiledBacking ? m_childContainmentLayer.get() : nullptr; }
 
     void paintIntoLayer(const GraphicsLayer*, GraphicsContext&, const IntRect& paintDirtyRect, OptionSet<PaintBehavior>, RegionContext* = nullptr);
     void paintDebugOverlays(const GraphicsLayer*, GraphicsContext&);

@@ -23,9 +23,9 @@
 
 #if ENABLE_WEBCORE_SWIFT && ENABLE_ENCRYPTED_MEDIA
 
-import WebCore_Private.Core.CDMPrivate
+@_spiOnly public import WebCore_Private.Core.CDMPrivate
 public import WebCoreEME
-import wtf
+@_spiOnly public import wtf
 
 // The configuration algorithm (EMEConfiguration.swift) for the C++ CDM of CDMPrivate::getSupportedConfiguration(),
 // and for the GPU process's Swift CDMs.
@@ -234,9 +234,9 @@ extension WebCore.CDMSessionType {
 
 // MARK: Client adapters
 
-import WebCore_Private.Core.CDMPrivate
+@_spiOnly public import WebCore_Private.Core.CDMPrivate
 import WebCore_Private.Core.SharedBuffer
-import wtf
+@_spiOnly public import wtf
 
 // What a CDM instance tells its client. Each call is on the main thread.
 @_spi(WebKitGPU) @MainActor public protocol CDMInstanceClientDelegate: AnyObject {
@@ -289,7 +289,7 @@ extension WebCore.CDMInstanceClientSwiftAdapter {
 import WebCore_Private.Core.LegacyCDM
 import WebCore_Private.Core.MediaPlayer
 import WebCore_Private.Core.SharedBuffer
-import wtf
+@_spiOnly public import wtf
 
 // What a legacy CDM asks its client. Each call is on the main thread.
 @_spi(WebKitGPU) @MainActor public protocol LegacyCDMClientDelegate: AnyObject {

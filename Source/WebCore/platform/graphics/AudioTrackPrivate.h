@@ -120,7 +120,7 @@ private:
 // A track client for Swift (TrackPrivateClientSwiftAdapters.swift). The adapter is its track's client from create() to its
 // destruction, with the callbacks on the main thread, and forwards them to the Swift delegate that create() is given:
 // an Unmanaged retained box that the adapter releases when destroyed, which holds the delegate weakly.
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/TrackPrivateClientSwiftAdapters.swift") SwiftAudioTrackPrivateClientAdapter final
+class SWIFT_SHARED_REFERENCE(refSwiftAudioTrackPrivateClientAdapter, derefSwiftAudioTrackPrivateClientAdapter) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/TrackPrivateClientSwiftAdapters.swift") SwiftAudioTrackPrivateClientAdapter final
     : public ThreadSafeRefCounted<SwiftAudioTrackPrivateClientAdapter, WTF::DestructionThread::Main>
     , public AudioTrackPrivateClient {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(SwiftAudioTrackPrivateClientAdapter);
@@ -154,6 +154,10 @@ private:
 };
 
 } // namespace WebCore
+
+// Not members: newer Swift compilers find a cycle in looking up a member of a class with a private file ID.
+inline void refSwiftAudioTrackPrivateClientAdapter(WebCore::SwiftAudioTrackPrivateClientAdapter* WTF_NONNULL adapter) { adapter->ref(); }
+inline void derefSwiftAudioTrackPrivateClientAdapter(WebCore::SwiftAudioTrackPrivateClientAdapter* WTF_NONNULL adapter) { adapter->deref(); }
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::AudioTrackPrivate)
 static bool isType(const WebCore::TrackPrivateBase& track) { return track.type() == WebCore::TrackPrivateBase::Type::Audio; }

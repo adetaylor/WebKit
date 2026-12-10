@@ -2039,7 +2039,8 @@ set(_jsc_swift_flags
     -enable-experimental-feature ForeignReferenceTypeInheritance -enable-experimental-feature CxxImplementation
     -enable-upcoming-feature NonisolatedNonsendingByDefault -Xfrontend -disable-round-trip-debug-types
     -Werror StrictMemorySafety -Werror ForeignReferenceType -Werror ExistentialAny -Werror RegionIsolation
-    -Werror NoUsage -Werror NoUseUnstructuredThrowingTask -Werror UnnecessaryEffectMarker -Werror UnusedImportAccess
+    -Werror NoUsage -Werror NoUseUnstructuredThrowingTask -Werror UnnecessaryEffectMarker
+    # FIXME: Add -Werror UnusedImportAccess again with WebKitSwiftFlags.cmake's.
     -Werror VariableNeverMutated)
 if (APPLE)
     # JavaScriptCore_Private, the framework's private module, which the boundary's headers reach.

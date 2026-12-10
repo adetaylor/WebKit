@@ -417,9 +417,7 @@ extension WebKit.WebPageProxy {
     // The authenticator manager of the page's website data store.
     @MainActor
     fileprivate var authenticatorManager: WebKit.AuthenticatorManager {
-        // Safety: Swift retains the data store and its manager as they are returned; the store holds the manager in a Ref
-        // for its lifetime.
-        unsafe websiteDataStore().authenticatorManager()
+        websiteDataStore().authenticatorManager()
     }
 }
 

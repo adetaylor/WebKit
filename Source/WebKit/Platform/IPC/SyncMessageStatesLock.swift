@@ -30,9 +30,9 @@ import WebKit_Platform_IPC
 /// The thread that opens a connection reads and adds the states, and the thread that releases the last reference to a
 /// state removes it.
 final class SyncMessageStatesLock: @unchecked Sendable {
-    private let lock = Mutex<[IPC.SyncMessageStateDispatcher: WeakSyncMessageState]>([:])
+    private let lock = Mutex<[SyncMessageStateDispatcherKey: WeakSyncMessageState]>([:])
 
-    func withLock<Result: Sendable>(_ body: (inout [IPC.SyncMessageStateDispatcher: WeakSyncMessageState]) -> Result) -> Result {
+    func withLock<Result: Sendable>(_ body: (inout [SyncMessageStateDispatcherKey: WeakSyncMessageState]) -> Result) -> Result {
         lock.withLock { body(&$0) }
     }
 }

@@ -24,7 +24,7 @@
  * THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-internal import WebCore_Private.Core.FloatPoint
+public import WebCore_Private.Core.FloatPoint
 internal import WebCore_Private.Core.FloatRect
 internal import WebCore_Private.Core.FrameIdentifier
 internal import WebCore_Private.Core.Logging

@@ -35,7 +35,7 @@ internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 internal import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.WebAuthnSwiftTypes
+public import WebCore_Private.Core.WebAuthnSwiftTypes
 
 /// The authenticator data of an attestation object, or nil when the object is not a map with an `authData` byte string.
 @_lifetime(copy attestationObject)
@@ -72,9 +72,7 @@ private func cosePublicKey(_ authData: Span<UInt8>) -> CBORView? {
 extension WebCore.AuthenticatorAttestationResponse {
     // The bytes of the attestation object.
     private func attestationObjectBytes() -> cbor.Bytes {
-        // Safety: the bytes are copied out while the caller holds the response, which holds its attestation object in a
-        // const Ref for its lifetime.
-        unsafe attestationObject().toVector()
+        attestationObject().toVector()
     }
 
     /// The attestation object's authenticator data, or null when the object has none.

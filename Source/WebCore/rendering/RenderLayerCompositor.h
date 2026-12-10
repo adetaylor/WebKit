@@ -359,16 +359,16 @@ public:
     NODELETE WEBCORE_EXPORT RenderLayer& rootRenderLayer() const;
     NODELETE GraphicsLayer* rootGraphicsLayer() const;
 
-    GraphicsLayer* scrollContainerLayer() const LIFETIME_BOUND { return m_scrollContainerLayer.get(); }
-    GraphicsLayer* scrolledContentsLayer() const LIFETIME_BOUND { return m_scrolledContentsLayer.get(); }
-    GraphicsLayer* clipLayer() const LIFETIME_BOUND { return m_clipLayer.get(); }
-    GraphicsLayer* rootContentsLayer() const LIFETIME_BOUND { return m_rootContentsLayer.get(); }
+    GraphicsLayer* scrollContainerLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_scrollContainerLayer.get(); }
+    GraphicsLayer* scrolledContentsLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_scrolledContentsLayer.get(); }
+    GraphicsLayer* clipLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_clipLayer.get(); }
+    GraphicsLayer* rootContentsLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_rootContentsLayer.get(); }
 
-    GraphicsLayer* layerForClipping() const LIFETIME_BOUND { return m_clipLayer ? m_clipLayer.get() : m_scrollContainerLayer.get();  }
+    GraphicsLayer* layerForClipping() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_clipLayer ? m_clipLayer.get() : m_scrollContainerLayer.get();  }
 
 #if HAVE(RUBBER_BANDING)
-    GraphicsLayer* headerLayer() const LIFETIME_BOUND { return m_layerForHeader.get(); }
-    GraphicsLayer* footerLayer() const LIFETIME_BOUND { return m_layerForFooter.get(); }
+    GraphicsLayer* headerLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForHeader.get(); }
+    GraphicsLayer* footerLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForFooter.get(); }
     GraphicsLayer* layerForTopOverhangColorExtension() const { return m_layerForTopOverhangColorExtension.get(); }
     GraphicsLayer* layerForTopOverhangImage() const { return m_layerForTopOverhangImage.get(); }
     GraphicsLayer* layerForBottomOverhangArea() const { return m_layerForBottomOverhangArea.get(); }
@@ -459,12 +459,12 @@ public:
 
     void deviceOrPageScaleFactorChanged();
 
-    GraphicsLayer* layerForHorizontalScrollbar() const LIFETIME_BOUND { return m_layerForHorizontalScrollbar.get(); }
-    GraphicsLayer* layerForVerticalScrollbar() const LIFETIME_BOUND { return m_layerForVerticalScrollbar.get(); }
-    GraphicsLayer* layerForScrollCorner() const LIFETIME_BOUND { return m_layerForScrollCorner.get(); }
+    GraphicsLayer* layerForHorizontalScrollbar() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForHorizontalScrollbar.get(); }
+    GraphicsLayer* layerForVerticalScrollbar() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForVerticalScrollbar.get(); }
+    GraphicsLayer* layerForScrollCorner() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForScrollCorner.get(); }
 #if HAVE(RUBBER_BANDING)
-    GraphicsLayer* layerForOverhangAreas() const LIFETIME_BOUND { return m_layerForOverhangAreas.get(); }
-    GraphicsLayer* layerForContentShadow() const LIFETIME_BOUND { return m_contentShadowLayer.get(); }
+    GraphicsLayer* layerForOverhangAreas() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layerForOverhangAreas.get(); }
+    GraphicsLayer* layerForContentShadow() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_contentShadowLayer.get(); }
 
     void updateLayerForTopOverhangColorExtension(bool wantsLayer);
     void updateLayerForTopOverhangImage(bool wantsLayer);

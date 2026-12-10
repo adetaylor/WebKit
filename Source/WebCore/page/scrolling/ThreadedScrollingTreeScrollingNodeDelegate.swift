@@ -24,7 +24,7 @@
 
 #if ENABLE_ASYNC_SCROLLING && ENABLE_SCROLLING_THREAD
 
-internal import WebCore_Private.Core.FloatPoint
+public import WebCore_Private.Core.FloatPoint
 internal import WebCore_Private.Core.ThreadedScrollingTreeScrollingNodeDelegate
 
 extension WebCore.ThreadedScrollingTreeScrollingNodeDelegate {

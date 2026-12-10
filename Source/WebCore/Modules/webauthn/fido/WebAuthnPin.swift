@@ -35,7 +35,7 @@ internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 internal import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.WebAuthnSwiftTypes
+public import WebCore_Private.Core.WebAuthnSwiftTypes
 
 // CTAP2 PIN protocol: requests, responses and the hmac-secret extension.
 // https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-20210615.html#authnrClientPin-cmd

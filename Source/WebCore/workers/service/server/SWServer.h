@@ -362,6 +362,9 @@ private:
     void setScopeToRegistration(const ServiceWorkerRegistrationKey&, SWServerRegistration&);
     void removeScopeToRegistration(const ServiceWorkerRegistrationKey&);
     bool removeScopeToRegistrationIfSame(const ServiceWorkerRegistrationKey&, const SWServerRegistration&);
+    // Newer Swift compilers read m_registrations' type as unsafe too.
+    void addToRegistrations(SWServerRegistration&);
+    RefPtr<SWServerRegistration> takeFromRegistrations(ServiceWorkerRegistrationIdentifier);
     // For Swift: ServiceWorkerRegistrationKey::topOrigin(), SWServerWorker::registrationKey(), topRegistrableDomain() and
     // origin() return references into the object, which Swift does not import as safe.
     RefPtr<SWServerJobQueue> jobQueueForWorker(const SWServerWorker&);

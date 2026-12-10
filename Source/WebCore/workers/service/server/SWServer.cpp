@@ -311,6 +311,16 @@ void SWServer::setScopeToRegistration(const ServiceWorkerRegistrationKey& key, S
     m_scopeToRegistrationMap.set(key, registration);
 }
 
+void SWServer::addToRegistrations(SWServerRegistration& registration)
+{
+    m_registrations.add(registration.identifier(), registration);
+}
+
+RefPtr<SWServerRegistration> SWServer::takeFromRegistrations(ServiceWorkerRegistrationIdentifier registrationID)
+{
+    return m_registrations.take(registrationID);
+}
+
 bool SWServer::removeScopeToRegistrationIfSame(const ServiceWorkerRegistrationKey& key, const SWServerRegistration& registration)
 {
     auto it = m_scopeToRegistrationMap.find(key);

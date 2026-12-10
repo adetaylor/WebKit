@@ -37,7 +37,7 @@ extension IPC.StreamServerConnection {
 
     // Safety: the queue pointer is read and used within this call, while self holds the queue.
     private func queueIsCurrent() -> Bool {
-        guard let queue = unsafe workQueue() else {
+        guard let queue = workQueue() else {
             return false
         }
         return queue.isCurrent()

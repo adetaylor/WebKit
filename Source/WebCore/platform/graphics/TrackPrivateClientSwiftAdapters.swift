@@ -23,7 +23,7 @@
 
 #if ENABLE_VIDEO
 
-import WebCore_Private.Core.AudioTrackPrivate
+@_spiOnly public import WebCore_Private.Core.AudioTrackPrivate
 import WebCore_Private.Core.InbandTextTrackPrivate
 import WebCore_Private.Core.VideoTrackPrivate
 

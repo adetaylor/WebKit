@@ -130,7 +130,7 @@ public:
     void setResponse(WebCore::ResourceResponse&& response) { m_response = WTF::move(response); }
     const WebCore::ResourceResponse& response() const LIFETIME_BOUND { return m_response; }
 
-    NetworkConnectionToWebProcess& connectionToWebProcess() const LIFETIME_BOUND { return m_connection; }
+    NetworkConnectionToWebProcess& connectionToWebProcess() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_connection; }
     PAL::SessionID sessionID() const { return m_connection->sessionID(); }
     WebCore::ResourceLoaderIdentifier coreIdentifier() const { return *m_parameters.identifier; }
     WebCore::FrameIdentifier frameID() const { return m_parameters.webFrameID; }

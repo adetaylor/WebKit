@@ -91,7 +91,7 @@ public:
 
     USING_CAN_MAKE_WEAKPTR(WebCore::SWServer::Connection);
 
-    IPC::Connection& ipcConnection() const LIFETIME_BOUND { return m_contentConnection.get(); }
+    IPC::Connection& ipcConnection() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_contentConnection.get(); }
 
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
 

@@ -56,7 +56,7 @@ import Foundation
 public import IOSurface
 import QuartzCore
 import Synchronization
-import WebCore_Private.Core.AlphaPremultiplication
+public import WebCore_Private.Core.AlphaPremultiplication
 import WebCore_Private.Core.ImageBufferBackend
 import WebCore_Private.Core.IOSurface
 import WebCore_Private.Core.IOSurfacePool

@@ -35,7 +35,7 @@
 
 internal import AVFoundation
 internal import CoreMedia
-import WebCore_Private.Core.AVTrackPrivateAVFObjCImpl
+public import WebCore_Private.Core.AVTrackPrivateAVFObjCImpl
 import WebCore_Private.Core.FormatDescriptionUtilities
 import WebCore_Private.Core.PlatformAudioTrackConfiguration
 import WebCore_Private.Core.PlatformVideoTrackConfiguration

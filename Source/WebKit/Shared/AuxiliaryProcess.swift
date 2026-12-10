@@ -177,7 +177,7 @@ extension WebKit.AuxiliaryProcess {
     @implementation
     func parentProcessHasEntitlement(_ entitlement: WTF.ASCIILiteral) -> Bool {
         // C++: Source/WebKit/Shared/Cocoa/AuxiliaryProcessCocoa.mm:279
-        unsafe WTF.hasEntitlement(parentProcessConnection().retainedXPCConnection(), entitlement)
+        WTF.hasEntitlement(parentProcessConnection().retainedXPCConnection(), entitlement)
     }
 
     @cxx

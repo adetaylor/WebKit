@@ -28,7 +28,7 @@
 #if os(macOS)
 
 internal import QuartzCore
-internal import WebCore_Private.Core.FloatPoint
+public import WebCore_Private.Core.FloatPoint
 internal import WebCore_Private.Core.FloatSize
 internal import WebCore_Private.Core.IntPoint
 internal import WebCore_Private.Core.ScrollTypes

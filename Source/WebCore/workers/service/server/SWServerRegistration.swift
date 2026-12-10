@@ -21,7 +21,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.FetchOptions
+public import WebCore_Private.Core.FetchOptions
 internal import WebCore_Private.Core.SWServer
 internal import WebCore_Private.Core.SWServerRegistration
 internal import WebCore_Private.Core.SWServerWorker

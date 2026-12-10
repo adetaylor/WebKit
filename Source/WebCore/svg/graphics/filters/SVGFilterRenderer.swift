@@ -30,7 +30,7 @@ import ucrt
 // The safe Span overload Swift synthesizes for FilterOutsetsAtLevels.span() calls Cxx's Span(_unsafeCxxSpan:). Xcode
 // builds don't find it unless this file imports Cxx.
 private import Cxx
-import WebCore_Private.Core.FilterEffectView
+public import WebCore_Private.Core.FilterEffectView
 import WebCore_Private.Core.FilterGraphicsBridge
 import WebCore_Private.Core.FilterSwiftBridge
 import WebCore_Private.Core.FloatPoint

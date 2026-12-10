@@ -270,7 +270,7 @@
 // declares these as private fields and this is the only code that writes them, so it is the only file that
 // WebCore.RenderLayer names in SWIFT_PRIVATE_FILEID.
 
-internal import WebCore_Private
+public import WebCore_Private
 
 /// Taken by RenderLayerLinks' edits. Only this file can make one (its stored property is private to this file, so an
 /// initializer elsewhere cannot initialize it): every link edit is one of this file's, which update what depends on
@@ -10778,8 +10778,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollAnimatorEnabled() -> Bool {
-        // Safety: the layer's page is live while the layer is, and settings() is that page's own object.
-        unsafe m_layer.page().settings().scrollAnimatorEnabled()
+        m_layer.page().settings().scrollAnimatorEnabled()
     }
 }
 

@@ -33,9 +33,9 @@ internal import JavaScriptCore_Private.Cxx.WasmCalleeGroup
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-internal import wtf.Core.Stopwatch
+public import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.CBORBytes
+public import WebCore_Private.Core.CBORBytes
 internal import WebCore_Private.Core.WellKnownOriginList
 
 // The related-origins list of https://w3c.github.io/webauthn/#sctn-related-origins: a JSON object whose member holds an

@@ -27,7 +27,7 @@ internal import SQLite3
 #else
 internal import WebCore_Private.Core.SQLiteDatabase // Its <sqlite3.h> gives the SQLITE_ codes, off Apple not a module of its own.
 #endif
-internal import WebCore_Private.Core.SQLiteConnection
+public import WebCore_Private.Core.SQLiteConnection
 
 // MARK: - Transactions
 

@@ -55,7 +55,7 @@ public:
     virtual Type type() const = 0;
     virtual AuthenticatorResponseData data() const;
 
-    ArrayBuffer& rawId() const LIFETIME_BOUND { return m_rawId; }
+    ArrayBuffer& rawId() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_rawId; }
 
     WEBCORE_EXPORT void setExtensions(AuthenticationExtensionsClientOutputs&&);
     WEBCORE_EXPORT AuthenticationExtensionsClientOutputs extensions() const;

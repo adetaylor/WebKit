@@ -84,7 +84,8 @@ using ContentRuleListLoadInputs = Vector<ContentRuleListLoadInput>;
 
 // What the actions of a load's rule lists decide. Each effect is an action the caller applies, in order: a
 // display-none selector or a matched-rule report, a list's notification, or a modify-headers or redirect action
-// the load takes.
+// the load takes. Noncopyable in Swift, which never copies it: newer compilers otherwise emit its copy assignment
+// without the standard library functions that copy assignment calls.
 struct ContentRuleListLoadDecision {
     struct Result {
         bool blockedLoad { false };
@@ -109,7 +110,7 @@ struct ContentRuleListLoadDecision {
     bool blockedCookies { false };
     bool hasNotifications { false };
     bool redirected { false };
-};
+} SWIFT_NONCOPYABLE;
 
 // A load's modify-headers actions, highest priority first, and its redirect actions with their lists' extension
 // base URLs, in the order they apply.

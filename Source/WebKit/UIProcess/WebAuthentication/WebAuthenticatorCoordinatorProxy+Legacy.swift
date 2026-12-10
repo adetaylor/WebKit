@@ -62,8 +62,7 @@ extension WebAuthenticatorCoordinatorProxySwift {
         guard let origin = extractWithMessageCheck(untrustedOrigin, speakingForDomainOn: connection) else {
             return false
         }
-        // Safety: livePage is a strong reference for the call, so its configuration is live.
-        guard unsafe livePage?.configuration().backgroundTextExtractionEnabled() == false else {
+        guard livePage?.configuration().backgroundTextExtractionEnabled() == false else {
             return false
         }
         guard await canCurrentProcessAccessPasskeys(forRelyingParty: origin) else {

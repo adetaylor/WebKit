@@ -78,15 +78,13 @@ extension WebKit.AuxiliaryProcessProxy {
     @cxx
     @implementation
     func stopResponsivenessTimer() {
-        // Safety: the timer is the proxy's own member, live while the proxy is.
-        unsafe responsivenessTimer().stop()
+        responsivenessTimer().stop()
     }
 
     @cxx
     @implementation
     func mayBecomeUnresponsive() -> Bool {
-        // Safety: the debug check and the throttler are the proxy's own members, live while the proxy is.
-        unsafe !(platformIsBeingDebugged() || throttler().isSuspended())
+        !(platformIsBeingDebugged() || throttler().isSuspended())
     }
 
     @cxx
@@ -155,8 +153,7 @@ extension WebKit.AuxiliaryProcessProxy {
     }
 
     private func startResponsivenessTimerNow(_ useLazyStop: WebKit.AuxiliaryProcessProxy.UseLazyStop) {
-        // Safety: the proxy owns the timer (a const Ref) and the call returns before anything else runs here.
-        unsafe useLazyStop == .Yes ? responsivenessTimer().startWithLazyStop() : responsivenessTimer().start()
+        useLazyStop == .Yes ? responsivenessTimer().startWithLazyStop() : responsivenessTimer().start()
     }
 
     @cxx
@@ -225,8 +222,7 @@ extension WebKit.AuxiliaryProcessProxy {
     }
 
     private func currentThrottleState() -> WebKit.ProcessThrottleState {
-        // Safety: throttler() is the one the proxy holds in a const Ref for its whole life, used for this one read.
-        unsafe throttler().currentState()
+        throttler().currentState()
     }
 
     private func withTaskNamePort<T>(_ pid: ProcessID, _ body: (mach_port_t) -> T) -> T? {

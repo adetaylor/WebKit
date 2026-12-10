@@ -29,7 +29,7 @@ internal import Foundation
 internal import os
 internal import Synchronization
 internal import VideoToolbox
-import WebCore_Private.Core.CMParsingTypes
+public import WebCore_Private.Core.CMParsingTypes
 import WebCore_Private.Core.VPCodecConfigurationRecord
 import WebCore_Private.Core.WebCoreDecompressionSession
 

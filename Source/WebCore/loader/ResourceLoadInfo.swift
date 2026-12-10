@@ -21,7 +21,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.RegistrableDomain
+public import WebCore_Private.Core.RegistrableDomain
 internal import WebCore_Private.Core.ResourceLoadInfo
 
 /// A resource load as the content rule lists match it, made from a `ResourceLoadInfo` where its URLs are, so that it

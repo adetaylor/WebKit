@@ -35,7 +35,7 @@ internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 internal import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.WebAuthnSwiftTypes
+public import WebCore_Private.Core.WebAuthnSwiftTypes
 
 // ISO 7816-4 APDU commands and responses, for the U2F and NFC/CCID framing. Only the extended length encoding.
 

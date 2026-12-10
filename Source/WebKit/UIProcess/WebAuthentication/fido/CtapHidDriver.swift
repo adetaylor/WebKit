@@ -67,7 +67,7 @@ extension WebKit.CtapHidDriver {
     // CTAPHID_CANCEL, which breaks the transaction rule of one request and one response:
     // https://fidoalliance.org/specs/fido-v2.0-ps-20190130/fido-client-to-authenticator-protocol-v2.0-ps-20190130.html#usb-hid-cancel
     @cxx @implementation
-    public override func cancel() {
+    override func cancel() {
         if m_state == .Idle || !isCtap2Protocol() {
             return
         }

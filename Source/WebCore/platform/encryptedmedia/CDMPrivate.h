@@ -212,7 +212,7 @@ private:
 
 // A CDM instance whose client is a Swift CDMInstanceClientDelegate, which CDMSupportedConfiguration.swift gives it. Each
 // call is on the main thread.
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/CDMSupportedConfiguration.swift") CDMInstanceClientSwiftAdapter final : public CDMInstanceClient, public RefCounted<CDMInstanceClientSwiftAdapter> {
+class SWIFT_SHARED_REFERENCE(refCDMInstanceClientSwiftAdapter, derefCDMInstanceClientSwiftAdapter) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/CDMSupportedConfiguration.swift") CDMInstanceClientSwiftAdapter final : public CDMInstanceClient, public RefCounted<CDMInstanceClientSwiftAdapter> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(CDMInstanceClientSwiftAdapter, WEBCORE_EXPORT);
 public:
     // Takes over `delegateBox`, a retained Swift delegate box.
@@ -247,6 +247,12 @@ private:
 #endif // PLATFORM(COCOA)
 
 }
+
+// Not members: newer Swift compilers find a cycle in looking up a member of a class with a private file ID.
+#if PLATFORM(COCOA)
+inline void refCDMInstanceClientSwiftAdapter(WebCore::CDMInstanceClientSwiftAdapter* WTF_NONNULL adapter) { adapter->ref(); }
+inline void derefCDMInstanceClientSwiftAdapter(WebCore::CDMInstanceClientSwiftAdapter* WTF_NONNULL adapter) { adapter->deref(); }
+#endif
 
 IGNORE_CLANG_WARNINGS_END
 

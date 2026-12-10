@@ -25,7 +25,7 @@
 #if ENABLE_WEBGL
 
 internal import WebCoreWebGL
-import WebCore_Private.Core.GraphicsContextGLANGLE
+public import WebCore_Private.Core.GraphicsContextGLANGLE
 
 // The members of GraphicsContextGLANGLE that only call the WebGL island's context. The others, which lend it memory
 // or convert what it returns to WebCore types, are in GraphicsContextGLANGLE.cpp.

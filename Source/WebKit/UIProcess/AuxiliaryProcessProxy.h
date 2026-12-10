@@ -113,8 +113,8 @@ public:
     void connect();
     virtual void terminate(IPC::OptionalMessageName invalidMessageName = std::nullopt);
 
-    ProcessThrottler& throttler() LIFETIME_BOUND { return m_throttler; }
-    const ProcessThrottler& throttler() const LIFETIME_BOUND { return m_throttler; }
+    ProcessThrottler& throttler() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_throttler; }
+    const ProcessThrottler& throttler() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_throttler; }
 
     template<typename T> bool send(T&& message, uint64_t destinationID, OptionSet<IPC::SendOption> sendOptions = { });
 
@@ -224,7 +224,7 @@ public:
 
     void checkForResponsiveness(CompletionHandler<void()>&& = nullptr, UseLazyStop = UseLazyStop::No);
 
-    ResponsivenessTimer& responsivenessTimer() const LIFETIME_BOUND { return m_responsivenessTimer.get(); }
+    ResponsivenessTimer& responsivenessTimer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_responsivenessTimer.get(); }
 
     SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
     SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }

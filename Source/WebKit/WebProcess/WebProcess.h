@@ -427,7 +427,7 @@ public:
     RemoteImageDecoderAVFManager& remoteImageDecoderAVFManager() LIFETIME_BOUND { return m_remoteImageDecoderAVFManager.get(); }
 #endif
     WebBroadcastChannelRegistry& broadcastChannelRegistry() LIFETIME_BOUND { return m_broadcastChannelRegistry.get(); }
-    WebCookieJar& cookieJar() LIFETIME_BOUND { return m_cookieJar.get(); }
+    WebCookieJar& cookieJar() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_cookieJar.get(); }
     WebSocketChannelManager& webSocketChannelManager() LIFETIME_BOUND { return m_webSocketChannelManager; }
 
 #if PLATFORM(IOS_FAMILY) && !PLATFORM(MACCATALYST)

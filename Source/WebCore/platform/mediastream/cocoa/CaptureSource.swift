@@ -40,7 +40,7 @@ import CoreVideo
 import Dispatch
 public import Foundation
 import Synchronization
-import WebCore_Private.Core.CaptureSourceDecisions
+public import WebCore_Private.Core.CaptureSourceDecisions
 import WebCore_Private.Core.CaptureSourceSupport
 import WebCore_Private.Core.DisplayCaptureSourceHandle
 import WebCore_Private.Core.MediaConstraintsEvaluation

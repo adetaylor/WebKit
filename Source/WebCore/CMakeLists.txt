@@ -4211,6 +4211,8 @@ if (APPLE)
         "-Werror DeprecatedDeclaration"
         "-Werror SendableClosureCaptures"
         -warnings-as-errors
+        # See the FIXME on UnusedImportAccess in WebKitSwiftFlags.cmake.
+        "-Wwarning UnusedImportAccess"
     )
     if (WTF_CPU_X86_64)
         webkit_target_add_swift_options(WebCore "-D HAVE_SSSE3")
@@ -5268,6 +5270,8 @@ else ()
         # errors too (SWIFT_TREAT_WARNINGS_AS_ERRORS).
         "-Werror SendableClosureCaptures"
         -warnings-as-errors
+        # See the FIXME on UnusedImportAccess in WebKitSwiftFlags.cmake.
+        "-Wwarning UnusedImportAccess"
         ${WebCore_PLATFORM_SWIFT_CLANG_FLAG_PAIRS}
     )
     if (WIN32)

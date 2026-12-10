@@ -51,8 +51,7 @@ extension WebKit.PCM.Store.AllAttributedHandler: CxxCompletionHandler {
 extension WebKit.PrivateClickMeasurementManager {
     // The manager's store, which it makes on first use.
     private var pcmStore: WebKit.PCM.Store {
-        // Safety: Swift retains the store as the manager returns it, which holds it in a RefPtr.
-        unsafe store()
+        store()
     }
 
     // MARK: ManagerInterface overrides

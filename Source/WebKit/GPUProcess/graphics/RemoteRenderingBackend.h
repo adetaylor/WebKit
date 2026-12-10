@@ -144,7 +144,7 @@ public:
     // Stands in for an image that could not be created, so that the web process can keep using its identifier. Clipping to it
     // clips everything.
     static RefPtrNativeImage createPlaceholderNativeImage();
-    RemoteSharedResourceCache& sharedResourceCache() LIFETIME_BOUND { return m_sharedResourceCache; }
+    RemoteSharedResourceCache& sharedResourceCache() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_sharedResourceCache; }
 
     void didReceiveStreamMessage(IPC::StreamServerConnection&, IPC::Decoder&) final;
 
@@ -154,7 +154,7 @@ public:
     void dispatchBlock(void (^block)(void)) { dispatch([block = makeBlockPtr(block)] { block(); }); }
 #endif
 
-    IPC::StreamServerConnection& streamConnection() const LIFETIME_BOUND { return m_streamConnection.get(); }
+    IPC::StreamServerConnection& streamConnection() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_streamConnection.get(); }
     // Ends the messages to a receiver on the stream connection: false if none receives them.
     bool tryStopReceivingMessages(IPC::ReceiverName receiverName, uint64_t destinationID)
     {
@@ -168,12 +168,12 @@ public:
     void deref() const { IPC::StreamMessageReceiver::deref(); }
 #endif
 
-    GPUConnectionToWebProcess& gpuConnectionToWebProcess() LIFETIME_BOUND { return m_gpuConnectionToWebProcess.get(); }
+    GPUConnectionToWebProcess& gpuConnectionToWebProcess() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_gpuConnectionToWebProcess.get(); }
 
     void setSharedMemoryForGetPixelBuffer(RefPtr<WebCore::SharedMemory> memory) { m_getPixelBufferSharedMemory = WTF::move(memory); }
     RefPtr<WebCore::SharedMemory> sharedMemoryForGetPixelBuffer() const { return m_getPixelBufferSharedMemory; }
 
-    IPC::StreamConnectionWorkQueue& workQueue() const LIFETIME_BOUND { return m_owner->workQueue(); }
+    IPC::StreamConnectionWorkQueue& workQueue() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_owner->workQueue(); }
 
     // On the backend's registry of image buffers' receivers and its cache of native images, which Swift draws.
     RefPtrImageBuffer imageBuffer(WebCore::RenderingResourceIdentifier);

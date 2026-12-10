@@ -24,7 +24,7 @@
 internal import AVFoundation
 internal import CoreMedia
 internal import QuartzCore
-internal import WebCore_Private.Core.AVAssetTrackUtilities
+public import WebCore_Private.Core.AVAssetTrackUtilities
 internal import WebCore_Private.Core.CDMInstanceFairPlayStreamingAVFObjC
 internal import WebCore_Private.Core.ContentTypeUtilities
 internal import WebCore_Private.Core.MediaParsersCxxBridging
@@ -2734,13 +2734,7 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
             log(.Error, method: "createVideoOutput", ["-[AVPlayerItemVideoOutput initWithPixelBufferAttributes:] failed!"])
             return
         }
-        if let observer = m_currentImageChangedObserver.get() {
-            videoOutput.addCurrentImageChangedObserver(observer)
-        }
-
-        if let observer = m_waitForVideoOutputMediaDataWillChangeObserver.get() {
-            videoOutput.addCurrentImageChangedObserver(observer)
-        }
+        addCurrentImageChangedObserversFromSwift(videoOutput)
 
         setNeedsRenderingModeChangedFromSwift()
     }

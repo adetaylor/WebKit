@@ -124,7 +124,7 @@ private:
 // A track client for Swift (TrackPrivateClientSwiftAdapters.swift). The adapter is its track's client from create() to its
 // destruction, with the callbacks on the main thread, and forwards them to the Swift delegate that create() is given:
 // an Unmanaged retained box that the adapter releases when destroyed, which holds the delegate weakly.
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/TrackPrivateClientSwiftAdapters.swift") SwiftInbandTextTrackPrivateClientAdapter final
+class SWIFT_SHARED_REFERENCE(refSwiftInbandTextTrackPrivateClientAdapter, derefSwiftInbandTextTrackPrivateClientAdapter) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/TrackPrivateClientSwiftAdapters.swift") SwiftInbandTextTrackPrivateClientAdapter final
     : public ThreadSafeRefCounted<SwiftInbandTextTrackPrivateClientAdapter, WTF::DestructionThread::Main>
     , public InbandTextTrackPrivateClient {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(SwiftInbandTextTrackPrivateClientAdapter);
@@ -179,6 +179,10 @@ private:
 };
 
 } // namespace WebCore
+
+// Not members: newer Swift compilers find a cycle in looking up a member of a class with a private file ID.
+inline void refSwiftInbandTextTrackPrivateClientAdapter(WebCore::SwiftInbandTextTrackPrivateClientAdapter* WTF_NONNULL adapter) { adapter->ref(); }
+inline void derefSwiftInbandTextTrackPrivateClientAdapter(WebCore::SwiftInbandTextTrackPrivateClientAdapter* WTF_NONNULL adapter) { adapter->deref(); }
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::InbandTextTrackPrivate)
 static bool isType(const WebCore::TrackPrivateBase& track) { return track.type() == WebCore::TrackPrivateBase::Type::Text; }

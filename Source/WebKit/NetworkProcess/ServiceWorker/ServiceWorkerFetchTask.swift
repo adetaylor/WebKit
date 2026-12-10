@@ -26,8 +26,7 @@ import WebKit_Internal
 extension WebKit.NetworkResourceLoader {
     // The loader's connection to its web process.
     fileprivate var webProcessConnection: WebKit.NetworkConnectionToWebProcess {
-        // Safety: the loader holds its connection in a Ref for its lifetime, and Swift retains the reference it returns.
-        unsafe connectionToWebProcess()
+        connectionToWebProcess()
     }
 }
 

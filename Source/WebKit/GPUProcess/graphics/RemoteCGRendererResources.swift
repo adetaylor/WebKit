@@ -301,8 +301,7 @@ final class RemoteCGRendererResources {
     private func assertIsOnWorkQueue() {
         #if ASSERT_ENABLED
         if let backend {
-            // Safety: backend is a strong reference that this object holds, so its work queue is live.
-            assert(unsafe backend.workQueue().isCurrent())
+            assert(backend.workQueue().isCurrent())
         }
         #endif
     }

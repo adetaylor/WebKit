@@ -23,7 +23,7 @@
 
 #if ENABLE_ASYNC_SCROLLING && ENABLE_SCROLLING_THREAD
 
-internal import WebCore_Private.Core.AsyncScrollingCoordinator
+public import WebCore_Private.Core.AsyncScrollingCoordinator
 internal import WebCore_Private.Core.FloatPoint
 internal import WebCore_Private.Core.PlatformWheelEvent
 internal import WebCore_Private.Core.ProcessQualified

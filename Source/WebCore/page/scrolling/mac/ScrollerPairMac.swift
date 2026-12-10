@@ -33,7 +33,7 @@
 internal import AppKit
 internal import QuartzCore
 internal import Synchronization
-internal import WebCore_Private.Core.FloatSize
+public import WebCore_Private.Core.FloatSize
 internal import WebCore_Private.Core.IntPoint
 internal import WebCore_Private.Core.NSScrollerImpDetails
 internal import WebCore_Private.Core.PlatformWheelEvent

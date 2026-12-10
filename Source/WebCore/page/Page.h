@@ -584,7 +584,7 @@ public:
 
     WEBCORE_EXPORT void settingsDidChange();
 
-    Settings& settings() const LIFETIME_BOUND { return *m_settings; }
+    Settings& settings() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return *m_settings; }
 
     ProgressTracker& progress() LIFETIME_BOUND { return m_progress.get(); }
     const ProgressTracker& progress() const LIFETIME_BOUND { return m_progress.get(); }

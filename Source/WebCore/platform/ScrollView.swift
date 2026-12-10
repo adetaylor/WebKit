@@ -28,7 +28,7 @@
 // and does not store it, so nothing else reaches it while the function runs, and a call back into ScrollView makes
 // its own. The others take only values. Main thread only, except for the functions that take only values.
 
-internal import WebCore_Private.Core.BoxExtents
+public import WebCore_Private.Core.BoxExtents
 internal import WebCore_Private.Core.BoxSides
 internal import WebCore_Private.Core.CornerRadii
 internal import WebCore_Private.Core.DoublePoint

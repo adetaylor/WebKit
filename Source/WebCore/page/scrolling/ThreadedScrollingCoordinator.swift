@@ -23,7 +23,7 @@
 
 #if ENABLE_ASYNC_SCROLLING && ENABLE_SCROLLING_THREAD
 
-internal import WebCore_Private.Core.AsyncScrollingCoordinator
+public import WebCore_Private.Core.AsyncScrollingCoordinator
 internal import WebCore_Private.Core.ScrollingCoordinator
 internal import WebCore_Private.Core.ScrollingTree
 internal import WebCore_Private.Core.ThreadedScrollingCoordinator
@@ -51,8 +51,7 @@ extension WebCore.ThreadedScrollingCoordinator {
     public override func startMonitoringWheelEvents(_ clearLatchingState: Bool) {
         // setIsMonitoringWheelEvents() is called on the root node via AsyncScrollingCoordinator::frameViewLayoutUpdated().
         if clearLatchingState {
-            // Safety: the pointer is m_scrollingTree's referent, which only pageDestroyed() releases.
-            unsafe scrollingTree()?.clearLatchedNode()
+            scrollingTree()?.clearLatchedNode()
         }
     }
 }

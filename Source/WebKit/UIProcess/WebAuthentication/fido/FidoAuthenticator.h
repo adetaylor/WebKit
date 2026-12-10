@@ -47,7 +47,7 @@ public:
 protected:
     explicit FidoAuthenticator(Ref<CtapDriver>&&);
 
-    NODELETE CtapDriver& driver() const LIFETIME_BOUND;
+    NODELETE CtapDriver& driver() const LIFETIME_BOUND_EXCEPT_IN_SWIFT;
     Ref<CtapDriver> releaseDriver();
 
     String transportForDebugging() const;

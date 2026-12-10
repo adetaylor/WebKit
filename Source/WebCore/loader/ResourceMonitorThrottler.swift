@@ -23,7 +23,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 internal import Synchronization
-internal import WebCore_Private.Core.ResourceMonitorPersistence
+public import WebCore_Private.Core.ResourceMonitorPersistence
 internal import WebCore_Private.Core.ResourceMonitorThrottlerHolder
 #if canImport(os)
 internal import os

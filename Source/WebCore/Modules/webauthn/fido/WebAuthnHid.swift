@@ -35,7 +35,7 @@ internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 internal import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.WebAuthnSwiftTypes
+public import WebCore_Private.Core.WebAuthnSwiftTypes
 
 // CTAP HID message framing: init and continuation packets.
 // https://fidoalliance.org/specs/fido-v2.0-ps-20170927/fido-client-to-authenticator-protocol-v2.0-ps-20170927.html#message-and-packet-structure

@@ -22,7 +22,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.LocalFrame
+public import WebCore_Private.Core.LocalFrame
 internal import WebCore_Private.Core.Page
 internal import WebCore_Private.Core.ResourceMonitor
 internal import WebCore_Private.Core.ResourceMonitorChecker

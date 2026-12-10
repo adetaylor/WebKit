@@ -178,7 +178,7 @@ public:
     WEBCORE_EXPORT void removeFromParent();
 
     // The parent() of a maskLayer is set to the layer being masked.
-    GraphicsLayer* maskLayer() const LIFETIME_BOUND { return m_maskLayer.get(); }
+    GraphicsLayer* maskLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_maskLayer.get(); }
     WEBCORE_EXPORT virtual void setMaskLayer(RefPtr<GraphicsLayer>&&);
     void setMaskLayerForSwift(GraphicsLayer* layer) { setMaskLayer(RefPtr { layer }); }
 

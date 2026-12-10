@@ -90,7 +90,7 @@ public:
     WEBCORE_EXPORT SecurityOrigin& topOrigin() const;
     inline Page* page() const; // Defined in DocumentPage.h.
     inline std::optional<PageIdentifier> pageID() const; // Defined in DocumentPage.h.
-    Settings& settings() const LIFETIME_BOUND { return m_settings.get(); }
+    Settings& settings() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_settings.get(); }
     Frame& mainFrame() { return *m_mainFrame; }
     const Frame& mainFrame() const { return *m_mainFrame; }
     bool isMainFrame() const { return this == m_mainFrame.get(); }

@@ -24,7 +24,7 @@
 
 #if ENABLE_ASYNC_SCROLLING
 
-internal import WebCore_Private.Core.FloatPoint
+public import WebCore_Private.Core.FloatPoint
 internal import WebCore_Private.Core.FloatSize
 internal import WebCore_Private.Core.ScrollingCoordinatorTypes
 internal import WebCore_Private.Core.ScrollingTree

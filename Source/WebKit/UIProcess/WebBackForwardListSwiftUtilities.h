@@ -62,6 +62,27 @@ private:
     WeakPtr<WebPageProxy> m_page;
 };
 
+// The items that a change to the list removes, which newer Swift compilers can't hold as a Vector<Ref<WebBackForwardListItem>>
+// without reading it as unsafe.
+class SWIFT_SELF_CONTAINED WebBackForwardListRemovedItems {
+    WTF_MAKE_NONCOPYABLE(WebBackForwardListRemovedItems);
+public:
+    WebBackForwardListRemovedItems() = default;
+    WebBackForwardListRemovedItems(WebBackForwardListRemovedItems&&) = default;
+    WebBackForwardListRemovedItems& operator=(WebBackForwardListRemovedItems&&) = default;
+
+    void reserveCapacity(size_t capacity) { m_items.reserveCapacity(capacity); }
+    void append(WebBackForwardListItem& item) { m_items.append(item); }
+    size_t size() const { return m_items.size(); }
+
+    Vector<Ref<WebBackForwardListItem>> takeItems() SWIFT_UNAVAILABLE_IN_SWIFT { return WTF::move(m_items); }
+
+private:
+    Vector<Ref<WebBackForwardListItem>> m_items;
+};
+
+void didChangeBackForwardList(WebPageProxy&, WebBackForwardListItem* addedItem, WebBackForwardListRemovedItems&&);
+
 } // namespace WebKit
 
 // Workaround for rdar://162358154.

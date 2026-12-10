@@ -96,7 +96,7 @@ using RefPtrLegacyCDMMediaPlayer = RefPtr<MediaPlayer>;
 
 // A legacy CDM whose client is a Swift LegacyCDMClientDelegate, which CDMSupportedConfiguration.swift gives it. Each
 // call is on the main thread.
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/CDMSupportedConfiguration.swift") LegacyCDMClientSwiftAdapter final : public RefCounted<LegacyCDMClientSwiftAdapter>, public LegacyCDMClient {
+class SWIFT_SHARED_REFERENCE(refLegacyCDMClientSwiftAdapter, derefLegacyCDMClientSwiftAdapter) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/CDMSupportedConfiguration.swift") LegacyCDMClientSwiftAdapter final : public RefCounted<LegacyCDMClientSwiftAdapter>, public LegacyCDMClient {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(LegacyCDMClientSwiftAdapter);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(LegacyCDMClientSwiftAdapter);
 public:
@@ -124,7 +124,7 @@ private:
 // A legacy CDM session whose client is a Swift LegacyCDMSessionClientDelegate, which CDMSupportedConfiguration.swift
 // gives it. Its operations take and give buffers in place of the session's JavaScriptCore typed arrays. Each call is on
 // the main thread.
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/CDMSupportedConfiguration.swift") LegacyCDMSessionClientSwiftAdapter final : public LegacyCDMSessionClient, public RefCounted<LegacyCDMSessionClientSwiftAdapter> {
+class SWIFT_SHARED_REFERENCE(refLegacyCDMSessionClientSwiftAdapter, derefLegacyCDMSessionClientSwiftAdapter) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/CDMSupportedConfiguration.swift") LegacyCDMSessionClientSwiftAdapter final : public LegacyCDMSessionClient, public RefCounted<LegacyCDMSessionClientSwiftAdapter> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(LegacyCDMSessionClientSwiftAdapter, WEBCORE_EXPORT);
 public:
     // Takes over `delegateBox`, a retained Swift delegate box.
@@ -168,6 +168,14 @@ private:
 #endif // PLATFORM(COCOA)
 
 }
+
+// Not members: newer Swift compilers find a cycle in looking up a member of a class with a private file ID.
+#if PLATFORM(COCOA)
+inline void refLegacyCDMClientSwiftAdapter(WebCore::LegacyCDMClientSwiftAdapter* WTF_NONNULL adapter) { adapter->ref(); }
+inline void derefLegacyCDMClientSwiftAdapter(WebCore::LegacyCDMClientSwiftAdapter* WTF_NONNULL adapter) { adapter->deref(); }
+inline void refLegacyCDMSessionClientSwiftAdapter(WebCore::LegacyCDMSessionClientSwiftAdapter* WTF_NONNULL adapter) { adapter->ref(); }
+inline void derefLegacyCDMSessionClientSwiftAdapter(WebCore::LegacyCDMSessionClientSwiftAdapter* WTF_NONNULL adapter) { adapter->deref(); }
+#endif
 
 IGNORE_CLANG_WARNINGS_END
 

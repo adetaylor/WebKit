@@ -138,6 +138,11 @@ String WebBackForwardListWrapper::loggingString()
 }
 
 
+void didChangeBackForwardList(WebPageProxy& page, WebBackForwardListItem* addedItem, WebBackForwardListRemovedItems&& removedItems)
+{
+    page.didChangeBackForwardList(addedItem, removedItems.takeItems());
+}
+
 } // namespace WebKit
 
 

@@ -25,10 +25,16 @@
 import Synchronization
 import WebKit_Platform_IPC
 
-extension IPC.SyncMessageStateDispatcher: Hashable {
-    /// Hashes the dispatcher's identity.
-    public func hash(into hasher: inout Swift.Hasher) {
-        hasher.combine(hash())
+/// A dispatcher as a dictionary key, by its identity.
+struct SyncMessageStateDispatcherKey: Hashable {
+    let dispatcher: IPC.SyncMessageStateDispatcher
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.dispatcher == rhs.dispatcher
+    }
+
+    func hash(into hasher: inout Swift.Hasher) {
+        hasher.combine(dispatcher.hash())
     }
 }
 
@@ -176,20 +182,20 @@ final class SyncMessageState: Sendable {
     // The entry may already be another state's, made by getOrCreate once this one's weak reference was cleared.
     deinit {
         syncMessageStates.withLock { states in
-            if states[dispatcher]?.serial == serial {
-                states[dispatcher] = nil
+            if states[SyncMessageStateDispatcherKey(dispatcher: dispatcher)]?.serial == serial {
+                states[SyncMessageStateDispatcherKey(dispatcher: dispatcher)] = nil
             }
         }
     }
 
     static func getOrCreate(_ dispatcher: IPC.SyncMessageStateDispatcher) -> SyncMessageState {
         syncMessageStates.withLock { states in
-            if let state = states[dispatcher]?.state {
+            if let state = states[SyncMessageStateDispatcherKey(dispatcher: dispatcher)]?.state {
                 return state
             }
             // Unique and never 0.
             let state = SyncMessageState(syncMessageStateSerials.wrappingAdd(1, ordering: .relaxed).newValue, dispatcher)
-            states[dispatcher] = WeakSyncMessageState(state: state, serial: state.serial)
+            states[SyncMessageStateDispatcherKey(dispatcher: dispatcher)] = WeakSyncMessageState(state: state, serial: state.serial)
             return state
         }
     }

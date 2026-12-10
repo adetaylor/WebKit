@@ -23,7 +23,7 @@
 
 private import CxxStdlib
 public import Foundation
-import wtf
+public import wtf
 
 // EscapableByteSpan exposes borrowed C++ bytes to Foundation/CryptoKit consumers with
 // no copy. The remaining `unsafe` uses are the UnsafeRawBufferPointer that

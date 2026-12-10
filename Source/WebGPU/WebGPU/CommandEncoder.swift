@@ -47,7 +47,7 @@
 private import CxxStdlib
 import Metal
 import Synchronization
-@_spiOnly import WebGPU_Private.WebGPUCpp
+@_spiOnly public import WebGPU_Private.WebGPUCpp
 import wtf
 
 typealias String = Swift.String

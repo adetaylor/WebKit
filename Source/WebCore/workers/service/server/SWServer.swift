@@ -21,7 +21,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.BackgroundFetchEngine
+public import WebCore_Private.Core.BackgroundFetchEngine
 internal import WebCore_Private.Core.ClientOrigin
 internal import WebCore_Private.Core.ExceptionData
 internal import WebCore_Private.Core.ProcessIdentifier
@@ -325,19 +325,15 @@ extension WebCore.SWServer {
         let registrationID = registration.get().identifierValue()
         assert(getRegistration(key) == nil)
         setScopeToRegistration(key, registration.get())
-        // HashMap::add keeps an existing entry, where setValue would replace it.
-        let isNewEntry = getRegistration(registrationID) == nil
-        assert(isNewEntry)
-        if isNewEntry {
-            _ = m_registrations.setValue(registrationID, registration)
-        }
+        assert(getRegistration(registrationID) == nil)
+        addToRegistrations(registration.get())
     }
 
     @cxx
     @implementation
     func removeRegistration(_ registrationID: WebCore.ServiceWorkerRegistrationIdentifier) {
         // Callers remove only a registration the map holds.
-        guard let registration = m_registrations.take(registrationID).get() else {
+        guard let registration = takeFromRegistrations(registrationID).get() else {
             preconditionFailure()
         }
 

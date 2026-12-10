@@ -36,7 +36,7 @@ internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 internal import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.AttestationConveyancePreference
+public import WebCore_Private.Core.AttestationConveyancePreference
 internal import WebCore_Private.Core.AuthenticatorAttachment
 internal import WebCore_Private.Core.CBORBytes
 internal import WebCore_Private.Core.PublicKeyCredential
@@ -348,8 +348,7 @@ extension WebCore.PublicKeyCredential {
     @cxx
     @implementation
     public func toJSON() -> WebCore.PublicKeyCredentialJSON {
-        // Safety: response() is a reference to m_response, which self holds, so the RefPtr retains a live response.
-        if let attestationResponse = unsafe fido.attestationResponse(response()).get() {
+        if let attestationResponse = fido.attestationResponse(response()).get() {
             let encodedId = rawId().base64URLEncodedString
             return fido.publicKeyCredentialJSON(
                 WebCore.RegistrationResponseJSON(
@@ -362,8 +361,7 @@ extension WebCore.PublicKeyCredential {
                 )
             )
         }
-        // Safety: see above.
-        if let assertionResponse = unsafe fido.assertionResponse(response()).get() {
+        if let assertionResponse = fido.assertionResponse(response()).get() {
             let encodedId = rawId().base64URLEncodedString
             return fido.publicKeyCredentialJSON(
                 WebCore.AuthenticationResponseJSON(

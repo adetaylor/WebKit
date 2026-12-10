@@ -848,7 +848,7 @@ public:
 
     static void forMostVisibleWebPageIfAny(PAL::SessionID, const WebCore::SecurityOriginData&, CompletionHandler<void(WebPageProxy*)>&&);
 
-    const API::PageConfiguration& configuration() const LIFETIME_BOUND { return m_configuration.get(); }
+    const API::PageConfiguration& configuration() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_configuration.get(); }
 
     using Identifier = WebPageProxyIdentifier;
 
@@ -882,7 +882,7 @@ public:
 
     WebNavigationState& navigationState() LIFETIME_BOUND { return m_navigationState; }
 
-    NODELETE WebsiteDataStore& websiteDataStore() LIFETIME_BOUND;
+    NODELETE WebsiteDataStore& websiteDataStore() LIFETIME_BOUND_EXCEPT_IN_SWIFT;
 
     std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess(IPC::Connection&) const;
 

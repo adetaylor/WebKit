@@ -21,7 +21,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.DocumentClasses
+public import WebCore_Private.Core.DocumentClasses
 internal import WebCore_Private.Core.GraphicsLayer
 internal import WebCore_Private.Core.LocalFrame
 internal import WebCore_Private.Core.LocalFrameView

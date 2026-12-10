@@ -43,15 +43,15 @@ private struct ProcessedAttributes: OptionSet {
 }
 
 private func cfString(_ object: AnyObject) -> CFString? {
-    CFGetTypeID(object) == CFStringGetTypeID() ? (object as? CFString) : nil
+    CFGetTypeID(object) == CFStringGetTypeID() ? (object as! CFString) : nil
 }
 
 private func cfArray(_ object: AnyObject) -> CFArray? {
-    CFGetTypeID(object) == CFArrayGetTypeID() ? (object as? CFArray) : nil
+    CFGetTypeID(object) == CFArrayGetTypeID() ? (object as! CFArray) : nil
 }
 
 private func cfNumber(_ object: AnyObject) -> CFNumber? {
-    CFGetTypeID(object) == CFNumberGetTypeID() ? (object as? CFNumber) : nil
+    CFGetTypeID(object) == CFNumberGetTypeID() ? (object as! CFNumber) : nil
 }
 
 // FIXME: CFString globals are not concurrency-safe, so each builder caches its tag strings (no radar: not yet filed).
@@ -457,9 +457,10 @@ extension WebCore.InbandTextTrackPrivateAVF {
             autoreleasepool {
                 for i in 0..<count {
                     let value = strings[i] as AnyObject
-                    guard CFGetTypeID(value) == CFAttributedStringGetTypeID(), let attributedString = value as? CFAttributedString else {
+                    guard CFGetTypeID(value) == CFAttributedStringGetTypeID() else {
                         continue
                     }
+                    let attributedString = value as! CFAttributedString
                     if CFAttributedStringGetLength(attributedString) == 0 {
                         continue
                     }
@@ -608,7 +609,8 @@ extension WebCore.InbandTextTrackPrivateAVF {
         let sampleBufferTypeID = CMSampleBufferGetTypeID()
         for i in 0..<count {
             let element = samples[i] as AnyObject
-            if CFGetTypeID(element) == sampleBufferTypeID, let sampleBuffer = element as? CMSampleBuffer {
+            if CFGetTypeID(element) == sampleBufferTypeID {
+                let sampleBuffer = element as! CMSampleBuffer
                 processVTTSample(sampleBuffer, presentationTime)
             }
         }

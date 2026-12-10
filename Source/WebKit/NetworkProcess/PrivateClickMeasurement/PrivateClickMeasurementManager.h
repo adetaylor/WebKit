@@ -101,8 +101,8 @@ private:
     // The name Swift uses to construct a RefPtr<JSON::Object>.
     using RefPtrJSONObject = RefPtr<JSON::Object>;
 
-    PCM::Store& store() LIFETIME_BOUND;
-    const PCM::Store& store() const LIFETIME_BOUND;
+    PCM::Store& store() LIFETIME_BOUND_EXCEPT_IN_SWIFT;
+    const PCM::Store& store() const LIFETIME_BOUND_EXCEPT_IN_SWIFT;
     void initializeStore() const;
     void startTimer(Seconds);
     void insertPrivateClickMeasurement(PrivateClickMeasurement&&, PrivateClickMeasurementAttributionType, CompletionHandler<void()>&&);

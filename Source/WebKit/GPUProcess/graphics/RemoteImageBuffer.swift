@@ -66,9 +66,7 @@ final class RemoteImageBuffer {
     }
 
     private var resourceCache: WebKit.RemoteSharedResourceCache {
-        // Safety: the backend, which the receiver holds, holds the cache in a const Ref for its lifetime, and Swift retains the
-        // reference it returns.
-        unsafe backend.sharedResourceCache()
+        backend.sharedResourceCache()
     }
 
     // A receiver of the buffer's messages, which the backend's stream connection keeps until stopReceivingMessages(): nil

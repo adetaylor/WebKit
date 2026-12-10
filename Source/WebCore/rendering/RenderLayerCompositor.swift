@@ -99,7 +99,7 @@
 // RenderLayerCompositor's compositing decisions: whether a layer needs a compositing layer, why, and whether it
 // needs its own backing store. WebCore.RenderLayerCompositor names this file in SWIFT_PRIVATE_FILEID.
 
-internal import WebCore_Private
+public import WebCore_Private
 
 // The compositing state of a reflection should match that of its reflected layer.
 // FIXME: remove and never ask questions about reflection layers.
@@ -261,8 +261,7 @@ extension WebCore.RenderLayerCompositor {
 
         if let compositingAncestorLayer {
             let ancestorBacking = compositingAncestorLayer.backing()!
-            // Safety: the backing's primary layer lives as long as the backing, which the layer's RefPtr keeps.
-            if unsafe !(ancestorBacking.graphicsLayer()!.drawsContent() || ancestorBacking.paintsIntoWindow()
+            if !(ancestorBacking.graphicsLayer()!.drawsContent() || ancestorBacking.paintsIntoWindow()
                 || ancestorBacking.paintsIntoCompositedAncestor())
             {
                 return true
@@ -3150,8 +3149,7 @@ extension WebCore.RenderLayerCompositor {
             m_renderView.get().setNeedsRepaintHackAfterCompositingLayerUpdateForDebugOverlaysOnly(false)
         }
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe scrolledContentsLayer() != nil {
+        if scrolledContentsLayer() != nil {
             updateOverflowControlsLayers()
         }
 
@@ -3186,7 +3184,7 @@ extension WebCore.RenderLayerCompositor {
         // composited layers that we didn't hit in our traversal (e.g. because of visibility:hidden).
         if childList.isEmpty && !needsCompositingForContentOrOverlays() {
             destroyRootLayer()
-        } else if let rootContentsLayer = unsafe rootContentsLayer() {
+        } else if let rootContentsLayer = rootContentsLayer() {
             // Safety: rootContentsLayer is owned by the compositor's RefPtr, which nothing clears while in use.
             setChildren(rootContentsLayer, childList)
         }
@@ -3336,8 +3334,7 @@ extension WebCore.RenderLayerCompositor {
                         // If the layer has a clipping layer the overflow controls layers will be siblings of the clipping layer.
                         // Otherwise, the overflow control layers are normal children.
                         if !layerBacking.hasClippingLayer() && !layerBacking.hasScrollingLayer() {
-                            // Safety: the backing's RefPtr owns the layer, and nothing here clears it while in use.
-                            if let overflowControlLayer = unsafe layerBacking.overflowControlsContainer() {
+                            if let overflowControlLayer = layerBacking.overflowControlsContainer() {
                                 layerChildren.append(overflowControlLayer)
                             }
                         }
@@ -3398,8 +3395,7 @@ extension WebCore.RenderLayerCompositor {
             // Same thing for `spatial: portal` elements.
             let needsForegroundLayer =
                 layer.paintOrderListCount(.Negative) > 0 || WebCore.RenderLayerCompositor.isSpatialPortalForSwift(layer.renderer())
-            // Safety: the backing's RefPtr owns the layer, and nothing here clears it while in use.
-            if needsForegroundLayer, let layerBacking, let foregroundLayer = unsafe layerBacking.foregroundLayer() {
+            if needsForegroundLayer, let layerBacking, let foregroundLayer = layerBacking.foregroundLayer() {
                 childList.append(foregroundLayer)
             }
         }
@@ -3528,8 +3524,7 @@ extension WebCore.RenderLayerCompositor {
                 continue
             }
 
-            // Safety: the backing's RefPtr owns the layer, and nothing here clears it while in use.
-            guard var overflowContainerLayer = unsafe overflowBacking.overflowControlsContainer() else {
+            guard var overflowContainerLayer = overflowBacking.overflowControlsContainer() else {
                 continue
             }
 
@@ -3630,18 +3625,15 @@ extension WebCore.RenderLayerCompositor {
         m_useDynamicContentScalingDisplayListsForDOMRendering = useDynamicContentScalingDisplayListsForDOMRendering
 
         if debugBordersChanged {
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            if let layer = unsafe layerForHorizontalScrollbar() {
+            if let layer = layerForHorizontalScrollbar() {
                 layer.setShowDebugBorder(m_showDebugBorders)
             }
 
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            if let layer = unsafe layerForVerticalScrollbar() {
+            if let layer = layerForVerticalScrollbar() {
                 layer.setShowDebugBorder(m_showDebugBorders)
             }
 
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            if let layer = unsafe layerForScrollCorner() {
+            if let layer = layerForScrollCorner() {
                 layer.setShowDebugBorder(m_showDebugBorders)
             }
         }
@@ -3727,8 +3719,7 @@ extension WebCore.RenderLayerCompositor {
             layer.setNeedsCompositingGeometryUpdate()
         }
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe scrolledContentsLayer() != nil {
+        if scrolledContentsLayer() != nil {
             updateScrollLayerClipping()
             frameViewDidScroll()
             updateOverflowControlsLayers()
@@ -3742,8 +3733,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func frameViewDidScroll() {
-        // Safety: only compares the layer pointer with nil.
-        if unsafe scrolledContentsLayer() == nil {
+        if scrolledContentsLayer() == nil {
             return
         }
 
@@ -3873,8 +3863,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateRootContentsLayerBackgroundColor() {
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        guard let rootContentsLayer = unsafe rootContentsLayer() else {
+        guard let rootContentsLayer = rootContentsLayer() else {
             return
         }
 
@@ -4136,8 +4125,7 @@ extension WebCore.RenderLayerCompositor {
 
         if layerForTopOverhangImage() == nil {
             createGraphicsLayer(.TopOverhangImage, .Normal)
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            unsafe scrolledContentsLayer()!.addChildBelowForSwift(layerForTopOverhangImage()!, rootContentsLayer())
+            scrolledContentsLayer()!.addChildBelowForSwift(layerForTopOverhangImage()!, rootContentsLayer())
         }
     }
 
@@ -4157,8 +4145,7 @@ extension WebCore.RenderLayerCompositor {
             createGraphicsLayer(.TopOverhangColorExtension, .Normal)
             let layer = layerForTopOverhangColorExtension()!
             layer.setDrawsContent(false)
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            unsafe scrolledContentsLayer()!.addChildBelowForSwift(layer, layerForTopOverhangImage() ?? rootContentsLayer())
+            scrolledContentsLayer()!.addChildBelowForSwift(layer, layerForTopOverhangImage() ?? rootContentsLayer())
         }
     }
 
@@ -4176,13 +4163,11 @@ extension WebCore.RenderLayerCompositor {
 
         if layerForBottomOverhangArea() == nil {
             createGraphicsLayer(.BottomOverhang, .Normal)
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            unsafe scrolledContentsLayer()!.addChildBelowForSwift(layerForBottomOverhangArea()!, rootContentsLayer())
+            scrolledContentsLayer()!.addChildBelowForSwift(layerForBottomOverhangArea()!, rootContentsLayer())
         }
 
         let frameView = m_renderView.get().frameView()
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        unsafe layerForBottomOverhangArea()!
+        layerForBottomOverhangArea()!
             .setPosition(
                 WebCore.FloatPoint(
                     0,
@@ -4200,8 +4185,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if !wantsLayer {
-            // Safety: only compares the layer pointer with nil.
-            if unsafe headerLayer() != nil {
+            if headerLayer() != nil {
                 unparentAndClearGraphicsLayer(.Header)
 
                 // The ScrollingTree knows about the header layer, and the position of the root layer is affected
@@ -4213,16 +4197,13 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe headerLayer() == nil {
+        if headerLayer() == nil {
             createGraphicsLayer(.Header, .Normal)
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            unsafe scrolledContentsLayer()!.addChildAboveForSwift(headerLayer()!, rootContentsLayer())
+            scrolledContentsLayer()!.addChildAboveForSwift(headerLayer()!, rootContentsLayer())
         }
 
         let frameView = m_renderView.get().frameView()
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        let headerLayer = unsafe self.headerLayer()!
+        let headerLayer = self.headerLayer()!
         headerLayer.setPosition(
             WebCore.FloatPoint(
                 0,
@@ -4252,8 +4233,7 @@ extension WebCore.RenderLayerCompositor {
         let frameView = m_renderView.get().frameView()
 
         if !wantsLayer {
-            // Safety: only compares the layer pointer with nil.
-            if unsafe footerLayer() != nil {
+            if footerLayer() != nil {
                 unparentAndClearGraphicsLayer(.Footer)
 
                 // The ScrollingTree knows about the footer layer, and the total scrollable size is affected
@@ -4265,18 +4245,14 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe footerLayer() == nil {
+        if footerLayer() == nil {
             createGraphicsLayer(.Footer, .Normal)
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            unsafe scrolledContentsLayer()!.addChildAboveForSwift(footerLayer()!, rootContentsLayer())
+            scrolledContentsLayer()!.addChildAboveForSwift(footerLayer()!, rootContentsLayer())
         }
 
-        // Safety: see above.
-        let footerLayer = unsafe self.footerLayer()!
+        let footerLayer = self.footerLayer()!
         let totalContentHeight =
-            // Safety: see above.
-            unsafe rootContentsLayer()!.sizeForSwift().height() + Float(frameView.headerHeight()) + Float(frameView.footerHeight())
+            rootContentsLayer()!.sizeForSwift().height() + Float(frameView.headerHeight()) + Float(frameView.footerHeight())
         footerLayer.setPosition(
             WebCore.FloatPoint(
                 0,
@@ -4301,8 +4277,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateLayerForOverhangAreasBackgroundColor() {
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        guard let layer = unsafe layerForOverhangAreas() else {
+        guard let layer = layerForOverhangAreas() else {
             return
         }
 
@@ -4317,8 +4292,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateSizeAndPositionForOverhangAreaLayer() {
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        guard let layer = unsafe layerForOverhangAreas() else {
+        guard let layer = layerForOverhangAreas() else {
             return
         }
 
@@ -4352,8 +4326,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateRootLayerPosition() {
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        if let rootContentsLayer = unsafe rootContentsLayer() {
+        if let rootContentsLayer = rootContentsLayer() {
             let frameView = m_renderView.get().frameView()
             rootContentsLayer.setSize(WebCore.FloatSize(frameView.contentsSize()))
             rootContentsLayer.setPosition(frameView.positionForRootContentLayer())
@@ -4363,8 +4336,7 @@ extension WebCore.RenderLayerCompositor {
         updateScrollLayerClipping()
 
         #if os(macOS) // HAVE(RUBBER_BANDING)
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        if let contentShadowLayer = unsafe layerForContentShadow(), let rootContentsLayer = unsafe rootContentsLayer() {
+        if let contentShadowLayer = layerForContentShadow(), let rootContentsLayer = rootContentsLayer() {
             contentShadowLayer.setPosition(rootContentsLayer.positionForSwift())
             contentShadowLayer.setSize(rootContentsLayer.sizeForSwift())
         }
@@ -4386,10 +4358,8 @@ extension WebCore.RenderLayerCompositor {
         updateSizeAndPositionForTopOverhangColorExtensionLayer()
         updateLayerForTopOverhangImage(layerForTopOverhangImage() != nil)
         updateLayerForBottomOverhangArea(layerForBottomOverhangArea() != nil)
-        // Safety: only compares the layer pointer with nil.
-        unsafe updateLayerForHeader(headerLayer() != nil)
-        // Safety: see above.
-        unsafe updateLayerForFooter(footerLayer() != nil)
+        updateLayerForHeader(headerLayer() != nil)
+        updateLayerForFooter(footerLayer() != nil)
         #endif
     }
 
@@ -4398,11 +4368,9 @@ extension WebCore.RenderLayerCompositor {
     public func updateOverflowControlsLayers() {
         #if os(macOS) // HAVE(RUBBER_BANDING)
         if requiresOverhangAreasLayer() {
-            // Safety: only compares the layer pointer with nil.
-            if unsafe layerForOverhangAreas() == nil {
+            if layerForOverhangAreas() == nil {
                 createGraphicsLayer(.OverhangAreas, .Normal)
-                // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-                let layer = unsafe layerForOverhangAreas()!
+                let layer = layerForOverhangAreas()!
                 layer.setDrawsContent(false)
 
                 updateSizeAndPositionForOverhangAreaLayer()
@@ -4411,27 +4379,23 @@ extension WebCore.RenderLayerCompositor {
 
                 // We want the overhang areas layer to be positioned below the frame contents,
                 // so insert it below the clip layer.
-                unsafe overflowControlsHostLayer()!.addChildBelowForSwift(layer, layerForClipping())
+                overflowControlsHostLayer()!.addChildBelowForSwift(layer, layerForClipping())
             }
         } else {
             unparentAndClearGraphicsLayer(.OverhangAreas)
         }
 
         if requiresContentShadowLayer() {
-            // Safety: only compares the layer pointer with nil.
-            if unsafe layerForContentShadow() == nil {
+            if layerForContentShadow() == nil {
                 createGraphicsLayer(.ContentShadow, .Normal)
-                // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-                let layer = unsafe layerForContentShadow()!
-                // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-                let rootContentsLayer = unsafe self.rootContentsLayer()!
+                let layer = layerForContentShadow()!
+                let rootContentsLayer = self.rootContentsLayer()!
                 layer.setSize(rootContentsLayer.sizeForSwift())
                 layer.setPosition(rootContentsLayer.positionForSwift())
                 layer.setAnchorPoint(WebCore.FloatPoint3D())
                 layer.setCustomAppearance(.ScrollingShadow)
 
-                // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-                unsafe scrolledContentsLayer()!.addChildBelowForSwift(layer, rootContentsLayer)
+                scrolledContentsLayer()!.addChildBelowForSwift(layer, rootContentsLayer)
             }
         } else {
             unparentAndClearGraphicsLayer(.ContentShadow)
@@ -4439,11 +4403,9 @@ extension WebCore.RenderLayerCompositor {
         #endif
 
         if requiresHorizontalScrollbarLayer() {
-            // Safety: only compares the layer pointer with nil.
-            if unsafe layerForHorizontalScrollbar() == nil {
+            if layerForHorizontalScrollbar() == nil {
                 createGraphicsLayer(.HorizontalScrollbarContainer, .Normal)
-                // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-                let layer = unsafe layerForHorizontalScrollbar()!
+                let layer = layerForHorizontalScrollbar()!
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setAllowsTiling(false)
                 layer.setShowDebugBorder(m_showDebugBorders)
@@ -4454,7 +4416,7 @@ extension WebCore.RenderLayerCompositor {
 
                 frameViewScrollbarLayerDidChange(.Horizontal)
             }
-        } else if unsafe layerForHorizontalScrollbar() != nil {
+        } else if layerForHorizontalScrollbar() != nil {
             // Safety: the condition above only compares the layer pointer with nil.
             unparentAndClearGraphicsLayer(.HorizontalScrollbarContainer)
 
@@ -4462,11 +4424,9 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if requiresVerticalScrollbarLayer() {
-            // Safety: only compares the layer pointer with nil.
-            if unsafe layerForVerticalScrollbar() == nil {
+            if layerForVerticalScrollbar() == nil {
                 createGraphicsLayer(.VerticalScrollbarContainer, .Normal)
-                // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-                let layer = unsafe layerForVerticalScrollbar()!
+                let layer = layerForVerticalScrollbar()!
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setAllowsTiling(false)
                 layer.setShowDebugBorder(m_showDebugBorders)
@@ -4477,7 +4437,7 @@ extension WebCore.RenderLayerCompositor {
 
                 frameViewScrollbarLayerDidChange(.Vertical)
             }
-        } else if unsafe layerForVerticalScrollbar() != nil {
+        } else if layerForVerticalScrollbar() != nil {
             // Safety: the condition above only compares the layer pointer with nil.
             unparentAndClearGraphicsLayer(.VerticalScrollbarContainer)
 
@@ -4485,11 +4445,9 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if requiresScrollCornerLayer() {
-            // Safety: only compares the layer pointer with nil.
-            if unsafe layerForScrollCorner() == nil {
+            if layerForScrollCorner() == nil {
                 createGraphicsLayer(.ScrollCorner, .Normal)
-                // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-                let layer = unsafe layerForScrollCorner()!
+                let layer = layerForScrollCorner()!
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setShowDebugBorder(m_showDebugBorders)
                 #if canImport(Darwin) // USE(CA)
@@ -4515,11 +4473,9 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe rootContentsLayer() == nil {
+        if rootContentsLayer() == nil {
             createGraphicsLayer(.ContentRoot, .Normal)
-            // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-            let rootContentsLayer = unsafe self.rootContentsLayer()!
+            let rootContentsLayer = self.rootContentsLayer()!
             let overflowRect = WebCore.snappedIntRect(m_renderView.get().layoutOverflowRect())
             rootContentsLayer.setSize(WebCore.FloatSize(Float(overflowRect.maxX()), Float(overflowRect.maxY())))
             rootContentsLayer.setPosition(WebCore.FloatPoint())
@@ -4538,8 +4494,7 @@ extension WebCore.RenderLayerCompositor {
                 let overflowControlsHostLayer = self.overflowControlsHostLayer()!
 
                 createGraphicsLayer(.FrameScrolledContents, .ScrolledContents)
-                // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-                let scrolledContentsLayer = unsafe self.scrolledContentsLayer()!
+                let scrolledContentsLayer = self.scrolledContentsLayer()!
                 scrolledContentsLayer.setAnchorPoint(WebCore.FloatPoint3D())
 
                 #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS) // PLATFORM(IOS_FAMILY)
@@ -4556,10 +4511,9 @@ extension WebCore.RenderLayerCompositor {
                 #endif
                 // FIXME: m_scrollContainerLayer and m_clipLayer have similar roles here, but m_clipLayer has some special positioning to
                 // account for clipping and top content inset (see LocalFrameView::insetClipLayerRect()).
-                if unsafe scrollContainerLayer() == nil {
+                if scrollContainerLayer() == nil {
                     createGraphicsLayer(.FrameClipping, .Normal)
-                    // Safety: createGraphicsLayer() just made this layer, which the compositor's RefPtr owns.
-                    let clipLayer = unsafe self.clipLayer()!
+                    let clipLayer = self.clipLayer()!
                     clipLayer.setMasksToBounds(true)
                     clipLayer.setAnchorPoint(WebCore.FloatPoint3D())
 
@@ -4567,8 +4521,7 @@ extension WebCore.RenderLayerCompositor {
                     overflowControlsHostLayer.addChildForSwift(clipLayer)
                 }
 
-                // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-                unsafe scrolledContentsLayer.addChildForSwift(rootContentsLayer()!)
+                scrolledContentsLayer.addChildForSwift(rootContentsLayer()!)
 
                 updateScrollLayerClipping()
                 updateOverflowControlsLayers()
@@ -4599,8 +4552,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func destroyRootLayer() {
-        // Safety: only compares the layer pointer with nil.
-        if unsafe rootContentsLayer() == nil {
+        if rootContentsLayer() == nil {
             return
         }
 
@@ -4612,8 +4564,7 @@ extension WebCore.RenderLayerCompositor {
 
         let frameView = m_renderView.get().frameView()
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe layerForHorizontalScrollbar() != nil {
+        if layerForHorizontalScrollbar() != nil {
             unparentAndClearGraphicsLayer(.HorizontalScrollbarContainer)
             frameViewScrollbarLayerDidChange(.Horizontal)
             if let horizontalScrollbar = frameView.horizontalScrollbar() {
@@ -4624,8 +4575,7 @@ extension WebCore.RenderLayerCompositor {
             }
         }
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe layerForVerticalScrollbar() != nil {
+        if layerForVerticalScrollbar() != nil {
             unparentAndClearGraphicsLayer(.VerticalScrollbarContainer)
             frameViewScrollbarLayerDidChange(.Vertical)
             if let verticalScrollbar = frameView.verticalScrollbar() {
@@ -4636,8 +4586,7 @@ extension WebCore.RenderLayerCompositor {
             }
         }
 
-        // Safety: only compares the layer pointer with nil.
-        if unsafe layerForScrollCorner() != nil {
+        if layerForScrollCorner() != nil {
             unparentAndClearGraphicsLayer(.ScrollCorner)
             frameView.invalidateScrollCornerForSwift(frameView.scrollCornerRect())
         }
@@ -4654,8 +4603,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func attachRootLayer(_ attachment: WebCore.RenderLayerCompositor.RootLayerAttachment) {
-        // Safety: only compares the layer pointer with nil.
-        if unsafe rootContentsLayer() == nil {
+        if rootContentsLayer() == nil {
             return
         }
 
@@ -4684,8 +4632,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func detachRootLayer() {
-        // Safety: only compares the layer pointer with nil.
-        if unsafe rootContentsLayer() == nil || m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerUnattached {
+        if rootContentsLayer() == nil || m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerUnattached {
             return
         }
 
@@ -4699,8 +4646,7 @@ extension WebCore.RenderLayerCompositor {
             if let layer = overflowControlsHostLayer() {
                 layer.removeFromParent()
             } else {
-                // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-                unsafe rootContentsLayer()!.removeFromParent()
+                rootContentsLayer()!.removeFromParent()
             }
 
             if let ownerElement = m_renderView.get().document().ownerElement() {
@@ -4755,8 +4701,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         let overlayHost = layerWithDocumentOverlays()
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        unsafe rootContentsLayer()!.addChildForSwift(overlayHost)
+        rootContentsLayer()!.addChildForSwift(overlayHost)
     }
 
     @cxx
@@ -4827,15 +4772,13 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateRootContentLayerClipping() {
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        unsafe rootContentsLayer()!.setMasksToBounds(!m_renderView.get().settings().backgroundShouldExtendBeyondPage())
+        rootContentsLayer()!.setMasksToBounds(!m_renderView.get().settings().backgroundShouldExtendBeyondPage())
     }
 
     @cxx
     @implementation
     public func updateRootContentsLayerAppliesPageScale() {
-        // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-        guard let rootContentsLayer = unsafe rootContentsLayer(), m_renderView.get().frameView().frame().isRootFrame() else {
+        guard let rootContentsLayer = rootContentsLayer(), m_renderView.get().frameView().frame().isRootFrame() else {
             return
         }
 
@@ -4988,7 +4931,7 @@ extension WebCore.RenderLayerCompositor {
         // We use scroll position here because the root content layer is offset to account for scrollOrigin (see
         // LocalFrameView::positionForRootContentLayer).
         // Wraps at INT_MIN, as int negation does in practice.
-        unsafe scrolledContentsLayer()!.setPosition(WebCore.FloatPoint(Float(0 &- scrollPosition.x()), Float(0 &- scrollPosition.y())))
+        scrolledContentsLayer()!.setPosition(WebCore.FloatPoint(Float(0 &- scrollPosition.x()), Float(0 &- scrollPosition.y())))
 
         if let fixedBackgroundLayer = fixedRootBackgroundLayer() {
             let position = frameView.scrollPositionForFixedPosition()
@@ -5262,8 +5205,7 @@ extension WebCore.RenderLayerCompositor {
 
         #if os(macOS) || ENABLE_SCROLLING_THREAD // ENABLE(SCROLLING_THREAD)
         if nodeType == .Subframe {
-            // Safety: the compositor's RefPtr owns the layer, and nothing here clears it while the pointer is used.
-            unsafe clipLayer()!.setScrollingNodeID(.init(nodeID))
+            clipLayer()!.setScrollingNodeID(.init(nodeID))
         }
         #endif
 
@@ -5395,8 +5337,7 @@ extension WebCore.RenderLayerCompositor {
 
         if changes.layer {
             let backing = layer.backing()!
-            // Safety: the layers are live for the call, and NodeLayers takes its own references to them.
-            unsafe scrollingCoordinator!.setNodeLayers(
+            scrollingCoordinator!.setNodeLayers(
                 newNodeID,
                 layer: backing.viewportClippingOrAnchorLayer(),
                 viewportAnchorLayer: backing.viewportAnchorLayer()
@@ -5431,8 +5372,7 @@ extension WebCore.RenderLayerCompositor {
 
         if layer.isRenderViewLayer() {
             let frameView = m_renderView.get().frameView()
-            // Safety: the layers are live for the call, and NodeLayers takes its own references to them.
-            unsafe scrollingCoordinator.setNodeLayers(
+            scrollingCoordinator.setNodeLayers(
                 nodeID,
                 scrollContainerLayer: scrollContainerLayer(),
                 scrolledContentsLayer: scrolledContentsLayer(),
@@ -5447,8 +5387,7 @@ extension WebCore.RenderLayerCompositor {
             assert(scrollableArea != nil)
 
             let backing = layer.backing()!
-            // Safety: the layers are live for the call, and NodeLayers takes its own references to them.
-            unsafe scrollingCoordinator.setNodeLayers(
+            scrollingCoordinator.setNodeLayers(
                 nodeID,
                 layer: backing.graphicsLayer(),
                 scrollContainerLayer: backing.scrollContainerLayer(),
@@ -5590,8 +5529,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if changes.layer {
-            // Safety: the layers are live for the call, and NodeLayers takes its own references to them.
-            unsafe setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
+            setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
         }
 
         WebCore.RenderLayerCompositor.setLayerHostingContextIdentifierForSwift(scrollingCoordinator!, newNodeID, layer)
@@ -5646,8 +5584,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if changes.layer {
-            // Safety: the layers are live for the call, and NodeLayers takes its own references to them.
-            unsafe setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
+            setNodeLayer(scrollingCoordinator!, newNodeID, layer.backing()!.graphicsLayer())
         }
 
         if changes.layerGeometry && treeState.hasParent {
@@ -5657,8 +5594,7 @@ extension WebCore.RenderLayerCompositor {
             var relatedNodeIDs = collectRelatedCoordinatedScrollingNodes(layer, positioningBehavior)
             scrollingCoordinator!.setRelatedOverflowScrollingNodes(newNodeID, relatedNodeIDs.takeNodeIDs())
 
-            // Safety: the backing's RefPtr owns the layer, and nothing here clears it while in use.
-            let graphicsLayer = unsafe backing.graphicsLayer()!
+            let graphicsLayer = backing.graphicsLayer()!
             var constraints = WebCore.AbsolutePositionConstraints()
             constraints.setAlignmentOffset(graphicsLayer.pixelAlignmentOffset())
             constraints.setLayerPositionAtLastLayout(graphicsLayer.positionForSwift())

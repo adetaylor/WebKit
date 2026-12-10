@@ -123,8 +123,7 @@ extension WebKit.NetworkConnectionToWebProcess {
 
         // FIXME: add runtime feature flag in follow-up.
         guard authorizedProcess.isEqual(m_webProcessIdentifier) else {
-            // Safety: connection() is the live connection that this object holds, and the string is copied by the call.
-            unsafe markMessageInvalidWithoutTerminating(
+            markMessageInvalidWithoutTerminating(
                 "Message check failed: *authorizedProcess == m_webProcessIdentifier",
                 on: connection()
             )

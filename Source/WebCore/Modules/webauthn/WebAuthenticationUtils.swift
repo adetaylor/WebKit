@@ -33,9 +33,9 @@ internal import JavaScriptCore_Private.Cxx.WasmCalleeGroup
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-internal import wtf.Core.Stopwatch
+public import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.AttestationConveyancePreference
+public import WebCore_Private.Core.AttestationConveyancePreference
 internal import WebCore_Private.Core.CBORBytes
 internal import WebCore_Private.Core.WebAuthenticationConstants
 internal import WebCore_Private.Core.WebAuthenticationUtils

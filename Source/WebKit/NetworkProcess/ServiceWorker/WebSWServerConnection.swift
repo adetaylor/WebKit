@@ -79,17 +79,13 @@ extension WebKit.WebSWServerConnection {
 
     // The client web process's connection.
     private var contentConnection: IPC.Connection {
-        // Safety: the server connection holds its content connection in a const Ref for its lifetime, and Swift retains the
-        // reference it returns.
-        unsafe ipcConnection()
+        ipcConnection()
     }
 
     // The network connection's service worker context connection, if it has one.
     private var serviceWorkerContextConnection: WebKit.WebSWServerToContextConnection? {
-        // Safety: Swift retains the context connection as the network connection returns it, which holds it in a RefPtr. A
-        // server connection never outlives its network connection.
         // swift-format-ignore: NeverForceUnwrap
-        unsafe m_networkConnectionToWebProcess.get()!.swContextConnection()
+        m_networkConnectionToWebProcess.get()!.swContextConnection()
     }
 
     // MARK: Messages to the client web process, and to its context connection if it has one.

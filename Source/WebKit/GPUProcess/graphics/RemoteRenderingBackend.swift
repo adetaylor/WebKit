@@ -652,8 +652,7 @@ extension WebKit.RemoteRenderingBackend {
     // The backend's registries and caches are its work queue's (assertIsCurrent(workQueue())).
     func assertIsOnWorkQueue() {
         #if ASSERT_ENABLED
-        // Safety: workQueue() is the backend's own queue, which it keeps for its life.
-        assert(unsafe workQueue().isCurrent())
+        assert(workQueue().isCurrent())
         #endif
     }
 
@@ -682,13 +681,11 @@ extension WebKit.RemoteRenderingBackend {
 // The backend's stream connection and shared resource cache, which its C++ accessors return LIFETIME_BOUND.
 extension WebKit.RemoteRenderingBackend {
     private var resourceCache: WebKit.RemoteSharedResourceCache {
-        // Safety: the backend holds the cache in a const Ref for its lifetime, and Swift retains the reference it returns.
-        unsafe sharedResourceCache()
+        sharedResourceCache()
     }
 
     private var serverConnection: IPC.StreamServerConnection {
-        // Safety: the backend holds the connection in a const Ref for its lifetime, and Swift retains the reference it returns.
-        unsafe streamConnection()
+        streamConnection()
     }
 }
 
@@ -931,8 +928,7 @@ extension WebKit.RemoteRenderingBackend {
         handleMessage { () throws(InvalidMessage) in
             var imageBuffer = resourceCache.takeSerializedImageBuffer(serializedIdentifier)
             try messageCheck("Missing SerializedImageBuffer") { imageBuffer.get() != nil }
-            // Safety: imageBuffer is a live local, which the call moves from, and the identifier is a value.
-            result = unsafe WebKit.RemoteRenderingBackend.depositTransferredImageBuffer(
+            result = WebKit.RemoteRenderingBackend.depositTransferredImageBuffer(
                 gpuConnectionToWebProcess().webProcessIdentifier(),
                 &imageBuffer
             )
@@ -1355,8 +1351,7 @@ extension WebKit.RemoteRenderingBackend {
         _ size: WebCore.FloatSize,
         _ completionHandler: WebKit.CreateSnapshotCompletionHandler?
     ) {
-        // Safety: singleton() is the process-wide GPUProcess, which lives as long as the process.
-        unsafe WebKit.GPUProcess.singleton().createSnapshot(
+        WebKit.GPUProcess.singleton().createSnapshot(
             snapshotIdentifier,
             rootFrameIdentifier,
             size,

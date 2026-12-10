@@ -22,7 +22,7 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.IntPoint
+public import WebCore_Private.Core.IntPoint
 internal import WebCore_Private.Core.IntRect
 internal import WebCore_Private.Core.ScrollTypes
 internal import WebCore_Private.Core.Scrollbar

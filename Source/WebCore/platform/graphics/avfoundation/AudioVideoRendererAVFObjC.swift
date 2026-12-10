@@ -38,7 +38,7 @@ internal import AVFoundation
 internal import CoreMedia
 internal import QuartzCore
 internal import Synchronization
-import WebCore_Private.Core.AudioVideoRendererAVFObjC
+public import WebCore_Private.Core.AudioVideoRendererAVFObjC
 import WebCore_Private.Core.AudioVideoRendererHost
 import WebCore_Private.Core.WebCoreObjCExceptionCatching
 import os

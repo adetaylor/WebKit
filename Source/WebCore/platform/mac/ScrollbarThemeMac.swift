@@ -25,7 +25,7 @@
 
 internal import AppKit
 internal import Carbon
-internal import WebCore_Private.Core.IntRect
+public import WebCore_Private.Core.IntRect
 internal import WebCore_Private.Core.ScrollTypes
 internal import WebCore_Private.Core.Scrollbar
 internal import WebCore_Private.Core.ScrollbarTheme

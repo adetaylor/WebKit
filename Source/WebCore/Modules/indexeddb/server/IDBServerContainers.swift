@@ -33,7 +33,7 @@ internal import JavaScriptCore_Private.Cxx.WasmInstanceAnchor
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-internal import WebCore_Private.Core.ClientOrigin
+public import WebCore_Private.Core.ClientOrigin
 internal import WebCore_Private.Core.IDBConnectionToClientDelegate
 internal import WebCore_Private.Core.IDBDatabaseConnectionIdentifier
 internal import WebCore_Private.Core.IDBDatabaseIdentifier

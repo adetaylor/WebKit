@@ -27,7 +27,7 @@
 #if !hasFeature(Embedded)
 import Dispatch
 #endif
-import WebCore_Private.Core.AudioTrackPrivate
+public import WebCore_Private.Core.AudioTrackPrivate
 import WebCore_Private.Core.FloatSize
 import WebCore_Private.Core.InbandTextTrackPrivate
 import WebCore_Private.Core.MediaPlayer

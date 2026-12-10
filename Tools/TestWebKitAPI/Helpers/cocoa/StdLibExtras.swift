@@ -23,7 +23,7 @@
 
 // This is more-or-less duplicate of WebKit/StdLibExtras.swift. Remove this file once that is in WTF.
 
-import wtf
+public import wtf
 
 extension WTF.String: LosslessStringConvertible {
     // Protocol requirement; no documentation needed.

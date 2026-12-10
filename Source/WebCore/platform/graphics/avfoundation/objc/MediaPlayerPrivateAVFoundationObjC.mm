@@ -1192,6 +1192,14 @@ void MediaPlayerPrivateAVFoundationObjC::reportTextTracksFromSwift()
     processNewAndRemovedTextTracks();
 }
 
+void MediaPlayerPrivateAVFoundationObjC::addCurrentImageChangedObserversFromSwift(QueuedVideoOutput& videoOutput)
+{
+    if (RefPtr observer = m_currentImageChangedObserver)
+        videoOutput.addCurrentImageChangedObserver(*observer);
+    if (RefPtr observer = m_waitForVideoOutputMediaDataWillChangeObserver)
+        videoOutput.addCurrentImageChangedObserver(*observer);
+}
+
 // FIXME: Move this forwarder to Swift when an @cxx @implementation member can take Objective-C typed parameters (no radar: not yet filed).
 void MediaPlayerPrivateAVFoundationObjC::processCue(NSArray *attributedStrings, NSArray *nativeSamples, const MediaTime& time)
 {

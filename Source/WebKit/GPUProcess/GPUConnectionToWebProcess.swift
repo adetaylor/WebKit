@@ -800,9 +800,7 @@ extension GPUConnectionState {
 extension WebKit.GPUConnectionToWebProcess {
     @MainActor
     private var process: WebKit.GPUProcess {
-        // Safety: the connection holds its GPU process in a const Ref for its lifetime, and Swift retains the reference it
-        // returns.
-        unsafe gpuProcess()
+        gpuProcess()
     }
 
     #if ENABLE_VIDEO && WTF_PLATFORM_COCOA
@@ -901,8 +899,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func mediaCacheDirectory() -> WTF.String {
-        // Safety: m_gpuProcess is a Ref that this connection holds, so the process outlives the call.
-        unsafe gpuProcess().mediaCacheDirectory(sessionID())
+        gpuProcess().mediaCacheDirectory(sessionID())
     }
 
     #if ENABLE_LEGACY_ENCRYPTED_MEDIA || ENABLE_ENCRYPTED_MEDIA
@@ -910,8 +907,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func mediaKeysStorageDirectory() -> WTF.String {
-        // Safety: see above.
-        unsafe gpuProcess().mediaKeysStorageDirectory(sessionID())
+        gpuProcess().mediaKeysStorageDirectory(sessionID())
     }
     #endif
 

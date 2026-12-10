@@ -371,7 +371,7 @@ public:
 #endif
 
 #if ENABLE(WEB_AUTHN)
-    AuthenticatorManager& authenticatorManager() LIFETIME_BOUND { return m_authenticatorManager.get(); }
+    AuthenticatorManager& authenticatorManager() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_authenticatorManager.get(); }
     void setMockWebAuthenticationConfiguration(WebCore::MockWebAuthenticationConfiguration&&);
 #if PLATFORM(COCOA)
     VirtualAuthenticatorManager& virtualAuthenticatorManager() LIFETIME_BOUND;

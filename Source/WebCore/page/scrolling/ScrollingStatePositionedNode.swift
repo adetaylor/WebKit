@@ -23,7 +23,7 @@
 
 #if ENABLE_ASYNC_SCROLLING
 
-internal import WebCore_Private.Core.Logging
+public import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.ScrollingConstraints
 internal import WebCore_Private.Core.ScrollingCoordinatorTypes
 internal import WebCore_Private.Core.ScrollingStateNode

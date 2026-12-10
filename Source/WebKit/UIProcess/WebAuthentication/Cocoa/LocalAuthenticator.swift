@@ -452,8 +452,7 @@ extension WebKit.LocalAuthenticator {
         let userID = bufferSourceBytes(creationOptions.user.id)
         for index in 0..<existingCredentialCount() {
             let credential = existingCredential(index).get()
-            // Safety: the pointer is into credential, which is live in this iteration, and is used only within it.
-            guard let userHandle = unsafe credential.userHandle() else {
+            guard let userHandle = credential.userHandle() else {
                 preconditionFailure("A Keychain credential without a user handle")
             }
             if !sameBytes(userHandle.toVector(), userID) {
@@ -832,9 +831,7 @@ private func produceHashSet(_ credentialDescriptors: fido.CredentialDescriptorVe
 
 // The bytes of the credential's raw ID.
 private func rawIDBytes(of credential: WebCore.AuthenticatorAssertionResponse) -> cbor.Bytes {
-    // Safety: the bytes are copied out while the caller holds the credential, which holds its raw ID in a Ref for its
-    // lifetime.
-    unsafe credential.rawId().toVector()
+    credential.rawId().toVector()
 }
 
 private func base64RawID(of credential: WebCore.AuthenticatorAssertionResponse) -> Swift.String {

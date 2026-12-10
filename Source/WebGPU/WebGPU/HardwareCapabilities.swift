@@ -24,7 +24,7 @@
 import Foundation
 import Metal
 import Synchronization
-import WebGPU_Private.WebGPUCpp
+@_spiOnly public import WebGPU_Private.WebGPUCpp
 
 // FIXME: these two limits should be 30 and 30, but they fail the tests
 // due to https://github.com/gpuweb/cts/issues/3376

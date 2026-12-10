@@ -43,7 +43,7 @@ public:
     // Out of line so the vtable is emitted in C++: a key function implemented in Swift leaves the destructor undefined (rdar://192229165).
     virtual ~AuthenticatorAttestationResponse();
 
-    ArrayBuffer& attestationObject() const LIFETIME_BOUND { return m_attestationObject; }
+    ArrayBuffer& attestationObject() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_attestationObject; }
     const Vector<AuthenticatorTransport>& getTransports() const LIFETIME_BOUND { return m_transports; }
     WEBCORE_EXPORT RefPtr<ArrayBuffer> getAuthenticatorData() const;
     WEBCORE_EXPORT RefPtr<ArrayBuffer> getPublicKey() const;

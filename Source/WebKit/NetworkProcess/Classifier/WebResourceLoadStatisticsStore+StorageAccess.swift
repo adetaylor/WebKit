@@ -334,7 +334,7 @@ extension WebKit.WebResourceLoadStatisticsStore {
     /// Runs and forgets the reply waiting under `identifier` in `StatisticsBoolReplies`.
     @cxx
     @implementation
-    public static func completeStatisticsBoolReplyForSwift(_ identifier: UInt64, _ value: Bool) {
+    static func completeStatisticsBoolReplyForSwift(_ identifier: UInt64, _ value: Bool) {
         StatisticsBoolReplies.shared.take(identifier)?(value)
     }
 }

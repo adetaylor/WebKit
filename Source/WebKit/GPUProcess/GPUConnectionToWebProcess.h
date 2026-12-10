@@ -173,7 +173,7 @@ public:
     void close() { didClose(connection()); }
 #endif
     IPC::MessageReceiverMap& messageReceiverMap() LIFETIME_BOUND { return m_messageReceiverMap; }
-    GPUProcess& gpuProcess() LIFETIME_BOUND { return m_gpuProcess.get(); }
+    GPUProcess& gpuProcess() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_gpuProcess.get(); }
     WebCore::ProcessIdentifier webProcessIdentifier() const { return m_webProcessIdentifier; }
 
     // The Now Playing candidate states of the connection's pages and the election are Swift's

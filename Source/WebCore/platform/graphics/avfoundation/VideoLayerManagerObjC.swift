@@ -23,7 +23,7 @@
 
 internal import AVFoundation
 internal import QuartzCore
-import WebCore_Private.Core.VideoLayerManagerObjC
+public import WebCore_Private.Core.VideoLayerManagerObjC
 import WebCore_Private.Core.WebCoreCALayerExtras
 import WebCore_Private.Core.WebVideoContainerLayer
 

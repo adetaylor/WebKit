@@ -33,9 +33,9 @@ internal import JavaScriptCore_Private.Cxx.WasmCalleeGroup
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-internal import wtf.Core.Stopwatch
+public import wtf.Core.Stopwatch
 internal import wtf
-internal import WebCore_Private.Core.WebAuthnSwiftTypes
+public import WebCore_Private.Core.WebAuthnSwiftTypes
 
 // Copies between Swift arrays and strings and the C++ `Vector<uint8_t>` and `String`.
 

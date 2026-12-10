@@ -26,7 +26,7 @@ internal import Dispatch
 #else
 internal import WebCore_Private.Core.ResourceMonitorDispatch
 #endif
-internal import WebCore_Private.Core.ContentRuleListCollection
+public import WebCore_Private.Core.ContentRuleListCollection
 internal import WebCore_Private.Core.ResourceLoadInfo
 internal import WebCore_Private.Core.ResourceMonitor
 internal import WebCore_Private.Core.ResourceMonitorChecker

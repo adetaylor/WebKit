@@ -32,7 +32,7 @@ internal import JavaScriptCore_Private.Cxx.WasmInstanceAnchor
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-internal import WebCore_Private.Core.AttributionSecondsUntilSendData
+public import WebCore_Private.Core.AttributionSecondsUntilSendData
 internal import WebCore_Private.Core.AttributionTimeToSendData
 internal import WebCore_Private.Core.AttributionTriggerData
 internal import WebCore_Private.Core.EphemeralNonce

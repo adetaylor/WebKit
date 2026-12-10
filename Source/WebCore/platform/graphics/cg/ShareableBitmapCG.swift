@@ -24,7 +24,7 @@
 #if ENABLE_WEBCORE_SWIFT && USE_CG
 
 public import CoreGraphics
-import WebCore_Private.Core.ShareableBitmap
+public import WebCore_Private.Core.ShareableBitmap
 import WebCore_Private.Core.SharedMemory
 
 // A shareable bitmap's pixels, in the shared memory it keeps, and how Core Graphics reads them: the drawing and images
