@@ -152,7 +152,7 @@ private:
 #endif
     String m_outputDeviceId;
     bool m_isSilent { false };
-};
+} SWIFT_SHARED_REFERENCE(refAudioDestination, derefAudioDestination) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 inline AudioDestination::AudioDestination(const CreationOptions& options)
     : m_inputDeviceId { options.inputDeviceId }
@@ -188,5 +188,8 @@ inline void AudioDestination::callRenderCallback(AudioBus& destinationBus, size_
 }
 
 } // namespace WebCore
+
+SWIFT_UNSAFE inline void refAudioDestination(WebCore::AudioDestination* destination) { destination->ref(); }
+SWIFT_UNSAFE inline void derefAudioDestination(WebCore::AudioDestination* destination) { destination->deref(); }
 
 #endif // AudioDestination_h
