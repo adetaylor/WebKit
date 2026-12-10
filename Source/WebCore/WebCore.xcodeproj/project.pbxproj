@@ -8514,6 +8514,8 @@
 		44D849E3E9FDB4E098138F08 /* NoiseTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 10BA4799C3824106097EEF4E /* NoiseTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E68C33284BAFDAA30911CBBB /* OscillatorScheduling.h in Headers */ = {isa = PBXBuildFile; fileRef = 3C81C62C51CBE5F6F733303C /* OscillatorScheduling.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6E37454E15B3B15E0167EC72 /* BufferSourceIO.h in Headers */ = {isa = PBXBuildFile; fileRef = AA4F3FCDE59FE2BDC02ECA72 /* BufferSourceIO.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A7E1C0D25F3B4A6E9C1D2E03 /* MediaElementSourceIO.h in Headers */ = {isa = PBXBuildFile; fileRef = A7E1C0D25F3B4A6E9C1D2E04 /* MediaElementSourceIO.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A7E1C0D25F3B4A6E9C1D2E05 /* MediaStreamSourceIO.h in Headers */ = {isa = PBXBuildFile; fileRef = A7E1C0D25F3B4A6E9C1D2E06 /* MediaStreamSourceIO.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		39A4A0D218B874E0882DF7D9 /* AudioSessionMac.h in Headers */ = {isa = PBXBuildFile; fileRef = CD36C15F26067C1F00C8C529 /* AudioSessionMac.h */; settings = {ATTRIBUTES = (Private, ); }; };
 /* End PBXBuildFile section */
 
@@ -25620,6 +25622,8 @@
 		10BA4799C3824106097EEF4E /* NoiseTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NoiseTypes.h; sourceTree = "<group>"; };
 		3C81C62C51CBE5F6F733303C /* OscillatorScheduling.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = OscillatorScheduling.h; sourceTree = "<group>"; };
 		AA4F3FCDE59FE2BDC02ECA72 /* BufferSourceIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BufferSourceIO.h; sourceTree = "<group>"; };
+		A7E1C0D25F3B4A6E9C1D2E04 /* MediaElementSourceIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaElementSourceIO.h; sourceTree = "<group>"; };
+		A7E1C0D25F3B4A6E9C1D2E06 /* MediaStreamSourceIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaStreamSourceIO.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -45707,6 +45711,7 @@
 				FD6F252B13F5EF0E0065165F /* MediaElementAudioSourceNode.idl */,
 				830A1C7C24DB7870002ECCAD /* MediaElementAudioSourceOptions.h */,
 				830A1C7A24DB786F002ECCAD /* MediaElementAudioSourceOptions.idl */,
+				A7E1C0D25F3B4A6E9C1D2E04 /* MediaElementSourceIO.h */,
 				078E094817D1709600420AA1 /* MediaStreamAudioDestinationNode.cpp */,
 				078E094917D1709600420AA1 /* MediaStreamAudioDestinationNode.h */,
 				078E094A17D1709600420AA1 /* MediaStreamAudioDestinationNode.idl */,
@@ -45718,6 +45723,7 @@
 				FD671A76159BB07000197559 /* MediaStreamAudioSourceNode.idl */,
 				834CBFBF24DC785500C2A3D8 /* MediaStreamAudioSourceOptions.h */,
 				834CBFC124DC785600C2A3D8 /* MediaStreamAudioSourceOptions.idl */,
+				A7E1C0D25F3B4A6E9C1D2E06 /* MediaStreamSourceIO.h */,
 				FDA3E955134A49EF008D4B5A /* OfflineAudioCompletionEvent.cpp */,
 				FDA3E956134A49EF008D4B5A /* OfflineAudioCompletionEvent.h */,
 				FDA3E95D134A49FF008D4B5A /* OfflineAudioCompletionEvent.idl */,
@@ -49909,6 +49915,7 @@
 				FD6F252D13F5EF0E0065165F /* MediaElementAudioSourceNode.h in Headers */,
 				830A1C7D24DB788B002ECCAD /* MediaElementAudioSourceOptions.h in Headers */,
 				07FE99DD18807A7D00256648 /* MediaElementSession.h in Headers */,
+				A7E1C0D25F3B4A6E9C1D2E03 /* MediaElementSourceIO.h in Headers */,
 				2D9BF7061DBFBB24007A7D99 /* MediaEncryptedEvent.h in Headers */,
 				2D9BF7081DBFBB24007A7D99 /* MediaEncryptedEventInit.h in Headers */,
 				41B28B151F8501D300FB52AC /* MediaEndpointConfiguration.h in Headers */,
@@ -50021,6 +50028,7 @@
 				070F549817F12F6B00169E04 /* MediaStreamConstraintsValidationClient.h in Headers */,
 				078E093717D16B2C00420AA1 /* MediaStreamPrivate.h in Headers */,
 				078E3CC01FE1C73C00483C1D /* MediaStreamRequest.h in Headers */,
+				A7E1C0D25F3B4A6E9C1D2E05 /* MediaStreamSourceIO.h in Headers */,
 				078E091817D14D1C00420AA1 /* MediaStreamTrack.h in Headers */,
 				410398A72B593B7100C9E03D /* MediaStreamTrackDataHolder.h in Headers */,
 				078E091917D14D1C00420AA1 /* MediaStreamTrackEvent.h in Headers */,

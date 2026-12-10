@@ -39,7 +39,7 @@ struct MediaStreamAudioSourceOptions;
 class MultiChannelResampler;
 class WebAudioSourceProvider;
 
-class SWIFT_PRIVATE_FILEID("WebCore/MediaStreamAudioSourceState.swift") MediaStreamAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
+class MediaStreamAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
     WTF_MAKE_TZONE_ALLOCATED(MediaStreamAudioSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MediaStreamAudioSourceNode);
 public:

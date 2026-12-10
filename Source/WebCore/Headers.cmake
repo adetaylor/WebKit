@@ -637,7 +637,9 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/webaudio/DelayProcessor.h
     Modules/webaudio/IIRProcessor.h
     Modules/webaudio/MediaElementAudioSourceNode.h
+    Modules/webaudio/MediaElementSourceIO.h
     Modules/webaudio/MediaStreamAudioSourceNode.h
+    Modules/webaudio/MediaStreamSourceIO.h
     Modules/webaudio/OfflineAudioContext.h
     Modules/webaudio/OfflineAudioDestinationNode.h
     Modules/webaudio/OscillatorScheduling.h
