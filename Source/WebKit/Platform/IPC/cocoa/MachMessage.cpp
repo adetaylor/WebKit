@@ -134,15 +134,15 @@ MachMessage::SendResult MachMessage::send(mach_port_t destination, Timeout timeo
     return result;
 }
 
-std::expected<ReceivedDecoder, MachMessage::ReceiveResult> MachMessage::receiveDecoder(mach_port_t port, Timeout timeout)
+std::expected<Ref<Decoder>, MachMessage::ReceiveResult> MachMessage::receiveDecoder(mach_port_t port, Timeout timeout)
 {
     auto error = ReceiveResult::InvalidMessage;
-    if (auto decoder = WebKitPlatform::receiveMachMessage(port, timeout, error))
-        return decoder;
+    if (RefPtr decoder = WebKitPlatform::receiveMachMessage(port, timeout, error))
+        return decoder.releaseNonNull();
     return makeUnexpected(error);
 }
 
-void takeReceivedDecoder(std::span<uint32_t> messageWords NOESCAPE, ReceivedMachMessageBody& body, MachMessageReceivedDecoderSlot& slot)
+void takeReceivedDecoder(std::span<uint32_t> messageWords NOESCAPE, MachMessageAttachmentVector& attachments, bool isValid, bool isOutOfLine, size_t offset, size_t bodySize, MachMessageReceivedDecoderSlot& slot)
 {
     auto message = asMutableByteSpan(messageWords);
     auto* header = &reinterpretCastSpanStartTo<mach_msg_header_t>(message);
@@ -153,12 +153,12 @@ void takeReceivedDecoder(std::span<uint32_t> messageWords NOESCAPE, ReceivedMach
         ::mach_msg_destroy(header);
     });
 
-    if (!body.isValid)
+    if (!isValid)
         return;
-    auto remaining = message.subspan(body.offset, body.size);
+    auto remaining = message.subspan(offset, bodySize);
 
-    auto& decoder = slot.decoder;
-    if (body.isOutOfLine) {
+    RefPtr<Decoder> decoder;
+    if (isOutOfLine) {
         // Cast ok: MachMessage.swift found a MACH_MSG_OOL_DESCRIPTOR here -> kernel guarantees remaining has mach_msg_ool_descriptor_t.
         auto& descriptor = consumeAndReinterpretCastTo<mach_msg_ool_descriptor_t>(remaining);
         if (!descriptor.address || !descriptor.size) [[unlikely]]
@@ -166,11 +166,11 @@ void takeReceivedDecoder(std::span<uint32_t> messageWords NOESCAPE, ReceivedMach
 
         auto span = unsafeMakeSpan(static_cast<uint8_t*>(descriptor.address), descriptor.size);
         descriptor.deallocate = false; // Adopt the mapping. Failing create will also invoke the destruction handler.
-        decoder = ReceivedDecoder { Decoder::create(span, [address = descriptor.address, size = descriptor.size](auto) {
+        decoder = Decoder::create(span, [address = descriptor.address, size = descriptor.size](auto) {
             vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(address), size);
-        }, WTF::move(body.attachments)) };
+        }, WTF::move(attachments));
     } else
-        decoder = ReceivedDecoder { Decoder::create(remaining, WTF::move(body.attachments)) };
+        decoder = Decoder::create(remaining, WTF::move(attachments));
 
     if (!decoder)
         return;
@@ -178,6 +178,7 @@ void takeReceivedDecoder(std::span<uint32_t> messageWords NOESCAPE, ReceivedMach
 #if PLATFORM(MAC)
     decoder->setImportanceAssertion(ImportanceAssertion { header });
 #endif
+    slot.decoder = WTF::move(decoder);
 }
 
 } // namespace IPC

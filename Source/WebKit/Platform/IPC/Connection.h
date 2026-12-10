@@ -32,9 +32,8 @@
 #include "ConnectionHandle.h"
 #include "Decoder.h"
 #include "MessageNames.h"
-#include "MessageReceiveQueueMap.h"
+#include "MessageReceiveQueue.h"
 #include "MessageReceiver.h"
-#include "ReceivedDecoder.h"
 #include "ReceiverMatcher.h"
 #include "SwiftInlineState.h"
 #include "SyncRequestID.h"
@@ -55,6 +54,7 @@
 #include <wtf/Forward.h>
 #include <wtf/FunctionDispatcher.h>
 #include <wtf/HashMap.h>
+#include <wtf/Hasher.h>
 #include <wtf/Lock.h>
 #include <wtf/MainThread.h>
 #include <wtf/Markable.h>
@@ -64,6 +64,7 @@
 #include <wtf/ObjectIdentifier.h>
 #include <wtf/OptionSet.h>
 #include <wtf/Ref.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefPtr.h>
 #include <wtf/RunLoop.h>
 #include <wtf/SwiftBridging.h>
@@ -299,12 +300,14 @@ struct ConnectionAsyncReplyHandler {
     bool replyCanDispatchOutOfOrder { false };
 };
 
-// An entry of Connection's map of async reply handlers, outside the class so that the slot ConnectionState.swift
-// takes them all through can name it.
-struct ConnectionAsyncReplyHandlerEntry {
-    CompletionHandler<void(Connection*, Decoder*)> completionHandler;
-    bool replyCanDispatchOutOfOrder { false };
-};
+// FIXME: (rdar://151276000) Mutex.withLock cannot take in a CompletionHandler from outside its closure, so AsyncReplyHandlers.swift keeps each async reply handler in a box.
+using AsyncReplyHandlerBox = CompletionHandlerBox<void(Connection*, Decoder*)>;
+
+// FIXME: Move this hash to Swift when WTF's Hasher is available to Swift.
+static_assert(std::is_base_of_v<WTF::HasherBasedHash<AsyncReplyID>, DefaultHash<AsyncReplyID>>);
+inline unsigned identifierHash(uint64_t identifier) { return computeHash(identifier); }
+static_assert(WTF::HashTableCapacityForSize<1>::smallMaxLoadNumerator == 3 && WTF::HashTableCapacityForSize<1>::smallMaxLoadDenominator == 4 && WTF::HashTableCapacityForSize<1>::largeMaxLoadNumerator == 1 && WTF::HashTableCapacityForSize<1>::largeMaxLoadDenominator == 2 && WTF::HashTableCapacityForSize<1>::maxSmallTableCapacity == 1024 && WTF::HashTableCapacityForSize<1>::minLoad == 6 && WTF::HashTraits<AsyncReplyID>::minimumTableSize == 8, "IdentifierHashTable.swift copies these");
+static_assert(WTF::StatusByte::empty == 0x00 && WTF::StatusByte::deleted == 0x01 && WTF::StatusByte::isFullBit == 0x80, "IdentifierHashTable.swift copies these");
 
 // The work that ConnectionState.swift dispatches to the connection's dispatcher.
 enum class IncomingMessageWork : uint8_t {
@@ -313,13 +316,14 @@ enum class IncomingMessageWork : uint8_t {
     IncomingMessages,
 };
 
-// What Connection::processIncomingMessage() does with a message after ConnectionState.swift received it.
-enum class IncomingMessageOutcome : uint8_t {
-    Handled,
-    InvalidMessage,
-    InvalidAsyncReplyDestination,
-    AsyncReplyWithDispatcher,
-};
+// A call of a connection's client that ConnectionState.swift dispatches to the connection's dispatcher.
+enum class ClientCall : uint8_t { DidReceiveInvalidMessage, DidClose, RequestRemoteProcessTermination };
+
+// FIXME: (rdar://170854276) Swift cannot spell Vector<uint32_t>, so it names a client call's indices with this alias.
+using IndicesOfObjectsFailingDecoding = Vector<uint32_t>;
+
+// FIXME: (rdar://170854276) Swift cannot name std::optional<MessageName> or import a std::nullopt default argument.
+using OptionalMessageName = std::optional<MessageName>;
 
 // How ConnectionState.swift's wait in Connection::waitForSyncReply() ended.
 enum class SyncReplyWaitResult : uint8_t {
@@ -352,16 +356,9 @@ struct OutgoingMessageQueueGrowingLargeReport {
 };
 #endif
 
-enum class AsyncReplyHandlersOperation : uint8_t {
-    Add,
-    Take,
-    Contains,
-    TakeAll,
-};
-
 // The dispatcher of a SyncMessageState in SyncMessageState.swift, which keys the state in the map of SyncMessageStates
 // and keeps the dispatcher alive until the state's entry is removed. Swift can only ask whether it is current, compare
-// and hash it.
+// and hash it, and pass it back to Connection.
 // FIXME: Move this key to Swift when WTF's GuaranteedSerialFunctionDispatcher gives Swift its identity.
 class SyncMessageStateDispatcher {
 public:
@@ -385,14 +382,6 @@ class ConnectionStateKey {
 private:
     friend class Connection;
     ConnectionStateKey() = default;
-};
-
-// The receive queue that Connection registers through ConnectionState.swift, which passes it back to the Locked members.
-// Noncopyable in Swift, so that Swift holds no reference of its own to the owned receive queue.
-struct SWIFT_NONCOPYABLE PendingReceiveQueue {
-    MessageReceiveQueue* receiveQueue;
-    RefPtr<RefCountedMessageReceiveQueue> ownedReceiveQueue SWIFT_UNAVAILABLE_IN_SWIFT;
-    ReceiverMatcher receiverMatcher;
 };
 
 static constexpr size_t largeOutgoingMessageQueueCountThreshold { 128 };
@@ -524,7 +513,7 @@ public:
     };
 
 #if OS(DARWIN)
-    xpc_connection_t xpcConnection() const { return m_xpcConnection.get(); }
+    SWIFT_UNAVAILABLE_IN_SWIFT xpc_connection_t xpcConnection() const { return m_xpcConnection.get(); }
     // FIXME: (rdar://191370661) Under thin LTO, Swift over-releases an Objective-C object returned from an inline C++ function, so this is out of line and returns it retained.
     OS_OBJECT_RETURNS_RETAINED xpc_connection_t retainedXPCConnection() const;
     std::optional<audit_token_t> getAuditToken();
@@ -634,10 +623,10 @@ public:
     // Sync senders should hold on to the SendSyncResult in case they reference the contents of the reply via DataRefererence / ArrayReference.
 
     template<typename T> using SendSyncResult = ConnectionSendSyncResult<T>;
-    template<typename T> SendSyncResult<T> sendSync(T&& message, uint64_t destinationID, Timeout = Timeout::infinity(), OptionSet<SendSyncOption> sendSyncOptions = { }); // Main thread only.
+    template<typename T> SWIFT_UNSAFE SendSyncResult<T> sendSync(T&& message, uint64_t destinationID, Timeout = Timeout::infinity(), OptionSet<SendSyncOption> sendSyncOptions = { }); // Main thread only.
 
-    template<typename> Error waitForAndDispatchImmediately(uint64_t destinationID, Timeout, OptionSet<WaitForOption> waitForOptions = { }); // Main thread only.
-    template<typename> Error waitForAsyncReplyAndDispatchImmediately(AsyncReplyID, Timeout, OptionSet<WaitForOption> waitForOptions = { }); // Main thread only.
+    template<typename> SWIFT_UNSAFE Error waitForAndDispatchImmediately(uint64_t destinationID, Timeout, OptionSet<WaitForOption> waitForOptions = { }); // Main thread only.
+    template<typename> SWIFT_UNSAFE Error waitForAsyncReplyAndDispatchImmediately(AsyncReplyID, Timeout, OptionSet<WaitForOption> waitForOptions = { }); // Main thread only.
 
     SWIFT_UNSAFE Error waitForAnyAsyncReplyAndDispatchImmediately(Timeout);
 
@@ -664,14 +653,14 @@ public:
 
     // Main thread only.
     template<typename T>
-    SendSyncResult<T> sendSync(T&& message, const ObjectIdentifierGenericBase& destinationID, Timeout timeout = Timeout::infinity(), OptionSet<SendSyncOption> sendSyncOptions = { })
+    SWIFT_UNSAFE SendSyncResult<T> sendSync(T&& message, const ObjectIdentifierGenericBase& destinationID, Timeout timeout = Timeout::infinity(), OptionSet<SendSyncOption> sendSyncOptions = { })
     {
         return sendSync<T>(std::forward<T>(message), destinationID.toUInt64(), timeout, sendSyncOptions);
     }
 
     // Main thread only.
     template<typename T>
-    Error waitForAndDispatchImmediately(const ObjectIdentifierGenericBase& destinationID, Timeout timeout, OptionSet<WaitForOption> waitForOptions = { })
+    SWIFT_UNSAFE Error waitForAndDispatchImmediately(const ObjectIdentifierGenericBase& destinationID, Timeout timeout, OptionSet<WaitForOption> waitForOptions = { })
     {
         return waitForAndDispatchImmediately<T>(destinationID.toUInt64(), timeout, waitForOptions);
     }
@@ -682,7 +671,7 @@ public:
     Error sendMessageWithAsyncReply(UniqueRef<Encoder>&&, AsyncReplyHandler, OptionSet<SendOption> sendOptions, std::optional<ThreadQOS> = std::nullopt);
 
     struct AsyncReplyHandlerWithDispatcher {
-        CompletionHandler<void(Connection*, RefPtr<Decoder>&&)> completionHandler;
+        CompletionHandler<void(Connection*, Decoder*)> completionHandler;
         Markable<AsyncReplyID> replyID;
     };
     SWIFT_UNSAFE Error sendMessageWithAsyncReplyWithDispatcher(UniqueRef<Encoder>&&, AsyncReplyHandlerWithDispatcher&&, OptionSet<SendOption> sendOptions, std::optional<ThreadQOS> = std::nullopt);
@@ -706,7 +695,7 @@ public:
 #endif
 
 #if PLATFORM(COCOA) && !USE(EXTENSIONKIT_PROCESS_TERMINATION)
-    bool kill(std::optional<MessageName> invalidMessageName = std::nullopt);
+    bool kill(OptionalMessageName invalidMessageName = std::nullopt);
 #endif
 
     bool isValid() const { return m_isValid; }
@@ -732,7 +721,7 @@ public:
 
     template<typename MessageReceiverType> void dispatchMessageReceiverMessage(MessageReceiverType&, Ref<Decoder>&&);
     // Can be called from any thread.
-    void dispatchDidReceiveInvalidMessage(MessageName, const Vector<uint32_t>& indicesOfObjectsFailingDecoding);
+    void dispatchDidReceiveInvalidMessage(MessageName, IndicesOfObjectsFailingDecoding);
     void dispatchDidCloseAndInvalidate();
 
     size_t pendingMessageCountForTesting();
@@ -743,28 +732,20 @@ public:
     static Connection& caller();
     static void callerDispatchIncomingSyncMessageCallbacks();
     static void callerDispatchIncomingMessageWork(IncomingMessageWork);
-    static bool callerDidRequestProcessTermination();
-    static void callerRequestRemoteProcessTerminationForPendingMessages();
-    SWIFT_UNSAFE static size_t callerNumberOfMessagesToProcessLocked(size_t totalMessages, MessageName firstMessageName);
-    SWIFT_UNSAFE static bool callerEnqueueToReceiveQueueLocked(ReceivedDecoder&);
-    SWIFT_UNSAFE bool enqueueToPendingReceiveQueueLocked(PendingReceiveQueue&, ReceivedDecoder&);
-    SWIFT_UNSAFE void addPendingReceiveQueueLocked(PendingReceiveQueue&);
-    SWIFT_UNSAFE void removePendingReceiveQueueLocked(const ReceiverMatcher&);
+    void dispatchClientHop(ClientCall, MessageName, IndicesOfObjectsFailingDecoding);
+    // FIXME: Move this to ConnectionState.swift when Decoder returns the indices of the objects failing decoding by value, not through a pointer.
+    void dispatchDidReceiveInvalidMessage(const Decoder& message) { dispatchDidReceiveInvalidMessage(message.messageName(), message.indicesOfObjectsFailingDecoding()); }
+    // FIXME: Move logIncomingMessagesThrottling to ConnectionState.swift when WebKitPlatform imports WebKit's logging.
+    void logIncomingMessagesThrottling(size_t totalMessages, size_t messagesToProcess, MessageName firstMessageName);
+    SWIFT_UNSAFE static bool callerEnqueueToReceiveQueueLocked(Decoder&, RefCountedMessageReceiveQueue* queueIfValid, RefCountedMessageReceiveQueue*);
     // For SwiftInlineStateHolder (SwiftInlineState.swift): Swift reads m_swiftState through its swiftState, never directly.
     SWIFT_INLINE_STATE_ACCESSOR(m_swiftState)
-    SWIFT_UNSAFE static bool callerAsyncReplyHandlersWithDispatcherLocked(AsyncReplyHandlersOperation, uint64_t destinationID);
-    // Whether the async reply handler of `destinationID`, if any, can dispatch out of order; takes the async reply
-    // handlers lock.
-    bool asyncReplyCanDispatchOutOfOrder(uint64_t destinationID);
-    static bool callerAsyncReplyCanDispatchOutOfOrder(uint64_t destinationID);
-    SWIFT_UNSAFE void dispatchMessageFromSyncState(ReceivedDecoder&);
-    void dispatchClientRunLoopTask();
-    static bool isCallerDispatcherCurrent();
+    SWIFT_UNSAFE void dispatchMessageFromSyncState(Decoder&);
+    // Called by AsyncReplyHandlers.swift during takeAsyncReplyHandler() with the handler it takes.
+    SWIFT_UNSAFE static void adoptTakenAsyncReplyHandler(AsyncReplyHandlerBox&);
 #if PLATFORM(COCOA)
     // FIXME: (rdar://191370661) Under thin LTO, Swift over-releases an Objective-C object returned from an inline C++ function, so this is out of line and returns it retained.
     OS_OBJECT_RETURNS_RETAINED dispatch_queue_t retainedConnectionDispatchQueue() const;
-    SWIFT_UNSAFE void receiveSourceEventHandler(ReceivedDecoder&&, MachMessageReceiveResult); // Called on the connection queue.
-    void sendOutgoingMessages();
 #endif
 
     template<typename T, typename C> static AsyncReplyHandler makeAsyncReplyHandler(C&& completionHandler, ThreadLikeAssertion callThread = CompletionHandlerCallThread::AnyThread);
@@ -772,7 +753,10 @@ public:
     template<typename T, typename C> static AsyncReplyHandlerWithDispatcher makeAsyncReplyHandlerWithDispatcher(C&& completionHandler, GuaranteedSerialFunctionDispatcher&);
     template<typename T, typename PC, typename Promise> static AsyncReplyHandlerWithDispatcher makeAsyncReplyHandlerWithDispatcher(typename Promise::Producer&&);
 
-    SWIFT_UNSAFE CompletionHandler<void(Connection*, Decoder*)> takeAsyncReplyHandler(AsyncReplyID);
+    // Calls the handler of a reply on this thread (ConnectionState.swift), returning whether there was one.
+    SWIFT_UNSAFE bool callAsyncReplyHandler(AsyncReplyID, Connection*, Decoder*);
+    // Takes the handler of a reply for the caller to call, or a null one if there is none.
+    SWIFT_UNAVAILABLE_IN_SWIFT CompletionHandler<void(Connection*, Decoder*)> takeAsyncReplyHandler(AsyncReplyID);
 
     template<typename T, typename C> static void callReply(Connection*, Decoder&, C&&);
     template<typename T, typename C> static void cancelReply(C&&);
@@ -823,13 +807,15 @@ private:
     void platformOpen();
     void platformInvalidate();
 
-    SWIFT_UNSAFE void enqueueToMatchedReceiveQueueLocked(MessageReceiveQueue&, ReceivedDecoder&);
-    SWIFT_UNSAFE void dispatchReceivedMessage(ReceivedDecoder&);
-    SWIFT_UNSAFE static void callerDispatchReceivedMessage(ReceivedDecoder&);
-    SWIFT_UNSAFE size_t numberOfMessagesToProcessLocked(size_t totalMessages, MessageName firstMessageName);
+    // Called by ConnectionState.swift on the dispatcher. Returns whether the message was found invalid.
+    SWIFT_UNSAFE bool dispatchToReceiver(Decoder&);
+    SWIFT_UNSAFE void clientDidReceiveInvalidMessage(Decoder&);
 
-    SWIFT_UNSAFE CompletionHandler<void(Connection*, RefPtr<Decoder>&&)> takeAsyncReplyHandlerWithDispatcher(AsyncReplyID);
     bool hasAsyncReplyHandlerWithDispatcher(AsyncReplyID);
+    SWIFT_UNAVAILABLE_IN_SWIFT CompletionHandler<void(Connection*, Decoder*)> takeAsyncReplyHandlerWithDispatcher(AsyncReplyID);
+    // Implemented in ConnectionState.swift: each passes the reply's handler, if any, to adoptTakenAsyncReplyHandler().
+    void takeAsyncReplyHandlerForAdoption(AsyncReplyID);
+    void takeAsyncReplyHandlerWithDispatcherForAdoption(AsyncReplyID);
 
     // Utility methods to avoid code duplication.
     template<typename T, typename C> static CompletionHandler<void(Connection*, Decoder*)> makeAsyncReplyCompletionHandler(C&& completionHandler, ThreadLikeAssertion);
@@ -844,13 +830,10 @@ private:
     void popPendingSyncRequestID(SyncRequestID);
     SWIFT_UNSAFE DecoderOrError waitForSyncReply(SyncRequestID, MessageName, Timeout, OptionSet<SendSyncOption>);
 
-    void addPendingReceiveQueue(MessageReceiveQueue*, RefPtr<RefCountedMessageReceiveQueue>&&, const ReceiverMatcher&);
-    SWIFT_UNSAFE static Ref<Decoder> takeNonNull(ReceivedDecoder&);
-
-    bool isIncomingMessagesThrottlingEnabled() const { return m_incomingMessagesThrottlingLevel.has_value(); }
+    void addReceiveQueue(Ref<RefCountedMessageReceiveQueue>&&, const ReceiverMatcher&);
 
     // Called on the connection work queue.
-    SWIFT_UNSAFE void processIncomingMessage(ReceivedDecoder);
+    SWIFT_UNSAFE void processIncomingMessage(Decoder&);
     void dispatchIncomingSyncMessageCallbacks();
 
 #if PLATFORM(COCOA)
@@ -859,6 +842,7 @@ private:
     static std::optional<OutgoingMessage> platformCreateOutgoingMessage(UniqueRef<Encoder>&&);
     bool canSendOnCallingThread(std::optional<ThreadQOS>) const;
     void clearOutgoingMessages();
+    void sendOutgoingMessages();
     void outgoingMessageQueueIsGrowingLarge(size_t outgoingMessagesCount, MessageName mostCommonName, unsigned mostCommonCount, const OutgoingMessageQueueIsGrowingLargeCallbackBox&);
 #else
 #if ENABLE(UNFAIR_LOCK)
@@ -910,20 +894,22 @@ private:
 
     Error sendMessageImpl(UniqueRef<Encoder>&&, OptionSet<SendOption> sendOptions, std::optional<ThreadQOS> = std::nullopt);
 
-    template<typename F>
-    void dispatchToClient(F&& clientRunLoopTask);
-
-    bool isThrottlingIncomingMessages() const { return *m_incomingMessagesThrottlingLevel > 0; }
-
     void assertIsOnDispatcher();
 
-    void addAsyncReplyHandler(AsyncReplyHandler&&);
-    void addAsyncReplyHandlerWithDispatcher(AsyncReplyHandlerWithDispatcher&&);
+    void addAsyncReplyHandler(AsyncReplyHandler&& handler) { addAsyncReplyHandler(*handler.replyID, handler.completionHandler ? &AsyncReplyHandlerBox::create(WTF::move(handler.completionHandler)).leakRef() : nullptr, handler.replyCanDispatchOutOfOrder); }
+    // Each adopts the reference to the box that its caller leaks (ConnectionState.swift takes the box as consuming).
+    SWIFT_UNSAFE void addAsyncReplyHandler(AsyncReplyID, AsyncReplyHandlerBox*, bool replyCanDispatchOutOfOrder);
+    void addAsyncReplyHandlerWithDispatcher(AsyncReplyHandlerWithDispatcher&& handler) { addAsyncReplyHandlerWithDispatcher(*handler.replyID, handler.completionHandler ? &AsyncReplyHandlerBox::create(WTF::move(handler.completionHandler)).leakRef() : nullptr); }
+    SWIFT_UNSAFE void addAsyncReplyHandlerWithDispatcher(AsyncReplyID, AsyncReplyHandlerBox*);
     SWIFT_UNSAFE void cancelAsyncReplyHandlers();
+
+    // The connection's key in AsyncReplyHandlers, set once in the constructor (ConnectionState.swift).
+    uint64_t asyncReplyHandlersOwnerKey() const { return m_asyncReplyHandlersOwnerKey; }
 
     // The incoming messages, the waits for a message and for a sync reply, and the dispatcher's SyncMessageState
     // (ConnectionState.swift).
     mutable SwiftInlineState m_swiftState SWIFT_UNAVAILABLE_IN_SWIFT;
+    uint64_t m_asyncReplyHandlersOwnerKey SWIFT_UNAVAILABLE_IN_SWIFT { 0 };
     CheckedPtr<Client> m_client;
     ThreadSafeWeakPtr<SerialFunctionDispatcher> m_dispatcher;
     bool m_dispatcherIsMainRunLoop { false };
@@ -940,8 +926,8 @@ private:
     MonotonicTime m_lastOutgoingMessageQueueIsGrowingLargeCallbackCallTime WTF_GUARDED_BY_LOCK(m_sendLock);
 #endif
 
-    const Ref<WorkQueue> m_connectionQueue;
-    const ThreadQOS m_connectionQueueQOS;
+    SWIFT_UNSAFE const Ref<WorkQueue> m_connectionQueue;
+    SWIFT_UNSAFE const ThreadQOS m_connectionQueueQOS;
     bool m_isConnected { false };
 
     unsigned m_inSendSyncCount { 0 };
@@ -950,10 +936,6 @@ private:
     unsigned m_inDispatchMessageMarkedToUseFullySynchronousModeForTesting { 0 };
     bool m_fullySynchronousModeIsAllowedForTesting { false };
     bool m_ignoreTimeoutsForTesting { false };
-    std::optional<uint8_t> m_incomingMessagesThrottlingLevel;
-
-    // Only used with ConnectionState.swift's incoming messages lock held.
-    MessageReceiveQueueMap m_receiveQueues;
 
 #if !PLATFORM(COCOA)
     // m_sendLock guards the outgoing messages and the state that the platform sends them with. It is
@@ -973,20 +955,8 @@ private:
 
     Lock m_incomingSyncMessageCallbackLock;
     HashMap<uint64_t, WTF::Function<void()>> m_incomingSyncMessageCallbacks WTF_GUARDED_BY_LOCK(m_incomingSyncMessageCallbackLock);
-    const RefPtr<WorkQueue> m_incomingSyncMessageCallbackQueue WTF_GUARDED_BY_LOCK(m_incomingSyncMessageCallbackLock);
+    SWIFT_UNSAFE const RefPtr<WorkQueue> m_incomingSyncMessageCallbackQueue WTF_GUARDED_BY_LOCK(m_incomingSyncMessageCallbackLock);
     uint64_t m_nextIncomingSyncMessageCallbackID WTF_GUARDED_BY_LOCK(m_incomingSyncMessageCallbackLock) { 0 };
-
-#if ENABLE(UNFAIR_LOCK)
-    UnfairLock m_asyncReplyHandlersLock;
-#else
-    Lock m_asyncReplyHandlersLock;
-#endif
-    using AsyncReplyHandlerEntry = ConnectionAsyncReplyHandlerEntry;
-    using AsyncReplyHandlerMap = HashMap<AsyncReplyID, AsyncReplyHandlerEntry>;
-    AsyncReplyHandlerMap m_asyncReplyHandlers WTF_GUARDED_BY_LOCK(m_asyncReplyHandlersLock);
-    using AsyncReplyHandlerWithDispatcherMap = HashMap<AsyncReplyID, CompletionHandler<void(Connection*, RefPtr<Decoder>&&)>>;
-    // Guarded by ConnectionState.swift's incoming messages lock, and reached through callerAsyncReplyHandlersWithDispatcherLocked() only.
-    AsyncReplyHandlerWithDispatcherMap m_asyncReplyHandlerWithDispatchers;
 
 #if ENABLE(IPC_TESTING_API)
     Vector<WeakPtr<MessageObserver>> m_messageObservers;
@@ -1032,14 +1002,20 @@ private:
     // Defined in Connection.cpp: ConnectionState.swift holds the send port, the send source and the receive source.
     // FIXME: (rdar://192229219) Call ConnectionState.swift from ConnectionCocoa.mm once Connection holds it as its Swift class.
     void initializeSendSource();
-    void setSendPort(mach_port_t);
-    void setReceivePort(mach_port_t);
+    SWIFT_UNAVAILABLE_IN_SWIFT void setSendPort(mach_port_t);
+    SWIFT_UNAVAILABLE_IN_SWIFT void setReceivePort(mach_port_t);
     void openReceiveSource();
+
+    // FIXME: Move didReceiveInvalidInitializeConnection and logIncomingMessageHandling to ConnectionState.swift when WebKitPlatform imports WebKit's logging and IPCUtilities.h.
+    void didReceiveInvalidInitializeConnection();
+    // Decodes the send right and sets the send port; returns false if decoding failed. It is C++ so that setSendPort
+    // can be SWIFT_UNAVAILABLE_IN_SWIFT: a safe caller could make the connection adopt a port it does not own.
+    SWIFT_UNSAFE bool takeMachSendRight(Decoder&);
+    void logIncomingMessageHandling(MessageName);
 
     mach_port_t m_receivePort { MACH_PORT_NULL };
 
     OSObjectPtr<xpc_connection_t> m_xpcConnection;
-    std::atomic<bool> m_didRequestProcessTermination { false };
     std::optional<audit_token_t> m_auditToken;
 #elif OS(WINDOWS)
     // Called on the connection queue.
@@ -1216,16 +1192,12 @@ template<typename T> Error Connection::waitForAsyncReplyAndDispatchImmediately(A
     ASSERT(decoder.isAsyncReplyMessage() || isCancel);
     ASSERT(decoder.destinationID() == replyID.toUInt64());
     ASSERT(!hasAsyncReplyHandlerWithDispatcher(replyID), "Not supported with AsyncReplyHandlerWithDispatcher");
-    auto handler = takeAsyncReplyHandler(AtomicObjectIdentifier<AsyncReplyIDType>(decoder.destinationID()));
-    if (!handler) {
+    if (!callAsyncReplyHandler(AtomicObjectIdentifier<AsyncReplyIDType>(decoder.destinationID()), this, isCancel ? nullptr : &decoder)) {
         ASSERT_NOT_REACHED();
         return Error::FailedToFindReplyHandler;
     }
-    if (isCancel) {
-        handler(this, nullptr);
+    if (isCancel)
         return Error::AsyncReplyCancelled;
-    }
-    handler(this, &decoder);
     return Error::NoError;
 }
 
@@ -1273,8 +1245,8 @@ Connection::AsyncReplyHandlerWithDispatcher Connection::makeAsyncReplyHandlerWit
     // where it's been created.
     return {
         {
-            [completionHandler = makeAsyncReplyCompletionHandler<T, C>(std::forward<C>(completionHandler), CompletionHandlerCallThread::AnyThread), dispatcher = protect(dispatcher)](Connection* connection, RefPtr<Decoder>&& decoder) mutable {
-                dispatcher->dispatch([connection = protect(connection), completionHandler = WTF::move(completionHandler), decoder = WTF::move(decoder)]() mutable {
+            [completionHandler = makeAsyncReplyCompletionHandler<T, C>(std::forward<C>(completionHandler), CompletionHandlerCallThread::AnyThread), dispatcher = protect(dispatcher)](Connection* connection, Decoder* decoder) mutable {
+                dispatcher->dispatch([connection = protect(connection), completionHandler = WTF::move(completionHandler), decoder = RefPtr { decoder }] mutable {
                     completionHandler(connection.get(), decoder.get());
                 });
             }, CompletionHandlerCallThread::AnyThread
@@ -1288,8 +1260,8 @@ Connection::AsyncReplyHandlerWithDispatcher Connection::makeAsyncReplyHandlerWit
 {
     return {
         {
-            [producer = WTF::move(producer)](Connection* connection, RefPtr<Decoder>&& decoder) mutable {
-                producer.settleWithFunction([isConnectionValid = !!connection, decoder = WTF::move(decoder)] mutable -> typename Promise::Result {
+            [producer = WTF::move(producer)](Connection* connection, Decoder* decoder) mutable {
+                producer.settleWithFunction([isConnectionValid = !!connection, decoder = RefPtr { decoder }] mutable -> typename Promise::Result {
                     if (!decoder)
                         return PC::convertError(isConnectionValid ? Error::AsyncReplyCancelled : Error::InvalidConnection);
                     if (!decoder->isValid())
@@ -1434,12 +1406,12 @@ inline void markCurrentlyDispatchedMessageAsInvalid(const RefPtr<Connection>& co
 } // namespace IPC
 
 #if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
-inline void refConnection(IPC::Connection* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void refConnection(IPC::Connection* WTF_NONNULL obj)
 {
     obj->ref();
 }
 
-inline void derefConnection(IPC::Connection* WTF_NONNULL obj)
+SWIFT_UNSAFE inline void derefConnection(IPC::Connection* WTF_NONNULL obj)
 {
     obj->deref();
 }

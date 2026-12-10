@@ -119,12 +119,6 @@ WebCore::NowPlayingManager& GPUProcess::nowPlayingManager()
     return *m_nowPlayingManager;
 }
 
-void GPUProcess::updateSandboxAccess(const Vector<SandboxExtension::Handle>& extensions)
-{
-    RELEASE_LOG(WebRTC, "GPUProcess::updateSandboxAccess: Adding %zu extensions", extensions.size());
-    SandboxExtension::consumePermanently(extensions);
-}
-
 // The C++ part of start-up: what moves the parameters, or reaches AuxiliaryProcess and Launch Services.
 void GPUProcess::initializeGPUProcess(GPUProcessCreationParameters&& parameters, CompletionHandler<void()>&& completionHandler)
 {
@@ -278,6 +272,8 @@ void GPUProcess::revokeCapturePreviewSandboxExtensions()
         extension->revoke();
 }
 
+#if PLATFORM(IOS_FAMILY)
+// FIXME: Move to Swift (GPUProcess.swift has the other platforms') when WebKit imports AVAudioSessionCaptureDeviceManager.
 void GPUProcess::beginCapturePreviewAudioSession(uint64_t generation)
 {
 #if (PLATFORM(IOS_FAMILY) || ENABLE(ROUTING_ARBITRATION)) && USE(AUDIO_SESSION)
@@ -306,6 +302,7 @@ void GPUProcess::endCapturePreviewAudioSession()
     process->swiftEndCapturePreviewAudioSession();
 #endif
 }
+#endif // PLATFORM(IOS_FAMILY)
 #endif // ENABLE(MEDIA_STREAM)
 
 #if HAVE(SCREEN_CAPTURE_KIT)

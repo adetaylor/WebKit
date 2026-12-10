@@ -277,8 +277,8 @@ bool AuxiliaryProcessProxy::sendMessageImpl(UniqueRef<IPC::Encoder>&& encoder, O
                 // Wrap the activity in a MainThreadActivityReleaser so the activity destruction can be scheduled
                 // on the main thread whether or not the completion handler is actually called.
                 auto inner = WTF::move(handler.completionHandler);
-                handler.completionHandler = { [activityReleaser = MainThreadActivityReleaser { WTF::move(activity) }, inner = WTF::move(inner)](IPC::Connection* connection, RefPtr<IPC::Decoder>&& decoder) mutable {
-                    inner(connection, WTF::move(decoder));
+                handler.completionHandler = { [activityReleaser = MainThreadActivityReleaser { WTF::move(activity) }, inner = WTF::move(inner)](IPC::Connection* connection, IPC::Decoder* decoder) mutable {
+                    inner(connection, decoder);
                 }, CompletionHandlerCallThread::AnyThread };
             });
     }
@@ -356,16 +356,6 @@ void AuxiliaryProcessProxy::addMessageReceiver(IPC::ReceiverName messageReceiver
     m_messageReceiverMap.addMessageReceiver(messageReceiverName, destinationID, messageReceiver);
 }
 
-void AuxiliaryProcessProxy::removeMessageReceiver(IPC::ReceiverName messageReceiverName, uint64_t destinationID)
-{
-    m_messageReceiverMap.removeMessageReceiver(messageReceiverName, destinationID);
-}
-
-void AuxiliaryProcessProxy::removeMessageReceiver(IPC::ReceiverName messageReceiverName)
-{
-    m_messageReceiverMap.removeMessageReceiver(messageReceiverName);
-}
-
 bool AuxiliaryProcessProxy::dispatchMessage(IPC::Connection& connection, IPC::Decoder& decoder)
 {
     return m_messageReceiverMap.dispatchMessage(connection, decoder);
@@ -435,13 +425,6 @@ void AuxiliaryProcessProxy::didFinishLaunching(ProcessLauncher* launcher, IPC::C
         launcher->releaseLaunchGrant();
 #endif // USE(EXTENSIONKIT)
 #endif // USE(RUNNINGBOARD)
-}
-
-void AuxiliaryProcessProxy::outgoingMessageQueueIsGrowingLarge()
-{
-#if USE(RUNNINGBOARD)
-    wakeUpTemporarilyForIPC();
-#endif
 }
 
 #if USE(RUNNINGBOARD)
@@ -551,32 +534,6 @@ bool AuxiliaryProcessProxy::platformIsBeingDebugged() const
 #else
     return false;
 #endif
-}
-
-void AuxiliaryProcessProxy::beginResponsivenessChecks()
-{
-    m_didBeginResponsivenessChecks = true;
-    if (m_delayedResponsivenessCheck)
-        startResponsivenessTimer(*std::exchange(m_delayedResponsivenessCheck, std::nullopt));
-}
-
-void AuxiliaryProcessProxy::startResponsivenessTimer(UseLazyStop useLazyStop)
-{
-    if (!m_didBeginResponsivenessChecks) {
-        if (!m_delayedResponsivenessCheck)
-            m_delayedResponsivenessCheck = useLazyStop;
-        return;
-    }
-
-    if (useLazyStop == UseLazyStop::Yes)
-        protect(responsivenessTimer())->startWithLazyStop();
-    else
-        protect(responsivenessTimer())->start();
-}
-
-void AuxiliaryProcessProxy::didBecomeUnresponsive()
-{
-    RELEASE_LOG_ERROR(Process, "AuxiliaryProcessProxy::didBecomeUnresponsive: %" PUBLIC_LOG_STRING " process with PID %d became unresponsive", processName().characters(), processID());
 }
 
 void AuxiliaryProcessProxy::checkForResponsiveness(CompletionHandler<void()>&& responsivenessHandler, UseLazyStop useLazyStop)
@@ -709,17 +666,6 @@ AuxiliaryProcessProxy::InitializationActivityAndGrant AuxiliaryProcessProxy::ini
         , launchGrant()
 #endif
     };
-}
-
-String AuxiliaryProcessProxy::environmentIdentifier()
-{
-    if (m_environmentIdentifier.isEmpty()) {
-        StringBuilder builder;
-        builder.append(m_clientName);
-        builder.append(processID());
-        m_environmentIdentifier = builder.toString();
-    }
-    return m_environmentIdentifier;
 }
 
 } // namespace WebKit

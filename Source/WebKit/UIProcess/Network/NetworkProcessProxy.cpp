@@ -170,27 +170,6 @@ Ref<NetworkProcessProxy> NetworkProcessProxy::ensureDefaultNetworkProcess()
     return newNetworkProcess;
 }
 
-void NetworkProcessProxy::terminate(std::optional<IPC::MessageName> invalidMessageName)
-{
-    AuxiliaryProcessProxy::terminate(invalidMessageName);
-    if (hasConnection())
-        protect(connection())->invalidate();
-}
-
-void NetworkProcessProxy::requestTermination()
-{
-    terminate();
-    networkProcessDidTerminate(ProcessTerminationReason::RequestedByClient);
-}
-
-void NetworkProcessProxy::didBecomeUnresponsive()
-{
-    RELEASE_LOG_ERROR(Process, "NetworkProcessProxy::didBecomeUnresponsive: NetworkProcess with PID %d became unresponsive, terminating it", processID());
-
-    terminate();
-    networkProcessDidTerminate(ProcessTerminationReason::Unresponsive);
-}
-
 void NetworkProcessProxy::sendCreationParametersToNewProcess()
 {
     ASSERT(RunLoop::isMain());
@@ -546,18 +525,6 @@ void NetworkProcessProxy::networkProcessDidTerminate(ProcessTerminationReason re
     for (auto& task : m_dataTasks.values())
         task->networkProcessCrashed();
     m_dataTasks.clear();
-}
-
-void NetworkProcessProxy::didClose(IPC::Connection& connection)
-{
-#if OS(DARWIN)
-    RELEASE_LOG_ERROR(Process, "%p - NetworkProcessProxy::didClose (Network Process %d crash)", this, connection.remoteProcessID());
-#else
-    RELEASE_LOG_ERROR(Process, "%p - NetworkProcessProxy::didClose (Network Process crash)", this);
-#endif
-
-    // This will cause us to be deleted.
-    networkProcessDidTerminate(ProcessTerminationReason::Crash);
 }
 
 bool NetworkProcessProxy::dispatchMessage(IPC::Connection& connection, IPC::Decoder& decoder)

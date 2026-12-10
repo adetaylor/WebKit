@@ -548,7 +548,6 @@
 #include "MessageNames.h"
 #include "MessageObserver.h"
 #include "MessageReceiveQueue.h"
-#include "MessageReceiveQueueMap.h"
 #include "MessageReceiver.h"
 #include "MessageReceiverMap.h"
 #include "MessageSender.h"

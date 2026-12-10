@@ -543,16 +543,9 @@ void ProcessLauncher::tryFinishLaunchingProcess(ASCIILiteral name, Function<void
     });
 }
 
-void ProcessLauncher::terminateXPCConnection()
+xpc_connection_t ProcessLauncher::retainedXPCConnection() const
 {
-    if (!m_xpcConnection)
-        return;
-
-    xpc_connection_cancel(m_xpcConnection.get());
-#if !USE(EXTENSIONKIT)
-    terminateWithReason(m_xpcConnection.get(), WebKitReasonCode::Invalidation, "ProcessLauncher::platformInvalidate");
-#endif
-    m_xpcConnection = nullptr;
+    return OSObjectPtr { m_xpcConnection.get() }.leakRef();
 }
 
 } // namespace WebKit

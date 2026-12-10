@@ -204,7 +204,7 @@ class LayerHostingContext;
 class SpeechRecognitionRealtimeMediaSourceManager;
 #endif
 
-class WebProcess final : public AuxiliaryProcess {
+class SWIFT_PRIVATE_FILEID("WebKit/WebProcess.swift") WebProcess final : public AuxiliaryProcess {
     WTF_MAKE_TZONE_ALLOCATED(WebProcess);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(WebProcess);
 public:

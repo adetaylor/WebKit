@@ -198,6 +198,8 @@ CXX_ENUM_TYPES = {
     # The generated message names (MessageNames.h), in no .serialization.in: SwiftCoding.swift says which values C++ declares, as
     # WTF::isValidEnum<IPC::MessageName>() does.
     'IPC::MessageName': 'IPC.MessageName',
+    # The logging channel states that the GPU process's configureLoggingChannel message carries, a global enum.
+    'WTFLogChannelState': 'WTFLogChannelState',
 }
 
 # Trivially copyable C++ types that Swift imports, each conforming to IPCTrivialSpanElement with its stated promise, of which

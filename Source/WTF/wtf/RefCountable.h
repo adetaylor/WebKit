@@ -124,6 +124,14 @@ public:
         return *std::exchange(m_value, std::nullopt);
     }
 
+    // The value back into a box that it was taken from, for the box to destroy it.
+    void restore(T&& value)
+    {
+        Locker locker { m_lock };
+        RELEASE_ASSERT(!m_value);
+        m_value = WTF::move(value);
+    }
+
 private:
     explicit MoveOnlyBox(T&& value)
         : m_value(WTF::move(value))
@@ -154,6 +162,7 @@ public:
     }
 
     T take() const { return m_box->take(); }
+    void restore(T&& value) const { m_box->restore(WTF::move(value)); }
 
 private:
     Ref<MoveOnlyBox<T>> m_box;

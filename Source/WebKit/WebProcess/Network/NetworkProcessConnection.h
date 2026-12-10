@@ -114,7 +114,7 @@ private:
     void setOnLineState(bool isOnLine);
     void cookieAcceptPolicyChanged(WebCore::HTTPCookieAcceptPolicy);
 
-    void messagesAvailableForPort(const WebCore::MessagePortIdentifier&);
+    void messagesAvailableForPort(WebCore::MessagePortIdentifier);
     void dropNonSerializableInProcessCache(WebCore::NonSerializedDataIdentifier);
 
 #if ENABLE(SHAREABLE_RESOURCE)
@@ -128,10 +128,11 @@ private:
     void broadcastConsoleMessage(MessageSource, MessageLevel, const String& message);
     void notifyWorkerReportObservers(WebCore::ScriptExecutionContextIdentifier, Ref<WebCore::Report>&&);
 
-    void storageAccessPermissionChanged(const WebCore::RegistrableDomain& topFrameDomain, const WebCore::RegistrableDomain& subFrameDomain);
+    void storageAccessPermissionChanged(WebCore::RegistrableDomain topFrameDomain, WebCore::RegistrableDomain subFrameDomain);
 
+    // FIXME: Remove SWIFT_UNSAFE from m_connection below when Swift refuses to assign it in an extension in the type's own file.
     // The connection from the web process to the network process.
-    const Ref<IPC::Connection> m_connection;
+    SWIFT_UNSAFE const Ref<IPC::Connection> m_connection;
 #if HAVE(AUDIT_TOKEN)
     std::optional<audit_token_t> m_networkProcessAuditToken;
 #endif
@@ -139,7 +140,7 @@ private:
     RefPtr<WebIDBConnectionToServer> m_webIDBConnection;
 
     RefPtr<WebSWClientConnection> m_swConnection;
-    const RefPtr<WebSharedWorkerObjectConnection> m_sharedWorkerConnection;
+    SWIFT_UNSAFE const RefPtr<WebSharedWorkerObjectConnection> m_sharedWorkerConnection;
     WebCore::HTTPCookieAcceptPolicy m_cookieAcceptPolicy;
 };
 

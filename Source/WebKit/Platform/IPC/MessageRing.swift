@@ -34,8 +34,55 @@ protocol MessageRingElement: ~Copyable {
     func isNull() -> Bool
 }
 
-extension IPC.ReceivedDecoder: MessageRingElement {
+/// A received message's decoder, held by one owner.
+///
+/// It moves between holders by swap, which costs no reference count traffic. A null holder has no decoder.
+struct ReceivedDecoder: ~Copyable, MessageRingElement {
+    private var value: IPC.Decoder?
+
+    init() {
+    }
+
+    init(_ decoder: IPC.Decoder) {
+        value = decoder
+    }
+
     static func null() -> Self { Self() }
+
+    func isNull() -> Bool {
+        value == nil
+    }
+
+    /// The decoder of a holder that is not null.
+    var decoder: IPC.Decoder {
+        guard let value else {
+            preconditionFailure()
+        }
+        return value
+    }
+
+    /// The decoder, or nil for a null holder.
+    var decoderIfAny: IPC.Decoder? {
+        value
+    }
+
+    func header() -> IPC.DecoderHeader {
+        decoder.headerCopy()
+    }
+
+    /// Takes the decoder of a holder that is not null, leaving it null.
+    @discardableResult
+    mutating func take() -> IPC.Decoder {
+        guard let decoder = value.take() else {
+            preconditionFailure()
+        }
+        return decoder
+    }
+
+    /// Moves the decoder, if any, to a C++ owner, leaving the holder null.
+    mutating func takeForCxx() -> IPC.DecoderRefPtr {
+        IPC.DecoderRefPtr(value.take())
+    }
 }
 
 #if canImport(Darwin)
@@ -172,7 +219,7 @@ struct MessageRing<Element: MessageRingElement & ~Copyable>: ~Copyable {
 extension MessageRing: Sendable {
 }
 
-extension MessageRing where Element == IPC.ReceivedDecoder {
+extension MessageRing where Element == ReceivedDecoder {
     func header(at offset: Int) -> IPC.DecoderHeader {
         precondition(offset < count)
         return storage[slot(offset)].header()
@@ -222,7 +269,7 @@ extension MessageRing where Element == IPC.OutgoingMachMessage {
 extension MessageRing where Element == ConnectionAndIncomingMessage {
     /// Queues a non-null decoder for the connection, leaving `decoder` null.
     @inline(always)
-    mutating func append(_ decoder: inout IPC.ReceivedDecoder, for connection: consuming IPC.Connection) {
+    mutating func append(_ decoder: inout ReceivedDecoder, for connection: consuming IPC.Connection) {
         precondition(!decoder.isNull())
         let index = nextFreeSlot()
         swap(&storage[index].message, &decoder)
@@ -233,7 +280,7 @@ extension MessageRing where Element == ConnectionAndIncomingMessage {
     /// Queues the first decoder of `ring` for the connection.
     @inline(always)
     mutating func append(
-        takingFirstOf ring: inout MessageRing<IPC.ReceivedDecoder>,
+        takingFirstOf ring: inout MessageRing<ReceivedDecoder>,
         for connection: consuming IPC.Connection
     ) {
         let index = nextFreeSlot()
@@ -254,7 +301,7 @@ extension MessageRing where Element == ConnectionAndIncomingMessage {
 
     /// Offers each message for the connection in order to `body`; an entry whose message it takes (leaving null) is
     /// destroyed here, and the rest keep their order.
-    mutating func removeTaken(for connectionIdentifier: UInt64, _ body: (inout IPC.ReceivedDecoder) -> Void) {
+    mutating func removeTaken(for connectionIdentifier: UInt64, _ body: (inout ReceivedDecoder) -> Void) {
         removeTaken { entry in
             if entry.isFor(connectionIdentifier) {
                 body(&entry.message)

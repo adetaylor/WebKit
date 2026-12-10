@@ -26,11 +26,6 @@
 #include "config.h"
 #include "StreamConnectionWorkQueue.h"
 
-#if USE(FOUNDATION)
-#include <wtf/AutodrainedPool.h>
-#endif
-#include <wtf/Borrow.h>
-
 namespace IPC {
 
 StreamConnectionWorkQueue::StreamConnectionWorkQueue(ASCIILiteral name)
@@ -42,79 +37,13 @@ StreamConnectionWorkQueue::~StreamConnectionWorkQueue()
 {
     // `StreamConnectionWorkQueue::stopAndWaitForCompletion()` should be called if anything has been dispatched or listened to:
     // the processing thread uses this.
-    Locker locker { m_lock };
-    RELEASE_ASSERT(!m_processingThread);
+    eraseState();
 }
 
-void StreamConnectionWorkQueue::dispatch(WTF::Function<void()>&& function)
+uint64_t StreamConnectionWorkQueue::nextIdentityForSwift()
 {
-    {
-        Locker locker { m_lock };
-        // Work dispatched while the work queue is stopping still runs. Work dispatched after it
-        // has stopped is dropped.
-        if (m_isStopped)
-            return;
-        m_functions.append(WTF::move(function));
-        if (!m_processingThread) {
-            startProcessingThread();
-            return;
-        }
-    }
-    wakeUp();
-}
-
-void StreamConnectionWorkQueue::addStreamConnection(StreamServerConnection& connection)
-{
-    {
-        Locker locker { m_lock };
-        RELEASE_ASSERT(m_connections.findIf([&connection](StreamServerConnection& other) { return &other == &connection; }) == notFound); // NOLINT
-        m_connections.append(connection);
-        if (!m_shouldQuit && !m_processingThread) {
-            startProcessingThread();
-            return;
-        }
-    }
-    wakeUp();
-}
-
-void StreamConnectionWorkQueue::removeStreamConnection(StreamServerConnection& connection)
-{
-    {
-        Locker locker { m_lock };
-        bool didRemove = m_connections.removeFirstMatching([&connection](StreamServerConnection& other) {
-            return &other == &connection;
-        });
-        ASSERT_UNUSED(didRemove, didRemove);
-    }
-    wakeUp();
-}
-
-void StreamConnectionWorkQueue::stopAndWaitForCompletion(NOESCAPE WTF::Function<void()>&& cleanupFunction)
-{
-    RefPtr<Thread> processingThread;
-    {
-        Locker locker { m_lock };
-        processingThread = m_processingThread;
-        if (processingThread) {
-            // The processing thread can't wait for itself, and a second stop at the same time would replace the cleanup
-            // of the first, which returns before the thread ends.
-            RELEASE_ASSERT(Thread::currentSingleton().uid() != processingThread->uid());
-            RELEASE_ASSERT(!m_isStopping);
-            m_isStopping = true;
-        }
-        m_cleanupFunction = WTF::move(cleanupFunction);
-        m_shouldQuit = true;
-        if (!processingThread)
-            m_isStopped = true;
-    }
-    if (!processingThread)
-        return;
-    wakeUp();
-    processingThread->waitForCompletion();
-    {
-        Locker locker { m_lock };
-        m_processingThread = nullptr;
-    }
+    static std::atomic<uint64_t> nextIdentity { 1 };
+    return nextIdentity.fetch_add(1, std::memory_order_relaxed);
 }
 
 void StreamConnectionWorkQueue::wakeUp()
@@ -122,62 +51,12 @@ void StreamConnectionWorkQueue::wakeUp()
     m_wakeUpSemaphore.signal();
 }
 
-void StreamConnectionWorkQueue::startProcessingThread()
+Ref<Thread> StreamConnectionWorkQueue::createProcessingThread()
 {
     SUPPRESS_UNCOUNTED_LAMBDA_CAPTURE auto task = [this]() mutable {
-        for (;;) {
-            processStreams();
-            if (m_shouldQuit) {
-                // Run the work dispatched while stopping, including the work that the work dispatches,
-                // until there is none left. The cleanup function is the last work to run.
-                WTF::Function<void()> cleanup = nullptr;
-                for (;;) {
-                    processStreams();
-                    Locker locker { m_lock };
-                    if (m_functions.isEmpty()) {
-                        m_isStopped = true;
-                        cleanup = WTF::move(m_cleanupFunction);
-                        break;
-                    }
-                }
-                if (cleanup)
-                    cleanup();
-                return;
-            }
-            m_wakeUpSemaphore.wait();
-        }
+        runProcessingThread();
     };
-    m_processingThread = Thread::create(m_name, WTF::move(task), ThreadType::Graphics, Thread::QOS::UserInteractive);
-}
-
-void StreamConnectionWorkQueue::processStreams()
-{
-    constexpr size_t defaultMessageLimit = 1000;
-    bool hasMoreToProcess = false;
-    do {
-#if USE(FOUNDATION)
-        AutodrainedPool perProcessingIterationPool;
-#endif
-        Deque<WTF::Function<void()>> functions;
-        Vector<Ref<StreamServerConnection>> connections;
-        {
-            Locker locker { m_lock };
-            functions.swap(m_functions);
-            connections = m_connections;
-        }
-        for (auto& function : functions)
-            WTF::move(function)();
-
-        hasMoreToProcess = false;
-        for (auto& connection : borrow(connections))
-            hasMoreToProcess |= connection->dispatchStreamMessages(defaultMessageLimit) == StreamServerConnection::HasMoreMessages;
-    } while (hasMoreToProcess);
-}
-
-bool StreamConnectionWorkQueue::isCurrent() const
-{
-    Locker locker { m_lock };
-    return m_processingThread ? m_processingThread->uid() == Thread::currentSingleton().uid() : false;
+    return Thread::create(m_name, WTF::move(task), ThreadType::Graphics, Thread::QOS::UserInteractive);
 }
 
 }

@@ -59,4 +59,31 @@ extension WebKit.NetworkProcessConnection {
         unsafe WebKit.WebProcess.singleton().cookieJar().allCookiesDeleted()
     }
     #endif
+
+    @cxx
+    @implementation
+    func messagesAvailableForPort(_ messagePortIdentifier: WebCore.MessagePortIdentifier) {
+        WebKit.WebProcess.singleton().messagesAvailableForPort(messagePortIdentifier)
+    }
+
+    @cxx
+    @implementation
+    func storageAccessPermissionChanged(_ topFrameDomain: WebCore.RegistrableDomain, _ subFrameDomain: WebCore.RegistrableDomain) {
+        WebCore.PermissionController.singleton().storageAccessPermissionChanged(topFrameDomain, subFrameDomain)
+    }
+
+    @cxx
+    @implementation
+    func didClose(_ connection: IPC.Connection) {
+        // The NetworkProcess probably crashed.
+        WebKit.WebProcess.singleton().networkProcessConnectionClosed(self)
+        if let idbConnection = m_webIDBConnection.get() {
+            m_webIDBConnection = .init()
+            idbConnection.connectionToServerLost()
+        }
+        if let swConnection = m_swConnection.get() {
+            m_swConnection = .init()
+            swConnection.connectionToServerLost()
+        }
+    }
 }

@@ -37,7 +37,9 @@
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
 #include <wtf/ProcessID.h>
+#include <wtf/RawPointer.h>
 #include <wtf/Seconds.h>
+#include <wtf/StringPrintStream.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/SystemTracing.h>
 #include <wtf/TZoneMalloc.h>
@@ -109,7 +111,7 @@ public:
     virtual Type type() const = 0;
 
     void connect();
-    virtual void terminate(std::optional<IPC::MessageName> invalidMessageName = std::nullopt);
+    virtual void terminate(IPC::OptionalMessageName invalidMessageName = std::nullopt);
 
     ProcessThrottler& throttler() LIFETIME_BOUND { return m_throttler; }
     const ProcessThrottler& throttler() const LIFETIME_BOUND { return m_throttler; }
@@ -194,6 +196,7 @@ public:
     bool isSuspended() const { return m_isSuspended; }
 
     ProcessID processID() const { return m_processLauncher ? m_processLauncher->processID() : 0; }
+    String logIdentifier() const { return WTF::toString(RawPointer(this)); } // RELEASE_LOG's "%p" of this.
 
     bool canSendMessage() const { return state() != State::Terminated;}
     bool sendMessage(UniqueRef<IPC::Encoder>&&, OptionSet<IPC::SendOption>, std::optional<IPC::Connection::AsyncReplyHandler> = std::nullopt, ShouldStartProcessThrottlerActivity = ShouldStartProcessThrottlerActivity::Yes);
@@ -252,7 +255,9 @@ public:
         size_t physicalFootprint;
     };
 
-    std::optional<TaskInfo> taskInfo() const;
+    // FIXME: (rdar://170854276) Swift cannot spell std::optional<TaskInfo>, so taskInfo's Swift implementation names its result with this alias.
+    using OptionalTaskInfo = std::optional<TaskInfo>;
+    OptionalTaskInfo taskInfo() const;
 #endif
 
 #if ENABLE(CFPREFS_DIRECT_MODE)
@@ -356,7 +361,8 @@ private:
     static IPC::Error sendOverConnection(IPC::Connection&, UniqueRef<IPC::Encoder>&&, ReplyHandler&, OptionSet<IPC::SendOption>);
     void drainPendingMessages(IPC::Connection&);
 
-    const Ref<ResponsivenessTimer> m_responsivenessTimer;
+    // FIXME: Remove SWIFT_UNSAFE from m_responsivenessTimer below when Swift refuses to assign it in an extension in the type's own file.
+    SWIFT_UNSAFE const Ref<ResponsivenessTimer> m_responsivenessTimer;
     Vector<PendingMessage> m_pendingMessages;
     RefPtr<ProcessLauncher> m_processLauncher;
     RefPtr<IPC::Connection> m_connection;
@@ -368,7 +374,7 @@ private:
     bool m_alwaysRunsAtBackgroundPriority { false };
     bool m_didBeginResponsivenessChecks { false };
     bool m_isSuspended { false };
-    const WebCore::ProcessIdentifier m_processIdentifier { WebCore::Process::generateIdentifier() };
+    SWIFT_UNSAFE const WebCore::ProcessIdentifier m_processIdentifier { WebCore::Process::generateIdentifier() };
     std::optional<UseLazyStop> m_delayedResponsivenessCheck;
     MonotonicTime m_processStart;
     ProcessThrottler m_throttler;
@@ -384,7 +390,7 @@ private:
     ExtensionCapabilityGrantMap m_extensionCapabilityGrants;
 #endif
     String m_environmentIdentifier;
-    const ASCIILiteral m_clientName;
+    SWIFT_UNSAFE const ASCIILiteral m_clientName;
     HashMap<Vector<uint8_t>, std::pair<unsigned, std::unique_ptr<IPC::Encoder>>> m_messagesToSendOnResume;
     unsigned m_messagesToSendOnResumeIndex { 0 };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refAuxiliaryProcessProxy, derefAuxiliaryProcessProxy);

@@ -49,7 +49,7 @@ class IPCSwiftStreamTester;
 #endif
 
 // Interface to test various IPC stream related activities.
-class IPCStreamTester final : public IPC::StreamServerConnection::Client {
+class SWIFT_PRIVATE_FILEID("WebKit/IPCStreamTester.swift") IPCStreamTester final : public IPC::StreamServerConnection::Client {
     WTF_MAKE_TZONE_ALLOCATED(IPCStreamTester);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(IPCStreamTester);
 public:
@@ -72,16 +72,10 @@ private:
     void didReceiveInvalidMessage(IPC::StreamServerConnection&, IPC::MessageName, const Vector<uint32_t>&) final;
 
     // Messages.
-    void syncMessage(uint32_t value, CompletionHandler<void(uint32_t)>&&);
     void syncMessageNotStreamEncodableReply(uint32_t value, CompletionHandler<void(uint32_t)>&&);
     void syncMessageNotStreamEncodableBoth(uint32_t value, CompletionHandler<void(uint32_t)>&&);
     void syncMessageReturningSharedMemory1(uint32_t byteCount, CompletionHandler<void(std::optional<WebCore::SharedMemory::Handle>&&)>&&);
-    void syncMessageEmptyReply(uint32_t, CompletionHandler<void()>&&);
-    void syncCrashOnZero(int32_t, CompletionHandler<void(int32_t)>&&);
     void checkAutoreleasePool(CompletionHandler<void(int32_t)>&&);
-    void asyncPing(uint32_t value, CompletionHandler<void(uint32_t)>&&);
-    void emptyMessage();
-    void checkInvalidMessages(CompletionHandler<void(uint32_t)>&&);
     void benchFourValues(uint32_t a, uint32_t b, uint32_t c, uint32_t d) { m_benchSink += a + b + c + d; }
     void benchString(String&& text) { m_benchSink += text.length(); }
     void benchVector(Vector<uint32_t>&& values) { m_benchSink += values.size(); }

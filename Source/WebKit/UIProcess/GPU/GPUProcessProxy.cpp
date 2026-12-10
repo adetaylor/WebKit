@@ -536,11 +536,6 @@ void GPUProcessProxy::getLaunchOptions(ProcessLauncher::LaunchOptions& launchOpt
     AuxiliaryProcessProxy::getLaunchOptions(launchOptions);
 }
 
-void GPUProcessProxy::connectionWillOpen(IPC::Connection&)
-{
-    RELEASE_LOG(Process, "%p - GPUProcessProxy::connectionWillOpen:", this);
-}
-
 void GPUProcessProxy::processWillShutDown(IPC::Connection& connection)
 {
     RELEASE_LOG(Process, "%p - GPUProcessProxy::processWillShutDown:", this);
@@ -620,33 +615,15 @@ void GPUProcessProxy::gpuProcessExited(ProcessTerminationReason reason)
         processPool->gpuProcessExited(processID(), reason);
 }
 
-void GPUProcessProxy::processIsReadyToExit()
-{
-    RELEASE_LOG(Process, "%p - GPUProcessProxy::processIsReadyToExit:", this);
-    terminate();
-    gpuProcessExited(ProcessTerminationReason::IdleExit); // May cause |this| to get deleted.
-}
-
 void GPUProcessProxy::childConnectionDidBecomeUnresponsive()
 {
     RELEASE_LOG_ERROR(Process, "%p - GPUProcessProxy::childConnectionDidBecomeUnresponsive:", this);
     didBecomeUnresponsive();
 }
 
-void GPUProcessProxy::terminateForTesting()
-{
-    processIsReadyToExit();
-}
-
 void GPUProcessProxy::webProcessConnectionCountForTesting(CompletionHandler<void(uint64_t)>&& completionHandler)
 {
     sendWithAsyncReply(Messages::GPUProcess::WebProcessConnectionCountForTesting(), WTF::move(completionHandler));
-}
-
-void GPUProcessProxy::didClose(IPC::Connection&)
-{
-    RELEASE_LOG_ERROR(Process, "%p - GPUProcessProxy::didClose:", this);
-    gpuProcessExited(ProcessTerminationReason::Crash); // May cause |this| to get deleted.
 }
 
 void GPUProcessProxy::didReceiveInvalidMessage(IPC::Connection& connection, IPC::MessageName messageName, const Vector<uint32_t>&)
@@ -916,13 +893,6 @@ void GPUProcessProxy::updateScreenPropertiesIfNeeded(WebProcessPool& processPool
 #else
     UNUSED_PARAM(processPool);
 #endif
-}
-
-void GPUProcessProxy::didBecomeUnresponsive()
-{
-    RELEASE_LOG_ERROR(Process, "%p - GPUProcessProxy::didBecomeUnresponsive: GPUProcess with PID %d became unresponsive, terminating it", this, processID());
-    terminate();
-    gpuProcessExited(ProcessTerminationReason::Unresponsive);
 }
 
 #if !PLATFORM(COCOA)

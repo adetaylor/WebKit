@@ -270,7 +270,16 @@ private func bootstrap(_ event: xpc_object_t, _ peer: xpc_connection_t) {
             nil,
             CFURLCreateWithFileSystemPath(nil, "/System/Library/Frameworks/WebKit.framework" as CFString, .cfurlposixPathStyle, true)
         )
-    guard let initializerFunction = WebKit.xpcServiceInitializerFunction(webKitBundle, service) else {
+    let initializerName: WTF.ASCIILiteral
+    switch service {
+    case .WebContent: initializerName = WebKit.webContentServiceInitializerName
+    case .Network: initializerName = WebKit.networkServiceInitializerName
+    case .GPU: initializerName = WebKit.gpuServiceInitializerName
+    case .Model: initializerName = WebKit.modelServiceInitializerName
+    // XPCServiceKind is a C++ enum, so Swift can hold a value outside the four.
+    default: fatalError("Unknown XPC service kind")
+    }
+    guard let initializerFunction = WebKit.xpcServiceInitializerFunction(webKitBundle, initializerName) else {
         exitFromMainRunLoop()
         return
     }

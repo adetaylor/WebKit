@@ -86,6 +86,7 @@ class GPUConnectionToWebProcess;
 
 using GPUProcessConnectionParametersArgument = WTF::MoveOnlyArgument<GPUProcessConnectionParameters>;
 using GPUProcessSessionParametersArgument = WTF::MoveOnlyArgument<GPUProcessSessionParameters>;
+using GPUProcessSandboxExtensionsArgument = WTF::MoveOnlyArgument<Vector<SandboxExtension::Handle>>;
 
 using RefPtrTransferredImageBuffer = RefPtr<WebCore::ImageBuffer>;
 using RefPtrGPUConnectionToWebProcess = RefPtr<GPUConnectionToWebProcess>;
@@ -239,7 +240,7 @@ private:
     SWIFT_MAIN_ACTOR void sharedPreferencesForWebProcessDidChange(WebCore::ProcessIdentifier, SharedPreferencesForWebProcess, GPUProcessVoidReply* WTF_NONNULL);
     void securityFlagsDidChange(SecurityFlags::Storage&& securityFlags) { SecurityFlags::Storage::update(WTF::move(securityFlags)); }
     SWIFT_MAIN_ACTOR void updateGPUProcessPreferences(GPUProcessPreferences);
-    void updateSandboxAccess(const Vector<SandboxExtension::Handle>&);
+    SWIFT_MAIN_ACTOR void updateSandboxAccess(GPUProcessSandboxExtensionsArgument);
     SWIFT_MAIN_ACTOR void prepareToSuspend(bool isSuspensionImminent, MonotonicTime estimatedSuspendTime, GPUProcessVoidReply* WTF_NONNULL);
     SWIFT_MAIN_ACTOR void processDidResume();
     SWIFT_MAIN_ACTOR void addSession(PAL::SessionID, GPUProcessSessionParametersArgument);
@@ -343,11 +344,12 @@ private:
     std::optional<String> m_savedPreferredMicrophoneID;
 #endif
 #if PLATFORM(COCOA)
-    const Ref<WorkQueue> m_videoMediaStreamTrackRendererQueue { WorkQueue::create("RemoteVideoMediaStreamTrackRenderer"_s, WorkQueue::QOS::UserInitiated) };
+    // FIXME: Remove SWIFT_UNSAFE from m_videoMediaStreamTrackRendererQueue below when Swift refuses to assign it in an extension in the type's own file.
+    SWIFT_UNSAFE const Ref<WorkQueue> m_videoMediaStreamTrackRendererQueue { WorkQueue::create("RemoteVideoMediaStreamTrackRenderer"_s, WorkQueue::QOS::UserInitiated) };
 #endif
 #endif
 #if USE(LIBWEBRTC)
-    const Ref<WorkQueue> m_libWebRTCCodecsQueue { WorkQueue::create("LibWebRTCCodecsQueue"_s, WorkQueue::QOS::UserInitiated) };
+    SWIFT_UNSAFE const Ref<WorkQueue> m_libWebRTCCodecsQueue { WorkQueue::create("LibWebRTCCodecsQueue"_s, WorkQueue::QOS::UserInitiated) };
 #endif
     const std::unique_ptr<WebCore::NowPlayingManager> m_nowPlayingManager;
 #if ENABLE(WEBXR)

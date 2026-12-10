@@ -29,7 +29,8 @@ import Synchronization
 /// The connection queue pushes the messages; the dispatcher's thread takes them, searches them in waitForMessage and
 /// clears them after a termination request; and a receive queue registration filters them on the thread that
 /// registers. open and invalidate set and clear syncState on the dispatcher's thread, and the threads that take the
-/// messages read it. The connection's receive queue map, in C++, is reached with this lock held only.
+/// messages read it. Registration adds and removes the receive queues, and the connection queue and the dispatcher's
+/// thread read them.
 final class IncomingMessagesLock: @unchecked Sendable {
     private let lock = Mutex<IncomingMessagesState>(IncomingMessagesState())
 

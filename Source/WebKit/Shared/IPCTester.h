@@ -60,7 +60,7 @@ class IPCTesterReceiver;
 struct TestParameter;
 
 // Main test interface for initiating various IPC test activities.
-class IPCTester final : public IPC::MessageReceiver, public RefCounted<IPCTester> {
+class SWIFT_PRIVATE_FILEID("WebKit/IPCTester.swift") IPCTester final : public IPC::MessageReceiver, public RefCounted<IPCTester> {
 public:
     static Ref<IPCTester> create();
     ~IPCTester();
@@ -76,7 +76,6 @@ private:
 
     // Messages.
     void startMessageTesting(IPC::Connection&, String&& driverName);
-    void stopMessageTesting(CompletionHandler<void()>&&);
     void createStreamTester(IPC::Connection&, IPCStreamTesterIdentifier, IPC::StreamServerConnection::Handle&&);
     void releaseStreamTester(IPCStreamTesterIdentifier, CompletionHandler<void()>&&);
     void createConnectionTester(IPC::Connection&, IPCConnectionTesterIdentifier, IPC::Connection::Handle&&);
@@ -89,12 +88,8 @@ private:
     void sendAsyncMessageToReceiverRequestingReply(IPC::Connection&, uint32_t value, CompletionHandler<void(uint32_t, bool)>&&);
     void sendDeferredReplyMessageToReceiver(IPC::Connection&, uint32_t value, CompletionHandler<void(uint64_t, bool)>&&);
     void completeDeferredReplyOnReceiver(IPC::Connection&, uint32_t value);
-    void asyncPing(uint32_t value, CompletionHandler<void(uint32_t)>&&);
-    void syncPing(IPC::Connection&, uint32_t value, CompletionHandler<void(uint32_t)>&&);
-    void syncPingEmptyReply(IPC::Connection&, uint32_t value, CompletionHandler<void()>&&);
     void asyncOptionalExceptionData(IPC::Connection&, bool sendEngaged, CompletionHandler<void(std::optional<WebCore::ExceptionData>, String)>&&);
     void emptyMessage() { }
-    void emptyMessageWithReply(CompletionHandler<void(uint64_t)>&&);
     void checkTestParameter(IPC::Connection&, TestParameter);
     void sendSwiftTypesMessagesToReceiver(IPC::Connection&, CompletionHandler<void(String&&)>&&);
     void addReceiverForSwiftTypesTesting(IPC::Connection&, CompletionHandler<void(bool)>&&);

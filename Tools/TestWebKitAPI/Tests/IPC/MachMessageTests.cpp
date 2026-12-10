@@ -33,7 +33,6 @@
 #include "Helpers/Test.h"
 #include "MachMessage.h"
 #include "MessageNames.h"
-#include "ReceivedDecoder.h"
 #include <mach/mach.h>
 #include <wtf/MachSendRight.h>
 #include <wtf/MathExtras.h>

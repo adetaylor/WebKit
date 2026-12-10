@@ -47,14 +47,12 @@ $(SRCROOT)/Platform/IPC/MessageLog.h
 $(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/IPC/MessageNames.h
 $(SRCROOT)/Platform/IPC/MessageObserver.h
 $(SRCROOT)/Platform/IPC/MessageReceiveQueue.h
-$(SRCROOT)/Platform/IPC/MessageReceiveQueueMap.h
 $(SRCROOT)/Platform/IPC/MessageReceiver.h
 $(SRCROOT)/Platform/IPC/MessageSender.h
 $(SRCROOT)/Platform/IPC/MessageSenderInlines.h
 $(SRCROOT)/Platform/IPC/ObjectIdentifierReferenceTracker.h
 $(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/IPC/PushClientConnectionMessages.h
 $(SRCROOT)/Shared/PushMessageForTesting.h
-$(SRCROOT)/Platform/IPC/ReceivedDecoder.h
 $(SRCROOT)/Platform/IPC/ReceiverMatcher.h
 $(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/SecurityFlags.h
 $(SRCROOT)/Platform/IPC/StreamClientConnection.h

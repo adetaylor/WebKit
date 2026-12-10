@@ -96,7 +96,7 @@ enum class CaptureSandboxAccess : uint8_t {
 };
 #endif
 
-class GPUProcessProxy final : public AuxiliaryProcessProxy {
+class SWIFT_PRIVATE_FILEID("WebKit/GPUProcessProxy.swift") GPUProcessProxy final : public AuxiliaryProcessProxy {
     WTF_MAKE_TZONE_ALLOCATED(GPUProcessProxy);
     WTF_MAKE_NONCOPYABLE(GPUProcessProxy);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(GPUProcessProxy);

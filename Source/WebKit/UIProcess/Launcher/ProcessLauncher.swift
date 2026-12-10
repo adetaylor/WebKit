@@ -30,6 +30,18 @@ import WebKit_Internal
 extension WebKit.ProcessLauncher {
     @cxx
     @implementation
+    func invalidate() {
+        clearClient()
+        platformInvalidate()
+    }
+
+    private func clearClient() {
+        // Safety: stores null in the launcher's own CheckedPtr, and reads no client.
+        unsafe m_client = .init()
+    }
+
+    @cxx
+    @implementation
     func platformDestroy() {
         #if USE_EXTENSIONKIT
         m_process.value?.invalidate()
@@ -64,6 +76,32 @@ extension WebKit.ProcessLauncher {
 
         terminateXPCConnection()
     }
+
+    @cxx
+    @implementation
+    func terminateXPCConnection() {
+        guard let connection = retainedXPCConnection() else {
+            return
+        }
+
+        xpc_connection_cancel(connection)
+        #if !USE_EXTENSIONKIT
+        terminateForInvalidation(connection)
+        #endif
+        clearXPCConnection()
+    }
+
+    private func clearXPCConnection() {
+        // Safety: stores null in the launcher's own OSObjectPtr, releasing its last reference.
+        unsafe m_xpcConnection = .init()
+    }
+
+    #if !USE_EXTENSIONKIT
+    private func terminateForInvalidation(_ connection: xpc_connection_t) {
+        // Safety: terminateWithReason reads the literal reason only during the call, and the caller holds the connection.
+        unsafe WebKit.terminateWithReason(connection, .Invalidation, "ProcessLauncher::platformInvalidate", .init())
+    }
+    #endif
 }
 
 #endif

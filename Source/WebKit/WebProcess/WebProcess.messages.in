@@ -22,7 +22,9 @@
 
 [
     DispatchedFrom=UI,
-    DispatchedTo=WebContent
+    DispatchedTo=WebContent,
+    SwiftImplementation,
+    SwiftSends=WebProcessProxy
 ]
 messages -> WebProcess : AuxiliaryProcess WantsAsyncDispatchMessage {
     InitializeWebProcess(struct WebKit::WebProcessCreationParameters processCreationParameters) -> (WebCore::ProcessIdentity processIdentity)

@@ -146,27 +146,6 @@ GPUProcessConnection::~GPUProcessConnection()
 }
 
 
-void GPUProcessConnection::didBecomeUnresponsive()
-{
-    Ref webProcess = WebProcess::singleton();
-    // The function call might have been posted asynchronously from other thread.
-    // Guard against notifying a problem for a GPUProcessConnection that has already been
-    // switched away.
-    assertIsMainRunLoop();
-    if (webProcess->existingGPUProcessConnection() != this)
-        return;
-    webProcess->gpuProcessConnectionDidBecomeUnresponsive();
-}
-
-#if HAVE(AUDIT_TOKEN)
-std::optional<audit_token_t> GPUProcessConnection::auditToken()
-{
-    if (!waitForDidInitialize())
-        return std::nullopt;
-    return m_auditToken;
-}
-#endif
-
 Ref<RemoteSharedResourceCacheProxy> GPUProcessConnection::sharedResourceCache()
 {
     if (!m_sharedResourceCache)
@@ -174,28 +153,9 @@ Ref<RemoteSharedResourceCacheProxy> GPUProcessConnection::sharedResourceCache()
     return *m_sharedResourceCache;
 }
 
-void GPUProcessConnection::invalidate()
+void GPUProcessConnection::notifyClientsOfClose()
 {
-    m_connection->invalidate();
-    m_hasInitialized = true;
-}
-
-void GPUProcessConnection::close()
-{
-    didClose(m_connection);
-}
-
-void GPUProcessConnection::didClose(IPC::Connection&)
-{
-    RELEASE_LOG_ERROR(Process, "%p - GPUProcessConnection::didClose", this);
-    auto protector = Ref { *this };
     Ref webProcess = WebProcess::singleton();
-    assertIsMainRunLoop();
-    if (webProcess->existingGPUProcessConnection() != this)
-        return;
-    invalidate();
-    webProcess->gpuProcessConnectionClosed();
-
 #if ENABLE(ROUTING_ARBITRATION)
     if (auto* arbitrator = webProcess->audioSessionRoutingArbitrator())
         arbitrator->leaveRoutingArbitration();
@@ -217,11 +177,6 @@ SampleBufferDisplayLayerManager& GPUProcessConnection::sampleBufferDisplayLayerM
     if (!m_sampleBufferDisplayLayerManager)
         lazyInitialize(m_sampleBufferDisplayLayerManager, makeUniqueWithoutRefCountedCheck<SampleBufferDisplayLayerManager>(*this));
     return *m_sampleBufferDisplayLayerManager;
-}
-
-void GPUProcessConnection::resetAudioMediaStreamTrackRendererInternalUnit(AudioMediaStreamTrackRendererInternalUnitIdentifier identifier)
-{
-    WebProcess::singleton().audioMediaStreamTrackRendererInternalUnitManager().reset(identifier);
 }
 #endif
 
@@ -248,63 +203,24 @@ RemoteAudioSourceProviderManager& GPUProcessConnection::audioSourceProviderManag
 }
 #endif
 
-bool GPUProcessConnection::dispatchMessage(IPC::Connection& connection, IPC::Decoder& decoder)
-{
-#if ENABLE(VIDEO)
-    if (decoder.messageReceiverName() == Messages::MediaPlayerPrivateRemote::messageReceiverName()) {
-        protect(WebProcess::singleton().remoteMediaPlayerManager())->didReceivePlayerMessage(connection, decoder);
-        return true;
-    }
-
-#if PLATFORM(COCOA)
-    if (decoder.messageReceiverName() == Messages::AudioVideoRendererRemoteMessageReceiver::messageReceiverName()) {
-        RELEASE_LOG_ERROR(Media, "The AudioVideoRendererRemoteMessageReceiver object has beed destroyed");
-        return true;
-    }
-#endif
-
-#endif
-
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
-    if (decoder.messageReceiverName() == Messages::UserMediaCaptureManager::messageReceiverName()) {
-        protect(WebProcess::singleton().userMediaCaptureManager())->didReceiveMessageFromGPUProcess(connection, decoder);
-        return true;
-    }
+void GPUProcessConnection::didReceiveSampleBufferDisplayLayerMessage(IPC::Connection& connection, IPC::Decoder& decoder)
+{
+    protect(sampleBufferDisplayLayerManager())->didReceiveLayerMessage(connection, decoder);
+}
 
-    if (decoder.messageReceiverName() == Messages::SampleBufferDisplayLayer::messageReceiverName()) {
-        protect(sampleBufferDisplayLayerManager())->didReceiveLayerMessage(connection, decoder);
-        return true;
-    }
-#endif // PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
+UserMediaCaptureManager& GPUProcessConnection::userMediaCaptureManager()
+{
+    return WebProcess::singleton().userMediaCaptureManager();
+}
+#endif
 
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
-    if (decoder.messageReceiverName() == Messages::RemoteCDMInstanceSession::messageReceiverName()) {
-        protect(WebProcess::singleton().cdmFactory())->didReceiveSessionMessage(connection, decoder);
-        return true;
-    }
-#endif
-    if (messageReceiverMap().dispatchMessage(connection, decoder))
-        return true;
-
-#if USE(AUDIO_SESSION)
-    if (decoder.messageReceiverName() == Messages::RemoteAudioSession::messageReceiverName()) {
-        RELEASE_LOG_ERROR(Media, "The RemoteAudioSession object has beed destroyed");
-        return true;
-    }
-#endif
-
-    if (decoder.messageReceiverName() == Messages::RemoteAudioHardwareListener::messageReceiverName()) {
-        RELEASE_LOG_ERROR(Media, "The RemoteAudioHardwareListener object has beed destroyed");
-        return true;
-    }
-
-    if (decoder.messageReceiverName() == Messages::RemoteRemoteCommandListener::messageReceiverName()) {
-        RELEASE_LOG_ERROR(Media, "The RemoteRemoteCommandListener object has beed destroyed");
-        return true;
-    }
-
-    return false;
+RemoteCDMFactory& GPUProcessConnection::cdmFactory()
+{
+    return WebProcess::singleton().cdmFactory();
 }
+#endif
 
 bool GPUProcessConnection::dispatchSyncMessage(IPC::Connection& connection, IPC::Decoder& decoder, UniqueRef<IPC::Encoder>& replyEncoder)
 {
@@ -354,13 +270,6 @@ bool GPUProcessConnection::waitForDidInitialize()
         }
     }
     return m_connection->isValid();
-}
-
-void GPUProcessConnection::didReceiveRemoteCommand(PlatformMediaSession::RemoteControlCommandType type, const PlatformMediaSession::RemoteCommandArgument& argument, std::optional<WebCore::MediaSessionIdentifier> targetSession)
-{
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    WebProcess::singleton().didReceiveRemoteCommand(type, argument, targetSession);
-#endif
 }
 
 #if ENABLE(ROUTING_ARBITRATION)
@@ -429,11 +338,6 @@ void GPUProcessConnection::destroyVisibilityPropagationContextForPage(WebPage& p
     m_connection->send(Messages::GPUConnectionToWebProcess::DestroyVisibilityPropagationContextForPage(page.webPageProxyIdentifier(), page.identifier()), { });
 }
 #endif
-
-void GPUProcessConnection::configureLoggingChannel(const String& channelName, WTFLogChannelState state, WTFLogLevel level)
-{
-    m_connection->send(Messages::GPUConnectionToWebProcess::ConfigureLoggingChannel(channelName, state, level), { });
-}
 
 void GPUProcessConnection::updateMediaConfiguration(bool forceUpdate)
 {

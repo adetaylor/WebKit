@@ -991,13 +991,6 @@ void WebProcess::platformInitializeProcess(const AuxiliaryProcessInitializationP
 #endif
 }
 
-#if USE(APPKIT)
-void WebProcess::stopRunLoop()
-{
-    AuxiliaryProcess::stopNSRunLoop();
-}
-#endif
-
 void WebProcess::platformTerminate()
 {
     AVAssetMIMETypeCache::singleton().setCacheMIMETypesCallback(nullptr);

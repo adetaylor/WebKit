@@ -74,7 +74,7 @@ extension WebKit.AuxiliaryProcess {
         }
 
         if shouldTerminate() {
-            terminate()
+            self.terminate()
         }
     }
 
@@ -110,13 +110,26 @@ extension WebKit.AuxiliaryProcess {
         platformStopRunLoop()
     }
 
+    /// Called on the main thread, the parent connection's dispatcher: by enableTermination() and shutDown(), and by the
+    /// WebProcess and NetworkProcess overrides.
+    @cxx
+    @implementation
+    func terminate() {
+        // Safety: parentProcessConnection() is unsafe to call; a null connection traps.
+        guard unsafe parentProcessConnection()?.invalidate() != nil else { // U5(dispatcher): terminate() runs on the main thread
+            fatalError()
+        }
+
+        self.stopRunLoop()
+    }
+
     @cxx
     @implementation
     func shutDown() {
         let wasInShutDown = m_isInShutDown
         m_isInShutDown = true
         defer { m_isInShutDown = wasInShutDown }
-        terminate()
+        self.terminate()
     }
 
     #if WTF_PLATFORM_COCOA

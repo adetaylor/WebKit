@@ -199,7 +199,7 @@ typealias MachMessageReceiveWords = InlineArray<1096, UInt32>
 final class MachMessageReceiveStorage: Sendable {
     private let words = Mutex<MachMessageReceiveWords>(MachMessageReceiveWords(repeating: 0))
 
-    func receive(_ port: mach_port_t, _ error: inout IPC.MachMessageReceiveResult) -> IPC.ReceivedDecoder {
+    func receive(_ port: mach_port_t, _ error: inout IPC.MachMessageReceiveResult) -> ReceivedDecoder {
         words.withLock { storage in receiveMachMessage(port, IPC.Timeout.now(), &error, into: &storage) }
     }
 }
@@ -214,9 +214,10 @@ func receiveMachMessage(
     _ port: mach_port_t,
     _ timeout: IPC.Timeout,
     _ error: inout IPC.MachMessageReceiveResult
-) -> IPC.ReceivedDecoder {
+) -> IPC.DecoderRefPtr {
     var storage = MachMessageReceiveWords(repeating: 0)
-    return receiveMachMessage(port, timeout, &error, into: &storage)
+    var decoder = receiveMachMessage(port, timeout, &error, into: &storage)
+    return decoder.takeForCxx()
 }
 
 private func receiveMachMessage(
@@ -224,7 +225,7 @@ private func receiveMachMessage(
     _ timeout: IPC.Timeout,
     _ error: inout IPC.MachMessageReceiveResult,
     into storage: inout MachMessageReceiveWords
-) -> IPC.ReceivedDecoder {
+) -> ReceivedDecoder {
     assert(port != mach_port_t(MACH_PORT_NULL) && port != mach_port_t(MACH_PORT_DEAD))
     // MACH_RCV_LARGE leaves a message that does not fit in the queue and sets msgh_size to the size it
     // needs, so that it can be received into storage of that size instead.
@@ -240,16 +241,16 @@ private func receiveMachMessage(
         // does not do.
         assertionFailure()
         error = .InvalidMessage
-        return IPC.ReceivedDecoder()
+        return ReceivedDecoder()
     case .failed(let result):
         error = result
-        return IPC.ReceivedDecoder()
+        return ReceivedDecoder()
     }
 }
 
 // What receiveAndDecode() found: a decoded message, the size of one too large for its storage, or why there is none.
 private enum ReceivedMessage: ~Copyable {
-    case decoded(IPC.ReceivedDecoder)
+    case decoded(ReceivedDecoder)
     case tooLarge(Int)
     case failed(IPC.MachMessageReceiveResult)
 }
@@ -305,45 +306,66 @@ private func receiveAndDecode(
         }
         return .failed(kr == MACH_RCV_TIMED_OUT ? .NoMessage : .InvalidMessage)
     }
-    var body = findMessageBody(&message)
-    var slot = IPC.MachMessageReceivedDecoderSlot()
-    // Safety: mach_msg() received the message in `message` just above, which takeReceivedDecoder() destroys.
-    unsafe IPC.takeReceivedDecoder(&message, &body, &slot)
-    let decoder = slot.take()
-    guard !decoder.isNull() else {
-        return .failed(body.isValid ? .InvalidMessage : body.error)
+    var attachments: IPC.MachMessageAttachmentVector
+    let (isValid, isOutOfLine, offset, size, failure): (Bool, Bool, Int, Int, IPC.MachMessageReceiveResult)
+    switch findMessageBody(&message) {
+    case .found(let found, let foundIsOutOfLine, let foundOffset, let foundSize):
+        attachments = found
+        (isValid, isOutOfLine, offset, size, failure) = (true, foundIsOutOfLine, foundOffset, foundSize, .InvalidMessage)
+    case .refused(let error):
+        // Still passed to takeReceivedDecoder(), which destroys the message.
+        attachments = IPC.MachMessageAttachmentVector()
+        (isValid, isOutOfLine, offset, size, failure) = (false, false, 0, 0, error)
     }
-    return .decoded(decoder)
+    var slot = IPC.MachMessageReceivedDecoderSlot()
+    // Safety: mach_msg() received the message in `message` just above, which takeReceivedDecoder() destroys; the
+    // attachments are moved out.
+    unsafe IPC.takeReceivedDecoder(&message, &attachments, isValid, isOutOfLine, offset, size, &slot)
+    guard let decoder = slot.take() else {
+        return .failed(failure)
+    }
+    return .decoded(ReceivedDecoder(decoder))
+}
+
+// Where findMessageBody() found the body of a received message, or why it found none.
+private enum FoundMessageBody: ~Copyable {
+    case found(IPC.MachMessageAttachmentVector, isOutOfLine: Bool, offset: Int, size: Int)
+    case refused(IPC.MachMessageReceiveResult)
 }
 
 // Finds the body of a message receiveAndDecode() received, msgh_size bytes at the start of `message`, and takes the
 // send rights it carries.
-private func findMessageBody(_ message: inout MutableSpan<UInt32>) -> IPC.ReceivedMachMessageBody {
+private func findMessageBody(_ message: inout MutableSpan<UInt32>) -> FoundMessageBody {
     switch message.bytes.load(fromByteOffset: MachMessageLayout.id, as: mach_msg_id_t.self) {
     case mach_msg_id_t(MACH_NOTIFY_NO_SENDERS):
-        return IPC.ReceivedMachMessageBody(.NoSenders)
+        return .refused(.NoSenders)
     case IPC.webkitMachMessageID:
         break
     default:
-        return IPC.ReceivedMachMessageBody(.Notification)
+        return .refused(.Notification)
     }
 
     let messageSize = Int(message.bytes.load(fromByteOffset: MachMessageLayout.size, as: mach_msg_size_t.self))
     guard messageSize <= message.bytes.byteCount, messageSize >= MachMessageLayout.header else {
         assertionFailure()
-        return IPC.ReceivedMachMessageBody(.InvalidMessage)
+        return .refused(.InvalidMessage)
     }
 
     let bits = message.bytes.load(fromByteOffset: MachMessageLayout.bits, as: mach_msg_bits_t.self)
     if bits & mach_msg_bits_t(MACH_MSGH_BITS_COMPLEX) == 0 {
-        return IPC.ReceivedMachMessageBody(MachMessageLayout.header, messageSize - MachMessageLayout.header)
+        return .found(
+            IPC.MachMessageAttachmentVector(),
+            isOutOfLine: false,
+            offset: MachMessageLayout.header,
+            size: messageSize - MachMessageLayout.header
+        )
     }
 
     var offset = MachMessageLayout.header
     var descriptorCount = Int(word(message, messageSize, offset))
     offset += MachMessageLayout.body
     guard descriptorCount > 0, descriptorCount <= IPC.machMessageMaxAttachmentCount() + 1 else {
-        return IPC.ReceivedMachMessageBody(.InvalidMessage)
+        return .refused(.InvalidMessage)
     }
 
     // A port descriptor each, up to the descriptor of an out-of-line body. An out-of-line array of port
@@ -354,7 +376,7 @@ private func findMessageBody(_ message: inout MutableSpan<UInt32>) -> IPC.Receiv
     {
         // Note: A null send right is a valid attachment currently.
         guard byte(message, messageSize, offset + MachMessageLayout.disposition) == UInt8(MACH_MSG_TYPE_PORT_SEND) else {
-            return IPC.ReceivedMachMessageBody(.InvalidMessage)
+            return .refused(.InvalidMessage)
         }
         let name = word(message, messageSize, offset)
         do {
@@ -370,11 +392,11 @@ private func findMessageBody(_ message: inout MutableSpan<UInt32>) -> IPC.Receiv
         guard descriptorCount == 1,
             byte(message, messageSize, offset + MachMessageLayout.descriptorType) == UInt8(MACH_MSG_OOL_DESCRIPTOR)
         else {
-            return IPC.ReceivedMachMessageBody(.InvalidMessage)
+            return .refused(.InvalidMessage)
         }
     }
     let isOutOfLine = descriptorCount > 0
-    return IPC.ReceivedMachMessageBody(consuming: consume attachments, isOutOfLine, offset, messageSize - offset)
+    return .found(consume attachments, isOutOfLine: isOutOfLine, offset: offset, size: messageSize - offset)
 }
 
 private func byte(_ message: borrowing MutableSpan<UInt32>, _ messageSize: Int, _ offset: Int) -> UInt8 {

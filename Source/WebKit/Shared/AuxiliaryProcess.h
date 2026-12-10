@@ -170,10 +170,6 @@ protected:
     virtual RetainPtr<NSDictionary> additionalStateForDiagnosticReport() const { return { }; }
 #endif // USE(OS_STATE)
 
-#if PLATFORM(MAC)
-    static void stopNSRunLoop();
-#endif
-
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
     void didReceiveSyncMessage(IPC::Connection&, IPC::Decoder&, UniqueRef<IPC::Encoder>&) override;
     bool dispatchMessage(IPC::Connection&, IPC::Decoder&);
@@ -248,7 +244,8 @@ private:
 
     bool m_isInShutDown { false };
 
-    const RefPtr<IPC::Connection> m_connection;
+    // FIXME: Remove SWIFT_UNSAFE from m_connection below when Swift refuses to assign it in an extension in the type's own file.
+    SWIFT_UNSAFE const RefPtr<IPC::Connection> m_connection;
     IPC::MessageReceiverMap m_messageReceiverMap;
 
     UserActivity m_processSuppressionDisabled;

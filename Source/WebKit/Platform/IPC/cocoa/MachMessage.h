@@ -27,8 +27,8 @@
 
 #if OS(DARWIN)
 
+#include "Decoder.h"
 #include "Encoder.h"
-#include "ReceivedDecoder.h"
 #include "Timeout.h"
 #include <expected>
 #include <limits>
@@ -87,7 +87,7 @@ public:
 
     using ReceiveResult = MachMessageReceiveResult;
 
-    SWIFT_UNSAFE static std::expected<ReceivedDecoder, ReceiveResult> receiveDecoder(mach_port_t, Timeout = Timeout::now());
+    SWIFT_UNSAFE static std::expected<Ref<Decoder>, ReceiveResult> receiveDecoder(mach_port_t, Timeout = Timeout::now());
 
     ReceiverName messageReceiverName() const { return receiverName(messageName()); }
     MessageName messageName() const { return m_messageName; }
@@ -189,48 +189,20 @@ static constexpr size_t machMessageMaxSize = sizeof(mach_msg_header_t) + sizeof(
     + MachMessage::maxAttachmentCount * sizeof(mach_msg_port_descriptor_t) + std::max(sizeof(mach_msg_ool_descriptor_t), Encoder::maximumInlineBodySize);
 static_assert(machMessageMaxSize <= std::numeric_limits<mach_msg_size_t>::max());
 
-// Where MachMessage.swift found the body of a received message, or why it found none.
-struct ReceivedMachMessageBody {
-    ReceivedMachMessageBody(MachMessageReceiveResult error)
-        : error(error)
-    {
-    }
-    ReceivedMachMessageBody(MachMessageAttachmentVector&& attachments, bool isOutOfLine, size_t offset, size_t size)
-        : attachments(WTF::move(attachments))
-        , isValid(true)
-        , isOutOfLine(isOutOfLine)
-        , offset(offset)
-        , size(size)
-    {
-    }
-    ReceivedMachMessageBody(size_t offset, size_t size)
-        : isValid(true)
-        , offset(offset)
-        , size(size)
-    {
-    }
-    MachMessageAttachmentVector attachments;
-    MachMessageReceiveResult error { MachMessageReceiveResult::InvalidMessage };
-    bool isValid { false };
-    bool isOutOfLine { false };
-    size_t offset { 0 };
-    size_t size { 0 };
-};
-
 // FIXME: (rdar://186761331) Swift disfavours the MutableSpan overload of a lifetimebound accessor, so mutableSpan() resolves to its std::span form.
 inline std::span<uint32_t> machMessageHeapWords(MachMessageHeapStorage& storage LIFETIME_BOUND) { return storage.mutableSpan(); }
 
-// FIXME: Have takeReceivedDecoder() return the decoder once SafeInteropWrappers wraps signatures naming ReceivedDecoder; no
-// radar tracks that yet.
+// FIXME: Remove MachMessageReceivedDecoderSlot when SafeInteropWrappers wraps a signature that returns a shared reference.
 class MachMessageReceivedDecoderSlot {
 public:
-    ReceivedDecoder decoder;
-    ReceivedDecoder take() { return WTF::move(decoder); }
+    Decoder* WTF_NULLABLE take() SWIFT_RETURNS_RETAINED { return decoder.leakRef(); }
+    RefPtr<Decoder> decoder;
 };
 
-// Decodes the message received in `message`, then destroys that message. Leaves `slot` null if `body` is not valid
-// or not a valid message.
-SWIFT_UNSAFE void takeReceivedDecoder(std::span<uint32_t> message NOESCAPE, ReceivedMachMessageBody&, MachMessageReceivedDecoderSlot&);
+// Decodes the message received in `message`, whose body MachMessage.swift found `bodySize` bytes at `offset` (an
+// out-of-line descriptor there if `isOutOfLine`), then destroys that message. Leaves `slot` null if `isValid` is
+// false or the body is not a valid message.
+SWIFT_UNSAFE void takeReceivedDecoder(std::span<uint32_t> message NOESCAPE, MachMessageAttachmentVector& attachments, bool isValid, bool isOutOfLine, size_t offset, size_t bodySize, MachMessageReceivedDecoderSlot&);
 
 } // namespace IPC
 

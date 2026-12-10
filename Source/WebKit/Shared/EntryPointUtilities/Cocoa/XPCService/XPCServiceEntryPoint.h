@@ -29,6 +29,7 @@
 
 #import "AuxiliaryProcess.h"
 #import "WebKit2Initialize.h"
+#import "XPCEndpointMessages.h"
 #import <JavaScriptCore/ExecutableAllocator.h>
 #import <wtf/CompletionHandler.h>
 #import <wtf/OSObjectPtr.h>
@@ -46,11 +47,6 @@
 #else
 extern "C" OS_NOTHROW void voucher_replace_default_voucher(void);
 #endif
-
-#define WEBCONTENT_SERVICE_INITIALIZER WebContentServiceInitializer
-#define NETWORK_SERVICE_INITIALIZER NetworkServiceInitializer
-#define GPU_SERVICE_INITIALIZER GPUServiceInitializer
-#define MODEL_SERVICE_INITIALIZER ModelServiceInitializer
 
 namespace WebKit {
 

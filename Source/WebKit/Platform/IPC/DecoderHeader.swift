@@ -98,6 +98,10 @@ extension IPC.DecoderHeader {
     var shouldMaintainOrderingWithAsyncMessages: Bool {
         MessageFlagSet(rawValue: messageFlags).contains(.maintainOrderingWithAsyncMessages)
     }
+
+    var shouldUseFullySynchronousModeForTesting: Bool {
+        MessageFlagSet(rawValue: messageFlags).contains(.useFullySynchronousModeForTesting)
+    }
 }
 
 // FIXME: (rdar://170854276) Swift cannot spell OptionSet<MessageFlags>, so it reads and sets the flags through this.
@@ -107,6 +111,7 @@ struct MessageFlagSet: OptionSet {
     static var dispatchMessageWhenWaitingForSyncReply: Self { Self(.DispatchMessageWhenWaitingForSyncReply) }
     static var dispatchMessageWhenWaitingForUnboundedSyncReply: Self { Self(.DispatchMessageWhenWaitingForUnboundedSyncReply) }
     static var maintainOrderingWithAsyncMessages: Self { Self(.MaintainOrderingWithAsyncMessages) }
+    static var useFullySynchronousModeForTesting: Self { Self(.UseFullySynchronousModeForTesting) }
 
     let rawValue: UInt8
 

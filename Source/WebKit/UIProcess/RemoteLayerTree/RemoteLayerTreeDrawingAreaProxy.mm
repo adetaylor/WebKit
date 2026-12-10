@@ -485,8 +485,7 @@ void RemoteLayerTreeDrawingAreaProxy::commitLayerTree(IPC::Connection& connectio
 
     for (auto& callbackID : borrowedCallbackIDs) {
         removeOutstandingPresentationUpdateCallback(connection, callbackID);
-        if (auto callback = connection.takeAsyncReplyHandler(callbackID))
-            callback(nullptr, nullptr);
+        connection.callAsyncReplyHandler(callbackID, nullptr, nullptr);
     }
 
     // Keep IOSurface send rights alive until the transaction is commited, otherwise we will

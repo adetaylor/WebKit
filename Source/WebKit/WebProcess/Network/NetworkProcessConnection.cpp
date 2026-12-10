@@ -208,19 +208,6 @@ bool NetworkProcessConnection::dispatchSyncMessage(IPC::Connection& connection, 
     return false;
 }
 
-void NetworkProcessConnection::didClose(IPC::Connection&)
-{
-    // The NetworkProcess probably crashed.
-    Ref<NetworkProcessConnection> protector(*this);
-    WebProcess::singleton().networkProcessConnectionClosed(this);
-
-    if (auto idbConnection = std::exchange(m_webIDBConnection, nullptr))
-        idbConnection->connectionToServerLost();
-
-    if (auto swConnection = std::exchange(m_swConnection, nullptr))
-        swConnection->connectionToServerLost();
-}
-
 void NetworkProcessConnection::didReceiveInvalidMessage(IPC::Connection&, IPC::MessageName, const Vector<uint32_t>&)
 {
 }
@@ -291,11 +278,6 @@ WebSharedWorkerObjectConnection& NetworkProcessConnection::sharedWorkerConnectio
     return *m_sharedWorkerConnection;
 }
 
-void NetworkProcessConnection::messagesAvailableForPort(const WebCore::MessagePortIdentifier& messagePortIdentifier)
-{
-    WebProcess::singleton().messagesAvailableForPort(messagePortIdentifier);
-}
-
 void NetworkProcessConnection::dropNonSerializableInProcessCache(WebCore::NonSerializedDataIdentifier identifier)
 {
     WebMessagePortChannelProvider::singleton().dropNonSerializableInProcessCache(identifier);
@@ -336,10 +318,5 @@ void NetworkProcessConnection::connectToRTCDataChannelRemoteSource(WebCore::RTCD
     callback(RTCDataChannelRemoteManager::singleton().connectToRemoteSource(localIdentifier, remoteIdentifier));
 }
 #endif
-
-void NetworkProcessConnection::storageAccessPermissionChanged(const WebCore::RegistrableDomain& topFrameDomain, const WebCore::RegistrableDomain& subFrameDomain)
-{
-    WebCore::PermissionController::singleton().storageAccessPermissionChanged(topFrameDomain, subFrameDomain);
-}
 
 } // namespace WebKit
