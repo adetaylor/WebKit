@@ -80,8 +80,13 @@ struct AudioResamplerSourceRange {
 
 // The Swift kernel a C++ class owns. The kernel's type is declared in WebCore-Swift.h, which only a .cpp includes, so the
 // class's header forward-declares it and holds this behind a std::unique_ptr.
+template<typename Kernel> struct AudioDSPSwiftState;
+// Swift sees the type as incomplete, so a header that holds one behind a std::unique_ptr imports without
+// instantiating its kernel.
+#if !defined(__swift__)
 template<typename Kernel> struct AudioDSPSwiftState {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(AudioDSPSwiftState);
 public:
     Kernel kernel;
 };
+#endif
