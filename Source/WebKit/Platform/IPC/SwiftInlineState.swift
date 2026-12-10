@@ -36,13 +36,15 @@ protocol SwiftInlineStateHolder {
     /// The slot's token: the object the holder's `SwiftInlineState` holds at +1, unretained, or null before it is set
     /// and once the holder's destructor has begun. Only a `SwiftInlineState` makes a token that is not null. Only this
     /// file calls it.
-    @unsafe func swiftInlineStateObject() -> IPC.SwiftInlineStateObject
+    @unsafe
+    func swiftInlineStateObject() -> IPC.SwiftInlineStateObject
 }
 
 extension SwiftInlineStateHolder {
     /// The state, retained for as long as the caller keeps it: one retain and release per use.
     var swiftState: SwiftState {
-        @inline(always) get {
+        @inline(always)
+        get {
             // Safety: the slot's +1 keeps the object alive while the holder is, and the caller's reference to the
             // holder keeps the holder alive for this read; the copy retains the object.
             unsafe checkedStateObject().takeUnretainedValue()
@@ -51,16 +53,18 @@ extension SwiftInlineStateHolder {
 
     /// The one way to mint what Swift receives: the slot's object as an unretained SwiftState, once it is known to be
     /// set, not yet cleared by the slot's destructor, and exactly the class the conformance names.
-    @unsafe @inline(always)
+    @unsafe
+    @inline(always)
     private func checkedStateObject() -> Unmanaged<SwiftState> {
         guard let object = unsafe swiftInlineStateObject().pointer() else {
             fatalError("the Swift state is read before it is set or after its slot's destructor began")
         }
         // Safety: the object is a live Swift class instance for the check: SwiftInlineState::set accepts only an exposed
         // Swift class, the slot holds it at +1 until the destructor, and the caller's reference keeps the holder alive.
-        let isSwiftState = unsafe Unmanaged<AnyObject>.fromOpaque(object)._withUnsafeGuaranteedRef {
-            ObjectIdentifier(type(of: $0)) == ObjectIdentifier(SwiftState.self)
-        }
+        let isSwiftState = unsafe Unmanaged<AnyObject>.fromOpaque(object)
+            ._withUnsafeGuaranteedRef {
+                ObjectIdentifier(type(of: $0)) == ObjectIdentifier(SwiftState.self)
+            }
         guard isSwiftState else {
             fatalError("the Swift state is read as a class other than the one its holder set")
         }
