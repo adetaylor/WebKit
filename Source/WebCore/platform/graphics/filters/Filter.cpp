@@ -63,11 +63,11 @@ bool Filter::clampFilterRegionIfNeeded()
 {
     auto scaledFilterRegion = scaledByFilterScale(m_geometry.filterRegion);
 
-    FloatSize clampingScale(1, 1);
-    if (!ImageBuffer::sizeNeedsClamping(scaledFilterRegion.size(), clampingScale))
+    auto clampingScale = ImageBuffer::sizeNeedsClamping(scaledFilterRegion.size(), FloatSize(1, 1));
+    if (!clampingScale)
         return false;
 
-    m_geometry.scale = m_geometry.scale * clampingScale;
+    m_geometry.scale = m_geometry.scale * *clampingScale;
     return true;
 }
 

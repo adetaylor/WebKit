@@ -66,7 +66,7 @@ public:
     static UniqueRef<RemoteResourceCacheProxy> create(RemoteRenderingBackendProxy&);
     ~RemoteResourceCacheProxy();
 
-    Ref<RemoteNativeImageProxy> createNativeImage(const WebCore::IntSize&, WebCore::PlatformColorSpace&&, bool hasAlpha);
+    Ref<RemoteNativeImageProxy> createNativeImage(WebCore::IntSize, WebCore::PlatformColorSpace, bool hasAlpha);
 
     [[nodiscard]] bool recordNativeImageUse(const WebCore::NativeImage&, const WebCore::ColorSpace&);
 

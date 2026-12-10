@@ -147,7 +147,7 @@ static RefPtr<SVGFilterRenderer> createReferenceFilter(const CSSFilterRenderer& 
         return nullptr;
 
     if (renderingOptions.contains(FilterRenderingOption::ApplyToSVGRenderer))
-        ImageBuffer::sizeNeedsClamping(geometry.filterRegion.size(), geometry.scale);
+        geometry.scale = ImageBuffer::sizeNeedsClamping(geometry.filterRegion.size(), geometry.scale).value_or(geometry.scale);
 
     return SVGFilterRenderer::create(contextElement.get(), *filterElement, geometry, preferredRenderingModes, renderingOptions, destinationContext);
 }

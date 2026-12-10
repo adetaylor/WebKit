@@ -664,7 +664,7 @@ FloatRect PathCG::strokeBoundingRect(const Path& path, NOESCAPE const Function<v
     return zeroRectIfNull(box);
 }
 
-void addToCGContextPath(CGContextRef context, const Path& path)
+void addToCGContextPath(CGContextRef context, Path path)
 {
     if (auto* singleSegment = path.singleSegmentIfExists(); singleSegment) [[likely]] {
         addToCGContextPath(context, *singleSegment);

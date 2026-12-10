@@ -38,7 +38,7 @@
 
 namespace WebCore {
 
-RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer>&& pixelBuffer)
+RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer> pixelBuffer)
 {
     if (pixelBuffer->size().isEmpty())
         return nullptr;

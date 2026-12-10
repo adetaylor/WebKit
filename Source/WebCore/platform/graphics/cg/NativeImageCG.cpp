@@ -53,7 +53,7 @@
 
 namespace WebCore {
 
-RefPtr<NativeImage> NativeImage::create(PlatformImagePtr&& image, std::optional<GainMap>&& gainMap)
+RefPtr<NativeImage> NativeImage::create(PlatformImagePtr image, std::optional<GainMap> gainMap)
 {
     if (!image)
         return nullptr;
@@ -62,12 +62,12 @@ RefPtr<NativeImage> NativeImage::create(PlatformImagePtr&& image, std::optional<
     return adoptRef(*new NativeImage(WTF::move(image), WTF::move(gainMap)));
 }
 
-RefPtr<NativeImage> NativeImage::create(PlatformImagePtr&& image)
+RefPtr<NativeImage> NativeImage::create(PlatformImagePtr image)
 {
     return create(WTF::move(image), std::nullopt);
 }
 
-RefPtr<NativeImage> NativeImage::createTransient(PlatformImagePtr&& image)
+RefPtr<NativeImage> NativeImage::createTransient(PlatformImagePtr image)
 {
     if (!image)
         return nullptr;
@@ -202,7 +202,7 @@ NODELETE static CGImageAlphaInfo alphaInfoForAlphaFirst(bool isPremultiplied)
     return isPremultiplied ? kCGImageAlphaPremultipliedFirst : kCGImageAlphaFirst;
 }
 
-RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer>&& pixelBuffer)
+RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer> pixelBuffer)
 {
     if (pixelBuffer->size().isEmpty())
         return nullptr;

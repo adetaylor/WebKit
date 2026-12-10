@@ -69,8 +69,9 @@ Ref<WebImage> WebImage::create(const FloatSize& size, ImageOptions options, cons
     return WebImage::create(buffer.releaseNonNull());
 }
 
-Ref<WebImage> WebImage::create(std::optional<ParametersAndHandle>&& parametersAndHandle)
+Ref<WebImage> WebImage::create(ParametersAndHandleArgument parametersAndHandleArgument)
 {
+    auto parametersAndHandle = parametersAndHandleArgument.take();
     if (!parametersAndHandle)
         return createEmpty();
     auto [parameters, handle] = WTF::move(*parametersAndHandle);

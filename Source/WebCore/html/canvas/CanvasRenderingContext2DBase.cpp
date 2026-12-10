@@ -1144,10 +1144,10 @@ void CanvasRenderingContext2DBase::setGlobalAlpha(double alpha)
 
 void CanvasRenderingContext2DBase::setGlobalCompositeOperation(const String& operation)
 {
-    CompositeOperator op = CompositeOperator::SourceOver;
-    BlendMode blendMode = BlendMode::Normal;
-    if (!parseCompositeAndBlendOperator(operation, op, blendMode))
+    auto parsed = parseCompositeAndBlendOperator(operation);
+    if (!parsed)
         return;
+    auto [op, blendMode] = *parsed;
     if ((state().globalComposite == op) && (state().globalBlend == blendMode))
         return;
     realizeSaves();

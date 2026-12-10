@@ -111,7 +111,7 @@ CGAffineTransform getUserToBaseCTM(CGContextRef context)
     return CGAffineTransformConcat(CGContextGetCTM(context), CGAffineTransformInvert(CGContextGetBaseCTM(context)));
 }
 
-CGFloat singularValue(const CGAffineTransform& userToBaseCTM, SingularValueSelection selection)
+CGFloat singularValue(CGAffineTransform userToBaseCTM, SingularValueSelection selection)
 {
     CGFloat A = userToBaseCTM.a * userToBaseCTM.a + userToBaseCTM.b * userToBaseCTM.b;
     CGFloat B = userToBaseCTM.a * userToBaseCTM.c + userToBaseCTM.b * userToBaseCTM.d;

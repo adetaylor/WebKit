@@ -63,6 +63,9 @@ class TextStream;
 
 namespace WebCore {
 
+using OptionalFloatSize = std::optional<FloatSize>;
+using FloatSizePair = std::pair<FloatSize, FloatSize>;
+
 class BifurcatedGraphicsContext;
 class DynamicContentScalingDisplayList;
 class Filter;
@@ -138,9 +141,9 @@ public:
 
     // These functions are used when clamping the ImageBuffer which is created for filter, masker or clipper.
     static bool sizeNeedsClamping(const FloatSize&);
-    static bool sizeNeedsClamping(const FloatSize&, FloatSize& scale);
+    static OptionalFloatSize sizeNeedsClamping(FloatSize, FloatSize scale);
     NODELETE static FloatSize clampedSize(const FloatSize&);
-    NODELETE static FloatSize clampedSize(const FloatSize&, FloatSize& scale);
+    NODELETE static FloatSizePair clampedSize(FloatSize, FloatSize scale);
     NODELETE static FloatRect clampedRect(const FloatRect&);
 
     WEBCORE_EXPORT RefPtr<ImageBuffer> clone() const;

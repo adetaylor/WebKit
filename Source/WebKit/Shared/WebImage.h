@@ -30,6 +30,7 @@
 #include "ImageOptions.h"
 #include <WebCore/ShareableBitmap.h>
 #include <wtf/Ref.h>
+#include <wtf/RefCountable.h>
 
 namespace WebCore {
 class ChromeClient;
@@ -47,9 +48,10 @@ namespace WebKit {
 class WebImage final : public API::ObjectImpl<API::Object::Type::Image> {
 public:
     using ParametersAndHandle = std::pair<WebCore::ImageBufferParameters, WebCore::ShareableBitmap::Handle>;
+    using ParametersAndHandleArgument = WTF::MoveOnlyArgument<std::optional<ParametersAndHandle>>;
 
     static Ref<WebImage> create(const WebCore::FloatSize&, ImageOptions, const WebCore::ColorSpace&, WebCore::ChromeClient* = nullptr);
-    static Ref<WebImage> create(std::optional<ParametersAndHandle>&&);
+    static Ref<WebImage> create(ParametersAndHandleArgument);
     static Ref<WebImage> create(Ref<WebCore::ImageBuffer>&&);
     static Ref<WebImage> createEmpty();
 

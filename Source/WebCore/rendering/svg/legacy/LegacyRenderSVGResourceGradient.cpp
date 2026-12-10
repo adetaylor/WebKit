@@ -227,7 +227,7 @@ bool TextGradientClipper::applyResource(RenderElement& renderer, const Style::Co
     ASSERT(resourceMode.contains(RenderSVGResourceMode::ApplyToText));
 
     auto [targetRect, scale] = calculateGradientGeometry(renderer);
-    ImageBuffer::sizeNeedsClamping(targetRect.size(), scale);
+    scale = ImageBuffer::sizeNeedsClamping(targetRect.size(), scale).value_or(scale);
 
     m_imageBuffer = context->createScaledImageBuffer(targetRect, scale);
     if (!m_imageBuffer)
@@ -246,7 +246,7 @@ void TextGradientClipper::postApplyResource(RenderElement& renderer, GraphicsCon
         return;
 
     auto [targetRect, scale] = calculateGradientGeometry(renderer);
-    ImageBuffer::sizeNeedsClamping(targetRect.size(), scale);
+    scale = ImageBuffer::sizeNeedsClamping(targetRect.size(), scale).value_or(scale);
 
     Ref gradient = *gradientData.gradient;
     auto userspaceTransform = calculateGradientUserspaceTransform(renderer, gradientUnits, gradientTransform);

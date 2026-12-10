@@ -143,7 +143,7 @@ bool FEComponentTransfer::setOffset(ComponentTransferChannel channel, float valu
     return true;
 }
 
-bool FEComponentTransfer::setTableValues(ComponentTransferChannel channel, Vector<float>&& values)
+bool FEComponentTransfer::setTableValues(ComponentTransferChannel channel, Vector<float> values)
 {
     if (function(channel).tableValues == values)
         return false;

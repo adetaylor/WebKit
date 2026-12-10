@@ -141,7 +141,7 @@ ImageDrawResult GradientImage::drawAsPattern(GraphicsContext& context, const Ren
     // Allow the generator to provide visually-equivalent tiling parameters for better performance.
     auto adjustedSize = size;
     auto adjustedTile = tile;
-    gradient->adjustParametersForTiledDrawing(adjustedSize, adjustedTile, spacing);
+    std::tie(adjustedSize, adjustedTile) = gradient->adjustParametersForTiledDrawing(adjustedSize, adjustedTile, spacing);
 
     auto scaleFactor = context.scaleFactor();
 

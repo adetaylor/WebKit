@@ -35,6 +35,7 @@
 #include <wtf/ArgumentCoder.h>
 #include <wtf/DebugHeap.h>
 #include <wtf/ExportMacros.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefPtr.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
@@ -125,7 +126,7 @@ private:
 #endif
 };
 
-class ShareableBitmapHandle  {
+class SWIFT_PRIVATE_FILEID("WebCore/ShareableBitmapCG.swift") ShareableBitmapHandle  {
 public:
     ShareableBitmapHandle(ShareableBitmapHandle&&) = default;
     explicit ShareableBitmapHandle(const ShareableBitmapHandle&) = default;
@@ -134,6 +135,8 @@ public:
     ShareableBitmapHandle& operator=(ShareableBitmapHandle&&) = default;
 
     SharedMemory::Handle& handle() LIFETIME_BOUND { return m_handle; }
+    // For Swift, which can't move out of the reference handle() returns.
+    SharedMemory::Handle takeHandle() { return WTF::move(m_handle); }
 
     // Take ownership of the memory for process memory accounting purposes.
     WEBCORE_EXPORT void takeOwnershipOfMemory(MemoryLedger) const;
@@ -147,6 +150,13 @@ private:
     SharedMemory::Handle m_handle;
     ShareableBitmapConfiguration m_configuration;
 };
+
+class ShareableBitmap;
+using ShareableBitmapHandleArgument = WTF::MoveOnlyArgument<ShareableBitmapHandle>;
+using OptionalShareableBitmapHandleArgument = WTF::MoveOnlyArgument<std::optional<ShareableBitmapHandle>>;
+using RefPtrShareableBitmap = RefPtr<ShareableBitmap>;
+using RefPtrSharedMemory = RefPtr<SharedMemory>;
+using RefSharedMemory = Ref<SharedMemory>;
 
 // With Core Graphics, the drawing into the pixels and the images of them are ShareableBitmapCore's (ShareableBitmapCG.swift).
 class SWIFT_PRIVATE_FILEID("WebCore/ShareableBitmapCG.swift") ShareableBitmap : public ThreadSafeRefCounted<ShareableBitmap> {
@@ -171,10 +181,10 @@ public:
     WEBCORE_EXPORT static RefPtr<ShareableBitmap> createFromImageDraw(const NativeImage&, const ColorSpace&, const IntSize& destinationSize, const IntSize& sourceSize);
 
     // Create a shareable bitmap from a handle.
-    WEBCORE_EXPORT static RefPtr<ShareableBitmap> create(Handle&&, SharedMemory::Protection = SharedMemory::Protection::ReadWrite, SharedMemory::CopyOnWrite = defaultCopyOnWrite);
+    WEBCORE_EXPORT static RefPtr<ShareableBitmap> create(ShareableBitmapHandleArgument, SharedMemory::Protection = SharedMemory::Protection::ReadWrite, SharedMemory::CopyOnWrite = defaultCopyOnWrite);
 
     // Create a shareable bitmap from a ReadOnly handle.
-    WEBCORE_EXPORT static std::optional<Ref<ShareableBitmap>> createReadOnly(std::optional<Handle>&&);
+    WEBCORE_EXPORT static std::optional<Ref<ShareableBitmap>> createReadOnly(OptionalShareableBitmapHandleArgument);
 
     WEBCORE_EXPORT std::optional<Handle> createHandle(SharedMemory::Protection = SharedMemory::Protection::ReadWrite) const;
 

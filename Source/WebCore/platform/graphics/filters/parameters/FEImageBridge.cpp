@@ -35,7 +35,7 @@
 
 namespace WebCore {
 
-void feImageDrawNativeImage(NativeImage& nativeImage, ImageBuffer& destination, const IntRect& destinationRect)
+void feImageDrawNativeImage(NativeImage& nativeImage, ImageBuffer& destination, IntRect destinationRect)
 {
     destination.context().drawNativeImage(nativeImage, destinationRect, FloatRect { { }, nativeImage.size() });
 }

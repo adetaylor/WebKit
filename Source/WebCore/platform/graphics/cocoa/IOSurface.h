@@ -34,6 +34,7 @@
 #include <WebCore/PixelFormat.h>
 #include <WebCore/ProcessIdentity.h>
 #include <wtf/Forward.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
@@ -56,6 +57,10 @@ using IOSurfaceSeed = uint32_t;
 using PlatformDisplayID = uint32_t;
 
 struct IOSurfaceSwiftDescription;
+
+class IOSurface;
+using IOSurfaceUniquePtrArgument = WTF::MoveOnlyArgument<std::unique_ptr<IOSurface>>;
+using IOSurfaceConversionCallbackArgument = WTF::MoveOnlyArgument<Function<void(std::unique_ptr<IOSurface>)>>;
 
 // A facade over IOSurfaceCore (IOSurface.swift), which holds the surface's state and implements it, for callers in C++.
 // The facade keeps the values that never change after creation, so that its inline accessors stay inline.
@@ -260,7 +265,7 @@ public:
 
 #if HAVE(IOSURFACE_ACCELERATOR)
     WEBCORE_EXPORT static bool allowConversionFromFormatToFormat(Format, Format);
-    WEBCORE_EXPORT static void convertToFormat(IOSurfacePool*, std::unique_ptr<WebCore::IOSurface>&& inSurface, Name, Format, Function<void(std::unique_ptr<WebCore::IOSurface>)>&&);
+    WEBCORE_EXPORT static void convertToFormat(IOSurfacePool*, IOSurfaceUniquePtrArgument inSurface, Name, Format, IOSurfaceConversionCallbackArgument);
 #endif // HAVE(IOSURFACE_ACCELERATOR)
 
 #if HAVE(IOSURFACE_ALPHA_CHANNEL_MODE)

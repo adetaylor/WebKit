@@ -67,6 +67,9 @@ RemoteSnapshotPDFDrawingTask::~RemoteSnapshotPDFDrawingTask() = default;
 
 void RemoteSnapshotPDFDrawingTask::start(std::optional<ProcessIdentifier> printProcessIdentifier)
 {
+    if (isFinished())
+        return;
+
     if (!printProcessIdentifier) {
         drawLocally();
         return;
@@ -99,7 +102,7 @@ void RemoteSnapshotPDFDrawingTask::sendToPrintProcess(ProcessIdentifier printPro
     });
 }
 
-void RemoteSnapshotPDFDrawingTask::complete(Ref<SharedBuffer>&& pdf)
+void RemoteSnapshotPDFDrawingTask::complete(RefSharedBuffer pdf)
 {
     if (isFinished())
         return;

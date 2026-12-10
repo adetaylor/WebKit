@@ -42,19 +42,19 @@ namespace WebCore {
 WTF_MAKE_TZONE_ALLOCATED_IMPL(NativeImage);
 
 #if !USE(CG) && !USE(SKIA)
-RefPtr<NativeImage> NativeImage::create(PlatformImagePtr&& platformImage, std::optional<GainMap>&& gainMap)
+RefPtr<NativeImage> NativeImage::create(PlatformImagePtr platformImage, std::optional<GainMap> gainMap)
 {
     if (!platformImage)
         return nullptr;
     return adoptRef(*new NativeImage(WTF::move(platformImage), WTF::move(gainMap)));
 }
 
-RefPtr<NativeImage> NativeImage::create(PlatformImagePtr&& platformImage)
+RefPtr<NativeImage> NativeImage::create(PlatformImagePtr platformImage)
 {
     return create(WTF::move(platformImage), std::nullopt);
 }
 
-RefPtr<NativeImage> NativeImage::createTransient(PlatformImagePtr&& platformImage)
+RefPtr<NativeImage> NativeImage::createTransient(PlatformImagePtr platformImage)
 {
     return create(WTF::move(platformImage));
 }
@@ -93,7 +93,7 @@ bool NativeImage::hasHDRContent() const
     return colorSpace().usesITUR_2100TF();
 }
 
-void NativeImage::replacePlatformImage(PlatformImagePtr&& platformImage) const
+void NativeImage::replacePlatformImage(PlatformImagePtr platformImage) const
 {
     ASSERT(platformImage);
     Locker locker { m_lock };

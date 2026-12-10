@@ -299,29 +299,6 @@ static bool cacheFonts(DisplayList::ResourceCache& resourceCache, const Vector<F
     return true;
 }
 
-RefPtr<NativeImage> createDisplayListDataNativeImage(ShareableBitmapHandle&& handle)
-{
-    RefPtr bitmap = ShareableBitmap::create(WTF::move(handle), SharedMemory::Protection::ReadOnly);
-    if (!bitmap)
-        return nullptr;
-    return NativeImage::create(bitmap->createPlatformImage(DontCopyBackingStore, ShouldInterpolate::Yes));
-}
-
-RefPtr<ImageBuffer> createDisplayListDataImageBuffer(DisplayListDataImageBuffer&& data)
-{
-    RefPtr nativeImage = createDisplayListDataNativeImage(WTF::move(data.handle));
-    if (!nativeImage)
-        return nullptr;
-    auto& parameters = data.parameters;
-    if (nativeImage->size() != parameters.backendSize())
-        return nullptr;
-    RefPtr imageBuffer = ImageBuffer::create(parameters.logicalSize, RenderingMode::Unaccelerated, parameters.purpose, parameters.resolutionScale, parameters.colorSpace, parameters.bufferFormat);
-    if (!imageBuffer)
-        return nullptr;
-    imageBuffer->context().drawNativeImage(*nativeImage, FloatRect { { }, parameters.logicalSize }, FloatRect { { }, nativeImage->size() }, { CompositeOperator::Copy });
-    return imageBuffer;
-}
-
 static bool cacheNativeImages(DisplayList::ResourceCache& resourceCache, Vector<DisplayListDataNativeImage>&& nativeImages)
 {
     for (auto& data : borrow(nativeImages)) {
@@ -397,5 +374,32 @@ RefPtr<const DisplayList::DisplayList> DisplayListData::createDisplayList(bool s
 }
 
 } // namespace WebKit
+
+// Global, so that Swift can implement them with @cxx @implementation; the parameters are boxes
+// that the body takes its value from.
+WebKit::RefPtrDisplayListNativeImage createDisplayListDataNativeImage(WebCore::ShareableBitmapHandleArgument handleArgument)
+{
+    auto handle = handleArgument.take();
+    RefPtr bitmap = WebCore::ShareableBitmap::create(WTF::move(handle), WebCore::SharedMemory::Protection::ReadOnly);
+    if (!bitmap)
+        return nullptr;
+    return WebCore::NativeImage::create(bitmap->createPlatformImage(WebCore::DontCopyBackingStore, WebCore::ShouldInterpolate::Yes));
+}
+
+WebKit::RefPtrDisplayListImageBuffer createDisplayListDataImageBuffer(WebKit::DisplayListDataImageBufferArgument dataArgument)
+{
+    auto data = dataArgument.take();
+    RefPtr nativeImage = createDisplayListDataNativeImage(WTF::move(data.handle));
+    if (!nativeImage)
+        return nullptr;
+    auto& parameters = data.parameters;
+    if (nativeImage->size() != parameters.backendSize())
+        return nullptr;
+    RefPtr imageBuffer = WebCore::ImageBuffer::create(parameters.logicalSize, WebCore::RenderingMode::Unaccelerated, parameters.purpose, parameters.resolutionScale, parameters.colorSpace, parameters.bufferFormat);
+    if (!imageBuffer)
+        return nullptr;
+    imageBuffer->context().drawNativeImage(*nativeImage, WebCore::FloatRect { { }, parameters.logicalSize }, WebCore::FloatRect { { }, nativeImage->size() }, { WebCore::CompositeOperator::Copy });
+    return imageBuffer;
+}
 
 #endif // ENABLE(GPU_PROCESS)

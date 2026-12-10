@@ -51,7 +51,7 @@ public:
     NODELETE bool setAmplitude(ComponentTransferChannel, float);
     NODELETE bool setExponent(ComponentTransferChannel, float);
     NODELETE bool setOffset(ComponentTransferChannel, float);
-    bool setTableValues(ComponentTransferChannel, Vector<float>&&);
+    bool setTableValues(ComponentTransferChannel, Vector<float>);
 
     const FEComponentTransferParameters& parameters() const LIFETIME_BOUND { return m_parameters; }
 

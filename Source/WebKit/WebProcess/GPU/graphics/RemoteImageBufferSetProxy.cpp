@@ -231,7 +231,7 @@ void RemoteImageBufferSetProxy::close()
         remoteRenderingBackendProxy->releaseImageBufferSet(*this);
 }
 
-void RemoteImageBufferSetProxy::setConfiguration(RemoteImageBufferSetConfiguration&& configuration)
+void RemoteImageBufferSetProxy::setConfiguration(RemoteImageBufferSetConfiguration configuration)
 {
     m_configuration = WTF::move(configuration);
     m_remoteNeedsConfigurationUpdate = true;

@@ -111,7 +111,7 @@ static String transcodeImage(const String& path, const String& destinationUTI, c
     return destinationPath;
 }
 
-Vector<String> findImagesForTranscoding(const Vector<String>& paths, const Vector<String>& allowedMIMETypes)
+Vector<String> findImagesForTranscoding(Vector<String> paths, Vector<String> allowedMIMETypes)
 {
     bool allowAllImages = allowedMIMETypes.contains("image/*"_s);
 
@@ -133,7 +133,7 @@ Vector<String> findImagesForTranscoding(const Vector<String>& paths, const Vecto
     return needsTranscoding ? transcodingPaths : Vector<String>();
 }
 
-Vector<String> transcodeImages(const Vector<String>& paths, const String& destinationUTI, const String& destinationExtension)
+Vector<String> transcodeImages(Vector<String> paths, String destinationUTI, String destinationExtension)
 {
     ASSERT(!destinationUTI.isNull());
     ASSERT(!destinationExtension.isNull());
@@ -232,7 +232,7 @@ std::expected<Vector<std::pair<String, float>>, ImageDecodingError> imageMetadat
     return WTF::move(metadata);
 }
 
-RefPtr<SharedBuffer> createIconDataFromBitmaps(Vector<Ref<ShareableBitmap>>&& bitmaps)
+RefPtr<SharedBuffer> createIconDataFromBitmaps(Vector<Ref<ShareableBitmap>> bitmaps)
 {
     if (bitmaps.isEmpty())
         return nullptr;
@@ -282,7 +282,7 @@ ALLOW_DEPRECATED_DECLARATIONS_BEGIN
 ALLOW_DEPRECATED_DECLARATIONS_END
 }
 
-RetainPtr<CFStringRef> utiFromImageBufferMIMEType(const String& mimeType)
+RetainPtr<CFStringRef> utiFromImageBufferMIMEType(String mimeType)
 {
 ALLOW_DEPRECATED_DECLARATIONS_BEGIN
     // FIXME: Why doesn't iOS use the CoreServices version?
@@ -436,26 +436,26 @@ template<typename Source> static Vector<uint8_t> encodeToVector(Source&& source,
     return result;
 }
 
-Vector<uint8_t> encodeData(CGImageRef image, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> encodeData(CGImageRef image, String mimeType, std::optional<double> quality)
 {
     // FIXME(https://bugs.webkit.org/show_bug.cgi?id=308704): The encoding should take in background color and not use drawing,
     // so we would not need to create the temp NativeImage.
     return encodeData(NativeImage::create(image), mimeType, quality);
 }
 
-Vector<uint8_t> encodeData(const PixelBuffer& pixelBuffer, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> encodeData(const PixelBuffer& pixelBuffer, String mimeType, std::optional<double> quality)
 {
     return encodeToVector(pixelBuffer, mimeType, quality);
 }
 
-String encodeDataURL(CGImageRef image, const String& mimeType, std::optional<double> quality)
+String encodeDataURL(CGImageRef image, String mimeType, std::optional<double> quality)
 {
     // FIXME(https://bugs.webkit.org/show_bug.cgi?id=308704): The encoding should take in background color and not use drawing,
     // so we would not need to create the temp NativeImage.
     return encodeDataURL(NativeImage::create(image), mimeType, quality);
 }
 
-String encodeDataURL(const PixelBuffer& pixelBuffer, const String& mimeType, std::optional<double> quality)
+String encodeDataURL(const PixelBuffer& pixelBuffer, String mimeType, std::optional<double> quality)
 {
     auto encodedData = encodeToVector(pixelBuffer, mimeType, quality);
     if (encodedData.isEmpty())
@@ -463,7 +463,7 @@ String encodeDataURL(const PixelBuffer& pixelBuffer, const String& mimeType, std
     return makeString("data:"_s, mimeType, ";base64,"_s, base64Encoded(encodedData));
 }
 
-Vector<uint8_t> platformEncodeData(const NativeImage& image, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> platformEncodeData(const NativeImage& image, String mimeType, std::optional<double> quality)
 {
     return encodeToVector(image.platformImage().get(), mimeType, quality);
 }

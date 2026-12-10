@@ -206,13 +206,13 @@ std::unique_ptr<SerializedImageBuffer> ImageBuffer::sinkIntoSerializedImageBuffe
     return move->sinkIntoSerializedImageBuffer();
 }
 
-bool ImageBuffer::sizeNeedsClamping(const FloatSize& size, FloatSize& scale)
+OptionalFloatSize ImageBuffer::sizeNeedsClamping(FloatSize size, FloatSize scale)
 {
     FloatSize scaledSize(size);
     scaledSize.scale(scale.width(), scale.height());
 
     if (!sizeNeedsClamping(scaledSize))
-        return false;
+        return std::nullopt;
 
     // The scaled size's area or longest side is over its limit: scale uniformly to fit both,
     // except that a side is never shrunk below a pixel, which would lose a thin strip entirely.
@@ -221,7 +221,7 @@ bool ImageBuffer::sizeNeedsClamping(const FloatSize& size, FloatSize& scale)
     float uniformScale = std::min({ areaScale, dimensionScale, 1.f });
     scale.scale(std::max(uniformScale, std::min(1 / scaledSize.width(), 1.f)), std::max(uniformScale, std::min(1 / scaledSize.height(), 1.f)));
     ASSERT(!sizeNeedsClamping(size, scale));
-    return true;
+    return scale;
 }
 
 FloatSize ImageBuffer::clampedSize(const FloatSize& size)
@@ -229,16 +229,16 @@ FloatSize ImageBuffer::clampedSize(const FloatSize& size)
     return size.shrunkTo(FloatSize(MaxClampedLength, MaxClampedLength));
 }
 
-FloatSize ImageBuffer::clampedSize(const FloatSize& size, FloatSize& scale)
+FloatSizePair ImageBuffer::clampedSize(FloatSize size, FloatSize scale)
 {
     if (size.isEmpty())
-        return size;
+        return { size, scale };
 
     FloatSize clampedSize = ImageBuffer::clampedSize(size);
     scale = clampedSize / size;
     ASSERT(!sizeNeedsClamping(clampedSize));
     ASSERT(!sizeNeedsClamping(size, scale));
-    return clampedSize;
+    return { clampedSize, scale };
 }
 
 FloatRect ImageBuffer::clampedRect(const FloatRect& rect)

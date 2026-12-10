@@ -27,6 +27,7 @@
 
 #if ENABLE(GPU_PROCESS)
 
+#include "SharedFont.h"
 #include <WebCore/DisplayList.h>
 #include <WebCore/DisplayListItems.h>
 #include <WebCore/FontCustomPlatformData.h>
@@ -35,6 +36,7 @@
 #include <wtf/ArgumentCoder.h>
 #include <wtf/HashMap.h>
 #include <wtf/HashSet.h>
+#include <wtf/RefCountable.h>
 #include <wtf/Vector.h>
 
 namespace WebKit {
@@ -163,10 +165,21 @@ private:
     HashSet<WebCore::RenderingResourceIdentifier> m_identifiers;
 };
 
-// The images again, in the process that draws them: null where the pixels can't be mapped, or don't have the image buffer's
-// size.
-RefPtr<WebCore::NativeImage> createDisplayListDataNativeImage(WebCore::ShareableBitmapHandle&&);
-RefPtr<WebCore::ImageBuffer> createDisplayListDataImageBuffer(DisplayListDataImageBuffer&&);
+// Names for Swift, which imports no template instance it does not find a name for.
+using DisplayListDataImageBufferArgument = WTF::MoveOnlyArgument<DisplayListDataImageBuffer>;
+using RefPtrDisplayListNativeImage = RefPtr<WebCore::NativeImage>;
+using RefPtrDisplayListImageBuffer = RefPtr<WebCore::ImageBuffer>;
+using RefConstFontBase = Ref<const WebCore::FontBase>;
+using RefSharedFont = Ref<SharedFont>;
+using RefPtrConstDisplayList = RefPtr<const WebCore::DisplayList::DisplayList>;
+using VectorDisplayListItem = Vector<WebCore::DisplayList::Item>;
+using VectorDisplayListItemArgument = WTF::MoveOnlyArgument<VectorDisplayListItem>;
+
+// Ref<SharedFont> to Ref<const FontBase> is a template conversion, which Swift does not make.
+inline RefConstFontBase asFontBase(RefSharedFont font)
+{
+    return RefConstFontBase { WTF::move(font) };
+}
 
 // A display list only draws display lists that come before it, and the last one is the root.
 class DisplayListData {
@@ -201,5 +214,14 @@ private:
 };
 
 } // namespace WebKit
+
+// Declared outside namespace WebKit: Swift's @cxx @implementation of a free function matches only a global declaration.
+// The images again, in the process that draws them: null where the pixels can't be mapped, or don't have the image buffer's
+// size.
+WebKit::RefPtrDisplayListNativeImage createDisplayListDataNativeImage(WebCore::ShareableBitmapHandleArgument);
+WebKit::RefPtrDisplayListImageBuffer createDisplayListDataImageBuffer(WebKit::DisplayListDataImageBufferArgument);
+// For Swift to define: a display list from one font, one image, one image buffer and the items, resolved through a resource
+// cache of its own. No C++ code defines or calls it.
+WebKit::RefPtrConstDisplayList resolveDisplayListData(WebKit::RefSharedFont, WebCore::RenderingResourceIdentifier, WebCore::ShareableBitmapHandleArgument, WebCore::RenderingResourceIdentifier, WebKit::DisplayListDataImageBufferArgument, WebKit::VectorDisplayListItemArgument);
 
 #endif // ENABLE(GPU_PROCESS)
