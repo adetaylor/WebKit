@@ -139,6 +139,18 @@ class ManifestTest(unittest.TestCase):
             with self.assertRaises(generator.GeneratorError, msg=line):
                 generator.parse_manifest([line])
 
+    def test_platform_condition(self):
+        conditions = {}
+        entries = generator.parse_manifest(['class Media MediaSession if os(macOS)', 'class Media MediaPlayerItem as MediaPlayer.Item if os(iOS)', 'class Media MediaPlayer'], conditions)
+        self.assertEqual(entries, [('class', 'Media', 'MediaSession', None), ('class', 'Media', 'MediaPlayerItem', 'MediaPlayer.Item'), ('class', 'Media', 'MediaPlayer', None)])
+        self.assertEqual(conditions, {('Media', 'MediaSession'): 'os(macOS)', ('Media', 'MediaPlayerItem'): 'os(iOS)'})
+        for line in ('class Media MediaSession if HAVE(MEDIA_SESSION)', 'class Media MediaSession if os(macOS) || os(iOS)'):
+            with self.assertRaisesRegex(generator.GeneratorError, 'expected "if os', msg=line):
+                generator.parse_manifest([line])
+        for line in ('function Media MediaThingCopyName if os(macOS)', 'constant Media MediaKey if os(macOS)'):
+            with self.assertRaisesRegex(generator.GeneratorError, 'only a class', msg=line):
+                generator.parse_manifest([line])
+
     def test_members(self):
         entries = generator.parse_manifest([
             'member Media MediaPlayer playItems:error: func playItems(_ items: NSArray) throws',
@@ -523,7 +535,7 @@ class FileTest(unittest.TestCase):
     def test_accessors_file(self):
         result = declarations()
         entries = [('function', 'Media', 'MediaThingCopyName', None), ('constant', 'Media', 'MediaKey', None), ('class', 'Media', 'MediaSession', None)]
-        content = generator.accessors_file('Media', entries, result, SignatureParsingTest.TYPEDEFS, lambda framework: [SignatureParsingTest.INTERFACE])
+        content = generator.accessors_file('Media', entries, result, SignatureParsingTest.TYPEDEFS, lambda framework: [SignatureParsingTest.INTERFACE], conditions={})
         self.assertIn('dlopen("/System/Library/Frameworks/Media.framework/Media", RTLD_NOW)', content)
         self.assertIn('@section("__TEXT,__dlsym_cstr") @used private let auditedName_MediaThingCopyName', content)
         self.assertIn('@section("__TEXT,__getClass_cstr") @used private let auditedName_MediaSession', content)
@@ -534,27 +546,38 @@ class FileTest(unittest.TestCase):
         self.assertNotIn('internal import', content)
         self.assertIn('var MediaFrameworkIsAvailable: Bool { unsafe frameworkHandleIfLoaded != nil }', content)
         self.assertNotIn('stringConstant', content)
-        typed = generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', 'MediaKeyName')], result, SignatureParsingTest.TYPEDEFS, lambda framework: [], path='/tmp/Fake/Media')
+        typed = generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', 'MediaKeyName')], result, SignatureParsingTest.TYPEDEFS, lambda framework: [], path='/tmp/Fake/Media', conditions={})
         self.assertIn('dlopen("/tmp/Fake/Media", RTLD_NOW)', typed)
         for option in (None, 'typed by pal'):
-            self.assertEqual(generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', option)], result, SignatureParsingTest.TYPEDEFS, lambda framework: []), generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', None)], result, SignatureParsingTest.TYPEDEFS, lambda framework: []))
+            self.assertEqual(generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', option)], result, SignatureParsingTest.TYPEDEFS, lambda framework: [], conditions={}), generator.accessors_file('Media', [('constant', 'Media', 'MediaKey', None)], result, SignatureParsingTest.TYPEDEFS, lambda framework: [], conditions={}))
         self.assertIn('private func stringConstant<Constant: RawRepresentable>(_ value: String) -> Constant where Constant.RawValue == String {', typed)
-        private = generator.accessors_file('MediaCore', [('function', 'MediaCore', 'MediaCoreFetch', None)], result, '@unsafe public typealias PALSoftLink_MediaCoreFetch_t = @convention(c) (UnsafeMutablePointer<Unmanaged<CFData>?>) -> OSStatus', lambda framework: ['public func MediaCoreFetch(_ out: UnsafeMutablePointer<Unmanaged<CFData>?>) -> OSStatus'])
+        private = generator.accessors_file('MediaCore', [('function', 'MediaCore', 'MediaCoreFetch', None)], result, '@unsafe public typealias PALSoftLink_MediaCoreFetch_t = @convention(c) (UnsafeMutablePointer<Unmanaged<CFData>?>) -> OSStatus', lambda framework: ['public func MediaCoreFetch(_ out: UnsafeMutablePointer<Unmanaged<CFData>?>) -> OSStatus'], conditions={})
         self.assertIn('/System/Library/PrivateFrameworks/MediaCore.framework/MediaCore', private)
         self.assertNotIn('softLinkRequiredSymbol', private)
         self.assertNotIn('softLinkClass', private)
         members = generator.parse_manifest(['member Media MediaPlayer playItems:error: func playItems(_ items: NSArray) throws'])
-        content = generator.accessors_file('Media', entries + members, result, SignatureParsingTest.TYPEDEFS, lambda framework: [SignatureParsingTest.INTERFACE], lambda framework: generator.ObjCHeaders(MemberTest.HEADERS))
+        content = generator.accessors_file('Media', entries + members, result, SignatureParsingTest.TYPEDEFS, lambda framework: [SignatureParsingTest.INTERFACE], lambda framework: generator.ObjCHeaders(MemberTest.HEADERS), conditions={})
         self.assertIn('enum MediaMember { }', content)
         self.assertIn('@objc protocol MediaMember_MediaPlayer_playItems {', content)
         self.assertNotIn('auditedName_MediaPlayer playItems', content)
         refined_typedef = 'public typealias PALSoftLink_MediaThingCopyName_t = @convention(c) (__MediaGroup) -> CMItemCount'
         with self.assertRaisesRegex(generator.GeneratorError, 'MediaThingCopyName: no typedef or imported declaration found'):
-            generator.accessors_file('Media', [('function', 'Media', 'MediaThingCopyName', None)], result, refined_typedef, lambda framework: [])
-        refined = generator.accessors_file('Media', [('function', 'Media', 'MediaThingCopyName', 'refined')], result, refined_typedef, lambda framework: [])
+            generator.accessors_file('Media', [('function', 'Media', 'MediaThingCopyName', None)], result, refined_typedef, lambda framework: [], conditions={})
+        refined = generator.accessors_file('Media', [('function', 'Media', 'MediaThingCopyName', 'refined')], result, refined_typedef, lambda framework: [], conditions={})
         self.assertIn('func MediaThingCopyName(_ arg0: __MediaGroup) -> CMItemCount { softLink_MediaThingCopyName(arg0) }', refined)
         with self.assertRaisesRegex(generator.GeneratorError, 'declare no such member'):
-            generator.accessors_file('Media', generator.parse_manifest(['member Media MediaPlayer missing var missing: NSArray? { get }']), result, '', lambda framework: [], lambda framework: generator.ObjCHeaders(MemberTest.HEADERS))
+            generator.accessors_file('Media', generator.parse_manifest(['member Media MediaPlayer missing var missing: NSArray? { get }']), result, '', lambda framework: [], lambda framework: generator.ObjCHeaders(MemberTest.HEADERS), conditions={})
+
+    def test_platform_condition(self):
+        conditions = {}
+        entries = generator.parse_manifest(['class Media MediaSession if os(macOS)', 'class Media MediaPlayer'], conditions)
+        content = generator.accessors_file('Media', entries, declarations(), '', lambda framework: [], conditions=conditions)
+        self.assertIn('#if os(macOS)\n@section("__TEXT,__getClass_cstr") @used private let auditedName_MediaSession', content)
+        self.assertIn('#if os(macOS)\nextension MediaClass {\n    static let MediaSession: Media.MediaSession.Type? = {', content)
+        self.assertEqual(content.count('#if os(macOS)'), 2)
+        self.assertEqual(content.count('#endif'), 2)
+        self.assertIn('#endif\n\nextension MediaClass {\n    static let MediaPlayer: Media.MediaPlayer.Type = {', content)
+        self.assertNotIn('#if', generator.accessors_file('Media', entries, declarations(), '', lambda framework: [], conditions={}))
 
     def test_stub_file(self):
         stub = generator.stub_file('Vision')
@@ -639,6 +662,7 @@ class SDKTest(unittest.TestCase):
             with open(os.path.join(output, 'AVFoundationSoftLinkAccessors.swift')) as f:
                 avfoundation = f.read()
             self.assertIn('static let AVContentKeySystemFairPlayStreaming: AVContentKeySystem? = {', avfoundation)
+            self.assertIn('#if os(macOS)\nextension AVFoundationClass {\n    static let AVAudioRoutingArbiter: AVFoundation.AVAudioRoutingArbiter.Type = {', avfoundation)
             with open(os.path.join(output, 'CoreMediaSoftLinkAccessors.swift')) as f:
                 coremedia = f.read()
             self.assertIn('func CMTimeAdd(_ lhs: CMTime, _ rhs: CMTime) -> CMTime {', coremedia)

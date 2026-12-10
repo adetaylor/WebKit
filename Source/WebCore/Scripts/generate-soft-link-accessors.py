@@ -206,12 +206,24 @@ class Member:
 TYPED_BY_PAL = 'typed by pal'
 
 
-def parse_manifest(lines):
+# A class line may end in "if os(<platform>)": its accessor is generated inside #if os(<platform>), for a class the SDK
+# declares on that platform only.
+def parse_manifest(lines, conditions=None):
+    conditions = {} if conditions is None else conditions
     entries = []
     for number, line in enumerate(lines, 1):
         line = line.split('#')[0].strip()
         if not line:
             continue
+        kind = line.split()[0]
+        m = re.fullmatch(r'(.*?)\s+if\s+(.*)', line) if kind == 'class' else None
+        if m:
+            line, condition = m.group(1), m.group(2)
+            if not re.fullmatch(r'os\(\w+\)', condition):
+                raise GeneratorError(f'manifest line {number}: expected "if os(<platform>)", not "if {condition}"')
+            conditions[tuple(line.split()[1:3])] = condition
+        elif kind != 'member' and 'if' in line.split():
+            raise GeneratorError(f'manifest line {number}: only a class can have a platform condition')
         words = line.split()
         if len(words) >= 6 and words[0] == 'member':
             member = Member(words[2], words[3], ' '.join(words[4:]))
@@ -845,7 +857,7 @@ def framework_path(framework, private_frameworks):
     return f'/System/Library/{directory}/{framework}.framework/{framework}'
 
 
-def accessors_file(framework, entries, declarations, typedefs, interfaces_for, headers_for=None, path=None):
+def accessors_file(framework, entries, declarations, typedefs, interfaces_for, headers_for=None, path=None, *, conditions):
     path = path or framework_path(framework, declarations.private_frameworks)
     members = [member for kind, f, _, member in entries if f == framework and kind == 'member']
     framework_entries = [(kind, name, None if swift_type == TYPED_BY_PAL else swift_type) for kind, f, name, swift_type in entries if f == framework and kind != 'member']
@@ -920,10 +932,16 @@ def accessors_file(framework, entries, declarations, typedefs, interfaces_for, h
         w.append('}')
         w.append('')
     for kind, name, _ in framework_entries:
+        if (framework, name) in conditions:
+            w.append(f'#if {conditions[framework, name]}')
         w.append(audited_name(name, '__TEXT,__getClass_cstr' if kind == 'class' else '__TEXT,__dlsym_cstr'))
+        if (framework, name) in conditions:
+            w.append('#endif')
     w.append('')
     for kind, name, swift_type in framework_entries:
         declaration = declarations.symbols[name]
+        if (framework, name) in conditions:
+            w.append(f'#if {conditions[framework, name]}')
         if kind == 'function':
             typedef = find_function_typedef(typedefs, f'PALSoftLink_{name}_t')
             imported = declaration_from_typedef(name, typedef, swift_type == 'refined sendable') if typedef and swift_type in ('refined', 'refined sendable') else find_declaration(interfaces_for(framework), name)
@@ -937,6 +955,8 @@ def accessors_file(framework, entries, declarations, typedefs, interfaces_for, h
             w += constant_accessor(declaration, pointee, swift_type)
         else:
             w += class_accessor(declaration, framework, swift_type)
+        if (framework, name) in conditions:
+            w.append('#endif')
         w.append('')
     swift_names = {name: swift_type for kind, name, swift_type in framework_entries if kind == 'class' and swift_type}
     for member in members:
@@ -1045,8 +1065,9 @@ def framework_headers(sdk, framework):
 
 
 def generate(arguments):
+    conditions = {}
     with open(arguments.manifest) as f:
-        entries = parse_manifest(f.readlines())
+        entries = parse_manifest(f.readlines(), conditions)
     stubs = set(arguments.stub_framework)
     entries = [entry for entry in entries if entry[1] not in stubs]
     declarations = parse_pal(arguments.pal_header)
@@ -1062,7 +1083,7 @@ def generate(arguments):
     typedefs = synthesize('PALSoftLinkTypes', [types_dir]) if any(kind in SYMBOL_KINDS for kind, _, _, _ in entries) else ''
     paths = dict(override.split('=', 1) for override in getattr(arguments, 'framework_path', []))
     for framework in arguments.framework:
-        content = accessors_file(framework, entries, declarations, typedefs, synthesize.framework, lambda framework: framework_headers(arguments.sdk, framework), paths.get(framework))
+        content = accessors_file(framework, entries, declarations, typedefs, synthesize.framework, lambda framework: framework_headers(arguments.sdk, framework), paths.get(framework), conditions=conditions)
         write_if_changed(os.path.join(arguments.output_dir, f'{framework}SoftLinkAccessors.swift'), content)
     for framework in stubs:
         write_if_changed(os.path.join(arguments.output_dir, f'{framework}SoftLinkAccessors.swift'), stub_file(framework))
