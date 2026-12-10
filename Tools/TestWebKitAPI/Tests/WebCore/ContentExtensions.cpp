@@ -917,6 +917,7 @@ TEST_F(ContentExtensionTest, ReplaceListUnderSameIdentifierThenIsolatedCopy)
     testRequest(backend, mainDocumentRequest("http://example.com/block_load.html"_s), blockLoad, 2);
 
     auto copy = WTF::move(backend).isolatedCopy();
+    copy.ruleLists().updateOrder();
     testRequest(copy, mainDocumentRequest("http://webkit.org/test.html"_s), { }, 2);
     testRequest(copy, mainDocumentRequest("http://example.com/block_cookies.html"_s), blockCookies, 2);
     testRequest(copy, mainDocumentRequest("http://example.com/block_load.html"_s), blockLoad, 2);

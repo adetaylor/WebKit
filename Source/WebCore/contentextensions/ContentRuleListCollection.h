@@ -53,7 +53,10 @@ public:
     WEBCORE_EXPORT void set(const String& identifier, Ref<ContentExtension>&&);
     WEBCORE_EXPORT void remove(const String& identifier);
     WEBCORE_EXPORT void clear();
+    // The copy's lists are unordered until updateOrder() is called on the thread the copy moves to, as each
+    // ContentExtension's reference count is not atomic.
     Ref<ContentRuleListCollection> isolatedCopy() &&;
+    WEBCORE_EXPORT void updateOrder();
 
     bool isEmpty() const { return m_contentExtensions.isEmpty(); }
     ContentExtension* find(const String& identifier) const { return m_contentExtensions.get(identifier); }
@@ -91,7 +94,6 @@ public:
 private:
     ContentRuleListCollection() = default;
 
-    void updateOrder();
     void updateMatchers();
     void moveState(ContentRuleListCollection&);
     void destroyState();

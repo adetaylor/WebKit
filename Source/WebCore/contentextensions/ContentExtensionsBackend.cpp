@@ -96,7 +96,6 @@ Ref<ContentRuleListCollection> ContentRuleListCollection::isolatedCopy() &&
     // The matchers move first, so that the copy's updateMatchers() finds each one by its list and builds none.
     moveState(copy);
     copy->m_contentExtensions = crossThreadCopy(std::exchange(m_contentExtensions, { }));
-    copy->updateOrder();
     return copy;
 }
 

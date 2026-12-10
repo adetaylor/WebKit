@@ -65,6 +65,13 @@ public:
     SWIFT_MAIN_ACTOR NODELETE WEBCORE_EXPORT static size_t networkUsageThreshold();
     SWIFT_MAIN_ACTOR WEBCORE_EXPORT static size_t networkUsageThresholdWithNoise();
 
+#if USE(COCOA_EVENT_LOOP)
+    // Runs Swift's jobs on a WorkQueue, whose jobs share one ThreadLike sequence, as a ContentExtension's
+    // single-threaded reference count requires.
+    static void dispatchOnWorkQueue(void(^ __attribute__((swift_attr("@Sendable"))) _Nonnull job)(void));
+    static void dispatchOnWorkQueueAfter(double seconds, void(^ __attribute__((swift_attr("@Sendable"))) _Nonnull job)(void));
+#endif
+
 };
 
 } // namespace WebCore

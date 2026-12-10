@@ -26,6 +26,9 @@
 #include "config.h"
 #include "ResourceMonitorChecker.h"
 
+#include <wtf/NeverDestroyed.h>
+#include <wtf/WorkQueue.h>
+
 #if ENABLE(CONTENT_EXTENSIONS)
 
 namespace WebCore {
@@ -35,6 +38,24 @@ void ResourceMonitorChecker::setContentRuleList(ContentExtensions::ContentExtens
     ASSERT(isMainThread());
     didReceiveContentRuleList(WTF::move(backend).isolatedCopy().ruleLists());
 }
+
+#if USE(COCOA_EVENT_LOOP)
+static WorkQueue& workQueueSingleton()
+{
+    static NeverDestroyed<Ref<WorkQueue>> workQueue = WorkQueue::create("ResourceMonitorChecker Work Queue"_s);
+    return workQueue.get();
+}
+
+void ResourceMonitorChecker::dispatchOnWorkQueue(void (^job)(void))
+{
+    dispatch_async(workQueueSingleton().dispatchQueue(), job);
+}
+
+void ResourceMonitorChecker::dispatchOnWorkQueueAfter(double seconds, void (^job)(void))
+{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(seconds * NSEC_PER_SEC)), workQueueSingleton().dispatchQueue(), job);
+}
+#endif
 
 } // namespace WebCore
 

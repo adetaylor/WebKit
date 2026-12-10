@@ -170,16 +170,18 @@ struct ResourceMonitorCheckerQuery: Sendable {
     let resourceURLIsMatchable: Bool
 }
 
-/// The checker's serial work queue: a DispatchQueue, or under Embedded Swift, which has no Dispatch overlay, a
-/// WTF::WorkQueue (ResourceMonitorDispatch.cpp).
+/// The checker's serial work queue: a WTF::WorkQueue (ResourceMonitorChecker.cpp, or under Embedded Swift, which has
+/// no Dispatch overlay, ResourceMonitorDispatch.cpp), or elsewhere a DispatchQueue.
 private struct ResourceMonitorCheckerWorkQueue: Sendable {
-    #if !hasFeature(Embedded)
+    #if !hasFeature(Embedded) && !canImport(Darwin)
     private let queue = DispatchQueue(label: "ResourceMonitorChecker Work Queue", qos: .default)
     #endif
 
     func async(_ job: @escaping @Sendable () -> Void) {
         #if hasFeature(Embedded)
         WebCore.dispatchOnResourceMonitorCheckerQueue(job)
+        #elseif canImport(Darwin)
+        WebCore.ResourceMonitorChecker.dispatchOnWorkQueue(job)
         #else
         queue.async(execute: job)
         #endif
@@ -188,6 +190,8 @@ private struct ResourceMonitorCheckerWorkQueue: Sendable {
     func async(afterSeconds seconds: Int, _ job: @escaping @Sendable () -> Void) {
         #if hasFeature(Embedded)
         WebCore.dispatchOnResourceMonitorCheckerQueueAfter(Double(seconds), job)
+        #elseif canImport(Darwin)
+        WebCore.ResourceMonitorChecker.dispatchOnWorkQueueAfter(Double(seconds), job)
         #else
         queue.asyncAfter(deadline: .now() + .seconds(seconds), execute: job)
         #endif

@@ -77,7 +77,9 @@ final class ResourceMonitorCheckerRuleListState: @unchecked Sendable {
 
         /// Queue: makes the first rule list kept and not yet taken the one the queries are matched against.
         func takeReceivedRuleList() {
-            state.ruleList = state.receivedRuleLists.removeFirst()
+            let ruleList = state.receivedRuleLists.removeFirst()
+            ruleList.updateOrder()
+            state.ruleList = ruleList
         }
     }
 
