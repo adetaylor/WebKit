@@ -38,8 +38,8 @@ namespace WebCore {
 class AudioContext;
 class HTMLMediaElement;
 struct MediaElementAudioSourceOptions;
-    
-class SWIFT_PRIVATE_FILEID("WebCore/MediaElementAudioSourceState.swift") MediaElementAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
+
+class MediaElementAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
     WTF_MAKE_TZONE_ALLOCATED(MediaElementAudioSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MediaElementAudioSourceNode);
 public:
