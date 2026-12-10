@@ -423,6 +423,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKWebView/SQLiteSwiftBench.mm
     Tests/WebKit/WKWebView/SmartLists.mm
     Tests/WebKit/WKWebView/SpatialAudioExperience.mm
+    Tests/WebKit/WKWebView/WebGPUWebProcessBench.mm
     Tests/WebKit/WKWebView/WKBackForwardListTests.mm
     Tests/WebKit/WKWebView/WKWebViewLogging.mm
     Tests/WebKit/WKWebView/WKWebViewSpatialTrackingLabels.mm
