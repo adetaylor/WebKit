@@ -76,7 +76,7 @@ auto LegacyRenderSVGResourceMasker::applyResource(RenderElement& renderer, const
     FloatSize scale(absoluteTransform.xScale(), absoluteTransform.yScale());
 
     // Determine scale factor for the mask. The size of intermediate ImageBuffers shouldn't be bigger than kMaxFilterSize.
-    ImageBuffer::sizeNeedsClamping(decoratedBounds.size(), scale);
+    scale = ImageBuffer::sizeNeedsClamping(decoratedBounds.size(), scale).value_or(scale);
 
     if (!maskerData->maskImage && !decoratedBounds.isEmpty()) {
         auto maskColorSpace = ColorSpace::SRGB();

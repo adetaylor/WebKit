@@ -50,7 +50,7 @@ static ColorSpace colorSpaceForJPEGEncoding(const ColorSpace& colorSpace)
     return ColorSpace::SRGB();
 }
 
-Vector<uint8_t> encodeData(const NativeImage& source, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> encodeData(const NativeImage& source, String mimeType, std::optional<double> quality)
 {
     RefPtr<const NativeImage> image;
     if ((source.hasAlpha() || source.colorSpace().usesExtendedRange()) && MIMETypeRegistry::isJPEGMIMEType(mimeType)) {
@@ -71,21 +71,21 @@ Vector<uint8_t> encodeData(const NativeImage& source, const String& mimeType, st
     return platformEncodeData(*image, mimeType, quality);
 }
 
-Vector<uint8_t> encodeData(const RefPtr<NativeImage>& image, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> encodeData(RefPtr<NativeImage> image, String mimeType, std::optional<double> quality)
 {
     if (!image)
         return { };
     return encodeData(*image, mimeType, quality);
 }
 
-Vector<uint8_t> encodeData(RefPtr<ImageBuffer>&& buffer, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> encodeData(RefPtr<ImageBuffer> buffer, String mimeType, std::optional<double> quality)
 {
     if (!buffer)
         return { };
     return encodeData(buffer->copyNativeImage(), mimeType, quality);
 }
 
-String encodeDataURL(const NativeImage& image, const String& mimeType, std::optional<double> quality)
+String encodeDataURL(const NativeImage& image, String mimeType, std::optional<double> quality)
 {
     auto encodedData = encodeData(image, mimeType, quality);
     if (encodedData.isEmpty())
@@ -93,14 +93,14 @@ String encodeDataURL(const NativeImage& image, const String& mimeType, std::opti
     return makeString("data:"_s, mimeType, ";base64,"_s, base64Encoded(encodedData));
 }
 
-String encodeDataURL(const RefPtr<NativeImage>& image, const String& mimeType, std::optional<double> quality)
+String encodeDataURL(RefPtr<NativeImage> image, String mimeType, std::optional<double> quality)
 {
     if (!image)
         return "data:,"_s;
     return encodeDataURL(*image, mimeType, quality);
 }
 
-String encodeDataURL(RefPtr<ImageBuffer>&& buffer, const String& mimeType, std::optional<double> quality)
+String encodeDataURL(RefPtr<ImageBuffer> buffer, String mimeType, std::optional<double> quality)
 {
     if (!buffer)
         return "data:,"_s;

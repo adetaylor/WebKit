@@ -27,12 +27,15 @@
 
 #include "ImageBufferBackendHandle.h"
 #include <WebCore/ImageBufferBackend.h>
+#include <wtf/RefCountable.h>
 
 #if ENABLE(RE_DYNAMIC_CONTENT_SCALING)
 #include <WebCore/DynamicContentScalingDisplayList.h>
 #endif
 
 namespace WebKit {
+
+using ImageBufferBackendHandleArgument = WTF::MoveOnlyArgument<ImageBufferBackendHandle>;
 
 class ImageBufferBackendHandleSharing : public WebCore::ImageBufferBackendSharing {
 public:
@@ -48,7 +51,7 @@ public:
     // True once a backend that stands in for a backing store in another process has
     // been given its handle.
     virtual bool hasBackendHandle() const { return true; }
-    virtual void setBackendHandle(ImageBufferBackendHandle&&) { }
+    virtual void setBackendHandle(ImageBufferBackendHandleArgument) { }
     virtual void clearBackendHandle() { }
 
 private:

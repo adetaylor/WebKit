@@ -186,8 +186,9 @@ RefPtr<ShareableBitmap> ShareableBitmap::createFromImageDraw(const NativeImage& 
     return bitmap;
 }
 
-RefPtr<ShareableBitmap> ShareableBitmap::create(Handle&& handle, SharedMemory::Protection protection, SharedMemory::CopyOnWrite copyOnWrite)
+RefPtr<ShareableBitmap> ShareableBitmap::create(ShareableBitmapHandleArgument handleArgument, SharedMemory::Protection protection, SharedMemory::CopyOnWrite copyOnWrite)
 {
+    auto handle = handleArgument.take();
     auto sharedMemory = SharedMemory::map(WTF::move(handle.m_handle), protection, copyOnWrite);
     if (!sharedMemory)
         return nullptr;
@@ -195,8 +196,9 @@ RefPtr<ShareableBitmap> ShareableBitmap::create(Handle&& handle, SharedMemory::P
     return create(handle.m_configuration, sharedMemory.releaseNonNull());
 }
 
-std::optional<Ref<ShareableBitmap>> ShareableBitmap::createReadOnly(std::optional<Handle>&& handle)
+std::optional<Ref<ShareableBitmap>> ShareableBitmap::createReadOnly(OptionalShareableBitmapHandleArgument handleArgument)
 {
+    auto handle = handleArgument.take();
     if (!handle)
         return std::nullopt;
 

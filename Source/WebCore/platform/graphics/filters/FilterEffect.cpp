@@ -65,13 +65,13 @@ FilterStyle FilterEffect::createFilterStyle(GraphicsContext& context, const Filt
     return FilterStyle { style, rects.primitiveSubregion, rects.imageRect };
 }
 
-FilterColorComponents filterColorComponents(const Color& color, const ColorSpace& colorSpace)
+FilterColorComponents filterColorComponents(Color color, ColorSpace colorSpace)
 {
     auto [red, green, blue, alpha] = color.toResolvedColorComponentsInColorSpace(colorSpace);
     return { red, green, blue, alpha };
 }
 
-FilterEffectGeometryValues filterEffectGeometryValues(const std::optional<FilterEffectGeometry>& geometry)
+FilterEffectGeometryValues filterEffectGeometryValues(std::optional<FilterEffectGeometry> geometry)
 {
     if (!geometry)
         return { };

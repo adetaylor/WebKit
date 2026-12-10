@@ -311,8 +311,10 @@ bool IOSurface::allowConversionFromFormatToFormat(Format sourceFormat, Format de
     return true;
 }
 
-void IOSurface::convertToFormat(IOSurfacePool* pool, std::unique_ptr<IOSurface>&& inSurface, Name name, Format format, WTF::Function<void(std::unique_ptr<IOSurface>)>&& callback)
+void IOSurface::convertToFormat(IOSurfacePool* pool, IOSurfaceUniquePtrArgument inSurfaceArgument, Name name, Format format, IOSurfaceConversionCallbackArgument callbackArgument)
 {
+    auto inSurface = inSurfaceArgument.take();
+    auto callback = callbackArgument.take();
     static IOSurfaceAcceleratorRef accelerator;
     if (!accelerator) {
         IOSurfaceAcceleratorRef newAccelerator = nullptr;

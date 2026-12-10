@@ -8889,7 +8889,7 @@ void WebPageProxy::getImageForFindMatch(int32_t matchIndex)
         RefPtr protectedThis = weakThis.get();
         if (!protectedThis || !parameters || !contentImageHandle)
             return;
-        Ref image = WebImage::create({ { WTF::move(*parameters), WTF::move(*contentImageHandle) } });
+        Ref image = WebImage::create(WebImage::ParametersAndHandle { WTF::move(*parameters), WTF::move(*contentImageHandle) });
         if (image->isEmpty()) {
             ASSERT_NOT_REACHED();
             return;

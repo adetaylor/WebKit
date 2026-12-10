@@ -65,6 +65,8 @@ class AffineTransform;
 class FloatRect;
 class GraphicsContext;
 
+using FloatSizeAndRect = std::pair<FloatSize, FloatRect>;
+
 // Note: currently this class is not usable from multiple threads due to mutating interface.
 class Gradient final : public ThreadSafeRefCounted<Gradient>, public CanMakeThreadSafeCheckedPtr<Gradient> {
     WTF_MAKE_TZONE_ALLOCATED(Gradient);
@@ -105,7 +107,7 @@ public:
     bool isZeroSize() const;
 
     void fill(GraphicsContext&, const FloatRect&) const;
-    void adjustParametersForTiledDrawing(FloatSize&, FloatRect&, const FloatSize& spacing) const;
+    FloatSizeAndRect adjustParametersForTiledDrawing(FloatSize, FloatRect srcRect, FloatSize spacing) const;
 
 #if USE(CAIRO)
     RefPtr<cairo_pattern_t> createPattern(float globalAlpha, const AffineTransform&) const;

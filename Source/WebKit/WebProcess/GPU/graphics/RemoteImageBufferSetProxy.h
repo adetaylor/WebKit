@@ -117,7 +117,7 @@ public:
     std::unique_ptr<ThreadSafeImageBufferSetFlusher> flushFrontBufferAsync(ThreadSafeImageBufferSetFlusher::FlushType);
     void submitDrawingCommands();
 
-    void setConfiguration(RemoteImageBufferSetConfiguration&&);
+    void setConfiguration(RemoteImageBufferSetConfiguration);
     void willPrepareForDisplay();
     void disconnect();
 

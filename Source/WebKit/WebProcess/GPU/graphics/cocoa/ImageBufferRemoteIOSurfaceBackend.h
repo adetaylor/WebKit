@@ -74,7 +74,7 @@ private:
     // ImageBufferBackendSharing
     ImageBufferBackendSharing* toBackendSharing() final { return this; }
     bool hasBackendHandle() const final { return !!m_handle; }
-    void setBackendHandle(ImageBufferBackendHandle&&) final;
+    void setBackendHandle(ImageBufferBackendHandleArgument) final;
     void clearBackendHandle() final;
 
     String debugDescription() const final;

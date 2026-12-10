@@ -125,7 +125,7 @@ static Vector<uint8_t> encodeUnacceleratedImage(const SkPixmap& pixmap, const St
     return result;
 }
 
-Vector<uint8_t> platformEncodeData(const NativeImage& nativeImage, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> platformEncodeData(const NativeImage& nativeImage, String mimeType, std::optional<double> quality)
 {
     auto image = nativeImage.platformImage();
     if (!image)

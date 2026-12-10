@@ -39,24 +39,24 @@ WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
 
 namespace WebCore {
 
-RefPtr<NativeImage> NativeImage::create(PlatformImagePtr&& platformImage, std::optional<GainMap>&& gainMap, GrDirectContext* grContext)
+RefPtr<NativeImage> NativeImage::create(PlatformImagePtr platformImage, std::optional<GainMap> gainMap, GrDirectContext* grContext)
 {
     if (!platformImage)
         return nullptr;
     return adoptRef(*new NativeImage(WTF::move(platformImage), WTF::move(gainMap), grContext));
 }
 
-RefPtr<NativeImage> NativeImage::create(PlatformImagePtr&& platformImage, GrDirectContext* grContext)
+RefPtr<NativeImage> NativeImage::create(PlatformImagePtr platformImage, GrDirectContext* grContext)
 {
     return create(WTF::move(platformImage), std::nullopt, grContext);
 }
 
-RefPtr<NativeImage> NativeImage::createTransient(PlatformImagePtr&& platformImage, GrDirectContext* grContext)
+RefPtr<NativeImage> NativeImage::createTransient(PlatformImagePtr platformImage, GrDirectContext* grContext)
 {
     return create(WTF::move(platformImage), grContext);
 }
 
-RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer>&& pixelBuffer)
+RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer> pixelBuffer)
 {
     if (pixelBuffer->size().isEmpty())
         return nullptr;

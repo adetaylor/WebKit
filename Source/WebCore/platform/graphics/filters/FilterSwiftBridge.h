@@ -121,8 +121,8 @@ class Filter;
 class FilterEffectGeometry;
 
 FilterRendererParameters filterRendererParameters(const Filter&);
-FilterColorComponents filterColorComponents(const Color&, const ColorSpace&);
-FilterEffectGeometryValues filterEffectGeometryValues(const std::optional<FilterEffectGeometry>&);
+FilterColorComponents filterColorComponents(Color, ColorSpace);
+FilterEffectGeometryValues filterEffectGeometryValues(std::optional<FilterEffectGeometry>);
 #endif
 
 // Rects lent to Swift for one call: the filter regions of a CSS filter's functions.

@@ -31,6 +31,7 @@
 #include <WebCore/ProcessIdentifier.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
@@ -41,9 +42,16 @@ namespace WebKit {
 
 class RemoteSnapshotSink;
 
-class RemoteSnapshotPDFDrawingTask : public RefCounted<RemoteSnapshotPDFDrawingTask> {
+using RefPtrSharedBuffer = RefPtr<WebCore::SharedBuffer>;
+using RefSharedBuffer = Ref<WebCore::SharedBuffer>;
+using SharedBufferCompletionHandler = CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteSnapshotPDFDrawingTask.swift") RemoteSnapshotPDFDrawingTask : public RefCounted<RemoteSnapshotPDFDrawingTask> {
     WTF_MAKE_TZONE_ALLOCATED(RemoteSnapshotPDFDrawingTask);
 public:
+    SWIFT_UNSAFE void ref() const { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted::deref(); }
+
     static Ref<RemoteSnapshotPDFDrawingTask> create(RemoteSnapshotSink&, CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)>&&);
     ~RemoteSnapshotPDFDrawingTask();
 
@@ -56,7 +64,7 @@ private:
     RemoteSnapshotPDFDrawingTask(RemoteSnapshotSink&, CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)>&&);
 
     void sendToPrintProcess(WebCore::ProcessIdentifier);
-    void complete(Ref<WebCore::SharedBuffer>&&);
+    void complete(RefSharedBuffer);
     void fallback();
     void drawLocally();
     bool isFinished() const { return !m_sink; }
@@ -66,7 +74,7 @@ private:
 
     static uint64_t s_drawnInPrintProcessCount;
     static uint64_t s_drawnAfterPrintProcessFailedCount;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit
 

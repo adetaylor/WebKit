@@ -57,13 +57,13 @@ Gradient::~Gradient()
         observer->willDestroyGradient(*this);
 }
 
-void Gradient::adjustParametersForTiledDrawing(FloatSize& size, FloatRect& srcRect, const FloatSize& spacing) const
+FloatSizeAndRect Gradient::adjustParametersForTiledDrawing(FloatSize size, FloatRect srcRect, FloatSize spacing) const
 {
     if (srcRect.isEmpty())
-        return;
+        return { size, srcRect };
 
     if (!spacing.isZero())
-        return;
+        return { size, srcRect };
 
     WTF::switchOn(m_data,
         [&] (const LinearData& data) {
@@ -85,6 +85,7 @@ void Gradient::adjustParametersForTiledDrawing(FloatSize& size, FloatRect& srcRe
         [] (const ConicData&) {
         }
     );
+    return { size, srcRect };
 }
 
 bool Gradient::isZeroSize() const

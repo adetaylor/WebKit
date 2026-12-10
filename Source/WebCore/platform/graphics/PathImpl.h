@@ -92,7 +92,7 @@ public:
     virtual FloatRect fastBoundingRect() const = 0;
     virtual FloatRect boundingRect() const = 0;
 
-    WEBCORE_EXPORT void addObserver(WeakRef<RenderingResourceObserver>&&) const;
+    WEBCORE_EXPORT void addObserver(WeakRef<RenderingResourceObserver>) const;
 
     virtual bool isTransient() const { return true; }
 

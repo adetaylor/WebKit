@@ -55,7 +55,7 @@ struct FEImageParameters {
 // What WebCore's Swift can't do with FEImage's source image itself (FEImageBridge.cpp): draw all of a NativeImage into
 // `destinationRect` of `destination`, and with Core Image, read a NativeImage's size and CGImage and an ImageBuffer's
 // IOSurface (null if it has none).
-void feImageDrawNativeImage(NativeImage&, ImageBuffer& destination, const IntRect& destinationRect);
+void feImageDrawNativeImage(NativeImage&, ImageBuffer& destination, IntRect destinationRect);
 #if USE(CORE_IMAGE)
 IntSize feImageNativeImageSize(NativeImage&);
 CF_RETURNS_RETAINED CGImageRef feImageCopyNativeImagePlatformImage(NativeImage&);

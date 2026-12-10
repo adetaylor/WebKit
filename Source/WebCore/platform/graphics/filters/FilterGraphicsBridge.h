@@ -81,7 +81,7 @@ namespace FilterGraphicsBridge {
 RefPtr<PixelBuffer> createPixelBuffer(const FilterImageAllocator&, const PixelBufferFormat&, const IntSize&);
 RefPtr<ImageBuffer> createImageBuffer(const FilterImageAllocator&, const FloatSize&, const ColorSpace&, RenderingMode);
 RefPtr<PixelBuffer> getPixelBuffer(const ImageBuffer&, const PixelBufferFormat&, const IntRect& sourceRect, const FilterImageAllocator&);
-void putPixelBuffer(ImageBuffer&, const PixelBuffer&, const IntRect& sourceRect);
+void putPixelBuffer(ImageBuffer&, const PixelBuffer&, IntRect sourceRect);
 
 // PixelBuffer::size(), format() and bytes() return a reference or a span, which Swift can't use safely.
 inline IntSize size(const PixelBuffer& pixelBuffer) { return pixelBuffer.size(); }

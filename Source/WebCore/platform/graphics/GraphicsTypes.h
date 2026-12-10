@@ -173,8 +173,10 @@ enum TextAlign : uint8_t {
 
 String compositeOperatorName(WebCore::CompositeOperator, WebCore::BlendMode);
 String blendModeName(WebCore::BlendMode);
-NODELETE bool parseBlendMode(const String&, WebCore::BlendMode&);
-NODELETE bool parseCompositeAndBlendOperator(const String&, WebCore::CompositeOperator&, WebCore::BlendMode&);
+using OptionalBlendMode = std::optional<WebCore::BlendMode>;
+using OptionalCompositeAndBlendOperator = std::optional<std::pair<WebCore::CompositeOperator, WebCore::BlendMode>>;
+NODELETE OptionalBlendMode parseBlendMode(String);
+NODELETE OptionalCompositeAndBlendOperator parseCompositeAndBlendOperator(String);
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, WebCore::BlendMode);
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, WebCore::CompositeOperator);

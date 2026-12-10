@@ -87,7 +87,7 @@ RemoteNativeImageProxy::~RemoteNativeImageProxy()
         m_sharedResourceCache->releaseNativeImage(*this);
 }
 
-void RemoteNativeImageProxy::attachResourceCache(WeakRef<RemoteResourceCacheProxy>&& resourceCache)
+void RemoteNativeImageProxy::attachResourceCache(WeakRef<RemoteResourceCacheProxy> resourceCache)
 {
     ASSERT(isSharedNativeImage());
     ASSERT(!m_resourceCache);

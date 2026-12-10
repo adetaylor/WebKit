@@ -290,7 +290,7 @@ static IntRect scaledImageBufferRect(const FloatRect& rect, const FloatSize& sca
 static FloatSize clampingScaleForImageBufferSize(const FloatSize& size)
 {
     FloatSize clampingScale(1, 1);
-    ImageBuffer::sizeNeedsClamping(size, clampingScale);
+    clampingScale = ImageBuffer::sizeNeedsClamping(size, clampingScale).value_or(clampingScale);
     return clampingScale;
 }
 

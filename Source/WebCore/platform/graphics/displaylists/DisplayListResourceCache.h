@@ -44,6 +44,7 @@ class ResourceCache {
     WTF_MAKE_NONCOPYABLE(ResourceCache);
 public:
     WEBCORE_EXPORT ResourceCache();
+    ResourceCache(ResourceCache&&) = default;
     WEBCORE_EXPORT ~ResourceCache();
 
     WEBCORE_EXPORT void appendFont(Ref<const FontBase>&&);

@@ -576,9 +576,9 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
     if clampsFilterScale {
         var scaledFilterRegion = filterRegion
         scaledFilterRegion.scale(scale)
-        var clampingScale = WebCore.FloatSize(1, 1)
-        if WebCore.ImageBuffer.sizeNeedsClamping(scaledFilterRegion.size(), &clampingScale) {
-            filterScale = WebCore.FloatSize(scale.width() * clampingScale.width(), scale.height() * clampingScale.height())
+        let clampingScale = WebCore.FloatSize(1, 1)
+        if let clamped = WebCore.ImageBuffer.sizeNeedsClamping(scaledFilterRegion.size(), clampingScale).value {
+            filterScale = WebCore.FloatSize(scale.width() * clamped.width(), scale.height() * clamped.height())
         }
     }
     let accelerated = !hasEffects || (preferredRenderingModes & describedFilterRenderingModeAccelerated != 0 && effectsSupportAcceleratedRendering)

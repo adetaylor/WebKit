@@ -42,7 +42,7 @@
 
 namespace WebCore {
 static RetainPtr<CGColorRef> createCGColor(const Color&);
-static RetainPtr<CGColorRef> createCGColorInDestinationStandardRange(const Color&, const ColorSpace&);
+static RetainPtr<CGColorRef> createCGColorInDestinationStandardRange(Color, ColorSpace);
 }
 
 namespace WTF {
@@ -175,7 +175,7 @@ static RetainPtr<CGColorRef> createCGColor(const Color& color)
     return adoptCF(CGColorCreate(cgColorSpace.get(), cgFloatComponents.data()));
 }
 
-RetainPtr<CGColorRef> cachedCGColor(const Color& color)
+RetainPtr<CGColorRef> cachedCGColor(Color color)
 {
     if (auto srgb = color.tryGetAsSRGBABytes()) {
         switch (PackedColor::RGBA { *srgb }.value) {
@@ -201,7 +201,7 @@ RetainPtr<CGColorRef> cachedCGColor(const Color& color)
     return cache.get().get(color);
 }
 
-RetainPtr<CGColorRef> createCGColorInDestinationStandardRange(const Color& color, const ColorSpace& colorSpace)
+RetainPtr<CGColorRef> createCGColorInDestinationStandardRange(Color color, ColorSpace colorSpace)
 {
     auto clampingSpace = CGColorSpaceIsWideGamutRGB(protect(colorSpace.platformColorSpace()).get()) ? ColorSpaceName::DisplayP3 : ColorSpaceName::SRGB;
     auto [r, g, b, a] = color.toResolvedColorComponentsInColorSpace(clampingSpace);
@@ -210,7 +210,7 @@ RetainPtr<CGColorRef> createCGColorInDestinationStandardRange(const Color& color
     return adoptCF(CGColorCreate(cachedNullableCGColorSpaceSingleton(clampingSpace), sourceComponents.data()));
 }
 
-RetainPtr<CGColorRef> cachedCGColorInDestinationStandardRange(const Color& color, const ColorSpace& colorSpace)
+RetainPtr<CGColorRef> cachedCGColorInDestinationStandardRange(Color color, ColorSpace colorSpace)
 {
     if (color.tryGetAsSRGBABytes())
         return cachedCGColor(color);
@@ -222,7 +222,7 @@ RetainPtr<CGColorRef> cachedCGColorInDestinationStandardRange(const Color& color
     return cache.get().get(std::make_pair(color, colorSpace));
 }
 
-ColorComponents<float, 4> platformConvertColorComponents(ColorSpaceName inputColorSpace, ColorComponents<float, 4> inputColorComponents, const ColorSpace& outputColorSpace)
+ColorComponents<float, 4> platformConvertColorComponents(ColorSpaceName inputColorSpace, ColorComponents<float, 4> inputColorComponents, ColorSpace outputColorSpace)
 {
     auto [cgInputColorSpace, cgCompatibleComponents] = convertToCGCompatibleComponents(inputColorSpace, inputColorComponents);
     if (cgInputColorSpace == outputColorSpace.platformColorSpace())

@@ -71,7 +71,7 @@ RefPtr<PixelBuffer> getPixelBuffer(const ImageBuffer& imageBuffer, const PixelBu
     return imageBuffer.getPixelBuffer(format, sourceRect, *imageBufferAllocator);
 }
 
-void putPixelBuffer(ImageBuffer& imageBuffer, const PixelBuffer& pixelBuffer, const IntRect& sourceRect)
+void putPixelBuffer(ImageBuffer& imageBuffer, const PixelBuffer& pixelBuffer, IntRect sourceRect)
 {
     imageBuffer.putPixelBuffer(pixelBuffer, sourceRect);
 }

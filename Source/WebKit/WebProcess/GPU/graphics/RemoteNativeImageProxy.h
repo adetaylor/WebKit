@@ -64,7 +64,7 @@ public:
 
     // Called by the RemoteResourceCacheProxy that adopts a shared image into its rendering backend, so
     // that the image's destruction is reported to it and pixel read-back is routed through it.
-    void attachResourceCache(WeakRef<RemoteResourceCacheProxy>&&);
+    void attachResourceCache(WeakRef<RemoteResourceCacheProxy>);
 
 private:
     RemoteNativeImageProxy(const WebCore::IntSize&, WebCore::PlatformColorSpace&&, bool hasAlpha, WeakPtr<RemoteResourceCacheProxy>&&, RefPtr<RemoteSharedResourceCacheProxy>&&);

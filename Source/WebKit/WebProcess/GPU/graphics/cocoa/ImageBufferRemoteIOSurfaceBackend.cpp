@@ -75,8 +75,9 @@ std::optional<ImageBufferBackendHandle> ImageBufferRemoteIOSurfaceBackend::takeB
     return std::exchange(m_handle, { });
 }
 
-void ImageBufferRemoteIOSurfaceBackend::setBackendHandle(ImageBufferBackendHandle&& handle)
+void ImageBufferRemoteIOSurfaceBackend::setBackendHandle(ImageBufferBackendHandleArgument handleArgument)
 {
+    auto handle = handleArgument.take();
     if (!std::holds_alternative<MachSendRight>(handle)) {
         RELEASE_ASSERT_NOT_REACHED();
         return;

@@ -34,9 +34,7 @@ struct SVGPropertyTraits<BlendMode> {
 
     static BlendMode fromString(SVGElement&, const String& string)
     {
-        BlendMode mode = BlendMode::Normal;
-        parseBlendMode(string, mode);
-        return mode;
+        return parseBlendMode(string).value_or(BlendMode::Normal);
     }
 
     static String toString(BlendMode type)

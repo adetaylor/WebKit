@@ -318,7 +318,7 @@ template<typename Draw> void GraphicsContextCG::lendSwiftRendererForReplay(Graph
 CGAffineTransform getUserToBaseCTM(CGContextRef);
 
 enum class SingularValueSelection : bool { Smallest, Largest };
-CGFloat singularValue(const CGAffineTransform& userToBaseCTM, SingularValueSelection);
+CGFloat singularValue(CGAffineTransform userToBaseCTM, SingularValueSelection);
 
 } // namespace WebCore
 

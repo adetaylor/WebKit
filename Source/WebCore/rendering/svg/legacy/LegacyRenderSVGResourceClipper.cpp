@@ -182,7 +182,7 @@ ClipperData::Inputs LegacyRenderSVGResourceClipper::computeInputs(const Graphics
     FloatSize scale(absoluteTransform.xScale(), absoluteTransform.yScale());
 
     // Determine scale factor for the clipper. The size of intermediate ImageBuffers shouldn't be bigger than kMaxFilterSize.
-    ImageBuffer::sizeNeedsClamping(objectBoundingBox.size(), scale);
+    scale = ImageBuffer::sizeNeedsClamping(objectBoundingBox.size(), scale).value_or(scale);
 
     return { objectBoundingBox, clippedContentBounds, scale, usedZoom, context.paintingDisabled() };
 }

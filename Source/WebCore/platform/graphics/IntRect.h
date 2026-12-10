@@ -257,7 +257,7 @@ inline IntRect operator-(const IntRect& r, const IntPoint& offset)
 }
 
 #if USE(CG)
-NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(const CGRect&);
+NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(CGRect);
 #endif
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const IntRect&);

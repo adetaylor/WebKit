@@ -57,7 +57,7 @@ static cairo_status_t writeFunction(void* output, const unsigned char* data, uns
     return CAIRO_STATUS_SUCCESS;
 }
 
-Vector<uint8_t> platformEncodeData(const NativeImage& nativeImage, const String& mimeType, std::optional<double>)
+Vector<uint8_t> platformEncodeData(const NativeImage& nativeImage, String mimeType, std::optional<double>)
 {
     ASSERT_UNUSED(mimeType, mimeType == "image/png"_s); // Only PNG output is supported for now.
     auto platformImage = nativeImage.platformImage();
@@ -71,7 +71,7 @@ Vector<uint8_t> platformEncodeData(const NativeImage& nativeImage, const String&
 
 #else
 
-Vector<uint8_t> platformEncodeData(const NativeImage& image, const String& mimeType, std::optional<double> quality)
+Vector<uint8_t> platformEncodeData(const NativeImage& image, String mimeType, std::optional<double> quality)
 {
     auto* surface = image.platformImage().get();
     if (!surface)

@@ -59,8 +59,7 @@ static RefPtr<ImageBuffer> createImageBuffer(const FloatRect& targetRect, const 
     if (paintRect.isEmpty())
         return nullptr;
 
-    FloatSize scale;
-    FloatSize clampedSize = ImageBuffer::clampedSize(paintRect.size(), scale);
+    auto [clampedSize, scale] = ImageBuffer::clampedSize(paintRect.size(), FloatSize { });
 
     auto imageBuffer = context.createImageBuffer(clampedSize, 1, colorSpace, RenderingMode::Unaccelerated);
     if (!imageBuffer)

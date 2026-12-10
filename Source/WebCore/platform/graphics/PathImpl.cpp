@@ -175,7 +175,7 @@ bool PathImpl::hasSubpaths() const
     return rect.height() || rect.width();
 }
 
-void PathImpl::addObserver(WeakRef<RenderingResourceObserver>&& observer) const
+void PathImpl::addObserver(WeakRef<RenderingResourceObserver> observer) const
 {
     DataMutexLocker locker(lockedPathImplObserversMapSingleton());
     locker->ensure(this, [] {

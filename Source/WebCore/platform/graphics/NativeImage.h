@@ -72,21 +72,21 @@ class NativeImage : public ThreadSafeRefCounted<NativeImage>, public CanMakeThre
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(NativeImage);
 public:
 #if USE(SKIA)
-    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr&&, std::optional<GainMap>&&, GrDirectContext* = nullptr);
-    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr&&, GrDirectContext* = nullptr);
+    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr, std::optional<GainMap>, GrDirectContext* = nullptr);
+    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr, GrDirectContext* = nullptr);
     // Creates a NativeImage that is intended to be drawn once or only few times. Signals the platform to avoid generating any caches for the image.
-    static WEBCORE_EXPORT RefPtr<NativeImage> createTransient(PlatformImagePtr&&, GrDirectContext* = nullptr);
+    static WEBCORE_EXPORT RefPtr<NativeImage> createTransient(PlatformImagePtr, GrDirectContext* = nullptr);
 #else
-    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr&&, std::optional<GainMap>&&);
-    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr&&);
+    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr, std::optional<GainMap>);
+    static WEBCORE_EXPORT RefPtr<NativeImage> create(PlatformImagePtr);
     // Creates a NativeImage that is intended to be drawn once or only few times. Signals the platform to avoid generating any caches for the image.
-    static WEBCORE_EXPORT RefPtr<NativeImage> createTransient(PlatformImagePtr&&);
+    static WEBCORE_EXPORT RefPtr<NativeImage> createTransient(PlatformImagePtr);
 #endif
 
 #if USE(CG)
     WEBCORE_EXPORT static RefPtr<NativeImage> create(RetainPtr<CVPixelBufferRef>, CGImageAlphaInfo, RetainPtr<CGColorSpaceRef>);
 #endif
-    WEBCORE_EXPORT static RefPtr<NativeImage> create(Ref<PixelBuffer>&&);
+    WEBCORE_EXPORT static RefPtr<NativeImage> create(Ref<PixelBuffer>);
     WEBCORE_EXPORT static std::optional<Ref<NativeImage>> create(RefPtr<ShareableBitmap>&&); // Uses `std::optional<Ref<...>>` to conform to the interface needed by IPC infrastructure.
     WEBCORE_EXPORT static RefPtr<NativeImage> create(FragmentedSharedBuffer&, AlphaOption = AlphaOption::Premultiplied, GammaAndColorProfileOption = GammaAndColorProfileOption::Applied);
     WEBCORE_EXPORT static RefPtr<NativeImage> createFromPlatformResource(StringView name);
@@ -126,7 +126,7 @@ public:
 
     void clearSubimages();
 
-    WEBCORE_EXPORT void replacePlatformImage(PlatformImagePtr&&) const;
+    WEBCORE_EXPORT void replacePlatformImage(PlatformImagePtr) const;
 
 #if USE(SKIA) || USE(COORDINATED_GRAPHICS)
     uint64_t uniqueID() const;
