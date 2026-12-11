@@ -253,9 +253,10 @@ protected:
     bool m_hasForcedPurgeForTesting { false };
 };
 
-class SerializedImageBuffer {
+class SWIFT_PRIVATE_FILEID("WebCore/SerializedImageBuffer.swift") SerializedImageBuffer : public CanMakeThreadSafeCheckedPtr<SerializedImageBuffer> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(SerializedImageBuffer, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(SerializedImageBuffer);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(SerializedImageBuffer);
 public:
 
     SerializedImageBuffer() = default;
@@ -269,13 +270,17 @@ public:
     // Returns nullopt if this kind of buffer cannot cross a process boundary. The buffer is spent
     // either way.
     WEBCORE_EXPORT static std::optional<ImageBufferTransferHandle> sinkIntoTransferHandle(std::unique_ptr<SerializedImageBuffer>);
+    // What sinkIntoTransferHandle() passes the pointee to, so that Swift can implement it.
+    WEBCORE_EXPORT static std::optional<ImageBufferTransferHandle> sinkSerializedIntoTransferHandle(SerializedImageBuffer&);
 
     virtual bool isRemoteSerializedImageBufferProxy() const { return false; }
 
 protected:
     virtual RefPtr<ImageBuffer> sinkIntoImageBuffer() = 0;
     virtual std::optional<ImageBufferTransferHandle> sinkIntoTransferHandle() { return std::nullopt; }
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+
+using OptionalImageBufferTransferHandle = std::optional<ImageBufferTransferHandle>;
 
 WEBCORE_EXPORT TextStream& operator<<(TextStream&, const ImageBuffer&);
 

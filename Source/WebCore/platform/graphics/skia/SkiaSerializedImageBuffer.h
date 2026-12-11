@@ -38,6 +38,7 @@ class Nativeimage;
 
 class SkiaSerializedImageBuffer final : public SerializedImageBuffer {
     WTF_MAKE_TZONE_ALLOCATED(SkiaSerializedImageBuffer);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(SkiaSerializedImageBuffer);
 public:
     explicit SkiaSerializedImageBuffer(ImageBuffer&);
     virtual ~SkiaSerializedImageBuffer();
@@ -55,7 +56,7 @@ private:
     ThreadSafeWeakPtr<RunLoop> m_runLoop;
     std::unique_ptr<GLFence> m_fence;
     size_t m_memoryCost { 0 };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 
