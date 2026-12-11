@@ -36,18 +36,31 @@
 #include <WebCore/IOSurfacePool.h>
 #endif
 
+namespace WebCore {
+class FilterImageAllocator;
+}
+
 namespace WebKit {
+
+class RemoteGraphicsContext;
+class RemoteRenderingBackend;
 
 class ImageBufferShareableAllocator final : public WebCore::ImageBufferAllocator {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferShareableAllocator);
-public:
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferShareableAllocator);
+private:
+    friend class RemoteGraphicsContext;
+#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+    friend WebCore::FilterImageAllocator* createFilterImageAllocator(RemoteRenderingBackend*);
+#endif
+
+    // Not public, so that Swift can't construct one: Swift imports a public constructor even when it is SWIFT_UNSAFE.
 #if HAVE(IOSURFACE)
     ImageBufferShareableAllocator(const WebCore::ProcessIdentity&, WebCore::IOSurfacePool*, bool useIOSurfaceWebKitBehavior = false);
 #else
     ImageBufferShareableAllocator(const WebCore::ProcessIdentity&);
 #endif
 
-private:
     RefPtr<WebCore::ImageBuffer> createImageBuffer(const WebCore::FloatSize&, const WebCore::ColorSpace&, WebCore::RenderingMode) const final;
     RefPtr<WebCore::PixelBuffer> createPixelBuffer(const WebCore::PixelBufferFormat&, const WebCore::IntSize&) const final;
 
@@ -58,7 +71,7 @@ private:
     const RefPtr<WebCore::IOSurfacePool> m_ioSurfacePool;
     const bool m_useIOSurfaceWebKitBehavior { false };
 #endif
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit
 

@@ -57,7 +57,7 @@ protected:
 
     const RefPtr<cairo_surface_t> m_surface;
     mutable GraphicsContextCairo m_context;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

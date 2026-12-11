@@ -41,6 +41,7 @@
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ThreadSafeImageBufferFlusher);
+WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBufferBackend);
 
 IntSize ImageBufferBackend::calculateSafeBackendSize(const ImageBufferParameters& parameters)
 {
@@ -92,7 +93,7 @@ void ImageBufferBackend::convertToLuminanceMaskUint8()
 {
     IntRect sourceRect { { }, size() };
     PixelBufferFormat format { AlphaPremultiplication::Unpremultiplied, PixelFormat::RGBA8, colorSpace() };
-    auto pixelBuffer = ImageBufferAllocator().createPixelBuffer(format, sourceRect.size());
+    auto pixelBuffer = ImageBufferAllocator::defaultAllocator().createPixelBuffer(format, sourceRect.size());
     if (!pixelBuffer)
         return;
     getPixelBuffer(sourceRect, *pixelBuffer);

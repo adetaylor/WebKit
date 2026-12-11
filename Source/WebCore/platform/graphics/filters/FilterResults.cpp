@@ -39,7 +39,7 @@ namespace WebCore {
 WTF_MAKE_TZONE_ALLOCATED_IMPL(FilterResults);
 
 FilterResults::FilterResults(std::unique_ptr<ImageBufferAllocator>&& allocator)
-    : m_allocator(allocator ? WTF::move(allocator) : makeUnique<ImageBufferAllocator>())
+    : m_allocator(allocator ? WTF::move(allocator) : std::unique_ptr<ImageBufferAllocator>(new ImageBufferAllocator))
     , m_imageAllocator(FilterImageAllocator::create(*m_allocator))
 {
 #if USE(SWIFT_EMBEDDED)

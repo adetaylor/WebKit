@@ -54,6 +54,7 @@ using ImageBufferShareableBitmapBackendBase = WebCore::ImageBufferSkiaBackend;
 
 class ImageBufferShareableBitmapBackend final : public ImageBufferShareableBitmapBackendBase, public ImageBufferBackendHandleSharing {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferShareableBitmapBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferShareableBitmapBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferShareableBitmapBackend);
 
 public:
@@ -95,6 +96,6 @@ private:
 
     const Ref<WebCore::ShareableBitmap> m_bitmap;
     std::unique_ptr<WebCore::GraphicsContext> m_context;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit

@@ -40,7 +40,7 @@ protected:
     using ImageBufferBackend::ImageBufferBackend;
 
     WEBCORE_EXPORT String debugDescription() const override;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

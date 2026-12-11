@@ -106,7 +106,7 @@ private:
 
     static CGSubimageCacheWithTimer& subimageCacheSingleton();
     NODELETE static bool subimageCacheExists();
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 #endif // CACHE_SUBIMAGES
 

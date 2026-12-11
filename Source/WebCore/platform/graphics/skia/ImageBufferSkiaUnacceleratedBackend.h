@@ -35,6 +35,7 @@ namespace WebCore {
 
 class ImageBufferSkiaUnacceleratedBackend final : public ImageBufferSkiaSurfaceBackend {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferSkiaUnacceleratedBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferSkiaUnacceleratedBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferSkiaUnacceleratedBackend);
 public:
     static std::unique_ptr<ImageBufferSkiaUnacceleratedBackend> create(const ImageBufferParameters&, const ImageBufferCreationContext&);
@@ -45,7 +46,7 @@ private:
 
     RefPtr<NativeImage> copyNativeImage() final;
     RefPtr<NativeImage> createNativeImageReference() final;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

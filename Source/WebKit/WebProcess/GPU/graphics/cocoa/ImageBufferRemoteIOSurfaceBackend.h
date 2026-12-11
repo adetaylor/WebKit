@@ -36,6 +36,7 @@ namespace WebKit {
 
 class ImageBufferRemoteIOSurfaceBackend final : public WebCore::ImageBufferBackend, public ImageBufferBackendHandleSharing {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferRemoteIOSurfaceBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferRemoteIOSurfaceBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferRemoteIOSurfaceBackend);
 public:
     static WebCore::IntSize calculateSafeBackendSize(const WebCore::ImageBufferParameters&);
@@ -82,7 +83,7 @@ private:
     MachSendRight m_handle;
 
     WebCore::VolatilityState m_volatilityState { WebCore::VolatilityState::NonVolatile };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit
 

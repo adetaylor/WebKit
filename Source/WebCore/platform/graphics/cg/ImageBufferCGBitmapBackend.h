@@ -36,6 +36,7 @@ namespace WebCore {
 class ImageBufferCGBitmapBackend final : public ImageBufferCGBackend {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferCGBitmapBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferCGBitmapBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferCGBitmapBackend);
 public:
     ~ImageBufferCGBitmapBackend();
 
@@ -58,7 +59,7 @@ private:
 
     // The memory of the core's data provider, which lives as long as the core.
     std::span<uint8_t> m_data;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 
