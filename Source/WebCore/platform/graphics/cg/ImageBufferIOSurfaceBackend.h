@@ -40,6 +40,7 @@ class ImageBufferIOSurfaceDisplayDelegate;
 class WEBCORE_EXPORT ImageBufferIOSurfaceBackend : public ImageBufferCGBackend {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(ImageBufferIOSurfaceBackend, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(ImageBufferIOSurfaceBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferIOSurfaceBackend);
 public:
     static IntSize calculateSafeBackendSize(const ImageBufferParameters&);
     static unsigned calculateBytesPerRow(const IntSize& backendSize, PixelFormat);
@@ -95,7 +96,7 @@ protected:
 
     std::unique_ptr<IOSurface> m_surface;
     RefPtr<ImageBufferIOSurfaceDisplayDelegate> m_layerContentsDisplayDelegate;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

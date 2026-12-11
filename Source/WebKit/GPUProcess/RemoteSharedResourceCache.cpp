@@ -128,12 +128,12 @@ static bool useIOSurfaceWebKitBehavior(RemoteRenderingBackend& backend)
 FilterImageAllocator* createFilterImageAllocator(RemoteRenderingBackend* backend)
 {
     if (!backend)
-        return &FilterImageAllocator::create(makeUnique<ImageBufferAllocator>()).leakRef();
+        return &FilterImageAllocator::create(ImageBufferAllocator::defaultAllocator()).leakRef();
     Ref sharedResourceCache = backend->sharedResourceCache();
 #if HAVE(IOSURFACE)
-    auto allocator = makeUnique<ImageBufferShareableAllocator>(sharedResourceCache->resourceOwner(), &sharedResourceCache->ioSurfacePool(), useIOSurfaceWebKitBehavior(*backend));
+    std::unique_ptr<ImageBufferShareableAllocator> allocator(new ImageBufferShareableAllocator(sharedResourceCache->resourceOwner(), &sharedResourceCache->ioSurfacePool(), useIOSurfaceWebKitBehavior(*backend)));
 #else
-    auto allocator = makeUnique<ImageBufferShareableAllocator>(sharedResourceCache->resourceOwner());
+    std::unique_ptr<ImageBufferShareableAllocator> allocator(new ImageBufferShareableAllocator(sharedResourceCache->resourceOwner()));
 #endif
     return &FilterImageAllocator::create(WTF::move(allocator)).leakRef();
 }

@@ -561,7 +561,7 @@ private func shadowBlurBlurShadowBuffer(
         colorSpace: WebCore.GraphicsContextSwiftBridge.sRGBColorSpace()
     )
     let blurRect = WebCore.IntRect(WebCore.IntPoint(), WebCore.IntSize(templateSize.width, templateSize.height))
-    let layerData = layerImage.getPixelBuffer(format, blurRect, WebCore.ImageBufferAllocator())
+    let layerData = layerImage.getPixelBuffer(format, blurRect, WebCore.ImageBufferAllocator.defaultAllocator())
     guard let pixelBuffer = layerData.get() else {
         return
     }

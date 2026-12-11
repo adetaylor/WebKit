@@ -36,6 +36,7 @@
 #include <WebCore/PixelBufferFormat.h>
 #include <WebCore/PlatformLayer.h>
 #include <WebCore/RenderingMode.h>
+#include <wtf/CheckedPtr.h>
 #include <wtf/RefPtr.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
@@ -101,7 +102,9 @@ public:
     virtual bool isImageBufferBackendHandleSharing() const { return false; }
 };
 
-class ImageBufferBackend {
+class ImageBufferBackend : public CanMakeThreadSafeCheckedPtr<ImageBufferBackend> {
+    WTF_MAKE_TZONE_ALLOCATED_EXPORT(ImageBufferBackend, WEBCORE_EXPORT);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferBackend);
 public:
     WEBCORE_EXPORT virtual ~ImageBufferBackend();
 
@@ -198,7 +201,7 @@ protected:
     ColorSpace m_colorSpace;
     const ImageBufferFormat m_bufferFormat;
     const RenderingPurpose m_purpose;
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 WEBCORE_EXPORT TextStream& operator<<(TextStream&, SetNonVolatileResult);
 WEBCORE_EXPORT TextStream& operator<<(TextStream&, VolatilityState);

@@ -39,6 +39,7 @@ namespace WebKit {
 
 class ImageBufferShareableMappedIOSurfaceBackend final : public WebCore::ImageBufferIOSurfaceBackend, public ImageBufferBackendHandleSharing {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferShareableMappedIOSurfaceBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferShareableMappedIOSurfaceBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferShareableMappedIOSurfaceBackend);
 public:
     static std::unique_ptr<ImageBufferShareableMappedIOSurfaceBackend> create(const WebCore::ImageBufferParameters&, const WebCore::ImageBufferCreationContext&);
@@ -53,7 +54,7 @@ private:
     ImageBufferBackendSharing* toBackendSharing() final { return this; }
 
     String debugDescription() const final;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit
 

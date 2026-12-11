@@ -60,7 +60,7 @@ protected:
 
     sk_sp<SkSurface> m_surface;
     GraphicsContextSkia m_context;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

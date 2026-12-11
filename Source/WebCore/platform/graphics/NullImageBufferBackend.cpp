@@ -29,10 +29,13 @@
 #include "ImageBuffer.h"
 #include "NativeImage.h"
 #include "PixelBuffer.h"
+#include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/TextStream.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
+
+WTF_MAKE_TZONE_ALLOCATED_IMPL(NullImageBufferBackend);
 
 std::unique_ptr<NullImageBufferBackend> NullImageBufferBackend::create(const ImageBufferParameters& parameters, const ImageBufferCreationContext&)
 {

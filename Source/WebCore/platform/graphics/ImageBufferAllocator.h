@@ -27,24 +27,36 @@
 
 #include <WebCore/PixelBufferFormat.h>
 #include <WebCore/RenderingMode.h>
+#include <wtf/CheckedPtr.h>
+#include <wtf/Forward.h>
 #include <wtf/RefPtr.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
+class FilterResults;
 class FloatSize;
 class ImageBuffer;
 class IntSize;
 class PixelBuffer;
 
-class ImageBufferAllocator {
+class ImageBufferAllocator : public CanMakeThreadSafeCheckedPtr<ImageBufferAllocator> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(ImageBufferAllocator, WEBCORE_EXPORT);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferAllocator);
 public:
-    NODELETE WEBCORE_EXPORT ImageBufferAllocator();
     WEBCORE_EXPORT virtual ~ImageBufferAllocator();
+    WEBCORE_EXPORT static ImageBufferAllocator& defaultAllocator();
 
     virtual RefPtr<ImageBuffer> createImageBuffer(const FloatSize&, const ColorSpace&, RenderingMode) const;
     WEBCORE_EXPORT virtual RefPtr<PixelBuffer> createPixelBuffer(const PixelBufferFormat&, const IntSize&) const;
-};
+
+protected:
+    // Not public, so that Swift can't construct one: Swift imports a public constructor even when it is SWIFT_UNSAFE.
+    NODELETE WEBCORE_EXPORT ImageBufferAllocator();
+
+private:
+    friend class FilterResults;
+    friend class WTF::NeverDestroyed<ImageBufferAllocator>;
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore

@@ -28,6 +28,7 @@
 
 #include "ImageBuffer.h"
 #include "TypedArrayPixelBuffer.h"
+#include <wtf/NeverDestroyed.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
@@ -36,6 +37,12 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBufferAllocator);
 
 ImageBufferAllocator::ImageBufferAllocator() = default;
 ImageBufferAllocator::~ImageBufferAllocator() = default;
+
+ImageBufferAllocator& ImageBufferAllocator::defaultAllocator()
+{
+    static NeverDestroyed<ImageBufferAllocator> allocator;
+    return allocator.get();
+}
 
 RefPtr<ImageBuffer> ImageBufferAllocator::createImageBuffer(const FloatSize& size, const ColorSpace& colorSpace, RenderingMode renderingMode) const
 {

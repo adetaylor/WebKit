@@ -28,6 +28,7 @@
 #include <WebCore/ImageBufferBackend.h>
 #include <WebCore/NullGraphicsContext.h>
 #include <memory>
+#include <wtf/TZoneMalloc.h>
 #include <wtf/TypeCasts.h>
 
 namespace WebCore {
@@ -36,6 +37,8 @@ class ImageBuffer;
 
 // Backend for ImageBuffers that failed to allocate.
 class WEBCORE_EXPORT NullImageBufferBackend final : public ImageBufferBackend {
+    WTF_MAKE_TZONE_ALLOCATED_EXPORT(NullImageBufferBackend, WEBCORE_EXPORT);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(NullImageBufferBackend);
 public:
     static std::unique_ptr<NullImageBufferBackend> create(const ImageBufferParameters&, const ImageBufferCreationContext&);
     ~NullImageBufferBackend();
@@ -58,7 +61,7 @@ private:
     bool isNullImageBufferBackend() const final;
 
     std::unique_ptr<NullGraphicsContext> m_context;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 // An empty image buffer with a NullImageBufferBackend, for Swift, which can't call ImageBuffer::create<NullImageBufferBackend>().
 WEBCORE_EXPORT RefPtr<ImageBuffer> createNullImageBuffer();

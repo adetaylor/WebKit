@@ -165,7 +165,7 @@ private func feDropShadowBlur(
 
     let format = WebCore.PixelBufferFormat(alphaFormat: .Premultiplied, pixelFormat: .RGBA8, colorSpace: copy colorSpace)
     let shadowArea = WebCore.IntRect(WebCore.IntPoint(), image.truncatedLogicalSize())
-    let shadowData = image.getPixelBuffer(format, shadowArea, WebCore.ImageBufferAllocator())
+    let shadowData = image.getPixelBuffer(format, shadowArea, WebCore.ImageBufferAllocator.defaultAllocator())
     guard let pixelBuffer = shadowData.get() else {
         return false
     }

@@ -411,9 +411,9 @@ void RemoteGraphicsContext::drawFilteredImageBuffer(std::optional<RenderingResou
 
     if (!svgFilter || !svgFilter->hasValidRenderingResourceIdentifier()) {
 #if HAVE(IOSURFACE)
-        FilterResults results(makeUnique<ImageBufferShareableAllocator>(m_sharedResourceCache->resourceOwner(), &m_sharedResourceCache->ioSurfacePool(), useIOSurfaceWebKitBehavior()));
+        FilterResults results(std::unique_ptr<ImageBufferShareableAllocator>(new ImageBufferShareableAllocator(m_sharedResourceCache->resourceOwner(), &m_sharedResourceCache->ioSurfacePool(), useIOSurfaceWebKitBehavior())));
 #else
-        FilterResults results(makeUnique<ImageBufferShareableAllocator>(m_sharedResourceCache->resourceOwner()));
+        FilterResults results(std::unique_ptr<ImageBufferShareableAllocator>(new ImageBufferShareableAllocator(m_sharedResourceCache->resourceOwner())));
 #endif
         drawFilteredImageBufferInternal(sourceImageIdentifier, sourceImageRect, filter, results);
         return;
@@ -427,9 +427,9 @@ void RemoteGraphicsContext::drawFilteredImageBuffer(std::optional<RenderingResou
 
     auto& results = cachedSVGFilter->ensureResults([&]() {
 #if HAVE(IOSURFACE)
-        auto allocator = makeUnique<ImageBufferShareableAllocator>(m_sharedResourceCache->resourceOwner(), &m_sharedResourceCache->ioSurfacePool(), useIOSurfaceWebKitBehavior());
+        std::unique_ptr<ImageBufferShareableAllocator> allocator(new ImageBufferShareableAllocator(m_sharedResourceCache->resourceOwner(), &m_sharedResourceCache->ioSurfacePool(), useIOSurfaceWebKitBehavior()));
 #else
-        auto allocator = makeUnique<ImageBufferShareableAllocator>(m_sharedResourceCache->resourceOwner());
+        std::unique_ptr<ImageBufferShareableAllocator> allocator(new ImageBufferShareableAllocator(m_sharedResourceCache->resourceOwner()));
 #endif
         return makeUnique<FilterResults>(WTF::move(allocator));
     });

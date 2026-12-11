@@ -38,6 +38,7 @@ namespace WebCore {
 
 class ImageBufferCairoImageSurfaceBackend : public ImageBufferCairoSurfaceBackend {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferCairoImageSurfaceBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferCairoImageSurfaceBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferCairoImageSurfaceBackend);
 public:
     static IntSize calculateSafeBackendSize(const ImageBufferParameters&);
@@ -53,7 +54,7 @@ private:
     unsigned bytesPerRow() const override;
 
     void platformTransformColorSpace(const std::array<uint8_t, 256>& lookUpTable) override;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

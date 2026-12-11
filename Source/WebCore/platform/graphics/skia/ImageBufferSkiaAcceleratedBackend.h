@@ -44,6 +44,7 @@ class SkiaSwitchableCanvas;
 
 class ImageBufferSkiaAcceleratedBackend final : public ImageBufferSkiaSurfaceBackend {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferSkiaAcceleratedBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferSkiaAcceleratedBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferSkiaAcceleratedBackend);
 public:
     static std::unique_ptr<ImageBufferSkiaAcceleratedBackend> create(const ImageBufferParameters&, const ImageBufferCreationContext&);
@@ -79,7 +80,7 @@ private:
     SkPictureRecorder m_pictureRecorder;
     const std::unique_ptr<SkiaSwitchableCanvas> m_switchableCanvas;
     const std::unique_ptr<GraphicsContextSkia> m_canvasRecordingContext;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

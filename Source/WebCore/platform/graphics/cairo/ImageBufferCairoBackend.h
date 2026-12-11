@@ -43,7 +43,7 @@ protected:
     using ImageBufferBackend::ImageBufferBackend;
 
     virtual void platformTransformColorSpace(const std::array<uint8_t, 256>&) { }
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

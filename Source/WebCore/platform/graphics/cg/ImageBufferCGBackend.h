@@ -50,7 +50,7 @@ protected:
     std::unique_ptr<GraphicsContextCG> m_context;
     // Empty for the backends whose surface has no core.
     ImageBufferSurface m_core;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore
 

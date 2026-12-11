@@ -217,7 +217,7 @@ protected:
 RefPtr<PixelBuffer> AnyPixelBufferFormatTest::createPixelBuffer(const IntSize& size, const ColorSpace& colorSpace) const
 {
     PixelBufferFormat format { alphaFormat(), pixelFormat(), colorSpace };
-    return ImageBufferAllocator().createPixelBuffer(format, size);
+    return ImageBufferAllocator::defaultAllocator().createPixelBuffer(format, size);
 }
 
 RefPtr<PixelBuffer> AnyPixelBufferFormatTest::createTestPatternPixelBuffer(const IntSize& size, const ColorSpace& colorSpace, std::span<const TestPattern> testPattern) const

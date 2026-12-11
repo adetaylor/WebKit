@@ -36,6 +36,7 @@ namespace WebKit {
 
 class DynamicContentScalingImageBufferBackend : public WebCore::ImageBufferCGBackend, public ImageBufferBackendHandleSharing {
     WTF_MAKE_TZONE_ALLOCATED(DynamicContentScalingImageBufferBackend);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DynamicContentScalingImageBufferBackend);
     WTF_MAKE_NONCOPYABLE(DynamicContentScalingImageBufferBackend);
 public:
     size_t memoryCost() const final { return WebCore::ImageBufferBackend::calculateMemoryCost(size(), calculateBytesPerRow(size(), pixelFormat())); }
@@ -70,7 +71,7 @@ protected:
     mutable std::unique_ptr<WebCore::GraphicsContextCG> m_context;
     const RetainPtr<id> m_resourceCache;
     WebCore::RenderingMode m_renderingMode;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 }
 
