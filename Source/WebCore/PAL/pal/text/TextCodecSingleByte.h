@@ -36,14 +36,14 @@ public:
     static void registerEncodingNames(EncodingNameRegistrar);
     static void registerCodecs(TextCodecRegistrar);
 
-    enum class Encoding : uint8_t;
+    using Encoding = TextCodecSingleByteEncoding;
     NODELETE explicit TextCodecSingleByte(Encoding);
 
 private:
     String decode(std::span<const uint8_t>, bool flush, bool stopOnError, bool& sawError) final;
     Vector<uint8_t> encode(StringView, UnencodableHandling) const final;
 
-    const Encoding m_encoding;
+    const TextCodecID m_codec;
 };
 
 } // namespace PAL

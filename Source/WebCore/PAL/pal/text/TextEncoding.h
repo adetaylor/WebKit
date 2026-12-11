@@ -25,8 +25,8 @@
 
 #pragma once
 
-#include "UnencodableHandling.h"
 #include <pal/ExportMacros.h>
+#include <pal/text/UnencodableHandling.h>
 #include <wtf/URL.h>
 #include <wtf/text/StringView.h>
 #include <wtf/text/WTFString.h>

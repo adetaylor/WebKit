@@ -26,10 +26,10 @@
 #include "config.h"
 #include "TextCodecReplacement.h"
 
+#include "PALSwiftBoundaryTypes.h"
 #include <wtf/Function.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/WTFString.h>
-#include <wtf/unicode/CharacterNames.h>
 
 namespace PAL {
 
@@ -56,10 +56,13 @@ void TextCodecReplacement::registerCodecs(TextCodecRegistrar registrar)
 String TextCodecReplacement::decode(std::span<const uint8_t>, bool, bool, bool& sawError)
 {
     sawError = true;
-    if (m_sentEOF)
+    char16_t character = pal::textCodecReplacementStep(m_sentEOF);
+    if (!character)
         return emptyString();
-    m_sentEOF = true;
-    return span(replacementCharacter);
+    std::span<char16_t> characters;
+    Ref string = StringImpl::createUninitialized(1, characters);
+    characters[0] = character;
+    return String { WTF::move(string) };
 }
 
 Vector<uint8_t> TextCodecReplacement::encode(StringView string, UnencodableHandling) const

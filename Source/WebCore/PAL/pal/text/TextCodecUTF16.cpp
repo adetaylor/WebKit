@@ -26,18 +26,16 @@
 #include "config.h"
 #include "TextCodecUTF16.h"
 
+#include "PALSwiftBoundaryTypes.h"
 #include <wtf/TZoneMallocInlines.h>
-#include <wtf/text/CString.h>
-#include <wtf/text/StringBuilder.h>
 #include <wtf/text/WTFString.h>
-#include <wtf/unicode/CharacterNames.h>
 
 namespace PAL {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(TextCodecUTF16);
 
 inline TextCodecUTF16::TextCodecUTF16(bool littleEndian)
-    : m_littleEndian(littleEndian)
+    : m_kind(littleEndian ? TextCodecKind::UTF16LE : TextCodecKind::UTF16BE)
 {
 }
 
@@ -66,100 +64,27 @@ void TextCodecUTF16::registerCodecs(TextCodecRegistrar registrar)
     });
 }
 
-// https://encoding.spec.whatwg.org/#shared-utf-16-decoder
-String TextCodecUTF16::decode(std::span<const uint8_t> bytes, bool flush, bool, bool& sawError)
+String TextCodecUTF16::decode(std::span<const uint8_t> bytes, bool flush, bool stopOnError, bool& sawError)
 {
-    size_t index = 0;
-    size_t lengthMinusOne = bytes.size() - 1;
-
-    StringBuilder result;
-    result.reserveCapacity(bytes.size() / 2);
-
-    auto processCodeUnit = [&] (char16_t codeUnit) {
-        if (std::exchange(m_shouldStripByteOrderMark, false) && codeUnit == byteOrderMark)
-            return;
-        if (m_leadSurrogate) {
-            auto leadSurrogate = *std::exchange(m_leadSurrogate, std::nullopt);
-            if (U16_IS_TRAIL(codeUnit)) {
-                char32_t codePoint = U16_GET_SUPPLEMENTARY(leadSurrogate, codeUnit);
-                result.append(codePoint);
-                return;
-            }
-            sawError = true;
-            result.append(replacementCharacter);
-        }
-        if (U16_IS_LEAD(codeUnit)) {
-            m_leadSurrogate = codeUnit;
-            return;
-        }
-        if (U16_IS_TRAIL(codeUnit)) {
-            sawError = true;
-            result.append(replacementCharacter);
-            return;
-        }
-        result.append(codeUnit);
-    };
-    auto processBytesLE = [&] (uint8_t first, uint8_t second) {
-        processCodeUnit(first | (second << 8));
-    };
-    auto processBytesBE = [&] (uint8_t first, uint8_t second) {
-        processCodeUnit((first << 8) | second);
-    };
-
-    if (!bytes.empty()) {
-        if (m_leadByte && index < bytes.size()) {
-            auto leadByte = *std::exchange(m_leadByte, std::nullopt);
-            auto trailByte = bytes[index++];
-            if (m_littleEndian)
-                processBytesLE(leadByte, trailByte);
-            else
-                processBytesBE(leadByte, trailByte);
-        }
-        if (m_littleEndian) {
-            for (; index < lengthMinusOne; index += 2)
-                processBytesLE(bytes[index], bytes[index + 1]);
-        } else {
-            for (; index < lengthMinusOne; index += 2)
-                processBytesBE(bytes[index], bytes[index + 1]);
-        }
-
-        if (index == lengthMinusOne) {
-            ASSERT(!m_leadByte);
-            m_leadByte = bytes[index];
-        } else
-            ASSERT(index == bytes.size());
-    }
-
-    if (flush) {
-        m_shouldStripByteOrderMark = false;
-        if (m_leadByte || m_leadSurrogate) {
-            m_leadByte = std::nullopt;
-            m_leadSurrogate = std::nullopt;
-            sawError = true;
-            result.append(replacementCharacter);
-        }
-    }
-
-    return result.toString();
+    // Crashes where StringBuilder::reserveCapacity(bytes.size() / 2) does.
+    RELEASE_ASSERT(bytes.size() / 2 <= String::MaxLength);
+    // Each code unit gives at most one character, except that the first one gives two when a lead
+    // surrogate is held; flushing a held byte, or anything held without a code unit, gives U+FFFD.
+    // Without a code unit that U+FFFD is all the call writes, so no 8-bit string is made.
+    size_t byteCount = bytes.size() + m_state.leadByte.has_value();
+    size_t codeUnits = byteCount / 2;
+    size_t capacity = codeUnits ? codeUnits + m_state.leadSurrogate.has_value() + (flush && byteCount % 2) : flush && (byteCount || m_state.leadSurrogate.has_value());
+    return decodeWithState({ m_kind, { }, { } }, m_state, bytes, flush, stopOnError, sawError, std::min<size_t>(capacity, String::MaxLength), codeUnits ? WritesOnlyReplacementCharacters::No : WritesOnlyReplacementCharacters::Yes, bytes.size() / 2);
 }
 
 Vector<uint8_t> TextCodecUTF16::encode(StringView string, UnencodableHandling) const
 {
     Vector<uint8_t> result(WTF::checkedProduct<size_t>(string.length(), 2));
-    size_t index = 0;
-
-    if (m_littleEndian) {
-        for (auto character : string.codeUnits()) {
-            result[index++] = character;
-            result[index++] = character >> 8;
-        }
-    } else {
-        for (auto character : string.codeUnits()) {
-            result[index++] = character >> 8;
-            result[index++] = character;
-        }
-    }
-
+    bool isLittleEndian = m_kind == TextCodecKind::UTF16LE;
+    if (string.is8Bit())
+        pal::textCodecFillUTF16FromLatin1(isLittleEndian, byteCast<uint8_t>(string.span8()), result.mutableSpan());
+    else
+        pal::textCodecFillUTF16FromUTF16(isLittleEndian, string.span16(), result.mutableSpan());
     return result;
 }
 

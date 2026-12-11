@@ -26,9 +26,10 @@
 
 #pragma once
 
-#include "UnencodableHandling.h"
 #include <array>
 #include <memory>
+#include <pal/text/TextCodecBoundaryTypes.h>
+#include <pal/text/UnencodableHandling.h>
 #include <span>
 #include <unicode/umachine.h>
 #include <wtf/Forward.h>
@@ -60,7 +61,15 @@ public:
     static std::span<char> getUnencodableReplacement(char32_t, UnencodableHandling, UnencodableReplacementArray& replacement LIFETIME_BOUND);
 };
 
-Function<void(char32_t, Vector<uint8_t>&)> unencodableHandler(UnencodableHandling);
+enum class WritesOnlyReplacementCharacters : bool { No, Yes };
+
+// Decodes `data` with the Swift decoder of `codec`, from `state`, which then holds the state for the next
+// call. `capacity` is the most characters it writes; the two defaults are for the codecs that need them.
+// FIXME: (rdar://186723514) An @_expose(Cxx) function cannot take a Span, so the decode buffers are C++'s.
+String decodeWithState(TextCodecID, TextCodecDecoderState&, std::span<const uint8_t> data, bool flush, bool stopOnError, bool& sawError, size_t capacity, WritesOnlyReplacementCharacters = WritesOnlyReplacementCharacters::No, size_t reservedCapacity = 0);
+
+// Encodes `string` with the Swift encoder of `codec`, from its 8-bit or its 16-bit characters.
+Vector<uint8_t> encodeWithCodec(TextCodecID, StringView, UnencodableHandling);
 
 using EncodingNameRegistrar = void (*)(ASCIILiteral alias, ASCIILiteral name);
 

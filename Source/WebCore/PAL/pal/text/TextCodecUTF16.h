@@ -26,7 +26,6 @@
 #pragma once
 
 #include "TextCodec.h"
-#include <optional>
 #include <wtf/TZoneMalloc.h>
 
 namespace PAL {
@@ -40,14 +39,12 @@ public:
     NODELETE explicit TextCodecUTF16(bool littleEndian);
 
 private:
-    void stripByteOrderMark() final { m_shouldStripByteOrderMark = true; }
+    void stripByteOrderMark() final { m_state.shouldStripByteOrderMark = true; }
     String decode(std::span<const uint8_t>, bool flush, bool stopOnError, bool& sawError) final;
     Vector<uint8_t> encode(StringView, UnencodableHandling) const final;
 
-    bool m_littleEndian;
-    std::optional<uint8_t> m_leadByte;
-    std::optional<char16_t> m_leadSurrogate;
-    bool m_shouldStripByteOrderMark { false };
+    TextCodecKind m_kind;
+    TextCodecDecoderState m_state { };
 };
 
 } // namespace PAL

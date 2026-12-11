@@ -26,8 +26,13 @@
 
 #include "config.h"
 #include "TextCodec.h"
+
+#include "PALSwiftBoundaryTypes.h"
+#include <limits>
 #include <unicode/uchar.h>
+#include <wtf/StdLibExtras.h>
 #include <wtf/TZoneMallocInlines.h>
+#include <wtf/text/StringView.h>
 #include <wtf/text/WTFString.h>
 #include <wtf/unicode/CharacterNames.h>
 
@@ -63,6 +68,52 @@ std::span<char> TextCodec::getUnencodableReplacement(char32_t codePoint, Unencod
     ASSERT_NOT_REACHED();
     replacement[0] = '\0';
     return std::span { replacement }.first(0);
+}
+
+String decodeWithState(TextCodecID codec, TextCodecDecoderState& state, std::span<const uint8_t> bytes, bool flush, bool stopOnError, bool& sawError, size_t capacity, WritesOnlyReplacementCharacters writesOnlyReplacementCharacters, size_t reservedCapacity)
+{
+    RELEASE_ASSERT(capacity <= std::numeric_limits<unsigned>::max());
+
+    // The string is allocated once at `capacity`, which crashes past String::MaxLength, and is shrunk to
+    // the characters written.
+    auto finishDecodedString = [&]<typename CharacterType>(Ref<StringImpl>&& string, std::span<CharacterType> characters, const TextCodecDecodeResult& result) -> String {
+        RELEASE_ASSERT_WITH_SECURITY_IMPLICATION(result.charactersWritten <= characters.size());
+        RELEASE_ASSERT(result.charactersWritten <= String::MaxLength);
+        if (result.sawError)
+            sawError = true;
+        state = result.state;
+        if (result.charactersWritten == characters.size())
+            return String { WTF::move(string) };
+        // Shrinks the string in place where the allocator can, as StringBuilder::toString does.
+        CharacterType* shrunkCharacters;
+        return String { StringImpl::reallocate(WTF::move(string), result.charactersWritten, shrunkCharacters) };
+    };
+
+    std::span<Latin1Character> characters;
+    Ref string = StringImpl::createUninitialized(writesOnlyReplacementCharacters == WritesOnlyReplacementCharacters::Yes ? 0 : capacity, characters);
+    auto result = pal::textCodecDecodeToLatin1(codec, state, bytes, byteCast<uint8_t>(characters), flush, stopOnError, sawError);
+    if (!result.needsUpconvert)
+        return finishDecodedString(WTF::move(string), characters, result);
+
+    RELEASE_ASSERT_WITH_SECURITY_IMPLICATION(result.charactersWritten <= characters.size());
+    RELEASE_ASSERT_WITH_SECURITY_IMPLICATION(result.bytesRead <= bytes.size());
+    if (result.sawError)
+        sawError = true;
+    // Crashes where a StringBuilder that reserved `reservedCapacity` 8-bit characters crashes on upconverting,
+    // which is when min(2 * reservedCapacity, String::MaxLength) is not a valid length.
+    RELEASE_ASSERT(StringImpl::isValidLength<char16_t>(std::min<size_t>(2 * reservedCapacity, String::MaxLength)));
+    std::span<char16_t> characters16;
+    Ref string16 = StringImpl::createUninitialized(capacity, characters16);
+    StringImpl::copyCharacters(characters16, characters.first(result.charactersWritten));
+    result = pal::textCodecDecodeToUTF16(codec, result.state, bytes.subspan(result.bytesRead), characters16, result.charactersWritten, flush, stopOnError, sawError);
+    return finishDecodedString(WTF::move(string16), characters16, result);
+}
+
+Vector<uint8_t> encodeWithCodec(TextCodecID codec, StringView string, UnencodableHandling handling)
+{
+    if (string.is8Bit())
+        return pal::textCodecEncodeFromLatin1(codec, byteCast<uint8_t>(string.span8()), handling);
+    return pal::textCodecEncodeFromUTF16(codec, string.span16(), handling);
 }
 
 } // namespace PAL
