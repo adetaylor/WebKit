@@ -94,6 +94,8 @@ class RemoteTextDetectorProxy;
 class RemoteFaceDetectorProxy;
 }
 
+using RefPtrRemoteImageBufferProxy = RefPtr<RemoteImageBufferProxy>;
+
 class RemoteRenderingBackendProxy
     : public IPC::Connection::Client, public RefCounted<RemoteRenderingBackendProxy>, SerialFunctionDispatcher {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(RemoteRenderingBackendProxy);
@@ -102,8 +104,8 @@ public:
     static Ref<RemoteRenderingBackendProxy> create(WebPage&);
     static Ref<RemoteRenderingBackendProxy> create(SerialFunctionDispatcher&);
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     ~RemoteRenderingBackendProxy();
 
@@ -114,7 +116,11 @@ public:
     std::unique_ptr<RemoteSerializedImageBufferProxy> moveToSerializedBuffer(RemoteImageBufferProxy&);
     // The GPU process turns the buffer into the returned NativeImage without copying the pixels.
     Ref<RemoteNativeImageProxy> sinkIntoNativeImage(RemoteImageBufferProxy&);
-    RefPtr<RemoteImageBufferProxy> moveToImageBuffer(RemoteSerializedImageBufferProxy&);
+    // createImageBufferForSerialized() then sendMoveToImageBuffer(), split so that Swift can implement moveToImageBuffer()
+    // without calling serialized.identifier(), a member of Identified<>.
+    RefPtrRemoteImageBufferProxy moveToImageBuffer(RemoteSerializedImageBufferProxy&);
+    RefPtrRemoteImageBufferProxy createImageBufferForSerialized(RemoteSerializedImageBufferProxy&);
+    void sendMoveToImageBuffer(RemoteSerializedImageBufferProxy&, RemoteImageBufferProxy&);
     std::optional<WebCore::ImageBufferTransferIdentifier> moveSerializedBufferToTransferHeap(RemoteSerializedImageBufferProxy&);
     RefPtr<RemoteImageBufferProxy> takeTransferredBuffer(const WebCore::ImageBufferTransferHandle&);
 
@@ -272,7 +278,7 @@ private:
     RenderingUpdateID m_renderingUpdateID;
     RenderingUpdateID m_didRenderingUpdateID;
     bool m_isResponsive { true };
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebKit
 

@@ -243,6 +243,9 @@
 #if ENABLE(GPU_PROCESS)
 // GPUConnectionToWebProcess.swift holds the connection's rendering backends on every port with the GPU process.
 #include "RemoteRenderingBackend.h"
+// The web process's proxies of the GPU process's image buffers and rendering backend, for Swift that holds them.
+#include "RemoteImageBufferProxy.h"
+#include "RemoteRenderingBackendProxy.h"
 #endif
 
 // The headers both renderers' Swift uses.

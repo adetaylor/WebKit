@@ -162,6 +162,7 @@ RefPtr<ImageBuffer> SerializedImageBuffer::sinkIntoImageBuffer(std::unique_ptr<S
 // pass it as-is, as long as this is the only reference.
 class DefaultSerializedImageBuffer : public SerializedImageBuffer {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(DefaultSerializedImageBuffer);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DefaultSerializedImageBuffer);
 public:
     DefaultSerializedImageBuffer(ImageBuffer* image)
         : m_buffer(image)
@@ -558,7 +559,12 @@ std::optional<ImageBufferTransferHandle> SerializedImageBuffer::sinkIntoTransfer
 {
     if (!buffer)
         return std::nullopt;
-    return buffer->sinkIntoTransferHandle();
+    return sinkSerializedIntoTransferHandle(*buffer);
+}
+
+std::optional<ImageBufferTransferHandle> SerializedImageBuffer::sinkSerializedIntoTransferHandle(SerializedImageBuffer& buffer)
+{
+    return buffer.sinkIntoTransferHandle();
 }
 
 RefPtr<ImageBuffer> ImageBuffer::createFromTransferHandle(const ImageBufferTransferHandle& handle, GraphicsClient* graphicsClient)

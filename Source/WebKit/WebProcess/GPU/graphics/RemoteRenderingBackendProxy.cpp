@@ -352,7 +352,7 @@ std::unique_ptr<RemoteSerializedImageBufferProxy> RemoteRenderingBackendProxy::m
     // Backing store this process allocated travels with the serialized buffer. For
     // anything else the pixels stay in the GPU process and the handle, if it is ever
     // needed, is asked for after the buffer is re-materialised.
-    std::unique_ptr result = makeUnique<RemoteSerializedImageBufferProxy>(imageBuffer.parameters(), imageBuffer.renderingMode(), imageBuffer.memoryCost(), imageBuffer.takeBackendHandleForSerialization(), *this);
+    std::unique_ptr<RemoteSerializedImageBufferProxy> result { new RemoteSerializedImageBufferProxy(imageBuffer.parameters(), imageBuffer.renderingMode(), imageBuffer.memoryCost(), imageBuffer.takeBackendHandleForSerialization(), *this) };
     send(Messages::RemoteRenderingBackend::MoveToSerializedBuffer(identifier, result->identifier()));
     return result;
 }
@@ -392,7 +392,16 @@ static std::unique_ptr<ImageBufferBackend> createBackendForSerializedBuffer(cons
     return nullptr;
 }
 
-RefPtr<RemoteImageBufferProxy> RemoteRenderingBackendProxy::moveToImageBuffer(RemoteSerializedImageBufferProxy& serialized)
+RefPtrRemoteImageBufferProxy RemoteRenderingBackendProxy::moveToImageBuffer(RemoteSerializedImageBufferProxy& serialized)
+{
+    RefPtr result = createImageBufferForSerialized(serialized);
+    if (!result)
+        return nullptr;
+    sendMoveToImageBuffer(serialized, *result);
+    return result;
+}
+
+RefPtrRemoteImageBufferProxy RemoteRenderingBackendProxy::createImageBufferForSerialized(RemoteSerializedImageBufferProxy& serialized)
 {
     auto backend = createBackendForSerializedBuffer(serialized.parameters(), serialized.renderingMode(), serialized.takeBackendHandle());
     if (!backend)
@@ -401,8 +410,12 @@ RefPtr<RemoteImageBufferProxy> RemoteRenderingBackendProxy::moveToImageBuffer(Re
     auto resultIdentifier = result->renderingResourceIdentifier();
     auto addResult = m_imageBuffers.add(resultIdentifier, result);
     ASSERT_UNUSED(addResult, addResult.isNewEntry);
-    send(Messages::RemoteRenderingBackend::MoveToImageBuffer(serialized.identifier(), resultIdentifier, result->contextIdentifier()));
     return result;
+}
+
+void RemoteRenderingBackendProxy::sendMoveToImageBuffer(RemoteSerializedImageBufferProxy& serialized, RemoteImageBufferProxy& result)
+{
+    send(Messages::RemoteRenderingBackend::MoveToImageBuffer(serialized.identifier(), result.renderingResourceIdentifier(), result.contextIdentifier()));
 }
 
 std::optional<WebCore::ImageBufferTransferIdentifier> RemoteRenderingBackendProxy::moveSerializedBufferToTransferHeap(RemoteSerializedImageBufferProxy& serialized)

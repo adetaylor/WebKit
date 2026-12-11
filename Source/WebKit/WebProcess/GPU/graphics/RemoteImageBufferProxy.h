@@ -154,15 +154,17 @@ private:
     WeakPtr<RemoteRenderingBackendProxy> m_renderingBackend;
 };
 
-class RemoteSerializedImageBufferProxy : public WebCore::SerializedImageBuffer, public Identified<RemoteSerializedImageBufferIdentifier> {
+using RefPtrSinkImageBuffer = RefPtr<WebCore::ImageBuffer>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteSerializedImageBufferProxy.swift") RemoteSerializedImageBufferProxy : public WebCore::SerializedImageBuffer, public Identified<RemoteSerializedImageBufferIdentifier> {
     WTF_MAKE_TZONE_ALLOCATED(RemoteSerializedImageBufferProxy);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RemoteSerializedImageBufferProxy);
     friend class RemoteRenderingBackendProxy;
 public:
     ~RemoteSerializedImageBufferProxy();
 
     static RefPtr<WebCore::ImageBuffer> sinkIntoImageBuffer(std::unique_ptr<RemoteSerializedImageBufferProxy>, RemoteRenderingBackendProxy&);
-
-    RemoteSerializedImageBufferProxy(WebCore::ImageBuffer::Parameters, WebCore::RenderingMode, size_t memoryCost, std::optional<ImageBufferBackendHandle>&&, RemoteRenderingBackendProxy&);
+    static RefPtrSinkImageBuffer sinkProxyIntoImageBuffer(RemoteSerializedImageBufferProxy&, RemoteRenderingBackendProxy&);
 
     size_t memoryCost() const final
     {
@@ -178,6 +180,9 @@ public:
     std::unique_ptr<WebCore::SerializedImageBuffer> clone() const final;
 
 private:
+    // Not public, so that Swift can't construct one: Swift imports a public constructor even when it is SWIFT_UNSAFE.
+    // RemoteRenderingBackendProxy, a friend, makes one.
+    RemoteSerializedImageBufferProxy(WebCore::ImageBuffer::Parameters, WebCore::RenderingMode, size_t memoryCost, std::optional<ImageBufferBackendHandle>&&, RemoteRenderingBackendProxy&);
     RemoteSerializedImageBufferProxy(const WebCore::ImageBuffer::Parameters& parameters, WebCore::RenderingMode renderingMode, size_t memoryCost, std::optional<ImageBufferBackendHandle>&& backendHandle, const RefPtr<IPC::Connection>& connection)
         : m_parameters(parameters)
         , m_renderingMode(renderingMode)
@@ -193,7 +198,7 @@ private:
         return nullptr;
     }
 
-    std::optional<WebCore::ImageBufferTransferHandle> sinkIntoTransferHandle() final;
+    WebCore::OptionalImageBufferTransferHandle sinkIntoTransferHandle() final;
 
     bool isRemoteSerializedImageBufferProxy() const final { return true; }
 
@@ -203,7 +208,7 @@ private:
     std::optional<ImageBufferBackendHandle> m_backendHandle;
     RefPtr<IPC::Connection> m_connection;
     WeakPtr<RemoteRenderingBackendProxy> m_renderingBackend;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit
 

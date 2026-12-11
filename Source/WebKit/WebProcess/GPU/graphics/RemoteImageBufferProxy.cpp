@@ -635,10 +635,15 @@ std::optional<WebCore::ImageBufferTransferHandle> RemoteSerializedImageBufferPro
 
 RefPtr<ImageBuffer> RemoteSerializedImageBufferProxy::sinkIntoImageBuffer(std::unique_ptr<RemoteSerializedImageBufferProxy> buffer, RemoteRenderingBackendProxy& renderingBackend)
 {
-    RefPtr result = renderingBackend.moveToImageBuffer(*buffer);
+    return sinkProxyIntoImageBuffer(*buffer, renderingBackend);
+}
+
+RefPtrSinkImageBuffer RemoteSerializedImageBufferProxy::sinkProxyIntoImageBuffer(RemoteSerializedImageBufferProxy& buffer, RemoteRenderingBackendProxy& renderingBackend)
+{
+    RefPtr result = renderingBackend.moveToImageBuffer(buffer);
     if (!result)
         return nullptr;
-    buffer->m_connection = nullptr;
+    buffer.m_connection = nullptr;
     return result;
 }
 
