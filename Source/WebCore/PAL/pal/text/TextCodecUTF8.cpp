@@ -26,7 +26,7 @@
 #include "config.h"
 #include "TextCodecUTF8.h"
 
-#include "TextCodecASCIIFastPath.h"
+#include "PALSwiftBoundaryTypes.h"
 #include <wtf/StdLibExtras.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/CString.h>
@@ -34,8 +34,6 @@
 #include <wtf/text/StringBuffer.h>
 #include <wtf/text/WTFString.h>
 #include <wtf/unicode/CharacterNames.h>
-
-#include "PALSwiftBoundaryTypes.h"
 
 namespace PAL {
 

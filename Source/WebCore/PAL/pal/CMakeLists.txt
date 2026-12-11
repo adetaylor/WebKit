@@ -16,10 +16,9 @@ set(PAL_PUBLIC_HEADERS
     system/SystemSleepListener.h
 
     text/DecodeEscapeSequences.h
-    text/EncodingTables.h
     text/KillRing.h
     text/TextCodec.h
-    text/TextCodecASCIIFastPath.h
+    text/TextCodecBoundaryTypes.h
     text/TextCodecCJK.h
     text/TextCodecICU.h
     text/TextCodecLatin1.h
@@ -82,7 +81,7 @@ if (APPLE)
         crypto/commoncrypto/CryptoDigestCommonCrypto.cpp
     )
 endif ()
-list(APPEND PAL_SWIFT_INTEROP_SOURCES text/TextCodecUTF8.cpp)
+list(APPEND PAL_SWIFT_INTEROP_SOURCES text/TextCodec.cpp text/TextCodecCJK.cpp text/TextCodecLatin1.cpp text/TextCodecReplacement.cpp text/TextCodecSingleByte.cpp text/TextCodecUTF16.cpp text/TextCodecUTF8.cpp text/TextCodecUserDefined.cpp)
 foreach (_f IN LISTS PAL_SWIFT_INTEROP_SOURCES)
     cmake_path(GET _f FILENAME _fn)
     list(APPEND PAL_UNIFIED_SOURCE_EXCLUDES "(^|/)${_fn}( |$)")
@@ -117,12 +116,44 @@ if (APPLE)
         ${PAL_DIR}/pal/crypto/CryptoKitShim.swift
         ${PAL_DIR}/pal/crypto/WTFExtras.swift
         ${PAL_DIR}/pal/text/SIMDTableLookup.swift
+        ${PAL_DIR}/pal/text/TextCodecASCII.swift
+        ${PAL_DIR}/pal/text/TextCodecBig5.swift
+        ${PAL_DIR}/pal/text/TextCodecCJK.swift
+        ${PAL_DIR}/pal/text/TextCodecCJKEncodeIndexes.swift
+        ${PAL_DIR}/pal/text/TextCodecCJKIndexes.swift
+        ${PAL_DIR}/pal/text/TextCodecEUCJP.swift
+        ${PAL_DIR}/pal/text/TextCodecEUCKR.swift
+        ${PAL_DIR}/pal/text/TextCodecGB18030.swift
+        ${PAL_DIR}/pal/text/TextCodecISO2022JP.swift
+        ${PAL_DIR}/pal/text/TextCodecLatin1.swift
+        ${PAL_DIR}/pal/text/TextCodecReplacement.swift
+        ${PAL_DIR}/pal/text/TextCodecShiftJIS.swift
+        ${PAL_DIR}/pal/text/TextCodecSingleByte.swift
+        ${PAL_DIR}/pal/text/TextCodecUTF16.swift
         ${PAL_DIR}/pal/text/TextCodecUTF8.swift
+        ${PAL_DIR}/pal/text/TextCodecUserDefined.swift
+        ${PAL_DIR}/pal/text/TextCodecs.swift
     )
 else ()
     list(APPEND PAL_SWIFT_SOURCES
         ${PAL_DIR}/pal/text/SIMDTableLookup.swift
-        ${PAL_DIR}/pal/text/TextCodecUTF8.swift)
+        ${PAL_DIR}/pal/text/TextCodecASCII.swift
+        ${PAL_DIR}/pal/text/TextCodecBig5.swift
+        ${PAL_DIR}/pal/text/TextCodecCJK.swift
+        ${PAL_DIR}/pal/text/TextCodecCJKEncodeIndexes.swift
+        ${PAL_DIR}/pal/text/TextCodecCJKIndexes.swift
+        ${PAL_DIR}/pal/text/TextCodecEUCJP.swift
+        ${PAL_DIR}/pal/text/TextCodecEUCKR.swift
+        ${PAL_DIR}/pal/text/TextCodecGB18030.swift
+        ${PAL_DIR}/pal/text/TextCodecISO2022JP.swift
+        ${PAL_DIR}/pal/text/TextCodecLatin1.swift
+        ${PAL_DIR}/pal/text/TextCodecReplacement.swift
+        ${PAL_DIR}/pal/text/TextCodecShiftJIS.swift
+        ${PAL_DIR}/pal/text/TextCodecSingleByte.swift
+        ${PAL_DIR}/pal/text/TextCodecUTF16.swift
+        ${PAL_DIR}/pal/text/TextCodecUTF8.swift
+        ${PAL_DIR}/pal/text/TextCodecUserDefined.swift
+        ${PAL_DIR}/pal/text/TextCodecs.swift)
 endif ()
 
 if (PAL_SWIFT_SOURCES)

@@ -46,14 +46,30 @@
 		1C5C57CC27571531003B540D /* TextCodecCJK.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57C027571527003B540D /* TextCodecCJK.cpp */; };
 		1C5C57CD27571531003B540D /* TextCodecSingleByte.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57C227571529003B540D /* TextCodecSingleByte.cpp */; };
 		1C5C57CE27571531003B540D /* TextCodecUTF8.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57C32757152A003B540D /* TextCodecUTF8.cpp */; };
+		459BC69FAB274E41BA3372BF /* TextCodecUTF16.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26034CB9310C426CA3055D5D /* TextCodecUTF16.swift */; };
 		0BEN0102301000000069239A /* TextCodecUTF8.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BEN0101301000000069239A /* TextCodecUTF8.swift */; };
+		A12CF6D1D77747718C681824 /* TextCodecASCII.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CB9BEF955E4FAA8B08F292 /* TextCodecASCII.swift */; };
+		C5ACE2297B6540BF8D9E77A4 /* TextCodecBig5.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50A0E6ED3844210BF37F967 /* TextCodecBig5.swift */; };
+		04627FE9017F475DA2726960 /* TextCodecCJK.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0B32DF92C74A1C8AAA8759 /* TextCodecCJK.swift */; };
+		A4F9417D349D4EC6BCC9BDE7 /* TextCodecCJKEncodeIndexes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1268D1FD51184BC283B09D82 /* TextCodecCJKEncodeIndexes.swift */; };
+		D05D9D05D2574344988FE56A /* TextCodecEUCJP.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A441189E84406BA2ED5515 /* TextCodecEUCJP.swift */; };
+		27420A5E91174DCF876B5A97 /* TextCodecEUCKR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62DF2011D52A435A9E01FF0D /* TextCodecEUCKR.swift */; };
+		B727CF11FCB04168B7798335 /* TextCodecGB18030.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4C9E0DEAC94C5CA3FB5906 /* TextCodecGB18030.swift */; };
+		FF4BFCAD68224BD5AEA67134 /* TextCodecISO2022JP.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE985A14AF5F4EE29F7A7BCD /* TextCodecISO2022JP.swift */; };
+		47854E6A3F3B4A219D6E7D24 /* TextCodecLatin1.swift in Sources */ = {isa = PBXBuildFile; fileRef = F417F08D8D2244E58227D17A /* TextCodecLatin1.swift */; };
+		7D19AC7274884090890AC402 /* TextCodecReplacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7235DBC956AE447895D1D6B0 /* TextCodecReplacement.swift */; };
 		0BEN0106301000000069239A /* SIMDTableLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BEN0105301000000069239A /* SIMDTableLookup.swift */; };
 		0BEN0104301000000069239A /* TextCodecUTF8DecoderTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 0BEN0103301000000069239A /* TextCodecUTF8DecoderTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		348C11AC1FFF4B62A3F466F5 /* TextCodecUserDefined.swift in Sources */ = {isa = PBXBuildFile; fileRef = 401EE43CB78E48EB99CF5B1C /* TextCodecUserDefined.swift */; };
+		DB7EA90C436347DBBAAEA60E /* TextCodecShiftJIS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D307C04E5D44CFA91BD7513 /* TextCodecShiftJIS.swift */; };
+		F3687E0C10954B16A710329A /* TextCodecSingleByte.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7472C70A881F4814A12C93C9 /* TextCodecSingleByte.swift */; };
+		69E01758F7D94CE2A3AE3D31 /* TextCodecCJKIndexes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076E6D02969C4CE7A7AFBBBB /* TextCodecCJKIndexes.swift */; };
+		5C25DAD5683A4C4EB7D74DD1 /* TextCodecs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88105AEA897F4F27A00D81F4 /* TextCodecs.swift */; };
+		AAB0E149387E43EFBCE8F312 /* TextCodecBoundaryTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = AB0956D9897746669A860259 /* TextCodecBoundaryTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0BEN0006301000000069239A /* PALSwiftBoundaryTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 0BEN0005301000000069239A /* PALSwiftBoundaryTypes.h */; };
 		1C5C57CF27571531003B540D /* TextCodec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57B52757151D003B540D /* TextCodec.cpp */; };
 		1C5C57D027571531003B540D /* TextCodecReplacement.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57BB27571522003B540D /* TextCodecReplacement.cpp */; };
 		1C5C57D127571531003B540D /* TextCodecLatin1.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57C72757152F003B540D /* TextCodecLatin1.cpp */; };
-		1C5C57D427571626003B540D /* EncodingTables.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57D227571622003B540D /* EncodingTables.cpp */; };
 		1C5C57DB2757168F003B540D /* TextEncodingRegistry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57D627571683003B540D /* TextEncodingRegistry.cpp */; };
 		1C5C57DC2757168F003B540D /* TextEncodingDetectorICU.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57D527571681003B540D /* TextEncodingDetectorICU.cpp */; };
 		1C5C57DD2757168F003B540D /* TextEncoding.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C5C57DA2757168E003B540D /* TextEncoding.cpp */; };
@@ -299,10 +315,8 @@
 		DD20DE4B27BC90D80093D175 /* Sound.h in Headers */ = {isa = PBXBuildFile; fileRef = A3788E971F05B6CE00679425 /* Sound.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DD20DE4C27BC90D80093D175 /* SystemSleepListener.h in Headers */ = {isa = PBXBuildFile; fileRef = A3AB6E551F3D1DDB009C14B1 /* SystemSleepListener.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DD20DE4D27BC90D80093D175 /* DecodeEscapeSequences.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C5C57E127571CB1003B540D /* DecodeEscapeSequences.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		DD20DE4E27BC90D80093D175 /* EncodingTables.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C5C57D327571625003B540D /* EncodingTables.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DD20DE4F27BC90D80093D175 /* KillRing.h in Headers */ = {isa = PBXBuildFile; fileRef = A30D411E1F0DD0EA00B71954 /* KillRing.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DD20DE5027BC90D80093D175 /* TextCodec.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C5C57BA27571521003B540D /* TextCodec.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		DD20DE5127BC90D80093D175 /* TextCodecASCIIFastPath.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C5C57C62757152E003B540D /* TextCodecASCIIFastPath.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DD20DE5227BC90D80093D175 /* TextCodecCJK.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C5C57BF27571526003B540D /* TextCodecCJK.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DD20DE5327BC90D80093D175 /* TextCodecICU.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C5C57B82757151F003B540D /* TextCodecICU.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DD20DE5427BC90D80093D175 /* TextCodecLatin1.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C5C57B927571520003B540D /* TextCodecLatin1.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -624,15 +638,29 @@
 		1C5C57C32757152A003B540D /* TextCodecUTF8.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = TextCodecUTF8.cpp; sourceTree = "<group>"; };
 		1C5C57C42757152C003B540D /* TextCodecUTF16.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = TextCodecUTF16.h; sourceTree = "<group>"; };
 		1C5C57C52757152D003B540D /* TextCodecUserDefined.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = TextCodecUserDefined.h; sourceTree = "<group>"; };
-		1C5C57C62757152E003B540D /* TextCodecASCIIFastPath.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TextCodecASCIIFastPath.h; sourceTree = "<group>"; };
 		1C5C57C72757152F003B540D /* TextCodecLatin1.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; path = TextCodecLatin1.cpp; sourceTree = "<group>"; };
 		1C5C57C827571531003B540D /* TextCodecUTF8.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TextCodecUTF8.h; sourceTree = "<group>"; };
+		26034CB9310C426CA3055D5D /* TextCodecUTF16.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecUTF16.swift; sourceTree = "<group>"; };
 		0BEN0101301000000069239A /* TextCodecUTF8.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecUTF8.swift; sourceTree = "<group>"; };
+		C2CB9BEF955E4FAA8B08F292 /* TextCodecASCII.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecASCII.swift; sourceTree = "<group>"; };
+		C50A0E6ED3844210BF37F967 /* TextCodecBig5.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecBig5.swift; sourceTree = "<group>"; };
+		7B0B32DF92C74A1C8AAA8759 /* TextCodecCJK.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecCJK.swift; sourceTree = "<group>"; };
+		1268D1FD51184BC283B09D82 /* TextCodecCJKEncodeIndexes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecCJKEncodeIndexes.swift; sourceTree = "<group>"; };
+		E7A441189E84406BA2ED5515 /* TextCodecEUCJP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecEUCJP.swift; sourceTree = "<group>"; };
+		62DF2011D52A435A9E01FF0D /* TextCodecEUCKR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecEUCKR.swift; sourceTree = "<group>"; };
+		4B4C9E0DEAC94C5CA3FB5906 /* TextCodecGB18030.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecGB18030.swift; sourceTree = "<group>"; };
+		AE985A14AF5F4EE29F7A7BCD /* TextCodecISO2022JP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecISO2022JP.swift; sourceTree = "<group>"; };
+		F417F08D8D2244E58227D17A /* TextCodecLatin1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecLatin1.swift; sourceTree = "<group>"; };
+		7235DBC956AE447895D1D6B0 /* TextCodecReplacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecReplacement.swift; sourceTree = "<group>"; };
 		0BEN0105301000000069239A /* SIMDTableLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SIMDTableLookup.swift; sourceTree = "<group>"; };
 		0BEN0103301000000069239A /* TextCodecUTF8DecoderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TextCodecUTF8DecoderTypes.h; sourceTree = "<group>"; };
+		401EE43CB78E48EB99CF5B1C /* TextCodecUserDefined.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecUserDefined.swift; sourceTree = "<group>"; };
+		9D307C04E5D44CFA91BD7513 /* TextCodecShiftJIS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecShiftJIS.swift; sourceTree = "<group>"; };
+		7472C70A881F4814A12C93C9 /* TextCodecSingleByte.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecSingleByte.swift; sourceTree = "<group>"; };
+		076E6D02969C4CE7A7AFBBBB /* TextCodecCJKIndexes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecCJKIndexes.swift; sourceTree = "<group>"; };
+		88105AEA897F4F27A00D81F4 /* TextCodecs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCodecs.swift; sourceTree = "<group>"; };
+		AB0956D9897746669A860259 /* TextCodecBoundaryTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TextCodecBoundaryTypes.h; sourceTree = "<group>"; };
 		0BEN0005301000000069239A /* PALSwiftBoundaryTypes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PALSwiftBoundaryTypes.h; path = pal/PALSwiftBoundaryTypes.h; sourceTree = SOURCE_ROOT; };
-		1C5C57D227571622003B540D /* EncodingTables.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = EncodingTables.cpp; sourceTree = "<group>"; };
-		1C5C57D327571625003B540D /* EncodingTables.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = EncodingTables.h; sourceTree = "<group>"; };
 		1C5C57D527571681003B540D /* TextEncodingDetectorICU.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = TextEncodingDetectorICU.cpp; sourceTree = "<group>"; };
 		1C5C57D627571683003B540D /* TextEncodingRegistry.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; path = TextEncodingRegistry.cpp; sourceTree = "<group>"; };
 		1C5C57D727571685003B540D /* TextEncodingRegistry.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = TextEncodingRegistry.h; sourceTree = "<group>"; };
@@ -1380,13 +1408,10 @@
 				1C5C57E527573105003B540D /* ios */,
 				A30D41231F0DD10500B71954 /* mac */,
 				1C5C57E127571CB1003B540D /* DecodeEscapeSequences.h */,
-				1C5C57D227571622003B540D /* EncodingTables.cpp */,
-				1C5C57D327571625003B540D /* EncodingTables.h */,
 				A30D411F1F0DD0EA00B71954 /* KillRing.cpp */,
 				A30D411E1F0DD0EA00B71954 /* KillRing.h */,
 				1C5C57B52757151D003B540D /* TextCodec.cpp */,
 				1C5C57BA27571521003B540D /* TextCodec.h */,
-				1C5C57C62757152E003B540D /* TextCodecASCIIFastPath.h */,
 				1C5C57C027571527003B540D /* TextCodecCJK.cpp */,
 				1C5C57BF27571526003B540D /* TextCodecCJK.h */,
 				1C5C57BD27571524003B540D /* TextCodecICU.cpp */,
@@ -1404,8 +1429,25 @@
 				1C5C57C32757152A003B540D /* TextCodecUTF8.cpp */,
 				1C5C57C827571531003B540D /* TextCodecUTF8.h */,
 				0BEN0105301000000069239A /* SIMDTableLookup.swift */,
+				C2CB9BEF955E4FAA8B08F292 /* TextCodecASCII.swift */,
+				C50A0E6ED3844210BF37F967 /* TextCodecBig5.swift */,
+				7B0B32DF92C74A1C8AAA8759 /* TextCodecCJK.swift */,
+				1268D1FD51184BC283B09D82 /* TextCodecCJKEncodeIndexes.swift */,
+				E7A441189E84406BA2ED5515 /* TextCodecEUCJP.swift */,
+				62DF2011D52A435A9E01FF0D /* TextCodecEUCKR.swift */,
+				4B4C9E0DEAC94C5CA3FB5906 /* TextCodecGB18030.swift */,
+				AE985A14AF5F4EE29F7A7BCD /* TextCodecISO2022JP.swift */,
+				F417F08D8D2244E58227D17A /* TextCodecLatin1.swift */,
+				7235DBC956AE447895D1D6B0 /* TextCodecReplacement.swift */,
+				076E6D02969C4CE7A7AFBBBB /* TextCodecCJKIndexes.swift */,
+				9D307C04E5D44CFA91BD7513 /* TextCodecShiftJIS.swift */,
+				7472C70A881F4814A12C93C9 /* TextCodecSingleByte.swift */,
+				26034CB9310C426CA3055D5D /* TextCodecUTF16.swift */,
 				0BEN0101301000000069239A /* TextCodecUTF8.swift */,
 				0BEN0103301000000069239A /* TextCodecUTF8DecoderTypes.h */,
+				401EE43CB78E48EB99CF5B1C /* TextCodecUserDefined.swift */,
+				88105AEA897F4F27A00D81F4 /* TextCodecs.swift */,
+				AB0956D9897746669A860259 /* TextCodecBoundaryTypes.h */,
 				1C5C57DA2757168E003B540D /* TextEncoding.cpp */,
 				1C5C57D827571688003B540D /* TextEncoding.h */,
 				1C5C57D92757168B003B540D /* TextEncodingDetector.h */,
@@ -1566,7 +1608,6 @@
 				DD20DE4D27BC90D80093D175 /* DecodeEscapeSequences.h in Headers */,
 				DD20DE4427BC90D80093D175 /* DefaultSearchProvider.h in Headers */,
 				44B1A8682A7C5BAD00DC80A6 /* Device.h in Headers */,
-				DD20DE4E27BC90D80093D175 /* EncodingTables.h in Headers */,
 				58E7ACFA2EB3CE2C00DEFC26 /* EnhancedSecurityCocoa.h in Headers */,
 				DD20DE5E27BC90D80093D175 /* ExportMacros.h in Headers */,
 				DD20DDE527BC90D70093D175 /* FeatureFlagsSPI.h in Headers */,
@@ -1697,8 +1738,8 @@
 				DD20DE0B27BC90D80093D175 /* TCCSPI.h in Headers */,
 				DD20DE4227BC90D80093D175 /* TelephonyUtilitiesSPI.h in Headers */,
 				DD20DE5027BC90D80093D175 /* TextCodec.h in Headers */,
-				DD20DE5127BC90D80093D175 /* TextCodecASCIIFastPath.h in Headers */,
 				DD20DE5227BC90D80093D175 /* TextCodecCJK.h in Headers */,
+				AAB0E149387E43EFBCE8F312 /* TextCodecBoundaryTypes.h in Headers */,
 				DD20DE5327BC90D80093D175 /* TextCodecICU.h in Headers */,
 				DD20DE5427BC90D80093D175 /* TextCodecLatin1.h in Headers */,
 				DD20DE5527BC90D80093D175 /* TextCodecReplacement.h in Headers */,
@@ -1929,7 +1970,6 @@
 				7AA1E2D029EF5947002D4455 /* DataDetectorsUISoftLink.mm in Sources */,
 				A1175B581F6B470500C4B9F0 /* DefaultSearchProvider.cpp in Sources */,
 				44B1A8642A7C334F00DC80A6 /* Device.cpp in Sources */,
-				1C5C57D427571626003B540D /* EncodingTables.cpp in Sources */,
 				58E7ACFC2EB3CE4600DEFC26 /* EnhancedSecurityCocoa.mm in Sources */,
 				F44291641FA52670002CC93E /* FileSizeFormatter.cpp in Sources */,
 				F44291681FA52705002CC93E /* FileSizeFormatterCocoa.mm in Sources */,
@@ -1981,7 +2021,23 @@
 				1C5C57CB27571531003B540D /* TextCodecUTF16.cpp in Sources */,
 				1C5C57CE27571531003B540D /* TextCodecUTF8.cpp in Sources */,
 				0BEN0106301000000069239A /* SIMDTableLookup.swift in Sources */,
+				A12CF6D1D77747718C681824 /* TextCodecASCII.swift in Sources */,
+				C5ACE2297B6540BF8D9E77A4 /* TextCodecBig5.swift in Sources */,
+				04627FE9017F475DA2726960 /* TextCodecCJK.swift in Sources */,
+				A4F9417D349D4EC6BCC9BDE7 /* TextCodecCJKEncodeIndexes.swift in Sources */,
+				D05D9D05D2574344988FE56A /* TextCodecEUCJP.swift in Sources */,
+				27420A5E91174DCF876B5A97 /* TextCodecEUCKR.swift in Sources */,
+				B727CF11FCB04168B7798335 /* TextCodecGB18030.swift in Sources */,
+				FF4BFCAD68224BD5AEA67134 /* TextCodecISO2022JP.swift in Sources */,
+				47854E6A3F3B4A219D6E7D24 /* TextCodecLatin1.swift in Sources */,
+				7D19AC7274884090890AC402 /* TextCodecReplacement.swift in Sources */,
+				69E01758F7D94CE2A3AE3D31 /* TextCodecCJKIndexes.swift in Sources */,
+				DB7EA90C436347DBBAAEA60E /* TextCodecShiftJIS.swift in Sources */,
+				F3687E0C10954B16A710329A /* TextCodecSingleByte.swift in Sources */,
+				459BC69FAB274E41BA3372BF /* TextCodecUTF16.swift in Sources */,
 				0BEN0102301000000069239A /* TextCodecUTF8.swift in Sources */,
+				348C11AC1FFF4B62A3F466F5 /* TextCodecUserDefined.swift in Sources */,
+				5C25DAD5683A4C4EB7D74DD1 /* TextCodecs.swift in Sources */,
 				1C5C57DD2757168F003B540D /* TextEncoding.cpp in Sources */,
 				1C5C57DC2757168F003B540D /* TextEncodingDetectorICU.cpp in Sources */,
 				1C5C57DB2757168F003B540D /* TextEncodingRegistry.cpp in Sources */,

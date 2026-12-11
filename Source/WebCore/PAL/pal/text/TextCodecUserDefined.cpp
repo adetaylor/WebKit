@@ -26,10 +26,8 @@
 #include "config.h"
 #include "TextCodecUserDefined.h"
 
-#include <array>
+#include "PALSwiftBoundaryTypes.h"
 #include <wtf/TZoneMallocInlines.h>
-#include <wtf/text/CString.h>
-#include <wtf/text/StringBuilder.h>
 #include <wtf/text/WTFString.h>
 
 namespace PAL {
@@ -48,52 +46,17 @@ void TextCodecUserDefined::registerCodecs(TextCodecRegistrar registrar)
     });
 }
 
-String TextCodecUserDefined::decode(std::span<const uint8_t> bytes, bool, bool, bool&)
+static constexpr TextCodecID userDefinedID { TextCodecKind::UserDefined, { }, { } };
+
+String TextCodecUserDefined::decode(std::span<const uint8_t> bytes, bool flush, bool stopOnError, bool& sawError)
 {
-    StringBuilder result;
-    result.reserveCapacity(bytes.size());
-    for (char byte : bytes)
-        result.append(static_cast<char16_t>(byte & 0xF7FF));
-    return result.toString();
-}
-
-static Vector<uint8_t> encodeComplexUserDefined(StringView string, UnencodableHandling handling)
-{
-    Vector<uint8_t> result;
-
-    for (auto character : string.codePoints()) {
-        int8_t signedByte = character;
-        if ((signedByte & 0xF7FF) == character)
-            result.append(signedByte);
-        else {
-            // No way to encode this character with x-user-defined.
-            UnencodableReplacementArray replacement;
-            result.append(TextCodec::getUnencodableReplacement(character, handling, replacement));
-        }
-    }
-
-    return result;
+    TextCodecDecoderState state { };
+    return decodeWithState(userDefinedID, state, bytes, flush, stopOnError, sawError, bytes.size(), WritesOnlyReplacementCharacters::No, bytes.size());
 }
 
 Vector<uint8_t> TextCodecUserDefined::encode(StringView string, UnencodableHandling handling) const
 {
-    {
-        Vector<uint8_t> result(string.length());
-        size_t index = 0;
-
-        // Convert and simultaneously do a check to see if it's all ASCII.
-        char16_t ored = 0;
-        for (auto character : string.codeUnits()) {
-            result[index++] = character;
-            ored |= character;
-        }
-
-        if (!(ored & 0xFF80))
-            return result;
-    }
-
-    // If it wasn't all ASCII, call the function that handles more-complex cases.
-    return encodeComplexUserDefined(string, handling);
+    return encodeWithCodec(userDefinedID, string, handling);
 }
 
 } // namespace PAL

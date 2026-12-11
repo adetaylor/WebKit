@@ -26,7 +26,6 @@
 #pragma once
 
 #include "TextCodec.h"
-#include <optional>
 #include <wtf/TZoneMalloc.h>
 
 namespace PAL {
@@ -37,40 +36,15 @@ public:
     static void registerEncodingNames(EncodingNameRegistrar);
     static void registerCodecs(TextCodecRegistrar);
 
-    enum class Encoding : uint8_t;
+    using Encoding = TextCodecCJKEncoding;
     explicit TextCodecCJK(Encoding);
 
 private:
     String decode(std::span<const uint8_t>, bool flush, bool stopOnError, bool& sawError) final;
     Vector<uint8_t> encode(StringView, UnencodableHandling) const final;
 
-    enum class SawError : bool { No, Yes };
-    String decodeCommon(std::span<const uint8_t>, bool, bool, bool&, NOESCAPE const Function<SawError(uint8_t, StringBuilder&)>&);
-
-    String eucJPDecode(std::span<const uint8_t>, bool, bool, bool&);
-    String iso2022JPDecode(std::span<const uint8_t>, bool, bool, bool&);
-    String shiftJISDecode(std::span<const uint8_t>, bool, bool, bool&);
-    String eucKRDecode(std::span<const uint8_t>, bool, bool, bool&);
-    String big5Decode(std::span<const uint8_t>, bool, bool, bool&);
-    String gbkDecode(std::span<const uint8_t>, bool, bool, bool&);
-    String gb18030Decode(std::span<const uint8_t>, bool, bool, bool&);
-
-    const Encoding m_encoding;
-
-    bool m_jis0212 { false };
-
-    enum class ISO2022JPDecoderState : uint8_t { ASCII, Roman, Katakana, LeadByte, TrailByte, EscapeStart, Escape };
-    ISO2022JPDecoderState m_iso2022JPDecoderState { ISO2022JPDecoderState::ASCII };
-    ISO2022JPDecoderState m_iso2022JPDecoderOutputState { ISO2022JPDecoderState::ASCII };
-    bool m_iso2022JPOutput { false };
-    std::optional<uint8_t> m_iso2022JPSecondPrependedByte;
-
-    uint8_t m_gb18030First { 0x00 };
-    uint8_t m_gb18030Second { 0x00 };
-    uint8_t m_gb18030Third { 0x00 };
-
-    uint8_t m_lead { 0x00 };
-    std::optional<uint8_t> m_prependedByte;
+    const TextCodecID m_codec;
+    TextCodecDecoderState m_state { };
 };
 
 } // namespace PAL
