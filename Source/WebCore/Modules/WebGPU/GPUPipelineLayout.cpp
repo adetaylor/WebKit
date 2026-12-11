@@ -48,11 +48,6 @@ GPUDevice* GPUPipelineLayout::device() const
     return m_device;
 }
 
-String GPUPipelineLayout::label() const
-{
-    return m_label;
-}
-
 void GPUPipelineLayout::setLabel(String&& label)
 {
     m_label = label;

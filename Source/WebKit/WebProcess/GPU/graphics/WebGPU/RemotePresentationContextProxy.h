@@ -42,7 +42,7 @@ namespace WebKit::WebGPU {
 
 class RemoteTextureProxy;
 
-class RemotePresentationContextProxy final : public ::WebGPU::PresentationContext {
+class WK_GPU_PROXY_FILEID("RemotePresentationContextProxy.swift") RemotePresentationContextProxy final : public ::WebGPU::PresentationContext {
     WTF_MAKE_TZONE_ALLOCATED(RemotePresentationContextProxy);
 public:
     static Ref<RemotePresentationContextProxy> create(RemoteGPUProxy& parent, WebGPUPresentationContextIdentifier identifier)
@@ -55,8 +55,9 @@ public:
     RemoteGPUProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUPresentationContextIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
-    void configure(const ::WebGPU::CanvasConfiguration&) final;
+    void configure(::WebGPU::CanvasConfiguration) final;
     void unconfigure() final;
     void present(uint32_t frameIndex) final;
     RefPtr<::WebGPU::Texture> getCurrentTexture(uint32_t) final;

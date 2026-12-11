@@ -36,17 +36,4 @@ enum class GPUCompilationMessageType : uint8_t {
     Info,
 };
 
-inline ::WebGPU::CompilationMessageType convertToBacking(GPUCompilationMessageType compilationMessageType)
-{
-    switch (compilationMessageType) {
-    case GPUCompilationMessageType::Error:
-        return ::WebGPU::CompilationMessageType::Error;
-    case GPUCompilationMessageType::Warning:
-        return ::WebGPU::CompilationMessageType::Warning;
-    case GPUCompilationMessageType::Info:
-        return ::WebGPU::CompilationMessageType::Info;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

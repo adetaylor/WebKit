@@ -32,6 +32,7 @@
 #include <optional>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -46,7 +47,7 @@ class GPUDevice;
 class GPUQuerySet;
 template<typename> class ExceptionOr;
 
-class GPUComputePassEncoder : public RefCountedAndCanMakeWeakPtr<GPUComputePassEncoder> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUComputePassEncoder.swift") GPUComputePassEncoder : public RefCountedAndCanMakeWeakPtr<GPUComputePassEncoder> {
 public:
     static Ref<GPUComputePassEncoder> create(Ref<::WebGPU::ComputePassEncoder>&& backing, String&& label, GPUCommandEncoder& commandEncoder)
     {

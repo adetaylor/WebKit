@@ -35,7 +35,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteXRProjectionLayerProxy final : public ::WebGPU::XRProjectionLayer {
+class WK_GPU_PROXY_FILEID("RemoteXRProjectionLayerProxy.swift") RemoteXRProjectionLayerProxy final : public ::WebGPU::XRProjectionLayer {
     WTF_MAKE_TZONE_ALLOCATED(RemoteXRProjectionLayerProxy);
 public:
     static Ref<RemoteXRProjectionLayerProxy> create(Ref<RemoteGPUProxy>&& parent, WebGPUXRProjectionLayerIdentifier identifier)
@@ -48,8 +48,10 @@ public:
     RemoteGPUProxy& parent() LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent; }
     WebGPUXRProjectionLayerIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
 #if PLATFORM(COCOA)
+    // FIXME: (rdar://192229333) Swift's @cxx @implementation cannot implement a member that takes an rvalue reference.
     void startFrame(size_t frameIndex, MachSendRight&& colorBuffer, MachSendRight&& depthBuffer, MachSendRight&& completionSyncEvent, size_t reusableTextureIndex, unsigned screenWidth, unsigned screenHeight, Vector<float>&& horizontalSamplesLeft, Vector<float>&& horizontalSamplesRight, Vector<float>&& verticalSamples) final;
 #endif
     void endFrame() final;

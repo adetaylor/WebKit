@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteSamplerProxy final : public ::WebGPU::Sampler {
+class WK_GPU_PROXY_FILEID("RemoteSamplerProxy.swift") RemoteSamplerProxy final : public ::WebGPU::Sampler {
     WTF_MAKE_TZONE_ALLOCATED(RemoteSamplerProxy);
 public:
     static Ref<RemoteSamplerProxy> create(RemoteDeviceProxy& parent, WebGPUSamplerIdentifier identifier)
@@ -47,8 +47,9 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUSamplerIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

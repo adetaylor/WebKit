@@ -35,15 +35,4 @@ enum class GPUDeviceLostReason : uint8_t {
     Destroyed,
 };
 
-inline ::WebGPU::DeviceLostReason convertToBacking(GPUDeviceLostReason deviceLostReason)
-{
-    switch (deviceLostReason) {
-    case GPUDeviceLostReason::Unknown:
-        return ::WebGPU::DeviceLostReason::Unknown;
-    case GPUDeviceLostReason::Destroyed:
-        return ::WebGPU::DeviceLostReason::Destroyed;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

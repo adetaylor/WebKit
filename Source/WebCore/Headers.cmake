@@ -48,6 +48,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/WebGPU/GPUCompilationInfo.h
     Modules/WebGPU/GPUCompilationMessage.h
     Modules/WebGPU/GPUCompilationMessageType.h
+    Modules/WebGPU/GPUCompositorIntegration.h
     Modules/WebGPU/GPUComputePassDescriptor.h
     Modules/WebGPU/GPUComputePassEncoder.h
     Modules/WebGPU/GPUComputePassTimestampWrites.h
@@ -55,10 +56,13 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/WebGPU/GPUComputePipelineDescriptor.h
     Modules/WebGPU/GPUCullMode.h
     Modules/WebGPU/GPUDepthStencilState.h
+    Modules/WebGPU/GPUDescriptorJSON.h
     Modules/WebGPU/GPUDevice.h
     Modules/WebGPU/GPUDeviceDescriptor.h
     Modules/WebGPU/GPUDeviceLostInfo.h
     Modules/WebGPU/GPUDeviceLostReason.h
+    Modules/WebGPU/GPUDrawElementImageDestination.h
+    Modules/WebGPU/GPUDrawElementImageSource.h
     Modules/WebGPU/GPUError.h
     Modules/WebGPU/GPUErrorFilter.h
     Modules/WebGPU/GPUExtent3DDict.h
@@ -78,6 +82,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/WebGPU/GPUIntegralTypes.h
     Modules/WebGPU/GPULoadOp.h
     Modules/WebGPU/GPUMapMode.h
+    Modules/WebGPU/GPUMipmapFilterMode.h
     Modules/WebGPU/GPUMultisampleState.h
     Modules/WebGPU/GPUObjectDescriptorBase.h
     Modules/WebGPU/GPUOrigin2DDict.h
@@ -90,6 +95,8 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/WebGPU/GPUPipelineLayout.h
     Modules/WebGPU/GPUPipelineLayoutDescriptor.h
     Modules/WebGPU/GPUPowerPreference.h
+    Modules/WebGPU/GPUPresentationContext.h
+    Modules/WebGPU/GPUPresentationContextDescriptor.h
     Modules/WebGPU/GPUPrimitiveState.h
     Modules/WebGPU/GPUPrimitiveTopology.h
     Modules/WebGPU/GPUProgrammableStage.h
@@ -97,6 +104,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/WebGPU/GPUQuerySetDescriptor.h
     Modules/WebGPU/GPUQueryType.h
     Modules/WebGPU/GPUQueue.h
+    Modules/WebGPU/GPUQueueDescriptor.h
     Modules/WebGPU/GPURenderBundle.h
     Modules/WebGPU/GPURenderBundleDescriptor.h
     Modules/WebGPU/GPURenderBundleEncoder.h
@@ -867,6 +875,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     bindings/js/JSDOMPromise.h
     bindings/js/JSDOMPromiseDeferred.h
     bindings/js/JSDOMPromiseDeferredForward.h
+    bindings/js/JSDOMSetLike.h
     bindings/js/JSDOMWindowBase.h
     bindings/js/JSDOMWrapper.h
     bindings/js/JSDOMWrapperCache.h

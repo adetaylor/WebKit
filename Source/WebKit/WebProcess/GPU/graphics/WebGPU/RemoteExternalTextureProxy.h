@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteExternalTextureProxy final : public ::WebGPU::ExternalTexture {
+class WK_GPU_PROXY_FILEID("RemoteExternalTextureProxy.swift") RemoteExternalTextureProxy final : public ::WebGPU::ExternalTexture {
     WTF_MAKE_TZONE_ALLOCATED(RemoteExternalTextureProxy);
 public:
     static Ref<RemoteExternalTextureProxy> create(RemoteDeviceProxy& parent, WebGPUExternalTextureIdentifier identifier)
@@ -47,13 +47,14 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUExternalTextureIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
     void destroy() final;
     void undestroy() final;
 #if PLATFORM(COCOA)
     void updateExternalTexture(CVPixelBufferRef) final;
 #endif
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

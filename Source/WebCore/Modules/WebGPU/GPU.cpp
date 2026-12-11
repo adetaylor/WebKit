@@ -54,7 +54,7 @@ NODELETE static WebGPU::RequestAdapterOptions convertToBacking(const std::option
     if (!options)
         return { std::nullopt, false };
 
-    return options->convertToBacking();
+    return convertToBacking(*options);
 }
 
 struct GPU::PendingRequestAdapterArguments {
@@ -77,19 +77,6 @@ void GPU::requestAdapter(ScriptExecutionContext& context, const std::optional<GP
     requestAdapter(context, convertToBacking(options), WTF::move(promise), true);
 }
 
-Ref<WebGPUIntegration> GPU::backing()
-{
-    // A backing whose GPU process has exited stays lost, so whatever is made from here on has to come
-    // from a new one. There is no backoff: if the GPU process cannot come back, each new backing is
-    // lost straight away, and each call that finds it lost makes another, with its own connection.
-    // That is bounded by how often the page asks for something, which then fails as it would anyway.
-    if (protect(m_backing)->isLost() && m_createBacking) {
-        if (RefPtr backing = m_createBacking())
-            m_backing = backing.releaseNonNull();
-    }
-    return m_backing;
-}
-
 void GPU::requestAdapter(ScriptExecutionContext& context, WebGPU::RequestAdapterOptions&& options, RequestAdapterPromise&& promise, bool retryIfBackingIsLost)
 {
     Ref backing = this->backing();
@@ -109,11 +96,6 @@ void GPU::requestAdapter(ScriptExecutionContext& context, WebGPU::RequestAdapter
             promise.resolve(nullptr);
         });
     });
-}
-
-GPUTextureFormat GPU::getPreferredCanvasFormat() const
-{
-    return GPUTextureFormat::Bgra8unorm;
 }
 
 RefPtr<GPUPresentationContext> GPU::createPresentationContext(WebGPUIntegration& backing, const GPUPresentationContextDescriptor& presentationContextDescriptor)

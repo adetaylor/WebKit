@@ -29,7 +29,6 @@
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
 #include "RemoteBindGroupMessages.h"
-#include "WebGPUProxyIdentifiers.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit::WebGPU {
@@ -46,26 +45,6 @@ RemoteBindGroupProxy::~RemoteBindGroupProxy()
 {
     auto sendResult = send(Messages::RemoteBindGroup::Destruct());
     UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteBindGroupProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteBindGroup::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteBindGroupProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-bool RemoteBindGroupProxy::updateExternalTextures(::WebGPU::ExternalTexture& externalTexture)
-{
-    auto convertedDescriptor = identifier(externalTexture);
-    auto sendResult = sendSync(Messages::RemoteBindGroup::UpdateExternalTextures(WTF::move(convertedDescriptor)));
-    auto [result] = sendResult.takeReplyOr(false);
-    return result;
 }
 
 } // namespace WebKit::WebGPU

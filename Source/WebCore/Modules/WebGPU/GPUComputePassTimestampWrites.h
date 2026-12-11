@@ -47,8 +47,6 @@ struct GPUComputePassTimestampWrites {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     Ref<GPUQuerySet> querySet;
     std::optional<GPUSize32> beginningOfPassWriteIndex { webGPUQuerySetIndexUndefined };
     std::optional<GPUSize32> endOfPassWriteIndex { webGPUQuerySetIndexUndefined };

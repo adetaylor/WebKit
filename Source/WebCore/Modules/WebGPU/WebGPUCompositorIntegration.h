@@ -56,7 +56,7 @@ public:
     virtual ~WebGPUCompositorIntegration() = default;
 
 #if PLATFORM(COCOA)
-    virtual uint32_t recreateRenderBuffers(int width, int height, ColorSpace&&, AlphaPremultiplication, ::WebGPU::TextureFormat, ::WebGPU::Device&) = 0;
+    virtual uint32_t recreateRenderBuffers(int width, int height, ColorSpace, AlphaPremultiplication, ::WebGPU::TextureFormat, ::WebGPU::Device&) = 0;
     virtual void prepareForDisplay(uint32_t frameIndex, CompletionHandler<void(MachSendRight&& displayBuffer, std::optional<uint32_t> replacedRenderBufferIndex)>&&) = 0;
 #endif
 

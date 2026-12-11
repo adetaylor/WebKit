@@ -51,8 +51,6 @@ struct GPUVertexState : public GPUProgrammableStage {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     Vector<std::optional<GPUVertexBufferLayout>> buffers;
 };
 

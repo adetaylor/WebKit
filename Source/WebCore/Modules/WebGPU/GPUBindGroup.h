@@ -29,6 +29,7 @@
 #include <WebCore/WebGPUCppAPI.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -38,7 +39,7 @@ class GPUBindGroupLayout;
 class GPUDevice;
 class GPUExternalTexture;
 
-class GPUBindGroup : public RefCountedAndCanMakeWeakPtr<GPUBindGroup> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUBindGroup.swift") GPUBindGroup : public RefCountedAndCanMakeWeakPtr<GPUBindGroup> {
 public:
     static Ref<GPUBindGroup> create(Ref<::WebGPU::BindGroup>&& backing, String&& label, Ref<GPUBindGroupLayout>&& layout, GPUDevice& device)
     {

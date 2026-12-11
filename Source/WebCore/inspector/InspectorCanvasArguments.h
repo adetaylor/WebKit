@@ -36,6 +36,7 @@
 #include "DOMPointInit.h"
 #include "Element.h"
 #include "GPUColorDict.h"
+#include "GPUDescriptorJSON.h"
 #include "GPUExtent3DDict.h"
 #include "HTMLCanvasElement.h"
 #include "HTMLImageElement.h"
@@ -104,14 +105,17 @@ class GPUTextureView;
 
 template<typename IDLType> struct InspectorCanvasArgumentProcessor {
     template<typename T>
-        requires (IsIDLDictionary<IDLType>::value && requires (const T& value) { value.toJSON(); })
+        requires (IsIDLDictionary<IDLType>::value && (requires (const T& value) { value.toJSON(); } || requires (const T& value) { WebCore::toJSON(value); }))
     static Ref<JSON::Value> toJSON(const T& argument)
     {
-        return argument.toJSON();
+        if constexpr (requires { argument.toJSON(); })
+            return argument.toJSON();
+        else
+            return WebCore::toJSON(argument);
     }
 
     template<typename T>
-        requires (IsIDLDictionary<IDLType>::value && requires (const T& value) { value.toJSON(); })
+        requires (IsIDLDictionary<IDLType>::value && (requires (const T& value) { value.toJSON(); } || requires (const T& value) { WebCore::toJSON(value); }))
     std::optional<InspectorCanvasProcessedArgument> operator()(InspectorCanvas& context, const T& argument)
     {
         return { { context.valueIndexForData(toJSON(argument)->toJSONString()), RecordingSwizzleType::JSON } };

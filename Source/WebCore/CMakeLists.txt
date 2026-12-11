@@ -3474,6 +3474,44 @@ set(WebCore_AUDIO_DSP_SWIFT_SOURCES
     platform/audio/AudioResampler.swift
     platform/audio/PannerGeometry.swift
 )
+# The WebGPU DOM objects' members implemented in Swift, on every port, as in WebCore.xcodeproj; the sources are added
+# to WebCore below.
+set(WebCore_WEBGPU_DOM_SWIFT_SOURCES
+    Modules/WebGPU/GPU.swift
+    Modules/WebGPU/GPUAdapter.swift
+    Modules/WebGPU/GPUBindGroup.swift
+    Modules/WebGPU/GPUBindGroupLayout.swift
+    Modules/WebGPU/GPUBuffer.swift
+    Modules/WebGPU/GPUCommandEncoder.swift
+    Modules/WebGPU/GPUCompilationInfo.swift
+    Modules/WebGPU/GPUCompilationMessage.swift
+    Modules/WebGPU/GPUCompositorIntegration.swift
+    Modules/WebGPU/GPUComputePassEncoder.swift
+    Modules/WebGPU/GPUDescriptorConversions.swift
+    Modules/WebGPU/GPUDescriptorJSON.swift
+    Modules/WebGPU/GPUDevice.swift
+    Modules/WebGPU/GPUDeviceLostInfo.swift
+    Modules/WebGPU/GPUEnumConverters.swift
+    Modules/WebGPU/GPUExternalTexture.swift
+    Modules/WebGPU/GPUFeatureName.swift
+    Modules/WebGPU/GPUPipelineLayout.swift
+    Modules/WebGPU/GPUPipelineStates.swift
+    Modules/WebGPU/GPUPresentationContext.swift
+    Modules/WebGPU/GPUQuerySet.swift
+    Modules/WebGPU/GPUQueue+ExternalImage.swift
+    Modules/WebGPU/GPUQueue+PixelKernels.swift
+    Modules/WebGPU/GPUQueue.swift
+    Modules/WebGPU/GPURenderBundle.swift
+    Modules/WebGPU/GPURenderBundleEncoder.swift
+    Modules/WebGPU/GPURenderPassEncoder.swift
+    Modules/WebGPU/GPUSampler.swift
+    Modules/WebGPU/GPUSupportedLimits.swift
+    Modules/WebGPU/GPUTexture.swift
+    Modules/WebGPU/GPUTextureFormat.swift
+    Modules/WebGPU/GPUTextureView.swift
+    Modules/WebGPU/GPUUncapturedErrorEvent.swift
+    Modules/WebGPU/GPUVertexFormat.swift
+)
 if (ENABLE_WEB_AUDIO)
     list(APPEND _webcore_swift_interop_sources_all_ports
         Modules/webaudio/BiquadDSPKernel.cpp
@@ -5332,6 +5370,108 @@ else ()
             "        export *\n"
             "    }\n")
     endif ()
+    # The WebGPU DOM's Swift (WebCore_WEBGPU_DOM_SWIFT_SOURCES): the headers it imports one by one.
+    list(APPEND _webcore_swift_core_submodules
+        Modules/WebGPU/GPU.h
+        Modules/WebGPU/GPUAdapter.h
+        Modules/WebGPU/GPUAdapterInfo.h
+        Modules/WebGPU/GPUAddressMode.h
+        Modules/WebGPU/GPUBindGroup.h
+        Modules/WebGPU/GPUBindGroupLayout.h
+        Modules/WebGPU/GPUBindGroupLayoutEntry.h
+        Modules/WebGPU/GPUBlendComponent.h
+        Modules/WebGPU/GPUBlendFactor.h
+        Modules/WebGPU/GPUBlendOperation.h
+        Modules/WebGPU/GPUBlendState.h
+        Modules/WebGPU/GPUBuffer.h
+        Modules/WebGPU/GPUBufferBindingLayout.h
+        Modules/WebGPU/GPUBufferBindingType.h
+        Modules/WebGPU/GPUBufferDescriptor.h
+        Modules/WebGPU/GPUBufferUsage.h
+        Modules/WebGPU/GPUCanvasAlphaMode.h
+        Modules/WebGPU/GPUCanvasToneMappingMode.h
+        Modules/WebGPU/GPUColorTargetState.h
+        Modules/WebGPU/GPUColorWrite.h
+        Modules/WebGPU/GPUCommandEncoder.h
+        Modules/WebGPU/GPUCommandEncoderDescriptor.h
+        Modules/WebGPU/GPUCompareFunction.h
+        Modules/WebGPU/GPUCompilationInfo.h
+        Modules/WebGPU/GPUCompilationMessage.h
+        Modules/WebGPU/GPUCompilationMessageType.h
+        Modules/WebGPU/GPUCompositorIntegration.h
+        Modules/WebGPU/GPUComputePassEncoder.h
+        Modules/WebGPU/GPUCullMode.h
+        Modules/WebGPU/GPUDepthStencilState.h
+        Modules/WebGPU/GPUDescriptorJSON.h
+        Modules/WebGPU/GPUDevice.h
+        Modules/WebGPU/GPUDeviceLostInfo.h
+        Modules/WebGPU/GPUDeviceLostReason.h
+        Modules/WebGPU/GPUDrawElementImageDestination.h
+        Modules/WebGPU/GPUDrawElementImageSource.h
+        Modules/WebGPU/GPUError.h
+        Modules/WebGPU/GPUErrorFilter.h
+        Modules/WebGPU/GPUExternalTexture.h
+        Modules/WebGPU/GPUExternalTextureBindingLayout.h
+        Modules/WebGPU/GPUFeatureName.h
+        Modules/WebGPU/GPUFilterMode.h
+        Modules/WebGPU/GPUFragmentState.h
+        Modules/WebGPU/GPUFrontFace.h
+        Modules/WebGPU/GPULoadOp.h
+        Modules/WebGPU/GPUMapMode.h
+        Modules/WebGPU/GPUMipmapFilterMode.h
+        Modules/WebGPU/GPUMultisampleState.h
+        Modules/WebGPU/GPUPipelineLayout.h
+        Modules/WebGPU/GPUPowerPreference.h
+        Modules/WebGPU/GPUPresentationContext.h
+        Modules/WebGPU/GPUPresentationContextDescriptor.h
+        Modules/WebGPU/GPUPrimitiveState.h
+        Modules/WebGPU/GPUPrimitiveTopology.h
+        Modules/WebGPU/GPUQuerySet.h
+        Modules/WebGPU/GPUQuerySetDescriptor.h
+        Modules/WebGPU/GPUQueryType.h
+        Modules/WebGPU/GPUQueue.h
+        Modules/WebGPU/GPURenderBundle.h
+        Modules/WebGPU/GPURenderBundleEncoder.h
+        Modules/WebGPU/GPURenderPassEncoder.h
+        Modules/WebGPU/GPURequestAdapterOptions.h
+        Modules/WebGPU/GPUSampler.h
+        Modules/WebGPU/GPUSamplerBindingLayout.h
+        Modules/WebGPU/GPUSamplerBindingType.h
+        Modules/WebGPU/GPUSamplerDescriptor.h
+        Modules/WebGPU/GPUShaderStage.h
+        Modules/WebGPU/GPUStencilFaceState.h
+        Modules/WebGPU/GPUStencilOperation.h
+        Modules/WebGPU/GPUStorageTextureAccess.h
+        Modules/WebGPU/GPUStorageTextureBindingLayout.h
+        Modules/WebGPU/GPUStoreOp.h
+        Modules/WebGPU/GPUSupportedFeatures.h
+        Modules/WebGPU/GPUSupportedLimits.h
+        Modules/WebGPU/GPUTexture.h
+        Modules/WebGPU/GPUTextureAspect.h
+        Modules/WebGPU/GPUTextureBindingLayout.h
+        Modules/WebGPU/GPUTextureDimension.h
+        Modules/WebGPU/GPUTextureFormat.h
+        Modules/WebGPU/GPUTextureSampleType.h
+        Modules/WebGPU/GPUTextureUsage.h
+        Modules/WebGPU/GPUTextureView.h
+        Modules/WebGPU/GPUTextureViewDescriptor.h
+        Modules/WebGPU/GPUTextureViewDimension.h
+        Modules/WebGPU/GPUUncapturedErrorEvent.h
+        Modules/WebGPU/GPUUncapturedErrorEventInit.h
+        Modules/WebGPU/GPUVertexAttribute.h
+        Modules/WebGPU/GPUVertexFormat.h
+        Modules/WebGPU/GPUVertexStepMode.h
+        Modules/WebGPU/WebGPU.h
+        Modules/WebGPU/WebGPUColorTargetState.h
+        Modules/WebGPU/WebGPUCppAPI.h
+        Modules/WebGPU/WebGPUDepthStencilState.h
+        Modules/WebGPU/WebGPUDeviceLostInfo.h
+        Modules/WebGPU/WebGPUPredefinedColorSpace.h
+        Modules/WebGPU/WebGPUSupportedLimits.h
+
+        platform/graphics/ImageBuffer.h
+        platform/graphics/PixelFormat.h
+    )
     # The RenderLayer subsystem's Swift imports WebCore_Private whole, as the Apple ports' umbrella has every private
     # header: here the headers it needs are one non-explicit submodule, which `internal import WebCore_Private` sees.
     string(APPEND _webcore_swift_modules
@@ -5484,6 +5624,9 @@ endif ()
 
 list(TRANSFORM WebCore_SERVICE_WORKER_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
 target_sources(WebCore PRIVATE ${WebCore_SERVICE_WORKER_SWIFT_SOURCES})
+
+list(TRANSFORM WebCore_WEBGPU_DOM_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
+target_sources(WebCore PRIVATE ${WebCore_WEBGPU_DOM_SWIFT_SOURCES})
 
 if (ENABLE_WEB_AUDIO)
     list(TRANSFORM WebCore_AUDIO_DSP_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")

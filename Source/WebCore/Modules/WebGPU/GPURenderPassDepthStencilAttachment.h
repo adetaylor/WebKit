@@ -61,8 +61,6 @@ struct GPURenderPassDepthStencilAttachment {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     GPURenderPassDepthAttachmentView view;
 
     std::optional<float> depthClearValue;

@@ -26,6 +26,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace WebCore {
 
@@ -44,5 +45,9 @@ using GPUSize32Out = uint32_t;
 using GPUSignedOffset32 = int32_t;
 
 using GPUFlagsConstant = uint32_t;
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalGPUSize64 = std::optional<GPUSize64>;
+using OptionalGPUSize32 = std::optional<GPUSize32>;
 
 }

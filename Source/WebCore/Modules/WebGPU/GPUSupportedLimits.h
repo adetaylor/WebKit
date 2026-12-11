@@ -26,10 +26,11 @@
 #pragma once
 
 #include "WebGPUSupportedLimits.h"
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class GPUSupportedLimits : public RefCounted<GPUSupportedLimits> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUSupportedLimits.swift") GPUSupportedLimits : public RefCounted<GPUSupportedLimits> {
 public:
     static Ref<GPUSupportedLimits> create(Ref<WebGPUSupportedLimits>&& backing)
     {

@@ -36,17 +36,4 @@ enum class GPUAddressMode : uint8_t {
     MirrorRepeat,
 };
 
-inline ::WebGPU::AddressMode convertToBacking(GPUAddressMode addressMode)
-{
-    switch (addressMode) {
-    case GPUAddressMode::ClampToEdge:
-        return ::WebGPU::AddressMode::ClampToEdge;
-    case GPUAddressMode::Repeat:
-        return ::WebGPU::AddressMode::Repeat;
-    case GPUAddressMode::MirrorRepeat:
-        return ::WebGPU::AddressMode::MirrorRepeat;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

@@ -33,21 +33,12 @@
 namespace WebCore {
 
 struct GPUVertexAttribute {
-    ::WebGPU::VertexAttribute convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(format),
-            offset,
-            shaderLocation,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUVertexFormat format { GPUVertexFormat::Uint8x2 };
     GPUSize64 offset { 0 };
 
     GPUIndex32 shaderLocation { 0 };
 };
+
+::WebGPU::VertexAttribute convertToBacking(GPUVertexAttribute);
 
 }

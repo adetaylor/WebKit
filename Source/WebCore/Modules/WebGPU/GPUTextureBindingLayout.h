@@ -33,17 +33,6 @@
 namespace WebCore {
 
 struct GPUTextureBindingLayout {
-    ::WebGPU::TextureBindingLayout convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(sampleType),
-            WebCore::convertToBacking(viewDimension),
-            multisampled,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUTextureSampleType sampleType { GPUTextureSampleType::Float };
     GPUTextureViewDimension viewDimension { GPUTextureViewDimension::_2d };
     bool multisampled { false };

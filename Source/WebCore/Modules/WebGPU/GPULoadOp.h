@@ -35,15 +35,6 @@ enum class GPULoadOp : uint8_t {
     Clear,
 };
 
-inline ::WebGPU::LoadOp convertToBacking(GPULoadOp loadOp)
-{
-    switch (loadOp) {
-    case GPULoadOp::Load:
-        return ::WebGPU::LoadOp::Load;
-    case GPULoadOp::Clear:
-        return ::WebGPU::LoadOp::Clear;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
+::WebGPU::LoadOp convertToBacking(GPULoadOp);
 
 }

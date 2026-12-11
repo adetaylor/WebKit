@@ -38,7 +38,7 @@
 namespace WebCore {
 
 struct GPURenderPipelineDescriptor : public GPUPipelineDescriptorBase {
-    WebGPURenderPipelineDescriptor convertToBacking(const Ref<GPUPipelineLayout>& autoLayout) const
+    WebGPURenderPipelineDescriptor convertToBacking(const Ref<GPUPipelineLayout>& autoLayout)
     {
         return {
             {
@@ -46,14 +46,12 @@ struct GPURenderPipelineDescriptor : public GPUPipelineDescriptorBase {
                 &convertPipelineLayoutToBacking(layout, autoLayout),
             },
             vertex.convertToBacking(),
-            primitive ? std::optional { primitive->convertToBacking() } : std::nullopt,
-            depthStencil ? std::optional { depthStencil->convertToBacking() } : std::nullopt,
-            multisample ? std::optional { multisample->convertToBacking() } : std::nullopt,
+            primitive ? std::optional { WebCore::convertToBacking(*primitive) } : std::nullopt,
+            depthStencil ? std::optional { WebCore::convertToBacking(*depthStencil) } : std::nullopt,
+            multisample ? std::optional { WebCore::convertToBacking(*multisample) } : std::nullopt,
             fragment ? std::optional { fragment->convertToBacking() } : std::nullopt,
         };
     }
-
-    Ref<JSON::Object> toJSON() const;
 
     GPUVertexState vertex;
     std::optional<GPUPrimitiveState> primitive;

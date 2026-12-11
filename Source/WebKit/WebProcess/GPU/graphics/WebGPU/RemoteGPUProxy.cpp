@@ -123,12 +123,6 @@ void RemoteGPUProxy::disconnectGpuProcessIfNeeded()
     });
 }
 
-void RemoteGPUProxy::didClose(IPC::Connection&)
-{
-    ASSERT(m_streamConnection);
-    gpuProcessConnectionDidClose();
-}
-
 void RemoteGPUProxy::abandonGPUProcess()
 {
     m_streamConnection->invalidate();
@@ -155,20 +149,6 @@ void RemoteGPUProxy::dispatch(Function<void()>&& function)
 {
     if (RefPtr dispatcher = m_dispatcher.get())
         dispatcher->dispatch(WTF::move(function));
-}
-
-bool RemoteGPUProxy::isCurrent() const
-{
-    RefPtr dispatcher = m_dispatcher.get();
-    return dispatcher && dispatcher->isCurrent();
-}
-
-void RemoteGPUProxy::wasCreated(bool didSucceed)
-{
-    ASSERT(!m_didInitialize);
-    m_didInitialize = true;
-    if (!didSucceed)
-        abandonGPUProcess();
 }
 
 void RemoteGPUProxy::addUncapturedErrorListener(WebGPUDeviceIdentifier identifier, WebGPU::RemoteDeviceProxy& device)
@@ -257,57 +237,6 @@ RefPtr<WebKit::Mesh> RemoteGPUProxy::createModelBacking(unsigned width, unsigned
 #endif
 }
 
-RefPtr<::WebGPU::PresentationContext> RemoteGPUProxy::createPresentationContext(WebCore::WebGPUPresentationContextDescriptor descriptor)
-{
-    // FIXME: Should we be consulting m_lost?
-
-    auto convertedDescriptor = WebGPU::serialize(descriptor);
-    if (!convertedDescriptor)
-        return nullptr;
-
-    auto identifier = WebGPUPresentationContextIdentifier::generate();
-    auto sendResult = send(Messages::RemoteGPU::CreatePresentationContext(*convertedDescriptor, identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    return WebGPU::RemotePresentationContextProxy::create(*this, identifier);
-}
-
-RefPtr<WebCore::WebGPUCompositorIntegration> RemoteGPUProxy::createCompositorIntegration()
-{
-    // FIXME: Should we be consulting m_lost?
-
-    auto identifier = WebGPUCompositorIntegrationIdentifier::generate();
-    auto sendResult = send(Messages::RemoteGPU::CreateCompositorIntegration(identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    return WebGPU::RemoteCompositorIntegrationProxy::create(*this, identifier);
-}
-
-void RemoteGPUProxy::copyExternalImageToTexture(::WebGPU::Queue& queue, WebCore::WebGPUExternalImageSource source, WebCore::WebGPUImageCopyTextureTagged destination, ::WebGPU::Extent3D copySize)
-{
-    // Every ::WebGPU::Queue in the Web Process is a RemoteQueueProxy.
-    downcast<WebGPU::RemoteQueueProxy>(queue).copyExternalImageToTexture(source, destination, copySize);
-}
-
-RefPtr<WebCore::NativeImage> RemoteGPUProxy::nativeImage(::WebGPU::Queue& queue, WebCore::VideoFrame& videoFrame)
-{
-    return downcast<WebGPU::RemoteQueueProxy>(queue).getNativeImage(videoFrame);
-}
-
-RefPtr<::WebGPU::ExternalTexture> RemoteGPUProxy::importExternalTexture(::WebGPU::Device& device, WebCore::WebGPUExternalTextureDescriptor descriptor)
-{
-    // Every ::WebGPU::Device in the Web Process is a RemoteDeviceProxy.
-    return downcast<WebGPU::RemoteDeviceProxy>(device).importExternalTexture(descriptor);
-}
-
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-void RemoteGPUProxy::updateExternalTexture(::WebGPU::Device& device, const ::WebGPU::ExternalTexture& externalTexture, WebCore::MediaPlayerIdentifier mediaPlayerIdentifier)
-{
-    downcast<WebGPU::RemoteDeviceProxy>(device).updateExternalTexture(externalTexture, mediaPlayerIdentifier);
-}
-#endif
 
 } // namespace WebKit
 

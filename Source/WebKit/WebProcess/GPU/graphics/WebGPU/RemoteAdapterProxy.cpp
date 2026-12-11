@@ -78,12 +78,6 @@ void RemoteAdapterProxy::requestDevice(const ::WebGPU::DeviceDescriptor& descrip
     callback(WTF::move(result));
 }
 
-bool RemoteAdapterProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 } // namespace WebKit::WebGPU
 
 #endif // HAVE(GPU_PROCESS)

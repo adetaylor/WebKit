@@ -44,8 +44,6 @@ struct GPURenderPassTimestampWrites {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     Ref<GPUQuerySet> querySet;
     std::optional<GPUSize32> beginningOfPassWriteIndex;
     std::optional<GPUSize32> endOfPassWriteIndex;

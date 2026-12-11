@@ -31,6 +31,7 @@
 #include <wtf/CompletionHandler.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 
 #if PLATFORM(COCOA)
 #include <wtf/MachSendRight.h>
@@ -42,7 +43,10 @@ struct GPUCanvasConfiguration;
 class GPUDevice;
 class GPUTexture;
 
-class GPUPresentationContext : public RefCounted<GPUPresentationContext> {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RefPtrGPUTexture = RefPtr<GPUTexture>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/GPUPresentationContext.swift") GPUPresentationContext : public RefCounted<GPUPresentationContext> {
 public:
     static Ref<GPUPresentationContext> create(Ref<::WebGPU::PresentationContext>&& backing)
     {

@@ -50,8 +50,6 @@ struct GPURenderBundleEncoderDescriptor : public GPURenderPassLayout {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     bool depthReadOnly { false };
     bool stencilReadOnly { false };
 };

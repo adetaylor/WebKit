@@ -38,7 +38,7 @@ namespace WebCore {
 
 struct GPUTextureDescriptor : public GPUObjectDescriptorBase {
     // The descriptor borrows the view formats from viewFormatsStorage.
-    ::WebGPU::TextureDescriptor convertToBacking(Vector<::WebGPU::TextureFormat>& viewFormatsStorage) const
+    ::WebGPU::TextureDescriptor convertToBacking(Vector<::WebGPU::TextureFormat>& viewFormatsStorage LIFETIME_BOUND) const
     {
         viewFormatsStorage = viewFormats.map([](auto viewFormat) {
             return WebCore::convertToBacking(viewFormat);
@@ -54,8 +54,6 @@ struct GPUTextureDescriptor : public GPUObjectDescriptorBase {
             .viewFormats = viewFormatsStorage.span(),
         };
     }
-
-    Ref<JSON::Object> toJSON() const;
 
     GPUExtent3D size;
     GPUIntegerCoordinate mipLevelCount { 1 };

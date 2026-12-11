@@ -736,6 +736,24 @@ class XRProjectionLayer;
 class XRSubImage;
 class XRView;
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RefPtrRenderBundle = RefPtr<RenderBundle>;
+using VectorRefCommandBuffer = Vector<Ref<CommandBuffer>>;
+using OptionalVectorUInt32 = std::optional<Vector<uint32_t>>;
+using VectorRefRenderBundle = Vector<Ref<RenderBundle>>;
+using RefQueue = Ref<Queue>;
+using RefPtrCommandBuffer = RefPtr<CommandBuffer>;
+using RefPtrComputePassEncoder = RefPtr<ComputePassEncoder>;
+using RefPtrExternalTexture = RefPtr<ExternalTexture>;
+using RefPtrRenderPassEncoder = RefPtr<RenderPassEncoder>;
+using RefPtrTexture = RefPtr<Texture>;
+using RefPtrTextureView = RefPtr<TextureView>;
+using RefPtrXRBinding = RefPtr<XRBinding>;
+using RefBindGroupLayout = Ref<BindGroupLayout>;
+using RefPtrPresentationContext = RefPtr<PresentationContext>;
+using RefPtrXRProjectionLayer = RefPtr<XRProjectionLayer>;
+using RefPtrXRSubImage = RefPtr<XRSubImage>;
+
 // Descriptors are call parameters only. Implementations must not store them.
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpubufferdescriptor
@@ -778,6 +796,9 @@ struct TextureDescriptor {
     uint32_t mipLevelCount { 1 };
     uint32_t sampleCount { 1 };
     std::span<const TextureFormat> viewFormats; // Borrowed for the duration of the call.
+
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const TextureFormat> viewFormatsSpan() const LIFETIME_BOUND { return viewFormats; }
 } SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gputextureviewdescriptor
@@ -807,6 +828,9 @@ struct ShaderModuleDescriptor {
     String label;
     String code; // WGSL.
     std::span<const ShaderModuleCompilationHint> hints; // Borrowed for the duration of the call.
+
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const ShaderModuleCompilationHint> hintsSpan() const LIFETIME_BOUND { return hints; }
 } SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpucommandencoderdescriptor
@@ -833,9 +857,17 @@ struct ComputePassDescriptor {
     std::optional<PassTimestampWrites> timestampWrites;
 };
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalComputePassDescriptor = std::optional<ComputePassDescriptor>;
+using OptionalTextureViewDescriptor = std::optional<TextureViewDescriptor>;
+
 // A texture as a render pass attachment is its default view. std::variant, not WTF::Variant, because
 // Swift takes RenderPassDescriptor. See the Swift C++ interop constraints above.
 using RenderPassAttachmentView = std::variant<Ref<TextureView>, Ref<Texture>>; // NOLINT
+
+// FIXME: (rdar://155050719) Swift cannot read a C++ variant's alternatives.
+inline TextureView* attachmentTextureView(const RenderPassAttachmentView& view) { return std::holds_alternative<Ref<TextureView>>(view) ? std::get<Ref<TextureView>>(view).ptr() : nullptr; }
+inline Texture* attachmentTexture(const RenderPassAttachmentView& view) { return std::holds_alternative<Ref<Texture>>(view) ? std::get<Ref<Texture>>(view).ptr() : nullptr; }
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpurenderpasscolorattachment
 struct RenderPassColorAttachment {
@@ -860,6 +892,9 @@ struct RenderPassDepthStencilAttachment {
     bool stencilReadOnly { false };
 };
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalRenderPassColorAttachment = std::optional<RenderPassColorAttachment>;
+
 // https://gpuweb.github.io/gpuweb/#dictdef-gpurenderpassdescriptor
 struct RenderPassDescriptor {
     String label;
@@ -871,6 +906,8 @@ struct RenderPassDescriptor {
     std::optional<uint64_t> maxDrawCount;
 
     size_t colorAttachmentCount() const { return colorAttachments.size(); }
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const OptionalRenderPassColorAttachment> colorAttachmentsSpan() const LIFETIME_BOUND { return colorAttachments; }
 } SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#gpuerror
@@ -923,6 +960,9 @@ struct DeviceDescriptor {
     String label;
     std::span<const FeatureName> requiredFeatures; // Borrowed for the duration of the call.
     std::optional<Limits> requiredLimits; // std::nullopt: the default limits.
+
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const FeatureName> requiredFeaturesSpan() const LIFETIME_BOUND { return requiredFeatures; }
 } SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpucanvasconfiguration, with the size of the canvas, which
@@ -995,8 +1035,7 @@ struct XRProjectionLayerDescriptor {
     double scaleFactor { 1 };
 };
 
-// The element types of spans that the span accessors below hand to Swift, which can name a specialization only through
-// a type alias.
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
 using OptionalTextureFormat = std::optional<TextureFormat>;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpurenderbundleencoderdescriptor
@@ -1049,6 +1088,9 @@ struct ProgrammableStage {
     Ref<ShaderModule> module;
     String entryPoint; // A null string: the only entry point of the module for the stage.
     std::span<const ConstantEntry> constants; // Borrowed for the duration of the call.
+
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const ConstantEntry> constantsSpan() const LIFETIME_BOUND { return constants; }
 } SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpucomputepipelinedescriptor
@@ -1070,7 +1112,9 @@ struct VertexBufferLayout {
     uint64_t arrayStride { 0 };
     VertexStepMode stepMode { VertexStepMode::Vertex };
     std::span<const VertexAttribute> attributes; // Borrowed for the duration of the call.
-};
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const VertexAttribute> attributesSpan() const LIFETIME_BOUND { return attributes; }
+} SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpuvertexstate
 struct VertexState {
@@ -1099,11 +1143,17 @@ struct ColorTargetState {
     OptionSet<ColorWrite> writeMask { ColorWrite::Red, ColorWrite::Green, ColorWrite::Blue, ColorWrite::Alpha };
 };
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalColorTargetState = std::optional<ColorTargetState>;
+
 // https://gpuweb.github.io/gpuweb/#dictdef-gpufragmentstate
 struct FragmentState {
     ProgrammableStage stage;
     // Borrowed for the duration of the call. std::nullopt: no color target in that slot.
     std::span<const std::optional<ColorTargetState>> targets;
+
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const OptionalColorTargetState> targetsSpan() const LIFETIME_BOUND { return targets; }
 } SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpuprimitivestate
@@ -1236,6 +1286,10 @@ struct PipelineLayoutDescriptor {
     // with the bind group layouts. Creating it generates no validation error. Only the
     // implementation creates one with bind group layouts, from those that a pipeline generated.
     bool isAutogenerated { false };
+
+    // FIXME: The safe form of a span of Ref needs an unsafe expression, so Swift reads the layouts one at a time.
+    size_t bindGroupLayoutCount() const { return bindGroupLayouts.size(); }
+    BindGroupLayout& bindGroupLayout(size_t index) const { return bindGroupLayouts[index].get(); }
 } SWIFT_VIEW;
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpubufferbinding
@@ -1252,6 +1306,12 @@ using BindingResource = Variant<Ref<Sampler>, Ref<Texture>, Ref<TextureView>, Bu
 struct BindGroupEntry {
     uint32_t binding { 0 };
     BindingResource resource;
+
+    // FIXME: (rdar://155050719) Swift cannot read a C++ variant's alternatives.
+    Sampler* resourceSampler() const { auto* sampler = std::get_if<Ref<Sampler>>(&resource); return sampler ? sampler->ptr() : nullptr; }
+    Texture* resourceTexture() const { auto* texture = std::get_if<Ref<Texture>>(&resource); return texture ? texture->ptr() : nullptr; }
+    TextureView* resourceTextureView() const { auto* textureView = std::get_if<Ref<TextureView>>(&resource); return textureView ? textureView->ptr() : nullptr; }
+    ExternalTexture* resourceExternalTexture() const { auto* externalTexture = std::get_if<Ref<ExternalTexture>>(&resource); return externalTexture ? externalTexture->ptr() : nullptr; }
 };
 
 // https://gpuweb.github.io/gpuweb/#dictdef-gpubindgroupdescriptor
@@ -1259,6 +1319,19 @@ struct BindGroupDescriptor {
     String label;
     Ref<BindGroupLayout> layout;
     std::span<const BindGroupEntry> entries; // Borrowed for the duration of the call.
+
+    // FIXME: Swift reads a std::span member only through an unsafe conversion, so it reads the span through this accessor.
+    std::span<const BindGroupEntry> entriesSpan() const LIFETIME_BOUND { return entries; }
+
+    // FIXME: (rdar://155050719) Swift cannot read a C++ variant's alternatives.
+    uint32_t entryBinding(size_t index) const { return entries[index].binding; }
+    Buffer* entryBuffer(size_t index) const { auto* bufferBinding = std::get_if<BufferBinding>(&entries[index].resource); return bufferBinding ? bufferBinding->buffer.ptr() : nullptr; }
+    uint64_t entryOffset(size_t index) const { auto* bufferBinding = std::get_if<BufferBinding>(&entries[index].resource); return bufferBinding ? bufferBinding->offset : 0; }
+    std::optional<uint64_t> entrySize(size_t index) const { auto* bufferBinding = std::get_if<BufferBinding>(&entries[index].resource); return bufferBinding ? bufferBinding->size : std::nullopt; }
+    Sampler* entrySampler(size_t index) const { return entries[index].resourceSampler(); }
+    Texture* entryTexture(size_t index) const { return entries[index].resourceTexture(); }
+    TextureView* entryTextureView(size_t index) const { return entries[index].resourceTextureView(); }
+    ExternalTexture* entryExternalTexture(size_t index) const { return entries[index].resourceExternalTexture(); }
 } SWIFT_VIEW;
 
 } // namespace WebGPU
@@ -1349,7 +1422,7 @@ public:
     // Rebinds the current frame of an external texture that the bind group binds. Returns false
     // when the bind group has to be recreated instead.
     virtual bool updateExternalTextures(ExternalTexture&) = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1360,7 +1433,7 @@ class BindGroupLayout : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<B
 public:
     virtual ~BindGroupLayout() = default;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1390,7 +1463,7 @@ public:
     virtual uint64_t size() const = 0;
     virtual OptionSet<BufferUsage> usage() const = 0;
     virtual BufferMapState mapState() const = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1401,7 +1474,7 @@ class CommandBuffer : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Com
 public:
     virtual ~CommandBuffer() = default;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1412,21 +1485,21 @@ class CommandEncoder : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Co
 public:
     virtual ~CommandEncoder() = default;
 
-    virtual RefPtr<RenderPassEncoder> beginRenderPass(const RenderPassDescriptor&) = 0;
+    virtual RefPtr<RenderPassEncoder> beginRenderPass(RenderPassDescriptor) = 0;
     // std::nullopt is a descriptor with all members at their defaults.
-    virtual RefPtr<ComputePassEncoder> beginComputePass(const std::optional<ComputePassDescriptor>&) = 0;
+    virtual RefPtr<ComputePassEncoder> beginComputePass(std::optional<ComputePassDescriptor>) = 0;
     virtual void copyBufferToBuffer(const Buffer& source, uint64_t sourceOffset, Buffer& destination, uint64_t destinationOffset, uint64_t size) = 0;
-    virtual void copyBufferToTexture(const TexelCopyBufferInfo& source, const TexelCopyTextureInfo& destination, const Extent3D& copySize) = 0;
-    virtual void copyTextureToBuffer(const TexelCopyTextureInfo& source, const TexelCopyBufferInfo& destination, const Extent3D& copySize) = 0;
-    virtual void copyTextureToTexture(const TexelCopyTextureInfo& source, const TexelCopyTextureInfo& destination, const Extent3D& copySize) = 0;
+    virtual void copyBufferToTexture(TexelCopyBufferInfo source, TexelCopyTextureInfo destination, Extent3D copySize) = 0;
+    virtual void copyTextureToBuffer(TexelCopyTextureInfo source, TexelCopyBufferInfo destination, Extent3D copySize) = 0;
+    virtual void copyTextureToTexture(TexelCopyTextureInfo source, TexelCopyTextureInfo destination, Extent3D copySize) = 0;
     // A std::nullopt size is the rest of the buffer after the offset.
     virtual void clearBuffer(Buffer&, uint64_t offset = 0, std::optional<uint64_t> size = std::nullopt) = 0;
-    virtual void pushDebugGroup(String&& groupLabel) = 0;
+    virtual void pushDebugGroup(String groupLabel) = 0;
     virtual void popDebugGroup() = 0;
-    virtual void insertDebugMarker(String&& markerLabel) = 0;
+    virtual void insertDebugMarker(String markerLabel) = 0;
     virtual void writeTimestamp(QuerySet&, uint32_t queryIndex) = 0;
     virtual void resolveQuerySet(const QuerySet&, uint32_t firstQuery, uint32_t queryCount, Buffer& destination, uint64_t destinationOffset) = 0;
-    virtual RefPtr<CommandBuffer> finish(const CommandBufferDescriptor&) = 0;
+    virtual RefPtr<CommandBuffer> finish(CommandBufferDescriptor) = 0;
 
     // Begins an invalid pass, as for a descriptor that the caller could not convert. Beginning one
     // generates no error. The error is in the validation error that finishing this encoder
@@ -1438,7 +1511,7 @@ public:
     // encoder generates.
     virtual void makeInvalid(String&& error) = 0;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1453,13 +1526,13 @@ public:
     virtual void dispatch(uint32_t workgroupCountX, uint32_t workgroupCountY = 1, uint32_t workgroupCountZ = 1) = 0;
     virtual void dispatchIndirect(const Buffer& indirectBuffer, uint64_t indirectOffset) = 0;
     virtual void end() = 0;
-    // The dynamic offsets are borrowed for the call. std::nullopt skips the check of their
+    // The dynamic offsets are the callee's. std::nullopt skips the check of their
     // count against the layout.
-    virtual void setBindGroup(uint32_t index, const BindGroup*, std::optional<std::span<const uint32_t>> dynamicOffsets) = 0;
-    virtual void pushDebugGroup(String&& groupLabel) = 0;
+    virtual void setBindGroup(uint32_t index, const BindGroup*, std::optional<Vector<uint32_t>> dynamicOffsets) = 0;
+    virtual void pushDebugGroup(String groupLabel) = 0;
     virtual void popDebugGroup() = 0;
-    virtual void insertDebugMarker(String&& markerLabel) = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void insertDebugMarker(String markerLabel) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1471,7 +1544,7 @@ public:
     virtual ~ComputePipeline() = default;
 
     virtual Ref<BindGroupLayout> getBindGroupLayout(uint32_t index) = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1495,11 +1568,11 @@ public:
     virtual RefPtr<Texture> createTexture(const TextureDescriptor&) = 0;
     virtual RefPtr<Sampler> createSampler(const SamplerDescriptor&) = 0;
 #if PLATFORM(COCOA)
-    virtual RefPtr<ExternalTexture> importExternalTexture(const ExternalTextureDescriptor&) = 0;
+    virtual RefPtr<ExternalTexture> importExternalTexture(ExternalTextureDescriptor) = 0;
 #endif
     virtual RefPtr<BindGroupLayout> createBindGroupLayout(const BindGroupLayoutDescriptor&) = 0;
     virtual RefPtr<PipelineLayout> createPipelineLayout(const PipelineLayoutDescriptor&) = 0;
-    virtual RefPtr<BindGroup> createBindGroup(const BindGroupDescriptor&) = 0;
+    virtual RefPtr<BindGroup> createBindGroup(BindGroupDescriptor) = 0;
     virtual RefPtr<ShaderModule> createShaderModule(const ShaderModuleDescriptor&) = 0;
     virtual RefPtr<ComputePipeline> createComputePipeline(const ComputePipelineDescriptor&) = 0;
     virtual RefPtr<RenderPipeline> createRenderPipeline(const RenderPipelineDescriptor&) = 0;
@@ -1548,7 +1621,7 @@ public:
     // https://gpuweb.github.io/gpuweb/#abstract-opdef-generate-a-validation-error
     virtual void generateAValidationError(String&& message) = 0;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1565,7 +1638,7 @@ public:
     // Makes the external texture show the frame in the pixel buffer.
     virtual void updateExternalTexture(CVPixelBufferRef) = 0;
 #endif
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1640,7 +1713,7 @@ class PipelineLayout : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Pi
 public:
     virtual ~PipelineLayout() = default;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1651,7 +1724,7 @@ class PresentationContext : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakP
 public:
     virtual ~PresentationContext() = default;
 
-    virtual void configure(const CanvasConfiguration&) = 0;
+    virtual void configure(CanvasConfiguration) = 0;
     virtual void unconfigure() = 0;
     virtual void present(uint32_t frameIndex) = 0;
     virtual RefPtr<Texture> getCurrentTexture(uint32_t frameIndex) = 0;
@@ -1681,7 +1754,7 @@ public:
     // type is std::nullopt when the implementation does not know it, as for some invalid query sets.
     virtual uint32_t count() const = 0;
     virtual std::optional<QueryType> type() const = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1694,7 +1767,7 @@ public:
 
     // Null once the device is gone: the device owns its queue.
     virtual RefPtr<Device> device() const = 0;
-    virtual void submit(Vector<Ref<CommandBuffer>>&&) = 0;
+    virtual void submit(Vector<Ref<CommandBuffer>>) = 0;
     // Completes with true once the work submitted before the call has completed, and with false when
     // it cannot complete because the device is lost.
     virtual void onSubmittedWorkDone(CompletionHandler<void(bool)>&&) = 0;
@@ -1702,9 +1775,9 @@ public:
     virtual void writeBuffer(Buffer&, uint64_t bufferOffset, std::span<const uint8_t> data) = 0;
     virtual void writeTexture(const TexelCopyTextureInfo& destination, std::span<const uint8_t> data, const TexelCopyBufferLayout&, const Extent3D& writeSize) = 0;
 #if PLATFORM(COCOA)
-    virtual void copyExternalImageToTexture(const ImageCopyExternalImage& source, const ImageCopyTextureTagged& destination, const Extent3D& copySize) = 0;
+    virtual void copyExternalImageToTexture(ImageCopyExternalImage source, ImageCopyTextureTagged destination, Extent3D copySize) = 0;
 #endif
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1715,7 +1788,7 @@ class RenderBundle : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Rend
 public:
     virtual ~RenderBundle() = default;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1734,18 +1807,18 @@ public:
     virtual void drawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t baseVertex, uint32_t firstInstance) = 0;
     virtual void drawIndirect(Buffer& indirectBuffer, uint64_t indirectOffset) = 0;
     virtual void drawIndexedIndirect(Buffer& indirectBuffer, uint64_t indirectOffset) = 0;
-    // The dynamic offsets are borrowed for the call. std::nullopt skips the check of their
+    // The dynamic offsets are the callee's. std::nullopt skips the check of their
     // count against the layout.
-    virtual void setBindGroup(uint32_t index, const BindGroup*, std::optional<std::span<const uint32_t>> dynamicOffsets) = 0;
-    virtual void pushDebugGroup(String&& groupLabel) = 0;
+    virtual void setBindGroup(uint32_t index, const BindGroup*, std::optional<Vector<uint32_t>> dynamicOffsets) = 0;
+    virtual void pushDebugGroup(String groupLabel) = 0;
     virtual void popDebugGroup() = 0;
-    virtual void insertDebugMarker(String&& markerLabel) = 0;
-    virtual RefPtr<RenderBundle> finish(const RenderBundleDescriptor&) = 0;
+    virtual void insertDebugMarker(String markerLabel) = 0;
+    virtual RefPtr<RenderBundle> finish(RenderBundleDescriptor) = 0;
     // Makes the encoder invalid, as a failed validation of a command does, for a command that the
     // caller could not convert. The error is the one of the validation error that finishing the
     // encoder generates.
     virtual void makeInvalid(String&& error) = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1764,26 +1837,26 @@ public:
     virtual void drawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t baseVertex, uint32_t firstInstance) = 0;
     virtual void drawIndirect(Buffer& indirectBuffer, uint64_t indirectOffset) = 0;
     virtual void drawIndexedIndirect(Buffer& indirectBuffer, uint64_t indirectOffset) = 0;
-    // The dynamic offsets are borrowed for the call. std::nullopt skips the check of their
+    // The dynamic offsets are the callee's. std::nullopt skips the check of their
     // count against the layout.
-    virtual void setBindGroup(uint32_t index, const BindGroup*, std::optional<std::span<const uint32_t>> dynamicOffsets) = 0;
-    virtual void pushDebugGroup(String&& groupLabel) = 0;
+    virtual void setBindGroup(uint32_t index, const BindGroup*, std::optional<Vector<uint32_t>> dynamicOffsets) = 0;
+    virtual void pushDebugGroup(String groupLabel) = 0;
     virtual void popDebugGroup() = 0;
-    virtual void insertDebugMarker(String&& markerLabel) = 0;
+    virtual void insertDebugMarker(String markerLabel) = 0;
     virtual void setViewport(float x, float y, float width, float height, float minDepth, float maxDepth) = 0;
     virtual void setScissorRect(uint32_t x, uint32_t y, uint32_t width, uint32_t height) = 0;
-    virtual void setBlendConstant(const Color&) = 0;
+    virtual void setBlendConstant(Color) = 0;
     virtual void setStencilReference(uint32_t) = 0;
     virtual void beginOcclusionQuery(uint32_t queryIndex) = 0;
     virtual void endOcclusionQuery() = 0;
-    // The bundles are borrowed for the call.
-    virtual void executeBundles(std::span<const Ref<RenderBundle>>) = 0;
+    // The bundles are the callee's.
+    virtual void executeBundles(Vector<Ref<RenderBundle>>) = 0;
     virtual void end() = 0;
     // Makes the pass invalid, as a failed validation of a command does, for a command that the
     // caller could not convert. The error is the one of the validation error that finishing the
     // command encoder generates.
     virtual void makeInvalid(String&& error) = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1795,7 +1868,7 @@ public:
     virtual ~RenderPipeline() = default;
 
     virtual Ref<BindGroupLayout> getBindGroupLayout(uint32_t index) = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1806,7 +1879,7 @@ class Sampler : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Sampler> 
 public:
     virtual ~Sampler() = default;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1820,7 +1893,7 @@ public:
     virtual void compilationInfo(CompletionHandler<void(CompilationInfo&&)>&&) = 0;
     // The device that created the shader module.
     virtual Device& device() const = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1834,7 +1907,7 @@ public:
     // The device that created the texture.
     virtual Device& device() const = 0;
     // std::nullopt is a descriptor with all members at their defaults.
-    virtual RefPtr<TextureView> createView(const std::optional<TextureViewDescriptor>&) = 0;
+    virtual RefPtr<TextureView> createView(std::optional<TextureViewDescriptor>) = 0;
     // An invalid view, as for a descriptor that the caller could not convert. Creating one
     // generates no error.
     virtual RefPtr<TextureView> createInvalidView() = 0;
@@ -1851,7 +1924,7 @@ public:
     virtual TextureDimension dimension() const = 0;
     virtual std::optional<TextureFormat> optionalFormat() const = 0;
     virtual OptionSet<TextureUsage> usage() const = 0;
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1862,7 +1935,7 @@ class TextureView : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Textu
 public:
     virtual ~TextureView() = default;
 
-    virtual void setLabel(String&&) = 0;
+    virtual void setLabel(String) = 0;
     virtual bool isValid() const = 0;
 
 protected:
@@ -1873,7 +1946,7 @@ class XRBinding : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<XRBindi
 public:
     virtual ~XRBinding() = default;
 
-    virtual RefPtr<XRProjectionLayer> createProjectionLayer(const XRProjectionLayerDescriptor&) = 0;
+    virtual RefPtr<XRProjectionLayer> createProjectionLayer(XRProjectionLayerDescriptor) = 0;
     virtual RefPtr<XRSubImage> getViewSubImage(XRProjectionLayer&) = 0;
     virtual void setLabel(String&&) = 0;
     virtual bool isValid() const = 0;

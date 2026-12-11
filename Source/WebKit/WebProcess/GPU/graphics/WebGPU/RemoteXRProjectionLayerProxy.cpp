@@ -77,24 +77,6 @@ void RemoteXRProjectionLayerProxy::startFrame(size_t frameIndex, MachSendRight&&
 }
 #endif
 
-void RemoteXRProjectionLayerProxy::endFrame()
-{
-    auto sendResult = send(Messages::RemoteXRProjectionLayer::EndFrame());
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteXRProjectionLayerProxy::destroy()
-{
-    auto sendResult = send(Messages::RemoteXRProjectionLayer::Destroy());
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteXRProjectionLayerProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

@@ -31,8 +31,6 @@
 namespace WebCore {
 
 struct GPUDrawElementImageSource {
-    Ref<JSON::Object> toJSON() const;
-
     CanvasElementImageSource source;
     std::optional<float> sourceX;
     std::optional<float> sourceY;

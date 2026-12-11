@@ -33,17 +33,6 @@
 namespace WebCore {
 
 struct GPUBufferBindingLayout {
-    ::WebGPU::BufferBindingLayout convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(type),
-            hasDynamicOffset,
-            minBindingSize,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUBufferBindingType type { GPUBufferBindingType::Uniform };
     bool hasDynamicOffset { false };
     GPUSize64 minBindingSize { 0 };

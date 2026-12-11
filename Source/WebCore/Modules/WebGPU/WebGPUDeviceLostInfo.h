@@ -41,7 +41,7 @@ public:
     }
 
     ::WebGPU::DeviceLostReason reason() const { return m_reason; }
-    const String& message() const LIFETIME_BOUND { return m_message; }
+    String message() const { return m_message; }
 
 protected:
     WebGPUDeviceLostInfo(::WebGPU::DeviceLostReason reason, String&& message)

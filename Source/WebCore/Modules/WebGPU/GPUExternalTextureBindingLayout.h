@@ -31,12 +31,6 @@
 namespace WebCore {
 
 struct GPUExternalTextureBindingLayout {
-    ::WebGPU::ExternalTextureBindingLayout convertToBacking() const
-    {
-        return { };
-    }
-
-    NODELETE Ref<JSON::Object> toJSON() const;
 };
 
 }

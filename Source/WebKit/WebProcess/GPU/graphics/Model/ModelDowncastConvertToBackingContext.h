@@ -43,7 +43,7 @@ public:
         return adoptRef(*new ModelDowncastConvertToBackingContext());
     }
 
-    virtual ~ModelDowncastConvertToBackingContext() = default;
+    virtual ~ModelDowncastConvertToBackingContext();
 
     WebModelIdentifier convertToBacking(const Mesh&) final;
 

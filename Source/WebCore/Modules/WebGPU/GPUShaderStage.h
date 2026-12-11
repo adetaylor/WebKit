@@ -40,16 +40,9 @@ public:
     static constexpr GPUFlagsConstant COMPUTE  = 0x4;
 };
 
-inline OptionSet<::WebGPU::ShaderStage> convertShaderStageFlagsToBacking(GPUShaderStageFlags shaderStageFlags)
-{
-    OptionSet<::WebGPU::ShaderStage> result;
-    if (shaderStageFlags & GPUShaderStage::VERTEX)
-        result.add(::WebGPU::ShaderStage::Vertex);
-    if (shaderStageFlags & GPUShaderStage::FRAGMENT)
-        result.add(::WebGPU::ShaderStage::Fragment);
-    if (shaderStageFlags & GPUShaderStage::COMPUTE)
-        result.add(::WebGPU::ShaderStage::Compute);
-    return result;
-}
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using GPUShaderStageOptionSet = OptionSet<::WebGPU::ShaderStage>;
+static_assert(GPUShaderStage::VERTEX == static_cast<GPUFlagsConstant>(::WebGPU::ShaderStage::Vertex) && GPUShaderStage::FRAGMENT == static_cast<GPUFlagsConstant>(::WebGPU::ShaderStage::Fragment) && GPUShaderStage::COMPUTE == static_cast<GPUFlagsConstant>(::WebGPU::ShaderStage::Compute));
+GPUShaderStageOptionSet convertShaderStageFlagsToBacking(GPUShaderStageFlags);
 
 }

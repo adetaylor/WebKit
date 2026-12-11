@@ -58,7 +58,7 @@ class RemoteWebGPUInstanceProxy;
 class RemoteDeviceProxy;
 }
 
-class RemoteGPUProxy final : public WebCore::WebGPUIntegration, private IPC::Connection::Client, public ThreadSafeRefCounted<RemoteGPUProxy>, SerialFunctionDispatcher {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebKit/RemoteGPUProxy.swift") RemoteGPUProxy final : public WebCore::WebGPUIntegration, private IPC::Connection::Client, public ThreadSafeRefCounted<RemoteGPUProxy>, SerialFunctionDispatcher {
     WTF_MAKE_TZONE_ALLOCATED(RemoteGPUProxy);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RemoteGPUProxy);
 public:
@@ -69,12 +69,12 @@ public:
 
     RemoteGPUProxy& root() { return *this; }
 
-    IPC::StreamClientConnection& streamClientConnection() LIFETIME_BOUND { return *m_streamConnection; }
+    IPC::StreamClientConnection& streamClientConnection() LIFETIME_BOUND_EXCEPT_IN_SWIFT { return *m_streamConnection; }
     // The connection of the GPU process connection that streamClientConnection() was created on.
     IPC::Connection& gpuProcessIPCConnection() const LIFETIME_BOUND { return *m_gpuProcessIPCConnection; }
 
-    void ref() const final { return ThreadSafeRefCounted<RemoteGPUProxy>::ref(); }
-    void deref() const final { return ThreadSafeRefCounted<RemoteGPUProxy>::deref(); }
+    SWIFT_UNSAFE void ref() const final { return ThreadSafeRefCounted<RemoteGPUProxy>::ref(); }
+    SWIFT_UNSAFE void deref() const final { return ThreadSafeRefCounted<RemoteGPUProxy>::deref(); }
     bool isLost() const final { return m_lost; }
 
     void copyExternalImageToTexture(::WebGPU::Queue&, WebCore::WebGPUExternalImageSource, WebCore::WebGPUImageCopyTextureTagged destination, ::WebGPU::Extent3D copySize) final;

@@ -38,25 +38,10 @@
 
 namespace WebCore {
 
-inline std::optional<::WebGPU::ComponentSwizzle> convertSwizzleComponentToBacking(char16_t component)
-{
-    switch (component) {
-    case 'r':
-        return ::WebGPU::ComponentSwizzle::R;
-    case 'g':
-        return ::WebGPU::ComponentSwizzle::G;
-    case 'b':
-        return ::WebGPU::ComponentSwizzle::B;
-    case 'a':
-        return ::WebGPU::ComponentSwizzle::A;
-    case '0':
-        return ::WebGPU::ComponentSwizzle::Zero;
-    case '1':
-        return ::WebGPU::ComponentSwizzle::One;
-    default:
-        return std::nullopt;
-    }
-}
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalWebGPUComponentSwizzle = std::optional<::WebGPU::ComponentSwizzle>;
+
+OptionalWebGPUComponentSwizzle convertSwizzleComponentToBacking(char16_t);
 
 struct GPUTextureViewDescriptor : public GPUObjectDescriptorBase {
     // Returns std::nullopt if swizzle is not four characters, each of which is one of "rgba01".
@@ -85,8 +70,6 @@ struct GPUTextureViewDescriptor : public GPUObjectDescriptorBase {
             .swizzle = { *r, *g, *b, *a },
         };
     }
-
-    Ref<JSON::Object> toJSON() const;
 
     std::optional<GPUTextureFormat> format;
     std::optional<GPUTextureViewDimension> dimension;

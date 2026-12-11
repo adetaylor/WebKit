@@ -38,7 +38,7 @@ struct GPUBindGroupLayoutDescriptor : public GPUObjectDescriptorBase {
     ::WebGPU::BindGroupLayoutDescriptor convertToBacking(Vector<::WebGPU::BindGroupLayoutEntry>& entriesStorage) const
     {
         entriesStorage = entries.map([](auto& entry) {
-            return entry.convertToBacking();
+            return WebCore::convertToBacking(entry);
         });
         return {
             .label = label,

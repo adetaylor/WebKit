@@ -50,30 +50,10 @@ GPUDevice* GPUQuerySet::device() const
     return m_device;
 }
 
-String GPUQuerySet::label() const
-{
-    return m_label;
-}
-
 void GPUQuerySet::setLabel(String&& label)
 {
     m_label = label;
     m_backing->setLabel(WTF::move(label));
-}
-
-void GPUQuerySet::destroy()
-{
-    m_backing->destroy();
-}
-
-GPUQueryType GPUQuerySet::type() const
-{
-    return m_descriptor.type;
-}
-
-GPUSize32Out GPUQuerySet::count() const
-{
-    return m_descriptor.count;
 }
 
 }

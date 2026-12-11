@@ -297,6 +297,42 @@
 #include "RemoteXRViewMessages.h"
 #endif
 
+// The web process's WebGPU proxies, which Swift implements.
+#if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
+#include "ModelDowncastConvertToBackingContext.h"
+#include "RemoteAdapterProxy.h"
+#include "RemoteBindGroupLayoutProxy.h"
+#include "RemoteBindGroupProxy.h"
+#include "RemoteBufferProxy.h"
+#include "RemoteCommandBufferProxy.h"
+#include "RemoteCommandEncoderProxy.h"
+#include "RemoteCompositorIntegrationProxy.h"
+#include "RemoteComputePassEncoderProxy.h"
+#include "RemoteComputePipelineProxy.h"
+#include "RemoteDeviceProxy.h"
+#include "RemoteExternalTextureProxy.h"
+#include "RemoteGPUProxy.h"
+#include "RemoteMeshProxy.h"
+#include "RemotePipelineLayoutProxy.h"
+#include "RemotePresentationContextProxy.h"
+#include "RemoteQuerySetProxy.h"
+#include "RemoteQueueProxy.h"
+#include "RemoteRenderBundleEncoderProxy.h"
+#include "RemoteRenderBundleProxy.h"
+#include "RemoteRenderPassEncoderProxy.h"
+#include "RemoteRenderPipelineProxy.h"
+#include "RemoteSamplerProxy.h"
+#include "RemoteShaderModuleProxy.h"
+#include "RemoteTextureProxy.h"
+#include "RemoteTextureViewProxy.h"
+#include "RemoteXRBindingProxy.h"
+#include "RemoteXRProjectionLayerProxy.h"
+#include "RemoteXRSubImageProxy.h"
+#include "RemoteXRViewProxy.h"
+#include "WebGPUDescriptorSerializers.h"
+#include "WebGPUProxyIdentifiers.h"
+#endif
+
 // The storage classes Swift implements or calls.
 #include "BackgroundFetchStoreManager.h"
 #include "CacheStorageCache.h"

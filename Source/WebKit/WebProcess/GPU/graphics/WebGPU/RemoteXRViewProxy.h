@@ -36,7 +36,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteXRViewProxy final : public ::WebGPU::XRView {
+class WK_GPU_PROXY_FILEID("RemoteXRViewProxy.swift") RemoteXRViewProxy final : public ::WebGPU::XRView {
     WTF_MAKE_TZONE_ALLOCATED(RemoteXRViewProxy);
 public:
     static Ref<RemoteXRViewProxy> create(RemoteDeviceProxy& parent, WebGPUXRViewIdentifier identifier)
@@ -49,6 +49,7 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_parent->root(); }
     WebGPUXRViewIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
 
     void setLabel(String&&) final { }
     bool isValid() const final;

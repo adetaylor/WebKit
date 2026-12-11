@@ -29,6 +29,7 @@
 #include <WebCore/WebGPUCppAPI.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -37,7 +38,7 @@ namespace WebCore {
 class GPUDevice;
 class GPURenderBundleEncoder;
 
-class GPURenderBundle : public RefCountedAndCanMakeWeakPtr<GPURenderBundle> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPURenderBundle.swift") GPURenderBundle : public RefCountedAndCanMakeWeakPtr<GPURenderBundle> {
 public:
     static Ref<GPURenderBundle> create(Ref<::WebGPU::RenderBundle>&& backing, String&& label, GPURenderBundleEncoder& renderBundleEncoder)
     {

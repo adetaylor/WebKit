@@ -35,15 +35,4 @@ enum class GPUFrontFace : uint8_t {
     Cw,
 };
 
-inline ::WebGPU::FrontFace convertToBacking(GPUFrontFace frontFace)
-{
-    switch (frontFace) {
-    case GPUFrontFace::Ccw:
-        return ::WebGPU::FrontFace::CCW;
-    case GPUFrontFace::Cw:
-        return ::WebGPU::FrontFace::CW;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

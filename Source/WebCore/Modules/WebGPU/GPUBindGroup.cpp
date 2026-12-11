@@ -43,11 +43,6 @@ GPUDevice* GPUBindGroup::device() const
     return m_device;
 }
 
-String GPUBindGroup::label() const
-{
-    return m_label;
-}
-
 void GPUBindGroup::setLabel(String&& label)
 {
     m_label = label;

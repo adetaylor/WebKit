@@ -39,21 +39,6 @@
 namespace WebCore {
 
 struct GPUBindGroupLayoutEntry {
-    ::WebGPU::BindGroupLayoutEntry convertToBacking() const
-    {
-        return {
-            binding,
-            convertShaderStageFlagsToBacking(visibility),
-            buffer ? std::optional { buffer->convertToBacking() } : std::nullopt,
-            sampler ? std::optional { sampler->convertToBacking() } : std::nullopt,
-            texture ? std::optional { texture->convertToBacking() } : std::nullopt,
-            storageTexture ? std::optional { storageTexture->convertToBacking() } : std::nullopt,
-            externalTexture ? std::optional { externalTexture->convertToBacking() } : std::nullopt,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUIndex32 binding { 0 };
     GPUShaderStageFlags visibility { 0 };
 
@@ -63,5 +48,7 @@ struct GPUBindGroupLayoutEntry {
     std::optional<GPUStorageTextureBindingLayout> storageTexture;
     std::optional<GPUExternalTextureBindingLayout> externalTexture;
 };
+
+::WebGPU::BindGroupLayoutEntry convertToBacking(GPUBindGroupLayoutEntry);
 
 }

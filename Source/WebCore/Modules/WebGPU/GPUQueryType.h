@@ -35,15 +35,4 @@ enum class GPUQueryType : uint8_t {
     Timestamp,
 };
 
-inline ::WebGPU::QueryType convertToBacking(GPUQueryType queryType)
-{
-    switch (queryType) {
-    case GPUQueryType::Occlusion:
-        return ::WebGPU::QueryType::Occlusion;
-    case GPUQueryType::Timestamp:
-        return ::WebGPU::QueryType::Timestamp;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

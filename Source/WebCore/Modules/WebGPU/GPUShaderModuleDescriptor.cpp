@@ -26,6 +26,7 @@
 #include "config.h"
 #include "GPUShaderModuleDescriptor.h"
 
+#include "GPUDescriptorJSON.h"
 #include <wtf/Borrow.h>
 #include <wtf/JSONValues.h>
 
@@ -33,12 +34,12 @@ namespace WebCore {
 
 Ref<JSON::Object> GPUShaderModuleDescriptor::toJSON() const
 {
-    Ref json = GPUObjectDescriptorBase::toJSON();
+    Ref json = WebCore::toJSON(static_cast<const GPUObjectDescriptorBase&>(*this));
     json->setString("code"_s, code);
     // `sourceMap` is not JSON serializable.
     auto hintsJSON = JSON::Object::create();
     for (auto& hint : borrow(hints))
-        hintsJSON->setObject(hint.key, hint.value.toJSON());
+        hintsJSON->setObject(hint.key, WebCore::toJSON(hint.value));
     json->setObject("hints"_s, WTF::move(hintsJSON));
     return json;
 }

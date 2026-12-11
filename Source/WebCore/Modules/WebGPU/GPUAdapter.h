@@ -37,11 +37,12 @@
 #include <optional>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
-class GPUAdapter : public RefCounted<GPUAdapter> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUAdapter.swift") GPUAdapter : public RefCounted<GPUAdapter> {
 public:
     static Ref<GPUAdapter> create(Ref<::WebGPU::Adapter>&& backing, Ref<WebGPUIntegration>&& gpu)
     {
@@ -49,14 +50,14 @@ public:
     }
 
     NODELETE String name() const;
-    NODELETE Ref<GPUSupportedFeatures> features() const;
-    NODELETE Ref<GPUSupportedLimits> limits() const;
+    NODELETE RefGPUSupportedFeatures features() const;
+    NODELETE RefGPUSupportedLimits limits() const;
     NODELETE bool isFallbackAdapter() const;
 
     using RequestDevicePromise = DOMPromiseDeferred<IDLInterface<GPUDevice>>;
     void requestDevice(ScriptExecutionContext&, const std::optional<GPUDeviceDescriptor>&, RequestDevicePromise&&);
 
-    NODELETE Ref<GPUAdapterInfo> info();
+    NODELETE RefGPUAdapterInfo info();
 
     ::WebGPU::Adapter& backing() LIFETIME_BOUND { return m_backing; }
     const ::WebGPU::Adapter& backing() const LIFETIME_BOUND { return m_backing; }

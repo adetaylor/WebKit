@@ -2260,6 +2260,37 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WEBKIT_DIR}/GPUProcess/graphics/WebGPU/RemoteXRProjectionLayer.swift
         ${WEBKIT_DIR}/GPUProcess/graphics/WebGPU/RemoteXRSubImage.swift
         ${WEBKIT_DIR}/GPUProcess/graphics/WebGPU/RemoteXRView.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/Model/ModelDowncastConvertToBackingContext.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/Model/RemoteMeshProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteAdapterProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteBindGroupLayoutProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteBindGroupProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteBufferProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteCommandBufferProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteCommandEncoderProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteCompositorIntegrationProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteComputePassEncoderProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteComputePipelineProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteDeviceProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteExternalTextureProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteGPUProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemotePipelineLayoutProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemotePresentationContextProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteQuerySetProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteQueueProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteRenderBundleEncoderProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteRenderBundleProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteRenderPassEncoderProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteRenderPipelineProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteSamplerProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteShaderModuleProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteTextureProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteTextureViewProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteXRBindingProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteXRProjectionLayerProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteXRSubImageProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteXRViewProxy.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/WebGPUDescriptorSerializers.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteAdapterMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteBindGroupLayoutMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteBindGroupMessageReceiver.swift

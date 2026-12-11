@@ -36,17 +36,4 @@ enum class GPUSamplerBindingType : uint8_t {
     Comparison,
 };
 
-inline ::WebGPU::SamplerBindingType convertToBacking(GPUSamplerBindingType samplerBindingType)
-{
-    switch (samplerBindingType) {
-    case GPUSamplerBindingType::Filtering:
-        return ::WebGPU::SamplerBindingType::Filtering;
-    case GPUSamplerBindingType::NonFiltering:
-        return ::WebGPU::SamplerBindingType::NonFiltering;
-    case GPUSamplerBindingType::Comparison:
-        return ::WebGPU::SamplerBindingType::Comparison;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

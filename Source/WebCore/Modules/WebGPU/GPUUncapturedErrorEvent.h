@@ -30,11 +30,15 @@
 #include "GPUUncapturedErrorEventInit.h"
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
-class GPUUncapturedErrorEvent final : public Event {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RefGPUError = Ref<GPUError>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/GPUUncapturedErrorEvent.swift") GPUUncapturedErrorEvent final : public Event {
     WTF_MAKE_TZONE_ALLOCATED(GPUUncapturedErrorEvent);
 public:
     virtual ~GPUUncapturedErrorEvent() = default;
@@ -44,7 +48,7 @@ public:
         return adoptRef(*new GPUUncapturedErrorEvent(type, WTF::move(gpuUncapturedErrorEventInitDict)));
     }
 
-    NODELETE GPUError& error() const;
+    NODELETE Ref<GPUError> error() const;
 
 private:
     GPUUncapturedErrorEvent(const AtomString&, GPUUncapturedErrorEventInit&&);

@@ -66,11 +66,6 @@ GPUDevice* GPUBuffer::device() const
     return m_device;
 }
 
-String GPUBuffer::label() const
-{
-    return m_label;
-}
-
 void GPUBuffer::setLabel(String&& label)
 {
     m_label = label;

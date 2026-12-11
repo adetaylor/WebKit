@@ -48,12 +48,12 @@ MeshImpl::MeshImpl(Ref<WebMesh>&& mesh, Vector<UniqueRef<WebCore::IOSurface>>&& 
 
 MeshImpl::~MeshImpl() = default;
 
-void MeshImpl::setLabelInternal(const String&)
+void MeshImpl::setLabelInternal(String)
 {
     // FIXME: Implement this.
 }
 
-void MeshImpl::updateModel(WebCore::NodeIdentifier nodeIdentifier, Vector<WebModel::UpdateMeshDescriptor>&& descriptor)
+void MeshImpl::updateModel(WebCore::NodeIdentifier nodeIdentifier, Vector<WebModel::UpdateMeshDescriptor> descriptor)
 {
     m_backing->updateMesh(nodeIdentifier, WTF::move(descriptor));
 }
@@ -73,13 +73,13 @@ void MeshImpl::render(uint32_t textureIndex, Function<void(bool)>&& completionHa
     m_backing->render(textureIndex, WTF::move(completionHandler));
 }
 
-void MeshImpl::setEntityTransform(const WebModel::Float4x4& transform)
+void MeshImpl::setEntityTransform(WebModel::Float4x4 transform)
 {
     m_backing->setTransform(transform);
 }
 
 #if ENABLE(SPATIAL_PORTAL)
-void MeshImpl::setPortalChildTransform(WebCore::NodeIdentifier nodeIdentifier, const WebModel::Float4x4& transform)
+void MeshImpl::setPortalChildTransform(WebCore::NodeIdentifier nodeIdentifier, WebModel::Float4x4 transform)
 {
     m_backing->setTransform(nodeIdentifier, transform);
 }

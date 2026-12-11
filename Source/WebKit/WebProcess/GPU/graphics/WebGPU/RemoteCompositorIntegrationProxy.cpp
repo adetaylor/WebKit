@@ -53,14 +53,6 @@ RemoteCompositorIntegrationProxy::~RemoteCompositorIntegrationProxy()
 }
 
 #if PLATFORM(COCOA)
-uint32_t RemoteCompositorIntegrationProxy::recreateRenderBuffers(int width, int height, WebCore::ColorSpace&& destinationColorSpace, WebCore::AlphaPremultiplication alphaMode, ::WebGPU::TextureFormat textureFormat, ::WebGPU::Device& device)
-{
-    auto& proxyDevice = downcast<RemoteDeviceProxy>(device);
-    auto sendResult = sendSync(Messages::RemoteCompositorIntegration::RecreateRenderBuffers(width, height, WTF::move(destinationColorSpace), alphaMode, textureFormat, proxyDevice.backing()));
-    auto [renderBufferCount] = sendResult.takeReplyOr(0u);
-    return renderBufferCount;
-}
-
 void RemoteCompositorIntegrationProxy::prepareForDisplay(uint32_t frameIndex, CompletionHandler<void(MachSendRight&&, std::optional<uint32_t>)>&& completionHandler)
 {
     auto sendResult = sendSync(Messages::RemoteCompositorIntegration::PrepareForDisplay(frameIndex));
@@ -71,22 +63,9 @@ void RemoteCompositorIntegrationProxy::prepareForDisplay(uint32_t frameIndex, Co
 }
 #endif
 
-void RemoteCompositorIntegrationProxy::paintCompositedResultsToCanvas(WebCore::ImageBuffer& buffer, uint32_t bufferIndex)
-{
-    buffer.flushDrawingContext();
-    auto sendResult = sendSync(Messages::RemoteCompositorIntegration::PaintCompositedResultsToCanvas(buffer.renderingResourceIdentifier(), bufferIndex));
-    UNUSED_VARIABLE(sendResult);
-}
-
 void RemoteCompositorIntegrationProxy::withDisplayBufferAsNativeImage(uint32_t, Function<void(WebCore::NativeImage*)>)
 {
     RELEASE_ASSERT_NOT_REACHED();
-}
-
-void RemoteCompositorIntegrationProxy::updateContentsHeadroom(float headroom)
-{
-    auto result = send(Messages::RemoteCompositorIntegration::UpdateContentsHeadroom(headroom));
-    UNUSED_VARIABLE(result);
 }
 
 } // namespace WebKit::WebGPU

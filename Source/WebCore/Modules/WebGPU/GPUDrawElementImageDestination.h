@@ -32,8 +32,6 @@
 namespace WebCore {
 
 struct GPUDrawElementImageDestination : public GPUImageCopyTextureTagged {
-    Ref<JSON::Object> toJSON() const;
-
     std::optional<GPUExtent3D> size;
 };
 

@@ -32,18 +32,11 @@
 namespace WebCore {
 
 struct GPUBlendState {
-    ::WebGPU::BlendState convertToBacking() const
-    {
-        return {
-            color.convertToBacking(),
-            alpha.convertToBacking(),
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUBlendComponent color;
     GPUBlendComponent alpha;
 };
+
+bool usesBlendConstant(::WebGPU::BlendComponent);
+bool usesBlendConstant(::WebGPU::BlendState);
 
 }

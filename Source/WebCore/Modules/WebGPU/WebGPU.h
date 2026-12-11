@@ -32,6 +32,7 @@
 #include <wtf/CompletionHandler.h>
 #include <wtf/RefCounted.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
 #include <WebCore/MediaPlayerIdentifier.h>
@@ -48,10 +49,17 @@ struct WebGPUExternalTextureDescriptor;
 struct WebGPUImageCopyTextureTagged;
 struct WebGPUPresentationContextDescriptor;
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RefPtrNativeImage = RefPtr<NativeImage>;
+using RefPtrWebGPUCompositorIntegration = RefPtr<WebGPUCompositorIntegration>;
+
 // The root of WebGPU in WebCore. It creates the adapters and has the commands that take WebCore
 // types, which the WebGPU implementations cannot see.
-class WebGPUIntegration : public AbstractRefCounted {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT WebGPUIntegration : public AbstractRefCounted {
 public:
+    // Swift finds the retain and release functions only among the class's own members.
+    SWIFT_UNSAFE void ref() const override = 0;
+    SWIFT_UNSAFE void deref() const override = 0;
     WEBCORE_EXPORT virtual ~WebGPUIntegration() = default;
 
     // See ::WebGPU::Instance::destroy().

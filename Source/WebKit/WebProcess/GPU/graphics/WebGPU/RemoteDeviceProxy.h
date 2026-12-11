@@ -44,7 +44,7 @@ namespace WebKit::WebGPU {
 
 class RemoteQueueProxy;
 
-class RemoteDeviceProxy final : public ::WebGPU::Device {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteDeviceProxy.swift") RemoteDeviceProxy final : public ::WebGPU::Device {
     WTF_MAKE_TZONE_ALLOCATED(RemoteDeviceProxy);
 public:
     static Ref<RemoteDeviceProxy> create(Vector<::WebGPU::FeatureName>&& features, const ::WebGPU::Limits& limits, RemoteAdapterProxy& parent, WebGPUDeviceIdentifier identifier, WebGPUQueueIdentifier queueIdentifier)
@@ -58,11 +58,13 @@ public:
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
 
     // Called by RemoteGPUProxy, which implements the device commands that take WebCore sources.
-    RefPtr<::WebGPU::ExternalTexture> importExternalTexture(const WebCore::WebGPUExternalTextureDescriptor&);
+    RefPtr<::WebGPU::ExternalTexture> importExternalTexture(WebCore::WebGPUExternalTextureDescriptor);
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
-    void updateExternalTexture(const ::WebGPU::ExternalTexture&, const WebCore::MediaPlayerIdentifier&);
+    void updateExternalTexture(const ::WebGPU::ExternalTexture&, WebCore::MediaPlayerIdentifier);
 #endif
     WebGPUDeviceIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
+    static RemoteDeviceProxy& from(::WebGPU::Device&);
 
     RemoteAdapterProxy& adapter() const LIFETIME_BOUND final { return m_parent; }
     RefPtr<::WebGPU::Instance> instance() const final { return m_parent->instance(); }
@@ -75,11 +77,11 @@ public:
     RefPtr<::WebGPU::Texture> createTexture(const ::WebGPU::TextureDescriptor&) final;
     RefPtr<::WebGPU::Sampler> createSampler(const ::WebGPU::SamplerDescriptor&) final;
 #if PLATFORM(COCOA)
-    RefPtr<::WebGPU::ExternalTexture> importExternalTexture(const ::WebGPU::ExternalTextureDescriptor&) final;
+    RefPtr<::WebGPU::ExternalTexture> importExternalTexture(::WebGPU::ExternalTextureDescriptor) final;
 #endif
     RefPtr<::WebGPU::BindGroupLayout> createBindGroupLayout(const ::WebGPU::BindGroupLayoutDescriptor&) final;
     RefPtr<::WebGPU::PipelineLayout> createPipelineLayout(const ::WebGPU::PipelineLayoutDescriptor&) final;
-    RefPtr<::WebGPU::BindGroup> createBindGroup(const ::WebGPU::BindGroupDescriptor&) final;
+    RefPtr<::WebGPU::BindGroup> createBindGroup(::WebGPU::BindGroupDescriptor) final;
     RefPtr<::WebGPU::ShaderModule> createShaderModule(const ::WebGPU::ShaderModuleDescriptor&) final;
     RefPtr<::WebGPU::ComputePipeline> createComputePipeline(const ::WebGPU::ComputePipelineDescriptor&) final;
     RefPtr<::WebGPU::RenderPipeline> createRenderPipeline(const ::WebGPU::RenderPipelineDescriptor&) final;
@@ -114,7 +116,7 @@ public:
     RefPtr<::WebGPU::Texture> createInvalidTexture() final;
     void generateAValidationError(String&& message) final;
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
     // Called by RemoteGPUProxy with each uncaptured error that the GPU process sends.
@@ -158,5 +160,7 @@ SPECIALIZE_TYPE_TRAITS_BEGIN(WebKit::WebGPU::RemoteDeviceProxy)
     // In the Web Process, every WebGPU::Device is a RemoteDeviceProxy.
     static bool isType(const ::WebGPU::Device&) { return true; }
 SPECIALIZE_TYPE_TRAITS_END()
+
+inline WebKit::WebGPU::RemoteDeviceProxy& WebKit::WebGPU::RemoteDeviceProxy::from(::WebGPU::Device& device) { return downcast<WebKit::WebGPU::RemoteDeviceProxy>(device); }
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

@@ -34,6 +34,7 @@
 #include <optional>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -47,7 +48,7 @@ class GPURenderBundle;
 class GPURenderPipeline;
 template<typename> class ExceptionOr;
 
-class GPURenderBundleEncoder : public RefCountedAndCanMakeWeakPtr<GPURenderBundleEncoder> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPURenderBundleEncoder.swift") GPURenderBundleEncoder : public RefCountedAndCanMakeWeakPtr<GPURenderBundleEncoder> {
 public:
     static Ref<GPURenderBundleEncoder> create(Ref<::WebGPU::RenderBundleEncoder>&& backing, String&& label, GPUDevice& device)
     {

@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteBindGroupLayoutProxy final : public ::WebGPU::BindGroupLayout {
+class WK_GPU_PROXY_FILEID("RemoteBindGroupLayoutProxy.swift") RemoteBindGroupLayoutProxy final : public ::WebGPU::BindGroupLayout {
     WTF_MAKE_TZONE_ALLOCATED(RemoteBindGroupLayoutProxy);
 public:
     static Ref<RemoteBindGroupLayoutProxy> create(RemoteGPUProxy& parent, WebGPUBindGroupLayoutIdentifier identifier)
@@ -47,8 +47,9 @@ public:
     RemoteGPUProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_parent; }
     WebGPUBindGroupLayoutIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

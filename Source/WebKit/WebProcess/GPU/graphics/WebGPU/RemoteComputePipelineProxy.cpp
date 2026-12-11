@@ -48,28 +48,6 @@ RemoteComputePipelineProxy::~RemoteComputePipelineProxy()
     UNUSED_VARIABLE(sendResult);
 }
 
-Ref<::WebGPU::BindGroupLayout> RemoteComputePipelineProxy::getBindGroupLayout(uint32_t index)
-{
-    // "A new GPUBindGroupLayout wrapper is returned each time"
-    auto identifier = WebGPUBindGroupLayoutIdentifier::generate();
-    auto sendResult = send(Messages::RemoteComputePipeline::GetBindGroupLayout(index, identifier));
-    UNUSED_VARIABLE(sendResult);
-
-    return RemoteBindGroupLayoutProxy::create(protect(m_parent->root()), identifier);
-}
-
-void RemoteComputePipelineProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteComputePipeline::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteComputePipelineProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

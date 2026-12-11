@@ -43,26 +43,9 @@ public:
     static constexpr GPUFlagsConstant TRANSIENT_ATTACHMENT = 0x20;
 };
 
-inline OptionSet<::WebGPU::TextureUsage> convertTextureUsageFlagsToBacking(GPUTextureUsageFlags textureUsageFlags)
-{
-    constexpr GPUTextureUsageFlags allKnownUsages = GPUTextureUsage::COPY_SRC | GPUTextureUsage::COPY_DST | GPUTextureUsage::TEXTURE_BINDING | GPUTextureUsage::STORAGE_BINDING | GPUTextureUsage::RENDER_ATTACHMENT | GPUTextureUsage::TRANSIENT_ATTACHMENT;
-
-    OptionSet<::WebGPU::TextureUsage> result;
-    if (textureUsageFlags & ~allKnownUsages)
-        result.add(::WebGPU::TextureUsage::Invalid);
-    if (textureUsageFlags & GPUTextureUsage::COPY_SRC)
-        result.add(::WebGPU::TextureUsage::CopySource);
-    if (textureUsageFlags & GPUTextureUsage::COPY_DST)
-        result.add(::WebGPU::TextureUsage::CopyDestination);
-    if (textureUsageFlags & GPUTextureUsage::TEXTURE_BINDING)
-        result.add(::WebGPU::TextureUsage::TextureBinding);
-    if (textureUsageFlags & GPUTextureUsage::STORAGE_BINDING)
-        result.add(::WebGPU::TextureUsage::StorageBinding);
-    if (textureUsageFlags & GPUTextureUsage::RENDER_ATTACHMENT)
-        result.add(::WebGPU::TextureUsage::RenderAttachment);
-    if (textureUsageFlags & GPUTextureUsage::TRANSIENT_ATTACHMENT)
-        result.add(::WebGPU::TextureUsage::Transient);
-    return result;
-}
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using GPUTextureUsageOptionSet = OptionSet<::WebGPU::TextureUsage>;
+static_assert(GPUTextureUsage::COPY_SRC == static_cast<GPUFlagsConstant>(::WebGPU::TextureUsage::CopySource) && GPUTextureUsage::COPY_DST == static_cast<GPUFlagsConstant>(::WebGPU::TextureUsage::CopyDestination) && GPUTextureUsage::TEXTURE_BINDING == static_cast<GPUFlagsConstant>(::WebGPU::TextureUsage::TextureBinding) && GPUTextureUsage::STORAGE_BINDING == static_cast<GPUFlagsConstant>(::WebGPU::TextureUsage::StorageBinding) && GPUTextureUsage::RENDER_ATTACHMENT == static_cast<GPUFlagsConstant>(::WebGPU::TextureUsage::RenderAttachment) && GPUTextureUsage::TRANSIENT_ATTACHMENT == static_cast<GPUFlagsConstant>(::WebGPU::TextureUsage::Transient));
+GPUTextureUsageOptionSet convertTextureUsageFlagsToBacking(GPUTextureUsageFlags);
 
 }

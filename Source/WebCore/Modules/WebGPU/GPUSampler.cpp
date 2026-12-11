@@ -48,11 +48,6 @@ GPUDevice* GPUSampler::device() const
     return m_device;
 }
 
-String GPUSampler::label() const
-{
-    return m_label;
-}
-
 void GPUSampler::setLabel(String&& label)
 {
     m_label = label;

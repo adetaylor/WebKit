@@ -37,6 +37,7 @@
 #if PLATFORM(COCOA)
 #include "Float4x4.h"
 #include "ModelTypes.h"
+#include <WebCore/TransformationMatrix.h>
 #include <simd/simd.h>
 #endif
 
@@ -56,7 +57,15 @@ namespace WebKit {
 
 class ModelConvertToBackingContext;
 
-class RemoteMeshProxy final : public Mesh {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using VectorUpdateMeshDescriptor = Vector<WebModel::UpdateMeshDescriptor>;
+#if PLATFORM(COCOA)
+using MeshCenterAndExtents = std::pair<simd_float4, simd_float4>;
+using OptionalMeshCenterAndExtents = std::optional<MeshCenterAndExtents>;
+using OptionalFloat4x4 = std::optional<WebModel::Float4x4>;
+#endif
+
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteMeshProxy.swift") RemoteMeshProxy final : public Mesh {
     WTF_MAKE_TZONE_ALLOCATED(RemoteMeshProxy);
 public:
     static Ref<RemoteMeshProxy> create(Ref<RemoteGPUProxy>&& root, ModelConvertToBackingContext& convertToBackingContext, WebModelIdentifier identifier)
@@ -67,10 +76,10 @@ public:
     virtual ~RemoteMeshProxy();
 
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_root; }
-    static bool supportsTransform(const WebCore::TransformationMatrix&);
-
-private:
-    friend class ModelDowncastConvertToBackingContext;
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
+    // FIXME: Swift cannot call a C++ function template that takes an explicit template argument, such as downcast<>.
+    static WebModelIdentifier backingOf(const Mesh&);
+    static bool supportsTransform(WebCore::TransformationMatrix);
 
 #if PLATFORM(COCOA)
     struct ModelBounds {
@@ -79,6 +88,19 @@ private:
 
         bool boundsAreEmpty() const { return minCorner.x > maxCorner.x; }
     };
+
+    // FIXME: Swift cannot call a C++ conversion operator.
+    static simd_float4x4 matrixOf(const WebModel::Float4x4& matrix) { return matrix; }
+    static simd_float4x4 matrixOf(const WebCore::TransformationMatrix& matrix) { return static_cast<simd_float4x4>(matrix); }
+#endif
+
+private:
+#if PLATFORM(COCOA)
+    // FIXME: A WTF::HashMap member has no direct Swift access.
+    ModelBounds addModelBounds(WebCore::NodeIdentifier nodeID) { return m_modelBounds.add(nodeID, ModelBounds { }).iterator->value; }
+    void setModelBounds(WebCore::NodeIdentifier nodeID, ModelBounds bounds) { m_modelBounds.set(nodeID, bounds); }
+    ModelBounds modelBounds(WebCore::NodeIdentifier nodeID) const { return m_modelBounds.get(nodeID); }
+    bool removeModelBounds(WebCore::NodeIdentifier nodeID) { return m_modelBounds.remove(nodeID); }
 #endif
 
     RemoteMeshProxy(Ref<RemoteGPUProxy>&&, ModelConvertToBackingContext&, WebModelIdentifier);
@@ -108,7 +130,7 @@ private:
         return protect(root().streamClientConnection())->sendSync(std::forward<T>(message), backing());
     }
 
-    void updateModel(WebCore::NodeIdentifier, Vector<WebModel::UpdateMeshDescriptor>&&) final;
+    void updateModel(WebCore::NodeIdentifier, Vector<WebModel::UpdateMeshDescriptor>) final;
     void updateTexture(Vector<WebModel::UpdateTextureDescriptor>&&) final;
     void updateMaterial(Vector<WebModel::UpdateMaterialDescriptor>&&) final;
 #if PLATFORM(COCOA)
@@ -121,9 +143,9 @@ private:
     void play(bool) final;
 
     void render(uint32_t textureIndex, Function<void(bool)>&&) final;
-    void setLabelInternal(const String&) final;
-    void setEntityTransform(const WebModel::Float4x4&) final;
-    NODELETE void setEntityTransformInternal(const WebModel::Float4x4&);
+    void setLabelInternal(String) final;
+    void setEntityTransform(WebModel::Float4x4) final;
+    NODELETE void setEntityTransformInternal(WebModel::Float4x4);
 #if PLATFORM(COCOA)
     std::optional<WebModel::Float4x4> entityTransform() const final;
 #endif
@@ -137,8 +159,8 @@ private:
     void setRotation(float yaw, float pitch, float roll) final;
 #endif
 #if ENABLE(SPATIAL_PORTAL) && PLATFORM(COCOA)
-    void setPortalTransform(const WebCore::UsedPortalTransform&) final;
-    void setPortalChildTransform(WebCore::NodeIdentifier, const WebModel::Float4x4&) final;
+    void setPortalTransform(WebCore::UsedPortalTransform) final;
+    void setPortalChildTransform(WebCore::NodeIdentifier, WebModel::Float4x4) final;
     void setPortalChildQuads(Vector<PortalChildQuad>&&) final;
     std::optional<WebModel::Float4x4> resolvedPortalTransform() const final;
 #endif
@@ -183,5 +205,7 @@ private:
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebKit::RemoteMeshProxy)
     static bool isType(const WebKit::Mesh& mesh) { return mesh.isRemoteMeshProxy(); }
 SPECIALIZE_TYPE_TRAITS_END()
+
+inline WebKit::WebModelIdentifier WebKit::RemoteMeshProxy::backingOf(const WebKit::Mesh& mesh) { return downcast<WebKit::RemoteMeshProxy>(mesh).backing(); }
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

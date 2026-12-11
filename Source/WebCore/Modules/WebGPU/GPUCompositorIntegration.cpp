@@ -40,14 +40,4 @@ void GPUCompositorIntegration::prepareForDisplay(uint32_t frameIndex, Completion
 }
 #endif
 
-void GPUCompositorIntegration::paintCompositedResultsToCanvas(WebCore::ImageBuffer& imageBuffer, uint32_t bufferIndex)
-{
-    m_backing->paintCompositedResultsToCanvas(imageBuffer, bufferIndex);
-}
-
-void GPUCompositorIntegration::updateContentsHeadroom(float headroom)
-{
-    m_backing->updateContentsHeadroom(headroom);
-}
-
 } // namespace WebCore

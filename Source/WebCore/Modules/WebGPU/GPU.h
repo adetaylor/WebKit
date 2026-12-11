@@ -32,6 +32,7 @@
 #include <wtf/Function.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -44,9 +45,12 @@ class WGSLLanguageFeatures;
 
 enum class GPUTextureFormat : uint8_t;
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RefWebGPUIntegration = Ref<WebGPUIntegration>;
+
 struct GPURequestAdapterOptions;
 
-class GPU : public RefCounted<GPU> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPU.swift") GPU : public RefCounted<GPU> {
 public:
     using CreateBacking = Function<RefPtr<WebGPUIntegration>()>;
 
@@ -71,7 +75,7 @@ public:
     // The backing to make new objects from: the current one, or a new one in its place if it is lost.
     // Everything that makes objects from the GPU, such as adapters, canvas contexts and models, has to
     // go through here, so that none of them is made from a backing that cannot create anything.
-    WEBCORE_EXPORT Ref<WebGPUIntegration> backing();
+    WEBCORE_EXPORT RefWebGPUIntegration backing();
 
 private:
     GPU(Ref<WebGPUIntegration>&&, CreateBacking&&);

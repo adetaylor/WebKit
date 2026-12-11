@@ -36,17 +36,6 @@ enum class GPUTextureAspect : uint8_t {
     DepthOnly,
 };
 
-inline ::WebGPU::TextureAspect convertToBacking(GPUTextureAspect textureAspect)
-{
-    switch (textureAspect) {
-    case GPUTextureAspect::All:
-        return ::WebGPU::TextureAspect::All;
-    case GPUTextureAspect::StencilOnly:
-        return ::WebGPU::TextureAspect::StencilOnly;
-    case GPUTextureAspect::DepthOnly:
-        return ::WebGPU::TextureAspect::DepthOnly;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
+::WebGPU::TextureAspect convertToBacking(GPUTextureAspect);
 
 }

@@ -32,8 +32,6 @@
 #include "RemoteCommandEncoderMessages.h"
 #include "RemoteComputePassEncoderProxy.h"
 #include "RemoteRenderPassEncoderProxy.h"
-#include "WebGPUDescriptorSerializers.h"
-#include "WebGPUProxyIdentifiers.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit::WebGPU {
@@ -46,49 +44,17 @@ RemoteCommandEncoderProxy::RemoteCommandEncoderProxy(RemoteGPUProxy& root, WebGP
 {
 }
 
+ALWAYS_INLINE_CALLEE RefPtr<::WebGPU::CommandBuffer> RemoteCommandEncoderProxy::makeCommandBuffer(WebGPUCommandBufferIdentifier identifier, const ::WebGPU::CommandBufferDescriptor& descriptor)
+{
+    Ref result = RemoteCommandBufferProxy::create(m_root, identifier);
+    result->sendSetLabel(descriptor.label);
+    return result;
+}
+
 RemoteCommandEncoderProxy::~RemoteCommandEncoderProxy()
 {
     auto sendResult = send(Messages::RemoteCommandEncoder::Destruct());
     UNUSED_VARIABLE(sendResult);
-}
-
-RefPtr<::WebGPU::RenderPassEncoder> RemoteCommandEncoderProxy::beginRenderPass(const ::WebGPU::RenderPassDescriptor& descriptor)
-{
-    auto convertedDescriptor = serialize(descriptor);
-
-    if (!convertedDescriptor)
-        return nullptr;
-
-    auto identifier = WebGPURenderPassEncoderIdentifier::generate();
-    auto sendResult = send(Messages::RemoteCommandEncoder::BeginRenderPass(*convertedDescriptor, identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    auto result = RemoteRenderPassEncoderProxy::create(*this, identifier);
-    if (convertedDescriptor)
-        result->setLabel(WTF::move(convertedDescriptor->label));
-    return result;
-}
-
-RefPtr<::WebGPU::ComputePassEncoder> RemoteCommandEncoderProxy::beginComputePass(const std::optional<::WebGPU::ComputePassDescriptor>& descriptor)
-{
-    std::optional<WebKit::WebGPU::ComputePassDescriptor> convertedDescriptor;
-
-    if (descriptor) {
-        convertedDescriptor = serialize(*descriptor);
-        if (!convertedDescriptor)
-            return nullptr;
-    }
-
-    auto identifier = WebGPUComputePassEncoderIdentifier::generate();
-    auto sendResult = send(Messages::RemoteCommandEncoder::BeginComputePass(convertedDescriptor, identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    auto result = RemoteComputePassEncoderProxy::create(*this, identifier);
-    if (convertedDescriptor)
-        result->setLabel(WTF::move(convertedDescriptor->label));
-    return result;
 }
 
 RefPtr<::WebGPU::RenderPassEncoder> RemoteCommandEncoderProxy::beginInvalidRenderPass(String&& error)
@@ -111,147 +77,10 @@ RefPtr<::WebGPU::ComputePassEncoder> RemoteCommandEncoderProxy::beginInvalidComp
     return RemoteComputePassEncoderProxy::create(*this, identifier);
 }
 
-void RemoteCommandEncoderProxy::copyBufferToBuffer(
-    const ::WebGPU::Buffer& source,
-    uint64_t sourceOffset,
-    ::WebGPU::Buffer& destination,
-    uint64_t destinationOffset,
-    uint64_t size)
-{
-    auto convertedSource = identifier(source);
-    auto convertedDestination = identifier(destination);
-
-    auto sendResult = send(Messages::RemoteCommandEncoder::CopyBufferToBuffer(convertedSource, sourceOffset, convertedDestination, destinationOffset, size));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::copyBufferToTexture(
-    const ::WebGPU::TexelCopyBufferInfo& source,
-    const ::WebGPU::TexelCopyTextureInfo& destination,
-    const ::WebGPU::Extent3D& copySize)
-{
-    auto convertedSource = serialize(source);
-    ASSERT(convertedSource);
-    auto convertedDestination = serialize(destination);
-    ASSERT(convertedDestination);
-    if (!convertedSource || !convertedDestination)
-        return;
-
-    auto sendResult = send(Messages::RemoteCommandEncoder::CopyBufferToTexture(*convertedSource, *convertedDestination, copySize));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::copyTextureToBuffer(
-    const ::WebGPU::TexelCopyTextureInfo& source,
-    const ::WebGPU::TexelCopyBufferInfo& destination,
-    const ::WebGPU::Extent3D& copySize)
-{
-    auto convertedSource = serialize(source);
-    ASSERT(convertedSource);
-    auto convertedDestination = serialize(destination);
-    ASSERT(convertedDestination);
-    if (!convertedSource || !convertedDestination)
-        return;
-
-    auto sendResult = send(Messages::RemoteCommandEncoder::CopyTextureToBuffer(*convertedSource, *convertedDestination, copySize));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::copyTextureToTexture(
-    const ::WebGPU::TexelCopyTextureInfo& source,
-    const ::WebGPU::TexelCopyTextureInfo& destination,
-    const ::WebGPU::Extent3D& copySize)
-{
-    auto convertedSource = serialize(source);
-    ASSERT(convertedSource);
-    auto convertedDestination = serialize(destination);
-    ASSERT(convertedDestination);
-    if (!convertedSource || !convertedDestination)
-        return;
-
-    auto sendResult = send(Messages::RemoteCommandEncoder::CopyTextureToTexture(*convertedSource, *convertedDestination, copySize));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::clearBuffer(
-    ::WebGPU::Buffer& buffer,
-    uint64_t offset,
-    std::optional<uint64_t> size)
-{
-    auto convertedBuffer = identifier(buffer);
-
-    auto sendResult = send(Messages::RemoteCommandEncoder::ClearBuffer(convertedBuffer, offset, size));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::pushDebugGroup(String&& groupLabel)
-{
-    auto sendResult = send(Messages::RemoteCommandEncoder::PushDebugGroup(WTF::move(groupLabel)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::popDebugGroup()
-{
-    auto sendResult = send(Messages::RemoteCommandEncoder::PopDebugGroup());
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::insertDebugMarker(String&& markerLabel)
-{
-    auto sendResult = send(Messages::RemoteCommandEncoder::InsertDebugMarker(WTF::move(markerLabel)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::writeTimestamp(::WebGPU::QuerySet& querySet, uint32_t queryIndex)
-{
-    auto convertedQuerySet = identifier(querySet);
-
-    auto sendResult = send(Messages::RemoteCommandEncoder::WriteTimestamp(convertedQuerySet, queryIndex));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::resolveQuerySet(
-    const ::WebGPU::QuerySet& querySet,
-    uint32_t firstQuery,
-    uint32_t queryCount,
-    ::WebGPU::Buffer& destination,
-    uint64_t destinationOffset)
-{
-    auto convertedQuerySet = identifier(querySet);
-    auto convertedDestination = identifier(destination);
-
-    auto sendResult = send(Messages::RemoteCommandEncoder::ResolveQuerySet(convertedQuerySet, firstQuery, queryCount, convertedDestination, destinationOffset));
-    UNUSED_VARIABLE(sendResult);
-}
-
-RefPtr<::WebGPU::CommandBuffer> RemoteCommandEncoderProxy::finish(const ::WebGPU::CommandBufferDescriptor& descriptor)
-{
-    auto identifier = WebGPUCommandBufferIdentifier::generate();
-    auto sendResult = send(Messages::RemoteCommandEncoder::Finish(descriptor, identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    auto result = RemoteCommandBufferProxy::create(m_root, identifier);
-    result->setLabel(String { descriptor.label });
-    return result;
-}
-
 void RemoteCommandEncoderProxy::makeInvalid(String&& error)
 {
     auto sendResult = send(Messages::RemoteCommandEncoder::MakeInvalid(WTF::move(error)));
     UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteCommandEncoderProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteCommandEncoder::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteCommandEncoderProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
 }
 
 } // namespace WebKit::WebGPU

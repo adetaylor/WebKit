@@ -27,36 +27,46 @@
 
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
+#include "RemoteBindGroupProxy.h"
+#include "RemoteBufferProxy.h"
 #include "RemoteCommandEncoderProxy.h"
+#include "RemoteComputePassEncoderMessages.h"
+#include "RemoteComputePipelineProxy.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebKit::WebGPU {
 
-class RemoteComputePassEncoderProxy final : public ::WebGPU::ComputePassEncoder {
+class WK_GPU_PROXY_FILEID("RemoteComputePassEncoderProxy.swift") RemoteComputePassEncoderProxy final : public ::WebGPU::ComputePassEncoder {
     WTF_MAKE_TZONE_ALLOCATED(RemoteComputePassEncoderProxy);
 public:
     static Ref<RemoteComputePassEncoderProxy> create(RemoteCommandEncoderProxy& parent, WebGPUComputePassEncoderIdentifier identifier)
     {
         return adoptRef(*new RemoteComputePassEncoderProxy(parent, identifier));
     }
+    // FIXME: (rdar://191135319) An @cxx @implementation member retains a foreign reference parameter across its C++ calls.
+    static RefPtr<::WebGPU::ComputePassEncoder> createRefPtr(RemoteCommandEncoderProxy& parent, WebGPUComputePassEncoderIdentifier, const std::optional<ComputePassDescriptor>&);
 
     virtual ~RemoteComputePassEncoderProxy();
 
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_root; }
     WebGPUComputePassEncoderIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
+    // FIXME: (rdar://191238075) An @cxx @implementation member retains self across its C++ calls.
+    ALWAYS_INLINE IPC::Error sendSetLabel(const String& label) { return Messages::RemoteComputePassEncoder::sendSetLabel(streamClientConnection(), m_backing, label); }
+    ALWAYS_INLINE IPC::Error sendEnd() { return Messages::RemoteComputePassEncoder::sendEnd(streamClientConnection(), m_backing); }
 
     void setPipeline(const ::WebGPU::ComputePipeline&) final;
     void dispatch(uint32_t workgroupCountX, uint32_t workgroupCountY = 1, uint32_t workgroupCountZ = 1) final;
     void dispatchIndirect(const ::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset) final;
     void end() final;
-    void setBindGroup(uint32_t, const ::WebGPU::BindGroup*, std::optional<std::span<const uint32_t>> dynamicOffsets) final;
-    void pushDebugGroup(String&& groupLabel) final;
+    void setBindGroup(uint32_t, const ::WebGPU::BindGroup*, std::optional<Vector<uint32_t>> dynamicOffsets) final;
+    void pushDebugGroup(String groupLabel) final;
     void popDebugGroup() final;
-    void insertDebugMarker(String&& markerLabel) final;
+    void insertDebugMarker(String markerLabel) final;
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:
@@ -73,9 +83,29 @@ private:
         return protect(root().streamClientConnection())->send(std::forward<T>(message), backing());
     }
 
+    // FIXME: (rdar://191135319) An @cxx @implementation member retains a foreign reference parameter across its C++ calls.
+    ALWAYS_INLINE void sendSetPipeline(const ::WebGPU::ComputePipeline&);
+    ALWAYS_INLINE void sendDispatchIndirect(const ::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset);
+    ALWAYS_INLINE void sendSetBindGroup(uint32_t index, const ::WebGPU::BindGroup*, const std::optional<Vector<uint32_t>>& dynamicOffsets);
+
     WebGPUComputePassEncoderIdentifier m_backing;
     const Ref<RemoteGPUProxy> m_root;
 };
+
+ALWAYS_INLINE void RemoteComputePassEncoderProxy::sendSetPipeline(const ::WebGPU::ComputePipeline& computePipeline)
+{
+    Messages::RemoteComputePassEncoder::sendSetPipeline(protect(streamClientConnection()), m_backing, downcast<RemoteComputePipelineProxy>(computePipeline).backing());
+}
+
+ALWAYS_INLINE void RemoteComputePassEncoderProxy::sendDispatchIndirect(const ::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset)
+{
+    Messages::RemoteComputePassEncoder::sendDispatchIndirect(protect(streamClientConnection()), m_backing, downcast<RemoteBufferProxy>(indirectBuffer).backing(), indirectOffset);
+}
+
+ALWAYS_INLINE void RemoteComputePassEncoderProxy::sendSetBindGroup(uint32_t index, const ::WebGPU::BindGroup* bindGroup, const std::optional<Vector<uint32_t>>& dynamicOffsets)
+{
+    Messages::RemoteComputePassEncoder::sendSetBindGroup(protect(streamClientConnection()), m_backing, index, bindGroup ? std::optional { downcast<RemoteBindGroupProxy>(*bindGroup).backing() } : std::nullopt, dynamicOffsets);
+}
 
 } // namespace WebKit::WebGPU
 

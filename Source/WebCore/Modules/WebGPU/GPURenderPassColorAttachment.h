@@ -77,8 +77,6 @@ struct GPURenderPassColorAttachment {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     GPURenderPassColorAttachmentView view;
     std::optional<GPUIntegerCoordinate> depthSlice;
     std::optional<GPURenderPassResolveAttachmentView> resolveTarget;

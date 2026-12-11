@@ -89,8 +89,6 @@ struct GPUPipelineDescriptorBase : public GPUObjectDescriptorBase {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     GPULayoutMode layout;
 };
 

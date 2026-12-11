@@ -35,15 +35,6 @@ enum class GPUStoreOp : uint8_t {
     Discard,
 };
 
-inline ::WebGPU::StoreOp convertToBacking(GPUStoreOp storeOp)
-{
-    switch (storeOp) {
-    case GPUStoreOp::Store:
-        return ::WebGPU::StoreOp::Store;
-    case GPUStoreOp::Discard:
-        return ::WebGPU::StoreOp::Discard;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
+::WebGPU::StoreOp convertToBacking(GPUStoreOp);
 
 }

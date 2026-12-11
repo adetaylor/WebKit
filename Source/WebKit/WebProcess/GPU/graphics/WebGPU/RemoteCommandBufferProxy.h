@@ -27,6 +27,7 @@
 
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
+#include "RemoteCommandBufferMessages.h"
 #include "RemoteDeviceProxy.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
@@ -34,7 +35,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteCommandBufferProxy final : public ::WebGPU::CommandBuffer {
+class WK_GPU_PROXY_FILEID("RemoteCommandBufferProxy.swift") RemoteCommandBufferProxy final : public ::WebGPU::CommandBuffer {
     WTF_MAKE_TZONE_ALLOCATED(RemoteCommandBufferProxy);
 public:
     static Ref<RemoteCommandBufferProxy> create(RemoteGPUProxy& root, WebGPUCommandBufferIdentifier identifier)
@@ -46,8 +47,11 @@ public:
 
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_root; }
     WebGPUCommandBufferIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
+    // FIXME: (rdar://191238075) An @cxx @implementation member retains self across its C++ calls.
+    ALWAYS_INLINE IPC::Error sendSetLabel(const String& label) { return Messages::RemoteCommandBuffer::sendSetLabel(streamClientConnection(), m_backing, label); }
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

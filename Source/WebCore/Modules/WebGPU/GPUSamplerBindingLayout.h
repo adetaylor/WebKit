@@ -32,15 +32,6 @@
 namespace WebCore {
 
 struct GPUSamplerBindingLayout {
-    ::WebGPU::SamplerBindingLayout convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(type),
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUSamplerBindingType type { GPUSamplerBindingType::Filtering };
 };
 

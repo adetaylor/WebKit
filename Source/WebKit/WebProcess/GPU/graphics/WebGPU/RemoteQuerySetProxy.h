@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteQuerySetProxy final : public ::WebGPU::QuerySet {
+class WK_GPU_PROXY_FILEID("RemoteQuerySetProxy.swift") RemoteQuerySetProxy final : public ::WebGPU::QuerySet {
     WTF_MAKE_TZONE_ALLOCATED(RemoteQuerySetProxy);
 public:
     static Ref<RemoteQuerySetProxy> create(RemoteDeviceProxy& parent, WebGPUQuerySetIdentifier identifier, const ::WebGPU::QuerySetDescriptor& descriptor)
@@ -52,12 +52,13 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUQuerySetIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
     void destroy() final;
     uint32_t count() const final { return m_count; }
     std::optional<::WebGPU::QueryType> type() const final { return m_type; }
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

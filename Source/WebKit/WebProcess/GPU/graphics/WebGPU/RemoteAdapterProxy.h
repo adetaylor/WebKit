@@ -38,7 +38,7 @@ class RemoteGPUProxy;
 
 namespace WebKit::WebGPU {
 
-class RemoteAdapterProxy final : public ::WebGPU::Adapter {
+class WK_GPU_PROXY_FILEID("RemoteAdapterProxy.swift") RemoteAdapterProxy final : public ::WebGPU::Adapter {
     WTF_MAKE_TZONE_ALLOCATED(RemoteAdapterProxy);
 public:
     static Ref<RemoteAdapterProxy> create(Vector<::WebGPU::FeatureName>&& features, const ::WebGPU::Limits& limits, ::WebGPU::AdapterInfo&& info, bool xrCompatible, RemoteWebGPUInstanceProxy& parent, WebGPUAdapterIdentifier identifier)
@@ -51,6 +51,7 @@ public:
     RemoteWebGPUInstanceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUAdapterIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
     RefPtr<::WebGPU::Instance> instance() const final { return m_parent.ptr(); }
     Vector<::WebGPU::FeatureName> features() const final { return m_features; }

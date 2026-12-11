@@ -35,15 +35,6 @@ enum class GPUVertexStepMode : uint8_t {
     Instance,
 };
 
-inline ::WebGPU::VertexStepMode convertToBacking(GPUVertexStepMode vertexStepMode)
-{
-    switch (vertexStepMode) {
-    case GPUVertexStepMode::Vertex:
-        return ::WebGPU::VertexStepMode::Vertex;
-    case GPUVertexStepMode::Instance:
-        return ::WebGPU::VertexStepMode::Instance;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
+::WebGPU::VertexStepMode convertToBacking(GPUVertexStepMode);
 
 }

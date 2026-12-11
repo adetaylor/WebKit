@@ -46,7 +46,7 @@ struct RemoteTextureProxyProperties {
     OptionSet<::WebGPU::TextureUsage> usage;
 };
 
-class RemoteTextureProxy final : public ::WebGPU::Texture {
+class WK_GPU_PROXY_FILEID("RemoteTextureProxy.swift") RemoteTextureProxy final : public ::WebGPU::Texture {
     WTF_MAKE_TZONE_ALLOCATED(RemoteTextureProxy);
 public:
     using Properties = RemoteTextureProxyProperties;
@@ -60,13 +60,14 @@ public:
 
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_root; }
     WebGPUTextureIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
 
     RemoteDeviceProxy& device() const LIFETIME_BOUND final { return m_device; }
-    RefPtr<::WebGPU::TextureView> createView(const std::optional<::WebGPU::TextureViewDescriptor>&) final;
+    RefPtr<::WebGPU::TextureView> createView(std::optional<::WebGPU::TextureViewDescriptor>) final;
     RefPtr<::WebGPU::TextureView> createInvalidView() final;
 
     void destroy() final;
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
     void undestroy() final;
 

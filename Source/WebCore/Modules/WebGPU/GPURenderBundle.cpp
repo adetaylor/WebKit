@@ -49,11 +49,6 @@ GPUDevice* GPURenderBundle::device() const
     return m_device;
 }
 
-String GPURenderBundle::label() const
-{
-    return m_label;
-}
-
 void GPURenderBundle::setLabel(String&& label)
 {
     m_label = label;

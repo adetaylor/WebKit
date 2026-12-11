@@ -30,11 +30,12 @@
 #include <optional>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
-class GPUDeviceLostInfo : public RefCounted<GPUDeviceLostInfo> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUDeviceLostInfo.swift") GPUDeviceLostInfo : public RefCounted<GPUDeviceLostInfo> {
 public:
     static Ref<GPUDeviceLostInfo> create(Ref<WebGPUDeviceLostInfo>&& backing)
     {
@@ -42,7 +43,7 @@ public:
     }
 
     NODELETE GPUDeviceLostReason reason() const;
-    NODELETE const String& message() const LIFETIME_BOUND;
+    NODELETE String message() const;
 
     WebGPUDeviceLostInfo& backing() LIFETIME_BOUND { return m_backing; }
     const WebGPUDeviceLostInfo& backing() const LIFETIME_BOUND { return m_backing; }

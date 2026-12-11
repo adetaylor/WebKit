@@ -41,11 +41,6 @@
 
 namespace WebCore {
 
-String GPUAdapter::name() const
-{
-    return m_adapterInfo.name;
-}
-
 GPUAdapter::GPUAdapter(Ref<WebGPU::Adapter>&& backing, Ref<WebGPUIntegration>&& gpu)
     : m_backing(WTF::move(backing))
     , m_gpu(WTF::move(gpu))
@@ -54,21 +49,6 @@ GPUAdapter::GPUAdapter(Ref<WebGPU::Adapter>&& backing, Ref<WebGPUIntegration>&& 
     , m_limits(GPUSupportedLimits::create(WebGPUSupportedLimits::create(m_backing->limits())))
     , m_info(GPUAdapterInfo::create(name(), m_adapterInfo.subgroupMinSize, m_adapterInfo.subgroupMaxSize))
 {
-}
-
-Ref<GPUSupportedFeatures> GPUAdapter::features() const
-{
-    return m_features;
-}
-
-Ref<GPUSupportedLimits> GPUAdapter::limits() const
-{
-    return m_limits;
-}
-
-bool GPUAdapter::isFallbackAdapter() const
-{
-    return m_adapterInfo.isFallbackAdapter;
 }
 
 static WebGPUDeviceDescriptor convertToBacking(const std::optional<GPUDeviceDescriptor>& options)
@@ -304,11 +284,6 @@ void GPUAdapter::requestDevice(ScriptExecutionContext& scriptExecutionContext, c
             }
         });
     });
-}
-
-Ref<GPUAdapterInfo> GPUAdapter::info()
-{
-    return m_info;
 }
 
 }

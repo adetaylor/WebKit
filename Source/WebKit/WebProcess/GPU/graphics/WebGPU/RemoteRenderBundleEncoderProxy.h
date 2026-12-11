@@ -27,14 +27,19 @@
 
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
+#include "RemoteBindGroupProxy.h"
+#include "RemoteBufferProxy.h"
 #include "RemoteDeviceProxy.h"
+#include "RemoteRenderBundleEncoderMessages.h"
+#include "RemoteRenderBundleProxy.h"
+#include "RemoteRenderPipelineProxy.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebKit::WebGPU {
 
-class RemoteRenderBundleEncoderProxy final : public ::WebGPU::RenderBundleEncoder {
+class WK_GPU_PROXY_FILEID("RemoteRenderBundleEncoderProxy.swift") RemoteRenderBundleEncoderProxy final : public ::WebGPU::RenderBundleEncoder {
     WTF_MAKE_TZONE_ALLOCATED(RemoteRenderBundleEncoderProxy);
 public:
     static Ref<RemoteRenderBundleEncoderProxy> create(RemoteDeviceProxy& parent, WebGPURenderBundleEncoderIdentifier identifier)
@@ -47,6 +52,7 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPURenderBundleEncoderIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
     void setPipeline(const ::WebGPU::RenderPipeline&) final;
     void setIndexBuffer(::WebGPU::Buffer&, ::WebGPU::IndexFormat, uint64_t offset, std::optional<uint64_t>) final;
@@ -59,14 +65,14 @@ public:
         uint32_t firstInstance) final;
     void drawIndirect(::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset) final;
     void drawIndexedIndirect(::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset) final;
-    void setBindGroup(uint32_t, const ::WebGPU::BindGroup*, std::optional<std::span<const uint32_t>> dynamicOffsets) final;
-    void pushDebugGroup(String&& groupLabel) final;
+    void setBindGroup(uint32_t, const ::WebGPU::BindGroup*, std::optional<Vector<uint32_t>> dynamicOffsets) final;
+    void pushDebugGroup(String groupLabel) final;
     void popDebugGroup() final;
-    void insertDebugMarker(String&& markerLabel) final;
-    RefPtr<::WebGPU::RenderBundle> finish(const ::WebGPU::RenderBundleDescriptor&) final;
+    void insertDebugMarker(String markerLabel) final;
+    RefPtr<::WebGPU::RenderBundle> finish(::WebGPU::RenderBundleDescriptor) final;
 
     void makeInvalid(String&& error) final;
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:
@@ -83,9 +89,47 @@ private:
         return protect(root().streamClientConnection())->send(std::forward<T>(message), backing());
     }
 
+    // FIXME: (rdar://191135319) An @cxx @implementation member retains a foreign reference parameter across its C++ calls.
+    ALWAYS_INLINE void sendSetPipeline(const ::WebGPU::RenderPipeline&);
+    ALWAYS_INLINE void sendSetIndexBuffer(::WebGPU::Buffer&, ::WebGPU::IndexFormat, uint64_t offset, std::optional<uint64_t> size);
+    ALWAYS_INLINE void sendSetVertexBuffer(uint32_t slot, ::WebGPU::Buffer&, uint64_t offset, std::optional<uint64_t> size);
+    ALWAYS_INLINE void sendDrawIndirect(::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset);
+    ALWAYS_INLINE void sendDrawIndexedIndirect(::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset);
+    ALWAYS_INLINE void sendSetBindGroup(uint32_t index, const ::WebGPU::BindGroup*, const std::optional<Vector<uint32_t>>& dynamicOffsets);
+
     WebGPURenderBundleEncoderIdentifier m_backing;
     const Ref<RemoteDeviceProxy> m_parent;
 };
+
+ALWAYS_INLINE void RemoteRenderBundleEncoderProxy::sendSetPipeline(const ::WebGPU::RenderPipeline& renderPipeline)
+{
+    Messages::RemoteRenderBundleEncoder::sendSetPipeline(protect(streamClientConnection()), m_backing, downcast<RemoteRenderPipelineProxy>(renderPipeline).backing());
+}
+
+ALWAYS_INLINE void RemoteRenderBundleEncoderProxy::sendSetIndexBuffer(::WebGPU::Buffer& buffer, ::WebGPU::IndexFormat indexFormat, uint64_t offset, std::optional<uint64_t> size)
+{
+    Messages::RemoteRenderBundleEncoder::sendSetIndexBuffer(protect(streamClientConnection()), m_backing, downcast<RemoteBufferProxy>(buffer).backing(), indexFormat, offset, size);
+}
+
+ALWAYS_INLINE void RemoteRenderBundleEncoderProxy::sendSetVertexBuffer(uint32_t slot, ::WebGPU::Buffer& buffer, uint64_t offset, std::optional<uint64_t> size)
+{
+    Messages::RemoteRenderBundleEncoder::sendSetVertexBuffer(protect(streamClientConnection()), m_backing, slot, downcast<RemoteBufferProxy>(buffer).backing(), offset, size);
+}
+
+ALWAYS_INLINE void RemoteRenderBundleEncoderProxy::sendDrawIndirect(::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset)
+{
+    Messages::RemoteRenderBundleEncoder::sendDrawIndirect(protect(streamClientConnection()), m_backing, downcast<RemoteBufferProxy>(indirectBuffer).backing(), indirectOffset);
+}
+
+ALWAYS_INLINE void RemoteRenderBundleEncoderProxy::sendDrawIndexedIndirect(::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset)
+{
+    Messages::RemoteRenderBundleEncoder::sendDrawIndexedIndirect(protect(streamClientConnection()), m_backing, downcast<RemoteBufferProxy>(indirectBuffer).backing(), indirectOffset);
+}
+
+ALWAYS_INLINE void RemoteRenderBundleEncoderProxy::sendSetBindGroup(uint32_t index, const ::WebGPU::BindGroup* bindGroup, const std::optional<Vector<uint32_t>>& dynamicOffsets)
+{
+    Messages::RemoteRenderBundleEncoder::sendSetBindGroup(protect(streamClientConnection()), m_backing, index, bindGroup ? std::optional { downcast<RemoteBindGroupProxy>(*bindGroup).backing() } : std::nullopt, dynamicOffsets);
+}
 
 } // namespace WebKit::WebGPU
 

@@ -29,17 +29,22 @@
 #include <WebCore/WebGPUCppAPI.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/Vector.h>
 
 namespace WebCore {
 
-class GPUCompilationInfo : public RefCounted<GPUCompilationInfo> {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using VectorRefGPUCompilationMessage = Vector<Ref<GPUCompilationMessage>>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/GPUCompilationInfo.swift") GPUCompilationInfo : public RefCounted<GPUCompilationInfo> {
 public:
     static Ref<GPUCompilationInfo> create(::WebGPU::CompilationInfo&& backing)
     {
         return adoptRef(*new GPUCompilationInfo(WTF::move(backing)));
     }
 
-    Vector<Ref<GPUCompilationMessage>> messages() const;
+    VectorRefGPUCompilationMessage messages() const;
 
     const ::WebGPU::CompilationInfo& backing() const LIFETIME_BOUND { return m_backing; }
 

@@ -828,7 +828,8 @@ struct SkinningData {
     Vector<uint32_t> rootJointIndices;
 };
 
-struct BlendShapeData {
+// FIXME: Swift imports a Vector of Vectors as unsafe, though BlendShapeData owns its vectors.
+struct SWIFT_SELF_CONTAINED BlendShapeData {
     Vector<float> weights;
     Vector<Vector<Float3>> positionOffsets;
     Vector<Vector<Float3>> normalOffsets;
@@ -857,6 +858,9 @@ struct UpdateMeshDescriptor {
     Vector<Float4x4> instanceTransforms;
     Vector<TypedResourceId> assignedMaterials;
     std::optional<DeformationData> deformationData;
+
+    // FIXME: Swift copies an imported std::optional's payload to read it.
+    std::span<const SkinningData> skinningDataSpan() const LIFETIME_BOUND { return deformationData && deformationData->skinningData ? singleElementSpan(*deformationData->skinningData) : std::span<const SkinningData> { }; }
 };
 
 struct ResizeMeshDescriptor {

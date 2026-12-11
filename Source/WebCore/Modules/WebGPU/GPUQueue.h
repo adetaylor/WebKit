@@ -34,12 +34,15 @@
 #include "GPUImageCopyTextureTagged.h"
 #include "GPUImageDataLayout.h"
 #include "GPUIntegralTypes.h"
+#include "PixelBufferSwiftBridge.h"
+#include "PixelFormat.h"
 #include "WebGPU.h"
 #include <WebCore/WebGPUCppAPI.h>
 #include <optional>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -52,7 +55,18 @@ struct GPUImageCopyExternalImage;
 struct GPUDrawElementImageDestination;
 struct GPUDrawElementImageSource;
 
-class GPUQueue : public RefCountedAndCanMakeWeakPtr<GPUQueue> {
+struct GPUQueueCopyRange {
+    uint64_t offset { 0 };
+    uint64_t size { 0 };
+    bool valid { false };
+};
+
+struct GPUQueueImageBytes {
+    Vector<uint8_t> bytes;
+    bool supported { true };
+};
+
+class SWIFT_PRIVATE_FILEID("WebCore/GPUQueue.swift") GPUQueue : public RefCountedAndCanMakeWeakPtr<GPUQueue> {
 public:
     static Ref<GPUQueue> create(Ref<::WebGPU::Queue>&& backing, Ref<WebGPUIntegration>&& gpu, GPUDevice& device)
     {
@@ -100,6 +114,9 @@ public:
 private:
     GPUQueue(Ref<::WebGPU::Queue>&&, Ref<WebGPUIntegration>&&, GPUDevice&);
 
+    GPUQueueCopyRange writeBufferRange(uint64_t elementSize, uint64_t byteLength, GPUSize64 dataOffset, OptionalGPUSize64);
+    GPUQueueCopyRange writeTextureRange(GPUTextureFormat, GPUTextureAspect, uint32_t width, uint32_t height, uint32_t depth, OptionalGPUSize32 bytesPerRow, OptionalGPUSize32 rowsPerImage, uint64_t layoutOffset, uint64_t spanLength);
+
     ExceptionOr<void> drawSnapshotToTexture(
         const CanvasElementSnapshot&,
         const GPUDrawElementImageSource&,
@@ -111,5 +128,9 @@ private:
     String m_label;
     WeakPtr<GPUDevice, WeakPtrImplWithEventTargetData> m_device;
 };
+
+NODELETE PixelFormat toPixelFormat(GPUTextureFormat);
+GPUQueueImageBytes copyToDestinationFormat(PixelBytes, GPUTextureFormat, size_t rows, bool flipY, bool premultiplyAlpha, uint32_t sourceX, uint32_t sourceY);
+GPUQueueImageBytes clipTo8bitsPerChannel(PixelBytes, size_t bitsPerComponent);
 
 }

@@ -28,17 +28,14 @@
 
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
-#include "RemoteMeshProxy.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ModelDowncastConvertToBackingContext);
 
-WebModelIdentifier ModelDowncastConvertToBackingContext::convertToBacking(const Mesh& mesh)
-{
-    return downcast<RemoteMeshProxy>(mesh).backing();
-}
+// Out of line to anchor the vtable here: the virtual functions are implemented in Swift.
+ModelDowncastConvertToBackingContext::~ModelDowncastConvertToBackingContext() = default;
 
 }
 

@@ -35,6 +35,7 @@
 #include <optional>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -48,7 +49,7 @@ struct GPUTextureViewDescriptor;
 
 template<typename> class ExceptionOr;
 
-class GPUTexture : public RefCountedAndCanMakeWeakPtr<GPUTexture> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUTexture.swift") GPUTexture : public RefCountedAndCanMakeWeakPtr<GPUTexture> {
 public:
     static Ref<GPUTexture> create(Ref<::WebGPU::Texture>&& backing, const GPUTextureDescriptor& descriptor, GPUDevice& device, bool isCanvasBacking = false)
     {

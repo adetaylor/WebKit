@@ -33,37 +33,4 @@ const String& GPUCompilationMessage::message() const
     return m_backing.message;
 }
 
-GPUCompilationMessageType GPUCompilationMessage::type() const
-{
-    switch (m_backing.type) {
-    case WebGPU::CompilationMessageType::Error:
-        return GPUCompilationMessageType::Error;
-    case WebGPU::CompilationMessageType::Warning:
-        return GPUCompilationMessageType::Warning;
-    case WebGPU::CompilationMessageType::Info:
-        return GPUCompilationMessageType::Info;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-uint64_t GPUCompilationMessage::lineNum() const
-{
-    return m_backing.lineNum;
-}
-
-uint64_t GPUCompilationMessage::linePos() const
-{
-    return m_backing.linePos;
-}
-
-uint64_t GPUCompilationMessage::offset() const
-{
-    return m_backing.offset;
-}
-
-uint64_t GPUCompilationMessage::length() const
-{
-    return m_backing.length;
-}
-
 }

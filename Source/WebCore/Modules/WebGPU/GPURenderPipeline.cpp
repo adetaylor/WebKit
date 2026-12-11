@@ -27,6 +27,7 @@
 #include "GPURenderPipeline.h"
 
 #include "GPUBindGroupLayout.h"
+#include "GPUBlendState.h"
 #include "GPUDevice.h"
 #include "InspectorInstrumentation.h"
 #include <WebCore/WebGPUCppAPI.h>
@@ -134,33 +135,6 @@ void GPURenderPipeline::updateFragmentShader(const String& source, CompletionHan
     updateShader(source, false, WTF::move(completionHandler));
 }
 
-NODELETE static bool isInspectorHighlightableCanvasFormat(WebGPU::TextureFormat format)
-{
-    switch (format) {
-    case WebGPU::TextureFormat::Rgba8unorm:
-    case WebGPU::TextureFormat::Rgba8unormSRGB:
-    case WebGPU::TextureFormat::Bgra8unorm:
-    case WebGPU::TextureFormat::Bgra8unormSRGB:
-    case WebGPU::TextureFormat::Rgba16float:
-        return true;
-    default:
-        return false;
-    }
-}
-
-NODELETE static bool usesBlendConstant(const WebGPU::BlendComponent& component)
-{
-    return component.srcFactor == WebGPU::BlendFactor::Constant
-        || component.srcFactor == WebGPU::BlendFactor::OneMinusConstant
-        || component.dstFactor == WebGPU::BlendFactor::Constant
-        || component.dstFactor == WebGPU::BlendFactor::OneMinusConstant;
-}
-
-NODELETE static bool usesBlendConstant(const std::optional<WebGPU::BlendState>& blendState)
-{
-    return blendState && (usesBlendConstant(blendState->color) || usesBlendConstant(blendState->alpha));
-}
-
 void GPURenderPipeline::createPipelineForInspectorHighlight(unsigned canvasColorAttachmentMask, CompletionHandler<void(RefPtr<WebGPU::RenderPipeline>&&)>&& completionHandler) const
 {
     RefPtr device = m_device.get();
@@ -194,7 +168,7 @@ void GPURenderPipeline::createPipelineForInspectorHighlight(unsigned canvasColor
         auto& target = targets[i];
         if (!(canvasColorAttachmentMask & (1 << i))) {
             // The blend constant is shared by every color attachment in a render pass, so changing it for highlighting must not affect a non-canvas target.
-            if (target && usesBlendConstant(target->blend)) {
+            if (target && target->blend && usesBlendConstant(*target->blend)) {
                 completionHandler(nullptr);
                 return;
             }

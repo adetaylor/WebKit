@@ -40,14 +40,9 @@ public:
     static constexpr GPUFlagsConstant WRITE = 0x0002;
 };
 
-inline OptionSet<::WebGPU::MapMode> convertMapModeFlagsToBacking(GPUMapModeFlags mapModeFlags)
-{
-    OptionSet<::WebGPU::MapMode> result;
-    if (mapModeFlags & GPUMapMode::READ)
-        result.add(::WebGPU::MapMode::Read);
-    if (mapModeFlags & GPUMapMode::WRITE)
-        result.add(::WebGPU::MapMode::Write);
-    return result;
-}
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using GPUMapModeOptionSet = OptionSet<::WebGPU::MapMode>;
+static_assert(GPUMapMode::READ == static_cast<GPUFlagsConstant>(::WebGPU::MapMode::Read) && GPUMapMode::WRITE == static_cast<GPUFlagsConstant>(::WebGPU::MapMode::Write));
+GPUMapModeOptionSet convertMapModeFlagsToBacking(GPUMapModeFlags);
 
 }

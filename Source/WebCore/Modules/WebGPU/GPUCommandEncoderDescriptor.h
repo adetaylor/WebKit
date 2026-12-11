@@ -31,12 +31,8 @@
 namespace WebCore {
 
 struct GPUCommandEncoderDescriptor : public GPUObjectDescriptorBase {
-    ::WebGPU::CommandEncoderDescriptor convertToBacking() const
-    {
-        return {
-            .label = label,
-        };
-    }
 };
+
+::WebGPU::CommandEncoderDescriptor convertToBacking(GPUCommandEncoderDescriptor);
 
 }

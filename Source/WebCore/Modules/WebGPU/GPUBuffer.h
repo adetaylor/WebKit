@@ -39,6 +39,7 @@
 #include <wtf/RangeSet.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -49,7 +50,7 @@ class ScriptExecutionContext;
 class WeakPtrImplWithEventTargetData;
 template<typename> class ExceptionOr;
 
-class GPUBuffer : public RefCountedAndCanMakeWeakPtr<GPUBuffer> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUBuffer.swift") GPUBuffer : public RefCountedAndCanMakeWeakPtr<GPUBuffer> {
 public:
     static Ref<GPUBuffer> create(Ref<::WebGPU::Buffer>&& backing, size_t bufferSize, GPUBufferUsageFlags usage, bool mappedAtCreation, String&& label, GPUDevice& device)
     {

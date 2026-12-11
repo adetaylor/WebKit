@@ -36,17 +36,6 @@ enum class GPUErrorFilter : uint8_t {
     Internal,
 };
 
-inline ::WebGPU::ErrorFilter convertToBacking(GPUErrorFilter errorFilter)
-{
-    switch (errorFilter) {
-    case GPUErrorFilter::OutOfMemory:
-        return ::WebGPU::ErrorFilter::OutOfMemory;
-    case GPUErrorFilter::Validation:
-        return ::WebGPU::ErrorFilter::Validation;
-    case GPUErrorFilter::Internal:
-        return ::WebGPU::ErrorFilter::Internal;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
+::WebGPU::ErrorFilter convertToBacking(GPUErrorFilter);
 
 }

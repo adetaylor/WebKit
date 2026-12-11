@@ -31,6 +31,7 @@
 #include <WebCore/WebGPUCppAPI.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -38,7 +39,7 @@ namespace WebCore {
 
 class GPUDevice;
 
-class GPUQuerySet : public RefCountedAndCanMakeWeakPtr<GPUQuerySet> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUQuerySet.swift") GPUQuerySet : public RefCountedAndCanMakeWeakPtr<GPUQuerySet> {
 public:
     static Ref<GPUQuerySet> create(Ref<::WebGPU::QuerySet>&& backing, const GPUQuerySetDescriptor& descriptor, GPUDevice& device)
     {

@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteTextureViewProxy final : public ::WebGPU::TextureView {
+class WK_GPU_PROXY_FILEID("RemoteTextureViewProxy.swift") RemoteTextureViewProxy final : public ::WebGPU::TextureView {
     WTF_MAKE_TZONE_ALLOCATED(RemoteTextureViewProxy);
 public:
     static Ref<RemoteTextureViewProxy> create(RemoteTextureProxy& parent, WebGPUTextureViewIdentifier identifier)
@@ -46,8 +46,9 @@ public:
 
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_root; }
     WebGPUTextureViewIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

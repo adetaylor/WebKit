@@ -40,8 +40,6 @@ struct GPUShaderModuleCompilationHint {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     GPULayoutMode layout;
 };
 

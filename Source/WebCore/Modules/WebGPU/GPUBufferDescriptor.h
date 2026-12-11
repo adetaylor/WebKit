@@ -34,18 +34,6 @@
 namespace WebCore {
 
 struct GPUBufferDescriptor : public GPUObjectDescriptorBase {
-    ::WebGPU::BufferDescriptor convertToBacking() const
-    {
-        return {
-            .label = label,
-            .usage = convertBufferUsageFlagsToBacking(usage),
-            .size = size,
-            .mappedAtCreation = mappedAtCreation,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUSize64 size { 0 };
     GPUBufferUsageFlags usage { 0 };
     bool mappedAtCreation { false };

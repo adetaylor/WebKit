@@ -35,15 +35,6 @@ enum class GPUCanvasAlphaMode : uint8_t {
     Premultiplied,
 };
 
-inline ::WebGPU::CanvasAlphaMode convertToBacking(GPUCanvasAlphaMode canvasCompositingAlphaMode)
-{
-    switch (canvasCompositingAlphaMode) {
-    case GPUCanvasAlphaMode::Opaque:
-        return ::WebGPU::CanvasAlphaMode::Opaque;
-    case GPUCanvasAlphaMode::Premultiplied:
-        return ::WebGPU::CanvasAlphaMode::Premultiplied;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
+::WebGPU::CanvasAlphaMode convertToBacking(GPUCanvasAlphaMode);
 
 }

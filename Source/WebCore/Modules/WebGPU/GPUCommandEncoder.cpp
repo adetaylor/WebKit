@@ -108,14 +108,6 @@ ExceptionOr<Ref<GPUComputePassEncoder>> GPUCommandEncoder::beginComputePass(cons
 
 void GPUCommandEncoder::copyBufferToBuffer(
     const GPUBuffer& source,
-    GPUBuffer& destination,
-    std::optional<GPUSize64> size)
-{
-    return copyBufferToBuffer(source, 0u, destination, 0u, size);
-}
-
-void GPUCommandEncoder::copyBufferToBuffer(
-    const GPUBuffer& source,
     GPUSize64 sourceOffset,
     GPUBuffer& destination,
     GPUSize64 destinationOffset,
@@ -162,11 +154,6 @@ void GPUCommandEncoder::pushDebugGroup(String&& groupLabel)
     protect(backing())->pushDebugGroup(WTF::move(groupLabel));
 }
 
-void GPUCommandEncoder::popDebugGroup()
-{
-    protect(backing())->popDebugGroup();
-}
-
 void GPUCommandEncoder::insertDebugMarker(String&& markerLabel)
 {
     protect(backing())->insertDebugMarker(WTF::move(markerLabel));
@@ -207,11 +194,6 @@ ExceptionOr<Ref<GPUCommandBuffer>> GPUCommandEncoder::finish(const std::optional
         m_backing = device->invalidCommandEncoder();
     }
     return result;
-}
-
-void GPUCommandEncoder::setBacking(WebGPU::CommandEncoder& newBacking)
-{
-    m_backing = newBacking;
 }
 
 }

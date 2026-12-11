@@ -29,6 +29,7 @@
 
 #include "RemoteDeviceProxy.h"
 #include "RemoteGPUProxy.h"
+#include "RemoteTextureProxy.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
 #include <WebCore/WebGPUDevice.h>
@@ -37,7 +38,7 @@ namespace WebKit::WebGPU {
 
 class RemoteTextureProxy;
 
-class RemoteXRSubImageProxy final : public ::WebGPU::XRSubImage {
+class WK_GPU_PROXY_FILEID("RemoteXRSubImageProxy.swift") RemoteXRSubImageProxy final : public ::WebGPU::XRSubImage {
     WTF_MAKE_TZONE_ALLOCATED(RemoteXRSubImageProxy);
 public:
     // The device is the one of the XR binding, which creates the textures of the sub-image.
@@ -51,6 +52,7 @@ public:
     RemoteGPUProxy& parent() LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent; }
     WebGPUXRSubImageIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
     RefPtr<::WebGPU::Texture> colorTexture() final;
     RefPtr<::WebGPU::Texture> depthStencilTexture() final;
@@ -80,8 +82,9 @@ private:
     const Ref<RemoteGPUProxy> m_parent;
     const Ref<RemoteDeviceProxy> m_device;
 
-    const RefPtr<RemoteTextureProxy> m_currentTexture;
-    const RefPtr<RemoteTextureProxy> m_currentDepthTexture;
+    // FIXME: Swift has no safe write-once form for a const field, such as lazyInitialize.
+    RefPtr<RemoteTextureProxy> m_currentTexture;
+    RefPtr<RemoteTextureProxy> m_currentDepthTexture;
 };
 
 } // namespace WebKit::WebGPU

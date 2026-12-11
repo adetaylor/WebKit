@@ -78,29 +78,6 @@ RemoteDeviceProxy::~RemoteDeviceProxy()
     UNUSED_PARAM(sendResult);
 }
 
-Ref<::WebGPU::Queue> RemoteDeviceProxy::queue()
-{
-    return m_queue;
-}
-
-void RemoteDeviceProxy::destroy()
-{
-    // Destroying the device loses it.
-    m_isLost = true;
-    auto sendResult = send(Messages::RemoteDevice::Destroy());
-    UNUSED_PARAM(sendResult);
-}
-
-RefPtr<::WebGPU::XRBinding> RemoteDeviceProxy::createXRBinding()
-{
-    auto identifier = WebGPUXRBindingIdentifier::generate();
-    auto sendResult = send(Messages::RemoteDevice::CreateXRBinding(identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    return RemoteXRBindingProxy::create(*this, identifier);
-}
-
 RefPtr<::WebGPU::Buffer> RemoteDeviceProxy::createBuffer(const ::WebGPU::BufferDescriptor& descriptor)
 {
     auto identifier = WebGPUBufferIdentifier::generate();
@@ -148,7 +125,7 @@ RefPtr<::WebGPU::Sampler> RemoteDeviceProxy::createSampler(const ::WebGPU::Sampl
     return result;
 }
 
-RefPtr<::WebGPU::ExternalTexture> RemoteDeviceProxy::importExternalTexture(const WebCore::WebGPUExternalTextureDescriptor& descriptor)
+RefPtr<::WebGPU::ExternalTexture> RemoteDeviceProxy::importExternalTexture(WebCore::WebGPUExternalTextureDescriptor descriptor)
 {
     auto identifier = WebGPUExternalTextureIdentifier::generate();
 
@@ -180,23 +157,6 @@ RefPtr<::WebGPU::ExternalTexture> RemoteDeviceProxy::importExternalTexture(const
     result->setLabel(WTF::move(convertedDescriptor->label));
     return result;
 }
-
-#if PLATFORM(COCOA)
-RefPtr<::WebGPU::ExternalTexture> RemoteDeviceProxy::importExternalTexture(const ::WebGPU::ExternalTextureDescriptor&)
-{
-    // The Web Process cannot send a pixel buffer to the GPU process. RemoteGPUProxy sends the
-    // WebCore source instead, through the overload that takes it.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-#endif
-
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-void RemoteDeviceProxy::updateExternalTexture(const ::WebGPU::ExternalTexture& externalTexture, const WebCore::MediaPlayerIdentifier& mediaPlayerIdentifier)
-{
-    auto sendResult = send(Messages::RemoteDevice::UpdateExternalTexture(identifier(externalTexture), mediaPlayerIdentifier));
-    UNUSED_PARAM(sendResult);
-}
-#endif
 
 RefPtr<::WebGPU::BindGroupLayout> RemoteDeviceProxy::createBindGroupLayout(const ::WebGPU::BindGroupLayoutDescriptor& descriptor)
 {
@@ -230,9 +190,9 @@ RefPtr<::WebGPU::PipelineLayout> RemoteDeviceProxy::createPipelineLayout(const :
     return result;
 }
 
-RefPtr<::WebGPU::BindGroup> RemoteDeviceProxy::createBindGroup(const ::WebGPU::BindGroupDescriptor& descriptor)
+RefPtr<::WebGPU::BindGroup> RemoteDeviceProxy::createBindGroup(::WebGPU::BindGroupDescriptor descriptor)
 {
-    auto convertedDescriptor = serialize(descriptor);
+    auto convertedDescriptor = serialize(WTF::move(descriptor));
     if (!convertedDescriptor)
         return nullptr;
 
@@ -423,12 +383,6 @@ RefPtr<::WebGPU::QuerySet> RemoteDeviceProxy::createQuerySet(const ::WebGPU::Que
     return result;
 }
 
-void RemoteDeviceProxy::pushErrorScope(::WebGPU::ErrorFilter errorFilter)
-{
-    auto sendResult = send(Messages::RemoteDevice::PushErrorScope(errorFilter));
-    UNUSED_PARAM(sendResult);
-}
-
 void RemoteDeviceProxy::popErrorScope(CompletionHandler<void(bool, std::optional<::WebGPU::Error>&&)>&& callback)
 {
     auto sendResult = sendWithAsyncReply(Messages::RemoteDevice::PopErrorScope(), [callback = WTF::move(callback)](bool success, auto error) mutable {
@@ -461,18 +415,6 @@ void RemoteDeviceProxy::didGenerateUncapturedError(::WebGPU::Error&& error)
         callback->run(WTF::move(error));
 }
 
-void RemoteDeviceProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteDevice::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteDeviceProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 void RemoteDeviceProxy::resolveDeviceLostPromise(CompletionHandler<void(::WebGPU::DeviceLostReason, String&&)>&& callback)
 {
     if (protect(root())->isLost()) {
@@ -499,12 +441,6 @@ bool RemoteDeviceProxy::isLost() const
     // while there is a callback, as GPUDevice always sets. It knows synchronously when it is
     // destroyed and when the GPU Process is gone.
     return m_isLost || protect(m_parent->root())->isLost();
-}
-
-void RemoteDeviceProxy::pauseAllErrorReporting(bool pause)
-{
-    auto sendResult = send(Messages::RemoteDevice::PauseAllErrorReporting(pause));
-    UNUSED_PARAM(sendResult);
 }
 
 RefPtr<::WebGPU::BindGroup> RemoteDeviceProxy::createInvalidBindGroup()

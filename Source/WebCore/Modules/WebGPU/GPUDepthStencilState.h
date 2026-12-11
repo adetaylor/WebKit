@@ -36,24 +36,6 @@
 namespace WebCore {
 
 struct GPUDepthStencilState {
-    WebGPUDepthStencilState convertToBacking() const
-    {
-        return {
-            .format = WebCore::convertToBacking(format),
-            .depthWriteEnabled = depthWriteEnabled,
-            .depthCompare = depthCompare ? std::optional { WebCore::convertToBacking(*depthCompare) } : std::nullopt,
-            .stencilFront = stencilFront.value_or(GPUStencilFaceState { }).convertToBacking(),
-            .stencilBack = stencilBack.value_or(GPUStencilFaceState { }).convertToBacking(),
-            .stencilReadMask = stencilReadMask,
-            .stencilWriteMask = stencilWriteMask,
-            .depthBias = depthBias,
-            .depthBiasSlopeScale = depthBiasSlopeScale,
-            .depthBiasClamp = depthBiasClamp,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUTextureFormat format { GPUTextureFormat::R8unorm };
 
     std::optional<bool> depthWriteEnabled;
@@ -69,5 +51,7 @@ struct GPUDepthStencilState {
     float depthBiasSlopeScale { 0 };
     float depthBiasClamp { 0 };
 };
+
+WebGPUDepthStencilState convertToBacking(GPUDepthStencilState);
 
 }

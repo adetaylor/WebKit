@@ -67,8 +67,6 @@ struct GPUImageCopyExternalImage {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     SourceType source;
     std::optional<GPUOrigin2D> origin;
     bool flipY { false };

@@ -32,20 +32,11 @@
 namespace WebCore {
 
 struct GPUMultisampleState {
-    ::WebGPU::MultisampleState convertToBacking() const
-    {
-        return {
-            count,
-            mask,
-            alphaToCoverageEnabled,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUSize32 count { 1 };
     GPUSampleMask mask { 0xFFFFFFFF };
     bool alphaToCoverageEnabled { false };
 };
+
+::WebGPU::MultisampleState convertToBacking(GPUMultisampleState);
 
 }

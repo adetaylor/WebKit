@@ -36,7 +36,7 @@ namespace WebKit::WebGPU {
 
 static constexpr size_t maxCrossProcessResourceCopySize = 16 * MB;
 
-class RemoteBufferProxy final : public ::WebGPU::Buffer {
+class WK_GPU_PROXY_FILEID("RemoteBufferProxy.swift") RemoteBufferProxy final : public ::WebGPU::Buffer {
     WTF_MAKE_TZONE_ALLOCATED(RemoteBufferProxy);
 public:
     static Ref<RemoteBufferProxy> create(RemoteDeviceProxy& parent, WebGPUBufferIdentifier identifier, const ::WebGPU::BufferDescriptor& descriptor)
@@ -49,6 +49,7 @@ public:
     RemoteDeviceProxy& parent() LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUBufferIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
     RemoteDeviceProxy& device() const LIFETIME_BOUND final { return m_parent; }
     void mapAsync(OptionSet<::WebGPU::MapMode>, uint64_t offset, std::optional<uint64_t> sizeForMap, CompletionHandler<void(bool)>&&) final;
@@ -64,7 +65,7 @@ public:
     OptionSet<::WebGPU::BufferUsage> usage() const final { return m_usage; }
     ::WebGPU::BufferMapState mapState() const final;
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

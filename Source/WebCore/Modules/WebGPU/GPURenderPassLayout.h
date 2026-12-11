@@ -36,20 +36,6 @@
 namespace WebCore {
 
 struct GPURenderPassLayout : public GPUObjectDescriptorBase {
-    WebGPURenderPassLayout convertToBacking() const
-    {
-        return {
-            { label },
-            colorFormats.map([](auto& colorFormat) -> std::optional<::WebGPU::TextureFormat> {
-                return colorFormat ? std::optional { WebCore::convertToBacking(*colorFormat) } : std::nullopt;
-            }),
-            depthStencilFormat ? std::optional { WebCore::convertToBacking(*depthStencilFormat) } : std::nullopt,
-            sampleCount,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     Vector<std::optional<GPUTextureFormat>> colorFormats;
     std::optional<GPUTextureFormat> depthStencilFormat;
     GPUSize32 sampleCount { 1 };

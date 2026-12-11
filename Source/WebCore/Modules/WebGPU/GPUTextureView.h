@@ -29,6 +29,7 @@
 #include <WebCore/WebGPUCppAPI.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -37,7 +38,7 @@ namespace WebCore {
 class GPUDevice;
 class GPUTexture;
 
-class GPUTextureView : public RefCountedAndCanMakeWeakPtr<GPUTextureView> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUTextureView.swift") GPUTextureView : public RefCountedAndCanMakeWeakPtr<GPUTextureView> {
 public:
     static Ref<GPUTextureView> create(Ref<::WebGPU::TextureView>&& backing, String&& label, const GPUTexture& texture)
     {

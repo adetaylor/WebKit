@@ -37,19 +37,6 @@
 namespace WebCore {
 
 struct GPUPrimitiveState {
-    ::WebGPU::PrimitiveState convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(topology),
-            stripIndexFormat ? std::optional { WebCore::convertToBacking(*stripIndexFormat) } : std::nullopt,
-            WebCore::convertToBacking(frontFace),
-            WebCore::convertToBacking(cullMode),
-            unclippedDepth,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUPrimitiveTopology topology { GPUPrimitiveTopology::TriangleList };
     std::optional<GPUIndexFormat> stripIndexFormat;
     GPUFrontFace frontFace { GPUFrontFace::Ccw };
@@ -58,5 +45,7 @@ struct GPUPrimitiveState {
     // Requires "depth-clip-control" feature.
     bool unclippedDepth { false };
 };
+
+::WebGPU::PrimitiveState convertToBacking(GPUPrimitiveState);
 
 }

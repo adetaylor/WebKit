@@ -26,6 +26,7 @@
 #include "config.h"
 #include "GPUBindGroupLayoutDescriptor.h"
 
+#include "GPUDescriptorJSON.h"
 #include <wtf/Borrow.h>
 #include <wtf/JSONValues.h>
 
@@ -33,10 +34,10 @@ namespace WebCore {
 
 Ref<JSON::Object> GPUBindGroupLayoutDescriptor::toJSON() const
 {
-    Ref json = GPUObjectDescriptorBase::toJSON();
+    Ref json = WebCore::toJSON(*this);
     auto entriesJSON = JSON::Array::create();
     for (auto& entry : borrow(entries))
-        entriesJSON->pushObject(entry.toJSON());
+        entriesJSON->pushObject(WebCore::toJSON(entry));
     json->setArray("entries"_s, WTF::move(entriesJSON));
     return json;
 }

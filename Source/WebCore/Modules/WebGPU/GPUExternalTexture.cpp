@@ -49,32 +49,10 @@ GPUDevice* GPUExternalTexture::device() const
     return m_device;
 }
 
-String GPUExternalTexture::label() const
-{
-    return m_label;
-}
-
 void GPUExternalTexture::setLabel(String&& label)
 {
     m_label = label;
     m_backing->setLabel(WTF::move(label));
-}
-
-void GPUExternalTexture::destroy()
-{
-    m_active = false;
-    if (m_destroyed)
-        return;
-    m_destroyed = true;
-    m_backing->destroy();
-}
-
-void GPUExternalTexture::undestroy()
-{
-    if (!m_destroyed)
-        return;
-    m_destroyed = false;
-    m_backing->undestroy();
 }
 
 }

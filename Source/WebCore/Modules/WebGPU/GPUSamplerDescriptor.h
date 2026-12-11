@@ -37,26 +37,10 @@
 
 namespace WebCore {
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalWebGPUCompareFunction = std::optional<::WebGPU::CompareFunction>;
+
 struct GPUSamplerDescriptor : public GPUObjectDescriptorBase {
-    ::WebGPU::SamplerDescriptor convertToBacking() const
-    {
-        return {
-            label,
-            WebCore::convertToBacking(addressModeU),
-            WebCore::convertToBacking(addressModeV),
-            WebCore::convertToBacking(addressModeW),
-            WebCore::convertToBacking(magFilter),
-            WebCore::convertToBacking(minFilter),
-            WebCore::convertToBacking(mipmapFilter),
-            lodMinClamp,
-            lodMaxClamp,
-            compare ? std::optional { WebCore::convertToBacking(*compare) } : std::nullopt,
-            maxAnisotropy,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUAddressMode addressModeU { GPUAddressMode::ClampToEdge };
     GPUAddressMode addressModeV { GPUAddressMode::ClampToEdge };
     GPUAddressMode addressModeW { GPUAddressMode::ClampToEdge };

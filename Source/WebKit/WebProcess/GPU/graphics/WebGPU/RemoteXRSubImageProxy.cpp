@@ -50,40 +50,6 @@ RemoteXRSubImageProxy::~RemoteXRSubImageProxy()
     UNUSED_VARIABLE(sendResult);
 }
 
-RefPtr<::WebGPU::Texture> RemoteXRSubImageProxy::colorTexture()
-{
-    if (m_currentTexture)
-        return m_currentTexture;
-
-    auto identifier = WebGPUTextureIdentifier::generate();
-    auto sendResult = send(Messages::RemoteXRSubImage::GetColorTexture(identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    lazyInitialize(m_currentTexture, RemoteTextureProxy::create(m_device, identifier));
-    return m_currentTexture;
-}
-
-RefPtr<::WebGPU::Texture> RemoteXRSubImageProxy::depthStencilTexture()
-{
-    if (m_currentDepthTexture)
-        return m_currentDepthTexture;
-
-    auto identifier = WebGPUTextureIdentifier::generate();
-    auto sendResult = send(Messages::RemoteXRSubImage::GetDepthTexture(identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    lazyInitialize(m_currentDepthTexture, RemoteTextureProxy::create(m_device, identifier));
-    return m_currentDepthTexture;
-}
-
-bool RemoteXRSubImageProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

@@ -29,7 +29,6 @@
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
 #include "RemoteComputePassEncoderMessages.h"
-#include "WebGPUProxyIdentifiers.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit::WebGPU {
@@ -42,78 +41,18 @@ RemoteComputePassEncoderProxy::RemoteComputePassEncoderProxy(RemoteCommandEncode
 {
 }
 
+ALWAYS_INLINE_CALLEE RefPtr<::WebGPU::ComputePassEncoder> RemoteComputePassEncoderProxy::createRefPtr(RemoteCommandEncoderProxy& parent, WebGPUComputePassEncoderIdentifier identifier, const std::optional<ComputePassDescriptor>& descriptor)
+{
+    Ref result = create(parent, identifier);
+    if (descriptor)
+        result->sendSetLabel(descriptor->label);
+    return result;
+}
+
 RemoteComputePassEncoderProxy::~RemoteComputePassEncoderProxy()
 {
     auto sendResult = send(Messages::RemoteComputePassEncoder::Destruct());
     UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::setPipeline(const ::WebGPU::ComputePipeline& computePipeline)
-{
-    auto convertedComputePipeline = identifier(computePipeline);
-
-    auto sendResult = send(Messages::RemoteComputePassEncoder::SetPipeline(convertedComputePipeline));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::dispatch(uint32_t workgroupCountX, uint32_t workgroupCountY, uint32_t workgroupCountZ)
-{
-    auto sendResult = send(Messages::RemoteComputePassEncoder::Dispatch(workgroupCountX, workgroupCountY, workgroupCountZ));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::dispatchIndirect(const ::WebGPU::Buffer& indirectBuffer, uint64_t indirectOffset)
-{
-    auto convertedIndirectBuffer = identifier(indirectBuffer);
-
-    auto sendResult = send(Messages::RemoteComputePassEncoder::DispatchIndirect(convertedIndirectBuffer, indirectOffset));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::end()
-{
-    auto sendResult = send(Messages::RemoteComputePassEncoder::End());
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::setBindGroup(uint32_t index, const ::WebGPU::BindGroup* bindGroup, std::optional<std::span<const uint32_t>> dynamicOffsets)
-{
-    std::optional<WebGPUBindGroupIdentifier> convertedBindGroup;
-    if (bindGroup)
-        convertedBindGroup = identifier(*bindGroup);
-
-    auto sendResult = send(Messages::RemoteComputePassEncoder::SetBindGroup(index, convertedBindGroup, dynamicOffsets ? std::optional { Vector<uint32_t>(*dynamicOffsets) } : std::nullopt));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::pushDebugGroup(String&& groupLabel)
-{
-    auto sendResult = send(Messages::RemoteComputePassEncoder::PushDebugGroup(WTF::move(groupLabel)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::popDebugGroup()
-{
-    auto sendResult = send(Messages::RemoteComputePassEncoder::PopDebugGroup());
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::insertDebugMarker(String&& markerLabel)
-{
-    auto sendResult = send(Messages::RemoteComputePassEncoder::InsertDebugMarker(WTF::move(markerLabel)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteComputePassEncoderProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteComputePassEncoder::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteComputePassEncoderProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
 }
 
 } // namespace WebKit::WebGPU

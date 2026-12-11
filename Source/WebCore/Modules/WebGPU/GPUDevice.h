@@ -28,6 +28,7 @@
 #include "ActiveDOMObject.h"
 #include "EventTarget.h"
 #include "EventTargetInterfaces.h"
+#include "GPUAdapterInfo.h"
 #include "GPUBindGroupEntry.h"
 #include "GPUComputePipeline.h"
 #include "GPUDeviceLostInfo.h"
@@ -35,6 +36,8 @@
 #include "GPUErrorFilter.h"
 #include "GPUQueue.h"
 #include "GPURenderPipeline.h"
+#include "GPUSupportedFeatures.h"
+#include "GPUSupportedLimits.h"
 #include "JSDOMPromiseDeferredForward.h"
 #include "ScriptExecutionContext.h"
 #include "WebGPUDevice.h"
@@ -44,6 +47,7 @@
 #include <wtf/HashSet.h>
 #include <wtf/Lock.h>
 #include <wtf/Ref.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakHashMap.h>
 #include <wtf/WeakHashSet.h>
@@ -89,9 +93,21 @@ class WebXRSession;
 class XRGPUBinding;
 template<typename T> struct UniquelyAnnotatedDescriptor;
 
-class GPUDevice : public RefCounted<GPUDevice>, public ActiveDOMObject, public EventTarget {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RefGPUSupportedFeatures = Ref<GPUSupportedFeatures>;
+using RefGPUSupportedLimits = Ref<GPUSupportedLimits>;
+using RefGPUQueue = Ref<GPUQueue>;
+using RefGPUAdapterInfo = Ref<GPUAdapterInfo>;
+using ExceptionOrRefGPUBuffer = ExceptionOr<Ref<GPUBuffer>>;
+using ExceptionOrRefGPUSampler = ExceptionOr<Ref<GPUSampler>>;
+using OptionalGPUSamplerDescriptor = std::optional<GPUSamplerDescriptor>;
+
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/GPUDevice.swift") GPUDevice : public RefCounted<GPUDevice>, public ActiveDOMObject, public EventTarget {
     WTF_MAKE_TZONE_ALLOCATED(GPUDevice);
 public:
+    // FIXME: (rdar://192728798) A @cxx @implementation returning a 16-byte std::optional does not write its engaged flag.
+    enum class FormatFeature : uint8_t { NoFeature, Depth32floatStencil8, TextureCompressionBC, TextureCompressionETC2, TextureCompressionASTC, TextureFormatsTier1 };
+
     static Ref<GPUDevice> create(ScriptExecutionContext*, Ref<::WebGPU::Device>&&, Ref<WebGPUIntegration>&&, String&& label, String&& queueLabel, GPUAdapterInfo&);
 
     NODELETE static HashSet<GPUDevice*>& instances() WTF_REQUIRES_LOCK(instancesLock());
@@ -103,25 +119,26 @@ public:
     bool isContextThread() const { return m_owningThreadUID == currentThreadID(); }
 
     // ContextDestructionObserver.
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
     USING_CAN_MAKE_WEAKPTR(EventTarget);
 
     NODELETE String label() const;
     void setLabel(String&&);
 
-    NODELETE Ref<GPUSupportedFeatures> features() const;
-    NODELETE Ref<GPUSupportedLimits> limits() const;
+    NODELETE RefGPUSupportedFeatures features() const;
+    NODELETE RefGPUSupportedLimits limits() const;
 
-    NODELETE Ref<GPUQueue> queue() const;
+    NODELETE RefGPUQueue queue() const;
 
     void destroy(ScriptExecutionContext&);
 
     RefPtr<::WebGPU::XRBinding> createXRBinding(const WebXRSession&);
-    ExceptionOr<Ref<GPUBuffer>> createBuffer(GPUBufferDescriptor&&);
+    ExceptionOrRefGPUBuffer createBuffer(GPUBufferDescriptor);
     ExceptionOr<Ref<GPUTexture>> createTexture(GPUTextureDescriptor&&);
     std::optional<String> errorValidatingSupportedFormat(GPUTextureFormat) const;
-    ExceptionOr<Ref<GPUSampler>> createSampler(std::optional<GPUSamplerDescriptor>&&);
+    FormatFeature requiredFeature(GPUTextureFormat) const;
+    ExceptionOrRefGPUSampler createSampler(OptionalGPUSamplerDescriptor);
     ExceptionOr<Ref<GPUExternalTexture>> importExternalTexture(GPUExternalTextureDescriptor&&);
 
     ExceptionOr<Ref<GPUBindGroupLayout>> createBindGroupLayout(GPUBindGroupLayoutDescriptor&&);
@@ -163,7 +180,8 @@ public:
     Ref<::WebGPU::BindGroupLayout> emptyBindGroupLayout() const { return *m_emptyBindGroupLayout; }
     void removeBufferToUnmap(GPUBuffer&);
     void addBufferToUnmap(GPUBuffer&);
-    NODELETE Ref<GPUAdapterInfo> adapterInfo() const;
+    void didChangeTextureMemoryCost(GPUTexture&);
+    NODELETE RefGPUAdapterInfo adapterInfo() const;
     NODELETE size_t memoryCost() const;
 
 #if ENABLE(VIDEO)
@@ -180,7 +198,6 @@ private:
     GPUDevice(ScriptExecutionContext*, Ref<::WebGPU::Device>&&, Ref<WebGPUIntegration>&&, String&& label, String&& queueLabel, GPUAdapterInfo&);
 
     void didChangeBufferMemoryCost(GPUBuffer&);
-    void didChangeTextureMemoryCost(GPUTexture&);
     void willDestroyBuffer(GPUBuffer&);
     void willDestroyTexture(GPUTexture&);
     void notifyMemoryCostChanged();
@@ -198,8 +215,8 @@ private:
 
     // EventTarget.
     enum EventTargetInterfaceType eventTargetInterface() const final { return EventTargetInterfaceType::GPUDevice; }
-    void refEventTarget() final { ref(); }
-    void derefEventTarget() final { deref(); }
+    SWIFT_UNSAFE void refEventTarget() final { ref(); }
+    SWIFT_UNSAFE void derefEventTarget() final { deref(); }
     void eventListenersDidChange() final;
 
     static Lock s_instancesLock;

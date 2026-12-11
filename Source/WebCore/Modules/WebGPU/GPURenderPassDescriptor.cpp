@@ -26,6 +26,7 @@
 #include "config.h"
 #include "GPURenderPassDescriptor.h"
 
+#include "GPUDescriptorJSON.h"
 #include <wtf/Borrow.h>
 #include <wtf/JSONValues.h>
 
@@ -33,22 +34,22 @@ namespace WebCore {
 
 Ref<JSON::Object> GPURenderPassDescriptor::toJSON() const
 {
-    Ref json = GPUObjectDescriptorBase::toJSON();
+    Ref json = WebCore::toJSON(*this);
 
     auto colorAttachmentsJSON = JSON::Array::create();
     for (auto& colorAttachment : borrow(colorAttachments)) {
         if (colorAttachment)
-            colorAttachmentsJSON->pushObject(colorAttachment->toJSON());
+            colorAttachmentsJSON->pushObject(WebCore::toJSON(*colorAttachment));
         else
             colorAttachmentsJSON->pushValue(JSON::Value::null());
     }
     json->setArray("colorAttachments"_s, WTF::move(colorAttachmentsJSON));
 
     if (depthStencilAttachment)
-        json->setObject("depthStencilAttachment"_s, depthStencilAttachment->toJSON());
+        json->setObject("depthStencilAttachment"_s, WebCore::toJSON(*depthStencilAttachment));
     // `GPUQuerySet` is not JSON serializable.
     if (timestampWrites)
-        json->setObject("timestampWrites"_s, timestampWrites->toJSON());
+        json->setObject("timestampWrites"_s, WebCore::toJSON(*timestampWrites));
     json->setDouble("maxDrawCount"_s, maxDrawCount);
     return json;
 }

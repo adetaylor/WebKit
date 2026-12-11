@@ -52,45 +52,6 @@ RemoteTextureProxy::~RemoteTextureProxy()
     UNUSED_VARIABLE(sendResult);
 }
 
-NODELETE static bool equalDescriptors(const std::optional<::WebGPU::TextureViewDescriptor>& a, const std::optional<::WebGPU::TextureViewDescriptor>& b)
-{
-    if (!a && !b)
-        return true;
-
-    if (!a || !b)
-        return false;
-
-    return a->format == b->format
-        && a->dimension == b->dimension
-        && a->aspect == b->aspect
-        && a->baseMipLevel == b->baseMipLevel
-        && a->mipLevelCount == b->mipLevelCount
-        && a->baseArrayLayer == b->baseArrayLayer
-        && a->arrayLayerCount == b->arrayLayerCount
-        && a->swizzle == b->swizzle;
-}
-
-RefPtr<::WebGPU::TextureView> RemoteTextureProxy::createView(const std::optional<::WebGPU::TextureViewDescriptor>& descriptor)
-{
-    if (m_isCanvasBacking && m_lastCreatedView && equalDescriptors(descriptor, m_lastCreatedViewDescriptor))
-        return m_lastCreatedView;
-
-
-    auto identifier = WebGPUTextureViewIdentifier::generate();
-    auto sendResult = send(Messages::RemoteTexture::CreateView(descriptor, identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    auto result = RemoteTextureViewProxy::create(*this, identifier);
-    result->setLabel(descriptor ? String { descriptor->label } : String { });
-    if (!m_isCanvasBacking)
-        return result;
-
-    m_lastCreatedView = WTF::move(result);
-    m_lastCreatedViewDescriptor = descriptor;
-    return m_lastCreatedView;
-}
-
 RefPtr<::WebGPU::TextureView> RemoteTextureProxy::createInvalidView()
 {
     auto identifier = WebGPUTextureViewIdentifier::generate();
@@ -99,30 +60,6 @@ RefPtr<::WebGPU::TextureView> RemoteTextureProxy::createInvalidView()
         return nullptr;
 
     return RemoteTextureViewProxy::create(*this, identifier);
-}
-
-void RemoteTextureProxy::destroy()
-{
-    auto sendResult = send(Messages::RemoteTexture::Destroy());
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteTextureProxy::undestroy()
-{
-    auto sendResult = send(Messages::RemoteTexture::Undestroy());
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteTextureProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteTexture::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteTextureProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
 }
 
 } // namespace WebKit::WebGPU

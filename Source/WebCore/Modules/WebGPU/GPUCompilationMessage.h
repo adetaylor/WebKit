@@ -30,11 +30,12 @@
 #include <cstdint>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
-class GPUCompilationMessage : public RefCounted<GPUCompilationMessage> {
+class SWIFT_PRIVATE_FILEID("WebCore/GPUCompilationMessage.swift") GPUCompilationMessage : public RefCounted<GPUCompilationMessage> {
 public:
     static Ref<GPUCompilationMessage> create(const ::WebGPU::CompilationMessage& backing)
     {

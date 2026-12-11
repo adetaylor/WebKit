@@ -35,17 +35,6 @@
 namespace WebCore {
 
 struct GPUColorTargetState {
-    WebGPUColorTargetState convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(format),
-            blend ? std::optional { blend->convertToBacking() } : std::nullopt,
-            convertColorWriteFlagsToBacking(writeMask),
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUTextureFormat format { GPUTextureFormat::R8unorm };
 
     std::optional<GPUBlendState> blend;

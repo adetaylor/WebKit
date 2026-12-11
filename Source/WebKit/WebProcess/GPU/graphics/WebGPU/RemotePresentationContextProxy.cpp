@@ -46,94 +46,12 @@ RemotePresentationContextProxy::RemotePresentationContextProxy(RemoteGPUProxy& p
 
 RemotePresentationContextProxy::~RemotePresentationContextProxy() = default;
 
-void RemotePresentationContextProxy::configure(const ::WebGPU::CanvasConfiguration& canvasConfiguration)
-{
-    auto convertedConfiguration = serialize(canvasConfiguration);
-    if (!convertedConfiguration)
-        return;
-
-    auto sendResult = send(Messages::RemotePresentationContext::Configure(*convertedConfiguration));
-    UNUSED_VARIABLE(sendResult);
-
-    m_configuredDevice = downcast<RemoteDeviceProxy>(canvasConfiguration.device);
-    m_textureProperties = {
-        .size = { canvasConfiguration.width, canvasConfiguration.height, 1 },
-        .mipLevelCount = 1,
-        .sampleCount = 1,
-        .dimension = ::WebGPU::TextureDimension::_2d,
-        .format = canvasConfiguration.format,
-        .usage = canvasConfiguration.usage,
-    };
-}
-
-void RemotePresentationContextProxy::unconfigure()
-{
-    for (size_t i = 0; i < textureCount; ++i)
-        m_currentTexture[i] = nullptr;
-    m_configuredDevice = nullptr;
-
-    auto sendResult = send(Messages::RemotePresentationContext::Unconfigure());
-    UNUSED_VARIABLE(sendResult);
-}
-
-RefPtr<::WebGPU::Texture> RemotePresentationContextProxy::getCurrentTexture(uint32_t frameIndex)
-{
-    if (frameIndex >= textureCount)
-        return nullptr;
-
-    if (!m_currentTexture[frameIndex]) {
-        // A context that is not configured has no textures.
-        RefPtr device = m_configuredDevice;
-        if (!device)
-            return nullptr;
-
-        auto identifier = WebGPUTextureIdentifier::generate();
-        auto sendResult = send(Messages::RemotePresentationContext::GetCurrentTexture(identifier, frameIndex));
-        if (sendResult != IPC::Error::NoError)
-            return nullptr;
-
-        m_currentTexture[frameIndex] = RemoteTextureProxy::create(*device, identifier, m_textureProperties, true);
-    } else
-        protect(m_currentTexture[frameIndex])->undestroy();
-
-    return m_currentTexture[frameIndex];
-}
-
-void RemotePresentationContextProxy::renderBufferWasReplaced(uint32_t frameIndex)
-{
-    if (frameIndex < textureCount)
-        m_currentTexture[frameIndex] = nullptr;
-}
-
-void RemotePresentationContextProxy::present(uint32_t)
-{
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-Seconds RemotePresentationContextProxy::lastFrameGPUCost() const
-{
-    // RemoteCompositorIntegrationProxy reports the cost of a frame to the Web Process.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-Seconds RemotePresentationContextProxy::lastFramePresentStall() const
-{
-    // RemoteCompositorIntegrationProxy reports the present stall of a frame to the Web Process.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 #if PLATFORM(COCOA)
 RetainPtr<CGImageRef> RemotePresentationContextProxy::getTextureAsNativeImage(uint32_t, bool&)
 {
     RELEASE_ASSERT_NOT_REACHED();
 }
 #endif
-
-bool RemotePresentationContextProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
 
 } // namespace WebKit::WebGPU
 

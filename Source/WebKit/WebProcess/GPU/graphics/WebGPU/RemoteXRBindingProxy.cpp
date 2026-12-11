@@ -52,35 +52,6 @@ RemoteXRBindingProxy::~RemoteXRBindingProxy()
     UNUSED_VARIABLE(sendResult);
 }
 
-RefPtr<::WebGPU::XRProjectionLayer> RemoteXRBindingProxy::createProjectionLayer(const ::WebGPU::XRProjectionLayerDescriptor& descriptor)
-{
-    auto identifier = WebGPUXRProjectionLayerIdentifier::generate();
-
-    auto sendResult = send(Messages::RemoteXRBinding::CreateProjectionLayer(descriptor.colorFormat, descriptor.depthStencilFormat, descriptor.textureUsage, descriptor.scaleFactor, identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    auto result = RemoteXRProjectionLayerProxy::create(protect(root()), identifier);
-    return result;
-}
-
-RefPtr<::WebGPU::XRSubImage> RemoteXRBindingProxy::getViewSubImage(::WebGPU::XRProjectionLayer& projectionLayer)
-{
-    auto identifier = WebGPUXRSubImageIdentifier::generate();
-    auto sendResult = send(Messages::RemoteXRBinding::GetViewSubImage(downcast<RemoteXRProjectionLayerProxy>(projectionLayer).backing(), identifier));
-    if (sendResult != IPC::Error::NoError)
-        return nullptr;
-
-    auto result = RemoteXRSubImageProxy::create(m_parent, identifier);
-    return result;
-}
-
-bool RemoteXRBindingProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

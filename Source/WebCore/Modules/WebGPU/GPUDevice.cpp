@@ -187,41 +187,11 @@ bool GPUDevice::virtualHasPendingActivity() const
     return m_listeningForUncapturedErrors && !isContextStopped() && hasEventListeners(eventNames().uncapturederrorEvent);
 }
 
-String GPUDevice::label() const
-{
-    return m_label;
-}
-
 void GPUDevice::setLabel(String&& label)
 {
     m_label = label;
     m_backing->setLabel(WTF::move(label));
     InspectorInstrumentation::didChangeWebGPUDeviceLabel(*this);
-}
-
-Ref<GPUSupportedFeatures> GPUDevice::features() const
-{
-    return m_features;
-}
-
-Ref<GPUSupportedLimits> GPUDevice::limits() const
-{
-    return m_limits;
-}
-
-Ref<GPUQueue> GPUDevice::queue() const
-{
-    return m_queue;
-}
-
-void GPUDevice::addBufferToUnmap(GPUBuffer& buffer)
-{
-    m_buffersToUnmap.add(buffer);
-}
-
-void GPUDevice::removeBufferToUnmap(GPUBuffer& buffer)
-{
-    m_buffersToUnmap.remove(buffer);
 }
 
 size_t GPUDevice::memoryCost() const
@@ -251,18 +221,6 @@ void GPUDevice::didChangeBufferMemoryCost(GPUBuffer& buffer)
 void GPUDevice::didChangeTextureMemoryCost(GPUTexture& texture)
 {
     if (!m_isDestroyed && m_textures.contains(texture))
-        notifyMemoryCostChanged();
-}
-
-void GPUDevice::willDestroyBuffer(GPUBuffer& buffer)
-{
-    if (m_buffers.remove(buffer) && !m_isDestroyed)
-        notifyMemoryCostChanged();
-}
-
-void GPUDevice::willDestroyTexture(GPUTexture& texture)
-{
-    if (m_textures.remove(texture) && !m_isDestroyed)
         notifyMemoryCostChanged();
 }
 
@@ -318,124 +276,14 @@ static size_t memoryCostIfAllocatable(size_t memoryCost)
     return memoryCost <= ramSize() ? memoryCost : 0;
 }
 
-ExceptionOr<Ref<GPUBuffer>> GPUDevice::createBuffer(GPUBufferDescriptor&& bufferDescriptor)
-{
-    auto bufferSize = bufferDescriptor.size;
-    if (bufferDescriptor.mappedAtCreation) {
-        if (bufferSize > limits()->maxBufferSize())
-            return Exception { ExceptionCode::RangeError, makeString("GPUDevice.createBuffer: mappedAtCreation = true and bufferSize("_s, bufferSize, ") exceeds max buffer size"_s) };
-        if (bufferSize % 4)
-            return Exception { ExceptionCode::RangeError, makeString("GPUDevice.createBuffer: mappedAtCreation = true and bufferSize("_s, bufferSize, ") is not a multiple of 4"_s) };
-    }
-
-    auto usage = bufferDescriptor.usage;
-    auto mappedAtCreation = bufferDescriptor.mappedAtCreation;
-    auto backingDescriptor = bufferDescriptor.convertToBacking();
-    RefPtr buffer = m_backing->createBuffer(backingDescriptor);
-    if (!buffer)
-        return Exception { ExceptionCode::InvalidStateError, "GPUDevice.createBuffer: Unable to create buffer."_s };
-
-    Ref result = GPUBuffer::create(buffer.releaseNonNull(), bufferSize, usage, mappedAtCreation, WTF::move(backingDescriptor.label), *this);
-    if (mappedAtCreation)
-        addBufferToUnmap(result);
-    // A buffer over the device's limits is invalid, so it holds no memory.
-    if (bufferSize <= limits()->maxBufferSize())
-        result->setMemoryCost(memoryCostIfAllocatable(bufferSize));
-    m_buffers.add(result);
-    didChangeBufferMemoryCost(result);
-    return result;
-}
-
-static std::optional<String> validateFeature(const auto& featureContainer, const String& featureName, String&& error)
-{
-    if (!featureContainer.contains(featureName))
-        return error;
-
-    return std::nullopt;
-}
-
 std::optional<String> GPUDevice::errorValidatingSupportedFormat(GPUTextureFormat format) const
 {
-    const auto& featureContainer = m_features->backing().features();
-    switch (format) {
-    case GPUTextureFormat::Depth32floatStencil8:
-        return validateFeature(featureContainer, "depth32float-stencil8"_s, convertToString(format));
-
-    // BC compressed formats usable if texture-compression-bc is both
-    // supported by the device/user agent and enabled in requestDevice.
-    case GPUTextureFormat::Bc1RgbaUnorm:
-    case GPUTextureFormat::Bc1RgbaUnormSRGB:
-    case GPUTextureFormat::Bc2RgbaUnorm:
-    case GPUTextureFormat::Bc2RgbaUnormSRGB:
-    case GPUTextureFormat::Bc3RgbaUnorm:
-    case GPUTextureFormat::Bc3RgbaUnormSRGB:
-    case GPUTextureFormat::Bc4RUnorm:
-    case GPUTextureFormat::Bc4RSnorm:
-    case GPUTextureFormat::Bc5RgUnorm:
-    case GPUTextureFormat::Bc5RgSnorm:
-    case GPUTextureFormat::Bc6hRgbUfloat:
-    case GPUTextureFormat::Bc6hRgbFloat:
-    case GPUTextureFormat::Bc7RgbaUnorm:
-    case GPUTextureFormat::Bc7RgbaUnormSRGB:
-        return validateFeature(featureContainer, "texture-compression-bc"_s, convertToString(format));
-
-    // ETC2 compressed formats usable if texture-compression-etc2 is both
-    // supported by the device/user agent and enabled in requestDevice.
-    case GPUTextureFormat::Etc2Rgb8unorm:
-    case GPUTextureFormat::Etc2Rgb8unormSRGB:
-    case GPUTextureFormat::Etc2Rgb8a1unorm:
-    case GPUTextureFormat::Etc2Rgb8a1unormSRGB:
-    case GPUTextureFormat::Etc2Rgba8unorm:
-    case GPUTextureFormat::Etc2Rgba8unormSRGB:
-    case GPUTextureFormat::EacR11unorm:
-    case GPUTextureFormat::EacR11snorm:
-    case GPUTextureFormat::EacRg11unorm:
-    case GPUTextureFormat::EacRg11snorm:
-        return validateFeature(featureContainer, "texture-compression-etc2"_s, convertToString(format));
-
-    // ASTC compressed formats usable if texture-compression-astc is both
-    // supported by the device/user agent and enabled in requestDevice.
-    case GPUTextureFormat::Astc4x4Unorm:
-    case GPUTextureFormat::Astc4x4UnormSRGB:
-    case GPUTextureFormat::Astc5x4Unorm:
-    case GPUTextureFormat::Astc5x4UnormSRGB:
-    case GPUTextureFormat::Astc5x5Unorm:
-    case GPUTextureFormat::Astc5x5UnormSRGB:
-    case GPUTextureFormat::Astc6x5Unorm:
-    case GPUTextureFormat::Astc6x5UnormSRGB:
-    case GPUTextureFormat::Astc6x6Unorm:
-    case GPUTextureFormat::Astc6x6UnormSRGB:
-    case GPUTextureFormat::Astc8x5Unorm:
-    case GPUTextureFormat::Astc8x5UnormSRGB:
-    case GPUTextureFormat::Astc8x6Unorm:
-    case GPUTextureFormat::Astc8x6UnormSRGB:
-    case GPUTextureFormat::Astc8x8Unorm:
-    case GPUTextureFormat::Astc8x8UnormSRGB:
-    case GPUTextureFormat::Astc10x5Unorm:
-    case GPUTextureFormat::Astc10x5UnormSRGB:
-    case GPUTextureFormat::Astc10x6Unorm:
-    case GPUTextureFormat::Astc10x6UnormSRGB:
-    case GPUTextureFormat::Astc10x8Unorm:
-    case GPUTextureFormat::Astc10x8UnormSRGB:
-    case GPUTextureFormat::Astc10x10Unorm:
-    case GPUTextureFormat::Astc10x10UnormSRGB:
-    case GPUTextureFormat::Astc12x10Unorm:
-    case GPUTextureFormat::Astc12x10UnormSRGB:
-    case GPUTextureFormat::Astc12x12Unorm:
-    case GPUTextureFormat::Astc12x12UnormSRGB:
-        return validateFeature(featureContainer, "texture-compression-astc"_s, convertToString(format));
-
-    case GPUTextureFormat::R16unorm:
-    case GPUTextureFormat::R16snorm:
-    case GPUTextureFormat::Rg16unorm:
-    case GPUTextureFormat::Rg16snorm:
-    case GPUTextureFormat::Rgba16unorm:
-    case GPUTextureFormat::Rgba16snorm:
-        return validateFeature(featureContainer, "texture-formats-tier1"_s, convertToString(format));
-
-    default:
+    static constexpr std::array featureNames { ""_s, "depth32float-stencil8"_s, "texture-compression-bc"_s, "texture-compression-etc2"_s, "texture-compression-astc"_s, "texture-formats-tier1"_s };
+    static_assert(featureNames.size() == static_cast<size_t>(FormatFeature::TextureFormatsTier1) + 1);
+    auto feature = requiredFeature(format);
+    if (feature == FormatFeature::NoFeature || m_features->backing().features().contains(featureNames[static_cast<size_t>(feature)]))
         return std::nullopt;
-    }
+    return convertToString(format);
 }
 
 // A texture over the device's limits is invalid, so it holds no memory.
@@ -469,36 +317,6 @@ ExceptionOr<Ref<GPUTexture>> GPUDevice::createTexture(GPUTextureDescriptor&& tex
     m_textures.add(result);
     didChangeTextureMemoryCost(result);
     return result;
-}
-
-NODELETE static WebGPU::SamplerDescriptor convertToBacking(const std::optional<GPUSamplerDescriptor>& samplerDescriptor)
-{
-    if (!samplerDescriptor) {
-        return {
-            { },
-            WebGPU::AddressMode::ClampToEdge,
-            WebGPU::AddressMode::ClampToEdge,
-            WebGPU::AddressMode::ClampToEdge,
-            WebGPU::FilterMode::Nearest,
-            WebGPU::FilterMode::Nearest,
-            WebGPU::MipmapFilterMode::Nearest,
-            0,
-            32,
-            std::nullopt,
-            1
-        };
-    }
-
-    return samplerDescriptor->convertToBacking();
-}
-
-ExceptionOr<Ref<GPUSampler>> GPUDevice::createSampler(std::optional<GPUSamplerDescriptor>&& samplerDescriptor)
-{
-    auto backingDescriptor = convertToBacking(samplerDescriptor);
-    RefPtr sampler = m_backing->createSampler(backingDescriptor);
-    if (!sampler)
-        return Exception { ExceptionCode::InvalidStateError, "GPUDevice.createSampler: Unable to create sampler."_s };
-    return GPUSampler::create(sampler.releaseNonNull(), WTF::move(backingDescriptor.label), *this);
 }
 
 ScriptExecutionContext* GPUDevice::scriptExecutionContext() const
@@ -715,10 +533,10 @@ ExceptionOr<Ref<GPUBindGroup>> GPUDevice::createBindGroup(GPUBindGroupDescriptor
 
     Vector<WebGPU::BindGroupEntry> entries;
     auto backingDescriptor = bindGroupDescriptor.convertToBacking(entries);
-    RefPtr group = m_backing->createBindGroup(backingDescriptor);
+    RefPtr group = m_backing->createBindGroup(WTF::move(backingDescriptor));
     if (!group)
         return Exception { ExceptionCode::InvalidStateError, "GPUDevice.createBindGroup: Unable to make bind group."_s };
-    auto result = GPUBindGroup::create(group.releaseNonNull(), WTF::move(backingDescriptor.label), WTF::move(currentLayout), *this);
+    auto result = GPUBindGroup::create(group.releaseNonNull(), WTF::move(bindGroupDescriptor.label), WTF::move(currentLayout), *this);
 #if ENABLE(VIDEO) && PLATFORM(COCOA)
     if (hasExternalTexture) {
         m_lastCreatedExternalTextureBindGroup.first = bindGroupDescriptor.entries;
@@ -873,7 +691,7 @@ NODELETE static WebGPU::CommandEncoderDescriptor convertToBacking(const std::opt
     if (!commandEncoderDescriptor)
         return { };
 
-    return commandEncoderDescriptor->convertToBacking();
+    return convertToBacking(*commandEncoderDescriptor);
 }
 
 ExceptionOr<Ref<GPUCommandEncoder>> GPUDevice::createCommandEncoder(std::optional<GPUCommandEncoderDescriptor>&& commandEncoderDescriptor)
@@ -919,7 +737,7 @@ ExceptionOr<Ref<GPUQuerySet>> GPUDevice::createQuerySet(GPUQuerySetDescriptor&& 
             return Exception { ExceptionCode::TypeError, "Timestamp queries are not supported."_s };
     }
 
-    RefPtr querySet = m_backing->createQuerySet(querySetDescriptor.convertToBacking());
+    RefPtr querySet = m_backing->createQuerySet(convertToBacking(querySetDescriptor));
     if (!querySet)
         return Exception { ExceptionCode::InvalidStateError, "GPUDevice.createQuerySet: Unable to make query set."_s };
 
@@ -1034,11 +852,6 @@ bool GPUDevice::removeExternalTextureForVideoElement(const HTMLVideoElement& ele
     return true;
 }
 #endif
-
-Ref<GPUAdapterInfo> GPUDevice::adapterInfo() const
-{
-    return m_adapterInfo;
-}
 
 
 NODELETE static OptionSet<::WebGPU::ColorWrite> convertToAPI(uint32_t writeMask)

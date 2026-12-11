@@ -36,17 +36,4 @@ enum class GPUBufferBindingType : uint8_t {
     ReadOnlyStorage,
 };
 
-inline ::WebGPU::BufferBindingType convertToBacking(GPUBufferBindingType bufferBindingType)
-{
-    switch (bufferBindingType) {
-    case GPUBufferBindingType::Uniform:
-        return ::WebGPU::BufferBindingType::Uniform;
-    case GPUBufferBindingType::Storage:
-        return ::WebGPU::BufferBindingType::Storage;
-    case GPUBufferBindingType::ReadOnlyStorage:
-        return ::WebGPU::BufferBindingType::ReadOnlyStorage;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

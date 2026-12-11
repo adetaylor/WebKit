@@ -34,8 +34,15 @@
 
 namespace WebCore {
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using VectorOptionalGPUColorTargetState = Vector<std::optional<GPUColorTargetState>>;
+using VectorOptionalWebGPUColorTargetState = Vector<std::optional<WebGPUColorTargetState>>;
+
+VectorOptionalWebGPUColorTargetState convertToBacking(VectorOptionalGPUColorTargetState);
+
 struct GPUFragmentState : public GPUProgrammableStage {
-    WebGPUFragmentState convertToBacking() const
+    // Moves targets: the one caller converts each descriptor once, and reads targets no more.
+    WebGPUFragmentState convertToBacking()
     {
         return {
             {
@@ -43,15 +50,9 @@ struct GPUFragmentState : public GPUProgrammableStage {
                 entryPoint,
                 constants,
             },
-            targets.map([](auto& target) -> std::optional<WebGPUColorTargetState> {
-                if (target)
-                    return target->convertToBacking();
-                return std::nullopt;
-            }),
+            WebCore::convertToBacking(WTF::move(targets)),
         };
     }
-
-    Ref<JSON::Object> toJSON() const;
 
     Vector<std::optional<GPUColorTargetState>> targets;
 };

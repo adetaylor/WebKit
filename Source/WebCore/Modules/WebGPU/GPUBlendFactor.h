@@ -50,45 +50,4 @@ enum class GPUBlendFactor : uint8_t {
     OneMinusSrc1Alpha,
 };
 
-inline ::WebGPU::BlendFactor convertToBacking(GPUBlendFactor blendFactor)
-{
-    switch (blendFactor) {
-    case GPUBlendFactor::Zero:
-        return ::WebGPU::BlendFactor::Zero;
-    case GPUBlendFactor::One:
-        return ::WebGPU::BlendFactor::One;
-    case GPUBlendFactor::Src:
-        return ::WebGPU::BlendFactor::Src;
-    case GPUBlendFactor::OneMinusSrc:
-        return ::WebGPU::BlendFactor::OneMinusSrc;
-    case GPUBlendFactor::SrcAlpha:
-        return ::WebGPU::BlendFactor::SrcAlpha;
-    case GPUBlendFactor::OneMinusSrcAlpha:
-        return ::WebGPU::BlendFactor::OneMinusSrcAlpha;
-    case GPUBlendFactor::Dst:
-        return ::WebGPU::BlendFactor::Dst;
-    case GPUBlendFactor::OneMinusDst:
-        return ::WebGPU::BlendFactor::OneMinusDst;
-    case GPUBlendFactor::DstAlpha:
-        return ::WebGPU::BlendFactor::DstAlpha;
-    case GPUBlendFactor::OneMinusDstAlpha:
-        return ::WebGPU::BlendFactor::OneMinusDstAlpha;
-    case GPUBlendFactor::SrcAlphaSaturated:
-        return ::WebGPU::BlendFactor::SrcAlphaSaturated;
-    case GPUBlendFactor::Constant:
-        return ::WebGPU::BlendFactor::Constant;
-    case GPUBlendFactor::OneMinusConstant:
-        return ::WebGPU::BlendFactor::OneMinusConstant;
-    case GPUBlendFactor::Src1:
-        return ::WebGPU::BlendFactor::Src1;
-    case GPUBlendFactor::OneMinusSrc1:
-        return ::WebGPU::BlendFactor::OneMinusSrc1;
-    case GPUBlendFactor::Src1Alpha:
-        return ::WebGPU::BlendFactor::Src1Alpha;
-    case GPUBlendFactor::OneMinusSrc1Alpha:
-        return ::WebGPU::BlendFactor::OneMinusSrc1Alpha;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

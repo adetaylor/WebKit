@@ -54,11 +54,6 @@ GPUDevice* GPURenderBundleEncoder::device() const
     return m_device;
 }
 
-String GPURenderBundleEncoder::label() const
-{
-    return m_label;
-}
-
 void GPURenderBundleEncoder::setLabel(String&& label)
 {
     m_label = label;
@@ -118,7 +113,7 @@ void GPURenderBundleEncoder::drawIndexedIndirect(GPUBuffer& indirectBuffer, GPUS
 void GPURenderBundleEncoder::setBindGroup(GPUIndex32 index, const GPUBindGroup* bindGroup,
     std::optional<Vector<GPUBufferDynamicOffset>>&& dynamicOffsets)
 {
-    m_backing->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, dynamicOffsets ? std::optional { dynamicOffsets->span() } : std::nullopt);
+    m_backing->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, WTF::move(dynamicOffsets));
 }
 
 ExceptionOr<void> GPURenderBundleEncoder::setBindGroup(GPUIndex32 index, const GPUBindGroup* bindGroup,
@@ -130,18 +125,13 @@ ExceptionOr<void> GPURenderBundleEncoder::setBindGroup(GPUIndex32 index, const G
     if (offset.hasOverflowed() || offset > dynamicOffsetsData.length())
         return Exception { ExceptionCode::RangeError, "dynamic offsets overflowed"_s };
 
-    m_backing->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, std::optional { dynamicOffsetsData.typedSpan().subspan(dynamicOffsetsDataStart, dynamicOffsetsDataLength) });
+    m_backing->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, std::optional { Vector<uint32_t> { dynamicOffsetsData.typedSpan().subspan(dynamicOffsetsDataStart, dynamicOffsetsDataLength) } });
     return { };
 }
 
 void GPURenderBundleEncoder::pushDebugGroup(String&& groupLabel)
 {
     m_backing->pushDebugGroup(WTF::move(groupLabel));
-}
-
-void GPURenderBundleEncoder::popDebugGroup()
-{
-    m_backing->popDebugGroup();
 }
 
 void GPURenderBundleEncoder::insertDebugMarker(String&& markerLabel)

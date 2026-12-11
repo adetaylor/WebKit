@@ -38,21 +38,4 @@ enum class GPUTextureSampleType : uint8_t {
     Uint,
 };
 
-inline ::WebGPU::TextureSampleType convertToBacking(GPUTextureSampleType textureSampleType)
-{
-    switch (textureSampleType) {
-    case GPUTextureSampleType::Float:
-        return ::WebGPU::TextureSampleType::Float;
-    case GPUTextureSampleType::UnfilterableFloat:
-        return ::WebGPU::TextureSampleType::UnfilterableFloat;
-    case GPUTextureSampleType::Depth:
-        return ::WebGPU::TextureSampleType::Depth;
-    case GPUTextureSampleType::Sint:
-        return ::WebGPU::TextureSampleType::Sint;
-    case GPUTextureSampleType::Uint:
-        return ::WebGPU::TextureSampleType::Uint;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

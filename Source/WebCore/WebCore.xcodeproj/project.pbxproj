@@ -59,6 +59,171 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		56870B0DC862463EA2D7B0A0 /* GPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D8ED687358143A3AF6FDDF6 /* GPU.swift */; };
+		C83631CA5C994E81B933E9D6 /* GPUAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54F96D69E6254CE28315C0E5 /* GPUAdapter.swift */; };
+		ED37846927194EB58FE17F62 /* GPUBindGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8720E0EFBB904A988C36340A /* GPUBindGroup.swift */; };
+		08C8C3BE9A364C7F8E2605E6 /* GPUBindGroupLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B464962273654B4F8E0B9708 /* GPUBindGroupLayout.swift */; };
+		2110051F9F8E4F65966FD256 /* GPUBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C82B06865654D90BC1F90FF /* GPUBuffer.swift */; };
+		1608D75F483348328BC0282B /* GPUCommandEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13C967CC028451BA4339487 /* GPUCommandEncoder.swift */; };
+		13BE63C87F314A62B3D51922 /* GPUCompilationInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27FC3ED5453946AFBBE0A7DF /* GPUCompilationInfo.swift */; };
+		4C2D87A979A24E2191671D19 /* GPUCompilationMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC6390FDB00441BA8123017 /* GPUCompilationMessage.swift */; };
+		8C35008B448B46C2AED28BAB /* GPUCompositorIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D05DE28C04242CE8805B96C /* GPUCompositorIntegration.swift */; };
+		0D2B199DC73F41BCAD47263D /* GPUComputePassEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1156C2A37FA040B59FDC35DC /* GPUComputePassEncoder.swift */; };
+		77863F2E163644D5BD513400 /* GPUDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 736748CA12ED43A5B87A0D9F /* GPUDevice.swift */; };
+		E162B3D93B09488CAAFF65A6 /* GPUDeviceLostInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D86057E404804908937366AB /* GPUDeviceLostInfo.swift */; };
+		58129B7438E14C3182DAA079 /* GPUExternalTexture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 793926DB170B4F3AA5A026C1 /* GPUExternalTexture.swift */; };
+		B09DE0AD96C949D48F8F6589 /* GPUPipelineLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 413ABA6ECAEB40C6A7A3BF8E /* GPUPipelineLayout.swift */; };
+		E74861D4EBED43D5A44E854A /* GPUPipelineStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9AA52E520924B36BA1C5411 /* GPUPipelineStates.swift */; };
+		4675619BA440489B978CD8F3 /* GPUPresentationContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29688D21D5A74CA2A5B06564 /* GPUPresentationContext.swift */; };
+		96386A00607548659758415B /* GPUQuerySet.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC19A1589904357BF9970B1 /* GPUQuerySet.swift */; };
+		8F2DE28338CF4A7D8C519431 /* GPUQueue+ExternalImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F916E1C63142CA9F255948 /* GPUQueue+ExternalImage.swift */; };
+		813672CAB3D14D28B7941AD6 /* GPUQueue+PixelKernels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6130BB49029417B999EDDC1 /* GPUQueue+PixelKernels.swift */; };
+		F8E70780F91B4D9C81BFF28B /* GPUQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20923A851BC4468A94260491 /* GPUQueue.swift */; };
+		B32BF177CEC444DEB0FD01D6 /* GPURenderBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 119DCA3392B44F2E80620A85 /* GPURenderBundle.swift */; };
+		72F5B9273B7B4137A58174D0 /* GPURenderBundleEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA465E94CAD94DDE935A4274 /* GPURenderBundleEncoder.swift */; };
+		4EE78A39520942828A24B775 /* GPURenderPassEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851EE230C0504346A4425605 /* GPURenderPassEncoder.swift */; };
+		87651D7334DB44A5BF46B69E /* GPUSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AEFEC97889E40D287CFEA59 /* GPUSampler.swift */; };
+		3EEAE67F4386499D9CE59592 /* GPUSupportedLimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F89A9FE56EA48908766406A /* GPUSupportedLimits.swift */; };
+		8156AD28DBB64156BED4A904 /* GPUTexture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 883517A9746149A091107408 /* GPUTexture.swift */; };
+		9AC999EB611744808FC6139A /* GPUTextureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1593B7F93C92495B9CAA9198 /* GPUTextureView.swift */; };
+		B725ED1076854224BC7ACD79 /* GPUUncapturedErrorEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C0002B675C42C89E7CCCBA /* GPUUncapturedErrorEvent.swift */; };
+		B67B251EBF6643A398564086 /* GPUPresentationContextDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7752A4F78400086DB6F /* GPUPresentationContextDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2982B9EC6F5A497C949D1300 /* GPUUncapturedErrorEventInit.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7732A4F783F0086DB6F /* GPUUncapturedErrorEventInit.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8858712AF01D4F75A2691EFD /* GPUUncapturedErrorEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A72A2A4F78240086DB6F /* GPUUncapturedErrorEvent.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8B8037C8C1D0495BB6219978 /* GPUTextureView.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7F42A4F78660086DB6F /* GPUTextureView.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2E710C6174AF4D2FA5FE0829 /* GPUTextureDimension.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7C12A4F78570086DB6F /* GPUTextureDimension.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		4B9F31288B8548AC911075DF /* GPUTextureDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8062A4F786B0086DB6F /* GPUTextureDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		301405A4D3EB445AB8B434AE /* GPUTextureAspect.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7092A4F781B0086DB6F /* GPUTextureAspect.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		5D4453C2075B4412AE315C4A /* GPUTexture.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7702A4F783E0086DB6F /* GPUTexture.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		25CE018F65564E569F291B66 /* GPUSupportedLimits.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A80A2A4F786C0086DB6F /* GPUSupportedLimits.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		C947147E27E14C7398318A17 /* GPUSupportedFeatures.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7722A4F783F0086DB6F /* GPUSupportedFeatures.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		51F39E455B6A4219B913BFB5 /* GPUStoreOp.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8012A4F786A0086DB6F /* GPUStoreOp.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		165D27516DE14D93A0F9514E /* GPUSampler.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8142A4F786F0086DB6F /* GPUSampler.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A4B7931EB7FB416A89628D21 /* GPURenderPipeline.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7602A4F78390086DB6F /* GPURenderPipeline.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		4EBB01CADE5B4BADB6449531 /* GPURenderPassTimestampWrites.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7DE2A4F785F0086DB6F /* GPURenderPassTimestampWrites.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2ACB866A39BA417CBF185875 /* GPUBindGroupLayoutEntry.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6E12A4F780F0086DB6F /* GPUBindGroupLayoutEntry.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		9E0C15CFB04048CEBBD5C508 /* GPUBlendComponent.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7142A4F781E0086DB6F /* GPUBlendComponent.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2B9B2522460E4D56B64C30B0 /* GPUBlendState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7652A4F783B0086DB6F /* GPUBlendState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		BED13134D68C4E8593B4922E /* GPUBufferBindingLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7AD2A4F78510086DB6F /* GPUBufferBindingLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DCE313FB77194B6C81EF31E1 /* GPUColorTargetState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7E42A4F78610086DB6F /* GPUColorTargetState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		D3A5FAF4DD5A4038A4A91903 /* GPUDepthStencilState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7792A4F78410086DB6F /* GPUDepthStencilState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0208215CA4384706A3A2F2D0 /* GPUExternalTextureBindingLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7E62A4F78620086DB6F /* GPUExternalTextureBindingLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		52B3643299924A5BA9F9FA6B /* GPUMultisampleState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A77B2A4F78420086DB6F /* GPUMultisampleState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		EF04D7D990704D0FBA9DAC2D /* GPUPrimitiveState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7BC2A4F78550086DB6F /* GPUPrimitiveState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		F3F473C7DDDE45338E1AB99E /* GPUSamplerBindingLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7692A4F783C0086DB6F /* GPUSamplerBindingLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1D1D70C101CF4EB39CBC19CB /* GPUStencilFaceState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7102A4F781D0086DB6F /* GPUStencilFaceState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		C94E16E11F81401E84E0C75D /* GPUStorageTextureBindingLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A74C2A4F78330086DB6F /* GPUStorageTextureBindingLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		BD649F4F5968409A991B525A /* GPUTextureBindingLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6F22A4F78140086DB6F /* GPUTextureBindingLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		282DDF6CDECC4CB694678BF7 /* GPUVertexAttribute.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7452A4F782C0086DB6F /* GPUVertexAttribute.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DEDD9D5FBED141CE9CD9458B /* GPURenderPassEncoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7BB2A4F78550086DB6F /* GPURenderPassEncoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		D7CFC32E26A94659B86DD91F /* GPURenderPassDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7672A4F783B0086DB6F /* GPURenderPassDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		845F8AB521B64E64860CC30E /* GPURenderPassDepthStencilAttachment.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7952A4F784A0086DB6F /* GPURenderPassDepthStencilAttachment.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		982A2E41599942F0B40BE46E /* GPURenderPassColorAttachment.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6EF2A4F78130086DB6F /* GPURenderPassColorAttachment.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CF6A2ADF967044C89FC1D3D6 /* GPURenderBundleEncoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7202A4F78220086DB6F /* GPURenderBundleEncoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		F464A8AA204A4B9F99B0C208 /* GPURenderBundleDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7422A4F782C0086DB6F /* GPURenderBundleDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		908FCC9BE6DA43EE9130B1E5 /* GPURenderBundle.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7682A4F783C0086DB6F /* GPURenderBundle.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		994C550D352B4D408BC1A5E1 /* GPUQueueDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 0D2F291B2BC84EA100872B23 /* GPUQueueDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2947613D6B8A400499B55390 /* GPUQueue.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7E32A4F78610086DB6F /* GPUQueue.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		71F4992894C946559D4C96D7 /* GPUQueryType.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A71E2A4F78210086DB6F /* GPUQueryType.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		347D7E394AC4472A9312EF92 /* GPUQuerySetDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7382A4F78290086DB6F /* GPUQuerySetDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		6798DA0192304F8D8D7B22A6 /* GPUQuerySet.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6FD2A4F78170086DB6F /* GPUQuerySet.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		BEC3DD698A924BA0BD687020 /* GPUPresentationContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6F12A4F78140086DB6F /* GPUPresentationContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DCA4859520A74977959E917A /* GPUPipelineLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7872A4F78450086DB6F /* GPUPipelineLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		28B7CC1BE7764E0E85AFC6F3 /* GPUPipelineErrorReason.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A70A2A4F781B0086DB6F /* GPUPipelineErrorReason.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E10E37497A904175BE1F9F8D /* GPUPipelineErrorInit.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8162A4F78700086DB6F /* GPUPipelineErrorInit.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		36240E91C62140A88D5715CF /* GPUPipelineError.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7C32A4F78570086DB6F /* GPUPipelineError.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		9F6CA844001941E18763A258 /* GPUOutOfMemoryError.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7ED2A4F78640086DB6F /* GPUOutOfMemoryError.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8242A6582DD34F2CB2E0286D /* GPUOrigin3DDict.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7632A4F783A0086DB6F /* GPUOrigin3DDict.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		FE58114C7FAA4B03AC2204BA /* GPUOrigin2DDict.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A76F2A4F783E0086DB6F /* GPUOrigin2DDict.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0ABC1959AD5B4A49AC32A264 /* GPUObjectDescriptorBase.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A74A2A4F782E0086DB6F /* GPUObjectDescriptorBase.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E3F942F80E7F4225B75A4974 /* GPUMapMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8022A4F786A0086DB6F /* GPUMapMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		C78B76976CBD446B8CC44F1F /* GPULoadOp.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7A72A4F784F0086DB6F /* GPULoadOp.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		3B7F736297F44B2EA5A4435E /* GPUIndexFormat.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7C22A4F78570086DB6F /* GPUIndexFormat.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		AF22239179DA413DA8541FD0 /* GPUImageDataLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A80F2A4F786E0086DB6F /* GPUImageDataLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A653F02629A5477194C3127A /* GPUImageCopyTextureTagged.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7932A4F78490086DB6F /* GPUImageCopyTextureTagged.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		57E913A7E54744F497EC958A /* GPUImageCopyTexture.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7D62A4F785D0086DB6F /* GPUImageCopyTexture.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		15C0806921AD46E3BC84E9C3 /* GPUImageCopyBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7152A4F781E0086DB6F /* GPUImageCopyBuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		16B7872344224D9FADCBBCEF /* GPUFeatureName.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A72D2A4F78250086DB6F /* GPUFeatureName.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E413779CFE3945D8989FFE48 /* GPUExternalTextureDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7B12A4F78520086DB6F /* GPUExternalTextureDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CECF6959DAFE493387F5B888 /* GPUExternalTexture.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7D92A4F785E0086DB6F /* GPUExternalTexture.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A87767F34BE14CC899EBF56F /* GPUExtent3DDict.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A70C2A4F781C0086DB6F /* GPUExtent3DDict.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CEE06885131545EE896C3578 /* GPUErrorFilter.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7442A4F782C0086DB6F /* GPUErrorFilter.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1FC2F37143CA430FA2AD6A41 /* GPUError.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7182A4F781F0086DB6F /* GPUError.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CED5EA0E2D40449095DDF493 /* GPUDeviceLostReason.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7FB2A4F78680086DB6F /* GPUDeviceLostReason.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		42C9AC1CD1D54A0AB56D67F3 /* GPUDeviceLostInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7C82A4F78590086DB6F /* GPUDeviceLostInfo.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E83C14C8832F4944A3CE9C03 /* GPUDeviceDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A76A2A4F783C0086DB6F /* GPUDeviceDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0D43DD9784544F0C8EAEC061 /* GPUDevice.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7BA2A4F78550086DB6F /* GPUDevice.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		F17D74B2DED544BD868DFF08 /* GPUComputePipeline.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7112A4F781D0086DB6F /* GPUComputePipeline.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1662C7BF420145EDB7DAA65F /* GPUComputePassTimestampWrites.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6F32A4F78140086DB6F /* GPUComputePassTimestampWrites.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0F190725C9704DD09B9B80E2 /* GPUComputePassEncoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7FF2A4F78690086DB6F /* GPUComputePassEncoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		78BBA60E90184BEEB5E05435 /* GPUComputePassDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A71B2A4F78200086DB6F /* GPUComputePassDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DEC7D104EE6A45AEB3C672CD /* GPUCompositorIntegration.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A79E2A4F784C0086DB6F /* GPUCompositorIntegration.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		710E98D878BA4CAB8FB6EC7B /* GPUCompilationMessageType.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7DC2A4F785F0086DB6F /* GPUCompilationMessageType.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		7B573FF43ED24271B462AE29 /* GPUCompilationMessage.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7F22A4F78650086DB6F /* GPUCompilationMessage.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E7F752A0BA224FCAB234C03D /* GPUCompilationInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7942A4F78490086DB6F /* GPUCompilationInfo.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		62EAFBF521B64E2396BE1512 /* GPUCommandEncoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7232A4F78220086DB6F /* GPUCommandEncoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		7E9923DC80E44FACA838A394 /* GPUCommandBufferDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A76E2A4F783E0086DB6F /* GPUCommandBufferDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		650F0A0CFD3E43C88D4493E3 /* GPUCommandBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6F92A4F78160086DB6F /* GPUCommandBuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		D4A7565814554942A3112E09 /* GPUColorDict.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7242A4F78230086DB6F /* GPUColorDict.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		D0E6F170F69E4E318D36F1B7 /* GPUBufferMapState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7E72A4F78620086DB6F /* GPUBufferMapState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		47C6F196666B489B981D7718 /* GPUBufferBinding.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6F02A4F78130086DB6F /* GPUBufferBinding.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		466CC7A71DB0466180C48A59 /* GPUBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A75D2A4F78380086DB6F /* GPUBuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		F330E0A76E634632AD2FC6BE /* GPUBindGroupLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6E32A4F780F0086DB6F /* GPUBindGroupLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		9CA43F12ACBD4A7D98E3505B /* GPUBindGroupEntry.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7D12A4F785B0086DB6F /* GPUBindGroupEntry.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		934E4BBC2117481592AFCEFE /* GPUBindGroup.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8052A4F786B0086DB6F /* GPUBindGroup.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		6F07AC2707EA434488003B6A /* GPUAdapterInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A80E2A4F786E0086DB6F /* GPUAdapterInfo.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		07AB85798AFF4FC8AC2FA7C6 /* GPUAdapter.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7E82A4F78620086DB6F /* GPUAdapter.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		061348DE4B4B4D20B5F4D811 /* GPUFeatureName.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAE0F247F7164570B5F3F8A5 /* GPUFeatureName.swift */; };
+		34CEDAAFAB2E4BDB9CD8A037 /* GPUTextureFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370C48756B964C078CEC1E20 /* GPUTextureFormat.swift */; };
+		1DAA8D4EDD3E4186AECD94A8 /* GPUVertexFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD3747B89ABA4AEF83D404EF /* GPUVertexFormat.swift */; };
+		119E99DC4DDC4D9089EEF464 /* GPUEnumConverters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44731ADAA3A948EBBB1AD65F /* GPUEnumConverters.swift */; };
+		C5DF836B846D4DC188F7BE38 /* GPUAddressMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7912A4F78480086DB6F /* GPUAddressMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		66E62B7312D24180AE26FDED /* GPUBlendFactor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7332A4F78270086DB6F /* GPUBlendFactor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		287A782EE2684B3EA7C496C7 /* GPUBlendOperation.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A80B2A4F786D0086DB6F /* GPUBlendOperation.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		261F5C4E78764A8A9B59128F /* GPUBufferBindingType.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7D82A4F785D0086DB6F /* GPUBufferBindingType.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		196FD706E47C497983EF9FAB /* GPUBufferUsage.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6FF2A4F78180086DB6F /* GPUBufferUsage.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DFD2848D62C1449A87C6B8CB /* GPUCanvasAlphaMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8112A4F786E0086DB6F /* GPUCanvasAlphaMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0EFF9D1602E043E3BBC8FBEC /* GPUCanvasToneMappingMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8113A4F786E0086DB6F /* GPUCanvasToneMappingMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		04CDA800D10C43FBB6D20358 /* GPUColorWrite.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A70B2A4F781B0086DB6F /* GPUColorWrite.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		3D535EF4325D4396BE66196E /* GPUCompareFunction.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7CC2A4F785A0086DB6F /* GPUCompareFunction.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		5F198C6303FA4EAA88BC658D /* GPUCullMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6DB2A4F780D0086DB6F /* GPUCullMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2BB4941B1F234AFB8897AD57 /* GPUFilterMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7CF2A4F785B0086DB6F /* GPUFilterMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		4A7633C83FEC4483A7F4A0E1 /* GPUFrontFace.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6DC2A4F780D0086DB6F /* GPUFrontFace.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DBE3C1608C0449D59381A1EA /* GPUMipmapFilterMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6EA2A4F78110086DB6F /* GPUMipmapFilterMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A18170EC84974833BBB79A85 /* GPUPowerPreference.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7FC2A4F78680086DB6F /* GPUPowerPreference.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8052CE08CDD54EA2A497656B /* GPUPrimitiveTopology.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7AB2A4F78500086DB6F /* GPUPrimitiveTopology.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2EE30E5E454F45BB829BE2F5 /* GPUSamplerBindingType.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7522A4F78340086DB6F /* GPUSamplerBindingType.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		5A211B7CED394DEAA344E543 /* GPUShaderStage.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7762A4F78400086DB6F /* GPUShaderStage.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		6298A5E7D9714B8A9DDE4F23 /* GPUStencilOperation.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7B62A4F78530086DB6F /* GPUStencilOperation.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		04CC68252F1C4973A29659F4 /* GPUStorageTextureAccess.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7EE2A4F78640086DB6F /* GPUStorageTextureAccess.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		4EF48A2B902E45EEB749C14D /* GPUTextureSampleType.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7362A4F78280086DB6F /* GPUTextureSampleType.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		6FE2649B739C451AB83497C4 /* GPUTextureViewDimension.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7472A4F782D0086DB6F /* GPUTextureViewDimension.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		664A2BF76992489E8A42F900 /* GPUVertexStepMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7EF2A4F78640086DB6F /* GPUVertexStepMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		4EAAE8DDFEEB416DB4DB00C8 /* GPUDescriptorConversions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F57681E38734C36B6693D4C /* GPUDescriptorConversions.swift */; };
+		D6DD51C5415D4145B195503D /* GPUBufferDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6E52A4F78100086DB6F /* GPUBufferDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		7F2368D519E0410D925B6992 /* GPUCommandEncoderDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A76B2A4F783D0086DB6F /* GPUCommandEncoderDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A0DE4150AC104A9F88A14531 /* GPURequestAdapterOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7062A4F781A0086DB6F /* GPURequestAdapterOptions.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		AACC37B76A5D42BF88ABBB20 /* GPUSamplerDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7282A4F78240086DB6F /* GPUSamplerDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		4299105491504B77B6FFCEFF /* GPUDescriptorJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B41B9E02FE845F8894E044C /* GPUDescriptorJSON.swift */; };
+		02B032BAF96644DCABE1AC29 /* GPUDescriptorJSON.h in Headers */ = {isa = PBXBuildFile; fileRef = 4C0F709972BE4C1F8F18F13D /* GPUDescriptorJSON.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		174CEC17BED84DCDA7EB92F9 /* GPUAutoLayoutMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7252A4F78230086DB6F /* GPUAutoLayoutMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1942891414364921A2775C72 /* GPUShaderModule.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7782A4F78410086DB6F /* GPUShaderModule.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1FFD136718846EEE7D20D7EE /* GPUFragmentState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A71D2A4F78210086DB6F /* GPUFragmentState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E50A01BE3A76E01F2D078229 /* GPUPipelineDescriptorBase.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A72C2A4F78250086DB6F /* GPUPipelineDescriptorBase.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		C0A3EF22A18E807770964996 /* GPUProgrammableStage.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A76D2A4F783D0086DB6F /* GPUProgrammableStage.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1959087A0E600441BEC22E45 /* GPURenderBundleEncoderDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8132A4F786F0086DB6F /* GPURenderBundleEncoderDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		9E01D709264EE2BD2B79D395 /* GPURenderPassLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6DE2A4F780E0086DB6F /* GPURenderPassLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1C6810C84EDA3136C9D699E0 /* GPURenderPipelineDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A79A2A4F784B0086DB6F /* GPURenderPipelineDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		9A5051D6A472007A7A6D0CE4 /* GPUShaderModuleCompilationHint.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7662A4F783B0086DB6F /* GPUShaderModuleCompilationHint.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		2655E457C3FAF970715ADBBF /* GPUShaderModuleDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7622A4F783A0086DB6F /* GPUShaderModuleDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CA76AA51092463F63152560B /* GPUVertexBufferLayout.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A74B2A4F782E0086DB6F /* GPUVertexBufferLayout.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		725895A7ADC4B7F77E15B835 /* GPUVertexState.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7B02A4F78520086DB6F /* GPUVertexState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0CA9382C731D423CA1A72265 /* GPUTextureViewDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7F82A4F78670086DB6F /* GPUTextureViewDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		80DDDC808FB94E948DE0AD47 /* GPUDrawElementImageDestination.h in Headers */ = {isa = PBXBuildFile; fileRef = 721292A5301BAE31009DA7C9 /* GPUDrawElementImageDestination.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		956C0E6E997B4A9E81E74B6F /* GPUDrawElementImageSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 721292A4301BAE1A009DA7C9 /* GPUDrawElementImageSource.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CA51EF2E34C94384967958A3 /* GPUBindGroupLayoutDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8072A4F786B0086DB6F /* GPUBindGroupLayoutDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		999E1ADD2DC640F2AF6222EA /* GPUImageCopyExternalImage.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6E92A4F78110086DB6F /* GPUImageCopyExternalImage.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DF3F1ACB60234A3B83B0270F /* GPUPipelineLayoutDescriptor.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7852A4F78450086DB6F /* GPUPipelineLayoutDescriptor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		34B6CCC60F13AA23BBCDC7D2 /* TaskPriority.h in Headers */ = {isa = PBXBuildFile; fileRef = 1001E771736AA4A1C98FEEC0 /* TaskPriority.h */; };
 		87D66A80635BB446E24C63DF /* CSSGridAutoFlowValue.h in Headers */ = {isa = PBXBuildFile; fileRef = BCEBB5FF2FA8FA2D00BEBEEC /* CSSGridAutoFlowValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6ABF07C02EC0E5F739963AFF /* CSSAppleColorFilter.h in Headers */ = {isa = PBXBuildFile; fileRef = BC3078B22D00CC3000630D75 /* CSSAppleColorFilter.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -721,6 +886,7 @@
 		0D77A8522B9063A700BBD327 /* DigitalCredentialPresentationProtocol.h in Headers */ = {isa = PBXBuildFile; fileRef = 0D431A842B5A42AB00864655 /* DigitalCredentialPresentationProtocol.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0DA0424F2E4167AE00683D92 /* XRGPUProjectionLayerInit.h in Headers */ = {isa = PBXBuildFile; fileRef = 0D68A4142C631A5F0062C559 /* XRGPUProjectionLayerInit.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0DA042502E417B1500683D92 /* GPUTextureFormat.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7C42A4F78580086DB6F /* GPUTextureFormat.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		52E2441A673A46AC98170B00 /* GPUVertexFormat.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7F72A4F78670086DB6F /* GPUVertexFormat.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0DA042512E417B3500683D92 /* GPUTextureUsage.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A6FB2A4F78170086DB6F /* GPUTextureUsage.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0DA042522E417B4800683D92 /* GPUIntegralTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7DA2A4F785E0086DB6F /* GPUIntegralTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0DACE1F42E7C99E400CDA0DC /* GPU.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7842A4F78440086DB6F /* GPU.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1688,7 +1854,7 @@
 		41383ADD2D50F53500319E48 /* RouterRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 41383AD12D50F52700319E48 /* RouterRule.h */; };
 		4138D3351244054800323D33 /* EventContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 4138D3331244054800323D33 /* EventContext.h */; };
 		4138F8581D253F0E001CB61E /* JSDOMIterator.h in Headers */ = {isa = PBXBuildFile; fileRef = 4138F8561D253EEE001CB61E /* JSDOMIterator.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		413A1AA22371A8B4007EF3A5 /* JSDOMSetLike.h in Headers */ = {isa = PBXBuildFile; fileRef = 413A1A9F2371A8A8007EF3A5 /* JSDOMSetLike.h */; };
+		413A1AA22371A8B4007EF3A5 /* JSDOMSetLike.h in Headers */ = {isa = PBXBuildFile; fileRef = 413A1A9F2371A8A8007EF3A5 /* JSDOMSetLike.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		413C2C341BC29A8F0075204C /* JSDOMConstructor.h in Headers */ = {isa = PBXBuildFile; fileRef = 413C2C331BC29A7B0075204C /* JSDOMConstructor.h */; };
 		413C8B332552F27D00E65055 /* RTCRtpSenderWithTransform.h in Headers */ = {isa = PBXBuildFile; fileRef = 413C8B2E2552F27B00E65055 /* RTCRtpSenderWithTransform.h */; };
 		413C8B342552F27D00E65055 /* RTCRtpTransform.h in Headers */ = {isa = PBXBuildFile; fileRef = 413C8B2F2552F27B00E65055 /* RTCRtpTransform.h */; };
@@ -8354,6 +8520,40 @@
 
 /* Begin PBXFileReference section */
 		666BF828E7FF1F26C532E90A /* SpatialMediaFragment.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = SpatialMediaFragment.cpp; sourceTree = "<group>"; };
+		6D8ED687358143A3AF6FDDF6 /* GPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPU.swift; sourceTree = "<group>"; };
+		54F96D69E6254CE28315C0E5 /* GPUAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUAdapter.swift; sourceTree = "<group>"; };
+		8720E0EFBB904A988C36340A /* GPUBindGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBindGroup.swift; sourceTree = "<group>"; };
+		B464962273654B4F8E0B9708 /* GPUBindGroupLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBindGroupLayout.swift; sourceTree = "<group>"; };
+		3C82B06865654D90BC1F90FF /* GPUBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBuffer.swift; sourceTree = "<group>"; };
+		D13C967CC028451BA4339487 /* GPUCommandEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCommandEncoder.swift; sourceTree = "<group>"; };
+		27FC3ED5453946AFBBE0A7DF /* GPUCompilationInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCompilationInfo.swift; sourceTree = "<group>"; };
+		BDC6390FDB00441BA8123017 /* GPUCompilationMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCompilationMessage.swift; sourceTree = "<group>"; };
+		1D05DE28C04242CE8805B96C /* GPUCompositorIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCompositorIntegration.swift; sourceTree = "<group>"; };
+		1156C2A37FA040B59FDC35DC /* GPUComputePassEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUComputePassEncoder.swift; sourceTree = "<group>"; };
+		736748CA12ED43A5B87A0D9F /* GPUDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUDevice.swift; sourceTree = "<group>"; };
+		D86057E404804908937366AB /* GPUDeviceLostInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUDeviceLostInfo.swift; sourceTree = "<group>"; };
+		793926DB170B4F3AA5A026C1 /* GPUExternalTexture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUExternalTexture.swift; sourceTree = "<group>"; };
+		413ABA6ECAEB40C6A7A3BF8E /* GPUPipelineLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUPipelineLayout.swift; sourceTree = "<group>"; };
+		E9AA52E520924B36BA1C5411 /* GPUPipelineStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUPipelineStates.swift; sourceTree = "<group>"; };
+		29688D21D5A74CA2A5B06564 /* GPUPresentationContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUPresentationContext.swift; sourceTree = "<group>"; };
+		EAC19A1589904357BF9970B1 /* GPUQuerySet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUQuerySet.swift; sourceTree = "<group>"; };
+		C4F916E1C63142CA9F255948 /* GPUQueue+ExternalImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUQueue+ExternalImage.swift"; sourceTree = "<group>"; };
+		E6130BB49029417B999EDDC1 /* GPUQueue+PixelKernels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUQueue+PixelKernels.swift"; sourceTree = "<group>"; };
+		20923A851BC4468A94260491 /* GPUQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUQueue.swift; sourceTree = "<group>"; };
+		119DCA3392B44F2E80620A85 /* GPURenderBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURenderBundle.swift; sourceTree = "<group>"; };
+		BA465E94CAD94DDE935A4274 /* GPURenderBundleEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURenderBundleEncoder.swift; sourceTree = "<group>"; };
+		851EE230C0504346A4425605 /* GPURenderPassEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURenderPassEncoder.swift; sourceTree = "<group>"; };
+		5AEFEC97889E40D287CFEA59 /* GPUSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUSampler.swift; sourceTree = "<group>"; };
+		1F89A9FE56EA48908766406A /* GPUSupportedLimits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUSupportedLimits.swift; sourceTree = "<group>"; };
+		883517A9746149A091107408 /* GPUTexture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUTexture.swift; sourceTree = "<group>"; };
+		1593B7F93C92495B9CAA9198 /* GPUTextureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUTextureView.swift; sourceTree = "<group>"; };
+		50C0002B675C42C89E7CCCBA /* GPUUncapturedErrorEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUUncapturedErrorEvent.swift; sourceTree = "<group>"; };
+		DAE0F247F7164570B5F3F8A5 /* GPUFeatureName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUFeatureName.swift; sourceTree = "<group>"; };
+		370C48756B964C078CEC1E20 /* GPUTextureFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUTextureFormat.swift; sourceTree = "<group>"; };
+		BD3747B89ABA4AEF83D404EF /* GPUVertexFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUVertexFormat.swift; sourceTree = "<group>"; };
+		44731ADAA3A948EBBB1AD65F /* GPUEnumConverters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUEnumConverters.swift; sourceTree = "<group>"; };
+		6F57681E38734C36B6693D4C /* GPUDescriptorConversions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUDescriptorConversions.swift; sourceTree = "<group>"; };
+		0B41B9E02FE845F8894E044C /* GPUDescriptorJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUDescriptorJSON.swift; sourceTree = "<group>"; };
 		86CFA5D131AA05AA716D0512 /* DOMWindow+DocumentPictureInPicture.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "DOMWindow+DocumentPictureInPicture.idl"; sourceTree = "<group>"; };
 		995B9A9688FE73824BE0085A /* DocumentPictureInPictureEvent.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = DocumentPictureInPictureEvent.idl; sourceTree = "<group>"; };
 		A72BABAD95B13D76675E99DB /* DocumentPictureInPictureEvent.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DocumentPictureInPictureEvent.cpp; sourceTree = "<group>"; };
@@ -9939,6 +10139,7 @@
 		1C66A7202A4F78220086DB6F /* GPURenderBundleEncoder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPURenderBundleEncoder.h; sourceTree = "<group>"; };
 		1C66A7212A4F78220086DB6F /* GPUObjectBase.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUObjectBase.idl; sourceTree = "<group>"; };
 		1C66A7222A4F78220086DB6F /* GPUShaderModule.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUShaderModule.cpp; sourceTree = "<group>"; };
+		D32148900000000000000012 /* GPUShaderModuleDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUShaderModuleDescriptor.cpp; sourceTree = "<group>"; };
 		1C66A7232A4F78220086DB6F /* GPUCommandEncoder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUCommandEncoder.h; sourceTree = "<group>"; };
 		1C66A7242A4F78230086DB6F /* GPUColorDict.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUColorDict.h; sourceTree = "<group>"; };
 		1C66A7252A4F78230086DB6F /* GPUAutoLayoutMode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUAutoLayoutMode.h; sourceTree = "<group>"; };
@@ -9979,6 +10180,7 @@
 		1C66A7482A4F782D0086DB6F /* GPUValidationError.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUValidationError.h; sourceTree = "<group>"; };
 		1C66A7492A4F782E0086DB6F /* GPUDevice.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUDevice.cpp; sourceTree = "<group>"; };
 		1C66A74A2A4F782E0086DB6F /* GPUObjectDescriptorBase.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUObjectDescriptorBase.h; sourceTree = "<group>"; };
+		4C0F709972BE4C1F8F18F13D /* GPUDescriptorJSON.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUDescriptorJSON.h; sourceTree = "<group>"; };
 		1C66A74B2A4F782E0086DB6F /* GPUVertexBufferLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUVertexBufferLayout.h; sourceTree = "<group>"; };
 		1C66A74C2A4F78330086DB6F /* GPUStorageTextureBindingLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUStorageTextureBindingLayout.h; sourceTree = "<group>"; };
 		1C66A74D2A4F78330086DB6F /* GPUBindGroup.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUBindGroup.cpp; sourceTree = "<group>"; };
@@ -9990,8 +10192,6 @@
 		1C66A7532A4F78350086DB6F /* GPUTextureView.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUTextureView.idl; sourceTree = "<group>"; };
 		1C66A7542A4F78350086DB6F /* GPUDevice.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUDevice.idl; sourceTree = "<group>"; };
 		1C66A7552A4F78360086DB6F /* GPUIndexFormat.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUIndexFormat.idl; sourceTree = "<group>"; };
-		1C66A7562A4F78360086DB6F /* GPUSupportedLimits.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUSupportedLimits.cpp; sourceTree = "<group>"; };
-		1C66A7572A4F78360086DB6F /* GPUCompilationInfo.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUCompilationInfo.cpp; sourceTree = "<group>"; };
 		1C66A7582A4F78360086DB6F /* GPUBindGroupEntry.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUBindGroupEntry.idl; sourceTree = "<group>"; };
 		1C66A7592A4F78370086DB6F /* GPUPipelineLayoutDescriptor.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUPipelineLayoutDescriptor.idl; sourceTree = "<group>"; };
 		1C66A75B2A4F78370086DB6F /* GPUCommandBuffer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUCommandBuffer.cpp; sourceTree = "<group>"; };
@@ -10047,7 +10247,6 @@
 		1C66A78D2A4F78470086DB6F /* GPU.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPU.idl; sourceTree = "<group>"; };
 		1C66A78E2A4F78480086DB6F /* GPUComputePassTimestampWrites.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUComputePassTimestampWrites.idl; sourceTree = "<group>"; };
 		1C66A78F2A4F78480086DB6F /* GPUPrimitiveState.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUPrimitiveState.idl; sourceTree = "<group>"; };
-		1C66A7902A4F78480086DB6F /* GPUDeviceLostInfo.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUDeviceLostInfo.cpp; sourceTree = "<group>"; };
 		1C66A7912A4F78480086DB6F /* GPUAddressMode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUAddressMode.h; sourceTree = "<group>"; };
 		1C66A7922A4F78490086DB6F /* GPUBlendComponent.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUBlendComponent.idl; sourceTree = "<group>"; };
 		1C66A7932A4F78490086DB6F /* GPUImageCopyTextureTagged.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUImageCopyTextureTagged.h; sourceTree = "<group>"; };
@@ -10181,38 +10380,7 @@
 		1C66A8142A4F786F0086DB6F /* GPUSampler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUSampler.h; sourceTree = "<group>"; };
 		1C66A8152A4F78700086DB6F /* GPUDebugCommandsMixin.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = GPUDebugCommandsMixin.idl; sourceTree = "<group>"; };
 		1C66A8162A4F78700086DB6F /* GPUPipelineErrorInit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GPUPipelineErrorInit.h; sourceTree = "<group>"; };
-		1C66A8172A4F78700086DB6F /* GPUBlendComponent.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUBlendComponent.cpp; sourceTree = "<group>"; };
-		1C66A8182A4F78700086DB6F /* GPUBlendState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUBlendState.cpp; sourceTree = "<group>"; };
-		1C66A8192A4F78700086DB6F /* GPUBufferDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUBufferDescriptor.cpp; sourceTree = "<group>"; };
-		1C66A81A2A4F78700086DB6F /* GPUColorTargetState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUColorTargetState.cpp; sourceTree = "<group>"; };
-		1C66A81B2A4F78700086DB6F /* GPUDepthStencilState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUDepthStencilState.cpp; sourceTree = "<group>"; };
-		1C66A81C2A4F78700086DB6F /* GPUMultisampleState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUMultisampleState.cpp; sourceTree = "<group>"; };
-		1C66A81D2A4F78700086DB6F /* GPUObjectDescriptorBase.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUObjectDescriptorBase.cpp; sourceTree = "<group>"; };
-		1C66A81E2A4F78700086DB6F /* GPUPrimitiveState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUPrimitiveState.cpp; sourceTree = "<group>"; };
-		1C66A81F2A4F78700086DB6F /* GPUStencilFaceState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUStencilFaceState.cpp; sourceTree = "<group>"; };
-		1C66A8202A4F78700086DB6F /* GPUVertexAttribute.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUVertexAttribute.cpp; sourceTree = "<group>"; };
-		1C66A8212A4F78700086DB6F /* GPUVertexBufferLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUVertexBufferLayout.cpp; sourceTree = "<group>"; };
-		1C66A8222A4F78700086DB6F /* GPUFragmentState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUFragmentState.cpp; sourceTree = "<group>"; };
-		1C66A8232A4F78700086DB6F /* GPUPipelineDescriptorBase.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUPipelineDescriptorBase.cpp; sourceTree = "<group>"; };
-		1C66A8242A4F78700086DB6F /* GPUProgrammableStage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUProgrammableStage.cpp; sourceTree = "<group>"; };
-		1C66A8252A4F78700086DB6F /* GPURenderPipelineDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPURenderPipelineDescriptor.cpp; sourceTree = "<group>"; };
-		1C66A8262A4F78700086DB6F /* GPUVertexState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUVertexState.cpp; sourceTree = "<group>"; };
-		1C66A8272A4F78700086DB6F /* GPUColorDict.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUColorDict.cpp; sourceTree = "<group>"; };
-		1C66A8282A4F78700086DB6F /* GPUExtent3DDict.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUExtent3DDict.cpp; sourceTree = "<group>"; };
-		1C66A8292A4F78700086DB6F /* GPUImageDataLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUImageDataLayout.cpp; sourceTree = "<group>"; };
-		1C66A82A2A4F78700086DB6F /* GPUQuerySetDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUQuerySetDescriptor.cpp; sourceTree = "<group>"; };
-		1C66A82B2A4F78700086DB6F /* GPUSamplerDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUSamplerDescriptor.cpp; sourceTree = "<group>"; };
-		1C66A82C2A4F78700086DB6F /* GPUTextureDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUTextureDescriptor.cpp; sourceTree = "<group>"; };
-		1C66A82D2A4F78700086DB6F /* GPUTextureViewDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUTextureViewDescriptor.cpp; sourceTree = "<group>"; };
 		1C66A82E2A4F78700086DB6F /* GPUBindGroupLayoutDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUBindGroupLayoutDescriptor.cpp; sourceTree = "<group>"; };
-		1C66A82F2A4F78700086DB6F /* GPUBindGroupLayoutEntry.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUBindGroupLayoutEntry.cpp; sourceTree = "<group>"; };
-		1C66A8302A4F78700086DB6F /* GPUBufferBindingLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUBufferBindingLayout.cpp; sourceTree = "<group>"; };
-		1C66A8312A4F78700086DB6F /* GPUExternalTextureBindingLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUExternalTextureBindingLayout.cpp; sourceTree = "<group>"; };
-		1C66A8322A4F78700086DB6F /* GPURenderBundleEncoderDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPURenderBundleEncoderDescriptor.cpp; sourceTree = "<group>"; };
-		1C66A8332A4F78700086DB6F /* GPURenderPassLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPURenderPassLayout.cpp; sourceTree = "<group>"; };
-		1C66A8342A4F78700086DB6F /* GPUSamplerBindingLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUSamplerBindingLayout.cpp; sourceTree = "<group>"; };
-		1C66A8352A4F78700086DB6F /* GPUStorageTextureBindingLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUStorageTextureBindingLayout.cpp; sourceTree = "<group>"; };
-		1C66A8362A4F78700086DB6F /* GPUTextureBindingLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUTextureBindingLayout.cpp; sourceTree = "<group>"; };
 		1C66A8372A4F78700086DB6F /* DOMPointInit.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = DOMPointInit.cpp; sourceTree = "<group>"; };
 		1C66A8382A4F78700086DB6F /* ImageDataSettings.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ImageDataSettings.cpp; sourceTree = "<group>"; };
 		1C66A8392A4F78700086DB6F /* WebGLCopyElementImageConfig.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebGLCopyElementImageConfig.cpp; sourceTree = "<group>"; };
@@ -22617,24 +22785,8 @@
 		D2DA641E2B0E98350003F9B2 /* OrganizationStorageAccessPromptQuirk.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = OrganizationStorageAccessPromptQuirk.h; sourceTree = "<group>"; };
 		D2E733872C8F9D9F00C7E549 /* Site.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Site.h; sourceTree = "<group>"; };
 		D2E733882C8F9D9F00C7E549 /* Site.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Site.cpp; sourceTree = "<group>"; };
-		D32148900000000000000001 /* GPUComputePassDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUComputePassDescriptor.cpp; sourceTree = "<group>"; };
-		D32148900000000000000002 /* GPUComputePassTimestampWrites.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUComputePassTimestampWrites.cpp; sourceTree = "<group>"; };
-		D32148900000000000000003 /* GPUDrawElementImageDestination.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUDrawElementImageDestination.cpp; sourceTree = "<group>"; };
-		D32148900000000000000004 /* GPUDrawElementImageSource.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUDrawElementImageSource.cpp; sourceTree = "<group>"; };
-		D32148900000000000000005 /* GPUExternalTextureDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUExternalTextureDescriptor.cpp; sourceTree = "<group>"; };
-		D32148900000000000000006 /* GPUImageCopyBuffer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUImageCopyBuffer.cpp; sourceTree = "<group>"; };
-		D32148900000000000000007 /* GPUImageCopyExternalImage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUImageCopyExternalImage.cpp; sourceTree = "<group>"; };
-		D32148900000000000000008 /* GPUImageCopyTexture.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUImageCopyTexture.cpp; sourceTree = "<group>"; };
-		D32148900000000000000009 /* GPUImageCopyTextureTagged.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUImageCopyTextureTagged.cpp; sourceTree = "<group>"; };
-		D3214890000000000000000A /* GPUOrigin2DDict.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUOrigin2DDict.cpp; sourceTree = "<group>"; };
-		D3214890000000000000000B /* GPUOrigin3DDict.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUOrigin3DDict.cpp; sourceTree = "<group>"; };
 		D3214890000000000000000C /* GPUPipelineLayoutDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUPipelineLayoutDescriptor.cpp; sourceTree = "<group>"; };
-		D3214890000000000000000D /* GPURenderPassColorAttachment.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPURenderPassColorAttachment.cpp; sourceTree = "<group>"; };
-		D3214890000000000000000E /* GPURenderPassDepthStencilAttachment.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPURenderPassDepthStencilAttachment.cpp; sourceTree = "<group>"; };
 		D3214890000000000000000F /* GPURenderPassDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPURenderPassDescriptor.cpp; sourceTree = "<group>"; };
-		D32148900000000000000010 /* GPURenderPassTimestampWrites.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPURenderPassTimestampWrites.cpp; sourceTree = "<group>"; };
-		D32148900000000000000011 /* GPUShaderModuleCompilationHint.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUShaderModuleCompilationHint.cpp; sourceTree = "<group>"; };
-		D32148900000000000000012 /* GPUShaderModuleDescriptor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GPUShaderModuleDescriptor.cpp; sourceTree = "<group>"; };
 		D359D786129CA2710006E5D2 /* HTMLDetailsElement.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = HTMLDetailsElement.cpp; sourceTree = "<group>"; };
 		D359D787129CA2710006E5D2 /* HTMLDetailsElement.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HTMLDetailsElement.h; sourceTree = "<group>"; };
 		D359D788129CA2710006E5D2 /* HTMLDetailsElement.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = HTMLDetailsElement.idl; sourceTree = "<group>"; };
@@ -26930,9 +27082,11 @@
 				1C66A72B2A4F78250086DB6F /* GPU.cpp */,
 				1C66A7842A4F78440086DB6F /* GPU.h */,
 				1C66A78D2A4F78470086DB6F /* GPU.idl */,
+				6D8ED687358143A3AF6FDDF6 /* GPU.swift */,
 				1C66A7F62A4F78660086DB6F /* GPUAdapter.cpp */,
 				1C66A7E82A4F78620086DB6F /* GPUAdapter.h */,
 				1C66A7402A4F782B0086DB6F /* GPUAdapter.idl */,
+				54F96D69E6254CE28315C0E5 /* GPUAdapter.swift */,
 				1C66A80E2A4F786E0086DB6F /* GPUAdapterInfo.h */,
 				1C66A7292A4F78240086DB6F /* GPUAdapterInfo.idl */,
 				1C66A7912A4F78480086DB6F /* GPUAddressMode.h */,
@@ -26942,6 +27096,7 @@
 				1C66A74D2A4F78330086DB6F /* GPUBindGroup.cpp */,
 				1C66A8052A4F786B0086DB6F /* GPUBindGroup.h */,
 				1C66A6F72A4F78150086DB6F /* GPUBindGroup.idl */,
+				8720E0EFBB904A988C36340A /* GPUBindGroup.swift */,
 				1C66A72F2A4F78260086DB6F /* GPUBindGroupDescriptor.h */,
 				1C66A7B52A4F78530086DB6F /* GPUBindGroupDescriptor.idl */,
 				1C66A7D12A4F785B0086DB6F /* GPUBindGroupEntry.h */,
@@ -26949,33 +27104,30 @@
 				1C66A6E82A4F78110086DB6F /* GPUBindGroupLayout.cpp */,
 				1C66A6E32A4F780F0086DB6F /* GPUBindGroupLayout.h */,
 				1C66A7B82A4F78540086DB6F /* GPUBindGroupLayout.idl */,
+				B464962273654B4F8E0B9708 /* GPUBindGroupLayout.swift */,
 				1C66A82E2A4F78700086DB6F /* GPUBindGroupLayoutDescriptor.cpp */,
 				1C66A8072A4F786B0086DB6F /* GPUBindGroupLayoutDescriptor.h */,
 				1C66A6FC2A4F78170086DB6F /* GPUBindGroupLayoutDescriptor.idl */,
-				1C66A82F2A4F78700086DB6F /* GPUBindGroupLayoutEntry.cpp */,
 				1C66A6E12A4F780F0086DB6F /* GPUBindGroupLayoutEntry.h */,
 				1C66A7DF2A4F78600086DB6F /* GPUBindGroupLayoutEntry.idl */,
-				1C66A8172A4F78700086DB6F /* GPUBlendComponent.cpp */,
 				1C66A7142A4F781E0086DB6F /* GPUBlendComponent.h */,
 				1C66A7922A4F78490086DB6F /* GPUBlendComponent.idl */,
 				1C66A7332A4F78270086DB6F /* GPUBlendFactor.h */,
 				1C66A76C2A4F783D0086DB6F /* GPUBlendFactor.idl */,
 				1C66A80B2A4F786D0086DB6F /* GPUBlendOperation.h */,
 				1C66A70E2A4F781C0086DB6F /* GPUBlendOperation.idl */,
-				1C66A8182A4F78700086DB6F /* GPUBlendState.cpp */,
 				1C66A7652A4F783B0086DB6F /* GPUBlendState.h */,
 				1C66A7992A4F784B0086DB6F /* GPUBlendState.idl */,
 				1C66A7982A4F784B0086DB6F /* GPUBuffer.cpp */,
 				1C66A75D2A4F78380086DB6F /* GPUBuffer.h */,
 				1C66A75F2A4F78390086DB6F /* GPUBuffer.idl */,
+				3C82B06865654D90BC1F90FF /* GPUBuffer.swift */,
 				1C66A6F02A4F78130086DB6F /* GPUBufferBinding.h */,
 				1C66A77F2A4F78430086DB6F /* GPUBufferBinding.idl */,
-				1C66A8302A4F78700086DB6F /* GPUBufferBindingLayout.cpp */,
 				1C66A7AD2A4F78510086DB6F /* GPUBufferBindingLayout.h */,
 				1C66A74E2A4F78330086DB6F /* GPUBufferBindingLayout.idl */,
 				1C66A7D82A4F785D0086DB6F /* GPUBufferBindingType.h */,
 				1C66A7EB2A4F78630086DB6F /* GPUBufferBindingType.idl */,
-				1C66A8192A4F78700086DB6F /* GPUBufferDescriptor.cpp */,
 				1C66A6E52A4F78100086DB6F /* GPUBufferDescriptor.h */,
 				1C66A7F12A4F78650086DB6F /* GPUBufferDescriptor.idl */,
 				1C66A7E72A4F78620086DB6F /* GPUBufferMapState.h */,
@@ -26990,10 +27142,8 @@
 				1C66A6EE4A4F78130086DB6F /* GPUCanvasToneMapping.idl */,
 				1C66A8113A4F786E0086DB6F /* GPUCanvasToneMappingMode.h */,
 				1C66A6EE3A4F78130086DB6F /* GPUCanvasToneMappingMode.idl */,
-				1C66A8272A4F78700086DB6F /* GPUColorDict.cpp */,
 				1C66A7242A4F78230086DB6F /* GPUColorDict.h */,
 				1C66A77A2A4F78410086DB6F /* GPUColorDict.idl */,
-				1C66A81A2A4F78700086DB6F /* GPUColorTargetState.cpp */,
 				1C66A7E42A4F78610086DB6F /* GPUColorTargetState.h */,
 				1C66A7862A4F78450086DB6F /* GPUColorTargetState.idl */,
 				1C66A70B2A4F781B0086DB6F /* GPUColorWrite.h */,
@@ -27006,28 +27156,30 @@
 				1C66A7FE2A4F78690086DB6F /* GPUCommandEncoder.cpp */,
 				1C66A7232A4F78220086DB6F /* GPUCommandEncoder.h */,
 				1C66A73D2A4F782A0086DB6F /* GPUCommandEncoder.idl */,
+				D13C967CC028451BA4339487 /* GPUCommandEncoder.swift */,
 				1C66A76B2A4F783D0086DB6F /* GPUCommandEncoderDescriptor.h */,
 				1C66A79F2A4F784D0086DB6F /* GPUCommandEncoderDescriptor.idl */,
 				1C66A7F92A4F78670086DB6F /* GPUCommandsMixin.idl */,
 				1C66A7CC2A4F785A0086DB6F /* GPUCompareFunction.h */,
 				1C66A7A22A4F784D0086DB6F /* GPUCompareFunction.idl */,
-				1C66A7572A4F78360086DB6F /* GPUCompilationInfo.cpp */,
 				1C66A7942A4F78490086DB6F /* GPUCompilationInfo.h */,
 				1C66A7CE2A4F785B0086DB6F /* GPUCompilationInfo.idl */,
+				27FC3ED5453946AFBBE0A7DF /* GPUCompilationInfo.swift */,
 				1C66A6DF2A4F780E0086DB6F /* GPUCompilationMessage.cpp */,
 				1C66A7F22A4F78650086DB6F /* GPUCompilationMessage.h */,
 				1C66A7EA2A4F78630086DB6F /* GPUCompilationMessage.idl */,
+				BDC6390FDB00441BA8123017 /* GPUCompilationMessage.swift */,
 				1C66A7DC2A4F785F0086DB6F /* GPUCompilationMessageType.h */,
 				1C66A7FA2A4F78680086DB6F /* GPUCompilationMessageType.idl */,
 				1C66A7302A4F78260086DB6F /* GPUCompositorIntegration.cpp */,
 				1C66A79E2A4F784C0086DB6F /* GPUCompositorIntegration.h */,
-				D32148900000000000000001 /* GPUComputePassDescriptor.cpp */,
+				1D05DE28C04242CE8805B96C /* GPUCompositorIntegration.swift */,
 				1C66A71B2A4F78200086DB6F /* GPUComputePassDescriptor.h */,
 				1C66A7772A4F78400086DB6F /* GPUComputePassDescriptor.idl */,
 				1C66A7822A4F78440086DB6F /* GPUComputePassEncoder.cpp */,
 				1C66A7FF2A4F78690086DB6F /* GPUComputePassEncoder.h */,
 				1C66A75C2A4F78380086DB6F /* GPUComputePassEncoder.idl */,
-				D32148900000000000000002 /* GPUComputePassTimestampWrites.cpp */,
+				1156C2A37FA040B59FDC35DC /* GPUComputePassEncoder.swift */,
 				1C66A6F32A4F78140086DB6F /* GPUComputePassTimestampWrites.h */,
 				1C66A78E2A4F78480086DB6F /* GPUComputePassTimestampWrites.idl */,
 				1C66A7322A4F78270086DB6F /* GPUComputePipeline.cpp */,
@@ -27038,65 +27190,60 @@
 				1C66A6DB2A4F780D0086DB6F /* GPUCullMode.h */,
 				1C66A73C2A4F782A0086DB6F /* GPUCullMode.idl */,
 				1C66A8152A4F78700086DB6F /* GPUDebugCommandsMixin.idl */,
-				1C66A81B2A4F78700086DB6F /* GPUDepthStencilState.cpp */,
 				1C66A7792A4F78410086DB6F /* GPUDepthStencilState.h */,
 				1C66A79C2A4F784C0086DB6F /* GPUDepthStencilState.idl */,
+				6F57681E38734C36B6693D4C /* GPUDescriptorConversions.swift */,
+				4C0F709972BE4C1F8F18F13D /* GPUDescriptorJSON.h */,
+				0B41B9E02FE845F8894E044C /* GPUDescriptorJSON.swift */,
 				1C66A7492A4F782E0086DB6F /* GPUDevice.cpp */,
 				1C66A7BA2A4F78550086DB6F /* GPUDevice.h */,
 				1C66A7542A4F78350086DB6F /* GPUDevice.idl */,
+				736748CA12ED43A5B87A0D9F /* GPUDevice.swift */,
 				1C66A76A2A4F783C0086DB6F /* GPUDeviceDescriptor.h */,
 				1C66A7882A4F78460086DB6F /* GPUDeviceDescriptor.idl */,
 				1C66A6DD2A4F780E0086DB6F /* GPUDeviceError.idl */,
 				1C66A7AF2A4F78510086DB6F /* GPUDeviceLost.idl */,
-				1C66A7902A4F78480086DB6F /* GPUDeviceLostInfo.cpp */,
 				1C66A7C82A4F78590086DB6F /* GPUDeviceLostInfo.h */,
 				1C66A7962A4F784A0086DB6F /* GPUDeviceLostInfo.idl */,
+				D86057E404804908937366AB /* GPUDeviceLostInfo.swift */,
 				1C66A7FB2A4F78680086DB6F /* GPUDeviceLostReason.h */,
 				1C66A7E22A4F78600086DB6F /* GPUDeviceLostReason.idl */,
 				1C66A6E42A4F78100086DB6F /* GPUDeviceUncapturedError.idl */,
-				D32148900000000000000003 /* GPUDrawElementImageDestination.cpp */,
 				721292A5301BAE31009DA7C9 /* GPUDrawElementImageDestination.h */,
 				7224293D301ACFD400856621 /* GPUDrawElementImageDestination.idl */,
-				D32148900000000000000004 /* GPUDrawElementImageSource.cpp */,
 				721292A4301BAE1A009DA7C9 /* GPUDrawElementImageSource.h */,
 				7224293E301ACFD400856621 /* GPUDrawElementImageSource.idl */,
+				44731ADAA3A948EBBB1AD65F /* GPUEnumConverters.swift */,
 				1C66A7182A4F781F0086DB6F /* GPUError.h */,
 				1C66A7442A4F782C0086DB6F /* GPUErrorFilter.h */,
 				1C66A7432A4F782C0086DB6F /* GPUErrorFilter.idl */,
-				1C66A8282A4F78700086DB6F /* GPUExtent3DDict.cpp */,
 				1C66A70C2A4F781C0086DB6F /* GPUExtent3DDict.h */,
 				1C66A7D02A4F785B0086DB6F /* GPUExtent3DDict.idl */,
 				1C66A7B32A4F78530086DB6F /* GPUExternalTexture.cpp */,
 				1C66A7D92A4F785E0086DB6F /* GPUExternalTexture.h */,
 				1C66A7DB2A4F785E0086DB6F /* GPUExternalTexture.idl */,
-				1C66A8312A4F78700086DB6F /* GPUExternalTextureBindingLayout.cpp */,
+				793926DB170B4F3AA5A026C1 /* GPUExternalTexture.swift */,
 				1C66A7E62A4F78620086DB6F /* GPUExternalTextureBindingLayout.h */,
 				1C66A7122A4F781D0086DB6F /* GPUExternalTextureBindingLayout.idl */,
-				D32148900000000000000005 /* GPUExternalTextureDescriptor.cpp */,
 				1C66A7B12A4F78520086DB6F /* GPUExternalTextureDescriptor.h */,
 				1C66A6F62A4F78150086DB6F /* GPUExternalTextureDescriptor.idl */,
 				1C66A72D2A4F78250086DB6F /* GPUFeatureName.h */,
 				1C66A7892A4F78460086DB6F /* GPUFeatureName.idl */,
+				DAE0F247F7164570B5F3F8A5 /* GPUFeatureName.swift */,
 				1C66A7CF2A4F785B0086DB6F /* GPUFilterMode.h */,
 				1C66A7E12A4F78600086DB6F /* GPUFilterMode.idl */,
-				1C66A8222A4F78700086DB6F /* GPUFragmentState.cpp */,
 				1C66A71D2A4F78210086DB6F /* GPUFragmentState.h */,
 				1C66A7C52A4F78580086DB6F /* GPUFragmentState.idl */,
 				1C66A6DC2A4F780D0086DB6F /* GPUFrontFace.h */,
 				1C66A6E72A4F78110086DB6F /* GPUFrontFace.idl */,
-				D32148900000000000000006 /* GPUImageCopyBuffer.cpp */,
 				1C66A7152A4F781E0086DB6F /* GPUImageCopyBuffer.h */,
 				1C66A7A12A4F784D0086DB6F /* GPUImageCopyBuffer.idl */,
-				D32148900000000000000007 /* GPUImageCopyExternalImage.cpp */,
 				1C66A6E92A4F78110086DB6F /* GPUImageCopyExternalImage.h */,
 				1C66A7272A4F78240086DB6F /* GPUImageCopyExternalImage.idl */,
-				D32148900000000000000008 /* GPUImageCopyTexture.cpp */,
 				1C66A7D62A4F785D0086DB6F /* GPUImageCopyTexture.h */,
 				1C66A6EB2A4F78120086DB6F /* GPUImageCopyTexture.idl */,
-				D32148900000000000000009 /* GPUImageCopyTextureTagged.cpp */,
 				1C66A7932A4F78490086DB6F /* GPUImageCopyTextureTagged.h */,
 				1C66A8032A4F786A0086DB6F /* GPUImageCopyTextureTagged.idl */,
-				1C66A8292A4F78700086DB6F /* GPUImageDataLayout.cpp */,
 				1C66A80F2A4F786E0086DB6F /* GPUImageDataLayout.h */,
 				1C66A7D52A4F785D0086DB6F /* GPUImageDataLayout.idl */,
 				1C66A7C22A4F78570086DB6F /* GPUIndexFormat.h */,
@@ -27111,23 +27258,18 @@
 				1C66A7E52A4F78610086DB6F /* GPUMapMode.idl */,
 				1C66A6EA2A4F78110086DB6F /* GPUMipmapFilterMode.h */,
 				1C66A7F32A4F78660086DB6F /* GPUMipmapFilterMode.idl */,
-				1C66A81C2A4F78700086DB6F /* GPUMultisampleState.cpp */,
 				1C66A77B2A4F78420086DB6F /* GPUMultisampleState.h */,
 				1C66A7CB2A4F785A0086DB6F /* GPUMultisampleState.idl */,
 				1C66A7212A4F78220086DB6F /* GPUObjectBase.idl */,
-				1C66A81D2A4F78700086DB6F /* GPUObjectDescriptorBase.cpp */,
 				1C66A74A2A4F782E0086DB6F /* GPUObjectDescriptorBase.h */,
 				1C66A79D2A4F784C0086DB6F /* GPUObjectDescriptorBase.idl */,
-				D3214890000000000000000A /* GPUOrigin2DDict.cpp */,
 				1C66A76F2A4F783E0086DB6F /* GPUOrigin2DDict.h */,
 				1C66A7A82A4F784F0086DB6F /* GPUOrigin2DDict.idl */,
-				D3214890000000000000000B /* GPUOrigin3DDict.cpp */,
 				1C66A7632A4F783A0086DB6F /* GPUOrigin3DDict.h */,
 				1C66A7CD2A4F785A0086DB6F /* GPUOrigin3DDict.idl */,
 				1C66A7ED2A4F78640086DB6F /* GPUOutOfMemoryError.h */,
 				1C66A8042A4F786B0086DB6F /* GPUOutOfMemoryError.idl */,
 				1C66A73A2A4F78290086DB6F /* GPUPipelineBase.idl */,
-				1C66A8232A4F78700086DB6F /* GPUPipelineDescriptorBase.cpp */,
 				1C66A72C2A4F78250086DB6F /* GPUPipelineDescriptorBase.h */,
 				1C66A6E22A4F780F0086DB6F /* GPUPipelineDescriptorBase.idl */,
 				1C66A7AA2A4F78500086DB6F /* GPUPipelineError.cpp */,
@@ -27140,54 +27282,57 @@
 				1C66A70F2A4F781D0086DB6F /* GPUPipelineLayout.cpp */,
 				1C66A7872A4F78450086DB6F /* GPUPipelineLayout.h */,
 				1C66A7802A4F78430086DB6F /* GPUPipelineLayout.idl */,
+				413ABA6ECAEB40C6A7A3BF8E /* GPUPipelineLayout.swift */,
 				D3214890000000000000000C /* GPUPipelineLayoutDescriptor.cpp */,
 				1C66A7852A4F78450086DB6F /* GPUPipelineLayoutDescriptor.h */,
 				1C66A7592A4F78370086DB6F /* GPUPipelineLayoutDescriptor.idl */,
+				E9AA52E520924B36BA1C5411 /* GPUPipelineStates.swift */,
 				1C66A7FC2A4F78680086DB6F /* GPUPowerPreference.h */,
 				1C66A7C92A4F78590086DB6F /* GPUPowerPreference.idl */,
 				1C66A7832A4F78440086DB6F /* GPUPredefinedColorSpace.h */,
 				1C66A7E92A4F78630086DB6F /* GPUPredefinedColorSpace.idl */,
 				1C66A7192A4F781F0086DB6F /* GPUPresentationContext.cpp */,
 				1C66A6F12A4F78140086DB6F /* GPUPresentationContext.h */,
+				29688D21D5A74CA2A5B06564 /* GPUPresentationContext.swift */,
 				1C66A7752A4F78400086DB6F /* GPUPresentationContextDescriptor.h */,
-				1C66A81E2A4F78700086DB6F /* GPUPrimitiveState.cpp */,
 				1C66A7BC2A4F78550086DB6F /* GPUPrimitiveState.h */,
 				1C66A78F2A4F78480086DB6F /* GPUPrimitiveState.idl */,
 				1C66A7AB2A4F78500086DB6F /* GPUPrimitiveTopology.h */,
 				1C66A6ED2A4F78120086DB6F /* GPUPrimitiveTopology.idl */,
 				1C66A7B72A4F78540086DB6F /* GPUProgrammablePassEncoder.idl */,
-				1C66A8242A4F78700086DB6F /* GPUProgrammableStage.cpp */,
 				1C66A76D2A4F783D0086DB6F /* GPUProgrammableStage.h */,
 				1C66A8092A4F786C0086DB6F /* GPUProgrammableStage.idl */,
 				1C66A7A62A4F784F0086DB6F /* GPUQuerySet.cpp */,
 				1C66A6FD2A4F78170086DB6F /* GPUQuerySet.h */,
 				1C66A7462A4F782D0086DB6F /* GPUQuerySet.idl */,
-				1C66A82A2A4F78700086DB6F /* GPUQuerySetDescriptor.cpp */,
+				EAC19A1589904357BF9970B1 /* GPUQuerySet.swift */,
 				1C66A7382A4F78290086DB6F /* GPUQuerySetDescriptor.h */,
 				1C66A8102A4F786E0086DB6F /* GPUQuerySetDescriptor.idl */,
 				1C66A71E2A4F78210086DB6F /* GPUQueryType.h */,
 				1C66A7032A4F78190086DB6F /* GPUQueryType.idl */,
+				C4F916E1C63142CA9F255948 /* GPUQueue+ExternalImage.swift */,
+				E6130BB49029417B999EDDC1 /* GPUQueue+PixelKernels.swift */,
 				1C66A6EC2A4F78120086DB6F /* GPUQueue.cpp */,
 				1C66A7E32A4F78610086DB6F /* GPUQueue.h */,
 				1C66A7342A4F78270086DB6F /* GPUQueue.idl */,
+				20923A851BC4468A94260491 /* GPUQueue.swift */,
 				0D2F291B2BC84EA100872B23 /* GPUQueueDescriptor.h */,
 				0D2F291C2BC84EA100872B23 /* GPUQueueDescriptor.idl */,
 				1C66A6FE2A4F78170086DB6F /* GPURenderBundle.cpp */,
 				1C66A7682A4F783C0086DB6F /* GPURenderBundle.h */,
 				1C66A8002A4F78690086DB6F /* GPURenderBundle.idl */,
+				119DCA3392B44F2E80620A85 /* GPURenderBundle.swift */,
 				1C66A7422A4F782C0086DB6F /* GPURenderBundleDescriptor.h */,
 				1C66A77E2A4F78430086DB6F /* GPURenderBundleDescriptor.idl */,
 				1C66A7AE2A4F78510086DB6F /* GPURenderBundleEncoder.cpp */,
 				1C66A7202A4F78220086DB6F /* GPURenderBundleEncoder.h */,
 				1C66A7132A4F781E0086DB6F /* GPURenderBundleEncoder.idl */,
-				1C66A8322A4F78700086DB6F /* GPURenderBundleEncoderDescriptor.cpp */,
+				BA465E94CAD94DDE935A4274 /* GPURenderBundleEncoder.swift */,
 				1C66A8132A4F786F0086DB6F /* GPURenderBundleEncoderDescriptor.h */,
 				1C66A7052A4F781A0086DB6F /* GPURenderBundleEncoderDescriptor.idl */,
 				1C66A6E02A4F780E0086DB6F /* GPURenderEncoderBase.idl */,
-				D3214890000000000000000D /* GPURenderPassColorAttachment.cpp */,
 				1C66A6EF2A4F78130086DB6F /* GPURenderPassColorAttachment.h */,
 				1C66A7EC2A4F78630086DB6F /* GPURenderPassColorAttachment.idl */,
-				D3214890000000000000000E /* GPURenderPassDepthStencilAttachment.cpp */,
 				1C66A7952A4F784A0086DB6F /* GPURenderPassDepthStencilAttachment.h */,
 				1C66A73E2A4F782A0086DB6F /* GPURenderPassDepthStencilAttachment.idl */,
 				D3214890000000000000000F /* GPURenderPassDescriptor.cpp */,
@@ -27196,16 +27341,14 @@
 				1C66A7A92A4F78500086DB6F /* GPURenderPassEncoder.cpp */,
 				1C66A7BB2A4F78550086DB6F /* GPURenderPassEncoder.h */,
 				1C66A7042A4F78190086DB6F /* GPURenderPassEncoder.idl */,
-				1C66A8332A4F78700086DB6F /* GPURenderPassLayout.cpp */,
+				851EE230C0504346A4425605 /* GPURenderPassEncoder.swift */,
 				1C66A6DE2A4F780E0086DB6F /* GPURenderPassLayout.h */,
 				1C66A80C2A4F786D0086DB6F /* GPURenderPassLayout.idl */,
-				D32148900000000000000010 /* GPURenderPassTimestampWrites.cpp */,
 				1C66A7DE2A4F785F0086DB6F /* GPURenderPassTimestampWrites.h */,
 				1C66A74F2A4F78340086DB6F /* GPURenderPassTimestampWrites.idl */,
 				1C66A7BE2A4F78560086DB6F /* GPURenderPipeline.cpp */,
 				1C66A7602A4F78390086DB6F /* GPURenderPipeline.h */,
 				1C66A6F52A4F78150086DB6F /* GPURenderPipeline.idl */,
-				1C66A8252A4F78700086DB6F /* GPURenderPipelineDescriptor.cpp */,
 				1C66A79A2A4F784B0086DB6F /* GPURenderPipelineDescriptor.h */,
 				1C66A73B2A4F782A0086DB6F /* GPURenderPipelineDescriptor.idl */,
 				1C66A7062A4F781A0086DB6F /* GPURequestAdapterOptions.h */,
@@ -27213,18 +27356,16 @@
 				1C66A7B92A4F78540086DB6F /* GPUSampler.cpp */,
 				1C66A8142A4F786F0086DB6F /* GPUSampler.h */,
 				1C66A71F2A4F78210086DB6F /* GPUSampler.idl */,
-				1C66A8342A4F78700086DB6F /* GPUSamplerBindingLayout.cpp */,
+				5AEFEC97889E40D287CFEA59 /* GPUSampler.swift */,
 				1C66A7692A4F783C0086DB6F /* GPUSamplerBindingLayout.h */,
 				1C66A7612A4F78390086DB6F /* GPUSamplerBindingLayout.idl */,
 				1C66A7522A4F78340086DB6F /* GPUSamplerBindingType.h */,
 				1C66A7D22A4F785C0086DB6F /* GPUSamplerBindingType.idl */,
-				1C66A82B2A4F78700086DB6F /* GPUSamplerDescriptor.cpp */,
 				1C66A7282A4F78240086DB6F /* GPUSamplerDescriptor.h */,
 				1C66A7162A4F781F0086DB6F /* GPUSamplerDescriptor.idl */,
 				1C66A7222A4F78220086DB6F /* GPUShaderModule.cpp */,
 				1C66A7782A4F78410086DB6F /* GPUShaderModule.h */,
 				1C66A7D72A4F785D0086DB6F /* GPUShaderModule.idl */,
-				D32148900000000000000011 /* GPUShaderModuleCompilationHint.cpp */,
 				1C66A7662A4F783B0086DB6F /* GPUShaderModuleCompilationHint.h */,
 				1C66A8082A4F786C0086DB6F /* GPUShaderModuleCompilationHint.idl */,
 				D32148900000000000000012 /* GPUShaderModuleDescriptor.cpp */,
@@ -27232,14 +27373,12 @@
 				1C66A7F52A4F78660086DB6F /* GPUShaderModuleDescriptor.idl */,
 				1C66A7762A4F78400086DB6F /* GPUShaderStage.h */,
 				1C66A7642A4F783A0086DB6F /* GPUShaderStage.idl */,
-				1C66A81F2A4F78700086DB6F /* GPUStencilFaceState.cpp */,
 				1C66A7102A4F781D0086DB6F /* GPUStencilFaceState.h */,
 				1C66A72E2A4F78260086DB6F /* GPUStencilFaceState.idl */,
 				1C66A7B62A4F78530086DB6F /* GPUStencilOperation.h */,
 				1C66A7F02A4F78650086DB6F /* GPUStencilOperation.idl */,
 				1C66A7EE2A4F78640086DB6F /* GPUStorageTextureAccess.h */,
 				1C66A7BF2A4F78560086DB6F /* GPUStorageTextureAccess.idl */,
-				1C66A8352A4F78700086DB6F /* GPUStorageTextureBindingLayout.cpp */,
 				1C66A74C2A4F78330086DB6F /* GPUStorageTextureBindingLayout.h */,
 				1C66A7372A4F78280086DB6F /* GPUStorageTextureBindingLayout.idl */,
 				1C66A8012A4F786A0086DB6F /* GPUStoreOp.h */,
@@ -27247,24 +27386,24 @@
 				1C66A7392A4F78290086DB6F /* GPUSupportedFeatures.cpp */,
 				1C66A7722A4F783F0086DB6F /* GPUSupportedFeatures.h */,
 				1C66A78A2A4F78460086DB6F /* GPUSupportedFeatures.idl */,
-				1C66A7562A4F78360086DB6F /* GPUSupportedLimits.cpp */,
 				1C66A80A2A4F786C0086DB6F /* GPUSupportedLimits.h */,
 				1C66A7C02A4F78560086DB6F /* GPUSupportedLimits.idl */,
+				1F89A9FE56EA48908766406A /* GPUSupportedLimits.swift */,
 				1C66A7812A4F78430086DB6F /* GPUTexture.cpp */,
 				1C66A7702A4F783E0086DB6F /* GPUTexture.h */,
 				1C66A7712A4F783F0086DB6F /* GPUTexture.idl */,
+				883517A9746149A091107408 /* GPUTexture.swift */,
 				1C66A7092A4F781B0086DB6F /* GPUTextureAspect.h */,
 				1C66A78B2A4F78470086DB6F /* GPUTextureAspect.idl */,
-				1C66A8362A4F78700086DB6F /* GPUTextureBindingLayout.cpp */,
 				1C66A6F22A4F78140086DB6F /* GPUTextureBindingLayout.h */,
 				1C66A8122A4F786F0086DB6F /* GPUTextureBindingLayout.idl */,
-				1C66A82C2A4F78700086DB6F /* GPUTextureDescriptor.cpp */,
 				1C66A8062A4F786B0086DB6F /* GPUTextureDescriptor.h */,
 				1C66A6E62A4F78100086DB6F /* GPUTextureDescriptor.idl */,
 				1C66A7C12A4F78570086DB6F /* GPUTextureDimension.h */,
 				1C66A73F2A4F782B0086DB6F /* GPUTextureDimension.idl */,
 				1C66A7C42A4F78580086DB6F /* GPUTextureFormat.h */,
 				1C66A7312A4F78270086DB6F /* GPUTextureFormat.idl */,
+				370C48756B964C078CEC1E20 /* GPUTextureFormat.swift */,
 				1C66A7362A4F78280086DB6F /* GPUTextureSampleType.h */,
 				1C66A78C2A4F78470086DB6F /* GPUTextureSampleType.idl */,
 				1C66A6FB2A4F78170086DB6F /* GPUTextureUsage.h */,
@@ -27272,7 +27411,7 @@
 				1C66A7C62A4F78580086DB6F /* GPUTextureView.cpp */,
 				1C66A7F42A4F78660086DB6F /* GPUTextureView.h */,
 				1C66A7532A4F78350086DB6F /* GPUTextureView.idl */,
-				1C66A82D2A4F78700086DB6F /* GPUTextureViewDescriptor.cpp */,
+				1593B7F93C92495B9CAA9198 /* GPUTextureView.swift */,
 				1C66A7F82A4F78670086DB6F /* GPUTextureViewDescriptor.h */,
 				1C66A7A52A4F784E0086DB6F /* GPUTextureViewDescriptor.idl */,
 				1C66A7472A4F782D0086DB6F /* GPUTextureViewDimension.h */,
@@ -27280,20 +27419,19 @@
 				1C66A7082A4F781A0086DB6F /* GPUUncapturedErrorEvent.cpp */,
 				1C66A72A2A4F78240086DB6F /* GPUUncapturedErrorEvent.h */,
 				1C66A7C72A4F78580086DB6F /* GPUUncapturedErrorEvent.idl */,
+				50C0002B675C42C89E7CCCBA /* GPUUncapturedErrorEvent.swift */,
 				1C66A7732A4F783F0086DB6F /* GPUUncapturedErrorEventInit.h */,
 				1C66A75E2A4F78380086DB6F /* GPUUncapturedErrorEventInit.idl */,
 				1C66A79B2A4F784B0086DB6F /* GPUValidationError.cpp */,
 				1C66A7482A4F782D0086DB6F /* GPUValidationError.h */,
 				1C66A7CA2A4F78590086DB6F /* GPUValidationError.idl */,
-				1C66A8202A4F78700086DB6F /* GPUVertexAttribute.cpp */,
 				1C66A7452A4F782C0086DB6F /* GPUVertexAttribute.h */,
 				1C66A7502A4F78340086DB6F /* GPUVertexAttribute.idl */,
-				1C66A8212A4F78700086DB6F /* GPUVertexBufferLayout.cpp */,
 				1C66A74B2A4F782E0086DB6F /* GPUVertexBufferLayout.h */,
 				1C66A7D32A4F785C0086DB6F /* GPUVertexBufferLayout.idl */,
 				1C66A7F72A4F78670086DB6F /* GPUVertexFormat.h */,
 				1C66A6FA2A4F78160086DB6F /* GPUVertexFormat.idl */,
-				1C66A8262A4F78700086DB6F /* GPUVertexState.cpp */,
+				BD3747B89ABA4AEF83D404EF /* GPUVertexFormat.swift */,
 				1C66A7B02A4F78520086DB6F /* GPUVertexState.h */,
 				1C66A7172A4F781F0086DB6F /* GPUVertexState.idl */,
 				1C66A7EF2A4F78640086DB6F /* GPUVertexStepMode.h */,
@@ -47478,10 +47616,142 @@
 				C5D4AA7A116BAFB60069CA93 /* GlyphMetricsMap.h in Headers */,
 				0873B86B136064EA00A522C2 /* GlyphPage.h in Headers */,
 				0DACE1F42E7C99E400CDA0DC /* GPU.h in Headers */,
+				07AB85798AFF4FC8AC2FA7C6 /* GPUAdapter.h in Headers */,
+				6F07AC2707EA434488003B6A /* GPUAdapterInfo.h in Headers */,
+				C5DF836B846D4DC188F7BE38 /* GPUAddressMode.h in Headers */,
+				174CEC17BED84DCDA7EB92F9 /* GPUAutoLayoutMode.h in Headers */,
 				311518FC1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h in Headers */,
+				934E4BBC2117481592AFCEFE /* GPUBindGroup.h in Headers */,
+				9CA43F12ACBD4A7D98E3505B /* GPUBindGroupEntry.h in Headers */,
+				F330E0A76E634632AD2FC6BE /* GPUBindGroupLayout.h in Headers */,
+				CA51EF2E34C94384967958A3 /* GPUBindGroupLayoutDescriptor.h in Headers */,
+				2ACB866A39BA417CBF185875 /* GPUBindGroupLayoutEntry.h in Headers */,
+				9E0C15CFB04048CEBBD5C508 /* GPUBlendComponent.h in Headers */,
+				66E62B7312D24180AE26FDED /* GPUBlendFactor.h in Headers */,
+				287A782EE2684B3EA7C496C7 /* GPUBlendOperation.h in Headers */,
+				2B9B2522460E4D56B64C30B0 /* GPUBlendState.h in Headers */,
+				466CC7A71DB0466180C48A59 /* GPUBuffer.h in Headers */,
+				47C6F196666B489B981D7718 /* GPUBufferBinding.h in Headers */,
+				BED13134D68C4E8593B4922E /* GPUBufferBindingLayout.h in Headers */,
+				261F5C4E78764A8A9B59128F /* GPUBufferBindingType.h in Headers */,
+				D6DD51C5415D4145B195503D /* GPUBufferDescriptor.h in Headers */,
+				D0E6F170F69E4E318D36F1B7 /* GPUBufferMapState.h in Headers */,
+				196FD706E47C497983EF9FAB /* GPUBufferUsage.h in Headers */,
+				DFD2848D62C1449A87C6B8CB /* GPUCanvasAlphaMode.h in Headers */,
+				0EFF9D1602E043E3BBC8FBEC /* GPUCanvasToneMappingMode.h in Headers */,
+				D4A7565814554942A3112E09 /* GPUColorDict.h in Headers */,
+				DCE313FB77194B6C81EF31E1 /* GPUColorTargetState.h in Headers */,
+				04CDA800D10C43FBB6D20358 /* GPUColorWrite.h in Headers */,
+				650F0A0CFD3E43C88D4493E3 /* GPUCommandBuffer.h in Headers */,
+				7E9923DC80E44FACA838A394 /* GPUCommandBufferDescriptor.h in Headers */,
+				62EAFBF521B64E2396BE1512 /* GPUCommandEncoder.h in Headers */,
+				7F2368D519E0410D925B6992 /* GPUCommandEncoderDescriptor.h in Headers */,
+				3D535EF4325D4396BE66196E /* GPUCompareFunction.h in Headers */,
+				E7F752A0BA224FCAB234C03D /* GPUCompilationInfo.h in Headers */,
+				7B573FF43ED24271B462AE29 /* GPUCompilationMessage.h in Headers */,
+				710E98D878BA4CAB8FB6EC7B /* GPUCompilationMessageType.h in Headers */,
+				DEC7D104EE6A45AEB3C672CD /* GPUCompositorIntegration.h in Headers */,
+				78BBA60E90184BEEB5E05435 /* GPUComputePassDescriptor.h in Headers */,
+				0F190725C9704DD09B9B80E2 /* GPUComputePassEncoder.h in Headers */,
+				1662C7BF420145EDB7DAA65F /* GPUComputePassTimestampWrites.h in Headers */,
+				F17D74B2DED544BD868DFF08 /* GPUComputePipeline.h in Headers */,
+				5F198C6303FA4EAA88BC658D /* GPUCullMode.h in Headers */,
+				D3A5FAF4DD5A4038A4A91903 /* GPUDepthStencilState.h in Headers */,
+				02B032BAF96644DCABE1AC29 /* GPUDescriptorJSON.h in Headers */,
+				0D43DD9784544F0C8EAEC061 /* GPUDevice.h in Headers */,
+				E83C14C8832F4944A3CE9C03 /* GPUDeviceDescriptor.h in Headers */,
+				42C9AC1CD1D54A0AB56D67F3 /* GPUDeviceLostInfo.h in Headers */,
+				CED5EA0E2D40449095DDF493 /* GPUDeviceLostReason.h in Headers */,
+				80DDDC808FB94E948DE0AD47 /* GPUDrawElementImageDestination.h in Headers */,
+				956C0E6E997B4A9E81E74B6F /* GPUDrawElementImageSource.h in Headers */,
+				1FC2F37143CA430FA2AD6A41 /* GPUError.h in Headers */,
+				CEE06885131545EE896C3578 /* GPUErrorFilter.h in Headers */,
+				A87767F34BE14CC899EBF56F /* GPUExtent3DDict.h in Headers */,
+				CECF6959DAFE493387F5B888 /* GPUExternalTexture.h in Headers */,
+				0208215CA4384706A3A2F2D0 /* GPUExternalTextureBindingLayout.h in Headers */,
+				E413779CFE3945D8989FFE48 /* GPUExternalTextureDescriptor.h in Headers */,
+				16B7872344224D9FADCBBCEF /* GPUFeatureName.h in Headers */,
+				2BB4941B1F234AFB8897AD57 /* GPUFilterMode.h in Headers */,
+				1FFD136718846EEE7D20D7EE /* GPUFragmentState.h in Headers */,
+				4A7633C83FEC4483A7F4A0E1 /* GPUFrontFace.h in Headers */,
+				15C0806921AD46E3BC84E9C3 /* GPUImageCopyBuffer.h in Headers */,
+				999E1ADD2DC640F2AF6222EA /* GPUImageCopyExternalImage.h in Headers */,
+				57E913A7E54744F497EC958A /* GPUImageCopyTexture.h in Headers */,
+				A653F02629A5477194C3127A /* GPUImageCopyTextureTagged.h in Headers */,
+				AF22239179DA413DA8541FD0 /* GPUImageDataLayout.h in Headers */,
+				3B7F736297F44B2EA5A4435E /* GPUIndexFormat.h in Headers */,
 				0DA042522E417B4800683D92 /* GPUIntegralTypes.h in Headers */,
+				C78B76976CBD446B8CC44F1F /* GPULoadOp.h in Headers */,
+				E3F942F80E7F4225B75A4974 /* GPUMapMode.h in Headers */,
+				DBE3C1608C0449D59381A1EA /* GPUMipmapFilterMode.h in Headers */,
+				52B3643299924A5BA9F9FA6B /* GPUMultisampleState.h in Headers */,
+				0ABC1959AD5B4A49AC32A264 /* GPUObjectDescriptorBase.h in Headers */,
+				FE58114C7FAA4B03AC2204BA /* GPUOrigin2DDict.h in Headers */,
+				8242A6582DD34F2CB2E0286D /* GPUOrigin3DDict.h in Headers */,
+				9F6CA844001941E18763A258 /* GPUOutOfMemoryError.h in Headers */,
+				E50A01BE3A76E01F2D078229 /* GPUPipelineDescriptorBase.h in Headers */,
+				36240E91C62140A88D5715CF /* GPUPipelineError.h in Headers */,
+				E10E37497A904175BE1F9F8D /* GPUPipelineErrorInit.h in Headers */,
+				28B7CC1BE7764E0E85AFC6F3 /* GPUPipelineErrorReason.h in Headers */,
+				DCA4859520A74977959E917A /* GPUPipelineLayout.h in Headers */,
+				DF3F1ACB60234A3B83B0270F /* GPUPipelineLayoutDescriptor.h in Headers */,
+				A18170EC84974833BBB79A85 /* GPUPowerPreference.h in Headers */,
+				BEC3DD698A924BA0BD687020 /* GPUPresentationContext.h in Headers */,
+				B67B251EBF6643A398564086 /* GPUPresentationContextDescriptor.h in Headers */,
+				EF04D7D990704D0FBA9DAC2D /* GPUPrimitiveState.h in Headers */,
+				8052CE08CDD54EA2A497656B /* GPUPrimitiveTopology.h in Headers */,
+				C0A3EF22A18E807770964996 /* GPUProgrammableStage.h in Headers */,
+				6798DA0192304F8D8D7B22A6 /* GPUQuerySet.h in Headers */,
+				347D7E394AC4472A9312EF92 /* GPUQuerySetDescriptor.h in Headers */,
+				71F4992894C946559D4C96D7 /* GPUQueryType.h in Headers */,
+				2947613D6B8A400499B55390 /* GPUQueue.h in Headers */,
+				994C550D352B4D408BC1A5E1 /* GPUQueueDescriptor.h in Headers */,
+				908FCC9BE6DA43EE9130B1E5 /* GPURenderBundle.h in Headers */,
+				F464A8AA204A4B9F99B0C208 /* GPURenderBundleDescriptor.h in Headers */,
+				CF6A2ADF967044C89FC1D3D6 /* GPURenderBundleEncoder.h in Headers */,
+				1959087A0E600441BEC22E45 /* GPURenderBundleEncoderDescriptor.h in Headers */,
+				982A2E41599942F0B40BE46E /* GPURenderPassColorAttachment.h in Headers */,
+				845F8AB521B64E64860CC30E /* GPURenderPassDepthStencilAttachment.h in Headers */,
+				D7CFC32E26A94659B86DD91F /* GPURenderPassDescriptor.h in Headers */,
+				DEDD9D5FBED141CE9CD9458B /* GPURenderPassEncoder.h in Headers */,
+				9E01D709264EE2BD2B79D395 /* GPURenderPassLayout.h in Headers */,
+				4EBB01CADE5B4BADB6449531 /* GPURenderPassTimestampWrites.h in Headers */,
+				A4B7931EB7FB416A89628D21 /* GPURenderPipeline.h in Headers */,
+				1C6810C84EDA3136C9D699E0 /* GPURenderPipelineDescriptor.h in Headers */,
+				A0DE4150AC104A9F88A14531 /* GPURequestAdapterOptions.h in Headers */,
+				165D27516DE14D93A0F9514E /* GPUSampler.h in Headers */,
+				F3F473C7DDDE45338E1AB99E /* GPUSamplerBindingLayout.h in Headers */,
+				2EE30E5E454F45BB829BE2F5 /* GPUSamplerBindingType.h in Headers */,
+				AACC37B76A5D42BF88ABBB20 /* GPUSamplerDescriptor.h in Headers */,
+				1942891414364921A2775C72 /* GPUShaderModule.h in Headers */,
+				9A5051D6A472007A7A6D0CE4 /* GPUShaderModuleCompilationHint.h in Headers */,
+				2655E457C3FAF970715ADBBF /* GPUShaderModuleDescriptor.h in Headers */,
+				5A211B7CED394DEAA344E543 /* GPUShaderStage.h in Headers */,
+				1D1D70C101CF4EB39CBC19CB /* GPUStencilFaceState.h in Headers */,
+				6298A5E7D9714B8A9DDE4F23 /* GPUStencilOperation.h in Headers */,
+				04CC68252F1C4973A29659F4 /* GPUStorageTextureAccess.h in Headers */,
+				C94E16E11F81401E84E0C75D /* GPUStorageTextureBindingLayout.h in Headers */,
+				51F39E455B6A4219B913BFB5 /* GPUStoreOp.h in Headers */,
+				C947147E27E14C7398318A17 /* GPUSupportedFeatures.h in Headers */,
+				25CE018F65564E569F291B66 /* GPUSupportedLimits.h in Headers */,
+				5D4453C2075B4412AE315C4A /* GPUTexture.h in Headers */,
+				301405A4D3EB445AB8B434AE /* GPUTextureAspect.h in Headers */,
+				BD649F4F5968409A991B525A /* GPUTextureBindingLayout.h in Headers */,
+				4B9F31288B8548AC911075DF /* GPUTextureDescriptor.h in Headers */,
+				2E710C6174AF4D2FA5FE0829 /* GPUTextureDimension.h in Headers */,
 				0DA042502E417B1500683D92 /* GPUTextureFormat.h in Headers */,
+				4EF48A2B902E45EEB749C14D /* GPUTextureSampleType.h in Headers */,
 				0DA042512E417B3500683D92 /* GPUTextureUsage.h in Headers */,
+				8B8037C8C1D0495BB6219978 /* GPUTextureView.h in Headers */,
+				0CA9382C731D423CA1A72265 /* GPUTextureViewDescriptor.h in Headers */,
+				6FE2649B739C451AB83497C4 /* GPUTextureViewDimension.h in Headers */,
+				8858712AF01D4F75A2691EFD /* GPUUncapturedErrorEvent.h in Headers */,
+				2982B9EC6F5A497C949D1300 /* GPUUncapturedErrorEventInit.h in Headers */,
+				282DDF6CDECC4CB694678BF7 /* GPUVertexAttribute.h in Headers */,
+				CA76AA51092463F63152560B /* GPUVertexBufferLayout.h in Headers */,
+				52E2441A673A46AC98170B00 /* GPUVertexFormat.h in Headers */,
+				725895A7ADC4B7F77E15B835 /* GPUVertexState.h in Headers */,
+				664A2BF76992489E8A42F900 /* GPUVertexStepMode.h in Headers */,
 				4119C191305A8F3500C31DB7 /* GPUVideoEncoder.h in Headers */,
 				BC53C5F50DA56B920021EB5D /* Gradient.h in Headers */,
 				B22279640D00BF220071B782 /* GradientAttributes.h in Headers */,
@@ -52943,6 +53213,40 @@
 				51A9D9E9195B931F001B2B5C /* GamepadManager.cpp in Sources */,
 				837964CF1F8DB69D00218EA0 /* GeolocationPositionDataCocoa.mm in Sources */,
 				EAC64F3E977A4190822BF2F0 /* GLLentMemory.cpp in Sources */,
+				56870B0DC862463EA2D7B0A0 /* GPU.swift in Sources */,
+				C83631CA5C994E81B933E9D6 /* GPUAdapter.swift in Sources */,
+				ED37846927194EB58FE17F62 /* GPUBindGroup.swift in Sources */,
+				08C8C3BE9A364C7F8E2605E6 /* GPUBindGroupLayout.swift in Sources */,
+				2110051F9F8E4F65966FD256 /* GPUBuffer.swift in Sources */,
+				1608D75F483348328BC0282B /* GPUCommandEncoder.swift in Sources */,
+				13BE63C87F314A62B3D51922 /* GPUCompilationInfo.swift in Sources */,
+				4C2D87A979A24E2191671D19 /* GPUCompilationMessage.swift in Sources */,
+				8C35008B448B46C2AED28BAB /* GPUCompositorIntegration.swift in Sources */,
+				0D2B199DC73F41BCAD47263D /* GPUComputePassEncoder.swift in Sources */,
+				4EAAE8DDFEEB416DB4DB00C8 /* GPUDescriptorConversions.swift in Sources */,
+				4299105491504B77B6FFCEFF /* GPUDescriptorJSON.swift in Sources */,
+				77863F2E163644D5BD513400 /* GPUDevice.swift in Sources */,
+				E162B3D93B09488CAAFF65A6 /* GPUDeviceLostInfo.swift in Sources */,
+				119E99DC4DDC4D9089EEF464 /* GPUEnumConverters.swift in Sources */,
+				58129B7438E14C3182DAA079 /* GPUExternalTexture.swift in Sources */,
+				061348DE4B4B4D20B5F4D811 /* GPUFeatureName.swift in Sources */,
+				B09DE0AD96C949D48F8F6589 /* GPUPipelineLayout.swift in Sources */,
+				E74861D4EBED43D5A44E854A /* GPUPipelineStates.swift in Sources */,
+				4675619BA440489B978CD8F3 /* GPUPresentationContext.swift in Sources */,
+				96386A00607548659758415B /* GPUQuerySet.swift in Sources */,
+				8F2DE28338CF4A7D8C519431 /* GPUQueue+ExternalImage.swift in Sources */,
+				813672CAB3D14D28B7941AD6 /* GPUQueue+PixelKernels.swift in Sources */,
+				F8E70780F91B4D9C81BFF28B /* GPUQueue.swift in Sources */,
+				B32BF177CEC444DEB0FD01D6 /* GPURenderBundle.swift in Sources */,
+				72F5B9273B7B4137A58174D0 /* GPURenderBundleEncoder.swift in Sources */,
+				4EE78A39520942828A24B775 /* GPURenderPassEncoder.swift in Sources */,
+				87651D7334DB44A5BF46B69E /* GPUSampler.swift in Sources */,
+				3EEAE67F4386499D9CE59592 /* GPUSupportedLimits.swift in Sources */,
+				8156AD28DBB64156BED4A904 /* GPUTexture.swift in Sources */,
+				34CEDAAFAB2E4BDB9CD8A037 /* GPUTextureFormat.swift in Sources */,
+				9AC999EB611744808FC6139A /* GPUTextureView.swift in Sources */,
+				B725ED1076854224BC7ACD79 /* GPUUncapturedErrorEvent.swift in Sources */,
+				1DAA8D4EDD3E4186AECD94A8 /* GPUVertexFormat.swift in Sources */,
 				6E72F54E229DCD1000B3E151 /* GraphicsContextGLANGLE.cpp in Sources */,
 				4C42D65D82E11655A2D53802 /* GraphicsContextGLANGLE.swift in Sources */,
 				CC3DD34388D2523C90ACCA50 /* GraphicsContextGLANGLEWebGPU.cpp in Sources */,

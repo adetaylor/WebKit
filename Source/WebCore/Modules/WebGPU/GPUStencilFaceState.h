@@ -33,18 +33,6 @@
 namespace WebCore {
 
 struct GPUStencilFaceState {
-    ::WebGPU::StencilFaceState convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(compare),
-            WebCore::convertToBacking(failOp),
-            WebCore::convertToBacking(depthFailOp),
-            WebCore::convertToBacking(passOp),
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUCompareFunction compare { GPUCompareFunction::Always };
     GPUStencilOperation failOp { GPUStencilOperation::Keep };
     GPUStencilOperation depthFailOp { GPUStencilOperation::Keep };

@@ -33,17 +33,6 @@
 namespace WebCore {
 
 struct GPUBlendComponent {
-    ::WebGPU::BlendComponent convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(operation),
-            WebCore::convertToBacking(srcFactor),
-            WebCore::convertToBacking(dstFactor),
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUBlendOperation operation { GPUBlendOperation::Add };
     GPUBlendFactor srcFactor { GPUBlendFactor::One };
     GPUBlendFactor dstFactor { GPUBlendFactor::Zero };

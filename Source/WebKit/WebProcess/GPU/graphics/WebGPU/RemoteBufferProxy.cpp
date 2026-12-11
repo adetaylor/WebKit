@@ -166,33 +166,6 @@ void RemoteBufferProxy::unmap()
     m_mappedSize = std::nullopt;
 }
 
-void RemoteBufferProxy::destroy()
-{
-    auto sendResult = send(Messages::RemoteBuffer::Destroy());
-    UNUSED_VARIABLE(sendResult);
-
-    // https://gpuweb.github.io/gpuweb/#dom-gpubuffer-destroy unmaps the buffer, without writing
-    // back its contents. The JavaScript API unmaps it before.
-    m_persistentMappedRange = std::nullopt;
-    m_mapModeFlags = { };
-    m_isMapPending = false;
-    ++m_mapGeneration;
-    m_mappedOffset = 0;
-    m_mappedSize = std::nullopt;
-}
-
-void RemoteBufferProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteBuffer::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteBufferProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemotePipelineLayoutProxy final : public ::WebGPU::PipelineLayout {
+class WK_GPU_PROXY_FILEID("RemotePipelineLayoutProxy.swift") RemotePipelineLayoutProxy final : public ::WebGPU::PipelineLayout {
     WTF_MAKE_TZONE_ALLOCATED(RemotePipelineLayoutProxy);
 public:
     static Ref<RemotePipelineLayoutProxy> create(RemoteDeviceProxy& parent, WebGPUPipelineLayoutIdentifier identifier)
@@ -47,8 +47,9 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUPipelineLayoutIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

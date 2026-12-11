@@ -32,20 +32,16 @@
 
 namespace WebCore {
 
-struct GPURequestAdapterOptions {
-    ::WebGPU::RequestAdapterOptions convertToBacking() const
-    {
-        return {
-            .powerPreference = powerPreference ? std::optional { WebCore::convertToBacking(*powerPreference) } : std::nullopt,
-            .forceFallbackAdapter = forceFallbackAdapter,
-            .xrCompatible = xrCompatible
-        };
-    }
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalWebGPUPowerPreference = std::optional<::WebGPU::PowerPreference>;
 
+struct GPURequestAdapterOptions {
     String featureLevel;
     std::optional<GPUPowerPreference> powerPreference;
     bool forceFallbackAdapter { false };
     bool xrCompatible { false };
 };
+
+::WebGPU::RequestAdapterOptions convertToBacking(GPURequestAdapterOptions);
 
 }

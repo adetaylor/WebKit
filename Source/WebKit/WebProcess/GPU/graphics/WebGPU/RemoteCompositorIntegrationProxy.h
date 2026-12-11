@@ -40,7 +40,7 @@ class NativeImage;
 
 namespace WebKit::WebGPU {
 
-class RemoteCompositorIntegrationProxy final : public WebCore::WebGPUCompositorIntegration {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteCompositorIntegrationProxy.swift") RemoteCompositorIntegrationProxy final : public WebCore::WebGPUCompositorIntegration {
     WTF_MAKE_TZONE_ALLOCATED(RemoteCompositorIntegrationProxy);
 public:
     static Ref<RemoteCompositorIntegrationProxy> create(RemoteGPUProxy& parent, WebGPUCompositorIntegrationIdentifier identifier)
@@ -53,6 +53,7 @@ public:
     RemoteGPUProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_parent; }
     WebGPUCompositorIntegrationIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
 
     void paintCompositedResultsToCanvas(WebCore::ImageBuffer&, uint32_t) final;
     void withDisplayBufferAsNativeImage(uint32_t, Function<void(WebCore::NativeImage*)>) final;
@@ -79,7 +80,7 @@ private:
     }
 
 #if PLATFORM(COCOA)
-    uint32_t recreateRenderBuffers(int width, int height, WebCore::ColorSpace&&, WebCore::AlphaPremultiplication, ::WebGPU::TextureFormat, ::WebGPU::Device&) override;
+    uint32_t recreateRenderBuffers(int width, int height, WebCore::ColorSpace, WebCore::AlphaPremultiplication, ::WebGPU::TextureFormat, ::WebGPU::Device&) override;
     void prepareForDisplay(uint32_t frameIndex, CompletionHandler<void(MachSendRight&&, std::optional<uint32_t>)>&&) override;
 #endif
 

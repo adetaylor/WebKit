@@ -181,7 +181,7 @@ void GPURenderPassEncoder::drawIndexedIndirect(GPUBuffer& indirectBuffer, GPUSiz
 void GPURenderPassEncoder::setBindGroup(GPUIndex32 index, const GPUBindGroup* bindGroup,
     std::optional<Vector<GPUBufferDynamicOffset>>&& dynamicOffsets)
 {
-    protect(backing())->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, dynamicOffsets ? std::optional { dynamicOffsets->span() } : std::nullopt);
+    protect(backing())->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, WTF::move(dynamicOffsets));
 }
 
 ExceptionOr<void> GPURenderPassEncoder::setBindGroup(GPUIndex32 index, const GPUBindGroup* bindGroup,
@@ -193,7 +193,7 @@ ExceptionOr<void> GPURenderPassEncoder::setBindGroup(GPUIndex32 index, const GPU
     if (offset.hasOverflowed() || offset > dynamicOffsetsData.length())
         return Exception { ExceptionCode::RangeError, "dynamic offsets overflowed"_s };
 
-    protect(backing())->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, std::optional { dynamicOffsetsData.typedSpan().subspan(dynamicOffsetsDataStart, dynamicOffsetsDataLength) });
+    protect(backing())->setBindGroup(index, bindGroup ? &bindGroup->backing() : nullptr, std::optional { Vector<uint32_t> { dynamicOffsetsData.typedSpan().subspan(dynamicOffsetsDataStart, dynamicOffsetsDataLength) } });
     return { };
 }
 
@@ -202,27 +202,9 @@ void GPURenderPassEncoder::pushDebugGroup(String&& groupLabel)
     protect(backing())->pushDebugGroup(WTF::move(groupLabel));
 }
 
-void GPURenderPassEncoder::popDebugGroup()
-{
-    protect(backing())->popDebugGroup();
-}
-
 void GPURenderPassEncoder::insertDebugMarker(String&& markerLabel)
 {
     protect(backing())->insertDebugMarker(WTF::move(markerLabel));
-}
-
-void GPURenderPassEncoder::setViewport(float x, float y,
-    float width, float height,
-    float minDepth, float maxDepth)
-{
-    protect(backing())->setViewport(x, y, width, height, minDepth, maxDepth);
-}
-
-void GPURenderPassEncoder::setScissorRect(GPUIntegerCoordinate x, GPUIntegerCoordinate y,
-    GPUIntegerCoordinate width, GPUIntegerCoordinate height)
-{
-    protect(backing())->setScissorRect(x, y, width, height);
 }
 
 void GPURenderPassEncoder::setBlendConstant(GPUColor color)
@@ -231,27 +213,11 @@ void GPURenderPassEncoder::setBlendConstant(GPUColor color)
     protect(backing())->setBlendConstant(convertToBacking(m_blendConstant));
 }
 
-void GPURenderPassEncoder::setStencilReference(GPUStencilValue stencilValue)
-{
-    protect(backing())->setStencilReference(stencilValue);
-}
-
-void GPURenderPassEncoder::beginOcclusionQuery(GPUSize32 queryIndex)
-{
-    protect(backing())->beginOcclusionQuery(queryIndex);
-}
-
-void GPURenderPassEncoder::endOcclusionQuery()
-{
-    protect(backing())->endOcclusionQuery();
-}
-
 void GPURenderPassEncoder::executeBundles(Vector<Ref<GPURenderBundle>>&& bundles)
 {
-    auto result = WTF::map(bundles, [](auto& bundle) -> Ref<WebGPU::RenderBundle> {
+    protect(backing())->executeBundles(WTF::map(bundles, [](auto& bundle) -> Ref<WebGPU::RenderBundle> {
         return bundle->backing();
-    });
-    protect(backing())->executeBundles(borrow(result)->span());
+    }));
     m_currentPipeline = nullptr;
 }
 

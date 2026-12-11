@@ -30,6 +30,7 @@
 #include "GPUBindGroupDescriptor.h"
 #include "GPUComputePassDescriptor.h"
 #include "GPUComputePipelineDescriptor.h"
+#include "GPUDescriptorJSON.h"
 #include "GPUDrawElementImageDestination.h"
 #include "GPUDrawElementImageSource.h"
 #include "GPUExternalTextureDescriptor.h"
@@ -82,21 +83,21 @@ static Ref<JSON::ArrayOf<JSON::Value>> process(InspectorCanvas& inspectorCanvas,
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUFragmentState& state)
 {
-    Ref object = state.toJSON();
+    Ref object = toJSON(state);
     object->setArray("module"_s, process(inspectorCanvas, state.module));
     return object;
 }
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUVertexState& state)
 {
-    Ref object = state.toJSON();
+    Ref object = toJSON(state);
     object->setArray("module"_s, process(inspectorCanvas, state.module));
     return object;
 }
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUBindGroupDescriptor& descriptor)
 {
-    Ref object = descriptor.toJSON();
+    Ref object = toJSON(descriptor);
     object->setArray("layout"_s, process(inspectorCanvas, descriptor.layout));
 
     auto entries = JSON::Array::create();
@@ -123,14 +124,14 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUBind
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUComputePassTimestampWrites& timestampWrites)
 {
-    Ref object = timestampWrites.toJSON();
+    Ref object = toJSON(timestampWrites);
     object->setArray("querySet"_s, process(inspectorCanvas, timestampWrites.querySet));
     return object;
 }
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUComputePassDescriptor& descriptor)
 {
-    Ref object = descriptor.toJSON();
+    Ref object = toJSON(descriptor);
     if (descriptor.timestampWrites)
         object->setObject("timestampWrites"_s, process(inspectorCanvas, *descriptor.timestampWrites));
     return object;
@@ -138,26 +139,26 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUComp
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUImageCopyTexture& imageCopyTexture)
 {
-    Ref object = imageCopyTexture.toJSON();
+    Ref object = toJSON(imageCopyTexture);
     object->setArray("texture"_s, process(inspectorCanvas, imageCopyTexture.texture));
     return object;
 }
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUImageCopyTextureTagged& imageCopyTexture)
 {
-    Ref object = imageCopyTexture.toJSON();
+    Ref object = toJSON(imageCopyTexture);
     object->setArray("texture"_s, process(inspectorCanvas, imageCopyTexture.texture));
     return object;
 }
 
 static Ref<JSON::Object> process(InspectorCanvas&, const GPUDrawElementImageDestination& drawElementImageDestination)
 {
-    return drawElementImageDestination.toJSON();
+    return toJSON(drawElementImageDestination);
 }
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUDrawElementImageSource& drawElementImageSource)
 {
-    Ref object = drawElementImageSource.toJSON();
+    Ref object = toJSON(drawElementImageSource);
     WTF::switchOn(drawElementImageSource.source, [&](const auto& source) {
         object->setArray("source"_s, process(inspectorCanvas, source));
     });
@@ -166,7 +167,7 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUDraw
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUExternalTextureDescriptor& descriptor)
 {
-    Ref object = descriptor.toJSON();
+    Ref object = toJSON(descriptor);
 #if ENABLE(VIDEO)
 #if ENABLE(WEB_CODECS)
     WTF::switchOn(descriptor.source, [&](const auto& source) {
@@ -181,14 +182,14 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUExte
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUImageCopyBuffer& imageCopyBuffer)
 {
-    Ref object = imageCopyBuffer.toJSON();
+    Ref object = toJSON(imageCopyBuffer);
     object->setArray("buffer"_s, process(inspectorCanvas, imageCopyBuffer.buffer));
     return object;
 }
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUImageCopyExternalImage& imageCopyExternalImage)
 {
-    Ref object = imageCopyExternalImage.toJSON();
+    Ref object = toJSON(imageCopyExternalImage);
     WTF::switchOn(imageCopyExternalImage.source, [&](const auto& source) {
         object->setArray("source"_s, process(inspectorCanvas, source));
     });
@@ -211,7 +212,7 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUPipe
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPURenderPassColorAttachment& colorAttachment)
 {
-    Ref object = colorAttachment.toJSON();
+    Ref object = toJSON(colorAttachment);
     WTF::switchOn(colorAttachment.view, [&](const auto& view) {
         object->setArray("view"_s, process(inspectorCanvas, view));
     });
@@ -225,7 +226,7 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPURend
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPURenderPassDepthStencilAttachment& depthStencilAttachment)
 {
-    Ref object = depthStencilAttachment.toJSON();
+    Ref object = toJSON(depthStencilAttachment);
     WTF::switchOn(depthStencilAttachment.view, [&](const auto& view) {
         object->setArray("view"_s, process(inspectorCanvas, view));
     });
@@ -234,7 +235,7 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPURend
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPURenderPassTimestampWrites& timestampWrites)
 {
-    Ref object = timestampWrites.toJSON();
+    Ref object = toJSON(timestampWrites);
     object->setArray("querySet"_s, process(inspectorCanvas, timestampWrites.querySet));
     return object;
 }
@@ -263,7 +264,7 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPURend
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUShaderModuleCompilationHint& hint)
 {
-    Ref object = hint.toJSON();
+    Ref object = toJSON(hint);
     if (auto* layout = std::get_if<Ref<GPUPipelineLayout>>(&hint.layout))
         object->setArray("layout"_s, process(inspectorCanvas, *layout));
     return object;
@@ -281,11 +282,11 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUShad
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUComputePipelineDescriptor& descriptor)
 {
-    Ref object = descriptor.toJSON();
+    Ref object = toJSON(descriptor);
     if (auto* layout = std::get_if<Ref<GPUPipelineLayout>>(&descriptor.layout))
         object->setArray("layout"_s, process(inspectorCanvas, *layout));
 
-    Ref compute = descriptor.compute.toJSON();
+    Ref compute = toJSON(descriptor.compute);
     compute->setArray("module"_s, process(inspectorCanvas, descriptor.compute.module));
     object->setObject("compute"_s, WTF::move(compute));
     return object;
@@ -293,7 +294,7 @@ static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPUComp
 
 static Ref<JSON::Object> process(InspectorCanvas& inspectorCanvas, const GPURenderPipelineDescriptor& descriptor)
 {
-    Ref object = descriptor.toJSON();
+    Ref object = toJSON(descriptor);
     if (auto* layout = std::get_if<Ref<GPUPipelineLayout>>(&descriptor.layout))
         object->setArray("layout"_s, process(inspectorCanvas, *layout));
     object->setObject("vertex"_s, process(inspectorCanvas, descriptor.vertex));

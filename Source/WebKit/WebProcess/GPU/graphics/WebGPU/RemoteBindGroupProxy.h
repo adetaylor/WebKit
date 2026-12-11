@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteBindGroupProxy final : public ::WebGPU::BindGroup {
+class WK_GPU_PROXY_FILEID("RemoteBindGroupProxy.swift") RemoteBindGroupProxy final : public ::WebGPU::BindGroup {
     WTF_MAKE_TZONE_ALLOCATED(RemoteBindGroupProxy);
 public:
     static Ref<RemoteBindGroupProxy> create(RemoteDeviceProxy& parent, WebGPUBindGroupIdentifier identifier)
@@ -47,9 +47,10 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUBindGroupIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
 
     bool updateExternalTextures(::WebGPU::ExternalTexture&) final;
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

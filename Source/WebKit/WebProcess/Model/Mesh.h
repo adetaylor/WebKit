@@ -33,6 +33,11 @@
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
+#if ENABLE(SPATIAL_PORTAL)
+#include "Float4x4.h"
+#include <WebCore/PortalTransform.h>
+#endif
+
 #if PLATFORM(COCOA)
 #include <WebCore/RenderingResourceIdentifier.h>
 #include <simd/simd.h>
@@ -98,20 +103,20 @@ public:
         setLabelInternal(m_label);
     }
 
-    virtual void updateModel(WebCore::NodeIdentifier, Vector<WebModel::UpdateMeshDescriptor>&&) = 0;
+    virtual void updateModel(WebCore::NodeIdentifier, Vector<WebModel::UpdateMeshDescriptor>) = 0;
     virtual void updateTexture(Vector<WebModel::UpdateTextureDescriptor>&&) = 0;
     virtual void updateMaterial(Vector<WebModel::UpdateMaterialDescriptor>&&) = 0;
     virtual bool isRemoteMeshProxy() const { return false; }
     virtual bool isMeshImpl() const { return false; }
-    virtual void setEntityTransform(const WebModel::Float4x4&) = 0;
+    virtual void setEntityTransform(WebModel::Float4x4) = 0;
     virtual void setScale(float) { }
     virtual void setFOV(float) { }
     virtual void setViewportSize(float, float) { }
     virtual void setStageMode(WebCore::StageModeOperation) { }
     virtual void setRotation(float, float = 0.f, float = 0.f) { }
 #if ENABLE(SPATIAL_PORTAL)
-    virtual void setPortalTransform(const WebCore::UsedPortalTransform&) { }
-    virtual void setPortalChildTransform(WebCore::NodeIdentifier, const WebModel::Float4x4&) { }
+    virtual void setPortalTransform(WebCore::UsedPortalTransform) { }
+    virtual void setPortalChildTransform(WebCore::NodeIdentifier, WebModel::Float4x4) { }
 #if PLATFORM(COCOA)
     virtual void setPortalChildQuads(Vector<PortalChildQuad>&&) { }
     virtual bool updatePortalContentTexture(const WebModel::TypedResourceId&, IOSurfaceRef, bool, uint64_t) { return false; }
@@ -152,7 +157,7 @@ private:
     Mesh& operator=(const Mesh&) = delete;
     Mesh& operator=(Mesh&&) = delete;
 
-    virtual void setLabelInternal(const String&) = 0;
+    virtual void setLabelInternal(String) = 0;
 
     String m_label;
 };

@@ -47,37 +47,6 @@ RemoteExternalTextureProxy::~RemoteExternalTextureProxy()
     UNUSED_VARIABLE(sendResult);
 }
 
-void RemoteExternalTextureProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteExternalTexture::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteExternalTextureProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-void RemoteExternalTextureProxy::destroy()
-{
-    auto sendResult = send(Messages::RemoteExternalTexture::Destroy());
-    UNUSED_VARIABLE(sendResult);
-}
-
-void RemoteExternalTextureProxy::undestroy()
-{
-    auto sendResult = send(Messages::RemoteExternalTexture::Undestroy());
-    UNUSED_VARIABLE(sendResult);
-}
-
-#if PLATFORM(COCOA)
-void RemoteExternalTextureProxy::updateExternalTexture(CVPixelBufferRef)
-{
-    RELEASE_ASSERT_NOT_REACHED();
-}
-#endif
-
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

@@ -34,17 +34,6 @@
 namespace WebCore {
 
 struct GPUStorageTextureBindingLayout {
-    ::WebGPU::StorageTextureBindingLayout convertToBacking() const
-    {
-        return {
-            WebCore::convertToBacking(access),
-            WebCore::convertToBacking(format),
-            WebCore::convertToBacking(viewDimension),
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUStorageTextureAccess access { GPUStorageTextureAccess::WriteOnly };
     GPUTextureFormat format { GPUTextureFormat::R8unorm };
     GPUTextureViewDimension viewDimension { GPUTextureViewDimension::_2d };

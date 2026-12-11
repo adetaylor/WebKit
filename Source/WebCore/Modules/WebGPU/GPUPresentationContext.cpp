@@ -64,12 +64,6 @@ bool GPUPresentationContext::configure(const GPUCanvasConfiguration& canvasConfi
     return true;
 }
 
-void GPUPresentationContext::unconfigure()
-{
-    m_currentTexture = nullptr;
-    m_backing->unconfigure();
-}
-
 RefPtr<GPUTexture> GPUPresentationContext::getCurrentTexture(uint32_t index)
 {
     if ((!m_currentTexture || m_currentTexture->isDestroyed()) && m_device) {
@@ -78,16 +72,6 @@ RefPtr<GPUTexture> GPUPresentationContext::getCurrentTexture(uint32_t index)
     }
 
     return m_currentTexture;
-}
-
-void GPUPresentationContext::present()
-{
-    m_currentTexture = nullptr;
-}
-
-void GPUPresentationContext::renderBufferWasReplaced(uint32_t frameIndex)
-{
-    m_backing->renderBufferWasReplaced(frameIndex);
 }
 
 } // namespace WebCore

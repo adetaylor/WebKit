@@ -30,13 +30,15 @@
 #include "RemoteDeviceProxy.h"
 #include "RemoteGPUProxy.h"
 #include "RemotePresentationContextProxy.h"
+#include "RemoteXRProjectionLayerProxy.h"
+#include "RemoteXRSubImageProxy.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
 #include <WebCore/WebGPUDevice.h>
 
 namespace WebKit::WebGPU {
 
-class RemoteXRBindingProxy final : public ::WebGPU::XRBinding {
+class WK_GPU_PROXY_FILEID("RemoteXRBindingProxy.swift") RemoteXRBindingProxy final : public ::WebGPU::XRBinding {
     WTF_MAKE_TZONE_ALLOCATED(RemoteXRBindingProxy);
 public:
     static Ref<RemoteXRBindingProxy> create(RemoteDeviceProxy& parent, WebGPUXRBindingIdentifier identifier)
@@ -49,8 +51,11 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUXRBindingIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
+    // FIXME: Swift cannot infer the ownership of the proxy root() returns, so it cannot make the Ref<RemoteGPUProxy> that create takes.
+    Ref<::WebGPU::XRProjectionLayer> makeProjectionLayer(WebGPUXRProjectionLayerIdentifier identifier) { return RemoteXRProjectionLayerProxy::create(protect(root()), identifier); }
 
-    RefPtr<::WebGPU::XRProjectionLayer> createProjectionLayer(const ::WebGPU::XRProjectionLayerDescriptor&) final;
+    RefPtr<::WebGPU::XRProjectionLayer> createProjectionLayer(::WebGPU::XRProjectionLayerDescriptor) final;
     RefPtr<::WebGPU::XRSubImage> getViewSubImage(::WebGPU::XRProjectionLayer&) final;
     void setLabel(String&&) final { }
     bool isValid() const final;

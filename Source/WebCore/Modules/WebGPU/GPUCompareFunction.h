@@ -41,27 +41,4 @@ enum class GPUCompareFunction : uint8_t {
     Always,
 };
 
-inline ::WebGPU::CompareFunction convertToBacking(GPUCompareFunction compareFunction)
-{
-    switch (compareFunction) {
-    case GPUCompareFunction::Never:
-        return ::WebGPU::CompareFunction::Never;
-    case GPUCompareFunction::Less:
-        return ::WebGPU::CompareFunction::Less;
-    case GPUCompareFunction::Equal:
-        return ::WebGPU::CompareFunction::Equal;
-    case GPUCompareFunction::LessEqual:
-        return ::WebGPU::CompareFunction::LessEqual;
-    case GPUCompareFunction::Greater:
-        return ::WebGPU::CompareFunction::Greater;
-    case GPUCompareFunction::NotEqual:
-        return ::WebGPU::CompareFunction::NotEqual;
-    case GPUCompareFunction::GreaterEqual:
-        return ::WebGPU::CompareFunction::GreaterEqual;
-    case GPUCompareFunction::Always:
-        return ::WebGPU::CompareFunction::Always;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 }

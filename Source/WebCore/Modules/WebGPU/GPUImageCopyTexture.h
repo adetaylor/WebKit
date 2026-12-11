@@ -47,8 +47,6 @@ struct GPUImageCopyTexture {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     Ref<GPUTexture> texture;
     GPUIntegerCoordinate mipLevel { 0 };
     std::optional<GPUOrigin3D> origin;

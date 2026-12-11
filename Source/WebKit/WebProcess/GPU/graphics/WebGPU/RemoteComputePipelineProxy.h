@@ -27,6 +27,7 @@
 
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
+#include "RemoteBindGroupLayoutProxy.h"
 #include "RemoteDeviceProxy.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
@@ -37,7 +38,7 @@ namespace WebKit::WebGPU {
 
 class RemoteBindGroupLayoutProxy;
 
-class RemoteComputePipelineProxy final : public ::WebGPU::ComputePipeline {
+class WK_GPU_PROXY_FILEID("RemoteComputePipelineProxy.swift") RemoteComputePipelineProxy final : public ::WebGPU::ComputePipeline {
     WTF_MAKE_TZONE_ALLOCATED(RemoteComputePipelineProxy);
 public:
     static Ref<RemoteComputePipelineProxy> create(RemoteDeviceProxy& parent, WebGPUComputePipelineIdentifier identifier)
@@ -50,9 +51,12 @@ public:
     RemoteDeviceProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUComputePipelineIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
+    // FIXME: Swift cannot infer the ownership of the proxy root() returns, so it cannot make the Ref<RemoteGPUProxy> that create takes.
+    Ref<::WebGPU::BindGroupLayout> makeBindGroupLayout(WebGPUBindGroupLayoutIdentifier identifier) { return RemoteBindGroupLayoutProxy::create(protect(m_parent->root()), identifier); }
 
     Ref<::WebGPU::BindGroupLayout> getBindGroupLayout(uint32_t index) final;
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:

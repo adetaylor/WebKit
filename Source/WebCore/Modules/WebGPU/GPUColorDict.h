@@ -43,8 +43,6 @@ struct GPUColorDict {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     double r { 0 };
     double g { 0 };
     double b { 0 };
@@ -66,7 +64,5 @@ inline ::WebGPU::Color convertToBacking(const GPUColor& color)
         return color.convertToBacking();
     });
 }
-
-Ref<JSON::Value> toJSON(const GPUColor&);
 
 }

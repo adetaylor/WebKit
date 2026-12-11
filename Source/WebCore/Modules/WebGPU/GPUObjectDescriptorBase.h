@@ -37,8 +37,6 @@ struct GPUObjectDescriptorBase {
         return { label };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     String label;
 };
 

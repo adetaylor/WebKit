@@ -26,13 +26,14 @@
 #include "config.h"
 #include "GPUPipelineLayoutDescriptor.h"
 
+#include "GPUDescriptorJSON.h"
 #include <wtf/JSONValues.h>
 
 namespace WebCore {
 
 Ref<JSON::Object> GPUPipelineLayoutDescriptor::toJSON() const
 {
-    Ref json = GPUObjectDescriptorBase::toJSON();
+    Ref json = WebCore::toJSON(*this);
     // `GPUBindGroupLayout` is not JSON serializable.
     return json;
 }

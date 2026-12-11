@@ -50,11 +50,6 @@ GPUDevice* GPUTextureView::device() const
     return m_device;
 }
 
-String GPUTextureView::label() const
-{
-    return m_label;
-}
-
 void GPUTextureView::setLabel(String&& label)
 {
     m_label = label;

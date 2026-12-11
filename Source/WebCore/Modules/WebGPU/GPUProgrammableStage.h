@@ -46,8 +46,6 @@ struct GPUProgrammableStage {
         };
     }
 
-    Ref<JSON::Object> toJSON() const;
-
     Ref<GPUShaderModule> module;
     String entryPoint;
     Vector<KeyValuePair<String, GPUPipelineConstantValue>> constants;

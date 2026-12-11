@@ -36,19 +36,10 @@
 namespace WebCore {
 
 struct GPUQuerySetDescriptor : public GPUObjectDescriptorBase {
-    ::WebGPU::QuerySetDescriptor convertToBacking() const
-    {
-        return {
-            label,
-            WebCore::convertToBacking(type),
-            count,
-        };
-    }
-
-    Ref<JSON::Object> toJSON() const;
-
     GPUQueryType type { GPUQueryType::Occlusion };
     GPUSize32 count { 0 };
 };
+
+::WebGPU::QuerySetDescriptor convertToBacking(GPUQuerySetDescriptor);
 
 }

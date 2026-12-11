@@ -67,13 +67,13 @@ private:
 
     bool isMeshImpl() const final { return true; }
 
-    void setLabelInternal(const String&) final;
-    void updateModel(WebCore::NodeIdentifier, Vector<WebModel::UpdateMeshDescriptor>&&) final;
+    void setLabelInternal(String) final;
+    void updateModel(WebCore::NodeIdentifier, Vector<WebModel::UpdateMeshDescriptor>) final;
     void updateTexture(Vector<WebModel::UpdateTextureDescriptor>&&) final;
     void updateMaterial(Vector<WebModel::UpdateMaterialDescriptor>&&) final;
-    void setEntityTransform(const WebModel::Float4x4&) final;
+    void setEntityTransform(WebModel::Float4x4) final;
 #if ENABLE(SPATIAL_PORTAL)
-    void setPortalChildTransform(WebCore::NodeIdentifier, const WebModel::Float4x4&) final;
+    void setPortalChildTransform(WebCore::NodeIdentifier, WebModel::Float4x4) final;
     bool updatePortalContentTexture(const WebModel::TypedResourceId&, IOSurfaceRef, bool, uint64_t) final;
     void removePortalContentTexture(uint64_t) final;
     void clearPortalContentTextures() final;

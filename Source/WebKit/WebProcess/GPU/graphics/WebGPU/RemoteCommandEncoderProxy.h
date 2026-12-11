@@ -27,6 +27,8 @@
 
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
+#include "RemoteCommandBufferProxy.h"
+#include "RemoteCommandEncoderMessages.h"
 #include "RemoteDeviceProxy.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
@@ -34,7 +36,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteCommandEncoderProxy final : public ::WebGPU::CommandEncoder {
+class WK_GPU_PROXY_FILEID("RemoteCommandEncoderProxy.swift") RemoteCommandEncoderProxy final : public ::WebGPU::CommandEncoder {
     WTF_MAKE_TZONE_ALLOCATED(RemoteCommandEncoderProxy);
 public:
     static Ref<RemoteCommandEncoderProxy> create(RemoteGPUProxy& root, WebGPUCommandEncoderIdentifier identifier)
@@ -46,9 +48,12 @@ public:
 
     RemoteGPUProxy& root() const LIFETIME_BOUND { return m_root; }
     WebGPUCommandEncoderIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() const { return root().streamClientConnection(); }
+    // FIXME: (rdar://191238075) An @cxx @implementation member retains self across its C++ calls.
+    ALWAYS_INLINE IPC::Error sendSetLabel(const String& label) { return Messages::RemoteCommandEncoder::sendSetLabel(streamClientConnection(), m_backing, label); }
 
-    RefPtr<::WebGPU::RenderPassEncoder> beginRenderPass(const ::WebGPU::RenderPassDescriptor&) final;
-    RefPtr<::WebGPU::ComputePassEncoder> beginComputePass(const std::optional<::WebGPU::ComputePassDescriptor>&) final;
+    RefPtr<::WebGPU::RenderPassEncoder> beginRenderPass(::WebGPU::RenderPassDescriptor) final;
+    RefPtr<::WebGPU::ComputePassEncoder> beginComputePass(std::optional<::WebGPU::ComputePassDescriptor>) final;
     RefPtr<::WebGPU::RenderPassEncoder> beginInvalidRenderPass(String&& error) final;
     RefPtr<::WebGPU::ComputePassEncoder> beginInvalidComputePass(String&& error) final;
     void copyBufferToBuffer(
@@ -58,24 +63,24 @@ public:
         uint64_t destinationOffset,
         uint64_t) final;
     void copyBufferToTexture(
-        const ::WebGPU::TexelCopyBufferInfo& source,
-        const ::WebGPU::TexelCopyTextureInfo& destination,
-        const ::WebGPU::Extent3D& copySize) final;
+        ::WebGPU::TexelCopyBufferInfo source,
+        ::WebGPU::TexelCopyTextureInfo destination,
+        ::WebGPU::Extent3D copySize) final;
     void copyTextureToBuffer(
-        const ::WebGPU::TexelCopyTextureInfo& source,
-        const ::WebGPU::TexelCopyBufferInfo& destination,
-        const ::WebGPU::Extent3D& copySize) final;
+        ::WebGPU::TexelCopyTextureInfo source,
+        ::WebGPU::TexelCopyBufferInfo destination,
+        ::WebGPU::Extent3D copySize) final;
     void copyTextureToTexture(
-        const ::WebGPU::TexelCopyTextureInfo& source,
-        const ::WebGPU::TexelCopyTextureInfo& destination,
-        const ::WebGPU::Extent3D& copySize) final;
+        ::WebGPU::TexelCopyTextureInfo source,
+        ::WebGPU::TexelCopyTextureInfo destination,
+        ::WebGPU::Extent3D copySize) final;
     void clearBuffer(
         ::WebGPU::Buffer&,
         uint64_t offset = 0,
         std::optional<uint64_t> = std::nullopt) final;
-    void pushDebugGroup(String&& groupLabel) final;
+    void pushDebugGroup(String groupLabel) final;
     void popDebugGroup() final;
-    void insertDebugMarker(String&& markerLabel) final;
+    void insertDebugMarker(String markerLabel) final;
     void writeTimestamp(::WebGPU::QuerySet&, uint32_t queryIndex) final;
     void resolveQuerySet(
         const ::WebGPU::QuerySet&,
@@ -83,13 +88,16 @@ public:
         uint32_t queryCount,
         ::WebGPU::Buffer& destination,
         uint64_t destinationOffset) final;
-    RefPtr<::WebGPU::CommandBuffer> finish(const ::WebGPU::CommandBufferDescriptor&) final;
+    RefPtr<::WebGPU::CommandBuffer> finish(::WebGPU::CommandBufferDescriptor) final;
 
     void makeInvalid(String&& error) final;
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:
+    // FIXME: (rdar://191238075) An @cxx @implementation member retains self across its C++ calls.
+    RefPtr<::WebGPU::CommandBuffer> makeCommandBuffer(WebGPUCommandBufferIdentifier, const ::WebGPU::CommandBufferDescriptor&);
+
     RemoteCommandEncoderProxy(RemoteGPUProxy&, WebGPUCommandEncoderIdentifier);
 
     RemoteCommandEncoderProxy(const RemoteCommandEncoderProxy&) = delete;

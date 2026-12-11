@@ -41,12 +41,10 @@ struct GPUVertexBufferLayout {
             arrayStride,
             WebCore::convertToBacking(stepMode),
             attributes.map([](auto& attribute) {
-                return attribute.convertToBacking();
+                return WebCore::convertToBacking(attribute);
             }),
         };
     }
-
-    Ref<JSON::Object> toJSON() const;
 
     GPUSize64 arrayStride { 0 };
     GPUVertexStepMode stepMode { GPUVertexStepMode::Vertex };

@@ -28,8 +28,11 @@
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
 
 #include "RemoteAdapterProxy.h"
+#include "RemoteQueueMessages.h"
 #include "RemoteVideoFrameObjectHeapProxy.h"
 #include "SharedVideoFrame.h"
+#include "RemoteCommandBufferProxy.h"
+#include "WebGPUExternalTextureDescriptor.h"
 #include "WebGPUIdentifier.h"
 #include <WebCore/WebGPUCppAPI.h>
 #include <WebCore/WebGPUImageCopyExternalImage.h>
@@ -38,7 +41,7 @@
 
 namespace WebKit::WebGPU {
 
-class RemoteQueueProxy final : public ::WebGPU::Queue {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteQueueProxy.swift") RemoteQueueProxy final : public ::WebGPU::Queue {
     WTF_MAKE_TZONE_ALLOCATED(RemoteQueueProxy);
 public:
     static Ref<RemoteQueueProxy> create(RemoteAdapterProxy& parent, WebGPUQueueIdentifier identifier)
@@ -49,25 +52,27 @@ public:
     virtual ~RemoteQueueProxy();
 
     // Called by RemoteGPUProxy, which implements the queue commands that take WebCore sources.
-    void copyExternalImageToTexture(const WebCore::WebGPUExternalImageSource&, const WebCore::WebGPUImageCopyTextureTagged& destination, const ::WebGPU::Extent3D& copySize);
+    void copyExternalImageToTexture(WebCore::WebGPUExternalImageSource, WebCore::WebGPUImageCopyTextureTagged destination, ::WebGPU::Extent3D copySize);
     RefPtr<WebCore::NativeImage> getNativeImage(WebCore::VideoFrame&);
 
     RemoteAdapterProxy& parent() const LIFETIME_BOUND { return m_parent; }
     RemoteGPUProxy& root() LIFETIME_BOUND { return m_parent->root(); }
     WebGPUQueueIdentifier backing() const { return m_backing; }
+    IPC::StreamClientConnection& streamClientConnection() { return root().streamClientConnection(); }
+    static RemoteQueueProxy& from(::WebGPU::Queue&);
 
     RefPtr<::WebGPU::Device> device() const final { return m_device.get(); }
     // Set by the device that owns the queue, once.
     void setDevice(::WebGPU::Device& device) { m_device = device; }
 
-    void submit(Vector<Ref<::WebGPU::CommandBuffer>>&&) final;
+    void submit(Vector<Ref<::WebGPU::CommandBuffer>>) final;
     void onSubmittedWorkDone(CompletionHandler<void(bool)>&&) final;
     void writeBuffer(::WebGPU::Buffer&, uint64_t bufferOffset, std::span<const uint8_t> data) final;
     void writeTexture(const ::WebGPU::TexelCopyTextureInfo& destination, std::span<const uint8_t> data, const ::WebGPU::TexelCopyBufferLayout&, const ::WebGPU::Extent3D& writeSize) final;
 #if PLATFORM(COCOA)
-    void copyExternalImageToTexture(const ::WebGPU::ImageCopyExternalImage& source, const ::WebGPU::ImageCopyTextureTagged& destination, const ::WebGPU::Extent3D& copySize) final;
+    void copyExternalImageToTexture(::WebGPU::ImageCopyExternalImage source, ::WebGPU::ImageCopyTextureTagged destination, ::WebGPU::Extent3D copySize) final;
 #endif
-    void setLabel(String&&) final;
+    void setLabel(String) final;
     bool isValid() const final;
 
 private:
@@ -94,11 +99,15 @@ private:
         return protect(root().streamClientConnection())->sendSync(std::forward<T>(message), backing());
     }
 
+    // FIXME: (rdar://191238075) An @cxx @implementation member retains self across its C++ calls.
+    ALWAYS_INLINE void sendSubmit(const Vector<Ref<::WebGPU::CommandBuffer>>&);
+
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
     void copyExternalImageFromVideoFrameToTexture(
-        const WebCore::WebGPUExternalImageSource&,
-        const WebCore::WebGPUImageCopyTextureTagged& destination,
-        const ::WebGPU::Extent3D& copySize);
+        WebCore::WebGPUExternalImageSource,
+        WebCore::WebGPUImageCopyTextureTagged destination,
+        ::WebGPU::Extent3D copySize);
+    std::optional<SharedVideoFrame> writeSharedVideoFrame(const WebCore::WebGPUExternalImageSource&);
 #endif
 
     WebGPUQueueIdentifier m_backing;
@@ -112,11 +121,20 @@ private:
 #endif
 };
 
+ALWAYS_INLINE void RemoteQueueProxy::sendSubmit(const Vector<Ref<::WebGPU::CommandBuffer>>& commandBuffers)
+{
+    Messages::RemoteQueue::sendSubmit(protect(streamClientConnection()), m_backing, WTF::compactMap(commandBuffers, [&](auto& commandBuffer) -> std::optional<WebGPUCommandBufferIdentifier> {
+        return downcast<RemoteCommandBufferProxy>(commandBuffer).backing();
+    }));
+}
+
 } // namespace WebKit::WebGPU
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebKit::WebGPU::RemoteQueueProxy)
     // In the Web Process, every WebGPU::Queue is a RemoteQueueProxy.
     static bool isType(const ::WebGPU::Queue&) { return true; }
 SPECIALIZE_TYPE_TRAITS_END()
+
+inline WebKit::WebGPU::RemoteQueueProxy& WebKit::WebGPU::RemoteQueueProxy::from(::WebGPU::Queue& queue) { return downcast<WebKit::WebGPU::RemoteQueueProxy>(queue); }
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

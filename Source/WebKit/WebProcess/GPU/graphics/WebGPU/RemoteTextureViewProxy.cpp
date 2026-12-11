@@ -47,18 +47,6 @@ RemoteTextureViewProxy::~RemoteTextureViewProxy()
     UNUSED_VARIABLE(sendResult);
 }
 
-void RemoteTextureViewProxy::setLabel(String&& label)
-{
-    auto sendResult = send(Messages::RemoteTextureView::SetLabel(WTF::move(label)));
-    UNUSED_VARIABLE(sendResult);
-}
-
-bool RemoteTextureViewProxy::isValid() const
-{
-    // The Web Process cannot know. RemoteGPU::isValid() answers it for tests.
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
