@@ -408,6 +408,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/StyleTransformsBench.cpp
         Tests/WebCore/TestPlatformStrategies.cpp
         Tests/WebCore/TextCodec.cpp
+        Tests/WebCore/TextCodecBench.cpp
         Tests/WebCore/TextCodecUTF8Bench.cpp
         Tests/WebCore/TextIterator.cpp
         Tests/WebCore/TextMeasurementCache.cpp
