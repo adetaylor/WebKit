@@ -55,7 +55,7 @@ static void patternReleaseCallback(void* info)
     });
 }
 
-RetainPtr<CGPatternRef> Pattern::createPlatformPattern(const AffineTransform& userSpaceTransform) const
+RetainPtr<CGPatternRef> Pattern::createPlatformPattern(AffineTransform userSpaceTransform) const
 {
     auto nativeImage = tileNativeImage();
     if (!nativeImage)
