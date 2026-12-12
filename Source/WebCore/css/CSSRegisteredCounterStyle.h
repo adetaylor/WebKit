@@ -48,7 +48,7 @@ public:
             && m_predefinedCounterStyle == other.m_predefinedCounterStyle;
     }
 
-    String text(int, WritingMode);
+    WEBCORE_EXPORT String text(int, WritingMode);
     const CSSCounterStyleDescriptors::Name& name() const LIFETIME_BOUND { return m_descriptors.m_name; }
     CSSCounterStyleDescriptors::System system() const { return m_descriptors.m_system; }
     const CSSCounterStyleDescriptors::NegativeSymbols& negative() const LIFETIME_BOUND { return m_descriptors.m_negativeSymbols; }

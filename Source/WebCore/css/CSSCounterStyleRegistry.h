@@ -51,14 +51,14 @@ public:
 
     static Ref<CSSRegisteredCounterStyle> decimalCounter();
 
-    Ref<CSSRegisteredCounterStyle> resolvedCounterStyle(const Style::CounterStyle&);
+    WEBCORE_EXPORT Ref<CSSRegisteredCounterStyle> resolvedCounterStyle(const Style::CounterStyle&);
     Ref<CSSRegisteredCounterStyle> resolvedCounterStyle(const Style::SymbolsFunction&);
-    void resolveReferencesIfNeeded();
+    WEBCORE_EXPORT void resolveReferencesIfNeeded();
 
-    void addCounterStyle(const CSSCounterStyleDescriptors&);
+    WEBCORE_EXPORT void addCounterStyle(const CSSCounterStyleDescriptors&);
 
-    static void addUserAgentCounterStyle(const CSSCounterStyleDescriptors&);
-    static void resolveUserAgentReferences();
+    WEBCORE_EXPORT static void addUserAgentCounterStyle(const CSSCounterStyleDescriptors&);
+    WEBCORE_EXPORT static void resolveUserAgentReferences();
 
     bool hasAuthorCounterStyles() const { return !m_authorCounterStyles.isEmpty(); }
     void clearAuthorCounterStyles();

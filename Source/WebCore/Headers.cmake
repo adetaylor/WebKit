@@ -987,6 +987,8 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/CSSComputedStyleDeclaration.h
     css/CSSConditionRule.h
     css/CSSCounterStyleDescriptors.h
+    css/CSSCounterStyleRegistry.h
+    css/CSSCounterStyleRule.h
     css/CSSCustomPropertyValue.h
     css/CSSFontFaceDescriptors.h
     css/CSSFontFaceRule.h
@@ -1006,6 +1008,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/CSSPrimitiveValue.h
     css/CSSProperty.h
     css/CSSPropertyInitialValues.h
+    css/CSSRegisteredCounterStyle.h
     css/CSSRegisteredCustomProperty.h
     css/CSSRule.h
     css/CSSRuleList.h
