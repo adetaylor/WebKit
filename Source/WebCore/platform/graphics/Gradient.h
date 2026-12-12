@@ -99,6 +99,15 @@ public:
     WEBCORE_EXPORT ~Gradient();
 
     const Data& data() const LIFETIME_BOUND { return m_data; }
+    // The data of one kind as a value, empty for the other kinds. Swift cannot switch on Data, and imports
+    // std::optional only through a named alias.
+    // FIXME: Move these accessors to Swift when it can switch on a Variant.
+    using OptionalLinearData = std::optional<LinearData>;
+    using OptionalRadialData = std::optional<RadialData>;
+    using OptionalConicData = std::optional<ConicData>;
+    OptionalLinearData linearData() const { return optionalData<LinearData>(); }
+    OptionalRadialData radialData() const { return optionalData<RadialData>(); }
+    OptionalConicData conicData() const { return optionalData<ConicData>(); }
     ColorInterpolationMethod colorInterpolationMethod() const { return m_colorInterpolationMethod; }
     GradientSpreadMethod spreadMethod() const { return m_spreadMethod; }
     const GradientColorStops& stops() const LIFETIME_BOUND { return m_stops; }
@@ -132,6 +141,13 @@ public:
 
 private:
     Gradient(Data&&, ColorInterpolationMethod, GradientSpreadMethod, GradientColorStops&&, bool isTransient);
+
+    template<typename T> std::optional<T> optionalData() const
+    {
+        if (auto* data = std::get_if<T>(&m_data))
+            return *data;
+        return std::nullopt;
+    }
 
     Data m_data;
     ColorInterpolationMethod m_colorInterpolationMethod;

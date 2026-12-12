@@ -34,7 +34,7 @@
 
 namespace WebCore {
 
-cairo_pattern_t* Pattern::createPlatformPattern(const AffineTransform&) const
+cairo_pattern_t* Pattern::createPlatformPattern(AffineTransform) const
 {
     auto nativeImage = tileNativeImage();
     if (!nativeImage)
