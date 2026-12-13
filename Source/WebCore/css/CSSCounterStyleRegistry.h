@@ -26,9 +26,11 @@
 #pragma once
 
 #include "CSSRegisteredCounterStyle.h"
+#include <wtf/Assertions.h>
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
-#include <wtf/OrderedHashSet.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/AtomStringHash.h>
 
 namespace WebCore {
@@ -43,13 +45,21 @@ enum class CSSValueID : uint16_t;
 using NamedCounterStyleMap = HashMap<AtomString, Ref<CSSRegisteredCounterStyle>>;
 using SymbolsFunctionCounterStyleMap = Vector<std::pair<Style::SymbolsFunction, Ref<CSSRegisteredCounterStyle>>>;
 
-DECLARE_ALLOCATOR_WITH_HEAP_IDENTIFIER(CSSCounterStyleRegistry);
-class CSSCounterStyleRegistry {
-    WTF_DEPRECATED_MAKE_FAST_ALLOCATED_WITH_HEAP_IDENTIFIER(CSSCounterStyleRegistry, CSSCounterStyleRegistry);
-public:
-    CSSCounterStyleRegistry() = default;
+struct CSSOMCounterStyleList;
 
-    static Ref<CSSRegisteredCounterStyle> decimalCounter();
+DECLARE_ALLOCATOR_WITH_HEAP_IDENTIFIER(CSSCounterStyleRegistry);
+class __attribute__((swift_attr("~Sendable"))) CSSCounterStyleRegistry {
+    WTF_DEPRECATED_MAKE_FAST_ALLOCATED_WITH_HEAP_IDENTIFIER(CSSCounterStyleRegistry, CSSCounterStyleRegistry);
+    WTF_MAKE_NONCOPYABLE(CSSCounterStyleRegistry);
+public:
+    SWIFT_UNSAFE CSSCounterStyleRegistry() = default;
+    // FIXME: Remove once noncopyable C++ types without move constructors import as ~Copyable in Swift.
+    [[noreturn]] CSSCounterStyleRegistry(CSSCounterStyleRegistry&&)
+    {
+        RELEASE_ASSERT_NOT_REACHED();
+    }
+
+    SWIFT_UNSAFE static Ref<CSSRegisteredCounterStyle> decimalCounter();
 
     WEBCORE_EXPORT Ref<CSSRegisteredCounterStyle> resolvedCounterStyle(const Style::CounterStyle&);
     Ref<CSSRegisteredCounterStyle> resolvedCounterStyle(const Style::SymbolsFunction&);
@@ -57,8 +67,8 @@ public:
 
     WEBCORE_EXPORT void addCounterStyle(const CSSCounterStyleDescriptors&);
 
-    WEBCORE_EXPORT static void addUserAgentCounterStyle(const CSSCounterStyleDescriptors&);
-    WEBCORE_EXPORT static void resolveUserAgentReferences();
+    SWIFT_UNSAFE WEBCORE_EXPORT static void addUserAgentCounterStyle(const CSSCounterStyleDescriptors&);
+    SWIFT_UNSAFE WEBCORE_EXPORT static void resolveUserAgentReferences();
 
     bool hasAuthorCounterStyles() const { return !m_authorCounterStyles.isEmpty(); }
     void clearAuthorCounterStyles();
@@ -66,12 +76,10 @@ public:
     NODELETE bool operator==(const CSSCounterStyleRegistry&) const;
 
 private:
-    NODELETE static NamedCounterStyleMap& userAgentCounterStyles();
+    friend CSSOMCounterStyleList cssomRegistryCounterStyles(const CSSCounterStyleRegistry&, bool);
+    friend RefPtr<CSSRegisteredCounterStyle> cssomRegistryFindCounterStyle(const CSSCounterStyleRegistry&, const AtomString&, bool);
 
-    // If no map is passed on, user-agent counter styles map will be used
-    static void resolveFallbackReference(CSSRegisteredCounterStyle&, NamedCounterStyleMap* = nullptr);
-    static void resolveExtendsReference(CSSRegisteredCounterStyle&, NamedCounterStyleMap* = nullptr);
-    static void resolveExtendsReference(CSSRegisteredCounterStyle&, OrderedHashSet<CSSRegisteredCounterStyle*>&, NamedCounterStyleMap* = nullptr);
+    NODELETE static NamedCounterStyleMap& userAgentCounterStyles();
 
     static Ref<CSSRegisteredCounterStyle> counterStyle(const AtomString&, NamedCounterStyleMap* = nullptr);
 
