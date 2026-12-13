@@ -401,7 +401,7 @@ public:
     const WebsiteDataStoreConfiguration& configuration() const LIFETIME_BOUND { return m_configuration.get(); }
 
     WebsiteDataStoreClient& client() LIFETIME_BOUND { return m_client.get(); }
-    void setClient(UniqueRef<WebsiteDataStoreClient>&& client) { m_client = WTF::move(client); }
+    void setClient(Ref<WebsiteDataStoreClient>&& client) { m_client = WTF::move(client); }
 
     API::HTTPCookieStore& cookieStore() LIFETIME_BOUND;
     WebCore::LocalWebLockRegistry& webLockRegistry() LIFETIME_BOUND { return m_webLockRegistry.get(); }
@@ -711,7 +711,7 @@ private:
     WebDeviceOrientationAndMotionAccessController m_deviceOrientationAndMotionAccessController;
 #endif
 
-    UniqueRef<WebsiteDataStoreClient> m_client;
+    Ref<WebsiteDataStoreClient> m_client;
 
     using LocalNetworkAccessPermissionKey = std::pair<WebCore::ClientOrigin, WebCore::IPAddressSpace>;
     enum class RecordLocalNetworkAccessDecision : bool { No, Yes };

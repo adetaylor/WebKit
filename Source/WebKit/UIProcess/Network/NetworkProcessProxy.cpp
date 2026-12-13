@@ -553,7 +553,7 @@ void NetworkProcessProxy::processAuthenticationChallenge(PAL::SessionID sessionI
         authenticationChallenge->listener().completeChallenge(AuthenticationChallengeDisposition::PerformDefaultHandling);
         return;
     }
-    store->client().didReceiveAuthenticationChallenge(WTF::move(authenticationChallenge));
+    protect(store->client())->didReceiveAuthenticationChallenge(WTF::move(authenticationChallenge));
 }
 
 void NetworkProcessProxy::didReceiveAuthenticationChallenge(PAL::SessionID sessionID, WebPageProxyIdentifier pageID, const std::optional<SecurityOriginData>& topOrigin, WebCore::AuthenticationChallenge&& coreChallenge, bool negotiatedLegacyTLS, AuthenticationChallengeIdentifier challengeID)
@@ -1665,7 +1665,7 @@ void NetworkProcessProxy::requestBackgroundFetchPermission(PAL::SessionID sessio
         return;
     }
 
-    store->client().requestBackgroundFetchPermission(origin.topOrigin, origin.clientOrigin, WTF::move(callback));
+    protect(store->client())->requestBackgroundFetchPermission(origin.topOrigin, origin.clientOrigin, WTF::move(callback));
 }
 
 void NetworkProcessProxy::getAllBackgroundFetchIdentifiers(PAL::SessionID sessionID, CompletionHandler<void(Vector<String>&&)>&& callback)
@@ -1712,7 +1712,7 @@ void NetworkProcessProxy::notifyBackgroundFetchChange(PAL::SessionID sessionID, 
     RefPtr store = websiteDataStoreFromSessionID(sessionID);
     if (!store)
         return;
-    store->client().notifyBackgroundFetchChange(backgroundFetchIdentifier, backgroundFetchChange);
+    protect(store->client())->notifyBackgroundFetchChange(backgroundFetchIdentifier, backgroundFetchChange);
 }
 
 void NetworkProcessProxy::requestStorageSpace(PAL::SessionID sessionID, const WebCore::ClientOrigin& origin, uint64_t currentQuota, uint64_t currentSize, uint64_t spaceRequired, CompletionHandler<void(std::optional<uint64_t> quota)>&& completionHandler)
@@ -1725,7 +1725,7 @@ void NetworkProcessProxy::requestStorageSpace(PAL::SessionID sessionID, const We
         return;
     }
 
-    store->client().requestStorageSpace(origin.topOrigin, origin.clientOrigin, currentQuota, currentSize, spaceRequired, [sessionID, origin, currentQuota, currentSize, spaceRequired, completionHandler = WTF::move(completionHandler)](auto quota) mutable {
+    protect(store->client())->requestStorageSpace(origin.topOrigin, origin.clientOrigin, currentQuota, currentSize, spaceRequired, [sessionID, origin, currentQuota, currentSize, spaceRequired, completionHandler = WTF::move(completionHandler)](auto quota) mutable {
         if (quota) {
             completionHandler(quota);
             return;
@@ -1969,7 +1969,7 @@ void NetworkProcessProxy::processPushMessage(PAL::SessionID sessionID, const Web
     // Since we're already in UIProcess, we look up the permissions here to remove a round trip.
     if (!builtInNotificationsEnabled) {
         permission = PushPermissionState::Prompt;
-        auto permissions = dataStore->client().notificationPermissions();
+        auto permissions = protect(dataStore->client())->notificationPermissions();
         if (permissions.isEmpty())
             permissions = WebNotificationManagerProxy::serviceWorkerManagerSingleton().notificationPermissions();
 
@@ -2202,7 +2202,7 @@ void NetworkProcessProxy::addAllowedFilePaths(WebProcessProxy& webProcessProxy, 
 void NetworkProcessProxy::didPerformEvictionForDomains(PAL::SessionID sessionID, const Vector<RegistrableDomain>& domains)
 {
     if (RefPtr store = websiteDataStoreFromSessionID(sessionID))
-        store->client().didEvictDataForDomains(domains);
+        protect(store->client())->didEvictDataForDomains(domains);
 }
 
 #if USE(RUNNINGBOARD)

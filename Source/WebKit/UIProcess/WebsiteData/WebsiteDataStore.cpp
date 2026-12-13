@@ -172,7 +172,7 @@ WebsiteDataStore::WebsiteDataStore(Ref<WebsiteDataStoreConfiguration>&& configur
 #if ENABLE(DEVICE_ORIENTATION)
     , m_deviceOrientationAndMotionAccessController(*this)
 #endif
-    , m_client(makeUniqueRef<WebsiteDataStoreClient>())
+    , m_client(WebsiteDataStoreClient::create())
     , m_webLockRegistry(WebCore::LocalWebLockRegistry::create())
 {
     RELEASE_LOG(Storage, "%p - WebsiteDataStore::WebsiteDataStore sessionID=%" PRIu64 " identifier=%" PUBLIC_LOG_STRING, this, m_sessionID.toUInt64(), m_configuration->identifier() ? makeUTF8CString(m_configuration->identifier()->toString()) : "null"_s);
@@ -2182,7 +2182,7 @@ void WebsiteDataStore::clearResourceLoadStatisticsInWebProcesses(CompletionHandl
 
 void WebsiteDataStore::didAllowPrivateTokenUsageByThirdPartyForTesting(bool wasAllowed, URL&& resourceURL)
 {
-    m_client->didAllowPrivateTokenUsageByThirdPartyForTesting(wasAllowed, WTF::move(resourceURL));
+    protect(m_client)->didAllowPrivateTokenUsageByThirdPartyForTesting(wasAllowed, WTF::move(resourceURL));
 }
 
 void WebsiteDataStore::setUserAgentStringQuirkForTesting(const String& domain, const String& userAgentString, CompletionHandler<void()>&& completionHandler)
@@ -2912,7 +2912,7 @@ bool WebsiteDataStore::shouldMakeNextNetworkProcessLaunchFailForTesting()
 
 bool WebsiteDataStore::showPersistentNotification(IPC::Connection* connection, const WebCore::NotificationData& notificationData)
 {
-    if (m_client->showNotification(notificationData))
+    if (protect(m_client)->showNotification(notificationData))
         return true;
 
     return WebNotificationManagerProxy::serviceWorkerManagerSingleton().showPersistent(*this, connection, notificationData, nullptr);
@@ -2958,27 +2958,27 @@ void WebsiteDataStore::openWindowFromServiceWorker(const String& urlString, cons
         callback(std::nullopt);
     };
 
-    m_client->openWindowFromServiceWorker(urlString, serviceWorkerOrigin, WTF::move(innerCallback));
+    protect(m_client)->openWindowFromServiceWorker(urlString, serviceWorkerOrigin, WTF::move(innerCallback));
 }
 
 void WebsiteDataStore::reportServiceWorkerConsoleMessage(const URL& scriptURL, const WebCore::SecurityOriginData& clientOrigin, MessageSource source, MessageLevel level, const String& message, unsigned long requestIdentifier)
 {
-    m_client->reportServiceWorkerConsoleMessage(scriptURL, clientOrigin, source, level, message, requestIdentifier);
+    protect(m_client)->reportServiceWorkerConsoleMessage(scriptURL, clientOrigin, source, level, message, requestIdentifier);
 }
 
 void WebsiteDataStore::workerUpdatedAppBadge(const WebCore::SecurityOriginData& origin, std::optional<uint64_t> badge)
 {
-    m_client->workerUpdatedAppBadge(origin, badge);
+    protect(m_client)->workerUpdatedAppBadge(origin, badge);
 }
 
 bool WebsiteDataStore::hasClientGetDisplayedNotifications() const
 {
-    return m_client->hasGetDisplayedNotifications();
+    return protect(m_client)->hasGetDisplayedNotifications();
 }
 
 void WebsiteDataStore::getNotifications(const URL& registrationalURL, CompletionHandler<void(Vector<WebCore::NotificationData>&&)>&& completionHandler)
 {
-    m_client->getDisplayedNotifications(WebCore::SecurityOriginData::fromURL(registrationalURL), WTF::move(completionHandler));
+    protect(m_client)->getDisplayedNotifications(WebCore::SecurityOriginData::fromURL(registrationalURL), WTF::move(completionHandler));
 }
 
 #if ENABLE(INSPECTOR_NETWORK_THROTTLING)
@@ -3149,7 +3149,7 @@ void WebsiteDataStore::processPushMessage(WebPushMessage&& pushMessage, Completi
         handled = showPersistentNotification(nullptr, pushMessageCopy.notificationPayloadToCoreData());
 
         if (pushMessageCopy.notificationPayload->appBadge)
-            m_client->workerUpdatedAppBadge(WebCore::SecurityOriginData::fromURL(pushMessageCopy.registrationURL), *pushMessageCopy.notificationPayload->appBadge);
+            protect(m_client)->workerUpdatedAppBadge(WebCore::SecurityOriginData::fromURL(pushMessageCopy.registrationURL), *pushMessageCopy.notificationPayload->appBadge);
         completionHandler(handled);
     };
 

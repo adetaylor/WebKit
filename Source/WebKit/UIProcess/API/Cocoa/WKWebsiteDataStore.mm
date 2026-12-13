@@ -96,6 +96,12 @@
 class WebsiteDataStoreClient final : public WebKit::WebsiteDataStoreClient {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(WebsiteDataStoreClient);
 public:
+    static Ref<WebsiteDataStoreClient> create(WKWebsiteDataStore *dataStore, id<_WKWebsiteDataStoreDelegate> delegate)
+    {
+        return adoptRef(*new WebsiteDataStoreClient(dataStore, delegate));
+    }
+
+private:
     WebsiteDataStoreClient(WKWebsiteDataStore *dataStore, id<_WKWebsiteDataStoreDelegate> delegate)
         : m_dataStore(dataStore)
         , m_delegate(delegate)
@@ -116,7 +122,6 @@ public:
     {
     }
 
-private:
     void webCryptoMasterKey(CompletionHandler<void(std::optional<Vector<uint8_t>>&&)>&& completionHandler) final
     {
         if (!m_hasWebCryptoMasterKeySelector || !m_delegate)
@@ -133,7 +138,7 @@ private:
         }).get()];
     }
 
-    void didEvictDataForDomains(const Vector<WebCore::RegistrableDomain>& domains) final
+    void didEvictDataForDomains(Vector<WebCore::RegistrableDomain> domains) final
     {
         if (!m_hasDidPerformEvictionForDomainsSelector || !m_delegate)
             return;
@@ -206,14 +211,14 @@ private:
         [m_delegate.get() websiteDataStore:m_dataStore.get().get() openWindow:nsURL.get() fromServiceWorkerOrigin:protect(wrapper(apiOrigin.get())).get() completionHandler:completionHandler.get()];
     }
 
-    void reportServiceWorkerConsoleMessage(const URL&, const WebCore::SecurityOriginData&, MessageSource, MessageLevel, const String& message, unsigned long)
+    void reportServiceWorkerConsoleMessage(URL, WebCore::SecurityOriginData, MessageSource, MessageLevel, String message, unsigned long) final
     {
         if (![m_delegate.get() respondsToSelector:@selector(websiteDataStore:reportServiceWorkerConsoleMessage:)])
             return;
         [m_delegate.get() websiteDataStore:m_dataStore.get().get() reportServiceWorkerConsoleMessage:message.createNSString().get()];
     }
 
-    bool showNotification(const WebCore::NotificationData& data) final
+    bool showNotification(WebCore::NotificationData data) final
     {
         if (!m_hasShowNotificationSelector || !m_delegate || !m_dataStore)
             return false;
@@ -269,7 +274,7 @@ private:
         [m_delegate.get() websiteDataStore:m_dataStore.get().get() getDisplayedNotificationsForWorkerOrigin:protect(wrapper(apiOrigin.get())).get() completionHandler:delegateCompletionHandler.get()];
     }
 
-    void workerUpdatedAppBadge(const WebCore::SecurityOriginData& origin, std::optional<uint64_t> badge) final
+    void workerUpdatedAppBadge(WebCore::SecurityOriginData origin, std::optional<uint64_t> badge) final
     {
         if (!m_hasWorkerUpdatedAppBadgeSelector || !m_delegate || !m_dataStore)
             return;
@@ -282,7 +287,7 @@ private:
         [m_delegate.get() websiteDataStore:m_dataStore.get().get() workerOrigin:protect(wrapper(apiOrigin.get())).get() updatedAppBadge:nsBadge.get()];
     }
 
-    void navigationToNotificationActionURL(const URL& url) final
+    void navigationToNotificationActionURL(URL url) final
     {
         if (!m_hasNavigateToNotificationActionURLSelector || !m_delegate || !m_dataStore)
             return;
@@ -312,7 +317,7 @@ private:
         [m_delegate.get() requestBackgroundFetchPermission:mainFrameURL.createNSURL().get() frameOrigin:frameURL.createNSURL().get() decisionHandler:decisionHandler.get()];
     }
 
-    void notifyBackgroundFetchChange(const String& backgroundFetchIdentifier, WebKit::BackgroundFetchChange backgroundFetchChange) final
+    void notifyBackgroundFetchChange(String backgroundFetchIdentifier, WebKit::BackgroundFetchChange backgroundFetchChange) final
     {
         if (!m_hasNotifyBackgroundFetchChangeSelector)
             return;
@@ -332,7 +337,7 @@ private:
         [m_delegate.get() notifyBackgroundFetchChange:backgroundFetchIdentifier.createNSString().get() change:change];
     }
 
-    void didAllowPrivateTokenUsageByThirdPartyForTesting(bool wasAllowed, WTF::URL&& resourceURL) final
+    void didAllowPrivateTokenUsageByThirdPartyForTesting(bool wasAllowed, WTF::URL resourceURL) final
     {
         if (!m_hasDidAllowPrivateTokenUsageByThirdPartyForTestingSelector)
             return;
@@ -340,7 +345,7 @@ private:
         [m_delegate.get() websiteDataStore:m_dataStore.get().get() didAllowPrivateTokenUsageByThirdPartyForTesting:wasAllowed forResourceURL:resourceURL.createNSURL().get()];
     }
 
-    void didExceedMemoryFootprintThreshold(size_t footprint, const String& domain, unsigned pageCount, Seconds processLifetime, bool inForeground, WebCore::WasPrivateRelayed wasPrivateRelayed, CanSuspend canSuspend)
+    void didExceedMemoryFootprintThreshold(size_t footprint, String domain, unsigned pageCount, Seconds processLifetime, bool inForeground, WebCore::WasPrivateRelayed wasPrivateRelayed, CanSuspend canSuspend) final
     {
         if (!m_hasDidExceedMemoryFootprintThresholdSelector)
             return;
@@ -1128,7 +1133,7 @@ struct WKWebsiteData {
 - (void)set_delegate:(id <_WKWebsiteDataStoreDelegate>)delegate
 {
     _delegate = delegate;
-    protect(*_websiteDataStore)->setClient(makeUniqueRef<WebsiteDataStoreClient>(self, delegate));
+    protect(*_websiteDataStore)->setClient(WebsiteDataStoreClient::create(self, delegate));
 }
 
 - (_WKWebsiteDataStoreConfiguration *)_configuration
@@ -1324,7 +1329,7 @@ struct WKWebsiteData {
     if (!notificationData.navigateURL.isEmpty() && _websiteDataStore->configuration().isDeclarativeWebPushEnabled()) {
         RELEASE_LOG(Push, "Sending persistent notification clicked with default action URL. Requesting navigation to it now.");
 
-        _websiteDataStore->client().navigationToNotificationActionURL(notificationData.navigateURL);
+        protect(_websiteDataStore->client())->navigationToNotificationActionURL(notificationData.navigateURL);
         completionHandler(true);
         return;
     }
