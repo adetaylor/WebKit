@@ -85,7 +85,7 @@ bool RemoteSharedResourceCache::addNativeImage(RemoteNativeImageReference refere
     return m_nativeImages.add(reference, WTF::move(image));
 }
 
-RefPtr<NativeImage> RemoteSharedResourceCache::readNativeImage(RemoteNativeImageReadReference&& read, Seconds timeout)
+RefPtr<NativeImage> RemoteSharedResourceCache::readNativeImage(RemoteNativeImageReadReference read, Seconds timeout)
 {
     return m_nativeImages.read(WTF::move(read), timeout);
 }
@@ -95,7 +95,7 @@ std::optional<RefPtr<NativeImage>> RemoteSharedResourceCache::readNativeImage(IP
     return m_nativeImages.read(connection, WTF::move(read));
 }
 
-void RemoteSharedResourceCache::releaseNativeImage(RemoteNativeImageWriteReference&& write)
+void RemoteSharedResourceCache::releaseNativeImage(RemoteNativeImageWriteReference write)
 {
     m_nativeImages.remove(WTF::move(write));
 }
