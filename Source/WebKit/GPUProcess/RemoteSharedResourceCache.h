@@ -73,7 +73,7 @@ public:
     RefPtr<WebCore::ImageBuffer> takeSerializedImageBuffer(RemoteSerializedImageBufferIdentifier);
 
     bool addNativeImage(RemoteNativeImageReference, Ref<WebCore::NativeImage>);
-    RefPtr<WebCore::NativeImage> readNativeImage(RemoteNativeImageReadReference&&, Seconds timeout);
+    RefPtr<WebCore::NativeImage> readNativeImage(RemoteNativeImageReadReference, Seconds timeout);
     // For stream message handlers: std::nullopt means that the handler should defer the message.
     std::optional<RefPtr<WebCore::NativeImage>> readNativeImage(IPC::StreamServerConnection&, RemoteNativeImageReadReference&&);
 
@@ -102,7 +102,7 @@ private:
 
     // Messages
     void releaseSerializedImageBuffer(RemoteSerializedImageBufferIdentifier);
-    void releaseNativeImage(RemoteNativeImageWriteReference&&);
+    void releaseNativeImage(RemoteNativeImageWriteReference);
 
     IPC::ThreadSafeObjectHeap<RemoteSerializedImageBufferIdentifier, RefPtr<WebCore::ImageBuffer>> m_serializedImageBuffers;
     IPC::ThreadSafeObjectHeap<WebCore::RenderingResourceIdentifier, RefPtr<WebCore::NativeImage>> m_nativeImages;
