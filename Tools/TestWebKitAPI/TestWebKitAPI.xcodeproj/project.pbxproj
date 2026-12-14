@@ -955,6 +955,7 @@
 				WebCore/CSSTokenizerBench.cpp,
 				WebCore/CSSTokenizerTests.cpp,
 				WebCore/CSSValueAggregates.cpp,
+				WebCore/CSSValuesBench.cpp,
 				WebCore/CtapPinTest.cpp,
 				WebCore/CtapRequestTest.cpp,
 				WebCore/CtapResponseTest.cpp,
