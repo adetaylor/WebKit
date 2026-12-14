@@ -594,6 +594,8 @@
 		ADC311B810364301AB7D7F7E /* CSSStylePropertiesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 872E3F1E99D74C8CA85C81A4 /* CSSStylePropertiesSwift.swift */; };
 		9295DBBB4E4144E89563BB3B /* CSSOMRulesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0542EE125C44C69A4D6EC72 /* CSSOMRulesSwift.swift */; };
 		27DDBF9725C54A5287E33795 /* CSSMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 946D37471D6D060C0077084F /* CSSMarkup.cpp */; };
+		B246783781C6B3D76FB25154 /* CSSStyleProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC2387E82D88D3BA00698102 /* CSSStyleProperties.cpp */; };
+		FD04AA8C7D873B7276C3CA82 /* StyleProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A80E6DF90A199067007FB8C5 /* StyleProperties.cpp */; };
 		0D99CE64E833B5883C5E7931 /* CSSPrimitiveValue.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A80E6CDB0A1989CA007FB8C5 /* CSSPrimitiveValue.cpp */; };
 		51D310C8EA12BD4519165FDB /* CSSUnits.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0F6B7079237BC12F0052CA47 /* CSSUnits.cpp */; };
 		9AE10996F4E11DB2A7FF24CE /* CSSValue.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AD03AAF81468453900A39B5B /* CSSValue.cpp */; };
@@ -6035,6 +6037,7 @@
 		BC64B4D60CB4298A005F2B62 /* CSSFontFace.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4CE0CB4298A005F2B62 /* CSSFontFace.h */; };
 		BC64B4D80CB4298A005F2B62 /* CSSFontFaceSource.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4D00CB4298A005F2B62 /* CSSFontFaceSource.h */; };
 		BC64B4DA0CB4298A005F2B62 /* CSSFontFaceSrcValue.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4D20CB4298A005F2B62 /* CSSFontFaceSrcValue.h */; };
+		879DC98927A6F2DAC87C6024 /* CSSFontPaletteValuesRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 1CEAA52D26F31A3C00868507 /* CSSFontPaletteValuesRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC64B4DC0CB4298A005F2B62 /* CSSFontSelector.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4D40CB4298A005F2B62 /* CSSFontSelector.h */; };
 		BC6616852FBF6EDE006B8E8E /* DeprecatedCSSOMValueList.h in Headers */ = {isa = PBXBuildFile; fileRef = BC66167F2FBF6B62006B8E8E /* DeprecatedCSSOMValueList.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC6616862FBF6EF8006B8E8E /* DeprecatedCSSOMValue.h in Headers */ = {isa = PBXBuildFile; fileRef = BC66167C2FBF6B62006B8E8E /* DeprecatedCSSOMValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -46728,6 +46731,7 @@
 				C26017A41C72DC9900F74A16 /* CSSFontFaceSet.h in Headers */,
 				BC64B4D80CB4298A005F2B62 /* CSSFontFaceSource.h in Headers */,
 				BC64B4DA0CB4298A005F2B62 /* CSSFontFaceSrcValue.h in Headers */,
+				879DC98927A6F2DAC87C6024 /* CSSFontPaletteValuesRule.h in Headers */,
 				4A6E9FC413C17D1D0046A7F8 /* CSSFontFeatureValue.h in Headers */,
 				BC64B4DC0CB4298A005F2B62 /* CSSFontSelector.h in Headers */,
 				C2E38F021E84573500CA3ADF /* CSSFontStyleRangeValue.h in Headers */,
@@ -53177,6 +53181,8 @@
 				0D31D21509ED4FB19DA83503 /* CSSCounterStyleRule.cpp in Sources */,
 				35BAC54763B340CB9676FBDB /* CSSCounterStylesSwift.swift in Sources */,
 				27DDBF9725C54A5287E33795 /* CSSMarkup.cpp in Sources */,
+				B246783781C6B3D76FB25154 /* CSSStyleProperties.cpp in Sources */,
+				FD04AA8C7D873B7276C3CA82 /* StyleProperties.cpp in Sources */,
 				0D99CE64E833B5883C5E7931 /* CSSPrimitiveValue.cpp in Sources */,
 				51D310C8EA12BD4519165FDB /* CSSUnits.cpp in Sources */,
 				9AE10996F4E11DB2A7FF24CE /* CSSValue.cpp in Sources */,
