@@ -99,6 +99,8 @@ private:
 
     static uintptr_t createSwiftState();
     static void destroySwiftState(uintptr_t);
+    // m_swiftState, for Swift, which can only read it.
+    uintptr_t swiftState() const { return m_swiftState; }
 
     // Messages
     void releaseSerializedImageBuffer(RemoteSerializedImageBufferIdentifier);
@@ -112,7 +114,7 @@ private:
     const Ref<WebCore::IOSurfacePool> m_ioSurfacePool;
 #endif
     // A retained reference to the Swift state, as an address, from the constructor to the destructor.
-    const uintptr_t m_swiftState;
+    SWIFT_UNSAFE const uintptr_t m_swiftState;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 #if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)

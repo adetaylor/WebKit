@@ -42,7 +42,7 @@ using namespace WebCore;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBufferShareableBitmapBackend);
 
-IntSize ImageBufferShareableBitmapBackend::calculateSafeBackendSize(const WebCore::ImageBufferParameters& parameters)
+IntSize ImageBufferShareableBitmapBackend::calculateSafeBackendSize(WebCore::ImageBufferParameters parameters)
 {
     IntSize backendSize = parameters.backendSize();
     if (backendSize.isEmpty())
@@ -55,7 +55,7 @@ IntSize ImageBufferShareableBitmapBackend::calculateSafeBackendSize(const WebCor
     return backendSize;
 }
 
-unsigned ImageBufferShareableBitmapBackend::calculateBytesPerRow(const IntSize& backendSize, PixelFormat pixelFormat, const ColorSpace& colorSpace)
+unsigned ImageBufferShareableBitmapBackend::calculateBytesPerRow(IntSize backendSize, PixelFormat pixelFormat, ColorSpace colorSpace)
 {
     ASSERT(!backendSize.isEmpty());
     return ShareableBitmapConfiguration::calculateBytesPerRow(backendSize, pixelFormat, colorSpace);

@@ -38,6 +38,7 @@
 #include <WebCore/RenderingMode.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 
@@ -115,6 +116,9 @@ public:
     virtual RenderingMode renderingMode() const { return RenderingMode::Unaccelerated; }
     virtual size_t memoryCost() const { return calculateMemoryCost(m_backendSize, bytesPerRow()); }
     NODELETE WEBCORE_EXPORT AffineTransform baseTransform() const;
+    // Public so that Swift can read them.
+    IntSize size() const { return m_backendSize; }
+    PixelFormat pixelFormat() const { return m_bufferFormat.pixelFormat; }
 
     virtual GraphicsContext& context() = 0;
     virtual void flushContext() { }
@@ -122,7 +126,7 @@ public:
 
     virtual RefPtr<NativeImage> copyNativeImage() = 0;
     virtual RefPtr<NativeImage> createNativeImageReference() = 0;
-    WEBCORE_EXPORT virtual RefPtr<NativeImage> sinkIntoNativeImage();
+    SWIFT_UNSAFE WEBCORE_EXPORT virtual RefPtr<NativeImage> sinkIntoNativeImage();
 
     WEBCORE_EXPORT void convertToLuminanceMask();
     virtual void transformToColorSpace(const ColorSpace&) { }
@@ -147,7 +151,7 @@ public:
     // Destroys the GraphicsContext, dropping the state it holds. The state can
     // reference resources owned by other objects, so this is how an ImageBuffer
     // is detached from its surroundings.
-    virtual void releaseGraphicsContext() { }
+    SWIFT_UNSAFE virtual void releaseGraphicsContext() { }
     // Backends that cannot destroy their context must leave hasGraphicsContext() true;
     // such an ImageBuffer must not be handed to a different owner.
     virtual bool hasGraphicsContext() const { return true; }
@@ -181,11 +185,9 @@ protected:
 
     virtual unsigned bytesPerRow() const = 0;
 
-    IntSize size() const { return m_backendSize; }
     float resolutionScale() const { return m_resolutionScale; }
     const ColorSpace& colorSpace() const LIFETIME_BOUND { return m_colorSpace; }
     ImageBufferFormat bufferFormat() const { return m_bufferFormat; }
-    PixelFormat pixelFormat() const { return m_bufferFormat.pixelFormat; }
     RenderingPurpose purpose() const { return m_purpose; }
 
 #if ENABLE(PIXEL_FORMAT_RGBA16F)

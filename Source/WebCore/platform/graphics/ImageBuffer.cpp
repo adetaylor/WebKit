@@ -150,8 +150,9 @@ bool ImageBuffer::sizeNeedsClamping(const FloatSize& size)
         || floorf(std::max(size.width(), size.height())) > MaxClampedDimension;
 }
 
-RefPtr<ImageBuffer> SerializedImageBuffer::sinkIntoImageBuffer(std::unique_ptr<SerializedImageBuffer> buffer, GraphicsClient* graphicsClient)
+RefPtr<ImageBuffer> SerializedImageBuffer::sinkIntoImageBuffer(SerializedImageBufferUniquePtrArgument argument, GraphicsClient* graphicsClient)
 {
+    std::unique_ptr<SerializedImageBuffer> buffer = argument.take();
     if (graphicsClient)
         return graphicsClient->sinkIntoImageBuffer(WTF::move(buffer));
     return buffer->sinkIntoImageBuffer();
@@ -200,7 +201,7 @@ std::unique_ptr<SerializedImageBuffer> ImageBuffer::sinkIntoSerializedImageBuffe
 #endif
 }
 
-std::unique_ptr<SerializedImageBuffer> ImageBuffer::sinkIntoSerializedImageBuffer(RefPtr<ImageBuffer>&& image)
+std::unique_ptr<SerializedImageBuffer> ImageBuffer::sinkIntoSerializedImageBuffer(RefPtr<ImageBuffer> image)
 {
     RELEASE_ASSERT(image->hasOneRef());
     RefPtr<ImageBuffer> move = WTF::move(image);
@@ -555,8 +556,9 @@ std::unique_ptr<ThreadSafeImageBufferFlusher> ImageBuffer::createFlusher()
     return nullptr;
 }
 
-std::optional<ImageBufferTransferHandle> SerializedImageBuffer::sinkIntoTransferHandle(std::unique_ptr<SerializedImageBuffer> buffer)
+std::optional<ImageBufferTransferHandle> SerializedImageBuffer::sinkIntoTransferHandle(SerializedImageBufferUniquePtrArgument argument)
 {
+    std::unique_ptr<SerializedImageBuffer> buffer = argument.take();
     if (!buffer)
         return std::nullopt;
     return sinkSerializedIntoTransferHandle(*buffer);
@@ -567,7 +569,7 @@ std::optional<ImageBufferTransferHandle> SerializedImageBuffer::sinkSerializedIn
     return buffer.sinkIntoTransferHandle();
 }
 
-RefPtr<ImageBuffer> ImageBuffer::createFromTransferHandle(const ImageBufferTransferHandle& handle, GraphicsClient* graphicsClient)
+RefPtr<ImageBuffer> ImageBuffer::createFromTransferHandle(ImageBufferTransferHandle handle, GraphicsClient* graphicsClient)
 {
     if (!graphicsClient)
         return nullptr;
@@ -588,7 +590,7 @@ std::optional<DynamicContentScalingDisplayList> ImageBuffer::dynamicContentScali
 }
 #endif
 
-void ImageBuffer::transferToNewContext(const ImageBufferCreationContext& context)
+void ImageBuffer::transferToNewContext(ImageBufferCreationContext context)
 {
     if (auto* backend = m_backend.get())
         backend->transferToNewContext(context);
