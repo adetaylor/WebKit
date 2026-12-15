@@ -39,6 +39,7 @@
 #include <WebCore/RenderingResourceIdentifier.h>
 #include <wtf/Function.h>
 #include <wtf/OptionSet.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
@@ -74,6 +75,9 @@ class GraphicsClient;
 class ScriptExecutionContext;
 class SerializedImageBuffer;
 
+// The parameter of a function that Swift implements and that consumes a SerializedImageBuffer.
+using SerializedImageBufferUniquePtrArgument = WTF::MoveOnlyArgument<std::unique_ptr<SerializedImageBuffer>>;
+
 struct ImageBufferCreationContext {
 #if HAVE(IOSURFACE)
     RefPtr<IOSurfacePool> surfacePool;
@@ -97,7 +101,7 @@ struct ImageBufferTransferHandle {
     size_t memoryCost;
 };
 
-class ImageBuffer : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ImageBuffer> {
+class SWIFT_PRIVATE_FILEID("WebCore/ImageBuffer.swift") ImageBuffer : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ImageBuffer> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(ImageBuffer, WEBCORE_EXPORT);
 public:
     using Parameters = ImageBufferParameters;
@@ -111,7 +115,7 @@ public:
 
     // Claims a buffer another process handed to this one. Null only when this process has no
     // rendering backend to claim into; an unsatisfiable claim is caught on the far side instead.
-    WEBCORE_EXPORT static RefPtr<ImageBuffer> createFromTransferHandle(const ImageBufferTransferHandle&, GraphicsClient*);
+    WEBCORE_EXPORT static RefPtr<ImageBuffer> createFromTransferHandle(ImageBufferTransferHandle, GraphicsClient*);
 
     template<typename BackendType, typename ImageBufferType = ImageBuffer, typename... Arguments>
     static RefPtr<ImageBufferType> create(const FloatSize& size, float resolutionScale, const ColorSpace& colorSpace, ImageBufferFormat bufferFormat, RenderingPurpose purpose, const ImageBufferCreationContext& creationContext, Arguments&&... arguments)
@@ -162,7 +166,7 @@ public:
     WEBCORE_EXPORT virtual std::optional<RenderingMode> getEffectiveRenderingModeForTesting() const;
     bool hasBackend() const { return !!backend(); }
 
-    WEBCORE_EXPORT void transferToNewContext(const ImageBufferCreationContext&);
+    WEBCORE_EXPORT void transferToNewContext(ImageBufferCreationContext);
 
     RenderingResourceIdentifier renderingResourceIdentifier() const { return m_renderingResourceIdentifier; }
 
@@ -215,7 +219,7 @@ public:
     //     buffer = nullptr;
     SWIFT_UNSAFE WEBCORE_EXPORT static RefPtr<NativeImage> sinkIntoNativeImage(RefPtr<ImageBuffer>);
     SWIFT_UNSAFE WEBCORE_EXPORT static RefPtr<ImageBuffer> sinkIntoBufferForDifferentThread(RefPtr<ImageBuffer>);
-    SWIFT_UNSAFE WEBCORE_EXPORT static std::unique_ptr<SerializedImageBuffer> sinkIntoSerializedImageBuffer(RefPtr<ImageBuffer>&&);
+    SWIFT_UNSAFE WEBCORE_EXPORT static std::unique_ptr<SerializedImageBuffer> sinkIntoSerializedImageBuffer(RefPtr<ImageBuffer>);
 
     WEBCORE_EXPORT virtual void convertToLuminanceMask();
     WEBCORE_EXPORT virtual void transformToColorSpace(const ColorSpace& newColorSpace);
@@ -240,15 +244,15 @@ public:
 protected:
     WEBCORE_EXPORT ImageBuffer(ImageBufferParameters, const WebCore::ImageBufferCreationContext&, std::unique_ptr<ImageBufferBackend>&&, RenderingResourceIdentifier = RenderingResourceIdentifier::generate());
 
-    WEBCORE_EXPORT virtual RefPtr<NativeImage> sinkIntoNativeImage();
-    WEBCORE_EXPORT virtual RefPtr<ImageBuffer> sinkIntoBufferForDifferentThread();
-    WEBCORE_EXPORT virtual std::unique_ptr<SerializedImageBuffer> sinkIntoSerializedImageBuffer();
+    SWIFT_UNSAFE WEBCORE_EXPORT virtual RefPtr<NativeImage> sinkIntoNativeImage();
+    SWIFT_UNSAFE WEBCORE_EXPORT virtual RefPtr<ImageBuffer> sinkIntoBufferForDifferentThread();
+    SWIFT_UNSAFE WEBCORE_EXPORT virtual std::unique_ptr<SerializedImageBuffer> sinkIntoSerializedImageBuffer();
 
-    WEBCORE_EXPORT void setBackend(std::unique_ptr<ImageBufferBackend>&&);
+    SWIFT_UNSAFE WEBCORE_EXPORT void setBackend(std::unique_ptr<ImageBufferBackend>&&);
     ImageBufferBackend* backend() const LIFETIME_BOUND { return m_backend.get(); }
 
     Parameters m_parameters;
-    std::unique_ptr<ImageBufferBackend> m_backend;
+    SWIFT_UNSAFE std::unique_ptr<ImageBufferBackend> m_backend;
     RenderingResourceIdentifier m_renderingResourceIdentifier;
     bool m_hasForcedPurgeForTesting { false };
 };
@@ -265,11 +269,11 @@ public:
     virtual size_t memoryCost() const = 0;
     virtual std::unique_ptr<SerializedImageBuffer> clone() const { return nullptr; }
 
-    WEBCORE_EXPORT static RefPtr<ImageBuffer> sinkIntoImageBuffer(std::unique_ptr<SerializedImageBuffer>, GraphicsClient* = nullptr);
+    WEBCORE_EXPORT static RefPtr<ImageBuffer> sinkIntoImageBuffer(SerializedImageBufferUniquePtrArgument, GraphicsClient* = nullptr);
 
     // Returns nullopt if this kind of buffer cannot cross a process boundary. The buffer is spent
     // either way.
-    WEBCORE_EXPORT static std::optional<ImageBufferTransferHandle> sinkIntoTransferHandle(std::unique_ptr<SerializedImageBuffer>);
+    WEBCORE_EXPORT static std::optional<ImageBufferTransferHandle> sinkIntoTransferHandle(SerializedImageBufferUniquePtrArgument);
     // What sinkIntoTransferHandle() passes the pointee to, so that Swift can implement it.
     WEBCORE_EXPORT static std::optional<ImageBufferTransferHandle> sinkSerializedIntoTransferHandle(SerializedImageBuffer&);
 

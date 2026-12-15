@@ -72,7 +72,7 @@ extension WebKit.RemoteSharedResourceCache {
     }
 
     private var state: RemoteSharedResourceCacheState {
-        let swiftState = m_swiftState
+        let swiftState = self.swiftState()
         return withExtendedLifetime(self) {
             // Safety: m_swiftState is a retained RemoteSharedResourceCacheState from the constructor to the destructor, and
             // nothing changes it; withExtendedLifetime(self) keeps self alive until the object is retained.

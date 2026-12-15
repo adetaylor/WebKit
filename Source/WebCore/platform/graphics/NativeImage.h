@@ -36,6 +36,7 @@
 #include <WebCore/RenderingResource.h>
 #include <wtf/CheckedRef.h>
 #include <wtf/Lock.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 
@@ -67,7 +68,7 @@ class PixelBuffer;
 class ShareableBitmap;
 struct ImageOrientation;
 
-class NativeImage : public ThreadSafeRefCounted<NativeImage>, public CanMakeThreadSafeCheckedPtr<NativeImage> {
+class SWIFT_PRIVATE_FILEID("WebCore/NativeImage.swift") NativeImage : public ThreadSafeRefCounted<NativeImage>, public CanMakeThreadSafeCheckedPtr<NativeImage> {
     WTF_MAKE_TZONE_ALLOCATED(NativeImage);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(NativeImage);
 public:
@@ -154,17 +155,17 @@ protected:
     WEBCORE_EXPORT NativeImage(PlatformImagePtr&&, std::optional<GainMap>&&);
 #endif
 
-    void computeHeadroom() const WTF_REQUIRES_LOCK(m_lock);
+    SWIFT_UNSAFE void computeHeadroom() const WTF_REQUIRES_LOCK(m_lock);
 
     mutable Lock m_lock;
-    mutable PlatformImagePtr m_platformImage WTF_GUARDED_BY_LOCK(m_lock);
-    mutable std::optional<GainMap> m_gainMap;
-    mutable Headroom m_baseImageHeadroom { Headroom::None };
-    mutable Headroom m_headroom { Headroom::None };
+    SWIFT_UNSAFE mutable PlatformImagePtr m_platformImage WTF_GUARDED_BY_LOCK(m_lock);
+    SWIFT_UNSAFE mutable std::optional<GainMap> m_gainMap;
+    SWIFT_UNSAFE mutable Headroom m_baseImageHeadroom { Headroom::None };
+    SWIFT_UNSAFE mutable Headroom m_headroom { Headroom::None };
     mutable WeakHashSet<RenderingResourceObserver> m_observers;
 #if ENABLE(AX_CUSTOM_COLOR_MODE) && USE(CG)
-    mutable std::optional<ImagePaintTimeTransformation> m_paintTimeTransformation WTF_GUARDED_BY_LOCK(m_lock);
-    mutable HashMap<IntRect, ImagePaintTimeTransformation> m_subimagePaintTimeTransformations WTF_GUARDED_BY_LOCK(m_lock);
+    SWIFT_UNSAFE mutable std::optional<ImagePaintTimeTransformation> m_paintTimeTransformation WTF_GUARDED_BY_LOCK(m_lock);
+    SWIFT_UNSAFE mutable HashMap<IntRect, ImagePaintTimeTransformation> m_subimagePaintTimeTransformations WTF_GUARDED_BY_LOCK(m_lock);
 #endif
     RenderingResourceIdentifier m_renderingResourceIdentifier { RenderingResourceIdentifier::generate() };
 #if USE(SKIA)

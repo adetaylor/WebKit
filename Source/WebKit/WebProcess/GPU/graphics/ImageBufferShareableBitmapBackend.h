@@ -27,6 +27,7 @@
 
 #include "ImageBufferBackendHandleSharing.h"
 #include <WebCore/ImageBuffer.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 #if USE(CG)
@@ -52,14 +53,14 @@ using ImageBufferShareableBitmapBackendBase = WebCore::ImageBufferCairoBackend;
 using ImageBufferShareableBitmapBackendBase = WebCore::ImageBufferSkiaBackend;
 #endif
 
-class ImageBufferShareableBitmapBackend final : public ImageBufferShareableBitmapBackendBase, public ImageBufferBackendHandleSharing {
+class SWIFT_PRIVATE_FILEID("WebKit/ImageBufferBackends.swift") ImageBufferShareableBitmapBackend final : public ImageBufferShareableBitmapBackendBase, public ImageBufferBackendHandleSharing {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferShareableBitmapBackend);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferShareableBitmapBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferShareableBitmapBackend);
 
 public:
-    static WebCore::IntSize calculateSafeBackendSize(const WebCore::ImageBufferParameters&);
-    static unsigned calculateBytesPerRow(const WebCore::IntSize& backendSize, WebCore::PixelFormat, const WebCore::ColorSpace&);
+    static WebCore::IntSize calculateSafeBackendSize(WebCore::ImageBufferParameters);
+    static unsigned calculateBytesPerRow(WebCore::IntSize backendSize, WebCore::PixelFormat, WebCore::ColorSpace);
 
     static std::unique_ptr<ImageBufferShareableBitmapBackend> create(const WebCore::ImageBufferParameters&, const WebCore::ImageBufferCreationContext&);
     static std::unique_ptr<ImageBufferShareableBitmapBackend> create(const WebCore::ImageBufferParameters&, WebCore::ShareableBitmap::Handle);
@@ -94,7 +95,7 @@ private:
     void releaseGraphicsContext() final;
     bool hasGraphicsContext() const final { return !!m_context; }
 
-    const Ref<WebCore::ShareableBitmap> m_bitmap;
+    SWIFT_UNSAFE const Ref<WebCore::ShareableBitmap> m_bitmap;
     std::unique_ptr<WebCore::GraphicsContext> m_context;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
