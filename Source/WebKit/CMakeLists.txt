@@ -2019,10 +2019,22 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/Inspector/WebInspectorUtilities.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/WebPageDebuggable.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/WebPageInspectorController.swift
+    ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Lifecycle.swift
     ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Messages.swift
     ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Storage.swift
     ${WEBKIT_DIR}/UIProcess/StdlibExtras.swift
     ${WEBKIT_DIR}/UIProcess/WebBackForwardList.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesHolder.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesPersistence.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSitePersistence.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSiteState.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebDeviceOrientationAndMotionAccessController.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataHandlerHolder.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataRecord.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+DataManagement.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Network.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Statistics.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStoreConfiguration.swift
 )
 
 if (PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
