@@ -70,4 +70,42 @@ TEST(WebCore, LayoutRoundedRectContainsRect)
     EXPECT_TRUE(nonRoundedRect.contains(roundedRectBounds));
 }
 
+// setRadiiForEdges takes its Radii by value: a call that passes the object's own radii must leave it unchanged and
+// equal the call that passes a copy, for every combination of edges.
+TEST(WebCore, LayoutRoundedRectRadiiSetForEdgesAliased)
+{
+    using Radii = LayoutRoundedRect::Radii;
+    Radii self({ 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 });
+    Radii other({ 11, 12 }, { 13, 14 }, { 15, 16 }, { 17, 18 });
+    for (unsigned mask = 0; mask < 16; ++mask) {
+        bool top = mask & 1;
+        bool right = mask & 2;
+        bool bottom = mask & 4;
+        bool left = mask & 8;
+        RectEdges<bool> edges(top, right, bottom, left);
+
+        Radii aliased = self;
+        aliased.setRadiiForEdges(aliased, edges);
+        EXPECT_TRUE(aliased == self) << mask;
+
+        Radii copied = self;
+        Radii copyOfSelf = self;
+        copied.setRadiiForEdges(copyOfSelf, edges);
+        EXPECT_TRUE(copied == aliased) << mask;
+
+        Radii expected = self;
+        if (top && left)
+            expected = Radii(other.topLeft(), expected.topRight(), expected.bottomLeft(), expected.bottomRight());
+        if (top && right)
+            expected = Radii(expected.topLeft(), other.topRight(), expected.bottomLeft(), expected.bottomRight());
+        if (bottom && left)
+            expected = Radii(expected.topLeft(), expected.topRight(), other.bottomLeft(), expected.bottomRight());
+        if (bottom && right)
+            expected = Radii(expected.topLeft(), expected.topRight(), expected.bottomLeft(), other.bottomRight());
+        Radii viaOther = self;
+        viaOther.setRadiiForEdges(other, edges);
+        EXPECT_TRUE(viaOther == expected) << mask;
+    }
+}
+
 }

@@ -104,7 +104,7 @@ void LayoutRoundedRect::inflateWithRadii(LayoutUnit amount)
     m_radii.scale(factor);
 }
 
-void LayoutRoundedRect::Radii::setRadiiForEdges(const LayoutRoundedRect::Radii& radii, RectEdges<bool> includeEdges)
+void LayoutRoundedRect::Radii::setRadiiForEdges(LayoutRoundedRect::Radii radii, RectEdges<bool> includeEdges)
 {
     if (includeEdges.top()) {
         if (includeEdges.left())

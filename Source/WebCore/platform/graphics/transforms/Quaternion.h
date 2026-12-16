@@ -39,11 +39,11 @@ struct Quaternion {
         return x == other.x && y == other.y && z == other.z && w == other.w;
     }
 
-    Quaternion slerp(const Quaternion& other, double progress);
-    NODELETE WEBCORE_EXPORT Quaternion accumulate(const Quaternion& other) const;
+    Quaternion slerp(Quaternion other, double progress);
+    NODELETE WEBCORE_EXPORT Quaternion accumulate(Quaternion other) const;
     NODELETE WEBCORE_EXPORT Quaternion conjugate() const;
     NODELETE WEBCORE_EXPORT FloatPoint3D rotate(FloatPoint3D) const;
-    Quaternion interpolate(const Quaternion& other, double progress, CompositeOperation);
+    Quaternion interpolate(Quaternion other, double progress, CompositeOperation);
 };
 
 } // namespace WebCore

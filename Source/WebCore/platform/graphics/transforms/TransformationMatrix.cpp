@@ -280,7 +280,7 @@ TransformationMatrix::TransformationMatrix(const AffineTransform& t)
     setMatrix(t.a(), t.b(), t.c(), t.d(), t.e(), t.f());
 }
 
-TransformationMatrix TransformationMatrix::fromQuaternion(const Quaternion& q)
+TransformationMatrix TransformationMatrix::fromQuaternion(Quaternion q)
 {
     double xx = q.x * q.x;
     double yy = q.y * q.y;
@@ -1115,7 +1115,7 @@ bool TransformationMatrix::decompose4(Decomposed4Type& decomp) const
     return transformationMatrixDecompose4(*this, decomp);
 }
 
-void TransformationMatrix::recompose2(const Decomposed2Type& decomp)
+void TransformationMatrix::recompose2(Decomposed2Type decomp)
 {
     makeIdentity();
 
@@ -1129,7 +1129,7 @@ void TransformationMatrix::recompose2(const Decomposed2Type& decomp)
     scale3d(decomp.scaleX, decomp.scaleY, 1);
 }
 
-void TransformationMatrix::recompose4(const Decomposed4Type& decomp)
+void TransformationMatrix::recompose4(Decomposed4Type decomp)
 {
     makeIdentity();
 

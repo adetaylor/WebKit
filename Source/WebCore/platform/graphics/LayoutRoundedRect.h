@@ -56,7 +56,7 @@ public:
     const LayoutSize& topRight() const LIFETIME_BOUND { return m_topRight; }
     const LayoutSize& bottomLeft() const LIFETIME_BOUND { return m_bottomLeft; }
     const LayoutSize& bottomRight() const LIFETIME_BOUND { return m_bottomRight; }
-    NODELETE WEBCORE_EXPORT void setRadiiForEdges(const LayoutRoundedRectRadii&, RectEdges<bool> includeEdges);
+    NODELETE WEBCORE_EXPORT void setRadiiForEdges(LayoutRoundedRectRadii, RectEdges<bool> includeEdges);
 
     NODELETE WEBCORE_EXPORT bool isZero() const;
 
