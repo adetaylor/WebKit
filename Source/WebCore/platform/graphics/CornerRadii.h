@@ -90,7 +90,7 @@ public:
     const FloatSize& bottomRight() const LIFETIME_BOUND { return m_bottomRight; }
 
     bool isZero() const { return m_topLeft.isZero() && m_topRight.isZero() && m_bottomLeft.isZero() && m_bottomRight.isZero(); }
-    NODELETE bool hasEvenCorners() const;
+    NODELETE WEBCORE_EXPORT bool hasEvenCorners() const;
     NODELETE bool isUniformCornerRadius() const; // Including no radius.
 
     NODELETE WEBCORE_EXPORT void scale(float factor);

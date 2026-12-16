@@ -98,12 +98,12 @@ public:
 
     // Tests whether any part of the rectangle intersects with this quad.
     // This only works for convex quads.
-    NODELETE bool intersectsRect(FloatRect) const;
+    NODELETE WEBCORE_EXPORT bool intersectsRect(FloatRect) const;
 
     // Test whether any part of the circle/ellipse intersects with this quad.
     // Note that these two functions only work for convex quads.
-    NODELETE bool intersectsCircle(FloatPoint center, float radius) const;
-    NODELETE bool intersectsEllipse(FloatPoint center, FloatSize radii) const;
+    NODELETE WEBCORE_EXPORT bool intersectsCircle(FloatPoint center, float radius) const;
+    NODELETE WEBCORE_EXPORT bool intersectsEllipse(FloatPoint center, FloatSize radii) const;
 
     NODELETE WEBCORE_EXPORT bool intersectsQuad(FloatQuad) const;
 
@@ -151,7 +151,7 @@ public:
 
     // Tests whether points are in clock-wise, or counter clock-wise order.
     // Note that output is undefined when all points are colinear.
-    NODELETE bool isCounterclockwise() const;
+    NODELETE WEBCORE_EXPORT bool isCounterclockwise() const;
 
     friend bool operator==(const FloatQuad&, const FloatQuad&) = default;
 

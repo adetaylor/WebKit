@@ -137,8 +137,8 @@ public:
     NODELETE WEBCORE_EXPORT static TransformationMatrix fromQuaternion(Quaternion);
 
     // Field of view in radians
-    static TransformationMatrix fromProjection(double fovUp, double fovDown, double fovLeft, double fovRight, double depthNear, double depthFar);
-    static TransformationMatrix fromProjection(double fovy, double aspect, double depthNear, double depthFar);
+    WEBCORE_EXPORT static TransformationMatrix fromProjection(double fovUp, double fovDown, double fovLeft, double fovRight, double depthNear, double depthFar);
+    WEBCORE_EXPORT static TransformationMatrix fromProjection(double fovy, double aspect, double depthNear, double depthFar);
 
     WEBCORE_EXPORT static const TransformationMatrix identity;
 
@@ -177,7 +177,7 @@ public:
 
     // This form preserves the double math from input to output.
     void map(double x, double y, double& x2, double& y2) const { multVecMatrix(x, y, x2, y2); }
-    NODELETE void map4ComponentPoint(double& x, double& y, double& z, double& w) const;
+    NODELETE WEBCORE_EXPORT void map4ComponentPoint(double& x, double& y, double& z, double& w) const;
 
     // Maps a 3D point through the transform, returning a 3D point.
     NODELETE WEBCORE_EXPORT FloatPoint3D mapPoint(FloatPoint3D) const;
@@ -199,7 +199,7 @@ public:
     // Rounds the resulting mapped rectangle out. This is helpful for bounding
     // box computations but may not be what is wanted in other contexts.
     WEBCORE_EXPORT IntRect mapRect(IntRect) const;
-    LayoutRect mapRect(LayoutRect) const;
+    WEBCORE_EXPORT LayoutRect mapRect(LayoutRect) const;
 
     // If the matrix has 3D components, the z component of the result is
     // dropped, effectively projecting the quad into the z=0 plane.
@@ -208,9 +208,9 @@ public:
     // Maps a point on the z=0 plane into a point on the plane with with the transform applied, by
     // extending a ray perpendicular to the source plane and computing the local x,y position of
     // the point where that ray intersects with the destination plane.
-    NODELETE FloatPoint projectPoint(FloatPoint, bool* clamped = nullptr) const;
+    NODELETE WEBCORE_EXPORT FloatPoint projectPoint(FloatPoint, bool* clamped = nullptr) const;
     // Projects the four corners of the quad.
-    NODELETE FloatQuad projectQuad(FloatQuad,  bool* clamped = nullptr) const;
+    NODELETE WEBCORE_EXPORT FloatQuad projectQuad(FloatQuad,  bool* clamped = nullptr) const;
     // Projects the four corners of the quad and takes a bounding box, clipping the
     // quad to the part in front of the eye first. Empty when nothing is in front.
     WEBCORE_EXPORT LayoutRect clampedBoundsOfProjectedQuad(FloatQuad) const;
@@ -269,7 +269,7 @@ public:
     // this = mat * this.
     WEBCORE_EXPORT TransformationMatrix& multiply(TransformationMatrix);
     // Identical to multiply(TransformationMatrix&), but saving a AffineTransform -> TransformationMatrix roundtrip for identity or translation matrices.
-    TransformationMatrix& multiplyAffineTransform(AffineTransform);
+    WEBCORE_EXPORT TransformationMatrix& multiplyAffineTransform(AffineTransform);
 
     NODELETE WEBCORE_EXPORT TransformationMatrix& scale(double);
     NODELETE WEBCORE_EXPORT TransformationMatrix& scaleNonUniform(double sx, double sy);
@@ -283,17 +283,17 @@ public:
     // Angle is in degrees.
     WEBCORE_EXPORT TransformationMatrix& rotate(double, RotationSnapping = RotationSnapping::Snap90degRotations);
     WEBCORE_EXPORT TransformationMatrix& rotateRadians(double, RotationSnapping = RotationSnapping::Snap90degRotations);
-    TransformationMatrix& rotateFromVector(double x, double y);
+    WEBCORE_EXPORT TransformationMatrix& rotateFromVector(double x, double y);
     WEBCORE_EXPORT TransformationMatrix& rotate3d(double rx, double ry, double rz, RotationSnapping = RotationSnapping::Snap90degRotations);
 
     // The vector (x,y,z) is normalized if it's not already. A vector of (0,0,0) uses a vector of (0,0,1).
-    TransformationMatrix& rotate3d(double x, double y, double z, double angle, RotationSnapping = RotationSnapping::Snap90degRotations);
+    WEBCORE_EXPORT TransformationMatrix& rotate3d(double x, double y, double z, double angle, RotationSnapping = RotationSnapping::Snap90degRotations);
 
     NODELETE WEBCORE_EXPORT TransformationMatrix& translate(double tx, double ty);
     NODELETE WEBCORE_EXPORT TransformationMatrix& translate3d(double tx, double ty, double tz);
 
     // translation added with a post-multiply
-    NODELETE TransformationMatrix& translateRight(double tx, double ty);
+    NODELETE WEBCORE_EXPORT TransformationMatrix& translateRight(double tx, double ty);
     NODELETE WEBCORE_EXPORT TransformationMatrix& translateRight3d(double tx, double ty, double tz);
     
     NODELETE WEBCORE_EXPORT TransformationMatrix& flipX();
@@ -328,7 +328,7 @@ public:
     //     new_mat * (scale3d(z, z, z) * x) == scale3d(z, z, z) * (mat * x)
     //
     NODELETE WEBCORE_EXPORT TransformationMatrix& zoom(double zoomFactor);
-    NODELETE TransformationMatrix& unzoom(double zoomFactor);
+    NODELETE WEBCORE_EXPORT TransformationMatrix& unzoom(double zoomFactor);
 
     NODELETE WEBCORE_EXPORT bool isInvertible() const;
     WEBCORE_EXPORT std::optional<TransformationMatrix> inverse() const;
@@ -353,11 +353,11 @@ public:
         friend bool operator==(const Decomposed4Type&, const Decomposed4Type&) = default;
     };
     
-    [[nodiscard]] bool decompose2(Decomposed2Type&) const;
-    void recompose2(Decomposed2Type);
+    [[nodiscard]] WEBCORE_EXPORT bool decompose2(Decomposed2Type&) const;
+    WEBCORE_EXPORT void recompose2(Decomposed2Type);
 
     [[nodiscard]] WEBCORE_EXPORT bool decompose4(Decomposed4Type&) const;
-    void recompose4(Decomposed4Type);
+    WEBCORE_EXPORT void recompose4(Decomposed4Type);
 
     WEBCORE_EXPORT void blend(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);
     WEBCORE_EXPORT void blend2(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);
@@ -446,12 +446,12 @@ public:
             && m_matrix[3][3] == 1;
     }
 
-    NODELETE bool isIntegerTranslation() const;
+    NODELETE WEBCORE_EXPORT bool isIntegerTranslation() const;
 
-    NODELETE bool containsOnlyFiniteValues() const;
+    NODELETE WEBCORE_EXPORT bool containsOnlyFiniteValues() const;
 
     // Returns the matrix without 3D components.
-    NODELETE TransformationMatrix to2dTransform() const;
+    NODELETE WEBCORE_EXPORT TransformationMatrix to2dTransform() const;
     
     using FloatMatrix4 = std::array<float, 16>;
     NODELETE WEBCORE_EXPORT FloatMatrix4 toColumnMajorFloatArray() const;
@@ -460,9 +460,9 @@ public:
     // facing the positive z-axis (i.e. a camera looking along the negative z-axis sees
     // the front side of the layer). This function checks if the transformed layer's back
     // face would be visible to a camera looking along the negative z-axis in the target space.
-    NODELETE bool isBackFaceVisible() const;
+    NODELETE WEBCORE_EXPORT bool isBackFaceVisible() const;
 
-    NODELETE TransformationMatrix transpose() const;
+    NODELETE WEBCORE_EXPORT TransformationMatrix transpose() const;
 
 private:
     // multiply passed 2D point by matrix (assume z=0)
