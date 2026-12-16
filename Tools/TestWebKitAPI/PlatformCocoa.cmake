@@ -954,6 +954,22 @@ endforeach ()
 WEBKIT_RAISE_CXX_NINJA_PRIORITY(TestWebKit 4)
 
 webkit_target_add_swift_options(TestWebKit "-Xcc -I${CMAKE_SOURCE_DIR}/Source")
+# WebCore's Swift module is not staged into WebCore.framework, so without its build directory TestWebKit's Swift
+# tests' `import WebCore` finds only the Clang module.
+webkit_target_add_swift_options(TestWebKit "-I${CMAKE_BINARY_DIR}/Source/WebCore")
+# The Swift modules WebCore's depends on, found as WebKit's Swift finds them.
+foreach (_island WebCoreSwiftSupport WebCoreEME WebCoreWebGL)
+    if (TARGET ${_island})
+        webkit_target_add_swift_options(TestWebKit "-I${${_island}_SWIFT_MODULE_DIR}")
+        if (${_island}_INTEROP_MODULE_DIR)
+            webkit_target_add_swift_options(TestWebKit "-Xcc -I${${_island}_INTEROP_MODULE_DIR}")
+        endif ()
+        add_dependencies(TestWebKit ${_island})
+    endif ()
+endforeach ()
+if (TARGET WebCoreWebGL)
+    webkit_target_add_swift_options(TestWebKit "-Xcc -I${ANGLE_FRAMEWORK_HEADERS_DIR}")
+endif ()
 
 list(APPEND TestWebKit_SOURCES
     Tests/Testing+Extras.swift
