@@ -293,12 +293,24 @@ TEST(TransformationMatrixBench, InverseAffine)
     runBenchmark("InverseAffine"_s, input, passSize * sizeof(TransformationMatrix), 65000, 0xdcdfb834bf637c38ull, inverses);
 }
 
+// The values of an optimized build (__OPTIMIZE__) are the reference: the ones the shipped code computes. These two
+// results differ in the last bits in an unoptimized build of the same C++, whose values stay under #else for the C++
+// not yet moved to Swift, removed as its code moves. This file is in the Xcode project only and the CMake build
+// does not compile it, so a Debug build made with CMake never checks the #else values.
+#if defined(__OPTIMIZE__)
+static constexpr uint64_t rotate3DChecksum = 0xdb5f3fecfdd9451bull;
+static constexpr uint64_t domMatrixChainChecksum = 0x3cff26943cf7557eull;
+#else
+static constexpr uint64_t rotate3DChecksum = 0x969bd327477aa4d8ull;
+static constexpr uint64_t domMatrixChainChecksum = 0x97f547a68db71271ull;
+#endif
+
 TEST(TransformationMatrixBench, Rotate3D)
 {
     auto input = makeInput(6, passSize, [](Random& random) {
         return invertibleMatrix(random, false);
     }, 3, -360, 360);
-    runBenchmark("Rotate3D"_s, input, passSize * sizeof(TransformationMatrix), 9000, 0x969bd327477aa4d8ull, [](auto& input, auto& results, auto* checksum) {
+    runBenchmark("Rotate3D"_s, input, passSize * sizeof(TransformationMatrix), 9000, rotate3DChecksum, [](auto& input, auto& results, auto* checksum) {
         results.resize(input.matrices.size());
         for (size_t i = 0; i < input.matrices.size(); ++i) {
             auto matrix = input.matrices[i];
@@ -374,7 +386,7 @@ TEST(TransformationMatrixBench, DOMMatrixChain)
     auto input = makeInput(9, passSize, [](Random& random) {
         return invertibleMatrix(random, true);
     }, 3, -360, 360);
-    runBenchmark("DOMMatrixChain"_s, input, passSize * sizeof(TransformationMatrix), 5200, 0x97f547a68db71271ull, [](auto& input, auto& results, auto* checksum) {
+    runBenchmark("DOMMatrixChain"_s, input, passSize * sizeof(TransformationMatrix), 5200, domMatrixChainChecksum, [](auto& input, auto& results, auto* checksum) {
         results.resize(input.matrices.size());
         TransformationMatrix matrix;
         unsigned invertible = 0;

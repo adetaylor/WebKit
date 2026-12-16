@@ -922,15 +922,28 @@ static constexpr unsigned equalityPasses = 30000;
 static constexpr unsigned animationFramePasses = 830;
 static constexpr unsigned blendIndividualPasses = 5600;
 
-// The checksums of one pass (ARM64).
+// The checksums of one pass (ARM64). The values of an optimized build (__OPTIMIZE__) are the reference: the ones the
+// shipped code computes. The matrix results of an unoptimized build of the same C++ differ in the last bits, and
+// the five that depend on them keep that build's values under #else until their C++ moves to Swift.
 static constexpr uint64_t buildChecksum = 0x4a9c5420466df5f1ULL;
+#if defined(__OPTIMIZE__)
+static constexpr uint64_t applyChecksum = 0x14d1c2aba484be56ULL;
+static constexpr uint64_t blendMatchingChecksum = 0xf1345b31bbe10c95ULL;
+static constexpr uint64_t blendMismatchedChecksum = 0x71e7733a38193f6aULL;
+#else
 static constexpr uint64_t applyChecksum = 0x6ee087515b76d849ULL;
 static constexpr uint64_t blendMatchingChecksum = 0x58ec55a223f6579cULL;
 static constexpr uint64_t blendMismatchedChecksum = 0xba8dea306cd3b4d9ULL;
+#endif
 static constexpr uint64_t blendFiltersChecksum = 0x40255f6d1b857833ULL;
 static constexpr uint64_t equalityChecksum = 0xf7fdc2950fa1d74bULL;
+#if defined(__OPTIMIZE__)
+static constexpr uint64_t animationFrameChecksum = 0x54e5052c87cd7c4dULL;
+static constexpr uint64_t blendIndividualChecksum = 0xf25216a6c521d863ULL;
+#else
 static constexpr uint64_t animationFrameChecksum = 0xde75b05209068ec9ULL;
 static constexpr uint64_t blendIndividualChecksum = 0xd06fc9ae96bc22c5ULL;
+#endif
 
 // Transform lists of one to six functions, the first of each list cycling through every kind; one in thirty is none.
 static Vector<size_t> addTransformLists(Random& random, Inputs& inputs, unsigned count)
