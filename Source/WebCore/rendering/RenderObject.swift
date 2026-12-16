@@ -854,6 +854,10 @@ extension WebCore.RenderObject {
     func clippedOverflowRectForRepaintSwift(
         _ repaintContainer: WebCore.RenderLayerModelObject?
     ) -> WebCore.LayoutRect {
+        // These renderers override clippedOverflowRect().
+        if isSVGRenderer() || isRenderTableRow() || isRenderTableCol() {
+            return callClippedOverflowRectForRepaint(repaintContainer)
+        }
         let repaintRects = localRectsForRepaintSwift(.No)
         if repaintRects.clippedOverflowRect.isEmpty() {
             return WebCore.LayoutRect()
