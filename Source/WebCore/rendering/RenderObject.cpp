@@ -875,6 +875,11 @@ auto RenderObject::callLocalRectsForRepaint(RepaintOutlineBounds bounds) const -
     return localRectsForRepaint(bounds);
 }
 
+LayoutRect RenderObject::callClippedOverflowRectForRepaint(const RenderLayerModelObject* repaintContainer) const
+{
+    return clippedOverflowRectForRepaint(repaintContainer);
+}
+
 void RenderObject::callRendererMapLocalToContainer(const RenderLayerModelObject* ancestorContainer, NOESCAPE TransformStateView transformState, OptionSet<MapCoordinatesMode> mode, int8_t& wasFixedState) const
 {
     bool fixedFlag = wasFixedState > 0;

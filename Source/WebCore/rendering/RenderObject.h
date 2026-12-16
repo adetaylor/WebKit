@@ -1419,6 +1419,7 @@ private:
         return absoluteBoundingBoxRect(useTransforms);
     }
     RepaintRects callLocalRectsForRepaint(RepaintOutlineBounds) const;
+    LayoutRect callClippedOverflowRectForRepaint(const RenderLayerModelObject* repaintContainer) const;
     void callRendererMapLocalToContainer(const RenderLayerModelObject* ancestorContainer, NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>, int8_t& wasFixedState) const;
     void callRendererMapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode>, NOESCAPE TransformStateView) const;
     OptionalRepaintRects callRendererComputeVisibleRectsWithActiveContext(RepaintRects, const RenderLayerModelObject* targetContainer, uint8_t contextOptions, VisibleRectState) const;
