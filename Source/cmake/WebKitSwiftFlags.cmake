@@ -176,6 +176,7 @@ set(WEBKIT_SWIFT_EXPERIMENTAL_FEATURE_FLAGS
 )
 
 set(WEBKIT_SWIFT_MEMORY_SAFETY_FLAGS
+    "-enable-experimental-feature AddressableParameters"
     "-enable-experimental-feature ImportNonPublicCxxMembers"
     "-enable-experimental-feature LifetimeDependence"
     "-enable-experimental-feature Lifetimes"
