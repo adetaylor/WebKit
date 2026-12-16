@@ -70,19 +70,19 @@ class IntRect {
     WTF_MAKE_TZONE_ALLOCATED(IntRect);
 public:
     IntRect() = default;
-    IntRect(const IntPoint& location, const IntSize& size)
+    IntRect(IntPoint location, IntSize size)
         : m_location(location), m_size(size) { }
     IntRect(int x, int y, int width, int height)
         : m_location(IntPoint(x, y)), m_size(IntSize(width, height)) { }
 
-    NODELETE WEBCORE_EXPORT explicit IntRect(const FloatRect&); // don't do this implicitly since it's lossy
-    NODELETE WEBCORE_EXPORT explicit IntRect(const LayoutRect&); // don't do this implicitly since it's lossy
+    NODELETE WEBCORE_EXPORT explicit IntRect(FloatRect); // don't do this implicitly since it's lossy
+    NODELETE WEBCORE_EXPORT explicit IntRect(LayoutRect); // don't do this implicitly since it's lossy
         
     IntPoint location() const { return m_location; }
     IntSize size() const { return m_size; }
 
-    void setLocation(const IntPoint& location) { m_location = location; }
-    void setSize(const IntSize& size) { m_size = size; }
+    void setLocation(IntPoint location) { m_location = location; }
+    void setSize(IntSize size) { m_size = size; }
 
     int x() const { return m_location.x(); }
     int y() const { return m_location.y(); }
@@ -106,13 +106,13 @@ public:
     // center point.
     IntPoint center() const { return IntPoint(x() + width() / 2, y() + height() / 2); }
 
-    void move(const IntSize& size) { m_location += size; } 
-    void moveBy(const IntPoint& offset) { m_location.move(offset.x(), offset.y()); }
+    void move(IntSize size) { m_location += size; }
+    void moveBy(IntPoint offset) { m_location.move(offset.x(), offset.y()); }
     void move(int dx, int dy) { m_location.move(dx, dy); } 
 
-    void expand(const IntSize& size) { m_size += size; }
+    void expand(IntSize size) { m_size += size; }
     void expand(int dw, int dh) { m_size.expand(dw, dh); }
-    void contract(const IntSize& size) { m_size -= size; }
+    void contract(IntSize size) { m_size -= size; }
     void contract(int dw, int dh) { m_size.expand(-dw, -dh); }
 
     void shiftXEdgeTo(int edge)
@@ -168,18 +168,18 @@ public:
     IntPoint minXMaxYCorner() const { return IntPoint(m_location.x(), m_location.y() + m_size.height()); } // typically bottomLeft
     IntPoint maxXMaxYCorner() const { return IntPoint(m_location.x() + m_size.width(), m_location.y() + m_size.height()); } // typically bottomRight
     
-    NODELETE WEBCORE_EXPORT bool intersects(const IntRect&) const;
-    NODELETE WEBCORE_EXPORT bool contains(const IntRect&) const;
+    NODELETE WEBCORE_EXPORT bool intersects(IntRect) const;
+    NODELETE WEBCORE_EXPORT bool contains(IntRect) const;
 
     // This checks to see if the rect contains x,y in the traditional sense.
     // Equivalent to checking if the rect contains a 1x1 rect below and to the right of (px,py).
     bool contains(int px, int py) const
         { return px >= x() && px < maxX() && py >= y() && py < maxY(); }
-    bool contains(const IntPoint& point) const { return contains(point.x(), point.y()); }
+    bool contains(IntPoint point) const { return contains(point.x(), point.y()); }
 
-    NODELETE WEBCORE_EXPORT void intersect(const IntRect&);
-    NODELETE WEBCORE_EXPORT void unite(const IntRect&);
-    NODELETE void uniteIfNonZero(const IntRect&);
+    NODELETE WEBCORE_EXPORT void intersect(IntRect);
+    NODELETE WEBCORE_EXPORT void unite(IntRect);
+    NODELETE void uniteIfNonZero(IntRect);
 
     void inflateX(int dx)
     {
@@ -195,8 +195,8 @@ public:
     void inflate(IntSize size) { inflateX(size.width()); inflateY(size.height()); }
     NODELETE WEBCORE_EXPORT void scale(float s);
 
-    NODELETE WEBCORE_EXPORT IntSize differenceToPoint(const IntPoint&) const;
-    int distanceSquaredToPoint(const IntPoint& p) const { return differenceToPoint(p).diagonalLengthSquared(); }
+    NODELETE WEBCORE_EXPORT IntSize differenceToPoint(IntPoint) const;
+    int distanceSquaredToPoint(IntPoint p) const { return differenceToPoint(p).diagonalLengthSquared(); }
 
     IntRect transposedRect() const { return IntRect(m_location.transposedPoint(), m_size.transposedSize()); }
 
@@ -204,7 +204,7 @@ public:
     NODELETE WEBCORE_EXPORT bool isValid() const;
     NODELETE [[nodiscard]] WEBCORE_EXPORT IntRect toRectWithExtentsClippedToNumericLimits() const;
 
-    friend bool operator==(const IntRect&, const IntRect&) = default;
+    friend bool operator==(IntRect, IntRect) = default;
 
 #if PLATFORM(WIN)
     NODELETE WEBCORE_EXPORT IntRect(const RECT&);
@@ -230,27 +230,27 @@ private:
     IntSize m_size;
 } SWIFT_SELF_CONTAINED;
 
-inline IntRect intersection(const IntRect& a, const IntRect& b)
+inline IntRect intersection(IntRect a, IntRect b)
 {
     IntRect c = a;
     c.intersect(b);
     return c;
 }
 
-inline IntRect unionRect(const IntRect& a, const IntRect& b)
+inline IntRect unionRect(IntRect a, IntRect b)
 {
     IntRect c = a;
     c.unite(b);
     return c;
 }
 
-inline IntRect& operator-=(IntRect& r, const IntPoint& offset)
+inline IntRect& operator-=(IntRect& r, IntPoint offset)
 {
     r.move(-offset.x(), -offset.y());
     return r;
 }
 
-inline IntRect operator-(const IntRect& r, const IntPoint& offset)
+inline IntRect operator-(IntRect r, IntPoint offset)
 {
     IntRect t = r;
     return t -= offset;
@@ -260,10 +260,10 @@ inline IntRect operator-(const IntRect& r, const IntPoint& offset)
 NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(CGRect);
 #endif
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const IntRect&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, IntRect);
 
 #ifdef __OBJC__
-WEBCORE_EXPORT id makeNSArrayElement(const IntRect&);
+WEBCORE_EXPORT id makeNSArrayElement(IntRect);
 #endif
 
 } // namespace WebCore

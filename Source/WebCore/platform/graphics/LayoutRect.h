@@ -47,24 +47,25 @@ namespace WebCore {
 class LayoutRect {
 public:
     LayoutRect() = default;
-    LayoutRect(const LayoutPoint& location, const LayoutSize& size)
+    LayoutRect(LayoutPoint location, LayoutSize size)
         : m_location(location), m_size(size) { }
     template<typename T1, typename T2, typename U1, typename U2>
     constexpr LayoutRect(T1 x, T2 y, U1 width, U2 height)
         : m_location(LayoutPoint(x, y)), m_size(LayoutSize(width, height)) { }
-    LayoutRect(const LayoutPoint& topLeft, const LayoutPoint& bottomRight)
+    LayoutRect(LayoutPoint topLeft, LayoutPoint bottomRight)
         : m_location(topLeft), m_size(LayoutSize(bottomRight.x() - topLeft.x(), bottomRight.y() - topLeft.y())) { }
-    LayoutRect(const FloatPoint& location, const FloatSize& size)
+    LayoutRect(FloatPoint location, FloatSize size)
         : m_location(location), m_size(size) { }
-    LayoutRect(const IntRect& rect) : m_location(rect.location()), m_size(rect.size()) { }
+    LayoutRect(IntRect rect)
+        : m_location(rect.location()), m_size(rect.size()) { }
     
-    NODELETE WEBCORE_EXPORT explicit LayoutRect(const FloatRect&); // don't do this implicitly since it's lossy
+    NODELETE WEBCORE_EXPORT explicit LayoutRect(FloatRect); // don't do this implicitly since it's lossy
 
     LayoutPoint location() const { return m_location; }
     LayoutSize size() const { return m_size; }
 
-    void setLocation(const LayoutPoint& location) { m_location = location; }
-    void setSize(const LayoutSize& size) { m_size = size; }
+    void setLocation(LayoutPoint location) { m_location = location; }
+    void setSize(LayoutSize size) { m_size = size; }
     void floorSize() { m_size.clampNegativeToZero(); }
     void floorSize(LayoutSize& size) { m_size.clampToMinimumSize(size); }
 
@@ -88,11 +89,11 @@ public:
     // center point.
     LayoutPoint center() const { return LayoutPoint(x() + width() / 2, y() + height() / 2); }
 
-    void move(const LayoutSize& size) { m_location += size; } 
-    void moveBy(const LayoutPoint& offset) { m_location.move(offset.x(), offset.y()); }
+    void move(LayoutSize size) { m_location += size; }
+    void moveBy(LayoutPoint offset) { m_location.move(offset.x(), offset.y()); }
     template<typename T, typename U> void move(T dx, U dy) { m_location.move(dx, dy); }
 
-    void expand(const LayoutSize& size) { m_size += size; }
+    void expand(LayoutSize size) { m_size += size; }
     void expand(const LayoutBoxExtent& box)
     {
         m_location.move(-box.left(), -box.top());
@@ -102,7 +103,7 @@ public:
     NODELETE void expandToInfiniteX();
     NODELETE void makeRenderable();
     template<typename T, typename U> void expand(T dw, U dh) { m_size.expand(dw, dh); }
-    void contract(const LayoutSize& size) { m_size -= size; }
+    void contract(LayoutSize size) { m_size -= size; }
     void contract(const LayoutBoxExtent& box)
     {
         m_location.move(box.left(), box.top());
@@ -177,25 +178,25 @@ public:
         return maxX > LayoutUnit::nearlyMin() && maxX < LayoutUnit::nearlyMax() && maxY > LayoutUnit::nearlyMin() && maxY < LayoutUnit::nearlyMax();
     }
     
-    NODELETE bool intersects(const LayoutRect&) const;
-    NODELETE WEBCORE_EXPORT bool contains(const LayoutRect&) const;
-    bool containsX(const LayoutRect& other) const { return x() <= other.x() && other.maxX() <= maxX(); }
-    bool containsY(const LayoutRect& other) const { return y() <= other.y() && other.maxY() <= maxY(); }
+    NODELETE bool intersects(LayoutRect) const;
+    NODELETE WEBCORE_EXPORT bool contains(LayoutRect) const;
+    bool containsX(LayoutRect other) const { return x() <= other.x() && other.maxX() <= maxX(); }
+    bool containsY(LayoutRect other) const { return y() <= other.y() && other.maxY() <= maxY(); }
 
     // This checks to see if the rect contains x,y in the traditional sense.
     // Equivalent to checking if the rect contains a 1x1 rect below and to the right of (px,py).
     bool contains(LayoutUnit px, LayoutUnit py) const
         { return px >= x() && px < maxX() && py >= y() && py < maxY(); }
-    bool contains(const LayoutPoint& point) const { return contains(point.x(), point.y()); }
+    bool contains(LayoutPoint point) const { return contains(point.x(), point.y()); }
 
-    NODELETE WEBCORE_EXPORT void intersect(const LayoutRect&);
-    NODELETE WEBCORE_EXPORT bool edgeInclusiveIntersect(const LayoutRect&);
-    NODELETE WEBCORE_EXPORT void unite(const LayoutRect&);
-    NODELETE void uniteEvenIfEmpty(const LayoutRect&);
-    NODELETE void uniteXEvenIfEmpty(const LayoutRect&);
-    NODELETE void uniteYEvenIfEmpty(const LayoutRect&);
-    NODELETE void uniteIfNonZero(const LayoutRect&);
-    NODELETE bool checkedUnite(const LayoutRect&);
+    NODELETE WEBCORE_EXPORT void intersect(LayoutRect);
+    NODELETE WEBCORE_EXPORT bool edgeInclusiveIntersect(LayoutRect);
+    NODELETE WEBCORE_EXPORT void unite(LayoutRect);
+    NODELETE void uniteEvenIfEmpty(LayoutRect);
+    NODELETE void uniteXEvenIfEmpty(LayoutRect);
+    NODELETE void uniteYEvenIfEmpty(LayoutRect);
+    NODELETE void uniteIfNonZero(LayoutRect);
+    NODELETE bool checkedUnite(LayoutRect);
 
     void inflateX(LayoutUnit dx)
     {
@@ -232,7 +233,7 @@ public:
 
     operator FloatRect() const { return FloatRect(m_location, m_size); }
 
-    friend bool operator==(const LayoutRect&, const LayoutRect&) = default;
+    friend bool operator==(LayoutRect, LayoutRect) = default;
 
 private:
     friend struct IPC::ArgumentCoder<WebCore::LayoutRect>;
@@ -241,14 +242,14 @@ private:
     LayoutSize m_size;
 };
 
-inline LayoutRect intersection(const LayoutRect& a, const LayoutRect& b)
+inline LayoutRect intersection(LayoutRect a, LayoutRect b)
 {
     LayoutRect c = a;
     c.intersect(b);
     return c;
 }
 
-inline LayoutRect unionRect(const LayoutRect& a, const LayoutRect& b)
+inline LayoutRect unionRect(LayoutRect a, LayoutRect b)
 {
     LayoutRect c = a;
     c.unite(b);
@@ -270,7 +271,7 @@ inline void LayoutRect::shiftEdgesTo(LayoutUnit left, LayoutUnit top, LayoutUnit
 }
 
 // Integral snapping functions.
-inline IntRect snappedIntRect(const LayoutRect& rect)
+inline IntRect snappedIntRect(LayoutRect rect)
 {
     return IntRect(roundedIntPoint(rect.location()), snappedIntSize(rect.size(), rect.location()));
 }
@@ -285,11 +286,11 @@ inline IntRect snappedIntRect(LayoutPoint location, LayoutSize size)
     return IntRect(roundedIntPoint(location), snappedIntSize(size, location));
 }
 
-NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(const LayoutRect&);
-NODELETE WEBCORE_EXPORT LayoutRect enclosingLayoutRect(const FloatRect&);
+NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(LayoutRect);
+NODELETE WEBCORE_EXPORT LayoutRect enclosingLayoutRect(FloatRect);
 
 // Device pixel snapping functions.
-inline FloatRect snapRectToDevicePixels(const LayoutRect& rect, float pixelSnappingFactor)
+inline FloatRect snapRectToDevicePixels(LayoutRect rect, float pixelSnappingFactor)
 {
     return FloatRect(FloatPoint(roundToDevicePixel(rect.x(), pixelSnappingFactor), roundToDevicePixel(rect.y(), pixelSnappingFactor)), snapSizeToDevicePixel(rect.size(), rect.location(), pixelSnappingFactor));
 }
@@ -300,7 +301,7 @@ inline FloatRect snapRectToDevicePixels(LayoutUnit x, LayoutUnit y, LayoutUnit w
 }
 
 // FIXME: This needs to take vertical centering into account too.
-inline FloatRect snapRectToDevicePixelsWithWritingDirection(const LayoutRect& rect, float deviceScaleFactor, bool ltr)
+inline FloatRect snapRectToDevicePixelsWithWritingDirection(LayoutRect rect, float deviceScaleFactor, bool ltr)
 {
     if (!ltr) {
         FloatPoint snappedTopRight = roundPointToDevicePixels(rect.maxXMinYCorner(), deviceScaleFactor, ltr);
@@ -310,8 +311,8 @@ inline FloatRect snapRectToDevicePixelsWithWritingDirection(const LayoutRect& re
     return snapRectToDevicePixels(rect, deviceScaleFactor);
 }
 
-NODELETE FloatRect encloseRectToDevicePixels(const LayoutRect&, float pixelSnappingFactor);
+NODELETE FloatRect encloseRectToDevicePixels(LayoutRect, float pixelSnappingFactor);
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const LayoutRect&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, LayoutRect);
 
 } // namespace WebCore

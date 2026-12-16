@@ -104,7 +104,7 @@ bool FloatQuad::isRectilinear() const
         || (WTF::areEssentiallyEqual(m_p1.y(), m_p2.y()) && WTF::areEssentiallyEqual(m_p2.x(), m_p3.x()) && WTF::areEssentiallyEqual(m_p3.y(), m_p4.y()) && WTF::areEssentiallyEqual(m_p4.x(), m_p1.x()));
 }
 
-bool FloatQuad::containsPoint(const FloatPoint& p) const
+bool FloatQuad::containsPoint(FloatPoint p) const
 {
     return isPointInTriangle(p, m_p1, m_p2, m_p3) || isPointInTriangle(p, m_p1, m_p3, m_p4);
 } 
@@ -138,7 +138,7 @@ NODELETE static inline FloatPoint rightMostCornerToVector(const FloatRect& rect,
     return point;
 }
 
-bool FloatQuad::intersectsRect(const FloatRect& rect) const
+bool FloatQuad::intersectsRect(FloatRect rect) const
 {
     // For each side of the quad clockwise we check if the rectangle is to the left of it
     // since only content on the right can onlap with the quad.
@@ -206,7 +206,7 @@ NODELETE static inline bool lineIntersectsCircle(const FloatPoint& center, float
         && ((y0 <= y && y <= y1) || (y1 <= y && y <= y0)));
 }
 
-bool FloatQuad::intersectsCircle(const FloatPoint& center, float radius) const
+bool FloatQuad::intersectsCircle(FloatPoint center, float radius) const
 {
     return containsPoint(center) // The circle may be totally contained by the quad.
         || lineIntersectsCircle(center, radius, m_p1, m_p2)
@@ -215,7 +215,7 @@ bool FloatQuad::intersectsCircle(const FloatPoint& center, float radius) const
         || lineIntersectsCircle(center, radius, m_p4, m_p1);
 }
 
-bool FloatQuad::intersectsEllipse(const FloatPoint& center, const FloatSize& radii) const
+bool FloatQuad::intersectsEllipse(FloatPoint center, FloatSize radii) const
 {
     // Transform the ellipse to an origin-centered circle whose radius is the product of major radius and minor radius.
     // Here we apply the same transformation to the quad.

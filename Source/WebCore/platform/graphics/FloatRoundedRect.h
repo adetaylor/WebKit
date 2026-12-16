@@ -48,8 +48,8 @@ class Path;
 class FloatRoundedRect {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(FloatRoundedRect, WEBCORE_EXPORT);
 public:
-    NODELETE WEBCORE_EXPORT explicit FloatRoundedRect(const FloatRect& = FloatRect(), const CornerRadii& = CornerRadii());
-    NODELETE WEBCORE_EXPORT FloatRoundedRect(const FloatRect&, const FloatSize& topLeft, const FloatSize& topRight, const FloatSize& bottomLeft, const FloatSize& bottomRight);
+    NODELETE WEBCORE_EXPORT explicit FloatRoundedRect(FloatRect = FloatRect(), const CornerRadii& = CornerRadii());
+    NODELETE WEBCORE_EXPORT FloatRoundedRect(FloatRect, FloatSize topLeft, FloatSize topRight, FloatSize bottomLeft, FloatSize bottomRight);
     NODELETE explicit FloatRoundedRect(const LayoutRoundedRect&);
     NODELETE FloatRoundedRect(float x, float y, float width, float height);
 
@@ -60,11 +60,11 @@ public:
     bool hasNonZeroRadii() const { return !m_radii.isZero(); }
     bool isEmpty() const { return m_rect.isEmpty(); }
 
-    void setRect(const FloatRect& rect) { m_rect = rect; }
+    void setRect(FloatRect rect) { m_rect = rect; }
     void setLocation(FloatPoint location) { m_rect.setLocation(location); }
     void setRadii(const CornerRadii& radii) { m_radii = radii; }
 
-    void move(const FloatSize& size) { m_rect.move(size); }
+    void move(FloatSize size) { m_rect.move(size); }
     void inflate(float size) { m_rect.inflate(size);  }
     void expandRadii(float size) { m_radii.expand(size); }
     void shrinkRadii(float size) { m_radii.shrink(size); }
@@ -91,7 +91,7 @@ public:
     NODELETE bool isRenderable() const;
     NODELETE bool xInterceptsAtY(float y, float& minXIntercept, float& maxXIntercept) const;
 
-    NODELETE bool intersectionIsRectangular(const FloatRect&) const;
+    NODELETE bool intersectionIsRectangular(FloatRect) const;
 
     Path path() const;
 
@@ -107,7 +107,7 @@ private:
     CornerRadii m_radii;
 };
 
-inline float calcBorderRadiiConstraintScaleFor(const FloatRect& rect, const CornerRadii& radii)
+inline float calcBorderRadiiConstraintScaleFor(FloatRect rect, const CornerRadii& radii)
 {
     // Constrain corner radii using CSS3 rules:
     // http://www.w3.org/TR/css3-background/#the-border-radius

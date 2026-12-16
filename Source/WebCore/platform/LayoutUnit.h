@@ -247,33 +247,33 @@ private:
     int m_value;
 };
 
-inline bool operator==(const LayoutUnit& a, int b)
+inline bool operator==(LayoutUnit a, int b)
 {
     return a == LayoutUnit(b);
 }
 
-inline auto operator<=>(const LayoutUnit& a, int b)
+inline auto operator<=>(LayoutUnit a, int b)
 {
     return a <=> LayoutUnit(b);
 }
 
-inline bool operator==(const LayoutUnit& a, float b)
+inline bool operator==(LayoutUnit a, float b)
 {
     return a.toFloat() == b;
 }
 
-inline auto operator<=>(const LayoutUnit& a, float b)
+inline auto operator<=>(LayoutUnit a, float b)
 {
     return a.toFloat() <=> b;
 }
 
-inline auto operator<=>(const LayoutUnit& a, double b)
+inline auto operator<=>(LayoutUnit a, double b)
 {
     return a.toDouble() <=> b;
 }
 
 // For multiplication that's prone to overflow, this bounds it to LayoutUnit::max() and ::min()
-inline LayoutUnit boundedMultiply(const LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit boundedMultiply(LayoutUnit a, LayoutUnit b)
 {
     int64_t result = static_cast<int64_t>(a.rawValue()) * static_cast<int64_t>(b.rawValue()) / kFixedPointDenominator;
     int32_t high = static_cast<int32_t>(result >> 32);
@@ -286,223 +286,223 @@ inline LayoutUnit boundedMultiply(const LayoutUnit& a, const LayoutUnit& b)
     return LayoutUnit::fromRawValue(static_cast<int>(result));
 }
 
-inline LayoutUnit operator*(const LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit operator*(LayoutUnit a, LayoutUnit b)
 {
     return boundedMultiply(a, b);
 }
 
-inline double operator*(const LayoutUnit& a, double b)
+inline double operator*(LayoutUnit a, double b)
 {
     return a.toDouble() * b;
 }
 
-inline float operator*(const LayoutUnit& a, float b)
+inline float operator*(LayoutUnit a, float b)
 {
     return a.toFloat() * b;
 }
 
-inline LayoutUnit operator*(const LayoutUnit& a, int b)
+inline LayoutUnit operator*(LayoutUnit a, int b)
 {
     return a * LayoutUnit(b);
 }
 
-inline LayoutUnit operator*(const LayoutUnit& a, unsigned short b)
+inline LayoutUnit operator*(LayoutUnit a, unsigned short b)
 {
     return a * LayoutUnit(b);
 }
 
-inline LayoutUnit operator*(const LayoutUnit& a, unsigned b)
+inline LayoutUnit operator*(LayoutUnit a, unsigned b)
 {
     return a * LayoutUnit(b);
 }
 
-inline LayoutUnit operator*(const LayoutUnit& a, unsigned long b)
+inline LayoutUnit operator*(LayoutUnit a, unsigned long b)
 {
     return a * LayoutUnit(b);
 }
 
-inline LayoutUnit operator*(const LayoutUnit& a, unsigned long long b)
+inline LayoutUnit operator*(LayoutUnit a, unsigned long long b)
 {
     return a * LayoutUnit(b);
 }
 
-inline LayoutUnit operator*(unsigned short a, const LayoutUnit& b)
+inline LayoutUnit operator*(unsigned short a, LayoutUnit b)
 {
     return LayoutUnit(a) * b;
 }
 
-inline LayoutUnit operator*(unsigned a, const LayoutUnit& b)
+inline LayoutUnit operator*(unsigned a, LayoutUnit b)
 {
     return LayoutUnit(a) * b;
 }
 
-inline LayoutUnit operator*(unsigned long a, const LayoutUnit& b)
+inline LayoutUnit operator*(unsigned long a, LayoutUnit b)
 {
     return LayoutUnit(a) * b;
 }
 
-inline LayoutUnit operator*(unsigned long long a, const LayoutUnit& b)
+inline LayoutUnit operator*(unsigned long long a, LayoutUnit b)
 {
     return LayoutUnit(a) * b;
 }
 
-inline LayoutUnit operator*(const int a, const LayoutUnit& b)
+inline LayoutUnit operator*(const int a, LayoutUnit b)
 {
     return LayoutUnit(a) * b;
 }
 
-inline float operator*(const float a, const LayoutUnit& b)
+inline float operator*(const float a, LayoutUnit b)
 {
     return a * b.toFloat();
 }
 
-inline double operator*(const double a, const LayoutUnit& b)
+inline double operator*(const double a, LayoutUnit b)
 {
     return a * b.toDouble();
 }
 
-constexpr LayoutUnit operator/(const LayoutUnit& a, const LayoutUnit& b)
+constexpr LayoutUnit operator/(LayoutUnit a, LayoutUnit b)
 {
     long long rawVal = static_cast<long long>(kFixedPointDenominator) * a.rawValue() / b.rawValue();
     return LayoutUnit::fromRawValue(clampTo<int>(rawVal));
 }
 
-inline float operator/(const LayoutUnit& a, float b)
+inline float operator/(LayoutUnit a, float b)
 {
     return a.toFloat() / b;
 }
 
-inline double operator/(const LayoutUnit& a, double b)
+inline double operator/(LayoutUnit a, double b)
 {
     return a.toDouble() / b;
 }
 
-constexpr LayoutUnit operator/(const LayoutUnit& a, int b)
+constexpr LayoutUnit operator/(LayoutUnit a, int b)
 {
     return a / LayoutUnit(b);
 }
 
-inline LayoutUnit operator/(const LayoutUnit& a, unsigned short b)
+inline LayoutUnit operator/(LayoutUnit a, unsigned short b)
 {
     return a / LayoutUnit(b);
 }
 
-inline LayoutUnit operator/(const LayoutUnit& a, unsigned b)
+inline LayoutUnit operator/(LayoutUnit a, unsigned b)
 {
     return a / LayoutUnit(b);
 }
 
-inline LayoutUnit operator/(const LayoutUnit& a, unsigned long b)
+inline LayoutUnit operator/(LayoutUnit a, unsigned long b)
 {
     return a / LayoutUnit(b);
 }
 
-inline LayoutUnit operator/(const LayoutUnit& a, unsigned long long b)
+inline LayoutUnit operator/(LayoutUnit a, unsigned long long b)
 {
     return a / LayoutUnit(b);
 }
 
-inline float operator/(const float a, const LayoutUnit& b)
+inline float operator/(const float a, LayoutUnit b)
 {
     return a / b.toFloat();
 }
 
-inline double operator/(const double a, const LayoutUnit& b)
+inline double operator/(const double a, LayoutUnit b)
 {
     return a / b.toDouble();
 }
 
-inline LayoutUnit operator/(const int a, const LayoutUnit& b)
+inline LayoutUnit operator/(const int a, LayoutUnit b)
 {
     return LayoutUnit(a) / b;
 }
 
-inline LayoutUnit operator/(unsigned short a, const LayoutUnit& b)
+inline LayoutUnit operator/(unsigned short a, LayoutUnit b)
 {
     return LayoutUnit(a) / b;
 }
 
-inline LayoutUnit operator/(unsigned a, const LayoutUnit& b)
+inline LayoutUnit operator/(unsigned a, LayoutUnit b)
 {
     return LayoutUnit(a) / b;
 }
 
-inline LayoutUnit operator/(unsigned long a, const LayoutUnit& b)
+inline LayoutUnit operator/(unsigned long a, LayoutUnit b)
 {
     return LayoutUnit(a) / b;
 }
 
-inline LayoutUnit operator/(unsigned long long a, const LayoutUnit& b)
+inline LayoutUnit operator/(unsigned long long a, LayoutUnit b)
 {
     return LayoutUnit(a) / b;
 }
 
-inline LayoutUnit operator+(const LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit operator+(LayoutUnit a, LayoutUnit b)
 {
     return LayoutUnit::fromRawValue(saturatingSum<int>(a.rawValue(), b.rawValue()));
 }
 
-inline LayoutUnit operator+(const LayoutUnit& a, int b)
+inline LayoutUnit operator+(LayoutUnit a, int b)
 {
     return a + LayoutUnit(b);
 }
 
-inline float operator+(const LayoutUnit& a, float b)
+inline float operator+(LayoutUnit a, float b)
 {
     return a.toFloat() + b;
 }
 
-inline double operator+(const LayoutUnit& a, double b)
+inline double operator+(LayoutUnit a, double b)
 {
     return a.toDouble() + b;
 }
 
-inline LayoutUnit operator+(const int a, const LayoutUnit& b)
+inline LayoutUnit operator+(const int a, LayoutUnit b)
 {
     return LayoutUnit(a) + b;
 }
 
-inline float operator+(const float a, const LayoutUnit& b)
+inline float operator+(const float a, LayoutUnit b)
 {
     return a + b.toFloat();
 }
 
-inline double operator+(const double a, const LayoutUnit& b)
+inline double operator+(const double a, LayoutUnit b)
 {
     return a + b.toDouble();
 }
 
-inline LayoutUnit operator-(const LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit operator-(LayoutUnit a, LayoutUnit b)
 {
     return LayoutUnit::fromRawValue(saturatingDifference<int>(a.rawValue(), b.rawValue()));
 }
 
-inline LayoutUnit operator-(const LayoutUnit& a, int b)
+inline LayoutUnit operator-(LayoutUnit a, int b)
 {
     return a - LayoutUnit(b);
 }
 
-inline LayoutUnit operator-(const LayoutUnit& a, unsigned b)
+inline LayoutUnit operator-(LayoutUnit a, unsigned b)
 {
     return a - LayoutUnit(b);
 }
 
-inline float operator-(const LayoutUnit& a, float b)
+inline float operator-(LayoutUnit a, float b)
 {
     return a.toFloat() - b;
 }
 
-inline LayoutUnit operator-(const int a, const LayoutUnit& b)
+inline LayoutUnit operator-(const int a, LayoutUnit b)
 {
     return LayoutUnit(a) - b;
 }
 
-inline float operator-(const float a, const LayoutUnit& b)
+inline float operator-(const float a, LayoutUnit b)
 {
     return a - b.toFloat();
 }
 
-inline LayoutUnit operator-(const LayoutUnit& a)
+inline LayoutUnit operator-(LayoutUnit a)
 {
     // -min() is saturated to max().
     if (a == LayoutUnit::min())
@@ -512,30 +512,30 @@ inline LayoutUnit operator-(const LayoutUnit& a)
 }
 
 // For returning the remainder after a division with integer results.
-inline LayoutUnit intMod(const LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit intMod(LayoutUnit a, LayoutUnit b)
 {
     // This calculates the modulo so that: a = static_cast<int>(a / b) * b + intMod(a, b).
     return LayoutUnit::fromRawValue(a.rawValue() % b.rawValue());
 }
 
-inline LayoutUnit operator%(const LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit operator%(LayoutUnit a, LayoutUnit b)
 {
     // This calculates the modulo so that: a = (a / b) * b + a % b.
     long long rawVal = (static_cast<long long>(kFixedPointDenominator) * a.rawValue()) % b.rawValue();
     return LayoutUnit::fromRawValue(rawVal / kFixedPointDenominator);
 }
 
-inline LayoutUnit operator%(const LayoutUnit& a, int b)
+inline LayoutUnit operator%(LayoutUnit a, int b)
 {
     return a % LayoutUnit(b);
 }
 
-inline LayoutUnit operator%(int a, const LayoutUnit& b)
+inline LayoutUnit operator%(int a, LayoutUnit b)
 {
     return LayoutUnit(a) % b;
 }
 
-inline LayoutUnit& operator+=(LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit& operator+=(LayoutUnit& a, LayoutUnit b)
 {
     a.setRawValue(saturatingSum<int>(a.rawValue(), b.rawValue()));
     return a;
@@ -553,7 +553,7 @@ inline LayoutUnit& operator+=(LayoutUnit& a, float b)
     return a;
 }
 
-inline float& operator+=(float& a, const LayoutUnit& b)
+inline float& operator+=(float& a, LayoutUnit b)
 {
     a = a + b;
     return a;
@@ -565,7 +565,7 @@ inline LayoutUnit& operator-=(LayoutUnit& a, int b)
     return a;
 }
 
-inline LayoutUnit& operator-=(LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit& operator-=(LayoutUnit& a, LayoutUnit b)
 {
     a.setRawValue(saturatingDifference<int>(a.rawValue(), b.rawValue()));
     return a;
@@ -577,13 +577,13 @@ inline LayoutUnit& operator-=(LayoutUnit& a, float b)
     return a;
 }
 
-inline float& operator-=(float& a, const LayoutUnit& b)
+inline float& operator-=(float& a, LayoutUnit b)
 {
     a = a - b;
     return a;
 }
 
-inline LayoutUnit& operator*=(LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit& operator*=(LayoutUnit& a, LayoutUnit b)
 {
     a = a * b;
     return a;
@@ -596,13 +596,13 @@ inline LayoutUnit& operator*=(LayoutUnit& a, float b)
     return a;
 }
 
-inline float& operator*=(float& a, const LayoutUnit& b)
+inline float& operator*=(float& a, LayoutUnit b)
 {
     a = a * b;
     return a;
 }
 
-inline LayoutUnit& operator/=(LayoutUnit& a, const LayoutUnit& b)
+inline LayoutUnit& operator/=(LayoutUnit& a, LayoutUnit b)
 {
     a = a / b;
     return a;
@@ -615,13 +615,13 @@ inline LayoutUnit& operator/=(LayoutUnit& a, float b)
     return a;
 }
 
-inline float& operator/=(float& a, const LayoutUnit& b)
+inline float& operator/=(float& a, LayoutUnit b)
 {
     a = a / b;
     return a;
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const LayoutUnit&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, LayoutUnit);
 
 inline int roundToInt(LayoutUnit value)
 {
@@ -664,7 +664,7 @@ inline float roundToDevicePixel(float value, float pixelSnappingFactor, bool nee
 inline float floorToDevicePixel(float value, float pixelSnappingFactor) { return floorToDevicePixel(LayoutUnit(value), pixelSnappingFactor); }
 inline float ceilToDevicePixel(float value, float pixelSnappingFactor) { return ceilToDevicePixel(LayoutUnit(value), pixelSnappingFactor); }
 
-inline LayoutUnit absoluteValue(const LayoutUnit& value)
+inline LayoutUnit absoluteValue(LayoutUnit value)
 {
     return value.abs();
 }

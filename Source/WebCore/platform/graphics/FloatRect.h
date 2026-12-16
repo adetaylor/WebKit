@@ -68,21 +68,21 @@ public:
     };
 
     constexpr FloatRect() = default;
-    constexpr FloatRect(const FloatPoint& location, const FloatSize& size)
+    constexpr FloatRect(FloatPoint location, FloatSize size)
         : m_location(location), m_size(size) { }
     constexpr FloatRect(float x, float y, float width, float height)
         : m_location(FloatPoint(x, y)), m_size(FloatSize(width, height)) { }
-    constexpr FloatRect(const FloatPoint& topLeft, const FloatPoint& bottomRight)
+    constexpr FloatRect(FloatPoint topLeft, FloatPoint bottomRight)
         : m_location(topLeft), m_size(FloatSize(bottomRight.x() - topLeft.x(), bottomRight.y() - topLeft.y())) { }
-    NODELETE WEBCORE_EXPORT FloatRect(const IntRect&);
+    NODELETE WEBCORE_EXPORT FloatRect(IntRect);
 
     NODELETE static FloatRect narrowPrecision(double x, double y, double width, double height);
 
     constexpr FloatPoint location() const { return m_location; }
     constexpr FloatSize size() const { return m_size; }
 
-    void setLocation(const FloatPoint& location) { m_location = location; }
-    void setSize(const FloatSize& size) { m_size = size; }
+    void setLocation(FloatPoint location) { m_location = location; }
+    void setSize(FloatSize size) { m_size = size; }
 
     constexpr float x() const { return m_location.x(); }
     constexpr float y() const { return m_location.y(); }
@@ -104,18 +104,18 @@ public:
 
     constexpr FloatPoint center() const { return location() + size() / 2; }
 
-    void move(const FloatSize& delta) { m_location += delta; } 
-    void moveBy(const FloatPoint& delta) { m_location.move(delta.x(), delta.y()); }
+    void move(FloatSize delta) { m_location += delta; }
+    void moveBy(FloatPoint delta) { m_location.move(delta.x(), delta.y()); }
     void move(float dx, float dy) { m_location.move(dx, dy); }
 
-    void expand(const FloatSize& size) { m_size += size; }
+    void expand(FloatSize size) { m_size += size; }
     void expand(const FloatBoxExtent& box)
     {
         m_location.move(-box.left(), -box.top());
         m_size.expand(box.left() + box.right(), box.top() + box.bottom());
     }
     void expand(float dw, float dh) { m_size.expand(dw, dh); }
-    void contract(const FloatSize& size) { m_size -= size; }
+    void contract(FloatSize size) { m_size -= size; }
     void contract(const FloatBoxExtent& box)
     {
         m_location.move(box.left(), box.top());
@@ -193,16 +193,16 @@ public:
         };
     }
 
-    NODELETE WEBCORE_EXPORT bool intersects(const FloatRect&) const;
-    NODELETE WEBCORE_EXPORT bool inclusivelyIntersects(const FloatRect&) const;
-    NODELETE WEBCORE_EXPORT bool contains(const FloatRect&) const;
-    NODELETE WEBCORE_EXPORT bool contains(const FloatPoint&, ContainsMode = InsideOrOnStroke) const;
+    NODELETE WEBCORE_EXPORT bool intersects(FloatRect) const;
+    NODELETE WEBCORE_EXPORT bool inclusivelyIntersects(FloatRect) const;
+    NODELETE WEBCORE_EXPORT bool contains(FloatRect) const;
+    NODELETE WEBCORE_EXPORT bool contains(FloatPoint, ContainsMode = InsideOrOnStroke) const;
 
-    NODELETE WEBCORE_EXPORT void intersect(const FloatRect&);
-    NODELETE bool edgeInclusiveIntersect(const FloatRect&);
-    NODELETE WEBCORE_EXPORT void unite(const FloatRect&);
-    NODELETE void uniteEvenIfEmpty(const FloatRect&);
-    NODELETE void uniteIfNonZero(const FloatRect&);
+    NODELETE WEBCORE_EXPORT void intersect(FloatRect);
+    NODELETE bool edgeInclusiveIntersect(FloatRect);
+    NODELETE WEBCORE_EXPORT void unite(FloatRect);
+    NODELETE void uniteEvenIfEmpty(FloatRect);
+    NODELETE void uniteIfNonZero(FloatRect);
     NODELETE WEBCORE_EXPORT void extend(FloatPoint);
     NODELETE void extend(FloatPoint minPoint, FloatPoint maxPoint);
 
@@ -263,28 +263,28 @@ public:
     WEBCORE_EXPORT String toJSONString() const;
     WEBCORE_EXPORT Ref<JSON::Object> toJSONObject() const;
 
-    friend bool operator==(const FloatRect&, const FloatRect&) = default;
+    friend bool operator==(FloatRect, FloatRect) = default;
 
 private:
     FloatPoint m_location;
     FloatSize m_size;
 };
 
-inline FloatRect intersection(const FloatRect& a, const FloatRect& b)
+inline FloatRect intersection(FloatRect a, FloatRect b)
 {
     FloatRect c = a;
     c.intersect(b);
     return c;
 }
 
-inline FloatRect unionRect(const FloatRect& a, const FloatRect& b)
+inline FloatRect unionRect(FloatRect a, FloatRect b)
 {
     FloatRect c = a;
     c.unite(b);
     return c;
 }
 
-inline FloatRect& operator+=(FloatRect& a, const FloatRect& b)
+inline FloatRect& operator+=(FloatRect& a, FloatRect b)
 {
     a.move(b.x(), b.y());
     a.setWidth(a.width() + b.width());
@@ -292,7 +292,7 @@ inline FloatRect& operator+=(FloatRect& a, const FloatRect& b)
     return a;
 }
 
-constexpr FloatRect operator+(const FloatRect& a, const FloatRect& b)
+constexpr FloatRect operator+(FloatRect a, FloatRect b)
 {
     return FloatRect {
         a.x() + b.x(),
@@ -302,14 +302,14 @@ constexpr FloatRect operator+(const FloatRect& a, const FloatRect& b)
     };
 }
 
-inline FloatRect operator+(const FloatRect& a, const FloatBoxExtent& b)
+inline FloatRect operator+(FloatRect a, const FloatBoxExtent& b)
 {
     FloatRect c = a;
     c.expand(b);
     return c;
 }
 
-inline bool areEssentiallyEqual(const FloatRect& a, const FloatRect& b)
+inline bool areEssentiallyEqual(FloatRect a, FloatRect b)
 {
     return areEssentiallyEqual(a.location(), b.location()) && areEssentiallyEqual(a.size(), b.size());
 }
@@ -367,16 +367,16 @@ inline void FloatRect::inflate(float deltaX, float deltaY, float deltaMaxX, floa
     setHeight(height() + deltaY + deltaMaxY);
 }
 
-NODELETE WEBCORE_EXPORT FloatRect normalizeRect(const FloatRect&);
-NODELETE WEBCORE_EXPORT FloatRect encloseRectToDevicePixels(const FloatRect&, float deviceScaleFactor);
-NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(const FloatRect&);
-NODELETE WEBCORE_EXPORT IntRect enclosingIntRectPreservingEmptyRects(const FloatRect&);
-NODELETE WEBCORE_EXPORT IntRect roundedIntRect(const FloatRect&);
+NODELETE WEBCORE_EXPORT FloatRect normalizeRect(FloatRect);
+NODELETE WEBCORE_EXPORT FloatRect encloseRectToDevicePixels(FloatRect, float deviceScaleFactor);
+NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(FloatRect);
+NODELETE WEBCORE_EXPORT IntRect enclosingIntRectPreservingEmptyRects(FloatRect);
+NODELETE WEBCORE_EXPORT IntRect roundedIntRect(FloatRect);
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const FloatRect&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, FloatRect);
 
 #ifdef __OBJC__
-WEBCORE_EXPORT id makeNSArrayElement(const FloatRect&);
+WEBCORE_EXPORT id makeNSArrayElement(FloatRect);
 #endif
 
 }

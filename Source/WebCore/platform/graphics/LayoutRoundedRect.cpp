@@ -120,7 +120,7 @@ void LayoutRoundedRect::Radii::setRadiiForEdges(const LayoutRoundedRect::Radii& 
     }
 }
 
-bool LayoutRoundedRect::Radii::areRenderableInRect(const LayoutRect& rect) const
+bool LayoutRoundedRect::Radii::areRenderableInRect(LayoutRect rect) const
 {
     return topLeft().width() >= 0 && topLeft().height() >= 0
         && bottomLeft().width() >= 0 && bottomLeft().height() >= 0
@@ -132,7 +132,7 @@ bool LayoutRoundedRect::Radii::areRenderableInRect(const LayoutRect& rect) const
         && topRight().height() + bottomRight().height() <= rect.height();
 }
 
-void LayoutRoundedRect::Radii::makeRenderableInRect(const LayoutRect& rect)
+void LayoutRoundedRect::Radii::makeRenderableInRect(LayoutRect rect)
 {
     auto maxRadiusWidth = std::max(topLeft().width() + topRight().width(), bottomLeft().width() + bottomRight().width());
     auto maxRadiusHeight = std::max(topLeft().height() + bottomLeft().height(), topRight().height() + bottomRight().height());
@@ -161,13 +161,13 @@ LayoutRoundedRect::LayoutRoundedRect(LayoutUnit x, LayoutUnit y, LayoutUnit widt
 {
 }
 
-LayoutRoundedRect::LayoutRoundedRect(const LayoutRect& rect, const Radii& radii)
+LayoutRoundedRect::LayoutRoundedRect(LayoutRect rect, const Radii& radii)
     : m_rect(rect)
     , m_radii(radii)
 {
 }
 
-LayoutRoundedRect::LayoutRoundedRect(const LayoutRect& rect, const LayoutSize& topLeft, const LayoutSize& topRight, const LayoutSize& bottomLeft, const LayoutSize& bottomRight)
+LayoutRoundedRect::LayoutRoundedRect(LayoutRect rect, LayoutSize topLeft, LayoutSize topRight, LayoutSize bottomLeft, LayoutSize bottomRight)
     : m_rect(rect)
     , m_radii(topLeft, topRight, bottomLeft, bottomRight)
 {
@@ -236,7 +236,7 @@ bool LayoutRoundedRect::intersectsQuad(const FloatQuad& quad) const
     return true;
 }
 
-bool LayoutRoundedRect::contains(const LayoutRect& otherRect) const
+bool LayoutRoundedRect::contains(LayoutRect otherRect) const
 {
     if (!rect().contains(otherRect) || !isRenderable())
         return false;

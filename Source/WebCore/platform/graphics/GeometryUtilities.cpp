@@ -35,17 +35,17 @@
 
 namespace WebCore {
 
-float euclidianDistance(const FloatSize& delta)
+float euclidianDistance(FloatSize delta)
 {
     return std::hypot(delta.width(), delta.height());
 }
 
-float euclidianDistance(const FloatPoint& p1, const FloatPoint& p2)
+float euclidianDistance(FloatPoint p1, FloatPoint p2)
 {
     return euclidianDistance(p1 - p2);
 }
 
-std::optional<FloatPoint> findIntersection(const FloatPoint& p1, const FloatPoint& p2, const FloatPoint& d1, const FloatPoint& d2)
+std::optional<FloatPoint> findIntersection(FloatPoint p1, FloatPoint p2, FloatPoint d1, FloatPoint d2)
 {
     float pxLength = p2.x() - p1.x();
     float pyLength = p2.y() - p1.y();
@@ -94,7 +94,7 @@ FloatRect unionRectIgnoringZeroRects(const Vector<FloatRect>& rects)
     return result;
 }
 
-FloatPoint mapPoint(FloatPoint p, const FloatRect& srcRect, const FloatRect& destRect)
+FloatPoint mapPoint(FloatPoint p, FloatRect srcRect, FloatRect destRect)
 {
     if (!srcRect.width() || !srcRect.height())
         return p;
@@ -108,7 +108,7 @@ FloatPoint mapPoint(FloatPoint p, const FloatRect& srcRect, const FloatRect& des
     };
 }
 
-FloatRect mapRect(const FloatRect& r, const FloatRect& srcRect, const FloatRect& destRect)
+FloatRect mapRect(FloatRect r, FloatRect srcRect, FloatRect destRect)
 {
     if (!srcRect.width() || !srcRect.height())
         return FloatRect();
@@ -123,7 +123,7 @@ FloatRect mapRect(const FloatRect& r, const FloatRect& srcRect, const FloatRect&
     };
 }
 
-FloatRect largestRectWithAspectRatioInsideRect(float aspectRatio, const FloatRect& srcRect)
+FloatRect largestRectWithAspectRatioInsideRect(float aspectRatio, FloatRect srcRect)
 {
     FloatRect destRect = srcRect;
 
@@ -137,7 +137,7 @@ FloatRect largestRectWithAspectRatioInsideRect(float aspectRatio, const FloatRec
     return destRect;
 }
 
-FloatRect boundsOfRotatingRect(const FloatRect& r)
+FloatRect boundsOfRotatingRect(FloatRect r)
 {
     // Compute the furthest corner from the origin.
     float maxCornerDistance = euclidianDistance(FloatPoint(), r.minXMinYCorner());
@@ -148,7 +148,7 @@ FloatRect boundsOfRotatingRect(const FloatRect& r)
     return FloatRect(-maxCornerDistance, -maxCornerDistance, 2 * maxCornerDistance, 2 * maxCornerDistance);
 }
 
-FloatRect smallestRectWithAspectRatioAroundRect(float aspectRatio, const FloatRect& srcRect)
+FloatRect smallestRectWithAspectRatioAroundRect(float aspectRatio, FloatRect srcRect)
 {
     FloatRect destRect = srcRect;
 
@@ -162,7 +162,7 @@ FloatRect smallestRectWithAspectRatioAroundRect(float aspectRatio, const FloatRe
     return destRect;
 }
 
-FloatRect fullRectFromSubrectAndSize(const FloatSize& naturalSize, const FloatRect& subrect, const FloatRect& destRect)
+FloatRect fullRectFromSubrectAndSize(FloatSize naturalSize, FloatRect subrect, FloatRect destRect)
 {
     float scaleX = destRect.width() / subrect.width();
     float scaleY = destRect.height() / subrect.height();
@@ -180,7 +180,7 @@ FloatSize sizeWithAreaAndAspectRatio(float area, float aspectRatio)
     return { scaledWidth, scaledWidth / aspectRatio };
 }
 
-bool ellipseContainsPoint(const FloatPoint& center, const FloatSize& radii, const FloatPoint& point)
+bool ellipseContainsPoint(FloatPoint center, FloatSize radii, FloatPoint point)
 {
     if (radii.width() <= 0 || radii.height() <= 0)
         return false;
@@ -207,12 +207,12 @@ bool ellipseContainsPoint(const FloatPoint& center, const FloatSize& radii, cons
     return std::abs(transformedPoint.x()) + std::abs(transformedPoint.y()) <= transformedRadius || transformedPoint.lengthSquared() <= transformedRadius * transformedRadius;
 }
 
-FloatPoint midPoint(const FloatPoint& first, const FloatPoint& second)
+FloatPoint midPoint(FloatPoint first, FloatPoint second)
 {
     return { std::midpoint(first.x(), second.x()), std::midpoint(first.y(), second.y()) };
 }
 
-float dotProduct(const FloatSize& u, const FloatSize& v)
+float dotProduct(FloatSize u, FloatSize v)
 {
     return u.width() * v.width() + u.height() * v.height();
 }
@@ -276,7 +276,7 @@ SUPPRESS_NODELETE float toRelatedAcuteAngle(float angle)
     return std::min(angle, 180.0f - angle);
 }
 
-RectEdges<double> distanceOfPointToSidesOfRect(const FloatRect& box, const FloatPoint& position)
+RectEdges<double> distanceOfPointToSidesOfRect(FloatRect box, FloatPoint position)
 {
     // Compute distance to each side of the containing box
     double top = std::abs(position.y());
@@ -336,7 +336,7 @@ float distanceToFarthestCorner(FloatPoint p, FloatSize size)
     return max4(topLeftDistance, topRightDistance, bottomLeftDistance, bottomRightDistance);
 }
 
-std::array<FloatPoint, 4> verticesForBox(const FloatRect& box, const FloatPoint position)
+std::array<FloatPoint, 4> verticesForBox(FloatRect box, const FloatPoint position)
 {
     return { FloatPoint(-position.x(), -position.y()),
         FloatPoint(box.width() - position.x(), -position.y()),
@@ -344,7 +344,7 @@ std::array<FloatPoint, 4> verticesForBox(const FloatRect& box, const FloatPoint 
         FloatPoint(-position.x(), box.height() - position.y()) };
 }
 
-double lengthOfRayIntersectionWithBoundingBox(const FloatRect& boundingRect, const std::pair<const FloatPoint&, float> ray)
+double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray)
 {
     auto length = lengthOfPointToSideOfIntersection(boundingRect, ray);
     auto angleOfTriangle = angleOfPointToSideOfIntersection(boundingRect, ray);
@@ -368,7 +368,7 @@ NODELETE static BoxSide intersectionSide(const FloatRect& boundingRect, const st
     return sin(acuteAngle) * s1  > cos(acuteAngle) * s2 ? horizontal : vertical;
 }
 
-double lengthOfPointToSideOfIntersection(const FloatRect& boundingRect, const std::pair<const FloatPoint&, float> ray)
+double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray)
 {
     auto position = ray.first;
     if (position.x() < 0 || position.x() > boundingRect.width() || position.y() < 0 || position.y() > boundingRect.height())
@@ -377,7 +377,7 @@ double lengthOfPointToSideOfIntersection(const FloatRect& boundingRect, const st
     return distances.at(intersectionSide(boundingRect, ray));
 }
 
-float angleOfPointToSideOfIntersection(const FloatRect& boundingRect, const std::pair<const FloatPoint&, float> ray)
+float angleOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray)
 {
     auto angle = ray.second;
     auto side = intersectionSide(boundingRect, ray);
@@ -391,7 +391,7 @@ float normalizeAngleInRadians(float radians)
     return radiansPerTurnFloat * (circles - floor(circles));
 }
 
-FloatRect scaledRectAtOrigin(const FloatRect& rect, float scale, const FloatPoint& origin)
+FloatRect scaledRectAtOrigin(FloatRect rect, float scale, FloatPoint origin)
 {
     return { origin + (rect.location() - origin) * scale, rect.size() * scale };
 }

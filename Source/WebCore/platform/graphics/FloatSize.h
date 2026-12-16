@@ -58,7 +58,7 @@ class FloatSize {
 public:
     constexpr FloatSize() = default;
     constexpr FloatSize(float width, float height) : m_width(width), m_height(height) { }
-    constexpr FloatSize(const IntSize& size) : m_width(size.width()), m_height(size.height()) { }
+    constexpr FloatSize(IntSize size) : m_width(size.width()), m_height(size.height()) { }
 
     NODELETE static FloatSize narrowPrecision(double width, double height);
 
@@ -78,7 +78,7 @@ public:
     constexpr float aspectRatio() const { return m_width / m_height; }
     constexpr double aspectRatioDouble() const { return m_width / static_cast<double>(m_height); }
 
-    constexpr FloatSize fitToAspectRatio(const FloatSize& aspectRatio, AspectRatioFit fit) const
+    constexpr FloatSize fitToAspectRatio(FloatSize aspectRatio, AspectRatioFit fit) const
     {
         float heightScale = height() / aspectRatio.height();
         float widthScale = width() / aspectRatio.width();
@@ -117,15 +117,15 @@ public:
         return { m_width * scaleX, m_height * scaleY };
     }
 
-    NODELETE WEBCORE_EXPORT FloatSize constrainedBetween(const FloatSize& min, const FloatSize& max) const;
+    NODELETE WEBCORE_EXPORT FloatSize constrainedBetween(FloatSize min, FloatSize max) const;
 
-    constexpr FloatSize expandedTo(const FloatSize& other) const
+    constexpr FloatSize expandedTo(FloatSize other) const
     {
         return FloatSize(m_width > other.m_width ? m_width : other.m_width,
             m_height > other.m_height ? m_height : other.m_height);
     }
 
-    constexpr FloatSize shrunkTo(const FloatSize& other) const
+    constexpr FloatSize shrunkTo(FloatSize other) const
     {
        return FloatSize(m_width < other.m_width ? m_width : other.m_width,
            m_height < other.m_height ? m_height : other.m_height);
@@ -153,7 +153,7 @@ public:
     }
 
     // The z component of the 3D cross product of the two sizes taken as vectors in the z = 0 plane.
-    constexpr float cross(const FloatSize& a) const
+    constexpr float cross(FloatSize a) const
     {
         return m_width * a.height() - m_height * a.width();
     }
@@ -196,7 +196,7 @@ public:
 
     operator DoubleSize() const { return { m_width, m_height }; }
 
-    friend bool operator==(const FloatSize&, const FloatSize&) = default;
+    friend bool operator==(FloatSize, FloatSize) = default;
 
 private:
     float m_width { 0 };
@@ -208,86 +208,86 @@ constexpr bool FloatSize::isZero() const
     return fabsConstExpr(m_width) < std::numeric_limits<float>::epsilon() && fabsConstExpr(m_height) < std::numeric_limits<float>::epsilon();
 }
 
-inline FloatSize& operator+=(FloatSize& a, const FloatSize& b)
+inline FloatSize& operator+=(FloatSize& a, FloatSize b)
 {
     a.setWidth(a.width() + b.width());
     a.setHeight(a.height() + b.height());
     return a;
 }
 
-inline FloatSize& operator-=(FloatSize& a, const FloatSize& b)
+inline FloatSize& operator-=(FloatSize& a, FloatSize b)
 {
     a.setWidth(a.width() - b.width());
     a.setHeight(a.height() - b.height());
     return a;
 }
 
-constexpr FloatSize operator+(const FloatSize& a, const FloatSize& b)
+constexpr FloatSize operator+(FloatSize a, FloatSize b)
 {
     return FloatSize(a.width() + b.width(), a.height() + b.height());
 }
 
-constexpr FloatSize operator-(const FloatSize& a, const FloatSize& b)
+constexpr FloatSize operator-(FloatSize a, FloatSize b)
 {
     return FloatSize(a.width() - b.width(), a.height() - b.height());
 }
 
-constexpr FloatSize operator-(const FloatSize& size)
+constexpr FloatSize operator-(FloatSize size)
 {
     return FloatSize(-size.width(), -size.height());
 }
 
-constexpr FloatSize operator*(const FloatSize& a, float b)
+constexpr FloatSize operator*(FloatSize a, float b)
 {
     return FloatSize(a.width() * b, a.height() * b);
 }
 
-constexpr FloatSize operator*(float a, const FloatSize& b)
+constexpr FloatSize operator*(float a, FloatSize b)
 {
     return FloatSize(a * b.width(), a * b.height());
 }
 
-constexpr FloatSize operator*(const FloatSize& a, const FloatSize& b)
+constexpr FloatSize operator*(FloatSize a, FloatSize b)
 {
     return FloatSize(a.width() * b.width(), a.height() * b.height());
 }
 
-constexpr FloatSize operator/(const FloatSize& a, const FloatSize& b)
+constexpr FloatSize operator/(FloatSize a, FloatSize b)
 {
     return FloatSize(a.width() / b.width(), a.height() / b.height());
 }
 
-constexpr FloatSize operator/(const FloatSize& a, float b)
+constexpr FloatSize operator/(FloatSize a, float b)
 {
     return FloatSize(a.width() / b, a.height() / b);
 }
 
-constexpr FloatSize operator/(float a, const FloatSize& b)
+constexpr FloatSize operator/(float a, FloatSize b)
 {
     return FloatSize(a / b.width(), a / b.height());
 }
 
-inline bool areEssentiallyEqual(const FloatSize& a, const FloatSize& b)
+inline bool areEssentiallyEqual(FloatSize a, FloatSize b)
 {
     return WTF::areEssentiallyEqual(a.width(), b.width()) && WTF::areEssentiallyEqual(a.height(), b.height());
 }
 
-inline IntSize roundedIntSize(const FloatSize& p)
+inline IntSize roundedIntSize(FloatSize p)
 {
     return IntSize(clampTo<int>(roundf(p.width())), clampTo<int>(roundf(p.height())));
 }
 
-inline IntSize flooredIntSize(const FloatSize& p)
+inline IntSize flooredIntSize(FloatSize p)
 {
     return IntSize(clampTo<int>(floorf(p.width())), clampTo<int>(floorf(p.height())));
 }
 
-inline IntSize expandedIntSize(const FloatSize& p)
+inline IntSize expandedIntSize(FloatSize p)
 {
     return IntSize(clampTo<int>(ceilf(p.width())), clampTo<int>(ceilf(p.height())));
 }
 
-inline IntPoint flooredIntPoint(const FloatSize& p)
+inline IntPoint flooredIntPoint(FloatSize p)
 {
     return IntPoint(clampTo<int>(floorf(p.width())), clampTo<int>(floorf(p.height())));
 }
@@ -305,7 +305,7 @@ constexpr bool FloatSize::isNaN() const
     return isNaNConstExpr(width());
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const FloatSize&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, FloatSize);
 
 } // namespace WebCore
 

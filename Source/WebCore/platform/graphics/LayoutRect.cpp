@@ -36,13 +36,13 @@
 
 namespace WebCore {
 
-LayoutRect::LayoutRect(const FloatRect& r)
+LayoutRect::LayoutRect(FloatRect r)
     : m_location(LayoutPoint(r.location()))
     , m_size(LayoutSize(r.size()))
 {
 }
 
-bool LayoutRect::intersects(const LayoutRect& other) const
+bool LayoutRect::intersects(LayoutRect other) const
 {
     // Checking emptiness handles negative widths as well as zero.
     return !isEmpty() && !other.isEmpty()
@@ -50,13 +50,13 @@ bool LayoutRect::intersects(const LayoutRect& other) const
         && y() < other.maxY() && other.y() < maxY();
 }
 
-bool LayoutRect::contains(const LayoutRect& other) const
+bool LayoutRect::contains(LayoutRect other) const
 {
     return x() <= other.x() && maxX() >= other.maxX()
         && y() <= other.y() && maxY() >= other.maxY();
 }
 
-void LayoutRect::intersect(const LayoutRect& other)
+void LayoutRect::intersect(LayoutRect other)
 {
     LayoutPoint newLocation(std::max(x(), other.x()), std::max(y(), other.y()));
     LayoutPoint newMaxPoint(std::min(maxX(), other.maxX()), std::min(maxY(), other.maxY()));
@@ -71,7 +71,7 @@ void LayoutRect::intersect(const LayoutRect& other)
     m_size = newMaxPoint - newLocation;
 }
 
-bool LayoutRect::edgeInclusiveIntersect(const LayoutRect& other)
+bool LayoutRect::edgeInclusiveIntersect(LayoutRect other)
 {
     LayoutPoint newLocation(std::max(x(), other.x()), std::max(y(), other.y()));
     LayoutPoint newMaxPoint(std::min(maxX(), other.maxX()), std::min(maxY(), other.maxY()));
@@ -90,7 +90,7 @@ bool LayoutRect::edgeInclusiveIntersect(const LayoutRect& other)
     return intersects;
 }
 
-void LayoutRect::unite(const LayoutRect& other)
+void LayoutRect::unite(LayoutRect other)
 {
     // Handle empty special cases first.
     if (other.isEmpty())
@@ -103,19 +103,19 @@ void LayoutRect::unite(const LayoutRect& other)
     uniteEvenIfEmpty(other);
 }
 
-void LayoutRect::uniteXEvenIfEmpty(const LayoutRect& other)
+void LayoutRect::uniteXEvenIfEmpty(LayoutRect other)
 {
     setX(std::min(x(), other.x()));
     setWidth(std::max(maxX(), other.maxX()) - x());
 }
 
-void LayoutRect::uniteYEvenIfEmpty(const LayoutRect& other)
+void LayoutRect::uniteYEvenIfEmpty(LayoutRect other)
 {
     setY(std::min(y(), other.y()));
     setHeight(std::max(maxY(), other.maxY()) - y());
 }
 
-void LayoutRect::uniteEvenIfEmpty(const LayoutRect& other)
+void LayoutRect::uniteEvenIfEmpty(LayoutRect other)
 {
     auto minX = std::min(x(), other.x());
     auto minY = std::min(y(), other.y());
@@ -125,7 +125,7 @@ void LayoutRect::uniteEvenIfEmpty(const LayoutRect& other)
     shiftEdgesTo(minX, minY, maxX, maxY);
 }
 
-bool LayoutRect::checkedUnite(const LayoutRect& other)
+bool LayoutRect::checkedUnite(LayoutRect other)
 {
     if (other.isEmpty())
         return true;
@@ -146,7 +146,7 @@ bool LayoutRect::checkedUnite(const LayoutRect& other)
     return true;
 }
 
-void LayoutRect::uniteIfNonZero(const LayoutRect& other)
+void LayoutRect::uniteIfNonZero(LayoutRect other)
 {
     // Handle empty special cases first.
     if (!other.width() && !other.height())
@@ -218,7 +218,7 @@ LayoutRect unionRect(const Vector<LayoutRect>& rects)
     return result;
 }
 
-IntRect enclosingIntRect(const LayoutRect& rect)
+IntRect enclosingIntRect(LayoutRect rect)
 {
     // Empty rects with fractional x, y values turn into non-empty rects when converting to enclosing.
     // We need to ensure that empty rects stay empty after the conversion, because the selection code expects them to be empty.
@@ -227,7 +227,7 @@ IntRect enclosingIntRect(const LayoutRect& rect)
     return IntRect(location, maxPoint - location);
 }
 
-LayoutRect enclosingLayoutRect(const FloatRect& rect)
+LayoutRect enclosingLayoutRect(FloatRect rect)
 {
     LayoutPoint location = flooredLayoutPoint(rect.minXMinYCorner());
     LayoutPoint maxPoint = ceiledLayoutPoint(rect.maxXMaxYCorner());
@@ -235,7 +235,7 @@ LayoutRect enclosingLayoutRect(const FloatRect& rect)
     return LayoutRect(location, maxPoint - location);
 }
 
-FloatRect encloseRectToDevicePixels(const LayoutRect& rect, float pixelSnappingFactor)
+FloatRect encloseRectToDevicePixels(LayoutRect rect, float pixelSnappingFactor)
 {
     FloatPoint location = floorPointToDevicePixels(rect.minXMinYCorner(), pixelSnappingFactor);
     FloatPoint maxPoint = ceilPointToDevicePixels(rect.maxXMaxYCorner(), pixelSnappingFactor);
@@ -243,7 +243,7 @@ FloatRect encloseRectToDevicePixels(const LayoutRect& rect, float pixelSnappingF
     return FloatRect(location, maxPoint - location);
 }
 
-TextStream& operator<<(TextStream& ts, const LayoutRect& r)
+TextStream& operator<<(TextStream& ts, LayoutRect r)
 {
     if (ts.hasFormattingFlag(TextStream::Formatting::LayoutUnitsAsIntegers))
         return ts << snappedIntRect(r);

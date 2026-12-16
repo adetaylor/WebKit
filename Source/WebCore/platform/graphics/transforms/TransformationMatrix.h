@@ -180,26 +180,26 @@ public:
     NODELETE void map4ComponentPoint(double& x, double& y, double& z, double& w) const;
 
     // Maps a 3D point through the transform, returning a 3D point.
-    NODELETE WEBCORE_EXPORT FloatPoint3D mapPoint(const FloatPoint3D&) const;
+    NODELETE WEBCORE_EXPORT FloatPoint3D mapPoint(FloatPoint3D) const;
 
     // Maps a 2D point through the transform, returning a 2D point.
     // Note that this ignores the z component, effectively projecting the point into the z=0 plane.
-    NODELETE WEBCORE_EXPORT FloatPoint mapPoint(const FloatPoint&) const;
+    NODELETE WEBCORE_EXPORT FloatPoint mapPoint(FloatPoint) const;
 
     // Like the version above, except that it rounds the mapped point to the nearest integer value.
-    IntPoint mapPoint(const IntPoint& p) const
+    IntPoint mapPoint(IntPoint p) const
     {
         return roundedIntPoint(mapPoint(FloatPoint(p)));
     }
 
     // If the matrix has 3D components, the z component of the result is
     // dropped, effectively projecting the rect into the z=0 plane.
-    NODELETE WEBCORE_EXPORT FloatRect mapRect(const FloatRect&) const;
+    NODELETE WEBCORE_EXPORT FloatRect mapRect(FloatRect) const;
 
     // Rounds the resulting mapped rectangle out. This is helpful for bounding
     // box computations but may not be what is wanted in other contexts.
-    WEBCORE_EXPORT IntRect mapRect(const IntRect&) const;
-    LayoutRect mapRect(const LayoutRect&) const;
+    WEBCORE_EXPORT IntRect mapRect(IntRect) const;
+    LayoutRect mapRect(LayoutRect) const;
 
     // If the matrix has 3D components, the z component of the result is
     // dropped, effectively projecting the quad into the z=0 plane.
@@ -208,7 +208,7 @@ public:
     // Maps a point on the z=0 plane into a point on the plane with with the transform applied, by
     // extending a ray perpendicular to the source plane and computing the local x,y position of
     // the point where that ray intersects with the destination plane.
-    NODELETE FloatPoint projectPoint(const FloatPoint&, bool* clamped = nullptr) const;
+    NODELETE FloatPoint projectPoint(FloatPoint, bool* clamped = nullptr) const;
     // Projects the four corners of the quad.
     NODELETE FloatQuad projectQuad(const FloatQuad&,  bool* clamped = nullptr) const;
     // Projects the four corners of the quad and takes a bounding box, clipping the
@@ -310,14 +310,14 @@ public:
     void scaleNonUniformForSwift(double sx, double sy) SWIFT_NAME(scaleBy(_:_:)) { scaleNonUniform(sx, sy); }
     void translateForSwift(double tx, double ty) SWIFT_NAME(translateBy(_:_:)) { translate(tx, ty); }
     void translateRightForSwift(double tx, double ty) SWIFT_NAME(translateRightBy(_:_:)) { translateRight(tx, ty); }
-    FloatPoint projectPointForSwift(const FloatPoint&) const SWIFT_NAME(projectPoint(_:));
+    FloatPoint projectPointForSwift(FloatPoint) const SWIFT_NAME(projectPoint(_:));
     FloatQuad projectQuadForSwift(const FloatQuad&) const SWIFT_NAME(projectQuad(_:));
     void translate3dForSwift(double tx, double ty, double tz) SWIFT_NAME(translateBy(_:_:_:)) { translate3d(tx, ty, tz); }
     void applyPerspectiveForSwift(double p) SWIFT_NAME(applyPerspectiveBy(_:)) { applyPerspective(p); }
     bool hasPerspective() const { return m_matrix[0][3] != 0.0f || m_matrix[1][3] != 0.0f || m_matrix[2][3] != 0.0f || m_matrix[3][3] != 1.0f; }
 
     // Returns a transformation that maps a rect to a rect.
-    NODELETE WEBCORE_EXPORT static TransformationMatrix rectToRect(const FloatRect&, const FloatRect&);
+    NODELETE WEBCORE_EXPORT static TransformationMatrix rectToRect(FloatRect, FloatRect);
 
     // Changes the transform to:
     //
@@ -467,7 +467,7 @@ public:
 private:
     // multiply passed 2D point by matrix (assume z=0)
     NODELETE WEBCORE_EXPORT void multVecMatrix(double x, double y, double& dstX, double& dstY) const;
-    FloatPoint internalMapPoint(const FloatPoint& sourcePoint) const
+    FloatPoint internalMapPoint(FloatPoint sourcePoint) const
     {
         double resultX;
         double resultY;
@@ -476,7 +476,7 @@ private:
     }
 
     NODELETE WEBCORE_EXPORT void multVecMatrix(double x, double y, double z, double& dstX, double& dstY, double& dstZ) const;
-    FloatPoint3D internalMapPoint(const FloatPoint3D& sourcePoint) const
+    FloatPoint3D internalMapPoint(FloatPoint3D sourcePoint) const
     {
         double resultX;
         double resultY;

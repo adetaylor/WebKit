@@ -63,7 +63,7 @@ public:
         return scaledBy(scale, scale);
     }
 
-    friend bool operator==(const DoubleSize&, const DoubleSize&) = default;
+    friend bool operator==(DoubleSize, DoubleSize) = default;
 
 private:
     double m_width { 0 };

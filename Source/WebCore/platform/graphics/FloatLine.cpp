@@ -47,7 +47,7 @@ const FloatPoint FloatLine::pointAtRelativeDistance(float relativeDistance) cons
     };
 }
 
-const FloatLine FloatLine::extendedToBounds(const FloatRect& bounds) const
+const FloatLine FloatLine::extendedToBounds(FloatRect bounds) const
 {
     if (std::abs(m_start.x() - m_end.x()) <= std::abs(m_start.y() - m_end.y())) {
         // The line is roughly vertical, so construct points at the top and bottom of the bounds.

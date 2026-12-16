@@ -63,7 +63,7 @@ class IntSize {
 public:
     constexpr IntSize() = default;
     constexpr IntSize(int width, int height) : m_width(width), m_height(height) { }
-    NODELETE WEBCORE_EXPORT explicit IntSize(const FloatSize&); // don't do this implicitly since it's lossy
+    NODELETE WEBCORE_EXPORT explicit IntSize(FloatSize); // don't do this implicitly since it's lossy
 
     constexpr int width() const { return m_width; }
     constexpr int height() const { return m_height; }
@@ -115,12 +115,12 @@ public:
         return scaled(s, s);
     }
 
-    constexpr IntSize expandedTo(const IntSize& other) const
+    constexpr IntSize expandedTo(IntSize other) const
     {
         return IntSize(std::max(m_width, other.m_width), std::max(m_height, other.m_height));
     }
 
-    constexpr IntSize shrunkTo(const IntSize& other) const
+    constexpr IntSize shrunkTo(IntSize other) const
     {
         return IntSize(std::min(m_width, other.m_width), std::min(m_height, other.m_height));
     }
@@ -130,19 +130,19 @@ public:
         *this = expandedTo(IntSize());
     }
 
-    void clampToMinimumSize(const IntSize& minimumSize)
+    void clampToMinimumSize(IntSize minimumSize)
     {
         m_width = std::max(m_width, minimumSize.width());
         m_height = std::max(m_height, minimumSize.height());
     }
 
-    void clampToMaximumSize(const IntSize& maximumSize)
+    void clampToMaximumSize(IntSize maximumSize)
     {
         m_width = std::min(m_width, maximumSize.width());
         m_height = std::min(m_height, maximumSize.height());
     }
 
-    NODELETE WEBCORE_EXPORT IntSize constrainedBetween(const IntSize& min, const IntSize& max) const;
+    NODELETE WEBCORE_EXPORT IntSize constrainedBetween(IntSize min, IntSize max) const;
 
     template<typename T = CrashOnOverflow> Checked<unsigned, T> area() const
     {
@@ -164,7 +164,7 @@ public:
         return IntSize(m_height, m_width);
     }
 
-    friend constexpr bool operator==(const IntSize&, const IntSize&) = default;
+    friend constexpr bool operator==(IntSize, IntSize) = default;
 
 #if USE(CG)
     NODELETE WEBCORE_EXPORT explicit IntSize(const CGSize&); // don't do this implicitly since it's lossy
@@ -184,36 +184,36 @@ private:
     int m_height { 0 };
 };
 
-inline IntSize& operator+=(IntSize& a, const IntSize& b)
+inline IntSize& operator+=(IntSize& a, IntSize b)
 {
     a.setWidth(a.width() + b.width());
     a.setHeight(a.height() + b.height());
     return a;
 }
 
-inline IntSize& operator-=(IntSize& a, const IntSize& b)
+inline IntSize& operator-=(IntSize& a, IntSize b)
 {
     a.setWidth(a.width() - b.width());
     a.setHeight(a.height() - b.height());
     return a;
 }
 
-constexpr IntSize operator+(const IntSize& a, const IntSize& b)
+constexpr IntSize operator+(IntSize a, IntSize b)
 {
     return IntSize(a.width() + b.width(), a.height() + b.height());
 }
 
-constexpr IntSize operator-(const IntSize& a, const IntSize& b)
+constexpr IntSize operator-(IntSize a, IntSize b)
 {
     return IntSize(a.width() - b.width(), a.height() - b.height());
 }
 
-constexpr IntSize operator-(const IntSize& size)
+constexpr IntSize operator-(IntSize size)
 {
     return IntSize(-size.width(), -size.height());
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const IntSize&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, IntSize);
 
 } // namespace WebCore
 

@@ -30,7 +30,7 @@
 
 namespace WebCore {
 
-LayoutSize LayoutSize::constrainedBetween(const LayoutSize& min, const LayoutSize& max) const
+LayoutSize LayoutSize::constrainedBetween(LayoutSize min, LayoutSize max) const
 {
     return {
         std::max(min.width(), std::min(max.width(), m_width)),
@@ -38,7 +38,7 @@ LayoutSize LayoutSize::constrainedBetween(const LayoutSize& min, const LayoutSiz
     };
 }
 
-TextStream& operator<<(TextStream& ts, const LayoutSize& size)
+TextStream& operator<<(TextStream& ts, LayoutSize size)
 {
     return ts << "width="_s << size.width().toFloat() << " height="_s << size.height().toFloat();
 }

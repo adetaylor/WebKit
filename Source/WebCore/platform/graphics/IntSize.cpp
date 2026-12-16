@@ -32,13 +32,13 @@
 
 namespace WebCore {
 
-IntSize::IntSize(const FloatSize& s)
+IntSize::IntSize(FloatSize s)
     : m_width(clampTo<int>(s.width()))
     , m_height(clampTo<int>(s.height()))
 {
 }
 
-IntSize IntSize::constrainedBetween(const IntSize& min, const IntSize& max) const
+IntSize IntSize::constrainedBetween(IntSize min, IntSize max) const
 {
     return {
         std::max(min.width(), std::min(max.width(), m_width)),
@@ -46,7 +46,7 @@ IntSize IntSize::constrainedBetween(const IntSize& min, const IntSize& max) cons
     };
 }
 
-TextStream& operator<<(TextStream& ts, const IntSize& size)
+TextStream& operator<<(TextStream& ts, IntSize size)
 {
     return ts << "width="_s << size.width() << " height="_s << size.height();
 }

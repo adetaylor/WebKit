@@ -33,7 +33,7 @@
 
 namespace WebCore {
 
-DoublePoint::DoublePoint(const IntPoint& p)
+DoublePoint::DoublePoint(IntPoint p)
     : m_x(p.x()), m_y(p.y())
 {
 }
@@ -71,7 +71,7 @@ Ref<JSON::Object> DoublePoint::toJSONObject() const
     return object;
 }
 
-WTF::TextStream& operator<<(WTF::TextStream& ts, const DoublePoint& point)
+WTF::TextStream& operator<<(WTF::TextStream& ts, DoublePoint point)
 {
     return ts << "(" << point.x() << "," << point.y() << ")";
 }

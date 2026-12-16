@@ -38,7 +38,7 @@ void FloatPoint3D::normalize()
     }
 }
 
-TextStream& operator<<(TextStream& ts, const FloatPoint3D& point)
+TextStream& operator<<(TextStream& ts, FloatPoint3D point)
 {
     return ts << point.x() << ' ' << point.y() << ' ' << point.z();
 }

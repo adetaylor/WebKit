@@ -82,19 +82,19 @@ public:
     NODELETE void map(double x, double y, double& x2, double& y2) const;
 
     // Rounds the mapped point to the nearest integer value.
-    WEBCORE_EXPORT IntPoint mapPoint(const IntPoint&) const;
+    WEBCORE_EXPORT IntPoint mapPoint(IntPoint) const;
 
-    NODELETE WEBCORE_EXPORT FloatPoint mapPoint(const FloatPoint&) const;
+    NODELETE WEBCORE_EXPORT FloatPoint mapPoint(FloatPoint) const;
 
-    WEBCORE_EXPORT IntSize mapSize(const IntSize&) const;
+    WEBCORE_EXPORT IntSize mapSize(IntSize) const;
 
-    WEBCORE_EXPORT FloatSize mapSize(const FloatSize&) const;
+    WEBCORE_EXPORT FloatSize mapSize(FloatSize) const;
 
     // Rounds the resulting mapped rectangle out. This is helpful for bounding
     // box computations but may not be what is wanted in other contexts.
-    WEBCORE_EXPORT IntRect mapRect(const IntRect&) const;
+    WEBCORE_EXPORT IntRect mapRect(IntRect) const;
 
-    NODELETE WEBCORE_EXPORT FloatRect mapRect(const FloatRect&) const;
+    NODELETE WEBCORE_EXPORT FloatRect mapRect(FloatRect) const;
     NODELETE WEBCORE_EXPORT FloatQuad mapQuad(const FloatQuad&) const;
 
     WEBCORE_EXPORT Region mapRegion(const Region&) const;
@@ -120,13 +120,13 @@ public:
     NODELETE WEBCORE_EXPORT AffineTransform& scale(double);
     NODELETE WEBCORE_EXPORT AffineTransform& scale(double sx, double sy);
     NODELETE WEBCORE_EXPORT AffineTransform& scaleNonUniform(double sx, double sy); // Same as scale(sx, sy).
-    NODELETE WEBCORE_EXPORT AffineTransform& scale(const FloatSize&);
+    NODELETE WEBCORE_EXPORT AffineTransform& scale(FloatSize);
     WEBCORE_EXPORT AffineTransform& rotate(double);
     WEBCORE_EXPORT AffineTransform& rotateRadians(double);
     AffineTransform& rotateFromVector(double x, double y);
     NODELETE WEBCORE_EXPORT AffineTransform& translate(double tx, double ty);
-    NODELETE WEBCORE_EXPORT AffineTransform& translate(const FloatPoint&);
-    NODELETE WEBCORE_EXPORT AffineTransform& translate(const FloatSize&);
+    NODELETE WEBCORE_EXPORT AffineTransform& translate(FloatPoint);
+    NODELETE WEBCORE_EXPORT AffineTransform& translate(FloatSize);
     NODELETE WEBCORE_EXPORT AffineTransform& shear(double sx, double sy);
     NODELETE WEBCORE_EXPORT AffineTransform& flipX();
     NODELETE WEBCORE_EXPORT AffineTransform& flipY();
@@ -230,7 +230,7 @@ private:
     std::array<double, 6> m_transform;
 };
 
-NODELETE WEBCORE_EXPORT AffineTransform makeMapBetweenRects(const FloatRect& source, const FloatRect& dest);
+NODELETE WEBCORE_EXPORT AffineTransform makeMapBetweenRects(FloatRect source, FloatRect dest);
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const AffineTransform&);
 
