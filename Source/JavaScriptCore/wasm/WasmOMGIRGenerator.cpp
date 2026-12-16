@@ -439,7 +439,7 @@ public:
     template <typename ...Args>
     [[nodiscard]] NEVER_INLINE UnexpectedResult fail(Args... args) const
     {
-        using namespace FailureHelper; // See ADL comment in WasmParser.h.
+        using namespace FailureHelper; // See ADL comment in WasmFormat.h.
         return UnexpectedResult(makeString("WebAssembly.Module failed compiling: "_s, makeString(args)...));
     }
 #define WASM_COMPILE_FAIL_IF(condition, ...) do { \

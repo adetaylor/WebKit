@@ -40,6 +40,11 @@ class BranchHintMap {
 
 public:
 
+    void reserveInitialCapacity(unsigned capacity)
+    {
+        m_map.reserveInitialCapacity(capacity);
+    }
+
     void add(uint32_t branchOffset, BranchHint hint)
     {
         m_map.add(branchOffset, hint);

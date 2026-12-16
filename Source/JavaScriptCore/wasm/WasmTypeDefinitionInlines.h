@@ -46,82 +46,16 @@ inline TypeInformation& TypeInformation::singleton()
     return *theOne;
 }
 
-inline RefPtr<const RTT> TypeInformation::tryGetRTT(TypeIndex typeIndex)
+inline const RTT* TypeInformation::tryGetRTTUnretained(TypeIndex typeIndex)
 {
     if (isAbstractTypeIndex(typeIndex) || typeIndex == invalidTypeIndex)
         return nullptr;
     return std::bit_cast<const RTT*>(typeIndex);
 }
 
-// Provider-based typeDefinitionForStruct. Builds the RTTStructPayload's
-// FixedVectors directly from the provider, skipping the intermediate
-// Vector<FieldType> the Vector-based overload would require. Accumulates
-// flags (hasRefFieldTypes, hasRecursiveReference) and field offsets in
-// place. External RTT refs are anchored inline in each entry's rttAnchor.
-template<typename FieldProvider>
-Ref<const RTT> TypeInformation::typeDefinitionForStructFromProvider(StructFieldCount fieldCount, NOESCAPE const FieldProvider& provider)
+inline RefPtr<const RTT> TypeInformation::tryGetRTT(TypeIndex typeIndex)
 {
-    bool hasRefFieldTypes = false;
-    bool hasRecursiveReference = false;
-    unsigned currentOffset = 0;
-    unsigned gapPosition = 0;
-    unsigned gapSize = 0;
-
-    auto entries = FixedVector<StructFieldEntry>::createWithSizeFromGenerator(fieldCount, [&](size_t i) -> StructFieldEntry {
-        FieldType f = provider(i);
-        hasRefFieldTypes |= isRefType(f.type);
-        hasRecursiveReference |= isRefWithRecursiveReference(f.type);
-        unsigned offset = placeStructField(typeSizeInBytes(f.type), currentOffset, gapPosition, gapSize);
-        RefPtr<const RTT> anchor;
-        if (f.type.is<Type>())
-            anchor = extractExternalRTT(f.type.as<Type>());
-        return StructFieldEntry { f, offset, WTF::move(anchor) };
-    });
-    size_t instancePayloadSize = WTF::roundUpToMultipleOf<sizeof(uint64_t)>(currentOffset);
-
-    RTTStructPayload payload {
-        WTF::move(entries),
-        instancePayloadSize,
-        hasRefFieldTypes,
-        hasRecursiveReference,
-    };
-    auto rtt = RTT::tryCreateStruct(/* isFinalType */ true, WTF::move(payload));
-    RELEASE_ASSERT(rtt);
-    return rtt.releaseNonNull();
-}
-
-// Provider-based typeDefinitionForFunction. Signature layout: returns first,
-// then arguments. Builds the FixedVector<TypeSlot> in place from two
-// providers. External RTT refs are anchored inline in each slot.
-template<typename ReturnProvider, typename ArgProvider>
-Ref<const RTT> TypeInformation::typeDefinitionForFunctionFromProviders(FunctionArgCount retCount, NOESCAPE const ReturnProvider& returnsProvider, FunctionArgCount argCount, NOESCAPE const ArgProvider& argsProvider)
-{
-    bool hasRecursiveReference = false;
-    bool argumentsOrResultsIncludeI64 = false;
-    bool argumentsOrResultsIncludeV128 = false;
-    bool argumentsOrResultsIncludeExnref = false;
-
-    auto signature = FixedVector<TypeSlot>::createWithSizeFromGenerator(static_cast<size_t>(retCount) + static_cast<size_t>(argCount), [&](size_t i) -> TypeSlot {
-        Type t = (i < retCount) ? returnsProvider(i) : argsProvider(i - retCount);
-        hasRecursiveReference |= isRefWithRecursiveReference(t);
-        argumentsOrResultsIncludeI64 |= t.isI64();
-        argumentsOrResultsIncludeV128 |= t.isV128();
-        argumentsOrResultsIncludeExnref |= isExnref(t);
-        return TypeSlot { t, extractExternalRTT(t) };
-    });
-
-    RTTFunctionPayload payload {
-        argCount,
-        retCount,
-        WTF::move(signature),
-        argumentsOrResultsIncludeI64,
-        argumentsOrResultsIncludeV128,
-        argumentsOrResultsIncludeExnref,
-        hasRecursiveReference,
-    };
-    auto rtt = RTT::tryCreateFunction(/* isFinalType */ true, WTF::move(payload));
-    RELEASE_ASSERT(rtt);
-    return rtt.releaseNonNull();
+    return tryGetRTTUnretained(typeIndex);
 }
 
 } } // namespace JSC::Wasm

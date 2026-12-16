@@ -40,8 +40,6 @@ list(APPEND JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS
 
     bytecode/DirectEvalCodeCacheInlines.h
 
-    wasm/WasmTypeSectionState.h
-
     wasm/js/JSWebAssemblyStreamingContextInlines.h
 )
 
@@ -139,7 +137,6 @@ list(REMOVE_ITEM JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS
     runtime/RegExpMatchesArray.h
     runtime/TemporalNow.h
 
-    wasm/WasmParser.h
     wasm/WasmPlan.h
 
     wasm/debugger/WasmBreakpointManager.h

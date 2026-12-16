@@ -36,6 +36,7 @@
 #include "RegExpCache.h"
 #include "TemporalSwiftBoundary.h"
 #include "VariableEnvironmentInlines.h"
+#include "WasmSwiftBoundary.h"
 #include "YarrFlags.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include "YarrSyntaxChecker.h"

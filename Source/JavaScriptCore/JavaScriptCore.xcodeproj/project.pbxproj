@@ -107,6 +107,19 @@
 		F2BBFE2748744374B280C50A /* Rounding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CFDADB3BFA741378A73B6D6 /* Rounding.swift */; };
 		E529E27FC77148A88E4D23B1 /* ZonedDateTimeCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D8DBAFBB64C05B2CB4647 /* ZonedDateTimeCore.swift */; };
 		17592F0111CE4D5DB49198C0 /* TemporalSwiftBoundary.h in Headers */ = {isa = PBXBuildFile; fileRef = 8F859CB89DDF43F0A3CCCCEE /* TemporalSwiftBoundary.h */; };
+		BA954A755CD74D6999E0BFE6 /* WasmSwiftBoundary.h in Headers */ = {isa = PBXBuildFile; fileRef = C20A957C852C43C19B3EB0B6 /* WasmSwiftBoundary.h */; };
+		E418A6A9DF9447EB92292636 /* WasmFunctionBoundary.h in Headers */ = {isa = PBXBuildFile; fileRef = E417A8FDD49C4C939E7B9D04 /* WasmFunctionBoundary.h */; };
+		53813A6349734DB3AE4DBB8E /* WasmBinaryReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EFF92A6322E44CFB012601E /* WasmBinaryReader.swift */; };
+		420D8D78D8854AD2B6D25C1E /* WasmCustomSectionParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6763CF920F1452E8818EE0A /* WasmCustomSectionParsers.swift */; };
+		11E8E8215CE542A6B5E312B9 /* WasmConstExprValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2121ECD55E954C9184A70F98 /* WasmConstExprValidator.swift */; };
+		B52F11C2F1DB4606A15BF4B4 /* WasmFunctionParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 886DAAC9D29D412CBBB8E04A /* WasmFunctionParser.swift */; };
+		E82196B1686C41DCBCA6B867 /* WasmFunctionParserGC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E3126CF25742168B69BD0D /* WasmFunctionParserGC.swift */; };
+		54E27161DA4E4B92BD2DF813 /* WasmFunctionParserSIMD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66679A96266A4055ACC202E5 /* WasmFunctionParserSIMD.swift */; };
+		29D1437A2D67441EA0646DCD /* WasmFunctionParserUnreachable.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD8E550A7EC34595B597BBB2 /* WasmFunctionParserUnreachable.swift */; };
+		5ADA320DEFEA407499B8EAD3 /* WasmSectionParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6641BFFC61744A9A81D88957 /* WasmSectionParser.swift */; };
+		329BF82163984EFBA60B69E0 /* WasmTypeHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F249C020A035400787B91AC2 /* WasmTypeHelpers.swift */; };
+		73C3CD56DF7745419506EFC6 /* WasmTypeSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD48B812C7F4BF4934E3507 /* WasmTypeSection.swift */; };
+		9701268B8C9E4DFF8424AB47 /* WasmStreamingParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F65D051D084FC792809849 /* WasmStreamingParser.swift */; };
 		071D163C2FD290A800249B59 /* testapi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 071D163B2FD290A800249B59 /* testapi.swift */; };
 		072F534D2E3BEAFE00389E15 /* ParserFunctionInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = 9B4954E81A6640DB002815A6 /* ParserFunctionInfo.h */; };
 		072F534E2E3C0B7100389E15 /* CachedCall.h in Headers */ = {isa = PBXBuildFile; fileRef = A7F8690E0F9584A100558697 /* CachedCall.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -982,7 +995,6 @@
 		33A920BD23DA2C6D000EBAF0 /* CommonSlowPathsInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 33A920BC23DA2C6D000EBAF0 /* CommonSlowPathsInlines.h */; };
 		33B2A54722653481005A0F79 /* B3ValueInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 0FEC84FB1BDACDAC0080FF74 /* B3ValueInlines.h */; };
 		33B2A548226543BF005A0F79 /* FTLLowerDFGToB3.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0FEA0A04170513DB00BB722C /* FTLLowerDFGToB3.cpp */; };
-		37AAC093279F1BFC00D64842 /* WasmBranchHintsSectionParser.h in Headers */ = {isa = PBXBuildFile; fileRef = 37AAC092279F124200D64842 /* WasmBranchHintsSectionParser.h */; };
 		37AAC094279F1C0500D64842 /* WasmBranchHints.h in Headers */ = {isa = PBXBuildFile; fileRef = 37AAC091279F124200D64842 /* WasmBranchHints.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		F79B1C6731BD418290839A21 /* DecimalNumberScanner.h in Headers */ = {isa = PBXBuildFile; fileRef = 9F37B63A0281466A89EE16B3 /* DecimalNumberScanner.h */; };
 		37C738D21EDB56E4003F2B0B /* ParseInt.h in Headers */ = {isa = PBXBuildFile; fileRef = 37C738D11EDB5672003F2B0B /* ParseInt.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1293,7 +1305,6 @@
 		53F40E851D58F9770099A1B6 /* WasmSections.h in Headers */ = {isa = PBXBuildFile; fileRef = 53F40E841D58F9770099A1B6 /* WasmSections.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		53F40E8B1D5901BB0099A1B6 /* WasmFunctionParser.h in Headers */ = {isa = PBXBuildFile; fileRef = 53F40E8A1D5901BB0099A1B6 /* WasmFunctionParser.h */; };
 		E0EA80DE450D471DB60067AE /* WasmByteLoopIdiom.h in Headers */ = {isa = PBXBuildFile; fileRef = 59599FF72E2E412795C8979D /* WasmByteLoopIdiom.h */; };
-		53F40E8D1D5901F20099A1B6 /* WasmParser.h in Headers */ = {isa = PBXBuildFile; fileRef = 53F40E8C1D5901F20099A1B6 /* WasmParser.h */; };
 		53F40E931D5A4AB30099A1B6 /* WasmOMGIRGenerator.h in Headers */ = {isa = PBXBuildFile; fileRef = 53F40E921D5A4AB30099A1B6 /* WasmOMGIRGenerator.h */; };
 		53F6BF6D1C3F060A00F41E5D /* InternalFunctionAllocationProfile.h in Headers */ = {isa = PBXBuildFile; fileRef = 53F6BF6C1C3F060A00F41E5D /* InternalFunctionAllocationProfile.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		53F9DD772BEFD76D004A17B7 /* GCOwnedDataScope.h in Headers */ = {isa = PBXBuildFile; fileRef = 53F9DD762BEFD76D004A17B7 /* GCOwnedDataScope.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1768,7 +1779,6 @@
 		A5FD007A189B051000633231 /* ConsoleMessage.h in Headers */ = {isa = PBXBuildFile; fileRef = A5FD0078189B051000633231 /* ConsoleMessage.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A5FD007E189B0B4C00633231 /* ScriptCallStackFactory.h in Headers */ = {isa = PBXBuildFile; fileRef = A5FD007C189B0B4C00633231 /* ScriptCallStackFactory.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A5FD0082189B191A00633231 /* InspectorConsoleAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = A5FD0080189B191A00633231 /* InspectorConsoleAgent.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		A6336EF88EB74A63806230CC /* WasmTypeSectionState.h in Headers */ = {isa = PBXBuildFile; fileRef = ED0E6BC2545A476E80BB4698 /* WasmTypeSectionState.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A700873A17CBE85300C3E643 /* MapConstructor.h in Headers */ = {isa = PBXBuildFile; fileRef = A700873817CBE85300C3E643 /* MapConstructor.h */; };
 		A700873E17CBE8D300C3E643 /* MapPrototype.h in Headers */ = {isa = PBXBuildFile; fileRef = A700873C17CBE8D300C3E643 /* MapPrototype.h */; };
 		A700874217CBE8EB00C3E643 /* JSMap.h in Headers */ = {isa = PBXBuildFile; fileRef = A700874017CBE8EB00C3E643 /* JSMap.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1897,7 +1907,6 @@
 		AD7B4B2E1FA3E29800C9DF79 /* WasmNameSection.h in Headers */ = {isa = PBXBuildFile; fileRef = AD7B4B2D1FA3E28600C9DF79 /* WasmNameSection.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		AD86A93E1AA4D88D002FE77F /* WeakGCMapInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = AD86A93D1AA4D87C002FE77F /* WeakGCMapInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		AD8FF3981EB5BDB20087FF82 /* WasmIndexOrName.h in Headers */ = {isa = PBXBuildFile; fileRef = AD8FF3951EB5BD850087FF82 /* WasmIndexOrName.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		ADD8FA461EB3079700DF542F /* WasmNameSectionParser.h in Headers */ = {isa = PBXBuildFile; fileRef = ADD8FA431EB3077100DF542F /* WasmNameSectionParser.h */; };
 		ADE802991E08F1DE0058DE78 /* JSWebAssemblyLinkError.h in Headers */ = {isa = PBXBuildFile; fileRef = ADE802941E08F1C90058DE78 /* JSWebAssemblyLinkError.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		ADE8029A1E08F1DE0058DE78 /* WebAssemblyLinkErrorConstructor.h in Headers */ = {isa = PBXBuildFile; fileRef = ADE802951E08F1C90058DE78 /* WebAssemblyLinkErrorConstructor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		ADE8029C1E08F1DE0058DE78 /* WebAssemblyLinkErrorPrototype.h in Headers */ = {isa = PBXBuildFile; fileRef = ADE802971E08F1C90058DE78 /* WebAssemblyLinkErrorPrototype.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -2159,7 +2168,6 @@
 		E32D4DE926DAFD4300D4533A /* TemporalCalendar.h in Headers */ = {isa = PBXBuildFile; fileRef = E32D4DE326DAFD4300D4533A /* TemporalCalendar.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E32D51AF2C6D0FF200B013D1 /* WasmCompilationContext.h in Headers */ = {isa = PBXBuildFile; fileRef = E32D51A52C6D0FD600B013D1 /* WasmCompilationContext.h */; };
 		E32D51B02C6D0FFC00B013D1 /* WasmOpcodeCounter.h in Headers */ = {isa = PBXBuildFile; fileRef = E32D51A72C6D0FD600B013D1 /* WasmOpcodeCounter.h */; };
-		E32D51B12C6D100300B013D1 /* WasmSourceMappingURLSectionParser.h in Headers */ = {isa = PBXBuildFile; fileRef = E32D51A92C6D0FD600B013D1 /* WasmSourceMappingURLSectionParser.h */; };
 		E32E1B3128DA8C7A00FCB571 /* IntlDurationFormat.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E319A3E628DA84E900DF18C7 /* IntlDurationFormat.cpp */; };
 		E32EF01E2BD72AEF001675BA /* StableSort.h in Headers */ = {isa = PBXBuildFile; fileRef = E32EF01D2BD72AEF001675BA /* StableSort.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E32F713D281B3C6600AFD21D /* UnifiedSource5-c.c in Sources */ = {isa = PBXBuildFile; fileRef = E32F7138281B3C6600AFD21D /* UnifiedSource5-c.c */; };
@@ -2267,7 +2275,6 @@
 		E39FEBE32339C5D900B40AB0 /* JSAsyncGenerator.h in Headers */ = {isa = PBXBuildFile; fileRef = E39FEBE22339C5D400B40AB0 /* JSAsyncGenerator.h */; };
 		1CB0E4FEA3764DB69CFFD48F /* JSAsyncGeneratorInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = AD2AD324D1874EE1BEAB870D /* JSAsyncGeneratorInlines.h */; };
 		E3A0531A21342B680022EC14 /* WasmStreamingParser.h in Headers */ = {isa = PBXBuildFile; fileRef = E3A0531621342B660022EC14 /* WasmStreamingParser.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		E3A0531C21342B680022EC14 /* WasmSectionParser.h in Headers */ = {isa = PBXBuildFile; fileRef = E3A0531821342B670022EC14 /* WasmSectionParser.h */; };
 		E3A107282B7F2F8100ED24A3 /* ProfilerSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = E3A107272B7F2F7E00ED24A3 /* ProfilerSupport.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E3A11C002F2A000000F5BEE8 /* B3WasmArrayElementValue.h in Headers */ = {isa = PBXBuildFile; fileRef = E3A11C012F2A000000F5BEE8 /* B3WasmArrayElementValue.h */; };
 		E3A11C022F2A000000F5BEE8 /* B3WasmArrayGetValue.h in Headers */ = {isa = PBXBuildFile; fileRef = E3A11C032F2A000000F5BEE8 /* B3WasmArrayGetValue.h */; };
@@ -2293,6 +2300,7 @@
 		E3BF3C532390D205008BC752 /* WebAssemblyGlobalConstructor.h in Headers */ = {isa = PBXBuildFile; fileRef = E3BF3C512390D1FC008BC752 /* WebAssemblyGlobalConstructor.h */; };
 		E3BFA5D021E853A1009C0EBA /* DFGDesiredGlobalProperty.h in Headers */ = {isa = PBXBuildFile; fileRef = E3BFA5CD21E853A1009C0EBA /* DFGDesiredGlobalProperty.h */; };
 		E3BFD0BC1DAF808E0065DEA2 /* AccessCaseSnippetParams.h in Headers */ = {isa = PBXBuildFile; fileRef = E3BFD0BA1DAF807C0065DEA2 /* AccessCaseSnippetParams.h */; };
+		330E756F9D7348FDB257446B /* WasmFunctionBoundary.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 330E756E9D7348FDB257446B /* WasmFunctionBoundary.cpp */; };
 		E3C091E929B07D4C00CD6D97 /* WasmBBQJIT.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FED5FA3329A0859C00798A7F /* WasmBBQJIT.cpp */; };
 		E3C0ECCA2A4C01E9002C9D2B /* ProfilerDumper.h in Headers */ = {isa = PBXBuildFile; fileRef = E3C0ECC92A4C01E8002C9D2B /* ProfilerDumper.h */; };
 		E3C2927C2E81EB4500516D6E /* B3AbstractHeapRepository.h in Headers */ = {isa = PBXBuildFile; fileRef = E3C292792E81EB4500516D6E /* B3AbstractHeapRepository.h */; };
@@ -3081,6 +3089,20 @@
 		2CFDADB3BFA741378A73B6D6 /* Rounding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rounding.swift; sourceTree = "<group>"; };
 		A17D8DBAFBB64C05B2CB4647 /* ZonedDateTimeCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZonedDateTimeCore.swift; sourceTree = "<group>"; };
 		8F859CB89DDF43F0A3CCCCEE /* TemporalSwiftBoundary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TemporalSwiftBoundary.h; sourceTree = "<group>"; };
+		C20A957C852C43C19B3EB0B6 /* WasmSwiftBoundary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WasmSwiftBoundary.h; sourceTree = "<group>"; };
+		E417A8FDD49C4C939E7B9D04 /* WasmFunctionBoundary.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmFunctionBoundary.h; sourceTree = "<group>"; };
+		330E756E9D7348FDB257446B /* WasmFunctionBoundary.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmFunctionBoundary.cpp; sourceTree = "<group>"; };
+		0EFF92A6322E44CFB012601E /* WasmBinaryReader.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmBinaryReader.swift; sourceTree = "<group>"; };
+		A6763CF920F1452E8818EE0A /* WasmCustomSectionParsers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmCustomSectionParsers.swift; sourceTree = "<group>"; };
+		2121ECD55E954C9184A70F98 /* WasmConstExprValidator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmConstExprValidator.swift; sourceTree = "<group>"; };
+		886DAAC9D29D412CBBB8E04A /* WasmFunctionParser.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParser.swift; sourceTree = "<group>"; };
+		52E3126CF25742168B69BD0D /* WasmFunctionParserGC.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParserGC.swift; sourceTree = "<group>"; };
+		66679A96266A4055ACC202E5 /* WasmFunctionParserSIMD.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParserSIMD.swift; sourceTree = "<group>"; };
+		FD8E550A7EC34595B597BBB2 /* WasmFunctionParserUnreachable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParserUnreachable.swift; sourceTree = "<group>"; };
+		6641BFFC61744A9A81D88957 /* WasmSectionParser.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmSectionParser.swift; sourceTree = "<group>"; };
+		F249C020A035400787B91AC2 /* WasmTypeHelpers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmTypeHelpers.swift; sourceTree = "<group>"; };
+		DDD48B812C7F4BF4934E3507 /* WasmTypeSection.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmTypeSection.swift; sourceTree = "<group>"; };
+		C8F65D051D084FC792809849 /* WasmStreamingParser.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmStreamingParser.swift; sourceTree = "<group>"; };
 		000BEAF0DF604481AF6AB68C /* ModuleScopeData.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ModuleScopeData.h; sourceTree = "<group>"; };
 		05517C9F2C74004600ED0CD5 /* JSIterator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSIterator.cpp; sourceTree = "<group>"; };
 		05517CA02C74004700ED0CD5 /* JSIteratorConstructor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSIteratorConstructor.h; sourceTree = "<group>"; };
@@ -4320,7 +4342,6 @@
 		14F79F6E216EAD5000046D39 /* MetadataTable.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = MetadataTable.cpp; sourceTree = "<group>"; };
 		157D0D1381AB430AB34617E3 /* JSWebAssemblyStreamingContext.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = JSWebAssemblyStreamingContext.h; path = js/JSWebAssemblyStreamingContext.h; sourceTree = "<group>"; };
 		169948EDE68D4054B01EF797 /* DefinePropertyAttributes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DefinePropertyAttributes.h; sourceTree = "<group>"; };
-		184E6FFC399E45AABE309649 /* WasmTypeSectionState.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmTypeSectionState.cpp; sourceTree = "<group>"; };
 		1879510614C540FFB561C124 /* JSModuleLoader.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSModuleLoader.cpp; sourceTree = "<group>"; };
 		1A28D4A7177B71C80007FA3C /* JSStringRefPrivate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSStringRefPrivate.h; sourceTree = "<group>"; };
 		1A28D4C9177B71C80007FA3C /* JSStringRefCPP.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSStringRefCPP.h; sourceTree = "<group>"; };
@@ -4558,9 +4579,7 @@
 		33B2A54522651D53005A0F79 /* MarkedSpace.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = MarkedSpace.cpp; sourceTree = "<group>"; };
 		36A7683254F6484D925EA7FE /* B3WasmArrayLengthValue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = B3WasmArrayLengthValue.h; path = b3/B3WasmArrayLengthValue.h; sourceTree = "<group>"; };
 		371D842C17C98B6E00ECF994 /* libz.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libz.dylib; path = usr/lib/libz.dylib; sourceTree = SDKROOT; };
-		37AAC090279F124100D64842 /* WasmBranchHintsSectionParser.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmBranchHintsSectionParser.cpp; sourceTree = "<group>"; };
 		37AAC091279F124200D64842 /* WasmBranchHints.h */ = {isa = PBXFileReference; explicitFileType = sourcecode.cpp.h; fileEncoding = 4; path = WasmBranchHints.h; sourceTree = "<group>"; };
-		37AAC092279F124200D64842 /* WasmBranchHintsSectionParser.h */ = {isa = PBXFileReference; explicitFileType = sourcecode.cpp.h; fileEncoding = 4; path = WasmBranchHintsSectionParser.h; sourceTree = "<group>"; };
 		9F37B63A0281466A89EE16B3 /* DecimalNumberScanner.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DecimalNumberScanner.h; sourceTree = "<group>"; };
 		37C738D11EDB5672003F2B0B /* ParseInt.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ParseInt.h; sourceTree = "<group>"; };
 		3910AB722F3087E500BAA633 /* LexerUnicodeProperties.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = LexerUnicodeProperties.cpp; sourceTree = "<group>"; };
@@ -4993,7 +5012,6 @@
 		53F40E841D58F9770099A1B6 /* WasmSections.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmSections.h; sourceTree = "<group>"; };
 		53F40E8A1D5901BB0099A1B6 /* WasmFunctionParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmFunctionParser.h; sourceTree = "<group>"; };
 		59599FF72E2E412795C8979D /* WasmByteLoopIdiom.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmByteLoopIdiom.h; sourceTree = "<group>"; };
-		53F40E8C1D5901F20099A1B6 /* WasmParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmParser.h; sourceTree = "<group>"; };
 		53F40E8E1D5902820099A1B6 /* WasmOMGIRGenerator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmOMGIRGenerator.cpp; sourceTree = "<group>"; };
 		53F40E921D5A4AB30099A1B6 /* WasmOMGIRGenerator.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmOMGIRGenerator.h; sourceTree = "<group>"; };
 		53F6BF6C1C3F060A00F41E5D /* InternalFunctionAllocationProfile.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = InternalFunctionAllocationProfile.h; sourceTree = "<group>"; };
@@ -6041,8 +6059,6 @@
 		ADD09AEF1F5F623F001313C2 /* WasmToJS.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WasmToJS.cpp; path = js/WasmToJS.cpp; sourceTree = "<group>"; };
 		ADD09AF21F624829001313C2 /* JSWebAssembly.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = JSWebAssembly.cpp; path = js/JSWebAssembly.cpp; sourceTree = "<group>"; };
 		ADD09AF31F62482E001313C2 /* JSWebAssembly.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = JSWebAssembly.h; path = js/JSWebAssembly.h; sourceTree = "<group>"; };
-		ADD8FA431EB3077100DF542F /* WasmNameSectionParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmNameSectionParser.h; sourceTree = "<group>"; };
-		ADD8FA441EB3077100DF542F /* WasmNameSectionParser.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmNameSectionParser.cpp; sourceTree = "<group>"; };
 		ADE802931E08F1C90058DE78 /* JSWebAssemblyLinkError.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = JSWebAssemblyLinkError.cpp; path = js/JSWebAssemblyLinkError.cpp; sourceTree = "<group>"; };
 		ADE802941E08F1C90058DE78 /* JSWebAssemblyLinkError.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = JSWebAssemblyLinkError.h; path = js/JSWebAssemblyLinkError.h; sourceTree = "<group>"; };
 		ADE802951E08F1C90058DE78 /* WebAssemblyLinkErrorConstructor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = WebAssemblyLinkErrorConstructor.h; path = js/WebAssemblyLinkErrorConstructor.h; sourceTree = "<group>"; };
@@ -6322,8 +6338,6 @@
 		E32D51A52C6D0FD600B013D1 /* WasmCompilationContext.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WasmCompilationContext.h; sourceTree = "<group>"; };
 		E32D51A72C6D0FD600B013D1 /* WasmOpcodeCounter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WasmOpcodeCounter.h; sourceTree = "<group>"; };
 		E32D51A82C6D0FD600B013D1 /* WasmOpcodeCounter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WasmOpcodeCounter.cpp; sourceTree = "<group>"; };
-		E32D51A92C6D0FD600B013D1 /* WasmSourceMappingURLSectionParser.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WasmSourceMappingURLSectionParser.h; sourceTree = "<group>"; };
-		E32D51AA2C6D0FD600B013D1 /* WasmSourceMappingURLSectionParser.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WasmSourceMappingURLSectionParser.cpp; sourceTree = "<group>"; };
 		E32EF01D2BD72AEF001675BA /* StableSort.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StableSort.h; sourceTree = "<group>"; };
 		E32F7138281B3C6600AFD21D /* UnifiedSource5-c.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = "UnifiedSource5-c.c"; path = "DerivedSources/JavaScriptCore/unified-sources/UnifiedSource5-c.c"; sourceTree = BUILT_PRODUCTS_DIR; };
 		E32F7139281B3C6600AFD21D /* UnifiedSource4-c.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = "UnifiedSource4-c.c"; path = "DerivedSources/JavaScriptCore/unified-sources/UnifiedSource4-c.c"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -6485,8 +6499,6 @@
 		E39FEBE22339C5D400B40AB0 /* JSAsyncGenerator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JSAsyncGenerator.h; sourceTree = "<group>"; };
 		AD2AD324D1874EE1BEAB870D /* JSAsyncGeneratorInlines.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JSAsyncGeneratorInlines.h; sourceTree = "<group>"; };
 		E3A0531621342B660022EC14 /* WasmStreamingParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmStreamingParser.h; sourceTree = "<group>"; };
-		E3A0531721342B660022EC14 /* WasmSectionParser.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmSectionParser.cpp; sourceTree = "<group>"; };
-		E3A0531821342B670022EC14 /* WasmSectionParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmSectionParser.h; sourceTree = "<group>"; };
 		E3A0531921342B670022EC14 /* WasmStreamingParser.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmStreamingParser.cpp; sourceTree = "<group>"; };
 		E3A107262B7F2F7D00ED24A3 /* ProfilerSupport.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ProfilerSupport.cpp; sourceTree = "<group>"; };
 		E3A107272B7F2F7E00ED24A3 /* ProfilerSupport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ProfilerSupport.h; sourceTree = "<group>"; };
@@ -6588,7 +6600,6 @@
 		E49DC14912EF261A00184A1F /* SourceProviderCacheItem.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SourceProviderCacheItem.h; sourceTree = "<group>"; };
 		E49DC15112EF272200184A1F /* SourceProviderCache.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SourceProviderCache.h; sourceTree = "<group>"; };
 		E49DC15512EF277200184A1F /* SourceProviderCache.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SourceProviderCache.cpp; sourceTree = "<group>"; };
-		ED0E6BC2545A476E80BB4698 /* WasmTypeSectionState.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmTypeSectionState.h; sourceTree = "<group>"; };
 		F2F07ACD6A214E0FA91F9B75 /* JSSentinel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSSentinel.cpp; sourceTree = "<group>"; };
 		F300DBAE2E259A7900430A24 /* MARReportCrashPrivate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MARReportCrashPrivate.h; sourceTree = "<group>"; };
 		F300DBAF2E259A7900430A24 /* MARReportCrashPrivate.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = MARReportCrashPrivate.cpp; sourceTree = "<group>"; };
@@ -8820,11 +8831,10 @@
 				4615E4662B5833FB001D4D53 /* WasmBBQJIT64.h */,
 				53CA73071EA533D80076049D /* WasmBBQPlan.cpp */,
 				53CA73081EA533D80076049D /* WasmBBQPlan.h */,
+				0EFF92A6322E44CFB012601E /* WasmBinaryReader.swift */,
 				AD4B1DF71DF244D70071AE32 /* WasmBinding.cpp */,
 				AD4B1DF81DF244D70071AE32 /* WasmBinding.h */,
 				37AAC091279F124200D64842 /* WasmBranchHints.h */,
-				37AAC090279F124100D64842 /* WasmBranchHintsSectionParser.cpp */,
-				37AAC092279F124200D64842 /* WasmBranchHintsSectionParser.h */,
 				59599FF72E2E412795C8979D /* WasmByteLoopIdiom.h */,
 				525C0DD71E935847002184CD /* WasmCallee.cpp */,
 				525C0DD81E935847002184CD /* WasmCallee.h */,
@@ -8852,7 +8862,13 @@
 				7BC547D21B69599B00959B58 /* WasmFormat.h */,
 				F323932C2A43748000421AD2 /* WasmFunctionIPIntMetadataGenerator.cpp */,
 				F323932B2A43748000421AD2 /* WasmFunctionIPIntMetadataGenerator.h */,
+				330E756E9D7348FDB257446B /* WasmFunctionBoundary.cpp */,
+				E417A8FDD49C4C939E7B9D04 /* WasmFunctionBoundary.h */,
 				53F40E8A1D5901BB0099A1B6 /* WasmFunctionParser.h */,
+				886DAAC9D29D412CBBB8E04A /* WasmFunctionParser.swift */,
+				52E3126CF25742168B69BD0D /* WasmFunctionParserGC.swift */,
+				66679A96266A4055ACC202E5 /* WasmFunctionParserSIMD.swift */,
+				FD8E550A7EC34595B597BBB2 /* WasmFunctionParserUnreachable.swift */,
 				E38350082390D9370036316D /* WasmGlobal.cpp */,
 				E38350092390D9370036316D /* WasmGlobal.h */,
 				148521D526EAEBDF00CC1D1A /* WasmHandlerInfo.cpp */,
@@ -8887,8 +8903,11 @@
 				53E777E21E92E265007CBEC4 /* WasmModuleInformation.h */,
 				AD5B416E1EBAFB65008EFA43 /* WasmName.h */,
 				AD7B4B2D1FA3E28600C9DF79 /* WasmNameSection.h */,
-				ADD8FA441EB3077100DF542F /* WasmNameSectionParser.cpp */,
-				ADD8FA431EB3077100DF542F /* WasmNameSectionParser.h */,
+				A6763CF920F1452E8818EE0A /* WasmCustomSectionParsers.swift */,
+				2121ECD55E954C9184A70F98 /* WasmConstExprValidator.swift */,
+				6641BFFC61744A9A81D88957 /* WasmSectionParser.swift */,
+				F249C020A035400787B91AC2 /* WasmTypeHelpers.swift */,
+				DDD48B812C7F4BF4934E3507 /* WasmTypeSection.swift */,
 				53F40E8E1D5902820099A1B6 /* WasmOMGIRGenerator.cpp */,
 				53F40E921D5A4AB30099A1B6 /* WasmOMGIRGenerator.h */,
 				5311BD481EA581E500525281 /* WasmOMGPlan.cpp */,
@@ -8903,21 +8922,18 @@
 				E3C694B123026873006FBE42 /* WasmOSREntryData.h */,
 				527E6CEA2772B9C5005E0782 /* WasmOSREntryPlan.cpp */,
 				527E6CEB2772B9C5005E0782 /* WasmOSREntryPlan.h */,
-				53F40E8C1D5901F20099A1B6 /* WasmParser.h */,
 				531374BE1D5CE95000AF7A0B /* WasmPlan.cpp */,
 				531374BC1D5CE67600AF7A0B /* WasmPlan.h */,
-				E3A0531721342B660022EC14 /* WasmSectionParser.cpp */,
-				E3A0531821342B670022EC14 /* WasmSectionParser.h */,
 				53F40E841D58F9770099A1B6 /* WasmSections.h */,
 				641DF80D2890C7D500F9895F /* WasmSIMDOpcodes.h */,
-				E32D51AA2C6D0FD600B013D1 /* WasmSourceMappingURLSectionParser.cpp */,
-				E32D51A92C6D0FD600B013D1 /* WasmSourceMappingURLSectionParser.h */,
 				E33BBE0725BFA03C0053690F /* WasmStreamingCompiler.cpp */,
 				E33BBE0825BFA03C0053690F /* WasmStreamingCompiler.h */,
 				E3A0531921342B670022EC14 /* WasmStreamingParser.cpp */,
 				E3A0531621342B660022EC14 /* WasmStreamingParser.h */,
+				C8F65D051D084FC792809849 /* WasmStreamingParser.swift */,
 				E3C73A8F25BFA73400EFE303 /* WasmStreamingPlan.cpp */,
 				E3C73A9025BFA73400EFE303 /* WasmStreamingPlan.h */,
+				C20A957C852C43C19B3EB0B6 /* WasmSwiftBoundary.h */,
 				AD5C36E31F69EC8B000BCAAF /* WasmTable.cpp */,
 				AD5C36E41F69EC8B000BCAAF /* WasmTable.h */,
 				14D01BF226DEEF5200CAE0D0 /* WasmTag.cpp */,
@@ -8929,8 +8945,6 @@
 				AD7438BE1E04579200FD0C2A /* WasmTypeDefinition.cpp */,
 				AD7438BF1E04579200FD0C2A /* WasmTypeDefinition.h */,
 				30A5F403F11C4F599CD596D5 /* WasmTypeDefinitionInlines.h */,
-				184E6FFC399E45AABE309649 /* WasmTypeSectionState.cpp */,
-				ED0E6BC2545A476E80BB4698 /* WasmTypeSectionState.h */,
 				6571E9562AF3495A009DF224 /* WasmTZoneImpls.cpp */,
 				863FBC5725B093B800F6C930 /* WasmValueLocation.cpp */,
 				863FBC5825B093B900F6C930 /* WasmValueLocation.h */,
@@ -12518,6 +12532,8 @@
 				534E03541E53BD2900213F64 /* IntrinsicGetterAccessCase.h in Headers */,
 				A38CA59E26DD84DE00C8D84C /* ISO8601.h in Headers */,
 				17592F0111CE4D5DB49198C0 /* TemporalSwiftBoundary.h in Headers */,
+				BA954A755CD74D6999E0BFE6 /* WasmSwiftBoundary.h in Headers */,
+				E418A6A9DF9447EB92292636 /* WasmFunctionBoundary.h in Headers */,
 				FF6273A72FAD56220098B5A3 /* ISOArithmetic.h in Headers */,
 				0FB467801FDDA6F1003FCB09 /* IsoCellSet.h in Headers */,
 				0FB467811FDDA6F7003FCB09 /* IsoCellSetInlines.h in Headers */,
@@ -13340,7 +13356,6 @@
 				53CA730A1EA533D80076049D /* WasmBBQPlan.h in Headers */,
 				AD4B1DFA1DF244E20071AE32 /* WasmBinding.h in Headers */,
 				37AAC094279F1C0500D64842 /* WasmBranchHints.h in Headers */,
-				37AAC093279F1BFC00D64842 /* WasmBranchHintsSectionParser.h in Headers */,
 				FFB963922E38302B0069A70F /* WasmBreakpointManager.h in Headers */,
 				E0EA80DE450D471DB60067AE /* WasmByteLoopIdiom.h in Headers */,
 				525C0DDA1E935847002184CD /* WasmCallee.h in Headers */,
@@ -13386,7 +13401,6 @@
 				FF0F56752E333E1D002A232A /* WasmModuleManager.h in Headers */,
 				AD5B416F1EBAFB77008EFA43 /* WasmName.h in Headers */,
 				AD7B4B2E1FA3E29800C9DF79 /* WasmNameSection.h in Headers */,
-				ADD8FA461EB3079700DF542F /* WasmNameSectionParser.h in Headers */,
 				53F40E931D5A4AB30099A1B6 /* WasmOMGIRGenerator.h in Headers */,
 				5311BD4B1EA581E500525281 /* WasmOMGPlan.h in Headers */,
 				E32D51B02C6D0FFC00B013D1 /* WasmOpcodeCounter.h in Headers */,
@@ -13396,13 +13410,10 @@
 				53B4BD121F68B32500D2BEA3 /* WasmOps.h in Headers */,
 				E3C694B323026877006FBE42 /* WasmOSREntryData.h in Headers */,
 				527E6CEC2772B9CB005E0782 /* WasmOSREntryPlan.h in Headers */,
-				53F40E8D1D5901F20099A1B6 /* WasmParser.h in Headers */,
 				531374BD1D5CE67600AF7A0B /* WasmPlan.h in Headers */,
 				FFD49E6F2E276CA10083E383 /* WasmQueryHandler.h in Headers */,
-				E3A0531C21342B680022EC14 /* WasmSectionParser.h in Headers */,
 				53F40E851D58F9770099A1B6 /* WasmSections.h in Headers */,
 				641DF80E2890C7D500F9895F /* WasmSIMDOpcodes.h in Headers */,
-				E32D51B12C6D100300B013D1 /* WasmSourceMappingURLSectionParser.h in Headers */,
 				E33BBE0925BFA0410053690F /* WasmStreamingCompiler.h in Headers */,
 				E3A0531A21342B680022EC14 /* WasmStreamingParser.h in Headers */,
 				E3C73A9125BFA73B00EFE303 /* WasmStreamingPlan.h in Headers */,
@@ -13413,7 +13424,6 @@
 				AD5C36EC1F75AD7C000BCAAF /* WasmToJS.h in Headers */,
 				AD7438C01E0457A400FD0C2A /* WasmTypeDefinition.h in Headers */,
 				4BAA07CEB81F49A296E02203 /* WasmTypeDefinitionInlines.h in Headers */,
-				A6336EF88EB74A63806230CC /* WasmTypeSectionState.h in Headers */,
 				863FBC5A25B093B900F6C930 /* WasmValueLocation.h in Headers */,
 				FFE31BDB2E6212CD006FE0B7 /* WasmVirtualAddress.h in Headers */,
 				530FB3021E7A0B6E003C19DD /* WasmWorklist.h in Headers */,
@@ -14844,6 +14854,17 @@
 				D891225940824402A8F32A33 /* SyntaxChecker.swift in Sources */,
 				B4C152F41E93449BA9C1565A /* YarrByteCompiler.swift in Sources */,
 				448518380D684262A3243044 /* YarrInterpreterMatcher.swift in Sources */,
+				53813A6349734DB3AE4DBB8E /* WasmBinaryReader.swift in Sources */,
+				420D8D78D8854AD2B6D25C1E /* WasmCustomSectionParsers.swift in Sources */,
+				11E8E8215CE542A6B5E312B9 /* WasmConstExprValidator.swift in Sources */,
+				B52F11C2F1DB4606A15BF4B4 /* WasmFunctionParser.swift in Sources */,
+				E82196B1686C41DCBCA6B867 /* WasmFunctionParserGC.swift in Sources */,
+				54E27161DA4E4B92BD2DF813 /* WasmFunctionParserSIMD.swift in Sources */,
+				29D1437A2D67441EA0646DCD /* WasmFunctionParserUnreachable.swift in Sources */,
+				5ADA320DEFEA407499B8EAD3 /* WasmSectionParser.swift in Sources */,
+				329BF82163984EFBA60B69E0 /* WasmTypeHelpers.swift in Sources */,
+				73C3CD56DF7745419506EFC6 /* WasmTypeSection.swift in Sources */,
+				9701268B8C9E4DFF8424AB47 /* WasmStreamingParser.swift in Sources */,
 				B16D00010000000000000012 /* JSBigIntDigitsAddSub.swift in Sources */,
 				B16D00010000000000000014 /* JSBigIntDigitsDivide.swift in Sources */,
 				B16D0001000000000000001A /* JSBigIntDigitsFFT.swift in Sources */,
@@ -15058,6 +15079,7 @@
 				FF41D81E2FA317C2001D30AA /* UnifiedSource167.cpp in Sources */,
 				E3C091E929B07D4C00CD6D97 /* WasmBBQJIT.cpp in Sources */,
 				4615E46B2B5849F4001D4D53 /* WasmBBQJIT64.cpp in Sources */,
+				330E756F9D7348FDB257446B /* WasmFunctionBoundary.cpp in Sources */,
 				642D20D52B476A2E0030545E /* WasmIPIntSlowPaths.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
