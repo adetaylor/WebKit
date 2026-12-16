@@ -34,7 +34,7 @@ namespace WebCore {
 class AudioBuffer;
 class Reverb;
     
-class ConvolverNode final : public AudioNode {
+class WEBCORE_EXPORT ConvolverNode final : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(ConvolverNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ConvolverNode);
 public:

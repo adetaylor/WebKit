@@ -51,7 +51,7 @@ class BaseAudioContext;
 // A cone effect will attenuate the gain as the orientation moves away from the listener.
 // All of these effects follow the OpenAL specification very closely.
 
-class PannerNode final : public AudioNode {
+class WEBCORE_EXPORT PannerNode final : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(PannerNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(PannerNode);
 public:

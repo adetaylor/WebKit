@@ -39,7 +39,7 @@ public:
     static ExceptionOr<Ref<BiquadFilterNode>> create(BaseAudioContext& context, const BiquadFilterOptions& = { });
 
     NODELETE BiquadFilterType type() const;
-    void setType(BiquadFilterType);
+    WEBCORE_EXPORT void setType(BiquadFilterType);
 
     AudioParam& frequency() { return biquadProcessor()->parameter1(); }
     AudioParam& q() { return biquadProcessor()->parameter2(); }

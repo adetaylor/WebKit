@@ -33,7 +33,7 @@
 
 namespace WebCore {
 
-class AudioScheduledSourceNode : public AudioNode, public ActiveDOMObject {
+class WEBCORE_EXPORT AudioScheduledSourceNode : public AudioNode, public ActiveDOMObject {
     WTF_MAKE_TZONE_ALLOCATED(AudioScheduledSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioScheduledSourceNode);
 public:

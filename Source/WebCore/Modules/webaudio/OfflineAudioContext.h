@@ -36,7 +36,7 @@ namespace WebCore {
 
 struct OfflineAudioContextOptions;
 
-class OfflineAudioContext final : public BaseAudioContext {
+class WEBCORE_EXPORT OfflineAudioContext final : public BaseAudioContext {
     WTF_MAKE_TZONE_ALLOCATED(OfflineAudioContext);
 public:
     static ExceptionOr<Ref<OfflineAudioContext>> create(ScriptExecutionContext&, const OfflineAudioContextOptions&);

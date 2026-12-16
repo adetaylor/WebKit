@@ -37,7 +37,7 @@ namespace WebCore {
 
 class FFTFrame;
 
-class RealtimeAnalyser {
+class WEBCORE_EXPORT RealtimeAnalyser {
     WTF_MAKE_TZONE_ALLOCATED(RealtimeAnalyser);
     WTF_MAKE_NONCOPYABLE(RealtimeAnalyser);
 public:
