@@ -106,7 +106,6 @@ wasm/WasmOMGPlan.cpp
 wasm/WasmOSREntryPlan.cpp
 wasm/WasmOperations.cpp
 wasm/WasmOperationsInlines.h
-wasm/WasmSectionParser.cpp
 wasm/WasmTable.cpp
 wasm/WasmTypeDefinition.cpp
 wasm/WasmWorklist.cpp

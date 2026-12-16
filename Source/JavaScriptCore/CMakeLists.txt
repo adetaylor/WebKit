@@ -1586,6 +1586,7 @@ set(JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS
     wasm/WasmExceptionType.h
     wasm/WasmFaultSignalHandler.h
     wasm/WasmFormat.h
+    wasm/WasmFunctionBoundary.h
     wasm/WasmFunctionIPIntMetadataGenerator.h
     wasm/WasmGlobal.h
     wasm/WasmHandlerInfo.h
@@ -1603,7 +1604,6 @@ set(JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS
     wasm/WasmNameSection.h
     wasm/WasmOSREntryData.h
     wasm/WasmOpcodeOrigin.h
-    wasm/WasmParser.h
     wasm/WasmPlan.h
     wasm/WasmSIMDOpcodes.h
     wasm/WasmSections.h
@@ -1995,6 +1995,21 @@ set(_jsc_swift_sources
     yarr/YarrByteCompiler.swift
     yarr/YarrInterpreterMatcher.swift
 )
+if (ENABLE_WEBASSEMBLY)
+    list(APPEND _jsc_swift_sources
+        wasm/WasmBinaryReader.swift
+        wasm/WasmConstExprValidator.swift
+        wasm/WasmCustomSectionParsers.swift
+        wasm/WasmFunctionParser.swift
+        wasm/WasmFunctionParserGC.swift
+        wasm/WasmFunctionParserSIMD.swift
+        wasm/WasmFunctionParserUnreachable.swift
+        wasm/WasmSectionParser.swift
+        wasm/WasmStreamingParser.swift
+        wasm/WasmTypeHelpers.swift
+        wasm/WasmTypeSection.swift
+    )
+endif ()
 list(TRANSFORM _jsc_swift_sources PREPEND "${JAVASCRIPTCORE_DIR}/")
 # The lexer's keyword lookup, generated from Keywords.table, built before the Swift command that lists it in DEPENDS.
 list(APPEND _jsc_swift_sources "${JavaScriptCore_DERIVED_SOURCES_DIR}/KeywordLookup.swift")
@@ -2083,6 +2098,7 @@ set(_jsc_swift_flags
     -Xcc -fno-exceptions -Xcc -fignore-exceptions
     -enable-experimental-feature ForeignReferenceTypeInheritance -enable-experimental-feature CxxImplementation
     -enable-upcoming-feature NonisolatedNonsendingByDefault -Xfrontend -disable-round-trip-debug-types
+    -warnings-as-errors -Werror SendableClosureCaptures
     -Werror StrictMemorySafety -Werror ForeignReferenceType -Werror ExistentialAny -Werror RegionIsolation
     -Werror NoUsage -Werror NoUseUnstructuredThrowingTask -Werror UnnecessaryEffectMarker
     # FIXME: Add -Werror UnusedImportAccess again with WebKitSwiftFlags.cmake's.

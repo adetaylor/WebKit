@@ -28,89 +28,45 @@
 #if ENABLE(WEBASSEMBLY)
 
 #include "B3Type.h"
+#include "JSBigIntSwiftDigits.h"
+#include "ParserSwiftTypes.h"
+#include "TemporalSwiftBoundary.h"
 #include "WasmOps.h"
+#include "WasmSwiftBoundary.h"
+#include "YarrInterpreterSwiftTypes.h"
+
+#include "JSCSwift-Swift.h" // NOLINT(build/include_order)
 
 namespace JSC { namespace Wasm {
 
-static constexpr const char* invalidAddressTypeConversion = "Invalid Wasm Type to AddressType conversion";
-
 AddressType::AddressType(TypeKind typeKind)
 {
-    switch (typeKind) {
-    case TypeKind::I32:
-        m_type = AddressType::I32;
-        break;
-    case TypeKind::I64:
-        m_type = AddressType::I64;
-        break;
-    default:
-        RELEASE_ASSERT_NOT_REACHED(invalidAddressTypeConversion);
-    }
+    m_type = static_cast<AddressType::Kind>(JSCSwift::wasmAddressTypeFromWasmTypeKind(static_cast<int8_t>(typeKind)));
 }
 
 #if !PLATFORM(PLAYSTATION) && ENABLE(JIT)
 AddressType::AddressType(B3::Type type)
 {
-    switch (type.kind()) {
-    case B3::TypeKind::Int32:
-        m_type = AddressType::I32;
-        break;
-    case B3::TypeKind::Int64:
-        m_type = AddressType::I64;
-        break;
-    default:
-        RELEASE_ASSERT_NOT_REACHED(invalidAddressTypeConversion);
-    }
+    m_type = static_cast<AddressType::Kind>(JSCSwift::wasmAddressTypeFromB3TypeKind(static_cast<uint32_t>(type.kind())));
 }
 #endif
 
 TypeKind AddressType::asWasmTypeKind() const
 {
-    switch (m_type) {
-    case AddressType::I32:
-        return TypeKind::I32;
-    case AddressType::I64:
-        return TypeKind::I64;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED(invalidAddressTypeConversion);
+    return static_cast<TypeKind>(JSCSwift::wasmAddressTypeAsWasmTypeKind(static_cast<int8_t>(m_type)));
 }
 
 Wasm::Type AddressType::asWasmType() const
 {
-    switch (m_type) {
-    case AddressType::I32:
-        return Type { TypeKind::I32, 0 };
-    case AddressType::I64:
-        return Type { TypeKind::I64, 0 };
-    }
-
-    RELEASE_ASSERT_NOT_REACHED(invalidAddressTypeConversion);
+    return Type { asWasmTypeKind(), 0 };
 }
 
 #if !PLATFORM(PLAYSTATION) && ENABLE(JIT)
 B3::TypeKind AddressType::asB3TypeKind() const
 {
-    switch (m_type) {
-    case AddressType::I32:
-        return B3::TypeKind::Int32;
-    case AddressType::I64:
-        return B3::TypeKind::Int64;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED(invalidAddressTypeConversion);
+    return static_cast<B3::TypeKind>(JSCSwift::wasmAddressTypeAsB3TypeKind(static_cast<int8_t>(m_type)));
 }
 #endif
-
-bool operator==(const AddressType& lhs, const AddressType& rhs)
-{
-    return lhs.m_type == rhs.m_type;
-}
-
-bool operator!=(const AddressType& lhs, const AddressType& rhs)
-{
-    return lhs.m_type != rhs.m_type;
-}
 
 } }
 

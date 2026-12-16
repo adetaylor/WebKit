@@ -256,7 +256,7 @@ struct ModuleInformation final : public ThreadSafeRefCounted<ModuleInformation> 
 private:
     void populateImportShouldBeHidden();
 
-    friend class SectionParser;
+    friend class WasmStreamingClientFacade;
 
     Vector<Ref<const RTT>> m_rtts;
 

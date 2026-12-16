@@ -28,23 +28,29 @@
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "JSBigIntSwiftDigits.h"
 #include "JSCJSValueInlines.h"
 #include "JSWebAssemblyArray.h"
 #include "JSWebAssemblyException.h"
 #include "JSWebAssemblyStruct.h"
 #include "Options.h"
+#include "ParserSwiftTypes.h"
+#include "TemporalSwiftBoundary.h"
 #include "WasmCallee.h"
 #include "WasmCallingConvention.h"
 #include "WasmFormat.h"
 #include "WasmIPIntGenerator.h"
+#include "WasmSwiftBoundary.h"
 #include "WasmTypeDefinitionInlines.h"
-#include "WasmTypeSectionState.h"
 #include "WebAssemblyFunctionBase.h"
+#include "YarrInterpreterSwiftTypes.h"
 #include <wtf/CommaPrinter.h>
 #include <wtf/DataLog.h>
 #include <wtf/FastMalloc.h>
 #include <wtf/StringPrintStream.h>
 #include <wtf/TZoneMallocInlines.h>
+
+#include "JSCSwift-Swift.h"
 
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
 
@@ -52,14 +58,257 @@ namespace JSC { namespace Wasm {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(TypeInformation);
 
+static WasmTypeDesc toWasmTypeDesc(Type type)
+{
+    WasmTypeDesc desc { };
+    desc.kind = static_cast<int8_t>(type.kind());
+    desc.index = type.index();
+    desc.concreteRTTKind = 0xFF;
+    if (isRefType(type)) {
+        if (isAbstractTypeIndex(type.index())) {
+            desc.isAbstract = 1;
+            desc.abstractHeapKind = static_cast<int8_t>(typeIndexAsTypeKind(type.index()));
+        } else if (isPlaceholderRef(type.index())) {
+            desc.isProjection = 1;
+        } else if (type.index() != invalidTypeIndex) {
+            if (const RTT* rtt = TypeInformation::tryGetRTTUnretained(type.index()))
+                desc.concreteRTTKind = static_cast<uint8_t>(rtt->kind());
+        }
+    }
+    return desc;
+}
+
+class WasmRecGroupViewState final : public WasmRecGroupView {
+    WTF_MAKE_NONCOPYABLE(WasmRecGroupViewState);
+    WTF_FORBID_HEAP_ALLOCATION;
+public:
+    explicit WasmRecGroupViewState(const RTTGroup& group)
+        : m_group(&group)
+    { }
+
+    explicit WasmRecGroupViewState(const RTT& single)
+        : m_single(&single)
+    { }
+
+    const RTT& member(uint32_t index) const
+    {
+        if (m_group) {
+            RELEASE_ASSERT(index < m_group->rtts().size());
+            return m_group->rtts()[index].get();
+        }
+        RELEASE_ASSERT(!index && m_single);
+        return *m_single;
+    }
+
+    std::pair<bool, uint64_t> encodeRTTPtr(const RTT* rtt) const
+    {
+        if (m_group && rtt->canonicalGroup() == m_group)
+            return { true, rtt->canonicalIndexInGroup() };
+        if (m_single && rtt == m_single)
+            return { true, 0 };
+        return { false, std::bit_cast<uintptr_t>(rtt) };
+    }
+
+    SUPPRESS_UNCOUNTED_MEMBER const RTTGroup* m_group { nullptr };
+    SUPPRESS_UNCOUNTED_MEMBER const RTT* m_single { nullptr };
+};
+
+uint32_t WasmRecGroupView::groupSize() const
+{
+    const auto& state = static_cast<const WasmRecGroupViewState&>(*this);
+    return state.m_group ? static_cast<uint32_t>(state.m_group->rtts().size()) : 1;
+}
+
+WasmRTTHeader WasmRecGroupView::rttHeader(uint32_t memberIndex) const
+{
+    const auto& state = static_cast<const WasmRecGroupViewState&>(*this);
+    const RTT& rtt = state.member(memberIndex);
+    WasmRTTHeader header { };
+    header.kind = static_cast<WasmRTTKind>(rtt.kind());
+    header.isFinal = rtt.isFinalType();
+    header.displayDepth = rtt.displaySizeExcludingThis();
+    header.cachedHash = rtt.hashMayBeEmpty();
+    if (rtt.displaySizeExcludingThis()) {
+        header.hasSupertype = true;
+        auto [isIntra, ref] = state.encodeRTTPtr(rtt.displayEntry(rtt.displaySizeExcludingThis() - 1));
+        header.superIsIntraGroup = isIntra;
+        header.superRef = ref;
+    }
+    switch (rtt.kind()) {
+    case RTTKind::Function: {
+        const auto& p = rtt.functionPayload();
+        header.countA = p.argumentCount();
+        header.countB = p.returnCount();
+        header.flags = (p.argumentsOrResultsIncludeI64() ? 1u : 0u)
+            | (p.argumentsOrResultsIncludeV128() ? 2u : 0u)
+            | (p.argumentsOrResultsIncludeExnref() ? 4u : 0u);
+        break;
+    }
+    case RTTKind::Struct:
+        header.countA = rtt.structPayload().fieldCount();
+        break;
+    case RTTKind::Array:
+        header.countA = 1;
+        break;
+    }
+    return header;
+}
+
+WasmEncodedFieldBatch WasmRecGroupView::rttSlotBatch(uint32_t memberIndex, uint32_t startSlot, bool encodeIntraGroup) const
+{
+    const auto& state = static_cast<const WasmRecGroupViewState&>(*this);
+    const RTT& rtt = state.member(memberIndex);
+    RTTKind rttKind = rtt.kind();
+    uint32_t total = 1;
+    if (rttKind == RTTKind::Function)
+        total = rtt.functionPayload().argumentCount() + rtt.functionPayload().returnCount();
+    else if (rttKind == RTTKind::Struct)
+        total = rtt.structPayload().fieldCount();
+
+    WasmEncodedFieldBatch batch;
+    uint32_t remaining = startSlot < total ? std::min<uint32_t>(8, total - startSlot) : 0;
+    batch.count = remaining;
+
+    for (uint32_t i = 0; i < remaining; ++i) {
+        uint32_t slotIndex = startSlot + i;
+        WasmEncodedField* dst = nullptr;
+        switch (i) {
+        case 0:
+            dst = &batch.f0;
+            break;
+        case 1:
+            dst = &batch.f1;
+            break;
+        case 2:
+            dst = &batch.f2;
+            break;
+        case 3:
+            dst = &batch.f3;
+            break;
+        case 4:
+            dst = &batch.f4;
+            break;
+        case 5:
+            dst = &batch.f5;
+            break;
+        case 6:
+            dst = &batch.f6;
+            break;
+        default:
+            dst = &batch.f7;
+            break;
+        }
+        WasmEncodedField& out = *dst;
+        out.kind = 0;
+        out.abstractOrPackedKind = 0;
+        out.concreteRTTKind = 0xFF;
+        out.indexOrRef = 0;
+        uint8_t flags = 0;
+        Type t;
+        const RTT* anchor = nullptr;
+        if (rttKind == RTTKind::Function) {
+            const auto& p = rtt.functionPayload();
+            const auto& slot = slotIndex < p.argumentCount() ? p.argumentSlot(slotIndex) : p.returnSlot(slotIndex - p.argumentCount());
+            t = slot.type;
+            anchor = slot.rttAnchor.get();
+        } else {
+            FieldType f;
+            if (rttKind == RTTKind::Struct) {
+                const auto& entry = rtt.structPayload().fieldEntry(slotIndex);
+                f = entry.type;
+                anchor = entry.rttAnchor.get();
+            } else {
+                f = rtt.arrayPayload().elementType();
+                anchor = rtt.arrayPayload().elementTypeAnchorPtr();
+            }
+            if (static_cast<uint8_t>(f.mutability))
+                flags |= 8;
+            if (f.type.is<PackedType>()) {
+                out.abstractOrPackedKind = static_cast<int8_t>(f.type.as<PackedType>());
+                out.flags = flags | 4;
+                continue;
+            }
+            t = f.type.as<Type>();
+        }
+        out.kind = static_cast<int8_t>(t.kind());
+        out.indexOrRef = t.index();
+        if (isRefType(t)) {
+            if (isAbstractTypeIndex(t.index())) {
+                flags |= 1;
+                out.abstractOrPackedKind = static_cast<int8_t>(typeIndexAsTypeKind(t.index()));
+            } else if (isPlaceholderRef(t.index())) {
+                flags |= 2;
+            } else if (anchor) {
+                out.concreteRTTKind = static_cast<uint8_t>(anchor->kind());
+                if (encodeIntraGroup) {
+                    auto [isIntra, ref] = state.encodeRTTPtr(anchor);
+                    if (isIntra)
+                        flags |= 16;
+                    out.indexOrRef = ref;
+                }
+            } else if (t.index() != invalidTypeIndex) {
+                if (const RTT* targetRTT = TypeInformation::tryGetRTTUnretained(t.index())) {
+                    out.concreteRTTKind = static_cast<uint8_t>(targetRTT->kind());
+                    if (encodeIntraGroup) {
+                        auto [isIntra, ref] = state.encodeRTTPtr(targetRTT);
+                        if (isIntra)
+                            flags |= 16;
+                        out.indexOrRef = ref;
+                    }
+                }
+            }
+        }
+        out.flags = flags;
+    }
+    return batch;
+}
+
+void WasmRecGroupView::setRTTHash(uint32_t memberIndex, uint32_t hash) const
+{
+    static_cast<const WasmRecGroupViewState&>(*this).member(memberIndex).setHash(hash);
+}
+
+bool WasmRecGroupView::isConcreteSubRTT(uint64_t subIndex, uint64_t parentIndex) const
+{
+    return isSubtypeIndex(subIndex, parentIndex);
+}
+
+bool isInternalref(Type type)
+{
+    return JSCSwift::wasmIsInternalref(toWasmTypeDesc(type));
+}
+
+bool isSubtypeSlow(Type sub, Type parent)
+{
+    bool strictSub = isRefWithTypeIndex(sub) && isRefWithTypeIndex(parent) && isSubtypeIndex(sub.index(), parent.index());
+    return JSCSwift::wasmIsSubtypeSlow(toWasmTypeDesc(sub), toWasmTypeDesc(parent), strictSub);
+}
+
+unsigned placeStructField(size_t fieldSize, unsigned& currentOffset, unsigned& gapPosition, unsigned& gapSize)
+{
+    WasmStructFieldLayout layout { currentOffset, gapPosition, gapSize };
+    unsigned offset = JSCSwift::wasmPlaceStructField(static_cast<uint32_t>(fieldSize), layout);
+    currentOffset = layout.currentOffset;
+    gapPosition = layout.gapPosition;
+    gapSize = layout.gapSize;
+    return offset;
+}
+
+void BlockSignature::dump(PrintStream& out) const
+{
+    if (holdsRTT()) {
+        rtt().dump(out);
+        return;
+    }
+    if (!returnCount())
+        out.print("() -> []"_s);
+    else
+        out.print("() -> ["_s, JSCSwift::wasmFormatStorageType(false, static_cast<int8_t>(returnType(0).kind())), "]"_s);
+}
+
 void StorageType::dump(PrintStream& out) const
 {
-    if (is<Type>())
-        out.print(makeString(as<Type>().kind()));
-    else {
-        ASSERT(is<PackedType>());
-        out.print(makeString(as<PackedType>()));
-    }
+    out.print(JSCSwift::wasmFormatStorageType(is<PackedType>(), is<PackedType>() ? static_cast<int8_t>(as<PackedType>()) : static_cast<int8_t>(as<Type>().kind())));
 }
 
 RefPtr<RTT> RTT::tryCreateFunction(bool isFinalType, RTTFunctionPayload&& payload)
@@ -150,52 +399,31 @@ RTTGroup::~RTTGroup()
         rtt->setCanonicalGroup(nullptr, 0);
 }
 
-void RTT::rewriteInternalRefs(TypeSectionState* state, std::span<const Ref<const RTT>> groupMembers, const RecursionGroup* recursionGroup)
+void RTT::rewriteInternalRefs(std::span<const Ref<const RTT>> groupMembers) const
 {
-    // Walk every ref-bearing TypeSlot in the payload. For each placeholder
-    // Projection ref, rewrite the slot's Type::index to the canonical RTT
-    // pointer and anchor a Ref to that RTT in the same step. External
-    // (non-placeholder) refs were already anchored at construction time by
-    // extractExternalRTT and take the !isPlaceholderRef early-return below
-    // -- they're not touched here. The assert verifies the dual invariant:
-    // extractExternalRTT must NOT have anchored a placeholder slot
-    // (placeholders get a null anchor at construction, then get their anchor
-    // here). After rewriting, the slot's index is a bare RTT* so a second
-    // pass would early-return -- the assert is not protecting against
-    // double-rewriting in that direct sense.
     visitChildrenRTT([&](TypeSlot& slot) {
         Type t = slot.type;
         if (!isRefWithTypeIndex(t))
             return;
         if (t.index() == invalidTypeIndex)
             return;
-        // Placeholder-tagged Projection pointers are emitted by the parser
-        // (createPlaceholderProjection in WasmParser.h / WasmSectionParser.cpp)
-        // for intra-rec-group refs. Untagged indices are bare RTT* (already
-        // canonical) and don't need rewriting.
         if (!isPlaceholderRef(t.index()))
             return;
         ASSERT(!slot.rttAnchor);
-        const Projection* projection = untagProjection(t.index());
-        RefPtr<const RTT> canonical = nullptr;
-        if (projection->recursionGroup() == recursionGroup) {
-            ProjectionIndex pi = projection->projectionIndex();
-            ASSERT(pi < groupMembers.size());
-            canonical = groupMembers[pi].ptr();
-        } else {
-            // Cross-group projection: the projection must have been
-            // registered when its own recursion group was canonicalized
-            // (parser processes recgroups in declaration order). If state
-            // is provided, ensure registration lazily; if not (standalone
-            // RTT canonicalization), the projection's rtt() must already be set.
-            if (state && !projection->rtt())
-                state->registerCanonicalRTT(*projection);
-            canonical = projection->rtt();
-            RELEASE_ASSERT(canonical);
-        }
+        ProjectionIndex pi = decodeIntraGroupRef(t.index());
+        RELEASE_ASSERT(pi < groupMembers.size());
+        RefPtr<const RTT> canonical = groupMembers[pi].ptr();
         slot.type = Type { t.kind(), canonical->asTypeIndex() };
         slot.rttAnchor = WTF::move(canonical);
     });
+}
+
+bool RTT::isStructuralSubtypeOf(const RTT& superRTT) const
+{
+    WasmRecGroupViewState subView { *this };
+    WasmRecGroupViewState superView { superRTT };
+    constexpr uint8_t structuralSubtypeOp = 2;
+    return JSCSwift::wasmCompareRTTViews(subView, superView, structuralSubtypeOp);
 }
 
 void RTT::clearReferencedRTTs()
@@ -227,40 +455,8 @@ void TypeInformation::breakCyclesForReclamation(const RTT& rtt)
 
 void RTT::dump(PrintStream& out) const
 {
-    switch (kind()) {
-    case RTTKind::Function: {
-        out.print("("_s);
-        {
-            CommaPrinter comma;
-            for (FunctionArgCount arg = 0; arg < argumentCount(); ++arg)
-                out.print(comma, makeString(argumentType(arg).kind()));
-        }
-        out.print(")"_s);
-        out.print(" -> ["_s);
-        {
-            CommaPrinter comma;
-            for (FunctionArgCount ret = 0; ret < returnCount(); ++ret)
-                out.print(comma, makeString(returnType(ret).kind()));
-        }
-        out.print("]"_s);
-        return;
-    }
-    case RTTKind::Struct: {
-        out.print("("_s);
-        CommaPrinter comma;
-        for (StructFieldCount fieldIndex = 0; fieldIndex < fieldCount(); ++fieldIndex)
-            out.print(comma, field(fieldIndex).mutability ? "immutable "_s : "mutable "_s, makeString(field(fieldIndex).type));
-        out.print(")"_s);
-        return;
-    }
-    case RTTKind::Array: {
-        out.print("("_s);
-        out.print(elementType().mutability ? "immutable "_s : "mutable "_s, makeString(elementType().type));
-        out.print(")"_s);
-        return;
-    }
-    }
-    RELEASE_ASSERT_NOT_REACHED();
+    WasmRecGroupViewState view { *this };
+    out.print(JSCSwift::wasmFormatRTT(view));
 }
 
 const RTT& TypeInformation::signatureForJSException()
@@ -294,247 +490,16 @@ RefPtr<const RTT> TypeInformation::extractExternalRTT(Type type)
     return std::bit_cast<const RTT*>(type.index());
 }
 
-// Returns a Variant<ProjectionIndex, const RTT*>: the first alternative for
-// refs that point to a member of the post-rewrite recursion group (internal),
-// the second alternative for refs to an already-canonicalized external RTT.
-// Both branches assume Type::index encodes a canonical RTT pointer
-// (RTT::rewriteInternalRefs is called before this so internal refs are also
-// RTT pointers, not Projection pointers). The IntraLookup callable signals
-// intra-group membership; it returns std::optional<size_t> where a present
-// value is the relative projection index within the current canonical group,
-// and nullopt means the ref is external.
-using EncodedRef = Variant<ProjectionIndex, const RTT*>;
-
-template<typename IntraLookup>
-inline EncodedRef encodeRef(const RTT* rtt, NOESCAPE const IntraLookup& intra)
+RefPtr<const RTT> TypeInformation::tryCreateCandidateFunctionRTT(std::span<const Type> results, std::span<const Type> args, const RTT* supertype, bool isFinalType)
 {
-    if (auto idx = intra(rtt))
-        return EncodedRef { static_cast<ProjectionIndex>(*idx) };
-    return EncodedRef { rtt };
-}
-
-template<typename IntraLookup>
-inline EncodedRef encodeRef(Type type, NOESCAPE const IntraLookup& intra)
-{
-    ASSERT(isRefWithTypeIndex(type));
-    return encodeRef(std::bit_cast<const RTT*>(type.index()), intra);
-}
-
-// High bit on the ProjectionIndex hash keeps the internal and external hash
-// spaces disjoint; no canonical RTT* pointer hash will collide with an
-// in-group projection index.
-inline unsigned hashEncodedRef(EncodedRef r)
-{
-    return WTF::switchOn(r,
-        [](ProjectionIndex pi) -> unsigned { return pi | 0x80000000u; },
-        [](const RTT* p) -> unsigned { return WTF::PtrHash<const RTT*>::hash(p); });
-}
-
-template<typename IntraLookup>
-inline unsigned hashType(Type type, NOESCAPE const IntraLookup& intra)
-{
-    unsigned h = WTF::IntHash<uint8_t>::hash(static_cast<uint8_t>(type.kind()));
-    if (isRefWithTypeIndex(type))
-        h = WTF::pairIntHash(h, hashEncodedRef(encodeRef(type, intra)));
-    else if (TypeIndex typeIndex = type.index()) {
-        // Abstract indices put the tag only in high bits; low 32 bits are 0.
-        if (isAbstractTypeIndex(typeIndex))
-            h = WTF::pairIntHash(h, static_cast<unsigned>(static_cast<uint8_t>(static_cast<int8_t>(typeIndexAsTypeKind(typeIndex)))));
-        else
-            h = WTF::pairIntHash(h, static_cast<unsigned>(typeIndex));
-    }
-    return h;
-}
-
-template<typename IntraLookupA, typename IntraLookupB>
-inline bool equalTypes(Type a, NOESCAPE const IntraLookupA& aIntra, Type b, NOESCAPE const IntraLookupB& bIntra)
-{
-    if (a.kind() != b.kind())
-        return false;
-    if (isRefWithTypeIndex(a)) {
-        if (!isRefWithTypeIndex(b))
-            return false;
-        return encodeRef(a, aIntra) == encodeRef(b, bIntra);
-    }
-    return a.index() == b.index();
-}
-
-template<typename IntraLookup>
-inline unsigned hashFieldType(FieldType field, NOESCAPE const IntraLookup& intra)
-{
-    unsigned h = static_cast<unsigned>(field.mutability);
-    if (field.type.is<PackedType>())
-        h = WTF::pairIntHash(h, 0x40000000u | static_cast<unsigned>(field.type.as<PackedType>()));
-    else
-        h = WTF::pairIntHash(h, hashType(field.type.as<Type>(), intra));
-    return h;
-}
-
-template<typename IntraLookupA, typename IntraLookupB>
-inline bool equalFieldTypes(FieldType a, NOESCAPE const IntraLookupA& aIntra, FieldType b, NOESCAPE const IntraLookupB& bIntra)
-{
-    if (a.mutability != b.mutability)
-        return false;
-    if (a.type.is<PackedType>() != b.type.is<PackedType>())
-        return false;
-    if (a.type.is<PackedType>())
-        return a.type.as<PackedType>() == b.type.as<PackedType>();
-    return equalTypes(a.type.as<Type>(), aIntra, b.type.as<Type>(), bIntra);
-}
-
-template<typename IntraLookup>
-unsigned hashRTTForRecGroup(const RTT& rtt, NOESCAPE const IntraLookup& intra)
-{
-    if (unsigned hash = rtt.hashMayBeEmpty())
-        return hash;
-
-    unsigned h = static_cast<unsigned>(rtt.kind());
-    h = WTF::pairIntHash(h, rtt.isFinalType() ? 1 : 0);
-    h = WTF::pairIntHash(h, rtt.displaySizeExcludingThis());
-    if (rtt.displaySizeExcludingThis()) {
-        const RTT* superRTT = rtt.displayEntry(rtt.displaySizeExcludingThis() - 1);
-        h = WTF::pairIntHash(h, hashEncodedRef(encodeRef(superRTT, intra)));
-    }
-    switch (rtt.kind()) {
-    case RTTKind::Function: {
-        const auto& payload = rtt.functionPayload();
-        h = WTF::pairIntHash(h, payload.argumentCount());
-        h = WTF::pairIntHash(h, payload.returnCount());
-        for (FunctionArgCount i = 0; i < payload.argumentCount(); ++i)
-            h = WTF::pairIntHash(h, hashType(payload.argumentType(i), intra));
-        for (FunctionArgCount i = 0; i < payload.returnCount(); ++i)
-            h = WTF::pairIntHash(h, hashType(payload.returnType(i), intra));
-        break;
-    }
-    case RTTKind::Struct: {
-        const auto& payload = rtt.structPayload();
-        h = WTF::pairIntHash(h, payload.fieldCount());
-        for (StructFieldCount i = 0; i < payload.fieldCount(); ++i)
-            h = WTF::pairIntHash(h, hashFieldType(payload.field(i), intra));
-        break;
-    }
-    case RTTKind::Array:
-        h = WTF::pairIntHash(h, hashFieldType(rtt.arrayPayload().elementType(), intra));
-        break;
-    }
-
-    rtt.setHash(h);
-    return h;
-}
-
-template<typename IntraLookupA, typename IntraLookupB>
-bool equalRTTsForRecGroup(const RTT& a, NOESCAPE const IntraLookupA& aIntra, const RTT& b, NOESCAPE const IntraLookupB& bIntra)
-{
-    // Cheap rejects first: kind / is_final / display depth / per-kind arity.
-    if (a.kind() != b.kind())
-        return false;
-    if (a.isFinalType() != b.isFinalType())
-        return false;
-    if (a.displaySizeExcludingThis() != b.displaySizeExcludingThis())
-        return false;
-
-    switch (a.kind()) {
-    case RTTKind::Function: {
-        const auto& pa = a.functionPayload();
-        const auto& pb = b.functionPayload();
-        if (pa.argumentCount() != pb.argumentCount() || pa.returnCount() != pb.returnCount())
-            return false;
-        if (pa.argumentsOrResultsIncludeI64() != pb.argumentsOrResultsIncludeI64())
-            return false;
-        if (pa.argumentsOrResultsIncludeV128() != pb.argumentsOrResultsIncludeV128())
-            return false;
-        if (pa.argumentsOrResultsIncludeExnref() != pb.argumentsOrResultsIncludeExnref())
-            return false;
-        break;
-    }
-    case RTTKind::Struct:
-        if (a.structPayload().fieldCount() != b.structPayload().fieldCount())
-            return false;
-        break;
-    case RTTKind::Array:
-        break;
-    }
-
-    if (a.displaySizeExcludingThis()) {
-        const RTT* aSuper = a.displayEntry(a.displaySizeExcludingThis() - 1);
-        const RTT* bSuper = b.displayEntry(b.displaySizeExcludingThis() - 1);
-        if (encodeRef(aSuper, aIntra) != encodeRef(bSuper, bIntra))
-            return false;
-    }
-
-    switch (a.kind()) {
-    case RTTKind::Function: {
-        const auto& pa = a.functionPayload();
-        const auto& pb = b.functionPayload();
-        for (FunctionArgCount i = 0; i < pa.argumentCount(); ++i) {
-            if (!equalTypes(pa.argumentType(i), aIntra, pb.argumentType(i), bIntra))
-                return false;
-        }
-        for (FunctionArgCount i = 0; i < pa.returnCount(); ++i) {
-            if (!equalTypes(pa.returnType(i), aIntra, pb.returnType(i), bIntra))
-                return false;
-        }
-        return true;
-    }
-    case RTTKind::Struct: {
-        const auto& pa = a.structPayload();
-        const auto& pb = b.structPayload();
-        for (StructFieldCount i = 0; i < pa.fieldCount(); ++i) {
-            if (!equalFieldTypes(pa.field(i), aIntra, pb.field(i), bIntra))
-                return false;
-        }
-        return true;
-    }
-    case RTTKind::Array:
-        return equalFieldTypes(a.arrayPayload().elementType(), aIntra, b.arrayPayload().elementType(), bIntra);
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-    return false;
-}
-
-// Multi-member recgroup lookup: constant-time check against the candidate
-// RTTGroup. Each canonical RTT carries its canonicalGroup() and
-// canonicalIndexInGroup(), set once during canonicalization. Mirrors V8's
-// RecursionGroupRange::Contains arithmetic.
-struct GroupLookup {
-    SUPPRESS_UNCOUNTED_MEMBER const RTTGroup& group;
-    std::optional<size_t> operator()(const RTT* rtt) const
-    {
-        if (rtt->canonicalGroup() == &group)
-            return rtt->canonicalIndexInGroup();
-        return std::nullopt;
-    }
-};
-
-// Singleton lookup: only matches the entry's own RTT at projection index 0.
-struct SingletonSelfRef {
-    SUPPRESS_UNCOUNTED_MEMBER const RTT& self;
-    std::optional<size_t> operator()(const RTT* rtt) const
-    {
-        if (rtt == &self)
-            return 0;
-        return std::nullopt;
-    }
-};
-
-Ref<const RTT> TypeInformation::typeDefinitionForFunction(const Vector<Type, 16>& results, const Vector<Type, 16>& args)
-{
-    ASSERT(!results.contains(Wasm::Types::Void));
-    ASSERT(!args.contains(Wasm::Types::Void));
-
-    // Build the raw structural RTT. `isFinalType` here is a no-supertype-form
-    // default -- when this shape sits under a (sub ...) declaration, the
-    // Subtype wrapper in TypeSectionState::createCanonicalRTT rebuilds the
-    // final RTT with the declared supertype chain and finality bit.
     bool hasRecursiveReference = false;
     bool argumentsOrResultsIncludeI64 = false;
     bool argumentsOrResultsIncludeV128 = false;
     bool argumentsOrResultsIncludeExnref = false;
 
-    // Build the signature directly as TypeSlots so external RTT refs are
-    // anchored inline -- no separate addReferencedRTT pass.
     Vector<TypeSlot, 16> signatureBuffer(results.size() + args.size());
     for (unsigned i = 0; i < results.size(); ++i) {
+        ASSERT(results[i] != Wasm::Types::Void);
         signatureBuffer[i] = TypeSlot { results[i], extractExternalRTT(results[i]) };
         hasRecursiveReference |= isRefWithRecursiveReference(results[i]);
         argumentsOrResultsIncludeI64 |= results[i].isI64();
@@ -542,6 +507,7 @@ Ref<const RTT> TypeInformation::typeDefinitionForFunction(const Vector<Type, 16>
         argumentsOrResultsIncludeExnref |= isExnref(results[i]);
     }
     for (unsigned i = 0; i < args.size(); ++i) {
+        ASSERT(args[i] != Wasm::Types::Void);
         signatureBuffer[results.size() + i] = TypeSlot { args[i], extractExternalRTT(args[i]) };
         hasRecursiveReference |= isRefWithRecursiveReference(args[i]);
         argumentsOrResultsIncludeI64 |= args[i].isI64();
@@ -558,7 +524,12 @@ Ref<const RTT> TypeInformation::typeDefinitionForFunction(const Vector<Type, 16>
         argumentsOrResultsIncludeExnref,
         hasRecursiveReference
     };
-    auto rtt = RTT::tryCreateFunction(/* isFinalType */ true, WTF::move(payload));
+    return supertype ? RTT::tryCreateFunction(*supertype, isFinalType, WTF::move(payload)) : RTT::tryCreateFunction(isFinalType, WTF::move(payload));
+}
+
+Ref<const RTT> TypeInformation::typeDefinitionForFunction(const Vector<Type, 16>& results, const Vector<Type, 16>& args)
+{
+    auto rtt = tryCreateCandidateFunctionRTT(results.span(), args.span(), nullptr, true);
     RELEASE_ASSERT(rtt);
     return rtt.releaseNonNull();
 }
@@ -571,7 +542,7 @@ Ref<const RTT> TypeInformation::rttForFunction(const Vector<Type, 16>& returnTyp
     return canonicalizeStandaloneRTT(typeDefinitionForFunction(returnTypes, argumentTypes));
 }
 
-Ref<const RTT> TypeInformation::typeDefinitionForStruct(const Vector<FieldType>& fields)
+RefPtr<const RTT> TypeInformation::tryCreateCandidateStructRTT(std::span<const FieldType> fields, const RTT* supertype, bool isFinalType)
 {
     bool hasRefFieldTypes = false;
     bool hasRecursiveReference = false;
@@ -583,7 +554,6 @@ Ref<const RTT> TypeInformation::typeDefinitionForStruct(const Vector<FieldType>&
         hasRefFieldTypes |= isRefType(fieldType.type);
         hasRecursiveReference |= isRefWithRecursiveReference(fieldType.type);
         unsigned offset = placeStructField(typeSizeInBytes(fieldType.type), currentFieldOffset, gapPosition, gapSize);
-        // Anchor external RTT ref inline (null for PackedType or non-ref Type).
         RefPtr<const RTT> anchor;
         if (fieldType.type.is<Type>())
             anchor = extractExternalRTT(fieldType.type.as<Type>());
@@ -596,12 +566,17 @@ Ref<const RTT> TypeInformation::typeDefinitionForStruct(const Vector<FieldType>&
         hasRefFieldTypes,
         hasRecursiveReference,
     };
-    auto rtt = RTT::tryCreateStruct(/* isFinalType */ true, WTF::move(payload));
+    return supertype ? RTT::tryCreateStruct(*supertype, isFinalType, WTF::move(payload)) : RTT::tryCreateStruct(isFinalType, WTF::move(payload));
+}
+
+Ref<const RTT> TypeInformation::typeDefinitionForStruct(const Vector<FieldType>& fields)
+{
+    auto rtt = tryCreateCandidateStructRTT(fields.span(), nullptr, true);
     RELEASE_ASSERT(rtt);
     return rtt.releaseNonNull();
 }
 
-Ref<const RTT> TypeInformation::typeDefinitionForArray(FieldType elementType)
+RefPtr<const RTT> TypeInformation::tryCreateCandidateArrayRTT(FieldType elementType, const RTT* supertype, bool isFinalType)
 {
     RefPtr<const RTT> anchor;
     if (elementType.type.is<Type>())
@@ -611,7 +586,12 @@ Ref<const RTT> TypeInformation::typeDefinitionForArray(FieldType elementType)
         WTF::move(anchor),
         isRefWithRecursiveReference(elementType.type)
     };
-    auto rtt = RTT::tryCreateArray(/* isFinalType */ true, WTF::move(payload));
+    return supertype ? RTT::tryCreateArray(*supertype, isFinalType, WTF::move(payload)) : RTT::tryCreateArray(isFinalType, WTF::move(payload));
+}
+
+Ref<const RTT> TypeInformation::typeDefinitionForArray(FieldType elementType)
+{
+    auto rtt = tryCreateCandidateArrayRTT(elementType, nullptr, true);
     RELEASE_ASSERT(rtt);
     return rtt.releaseNonNull();
 }
@@ -666,29 +646,18 @@ unsigned CanonicalRecursionGroupEntryHash::hash(const CanonicalRecursionGroupEnt
     if (unsigned hash = entry.group->hashMayBeEmpty())
         return hash;
 
-    const auto& rtts = entry.group->rtts();
-    GroupLookup lookup { entry.group };
-    unsigned h = rtts.size();
-    for (const auto& rtt : rtts)
-        h = WTF::pairIntHash(h, hashRTTForRecGroup(rtt, lookup));
-
+    WasmRecGroupViewState view { entry.group.get() };
+    unsigned h = JSCSwift::wasmHashRTT(view, false);
     entry.group->setHash(h);
     return h;
 }
 
 bool CanonicalRecursionGroupEntryHash::equal(const CanonicalRecursionGroupEntry& a, const CanonicalRecursionGroupEntry& b)
 {
-    const auto& aRTTs = a.group->rtts();
-    const auto& bRTTs = b.group->rtts();
-    if (aRTTs.size() != bRTTs.size())
-        return false;
-    GroupLookup aLookup { a.group };
-    GroupLookup bLookup { b.group };
-    for (size_t i = 0; i < aRTTs.size(); ++i) {
-        if (!equalRTTsForRecGroup(aRTTs[i], aLookup, bRTTs[i], bLookup))
-            return false;
-    }
-    return true;
+    WasmRecGroupViewState viewA { a.group.get() };
+    WasmRecGroupViewState viewB { b.group.get() };
+    constexpr uint8_t recGroupEqualOp = 0;
+    return JSCSwift::wasmCompareRTTViews(viewA, viewB, recGroupEqualOp);
 }
 
 bool CanonicalRecursionGroupEntry::operator==(const CanonicalRecursionGroupEntry& other) const
@@ -698,12 +667,16 @@ bool CanonicalRecursionGroupEntry::operator==(const CanonicalRecursionGroupEntry
 
 unsigned CanonicalSingletonEntryHash::hash(const CanonicalSingletonEntry& entry)
 {
-    return hashRTTForRecGroup(entry.rtt.get(), SingletonSelfRef { entry.rtt.get() });
+    WasmRecGroupViewState view { entry.rtt.get() };
+    return JSCSwift::wasmHashRTT(view, true);
 }
 
 bool CanonicalSingletonEntryHash::equal(const CanonicalSingletonEntry& a, const CanonicalSingletonEntry& b)
 {
-    return equalRTTsForRecGroup(a.rtt.get(), SingletonSelfRef { a.rtt.get() }, b.rtt.get(), SingletonSelfRef { b.rtt.get() });
+    WasmRecGroupViewState viewA { a.rtt.get() };
+    WasmRecGroupViewState viewB { b.rtt.get() };
+    constexpr uint8_t singletonEqualOp = 1;
+    return JSCSwift::wasmCompareRTTViews(viewA, viewB, singletonEqualOp);
 }
 
 bool CanonicalSingletonEntry::operator==(const CanonicalSingletonEntry& other) const
@@ -711,38 +684,25 @@ bool CanonicalSingletonEntry::operator==(const CanonicalSingletonEntry& other) c
     return CanonicalSingletonEntryHash::equal(*this, other);
 }
 
-Vector<Ref<const RTT>> TypeInformation::canonicalizeRecursionGroup(TypeSectionState* state, const RecursionGroup* recursionGroup, Vector<Ref<const RTT>>&& candidateRTTs)
+Vector<Ref<const RTT>> TypeInformation::canonicalizeRecursionGroup(Vector<Ref<const RTT>>&& candidateRTTs)
 {
     TypeInformation& info = singleton();
-    return info.canonicalizeRecursionGroupImpl(state, recursionGroup, WTF::move(candidateRTTs));
+    return info.canonicalizeRecursionGroupImpl(WTF::move(candidateRTTs));
 }
 
-Ref<const RTT> TypeInformation::canonicalizeSingleton(TypeSectionState* state, const RecursionGroup* recursionGroup, Ref<const RTT>&& candidate)
+Ref<const RTT> TypeInformation::canonicalizeSingleton(Ref<const RTT>&& candidate)
 {
     TypeInformation& info = singleton();
-    return info.canonicalizeSingletonImpl(state, recursionGroup, WTF::move(candidate));
+    return info.canonicalizeSingletonImpl(WTF::move(candidate));
 }
 
-Ref<const RTT> TypeInformation::canonicalizeSingleton(TypeSectionState* state, Ref<const RTT>&& candidate)
-{
-    // The no-group overload is for non-recursive candidates only. A recursive
-    // candidate would carry placeholder refs whose recursionGroup() == nullptr;
-    // emptySingleton() ensures those placeholders never falsely match the
-    // singleton's "context" inside rewriteInternalRefs (which would then index
-    // a 1-element groupMembers Vector with possibly out-of-range projection
-    // indices). Recursive candidates must use the with-group overload.
-    ASSERT(!candidate->hasRecursiveReference());
-    TypeInformation& info = singleton();
-    return info.canonicalizeSingletonImpl(state, RecursionGroup::emptySingleton(), WTF::move(candidate));
-}
-
-Vector<Ref<const RTT>> TypeInformation::canonicalizeRecursionGroupImpl(TypeSectionState* state, const RecursionGroup* recursionGroup, Vector<Ref<const RTT>>&& candidateRTTs)
+Vector<Ref<const RTT>> TypeInformation::canonicalizeRecursionGroupImpl(Vector<Ref<const RTT>>&& candidateRTTs)
 {
     // A one-type group is a singleton, same as the shorthand form. The
     // recursion-group table is only groups of two or more.
     if (candidateRTTs.size() == 1) {
         Vector<Ref<const RTT>> canonicalRTTs;
-        canonicalRTTs.append(canonicalizeSingletonImpl(state, recursionGroup, candidateRTTs.takeLast()));
+        canonicalRTTs.append(canonicalizeSingletonImpl(candidateRTTs.takeLast()));
         return canonicalRTTs;
     }
     ASSERT(candidateRTTs.size() > 1);
@@ -750,11 +710,9 @@ Vector<Ref<const RTT>> TypeInformation::canonicalizeRecursionGroupImpl(TypeSecti
     auto candidateGroup = RTTGroup::create(WTF::move(candidateRTTs));
     for (uint32_t i = 0; i < candidateGroup->size(); ++i) {
         auto& rtt = candidateGroup->at(i);
-        // Resolve placeholder Projection refs to bare canonical RTT
-        // pointers. Pass candidateGroup->rtts(), not the moved-from
-        // candidateRTTs.
+        // Resolve encoded intra-group refs to bare canonical RTT pointers.
         if (rtt.hasRecursiveReference())
-            const_cast<RTT&>(rtt).rewriteInternalRefs(state, candidateGroup->rtts().span(), recursionGroup);
+            rtt.rewriteInternalRefs(candidateGroup->rtts().span());
         rtt.setSelfDisplaySlot();
         rtt.setCanonicalGroup(candidateGroup.ptr(), i);
     }
@@ -769,14 +727,14 @@ Vector<Ref<const RTT>> TypeInformation::canonicalizeRecursionGroupImpl(TypeSecti
     return addResult.iterator->group->rtts();
 }
 
-Ref<const RTT> TypeInformation::canonicalizeSingletonImpl(TypeSectionState* state, const RecursionGroup* recursionGroup, Ref<const RTT>&& candidate)
+Ref<const RTT> TypeInformation::canonicalizeSingletonImpl(Ref<const RTT>&& candidate)
 {
     // Rewrite self-ref placeholders to the candidate RTT so hash/equal can
     // detect self-refs by pointer identity.
     if (candidate->hasRecursiveReference()) {
         Vector<Ref<const RTT>, 1> groupMembers;
         groupMembers.append(candidate.copyRef());
-        const_cast<RTT&>(candidate.get()).rewriteInternalRefs(state, groupMembers.span(), recursionGroup);
+        candidate->rewriteInternalRefs(groupMembers.span());
     }
     candidate->setSelfDisplaySlot();
 
@@ -795,12 +753,8 @@ Ref<const RTT> TypeInformation::canonicalizeStandaloneRTT(Ref<const RTT>&& candi
 
 Ref<const RTT> TypeInformation::canonicalizeStandaloneRTTImpl(Ref<const RTT>&& candidate)
 {
-    // Standalone RTTs (built-in signatures) have no recursive references
-    // and no TypeSectionState. They are always singletons. emptySingleton()
-    // is passed as the recursion group context; it is irrelevant here since
-    // the assert below ensures rewriteInternalRefs is never invoked.
     ASSERT(!candidate->hasRecursiveReference());
-    return canonicalizeSingletonImpl(nullptr, RecursionGroup::emptySingleton(), WTF::move(candidate));
+    return canonicalizeSingletonImpl(WTF::move(candidate));
 }
 
 bool TypeInformation::isReferenceValueAssignable(JSValue refValue, bool allowNull, TypeIndex typeIndex)
@@ -1032,66 +986,22 @@ size_t TypeInformation::canonicalTypeCount()
 
 NODELETE bool Type::definitelyIsCellOrNull() const
 {
-    if (!isRefType(*this))
-        return false;
-
-    TypeIndex typeIndex = index();
-    if (isAbstractTypeIndex(typeIndex)) {
-        switch (typeIndexAsTypeKind(typeIndex)) {
-        case TypeKind::Funcref:
-        case TypeKind::Arrayref:
-        case TypeKind::Structref:
-        case TypeKind::Exnref:
-            return true;
-        default:
-            return false;
-        }
-    }
-    return true;
+    return JSCSwift::wasmTypeDefinitelyIsCellOrNull(toWasmTypeDesc(*this));
 }
 
 bool Type::definitelyIsWasmGCObjectOrNull() const
 {
-    if (!isRefType(*this))
-        return false;
-
-    TypeIndex typeIndex = index();
-    if (isAbstractTypeIndex(typeIndex)) {
-        switch (typeIndexAsTypeKind(typeIndex)) {
-        case TypeKind::Arrayref:
-        case TypeKind::Structref:
-            return true;
-        default:
-            return false;
-        }
-    }
-
-    if (RefPtr rtt = TypeInformation::tryGetRTT(typeIndex))
-        return rtt->kind() == RTTKind::Struct || rtt->kind() == RTTKind::Array;
-
-    return false;
+    return JSCSwift::wasmTypeDefinitelyIsWasmGCObjectOrNull(toWasmTypeDesc(*this));
 }
 
 void Type::dump(PrintStream& out) const
 {
-    TypeKind kindToPrint = kind();
-    TypeIndex typeIndex = index();
-    if (typeIndex != invalidTypeIndex) {
-        if (isAbstractTypeIndex(typeIndex)) {
-            kindToPrint = typeIndexAsTypeKind(typeIndex);
-        } else if (typeIndex & projectionTagBit) {
-            out.print(*untagProjection(typeIndex));
-            return;
-        } else {
-            out.print(*reinterpret_cast<const RTT*>(typeIndex));
-            return;
-        }
+    auto desc = toWasmTypeDesc(*this);
+    if (desc.index != invalidTypeIndex && !desc.isAbstract && !desc.isProjection) {
+        out.print(TypeInformation::getCanonicalRTT(desc.index).get());
+        return;
     }
-    switch (kindToPrint) {
-#define CREATE_CASE(name, ...) case TypeKind::name: out.print(#name); break;
-        FOR_EACH_WASM_TYPE(CREATE_CASE)
-#undef CREATE_CASE
-    }
+    out.print(JSCSwift::wasmFormatNonConcreteType(desc));
 }
 
 void RTT::ensureArgumINTBytecode(const CallInformation& callCC) const
@@ -1380,6 +1290,15 @@ void RTT::ensureTailCallBytecode() const
 }
 
 } } // namespace JSC::Wasm
+
+namespace WTF {
+
+void printInternal(PrintStream& out, JSC::Wasm::TableElementType type)
+{
+    out.print(JSCSwift::wasmTableElementTypeName(static_cast<uint8_t>(type)));
+}
+
+} // namespace WTF
 
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
 

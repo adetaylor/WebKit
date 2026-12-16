@@ -65,8 +65,7 @@ namespace Wasm {
 class JSToWasmICCallee;
 class RTT;
 class RTTGroup;
-class SectionParser;
-class TypeSectionState;
+class WasmStreamingClientState;
 struct CallInformation;
 
 // Shared aINT/uINT bytecode, canonicalized per signature. Aliased so
@@ -348,10 +347,18 @@ constexpr size_t typeKindSizeInBytes(TypeKind kind)
     return 0;
 }
 
-class RecursionGroup;
-
 // Sentinel TypeIndex for "no type" / uninitialized slots (e.g. empty entries).
 static constexpr TypeIndex invalidTypeIndex = 0;
+
+// Low-bit tag for parser-internal unresolved intra-recursion-group references:
+// `((static_cast<TypeIndex>(projectionIndex) + 1) << 4) | projectionTagBit`.
+// The +1 << 4 offset keeps every encoded placeholder >= 17 (> TypeIndexTag::NumberOfTags),
+// so CompactPointerTuple in Wasm::Type never confuses it with an abstract TypeIndexTag.
+// Rewritten to canonical RTT pointers by RTT::rewriteInternalRefs before exposure.
+static constexpr TypeIndex projectionTagBit = 1;
+inline bool isPlaceholderRef(TypeIndex idx) { return idx & projectionTagBit; }
+inline TypeIndex encodeIntraGroupRef(ProjectionIndex pi) { return ((static_cast<TypeIndex>(pi) + 1) << 4) | projectionTagBit; }
+inline ProjectionIndex decodeIntraGroupRef(TypeIndex idx) { return static_cast<ProjectionIndex>((idx >> 4) - 1); }
 
 // FIXME auto-generate this. https://bugs.webkit.org/show_bug.cgi?id=165231
 enum Mutability : uint8_t {
@@ -535,9 +542,6 @@ enum class RTTKind : uint8_t {
 // chosen by RTTKind.
 class RTTFunctionPayload {
     WTF_MAKE_NONCOPYABLE(RTTFunctionPayload);
-    // TypeSectionState::createCanonicalRTT(const Subtype&) reads
-    // signatureSpan() to bulk-copy the slot vector. No other consumer.
-    friend class TypeSectionState;
 public:
     RTTFunctionPayload() = default;
     RTTFunctionPayload(RTTFunctionPayload&&) = default;
@@ -575,6 +579,8 @@ public:
     FunctionArgCount returnCount() const { return m_retCount; }
     Type returnType(FunctionArgCount i) const { ASSERT(i < m_retCount); return m_signature[i].type; }
     Type argumentType(FunctionArgCount i) const { ASSERT(i < m_argCount); return m_signature[m_retCount + i].type; }
+    const TypeSlot& returnSlot(FunctionArgCount i) const LIFETIME_BOUND { ASSERT(i < m_retCount); return m_signature[i]; }
+    const TypeSlot& argumentSlot(FunctionArgCount i) const LIFETIME_BOUND { ASSERT(i < m_argCount); return m_signature[m_retCount + i]; }
     bool returnsVoid() const { return !m_retCount; }
     bool argumentsOrResultsIncludeI64() const { return m_argumentsOrResultsIncludeI64; }
     bool argumentsOrResultsIncludeV128() const { return m_argumentsOrResultsIncludeV128; }
@@ -614,9 +620,6 @@ private:
 
 class RTTStructPayload {
     WTF_MAKE_NONCOPYABLE(RTTStructPayload);
-    // TypeSectionState::createCanonicalRTT(const Subtype&) reads
-    // fieldsSpan() to bulk-copy the entry vector. No other consumer.
-    friend class TypeSectionState;
 public:
     RTTStructPayload() = default;
     RTTStructPayload(RTTStructPayload&&) = default;
@@ -677,9 +680,6 @@ private:
 
 class RTTArrayPayload {
     WTF_MAKE_NONCOPYABLE(RTTArrayPayload);
-    // TypeSectionState::createCanonicalRTT(const Subtype&) reads
-    // elementTypeAnchor() to bulk-copy the anchor. No other consumer.
-    friend class TypeSectionState;
 public:
     RTTArrayPayload() = default;
     RTTArrayPayload(RTTArrayPayload&&) = default;
@@ -693,6 +693,7 @@ public:
     }
 
     const FieldType& elementType() const LIFETIME_BOUND { return m_elementType; }
+    const RTT* elementTypeAnchorPtr() const { return m_elementTypeAnchor.get(); }
     bool hasRecursiveReference() const { return m_hasRecursiveReference; }
 
     // Iterate the (single) ref-bearing element, if any. PackedType element
@@ -885,7 +886,7 @@ public:
     // rewriteInternalRefs (sets each slot's anchor inline as it rewrites)
     // and clearReferencedRTTs (nulls each anchor).
     template<typename Callback>
-    void visitChildrenRTT(NOESCAPE const Callback& cb)
+    void visitChildrenRTT(NOESCAPE const Callback& cb) const
     {
         switch (m_kind) {
         case RTTKind::Function:
@@ -920,11 +921,12 @@ public:
 
     // Rewrite internal recgroup refs in this RTT's payload to canonical RTT
     // pointers. Called during canonicalizeRecursionGroup before the candidate
-    // RTTs are exposed: any Type ref whose index is a Projection of
-    // recursionGroup is replaced with groupMembers[projectionIndex] (i.e.,
+    // RTTs are exposed: any Type ref whose index is an encoded intra-group
+    // projection index is replaced with groupMembers[projectionIndex] (i.e.,
     // a self-reference in the post-canonicalization group). After this all
     // refs in payload are uniformly RTT* form.
-    void rewriteInternalRefs(TypeSectionState*, std::span<const Ref<const RTT>> groupMembers, const RecursionGroup*);
+    void rewriteInternalRefs(std::span<const Ref<const RTT>> groupMembers) const;
+    bool isStructuralSubtypeOf(const RTT& superRTT) const;
 
     // Drop all RTT anchors. Called on the dupe-on-insert candidate and on
     // sweep-eligible canonical RTTs. Never call on a still-reachable
@@ -1034,7 +1036,7 @@ private:
     mutable ThreadSafeLazyUniquePtr<const IPIntSharedBytecode> m_uINTBytecode;
     mutable ThreadSafeLazyUniquePtr<const IPIntSharedBytecode> m_callBytecode;
     mutable ThreadSafeLazyUniquePtr<const IPIntSharedBytecode> m_tailCallBytecode;
-    Variant<RTTFunctionPayload, RTTStructPayload, RTTArrayPayload> m_payload;
+    mutable Variant<RTTFunctionPayload, RTTStructPayload, RTTArrayPayload> m_payload;
 };
 
 // A canonical isorecursive recursion group: owns Refs to its N member RTTs
@@ -1177,11 +1179,8 @@ class TypeInformation {
     TypeInformation();
 
 public:
-    friend class ParserBase;
-    friend class ParsedDef;
     friend class RTT;
-    friend class SectionParser;
-    friend class TypeSectionState;
+    friend class WasmStreamingClientFacade;
 
     static TypeInformation& singleton();
 
@@ -1201,6 +1200,7 @@ public:
     // assumes the index is a bare RTT pointer (the external/canonical
     // convention).
     static RefPtr<const RTT> tryGetRTT(TypeIndex);
+    static const RTT* tryGetRTTUnretained(TypeIndex);
 
     static void requestCleanup();
     static void cleanupIfRequested();
@@ -1215,50 +1215,24 @@ private:
     static Ref<const RTT> typeDefinitionForStruct(const Vector<FieldType>& fields);
     static Ref<const RTT> typeDefinitionForArray(FieldType);
 
-    // Provider-based overloads: caller supplies a callable instead of a
-    // Vector. The FixedVector inside the resulting RTT payload is built in
-    // place via the provider, eliminating one heap allocation + one copy
-    // compared to the Vector-based overloads. Used by
-    // TypeSectionState::createCanonicalRTT's rebuild-with-substitution path
-    // where the intermediate Vector was purely scaffolding.
-    template<typename FieldProvider>
-    static Ref<const RTT> typeDefinitionForStructFromProvider(StructFieldCount, NOESCAPE const FieldProvider&);
-    template<typename ReturnProvider, typename ArgProvider>
-    static Ref<const RTT> typeDefinitionForFunctionFromProviders(FunctionArgCount retCount, NOESCAPE const ReturnProvider&, FunctionArgCount, NOESCAPE const ArgProvider&);
+    static RefPtr<const RTT> tryCreateCandidateFunctionRTT(std::span<const Type> returnTypes, std::span<const Type> argumentTypes, const RTT* supertype, bool isFinalType);
+    static RefPtr<const RTT> tryCreateCandidateStructRTT(std::span<const FieldType> fields, const RTT* supertype, bool isFinalType);
+    static RefPtr<const RTT> tryCreateCandidateArrayRTT(FieldType, const RTT* supertype, bool isFinalType);
 
     // Isorecursive RTT canonicalization at recursion-group granularity.
-    // Given a freshly-parsed recursion group identified by recursionGroup
-    // and the per-member candidate RTTs auto-registered for it, return the
-    // canonical RTT vector. If a structurally-identical recursion group is
-    // already canonical, the candidates are discarded and the existing canonical
-    // RTTs are returned (so cross-module identical recgroups share RTT identity).
-    // Otherwise the candidates become canonical for this signature.
-    //
-    // Equality treats refs to projections of recursionGroup by their
-    // relative projection index; refs outside the group are compared by
-    // canonical RTT pointer. Mirrors V8's CanonicalEquality.
-    static Vector<Ref<const RTT>> canonicalizeRecursionGroup(TypeSectionState*, const RecursionGroup*, Vector<Ref<const RTT>>&& candidateRTTs);
+    static Vector<Ref<const RTT>> canonicalizeRecursionGroup(Vector<Ref<const RTT>>&& candidateRTTs);
 
-    // Fast path for the common case of a single-member recursion group
-    // (standalone struct/array/function, shorthand types, self-recursive
-    // singletons). Bypasses the Vector<Ref<const RTT>> allocation and goes
-    // directly to the singleton canonical table. recursionGroup is the
-    // original recursion-group TypeIndex used by placeholder projections in
-    // the candidate's payload; pass 0 for non-recursive standalone types.
-    static Ref<const RTT> canonicalizeSingleton(TypeSectionState*, Ref<const RTT>&& candidate);
-    static Ref<const RTT> canonicalizeSingleton(TypeSectionState*, const RecursionGroup*, Ref<const RTT>&& candidate);
+    // Fast path for a single-member recursion group (standalone struct/array/function,
+    // shorthand types, self-recursive singletons).
+    static Ref<const RTT> canonicalizeSingleton(Ref<const RTT>&& candidate);
 
-    // Canonicalize a single non-recursive RTT (function/struct/array). If a
-    // structurally-identical RTT is already canonical, returns it; otherwise the
-    // input becomes canonical. Used by TypeInformation initialization for
-    // built-in signatures (m_Void_Externref, thunks) so they share identity with
-    // RTTs minted later by parseType.
+    // Canonicalize a single non-recursive RTT (function/struct/array).
     static Ref<const RTT> canonicalizeStandaloneRTT(Ref<const RTT>&&);
 
     // Non-static impls (avoid singleton() recursion when called from
     // TypeInformation's own constructor).
-    Vector<Ref<const RTT>> canonicalizeRecursionGroupImpl(TypeSectionState*, const RecursionGroup*, Vector<Ref<const RTT>>&&);
-    Ref<const RTT> canonicalizeSingletonImpl(TypeSectionState*, const RecursionGroup*, Ref<const RTT>&&);
+    Vector<Ref<const RTT>> canonicalizeRecursionGroupImpl(Vector<Ref<const RTT>>&&);
+    Ref<const RTT> canonicalizeSingletonImpl(Ref<const RTT>&&);
     Ref<const RTT> canonicalizeStandaloneRTTImpl(Ref<const RTT>&&);
     static RefPtr<const RTT> extractExternalRTT(Type);
 

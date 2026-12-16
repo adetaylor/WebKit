@@ -29,7 +29,8 @@
 
 #include "Options.h"
 #include "WasmOps.h"
-#include "WasmParser.h"
+#include <span>
+#include <wtf/LEBDecoder.h>
 
 namespace JSC { namespace Wasm {
 
@@ -72,13 +73,25 @@ public:
     }
 
 private:
-    class Cursor final : public Parser<void> {
+    class Cursor final {
     public:
         Cursor(std::span<const uint8_t> source, size_t offset)
-            : Parser<void>(source)
+            : m_source(source)
+            , m_offset(offset)
         {
-            m_offset = offset;
         }
+
+        bool parseUInt8(uint8_t& result)
+        {
+            if (m_offset >= m_source.size())
+                return false;
+            result = m_source[m_offset++];
+            return true;
+        }
+
+        bool parseVarUInt32(uint32_t& result) { return WTF::LEBDecoder::decodeUInt32(m_source, m_offset, result); }
+        bool parseVarInt32(int32_t& result) { return WTF::LEBDecoder::decodeInt32(m_source, m_offset, result); }
+        bool parseVarUInt64(uint64_t& result) { return WTF::LEBDecoder::decodeUInt64(m_source, m_offset, result); }
 
         bool opcode(OpType expected)
         {
@@ -131,6 +144,10 @@ private:
             uint32_t target;
             return opcodeWithImmediate(OpType::BrIf, target) && !target && opcode(OpType::End);
         }
+
+    private:
+        std::span<const uint8_t> m_source;
+        size_t m_offset;
     };
 
     bool localsAreDistinct() const

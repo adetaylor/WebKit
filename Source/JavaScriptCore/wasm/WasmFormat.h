@@ -47,12 +47,15 @@
 #include <JavaScriptCore/WasmOps.h>
 #include <JavaScriptCore/WasmTypeDefinition.h>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <memory>
 #include <wtf/FixedBitVector.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Variant.h>
 #include <wtf/Vector.h>
+#include <wtf/text/MakeString.h>
+#include <wtf/text/WTFString.h>
 
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
 
@@ -61,6 +64,32 @@ namespace JSC {
 class Compilation;
 
 namespace Wasm {
+
+namespace FailureHelper {
+// FIXME We should move this to makeString. It's in its own namespace to enable C++ Argument Dependent Lookup à la std::swap: user code can deblare its own "boxFailure" and the fail() helper will find it.
+template<typename T>
+inline String makeString(const T& failure) { return WTF::toString(failure); }
+}
+
+typedef String ErrorType;
+typedef std::unexpected<ErrorType> UnexpectedResult;
+typedef std::expected<void, ErrorType> PartialResult;
+
+#define WASM_PARSER_FAIL_IF(condition, ...) do { \
+    if (condition) [[unlikely]]                     \
+        return fail(__VA_ARGS__);                \
+    } while (0)
+
+#define WASM_ALLOCATOR_FAIL_IF(condition, ...) do { \
+    if (condition) [[unlikely]]                     \
+        return fail(__VA_ARGS__);                \
+    } while (0)
+
+#define WASM_FAIL_IF_HELPER_FAILS(helper) do { \
+        auto helperResult = helper; \
+        if (!helperResult) [[unlikely]] \
+            return makeUnexpected(WTF::move(helperResult.error())); \
+    } while (0)
 
 struct CompilationContext;
 struct ModuleInformation;
@@ -265,25 +294,7 @@ inline bool isNoexternref(Type type)
     return isRefType(type) && type.index() == typeIndexFromTypeKind(TypeKind::Noexternref);
 }
 
-inline bool isInternalref(Type type)
-{
-    if (!isRefType(type))
-        return false;
-    if (isAbstractTypeIndex(type.index())) {
-        switch (typeIndexAsTypeKind(type.index())) {
-        case TypeKind::I31ref:
-        case TypeKind::Arrayref:
-        case TypeKind::Structref:
-        case TypeKind::Eqref:
-        case TypeKind::Anyref:
-        case TypeKind::Noneref:
-            return true;
-        default:
-            return false;
-        }
-    }
-    return TypeInformation::getCanonicalRTT(type.index())->kind() != RTTKind::Function;
-}
+bool isInternalref(Type);
 
 inline bool isI31ref(Type type)
 {
@@ -307,35 +318,7 @@ inline bool isExnref(Type type)
 
 // Placing a field in WasmGC Struct, but tracking a gap happening due to alignment requirement.
 // We keep one gap slot so far if exists, and attempt to reuse this gap when it is possible.
-inline unsigned placeStructField(size_t fieldSize, unsigned& currentOffset, unsigned& gapPosition, unsigned& gapSize)
-{
-    if (fieldSize <= gapSize) {
-        unsigned alignedGap = WTF::roundUpToMultipleOf(fieldSize, gapPosition);
-        unsigned gapBefore = alignedGap - gapPosition;
-        unsigned alignedGapSize = gapSize - gapBefore;
-        if (fieldSize <= alignedGapSize) {
-            unsigned gapAfter = alignedGapSize - fieldSize;
-            if (gapBefore > gapAfter)
-                gapSize = gapBefore;
-            else {
-                gapPosition = alignedGap + fieldSize;
-                gapSize = gapAfter;
-            }
-            return alignedGap;
-        }
-    }
-
-    unsigned oldOffset = currentOffset;
-    currentOffset = WTF::roundUpToMultipleOf(fieldSize, currentOffset);
-    unsigned gap = currentOffset - oldOffset;
-    if (gap > gapSize) {
-        gapSize = gap;
-        gapPosition = oldOffset;
-    }
-    unsigned offset = currentOffset;
-    currentOffset += fieldSize;
-    return offset;
-}
+unsigned placeStructField(size_t fieldSize, unsigned& currentOffset, unsigned& gapPosition, unsigned& gapSize);
 inline JSString* typeToJSAPIString(VM& vm, Type type)
 {
     switch (type.kind()) {
@@ -420,54 +403,7 @@ inline bool isSubtypeIndex(TypeIndex sub, TypeIndex parent)
 
 bool isSubtype(Type, Type);
 
-inline bool isSubtypeSlow(Type sub, Type parent)
-{
-    // Before the typed funcref proposal there is no non-trivial subtyping.
-    if (sub.isNullable() && !parent.isNullable())
-        return false;
-
-    if (isRefWithTypeIndex(sub)) {
-        if (isRefWithTypeIndex(parent))
-            return isSubtypeIndex(sub.index(), parent.index());
-
-        Ref<const RTT> subRTT = TypeInformation::getCanonicalRTT(sub.index());
-
-        if ((isAnyref(parent) || isEqref(parent)))
-            return subRTT->kind() != RTTKind::Function;
-
-        if (isArrayref(parent))
-            return subRTT->kind() == RTTKind::Array;
-
-        if (isStructref(parent))
-            return subRTT->kind() == RTTKind::Struct;
-
-        if (isFuncref(parent))
-            return subRTT->kind() == RTTKind::Function;
-    }
-
-    if ((isI31ref(sub) || isStructref(sub) || isArrayref(sub)) && (isAnyref(parent) || isEqref(parent)))
-        return true;
-
-    if (isEqref(sub) && isAnyref(parent))
-        return true;
-
-    if (isNoneref(sub))
-        return isInternalref(parent);
-
-    if (isNofuncref(sub))
-        return isSubtype(parent, funcrefType());
-
-    if (isNoexternref(sub) && isExternref(parent))
-        return true;
-
-    if (isNoexnref(sub) && isExnref(parent))
-        return true;
-
-    if (sub.isRef() && parent.isRefNull())
-        return sub.index() == parent.index();
-
-    return false;
-}
+bool isSubtypeSlow(Type sub, Type parent);
 
 ALWAYS_INLINE bool isSubtype(Type sub, Type parent)
 {
@@ -594,20 +530,6 @@ enum class ExternalKind : uint8_t {
     Global = 3,
     Exception = 4,
 };
-
-template<typename Int>
-inline bool isValidExternalKind(Int val)
-{
-    switch (val) {
-    case static_cast<Int>(ExternalKind::Function):
-    case static_cast<Int>(ExternalKind::Table):
-    case static_cast<Int>(ExternalKind::Memory):
-    case static_cast<Int>(ExternalKind::Global):
-    case static_cast<Int>(ExternalKind::Exception):
-        return true;
-    }
-    return false;
-}
 
 static_assert(static_cast<int>(ExternalKind::Function) == 0, "Wasm needs Function to have the value 0");
 static_assert(static_cast<int>(ExternalKind::Table)    == 1, "Wasm needs Table to have the value 1");

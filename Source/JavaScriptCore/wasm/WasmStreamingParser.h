@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2018 Yusuke Suzuki <yusukesuzuki@slowstart.org>.
- * Copyright (C) 2023-2025 Apple Inc. All rights reserved.
+ * Copyright (C) 2023-2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -32,6 +32,7 @@
 
 #include <JavaScriptCore/WasmFormat.h>
 #include <JavaScriptCore/WasmSections.h>
+#include <memory>
 #include <wtf/CrossThreadCopier.h>
 #include <wtf/SHA1.h>
 #include <wtf/TZoneMalloc.h>
@@ -42,6 +43,8 @@ namespace JSC { namespace Wasm {
 
 struct FunctionData;
 struct ModuleInformation;
+class WasmStreamingClientFacade;
+class WasmStreamingClientState;
 
 enum class CompilerMode : uint8_t { FullCompile, Validation };
 
@@ -55,6 +58,7 @@ public:
 
 class StreamingParser {
     WTF_MAKE_TZONE_ALLOCATED(StreamingParser);
+    WTF_MAKE_NONCOPYABLE(StreamingParser);
 public:
     // The layout of the Wasm module is the following.
     //
@@ -82,66 +86,38 @@ public:
     enum class IsEndOfStream : bool { No, Yes };
 
     StreamingParser(ModuleInformation&, StreamingParserClient&);
+    ~StreamingParser();
 
     State addBytes(std::span<const uint8_t> bytes) { return addBytes(bytes, IsEndOfStream::No); }
     State finalize();
 
-    String errorMessage() const { return crossThreadCopy(m_errorMessage); }
+    String errorMessage() const;
 
-    void reportError() { moveToStateIfNotFailed(failOnState(State::FatalError)); }
+    void reportError();
 
 private:
-    static constexpr unsigned moduleHeaderSize = 8;
-    static constexpr unsigned sectionIDSize = 1;
+    friend class WasmStreamingClientFacade;
+    friend class WasmStreamingClientState;
+    struct SwiftState;
 
     JS_EXPORT_PRIVATE State addBytes(std::span<const uint8_t> bytes, IsEndOfStream);
 
-    State parseModuleHeader(Vector<uint8_t>&&);
-    State parseSectionID(Vector<uint8_t>&&);
-    NODELETE State parseSectionSize(uint32_t);
-    State parseSectionPayload(Vector<uint8_t>&&);
-
-    State parseCodeSectionSize(uint32_t);
-    State parseFunctionSize(uint32_t);
-    State parseFunctionPayload(Vector<uint8_t>&&);
-
-    std::optional<Vector<uint8_t>> consume(std::span<const uint8_t> bytes, size_t&, size_t);
-    std::expected<uint32_t, State> consumeVarUInt32(std::span<const uint8_t> bytes, size_t&, IsEndOfStream);
-
-    void moveToStateIfNotFailed(State);
-    template <typename ...Args> [[nodiscard]] NEVER_INLINE State fail(Args...);
-
-    State failOnState(State);
-
     const Ref<ModuleInformation> m_info;
     StreamingParserClient& m_client;
-    Vector<uint8_t> m_remaining;
-    String m_errorMessage;
-
-    CheckedSize m_totalSize { 0 };
-    size_t m_offset { 0 };
-    size_t m_nextOffset { 0 };
-    size_t m_codeOffset { 0 };
-
     SHA1 m_hasher;
+    std::unique_ptr<SwiftState> m_swiftState;
 
-    uint32_t m_sectionLength { 0 };
-
-    uint32_t m_functionCount { 0 };
-    uint32_t m_functionIndex { 0 };
-
-    uint32_t m_functionSize { 0 };
-    size_t m_totalFunctionSize { 0 };
-
-    State m_state { State::ModuleHeader };
-    Section m_section { Section::Begin };
+    // Persistent cross-call phase state enforced by WasmStreamingClientState (never reset per addBytes/finalize call).
+    uint32_t m_nextFunctionIndex { 0 };
     Section m_previousKnownSection { Section::Begin };
+    bool m_codeSectionStarted { false };
+    bool m_finished { false };
+    bool m_failed { false };
 
 #if ASSERT_ENABLED
     Vector<uint8_t> m_buffer;
 #endif
 };
-
 
 } } // namespace JSC::Wasm
 

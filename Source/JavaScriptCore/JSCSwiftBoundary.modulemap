@@ -3,6 +3,8 @@ module JSCSwiftBoundary {
     header "parser/ParserSwiftFacadeInlines.h"
     header "runtime/JSBigIntSwiftDigits.h"
     header "runtime/TemporalSwiftBoundary.h"
+    header "wasm/WasmFunctionBoundary.h"
+    header "wasm/WasmSwiftBoundary.h"
     header "yarr/YarrInterpreterSwiftTypes.h"
     header "bytecompiler/ProfileTypeBytecodeFlag.h"
     // Defines a class the headers above forward-declare. Swift needs the definition reachable to import the
