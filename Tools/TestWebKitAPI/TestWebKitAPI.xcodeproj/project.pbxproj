@@ -869,6 +869,7 @@
 				JavaScriptCore/RegularExpression.cpp,
 				JavaScriptCore/StrongBlock.cpp,
 				JavaScriptCore/TemporalBench.cpp,
+				JavaScriptCore/WasmParserBench.cpp,
 				JavaScriptCore/WeakSet.cpp,
 				JavaScriptCore/YarrInterpreterBench.cpp,
 				Misc/TestRunnerTests.cpp,
