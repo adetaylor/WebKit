@@ -57,8 +57,9 @@ class IntPoint {
 public:
     constexpr IntPoint() : m_x(0), m_y(0) { }
     constexpr IntPoint(int x, int y) : m_x(x), m_y(y) { }
-    explicit IntPoint(const IntSize& size) : m_x(size.width()), m_y(size.height()) { }
-    NODELETE WEBCORE_EXPORT explicit IntPoint(const FloatPoint&); // don't do this implicitly since it's lossy
+    explicit IntPoint(IntSize size)
+        : m_x(size.width()), m_y(size.height()) { }
+    NODELETE WEBCORE_EXPORT explicit IntPoint(FloatPoint); // don't do this implicitly since it's lossy
 
     static constexpr IntPoint zero() { return IntPoint(); }
     constexpr bool isZero() const { return !m_x && !m_y; }
@@ -69,8 +70,8 @@ public:
     void setX(int x) { m_x = x; }
     void setY(int y) { m_y = y; }
 
-    void move(const IntSize& s) { move(s.width(), s.height()); } 
-    void moveBy(const IntPoint& offset) { move(offset.x(), offset.y()); }
+    void move(IntSize s) { move(s.width(), s.height()); }
+    void moveBy(IntPoint offset) { move(offset.x(), offset.y()); }
     void move(int dx, int dy) { m_x += dx; m_y += dy; }
     void scale(float sx, float sy)
     {
@@ -93,7 +94,7 @@ public:
         return { static_cast<int>(std::lround(m_x * scaleX)), static_cast<int>(std::lround(m_y * scaleY)) };
     }
     
-    constexpr IntPoint expandedTo(const IntPoint& other) const
+    constexpr IntPoint expandedTo(IntPoint other) const
     {
         return {
             m_x > other.m_x ? m_x : other.m_x,
@@ -101,7 +102,7 @@ public:
         };
     }
 
-    constexpr IntPoint shrunkTo(const IntPoint& other) const
+    constexpr IntPoint shrunkTo(IntPoint other) const
     {
         return {
             m_x < other.m_x ? m_x : other.m_x,
@@ -109,11 +110,11 @@ public:
         };
     }
 
-    NODELETE WEBCORE_EXPORT IntPoint constrainedBetween(const IntPoint& min, const IntPoint& max) const;
+    NODELETE WEBCORE_EXPORT IntPoint constrainedBetween(IntPoint min, IntPoint max) const;
     
-    NODELETE WEBCORE_EXPORT IntPoint constrainedWithin(const IntRect&) const;
+    NODELETE WEBCORE_EXPORT IntPoint constrainedWithin(IntRect) const;
 
-    int distanceSquaredToPoint(const IntPoint&) const;
+    int distanceSquaredToPoint(IntPoint) const;
 
     void clampNegativeToZero()
     {
@@ -125,7 +126,7 @@ public:
         return IntPoint(m_y, m_x);
     }
 
-    friend bool operator==(const IntPoint&, const IntPoint&) = default;
+    friend bool operator==(IntPoint, IntPoint) = default;
 
 #if USE(CG)
     NODELETE WEBCORE_EXPORT explicit IntPoint(const CGPoint&); // don't do this implicitly since it's lossy
@@ -143,54 +144,54 @@ private:
     int m_x, m_y;
 };
 
-inline IntPoint& operator+=(IntPoint& a, const IntSize& b)
+inline IntPoint& operator+=(IntPoint& a, IntSize b)
 {
     a.move(b.width(), b.height());
     return a;
 }
 
-inline IntPoint& operator-=(IntPoint& a, const IntSize& b)
+inline IntPoint& operator-=(IntPoint& a, IntSize b)
 {
     a.move(-b.width(), -b.height());
     return a;
 }
 
-inline IntPoint operator+(const IntPoint& a, const IntSize& b)
+inline IntPoint operator+(IntPoint a, IntSize b)
 {
     return IntPoint(a.x() + b.width(), a.y() + b.height());
 }
 
-inline IntPoint operator+(const IntPoint& a, const IntPoint& b)
+inline IntPoint operator+(IntPoint a, IntPoint b)
 {
     return IntPoint(a.x() + b.x(), a.y() + b.y());
 }
 
-inline IntSize operator-(const IntPoint& a, const IntPoint& b)
+inline IntSize operator-(IntPoint a, IntPoint b)
 {
     return IntSize(a.x() - b.x(), a.y() - b.y());
 }
 
-inline IntPoint operator-(const IntPoint& a, const IntSize& b)
+inline IntPoint operator-(IntPoint a, IntSize b)
 {
     return IntPoint(a.x() - b.width(), a.y() - b.height());
 }
 
-inline IntPoint operator-(const IntPoint& point)
+inline IntPoint operator-(IntPoint point)
 {
     return IntPoint(-point.x(), -point.y());
 }
 
-inline IntSize toIntSize(const IntPoint& a)
+inline IntSize toIntSize(IntPoint a)
 {
     return IntSize(a.x(), a.y());
 }
 
-inline int IntPoint::distanceSquaredToPoint(const IntPoint& point) const
+inline int IntPoint::distanceSquaredToPoint(IntPoint point) const
 {
     return ((*this) - point).diagonalLengthSquared();
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const IntPoint&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, IntPoint);
 
 } // namespace WebCore
 

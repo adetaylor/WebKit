@@ -35,13 +35,13 @@ namespace WebCore {
 
 class FloatQuad;
 
-NODELETE float euclidianDistance(const FloatSize&);
-NODELETE WEBCORE_EXPORT float euclidianDistance(const FloatPoint&, const FloatPoint&);
+NODELETE float euclidianDistance(FloatSize);
+NODELETE WEBCORE_EXPORT float euclidianDistance(FloatPoint, FloatPoint);
 
-NODELETE WEBCORE_EXPORT float dotProduct(const FloatSize&, const FloatSize&);
+NODELETE WEBCORE_EXPORT float dotProduct(FloatSize, FloatSize);
 
 // Find where two infinite lines intersect, each given by a pair of points lying on it. Returns std::nullopt if the lines are parallel.
-NODELETE WEBCORE_EXPORT std::optional<FloatPoint> findIntersection(const FloatPoint& p1, const FloatPoint& p2, const FloatPoint& d1, const FloatPoint& d2);
+NODELETE WEBCORE_EXPORT std::optional<FloatPoint> findIntersection(FloatPoint p1, FloatPoint p2, FloatPoint d1, FloatPoint d2);
 
 NODELETE WEBCORE_EXPORT IntRect unionRect(const Vector<IntRect>&);
 NODELETE WEBCORE_EXPORT IntRect unionRectIgnoringZeroRects(const Vector<IntRect>&);
@@ -49,26 +49,26 @@ NODELETE WEBCORE_EXPORT FloatRect unionRect(const Vector<FloatRect>&);
 NODELETE WEBCORE_EXPORT FloatRect unionRectIgnoringZeroRects(const Vector<FloatRect>&);
 
 // Map point from srcRect to an equivalent point in destRect.
-NODELETE FloatPoint mapPoint(FloatPoint, const FloatRect& srcRect, const FloatRect& destRect);
+NODELETE FloatPoint mapPoint(FloatPoint, FloatRect srcRect, FloatRect destRect);
 
 // Map rect from srcRect to an equivalent rect in destRect.
-NODELETE WEBCORE_EXPORT FloatRect mapRect(const FloatRect&, const FloatRect& srcRect, const FloatRect& destRect);
+NODELETE WEBCORE_EXPORT FloatRect mapRect(FloatRect, FloatRect srcRect, FloatRect destRect);
 
-NODELETE WEBCORE_EXPORT FloatRect largestRectWithAspectRatioInsideRect(float aspectRatio, const FloatRect&);
-NODELETE WEBCORE_EXPORT FloatRect smallestRectWithAspectRatioAroundRect(float aspectRatio, const FloatRect&);
+NODELETE WEBCORE_EXPORT FloatRect largestRectWithAspectRatioInsideRect(float aspectRatio, FloatRect);
+NODELETE WEBCORE_EXPORT FloatRect smallestRectWithAspectRatioAroundRect(float aspectRatio, FloatRect);
 
 // Given a natural size and a subrect of it, compute the rect that natural-sized content
 // would occupy such that subrect maps exactly onto destRect. Used by object-view-box rendering.
-NODELETE FloatRect fullRectFromSubrectAndSize(const FloatSize& naturalSize, const FloatRect& subrect, const FloatRect& destRect);
+NODELETE FloatRect fullRectFromSubrectAndSize(FloatSize naturalSize, FloatRect subrect, FloatRect destRect);
 
 NODELETE FloatSize sizeWithAreaAndAspectRatio(float area, float aspectRatio);
 
 // Compute a rect that encloses all points covered by the given rect if it were rotated a full turn around (0,0).
-NODELETE FloatRect boundsOfRotatingRect(const FloatRect&);
+NODELETE FloatRect boundsOfRotatingRect(FloatRect);
 
-NODELETE bool ellipseContainsPoint(const FloatPoint& center, const FloatSize& radii, const FloatPoint&);
+NODELETE bool ellipseContainsPoint(FloatPoint center, FloatSize radii, FloatPoint);
 
-NODELETE FloatPoint midPoint(const FloatPoint&, const FloatPoint&);
+NODELETE FloatPoint midPoint(FloatPoint, FloatPoint);
 
 // -------------
 // |   h\  |s  |
@@ -81,19 +81,19 @@ NODELETE FloatPoint midPoint(const FloatPoint&, const FloatPoint&);
 // the length from the starting position to the intersection of the ray with the box. Given the above diagram, we are
 // trying to calculate h, with lengthOfPointToSideOfIntersection computing the length of s, and angleOfPointToSideOfIntersection
 // computing a.
-NODELETE double lengthOfRayIntersectionWithBoundingBox(const FloatRect& boundingRect, const std::pair<const FloatPoint&, float> ray);
+NODELETE double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray);
 
 // Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees),
 // compute the closest length from the starting position to the side that the ray intersects with.
-NODELETE double lengthOfPointToSideOfIntersection(const FloatRect& boundingRect, const std::pair<const FloatPoint&, float> ray);
+NODELETE double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray);
 
 // Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees)
 // compute the acute angle between the ray and the line segment from the starting point to the closest point on the
 // side that the ray intersects with.
-NODELETE float angleOfPointToSideOfIntersection(const FloatRect& boundingRect, const std::pair<const FloatPoint&, float> ray);
+NODELETE float angleOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray);
 
 // Given a box and an offset from the top left corner, calculate the distance of the point from each side
-NODELETE RectEdges<double> distanceOfPointToSidesOfRect(const FloatRect&, const FloatPoint&);
+NODELETE RectEdges<double> distanceOfPointToSidesOfRect(FloatRect, FloatPoint);
 
 NODELETE float distanceToClosestSide(FloatPoint, FloatSize);
 NODELETE float distanceToFarthestSide(FloatPoint, FloatSize);
@@ -102,14 +102,14 @@ NODELETE float distanceToFarthestCorner(FloatPoint, FloatSize);
 
 // Given a box and an offset from the top left corner, construct a coordinate system with this offset as the origin,
 // and return the vertices of the box in this coordinate system
-NODELETE std::array<FloatPoint, 4> verticesForBox(const FloatRect&, const FloatPoint);
+NODELETE std::array<FloatPoint, 4> verticesForBox(FloatRect, const FloatPoint);
 
 NODELETE float toPositiveAngle(float angle);
 NODELETE float toRelatedAcuteAngle(float angle);
 
 NODELETE float normalizeAngleInRadians(float radians);
 
-NODELETE WEBCORE_EXPORT FloatRect scaledRectAtOrigin(const FloatRect& sourceRect, float scale, const FloatPoint& origin);
+NODELETE WEBCORE_EXPORT FloatRect scaledRectAtOrigin(FloatRect sourceRect, float scale, FloatPoint origin);
 
 struct RotatedRect {
     FloatPoint center;

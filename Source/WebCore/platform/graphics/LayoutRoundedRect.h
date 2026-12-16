@@ -40,7 +40,7 @@ class FloatRoundedRect;
 class LayoutRoundedRectRadii {
 public:
     LayoutRoundedRectRadii() = default;
-    LayoutRoundedRectRadii(const LayoutSize& topLeft, const LayoutSize& topRight, const LayoutSize& bottomLeft, const LayoutSize& bottomRight)
+    LayoutRoundedRectRadii(LayoutSize topLeft, LayoutSize topRight, LayoutSize bottomLeft, LayoutSize bottomRight)
         : m_topLeft(topLeft)
         , m_topRight(topRight)
         , m_bottomLeft(bottomLeft)
@@ -48,10 +48,10 @@ public:
     {
     }
 
-    void setTopLeft(const LayoutSize& size) { m_topLeft = size; }
-    void setTopRight(const LayoutSize& size) { m_topRight = size; }
-    void setBottomLeft(const LayoutSize& size) { m_bottomLeft = size; }
-    void setBottomRight(const LayoutSize& size) { m_bottomRight = size; }
+    void setTopLeft(LayoutSize size) { m_topLeft = size; }
+    void setTopRight(LayoutSize size) { m_topRight = size; }
+    void setBottomLeft(LayoutSize size) { m_bottomLeft = size; }
+    void setBottomRight(LayoutSize size) { m_bottomRight = size; }
     const LayoutSize& topLeft() const LIFETIME_BOUND { return m_topLeft; }
     const LayoutSize& topRight() const LIFETIME_BOUND { return m_topRight; }
     const LayoutSize& bottomLeft() const LIFETIME_BOUND { return m_bottomLeft; }
@@ -60,8 +60,8 @@ public:
 
     NODELETE WEBCORE_EXPORT bool isZero() const;
 
-    NODELETE bool areRenderableInRect(const LayoutRect&) const;
-    NODELETE void makeRenderableInRect(const LayoutRect&);
+    NODELETE bool areRenderableInRect(LayoutRect) const;
+    NODELETE void makeRenderableInRect(LayoutRect);
 
     NODELETE void scale(float factor);
     NODELETE WEBCORE_EXPORT void expand(LayoutUnit topWidth, LayoutUnit bottomWidth, LayoutUnit leftWidth, LayoutUnit rightWidth);
@@ -87,21 +87,21 @@ class LayoutRoundedRect {
 public:
     using Radii = LayoutRoundedRectRadii;
 
-    NODELETE WEBCORE_EXPORT explicit LayoutRoundedRect(const LayoutRect&, const Radii& = Radii());
+    NODELETE WEBCORE_EXPORT explicit LayoutRoundedRect(LayoutRect, const Radii& = Radii());
     NODELETE LayoutRoundedRect(LayoutUnit, LayoutUnit, LayoutUnit width, LayoutUnit height);
-    NODELETE WEBCORE_EXPORT LayoutRoundedRect(const LayoutRect&, const LayoutSize& topLeft, const LayoutSize& topRight, const LayoutSize& bottomLeft, const LayoutSize& bottomRight);
+    NODELETE WEBCORE_EXPORT LayoutRoundedRect(LayoutRect, LayoutSize topLeft, LayoutSize topRight, LayoutSize bottomLeft, LayoutSize bottomRight);
 
     const LayoutRect& rect() const LIFETIME_BOUND { return m_rect; }
     const Radii& radii() const LIFETIME_BOUND { return m_radii; }
     bool hasNonZeroRadii() const { return !m_radii.isZero(); }
     bool isEmpty() const { return m_rect.isEmpty(); }
 
-    void setRect(const LayoutRect& rect) { m_rect = rect; }
+    void setRect(LayoutRect rect) { m_rect = rect; }
     void setRadii(const Radii& radii) { m_radii = radii; }
     void setRadiiForEdges(const Radii& radii, RectEdges<bool> includeEdges) { m_radii.setRadiiForEdges(radii, includeEdges); }
 
-    void move(const LayoutSize& size) { m_rect.move(size); }
-    void moveBy(const LayoutPoint& offset) { m_rect.moveBy(offset); }
+    void move(LayoutSize size) { m_rect.move(size); }
+    void moveBy(LayoutPoint offset) { m_rect.moveBy(offset); }
     void inflate(LayoutUnit size) { m_rect.inflate(size);  }
     NODELETE void inflateWithRadii(LayoutUnit size);
     void expandRadii(LayoutUnit size) { m_radii.expand(size); }
@@ -113,7 +113,7 @@ public:
     // Tests whether the quad intersects any part of this rounded rectangle.
     // This only works for convex quads.
     NODELETE bool intersectsQuad(const FloatQuad&) const;
-    NODELETE WEBCORE_EXPORT bool contains(const LayoutRect&) const;
+    NODELETE WEBCORE_EXPORT bool contains(LayoutRect) const;
 
     NODELETE FloatRoundedRect pixelSnappedRoundedRectForPainting(float deviceScaleFactor) const;
 

@@ -37,7 +37,7 @@ namespace WebCore {
 class DoubleRect {
 public:
     DoubleRect() = default;
-    DoubleRect(const DoublePoint& location, const DoubleSize& size)
+    DoubleRect(DoublePoint location, DoubleSize size)
         : m_location(location), m_size(size) { }
 
     DoublePoint location() const { return m_location; }

@@ -37,7 +37,7 @@
 
 namespace WebCore {
 
-FloatSize FloatSize::constrainedBetween(const FloatSize& min, const FloatSize& max) const
+FloatSize FloatSize::constrainedBetween(FloatSize min, FloatSize max) const
 {
     return {
         std::max(min.width(), std::min(max.width(), m_width)),
@@ -55,7 +55,7 @@ FloatSize FloatSize::narrowPrecision(double width, double height)
     return FloatSize(narrowPrecisionToFloat(width), narrowPrecisionToFloat(height));
 }
 
-TextStream& operator<<(TextStream& ts, const FloatSize& size)
+TextStream& operator<<(TextStream& ts, FloatSize size)
 {
     return ts << "width="_s << TextStream::FormatNumberRespectingIntegers(size.width())
         << " height=" << TextStream::FormatNumberRespectingIntegers(size.height());

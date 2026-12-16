@@ -51,7 +51,7 @@ public:
     {
     }
 
-    FloatQuad(const FloatPoint& p1, const FloatPoint& p2, const FloatPoint& p3, const FloatPoint& p4)
+    FloatQuad(FloatPoint p1, FloatPoint p2, FloatPoint p3, FloatPoint p4)
         : m_p1(p1)
         , m_p2(p2)
         , m_p3(p3)
@@ -59,7 +59,7 @@ public:
     {
     }
 
-    FloatQuad(const FloatRect& inRect)
+    FloatQuad(FloatRect inRect)
         : m_p1(inRect.location())
         , m_p2(inRect.maxX(), inRect.y())
         , m_p3(inRect.maxX(), inRect.maxY())
@@ -72,10 +72,10 @@ public:
     const FloatPoint& p3() const LIFETIME_BOUND { return m_p3; }
     const FloatPoint& p4() const LIFETIME_BOUND { return m_p4; }
 
-    void setP1(const FloatPoint& p) { m_p1 = p; }
-    void setP2(const FloatPoint& p) { m_p2 = p; }
-    void setP3(const FloatPoint& p) { m_p3 = p; }
-    void setP4(const FloatPoint& p) { m_p4 = p; }
+    void setP1(FloatPoint p) { m_p1 = p; }
+    void setP2(FloatPoint p) { m_p2 = p; }
+    void setP3(FloatPoint p) { m_p3 = p; }
+    void setP4(FloatPoint p) { m_p4 = p; }
 
     NODELETE WEBCORE_EXPORT bool isEmpty() const;
 
@@ -89,7 +89,7 @@ public:
     NODELETE WEBCORE_EXPORT bool isRectilinear() const;
 
     // Tests whether the given point is inside, or on an edge or corner of this quad.
-    NODELETE WEBCORE_EXPORT bool containsPoint(const FloatPoint&) const;
+    NODELETE WEBCORE_EXPORT bool containsPoint(FloatPoint) const;
 
     // Tests whether the four corners of other are inside, or coincident with the sides of this quad.
     // Note that this only works for convex quads, but that includes all quads that originate
@@ -98,12 +98,12 @@ public:
 
     // Tests whether any part of the rectangle intersects with this quad.
     // This only works for convex quads.
-    NODELETE bool intersectsRect(const FloatRect&) const;
+    NODELETE bool intersectsRect(FloatRect) const;
 
     // Test whether any part of the circle/ellipse intersects with this quad.
     // Note that these two functions only work for convex quads.
-    NODELETE bool intersectsCircle(const FloatPoint& center, float radius) const;
-    NODELETE bool intersectsEllipse(const FloatPoint& center, const FloatSize& radii) const;
+    NODELETE bool intersectsCircle(FloatPoint center, float radius) const;
+    NODELETE bool intersectsEllipse(FloatPoint center, FloatSize radii) const;
 
     NODELETE WEBCORE_EXPORT bool intersectsQuad(const FloatQuad&) const;
 
@@ -120,7 +120,7 @@ public:
         return enclosingIntRect(boundingBox());
     }
 
-    void move(const FloatSize& offset)
+    void move(FloatSize offset)
     {
         m_p1 += offset;
         m_p2 += offset;
@@ -162,13 +162,13 @@ private:
     FloatPoint m_p4;
 };
 
-inline FloatQuad& operator+=(FloatQuad& a, const FloatSize& b)
+inline FloatQuad& operator+=(FloatQuad& a, FloatSize b)
 {
     a.move(b);
     return a;
 }
 
-inline FloatQuad& operator-=(FloatQuad& a, const FloatSize& b)
+inline FloatQuad& operator-=(FloatQuad& a, FloatSize b)
 {
     a.move(-b.width(), -b.height());
     return a;

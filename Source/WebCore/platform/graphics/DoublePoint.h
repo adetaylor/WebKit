@@ -51,8 +51,8 @@ class DoublePoint {
 public:
     constexpr DoublePoint() = default;
     constexpr DoublePoint(double x, double y) : m_x(x), m_y(y) { }
-    NODELETE WEBCORE_EXPORT DoublePoint(const IntPoint&);
-    explicit DoublePoint(const DoubleSize& size)
+    NODELETE WEBCORE_EXPORT DoublePoint(IntPoint);
+    explicit DoublePoint(DoubleSize size)
         : m_x(size.width()), m_y(size.height()) { }
 
     static constexpr DoublePoint zero() { return DoublePoint(); }
@@ -67,19 +67,19 @@ public:
         m_y += dy;
     }
 
-    void move(const IntSize& a)
+    void move(IntSize a)
     {
         m_x += a.width();
         m_y += a.height();
     }
 
-    void move(const DoubleSize& a)
+    void move(DoubleSize a)
     {
         m_x += a.width();
         m_y += a.height();
     }
 
-    void moveBy(const DoublePoint& a)
+    void moveBy(DoublePoint a)
     {
         m_x += a.x();
         m_y += a.y();
@@ -108,49 +108,49 @@ public:
 
     WEBCORE_EXPORT Ref<JSON::Object> toJSONObject() const;
 
-    friend bool operator==(const DoublePoint&, const DoublePoint&) = default;
+    friend bool operator==(DoublePoint, DoublePoint) = default;
 
 private:
     double m_x { 0 };
     double m_y { 0 };
 };
 
-constexpr DoublePoint operator+(const DoublePoint& a, const DoubleSize& b)
+constexpr DoublePoint operator+(DoublePoint a, DoubleSize b)
 {
     return DoublePoint(a.x() + b.width(), a.y() + b.height());
 }
 
-constexpr DoublePoint operator+(const DoublePoint& a, const DoublePoint& b)
+constexpr DoublePoint operator+(DoublePoint a, DoublePoint b)
 {
     return DoublePoint(a.x() + b.x(), a.y() + b.y());
 }
 
-constexpr DoubleSize operator-(const DoublePoint& a, const DoublePoint& b)
+constexpr DoubleSize operator-(DoublePoint a, DoublePoint b)
 {
     return DoubleSize(a.x() - b.x(), a.y() - b.y());
 }
 
-constexpr DoublePoint operator-(const DoublePoint& a, const DoubleSize& b)
+constexpr DoublePoint operator-(DoublePoint a, DoubleSize b)
 {
     return DoublePoint(a.x() - b.width(), a.y() - b.height());
 }
 
-inline IntPoint flooredIntPoint(const DoublePoint& p)
+inline IntPoint flooredIntPoint(DoublePoint p)
 {
     return IntPoint(clampTo<int>(floor(p.x())), clampTo<int>(floor(p.y())));
 }
 
-inline IntPoint roundedIntPoint(const DoublePoint& p)
+inline IntPoint roundedIntPoint(DoublePoint p)
 {
     return IntPoint(clampTo<int>(round(p.x())), clampTo<int>(round(p.y())));
 }
 
-inline DoubleSize toDoubleSize(const DoublePoint& a)
+inline DoubleSize toDoubleSize(DoublePoint a)
 {
     return DoubleSize(a.x(), a.y());
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const DoublePoint&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, DoublePoint);
 
 } // namespace WebCore
 

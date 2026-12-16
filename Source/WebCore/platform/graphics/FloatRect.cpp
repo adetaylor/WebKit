@@ -36,7 +36,7 @@
 
 namespace WebCore {
 
-FloatRect::FloatRect(const IntRect& r)
+FloatRect::FloatRect(IntRect r)
     : m_location(r.location())
     , m_size(r.size())
 {
@@ -54,13 +54,13 @@ bool FloatRect::isExpressibleAsIntRect() const
         && isWithinIntRange(maxX()) && isWithinIntRange(maxY());
 }
 
-bool FloatRect::inclusivelyIntersects(const FloatRect& other) const
+bool FloatRect::inclusivelyIntersects(FloatRect other) const
 {
     return width() >= 0 && height() >= 0 && other.width() >= 0 && other.height() >= 0
         && x() <= other.maxX() && other.x() <= maxX() && y() <= other.maxY() && other.y() <= maxY();
 }
 
-bool FloatRect::intersects(const FloatRect& other) const
+bool FloatRect::intersects(FloatRect other) const
 {
     // Checking emptiness handles negative widths and heights as well as zero.
     return !isEmpty() && !other.isEmpty()
@@ -68,20 +68,20 @@ bool FloatRect::intersects(const FloatRect& other) const
         && y() < other.maxY() && other.y() < maxY();
 }
 
-bool FloatRect::contains(const FloatRect& other) const
+bool FloatRect::contains(FloatRect other) const
 {
     return x() <= other.x() && maxX() >= other.maxX()
         && y() <= other.y() && maxY() >= other.maxY();
 }
 
-bool FloatRect::contains(const FloatPoint& point, ContainsMode containsMode) const
+bool FloatRect::contains(FloatPoint point, ContainsMode containsMode) const
 {
     if (containsMode == InsideOrOnStroke)
         return contains(point.x(), point.y());
     return x() < point.x() && maxX() > point.x() && y() < point.y() && maxY() > point.y();
 }
 
-void FloatRect::intersect(const FloatRect& other)
+void FloatRect::intersect(FloatRect other)
 {
     float l = std::max(x(), other.x());
     float t = std::max(y(), other.y());
@@ -99,7 +99,7 @@ void FloatRect::intersect(const FloatRect& other)
     shiftEdgesTo(l, t, r, b);
 }
 
-bool FloatRect::edgeInclusiveIntersect(const FloatRect& other)
+bool FloatRect::edgeInclusiveIntersect(FloatRect other)
 {
     FloatPoint newLocation(std::max(x(), other.x()), std::max(y(), other.y()));
     FloatPoint newMaxPoint(std::min(maxX(), other.maxX()), std::min(maxY(), other.maxY()));
@@ -118,7 +118,7 @@ bool FloatRect::edgeInclusiveIntersect(const FloatRect& other)
     return intersects;
 }
 
-void FloatRect::unite(const FloatRect& other)
+void FloatRect::unite(FloatRect other)
 {
     // Handle empty special cases first.
     if (other.isEmpty())
@@ -131,7 +131,7 @@ void FloatRect::unite(const FloatRect& other)
     uniteEvenIfEmpty(other);
 }
 
-void FloatRect::uniteEvenIfEmpty(const FloatRect& other)
+void FloatRect::uniteEvenIfEmpty(FloatRect other)
 {
     float minX = std::min(x(), other.x());
     float minY = std::min(y(), other.y());
@@ -141,7 +141,7 @@ void FloatRect::uniteEvenIfEmpty(const FloatRect& other)
     shiftEdgesTo(minX, minY, maxX, maxY);
 }
 
-void FloatRect::uniteIfNonZero(const FloatRect& other)
+void FloatRect::uniteIfNonZero(FloatRect other)
 {
     // Handle empty special cases first.
     if (other.isZero())
@@ -184,7 +184,7 @@ void FloatRect::scale(float sx, float sy)
     m_size.setHeight(height() * sy);
 }
 
-FloatRect normalizeRect(const FloatRect& rect)
+FloatRect normalizeRect(FloatRect rect)
 {
     return FloatRect(std::min(rect.x(), rect.maxX()),
         std::min(rect.y(), rect.maxY()),
@@ -192,21 +192,21 @@ FloatRect normalizeRect(const FloatRect& rect)
         std::max(rect.height(), -rect.height()));
 }
 
-FloatRect encloseRectToDevicePixels(const FloatRect& rect, float deviceScaleFactor)
+FloatRect encloseRectToDevicePixels(FloatRect rect, float deviceScaleFactor)
 {
     FloatPoint location = floorPointToDevicePixels(rect.minXMinYCorner(), deviceScaleFactor);
     FloatPoint maxPoint = ceilPointToDevicePixels(rect.maxXMaxYCorner(), deviceScaleFactor);
     return FloatRect(location, maxPoint - location);
 }
 
-IntRect enclosingIntRect(const FloatRect& rect)
+IntRect enclosingIntRect(FloatRect rect)
 {
     FloatPoint location = flooredIntPoint(rect.minXMinYCorner());
     FloatPoint maxPoint = ceiledIntPoint(rect.maxXMaxYCorner());
     return IntRect(IntPoint(location), IntSize(maxPoint - location));
 }
 
-IntRect enclosingIntRectPreservingEmptyRects(const FloatRect& rect)
+IntRect enclosingIntRectPreservingEmptyRects(FloatRect rect)
 {
     // Empty rects with fractional x, y values turn into non-empty rects when converting to enclosing.
     // We want to ensure that empty rects stay empty after the conversion, since some callers
@@ -218,12 +218,12 @@ IntRect enclosingIntRectPreservingEmptyRects(const FloatRect& rect)
     return IntRect(IntPoint(location), IntSize(maxPoint - location));
 }
 
-IntRect roundedIntRect(const FloatRect& rect)
+IntRect roundedIntRect(FloatRect rect)
 {
     return IntRect(roundedIntPoint(rect.location()), roundedIntSize(rect.size()));
 }
 
-TextStream& operator<<(TextStream& ts, const FloatRect &r)
+TextStream& operator<<(TextStream& ts, FloatRect r)
 {
     if (ts.hasFormattingFlag(TextStream::Formatting::SVGStyleRect)) {
         // FIXME: callers should use the NumberRespectingIntegers flag.

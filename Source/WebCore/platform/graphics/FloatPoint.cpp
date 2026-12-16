@@ -41,11 +41,12 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(FloatPoint);
 
-FloatPoint::FloatPoint(const IntPoint& p) : m_x(p.x()), m_y(p.y())
+FloatPoint::FloatPoint(IntPoint p)
+    : m_x(p.x()), m_y(p.y())
 {
 }
 
-FloatPoint FloatPoint::constrainedBetween(const FloatPoint& min, const FloatPoint& max) const
+FloatPoint FloatPoint::constrainedBetween(FloatPoint min, FloatPoint max) const
 {
     return {
         std::max(min.x(), std::min(max.x(), m_x)),
@@ -53,7 +54,7 @@ FloatPoint FloatPoint::constrainedBetween(const FloatPoint& min, const FloatPoin
     };
 }
 
-FloatPoint FloatPoint::constrainedWithin(const FloatRect& rect) const
+FloatPoint FloatPoint::constrainedWithin(FloatRect rect) const
 {
     return constrainedBetween(rect.minXMinYCorner(), rect.maxXMaxYCorner());
 }
@@ -92,7 +93,7 @@ FloatPoint FloatPoint::narrowPrecision(double x, double y)
     return FloatPoint(narrowPrecisionToFloat(x), narrowPrecisionToFloat(y));
 }
 
-TextStream& operator<<(TextStream& ts, const FloatPoint& p)
+TextStream& operator<<(TextStream& ts, FloatPoint p)
 {
     // FIXME: callers should use the NumberRespectingIntegers flag.
     return ts << '(' << TextStream::FormatNumberRespectingIntegers(p.x()) << ',' << TextStream::FormatNumberRespectingIntegers(p.y()) << ')';

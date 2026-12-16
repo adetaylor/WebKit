@@ -57,9 +57,10 @@ class FloatPoint {
 public:
     constexpr FloatPoint() = default;
     constexpr FloatPoint(float x, float y) : m_x(x), m_y(y) { }
-    NODELETE WEBCORE_EXPORT FloatPoint(const IntPoint&);
-    explicit FloatPoint(const FloatSize& size) : m_x(size.width()), m_y(size.height()) { }
-    explicit FloatPoint(const DoublePoint& point)
+    NODELETE WEBCORE_EXPORT FloatPoint(IntPoint);
+    explicit FloatPoint(FloatSize size)
+        : m_x(size.width()), m_y(size.height()) { }
+    explicit FloatPoint(DoublePoint point)
         : m_x(static_cast<float>(point.x())), m_y(static_cast<float>(point.y())) { }
 
     static constexpr FloatPoint zero() { return FloatPoint(); }
@@ -85,25 +86,25 @@ public:
         m_y += dy;
     }
 
-    void move(const IntSize& a)
+    void move(IntSize a)
     {
         m_x += a.width();
         m_y += a.height();
     }
 
-    void move(const FloatSize& a)
+    void move(FloatSize a)
     {
         m_x += a.width();
         m_y += a.height();
     }
 
-    void moveBy(const IntPoint& a)
+    void moveBy(IntPoint a)
     {
         m_x += a.x();
         m_y += a.y();
     }
 
-    void moveBy(const FloatPoint& a)
+    void moveBy(FloatPoint a)
     {
         m_x += a.x();
         m_y += a.y();
@@ -131,17 +132,17 @@ public:
         return { m_x * scaleX, m_y * scaleY };
     }
 
-    void rotate(double angleInRadians, const FloatPoint& aboutPoint);
+    void rotate(double angleInRadians, FloatPoint aboutPoint);
 
     NODELETE WEBCORE_EXPORT void normalize();
 
-    constexpr float dot(const FloatPoint& a) const
+    constexpr float dot(FloatPoint a) const
     {
         return m_x * a.x() + m_y * a.y();
     }
 
     // The z component of the 3D cross product of the two points taken as vectors in the z = 0 plane.
-    constexpr float cross(const FloatPoint& a) const
+    constexpr float cross(FloatPoint a) const
     {
         return m_x * a.y() - m_y * a.x();
     }
@@ -158,16 +159,16 @@ public:
         return m_x * m_x + m_y * m_y;
     }
 
-    NODELETE WEBCORE_EXPORT FloatPoint constrainedBetween(const FloatPoint& min, const FloatPoint& max) const;
+    NODELETE WEBCORE_EXPORT FloatPoint constrainedBetween(FloatPoint min, FloatPoint max) const;
     
-    NODELETE WEBCORE_EXPORT FloatPoint constrainedWithin(const FloatRect&) const;
+    NODELETE WEBCORE_EXPORT FloatPoint constrainedWithin(FloatRect) const;
 
-    constexpr FloatPoint shrunkTo(const FloatPoint& other) const
+    constexpr FloatPoint shrunkTo(FloatPoint other) const
     {
         return { std::min(m_x, other.m_x), std::min(m_y, other.m_y) };
     }
 
-    constexpr FloatPoint expandedTo(const FloatPoint& other) const
+    constexpr FloatPoint expandedTo(FloatPoint other) const
     {
         return { std::max(m_x, other.m_x), std::max(m_y, other.m_y) };
     }
@@ -204,63 +205,63 @@ public:
 
     operator DoublePoint() const { return { m_x, m_y }; }
 
-    friend bool operator==(const FloatPoint&, const FloatPoint&) = default;
+    friend bool operator==(FloatPoint, FloatPoint) = default;
 
 private:
     float m_x { 0 };
     float m_y { 0 };
 };
 
-inline FloatPoint& operator+=(FloatPoint& a, const FloatSize& b)
+inline FloatPoint& operator+=(FloatPoint& a, FloatSize b)
 {
     a.move(b.width(), b.height());
     return a;
 }
 
-inline FloatPoint& operator+=(FloatPoint& a, const FloatPoint& b)
+inline FloatPoint& operator+=(FloatPoint& a, FloatPoint b)
 {
     a.move(b.x(), b.y());
     return a;
 }
 
-inline FloatPoint& operator-=(FloatPoint& a, const FloatSize& b)
+inline FloatPoint& operator-=(FloatPoint& a, FloatSize b)
 {
     a.move(-b.width(), -b.height());
     return a;
 }
 
-constexpr FloatPoint operator+(const FloatPoint& a, const FloatSize& b)
+constexpr FloatPoint operator+(FloatPoint a, FloatSize b)
 {
     return FloatPoint(a.x() + b.width(), a.y() + b.height());
 }
 
-constexpr FloatPoint operator+(const FloatPoint& a, const FloatPoint& b)
+constexpr FloatPoint operator+(FloatPoint a, FloatPoint b)
 {
     return FloatPoint(a.x() + b.x(), a.y() + b.y());
 }
 
-constexpr FloatSize operator-(const FloatPoint& a, const FloatPoint& b)
+constexpr FloatSize operator-(FloatPoint a, FloatPoint b)
 {
     return FloatSize(a.x() - b.x(), a.y() - b.y());
 }
 
-constexpr FloatPoint operator-(const FloatPoint& a, const FloatSize& b)
+constexpr FloatPoint operator-(FloatPoint a, FloatSize b)
 {
     return FloatPoint(a.x() - b.width(), a.y() - b.height());
 }
 
-constexpr FloatPoint operator-(const FloatPoint& a)
+constexpr FloatPoint operator-(FloatPoint a)
 {
     return FloatPoint(-a.x(), -a.y());
 }
 
-constexpr float operator*(const FloatPoint& a, const FloatPoint& b)
+constexpr float operator*(FloatPoint a, FloatPoint b)
 {
     // dot product
     return a.dot(b);
 }
 
-inline void FloatPoint::rotate(double angleInRadians, const FloatPoint& aboutPoint = { })
+inline void FloatPoint::rotate(double angleInRadians, FloatPoint aboutPoint = { })
 {
     auto sinAngle = sin(angleInRadians);
     auto cosAngle = cos(angleInRadians);
@@ -271,7 +272,7 @@ inline void FloatPoint::rotate(double angleInRadians, const FloatPoint& aboutPoi
     m_x = newX;
 }
 
-inline IntSize flooredIntSize(const FloatPoint& p)
+inline IntSize flooredIntSize(FloatPoint p)
 {
     return IntSize(clampTo<int>(floorf(p.x())), clampTo<int>(floorf(p.y())));
 }
@@ -283,47 +284,47 @@ inline IntPoint roundedIntPoint(const CGPoint& p)
 }
 #endif
 
-inline IntPoint roundedIntPoint(const FloatPoint& p)
+inline IntPoint roundedIntPoint(FloatPoint p)
 {
     return IntPoint(clampTo<int>(roundf(p.x())), clampTo<int>(roundf(p.y())));
 }
 
-inline IntPoint flooredIntPoint(const FloatPoint& p)
+inline IntPoint flooredIntPoint(FloatPoint p)
 {
     return IntPoint(clampTo<int>(floorf(p.x())), clampTo<int>(floorf(p.y())));
 }
 
-inline IntPoint ceiledIntPoint(const FloatPoint& p)
+inline IntPoint ceiledIntPoint(FloatPoint p)
 {
     return IntPoint(clampTo<int>(ceilf(p.x())), clampTo<int>(ceilf(p.y())));
 }
 
-inline FloatPoint floorPointToDevicePixels(const FloatPoint& p, float deviceScaleFactor)
+inline FloatPoint floorPointToDevicePixels(FloatPoint p, float deviceScaleFactor)
 {
     return FloatPoint(floorf(p.x() * deviceScaleFactor)  / deviceScaleFactor, floorf(p.y() * deviceScaleFactor)  / deviceScaleFactor);
 }
 
-inline FloatPoint ceilPointToDevicePixels(const FloatPoint& p, float deviceScaleFactor)
+inline FloatPoint ceilPointToDevicePixels(FloatPoint p, float deviceScaleFactor)
 {
     return FloatPoint(ceilf(p.x() * deviceScaleFactor)  / deviceScaleFactor, ceilf(p.y() * deviceScaleFactor)  / deviceScaleFactor);
 }
 
-inline FloatSize toFloatSize(const FloatPoint& a)
+inline FloatSize toFloatSize(FloatPoint a)
 {
     return FloatSize(a.x(), a.y());
 }
 
-inline FloatPoint toFloatPoint(const FloatSize& a)
+inline FloatPoint toFloatPoint(FloatSize a)
 {
     return FloatPoint(a.width(), a.height());
 }
 
-inline bool areEssentiallyEqual(const FloatPoint& a, const FloatPoint& b)
+inline bool areEssentiallyEqual(FloatPoint a, FloatPoint b)
 {
     return WTF::areEssentiallyEqual(a.x(), b.x()) && WTF::areEssentiallyEqual(a.y(), b.y());
 }
 
-inline void add(Hasher& hasher, const FloatPoint& point)
+inline void add(Hasher& hasher, FloatPoint point)
 {
     add(hasher, point.x(), point.y());
 }
@@ -341,7 +342,7 @@ constexpr bool FloatPoint::isNaN() const
     return isNaNConstExpr(x());
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const FloatPoint&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, FloatPoint);
 
 }
 

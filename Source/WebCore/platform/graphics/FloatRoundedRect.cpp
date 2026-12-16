@@ -53,13 +53,13 @@ FloatRoundedRect::FloatRoundedRect(float x, float y, float width, float height)
 {
 }
 
-FloatRoundedRect::FloatRoundedRect(const FloatRect& rect, const CornerRadii& radii)
+FloatRoundedRect::FloatRoundedRect(FloatRect rect, const CornerRadii& radii)
     : m_rect(rect)
     , m_radii(radii)
 {
 }
 
-FloatRoundedRect::FloatRoundedRect(const FloatRect& rect, const FloatSize& topLeft, const FloatSize& topRight, const FloatSize& bottomLeft, const FloatSize& bottomRight)
+FloatRoundedRect::FloatRoundedRect(FloatRect rect, FloatSize topLeft, FloatSize topRight, FloatSize bottomLeft, FloatSize bottomRight)
     : m_rect(rect)
     , m_radii(topLeft, topRight, bottomLeft, bottomRight)
 {
@@ -147,7 +147,7 @@ void FloatRoundedRect::adjustRadii()
 }
 
 // This is conservative; it does not test intrusion into the corner rects.
-bool FloatRoundedRect::intersectionIsRectangular(const FloatRect& rect) const
+bool FloatRoundedRect::intersectionIsRectangular(FloatRect rect) const
 {
     return !(rect.intersects(topLeftCorner()) || rect.intersects(topRightCorner()) || rect.intersects(bottomLeftCorner()) || rect.intersects(bottomRightCorner()));
 }

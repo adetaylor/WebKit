@@ -38,7 +38,7 @@ namespace WebCore {
 class FloatLine {
 public:
     FloatLine() = default;
-    FloatLine(const FloatPoint& start, const FloatPoint& end)
+    FloatLine(FloatPoint start, FloatPoint end)
         : m_start(start)
         , m_end(end)
         , m_length(std::hypot(start.x() - end.x(), start.y() - end.y()))
@@ -52,7 +52,7 @@ public:
 
     NODELETE WEBCORE_EXPORT const FloatPoint pointAtAbsoluteDistance(float) const;
     NODELETE const FloatPoint pointAtRelativeDistance(float) const;
-    NODELETE const FloatLine extendedToBounds(const FloatRect&) const;
+    NODELETE const FloatLine extendedToBounds(FloatRect) const;
     NODELETE const std::optional<FloatPoint> intersectionWith(const FloatLine&) const;
     
 private:

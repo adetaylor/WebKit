@@ -186,7 +186,7 @@ AffineTransform& AffineTransform::scaleNonUniform(double sx, double sy)
     return scale(sx, sy);
 }
 
-AffineTransform& AffineTransform::scale(const FloatSize& s)
+AffineTransform& AffineTransform::scale(FloatSize s)
 {
     return scale(s.width(), s.height());
 }
@@ -205,12 +205,12 @@ AffineTransform& AffineTransform::translate(double tx, double ty)
     return *this;
 }
 
-AffineTransform& AffineTransform::translate(const FloatPoint& t)
+AffineTransform& AffineTransform::translate(FloatPoint t)
 {
     return translate(t.x(), t.y());
 }
 
-AffineTransform& AffineTransform::translate(const FloatSize& t)
+AffineTransform& AffineTransform::translate(FloatSize t)
 {
     return translate(t.width(), t.height());
 }
@@ -258,7 +258,7 @@ AffineTransform& AffineTransform::skewY(double angle)
     return shear(0, tan(deg2rad(angle)));
 }
 
-AffineTransform makeMapBetweenRects(const FloatRect& source, const FloatRect& dest)
+AffineTransform makeMapBetweenRects(FloatRect source, FloatRect dest)
 {
     AffineTransform transform;
     transform.translate(dest.x() - source.x(), dest.y() - source.y());
@@ -272,7 +272,7 @@ void AffineTransform::map(double x, double y, double& x2, double& y2) const
     y2 = (m_transform[1] * x + m_transform[3] * y + m_transform[5]);
 }
 
-IntPoint AffineTransform::mapPoint(const IntPoint& point) const
+IntPoint AffineTransform::mapPoint(IntPoint point) const
 {
     double x2, y2;
     map(point.x(), point.y(), x2, y2);
@@ -281,7 +281,7 @@ IntPoint AffineTransform::mapPoint(const IntPoint& point) const
     return IntPoint(lround(x2), lround(y2));
 }
 
-FloatPoint AffineTransform::mapPoint(const FloatPoint& point) const
+FloatPoint AffineTransform::mapPoint(FloatPoint point) const
 {
     double x2, y2;
     map(point.x(), point.y(), x2, y2);
@@ -289,7 +289,7 @@ FloatPoint AffineTransform::mapPoint(const FloatPoint& point) const
     return FloatPoint(narrowPrecisionToFloat(x2), narrowPrecisionToFloat(y2));
 }
 
-IntSize AffineTransform::mapSize(const IntSize& size) const
+IntSize AffineTransform::mapSize(IntSize size) const
 {
     double width2 = size.width() * xScale();
     double height2 = size.height() * yScale();
@@ -297,7 +297,7 @@ IntSize AffineTransform::mapSize(const IntSize& size) const
     return IntSize(lround(width2), lround(height2));
 }
 
-FloatSize AffineTransform::mapSize(const FloatSize& size) const
+FloatSize AffineTransform::mapSize(FloatSize size) const
 {
     double width2 = size.width() * xScale();
     double height2 = size.height() * yScale();
@@ -305,12 +305,12 @@ FloatSize AffineTransform::mapSize(const FloatSize& size) const
     return FloatSize(narrowPrecisionToFloat(width2), narrowPrecisionToFloat(height2));
 }
 
-IntRect AffineTransform::mapRect(const IntRect &rect) const
+IntRect AffineTransform::mapRect(IntRect rect) const
 {
     return enclosingIntRect(mapRect(FloatRect(rect)));
 }
 
-FloatRect AffineTransform::mapRect(const FloatRect& rect) const
+FloatRect AffineTransform::mapRect(FloatRect rect) const
 {
     if (isIdentityOrTranslation()) {
         FloatRect mappedRect(rect);

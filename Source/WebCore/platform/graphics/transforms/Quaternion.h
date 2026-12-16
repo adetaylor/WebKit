@@ -42,7 +42,7 @@ struct Quaternion {
     Quaternion slerp(const Quaternion& other, double progress);
     NODELETE WEBCORE_EXPORT Quaternion accumulate(const Quaternion& other) const;
     NODELETE WEBCORE_EXPORT Quaternion conjugate() const;
-    NODELETE WEBCORE_EXPORT FloatPoint3D rotate(const FloatPoint3D&) const;
+    NODELETE WEBCORE_EXPORT FloatPoint3D rotate(FloatPoint3D) const;
     Quaternion interpolate(const Quaternion& other, double progress, CompositeOperation);
 };
 

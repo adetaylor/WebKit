@@ -40,12 +40,13 @@ class LayoutPoint {
 public:
     constexpr LayoutPoint() = default;
     template<typename T, typename U> constexpr LayoutPoint(T x, U y) : m_x(x), m_y(y) { }
-    LayoutPoint(const IntPoint& point) : m_x(point.x()), m_y(point.y()) { }
-    explicit LayoutPoint(const FloatPoint& size)
+    LayoutPoint(IntPoint point)
+        : m_x(point.x()), m_y(point.y()) { }
+    explicit LayoutPoint(FloatPoint size)
         : m_x(size.x()), m_y(size.y()) { }
-    explicit LayoutPoint(const DoublePoint& size)
+    explicit LayoutPoint(DoublePoint size)
         : m_x(size.x()), m_y(size.y()) { }
-    explicit LayoutPoint(const LayoutSize& size)
+    explicit LayoutPoint(LayoutSize size)
         : m_x(size.width()), m_y(size.height()) { }
 
     static constexpr LayoutPoint zero() { return LayoutPoint(); }
@@ -57,11 +58,11 @@ public:
     template<typename T> void setX(T x) { m_x = x; }
     template<typename T> void setY(T y) { m_y = y; }
 
-    void move(const LayoutSize& s) { move(s.width(), s.height()); } 
-    void moveBy(const LayoutPoint& offset) { move(offset.x(), offset.y()); }
+    void move(LayoutSize s) { move(s.width(), s.height()); }
+    void moveBy(LayoutPoint offset) { move(offset.x(), offset.y()); }
     template<typename T, typename U> void move(T dx, U dy) { m_x += dx; m_y += dy; }
     
-    friend bool operator==(const LayoutPoint&, const LayoutPoint&) = default;
+    friend bool operator==(LayoutPoint, LayoutPoint) = default;
 
     void scale(float s)
     {
@@ -85,14 +86,14 @@ public:
         return { m_x * sx, m_y * sy };
     }
 
-    NODELETE WEBCORE_EXPORT LayoutPoint constrainedBetween(const LayoutPoint& min, const LayoutPoint& max) const;
+    NODELETE WEBCORE_EXPORT LayoutPoint constrainedBetween(LayoutPoint min, LayoutPoint max) const;
 
-    LayoutPoint expandedTo(const LayoutPoint& other) const
+    LayoutPoint expandedTo(LayoutPoint other) const
     {
         return { std::max(m_x, other.m_x), std::max(m_y, other.m_y) };
     }
 
-    LayoutPoint shrunkTo(const LayoutPoint& other) const
+    LayoutPoint shrunkTo(LayoutPoint other) const
     {
         return { std::min(m_x, other.m_x), std::min(m_y, other.m_y) };
     }
@@ -119,84 +120,84 @@ private:
     LayoutUnit m_x, m_y;
 };
 
-inline LayoutPoint& operator+=(LayoutPoint& a, const LayoutSize& b)
+inline LayoutPoint& operator+=(LayoutPoint& a, LayoutSize b)
 {
     a.move(b.width(), b.height());
     return a;
 }
 
-inline LayoutPoint& operator-=(LayoutPoint& a, const LayoutSize& b)
+inline LayoutPoint& operator-=(LayoutPoint& a, LayoutSize b)
 {
     a.move(-b.width(), -b.height());
     return a;
 }
 
-inline LayoutPoint operator+(const LayoutPoint& a, const LayoutSize& b)
+inline LayoutPoint operator+(LayoutPoint a, LayoutSize b)
 {
     return LayoutPoint(a.x() + b.width(), a.y() + b.height());
 }
 
-inline LayoutPoint operator+(const LayoutPoint& a, const LayoutPoint& b)
+inline LayoutPoint operator+(LayoutPoint a, LayoutPoint b)
 {
     return LayoutPoint(a.x() + b.x(), a.y() + b.y());
 }
 
-inline LayoutSize operator-(const LayoutPoint& a, const LayoutPoint& b)
+inline LayoutSize operator-(LayoutPoint a, LayoutPoint b)
 {
     return LayoutSize(a.x() - b.x(), a.y() - b.y());
 }
 
-inline LayoutPoint operator-(const LayoutPoint& a, const LayoutSize& b)
+inline LayoutPoint operator-(LayoutPoint a, LayoutSize b)
 {
     return LayoutPoint(a.x() - b.width(), a.y() - b.height());
 }
 
-inline LayoutPoint operator-(const LayoutPoint& point)
+inline LayoutPoint operator-(LayoutPoint point)
 {
     return LayoutPoint(-point.x(), -point.y());
 }
 
-inline LayoutPoint toLayoutPoint(const LayoutSize& size)
+inline LayoutPoint toLayoutPoint(LayoutSize size)
 {
     return LayoutPoint(size.width(), size.height());
 }
 
-inline LayoutSize toLayoutSize(const LayoutPoint& point)
+inline LayoutSize toLayoutSize(LayoutPoint point)
 {
     return LayoutSize(point.x(), point.y());
 }
 
-inline IntPoint flooredIntPoint(const LayoutPoint& point)
+inline IntPoint flooredIntPoint(LayoutPoint point)
 {
     return IntPoint(point.x().floor(), point.y().floor());
 }
 
-inline IntPoint roundedIntPoint(const LayoutPoint& point)
+inline IntPoint roundedIntPoint(LayoutPoint point)
 {
     return IntPoint(point.x().round(), point.y().round());
 }
 
-inline IntPoint roundedIntPoint(const LayoutSize& size)
+inline IntPoint roundedIntPoint(LayoutSize size)
 {
     return roundedIntPoint(toLayoutPoint(size));
 }
 
-inline IntPoint ceiledIntPoint(const LayoutPoint& point)
+inline IntPoint ceiledIntPoint(LayoutPoint point)
 {
     return IntPoint(point.x().ceil(), point.y().ceil());
 }
 
-inline LayoutPoint flooredLayoutPoint(const FloatPoint& p)
+inline LayoutPoint flooredLayoutPoint(FloatPoint p)
 {
     return LayoutPoint(LayoutUnit::fromFloatFloor(p.x()), LayoutUnit::fromFloatFloor(p.y()));
 }
 
-inline LayoutPoint ceiledLayoutPoint(const FloatPoint& p)
+inline LayoutPoint ceiledLayoutPoint(FloatPoint p)
 {
     return LayoutPoint(LayoutUnit::fromFloatCeil(p.x()), LayoutUnit::fromFloatCeil(p.y()));
 }
 
-inline IntSize snappedIntSize(const LayoutSize& size, const LayoutPoint& location)
+inline IntSize snappedIntSize(LayoutSize size, LayoutPoint location)
 {
     auto snap = [] (LayoutUnit a, LayoutUnit b) {
         LayoutUnit fraction = b.fraction();
@@ -205,23 +206,23 @@ inline IntSize snappedIntSize(const LayoutSize& size, const LayoutPoint& locatio
     return IntSize(snap(size.width(), location.x()), snap(size.height(), location.y()));
 }
 
-inline FloatPoint roundPointToDevicePixels(const LayoutPoint& point, float pixelSnappingFactor, bool directionalRoundingToRight = true, bool directionalRoundingToBottom = true)
+inline FloatPoint roundPointToDevicePixels(LayoutPoint point, float pixelSnappingFactor, bool directionalRoundingToRight = true, bool directionalRoundingToBottom = true)
 {
     return FloatPoint(roundToDevicePixel(point.x(), pixelSnappingFactor, !directionalRoundingToRight), roundToDevicePixel(point.y(), pixelSnappingFactor, !directionalRoundingToBottom));
 }
 
-inline FloatPoint floorPointToDevicePixels(const LayoutPoint& point, float pixelSnappingFactor)
+inline FloatPoint floorPointToDevicePixels(LayoutPoint point, float pixelSnappingFactor)
 {
     return FloatPoint(floorToDevicePixel(point.x(), pixelSnappingFactor), floorToDevicePixel(point.y(), pixelSnappingFactor));
 }
 
-inline FloatPoint ceilPointToDevicePixels(const LayoutPoint& point, float pixelSnappingFactor)
+inline FloatPoint ceilPointToDevicePixels(LayoutPoint point, float pixelSnappingFactor)
 {
     return FloatPoint(ceilToDevicePixel(point.x(), pixelSnappingFactor), ceilToDevicePixel(point.y(), pixelSnappingFactor));
 }
 
 // FIXME: Remove SUPPRESS_NODELETE once NoDeleteChecker stops treating local lambdas as possibly deleting (rdar://178617685).
-NODELETE SUPPRESS_NODELETE inline FloatSize snapSizeToDevicePixel(const LayoutSize& size, const LayoutPoint& location, float pixelSnappingFactor)
+NODELETE SUPPRESS_NODELETE inline FloatSize snapSizeToDevicePixel(LayoutSize size, LayoutPoint location, float pixelSnappingFactor)
 {
     auto snap = [&] (LayoutUnit a, LayoutUnit b) {
         LayoutUnit offset = WTF::isIntegral(pixelSnappingFactor) ? b.fraction() : b;
@@ -230,14 +231,14 @@ NODELETE SUPPRESS_NODELETE inline FloatSize snapSizeToDevicePixel(const LayoutSi
     return FloatSize(snap(size.width(), location.x()), snap(size.height(), location.y()));
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const LayoutPoint&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, LayoutPoint);
 
 struct LayoutPointLimits {
     LayoutPoint m_min;
     LayoutPoint m_max;
-    LayoutPoint clamp(const LayoutPoint& point) { return point.constrainedBetween(m_min, m_max); }
-    bool fits(const LayoutPoint& point) { return point == clamp(point); }
-    LayoutSize distance(const LayoutPoint& point) { return point - clamp(point); }
+    LayoutPoint clamp(LayoutPoint point) { return point.constrainedBetween(m_min, m_max); }
+    bool fits(LayoutPoint point) { return point == clamp(point); }
+    LayoutSize distance(LayoutPoint point) { return point - clamp(point); }
 };
 
 } // namespace WebCore

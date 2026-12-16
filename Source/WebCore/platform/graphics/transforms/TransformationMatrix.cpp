@@ -346,7 +346,7 @@ TransformationMatrix& TransformationMatrix::flipY()
     return scaleNonUniform(1.0, -1.0);
 }
 
-FloatPoint TransformationMatrix::projectPoint(const FloatPoint& p, bool* clamped) const
+FloatPoint TransformationMatrix::projectPoint(FloatPoint p, bool* clamped) const
 {
     // This is basically raytracing. We have a point in the destination
     // plane with z=0, and we cast a ray parallel to the z-axis from that
@@ -395,7 +395,7 @@ FloatPoint TransformationMatrix::projectPoint(const FloatPoint& p, bool* clamped
     return FloatPoint(static_cast<float>(outX), static_cast<float>(outY));
 }
 
-FloatPoint TransformationMatrix::projectPointForSwift(const FloatPoint& point) const
+FloatPoint TransformationMatrix::projectPointForSwift(FloatPoint point) const
 {
     return projectPoint(point);
 }
@@ -514,7 +514,7 @@ void TransformationMatrix::map4ComponentPoint(double& x, double& y, double& z, d
     w = result[3];
 }
 
-FloatPoint TransformationMatrix::mapPoint(const FloatPoint& p) const
+FloatPoint TransformationMatrix::mapPoint(FloatPoint p) const
 {
     if (isIdentityOrTranslation())
         return FloatPoint(p.x() + static_cast<float>(m_matrix[3][0]), p.y() + static_cast<float>(m_matrix[3][1]));
@@ -522,7 +522,7 @@ FloatPoint TransformationMatrix::mapPoint(const FloatPoint& p) const
     return internalMapPoint(p);
 }
 
-FloatPoint3D TransformationMatrix::mapPoint(const FloatPoint3D& p) const
+FloatPoint3D TransformationMatrix::mapPoint(FloatPoint3D p) const
 {
     if (isIdentityOrTranslation())
         return FloatPoint3D(p.x() + static_cast<float>(m_matrix[3][0]),
@@ -532,17 +532,17 @@ FloatPoint3D TransformationMatrix::mapPoint(const FloatPoint3D& p) const
     return internalMapPoint(p);
 }
 
-IntRect TransformationMatrix::mapRect(const IntRect &rect) const
+IntRect TransformationMatrix::mapRect(IntRect rect) const
 {
     return enclosingIntRect(mapRect(FloatRect(rect)));
 }
 
-LayoutRect TransformationMatrix::mapRect(const LayoutRect& r) const
+LayoutRect TransformationMatrix::mapRect(LayoutRect r) const
 {
     return enclosingLayoutRect(mapRect(FloatRect(r)));
 }
 
-FloatRect TransformationMatrix::mapRect(const FloatRect& r) const
+FloatRect TransformationMatrix::mapRect(FloatRect r) const
 {
     auto type = this->type();
     if (type == Type::IdentityOrTranslation) {
@@ -765,7 +765,7 @@ TransformationMatrix& TransformationMatrix::applyPerspective(double p)
     return *this;
 }
 
-TransformationMatrix TransformationMatrix::rectToRect(const FloatRect& from, const FloatRect& to)
+TransformationMatrix TransformationMatrix::rectToRect(FloatRect from, FloatRect to)
 {
     ASSERT(!from.isEmpty());
     return TransformationMatrix(to.width() / from.width(),

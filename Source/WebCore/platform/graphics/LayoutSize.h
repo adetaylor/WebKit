@@ -46,10 +46,12 @@ class LayoutPoint;
 class LayoutSize {
 public:
     LayoutSize() = default;
-    LayoutSize(const IntSize& size) : m_width(size.width()), m_height(size.height()) { }
+    LayoutSize(IntSize size)
+        : m_width(size.width()), m_height(size.height()) { }
     template<typename T, typename U> constexpr LayoutSize(T width, U height) : m_width(width), m_height(height) { }
 
-    explicit LayoutSize(const FloatSize& size) : m_width(size.width()), m_height(size.height()) { }
+    explicit LayoutSize(FloatSize size)
+        : m_width(size.width()), m_height(size.height()) { }
     
     LayoutUnit width() const { return m_width; }
     LayoutUnit height() const { return m_height; }
@@ -90,15 +92,15 @@ public:
         m_height *= heightScale;
     }
 
-    NODELETE WEBCORE_EXPORT LayoutSize constrainedBetween(const LayoutSize& min, const LayoutSize& max) const;
+    NODELETE WEBCORE_EXPORT LayoutSize constrainedBetween(LayoutSize min, LayoutSize max) const;
 
-    LayoutSize expandedTo(const LayoutSize& other) const
+    LayoutSize expandedTo(LayoutSize other) const
     {
         return LayoutSize(m_width > other.m_width ? m_width : other.m_width,
             m_height > other.m_height ? m_height : other.m_height);
     }
 
-    LayoutSize shrunkTo(const LayoutSize& other) const
+    LayoutSize shrunkTo(LayoutSize other) const
     {
         return LayoutSize(m_width < other.m_width ? m_width : other.m_width,
             m_height < other.m_height ? m_height : other.m_height);
@@ -109,7 +111,7 @@ public:
         *this = expandedTo(LayoutSize());
     }
     
-    void clampToMinimumSize(const LayoutSize& minimumSize)
+    void clampToMinimumSize(LayoutSize minimumSize)
     {
         if (m_width < minimumSize.width())
             m_width = minimumSize.width();
@@ -124,7 +126,7 @@ public:
 
     operator FloatSize() const { return FloatSize(m_width, m_height); }
 
-    LayoutSize fitToAspectRatio(const LayoutSize& aspectRatio, AspectRatioFit fit) const
+    LayoutSize fitToAspectRatio(LayoutSize aspectRatio, AspectRatioFit fit) const
     {
         float heightScale = height().toFloat() / aspectRatio.height().toFloat();
         float widthScale = width().toFloat() / aspectRatio.width().toFloat();
@@ -140,74 +142,74 @@ public:
         return m_width.mightBeSaturated() || m_height.mightBeSaturated();
     }
 
-    friend bool operator==(const LayoutSize&, const LayoutSize&) = default;
+    friend bool operator==(LayoutSize, LayoutSize) = default;
 private:
     LayoutUnit m_width;
     LayoutUnit m_height;
 };
 
-inline LayoutSize& operator+=(LayoutSize& a, const LayoutSize& b)
+inline LayoutSize& operator+=(LayoutSize& a, LayoutSize b)
 {
     a.setWidth(a.width() + b.width());
     a.setHeight(a.height() + b.height());
     return a;
 }
 
-inline LayoutSize& operator-=(LayoutSize& a, const LayoutSize& b)
+inline LayoutSize& operator-=(LayoutSize& a, LayoutSize b)
 {
     a.setWidth(a.width() - b.width());
     a.setHeight(a.height() - b.height());
     return a;
 }
 
-inline LayoutSize operator+(const LayoutSize& a, const LayoutSize& b)
+inline LayoutSize operator+(LayoutSize a, LayoutSize b)
 {
     return LayoutSize(a.width() + b.width(), a.height() + b.height());
 }
 
-inline LayoutSize operator-(const LayoutSize& a, const LayoutSize& b)
+inline LayoutSize operator-(LayoutSize a, LayoutSize b)
 {
     return LayoutSize(a.width() - b.width(), a.height() - b.height());
 }
 
-inline LayoutSize operator-(const LayoutSize& size)
+inline LayoutSize operator-(LayoutSize size)
 {
     return LayoutSize(-size.width(), -size.height());
 }
 
-inline IntSize flooredIntSize(const LayoutSize& s)
+inline IntSize flooredIntSize(LayoutSize s)
 {
     return IntSize(s.width().floor(), s.height().floor());
 }
 
-inline IntSize ceiledIntSize(const LayoutSize& s)
+inline IntSize ceiledIntSize(LayoutSize s)
 {
     return IntSize(s.width().ceil(), s.height().ceil());
 }
 
-inline IntSize roundedIntSize(const LayoutSize& s)
+inline IntSize roundedIntSize(LayoutSize s)
 {
     return IntSize(s.width().round(), s.height().round());
 }
 
-inline FloatSize floorSizeToDevicePixels(const LayoutSize& size, float pixelSnappingFactor)
+inline FloatSize floorSizeToDevicePixels(LayoutSize size, float pixelSnappingFactor)
 {
     return FloatSize(floorToDevicePixel(size.width(), pixelSnappingFactor), floorToDevicePixel(size.height(), pixelSnappingFactor));
 }
 
-inline FloatSize roundSizeToDevicePixels(const LayoutSize& size, float pixelSnappingFactor)
+inline FloatSize roundSizeToDevicePixels(LayoutSize size, float pixelSnappingFactor)
 {
     return FloatSize(roundToDevicePixel(size.width(), pixelSnappingFactor), roundToDevicePixel(size.height(), pixelSnappingFactor));
 }
 
-WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const LayoutSize&);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, LayoutSize);
 
 struct LayoutSizeLimits {
     LayoutSize m_min;
     LayoutSize m_max;
-    LayoutSize clamp(const LayoutSize& size) { return size.constrainedBetween(m_min, m_max); }
-    bool fits(const LayoutSize& size) { return size == clamp(size); }
-    LayoutSize distance(const LayoutSize& size) { return size - clamp(size); }
+    LayoutSize clamp(LayoutSize size) { return size.constrainedBetween(m_min, m_max); }
+    bool fits(LayoutSize size) { return size == clamp(size); }
+    LayoutSize distance(LayoutSize size) { return size - clamp(size); }
 };
 
 } // namespace WebCore

@@ -32,7 +32,7 @@
 
 namespace WebCore {
 
-id makeNSArrayElement(const IntRect& rect)
+id makeNSArrayElement(IntRect rect)
 {
 #if PLATFORM(MAC)
     return [NSValue valueWithRect:rect];

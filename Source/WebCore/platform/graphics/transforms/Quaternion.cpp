@@ -80,7 +80,7 @@ Quaternion Quaternion::conjugate() const
 }
 
 // Rotate the passed vector by this (unit) quaternion, as v + 2w(u × v) + 2u × (u × v) with u the vector part.
-FloatPoint3D Quaternion::rotate(const FloatPoint3D& vector) const
+FloatPoint3D Quaternion::rotate(FloatPoint3D vector) const
 {
     FloatPoint3D u(x, y, z);
     auto t = u.cross(vector);

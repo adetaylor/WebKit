@@ -38,19 +38,19 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IntRect);
 
-IntRect::IntRect(const FloatRect& r)
+IntRect::IntRect(FloatRect r)
     : m_location(clampTo<int>(r.x()), clampTo<int>(r.y()))
     , m_size(clampTo<int>(r.width()), clampTo<int>(r.height()))
 {
 }
 
-IntRect::IntRect(const LayoutRect& r)
+IntRect::IntRect(LayoutRect r)
     : m_location(r.x(), r.y())
     , m_size(r.width(), r.height())
 {
 }
 
-bool IntRect::intersects(const IntRect& other) const
+bool IntRect::intersects(IntRect other) const
 {
     // Checking emptiness handles negative widths as well as zero.
     return !isEmpty() && !other.isEmpty()
@@ -58,13 +58,13 @@ bool IntRect::intersects(const IntRect& other) const
         && y() < other.maxY() && other.y() < maxY();
 }
 
-bool IntRect::contains(const IntRect& other) const
+bool IntRect::contains(IntRect other) const
 {
     return x() <= other.x() && maxX() >= other.maxX()
         && y() <= other.y() && maxY() >= other.maxY();
 }
 
-void IntRect::intersect(const IntRect& other)
+void IntRect::intersect(IntRect other)
 {
     int l = std::max(x(), other.x());
     int t = std::max(y(), other.y());
@@ -85,7 +85,7 @@ void IntRect::intersect(const IntRect& other)
     m_size.setHeight(b - t);
 }
 
-void IntRect::unite(const IntRect& other)
+void IntRect::unite(IntRect other)
 {
     // Handle empty special cases first.
     if (other.isEmpty())
@@ -106,7 +106,7 @@ void IntRect::unite(const IntRect& other)
     m_size.setHeight(b - t);
 }
 
-void IntRect::uniteIfNonZero(const IntRect& other)
+void IntRect::uniteIfNonZero(IntRect other)
 {
     // Handle empty special cases first.
     if (other.isZero())
@@ -144,7 +144,7 @@ NODELETE static inline int distanceToInterval(int pos, int start, int end)
     return 0;
 }
 
-IntSize IntRect::differenceToPoint(const IntPoint& point) const
+IntSize IntRect::differenceToPoint(IntPoint point) const
 {
     int xdistance = distanceToInterval(point.x(), x(), maxX());
     int ydistance = distanceToInterval(point.y(), y(), maxY());
@@ -174,7 +174,7 @@ IntRect IntRect::toRectWithExtentsClippedToNumericLimits() const
     return clippedRect;
 }
 
-TextStream& operator<<(TextStream& ts, const IntRect& r)
+TextStream& operator<<(TextStream& ts, IntRect r)
 {
     if (ts.hasFormattingFlag(TextStream::Formatting::SVGStyleRect))
         return ts << "at ("_s << r.x() << ',' << r.y() << ") size "_s << r.width() << 'x' << r.height();
