@@ -79,7 +79,7 @@ public:
 
     NODELETE void setMatrix(double a, double b, double c, double d, double e, double f);
 
-    NODELETE void map(double x, double y, double& x2, double& y2) const;
+    NODELETE WEBCORE_EXPORT void map(double x, double y, double& x2, double& y2) const;
 
     // Rounds the mapped point to the nearest integer value.
     WEBCORE_EXPORT IntPoint mapPoint(IntPoint) const;
@@ -123,7 +123,7 @@ public:
     NODELETE WEBCORE_EXPORT AffineTransform& scale(FloatSize);
     WEBCORE_EXPORT AffineTransform& rotate(double);
     WEBCORE_EXPORT AffineTransform& rotateRadians(double);
-    AffineTransform& rotateFromVector(double x, double y);
+    WEBCORE_EXPORT AffineTransform& rotateFromVector(double x, double y);
     NODELETE WEBCORE_EXPORT AffineTransform& translate(double tx, double ty);
     NODELETE WEBCORE_EXPORT AffineTransform& translate(FloatPoint);
     NODELETE WEBCORE_EXPORT AffineTransform& translate(FloatSize);
@@ -131,8 +131,8 @@ public:
     NODELETE WEBCORE_EXPORT AffineTransform& flipX();
     NODELETE WEBCORE_EXPORT AffineTransform& flipY();
     WEBCORE_EXPORT AffineTransform& skew(double angleX, double angleY);
-    AffineTransform& skewX(double angle);
-    AffineTransform& skewY(double angle);
+    WEBCORE_EXPORT AffineTransform& skewX(double angle);
+    WEBCORE_EXPORT AffineTransform& skewY(double angle);
 
     // These functions get the length of an axis-aligned unit vector
     // once it has been mapped through the transform
@@ -223,8 +223,8 @@ public:
         double translateX, translateY;
     } DecomposedType;
     
-    bool decompose(DecomposedType&) const;
-    void recompose(DecomposedType);
+    WEBCORE_EXPORT bool decompose(DecomposedType&) const;
+    WEBCORE_EXPORT void recompose(DecomposedType);
 
 private:
     std::array<double, 6> m_transform;

@@ -68,8 +68,8 @@ public:
     void inflate(float size) { m_rect.inflate(size);  }
     void expandRadii(float size) { m_radii.expand(size); }
     void shrinkRadii(float size) { m_radii.shrink(size); }
-    NODELETE void inflateWithRadii(float size);
-    NODELETE void adjustRadii();
+    NODELETE WEBCORE_EXPORT void inflateWithRadii(float size);
+    NODELETE WEBCORE_EXPORT void adjustRadii();
 
     FloatRect topLeftCorner() const
     {
@@ -88,10 +88,10 @@ public:
         return FloatRect(m_rect.maxX() - m_radii.bottomRight().width(), m_rect.maxY() - m_radii.bottomRight().height(), m_radii.bottomRight().width(), m_radii.bottomRight().height());
     }
 
-    NODELETE bool isRenderable() const;
-    NODELETE bool xInterceptsAtY(float y, float& minXIntercept, float& maxXIntercept) const;
+    NODELETE WEBCORE_EXPORT bool isRenderable() const;
+    NODELETE WEBCORE_EXPORT bool xInterceptsAtY(float y, float& minXIntercept, float& maxXIntercept) const;
 
-    NODELETE bool intersectionIsRectangular(FloatRect) const;
+    NODELETE WEBCORE_EXPORT bool intersectionIsRectangular(FloatRect) const;
 
     Path path() const;
 

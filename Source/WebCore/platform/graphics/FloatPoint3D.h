@@ -85,7 +85,7 @@ public:
         return !m_x && !m_y && !m_z;
     }
 
-    NODELETE void normalize();
+    NODELETE WEBCORE_EXPORT void normalize();
 
     float dot(FloatPoint3D a) const
     {

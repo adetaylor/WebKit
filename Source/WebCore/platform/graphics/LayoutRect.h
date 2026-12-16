@@ -99,9 +99,9 @@ public:
         m_location.move(-box.left(), -box.top());
         m_size.expand(box.left() + box.right(), box.top() + box.bottom());
     }
-    NODELETE void expandToInfiniteY();
-    NODELETE void expandToInfiniteX();
-    NODELETE void makeRenderable();
+    NODELETE WEBCORE_EXPORT void expandToInfiniteY();
+    NODELETE WEBCORE_EXPORT void expandToInfiniteX();
+    NODELETE WEBCORE_EXPORT void makeRenderable();
     template<typename T, typename U> void expand(T dw, U dh) { m_size.expand(dw, dh); }
     void contract(LayoutSize size) { m_size -= size; }
     void contract(const LayoutBoxExtent& box)
@@ -178,7 +178,7 @@ public:
         return maxX > LayoutUnit::nearlyMin() && maxX < LayoutUnit::nearlyMax() && maxY > LayoutUnit::nearlyMin() && maxY < LayoutUnit::nearlyMax();
     }
     
-    NODELETE bool intersects(LayoutRect) const;
+    NODELETE WEBCORE_EXPORT bool intersects(LayoutRect) const;
     NODELETE WEBCORE_EXPORT bool contains(LayoutRect) const;
     bool containsX(LayoutRect other) const { return x() <= other.x() && other.maxX() <= maxX(); }
     bool containsY(LayoutRect other) const { return y() <= other.y() && other.maxY() <= maxY(); }
@@ -192,11 +192,11 @@ public:
     NODELETE WEBCORE_EXPORT void intersect(LayoutRect);
     NODELETE WEBCORE_EXPORT bool edgeInclusiveIntersect(LayoutRect);
     NODELETE WEBCORE_EXPORT void unite(LayoutRect);
-    NODELETE void uniteEvenIfEmpty(LayoutRect);
-    NODELETE void uniteXEvenIfEmpty(LayoutRect);
-    NODELETE void uniteYEvenIfEmpty(LayoutRect);
-    NODELETE void uniteIfNonZero(LayoutRect);
-    NODELETE bool checkedUnite(LayoutRect);
+    NODELETE WEBCORE_EXPORT void uniteEvenIfEmpty(LayoutRect);
+    NODELETE WEBCORE_EXPORT void uniteXEvenIfEmpty(LayoutRect);
+    NODELETE WEBCORE_EXPORT void uniteYEvenIfEmpty(LayoutRect);
+    NODELETE WEBCORE_EXPORT void uniteIfNonZero(LayoutRect);
+    NODELETE WEBCORE_EXPORT bool checkedUnite(LayoutRect);
 
     void inflateX(LayoutUnit dx)
     {
@@ -214,7 +214,7 @@ public:
     template<typename T> void inflate(T d) { inflateX(d); inflateY(d); }
 
     NODELETE WEBCORE_EXPORT void scale(float);
-    NODELETE void scale(float xScale, float yScale);
+    NODELETE WEBCORE_EXPORT void scale(float xScale, float yScale);
 
     LayoutRect transposedRect() const { return LayoutRect(m_location.transposedPoint(), m_size.transposedSize()); }
     bool isInfinite() const;

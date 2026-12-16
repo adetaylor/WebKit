@@ -147,7 +147,7 @@ public:
         return m_x * a.y() - m_y * a.x();
     }
 
-    NODELETE float slopeAngleRadians() const;
+    NODELETE WEBCORE_EXPORT float slopeAngleRadians() const;
 
     float length() const
     {

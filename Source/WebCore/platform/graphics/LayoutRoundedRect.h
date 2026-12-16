@@ -60,10 +60,10 @@ public:
 
     NODELETE WEBCORE_EXPORT bool isZero() const;
 
-    NODELETE bool areRenderableInRect(LayoutRect) const;
-    NODELETE void makeRenderableInRect(LayoutRect);
+    NODELETE WEBCORE_EXPORT bool areRenderableInRect(LayoutRect) const;
+    NODELETE WEBCORE_EXPORT void makeRenderableInRect(LayoutRect);
 
-    NODELETE void scale(float factor);
+    NODELETE WEBCORE_EXPORT void scale(float factor);
     NODELETE WEBCORE_EXPORT void expand(LayoutUnit topWidth, LayoutUnit bottomWidth, LayoutUnit leftWidth, LayoutUnit rightWidth);
     void expand(LayoutUnit size) { expand(size, size, size, size); }
     void shrink(LayoutUnit topWidth, LayoutUnit bottomWidth, LayoutUnit leftWidth, LayoutUnit rightWidth) { expand(-topWidth, -bottomWidth, -leftWidth, -rightWidth); }
@@ -103,19 +103,19 @@ public:
     void move(LayoutSize size) { m_rect.move(size); }
     void moveBy(LayoutPoint offset) { m_rect.moveBy(offset); }
     void inflate(LayoutUnit size) { m_rect.inflate(size);  }
-    NODELETE void inflateWithRadii(LayoutUnit size);
+    NODELETE WEBCORE_EXPORT void inflateWithRadii(LayoutUnit size);
     void expandRadii(LayoutUnit size) { m_radii.expand(size); }
     void shrinkRadii(LayoutUnit size) { m_radii.shrink(size); }
 
-    NODELETE bool isRenderable() const;
-    NODELETE void adjustRadii();
+    NODELETE WEBCORE_EXPORT bool isRenderable() const;
+    NODELETE WEBCORE_EXPORT void adjustRadii();
 
     // Tests whether the quad intersects any part of this rounded rectangle.
     // This only works for convex quads.
-    NODELETE bool intersectsQuad(FloatQuad) const;
+    NODELETE WEBCORE_EXPORT bool intersectsQuad(FloatQuad) const;
     NODELETE WEBCORE_EXPORT bool contains(LayoutRect) const;
 
-    NODELETE FloatRoundedRect pixelSnappedRoundedRectForPainting(float deviceScaleFactor) const;
+    NODELETE WEBCORE_EXPORT FloatRoundedRect pixelSnappedRoundedRectForPainting(float deviceScaleFactor) const;
 
     LayoutRoundedRect transposedRect() const { return LayoutRoundedRect(m_rect.transposedRect(), m_radii.transposedRadii()); }
 

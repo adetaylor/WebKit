@@ -76,7 +76,7 @@ public:
         : m_location(topLeft), m_size(FloatSize(bottomRight.x() - topLeft.x(), bottomRight.y() - topLeft.y())) { }
     NODELETE WEBCORE_EXPORT FloatRect(IntRect);
 
-    NODELETE static FloatRect narrowPrecision(double x, double y, double width, double height);
+    NODELETE WEBCORE_EXPORT static FloatRect narrowPrecision(double x, double y, double width, double height);
 
     constexpr FloatPoint location() const { return m_location; }
     constexpr FloatSize size() const { return m_size; }
@@ -100,7 +100,7 @@ public:
 
     constexpr bool isEmpty() const { return m_size.isEmpty(); }
     constexpr bool isZero() const { return m_size.isZero(); }
-    NODELETE bool isExpressibleAsIntRect() const;
+    NODELETE WEBCORE_EXPORT bool isExpressibleAsIntRect() const;
 
     constexpr FloatPoint center() const { return location() + size() / 2; }
 
@@ -199,12 +199,12 @@ public:
     NODELETE WEBCORE_EXPORT bool contains(FloatPoint, ContainsMode = InsideOrOnStroke) const;
 
     NODELETE WEBCORE_EXPORT void intersect(FloatRect);
-    NODELETE bool edgeInclusiveIntersect(FloatRect);
+    NODELETE WEBCORE_EXPORT bool edgeInclusiveIntersect(FloatRect);
     NODELETE WEBCORE_EXPORT void unite(FloatRect);
-    NODELETE void uniteEvenIfEmpty(FloatRect);
-    NODELETE void uniteIfNonZero(FloatRect);
+    NODELETE WEBCORE_EXPORT void uniteEvenIfEmpty(FloatRect);
+    NODELETE WEBCORE_EXPORT void uniteIfNonZero(FloatRect);
     NODELETE WEBCORE_EXPORT void extend(FloatPoint);
-    NODELETE void extend(FloatPoint minPoint, FloatPoint maxPoint);
+    NODELETE WEBCORE_EXPORT void extend(FloatPoint minPoint, FloatPoint maxPoint);
 
     // Note, this doesn't match what IntRect::contains(IntPoint&) does; the int version
     // is really checking for containment of 1x1 rect, but that doesn't make sense with floats.

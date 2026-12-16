@@ -179,7 +179,7 @@ public:
 
     NODELETE WEBCORE_EXPORT void intersect(IntRect);
     NODELETE WEBCORE_EXPORT void unite(IntRect);
-    NODELETE void uniteIfNonZero(IntRect);
+    NODELETE WEBCORE_EXPORT void uniteIfNonZero(IntRect);
 
     void inflateX(int dx)
     {
