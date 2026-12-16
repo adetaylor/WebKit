@@ -238,6 +238,7 @@ if (ENABLE_JAVASCRIPTCORE)
         Tests/JavaScriptCore/RegularExpression.cpp
         Tests/JavaScriptCore/StrongBlock.cpp
         Tests/JavaScriptCore/TemporalBench.cpp
+        Tests/JavaScriptCore/WasmParserBench.cpp
         Tests/JavaScriptCore/WeakSet.cpp
         Tests/JavaScriptCore/YarrInterpreterBench.cpp
     )
