@@ -134,7 +134,7 @@ public:
 
     NODELETE WEBCORE_EXPORT TransformationMatrix(const AffineTransform&);
 
-    NODELETE WEBCORE_EXPORT static TransformationMatrix fromQuaternion(const Quaternion&);
+    NODELETE WEBCORE_EXPORT static TransformationMatrix fromQuaternion(Quaternion);
 
     // Field of view in radians
     static TransformationMatrix fromProjection(double fovUp, double fovDown, double fovLeft, double fovRight, double depthNear, double depthFar);
@@ -354,10 +354,10 @@ public:
     };
     
     [[nodiscard]] bool decompose2(Decomposed2Type&) const;
-    void recompose2(const Decomposed2Type&);
+    void recompose2(Decomposed2Type);
 
     [[nodiscard]] WEBCORE_EXPORT bool decompose4(Decomposed4Type&) const;
-    void recompose4(const Decomposed4Type&);
+    void recompose4(Decomposed4Type);
 
     WEBCORE_EXPORT void blend(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);
     WEBCORE_EXPORT void blend2(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);

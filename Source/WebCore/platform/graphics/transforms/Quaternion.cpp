@@ -34,7 +34,7 @@ namespace WebCore {
 // Perform a spherical linear interpolation between the two
 // passed quaternions with 0 <= t <= 1.
 
-Quaternion Quaternion::slerp(const Quaternion& other, double t)
+Quaternion Quaternion::slerp(Quaternion other, double t)
 {
     const double kEpsilon = 1e-5;
     Quaternion copy = *this;
@@ -66,7 +66,7 @@ Quaternion Quaternion::slerp(const Quaternion& other, double t)
 }
 
 // Compute quaternion multiplication
-Quaternion Quaternion::accumulate(const Quaternion& other) const
+Quaternion Quaternion::accumulate(Quaternion other) const
 {
     return { w * other.x + x * other.w + y * other.z - z * other.y,
         w * other.y - x * other.z + y * other.w + z * other.x,
@@ -89,7 +89,7 @@ FloatPoint3D Quaternion::rotate(FloatPoint3D vector) const
     return { static_cast<float>(vector.x() + w * t.x() + ut.x()), static_cast<float>(vector.y() + w * t.y() + ut.y()), static_cast<float>(vector.z() + w * t.z() + ut.z()) };
 }
 
-Quaternion Quaternion::interpolate(const Quaternion& other, double progress, CompositeOperation compositeOperation)
+Quaternion Quaternion::interpolate(Quaternion other, double progress, CompositeOperation compositeOperation)
 {
     if (compositeOperation == CompositeOperation::Accumulate)
         return accumulate(other);

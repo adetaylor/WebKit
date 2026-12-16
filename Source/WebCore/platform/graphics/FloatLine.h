@@ -53,7 +53,7 @@ public:
     NODELETE WEBCORE_EXPORT const FloatPoint pointAtAbsoluteDistance(float) const;
     NODELETE const FloatPoint pointAtRelativeDistance(float) const;
     NODELETE const FloatLine extendedToBounds(FloatRect) const;
-    NODELETE const std::optional<FloatPoint> intersectionWith(const FloatLine&) const;
+    NODELETE const std::optional<FloatPoint> intersectionWith(FloatLine) const;
     
 private:
     FloatPoint m_start { 0, 0 };

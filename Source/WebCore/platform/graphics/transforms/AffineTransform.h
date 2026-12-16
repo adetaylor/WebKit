@@ -224,7 +224,7 @@ public:
     } DecomposedType;
     
     bool decompose(DecomposedType&) const;
-    void recompose(const DecomposedType&);
+    void recompose(DecomposedType);
 
 private:
     std::array<double, 6> m_transform;

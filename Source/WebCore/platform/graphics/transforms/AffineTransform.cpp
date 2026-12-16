@@ -495,7 +495,7 @@ bool AffineTransform::decompose(DecomposedType& decomp) const
     return true;
 }
 
-void AffineTransform::recompose(const DecomposedType& decomp)
+void AffineTransform::recompose(DecomposedType decomp)
 {
     this->setA(decomp.remainderA);
     this->setB(decomp.remainderB);
