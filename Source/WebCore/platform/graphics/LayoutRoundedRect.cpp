@@ -183,7 +183,7 @@ void LayoutRoundedRect::adjustRadii()
     m_radii.makeRenderableInRect(m_rect);
 }
 
-bool LayoutRoundedRect::intersectsQuad(const FloatQuad& quad) const
+bool LayoutRoundedRect::intersectsQuad(FloatQuad quad) const
 {
     FloatRect rect(m_rect);
     if (!quad.intersectsRect(rect))

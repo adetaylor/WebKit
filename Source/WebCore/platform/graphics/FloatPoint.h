@@ -192,8 +192,8 @@ public:
     NODELETE WEBCORE_EXPORT FloatPoint(const POINT&);
 #endif
 
-    NODELETE WEBCORE_EXPORT FloatPoint matrixTransform(const TransformationMatrix&) const;
-    NODELETE WEBCORE_EXPORT FloatPoint matrixTransform(const AffineTransform&) const;
+    NODELETE WEBCORE_EXPORT FloatPoint matrixTransform(TransformationMatrix) const;
+    NODELETE WEBCORE_EXPORT FloatPoint matrixTransform(AffineTransform) const;
 
     static constexpr FloatPoint nanPoint();
     constexpr bool isNaN() const;

@@ -74,14 +74,14 @@ float FloatPoint::slopeAngleRadians() const
     return atan2f(m_y, m_x);
 }
 
-FloatPoint FloatPoint::matrixTransform(const AffineTransform& transform) const
+FloatPoint FloatPoint::matrixTransform(AffineTransform transform) const
 {
     double newX, newY;
     transform.map(static_cast<double>(m_x), static_cast<double>(m_y), newX, newY);
     return narrowPrecision(newX, newY);
 }
 
-FloatPoint FloatPoint::matrixTransform(const TransformationMatrix& transform) const
+FloatPoint FloatPoint::matrixTransform(TransformationMatrix transform) const
 {
     double newX, newY;
     transform.map(static_cast<double>(m_x), static_cast<double>(m_y), newX, newY);

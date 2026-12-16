@@ -94,7 +94,7 @@ public:
     // Tests whether the four corners of other are inside, or coincident with the sides of this quad.
     // Note that this only works for convex quads, but that includes all quads that originate
     // from transformed rects.
-    NODELETE WEBCORE_EXPORT bool containsQuad(const FloatQuad&) const;
+    NODELETE WEBCORE_EXPORT bool containsQuad(FloatQuad) const;
 
     // Tests whether any part of the rectangle intersects with this quad.
     // This only works for convex quads.
@@ -105,7 +105,7 @@ public:
     NODELETE bool intersectsCircle(FloatPoint center, float radius) const;
     NODELETE bool intersectsEllipse(FloatPoint center, FloatSize radii) const;
 
-    NODELETE WEBCORE_EXPORT bool intersectsQuad(const FloatQuad&) const;
+    NODELETE WEBCORE_EXPORT bool intersectsQuad(FloatQuad) const;
 
     // The center of the quad. If the quad is the result of a affine-transformed rectangle this is the same as the original center transformed.
     FloatPoint center() const
