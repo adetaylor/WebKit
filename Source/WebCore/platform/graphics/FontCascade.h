@@ -181,8 +181,8 @@ public:
     // Sets matchedPrecomposedCharacter when the font was chosen for the precomposed character that the sequence is canonically equivalent to.
     RefPtr<const Font> fontForCombiningCharacterSequence(StringView, std::optional<char32_t>& matchedPrecomposedCharacter) const;
 
-    NODELETE static bool isCJKIdeograph(char32_t);
-    NODELETE static bool isCJKIdeographOrSymbol(char32_t);
+    NODELETE WEBCORE_EXPORT static bool isCJKIdeograph(char32_t);
+    NODELETE WEBCORE_EXPORT static bool isCJKIdeographOrSymbol(char32_t);
 
     // FIXME: This is a layering violation. Platform code should not reference types in the Style namespace.
     NODELETE static bool canUseGlyphDisplayList(const Style::ComputedStyle&);
@@ -261,7 +261,7 @@ public:
     // FIXME: Callers of treatAsZeroWidthSpace() and treatAsZeroWidthSpaceInComplexScript() should probably be calling isCharacterWhoseGlyphsShouldBeDeletedForTextRendering() instead.
     inline static bool treatAsZeroWidthSpace(char32_t); // Defined in FontCascadeInlines.h
     inline static bool treatAsZeroWidthSpaceInComplexScript(char32_t); // Defined in FontCascadeInlines.h
-    static bool canReceiveTextEmphasis(char32_t);
+    WEBCORE_EXPORT static bool canReceiveTextEmphasis(char32_t);
 
     inline static char16_t normalizeSpaces(char16_t); // Defined in FontCascadeInlines.h
 
@@ -273,7 +273,7 @@ public:
     FontCascadeFonts* fonts() const LIFETIME_BOUND { return m_fonts.get(); }
     bool isLoadingCustomFonts() const;
 
-    static ResolvedEmojiPolicy resolveEmojiPolicy(FontVariantEmoji, char32_t);
+    WEBCORE_EXPORT static ResolvedEmojiPolicy resolveEmojiPolicy(FontVariantEmoji, char32_t);
 
     void updateUseBackslashAsYenSymbol() { m_useBackslashAsYenSymbol = computeUseBackslashAsYenSymbol(); }
     void updateEnableKerning() { m_enableKerning = computeEnableKerning(); }
@@ -347,7 +347,9 @@ private:
 };
 
 bool shouldSynthesizeSmallCaps(bool, const Font*, char32_t, std::optional<char32_t>, FontVariantCaps, bool);
-std::optional<char32_t> capitalized(char32_t);
+WEBCORE_EXPORT std::optional<char32_t> capitalized(char32_t);
+// Out-of-line export of FontCascadeFonts.cpp's file-static shouldIgnoreRotation, for TestWebKitAPI.
+WEBCORE_EXPORT bool exportedShouldIgnoreRotation(char32_t);
 inline char32_t mirrorCharacterIfNeeded(char32_t); // Defined in FontCascadeInlines.h
 
 WTF::TextStream& operator<<(WTF::TextStream&, const FontCascade&);

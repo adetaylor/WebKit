@@ -72,7 +72,7 @@ public:
     const Font& brokenIdeographFont() const;
     const RefPtr<Font> halfWidthFont() const;
 
-    bool isProbablyOnlyUsedToRenderIcons() const;
+    WEBCORE_EXPORT bool isProbablyOnlyUsedToRenderIcons() const;
 
     const Font* variantFont(const FontDescription& description, FontVariant variant) const
     {
@@ -91,7 +91,7 @@ public:
         return const_cast<Font*>(this);
     }
 
-    bool variantCapsSupportedForSynthesis(FontVariantCaps) const;
+    WEBCORE_EXPORT bool variantCapsSupportedForSynthesis(FontVariantCaps) const;
 
     const Font& verticalRightOrientationFont() const;
     const Font& uprightOrientationFont() const;
@@ -101,13 +101,13 @@ public:
     const Font& nonSyntheticBoldFont() const;
 #endif
 
-    FloatRect boundsForGlyph(Glyph) const;
+    WEBCORE_EXPORT FloatRect boundsForGlyph(Glyph) const;
 #if USE(CORE_TEXT) || USE(SKIA)
     static constexpr size_t inlineGlyphRunCapacity = 256;
     Vector<FloatRect, inlineGlyphRunCapacity> boundsForGlyphs(std::span<const Glyph>) const;
 #endif
 
-    float widthForGlyph(Glyph) const;
+    WEBCORE_EXPORT float widthForGlyph(Glyph) const;
 
     Path pathForGlyph(Glyph) const;
 
@@ -117,8 +117,8 @@ public:
 
     GlyphData glyphDataForCharacter(char32_t) const;
     Glyph glyphForCharacter(char32_t) const;
-    bool supportsCodePoint(char32_t) const;
-    bool platformSupportsCodePoint(char32_t, std::optional<char32_t> variation = std::nullopt) const;
+    WEBCORE_EXPORT bool supportsCodePoint(char32_t) const;
+    WEBCORE_EXPORT bool platformSupportsCodePoint(char32_t, std::optional<char32_t> variation = std::nullopt) const;
 
     RefPtr<Font> systemFallbackFontForCharacterCluster(StringView, const FontDescription&, ResolvedEmojiPolicy, IsForPlatformFont) const;
 
