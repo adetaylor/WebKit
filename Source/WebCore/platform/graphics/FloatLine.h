@@ -45,8 +45,10 @@ public:
     {
     }
     
-    const FloatPoint& start() const LIFETIME_BOUND { return m_start; }
-    const FloatPoint& end() const LIFETIME_BOUND { return m_end; }
+    FloatPoint start() const { return m_start; }
+    FloatPoint end() const { return m_end; }
+    // Swift imports end() as unsafe (its name reads as an iterator's end); Swift calls endPoint().
+    FloatPoint endPoint() const { return m_end; }
     
     float length() const { return m_length; }
 

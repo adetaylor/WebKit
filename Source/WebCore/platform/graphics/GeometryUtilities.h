@@ -70,6 +70,10 @@ NODELETE bool ellipseContainsPoint(FloatPoint center, FloatSize radii, FloatPoin
 
 NODELETE FloatPoint midPoint(FloatPoint, FloatPoint);
 
+// A ray: its offset from the top left corner of a box and its angle from vertical in degrees. The alias names the
+// specialization for Swift, which cannot spell an unspecialized class template.
+using FloatPointRay = std::pair<FloatPoint, float>;
+
 // -------------
 // |   h\  |s  |
 // |     \a|   |
@@ -81,16 +85,16 @@ NODELETE FloatPoint midPoint(FloatPoint, FloatPoint);
 // the length from the starting position to the intersection of the ray with the box. Given the above diagram, we are
 // trying to calculate h, with lengthOfPointToSideOfIntersection computing the length of s, and angleOfPointToSideOfIntersection
 // computing a.
-NODELETE double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const std::pair<FloatPoint, float> ray);
+NODELETE double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const FloatPointRay ray);
 
 // Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees),
 // compute the closest length from the starting position to the side that the ray intersects with.
-NODELETE double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<FloatPoint, float> ray);
+NODELETE double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const FloatPointRay ray);
 
 // Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees)
 // compute the acute angle between the ray and the line segment from the starting point to the closest point on the
 // side that the ray intersects with.
-NODELETE float angleOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<FloatPoint, float> ray);
+NODELETE float angleOfPointToSideOfIntersection(FloatRect boundingRect, const FloatPointRay ray);
 
 // Given a box and an offset from the top left corner, calculate the distance of the point from each side
 NODELETE RectEdges<double> distanceOfPointToSidesOfRect(FloatRect, FloatPoint);
