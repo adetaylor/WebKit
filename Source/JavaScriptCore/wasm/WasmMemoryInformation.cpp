@@ -25,13 +25,21 @@
 
 #include "config.h"
 #include "WasmMemoryInformation.h"
-#include <limits>
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "BytecodeGeneratorContext.h"
+#include "JSBigIntSwiftDigits.h"
+#include "ParserSwiftTypes.h"
+#include "TemporalSwiftBoundary.h"
 #include "WasmContext.h"
+#include "WasmSwiftBoundary.h"
+#include "YarrInterpreterSwiftTypes.h"
+#include <limits>
 #include <wtf/CheckedArithmetic.h>
 #include <wtf/NeverDestroyed.h>
+
+#include "JSCSwift-Swift.h" // NOLINT(build/include_order)
 
 namespace JSC { namespace Wasm {
 
@@ -50,9 +58,7 @@ MemoryInformation::MemoryInformation(PageCount initial, PageCount maximum, bool 
 
 bool MemoryInformation::doesAccessOverflow(uint64_t first, uint64_t second) const
 {
-    if (isMemory64())
-        return WTF::sumOverflows<uint64_t>(first, second);
-    return WTF::sumOverflows<uint32_t>(first, second);
+    return JSCSwift::wasmMemoryAccessOverflows(isMemory64(), first, second);
 }
 
 } } // namespace JSC::Wasm

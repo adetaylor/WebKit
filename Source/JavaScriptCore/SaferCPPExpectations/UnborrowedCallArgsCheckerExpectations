@@ -125,7 +125,6 @@ wasm/WasmBBQJIT.cpp
 wasm/WasmBBQJIT.h
 wasm/WasmBBQJIT64.cpp
 wasm/WasmCallee.cpp
-wasm/WasmConstExprGenerator.cpp
 wasm/WasmEntryPlan.cpp
 wasm/WasmFunctionParser.h
 wasm/WasmIPIntGenerator.cpp
@@ -134,11 +133,9 @@ wasm/WasmIPIntPlan.cpp
 wasm/WasmIndexOrName.cpp
 wasm/WasmMergedProfile.h
 [ macOS ] wasm/WasmModuleInformation.cpp
-wasm/WasmNameSectionParser.cpp
 wasm/WasmOMGIRGenerator.cpp
 wasm/WasmOMGPlan.cpp
 wasm/WasmOperationsInlines.h
-wasm/WasmSectionParser.cpp
 wasm/WasmTypeDefinition.cpp
 [ macOS ] wasm/debugger/WasmExecutionHandler.cpp
 [ macOS ] wasm/debugger/WasmModuleManager.cpp

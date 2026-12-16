@@ -31,6 +31,8 @@
 #include "JSBigIntSwiftDigits.h"
 #include "Options.h"
 #include "ParserSwiftTypes.h"
+#include "TemporalSwiftBoundary.h"
+#include "WasmSwiftBoundary.h"
 #include "YarrCanonicalize.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/DataLog.h>
@@ -41,8 +43,7 @@
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/Threading.h>
 
-#include "TemporalSwiftBoundary.h" // JSCSwift-Swift.h declares the whole module's Swift, Temporal's too.
-#include "JSCSwift-Swift.h"
+#include "JSCSwift-Swift.h" // NOLINT(build/include_order)
 
 namespace JSC { namespace Yarr {
 

@@ -1167,7 +1167,6 @@ wasm/WasmBBQJIT.cpp @no-unify-when(bundle<=8) @cost:5
 wasm/WasmBBQJIT64.cpp @no-unify-when(bundle<=8) @cost:3
 wasm/WasmBBQPlan.cpp
 wasm/WasmBinding.cpp
-wasm/WasmBranchHintsSectionParser.cpp
 wasm/WasmCallProfile.cpp
 wasm/WasmCallee.cpp
 wasm/WasmCalleeGroup.cpp
@@ -1178,6 +1177,7 @@ wasm/WasmContext.cpp
 wasm/WasmEntryPlan.cpp
 wasm/WasmFaultSignalHandler.cpp
 wasm/WasmFormat.cpp
+wasm/WasmFunctionBoundary.cpp @no-unify // Confine WASM_FUNCTION_SINK_STATE_ONLY to this file.
 wasm/WasmFunctionIPIntMetadataGenerator.cpp
 wasm/WasmGlobal.cpp
 wasm/WasmHandlerInfo.cpp
@@ -1193,17 +1193,13 @@ wasm/WasmMemoryInformation.cpp
 wasm/WasmMergedProfile.cpp
 wasm/WasmModule.cpp
 wasm/WasmModuleInformation.cpp
-wasm/WasmNameSectionParser.cpp
 wasm/WasmOMGPlan.cpp
 wasm/WasmOSREntryPlan.cpp
 wasm/WasmOpcodeOrigin.cpp
 wasm/WasmOperations.cpp
 wasm/WasmPlan.cpp
-wasm/WasmSectionParser.cpp
 wasm/WasmTypeDefinition.cpp
-wasm/WasmTypeSectionState.cpp
 wasm/WasmOpcodeCounter.cpp
-wasm/WasmSourceMappingURLSectionParser.cpp
 wasm/WasmStreamingCompiler.cpp
 wasm/WasmStreamingParser.cpp
 wasm/WasmStreamingPlan.cpp

@@ -89,19 +89,6 @@ inline bool isKnownSection(Int section)
     }
 }
 
-inline bool decodeSection(uint8_t sectionByte, Section& section)
-{
-    section = Section::Custom;
-    if (!sectionByte)
-        return true;
-
-    if (!isKnownSection(sectionByte))
-        return false;
-
-    section = static_cast<Section>(sectionByte);
-    return true;
-}
-
 inline bool validateOrder(Section previousKnown, Section next)
 {
     ASSERT(isKnownSection(previousKnown) || previousKnown == Section::Begin);

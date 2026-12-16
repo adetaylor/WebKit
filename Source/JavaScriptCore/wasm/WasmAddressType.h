@@ -60,16 +60,13 @@ public:
     Wasm::Type asWasmType() const;
     NODELETE B3::TypeKind asB3TypeKind() const;
 
-    friend bool operator==(const AddressType& lhs, const AddressType& rhs);
-    friend bool operator!=(const AddressType& lhs, const AddressType& rhs);
+    friend bool operator==(const AddressType&, const AddressType&) = default;
     constexpr bool is64Bit() const { return m_type == AddressType::I64; }
 
 private:
 
     AddressType::Kind m_type { AddressType::I32 };
 };
-
-NODELETE bool operator==(const AddressType&, const AddressType&);
 
 } } // namespace JSC::Wasm
     //

@@ -67,12 +67,13 @@
 #include "UnlinkedModuleProgramCodeBlock.h"
 #include "UnlinkedProgramCodeBlock.h"
 #include "VariableEnvironmentInlines.h"
+#include "WasmSwiftBoundary.h"
 #include "YarrFlags.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/Scope.h>
 #include <wtf/TZoneMallocInlines.h>
 
-// JSCSwift-Swift.h declares the whole module's Swift: JSBigInt's, the parser's, Temporal's and the Yarr interpreter's too.
+// JSCSwift-Swift.h declares the whole module's Swift: JSBigInt's, the parser's, Temporal's, the Yarr interpreter's and Wasm's too.
 #include "JSCSwift-Swift.h" // NOLINT(build/include_order)
 
 namespace JSC {

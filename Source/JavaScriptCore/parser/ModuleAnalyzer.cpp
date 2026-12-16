@@ -36,10 +36,11 @@
 #include "Options.h"
 #include "StrongInlines.h"
 #include "TemporalSwiftBoundary.h"
+#include "WasmSwiftBoundary.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/text/MakeString.h>
 
-// JSCSwift-Swift.h declares the whole module's Swift: JSBigInt's, the parser's, Temporal's and the Yarr interpreter's too.
+// JSCSwift-Swift.h declares the whole module's Swift: JSBigInt's, the parser's, Temporal's, the Yarr interpreter's and Wasm's too.
 #include "JSCSwift-Swift.h" // NOLINT(build/include_order)
 
 namespace JSC {

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2016-2024 Apple Inc. All rights reserved.
+ * Copyright (C) 2016-2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -25,25 +25,269 @@
 
 #pragma once
 
+#include "WasmFunctionBoundary.h"
 #include "WasmOps.h"
 #include <wtf/Platform.h>
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "Options.h"
+#include "WasmFormat.h"
+#include "WasmLimits.h"
+#include "WasmModuleInformation.h"
+#include "WasmTypeDefinitionInlines.h" // NOLINT(build-speed/inlines)
+#include <array>
+#include <wtf/Vector.h>
+
+#ifndef WASM_FUNCTION_SINK_STATE_ONLY
 #include "AirArg.h"
 #include "WasmOpcodeCounter.h"
-#include "WasmParser.h"
-#include "WasmTypeDefinitionInlines.h"
 #include <wtf/DataLog.h>
 #include <wtf/ListDump.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/text/MakeString.h>
-
-WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
+#endif
 
 namespace JSC { namespace Wasm {
 
-class ConstExprGenerator;
+ALWAYS_INLINE WasmTypeInfo unpackWasmTypeInfoFromU64(uint64_t packed)
+{
+    WasmTypeInfo info;
+    info.kind = static_cast<int8_t>(static_cast<uint8_t>(packed & 0xFFu));
+    info.heapKind = static_cast<int8_t>(static_cast<uint8_t>((packed >> 8) & 0xFFu));
+    info.reserved = static_cast<uint16_t>((packed >> 16) & 0xFFFFu);
+    info.rttHandle = static_cast<uint32_t>(packed >> 32);
+    return info;
+}
+
+// Concrete stack-only state derived from the empty-base WasmFunctionSinkFacade.
+// Constructed exclusively on the stack of FunctionParser<Context>::parse().
+// Owns the per-sink interned RTT handle table so raw const RTT* pointers never cross into Swift.
+class WasmFunctionSinkState final : public WasmFunctionSinkFacade {
+    WTF_MAKE_NONCOPYABLE(WasmFunctionSinkState);
+    WTF_MAKE_NONMOVABLE(WasmFunctionSinkState);
+    WTF_FORBID_HEAP_ALLOCATION;
+public:
+    using FlushFn = bool (*)(void*, WasmFunctionSinkState&, std::span<const WasmParsedEvent>, std::span<const uint32_t>);
+
+    WasmFunctionSinkState(const ModuleInformation& info, const BlockSignature& signature, void* parser, FlushFn flushFn)
+        : m_info(info)
+        , m_functionSignature(signature)
+        , m_parser(parser)
+        , m_flushFn(flushFn)
+    {
+    }
+
+    const ModuleInformation& info() const { return m_info; }
+    const BlockSignature& functionSignature() const { return m_functionSignature; }
+    bool failed() const { return m_failed; }
+
+    Vector<uint32_t, 16>& auxU32() { return m_auxU32; }
+    void clearAux()
+    {
+        m_auxU32.shrink(0);
+    }
+
+    // Deduplicates canonical const RTT* pointers into 1-based handles so equal canonical RTTs
+    // always produce identical WasmTypeInfo values in Swift.
+    uint32_t internRTT(const RTT* rtt)
+    {
+        RELEASE_ASSERT(rtt != nullptr);
+        for (size_t i = 0; i < m_rttHandles.size(); ++i) {
+            if (m_rttHandles[i] == rtt)
+                return static_cast<uint32_t>(i + 1);
+        }
+        RELEASE_ASSERT(m_rttHandles.size() < UINT32_MAX);
+        m_rttHandles.append(rtt);
+        return static_cast<uint32_t>(m_rttHandles.size());
+    }
+
+    const RTT* rttForHandle(uint32_t handle) const
+    {
+        RELEASE_ASSERT(handle && handle <= m_rttHandles.size());
+        const RTT* rtt = m_rttHandles[handle - 1];
+        RELEASE_ASSERT(rtt);
+        return rtt;
+    }
+
+    WasmTypeInfo packType(Type type, const RTT* knownRTT = nullptr)
+    {
+        if (type.isRef() || type.isRefNull()) {
+            if (isAbstractTypeIndex(type.index())) {
+                return WasmTypeInfo {
+                    static_cast<int8_t>(type.kind()),
+                    static_cast<int8_t>(typeIndexAsTypeKind(type.index())),
+                    0,
+                    0,
+                };
+            }
+            if (knownRTT) {
+                return WasmTypeInfo {
+                    static_cast<int8_t>(type.kind()),
+                    0,
+                    0,
+                    internRTT(knownRTT),
+                };
+            }
+            const RTT* rtt = TypeInformation::tryGetRTTUnretained(type.index());
+            return WasmTypeInfo {
+                static_cast<int8_t>(type.kind()),
+                0,
+                0,
+                rtt ? internRTT(rtt) : 0,
+            };
+        }
+        return WasmTypeInfo {
+            static_cast<int8_t>(type.kind()),
+            0,
+            0,
+            0,
+        };
+    }
+
+    Type unpackValidatedType(WasmTypeInfo info) const
+    {
+        RELEASE_ASSERT(!info.reserved);
+        TypeKind kind = static_cast<TypeKind>(info.kind);
+        switch (kind) {
+        case TypeKind::I32:
+        case TypeKind::I64:
+        case TypeKind::F32:
+        case TypeKind::F64:
+        case TypeKind::V128:
+        case TypeKind::Void:
+            RELEASE_ASSERT(!info.heapKind && !info.rttHandle);
+            return Type { kind, invalidTypeIndex };
+        case TypeKind::Ref:
+        case TypeKind::RefNull:
+            if (!info.rttHandle) {
+                RELEASE_ASSERT(isValidHeapTypeKind(info.heapKind));
+                return Type { kind, typeIndexFromTypeKind(static_cast<TypeKind>(info.heapKind)) };
+            }
+            RELEASE_ASSERT(!info.heapKind);
+            RELEASE_ASSERT(info.rttHandle <= m_rttHandles.size());
+            RELEASE_ASSERT(m_rttHandles[info.rttHandle - 1]);
+            return Type { kind, m_rttHandles[info.rttHandle - 1]->asTypeIndex() };
+        default:
+            RELEASE_ASSERT_NOT_REACHED();
+        }
+    }
+
+    Type unpackValidatedTypeFromU64(uint64_t packed) const
+    {
+        return unpackValidatedType(unpackWasmTypeInfoFromU64(packed));
+    }
+
+    BlockSignature unpackValidatedBlockSig(uint32_t sigHeader, uint64_t sigPayload) const
+    {
+        if (sigHeader & 0x100u) {
+            RELEASE_ASSERT(sigHeader == 0x100u);
+            RELEASE_ASSERT(sigPayload < m_info.typeCount());
+            const RTT& rtt = m_info.rtt(TypeSignatureIndex(static_cast<uint32_t>(sigPayload)));
+            RELEASE_ASSERT(rtt.kind() == RTTKind::Function);
+            return BlockSignature { rtt };
+        }
+        RELEASE_ASSERT(sigHeader == 0u);
+        return BlockSignature { unpackValidatedTypeFromU64(sigPayload) };
+    }
+
+    bool flush(std::span<const WasmParsedEvent> events)
+    {
+        RELEASE_ASSERT(!m_failed);
+        bool ok = m_flushFn(m_parser, *this, events, m_auxU32.span());
+        if (!ok)
+            m_failed = true;
+        return ok;
+    }
+
+    void setSwiftError(String&& error) { m_swiftError = WTF::move(error); }
+    String takeSwiftError() { return WTF::move(m_swiftError); }
+    void setFormatBuffer(std::span<const uint8_t> bytes)
+    {
+        m_formatBuffer.shrink(0);
+        m_formatBuffer.append(bytes);
+    }
+    std::span<const uint8_t> formatBuffer() const { return m_formatBuffer.span(); }
+
+private:
+    const ModuleInformation& m_info;
+    const BlockSignature& m_functionSignature;
+    bool m_failed { false };
+    void* m_parser;
+    FlushFn m_flushFn;
+    Vector<const RTT*, 32> m_rttHandles;
+    Vector<uint32_t, 16> m_auxU32;
+    String m_swiftError;
+    Vector<uint8_t> m_formatBuffer;
+};
+
+#ifndef WASM_FUNCTION_SINK_STATE_ONLY
+
+#if ENABLE(B3_JIT)
+struct WasmSimdOpDesc {
+    SIMDLaneOperation op { SIMDLaneOperation::Not };
+    SIMDLane lane { SIMDLane::v128 };
+    SIMDSignMode signMode { SIMDSignMode::None };
+    uint8_t valid { 0 };
+};
+
+static constexpr size_t wasmSimdOpTableSize = 0x114;
+
+static constexpr std::array<WasmSimdOpDesc, wasmSimdOpTableSize> makeWasmSimdOpTable()
+{
+    std::array<WasmSimdOpDesc, wasmSimdOpTableSize> table { };
+#define FILL_SIMD_GENERAL(name, opcode, laneOp, laneVal, signVal) \
+    table[opcode] = WasmSimdOpDesc { SIMDLaneOperation::laneOp, laneVal, signVal, 1 };
+    FOR_EACH_WASM_EXT_SIMD_GENERAL_OP(FILL_SIMD_GENERAL)
+#undef FILL_SIMD_GENERAL
+#define FILL_SIMD_REL(name, opcode, laneOp, laneVal, signVal, relArg) \
+    table[opcode] = WasmSimdOpDesc { SIMDLaneOperation::laneOp, laneVal, signVal, 1 };
+    FOR_EACH_WASM_EXT_SIMD_REL_OP(FILL_SIMD_REL)
+#undef FILL_SIMD_REL
+    return table;
+}
+
+static constexpr auto wasmSimdOpTable = makeWasmSimdOpTable();
+
+static ALWAYS_INLINE B3::Air::Arg wasmSimdRelArg(SIMDLaneOperation op, SIMDLane lane, SIMDSignMode signMode)
+{
+    if (lane == SIMDLane::f32x4 || lane == SIMDLane::f64x2) {
+        switch (op) {
+        case SIMDLaneOperation::Equal:
+            return B3::Air::Arg::doubleCond(MacroAssembler::DoubleEqualAndOrdered);
+        case SIMDLaneOperation::NotEqual:
+            return B3::Air::Arg::doubleCond(MacroAssembler::DoubleNotEqualOrUnordered);
+        case SIMDLaneOperation::LessThan:
+            return B3::Air::Arg::doubleCond(MacroAssembler::DoubleLessThanAndOrdered);
+        case SIMDLaneOperation::GreaterThan:
+            return B3::Air::Arg::doubleCond(MacroAssembler::DoubleGreaterThanAndOrdered);
+        case SIMDLaneOperation::LessThanOrEqual:
+            return B3::Air::Arg::doubleCond(MacroAssembler::DoubleLessThanOrEqualAndOrdered);
+        case SIMDLaneOperation::GreaterThanOrEqual:
+            return B3::Air::Arg::doubleCond(MacroAssembler::DoubleGreaterThanOrEqualAndOrdered);
+        default:
+            RELEASE_ASSERT_NOT_REACHED();
+        }
+    }
+    bool isUnsigned = signMode == SIMDSignMode::Unsigned && lane != SIMDLane::i64x2;
+    switch (op) {
+    case SIMDLaneOperation::Equal:
+        return B3::Air::Arg::relCond(MacroAssembler::Equal);
+    case SIMDLaneOperation::NotEqual:
+        return B3::Air::Arg::relCond(MacroAssembler::NotEqual);
+    case SIMDLaneOperation::LessThan:
+        return B3::Air::Arg::relCond(isUnsigned ? MacroAssembler::Below : MacroAssembler::LessThan);
+    case SIMDLaneOperation::GreaterThan:
+        return B3::Air::Arg::relCond(isUnsigned ? MacroAssembler::Above : MacroAssembler::GreaterThan);
+    case SIMDLaneOperation::LessThanOrEqual:
+        return B3::Air::Arg::relCond(isUnsigned ? MacroAssembler::BelowOrEqual : MacroAssembler::LessThanOrEqual);
+    case SIMDLaneOperation::GreaterThanOrEqual:
+        return B3::Air::Arg::relCond(isUnsigned ? MacroAssembler::AboveOrEqual : MacroAssembler::GreaterThanOrEqual);
+    default:
+        RELEASE_ASSERT_NOT_REACHED();
+    }
+}
+#endif
 
 enum class BlockType {
     If,
@@ -120,7 +364,6 @@ struct FunctionParserTypes {
         // this entry's own slice begins (its args followed by values pushed by
         // its body). While this entry is the innermost, equals m_currentStackBegin.
         uint32_t enclosedStackBegin;
-        uint32_t localInitStackHeight;
         ControlType controlData;
     };
     using ControlStack = Vector<ControlEntry, 16>;
@@ -138,9 +381,17 @@ struct FunctionParserTypes {
 };
 
 template<typename Context>
-class FunctionParser : public Parser<void>, public FunctionParserTypes<typename Context::ControlType, typename Context::ExpressionType, typename Context::CallType> {
+class FunctionParser : public FunctionParserTypes<typename Context::ControlType, typename Context::ExpressionType, typename Context::CallType> {
     WTF_MAKE_TZONE_ALLOCATED_TEMPLATE(FunctionParser);
 public:
+    typedef String ErrorType;
+    typedef std::unexpected<ErrorType> UnexpectedResult;
+    typedef std::expected<void, ErrorType> PartialResult;
+    typedef std::expected<void, ErrorType> Result;
+
+    std::span<const uint8_t> source() const { return m_source; }
+    size_t offset() const { return m_offset; }
+
     using CallType = typename FunctionParser::CallType;
     using ControlType = typename FunctionParser::ControlType;
     using ControlEntry = typename FunctionParser::ControlEntry;
@@ -159,7 +410,6 @@ public:
     }
 
     [[nodiscard]] Result parse();
-    [[nodiscard]] Result parseConstantExpression();
 
     OpType currentOpcode() const { return m_currentOpcode; }
     uint32_t currentExtendedOpcode() const { return m_currentExtOp; }
@@ -201,25 +451,6 @@ public:
 
     ControlEntry& resolveControlRef(ControlRef ref) { return m_controlStack[ref.m_index]; }
 
-    void pushLocalInitialized(uint32_t index)
-    {
-        if (!isDefaultableType(typeOfLocal(index)) && !localIsInitialized(index)) {
-            m_localInitStack.append(index);
-            m_localInitFlags.quickSet(index);
-        }
-    }
-
-    uint32_t getLocalInitStackHeight() const { return m_localInitStack.size(); }
-
-    void resetLocalInitStackToHeight(uint32_t height)
-    {
-        uint32_t limit = m_localInitStack.size();
-        for (uint32_t i = height; i < limit; ++i)
-            m_localInitFlags.quickClear(m_localInitStack.takeLast());
-    };
-
-    bool localIsInitialized(uint32_t localIndex) { return m_localInitFlags.quickGet(localIndex); }
-
     uint32_t getStackHeightInValues() const
     {
         return m_expressionStack.size();
@@ -242,187 +473,32 @@ private:
         return m_controlStack.isEmpty() ? 0 : m_controlStack.last().enclosedStackBegin;
     }
 
-    [[nodiscard]] PartialResult parseBody();
-    [[nodiscard]] PartialResult parseExpression();
-    [[nodiscard]] PartialResult parseUnreachableExpression();
-    [[nodiscard]] PartialResult unifyControl(ArgumentList&, unsigned level);
-    [[nodiscard]] PartialResult checkLocalInitialized(uint32_t);
-    [[nodiscard]] PartialResult checkArgumentsAndWiden(const BlockSignature&);
-    [[nodiscard]] PartialResult checkResultsAndWiden(const BlockSignature&);
-    [[nodiscard]] PartialResult endBlockAndCheckResultTypes(ControlEntry&);
+    TypedExpression replayPop(ASCIILiteral tag)
+    {
+        TypedExpression value = m_expressionStack.takeLast();
+        m_context.didPopValueFromStack(value, tag);
+        return value;
+    }
 
-    enum BranchConditionalityTag {
-        Unconditional,
-        Conditional
-    };
+    ArgumentList replayPopArgs(size_t count, ASCIILiteral tag)
+    {
+        ArgumentList args(count);
+        size_t first = m_expressionStack.size() - count;
+        for (size_t i = 0; i < count; ++i) {
+            TypedExpression arg = m_expressionStack[m_expressionStack.size() - i - 1];
+            args[count - i - 1] = arg;
+            m_context.didPopValueFromStack(arg, tag);
+        }
+        m_expressionStack.shrink(first);
+        return args;
+    }
 
-    [[nodiscard]] PartialResult checkBranchTarget(const ControlType&, BranchConditionalityTag);
-
-    [[nodiscard]] PartialResult parseImmLaneIdx(uint8_t laneCount, uint8_t&);
-    [[nodiscard]] PartialResult parseBlockSignature(const ModuleInformation&, BlockSignature&);
-    [[nodiscard]] PartialResult parseReftypeSignature(const ModuleInformation&, BlockSignature&);
-
-    [[nodiscard]] PartialResult parseNestedBlocksEagerly(bool&);
-    void switchToBlock(ControlType&&, uint32_t argumentCount);
-
-#define WASM_TRY_POP_EXPRESSION_STACK_INTO(result, what) do { \
-        WASM_PARSER_FAIL_IF(m_expressionStack.size() == m_currentStackBegin, "can't pop empty stack in "_s, what); \
-        result = m_expressionStack.takeLast(); \
-        m_context.didPopValueFromStack(result, "WasmFunctionParser.h " STRINGIZE_VALUE_OF(__LINE__) ""_s); \
-    } while (0)
-
-    using UnaryOperationHandler = PartialResult (Context::*)(ExpressionType, ExpressionType&);
-    [[nodiscard]] PartialResult unaryCase(OpType, UnaryOperationHandler, Type returnType, Type operandType);
-    [[nodiscard]] PartialResult unaryCompareCase(OpType, UnaryOperationHandler, Type returnType, Type operandType);
-    using BinaryOperationHandler = PartialResult (Context::*)(ExpressionType, ExpressionType, ExpressionType&);
-    [[nodiscard]] PartialResult binaryCase(OpType, BinaryOperationHandler, Type returnType, Type lhsType, Type rhsType);
-    [[nodiscard]] PartialResult binaryCompareCase(OpType, BinaryOperationHandler, Type returnType, Type lhsType, Type rhsType);
-
-    [[nodiscard]] PartialResult store(Type memoryType);
-    [[nodiscard]] PartialResult load(Type memoryType);
-
-    [[nodiscard]] PartialResult truncSaturated(Ext1OpType, Type returnType, Type operandType);
-
-    [[nodiscard]] PartialResult atomicLoad(ExtAtomicOpType, Type memoryType);
-    [[nodiscard]] PartialResult atomicStore(ExtAtomicOpType, Type memoryType);
-    [[nodiscard]] PartialResult atomicBinaryRMW(ExtAtomicOpType, Type memoryType);
-    [[nodiscard]] PartialResult atomicCompareExchange(ExtAtomicOpType, Type memoryType);
-    [[nodiscard]] PartialResult atomicWait(ExtAtomicOpType, Type memoryType);
-    [[nodiscard]] PartialResult atomicNotify(ExtAtomicOpType);
-    [[nodiscard]] PartialResult atomicFence(ExtAtomicOpType);
-
-#if ENABLE(B3_JIT)
-    template<bool isReachable, typename = void>
-    [[nodiscard]] PartialResult simd(SIMDLaneOperation, SIMDLane, SIMDSignMode, B3::Air::Arg optionalRelation = { });
-#endif
-
-    [[nodiscard]] PartialResult parseTableIndex(unsigned&);
-    [[nodiscard]] PartialResult parseElementIndex(unsigned&);
-    [[nodiscard]] PartialResult parseDataSegmentIndex(unsigned&);
-    [[nodiscard]] PartialResult parseMemoryIndex(uint8_t&);
-    [[nodiscard]] PartialResult parseMemoryIndexAndFixupAlignment(uint32_t&, uint8_t&);
-    [[nodiscard]] PartialResult parseMemoryOffset(uint8_t memoryIndex, uint64_t&);
-
-    [[nodiscard]] PartialResult parseIndexForLocal(uint32_t&);
-    [[nodiscard]] PartialResult parseIndexForGlobal(uint32_t&);
-    [[nodiscard]] PartialResult parseFunctionIndex(FunctionSpaceIndex&);
-    [[nodiscard]] PartialResult parseExceptionIndex(uint32_t&);
-    [[nodiscard]] PartialResult parseBranchTarget(uint32_t&, uint32_t = 0);
-    [[nodiscard]] PartialResult parseDelegateTarget(uint32_t&, uint32_t);
-
-    struct TableInitImmediates {
-        unsigned elementIndex;
-        unsigned tableIndex;
-    };
-    [[nodiscard]] PartialResult parseTableInitImmediates(TableInitImmediates&);
-
-    struct TableCopyImmediates {
-        unsigned srcTableIndex;
-        unsigned dstTableIndex;
-    };
-    [[nodiscard]] PartialResult parseTableCopyImmediates(TableCopyImmediates&);
-
-    [[nodiscard]] PartialResult parseCallIndirectImmediates(uint32_t& signatureIndex, uint32_t& tableIndex);
-
-    struct AnnotatedSelectImmediates {
-        unsigned sizeOfAnnotationVector;
-        Type targetType;
-    };
-    [[nodiscard]] PartialResult parseAnnotatedSelectImmediates(AnnotatedSelectImmediates&);
-
-    [[nodiscard]] PartialResult parseMemoryFillImmediate(uint8_t&);
-    [[nodiscard]] PartialResult parseMemoryCopyImmediates(uint8_t&, uint8_t&);
-
-    struct MemoryInitImmediates {
-        unsigned dataSegmentIndex;
-        unsigned memoryIndex;
-    };
-    [[nodiscard]] PartialResult parseMemoryInitImmediates(MemoryInitImmediates&);
-
-    [[nodiscard]] PartialResult parseStructTypeIndex(TypeSignatureIndex& structTypeIndex, ASCIILiteral operation);
-    [[nodiscard]] PartialResult parseStructFieldIndex(uint32_t& structFieldIndex, const RTT&, ASCIILiteral operation);
-
-    struct StructTypeIndexAndFieldIndex {
-        TypeSignatureIndex structTypeIndex;
-        uint32_t fieldIndex;
-    };
-    [[nodiscard]] PartialResult parseStructTypeIndexAndFieldIndex(StructTypeIndexAndFieldIndex& result, ASCIILiteral operation);
-
-    struct StructFieldManipulation {
-        StructTypeIndexAndFieldIndex indices;
-        TypedExpression structReference;
-        FieldType field;
-    };
-    [[nodiscard]] PartialResult parseStructFieldManipulation(StructFieldManipulation& result, ASCIILiteral operation);
+    static bool replayBatchThunk(void*, WasmFunctionSinkState&, std::span<const WasmParsedEvent>, std::span<const uint32_t>);
+    [[nodiscard]] PartialResult replayBatch(WasmFunctionSinkState&, std::span<const WasmParsedEvent>, std::span<const uint32_t>);
+    [[nodiscard]] PartialResult replaySIMDOrAtomicEvent(const WasmParsedEvent&);
+    [[nodiscard]] PartialResult replayGCEvent(const WasmParsedEvent&);
 
 #define WASM_TRY_ADD_TO_CONTEXT(add_expression) WASM_FAIL_IF_HELPER_FAILS(m_context.add_expression)
-
-    template <typename ...Args>
-    [[nodiscard]] NEVER_INLINE UnexpectedResult validationFail(const Args&... args) const
-    {
-        using namespace FailureHelper; // See ADL comment in WasmParser.h.
-        if (ASSERT_ENABLED && Options::crashOnFailedWasmValidate())
-            WTFBreakpointTrap();
-
-        StringPrintStream out;
-        out.print("WebAssembly.Module doesn't validate: "_s, validationFailHelper(args)...);
-        return UnexpectedResult(out.toString());
-    }
-
-    template <typename Arg>
-    [[nodiscard]] String validationFailHelper(const Arg& arg) const
-    {
-        if constexpr (std::is_same<Arg, Type>())
-            return typeToStringModuleRelative(arg);
-        else
-            return FailureHelper::makeString(arg);
-    }
-
-    String typeToStringModuleRelative(const Type& type) const
-    {
-        if (isRefType(type)) {
-            StringPrintStream out;
-            out.print("(ref "_s);
-            if (type.isNullable())
-                out.print("null "_s);
-            if (isAbstractTypeIndex(type.index()))
-                out.print(heapTypeKindAsString(typeIndexAsTypeKind(type.index())));
-            // FIXME: use name section if it exists to provide a nicer name.
-            else {
-                RefPtr rtt = TypeInformation::tryGetRTT(type.index());
-                if (rtt && rtt->kind() == RTTKind::Function)
-                    out.print("<func:"_s);
-                else if (rtt && rtt->kind() == RTTKind::Array)
-                    out.print("<array:"_s);
-                else {
-                    ASSERT(rtt && rtt->kind() == RTTKind::Struct);
-                    out.print("<struct:"_s);
-                }
-                // Print the type section index by searching for the matching type definition.
-                for (uint32_t i = 0; i < m_info.typeCount(); ++i) {
-                    if (m_info.rtt(TypeSignatureIndex(i)).asTypeIndex() == type.index()) {
-                        out.print(i);
-                        break;
-                    }
-                }
-                out.print(">"_s);
-            }
-            out.print(")"_s);
-            return out.toString();
-        }
-        return FailureHelper::makeString(type);
-    }
-
-
-#define WASM_VALIDATOR_FAIL_IF(condition, ...) do { \
-        if (condition) [[unlikely]] \
-            return validationFail(__VA_ARGS__); \
-    } while (0) \
-
-    // FIXME add a macro as above for WASM_TRY_APPEND_TO_CONTROL_STACK https://bugs.webkit.org/show_bug.cgi?id=165862
-
-    [[nodiscard]] PartialResult parseArrayTypeDefinition(ASCIILiteral, bool, TypeSignatureIndex&, FieldType&, Type&);
-    [[nodiscard]] PartialResult parseBlockSignatureAndNotifySIMDUseIfNeeded(BlockSignature&);
 
     Context& m_context;
     Stack m_expressionStack;
@@ -435,9 +511,6 @@ private:
     const BlockSignature m_signature;
     const ModuleInformation& m_info;
 
-    Vector<uint32_t> m_localInitStack;
-    BitVector m_localInitFlags;
-
     OpType m_currentOpcode { 0 };
     uint32_t m_currentExtOp { 0 };
     size_t m_currentOpcodeStartingOffset { 0 };
@@ -445,4168 +518,1369 @@ private:
     unsigned m_unreachableBlocks { 0 };
     unsigned m_loopIndex { 0 };
     unsigned m_callProfileIndex { 0 };
+    String m_replayError;
+
+protected:
+    size_t m_offset = 0;
+
+    template<typename... Args>
+    [[nodiscard]] NEVER_INLINE UnexpectedResult fail(Args... args) const
+    {
+        return UnexpectedResult(makeString("WebAssembly.Module doesn't parse at byte "_s, m_offset, ": "_s, args...));
+    }
+
+private:
+    std::span<const uint8_t> m_source;
 };
 
 WTF_MAKE_TZONE_ALLOCATED_TEMPLATE_IMPL(template<typename Context>, FunctionParser<Context>);
 
 template<typename Context>
-auto FunctionParser<Context>::parseBlockSignatureAndNotifySIMDUseIfNeeded(BlockSignature& signature) -> PartialResult
-{
-    auto result = parseBlockSignature(m_info, signature);
-    if (result && signature.hasReturnedV128())
-        m_context.notifyFunctionUsesSIMD();
-    return result;
-}
-
-template<typename ControlType>
-bool isTryOrCatch(ControlType& data)
-{
-    return ControlType::isTry(data) || ControlType::isCatch(data);
-}
-
-template<typename Context>
 FunctionParser<Context>::FunctionParser(Context& context, std::span<const uint8_t> function, BlockSignature signature, const ModuleInformation& info)
-    : Parser(function)
-    , m_context(context)
+    : m_context(context)
     , m_signature(signature)
     , m_info(info)
+    , m_source(function)
 {
     if (verbose)
         dataLogLn("Parsing function starting at: ", (uintptr_t)function.data(), " of length: ", function.size(), " with signature: ", signature);
     m_context.setParser(this);
 }
 
+
+ALWAYS_INLINE WasmFunctionContextInfo makeWasmFunctionContextInfo(const ModuleInformation& info, const BlockSignature& signature, uint32_t contextFlags)
+{
+    uint32_t flags = contextFlags;
+    if (Options::useWasmSIMD())
+        flags |= WasmFunctionContextFlagUseWasmSIMD;
+    if (Options::useWasmRelaxedSIMD())
+        flags |= WasmFunctionContextFlagUseWasmRelaxedSIMD;
+    if (Options::useWasmTailCalls())
+        flags |= WasmFunctionContextFlagUseWasmTailCalls;
+    if (Options::useWasmWideArithmetic())
+        flags |= WasmFunctionContextFlagUseWasmWideArithmetic;
+#if ENABLE(WEBASSEMBLY_OMGJIT)
+    if (Options::dumpWasmOpcodeStatistics())
+        flags |= WasmFunctionContextFlagDumpOpcodeStatistics;
+#endif
+    if (ASSERT_ENABLED && Options::crashOnFailedWasmValidate())
+        flags |= WasmFunctionContextFlagCrashOnFailedValidate;
+#if ENABLE(B3_JIT)
+    flags |= WasmFunctionContextFlagHasB3JIT;
+#endif
+    if (info.memoryCount() > 0 && info.memories[0].isMemory64())
+        flags |= WasmFunctionContextFlagMemory0Is64;
+    uint32_t sigArgCount = 0;
+    uint32_t sigRetCount = 0;
+    if (signature.holdsRTT() && signature.rtt().kind() == RTTKind::Function) {
+        const auto& rtt = signature.rtt();
+        flags |= WasmFunctionContextFlagSigIsFunction;
+        if (rtt.argumentsOrResultsIncludeV128())
+            flags |= WasmFunctionContextFlagSigHasV128;
+        if (rtt.hasReturnedV128())
+            flags |= WasmFunctionContextFlagSigHasReturnedV128;
+        sigArgCount = rtt.argumentCount();
+        sigRetCount = rtt.returnCount();
+    }
+    return WasmFunctionContextInfo {
+        flags,
+        static_cast<uint32_t>(info.typeCount()),
+        static_cast<uint32_t>(info.tableCount()),
+        static_cast<uint32_t>(info.memoryCount()),
+        static_cast<uint32_t>(info.globals.size()),
+        static_cast<uint32_t>(info.functionIndexSpaceSize()),
+        static_cast<uint32_t>(info.exceptionIndexSpaceSize()),
+        static_cast<uint32_t>(info.elementCount()),
+        static_cast<uint32_t>(info.dataSegmentsCount()),
+        maxFunctionLocals,
+        maxArrayNewFixedArgs,
+        sigArgCount,
+        sigRetCount,
+    };
+}
+
+// Entry points and single-template batched replay method on FunctionParser<Context>.
+// Included inside WasmFunctionParser.h after the FunctionParser<Context> class definition.
 template<typename Context>
 auto FunctionParser<Context>::parse() -> Result
 {
-    uint32_t localGroupsCount;
+    uint32_t contextFlags = 0;
+    if constexpr (Context::shouldFuseBranchCompare)
+        contextFlags |= WasmFunctionContextFlagShouldFuseBranchCompare;
+    if constexpr (Context::validateFunctionBodySize)
+        contextFlags |= WasmFunctionContextFlagValidateFunctionBodySize;
 
-    const auto& signature = m_signature.rtt();
-    WASM_PARSER_FAIL_IF(signature.kind() != RTTKind::Function, "type signature was not a function signature"_s);
-    if (signature.numberOfV128() || signature.numberOfReturnedV128())
-        m_context.notifyFunctionUsesSIMD();
+    WasmFunctionContextInfo contextInfo = makeWasmFunctionContextInfo(m_info, m_signature, contextFlags);
+    WasmFunctionSinkState sink(m_info, m_signature, this, &FunctionParser<Context>::replayBatchThunk);
+    bool ok = parseWasmFunctionBodyWithSwift(source(), contextInfo, static_cast<WasmFunctionSinkFacade&>(sink));
+    if (!ok || sink.failed()) [[unlikely]] {
+        if (!m_replayError.isNull())
+            return makeUnexpected(WTF::move(m_replayError));
+        return makeUnexpected(sink.takeSwiftError());
+    }
+    RELEASE_ASSERT(!sink.failed() && m_controlStack.isEmpty());
+    return { };
+}
 
-    WASM_ALLOCATOR_FAIL_IF(!m_context.addArguments(signature), "can't add "_s, signature.argumentCount(), " arguments to Function"_s);
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(localGroupsCount), "can't get local groups count"_s);
+template<typename Context>
+bool FunctionParser<Context>::replayBatchThunk(void* rawParser, WasmFunctionSinkState& sink, std::span<const WasmParsedEvent> events, std::span<const uint32_t> auxU32)
+{
+    auto& self = *static_cast<FunctionParser<Context>*>(rawParser);
+    auto result = self.replayBatch(sink, events, auxU32);
+    if (!result) [[unlikely]] {
+        self.m_replayError = WTF::move(result.error());
+        return false;
+    }
+    return true;
+}
 
-    WASM_ALLOCATOR_FAIL_IF(!m_locals.tryReserveCapacity(signature.argumentCount()), "can't allocate enough memory for function's "_s, signature.argumentCount(), " arguments"_s);
-    m_locals.appendUsingFunctor(signature.argumentCount(), [&](size_t i) {
-        return signature.argumentType(i);
-    });
+template<typename Context>
+auto FunctionParser<Context>::replayBatch(WasmFunctionSinkState& sink, std::span<const WasmParsedEvent> events, std::span<const uint32_t> auxU32) -> PartialResult
+{
+    auto pop = [&](ASCIILiteral tag) {
+        return replayPop(tag);
+    };
+    auto popArgs = [&](size_t count, ASCIILiteral tag) {
+        return replayPopArgs(count, tag);
+    };
+    auto controlAtDepth = [&](uint32_t depth) -> ControlType& {
+        return m_controlStack[m_controlStack.size() - 1 - depth].controlData;
+    };
+    auto widenArgs = [&](const BlockSignature& sig) {
+        uint32_t count = sig.argumentCount();
+        uint32_t base = m_expressionStack.size() - count;
+        for (uint32_t i = 0; i < count; ++i)
+            m_expressionStack[base + i].setType(sig.argumentType(i));
+    };
+    auto widenResults = [&](const BlockSignature& sig) {
+        for (uint32_t i = 0; i < sig.returnCount(); ++i)
+            m_expressionStack[m_currentStackBegin + i].setType(sig.returnType(i));
+    };
+    auto widenCondBranch = [&](const ControlType& target) {
+        uint32_t arity = target.branchTargetArity();
+        uint32_t base = m_expressionStack.size() - arity;
+        for (uint32_t i = 0; i < arity; ++i)
+            m_expressionStack[base + i].setType(target.branchTargetType(i));
+    };
+    auto pushCallResults = [&](const RTT& sig, const ResultList& results) {
+        for (unsigned i = 0; i < sig.returnCount(); ++i)
+            m_expressionStack.constructAndAppend(sig.returnType(i), results[i]);
+    };
+    auto pushControl = [&](ControlType&& control, uint32_t argCount, bool saveElse) {
+        uint32_t newBegin = m_expressionStack.size() - argCount;
+        FixedVector<TypedExpression> elseSave;
+        if (saveElse && argCount) {
+            elseSave = FixedVector<TypedExpression>::createWithSizeFromGenerator(argCount, [&](size_t i) {
+                return m_expressionStack[newBegin + i];
+            });
+        }
+        m_controlStack.constructAndAppend(WTF::move(elseSave), newBegin, WTF::move(control));
+        m_currentStackBegin = newBegin;
+    };
 
-    uint64_t totalNumberOfLocals = signature.argumentCount();
-    uint64_t totalNonDefaultableLocals = 0;
-    for (uint32_t i = 0; i < localGroupsCount; ++i) {
-        uint32_t numberOfLocals;
-        Type typeOfLocal;
+    for (const auto& event : events) {
+        WasmEventKind eventKind = static_cast<WasmEventKind>(event.kind);
+        if (event.flags & WasmEventFlagCallWill) {
+            uint32_t startOffset = static_cast<uint32_t>(event.imm2 >> 32);
+            uint32_t endOffset = static_cast<uint32_t>(event.imm2 & 0xFFFFFFFFu);
+            m_currentOpcodeStartingOffset = startOffset;
+            m_offset = startOffset + 1;
+            m_currentOpcode = static_cast<OpType>(event.flags & WasmEventFlagOpcodeMask);
+            m_context.willParseOpcode();
+            if (event.flags & WasmEventFlagCallWillExt) {
+                m_currentExtOp = event.imm0;
+                m_context.willParseExtendedOpcode();
+            }
+            m_offset = endOffset;
+        }
 
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(numberOfLocals), "can't get Function's number of locals in group "_s, i);
-        totalNumberOfLocals += numberOfLocals;
-        WASM_PARSER_FAIL_IF(totalNumberOfLocals > maxFunctionLocals, "Function's number of locals is too big "_s, totalNumberOfLocals, " maximum "_s, maxFunctionLocals);
-        WASM_PARSER_FAIL_IF(!parseValueType(m_info, typeOfLocal), "can't get Function local's type in group "_s, i);
-        if (!isDefaultableType(typeOfLocal)) [[unlikely]]
-            totalNonDefaultableLocals++;
-
-        if (typeOfLocal.isV128())
+        switch (eventKind) {
+        case WasmEventKind::NotifyUsesSIMD:
             m_context.notifyFunctionUsesSIMD();
-
-        WASM_ALLOCATOR_FAIL_IF(!m_locals.tryReserveCapacity(totalNumberOfLocals), "can't allocate enough memory for function's "_s, totalNumberOfLocals, " locals"_s);
-        m_locals.appendUsingFunctor(numberOfLocals, [&](size_t) { return typeOfLocal; });
-
-        WASM_TRY_ADD_TO_CONTEXT(addLocal(typeOfLocal, numberOfLocals));
-    }
-
-    WASM_ALLOCATOR_FAIL_IF(!m_localInitStack.tryReserveCapacity(totalNonDefaultableLocals), "can't allocate enough memory for tracking function's local initialization"_s);
-    m_localInitFlags.ensureSize(totalNumberOfLocals);
-    // Param locals are always considered initialized, so we need to pre-set them.
-    for (uint32_t i = 0; i < signature.argumentCount(); ++i) {
-        if (!isDefaultableType(signature.argumentType(i)))
-            m_localInitFlags.quickSet(i);
-    }
-
-    m_context.didFinishParsingLocals();
-
-    WASM_FAIL_IF_HELPER_FAILS(parseBody());
-
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseConstantExpression() -> Result
-{
-    if (m_signature.hasReturnedV128())
-        m_context.notifyFunctionUsesSIMD();
-
-    ASSERT(!m_signature.argumentCount());
-
-    WASM_FAIL_IF_HELPER_FAILS(parseBody());
-
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseBody() -> PartialResult
-{
-    const uint32_t enclosedStackBegin = 0;
-    m_controlStack.constructAndAppend(FixedVector<TypedExpression> { }, enclosedStackBegin, 0, m_context.addTopLevel(BlockSignature { m_signature }));
-    uint8_t op = 0;
-    while (m_controlStack.size()) {
-        m_currentOpcodeStartingOffset = m_offset;
-        WASM_PARSER_FAIL_IF(!parseUInt8(op), "can't decode opcode"_s);
-        WASM_PARSER_FAIL_IF(!isValidOpType(op), "invalid opcode "_s, op);
-
-        m_currentOpcode = static_cast<OpType>(op);
-#if ENABLE(WEBASSEMBLY_OMGJIT)
-        if (Options::dumpWasmOpcodeStatistics()) [[unlikely]]
-            WasmOpcodeCounter::singleton().increment(m_currentOpcode);
-#endif
-
-        if constexpr (verbose) {
-            String extOpString;
-            auto computeExtOpString = [&]<typename ExtOpEnum>() {
-                uint32_t extOpBits;
-                if (peekVarUInt32(extOpBits))
-                    extOpString = makeString("::"_s, makeString(static_cast<ExtOpEnum>(extOpBits)));
-                else
-                    extOpString = makeString(" with invalid extension: "_s, extOpBits);
-            };
-
-#define HANDLE_EXT_OP_PREFIX(name, id, b3, hasExtra, ExtOpEnumType) \
-            if (m_currentOpcode == OpType::name) \
-                computeExtOpString.template operator()<ExtOpEnumType>();
-            FOR_EACH_WASM_EXT_PREFIX_OP_WITH_ENUM(HANDLE_EXT_OP_PREFIX)
-#undef HANDLE_EXT_OP_PREFIX
-
-            dataLogLn("processing op (", m_unreachableBlocks, "): ",  RawHex(m_currentOpcode), ", ", makeString(static_cast<OpType>(m_currentOpcode)), extOpString, " at offset: ", RawHex(m_currentOpcodeStartingOffset));
-            m_context.dump(m_controlStack, &m_expressionStack);
+            break;
+        case WasmEventKind::AddArguments: {
+            const auto& sig = m_signature.rtt();
+            WASM_ALLOCATOR_FAIL_IF(!m_context.addArguments(sig), "can't add "_s, sig.argumentCount(), " arguments to Function"_s);
+            WASM_ALLOCATOR_FAIL_IF(!m_locals.tryReserveCapacity(sig.argumentCount()), "can't allocate enough memory for function's "_s, sig.argumentCount(), " arguments"_s);
+            m_locals.appendUsingFunctor(sig.argumentCount(), [&](size_t i) {
+                return sig.argumentType(i);
+            });
+            break;
         }
-
-        m_context.willParseOpcode();
-        if (m_unreachableBlocks)
-            WASM_FAIL_IF_HELPER_FAILS(parseUnreachableExpression());
-        else
-            WASM_FAIL_IF_HELPER_FAILS(parseExpression());
-        m_context.didParseOpcode();
-    }
-    WASM_FAIL_IF_HELPER_FAILS(m_context.endTopLevel(m_expressionStack.span()));
-    if (Context::validateFunctionBodySize)
-        WASM_PARSER_FAIL_IF(m_offset != source().size(), "function body size doesn't match the expected size");
-
-    ASSERT(op == OpType::End);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::binaryCase(OpType op, BinaryOperationHandler handler, Type returnType, Type lhsType, Type rhsType) -> PartialResult
-{
-    TypedExpression right;
-    TypedExpression left;
-
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(right, "binary right"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(left, "binary left"_s);
-
-    WASM_VALIDATOR_FAIL_IF(left.type() != lhsType, op, " left value type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(right.type() != rhsType, op, " right value type mismatch"_s);
-
-    ExpressionType result;
-    WASM_FAIL_IF_HELPER_FAILS((m_context.*handler)(left, right, result));
-    m_expressionStack.constructAndAppend(returnType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::binaryCompareCase(OpType op, BinaryOperationHandler handler, Type returnType, Type lhsType, Type rhsType) -> PartialResult
-{
-    TypedExpression right;
-    TypedExpression left;
-
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(right, "binary right"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(left, "binary left"_s);
-
-    WASM_VALIDATOR_FAIL_IF(left.type() != lhsType, op, " left value type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(right.type() != rhsType, op, " right value type mismatch"_s);
-
-    uint8_t nextOpcode;
-    if (Context::shouldFuseBranchCompare && peekUInt8(nextOpcode)) {
-        if (nextOpcode == OpType::BrIf) {
-            m_currentOpcodeStartingOffset = m_offset;
-            m_currentOpcode = static_cast<OpType>(nextOpcode);
-            bool didParseNextOpcode = parseUInt8(nextOpcode); // We're going to fuse this compare to the branch, so we consume the opcode.
-            ASSERT_UNUSED(didParseNextOpcode, didParseNextOpcode);
-            m_context.willParseOpcode();
-
-            uint32_t target;
-            WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-            ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-            WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(data, Conditional));
-            WASM_TRY_ADD_TO_CONTEXT(addFusedBranchCompare(op, data, left, right, expressionStack()));
-            m_context.didParseOpcode();
-            return { };
+        case WasmEventKind::AddLocal: {
+            Type localType = sink.unpackValidatedTypeFromU64(event.imm1);
+            WASM_ALLOCATOR_FAIL_IF(!m_locals.tryReserveCapacity(m_locals.size() + event.imm0), "can't allocate enough memory for function's "_s, m_locals.size() + event.imm0, " locals"_s);
+            m_locals.appendUsingFunctor(event.imm0, [&](size_t) {
+                return localType;
+            });
+            WASM_TRY_ADD_TO_CONTEXT(addLocal(localType, event.imm0));
+            break;
         }
-        if (nextOpcode == OpType::If) {
-            m_currentOpcodeStartingOffset = m_offset;
-            m_currentOpcode = static_cast<OpType>(nextOpcode);
-            bool didParseNextOpcode = parseUInt8(nextOpcode); // We're going to fuse this compare to the branch, so we consume the opcode.
-            ASSERT_UNUSED(didParseNextOpcode, didParseNextOpcode);
-            m_context.willParseOpcode();
-
-            BlockSignature inlineSignature;
-            WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(inlineSignature), "can't get if's signature"_s);
-
-            const uint32_t argumentCount = inlineSignature.argumentCount();
-            WASM_FAIL_IF_HELPER_FAILS(checkArgumentsAndWiden(inlineSignature));
-            const uint32_t parentStackHeight = m_expressionStack.size() - argumentCount;
-
-            auto args = m_expressionStack.mutableSpan().last(argumentCount);
-            ControlType control;
-            WASM_TRY_ADD_TO_CONTEXT(addFusedIfCompare(op, left, right, WTF::move(inlineSignature), args, control));
-            FixedVector<TypedExpression> elseSave;
-            if (argumentCount)
-                elseSave = FixedVector<TypedExpression>::createWithSizeFromGenerator(argumentCount, [&](size_t i) { return m_expressionStack[parentStackHeight + i]; });
-            ASSERT(m_currentStackBegin == parentEntryBegin());
-            m_controlStack.constructAndAppend(WTF::move(elseSave), parentStackHeight, getLocalInitStackHeight(), WTF::move(control));
-            m_currentStackBegin = parentStackHeight;
-            m_context.didParseOpcode();
-            return { };
-        }
-    }
-
-    ExpressionType result;
-    WASM_FAIL_IF_HELPER_FAILS((m_context.*handler)(left, right, result));
-    m_expressionStack.constructAndAppend(returnType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::unaryCase(OpType op, UnaryOperationHandler handler, Type returnType, Type operandType) -> PartialResult
-{
-    TypedExpression value;
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "unary"_s);
-
-    WASM_VALIDATOR_FAIL_IF(value.type() != operandType, op, " value type mismatch"_s);
-
-    ExpressionType result;
-    WASM_FAIL_IF_HELPER_FAILS((m_context.*handler)(value, result));
-    m_expressionStack.constructAndAppend(returnType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::unaryCompareCase(OpType op, UnaryOperationHandler handler, Type returnType, Type operandType) -> PartialResult
-{
-    TypedExpression value;
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "unary"_s);
-
-    WASM_VALIDATOR_FAIL_IF(value.type() != operandType, op, " value type mismatch"_s);
-
-    uint8_t nextOpcode;
-    if (Context::shouldFuseBranchCompare && peekUInt8(nextOpcode)) {
-        if (nextOpcode == OpType::BrIf) {
-            bool didParseNextOpcode = parseUInt8(nextOpcode); // We're going to fuse this compare to the branch, so we consume the opcode.
-            ASSERT_UNUSED(didParseNextOpcode, didParseNextOpcode);
-
-            uint32_t target;
-            WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-            ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-            WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(data, Conditional));
-            WASM_TRY_ADD_TO_CONTEXT(addFusedBranchCompare(op, data, value, expressionStack()));
-            return { };
-        }
-        if (nextOpcode == OpType::If) {
-            bool didParseNextOpcode = parseUInt8(nextOpcode); // We're going to fuse this compare to the if, so we consume the opcode.
-            ASSERT_UNUSED(didParseNextOpcode, didParseNextOpcode);
-
-            BlockSignature inlineSignature;
-            WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(inlineSignature), "can't get if's signature"_s);
-
-            const uint32_t argumentCount = inlineSignature.argumentCount();
-            WASM_FAIL_IF_HELPER_FAILS(checkArgumentsAndWiden(inlineSignature));
-            const uint32_t parentStackHeight = m_expressionStack.size() - argumentCount;
-
-            auto args = m_expressionStack.mutableSpan().last(argumentCount);
-            ControlType control;
-            WASM_TRY_ADD_TO_CONTEXT(addFusedIfCompare(op, value, WTF::move(inlineSignature), args, control));
-            FixedVector<TypedExpression> elseSave;
-            if (argumentCount)
-                elseSave = FixedVector<TypedExpression>::createWithSizeFromGenerator(argumentCount, [&](size_t i) { return m_expressionStack[parentStackHeight + i]; });
-            ASSERT(m_currentStackBegin == parentEntryBegin());
-            m_controlStack.constructAndAppend(WTF::move(elseSave), parentStackHeight, getLocalInitStackHeight(), WTF::move(control));
-            m_currentStackBegin = parentStackHeight;
-            return { };
-        }
-    }
-
-    ExpressionType result;
-    WASM_FAIL_IF_HELPER_FAILS((m_context.*handler)(value, result));
-    m_expressionStack.constructAndAppend(returnType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::load(Type memoryType) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "load instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression pointer;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get load alignment"_s);
-
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-
-    WASM_PARSER_FAIL_IF(alignment > memoryLog2Alignment(m_currentOpcode), "byte alignment "_s, 1ull << alignment, " exceeds load's natural alignment "_s, 1ull << memoryLog2Alignment(m_currentOpcode));
-
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "load pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), m_currentOpcode, " pointer type mismatch"_s);
-    ExpressionType result;
-    WASM_TRY_ADD_TO_CONTEXT(load(static_cast<LoadOpType>(m_currentOpcode), pointer, result, offset, memoryIndex));
-    m_expressionStack.constructAndAppend(memoryType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::store(Type memoryType) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "store instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression value;
-    TypedExpression pointer;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get store alignment"_s);
-
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-
-    WASM_PARSER_FAIL_IF(alignment > memoryLog2Alignment(m_currentOpcode), "byte alignment "_s, 1ull << alignment, " exceeds store's natural alignment "_s, 1ull << memoryLog2Alignment(m_currentOpcode));
-
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "store value"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "store pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), m_currentOpcode, " pointer type mismatch"_s);
-
-    WASM_VALIDATOR_FAIL_IF(value.type() != memoryType, m_currentOpcode, " value type mismatch"_s);
-
-    WASM_TRY_ADD_TO_CONTEXT(store(static_cast<StoreOpType>(m_currentOpcode), pointer, value, offset, memoryIndex));
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::truncSaturated(Ext1OpType op, Type returnType, Type operandType) -> PartialResult
-{
-    TypedExpression value;
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "unary"_s);
-
-    WASM_VALIDATOR_FAIL_IF(value.type() != operandType, "trunc-saturated value type mismatch. Expected: "_s, operandType, " but expression stack has "_s, value.type());
-
-    ExpressionType result;
-    WASM_TRY_ADD_TO_CONTEXT(truncSaturated(op, value, result, returnType, operandType));
-    m_expressionStack.constructAndAppend(returnType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::atomicLoad(ExtAtomicOpType op, Type memoryType) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "atomic instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression pointer;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get load alignment"_s);
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-    WASM_PARSER_FAIL_IF(alignment != memoryLog2Alignment(op), "byte alignment "_s, 1ull << alignment, " does not match against atomic op's natural alignment "_s, 1ull << memoryLog2Alignment(op));
-
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "load pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), static_cast<unsigned>(op), " pointer type mismatch"_s);
-
-    ExpressionType result;
-    WASM_TRY_ADD_TO_CONTEXT(atomicLoad(op, memoryType, pointer, result, offset, memoryIndex));
-    m_expressionStack.constructAndAppend(memoryType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::atomicStore(ExtAtomicOpType op, Type memoryType) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "atomic instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression value;
-    TypedExpression pointer;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get store alignment"_s);
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-    WASM_PARSER_FAIL_IF(alignment != memoryLog2Alignment(op), "byte alignment "_s, 1ull << alignment, " does not match against atomic op's natural alignment "_s, 1ull << memoryLog2Alignment(op));
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "store value"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "store pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), m_currentOpcode, " pointer type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(value.type() != memoryType, m_currentOpcode, " value type mismatch"_s);
-
-    WASM_TRY_ADD_TO_CONTEXT(atomicStore(op, memoryType, pointer, value, offset, memoryIndex));
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::atomicBinaryRMW(ExtAtomicOpType op, Type memoryType) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "atomic instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression pointer;
-    TypedExpression value;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get load alignment"_s);
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-    WASM_PARSER_FAIL_IF(alignment != memoryLog2Alignment(op), "byte alignment "_s, 1ull << alignment, " does not match against atomic op's natural alignment "_s, 1ull << memoryLog2Alignment(op));
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "value"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), static_cast<unsigned>(op), " pointer type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(value.type() != memoryType, static_cast<unsigned>(op), " value type mismatch"_s);
-
-    ExpressionType result;
-    WASM_TRY_ADD_TO_CONTEXT(atomicBinaryRMW(op, memoryType, pointer, value, result, offset, memoryIndex));
-    m_expressionStack.constructAndAppend(memoryType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::atomicCompareExchange(ExtAtomicOpType op, Type memoryType) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "atomic instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression pointer;
-    TypedExpression expected;
-    TypedExpression value;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get load alignment"_s);
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-    WASM_PARSER_FAIL_IF(alignment !=  memoryLog2Alignment(op), "byte alignment "_s, 1ull << alignment, " does not match against atomic op's natural alignment "_s, 1ull << memoryLog2Alignment(op));
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "value"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(expected, "expected"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), static_cast<unsigned>(op), " pointer type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(expected.type() != memoryType, static_cast<unsigned>(op), " expected type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(value.type() != memoryType, static_cast<unsigned>(op), " value type mismatch"_s);
-
-    ExpressionType result;
-    WASM_TRY_ADD_TO_CONTEXT(atomicCompareExchange(op, memoryType, pointer, expected, value, result, offset, memoryIndex));
-    m_expressionStack.constructAndAppend(memoryType, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::atomicWait(ExtAtomicOpType op, Type memoryType) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "atomic instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression pointer;
-    TypedExpression value;
-    TypedExpression timeout;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get load alignment"_s);
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-    WASM_PARSER_FAIL_IF(alignment != memoryLog2Alignment(op), "byte alignment "_s, 1ull << alignment, " does not match against atomic op's natural alignment "_s, 1ull << memoryLog2Alignment(op));
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(timeout, "timeout"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "value"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), static_cast<unsigned>(op), " pointer type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(value.type() != memoryType, static_cast<unsigned>(op), " value type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(!timeout.type().isI64(), static_cast<unsigned>(op), " timeout type mismatch"_s);
-
-    ExpressionType result;
-    WASM_TRY_ADD_TO_CONTEXT(atomicWait(op, pointer, value, timeout, result, offset, memoryIndex));
-    m_expressionStack.constructAndAppend(Types::I32, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::atomicNotify(ExtAtomicOpType op) -> PartialResult
-{
-    WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "atomic instruction without memory"_s);
-
-    uint32_t alignment;
-    uint64_t offset;
-    TypedExpression pointer;
-    TypedExpression count;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get load alignment"_s);
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-    WASM_PARSER_FAIL_IF(alignment != memoryLog2Alignment(op), "byte alignment "_s, 1ull << alignment, " does not match against atomic op's natural alignment "_s, 1ull << memoryLog2Alignment(op));
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(count, "count"_s);
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "pointer"_s);
-
-    WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), static_cast<unsigned>(op), " pointer type mismatch"_s);
-    WASM_VALIDATOR_FAIL_IF(!count.type().isI32(), static_cast<unsigned>(op), " count type mismatch"_s); // The spec's definition is saying i64, but all implementations (including tests) are using i32. So looks like the spec is wrong.
-
-    ExpressionType result;
-    WASM_TRY_ADD_TO_CONTEXT(atomicNotify(op, pointer, count, result, offset, memoryIndex));
-    m_expressionStack.constructAndAppend(Types::I32, result);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::atomicFence(ExtAtomicOpType op) -> PartialResult
-{
-    uint8_t flags;
-    WASM_PARSER_FAIL_IF(!parseUInt8(flags), "can't get flags"_s);
-    WASM_PARSER_FAIL_IF(flags != 0x0, "flags should be 0x0 but got "_s, flags);
-    WASM_TRY_ADD_TO_CONTEXT(atomicFence(op, flags));
-    return { };
-}
-
-#if ENABLE(B3_JIT)
-template<typename Context>
-template<bool isReachable, typename>
-auto FunctionParser<Context>::simd(SIMDLaneOperation op, SIMDLane lane, SIMDSignMode signMode, B3::Air::Arg optionalRelation) -> PartialResult
-{
-    UNUSED_PARAM(signMode);
-    m_context.notifyFunctionUsesSIMD();
-
-    auto pushUnreachable = [&](auto type) -> PartialResult {
-        ASSERT(isReachable);
-        // Appease generators without SIMD support.
-        m_expressionStack.constructAndAppend(type, m_context.addConstant(Types::F64, 0));
-        return { };
-    };
-
-    // only used in some specializations
-    UNUSED_VARIABLE(pushUnreachable);
-    UNUSED_PARAM(optionalRelation);
-
-    auto parseMemOp = [&] (uint64_t& offset, TypedExpression& pointer, uint8_t& memoryIndex) -> PartialResult {
-        uint32_t maxAlignment;
-        switch (op) {
-        case SIMDLaneOperation::LoadLane8:
-        case SIMDLaneOperation::StoreLane8:
-        case SIMDLaneOperation::LoadSplat8:
-            maxAlignment = 0;
+        case WasmEventKind::DidFinishParsingLocals:
+            m_offset = static_cast<uint32_t>(event.imm2 & 0xFFFFFFFFu);
+            m_context.didFinishParsingLocals();
             break;
-        case SIMDLaneOperation::LoadLane16:
-        case SIMDLaneOperation::StoreLane16:
-        case SIMDLaneOperation::LoadSplat16:
-            maxAlignment = 1;
+        case WasmEventKind::AddTopLevel:
+            m_controlStack.constructAndAppend(FixedVector<TypedExpression> { }, 0u, m_context.addTopLevel(BlockSignature { m_signature }));
             break;
-        case SIMDLaneOperation::LoadLane32:
-        case SIMDLaneOperation::StoreLane32:
-        case SIMDLaneOperation::LoadSplat32:
-        case SIMDLaneOperation::LoadPad32:
-            maxAlignment = 2;
+        case WasmEventKind::EndTopLevel:
+            m_offset = static_cast<uint32_t>(event.imm2 & 0xFFFFFFFFu);
+            WASM_FAIL_IF_HELPER_FAILS(m_context.endTopLevel(m_expressionStack.span()));
             break;
-        case SIMDLaneOperation::LoadLane64:
-        case SIMDLaneOperation::StoreLane64:
-        case SIMDLaneOperation::LoadSplat64:
-        case SIMDLaneOperation::LoadPad64:
-        case SIMDLaneOperation::LoadExtend8U:
-        case SIMDLaneOperation::LoadExtend8S:
-        case SIMDLaneOperation::LoadExtend16U:
-        case SIMDLaneOperation::LoadExtend16S:
-        case SIMDLaneOperation::LoadExtend32U:
-        case SIMDLaneOperation::LoadExtend32S:
-            maxAlignment = 3;
-            break;
-        case SIMDLaneOperation::Load:
-        case SIMDLaneOperation::Store:
-            maxAlignment = 4;
-            break;
-        default: RELEASE_ASSERT_NOT_REACHED();
-        }
 
-        WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "simd memory instructions need a memory defined in the module"_s);
-
-        uint32_t alignment;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get simd memory op alignment"_s);
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, offset));
-
-        WASM_VALIDATOR_FAIL_IF(alignment > maxAlignment, "alignment: "_s, alignment, " can't be larger than max alignment for simd operation: "_s, maxAlignment);
-
-        if constexpr (!isReachable)
-            return { };
-
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(pointer, "simd memory op pointer"_s);
-        WASM_VALIDATOR_FAIL_IF(pointer.type().kind() != m_info.memory(memoryIndex).addressType().asWasmTypeKind(), "pointer type mismatch"_s);
-
-        return { };
-    };
-
-    if (isRelaxedSIMDOperation(op))
-        WASM_PARSER_FAIL_IF(!Options::useWasmRelaxedSIMD(), "relaxed simd instructions not supported"_s);
-
-    switch (op) {
-    case SIMDLaneOperation::Const: {
-        v128_t constant;
-        ASSERT(lane == SIMDLane::v128);
-        ASSERT(signMode == SIMDSignMode::None);
-        WASM_PARSER_FAIL_IF(!parseImmByteArray16(constant), "can't parse 128-bit vector constant"_s);
-
-        if constexpr (!isReachable)
-            return { };
-
-        if (Context::tierSupportsSIMD()) {
-            m_expressionStack.constructAndAppend(Types::V128, m_context.addSIMDConstant(constant));
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::Splat: {
-        ASSERT(signMode == SIMDSignMode::None);
-
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression scalar;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(scalar, "select condition"_s);
-        bool okType;
-        switch (lane) {
-        case SIMDLane::i8x16:
-        case SIMDLane::i16x8:
-        case SIMDLane::i32x4:
-            okType = scalar.type().isI32();
-            break;
-        case SIMDLane::i64x2:
-            okType = scalar.type().isI64();
-            break;
-        case SIMDLane::f32x4:
-            okType = scalar.type().isF32();
-            break;
-        case SIMDLane::f64x2:
-            okType = scalar.type().isF64();
-            break;
-        default:
-            RELEASE_ASSERT_NOT_REACHED();
-        }
-        WASM_VALIDATOR_FAIL_IF(!okType, "Wrong type to SIMD splat"_s);
-
-        if (Context::tierSupportsSIMD()) {
+        case WasmEventKind::UnaryOp: {
+            TypedExpression value = pop("unary"_s);
             ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDSplat(lane, scalar, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::Shr:
-    case SIMDLaneOperation::Shl: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression vector;
-        TypedExpression shift;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(shift, "shift i32"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(vector, "shift vector"_s);
-        WASM_VALIDATOR_FAIL_IF(!vector.type().isV128(), "Shift vector must be v128"_s);
-        WASM_VALIDATOR_FAIL_IF(!shift.type().isI32(), "Shift amount must be i32"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDShift(op, SIMDInfo { lane, signMode }, vector, shift, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-
-    }
-    case SIMDLaneOperation::ExtmulLow:
-    case SIMDLaneOperation::ExtmulHigh: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression lhs;
-        TypedExpression rhs;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(rhs, "rhs"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(lhs, "lhs"_s);
-        WASM_VALIDATOR_FAIL_IF(!lhs.type().isV128(), "extmul lhs vector must be v128"_s);
-        WASM_VALIDATOR_FAIL_IF(!rhs.type().isV128(), "extmul rhs vector must be v128"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDExtmul(op, SIMDInfo { lane, signMode }, lhs, rhs, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::LoadSplat8:
-    case SIMDLaneOperation::LoadSplat16:
-    case SIMDLaneOperation::LoadSplat32:
-    case SIMDLaneOperation::LoadSplat64:
-    case SIMDLaneOperation::Load: {
-        uint64_t offset;
-        TypedExpression pointer;
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemOp(offset, pointer, memoryIndex));
-
-        if constexpr (!isReachable)
-            return { };
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            if (op == SIMDLaneOperation::Load)
-                WASM_TRY_ADD_TO_CONTEXT(addSIMDLoad(pointer, offset, result, memoryIndex));
-            else
-                WASM_TRY_ADD_TO_CONTEXT(addSIMDLoadSplat(op, pointer, offset, result, memoryIndex));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::Store: {
-        TypedExpression val;
-
-        if (isReachable) {
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(val, "val"_s);
-            WASM_VALIDATOR_FAIL_IF(!val.type().isV128(), "store vector must be v128"_s);
-        }
-
-        uint64_t offset;
-        TypedExpression pointer;
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemOp(offset, pointer, memoryIndex));
-
-        if constexpr (!isReachable)
-            return { };
-
-        if (Context::tierSupportsSIMD())
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDStore(val, pointer, offset, memoryIndex));
-        return { };
-    }
-    case SIMDLaneOperation::LoadLane8:
-    case SIMDLaneOperation::LoadLane16:
-    case SIMDLaneOperation::LoadLane32:
-    case SIMDLaneOperation::LoadLane64: {
-        uint64_t offset;
-        TypedExpression pointer;
-        TypedExpression vector;
-        uint8_t laneIndex;
-        uint8_t laneCount = ([&] {
-            switch (op) {
-            case SIMDLaneOperation::LoadLane8:
-                return 16;
-            case SIMDLaneOperation::LoadLane16:
-                return 8;
-            case SIMDLaneOperation::LoadLane32:
-                return 4;
-            case SIMDLaneOperation::LoadLane64:
-                return 2;
+            switch (static_cast<OpType>(event.flags & WasmEventFlagOpcodeMask)) {
+#define CREATE_CASE(name, id, b3op, inc, operandType, returnType) \
+            case OpType::name: \
+                WASM_TRY_ADD_TO_CONTEXT(add##name(value, result)); \
+                m_expressionStack.constructAndAppend(Types::returnType, result); \
+                break;
+                FOR_EACH_WASM_UNARY_OP(CREATE_CASE)
+#undef CREATE_CASE
             default:
                 RELEASE_ASSERT_NOT_REACHED();
             }
-        })();
-
-        if (isReachable) {
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(vector, "vector"_s);
-            WASM_VALIDATOR_FAIL_IF(!vector.type().isV128(), "load_lane input must be a vector"_s);
+            break;
         }
-
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemOp(offset, pointer, memoryIndex));
-        WASM_FAIL_IF_HELPER_FAILS(parseImmLaneIdx(laneCount, laneIndex));
-
-        if constexpr (!isReachable)
-            return { };
-
-        if (Context::tierSupportsSIMD()) {
+        case WasmEventKind::BinaryOp: {
+            TypedExpression right = pop("binary right"_s);
+            TypedExpression left = pop("binary left"_s);
             ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDLoadLane(op, pointer, vector, offset, laneIndex, result, memoryIndex));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::StoreLane8:
-    case SIMDLaneOperation::StoreLane16:
-    case SIMDLaneOperation::StoreLane32:
-    case SIMDLaneOperation::StoreLane64: {
-        uint64_t offset;
-        TypedExpression pointer;
-        TypedExpression vector;
-        uint8_t laneIndex;
-        uint8_t laneCount = ([&] {
-            switch (op) {
-            case SIMDLaneOperation::StoreLane8:
-                return 16;
-            case SIMDLaneOperation::StoreLane16:
-                return 8;
-            case SIMDLaneOperation::StoreLane32:
-                return 4;
-            case SIMDLaneOperation::StoreLane64:
-                return 2;
+            switch (static_cast<OpType>(event.flags & WasmEventFlagOpcodeMask)) {
+#define CREATE_CASE(name, id, b3op, inc, lhsType, rhsType, returnType) \
+            case OpType::name: \
+                WASM_TRY_ADD_TO_CONTEXT(add##name(left, right, result)); \
+                m_expressionStack.constructAndAppend(Types::returnType, result); \
+                break;
+                FOR_EACH_WASM_BINARY_OP(CREATE_CASE)
+#undef CREATE_CASE
             default:
                 RELEASE_ASSERT_NOT_REACHED();
             }
-        })();
-
-        if (isReachable) {
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(vector, "vector"_s);
-            WASM_VALIDATOR_FAIL_IF(!vector.type().isV128(), "store_lane input must be a vector"_s);
-        }
-
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemOp(offset, pointer, memoryIndex));
-        WASM_FAIL_IF_HELPER_FAILS(parseImmLaneIdx(laneCount, laneIndex));
-
-        if constexpr (!isReachable)
-            return { };
-
-        if (Context::tierSupportsSIMD())
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDStoreLane(op, pointer, vector, offset, laneIndex, memoryIndex));
-        return { };
-    }
-    case SIMDLaneOperation::LoadExtend8U:
-    case SIMDLaneOperation::LoadExtend8S:
-    case SIMDLaneOperation::LoadExtend16U:
-    case SIMDLaneOperation::LoadExtend16S:
-    case SIMDLaneOperation::LoadExtend32U:
-    case SIMDLaneOperation::LoadExtend32S: {
-        uint64_t offset;
-        TypedExpression pointer;
-        uint8_t memoryIndex;
-
-        WASM_FAIL_IF_HELPER_FAILS(parseMemOp(offset, pointer, memoryIndex));
-
-        if constexpr (!isReachable)
-            return { };
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDLoadExtend(op, pointer, offset, result, memoryIndex));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::LoadPad32:
-    case SIMDLaneOperation::LoadPad64: {
-        uint64_t offset;
-        TypedExpression pointer;
-        uint8_t memoryIndex;
-
-        WASM_FAIL_IF_HELPER_FAILS(parseMemOp(offset, pointer, memoryIndex));
-
-        if constexpr (!isReachable)
-            return { };
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDLoadPad(op, pointer, offset, result, memoryIndex));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::Shuffle: {
-        v128_t imm;
-        TypedExpression a;
-        TypedExpression b;
-
-        WASM_PARSER_FAIL_IF(!parseImmByteArray16(imm), "can't parse 128-bit shuffle immediate"_s);
-        for (auto i = 0; i < 16; ++i)
-            WASM_PARSER_FAIL_IF(imm.u8x16[i] >= 2 * elementCount(lane));
-
-        if constexpr (!isReachable)
-            return { };
-
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(b, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(!b.type().isV128(), "shuffle input must be a vector"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(a, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(!a.type().isV128(), "shuffle input must be a vector"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDShuffle(imm, a, b, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::ExtractLane: {
-        uint8_t laneIdx;
-        TypedExpression v;
-        WASM_FAIL_IF_HELPER_FAILS(parseImmLaneIdx(elementCount(lane), laneIdx));
-
-        if constexpr (!isReachable)
-            return { };
-
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(v, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(v.type() != Types::V128, "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDExtractLane(SIMDInfo { lane, signMode }, laneIdx, v, result));
-            m_expressionStack.constructAndAppend(simdScalarType(lane), result);
-            return { };
-        }
-        return pushUnreachable(simdScalarType(lane));
-    }
-    case SIMDLaneOperation::ReplaceLane: {
-        uint8_t laneIdx;
-        TypedExpression v;
-        TypedExpression s;
-        WASM_FAIL_IF_HELPER_FAILS(parseImmLaneIdx(elementCount(lane), laneIdx));
-
-        if constexpr (!isReachable)
-            return { };
-
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(s, "scalar argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(v, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(v.type() != Types::V128, "type mismatch for argument 1"_s);
-        WASM_VALIDATOR_FAIL_IF(s.type() != simdScalarType(lane), "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDReplaceLane(SIMDInfo { lane, signMode }, laneIdx, v, s, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::Bitmask:
-    case SIMDLaneOperation::AnyTrue:
-    case SIMDLaneOperation::AllTrue: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression v;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(v, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(v.type() != Types::V128, "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDI_V(op, SIMDInfo { lane, signMode }, v, result));
-            m_expressionStack.constructAndAppend(Types::I32, result);
-            return { };
-        }
-        return pushUnreachable(Types::I32);
-    }
-    case SIMDLaneOperation::ExtaddPairwise:
-    case SIMDLaneOperation::Convert:
-    case SIMDLaneOperation::ConvertLow:
-    case SIMDLaneOperation::ExtendHigh:
-    case SIMDLaneOperation::ExtendLow:
-    case SIMDLaneOperation::TruncSat:
-    case SIMDLaneOperation::RelaxedTruncSat:
-    case SIMDLaneOperation::Not:
-    case SIMDLaneOperation::Demote:
-    case SIMDLaneOperation::Promote:
-    case SIMDLaneOperation::Abs:
-    case SIMDLaneOperation::Neg:
-    case SIMDLaneOperation::Popcnt:
-    case SIMDLaneOperation::Ceil:
-    case SIMDLaneOperation::Floor:
-    case SIMDLaneOperation::Trunc:
-    case SIMDLaneOperation::Nearest:
-    case SIMDLaneOperation::Sqrt: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression v;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(v, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(v.type() != Types::V128, "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDV_V(op, SIMDInfo { lane, signMode }, v, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::BitwiseSelect:
-    case SIMDLaneOperation::RelaxedLaneSelect: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression v1;
-        TypedExpression v2;
-        TypedExpression c;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(c, "vector argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(v2, "vector argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(v1, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(v1.type() != Types::V128, "type mismatch for argument 2"_s);
-        WASM_VALIDATOR_FAIL_IF(v2.type() != Types::V128, "type mismatch for argument 1"_s);
-        WASM_VALIDATOR_FAIL_IF(c.type() != Types::V128, "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDBitwiseSelect(v1, v2, c, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::GreaterThan:
-    case SIMDLaneOperation::GreaterThanOrEqual:
-    case SIMDLaneOperation::LessThan:
-    case SIMDLaneOperation::LessThanOrEqual: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression rhs;
-        TypedExpression lhs;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(rhs, "vector argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(lhs, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(lhs.type() != Types::V128, "type mismatch for argument 1"_s);
-        WASM_VALIDATOR_FAIL_IF(rhs.type() != Types::V128, "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDRelOp(op, SIMDInfo { lane, signMode }, lhs, rhs, optionalRelation, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::Equal:
-    case SIMDLaneOperation::NotEqual: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression rhs;
-        TypedExpression lhs;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(rhs, "vector argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(lhs, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(lhs.type() != Types::V128, "type mismatch for argument 1"_s);
-        WASM_VALIDATOR_FAIL_IF(rhs.type() != Types::V128, "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDRelOp(op, SIMDInfo { lane, signMode }, lhs, rhs, optionalRelation, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::And:
-    case SIMDLaneOperation::Andnot:
-    case SIMDLaneOperation::AvgRound:
-    case SIMDLaneOperation::DotProduct:
-    case SIMDLaneOperation::Add:
-    case SIMDLaneOperation::Mul:
-    case SIMDLaneOperation::MulSat:
-    case SIMDLaneOperation::Sub:
-    case SIMDLaneOperation::Div:
-    case SIMDLaneOperation::Pmax:
-    case SIMDLaneOperation::Pmin:
-    case SIMDLaneOperation::Or:
-    case SIMDLaneOperation::Swizzle:
-    case SIMDLaneOperation::RelaxedSwizzle:
-    case SIMDLaneOperation::Xor:
-    case SIMDLaneOperation::Narrow:
-    case SIMDLaneOperation::AddSat:
-    case SIMDLaneOperation::SubSat:
-    case SIMDLaneOperation::Max:
-    case SIMDLaneOperation::Min:
-    case SIMDLaneOperation::RelaxedMin:
-    case SIMDLaneOperation::RelaxedMax:
-    case SIMDLaneOperation::RelaxedQ15Mulr:
-    case SIMDLaneOperation::RelaxedDotI8x16I7x16: {
-        if constexpr (!isReachable)
-            return { };
-
-        TypedExpression a;
-        TypedExpression b;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(b, "vector argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(a, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(a.type() != Types::V128, "type mismatch for argument 1"_s);
-        WASM_VALIDATOR_FAIL_IF(b.type() != Types::V128, "type mismatch for argument 0"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDV_VV(op, SIMDInfo { lane, signMode }, a, b, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    case SIMDLaneOperation::RelaxedMAdd:
-    case SIMDLaneOperation::RelaxedNMAdd:
-    case SIMDLaneOperation::RelaxedDotI8x16I7x16Add: {
-        if constexpr (!isReachable)
-            return { };
-        TypedExpression a;
-        TypedExpression b;
-        TypedExpression c;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(c, "vector argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(b, "vector argument"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(a, "vector argument"_s);
-        WASM_VALIDATOR_FAIL_IF(a.type() != Types::V128, "type mismatch for argument 0"_s);
-        WASM_VALIDATOR_FAIL_IF(b.type() != Types::V128, "type mismatch for argument 1"_s);
-        WASM_VALIDATOR_FAIL_IF(c.type() != Types::V128, "type mismatch for argument 2"_s);
-
-        if (Context::tierSupportsSIMD()) {
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addSIMDRelaxedFMA(op, SIMDInfo { lane, signMode }, a, b, c, result));
-            m_expressionStack.constructAndAppend(Types::V128, result);
-            return { };
-        }
-        return pushUnreachable(Types::V128);
-    }
-    default:
-        ASSERT_NOT_REACHED();
-        WASM_PARSER_FAIL_IF(true, "invalid simd op "_s, SIMDLaneOperationDump(op));
-        break;
-    }
-    return { };
-}
-#endif
-
-template<typename Context>
-auto FunctionParser<Context>::parseTableIndex(unsigned& result) -> PartialResult
-{
-    unsigned tableIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(tableIndex), "can't parse table index"_s);
-    WASM_VALIDATOR_FAIL_IF(tableIndex >= m_info.tableCount(), "table index "_s, tableIndex, " is invalid, limit is "_s, m_info.tableCount());
-    result = tableIndex;
-    return { };
-}
-
-template<typename Context>
-ALWAYS_INLINE auto FunctionParser<Context>::parseIndexForLocal(uint32_t& resultIndex) -> PartialResult
-{
-    uint32_t index;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(index), "can't get index for local"_s);
-    WASM_VALIDATOR_FAIL_IF(index >= m_locals.size(), "attempt to use unknown local "_s, index, ", the number of locals is "_s, m_locals.size());
-    resultIndex = index;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseIndexForGlobal(uint32_t& resultIndex) -> PartialResult
-{
-    uint32_t index;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(index), "can't get global's index"_s);
-    WASM_VALIDATOR_FAIL_IF(index >= m_info.globals.size(), index, " of unknown global, limit is "_s, m_info.globals.size());
-    resultIndex = index;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseFunctionIndex(FunctionSpaceIndex& resultIndex) -> PartialResult
-{
-    uint32_t functionIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(functionIndex), "can't parse function index"_s);
-    WASM_PARSER_FAIL_IF(functionIndex >= m_info.functionIndexSpaceSize(), "function index "_s, functionIndex, " exceeds function index space "_s, m_info.functionIndexSpaceSize());
-    resultIndex = FunctionSpaceIndex(functionIndex);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseExceptionIndex(uint32_t& result) -> PartialResult
-{
-    uint32_t exceptionIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(exceptionIndex), "can't parse exception index"_s);
-    WASM_VALIDATOR_FAIL_IF(exceptionIndex >= m_info.exceptionIndexSpaceSize(), "exception index "_s, exceptionIndex, " is invalid, limit is "_s, m_info.exceptionIndexSpaceSize());
-    result = exceptionIndex;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseBranchTarget(uint32_t& resultTarget, uint32_t unreachableBlocks) -> PartialResult
-{
-    uint32_t target;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(target), "can't get br / br_if's target"_s);
-
-    auto controlStackSize = m_controlStack.size();
-    // Take into account the unreachable blocks in the control stack that were not added because they were unrechable
-    if (unreachableBlocks)
-        controlStackSize += (unreachableBlocks - 1);
-    WASM_PARSER_FAIL_IF(target >= controlStackSize, "br / br_if's target "_s, target, " exceeds control stack size "_s, controlStackSize);
-
-    resultTarget = target;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseDelegateTarget(uint32_t& resultTarget, uint32_t unreachableBlocks) -> PartialResult
-{
-    // Right now, control stack includes try-delegate block, and delegate needs to specify outer scope.
-    uint32_t target;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(target), "can't get delegate target"_s);
-    Checked<uint32_t, RecordOverflow> controlStackSize { m_controlStack.size() };
-    if (unreachableBlocks)
-        controlStackSize += (unreachableBlocks - 1); // The first block is in the control stack already.
-    controlStackSize -= 1; // delegate target does not include the current block.
-    WASM_PARSER_FAIL_IF(controlStackSize.hasOverflowed(), "invalid control stack size"_s);
-    WASM_PARSER_FAIL_IF(target >= controlStackSize.value(), "delegate target "_s, target, " exceeds control stack size "_s, controlStackSize.value());
-    resultTarget = target;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseElementIndex(unsigned& result) -> PartialResult
-{
-    unsigned elementIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(elementIndex), "can't parse element index"_s);
-    WASM_VALIDATOR_FAIL_IF(elementIndex >= m_info.elementCount(), "element index "_s, elementIndex, " is invalid, limit is "_s, m_info.elementCount());
-    result = elementIndex;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseDataSegmentIndex(unsigned& result) -> PartialResult
-{
-    unsigned dataSegmentIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(dataSegmentIndex), "can't parse data segment index"_s);
-    WASM_VALIDATOR_FAIL_IF(dataSegmentIndex >= m_info.dataSegmentsCount(), "data segment index "_s, dataSegmentIndex, " is invalid, limit is "_s, m_info.dataSegmentsCount());
-    result = dataSegmentIndex;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseMemoryIndex(uint8_t& result) -> PartialResult {
-    uint32_t memoryIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(memoryIndex), "can't get memory index"_s);
-    WASM_VALIDATOR_FAIL_IF(memoryIndex >= m_info.memoryCount(), "memory index "_s, memoryIndex, " is out of range"_s);
-    result = memoryIndex;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseMemoryIndexAndFixupAlignment(uint32_t& alignment, uint8_t& result) -> PartialResult {
-    // memarg ::= a:u32 o:u64 (if a < 2^6) | a:u32 x:memidx o:u64 (if 2^6 <= a < 2^7)
-    WASM_PARSER_FAIL_IF(alignment >= (1 << 7), "byte alignment immediate "_s, alignment, " is too large"_s);
-    bool hasMemoryIndex = alignment & (1 << 6);
-    alignment = alignment & 0b111111;
-    result = 0;
-    if (hasMemoryIndex)
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(result));
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseMemoryOffset(uint8_t memoryIndex, uint64_t& result) -> PartialResult
-{
-    // The offset is encoded as a u64 whatever the memory's address type is; only its value is
-    // restricted to the range the address type can hold.
-    WASM_PARSER_FAIL_IF(!parseVarUInt64(result), "can't get memory offset"_s);
-    WASM_VALIDATOR_FAIL_IF(!m_info.memory(memoryIndex).isMemory64() && result > UINT32_MAX, "memory offset "_s, result, " is out of range for an i32 memory"_s);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseTableInitImmediates(TableInitImmediates& result) -> PartialResult
-{
-    unsigned elementIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseElementIndex(elementIndex));
-
-    unsigned tableIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseTableIndex(tableIndex));
-
-    result.elementIndex = elementIndex;
-    result.tableIndex = tableIndex;
-
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseTableCopyImmediates(TableCopyImmediates& result) -> PartialResult
-{
-    unsigned dstTableIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(dstTableIndex), "can't parse destination table index"_s);
-    WASM_VALIDATOR_FAIL_IF(dstTableIndex >= m_info.tableCount(), "table index "_s, dstTableIndex, " is invalid, limit is "_s, m_info.tableCount());
-
-    unsigned srcTableIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(srcTableIndex), "can't parse source table index"_s);
-    WASM_VALIDATOR_FAIL_IF(srcTableIndex >= m_info.tableCount(), "table index "_s, srcTableIndex, " is invalid, limit is "_s, m_info.tableCount());
-
-    result.dstTableIndex = dstTableIndex;
-    result.srcTableIndex = srcTableIndex;
-
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseCallIndirectImmediates(uint32_t& signatureIndex, uint32_t& tableIndex) -> PartialResult
-{
-    WASM_PARSER_FAIL_IF(!m_info.tableCount(), "call_indirect is only valid when a table is defined or imported"_s);
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(signatureIndex), "can't get call_indirect's signature index"_s);
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(tableIndex), "can't get call_indirect's table index"_s);
-    WASM_PARSER_FAIL_IF(tableIndex >= m_info.tableCount(), "call_indirect's table index "_s, tableIndex, " invalid, limit is "_s, m_info.tableCount());
-    WASM_PARSER_FAIL_IF(m_info.typeCount() <= signatureIndex, "call_indirect's signature index "_s, signatureIndex, " exceeds known signatures "_s, m_info.typeCount());
-    WASM_PARSER_FAIL_IF(m_info.tables[tableIndex].type() != TableElementType::Funcref, "call_indirect is only valid when a table has type funcref"_s);
-    WASM_VALIDATOR_FAIL_IF(m_info.rtt(TypeSignatureIndex(signatureIndex)).kind() != RTTKind::Function, "invalid type index (not a function signature) for call_indirect, got ", signatureIndex);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseAnnotatedSelectImmediates(AnnotatedSelectImmediates& result) -> PartialResult
-{
-    uint32_t sizeOfAnnotationVector;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(sizeOfAnnotationVector), "select can't parse the size of annotation vector"_s);
-    WASM_PARSER_FAIL_IF(sizeOfAnnotationVector != 1, "select invalid result arity for"_s);
-
-    Type targetType;
-    WASM_PARSER_FAIL_IF(!parseValueType(m_info, targetType), "select can't parse annotations"_s);
-
-    result.sizeOfAnnotationVector = sizeOfAnnotationVector;
-    result.targetType = targetType;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseMemoryFillImmediate(uint8_t& memoryIndex) -> PartialResult
-{
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(memoryIndex));
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseMemoryCopyImmediates(uint8_t& dstMemoryIndex, uint8_t& srcMemoryIndex) -> PartialResult
-{
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(dstMemoryIndex));
-
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(srcMemoryIndex));
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseMemoryInitImmediates(MemoryInitImmediates& result) -> PartialResult
-{
-    unsigned dataSegmentIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseDataSegmentIndex(dataSegmentIndex));
-
-    uint8_t memoryIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(memoryIndex));
-
-    result.memoryIndex = memoryIndex;
-    result.dataSegmentIndex = dataSegmentIndex;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseStructTypeIndex(TypeSignatureIndex& structTypeIndex, ASCIILiteral operation) -> PartialResult
-{
-    uint32_t typeIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(typeIndex), "can't get type index for "_s, operation);
-    WASM_VALIDATOR_FAIL_IF(typeIndex >= m_info.typeCount(), operation, " index "_s, typeIndex, " is out of bound"_s);
-    structTypeIndex = TypeSignatureIndex(typeIndex);
-    const auto& typeRTT = m_info.rtt(structTypeIndex);
-    WASM_VALIDATOR_FAIL_IF(typeRTT.kind() != RTTKind::Struct, operation, ": invalid type index "_s, typeIndex);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseStructFieldIndex(uint32_t& structFieldIndex, const RTT& structType, ASCIILiteral operation) -> PartialResult
-{
-    uint32_t fieldIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(fieldIndex), "can't get type index for "_s, operation);
-    WASM_PARSER_FAIL_IF(fieldIndex >= structType.fieldCount(), operation, " field immediate "_s, fieldIndex, " is out of bounds"_s);
-
-    structFieldIndex = fieldIndex;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseStructTypeIndexAndFieldIndex(StructTypeIndexAndFieldIndex& result, ASCIILiteral operation) -> PartialResult
-{
-    TypeSignatureIndex structTypeIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndex(structTypeIndex, operation));
-
-    const auto& typeRTT = m_info.rtt(structTypeIndex);
-    uint32_t fieldIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseStructFieldIndex(fieldIndex, typeRTT, operation));
-
-    result.fieldIndex = fieldIndex;
-    result.structTypeIndex = structTypeIndex;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseStructFieldManipulation(StructFieldManipulation& result, ASCIILiteral operation) -> PartialResult
-{
-    StructTypeIndexAndFieldIndex typeIndexAndFieldIndex;
-    WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndexAndFieldIndex(typeIndexAndFieldIndex, operation));
-
-    TypedExpression structRef;
-    WASM_TRY_POP_EXPRESSION_STACK_INTO(structRef, "struct reference"_s);
-    Type structRefType = Type { TypeKind::RefNull, m_info.rtt(typeIndexAndFieldIndex.structTypeIndex).asTypeIndex() };
-    WASM_VALIDATOR_FAIL_IF(!isSubtype(structRef.type(), structRefType), operation, " structref to type "_s, structRef.type(), " expected "_s, structRefType);
-
-    const auto& structType = m_info.rtt(typeIndexAndFieldIndex.structTypeIndex);
-    WASM_VALIDATOR_FAIL_IF(structType.kind() != RTTKind::Struct, operation, " type index points into a non struct type"_s);
-
-    result.structReference = structRef;
-    result.indices.fieldIndex = typeIndexAndFieldIndex.fieldIndex;
-    result.indices.structTypeIndex = typeIndexAndFieldIndex.structTypeIndex;
-    result.field = structType.field(result.indices.fieldIndex);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::checkBranchTarget(const ControlType& target, BranchConditionalityTag conditionality) -> PartialResult
-{
-    if (!target.branchTargetArity())
-        return { };
-
-    const uint32_t sliceSize = m_expressionStack.size() - m_currentStackBegin;
-    WASM_VALIDATOR_FAIL_IF(sliceSize < target.branchTargetArity(), ControlType::isTopLevel(target) ? "branch out of function"_s : "branch to block"_s, " on expression stack of size "_s, sliceSize, ", but block, "_s, target.signature() , " expects "_s, target.branchTargetArity(), " values"_s);
-
-    const unsigned offset = m_expressionStack.size() - target.branchTargetArity();
-    for (unsigned i = 0; i < target.branchTargetArity(); ++i) {
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(m_expressionStack[offset + i].type(), target.branchTargetType(i)), "branch's stack type is not a subtype of block's type branch target type. Stack value has type "_s, m_expressionStack[offset + i].type(), " but branch target expects a value of "_s, target.branchTargetType(i), " at index "_s, i);
-
-        if (conditionality == Conditional) {
-            // Types must widen to the branch target type via subtyping. See https://github.com/WebAssembly/gc/issues/516.
-            // We only do this for conditional branches, because in unconditional branches we cannot observe the
-            // broadening of our local values after the branch - we instead jump to a different block with exactly its
-            // parameter types.
-            m_expressionStack[offset + i].setType(target.branchTargetType(i));
-        }
-    }
-
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::checkLocalInitialized(uint32_t index) -> PartialResult
-{
-    // If typed funcrefs are off, non-defaultable locals fail earlier.
-    if (isDefaultableType(typeOfLocal(index)))
-        return { };
-
-    WASM_VALIDATOR_FAIL_IF(!localIsInitialized(index), "non-defaultable function local "_s, index, " is accessed before initialization"_s);
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::checkArgumentsAndWiden(const BlockSignature& blockSignature) -> PartialResult
-{
-    const uint32_t argumentCount = blockSignature.argumentCount();
-    const uint32_t sliceSize = m_expressionStack.size() - m_currentStackBegin;
-    WASM_VALIDATOR_FAIL_IF(sliceSize < argumentCount, "Too few values on stack for block. Block expects "_s, argumentCount, ", but only "_s, sliceSize, " were present. Block has signature: "_s, blockSignature);
-    const uint32_t offset = m_expressionStack.size() - argumentCount;
-    for (unsigned i = 0; i < argumentCount; ++i) {
-        auto& slot = m_expressionStack[offset + i];
-        const auto expectedType = blockSignature.argumentType(i);
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(slot.type(), expectedType), "Block expects the argument at index "_s, i, " to be "_s, expectedType, " but argument has type "_s, slot.type());
-        // Widen the operand to the block's declared parameter type, per the spec's
-        // push_ctrl(op, in, out) doing push_vals(in): the block body must be validated
-        // against its declared parameter types, not the narrower subtype that flowed in.
-        // https://webassembly.github.io/spec/core/bikeshed/#validation-of-opcode-sequences
-        slot.setType(expectedType);
-    }
-
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::checkResultsAndWiden(const BlockSignature& blockSignature) -> PartialResult
-{
-    const uint32_t sliceSize = m_expressionStack.size() - m_currentStackBegin;
-    WASM_VALIDATOR_FAIL_IF(blockSignature.returnCount() != sliceSize, " block with type: "_s, blockSignature, " returns: "_s, blockSignature.returnCount(), " but stack has: "_s, sliceSize, " values"_s);
-    for (unsigned i = 0; i < blockSignature.returnCount(); ++i) {
-        auto& slot = m_expressionStack[m_currentStackBegin + i];
-        const auto expectedType = blockSignature.returnType(i);
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(slot.type(), expectedType), "control flow returns with unexpected type. "_s, slot.type(), " is not a "_s, expectedType);
-        // Widen the operand to the block's declared result type, per the spec's
-        // end doing push_vals(frame.end_types): results leave the block as the
-        // declared type, not the narrower subtype that reached the end.
-        // https://webassembly.github.io/spec/core/bikeshed/#validation-of-opcode-sequences
-        slot.setType(expectedType);
-    }
-
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::endBlockAndCheckResultTypes(ControlEntry& entry) -> PartialResult
-{
-    // Widen each result to the block signature type before ending the block.
-    // FIXME: mutating the expression stack for the block result is effectful, but there's no
-    // better API yet. See https://bugs.webkit.org/show_bug.cgi?id=164353
-    WASM_FAIL_IF_HELPER_FAILS(checkResultsAndWiden(entry.controlData.signature()));
-    const uint32_t parentBegin = parentEntryBegin();
-    auto enclosedStack = m_expressionStack.mutableSpan().subspan(parentBegin);
-    // We should avoid adding other callsites of endBlock. Since a new block is a sign of a
-    // merge point and it would be a security bug to fail to widen the types.
-    WASM_TRY_ADD_TO_CONTEXT(endBlock(entry, enclosedStack));
-    m_currentStackBegin = parentBegin;
-    return { };
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseArrayTypeDefinition(ASCIILiteral operation, bool isNullable, TypeSignatureIndex& typeIndex, FieldType& elementType, Type& arrayRefType) -> PartialResult
-{
-    // Parse type index
-    uint32_t rawTypeIndex;
-    WASM_PARSER_FAIL_IF(!parseVarUInt32(rawTypeIndex), "can't get type index for "_s, operation);
-    WASM_VALIDATOR_FAIL_IF(rawTypeIndex >= m_info.typeCount(), operation, " index "_s, rawTypeIndex, " is out of bounds"_s);
-
-    typeIndex = TypeSignatureIndex(rawTypeIndex);
-
-    // Get the corresponding RTT (post-canonicalization)
-    const auto& expandedRTT = m_info.rtt(typeIndex);
-
-    // Check that it's an array type
-    WASM_VALIDATOR_FAIL_IF(expandedRTT.kind() != RTTKind::Array, operation, " index "_s, rawTypeIndex, " does not reference an array definition"_s);
-
-    // Extract the field type
-    elementType = expandedRTT.elementType();
-
-    // Construct the reference type for references to this array, it's important that the
-    // index is for the un-expanded original type definition.
-    arrayRefType = Type { isNullable ? TypeKind::RefNull : TypeKind::Ref, m_info.rtt(typeIndex).asTypeIndex() };
-
-    return { };
-}
-
-// Sets shouldContinue to true if parsing should continue after, false if parseExpression() should return.
-template <typename Context>
-ALWAYS_INLINE auto FunctionParser<Context>::parseNestedBlocksEagerly(bool& shouldContinue) -> PartialResult
-{
-    shouldContinue = true;
-    do {
-        int8_t kindByte;
-        BlockSignature inlineSignature;
-
-        // Only attempt to parse the most optimistic case of a single non-ref or void return signature.
-        if (peekInt7(kindByte) && isValidTypeKind(kindByte)) [[likely]] {
-            TypeKind typeKind = static_cast<TypeKind>(kindByte);
-            Type type = { typeKind, invalidTypeIndex };
-            if (!(type.isVoid() || isValueType(type))) [[unlikely]]
-                return { };
-            inlineSignature = BlockSignature { type };
-            m_offset++;
-        } else
-            return { };
-
-        ASSERT(!inlineSignature.argumentCount());
-
-        ControlType block;
-        WASM_TRY_ADD_TO_CONTEXT(addBlock(WTF::move(inlineSignature), std::span<TypedExpression>(), block));
-        switchToBlock(WTF::move(block), 0);
-
-        if (m_offset >= source().size()) {
-            shouldContinue = false;
-            return { };
-        }
-
-        OpType nextOpcode = static_cast<OpType>(source()[m_offset]);
-        if (!isValidOpType(nextOpcode)) {
-            shouldContinue = false;
-            return { };
-        }
-
-        m_currentOpcode = nextOpcode;
-    } while (m_currentOpcode == OpType::Block && m_offset++);
-
-    shouldContinue = false;
-    return { };
-}
-
-template<typename Context>
-ALWAYS_INLINE auto FunctionParser<Context>::parseImmLaneIdx(uint8_t laneCount, uint8_t& result) -> PartialResult
-{
-    RELEASE_ASSERT(laneCount == 2 || laneCount == 4 || laneCount == 8 || laneCount == 16 || laneCount == 32);
-    WASM_PARSER_FAIL_IF(!parseUInt8(result), "Could not parse the lane index immediate byte."_s);
-    WASM_PARSER_FAIL_IF(result >= laneCount, "Lane index immediate is too large, saw "_s, laneCount, ", expected an ImmLaneIdx"_s, laneCount);
-    return { };
-}
-
-template<typename Context>
-ALWAYS_INLINE auto FunctionParser<Context>::parseBlockSignature(const ModuleInformation& info, BlockSignature& result) -> PartialResult
-{
-    int8_t kindByte;
-    if (peekInt7(kindByte) && isValidTypeKind(kindByte)) {
-        TypeKind typeKind = static_cast<TypeKind>(kindByte);
-
-        if ((isValidHeapTypeKind(kindByte) || typeKind == TypeKind::Ref || typeKind == TypeKind::RefNull))
-            return parseReftypeSignature(info, result);
-
-        Type type = { typeKind, invalidTypeIndex };
-        WASM_PARSER_FAIL_IF(!(isValueType(type) || type.isVoid()), "result type of block: "_s, makeString(type.kind()), " is not a value type or Void"_s);
-
-        result = BlockSignature { type };
-        m_offset++;
-        return { };
-    }
-
-    int64_t index;
-    WASM_PARSER_FAIL_IF(!parseVarInt64(index), "Block-like instruction doesn't return value type but can't decode type section index"_s);
-    WASM_PARSER_FAIL_IF(index < 0, "Block-like instruction signature index is negative"_s);
-    WASM_PARSER_FAIL_IF(static_cast<size_t>(index) >= info.typeCount(), "Block-like instruction signature index is out of bounds. Index: "_s, index, " type index space: "_s, info.typeCount());
-
-    TypeSignatureIndex typeSignatureIndex(index);
-    const auto& signatureRTT = info.rtt(typeSignatureIndex);
-    WASM_PARSER_FAIL_IF(signatureRTT.kind() != RTTKind::Function, "Block-like instruction signature index does not refer to a function type definition"_s);
-
-    result = BlockSignature { signatureRTT };
-    return { };
-}
-
-template<typename Context>
-inline auto FunctionParser<Context>::parseReftypeSignature(const ModuleInformation& info, BlockSignature& result) -> PartialResult
-{
-    Type resultType;
-    WASM_PARSER_FAIL_IF(!parseValueType(info, resultType), "result type of block is not a valid ref type"_s);
-    result = BlockSignature { resultType };
-
-    return { };
-}
-
-template <typename Context>
-ALWAYS_INLINE void FunctionParser<Context>::switchToBlock(ControlType&& block, uint32_t argumentCount)
-{
-    ASSERT(m_currentStackBegin == parentEntryBegin());
-    const uint32_t newBegin = m_expressionStack.size() - argumentCount;
-    m_controlStack.constructAndAppend(FixedVector<TypedExpression> { }, newBegin, getLocalInitStackHeight(), WTF::move(block));
-    m_currentStackBegin = newBegin;
-}
-
-template<typename Context>
-auto FunctionParser<Context>::parseExpression() -> PartialResult
-{
-    switch (m_currentOpcode) {
-#define CREATE_CASE(name, id, b3op, inc, lhsType, rhsType, returnType) case OpType::name: return binaryCase(OpType::name, &Context::add##name, Types::returnType, Types::lhsType, Types::rhsType);
-        FOR_EACH_WASM_NON_COMPARE_BINARY_OP(CREATE_CASE)
-#undef CREATE_CASE
-
-#define CREATE_CASE(name, id, b3op, inc, lhsType, rhsType, returnType) case OpType::name: return binaryCompareCase(OpType::name, &Context::add##name, Types::returnType, Types::lhsType, Types::rhsType);
-        FOR_EACH_WASM_COMPARE_BINARY_OP(CREATE_CASE)
-#undef CREATE_CASE
-
-#define CREATE_CASE(name, id, b3op, inc, operandType, returnType) case OpType::name: return unaryCase(OpType::name, &Context::add##name, Types::returnType, Types::operandType);
-        FOR_EACH_WASM_NON_COMPARE_UNARY_OP(CREATE_CASE)
-#undef CREATE_CASE
-
-#define CREATE_CASE(name, id, b3op, inc, operandType, returnType) case OpType::name: return unaryCompareCase(OpType::name, &Context::add##name, Types::returnType, Types::operandType);
-        FOR_EACH_WASM_COMPARE_UNARY_OP(CREATE_CASE)
-#undef CREATE_CASE
-
-    case Select: {
-        TypedExpression condition;
-        TypedExpression zero;
-        TypedExpression nonZero;
-
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(condition, "select condition"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(zero, "select zero"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(nonZero, "select non-zero"_s);
-
-        WASM_PARSER_FAIL_IF(isRefType(nonZero.type()) || isRefType(nonZero.type()), "can't use ref-types with unannotated select"_s);
-
-        WASM_VALIDATOR_FAIL_IF(!condition.type().isI32(), "select condition must be i32, got "_s, condition.type());
-        WASM_VALIDATOR_FAIL_IF(nonZero.type() != zero.type(), "select result types must match, got "_s, nonZero.type(), " and "_s, zero.type());
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addSelect(condition, nonZero, zero, result));
-
-        m_expressionStack.constructAndAppend(zero.type(), result);
-        return { };
-    }
-
-    case AnnotatedSelect: {
-        AnnotatedSelectImmediates immediates;
-        WASM_FAIL_IF_HELPER_FAILS(parseAnnotatedSelectImmediates(immediates));
-
-        TypedExpression condition;
-        TypedExpression zero;
-        TypedExpression nonZero;
-
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(condition, "select condition"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(zero, "select zero"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(nonZero, "select non-zero"_s);
-
-        WASM_VALIDATOR_FAIL_IF(!condition.type().isI32(), "select condition must be i32, got "_s, condition.type());
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(nonZero.type(), immediates.targetType), "select result types must match, got "_s, nonZero.type(), " and "_s, immediates.targetType);
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(zero.type(), immediates.targetType), "select result types must match, got "_s, zero.type(), " and "_s, immediates.targetType);
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addSelect(condition, nonZero, zero, result));
-
-        m_expressionStack.constructAndAppend(immediates.targetType, result);
-        return { };
-    }
-
-#define CREATE_CASE(name, id, b3op, inc, memoryType) case OpType::name: return load(Types::memoryType);
-FOR_EACH_WASM_MEMORY_LOAD_OP(CREATE_CASE)
-#undef CREATE_CASE
-
-#define CREATE_CASE(name, id, b3op, inc, memoryType) case OpType::name: return store(Types::memoryType);
-FOR_EACH_WASM_MEMORY_STORE_OP(CREATE_CASE)
-#undef CREATE_CASE
-
-    case F32Const: {
-        uint32_t constant;
-        WASM_PARSER_FAIL_IF(!parseUInt32(constant), "can't parse 32-bit floating-point constant"_s);
-        m_expressionStack.constructAndAppend(Types::F32, m_context.addConstant(Types::F32, constant));
-        return { };
-    }
-
-    case I32Const: {
-        int32_t constant;
-        WASM_PARSER_FAIL_IF(!parseVarInt32(constant), "can't parse 32-bit constant"_s);
-        m_expressionStack.constructAndAppend(Types::I32, m_context.addConstant(Types::I32, constant));
-        return { };
-    }
-
-    case F64Const: {
-        uint64_t constant;
-        WASM_PARSER_FAIL_IF(!parseUInt64(constant), "can't parse 64-bit floating-point constant"_s);
-        m_expressionStack.constructAndAppend(Types::F64, m_context.addConstant(Types::F64, constant));
-        return { };
-    }
-
-    case I64Const: {
-        int64_t constant;
-        WASM_PARSER_FAIL_IF(!parseVarInt64(constant), "can't parse 64-bit constant"_s);
-        m_expressionStack.constructAndAppend(Types::I64, m_context.addConstant(Types::I64, constant));
-        return { };
-    }
-
-    case TableGet: {
-        unsigned tableIndex;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(tableIndex), "can't parse table index"_s);
-        WASM_VALIDATOR_FAIL_IF(tableIndex >= m_info.tableCount(), "table index "_s, tableIndex, " is invalid, limit is "_s, m_info.tableCount());
-
-        TypedExpression index;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(index, "table.get"_s);
-        Wasm::TypeKind tableAddressType = m_info.tables[tableIndex].addressType().asWasmTypeKind();
-        WASM_VALIDATOR_FAIL_IF(tableAddressType != index.type().kind(), "table.get index to type "_s, index.type(), " expected "_s, tableAddressType);
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addTableGet(tableIndex, index, result));
-        Type resultType = m_info.tables[tableIndex].wasmType();
-        m_expressionStack.constructAndAppend(resultType, result);
-        return { };
-    }
-
-    case TableSet: {
-        unsigned tableIndex;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(tableIndex), "can't parse table index"_s);
-        WASM_VALIDATOR_FAIL_IF(tableIndex >= m_info.tableCount(), "table index "_s, tableIndex, " is invalid, limit is "_s, m_info.tableCount());
-        TypedExpression value, index;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "table.set"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(index, "table.set"_s);
-        Wasm::TypeKind tableAddressType = m_info.tables[tableIndex].addressType().asWasmTypeKind();
-        WASM_VALIDATOR_FAIL_IF(tableAddressType != index.type().kind(), "table.set index to type "_s, index.type(), " expected "_s, tableAddressType);
-        Type type = m_info.tables[tableIndex].wasmType();
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(value.type(), type), "table.set value to type "_s, value.type(), " expected "_s, type);
-        RELEASE_ASSERT(m_info.tables[tableIndex].type() == TableElementType::Externref || m_info.tables[tableIndex].type() == TableElementType::Funcref);
-        WASM_TRY_ADD_TO_CONTEXT(addTableSet(tableIndex, index, value));
-        return { };
-    }
-
-    case Ext1: {
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse 0xfc extended opcode"_s);
-        m_context.willParseExtendedOpcode();
-
-        Ext1OpType op = static_cast<Ext1OpType>(m_currentExtOp);
-        switch (op) {
-        case Ext1OpType::TableInit: {
-            TableInitImmediates immediates;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableInitImmediates(immediates));
-
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(m_info.elements[immediates.elementIndex].elementType, m_info.tables[immediates.tableIndex].wasmType()), "table.init requires table's type \"", m_info.tables[immediates.tableIndex].wasmType(), "\" and element's type \"", m_info.elements[immediates.elementIndex].elementType, "\" are the same");
-
-            TypedExpression dstOffset;
-            TypedExpression srcOffset;
-            TypedExpression length;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(length, "table.init"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(srcOffset, "table.init"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstOffset, "table.init"_s);
-
-            Wasm::TypeKind tableAddressType = m_info.tables[immediates.tableIndex].addressType().asWasmTypeKind();
-            WASM_VALIDATOR_FAIL_IF(dstOffset.type().kind() != tableAddressType, "table.init dst_offset to type "_s, dstOffset.type(), " expected "_s, tableAddressType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != srcOffset.type().kind(), "table.init src_offset to type "_s, srcOffset.type(), " expected "_s, TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != length.type().kind(), "table.init length to type "_s, length.type(), " expected "_s, TypeKind::I32);
-
-            WASM_TRY_ADD_TO_CONTEXT(addTableInit(immediates.elementIndex, immediates.tableIndex, dstOffset, srcOffset, length));
             break;
         }
-        case Ext1OpType::ElemDrop: {
-            unsigned elementIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseElementIndex(elementIndex));
-
-            WASM_TRY_ADD_TO_CONTEXT(addElemDrop(elementIndex));
-            break;
-        }
-        case Ext1OpType::TableSize: {
-            unsigned tableIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableIndex(tableIndex));
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addTableSize(tableIndex, result));
-
-            Wasm::Type tableAddressType = m_info.table(tableIndex).addressType().asWasmType();
-            m_expressionStack.constructAndAppend(tableAddressType, result);
-            break;
-        }
-        case Ext1OpType::TableGrow: {
-            unsigned tableIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableIndex(tableIndex));
-
-            TypedExpression fill;
-            TypedExpression delta;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(delta, "table.grow"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(fill, "table.grow"_s);
-
-            Type tableType = m_info.tables[tableIndex].wasmType();
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(fill.type(), tableType), "table.grow expects fill value of type "_s, tableType, " got "_s, fill.type());
-            AddressType addressType = m_info.table(tableIndex).addressType();
-            WASM_VALIDATOR_FAIL_IF(delta.type().kind() != addressType.asWasmTypeKind(), "table.grow expects an "_s, addressType.is64Bit() ? "i64"_s : "i32"_s, " delta value, got "_s, delta.type());
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addTableGrow(tableIndex, fill, delta, result));
-
-            Wasm::Type tableAddressType = m_info.table(tableIndex).addressType().asWasmType();
-            m_expressionStack.constructAndAppend(tableAddressType, result);
-            break;
-        }
-        case Ext1OpType::TableFill: {
-            unsigned tableIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableIndex(tableIndex));
-
-            TypedExpression offset, fill, count;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(count, "table.fill"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(fill, "table.fill"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(offset, "table.fill"_s);
-
-            auto table = m_info.tables[tableIndex];
-            auto tableType = table.wasmType();
-            auto addressTypeKind = table.addressType().asWasmTypeKind();
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(fill.type(), tableType), "table.fill expects fill value of type "_s, tableType, " got "_s, fill.type());
-            WASM_VALIDATOR_FAIL_IF(offset.type().kind() != addressTypeKind, "table.fill expects an "_s, addressTypeKind, " offset value, got "_s, offset.type());
-            WASM_VALIDATOR_FAIL_IF(count.type().kind() != addressTypeKind, "table.fill expects an "_s, addressTypeKind, " count value, got "_s, count.type());
-
-            WASM_TRY_ADD_TO_CONTEXT(addTableFill(tableIndex, offset, fill, count));
-            break;
-        }
-        case Ext1OpType::TableCopy: {
-            TableCopyImmediates immediates;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableCopyImmediates(immediates));
-
-            const auto srcType = m_info.table(immediates.srcTableIndex).wasmType();
-            const auto dstType = m_info.table(immediates.dstTableIndex).wasmType();
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(srcType, dstType), "type mismatch at table.copy. got "_s, srcType, " and "_s, dstType);
-
-            TypedExpression dstOffset;
-            TypedExpression srcOffset;
-            TypedExpression length;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(length, "table.copy"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(srcOffset, "table.copy"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstOffset, "table.copy"_s);
-
-            auto dstTableAddressType = m_info.tables[immediates.dstTableIndex].addressType();
-            auto srcTableAddressType = m_info.tables[immediates.srcTableIndex].addressType();
-            WASM_VALIDATOR_FAIL_IF(dstOffset.type().kind() != dstTableAddressType.asWasmTypeKind(), "table.copy dst_offset to type "_s, dstOffset.type(), " expected "_s, dstTableAddressType.asWasmTypeKind());
-            WASM_VALIDATOR_FAIL_IF(srcOffset.type().kind() != srcTableAddressType.asWasmTypeKind(), "table.copy src_offset to type "_s, srcOffset.type(), " expected "_s, srcTableAddressType.asWasmTypeKind());
-
-            if (dstTableAddressType.is64Bit() && srcTableAddressType.is64Bit())
-                WASM_VALIDATOR_FAIL_IF(length.type().kind() != TypeKind::I64, "table.copy length to type "_s, length.type(), " expected "_s, TypeKind::I64);
-            else
-                WASM_VALIDATOR_FAIL_IF(length.type().kind() != TypeKind::I32, "table.copy length to type "_s, length.type(), " expected "_s, TypeKind::I32);
-
-            WASM_TRY_ADD_TO_CONTEXT(addTableCopy(immediates.dstTableIndex, immediates.srcTableIndex, dstOffset, srcOffset, length));
-            break;
-        }
-        case Ext1OpType::MemoryFill: {
-            WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "memory must be present");
-
-            uint8_t memoryIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryFillImmediate(memoryIndex));
-
-            TypedExpression dstAddress;
-            TypedExpression targetValue;
-            TypedExpression count;
-
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(count, "memory.fill");
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(targetValue, "memory.fill");
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstAddress, "memory.fill");
-
-            if (m_info.memory(memoryIndex).isMemory64()) {
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != dstAddress.type().kind(), "memory.fill dstAddress to type ", dstAddress.type(), " expected ", TypeKind::I64);
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != targetValue.type().kind(), "memory.fill targetValue to type ", targetValue.type(), " expected ", TypeKind::I32);
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != count.type().kind(), "memory.fill size to type ", count.type(), " expected ", TypeKind::I64);
+        case WasmEventKind::FusedUnaryBranchCompare:
+        case WasmEventKind::FusedUnaryIfCompare: {
+            if constexpr (!Context::shouldFuseBranchCompare)
+                RELEASE_ASSERT_NOT_REACHED();
+            OpType compareOp = static_cast<OpType>(event.flags & WasmEventFlagOpcodeMask);
+            TypedExpression value = pop("unary"_s);
+            if (event.kind == static_cast<uint16_t>(WasmEventKind::FusedUnaryBranchCompare)) {
+                ControlType& data = controlAtDepth(event.imm0);
+                widenCondBranch(data);
+                WASM_TRY_ADD_TO_CONTEXT(addFusedBranchCompare(compareOp, data, value, expressionStack()));
             } else {
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != dstAddress.type().kind(), "memory.fill dstAddress to type ", dstAddress.type(), " expected ", TypeKind::I32);
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != targetValue.type().kind(), "memory.fill targetValue to type ", targetValue.type(), " expected ", TypeKind::I32);
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != count.type().kind(), "memory.fill size to type ", count.type(), " expected ", TypeKind::I32);
+                BlockSignature sig = sink.unpackValidatedBlockSig(event.imm0, event.imm1);
+                uint32_t argCount = sig.argumentCount();
+                widenArgs(sig);
+                ControlType control;
+                WASM_TRY_ADD_TO_CONTEXT(addFusedIfCompare(compareOp, value, WTF::move(sig), m_expressionStack.mutableSpan().last(argCount), control));
+                pushControl(WTF::move(control), argCount, true);
             }
-
-            WASM_TRY_ADD_TO_CONTEXT(addMemoryFill(dstAddress, targetValue, count, memoryIndex));
             break;
         }
-        case Ext1OpType::MemoryCopy: {
-            uint8_t dstMemoryIndex, srcMemoryIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryCopyImmediates(dstMemoryIndex, srcMemoryIndex));
-
-            WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "memory must be present");
-
-            TypedExpression dstAddress;
-            TypedExpression srcAddress;
-            TypedExpression count;
-
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(count, "memory.copy");
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(srcAddress, "memory.copy");
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstAddress, "memory.copy");
-
-            if (m_info.memory(dstMemoryIndex).isMemory64())
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != dstAddress.type().kind(), "memory.copy dstAddress to type ", dstAddress.type(), " expected ", TypeKind::I64);
-            else
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != dstAddress.type().kind(), "memory.copy dstAddress to type ", dstAddress.type(), " expected ", TypeKind::I32);
-
-            if (m_info.memory(srcMemoryIndex).isMemory64())
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != srcAddress.type().kind(), "memory.copy targetValue to type ", srcAddress.type(), " expected ", TypeKind::I64);
-            else
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != srcAddress.type().kind(), "memory.copy targetValue to type ", srcAddress.type(), " expected ", TypeKind::I32);
-
-            if (m_info.memory(dstMemoryIndex).isMemory64() && m_info.memory(srcMemoryIndex).isMemory64())
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != count.type().kind(), "memory.copy size to type ", count.type(), " expected ", TypeKind::I64);
-            else
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != count.type().kind(), "memory.copy size to type ", count.type(), " expected ", TypeKind::I32);
-
-            WASM_TRY_ADD_TO_CONTEXT(addMemoryCopy(dstAddress, srcAddress, count, dstMemoryIndex, srcMemoryIndex));
-            break;
-        }
-        case Ext1OpType::MemoryInit: {
-            MemoryInitImmediates immediates;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryInitImmediates(immediates));
-
-            WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "memory must be present");
-
-            TypedExpression dstAddress;
-            TypedExpression srcAddress;
-            TypedExpression length;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(length, "memory.init");
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(srcAddress, "memory.init");
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstAddress, "memory.init");
-
-            if (m_info.memory(immediates.memoryIndex).isMemory64())
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != dstAddress.type().kind(), "memory.init dst address to type ", dstAddress.type(), " expected ", TypeKind::I64);
-            else
-                WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != dstAddress.type().kind(), "memory.init dst address to type ", dstAddress.type(), " expected ", TypeKind::I32);
-
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != srcAddress.type().kind(), "memory.init src address to type ", srcAddress.type(), " expected ", TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != length.type().kind(), "memory.init length to type ", length.type(), " expected ", TypeKind::I32);
-
-            WASM_TRY_ADD_TO_CONTEXT(addMemoryInit(immediates.dataSegmentIndex, dstAddress, srcAddress, length, immediates.memoryIndex));
-            break;
-        }
-        case Ext1OpType::DataDrop: {
-            unsigned dataSegmentIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseDataSegmentIndex(dataSegmentIndex));
-
-            WASM_TRY_ADD_TO_CONTEXT(addDataDrop(dataSegmentIndex));
-            break;
-        }
-
-#define CREATE_CASE(name, id, b3op, inc, operandType, returnType) case Ext1OpType::name: return truncSaturated(op, Types::returnType, Types::operandType);
-        FOR_EACH_WASM_TRUNC_SATURATED_OP(CREATE_CASE)
-#undef CREATE_CASE
-
-        case Ext1OpType::I64Add128:
-        case Ext1OpType::I64Sub128: {
-            WASM_PARSER_FAIL_IF(!Options::useWasmWideArithmetic(), "wasm wide arithmetic is not enabled"_s);
-
-            TypedExpression rhsHi;
-            TypedExpression rhsLo;
-            TypedExpression lhsHi;
-            TypedExpression lhsLo;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(rhsHi, "i64.add128/sub128"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(rhsLo, "i64.add128/sub128"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(lhsHi, "i64.add128/sub128"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(lhsLo, "i64.add128/sub128"_s);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != lhsLo.type().kind(), "i64.add128/sub128 lhs_lo to type "_s, lhsLo.type(), " expected "_s, TypeKind::I64);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != lhsHi.type().kind(), "i64.add128/sub128 lhs_hi to type "_s, lhsHi.type(), " expected "_s, TypeKind::I64);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != rhsLo.type().kind(), "i64.add128/sub128 rhs_lo to type "_s, rhsLo.type(), " expected "_s, TypeKind::I64);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != rhsHi.type().kind(), "i64.add128/sub128 rhs_hi to type "_s, rhsHi.type(), " expected "_s, TypeKind::I64);
-
-            ExpressionType resultLo;
-            ExpressionType resultHi;
-            if (op == Ext1OpType::I64Add128)
-                WASM_TRY_ADD_TO_CONTEXT(addI64Add128(lhsLo, lhsHi, rhsLo, rhsHi, resultLo, resultHi));
-            else
-                WASM_TRY_ADD_TO_CONTEXT(addI64Sub128(lhsLo, lhsHi, rhsLo, rhsHi, resultLo, resultHi));
-            m_expressionStack.constructAndAppend(Types::I64, resultLo);
-            m_expressionStack.constructAndAppend(Types::I64, resultHi);
-            break;
-        }
-
-        case Ext1OpType::I64MulWideS:
-        case Ext1OpType::I64MulWideU: {
-            WASM_PARSER_FAIL_IF(!Options::useWasmWideArithmetic(), "wasm wide arithmetic is not enabled"_s);
-
-            TypedExpression rhs;
-            TypedExpression lhs;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(rhs, "i64.mul_wide"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(lhs, "i64.mul_wide"_s);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != lhs.type().kind(), "i64.mul_wide lhs to type "_s, lhs.type(), " expected "_s, TypeKind::I64);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I64 != rhs.type().kind(), "i64.mul_wide rhs to type "_s, rhs.type(), " expected "_s, TypeKind::I64);
-
-            ExpressionType resultLo;
-            ExpressionType resultHi;
-            if (op == Ext1OpType::I64MulWideS)
-                WASM_TRY_ADD_TO_CONTEXT(addI64MulWideS(lhs, rhs, resultLo, resultHi));
-            else
-                WASM_TRY_ADD_TO_CONTEXT(addI64MulWideU(lhs, rhs, resultLo, resultHi));
-            m_expressionStack.constructAndAppend(Types::I64, resultLo);
-            m_expressionStack.constructAndAppend(Types::I64, resultHi);
-            break;
-        }
-
-        default:
-            WASM_PARSER_FAIL_IF(true, "invalid 0xfc extended op "_s, m_currentExtOp);
-            break;
-        }
-        return { };
-    }
-
-    case ExtGC: {
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse extended GC opcode"_s);
-        m_context.willParseExtendedOpcode();
-
-        ExtGCOpType op = static_cast<ExtGCOpType>(m_currentExtOp);
-        switch (op) {
-        case ExtGCOpType::RefI31: {
-            TypedExpression value;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "ref.i31");
-            WASM_VALIDATOR_FAIL_IF(!value.type().isI32(), "ref.i31 value to type ", value.type(), " expected ", TypeKind::I32);
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addRefI31(value, result));
-
-            m_expressionStack.constructAndAppend(Type { TypeKind::Ref, typeIndexFromTypeKind(TypeKind::I31ref) }, result);
-            break;
-        }
-        case ExtGCOpType::I31GetS: {
-            TypedExpression ref;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(ref, "i31.get_s");
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), Type { TypeKind::RefNull, typeIndexFromTypeKind(TypeKind::I31ref) }), "i31.get_s ref to type ", ref.type(), " expected ", TypeKind::I31ref);
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addI31GetS(ref, result));
-
-            m_expressionStack.constructAndAppend(Types::I32, result);
-            break;
-        }
-        case ExtGCOpType::I31GetU: {
-            TypedExpression ref;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(ref, "i31.get_u");
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), Type { TypeKind::RefNull, typeIndexFromTypeKind(TypeKind::I31ref) }), "i31.get_u ref to type ", ref.type(), " expected ", TypeKind::I31ref);
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addI31GetU(ref, result));
-
-            m_expressionStack.constructAndAppend(Types::I32, result);
-            break;
-        }
-        case ExtGCOpType::ArrayNew: {
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.new"_s, false, typeIndex, fieldType, arrayRefType));
-            Type unpackedElementType = fieldType.type.unpacked();
-
-            TypedExpression value, size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.new");
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "array.new");
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(value.type(), unpackedElementType), "array.new value to type ", value.type(), " expected ", unpackedElementType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.new index to type ", size.type(), " expected ", TypeKind::I32);
-
-            if (unpackedElementType.isV128())
-                m_context.notifyFunctionUsesSIMD();
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addArrayNew(typeIndex, size, value, result));
-
-            m_expressionStack.constructAndAppend(arrayRefType, result);
-
-            break;
-        }
-        case ExtGCOpType::ArrayNewDefault: {
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.new_default"_s, false, typeIndex, fieldType, arrayRefType));
-            WASM_VALIDATOR_FAIL_IF(!isDefaultableType(fieldType.type), "array.new_default index ", typeIndex, " does not reference an array definition with a defaultable type");
-
-            TypedExpression size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.new_default");
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.new_default index to type ", size.type(), " expected ", TypeKind::I32);
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addArrayNewDefault(typeIndex, size, result));
-
-            m_expressionStack.constructAndAppend(arrayRefType, result);
-            break;
-        }
-        case ExtGCOpType::ArrayNewFixed: {
-            // Get the array type and element type
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.new_fixed"_s, false, typeIndex, fieldType, arrayRefType));
-            const Type elementType = fieldType.type.unpacked();
-
-            // Get number of arguments
-            uint32_t argc;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(argc), "can't get argument count for array.new_fixed"_s);
-
-            WASM_VALIDATOR_FAIL_IF(argc > maxArrayNewFixedArgs, "array_new_fixed can take at most "_s, maxArrayNewFixedArgs, " operands. Got "_s, argc);
-
-            // If more arguments are expected than the current stack size, that's an error
-            WASM_VALIDATOR_FAIL_IF(argc > m_expressionStack.size() - m_currentStackBegin, "array_new_fixed: found ", m_expressionStack.size() - m_currentStackBegin, " operands on stack; expected ", argc, " operands");
-
-            // Allocate stack space for arguments
-            ArgumentList args;
-            size_t firstArgumentIndex = m_expressionStack.size() - argc;
-            WASM_ALLOCATOR_FAIL_IF(!args.tryReserveInitialCapacity(argc), "can't allocate enough memory for array.new_fixed "_s, argc, " values"_s);
-            args.grow(argc);
-
-            // Start parsing arguments; the expected type for each one is the unpacked version of the array element type
-            for (size_t i = 0; i < argc; ++i) {
-                TypedExpression arg = m_expressionStack.at(m_expressionStack.size() - i - 1);
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(arg.type(), elementType), "argument type mismatch in array.new_fixed, got ", arg.type(), ", expected a subtype of ", elementType);
-                args[args.size() - i - 1] = arg;
-                m_context.didPopValueFromStack(arg, "GC ArrayNew"_s);
+        case WasmEventKind::FusedBinaryBranchCompare:
+        case WasmEventKind::FusedBinaryIfCompare: {
+            if constexpr (!Context::shouldFuseBranchCompare)
+                RELEASE_ASSERT_NOT_REACHED();
+            TypedExpression right = pop("binary right"_s);
+            TypedExpression left = pop("binary left"_s);
+            OpType compareOp = static_cast<OpType>(event.flags & WasmEventFlagOpcodeMask);
+            bool isIf = event.kind == static_cast<uint16_t>(WasmEventKind::FusedBinaryIfCompare);
+            m_currentOpcodeStartingOffset = static_cast<uint32_t>(isIf ? event.imm3 : event.imm1);
+            m_currentOpcode = isIf ? OpType::If : OpType::BrIf;
+            m_context.willParseOpcode();
+            if (!isIf) {
+                ControlType& data = controlAtDepth(event.imm0);
+                widenCondBranch(data);
+                WASM_TRY_ADD_TO_CONTEXT(addFusedBranchCompare(compareOp, data, left, right, expressionStack()));
+            } else {
+                BlockSignature sig = sink.unpackValidatedBlockSig(event.imm0, event.imm1);
+                uint32_t argCount = sig.argumentCount();
+                widenArgs(sig);
+                ControlType control;
+                WASM_TRY_ADD_TO_CONTEXT(addFusedIfCompare(compareOp, left, right, WTF::move(sig), m_expressionStack.mutableSpan().last(argCount), control));
+                pushControl(WTF::move(control), argCount, true);
             }
-            m_expressionStack.shrink(firstArgumentIndex);
-            // We already checked that the expression stack was deep enough, so it's safe to assert this
-            RELEASE_ASSERT(argc == args.size());
-
-            if (elementType.isV128())
-                m_context.notifyFunctionUsesSIMD();
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addArrayNewFixed(typeIndex, args, result));
-            m_expressionStack.constructAndAppend(arrayRefType, result);
+            m_context.didParseOpcode();
             break;
         }
-        case ExtGCOpType::ArrayNewData: {
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.new_data"_s, false, typeIndex, fieldType, arrayRefType));
-
-            const StorageType storageType = fieldType.type;
-            WASM_VALIDATOR_FAIL_IF(storageType.is<Type>() && isRefType(storageType.as<Type>()), "array.new_data expected numeric, packed, or vector type; found ", storageType.as<Type>());
-
-            uint32_t dataIndex;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(dataIndex), "can't get data segment index for array.new_data"_s);
-            WASM_VALIDATOR_FAIL_IF(!(m_info.dataSegmentsCount()), "array.new_data in module with no data segments");
-            WASM_VALIDATOR_FAIL_IF(dataIndex >= m_info.dataSegmentsCount(), "array.new_data segment index ",
-                dataIndex, " is out of bounds (maximum data segment index is ", *m_info.numberOfDataSegments -1, ")");
-
-            // Get the array size
-            TypedExpression size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.new_data");
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.new_data: size has type ", size.type().kind(), " expected ", TypeKind::I32);
-
-            // Get the offset into the data segment
-            TypedExpression offset;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(offset, "array.new_data");
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != offset.type().kind(), "array.new_data: offset has type ", offset.type().kind(), " expected ", TypeKind::I32);
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addArrayNewData(typeIndex, dataIndex, size, offset, result));
-            m_expressionStack.constructAndAppend(arrayRefType, result);
+        case WasmEventKind::Const: {
+            OpType constOp = static_cast<OpType>(event.flags & WasmEventFlagOpcodeMask);
+            if (constOp == I32Const)
+                m_expressionStack.constructAndAppend(Types::I32, m_context.addConstant(Types::I32, static_cast<int32_t>(event.imm1)));
+            else if (constOp == I64Const)
+                m_expressionStack.constructAndAppend(Types::I64, m_context.addConstant(Types::I64, static_cast<int64_t>(event.imm1)));
+            else if (constOp == F32Const)
+                m_expressionStack.constructAndAppend(Types::F32, m_context.addConstant(Types::F32, static_cast<uint32_t>(event.imm1)));
+            else
+                m_expressionStack.constructAndAppend(Types::F64, m_context.addConstant(Types::F64, event.imm1));
             break;
         }
-        case ExtGCOpType::ArrayNewElem: {
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.new_elem"_s, false, typeIndex, fieldType, arrayRefType));
-
-            // Get the element segment index
-            uint32_t elemSegmentIndex;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(elemSegmentIndex), "can't get elements segment index for array.new_elem"_s);
-            uint32_t numElementsSegments = m_info.elements.size();
-            WASM_VALIDATOR_FAIL_IF(!(numElementsSegments), "array.new_elem in module with no elements segments");
-            WASM_VALIDATOR_FAIL_IF(elemSegmentIndex >= numElementsSegments, "array.new_elem segment index ",
-                elemSegmentIndex, " is out of bounds (maximum element segment index is ", numElementsSegments -1, ")");
-
-            // Get the element type for this segment
-            const Element& elementsSegment = m_info.elements[elemSegmentIndex];
-
-            // Array element type must be a supertype of the element type for this element segment
-            const StorageType storageType = fieldType.type;
-            WASM_VALIDATOR_FAIL_IF(storageType.is<PackedType>(), "type mismatch in array.new_elem: expected `funcref` or `externref`");
-
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(elementsSegment.elementType, storageType.unpacked()), "type mismatch in array.new_elem: segment elements have type ", elementsSegment.elementType, " but array.new_elem operation expects elements of type ", storageType.unpacked());
-
-            // Get the array size
-            TypedExpression size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.new_elem");
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.new_elem: size has type ", size.type().kind(), " expected ", TypeKind::I32);
-
-            // Get the offset into the data segment
-            TypedExpression offset;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(offset, "array.new_elem");
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != offset.type().kind(), "array.new_elem: offset has type ", offset.type().kind(), " expected ", TypeKind::I32);
-
+        case WasmEventKind::Select:
+        case WasmEventKind::AnnotatedSelect: {
+            TypedExpression condition = pop("select condition"_s);
+            TypedExpression zero = pop("select zero"_s);
+            TypedExpression nonZero = pop("select non-zero"_s);
+            Type resultType = event.kind == static_cast<uint16_t>(WasmEventKind::AnnotatedSelect)
+                ? sink.unpackValidatedTypeFromU64(event.imm1)
+                : zero.type();
             ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addArrayNewElem(typeIndex, elemSegmentIndex, size, offset, result));
-            m_expressionStack.constructAndAppend(arrayRefType, result);
-            break;
-        }
-        case ExtGCOpType::ArrayGet:
-        case ExtGCOpType::ArrayGetS:
-        case ExtGCOpType::ArrayGetU: {
-            auto opName = op == ExtGCOpType::ArrayGet ? "array.get"_s : op == ExtGCOpType::ArrayGetS ? "array.get_s"_s : "array.get_u"_s;
-
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition(opName, true, typeIndex, fieldType, arrayRefType));
-            StorageType elementType = fieldType.type;
-
-            // array.get_s and array.get_u are only valid for packed arrays
-            if (op == ExtGCOpType::ArrayGetS || op == ExtGCOpType::ArrayGetU)
-                WASM_PARSER_FAIL_IF(!elementType.is<PackedType>(), opName, " applied to wrong type of array -- expected: i8 or i16, found "_s, elementType.as<Type>().kind());
-
-            // array.get is not valid for packed arrays
-            if (op == ExtGCOpType::ArrayGet)
-                WASM_PARSER_FAIL_IF(elementType.is<PackedType>(), opName, " applied to packed array of "_s, elementType.as<PackedType>(), " -- use array.get_s or array.get_u"_s);
-
-            // The type of the result will be unpacked if the array is packed.
-            const Type resultType = elementType.unpacked();
-            TypedExpression arrayref, index;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(index, "array.get"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(arrayref, "array.get"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(arrayref.type(), arrayRefType), opName, " arrayref to type ", arrayref.type(), " expected ", arrayRefType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != index.type().kind(), "array.get index to type ", index.type(), " expected ", TypeKind::I32);
-
-            if (resultType.isV128())
-                m_context.notifyFunctionUsesSIMD();
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addArrayGet(op, typeIndex, arrayref, index, result));
-
+            WASM_TRY_ADD_TO_CONTEXT(addSelect(condition, nonZero, zero, result));
             m_expressionStack.constructAndAppend(resultType, result);
             break;
         }
-        case ExtGCOpType::ArraySet: {
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.set"_s, true, typeIndex, fieldType, arrayRefType));
-
-            // The type of the result will be unpacked if the array is packed.
-            const Type unpackedElementType = fieldType.type.unpacked();
-
-            WASM_VALIDATOR_FAIL_IF(fieldType.mutability != Mutability::Mutable, "array.set index ", typeIndex, " does not reference a mutable array definition");
-
-            TypedExpression arrayref, index, value;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "array.set"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(index, "array.set"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(arrayref, "array.set"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(arrayref.type(), arrayRefType), "array.set arrayref to type ", arrayref.type(), " expected ", arrayRefType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != index.type().kind(), "array.set index to type ", index.type(), " expected ", TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(value.type(), unpackedElementType), "array.set value to type ", value.type(), " expected ", unpackedElementType);
-
-            if (unpackedElementType.isV128())
-                m_context.notifyFunctionUsesSIMD();
-
-            WASM_TRY_ADD_TO_CONTEXT(addArraySet(typeIndex, arrayref, index, value));
-
+        case WasmEventKind::Drop: {
+            TypedExpression last = pop("can't drop on empty stack"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addDrop(last));
             break;
         }
-        case ExtGCOpType::ArrayLen: {
-            TypedExpression arrayref;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(arrayref, "array.len"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(arrayref.type(), Type { TypeKind::RefNull, typeIndexFromTypeKind(TypeKind::Arrayref) }), "array.len value to type ", arrayref.type(), " expected arrayref");
+        case WasmEventKind::Nop:
+            break;
 
+        case WasmEventKind::GetLocal: {
             ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addArrayLen(arrayref, result));
+            WASM_TRY_ADD_TO_CONTEXT(getLocal(event.imm0, result));
+            m_expressionStack.constructAndAppend(m_locals[event.imm0], result);
+            break;
+        }
+        case WasmEventKind::SetLocal: {
+            TypedExpression value = pop("set_local"_s);
+            WASM_TRY_ADD_TO_CONTEXT(setLocal(event.imm0, value));
+            break;
+        }
+        case WasmEventKind::TeeLocal: {
+            TypedExpression value = pop("tee_local"_s);
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(teeLocal(event.imm0, value, result));
+            m_expressionStack.constructAndAppend(m_locals[event.imm0], result);
+            break;
+        }
+        case WasmEventKind::GetGlobal: {
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(getGlobal(event.imm0, result));
+            m_expressionStack.constructAndAppend(m_info.globals[event.imm0].type, result);
+            break;
+        }
+        case WasmEventKind::SetGlobal: {
+            TypedExpression value = pop("set_global value"_s);
+            WASM_TRY_ADD_TO_CONTEXT(setGlobal(event.imm0, value));
+            break;
+        }
 
+        case WasmEventKind::Load: {
+            uint8_t memIdx = static_cast<uint8_t>(event.imm0);
+            TypedExpression pointer = pop("load pointer"_s);
+            ExpressionType result;
+            LoadOpType loadOp = static_cast<LoadOpType>(event.flags & WasmEventFlagOpcodeMask);
+            switch (static_cast<OpType>(loadOp)) {
+#define CREATE_CASE(name, id, b3op, inc, memoryType) \
+            case OpType::name: \
+                WASM_TRY_ADD_TO_CONTEXT(load(loadOp, pointer, result, event.imm1, memIdx)); \
+                m_expressionStack.constructAndAppend(Types::memoryType, result); \
+                break;
+                FOR_EACH_WASM_MEMORY_LOAD_OP(CREATE_CASE)
+#undef CREATE_CASE
+            default:
+                RELEASE_ASSERT_NOT_REACHED();
+            }
+            break;
+        }
+        case WasmEventKind::Store: {
+            uint8_t memIdx = static_cast<uint8_t>(event.imm0);
+            TypedExpression value = pop("store value"_s);
+            TypedExpression pointer = pop("store pointer"_s);
+            StoreOpType storeOp = static_cast<StoreOpType>(event.flags & WasmEventFlagOpcodeMask);
+            WASM_TRY_ADD_TO_CONTEXT(store(storeOp, pointer, value, event.imm1, memIdx));
+            break;
+        }
+        case WasmEventKind::GrowMemory: {
+            uint8_t memIdx = static_cast<uint8_t>(event.imm0);
+            TypedExpression delta = pop("grow_memory"_s);
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(addGrowMemory(delta, result, memIdx));
+            m_expressionStack.constructAndAppend(m_info.memory(memIdx).isMemory64() ? Types::I64 : Types::I32, result);
+            break;
+        }
+        case WasmEventKind::CurrentMemory: {
+            ExpressionType result;
+            uint8_t memIdx = static_cast<uint8_t>(event.imm0);
+            WASM_TRY_ADD_TO_CONTEXT(addCurrentMemory(result, memIdx));
+            m_expressionStack.constructAndAppend(m_info.memory(memIdx).isMemory64() ? Types::I64 : Types::I32, result);
+            break;
+        }
+        case WasmEventKind::MemoryFill: {
+            uint8_t memIdx = static_cast<uint8_t>(event.imm1);
+            TypedExpression count = pop("memory.fill"_s);
+            TypedExpression targetValue = pop("memory.fill"_s);
+            TypedExpression dstAddress = pop("memory.fill"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addMemoryFill(dstAddress, targetValue, count, memIdx));
+            break;
+        }
+        case WasmEventKind::MemoryCopy: {
+            uint8_t dstMem = static_cast<uint8_t>(event.imm1 >> 8);
+            uint8_t srcMem = static_cast<uint8_t>(event.imm1 & 0xFFu);
+            TypedExpression count = pop("memory.copy"_s);
+            TypedExpression srcAddress = pop("memory.copy"_s);
+            TypedExpression dstAddress = pop("memory.copy"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addMemoryCopy(dstAddress, srcAddress, count, dstMem, srcMem));
+            break;
+        }
+        case WasmEventKind::MemoryInit: {
+            uint32_t dataIdx = static_cast<uint32_t>(event.imm1 >> 32);
+            uint8_t memIdx = static_cast<uint8_t>(event.imm1 & 0xFFu);
+            TypedExpression length = pop("memory.init"_s);
+            TypedExpression srcAddress = pop("memory.init"_s);
+            TypedExpression dstAddress = pop("memory.init"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addMemoryInit(dataIdx, dstAddress, srcAddress, length, memIdx));
+            break;
+        }
+        case WasmEventKind::DataDrop:
+            WASM_TRY_ADD_TO_CONTEXT(addDataDrop(static_cast<uint32_t>(event.imm1)));
+            break;
+        case WasmEventKind::TruncSaturated: {
+            TypedExpression value = pop("unary"_s);
+            ExpressionType result;
+            switch (static_cast<Ext1OpType>(event.imm0)) {
+#define CREATE_CASE(name, id, b3op, inc, operandType, returnType) \
+            case Ext1OpType::name: \
+                WASM_TRY_ADD_TO_CONTEXT(truncSaturated(Ext1OpType::name, value, result, Types::returnType, Types::operandType)); \
+                m_expressionStack.constructAndAppend(Types::returnType, result); \
+                break;
+                FOR_EACH_WASM_TRUNC_SATURATED_OP(CREATE_CASE)
+#undef CREATE_CASE
+            default:
+                RELEASE_ASSERT_NOT_REACHED();
+            }
+            break;
+        }
+        case WasmEventKind::WideArithmetic: {
+            Ext1OpType extOp = static_cast<Ext1OpType>(event.imm0);
+            ExpressionType resultLo, resultHi;
+            if (extOp == Ext1OpType::I64Add128 || extOp == Ext1OpType::I64Sub128) {
+                TypedExpression rhsHi = pop("i64.add128/sub128"_s);
+                TypedExpression rhsLo = pop("i64.add128/sub128"_s);
+                TypedExpression lhsHi = pop("i64.add128/sub128"_s);
+                TypedExpression lhsLo = pop("i64.add128/sub128"_s);
+                if (extOp == Ext1OpType::I64Add128)
+                    WASM_TRY_ADD_TO_CONTEXT(addI64Add128(lhsLo, lhsHi, rhsLo, rhsHi, resultLo, resultHi));
+                else
+                    WASM_TRY_ADD_TO_CONTEXT(addI64Sub128(lhsLo, lhsHi, rhsLo, rhsHi, resultLo, resultHi));
+            } else {
+                TypedExpression rhs = pop("i64.mul_wide"_s);
+                TypedExpression lhs = pop("i64.mul_wide"_s);
+                if (extOp == Ext1OpType::I64MulWideS)
+                    WASM_TRY_ADD_TO_CONTEXT(addI64MulWideS(lhs, rhs, resultLo, resultHi));
+                else
+                    WASM_TRY_ADD_TO_CONTEXT(addI64MulWideU(lhs, rhs, resultLo, resultHi));
+            }
+            m_expressionStack.constructAndAppend(Types::I64, resultLo);
+            m_expressionStack.constructAndAppend(Types::I64, resultHi);
+            break;
+        }
+
+        case WasmEventKind::TableGet: {
+            TypedExpression index = pop("table.get"_s);
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(addTableGet(event.imm0, index, result));
+            m_expressionStack.constructAndAppend(m_info.table(event.imm0).wasmType(), result);
+            break;
+        }
+        case WasmEventKind::TableSet: {
+            TypedExpression value = pop("table.set"_s);
+            TypedExpression index = pop("table.set"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addTableSet(event.imm0, index, value));
+            break;
+        }
+        case WasmEventKind::TableInit: {
+            uint32_t elemIdx = static_cast<uint32_t>(event.imm1 >> 32);
+            uint32_t tableIdx = static_cast<uint32_t>(event.imm1);
+            TypedExpression length = pop("table.init"_s);
+            TypedExpression srcOffset = pop("table.init"_s);
+            TypedExpression dstOffset = pop("table.init"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addTableInit(elemIdx, tableIdx, dstOffset, srcOffset, length));
+            break;
+        }
+        case WasmEventKind::ElemDrop:
+            WASM_TRY_ADD_TO_CONTEXT(addElemDrop(static_cast<uint32_t>(event.imm1)));
+            break;
+        case WasmEventKind::TableSize: {
+            uint32_t tableIdx = static_cast<uint32_t>(event.imm1);
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(addTableSize(tableIdx, result));
+            m_expressionStack.constructAndAppend(m_info.table(tableIdx).addressType().asWasmType(), result);
+            break;
+        }
+        case WasmEventKind::TableGrow: {
+            uint32_t tableIdx = static_cast<uint32_t>(event.imm1);
+            TypedExpression delta = pop("table.grow"_s);
+            TypedExpression fill = pop("table.grow"_s);
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(addTableGrow(tableIdx, fill, delta, result));
+            m_expressionStack.constructAndAppend(m_info.table(tableIdx).addressType().asWasmType(), result);
+            break;
+        }
+        case WasmEventKind::TableFill: {
+            uint32_t tableIdx = static_cast<uint32_t>(event.imm1);
+            TypedExpression count = pop("table.fill"_s);
+            TypedExpression fill = pop("table.fill"_s);
+            TypedExpression offset = pop("table.fill"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addTableFill(tableIdx, offset, fill, count));
+            break;
+        }
+        case WasmEventKind::TableCopy: {
+            uint32_t dstIdx = static_cast<uint32_t>(event.imm1 >> 32);
+            uint32_t srcIdx = static_cast<uint32_t>(event.imm1);
+            TypedExpression length = pop("table.copy"_s);
+            TypedExpression srcOffset = pop("table.copy"_s);
+            TypedExpression dstOffset = pop("table.copy"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addTableCopy(dstIdx, srcIdx, dstOffset, srcOffset, length));
+            break;
+        }
+
+        case WasmEventKind::RefNull: {
+            Type nullType = sink.unpackValidatedTypeFromU64(event.imm1);
+            m_expressionStack.constructAndAppend(nullType, m_context.addConstant(nullType, JSValue::encode(jsNull())));
+            break;
+        }
+        case WasmEventKind::RefIsNull: {
+            TypedExpression value = pop("ref.is_null"_s);
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(addRefIsNull(value, result));
             m_expressionStack.constructAndAppend(Types::I32, result);
             break;
         }
-        case ExtGCOpType::ArrayFill: {
-            TypeSignatureIndex typeIndex;
-            FieldType fieldType;
-            Type arrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.fill"_s, true, typeIndex, fieldType, arrayRefType));
-
-            const Type unpackedElementType = fieldType.type.unpacked();
-            WASM_VALIDATOR_FAIL_IF(fieldType.mutability != Mutability::Mutable, "array.fill index ", typeIndex, " does not reference a mutable array definition");
-
-            TypedExpression arrayref, offset, value, size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.fill"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "array.fill"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(offset, "array.fill"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(arrayref, "array.fill"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(arrayref.type(), arrayRefType), "array.fill arrayref to type ", arrayref.type(), " expected ", arrayRefType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != offset.type().kind(), "array.fill offset to type ", offset.type(), " expected ", TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(value.type(), unpackedElementType), "array.fill value to type ", value.type(), " expected ", unpackedElementType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.fill size to type ", size.type(), " expected ", TypeKind::I32);
-
-            if (unpackedElementType.isV128())
-                m_context.notifyFunctionUsesSIMD();
-
-            WASM_TRY_ADD_TO_CONTEXT(addArrayFill(typeIndex, arrayref, offset, value, size));
-            break;
-        }
-        case ExtGCOpType::ArrayCopy: {
-            TypeSignatureIndex dstTypeIndex;
-            FieldType dstFieldType;
-            Type dstArrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.copy"_s, true, dstTypeIndex, dstFieldType, dstArrayRefType));
-            TypeSignatureIndex srcTypeIndex;
-            FieldType srcFieldType;
-            Type srcArrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.copy"_s, true, srcTypeIndex, srcFieldType, srcArrayRefType));
-
-            WASM_VALIDATOR_FAIL_IF(dstFieldType.mutability != Mutability::Mutable, "array.copy index ", dstTypeIndex, " does not reference a mutable array definition");
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(srcFieldType.type, dstFieldType.type), "array.copy src index ", srcTypeIndex, " does not reference a subtype of dst index ", dstTypeIndex);
-
-            TypedExpression dst, dstOffset, src, srcOffset, size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.copy"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(srcOffset, "array.copy"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(src, "array.copy"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstOffset, "array.copy"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dst, "array.copy"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(dst.type(), dstArrayRefType), "array.copy dst to type ", dst.type(), " expected ", dstArrayRefType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != dstOffset.type().kind(), "array.copy dstOffset to type ", dstOffset.type(), " expected ", TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(src.type(), srcArrayRefType), "array.copy src to type ", src.type(), " expected ", srcArrayRefType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != srcOffset.type().kind(), "array.copy srcOffset to type ", srcOffset.type(), " expected ", TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.copy size to type ", size.type(), " expected ", TypeKind::I32);
-
-            WASM_TRY_ADD_TO_CONTEXT(addArrayCopy(dstTypeIndex, dst, dstOffset, srcTypeIndex, src, srcOffset, size));
-            break;
-        }
-        case ExtGCOpType::ArrayInitElem: {
-            TypeSignatureIndex dstTypeIndex;
-            FieldType dstFieldType;
-            Type dstArrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.init_elem"_s, true, dstTypeIndex, dstFieldType, dstArrayRefType));
-
-            uint32_t elemSegmentIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseElementIndex(elemSegmentIndex));
-
-            const Element& elementsSegment = m_info.elements[elemSegmentIndex];
-            Type segmentElementType = elementsSegment.elementType;
-
-            const Type unpackedElementType = dstFieldType.type.unpacked();
-            WASM_VALIDATOR_FAIL_IF(dstFieldType.mutability != Mutability::Mutable, "array.init_elem index ", dstTypeIndex, " does not reference a mutable array definition");
-
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(segmentElementType, unpackedElementType), "type mismatch in array.init_elem: segment elements have type ", segmentElementType, " but array.init_elem operation expects elements of type ", unpackedElementType);
-
-            TypedExpression dst, dstOffset, srcOffset, size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.init_elem"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(srcOffset, "array.init_elem"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstOffset, "array.init_elem"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dst, "array.init_elem"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(dst.type(), dstArrayRefType), "array.init_elem dst to type ", dst.type(), " expected ", dstArrayRefType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != dstOffset.type().kind(), "array.init_elem dstOffset to type ", dstOffset.type(), " expected ", TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != srcOffset.type().kind(), "array.init_elem srcOffset to type ", srcOffset.type(), " expected ", TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.init_elem size to type ", size.type(), " expected ", TypeKind::I32);
-
-            WASM_TRY_ADD_TO_CONTEXT(addArrayInitElem(dstTypeIndex, dst, dstOffset, elemSegmentIndex, srcOffset, size));
-            break;
-        }
-        case ExtGCOpType::ArrayInitData: {
-            TypeSignatureIndex dstTypeIndex;
-            FieldType dstFieldType;
-            Type dstArrayRefType;
-            WASM_FAIL_IF_HELPER_FAILS(parseArrayTypeDefinition("array.init_data"_s, true, dstTypeIndex, dstFieldType, dstArrayRefType));
-
-            uint32_t dataSegmentIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseDataSegmentIndex(dataSegmentIndex));
-
-            WASM_VALIDATOR_FAIL_IF(dstFieldType.mutability != Mutability::Mutable, "array.init_data index ", dstTypeIndex, " does not reference a mutable array definition");
-            WASM_VALIDATOR_FAIL_IF(!dstFieldType.type.is<PackedType>() && isRefType(dstFieldType.type.unpacked()), "array.init_data index ", dstTypeIndex, " must refer to an array definition with numeric or vector type");
-
-            TypedExpression dst, dstOffset, srcOffset, size;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(size, "array.init_data"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(srcOffset, "array.init_data"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dstOffset, "array.init_data"_s);
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(dst, "array.init_data"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(dst.type(), dstArrayRefType), "array.init_data dst to type "_s, dst.type(), " expected "_s, dstArrayRefType);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != dstOffset.type().kind(), "array.init_data dstOffset to type "_s, dstOffset.type(), " expected "_s, TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != srcOffset.type().kind(), "array.init_data srcOffset to type "_s, srcOffset.type(), " expected "_s, TypeKind::I32);
-            WASM_VALIDATOR_FAIL_IF(TypeKind::I32 != size.type().kind(), "array.init_data size to type "_s, size.type(), " expected "_s, TypeKind::I32);
-
-            WASM_TRY_ADD_TO_CONTEXT(addArrayInitData(dstTypeIndex, dst, dstOffset, dataSegmentIndex, srcOffset, size));
-            break;
-        }
-        case ExtGCOpType::StructNew: {
-            TypeSignatureIndex typeIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndex(typeIndex, "struct.new"_s));
-
-            const auto& structType = m_info.rtt(typeIndex);
-            WASM_PARSER_FAIL_IF(structType.fieldCount() > m_expressionStack.size() - m_currentStackBegin, "struct.new "_s, typeIndex, " requires "_s, structType.fieldCount(), " values, but the expression stack currently holds "_s, m_expressionStack.size() - m_currentStackBegin, " values"_s);
-
-            ArgumentList args;
-            size_t firstArgumentIndex = m_expressionStack.size() - structType.fieldCount();
-            WASM_ALLOCATOR_FAIL_IF(!args.tryReserveInitialCapacity(structType.fieldCount()), "can't allocate enough memory for struct.new "_s, structType.fieldCount(), " values"_s);
-            args.grow(structType.fieldCount());
-
-            bool hasV128Args = false;
-            for (size_t i = 0; i < structType.fieldCount(); ++i) {
-                TypedExpression arg = m_expressionStack.at(m_expressionStack.size() - i - 1);
-                const auto& fieldType = structType.field(StructFieldCount(structType.fieldCount() - i - 1)).type.unpacked();
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(arg.type(), fieldType), "argument type mismatch in struct.new, got "_s, arg.type(), ", expected "_s, fieldType);
-                if (fieldType.isV128())
-                    hasV128Args = true;
-                args[args.size() - i - 1] = arg;
-                m_context.didPopValueFromStack(arg, "StructNew*"_s);
-            }
-            m_expressionStack.shrink(firstArgumentIndex);
-            RELEASE_ASSERT(structType.fieldCount() == args.size());
-
-            if (hasV128Args)
-                m_context.notifyFunctionUsesSIMD();
-
+        case WasmEventKind::RefFunc: {
+            FunctionSpaceIndex fnIdx(event.imm0);
             ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addStructNew(typeIndex, args, result));
-            m_expressionStack.constructAndAppend(Type { TypeKind::Ref, structType.asTypeIndex() }, result);
+            WASM_TRY_ADD_TO_CONTEXT(addRefFunc(fnIdx, result));
+            m_expressionStack.constructAndAppend(Type { TypeKind::Ref, m_info.rtt(fnIdx).asTypeIndex() }, result);
             break;
         }
-        case ExtGCOpType::StructNewDefault: {
-            TypeSignatureIndex typeIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndex(typeIndex, "struct.new_default"_s));
-
-            const auto& structType = m_info.rtt(typeIndex);
-
-            for (StructFieldCount i = 0; i < structType.fieldCount(); i++)
-                WASM_PARSER_FAIL_IF(!isDefaultableType(structType.field(i).type), "struct.new_default "_s, typeIndex, " requires all fields to be defaultable, but field "_s, i, " has type "_s, structType.field(i).type);
-
+        case WasmEventKind::RefAsNonNull: {
+            TypedExpression ref = pop("ref.as_non_null"_s);
             ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addStructNewDefault(typeIndex, result));
-            m_expressionStack.constructAndAppend(Type { TypeKind::Ref, structType.asTypeIndex() }, result);
+            WASM_TRY_ADD_TO_CONTEXT(addRefAsNonNull(ref, result));
+            m_expressionStack.constructAndAppend(Type { TypeKind::Ref, ref.type().index() }, result);
             break;
         }
-        case ExtGCOpType::StructGet:
-        case ExtGCOpType::StructGetS:
-        case ExtGCOpType::StructGetU: {
-            auto opName = op == ExtGCOpType::StructGet ? "struct.get"_s : op == ExtGCOpType::StructGetS ? "struct.get_s"_s : "struct.get_u"_s;
-
-            StructFieldManipulation structGetInput;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructFieldManipulation(structGetInput, opName));
-
-            if (op == ExtGCOpType::StructGetS || op == ExtGCOpType::StructGetU)
-                WASM_PARSER_FAIL_IF(!structGetInput.field.type.template is<PackedType>(), opName, " applied to wrong type of struct -- expected: i8 or i16, found "_s, structGetInput.field.type.template as<Type>().kind());
-
-            if (op == ExtGCOpType::StructGet)
-                WASM_PARSER_FAIL_IF(structGetInput.field.type.template is<PackedType>(), opName, " applied to packed array of "_s, structGetInput.field.type.template as<PackedType>(), " -- use struct.get_s or struct.get_u"_s);
-
-            if (structGetInput.field.type.unpacked().isV128())
-                m_context.notifyFunctionUsesSIMD();
-
+        case WasmEventKind::BrOnNull: {
+            TypedExpression ref = pop("br_on_null"_s);
+            ControlType& data = controlAtDepth(event.imm0);
+            widenCondBranch(data);
             ExpressionType result;
-            const RTT& rtt = m_info.rtt(structGetInput.indices.structTypeIndex);
-            WASM_TRY_ADD_TO_CONTEXT(addStructGet(op, structGetInput.structReference, rtt, structGetInput.indices.fieldIndex, result));
-
-            m_expressionStack.constructAndAppend(structGetInput.field.type.unpacked(), result);
+            WASM_TRY_ADD_TO_CONTEXT(addBranchNull(data, ref, expressionStack(), false, result));
+            m_expressionStack.constructAndAppend(Type { TypeKind::Ref, ref.type().index() }, result);
             break;
         }
-        case ExtGCOpType::StructSet: {
-            TypedExpression value;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "struct.set value"_s);
-
-            StructFieldManipulation structSetInput;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructFieldManipulation(structSetInput, "struct.set"_s));
-
-            const auto& field = structSetInput.field;
-            WASM_PARSER_FAIL_IF(field.mutability != Mutability::Mutable, "the field "_s, structSetInput.indices.fieldIndex, " can't be set because it is immutable"_s);
-            WASM_PARSER_FAIL_IF(!isSubtype(value.type(), field.type.unpacked()), "type mismatch in struct.set"_s);
-
-            if (field.type.unpacked().isV128())
-                m_context.notifyFunctionUsesSIMD();
-
-            const RTT& rtt = m_info.rtt(structSetInput.indices.structTypeIndex);
-            WASM_TRY_ADD_TO_CONTEXT(addStructSet(structSetInput.structReference, rtt, structSetInput.indices.fieldIndex, value));
+        case WasmEventKind::BrOnNonNull: {
+            TypedExpression ref = m_expressionStack.takeLast();
+            m_expressionStack.constructAndAppend(Type { TypeKind::Ref, ref.type().index() }, ref.value());
+            ControlType& data = controlAtDepth(event.imm0);
+            widenCondBranch(data);
+            ExpressionType unused;
+            WASM_TRY_ADD_TO_CONTEXT(addBranchNull(data, ref, expressionStack(), true, unused));
+            TypedExpression dropped = pop("br_on_non_null"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addDrop(dropped));
             break;
         }
-        case ExtGCOpType::RefTest:
-        case ExtGCOpType::RefTestNull:
-        case ExtGCOpType::RefCast:
-        case ExtGCOpType::RefCastNull: {
-            auto opName = op == ExtGCOpType::RefCast || op == ExtGCOpType::RefCastNull ? "ref.cast"_s : "ref.test"_s;
-            int32_t heapType;
-            WASM_PARSER_FAIL_IF(!parseHeapType(m_info, heapType), "can't get heap type for "_s, opName);
+        case WasmEventKind::RefEq: {
+            TypedExpression ref0 = pop("ref.eq"_s);
+            TypedExpression ref1 = pop("ref.eq"_s);
+            ExpressionType result;
+            WASM_TRY_ADD_TO_CONTEXT(addRefEq(ref0, ref1, result));
+            m_expressionStack.constructAndAppend(Types::I32, result);
+            break;
+        }
 
-            TypedExpression ref;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(ref, opName);
-            WASM_VALIDATOR_FAIL_IF(!isRefType(ref.type()), opName, " to type "_s, ref.type(), " expected a reference type"_s);
-
-            TypeIndex resultTypeIndex;
-            if (!isTypeIndexHeapType(heapType)) {
-                resultTypeIndex = typeIndexFromTypeKind(static_cast<TypeKind>(heapType));
-                switch (static_cast<TypeKind>(heapType)) {
-                case TypeKind::Funcref:
-                case TypeKind::Nofuncref:
-                    WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), funcrefType()), opName, " to type "_s, ref.type(), " expected a funcref"_s);
-                    break;
-                case TypeKind::Externref:
-                case TypeKind::Noexternref:
-                    WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), externrefType()), opName, " to type "_s, ref.type(), " expected an externref"_s);
-                    break;
-                case TypeKind::Exnref:
-                case TypeKind::Noexnref:
-                    WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), exnrefType()), opName, " to type "_s, ref.type(), " expected an exnref"_s);
-                    break;
-                case TypeKind::Eqref:
-                case TypeKind::Anyref:
-                case TypeKind::Noneref:
-                case TypeKind::I31ref:
-                case TypeKind::Arrayref:
-                case TypeKind::Structref:
-                    WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), anyrefType()), "ref.cast to type "_s, ref.type(), " expected a subtype of anyref"_s);
-                    break;
-                default:
-                    RELEASE_ASSERT_NOT_REACHED();
-                }
+        case WasmEventKind::Call:
+        case WasmEventKind::TailCall: {
+            FunctionSpaceIndex fnIdx(event.imm0);
+            const auto& sig = m_info.rtt(m_info.typeSignatureIndexFromFunctionIndexSpace(fnIdx));
+            ArgumentList args = popArgs(sig.argumentCount(), "Call"_s);
+            ResultList results;
+            if (event.kind == static_cast<uint16_t>(WasmEventKind::TailCall)) {
+                WASM_TRY_ADD_TO_CONTEXT(addCall(m_callProfileIndex++, fnIdx, sig, args, results, CallType::TailCall));
+                m_unreachableBlocks = 1;
             } else {
-                auto heapTypeSignatureIndex = ModuleInformation::typeSignatureIndexFromHeapType(heapType);
-                const auto& expandedRTT = m_info.rtt(heapTypeSignatureIndex);
-                if (expandedRTT.kind() == RTTKind::Function)
-                    WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), funcrefType()), opName, " to type "_s, ref.type(), " expected a funcref"_s);
-                else
-                    WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), anyrefType()), opName, " to type "_s, ref.type(), " expected a subtype of anyref"_s);
-                resultTypeIndex = expandedRTT.asTypeIndex();
+                WASM_TRY_ADD_TO_CONTEXT(addCall(m_callProfileIndex++, fnIdx, sig, args, results));
+                pushCallResults(sig, results);
             }
-
-            ExpressionType result;
-            bool allowNull = op == ExtGCOpType::RefCastNull || op == ExtGCOpType::RefTestNull;
-            if (op == ExtGCOpType::RefCast || op == ExtGCOpType::RefCastNull) {
-                WASM_TRY_ADD_TO_CONTEXT(addRefCast(ref, allowNull, heapType, result));
-                m_expressionStack.constructAndAppend(Type { allowNull ? TypeKind::RefNull : TypeKind::Ref, resultTypeIndex }, result);
-            } else {
-                WASM_TRY_ADD_TO_CONTEXT(addRefTest(ref, allowNull, heapType, false, result));
-                m_expressionStack.constructAndAppend(Types::I32, result);
-            }
-
             break;
         }
-        case ExtGCOpType::BrOnCast:
-        case ExtGCOpType::BrOnCastFail: {
-            auto opName = op == ExtGCOpType::BrOnCast ? "br_on_cast"_s : "br_on_cast_fail"_s;
-            uint8_t flags;
-            WASM_VALIDATOR_FAIL_IF(!parseUInt8(flags), "can't get flags byte for "_s, opName);
-            WASM_VALIDATOR_FAIL_IF(flags & 0xFC, "reserved bits set in flags byte for "_s, opName);
-            bool hasNull1 = flags & 0x1;
-            bool hasNull2 = flags & 0x2;
+        case WasmEventKind::CallIndirect:
+        case WasmEventKind::TailCallIndirect: {
+            const auto& sig = m_info.rtt(TypeSignatureIndex(event.imm0));
+            ArgumentList args = popArgs(static_cast<size_t>(sig.argumentCount()) + 1, "CallIndirect"_s);
+            ResultList results;
+            if (event.kind == static_cast<uint16_t>(WasmEventKind::TailCallIndirect)) {
+                WASM_TRY_ADD_TO_CONTEXT(addCallIndirect(m_callProfileIndex++, static_cast<uint32_t>(event.imm1), sig, args, results, CallType::TailCall));
+                m_unreachableBlocks = 1;
+            } else {
+                WASM_TRY_ADD_TO_CONTEXT(addCallIndirect(m_callProfileIndex++, static_cast<uint32_t>(event.imm1), sig, args, results));
+                pushCallResults(sig, results);
+            }
+            break;
+        }
+        case WasmEventKind::CallRef:
+        case WasmEventKind::TailCallRef: {
+            const auto& sig = m_info.rtt(TypeSignatureIndex(event.imm0));
+            ArgumentList args = popArgs(static_cast<size_t>(sig.argumentCount()) + 1, "CallRef"_s);
+            ResultList results;
+            if (event.kind == static_cast<uint16_t>(WasmEventKind::TailCallRef)) {
+                WASM_TRY_ADD_TO_CONTEXT(addCallRef(m_callProfileIndex++, sig, args, results, CallType::TailCall));
+                m_unreachableBlocks = 1;
+            } else {
+                WASM_TRY_ADD_TO_CONTEXT(addCallRef(m_callProfileIndex++, sig, args, results));
+                pushCallResults(sig, results);
+            }
+            break;
+        }
 
-            uint32_t target;
-            WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-            int32_t heapType1, heapType2;
-            WASM_PARSER_FAIL_IF(!parseHeapType(m_info, heapType1), "can't get first heap type for "_s, opName);
-            WASM_PARSER_FAIL_IF(!parseHeapType(m_info, heapType2), "can't get second heap type for "_s, opName);
-
-            TypeIndex typeIndex1, typeIndex2;
-            if (isTypeIndexHeapType(heapType1))
-                typeIndex1 = m_info.rtt(ModuleInformation::typeSignatureIndexFromHeapType(heapType1)).asTypeIndex();
+        case WasmEventKind::Block:
+        case WasmEventKind::Loop:
+        case WasmEventKind::If:
+        case WasmEventKind::Try: {
+            WasmEventKind k = static_cast<WasmEventKind>(event.kind);
+            TypedExpression condition = (k == WasmEventKind::If) ? pop("if condition"_s) : TypedExpression { Types::Void, Context::emptyExpression() };
+            BlockSignature sig = sink.unpackValidatedBlockSig(event.imm0, event.imm1);
+            uint32_t argCount = sig.argumentCount();
+            widenArgs(sig);
+            ControlType control;
+            auto argSpan = m_expressionStack.mutableSpan().last(argCount);
+            if (k == WasmEventKind::Block)
+                WASM_TRY_ADD_TO_CONTEXT(addBlock(WTF::move(sig), argSpan, control));
+            else if (k == WasmEventKind::Loop)
+                WASM_TRY_ADD_TO_CONTEXT(addLoop(WTF::move(sig), argSpan, control, m_loopIndex++));
+            else if (k == WasmEventKind::If)
+                WASM_TRY_ADD_TO_CONTEXT(addIf(condition, WTF::move(sig), argSpan, control));
             else
-                typeIndex1 = typeIndexFromTypeKind(static_cast<TypeKind>(heapType1));
-
-            if (isTypeIndexHeapType(heapType2))
-                typeIndex2 = m_info.rtt(ModuleInformation::typeSignatureIndexFromHeapType(heapType2)).asTypeIndex();
-            else
-                typeIndex2 = typeIndexFromTypeKind(static_cast<TypeKind>(heapType2));
-
-            // Manually pop the stack in order to avoid decreasing the stack size, as we will immediately put it back.
-            TypedExpression ref;
-            WASM_PARSER_FAIL_IF(m_expressionStack.size() == m_currentStackBegin, "can't pop empty stack in "_s, opName);
-            ref = m_expressionStack.takeLast();
-
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(ref.type(), Type { hasNull1 ? TypeKind::RefNull : TypeKind::Ref, typeIndex1 }), opName, " to type "_s, ref.type(), " expected a reference type with source heaptype"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(Type { hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex2 }, Type { hasNull1 ? TypeKind::RefNull : TypeKind::Ref, typeIndex1 }), "target heaptype was not a subtype of source heaptype for "_s, opName);
-
-            Type branchTargetType;
-            Type nonTakenType;
-            // Depending on the op, the ref gets typed with targetType or srcType \ targetType in the branches.
-            if (op == ExtGCOpType::BrOnCast) {
-                branchTargetType = Type { hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex2 };
-                nonTakenType = Type { hasNull1 && !hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex1 };
-            } else {
-                branchTargetType = Type { hasNull1 && !hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex1 };
-                nonTakenType = Type { hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex2 };
-            }
-
-            // Put the ref back on the stack to check the branch type.
-            m_expressionStack.constructAndAppend(branchTargetType, ref.value());
-            ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-            WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(data, Conditional));
-
-            m_expressionStack.takeLast();
-            m_expressionStack.constructAndAppend(nonTakenType, ref.value());
-
-            WASM_TRY_ADD_TO_CONTEXT(addBranchCast(data, ref, expressionStack(), hasNull2, heapType2, op == ExtGCOpType::BrOnCastFail));
-
+                WASM_TRY_ADD_TO_CONTEXT(addTry(WTF::move(sig), argSpan, control));
+            pushControl(WTF::move(control), argCount, k == WasmEventKind::If);
             break;
         }
-        case ExtGCOpType::AnyConvertExtern: {
-            TypedExpression reference;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(reference, "any.convert_extern"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(reference.type(), externrefType()), "any.convert_extern reference to type "_s, reference.type(), " expected "_s, externrefType());
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addAnyConvertExtern(reference, result));
-            m_expressionStack.constructAndAppend(anyrefType(reference.type().isNullable()), result);
+        case WasmEventKind::Else: {
+            ControlEntry& entry = m_controlStack.last();
+            widenResults(entry.controlData.signature());
+            WASM_TRY_ADD_TO_CONTEXT(addElse(entry.controlData, m_expressionStack.mutableSpan().subspan(m_currentStackBegin)));
+            m_expressionStack.shrink(m_currentStackBegin);
+            m_expressionStack.append(entry.elseBlockStack.span());
             break;
         }
-        case ExtGCOpType::ExternConvertAny: {
-            TypedExpression reference;
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(reference, "extern.convert_any"_s);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(reference.type(), anyrefType()), "extern.convert_any reference to type "_s, reference.type(), " expected "_s, TypeKind::Anyref);
-
-            ExpressionType result;
-            WASM_TRY_ADD_TO_CONTEXT(addExternConvertAny(reference, result));
-            m_expressionStack.constructAndAppend(externrefType(reference.type().isNullable()), result);
+        case WasmEventKind::End: {
+            ControlEntry data = m_controlStack.takeLast();
+            if (ControlType::isIf(data.controlData)) {
+                widenResults(data.controlData.signature());
+                WASM_TRY_ADD_TO_CONTEXT(addElse(data.controlData, m_expressionStack.mutableSpan().subspan(m_currentStackBegin)));
+                m_expressionStack.shrink(m_currentStackBegin);
+                m_expressionStack.append(data.elseBlockStack.span());
+            }
+            widenResults(data.controlData.signature());
+            uint32_t parentBegin = parentEntryBegin();
+            WASM_TRY_ADD_TO_CONTEXT(endBlock(data, m_expressionStack.mutableSpan().subspan(parentBegin)));
+            m_currentStackBegin = parentBegin;
             break;
         }
-        default:
-            WASM_PARSER_FAIL_IF(true, "invalid extended GC op "_s, m_currentExtOp);
+        case WasmEventKind::Br:
+        case WasmEventKind::BrIf: {
+            bool isCond = event.kind == static_cast<uint16_t>(WasmEventKind::BrIf);
+            TypedExpression condition = isCond ? pop("br / br_if condition"_s) : TypedExpression { Types::Void, Context::emptyExpression() };
+            if (!isCond)
+                m_unreachableBlocks = 1;
+            ControlType& data = controlAtDepth(event.imm0);
+            if (isCond)
+                widenCondBranch(data);
+            WASM_TRY_ADD_TO_CONTEXT(addBranch(data, condition, expressionStack()));
             break;
         }
-
-        return { };
-    }
-
-    case ExtAtomic: {
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse atomic extended opcode"_s);
-        m_context.willParseExtendedOpcode();
-
-        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(m_currentExtOp);
-#if ENABLE(WEBASSEMBLY_OMGJIT)
-        if (Options::dumpWasmOpcodeStatistics()) [[unlikely]]
-            WasmOpcodeCounter::singleton().increment(op);
-#endif
-
-        switch (op) {
-#define CREATE_CASE(name, id, b3op, inc, memoryType) case ExtAtomicOpType::name: return atomicLoad(op, Types::memoryType);
-        FOR_EACH_WASM_EXT_ATOMIC_LOAD_OP(CREATE_CASE)
-#undef CREATE_CASE
-#define CREATE_CASE(name, id, b3op, inc, memoryType) case ExtAtomicOpType::name: return atomicStore(op, Types::memoryType);
-        FOR_EACH_WASM_EXT_ATOMIC_STORE_OP(CREATE_CASE)
-#undef CREATE_CASE
-#define CREATE_CASE(name, id, b3op, inc, memoryType) case ExtAtomicOpType::name: return atomicBinaryRMW(op, Types::memoryType);
-        FOR_EACH_WASM_EXT_ATOMIC_BINARY_RMW_OP(CREATE_CASE)
-#undef CREATE_CASE
-        case ExtAtomicOpType::MemoryAtomicWait64:
-            return atomicWait(op, Types::I64);
-        case ExtAtomicOpType::MemoryAtomicWait32:
-            return atomicWait(op, Types::I32);
-        case ExtAtomicOpType::MemoryAtomicNotify:
-            return atomicNotify(op);
-        case ExtAtomicOpType::AtomicFence:
-            return atomicFence(op);
-        case ExtAtomicOpType::I32AtomicRmw8CmpxchgU:
-        case ExtAtomicOpType::I32AtomicRmw16CmpxchgU:
-        case ExtAtomicOpType::I32AtomicRmwCmpxchg:
-            return atomicCompareExchange(op, Types::I32);
-        case ExtAtomicOpType::I64AtomicRmw8CmpxchgU:
-        case ExtAtomicOpType::I64AtomicRmw16CmpxchgU:
-        case ExtAtomicOpType::I64AtomicRmw32CmpxchgU:
-        case ExtAtomicOpType::I64AtomicRmwCmpxchg:
-            return atomicCompareExchange(op, Types::I64);
-        default:
-            WASM_PARSER_FAIL_IF(true, "invalid extended atomic op "_s, m_currentExtOp);
-            break;
-        }
-        return { };
-    }
-
-    case RefNull: {
-        Type typeOfNull;
-        int32_t heapType;
-        WASM_PARSER_FAIL_IF(!parseHeapType(m_info, heapType), "ref.null heaptype must be funcref, externref or type_idx"_s);
-        if (isTypeIndexHeapType(heapType)) {
-            TypeIndex typeIndex = m_info.rtt(ModuleInformation::typeSignatureIndexFromHeapType(heapType)).asTypeIndex();
-            typeOfNull = Type { TypeKind::RefNull, typeIndex };
-        } else
-            typeOfNull = Type { TypeKind::RefNull, typeIndexFromTypeKind(static_cast<TypeKind>(heapType)) };
-        m_expressionStack.constructAndAppend(typeOfNull, m_context.addConstant(typeOfNull, JSValue::encode(jsNull())));
-        return { };
-    }
-
-    case RefIsNull: {
-        TypedExpression value;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "ref.is_null"_s);
-        WASM_VALIDATOR_FAIL_IF(!isRefType(value.type()), "ref.is_null to type "_s, value.type(), " expected a reference type"_s);
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addRefIsNull(value, result));
-        m_expressionStack.constructAndAppend(Types::I32, result);
-        return { };
-    }
-
-    case RefFunc: {
-        FunctionSpaceIndex index;
-        WASM_PARSER_FAIL_IF(!parseFunctionIndex(index), "can't get index for ref.func"_s);
-        // Function references don't need to be declared in constant expression contexts.
-        if constexpr (!std::is_same<Context, ConstExprGenerator>())
-            WASM_VALIDATOR_FAIL_IF(!m_info.isDeclaredFunction(index), "ref.func index "_s, index, " isn't declared"_s);
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addRefFunc(index, result));
-
-        TypeIndex typeIndex = m_info.rtt(index).asTypeIndex();
-        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, typeIndex }, result);
-        return { };
-    }
-
-    case RefAsNonNull: {
-        TypedExpression ref;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(ref, "ref.as_non_null"_s);
-        WASM_VALIDATOR_FAIL_IF(!isRefType(ref.type()), "ref.as_non_null ref to type ", ref.type(), " expected a reference type");
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addRefAsNonNull(ref, result));
-
-        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, ref.type().index() }, result);
-        return { };
-    }
-
-    case BrOnNull: {
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-        TypedExpression ref;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(ref, "br_on_null"_s);
-        WASM_VALIDATOR_FAIL_IF(!isRefType(ref.type()), "br_on_null ref to type "_s, ref.type(), " expected a reference type"_s);
-
-        ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-
-        WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(data, Conditional));
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addBranchNull(data, ref, expressionStack(), false, result));
-        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, ref.type().index() }, result);
-
-        return { };
-    }
-
-    case BrOnNonNull: {
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-        TypedExpression ref;
-        // Pop the stack manually to avoid changing the stack size, because the branch needs the value with a different type.
-        WASM_PARSER_FAIL_IF(m_expressionStack.size() == m_currentStackBegin, "can't pop empty stack in br_on_non_null"_s);
-        ref = m_expressionStack.takeLast();
-        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, ref.type().index() }, ref.value());
-        WASM_VALIDATOR_FAIL_IF(!isRefType(ref.type()), "br_on_non_null ref to type "_s, ref.type(), " expected a reference type"_s);
-
-        ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-        WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(data, Conditional));
-
-        ExpressionType unused;
-        WASM_TRY_ADD_TO_CONTEXT(addBranchNull(data, ref, expressionStack(), true, unused));
-
-        // On a non-taken branch, the value is null so it's not needed on the stack.
-        // We add a drop to ensure the context knows we are discarding this ref value,
-        // not popping it before use in some operation.
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(ref, "br_on_non_null"_s);
-        WASM_TRY_ADD_TO_CONTEXT(addDrop(ref));
-
-        return { };
-    }
-
-    case RefEq: {
-        TypedExpression ref0;
-        TypedExpression ref1;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(ref0, "ref.eq"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(ref1, "ref.eq"_s);
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(ref0.type(), eqrefType()), "ref.eq ref0 to type "_s, ref0.type().kind(), " expected "_s, TypeKind::Eqref);
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(ref1.type(), eqrefType()), "ref.eq ref1 to type "_s, ref1.type().kind(), " expected "_s, TypeKind::Eqref);
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addRefEq(ref0, ref1, result));
-
-        m_expressionStack.constructAndAppend(Types::I32, result);
-        return { };
-    }
-
-    case GetLocal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForLocal(index));
-        WASM_FAIL_IF_HELPER_FAILS(checkLocalInitialized(index));
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(getLocal(index, result));
-        m_expressionStack.constructAndAppend(m_locals[index], result);
-        return { };
-    }
-
-    case SetLocal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForLocal(index));
-        pushLocalInitialized(index);
-
-        TypedExpression value;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "set_local"_s);
-        WASM_VALIDATOR_FAIL_IF(index >= m_locals.size(), "attempt to set unknown local "_s, index, ", the number of locals is "_s, m_locals.size());
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(value.type(), m_locals[index]), "set_local to type "_s, value.type(), " expected "_s, m_locals[index]);
-        WASM_TRY_ADD_TO_CONTEXT(setLocal(index, value));
-        return { };
-    }
-
-    case TeeLocal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForLocal(index));
-        pushLocalInitialized(index);
-
-        WASM_PARSER_FAIL_IF(m_expressionStack.size() == m_currentStackBegin, "can't tee_local on empty expression stack"_s);
-        TypedExpression value;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "tee_local"_s);
-        WASM_VALIDATOR_FAIL_IF(index >= m_locals.size(), "attempt to tee unknown local "_s, index, "_s, the number of locals is "_s, m_locals.size());
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(value.type(), m_locals[index]), "set_local to type "_s, value.type(), " expected "_s, m_locals[index]);
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(teeLocal(index, value, result));
-        m_expressionStack.constructAndAppend(m_locals[index], result);
-        return { };
-    }
-
-    case GetGlobal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForGlobal(index));
-        Type resultType = m_info.globals[index].type;
-        ASSERT(isValueType(resultType));
-
-        if (resultType.isV128())
-            m_context.notifyFunctionUsesSIMD();
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(getGlobal(index, result));
-        m_expressionStack.constructAndAppend(resultType, result);
-        return { };
-    }
-
-    case SetGlobal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForGlobal(index));
-        WASM_VALIDATOR_FAIL_IF(index >= m_info.globals.size(), "set_global "_s, index, " of unknown global, limit is "_s, m_info.globals.size());
-        WASM_VALIDATOR_FAIL_IF(m_info.globals[index].mutability == Mutability::Immutable, "set_global "_s, index, " is immutable"_s);
-
-        TypedExpression value;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(value, "set_global value"_s);
-
-        Type globalType = m_info.globals[index].type;
-        ASSERT(isValueType(globalType));
-
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(value.type(), globalType), "set_global "_s, index, " with type "_s, globalType.kind(), " with a variable of type "_s, value.type().kind());
-
-        if (globalType.isV128())
-            m_context.notifyFunctionUsesSIMD();
-
-        WASM_TRY_ADD_TO_CONTEXT(setGlobal(index, value));
-        return { };
-    }
-
-    case TailCall:
-        WASM_PARSER_FAIL_IF(!Options::useWasmTailCalls(), "wasm tail calls are not enabled"_s);
-        [[fallthrough]];
-    case Call: {
-        FunctionSpaceIndex functionIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseFunctionIndex(functionIndex));
-
-        const auto& calleeSignature = m_info.rtt(m_info.typeSignatureIndexFromFunctionIndexSpace(functionIndex));
-        WASM_PARSER_FAIL_IF(calleeSignature.argumentCount() > m_expressionStack.size() - m_currentStackBegin, "call function index "_s, functionIndex, " has "_s, calleeSignature.argumentCount(), " arguments, but the expression stack currently holds "_s, m_expressionStack.size() - m_currentStackBegin, " values"_s);
-
-        size_t firstArgumentIndex = m_expressionStack.size() - calleeSignature.argumentCount();
-        ArgumentList args;
-        WASM_ALLOCATOR_FAIL_IF(!args.tryReserveInitialCapacity(calleeSignature.argumentCount()), "can't allocate enough memory for call's "_s, calleeSignature.argumentCount(), " arguments"_s);
-        args.grow(calleeSignature.argumentCount());
-        for (size_t i = 0; i < calleeSignature.argumentCount(); ++i) {
-            size_t stackIndex = m_expressionStack.size() - i - 1;
-            TypedExpression arg = m_expressionStack.at(stackIndex);
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(arg.type(), calleeSignature.argumentType(calleeSignature.argumentCount() - i - 1)), "argument type mismatch in call, got "_s, arg.type(), ", expected "_s, calleeSignature.argumentType(calleeSignature.argumentCount() - i - 1));
-            args[args.size() - i - 1] = arg;
-            m_context.didPopValueFromStack(arg, "Call"_s);
-        }
-        m_expressionStack.shrink(firstArgumentIndex);
-
-        RELEASE_ASSERT(calleeSignature.argumentCount() == args.size());
-
-        ResultList results;
-
-        if (m_currentOpcode == TailCall) {
-            WASM_PARSER_FAIL_IF(calleeSignature.returnCount() != m_signature.returnCount(), "tail call function index "_s, functionIndex, " with return count "_s, calleeSignature.returnCount(), ", but the caller's signature has "_s, m_signature.returnCount(), " return values"_s);
-
-            for (unsigned i = 0; i < calleeSignature.returnCount(); ++i)
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(calleeSignature.returnType(i), m_signature.returnType(i)), "tail call function index "_s, functionIndex, " return type mismatch: "_s , "expected "_s, m_signature.returnType(i), ", got "_s, calleeSignature.returnType(i));
-
-            WASM_TRY_ADD_TO_CONTEXT(addCall(m_callProfileIndex++, functionIndex, calleeSignature, args, results, CallType::TailCall));
-
-            m_unreachableBlocks = 1;
-
-            return { };
-        }
-
-        WASM_TRY_ADD_TO_CONTEXT(addCall(m_callProfileIndex++, functionIndex, calleeSignature, args, results));
-        RELEASE_ASSERT(calleeSignature.returnCount() == results.size());
-
-        for (unsigned i = 0; i < calleeSignature.returnCount(); ++i) {
-            Type returnType = calleeSignature.returnType(i);
-            if (returnType.isV128()) {
-                // We care SIMD only when it is not a tail-call: in tail-call case, return values are not visible to this function.
-                m_context.notifyFunctionUsesSIMD();
-            }
-            m_expressionStack.constructAndAppend(returnType, results[i]);
-        }
-
-        return { };
-    }
-
-    case TailCallIndirect:
-        WASM_PARSER_FAIL_IF(!Options::useWasmTailCalls(), "wasm tail calls are not enabled"_s);
-        [[fallthrough]];
-    case CallIndirect: {
-        uint32_t signatureIndex;
-        uint32_t tableIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseCallIndirectImmediates(signatureIndex, tableIndex));
-
-        const auto& calleeSignature = m_info.rtt(TypeSignatureIndex(signatureIndex));
-        size_t argumentCount = calleeSignature.argumentCount() + 1; // Add the callee's index.
-        WASM_PARSER_FAIL_IF(argumentCount > m_expressionStack.size() - m_currentStackBegin, "call_indirect expects "_s, argumentCount, " arguments, but the expression stack currently holds "_s, m_expressionStack.size() - m_currentStackBegin, " values"_s);
-
-        Wasm::Type tableAddressType = m_info.table(tableIndex).addressType().asWasmType();
-        WASM_VALIDATOR_FAIL_IF(tableAddressType!= m_expressionStack.last().type(), "call_indirect index to type "_s, m_expressionStack.last().type().kind(), " expected "_s, tableAddressType.kind());
-
-        ArgumentList args;
-        WASM_ALLOCATOR_FAIL_IF(!args.tryReserveInitialCapacity(argumentCount), "can't allocate enough memory for "_s, argumentCount, " call_indirect arguments"_s);
-        args.grow(argumentCount);
-        size_t firstArgumentIndex = m_expressionStack.size() - argumentCount;
-        for (size_t i = 0; i < argumentCount; ++i) {
-            size_t stackIndex = m_expressionStack.size() - i - 1;
-            TypedExpression arg = m_expressionStack.at(stackIndex);
-            if (i > 0)
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(arg.type(), calleeSignature.argumentType(argumentCount - i - 1)), "argument type mismatch in call_indirect, got "_s, arg.type(), ", expected "_s, calleeSignature.argumentType(argumentCount - i - 1));
-            args[args.size() - i - 1] = arg;
-            m_context.didPopValueFromStack(arg, "CallIndirect"_s);
-        }
-        m_expressionStack.shrink(firstArgumentIndex);
-
-        ResultList results;
-
-        if (m_currentOpcode == TailCallIndirect) {
-            WASM_PARSER_FAIL_IF(calleeSignature.returnCount() != m_signature.returnCount(), "tail call indirect function with return count "_s, calleeSignature.returnCount(), "_s, but the caller's signature has "_s, m_signature.returnCount(), " return values"_s);
-
-            for (unsigned i = 0; i < calleeSignature.returnCount(); ++i)
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(calleeSignature.returnType(i), m_signature.returnType(i)), "tail call indirect return type mismatch: "_s , "expected "_s, m_signature.returnType(i), ", got "_s, calleeSignature.returnType(i));
-
-            WASM_TRY_ADD_TO_CONTEXT(addCallIndirect(m_callProfileIndex++, tableIndex, calleeSignature, args, results, CallType::TailCall));
-
-            m_unreachableBlocks = 1;
-
-            return { };
-        }
-
-        WASM_TRY_ADD_TO_CONTEXT(addCallIndirect(m_callProfileIndex++, tableIndex, calleeSignature, args, results));
-
-        for (unsigned i = 0; i < calleeSignature.returnCount(); ++i) {
-            Type returnType = calleeSignature.returnType(i);
-            if (returnType.isV128()) {
-                // We care SIMD only when it is not a tail-call: in tail-call case, return values are not visible to this function.
-                m_context.notifyFunctionUsesSIMD();
-            }
-            m_expressionStack.constructAndAppend(returnType, results[i]);
-        }
-
-        return { };
-    }
-
-    case TailCallRef:
-        WASM_PARSER_FAIL_IF(!Options::useWasmTailCalls(), "wasm tail calls are not enabled"_s);
-        [[fallthrough]];
-    case CallRef: {
-        uint32_t rawTypeIndex;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(rawTypeIndex), "can't get call_ref's signature index"_s);
-        WASM_VALIDATOR_FAIL_IF(rawTypeIndex >= m_info.typeCount(), "call_ref index ", rawTypeIndex, " is out of bounds");
-
-        WASM_PARSER_FAIL_IF(m_expressionStack.size() == m_currentStackBegin, "can't call_ref on empty expression stack"_s);
-
-        TypeSignatureIndex typeIndex(rawTypeIndex);
-        const auto& calleeSignature = m_info.rtt(typeIndex);
-        WASM_VALIDATOR_FAIL_IF(calleeSignature.kind() != RTTKind::Function, "invalid type index (not a function signature) for call_ref, got ", rawTypeIndex);
-        Type calleeType = Type { TypeKind::RefNull, calleeSignature.asTypeIndex() };
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(m_expressionStack.last().type(), calleeType), "invalid type for call_ref value, expected ", calleeType, " got ", m_expressionStack.last().type());
-
-        size_t argumentCount = calleeSignature.argumentCount() + 1; // Add the callee's value.
-        WASM_PARSER_FAIL_IF(argumentCount > m_expressionStack.size() - m_currentStackBegin, "call_ref expects ", argumentCount, " arguments, but the expression stack currently holds ", m_expressionStack.size() - m_currentStackBegin, " values");
-
-        ArgumentList args;
-        WASM_ALLOCATOR_FAIL_IF(!args.tryReserveInitialCapacity(argumentCount), "can't allocate enough memory for ", argumentCount, " call_indirect arguments");
-        args.grow(argumentCount);
-        size_t firstArgumentIndex = m_expressionStack.size() - argumentCount;
-        for (size_t i = 0; i < argumentCount; ++i) {
-            size_t stackIndex = m_expressionStack.size() - i - 1;
-            TypedExpression arg = m_expressionStack.at(stackIndex);
-            if (i > 0)
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(arg.type(), calleeSignature.argumentType(argumentCount - i - 1)), "argument type mismatch in call_ref, got ", arg.type(), ", expected ", calleeSignature.argumentType(argumentCount - i - 1));
-            args[args.size() - i - 1] = arg;
-            m_context.didPopValueFromStack(arg, "CallRef"_s);
-        }
-        m_expressionStack.shrink(firstArgumentIndex);
-
-        ResultList results;
-
-        if (m_currentOpcode == TailCallRef) {
-            WASM_PARSER_FAIL_IF(calleeSignature.returnCount() != m_signature.returnCount(), "tail call indirect function with return count "_s, calleeSignature.returnCount(), "_s, but the caller's signature has "_s, m_signature.returnCount(), " return values"_s);
-
-            for (unsigned i = 0; i < calleeSignature.returnCount(); ++i)
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(calleeSignature.returnType(i), m_signature.returnType(i)), "tail call ref return type mismatch: "_s , "expected "_s, m_signature.returnType(i), ", got "_s, calleeSignature.returnType(i));
-
-            WASM_TRY_ADD_TO_CONTEXT(addCallRef(m_callProfileIndex++, calleeSignature, args, results, CallType::TailCall));
-
-            m_unreachableBlocks = 1;
-
-            return { };
-        }
-
-        WASM_TRY_ADD_TO_CONTEXT(addCallRef(m_callProfileIndex++, calleeSignature, args, results));
-
-        for (unsigned i = 0; i < calleeSignature.returnCount(); ++i) {
-            Type returnType = calleeSignature.returnType(i);
-            if (returnType.isV128()) {
-                // We care SIMD only when it is not a tail-call: in tail-call case, return values are not visible to this function.
-                m_context.notifyFunctionUsesSIMD();
-            }
-            m_expressionStack.constructAndAppend(returnType, results[i]);
-        }
-
-        return { };
-    }
-
-    case Block: {
-        // First try parsing the simple cases with potentially repeated block instructions.
-        bool shouldContinue;
-        WASM_FAIL_IF_HELPER_FAILS(parseNestedBlocksEagerly(shouldContinue));
-        if (!shouldContinue)
-            return { };
-
-        BlockSignature inlineSignature;
-        WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(inlineSignature), "can't get block's signature"_s);
-
-        const uint32_t argumentCount = inlineSignature.argumentCount();
-        WASM_FAIL_IF_HELPER_FAILS(checkArgumentsAndWiden(inlineSignature));
-
-        auto args = m_expressionStack.mutableSpan().last(argumentCount);
-        ControlType block;
-        WASM_TRY_ADD_TO_CONTEXT(addBlock(WTF::move(inlineSignature), args, block));
-        switchToBlock(WTF::move(block), argumentCount);
-        return { };
-    }
-
-    case Loop: {
-        BlockSignature inlineSignature;
-        WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(inlineSignature), "can't get loop's signature"_s);
-
-        const uint32_t argumentCount = inlineSignature.argumentCount();
-        WASM_FAIL_IF_HELPER_FAILS(checkArgumentsAndWiden(inlineSignature));
-        const uint32_t parentStackHeight = m_expressionStack.size() - argumentCount;
-
-        auto args = m_expressionStack.mutableSpan().last(argumentCount);
-        ControlType loop;
-        WASM_TRY_ADD_TO_CONTEXT(addLoop(WTF::move(inlineSignature), args, loop, m_loopIndex++));
-
-        ASSERT(m_currentStackBegin == parentEntryBegin());
-        m_controlStack.constructAndAppend(FixedVector<TypedExpression> { }, parentStackHeight, getLocalInitStackHeight(), WTF::move(loop));
-        m_currentStackBegin = parentStackHeight;
-        return { };
-    }
-
-    case If: {
-        BlockSignature inlineSignature;
-        TypedExpression condition;
-        WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(inlineSignature), "can't get if's signature"_s);
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(condition, "if condition"_s);
-
-        WASM_VALIDATOR_FAIL_IF(!condition.type().isI32(), "if condition must be i32, got ", condition.type());
-        const uint32_t argumentCount = inlineSignature.argumentCount();
-        WASM_FAIL_IF_HELPER_FAILS(checkArgumentsAndWiden(inlineSignature));
-        const uint32_t parentStackHeight = m_expressionStack.size() - argumentCount;
-
-        auto args = m_expressionStack.mutableSpan().last(argumentCount);
-        ControlType control;
-        WASM_TRY_ADD_TO_CONTEXT(addIf(condition, WTF::move(inlineSignature), args, control));
-
-        FixedVector<TypedExpression> elseSave;
-        if (argumentCount)
-            elseSave = FixedVector<TypedExpression>::createWithSizeFromGenerator(argumentCount, [&](size_t i) { return m_expressionStack[parentStackHeight + i]; });
-        ASSERT(m_currentStackBegin == parentEntryBegin());
-        m_controlStack.constructAndAppend(WTF::move(elseSave), parentStackHeight, getLocalInitStackHeight(), WTF::move(control));
-        m_currentStackBegin = parentStackHeight;
-        return { };
-    }
-
-    case Else: {
-        WASM_PARSER_FAIL_IF(m_controlStack.size() == 1, "can't use else block at the top-level of a function"_s);
-
-        ControlEntry& controlEntry = m_controlStack.last();
-
-        WASM_VALIDATOR_FAIL_IF(!ControlType::isIf(controlEntry.controlData), "else block isn't associated to an if");
-        WASM_FAIL_IF_HELPER_FAILS(checkResultsAndWiden(controlEntry.controlData.signature()));
-        auto ifBranchResults = m_expressionStack.mutableSpan().subspan(m_currentStackBegin);
-        WASM_TRY_ADD_TO_CONTEXT(addElse(controlEntry.controlData, ifBranchResults));
-        m_expressionStack.shrink(m_currentStackBegin);
-        m_expressionStack.append(controlEntry.elseBlockStack.span());
-        resetLocalInitStackToHeight(controlEntry.localInitStackHeight);
-        return { };
-    }
-
-    case Try: {
-        m_info.m_usesLegacyExceptions.storeRelaxed(true);
-        BlockSignature inlineSignature;
-        WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(inlineSignature), "can't get try's signature"_s);
-
-        const uint32_t argumentCount = inlineSignature.argumentCount();
-        WASM_FAIL_IF_HELPER_FAILS(checkArgumentsAndWiden(inlineSignature));
-        const uint32_t parentStackHeight = m_expressionStack.size() - argumentCount;
-
-        auto args = m_expressionStack.mutableSpan().last(argumentCount);
-        ControlType control;
-        WASM_TRY_ADD_TO_CONTEXT(addTry(WTF::move(inlineSignature), args, control));
-
-        ASSERT(m_currentStackBegin == parentEntryBegin());
-        m_controlStack.constructAndAppend(FixedVector<TypedExpression> { }, parentStackHeight, getLocalInitStackHeight(), WTF::move(control));
-        m_currentStackBegin = parentStackHeight;
-        return { };
-    }
-
-    case Catch: {
-        WASM_PARSER_FAIL_IF(m_controlStack.size() == 1, "can't use catch block at the top-level of a function"_s);
-
-        uint32_t exceptionIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseExceptionIndex(exceptionIndex));
-        const auto& exceptionSignature = m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(exceptionIndex));
-
-        ControlEntry& controlEntry = m_controlStack.last();
-        WASM_VALIDATOR_FAIL_IF(!isTryOrCatch(controlEntry.controlData), "catch block isn't associated to a try");
-        WASM_FAIL_IF_HELPER_FAILS(checkResultsAndWiden(controlEntry.controlData.signature()));
-
-        ResultList results;
-        auto preCatchStack = m_expressionStack.mutableSpan().subspan(m_currentStackBegin);
-        WASM_TRY_ADD_TO_CONTEXT(addCatch(exceptionIndex, exceptionSignature, preCatchStack, controlEntry.controlData, results));
-
-        m_expressionStack.shrink(m_currentStackBegin);
-        RELEASE_ASSERT(exceptionSignature.argumentCount() == results.size());
-        for (unsigned i = 0; i < exceptionSignature.argumentCount(); ++i) {
-            Type argumentType = exceptionSignature.argumentType(i);
-            if (argumentType.isV128())
-                m_context.notifyFunctionUsesSIMD();
-            m_expressionStack.constructAndAppend(argumentType, results[i]);
-        }
-        resetLocalInitStackToHeight(controlEntry.localInitStackHeight);
-
-        ASSERT(m_info.m_usesLegacyExceptions.loadRelaxed());
-        return { };
-    }
-
-    case CatchAll: {
-        WASM_PARSER_FAIL_IF(m_controlStack.size() == 1, "can't use catch block at the top-level of a function"_s);
-
-        ControlEntry& controlEntry = m_controlStack.last();
-
-        WASM_VALIDATOR_FAIL_IF(!isTryOrCatch(controlEntry.controlData), "catch block isn't associated to a try");
-        WASM_FAIL_IF_HELPER_FAILS(checkResultsAndWiden(controlEntry.controlData.signature()));
-
-        auto preCatchStack = m_expressionStack.mutableSpan().subspan(m_currentStackBegin);
-        WASM_TRY_ADD_TO_CONTEXT(addCatchAll(preCatchStack, controlEntry.controlData));
-        m_expressionStack.shrink(m_currentStackBegin);
-        resetLocalInitStackToHeight(controlEntry.localInitStackHeight);
-
-        ASSERT(m_info.m_usesLegacyExceptions.loadRelaxed());
-        return { };
-    }
-
-    case TryTable: {
-        m_info.m_usesModernExceptions.storeRelaxed(true);
-        BlockSignature inlineSignature;
-        WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(inlineSignature), "can't get try_table's signature"_s);
-
-        const uint32_t argumentCount = inlineSignature.argumentCount();
-        WASM_FAIL_IF_HELPER_FAILS(checkArgumentsAndWiden(inlineSignature));
-
-        uint32_t numberOfCatches;
-        Vector<CatchHandler> targets;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(numberOfCatches), "can't get the number of catch statements for try_table"_s);
-        WASM_PARSER_FAIL_IF(numberOfCatches == std::numeric_limits<uint32_t>::max(), "try_table's number of catch targets is too big "_s, numberOfCatches);
-
-        WASM_ALLOCATOR_FAIL_IF(!targets.tryReserveCapacity(numberOfCatches), "can't allocate try_table target"_s);
-
-        for (size_t i = 0; i < numberOfCatches; ++i) {
-            // catch = (opcode), (tag?), (label)
-            uint8_t catchOpcode = 0;
-            uint32_t exceptionTag = std::numeric_limits<uint32_t>::max();
-            uint32_t exceptionLabel;
-            const RTT* signature = nullptr;
-
-            WASM_PARSER_FAIL_IF(!parseUInt8(catchOpcode), "can't read opcode of try_table catch at index "_s, i);
-            WASM_PARSER_FAIL_IF(catchOpcode > CatchKind::CatchAllRef, "invalid opcode of try_table catch at index "_s, i, ",  opcode "_s, catchOpcode, " is invalid"_s);
-
-            if (catchOpcode < CatchKind::CatchAll) {
-                WASM_PARSER_FAIL_IF(!parseExceptionIndex(exceptionTag), "can't read tag of try_table catch at index "_s, i);
-                const auto& exceptionSignature = m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(exceptionTag));
-
-                signature = &exceptionSignature;
-                for (unsigned i = 0; i < exceptionSignature.argumentCount(); ++i) {
-                    Type argumentType = exceptionSignature.argumentType(i);
-                    if (argumentType.isV128())
-                        m_context.notifyFunctionUsesSIMD();
-                }
-            }
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(exceptionLabel), "can't read label of try_table catch at index "_s, i);
-
-            WASM_PARSER_FAIL_IF(exceptionLabel >= m_controlStack.size(), "try_table's catch target "_s, exceptionLabel, " exceeds control stack size "_s, m_controlStack.size());
-
-            // Type checking
-            targets.append({
-                static_cast<CatchKind>(catchOpcode),
-                exceptionTag,
-                signature,
-                { m_controlStack.size() - 1 - exceptionLabel },
+        case WasmEventKind::BrTable: {
+            uint32_t auxStart = static_cast<uint32_t>(event.imm1);
+            uint32_t count = static_cast<uint32_t>(event.imm3);
+            RELEASE_ASSERT(static_cast<uint64_t>(auxStart) + static_cast<uint64_t>(count) <= auxU32.size());
+            TypedExpression condition = pop("br_table condition"_s);
+            ControlType& defaultTarget = controlAtDepth(event.imm0);
+            Vector<ControlType*> targets(count, [&](size_t i) {
+                return &controlAtDepth(auxU32[auxStart + i]);
             });
-        }
-
-        for (auto& catchTarget : targets) {
-            auto& target = resolveControlRef(catchTarget.target).controlData;
-
-            Stack results(ReserveCapacityTag { }, target.branchTargetArity());
-            if (catchTarget.type == CatchKind::Catch || catchTarget.type == CatchKind::CatchRef) {
-                for (unsigned arg = 0; arg < catchTarget.exceptionSignature->argumentCount(); ++arg) {
-                    ExpressionType exp;
-                    results.constructAndAppend(catchTarget.exceptionSignature->argumentType(arg), exp);
-                }
-            }
-            if (catchTarget.type == CatchKind::CatchRef || catchTarget.type == CatchKind::CatchAllRef) {
-                ExpressionType exp;
-                results.constructAndAppend(Type { TypeKind::Ref, typeIndexFromTypeKind(TypeKind::Exnref) }, exp);
-            }
-
-            WASM_VALIDATOR_FAIL_IF(results.size() != target.branchTargetArity());
-            for (unsigned i = 0; i < target.branchTargetArity(); ++i)
-                WASM_VALIDATOR_FAIL_IF(!isSubtype(results[i].type(), target.branchTargetType(i)), "try_table target type mismatch");
-        }
-
-        auto args = m_expressionStack.mutableSpan().last(argumentCount);
-        ControlType block;
-        WASM_TRY_ADD_TO_CONTEXT(addTryTable(WTF::move(inlineSignature), args, targets, block));
-
-        switchToBlock(WTF::move(block), argumentCount);
-        return { };
-    }
-
-    case Delegate: {
-        WASM_PARSER_FAIL_IF(m_controlStack.size() == 1, "can't use delegate at the top-level of a function"_s);
-
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseDelegateTarget(target, /* unreachableBlocks */ 0));
-
-        ControlEntry controlEntry = m_controlStack.takeLast();
-        WASM_VALIDATOR_FAIL_IF(!ControlType::isTry(controlEntry.controlData), "delegate isn't associated to a try");
-
-        ControlType& targetData = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-        WASM_VALIDATOR_FAIL_IF(!ControlType::isTry(targetData) && !ControlType::isTopLevel(targetData), "delegate target isn't a try or the top level block");
-
-        WASM_TRY_ADD_TO_CONTEXT(addDelegate(targetData, controlEntry.controlData));
-        // Unlike the sibling catch/catch_all arms, delegate ends the try block, so it widens results.
-        WASM_FAIL_IF_HELPER_FAILS(endBlockAndCheckResultTypes(controlEntry));
-        resetLocalInitStackToHeight(controlEntry.localInitStackHeight);
-        return { };
-    }
-
-    case Throw: {
-        uint32_t exceptionIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseExceptionIndex(exceptionIndex));
-        const auto& exceptionSignature = m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(exceptionIndex));
-
-        const uint32_t sliceSize = m_expressionStack.size() - m_currentStackBegin;
-        WASM_VALIDATOR_FAIL_IF(sliceSize < exceptionSignature.argumentCount(), "Too few arguments on stack for the exception being thrown. The exception expects ", exceptionSignature.argumentCount(), ", but only ", sliceSize, " were present. Exception has signature: ", exceptionSignature);
-        unsigned offset = m_expressionStack.size() - exceptionSignature.argumentCount();
-        ArgumentList args;
-        WASM_ALLOCATOR_FAIL_IF(!args.tryReserveInitialCapacity(exceptionSignature.argumentCount()), "can't allocate enough memory for throw's "_s, exceptionSignature.argumentCount(), " arguments"_s);
-        args.grow(exceptionSignature.argumentCount());
-        for (unsigned i = 0; i < exceptionSignature.argumentCount(); ++i) {
-            TypedExpression arg = m_expressionStack[m_expressionStack.size() - i - 1];
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(arg.type(), exceptionSignature.argumentType(exceptionSignature.argumentCount() - i - 1)), "The exception being thrown expects the argument at index ", i, " to be ", exceptionSignature.argumentType(exceptionSignature.argumentCount() - i - 1), " but argument has type ", arg.type());
-            args[args.size() - i - 1] = arg;
-            m_context.didPopValueFromStack(arg, "Throw"_s);
-        }
-        m_expressionStack.shrink(offset);
-
-        WASM_TRY_ADD_TO_CONTEXT(addThrow(exceptionIndex, args, expressionStack()));
-        m_unreachableBlocks = 1;
-        return { };
-    }
-
-    case ThrowRef: {
-        TypedExpression exnref;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(exnref, "exception reference"_s);
-        WASM_VALIDATOR_FAIL_IF(!isSubtype(exnref.type(), exnrefType()), "throw_ref expected an exception reference"_s);
-
-        WASM_TRY_ADD_TO_CONTEXT(addThrowRef(exnref, expressionStack()));
-        m_unreachableBlocks = 1;
-        return { };
-    }
-
-    case Rethrow: {
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-        ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-        WASM_VALIDATOR_FAIL_IF(!ControlType::isAnyCatch(data), "rethrow doesn't refer to a catch block");
-
-        WASM_TRY_ADD_TO_CONTEXT(addRethrow(target, data));
-        m_unreachableBlocks = 1;
-        return { };
-    }
-
-    case Br:
-    case BrIf: {
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-        TypedExpression condition;
-        if (m_currentOpcode == BrIf) {
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(condition, "br / br_if condition"_s);
-            WASM_VALIDATOR_FAIL_IF(!condition.type().isI32(), "conditional branch with non-i32 condition ", condition.type());
-        } else {
+            WASM_TRY_ADD_TO_CONTEXT(addSwitch(condition, targets, defaultTarget, expressionStack()));
             m_unreachableBlocks = 1;
-            condition = TypedExpression { Types::Void, Context::emptyExpression() };
+            break;
+        }
+        case WasmEventKind::Return:
+            WASM_TRY_ADD_TO_CONTEXT(addReturn(m_controlStack[0].controlData, expressionStack()));
+            m_unreachableBlocks = 1;
+            break;
+        case WasmEventKind::Unreachable:
+            WASM_TRY_ADD_TO_CONTEXT(addUnreachable());
+            m_unreachableBlocks = 1;
+            break;
+        case WasmEventKind::Catch: {
+            const auto& exnSig = m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(event.imm0));
+            ControlEntry& entry = m_controlStack.last();
+            widenResults(entry.controlData.signature());
+            ResultList results;
+            WASM_TRY_ADD_TO_CONTEXT(addCatch(event.imm0, exnSig, m_expressionStack.mutableSpan().subspan(m_currentStackBegin), entry.controlData, results));
+            m_expressionStack.shrink(m_currentStackBegin);
+            for (unsigned i = 0; i < exnSig.argumentCount(); ++i)
+                m_expressionStack.constructAndAppend(exnSig.argumentType(i), results[i]);
+            break;
+        }
+        case WasmEventKind::CatchAll: {
+            ControlEntry& entry = m_controlStack.last();
+            widenResults(entry.controlData.signature());
+            WASM_TRY_ADD_TO_CONTEXT(addCatchAll(m_expressionStack.mutableSpan().subspan(m_currentStackBegin), entry.controlData));
+            m_expressionStack.shrink(m_currentStackBegin);
+            break;
+        }
+        case WasmEventKind::TryTable: {
+            BlockSignature sig = sink.unpackValidatedBlockSig(event.imm0, event.imm1);
+            uint32_t argCount = sig.argumentCount();
+            widenArgs(sig);
+            uint32_t auxStart = static_cast<uint32_t>(event.imm3 >> 32);
+            uint32_t count = static_cast<uint32_t>(event.imm3 & 0xFFFFFFFFu);
+            RELEASE_ASSERT(static_cast<uint64_t>(auxStart) + static_cast<uint64_t>(count) * 3ULL <= auxU32.size());
+            Vector<CatchHandler> targets(count, [&](size_t i) -> CatchHandler {
+                uint32_t kind = auxU32[auxStart + i * 3];
+                uint32_t tag = auxU32[auxStart + i * 3 + 1];
+                uint32_t controlIdx = auxU32[auxStart + i * 3 + 2];
+                const RTT* rtt = kind < static_cast<uint32_t>(CatchKind::CatchAll)
+                    ? &m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(tag))
+                    : nullptr;
+                return { static_cast<CatchKind>(kind), tag, rtt, { controlIdx } };
+            });
+            ControlType block;
+            WASM_TRY_ADD_TO_CONTEXT(addTryTable(WTF::move(sig), m_expressionStack.mutableSpan().last(argCount), targets, block));
+            pushControl(WTF::move(block), argCount, false);
+            break;
+        }
+        case WasmEventKind::Delegate: {
+            ControlEntry entry = m_controlStack.takeLast();
+            ControlType& targetData = controlAtDepth(event.imm0);
+            WASM_TRY_ADD_TO_CONTEXT(addDelegate(targetData, entry.controlData));
+            widenResults(entry.controlData.signature());
+            uint32_t parentBegin = parentEntryBegin();
+            WASM_TRY_ADD_TO_CONTEXT(endBlock(entry, m_expressionStack.mutableSpan().subspan(parentBegin)));
+            m_currentStackBegin = parentBegin;
+            break;
+        }
+        case WasmEventKind::Throw: {
+            const auto& exnSig = m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(event.imm0));
+            ArgumentList args = popArgs(exnSig.argumentCount(), "Throw"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addThrow(event.imm0, args, expressionStack()));
+            m_unreachableBlocks = 1;
+            break;
+        }
+        case WasmEventKind::ThrowRef: {
+            TypedExpression exnref = pop("exception reference"_s);
+            WASM_TRY_ADD_TO_CONTEXT(addThrowRef(exnref, expressionStack()));
+            m_unreachableBlocks = 1;
+            break;
+        }
+        case WasmEventKind::Rethrow: {
+            ControlType& data = controlAtDepth(event.imm0);
+            WASM_TRY_ADD_TO_CONTEXT(addRethrow(event.imm0, data));
+            m_unreachableBlocks = 1;
+            break;
         }
 
-        ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-        WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(data, m_currentOpcode == BrIf ? Conditional : Unconditional));
-        WASM_TRY_ADD_TO_CONTEXT(addBranch(data, condition, expressionStack()));
-        return { };
-    }
-
-    case BrTable: {
-        uint32_t numberOfTargets;
-        uint32_t defaultTargetIndex;
-        TypedExpression condition;
-        Vector<ControlType*> targets;
-
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(numberOfTargets), "can't get the number of targets for br_table"_s);
-        WASM_PARSER_FAIL_IF(numberOfTargets == std::numeric_limits<uint32_t>::max(), "br_table's number of targets is too big "_s, numberOfTargets);
-
-        WASM_ALLOCATOR_FAIL_IF(!targets.tryReserveCapacity(numberOfTargets), "can't allocate memory for "_s, numberOfTargets, " br_table targets"_s);
-        String errorMessage;
-        targets.appendUsingFunctor(numberOfTargets, [&](size_t i) -> ControlType* {
-            uint32_t target;
-            if (!parseVarUInt32(target)) [[unlikely]] {
-                if (errorMessage.isNull())
-                    errorMessage = WTF::makeString("can't get "_s, i, "th target for br_table"_s);
-                return nullptr;
-            }
-            if (target >= m_controlStack.size()) [[unlikely]] {
-                if (errorMessage.isNull())
-                    errorMessage = WTF::makeString("br_table's "_s, i, "th target "_s, target, " exceeds control stack size "_s, m_controlStack.size());
-                return nullptr;
-            }
-            return &m_controlStack[m_controlStack.size() - 1 - target].controlData;
-        });
-        WASM_PARSER_FAIL_IF(!errorMessage.isNull(), errorMessage);
-
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(defaultTargetIndex), "can't get default target for br_table"_s);
-        WASM_PARSER_FAIL_IF(defaultTargetIndex >= m_controlStack.size(), "br_table's default target "_s, defaultTargetIndex, " exceeds control stack size "_s, m_controlStack.size());
-        ControlType& defaultTarget = m_controlStack[m_controlStack.size() - 1 - defaultTargetIndex].controlData;
-
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(condition, "br_table condition"_s);
-        WASM_VALIDATOR_FAIL_IF(!condition.type().isI32(), "br_table with non-i32 condition ", condition.type());
-
-        for (unsigned i = 0; i < targets.size(); ++i) {
-            ControlType* target = targets[i];
-            WASM_VALIDATOR_FAIL_IF(defaultTarget.branchTargetArity() != target->branchTargetArity(), "br_table target type size mismatch. Default has size: ", defaultTarget.branchTargetArity(), "but target: ", i, " has size: ", target->branchTargetArity());
-            // In the presence of subtyping, we need to check each branch target.
-            WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(*target, Unconditional));
-        }
-
-        WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(defaultTarget, Unconditional));
-        WASM_TRY_ADD_TO_CONTEXT(addSwitch(condition, targets, defaultTarget, expressionStack()));
-
-        m_unreachableBlocks = 1;
-        return { };
-    }
-
-    case Return: {
-        WASM_FAIL_IF_HELPER_FAILS(checkBranchTarget(m_controlStack[0].controlData, Unconditional));
-        WASM_TRY_ADD_TO_CONTEXT(addReturn(m_controlStack[0].controlData, expressionStack()));
-        m_unreachableBlocks = 1;
-        return { };
-    }
-
-    case End: {
-        ControlEntry data = m_controlStack.takeLast();
-        if (ControlType::isIf(data.controlData)) {
-            WASM_FAIL_IF_HELPER_FAILS(checkResultsAndWiden(data.controlData.signature()));
-            auto ifBranchResults = m_expressionStack.mutableSpan().subspan(m_currentStackBegin);
-            WASM_TRY_ADD_TO_CONTEXT(addElse(data.controlData, ifBranchResults));
+        case WasmEventKind::UnreachableNoOp:
+            m_unreachableBlocks = static_cast<uint32_t>(event.imm1);
+            break;
+        case WasmEventKind::ElseToUnreachable: {
+            ControlEntry& data = m_controlStack.last();
+            m_unreachableBlocks = 0;
+            WASM_TRY_ADD_TO_CONTEXT(addElseToUnreachable(data.controlData));
             m_expressionStack.shrink(m_currentStackBegin);
             m_expressionStack.append(data.elseBlockStack.span());
-        }
-        WASM_FAIL_IF_HELPER_FAILS(endBlockAndCheckResultTypes(data));
-        if (!ControlType::isTopLevel(data.controlData))
-            resetLocalInitStackToHeight(data.localInitStackHeight);
-        return { };
-    }
-
-    case Unreachable: {
-        WASM_TRY_ADD_TO_CONTEXT(addUnreachable());
-        m_unreachableBlocks = 1;
-        return { };
-    }
-
-    case Drop: {
-        TypedExpression last;
-        WASM_TRY_POP_EXPRESSION_STACK_INTO(last, "can't drop on empty stack"_s);
-        WASM_TRY_ADD_TO_CONTEXT(addDrop(last));
-        return { };
-    }
-
-    case Nop: {
-        return { };
-    }
-
-    case GrowMemory: {
-        WASM_PARSER_FAIL_IF(!m_info.memoryCount(), "grow_memory is only valid if a memory is defined or imported"_s);
-
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(memoryIndex));
-
-        TypedExpression delta;
-        bool isMemory64 = m_info.memory(memoryIndex).isMemory64();
-        if (isMemory64) {
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(delta, "expect an i64 argument to grow_memory on the stack"_s);
-            WASM_VALIDATOR_FAIL_IF(!delta.type().isI64(), "grow_memory with non-i64 delta argument has type: ", delta.type());
-        } else {
-            WASM_TRY_POP_EXPRESSION_STACK_INTO(delta, "expect an i32 argument to grow_memory on the stack"_s);
-            WASM_VALIDATOR_FAIL_IF(!delta.type().isI32(), "grow_memory with non-i32 delta argument has type: ", delta.type());
-        }
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addGrowMemory(delta, result, memoryIndex));
-        m_expressionStack.constructAndAppend(isMemory64 ? Types::I64 : Types::I32, result);
-
-        return { };
-    }
-
-    case CurrentMemory: {
-        WASM_PARSER_FAIL_IF(!m_info.memoryCount(), "current_memory is only valid if a memory is defined or imported"_s);
-
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(memoryIndex));
-
-        ExpressionType result;
-        WASM_TRY_ADD_TO_CONTEXT(addCurrentMemory(result, memoryIndex));
-        m_expressionStack.constructAndAppend(m_info.memory(memoryIndex).isMemory64() ? Types::I64 : Types::I32, result);
-
-        return { };
-    }
-#if ENABLE(B3_JIT)
-    case ExtSIMD: {
-        WASM_PARSER_FAIL_IF(!Options::useWasmSIMD(), "wasm-simd is not enabled"_s);
-        m_context.notifyFunctionUsesSIMD();
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse wasm extended opcode"_s);
-        m_context.willParseExtendedOpcode();
-
-        constexpr bool isReachable = true;
-
-        ExtSIMDOpType op = static_cast<ExtSIMDOpType>(m_currentExtOp);
-        if (Options::dumpWasmOpcodeStatistics()) [[unlikely]]
-            WasmOpcodeCounter::singleton().increment(op);
-
-        switch (op) {
-        #define CREATE_SIMD_CASE(name, _, laneOp, lane, signMode) case ExtSIMDOpType::name: return simd<isReachable>(SIMDLaneOperation::laneOp, lane, signMode);
-        FOR_EACH_WASM_EXT_SIMD_GENERAL_OP(CREATE_SIMD_CASE)
-        #undef CREATE_SIMD_CASE
-        #define CREATE_SIMD_CASE(name, _, laneOp, lane, signMode, relArg) case ExtSIMDOpType::name: return simd<isReachable>(SIMDLaneOperation::laneOp, lane, signMode, relArg);
-        FOR_EACH_WASM_EXT_SIMD_REL_OP(CREATE_SIMD_CASE)
-        #undef CREATE_SIMD_CASE
-        default:
-            WASM_PARSER_FAIL_IF(true, "invalid extended simd op "_s, m_currentExtOp);
             break;
         }
-        return { };
-    }
-#else
-    case ExtSIMD:
-        WASM_PARSER_FAIL_IF(true, "wasm-simd is not supported"_s);
-        return { };
-#endif
-    }
-
-    ASSERT_NOT_REACHED();
-    return { };
-}
-
-// FIXME: We should try to use the same decoder function for both unreachable and reachable code. https://bugs.webkit.org/show_bug.cgi?id=165965
-template<typename Context>
-auto FunctionParser<Context>::parseUnreachableExpression() -> PartialResult
-{
-    ASSERT(m_unreachableBlocks);
-#define CREATE_CASE(name, ...) case OpType::name:
-    switch (m_currentOpcode) {
-    case Else: {
-        if (m_unreachableBlocks > 1)
-            return { };
-
-        ControlEntry& data = m_controlStack.last();
-        m_unreachableBlocks = 0;
-        WASM_VALIDATOR_FAIL_IF(!ControlType::isIf(data.controlData), "else block isn't associated to an if");
-        WASM_TRY_ADD_TO_CONTEXT(addElseToUnreachable(data.controlData));
-        m_expressionStack.shrink(m_currentStackBegin);
-        m_expressionStack.append(data.elseBlockStack.span());
-        resetLocalInitStackToHeight(data.localInitStackHeight);
-        return { };
-    }
-
-    case Catch: {
-        uint32_t exceptionIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseExceptionIndex(exceptionIndex));
-        const auto& exceptionSignature = m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(exceptionIndex));
-
-        if (m_unreachableBlocks > 1)
-            return { };
-
-        ControlEntry& data = m_controlStack.last();
-        WASM_VALIDATOR_FAIL_IF(!isTryOrCatch(data.controlData), "catch block isn't associated to a try");
-
-        m_unreachableBlocks = 0;
-        m_expressionStack.shrink(m_currentStackBegin);
-        ResultList results;
-        WASM_TRY_ADD_TO_CONTEXT(addCatchToUnreachable(exceptionIndex, exceptionSignature, data.controlData, results));
-
-        RELEASE_ASSERT(exceptionSignature.argumentCount() == results.size());
-        for (unsigned i = 0; i < exceptionSignature.argumentCount(); ++i) {
-            Type argumentType = exceptionSignature.argumentType(i);
-            if (argumentType.isV128())
-                m_context.notifyFunctionUsesSIMD();
-            m_expressionStack.constructAndAppend(argumentType, results[i]);
-        }
-        resetLocalInitStackToHeight(data.localInitStackHeight);
-        return { };
-    }
-
-    case CatchAll: {
-        if (m_unreachableBlocks > 1)
-            return { };
-
-        ControlEntry& data = m_controlStack.last();
-        m_unreachableBlocks = 0;
-        m_expressionStack.shrink(m_currentStackBegin);
-        WASM_VALIDATOR_FAIL_IF(!isTryOrCatch(data.controlData), "catch block isn't associated to a try");
-        WASM_TRY_ADD_TO_CONTEXT(addCatchAllToUnreachable(data.controlData));
-        resetLocalInitStackToHeight(data.localInitStackHeight);
-        return { };
-    }
-
-    case Delegate: {
-        WASM_PARSER_FAIL_IF(m_controlStack.size() == 1, "can't use delegate at the top-level of a function"_s);
-
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseDelegateTarget(target, m_unreachableBlocks));
-
-        if (m_unreachableBlocks == 1) {
-            ControlEntry controlEntry = m_controlStack.takeLast();
-            WASM_VALIDATOR_FAIL_IF(!ControlType::isTry(controlEntry.controlData), "delegate isn't associated to a try");
-
-            ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-            WASM_VALIDATOR_FAIL_IF(!ControlType::isTry(data) && !ControlType::isTopLevel(data), "delegate target isn't a try block");
-
-            WASM_TRY_ADD_TO_CONTEXT(addDelegateToUnreachable(data, controlEntry.controlData));
-
-            // Drop child's slice and pre-allocate result placeholder slots that the generator
-            // will fill in.
+        case WasmEventKind::CatchToUnreachable: {
+            const auto& exnSig = m_info.rtt(m_info.typeSignatureIndexFromExceptionIndexSpace(event.imm0));
+            ControlEntry& data = m_controlStack.last();
+            m_unreachableBlocks = 0;
             m_expressionStack.shrink(m_currentStackBegin);
-            const auto& sig = controlEntry.controlData.signature();
+            ResultList results;
+            WASM_TRY_ADD_TO_CONTEXT(addCatchToUnreachable(event.imm0, exnSig, data.controlData, results));
+            for (unsigned i = 0; i < exnSig.argumentCount(); ++i)
+                m_expressionStack.constructAndAppend(exnSig.argumentType(i), results[i]);
+            break;
+        }
+        case WasmEventKind::CatchAllToUnreachable: {
+            ControlEntry& data = m_controlStack.last();
+            m_unreachableBlocks = 0;
+            m_expressionStack.shrink(m_currentStackBegin);
+            WASM_TRY_ADD_TO_CONTEXT(addCatchAllToUnreachable(data.controlData));
+            break;
+        }
+        case WasmEventKind::DelegateToUnreachable: {
+            ControlEntry entry = m_controlStack.takeLast();
+            m_unreachableBlocks = 0;
+            ControlType& targetData = controlAtDepth(event.imm0);
+            WASM_TRY_ADD_TO_CONTEXT(addDelegateToUnreachable(targetData, entry.controlData));
+            m_expressionStack.shrink(m_currentStackBegin);
+            const auto& sig = entry.controlData.signature();
             for (unsigned i = 0; i < sig.returnCount(); ++i)
                 m_expressionStack.constructAndAppend(sig.returnType(i), Context::emptyExpression());
-            const uint32_t parentBegin = parentEntryBegin();
-            auto enclosedStack = m_expressionStack.mutableSpan().subspan(parentBegin);
-            WASM_TRY_ADD_TO_CONTEXT(addEndToUnreachable(controlEntry, enclosedStack));
-
+            uint32_t parentBegin = parentEntryBegin();
+            WASM_TRY_ADD_TO_CONTEXT(addEndToUnreachable(entry, m_expressionStack.mutableSpan().subspan(parentBegin)));
             m_currentStackBegin = parentBegin;
-            resetLocalInitStackToHeight(controlEntry.localInitStackHeight);
+            break;
         }
-        m_unreachableBlocks--;
-        return { };
-    }
-
-    case End: {
-        if (m_unreachableBlocks == 1) {
+        case WasmEventKind::EndToUnreachable: {
             ControlEntry data = m_controlStack.takeLast();
-            const uint32_t parentBegin = parentEntryBegin();
+            m_unreachableBlocks = 0;
+            uint32_t parentBegin = parentEntryBegin();
             if (ControlType::isIf(data.controlData)) {
                 WASM_TRY_ADD_TO_CONTEXT(addElseToUnreachable(data.controlData));
                 m_expressionStack.shrink(m_currentStackBegin);
                 m_expressionStack.append(data.elseBlockStack.span());
-                WASM_FAIL_IF_HELPER_FAILS(endBlockAndCheckResultTypes(data));
+                widenResults(data.controlData.signature());
+                WASM_TRY_ADD_TO_CONTEXT(endBlock(data, m_expressionStack.mutableSpan().subspan(parentBegin)));
             } else {
                 m_expressionStack.shrink(m_currentStackBegin);
                 const auto& sig = data.controlData.signature();
                 for (unsigned i = 0; i < sig.returnCount(); ++i)
                     m_expressionStack.constructAndAppend(sig.returnType(i), Context::emptyExpression());
-                auto enclosedStack = m_expressionStack.mutableSpan().subspan(parentBegin);
-                WASM_TRY_ADD_TO_CONTEXT(addEndToUnreachable(data, enclosedStack));
+                WASM_TRY_ADD_TO_CONTEXT(addEndToUnreachable(data, m_expressionStack.mutableSpan().subspan(parentBegin)));
             }
-
             m_currentStackBegin = parentBegin;
-            if (!ControlType::isTopLevel(data.controlData))
-                resetLocalInitStackToHeight(data.localInitStackHeight);
-        }
-        m_unreachableBlocks--;
-        return { };
-    }
-
-    case Try:
-    case Loop:
-    case If:
-    case Block: {
-        m_unreachableBlocks++;
-        BlockSignature unused;
-        WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(unused), "can't get inline type for "_s, m_currentOpcode, " in unreachable context"_s);
-        return { };
-    }
-
-    case BrTable: {
-        uint32_t numberOfTargets;
-        uint32_t unused;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(numberOfTargets), "can't get the number of targets for br_table in unreachable context"_s);
-        WASM_PARSER_FAIL_IF(numberOfTargets == std::numeric_limits<uint32_t>::max(), "br_table's number of targets is too big "_s, numberOfTargets);
-
-        for (uint32_t i = 0; i < numberOfTargets; ++i)
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get "_s, i, "th target for br_table in unreachable context"_s);
-
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get default target for br_table in unreachable context"_s);
-        return { };
-    }
-
-    case TryTable: {
-        m_unreachableBlocks++;
-
-        BlockSignature unused;
-        uint32_t numberOfCatches;
-        WASM_PARSER_FAIL_IF(!parseBlockSignatureAndNotifySIMDUseIfNeeded(unused), "can't get try_table's signature in unreachable context"_s);
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(numberOfCatches), "can't get the number of catch statements for try_table in unreachable context"_s);
-
-        for (uint32_t i = 0; i < numberOfCatches; ++i) {
-            uint8_t catchOpcode = 0;
-            uint32_t unusedTag;
-            uint32_t unusedLabel;
-
-            WASM_PARSER_FAIL_IF(!parseUInt8(catchOpcode), "can't get catch opcode for try_table in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(catchOpcode > 0x03, "invalid catch opcode for try_table in unreachable context"_s);
-            if (catchOpcode < 2)
-                WASM_PARSER_FAIL_IF(!parseExceptionIndex(unusedTag), "invalid exception tag for try_table in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unusedLabel), "invalid destination label for try_table in unreachable context"_s);
-        }
-        return { };
-    }
-
-    case TailCallIndirect:
-        WASM_PARSER_FAIL_IF(!Options::useWasmTailCalls(), "wasm tail calls are not enabled"_s);
-        [[fallthrough]];
-    case CallIndirect: {
-        uint32_t signatureIndex;
-        uint32_t tableIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseCallIndirectImmediates(signatureIndex, tableIndex));
-        return { };
-    }
-
-    case TailCallRef:
-        WASM_PARSER_FAIL_IF(!Options::useWasmTailCalls(), "wasm tail calls are not enabled"_s);
-        [[fallthrough]];
-    case CallRef: {
-        uint32_t unused;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't call_ref's signature index in unreachable context"_s);
-        return { };
-    }
-
-    case F32Const: {
-        uint32_t unused;
-        WASM_PARSER_FAIL_IF(!parseUInt32(unused), "can't parse 32-bit floating-point constant"_s);
-        return { };
-    }
-
-    case F64Const: {
-        uint64_t constant;
-        WASM_PARSER_FAIL_IF(!parseUInt64(constant), "can't parse 64-bit floating-point constant"_s);
-        return { };
-    }
-
-    // two immediate cases
-    FOR_EACH_WASM_MEMORY_LOAD_OP(CREATE_CASE)
-    FOR_EACH_WASM_MEMORY_STORE_OP(CREATE_CASE) {
-        WASM_PARSER_FAIL_IF(!m_info.memoryCount(), "load/store instruction without memory"_s);
-        uint32_t alignment;
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get first immediate for "_s, m_currentOpcode, " in unreachable context"_s);
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-        WASM_PARSER_FAIL_IF(alignment > memoryLog2Alignment(m_currentOpcode), "byte alignment "_s, 1ull << alignment, " exceeds "_s, m_currentOpcode, "'s natural alignment "_s, 1ull << memoryLog2Alignment(m_currentOpcode));
-        uint64_t unusedOffset;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, unusedOffset));
-        return { };
-    }
-
-    case GetLocal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForLocal(index));
-        WASM_FAIL_IF_HELPER_FAILS(checkLocalInitialized(index));
-        return { };
-    }
-
-    case SetLocal:
-    case TeeLocal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForLocal(index));
-        pushLocalInitialized(index);
-        return { };
-    }
-
-    case GetGlobal:
-    case SetGlobal: {
-        uint32_t index;
-        WASM_FAIL_IF_HELPER_FAILS(parseIndexForGlobal(index));
-        return { };
-    }
-
-    case TailCall:
-        WASM_PARSER_FAIL_IF(!Options::useWasmTailCalls(), "wasm tail calls are not enabled"_s);
-        [[fallthrough]];
-    case Call: {
-        FunctionSpaceIndex functionIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseFunctionIndex(functionIndex));
-        return { };
-    }
-
-    case Rethrow: {
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target));
-
-        ControlType& data = m_controlStack[m_controlStack.size() - 1 - target].controlData;
-        WASM_VALIDATOR_FAIL_IF(!ControlType::isAnyCatch(data), "rethrow doesn't refer to a catch block"_s);
-        return { };
-    }
-
-    case Br:
-    case BrIf: {
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target, m_unreachableBlocks));
-        return { };
-    }
-
-    case Throw: {
-        uint32_t exceptionIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseExceptionIndex(exceptionIndex));
-
-        return { };
-    }
-
-    case ThrowRef: {
-        return { };
-    }
-
-    case I32Const: {
-        int32_t unused;
-        WASM_PARSER_FAIL_IF(!parseVarInt32(unused), "can't get immediate for "_s, m_currentOpcode, " in unreachable context"_s);
-        return { };
-    }
-
-    case I64Const: {
-        int64_t unused;
-        WASM_PARSER_FAIL_IF(!parseVarInt64(unused), "can't get immediate for "_s, m_currentOpcode, " in unreachable context"_s);
-        return { };
-    }
-
-    case Ext1: {
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse extended 0xfc opcode"_s);
-        m_context.willParseExtendedOpcode();
-
-        switch (static_cast<Ext1OpType>(m_currentExtOp)) {
-        case Ext1OpType::TableInit: {
-            TableInitImmediates immediates;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableInitImmediates(immediates));
-            return { };
-        }
-        case Ext1OpType::ElemDrop: {
-            unsigned elementIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseElementIndex(elementIndex));
-            return { };
-        }
-        case Ext1OpType::TableSize:
-        case Ext1OpType::TableGrow:
-        case Ext1OpType::TableFill: {
-            unsigned tableIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableIndex(tableIndex));
-            return { };
-        }
-        case Ext1OpType::TableCopy: {
-            TableCopyImmediates immediates;
-            WASM_FAIL_IF_HELPER_FAILS(parseTableCopyImmediates(immediates));
-            return { };
-        }
-        case Ext1OpType::MemoryFill: {
-            uint8_t memoryIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryFillImmediate(memoryIndex));
-            return { };
-        }
-        case Ext1OpType::MemoryCopy: {
-            uint8_t dstMemoryIndex, srcMemoryIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryCopyImmediates(dstMemoryIndex, srcMemoryIndex));
-            return { };
-        }
-        case Ext1OpType::MemoryInit: {
-            MemoryInitImmediates immediates;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryInitImmediates(immediates));
-            return { };
-        }
-        case Ext1OpType::DataDrop: {
-            unsigned dataSegmentIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseDataSegmentIndex(dataSegmentIndex));
-            return { };
-        }
-#define CREATE_EXT1_CASE(name, ...) case Ext1OpType::name:
-        FOR_EACH_WASM_TRUNC_SATURATED_OP(CREATE_EXT1_CASE)
-        FOR_EACH_WASM_WIDE_ARITHMETIC_OP(CREATE_EXT1_CASE)
-            return { };
-#undef CREATE_EXT1_CASE
-        default:
-            WASM_PARSER_FAIL_IF(true, "invalid extended 0xfc op "_s, m_currentExtOp);
             break;
         }
 
-        return { };
-    }
-
-    case AnnotatedSelect: {
-        AnnotatedSelectImmediates immediates;
-        WASM_FAIL_IF_HELPER_FAILS(parseAnnotatedSelectImmediates(immediates));
-        return { };
-    }
-
-    case TableGet:
-    case TableSet: {
-        unsigned tableIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseTableIndex(tableIndex));
-        return { };
-    }
-
-    case RefIsNull: {
-        return { };
-    }
-
-    case RefNull: {
-        int32_t unused;
-        WASM_PARSER_FAIL_IF(!parseHeapType(m_info, unused), "can't get heap type for "_s, m_currentOpcode, " in unreachable context"_s);
-        return { };
-    }
-
-    case RefFunc: {
-        FunctionSpaceIndex index;
-        WASM_FAIL_IF_HELPER_FAILS(parseFunctionIndex(index));
-        // Function references don't need to be declared in constant expression contexts.
-        if constexpr (!std::is_same<Context, ConstExprGenerator>())
-            WASM_VALIDATOR_FAIL_IF(!m_info.isDeclaredFunction(index), "ref.func index "_s, index, " isn't declared"_s);
-        return { };
-    }
-
-    case RefAsNonNull:
-    case RefEq: {
-        return { };
-    }
-
-    case BrOnNull:
-    case BrOnNonNull: {
-        uint32_t target;
-        WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(target, m_unreachableBlocks));
-        return { };
-    }
-
-    case ExtGC: {
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse extended GC opcode"_s);
-        m_context.willParseExtendedOpcode();
-
-        ExtGCOpType op = static_cast<ExtGCOpType>(m_currentExtOp);
-#if ENABLE(WEBASSEMBLY_OMGJIT)
-        if (Options::dumpWasmOpcodeStatistics()) [[unlikely]]
-            WasmOpcodeCounter::singleton().increment(op);
-#endif
-
-        switch (op) {
-        case ExtGCOpType::RefI31:
-        case ExtGCOpType::I31GetS:
-        case ExtGCOpType::I31GetU:
-            return { };
-        case ExtGCOpType::ArrayNew: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.new in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayNewDefault: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.new_default in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayNewFixed: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.new_fixed in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get argument count for array.new_fixed in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayNewData: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.new_data in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get data segment index for array.new_data in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayNewElem: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.new_elem in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get elements segment index for array.new_elem in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayGet: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.get in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayGetS: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.get_s in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayGetU: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.get_u in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArraySet: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.set in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayLen:
-            return { };
-        case ExtGCOpType::ArrayFill: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get type index immediate for array.fill in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayCopy: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get first type index immediate for array.copy in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get second type index immediate for array.copy in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayInitElem: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get first type index immediate for array.init_elem in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get second type index immediate for array.init_elem in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::ArrayInitData: {
-            uint32_t unused;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get first type index immediate for array.init_data in unreachable context"_s);
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(unused), "can't get second type index immediate for array.init_data in unreachable context"_s);
-            return { };
-        }
-        case ExtGCOpType::StructNew: {
-            TypeSignatureIndex unused;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndex(unused, "struct.new"_s));
-            return { };
-        }
-        case ExtGCOpType::StructNewDefault: {
-            TypeSignatureIndex unused;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndex(unused, "struct.new_default"_s));
-            return { };
-        }
-        case ExtGCOpType::StructGet: {
-            StructTypeIndexAndFieldIndex unused;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndexAndFieldIndex(unused, "struct.get"_s));
-            return { };
-        }
-        case ExtGCOpType::StructGetS: {
-            StructTypeIndexAndFieldIndex unused;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndexAndFieldIndex(unused, "struct.get_s"_s));
-            return { };
-        }
-        case ExtGCOpType::StructGetU: {
-            StructTypeIndexAndFieldIndex unused;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndexAndFieldIndex(unused, "struct.get_u"_s));
-            return { };
-        }
-        case ExtGCOpType::StructSet: {
-            StructTypeIndexAndFieldIndex unused;
-            WASM_FAIL_IF_HELPER_FAILS(parseStructTypeIndexAndFieldIndex(unused, "struct.set"_s));
-            return { };
-        }
-        case ExtGCOpType::RefTest:
-        case ExtGCOpType::RefTestNull:
-        case ExtGCOpType::RefCast:
-        case ExtGCOpType::RefCastNull: {
-            auto opName = op == ExtGCOpType::RefCast || op == ExtGCOpType::RefCastNull ? "ref.cast"_s : "ref.test"_s;
-            int32_t unused;
-            WASM_PARSER_FAIL_IF(!parseHeapType(m_info, unused), "can't get heap type for "_s, opName);
-            return { };
-        }
-        case ExtGCOpType::BrOnCast:
-        case ExtGCOpType::BrOnCastFail: {
-            auto opName = op == ExtGCOpType::BrOnCast ? "br_on_cast"_s : "br_on_cast_fail"_s;
-            uint8_t flags;
-            WASM_VALIDATOR_FAIL_IF(!parseUInt8(flags), "can't get flags byte for "_s, opName);
-            WASM_VALIDATOR_FAIL_IF(flags & 0xFC, "reserved bits set in flags byte for "_s, opName);
-            bool hasNull1 = flags & 0x1;
-            bool hasNull2 = flags & 0x2;
-
-            uint32_t unused;
-            WASM_FAIL_IF_HELPER_FAILS(parseBranchTarget(unused, m_unreachableBlocks));
-
-            int32_t heapType1, heapType2;
-            WASM_PARSER_FAIL_IF(!parseHeapType(m_info, heapType1), "can't get first heap type for "_s, opName);
-            WASM_PARSER_FAIL_IF(!parseHeapType(m_info, heapType2), "can't get second heap type for "_s, opName);
-
-            TypeIndex typeIndex1, typeIndex2;
-            if (isTypeIndexHeapType(heapType1))
-                typeIndex1 = m_info.rtt(ModuleInformation::typeSignatureIndexFromHeapType(heapType1)).asTypeIndex();
-            else
-                typeIndex1 = typeIndexFromTypeKind(static_cast<TypeKind>(heapType1));
-
-            if (isTypeIndexHeapType(heapType2))
-                typeIndex2 = m_info.rtt(ModuleInformation::typeSignatureIndexFromHeapType(heapType2)).asTypeIndex();
-            else
-                typeIndex2 = typeIndexFromTypeKind(static_cast<TypeKind>(heapType2));
-
-            WASM_VALIDATOR_FAIL_IF(!isSubtype(Type { hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex2 }, Type { hasNull1 ? TypeKind::RefNull : TypeKind::Ref, typeIndex1 }), "target heaptype was not a subtype of source heaptype for "_s, opName);
-            return { };
-        }
-        case ExtGCOpType::AnyConvertExtern:
-        case ExtGCOpType::ExternConvertAny:
-            return { };
-        default:
-            WASM_PARSER_FAIL_IF(true, "invalid extended GC op "_s, m_currentExtOp);
-            break;
-        }
-
-        return { };
-    }
-
-    case GrowMemory:
-    case CurrentMemory: {
-        WASM_PARSER_FAIL_IF(!m_info.memoryCount(), "grow_memory/current_memory is only valid if a memory is defined or imported"_s);
-        uint8_t memoryIndex;
-        WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndex(memoryIndex));
-        return { };
-    }
-
-#define CREATE_ATOMIC_CASE(name, ...) case ExtAtomicOpType::name:
-    case ExtAtomic: {
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse atomic extended opcode"_s);
-        m_context.willParseExtendedOpcode();
-
-        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(m_currentExtOp);
-        switch (op) {
-        FOR_EACH_WASM_EXT_ATOMIC_LOAD_OP(CREATE_ATOMIC_CASE)
-        FOR_EACH_WASM_EXT_ATOMIC_STORE_OP(CREATE_ATOMIC_CASE)
-        FOR_EACH_WASM_EXT_ATOMIC_BINARY_RMW_OP(CREATE_ATOMIC_CASE)
-        case ExtAtomicOpType::MemoryAtomicWait64:
-        case ExtAtomicOpType::MemoryAtomicWait32:
-        case ExtAtomicOpType::MemoryAtomicNotify:
-        case ExtAtomicOpType::I32AtomicRmw8CmpxchgU:
-        case ExtAtomicOpType::I32AtomicRmw16CmpxchgU:
-        case ExtAtomicOpType::I32AtomicRmwCmpxchg:
-        case ExtAtomicOpType::I64AtomicRmw8CmpxchgU:
-        case ExtAtomicOpType::I64AtomicRmw16CmpxchgU:
-        case ExtAtomicOpType::I64AtomicRmw32CmpxchgU:
-        case ExtAtomicOpType::I64AtomicRmwCmpxchg:
-        {
-            WASM_VALIDATOR_FAIL_IF(!m_info.memoryCount(), "atomic instruction without memory"_s);
-            uint32_t alignment;
-            WASM_PARSER_FAIL_IF(!parseVarUInt32(alignment), "can't get load alignment"_s);
-            uint8_t memoryIndex;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryIndexAndFixupAlignment(alignment, memoryIndex));
-            WASM_PARSER_FAIL_IF(alignment != memoryLog2Alignment(op), "byte alignment "_s, 1ull << alignment, " does not match against atomic op's natural alignment "_s, 1ull << memoryLog2Alignment(op));
-            uint64_t unusedOffset;
-            WASM_FAIL_IF_HELPER_FAILS(parseMemoryOffset(memoryIndex, unusedOffset));
-            break;
-        }
-        case ExtAtomicOpType::AtomicFence: {
-            uint8_t flags;
-            WASM_PARSER_FAIL_IF(!parseUInt8(flags), "can't get flags"_s);
-            WASM_PARSER_FAIL_IF(flags != 0x0, "flags should be 0x0 but got "_s, flags);
-            break;
-        }
-        default:
-            WASM_PARSER_FAIL_IF(true, "invalid extended atomic op "_s, m_currentExtOp);
-            break;
-        }
-
-        return { };
-    }
-#undef CREATE_ATOMIC_CASE
-
+        case WasmEventKind::SIMDOp: {
 #if ENABLE(B3_JIT)
-    case ExtSIMD: {
-        WASM_PARSER_FAIL_IF(!Options::useWasmSIMD(), "wasm-simd is not enabled"_s);
-        m_context.notifyFunctionUsesSIMD();
-        WASM_PARSER_FAIL_IF(!parseVarUInt32(m_currentExtOp), "can't parse wasm extended opcode"_s);
-        m_context.willParseExtendedOpcode();
+            RELEASE_ASSERT(event.imm0 < wasmSimdOpTableSize);
+            const auto& desc = wasmSimdOpTable[event.imm0];
+            RELEASE_ASSERT(desc.valid);
+            SIMDLaneOperation op = desc.op;
+            SIMDLane lane = desc.lane;
+            SIMDSignMode signMode = desc.signMode;
 
-        constexpr bool isReachable = false;
+            uint8_t memoryIndex = static_cast<uint8_t>(event.imm3 & 0xFFu);
+            uint8_t laneIndex = static_cast<uint8_t>((event.imm3 >> 8) & 0xFFu);
+            uint64_t offset = event.imm1;
+            SIMDInfo simdInfo { lane, signMode };
+            ExpressionType result;
+#define WASM_SIMD_EMIT(resultType, ctxCall) \
+            do { \
+                if constexpr (!Context::tierSupportsSIMD()) { \
+                    m_expressionStack.constructAndAppend(resultType, m_context.addConstant(Types::F64, 0)); \
+                    break; \
+                } \
+                WASM_TRY_ADD_TO_CONTEXT(ctxCall); \
+                m_expressionStack.constructAndAppend(resultType, result); \
+            } while (false)
 
-        ExtSIMDOpType op = static_cast<ExtSIMDOpType>(m_currentExtOp);
-        switch (op) {
-        #define CREATE_SIMD_CASE(name, _, laneOp, lane, signMode) case ExtSIMDOpType::name: return simd<isReachable>(SIMDLaneOperation::laneOp, lane, signMode);
-        FOR_EACH_WASM_EXT_SIMD_GENERAL_OP(CREATE_SIMD_CASE)
-        #undef CREATE_SIMD_CASE
-        #define CREATE_SIMD_CASE(name, _, laneOp, lane, signMode, relArg) case ExtSIMDOpType::name: return simd<isReachable>(SIMDLaneOperation::laneOp, lane, signMode, relArg);
-        FOR_EACH_WASM_EXT_SIMD_REL_OP(CREATE_SIMD_CASE)
-        #undef CREATE_SIMD_CASE
+            switch (op) {
+            case SIMDLaneOperation::Splat: {
+                TypedExpression scalar = pop("select condition"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDSplat(lane, scalar, result));
+                break;
+            }
+            case SIMDLaneOperation::Shr:
+            case SIMDLaneOperation::Shl: {
+                TypedExpression shift = pop("shift i32"_s);
+                TypedExpression vector = pop("shift vector"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDShift(op, simdInfo, vector, shift, result));
+                break;
+            }
+            case SIMDLaneOperation::ExtmulLow:
+            case SIMDLaneOperation::ExtmulHigh: {
+                TypedExpression rhs = pop("rhs"_s);
+                TypedExpression lhs = pop("lhs"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDExtmul(op, simdInfo, lhs, rhs, result));
+                break;
+            }
+            case SIMDLaneOperation::Load:
+            case SIMDLaneOperation::LoadSplat8:
+            case SIMDLaneOperation::LoadSplat16:
+            case SIMDLaneOperation::LoadSplat32:
+            case SIMDLaneOperation::LoadSplat64: {
+                TypedExpression pointer = pop("simd memory op pointer"_s);
+                if (op == SIMDLaneOperation::Load)
+                    WASM_SIMD_EMIT(Types::V128, addSIMDLoad(pointer, offset, result, memoryIndex));
+                else
+                    WASM_SIMD_EMIT(Types::V128, addSIMDLoadSplat(op, pointer, offset, result, memoryIndex));
+                break;
+            }
+            case SIMDLaneOperation::Store: {
+                TypedExpression val = pop("val"_s);
+                TypedExpression pointer = pop("simd memory op pointer"_s);
+                if constexpr (Context::tierSupportsSIMD())
+                    WASM_TRY_ADD_TO_CONTEXT(addSIMDStore(val, pointer, offset, memoryIndex));
+                break;
+            }
+            case SIMDLaneOperation::LoadLane8:
+            case SIMDLaneOperation::LoadLane16:
+            case SIMDLaneOperation::LoadLane32:
+            case SIMDLaneOperation::LoadLane64:
+            case SIMDLaneOperation::StoreLane8:
+            case SIMDLaneOperation::StoreLane16:
+            case SIMDLaneOperation::StoreLane32:
+            case SIMDLaneOperation::StoreLane64: {
+                bool isLoad = op == SIMDLaneOperation::LoadLane8 || op == SIMDLaneOperation::LoadLane16 || op == SIMDLaneOperation::LoadLane32 || op == SIMDLaneOperation::LoadLane64;
+                TypedExpression vector = pop("vector"_s);
+                TypedExpression pointer = pop("simd memory op pointer"_s);
+                if (isLoad)
+                    WASM_SIMD_EMIT(Types::V128, addSIMDLoadLane(op, pointer, vector, offset, laneIndex, result, memoryIndex));
+                else if constexpr (Context::tierSupportsSIMD())
+                    WASM_TRY_ADD_TO_CONTEXT(addSIMDStoreLane(op, pointer, vector, offset, laneIndex, memoryIndex));
+                break;
+            }
+            case SIMDLaneOperation::LoadExtend8U:
+            case SIMDLaneOperation::LoadExtend8S:
+            case SIMDLaneOperation::LoadExtend16U:
+            case SIMDLaneOperation::LoadExtend16S:
+            case SIMDLaneOperation::LoadExtend32U:
+            case SIMDLaneOperation::LoadExtend32S: {
+                TypedExpression pointer = pop("simd memory op pointer"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDLoadExtend(op, pointer, offset, result, memoryIndex));
+                break;
+            }
+            case SIMDLaneOperation::LoadPad32:
+            case SIMDLaneOperation::LoadPad64: {
+                TypedExpression pointer = pop("simd memory op pointer"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDLoadPad(op, pointer, offset, result, memoryIndex));
+                break;
+            }
+            case SIMDLaneOperation::ExtractLane: {
+                TypedExpression v = pop("vector argument"_s);
+                WASM_SIMD_EMIT(simdScalarType(lane), addSIMDExtractLane(simdInfo, laneIndex, v, result));
+                break;
+            }
+            case SIMDLaneOperation::ReplaceLane: {
+                TypedExpression s = pop("scalar argument"_s);
+                TypedExpression v = pop("vector argument"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDReplaceLane(simdInfo, laneIndex, v, s, result));
+                break;
+            }
+            case SIMDLaneOperation::Bitmask:
+            case SIMDLaneOperation::AnyTrue:
+            case SIMDLaneOperation::AllTrue: {
+                TypedExpression v = pop("vector argument"_s);
+                WASM_SIMD_EMIT(Types::I32, addSIMDI_V(op, simdInfo, v, result));
+                break;
+            }
+            case SIMDLaneOperation::ExtaddPairwise:
+            case SIMDLaneOperation::Convert:
+            case SIMDLaneOperation::ConvertLow:
+            case SIMDLaneOperation::ExtendHigh:
+            case SIMDLaneOperation::ExtendLow:
+            case SIMDLaneOperation::TruncSat:
+            case SIMDLaneOperation::RelaxedTruncSat:
+            case SIMDLaneOperation::Not:
+            case SIMDLaneOperation::Demote:
+            case SIMDLaneOperation::Promote:
+            case SIMDLaneOperation::Abs:
+            case SIMDLaneOperation::Neg:
+            case SIMDLaneOperation::Popcnt:
+            case SIMDLaneOperation::Ceil:
+            case SIMDLaneOperation::Floor:
+            case SIMDLaneOperation::Trunc:
+            case SIMDLaneOperation::Nearest:
+            case SIMDLaneOperation::Sqrt: {
+                TypedExpression v = pop("vector argument"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDV_V(op, simdInfo, v, result));
+                break;
+            }
+            case SIMDLaneOperation::BitwiseSelect:
+            case SIMDLaneOperation::RelaxedLaneSelect: {
+                TypedExpression c = pop("vector argument"_s);
+                TypedExpression v2 = pop("vector argument"_s);
+                TypedExpression v1 = pop("vector argument"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDBitwiseSelect(v1, v2, c, result));
+                break;
+            }
+            case SIMDLaneOperation::GreaterThan:
+            case SIMDLaneOperation::GreaterThanOrEqual:
+            case SIMDLaneOperation::LessThan:
+            case SIMDLaneOperation::LessThanOrEqual:
+            case SIMDLaneOperation::Equal:
+            case SIMDLaneOperation::NotEqual: {
+                TypedExpression rhs = pop("vector argument"_s);
+                TypedExpression lhs = pop("vector argument"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDRelOp(op, simdInfo, lhs, rhs, wasmSimdRelArg(op, lane, signMode), result));
+                break;
+            }
+            case SIMDLaneOperation::RelaxedMAdd:
+            case SIMDLaneOperation::RelaxedNMAdd:
+            case SIMDLaneOperation::RelaxedDotI8x16I7x16Add: {
+                TypedExpression c = pop("vector argument"_s);
+                TypedExpression b = pop("vector argument"_s);
+                TypedExpression a = pop("vector argument"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDRelaxedFMA(op, simdInfo, a, b, c, result));
+                break;
+            }
+            default: {
+                TypedExpression b = pop("vector argument"_s);
+                TypedExpression a = pop("vector argument"_s);
+                WASM_SIMD_EMIT(Types::V128, addSIMDV_VV(op, simdInfo, a, b, result));
+                break;
+            }
+            }
+#undef WASM_SIMD_EMIT
+            break;
+#else
+            RELEASE_ASSERT_NOT_REACHED();
+#endif
+        }
+
         default:
-            WASM_PARSER_FAIL_IF(true, "invalid extended simd op "_s, m_currentExtOp);
+            if (event.kind >= static_cast<uint16_t>(WasmEventKind::AtomicLoad) && event.kind <= static_cast<uint16_t>(WasmEventKind::SIMDShuffle))
+                WASM_FAIL_IF_HELPER_FAILS(replaySIMDOrAtomicEvent(event));
+            else
+                WASM_FAIL_IF_HELPER_FAILS(replayGCEvent(event));
             break;
         }
-        return { };
-    }
-#else
-    case ExtSIMD:
-        WASM_PARSER_FAIL_IF(true, "wasm-simd is not supported"_s);
-        return { };
-#endif
 
-    // no immediate cases
-    FOR_EACH_WASM_BINARY_OP(CREATE_CASE)
-    FOR_EACH_WASM_UNARY_OP(CREATE_CASE)
-    case Unreachable:
-    case Nop:
-    case Return:
-    case Select:
-    case Drop: {
-        return { };
+        if (event.flags & WasmEventFlagCallDid)
+            m_context.didParseOpcode();
     }
-    }
-#undef CREATE_CASE
-    RELEASE_ASSERT_NOT_REACHED();
+    return { };
 }
 
-} } // namespace JSC::Wasm
+template<typename Context>
+auto FunctionParser<Context>::replaySIMDOrAtomicEvent(const WasmParsedEvent& event) -> PartialResult
+{
+    uint8_t memoryIndex = static_cast<uint8_t>(event.imm3 & 0xFFu);
+    switch (static_cast<WasmEventKind>(event.kind)) {
+    case WasmEventKind::AtomicLoad: {
+        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(event.imm0);
+        TypedExpression pointer = replayPop("load pointer"_s);
+        ExpressionType result;
+        switch (op) {
+#define CREATE_CASE(name, id, b3op, inc, memoryType) \
+        case ExtAtomicOpType::name: \
+            WASM_TRY_ADD_TO_CONTEXT(atomicLoad(op, Types::memoryType, pointer, result, event.imm1, memoryIndex)); \
+            m_expressionStack.constructAndAppend(Types::memoryType, result); \
+            break;
+            FOR_EACH_WASM_EXT_ATOMIC_LOAD_OP(CREATE_CASE)
+#undef CREATE_CASE
+        default:
+            RELEASE_ASSERT_NOT_REACHED();
+        }
+        return { };
+    }
+    case WasmEventKind::AtomicStore: {
+        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(event.imm0);
+        TypedExpression value = replayPop("store value"_s);
+        TypedExpression pointer = replayPop("store pointer"_s);
+        WASM_TRY_ADD_TO_CONTEXT(atomicStore(op, value.type(), pointer, value, event.imm1, memoryIndex));
+        return { };
+    }
+    case WasmEventKind::AtomicBinaryRMW: {
+        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(event.imm0);
+        TypedExpression value = replayPop("value"_s);
+        TypedExpression pointer = replayPop("pointer"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(atomicBinaryRMW(op, value.type(), pointer, value, result, event.imm1, memoryIndex));
+        m_expressionStack.constructAndAppend(value.type(), result);
+        return { };
+    }
+    case WasmEventKind::AtomicCompareExchange: {
+        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(event.imm0);
+        TypedExpression value = replayPop("value"_s);
+        TypedExpression expected = replayPop("expected"_s);
+        TypedExpression pointer = replayPop("pointer"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(atomicCompareExchange(op, value.type(), pointer, expected, value, result, event.imm1, memoryIndex));
+        m_expressionStack.constructAndAppend(value.type(), result);
+        return { };
+    }
+    case WasmEventKind::AtomicWait: {
+        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(event.imm0);
+        TypedExpression timeout = replayPop("timeout"_s);
+        TypedExpression value = replayPop("value"_s);
+        TypedExpression pointer = replayPop("pointer"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(atomicWait(op, pointer, value, timeout, result, event.imm1, memoryIndex));
+        m_expressionStack.constructAndAppend(Types::I32, result);
+        return { };
+    }
+    case WasmEventKind::AtomicNotify: {
+        ExtAtomicOpType op = static_cast<ExtAtomicOpType>(event.imm0);
+        TypedExpression count = replayPop("count"_s);
+        TypedExpression pointer = replayPop("pointer"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(atomicNotify(op, pointer, count, result, event.imm1, memoryIndex));
+        m_expressionStack.constructAndAppend(Types::I32, result);
+        return { };
+    }
+    case WasmEventKind::AtomicFence: {
+        WASM_TRY_ADD_TO_CONTEXT(atomicFence(ExtAtomicOpType::AtomicFence, 0));
+        return { };
+    }
 
-#undef WASM_TRY_POP_EXPRESSION_STACK_INTO
+    case WasmEventKind::SIMDConst: {
+#if ENABLE(B3_JIT)
+        if constexpr (!Context::tierSupportsSIMD()) {
+            m_expressionStack.constructAndAppend(Types::V128, m_context.addConstant(Types::F64, 0));
+            return { };
+        }
+        v128_t constant;
+        constant.u64x2[0] = event.imm1;
+        constant.u64x2[1] = event.imm3;
+        m_expressionStack.constructAndAppend(Types::V128, m_context.addSIMDConstant(constant));
+        return { };
+#else
+        RELEASE_ASSERT_NOT_REACHED();
+#endif
+    }
+    case WasmEventKind::SIMDShuffle: {
+#if ENABLE(B3_JIT)
+        v128_t imm;
+        imm.u64x2[0] = event.imm1;
+        imm.u64x2[1] = event.imm3;
+        TypedExpression b = replayPop("vector argument"_s);
+        TypedExpression a = replayPop("vector argument"_s);
+        if constexpr (!Context::tierSupportsSIMD()) {
+            m_expressionStack.constructAndAppend(Types::V128, m_context.addConstant(Types::F64, 0));
+            return { };
+        }
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addSIMDShuffle(imm, a, b, result));
+        m_expressionStack.constructAndAppend(Types::V128, result);
+        return { };
+#else
+        RELEASE_ASSERT_NOT_REACHED();
+#endif
+    }
+    default:
+        RELEASE_ASSERT_NOT_REACHED();
+    }
+}
+
+template<typename Context>
+auto FunctionParser<Context>::replayGCEvent(const WasmParsedEvent& event) -> PartialResult
+{
+    auto resolveHeapType = [&](int32_t heapType) -> TypeIndex {
+        if (isTypeIndexHeapType(heapType))
+            return m_info.rtt(TypeSignatureIndex(static_cast<uint32_t>(heapType))).asTypeIndex();
+        return typeIndexFromTypeKind(static_cast<TypeKind>(heapType));
+    };
+
+    switch (static_cast<WasmEventKind>(event.kind)) {
+    case WasmEventKind::RefI31: {
+        TypedExpression value = replayPop("ref.i31"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addRefI31(value, result));
+        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, typeIndexFromTypeKind(TypeKind::I31ref) }, result);
+        return { };
+    }
+    case WasmEventKind::I31Get: {
+        bool isSigned = static_cast<ExtGCOpType>(event.imm0) == ExtGCOpType::I31GetS;
+        TypedExpression ref = replayPop(isSigned ? "i31.get_s"_s : "i31.get_u"_s);
+        ExpressionType result;
+        if (isSigned)
+            WASM_TRY_ADD_TO_CONTEXT(addI31GetS(ref, result));
+        else
+            WASM_TRY_ADD_TO_CONTEXT(addI31GetU(ref, result));
+        m_expressionStack.constructAndAppend(Types::I32, result);
+        return { };
+    }
+    case WasmEventKind::ArrayNew: {
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(typeIdx));
+        TypedExpression size = replayPop("array.new"_s);
+        TypedExpression value = replayPop("array.new"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addArrayNew(TypeSignatureIndex(typeIdx), size, value, result));
+        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, rtt.asTypeIndex() }, result);
+        return { };
+    }
+    case WasmEventKind::ArrayNewDefault: {
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(typeIdx));
+        TypedExpression size = replayPop("array.new_default"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addArrayNewDefault(TypeSignatureIndex(typeIdx), size, result));
+        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, rtt.asTypeIndex() }, result);
+        return { };
+    }
+    case WasmEventKind::ArrayNewFixed: {
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(typeIdx));
+        ArgumentList args = replayPopArgs(static_cast<size_t>(event.imm3), "array.new_fixed"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addArrayNewFixed(TypeSignatureIndex(typeIdx), args, result));
+        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, rtt.asTypeIndex() }, result);
+        return { };
+    }
+    case WasmEventKind::ArrayNewData:
+    case WasmEventKind::ArrayNewElem: {
+        bool isData = event.kind == static_cast<uint16_t>(WasmEventKind::ArrayNewData);
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(typeIdx));
+        uint32_t segIdx = static_cast<uint32_t>(event.imm3);
+        TypedExpression size = replayPop(isData ? "array.new_data"_s : "array.new_elem"_s);
+        TypedExpression offset = replayPop(isData ? "array.new_data"_s : "array.new_elem"_s);
+        ExpressionType result;
+        if (isData)
+            WASM_TRY_ADD_TO_CONTEXT(addArrayNewData(TypeSignatureIndex(typeIdx), segIdx, size, offset, result));
+        else
+            WASM_TRY_ADD_TO_CONTEXT(addArrayNewElem(TypeSignatureIndex(typeIdx), segIdx, size, offset, result));
+        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, rtt.asTypeIndex() }, result);
+        return { };
+    }
+    case WasmEventKind::ArrayGet: {
+        ExtGCOpType op = static_cast<ExtGCOpType>(event.imm0);
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(typeIdx));
+        TypedExpression index = replayPop("array.get"_s);
+        TypedExpression arrayref = replayPop("array.get"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addArrayGet(op, TypeSignatureIndex(typeIdx), arrayref, index, result));
+        m_expressionStack.constructAndAppend(rtt.elementType().type.unpacked(), result);
+        return { };
+    }
+    case WasmEventKind::ArraySet: {
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        TypedExpression value = replayPop("array.set"_s);
+        TypedExpression index = replayPop("array.set"_s);
+        TypedExpression arrayref = replayPop("array.set"_s);
+        WASM_TRY_ADD_TO_CONTEXT(addArraySet(TypeSignatureIndex(typeIdx), arrayref, index, value));
+        return { };
+    }
+    case WasmEventKind::ArrayLen: {
+        TypedExpression arrayref = replayPop("array.len"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addArrayLen(arrayref, result));
+        m_expressionStack.constructAndAppend(Types::I32, result);
+        return { };
+    }
+    case WasmEventKind::ArrayFill: {
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        TypedExpression size = replayPop("array.fill"_s);
+        TypedExpression value = replayPop("array.fill"_s);
+        TypedExpression offset = replayPop("array.fill"_s);
+        TypedExpression arrayref = replayPop("array.fill"_s);
+        WASM_TRY_ADD_TO_CONTEXT(addArrayFill(TypeSignatureIndex(typeIdx), arrayref, offset, value, size));
+        return { };
+    }
+    case WasmEventKind::ArrayCopy: {
+        uint32_t dstIdx = static_cast<uint32_t>(event.imm1);
+        uint32_t srcIdx = static_cast<uint32_t>(event.imm3);
+        TypedExpression size = replayPop("array.copy"_s);
+        TypedExpression srcOffset = replayPop("array.copy"_s);
+        TypedExpression src = replayPop("array.copy"_s);
+        TypedExpression dstOffset = replayPop("array.copy"_s);
+        TypedExpression dst = replayPop("array.copy"_s);
+        WASM_TRY_ADD_TO_CONTEXT(addArrayCopy(TypeSignatureIndex(dstIdx), dst, dstOffset, TypeSignatureIndex(srcIdx), src, srcOffset, size));
+        return { };
+    }
+    case WasmEventKind::ArrayInitElem:
+    case WasmEventKind::ArrayInitData: {
+        bool isData = event.kind == static_cast<uint16_t>(WasmEventKind::ArrayInitData);
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        uint32_t segIdx = static_cast<uint32_t>(event.imm3);
+        TypedExpression size = replayPop(isData ? "array.init_data"_s : "array.init_elem"_s);
+        TypedExpression srcOffset = replayPop(isData ? "array.init_data"_s : "array.init_elem"_s);
+        TypedExpression dstOffset = replayPop(isData ? "array.init_data"_s : "array.init_elem"_s);
+        TypedExpression dst = replayPop(isData ? "array.init_data"_s : "array.init_elem"_s);
+        if (isData)
+            WASM_TRY_ADD_TO_CONTEXT(addArrayInitData(TypeSignatureIndex(typeIdx), dst, dstOffset, segIdx, srcOffset, size));
+        else
+            WASM_TRY_ADD_TO_CONTEXT(addArrayInitElem(TypeSignatureIndex(typeIdx), dst, dstOffset, segIdx, srcOffset, size));
+        return { };
+    }
+    case WasmEventKind::StructNew: {
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(typeIdx));
+        ArgumentList args = replayPopArgs(rtt.fieldCount(), "struct.new"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addStructNew(TypeSignatureIndex(typeIdx), args, result));
+        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, rtt.asTypeIndex() }, result);
+        return { };
+    }
+    case WasmEventKind::StructNewDefault: {
+        uint32_t typeIdx = static_cast<uint32_t>(event.imm1);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(typeIdx));
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addStructNewDefault(TypeSignatureIndex(typeIdx), result));
+        m_expressionStack.constructAndAppend(Type { TypeKind::Ref, rtt.asTypeIndex() }, result);
+        return { };
+    }
+    case WasmEventKind::StructGet: {
+        ExtGCOpType op = static_cast<ExtGCOpType>(event.imm0);
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(static_cast<uint32_t>(event.imm1)));
+        uint32_t fieldIndex = static_cast<uint32_t>(event.imm3);
+        TypedExpression structRef = replayPop("struct reference"_s);
+        ExpressionType result;
+        WASM_TRY_ADD_TO_CONTEXT(addStructGet(op, structRef, rtt, fieldIndex, result));
+        m_expressionStack.constructAndAppend(rtt.field(fieldIndex).type.unpacked(), result);
+        return { };
+    }
+    case WasmEventKind::StructSet: {
+        const auto& rtt = m_info.rtt(TypeSignatureIndex(static_cast<uint32_t>(event.imm1)));
+        uint32_t fieldIndex = static_cast<uint32_t>(event.imm3);
+        TypedExpression value = replayPop("struct.set value"_s);
+        TypedExpression structRef = replayPop("struct reference"_s);
+        WASM_TRY_ADD_TO_CONTEXT(addStructSet(structRef, rtt, fieldIndex, value));
+        return { };
+    }
+    case WasmEventKind::RefTestOrCast: {
+        ExtGCOpType op = static_cast<ExtGCOpType>(event.imm0);
+        bool isCast = op == ExtGCOpType::RefCast || op == ExtGCOpType::RefCastNull;
+        bool allowNull = op == ExtGCOpType::RefCastNull || op == ExtGCOpType::RefTestNull;
+        int32_t heapType = static_cast<int32_t>(static_cast<int64_t>(event.imm1));
+        TypedExpression ref = replayPop(isCast ? "ref.cast"_s : "ref.test"_s);
+        ExpressionType result;
+        if (isCast) {
+            WASM_TRY_ADD_TO_CONTEXT(addRefCast(ref, allowNull, heapType, result));
+            m_expressionStack.constructAndAppend(Type { allowNull ? TypeKind::RefNull : TypeKind::Ref, resolveHeapType(heapType) }, result);
+        } else {
+            WASM_TRY_ADD_TO_CONTEXT(addRefTest(ref, allowNull, heapType, false, result));
+            m_expressionStack.constructAndAppend(Types::I32, result);
+        }
+        return { };
+    }
+    case WasmEventKind::BrOnCast: {
+        bool hasNull1 = !!(event.imm3 & 1u);
+        bool hasNull2 = !!(event.imm3 & 2u);
+        bool isFail = static_cast<ExtGCOpType>(event.imm0) == ExtGCOpType::BrOnCastFail;
+        uint32_t targetDepth = static_cast<uint32_t>(event.imm1);
+        int32_t heapType1 = static_cast<int32_t>(static_cast<uint32_t>(event.imm1 >> 32));
+        int32_t heapType2 = static_cast<int32_t>(static_cast<uint32_t>(event.imm3 >> 32));
+        TypeIndex typeIndex1 = resolveHeapType(heapType1);
+        TypeIndex typeIndex2 = resolveHeapType(heapType2);
+        Type targetType = Type { hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex2 };
+        TypedExpression ref = m_expressionStack.takeLast();
+        Type narrowed = Type { hasNull1 && !hasNull2 ? TypeKind::RefNull : TypeKind::Ref, typeIndex1 };
+        m_expressionStack.constructAndAppend(!isFail ? targetType : narrowed, ref.value());
+        ControlType& data = m_controlStack[m_controlStack.size() - 1 - targetDepth].controlData;
+        uint32_t arity = data.branchTargetArity();
+        uint32_t base = m_expressionStack.size() - arity;
+        for (uint32_t i = 0; i < arity; ++i)
+            m_expressionStack[base + i].setType(data.branchTargetType(i));
+        m_expressionStack.takeLast();
+        m_expressionStack.constructAndAppend(!isFail ? narrowed : targetType, ref.value());
+        WASM_TRY_ADD_TO_CONTEXT(addBranchCast(data, ref, expressionStack(), hasNull2, heapType2, isFail));
+        return { };
+    }
+    case WasmEventKind::ConvertExternAny: {
+        bool isAnyConvertExtern = static_cast<ExtGCOpType>(event.imm0) == ExtGCOpType::AnyConvertExtern;
+        TypedExpression reference = replayPop(isAnyConvertExtern ? "any.convert_extern"_s : "extern.convert_any"_s);
+        ExpressionType result;
+        if (isAnyConvertExtern) {
+            WASM_TRY_ADD_TO_CONTEXT(addAnyConvertExtern(reference, result));
+            m_expressionStack.constructAndAppend(anyrefType(reference.type().isNullable()), result);
+        } else {
+            WASM_TRY_ADD_TO_CONTEXT(addExternConvertAny(reference, result));
+            m_expressionStack.constructAndAppend(externrefType(reference.type().isNullable()), result);
+        }
+        return { };
+    }
+    default:
+        RELEASE_ASSERT_NOT_REACHED();
+    }
+}
+
 #undef WASM_TRY_ADD_TO_CONTEXT
-#undef WASM_VALIDATOR_FAIL_IF
 
-WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
+#endif // !WASM_FUNCTION_SINK_STATE_ONLY
+
+} } // namespace JSC::Wasm
 
 #endif // ENABLE(WEBASSEMBLY)

@@ -101,41 +101,6 @@ void validateWasmValue(uint64_t wasmValue, Type expectedType)
 }
 #endif
 
-void BlockSignature::dump(PrintStream& out) const
-{
-    {
-        out.print("("_s);
-        CommaPrinter comma;
-        for (FunctionArgCount arg = 0; arg < argumentCount(); ++arg)
-            out.print(comma, makeString(argumentType(arg).kind()));
-        out.print(")"_s);
-    }
-
-    {
-        CommaPrinter comma;
-        out.print(" -> ["_s);
-        for (FunctionArgCount ret = 0; ret < returnCount(); ++ret)
-            out.print(comma, makeString(returnType(ret).kind()));
-        out.print("]"_s);
-    }
-}
-
 } } // namespace JSC::Wasm
-
-namespace WTF {
-
-void printInternal(PrintStream& out, JSC::Wasm::TableElementType type)
-{
-    switch (type) {
-    case JSC::Wasm::TableElementType::Externref:
-        out.print("Externref");
-        break;
-    case JSC::Wasm::TableElementType::Funcref:
-        out.print("Funcref");
-        break;
-    }
-}
-
-} // namespace WTF
 
 #endif // ENABLE(WEBASSEMBLY)

@@ -26,8 +26,16 @@
 #include "config.h"
 #include "WasmIndexOrName.h"
 
+#include "BytecodeGeneratorContext.h"
+#include "JSBigIntSwiftDigits.h"
+#include "ParserSwiftTypes.h"
+#include "TemporalSwiftBoundary.h"
+#include "WasmSwiftBoundary.h"
+#include "YarrInterpreterSwiftTypes.h"
 #include <wtf/PrintStream.h>
 #include <wtf/text/MakeString.h>
+
+#include "JSCSwift-Swift.h" // NOLINT(build/include_order)
 
 namespace JSC { namespace Wasm {
 
@@ -45,31 +53,15 @@ IndexOrName::IndexOrName(Index index, std::pair<const Name*, RefPtr<NameSection>
 
 void IndexOrName::dump(PrintStream& out) const
 {
-    if (isEmpty() || !nameSection()) {
-        out.print("wasm-stub"_s);
-        if (isIndex())
-            out.print('[', index(), ']');
-        return;
-    }
-
-    auto moduleName = nameSection()->moduleName.size() ? nameSection()->moduleName.span() : nameSection()->moduleHash.span();
-    if (isIndex())
-        out.print(moduleName, ".wasm-function["_s, index(), "]");
-    else
-        out.print(moduleName, ".wasm-function["_s, name()->span(), "]");
+    out.print(makeString(*this));
 }
 
 String makeString(const IndexOrName& ion)
 {
-    if (ion.isEmpty() || !ion.nameSection()) {
-        if (ion.isIndex())
-            return makeString("wasm-stub["_s, ion.index(), "]"_s);
-        return "wasm-stub"_s;
-    }
-    auto moduleName = ion.moduleName();
-    if (ion.isIndex())
-        return makeString(moduleName, ".wasm-function["_s, ion.index(), ']');
-    return makeString(moduleName, ".wasm-function["_s, ion.name()->span(), ']');
+    bool empty = ion.isEmpty() || !ion.nameSection();
+    String moduleStr = empty ? String() : String::fromUTF8(ion.moduleName());
+    String funcStr = (!empty && !ion.isIndex()) ? String::fromUTF8(ion.name()->span()) : String();
+    return JSCSwift::wasmFormatIndexOrName(empty, ion.isIndex(), ion.isIndex() ? ion.index() : 0, moduleStr, funcStr);
 }
 
 } } // namespace JSC::Wasm
