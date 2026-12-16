@@ -296,6 +296,8 @@ static void injectTrueTypeCoverage(int type, int selector, CTFontRef font, BitVe
 static bool supportsOpenTypeFeature(CTFontRef font, CFStringRef featureTag)
 {
     RetainPtr<CFArrayRef> features = adoptCF(CTFontCopyFeatures(font));
+    if (!features)
+        return false;
     CFIndex featureCount = CFArrayGetCount(features.get());
     for (CFIndex featureIndex = 0; featureIndex < featureCount; ++featureIndex) {
         RetainPtr feature = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(features.get(), featureIndex));
