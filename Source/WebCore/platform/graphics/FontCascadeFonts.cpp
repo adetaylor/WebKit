@@ -32,6 +32,7 @@
 
 #include "FontCache.h"
 #include "FontCascade.h"
+#include "FontInlines.h"
 #include "GlyphPage.h"
 #include "TextShapingResultAndDisplayList.h"
 #include <wtf/TZoneMallocInlines.h>
@@ -325,6 +326,25 @@ NODELETE static bool shouldIgnoreRotation(char32_t character)
         return true;
 
     return false;
+}
+
+// Out-of-line exports for TestWebKitAPI (declared there, not in a header): shouldIgnoreRotation is file-static, and
+// Font::widthForGlyph and boundsForGlyph are ALWAYS_INLINE in FontInlines.h, so WEBCORE_EXPORT on them exports nothing.
+bool exportedShouldIgnoreRotation(char32_t character)
+{
+    return shouldIgnoreRotation(character);
+}
+
+WEBCORE_EXPORT float exportedFontWidthForGlyph(const Font&, Glyph);
+float exportedFontWidthForGlyph(const Font& font, Glyph glyph)
+{
+    return font.widthForGlyph(glyph);
+}
+
+WEBCORE_EXPORT FloatRect exportedFontBoundsForGlyph(const Font&, Glyph);
+FloatRect exportedFontBoundsForGlyph(const Font& font, Glyph glyph)
+{
+    return font.boundsForGlyph(glyph);
 }
 
 static GlyphData glyphDataForNonCJKCharacterWithGlyphOrientation(char32_t character, NonCJKGlyphOrientation orientation, const GlyphData& data)

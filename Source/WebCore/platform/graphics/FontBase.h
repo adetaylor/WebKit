@@ -126,11 +126,11 @@ public:
 
 #if USE(CORE_TEXT)
     CTFontRef ctFont() const { return m_platformData.ctFont(); }
-    bool supportsSmallCaps() const;
-    bool supportsAllSmallCaps() const;
-    bool supportsPetiteCaps() const;
-    bool supportsAllPetiteCaps() const;
-    bool supportsOpenTypeAlternateHalfWidths() const;
+    WEBCORE_EXPORT bool supportsSmallCaps() const;
+    WEBCORE_EXPORT bool supportsAllSmallCaps() const;
+    WEBCORE_EXPORT bool supportsPetiteCaps() const;
+    WEBCORE_EXPORT bool supportsAllPetiteCaps() const;
+    WEBCORE_EXPORT bool supportsOpenTypeAlternateHalfWidths() const;
 #if ENABLE(MULTI_REPRESENTATION_HEIC)
     MultiRepresentationHEICMetrics metricsForMultiRepresentationHEIC() const;
 #endif
