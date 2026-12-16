@@ -34,7 +34,7 @@ namespace WebCore {
 
 // OscillatorNode is an audio generator of periodic waveforms.
 
-class OscillatorNode final : public AudioScheduledSourceNode {
+class WEBCORE_EXPORT OscillatorNode final : public AudioScheduledSourceNode {
     WTF_MAKE_TZONE_ALLOCATED(OscillatorNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(OscillatorNode);
 public:

@@ -38,7 +38,7 @@ class AudioBuffer;
 class AudioBus;
 class OfflineAudioContext;
     
-class OfflineAudioDestinationNode final : public AudioDestinationNode {
+class WEBCORE_EXPORT OfflineAudioDestinationNode final : public AudioDestinationNode {
     WTF_MAKE_TZONE_ALLOCATED(OfflineAudioDestinationNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(OfflineAudioDestinationNode);
 public:

@@ -30,7 +30,7 @@ namespace WebCore {
 
 struct DelayOptions;
 
-class DelayNode final : public AudioBasicProcessorNode {
+class WEBCORE_EXPORT DelayNode final : public AudioBasicProcessorNode {
     WTF_MAKE_TZONE_ALLOCATED(DelayNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DelayNode);
 public:

@@ -47,7 +47,7 @@ template<typename> class ExceptionOr;
 
 // Destruction is marshalled to the main thread because the final deref may happen on the audio
 // thread, and releasing the channels touches Float32Array / JS wrappers.
-class AudioBuffer : public ScriptWrappable, public ThreadSafeRefCounted<AudioBuffer, WTF::DestructionThread::Main> {
+class WEBCORE_EXPORT AudioBuffer : public ScriptWrappable, public ThreadSafeRefCounted<AudioBuffer, WTF::DestructionThread::Main> {
     WTF_MAKE_TZONE_ALLOCATED(AudioBuffer);
 public:
     enum class LegacyPreventDetaching : bool { No, Yes };

@@ -56,7 +56,7 @@ enum class NoiseInjectionPolicy : uint8_t;
 // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so its signatures name this alias.
 using AudioNodeExceptionOrVoid = ExceptionOr<void>;
 
-class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") AudioNode
+class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") WEBCORE_EXPORT AudioNode
     : public EventTarget
     , public CanMakeThreadSafeCheckedPtr<AudioNode>
 #if !RELEASE_LOG_DISABLED

@@ -32,7 +32,7 @@
 
 namespace WebCore {
 
-class ConstantSourceNode final : public AudioScheduledSourceNode {
+class WEBCORE_EXPORT ConstantSourceNode final : public AudioScheduledSourceNode {
     WTF_MAKE_TZONE_ALLOCATED(ConstantSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ConstantSourceNode);
 public:
