@@ -81,16 +81,16 @@ NODELETE FloatPoint midPoint(FloatPoint, FloatPoint);
 // the length from the starting position to the intersection of the ray with the box. Given the above diagram, we are
 // trying to calculate h, with lengthOfPointToSideOfIntersection computing the length of s, and angleOfPointToSideOfIntersection
 // computing a.
-NODELETE double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray);
+NODELETE double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const std::pair<FloatPoint, float> ray);
 
 // Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees),
 // compute the closest length from the starting position to the side that the ray intersects with.
-NODELETE double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray);
+NODELETE double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<FloatPoint, float> ray);
 
 // Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees)
 // compute the acute angle between the ray and the line segment from the starting point to the closest point on the
 // side that the ray intersects with.
-NODELETE float angleOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray);
+NODELETE float angleOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<FloatPoint, float> ray);
 
 // Given a box and an offset from the top left corner, calculate the distance of the point from each side
 NODELETE RectEdges<double> distanceOfPointToSidesOfRect(FloatRect, FloatPoint);
@@ -117,7 +117,7 @@ struct RotatedRect {
     float angleInRadians;
 };
 
-NODELETE WEBCORE_EXPORT RotatedRect rotatedBoundingRectWithMinimumAngleOfRotation(const FloatQuad&, std::optional<float> minRotationInRadians = std::nullopt);
+NODELETE WEBCORE_EXPORT RotatedRect rotatedBoundingRectWithMinimumAngleOfRotation(FloatQuad, std::optional<float> minRotationInRadians = std::nullopt);
 
 static inline float min3(float a, float b, float c)
 {

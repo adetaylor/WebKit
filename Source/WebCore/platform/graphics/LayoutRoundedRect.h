@@ -112,7 +112,7 @@ public:
 
     // Tests whether the quad intersects any part of this rounded rectangle.
     // This only works for convex quads.
-    NODELETE bool intersectsQuad(const FloatQuad&) const;
+    NODELETE bool intersectsQuad(FloatQuad) const;
     NODELETE WEBCORE_EXPORT bool contains(LayoutRect) const;
 
     NODELETE FloatRoundedRect pixelSnappedRoundedRectForPainting(float deviceScaleFactor) const;

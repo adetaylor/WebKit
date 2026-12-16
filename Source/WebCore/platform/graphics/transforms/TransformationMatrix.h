@@ -203,17 +203,17 @@ public:
 
     // If the matrix has 3D components, the z component of the result is
     // dropped, effectively projecting the quad into the z=0 plane.
-    NODELETE WEBCORE_EXPORT FloatQuad mapQuad(const FloatQuad&) const;
+    NODELETE WEBCORE_EXPORT FloatQuad mapQuad(FloatQuad) const;
 
     // Maps a point on the z=0 plane into a point on the plane with with the transform applied, by
     // extending a ray perpendicular to the source plane and computing the local x,y position of
     // the point where that ray intersects with the destination plane.
     NODELETE FloatPoint projectPoint(FloatPoint, bool* clamped = nullptr) const;
     // Projects the four corners of the quad.
-    NODELETE FloatQuad projectQuad(const FloatQuad&,  bool* clamped = nullptr) const;
+    NODELETE FloatQuad projectQuad(FloatQuad,  bool* clamped = nullptr) const;
     // Projects the four corners of the quad and takes a bounding box, clipping the
     // quad to the part in front of the eye first. Empty when nothing is in front.
-    WEBCORE_EXPORT LayoutRect clampedBoundsOfProjectedQuad(const FloatQuad&) const;
+    WEBCORE_EXPORT LayoutRect clampedBoundsOfProjectedQuad(FloatQuad) const;
 
     double m11() const { return m_matrix[0][0]; }
     void setM11(double f) { m_matrix[0][0] = f; }
@@ -267,9 +267,9 @@ public:
     void setF(double f) { m_matrix[3][1] = f; }
 
     // this = mat * this.
-    WEBCORE_EXPORT TransformationMatrix& multiply(const TransformationMatrix&);
+    WEBCORE_EXPORT TransformationMatrix& multiply(TransformationMatrix);
     // Identical to multiply(TransformationMatrix&), but saving a AffineTransform -> TransformationMatrix roundtrip for identity or translation matrices.
-    TransformationMatrix& multiplyAffineTransform(const AffineTransform&);
+    TransformationMatrix& multiplyAffineTransform(AffineTransform);
 
     NODELETE WEBCORE_EXPORT TransformationMatrix& scale(double);
     NODELETE WEBCORE_EXPORT TransformationMatrix& scaleNonUniform(double sx, double sy);
@@ -311,7 +311,7 @@ public:
     void translateForSwift(double tx, double ty) SWIFT_NAME(translateBy(_:_:)) { translate(tx, ty); }
     void translateRightForSwift(double tx, double ty) SWIFT_NAME(translateRightBy(_:_:)) { translateRight(tx, ty); }
     FloatPoint projectPointForSwift(FloatPoint) const SWIFT_NAME(projectPoint(_:));
-    FloatQuad projectQuadForSwift(const FloatQuad&) const SWIFT_NAME(projectQuad(_:));
+    FloatQuad projectQuadForSwift(FloatQuad) const SWIFT_NAME(projectQuad(_:));
     void translate3dForSwift(double tx, double ty, double tz) SWIFT_NAME(translateBy(_:_:_:)) { translate3d(tx, ty, tz); }
     void applyPerspectiveForSwift(double p) SWIFT_NAME(applyPerspectiveBy(_:)) { applyPerspective(p); }
     bool hasPerspective() const { return m_matrix[0][3] != 0.0f || m_matrix[1][3] != 0.0f || m_matrix[2][3] != 0.0f || m_matrix[3][3] != 1.0f; }
@@ -359,9 +359,9 @@ public:
     [[nodiscard]] WEBCORE_EXPORT bool decompose4(Decomposed4Type&) const;
     void recompose4(const Decomposed4Type&);
 
-    WEBCORE_EXPORT void blend(const TransformationMatrix& from, double progress, CompositeOperation = CompositeOperation::Replace);
-    WEBCORE_EXPORT void blend2(const TransformationMatrix& from, double progress, CompositeOperation = CompositeOperation::Replace);
-    WEBCORE_EXPORT void blend4(const TransformationMatrix& from, double progress, CompositeOperation = CompositeOperation::Replace);
+    WEBCORE_EXPORT void blend(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);
+    WEBCORE_EXPORT void blend2(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);
+    WEBCORE_EXPORT void blend4(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);
 
     bool isAffine() const
     {

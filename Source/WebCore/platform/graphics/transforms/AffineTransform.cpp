@@ -136,7 +136,7 @@ std::optional<AffineTransform> AffineTransform::inverse() const
 
 // Multiplies this AffineTransform by the provided AffineTransform - i.e.
 // this = this * other;
-AffineTransform& AffineTransform::multiply(const AffineTransform& other)
+AffineTransform& AffineTransform::multiply(AffineTransform other)
 {
     AffineTransform trans;
     
@@ -367,7 +367,7 @@ FloatRect AffineTransform::mapRect(FloatRect rect) const
     return FloatRect { minX, minY, maxX - minX, maxY - minY };
 }
 
-FloatQuad AffineTransform::mapQuad(const FloatQuad& q) const
+FloatQuad AffineTransform::mapQuad(FloatQuad q) const
 {
     if (isIdentityOrTranslation()) {
         FloatQuad mappedQuad(q);
@@ -398,7 +398,7 @@ Region AffineTransform::mapRegion(const Region& region) const
     return mappedRegion;
 }
 
-void AffineTransform::blend(const AffineTransform& from, double progress, CompositeOperation compositeOperation)
+void AffineTransform::blend(AffineTransform from, double progress, CompositeOperation compositeOperation)
 {
     DecomposedType srA, srB;
 

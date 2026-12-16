@@ -223,7 +223,7 @@ NODELETE static float angleBetweenVectors(const FloatSize& u, const FloatSize& v
     return magnitudes ? acos(clampTo<float>(dotProduct(u, v) / magnitudes, -1, 1)) : 0;
 }
 
-RotatedRect rotatedBoundingRectWithMinimumAngleOfRotation(const FloatQuad& quad, std::optional<float> minRotationInRadians)
+RotatedRect rotatedBoundingRectWithMinimumAngleOfRotation(FloatQuad quad, std::optional<float> minRotationInRadians)
 {
     constexpr auto twoPiFloat = 2 * std::numbers::pi_v<float>;
 
@@ -344,7 +344,7 @@ std::array<FloatPoint, 4> verticesForBox(FloatRect box, const FloatPoint positio
         FloatPoint(-position.x(), box.height() - position.y()) };
 }
 
-double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray)
+double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const std::pair<FloatPoint, float> ray)
 {
     auto length = lengthOfPointToSideOfIntersection(boundingRect, ray);
     auto angleOfTriangle = angleOfPointToSideOfIntersection(boundingRect, ray);
@@ -368,7 +368,7 @@ NODELETE static BoxSide intersectionSide(const FloatRect& boundingRect, const st
     return sin(acuteAngle) * s1  > cos(acuteAngle) * s2 ? horizontal : vertical;
 }
 
-double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray)
+double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<FloatPoint, float> ray)
 {
     auto position = ray.first;
     if (position.x() < 0 || position.x() > boundingRect.width() || position.y() < 0 || position.y() > boundingRect.height())
@@ -377,7 +377,7 @@ double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair
     return distances.at(intersectionSide(boundingRect, ray));
 }
 
-float angleOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<const FloatPoint&, float> ray)
+float angleOfPointToSideOfIntersection(FloatRect boundingRect, const std::pair<FloatPoint, float> ray)
 {
     auto angle = ray.second;
     auto side = intersectionSide(boundingRect, ray);

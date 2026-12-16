@@ -110,7 +110,7 @@ bool FloatQuad::containsPoint(FloatPoint p) const
 } 
 
 // Note that we only handle convex quads here.
-bool FloatQuad::containsQuad(const FloatQuad& other) const
+bool FloatQuad::containsQuad(FloatQuad other) const
 {
     return containsPoint(other.p1()) && containsPoint(other.p2()) && containsPoint(other.p3()) && containsPoint(other.p4());
 }
@@ -236,7 +236,7 @@ NODELETE static inline float sideOf(FloatPoint edgeStart, FloatPoint edgeEnd, Fl
     return toPoint.height() * edge.width() - edge.height() * toPoint.width();
 }
 
-bool FloatQuad::intersectsQuad(const FloatQuad& other) const
+bool FloatQuad::intersectsQuad(FloatQuad other) const
 {
     const std::array<FloatPoint, 4> thisVertices = { m_p1, m_p2, m_p3, m_p4 };
     const std::array<FloatPoint, 4> otherVertices = { other.m_p1, other.m_p2, other.m_p3, other.m_p4 };

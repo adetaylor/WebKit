@@ -400,12 +400,12 @@ FloatPoint TransformationMatrix::projectPointForSwift(FloatPoint point) const
     return projectPoint(point);
 }
 
-FloatQuad TransformationMatrix::projectQuadForSwift(const FloatQuad& quad) const
+FloatQuad TransformationMatrix::projectQuadForSwift(FloatQuad quad) const
 {
     return projectQuad(quad);
 }
 
-FloatQuad TransformationMatrix::projectQuad(const FloatQuad& q, bool* clamped) const
+FloatQuad TransformationMatrix::projectQuad(FloatQuad q, bool* clamped) const
 {
     FloatQuad projectedQuad;
 
@@ -437,7 +437,7 @@ NODELETE static float clampEdgeValue(double value)
     return std::clamp(value, -maxEdgeValue, maxEdgeValue);
 }
 
-LayoutRect TransformationMatrix::clampedBoundsOfProjectedQuad(const FloatQuad& q) const
+LayoutRect TransformationMatrix::clampedBoundsOfProjectedQuad(FloatQuad q) const
 {
     if (!m33())
         return { };
@@ -612,7 +612,7 @@ FloatRect TransformationMatrix::mapRect(FloatRect r) const
     return result.boundingBox();
 }
 
-FloatQuad TransformationMatrix::mapQuad(const FloatQuad& q) const
+FloatQuad TransformationMatrix::mapQuad(FloatQuad q) const
 {
     if (isIdentityOrTranslation()) {
         FloatQuad mappedQuad(q);
@@ -793,7 +793,7 @@ TransformationMatrix& TransformationMatrix::unzoom(double zoomFactor)
 }
 
 // this = mat * this.
-TransformationMatrix& TransformationMatrix::multiply(const TransformationMatrix& mat)
+TransformationMatrix& TransformationMatrix::multiply(TransformationMatrix mat)
 {
     if (this == &mat) [[unlikely]] {
         TransformationMatrix copy = mat;
@@ -804,7 +804,7 @@ TransformationMatrix& TransformationMatrix::multiply(const TransformationMatrix&
     return *this;
 }
 
-TransformationMatrix& TransformationMatrix::multiplyAffineTransform(const AffineTransform& matrix)
+TransformationMatrix& TransformationMatrix::multiplyAffineTransform(AffineTransform matrix)
 {
     if (matrix.isIdentity())
         return *this;
@@ -999,7 +999,7 @@ NODELETE static inline void blendFloat(double& from, double to, double progress,
     }
 }
 
-void TransformationMatrix::blend2(const TransformationMatrix& from, double progress, CompositeOperation compositeOperation)
+void TransformationMatrix::blend2(TransformationMatrix from, double progress, CompositeOperation compositeOperation)
 {
     Decomposed2Type fromDecomp;
     Decomposed2Type toDecomp;
@@ -1044,7 +1044,7 @@ void TransformationMatrix::blend2(const TransformationMatrix& from, double progr
     recompose2(fromDecomp);
 }
 
-void TransformationMatrix::blend4(const TransformationMatrix& from, double progress, CompositeOperation compositeOperation)
+void TransformationMatrix::blend4(TransformationMatrix from, double progress, CompositeOperation compositeOperation)
 {
     Decomposed4Type fromDecomp;
     Decomposed4Type toDecomp;
@@ -1076,7 +1076,7 @@ void TransformationMatrix::blend4(const TransformationMatrix& from, double progr
     recompose4(fromDecomp);
 }
 
-void TransformationMatrix::blend(const TransformationMatrix& from, double progress, CompositeOperation compositeOperation)
+void TransformationMatrix::blend(TransformationMatrix from, double progress, CompositeOperation compositeOperation)
 {
     
     if (!progress && compositeOperation == CompositeOperation::Replace) {

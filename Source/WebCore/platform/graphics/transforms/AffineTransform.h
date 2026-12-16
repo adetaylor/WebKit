@@ -95,7 +95,7 @@ public:
     WEBCORE_EXPORT IntRect mapRect(IntRect) const;
 
     NODELETE WEBCORE_EXPORT FloatRect mapRect(FloatRect) const;
-    NODELETE WEBCORE_EXPORT FloatQuad mapQuad(const FloatQuad&) const;
+    NODELETE WEBCORE_EXPORT FloatQuad mapQuad(FloatQuad) const;
 
     WEBCORE_EXPORT Region mapRegion(const Region&) const;
 
@@ -116,7 +116,7 @@ public:
 
     NODELETE WEBCORE_EXPORT void makeIdentity();
 
-    NODELETE WEBCORE_EXPORT AffineTransform& multiply(const AffineTransform& other);
+    NODELETE WEBCORE_EXPORT AffineTransform& multiply(AffineTransform other);
     NODELETE WEBCORE_EXPORT AffineTransform& scale(double);
     NODELETE WEBCORE_EXPORT AffineTransform& scale(double sx, double sy);
     NODELETE WEBCORE_EXPORT AffineTransform& scaleNonUniform(double sx, double sy); // Same as scale(sx, sy).
@@ -142,7 +142,7 @@ public:
     NODELETE WEBCORE_EXPORT bool isInvertible() const; // If you call this, you're probably doing it wrong.
     NODELETE WEBCORE_EXPORT std::optional<AffineTransform> inverse() const;
 
-    WEBCORE_EXPORT void blend(const AffineTransform& from, double progress, CompositeOperation = CompositeOperation::Replace);
+    WEBCORE_EXPORT void blend(AffineTransform from, double progress, CompositeOperation = CompositeOperation::Replace);
 
     NODELETE WEBCORE_EXPORT TransformationMatrix toTransformationMatrix() const;
 
