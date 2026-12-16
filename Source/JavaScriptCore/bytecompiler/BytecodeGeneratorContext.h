@@ -714,7 +714,7 @@ ALWAYS_INLINE void BytecodeGeneratorContextState::checkOperandPatch(unsigned ins
 // the writer at its end), where it goes.
 ALWAYS_INLINE void bytecodeGeneratorAppend(BytecodeGeneratorContext& context, std::span<const uint8_t> bytes NOESCAPE)
 {
-    RELEASE_ASSERT(bytecodeGeneratorInstructionLength(bytes) == bytes.size());
+    RELEASE_ASSERT(!bytes.empty() && bytecodeGeneratorInstructionLength(bytes) == bytes.size());
     auto& state = context.state();
     auto& writer = state.writer();
     size_t position = writer.m_instructions.size();

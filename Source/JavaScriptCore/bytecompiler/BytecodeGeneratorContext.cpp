@@ -1101,8 +1101,11 @@ void bytecodeGeneratorSetYieldPoint(BytecodeGeneratorContext& context, unsigned 
 {
     auto& s = context.state();
     RELEASE_ASSERT(instructionOffset < s.writer().size());
-    if (yield >= s.m_yieldPoints.size())
-        s.m_yieldPoints.grow(yield + 1);
+    if (yield >= s.m_yieldPoints.size()) {
+        size_t oldSize = s.m_yieldPoints.size();
+        s.m_yieldPoints.grow(static_cast<size_t>(yield) + 1);
+        std::ranges::fill(s.m_yieldPoints.mutableSpan().subspan(oldSize), 0u);
+    }
     s.m_yieldPoints[yield] = instructionOffset;
 }
 
@@ -1152,8 +1155,11 @@ void BytecodeGeneratorContext::computeGeneratorLiveness(unsigned yieldCount)
     };
 
     // Only a yield puts slots in use, so nothing changes until we propagate from the blocks that have one.
-    for (unsigned point : s.m_yieldPoints)
-        enqueue(graph.findBasicBlockForBytecodeOffset(point)->index());
+    for (unsigned point : s.m_yieldPoints) {
+        auto* block = graph.findBasicBlockForBytecodeOffset(point);
+        RELEASE_ASSERT(block);
+        enqueue(block->index());
+    }
 
     while (!worklist.isEmpty()) {
         unsigned blockIndex = worklist.takeLast();
@@ -1165,8 +1171,11 @@ void BytecodeGeneratorContext::computeGeneratorLiveness(unsigned yieldCount)
         for (uint8_t delta : block.delta()) {
             auto instruction = s.writer().at(block.leaderOffset() + cursor);
             cursor += delta;
-            if (auto* handler = s.codeBlock().handlerForBytecodeIndex(BytecodeIndex(instruction.offset())))
-                merge(graph.findBasicBlockWithLeaderOffset(handler->target)->index(), slotsInUse);
+            if (auto* handler = s.codeBlock().handlerForBytecodeIndex(BytecodeIndex(instruction.offset()))) {
+                auto* targetBlock = graph.findBasicBlockWithLeaderOffset(handler->target);
+                RELEASE_ASSERT(targetBlock);
+                merge(targetBlock->index(), slotsInUse);
+            }
             if (instruction->is<OpYield>()) {
                 unsigned yield = instruction->as<OpYield>().m_yieldPoint;
                 unsigned liveLocals = s.m_yieldLiveness[yield].bitCount();
@@ -1342,6 +1351,7 @@ void bytecodeGeneratorRewriteStream(BytecodeGeneratorContext& context, std::span
     s.m_rewriteBuffer.append(old.subspan(copied));
     writer.m_instructions.swap(s.m_rewriteBuffer);
     writer.seek(writer.m_instructions.size());
+    s.m_rewriteOffsets.clear();
     s.m_instructionStartsMoved = true;
 }
 
