@@ -339,7 +339,7 @@ JSGenValue BytecodeGeneratorContext::makeString(const Identifier& identifier) { 
 // the butterfly holds it.
 JSGenValue BytecodeGeneratorContext::stringForArrayBufferElement(const Identifier& identifier, JSGenValue existing)
 {
-    RELEASE_ASSERT(existing.isEmpty() || existing.value().isString());
+    RELEASE_ASSERT(existing.isEmpty() || (existing.value().isString() && !asString(existing.value())->isRope()));
     RELEASE_ASSERT(identifier.impl());
     VM& vm = state().vm();
     return JSGenValue(JSValue(vm.atomStringToJSStringMap.ensureValue(identifier.impl(), [&] -> JSString* {
@@ -685,27 +685,28 @@ unsigned BytecodeGeneratorContext::symbolTableSnapshot(JSGenSymbolTable table)
     auto& symbolTable = s.symbolTable(table);
     ConcurrentJSLocker locker(NoLockingNecessary);
     for (auto iterator = symbolTable.begin(locker); iterator != symbolTable.end(locker); ++iterator)
-        s.m_snapshotNames.append(iterator->key.get());
+        s.m_snapshotNames.append(iterator->key);
     return s.m_snapshotNames.size();
 }
 
 // The map PropertyListNode::emitBytecode groups private getters and setters in (its value does not reach the order),
 // filled in list order; the order is the table's, set by the private names' symbol hashes.
-// The snapshot's strings stay alive in m_keyAlive: the caller keyed every name in the list before taking it.
 unsigned BytecodeGeneratorContext::takeIdentifierListAsPrivateAccessorOrder()
 {
     auto& s = state();
-    HashMap<UniquedStringImpl*, unsigned, IdentifierRepHash> privateAccessorMap;
     auto names = std::exchange(s.m_identifierList, { });
-    for (auto& name : names)
+    HashMap<UniquedStringImpl*, unsigned, IdentifierRepHash> privateAccessorMap;
+    for (auto& name : names) {
+        RELEASE_ASSERT(name.impl());
         privateAccessorMap.add(name.impl(), 0);
+    }
     s.m_snapshotNames.clear();
     for (auto& entry : privateAccessorMap)
         s.m_snapshotNames.append(entry.key);
     return s.m_snapshotNames.size();
 }
 
-Identifier BytecodeGeneratorContext::snapshotName(unsigned index) { return Identifier::fromUid(state().vm(), state().m_snapshotNames[index]); }
+Identifier BytecodeGeneratorContext::snapshotName(unsigned index) { return Identifier::fromUid(state().vm(), state().m_snapshotNames[index].get()); }
 void BytecodeGeneratorContext::setGeneratorFrameSymbolTable(JSGenSymbolTable table)
 {
     auto& s = state();
@@ -718,7 +719,7 @@ unsigned BytecodeGeneratorContext::environmentSnapshot(uint32_t environment)
     s.m_snapshotNames.clear();
     s.m_snapshotBits.clear();
     for (auto& entry : s.root().environment(environment)) {
-        s.m_snapshotNames.append(entry.key.get());
+        s.m_snapshotNames.append(entry.key);
         s.m_snapshotBits.append(entry.value.bits());
     }
     return s.m_snapshotNames.size();
@@ -1392,22 +1393,38 @@ unsigned BytecodeGeneratorContext::takeConstantArrayAsConstant(IndexingType reco
     auto constantArray = std::exchange(s.m_constantArray, { });
     std::span<const JSValue> constants = constantArray.span();
 
+    RELEASE_ASSERT(recommendedIndexingType == CopyOnWriteArrayWithInt32
+        || recommendedIndexingType == CopyOnWriteArrayWithDouble
+        || recommendedIndexingType == CopyOnWriteArrayWithContiguous);
+    RELEASE_ASSERT(constants.size() <= std::numeric_limits<unsigned>::max());
+
     Structure* cellButterflyStructure = allDenseStrings ? vm.cellButterflyOnlyAtomStringsStructure.get() : vm.cellButterflyStructure(recommendedIndexingType);
-    auto* array = JSCellButterfly::tryCreate(vm, cellButterflyStructure, constants.size());
+    auto* array = JSCellButterfly::tryCreate(vm, cellButterflyStructure, static_cast<unsigned>(constants.size()));
     RELEASE_ASSERT(array);
+    RELEASE_ASSERT(constants.size() <= array->vectorLength());
 
     if (hasInt32(array->indexingType()) || hasContiguous(array->indexingType())) {
         auto elements = unsafeMakeSpan(std::bit_cast<EncodedJSValue*>(array->toButterfly()->contiguous().data()), constants.size());
         auto encodedConstants = spanReinterpretCast<const EncodedJSValue>(constants);
-        if (hasInt32(array->indexingType()))
+        if (hasInt32(array->indexingType())) {
+            for (JSValue value : constants)
+                RELEASE_ASSERT(value.isInt32());
             memcpySpan(elements, encodedConstants);
-        else {
+        } else {
+            if (allDenseStrings) {
+                for (JSValue value : constants)
+                    RELEASE_ASSERT(value.isString() && !asString(value)->isRope());
+            }
             gcSafeMemcpySpan(elements, encodedConstants);
             vm.writeBarrier(array);
         }
     } else {
-        for (unsigned index = 0; index < constants.size(); ++index)
-            array->setIndex(vm, index, constants[index]);
+        RELEASE_ASSERT(hasDouble(array->indexingType()));
+        for (unsigned index = 0; index < constants.size(); ++index) {
+            JSValue value = constants[index];
+            RELEASE_ASSERT(value.isNumber() && !std::isnan(value.asNumber()));
+            array->setIndex(vm, index, value);
+        }
     }
     return s.codeBlock().addConstant(array);
 }
