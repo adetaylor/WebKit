@@ -107,7 +107,8 @@ static_assert(std::is_trivially_copyable_v<WasmTableInfo>);
 struct WasmGlobalInfo {
     WasmTypeInfo type;
     uint8_t isMutable;
-    uint8_t reserved[3];
+    uint8_t bindingMode;
+    uint8_t reserved[2];
 };
 
 static_assert(std::is_trivially_copyable_v<WasmGlobalInfo>);
@@ -313,9 +314,61 @@ static_assert(sizeof(WasmParsedEvent) == 32);
 static_assert(alignof(WasmParsedEvent) == 8);
 static_assert(std::is_trivially_copyable_v<WasmParsedEvent>);
 
+// FIXME: Remove IPInt metadata transfer structs when FunctionIPIntMetadataGenerator moves to Swift.
+// Offset into the IPInt metadata byte stream where a 64-bit const RTT* pointer must be patched at commit.
+struct WasmIPIntRTTFixup {
+    uint32_t metadataOffset;
+    uint32_t rttHandle;
+};
+
+static_assert(sizeof(WasmIPIntRTTFixup) == 8);
+static_assert(std::is_trivially_copyable_v<WasmIPIntRTTFixup>);
+
+// Single loop OSR entry record transferred from Swift to FunctionIPIntMetadataGenerator::m_tierUpCounter.
+struct WasmIPIntOSREntry {
+    uint32_t pcKey;
+    uint32_t loopIndex;
+    uint32_t numberOfStackValues;
+    uint32_t tryDepth;
+};
+
+static_assert(sizeof(WasmIPIntOSREntry) == 16);
+static_assert(std::is_trivially_copyable_v<WasmIPIntOSREntry>);
+
+// Exception handler record transferred from Swift to FunctionIPIntMetadataGenerator::m_exceptionHandlers.
+struct WasmIPIntExceptionHandler {
+    uint8_t type;
+    uint8_t pad[3];
+    uint32_t start;
+    uint32_t end;
+    uint32_t target;
+    uint32_t targetMetadata;
+    uint32_t tryDepth;
+    uint32_t exceptionIndexOrDelegateTarget;
+};
+
+static_assert(sizeof(WasmIPIntExceptionHandler) == 28);
+static_assert(std::is_trivially_copyable_v<WasmIPIntExceptionHandler>);
+
+// Scalar summary header committed once at the end of IPInt metadata generation.
+struct WasmIPIntMetadataHeader {
+    uint32_t bytecodeSize;
+    uint32_t bytecodeOffset;
+    uint32_t maxFrameSizeInV128;
+    uint32_t maxCalleeStackSize;
+    uint32_t numLocals;
+    uint32_t numAlignedRethrowSlots;
+    uint8_t usesSIMD;
+    uint8_t reserved[3];
+    uint32_t hotLocals[6];
+};
+
+static_assert(sizeof(WasmIPIntMetadataHeader) == 52);
+static_assert(std::is_trivially_copyable_v<WasmIPIntMetadataHeader>);
+
 // FIXME: Empty-base facade exists because Swift C++ interop cannot directly access
 // Wasm::ModuleInformation, Wasm::RTT, or FunctionParser<Context> template callbacks.
-// Empty-base noncopyable, non-Sendable stack facade passed inout to Swift during FunctionParser<Context>::parse().
+// Empty-base noncopyable, non-Sendable stack facade passed inout to Swift during function-body parsing.
 // Zero data members and a non-trivial out-of-line destructor guarantee Swift passes it by address
 // and cannot copy, move, store, or share it across threads. All members are non-const so Swift
 // requires exclusive inout access for every call.
@@ -354,6 +407,10 @@ public:
     size_t formatError(uint8_t kind, uint32_t argA, uint64_t argB);
     uint8_t formatBufferByte(size_t index);
 
+    // IPInt single-shot metadata / debug-info commit.
+    SWIFT_UNSAFE void commitIPIntMetadata(WasmIPIntMetadataHeader, std::span<const uint8_t> metadata NOESCAPE, std::span<const uint8_t> localInitBytecode NOESCAPE, std::span<const uint32_t> callTargets NOESCAPE, std::span<const WasmIPIntRTTFixup> rttFixups NOESCAPE, std::span<const WasmIPIntOSREntry> osrEntries NOESCAPE, std::span<const WasmIPIntExceptionHandler> handlers NOESCAPE);
+    void commitDebugInfo(std::span<const uint32_t> instructionStarts NOESCAPE, std::span<const uint64_t> nextInstructionPairs NOESCAPE, std::span<const WasmTypeInfo> localTypes NOESCAPE);
+
 protected:
     WasmFunctionSinkFacade() = default;
 };
@@ -367,8 +424,8 @@ static_assert(!std::is_move_assignable_v<WasmFunctionSinkFacade>);
 static_assert(std::is_move_constructible_v<WasmFunctionSinkFacade>);
 static_assert(!std::is_trivially_destructible_v<WasmFunctionSinkFacade>);
 
-// Out-of-line C++ entry wrapper calling JSCSwift::wasmParseFunctionBody so template headers
-// do not need to include JSCSwift-Swift.h directly.
+// Out-of-line C++ entry wrapper calling JSCSwift so template headers do not need to include
+// JSCSwift-Swift.h directly.
 bool parseWasmFunctionBodyWithSwift(WasmFunctionByteSpan, const WasmFunctionContextInfo&, WasmFunctionSinkFacade&);
 
 } // namespace JSC::Wasm

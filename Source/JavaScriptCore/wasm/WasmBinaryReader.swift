@@ -27,7 +27,7 @@
 
 struct WasmBinaryReader: ~Escapable {
     let source: Span<UInt8>
-    private(set) var offset: Int
+    var offset: Int
 
     @_lifetime(copy source)
     init(source: Span<UInt8>, offset: Int = 0) {
@@ -509,16 +509,15 @@ struct WasmBinaryReader: ~Escapable {
                     i &+= 4
                 }
             }
+            while i < end, bytes[i] < 0x80 {
+                // i < end <= Int.max, so adding 1 cannot overflow.
+                i &+= 1
+            }
             if i >= end {
                 break
             }
 
             let b0 = bytes[i]
-            if b0 < 0x80 {
-                // i < end <= Int.max, so adding 1 cannot overflow.
-                i &+= 1
-                continue
-            }
             if b0 < 0xC2 {
                 return false
             }

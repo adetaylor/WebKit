@@ -61,7 +61,7 @@ ALWAYS_INLINE WasmTypeInfo unpackWasmTypeInfoFromU64(uint64_t packed)
 }
 
 // Concrete stack-only state derived from the empty-base WasmFunctionSinkFacade.
-// Constructed exclusively on the stack of FunctionParser<Context>::parse().
+// Constructed on the stack for the duration of a single Swift function-body parse.
 // Owns the per-sink interned RTT handle table so raw const RTT* pointers never cross into Swift.
 class WasmFunctionSinkState final : public WasmFunctionSinkFacade {
     WTF_MAKE_NONCOPYABLE(WasmFunctionSinkState);
@@ -70,12 +70,28 @@ class WasmFunctionSinkState final : public WasmFunctionSinkFacade {
 public:
     using FlushFn = bool (*)(void*, WasmFunctionSinkState&, std::span<const WasmParsedEvent>, std::span<const uint32_t>);
 
+    enum class CommitTargetKind : uint8_t {
+        None,
+        IPIntMetadata,
+        DebugInfo,
+    };
+
     WasmFunctionSinkState(const ModuleInformation& info, const BlockSignature& signature, void* parser, FlushFn flushFn)
         : m_info(info)
         , m_functionSignature(signature)
         , m_parser(parser)
         , m_flushFn(flushFn)
     {
+        RELEASE_ASSERT(m_flushFn);
+    }
+
+    WasmFunctionSinkState(const ModuleInformation& info, const BlockSignature& signature, void* commitTarget, CommitTargetKind commitTargetKind)
+        : m_info(info)
+        , m_functionSignature(signature)
+        , m_commitTargetKind(commitTargetKind)
+        , m_parser(commitTarget)
+    {
+        RELEASE_ASSERT(m_commitTargetKind != CommitTargetKind::None && m_parser);
     }
 
     const ModuleInformation& info() const { return m_info; }
@@ -193,11 +209,25 @@ public:
 
     bool flush(std::span<const WasmParsedEvent> events)
     {
-        RELEASE_ASSERT(!m_failed);
+        RELEASE_ASSERT(!m_failed && m_flushFn);
         bool ok = m_flushFn(m_parser, *this, events, m_auxU32.span());
         if (!ok)
             m_failed = true;
         return ok;
+    }
+
+    void* takeIPIntCommitTarget()
+    {
+        RELEASE_ASSERT(!m_flushFn && m_commitTargetKind == CommitTargetKind::IPIntMetadata);
+        m_commitTargetKind = CommitTargetKind::None;
+        return std::exchange(m_parser, nullptr);
+    }
+
+    void* takeDebugInfoCommitTarget()
+    {
+        RELEASE_ASSERT(!m_flushFn && m_commitTargetKind == CommitTargetKind::DebugInfo);
+        m_commitTargetKind = CommitTargetKind::None;
+        return std::exchange(m_parser, nullptr);
     }
 
     void setSwiftError(String&& error) { m_swiftError = WTF::move(error); }
@@ -213,8 +243,9 @@ private:
     const ModuleInformation& m_info;
     const BlockSignature& m_functionSignature;
     bool m_failed { false };
+    CommitTargetKind m_commitTargetKind { CommitTargetKind::None };
     void* m_parser;
-    FlushFn m_flushFn;
+    FlushFn m_flushFn { nullptr };
     Vector<const RTT*, 32> m_rttHandles;
     Vector<uint32_t, 16> m_auxU32;
     String m_swiftError;
@@ -1365,10 +1396,6 @@ auto FunctionParser<Context>::replayBatch(WasmFunctionSinkState& sink, std::span
             ExpressionType result;
 #define WASM_SIMD_EMIT(resultType, ctxCall) \
             do { \
-                if constexpr (!Context::tierSupportsSIMD()) { \
-                    m_expressionStack.constructAndAppend(resultType, m_context.addConstant(Types::F64, 0)); \
-                    break; \
-                } \
                 WASM_TRY_ADD_TO_CONTEXT(ctxCall); \
                 m_expressionStack.constructAndAppend(resultType, result); \
             } while (false)
@@ -1408,8 +1435,7 @@ auto FunctionParser<Context>::replayBatch(WasmFunctionSinkState& sink, std::span
             case SIMDLaneOperation::Store: {
                 TypedExpression val = pop("val"_s);
                 TypedExpression pointer = pop("simd memory op pointer"_s);
-                if constexpr (Context::tierSupportsSIMD())
-                    WASM_TRY_ADD_TO_CONTEXT(addSIMDStore(val, pointer, offset, memoryIndex));
+                WASM_TRY_ADD_TO_CONTEXT(addSIMDStore(val, pointer, offset, memoryIndex));
                 break;
             }
             case SIMDLaneOperation::LoadLane8:
@@ -1425,7 +1451,7 @@ auto FunctionParser<Context>::replayBatch(WasmFunctionSinkState& sink, std::span
                 TypedExpression pointer = pop("simd memory op pointer"_s);
                 if (isLoad)
                     WASM_SIMD_EMIT(Types::V128, addSIMDLoadLane(op, pointer, vector, offset, laneIndex, result, memoryIndex));
-                else if constexpr (Context::tierSupportsSIMD())
+                else
                     WASM_TRY_ADD_TO_CONTEXT(addSIMDStoreLane(op, pointer, vector, offset, laneIndex, memoryIndex));
                 break;
             }
@@ -1615,10 +1641,6 @@ auto FunctionParser<Context>::replaySIMDOrAtomicEvent(const WasmParsedEvent& eve
 
     case WasmEventKind::SIMDConst: {
 #if ENABLE(B3_JIT)
-        if constexpr (!Context::tierSupportsSIMD()) {
-            m_expressionStack.constructAndAppend(Types::V128, m_context.addConstant(Types::F64, 0));
-            return { };
-        }
         v128_t constant;
         constant.u64x2[0] = event.imm1;
         constant.u64x2[1] = event.imm3;
@@ -1635,10 +1657,6 @@ auto FunctionParser<Context>::replaySIMDOrAtomicEvent(const WasmParsedEvent& eve
         imm.u64x2[1] = event.imm3;
         TypedExpression b = replayPop("vector argument"_s);
         TypedExpression a = replayPop("vector argument"_s);
-        if constexpr (!Context::tierSupportsSIMD()) {
-            m_expressionStack.constructAndAppend(Types::V128, m_context.addConstant(Types::F64, 0));
-            return { };
-        }
         ExpressionType result;
         WASM_TRY_ADD_TO_CONTEXT(addSIMDShuffle(imm, a, b, result));
         m_expressionStack.constructAndAppend(Types::V128, result);
