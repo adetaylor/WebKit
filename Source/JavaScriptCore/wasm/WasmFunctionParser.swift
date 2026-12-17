@@ -42,7 +42,59 @@ internal func wasmParseFunctionBody(
 ) -> Bool {
     // Safety: FunctionParser<Context> holds the immutable bytecode span alive for this call; UInt8 has all valid bit patterns.
     let span = unsafe Span<UInt8>(_unsafeCxxSpan: bytes)
-    return WasmFunctionParser.run(source: span, contextInfo: contextInfo, sink: &sink)
+    var consumer = WasmEventSinkConsumer()
+    return WasmFunctionParser.run(source: span, contextInfo: contextInfo, consumer: &consumer, sink: &sink)
+}
+
+extension WasmEventSinkConsumer {
+    @inline(never)
+    private mutating func flushPendingEvents(sink: inout JSC.Wasm.WasmFunctionSinkFacade) -> Bool {
+        guard eventCount > 0 else { return true }
+        let hadAux = !auxU32.isEmpty
+        if hadAux {
+            sink.appendAuxU32(auxU32.span)
+            auxU32.removeAll()
+        }
+        let chunkCount = eventCount
+        eventCount = 0
+        // Safety: Every event in eventBuffer[0..<chunkCount] and slice in sink.auxU32 has been validated against ModuleInformation over source.
+        // C++: Source/JavaScriptCore/wasm/WasmFunctionParser.h:3247
+        if !(unsafe sink.flushEvents(eventBuffer.span.extracting(0..<chunkCount))) {
+            contextFailed = true
+            if hadAux {
+                sink.clearAux()
+            }
+            return false
+        }
+        if hadAux {
+            sink.clearAux()
+        }
+        return true
+    }
+
+    @inline(never)
+    mutating func flush(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+        if !flushPendingEvents(sink: &sink) {
+            throw WasmFunctionParseError(message: "")
+        }
+    }
+
+    @inline(always)
+    mutating func flushIfNeeded(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+        if eventCount >= Self.flushThreshold {
+            try flush(sink: &sink)
+        }
+    }
+
+    @inline(always)
+    mutating func finish(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+        try flush(sink: &sink)
+    }
+
+    @inline(always)
+    mutating func flushBeforeError(sink: inout JSC.Wasm.WasmFunctionSinkFacade) -> Bool {
+        !contextFailed && flushPendingEvents(sink: &sink)
+    }
 }
 
 // MARK: - Core Value Types & Constants
@@ -54,6 +106,7 @@ struct WasmFunctionParseError: Error {
 typealias WasmTypeInfo = JSC.Wasm.WasmTypeInfo
 
 extension WasmTypeInfo {
+    static let zeroPlaceholder = WasmTypeInfo(kind: 0, heapKind: 0, reserved: 0, rttHandle: 0)
     static let void = WasmTypeInfo(primitive: WasmTypeKind.void.rawValue)
     static let i32 = WasmTypeInfo(primitive: WasmTypeKind.i32.rawValue)
     static let i64 = WasmTypeInfo(primitive: WasmTypeKind.i64.rawValue)
@@ -141,6 +194,7 @@ extension WasmTypeInfo {
 }
 
 struct WasmTypedExpr {
+    static let zeroPlaceholder = WasmTypedExpr(type: .zeroPlaceholder)
     var type: WasmTypeInfo
 }
 
@@ -186,6 +240,17 @@ struct WasmBlockSignature {
         self.hasReturnedV128 = hasReturnedV128
     }
 
+    private init(zeroPlaceholder: ()) {
+        self.isTypeIndex = false
+        self.singleType = .zeroPlaceholder
+        self.typeSignatureIndex = 0
+        self.argumentCount = 0
+        self.returnCount = 0
+        self.hasReturnedV128 = false
+    }
+
+    static let zeroPlaceholder = WasmBlockSignature(zeroPlaceholder: ())
+
     @inline(always)
     func argumentType(_ index: UInt32, sink: inout JSC.Wasm.WasmFunctionSinkFacade) -> WasmTypeInfo {
         if typeSignatureIndex == Self.topLevelSignatureSentinel {
@@ -215,6 +280,15 @@ struct WasmBlockSignature {
 }
 
 struct WasmControlEntry {
+    static let zeroPlaceholder = WasmControlEntry(
+        blockKind: .if,
+        signature: .zeroPlaceholder,
+        enclosedStackBegin: 0,
+        localInitStackHeight: 0,
+        elseSaveStart: 0,
+        elseSaveCount: 0
+    )
+
     var blockKind: WasmBlockKind
     var signature: WasmBlockSignature
     var enclosedStackBegin: Int
@@ -355,13 +429,13 @@ enum WasmExt1Opcode {
 // MARK: - Inline Expression, Control, and Local Stacks
 
 struct InlineExprStack: ~Copyable {
-    private var inline: InlineArray<32, WasmTypedExpr>
+    private var inline: InlineArray<16, WasmTypedExpr>
     private var spill: UniqueArray<WasmTypedExpr>
     var count: Int
 
     @inline(always)
     init() {
-        self.inline = InlineArray(repeating: WasmTypedExpr(type: .void))
+        self.inline = InlineArray(repeating: .zeroPlaceholder)
         self.spill = UniqueArray()
         self.count = 0
     }
@@ -371,8 +445,9 @@ struct InlineExprStack: ~Copyable {
 
     @inline(always)
     mutating func reserveCapacity(_ total: Int) {
-        if total > 32 {
-            spill.reserveCapacity(total &- 32)
+        if total > 16 {
+            // total > 16 guarantees subtraction cannot underflow.
+            spill.reserveCapacity(total &- 16)
         }
     }
 
@@ -388,7 +463,8 @@ struct InlineExprStack: ~Copyable {
 
     @inline(never)
     private mutating func removeLastDropSpill(_ oldCount: Int, _ newCount: Int) {
-        let spillKeep = newCount > 32 ? (newCount &- 32) : 0
+        // newCount > 16 in the non-zero branch, and spillKeep <= spill.count.
+        let spillKeep = newCount > 16 ? (newCount &- 16) : 0
         let spillDrop = spill.count &- spillKeep
         if spillDrop > 0 {
             spill.removeLast(spillDrop)
@@ -398,19 +474,21 @@ struct InlineExprStack: ~Copyable {
     @inline(always)
     mutating func push(_ value: WasmTypedExpr) {
         let index = count
-        if index < 32 {
+        if index < 16 {
             inline[index] = value
         } else {
             appendSpill(value)
         }
+        // Expression stack height is bounded by function size, well below Int.max.
         count = index &+ 1
     }
 
     @inline(always)
     mutating func removeLast() -> WasmTypedExpr {
+        // Callers only pop non-empty expression stack (count >= 1).
         let newCount = count &- 1
         count = newCount
-        if newCount < 32 {
+        if newCount < 16 {
             return inline[newCount]
         }
         return removeLastSpill()
@@ -420,8 +498,9 @@ struct InlineExprStack: ~Copyable {
     mutating func removeLast(_ k: Int) {
         if k <= 0 { return }
         let oldCount = count
+        // Callers validate k <= count.
         let newCount = oldCount &- k
-        if oldCount > 32 {
+        if oldCount > 16 {
             removeLastDropSpill(oldCount, newCount)
         }
         count = newCount
@@ -430,44 +509,38 @@ struct InlineExprStack: ~Copyable {
     @inline(always)
     mutating func removeSubrange(_ range: Range<Int>) {
         assert(range.upperBound == count)
+        // range.lowerBound <= range.upperBound by Range invariant.
         let drop = range.upperBound &- range.lowerBound
         if drop > 0 {
             removeLast(drop)
         }
     }
 
-    subscript(index: Int) -> WasmTypedExpr {
-        @inline(always)
-        get {
-            index < 32 ? inline[index] : spill[index &- 32]
-        }
-        @inline(always)
-        set {
-            if index < 32 {
-                inline[index] = newValue
-            } else {
-                spill[index &- 32] = newValue
-            }
+    @inline(always)
+    mutating func readAt(_ index: Int) -> WasmTypedExpr {
+        // index >= 16 in the spill branch, so subtraction cannot underflow.
+        index < 16 ? inline[index] : spill[index &- 16]
+    }
+
+    @inline(always)
+    mutating func setTypeAt(_ index: Int, _ type: WasmTypeInfo) {
+        if index < 16 {
+            inline[index].type = type
+        } else {
+            // index >= 16 in the spill branch, so subtraction cannot underflow.
+            spill[index &- 16].type = type
         }
     }
 }
 
 struct InlineControlStack: ~Copyable {
-    private var inline: InlineArray<8, WasmControlEntry>
+    private var inline: InlineArray<2, WasmControlEntry>
     private var spill: UniqueArray<WasmControlEntry>
     var count: Int
 
     @inline(always)
     init() {
-        let empty = WasmControlEntry(
-            blockKind: .topLevel,
-            signature: WasmBlockSignature(singleType: .void),
-            enclosedStackBegin: 0,
-            localInitStackHeight: 0,
-            elseSaveStart: 0,
-            elseSaveCount: 0
-        )
-        self.inline = InlineArray(repeating: empty)
+        self.inline = InlineArray(repeating: .zeroPlaceholder)
         self.spill = UniqueArray()
         self.count = 0
     }
@@ -476,10 +549,11 @@ struct InlineControlStack: ~Copyable {
     var isEmpty: Bool { count == 0 }
 
     @inline(always)
-    var last: WasmControlEntry? {
+    mutating func lastEntry() -> WasmControlEntry? {
         if count == 0 { return nil }
+        // count >= 1, and idx >= 2 in the spill branch.
         let idx = count &- 1
-        return idx < 8 ? inline[idx] : spill[idx &- 8]
+        return idx < 2 ? inline[idx] : spill[idx &- 2]
     }
 
     @inline(never)
@@ -495,56 +569,59 @@ struct InlineControlStack: ~Copyable {
     @inline(always)
     mutating func push(_ value: WasmControlEntry) {
         let index = count
-        if index < 8 {
+        if index < 2 {
             inline[index] = value
         } else {
             appendSpill(value)
         }
+        // Control nesting depth is bounded by function size, well below Int.max.
         count = index &+ 1
     }
 
     @inline(always)
     mutating func removeLast() -> WasmControlEntry {
+        // Callers only pop non-empty control stack (count >= 1).
         let newCount = count &- 1
         count = newCount
-        if newCount < 8 {
+        if newCount < 2 {
             return inline[newCount]
         }
         return removeLastSpill()
     }
 
-    subscript(index: Int) -> WasmControlEntry {
-        @inline(always)
-        get {
-            index < 8 ? inline[index] : spill[index &- 8]
+    @inline(always)
+    mutating func readAt(_ index: Int) -> WasmControlEntry {
+        // index >= 2 in the spill branch, so subtraction cannot underflow.
+        index < 2 ? inline[index] : spill[index &- 2]
+    }
+
+    @inline(always)
+    mutating func withEntry<R>(at index: Int, _ body: (inout WasmControlEntry) -> R) -> R {
+        if index < 2 {
+            return body(&inline[index])
         }
-        @inline(always)
-        set {
-            if index < 8 {
-                inline[index] = newValue
-            } else {
-                spill[index &- 8] = newValue
-            }
-        }
+        // index >= 2 in the spill branch, so subtraction cannot underflow.
+        return body(&spill[index &- 2])
     }
 }
 
 struct InlineLocalStack: ~Copyable {
-    private var inline: InlineArray<16, WasmTypeInfo>
+    private var inline: InlineArray<8, WasmTypeInfo>
     private var spill: UniqueArray<WasmTypeInfo>
     var count: Int
 
     @inline(always)
     init() {
-        self.inline = InlineArray(repeating: .void)
+        self.inline = InlineArray(repeating: .zeroPlaceholder)
         self.spill = UniqueArray()
         self.count = 0
     }
 
     @inline(always)
     mutating func reserveCapacity(_ total: Int) {
-        if total > 16 {
-            spill.reserveCapacity(total &- 16)
+        if total > 8 {
+            // total > 8 guarantees subtraction cannot underflow.
+            spill.reserveCapacity(total &- 8)
         }
     }
 
@@ -556,25 +633,25 @@ struct InlineLocalStack: ~Copyable {
     @inline(always)
     mutating func push(_ value: WasmTypeInfo) {
         let index = count
-        if index < 16 {
+        if index < 8 {
             inline[index] = value
         } else {
             appendSpill(value)
         }
+        // Local count is bounded by maxFunctionLocals, well below Int.max.
         count = index &+ 1
     }
 
-    subscript(index: Int) -> WasmTypeInfo {
-        @inline(always)
-        get {
-            index < 16 ? inline[index] : spill[index &- 16]
-        }
+    @inline(always)
+    mutating func readAt(_ index: Int) -> WasmTypeInfo {
+        // index >= 8 in the spill branch, so subtraction cannot underflow.
+        index < 8 ? inline[index] : spill[index &- 8]
     }
 }
 
 // MARK: - WasmFunctionParser
 
-struct WasmFunctionParser: ~Copyable, ~Escapable {
+struct WasmFunctionParser<Consumer: WasmFunctionConsumer & ~Copyable>: ~Copyable, ~Escapable {
     var reader: WasmBinaryReader
     var expressionStack: InlineExprStack
     var currentStackBegin: Int
@@ -595,27 +672,22 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
     var callProfileIndex: UInt32
     var hasNotifiedUsesSIMD: Bool
 
-    private static let batchCapacity = 32
-    private static let flushThreshold = 28
-    private var eventBuffer: InlineArray<32, JSC.Wasm.WasmParsedEvent>
-    private var eventCount: Int
     var elseSaveStack: UniqueArray<WasmTypedExpr>
-    var auxU32: UniqueArray<UInt32>
-    private var contextFailed: Bool
 
     static func run(
         source: Span<UInt8>,
         contextInfo: JSC.Wasm.WasmFunctionContextInfo,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) -> Bool {
         var parser = WasmFunctionParser(source: source, contextInfo: contextInfo)
         do {
-            try parser.parse(sink: &sink)
-            try parser.flush(sink: &sink)
+            try parser.parse(consumer: &consumer, sink: &sink)
+            try consumer.finish(sink: &sink)
             return true
         } catch {
             // Flush buffered events first so an earlier tier error takes precedence.
-            if parser.flushBeforeSwiftError(sink: &sink) {
+            if consumer.flushBeforeError(sink: &sink) {
                 parser.reportSwiftError(error.message, sink: &sink)
             }
             return false
@@ -642,12 +714,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         self.loopIndex = 0
         self.callProfileIndex = 0
         self.hasNotifiedUsesSIMD = false
-        let emptyEvent = JSC.Wasm.WasmParsedEvent(kind: 0, flags: 0, imm0: 0, imm1: 0, imm2: 0, imm3: 0)
-        self.eventBuffer = InlineArray(repeating: emptyEvent)
-        self.eventCount = 0
         self.elseSaveStack = UniqueArray()
-        self.auxU32 = UniqueArray()
-        self.contextFailed = false
     }
 
     // MARK: - Context Flag Helpers
@@ -691,93 +758,11 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
     }
 
     @inline(always)
-    mutating func notifyUsesSIMD() throws(WasmFunctionParseError) {
+    mutating func notifyUsesSIMD(consumer: inout Consumer) throws(WasmFunctionParseError) {
         if !hasNotifiedUsesSIMD {
             hasNotifiedUsesSIMD = true
-            try emit(
-                JSC.Wasm.WasmParsedEvent(
-                    kind: JSC.Wasm.WasmEventKind.NotifyUsesSIMD.rawValue,
-                    flags: 0,
-                    imm0: 0,
-                    imm1: 0,
-                    imm2: 0,
-                    imm3: 0
-                )
-            )
+            try consumer.onNotifyUsesSIMD()
         }
-    }
-
-    // MARK: - Event Batching & Flushing
-
-    @inline(always)
-    mutating func emit(_ event: JSC.Wasm.WasmParsedEvent) throws(WasmFunctionParseError) {
-        // flushThreshold (56) + at most 2 events per opcode guarantees eventCount < batchCapacity (64).
-        eventBuffer[eventCount] = event
-        eventCount &+= 1
-    }
-
-    @inline(always)
-    mutating func makeOpcodeEvent(
-        kind: JSC.Wasm.WasmEventKind,
-        extraFlags: UInt16 = UInt16(JSC.Wasm.WasmEventFlagCallWill.rawValue | JSC.Wasm.WasmEventFlagCallDid.rawValue),
-        imm0: UInt32 = 0,
-        imm1: UInt64 = 0,
-        imm3: UInt64 = 0
-    ) -> JSC.Wasm.WasmParsedEvent {
-        let packedOffsets =
-            (UInt64(UInt32(truncatingIfNeeded: currentOpcodeStartingOffset)) << 32)
-            | UInt64(UInt32(truncatingIfNeeded: reader.offset))
-        return JSC.Wasm.WasmParsedEvent(
-            kind: kind.rawValue,
-            flags: UInt16(currentOpcode) | extraFlags,
-            imm0: imm0,
-            imm1: imm1,
-            imm2: packedOffsets,
-            imm3: imm3
-        )
-    }
-
-    @inline(always)
-    private mutating func flushIfNeeded(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
-        if eventCount >= Self.flushThreshold {
-            try flush(sink: &sink)
-        }
-    }
-
-    @inline(never)
-    private mutating func flushPendingEvents(sink: inout JSC.Wasm.WasmFunctionSinkFacade) -> Bool {
-        guard eventCount > 0 else { return true }
-        let hadAux = !auxU32.isEmpty
-        if hadAux {
-            sink.appendAuxU32(auxU32.span)
-            auxU32.removeAll()
-        }
-        let chunkCount = eventCount
-        eventCount = 0
-        // Safety: Every event in eventBuffer[0..<chunkCount] and slice in sink.auxU32 has been validated against ModuleInformation over source.
-        // C++: Source/JavaScriptCore/wasm/WasmFunctionParser.h:3247
-        if !(unsafe sink.flushEvents(eventBuffer.span.extracting(0..<chunkCount))) {
-            contextFailed = true
-            if hadAux {
-                sink.clearAux()
-            }
-            return false
-        }
-        if hadAux {
-            sink.clearAux()
-        }
-        return true
-    }
-
-    @inline(never)
-    private mutating func flush(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
-        if !flushPendingEvents(sink: &sink) {
-            throw WasmFunctionParseError(message: "")
-        }
-    }
-
-    private mutating func flushBeforeSwiftError(sink: inout JSC.Wasm.WasmFunctionSinkFacade) -> Bool {
-        !contextFailed && flushPendingEvents(sink: &sink)
     }
 
     private mutating func reportSwiftError(_ message: Swift.String, sink: inout JSC.Wasm.WasmFunctionSinkFacade) {
@@ -975,8 +960,8 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
     }
 
     @inline(always)
-    mutating func pushLocalInitialized(_ index: UInt32) {
-        if !locals[Int(index)].isDefaultable && !localIsInitialized(index) {
+    mutating func pushLocalInitialized(_ index: UInt32, type localType: WasmTypeInfo) {
+        if !localType.isDefaultable && !localIsInitialized(index) {
             localInitStack.append(index)
             setLocalInitializedFlag(index)
         }
@@ -990,8 +975,12 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
     }
 
     @inline(always)
-    mutating func checkLocalInitialized(_ index: UInt32, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
-        if locals[Int(index)].isDefaultable {
+    mutating func checkLocalInitialized(
+        _ index: UInt32,
+        type localType: WasmTypeInfo,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
+        if localType.isDefaultable {
             return
         }
         if !localIsInitialized(index) {
@@ -1001,7 +990,10 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
 
     // MARK: - Top-Level Entry Methods
 
-    private mutating func parse(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parse(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         if !functionSignatureIsFunction {
             throw fail("type signature was not a function signature")
         }
@@ -1017,19 +1009,28 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         )
 
         if functionSignatureHasV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(JSC.Wasm.WasmParsedEvent(kind: JSC.Wasm.WasmEventKind.AddArguments.rawValue, flags: 0, imm0: 0, imm1: 0, imm2: 0, imm3: 0))
+        try consumer.onAddArguments(argumentCount: argCount, sink: &sink)
 
         guard let localGroupsCount = reader.parseVarUInt32() else {
             throw fail("can't get local groups count")
         }
 
+        if argCount > 64 {
+            // argCount > 64 <= maxFunctionParams, so subtracting 64 and adding 63 cannot overflow.
+            let argSpillWords = Int(((argCount &- 64) &+ 63) >> 6)
+            localInitFlagsSpill = UniqueArray(repeating: 0, count: argSpillWords)
+        }
         locals.reserveCapacity(Int(argCount))
         var argIdx: UInt32 = 0
         while argIdx < argCount {
-            locals.push(sink.functionSignatureArgumentType(argIdx))
+            let argType = sink.functionSignatureArgumentType(argIdx)
+            locals.push(argType)
+            if !argType.isDefaultable {
+                setLocalInitializedFlag(argIdx)
+            }
             // argIdx < argCount <= maxFunctionParams, so adding 1 cannot overflow.
             argIdx &+= 1
         }
@@ -1054,7 +1055,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 totalNonDefaultableLocals &+= 1
             }
             if typeOfLocal.isV128 {
-                try notifyUsesSIMD()
+                try notifyUsesSIMD(consumer: &consumer)
             }
 
             locals.reserveCapacity(Int(totalNumberOfLocals))
@@ -1065,17 +1066,8 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 k &+= 1
             }
 
-            try emit(
-                JSC.Wasm.WasmParsedEvent(
-                    kind: JSC.Wasm.WasmEventKind.AddLocal.rawValue,
-                    flags: 0,
-                    imm0: numberOfLocals,
-                    imm1: typeOfLocal.packU64(),
-                    imm2: 0,
-                    imm3: 0
-                )
-            )
-            try flushIfNeeded(sink: &sink)
+            try consumer.onAddLocal(type: typeOfLocal, count: numberOfLocals)
+            try consumer.flushIfNeeded(sink: &sink)
             // groupIdx < localGroupsCount <= UInt32.max.
             groupIdx &+= 1
         }
@@ -1084,34 +1076,29 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             localInitStack.reserveCapacity(Int(totalNonDefaultableLocals))
         }
         if totalNumberOfLocals > 64 {
+            // totalNumberOfLocals > 64 <= maxFunctionLocals, so subtracting 64 and adding 63 cannot overflow.
             let spillWords = Int(((totalNumberOfLocals &- 64) &+ 63) >> 6)
-            localInitFlagsSpill = UniqueArray(repeating: 0, count: spillWords)
-        }
-        var paramIdx: UInt32 = 0
-        while paramIdx < argCount {
-            if !locals[Int(paramIdx)].isDefaultable {
-                setLocalInitializedFlag(paramIdx)
+            if spillWords > localInitFlagsSpill.count {
+                localInitFlagsSpill.reserveCapacity(spillWords)
+                while localInitFlagsSpill.count < spillWords {
+                    localInitFlagsSpill.append(0)
+                }
             }
-            // paramIdx < argCount.
-            paramIdx &+= 1
         }
 
-        try emit(
-            JSC.Wasm.WasmParsedEvent(
-                kind: JSC.Wasm.WasmEventKind.DidFinishParsingLocals.rawValue,
-                flags: 0,
-                imm0: UInt32(truncatingIfNeeded: totalNonDefaultableLocals),
-                imm1: 0,
-                imm2: UInt64(UInt32(truncatingIfNeeded: reader.offset)),
-                imm3: 0
-            )
+        try consumer.onDidFinishParsingLocals(
+            totalNonDefaultableLocals: UInt32(truncatingIfNeeded: totalNonDefaultableLocals),
+            bytecodeOffset: reader.offset
         )
-        try flushIfNeeded(sink: &sink)
+        try consumer.flushIfNeeded(sink: &sink)
 
-        try parseBody(sink: &sink)
+        try parseBody(consumer: &consumer, sink: &sink)
     }
 
-    mutating func parseBody(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    mutating func parseBody(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         controlStack.push(
             WasmControlEntry(
                 blockKind: .topLevel,
@@ -1122,7 +1109,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 elseSaveCount: 0
             )
         )
-        try emit(JSC.Wasm.WasmParsedEvent(kind: JSC.Wasm.WasmEventKind.AddTopLevel.rawValue, flags: 0, imm0: 0, imm1: 0, imm2: 0, imm3: 0))
+        try consumer.onAddTopLevel(signature: functionSignature)
 
         while !controlStack.isEmpty {
             currentOpcodeStartingOffset = reader.offset
@@ -1130,6 +1117,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 throw fail("can't decode opcode")
             }
             currentOpcode = op
+            currentExtOp = 0
             if dumpOpcodeStatistics {
                 if !WasmOpcode.isValid(op) {
                     throw fail("invalid opcode \(op)")
@@ -1138,114 +1126,125 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             }
 
             if unreachableBlocks != 0 {
-                try parseUnreachableExpression(sink: &sink)
+                try parseUnreachableExpression(consumer: &consumer, sink: &sink)
             } else {
                 switch op {
                 case WasmOpcode.i32Const:
                     guard let constant = reader.parseVarInt32() else {
                         throw fail("can't parse 32-bit constant")
                     }
-                    try emit(makeOpcodeEvent(kind: .Const, imm1: UInt64(UInt32(bitPattern: constant))))
+                    try consumer.onConst(
+                        opcode: op,
+                        rawBits: UInt64(UInt32(bitPattern: constant)),
+                        startOffset: currentOpcodeStartingOffset,
+                        endOffset: reader.offset
+                    )
                     expressionStack.push(WasmTypedExpr(type: .i32))
                 case WasmOpcode.i64Const:
                     guard let constant = reader.parseVarInt64() else {
                         throw fail("can't parse 64-bit constant")
                     }
-                    try emit(makeOpcodeEvent(kind: .Const, imm1: UInt64(bitPattern: constant)))
+                    try consumer.onConst(
+                        opcode: op,
+                        rawBits: UInt64(bitPattern: constant),
+                        startOffset: currentOpcodeStartingOffset,
+                        endOffset: reader.offset
+                    )
                     expressionStack.push(WasmTypedExpr(type: .i64))
                 case WasmOpcode.getLocal:
                     let index = try parseIndexForLocal(sink: &sink)
-                    try checkLocalInitialized(index, sink: &sink)
-                    try emit(makeOpcodeEvent(kind: .GetLocal, imm0: index))
-                    expressionStack.push(WasmTypedExpr(type: locals[Int(index)]))
+                    let localType = locals.readAt(Int(index))
+                    try checkLocalInitialized(index, type: localType, sink: &sink)
+                    try consumer.onGetLocal(index: index, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+                    expressionStack.push(WasmTypedExpr(type: localType))
                 case WasmOpcode.setLocal:
                     let index = try parseIndexForLocal(sink: &sink)
-                    pushLocalInitialized(index)
+                    let localType = locals.readAt(Int(index))
+                    pushLocalInitialized(index, type: localType)
                     let value = try popExpr("set_local")
-                    let localType = locals[Int(index)]
                     if !isSubtype(value.type, localType, sink: &sink) {
                         throw validationFail(
                             "set_local to type \(formatType(value.type, sink: &sink)) expected \(formatType(localType, sink: &sink))",
                             sink: &sink
                         )
                     }
-                    try emit(makeOpcodeEvent(kind: .SetLocal, imm0: index))
+                    try consumer.onSetLocal(index: index, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
                 case WasmOpcode.teeLocal:
                     let index = try parseIndexForLocal(sink: &sink)
-                    pushLocalInitialized(index)
+                    let localType = locals.readAt(Int(index))
+                    pushLocalInitialized(index, type: localType)
                     if currentSliceCount == 0 {
                         throw throwEmptyStack("tee_local")
                     }
-                    let value = expressionStack[expressionStack.count &- 1]
-                    let localType = locals[Int(index)]
+                    // currentSliceCount > 0 guarantees expressionStack.count >= 1.
+                    let value = expressionStack.readAt(expressionStack.count &- 1)
                     if !isSubtype(value.type, localType, sink: &sink) {
                         throw validationFail(
                             "tee_local to type \(formatType(value.type, sink: &sink)) expected \(formatType(localType, sink: &sink))",
                             sink: &sink
                         )
                     }
-                    try emit(makeOpcodeEvent(kind: .TeeLocal, imm0: index))
+                    try consumer.onTeeLocal(index: index, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
                 case 0x6A...0x78:
-                    try binaryCase(returnType: .i32, lhsType: .i32, rhsType: .i32, sink: &sink)
+                    try binaryCase(returnType: .i32, lhsType: .i32, rhsType: .i32, consumer: &consumer, sink: &sink)
                 case 0x7C...0x8A:
-                    try binaryCase(returnType: .i64, lhsType: .i64, rhsType: .i64, sink: &sink)
+                    try binaryCase(returnType: .i64, lhsType: .i64, rhsType: .i64, consumer: &consumer, sink: &sink)
                 case 0x45:
-                    try unaryCompareCase(returnType: .i32, operandType: .i32, sink: &sink)
+                    try unaryCompareCase(returnType: .i32, operandType: .i32, consumer: &consumer, sink: &sink)
                 case 0x46...0x4F:
-                    try binaryCompareCase(returnType: .i32, lhsType: .i32, rhsType: .i32, sink: &sink)
+                    try binaryCompareCase(returnType: .i32, lhsType: .i32, rhsType: .i32, consumer: &consumer, sink: &sink)
                 case 0x50:
-                    try unaryCompareCase(returnType: .i32, operandType: .i64, sink: &sink)
+                    try unaryCompareCase(returnType: .i32, operandType: .i64, consumer: &consumer, sink: &sink)
                 case 0x51...0x5A:
-                    try binaryCompareCase(returnType: .i32, lhsType: .i64, rhsType: .i64, sink: &sink)
+                    try binaryCompareCase(returnType: .i32, lhsType: .i64, rhsType: .i64, consumer: &consumer, sink: &sink)
                 case 0x28, 0x2C, 0x2D, 0x2E, 0x2F:
-                    try parseLoad(memoryType: .i32, sink: &sink)
+                    try parseLoad(memoryType: .i32, consumer: &consumer, sink: &sink)
                 case 0x29, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35:
-                    try parseLoad(memoryType: .i64, sink: &sink)
+                    try parseLoad(memoryType: .i64, consumer: &consumer, sink: &sink)
                 case 0x36, 0x3A, 0x3B:
-                    try parseStore(memoryType: .i32, sink: &sink)
+                    try parseStore(memoryType: .i32, consumer: &consumer, sink: &sink)
                 case 0x37, 0x3C, 0x3D, 0x3E:
-                    try parseStore(memoryType: .i64, sink: &sink)
+                    try parseStore(memoryType: .i64, consumer: &consumer, sink: &sink)
                 case WasmOpcode.block, WasmOpcode.loop, WasmOpcode.if, WasmOpcode.else,
                     WasmOpcode.try, WasmOpcode.catch, WasmOpcode.catchAll, WasmOpcode.tryTable,
                     WasmOpcode.delegate, WasmOpcode.throw, WasmOpcode.throwRef, WasmOpcode.rethrow,
                     WasmOpcode.br, WasmOpcode.brIf, WasmOpcode.brTable, WasmOpcode.return,
                     WasmOpcode.end, WasmOpcode.unreachable, WasmOpcode.drop, WasmOpcode.nop:
-                    try parseControlOrExceptionExpression(sink: &sink)
+                    try parseControlOrExceptionExpression(consumer: &consumer, sink: &sink)
                 case WasmOpcode.extSIMD:
-                    try parseSIMDExpression(sink: &sink)
+                    try parseSIMDExpression(consumer: &consumer, sink: &sink)
                 case WasmOpcode.extGC:
-                    try parseGCExpression(sink: &sink)
+                    try parseGCExpression(consumer: &consumer, sink: &sink)
                 case WasmOpcode.extAtomic:
-                    try parseAtomicExpression(sink: &sink)
+                    try parseAtomicExpression(consumer: &consumer, sink: &sink)
                 case WasmOpcode.ext1:
-                    try parseExt1Expression(sink: &sink)
+                    try parseExt1Expression(consumer: &consumer, sink: &sink)
                 default:
-                    try parseExpression(sink: &sink)
+                    try parseExpression(consumer: &consumer, sink: &sink)
                 }
             }
-            try flushIfNeeded(sink: &sink)
+            consumer.onDidParseOpcode(
+                opcode: currentOpcode,
+                extOpcode: currentExtOp,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                isReachable: unreachableBlocks == 0,
+                stackHeight: expressionStack.count
+            )
+            try consumer.flushIfNeeded(sink: &sink)
         }
 
         if validateFunctionBodySize && reader.offset != reader.source.count {
             throw fail("function body size doesn't match the expected size")
         }
-        try emit(
-            JSC.Wasm.WasmParsedEvent(
-                kind: JSC.Wasm.WasmEventKind.EndTopLevel.rawValue,
-                flags: 0,
-                imm0: 0,
-                imm1: 0,
-                imm2: UInt64(UInt32(truncatingIfNeeded: reader.offset)),
-                imm3: 0
-            )
-        )
+        try consumer.onEndTopLevel(endOffset: reader.offset, numCallProfiles: callProfileIndex, sink: &sink)
     }
 
     // MARK: - Control & Validation Helpers
 
     @inline(always)
     mutating func parentEntryBegin() -> Int {
-        controlStack.last?.enclosedStackBegin ?? 0
+        controlStack.lastEntry()?.enclosedStackBegin ?? 0
     }
 
     @inline(always)
@@ -1278,7 +1277,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         elseSaveStack.reserveCapacity(elseSaveStack.count &+ (end &- start))
         var i = start
         while i < end {
-            elseSaveStack.append(expressionStack[i])
+            elseSaveStack.append(expressionStack.readAt(i))
             i &+= 1
         }
     }
@@ -1325,7 +1324,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         while i < arity {
             let expectedType = target.branchTargetType(i, sink: &sink)
             let slotIndex = base &+ Int(i)
-            let actualType = expressionStack[slotIndex].type
+            let actualType = expressionStack.readAt(slotIndex).type
             if !isSubtype(actualType, expectedType, sink: &sink) {
                 throw validationFail(
                     "branch's stack type is not a subtype of block's type branch target type. Stack value has type \(formatType(actualType, sink: &sink)) but branch target expects a value of \(formatType(expectedType, sink: &sink)) at index \(i)",
@@ -1333,7 +1332,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 )
             }
             if isConditional {
-                expressionStack[slotIndex].type = expectedType
+                expressionStack.setTypeAt(slotIndex, expectedType)
             }
             // i < arity.
             i &+= 1
@@ -1358,14 +1357,14 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         while i < argCount {
             let expectedType = signature.argumentType(i, sink: &sink)
             let slotIndex = base &+ Int(i)
-            let actualType = expressionStack[slotIndex].type
+            let actualType = expressionStack.readAt(slotIndex).type
             if !isSubtype(actualType, expectedType, sink: &sink) {
                 throw validationFail(
                     "Block expects the argument at index \(i) to be \(formatType(expectedType, sink: &sink)) but argument has type \(formatType(actualType, sink: &sink))",
                     sink: &sink
                 )
             }
-            expressionStack[slotIndex].type = expectedType
+            expressionStack.setTypeAt(slotIndex, expectedType)
             // i < argCount.
             i &+= 1
         }
@@ -1386,14 +1385,14 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         while i < signature.returnCount {
             let expectedType = signature.returnType(i, sink: &sink)
             let slotIndex = currentStackBegin &+ Int(i)
-            let actualType = expressionStack[slotIndex].type
+            let actualType = expressionStack.readAt(slotIndex).type
             if !isSubtype(actualType, expectedType, sink: &sink) {
                 throw validationFail(
                     "control flow returns with unexpected type. \(formatType(actualType, sink: &sink)) is not a \(formatType(expectedType, sink: &sink))",
                     sink: &sink
                 )
             }
-            expressionStack[slotIndex].type = expectedType
+            expressionStack.setTypeAt(slotIndex, expectedType)
             // i < signature.returnCount.
             i &+= 1
         }
@@ -1482,11 +1481,12 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
     }
 
     mutating func parseBlockSignatureAndNotifySIMD(
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) -> WasmBlockSignature {
         let signature = try parseBlockSignature(sink: &sink)
         if signature.hasReturnedV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
         return signature
     }
@@ -1680,6 +1680,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         returnType: WasmTypeInfo,
         lhsType: WasmTypeInfo,
         rhsType: WasmTypeInfo,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let right = try popExpr("binary right")
@@ -1690,7 +1691,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         if right.type != rhsType {
             throw validationFail("\(formatOpcode(currentOpcode, sink: &sink)) right value type mismatch", sink: &sink)
         }
-        try emit(makeOpcodeEvent(kind: .BinaryOp))
+        try consumer.onBinaryOp(opcode: currentOpcode, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(WasmTypedExpr(type: returnType))
     }
 
@@ -1701,6 +1702,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         returnType: WasmTypeInfo,
         lhsType: WasmTypeInfo,
         rhsType: WasmTypeInfo,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let right = try popExpr("binary right")
@@ -1715,17 +1717,18 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         if shouldFuseBranchCompare, let nextOpcode = reader.peekUInt8(),
             nextOpcode == WasmOpcode.brIf || nextOpcode == WasmOpcode.if
         {
-            try parseFusedBinaryCompare(nextOpcode: nextOpcode, sink: &sink)
+            try parseFusedBinaryCompare(nextOpcode: nextOpcode, consumer: &consumer, sink: &sink)
             return
         }
 
-        try emit(makeOpcodeEvent(kind: .BinaryOp))
+        try consumer.onBinaryOp(opcode: currentOpcode, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(WasmTypedExpr(type: returnType))
     }
 
     @inline(never)
     private mutating func parseFusedBinaryCompare(
         nextOpcode: UInt8,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         if nextOpcode == WasmOpcode.brIf {
@@ -1733,14 +1736,14 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             _ = reader.parseUInt8()
             let target = try parseBranchTarget()
             // target < controlStack.count verified by parseBranchTarget.
-            let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+            let targetEntry = controlStack.readAt(controlStack.count &- 1 &- Int(target))
             try checkBranchTarget(targetEntry, isConditional: true, sink: &sink)
-            try emit(
-                makeOpcodeEvent(
-                    kind: .FusedBinaryBranchCompare,
-                    imm0: target,
-                    imm1: UInt64(UInt32(truncatingIfNeeded: brIfStartOffset))
-                )
+            try consumer.onFusedBinaryBranchCompare(
+                opcode: currentOpcode,
+                targetDepth: target,
+                branchStartOffset: brIfStartOffset,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
             )
             return
         }
@@ -1748,20 +1751,18 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         _ = reader.parseUInt8()
         let inlineSignature: WasmBlockSignature
         do {
-            inlineSignature = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+            inlineSignature = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
         } catch {
             throw fail("can't get if's signature")
         }
         let argCount = inlineSignature.argumentCount
         try checkArgumentsAndWiden(inlineSignature, sink: &sink)
-        let (sigHeader, sigPayload) = inlineSignature.packForEvent()
-        try emit(
-            makeOpcodeEvent(
-                kind: .FusedBinaryIfCompare,
-                imm0: sigHeader,
-                imm1: sigPayload,
-                imm3: UInt64(UInt32(truncatingIfNeeded: ifStartOffset))
-            )
+        try consumer.onFusedBinaryIfCompare(
+            opcode: currentOpcode,
+            signature: inlineSignature,
+            ifStartOffset: ifStartOffset,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         switchToBlock(kind: .if, signature: inlineSignature, argumentCount: argCount)
     }
@@ -1770,13 +1771,14 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
     mutating func unaryCase(
         returnType: WasmTypeInfo,
         operandType: WasmTypeInfo,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let value = try popExpr("unary")
         if value.type != operandType {
             throw validationFail("\(formatOpcode(currentOpcode, sink: &sink)) value type mismatch", sink: &sink)
         }
-        try emit(makeOpcodeEvent(kind: .UnaryOp))
+        try consumer.onUnaryOp(opcode: currentOpcode, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(WasmTypedExpr(type: returnType))
     }
 
@@ -1785,6 +1787,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
     mutating func unaryCompareCase(
         returnType: WasmTypeInfo,
         operandType: WasmTypeInfo,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let value = try popExpr("unary")
@@ -1797,34 +1800,47 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 _ = reader.parseUInt8()
                 let target = try parseBranchTarget()
                 // target < controlStack.count verified by parseBranchTarget.
-                let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+                let targetEntry = controlStack.readAt(controlStack.count &- 1 &- Int(target))
                 try checkBranchTarget(targetEntry, isConditional: true, sink: &sink)
-                try emit(makeOpcodeEvent(kind: .FusedUnaryBranchCompare, imm0: target))
+                try consumer.onFusedUnaryBranchCompare(
+                    opcode: currentOpcode,
+                    targetDepth: target,
+                    startOffset: currentOpcodeStartingOffset,
+                    endOffset: reader.offset
+                )
                 return
             }
             if nextOpcode == WasmOpcode.if {
                 _ = reader.parseUInt8()
                 let inlineSignature: WasmBlockSignature
                 do {
-                    inlineSignature = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+                    inlineSignature = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
                 } catch {
                     throw fail("can't get if's signature")
                 }
                 let argCount = inlineSignature.argumentCount
                 try checkArgumentsAndWiden(inlineSignature, sink: &sink)
-                let (sigHeader, sigPayload) = inlineSignature.packForEvent()
-                try emit(makeOpcodeEvent(kind: .FusedUnaryIfCompare, imm0: sigHeader, imm1: sigPayload))
+                try consumer.onFusedUnaryIfCompare(
+                    opcode: currentOpcode,
+                    signature: inlineSignature,
+                    startOffset: currentOpcodeStartingOffset,
+                    endOffset: reader.offset
+                )
                 switchToBlock(kind: .if, signature: inlineSignature, argumentCount: argCount)
                 return
             }
         }
 
-        try emit(makeOpcodeEvent(kind: .UnaryOp))
+        try consumer.onUnaryOp(opcode: currentOpcode, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(WasmTypedExpr(type: returnType))
     }
 
     @inline(always)
-    mutating func parseLoad(memoryType: WasmTypeInfo, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    mutating func parseLoad(
+        memoryType: WasmTypeInfo,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         if contextInfo.memoryCount == 0 {
             throw validationFail("load instruction without memory", sink: &sink)
         }
@@ -1842,12 +1858,22 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         if pointer.type.kind != expectedAddrKind {
             throw validationFail("\(formatOpcode(currentOpcode, sink: &sink)) pointer type mismatch", sink: &sink)
         }
-        try emit(makeOpcodeEvent(kind: .Load, imm0: UInt32(memoryIndex), imm1: offset))
+        try consumer.onLoad(
+            opcode: currentOpcode,
+            memoryIndex: memoryIndex,
+            offset: offset,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         expressionStack.push(WasmTypedExpr(type: memoryType))
     }
 
     @inline(always)
-    mutating func parseStore(memoryType: WasmTypeInfo, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    mutating func parseStore(
+        memoryType: WasmTypeInfo,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         if contextInfo.memoryCount == 0 {
             throw validationFail("store instruction without memory", sink: &sink)
         }
@@ -1869,13 +1895,20 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         if value.type != memoryType {
             throw validationFail("\(formatOpcode(currentOpcode, sink: &sink)) value type mismatch", sink: &sink)
         }
-        try emit(makeOpcodeEvent(kind: .Store, imm0: UInt32(memoryIndex), imm1: offset))
+        try consumer.onStore(
+            opcode: currentOpcode,
+            memoryIndex: memoryIndex,
+            offset: offset,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
     }
 
     mutating func parseTruncSaturated(
         _ extOp: UInt32,
         returnType: WasmTypeInfo,
         operandType: WasmTypeInfo,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let value = try popExpr("unary")
@@ -1885,14 +1918,14 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 sink: &sink
             )
         }
-        let flags = UInt16(
-            JSC.Wasm.WasmEventFlagCallWill.rawValue | JSC.Wasm.WasmEventFlagCallWillExt.rawValue | JSC.Wasm.WasmEventFlagCallDid.rawValue
-        )
-        try emit(makeOpcodeEvent(kind: .TruncSaturated, extraFlags: flags, imm0: extOp))
+        try consumer.onTruncSaturated(extOp: extOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(WasmTypedExpr(type: returnType))
     }
 
-    mutating func parseNestedBlocksEagerly(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) -> Bool {
+    mutating func parseNestedBlocksEagerly(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) -> Bool {
         while true {
             guard let kindByte = reader.peekInt7(), WasmTypeKind.isValidTypeKind(kindByte) else {
                 return true
@@ -1908,29 +1941,27 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             }
             _ = reader.parseUInt8()
             if type.isV128 {
-                try notifyUsesSIMD()
+                try notifyUsesSIMD(consumer: &consumer)
             }
             let inlineSignature = WasmBlockSignature(singleType: type)
-            let (sigHeader, sigPayload) = inlineSignature.packForEvent()
-
-            let flags = UInt16(JSC.Wasm.WasmEventFlagCallWill.rawValue | JSC.Wasm.WasmEventFlagCallDid.rawValue)
-            let packedOffsets =
-                (UInt64(UInt32(truncatingIfNeeded: currentOpcodeStartingOffset)) << 32)
-                | UInt64(UInt32(truncatingIfNeeded: reader.offset))
-            try emit(
-                JSC.Wasm.WasmParsedEvent(
-                    kind: JSC.Wasm.WasmEventKind.Block.rawValue,
-                    flags: UInt16(WasmOpcode.block) | flags,
-                    imm0: sigHeader,
-                    imm1: sigPayload,
-                    imm2: packedOffsets,
-                    imm3: 0
-                )
+            try consumer.onBlock(
+                signature: inlineSignature,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                nextByte: reader.peekUInt8()
             )
             switchToBlock(kind: .block, signature: inlineSignature, argumentCount: 0)
-            try flushIfNeeded(sink: &sink)
+            try consumer.flushIfNeeded(sink: &sink)
 
             if reader.peekUInt8() == WasmOpcode.block {
+                consumer.onDidParseOpcode(
+                    opcode: WasmOpcode.block,
+                    extOpcode: 0,
+                    startOffset: currentOpcodeStartingOffset,
+                    endOffset: reader.offset,
+                    isReachable: true,
+                    stackHeight: expressionStack.count
+                )
                 currentOpcodeStartingOffset = reader.offset
                 _ = reader.parseUInt8()
                 currentOpcode = WasmOpcode.block
@@ -1945,115 +1976,138 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
 
     // MARK: - Main Expression Dispatcher
 
-    mutating func parseExpression(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    mutating func parseExpression(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         switch currentOpcode {
         // Non-compare binary ops
         case 0x6A...0x78:
-            try binaryCase(returnType: .i32, lhsType: .i32, rhsType: .i32, sink: &sink)
+            try binaryCase(returnType: .i32, lhsType: .i32, rhsType: .i32, consumer: &consumer, sink: &sink)
         case 0x7C...0x8A:
-            try binaryCase(returnType: .i64, lhsType: .i64, rhsType: .i64, sink: &sink)
+            try binaryCase(returnType: .i64, lhsType: .i64, rhsType: .i64, consumer: &consumer, sink: &sink)
         case 0x92...0x98:
-            try binaryCase(returnType: .f32, lhsType: .f32, rhsType: .f32, sink: &sink)
+            try binaryCase(returnType: .f32, lhsType: .f32, rhsType: .f32, consumer: &consumer, sink: &sink)
         case 0xA0...0xA6:
-            try binaryCase(returnType: .f64, lhsType: .f64, rhsType: .f64, sink: &sink)
+            try binaryCase(returnType: .f64, lhsType: .f64, rhsType: .f64, consumer: &consumer, sink: &sink)
 
         // Compare binary ops
         case 0x46...0x4F:
-            try binaryCompareCase(returnType: .i32, lhsType: .i32, rhsType: .i32, sink: &sink)
+            try binaryCompareCase(returnType: .i32, lhsType: .i32, rhsType: .i32, consumer: &consumer, sink: &sink)
         case 0x51...0x5A:
-            try binaryCompareCase(returnType: .i32, lhsType: .i64, rhsType: .i64, sink: &sink)
+            try binaryCompareCase(returnType: .i32, lhsType: .i64, rhsType: .i64, consumer: &consumer, sink: &sink)
         case 0x5B...0x60:
-            try binaryCompareCase(returnType: .i32, lhsType: .f32, rhsType: .f32, sink: &sink)
+            try binaryCompareCase(returnType: .i32, lhsType: .f32, rhsType: .f32, consumer: &consumer, sink: &sink)
         case 0x61...0x66:
-            try binaryCompareCase(returnType: .i32, lhsType: .f64, rhsType: .f64, sink: &sink)
+            try binaryCompareCase(returnType: .i32, lhsType: .f64, rhsType: .f64, consumer: &consumer, sink: &sink)
 
         // Compare unary ops
         case 0x45:
-            try unaryCompareCase(returnType: .i32, operandType: .i32, sink: &sink)
+            try unaryCompareCase(returnType: .i32, operandType: .i32, consumer: &consumer, sink: &sink)
         case 0x50:
-            try unaryCompareCase(returnType: .i32, operandType: .i64, sink: &sink)
+            try unaryCompareCase(returnType: .i32, operandType: .i64, consumer: &consumer, sink: &sink)
 
         // Non-compare unary ops
         case 0x67...0x69, 0xC0, 0xC1:
-            try unaryCase(returnType: .i32, operandType: .i32, sink: &sink)
+            try unaryCase(returnType: .i32, operandType: .i32, consumer: &consumer, sink: &sink)
         case 0x79...0x7B, 0xC2, 0xC3, 0xC4:
-            try unaryCase(returnType: .i64, operandType: .i64, sink: &sink)
+            try unaryCase(returnType: .i64, operandType: .i64, consumer: &consumer, sink: &sink)
         case 0x8B...0x91:
-            try unaryCase(returnType: .f32, operandType: .f32, sink: &sink)
+            try unaryCase(returnType: .f32, operandType: .f32, consumer: &consumer, sink: &sink)
         case 0x99...0x9F:
-            try unaryCase(returnType: .f64, operandType: .f64, sink: &sink)
+            try unaryCase(returnType: .f64, operandType: .f64, consumer: &consumer, sink: &sink)
         case 0xA7:
-            try unaryCase(returnType: .i32, operandType: .i64, sink: &sink)
+            try unaryCase(returnType: .i32, operandType: .i64, consumer: &consumer, sink: &sink)
         case 0xA8, 0xA9, 0xBC:
-            try unaryCase(returnType: .i32, operandType: .f32, sink: &sink)
+            try unaryCase(returnType: .i32, operandType: .f32, consumer: &consumer, sink: &sink)
         case 0xAA, 0xAB:
-            try unaryCase(returnType: .i32, operandType: .f64, sink: &sink)
+            try unaryCase(returnType: .i32, operandType: .f64, consumer: &consumer, sink: &sink)
         case 0xAC, 0xAD:
-            try unaryCase(returnType: .i64, operandType: .i32, sink: &sink)
+            try unaryCase(returnType: .i64, operandType: .i32, consumer: &consumer, sink: &sink)
         case 0xAE, 0xAF:
-            try unaryCase(returnType: .i64, operandType: .f32, sink: &sink)
+            try unaryCase(returnType: .i64, operandType: .f32, consumer: &consumer, sink: &sink)
         case 0xB0, 0xB1, 0xBD:
-            try unaryCase(returnType: .i64, operandType: .f64, sink: &sink)
+            try unaryCase(returnType: .i64, operandType: .f64, consumer: &consumer, sink: &sink)
         case 0xB2, 0xB3, 0xBE:
-            try unaryCase(returnType: .f32, operandType: .i32, sink: &sink)
+            try unaryCase(returnType: .f32, operandType: .i32, consumer: &consumer, sink: &sink)
         case 0xB4, 0xB5:
-            try unaryCase(returnType: .f32, operandType: .i64, sink: &sink)
+            try unaryCase(returnType: .f32, operandType: .i64, consumer: &consumer, sink: &sink)
         case 0xB6:
-            try unaryCase(returnType: .f32, operandType: .f64, sink: &sink)
+            try unaryCase(returnType: .f32, operandType: .f64, consumer: &consumer, sink: &sink)
         case 0xB7, 0xB8:
-            try unaryCase(returnType: .f64, operandType: .i32, sink: &sink)
+            try unaryCase(returnType: .f64, operandType: .i32, consumer: &consumer, sink: &sink)
         case 0xB9, 0xBA, 0xBF:
-            try unaryCase(returnType: .f64, operandType: .i64, sink: &sink)
+            try unaryCase(returnType: .f64, operandType: .i64, consumer: &consumer, sink: &sink)
         case 0xBB:
-            try unaryCase(returnType: .f64, operandType: .f32, sink: &sink)
+            try unaryCase(returnType: .f64, operandType: .f32, consumer: &consumer, sink: &sink)
 
         // Memory loads
         case 0x28, 0x2C, 0x2D, 0x2E, 0x2F:
-            try parseLoad(memoryType: .i32, sink: &sink)
+            try parseLoad(memoryType: .i32, consumer: &consumer, sink: &sink)
         case 0x29, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35:
-            try parseLoad(memoryType: .i64, sink: &sink)
+            try parseLoad(memoryType: .i64, consumer: &consumer, sink: &sink)
         case 0x2A:
-            try parseLoad(memoryType: .f32, sink: &sink)
+            try parseLoad(memoryType: .f32, consumer: &consumer, sink: &sink)
         case 0x2B:
-            try parseLoad(memoryType: .f64, sink: &sink)
+            try parseLoad(memoryType: .f64, consumer: &consumer, sink: &sink)
 
         // Memory stores
         case 0x36, 0x3A, 0x3B:
-            try parseStore(memoryType: .i32, sink: &sink)
+            try parseStore(memoryType: .i32, consumer: &consumer, sink: &sink)
         case 0x37, 0x3C, 0x3D, 0x3E:
-            try parseStore(memoryType: .i64, sink: &sink)
+            try parseStore(memoryType: .i64, consumer: &consumer, sink: &sink)
         case 0x38:
-            try parseStore(memoryType: .f32, sink: &sink)
+            try parseStore(memoryType: .f32, consumer: &consumer, sink: &sink)
         case 0x39:
-            try parseStore(memoryType: .f64, sink: &sink)
+            try parseStore(memoryType: .f64, consumer: &consumer, sink: &sink)
 
         // Constants
         case WasmOpcode.f32Const:
             guard let constant = reader.parseUInt32() else {
                 throw fail("can't parse 32-bit floating-point constant")
             }
-            try emit(makeOpcodeEvent(kind: .Const, imm1: UInt64(constant)))
+            try consumer.onConst(
+                opcode: currentOpcode,
+                rawBits: UInt64(constant),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .f32))
 
         case WasmOpcode.i32Const:
             guard let constant = reader.parseVarInt32() else {
                 throw fail("can't parse 32-bit constant")
             }
-            try emit(makeOpcodeEvent(kind: .Const, imm1: UInt64(UInt32(bitPattern: constant))))
+            try consumer.onConst(
+                opcode: currentOpcode,
+                rawBits: UInt64(UInt32(bitPattern: constant)),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .i32))
 
         case WasmOpcode.f64Const:
             guard let constant = reader.parseUInt64() else {
                 throw fail("can't parse 64-bit floating-point constant")
             }
-            try emit(makeOpcodeEvent(kind: .Const, imm1: constant))
+            try consumer.onConst(
+                opcode: currentOpcode,
+                rawBits: constant,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .f64))
 
         case WasmOpcode.i64Const:
             guard let constant = reader.parseVarInt64() else {
                 throw fail("can't parse 64-bit constant")
             }
-            try emit(makeOpcodeEvent(kind: .Const, imm1: UInt64(bitPattern: constant)))
+            try consumer.onConst(
+                opcode: currentOpcode,
+                rawBits: UInt64(bitPattern: constant),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .i64))
 
         // Select
@@ -2073,7 +2127,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .Select))
+            try consumer.onSelect(opcode: currentOpcode, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: zero.type))
 
         case WasmOpcode.annotatedSelect:
@@ -2104,53 +2158,64 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .AnnotatedSelect, imm0: 0, imm1: targetType.packU64()))
+            try consumer.onAnnotatedSelect(
+                opcode: currentOpcode,
+                targetType: targetType,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: targetType))
 
         // Locals & Globals
         case WasmOpcode.getLocal:
             let index = try parseIndexForLocal(sink: &sink)
-            try checkLocalInitialized(index, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .GetLocal, imm0: index))
-            expressionStack.push(WasmTypedExpr(type: locals[Int(index)]))
+            let localType = locals.readAt(Int(index))
+            try checkLocalInitialized(index, type: localType, sink: &sink)
+            try consumer.onGetLocal(index: index, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+            expressionStack.push(WasmTypedExpr(type: localType))
 
         case WasmOpcode.setLocal:
             let index = try parseIndexForLocal(sink: &sink)
-            pushLocalInitialized(index)
+            let localType = locals.readAt(Int(index))
+            pushLocalInitialized(index, type: localType)
             let value = try popExpr("set_local")
-            let localType = locals[Int(index)]
             if !isSubtype(value.type, localType, sink: &sink) {
                 throw validationFail(
                     "set_local to type \(formatType(value.type, sink: &sink)) expected \(formatType(localType, sink: &sink))",
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .SetLocal, imm0: index))
+            try consumer.onSetLocal(index: index, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
 
         case WasmOpcode.teeLocal:
             let index = try parseIndexForLocal(sink: &sink)
-            pushLocalInitialized(index)
+            let localType = locals.readAt(Int(index))
+            pushLocalInitialized(index, type: localType)
             if expressionStack.count == currentStackBegin {
                 throw fail("can't tee_local on empty expression stack")
             }
             let value = try popExpr("tee_local")
-            let localType = locals[Int(index)]
             if !isSubtype(value.type, localType, sink: &sink) {
                 throw validationFail(
                     "set_local to type \(formatType(value.type, sink: &sink)) expected \(formatType(localType, sink: &sink))",
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .TeeLocal, imm0: index))
+            try consumer.onTeeLocal(index: index, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: localType))
 
         case WasmOpcode.getGlobal:
             let index = try parseIndexForGlobal(sink: &sink)
             let globalInfo = sink.globalInfo(index)
             if globalInfo.type.isV128 {
-                try notifyUsesSIMD()
+                try notifyUsesSIMD(consumer: &consumer)
             }
-            try emit(makeOpcodeEvent(kind: .GetGlobal, imm0: index))
+            try consumer.onGetGlobal(
+                index: index,
+                globalInfo: globalInfo,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: globalInfo.type))
 
         case WasmOpcode.setGlobal:
@@ -2167,9 +2232,14 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 )
             }
             if globalInfo.type.isV128 {
-                try notifyUsesSIMD()
+                try notifyUsesSIMD(consumer: &consumer)
             }
-            try emit(makeOpcodeEvent(kind: .SetGlobal, imm0: index))
+            try consumer.onSetGlobal(
+                index: index,
+                globalInfo: globalInfo,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         // Table get / set
         case WasmOpcode.tableGet:
@@ -2183,7 +2253,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .TableGet, imm0: tableIndex))
+            try consumer.onTableGet(tableIndex: tableIndex, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: table.wasmType))
 
         case WasmOpcode.tableSet:
@@ -2204,7 +2274,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .TableSet, imm0: tableIndex))
+            try consumer.onTableSet(tableIndex: tableIndex, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
 
         // Memory size / grow
         case WasmOpcode.growMemory:
@@ -2222,7 +2292,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .GrowMemory, imm0: UInt32(memoryIndex)))
+            try consumer.onGrowMemory(memoryIndex: memoryIndex, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: is64 ? .i64 : .i32))
 
         case WasmOpcode.currentMemory:
@@ -2231,7 +2301,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             }
             let memoryIndex = try parseMemoryIndex(sink: &sink)
             let is64 = memoryIs64(memoryIndex, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .CurrentMemory, imm0: UInt32(memoryIndex)))
+            try consumer.onCurrentMemory(memoryIndex: memoryIndex, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: is64 ? .i64 : .i32))
 
         // References
@@ -2243,7 +2313,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 heapType >= 0
                 ? WasmTypeInfo(concreteRef: WasmTypeKind.refNull.rawValue, rttHandle: sink.rttCanonicalHandle(UInt32(heapType)))
                 : WasmTypeInfo(abstractRef: WasmTypeKind.refNull.rawValue, heapKind: Int8(truncatingIfNeeded: heapType))
-            try emit(makeOpcodeEvent(kind: .RefNull, imm0: 0, imm1: nullType.packU64()))
+            try consumer.onRefNull(nullType: nullType, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: nullType))
 
         case WasmOpcode.refIsNull:
@@ -2251,7 +2321,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !value.type.isRefType {
                 throw validationFail("ref.is_null to type \(formatType(value.type, sink: &sink)) expected a reference type", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .RefIsNull))
+            try consumer.onRefIsNull(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: .i32))
 
         case WasmOpcode.refFunc:
@@ -2266,7 +2336,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             }
             let typeSigIdx = sink.functionTypeSignatureIndex(functionIndex)
             let rttHandle = sink.rttCanonicalHandle(typeSigIdx)
-            try emit(makeOpcodeEvent(kind: .RefFunc, imm0: functionIndex))
+            try consumer.onRefFunc(functionIndex: functionIndex, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: WasmTypeInfo(concreteRef: WasmTypeKind.reference.rawValue, rttHandle: rttHandle)))
 
         case WasmOpcode.refAsNonNull:
@@ -2277,7 +2347,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .RefAsNonNull))
+            try consumer.onRefAsNonNull(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: ref.type.nonNull()))
 
         case WasmOpcode.brOnNull:
@@ -2287,9 +2357,9 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 throw validationFail("br_on_null ref to type \(formatType(ref.type, sink: &sink)) expected a reference type", sink: &sink)
             }
             // target < controlStack.count verified by parseBranchTarget.
-            let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+            let targetEntry = controlStack.readAt(controlStack.count &- 1 &- Int(target))
             try checkBranchTarget(targetEntry, isConditional: true, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .BrOnNull, imm0: target))
+            try consumer.onBrOnNull(targetDepth: target, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: ref.type.nonNull()))
 
         case WasmOpcode.brOnNonNull:
@@ -2306,9 +2376,9 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 )
             }
             // target < controlStack.count verified by parseBranchTarget.
-            let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+            let targetEntry = controlStack.readAt(controlStack.count &- 1 &- Int(target))
             try checkBranchTarget(targetEntry, isConditional: true, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .BrOnNonNull, imm0: target))
+            try consumer.onBrOnNonNull(targetDepth: target, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             _ = try popExpr("br_on_non_null")
 
         case WasmOpcode.refEq:
@@ -2320,16 +2390,16 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !isSubtype(ref1.type, .eqref, sink: &sink) {
                 throw validationFail("ref.eq ref1 to type \(formatTypeKind(ref1.type)) expected Eqref", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .RefEq))
+            try consumer.onRefEq(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: .i32))
 
         // Calls & Tail Calls
         case WasmOpcode.tailCall, WasmOpcode.call:
-            try parseDirectCall(isTailCall: currentOpcode == WasmOpcode.tailCall, sink: &sink)
+            try parseDirectCall(isTailCall: currentOpcode == WasmOpcode.tailCall, consumer: &consumer, sink: &sink)
         case WasmOpcode.tailCallIndirect, WasmOpcode.callIndirect:
-            try parseIndirectCall(isTailCall: currentOpcode == WasmOpcode.tailCallIndirect, sink: &sink)
+            try parseIndirectCall(isTailCall: currentOpcode == WasmOpcode.tailCallIndirect, consumer: &consumer, sink: &sink)
         case WasmOpcode.tailCallRef, WasmOpcode.callRef:
-            try parseRefCall(isTailCall: currentOpcode == WasmOpcode.tailCallRef, sink: &sink)
+            try parseRefCall(isTailCall: currentOpcode == WasmOpcode.tailCallRef, consumer: &consumer, sink: &sink)
 
         // Structured Control Flow & Exceptions
         case WasmOpcode.block, WasmOpcode.loop, WasmOpcode.if, WasmOpcode.else,
@@ -2337,20 +2407,20 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             WasmOpcode.delegate, WasmOpcode.throw, WasmOpcode.throwRef, WasmOpcode.rethrow,
             WasmOpcode.br, WasmOpcode.brIf, WasmOpcode.brTable, WasmOpcode.return,
             WasmOpcode.end, WasmOpcode.unreachable, WasmOpcode.drop, WasmOpcode.nop:
-            try parseControlOrExceptionExpression(sink: &sink)
+            try parseControlOrExceptionExpression(consumer: &consumer, sink: &sink)
 
         // Extended opcode prefixes
         case WasmOpcode.ext1:
-            try parseExt1Expression(sink: &sink)
+            try parseExt1Expression(consumer: &consumer, sink: &sink)
         case WasmOpcode.extGC:
-            try parseGCExpression(sink: &sink)
+            try parseGCExpression(consumer: &consumer, sink: &sink)
         case WasmOpcode.extAtomic:
-            try parseAtomicExpression(sink: &sink)
+            try parseAtomicExpression(consumer: &consumer, sink: &sink)
         case WasmOpcode.extSIMD:
             if !hasB3JIT {
                 throw fail("wasm-simd is not supported")
             }
-            try parseSIMDExpression(sink: &sink)
+            try parseSIMDExpression(consumer: &consumer, sink: &sink)
 
         default:
             throw fail("invalid opcode \(currentOpcode)")
@@ -2359,7 +2429,11 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
 
     // MARK: - Calls
 
-    private mutating func parseDirectCall(isTailCall: Bool, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseDirectCall(
+        isTailCall: Bool,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         if isTailCall && !useWasmTailCalls {
             throw fail("wasm tail calls are not enabled")
         }
@@ -2377,7 +2451,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             // i < argCount <= currentSliceCount <= expressionStack.count.
             let stackIndex = expressionStack.count &- Int(i) &- 1
             let expectedIndex = argCount &- i &- 1
-            let argType = expressionStack[stackIndex].type
+            let argType = expressionStack.readAt(stackIndex).type
             let expectedType = sink.rttArgumentType(sigIdx, expectedIndex)
             if !isSubtype(argType, expectedType, sink: &sink) {
                 throw validationFail(
@@ -2408,27 +2482,55 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 }
                 r &+= 1
             }
+            let currentProfileIndex = callProfileIndex
             callProfileIndex &+= 1
-            try emit(makeOpcodeEvent(kind: .TailCall, imm0: functionIndex))
+            try consumer.onCall(
+                callProfileIndex: currentProfileIndex,
+                functionIndex: functionIndex,
+                signatureIndex: sigIdx,
+                rttHandle: summary.handle,
+                argumentCount: argCount,
+                returnCount: retCount,
+                isTailCall: true,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                sink: &sink
+            )
             unreachableBlocks = 1
             return
         }
 
+        let currentProfileIndex = callProfileIndex
         callProfileIndex &+= 1
-        try emit(makeOpcodeEvent(kind: .Call, imm0: functionIndex))
+        try consumer.onCall(
+            callProfileIndex: currentProfileIndex,
+            functionIndex: functionIndex,
+            signatureIndex: sigIdx,
+            rttHandle: summary.handle,
+            argumentCount: argCount,
+            returnCount: retCount,
+            isTailCall: false,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset,
+            sink: &sink
+        )
         expressionStack.reserveCapacity(expressionStack.count &+ Int(retCount))
         var r: UInt32 = 0
         while r < retCount {
             let returnType = sink.rttReturnType(sigIdx, r)
             if returnType.isV128 {
-                try notifyUsesSIMD()
+                try notifyUsesSIMD(consumer: &consumer)
             }
             expressionStack.push(WasmTypedExpr(type: returnType))
             r &+= 1
         }
     }
 
-    private mutating func parseIndirectCall(isTailCall: Bool, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseIndirectCall(
+        isTailCall: Bool,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         if isTailCall && !useWasmTailCalls {
             throw fail("wasm tail calls are not enabled")
         }
@@ -2463,7 +2565,8 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             throw fail("call_indirect expects \(totalArgs) arguments, but the expression stack currently holds \(currentSliceCount) values")
         }
         let expectedAddrType: WasmTypeInfo = table.is64Bit != 0 ? .i64 : .i32
-        let topType = expressionStack[expressionStack.count &- 1].type
+        // totalArgs >= 1 <= currentSliceCount <= expressionStack.count.
+        let topType = expressionStack.readAt(expressionStack.count &- 1).type
         if topType != expectedAddrType {
             throw validationFail(
                 "call_indirect index to type \(formatType(topType, sink: &sink)) expected \(formatType(expectedAddrType, sink: &sink))",
@@ -2474,7 +2577,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         while Int(i) < totalArgs {
             let stackIndex = expressionStack.count &- Int(i) &- 1
             let expectedIndex = UInt32(totalArgs &- Int(i) &- 1)
-            let argType = expressionStack[stackIndex].type
+            let argType = expressionStack.readAt(stackIndex).type
             let expectedType = sink.rttArgumentType(signatureIndex, expectedIndex)
             if !isSubtype(argType, expectedType, sink: &sink) {
                 throw validationFail(
@@ -2505,27 +2608,55 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 }
                 r &+= 1
             }
+            let currentProfileIndex = callProfileIndex
             callProfileIndex &+= 1
-            try emit(makeOpcodeEvent(kind: .TailCallIndirect, imm0: signatureIndex, imm1: UInt64(tableIndex)))
+            try consumer.onCallIndirect(
+                callProfileIndex: currentProfileIndex,
+                signatureIndex: signatureIndex,
+                tableIndex: tableIndex,
+                rttHandle: summary.handle,
+                argumentCount: argCount,
+                returnCount: retCount,
+                isTailCall: true,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                sink: &sink
+            )
             unreachableBlocks = 1
             return
         }
 
+        let currentProfileIndex = callProfileIndex
         callProfileIndex &+= 1
-        try emit(makeOpcodeEvent(kind: .CallIndirect, imm0: signatureIndex, imm1: UInt64(tableIndex)))
+        try consumer.onCallIndirect(
+            callProfileIndex: currentProfileIndex,
+            signatureIndex: signatureIndex,
+            tableIndex: tableIndex,
+            rttHandle: summary.handle,
+            argumentCount: argCount,
+            returnCount: retCount,
+            isTailCall: false,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset,
+            sink: &sink
+        )
         expressionStack.reserveCapacity(expressionStack.count &+ Int(retCount))
         var r: UInt32 = 0
         while r < retCount {
             let returnType = sink.rttReturnType(signatureIndex, r)
             if returnType.isV128 {
-                try notifyUsesSIMD()
+                try notifyUsesSIMD(consumer: &consumer)
             }
             expressionStack.push(WasmTypedExpr(type: returnType))
             r &+= 1
         }
     }
 
-    private mutating func parseRefCall(isTailCall: Bool, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseRefCall(
+        isTailCall: Bool,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         if isTailCall && !useWasmTailCalls {
             throw fail("wasm tail calls are not enabled")
         }
@@ -2543,7 +2674,8 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             throw validationFail("invalid type index (not a function signature) for call_ref, got \(rawTypeIndex)", sink: &sink)
         }
         let calleeType = WasmTypeInfo(concreteRef: WasmTypeKind.refNull.rawValue, rttHandle: summary.handle)
-        let topType = expressionStack[expressionStack.count &- 1].type
+        // Checked non-empty expression stack above, so expressionStack.count >= 1.
+        let topType = expressionStack.readAt(expressionStack.count &- 1).type
         if !isSubtype(topType, calleeType, sink: &sink) {
             throw validationFail(
                 "invalid type for call_ref value, expected \(formatType(calleeType, sink: &sink)) got \(formatType(topType, sink: &sink))",
@@ -2560,7 +2692,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         while Int(i) < totalArgs {
             let stackIndex = expressionStack.count &- Int(i) &- 1
             let expectedIndex = UInt32(totalArgs &- Int(i) &- 1)
-            let argType = expressionStack[stackIndex].type
+            let argType = expressionStack.readAt(stackIndex).type
             let expectedType = sink.rttArgumentType(rawTypeIndex, expectedIndex)
             if !isSubtype(argType, expectedType, sink: &sink) {
                 throw validationFail(
@@ -2591,20 +2723,42 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 }
                 r &+= 1
             }
+            let currentProfileIndex = callProfileIndex
             callProfileIndex &+= 1
-            try emit(makeOpcodeEvent(kind: .TailCallRef, imm0: rawTypeIndex))
+            try consumer.onCallRef(
+                callProfileIndex: currentProfileIndex,
+                signatureIndex: rawTypeIndex,
+                rttHandle: summary.handle,
+                argumentCount: argCount,
+                returnCount: retCount,
+                isTailCall: true,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                sink: &sink
+            )
             unreachableBlocks = 1
             return
         }
 
+        let currentProfileIndex = callProfileIndex
         callProfileIndex &+= 1
-        try emit(makeOpcodeEvent(kind: .CallRef, imm0: rawTypeIndex))
+        try consumer.onCallRef(
+            callProfileIndex: currentProfileIndex,
+            signatureIndex: rawTypeIndex,
+            rttHandle: summary.handle,
+            argumentCount: argCount,
+            returnCount: retCount,
+            isTailCall: false,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset,
+            sink: &sink
+        )
         expressionStack.reserveCapacity(expressionStack.count &+ Int(retCount))
         var r: UInt32 = 0
         while r < retCount {
             let returnType = sink.rttReturnType(rawTypeIndex, r)
             if returnType.isV128 {
-                try notifyUsesSIMD()
+                try notifyUsesSIMD(consumer: &consumer)
             }
             expressionStack.push(WasmTypedExpr(type: returnType))
             r &+= 1
@@ -2613,40 +2767,52 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
 
     // MARK: - Control Flow & Exceptions
 
-    private mutating func parseControlOrExceptionExpression(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseControlOrExceptionExpression(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         switch currentOpcode {
         case WasmOpcode.block:
-            if !(try parseNestedBlocksEagerly(sink: &sink)) {
+            if !(try parseNestedBlocksEagerly(consumer: &consumer, sink: &sink)) {
                 return
             }
             let sig: WasmBlockSignature
             do {
-                sig = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+                sig = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
             } catch {
                 throw fail("can't get block's signature")
             }
             try checkArgumentsAndWiden(sig, sink: &sink)
-            let (sigHeader, sigPayload) = sig.packForEvent()
-            try emit(makeOpcodeEvent(kind: .Block, imm0: sigHeader, imm1: sigPayload))
+            try consumer.onBlock(
+                signature: sig,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                nextByte: reader.peekUInt8()
+            )
             switchToBlock(kind: .block, signature: sig, argumentCount: sig.argumentCount)
 
         case WasmOpcode.loop:
             let sig: WasmBlockSignature
             do {
-                sig = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+                sig = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
             } catch {
                 throw fail("can't get loop's signature")
             }
             try checkArgumentsAndWiden(sig, sink: &sink)
-            let (sigHeader, sigPayload) = sig.packForEvent()
+            let currentLoopIndex = loopIndex
             loopIndex &+= 1
-            try emit(makeOpcodeEvent(kind: .Loop, imm0: sigHeader, imm1: sigPayload))
+            try consumer.onLoop(
+                signature: sig,
+                loopIndex: currentLoopIndex,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             switchToBlock(kind: .loop, signature: sig, argumentCount: sig.argumentCount)
 
         case WasmOpcode.if:
             let sig: WasmBlockSignature
             do {
-                sig = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+                sig = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
             } catch {
                 throw fail("can't get if's signature")
             }
@@ -2656,22 +2822,24 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             }
             try checkArgumentsAndWiden(sig, sink: &sink)
             let argCount = sig.argumentCount
-            let (sigHeader, sigPayload) = sig.packForEvent()
-            try emit(makeOpcodeEvent(kind: .If, imm0: sigHeader, imm1: sigPayload))
+            try consumer.onIf(signature: sig, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             switchToBlock(kind: .if, signature: sig, argumentCount: argCount)
 
         case WasmOpcode.else:
             if controlStack.count == 1 {
                 throw fail("can't use else block at the top-level of a function")
             }
-            let entry = controlStack[controlStack.count &- 1]
+            let topIndex = controlStack.count - 1
+            let entry = controlStack.readAt(topIndex)
             if !entry.isIf {
                 throw validationFail("else block isn't associated to an if", sink: &sink)
             }
             try checkResultsAndWiden(entry.signature, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .Else))
-            controlStack[controlStack.count &- 1].blockKind = .else
-            controlStack[controlStack.count &- 1].elseSaveCount = 0
+            try consumer.onElse(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+            controlStack.withEntry(at: topIndex) {
+                $0.blockKind = .else
+                $0.elseSaveCount = 0
+            }
             expressionStack.removeSubrange(currentStackBegin..<expressionStack.count)
             restoreElseSave(entry)
             resetLocalInitStackToHeight(entry.localInitStackHeight)
@@ -2680,13 +2848,17 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             sink.markUsesLegacyExceptions()
             let sig: WasmBlockSignature
             do {
-                sig = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+                sig = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
             } catch {
                 throw fail("can't get try's signature")
             }
             try checkArgumentsAndWiden(sig, sink: &sink)
-            let (sigHeader, sigPayload) = sig.packForEvent()
-            try emit(makeOpcodeEvent(kind: .Try, imm0: sigHeader, imm1: sigPayload))
+            try consumer.onTry(
+                signature: sig,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                nextByte: reader.peekUInt8()
+            )
             switchToBlock(kind: .try, signature: sig, argumentCount: sig.argumentCount)
 
         case WasmOpcode.catch:
@@ -2695,21 +2867,27 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             }
             let exceptionIndex = try parseExceptionIndex(sink: &sink)
             let exnSigIdx = sink.exceptionTypeSignatureIndex(exceptionIndex)
-            let entry = controlStack[controlStack.count &- 1]
+            let exnArgCount = sink.rttArgumentCount(exnSigIdx)
+            let topIndex = controlStack.count - 1
+            let entry = controlStack.readAt(topIndex)
             if !entry.isTryOrCatch {
                 throw validationFail("catch block isn't associated to a try", sink: &sink)
             }
             try checkResultsAndWiden(entry.signature, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .Catch, imm0: exceptionIndex))
-            controlStack[controlStack.count &- 1].blockKind = .catch
+            try consumer.onCatch(
+                exceptionIndex: exceptionIndex,
+                exceptionArgumentCount: exnArgCount,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
+            controlStack.withEntry(at: topIndex) { $0.blockKind = .catch }
             expressionStack.removeSubrange(currentStackBegin..<expressionStack.count)
-            let exnArgCount = sink.rttArgumentCount(exnSigIdx)
             expressionStack.reserveCapacity(expressionStack.count &+ Int(exnArgCount))
             var i: UInt32 = 0
             while i < exnArgCount {
                 let argType = sink.rttArgumentType(exnSigIdx, i)
                 if argType.isV128 {
-                    try notifyUsesSIMD()
+                    try notifyUsesSIMD(consumer: &consumer)
                 }
                 expressionStack.push(WasmTypedExpr(type: argType))
                 i &+= 1
@@ -2720,18 +2898,19 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if controlStack.count == 1 {
                 throw fail("can't use catch block at the top-level of a function")
             }
-            let entry = controlStack[controlStack.count &- 1]
+            let topIndex = controlStack.count - 1
+            let entry = controlStack.readAt(topIndex)
             if !entry.isTryOrCatch {
                 throw validationFail("catch block isn't associated to a try", sink: &sink)
             }
             try checkResultsAndWiden(entry.signature, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .CatchAll))
-            controlStack[controlStack.count &- 1].blockKind = .catchAll
+            try consumer.onCatchAll(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+            controlStack.withEntry(at: topIndex) { $0.blockKind = .catchAll }
             expressionStack.removeSubrange(currentStackBegin..<expressionStack.count)
             resetLocalInitStackToHeight(entry.localInitStackHeight)
 
         case WasmOpcode.tryTable:
-            try parseTryTable(sink: &sink)
+            try parseTryTable(consumer: &consumer, sink: &sink)
 
         case WasmOpcode.delegate:
             if controlStack.count == 1 {
@@ -2742,12 +2921,17 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !entry.isTry {
                 throw validationFail("delegate isn't associated to a try", sink: &sink)
             }
-            let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+            let targetEntry = controlStack.readAt(controlStack.count - 1 - Int(target))
             if !targetEntry.isTry && !targetEntry.isTopLevel {
                 throw validationFail("delegate target isn't a try or the top level block", sink: &sink)
             }
             try checkResultsAndWiden(entry.signature, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .Delegate, imm0: target))
+            try consumer.onDelegate(
+                targetDepth: target,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset,
+                nextByte: reader.peekUInt8()
+            )
             currentStackBegin = parentEntryBegin()
             resetLocalInitStackToHeight(entry.localInitStackHeight)
 
@@ -2761,11 +2945,12 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
+            var throwStackSlots: UInt32 = 0
             var i: UInt32 = 0
             while i < exnArgCount {
                 let stackIndex = expressionStack.count &- Int(i) &- 1
                 let expectedIndex = exnArgCount &- i &- 1
-                let argType = expressionStack[stackIndex].type
+                let argType = expressionStack.readAt(stackIndex).type
                 let expectedType = sink.rttArgumentType(exnSigIdx, expectedIndex)
                 if !isSubtype(argType, expectedType, sink: &sink) {
                     throw validationFail(
@@ -2773,10 +2958,17 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                         sink: &sink
                     )
                 }
+                // exnArgCount <= maxFunctionParams, so adding 2 cannot overflow UInt32.
+                throwStackSlots &+= expectedType.isV128 ? 2 : 1
                 i &+= 1
             }
             expressionStack.removeLast(Int(exnArgCount))
-            try emit(makeOpcodeEvent(kind: .Throw, imm0: exceptionIndex))
+            try consumer.onThrow(
+                exceptionIndex: exceptionIndex,
+                throwStackSlots: throwStackSlots,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             unreachableBlocks = 1
 
         case WasmOpcode.throwRef:
@@ -2784,16 +2976,16 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !isSubtype(exnref.type, .exnref, sink: &sink) {
                 throw validationFail("throw_ref expected an exception reference", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .ThrowRef))
+            try consumer.onThrowRef(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             unreachableBlocks = 1
 
         case WasmOpcode.rethrow:
             let target = try parseBranchTarget()
-            let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+            let targetEntry = controlStack.readAt(controlStack.count - 1 - Int(target))
             if !targetEntry.isAnyCatch {
                 throw validationFail("rethrow doesn't refer to a catch block", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .Rethrow, imm0: target))
+            try consumer.onRethrow(targetDepth: target, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             unreachableBlocks = 1
 
         case WasmOpcode.br, WasmOpcode.brIf:
@@ -2810,17 +3002,21 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             } else {
                 unreachableBlocks = 1
             }
-            let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+            let targetEntry = controlStack.readAt(controlStack.count - 1 - Int(target))
             try checkBranchTarget(targetEntry, isConditional: isCond, sink: &sink)
-            try emit(makeOpcodeEvent(kind: isCond ? .BrIf : .Br, imm0: target))
+            if isCond {
+                try consumer.onBrIf(targetDepth: target, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+            } else {
+                try consumer.onBr(targetDepth: target, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+            }
 
         case WasmOpcode.brTable:
-            try parseBrTable(sink: &sink)
+            try parseBrTable(consumer: &consumer, sink: &sink)
 
         case WasmOpcode.return:
-            let topLevel = controlStack[0]
+            let topLevel = controlStack.readAt(0)
             try checkBranchTarget(topLevel, isConditional: false, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .Return))
+            try consumer.onReturn(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             unreachableBlocks = 1
 
         case WasmOpcode.end:
@@ -2831,33 +3027,36 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 restoreElseSave(entry)
             }
             try checkResultsAndWiden(entry.signature, sink: &sink)
-            try emit(makeOpcodeEvent(kind: .End))
+            try consumer.onEnd(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset, nextByte: reader.peekUInt8())
             currentStackBegin = parentEntryBegin()
             if !entry.isTopLevel {
                 resetLocalInitStackToHeight(entry.localInitStackHeight)
             }
 
         case WasmOpcode.unreachable:
-            try emit(makeOpcodeEvent(kind: .Unreachable))
+            try consumer.onUnreachable(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             unreachableBlocks = 1
 
         case WasmOpcode.drop:
             _ = try popExpr("can't drop on empty stack")
-            try emit(makeOpcodeEvent(kind: .Drop))
+            try consumer.onDrop(opcode: currentOpcode, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
 
         case WasmOpcode.nop:
-            try emit(makeOpcodeEvent(kind: .Nop))
+            try consumer.onNop(opcode: currentOpcode, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
 
         default:
             preconditionFailure("unreachable control opcode \(currentOpcode)")
         }
     }
 
-    private mutating func parseTryTable(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseTryTable(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         sink.markUsesModernExceptions()
         let sig: WasmBlockSignature
         do {
-            sig = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+            sig = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
         } catch {
             throw fail("can't get try_table's signature")
         }
@@ -2872,12 +3071,11 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         if numberOfCatches > UInt32.max / 32 {
             throw fail("can't allocate try_table target")
         }
-        let neededAuxSlots = UInt64(numberOfCatches) &* 3
-        if UInt64(auxU32.count) &+ neededAuxSlots > UInt64(UInt32.max) || auxU32.count > 65_536 {
-            try flush(sink: &sink)
-        }
 
-        let auxStart = UInt32(auxU32.count)
+        var catches = UniqueArray<UInt32>()
+        if numberOfCatches > 0 && numberOfCatches <= 1024 * 1024 {
+            catches.reserveCapacity(Int(numberOfCatches) * 3)
+        }
         var i: UInt32 = 0
         while i < numberOfCatches {
             guard let catchOpcode = reader.parseUInt8() else {
@@ -2898,7 +3096,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 var a: UInt32 = 0
                 while a < exnArgCount {
                     if sink.rttArgumentType(exnSigIdx, a).isV128 {
-                        try notifyUsesSIMD()
+                        try notifyUsesSIMD(consumer: &consumer)
                     }
                     a &+= 1
                 }
@@ -2910,20 +3108,20 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 throw fail("try_table's catch target \(exceptionLabel) exceeds control stack size \(controlStack.count)")
             }
             let controlIdx = UInt32(controlStack.count &- 1 &- Int(exceptionLabel))
-            auxU32.append(UInt32(catchOpcode))
-            auxU32.append(exceptionTag)
-            auxU32.append(controlIdx)
+            catches.append(UInt32(catchOpcode))
+            catches.append(exceptionTag)
+            catches.append(controlIdx)
             i &+= 1
         }
 
         // Validate each catch handler's delivered types against its target block.
         var c: UInt32 = 0
         while c < numberOfCatches {
-            let base = Int(auxStart) &+ Int(c) &* 3
-            let catchKind = auxU32[base]
-            let tag = auxU32[base &+ 1]
-            let controlIdx = Int(auxU32[base &+ 2])
-            let target = controlStack[controlIdx]
+            let base = Int(c) * 3
+            let catchKind = catches[base]
+            let tag = catches[base + 1]
+            let controlIdx = Int(catches[base + 2])
+            let target = controlStack.readAt(controlIdx)
 
             var delivered: [WasmTypeInfo] = []
             if catchKind == 0 || catchKind == 1 {
@@ -2953,13 +3151,21 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             c &+= 1
         }
 
-        let (sigHeader, sigPayload) = sig.packForEvent()
-        let packedAux = (UInt64(auxStart) << 32) | UInt64(numberOfCatches)
-        try emit(makeOpcodeEvent(kind: .TryTable, imm0: sigHeader, imm1: sigPayload, imm3: packedAux))
+        try consumer.onTryTable(
+            signature: sig,
+            catches: catches.span,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset,
+            nextByte: reader.peekUInt8(),
+            sink: &sink
+        )
         switchToBlock(kind: .tryTable, signature: sig, argumentCount: sig.argumentCount)
     }
 
-    private mutating func parseBrTable(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseBrTable(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         guard let numberOfTargets = reader.parseVarUInt32() else {
             throw fail("can't get the number of targets for br_table")
         }
@@ -2969,12 +3175,9 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         if numberOfTargets > UInt32.max / 8 {
             throw fail("can't allocate memory for \(numberOfTargets) br_table targets")
         }
-        if UInt64(auxU32.count) &+ UInt64(numberOfTargets) > UInt64(UInt32.max) || auxU32.count > 65_536 {
-            try flush(sink: &sink)
-        }
-        let auxStart = UInt32(auxU32.count)
-        if numberOfTargets <= 1024 * 1024 {
-            auxU32.reserveCapacity(auxU32.count &+ Int(numberOfTargets))
+        var targets = UniqueArray<UInt32>()
+        if numberOfTargets > 0 && numberOfTargets <= 1024 * 1024 {
+            targets.reserveCapacity(Int(numberOfTargets))
         }
         var firstError: Swift.String?
         var i: UInt32 = 0
@@ -2986,7 +3189,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 if reader.isAtEnd {
                     break
                 }
-                auxU32.append(0)
+                targets.append(0)
                 i &+= 1
                 continue
             }
@@ -2994,11 +3197,11 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                 if firstError == nil {
                     firstError = "br_table's \(i)th target \(target) exceeds control stack size \(controlStack.count)"
                 }
-                auxU32.append(0)
+                targets.append(0)
                 i &+= 1
                 continue
             }
-            auxU32.append(target)
+            targets.append(target)
             i &+= 1
         }
         if let firstError {
@@ -3011,7 +3214,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         if Int(defaultTargetIndex) >= controlStack.count {
             throw fail("br_table's default target \(defaultTargetIndex) exceeds control stack size \(controlStack.count)")
         }
-        let defaultTarget = controlStack[controlStack.count &- 1 &- Int(defaultTargetIndex)]
+        let defaultTarget = controlStack.readAt(controlStack.count - 1 - Int(defaultTargetIndex))
 
         let condition = try popExpr("br_table condition")
         if !condition.type.isI32 {
@@ -3020,8 +3223,8 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
 
         var t: UInt32 = 0
         while t < numberOfTargets {
-            let targetIdx = auxU32[Int(auxStart) &+ Int(t)]
-            let targetEntry = controlStack[controlStack.count &- 1 &- Int(targetIdx)]
+            let targetIdx = targets[Int(t)]
+            let targetEntry = controlStack.readAt(controlStack.count - 1 - Int(targetIdx))
             if defaultTarget.branchTargetArity != targetEntry.branchTargetArity {
                 throw validationFail(
                     "br_table target type size mismatch. Default has size: \(defaultTarget.branchTargetArity)but target: \(t) has size: \(targetEntry.branchTargetArity)",
@@ -3033,30 +3236,36 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
         }
         try checkBranchTarget(defaultTarget, isConditional: false, sink: &sink)
 
-        try emit(makeOpcodeEvent(kind: .BrTable, imm0: defaultTargetIndex, imm1: UInt64(auxStart), imm3: UInt64(numberOfTargets)))
+        try consumer.onBrTable(
+            defaultTargetDepth: defaultTargetIndex,
+            targets: targets.span,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset,
+            sink: &sink
+        )
         unreachableBlocks = 1
     }
 
     // MARK: - 0xFC Extended Opcodes (Bulk Memory, Tables, Saturating Trunc, Wide Arithmetic)
 
-    private mutating func parseExt1Expression(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseExt1Expression(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         guard let extOp = reader.parseVarUInt32() else {
             throw fail("can't parse 0xfc extended opcode")
         }
         currentExtOp = extOp
-        let extFlags = UInt16(
-            JSC.Wasm.WasmEventFlagCallWill.rawValue | JSC.Wasm.WasmEventFlagCallWillExt.rawValue | JSC.Wasm.WasmEventFlagCallDid.rawValue
-        )
 
         switch extOp {
         case WasmExt1Opcode.i32TruncSatF32S, WasmExt1Opcode.i32TruncSatF32U:
-            try parseTruncSaturated(extOp, returnType: .i32, operandType: .f32, sink: &sink)
+            try parseTruncSaturated(extOp, returnType: .i32, operandType: .f32, consumer: &consumer, sink: &sink)
         case WasmExt1Opcode.i32TruncSatF64S, WasmExt1Opcode.i32TruncSatF64U:
-            try parseTruncSaturated(extOp, returnType: .i32, operandType: .f64, sink: &sink)
+            try parseTruncSaturated(extOp, returnType: .i32, operandType: .f64, consumer: &consumer, sink: &sink)
         case WasmExt1Opcode.i64TruncSatF32S, WasmExt1Opcode.i64TruncSatF32U:
-            try parseTruncSaturated(extOp, returnType: .i64, operandType: .f32, sink: &sink)
+            try parseTruncSaturated(extOp, returnType: .i64, operandType: .f32, consumer: &consumer, sink: &sink)
         case WasmExt1Opcode.i64TruncSatF64S, WasmExt1Opcode.i64TruncSatF64U:
-            try parseTruncSaturated(extOp, returnType: .i64, operandType: .f64, sink: &sink)
+            try parseTruncSaturated(extOp, returnType: .i64, operandType: .f64, consumer: &consumer, sink: &sink)
 
         case WasmExt1Opcode.tableInit:
             let elemIdx = try parseElementIndex(sink: &sink)
@@ -3085,16 +3294,32 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !length.type.isI32 {
                 throw validationFail("table.init length to type \(formatType(length.type, sink: &sink)) expected I32", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .TableInit, extraFlags: extFlags, imm0: extOp, imm1: (UInt64(elemIdx) << 32) | UInt64(tableIdx)))
+            try consumer.onTableInit(
+                extOp: extOp,
+                elementIndex: elemIdx,
+                tableIndex: tableIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.elemDrop:
             let elemIdx = try parseElementIndex(sink: &sink)
-            try emit(makeOpcodeEvent(kind: .ElemDrop, extraFlags: extFlags, imm0: extOp, imm1: UInt64(elemIdx)))
+            try consumer.onElemDrop(
+                extOp: extOp,
+                elementIndex: elemIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.tableSize:
             let tableIdx = try parseTableIndex(sink: &sink)
             let table = sink.tableInfo(tableIdx)
-            try emit(makeOpcodeEvent(kind: .TableSize, extraFlags: extFlags, imm0: extOp, imm1: UInt64(tableIdx)))
+            try consumer.onTableSize(
+                extOp: extOp,
+                tableIndex: tableIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: table.is64Bit != 0 ? .i64 : .i32))
 
         case WasmExt1Opcode.tableGrow:
@@ -3115,7 +3340,12 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .TableGrow, extraFlags: extFlags, imm0: extOp, imm1: UInt64(tableIdx)))
+            try consumer.onTableGrow(
+                extOp: extOp,
+                tableIndex: tableIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: is64 ? .i64 : .i32))
 
         case WasmExt1Opcode.tableFill:
@@ -3144,7 +3374,12 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .TableFill, extraFlags: extFlags, imm0: extOp, imm1: UInt64(tableIdx)))
+            try consumer.onTableFill(
+                extOp: extOp,
+                tableIndex: tableIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.tableCopy:
             guard let dstIdx = reader.parseVarUInt32() else {
@@ -3191,7 +3426,13 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .TableCopy, extraFlags: extFlags, imm0: extOp, imm1: (UInt64(dstIdx) << 32) | UInt64(srcIdx)))
+            try consumer.onTableCopy(
+                extOp: extOp,
+                dstTableIndex: dstIdx,
+                srcTableIndex: srcIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.memoryFill:
             if contextInfo.memoryCount == 0 {
@@ -3219,7 +3460,12 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if count.type.kind != addrKind {
                 throw validationFail("memory.fill size to type \(formatType(count.type, sink: &sink)) expected \(addrName)", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .MemoryFill, extraFlags: extFlags, imm0: extOp, imm1: UInt64(memIdx)))
+            try consumer.onMemoryFill(
+                extOp: extOp,
+                memoryIndex: memIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.memoryCopy:
             let dstMem = try parseMemoryIndex(sink: &sink)
@@ -3251,7 +3497,13 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
                     sink: &sink
                 )
             }
-            try emit(makeOpcodeEvent(kind: .MemoryCopy, extraFlags: extFlags, imm0: extOp, imm1: (UInt64(dstMem) << 8) | UInt64(srcMem)))
+            try consumer.onMemoryCopy(
+                extOp: extOp,
+                dstMemoryIndex: dstMem,
+                srcMemoryIndex: srcMem,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.memoryInit:
             let dataIdx = try parseDataSegmentIndex(sink: &sink)
@@ -3278,11 +3530,22 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !length.type.isI32 {
                 throw validationFail("memory.init length to type \(formatType(length.type, sink: &sink)) expected I32", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .MemoryInit, extraFlags: extFlags, imm0: extOp, imm1: (UInt64(dataIdx) << 32) | UInt64(memIdx)))
+            try consumer.onMemoryInit(
+                extOp: extOp,
+                dataIndex: dataIdx,
+                memoryIndex: memIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.dataDrop:
             let dataIdx = try parseDataSegmentIndex(sink: &sink)
-            try emit(makeOpcodeEvent(kind: .DataDrop, extraFlags: extFlags, imm0: extOp, imm1: UInt64(dataIdx)))
+            try consumer.onDataDrop(
+                extOp: extOp,
+                dataIndex: dataIdx,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case WasmExt1Opcode.i64Add128, WasmExt1Opcode.i64Sub128:
             if !useWasmWideArithmetic {
@@ -3304,7 +3567,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !rhsHi.type.isI64 {
                 throw validationFail("i64.add128/sub128 rhs_hi to type \(formatType(rhsHi.type, sink: &sink)) expected I64", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .WideArithmetic, extraFlags: extFlags, imm0: extOp))
+            try consumer.onWideArithmetic(extOp: extOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: .i64))
             expressionStack.push(WasmTypedExpr(type: .i64))
 
@@ -3320,7 +3583,7 @@ struct WasmFunctionParser: ~Copyable, ~Escapable {
             if !rhs.type.isI64 {
                 throw validationFail("i64.mul_wide rhs to type \(formatType(rhs.type, sink: &sink)) expected I64", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .WideArithmetic, extraFlags: extFlags, imm0: extOp))
+            try consumer.onWideArithmetic(extOp: extOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: .i64))
             expressionStack.push(WasmTypedExpr(type: .i64))
 

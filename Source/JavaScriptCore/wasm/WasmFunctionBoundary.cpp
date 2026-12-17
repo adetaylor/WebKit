@@ -238,7 +238,8 @@ WasmGlobalInfo WasmFunctionSinkFacade::globalInfo(uint32_t globalIndex)
     return WasmGlobalInfo {
         state.packType(global.type),
         static_cast<uint8_t>(global.mutability == Mutability::Mutable ? 1 : 0),
-        { 0, 0, 0 },
+        static_cast<uint8_t>(global.bindingMode),
+        { 0, 0 },
     };
 }
 

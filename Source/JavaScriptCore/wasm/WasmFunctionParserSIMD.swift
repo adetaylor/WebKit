@@ -25,15 +25,30 @@
 
 internal import JSCSwiftBoundary
 
-extension WasmFunctionParser {
-    private static var extOpcodeFlags: UInt16 {
-        UInt16(
-            JSC.Wasm.WasmEventFlagCallWill.rawValue
-                | JSC.Wasm.WasmEventFlagCallDid.rawValue
-                | JSC.Wasm.WasmEventFlagCallWillExt.rawValue
-        )
-    }
+internal enum WasmSIMDOpTables {
+    static let simdOpTable: InlineArray<276, UInt16> = [
+        0x0405, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x0006, 0x0106, 0x0206, 0x0306, 0x0007, 0x0001, 0x002c, 0x0033, 0x0022,
+        0x0042, 0x0062, 0x0082, 0x00a2, 0x00c2, 0x002d, 0x002d, 0x002e, 0x004d, 0x004d, 0x004e, 0x006d, 0x006e, 0x008d, 0x008e, 0x00ad,
+        0x00ae, 0x00cd, 0x00ce, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012,
+        0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012,
+        0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0010, 0x0013, 0x0013,
+        0x0013, 0x0013, 0x0011, 0x000f, 0x0008, 0x0108, 0x0208, 0x0308, 0x0009, 0x0109, 0x0209, 0x0309, 0x020b, 0x030b, 0x0010, 0x0010,
+        0x0010, 0x0010, 0x0010, 0x000f, 0x000f, 0x0013, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010, 0x0023, 0x0023, 0x0023, 0x0013, 0x0013,
+        0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0010, 0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010,
+        0x0010, 0x0010, 0x0013, 0x000f, 0x000f, 0x0013, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010, 0x0043, 0x0043, 0x0043, 0x0013, 0x0013,
+        0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0000, 0x0013, 0x0044, 0x0044, 0x0044, 0x0044,
+        0x0010, 0x0010, 0x0000, 0x000f, 0x000f, 0x0000, 0x0000, 0x0010, 0x0010, 0x0010, 0x0010, 0x0063, 0x0063, 0x0063, 0x0013, 0x0000,
+        0x0000, 0x0013, 0x0000, 0x0000, 0x0000, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0000, 0x0064, 0x0064, 0x0064, 0x0064,
+        0x0010, 0x0010, 0x0000, 0x000f, 0x000f, 0x0000, 0x0000, 0x0010, 0x0010, 0x0010, 0x0010, 0x0083, 0x0083, 0x0083, 0x0013, 0x0000,
+        0x0000, 0x0013, 0x0000, 0x0000, 0x0000, 0x0013, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0084, 0x0084, 0x0084, 0x0084,
+        0x0010, 0x0010, 0x0000, 0x0010, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0010, 0x0000, 0x0010,
+        0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010,
+        0x0833, 0x0810, 0x0810, 0x0810, 0x0810, 0x0814, 0x0814, 0x0814, 0x0814, 0x0811, 0x0811, 0x0811, 0x0811, 0x0813, 0x0813, 0x0813,
+        0x0813, 0x0813, 0x0813, 0x0814,
+    ]
+}
 
+extension WasmFunctionParser where Consumer: ~Copyable {
     private static var simdEnabledMask: UInt32 {
         UInt32(JSC.Wasm.WasmFunctionContextFlagHasB3JIT.rawValue | JSC.Wasm.WasmFunctionContextFlagUseWasmSIMD.rawValue)
     }
@@ -50,20 +65,21 @@ extension WasmFunctionParser {
 
     mutating func parseSIMDExpression(
         isReachable: Bool = true,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         if (contextInfo.flags & Self.simdEnabledMask) != Self.simdEnabledMask {
             throw failSIMDDisabled()
         }
 
-        try notifyUsesSIMD()
+        try notifyUsesSIMD(consumer: &consumer)
 
         guard let extOp = reader.parseVarUInt32() else {
             throw fail("can't parse wasm extended opcode")
         }
         currentExtOp = extOp
 
-        let packed: UInt16 = extOp < 276 ? Self.simdOpTable[Int(extOp)] : 0
+        let packed: UInt16 = extOp < 276 ? WasmSIMDOpTables.simdOpTable[Int(extOp)] : 0
         guard packed != 0 else {
             throw fail("invalid extended simd op \(extOp)")
         }
@@ -78,7 +94,13 @@ extension WasmFunctionParser {
             }
         }
 
-        try parseSIMDOperation(extOp: extOp, decoded: Self.decodePackedSIMD(packed), isReachable: isReachable, sink: &sink)
+        try parseSIMDOperation(
+            extOp: extOp,
+            decoded: Self.decodePackedSIMD(packed),
+            isReachable: isReachable,
+            consumer: &consumer,
+            sink: &sink
+        )
     }
 
     @inline(always)
@@ -86,6 +108,7 @@ extension WasmFunctionParser {
         extOp: UInt32,
         decoded: SIMDOpDescriptor,
         isReachable: Bool,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         switch decoded.shape {
@@ -94,7 +117,7 @@ extension WasmFunctionParser {
                 throw fail("can't parse 128-bit vector constant")
             }
             guard isReachable else { return }
-            try emit(makeOpcodeEvent(kind: .SIMDConst, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: low, imm3: high))
+            try consumer.onSIMDConst(extOp: extOp, low: low, high: high, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .splat:
@@ -103,7 +126,14 @@ extension WasmFunctionParser {
             guard Self.matchesSIMDSplatType(scalar.type, lane: decoded.lane) else {
                 throw validationFail("Wrong type to SIMD splat", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .shift:
@@ -116,7 +146,14 @@ extension WasmFunctionParser {
             guard shift.type.isI32 else {
                 throw validationFail("Shift amount must be i32", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -1,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .extmul:
@@ -129,19 +166,40 @@ extension WasmFunctionParser {
             guard rhs.type.isV128 else {
                 throw validationFail("extmul rhs vector must be v128", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -1,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .load(let maxAlignment):
             let (offset, memoryIndex) = try parseSIMDMemoryOp(maxAlignment: maxAlignment, isReachable: isReachable, sink: &sink)
             guard isReachable else { return }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: offset,
+                imm3: UInt64(memoryIndex),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .loadSplat(let maxAlignment):
             let (offset, memoryIndex) = try parseSIMDMemoryOp(maxAlignment: maxAlignment, isReachable: isReachable, sink: &sink)
             guard isReachable else { return }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: offset,
+                imm3: UInt64(memoryIndex),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .store:
@@ -153,7 +211,14 @@ extension WasmFunctionParser {
             }
             let (offset, memoryIndex) = try parseSIMDMemoryOp(maxAlignment: 4, isReachable: isReachable, sink: &sink)
             guard isReachable else { return }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -2,
+                imm1: offset,
+                imm3: UInt64(memoryIndex),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case .loadLane(let maxAlignment, let laneCount):
             if isReachable {
@@ -166,7 +231,14 @@ extension WasmFunctionParser {
             let laneIndex = try parseImmLaneIdx(laneCount)
             guard isReachable else { return }
             let packedImm3 = UInt64(memoryIndex) | (UInt64(laneIndex) &<< 8)
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: packedImm3))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -1,
+                imm1: offset,
+                imm3: packedImm3,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .storeLane(let maxAlignment, let laneCount):
@@ -180,18 +252,39 @@ extension WasmFunctionParser {
             let laneIndex = try parseImmLaneIdx(laneCount)
             guard isReachable else { return }
             let packedImm3 = UInt64(memoryIndex) | (UInt64(laneIndex) &<< 8)
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: packedImm3))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -2,
+                imm1: offset,
+                imm3: packedImm3,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
 
         case .loadExtend:
             let (offset, memoryIndex) = try parseSIMDMemoryOp(maxAlignment: 3, isReachable: isReachable, sink: &sink)
             guard isReachable else { return }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: offset,
+                imm3: UInt64(memoryIndex),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .loadPad(let maxAlignment):
             let (offset, memoryIndex) = try parseSIMDMemoryOp(maxAlignment: maxAlignment, isReachable: isReachable, sink: &sink)
             guard isReachable else { return }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: offset,
+                imm3: UInt64(memoryIndex),
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .shuffle:
@@ -212,7 +305,13 @@ extension WasmFunctionParser {
             guard a.type.isV128 else {
                 throw validationFail("shuffle input must be a vector", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDShuffle, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: low, imm3: high))
+            try consumer.onSIMDShuffle(
+                extOp: extOp,
+                low: low,
+                high: high,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .extractLane:
@@ -223,7 +322,14 @@ extension WasmFunctionParser {
                 throw validationFail("type mismatch for argument 0", sink: &sink)
             }
             let packedImm3 = UInt64(laneIndex) &<< 8
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm3: packedImm3))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: 0,
+                imm3: packedImm3,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: decoded.lane.scalarType))
 
         case .replaceLane:
@@ -238,7 +344,14 @@ extension WasmFunctionParser {
                 throw validationFail("type mismatch for argument 0", sink: &sink)
             }
             let packedImm3 = UInt64(laneIndex) &<< 8
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm3: packedImm3))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -1,
+                imm1: 0,
+                imm3: packedImm3,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .iFromV:
@@ -247,7 +360,14 @@ extension WasmFunctionParser {
             guard v.type.isV128 else {
                 throw validationFail("type mismatch for argument 0", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .i32))
 
         case .vFromV:
@@ -256,7 +376,14 @@ extension WasmFunctionParser {
             guard v.type.isV128 else {
                 throw validationFail("type mismatch for argument 0", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: 0,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .bitwiseSelect:
@@ -273,7 +400,14 @@ extension WasmFunctionParser {
             guard c.type.isV128 else {
                 throw validationFail("type mismatch for argument 0", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -2,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .relOp:
@@ -286,7 +420,14 @@ extension WasmFunctionParser {
             guard rhs.type.isV128 else {
                 throw validationFail("type mismatch for argument 0", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -1,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .vFromVV:
@@ -299,7 +440,14 @@ extension WasmFunctionParser {
             guard b.type.isV128 else {
                 throw validationFail("type mismatch for argument 0", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -1,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
 
         case .relaxedFMA:
@@ -316,7 +464,14 @@ extension WasmFunctionParser {
             guard c.type.isV128 else {
                 throw validationFail("type mismatch for argument 2", sink: &sink)
             }
-            try emit(makeOpcodeEvent(kind: .SIMDOp, extraFlags: Self.extOpcodeFlags, imm0: extOp))
+            try consumer.onSIMDOp(
+                extOp: extOp,
+                stackDelta: -2,
+                imm1: 0,
+                imm3: 0,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
             expressionStack.push(WasmTypedExpr(type: .v128))
         }
     }
@@ -375,6 +530,7 @@ extension WasmFunctionParser {
 
     mutating func parseAtomicExpression(
         isReachable: Bool = true,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         guard let extOp = reader.parseVarUInt32() else {
@@ -392,19 +548,19 @@ extension WasmFunctionParser {
 
         switch decoded {
         case .fence:
-            try parseAtomicFence(extOp: extOp, isReachable: isReachable)
+            try parseAtomicFence(extOp: extOp, isReachable: isReachable, consumer: &consumer)
         case .load(let memoryType):
-            try parseAtomicLoad(extOp: extOp, memoryType: memoryType, isReachable: isReachable, sink: &sink)
+            try parseAtomicLoad(extOp: extOp, memoryType: memoryType, isReachable: isReachable, consumer: &consumer, sink: &sink)
         case .store(let memoryType):
-            try parseAtomicStore(extOp: extOp, memoryType: memoryType, isReachable: isReachable, sink: &sink)
+            try parseAtomicStore(extOp: extOp, memoryType: memoryType, isReachable: isReachable, consumer: &consumer, sink: &sink)
         case .binaryRMW(let memoryType):
-            try parseAtomicBinaryRMW(extOp: extOp, memoryType: memoryType, isReachable: isReachable, sink: &sink)
+            try parseAtomicBinaryRMW(extOp: extOp, memoryType: memoryType, isReachable: isReachable, consumer: &consumer, sink: &sink)
         case .cmpxchg(let memoryType):
-            try parseAtomicCompareExchange(extOp: extOp, memoryType: memoryType, isReachable: isReachable, sink: &sink)
+            try parseAtomicCompareExchange(extOp: extOp, memoryType: memoryType, isReachable: isReachable, consumer: &consumer, sink: &sink)
         case .wait(let memoryType):
-            try parseAtomicWait(extOp: extOp, memoryType: memoryType, isReachable: isReachable, sink: &sink)
+            try parseAtomicWait(extOp: extOp, memoryType: memoryType, isReachable: isReachable, consumer: &consumer, sink: &sink)
         case .notify:
-            try parseAtomicNotify(extOp: extOp, isReachable: isReachable, sink: &sink)
+            try parseAtomicNotify(extOp: extOp, isReachable: isReachable, consumer: &consumer, sink: &sink)
         }
     }
 
@@ -412,6 +568,7 @@ extension WasmFunctionParser {
         extOp: UInt32,
         memoryType: WasmTypeInfo,
         isReachable: Bool,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let (offset, memoryIndex) = try parseAtomicMemoryImmediates(extOp: extOp, alignmentError: "can't get load alignment", sink: &sink)
@@ -423,7 +580,13 @@ extension WasmFunctionParser {
             throw validationFail("\(extOp) pointer type mismatch", sink: &sink)
         }
 
-        try emit(makeOpcodeEvent(kind: .AtomicLoad, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+        try consumer.onAtomicLoad(
+            extOp: extOp,
+            offset: offset,
+            memoryIndex: memoryIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         expressionStack.push(WasmTypedExpr(type: memoryType))
     }
 
@@ -431,6 +594,7 @@ extension WasmFunctionParser {
         extOp: UInt32,
         memoryType: WasmTypeInfo,
         isReachable: Bool,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let alignmentError = isReachable ? "can't get store alignment" : "can't get load alignment"
@@ -449,13 +613,20 @@ extension WasmFunctionParser {
             throw validationFail("ExtAtomic value type mismatch", sink: &sink)
         }
 
-        try emit(makeOpcodeEvent(kind: .AtomicStore, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+        try consumer.onAtomicStore(
+            extOp: extOp,
+            offset: offset,
+            memoryIndex: memoryIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
     }
 
     private mutating func parseAtomicBinaryRMW(
         extOp: UInt32,
         memoryType: WasmTypeInfo,
         isReachable: Bool,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let (offset, memoryIndex) = try parseAtomicMemoryImmediates(extOp: extOp, alignmentError: "can't get load alignment", sink: &sink)
@@ -472,8 +643,12 @@ extension WasmFunctionParser {
             throw validationFail("\(extOp) value type mismatch", sink: &sink)
         }
 
-        try emit(
-            makeOpcodeEvent(kind: .AtomicBinaryRMW, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex))
+        try consumer.onAtomicBinaryRMW(
+            extOp: extOp,
+            offset: offset,
+            memoryIndex: memoryIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: memoryType))
     }
@@ -482,6 +657,7 @@ extension WasmFunctionParser {
         extOp: UInt32,
         memoryType: WasmTypeInfo,
         isReachable: Bool,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let (offset, memoryIndex) = try parseAtomicMemoryImmediates(extOp: extOp, alignmentError: "can't get load alignment", sink: &sink)
@@ -502,14 +678,12 @@ extension WasmFunctionParser {
             throw validationFail("\(extOp) value type mismatch", sink: &sink)
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .AtomicCompareExchange,
-                extraFlags: Self.extOpcodeFlags,
-                imm0: extOp,
-                imm1: offset,
-                imm3: UInt64(memoryIndex)
-            )
+        try consumer.onAtomicCompareExchange(
+            extOp: extOp,
+            offset: offset,
+            memoryIndex: memoryIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: memoryType))
     }
@@ -518,6 +692,7 @@ extension WasmFunctionParser {
         extOp: UInt32,
         memoryType: WasmTypeInfo,
         isReachable: Bool,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let (offset, memoryIndex) = try parseAtomicMemoryImmediates(extOp: extOp, alignmentError: "can't get load alignment", sink: &sink)
@@ -538,13 +713,20 @@ extension WasmFunctionParser {
             throw validationFail("\(extOp) timeout type mismatch", sink: &sink)
         }
 
-        try emit(makeOpcodeEvent(kind: .AtomicWait, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex)))
+        try consumer.onAtomicWait(
+            extOp: extOp,
+            offset: offset,
+            memoryIndex: memoryIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         expressionStack.push(WasmTypedExpr(type: .i32))
     }
 
     private mutating func parseAtomicNotify(
         extOp: UInt32,
         isReachable: Bool,
+        consumer: inout Consumer,
         sink: inout JSC.Wasm.WasmFunctionSinkFacade
     ) throws(WasmFunctionParseError) {
         let (offset, memoryIndex) = try parseAtomicMemoryImmediates(extOp: extOp, alignmentError: "can't get load alignment", sink: &sink)
@@ -561,15 +743,20 @@ extension WasmFunctionParser {
             throw validationFail("\(extOp) count type mismatch", sink: &sink)
         }
 
-        try emit(
-            makeOpcodeEvent(kind: .AtomicNotify, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm1: offset, imm3: UInt64(memoryIndex))
+        try consumer.onAtomicNotify(
+            extOp: extOp,
+            offset: offset,
+            memoryIndex: memoryIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: .i32))
     }
 
     private mutating func parseAtomicFence(
         extOp: UInt32,
-        isReachable: Bool
+        isReachable: Bool,
+        consumer: inout Consumer
     ) throws(WasmFunctionParseError) {
         guard let flags = reader.parseUInt8() else {
             throw fail("can't get flags")
@@ -578,7 +765,7 @@ extension WasmFunctionParser {
             throw fail("flags should be 0x0 but got \(flags)")
         }
         guard isReachable else { return }
-        try emit(makeOpcodeEvent(kind: .AtomicFence, extraFlags: Self.extOpcodeFlags, imm0: extOp, imm3: UInt64(flags)))
+        try consumer.onAtomicFence(extOp: extOp, flags: flags, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
     }
 
     @inline(always)
@@ -714,27 +901,6 @@ extension WasmFunctionParser {
         case wait(WasmTypeInfo)
         case notify
     }
-
-    static let simdOpTable: InlineArray<276, UInt16> = [
-        0x0405, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x0006, 0x0106, 0x0206, 0x0306, 0x0007, 0x0001, 0x002c, 0x0033, 0x0022,
-        0x0042, 0x0062, 0x0082, 0x00a2, 0x00c2, 0x002d, 0x002d, 0x002e, 0x004d, 0x004d, 0x004e, 0x006d, 0x006e, 0x008d, 0x008e, 0x00ad,
-        0x00ae, 0x00cd, 0x00ce, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012,
-        0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012,
-        0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0010, 0x0013, 0x0013,
-        0x0013, 0x0013, 0x0011, 0x000f, 0x0008, 0x0108, 0x0208, 0x0308, 0x0009, 0x0109, 0x0209, 0x0309, 0x020b, 0x030b, 0x0010, 0x0010,
-        0x0010, 0x0010, 0x0010, 0x000f, 0x000f, 0x0013, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010, 0x0023, 0x0023, 0x0023, 0x0013, 0x0013,
-        0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0010, 0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010,
-        0x0010, 0x0010, 0x0013, 0x000f, 0x000f, 0x0013, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010, 0x0043, 0x0043, 0x0043, 0x0013, 0x0013,
-        0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0000, 0x0013, 0x0044, 0x0044, 0x0044, 0x0044,
-        0x0010, 0x0010, 0x0000, 0x000f, 0x000f, 0x0000, 0x0000, 0x0010, 0x0010, 0x0010, 0x0010, 0x0063, 0x0063, 0x0063, 0x0013, 0x0000,
-        0x0000, 0x0013, 0x0000, 0x0000, 0x0000, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0000, 0x0064, 0x0064, 0x0064, 0x0064,
-        0x0010, 0x0010, 0x0000, 0x000f, 0x000f, 0x0000, 0x0000, 0x0010, 0x0010, 0x0010, 0x0010, 0x0083, 0x0083, 0x0083, 0x0013, 0x0000,
-        0x0000, 0x0013, 0x0000, 0x0000, 0x0000, 0x0013, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0012, 0x0084, 0x0084, 0x0084, 0x0084,
-        0x0010, 0x0010, 0x0000, 0x0010, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0010, 0x0000, 0x0010,
-        0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0013, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010,
-        0x0833, 0x0810, 0x0810, 0x0810, 0x0810, 0x0814, 0x0814, 0x0814, 0x0814, 0x0811, 0x0811, 0x0811, 0x0811, 0x0813, 0x0813, 0x0813,
-        0x0813, 0x0813, 0x0813, 0x0814,
-    ]
 
     @inline(always)
     private static func decodePackedSIMD(_ packed: UInt16) -> SIMDOpDescriptor {
