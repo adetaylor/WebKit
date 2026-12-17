@@ -331,6 +331,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/FontShadowTests.cpp
         Tests/WebCore/FormDataBuilderBench.cpp
         Tests/WebCore/GPUProcessBench.cpp
+        Tests/WebCore/GeometryBench.cpp
         Tests/WebCore/GradientColorStopsTests.cpp
         Tests/WebCore/GraphicsValuesBench.cpp
         Tests/WebCore/GridPosition.cpp
