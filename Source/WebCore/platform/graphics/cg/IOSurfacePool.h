@@ -68,8 +68,10 @@ public:
 private:
     IOSurfacePool();
 
-    // A +1 reference to the IOSurfacePoolCore.
-    const uintptr_t m_swiftState;
+    // A +1 reference to the IOSurfacePoolCore. IOSurface.swift borrows the core through swiftState(); the field is
+    // unavailable in Swift, so the file id does not make it visible there.
+    uintptr_t swiftState() const { return m_swiftState; }
+    SWIFT_UNAVAILABLE_IN_SWIFT const uintptr_t m_swiftState;
 };
 
 }

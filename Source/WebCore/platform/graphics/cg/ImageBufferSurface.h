@@ -144,30 +144,33 @@ private:
     // or 0, and an IOSurface state and a pool state are those of the facades. The functions that return a Core
     // Foundation object return a +1 reference, which the caller adopts.
 #if HAVE(IOSURFACE)
-    static uintptr_t createIOSurfaceSwiftState(uintptr_t surfaceState, uintptr_t poolState, IOSurface::Format, UseLosslessCompression, PlatformDisplayID, bool useWebKitBehavior, bool shouldClear);
-    static uintptr_t createMappedIOSurfaceBitmapSwiftState(uintptr_t surfaceState, uintptr_t poolState);
+    // Unsafe in Swift: the next three take the swiftState of a live facade, and Swift cannot check that it is one.
+    SWIFT_UNSAFE static uintptr_t createIOSurfaceSwiftState(uintptr_t surfaceState, uintptr_t poolState, IOSurface::Format, UseLosslessCompression, PlatformDisplayID, bool useWebKitBehavior, bool shouldClear);
+    SWIFT_UNSAFE static uintptr_t createMappedIOSurfaceBitmapSwiftState(uintptr_t surfaceState, uintptr_t poolState);
 #endif
-    static uintptr_t createShareableBitmapSwiftState(uintptr_t bitmapState);
+    SWIFT_UNSAFE static uintptr_t createShareableBitmapSwiftState(uintptr_t bitmapState);
     static uintptr_t createBitmapSwiftState(CGContextRef, CGDataProviderRef, CGColorSpaceRef, int width, int height, size_t bitsPerComponent, size_t bitsPerPixel, size_t bytesPerRow, uint32_t bitmapInfo);
-    static void destroySwiftState(uintptr_t);
-    static CGContextRef swiftPlatformContext(uintptr_t);
-    static CGImageRef swiftCreateImage(uintptr_t);
-    static CGImageRef swiftCreateImageReference(uintptr_t);
+    // Unsafe in Swift: each takes a swiftState that a create function above made and that destroySwiftState() has not
+    // released.
+    SWIFT_UNSAFE static void destroySwiftState(uintptr_t);
+    SWIFT_UNSAFE static CGContextRef swiftPlatformContext(uintptr_t);
+    SWIFT_UNSAFE static CGImageRef swiftCreateImage(uintptr_t);
+    SWIFT_UNSAFE static CGImageRef swiftCreateImageReference(uintptr_t);
 #if HAVE(IOSURFACE)
-    static bool swiftFlushContextDraws(uintptr_t, bool contextHasDrawn);
-    static void swiftPrepareForExternalWrite(uintptr_t, bool contextHasDrawn);
-    static bool swiftMayHaveOutstandingBackingStoreReferences(uintptr_t);
-    static void swiftSubmitDrawingCommands(uintptr_t);
-    static CGImageRef swiftSinkIntoImage(uintptr_t);
-    static void swiftReleasePlatformContext(uintptr_t);
-    static bool swiftSetVolatile(uintptr_t);
-    static SetNonVolatileResult swiftSetNonVolatile(uintptr_t);
-    static VolatilityState swiftVolatilityState(uintptr_t);
-    static void swiftSetVolatilityState(uintptr_t, VolatilityState);
-    static void swiftSetSurfacePool(uintptr_t, uintptr_t poolState);
-    static void swiftMoveSurfaceToPool(uintptr_t);
-    static CGContextRef swiftCreateDisplayCopy(uintptr_t);
-    static mach_port_t swiftTakeDisplayCopySendRight(uintptr_t);
+    SWIFT_UNSAFE static bool swiftFlushContextDraws(uintptr_t, bool contextHasDrawn);
+    SWIFT_UNSAFE static void swiftPrepareForExternalWrite(uintptr_t, bool contextHasDrawn);
+    SWIFT_UNSAFE static bool swiftMayHaveOutstandingBackingStoreReferences(uintptr_t);
+    SWIFT_UNSAFE static void swiftSubmitDrawingCommands(uintptr_t);
+    SWIFT_UNSAFE static CGImageRef swiftSinkIntoImage(uintptr_t);
+    SWIFT_UNSAFE static void swiftReleasePlatformContext(uintptr_t);
+    SWIFT_UNSAFE static bool swiftSetVolatile(uintptr_t);
+    SWIFT_UNSAFE static SetNonVolatileResult swiftSetNonVolatile(uintptr_t);
+    SWIFT_UNSAFE static VolatilityState swiftVolatilityState(uintptr_t);
+    SWIFT_UNSAFE static void swiftSetVolatilityState(uintptr_t, VolatilityState);
+    SWIFT_UNSAFE static void swiftSetSurfacePool(uintptr_t, uintptr_t poolState);
+    SWIFT_UNSAFE static void swiftMoveSurfaceToPool(uintptr_t);
+    SWIFT_UNSAFE static CGContextRef swiftCreateDisplayCopy(uintptr_t);
+    SWIFT_UNSAFE static mach_port_t swiftTakeDisplayCopySendRight(uintptr_t);
 #endif
     static uint64_t swiftCountForTesting(unsigned index);
 

@@ -549,10 +549,10 @@ extension WebCore.ImageBufferSurface {
         _ useWebKitBehavior: Bool,
         _ shouldClear: Bool
     ) -> UInt {
-        let surface = IOSurfaceCore.borrowed(surfaceState)
+        let surface = unsafe IOSurfaceCore.borrowed(surfaceState)
         let core = ImageBufferSurfaceCore(
             surface: surface,
-            pool: IOSurfacePoolCore.borrowed(poolState),
+            pool: unsafe IOSurfacePoolCore.borrowed(poolState),
             format: format,
             useLosslessCompression: useLosslessCompression == .Yes,
             displayID: displayID,
@@ -570,14 +570,14 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func createMappedIOSurfaceBitmapSwiftState(_ surfaceState: UInt, _ poolState: UInt) -> UInt {
-        ImageBufferSurfaceCore.retained(ImageBufferSurfaceCore(mappedBitmapSurface: IOSurfaceCore.borrowed(surfaceState), pool: IOSurfacePoolCore.borrowed(poolState)))
+        ImageBufferSurfaceCore.retained(ImageBufferSurfaceCore(mappedBitmapSurface: unsafe IOSurfaceCore.borrowed(surfaceState), pool: unsafe IOSurfacePoolCore.borrowed(poolState)))
     }
     #endif
 
     @cxx
     @implementation
     static func createShareableBitmapSwiftState(_ bitmapState: UInt) -> UInt {
-        ImageBufferSurfaceCore.retained(ImageBufferSurfaceCore(bitmap: WebCore.ShareableBitmap.borrowed(bitmapState)))
+        ImageBufferSurfaceCore.retained(ImageBufferSurfaceCore(bitmap: unsafe WebCore.ShareableBitmap.borrowed(bitmapState)))
     }
 
     @cxx
@@ -707,7 +707,7 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func swiftSetSurfacePool(_ swiftState: UInt, _ poolState: UInt) {
-        ImageBufferSurfaceCore.borrowed(swiftState).setPool(IOSurfacePoolCore.borrowed(poolState))
+        ImageBufferSurfaceCore.borrowed(swiftState).setPool(unsafe IOSurfacePoolCore.borrowed(poolState))
     }
 
     @cxx

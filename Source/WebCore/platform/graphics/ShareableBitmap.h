@@ -247,9 +247,10 @@ private:
     // Implemented in ShareableBitmapCG.swift. m_swiftState is a +1 reference to the ShareableBitmapCore, and the context and
     // the image are +1 references, which the caller adopts.
     static uintptr_t createSwiftState(SharedMemory&, int width, int height, CGColorSpaceRef, uint32_t bitsPerComponent, uint32_t bytesPerPixel, uint32_t bytesPerRow, uint32_t bitmapInfo, float headroom, uint32_t sizeInBytes);
-    static void destroySwiftState(uintptr_t);
-    static CGContextRef swiftCreateCGContext(uintptr_t);
-    static CGImageRef swiftCreateBasePlatformImage(uintptr_t, bool copyBackingStore, bool shouldInterpolate);
+    // Unsafe in Swift: each takes a state that createSwiftState() made and that destroySwiftState() has not released.
+    SWIFT_UNSAFE static void destroySwiftState(uintptr_t);
+    SWIFT_UNSAFE static CGContextRef swiftCreateCGContext(uintptr_t);
+    SWIFT_UNSAFE static CGImageRef swiftCreateBasePlatformImage(uintptr_t, bool copyBackingStore, bool shouldInterpolate);
     static void swiftPaint(CGImageRef, CGContextRef, float scaleFactor, CGPoint destination, CGRect source);
 
     const uintptr_t m_swiftState;
