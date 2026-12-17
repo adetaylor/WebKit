@@ -226,7 +226,6 @@ struct WasmRTTHeader {
     uint32_t displayDepth;
     uint32_t countA; // argumentCount (Function), fieldCount (Struct), 1 (Array)
     uint32_t countB; // returnCount (Function), 0 otherwise
-    uint32_t cachedHash;
     bool hasSupertype;
     bool superIsIntraGroup;
     uint64_t superRef; // projection index if superIsIntraGroup, else canonical RTT* address
@@ -236,45 +235,17 @@ struct WasmEncodedField {
     int8_t kind;
     int8_t abstractOrPackedKind;
     uint8_t concreteRTTKind; // WasmRTTKind raw value if concrete RTT, else 0xFF
-    uint8_t flags; // bit 0: isAbstract, bit 1: isProjection, bit 2: isPacked, bit 3: mutability, bit 4: isIntraGroup
+    uint8_t flags; // bit 0: isAbstract, bit 1: isProjection, bit 2: isPacked, bit 3: mutability, bit 4: isIntraGroup, bit 5: isConcreteSubRTT
     uint64_t indexOrRef; // intra-group projection index when isIntraGroup, else TypeIndex
 };
 
-struct WasmEncodedFieldBatch {
-    WasmEncodedField f0;
-    WasmEncodedField f1;
-    WasmEncodedField f2;
-    WasmEncodedField f3;
-    WasmEncodedField f4;
-    WasmEncodedField f5;
-    WasmEncodedField f6;
-    WasmEncodedField f7;
-    uint32_t count;
-};
+// FIXME: (rdar://186723514) Receive fields as a Span once Swift can take a std::span safely.
+using WasmEncodedFieldSpan = std::span<const WasmEncodedField>;
 
 struct WasmStructFieldLayout {
     uint32_t currentOffset;
     uint32_t gapPosition;
     uint32_t gapSize;
-};
-
-// FIXME: Remove WasmRecGroupView once RTT and RTTGroup import directly into Swift.
-class SWIFT_NONCOPYABLE SWIFT_NONSENDABLE WasmRecGroupView {
-public:
-    WasmRecGroupView(const WasmRecGroupView&) = delete;
-    WasmRecGroupView& operator=(const WasmRecGroupView&) = delete;
-    WasmRecGroupView& operator=(WasmRecGroupView&&) = delete;
-    [[noreturn]] WasmRecGroupView(WasmRecGroupView&&) { RELEASE_ASSERT_NOT_REACHED(); }
-    ~WasmRecGroupView() { }
-
-    uint32_t groupSize() const;
-    WasmRTTHeader rttHeader(uint32_t memberIndex) const;
-    WasmEncodedFieldBatch rttSlotBatch(uint32_t memberIndex, uint32_t startSlot, bool encodeIntraGroup) const;
-    void setRTTHash(uint32_t memberIndex, uint32_t hash) const;
-    bool isConcreteSubRTT(uint64_t subIndex, uint64_t parentIndex) const;
-
-protected:
-    WasmRecGroupView() = default;
 };
 
 // Runtime options & non-constant platform limits passed from C++ to Swift.

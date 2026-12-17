@@ -284,7 +284,7 @@ private func isInternalref(_ type: JSC.Wasm.WasmTypeDesc) -> Bool {
 private func isSubtypeSlow(
     _ sub: JSC.Wasm.WasmTypeDesc,
     _ parent: JSC.Wasm.WasmTypeDesc,
-    isConcreteSubRTT: (UInt64, UInt64) -> Bool
+    isStrictSubRTT: Bool
 ) -> Bool {
     // Before the typed funcref proposal there is no non-trivial subtyping.
     if sub.isNullable && !parent.isNullable {
@@ -293,7 +293,7 @@ private func isSubtypeSlow(
 
     if sub.isRefWithTypeIndex {
         if parent.isRefWithTypeIndex {
-            return sub.index == parent.index || isConcreteSubRTT(sub.index, parent.index)
+            return sub.index == parent.index || isStrictSubRTT
         }
 
         if parent.isAbstractHeap(.anyref) || parent.isAbstractHeap(.eqref) {
@@ -365,7 +365,7 @@ func wasmIsSubtypeSlow(
     _ parent: JSC.Wasm.WasmTypeDesc,
     _ isStrictSubRTT: Bool
 ) -> Bool {
-    isSubtypeSlow(sub, parent) { _, _ in isStrictSubRTT }
+    isSubtypeSlow(sub, parent, isStrictSubRTT: isStrictSubRTT)
 }
 
 @_expose(Cxx)
@@ -468,6 +468,8 @@ extension JSC.Wasm.WasmEncodedField {
     @inline(always)
     fileprivate var isIntraGroup: Bool { (flags & 16) != 0 }
     @inline(always)
+    fileprivate var isConcreteSubRTT: Bool { (flags & 32) != 0 }
+    @inline(always)
     fileprivate var isRefWithTypeIndex: Bool {
         (kind == WasmTypeKind.reference.rawValue || kind == WasmTypeKind.refNull.rawValue)
             && !isAbstract && !isProjection && indexOrRef != 0
@@ -537,12 +539,19 @@ private func equalFields(_ a: JSC.Wasm.WasmEncodedField, _ b: JSC.Wasm.WasmEncod
     return equalSlotTypes(a, b)
 }
 
-private func hashRTTMember(_ view: borrowing JSC.Wasm.WasmRecGroupView, memberIndex: UInt32) -> UInt32 {
-    let header = view.rttHeader(memberIndex)
-    if header.cachedHash != 0 {
-        return header.cachedHash
-    }
-
+/// Hashes one RTT member from a pre-encoded header and flat field span.
+///
+/// The C++ caller owns `fields` for the duration of this synchronous call; `fields` is immutable
+/// and `WasmEncodedField` is a POD struct of integers with no invalid bit patterns.
+///
+/// FIXME: Receive `fields` as a `Span` once a `std::span` parameter can become one safely (rdar://186723514).
+@_expose(Cxx)
+func wasmHashRTTFlat(
+    _ header: JSC.Wasm.WasmRTTHeader,
+    _ fields: JSC.Wasm.WasmEncodedFieldSpan
+) -> UInt32 {
+    // Safety: the field buffer stays allocated and unwritten for the call, as the comment above states.
+    let fieldSpan = unsafe Span<JSC.Wasm.WasmEncodedField>(_unsafeCxxSpan: fields)
     var h = UInt32(header.kind.rawValue)
     h = wtfPairIntHash(h, header.isFinal ? 1 : 0)
     h = wtfPairIntHash(h, header.displayDepth)
@@ -554,65 +563,48 @@ private func hashRTTMember(_ view: borrowing JSC.Wasm.WasmRecGroupView, memberIn
     case .Function:
         h = wtfPairIntHash(h, header.countA)
         h = wtfPairIntHash(h, header.countB)
-        let total = header.countA &+ header.countB
-        var i: UInt32 = 0
-        while i < total {
-            let b = view.rttSlotBatch(memberIndex, i, true)
-            if b.count > 0 { h = wtfPairIntHash(h, hashSlotType(b.f0)) }
-            if b.count > 1 { h = wtfPairIntHash(h, hashSlotType(b.f1)) }
-            if b.count > 2 { h = wtfPairIntHash(h, hashSlotType(b.f2)) }
-            if b.count > 3 { h = wtfPairIntHash(h, hashSlotType(b.f3)) }
-            if b.count > 4 { h = wtfPairIntHash(h, hashSlotType(b.f4)) }
-            if b.count > 5 { h = wtfPairIntHash(h, hashSlotType(b.f5)) }
-            if b.count > 6 { h = wtfPairIntHash(h, hashSlotType(b.f6)) }
-            if b.count > 7 { h = wtfPairIntHash(h, hashSlotType(b.f7)) }
-            i &+= 8
+        for i in fieldSpan.indices {
+            h = wtfPairIntHash(h, hashSlotType(fieldSpan[i]))
         }
     case .Struct:
         h = wtfPairIntHash(h, header.countA)
-        var i: UInt32 = 0
-        while i < header.countA {
-            let b = view.rttSlotBatch(memberIndex, i, true)
-            if b.count > 0 { h = wtfPairIntHash(h, hashField(b.f0)) }
-            if b.count > 1 { h = wtfPairIntHash(h, hashField(b.f1)) }
-            if b.count > 2 { h = wtfPairIntHash(h, hashField(b.f2)) }
-            if b.count > 3 { h = wtfPairIntHash(h, hashField(b.f3)) }
-            if b.count > 4 { h = wtfPairIntHash(h, hashField(b.f4)) }
-            if b.count > 5 { h = wtfPairIntHash(h, hashField(b.f5)) }
-            if b.count > 6 { h = wtfPairIntHash(h, hashField(b.f6)) }
-            if b.count > 7 { h = wtfPairIntHash(h, hashField(b.f7)) }
-            i &+= 8
+        for i in fieldSpan.indices {
+            h = wtfPairIntHash(h, hashField(fieldSpan[i]))
         }
     case .Array:
-        h = wtfPairIntHash(h, hashField(view.rttSlotBatch(memberIndex, 0, true).f0))
+        h = wtfPairIntHash(h, hashField(fieldSpan[0]))
     @unknown default:
         fatalError("Invalid WasmRTTKind")
     }
 
-    view.setRTTHash(memberIndex, h)
     return h
 }
 
-private func equalRTTMembers(
-    _ viewA: borrowing JSC.Wasm.WasmRecGroupView,
-    _ viewB: borrowing JSC.Wasm.WasmRecGroupView,
-    memberIndex: UInt32
+/// Compares two RTT members for canonical equality from pre-encoded headers and flat field spans.
+///
+/// The C++ caller owns `fieldsA` and `fieldsB` for the duration of this synchronous call; both
+/// buffers are immutable and `WasmEncodedField` is a POD struct of integers with no invalid bit patterns.
+///
+/// FIXME: Receive the fields as `Span` once a `std::span` parameter can become one safely (rdar://186723514).
+@_expose(Cxx)
+func wasmEqualRTTFlat(
+    _ headerA: JSC.Wasm.WasmRTTHeader,
+    _ fieldsA: JSC.Wasm.WasmEncodedFieldSpan,
+    _ headerB: JSC.Wasm.WasmRTTHeader,
+    _ fieldsB: JSC.Wasm.WasmEncodedFieldSpan
 ) -> Bool {
-    let ha = viewA.rttHeader(memberIndex)
-    let hb = viewB.rttHeader(memberIndex)
-
     // Cheap rejects first: kind / is_final / display depth / per-kind arity.
-    if ha.kind != hb.kind || ha.isFinal != hb.isFinal || ha.displayDepth != hb.displayDepth {
+    if headerA.kind != headerB.kind || headerA.isFinal != headerB.isFinal || headerA.displayDepth != headerB.displayDepth {
         return false
     }
 
-    switch ha.kind {
+    switch headerA.kind {
     case .Function:
-        if ha.countA != hb.countA || ha.countB != hb.countB || ha.flags != hb.flags {
+        if headerA.countA != headerB.countA || headerA.countB != headerB.countB || headerA.flags != headerB.flags {
             return false
         }
     case .Struct:
-        if ha.countA != hb.countA {
+        if headerA.countA != headerB.countA {
             return false
         }
     case .Array:
@@ -621,115 +613,70 @@ private func equalRTTMembers(
         fatalError("Invalid WasmRTTKind")
     }
 
-    if ha.hasSupertype {
-        if ha.superIsIntraGroup != hb.superIsIntraGroup || ha.superRef != hb.superRef {
+    if headerA.hasSupertype {
+        if headerA.superIsIntraGroup != headerB.superIsIntraGroup || headerA.superRef != headerB.superRef {
             return false
         }
     }
 
-    switch ha.kind {
+    // Safety: both field buffers stay allocated and unwritten for the call, as the comment above states.
+    let spanA = unsafe Span<JSC.Wasm.WasmEncodedField>(_unsafeCxxSpan: fieldsA)
+    // Safety: see above.
+    let spanB = unsafe Span<JSC.Wasm.WasmEncodedField>(_unsafeCxxSpan: fieldsB)
+    guard spanA.count == spanB.count else {
+        return false
+    }
+
+    switch headerA.kind {
     case .Function:
-        let total = ha.countA &+ ha.countB
-        var i: UInt32 = 0
-        while i < total {
-            let a = viewA.rttSlotBatch(memberIndex, i, true)
-            let b = viewB.rttSlotBatch(memberIndex, i, true)
-            if a.count > 0 && !equalSlotTypes(a.f0, b.f0) { return false }
-            if a.count > 1 && !equalSlotTypes(a.f1, b.f1) { return false }
-            if a.count > 2 && !equalSlotTypes(a.f2, b.f2) { return false }
-            if a.count > 3 && !equalSlotTypes(a.f3, b.f3) { return false }
-            if a.count > 4 && !equalSlotTypes(a.f4, b.f4) { return false }
-            if a.count > 5 && !equalSlotTypes(a.f5, b.f5) { return false }
-            if a.count > 6 && !equalSlotTypes(a.f6, b.f6) { return false }
-            if a.count > 7 && !equalSlotTypes(a.f7, b.f7) { return false }
-            i &+= 8
+        for i in spanA.indices where !equalSlotTypes(spanA[i], spanB[i]) {
+            return false
         }
         return true
     case .Struct:
-        var i: UInt32 = 0
-        while i < ha.countA {
-            let a = viewA.rttSlotBatch(memberIndex, i, true)
-            let b = viewB.rttSlotBatch(memberIndex, i, true)
-            if a.count > 0 && !equalFields(a.f0, b.f0) { return false }
-            if a.count > 1 && !equalFields(a.f1, b.f1) { return false }
-            if a.count > 2 && !equalFields(a.f2, b.f2) { return false }
-            if a.count > 3 && !equalFields(a.f3, b.f3) { return false }
-            if a.count > 4 && !equalFields(a.f4, b.f4) { return false }
-            if a.count > 5 && !equalFields(a.f5, b.f5) { return false }
-            if a.count > 6 && !equalFields(a.f6, b.f6) { return false }
-            if a.count > 7 && !equalFields(a.f7, b.f7) { return false }
-            i &+= 8
+        for i in spanA.indices where !equalFields(spanA[i], spanB[i]) {
+            return false
         }
         return true
     case .Array:
-        return equalFields(viewA.rttSlotBatch(memberIndex, 0, true).f0, viewB.rttSlotBatch(memberIndex, 0, true).f0)
+        return equalFields(spanA[0], spanB[0])
     @unknown default:
         fatalError("Invalid WasmRTTKind")
     }
 }
 
+/// Checks structural subtyping of `sub` against `super` from flat field spans with concrete-RTT
+/// subtyping precomputed in `subFields[i].flags`.
+///
+/// The C++ caller owns `subFields` and `superFields` for the duration of this synchronous call; both
+/// buffers are immutable and `WasmEncodedField` is a POD struct of integers with no invalid bit patterns.
+///
+/// FIXME: Receive the fields as `Span` once a `std::span` parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
-func wasmHashRTT(_ view: borrowing JSC.Wasm.WasmRecGroupView, _ isSingleton: Bool) -> UInt32 {
-    if isSingleton {
-        return hashRTTMember(view, memberIndex: 0)
-    }
-    let count = view.groupSize()
-    var h = count
-    for i in 0..<count {
-        h = wtfPairIntHash(h, hashRTTMember(view, memberIndex: i))
-    }
-    return h
-}
-
-private enum RTTComparisonOp: UInt8 {
-    case recGroupEqual = 0
-    case singletonEqual = 1
-    case structuralSubtype = 2
-}
-
-@_expose(Cxx)
-func wasmCompareRTTViews(
-    _ viewA: borrowing JSC.Wasm.WasmRecGroupView,
-    _ viewB: borrowing JSC.Wasm.WasmRecGroupView,
-    _ op: UInt8
+func wasmIsStructuralSubtypeFlat(
+    _ subHeader: JSC.Wasm.WasmRTTHeader,
+    _ subFields: JSC.Wasm.WasmEncodedFieldSpan,
+    _ superHeader: JSC.Wasm.WasmRTTHeader,
+    _ superFields: JSC.Wasm.WasmEncodedFieldSpan
 ) -> Bool {
-    guard let comparison = RTTComparisonOp(rawValue: op) else {
-        fatalError("Invalid RTTComparisonOp")
-    }
-    switch comparison {
-    case .recGroupEqual:
-        let countA = viewA.groupSize()
-        if countA != viewB.groupSize() {
-            return false
-        }
-        for i in 0..<countA where !equalRTTMembers(viewA, viewB, memberIndex: i) {
-            return false
-        }
-        return true
-    case .singletonEqual:
-        return equalRTTMembers(viewA, viewB, memberIndex: 0)
-    case .structuralSubtype:
-        return rttIsStructuralSubtypeOf(viewA, viewB)
-    }
-}
-
-private func rttIsStructuralSubtypeOf(
-    _ subView: borrowing JSC.Wasm.WasmRecGroupView,
-    _ superView: borrowing JSC.Wasm.WasmRecGroupView
-) -> Bool {
-    let subHeader = subView.rttHeader(0)
-    let superHeader = superView.rttHeader(0)
     if subHeader.kind != superHeader.kind {
         return false
     }
 
-    func checkTypeSubtype(_ sub: JSC.Wasm.WasmTypeDesc, _ parent: JSC.Wasm.WasmTypeDesc) -> Bool {
+    // Safety: both field buffers stay allocated and unwritten for the call, as the comment above states.
+    let subSpan = unsafe Span<JSC.Wasm.WasmEncodedField>(_unsafeCxxSpan: subFields)
+    // Safety: see above.
+    let superSpan = unsafe Span<JSC.Wasm.WasmEncodedField>(_unsafeCxxSpan: superFields)
+
+    func checkTypeSubtype(
+        _ sub: JSC.Wasm.WasmTypeDesc,
+        _ parent: JSC.Wasm.WasmTypeDesc,
+        concreteSubRTT: Bool
+    ) -> Bool {
         if sub.isEqual(to: parent) {
             return true
         }
-        return isSubtypeSlow(sub, parent) { subIdx, parentIdx in
-            subView.isConcreteSubRTT(subIdx, parentIdx)
-        }
+        return isSubtypeSlow(sub, parent, isStrictSubRTT: concreteSubRTT)
     }
 
     func checkFieldSubtype(_ subField: JSC.Wasm.WasmEncodedField, _ superField: JSC.Wasm.WasmEncodedField) -> Bool {
@@ -748,7 +695,7 @@ private func rttIsStructuralSubtypeOf(
         if subField.isPacked || superField.isPacked {
             return subField.isPacked == superField.isPacked && subField.abstractOrPackedKind == superField.abstractOrPackedKind
         }
-        return checkTypeSubtype(subField.typeDesc, superField.typeDesc)
+        return checkTypeSubtype(subField.typeDesc, superField.typeDesc, concreteSubRTT: subField.isConcreteSubRTT)
     }
 
     switch subHeader.kind {
@@ -756,60 +703,41 @@ private func rttIsStructuralSubtypeOf(
         if subHeader.countA != superHeader.countA || subHeader.countB != superHeader.countB {
             return false
         }
-        var i: UInt32 = 0
-        while i < subHeader.countA {
-            let sup = superView.rttSlotBatch(0, i, false)
-            let sub = subView.rttSlotBatch(0, i, false)
-            let n = min(8, subHeader.countA &- i)
-            if n > 0 && !checkTypeSubtype(sup.f0.typeDesc, sub.f0.typeDesc) { return false }
-            if n > 1 && !checkTypeSubtype(sup.f1.typeDesc, sub.f1.typeDesc) { return false }
-            if n > 2 && !checkTypeSubtype(sup.f2.typeDesc, sub.f2.typeDesc) { return false }
-            if n > 3 && !checkTypeSubtype(sup.f3.typeDesc, sub.f3.typeDesc) { return false }
-            if n > 4 && !checkTypeSubtype(sup.f4.typeDesc, sub.f4.typeDesc) { return false }
-            if n > 5 && !checkTypeSubtype(sup.f5.typeDesc, sub.f5.typeDesc) { return false }
-            if n > 6 && !checkTypeSubtype(sup.f6.typeDesc, sub.f6.typeDesc) { return false }
-            if n > 7 && !checkTypeSubtype(sup.f7.typeDesc, sub.f7.typeDesc) { return false }
-            i &+= 8
+        let argCount = Int(subHeader.countA)
+        let retCount = Int(subHeader.countB)
+        guard subSpan.count == argCount + retCount, superSpan.count == argCount + retCount else {
+            return false
         }
-        i = 0
-        while i < subHeader.countB {
-            let slotIndex = subHeader.countA &+ i
-            let sub = subView.rttSlotBatch(0, slotIndex, false)
-            let sup = superView.rttSlotBatch(0, slotIndex, false)
-            let n = min(8, subHeader.countB &- i)
-            if n > 0 && !checkTypeSubtype(sub.f0.typeDesc, sup.f0.typeDesc) { return false }
-            if n > 1 && !checkTypeSubtype(sub.f1.typeDesc, sup.f1.typeDesc) { return false }
-            if n > 2 && !checkTypeSubtype(sub.f2.typeDesc, sup.f2.typeDesc) { return false }
-            if n > 3 && !checkTypeSubtype(sub.f3.typeDesc, sup.f3.typeDesc) { return false }
-            if n > 4 && !checkTypeSubtype(sub.f4.typeDesc, sup.f4.typeDesc) { return false }
-            if n > 5 && !checkTypeSubtype(sub.f5.typeDesc, sup.f5.typeDesc) { return false }
-            if n > 6 && !checkTypeSubtype(sub.f6.typeDesc, sup.f6.typeDesc) { return false }
-            if n > 7 && !checkTypeSubtype(sub.f7.typeDesc, sup.f7.typeDesc) { return false }
-            i &+= 8
+        for i in 0..<argCount
+        where !checkTypeSubtype(superSpan[i].typeDesc, subSpan[i].typeDesc, concreteSubRTT: subSpan[i].isConcreteSubRTT) {
+            return false
+        }
+        for i in 0..<retCount
+        where !checkTypeSubtype(
+            subSpan[argCount + i].typeDesc,
+            superSpan[argCount + i].typeDesc,
+            concreteSubRTT: subSpan[argCount + i].isConcreteSubRTT
+        ) {
+            return false
         }
         return true
     case .Struct:
         if subHeader.countA < superHeader.countA {
             return false
         }
-        var i: UInt32 = 0
-        while i < superHeader.countA {
-            let sub = subView.rttSlotBatch(0, i, false)
-            let sup = superView.rttSlotBatch(0, i, false)
-            let n = min(8, superHeader.countA &- i)
-            if n > 0 && !checkFieldSubtype(sub.f0, sup.f0) { return false }
-            if n > 1 && !checkFieldSubtype(sub.f1, sup.f1) { return false }
-            if n > 2 && !checkFieldSubtype(sub.f2, sup.f2) { return false }
-            if n > 3 && !checkFieldSubtype(sub.f3, sup.f3) { return false }
-            if n > 4 && !checkFieldSubtype(sub.f4, sup.f4) { return false }
-            if n > 5 && !checkFieldSubtype(sub.f5, sup.f5) { return false }
-            if n > 6 && !checkFieldSubtype(sub.f6, sup.f6) { return false }
-            if n > 7 && !checkFieldSubtype(sub.f7, sup.f7) { return false }
-            i &+= 8
+        let superFieldCount = Int(superHeader.countA)
+        guard subSpan.count >= superFieldCount, superSpan.count == superFieldCount else {
+            return false
+        }
+        for i in 0..<superFieldCount where !checkFieldSubtype(subSpan[i], superSpan[i]) {
+            return false
         }
         return true
     case .Array:
-        return checkFieldSubtype(subView.rttSlotBatch(0, 0, false).f0, superView.rttSlotBatch(0, 0, false).f0)
+        guard !subSpan.isEmpty, !superSpan.isEmpty else {
+            return false
+        }
+        return checkFieldSubtype(subSpan[0], superSpan[0])
     @unknown default:
         return false
     }
@@ -835,41 +763,53 @@ func wasmFormatNonConcreteType(_ type: JSC.Wasm.WasmTypeDesc) -> WTF.String {
     return makeWTFString(WasmTypeKind.requiredName(kindToPrint))
 }
 
+/// Formats an RTT from a pre-encoded header and flat field span.
+///
+/// The C++ caller owns `fields` for the duration of this synchronous call; `fields` is immutable
+/// and `WasmEncodedField` is a POD struct of integers with no invalid bit patterns.
+///
+/// FIXME: Receive `fields` as a `Span` once a `std::span` parameter can become one safely (rdar://186723514).
 @_expose(Cxx)
-func wasmFormatRTT(_ view: borrowing JSC.Wasm.WasmRecGroupView) -> WTF.String {
-    let header = view.rttHeader(0)
+func wasmFormatRTT(
+    _ header: JSC.Wasm.WasmRTTHeader,
+    _ fields: JSC.Wasm.WasmEncodedFieldSpan
+) -> WTF.String {
+    // Safety: the field buffer stays allocated and unwritten for the call, as the comment above states.
+    let fieldSpan = unsafe Span<JSC.Wasm.WasmEncodedField>(_unsafeCxxSpan: fields)
     switch header.kind {
     case .Function:
         var result = "("
-        for i in 0..<header.countA {
+        let argCount = Int(header.countA)
+        let retCount = Int(header.countB)
+        for i in 0..<argCount {
             if i > 0 {
                 result += ", "
             }
-            result += WasmTypeKind.requiredName(view.rttSlotBatch(0, i, false).f0.kind)
+            result += WasmTypeKind.requiredName(fieldSpan[i].kind)
         }
         result += ") -> ["
-        for i in 0..<header.countB {
+        for i in 0..<retCount {
             if i > 0 {
                 result += ", "
             }
-            result += WasmTypeKind.requiredName(view.rttSlotBatch(0, header.countA + i, false).f0.kind)
+            result += WasmTypeKind.requiredName(fieldSpan[argCount + i].kind)
         }
         result += "]"
         return makeWTFString(result)
     case .Struct:
         var result = "("
-        for i in 0..<header.countA {
+        for i in 0..<Int(header.countA) {
             if i > 0 {
                 result += ", "
             }
-            let slot = view.rttSlotBatch(0, i, false).f0
+            let slot = fieldSpan[i]
             result += slot.mutability != 0 ? "immutable " : "mutable "
             result += slot.isPacked ? WasmPackedType.requiredName(slot.abstractOrPackedKind) : WasmTypeKind.requiredName(slot.kind)
         }
         result += ")"
         return makeWTFString(result)
     case .Array:
-        let slot = view.rttSlotBatch(0, 0, false).f0
+        let slot = fieldSpan[0]
         let mutability = slot.mutability != 0 ? "immutable " : "mutable "
         let typeName = slot.isPacked ? WasmPackedType.requiredName(slot.abstractOrPackedKind) : WasmTypeKind.requiredName(slot.kind)
         return makeWTFString("(\(mutability)\(typeName))")

@@ -146,19 +146,18 @@ private struct ParsedFieldType: Equatable {
 }
 
 private enum ParsedStructuralType {
-    case function(arguments: [ParsedValueType], returns: [ParsedValueType])
-    case `struct`(fields: [ParsedFieldType])
-    case array(element: ParsedFieldType)
+    case function(argsStart: Int, argsCount: Int, returnsStart: Int, returnsCount: Int, hasRecursiveReference: Bool)
+    case `struct`(fieldsStart: Int, fieldsCount: Int, hasRecursiveReference: Bool)
+    case array(element: JSC.Wasm.WasmParsedFieldType, hasRecursiveReference: Bool)
 
     var hasRecursiveReference: Bool {
         switch self {
-        case .function(let arguments, let returns):
-            arguments.contains(where: \.hasRecursiveReference)
-                || returns.contains(where: \.hasRecursiveReference)
-        case .struct(let fields):
-            fields.contains(where: \.hasRecursiveReference)
-        case .array(let element):
-            element.hasRecursiveReference
+        case .function(_, _, _, _, let hasRec):
+            hasRec
+        case .struct(_, _, let hasRec):
+            hasRec
+        case .array(_, let hasRec):
+            hasRec
         }
     }
 }
@@ -248,13 +247,13 @@ internal func parseTypeSection(
 
 // MARK: - Type Section Parser
 
-private struct WasmTypeSectionParser {
+private struct WasmTypeSectionParser: ~Copyable {
     let offsetInSource: Int
     let config: JSC.Wasm.WasmParserConfig
     var recursionGroup = RecursionGroupScope()
-    private var fieldDescriptorScratch: [JSC.Wasm.WasmParsedFieldType] = []
-    private var argDescriptorScratch: [JSC.Wasm.WasmParsedValueType] = []
-    private var returnDescriptorScratch: [JSC.Wasm.WasmParsedValueType] = []
+    private var fieldPool = UniqueArray<JSC.Wasm.WasmParsedFieldType>()
+    private var valuePool = UniqueArray<JSC.Wasm.WasmParsedValueType>()
+    private var recGroupDefs = UniqueArray<ParsedDef>()
 
     init(offsetInSource: Int) {
         self.offsetInSource = offsetInSource
@@ -313,6 +312,9 @@ private struct WasmTypeSectionParser {
             guard let typeKind = reader.parseInt7() else {
                 return fail(reader, "can't get \(i)th Type's type")
             }
+
+            fieldPool.removeAll()
+            valuePool.removeAll()
 
             let savedScope = recursionGroup
             recursionGroup = RecursionGroupScope(
@@ -384,7 +386,9 @@ private struct WasmTypeSectionParser {
                 definition.supertype != nil,
                 true
             )
-            if let error = formatSubtypeCheckError(reader, result: checkResult, depthErrorContext: "Type section's \(i)th signature") {
+            if checkResult != .Ok,
+                let error = formatSubtypeCheckError(reader, result: checkResult, depthErrorContext: "Type section's \(i)th signature")
+            {
                 return error
             }
             currentTypeCount &+= 1
@@ -416,8 +420,10 @@ private struct WasmTypeSectionParser {
         }
 
         let groupStartTypeCount = currentTypeCount
-        var definitions: [ParsedDef] = []
-        definitions.reserveCapacity(Int(typeCount))
+        fieldPool.removeAll()
+        valuePool.removeAll()
+        recGroupDefs.removeAll()
+        recGroupDefs.reserveCapacity(atLeast: Int(typeCount))
 
         let savedScope = recursionGroup
         recursionGroup = RecursionGroupScope(
@@ -461,7 +467,7 @@ private struct WasmTypeSectionParser {
                     &reader,
                     position: i,
                     currentTypeCount: currentTypeCount,
-                    currentGroupMemberCount: UInt32(definitions.count),
+                    currentGroupMemberCount: UInt32(recGroupDefs.count),
                     isFinal: isFinal,
                     client: &client
                 ) {
@@ -474,7 +480,7 @@ private struct WasmTypeSectionParser {
                 return fail(reader, "\(i)th Type is non-Func, non-Struct, and non-Array \(typeKind)")
             }
 
-            definitions.append(definition)
+            recGroupDefs.append(definition)
         }
 
         guard client.reserveCapacity(.GrowRTTs, typeCount) else {
@@ -483,8 +489,8 @@ private struct WasmTypeSectionParser {
         }
 
         // Singleton fast path for explicit (rec (<single non-recursive type>)).
-        if typeCount == 1 && !definitions[0].hasRecursiveReference {
-            let definition = definitions[0]
+        if typeCount == 1 && !recGroupDefs[0].hasRecursiveReference {
+            let definition = recGroupDefs[0]
             client.beginRecGroup(1)
             guard appendCandidateRTT(definition, client: &client) else {
                 return fail(reader, "can't allocate enough memory for recursion group's 0th signature")
@@ -494,7 +500,9 @@ private struct WasmTypeSectionParser {
                 definition.supertype != nil,
                 false
             )
-            if let error = formatSubtypeCheckError(reader, result: checkResult, depthErrorContext: "recursion group's 0th signature") {
+            if checkResult != .Ok,
+                let error = formatSubtypeCheckError(reader, result: checkResult, depthErrorContext: "recursion group's 0th signature")
+            {
                 return error
             }
             currentTypeCount &+= 1
@@ -503,7 +511,7 @@ private struct WasmTypeSectionParser {
 
         client.beginRecGroup(typeCount)
         for i in 0..<typeCount {
-            guard appendCandidateRTT(definitions[Int(i)], client: &client) else {
+            guard appendCandidateRTT(recGroupDefs[Int(i)], client: &client) else {
                 return fail(reader, "can't allocate enough memory for recursion group's \(i)th signature")
             }
         }
@@ -511,10 +519,15 @@ private struct WasmTypeSectionParser {
         client.canonicalizeRecGroup()
 
         for i in 0..<typeCount {
-            let definition = definitions[Int(i)]
+            let definition = recGroupDefs[Int(i)]
             if definition.isSubtype {
                 let checkResult = client.validateRecGroupSubtype(i, definition.supertype != nil)
-                if let error = formatSubtypeCheckError(reader, result: checkResult, depthErrorContext: "recursion group's \(i)th signature")
+                if checkResult != .Ok,
+                    let error = formatSubtypeCheckError(
+                        reader,
+                        result: checkResult,
+                        depthErrorContext: "recursion group's \(i)th signature"
+                    )
                 {
                     return error
                 }
@@ -527,7 +540,7 @@ private struct WasmTypeSectionParser {
 
     // MARK: - Structural Type & Subtype Parsers
 
-    private func parseFunctionType(
+    private mutating func parseFunctionType(
         _ reader: inout WasmBinaryReader,
         position: UInt32,
         currentTypeCount: UInt32
@@ -546,13 +559,17 @@ private struct WasmTypeSectionParser {
             )
         }
 
-        var argumentTypes: [ParsedValueType] = []
-        argumentTypes.reserveCapacity(Int(argumentCount))
+        let argsStart = valuePool.count
+        valuePool.reserveCapacity(atLeast: argsStart + Int(argumentCount))
+        var hasRec = false
         for i in 0..<argumentCount {
             guard let argumentType = parseValueType(&reader, currentTypeCount: currentTypeCount) else {
                 return .failure(ParseError(fail(reader, "can't get \(i)th argument Type")))
             }
-            argumentTypes.append(argumentType)
+            if argumentType.hasRecursiveReference {
+                hasRec = true
+            }
+            valuePool.append(argumentType.toBoundaryDescriptor())
         }
 
         guard let returnCount = reader.parseVarUInt32() else {
@@ -569,19 +586,30 @@ private struct WasmTypeSectionParser {
             )
         }
 
-        var returnTypes: [ParsedValueType] = []
-        returnTypes.reserveCapacity(Int(returnCount))
+        let returnsStart = valuePool.count
+        valuePool.reserveCapacity(atLeast: returnsStart + Int(returnCount))
         for i in 0..<returnCount {
             guard let returnType = parseValueType(&reader, currentTypeCount: currentTypeCount) else {
                 return .failure(ParseError(fail(reader, "can't get \(i)th Type's return value")))
             }
-            returnTypes.append(returnType)
+            if returnType.hasRecursiveReference {
+                hasRec = true
+            }
+            valuePool.append(returnType.toBoundaryDescriptor())
         }
 
-        return .success(.function(arguments: argumentTypes, returns: returnTypes))
+        return .success(
+            .function(
+                argsStart: argsStart,
+                argsCount: Int(argumentCount),
+                returnsStart: returnsStart,
+                returnsCount: Int(returnCount),
+                hasRecursiveReference: hasRec
+            )
+        )
     }
 
-    private func parseStructType(
+    private mutating func parseStructType(
         _ reader: inout WasmBinaryReader,
         position: UInt32,
         currentTypeCount: UInt32,
@@ -601,9 +629,10 @@ private struct WasmTypeSectionParser {
             )
         }
 
-        var fields: [ParsedFieldType] = []
-        fields.reserveCapacity(Int(fieldCount))
+        let fieldsStart = fieldPool.count
+        fieldPool.reserveCapacity(atLeast: fieldsStart + Int(fieldCount))
         var structInstancePayloadSize: UInt32 = 0
+        var hasRec = false
 
         for fieldIndex in 0..<fieldCount {
             guard let fieldType = parseStorageType(&reader, currentTypeCount: currentTypeCount) else {
@@ -618,7 +647,10 @@ private struct WasmTypeSectionParser {
                 )
             }
 
-            fields.append(ParsedFieldType(storageType: fieldType, mutability: mutabilityByte))
+            if fieldType.hasRecursiveReference {
+                hasRec = true
+            }
+            fieldPool.append(ParsedFieldType(storageType: fieldType, mutability: mutabilityByte).toBoundaryDescriptor())
 
             let (nextPayloadSize, overflowed) = structInstancePayloadSize.addingReportingOverflow(fieldType.sizeInBytes)
             if overflowed {
@@ -628,7 +660,7 @@ private struct WasmTypeSectionParser {
         }
 
         client.setHasGCObjectTypes()
-        return .success(.struct(fields: fields))
+        return .success(.struct(fieldsStart: fieldsStart, fieldsCount: Int(fieldCount), hasRecursiveReference: hasRec))
     }
 
     private func parseArrayType(
@@ -650,10 +682,11 @@ private struct WasmTypeSectionParser {
         }
 
         client.setHasGCObjectTypes()
-        return .success(.array(element: ParsedFieldType(storageType: elementType, mutability: mutabilityByte)))
+        let field = ParsedFieldType(storageType: elementType, mutability: mutabilityByte)
+        return .success(.array(element: field.toBoundaryDescriptor(), hasRecursiveReference: field.hasRecursiveReference))
     }
 
-    private func parseSubtype(
+    private mutating func parseSubtype(
         _ reader: inout WasmBinaryReader,
         position: UInt32,
         currentTypeCount: UInt32,
@@ -761,13 +794,23 @@ private struct WasmTypeSectionParser {
         return nil
     }
 
+    @inline(always)
     private func parseValueType(
         _ reader: inout WasmBinaryReader,
         currentTypeCount: UInt32
     ) -> ParsedValueType? {
-        guard let kind = reader.parseInt7(),
-            let typeKind = WasmTypeKind(rawValue: kind)
-        else {
+        guard let kind = reader.parseInt7() else {
+            return nil
+        }
+        return parseValueType(firstKind: kind, &reader, currentTypeCount: currentTypeCount)
+    }
+
+    private func parseValueType(
+        firstKind kind: Int8,
+        _ reader: inout WasmBinaryReader,
+        currentTypeCount: UInt32
+    ) -> ParsedValueType? {
+        guard let typeKind = WasmTypeKind(rawValue: kind) else {
             return nil
         }
 
@@ -796,19 +839,14 @@ private struct WasmTypeSectionParser {
         _ reader: inout WasmBinaryReader,
         currentTypeCount: UInt32
     ) -> ParsedStorageType? {
-        guard let peekedKind = reader.peekInt7() else {
+        guard let kind = reader.peekInt7() else {
             return nil
         }
-        if WasmTypeKind(rawValue: peekedKind) != nil {
-            return parseValueType(&reader, currentTypeCount: currentTypeCount).map(ParsedStorageType.value)
+        _ = reader.parseInt7()
+        if let packedType = WasmPackedType(rawValue: kind) {
+            return .packed(packedType)
         }
-
-        guard let packedKind = reader.parseInt7(),
-            let packedType = WasmPackedType(rawValue: packedKind)
-        else {
-            return nil
-        }
-        return .packed(packedType)
+        return parseValueType(firstKind: kind, &reader, currentTypeCount: currentTypeCount).map(ParsedStorageType.value)
     }
 
     // MARK: - Candidate RTT Materialization
@@ -833,37 +871,29 @@ private struct WasmTypeSectionParser {
 
         let isFinal = definition.isFinal
         switch definition.underlying {
-        case .function(let arguments, let returns):
-            argDescriptorScratch.removeAll(keepingCapacity: true)
-            if argDescriptorScratch.capacity < arguments.count {
-                argDescriptorScratch.reserveCapacity(arguments.count)
-            }
-            for arg in arguments {
-                argDescriptorScratch.append(arg.toBoundaryDescriptor())
-            }
-            returnDescriptorScratch.removeAll(keepingCapacity: true)
-            if returnDescriptorScratch.capacity < returns.count {
-                returnDescriptorScratch.reserveCapacity(returns.count)
-            }
-            for ret in returns {
-                returnDescriptorScratch.append(ret.toBoundaryDescriptor())
-            }
+        case .function(let argsStart, let argsCount, let returnsStart, let returnsCount, _):
             let emptyVal: InlineArray<1, JSC.Wasm.WasmParsedValueType> = [
                 JSC.Wasm.WasmParsedValueType(refKind: .Scalar, typeKind: 0, isNullable: false, index: 0)
             ]
-            if argDescriptorScratch.isEmpty {
+            if argsCount == 0 {
                 let emptyArgs = emptyVal.span.extracting(first: 0)
-                if returnDescriptorScratch.isEmpty {
+                if returnsCount == 0 {
                     return client.appendCandidateFunctionRTT(superKind, superIndex, isFinal, emptyArgs, emptyVal.span.extracting(first: 0))
                 }
-                return client.appendCandidateFunctionRTT(superKind, superIndex, isFinal, emptyArgs, returnDescriptorScratch.span)
-            }
-            if returnDescriptorScratch.isEmpty {
                 return client.appendCandidateFunctionRTT(
                     superKind,
                     superIndex,
                     isFinal,
-                    argDescriptorScratch.span,
+                    emptyArgs,
+                    valuePool.span.extracting(returnsStart..<(returnsStart + returnsCount))
+                )
+            }
+            if returnsCount == 0 {
+                return client.appendCandidateFunctionRTT(
+                    superKind,
+                    superIndex,
+                    isFinal,
+                    valuePool.span.extracting(argsStart..<(argsStart + argsCount)),
                     emptyVal.span.extracting(first: 0)
                 )
             }
@@ -871,18 +901,11 @@ private struct WasmTypeSectionParser {
                 superKind,
                 superIndex,
                 isFinal,
-                argDescriptorScratch.span,
-                returnDescriptorScratch.span
+                valuePool.span.extracting(argsStart..<(argsStart + argsCount)),
+                valuePool.span.extracting(returnsStart..<(returnsStart + returnsCount))
             )
 
-        case .struct(let fields):
-            fieldDescriptorScratch.removeAll(keepingCapacity: true)
-            if fieldDescriptorScratch.capacity < fields.count {
-                fieldDescriptorScratch.reserveCapacity(fields.count)
-            }
-            for field in fields {
-                fieldDescriptorScratch.append(field.toBoundaryDescriptor())
-            }
+        case .struct(let fieldsStart, let fieldsCount, _):
             let emptyField: InlineArray<1, JSC.Wasm.WasmParsedFieldType> = [
                 JSC.Wasm.WasmParsedFieldType(
                     valueType: JSC.Wasm.WasmParsedValueType(refKind: .Scalar, typeKind: 0, isNullable: false, index: 0),
@@ -891,17 +914,22 @@ private struct WasmTypeSectionParser {
                     mutability: 0
                 )
             ]
-            if fieldDescriptorScratch.isEmpty {
+            if fieldsCount == 0 {
                 return client.appendCandidateStructRTT(superKind, superIndex, isFinal, emptyField.span.extracting(first: 0))
             }
-            return client.appendCandidateStructRTT(superKind, superIndex, isFinal, fieldDescriptorScratch.span)
+            return client.appendCandidateStructRTT(
+                superKind,
+                superIndex,
+                isFinal,
+                fieldPool.span.extracting(fieldsStart..<(fieldsStart + fieldsCount))
+            )
 
-        case .array(let element):
+        case .array(let element, _):
             return client.appendCandidateArrayRTT(
                 superKind,
                 superIndex,
                 isFinal,
-                element.toBoundaryDescriptor()
+                element
             )
         }
     }

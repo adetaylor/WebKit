@@ -112,10 +112,12 @@
 		53813A6349734DB3AE4DBB8E /* WasmBinaryReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EFF92A6322E44CFB012601E /* WasmBinaryReader.swift */; };
 		420D8D78D8854AD2B6D25C1E /* WasmCustomSectionParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6763CF920F1452E8818EE0A /* WasmCustomSectionParsers.swift */; };
 		11E8E8215CE542A6B5E312B9 /* WasmConstExprValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2121ECD55E954C9184A70F98 /* WasmConstExprValidator.swift */; };
+		30CDB393203B4C37A9B4BDF3 /* WasmFunctionConsumer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D4F223ED49406E9D2AAD8E /* WasmFunctionConsumer.swift */; };
 		B52F11C2F1DB4606A15BF4B4 /* WasmFunctionParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 886DAAC9D29D412CBBB8E04A /* WasmFunctionParser.swift */; };
 		E82196B1686C41DCBCA6B867 /* WasmFunctionParserGC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E3126CF25742168B69BD0D /* WasmFunctionParserGC.swift */; };
 		54E27161DA4E4B92BD2DF813 /* WasmFunctionParserSIMD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66679A96266A4055ACC202E5 /* WasmFunctionParserSIMD.swift */; };
 		29D1437A2D67441EA0646DCD /* WasmFunctionParserUnreachable.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD8E550A7EC34595B597BBB2 /* WasmFunctionParserUnreachable.swift */; };
+		E26F89B1639D43528C1C0E5C /* WasmIPIntGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEAD94E3F161446E87C4A203 /* WasmIPIntGenerator.swift */; };
 		5ADA320DEFEA407499B8EAD3 /* WasmSectionParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6641BFFC61744A9A81D88957 /* WasmSectionParser.swift */; };
 		329BF82163984EFBA60B69E0 /* WasmTypeHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F249C020A035400787B91AC2 /* WasmTypeHelpers.swift */; };
 		73C3CD56DF7745419506EFC6 /* WasmTypeSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD48B812C7F4BF4934E3507 /* WasmTypeSection.swift */; };
@@ -3095,10 +3097,12 @@
 		0EFF92A6322E44CFB012601E /* WasmBinaryReader.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmBinaryReader.swift; sourceTree = "<group>"; };
 		A6763CF920F1452E8818EE0A /* WasmCustomSectionParsers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmCustomSectionParsers.swift; sourceTree = "<group>"; };
 		2121ECD55E954C9184A70F98 /* WasmConstExprValidator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmConstExprValidator.swift; sourceTree = "<group>"; };
+		F1D4F223ED49406E9D2AAD8E /* WasmFunctionConsumer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionConsumer.swift; sourceTree = "<group>"; };
 		886DAAC9D29D412CBBB8E04A /* WasmFunctionParser.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParser.swift; sourceTree = "<group>"; };
 		52E3126CF25742168B69BD0D /* WasmFunctionParserGC.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParserGC.swift; sourceTree = "<group>"; };
 		66679A96266A4055ACC202E5 /* WasmFunctionParserSIMD.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParserSIMD.swift; sourceTree = "<group>"; };
 		FD8E550A7EC34595B597BBB2 /* WasmFunctionParserUnreachable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmFunctionParserUnreachable.swift; sourceTree = "<group>"; };
+		FEAD94E3F161446E87C4A203 /* WasmIPIntGenerator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmIPIntGenerator.swift; sourceTree = "<group>"; };
 		6641BFFC61744A9A81D88957 /* WasmSectionParser.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmSectionParser.swift; sourceTree = "<group>"; };
 		F249C020A035400787B91AC2 /* WasmTypeHelpers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmTypeHelpers.swift; sourceTree = "<group>"; };
 		DDD48B812C7F4BF4934E3507 /* WasmTypeSection.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WasmTypeSection.swift; sourceTree = "<group>"; };
@@ -6604,7 +6608,6 @@
 		F300DBAE2E259A7900430A24 /* MARReportCrashPrivate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MARReportCrashPrivate.h; sourceTree = "<group>"; };
 		F300DBAF2E259A7900430A24 /* MARReportCrashPrivate.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = MARReportCrashPrivate.cpp; sourceTree = "<group>"; };
 		F323932B2A43748000421AD2 /* WasmFunctionIPIntMetadataGenerator.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WasmFunctionIPIntMetadataGenerator.h; sourceTree = "<group>"; };
-		F323932C2A43748000421AD2 /* WasmFunctionIPIntMetadataGenerator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WasmFunctionIPIntMetadataGenerator.cpp; sourceTree = "<group>"; };
 		F3459D7423973ABD00DCD27A /* InspectorTarget.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = InspectorTarget.cpp; sourceTree = "<group>"; };
 		F395BE222A43C58B0083DE3A /* InPlaceInterpreter.asm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.asm.asm; name = InPlaceInterpreter.asm; path = llint/InPlaceInterpreter.asm; sourceTree = "<group>"; };
 		F395BE232A43C58B0083DE3A /* InPlaceInterpreter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = InPlaceInterpreter.cpp; path = llint/InPlaceInterpreter.cpp; sourceTree = "<group>"; };
@@ -8860,10 +8863,10 @@
 				5381B9381E60E97D0090F794 /* WasmFaultSignalHandler.h */,
 				AD2FCC321DC4045300B3E736 /* WasmFormat.cpp */,
 				7BC547D21B69599B00959B58 /* WasmFormat.h */,
-				F323932C2A43748000421AD2 /* WasmFunctionIPIntMetadataGenerator.cpp */,
 				F323932B2A43748000421AD2 /* WasmFunctionIPIntMetadataGenerator.h */,
 				330E756E9D7348FDB257446B /* WasmFunctionBoundary.cpp */,
 				E417A8FDD49C4C939E7B9D04 /* WasmFunctionBoundary.h */,
+				F1D4F223ED49406E9D2AAD8E /* WasmFunctionConsumer.swift */,
 				53F40E8A1D5901BB0099A1B6 /* WasmFunctionParser.h */,
 				886DAAC9D29D412CBBB8E04A /* WasmFunctionParser.swift */,
 				52E3126CF25742168B69BD0D /* WasmFunctionParserGC.swift */,
@@ -8881,6 +8884,7 @@
 				E338C4A62E7B23D500C039A5 /* WasmInstanceAnchor.h */,
 				F3D9C2382A426CB7006EE152 /* WasmIPIntGenerator.cpp */,
 				F3D9C2352A426CB7006EE152 /* WasmIPIntGenerator.h */,
+				FEAD94E3F161446E87C4A203 /* WasmIPIntGenerator.swift */,
 				F3D9C2362A426CB7006EE152 /* WasmIPIntPlan.cpp */,
 				F3D9C2372A426CB7006EE152 /* WasmIPIntPlan.h */,
 				53091F972ABE1F570076CBC4 /* WasmIPIntSlowPaths.cpp */,
@@ -14857,10 +14861,12 @@
 				53813A6349734DB3AE4DBB8E /* WasmBinaryReader.swift in Sources */,
 				420D8D78D8854AD2B6D25C1E /* WasmCustomSectionParsers.swift in Sources */,
 				11E8E8215CE542A6B5E312B9 /* WasmConstExprValidator.swift in Sources */,
+				30CDB393203B4C37A9B4BDF3 /* WasmFunctionConsumer.swift in Sources */,
 				B52F11C2F1DB4606A15BF4B4 /* WasmFunctionParser.swift in Sources */,
 				E82196B1686C41DCBCA6B867 /* WasmFunctionParserGC.swift in Sources */,
 				54E27161DA4E4B92BD2DF813 /* WasmFunctionParserSIMD.swift in Sources */,
 				29D1437A2D67441EA0646DCD /* WasmFunctionParserUnreachable.swift in Sources */,
+				E26F89B1639D43528C1C0E5C /* WasmIPIntGenerator.swift in Sources */,
 				5ADA320DEFEA407499B8EAD3 /* WasmSectionParser.swift in Sources */,
 				329BF82163984EFBA60B69E0 /* WasmTypeHelpers.swift in Sources */,
 				73C3CD56DF7745419506EFC6 /* WasmTypeSection.swift in Sources */,

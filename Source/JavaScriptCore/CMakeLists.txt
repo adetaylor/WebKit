@@ -2000,10 +2000,12 @@ if (ENABLE_WEBASSEMBLY)
         wasm/WasmBinaryReader.swift
         wasm/WasmConstExprValidator.swift
         wasm/WasmCustomSectionParsers.swift
+        wasm/WasmFunctionConsumer.swift
         wasm/WasmFunctionParser.swift
         wasm/WasmFunctionParserGC.swift
         wasm/WasmFunctionParserSIMD.swift
         wasm/WasmFunctionParserUnreachable.swift
+        wasm/WasmIPIntGenerator.swift
         wasm/WasmSectionParser.swift
         wasm/WasmStreamingParser.swift
         wasm/WasmTypeHelpers.swift

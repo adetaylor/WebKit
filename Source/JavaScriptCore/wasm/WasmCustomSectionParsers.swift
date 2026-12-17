@@ -338,8 +338,12 @@ func parseWasmBranchHintsSection(
     var allHints = UniqueArray<JSC.Wasm.WasmBranchHintEntry>()
     if let reserveFn = Int(exactly: functionCount), reserveFn <= 1024 * 1024 {
         functionsBatch.reserveCapacity(reserveFn)
-        allHints.reserveCapacity(reserveFn)
     }
+    let estimatedHints = source.count / 3
+    if estimatedHints > 0 {
+        allHints.reserveCapacity(estimatedHints <= 1024 * 1024 ? estimatedHints : 1024 * 1024)
+    }
+    let end = UInt(source.count)
     for functionPosition in 0..<functionCount {
         guard let functionIndex = reader.parseVarUInt32() else {
             return branchHintsFail(at: reader.offset, .functionIndex, functionPosition)
@@ -360,8 +364,30 @@ func parseWasmBranchHintsSection(
 
         var previousBranchOffset: Int64 = -1
         let batchStart = UInt32(allHints.count)
+        var pos = UInt(reader.offset)
 
         for hintPosition in 0..<hintCount {
+            // pos <= end <= UInt(Int.max), so adding 3 cannot wrap UInt.
+            if pos &+ 3 <= end {
+                let b0 = source[Int(pos)]
+                let b1 = source[Int(pos &+ 1)]
+                let b2 = source[Int(pos &+ 2)]
+                if b0 < 0x80 && b1 == 1 && b2 <= 1 {
+                    let branchOffset = UInt32(b0)
+                    guard Int64(branchOffset) >= previousBranchOffset else {
+                        reader.offset = Int(pos &+ 1)
+                        return branchHintsFail(at: reader.offset, .invalidBranchOffset, hintPosition, branchOffset)
+                    }
+                    previousBranchOffset = Int64(branchOffset)
+                    // pos + 3 <= end was checked above.
+                    pos &+= 3
+                    let hint: JSC.Wasm.WasmBranchHint = b2 == 0 ? .Unlikely : .Likely
+                    allHints.append(JSC.Wasm.WasmBranchHintEntry(branchOffset: branchOffset, hint: hint))
+                    continue
+                }
+            }
+
+            reader.offset = Int(pos)
             guard let branchOffset = reader.parseVarUInt32() else {
                 return branchHintsFail(at: reader.offset, .branchOffset, hintPosition)
             }
@@ -385,7 +411,9 @@ func parseWasmBranchHintsSection(
             assert(parsedBranchHint == 0 || parsedBranchHint == 1)
             let hint: JSC.Wasm.WasmBranchHint = parsedBranchHint == 0 ? .Unlikely : .Likely
             allHints.append(JSC.Wasm.WasmBranchHintEntry(branchOffset: branchOffset, hint: hint))
+            pos = UInt(reader.offset)
         }
+        reader.offset = Int(pos)
 
         functionsBatch.append(
             JSC.Wasm.WasmBranchHintFunctionEntry(

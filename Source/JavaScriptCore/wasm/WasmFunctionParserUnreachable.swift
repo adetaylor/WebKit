@@ -27,35 +27,26 @@
 
 internal import JSCSwiftBoundary
 
-extension WasmFunctionParser {
+extension WasmFunctionParser where Consumer: ~Copyable {
     // MARK: - Unreachable Expression Dispatcher
 
-    private static var unreachableExtFlags: UInt16 {
-        UInt16(
-            JSC.Wasm.WasmEventFlagCallWill.rawValue
-                | JSC.Wasm.WasmEventFlagCallWillExt.rawValue
-                | JSC.Wasm.WasmEventFlagCallDid.rawValue
-        )
-    }
-
     @inline(always)
-    private mutating func emitUnreachableNoOp(isExtended: Bool = false) throws(WasmFunctionParseError) {
-        let flags =
-            isExtended
-            ? Self.unreachableExtFlags
-            : UInt16(JSC.Wasm.WasmEventFlagCallWill.rawValue | JSC.Wasm.WasmEventFlagCallDid.rawValue)
-        try emit(
-            makeOpcodeEvent(
-                kind: .UnreachableNoOp,
-                extraFlags: flags,
-                imm0: isExtended ? currentExtOp : 0,
-                imm1: UInt64(unreachableBlocks)
-            )
+    private mutating func emitUnreachableNoOp(isExtended: Bool = false, consumer: inout Consumer) throws(WasmFunctionParseError) {
+        try consumer.onUnreachableNoOp(
+            opcode: currentOpcode,
+            extOpcode: isExtended ? currentExtOp : 0,
+            isExtended: isExtended,
+            unreachableBlocks: unreachableBlocks,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
     }
 
     // FIXME: We should try to use the same decoder function for both unreachable and reachable code. https://bugs.webkit.org/show_bug.cgi?id=165965
-    mutating func parseUnreachableExpression(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    mutating func parseUnreachableExpression(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         assert(unreachableBlocks > 0)
 
         switch currentOpcode {
@@ -63,20 +54,23 @@ extension WasmFunctionParser {
 
         case WasmOpcode.else:
             if unreachableBlocks > 1 {
-                try emitUnreachableNoOp()
+                try emitUnreachableNoOp(consumer: &consumer)
                 return
             }
 
             // controlStack is non-empty while inside parseBody's loop.
-            let data = controlStack[controlStack.count &- 1]
+            let topIndex = controlStack.count &- 1
+            let data = controlStack.readAt(topIndex)
             unreachableBlocks = 0
             if !data.isIf {
                 throw validationFail("else block isn't associated to an if", sink: &sink)
             }
 
-            try emit(makeOpcodeEvent(kind: .ElseToUnreachable))
-            controlStack[controlStack.count &- 1].blockKind = .else
-            controlStack[controlStack.count &- 1].elseSaveCount = 0
+            try consumer.onElseToUnreachable(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+            controlStack.withEntry(at: topIndex) {
+                $0.blockKind = .else
+                $0.elseSaveCount = 0
+            }
             expressionStack.removeSubrange(currentStackBegin..<expressionStack.count)
             restoreElseSave(data)
             resetLocalInitStackToHeight(data.localInitStackHeight)
@@ -86,12 +80,13 @@ extension WasmFunctionParser {
             let exceptionIndex = try parseExceptionIndex(sink: &sink)
 
             if unreachableBlocks > 1 {
-                try emitUnreachableNoOp()
+                try emitUnreachableNoOp(consumer: &consumer)
                 return
             }
 
             // controlStack is non-empty while inside parseBody's loop.
-            let data = controlStack[controlStack.count &- 1]
+            let topIndex = controlStack.count &- 1
+            let data = controlStack.readAt(topIndex)
             if !data.isTryOrCatch {
                 throw validationFail("catch block isn't associated to a try", sink: &sink)
             }
@@ -102,15 +97,20 @@ extension WasmFunctionParser {
             while i < argumentCount {
                 let argumentType = sink.rttArgumentType(exnSigIdx, i)
                 if argumentType.isV128 {
-                    try notifyUsesSIMD()
+                    try notifyUsesSIMD(consumer: &consumer)
                 }
                 i &+= 1
             }
 
             unreachableBlocks = 0
             expressionStack.removeSubrange(currentStackBegin..<expressionStack.count)
-            try emit(makeOpcodeEvent(kind: .CatchToUnreachable, imm0: exceptionIndex))
-            controlStack[controlStack.count &- 1].blockKind = .catch
+            try consumer.onCatchToUnreachable(
+                exceptionIndex: exceptionIndex,
+                exceptionArgumentCount: argumentCount,
+                startOffset: currentOpcodeStartingOffset,
+                endOffset: reader.offset
+            )
+            controlStack.withEntry(at: topIndex) { $0.blockKind = .catch }
 
             expressionStack.reserveCapacity(expressionStack.count &+ Int(argumentCount))
             i = 0
@@ -125,20 +125,21 @@ extension WasmFunctionParser {
 
         case WasmOpcode.catchAll:
             if unreachableBlocks > 1 {
-                try emitUnreachableNoOp()
+                try emitUnreachableNoOp(consumer: &consumer)
                 return
             }
 
             // controlStack is non-empty while inside parseBody's loop.
-            let data = controlStack[controlStack.count &- 1]
+            let topIndex = controlStack.count &- 1
+            let data = controlStack.readAt(topIndex)
             unreachableBlocks = 0
             expressionStack.removeSubrange(currentStackBegin..<expressionStack.count)
             if !data.isTryOrCatch {
                 throw validationFail("catch block isn't associated to a try", sink: &sink)
             }
 
-            try emit(makeOpcodeEvent(kind: .CatchAllToUnreachable))
-            controlStack[controlStack.count &- 1].blockKind = .catchAll
+            try consumer.onCatchAllToUnreachable(startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
+            controlStack.withEntry(at: topIndex) { $0.blockKind = .catchAll }
             resetLocalInitStackToHeight(data.localInitStackHeight)
             return
 
@@ -157,12 +158,17 @@ extension WasmFunctionParser {
 
                 // parseDelegateTarget validated target < controlStack.count (after pop).
                 let targetIndex = controlStack.count &- 1 &- Int(target)
-                let targetData = controlStack[targetIndex]
+                let targetData = controlStack.readAt(targetIndex)
                 if !targetData.isTry && !targetData.isTopLevel {
                     throw validationFail("delegate target isn't a try block", sink: &sink)
                 }
 
-                try emit(makeOpcodeEvent(kind: .DelegateToUnreachable, imm0: target))
+                try consumer.onDelegateToUnreachable(
+                    targetDepth: target,
+                    startOffset: currentOpcodeStartingOffset,
+                    endOffset: reader.offset,
+                    nextByte: reader.peekUInt8()
+                )
 
                 // Drop child's slice and pre-allocate result placeholder slots that the generator will fill in.
                 expressionStack.removeSubrange(currentStackBegin..<expressionStack.count)
@@ -182,7 +188,7 @@ extension WasmFunctionParser {
 
             // unreachableBlocks > 1 is an invariant here.
             unreachableBlocks &-= 1
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.end:
@@ -204,7 +210,11 @@ extension WasmFunctionParser {
                     }
                 }
 
-                try emit(makeOpcodeEvent(kind: .EndToUnreachable))
+                try consumer.onEndToUnreachable(
+                    startOffset: currentOpcodeStartingOffset,
+                    endOffset: reader.offset,
+                    nextByte: reader.peekUInt8()
+                )
                 currentStackBegin = parentBegin
                 if !data.isTopLevel {
                     resetLocalInitStackToHeight(data.localInitStackHeight)
@@ -215,18 +225,18 @@ extension WasmFunctionParser {
 
             // unreachableBlocks > 1 is an invariant here.
             unreachableBlocks &-= 1
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.try, WasmOpcode.loop, WasmOpcode.if, WasmOpcode.block:
             // Bounded by function body byte count (<= maxFunctionSize), well below UInt32.max.
             unreachableBlocks &+= 1
             do {
-                _ = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+                _ = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
             } catch {
                 throw fail("can't get inline type for \(formatOpcode(currentOpcode, sink: &sink)) in unreachable context")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.brTable:
@@ -248,7 +258,7 @@ extension WasmFunctionParser {
             guard reader.parseVarUInt32() != nil else {
                 throw fail("can't get default target for br_table in unreachable context")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.tryTable:
@@ -256,7 +266,7 @@ extension WasmFunctionParser {
             unreachableBlocks &+= 1
 
             do {
-                _ = try parseBlockSignatureAndNotifySIMD(sink: &sink)
+                _ = try parseBlockSignatureAndNotifySIMD(consumer: &consumer, sink: &sink)
             } catch {
                 throw fail("can't get try_table's signature in unreachable context")
             }
@@ -285,7 +295,7 @@ extension WasmFunctionParser {
                 }
                 i &+= 1
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         // MARK: Calls
@@ -295,12 +305,12 @@ extension WasmFunctionParser {
                 throw fail("wasm tail calls are not enabled")
             }
             try parseUnreachableCallIndirectImmediates(sink: &sink)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.callIndirect:
             try parseUnreachableCallIndirectImmediates(sink: &sink)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.tailCallRef:
@@ -310,14 +320,14 @@ extension WasmFunctionParser {
             guard reader.parseVarUInt32() != nil else {
                 throw fail("can't call_ref's signature index in unreachable context")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.callRef:
             guard reader.parseVarUInt32() != nil else {
                 throw fail("can't call_ref's signature index in unreachable context")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.tailCall:
@@ -325,12 +335,12 @@ extension WasmFunctionParser {
                 throw fail("wasm tail calls are not enabled")
             }
             _ = try parseFunctionIndex()
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.call:
             _ = try parseFunctionIndex()
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         // MARK: Constants
@@ -339,28 +349,28 @@ extension WasmFunctionParser {
             guard reader.parseUInt32() != nil else {
                 throw fail("can't parse 32-bit floating-point constant")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.f64Const:
             guard reader.parseUInt64() != nil else {
                 throw fail("can't parse 64-bit floating-point constant")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.i32Const:
             guard reader.parseVarInt32() != nil else {
                 throw fail("can't get immediate for \(formatOpcode(currentOpcode, sink: &sink)) in unreachable context")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.i64Const:
             guard reader.parseVarInt64() != nil else {
                 throw fail("can't get immediate for \(formatOpcode(currentOpcode, sink: &sink)) in unreachable context")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         // MARK: Memory Load & Store (Two-Immediate Ops)
@@ -382,7 +392,7 @@ extension WasmFunctionParser {
                 )
             }
             _ = try parseMemoryOffset(memoryIndex: memoryIndex, sink: &sink)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.currentMemory, WasmOpcode.growMemory:
@@ -390,26 +400,26 @@ extension WasmFunctionParser {
                 throw fail("grow_memory/current_memory is only valid if a memory is defined or imported")
             }
             _ = try parseMemoryIndex(sink: &sink)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         // MARK: Locals, Globals, Tables, Select
 
         case WasmOpcode.getLocal:
             let index = try parseIndexForLocal(sink: &sink)
-            try checkLocalInitialized(index, sink: &sink)
-            try emitUnreachableNoOp()
+            try checkLocalInitialized(index, type: locals.readAt(Int(index)), sink: &sink)
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.setLocal, WasmOpcode.teeLocal:
             let index = try parseIndexForLocal(sink: &sink)
-            pushLocalInitialized(index)
-            try emitUnreachableNoOp()
+            pushLocalInitialized(index, type: locals.readAt(Int(index)))
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.getGlobal, WasmOpcode.setGlobal:
             _ = try parseIndexForGlobal(sink: &sink)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.annotatedSelect:
@@ -422,12 +432,12 @@ extension WasmFunctionParser {
             guard parseValueType(sink: &sink) != nil else {
                 throw fail("select can't parse annotations")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.tableGet, WasmOpcode.tableSet:
             _ = try parseTableIndex(sink: &sink)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         // MARK: Branches & Exceptions
@@ -437,37 +447,37 @@ extension WasmFunctionParser {
             let target = try parseBranchTarget(unreachableBlocks: 0)
             // parseBranchTarget validated target < controlStack.count.
             let targetIndex = controlStack.count &- 1 &- Int(target)
-            if !controlStack[targetIndex].isAnyCatch {
+            if !controlStack.readAt(targetIndex).isAnyCatch {
                 throw validationFail("rethrow doesn't refer to a catch block", sink: &sink)
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.br, WasmOpcode.brIf, WasmOpcode.brOnNull, WasmOpcode.brOnNonNull:
             _ = try parseBranchTarget(unreachableBlocks: unreachableBlocks)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.throw:
             _ = try parseExceptionIndex(sink: &sink)
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.throwRef:
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         // MARK: Reference Ops
 
         case WasmOpcode.refIsNull, WasmOpcode.refAsNonNull, WasmOpcode.refEq:
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.refNull:
             guard parseHeapType(sink: &sink) != nil else {
                 throw fail("can't get heap type for \(formatOpcode(currentOpcode, sink: &sink)) in unreachable context")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         case WasmOpcode.refFunc:
@@ -475,27 +485,27 @@ extension WasmFunctionParser {
             if !sink.functionIsDeclared(index) {
                 throw validationFail("ref.func index \(index) isn't declared", sink: &sink)
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
 
         // MARK: Extended Prefix Opcodes (0xFC, 0xFB, 0xFE, 0xFD)
 
         case WasmOpcode.ext1:
-            try parseUnreachableExt1(sink: &sink)
+            try parseUnreachableExt1(consumer: &consumer, sink: &sink)
             return
 
         case WasmOpcode.extGC:
-            try parseUnreachableExtGC(sink: &sink)
+            try parseUnreachableExtGC(consumer: &consumer, sink: &sink)
             return
 
         case WasmOpcode.extAtomic:
-            try parseAtomicExpression(isReachable: false, sink: &sink)
-            try emitUnreachableNoOp(isExtended: true)
+            try parseAtomicExpression(isReachable: false, consumer: &consumer, sink: &sink)
+            try emitUnreachableNoOp(isExtended: true, consumer: &consumer)
             return
 
         case WasmOpcode.extSIMD:
-            try parseSIMDExpression(isReachable: false, sink: &sink)
-            try emitUnreachableNoOp(isExtended: true)
+            try parseSIMDExpression(isReachable: false, consumer: &consumer, sink: &sink)
+            try emitUnreachableNoOp(isExtended: true, consumer: &consumer)
             return
 
         // MARK: No-Immediate Opcodes
@@ -506,7 +516,7 @@ extension WasmFunctionParser {
             if !WasmOpcode.isValid(currentOpcode) {
                 throw fail("invalid opcode \(currentOpcode)")
             }
-            try emitUnreachableNoOp()
+            try emitUnreachableNoOp(consumer: &consumer)
             return
         }
     }
@@ -578,7 +588,10 @@ extension WasmFunctionParser {
 
     // MARK: - 0xFC Extended Opcodes (Table / Memory / Trunc-Sat / Wide Arithmetic)
 
-    private mutating func parseUnreachableExt1(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseUnreachableExt1(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         guard let extOp = reader.parseVarUInt32() else {
             throw fail("can't parse extended 0xfc opcode")
         }
@@ -614,12 +627,15 @@ extension WasmFunctionParser {
         default:
             throw fail("invalid extended 0xfc op \(extOp)")
         }
-        try emitUnreachableNoOp(isExtended: true)
+        try emitUnreachableNoOp(isExtended: true, consumer: &consumer)
     }
 
     // MARK: - 0xFB Extended GC Opcodes
 
-    private mutating func parseUnreachableExtGC(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseUnreachableExtGC(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         guard let extOp = reader.parseVarUInt32() else {
             throw fail("can't parse extended GC opcode")
         }
@@ -748,7 +764,7 @@ extension WasmFunctionParser {
         default:
             throw fail("invalid extended GC op \(extOp)")
         }
-        try emitUnreachableNoOp(isExtended: true)
+        try emitUnreachableNoOp(isExtended: true, consumer: &consumer)
     }
 }
 

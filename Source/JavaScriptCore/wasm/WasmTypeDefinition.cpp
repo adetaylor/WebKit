@@ -79,59 +79,25 @@ static WasmTypeDesc toWasmTypeDesc(Type type)
     return desc;
 }
 
-class WasmRecGroupViewState final : public WasmRecGroupView {
-    WTF_MAKE_NONCOPYABLE(WasmRecGroupViewState);
-    WTF_FORBID_HEAP_ALLOCATION;
-public:
-    explicit WasmRecGroupViewState(const RTTGroup& group)
-        : m_group(&group)
-    { }
-
-    explicit WasmRecGroupViewState(const RTT& single)
-        : m_single(&single)
-    { }
-
-    const RTT& member(uint32_t index) const
-    {
-        if (m_group) {
-            RELEASE_ASSERT(index < m_group->rtts().size());
-            return m_group->rtts()[index].get();
-        }
-        RELEASE_ASSERT(!index && m_single);
-        return *m_single;
-    }
-
-    std::pair<bool, uint64_t> encodeRTTPtr(const RTT* rtt) const
-    {
-        if (m_group && rtt->canonicalGroup() == m_group)
-            return { true, rtt->canonicalIndexInGroup() };
-        if (m_single && rtt == m_single)
-            return { true, 0 };
-        return { false, std::bit_cast<uintptr_t>(rtt) };
-    }
-
-    SUPPRESS_UNCOUNTED_MEMBER const RTTGroup* m_group { nullptr };
-    SUPPRESS_UNCOUNTED_MEMBER const RTT* m_single { nullptr };
-};
-
-uint32_t WasmRecGroupView::groupSize() const
+// FIXME: Move RTT encoding helpers to Swift when RTT and RTTGroup import directly into Swift.
+static std::pair<bool, uint64_t> encodeRTTPtr(const RTT* target, const RTTGroup* group, const RTT* single)
 {
-    const auto& state = static_cast<const WasmRecGroupViewState&>(*this);
-    return state.m_group ? static_cast<uint32_t>(state.m_group->rtts().size()) : 1;
+    if (group && target->canonicalGroup() == group)
+        return { true, target->canonicalIndexInGroup() };
+    if (single && target == single)
+        return { true, 0 };
+    return { false, std::bit_cast<uintptr_t>(target) };
 }
 
-WasmRTTHeader WasmRecGroupView::rttHeader(uint32_t memberIndex) const
+static WasmRTTHeader encodeRTTHeader(const RTT& rtt, const RTTGroup* group, const RTT* single)
 {
-    const auto& state = static_cast<const WasmRecGroupViewState&>(*this);
-    const RTT& rtt = state.member(memberIndex);
     WasmRTTHeader header { };
     header.kind = static_cast<WasmRTTKind>(rtt.kind());
     header.isFinal = rtt.isFinalType();
     header.displayDepth = rtt.displaySizeExcludingThis();
-    header.cachedHash = rtt.hashMayBeEmpty();
     if (rtt.displaySizeExcludingThis()) {
         header.hasSupertype = true;
-        auto [isIntra, ref] = state.encodeRTTPtr(rtt.displayEntry(rtt.displaySizeExcludingThis() - 1));
+        auto [isIntra, ref] = encodeRTTPtr(rtt.displayEntry(rtt.displaySizeExcludingThis() - 1), group, single);
         header.superIsIntraGroup = isIntra;
         header.superRef = ref;
     }
@@ -155,123 +121,91 @@ WasmRTTHeader WasmRecGroupView::rttHeader(uint32_t memberIndex) const
     return header;
 }
 
-WasmEncodedFieldBatch WasmRecGroupView::rttSlotBatch(uint32_t memberIndex, uint32_t startSlot, bool encodeIntraGroup) const
+static ALWAYS_INLINE WasmEncodedField encodeTypeSlot(Type type, const RTT* anchor, uint8_t flags, const RTTGroup* group, const RTT* single, bool encodeIntraGroup)
 {
-    const auto& state = static_cast<const WasmRecGroupViewState&>(*this);
-    const RTT& rtt = state.member(memberIndex);
-    RTTKind rttKind = rtt.kind();
-    uint32_t total = 1;
-    if (rttKind == RTTKind::Function)
-        total = rtt.functionPayload().argumentCount() + rtt.functionPayload().returnCount();
-    else if (rttKind == RTTKind::Struct)
-        total = rtt.structPayload().fieldCount();
-
-    WasmEncodedFieldBatch batch;
-    uint32_t remaining = startSlot < total ? std::min<uint32_t>(8, total - startSlot) : 0;
-    batch.count = remaining;
-
-    for (uint32_t i = 0; i < remaining; ++i) {
-        uint32_t slotIndex = startSlot + i;
-        WasmEncodedField* dst = nullptr;
-        switch (i) {
-        case 0:
-            dst = &batch.f0;
-            break;
-        case 1:
-            dst = &batch.f1;
-            break;
-        case 2:
-            dst = &batch.f2;
-            break;
-        case 3:
-            dst = &batch.f3;
-            break;
-        case 4:
-            dst = &batch.f4;
-            break;
-        case 5:
-            dst = &batch.f5;
-            break;
-        case 6:
-            dst = &batch.f6;
-            break;
-        default:
-            dst = &batch.f7;
-            break;
+    if (!isRefType(type))
+        return { static_cast<int8_t>(type.kind()), 0, 0xFF, flags, 0 };
+    TypeIndex idx = type.index();
+    WasmEncodedField out { static_cast<int8_t>(type.kind()), 0, 0xFF, flags, idx };
+    if (isAbstractTypeIndex(idx)) {
+        flags |= 1;
+        out.abstractOrPackedKind = static_cast<int8_t>(typeIndexAsTypeKind(idx));
+    } else if (isPlaceholderRef(idx)) {
+        flags |= 2;
+    } else if (const RTT* targetRTT = anchor ? anchor : (idx != invalidTypeIndex ? TypeInformation::tryGetRTTUnretained(idx) : nullptr)) {
+        out.concreteRTTKind = static_cast<uint8_t>(targetRTT->kind());
+        if (encodeIntraGroup) {
+            auto [isIntra, ref] = encodeRTTPtr(targetRTT, group, single);
+            if (isIntra)
+                flags |= 16;
+            out.indexOrRef = ref;
         }
-        WasmEncodedField& out = *dst;
-        out.kind = 0;
-        out.abstractOrPackedKind = 0;
-        out.concreteRTTKind = 0xFF;
-        out.indexOrRef = 0;
-        uint8_t flags = 0;
-        Type t;
-        const RTT* anchor = nullptr;
-        if (rttKind == RTTKind::Function) {
-            const auto& p = rtt.functionPayload();
-            const auto& slot = slotIndex < p.argumentCount() ? p.argumentSlot(slotIndex) : p.returnSlot(slotIndex - p.argumentCount());
-            t = slot.type;
-            anchor = slot.rttAnchor.get();
-        } else {
-            FieldType f;
-            if (rttKind == RTTKind::Struct) {
-                const auto& entry = rtt.structPayload().fieldEntry(slotIndex);
-                f = entry.type;
-                anchor = entry.rttAnchor.get();
-            } else {
-                f = rtt.arrayPayload().elementType();
-                anchor = rtt.arrayPayload().elementTypeAnchorPtr();
-            }
-            if (static_cast<uint8_t>(f.mutability))
-                flags |= 8;
-            if (f.type.is<PackedType>()) {
-                out.abstractOrPackedKind = static_cast<int8_t>(f.type.as<PackedType>());
-                out.flags = flags | 4;
-                continue;
-            }
-            t = f.type.as<Type>();
-        }
-        out.kind = static_cast<int8_t>(t.kind());
-        out.indexOrRef = t.index();
-        if (isRefType(t)) {
-            if (isAbstractTypeIndex(t.index())) {
-                flags |= 1;
-                out.abstractOrPackedKind = static_cast<int8_t>(typeIndexAsTypeKind(t.index()));
-            } else if (isPlaceholderRef(t.index())) {
-                flags |= 2;
-            } else if (anchor) {
-                out.concreteRTTKind = static_cast<uint8_t>(anchor->kind());
-                if (encodeIntraGroup) {
-                    auto [isIntra, ref] = state.encodeRTTPtr(anchor);
-                    if (isIntra)
-                        flags |= 16;
-                    out.indexOrRef = ref;
-                }
-            } else if (t.index() != invalidTypeIndex) {
-                if (const RTT* targetRTT = TypeInformation::tryGetRTTUnretained(t.index())) {
-                    out.concreteRTTKind = static_cast<uint8_t>(targetRTT->kind());
-                    if (encodeIntraGroup) {
-                        auto [isIntra, ref] = state.encodeRTTPtr(targetRTT);
-                        if (isIntra)
-                            flags |= 16;
-                        out.indexOrRef = ref;
-                    }
-                }
-            }
-        }
-        out.flags = flags;
     }
-    return batch;
+    out.flags = flags;
+    return out;
 }
 
-void WasmRecGroupView::setRTTHash(uint32_t memberIndex, uint32_t hash) const
+static ALWAYS_INLINE WasmEncodedField encodeFieldSlot(FieldType field, const RTT* anchor, const RTTGroup* group, const RTT* single, bool encodeIntraGroup)
 {
-    static_cast<const WasmRecGroupViewState&>(*this).member(memberIndex).setHash(hash);
+    uint8_t flags = static_cast<uint8_t>(field.mutability) ? 8 : 0;
+    if (field.type.is<PackedType>())
+        return { 0, static_cast<int8_t>(field.type.as<PackedType>()), 0xFF, static_cast<uint8_t>(flags | 4), 0 };
+    return encodeTypeSlot(field.type.as<Type>(), anchor, flags, group, single, encodeIntraGroup);
 }
 
-bool WasmRecGroupView::isConcreteSubRTT(uint64_t subIndex, uint64_t parentIndex) const
+static void encodeMemberSlots(const RTT& rtt, const RTTGroup* group, const RTT* single, bool encodeIntraGroup, Vector<WasmEncodedField, 32>& out, uint32_t maxCount = UINT32_MAX)
 {
-    return isSubtypeIndex(subIndex, parentIndex);
+    switch (rtt.kind()) {
+    case RTTKind::Function: {
+        const auto& payload = rtt.functionPayload();
+        out.reserveInitialCapacity(static_cast<size_t>(payload.argumentCount()) + payload.returnCount());
+        for (uint32_t i = 0; i < payload.argumentCount(); ++i)
+            out.append(encodeTypeSlot(payload.argumentSlot(i).type, payload.argumentSlot(i).rttAnchor.get(), 0, group, single, encodeIntraGroup));
+        for (uint32_t i = 0; i < payload.returnCount(); ++i)
+            out.append(encodeTypeSlot(payload.returnSlot(i).type, payload.returnSlot(i).rttAnchor.get(), 0, group, single, encodeIntraGroup));
+        break;
+    }
+    case RTTKind::Struct: {
+        const auto& payload = rtt.structPayload();
+        uint32_t count = std::min<uint32_t>(payload.fieldCount(), maxCount);
+        out.reserveInitialCapacity(count);
+        for (uint32_t i = 0; i < count; ++i)
+            out.append(encodeFieldSlot(payload.fieldEntry(i).type, payload.fieldEntry(i).rttAnchor.get(), group, single, encodeIntraGroup));
+        break;
+    }
+    case RTTKind::Array: {
+        const auto& payload = rtt.arrayPayload();
+        out.append(encodeFieldSlot(payload.elementType(), payload.elementTypeAnchorPtr(), group, single, encodeIntraGroup));
+        break;
+    }
+    }
+}
+
+static unsigned hashRTTMember(const RTT& rtt, const RTTGroup* group, const RTT* single)
+{
+    if (unsigned hash = rtt.hashMayBeEmpty())
+        return hash;
+    WasmRTTHeader header = encodeRTTHeader(rtt, group, single);
+    Vector<WasmEncodedField, 32> fields;
+    encodeMemberSlots(rtt, group, single, true, fields);
+    unsigned h = JSCSwift::wasmHashRTTFlat(header, fields.span());
+    rtt.setHash(h);
+    return rtt.hashMayBeEmpty();
+}
+
+static bool equalRTTMembers(const RTT& a, const RTTGroup* groupA, const RTT* singleA, const RTT& b, const RTTGroup* groupB, const RTT* singleB)
+{
+    if (a.kind() != b.kind() || a.isFinalType() != b.isFinalType() || a.displaySizeExcludingThis() != b.displaySizeExcludingThis())
+        return false;
+    WasmRTTHeader headerA = encodeRTTHeader(a, groupA, singleA);
+    WasmRTTHeader headerB = encodeRTTHeader(b, groupB, singleB);
+    if (headerA.countA != headerB.countA || headerA.countB != headerB.countB || headerA.flags != headerB.flags || headerA.hasSupertype != headerB.hasSupertype || headerA.superIsIntraGroup != headerB.superIsIntraGroup || headerA.superRef != headerB.superRef)
+        return false;
+    Vector<WasmEncodedField, 32> fieldsA;
+    Vector<WasmEncodedField, 32> fieldsB;
+    encodeMemberSlots(a, groupA, singleA, true, fieldsA);
+    encodeMemberSlots(b, groupB, singleB, true, fieldsB);
+    return JSCSwift::wasmEqualRTTFlat(headerA, fieldsA.span(), headerB, fieldsB.span());
 }
 
 bool isInternalref(Type type)
@@ -421,10 +355,32 @@ void RTT::rewriteInternalRefs(std::span<const Ref<const RTT>> groupMembers) cons
 
 bool RTT::isStructuralSubtypeOf(const RTT& superRTT) const
 {
-    WasmRecGroupViewState subView { *this };
-    WasmRecGroupViewState superView { superRTT };
-    constexpr uint8_t structuralSubtypeOp = 2;
-    return JSCSwift::wasmCompareRTTViews(subView, superView, structuralSubtypeOp);
+    if (kind() != superRTT.kind())
+        return false;
+    WasmRTTHeader subHeader = encodeRTTHeader(*this, nullptr, nullptr);
+    WasmRTTHeader superHeader = encodeRTTHeader(superRTT, nullptr, nullptr);
+    if (kind() == RTTKind::Function && (subHeader.countA != superHeader.countA || subHeader.countB != superHeader.countB))
+        return false;
+    if (kind() == RTTKind::Struct && subHeader.countA < superHeader.countA)
+        return false;
+    uint32_t maxFields = kind() == RTTKind::Struct ? superHeader.countA : UINT32_MAX;
+    Vector<WasmEncodedField, 32> subFields;
+    Vector<WasmEncodedField, 32> superFields;
+    encodeMemberSlots(*this, nullptr, nullptr, false, subFields, maxFields);
+    encodeMemberSlots(superRTT, nullptr, nullptr, false, superFields, maxFields);
+    auto isConcreteRefSlot = [](const WasmEncodedField& field) {
+        return !(field.flags & (1 | 2 | 4)) && field.concreteRTTKind != 0xFF && field.indexOrRef;
+    };
+    uint32_t contravariantCount = kind() == RTTKind::Function ? subHeader.countA : 0;
+    for (size_t i = 0; i < superFields.size(); ++i) {
+        if ((subFields[i].flags & 8) || (superFields[i].flags & 8))
+            continue;
+        const auto& child = i < contravariantCount ? superFields[i] : subFields[i];
+        const auto& parent = i < contravariantCount ? subFields[i] : superFields[i];
+        if (isConcreteRefSlot(child) && isConcreteRefSlot(parent) && child.indexOrRef != parent.indexOrRef && isSubtypeIndex(child.indexOrRef, parent.indexOrRef))
+            subFields[i].flags |= 32;
+    }
+    return JSCSwift::wasmIsStructuralSubtypeFlat(subHeader, subFields.span(), superHeader, superFields.span());
 }
 
 void RTT::clearReferencedRTTs()
@@ -456,8 +412,10 @@ void TypeInformation::breakCyclesForReclamation(const RTT& rtt)
 
 void RTT::dump(PrintStream& out) const
 {
-    WasmRecGroupViewState view { *this };
-    out.print(JSCSwift::wasmFormatRTT(view));
+    WasmRTTHeader header = encodeRTTHeader(*this, nullptr, nullptr);
+    Vector<WasmEncodedField, 32> fields;
+    encodeMemberSlots(*this, nullptr, nullptr, false, fields);
+    out.print(JSCSwift::wasmFormatRTT(header, fields.span()));
 }
 
 const RTT& TypeInformation::signatureForJSException()
@@ -647,18 +605,27 @@ unsigned CanonicalRecursionGroupEntryHash::hash(const CanonicalRecursionGroupEnt
     if (unsigned hash = entry.group->hashMayBeEmpty())
         return hash;
 
-    WasmRecGroupViewState view { entry.group.get() };
-    unsigned h = JSCSwift::wasmHashRTT(view, false);
+    const RTTGroup& group = entry.group.get();
+    uint32_t count = static_cast<uint32_t>(group.size());
+    unsigned h = count;
+    for (uint32_t i = 0; i < count; ++i)
+        h = WTF::pairIntHash(h, hashRTTMember(group.at(i), &group, nullptr));
     entry.group->setHash(h);
-    return h;
+    return entry.group->hashMayBeEmpty();
 }
 
 bool CanonicalRecursionGroupEntryHash::equal(const CanonicalRecursionGroupEntry& a, const CanonicalRecursionGroupEntry& b)
 {
-    WasmRecGroupViewState viewA { a.group.get() };
-    WasmRecGroupViewState viewB { b.group.get() };
-    constexpr uint8_t recGroupEqualOp = 0;
-    return JSCSwift::wasmCompareRTTViews(viewA, viewB, recGroupEqualOp);
+    const RTTGroup& groupA = a.group.get();
+    const RTTGroup& groupB = b.group.get();
+    uint32_t count = static_cast<uint32_t>(groupA.size());
+    if (count != groupB.size())
+        return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (!equalRTTMembers(groupA.at(i), &groupA, nullptr, groupB.at(i), &groupB, nullptr))
+            return false;
+    }
+    return true;
 }
 
 bool CanonicalRecursionGroupEntry::operator==(const CanonicalRecursionGroupEntry& other) const
@@ -668,16 +635,15 @@ bool CanonicalRecursionGroupEntry::operator==(const CanonicalRecursionGroupEntry
 
 unsigned CanonicalSingletonEntryHash::hash(const CanonicalSingletonEntry& entry)
 {
-    WasmRecGroupViewState view { entry.rtt.get() };
-    return JSCSwift::wasmHashRTT(view, true);
+    const RTT& rtt = entry.rtt.get();
+    return hashRTTMember(rtt, nullptr, &rtt);
 }
 
 bool CanonicalSingletonEntryHash::equal(const CanonicalSingletonEntry& a, const CanonicalSingletonEntry& b)
 {
-    WasmRecGroupViewState viewA { a.rtt.get() };
-    WasmRecGroupViewState viewB { b.rtt.get() };
-    constexpr uint8_t singletonEqualOp = 1;
-    return JSCSwift::wasmCompareRTTViews(viewA, viewB, singletonEqualOp);
+    const RTT& rttA = a.rtt.get();
+    const RTT& rttB = b.rtt.get();
+    return equalRTTMembers(rttA, nullptr, &rttA, rttB, nullptr, &rttB);
 }
 
 bool CanonicalSingletonEntry::operator==(const CanonicalSingletonEntry& other) const

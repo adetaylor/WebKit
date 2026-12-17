@@ -485,7 +485,7 @@ private struct WasmConstExprValidator: ~Copyable, ~Escapable {
             return nil
         }
 
-        guard extOp < 276 && WasmFunctionParser.simdOpTable[Int(extOp)] != 0 else {
+        guard extOp < 276 && WasmSIMDOpTables.simdOpTable[Int(extOp)] != 0 else {
             return parserFail("invalid extended simd op \(extOp)")
         }
         if (0x100...0x113).contains(extOp), !config.useRelaxedSIMD {

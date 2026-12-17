@@ -25,18 +25,13 @@
 
 internal import JSCSwiftBoundary
 
-extension WasmFunctionParser {
-    private static var gcExtOpcodeFlags: UInt16 {
-        UInt16(
-            JSC.Wasm.WasmEventFlagCallWill.rawValue
-                | JSC.Wasm.WasmEventFlagCallDid.rawValue
-                | JSC.Wasm.WasmEventFlagCallWillExt.rawValue
-        )
-    }
-
+extension WasmFunctionParser where Consumer: ~Copyable {
     // MARK: - GC (0xFB)
 
-    mutating func parseGCExpression(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    mutating func parseGCExpression(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         guard let extOp = reader.parseVarUInt32() else {
             throw fail("can't parse extended GC opcode")
         }
@@ -48,51 +43,51 @@ extension WasmFunctionParser {
 
         switch extOp {
         case 0x00: // struct.new
-            try parseStructNew(sink: &sink)
+            try parseStructNew(consumer: &consumer, sink: &sink)
         case 0x01: // struct.new_default
-            try parseStructNewDefault(sink: &sink)
+            try parseStructNewDefault(consumer: &consumer, sink: &sink)
         case 0x02, 0x03, 0x04: // struct.get, struct.get_s, struct.get_u
-            try parseStructGet(extOp: extOp, sink: &sink)
+            try parseStructGet(extOp: extOp, consumer: &consumer, sink: &sink)
         case 0x05: // struct.set
-            try parseStructSet(sink: &sink)
+            try parseStructSet(consumer: &consumer, sink: &sink)
         case 0x06: // array.new
-            try parseArrayNew(sink: &sink)
+            try parseArrayNew(consumer: &consumer, sink: &sink)
         case 0x07: // array.new_default
-            try parseArrayNewDefault(sink: &sink)
+            try parseArrayNewDefault(consumer: &consumer, sink: &sink)
         case 0x08: // array.new_fixed
-            try parseArrayNewFixed(sink: &sink)
+            try parseArrayNewFixed(consumer: &consumer, sink: &sink)
         case 0x09: // array.new_data
-            try parseArrayNewData(sink: &sink)
+            try parseArrayNewData(consumer: &consumer, sink: &sink)
         case 0x0a: // array.new_elem
-            try parseArrayNewElem(sink: &sink)
+            try parseArrayNewElem(consumer: &consumer, sink: &sink)
         case 0x0b, 0x0c, 0x0d: // array.get, array.get_s, array.get_u
-            try parseArrayGet(extOp: extOp, sink: &sink)
+            try parseArrayGet(extOp: extOp, consumer: &consumer, sink: &sink)
         case 0x0e: // array.set
-            try parseArraySet(sink: &sink)
+            try parseArraySet(consumer: &consumer, sink: &sink)
         case 0x0f: // array.len
-            try parseArrayLen(sink: &sink)
+            try parseArrayLen(consumer: &consumer, sink: &sink)
         case 0x10: // array.fill
-            try parseArrayFill(sink: &sink)
+            try parseArrayFill(consumer: &consumer, sink: &sink)
         case 0x11: // array.copy
-            try parseArrayCopy(sink: &sink)
+            try parseArrayCopy(consumer: &consumer, sink: &sink)
         case 0x12: // array.init_data
-            try parseArrayInitData(sink: &sink)
+            try parseArrayInitData(consumer: &consumer, sink: &sink)
         case 0x13: // array.init_elem
-            try parseArrayInitElem(sink: &sink)
+            try parseArrayInitElem(consumer: &consumer, sink: &sink)
         case 0x14, 0x15, 0x16, 0x17: // ref.test, ref.test_null, ref.cast, ref.cast_null
-            try parseRefTestOrCast(extOp: extOp, sink: &sink)
+            try parseRefTestOrCast(extOp: extOp, consumer: &consumer, sink: &sink)
         case 0x18, 0x19: // br_on_cast, br_on_cast_fail
-            try parseBrOnCast(extOp: extOp, sink: &sink)
+            try parseBrOnCast(extOp: extOp, consumer: &consumer, sink: &sink)
         case 0x1a: // any.convert_extern
-            try parseAnyConvertExtern(sink: &sink)
+            try parseAnyConvertExtern(consumer: &consumer, sink: &sink)
         case 0x1b: // extern.convert_any
-            try parseExternConvertAny(sink: &sink)
+            try parseExternConvertAny(consumer: &consumer, sink: &sink)
         case 0x1c: // ref.i31
-            try parseRefI31(sink: &sink)
+            try parseRefI31(consumer: &consumer, sink: &sink)
         case 0x1d: // i31.get_s
-            try parseI31Get(isSigned: true, sink: &sink)
+            try parseI31Get(isSigned: true, consumer: &consumer, sink: &sink)
         case 0x1e: // i31.get_u
-            try parseI31Get(isSigned: false, sink: &sink)
+            try parseI31Get(isSigned: false, consumer: &consumer, sink: &sink)
         default:
             throw fail("invalid extended GC op \(extOp)")
         }
@@ -100,7 +95,8 @@ extension WasmFunctionParser {
 
     // MARK: - i31 Operations
 
-    private mutating func parseRefI31(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseRefI31(consumer: inout Consumer, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError)
+    {
         let value = try popExpr("ref.i31")
         guard value.type.isI32 else {
             throw validationFail(
@@ -109,13 +105,17 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(makeOpcodeEvent(kind: .RefI31, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp))
+        try consumer.onRefI31(extOp: currentExtOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(
             WasmTypedExpr(type: WasmTypeInfo(abstractRef: WasmTypeKind.reference.rawValue, heapKind: WasmTypeKind.i31ref.rawValue))
         )
     }
 
-    private mutating func parseI31Get(isSigned: Bool, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseI31Get(
+        isSigned: Bool,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let opName = isSigned ? "i31.get_s" : "i31.get_u"
         let ref = try popExpr(opName)
         guard isSubtype(ref.type, .i31ref, sink: &sink) else {
@@ -125,13 +125,16 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(makeOpcodeEvent(kind: .I31Get, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp))
+        try consumer.onI31Get(extOp: currentExtOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(WasmTypedExpr(type: .i32))
     }
 
     // MARK: - Array Operations
 
-    private mutating func parseArrayNew(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayNew(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayDef = try parseArrayTypeDefinition(operation: "array.new", isNullable: false, sink: &sink)
         let unpackedElementType = arrayDef.fieldInfo.unpackedType
 
@@ -151,14 +154,22 @@ extension WasmFunctionParser {
         }
 
         if unpackedElementType.isV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(makeOpcodeEvent(kind: .ArrayNew, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp, imm1: UInt64(arrayDef.typeIndex)))
+        try consumer.onArrayNew(
+            extOp: currentExtOp,
+            typeIndex: arrayDef.typeIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         expressionStack.push(WasmTypedExpr(type: arrayDef.arrayRefType))
     }
 
-    private mutating func parseArrayNewDefault(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayNewDefault(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayDef = try parseArrayTypeDefinition(operation: "array.new_default", isNullable: false, sink: &sink)
         guard arrayDef.fieldInfo.isDefaultable != 0 else {
             throw validationFail(
@@ -175,13 +186,19 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(
-            makeOpcodeEvent(kind: .ArrayNewDefault, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp, imm1: UInt64(arrayDef.typeIndex))
+        try consumer.onArrayNewDefault(
+            extOp: currentExtOp,
+            typeIndex: arrayDef.typeIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: arrayDef.arrayRefType))
     }
 
-    private mutating func parseArrayNewFixed(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayNewFixed(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayDef = try parseArrayTypeDefinition(operation: "array.new_fixed", isNullable: false, sink: &sink)
         let elementType = arrayDef.fieldInfo.unpackedType
 
@@ -205,7 +222,7 @@ extension WasmFunctionParser {
         while i < argcInt {
             // i < argcInt <= expressionStack.count, so stackIndex is in bounds.
             let stackIndex = expressionStack.count &- i &- 1
-            let arg = expressionStack[stackIndex]
+            let arg = expressionStack.readAt(stackIndex)
             guard isSubtype(arg.type, elementType, sink: &sink) else {
                 throw validationFail(
                     "argument type mismatch in array.new_fixed, got \(formatType(arg.type, sink: &sink)), expected a subtype of \(formatType(elementType, sink: &sink))",
@@ -218,22 +235,23 @@ extension WasmFunctionParser {
         expressionStack.removeLast(argcInt)
 
         if elementType.isV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .ArrayNewFixed,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: currentExtOp,
-                imm1: UInt64(arrayDef.typeIndex),
-                imm3: UInt64(argc)
-            )
+        try consumer.onArrayNewFixed(
+            extOp: currentExtOp,
+            typeIndex: arrayDef.typeIndex,
+            elementCount: argc,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: arrayDef.arrayRefType))
     }
 
-    private mutating func parseArrayNewData(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayNewData(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayDef = try parseArrayTypeDefinition(operation: "array.new_data", isNullable: false, sink: &sink)
 
         if arrayDef.fieldInfo.packedKind == .None && arrayDef.fieldInfo.unpackedType.isRefType {
@@ -274,19 +292,20 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .ArrayNewData,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: currentExtOp,
-                imm1: UInt64(arrayDef.typeIndex),
-                imm3: UInt64(dataIndex)
-            )
+        try consumer.onArrayNewData(
+            extOp: currentExtOp,
+            typeIndex: arrayDef.typeIndex,
+            dataIndex: dataIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: arrayDef.arrayRefType))
     }
 
-    private mutating func parseArrayNewElem(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayNewElem(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayDef = try parseArrayTypeDefinition(operation: "array.new_elem", isNullable: false, sink: &sink)
 
         guard let elemSegmentIndex = reader.parseVarUInt32() else {
@@ -333,19 +352,21 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .ArrayNewElem,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: currentExtOp,
-                imm1: UInt64(arrayDef.typeIndex),
-                imm3: UInt64(elemSegmentIndex)
-            )
+        try consumer.onArrayNewElem(
+            extOp: currentExtOp,
+            typeIndex: arrayDef.typeIndex,
+            elemIndex: elemSegmentIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: arrayDef.arrayRefType))
     }
 
-    private mutating func parseArrayGet(extOp: UInt32, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayGet(
+        extOp: UInt32,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let opName: Swift.String
         switch extOp {
         case 0x0b: opName = "array.get"
@@ -384,14 +405,22 @@ extension WasmFunctionParser {
         }
 
         if resultType.isV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(makeOpcodeEvent(kind: .ArrayGet, extraFlags: Self.gcExtOpcodeFlags, imm0: extOp, imm1: UInt64(arrayDef.typeIndex)))
+        try consumer.onArrayGet(
+            extOp: extOp,
+            typeIndex: arrayDef.typeIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         expressionStack.push(WasmTypedExpr(type: resultType))
     }
 
-    private mutating func parseArraySet(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArraySet(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayDef = try parseArrayTypeDefinition(operation: "array.set", isNullable: true, sink: &sink)
         let unpackedElementType = arrayDef.fieldInfo.unpackedType
 
@@ -422,23 +451,34 @@ extension WasmFunctionParser {
         }
 
         if unpackedElementType.isV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(makeOpcodeEvent(kind: .ArraySet, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp, imm1: UInt64(arrayDef.typeIndex)))
+        try consumer.onArraySet(
+            extOp: currentExtOp,
+            typeIndex: arrayDef.typeIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
     }
 
-    private mutating func parseArrayLen(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayLen(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayRef = try popExpr("array.len")
         guard isSubtype(arrayRef.type, .arrayref, sink: &sink) else {
             throw validationFail("array.len value to type \(formatType(arrayRef.type, sink: &sink)) expected arrayref", sink: &sink)
         }
 
-        try emit(makeOpcodeEvent(kind: .ArrayLen, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp))
+        try consumer.onArrayLen(extOp: currentExtOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         expressionStack.push(WasmTypedExpr(type: .i32))
     }
 
-    private mutating func parseArrayFill(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayFill(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let arrayDef = try parseArrayTypeDefinition(operation: "array.fill", isNullable: true, sink: &sink)
         let unpackedElementType = arrayDef.fieldInfo.unpackedType
 
@@ -476,13 +516,21 @@ extension WasmFunctionParser {
         }
 
         if unpackedElementType.isV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(makeOpcodeEvent(kind: .ArrayFill, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp, imm1: UInt64(arrayDef.typeIndex)))
+        try consumer.onArrayFill(
+            extOp: currentExtOp,
+            typeIndex: arrayDef.typeIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
     }
 
-    private mutating func parseArrayCopy(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayCopy(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let dstDef = try parseArrayTypeDefinition(operation: "array.copy", isNullable: true, sink: &sink)
         let srcDef = try parseArrayTypeDefinition(operation: "array.copy", isNullable: true, sink: &sink)
 
@@ -532,18 +580,19 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .ArrayCopy,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: currentExtOp,
-                imm1: UInt64(dstDef.typeIndex),
-                imm3: UInt64(srcDef.typeIndex)
-            )
+        try consumer.onArrayCopy(
+            extOp: currentExtOp,
+            dstTypeIndex: dstDef.typeIndex,
+            srcTypeIndex: srcDef.typeIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
     }
 
-    private mutating func parseArrayInitElem(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayInitElem(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let dstDef = try parseArrayTypeDefinition(operation: "array.init_elem", isNullable: true, sink: &sink)
         let elemSegmentIndex = try parseElementIndex(sink: &sink)
 
@@ -588,18 +637,19 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .ArrayInitElem,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: currentExtOp,
-                imm1: UInt64(dstDef.typeIndex),
-                imm3: UInt64(elemSegmentIndex)
-            )
+        try consumer.onArrayInitElem(
+            extOp: currentExtOp,
+            dstTypeIndex: dstDef.typeIndex,
+            elemIndex: elemSegmentIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
     }
 
-    private mutating func parseArrayInitData(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseArrayInitData(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let dstDef = try parseArrayTypeDefinition(operation: "array.init_data", isNullable: true, sink: &sink)
         let dataSegmentIndex = try parseDataSegmentIndex(sink: &sink)
 
@@ -642,20 +692,21 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .ArrayInitData,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: currentExtOp,
-                imm1: UInt64(dstDef.typeIndex),
-                imm3: UInt64(dataSegmentIndex)
-            )
+        try consumer.onArrayInitData(
+            extOp: currentExtOp,
+            dstTypeIndex: dstDef.typeIndex,
+            dataIndex: dataSegmentIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
     }
 
     // MARK: - Struct Operations
 
-    private mutating func parseStructNew(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseStructNew(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let (typeIndex, summary) = try parseStructTypeSummary(operation: "struct.new", sink: &sink)
         let fieldCount = summary.countA
 
@@ -674,7 +725,7 @@ extension WasmFunctionParser {
             // i < fieldCountInt <= expressionStack.count, so both indices are in bounds.
             let stackIndex = expressionStack.count &- i &- 1
             let fieldIndex = fieldCount &- UInt32(i) &- 1
-            let arg = expressionStack[stackIndex]
+            let arg = expressionStack.readAt(stackIndex)
             let fieldInfo = sink.rttFieldInfo(typeIndex, fieldIndex)
             let fieldType = fieldInfo.unpackedType
             guard isSubtype(arg.type, fieldType, sink: &sink) else {
@@ -692,14 +743,23 @@ extension WasmFunctionParser {
         expressionStack.removeLast(fieldCountInt)
 
         if hasV128Args {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(makeOpcodeEvent(kind: .StructNew, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp, imm1: UInt64(typeIndex)))
+        try consumer.onStructNew(
+            extOp: currentExtOp,
+            typeIndex: typeIndex,
+            fieldCount: fieldCount,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         expressionStack.push(WasmTypedExpr(type: WasmTypeInfo(concreteRef: WasmTypeKind.reference.rawValue, rttHandle: summary.handle)))
     }
 
-    private mutating func parseStructNewDefault(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseStructNewDefault(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let (typeIndex, summary) = try parseStructTypeSummary(operation: "struct.new_default", sink: &sink)
         let fieldCount = summary.countA
 
@@ -717,11 +777,20 @@ extension WasmFunctionParser {
             i &+= 1
         }
 
-        try emit(makeOpcodeEvent(kind: .StructNewDefault, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp, imm1: UInt64(typeIndex)))
+        try consumer.onStructNewDefault(
+            extOp: currentExtOp,
+            typeIndex: typeIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         expressionStack.push(WasmTypedExpr(type: WasmTypeInfo(concreteRef: WasmTypeKind.reference.rawValue, rttHandle: summary.handle)))
     }
 
-    private mutating func parseStructGet(extOp: UInt32, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseStructGet(
+        extOp: UInt32,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let opName: Swift.String
         switch extOp {
         case 0x02: opName = "struct.get"
@@ -746,22 +815,23 @@ extension WasmFunctionParser {
 
         let resultType = input.fieldInfo.unpackedType
         if resultType.isV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .StructGet,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: extOp,
-                imm1: UInt64(input.structTypeIndex),
-                imm3: UInt64(input.fieldIndex)
-            )
+        try consumer.onStructGet(
+            extOp: extOp,
+            structTypeIndex: input.structTypeIndex,
+            fieldIndex: input.fieldIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
         expressionStack.push(WasmTypedExpr(type: resultType))
     }
 
-    private mutating func parseStructSet(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseStructSet(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let value = try popExpr("struct.set value")
         let input = try parseStructFieldManipulation(operation: "struct.set", sink: &sink)
 
@@ -774,23 +844,25 @@ extension WasmFunctionParser {
         }
 
         if unpackedType.isV128 {
-            try notifyUsesSIMD()
+            try notifyUsesSIMD(consumer: &consumer)
         }
 
-        try emit(
-            makeOpcodeEvent(
-                kind: .StructSet,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: currentExtOp,
-                imm1: UInt64(input.structTypeIndex),
-                imm3: UInt64(input.fieldIndex)
-            )
+        try consumer.onStructSet(
+            extOp: currentExtOp,
+            structTypeIndex: input.structTypeIndex,
+            fieldIndex: input.fieldIndex,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
     }
 
     // MARK: - Casts & Conversions
 
-    private mutating func parseRefTestOrCast(extOp: UInt32, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseRefTestOrCast(
+        extOp: UInt32,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let isCast = extOp == 0x16 || extOp == 0x17
         let allowNull = extOp == 0x15 || extOp == 0x17
         let opName = isCast ? "ref.cast" : "ref.test"
@@ -843,8 +915,13 @@ extension WasmFunctionParser {
             resultType = WasmTypeInfo(concreteRef: resultKind, rttHandle: summary.handle)
         }
 
-        let rawHeapType = UInt64(bitPattern: Int64(heapType))
-        try emit(makeOpcodeEvent(kind: .RefTestOrCast, extraFlags: Self.gcExtOpcodeFlags, imm0: extOp, imm1: rawHeapType))
+        try consumer.onRefTestOrCast(
+            extOp: extOp,
+            allowNull: allowNull,
+            heapType: heapType,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
+        )
         if isCast {
             expressionStack.push(WasmTypedExpr(type: resultType))
         } else {
@@ -852,7 +929,11 @@ extension WasmFunctionParser {
         }
     }
 
-    private mutating func parseBrOnCast(extOp: UInt32, sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseBrOnCast(
+        extOp: UInt32,
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let isFail = extOp == 0x19
         let opName = isFail ? "br_on_cast_fail" : "br_on_cast"
 
@@ -898,27 +979,29 @@ extension WasmFunctionParser {
 
         expressionStack.push(WasmTypedExpr(type: branchTargetType))
         // target < controlStack.count verified by parseBranchTarget.
-        let targetEntry = controlStack[controlStack.count &- 1 &- Int(target)]
+        let targetEntry = controlStack.readAt(controlStack.count &- 1 &- Int(target))
         try checkBranchTarget(targetEntry, isConditional: true, sink: &sink)
 
         _ = expressionStack.removeLast()
         expressionStack.push(WasmTypedExpr(type: nonTakenType))
 
-        let packedFlags: UInt64 = (hasNull1 ? 1 : 0) | (hasNull2 ? 2 : 0) | (isFail ? 4 : 0)
-        let packedImm1: UInt64 = (UInt64(UInt32(bitPattern: heapType1)) &<< 32) | UInt64(target)
-        let packedImm3: UInt64 = (UInt64(UInt32(bitPattern: heapType2)) &<< 32) | packedFlags
-        try emit(
-            makeOpcodeEvent(
-                kind: .BrOnCast,
-                extraFlags: Self.gcExtOpcodeFlags,
-                imm0: extOp,
-                imm1: packedImm1,
-                imm3: packedImm3
-            )
+        try consumer.onBrOnCast(
+            extOp: extOp,
+            targetDepth: target,
+            hasNull1: hasNull1,
+            hasNull2: hasNull2,
+            heapType1: heapType1,
+            heapType2: heapType2,
+            isFail: isFail,
+            startOffset: currentOpcodeStartingOffset,
+            endOffset: reader.offset
         )
     }
 
-    private mutating func parseAnyConvertExtern(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseAnyConvertExtern(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let reference = try popExpr("any.convert_extern")
         guard isSubtype(reference.type, .externref, sink: &sink) else {
             throw validationFail(
@@ -927,12 +1010,15 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(makeOpcodeEvent(kind: .ConvertExternAny, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp))
+        try consumer.onConvertExternAny(extOp: currentExtOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         let resultKind = reference.type.isNullable ? WasmTypeKind.refNull.rawValue : WasmTypeKind.reference.rawValue
         expressionStack.push(WasmTypedExpr(type: WasmTypeInfo(abstractRef: resultKind, heapKind: WasmTypeKind.anyref.rawValue)))
     }
 
-    private mutating func parseExternConvertAny(sink: inout JSC.Wasm.WasmFunctionSinkFacade) throws(WasmFunctionParseError) {
+    private mutating func parseExternConvertAny(
+        consumer: inout Consumer,
+        sink: inout JSC.Wasm.WasmFunctionSinkFacade
+    ) throws(WasmFunctionParseError) {
         let reference = try popExpr("extern.convert_any")
         guard isSubtype(reference.type, .anyref, sink: &sink) else {
             throw validationFail(
@@ -941,7 +1027,7 @@ extension WasmFunctionParser {
             )
         }
 
-        try emit(makeOpcodeEvent(kind: .ConvertExternAny, extraFlags: Self.gcExtOpcodeFlags, imm0: currentExtOp))
+        try consumer.onConvertExternAny(extOp: currentExtOp, startOffset: currentOpcodeStartingOffset, endOffset: reader.offset)
         let resultKind = reference.type.isNullable ? WasmTypeKind.refNull.rawValue : WasmTypeKind.reference.rawValue
         expressionStack.push(WasmTypedExpr(type: WasmTypeInfo(abstractRef: resultKind, heapKind: WasmTypeKind.externref.rawValue)))
     }
