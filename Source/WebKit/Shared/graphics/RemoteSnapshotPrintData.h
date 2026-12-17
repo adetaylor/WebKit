@@ -49,6 +49,26 @@ class ProcessIdentity;
 
 namespace WebKit {
 
+// The resources that a recording's messages name by identifier, each with the object the GPU process looks up.
+struct RemoteSnapshotPrintGradient {
+    RemoteGradientIdentifier identifier;
+    Ref<const WebCore::Gradient> gradient;
+};
+
+struct RemoteSnapshotPrintPath {
+    RemotePathImplIdentifier identifier;
+    Ref<WebCore::PathImpl> path;
+};
+
+struct RemoteSnapshotPrintFreeformGradient {
+    RemoteFreeformGradientIdentifier identifier;
+    Ref<WebCore::FreeformGradient> gradient;
+};
+
+struct RemoteSnapshotPrintMeshGradient {
+    RemoteMeshGradientIdentifier identifier;
+    Ref<WebCore::MeshGradient> gradient;
+};
 
 // A recording of a remote snapshot's frame or of a display list it draws, for the print process to record again: its
 // RemoteCGRenderer messages as the stream sends them, and the resources they name, as the GPU process looks them up. The
@@ -59,10 +79,10 @@ namespace WebKit {
 struct RemoteSnapshotPrintRecording {
     Vector<uint8_t> messages;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, uint64_t>> fonts;
-    Vector<std::pair<RemoteGradientIdentifier, Ref<const WebCore::Gradient>>> gradients;
-    Vector<std::pair<RemotePathImplIdentifier, Ref<WebCore::PathImpl>>> paths;
-    Vector<std::pair<RemoteFreeformGradientIdentifier, Ref<WebCore::FreeformGradient>>> freeformGradients;
-    Vector<std::pair<RemoteMeshGradientIdentifier, Ref<WebCore::MeshGradient>>> meshGradients;
+    Vector<RemoteSnapshotPrintGradient> gradients;
+    Vector<RemoteSnapshotPrintPath> paths;
+    Vector<RemoteSnapshotPrintFreeformGradient> freeformGradients;
+    Vector<RemoteSnapshotPrintMeshGradient> meshGradients;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> nativeImages;
     Vector<std::pair<WebCore::RenderingResourceIdentifier, WebCore::RenderingResourceIdentifier>> imageBuffers;
     Vector<std::pair<uint64_t, uint64_t>> displayLists;
