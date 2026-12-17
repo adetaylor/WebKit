@@ -996,6 +996,7 @@
 				WebCore/FontShadowTests.cpp,
 				WebCore/FormControlsWebCoreTests.mm,
 				WebCore/FormDataBuilderBench.cpp,
+				WebCore/GeometryBench.cpp,
 				WebCore/GradientColorStopsTests.cpp,
 				WebCore/GraphicsValuesBench.cpp,
 				WebCore/GridPosition.cpp,
