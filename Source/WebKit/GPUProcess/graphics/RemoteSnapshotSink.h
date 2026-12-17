@@ -198,6 +198,7 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
+    // SWIFT_UNSAFE: Swift counts its references itself, and a call by name would unbalance them.
     SWIFT_UNSAFE void ref() const { RefCounted<RemoteSnapshotPrintDataBuilder>::ref(); }
     SWIFT_UNSAFE void deref() const { RefCounted<RemoteSnapshotPrintDataBuilder>::deref(); }
 #endif

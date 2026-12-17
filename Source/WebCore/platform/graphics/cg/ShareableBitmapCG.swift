@@ -279,6 +279,7 @@ extension WebCore.ShareableBitmap {
         }
     }
 
+    @unsafe
     static func borrowed(_ swiftState: UInt) -> ShareableBitmapCore {
         // Safety: swiftState is the pointer createSwiftState retained, which its bitmap owns until destroySwiftState().
         unsafe Unmanaged<ShareableBitmapCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()

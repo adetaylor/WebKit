@@ -1312,6 +1312,7 @@ extension IOSurfaceCore {
     }
 
     // The surface a facade's swiftState refers to, which the facade keeps alive.
+    @unsafe
     static func borrowed(_ swiftState: UInt) -> IOSurfaceCore {
         // Safety: swiftState is the pointer retained() made, which its facade owns until it releases or adopts it.
         unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
@@ -1324,6 +1325,7 @@ extension IOSurfaceCore {
 }
 
 extension IOSurfacePoolCore {
+    @unsafe
     static func borrowed(_ poolState: UInt) -> IOSurfacePoolCore? {
         // Safety: only converts the integer to an optional pointer, which is dereferenced below.
         guard let pointer = unsafe UnsafeRawPointer(bitPattern: poolState) else {
@@ -1338,9 +1340,9 @@ extension WebCore.IOSurfacePool {
     /// Returns the retained `IOSurfacePoolCore` associated with this pool.
     @_spi(WebKitGPU)
     public var core: IOSurfacePoolCore {
-        // Keep the pool alive across m_swiftState extraction so OSSA cannot destroy the pool before takeUnretainedValue().
+        // Keep the pool alive across swiftState() extraction so OSSA cannot destroy the pool before takeUnretainedValue().
         withExtendedLifetime(self) {
-            guard let borrowedCore = IOSurfacePoolCore.borrowed(m_swiftState) else {
+            guard let borrowedCore = unsafe IOSurfacePoolCore.borrowed(swiftState()) else {
                 fatalError("Null IOSurfacePool state")
             }
             return borrowedCore
@@ -1365,7 +1367,7 @@ extension WebCore.IOSurface {
             return 0
         }
         return IOSurfaceCore.retained(IOSurfaceCore.create(
-            pool: IOSurfacePoolCore.borrowed(poolState),
+            pool: unsafe IOSurfacePoolCore.borrowed(poolState),
             width: size.width(),
             height: size.height(),
             colorSpace: colorSpace,
@@ -1382,7 +1384,7 @@ extension WebCore.IOSurface {
         guard let image else {
             return 0
         }
-        return IOSurfaceCore.retained(IOSurfaceCore.create(pool: IOSurfacePoolCore.borrowed(poolState), image: image))
+        return IOSurfaceCore.retained(IOSurfaceCore.create(pool: unsafe IOSurfacePoolCore.borrowed(poolState), image: image))
     }
 
     @cxx
@@ -1409,7 +1411,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func describeSwiftState(_ swiftState: UInt) -> WebCore.IOSurfaceSwiftDescription {
-        let surface = IOSurfaceCore.borrowed(swiftState)
+        let surface = unsafe IOSurfaceCore.borrowed(swiftState)
         var description = WebCore.IOSurfaceSwiftDescription()
         description.width = surface.width
         description.height = surface.height
@@ -1461,7 +1463,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func swiftName(_ swiftState: UInt) -> WebCore.IOSurface.Name {
-        IOSurfaceCore.borrowed(swiftState).name
+        unsafe IOSurfaceCore.borrowed(swiftState).name
     }
 
     @cxx
@@ -1495,19 +1497,19 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func swiftState(_ swiftState: UInt) -> WebCore.SetNonVolatileResult {
-        IOSurfaceCore.borrowed(swiftState).state
+        unsafe IOSurfaceCore.borrowed(swiftState).state
     }
 
     @cxx
     @implementation
     static func swiftIsVolatile(_ swiftState: UInt) -> Bool {
-        IOSurfaceCore.borrowed(swiftState).isVolatile
+        unsafe IOSurfaceCore.borrowed(swiftState).isVolatile
     }
 
     @cxx
     @implementation
     static func swiftSetVolatile(_ swiftState: UInt, _ isVolatile: Bool) -> WebCore.SetNonVolatileResult {
-        IOSurfaceCore.borrowed(swiftState).setVolatile(isVolatile)
+        unsafe IOSurfaceCore.borrowed(swiftState).setVolatile(isVolatile)
     }
 
     @cxx
@@ -1521,25 +1523,25 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func swiftSetContentEDRHeadroom(_ swiftState: UInt, _ headroom: Float) {
-        IOSurfaceCore.borrowed(swiftState).setContentEDRHeadroom(headroom)
+        unsafe IOSurfaceCore.borrowed(swiftState).setContentEDRHeadroom(headroom)
     }
 
     @cxx
     @implementation
     static func swiftHasContentEDRHeadroom(_ swiftState: UInt) -> Bool {
-        IOSurfaceCore.borrowed(swiftState).contentEDRHeadroom != nil
+        unsafe IOSurfaceCore.borrowed(swiftState).contentEDRHeadroom != nil
     }
 
     @cxx
     @implementation
     static func swiftContentEDRHeadroom(_ swiftState: UInt) -> Float {
-        IOSurfaceCore.borrowed(swiftState).contentEDRHeadroom ?? 1
+        unsafe IOSurfaceCore.borrowed(swiftState).contentEDRHeadroom ?? 1
     }
 
     @cxx
     @implementation
     static func swiftLoadContentEDRHeadroom(_ swiftState: UInt) {
-        IOSurfaceCore.borrowed(swiftState).loadContentEDRHeadroom()
+        unsafe IOSurfaceCore.borrowed(swiftState).loadContentEDRHeadroom()
     }
     #endif
 
@@ -1547,14 +1549,14 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func swiftSetContentsAlphaPremultiplication(_ swiftState: UInt, _ hasAlphaPremultiplication: Bool, _ alphaPremultiplication: WebCore.AlphaPremultiplication) {
-        IOSurfaceCore.borrowed(swiftState).setContentsAlphaPremultiplication(hasAlphaPremultiplication ? alphaPremultiplication : nil)
+        unsafe IOSurfaceCore.borrowed(swiftState).setContentsAlphaPremultiplication(hasAlphaPremultiplication ? alphaPremultiplication : nil)
     }
     #endif
 
     @cxx
     @implementation
     static func swiftSetOwnershipIdentity(_ swiftState: UInt, _ taskIdToken: mach_port_t) {
-        IOSurfaceCore.borrowed(swiftState).setOwnershipIdentity(taskIdToken)
+        unsafe IOSurfaceCore.borrowed(swiftState).setOwnershipIdentity(taskIdToken)
     }
 
     @cxx
@@ -1583,7 +1585,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func takePoolSurface(_ poolState: UInt, _ size: WebCore.IntSize, _ colorSpace: CGColorSpace?, _ format: WebCore.IOSurface.Format, _ useLosslessCompression: WebCore.UseLosslessCompression) -> UInt {
-        guard let pool = IOSurfacePoolCore.borrowed(poolState), let colorSpace else {
+        guard let pool = unsafe IOSurfacePoolCore.borrowed(poolState), let colorSpace else {
             return 0
         }
         return IOSurfaceCore.retained(pool.takeSurface(width: size.width(), height: size.height(), colorSpace: colorSpace, format: format, useLosslessCompression: useLosslessCompression == .Yes))
@@ -1593,19 +1595,19 @@ extension WebCore.IOSurface {
     @implementation
     static func addPoolSurface(_ poolState: UInt, _ swiftState: UInt) {
         let surface = IOSurfaceCore.adopted(swiftState)
-        IOSurfacePoolCore.borrowed(poolState)?.addSurface(surface)
+        unsafe IOSurfacePoolCore.borrowed(poolState)?.addSurface(surface)
     }
 
     @cxx
     @implementation
     static func discardAllPoolSurfaces(_ poolState: UInt) {
-        IOSurfacePoolCore.borrowed(poolState)?.discardAllSurfaces()
+        unsafe IOSurfacePoolCore.borrowed(poolState)?.discardAllSurfaces()
     }
 
     @cxx
     @implementation
     static func setPoolSize(_ poolState: UInt, _ poolSizeInBytes: Int) {
-        IOSurfacePoolCore.borrowed(poolState)?.setPoolSize(poolSizeInBytes)
+        unsafe IOSurfacePoolCore.borrowed(poolState)?.setPoolSize(poolSizeInBytes)
     }
 }
 

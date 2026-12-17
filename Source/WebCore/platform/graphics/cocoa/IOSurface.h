@@ -285,59 +285,63 @@ private:
     friend class ImageBufferSurface;
     friend class IOSurfacePool;
 
-    explicit IOSurface(uintptr_t swiftState);
-    static std::unique_ptr<IOSurface> adoptSwiftState(uintptr_t swiftState);
+    // Unavailable in Swift, which could make one or write its fields through the file id: m_swiftState is 0 or a state
+    // that the functions below made, and that the destructor releases.
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit IOSurface(uintptr_t swiftState);
+    SWIFT_UNSAFE static std::unique_ptr<IOSurface> adoptSwiftState(uintptr_t swiftState);
     // Hands the caller the facade's reference to its IOSurfaceCore.
-    uintptr_t releaseSwiftState();
+    SWIFT_UNSAFE uintptr_t releaseSwiftState();
 
     // The rest is implemented in IOSurface.swift. A swiftState is a +1 reference to an IOSurfaceCore, and a poolState to an
     // IOSurfacePoolCore, or 0. The functions that return a Core Foundation object other than swiftStateSurface() return a
-    // +1 reference, which the caller adopts.
-    static uintptr_t createSwiftState(uintptr_t poolState, IntSize, CGColorSpaceRef, Name, Format, UseLosslessCompression, bool hasAlphaPremultiplication, AlphaPremultiplication);
-    static uintptr_t createSwiftStateFromImage(uintptr_t poolState, CGImageRef);
+    // +1 reference, which the caller adopts. Those that take a swiftState or a poolState are unsafe in Swift: each must be one
+    // that a create function made and that its destroy function has not released.
+    SWIFT_UNSAFE static uintptr_t createSwiftState(uintptr_t poolState, IntSize, CGColorSpaceRef, Name, Format, UseLosslessCompression, bool hasAlphaPremultiplication, AlphaPremultiplication);
+    SWIFT_UNSAFE static uintptr_t createSwiftStateFromImage(uintptr_t poolState, CGImageRef);
     static uintptr_t createSwiftStateFromSendRight(mach_port_t, bool untrustedUncompressed);
     static uintptr_t createSwiftStateFromSurface(IOSurfaceRef, CGColorSpaceRef);
-    static void destroySwiftState(uintptr_t swiftState);
-    static IOSurfaceSwiftDescription describeSwiftState(uintptr_t swiftState);
-    static IOSurfaceRef swiftStateSurface(uintptr_t swiftState);
+    SWIFT_UNSAFE static void destroySwiftState(uintptr_t swiftState);
+    SWIFT_UNSAFE static IOSurfaceSwiftDescription describeSwiftState(uintptr_t swiftState);
+    SWIFT_UNSAFE static IOSurfaceRef swiftStateSurface(uintptr_t swiftState);
     static IntSize swiftMaximumSize();
     static void swiftSetMaximumSize(IntSize);
     static size_t swiftBytesPerRowAlignment();
     static void swiftSetBytesPerRowAlignment(size_t);
     static Name swiftNameForRenderingPurpose(RenderingPurpose);
-    static Name swiftName(uintptr_t swiftState);
-    static CFStringRef swiftNameString(uintptr_t swiftState);
-    static CGContextRef swiftCreatePlatformContext(uintptr_t swiftState, PlatformDisplayID, bool hasAlphaInfo, CGImageAlphaInfo, bool useWebKitBehavior);
-    static CGContextRef swiftCreatePlatformContextForNativeImage(uintptr_t swiftState, ShouldForceOpaque);
-    static CGContextRef swiftCreateBitmapContextWhileLocked(uintptr_t swiftState);
-    static SetNonVolatileResult swiftState(uintptr_t swiftState);
-    static bool swiftIsVolatile(uintptr_t swiftState);
-    static SetNonVolatileResult swiftSetVolatile(uintptr_t swiftState, bool);
-    static CGColorSpaceRef swiftColorSpace(uintptr_t swiftState);
+    SWIFT_UNSAFE static Name swiftName(uintptr_t swiftState);
+    SWIFT_UNSAFE static CFStringRef swiftNameString(uintptr_t swiftState);
+    SWIFT_UNSAFE static CGContextRef swiftCreatePlatformContext(uintptr_t swiftState, PlatformDisplayID, bool hasAlphaInfo, CGImageAlphaInfo, bool useWebKitBehavior);
+    SWIFT_UNSAFE static CGContextRef swiftCreatePlatformContextForNativeImage(uintptr_t swiftState, ShouldForceOpaque);
+    SWIFT_UNSAFE static CGContextRef swiftCreateBitmapContextWhileLocked(uintptr_t swiftState);
+    SWIFT_UNSAFE static SetNonVolatileResult swiftState(uintptr_t swiftState);
+    SWIFT_UNSAFE static bool swiftIsVolatile(uintptr_t swiftState);
+    SWIFT_UNSAFE static SetNonVolatileResult swiftSetVolatile(uintptr_t swiftState, bool);
+    SWIFT_UNSAFE static CGColorSpaceRef swiftColorSpace(uintptr_t swiftState);
 #if HAVE(SUPPORT_HDR_DISPLAY)
-    static void swiftSetContentEDRHeadroom(uintptr_t swiftState, float);
-    static bool swiftHasContentEDRHeadroom(uintptr_t swiftState);
-    static float swiftContentEDRHeadroom(uintptr_t swiftState);
-    static void swiftLoadContentEDRHeadroom(uintptr_t swiftState);
+    SWIFT_UNSAFE static void swiftSetContentEDRHeadroom(uintptr_t swiftState, float);
+    SWIFT_UNSAFE static bool swiftHasContentEDRHeadroom(uintptr_t swiftState);
+    SWIFT_UNSAFE static float swiftContentEDRHeadroom(uintptr_t swiftState);
+    SWIFT_UNSAFE static void swiftLoadContentEDRHeadroom(uintptr_t swiftState);
 #endif
 #if HAVE(IOSURFACE_ALPHA_CHANNEL_MODE)
-    static void swiftSetContentsAlphaPremultiplication(uintptr_t swiftState, bool hasAlphaPremultiplication, AlphaPremultiplication);
+    SWIFT_UNSAFE static void swiftSetContentsAlphaPremultiplication(uintptr_t swiftState, bool hasAlphaPremultiplication, AlphaPremultiplication);
 #endif
-    static void swiftSetOwnershipIdentity(uintptr_t swiftState, mach_port_t taskIdToken);
+    SWIFT_UNSAFE static void swiftSetOwnershipIdentity(uintptr_t swiftState, mach_port_t taskIdToken);
     static void swiftSetSurfaceOwnershipIdentity(IOSurfaceRef, mach_port_t taskIdToken);
 
     static uintptr_t createPoolSwiftState();
-    static void destroyPoolSwiftState(uintptr_t poolState);
-    static uintptr_t takePoolSurface(uintptr_t poolState, IntSize, CGColorSpaceRef, Format, UseLosslessCompression);
-    static void addPoolSurface(uintptr_t poolState, uintptr_t swiftState);
-    static void discardAllPoolSurfaces(uintptr_t poolState);
-    static void setPoolSize(uintptr_t poolState, size_t);
+    SWIFT_UNSAFE static void destroyPoolSwiftState(uintptr_t poolState);
+    SWIFT_UNSAFE static uintptr_t takePoolSurface(uintptr_t poolState, IntSize, CGColorSpaceRef, Format, UseLosslessCompression);
+    SWIFT_UNSAFE static void addPoolSurface(uintptr_t poolState, uintptr_t swiftState);
+    SWIFT_UNSAFE static void discardAllPoolSurfaces(uintptr_t poolState);
+    SWIFT_UNSAFE static void setPoolSize(uintptr_t poolState, size_t);
 
-    RetainPtr<IOSurfaceRef> m_surface;
-    IntSize m_size;
-    size_t m_totalBytes { 0 };
-    std::optional<UsedFormat> m_format;
-    uintptr_t m_swiftState { 0 };
+    // Unavailable in Swift, which would write them through the file id: m_totalBytes and m_size bound the surface's memory.
+    SWIFT_UNAVAILABLE_IN_SWIFT RetainPtr<IOSurfaceRef> m_surface;
+    SWIFT_UNAVAILABLE_IN_SWIFT IntSize m_size;
+    SWIFT_UNAVAILABLE_IN_SWIFT size_t m_totalBytes { 0 };
+    SWIFT_UNAVAILABLE_IN_SWIFT std::optional<UsedFormat> m_format;
+    SWIFT_UNAVAILABLE_IN_SWIFT uintptr_t m_swiftState { 0 };
 
     WEBCORE_EXPORT friend WTF::TextStream& operator<<(WTF::TextStream&, const WebCore::IOSurface&);
 };
