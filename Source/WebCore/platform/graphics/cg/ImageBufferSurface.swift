@@ -525,6 +525,7 @@ final class ImageBufferSurfaceCore {
 
 extension ImageBufferSurfaceCore {
     // The core a facade's swiftState refers to, which the facade keeps alive.
+    @unsafe
     fileprivate static func borrowed(_ swiftState: UInt) -> ImageBufferSurfaceCore {
         // Safety: swiftState is the pointer retained() made, which its facade owns until destroySwiftState().
         unsafe Unmanaged<ImageBufferSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
@@ -622,7 +623,7 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func swiftCreateImage(_ swiftState: UInt) -> Unmanaged<CGImage>? {
-        guard let image = ImageBufferSurfaceCore.borrowed(swiftState).createImage() else {
+        guard let image = unsafe ImageBufferSurfaceCore.borrowed(swiftState).createImage() else {
             return nil
         }
         // Safety: the +1 retain passes to the C++ caller, which adopts it with adoptCF.
@@ -632,7 +633,7 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func swiftCreateImageReference(_ swiftState: UInt) -> Unmanaged<CGImage>? {
-        guard let image = ImageBufferSurfaceCore.borrowed(swiftState).createImageReference() else {
+        guard let image = unsafe ImageBufferSurfaceCore.borrowed(swiftState).createImageReference() else {
             return nil
         }
         // Safety: the +1 retain passes to the C++ caller, which adopts it with adoptCF.
@@ -643,31 +644,31 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func swiftFlushContextDraws(_ swiftState: UInt, _ contextHasDrawn: Bool) -> Bool {
-        ImageBufferSurfaceCore.borrowed(swiftState).flushContextDraws(contextHasDrawn: contextHasDrawn)
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).flushContextDraws(contextHasDrawn: contextHasDrawn)
     }
 
     @cxx
     @implementation
     static func swiftPrepareForExternalWrite(_ swiftState: UInt, _ contextHasDrawn: Bool) {
-        ImageBufferSurfaceCore.borrowed(swiftState).prepareForExternalWrite(contextHasDrawn: contextHasDrawn)
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).prepareForExternalWrite(contextHasDrawn: contextHasDrawn)
     }
 
     @cxx
     @implementation
     static func swiftMayHaveOutstandingBackingStoreReferences(_ swiftState: UInt) -> Bool {
-        ImageBufferSurfaceCore.borrowed(swiftState).hasOutstandingBackingStoreReferences
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).hasOutstandingBackingStoreReferences
     }
 
     @cxx
     @implementation
     static func swiftSubmitDrawingCommands(_ swiftState: UInt) {
-        ImageBufferSurfaceCore.borrowed(swiftState).submitDrawingCommands()
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).submitDrawingCommands()
     }
 
     @cxx
     @implementation
     static func swiftSinkIntoImage(_ swiftState: UInt) -> Unmanaged<CGImage>? {
-        guard let image = ImageBufferSurfaceCore.borrowed(swiftState).sinkIntoImage() else {
+        guard let image = unsafe ImageBufferSurfaceCore.borrowed(swiftState).sinkIntoImage() else {
             return nil
         }
         // Safety: the +1 retain passes to the C++ caller, which adopts it with adoptCF.
@@ -677,43 +678,43 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func swiftReleasePlatformContext(_ swiftState: UInt) {
-        ImageBufferSurfaceCore.borrowed(swiftState).releasePlatformContext()
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).releasePlatformContext()
     }
 
     @cxx
     @implementation
     static func swiftSetVolatile(_ swiftState: UInt) -> Bool {
-        ImageBufferSurfaceCore.borrowed(swiftState).setVolatile()
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).setVolatile()
     }
 
     @cxx
     @implementation
     static func swiftSetNonVolatile(_ swiftState: UInt) -> WebCore.SetNonVolatileResult {
-        ImageBufferSurfaceCore.borrowed(swiftState).setNonVolatile()
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).setNonVolatile()
     }
 
     @cxx
     @implementation
     static func swiftVolatilityState(_ swiftState: UInt) -> WebCore.VolatilityState {
-        ImageBufferSurfaceCore.borrowed(swiftState).volatilityState
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).volatilityState
     }
 
     @cxx
     @implementation
     static func swiftSetVolatilityState(_ swiftState: UInt, _ state: WebCore.VolatilityState) {
-        ImageBufferSurfaceCore.borrowed(swiftState).setVolatilityState(state)
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).setVolatilityState(state)
     }
 
     @cxx
     @implementation
     static func swiftSetSurfacePool(_ swiftState: UInt, _ poolState: UInt) {
-        ImageBufferSurfaceCore.borrowed(swiftState).setPool(unsafe IOSurfacePoolCore.borrowed(poolState))
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).setPool(unsafe IOSurfacePoolCore.borrowed(poolState))
     }
 
     @cxx
     @implementation
     static func swiftMoveSurfaceToPool(_ swiftState: UInt) {
-        ImageBufferSurfaceCore.borrowed(swiftState).moveSurfaceToPool()
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).moveSurfaceToPool()
     }
 
     @cxx
@@ -726,7 +727,7 @@ extension WebCore.ImageBufferSurface {
     @cxx
     @implementation
     static func swiftTakeDisplayCopySendRight(_ swiftState: UInt) -> mach_port_t {
-        ImageBufferSurfaceCore.borrowed(swiftState).takeDisplayCopySendRight()
+        unsafe ImageBufferSurfaceCore.borrowed(swiftState).takeDisplayCopySendRight()
     }
     #endif
 

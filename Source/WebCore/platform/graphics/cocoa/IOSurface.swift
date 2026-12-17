@@ -1317,11 +1317,6 @@ extension IOSurfaceCore {
         // Safety: swiftState is the pointer retained() made, which its facade owns until it releases or adopts it.
         unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
     }
-
-    fileprivate static func adopted(_ swiftState: UInt) -> IOSurfaceCore {
-        // Safety: swiftState is the pointer retained() made, whose +1 this takes over, once.
-        unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeRetainedValue()
-    }
 }
 
 extension IOSurfacePoolCore {
@@ -1405,7 +1400,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
-        _ = IOSurfaceCore.adopted(swiftState)
+        unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).release()
     }
 
     @cxx
@@ -1594,7 +1589,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func addPoolSurface(_ poolState: UInt, _ swiftState: UInt) {
-        let surface = IOSurfaceCore.adopted(swiftState)
+        let surface = unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeRetainedValue()
         unsafe IOSurfacePoolCore.borrowed(poolState)?.addSurface(surface)
     }
 
