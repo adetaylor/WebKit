@@ -84,8 +84,7 @@ inline std::optional<WebCore::SecurityOriginData> extractProcessSpeaksForDomainW
 }
 
 // The caller documents where the value is checked, as for IPC::UnvalidatedReason::ValidatedElsewhere.
-// Note: Cannot be marked SWIFT_UNSAFE until its caller in WebAuthenticatorCoordinatorProxy.swift is updated with `unsafe`.
-[[nodiscard]] inline std::optional<WebCore::SecurityOriginData> extractValidatedElsewhere(IPC::Untrusted<std::optional<WebCore::SecurityOriginData>> untrustedOrigin)
+[[nodiscard]] SWIFT_UNSAFE inline std::optional<WebCore::SecurityOriginData> extractValidatedElsewhere(IPC::Untrusted<std::optional<WebCore::SecurityOriginData>> untrustedOrigin)
 {
     return WTF::move(untrustedOrigin).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::ValidatedElsewhere);
 }
