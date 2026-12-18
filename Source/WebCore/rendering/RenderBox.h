@@ -479,6 +479,8 @@ public:
     virtual bool hasIntrinsicAspectRatio() const { return isBlockLevelReplacedOrAtomicInline() && (isImage() || isRenderVideo() || isRenderHTMLCanvas() || isRenderViewTransitionCapture()); }
     virtual std::optional<double> preferredAspectRatio() const;
     virtual FloatSize preferredAspectRatioAsSize() const;
+    // FIXME: Make this protected once Swift can reach a base class's protected members; it is public for RenderImage.swift.
+    FloatSize styleAspectRatioLogicalSize() const;
 
     inline bool stretchesToViewport() const;
 
@@ -632,6 +634,12 @@ public:
     bool requiresLayer() const override;
     NODELETE bool requiresLayerWithScrollableArea() const;
 
+    // FIXME: Make these private or protected once Swift can reach a base class's protected members; they are public for RenderReplaced.swift and RenderImage.swift.
+    bool isBlockSizeResolvableForStretch() const;
+    Style::PreferredSize stylePreferredSize(bool isLogical, bool isWidth) const;
+    Style::MinimumSize styleMinimumSize(bool isLogical, bool isWidth) const;
+    Style::MaximumSize styleMaximumSize(bool isLogical, bool isWidth) const;
+
 protected:
     RenderBox(Type, Element&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag> = { }, TypeSpecificFlags = { });
     RenderBox(Type, Document&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag> = { }, TypeSpecificFlags = { });
@@ -698,8 +706,6 @@ protected:
     void addOverflowWithRendererOffset(const RenderBox&, LayoutSize, OptionSet<ComputeOverflowOptions> = { });
 
 private:
-    bool isBlockSizeResolvableForStretch() const;
-
     void addMarginBoxOverflow(const RenderBox&, LayoutSize offsetFromThis, OptionSet<ComputeOverflowOptions>);
 
     void updateShapeOutsideInfoAfterStyleChange(const Style::ComputedStyle&, const Style::ComputedStyle* oldStyle, Style::Difference);
@@ -759,7 +765,6 @@ private:
     LayoutUnit containingBlockLogicalWidthForContentBody() const;
     bool canBeProgramaticallyScrolledBody() const;
     OptionalDouble preferredAspectRatioBody() const;
-    FloatSize styleAspectRatioLogicalSize() const;
     bool hasRelativeLogicalHeightBody() const;
     LayoutOptionalOutsets allowedLayoutOverflowBody() const;
     LayoutUnit adjustIntrinsicLogicalHeightForBoxSizingBody(LayoutUnit) const;
@@ -810,9 +815,6 @@ private:
     static const RenderReplaced* asRenderReplaced(const RenderObject&);
     static const RenderBlockFlow* asRenderBlockFlow(const RenderObject&);
     static const RenderFlexibleBox* asRenderFlexibleBox(const RenderObject&);
-    Style::PreferredSize stylePreferredSize(bool isLogical, bool isWidth) const;
-    Style::MinimumSize styleMinimumSize(bool isLogical, bool isWidth) const;
-    Style::MaximumSize styleMaximumSize(bool isLogical, bool isWidth) const;
     Style::ZoomFactor styleUsedZoomForLength() const;
     static LayoutUnit resolveNonnegativeLengthZoom(NonnegativeLength, Style::ZoomFactor);
     static bool arePreferredSizesEqual(Style::PreferredSize, Style::PreferredSize);
