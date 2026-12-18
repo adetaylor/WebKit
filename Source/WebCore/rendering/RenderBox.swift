@@ -594,7 +594,7 @@ extension WebCore.RenderBox {
     }
 
     @inline(always)
-    private func isResolveableStretchSize<S: CSSSizingLength>(_ size: S) -> Bool {
+    func isResolveableStretchSize(_ size: WebCore.Style.PreferredSize) -> Bool {
         size.isStretch() && (size.isFillAvailable() || isBlockSizeResolvableForStretch())
     }
 
@@ -628,7 +628,7 @@ extension WebCore.RenderBox {
     }
 
     @inline(always)
-    fileprivate func styleHasAspectRatio() -> Bool {
+    func styleHasAspectRatio() -> Bool {
         (boxStyleFlags() & 4) != 0
     }
 
