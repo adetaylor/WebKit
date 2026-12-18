@@ -58,7 +58,7 @@ private:
     void paintReplaced(PaintInfo&, const LayoutPoint&) final;
 
     void update();
-};
+} SWIFT_PRIVATE_FILEID("WebCore/RenderModel.swift");
 
 } // namespace WebCore
 

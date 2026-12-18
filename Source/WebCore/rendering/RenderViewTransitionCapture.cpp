@@ -32,7 +32,6 @@
 #include "RenderLayer.h"
 #include "RenderObjectInlines.h"
 #include "StyleContain.h"
-#include "StyleObjectViewBox.h"
 #include <wtf/HexNumber.h>
 #include <wtf/TZoneMallocInlines.h>
 
@@ -47,31 +46,6 @@ RenderViewTransitionCapture::RenderViewTransitionCapture(Type type, Document& do
 }
 
 RenderViewTransitionCapture::~RenderViewTransitionCapture() = default;
-
-RefPtr<ImageBuffer> RenderViewTransitionCapture::image()
-{
-    if (!style().objectViewBox().isNone())
-        return nullptr;
-    return m_oldImage;
-}
-
-void RenderViewTransitionCapture::setImage(RefPtr<ImageBuffer> oldImage)
-{
-    m_oldImage = oldImage;
-    if (hasLayer())
-        protect(layer())->contentChanged(ContentChangeType::Image);
-    if (parent())
-        repaint();
-}
-
-RefPtr<NativeImage> RenderViewTransitionCapture::displayOnlyImage() const
-{
-    // FIXME: An object-view-box needs a source sub-rect, which GraphicsLayer cannot express, so such
-    // a capture is painted, and shows nothing.
-    if (!style().objectViewBox().isNone())
-        return nullptr;
-    return m_oldDisplayOnlyImage;
-}
 
 void RenderViewTransitionCapture::setDisplayOnlyImage(RefPtr<NativeImage>&& oldImage)
 {
@@ -90,21 +64,9 @@ void RenderViewTransitionCapture::paintReplaced(PaintInfo& paintInfo, const Layo
     paintReplacedBody(LentGraphicsContext { paintInfo.context() }, paintOffset);
 }
 
-bool RenderViewTransitionCapture::hasNoObjectViewBox() const
-{
-    return style().objectViewBox().isNone();
-}
-
 bool RenderViewTransitionCapture::hasPaintContainment() const
 {
     return style().usedContain().contains(Style::ContainValue::Paint);
-}
-
-std::optional<FloatSize> RenderViewTransitionCapture::oldImageLogicalSize() const
-{
-    if (!m_oldImage)
-        return std::nullopt;
-    return FloatSize(m_oldImage->logicalSize());
 }
 
 void RenderViewTransitionCapture::drawOldImageBuffer(NOESCAPE LentGraphicsContext context, FloatRect dstRect, FloatRect srcRect) const

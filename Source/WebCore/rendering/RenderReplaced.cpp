@@ -88,6 +88,7 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderReplaced);
 
 const int cDefaultWidth = 300;
 const int cDefaultHeight = 150;
+static_assert(cDefaultWidth == 300 && cDefaultHeight == 150, "RenderReplaced.swift uses these values");
 
 RenderReplaced::RenderReplaced(Type type, Element& element, UniqueRef<Style::ComputedStyle>&& style, OptionSet<ReplacedFlag> flags)
     : RenderBox(type, element, WTF::move(style), { }, flags)
@@ -116,19 +117,6 @@ RenderReplaced::RenderReplaced(Type type, Document& document, UniqueRef<Style::C
 }
 
 RenderReplaced::~RenderReplaced() = default;
-
-bool RenderReplaced::shouldRespectZeroIntrinsicWidth() const
-{
-    return zoomedNaturalDimensions().width.has_value();
-}
-
-bool RenderReplaced::shouldRespectZeroIntrinsicHeight() const
-{
-    auto naturalDimensions = zoomedNaturalDimensions();
-    if (!naturalDimensions.height)
-        return false;
-    return !naturalDimensions.width || !(naturalDimensions.hasUsableAspectRatio() || style().aspectRatio().hasRatio());
-}
 
 void RenderReplaced::styleDidChange(Style::Difference diff, const Style::ComputedStyle* oldStyle)
 {
@@ -185,19 +173,6 @@ void RenderReplaced::layout()
         if (shouldRepaintOnSizeChange(*this))
             repaint();
     }
-}
-
-void RenderReplaced::intrinsicSizeChanged()
-{
-    int scaledWidth = static_cast<int>(cDefaultWidth * style().usedZoom());
-    int scaledHeight = static_cast<int>(cDefaultHeight * style().usedZoom());
-    m_intrinsicSize = IntSize(scaledWidth, scaledHeight);
-    setNeedsLayoutAndInvalidateContentLogicalWidths();
-}
-
-bool RenderReplaced::shouldDrawSelectionTint() const
-{
-    return selectionState() != HighlightState::None && !document().printing();
 }
 
 inline static bool contentContainsReplacedElement(const Vector<WeakPtr<RenderedDocumentMarker>>& markers, const Element& element)
@@ -416,92 +391,7 @@ void RenderReplaced::paint(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
 
 bool RenderReplaced::shouldPaint(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
 {
-    if ((paintInfo.paintBehavior.contains(PaintBehavior::ExcludeSelection)) && isSelected())
-        return false;
-
-    if (paintInfo.paintBehavior.contains(PaintBehavior::ExcludeReplacedContentExceptForIFrames) && !isRenderIFrame())
-        return false;
-
-    if (paintInfo.phase != PaintPhase::Foreground
-        && paintInfo.phase != PaintPhase::Outline
-        && paintInfo.phase != PaintPhase::SelfOutline
-        && paintInfo.phase != PaintPhase::Selection
-        && paintInfo.phase != PaintPhase::Mask
-        && paintInfo.phase != PaintPhase::ClippingMask
-        && paintInfo.phase != PaintPhase::EventRegion
-#if ENABLE(AX_CUSTOM_COLOR_MODE)
-        && paintInfo.phase != PaintPhase::AXCustomColorCollectBackgrounds
-        && paintInfo.phase != PaintPhase::AXCustomColorComputeBackdrops
-#endif
-        && paintInfo.phase != PaintPhase::Accessibility)
-        return false;
-
-    if (!paintInfo.shouldPaintWithinRoot(*this))
-        return false;
-
-    // if we're invisible or haven't received a layout yet, then just bail.
-    if (usedStyle().visibility() != UsedVisibility::Visible)
-        return false;
-
-    LayoutRect paintRect(visualOverflowRect());
-    paintRect.moveBy(paintOffset + location());
-
-    // Early exit if the element touches the edges.
-    LayoutUnit top = paintRect.y();
-    LayoutUnit bottom = paintRect.maxY();
-
-    LayoutRect localRepaintRect = paintInfo.rect;
-    if (paintRect.x() >= localRepaintRect.maxX() || paintRect.maxX() <= localRepaintRect.x())
-        return false;
-
-    if (top >= localRepaintRect.maxY() || bottom <= localRepaintRect.y())
-        return false;
-
-    return true;
-}
-
-bool RenderReplaced::hasReplacedLogicalHeight() const
-{
-    if (style().logicalHeight().isAuto())
-        return style().logicalHeight().isCalcSize();
-
-    if (style().logicalHeight().isFixed())
-        return true;
-
-    if (style().logicalHeight().isPercentOrCalculated())
-        return !hasAutoHeightOrContainingBlockWithAutoHeight();
-
-    if (style().logicalHeight().isIntrinsic())
-        return !style().aspectRatio().hasRatio();
-
-    return isResolveableStretchSize(style().logicalHeight());
-}
-
-bool RenderReplaced::setNeedsLayoutIfNeededAfterIntrinsicSizeChange()
-{
-    invalidateContentLogicalWidths();
-
-    // If the actual area occupied by the image has changed and it is not constrained by style then a layout is required.
-    bool imageSizeIsConstrained = style().logicalWidth().isSpecified() && style().logicalHeight().isSpecified()
-        && !style().logicalMinWidth().isIntrinsic() && !style().logicalMaxWidth().isIntrinsic()
-        && !style().logicalMinHeight().isIntrinsic() && !style().logicalMaxHeight().isIntrinsic()
-        && !hasAutoHeightOrContainingBlockWithAutoHeight(UpdatePercentageHeightDescendants::No);
-
-    // FIXME: We only need to recompute the containing block's preferred size
-    // if the containing block's size depends on the image's size (i.e., the container uses shrink-to-fit sizing).
-    // There's no easy way to detect that shrink-to-fit is needed, always force a layout.
-    bool containingBlockNeedsToRecomputePreferredSize =
-        style().logicalWidth().isPercentOrCalculated()
-        || style().logicalMaxWidth().isPercentOrCalculated()
-        || style().logicalMinWidth().isPercentOrCalculated();
-
-    // Flex and grid layout use the intrinsic image width/height even if width/height are specified.
-    if (!imageSizeIsConstrained || containingBlockNeedsToRecomputePreferredSize || isFlexItem() || isGridItem()) {
-        setNeedsLayout();
-        return true;
-    }
-
-    return false;
+    return shouldPaintReplaced(paintInfo, paintInfo.paintBehavior, paintInfo.rect, paintOffset);
 }
 
 static bool isVideoWithDefaultObjectSize(const RenderReplaced* maybeVideo)
@@ -717,11 +607,6 @@ std::optional<LayoutSize> RenderReplaced::zoomedNaturalSize() const
     return LayoutSize { FloatSize { *naturalDimensions.width, *naturalDimensions.height } };
 }
 
-LayoutRect RenderReplaced::replacedContentRect() const
-{
-    return replacedContentRect(zoomedNaturalDimensions());
-}
-
 LayoutRect RenderReplaced::replacedContentRect(NaturalDimensions zoomedNaturalDimensions) const
 {
     LayoutRect contentRect = contentBoxRect();
@@ -737,12 +622,6 @@ LayoutRect RenderReplaced::replacedContentRect(NaturalDimensions zoomedNaturalDi
     auto concreteObjectSize = ReplacedElementSizing { contentRect.size(), style().objectFit() }.resolve(zoomedNaturalDimensions);
 
     return placeConcreteObject(style(), contentRect, LayoutSize { concreteObjectSize.size() });
-}
-
-LayoutRect RenderReplaced::replacedContentPaintRect() const
-{
-    auto naturalDimensions = zoomedNaturalDimensions();
-    return replacedContentPaintRect(replacedContentRect(naturalDimensions), naturalDimensions);
 }
 
 LayoutRect RenderReplaced::replacedContentPaintRect(const LayoutRect& replacedContentRect, NaturalDimensions zoomedNaturalDimensions) const
@@ -1157,27 +1036,6 @@ PositionWithAffinity RenderReplaced::positionForPoint(const LayoutPoint& point, 
     return RenderBox::positionForPoint(point, source, fragment);
 }
 
-LayoutRect RenderReplaced::selectionRectForRepaint(const RenderLayerModelObject* repaintContainer, bool clipToVisibleContent)
-{
-    ASSERT(!needsLayout());
-
-    if (!isSelected())
-        return LayoutRect();
-    
-    LayoutRect rect = localSelectionRect();
-    if (clipToVisibleContent)
-        return computeRectForRepaint(rect, repaintContainer);
-    return localToContainerQuad(FloatRect(rect), repaintContainer).enclosingBoundingBox();
-}
-
-LayoutRect RenderReplaced::localSelectionRect(bool checkWhetherSelected) const
-{
-    if (checkWhetherSelected && !isSelected())
-        return LayoutRect();
-
-    return LayoutRect(LayoutPoint(), borderBoxSize());
-}
-
 bool RenderReplaced::isSelected() const
 {
     return isHighlighted(selectionState(), view().selection());
@@ -1202,48 +1060,6 @@ bool RenderReplaced::isHighlighted(HighlightState state, const RenderHighlight& 
         return !selectionStart && selectionEnd == end;
     ASSERT_NOT_REACHED();
     return false;
-}
-
-auto RenderReplaced::localRectsForRepaint(RepaintOutlineBounds repaintOutlineBounds) const -> RepaintRects
-{
-    if (isInsideEntirelyHiddenLayer())
-        return { };
-
-    // The selectionRect can project outside of the overflowRect, so take their union
-    // for repainting to avoid selection painting glitches.
-    auto overflowRect = unionRect(localSelectionRect(false), visualOverflowRect());
-
-    // FIXME: layoutDelta needs to be applied in parts before/after transforms and
-    // repaint containers. https://bugs.webkit.org/show_bug.cgi?id=23308
-    overflowRect.move(view().frameView().layoutContext().layoutDelta());
-
-    auto rects = RepaintRects { overflowRect };
-    if (repaintOutlineBounds == RepaintOutlineBounds::Yes)
-        rects.outlineBoundsRect = localOutlineBoundsRepaintRect();
-
-    return rects;
-}
-
-bool RenderReplaced::isContentLikelyVisibleInViewport()
-{
-    if (!isVisibleIgnoringGeometry())
-        return false;
-
-    CheckedRef frameView = view().frameView();
-    auto visibleRect = LayoutRect(frameView->windowToContents(frameView->windowClipRect()));
-    auto contentRect = computeRectForRepaint(replacedContentRect(), nullptr);
-
-    // Content rectangle may be empty because it is intrinsically sized and the content has not loaded yet.
-    if (contentRect.isEmpty() && (style().logicalWidth().isAuto() || style().logicalHeight().isAuto()))
-        return visibleRect.contains(contentRect.location());
-
-    return visibleRect.intersects(contentRect);
-}
-
-bool RenderReplaced::shouldInvalidateContentWidths() const
-{
-    // If the height is a percentage and the width is auto, then the containingBlocks's height changing can cause this node to change it's preferred width because it maintains aspect ratio.
-    return (hasRelativeLogicalHeight() || (isGridItem() && hasStretchedLogicalHeight())) && style().logicalWidth().isAuto();
 }
 
 LayoutSize RenderReplaced::intrinsicSize() const

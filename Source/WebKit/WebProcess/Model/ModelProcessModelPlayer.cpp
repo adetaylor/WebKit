@@ -363,18 +363,6 @@ void ModelProcessModelPlayer::configureGraphicsLayer(WebCore::GraphicsLayer& gra
     );
 }
 
-void ModelProcessModelPlayer::handleMouseDown(const WebCore::LayoutPoint&, MonotonicTime)
-{
-}
-
-void ModelProcessModelPlayer::handleMouseMove(const WebCore::LayoutPoint&, MonotonicTime)
-{
-}
-
-void ModelProcessModelPlayer::handleMouseUp(const WebCore::LayoutPoint&, MonotonicTime)
-{
-}
-
 void ModelProcessModelPlayer::enterFullscreen()
 {
 }
@@ -406,51 +394,6 @@ bool ModelProcessModelPlayer::supportsTransform(WebCore::TransformationMatrix tr
     return ModelProcessModelPlayerTransformState::transformSupported(transform);
 }
 
-void ModelProcessModelPlayer::getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayer::setCamera(WebCore::HTMLModelElementCamera camera, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void ModelProcessModelPlayer::isPlayingAnimation(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void ModelProcessModelPlayer::setAnimationIsPlaying(WebCore::NodeIdentifier, bool isPlaying, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void ModelProcessModelPlayer::isLoopingAnimation(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayer::setIsLoopingAnimation(WebCore::NodeIdentifier, bool isLooping, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void ModelProcessModelPlayer::animationDuration(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayer::animationCurrentTime(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayer::setAnimationCurrentTime(WebCore::NodeIdentifier, Seconds currentTime, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
 WebCore::ModelPlayerAccessibilityChildren ModelProcessModelPlayer::accessibilityChildren()
 {
     return { };
@@ -476,8 +419,9 @@ void ModelProcessModelPlayer::setLoop(WebCore::NodeIdentifier nodeID, bool loop)
     send(Messages::ModelProcessModelPlayerProxy::SetLoop(nodeID, loop));
 }
 
-void ModelProcessModelPlayer::setPlaybackRate(WebCore::NodeIdentifier nodeID, double playbackRate, CompletionHandler<void(double effectivePlaybackRate)>&& completionHandler)
+void ModelProcessModelPlayer::setPlaybackRate(WebCore::NodeIdentifier nodeID, double playbackRate, WebCore::ModelPlayerDoubleHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     ensureAnimationState(nodeID).playbackState.setPlaybackRate(playbackRate);
     sendWithAsyncReply(Messages::ModelProcessModelPlayerProxy::SetPlaybackRate(nodeID, playbackRate), WTF::move(completionHandler));
 }
@@ -498,8 +442,9 @@ bool ModelProcessModelPlayer::paused(WebCore::NodeIdentifier nodeID) const
     return true;
 }
 
-void ModelProcessModelPlayer::setPaused(WebCore::NodeIdentifier nodeID, bool paused, CompletionHandler<void(bool succeeded)>&& completionHandler)
+void ModelProcessModelPlayer::setPaused(WebCore::NodeIdentifier nodeID, bool paused, WebCore::ModelPlayerBoolHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     sendWithAsyncReply(Messages::ModelProcessModelPlayerProxy::SetPaused(nodeID, paused), WTF::move(completionHandler));
 }
 
@@ -515,8 +460,9 @@ Seconds ModelProcessModelPlayer::currentTime(WebCore::NodeIdentifier nodeID) con
     return animationState->playbackState.currentTime();
 }
 
-void ModelProcessModelPlayer::setCurrentTime(WebCore::NodeIdentifier nodeID, Seconds currentTime, CompletionHandler<void()>&& completionHandler)
+void ModelProcessModelPlayer::setCurrentTime(WebCore::NodeIdentifier nodeID, Seconds currentTime, WebCore::ModelPlayerVoidHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     ASSERT(RunLoop::isMain());
     auto& animationState = ensureAnimationState(nodeID);
     double durationSeconds = animationState.playbackState.duration().seconds();
@@ -542,7 +488,7 @@ void ModelProcessModelPlayer::setCurrentTime(WebCore::NodeIdentifier nodeID, Sec
     });
 }
 
-void ModelProcessModelPlayer::setEnvironmentMap(Ref<WebCore::SharedBuffer>&& data, const URL& sourceURL)
+void ModelProcessModelPlayer::setEnvironmentMap(Ref<WebCore::SharedBuffer> data, URL sourceURL)
 {
     m_environmentMapKind = WebCore::EnvironmentMapKind::Custom;
     m_environmentMapURL = sourceURL;
@@ -589,7 +535,7 @@ void ModelProcessModelPlayer::setHasPortal(bool hasPortal)
 
 #if ENABLE(SPATIAL_PORTAL)
 
-void ModelProcessModelPlayer::setPortalTransform(const WebCore::UsedPortalTransform& portalTransform)
+void ModelProcessModelPlayer::setPortalTransform(WebCore::UsedPortalTransform portalTransform)
 {
     // Deliberately unconditional. Skipping the send when the value matches the default
     // would leave a portal whose portal-transform is the initial `auto` indistinguishable
@@ -607,7 +553,7 @@ void ModelProcessModelPlayer::setPortalAction(WebCore::PortalActionKind kind)
     send(Messages::ModelProcessModelPlayerProxy::SetPortalAction(m_portalAction));
 }
 
-void ModelProcessModelPlayer::setAnchor(WebCore::NodeIdentifier nodeID, std::optional<WebCore::NodeIdentifier> anchorNode, const String& placement)
+void ModelProcessModelPlayer::setAnchor(WebCore::NodeIdentifier nodeID, std::optional<WebCore::NodeIdentifier> anchorNode, String placement)
 {
     send(Messages::ModelProcessModelPlayerProxy::SetAnchor(nodeID, anchorNode, placement));
 }
@@ -638,9 +584,9 @@ static std::optional<PortalLayerBacking> portalLayerBacking(WebCore::GraphicsLay
     return PortalLayerBacking { WTF::move(bufferSet), backingStore->isOpaque() };
 }
 
-void ModelProcessModelPlayer::setPortalPromotedChildren(const Vector<WebCore::PortalPromotedChild>& children)
+void ModelProcessModelPlayer::setPortalPromotedChildren(Vector<WebCore::PortalPromotedChild> children)
 {
-    m_portalPromotedChildren = children;
+    m_portalPromotedChildren = WTF::move(children);
     m_portalFrameRetries = 0;
     resolvePortalHostedLayers();
 }
@@ -670,7 +616,7 @@ bool ModelProcessModelPlayer::hostsPortalPromotedChild(WebCore::NodeIdentifier r
     return m_displayedPortalChildren.contains(rootNodeID);
 }
 
-void ModelProcessModelPlayer::setPromotedChildAnchor(WebCore::NodeIdentifier rootNodeID, std::optional<WebCore::NodeIdentifier> anchorNode, const String& placement)
+void ModelProcessModelPlayer::setPromotedChildAnchor(WebCore::NodeIdentifier rootNodeID, std::optional<WebCore::NodeIdentifier> anchorNode, String placement)
 {
     send(Messages::ModelProcessModelPlayerProxy::SetPromotedChildAnchor(rootNodeID, anchorNode, placement));
 }
@@ -865,12 +811,12 @@ void ModelProcessModelPlayer::setStageMode(WebCore::StageModeOperation stagemode
     send(Messages::ModelProcessModelPlayerProxy::SetStageMode(m_stageModeOperation));
 }
 
-void ModelProcessModelPlayer::beginStageModeTransform(const WebCore::TransformationMatrix& transform)
+void ModelProcessModelPlayer::beginStageModeTransform(WebCore::TransformationMatrix transform)
 {
     send(Messages::ModelProcessModelPlayerProxy::BeginStageModeTransform(transform));
 }
 
-void ModelProcessModelPlayer::updateStageModeTransform(const WebCore::TransformationMatrix& transform)
+void ModelProcessModelPlayer::updateStageModeTransform(WebCore::TransformationMatrix transform)
 {
     send(Messages::ModelProcessModelPlayerProxy::UpdateStageModeTransform(transform));
 }
@@ -880,8 +826,9 @@ void ModelProcessModelPlayer::endStageModeInteraction()
     send(Messages::ModelProcessModelPlayerProxy::EndStageModeInteraction());
 }
 
-void ModelProcessModelPlayer::animateModelToFitPortal(CompletionHandler<void(bool)>&& completionHandler)
+void ModelProcessModelPlayer::animateModelToFitPortal(WebCore::ModelPlayerBoolHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     sendWithAsyncReply(Messages::ModelProcessModelPlayerProxy::AnimateModelToFitPortal(), WTF::move(completionHandler));
 }
 
@@ -897,13 +844,15 @@ void ModelProcessModelPlayer::disableUnloadDelayForTesting()
 
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
 
-void ModelProcessModelPlayer::ensureImmersivePresentation(CompletionHandler<void(std::optional<WebCore::LayerHostingContextIdentifier>)>&& completion)
+void ModelProcessModelPlayer::ensureImmersivePresentation(WebCore::ModelPlayerLayerHostingContextHandler completionArgument)
 {
+    auto completion = completionArgument.take();
     sendWithAsyncReply(Messages::ModelProcessModelPlayerProxy::EnsureImmersivePresentation(), WTF::move(completion));
 }
 
-void ModelProcessModelPlayer::exitImmersivePresentation(CompletionHandler<void()>&& completion)
+void ModelProcessModelPlayer::exitImmersivePresentation(WebCore::ModelPlayerVoidHandler completionArgument)
 {
+    auto completion = completionArgument.take();
     sendWithAsyncReply(Messages::ModelProcessModelPlayerProxy::ExitImmersivePresentation(), WTF::move(completion));
 }
 
@@ -911,8 +860,9 @@ void ModelProcessModelPlayer::exitImmersivePresentation(CompletionHandler<void()
 
 #if ENABLE(CONNECTED_VOLUMETRIC_SCENE)
 
-void ModelProcessModelPlayer::enterVolumetricPresentation(CompletionHandler<void(std::optional<WebCore::LayerHostingContextIdentifier>)>&& completion)
+void ModelProcessModelPlayer::enterVolumetricPresentation(WebCore::ModelPlayerLayerHostingContextHandler completionArgument)
 {
+    auto completion = completionArgument.take();
     sendWithAsyncReply(Messages::ModelProcessModelPlayerProxy::EnterVolumetricPresentation(), WTF::move(completion));
 }
 
@@ -922,15 +872,16 @@ void ModelProcessModelPlayer::exitVolumetricPresentation()
     send(Messages::ModelProcessModelPlayerProxy::ExitVolumetricPresentation());
 }
 
-void ModelProcessModelPlayer::updateVolumetricPresentationSize(const WebCore::FloatSize& volumeSizeInMeters)
+void ModelProcessModelPlayer::updateVolumetricPresentationSize(WebCore::FloatSize volumeSizeInMeters)
 {
     send(Messages::ModelProcessModelPlayerProxy::UpdateVolumetricPresentationSize(volumeSizeInMeters));
 }
 
 #endif
 
-void ModelProcessModelPlayer::sceneGraphAsTextForTesting(std::optional<WebCore::NodeIdentifier> rootNode, Vector<std::pair<WebCore::NodeIdentifier, String>>&& modelLabels, const WebCore::ModelSceneGraphAsTextOptions& options, CompletionHandler<void(String&&)>&& completionHandler)
+void ModelProcessModelPlayer::sceneGraphAsTextForTesting(std::optional<WebCore::NodeIdentifier> rootNode, Vector<std::pair<WebCore::NodeIdentifier, String>> modelLabels, WebCore::ModelSceneGraphAsTextOptions options, WebCore::ModelPlayerStringHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     sendWithAsyncReply(Messages::ModelProcessModelPlayerProxy::SceneGraphAsTextForTesting(rootNode, modelLabels, options), WTF::move(completionHandler));
 }
 

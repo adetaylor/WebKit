@@ -62,6 +62,8 @@ public:
     bool setNeedsLayoutIfNeededAfterIntrinsicSizeChange();
 
     LayoutSize intrinsicSize() const final;
+    // FIXME: Remove this once Swift reaches a base class's protected members.
+    void renderReplacedSetIntrinsicSize(LayoutSize size) { setIntrinsicSize(size); }
 
     bool isContentLikelyVisibleInViewport();
     bool shouldInvalidateContentWidths() const override;
@@ -140,6 +142,9 @@ private:
     void constrainIntrinsicLogicalWidthContributionsByMinMax(LayoutUnit& minContentLogicalWidthContribution, LayoutUnit& maxContentLogicalWidthContribution) const final;
     virtual void paintReplaced(PaintInfo&, const LayoutPoint&) { }
 
+    // FIXME: Move shouldPaint to Swift when an @implementation can take a reference to a C++ value; this is its body, which takes PaintInfoView.
+    bool shouldPaintReplaced(NOESCAPE PaintInfoView, OptionSet<PaintBehavior>, LayoutRect dirtyRect, LayoutPoint paintOffset);
+
     RepaintRects localRectsForRepaint(RepaintOutlineBounds) const override;
 
     PositionWithAffinity positionForPoint(const LayoutPoint&, HitTestSource, const RenderFragmentContainer*) final;
@@ -157,7 +162,7 @@ private:
     bool hasReplacedLogicalHeight() const;
 
     mutable LayoutSize m_intrinsicSize;
-};
+} SWIFT_PRIVATE_FILEID("WebCore/RenderReplaced.swift");
 
 } // namespace WebCore
 

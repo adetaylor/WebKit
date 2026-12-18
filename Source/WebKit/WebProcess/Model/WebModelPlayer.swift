@@ -100,15 +100,19 @@ extension WebKit.WebModelPlayer {
         WebModelPlayerState.byPlayer[m_id.toUInt64()] = WebModelPlayerState()
     }
 
+    // A static member that takes the player's data, not self, because the destructor calls it.
     @cxx
     @implementation
     @MainActor
-    func destroyState() {
+    static func destroyState(_ id: WebCore.ModelPlayerIdentifier, _ hostedModelKeys: WebKit.WebModelPlayer.NodeIdentifierVector) {
+        guard let state = WebModelPlayerState.byPlayer[id.toUInt64()] else {
+            preconditionFailure("The player has no Swift state")
+        }
         // The order of the key set is the order the hosted models are destroyed in.
-        for nodeID in Array(m_hostedModelKeys) {
+        for nodeID in Array(hostedModelKeys) {
             state.hostedModels[nodeID.toUInt64()] = nil
         }
-        WebModelPlayerState.byPlayer[m_id.toUInt64()] = nil
+        WebModelPlayerState.byPlayer[id.toUInt64()] = nil
     }
 
     // Creates the hosted model on first use and records its key.
@@ -138,52 +142,64 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func applyPlaybackRate(_ nodeID: WebCore.NodeIdentifier, _ newRate: Double) {
-        let hosted = ensureHostedModel(nodeID)
-        hosted.playbackRate = newRate
-        if let animationStateToRestore = hosted.animationStateToRestore,
-            Optional(fromCxx: animationStateToRestore.effectivePlaybackRate()) != newRate
-        {
-            hosted.animationStateToRestore?.setCurrentTime(animationStateToRestore.currentTime(), WTF.MonotonicTime.now())
-            hosted.animationStateToRestore?.setPlaybackRate(newRate)
-        }
-        startUpdateLoopIfNeeded()
-    }
-
-    @cxx
-    @implementation
-    @MainActor
-    func applyPaused(_ nodeID: WebCore.NodeIdentifier, _ paused: Bool) -> Bool {
-        guard let hosted = state.hostedModel(nodeID) else {
-            return false
-        }
-        if let animationStateToRestore = hosted.animationStateToRestore {
-            if animationStateToRestore.paused() != paused {
+    override func setPlaybackRate(_ nodeID: WebCore.NodeIdentifier, _ newRate: Double, _ handler: WebCore.ModelPlayerDoubleHandler) {
+        withProtectedSelf(self) {
+            let hosted = ensureHostedModel(nodeID)
+            hosted.playbackRate = newRate
+            if let animationStateToRestore = hosted.animationStateToRestore,
+                Optional(fromCxx: animationStateToRestore.effectivePlaybackRate()) != newRate
+            {
                 hosted.animationStateToRestore?.setCurrentTime(animationStateToRestore.currentTime(), WTF.MonotonicTime.now())
-                hosted.animationStateToRestore?.setPaused(paused)
+                hosted.animationStateToRestore?.setPlaybackRate(newRate)
             }
-        } else {
-            play(nodeID, !paused)
+            startUpdateLoopIfNeeded()
+            var completionHandler = handler.take()
+            completionHandler(newRate)
         }
-        return !self.isPlaceholder() && (paused || self.duration(nodeID) > 0)
     }
 
     @cxx
     @implementation
     @MainActor
-    func applyCurrentTime(_ nodeID: WebCore.NodeIdentifier, _ currentTime: WTF.Seconds) {
-        let seconds = clamped(currentTime.seconds(), 0, self.duration(nodeID))
-        if let hosted = state.hostedModel(nodeID) {
-            if hosted.animationStateToRestore != nil {
-                hosted.animationStateToRestore?.setCurrentTime(WTF.Seconds(seconds), WTF.MonotonicTime.now())
-            } else {
-                hosted.loader?.setCurrentTime(seconds)
-                #if ENABLE_SPATIAL_PORTAL
-                pushAnchoredPortalChildTransforms(nodeID)
-                #endif
+    override func setPaused(_ nodeID: WebCore.NodeIdentifier, _ paused: Bool, _ handler: WebCore.ModelPlayerBoolHandler) {
+        withProtectedSelf(self) {
+            var completionHandler = handler.take()
+            guard let hosted = state.hostedModel(nodeID) else {
+                completionHandler(false)
+                return
             }
+            if let animationStateToRestore = hosted.animationStateToRestore {
+                if animationStateToRestore.paused() != paused {
+                    hosted.animationStateToRestore?.setCurrentTime(animationStateToRestore.currentTime(), WTF.MonotonicTime.now())
+                    hosted.animationStateToRestore?.setPaused(paused)
+                }
+            } else {
+                play(nodeID, !paused)
+            }
+            completionHandler(!self.isPlaceholder() && (paused || self.duration(nodeID) > 0))
         }
-        startUpdateLoopIfNeeded()
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    override func setCurrentTime(_ nodeID: WebCore.NodeIdentifier, _ currentTime: WTF.Seconds, _ handler: WebCore.ModelPlayerVoidHandler) {
+        withProtectedSelf(self) {
+            let seconds = clamped(currentTime.seconds(), 0, self.duration(nodeID))
+            if let hosted = state.hostedModel(nodeID) {
+                if hosted.animationStateToRestore != nil {
+                    hosted.animationStateToRestore?.setCurrentTime(WTF.Seconds(seconds), WTF.MonotonicTime.now())
+                } else {
+                    hosted.loader?.setCurrentTime(seconds)
+                    #if ENABLE_SPATIAL_PORTAL
+                    pushAnchoredPortalChildTransforms(nodeID)
+                    #endif
+                }
+            }
+            startUpdateLoopIfNeeded()
+            var completionHandler = handler.take()
+            completionHandler()
+        }
     }
 
     @cxx
@@ -197,6 +213,106 @@ extension WebKit.WebModelPlayer {
             hosted.playbackRate = playbackRate
         }
         hosted.animationStateToRestore = animationState
+    }
+
+    // MARK: Camera and animation
+
+    // The camera is not supported: its handler is dropped uncalled.
+    @cxx
+    @implementation
+    @MainActor
+    override func getCamera(_: WebCore.ModelPlayerCameraHandler) {}
+
+    @cxx
+    @implementation
+    @MainActor
+    override func setCamera(_: WebCore.HTMLModelElementCamera, _: WebCore.ModelPlayerBoolHandler) {}
+
+    // Whether an animation is playing, and its current time, are not supported: their handlers are dropped uncalled.
+    @cxx
+    @implementation
+    @MainActor
+    override func isPlayingAnimation(_: WebCore.NodeIdentifier, _: WebCore.ModelPlayerOptionalBoolHandler) {}
+
+    @cxx
+    @implementation
+    @MainActor
+    override func setAnimationIsPlaying(_: WebCore.NodeIdentifier, _: Bool, _: WebCore.ModelPlayerBoolHandler) {}
+
+    @cxx
+    @implementation
+    @MainActor
+    override func isLoopingAnimation(_ nodeID: WebCore.NodeIdentifier, _ handler: WebCore.ModelPlayerOptionalBoolHandler) {
+        withProtectedSelf(self) {
+            var completionHandler = handler.take()
+            completionHandler(hostedModelIsLooping(nodeID))
+        }
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    override func setIsLoopingAnimation(_ nodeID: WebCore.NodeIdentifier, _ shouldLoop: Bool, _ handler: WebCore.ModelPlayerBoolHandler) {
+        withProtectedSelf(self) {
+            self.setLoop(nodeID, shouldLoop)
+            var completionHandler = handler.take()
+            completionHandler(shouldLoop)
+        }
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    override func animationDuration(_ nodeID: WebCore.NodeIdentifier, _ handler: WebCore.ModelPlayerOptionalSecondsHandler) {
+        withProtectedSelf(self) {
+            var completionHandler = handler.take()
+            completionHandler(.init(WTF.Seconds(self.duration(nodeID))))
+        }
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    override func animationCurrentTime(_: WebCore.NodeIdentifier, _: WebCore.ModelPlayerOptionalSecondsHandler) {}
+
+    @cxx
+    @implementation
+    @MainActor
+    override func setAnimationCurrentTime(_: WebCore.NodeIdentifier, _: WTF.Seconds, _: WebCore.ModelPlayerBoolHandler) {}
+
+    // MARK: Reload
+
+    @cxx
+    @implementation
+    @MainActor
+    func reloadHostedModel(
+        _ nodeID: WebCore.NodeIdentifier,
+        _ modelSource: WebCore.Model,
+        _ size: WebCore.LayoutSize,
+        _ animationState: WebCore.ModelPlayerAnimationState,
+        _ stageMode: WebKit.WebModelPlayer.OptionalStageModeOperation,
+        _ entityTransform: WebKit.WebModelPlayer.OptionalTransformationMatrix
+    ) {
+        if WebKit.WebModelPlayer.disableReloading() {
+            return
+        }
+        withProtectedSelf(self) {
+            restoreAnimationState(nodeID, animationState)
+            loadHostedModel(nodeID, modelSource, size)
+            if let stageMode = Optional(fromCxx: stageMode) {
+                self.setStageMode(stageMode)
+            }
+            if let entityTransform = Optional(fromCxx: entityTransform) {
+                self.setEntityTransform(nodeID, entityTransform)
+            }
+        }
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func hasCurrentTransformState(_ nodeID: WebCore.NodeIdentifier) -> Bool {
+        Optional(fromCxx: hostedModelIsLooping(nodeID)) != nil && m_currentModel.get() != nil
     }
 
     @cxx
@@ -849,6 +965,51 @@ extension WebKit.WebModelPlayer {
         #endif
     }
 
+    // A copy of the buffer the display texture index names, or nil when the index is past the buffers.
+    @MainActor
+    private func displayBuffer() -> WTF.MachSendRight? {
+        if Int(m_displayTextureIndex) >= m_displayBuffers.size() {
+            return nil
+        }
+        return WebKit.WebModelPlayer.copySendRight(m_displayBuffers[Int(m_displayTextureIndex)])
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func contentsDisplayDelegate() -> WebKit.WebModelPlayer.RefPtrContentsDisplayDelegate {
+        if m_contentsDisplayDelegate.get() == nil, let buffer = displayBuffer() {
+            let modelDisplayDelegate = WebKit.ModelDisplayBufferDisplayDelegate.create(self, 1).get()
+            m_contentsDisplayDelegate = .init(modelDisplayDelegate)
+            modelDisplayDelegate.setDisplayBuffer(buffer)
+            #if HAVE_SUPPORT_HDR_DISPLAY && ENABLE_PIXEL_FORMAT_RGBA16F
+            if m_dynamicRangeLimit.value() == WebCore.PlatformDynamicRangeLimit.standard().value() {
+                modelDisplayDelegate.setContentsFormat(.RGBA8)
+            }
+            #endif
+        }
+        return .init(m_contentsDisplayDelegate.get())
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func presentDisplayBuffer() {
+        guard let buffer = displayBuffer() else {
+            return
+        }
+        guard contentsDisplayDelegate().get() != nil, let delegate = m_contentsDisplayDelegate.get() else {
+            return
+        }
+        #if HAVE_SUPPORT_HDR_DISPLAY && ENABLE_PIXEL_FORMAT_RGBA16F
+        delegate.setContentsFormat(m_usingStandardDynamicRange ? .RGBA8 : .RGBA16F)
+        #endif
+        delegate.setDisplayBuffer(buffer)
+        #if HAVE_SUPPORT_HDR_DISPLAY && ENABLE_PIXEL_FORMAT_RGBA16F
+        updateScreenHeadroomFromPage()
+        #endif
+    }
+
     @cxx
     @implementation
     @MainActor
@@ -897,7 +1058,10 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func snapshot(_ deviceSize: WebCore.FloatSize, _ colorSpace: WebCore.ColorSpace) -> WebKit.WebModelPlayer.RefPtrImageBuffer {
+    override func snapshotCurrentFrame(
+        _ deviceSize: WebCore.FloatSize,
+        _ colorSpace: WebCore.ColorSpace
+    ) -> WebKit.WebModelPlayer.RefPtrImageBuffer {
         guard let currentModel = m_currentModel.get(), m_hasRenderedFrame,
             Int(m_displayTextureIndex) < m_displayBuffers.size()
         else {
@@ -915,7 +1079,7 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func mouseDown(_ startingPoint: WebCore.LayoutPoint) {
+    override func handleMouseDown(_ startingPoint: WebCore.LayoutPoint, _: WTF.MonotonicTime) {
         m_initialPoint = .init(startingPoint)
         if createOrbitSimulatorIfNeeded() {
             // Seed from the current pose so a gesture after reload doesn't snap to default.
@@ -934,7 +1098,7 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func mouseMove(_ currentPoint: WebCore.LayoutPoint) {
+    override func handleMouseMove(_ currentPoint: WebCore.LayoutPoint, _: WTF.MonotonicTime) {
         guard let initialPoint = Optional(fromCxx: m_initialPoint) else {
             return
         }
@@ -950,7 +1114,7 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func mouseUp() {
+    override func handleMouseUp(_: WebCore.LayoutPoint, _: WTF.MonotonicTime) {
         m_initialPoint = .init()
         if let orbitSimulator = m_orbitSimulator.get() {
             orbitSimulator.gestureDidEnd()
@@ -1229,6 +1393,53 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
+    override func setEnvironmentMap(_ data: WebKit.WebModelPlayer.RefSharedBuffer, _ sourceURL: WTF.URL) {
+        m_environmentMapKind = WebCore.EnvironmentMapKind.Custom
+        m_environmentMapURL = sourceURL
+        m_environmentMap = .init(data)
+        m_environmentMapPushedToCurrentModel = false
+        withProtectedSelf(self) {
+            pushEnvironmentMapToModel()
+        }
+    }
+
+    #if ENABLE_SPATIAL_PORTAL
+    @cxx
+    @implementation
+    @MainActor
+    override func disableEnvironmentMap() {
+        if m_environmentMapKind == WebCore.EnvironmentMapKind.None {
+            return
+        }
+        m_environmentMapKind = WebCore.EnvironmentMapKind.None
+        m_environmentMapURL = WTF.URL()
+        m_environmentMap = .init()
+        m_environmentMapPushedToCurrentModel = false
+        withProtectedSelf(self) {
+            pushEnvironmentMapToModel()
+        }
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    override func enableSystemEnvironmentMap() {
+        if m_environmentMapKind == WebCore.EnvironmentMapKind.Default {
+            return
+        }
+        m_environmentMapKind = WebCore.EnvironmentMapKind.Default
+        m_environmentMapURL = WTF.URL()
+        m_environmentMap = .init()
+        m_environmentMapPushedToCurrentModel = false
+        withProtectedSelf(self) {
+            pushEnvironmentMapToModel()
+        }
+    }
+    #endif
+
+    @cxx
+    @implementation
+    @MainActor
     func pushEnvironmentMapToModel() {
         guard let currentModel = m_currentModel.get() else {
             return
@@ -1288,7 +1499,7 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func setPortalTransformValue(_ portalTransform: WebCore.UsedPortalTransform) {
+    override func setPortalTransform(_ portalTransform: WebCore.UsedPortalTransform) {
         m_portalTransform = .init(portalTransform)
         if let model = m_currentModel.get() {
             withProtectedSelf(self) {
@@ -1337,7 +1548,7 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func setPortalPromotedChildrenValue(_ children: WebKit.WebModelPlayer.PortalPromotedChildVector) {
+    override func setPortalPromotedChildren(_ children: WebKit.WebModelPlayer.PortalPromotedChildVector) {
         withProtectedSelf(self) {
             m_portalPromotedChildren = children
             resolvePortalPromotedChildren()
@@ -1393,7 +1604,7 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func setAnchorValue(
+    override func setAnchor(
         _ nodeID: WebCore.NodeIdentifier,
         _ anchorNode: WebKit.WebModelPlayer.OptionalNodeIdentifier,
         _ placement: WTF.String

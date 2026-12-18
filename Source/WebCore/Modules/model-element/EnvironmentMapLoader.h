@@ -34,6 +34,7 @@
 #include <wtf/Function.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/URL.h>
 
@@ -57,8 +58,8 @@ public:
     static Ref<EnvironmentMapLoader> create() { return adoptRef(*new EnvironmentMapLoader()); }
     ~EnvironmentMapLoader();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     void load(Element&, const URL&, LoadCompletionHandler&&);
     void cancel();
