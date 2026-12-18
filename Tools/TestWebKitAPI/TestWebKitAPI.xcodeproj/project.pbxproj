@@ -1039,6 +1039,7 @@
 				WebCore/ParsedContentType.cpp,
 				WebCore/PathTests.cpp,
 				WebCore/PixelBufferConversionTests.cpp,
+				WebCore/PixelConversionBench.cpp,
 				WebCore/PlanarImageConverterTests.cpp,
 				WebCore/PlatformCAAnimationKeyPath.cpp,
 				WebCore/PlatformDynamicRangeLimitTests.cpp,
