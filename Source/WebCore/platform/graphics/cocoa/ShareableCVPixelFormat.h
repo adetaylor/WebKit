@@ -131,8 +131,8 @@ enum class ShareableCVPixelFormat : uint8_t {
     Type_Lossy_422YpCbCr10PackedBiPlanarVideoRange,
 };
 
-NODELETE ShareableCVPixelFormat fromCVPixelFormat(OSType);
-NODELETE OSType toCVPixelFormat(ShareableCVPixelFormat);
+NODELETE WEBCORE_EXPORT ShareableCVPixelFormat fromCVPixelFormat(OSType);
+NODELETE WEBCORE_EXPORT OSType toCVPixelFormat(ShareableCVPixelFormat);
 
 } // namespace WebCore
 
