@@ -131,6 +131,7 @@ enum class ShareableCVPixelFormat : uint8_t {
     Type_Lossy_422YpCbCr10PackedBiPlanarVideoRange,
 };
 
+// Implemented in PixelFormats.swift.
 NODELETE WEBCORE_EXPORT ShareableCVPixelFormat fromCVPixelFormat(OSType);
 NODELETE WEBCORE_EXPORT OSType toCVPixelFormat(ShareableCVPixelFormat);
 

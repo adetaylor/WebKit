@@ -800,14 +800,18 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
         }
         let pixelBuffer = castBuffer(imageBuffer, to: CVPixelBuffer.self)
         let pixelFormat = CVPixelBufferGetPixelFormatType(pixelBuffer)
-        guard WebCore.PlanarImageConverter.isRegisteredPixelFormat(pixelFormat) else {
+        guard PixelFormats.isRegistered(pixelFormat) else {
             return sampleBuffer
         }
 
         let converter = pixelBufferConverter ?? PixelBufferConverterHolder()
         pixelBufferConverter = converter
         guard
-            let convertedPixelBuffer = WebCore.copyConvertedPixelBuffer(&converter.converter, pixelBuffer, WebCore.PixelBufferConverter.nearestCVPixelFormat(pixelFormat)),
+            let convertedPixelBuffer = WebCore.copyConvertedPixelBuffer(
+                &converter.converter,
+                pixelBuffer,
+                PixelFormats.nearestCVPixelFormat(pixelFormat)
+            ),
             let formatDescription = formatDescriptionWithAlphaImpl(castBuffer(convertedPixelBuffer, to: CVBuffer.self)),
             let convertedSampleBuffer = createSampleBufferWithPixelBuffer(convertedPixelBuffer, sampleBuffer, formatDescription)
         else {
@@ -1468,9 +1472,4 @@ private func formatRate(_ rate: Double) -> Swift.String {
     let tenths = (rate * 10).rounded()
     let magnitude = Int64(abs(tenths))
     return "\(tenths < 0 ? "-" : "")\(magnitude / 10).\(magnitude % 10)"
-}
-
-private func fourCCString(_ code: FourCharCode) -> Swift.String {
-    let bytes = [UInt8(truncatingIfNeeded: code >> 24), UInt8(truncatingIfNeeded: code >> 16), UInt8(truncatingIfNeeded: code >> 8), UInt8(truncatingIfNeeded: code)]
-    return Swift.String(decoding: bytes, as: Unicode.UTF8.self)
 }

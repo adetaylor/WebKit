@@ -38,6 +38,7 @@ import CoreVideo
 private import Cxx
 import Foundation
 import Synchronization
+internal import WebCore
 import WebCore_Private
 import WebKit_Internal
 import os
@@ -922,7 +923,7 @@ final class LibWebRTCCodecsEncoder {
                 return false
             }
             pixelBuffer = converted
-        } else if let pixelFormat = Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithoutAlpha(CVPixelBufferGetPixelFormatType(pixelBuffer))) {
+        } else if let pixelFormat = PixelFormats.pixelFormatWithoutAlpha(CVPixelBufferGetPixelFormatType(pixelBuffer)) {
             guard let converted = WebCore.copyConvertedPixelBuffer(&colorPlanesConverter, pixelBuffer, pixelFormat) else {
                 return false
             }

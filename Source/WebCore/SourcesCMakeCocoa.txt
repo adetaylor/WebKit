@@ -93,8 +93,6 @@ platform/gamepad/cocoa/GameControllerHapticEffect.mm @nonARC
 platform/gamepad/cocoa/GameControllerHapticEngines.mm @nonARC
 platform/gamepad/cocoa/GameControllerSoftLink.mm @nonARC @no-unify // SOFT_LINK_*_FOR_SOURCE defines non-inline symbols.
 
-platform/graphics/FormatConverter.cpp
-
 platform/graphics/angle/ANGLEUtilities.cpp
 
 platform/graphics/avfoundation/CDMFairPlayStreaming.cpp

@@ -72,18 +72,33 @@ struct YUVPixelFormatDescription {
     std::optional<SampleFormat> alpha { };
 };
 
-WEBCORE_EXPORT std::optional<YUVPixelFormatDescription> pixelFormatDescription(OSType);
+// What lookupYUVPixelFormatDescription() finds.
+// FIXME: (rdar://192728798) A Swift function returning a std::optional of this size never writes its has-value flag, so it returns this.
+struct YUVPixelFormatLookup {
+    bool found { false };
+    YUVPixelFormatDescription description { };
+};
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template specialization, so it names these through aliases.
+using OptionalSampleFormat = std::optional<SampleFormat>;
+using OptionalPixelFormat = std::optional<OSType>;
+
+// Implemented in PixelFormats.swift.
+WEBCORE_EXPORT YUVPixelFormatLookup lookupYUVPixelFormatDescription(OSType);
 WEBCORE_EXPORT std::optional<OSType> pixelFormat(ChromaSubsampling, SampleFormat color, bool isFullRange, std::optional<SampleFormat> alpha = { });
-
-// pixelFormat() without alpha, for Swift, which can't use the default argument.
-inline std::optional<OSType> biPlanarPixelFormat(ChromaSubsampling subsampling, SampleFormat color, bool isFullRange) { return pixelFormat(subsampling, color, isFullRange); }
-
 // One of the formats registered with CoreVideo above. VideoToolbox and AVFoundation don't support them.
 WEBCORE_EXPORT bool isRegisteredPixelFormat(OSType);
-
 // The color sample format of the pixel buffer formats that hold samples of the given format without loss. 12-bit samples
 // use the 10-bit formats: stored MSB aligned, all 12 bits are kept.
 WEBCORE_EXPORT std::optional<SampleFormat> pixelBufferSampleFormat(SampleFormat);
+
+inline std::optional<YUVPixelFormatDescription> pixelFormatDescription(OSType pixelFormat)
+{
+    auto lookup = lookupYUVPixelFormatDescription(pixelFormat);
+    if (!lookup.found)
+        return { };
+    return lookup.description;
+}
 
 template<typename Byte>
 struct YUVPixelBufferPlanes {

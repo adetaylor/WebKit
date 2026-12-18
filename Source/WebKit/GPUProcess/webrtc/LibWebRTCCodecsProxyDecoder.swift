@@ -64,6 +64,7 @@ import Dispatch
 import Foundation
 import IOSurface
 import Synchronization
+internal import WebCore
 import WebCore_Private
 import WebKit_Internal
 import os
@@ -376,8 +377,13 @@ private func chromaSubsampling(_ format: CMFormatDescription) -> WebCore.PlanarI
 private func pixelBufferAttributes(_ format: CMFormatDescription) -> CFDictionary? {
     let isFullRange = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_FullRangeVideo) === kCFBooleanTrue
     let bitDepth = (CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent) as? NSNumber)?.int32Value ?? 8
-    guard let sampleFormat = Optional(fromCxx: WebCore.PlanarImageConverter.pixelBufferSampleFormat(WebCore.PlanarImageConverter.SampleFormat(bitDepth: UInt8(truncatingIfNeeded: bitDepth), isMSBAligned: false))),
-        let pixelFormat = Optional(fromCxx: WebCore.PlanarImageConverter.biPlanarPixelFormat(chromaSubsampling(format), sampleFormat, isFullRange))
+    let decodedFormat = WebCore.PlanarImageConverter.SampleFormat(bitDepth: UInt8(truncatingIfNeeded: bitDepth), isMSBAligned: false)
+    guard let sampleFormat = PixelFormats.pixelBufferSampleFormat(for: decodedFormat),
+        let pixelFormat = PixelFormats.pixelFormat(
+            subsampling: chromaSubsampling(format),
+            color: sampleFormat,
+            isFullRange: isFullRange
+        )
     else {
         return nil
     }

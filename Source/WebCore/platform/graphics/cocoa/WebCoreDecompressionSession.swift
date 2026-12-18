@@ -257,16 +257,16 @@ func alphaDecoderPixelBufferAttributes(isFullRange: Bool) -> NSDictionary {
 // 10-bit formats with 8-bit alpha are replaced.
 func colorDecoderPixelBufferAttributesWithAlpha(_ description: CMFormatDescription?) -> NSDictionary {
     if let format = decodedPixelFormat(description),
-        let formatWithAlpha = Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(format.format))
+        let formatWithAlpha = PixelFormats.pixelFormatWithAlpha(format.format)
     {
-        return pixelBufferAttributesWithFormats([NSNumber(value: WebCore.PixelBufferConverter.nearestCVPixelFormat(formatWithAlpha))])
+        return pixelBufferAttributesWithFormats([NSNumber(value: PixelFormats.nearestCVPixelFormat(formatWithAlpha))])
     }
     return pixelBufferAttributesWithFormats(WebCore.createPixelFormatsWithAlphaPlaneArray() as NSArray)
 }
 
 private func hasSameSubsampling(_ format: OSType, _ otherFormat: OSType) -> Bool {
-    guard let description = Optional(fromCxx: WebCore.PlanarImageConverter.pixelFormatDescription(format)),
-        let otherDescription = Optional(fromCxx: WebCore.PlanarImageConverter.pixelFormatDescription(otherFormat))
+    guard let description = PixelFormats.yuvDescription(of: format),
+        let otherDescription = PixelFormats.yuvDescription(of: otherFormat)
     else {
         return false
     }
@@ -555,10 +555,6 @@ private func hasSeparateAlphaStream(_ description: CMFormatDescription?) -> Bool
     return CMFormatDescriptionGetExtension(description, extensionKey: key) === kCFBooleanTrue
 }
 
-private func fourCCString(_ value: OSType) -> Swift.String {
-    Swift.String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }, as: Unicode.UTF8.self)
-}
-
 typealias DecodeCompletion = WebCore.WebCoreDecompressionSession.DecodeCompletion
 private typealias SessionDecodingFlags = DecodingFlags
 
@@ -730,7 +726,7 @@ final class DecompressionSessionCore: Sendable {
                                 } ?? false
                             if !isSameSource {
                                 q.mergedPixelBufferPool = nil
-                                if !hasAlphaPlane && Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(colorFormat)) == nil {
+                                if !hasAlphaPlane && PixelFormats.pixelFormatWithAlpha(colorFormat) == nil {
                                     mediaLog.error(
                                         "WebM alpha merge: unsupported colour format \(fourCCString(colorFormat), privacy: .public), playing without alpha"
                                     )
@@ -739,8 +735,8 @@ final class DecompressionSessionCore: Sendable {
                                 q.mergedSourceFormatDescription = colorFormatDescription
                             }
                             var mergedFormat: OSType?
-                            if !hasAlphaPlane, let formatWithAlpha = Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(colorFormat)) {
-                                mergedFormat = WebCore.PixelBufferConverter.nearestCVPixelFormat(formatWithAlpha)
+                            if !hasAlphaPlane, let formatWithAlpha = PixelFormats.pixelFormatWithAlpha(colorFormat) {
+                                mergedFormat = PixelFormats.nearestCVPixelFormat(formatWithAlpha)
                             }
                             let mergeChangesSubsampling = mergedFormat.map { !hasSameSubsampling(colorFormat, $0) } ?? false
                             if let mergedFormat, !mergeChangesSubsampling, q.mergedPixelBufferPool == nil {

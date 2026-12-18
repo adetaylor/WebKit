@@ -2562,10 +2562,6 @@ list(APPEND WebCore_IDL_FILES
 )
 
 if (ENABLE_WEBGL)
-    list(APPEND WebCore_SOURCES
-        platform/graphics/FormatConverter.cpp
-    )
-
     list(APPEND WebCore_PRIVATE_INCLUDE_DIRECTORIES
         ${WEBCORE_DIR}/platform/graphics/angle
     )
@@ -4000,6 +3996,13 @@ if (ENABLE_WEBGL)
         ${WEBCORE_DIR}/html/canvas/WebGLUniformLocation.swift
         ${WEBCORE_DIR}/html/canvas/WebGLUtilities.swift
         ${WEBCORE_DIR}/html/canvas/WebGLVertexArrayObjectBase.swift
+        ${WEBCORE_DIR}/platform/graphics/FormatConverter.swift
+        ${WEBCORE_DIR}/platform/graphics/FormatConverterPack16.swift
+        ${WEBCORE_DIR}/platform/graphics/FormatConverterPack8.swift
+        ${WEBCORE_DIR}/platform/graphics/FormatConverterPackFloat.swift
+        ${WEBCORE_DIR}/platform/graphics/FormatConverterPackHalf.swift
+        ${WEBCORE_DIR}/platform/graphics/FormatConverterPackOther.swift
+        ${WEBCORE_DIR}/platform/graphics/FormatConverterUnpack.swift
         ${WEBCORE_DIR}/platform/graphics/GraphicsContextGL.swift
         ${WEBCORE_DIR}/platform/graphics/GraphicsContextGLImageExtractor.swift
         ${WEBCORE_DIR}/platform/graphics/angle/GraphicsContextGLANGLE.swift
@@ -4203,6 +4206,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/cocoa/ISOBMFFPreParser.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/ISOBMFFTrackInfoParser.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/MediaPlayerPrivateWebM.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/PixelFormats.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParser.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParserWebM.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/VideoTrackPrivateWebM.swift

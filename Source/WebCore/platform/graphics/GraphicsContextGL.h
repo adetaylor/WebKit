@@ -1808,12 +1808,9 @@ private:
     GraphicsContextGLAttributes m_attrs;
 };
 
-// The span steps of GraphicsContextGL.swift's packPixels. They are free functions with NOESCAPE spans of builtin types,
-// so Swift imports a Span overload of each.
+// The span step of GraphicsContextGL.swift's packPixels that Swift cannot spell. It is a free function with NOESCAPE spans of
+// builtin types, so Swift imports a Span overload of it.
 namespace GraphicsContextGLPixelSpans {
-
-// Converts the pixels of one image with FormatConverter, writing destination from destinationCursorOffset on.
-bool convertPixels(IntRect sourceDataSubRectangle, int depth, int unpackImageHeight, std::span<const unsigned char> source NOESCAPE, std::span<unsigned char> destination NOESCAPE, size_t destinationCursorOffset, int srcStride, int srcRowOffset, int dstStride, GraphicsContextGL::DataFormat sourceFormat, GraphicsContextGL::DataFormat destinationFormat, GraphicsContextGL::AlphaOp);
 
 // Copies one row with memcpy, writing destination from destinationOffset on: MutableSpan has no bulk update that Swift
 // can call without unsafe pointers.

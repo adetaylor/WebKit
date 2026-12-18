@@ -34,6 +34,7 @@
 #include <WebCore/MediaSamplesBlock.h>
 #include <WebCore/PixelBufferConverterCV.h>
 #include <WebCore/PlanarImageConverterCV.h>
+#include <WebCore/ShareableCVPixelFormat.h>
 #include <WebCore/VideoCodecParameterTypes.h>
 #include <WebCore/VideoPixelFormat.h>
 #include <algorithm>

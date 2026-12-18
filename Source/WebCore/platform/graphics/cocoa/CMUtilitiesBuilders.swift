@@ -1139,15 +1139,19 @@ private func pixelFormatTypeForDecodedVideo(_ videoInfo: WebCore.VideoInfo, _ co
     // The planar formats are repacked into a biplanar buffer when the CVPixelBuffer is created, or a triplanar one with alpha.
     let hasAlpha = WebCore.pixelFormatHasAlpha(pixelFormat)
     guard let layout = Optional(fromCxx: WebCore.planarYUVFormatLayout(WebCore.pixelFormatWithoutAlpha(pixelFormat))),
-        let sampleFormat = Optional(fromCxx: WebCore.PlanarImageConverter.pixelBufferSampleFormat(layout.format)),
-        let colorFormat = Optional(fromCxx: WebCore.PlanarImageConverter.biPlanarPixelFormat(layout.subsampling, sampleFormat, Optional(fromCxx: colorSpace.fullRange) ?? false))
+        let sampleFormat = PixelFormats.pixelBufferSampleFormat(for: layout.format),
+        let colorFormat = PixelFormats.pixelFormat(
+            subsampling: layout.subsampling,
+            color: sampleFormat,
+            isFullRange: Optional(fromCxx: colorSpace.fullRange) ?? false
+        )
     else {
         return nil
     }
     if !hasAlpha {
         return colorFormat
     }
-    return Optional(fromCxx: WebCore.PixelBufferConverter.pixelFormatWithAlpha(colorFormat))
+    return PixelFormats.pixelFormatWithAlpha(colorFormat)
 }
 
 // Calls add() with every property that can be expressed both as a CMFormatDescription extension and

@@ -65,40 +65,6 @@ static RetainPtr<VTPixelTransferSessionRef> createPixelTransferSession(bool shou
     return transferSession;
 }
 
-OSType PixelBufferConverter::nearestCVPixelFormat(OSType pixelFormat)
-{
-    auto description = PlanarImageConverter::pixelFormatDescription(pixelFormat);
-    if (!description || !description->alpha || (description->color == PlanarImageConverter::eightBit && !description->isFullRange))
-        return pixelFormat;
-
-    // CoreVideo has no 4:2:0 format with > 8-bit alpha.
-    auto subsampling = description->subsampling == PlanarImageConverter::ChromaSubsampling::HorizontalAndVertical ? PlanarImageConverter::ChromaSubsampling::Horizontal : description->subsampling;
-    auto nearestFormat = PlanarImageConverter::pixelFormat(subsampling, PlanarImageConverter::tenBitMSB, false, PlanarImageConverter::sixteenBit);
-    ASSERT(nearestFormat);
-    return nearestFormat.value_or(pixelFormat);
-}
-
-std::optional<OSType> PixelBufferConverter::pixelFormatWithAlpha(OSType pixelFormat)
-{
-    auto description = PlanarImageConverter::pixelFormatDescription(pixelFormat);
-    if (!description)
-        return { };
-    if (description->alpha)
-        return pixelFormat;
-
-    if (auto format = PlanarImageConverter::pixelFormat(description->subsampling, description->color, description->isFullRange, description->color))
-        return format;
-    return PlanarImageConverter::pixelFormat(description->subsampling, description->color, description->isFullRange, PlanarImageConverter::sixteenBit);
-}
-
-std::optional<OSType> PixelBufferConverter::pixelFormatWithoutAlpha(OSType pixelFormat)
-{
-    auto description = PlanarImageConverter::pixelFormatDescription(pixelFormat);
-    if (!description)
-        return { };
-    return PlanarImageConverter::pixelFormat(description->subsampling, description->color, description->isFullRange);
-}
-
 static bool hasAlphaPlane(OSType pixelFormat)
 {
     auto description = PlanarImageConverter::pixelFormatDescription(pixelFormat);
