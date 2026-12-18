@@ -1027,6 +1027,7 @@
 				WebCore/MIMESniffer.cpp,
 				WebCore/MIMETypeRegistry.cpp,
 				WebCore/MixedContentChecker.cpp,
+				WebCore/ModelElementBench.mm,
 				WebCore/MonospaceFontTests.cpp,
 				WebCore/NativeImageTests.cpp,
 				WebCore/NowPlayingInfoTests.cpp,

@@ -200,6 +200,7 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/ISOVTTCueTests.cpp
     Tests/WebCore/Logging.cpp
     Tests/WebCore/MarkedText.cpp
+    Tests/WebCore/ModelElementBench.mm
     Tests/WebCore/PlatformCAAnimationKeyPath.cpp
     Tests/WebCore/PrivateClickMeasurementBench.mm
     Tests/WebCore/ScrollingCoordinationBench.cpp
