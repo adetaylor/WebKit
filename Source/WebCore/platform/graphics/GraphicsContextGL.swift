@@ -414,19 +414,19 @@ extension WebCore.GraphicsContextGL {
             return true
         }
 
-        return WebCore.GraphicsContextGLPixelSpans.convertPixels(
-            rectangle,
-            depth,
-            unpackImageHeight,
-            source,
-            &destination,
-            destinationCursor,
-            srcStride,
-            srcRowOffset,
-            dstStride,
-            sourceDataFormat,
-            dstDataFormat,
-            alphaOp
+        return convertPixels(
+            sourceDataSubRectangle: rectangle,
+            depth: depth,
+            unpackImageHeight: unpackImageHeight,
+            source: source,
+            destination: &destination,
+            destinationCursorOffset: destinationCursor,
+            srcStride: srcStride,
+            srcRowOffset: srcRowOffset,
+            dstStride: dstStride,
+            from: sourceDataFormat,
+            to: dstDataFormat,
+            alphaOp: alphaOp
         )
     }
 

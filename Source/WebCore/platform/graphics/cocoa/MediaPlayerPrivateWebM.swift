@@ -29,14 +29,6 @@ import WebCore_Private.Core.GraphicsContextSwiftBridge
 import WebCore_Private.Core.MediaPlayerPrivateWebM
 import WebCore_Private.Core.MediaSourceSwiftTypes
 
-private func fourCCString(_ code: UInt32) -> Swift.String {
-    let bytes = [
-        UInt8(truncatingIfNeeded: code >> 24), UInt8(truncatingIfNeeded: code >> 16),
-        UInt8(truncatingIfNeeded: code >> 8), UInt8(truncatingIfNeeded: code),
-    ]
-    return Swift.String(decoding: bytes, as: Unicode.UTF8.self)
-}
-
 private func unexpectedMediaTypeMessage(_ expected: UInt32, _ got: UInt32) -> Swift.String {
     "Expected sample of type '\(fourCCString(expected))', got '\(fourCCString(got))'. Bailing."
 }

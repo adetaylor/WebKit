@@ -30,7 +30,6 @@
 
 #if ENABLE(WEBGL)
 
-#include "FormatConverter.h"
 #include "GCGLSpan.h"
 #include "GraphicsContext.h"
 #include "HostWindow.h"
@@ -122,13 +121,6 @@ void GraphicsContextGL::framebufferResolveRenderbuffer(GCGLenum, GCGLenum, GCGLe
     notImplemented();
 }
 #endif
-
-bool GraphicsContextGLPixelSpans::convertPixels(IntRect sourceDataSubRectangle, int depth, int unpackImageHeight, std::span<const unsigned char> source NOESCAPE, std::span<unsigned char> destination NOESCAPE, size_t destinationCursorOffset, int srcStride, int srcRowOffset, int dstStride, GraphicsContextGL::DataFormat sourceFormat, GraphicsContextGL::DataFormat destinationFormat, GraphicsContextGL::AlphaOp alphaOp)
-{
-    FormatConverter converter(sourceDataSubRectangle, depth, unpackImageHeight, source, destination.subspan(destinationCursorOffset), destination, srcStride, srcRowOffset, dstStride);
-    converter.convert(sourceFormat, destinationFormat, alphaOp);
-    return converter.success();
-}
 
 void GraphicsContextGLPixelSpans::copyRow(std::span<unsigned char> destination NOESCAPE, size_t destinationOffset, std::span<const unsigned char> source NOESCAPE)
 {
