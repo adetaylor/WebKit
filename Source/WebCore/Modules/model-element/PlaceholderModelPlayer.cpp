@@ -29,11 +29,8 @@
 
 #include "FloatPoint3D.h"
 #include "Logging.h"
-#include "Model.h"
-#include "ModelPlayerGraphicsLayerConfiguration.h"
 #include "ModelPlayerTransformState.h"
 #include "TransformationMatrix.h"
-#include <wtf/CompletionHandler.h>
 
 namespace WebCore {
 
@@ -63,25 +60,9 @@ PlaceholderModelPlayer::PlaceholderModelPlayer(bool suspended, const ModelPlayer
 
 PlaceholderModelPlayer::~PlaceholderModelPlayer() = default;
 
-std::optional<ModelPlayerAnimationState> PlaceholderModelPlayer::currentAnimationState(NodeIdentifier) const
-{
-    if (!m_lastPausedStateIfSuspended || *m_lastPausedStateIfSuspended)
-        return m_animationState;
-
-    auto unsuspendedAnimationState = ModelPlayerAnimationState(m_animationState);
-    unsuspendedAnimationState.setCurrentTime(unsuspendedAnimationState.currentTime(), MonotonicTime::now());
-    unsuspendedAnimationState.setPaused(false);
-    return unsuspendedAnimationState;
-}
-
 std::optional<std::unique_ptr<ModelPlayerTransformState>> PlaceholderModelPlayer::currentTransformState(NodeIdentifier) const
 {
     return m_transformState->clone();
-}
-
-void PlaceholderModelPlayer::load(NodeIdentifier, Model&, LayoutSize, bool)
-{
-    RELEASE_ASSERT_NOT_REACHED();
 }
 
 void PlaceholderModelPlayer::reload(NodeIdentifier, Model&, LayoutSize, ModelPlayerAnimationState&, std::unique_ptr<ModelPlayerTransformState>&&)
@@ -126,65 +107,6 @@ bool PlaceholderModelPlayer::supportsTransform(WebCore::TransformationMatrix tra
 
 #endif
 
-#if ENABLE(MODEL_ELEMENT_ANIMATIONS_CONTROL)
-
-void PlaceholderModelPlayer::setAutoplay(NodeIdentifier, bool autoplay)
-{
-    m_animationState.setAutoplay(autoplay);
-}
-
-void PlaceholderModelPlayer::setLoop(NodeIdentifier, bool loop)
-{
-    m_animationState.setLoop(loop);
-}
-
-void PlaceholderModelPlayer::setPlaybackRate(NodeIdentifier, double playbackRate, CompletionHandler<void(double effectivePlaybackRate)>&& completionHandler)
-{
-    if (m_animationState.effectivePlaybackRate() == playbackRate)
-        return completionHandler(playbackRate);
-
-    m_animationState.setCurrentTime(m_animationState.currentTime(), MonotonicTime::now());
-    m_animationState.setPlaybackRate(playbackRate);
-    auto effectivePlaybackRate = m_animationState.effectivePlaybackRate();
-    completionHandler(effectivePlaybackRate ? *effectivePlaybackRate : 1.0);
-}
-
-double PlaceholderModelPlayer::duration(NodeIdentifier) const
-{
-    return m_animationState.duration().seconds();
-}
-
-bool PlaceholderModelPlayer::paused(NodeIdentifier) const
-{
-    return m_animationState.paused();
-}
-
-void PlaceholderModelPlayer::setPaused(NodeIdentifier, bool paused, CompletionHandler<void(bool succeeded)>&& completionHandler)
-{
-    if (m_animationState.paused() == paused)
-        return completionHandler(true);
-
-    m_animationState.setCurrentTime(m_animationState.currentTime(), MonotonicTime::now());
-    m_animationState.setPaused(paused);
-    completionHandler(true);
-}
-
-Seconds PlaceholderModelPlayer::currentTime(NodeIdentifier) const
-{
-    return m_animationState.currentTime();
-}
-
-void PlaceholderModelPlayer::setCurrentTime(NodeIdentifier, Seconds currentTime, CompletionHandler<void()>&& completionHandler)
-{
-    double durationSeconds = m_animationState.duration().seconds();
-    if (durationSeconds)
-        m_animationState.setCurrentTime(currentTime, MonotonicTime::now());
-
-    completionHandler();
-}
-
-#endif
-
 #if ENABLE(MODEL_ELEMENT_PORTAL)
 
 void PlaceholderModelPlayer::setHasPortal(bool hasPortal)
@@ -203,98 +125,12 @@ void PlaceholderModelPlayer::setStageMode(WebCore::StageModeOperation stageModeO
 
 #endif
 
-// Empty implementation
-
-void PlaceholderModelPlayer::configureGraphicsLayer(GraphicsLayer&, ModelPlayerGraphicsLayerConfiguration&&)
-{
-}
-
-void PlaceholderModelPlayer::sizeDidChange(LayoutSize)
-{
-}
-
-void PlaceholderModelPlayer::enterFullscreen()
-{
-}
-
-void PlaceholderModelPlayer::handleMouseDown(const LayoutPoint&, MonotonicTime)
-{
-}
-
-void PlaceholderModelPlayer::handleMouseMove(const LayoutPoint&, MonotonicTime)
-{
-}
-
-void PlaceholderModelPlayer::handleMouseUp(const LayoutPoint&, MonotonicTime)
-{
-}
-
-void PlaceholderModelPlayer::getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void PlaceholderModelPlayer::setCamera(WebCore::HTMLModelElementCamera, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void PlaceholderModelPlayer::isPlayingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void PlaceholderModelPlayer::setAnimationIsPlaying(NodeIdentifier, bool, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void PlaceholderModelPlayer::isLoopingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void PlaceholderModelPlayer::setIsLoopingAnimation(NodeIdentifier, bool, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void PlaceholderModelPlayer::animationDuration(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void PlaceholderModelPlayer::animationCurrentTime(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void PlaceholderModelPlayer::setAnimationCurrentTime(NodeIdentifier, Seconds, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-#if ENABLE(MODEL_ELEMENT_ACCESSIBILITY)
-
-ModelPlayerAccessibilityChildren PlaceholderModelPlayer::accessibilityChildren()
-{
-    return { };
-}
-
-#endif
-
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
 
-void PlaceholderModelPlayer::ensureImmersivePresentation(CompletionHandler<void(std::optional<LayerHostingContextIdentifier>)>&& completion)
-{
-    ASSERT_NOT_REACHED("PlaceholderModelPlayer cannot provide a layer context identifier");
-    completion(std::nullopt);
-}
-
-void PlaceholderModelPlayer::exitImmersivePresentation(CompletionHandler<void()>&& completion)
+void PlaceholderModelPlayer::exitImmersivePresentation(ModelPlayerVoidHandler completionArgument)
 {
     m_transformState->invalidateTransform();
-    completion();
+    completionArgument.take()();
 }
 
 #endif

@@ -38,7 +38,9 @@
 #include <WebCore/HTMLElement.h>
 #include <WebCore/HTMLModelElementCamera.h>
 #include <WebCore/IDLTypes.h>
+#include <WebCore/JSDOMPromiseDeferred.h>
 #include <WebCore/LayerHostingContextIdentifier.h>
+#include <WebCore/Model.h>
 #include <WebCore/ModelPlayer.h>
 #include <WebCore/ModelPlayerClient.h>
 #include <WebCore/PlatformLayer.h>
@@ -86,13 +88,12 @@ class MouseRelatedEvent;
 class SpatialPortalController;
 #endif
 
-template<typename IDLType> class DOMPromiseDeferred;
 template<typename IDLType> class DOMPromiseProxy;
 template<typename IDLType> class DOMPromiseProxyWithResolveCallback;
 template<typename> class ExceptionOr;
 
 class HTMLModelElementEventListener;
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT HTMLModelElement final : public HTMLElement, private CachedRawResourceClient, public ModelPlayerClient, public ActiveDOMObject, public VisibilityChangeClient
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/HTMLModelElement.swift") HTMLModelElement final : public HTMLElement, private CachedRawResourceClient, public ModelPlayerClient, public ActiveDOMObject, public VisibilityChangeClient
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
     , public ImmersiveElement
 #endif
@@ -162,23 +163,27 @@ public:
     void enterFullscreen();
 
     using CameraPromise = DOMPromiseDeferred<IDLDictionary<HTMLModelElementCamera>>;
-    void getCamera(CameraPromise&&);
-    void setCamera(HTMLModelElementCamera, DOMPromiseDeferred<void>&&);
+    using CameraPromiseArgument = MoveOnlyArgument<CameraPromise>;
+    using VoidPromiseArgument = MoveOnlyArgument<DOMPromiseDeferred<void>>;
+    void getCamera(CameraPromiseArgument);
+    void setCamera(HTMLModelElementCamera, VoidPromiseArgument);
 
     using IsPlayingAnimationPromise = DOMPromiseDeferred<IDLBoolean>;
-    void isPlayingAnimation(IsPlayingAnimationPromise&&);
-    void playAnimation(DOMPromiseDeferred<void>&&);
-    void pauseAnimation(DOMPromiseDeferred<void>&&);
+    using BooleanPromiseArgument = MoveOnlyArgument<DOMPromiseDeferred<IDLBoolean>>;
+    void isPlayingAnimation(BooleanPromiseArgument);
+    void playAnimation(VoidPromiseArgument);
+    void pauseAnimation(VoidPromiseArgument);
 
     using IsLoopingAnimationPromise = DOMPromiseDeferred<IDLBoolean>;
-    void isLoopingAnimation(IsLoopingAnimationPromise&&);
-    void setIsLoopingAnimation(bool, DOMPromiseDeferred<void>&&);
+    void isLoopingAnimation(BooleanPromiseArgument);
+    void setIsLoopingAnimation(bool, VoidPromiseArgument);
 
     using DurationPromise = DOMPromiseDeferred<IDLDouble>;
-    void animationDuration(DurationPromise&&);
+    using DoublePromiseArgument = MoveOnlyArgument<DOMPromiseDeferred<IDLDouble>>;
+    void animationDuration(DoublePromiseArgument);
     using CurrentTimePromise = DOMPromiseDeferred<IDLDouble>;
-    void animationCurrentTime(CurrentTimePromise&&);
-    void setAnimationCurrentTime(double, DOMPromiseDeferred<void>&&);
+    void animationCurrentTime(DoublePromiseArgument);
+    void setAnimationCurrentTime(double, VoidPromiseArgument);
 
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
     void requestImmersive(DOMPromiseDeferred<void>&&);
@@ -195,9 +200,9 @@ public:
     void setPlaybackRate(double);
     double duration() const;
     bool paused() const;
-    void play(DOMPromiseDeferred<void>&&);
-    void pause(DOMPromiseDeferred<void>&&);
-    void setPaused(bool, DOMPromiseDeferred<void>&&);
+    void play(VoidPromiseArgument);
+    void pause(VoidPromiseArgument);
+    void setPaused(bool, VoidPromiseArgument);
     double currentTime() const;
     void setCurrentTime(double);
     void applyInitialAnimationState(ModelPlayer&);
@@ -259,7 +264,7 @@ private:
     HTMLModelElement(const QualifiedName&, Document&);
 
     URL selectModelSource() const;
-    void setSourceURL(const URL&);
+    void setSourceURL(URL);
     void modelDidChange();
     void createModelPlayer();
     void deleteModelPlayer();
@@ -302,7 +307,7 @@ private:
     // Rendering overrides.
     RenderPtr<RenderElement> createElementRenderer(UniqueRef<Style::ComputedStyle>&&, const RenderTreePosition&) final;
     bool isReplaced(const Style::ComputedStyle* = nullptr) const final;
-    NODELETE bool rendersFallbackContent() const;
+    NODELETE bool rendersFallbackContent() const { return m_hasFallbackContentQuirk && m_sourceURL.isEmpty(); }
     bool rendererIsNeeded(const Style::ComputedStyle&) final;
     void didAttachRenderers() final;
     void willDetachRenderers() final;
@@ -313,27 +318,27 @@ private:
 
     // ModelPlayerClient overrides.
     void didFinishLoading(ModelPlayer&, NodeIdentifier) final;
-    void didFailLoading(ModelPlayer&, NodeIdentifier, const ResourceError&) final;
+    void didFailLoading(ModelPlayer&, NodeIdentifier, ResourceError) final;
 #if ENABLE(MODEL_PROCESS)
     void didConvertModelData(ModelPlayer&, Ref<SharedBuffer>&& convertedData, const String& convertedMIMEType) final;
 #endif
     void didUnload(ModelPlayer&) final;
     void didUpdate(ModelPlayer&) final;
 #if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM)
-    void didUpdateEntityTransform(ModelPlayer&, NodeIdentifier, const TransformationMatrix&) final;
+    void didUpdateEntityTransform(ModelPlayer&, NodeIdentifier, TransformationMatrix) final;
 #endif
 #if ENABLE(SPATIAL_PORTAL)
     void didUpdatePortalTransform(ModelPlayer&, const TransformationMatrix&) final { }
 #endif
 #if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
-    void didUpdateBoundingBox(ModelPlayer&, NodeIdentifier, const FloatPoint3D&, const FloatPoint3D&) final;
+    void didUpdateBoundingBox(ModelPlayer&, NodeIdentifier, FloatPoint3D, FloatPoint3D) final;
 #endif
 #if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
     void didFinishEnvironmentMapLoading(ModelPlayer&, bool succeeded) final;
 #endif
     RefPtr<GraphicsLayer> graphicsLayer() const final;
     bool isVisible() const final;
-    void logWarning(ModelPlayer&, const String&) final;
+    void logWarning(ModelPlayer&, String) final;
 
     Node::NeedsPostConnectionSteps insertionSteps(InsertionType , ContainerNode& parentOfInsertedTree) override;
     void removingSteps(RemovalType, ContainerNode& oldParentOfRemovedTree) override;
@@ -346,7 +351,7 @@ private:
     bool isPointInSystemPreviewBadge(const FloatPoint&) const;
 #endif
 
-    void setAnimationIsPlaying(bool, DOMPromiseDeferred<void>&&);
+    void setAnimationIsPlaying(bool, VoidPromiseArgument);
 
     LayoutSize contentSize() const;
     bool modelContainerSizeIsEmpty() const;
@@ -371,9 +376,9 @@ private:
 #if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
     void updateEnvironmentMap();
     URL selectEnvironmentMapURL() const;
-    void setEffectiveEnvironmentMap(EnvironmentMapKind, const URL&);
+    void setEffectiveEnvironmentMap(EnvironmentMapKind, URL);
     void environmentMapRequestResource();
-    void environmentMapResetAndReject(Exception&&);
+    void environmentMapResetAndReject(ExceptionCode);
     void environmentMapDidLoad(const URL&, RefPtr<SharedBuffer>&&);
 #endif
 
@@ -480,6 +485,52 @@ private:
 #endif
 
     NODELETE void triggerModelPlayerCreationCallbacksIfNeeded(ExceptionOr<RefPtr<ModelPlayer>>&&);
+
+    // FIXME: These members exist for the Swift members: UniqueRef<DOMPromiseProxy...>, std::atomic, eventNames(),
+    // ExceptionOr and DOMPromiseDeferred::reject(Exception) do not import, nor does CachedResource::removeClient(CachedResourceClient&).
+#if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM) || ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
+    // FIXME: DOMPointReadOnly does not import into Swift, and Swift's write of the transform is bracketed by swift_beginAccess.
+    void resetEntityTransformAndBoundingBox();
+#endif
+    // FIXME: Header-inline so that Swift's accesses to these members are not bracketed by swift_beginAccess.
+    bool isSourceURL(const URL& url) const { return url == m_sourceURL; }
+    ALWAYS_INLINE void resetSourceData(const URL& url)
+    {
+        m_sourceURL = url;
+        m_data.reset();
+        m_dataMemoryCost.store(0, std::memory_order_relaxed);
+        m_dataComplete = false;
+        m_model = nullptr;
+        m_originalMIMEType = String();
+    }
+    void clearShouldCreateModelPlayerUponRendererAttachment() { m_shouldCreateModelPlayerUponRendererAttachment = false; }
+    void detachResourceClient();
+    void rejectReadyPromiseIfPending(ExceptionCode);
+    void resolveReadyPromiseIfPending();
+    void resetReadyPromise();
+    void queueErrorEvent();
+    void setDataMemoryCost(size_t);
+    void failModelPlayerCreationCallbacks(ExceptionCode, String message);
+    void succeedModelPlayerCreationCallbacks(RefPtr<ModelPlayer>);
+    static void resolveCameraPromise(CameraPromiseArgument, const HTMLModelElementCamera&);
+    static void rejectCameraPromise(CameraPromiseArgument, ExceptionCode);
+    static void rejectVoidPromise(VoidPromiseArgument, ExceptionCode);
+#if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
+    bool environmentMapReadyIsFulfilled() const;
+    void resolveEnvironmentMapPromiseIfPending();
+    void rejectEnvironmentMapPromiseIfPending(ExceptionCode);
+    void resetEnvironmentMapPromise();
+    void setEnvironmentMapDataMemoryCost(size_t);
+    // FIXME: Header-inline so that Swift's accesses to these members are not bracketed by swift_beginAccess.
+    bool isEffectiveEnvironmentMap(EnvironmentMapKind kind, const URL& url) const { return kind == m_environmentMapKind && url == m_environmentMapURL; }
+    ALWAYS_INLINE void resetEffectiveEnvironmentMap(EnvironmentMapKind kind, const URL& url)
+    {
+        m_environmentMapKind = kind;
+        m_environmentMapURL = url;
+        m_environmentMapFailed = false;
+        m_environmentMapDataMemoryCost.store(0, std::memory_order_relaxed);
+    }
+#endif
 };
 
 } // namespace WebCore

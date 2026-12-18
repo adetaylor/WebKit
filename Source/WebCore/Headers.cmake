@@ -485,6 +485,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/mediastream/UserMediaRequest.h
     Modules/mediastream/libwebrtc/LibWebRTCUtils.h
 
+    Modules/model-element/EnvironmentMapLoader.h
     Modules/model-element/HTMLModelElement.h
     Modules/model-element/HTMLModelElementCamera.h
     Modules/model-element/ModelPlayer.h
@@ -496,11 +497,13 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/model-element/ModelPlayerProvider.h
     Modules/model-element/ModelPlayerTransformState.h
     Modules/model-element/ModelPresentationMode.h
+    Modules/model-element/PlaceholderModelPlayer.h
     Modules/model-element/PortalAction.h
     Modules/model-element/PortalInteractionGesture.h
     Modules/model-element/PortalTransform.h
     Modules/model-element/SpatialPortalController.h
 
+    Modules/model-element/dummy/DummyModelPlayer.h
     Modules/model-element/dummy/DummyModelPlayerProvider.h
 
     Modules/notifications/Notification.h
@@ -1439,6 +1442,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     dom/Range.h
     dom/RangeBoundaryPoint.h
     dom/RangeBoundaryPointInlines.h
+    dom/RawDataDocumentParser.h
     dom/RegisteredEventListener.h
     dom/RenderedDocumentMarker.h
     dom/SandboxFlags.h
@@ -1702,6 +1706,8 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/MediaElementSession.h
     html/MediaEncryptedEventInit.h
     html/MediaError.h
+    html/ModelDocument.h
+    html/ModelDocumentParser.h
     html/OffscreenCanvas.h
     html/Origin.h
     html/OwnerPermissionsPolicyData.h

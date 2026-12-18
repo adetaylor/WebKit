@@ -30,7 +30,7 @@
 
 namespace WebCore {
 
-class WEBCORE_EXPORT DummyModelPlayerProvider final : public ModelPlayerProvider {
+class SWIFT_PRIVATE_FILEID("WebCore/DummyModelPlayer.swift") WEBCORE_EXPORT DummyModelPlayerProvider final : public ModelPlayerProvider {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(DummyModelPlayerProvider, WEBCORE_EXPORT);
 public:
     NODELETE static Ref<DummyModelPlayerProvider> create();

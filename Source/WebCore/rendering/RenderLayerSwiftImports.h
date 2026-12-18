@@ -206,6 +206,8 @@
 #include "LocalDefaultSystemAppearance.h"
 #endif
 #if ENABLE(MODEL_ELEMENT)
+#include "EnvironmentMapLoader.h"
+#include "ModelDocumentParser.h"
 #include "RenderModel.h"
 #endif
 #include "BackgroundPainter.h"

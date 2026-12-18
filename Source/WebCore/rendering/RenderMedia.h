@@ -27,6 +27,7 @@
 
 #if ENABLE(VIDEO)
 
+#include <WebCore/PlatformDynamicRangeLimit.h>
 #include <WebCore/RenderImage.h>
 
 namespace WebCore {
@@ -53,12 +54,26 @@ protected:
 private:
     void element() const = delete;
 
+    // FIXME: Move styleDidChange to Swift when an @implementation can take a raw pointer or a reference to a C++ value; this is its body.
+    void styleDidChangeBody(bool visibilityChanged, bool dynamicRangeLimitChanged, bool transformChanged);
+
+    // FIXME: Call mediaElement() from Swift once RenderMediaInlines.h is in the Swift module.
+    HTMLMediaElement& mediaElementForSwift() const;
+    // FIXME: Read Style::DynamicRangeLimit in Swift once ComputedStyle exposes it.
+    PlatformDynamicRangeLimit platformDynamicRangeLimit() const;
+
+    // FIXME: Remove explicit base-call wrappers once Swift supports qualified C++ base-class calls on foreign references.
+    void renderImageLayout()
+    {
+        RenderImage::layout();
+    }
+
     bool canHaveChildren() const final { return true; }
 
     ASCIILiteral renderName() const override { return "RenderMedia"_s; }
     bool isImage() const final { return false; }
     void paintReplaced(PaintInfo&, const LayoutPoint&) override;
-};
+} SWIFT_PRIVATE_FILEID("WebCore/RenderMedia.swift");
 
 } // namespace WebCore
 

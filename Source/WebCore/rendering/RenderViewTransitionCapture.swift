@@ -36,7 +36,44 @@ extension WebCore.RenderViewTransitionCapture {
     @cxx
     @implementation
     public func canUseExistingLayers() -> Bool {
-        !hasNonVisibleOverflow() && hasNoObjectViewBox()
+        !hasNonVisibleOverflow() && !hasObjectViewBoxSet()
+    }
+
+    /// Returns the captured image buffer, or null when an object-view-box is set.
+    @cxx
+    @implementation
+    public func image() -> WebCore.RefPtrImageBuffer {
+        if hasObjectViewBoxSet() {
+            return WebCore.RefPtrImageBuffer()
+        }
+        return m_oldImage
+    }
+
+    /// Stores the captured image buffer and tells the layer and the repaint machinery.
+    @cxx
+    @implementation
+    public func setImage(_ oldImage: WebCore.RefPtrImageBuffer) {
+        m_oldImage = oldImage
+        contentChanged(.Image)
+        if (self as WebCore.RenderObject).parent() != nil {
+            repaint()
+        }
+    }
+
+    /// Returns the display-only captured image, or null when an object-view-box is set.
+    @cxx
+    @implementation
+    public func displayOnlyImage() -> WebCore.RefPtrNativeImage {
+        // FIXME: An object-view-box needs a source sub-rect, which GraphicsLayer cannot express, so such
+        // a capture is painted, and shows nothing.
+        if hasObjectViewBoxSet() {
+            return WebCore.RefPtrNativeImage()
+        }
+        return m_oldDisplayOnlyImage
+    }
+
+    private func oldImageLogicalSize() -> WebCore.FloatSize? {
+        m_oldImage.get()?.logicalSize()
     }
 
     /// Updates the captured intrinsic size, overflow rect, and layer offset.
@@ -76,7 +113,7 @@ extension WebCore.RenderViewTransitionCapture {
             return
         }
 
-        guard let imageLogicalSize = oldImageLogicalSize().value else {
+        guard let imageLogicalSize = oldImageLogicalSize() else {
             return
         }
 

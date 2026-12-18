@@ -28,6 +28,7 @@
 #include "RenderBlock.h"
 #include "RenderReplaced.h"
 #include <wtf/HashMap.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakRef.h>
 
 namespace WebCore {
@@ -77,9 +78,12 @@ private:
     void intrinsicSizeChanged() override { canvasSizeChanged(); }
     void styleDidChange(Style::Difference, const Style::ComputedStyle* oldStyle) override;
 
+    // FIXME: Remove explicit base-call wrappers once Swift supports qualified C++ base-class calls on foreign references.
+    bool renderReplacedRequiresLayer() const { return RenderReplaced::requiresLayer(); }
+
     SingleThreadWeakPtr<RenderBlock> m_innerRenderer;
     mutable HashMap<SingleThreadWeakRef<RenderElement>, Ref<DisplayList::RecorderImpl>> m_canvasDrawableRecorderMap;
-};
+} SWIFT_PRIVATE_FILEID("WebCore/RenderHTMLCanvas.swift");
 
 } // namespace WebCore
 

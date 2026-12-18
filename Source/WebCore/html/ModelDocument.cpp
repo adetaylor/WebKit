@@ -43,7 +43,7 @@
 #include "HTMLStyleElement.h"
 #include "LocalFrame.h"
 #include "LocalFrameLoaderClient.h"
-#include "RawDataDocumentParser.h"
+#include "ModelDocumentParser.h"
 #include "UserScriptTypes.h"
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/StringBuilder.h>
@@ -53,29 +53,6 @@ namespace WebCore {
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ModelDocument);
 
 using namespace HTMLNames;
-
-class ModelDocumentParser final : public RawDataDocumentParser {
-public:
-    static Ref<ModelDocumentParser> create(ModelDocument& document)
-    {
-        return adoptRef(*new ModelDocumentParser(document));
-    }
-
-private:
-    ModelDocumentParser(ModelDocument& document)
-        : RawDataDocumentParser { document }
-        , m_outgoingReferrer { document.outgoingReferrer() }
-    {
-    }
-
-    void createDocumentStructure();
-
-    void appendBytes(DocumentWriter&, std::span<const uint8_t>) final;
-    void finish() final;
-
-    WeakPtr<HTMLModelElement, WeakPtrImplWithEventTargetData> m_modelElement;
-    String m_outgoingReferrer;
-};
 
 void ModelDocumentParser::createDocumentStructure()
 {
@@ -132,11 +109,6 @@ void ModelDocumentParser::appendBytes(DocumentWriter&, std::span<const uint8_t>)
 {
     if (!m_modelElement)
         createDocumentStructure();
-}
-
-void ModelDocumentParser::finish()
-{
-    protect(document())->finishedParsing();
 }
 
 ModelDocument::ModelDocument(LocalFrame* frame, const Settings& settings, const URL& url)

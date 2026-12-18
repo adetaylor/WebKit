@@ -26,21 +26,30 @@
 
 #pragma once
 
+#include <WebCore/ColorSpace.h>
+#include <WebCore/FloatPoint3D.h>
+#include <WebCore/FloatSize.h>
 #include <WebCore/HTMLModelElementCamera.h>
 #include <WebCore/LayerHostingContextIdentifier.h>
 #include <WebCore/LayoutPoint.h>
 #include <WebCore/LayoutSize.h>
 #include <WebCore/ModelPlayerAccessibilityChildren.h>
 #include <WebCore/ModelPlayerIdentifier.h>
+#include <WebCore/ModelPlayerTransformState.h>
 #include <WebCore/NodeIdentifier.h>
+#include <WebCore/SharedBuffer.h>
+#include <WebCore/TransformationMatrix.h>
 #include <optional>
+#include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/Platform.h>
+#include <wtf/RefCountable.h>
 #include <wtf/Seconds.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/ThreadSafeWeakPtr.h>
+#include <wtf/URL.h>
 
 #if ENABLE(MODEL_ELEMENT_STAGE_MODE)
 #include <WebCore/StageModeOperations.h>
@@ -57,17 +66,11 @@
 
 namespace WebCore {
 
-class FloatPoint3D;
 class GraphicsLayer;
 class ImageBuffer;
 class Model;
 class ModelPlayerAnimationState;
-class ModelPlayerTransformState;
-class SharedBuffer;
-class TransformationMatrix;
 
-class ColorSpace;
-class FloatSize;
 struct ModelPlayerGraphicsLayerConfiguration;
 
 #if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
@@ -80,11 +83,34 @@ struct ModelSceneGraphAsTextOptions {
 };
 #endif
 
+// The completion handlers of ModelPlayer's virtuals, boxed so that Swift can implement them; a C++ caller passes the
+// CompletionHandler or lambda it passed before, and an implementation calls take() once. The other aliases name the
+// virtuals' other template types.
+// FIXME: (rdar://170854276) Spell these types in place when Swift can name a class template's specialization.
+using ModelPlayerBoolHandler = WTF::MoveOnlyArgument<CompletionHandler<void(bool)>>;
+using ModelPlayerCameraHandler = WTF::MoveOnlyArgument<CompletionHandler<void(std::optional<HTMLModelElementCamera>)>>;
+using ModelPlayerOptionalBoolHandler = WTF::MoveOnlyArgument<CompletionHandler<void(std::optional<bool>)>>;
+using ModelPlayerOptionalSecondsHandler = WTF::MoveOnlyArgument<CompletionHandler<void(std::optional<Seconds>)>>;
+using ModelPlayerDoubleHandler = WTF::MoveOnlyArgument<CompletionHandler<void(double)>>;
+using ModelPlayerVoidHandler = WTF::MoveOnlyArgument<CompletionHandler<void()>>;
+using ModelPlayerLayerHostingContextHandler = WTF::MoveOnlyArgument<CompletionHandler<void(std::optional<LayerHostingContextIdentifier>)>>;
+using ModelPlayerStringHandler = WTF::MoveOnlyArgument<CompletionHandler<void(String&&)>>;
+using ModelPlayerOptionalAnimationState = std::optional<ModelPlayerAnimationState>;
+using ModelPlayerOptionalTransformationMatrix = std::optional<TransformationMatrix>;
+using ModelPlayerOptionalNodeIdentifier = std::optional<NodeIdentifier>;
+using ModelPlayerOptionalDouble = std::optional<double>;
+using ModelPlayerImageBuffer = RefPtr<ImageBuffer>;
+using ModelPlayerSharedBuffer = Ref<SharedBuffer>;
+#if ENABLE(SPATIAL_PORTAL)
+using ModelPlayerPortalPromotedChildVector = Vector<PortalPromotedChild>;
+#endif
+
 class WEBCORE_EXPORT ModelPlayer : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ModelPlayer, WTF::DestructionThread::Main> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(ModelPlayer, WEBCORE_EXPORT);
 public:
     virtual ~ModelPlayer();
 
+    // Identifiers are unique per player (ModelPlayerIdentifier::generate()), so HTMLModelElement compares them to tell whether a player is the one it holds.
     virtual ModelPlayerIdentifier identifier() const = 0;
     NODELETE virtual bool isPlaceholder() const;
     NODELETE virtual bool isWebModelPlayerInstance() const;
@@ -92,13 +118,14 @@ public:
     // Loading.
     virtual void load(NodeIdentifier, Model&, LayoutSize, bool) = 0;
     virtual void unload(NodeIdentifier);
+    // FIXME: (rdar://192229333) Move reload to Swift when an @implementation can take a reference to a C++ value and a std::unique_ptr&&.
     NODELETE virtual void reload(NodeIdentifier, Model&, LayoutSize, ModelPlayerAnimationState&, std::unique_ptr<ModelPlayerTransformState>&&);
 
     // Graphics.
     virtual void configureGraphicsLayer(GraphicsLayer&, ModelPlayerGraphicsLayerConfiguration&&) = 0;
     NODELETE virtual void adoptContentsDisplayDelegateFrom(ModelPlayer&);
 
-    virtual RefPtr<ImageBuffer> snapshotCurrentFrame(const FloatSize& deviceSize, const ColorSpace&);
+    virtual RefPtr<ImageBuffer> snapshotCurrentFrame(FloatSize deviceSize, ColorSpace);
 
     // State changes.
     NODELETE virtual void visibilityStateDidChange();
@@ -106,9 +133,11 @@ public:
 
     // State accessors.
     virtual std::optional<ModelPlayerAnimationState> currentAnimationState(NodeIdentifier) const;
+    // FIXME: (rdar://192678485) Move currentTransformState to Swift when Swift can return a std::unique_ptr.
     virtual std::optional<std::unique_ptr<ModelPlayerTransformState>> currentTransformState(NodeIdentifier) const;
 
 #if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
+    // FIXME: (rdar://192728798) Move boundingBoxCenter and boundingBoxExtents to Swift when a 12-byte optional return keeps its engaged flag.
     virtual std::optional<FloatPoint3D> boundingBoxCenter(NodeIdentifier) const;
     virtual std::optional<FloatPoint3D> boundingBoxExtents(NodeIdentifier) const;
 #endif
@@ -126,26 +155,26 @@ public:
     NODELETE virtual bool supportsMouseInteraction();
     NODELETE virtual bool supportsDragging();
     NODELETE virtual void setInteractionEnabled(bool);
-    virtual void handleMouseDown(const LayoutPoint&, MonotonicTime) = 0;
-    virtual void handleMouseMove(const LayoutPoint&, MonotonicTime) = 0;
-    virtual void handleMouseUp(const LayoutPoint&, MonotonicTime) = 0;
+    NODELETE virtual void handleMouseDown(LayoutPoint, MonotonicTime);
+    NODELETE virtual void handleMouseMove(LayoutPoint, MonotonicTime);
+    NODELETE virtual void handleMouseUp(LayoutPoint, MonotonicTime);
 #if ENABLE(MODEL_ELEMENT_STAGE_MODE_INTERACTION)
-    virtual void beginStageModeTransform(const TransformationMatrix&);
-    virtual void updateStageModeTransform(const TransformationMatrix&);
+    virtual void beginStageModeTransform(TransformationMatrix);
+    virtual void updateStageModeTransform(TransformationMatrix);
     virtual void endStageModeInteraction();
-    virtual void animateModelToFitPortal(CompletionHandler<void(bool)>&&);
+    virtual void animateModelToFitPortal(ModelPlayerBoolHandler);
     virtual void resetModelTransformAfterDrag();
 #endif
 
-    virtual void getCamera(CompletionHandler<void(std::optional<HTMLModelElementCamera>&&)>&&) = 0;
-    virtual void setCamera(HTMLModelElementCamera, CompletionHandler<void(bool success)>&&) = 0;
-    virtual void isPlayingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) = 0;
-    virtual void setAnimationIsPlaying(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) = 0;
-    virtual void isLoopingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) = 0;
-    virtual void setIsLoopingAnimation(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) = 0;
-    virtual void animationDuration(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) = 0;
-    virtual void animationCurrentTime(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) = 0;
-    virtual void setAnimationCurrentTime(NodeIdentifier, Seconds, CompletionHandler<void(bool success)>&&) = 0;
+    virtual void getCamera(ModelPlayerCameraHandler);
+    virtual void setCamera(HTMLModelElementCamera, ModelPlayerBoolHandler);
+    virtual void isPlayingAnimation(NodeIdentifier, ModelPlayerOptionalBoolHandler);
+    virtual void setAnimationIsPlaying(NodeIdentifier, bool, ModelPlayerBoolHandler);
+    virtual void isLoopingAnimation(NodeIdentifier, ModelPlayerOptionalBoolHandler);
+    virtual void setIsLoopingAnimation(NodeIdentifier, bool, ModelPlayerBoolHandler);
+    virtual void animationDuration(NodeIdentifier, ModelPlayerOptionalSecondsHandler);
+    virtual void animationCurrentTime(NodeIdentifier, ModelPlayerOptionalSecondsHandler);
+    virtual void setAnimationCurrentTime(NodeIdentifier, Seconds, ModelPlayerBoolHandler);
 
 #if ENABLE(MODEL_ELEMENT_ACCESSIBILITY)
     virtual ModelPlayerAccessibilityChildren accessibilityChildren() = 0;
@@ -154,16 +183,16 @@ public:
 #if ENABLE(MODEL_ELEMENT_ANIMATIONS_CONTROL)
     virtual void setAutoplay(NodeIdentifier, bool);
     virtual void setLoop(NodeIdentifier, bool);
-    virtual void setPlaybackRate(NodeIdentifier, double, CompletionHandler<void(double effectivePlaybackRate)>&&);
+    virtual void setPlaybackRate(NodeIdentifier, double, ModelPlayerDoubleHandler);
     virtual double duration(NodeIdentifier) const;
     virtual bool paused(NodeIdentifier) const;
-    virtual void setPaused(NodeIdentifier, bool, CompletionHandler<void(bool succeeded)>&&);
+    virtual void setPaused(NodeIdentifier, bool, ModelPlayerBoolHandler);
     virtual Seconds currentTime(NodeIdentifier) const;
-    virtual void setCurrentTime(NodeIdentifier, Seconds, CompletionHandler<void()>&&);
+    virtual void setCurrentTime(NodeIdentifier, Seconds, ModelPlayerVoidHandler);
 #endif
 
 #if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
-    virtual void setEnvironmentMap(Ref<SharedBuffer>&& data, const URL& sourceURL);
+    virtual void setEnvironmentMap(Ref<SharedBuffer> data, URL sourceURL);
     virtual void disableEnvironmentMap();
     virtual void enableSystemEnvironmentMap();
     virtual String environmentMapForTesting() const;
@@ -174,16 +203,16 @@ public:
 #endif
 
 #if ENABLE(SPATIAL_PORTAL)
-    virtual void setPortalTransform(const UsedPortalTransform&);
+    virtual void setPortalTransform(UsedPortalTransform);
     virtual void setPortalAction(PortalActionKind);
-    virtual void setAnchor(NodeIdentifier, std::optional<NodeIdentifier> anchorNode, const String& placement);
-    virtual void setPortalPromotedChildren(const Vector<PortalPromotedChild>&);
+    virtual void setAnchor(NodeIdentifier, std::optional<NodeIdentifier> anchorNode, String placement);
+    virtual void setPortalPromotedChildren(Vector<PortalPromotedChild>);
     virtual void portalPromotedChildDidPaint();
 #if ENABLE(INTERACTION_REGIONS_IN_EVENT_REGION)
     virtual void portalPromotedChildEventRegionDidChange();
 #endif
     virtual bool hostsPortalPromotedChild(NodeIdentifier) const;
-    virtual void setPromotedChildAnchor(NodeIdentifier rootNodeID, std::optional<NodeIdentifier> anchorNode, const String& placement);
+    virtual void setPromotedChildAnchor(NodeIdentifier rootNodeID, std::optional<NodeIdentifier> anchorNode, String placement);
     virtual std::optional<TransformationMatrix> anchoredPromotedChildTransform(NodeIdentifier rootNodeID) const;
 #endif
 
@@ -192,14 +221,14 @@ public:
 #endif
 
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
-    virtual void ensureImmersivePresentation(CompletionHandler<void(std::optional<LayerHostingContextIdentifier>)>&&);
-    virtual void exitImmersivePresentation(CompletionHandler<void()>&&);
+    virtual void ensureImmersivePresentation(ModelPlayerLayerHostingContextHandler);
+    virtual void exitImmersivePresentation(ModelPlayerVoidHandler);
 #endif
 
 #if ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-    virtual void enterVolumetricPresentation(CompletionHandler<void(std::optional<LayerHostingContextIdentifier>)>&&);
+    virtual void enterVolumetricPresentation(ModelPlayerLayerHostingContextHandler);
     virtual void exitVolumetricPresentation();
-    virtual void updateVolumetricPresentationSize(const FloatSize&);
+    virtual void updateVolumetricPresentationSize(FloatSize);
 #endif
 
 #if HAVE(SUPPORT_HDR_DISPLAY) && ENABLE(PIXEL_FORMAT_RGBA16F)
@@ -208,7 +237,7 @@ public:
 #endif
 
 #if ENABLE(MODEL_PROCESS)
-    virtual void sceneGraphAsTextForTesting(std::optional<NodeIdentifier> rootNode, Vector<std::pair<NodeIdentifier, String>>&& modelLabels, const ModelSceneGraphAsTextOptions&, CompletionHandler<void(String&&)>&&);
+    virtual void sceneGraphAsTextForTesting(std::optional<NodeIdentifier> rootNode, Vector<std::pair<NodeIdentifier, String>> modelLabels, ModelSceneGraphAsTextOptions, ModelPlayerStringHandler);
 #endif
 };
 

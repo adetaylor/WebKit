@@ -31,7 +31,7 @@
 
 namespace WebCore {
 
-class PlaceholderModelPlayer final : public ModelPlayer {
+class SWIFT_PRIVATE_FILEID("WebCore/PlaceholderModelPlayer.swift") PlaceholderModelPlayer final : public ModelPlayer {
 public:
     static Ref<PlaceholderModelPlayer> create(bool suspended, const ModelPlayerAnimationState&, std::unique_ptr<ModelPlayerTransformState>&&);
     virtual ~PlaceholderModelPlayer();
@@ -43,16 +43,20 @@ private:
     ModelPlayerIdentifier identifier() const final { return m_id; }
     bool isPlaceholder() const final { return true; }
     std::optional<ModelPlayerAnimationState> currentAnimationState(NodeIdentifier) const final;
+    // FIXME: (rdar://192678485) Move currentTransformState to Swift when Swift can return a std::unique_ptr.
     std::optional<std::unique_ptr<ModelPlayerTransformState>> currentTransformState(NodeIdentifier) const final;
     NODELETE void load(NodeIdentifier, Model&, LayoutSize, bool) final;
+    // FIXME: (rdar://192229333) Move reload to Swift when an @implementation can take a reference to a C++ value and a std::unique_ptr&&.
     NODELETE void reload(NodeIdentifier, Model&, LayoutSize, ModelPlayerAnimationState&, std::unique_ptr<ModelPlayerTransformState>&&) final;
 
 #if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
+    // FIXME: (rdar://192728798) Move boundingBoxCenter and boundingBoxExtents to Swift when a 12-byte optional return keeps its engaged flag.
     std::optional<FloatPoint3D> boundingBoxCenter(NodeIdentifier) const final;
     std::optional<FloatPoint3D> boundingBoxExtents(NodeIdentifier) const final;
 #endif
 
 #if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM)
+    // FIXME: (rdar://192678485) Move the members that use m_transformState to Swift when Swift can read a std::unique_ptr member without unsafe code.
     std::optional<TransformationMatrix> entityTransform(NodeIdentifier) const final;
     void setEntityTransform(NodeIdentifier, TransformationMatrix) final;
     bool supportsTransform(TransformationMatrix) final;
@@ -61,12 +65,12 @@ private:
 #if ENABLE(MODEL_ELEMENT_ANIMATIONS_CONTROL)
     void setAutoplay(NodeIdentifier, bool) final;
     void setLoop(NodeIdentifier, bool) final;
-    void setPlaybackRate(NodeIdentifier, double playbackRate, CompletionHandler<void(double effectivePlaybackRate)>&&) final;
+    void setPlaybackRate(NodeIdentifier, double playbackRate, ModelPlayerDoubleHandler) final;
     double duration(NodeIdentifier) const final;
     bool paused(NodeIdentifier) const final;
-    void setPaused(NodeIdentifier, bool, CompletionHandler<void(bool succeeded)>&&) final;
+    void setPaused(NodeIdentifier, bool, ModelPlayerBoolHandler) final;
     Seconds currentTime(NodeIdentifier) const final;
-    void setCurrentTime(NodeIdentifier, Seconds, CompletionHandler<void()>&&) final;
+    void setCurrentTime(NodeIdentifier, Seconds, ModelPlayerVoidHandler) final;
 #endif
 
 #if ENABLE(MODEL_ELEMENT_PORTAL)
@@ -78,8 +82,8 @@ private:
 #endif
 
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
-    void ensureImmersivePresentation(CompletionHandler<void(std::optional<LayerHostingContextIdentifier>)>&&) final;
-    void exitImmersivePresentation(CompletionHandler<void()>&&) final;
+    void ensureImmersivePresentation(ModelPlayerLayerHostingContextHandler) final;
+    void exitImmersivePresentation(ModelPlayerVoidHandler) final;
 #endif
 
 #if ENABLE(CONNECTED_VOLUMETRIC_SCENE)
@@ -87,22 +91,12 @@ private:
 #endif
 
     // Empty implementation
-    NODELETE void configureGraphicsLayer(GraphicsLayer&, ModelPlayerGraphicsLayerConfiguration&&) final;
+    // FIXME: (rdar://192229333) Move configureGraphicsLayer to Swift when an @implementation can take an rvalue reference.
+    NODELETE void configureGraphicsLayer(GraphicsLayer&, ModelPlayerGraphicsLayerConfiguration&&) final { }
     NODELETE void sizeDidChange(LayoutSize) final;
     NODELETE void enterFullscreen() final;
-    NODELETE void handleMouseDown(const LayoutPoint&, MonotonicTime) final;
-    NODELETE void handleMouseMove(const LayoutPoint&, MonotonicTime) final;
-    NODELETE void handleMouseUp(const LayoutPoint&, MonotonicTime) final;
 
-    void getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&&) final;
-    void setCamera(WebCore::HTMLModelElementCamera, CompletionHandler<void(bool success)>&&) final;
-    void isPlayingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) final;
-    void setAnimationIsPlaying(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) final;
-    void isLoopingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) final;
-    void setIsLoopingAnimation(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) final;
-    void animationDuration(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) final;
-    void animationCurrentTime(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) final;
-    void setAnimationCurrentTime(NodeIdentifier, Seconds, CompletionHandler<void(bool success)>&&) final;
+    void isPlayingAnimation(NodeIdentifier, ModelPlayerOptionalBoolHandler) final;
 #if ENABLE(MODEL_ELEMENT_ACCESSIBILITY)
     ModelPlayerAccessibilityChildren accessibilityChildren() final;
 #endif

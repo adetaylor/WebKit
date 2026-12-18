@@ -137,7 +137,7 @@ private:
             controller->modelDidFinishLoading(player, nodeID);
     }
 
-    void didFailLoading(ModelPlayer& player, NodeIdentifier nodeID, const ResourceError& error) final
+    void didFailLoading(ModelPlayer& player, NodeIdentifier nodeID, ResourceError error) final
     {
         if (CheckedPtr controller = m_controller.get())
             controller->modelDidFailLoading(player, nodeID, error);
@@ -164,7 +164,7 @@ private:
     }
 
 #if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM)
-    void didUpdateEntityTransform(ModelPlayer&, NodeIdentifier, const TransformationMatrix&) final { }
+    void didUpdateEntityTransform(ModelPlayer&, NodeIdentifier, TransformationMatrix) final { }
 #endif
 #if ENABLE(SPATIAL_PORTAL)
     void didUpdatePortalTransform(ModelPlayer& player, const TransformationMatrix& transform) final
@@ -186,7 +186,7 @@ private:
     }
 #endif
 #if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
-    void didUpdateBoundingBox(ModelPlayer&, NodeIdentifier, const FloatPoint3D&, const FloatPoint3D&) final { }
+    void didUpdateBoundingBox(ModelPlayer&, NodeIdentifier, FloatPoint3D, FloatPoint3D) final { }
 #endif
 
     RefPtr<GraphicsLayer> graphicsLayer() const final
@@ -201,7 +201,7 @@ private:
         return controller && controller->isPortalVisible();
     }
 
-    void logWarning(ModelPlayer& player, const String& warningMessage) final
+    void logWarning(ModelPlayer& player, String warningMessage) final
     {
         if (CheckedPtr controller = m_controller.get())
             controller->logWarning(player, warningMessage);

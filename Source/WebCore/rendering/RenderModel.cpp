@@ -62,11 +62,6 @@ NODELETE HTMLModelElement& RenderModel::modelElement() const
     return downcast<HTMLModelElement>(nodeForNonAnonymous());
 }
 
-bool RenderModel::requiresLayer() const
-{
-    return true;
-}
-
 void RenderModel::updateFromElement()
 {
     RenderReplaced::updateFromElement();
@@ -86,14 +81,6 @@ void RenderModel::styleDidChange(Style::Difference difference, const Style::Comp
     if (!oldStyle || style().environmentMap() != oldStyle->environmentMap())
         protect(modelElement())->environmentMapStyleDidChange();
 #endif
-}
-
-void RenderModel::update()
-{
-    if (renderTreeBeingDestroyed())
-        return;
-
-    contentChanged(ContentChangeType::Model);
 }
 
 void RenderModel::paintReplaced(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
@@ -129,12 +116,6 @@ void RenderModel::paintReplaced(PaintInfo& paintInfo, const LayoutPoint& paintOf
     RefPtr document = modelElement().document();
     theme().paintSystemPreviewBadge(paintInfo, snapRectToDevicePixels(contentRect, document->deviceScaleFactor()));
 #endif
-}
-
-NaturalDimensions RenderModel::zoomedNaturalDimensions() const
-{
-    // FIXME: Decide what natural dimensions a <model> has.
-    return NaturalDimensions::fixed(FloatSize { intrinsicSize() });
 }
 
 } // namespace WebCore

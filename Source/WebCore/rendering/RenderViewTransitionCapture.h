@@ -91,21 +91,15 @@ private:
     {
         RenderReplaced::updateFromStyle();
     }
-    void renderReplacedSetIntrinsicSize(LayoutSize size)
-    {
-        RenderReplaced::setIntrinsicSize(size);
-    }
 
     void paintReplacedBody(LentGraphicsContext, LayoutPoint paintOffset);
 
-    // FIXME: Move Style::ComputedStyle object-view-box/contain getters and GraphicsContext image-buffer drawing to Swift.
-    bool hasNoObjectViewBox() const;
+    // FIXME: Move Style::ComputedStyle contain getter and GraphicsContext image-buffer drawing to Swift.
     bool hasPaintContainment() const;
     void markHasNonVisibleOverflow()
     {
         setHasNonVisibleOverflow();
     }
-    std::optional<FloatSize> oldImageLogicalSize() const;
     void drawOldImageBuffer(NOESCAPE LentGraphicsContext, FloatRect dstRect, FloatRect srcRect) const;
 
     RefPtr<ImageBuffer> m_oldImage;

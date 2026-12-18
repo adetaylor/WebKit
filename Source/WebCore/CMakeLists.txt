@@ -3496,6 +3496,8 @@ set(WebCore_RENDER_LAYER_SWIFT_SOURCES
     rendering/RenderBoxModelObject.swift
     rendering/RenderElementLayers.swift
     rendering/RenderGeometryMap.swift
+    rendering/RenderHTMLCanvas.swift
+    rendering/RenderImage.swift
     rendering/RenderLayerAncestorWalks.swift
     rendering/RenderLayerBacking.swift
     rendering/RenderLayerBackingSVGAdditions.swift
@@ -3508,12 +3510,28 @@ set(WebCore_RENDER_LAYER_SWIFT_SOURCES
     rendering/RenderLayerScrollableArea.swift
     rendering/RenderLayerTree.swift
     rendering/RenderMarquee.swift
+    rendering/RenderMedia.swift
     rendering/RenderObject.swift
+    rendering/RenderReplaced.swift
     rendering/RenderReplica.swift
     rendering/RenderTreeAsText.swift
+    rendering/RenderVideo.swift
     rendering/RenderView.swift
     rendering/RenderViewTransitionCapture.swift
     rendering/UniqueOwner.swift
+)
+# The model element's player defaults, placeholder and dummy players are Swift, as in WebCore.xcodeproj; the sources
+# are added to WebCore below when the model element is enabled.
+set(WebCore_MODEL_ELEMENT_SWIFT_SOURCES
+    Modules/model-element/HTMLModelElement.swift
+    Modules/model-element/ModelPlayer.swift
+    Modules/model-element/PlaceholderModelPlayer.swift
+
+    Modules/model-element/dummy/DummyModelPlayer.swift
+
+    html/ModelDocument.swift
+
+    rendering/RenderModel.swift
 )
 # Members of the service worker server that are implemented only in Swift, on every port, as in WebCore.xcodeproj;
 # the sources are added to WebCore below.
@@ -6155,6 +6173,10 @@ endif ()
 
 list(TRANSFORM WebCore_RENDER_LAYER_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
 target_sources(WebCore PRIVATE ${WebCore_RENDER_LAYER_SWIFT_SOURCES})
+if (ENABLE_MODEL_ELEMENT)
+    list(TRANSFORM WebCore_MODEL_ELEMENT_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
+    target_sources(WebCore PRIVATE ${WebCore_MODEL_ELEMENT_SWIFT_SOURCES})
+endif ()
 if (USE_SWIFT_EMBEDDED)
     target_sources(WebCore PRIVATE ${WEBCORE_DIR}/platform/MainActorEmbedded.swift)
 endif ()
