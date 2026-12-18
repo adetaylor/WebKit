@@ -77,29 +77,6 @@ void RenderHTMLCanvas::setInnerRenderer(RenderBlock* innerRenderer)
     m_innerRenderer = innerRenderer;
 }
 
-bool RenderHTMLCanvas::requiresLayer() const
-{
-    if (RenderReplaced::requiresLayer())
-        return true;
-
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    if (RefPtr renderingContext = canvasElement().renderingContext(); renderingContext && renderingContext->isHDR())
-        return true;
-#endif
-
-    return canvasCompositingStrategy(*this) != CanvasPaintedToEnclosingLayer;
-}
-
-bool RenderHTMLCanvas::canHaveChildren() const
-{
-    return hasDrawableContent() || firstChild();
-}
-
-bool RenderHTMLCanvas::hasDrawableContent() const
-{
-    return protect(canvasElement())->hasDrawableContent();
-}
-
 void RenderHTMLCanvas::layout()
 {
     StackStats::LayoutCheckPoint layoutCheckPoint;
@@ -217,21 +194,6 @@ bool RenderHTMLCanvas::nodeAtPoint(const HitTestRequest& request, HitTestResult&
     return RenderReplaced::nodeAtPoint(request, result, locationInContainer, accumulatedOffset, hitTestAction);
 }
 
-void RenderHTMLCanvas::canvasSizeChanged()
-{
-    IntSize canvasSize = canvasElement().size();
-    LayoutSize zoomedSize(canvasSize.width() * style().usedZoom(), canvasSize.height() * style().usedZoom());
-
-    if (zoomedSize == intrinsicSize())
-        return;
-
-    setIntrinsicSize(zoomedSize);
-
-    if (!parent())
-        return;
-    setNeedsLayoutIfNeededAfterIntrinsicSizeChange();
-}
-
 void RenderHTMLCanvas::styleDidChange(Style::Difference difference, const Style::ComputedStyle* oldStyle)
 {
     // Update the context first: whether it is HDR depends on the dynamic range limit, and that decides
@@ -240,11 +202,6 @@ void RenderHTMLCanvas::styleDidChange(Style::Difference difference, const Style:
         protect(canvasElement())->dynamicRangeLimitDidChange(style().dynamicRangeLimit().toPlatformDynamicRangeLimit());
 
     RenderReplaced::styleDidChange(difference, oldStyle);
-}
-
-NaturalDimensions RenderHTMLCanvas::zoomedNaturalDimensions() const
-{
-    return NaturalDimensions::fixed(FloatSize { intrinsicSize() });
 }
 
 } // namespace WebCore

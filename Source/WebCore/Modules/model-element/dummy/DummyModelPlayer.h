@@ -35,7 +35,7 @@
 
 namespace WebCore {
 
-class WEBCORE_EXPORT DummyModelPlayer final : public ModelPlayer {
+class SWIFT_PRIVATE_FILEID("WebCore/DummyModelPlayer.swift") WEBCORE_EXPORT DummyModelPlayer final : public ModelPlayer {
 public:
     NODELETE static Ref<DummyModelPlayer> create(ModelPlayerClient&);
     virtual ~DummyModelPlayer();
@@ -46,21 +46,21 @@ private:
     // ModelPlayer overrides.
     ModelPlayerIdentifier identifier() const final { return m_id; }
     void load(NodeIdentifier, Model&, LayoutSize, bool) override;
+    // FIXME: (rdar://193738426) Move this to Swift when a lifetimebound accessor on a foreign reference type imports as a safe read.
+    URL urlOfModel(const Model&) const;
+    // FIXME: (rdar://192229333) Move configureGraphicsLayer to Swift when an @implementation can take an rvalue reference.
     NODELETE void configureGraphicsLayer(GraphicsLayer&, ModelPlayerGraphicsLayerConfiguration&&) override;
     NODELETE void sizeDidChange(LayoutSize) override;
     NODELETE void enterFullscreen() override;
-    NODELETE void handleMouseDown(const LayoutPoint&, MonotonicTime) override;
-    NODELETE void handleMouseMove(const LayoutPoint&, MonotonicTime) override;
-    NODELETE void handleMouseUp(const LayoutPoint&, MonotonicTime) override;
-    NODELETE void getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&&) override;
-    NODELETE void setCamera(WebCore::HTMLModelElementCamera, CompletionHandler<void(bool success)>&&) override;
-    NODELETE void isPlayingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) override;
-    NODELETE void setAnimationIsPlaying(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) override;
-    NODELETE void isLoopingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) override;
-    NODELETE void setIsLoopingAnimation(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) override;
-    NODELETE void animationDuration(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) override;
-    NODELETE void animationCurrentTime(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) override;
-    NODELETE void setAnimationCurrentTime(NodeIdentifier, Seconds, CompletionHandler<void(bool success)>&&) override;
+    NODELETE void getCamera(ModelPlayerCameraHandler) override;
+    NODELETE void setCamera(WebCore::HTMLModelElementCamera, ModelPlayerBoolHandler) override;
+    NODELETE void isPlayingAnimation(NodeIdentifier, ModelPlayerOptionalBoolHandler) override;
+    NODELETE void setAnimationIsPlaying(NodeIdentifier, bool, ModelPlayerBoolHandler) override;
+    NODELETE void isLoopingAnimation(NodeIdentifier, ModelPlayerOptionalBoolHandler) override;
+    NODELETE void setIsLoopingAnimation(NodeIdentifier, bool, ModelPlayerBoolHandler) override;
+    NODELETE void animationDuration(NodeIdentifier, ModelPlayerOptionalSecondsHandler) override;
+    NODELETE void animationCurrentTime(NodeIdentifier, ModelPlayerOptionalSecondsHandler) override;
+    NODELETE void setAnimationCurrentTime(NodeIdentifier, Seconds, ModelPlayerBoolHandler) override;
 #if ENABLE(MODEL_ELEMENT_ACCESSIBILITY)
     ModelPlayerAccessibilityChildren accessibilityChildren() override;
 #endif

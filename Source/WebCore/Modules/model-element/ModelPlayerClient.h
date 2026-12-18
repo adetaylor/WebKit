@@ -25,9 +25,11 @@
 
 #pragma once
 
+#include <WebCore/FloatPoint3D.h>
 #include <WebCore/LayerHostingContextIdentifier.h>
 #include <WebCore/NodeIdentifier.h>
 #include <WebCore/PlatformLayerIdentifier.h>
+#include <WebCore/ResourceError.h>
 #include <WebCore/SharedBuffer.h>
 #include <WebCore/TransformationMatrix.h>
 #include <wtf/AbstractRefCountedAndCanMakeWeakPtr.h>
@@ -36,11 +38,9 @@
 
 namespace WebCore {
 
-class FloatPoint3D;
 class GraphicsLayer;
 class HTMLModelElement;
 class ModelPlayer;
-class ResourceError;
 
 class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT WEBCORE_EXPORT ModelPlayerClient : public AbstractRefCountedAndCanMakeWeakPtr<ModelPlayerClient> {
 public:
@@ -50,7 +50,7 @@ public:
     virtual ~ModelPlayerClient();
 
     virtual void didFinishLoading(ModelPlayer&, NodeIdentifier) = 0;
-    virtual void didFailLoading(ModelPlayer&, NodeIdentifier, const ResourceError&) = 0;
+    virtual void didFailLoading(ModelPlayer&, NodeIdentifier, ResourceError) = 0;
 #if ENABLE(MODEL_PROCESS)
     virtual void didConvertModelData(ModelPlayer&, Ref<SharedBuffer>&& convertedData, const String& convertedMIMEType) = 0;
 #endif
@@ -62,7 +62,7 @@ public:
     virtual void didUpdate(ModelPlayer&) = 0;
 
 #if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM)
-    virtual void didUpdateEntityTransform(ModelPlayer&, NodeIdentifier, const TransformationMatrix&) = 0;
+    virtual void didUpdateEntityTransform(ModelPlayer&, NodeIdentifier, TransformationMatrix) = 0;
 #endif
 #if ENABLE(SPATIAL_PORTAL)
     virtual void didUpdatePortalTransform(ModelPlayer&, const TransformationMatrix&) = 0;
@@ -70,13 +70,13 @@ public:
     virtual void didUpdateHostedPortalChildren(ModelPlayer&);
 #endif
 #if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
-    virtual void didUpdateBoundingBox(ModelPlayer&, NodeIdentifier, const FloatPoint3D&, const FloatPoint3D&) = 0;
+    virtual void didUpdateBoundingBox(ModelPlayer&, NodeIdentifier, FloatPoint3D, FloatPoint3D) = 0;
 #endif
 
     virtual RefPtr<GraphicsLayer> graphicsLayer() const = 0;
 
     virtual bool isVisible() const = 0;
-    virtual void logWarning(ModelPlayer&, const String& warningMessage) = 0;
+    virtual void logWarning(ModelPlayer&, String warningMessage) = 0;
 };
 
 }

@@ -29,7 +29,6 @@
 
 #include "Model.h"
 #include "ModelPlayerGraphicsLayerConfiguration.h"
-#include "ResourceError.h"
 
 namespace WebCore {
 
@@ -46,79 +45,13 @@ DummyModelPlayer::DummyModelPlayer(ModelPlayerClient& client)
 
 DummyModelPlayer::~DummyModelPlayer() = default;
 
-void DummyModelPlayer::load(NodeIdentifier nodeIdentifier, Model& model, LayoutSize, bool)
-{
-    if (RefPtr client = m_client)
-        client->didFailLoading(*this, nodeIdentifier, ResourceError { errorDomainWebKitInternal, 0, model.url(), "Trying to load model via DummyModelPlayer"_s });
-}
-
 void DummyModelPlayer::configureGraphicsLayer(GraphicsLayer&, ModelPlayerGraphicsLayerConfiguration&&)
 {
 }
 
-void DummyModelPlayer::sizeDidChange(LayoutSize)
+URL DummyModelPlayer::urlOfModel(const Model& model) const
 {
+    return model.url();
 }
-
-void DummyModelPlayer::enterFullscreen()
-{
-}
-
-void DummyModelPlayer::handleMouseDown(const LayoutPoint&, MonotonicTime)
-{
-}
-
-void DummyModelPlayer::handleMouseMove(const LayoutPoint&, MonotonicTime)
-{
-}
-
-void DummyModelPlayer::handleMouseUp(const LayoutPoint&, MonotonicTime)
-{
-}
-
-void DummyModelPlayer::getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&&)
-{
-}
-
-void DummyModelPlayer::setCamera(WebCore::HTMLModelElementCamera, CompletionHandler<void(bool success)>&&)
-{
-}
-
-void DummyModelPlayer::isPlayingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&)
-{
-}
-
-void DummyModelPlayer::setAnimationIsPlaying(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&)
-{
-}
-
-void DummyModelPlayer::isLoopingAnimation(NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&)
-{
-}
-
-void DummyModelPlayer::setIsLoopingAnimation(NodeIdentifier, bool, CompletionHandler<void(bool success)>&&)
-{
-}
-
-void DummyModelPlayer::animationDuration(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&)
-{
-}
-
-void DummyModelPlayer::animationCurrentTime(NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&)
-{
-}
-
-void DummyModelPlayer::setAnimationCurrentTime(NodeIdentifier, Seconds, CompletionHandler<void(bool success)>&&)
-{
-}
-
-#if ENABLE(MODEL_ELEMENT_ACCESSIBILITY)
-
-ModelPlayerAccessibilityChildren DummyModelPlayer::accessibilityChildren()
-{
-    return { };
-}
-
-#endif
 
 } // namespace WebCore

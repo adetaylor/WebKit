@@ -115,34 +115,22 @@ private:
     void visibilityStateDidChange() final;
     void sizeDidChange(WebCore::LayoutSize) final;
     void configureGraphicsLayer(WebCore::GraphicsLayer&, WebCore::ModelPlayerGraphicsLayerConfiguration&&) final;
-    void handleMouseDown(const WebCore::LayoutPoint&, MonotonicTime) final;
-    void handleMouseMove(const WebCore::LayoutPoint&, MonotonicTime) final;
-    void handleMouseUp(const WebCore::LayoutPoint&, MonotonicTime) final;
     std::optional<WebCore::FloatPoint3D> boundingBoxCenter(WebCore::NodeIdentifier) const final;
     std::optional<WebCore::FloatPoint3D> boundingBoxExtents(WebCore::NodeIdentifier) const final;
     std::optional<WebCore::TransformationMatrix> entityTransform(WebCore::NodeIdentifier) const final;
     void setEntityTransform(WebCore::NodeIdentifier, WebCore::TransformationMatrix) final;
     bool supportsTransform(WebCore::TransformationMatrix) final;
     void enterFullscreen() final;
-    void getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&&) final;
-    void setCamera(WebCore::HTMLModelElementCamera, CompletionHandler<void(bool success)>&&) final;
-    void isPlayingAnimation(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) final;
-    void setAnimationIsPlaying(WebCore::NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) final;
-    void isLoopingAnimation(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&&) final;
-    void setIsLoopingAnimation(WebCore::NodeIdentifier, bool, CompletionHandler<void(bool success)>&&) final;
-    void animationDuration(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) final;
-    void animationCurrentTime(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&&) final;
-    void setAnimationCurrentTime(WebCore::NodeIdentifier, Seconds, CompletionHandler<void(bool success)>&&) final;
     WebCore::ModelPlayerAccessibilityChildren accessibilityChildren() final;
     void setAutoplay(WebCore::NodeIdentifier, bool) final;
     void setLoop(WebCore::NodeIdentifier, bool) final;
-    void setPlaybackRate(WebCore::NodeIdentifier, double, CompletionHandler<void(double effectivePlaybackRate)>&&) final;
+    void setPlaybackRate(WebCore::NodeIdentifier, double, WebCore::ModelPlayerDoubleHandler) final;
     double duration(WebCore::NodeIdentifier) const final;
     bool paused(WebCore::NodeIdentifier) const final;
-    void setPaused(WebCore::NodeIdentifier, bool, CompletionHandler<void(bool succeeded)>&&) final;
+    void setPaused(WebCore::NodeIdentifier, bool, WebCore::ModelPlayerBoolHandler) final;
     Seconds currentTime(WebCore::NodeIdentifier) const final;
-    void setCurrentTime(WebCore::NodeIdentifier, Seconds, CompletionHandler<void()>&&) final;
-    void setEnvironmentMap(Ref<WebCore::SharedBuffer>&& data, const URL& sourceURL) final;
+    void setCurrentTime(WebCore::NodeIdentifier, Seconds, WebCore::ModelPlayerVoidHandler) final;
+    void setEnvironmentMap(Ref<WebCore::SharedBuffer> data, URL sourceURL) final;
     String environmentMapForTesting() const final;
 #if ENABLE(SPATIAL_PORTAL)
     void disableEnvironmentMap() final;
@@ -150,16 +138,16 @@ private:
 #endif
     void setHasPortal(bool) final;
 #if ENABLE(SPATIAL_PORTAL)
-    void setPortalTransform(const WebCore::UsedPortalTransform&) final;
+    void setPortalTransform(WebCore::UsedPortalTransform) final;
     void setPortalAction(WebCore::PortalActionKind) final;
-    void setAnchor(WebCore::NodeIdentifier, std::optional<WebCore::NodeIdentifier> anchorNode, const String& placement) final;
-    void setPortalPromotedChildren(const Vector<WebCore::PortalPromotedChild>&) final;
+    void setAnchor(WebCore::NodeIdentifier, std::optional<WebCore::NodeIdentifier> anchorNode, String placement) final;
+    void setPortalPromotedChildren(Vector<WebCore::PortalPromotedChild>) final;
     void portalPromotedChildDidPaint() final;
 #if ENABLE(INTERACTION_REGIONS_IN_EVENT_REGION)
     void portalPromotedChildEventRegionDidChange() final;
 #endif
     bool hostsPortalPromotedChild(WebCore::NodeIdentifier) const final;
-    void setPromotedChildAnchor(WebCore::NodeIdentifier rootNodeID, std::optional<WebCore::NodeIdentifier> anchorNode, const String& placement) final;
+    void setPromotedChildAnchor(WebCore::NodeIdentifier rootNodeID, std::optional<WebCore::NodeIdentifier> anchorNode, String placement) final;
     std::optional<WebCore::TransformationMatrix> anchoredPromotedChildTransform(WebCore::NodeIdentifier rootNodeID) const final;
 
     // The model process draws each hosted layer of a promoted child from that layer's front buffer.
@@ -177,24 +165,24 @@ private:
     void portalFrameTimerFired();
 #endif
     void setStageMode(WebCore::StageModeOperation) final;
-    void beginStageModeTransform(const WebCore::TransformationMatrix&) final;
-    void updateStageModeTransform(const WebCore::TransformationMatrix&) final;
+    void beginStageModeTransform(WebCore::TransformationMatrix) final;
+    void updateStageModeTransform(WebCore::TransformationMatrix) final;
     void endStageModeInteraction() final;
-    void animateModelToFitPortal(CompletionHandler<void(bool)>&&) final;
+    void animateModelToFitPortal(WebCore::ModelPlayerBoolHandler) final;
     void resetModelTransformAfterDrag() final;
 
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
-    void ensureImmersivePresentation(CompletionHandler<void(std::optional<WebCore::LayerHostingContextIdentifier>)>&&) final;
-    void exitImmersivePresentation(CompletionHandler<void()>&&) final;
+    void ensureImmersivePresentation(WebCore::ModelPlayerLayerHostingContextHandler) final;
+    void exitImmersivePresentation(WebCore::ModelPlayerVoidHandler) final;
 #endif
 
 #if ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-    void enterVolumetricPresentation(CompletionHandler<void(std::optional<WebCore::LayerHostingContextIdentifier>)>&&) final;
+    void enterVolumetricPresentation(WebCore::ModelPlayerLayerHostingContextHandler) final;
     void exitVolumetricPresentation() final;
-    void updateVolumetricPresentationSize(const WebCore::FloatSize&) final;
+    void updateVolumetricPresentationSize(WebCore::FloatSize) final;
 #endif
 
-    void sceneGraphAsTextForTesting(std::optional<WebCore::NodeIdentifier> rootNode, Vector<std::pair<WebCore::NodeIdentifier, String>>&& modelLabels, const WebCore::ModelSceneGraphAsTextOptions&, CompletionHandler<void(String&&)>&&) final;
+    void sceneGraphAsTextForTesting(std::optional<WebCore::NodeIdentifier> rootNode, Vector<std::pair<WebCore::NodeIdentifier, String>> modelLabels, WebCore::ModelSceneGraphAsTextOptions, WebCore::ModelPlayerStringHandler) final;
 
     WebCore::ModelPlayerIdentifier m_id;
     WeakPtr<WebPage> m_page;

@@ -193,7 +193,14 @@ HTMLModelElement::~HTMLModelElement()
 
     m_loadModelTimer = nullptr;
 
-    deletePendingModelPlayer();
+#if ENABLE(GPU_PROCESS_MODEL)
+    // Not deletePendingModelPlayer(): a Swift member called here would retain this object while its reference count is 0.
+    RefPtr pendingPlayer = std::exchange(m_pendingModelPlayer, nullptr);
+    if (pendingPlayer) {
+        if (RefPtr provider = m_modelPlayerProvider)
+            provider->deleteModelPlayer(*pendingPlayer);
+    }
+#endif
     deleteModelPlayer();
 }
 
@@ -280,11 +287,6 @@ URL HTMLModelElement::selectModelSource() const
     return { };
 }
 
-void HTMLModelElement::sourcesChanged()
-{
-    setSourceURL(selectModelSource());
-}
-
 CachedResourceRequest HTMLModelElement::createResourceRequest(const URL& resourceURL, FetchOptions::Destination destination)
 {
     ResourceLoaderOptions options = CachedResourceLoader::defaultCachedResourceOptions();
@@ -305,113 +307,9 @@ CachedResourceRequest HTMLModelElement::createResourceRequest(const URL& resourc
     return request;
 }
 
-void HTMLModelElement::setSourceURL(const URL& url)
-{
-    if (url == m_sourceURL)
-        return;
-
-    bool rendersFallbackContentBefore = rendersFallbackContent();
-    m_sourceURL = url;
-
-    m_data.reset();
-    m_dataMemoryCost.store(0, std::memory_order_relaxed);
-    m_dataComplete = false;
-    m_model = nullptr;
-    m_originalMIMEType = String();
-
-    if (RefPtr resource = std::exchange(m_resource, nullptr))
-        resource->removeClient(*this);
-
-#if ENABLE(GPU_PROCESS_MODEL)
-    deletePendingModelPlayer();
-    if (url.isEmpty())
-        deleteModelPlayer();
-#else
-    deleteModelPlayer();
-#endif
-
-#if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM)
-    m_entityTransform = DOMMatrixReadOnly::create(TransformationMatrix::identity, DOMMatrixReadOnly::Is2D::No);
-#endif
-#if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
-    m_boundingBoxCenter = DOMPointReadOnly::create({ });
-    m_boundingBoxExtents = DOMPointReadOnly::create({ });
-#endif
-
-    if (!m_readyPromise->isFulfilled())
-        m_readyPromise->reject(Exception { ExceptionCode::AbortError });
-
-    triggerModelPlayerCreationCallbacksIfNeeded(Exception { ExceptionCode::AbortError, "The model URL was updated"_s });
-
-    m_readyPromise = makeUniqueRef<ReadyPromise>(*this, &HTMLModelElement::readyPromiseResolve);
-    m_shouldCreateModelPlayerUponRendererAttachment = false;
-
-    if (rendersFallbackContent() != rendersFallbackContentBefore)
-        invalidateStyleAndRenderersForSubtree();
-
-#if ENABLE(SPATIAL_PORTAL)
-    if (CheckedPtr controller = findPortalController())
-        controller->childModelDidChange(*this);
-#endif
-
-    if (m_sourceURL.isEmpty()) {
-        ActiveDOMObject::queueTaskToDispatchEvent(*this, TaskSource::DOMManipulation, Event::create(eventNames().errorEvent, Event::CanBubble::No, Event::IsCancelable::No));
-        reportExtraMemoryCost();
-        return;
-    }
-
-    if (shouldDeferLoading())
-        return;
-
-    sourceRequestResource();
-}
-
 HTMLModelElement& HTMLModelElement::readyPromiseResolve()
 {
     return *this;
-}
-
-// MARK: - VisibilityChangeClient overrides.
-
-void HTMLModelElement::visibilityStateChanged()
-{
-#if ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-    ElementVolumetricScene::documentVisibilityDidChange(*this);
-#endif
-
-    updatePlayerVisibility();
-}
-
-void HTMLModelElement::updatePlayerVisibility()
-{
-#if ENABLE(SPATIAL_PORTAL)
-    if (CheckedPtr controller = m_lastRegisteredPortalController.get()) {
-        controller->childVisibilityStateChanged(*this);
-
-        if (!isVisible()) {
-            m_loadModelTimer = nullptr;
-            return;
-        }
-
-        if (isModelDeferred())
-            startLoadModelTimer();
-        return;
-    }
-#endif
-
-    RefPtr modelPlayer = m_modelPlayer;
-    if (modelPlayer)
-        modelPlayer->visibilityStateDidChange();
-
-    if (!isVisible()) {
-        m_loadModelTimer = nullptr;
-        return;
-    }
-
-    if (modelPlayer && !modelPlayer->isPlaceholder())
-        return;
-
-    startLoadModelTimer();
 }
 
 // MARK: - DOM overrides.
@@ -446,11 +344,6 @@ RenderPtr<RenderElement> HTMLModelElement::createElementRenderer(UniqueRef<Style
 bool HTMLModelElement::isReplaced(const Style::ComputedStyle*) const
 {
     return !rendersFallbackContent();
-}
-
-bool HTMLModelElement::rendersFallbackContent() const
-{
-    return m_hasFallbackContentQuirk && m_sourceURL.isEmpty();
 }
 
 bool HTMLModelElement::rendererIsNeeded(const Style::ComputedStyle& style)
@@ -586,31 +479,6 @@ void HTMLModelElement::spatialPortalContextDidChange()
 }
 #endif
 
-void HTMLModelElement::didAttachRenderers()
-{
-#if ENABLE(MODEL_PROCESS)
-    if (RefPtr page = document().page()) {
-        page->incrementModelElementCount();
-        m_didIncrementModelElementCount = true;
-    }
-#endif
-
-    if (!m_shouldCreateModelPlayerUponRendererAttachment)
-        return;
-
-    m_shouldCreateModelPlayerUponRendererAttachment = false;
-    createModelPlayer();
-}
-
-void HTMLModelElement::willDetachRenderers()
-{
-#if ENABLE(MODEL_PROCESS)
-    if (RefPtr page = document().page(); m_didIncrementModelElementCount && page)
-        page->decrementModelElementCount();
-    m_didIncrementModelElementCount = false;
-#endif
-}
-
 // MARK: - CachedRawResourceClient overrides.
 
 void HTMLModelElement::dataReceived(CachedResource& resource, const SharedBuffer& buffer)
@@ -628,85 +496,6 @@ void HTMLModelElement::notifyFinished(CachedResource& resource, const NetworkLoa
 }
 
 // MARK: - ModelPlayerClient overrides.
-
-void HTMLModelElement::didFinishLoading(ModelPlayer& modelPlayer, NodeIdentifier nodeID)
-{
-    if (nodeID != nodeIdentifier()) {
-        ASSERT_NOT_REACHED();
-        return;
-    }
-
-#if ENABLE(GPU_PROCESS_MODEL)
-    if (&modelPlayer == m_pendingModelPlayer) {
-        // The pending player has finished loading. Promote it to live and
-        // tear down the previous one. Re-run configureGraphicsLayer with the
-        // new player BEFORE destroying the old one so the layer's contents
-        // are atomically re-pointed to the new model surface.
-        RefPtr oldPlayer = m_modelPlayer;
-        m_modelPlayer = std::exchange(m_pendingModelPlayer, nullptr);
-
-        if (CheckedPtr renderer = this->renderer())
-            renderer->updateFromElement();
-
-        if (oldPlayer) {
-            if (RefPtr provider = m_modelPlayerProvider)
-                provider->deleteModelPlayer(*oldPlayer);
-        }
-
-        reportExtraMemoryCost();
-        if (!m_readyPromise->isFulfilled())
-            m_readyPromise->resolve(*this);
-        triggerModelPlayerCreationCallbacksIfNeeded(RefPtr<ModelPlayer> { m_modelPlayer });
-        return;
-    }
-#else
-    ASSERT_UNUSED(modelPlayer, &modelPlayer == m_modelPlayer);
-#endif
-
-    reportExtraMemoryCost();
-
-    if (CheckedPtr renderer = this->renderer())
-        renderer->updateFromElement();
-    if (!m_readyPromise->isFulfilled())
-        m_readyPromise->resolve(*this);
-
-#if ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-    if (m_presentationMode == ModelPresentationMode::Volumetric) {
-        if (RefPtr page = document().page())
-            page->chrome().client().reconnectVolumetricSceneForElement(*this);
-    }
-#endif
-}
-
-void HTMLModelElement::didFailLoading(ModelPlayer& modelPlayer, NodeIdentifier nodeID, const ResourceError&)
-{
-    if (nodeID != nodeIdentifier()) {
-        ASSERT_NOT_REACHED();
-        return;
-    }
-
-#if ENABLE(GPU_PROCESS_MODEL)
-    if (&modelPlayer == m_pendingModelPlayer) {
-        // The pending reload failed. Tear down only the pending player and
-        // keep the existing live player on screen.
-        deletePendingModelPlayer();
-        if (!m_readyPromise->isFulfilled())
-            m_readyPromise->reject(Exception { ExceptionCode::AbortError });
-        reportExtraMemoryCost();
-        return;
-    }
-#else
-    ASSERT_UNUSED(modelPlayer, &modelPlayer == m_modelPlayer);
-#endif
-
-    if (!m_readyPromise->isFulfilled())
-        m_readyPromise->reject(Exception { ExceptionCode::AbortError });
-
-    deleteModelPlayer();
-
-    m_dataMemoryCost.store(0, std::memory_order_relaxed);
-    reportExtraMemoryCost();
-}
 
 #if ENABLE(MODEL_PROCESS)
 
@@ -729,55 +518,9 @@ void HTMLModelElement::didConvertModelData(ModelPlayer& modelPlayer, Ref<SharedB
 
 #endif
 
-#if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
-
-void HTMLModelElement::didFinishEnvironmentMapLoading(ModelPlayer&, bool succeeded)
-{
-    if (m_environmentMapKind == EnvironmentMapKind::Custom && !m_environmentMapReadyPromise->isFulfilled()) {
-        if (succeeded)
-            m_environmentMapReadyPromise->resolve();
-        else {
-            m_environmentMapReadyPromise->reject(Exception { ExceptionCode::AbortError });
-            m_environmentMapDataMemoryCost.store(0, std::memory_order_relaxed);
-        }
-        reportExtraMemoryCost();
-    }
-}
-
-#endif
-
-void HTMLModelElement::didUnload(ModelPlayer& modelPlayer)
-{
-    if (m_modelPlayer != &modelPlayer)
-        return;
-
-    unloadModelPlayer(false);
-
-    if (!isVisible())
-        return;
-
-    // FIXME: rdar://148027600 Prevent infinite reloading of model.
-    startLoadModelTimer();
-}
-
-void HTMLModelElement::didUpdate(ModelPlayer& modelPlayer)
-{
-#if ENABLE(GPU_PROCESS_MODEL)
-    // Pending-player updates do not yet contribute to the rendered layer;
-    // ignore them until the swap in didFinishLoading().
-    if (&modelPlayer != m_modelPlayer)
-        return;
-#else
-    ASSERT_UNUSED(modelPlayer, &modelPlayer == m_modelPlayer);
-#endif
-
-    if (CheckedPtr renderer = this->renderer())
-        renderer->updateFromElement();
-}
-
 #if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM)
 
-void HTMLModelElement::didUpdateEntityTransform(ModelPlayer&, NodeIdentifier nodeID, const TransformationMatrix& transform)
+void HTMLModelElement::didUpdateEntityTransform(ModelPlayer&, NodeIdentifier nodeID, TransformationMatrix transform)
 {
     if (nodeID != nodeIdentifier()) {
         ASSERT_NOT_REACHED();
@@ -791,7 +534,7 @@ void HTMLModelElement::didUpdateEntityTransform(ModelPlayer&, NodeIdentifier nod
 
 #if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
 
-void HTMLModelElement::didUpdateBoundingBox(ModelPlayer&, NodeIdentifier nodeID, const FloatPoint3D& center, const FloatPoint3D& extents)
+void HTMLModelElement::didUpdateBoundingBox(ModelPlayer&, NodeIdentifier nodeID, FloatPoint3D center, FloatPoint3D extents)
 {
     if (nodeID != nodeIdentifier()) {
         ASSERT_NOT_REACHED();
@@ -820,68 +563,7 @@ RefPtr<GraphicsLayer> HTMLModelElement::graphicsLayer() const
     return renderLayerModelObject->layer()->backing()->graphicsLayer();
 }
 
-bool HTMLModelElement::isVisible() const
-{
-#if ENABLE(SPATIAL_PORTAL)
-    if (RefPtr portal = findPortalAncestor()) {
-        if (CheckedPtr controller = portal->spatialPortalController())
-            return controller->isPortalVisible();
-        return !protect(document())->hidden();
-    }
-#endif
-    bool isVisibleInline = !protect(document())->hidden() && m_isIntersectingViewport;
-#if ENABLE(MODEL_ELEMENT_IMMERSIVE) || ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-    return isVisibleInline || m_presentationMode != ModelPresentationMode::Inline;
-#else
-    return isVisibleInline;
-#endif
-}
-
-void HTMLModelElement::logWarning(ModelPlayer& modelPlayer, const String& warningMessage)
-{
-#if ENABLE(GPU_PROCESS_MODEL)
-    if (&modelPlayer != m_modelPlayer && &modelPlayer != m_pendingModelPlayer)
-        return;
-#else
-    ASSERT_UNUSED(modelPlayer, &modelPlayer == m_modelPlayer);
-#endif
-
-    protect(document())->addConsoleMessage(MessageSource::Rendering, MessageLevel::Warning, warningMessage);
-}
-
 // MARK: - ModelPlayer support
-
-void HTMLModelElement::modelDidChange()
-{
-    RefPtr page = document().page();
-    if (!page) {
-        if (!m_readyPromise->isFulfilled())
-            m_readyPromise->reject(Exception { ExceptionCode::AbortError });
-        triggerModelPlayerCreationCallbacksIfNeeded(Exception { ExceptionCode::AbortError, "Model not associated with a page"_s });
-        return;
-    }
-
-#if ENABLE(SPATIAL_PORTAL)
-    if (isInsidePortal()) {
-        if (CheckedPtr controller = findPortalController())
-            controller->childModelDidChange(*this);
-        return;
-    }
-#endif
-
-#if ENABLE(MODEL_ELEMENT_IMMERSIVE) || ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-    bool hasRenderer = this->renderer() || m_presentationMode != ModelPresentationMode::Inline;
-#else
-    bool hasRenderer = this->renderer();
-#endif
-    if (!hasRenderer) {
-        m_shouldCreateModelPlayerUponRendererAttachment = true;
-        triggerModelPlayerCreationCallbacksIfNeeded(Exception { ExceptionCode::AbortError, "Model cannot be rendered"_s });
-        return;
-    }
-
-    createModelPlayer();
-}
 
 void HTMLModelElement::createModelPlayer()
 {
@@ -1009,17 +691,6 @@ void HTMLModelElement::deleteModelPlayer()
     deleteModelPlayerBlock();
 }
 
-void HTMLModelElement::deletePendingModelPlayer()
-{
-#if ENABLE(GPU_PROCESS_MODEL)
-    RefPtr pendingPlayer = std::exchange(m_pendingModelPlayer, nullptr);
-    if (!pendingPlayer)
-        return;
-    if (RefPtr provider = m_modelPlayerProvider)
-        provider->deleteModelPlayer(*pendingPlayer);
-#endif
-}
-
 void HTMLModelElement::unloadModelPlayer(bool onSuspend)
 {
     RefPtr modelPlayer = m_modelPlayer;
@@ -1141,14 +812,6 @@ void HTMLModelElement::loadModelTimerFired()
     reloadModelPlayer();
 }
 
-void HTMLModelElement::sizeMayHaveChanged()
-{
-    if (RefPtr modelPlayer = m_modelPlayer)
-        modelPlayer->sizeDidChange(contentSize());
-    else
-        createModelPlayer();
-}
-
 void HTMLModelElement::paintCurrentFrameInContext(GraphicsContext& context, const FloatRect& destinationRect)
 {
     if (destinationRect.isEmpty() || context.paintingDisabled())
@@ -1250,44 +913,7 @@ const DOMPointReadOnly& HTMLModelElement::boundingBoxExtents() const
 
 #endif
 
-#if ENABLE(MODEL_ELEMENT_STAGE_MODE)
-bool HTMLModelElement::canSetEntityTransform() const
-{
-    return stageMode() != StageModeOperation::None;
-}
-#endif
-
 #if ENABLE(MODEL_ELEMENT_STAGE_MODE_INTERACTION)
-
-bool HTMLModelElement::supportsStageModeInteraction() const
-{
-#if ENABLE(MODEL_ELEMENT_IMMERSIVE)
-    if (m_presentationMode == ModelPresentationMode::Immersive)
-        return false;
-#endif
-    // Volumetric content is still interactive, in the volume. Callers exclude hit-tests over its blank inline box.
-    return canSetEntityTransform();
-}
-
-void HTMLModelElement::beginStageModeTransform(const TransformationMatrix& transform)
-{
-    if (m_modelPlayer)
-        m_modelPlayer->beginStageModeTransform(transform);
-
-    logInteractionDiagnostic();
-}
-
-void HTMLModelElement::updateStageModeTransform(const TransformationMatrix& transform)
-{
-    if (m_modelPlayer)
-        m_modelPlayer->updateStageModeTransform(transform);
-}
-
-void HTMLModelElement::endStageModeInteraction()
-{
-    if (m_modelPlayer)
-        m_modelPlayer->endStageModeInteraction();
-}
 
 void HTMLModelElement::tryAnimateModelToFitPortal(bool handledDrag, CompletionHandler<void(bool)>&& completionHandler)
 {
@@ -1297,37 +923,9 @@ void HTMLModelElement::tryAnimateModelToFitPortal(bool handledDrag, CompletionHa
     completionHandler(handledDrag);
 }
 
-void HTMLModelElement::resetModelTransformAfterDrag()
-{
-    if (hasPortal() && m_modelPlayer)
-        m_modelPlayer->resetModelTransformAfterDrag();
-}
-
 #endif
 
-// MARK: - Fullscreen support.
-
-void HTMLModelElement::enterFullscreen()
-{
-    if (RefPtr modelPlayer = m_modelPlayer)
-        modelPlayer->enterFullscreen();
-}
-
 // MARK: - Interaction support.
-
-bool HTMLModelElement::supportsDragging() const
-{
-    auto* modelPlayer = m_modelPlayer.get();
-    if (!modelPlayer)
-        return true;
-
-    return modelPlayer->supportsDragging();
-}
-
-bool HTMLModelElement::isDraggableIgnoringAttributes() const
-{
-    return supportsDragging();
-}
 
 bool HTMLModelElement::isInteractive() const
 {
@@ -1347,10 +945,14 @@ void HTMLModelElement::attributeChanged(const QualifiedName& name, const AtomStr
             modelPlayer->setInteractionEnabled(isInteractive());
     }
 #if ENABLE(MODEL_ELEMENT_ANIMATIONS_CONTROL)
-    else if (name == autoplayAttr)
-        updateAutoplay();
-    else if (name == loopAttr)
-        updateLoop();
+    else if (name == autoplayAttr) {
+        // FIXME: Tested here because Swift's updateAutoplay and updateLoop cost an out-of-line call and a retain of this even with no player.
+        if (effectiveModelPlayer())
+            updateAutoplay();
+    } else if (name == loopAttr) {
+        if (effectiveModelPlayer())
+            updateLoop();
+    }
 #endif
 #if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
     else if (name == environmentmapAttr)
@@ -1474,133 +1076,18 @@ std::optional<PlatformLayerIdentifier> HTMLModelElement::layerID() const
     return graphicsLayer->primaryLayerID();
 }
 
-// MARK: - Camera support.
-
-void HTMLModelElement::getCamera(CameraPromise&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject(Exception { ExceptionCode::AbortError });
-        return;
-    }
-
-    modelPlayer->getCamera([promise = WTF::move(promise)](std::optional<HTMLModelElementCamera> camera) mutable {
-        if (!camera)
-            promise.reject();
-        else
-            promise.resolve(*camera);
-    });
-}
-
-void HTMLModelElement::setCamera(HTMLModelElementCamera camera, DOMPromiseDeferred<void>&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject(Exception { ExceptionCode::AbortError });
-        return;
-    }
-
-    modelPlayer->setCamera(camera, [promise = WTF::move(promise)](bool success) mutable {
-        if (success)
-            promise.resolve();
-        else
-            promise.reject();
-    });
-}
-
 // MARK: - Animations support.
 
 #if ENABLE(MODEL_ELEMENT_ANIMATIONS_CONTROL)
-
-void HTMLModelElement::applyInitialAnimationState(ModelPlayer& modelPlayer)
-{
-    auto nodeID = nodeIdentifier();
-    modelPlayer.setAutoplay(nodeID, autoplay());
-    modelPlayer.setLoop(nodeID, loop());
-    modelPlayer.setPlaybackRate(nodeID, m_playbackRate, [](double) { });
-}
-
-void HTMLModelElement::setPlaybackRate(double playbackRate)
-{
-    if (m_playbackRate == playbackRate)
-        return;
-
-    m_playbackRate = playbackRate;
-
-    if (RefPtr modelPlayer = effectiveModelPlayer())
-        modelPlayer->setPlaybackRate(nodeIdentifier(), playbackRate, [](double) { });
-}
-
-double HTMLModelElement::duration() const
-{
-    RefPtr modelPlayer = effectiveModelPlayer();
-    return modelPlayer ? modelPlayer->duration(nodeIdentifier()) : 0;
-}
-
-bool HTMLModelElement::paused() const
-{
-    RefPtr modelPlayer = effectiveModelPlayer();
-    return modelPlayer ? modelPlayer->paused(nodeIdentifier()) : true;
-}
-
-void HTMLModelElement::play(DOMPromiseDeferred<void>&& promise)
-{
-    setPaused(false, WTF::move(promise));
-}
-
-void HTMLModelElement::pause(DOMPromiseDeferred<void>&& promise)
-{
-    setPaused(true, WTF::move(promise));
-}
-
-void HTMLModelElement::setPaused(bool paused, DOMPromiseDeferred<void>&& promise)
-{
-    RefPtr modelPlayer = effectiveModelPlayer();
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->setPaused(nodeIdentifier(), paused, [promise = WTF::move(promise)] (bool succeeded) mutable {
-        if (succeeded)
-            promise.resolve();
-        else
-            promise.reject();
-    });
-}
 
 bool HTMLModelElement::autoplay() const
 {
     return hasAttributeWithoutSynchronization(HTMLNames::autoplayAttr);
 }
 
-void HTMLModelElement::updateAutoplay()
-{
-    if (RefPtr modelPlayer = effectiveModelPlayer())
-        modelPlayer->setAutoplay(nodeIdentifier(), autoplay());
-}
-
 bool HTMLModelElement::loop() const
 {
     return hasAttributeWithoutSynchronization(HTMLNames::loopAttr);
-}
-
-void HTMLModelElement::updateLoop()
-{
-    if (RefPtr modelPlayer = effectiveModelPlayer())
-        modelPlayer->setLoop(nodeIdentifier(), loop());
-}
-
-double HTMLModelElement::currentTime() const
-{
-    RefPtr modelPlayer = effectiveModelPlayer();
-    return modelPlayer ? modelPlayer->currentTime(nodeIdentifier()).seconds() : 0;
-}
-
-void HTMLModelElement::setCurrentTime(double currentTime)
-{
-    if (RefPtr modelPlayer = effectiveModelPlayer())
-        modelPlayer->setCurrentTime(nodeIdentifier(), Seconds(currentTime), [] { });
 }
 
 #endif
@@ -1653,15 +1140,6 @@ bool HTMLModelElement::hasPortal() const
     return !(document().settings().modelNoPortalAttributeEnabled() && hasAttributeWithoutSynchronization(HTMLNames::noportalAttr));
 }
 
-void HTMLModelElement::updateHasPortal()
-{
-    if (CheckedPtr renderer = this->renderer())
-        renderer->updateFromElement();
-
-    if (RefPtr modelPlayer = m_modelPlayer)
-        modelPlayer->setHasPortal(hasPortal());
-}
-
 #endif
 
 #if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
@@ -1669,40 +1147,6 @@ void HTMLModelElement::updateHasPortal()
 const URL& HTMLModelElement::environmentMap() const
 {
     return m_environmentMapURL;
-}
-
-void HTMLModelElement::setEffectiveEnvironmentMap(EnvironmentMapKind kind, const URL& url)
-{
-    if (kind == m_environmentMapKind && url == m_environmentMapURL)
-        return;
-
-    m_environmentMapKind = kind;
-    m_environmentMapURL = url;
-    m_environmentMapFailed = false;
-    m_environmentMapDataMemoryCost.store(0, std::memory_order_relaxed);
-
-    environmentMapResetAndReject(Exception { ExceptionCode::AbortError });
-    m_environmentMapReadyPromise = makeUniqueRef<EnvironmentMapPromise>();
-
-    RefPtr modelPlayer = m_modelPlayer;
-
-    switch (m_environmentMapKind) {
-    case EnvironmentMapKind::None:
-        if (modelPlayer)
-            modelPlayer->disableEnvironmentMap();
-        reportExtraMemoryCost();
-        return;
-
-    case EnvironmentMapKind::Default:
-        if (modelPlayer)
-            modelPlayer->enableSystemEnvironmentMap();
-        reportExtraMemoryCost();
-        return;
-
-    case EnvironmentMapKind::Custom:
-        environmentMapRequestResource();
-        return;
-    }
 }
 
 static EnvironmentMapKind environmentMapKindForURL(const URL& url)
@@ -1749,14 +1193,6 @@ void HTMLModelElement::environmentMapStyleDidChange()
 
 #endif
 
-String HTMLModelElement::effectiveEnvironmentMapForTesting() const
-{
-    if (RefPtr modelPlayer = m_modelPlayer)
-        return modelPlayer->environmentMapForTesting();
-
-    return "no player"_s;
-}
-
 URL HTMLModelElement::selectEnvironmentMapURL() const
 {
     if (!document().hasBrowsingContext())
@@ -1784,24 +1220,13 @@ void HTMLModelElement::environmentMapRequestResource()
     });
 }
 
-void HTMLModelElement::environmentMapResetAndReject(Exception&& exception)
-{
-    m_environmentMapData = nullptr;
-
-    if (RefPtr loader = m_environmentMapLoader)
-        loader->cancel();
-
-    if (!m_environmentMapReadyPromise->isFulfilled())
-        m_environmentMapReadyPromise->reject(WTF::move(exception));
-}
-
 void HTMLModelElement::environmentMapDidLoad(const URL& url, RefPtr<SharedBuffer>&& data)
 {
     if (m_environmentMapURL != url)
         return;
 
     if (!data) {
-        environmentMapResetAndReject(Exception { ExceptionCode::NetworkError });
+        environmentMapResetAndReject(ExceptionCode::NetworkError);
         m_environmentMapFailed = true;
 
         if (RefPtr modelPlayer = m_modelPlayer)
@@ -1885,128 +1310,6 @@ void HTMLModelElement::modelResourceFinished()
     invalidateResourceHandleAndUpdateRenderer();
 
     modelDidChange();
-}
-
-void HTMLModelElement::isPlayingAnimation(IsPlayingAnimationPromise&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->isPlayingAnimation(nodeIdentifier(), [promise = WTF::move(promise)](std::optional<bool> isPlaying) mutable {
-        if (!isPlaying)
-            promise.reject();
-        else
-            promise.resolve(*isPlaying);
-    });
-}
-
-void HTMLModelElement::setAnimationIsPlaying(bool isPlaying, DOMPromiseDeferred<void>&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->setAnimationIsPlaying(nodeIdentifier(), isPlaying, [promise = WTF::move(promise)](bool success) mutable {
-        if (success)
-            promise.resolve();
-        else
-            promise.reject();
-    });
-}
-
-void HTMLModelElement::playAnimation(DOMPromiseDeferred<void>&& promise)
-{
-    setAnimationIsPlaying(true, WTF::move(promise));
-}
-
-void HTMLModelElement::pauseAnimation(DOMPromiseDeferred<void>&& promise)
-{
-    setAnimationIsPlaying(false, WTF::move(promise));
-}
-
-void HTMLModelElement::isLoopingAnimation(IsLoopingAnimationPromise&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->isLoopingAnimation(nodeIdentifier(), [promise = WTF::move(promise)](std::optional<bool> isLooping) mutable {
-        if (!isLooping)
-            promise.reject();
-        else
-            promise.resolve(*isLooping);
-    });
-}
-
-void HTMLModelElement::setIsLoopingAnimation(bool isLooping, DOMPromiseDeferred<void>&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->setIsLoopingAnimation(nodeIdentifier(), isLooping, [promise = WTF::move(promise)](bool success) mutable {
-        if (success)
-            promise.resolve();
-        else
-            promise.reject();
-    });
-}
-
-void HTMLModelElement::animationDuration(DurationPromise&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->animationDuration(nodeIdentifier(), [promise = WTF::move(promise)] (std::optional<Seconds> duration) mutable {
-        if (!duration)
-            promise.reject();
-        else
-            promise.resolve(duration->seconds());
-    });
-}
-
-void HTMLModelElement::animationCurrentTime(CurrentTimePromise&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->animationCurrentTime(nodeIdentifier(), [promise = WTF::move(promise)] (std::optional<Seconds> currentTime) mutable {
-        if (!currentTime)
-            promise.reject();
-        else
-            promise.resolve(currentTime->seconds());
-    });
-}
-
-void HTMLModelElement::setAnimationCurrentTime(double currentTime, DOMPromiseDeferred<void>&& promise)
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer) {
-        promise.reject();
-        return;
-    }
-
-    modelPlayer->setAnimationCurrentTime(nodeIdentifier(), Seconds(currentTime), [promise = WTF::move(promise)](bool success) mutable {
-        if (success)
-            promise.resolve();
-        else
-            promise.reject();
-    });
 }
 
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
@@ -2114,34 +1417,6 @@ void HTMLModelElement::ensureModelPlayer(CompletionHandler<void(ExceptionOr<RefP
 
 #endif
 
-#if ENABLE(MODEL_ELEMENT_IMMERSIVE) || ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-
-void HTMLModelElement::setPresentationMode(ModelPresentationMode mode)
-{
-#if ENABLE(MODEL_ELEMENT_IMMERSIVE)
-    // Bumped before the early return below, and even when the mode is unchanged: exitImmersivePresentation()
-    // leaves the mode Immersive until its completion runs, so a re-armed request has to invalidate an exit that
-    // is already in flight.
-    if (mode == ModelPresentationMode::Immersive)
-        ++m_immersiveDetachGeneration;
-#endif
-
-    if (m_presentationMode == mode)
-        return;
-
-    m_presentationMode = mode;
-
-    // Skips visibilityStateChanged() so that a mode change cannot itself start a volumetric scene exit.
-    updatePlayerVisibility();
-
-    // Re-running layer configuration is what moves the content between the page and its new host.
-    invalidateStyleAndLayerComposition();
-    if (CheckedPtr renderer = this->renderer())
-        renderer->updateFromElement();
-}
-
-#endif // ENABLE(MODEL_ELEMENT_IMMERSIVE) || ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-
 void HTMLModelElement::triggerModelPlayerCreationCallbacksIfNeeded(ExceptionOr<RefPtr<ModelPlayer>>&& result)
 {
 #if ENABLE(MODEL_ELEMENT_IMMERSIVE)
@@ -2157,19 +1432,6 @@ void HTMLModelElement::triggerModelPlayerCreationCallbacksIfNeeded(ExceptionOr<R
         callback(result);
 #else
     UNUSED_PARAM(result);
-#endif
-}
-
-bool HTMLModelElement::virtualHasPendingActivity() const
-{
-    // We need to ensure the JS wrapper is kept alive if a load is in progress and we may yet dispatch
-    // "load" or "error" events, ie. as long as we have a resource, meaning we are in the process of loading.
-#if ENABLE(GPU_PROCESS_MODEL)
-    // Also keep alive while a pending model player is loading: the network resource may have completed
-    // but the player can still resolve or reject the ready promise / fire its first frame.
-    return m_resource || m_pendingModelPlayer;
-#else
-    return m_resource;
 #endif
 }
 
@@ -2198,33 +1460,12 @@ void HTMLModelElement::stop()
     deleteModelPlayer();
 }
 
-#if ENABLE(MODEL_ELEMENT_ACCESSIBILITY)
-
-ModelPlayerAccessibilityChildren HTMLModelElement::accessibilityChildren()
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer)
-        return { };
-    return modelPlayer->accessibilityChildren();
-}
-
-#endif
-
 LayoutSize HTMLModelElement::contentSize() const
 {
     if (CheckedPtr model = dynamicDowncast<RenderModel>(renderer()))
         return model->replacedContentRect().size();
 
     return LayoutSize();
-}
-
-bool HTMLModelElement::modelContainerSizeIsEmpty() const
-{
-#if ENABLE(MODEL_ELEMENT_IMMERSIVE) || ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-    return contentSize().isEmpty() && m_presentationMode == ModelPresentationMode::Inline;
-#else
-    return contentSize().isEmpty();
-#endif
 }
 
 void HTMLModelElement::collectPresentationalHintsForAttribute(const QualifiedName& name, const AtomString& value, MutableStyleProperties& style)
@@ -2365,90 +1606,6 @@ void HTMLModelElement::sourceRequestResource()
     protect(m_resource)->addClient(*this);
 }
 
-void HTMLModelElement::lazyLoadIntersectionCallbackInvoked(bool isIntersecting)
-{
-    if (isIntersecting == m_isIntersectingViewport)
-        return;
-
-    m_isIntersectingViewport = isIntersecting;
-
-    visibilityStateChanged();
-}
-
-bool HTMLModelElement::isModelDeferred() const
-{
-    return !m_model && !m_resource;
-}
-
-bool HTMLModelElement::hasLiveModelPlayer() const
-{
-#if ENABLE(SPATIAL_PORTAL)
-    if (CheckedPtr controller = m_lastRegisteredPortalController.get())
-        return controller->childIsLoaded(nodeIdentifier());
-#endif
-    RefPtr modelPlayer = m_modelPlayer;
-    return modelPlayer && !modelPlayer->isPlaceholder();
-}
-
-#if ENABLE(CONNECTED_VOLUMETRIC_SCENE)
-RefPtr<ModelPlayer> HTMLModelElement::liveModelPlayer() const
-{
-    RefPtr modelPlayer = m_modelPlayer;
-    if (!modelPlayer || modelPlayer->isPlaceholder())
-        return nullptr;
-    return modelPlayer;
-}
-
-void HTMLModelElement::exitVolumetricPresentation()
-{
-    if (RefPtr modelPlayer = m_modelPlayer)
-        modelPlayer->exitVolumetricPresentation();
-}
-#endif
-
-bool HTMLModelElement::isModelLoading() const
-{
-    if (!isVisible())
-        return false;
-
-    if (!m_model)
-        return !!m_resource;
-
-    return !hasLiveModelPlayer();
-}
-
-bool HTMLModelElement::isModelLoaded() const
-{
-    return isVisible() && hasLiveModelPlayer();
-}
-
-bool HTMLModelElement::isModelUnloading() const
-{
-    return !isVisible() && hasLiveModelPlayer();
-}
-
-bool HTMLModelElement::isModelUnloaded() const
-{
-    return !isVisible() && m_model && !hasLiveModelPlayer();
-}
-
-String HTMLModelElement::modelElementStateForTesting() const
-{
-    if (isModelDeferred())
-        return "Deferred"_s;
-    if (isModelLoading())
-        return "Loading"_s;
-    if (isModelLoaded())
-        return "Loaded"_s;
-    if (isModelUnloading())
-        return "Unloading"_s;
-    if (isModelUnloaded())
-        return "Unloaded"_s;
-
-    ASSERT_NOT_REACHED();
-    return "Unknown"_s;
-}
-
 #if ENABLE(MODEL_PROCESS)
 void HTMLModelElement::sceneGraphAsTextForTesting(const ModelSceneGraphAsTextOptions& options, CompletionHandler<void(String&&)>&& completionHandler) const
 {
@@ -2459,7 +1616,7 @@ void HTMLModelElement::sceneGraphAsTextForTesting(const ModelSceneGraphAsTextOpt
     }
 
 #if ENABLE(SPATIAL_PORTAL)
-    CheckedPtr controller = m_lastRegisteredPortalController.get();
+    CheckedPtr controller = m_lastRegisteredPortalController;
     if (controller) {
         controller->sceneGraphAsTextForTesting(nodeIdentifier(), options, WTF::move(completionHandler));
         return;
@@ -2479,28 +1636,6 @@ String HTMLModelElement::dumpLabelForTesting(unsigned treeOrderPosition) const
 #endif
 
 #if HAVE(SUPPORT_HDR_DISPLAY) && ENABLE(PIXEL_FORMAT_RGBA16F)
-void HTMLModelElement::dynamicRangeLimitDidChange(PlatformDynamicRangeLimit dynamicRangeLimit)
-{
-    if (m_dynamicRangeLimit == dynamicRangeLimit)
-        return;
-
-    m_dynamicRangeLimit = dynamicRangeLimit;
-    if (RefPtr modelPlayer = m_modelPlayer)
-        modelPlayer->setDynamicRangeLimit(m_dynamicRangeLimit, m_currentEDRHeadroom, m_suppressEDR);
-}
-
-void HTMLModelElement::updateScreenHeadroom(float currentEDRHeadroom, bool suppressEDR)
-{
-    if (m_suppressEDR == suppressEDR && m_currentEDRHeadroom == currentEDRHeadroom)
-        return;
-
-    m_currentEDRHeadroom = currentEDRHeadroom;
-    m_suppressEDR = suppressEDR;
-
-    if (RefPtr modelPlayer = m_modelPlayer)
-        modelPlayer->setDynamicRangeLimit(m_dynamicRangeLimit, m_currentEDRHeadroom, m_suppressEDR);
-}
-
 std::optional<double> HTMLModelElement::getEffectiveDynamicRangeLimitValue() const
 {
     if (RefPtr modelPlayer = m_modelPlayer)
@@ -2509,6 +1644,108 @@ std::optional<double> HTMLModelElement::getEffectiveDynamicRangeLimitValue() con
     return std::nullopt;
 }
 #endif // HAVE(SUPPORT_HDR_DISPLAY) && ENABLE(PIXEL_FORMAT_RGBA16F)
+
+void HTMLModelElement::rejectReadyPromiseIfPending(ExceptionCode code)
+{
+    if (!m_readyPromise->isFulfilled())
+        m_readyPromise->reject(Exception { code });
+}
+
+void HTMLModelElement::resolveReadyPromiseIfPending()
+{
+    if (!m_readyPromise->isFulfilled())
+        m_readyPromise->resolve(*this);
+}
+
+void HTMLModelElement::resetReadyPromise()
+{
+    m_readyPromise = makeUniqueRef<ReadyPromise>(*this, &HTMLModelElement::readyPromiseResolve);
+}
+
+void HTMLModelElement::queueErrorEvent()
+{
+    ActiveDOMObject::queueTaskToDispatchEvent(*this, TaskSource::DOMManipulation, Event::create(eventNames().errorEvent, Event::CanBubble::No, Event::IsCancelable::No));
+}
+
+void HTMLModelElement::setDataMemoryCost(size_t cost)
+{
+    m_dataMemoryCost.store(cost, std::memory_order_relaxed);
+}
+
+void HTMLModelElement::detachResourceClient()
+{
+    if (RefPtr resource = std::exchange(m_resource, nullptr))
+        resource->removeClient(*this);
+}
+
+void HTMLModelElement::failModelPlayerCreationCallbacks(ExceptionCode code, String message)
+{
+    triggerModelPlayerCreationCallbacksIfNeeded(Exception { code, WTF::move(message) });
+}
+
+void HTMLModelElement::succeedModelPlayerCreationCallbacks(RefPtr<ModelPlayer> modelPlayer)
+{
+    triggerModelPlayerCreationCallbacksIfNeeded(WTF::move(modelPlayer));
+}
+
+void HTMLModelElement::resolveCameraPromise(CameraPromiseArgument promise, const HTMLModelElementCamera& camera)
+{
+    promise.take().resolve(camera);
+}
+
+void HTMLModelElement::rejectCameraPromise(CameraPromiseArgument promise, ExceptionCode code)
+{
+    promise.take().reject(code);
+}
+
+void HTMLModelElement::rejectVoidPromise(VoidPromiseArgument promise, ExceptionCode code)
+{
+    promise.take().reject(code);
+}
+
+#if ENABLE(MODEL_ELEMENT_ENVIRONMENT_MAP)
+
+bool HTMLModelElement::environmentMapReadyIsFulfilled() const
+{
+    return m_environmentMapReadyPromise->isFulfilled();
+}
+
+void HTMLModelElement::resolveEnvironmentMapPromiseIfPending()
+{
+    if (!m_environmentMapReadyPromise->isFulfilled())
+        m_environmentMapReadyPromise->resolve();
+}
+
+void HTMLModelElement::rejectEnvironmentMapPromiseIfPending(ExceptionCode code)
+{
+    if (!m_environmentMapReadyPromise->isFulfilled())
+        m_environmentMapReadyPromise->reject(Exception { code });
+}
+
+void HTMLModelElement::resetEnvironmentMapPromise()
+{
+    m_environmentMapReadyPromise = makeUniqueRef<EnvironmentMapPromise>();
+}
+
+void HTMLModelElement::setEnvironmentMapDataMemoryCost(size_t cost)
+{
+    m_environmentMapDataMemoryCost.store(cost, std::memory_order_relaxed);
+}
+
+#endif
+
+#if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM) || ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
+void HTMLModelElement::resetEntityTransformAndBoundingBox()
+{
+#if ENABLE(MODEL_ELEMENT_ENTITY_TRANSFORM)
+    m_entityTransform = DOMMatrixReadOnly::create(TransformationMatrix::identity, DOMMatrixReadOnly::Is2D::No);
+#endif
+#if ENABLE(MODEL_ELEMENT_BOUNDING_BOX)
+    m_boundingBoxCenter = DOMPointReadOnly::create({ });
+    m_boundingBoxExtents = DOMPointReadOnly::create({ });
+#endif
+}
+#endif
 
 } // namespace WebCore
 

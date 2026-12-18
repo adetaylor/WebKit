@@ -52,27 +52,22 @@ void RenderMedia::paintReplaced(PaintInfo&, const LayoutPoint&)
 {
 }
 
-void RenderMedia::layout()
-{
-    LayoutSize oldSize = borderBoxSize();
-    RenderImage::layout();
-    if (oldSize != borderBoxSize())
-        protect(mediaElement())->layoutSizeChanged();
-}
-
 void RenderMedia::styleDidChange(Style::Difference difference, const Style::ComputedStyle* oldStyle)
 {
     RenderImage::styleDidChange(difference, oldStyle);
+    styleDidChangeBody(!oldStyle || (style().visibility() != oldStyle->visibility() || style().isForceHidden() != oldStyle->isForceHidden()),
+        !oldStyle || style().dynamicRangeLimit() != oldStyle->dynamicRangeLimit(),
+        oldStyle && style().transform() != oldStyle->transform());
+}
 
-    Ref mediaElement = this->mediaElement();
-    if (!oldStyle || (style().visibility() != oldStyle->visibility() || style().isForceHidden() != oldStyle->isForceHidden()))
-        mediaElement->visibilityDidChange();
+HTMLMediaElement& RenderMedia::mediaElementForSwift() const
+{
+    return mediaElement();
+}
 
-    if (!oldStyle || style().dynamicRangeLimit() != oldStyle->dynamicRangeLimit())
-        mediaElement->dynamicRangeLimitDidChange(style().dynamicRangeLimit().toPlatformDynamicRangeLimit());
-
-    if (oldStyle && style().transform() != oldStyle->transform())
-        mediaElement->layoutSizeChanged();
+PlatformDynamicRangeLimit RenderMedia::platformDynamicRangeLimit() const
+{
+    return style().dynamicRangeLimit().toPlatformDynamicRangeLimit();
 }
 
 } // namespace WebCore

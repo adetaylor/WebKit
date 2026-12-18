@@ -205,74 +205,21 @@ RenderImage::RenderImage(Type type, Document& document, UniqueRef<Style::Compute
 // Do not add any code in below destructor. Add it to willBeDestroyed() instead.
 RenderImage::~RenderImage() = default;
 
-void RenderImage::willBeDestroyed()
-{
-#if ENABLE(SMART_IMAGE_RESIZER)
-    view().unregisterImageForSmartImageResizer(*this);
-#endif
-    imageResource().willBeDestroyed();
-    RenderReplaced::willBeDestroyed();
-}
-
 // If we'll be displaying either alt text or an image, add some padding.
 static const unsigned short paddingWidth = 4;
 static const unsigned short paddingHeight = 4;
+static_assert(paddingWidth == 4 && paddingHeight == 4, "RenderImage.swift uses these values");
 
 // Alt text is restricted to this maximum size, in pixels.  These are
 // signed integers because they are compared with other signed values.
 static const float maxAltTextWidth = 1024;
 static const int maxAltTextHeight = 256;
 
-IntSize RenderImage::imageSizeForError(CachedImage* newImage) const
+IntSize RenderImage::altTextPaddedSize(const String& alt) const
 {
-    ASSERT_ARG(newImage, newImage);
-    ASSERT_ARG(newImage, newImage->image());
-
-    FloatSize imageSize;
-    if (newImage->willPaintBrokenImage()) {
-        auto brokenImageAndImageScaleFactor = CachedImage::brokenImage(document().deviceScaleFactor());
-        imageSize = protect(brokenImageAndImageScaleFactor.first)->size();
-        imageSize.scale(1 / brokenImageAndImageScaleFactor.second);
-    } else if (newImage->hasImage()) {
-        auto naturalDimensions = protect(newImage->image())->naturalDimensions(imageOrientation());
-        if (naturalDimensions.width && naturalDimensions.height)
-            imageSize = { *naturalDimensions.width, *naturalDimensions.height };
-    }
-
-    // imageSize() returns 0 for the error image. We need the true size of the
-    // error image, so we have to get it by grabbing image() directly.
-    return IntSize(paddingWidth + imageSize.width() * style().usedZoom(), paddingHeight + imageSize.height() * style().usedZoom());
-}
-
-// Sets the image height and width to fit the alt text.  Returns true if the
-// image size changed.
-ImageSizeChangeType RenderImage::setImageSizeForAltText(CachedImage* newImage /* = 0 */)
-{
-    IntSize imageSize;
-    // An img that represents nothing is a replaced element with natural dimensions of 0.
-    // https://html.spec.whatwg.org/multipage/rendering.html#images-3
-    if (!imageRepresentsNothing()) {
-        if (newImage && newImage->image())
-            imageSize = imageSizeForError(newImage);
-        else if (!altText().isEmpty() || newImage) {
-            // If we'll be displaying either text or an image, add a little padding.
-            imageSize = IntSize(paddingWidth, paddingHeight);
-        }
-    }
-
-    // we have an alt and the user meant it (its not a text we invented)
-    if (auto alt = altText(); !alt.isEmpty()) {
-        CheckedRef style = this->style();
-        CheckedRef font = style->fontCascade();
-        IntSize paddedTextSize(paddingWidth + std::min(ceilf(font->width(RenderBlock::constructTextRun(alt, style))), maxAltTextWidth), paddingHeight + std::min(font->metricsOfPrimaryFont().intHeight(), maxAltTextHeight));
-        imageSize = imageSize.expandedTo(paddedTextSize);
-    }
-
-    if (imageSize == intrinsicSize())
-        return ImageSizeChangeNone;
-
-    setIntrinsicSize(imageSize);
-    return ImageSizeChangeForAltText;
+    CheckedRef style = this->style();
+    CheckedRef font = style->fontCascade();
+    return IntSize(paddingWidth + std::min(ceilf(font->width(RenderBlock::constructTextRun(alt, style))), maxAltTextWidth), paddingHeight + std::min(font->metricsOfPrimaryFont().intHeight(), maxAltTextHeight));
 }
 
 void RenderImage::styleWillChange(Style::Difference diff, const Style::ComputedStyle& newStyle)
@@ -285,11 +232,7 @@ void RenderImage::styleWillChange(Style::Difference diff, const Style::ComputedS
 void RenderImage::styleDidChange(Style::Difference diff, const Style::ComputedStyle* oldStyle)
 {
     RenderReplaced::styleDidChange(diff, oldStyle);
-    if (m_needsToSetSizeForAltText) {
-        if (!altText().isEmpty() && setImageSizeForAltText(protect(cachedImage())))
-            repaintOrMarkForLayout(ImageSizeChangeForAltText);
-        m_needsToSetSizeForAltText = false;
-    }
+    updateForStyleChange();
 
     if (oldStyle && diff == Style::DifferenceResult::Layout) {
         if (oldStyle->imageOrientation() != style().imageOrientation())
@@ -302,19 +245,10 @@ void RenderImage::styleDidChange(Style::Difference diff, const Style::ComputedSt
     }
 }
 
-bool RenderImage::imageRepresentsNothing() const
+bool RenderImage::htmlImageElementHasAltAttribute() const
 {
-    // Only an img can represent nothing. The alt attribute carries no meaning on the arbitrary
-    // elements that CSS `content` can replace with an image, and images with no associated
-    // element do not fall under the category of unwanted content.
-    RefPtr imageElement = dynamicDowncast<HTMLImageElement>(element());
-    if (!imageElement)
-        return false;
-    if (!imageElement->hasAttribute(HTMLNames::altAttr))
-        return false;
-    if (!imageResource().errorOccurred() || !altText().isEmpty())
-        return false;
-    return document().inNoQuirksMode() || (style().logicalWidth().isAuto() && style().logicalHeight().isAuto());
+    RefPtr imageElement = htmlImageElement();
+    return imageElement && imageElement->hasAttribute(HTMLNames::altAttr);
 }
 
 void RenderImage::forEachStyleImage(NOESCAPE const ScopedLambda<void(Style::Image&)>& function)
@@ -332,124 +266,28 @@ void RenderImage::imageChanged(const Style::Image& image, const IntRect* rect)
     if (hasVisibleBoxDecorations() || hasMask() || hasShapeOutside())
         RenderReplaced::imageChanged(image, rect);
 
-    if (imageRepresentsNothing()) {
-        // Image might need resizing when we are at the final state.
-        setNeedsLayout();
-    }
+    updateForImageChange(&image == imageResource().styleImage(), rect ? OptionalIntRect { *rect } : std::nullopt);
+}
 
-    if (&image != imageResource().styleImage())
-        return;
+void RenderImage::layout()
+{
+    StackStats::LayoutCheckPoint layoutCheckPoint;
+    layoutBody();
+}
 
-    auto paintedSize = imageResource().hasDecodedImage() ? ReplacedElementIntrinsicSizing { }.resolve(imageResource().naturalDimensions()).size() : FloatSize { };
-    incrementVisuallyNonEmptyPixelCountIfNeeded(flooredIntSize(paintedSize));
+void RenderImage::didLoadImageForStyleable(CachedImage& cachedImage)
+{
+    if (auto styleable = Styleable::fromRenderer(*this))
+        protect(document())->didLoadImage(styleable->element, &cachedImage);
+}
 
-    ImageSizeChangeType imageSizeChange = ImageSizeChangeNone;
-
-    // Set image dimensions, taking into account the size of the alt text.
-    if (imageResource().errorOccurred()) {
-        if (element() && !altText().isEmpty() && document().hasPendingStyleRecalc()) {
-            m_needsToSetSizeForAltText = true;
-            protect(element())->invalidateStyle();
-            return;
-        }
-        imageSizeChange = setImageSizeForAltText(protect(cachedImage()));
-    }
-    repaintOrMarkForLayout(imageSizeChange, rect);
+void RenderImage::deferRecomputeIsIgnoredIfNeeded()
+{
     if (CheckedPtr cache = document().existingAXObjectCache())
         cache->deferRecomputeIsIgnoredIfNeeded(protect(element()));
-
-    if (RefPtr cachedImage = this->cachedImage(); cachedImage && cachedImage->currentFrameIsComplete()) {
-        if (auto styleable = Styleable::fromRenderer(*this))
-            protect(document())->didLoadImage(styleable->element, cachedImage);
-    }
 }
 
-void RenderImage::updateIntrinsicSizeIfNeeded(const LayoutSize& newSize)
-{
-    if (imageResource().errorOccurred() || !m_imageResource->cachedImage())
-        return;
-    setIntrinsicSize(newSize);
-}
-
-IntSize RenderImage::imageContainerSize() const
-{
-    return flooredIntSize(replacedContentRect().size());
-}
-
-NaturalDimensions RenderImage::zoomedNaturalDimensions() const
-{
-    return imageResource().naturalDimensions().zoomed(style().usedZoom());
-}
-
-std::optional<FloatSize> RenderImage::usedImageSize() const
-{
-    return imageResource().usedImageSize(imageContainerSize());
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForPainting() const
-{
-    return concreteObjectSizeForPainting(replacedContentRect());
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForPainting(const LayoutRect& replacedContentRect)
-{
-    return ConcreteObjectSize::fixed(FloatSize(flooredIntSize(replacedContentRect.size())));
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForInteractionRegion() const
-{
-    return ConcreteObjectSize::fixed(FloatSize(imageContainerSize()));
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForPasteboard() const
-{
-    static constexpr float maximumLength = 4096;
-
-    auto size = defaultConcreteObjectSize().size();
-    if (auto scale = maximumLength / size.maxDimension(); scale < 1)
-        size.scale(scale);
-    return ConcreteObjectSize::fixed(size);
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForAccessibility() const
-{
-    return defaultConcreteObjectSize();
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForImageAnalysis() const
-{
-    return defaultConcreteObjectSize();
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForDragImageOriginalSizeComparison() const
-{
-    return defaultConcreteObjectSize();
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForPositionInformation() const
-{
-    return defaultConcreteObjectSize();
-}
-
-ConcreteObjectSize RenderImage::concreteObjectSizeForElementImage() const
-{
-    return defaultConcreteObjectSize();
-}
-
-ConcreteObjectSize RenderImage::defaultConcreteObjectSize() const
-{
-    return defaultConcreteObjectSize(imageResource().naturalDimensions());
-}
-
-ConcreteObjectSize RenderImage::defaultConcreteObjectSize(NaturalDimensions naturalDimensions) const
-{
-    auto containerSize = FloatSize { imageContainerSize() };
-    if (auto usedZoom = style().usedZoom(); usedZoom != 1)
-        containerSize.scale(1 / usedZoom);
-    return DefaultSizing { containerSize }.resolve(naturalDimensions);
-}
-
-RefPtr<ShareableBitmap> RenderImage::createShareableBitmap(const CreateShareableBitmapFromImageOptions& options) const
+RefPtr<ShareableBitmap> RenderImage::createShareableBitmap(CreateShareableBitmapFromImageOptions options) const
 {
     Ref frame = this->frame();
     auto colorSpaceForBitmap = screenColorSpace(protect(protect(frame->mainFrame())->virtualView()).get());
@@ -517,127 +355,39 @@ RefPtr<ShareableBitmap> RenderImage::createShareableBitmap(const CreateShareable
     return sharedBitmap;
 }
 
-Ref<NativePromise<Ref<ShareableBitmap>, void>> RenderImage::createShareableBitmapAsync(const CreateShareableBitmapFromImageOptions& options) const
+Ref<NativePromise<Ref<ShareableBitmap>, void>> RenderImage::createShareableBitmapAsync(CreateShareableBitmapFromImageOptions options) const
 {
     if (RefPtr shareableBitmap = createShareableBitmap(options))
         return NativePromise<Ref<ShareableBitmap>, void>::createAndResolve(shareableBitmap.releaseNonNull());
     return NativePromise<Ref<ShareableBitmap>, void>::createAndReject();
 }
 
-RefPtr<ShareableBitmap> RenderImage::createShareableBitmapForHitTestResult() const
+LayoutRect RenderImage::styleImageRepaintRect(LayoutRect repaintRect, IntRect changedRect)
 {
-    return createShareableBitmap();
-}
-
-RefPtr<ShareableBitmap> RenderImage::createShareableBitmapForPositionInformation(FloatSize screenSizeInPixels) const
-{
-    return createShareableBitmap({ screenSizeInPixels, CreateShareableBitmapFromImageOptions::AllowAnimatedImages::Yes, CreateShareableBitmapFromImageOptions::UseSnapshotForTransparentImages::Yes });
-}
-
-RefPtr<ShareableBitmap> RenderImage::createShareableBitmapForImageBitmapRequest() const
-{
-    return createShareableBitmap();
-}
-
-RefPtr<ShareableBitmap> RenderImage::createShareableBitmapForFullScreen() const
-{
-    CreateShareableBitmapFromImageOptions options;
-    options.resultColorSpace = CreateShareableBitmapFromImageOptions::ResultColorSpace::FromImage;
-    return createShareableBitmap(options);
-}
-
-RefPtr<ShareableBitmap> RenderImage::createShareableBitmapForImageServices() const
-{
-    return createShareableBitmap();
-}
-
-Ref<NativePromise<Ref<ShareableBitmap>, void>> RenderImage::createShareableBitmapAsyncForImageAnalysis(CreateShareableBitmapFromImageOptions::UseSnapshotForTransparentImages useSnapshotForTransparentImages) const
-{
-    return createShareableBitmapAsync({ std::nullopt, CreateShareableBitmapFromImageOptions::AllowAnimatedImages::No, useSnapshotForTransparentImages });
-}
-
-void RenderImage::repaintOrMarkForLayout(ImageSizeChangeType imageSizeChange, const IntRect* rect)
-{
-    LayoutSize newIntrinsicSize = imageResource().intrinsicSize(style().usedZoom());
-    LayoutSize oldIntrinsicSize = intrinsicSize();
-
-    updateIntrinsicSizeIfNeeded(newIntrinsicSize);
-
-    // In the case of generated image content using :before/:after/content, we might not be
-    // in the render tree yet. In that case, we just need to update our intrinsic size.
-    // layout() will be called after we are inserted in the tree which will take care of
-    // what we are doing here.
-    if (!containingBlock())
-        return;
-
-    bool imageSourceHasChangedSize = oldIntrinsicSize != newIntrinsicSize || imageSizeChange != ImageSizeChangeNone;
-
-    if (imageSourceHasChangedSize && setNeedsLayoutIfNeededAfterIntrinsicSizeChange())
-        return;
-
-    if (parent()) {
-        auto repaintRect = contentBoxRect();
-        if (RefPtr styleImage = imageResource().styleImage(); styleImage && rect) {
-            auto concreteObjectSize = concreteObjectSizeForPainting();
-            if (!concreteObjectSize.isEmpty()) {
-                auto changedRect = styleImage->mapChangedRectToSource(*this, concreteObjectSize, *rect);
-                repaintRect.intersect(enclosingIntRect(mapRect(changedRect, FloatRect { { }, concreteObjectSize.size() }, replacedContentPaintRect())));
-            }
-        }
-        // FIXME: This needs to account for filter outsets: webkit.org/b/293553.
-        repaintRectangle(repaintRect);
-    }
-
-    // Tell any potential compositing layers that the image needs updating.
-    contentChanged(ContentChangeType::Image);
+    RefPtr styleImage = imageResource().styleImage();
+    if (!styleImage)
+        return repaintRect;
+    auto concreteObjectSize = concreteObjectSizeForPainting();
+    if (concreteObjectSize.isEmpty())
+        return repaintRect;
+    auto changedSourceRect = styleImage->mapChangedRectToSource(*this, concreteObjectSize, changedRect);
+    repaintRect.intersect(enclosingIntRect(mapRect(changedSourceRect, FloatRect { { }, concreteObjectSize.size() }, replacedContentPaintRect())));
+    return repaintRect;
 }
 
 void RenderImage::imageFinishedLoading(const Style::Image& image)
 {
-    if (renderTreeBeingDestroyed())
-        return;
-
-    invalidateBackgroundObscurationStatus();
-
-    if (&image == imageResource().styleImage()) {
-        // tell any potential compositing layers
-        // that the image is done and they can reference it directly.
-        contentChanged(ContentChangeType::Image);
-    }
-
-    if (RefPtr imageElement = dynamicDowncast<HTMLImageElement>(element()))
-        protect(page())->didFinishLoadingImageForElement(*imageElement);
-
-    RenderReplaced::imageFinishedLoading(image);
+    if (updateForImageFinishedLoading(&image == imageResource().styleImage()))
+        RenderReplaced::imageFinishedLoading(image);
 }
 
-void RenderImage::intrinsicSizeChanged()
+bool RenderImage::styleImageChanged()
 {
-    if (RefPtr image = imageResource().styleImage()) {
-        imageChanged(*image);
-        return;
-    }
-    if (!renderTreeBeingDestroyed() && imageRepresentsNothing())
-        setNeedsLayout();
-}
-
-void RenderImage::setCurrentPixelDensity(float density)
-{
-    if (m_currentPixelDensity == density)
-        return;
-
-    m_currentPixelDensity = density;
-    intrinsicSizeChanged();
-}
-
-bool RenderImage::isShowingMissingOrImageError() const
-{
-    return !imageResource().hasStyleImage() || imageResource().errorOccurred();
-}
-
-bool RenderImage::isShowingAltText() const
-{
-    return isShowingMissingOrImageError() && !altText().isEmpty();
+    RefPtr image = imageResource().styleImage();
+    if (!image)
+        return false;
+    imageChanged(*image);
+    return true;
 }
 
 String RenderImage::accessibilityDescription() const
@@ -646,11 +396,6 @@ String RenderImage::accessibilityDescription() const
     if (!styleImage)
         return { };
     return styleImage->accessibilityDescription();
-}
-
-bool RenderImage::shouldDisplayBrokenImageIcon() const
-{
-    return imageResource().errorOccurred();
 }
 
 #if ENABLE(MULTI_REPRESENTATION_HEIC)
@@ -1033,55 +778,27 @@ ImageDrawResult RenderImage::paintIntoRect(PaintInfo& paintInfo, const FloatRect
 bool RenderImage::foregroundIsKnownToBeOpaqueInRect(const LayoutRect& localRect, unsigned maxDepthToTest) const
 {
     UNUSED_PARAM(maxDepthToTest);
-    if (!imageResource().cachedImage() || imageResource().errorOccurred())
-        return false;
-    if (cachedImage() && !cachedImage()->isLoaded())
-        return false;
-    if (!contentBoxRect().contains(localRect))
-        return false;
-    auto backgroundClip = style().backgroundLayers().usedFirst().clip();
-    // Background paints under borders.
-    if (backgroundClip == FillBox::BorderBox && style().border().hasBorder() && !borderObscuresBackground())
-        return false;
-    // Background shows in padding area.
-    if ((backgroundClip == FillBox::BorderBox || backgroundClip == FillBox::PaddingBox) && !Style::isKnownZero(style().paddingBox()))
-        return false;
-    // Object-fit may leave parts of the content box empty.
-    if (auto objectFit = style().objectFit(); objectFit != ObjectFit::Fill && objectFit != ObjectFit::Cover)
-        return false;
-
-    // object-view-box's inset() can be negative, making the view box a superset of the natural
-    // size, in which case the painted image is smaller than replacedContentRect() and leaves gaps.
-    if (!objectViewBoxIsContainedWithinNaturalSize())
-        return false;
-
-    if (style().objectPosition() != Style::ComputedStyle::initialObjectPosition())
-        return false;
-
-    // Check for image with alpha.
-    return cachedImage() && protect(cachedImage())->currentFrameKnownToBeOpaque();
+    return foregroundIsKnownToBeOpaque(localRect);
 }
 
 bool RenderImage::computeBackgroundIsKnownToBeObscured(const LayoutPoint& paintOffset)
 {
-    if (!hasBackground())
-        return false;
-
-    LayoutRect paintedExtent;
-    if (!getBackgroundPaintedExtent(paintOffset, paintedExtent))
-        return false;
-    return foregroundIsKnownToBeOpaqueInRect(paintedExtent, 0);
+    return uncachedBackgroundIsKnownToBeObscured(paintOffset);
 }
 
-LayoutUnit RenderImage::minimumReplacedHeight() const
+bool RenderImage::backgroundShowsOutsideContentBox() const
 {
-    return imageResource().errorOccurred() ? intrinsicSize().height() : 0_lu;
+    auto backgroundClip = style().backgroundLayers().usedFirst().clip();
+    // Background paints under borders.
+    if (backgroundClip == FillBox::BorderBox && style().border().hasBorder() && !borderObscuresBackground())
+        return true;
+    // Background shows in padding area.
+    return (backgroundClip == FillBox::BorderBox || backgroundClip == FillBox::PaddingBox) && !Style::isKnownZero(style().paddingBox());
 }
 
-RefPtr<HTMLMapElement> RenderImage::imageMap() const
+bool RenderImage::hasInitialObjectPosition() const
 {
-    RefPtr imageElement = dynamicDowncast<HTMLImageElement>(element());
-    return imageElement ? imageElement->associatedMapElement() : nullptr;
+    return style().objectPosition() == Style::ComputedStyle::initialObjectPosition();
 }
 
 bool RenderImage::nodeAtPoint(const HitTestRequest& request, HitTestResult& result, const HitTestLocation& locationInContainer, const LayoutPoint& accumulatedOffset, HitTestAction hitTestAction)
@@ -1108,118 +825,60 @@ bool RenderImage::nodeAtPoint(const HitTestRequest& request, HitTestResult& resu
     return inside;
 }
 
-void RenderImage::updateAltText()
+bool RenderImage::styleAspectRatioIsRatio() const
 {
-    if (!element())
-        return;
-
-    if (RefPtr input = dynamicDowncast<HTMLInputElement>(*element()))
-        m_altText = input->altText();
-    else if (RefPtr image = dynamicDowncast<HTMLImageElement>(*element()))
-        m_altText = image->altText();
-
-    if (m_altText.isNull()) {
-        // We check isNull() and not isEmpty() because we don't want to override empty-string
-        // alt text provided by either of the above branches.
-        m_altText = style().content().altText();
-    }
+    return style().aspectRatio().isRatio();
 }
 
-String RenderImage::altText() const
+bool RenderImage::styleAspectRatioHasRatio() const
 {
-    if (!isAnonymous())
-        return m_altText;
-
-    for (CheckedPtr ancestor = parent(); ancestor; ancestor = ancestor->parent()) {
-        if (ancestor->style().pseudoElementType())
-            return ancestor->style().content().altText();
-        if (!ancestor->isAnonymous())
-            break;
-    }
-    return nullString();
+    return style().aspectRatio().hasRatio();
 }
 
-bool RenderImage::canHaveChildren() const
+bool RenderImage::styleAspectRatioIsAutoAndRatio() const
 {
-    return hasShadowContent();
+    return style().aspectRatio().isAutoAndRatio();
 }
 
-void RenderImage::layout()
+bool RenderImage::styleDisplayIsInlineFlow() const
+{
+    return style().display() == Style::DisplayType::InlineFlow;
+}
+
+String RenderImage::styleContentAltText(const RenderElement& renderer)
+{
+    return renderer.style().content().altText();
+}
+
+HTMLImageElement* RenderImage::htmlImageElement() const
+{
+    return dynamicDowncast<HTMLImageElement>(element());
+}
+
+HTMLInputElement* RenderImage::htmlInputElement() const
+{
+    return dynamicDowncast<HTMLInputElement>(element());
+}
+
+String RenderImage::htmlImageElementAltText() const
+{
+    RefPtr imageElement = htmlImageElement();
+    return imageElement ? String { imageElement->altText() } : String { };
+}
+
+void RenderImage::unregisterImageForSmartImageResizer()
 {
 #if ENABLE(SMART_IMAGE_RESIZER)
-    view().setSmartImageResizerNeedsUpdate();
+    view().unregisterImageForSmartImageResizer(*this);
 #endif
-
-    // Recomputing overflow is required only when child content is present.
-    if (needsSimplifiedNormalFlowLayoutOnly() && !hasShadowContent()) {
-        clearNeedsLayout();
-        return;
-    }
-
-    StackStats::LayoutCheckPoint layoutCheckPoint;
-
-    LayoutSize oldSize = contentBoxRect().size();
-    RenderReplaced::layout();
-
-    if (hasShadowContent())
-        layoutShadowContent(oldSize);
-
-    if (contentBoxRect().size().width() == oldSize.width())
-        return;
-
-    // https://html.spec.whatwg.org/multipage/images.html#relevant-mutations
-    // "If the element allows auto-sizes: ... its concrete object size width changes"
-    if (RefPtr imageElement = dynamicDowncast<HTMLImageElement>(element())) {
-        if (imageElement->allowsAutoSizes())
-            imageElement->scheduleAutoSizesResolution();
-    }
 }
 
-FloatSize RenderImage::preferredAspectRatioAsSize() const
+#if ENABLE(SMART_IMAGE_RESIZER)
+void RenderImage::smartImageResizerNeedsUpdate()
 {
-    // Size containment suppresses intrinsic dimensions from content, but the
-    // aspect ratio from the CSS aspect-ratio property is still available via the
-    // base class (which doesn't query image data).
-    if (shouldApplySizeOrInlineSizeContainment())
-        return RenderReplaced::preferredAspectRatioAsSize();
-
-    if (shouldDisplayBrokenImageIcon() && !imageRepresentsNothing()) {
-        auto ratioFromStyle = [&] {
-            return FloatSize::narrowPrecision(style().aspectRatioLogicalWidth().value, style().aspectRatioLogicalHeight().value);
-        };
-
-        if (isShowingAltText()) {
-            if (style().aspectRatio().isRatio() && style().display() != Style::DisplayType::InlineFlow)
-                return ratioFromStyle();
-            return { };
-        }
-
-        if (style().aspectRatio().hasRatio())
-            return ratioFromStyle();
-
-        return { 1.0, 1.0 };
-    }
-
-    if (CheckedPtr svgRoot = embeddedSVGRoot()) {
-        auto ratio = svgRoot->preferredAspectRatioAsSize();
-        if (!isHorizontalWritingMode() && !ratio.isEmpty())
-            ratio = ratio.transposedSize();
-
-        if (style().aspectRatio().isRatio() || (style().aspectRatio().isAutoAndRatio() && ratio.isEmpty()))
-            ratio = FloatSize::narrowPrecision(style().aspectRatioLogicalWidth().value, style().aspectRatioLogicalHeight().value);
-
-        return ratio;
-    }
-
-    return RenderReplaced::preferredAspectRatioAsSize();
+    view().setSmartImageResizerNeedsUpdate();
 }
-
-bool RenderImage::shouldInvalidateContentWidths() const
-{
-    if (RenderReplaced::shouldInvalidateContentWidths())
-        return true;
-    return embeddedSVGRoot();
-}
+#endif
 
 RenderReplaced* RenderImage::embeddedSVGRoot() const
 {

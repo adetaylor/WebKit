@@ -901,7 +901,7 @@ void ModelProcessModelPlayerProxy::updateAnchorParenting()
     updatePortalChildAnchoring();
 }
 
-void ModelProcessModelPlayerProxy::setAnchor(WebCore::NodeIdentifier nodeID, std::optional<WebCore::NodeIdentifier> anchorNode, const String& placement)
+void ModelProcessModelPlayerProxy::setAnchor(WebCore::NodeIdentifier nodeID, std::optional<WebCore::NodeIdentifier> anchorNode, String placement)
 {
     auto& tracked = ensureTrackedModel(nodeID);
 
@@ -1456,61 +1456,10 @@ void ModelProcessModelPlayerProxy::setInteractionEnabled(bool isInteractionEnabl
 {
 }
 
-void ModelProcessModelPlayerProxy::handleMouseDown(const WebCore::LayoutPoint&, MonotonicTime)
+void ModelProcessModelPlayerProxy::isPlayingAnimation(WebCore::NodeIdentifier, WebCore::ModelPlayerOptionalBoolHandler completionHandlerArgument)
 {
-}
-
-void ModelProcessModelPlayerProxy::handleMouseMove(const WebCore::LayoutPoint&, MonotonicTime)
-{
-}
-
-void ModelProcessModelPlayerProxy::handleMouseUp(const WebCore::LayoutPoint&, MonotonicTime)
-{
-}
-
-void ModelProcessModelPlayerProxy::getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&& completionHandler)
-{
+    auto completionHandler = completionHandlerArgument.take();
     completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayerProxy::setCamera(WebCore::HTMLModelElementCamera camera, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void ModelProcessModelPlayerProxy::isPlayingAnimation(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayerProxy::setAnimationIsPlaying(WebCore::NodeIdentifier, bool isPlaying, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void ModelProcessModelPlayerProxy::isLoopingAnimation(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<bool>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayerProxy::setIsLoopingAnimation(WebCore::NodeIdentifier, bool isLooping, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
-}
-
-void ModelProcessModelPlayerProxy::animationDuration(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayerProxy::animationCurrentTime(WebCore::NodeIdentifier, CompletionHandler<void(std::optional<Seconds>&&)>&& completionHandler)
-{
-    completionHandler(std::nullopt);
-}
-
-void ModelProcessModelPlayerProxy::setAnimationCurrentTime(WebCore::NodeIdentifier, Seconds currentTime, CompletionHandler<void(bool success)>&& completionHandler)
-{
-    completionHandler(false);
 }
 
 WebCore::ModelPlayerAccessibilityChildren ModelProcessModelPlayerProxy::accessibilityChildren()
@@ -1532,8 +1481,9 @@ void ModelProcessModelPlayerProxy::setLoop(WebCore::NodeIdentifier nodeID, bool 
         [entity setLoop:loop];
 }
 
-void ModelProcessModelPlayerProxy::setPlaybackRate(WebCore::NodeIdentifier nodeID, double playbackRate, CompletionHandler<void(double effectivePlaybackRate)>&& completionHandler)
+void ModelProcessModelPlayerProxy::setPlaybackRate(WebCore::NodeIdentifier nodeID, double playbackRate, WebCore::ModelPlayerDoubleHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     auto& tracked = ensureTrackedModel(nodeID);
     tracked.playbackRate = playbackRate;
 
@@ -1557,8 +1507,9 @@ bool ModelProcessModelPlayerProxy::paused(WebCore::NodeIdentifier nodeID) const
     return entity ? [entity paused] : true;
 }
 
-void ModelProcessModelPlayerProxy::setPaused(WebCore::NodeIdentifier nodeID, bool paused, CompletionHandler<void(bool succeeded)>&& completionHandler)
+void ModelProcessModelPlayerProxy::setPaused(WebCore::NodeIdentifier nodeID, bool paused, WebCore::ModelPlayerBoolHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     RetainPtr entity = entityForNode(nodeID);
     if (!entity)
         return completionHandler(false);
@@ -1573,8 +1524,9 @@ Seconds ModelProcessModelPlayerProxy::currentTime(WebCore::NodeIdentifier nodeID
     return entity ? Seconds([entity currentTime]) : 0_s;
 }
 
-void ModelProcessModelPlayerProxy::setCurrentTime(WebCore::NodeIdentifier nodeID, Seconds currentTime, CompletionHandler<void()>&& completionHandler)
+void ModelProcessModelPlayerProxy::setCurrentTime(WebCore::NodeIdentifier nodeID, Seconds currentTime, WebCore::ModelPlayerVoidHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     if (RetainPtr entity = entityForNode(nodeID))
         [entity setCurrentTime:currentTime.seconds()];
 
@@ -1630,7 +1582,7 @@ RetainPtr<WKRKEntity> ModelProcessModelPlayerProxy::environmentMapTargetEntity()
     return m_modelRKEntity;
 }
 
-void ModelProcessModelPlayerProxy::beginStageModeTransform(const WebCore::TransformationMatrix& transform)
+void ModelProcessModelPlayerProxy::beginStageModeTransform(WebCore::TransformationMatrix transform)
 {
 #if HAVE(CORE_RE)
     simd_float4x4 transformMatrix = simd_float4x4(transform);
@@ -1638,7 +1590,7 @@ void ModelProcessModelPlayerProxy::beginStageModeTransform(const WebCore::Transf
 #endif
 }
 
-void ModelProcessModelPlayerProxy::updateStageModeTransform(const WebCore::TransformationMatrix& transform)
+void ModelProcessModelPlayerProxy::updateStageModeTransform(WebCore::TransformationMatrix transform)
 {
 #if HAVE(CORE_RE)
     simd_float4x4 transformMatrix = simd_float4x4(transform);
@@ -1675,8 +1627,9 @@ bool ModelProcessModelPlayerProxy::stageModeInteractionInProgress() const
 #endif
 }
 
-void ModelProcessModelPlayerProxy::animateModelToFitPortal(CompletionHandler<void(bool)>&& completionHandler)
+void ModelProcessModelPlayerProxy::animateModelToFitPortal(WebCore::ModelPlayerBoolHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
     // FIXME: https://bugs.webkit.org/show_bug.cgi?id=291289
     completionHandler(true);
 }
@@ -1769,7 +1722,7 @@ void ModelProcessModelPlayerProxy::setHasPortal(bool hasPortal)
 
 #if ENABLE(SPATIAL_PORTAL)
 
-void ModelProcessModelPlayerProxy::setPortalTransform(const WebCore::UsedPortalTransform& portalTransform)
+void ModelProcessModelPlayerProxy::setPortalTransform(WebCore::UsedPortalTransform portalTransform)
 {
     m_isSpatialPortal = true;
 
@@ -2069,7 +2022,7 @@ static RetainPtr<CALayer> makeAnchoredPortalChildGroupLayer()
     return layer;
 }
 
-void ModelProcessModelPlayerProxy::setPromotedChildAnchor(WebCore::NodeIdentifier rootNodeID, std::optional<WebCore::NodeIdentifier> anchorNode, const String& placement)
+void ModelProcessModelPlayerProxy::setPromotedChildAnchor(WebCore::NodeIdentifier rootNodeID, std::optional<WebCore::NodeIdentifier> anchorNode, String placement)
 {
     MESSAGE_CHECK_BASE(m_anchoredPortalChildren.size() < maximumPortalHostedLayers || m_anchoredPortalChildren.contains(rootNodeID), m_webProcessConnection.get());
 
@@ -2543,8 +2496,9 @@ static void dumpSceneGraphEntity(TextStream& ts, REEntityRef entity, const WebCo
 }
 #endif // HAVE(CORE_RE)
 
-void ModelProcessModelPlayerProxy::sceneGraphAsTextForTesting(std::optional<WebCore::NodeIdentifier> rootNode, Vector<std::pair<WebCore::NodeIdentifier, String>>&& modelLabels, const WebCore::ModelSceneGraphAsTextOptions& options, CompletionHandler<void(String&&)>&& completionHandler)
+void ModelProcessModelPlayerProxy::sceneGraphAsTextForTesting(std::optional<WebCore::NodeIdentifier> rootNode, Vector<std::pair<WebCore::NodeIdentifier, String>> modelLabels, WebCore::ModelSceneGraphAsTextOptions options, WebCore::ModelPlayerStringHandler completionHandlerArgument)
 {
+    auto completionHandler = completionHandlerArgument.take();
 #if HAVE(CORE_RE)
     [m_layer layoutIfNeeded];
 #if ENABLE(SPATIAL_PORTAL)
@@ -2758,8 +2712,9 @@ void ModelProcessModelPlayerProxy::setGroundingShadowsEnabled(bool enabled)
     [m_modelRKEntity setGroundingShadowsEnabled:enabled];
 }
 
-void ModelProcessModelPlayerProxy::enterVolumetricPresentation(CompletionHandler<void(std::optional<WebCore::LayerHostingContextIdentifier>)>&& completion)
+void ModelProcessModelPlayerProxy::enterVolumetricPresentation(WebCore::ModelPlayerLayerHostingContextHandler completionArgument)
 {
+    auto completion = completionArgument.take();
     // WebCore rejects this per element; this is the backstop for the shared-player case it cannot see.
     if (isImmersive()) {
         RELEASE_LOG_ERROR(ModelElement, "%p - ModelProcessModelPlayerProxy::enterVolumetricPresentation: content is already presented immersively id=%" PRIu64, this, m_id.toUInt64());
@@ -2787,7 +2742,7 @@ void ModelProcessModelPlayerProxy::exitVolumetricPresentation()
     setPresentationMode(WebCore::ModelPresentationMode::Inline);
 }
 
-void ModelProcessModelPlayerProxy::updateVolumetricPresentationSize(const WebCore::FloatSize& volumeSizeInMeters)
+void ModelProcessModelPlayerProxy::updateVolumetricPresentationSize(WebCore::FloatSize volumeSizeInMeters)
 {
     m_volumeSizeInMeters = volumeSizeInMeters;
 
@@ -2849,8 +2804,9 @@ void ModelProcessModelPlayerProxy::captureStateForReload()
         m_transientEnvironmentMapData = m_persistedEnvironmentMapData;
 }
 
-void ModelProcessModelPlayerProxy::ensureImmersivePresentation(CompletionHandler<void(std::optional<WebCore::LayerHostingContextIdentifier>)>&& completion)
+void ModelProcessModelPlayerProxy::ensureImmersivePresentation(WebCore::ModelPlayerLayerHostingContextHandler completionArgument)
 {
+    auto completion = completionArgument.take();
     // FIXME: Add immersive presentation for spatial portal
     // A portal hosting exactly one model would slip through the size check.
     bool isPortal = m_trackedModels.size() > 1;
@@ -2895,8 +2851,9 @@ void ModelProcessModelPlayerProxy::ensureImmersivePresentation(CompletionHandler
     });
 }
 
-void ModelProcessModelPlayerProxy::exitImmersivePresentation(CompletionHandler<void()>&& completion)
+void ModelProcessModelPlayerProxy::exitImmersivePresentation(WebCore::ModelPlayerVoidHandler completionArgument)
 {
+    auto completion = completionArgument.take();
     int targetLimit = entityMemoryLimit(false);
     bool atTargetLimit = m_loadedEntityMemoryLimit && *m_loadedEntityMemoryLimit == targetLimit;
 

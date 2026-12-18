@@ -81,10 +81,11 @@ private:
     LayoutSize calculateIntrinsicSize();
     bool updateIntrinsicSize();
 
-    std::optional<LayoutRect> objectFitContentsRectForFullscreenCompositing(const LayoutRect&) const;
     LayoutSize posterAwareIntrinsicSize() const;
 
     void imageChanged(const Style::Image&, const IntRect*) override final;
+    // FIXME: Move imageChanged to Swift when an @implementation can take a raw pointer or a reference to a C++ value; this is its body.
+    void imageChangedBody();
 
     ASCIILiteral renderName() const final { return "RenderVideo"_s; }
 
@@ -93,7 +94,10 @@ private:
     void paintReplaced(PaintInfo&, const LayoutPoint&) final;
 
     void layout() final;
+    void layoutBody();
     void styleDidChange(Style::Difference, const Style::ComputedStyle* oldStyle) final;
+    // FIXME: Move styleDidChange to Swift when an @implementation can take a raw pointer or a reference to a C++ value; this is its body.
+    void styleDidChangeBody(bool objectFitChanged, bool objectViewBoxChanged);
 
     void visibleInViewportStateChanged() final;
 
@@ -103,13 +107,60 @@ private:
     bool updatePlayer();
 
     bool foregroundIsKnownToBeOpaqueInRect(const LayoutRect& localRect, unsigned maxDepthToTest) const final;
+    // FIXME: Move foregroundIsKnownToBeOpaqueInRect to Swift when an @implementation can take a reference to a C++ value; this is its body.
+    bool foregroundIsKnownToBeOpaqueInRectBody(LayoutRect localRect, unsigned maxDepthToTest) const;
     void invalidateLineLayout();
 
-    RefPtr<ShareableBitmap> createShareableBitmap(const CreateShareableBitmapFromImageOptions& = { }) const final;
-    Ref<NativePromise<Ref<ShareableBitmap>, void>> createShareableBitmapAsync(const CreateShareableBitmapFromImageOptions& = { }) const final;
+    ShareableBitmapRefPtr createShareableBitmap(CreateShareableBitmapFromImageOptions = { }) const final;
+    ShareableBitmapPromiseRef createShareableBitmapAsync(CreateShareableBitmapFromImageOptions = { }) const final;
+
+    // FIXME: Remove explicit base-call wrappers once Swift supports qualified C++ base-class calls on foreign references.
+    void renderMediaWillBeDestroyed()
+    {
+        RenderMedia::willBeDestroyed();
+    }
+    void renderMediaIntrinsicSizeChanged()
+    {
+        RenderMedia::intrinsicSizeChanged();
+    }
+    void renderMediaLayout()
+    {
+        RenderMedia::layout();
+    }
+    void renderMediaUpdateFromElement()
+    {
+        RenderMedia::updateFromElement();
+    }
+    NaturalDimensions renderImageZoomedNaturalDimensions() const
+    {
+        return RenderImage::zoomedNaturalDimensions();
+    }
+    bool renderImageForegroundIsKnownToBeOpaqueInRect(LayoutRect localRect, unsigned maxDepthToTest) const
+    {
+        return RenderImage::foregroundIsKnownToBeOpaqueInRect(localRect, maxDepthToTest);
+    }
+    LayoutUnit renderReplacedComputeReplacedLogicalWidth(IsComputingIntrinsicSize isComputingIntrinsicSize) const
+    {
+        return RenderReplaced::computeReplacedLogicalWidth(isComputingIntrinsicSize);
+    }
+    LayoutUnit renderReplacedMinimumReplacedHeight() const
+    {
+        return RenderReplaced::minimumReplacedHeight();
+    }
+
+    // FIXME: Call this inherited protected member from Swift once it can reach it.
+    LayoutUnit renderReplacedComputeReplacedLogicalWidthRespectingMinMaxWidth(LayoutUnit logicalWidth, IsComputingIntrinsicSize isComputingIntrinsicSize) const
+    {
+        return computeReplacedLogicalWidthRespectingMinMaxWidth(logicalWidth, isComputingIntrinsicSize);
+    }
+
+    // FIXME: Evaluate Style::ObjectPosition in Swift once ComputedStyle exposes it.
+    LayoutSize evaluatedObjectPosition(LayoutUnit availableWidth, LayoutUnit availableHeight) const;
+    // FIXME: Call absoluteBoundingBoxRect() from Swift once its wasFixed out-pointer is a safe type.
+    IntPoint absoluteBoundingBoxRectLocation() const { return absoluteBoundingBoxRect().location(); }
 
     LayoutSize m_cachedImageSize;
-};
+} SWIFT_PRIVATE_FILEID("WebCore/RenderVideo.swift");
 
 } // namespace WebCore
 
