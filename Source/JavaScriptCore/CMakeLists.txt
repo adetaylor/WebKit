@@ -2022,10 +2022,17 @@ set(_jsc_swift_boundary_copies COMMAND "${CMAKE_COMMAND}" -E copy_if_different
 foreach (_header IN LISTS _jsc_swift_boundary_headers)
     cmake_path(GET _header PARENT_PATH _header_dir)
     file(MAKE_DIRECTORY "${_jsc_swift_boundary_dir}/${_header_dir}")
-    list(APPEND _jsc_swift_boundary_inputs "${JAVASCRIPTCORE_DIR}/${_header}")
+    set(_header_source "${JAVASCRIPTCORE_DIR}/${_header}")
+    if (_header IN_LIST JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS)
+        cmake_path(GET _header FILENAME _header_name)
+        set(_header_source "${_jsc_swift_dir}/boundary-forwarding/${_header}")
+        file(CONFIGURE OUTPUT "${_header_source}"
+            CONTENT "#include \"${JavaScriptCore_PRIVATE_HEADERS_DIR}/${_header_name}\"\n" @ONLY)
+    endif ()
+    list(APPEND _jsc_swift_boundary_inputs "${_header_source}")
     list(APPEND _jsc_swift_boundary_outputs "${_jsc_swift_boundary_dir}/${_header}")
     list(APPEND _jsc_swift_boundary_copies COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${JAVASCRIPTCORE_DIR}/${_header}" "${_jsc_swift_boundary_dir}/${_header}")
+        "${_header_source}" "${_jsc_swift_boundary_dir}/${_header}")
 endforeach ()
 # The project headers ParserSwiftFacadeInlines.h reaches, which are not installed, copied flat into the boundary's parser
 # directory. Installed, they would join JavaScriptCore_Private.Cxx's umbrella, and every Swift importer would emit the
