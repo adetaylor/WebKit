@@ -395,6 +395,11 @@ struct MethodSignatureValidationImpl<std::tuple<MessageArgumentTypes...>, std::t
     static constexpr std::identity unwrapCompletionHandler { };
 };
 
+// A C++ handler that Swift may implement takes its completion handler as a MoveOnlyArgument, made from the CompletionHandler.
+template<typename... MessageArgumentTypes, typename... CompletionHandlerArgumentTypes>
+struct MethodSignatureValidationImpl<std::tuple<MessageArgumentTypes...>, std::tuple<WTF::MoveOnlyArgument<CompletionHandler<void(CompletionHandlerArgumentTypes...)>>>>
+    : MethodSignatureValidationImpl<std::tuple<MessageArgumentTypes...>, std::tuple<CompletionHandler<void(CompletionHandlerArgumentTypes...)>&&>> { };
+
 // Properties, traits and conversions for Swift message handler functions
 // (exposed over Swift/C++ interop)
 template<typename... MessageArgumentTypes, typename... CompletionHandlerArgumentTypes>
