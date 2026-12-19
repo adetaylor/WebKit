@@ -25,7 +25,9 @@
 
 #pragma once
 
+#include <WebCore/PlatformExportMacros.h>
 #include <WebCore/VideoCodecParameterTypes.h>
+#include <optional>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
@@ -193,12 +195,6 @@ struct AV1VideoInfoResult {
     bool created { false };
 };
 
-// A profile or level parsed from a string, as its raw value.
-struct AV1ValueResult {
-    uint8_t value { 0 };
-    bool parsed { false };
-};
-
 inline AV1CodecFields av1CodecFields(const AV1CodecConfigurationRecord& record)
 {
     return {
@@ -217,7 +213,7 @@ inline AV1CodecFields av1CodecFields(const AV1CodecConfigurationRecord& record)
     };
 }
 
-inline AV1CodecConfigurationRecord av1CodecConfigurationRecord(const AV1CodecFields& fields, String&& codecName)
+inline AV1CodecConfigurationRecord av1CodecConfigurationRecord(const AV1CodecFields& fields, String codecName)
 {
     return {
         .codecName = WTF::move(codecName),
@@ -235,5 +231,35 @@ inline AV1CodecConfigurationRecord av1CodecConfigurationRecord(const AV1CodecFie
         .height = fields.height,
     };
 }
+
+// What a @cxx @implementation returns, which Swift spells through an alias. A record's is built by
+// optionalAV1CodecConfigurationRecord() below, and the others with CxxOptional's init(optional:).
+using OptionalAV1CodecConfigurationRecord = std::optional<AV1CodecConfigurationRecord>;
+using OptionalAV1ConfigurationProfile = std::optional<AV1ConfigurationProfile>;
+using OptionalAV1ConfigurationLevel = std::optional<AV1ConfigurationLevel>;
+// FIXME: Return a 16-byte std::optional from a @cxx @implementation when its engaged flag is written (rdar://192728798).
+static_assert(sizeof(OptionalAV1CodecConfigurationRecord) != 16);
+static_assert(sizeof(OptionalAV1ConfigurationProfile) != 16);
+static_assert(sizeof(OptionalAV1ConfigurationLevel) != 16);
+
+// The optional of a parse's result, built in place, so that Swift makes no copy of the record: none if it did not parse.
+// FIXME: Build the optional in Swift when Swift can construct a std::optional of a C++ record without a copy.
+inline OptionalAV1CodecConfigurationRecord optionalAV1CodecConfigurationRecord(const AV1CodecFields& fields, bool parsed)
+{
+    if (!parsed)
+        return std::nullopt;
+    return av1CodecConfigurationRecord(fields, codecNameString(CodecKind::Av01));
+}
+
+// Implemented in Swift (AV1Utilities.swift), which reads each String's characters as a Span.
+// FIXME: Take a const String& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT OptionalAV1CodecConfigurationRecord parseAV1CodecParameters(String codecString);
+// FIXME: Take a const AV1CodecConfigurationRecord& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT String createAV1CodecParametersString(AV1CodecConfigurationRecord);
+WEBCORE_EXPORT bool validateAV1ConfigurationRecord(AV1CodecConfigurationRecord);
+// A whole string that parseInteger<uint8_t>() reads as one of the enumeration's values.
+// FIXME: Take a const String& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT OptionalAV1ConfigurationProfile parseAV1ProfileString(String);
+WEBCORE_EXPORT OptionalAV1ConfigurationLevel parseAV1LevelString(String);
 
 }

@@ -195,7 +195,6 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/ContentSecurityPolicyBench.cpp
     Tests/WebCore/FormControlsWebCoreTests.mm
     Tests/WebCore/HysteresisActivityTests.cpp
-    Tests/WebCore/ISOBox.cpp
     Tests/WebCore/KeyboardScrollingKeys.cpp
     Tests/WebCore/ISOVTTCueTests.cpp
     Tests/WebCore/Logging.cpp
@@ -222,7 +221,6 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/cocoa/CoreMediaUtilities.mm
     Tests/WebCore/cocoa/DatabaseTrackerTest.mm
     Tests/WebCore/cocoa/DecodedMediaSamplesBlockTests.mm
-    Tests/WebCore/cocoa/FormatDescriptionUtilitiesTests.mm
     Tests/WebCore/cocoa/GPUMediaSampleBench.mm
     Tests/WebCore/cocoa/GraphicsContextCGTests.mm
     Tests/WebCore/cocoa/H264UtilitiesCocoaTests.mm
@@ -946,6 +944,11 @@ webkit_target_add_swift_options(TestWebKit "-Xcc -I${CMAKE_SOURCE_DIR}/Source")
 
 list(APPEND TestWebKit_SOURCES
     Tests/Testing+Extras.swift
+
+    Tests/WebCore/ISOBoxTests.swift
+    Tests/WebCore/MediaParserVectorTests.swift
+
+    Tests/WebCore/cocoa/FormatDescriptionUtilitiesTests.swift
 
     "Tests/WebKit/WebPage/Mac Touch Support Tests/BasicMacTouchSupportTests.swift"
     "Tests/WebKit/WebPage/Mac Touch Support Tests/DoubleTapMacTouchSupportTests.swift"

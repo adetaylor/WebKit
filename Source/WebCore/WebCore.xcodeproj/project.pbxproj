@@ -6840,13 +6840,6 @@
 		CD5F16442DBB0AD200CE85D9 /* MessageClientForTesting.h in Headers */ = {isa = PBXBuildFile; fileRef = CD5F16432DBB0AD200CE85D9 /* MessageClientForTesting.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD5F16592DBBD72300CE85D9 /* MessageTargetForTesting.h in Headers */ = {isa = PBXBuildFile; fileRef = CD5F16582DBBD72300CE85D9 /* MessageTargetForTesting.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD5F165F2DBC088400CE85D9 /* MessageForTesting.h in Headers */ = {isa = PBXBuildFile; fileRef = CD5F165E2DBC088400CE85D9 /* MessageForTesting.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD5FF4972162E2B7004BD86F /* ISOTrackEncryptionBox.h in Headers */ = {isa = PBXBuildFile; fileRef = CD871C661FB52B6800F0B965 /* ISOTrackEncryptionBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD5FF4992162E2BE004BD86F /* ISOBox.h in Headers */ = {isa = PBXBuildFile; fileRef = CD871C621FB52B6500F0B965 /* ISOBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD5FF49A2162E4A6004BD86F /* ISOSchemeInformationBox.h in Headers */ = {isa = PBXBuildFile; fileRef = CD871C641FB52B6700F0B965 /* ISOSchemeInformationBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD5FF49B2162E4B7004BD86F /* ISOSchemeTypeBox.h in Headers */ = {isa = PBXBuildFile; fileRef = CD871C5C1FB52B6300F0B965 /* ISOSchemeTypeBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD5FF49C2162E4CF004BD86F /* ISOProtectionSystemSpecificHeaderBox.h in Headers */ = {isa = PBXBuildFile; fileRef = 12F75A9A86EA03DAF24B7971 /* ISOProtectionSystemSpecificHeaderBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD5FF49D2162E4DB004BD86F /* ISOProtectionSchemeInfoBox.h in Headers */ = {isa = PBXBuildFile; fileRef = CD871C601FB52B6500F0B965 /* ISOProtectionSchemeInfoBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD5FF49E2162E4E8004BD86F /* ISOOriginalFormatBox.h in Headers */ = {isa = PBXBuildFile; fileRef = CD871C671FB52B6800F0B965 /* ISOOriginalFormatBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD6115FC2E8B0E39002A1FBD /* DocumentWindow.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6115FB2E8B0E39002A1FBD /* DocumentWindow.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD6115FE2E8B0E93002A1FBD /* DocumentEventLoop.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6115FD2E8B0E93002A1FBD /* DocumentEventLoop.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD6116002E8B1927002A1FBD /* DocumentMarkers.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6115FF2E8B1927002A1FBD /* DocumentMarkers.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -6861,7 +6854,6 @@
 		CD671CA42F5E144F00B387A2 /* FontCascadeEnums.h in Headers */ = {isa = PBXBuildFile; fileRef = CD671CA32F5E144F00B387A2 /* FontCascadeEnums.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD6A1F0D297A1A8F00F7B9FA /* CanvasObserver.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6A1F0C297A1A8F00F7B9FA /* CanvasObserver.h */; };
 		CD7122632CDD80220045FB4D /* VideoPresentationLayerProvider.h in Headers */ = {isa = PBXBuildFile; fileRef = CD7122612CDD6B530045FB4D /* VideoPresentationLayerProvider.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CD720B4F2268B51300047FDE /* ISOFairPlayStreamingPsshBox.h in Headers */ = {isa = PBXBuildFile; fileRef = CD720B4922682C7F00047FDE /* ISOFairPlayStreamingPsshBox.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD722A132D693CFF00F2E1E7 /* SpatialAudioExperienceHelper.h in Headers */ = {isa = PBXBuildFile; fileRef = CD722A0D2D6917B400F2E1E7 /* SpatialAudioExperienceHelper.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD7D33441C7A123F00041293 /* PixelBufferConformerCV.h in Headers */ = {isa = PBXBuildFile; fileRef = CD7D33421C7A123F00041293 /* PixelBufferConformerCV.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CD7D33481C7A16BF00041293 /* CoreVideoSoftLink.h in Headers */ = {isa = PBXBuildFile; fileRef = CD7D33461C7A16BF00041293 /* CoreVideoSoftLink.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -8432,7 +8424,11 @@
 		78ABC124E9B883BD3F327D6C /* AV1Utilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28F2149C344019F5513E30DF /* AV1Utilities.swift */; };
 		9BE3EA3ABD32700570EBC343 /* VP9Utilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54B562C541C6401560AA17EF /* VP9Utilities.swift */; };
 		B0A964DA066DB62E57C49C40 /* HEVCCodecStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A8B8DE4F05619F8D6ACBB3F /* HEVCCodecStrings.swift */; };
+		013A5C7FB27B4D92A53AE0A5 /* MediaParsersTesting.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE53F7B9B5042189B557EA7 /* MediaParsersTesting.swift */; };
+		6E890A9F566840529009001F /* MediaParsersTesting.h in Headers */ = {isa = PBXBuildFile; fileRef = 5F2C03A6ADD14EC291D0387C /* MediaParsersTesting.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		197517565C5615893EA685B3 /* H264Utilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23B0EC871A694C19AE456DD6 /* H264Utilities.swift */; };
+		8927B077D24E4704822D7E8C /* MIMESniffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C589C9F53D284382A4B98C9F /* MIMESniffer.swift */; };
+		FCDE274039514F0EBA16A177 /* ISOBMFFTrackInfoParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F4C4CF6A874255BF86CEB6 /* ISOBMFFTrackInfoParser.swift */; };
 		B1416F72350D05D960F8308D /* HEVCBitstreamParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72102AACC617C150E6E1414 /* HEVCBitstreamParser.swift */; };
 		2653C6D27D97ADA649EE4AEC /* ISOBoxes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9120E3628B4F2F0B2784DA8C /* ISOBoxes.swift */; };
 		77D8E7F6A75292D03DD77910 /* ISOFairPlayStreamingPssh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20C22CC099A47C37E539A0BD /* ISOFairPlayStreamingPssh.swift */; };
@@ -9900,7 +9896,6 @@
 		1209CD7C2AF1B2C30046C3F0 /* ScrollbarMac.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ScrollbarMac.h; sourceTree = "<group>"; };
 		12BB61202B6426090048B442 /* ScrollingNodeID.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ScrollingNodeID.h; sourceTree = "<group>"; };
 		12E04D155C7D3877A20F3E79 /* CSSSymbolsFunctionValue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSSymbolsFunctionValue.h; sourceTree = "<group>"; };
-		12F75A9A86EA03DAF24B7971 /* ISOProtectionSystemSpecificHeaderBox.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOProtectionSystemSpecificHeaderBox.h; sourceTree = "<group>"; };
 		1400D7A717136EA70077CE05 /* ScriptWrappableInlines.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ScriptWrappableInlines.h; sourceTree = "<group>"; };
 		1402645D0AFDC19B005919E2 /* LoggingCocoa.mm */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.objcpp; path = LoggingCocoa.mm; sourceTree = "<group>"; };
 		14115AF909F847D600CA4FC1 /* NodeFilter.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = NodeFilter.idl; sourceTree = "<group>"; };
@@ -12861,7 +12856,6 @@
 		4512502015DCE37D002F84E2 /* SpinButtonElement.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SpinButtonElement.cpp; sourceTree = "<group>"; };
 		4512502115DCE37D002F84E2 /* SpinButtonElement.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SpinButtonElement.h; sourceTree = "<group>"; };
 		45160A892A09FA22009E39A2 /* JSMediaSessionCustom.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSMediaSessionCustom.cpp; sourceTree = "<group>"; };
-		451A49F8F8726BE071518BE2 /* ISOProtectionSystemSpecificHeaderBox.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOProtectionSystemSpecificHeaderBox.cpp; sourceTree = "<group>"; };
 		45245AF12C322ADE0003D1FF /* JSReportingObserverCustom.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = JSReportingObserverCustom.cpp; sourceTree = "<group>"; };
 		453EB635159C570400001BB7 /* DateTimeFormat.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DateTimeFormat.h; sourceTree = "<group>"; };
 		45517921299A8F8E00D246B2 /* CSSImageSetOptionValue.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSImageSetOptionValue.cpp; sourceTree = "<group>"; };
@@ -22668,8 +22662,6 @@
 		CD6FE5BB24BCE7B6009FCDA4 /* VP9Utilities.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = VP9Utilities.cpp; sourceTree = "<group>"; };
 		CD7122612CDD6B530045FB4D /* VideoPresentationLayerProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VideoPresentationLayerProvider.h; sourceTree = "<group>"; };
 		CD7122622CDD6B530045FB4D /* VideoPresentationLayerProvider.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = VideoPresentationLayerProvider.mm; sourceTree = "<group>"; };
-		CD720B4722682C7E00047FDE /* ISOFairPlayStreamingPsshBox.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ISOFairPlayStreamingPsshBox.cpp; sourceTree = "<group>"; };
-		CD720B4922682C7F00047FDE /* ISOFairPlayStreamingPsshBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISOFairPlayStreamingPsshBox.h; sourceTree = "<group>"; };
 		CD722A0D2D6917B400F2E1E7 /* SpatialAudioExperienceHelper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SpatialAudioExperienceHelper.h; sourceTree = "<group>"; };
 		CD722A0E2D6917B400F2E1E7 /* SpatialAudioExperienceHelper.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = SpatialAudioExperienceHelper.mm; sourceTree = "<group>"; };
 		CD78A2EC1F75648600DE371B /* CDMInstanceFairPlayStreamingAVFObjC.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = CDMInstanceFairPlayStreamingAVFObjC.mm; sourceTree = "<group>"; };
@@ -22692,20 +22684,8 @@
 		CD814C3D2996FAE8005A780A /* LiveNodeListInlines.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LiveNodeListInlines.h; sourceTree = "<group>"; };
 		CD814C3F2996FC4C005A780A /* HTMLCollectionInlines.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HTMLCollectionInlines.h; sourceTree = "<group>"; };
 		CD83D35A211110820076E11C /* DeferrableTask.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DeferrableTask.h; sourceTree = "<group>"; };
-		CD871C5C1FB52B6300F0B965 /* ISOSchemeTypeBox.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOSchemeTypeBox.h; sourceTree = "<group>"; };
-		CD871C5E1FB52B6400F0B965 /* ISOProtectionSchemeInfoBox.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOProtectionSchemeInfoBox.cpp; sourceTree = "<group>"; };
-		CD871C5F1FB52B6400F0B965 /* ISOSchemeTypeBox.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOSchemeTypeBox.cpp; sourceTree = "<group>"; };
-		CD871C601FB52B6500F0B965 /* ISOProtectionSchemeInfoBox.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOProtectionSchemeInfoBox.h; sourceTree = "<group>"; };
-		CD871C611FB52B6500F0B965 /* ISOTrackEncryptionBox.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOTrackEncryptionBox.cpp; sourceTree = "<group>"; };
-		CD871C621FB52B6500F0B965 /* ISOBox.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOBox.h; sourceTree = "<group>"; };
-		CD871C631FB52B6600F0B965 /* ISOSchemeInformationBox.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOSchemeInformationBox.cpp; sourceTree = "<group>"; };
-		CD871C641FB52B6700F0B965 /* ISOSchemeInformationBox.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOSchemeInformationBox.h; sourceTree = "<group>"; };
 		CD871C651FB52B6700F0B965 /* ISOVTTCue.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOVTTCue.h; sourceTree = "<group>"; };
-		CD871C661FB52B6800F0B965 /* ISOTrackEncryptionBox.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOTrackEncryptionBox.h; sourceTree = "<group>"; };
-		CD871C671FB52B6800F0B965 /* ISOOriginalFormatBox.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ISOOriginalFormatBox.h; sourceTree = "<group>"; };
-		CD871C681FB52B6900F0B965 /* ISOBox.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOBox.cpp; sourceTree = "<group>"; };
 		CD871C691FB52B6900F0B965 /* ISOVTTCue.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOVTTCue.cpp; sourceTree = "<group>"; };
-		CD871C6A1FB52B6A00F0B965 /* ISOOriginalFormatBox.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ISOOriginalFormatBox.cpp; sourceTree = "<group>"; };
 		CD875A742411B79800B09F58 /* MediaSessionHelperIOS.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaSessionHelperIOS.h; sourceTree = "<group>"; };
 		CD875A752411B79800B09F58 /* MediaSessionHelperIOS.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MediaSessionHelperIOS.mm; sourceTree = "<group>"; };
 		CD8A7BB9197735FE00CBD643 /* AudioSourceProviderAVFObjC.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioSourceProviderAVFObjC.mm; sourceTree = "<group>"; };
@@ -25524,7 +25504,11 @@
 		28F2149C344019F5513E30DF /* AV1Utilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AV1Utilities.swift; sourceTree = "<group>"; };
 		54B562C541C6401560AA17EF /* VP9Utilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VP9Utilities.swift; sourceTree = "<group>"; };
 		8A8B8DE4F05619F8D6ACBB3F /* HEVCCodecStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HEVCCodecStrings.swift; sourceTree = "<group>"; };
+		FCE53F7B9B5042189B557EA7 /* MediaParsersTesting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaParsersTesting.swift; sourceTree = "<group>"; };
+		5F2C03A6ADD14EC291D0387C /* MediaParsersTesting.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaParsersTesting.h; sourceTree = "<group>"; };
 		23B0EC871A694C19AE456DD6 /* H264Utilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = H264Utilities.swift; sourceTree = "<group>"; };
+		C589C9F53D284382A4B98C9F /* MIMESniffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIMESniffer.swift; sourceTree = "<group>"; };
+		A2F4C4CF6A874255BF86CEB6 /* ISOBMFFTrackInfoParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ISOBMFFTrackInfoParser.swift; sourceTree = "<group>"; };
 		D72102AACC617C150E6E1414 /* HEVCBitstreamParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HEVCBitstreamParser.swift; sourceTree = "<group>"; };
 		9120E3628B4F2F0B2784DA8C /* ISOBoxes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ISOBoxes.swift; sourceTree = "<group>"; };
 		20C22CC099A47C37E539A0BD /* ISOFairPlayStreamingPssh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ISOFairPlayStreamingPssh.swift; sourceTree = "<group>"; };
@@ -26081,8 +26065,6 @@
 				AA5EFEC04A520AF75295BE5E /* InbandTextTrackPrivateAVF.swift */,
 				0A63AD9B82E1C3164A2455CA /* InbandTextTrackPrivateAVFSwift.h */,
 				20C22CC099A47C37E539A0BD /* ISOFairPlayStreamingPssh.swift */,
-				CD720B4722682C7E00047FDE /* ISOFairPlayStreamingPsshBox.cpp */,
-				CD720B4922682C7F00047FDE /* ISOFairPlayStreamingPsshBox.h */,
 				CD318621199F1E2A0030A0F7 /* LegacyCDMPrivateAVFObjC.h */,
 				CD318620199F1E2A0030A0F7 /* LegacyCDMPrivateAVFObjC.mm */,
 				C1E1046E2C73DB45D38D4C8A /* LegacyCDMPrivateAVFObjC.swift */,
@@ -38598,6 +38580,8 @@
 				0369F2676C75EDC15E7CD6CE /* HEVCBitstreamParser.h */,
 				D72102AACC617C150E6E1414 /* HEVCBitstreamParser.swift */,
 				8A8B8DE4F05619F8D6ACBB3F /* HEVCCodecStrings.swift */,
+				FCE53F7B9B5042189B557EA7 /* MediaParsersTesting.swift */,
+				5F2C03A6ADD14EC291D0387C /* MediaParsersTesting.h */,
 				CDA595922146DEC300A84185 /* HEVCUtilities.cpp */,
 				CDA595912146DEC300A84185 /* HEVCUtilities.h */,
 				E3BFBA6B2E036BE600A38E4F /* HostingContext.h */,
@@ -38700,6 +38684,7 @@
 				CF5B71CDD2CB5D823572727F /* MeshGradientRendererCPU.h */,
 				51E4CC032BA1132F00A29FB3 /* MIMESniffer.cpp */,
 				51E4CC022BA1132F00A29FB3 /* MIMESniffer.h */,
+				C589C9F53D284382A4B98C9F /* MIMESniffer.swift */,
 				07B93FFB23B92AAB0036F8EA /* MIMETypeCache.cpp */,
 				07B93FF923B92AAA0036F8EA /* MIMETypeCache.h */,
 				2DC8D39625F2FE9300CFCBAB /* Model.cpp */,
@@ -39002,6 +38987,7 @@
 				36F354C3435E1BEFB7300ACA /* ISOBMFFPreParser.swift */,
 				B588D931E3A23CFD5275BDE9 /* ISOBMFFTrackInfoParser.cpp */,
 				B588D930E3A23CFD5275BDE9 /* ISOBMFFTrackInfoParser.h */,
+				A2F4C4CF6A874255BF86CEB6 /* ISOBMFFTrackInfoParser.swift */,
 				A1DD618F2B7EBD8200075A92 /* MediaPlayerCocoa.mm */,
 				CD3578AC2A28F5AA0059D97D /* MediaPlayerEnumsCocoa.h */,
 				CD3578AD2A28F5AA0059D97D /* MediaPlayerEnumsCocoa.mm */,
@@ -42127,22 +42113,8 @@
 		CD892F5A1FB52ACF009333D2 /* iso */ = {
 			isa = PBXGroup;
 			children = (
-				CD871C681FB52B6900F0B965 /* ISOBox.cpp */,
-				CD871C621FB52B6500F0B965 /* ISOBox.h */,
 				9120E3628B4F2F0B2784DA8C /* ISOBoxes.swift */,
-				CD871C6A1FB52B6A00F0B965 /* ISOOriginalFormatBox.cpp */,
-				CD871C671FB52B6800F0B965 /* ISOOriginalFormatBox.h */,
 				CBFA8EF2B4A8EA7E0D835D20 /* ISOParseResults.h */,
-				CD871C5E1FB52B6400F0B965 /* ISOProtectionSchemeInfoBox.cpp */,
-				CD871C601FB52B6500F0B965 /* ISOProtectionSchemeInfoBox.h */,
-				451A49F8F8726BE071518BE2 /* ISOProtectionSystemSpecificHeaderBox.cpp */,
-				12F75A9A86EA03DAF24B7971 /* ISOProtectionSystemSpecificHeaderBox.h */,
-				CD871C631FB52B6600F0B965 /* ISOSchemeInformationBox.cpp */,
-				CD871C641FB52B6700F0B965 /* ISOSchemeInformationBox.h */,
-				CD871C5F1FB52B6400F0B965 /* ISOSchemeTypeBox.cpp */,
-				CD871C5C1FB52B6300F0B965 /* ISOSchemeTypeBox.h */,
-				CD871C611FB52B6500F0B965 /* ISOTrackEncryptionBox.cpp */,
-				CD871C661FB52B6800F0B965 /* ISOTrackEncryptionBox.h */,
 				CD871C691FB52B6900F0B965 /* ISOVTTCue.cpp */,
 				CD871C651FB52B6700F0B965 /* ISOVTTCue.h */,
 				0E81478238DCCACF9250A3EA /* ISOVTTCue.swift */,
@@ -48788,15 +48760,7 @@
 				E86097D32D84403B00A4E526 /* ISO18013PresentmentRequest.h in Headers */,
 				8E595FF95A93134A1B3ADBB4 /* ISOBMFFPreParser.h in Headers */,
 				8E595FFA5A93134A1B3ADBB5 /* ISOBMFFTrackInfoParser.h in Headers */,
-				CD5FF4992162E2BE004BD86F /* ISOBox.h in Headers */,
-				CD720B4F2268B51300047FDE /* ISOFairPlayStreamingPsshBox.h in Headers */,
-				CD5FF49E2162E4E8004BD86F /* ISOOriginalFormatBox.h in Headers */,
 				875E7E864FEDECD171D6059A /* ISOParseResults.h in Headers */,
-				CD5FF49D2162E4DB004BD86F /* ISOProtectionSchemeInfoBox.h in Headers */,
-				CD5FF49C2162E4CF004BD86F /* ISOProtectionSystemSpecificHeaderBox.h in Headers */,
-				CD5FF49A2162E4A6004BD86F /* ISOSchemeInformationBox.h in Headers */,
-				CD5FF49B2162E4B7004BD86F /* ISOSchemeTypeBox.h in Headers */,
-				CD5FF4972162E2B7004BD86F /* ISOTrackEncryptionBox.h in Headers */,
 				07D12F5C23DE543F0080997D /* ISOVTTCue.h in Headers */,
 				0A5ECC0C0000000000000002 /* IsSecureContext.h in Headers */,
 				71247E381FEA5F86008C08CE /* IterationCompositeOperation.h in Headers */,
@@ -49925,6 +49889,7 @@
 				0782894825C23FE500A7BA03 /* MediaMetadata.h in Headers */,
 				0782894C25C3700B00A7BA03 /* MediaMetadataInit.h in Headers */,
 				34D6913D83C54474255F32FD /* MediaParsersCxxBridging.h in Headers */,
+				6E890A9F566840529009001F /* MediaParsersTesting.h in Headers */,
 				49C1635FCC3E3B7CC587E3D0 /* MediaParsersShellSupport.h in Headers */,
 				5EBB89311C7777FF00C65D41 /* MediaPayload.h in Headers */,
 				07E3DFD11A9E786500764CA8 /* MediaPlaybackTarget.h in Headers */,
@@ -53946,9 +53911,12 @@
 				A7C3E19F5B2D4E6F8A9B0C1D /* GraphicsContextGLCocoa.swift in Sources */,
 				E66E23FA50F5B9C3E1132391 /* GraphicsContextGLImageExtractor.swift in Sources */,
 				197517565C5615893EA685B3 /* H264Utilities.swift in Sources */,
+				8927B077D24E4704822D7E8C /* MIMESniffer.swift in Sources */,
+				FCDE274039514F0EBA16A177 /* ISOBMFFTrackInfoParser.swift in Sources */,
 				7A1C3E5B9D2F4A6C8E0B1D21 /* HashTableSlots.swift in Sources */,
 				B1416F72350D05D960F8308D /* HEVCBitstreamParser.swift in Sources */,
 				B0A964DA066DB62E57C49C40 /* HEVCCodecStrings.swift in Sources */,
+				013A5C7FB27B4D92A53AE0A5 /* MediaParsersTesting.swift in Sources */,
 				5A1F00000000000000000010 /* HTMLConstructionSite.swift in Sources */,
 				7C3E510B18DF8F3500C112F7 /* HTMLConverter.mm in Sources */,
 				5A1F0000000000000000000E /* HTMLElementStack.swift in Sources */,

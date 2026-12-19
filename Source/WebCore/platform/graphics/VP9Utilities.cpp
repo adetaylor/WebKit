@@ -28,7 +28,7 @@
 
 #if ENABLE(WEBCORE_SWIFT)
 
-#include "MediaParsersShellSupport.h"
+#include "MediaParsersCxxBridging.h"
 #include "VideoCodecParameterTypes.h"
 #include "WebCore-Swift.h"
 
@@ -41,21 +41,6 @@ static std::optional<VPCodecConfigurationRecord> vpCodecConfigurationRecord(cons
     if (!result.parsed)
         return std::nullopt;
     return vpCodecConfigurationRecord(result.fields, codecNameString(result.codecName));
-}
-
-std::optional<VPCodecConfigurationRecord> parseVPCodecParameters(StringView codecView)
-{
-    return vpCodecConfigurationRecord(parseVPCodecParametersImpl(mediaParserText(codecView)));
-}
-
-std::optional<VPCodecConfigurationRecord> parseVPCodecParametersIgnoringColorFields(StringView codecView)
-{
-    return vpCodecConfigurationRecord(parseVPCodecParametersIgnoringColorFieldsImpl(mediaParserText(codecView)));
-}
-
-String createVPCodecParametersString(const VPCodecConfigurationRecord& configuration)
-{
-    return makeString(configuration.codecName, makeStringFromShortString(createVPCodecParametersStringImpl(vpCodecFields(configuration))));
 }
 
 std::optional<VPCodecConfigurationRecord> createVPCodecConfigurationRecordFromVPCC(std::span<const uint8_t> vpcc)

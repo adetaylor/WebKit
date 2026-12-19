@@ -26,6 +26,7 @@
 // The safe Span overloads Swift synthesizes for the views' span() call a Span initializer from Cxx, which Xcode
 // builds don't find unless this file imports Cxx.
 private import Cxx
+import WebCore_Private.Core.HEVCUtilitiesCocoa
 import WebCore_Private.Core.MediaParsersCxxBridging
 import WebCore_Private.Core.VideoCodecParameterTypes
 import wtf
@@ -44,12 +45,20 @@ extension WTFCodeUnit {
 // ISO/IEC 14496-15:2014, Annex E.2: "avc1", then profile_idc, the constraint flags and level_idc as one hexadecimal
 // number, of which only the low 24 bits count. Anything after it is ignored.
 private func parseAVCCodecParameters<CodeUnit: WTFCodeUnit>(_ codec: Span<CodeUnit>) -> WebCore.AVCParameters? {
+    if let parameters = parseUsualAVCCodecParameters(codec) {
+        return parameters
+    }
+
     var pieces = codec.split(separator: ".")
     guard let name = pieces.next(), name.equals("avc1"), let profileFlagsAndLevel = pieces.next()?.parseInteger(UInt32.self, base: 16)
     else {
         return nil
     }
 
+    return makeAVCParameters(profileFlagsAndLevel)
+}
+
+private func makeAVCParameters(_ profileFlagsAndLevel: UInt32) -> WebCore.AVCParameters {
     var parameters = WebCore.AVCParameters()
     parameters.profileIDC = UInt8(truncatingIfNeeded: profileFlagsAndLevel >> 16)
     parameters.constraintsFlags = UInt8(truncatingIfNeeded: profileFlagsAndLevel >> 8)
@@ -57,12 +66,45 @@ private func parseAVCCodecParameters<CodeUnit: WTFCodeUnit>(_ codec: Span<CodeUn
     return parameters
 }
 
+// The codec string as it is nearly always written: "avc1.", six hexadecimal digits, and then the end or a '.' with
+// whatever follows. That is read directly, with no white space, sign or overflow to consider, and gives what
+// parseAVCCodecParameters() gives for it. Any other string, even a valid one, is none here and is left to it.
+private func parseUsualAVCCodecParameters<CodeUnit: WTFCodeUnit>(_ codec: Span<CodeUnit>) -> WebCore.AVCParameters? {
+    guard codec.count >= 11, codec.count == 11 || codec[11] == .ascii("."),
+        codec[0] == .ascii("a"), codec[1] == .ascii("v"), codec[2] == .ascii("c"), codec[3] == .ascii("1"), codec[4] == .ascii(".")
+    else {
+        return nil
+    }
+
+    var profileFlagsAndLevel: UInt32 = 0
+    for index in 5..<11 {
+        guard let digit = hexDigitValue(codec[index]) else {
+            return nil
+        }
+        profileFlagsAndLevel = profileFlagsAndLevel << 4 | digit
+    }
+    return makeAVCParameters(profileFlagsAndLevel)
+}
+
+// The value of a hexadecimal digit, either case, as WTFCompatParsing.swift's parseInteger() reads one.
+private func hexDigitValue<CodeUnit: WTFCodeUnit>(_ character: CodeUnit) -> UInt32? {
+    let code = UInt32(truncatingIfNeeded: character)
+    let decimal = code &- 0x30
+    if decimal < 10 {
+        return decimal
+    }
+    let letter = (code | 0x20) &- 0x61
+    return letter < 6 ? letter + 10 : nil
+}
+
 @_expose(Cxx)
-func parseAVCCodecParametersImpl(_ codec: borrowing WebCore.MediaParserText) -> WebCore.AVCParametersResult {
+func parseAVCCodecParametersFlat(_ codec: borrowing WebCore.MediaParserText) -> WebCore.AVCParametersResult {
     let parameters = codec.is8Bit ? parseAVCCodecParameters(codec.span8() as Span<UInt8>) : parseAVCCodecParameters(codec.span16() as Span<UInt16>)
     var result = WebCore.AVCParametersResult()
     if let parameters {
-        result.parameters = parameters
+        result.profileIDC = parameters.profileIDC
+        result.constraintsFlags = parameters.constraintsFlags
+        result.levelIDC = parameters.levelIDC
         result.parsed = true
     }
     return result
@@ -90,14 +132,18 @@ private struct AVCCodecString: Latin1StringFormat {
 @_expose(Cxx)
 func parseAVCDecoderConfigurationRecordImpl(_ record: borrowing WebCore.MediaParserBytes) -> WebCore.AVCParametersResult {
     let bytes: Span<UInt8> = record.span()
+    return parseAVCDecoderConfigurationRecord(bytes)
+}
+
+func parseAVCDecoderConfigurationRecord(_ bytes: Span<UInt8>) -> WebCore.AVCParametersResult {
     var result = WebCore.AVCParametersResult()
     guard bytes.count >= 24 else {
         return result
     }
 
-    result.parameters.profileIDC = bytes[1]
-    result.parameters.constraintsFlags = bytes[2]
-    result.parameters.levelIDC = bytes[3]
+    result.profileIDC = bytes[1]
+    result.constraintsFlags = bytes[2]
+    result.levelIDC = bytes[3]
     result.parsed = true
     return result
 }
@@ -283,7 +329,7 @@ func parseHEVCDecoderConfigurationRecordImpl(_ codecCode: UInt32, _ record: borr
     return result
 }
 
-private func parseHEVCDecoderConfigurationRecord(_ codecCode: UInt32, _ bytes: Span<UInt8>) -> WebCore.HEVCCodecFields? {
+func parseHEVCDecoderConfigurationRecord(_ codecCode: UInt32, _ bytes: Span<UInt8>) -> WebCore.HEVCCodecFields? {
     guard bytes.count >= 23, let compatibilityFlags = ByteCursor(bytes).uint32(at: 2) else {
         return nil
     }
@@ -419,7 +465,7 @@ private func isValidDoViProfileID(_ profileID: UInt16, for codec: WebCore.DoViPa
 
 // "Dolby Vision Profiles and Levels Version 1.3.2": "dva1", "dvav", "dvh1" or "dvhe"; the profile, in decimal with a
 // leading zero or as an alphabetic name; then the level in decimal. Anything after it is ignored.
-private func parseDoViCodecParameters<CodeUnit: WTFCodeUnit>(_ codec: Span<CodeUnit>) -> WebCore.DoViParameters? {
+private func parseDoViFields<CodeUnit: WTFCodeUnit>(_ codec: Span<CodeUnit>) -> WebCore.DoViParameters? {
     var pieces = codec.split(separator: ".")
     guard let name = pieces.next(), let codecType = doViCodec(name), let profile = pieces.next() else {
         return nil
@@ -451,18 +497,33 @@ private func parseDoViCodecParameters<CodeUnit: WTFCodeUnit>(_ codec: Span<CodeU
     return parameters
 }
 
-@_expose(Cxx)
-func parseDoViCodecParametersImpl(_ codec: borrowing WebCore.MediaParserText) -> WebCore.DoViParametersResult {
-    let parameters = codec.is8Bit ? parseDoViCodecParameters(codec.span8() as Span<UInt8>) : parseDoViCodecParameters(codec.span16() as Span<UInt16>)
-    var result = WebCore.DoViParametersResult()
-    if let parameters {
-        result.parameters = parameters
-        result.parsed = true
+private func parsedDoViParameters(_ codec: WTF.String) -> WebCore.DoViParameters? {
+    let text = WebCore.mediaParserStringText(codec)
+    if text.is8Bit {
+        let characters: Span<UInt8> = text.span8()
+        return parseDoViFields(characters)
     }
-    return result
+    let characters: Span<UInt16> = text.span16()
+    return parseDoViFields(characters)
 }
 
-// Always "dvh1", whatever the codec.
+extension WebCore {
+    /// The Dolby Vision parameters a codec string names, or none when it is not one.
+    @cxx
+    @implementation
+    public static func parseDoViCodecParameters(_ codec: WTF.String) -> WebCore.OptionalDoViParameters {
+        .init(optional: parsedDoViParameters(codec))
+    }
+
+    /// Always "dvh1", whatever the codec.
+    @cxx
+    @implementation
+    public static func createDoViCodecParametersString(_ parameters: WebCore.DoViParameters) -> WTF.String {
+        WebCore.makeStringFromShortString(createDoViCodecParametersStringImpl(parameters))
+    }
+}
+
+// Always "dvh1", whatever the codec. For FormatDescriptionCodecString.swift's descriptions too.
 @_expose(Cxx)
 func createDoViCodecParametersStringImpl(_ parameters: WebCore.DoViParameters) -> WebCore.MediaParserShortString {
     makeShortString(DoViCodecString(parameters: parameters))
@@ -491,6 +552,10 @@ private struct DoViCodecString: Latin1StringFormat {
 @_expose(Cxx)
 func parseDoViDecoderConfigurationRecordImpl(_ record: borrowing WebCore.MediaParserBytes) -> WebCore.DoViParametersResult {
     let bytes: Span<UInt8> = record.span()
+    return parseDoViDecoderConfigurationRecord(bytes)
+}
+
+func parseDoViDecoderConfigurationRecord(_ bytes: Span<UInt8>) -> WebCore.DoViParametersResult {
     var result = WebCore.DoViParametersResult()
     guard bytes.count >= 24, let profileLevelAndFlags = ByteCursor(bytes).uint16(at: 2) else {
         return result
@@ -504,88 +569,81 @@ func parseDoViDecoderConfigurationRecordImpl(_ record: borrowing WebCore.MediaPa
 
 // MARK: LibWebRTC codec strings
 
-// LibWebRTCCodecsProxy's checks of a decoder's codec string: an H.264 one is High profile and level 5.2 at most, an HEVC
-// one is one VideoToolbox decodes, a VP9 one is anything, and an AV1 one has a profile of 0, 1 or 2.
-@_expose(Cxx)
-func webRTCDecoderCodecStringCheckImpl(
-    _ codec: WebCore.WebRTCVideoCodec,
-    _ codecString: borrowing WebCore.MediaParserText
-) -> WebCore.WebRTCCodecStringCheck {
-    switch codec {
-    case .H264:
-        return webRTCAVCCodecStringCheck(codecString)
-    case .H265:
-        return webRTCHEVCCodecStringCheck(codecString)
-    case .AV1:
-        var check = WebCore.WebRTCCodecStringCheck()
-        check.valid =
-            codecString.is8Bit
-            ? isWebRTCAV1CodecString(codecString.span8() as Span<UInt8>) : isWebRTCAV1CodecString(codecString.span16() as Span<UInt16>)
-        return check
-    default:
-        var check = WebCore.WebRTCCodecStringCheck()
-        check.valid = true
-        return check
+extension WebCore {
+    /// Whether the GPU process's LibWebRTC decoders take the codec string: an H.264 one is High profile and level 5.2 at
+    /// most, an HEVC one is one VideoToolbox decodes, a VP9 one is anything, and an AV1 one has a profile of 0, 1 or 2.
+    @cxx
+    @implementation
+    public static func isValidWebRTCDecoderCodecString(_ codecType: WebCore.VideoCodecType, _ codecString: WTF.String) -> Bool {
+        switch codecType {
+        case .H264:
+            return isWebRTCAVCCodecString(codecString)
+        case .H265:
+            return isWebRTCHEVCCodecString(codecString)
+        case .AV1:
+            return isWebRTCAV1CodecString(codecString)
+        case .VP9:
+            return true
+        default:
+            fatalError("A VideoCodecType outside its enumerators")
+        }
+    }
+
+    /// Whether the GPU process's LibWebRTC encoders take the configuration: H.264 with one spatial layer and one temporal
+    /// layer, or two for low latency; HEVC with one of each; and the codec string, if any, as for a decoder.
+    @cxx
+    @implementation
+    public static func isValidWebRTCEncoderConfiguration(
+        _ codecType: WebCore.VideoCodecType,
+        _ codecString: WTF.String,
+        _ useLowLatency: Bool,
+        _ scalabilityMode: WebCore.VideoEncoderScalabilityMode
+    ) -> Bool {
+        switch codecType {
+        case .H264:
+            guard scalabilityMode == .L1T1 || (scalabilityMode == .L1T2 && useLowLatency) else {
+                return false
+            }
+            return codecString.isNull() || isWebRTCAVCCodecString(codecString)
+        case .H265:
+            guard scalabilityMode == .L1T1 else {
+                return false
+            }
+            return codecString.isNull() || isWebRTCHEVCCodecString(codecString)
+        case .VP9, .AV1:
+            return true
+        default:
+            fatalError("A VideoCodecType outside its enumerators")
+        }
     }
 }
 
-// LibWebRTCCodecsProxy's checks of an encoder's configuration: H.264 with one spatial layer and one temporal layer, or two
-// for low latency; HEVC with one of each; and the codec string, if any, as for a decoder.
-@_expose(Cxx)
-func webRTCEncoderConfigurationCheckImpl(
-    _ codec: WebCore.WebRTCVideoCodec,
-    _ codecString: borrowing WebCore.MediaParserText,
-    _ hasCodecString: Bool,
-    _ useLowLatency: Bool,
-    _ scalabilityMode: WebCore.WebRTCScalabilityMode
-) -> WebCore.WebRTCCodecStringCheck {
-    var check = WebCore.WebRTCCodecStringCheck()
-    switch codec {
-    case .H264:
-        guard scalabilityMode == .L1T1 || (scalabilityMode == .L1T2 && useLowLatency) else {
-            return check
-        }
-        guard hasCodecString else {
-            check.valid = true
-            return check
-        }
-        return webRTCAVCCodecStringCheck(codecString)
-    case .H265:
-        guard scalabilityMode == .L1T1 else {
-            return check
-        }
-        guard hasCodecString else {
-            check.valid = true
-            return check
-        }
-        return webRTCHEVCCodecStringCheck(codecString)
-    default:
-        check.valid = true
-        return check
-    }
-}
-
-private func webRTCAVCCodecStringCheck(_ codecString: borrowing WebCore.MediaParserText) -> WebCore.WebRTCCodecStringCheck {
+private func isWebRTCAVCCodecString(_ string: WTF.String) -> Bool {
+    let codecString = WebCore.mediaParserStringText(string)
     let parameters =
         codecString.is8Bit
         ? parseAVCCodecParameters(codecString.span8() as Span<UInt8>) : parseAVCCodecParameters(codecString.span16() as Span<UInt16>)
-    var check = WebCore.WebRTCCodecStringCheck()
-    if let parameters {
-        check.valid = parameters.profileIDC <= 100 && parameters.levelIDC <= 52
+    guard let parameters else {
+        return false
     }
-    return check
+    return parameters.profileIDC <= 100 && parameters.levelIDC <= 52
 }
 
-private func webRTCHEVCCodecStringCheck(_ codecString: borrowing WebCore.MediaParserText) -> WebCore.WebRTCCodecStringCheck {
+private func isWebRTCHEVCCodecString(_ string: WTF.String) -> Bool {
+    let codecString = WebCore.mediaParserStringText(string)
     let fields =
         codecString.is8Bit
         ? parseHEVCCodecParameters(codecString.span8() as Span<UInt8>) : parseHEVCCodecParameters(codecString.span16() as Span<UInt16>)
-    var check = WebCore.WebRTCCodecStringCheck()
-    if let fields {
-        check.hevcFields = fields
-        check.needsHEVCDecoderCheck = true
+    guard let fields else {
+        return false
     }
-    return check
+    return WebCore.canDecodeHEVC(fields)
+}
+
+private func isWebRTCAV1CodecString(_ string: WTF.String) -> Bool {
+    let text = WebCore.mediaParserStringText(string)
+    return text.is8Bit
+        ? isWebRTCAV1CodecString(text.span8() as Span<UInt8>) : isWebRTCAV1CodecString(text.span16() as Span<UInt16>)
 }
 
 private func isWebRTCAV1CodecString<CodeUnit: WTFCodeUnit>(_ codec: Span<CodeUnit>) -> Bool {

@@ -38,8 +38,6 @@ class SharedBuffer;
 struct FourCC;
 
 WEBCORE_EXPORT std::optional<AVCParameters> parseAVCCodecParameters(StringView);
-WEBCORE_EXPORT std::optional<AVCParameters> parseAVCDecoderConfigurationRecord(const SharedBuffer&);
-WEBCORE_EXPORT String createAVCCodecParametersString(const AVCParameters&);
 
 struct HEVCParameters {
     enum class Codec { Hev1, Hvc1 } codec { Codec::Hvc1 };
@@ -55,10 +53,6 @@ WEBCORE_EXPORT std::optional<HEVCParameters> parseHEVCCodecParameters(StringView
 WEBCORE_EXPORT std::optional<HEVCParameters> parseHEVCDecoderConfigurationRecord(FourCC, const SharedBuffer&);
 WEBCORE_EXPORT String createHEVCCodecParametersString(const HEVCParameters&);
 WEBCORE_EXPORT bool isHEVCMain42210Profile(const HEVCParameters&);
-
-WEBCORE_EXPORT std::optional<DoViParameters> parseDoViCodecParameters(StringView);
-WEBCORE_EXPORT std::optional<DoViParameters> parseDoViDecoderConfigurationRecord(const SharedBuffer&);
-WEBCORE_EXPORT String createDoViCodecParametersString(const DoViParameters&);
 
 struct HVCCParameterSet {
     HEVCNaluType type;

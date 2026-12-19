@@ -65,13 +65,11 @@ TEST(HEVCUtilities, EmptyInput)
     for (auto codec : { StringView { }, StringView { ""_s }, StringView { std::span<const char16_t> { } } }) {
         EXPECT_FALSE(parseAVCCodecParameters(codec));
         EXPECT_FALSE(parseHEVCCodecParameters(codec));
-        EXPECT_FALSE(parseDoViCodecParameters(codec));
+        EXPECT_FALSE(parseDoViCodecParameters(codec.toString()));
     }
 
     Ref empty = SharedBuffer::create();
-    EXPECT_FALSE(parseAVCDecoderConfigurationRecord(empty));
     EXPECT_FALSE(parseHEVCDecoderConfigurationRecord(hvc1, empty));
-    EXPECT_FALSE(parseDoViDecoderConfigurationRecord(empty));
 
     Vector<uint8_t> emptyVector;
     static constexpr uint8_t oneByte[] = { 0 };
@@ -108,6 +106,54 @@ TEST(HEVCUtilities, ParseAVCCodecParameters)
     parameters = parseAVCCodecParameters(StringView { widened("avc1.4d401f"_s).span() });
     ASSERT_TRUE(parameters);
     EXPECT_EQ(parameters->profileIDC, 0x4D);
+
+    // Six digits of either case, alone or followed by a '.', in 8-bit and 16-bit strings.
+    for (auto codec : { "avc1.42e01E"_s, "avc1.42E01e.extra"_s, "avc1.42E01E."_s, "avc1.42E01E.."_s, "avc1.42E01E.zz"_s }) {
+        parameters = parseAVCCodecParameters(codec);
+        ASSERT_TRUE(parameters);
+        EXPECT_EQ(parameters->profileIDC, 0x42);
+        EXPECT_EQ(parameters->constraintsFlags, 0xE0);
+        EXPECT_EQ(parameters->levelIDC, 0x1E);
+
+        parameters = parseAVCCodecParameters(StringView { widened(codec).span() });
+        ASSERT_TRUE(parameters);
+        EXPECT_EQ(parameters->profileIDC, 0x42);
+        EXPECT_EQ(parameters->constraintsFlags, 0xE0);
+        EXPECT_EQ(parameters->levelIDC, 0x1E);
+    }
+
+    // Digit values at the ends of the ranges, and the characters either side of them.
+    parameters = parseAVCCodecParameters("avc1.09afAF"_s);
+    ASSERT_TRUE(parameters);
+    EXPECT_EQ(parameters->profileIDC, 0x09);
+    EXPECT_EQ(parameters->constraintsFlags, 0xAF);
+    EXPECT_EQ(parameters->levelIDC, 0xAF);
+    for (auto codec : { "avc1.42E01/"_s, "avc1.42E01:"_s, "avc1.42E01@"_s, "avc1.42E01G"_s, "avc1.42E01`"_s, "avc1.42E01g"_s, "avc1.42E01\x7f"_s })
+        EXPECT_FALSE(parseAVCCodecParameters(codec));
+
+    // A 16-bit character whose low byte is a digit is not a digit.
+    static constexpr char16_t wide[] = { 'a', 'v', 'c', '1', '.', '4', '2', 'E', '0', '1', 0x0145 };
+    EXPECT_FALSE(parseAVCCodecParameters(StringView { std::span { wide } }));
+    static constexpr char16_t wideName[] = { 0x0161, 'v', 'c', '1', '.', '4', '2', 'E', '0', '1', 'E' };
+    EXPECT_FALSE(parseAVCCodecParameters(StringView { std::span { wideName } }));
+
+    // Short of six digits, or six digits and then something other than a '.', the general parse decides.
+    parameters = parseAVCCodecParameters("avc1.42E01"_s);
+    ASSERT_TRUE(parameters);
+    EXPECT_EQ(parameters->profileIDC, 0x04);
+    EXPECT_EQ(parameters->constraintsFlags, 0x2E);
+    EXPECT_EQ(parameters->levelIDC, 0x01);
+    parameters = parseAVCCodecParameters("avc1.42E01E1.x"_s);
+    ASSERT_TRUE(parameters);
+    EXPECT_EQ(parameters->profileIDC, 0x2E);
+    EXPECT_EQ(parameters->constraintsFlags, 0x01);
+    EXPECT_EQ(parameters->levelIDC, 0xE1);
+    parameters = parseAVCCodecParameters("avc1.42E01E "_s);
+    ASSERT_TRUE(parameters);
+    EXPECT_EQ(parameters->levelIDC, 0x1E);
+    parameters = parseAVCCodecParameters("avc1.42E01E\t"_s);
+    ASSERT_TRUE(parameters);
+    EXPECT_EQ(parameters->levelIDC, 0x1E);
 
     EXPECT_FALSE(parseAVCCodecParameters("avc1"_s));
     EXPECT_FALSE(parseAVCCodecParameters("avc3.42E01E"_s));
@@ -170,7 +216,7 @@ TEST(HEVCUtilities, ParseDoViCodecParameters)
     EXPECT_EQ(parameters->bitstreamProfileID, 5);
     EXPECT_EQ(parameters->bitstreamLevelID, 13);
 
-    parameters = parseDoViCodecParameters(StringView { widened("DVAV.SE.05"_s).span() });
+    parameters = parseDoViCodecParameters(StringView { widened("DVAV.SE.05"_s).span() }.toString());
     ASSERT_TRUE(parameters);
     EXPECT_EQ(parameters->codec, DoViParameters::Codec::AVC3);
     EXPECT_EQ(parameters->bitstreamProfileID, 9);
@@ -201,9 +247,6 @@ TEST(HEVCUtilities, ParseDoViCodecParameters)
 
 TEST(HEVCUtilities, CreateCodecParametersStrings)
 {
-    EXPECT_EQ(createAVCCodecParametersString({ 0x42, 0xE0, 0x1E }), "avc1.42E01E"_s);
-    EXPECT_EQ(createAVCCodecParametersString({ 0, 0, 0 }), "avc1.000000"_s);
-
     EXPECT_EQ(createHEVCCodecParametersString(*parseHEVCCodecParameters("hvc1.1.6.L93.B0"_s)), "hvc1.1.6.L93.B0"_s);
     EXPECT_EQ(createHEVCCodecParametersString(*parseHEVCCodecParameters("hev1.C31.10.H120.b0.0.1"_s)), "hev1.C31.10.H120.B0.00.01"_s);
     EXPECT_EQ(createHEVCCodecParametersString({ }), "hvc1.0.0.L0"_s);
@@ -224,14 +267,6 @@ TEST(HEVCUtilities, CreateCodecParametersStrings)
 
 TEST(HEVCUtilities, ParseDecoderConfigurationRecords)
 {
-    static constexpr uint8_t avcC[24] = { 0x01, 0x64, 0x00, 0x1F, 0xFF, 0xE1 };
-    auto avc = parseAVCDecoderConfigurationRecord(makeBuffer(std::span { avcC }));
-    ASSERT_TRUE(avc);
-    EXPECT_EQ(avc->profileIDC, 0x64);
-    EXPECT_EQ(avc->constraintsFlags, 0x00);
-    EXPECT_EQ(avc->levelIDC, 0x1F);
-    EXPECT_FALSE(parseAVCDecoderConfigurationRecord(makeBuffer(std::span { avcC }.first(23))));
-
     static constexpr uint8_t hvcC[23] = { 0x01, 0x62, 0x60, 0x00, 0x00, 0x00, 0xB0, 0x00, 0x00, 0x00, 0x00, 0x01, 0x5D };
     auto hevc = parseHEVCDecoderConfigurationRecord(hev1, makeBuffer(std::span { hvcC }));
     ASSERT_TRUE(hevc);
@@ -245,15 +280,6 @@ TEST(HEVCUtilities, ParseDecoderConfigurationRecords)
     EXPECT_EQ(parseHEVCDecoderConfigurationRecord(hvc1, makeBuffer(std::span { hvcC }))->codec, HEVCParameters::Codec::Hvc1);
     EXPECT_FALSE(parseHEVCDecoderConfigurationRecord(FourCC { std::span { "avc1" } }, makeBuffer(std::span { hvcC })));
     EXPECT_FALSE(parseHEVCDecoderConfigurationRecord(hvc1, makeBuffer(std::span { hvcC }.first(22))));
-
-    // dv_profile 5, dv_level 6, then the rpu, el and bl flags.
-    static constexpr uint8_t dvcC[24] = { 0x01, 0x00, 0x0A, 0x35 };
-    auto dovi = parseDoViDecoderConfigurationRecord(makeBuffer(std::span { dvcC }));
-    ASSERT_TRUE(dovi);
-    EXPECT_EQ(dovi->codec, DoViParameters::Codec::HVC1);
-    EXPECT_EQ(dovi->bitstreamProfileID, 5);
-    EXPECT_EQ(dovi->bitstreamLevelID, 6);
-    EXPECT_FALSE(parseDoViDecoderConfigurationRecord(makeBuffer(std::span { dvcC }.first(23))));
 }
 
 TEST(HEVCUtilities, ParseHVCCParameterSets)

@@ -3662,13 +3662,7 @@ set(_webcore_swift_interop_sources_not_apple
     platform/graphics/HEVCBitstreamParser.cpp
     platform/graphics/HEVCUtilities.cpp
     platform/graphics/ImageBufferBackend.cpp
-    platform/graphics/iso/ISOBox.cpp
-    platform/graphics/iso/ISOOriginalFormatBox.cpp
-    platform/graphics/iso/ISOProtectionSchemeInfoBox.cpp
-    platform/graphics/iso/ISOProtectionSystemSpecificHeaderBox.cpp
-    platform/graphics/iso/ISOSchemeInformationBox.cpp
-    platform/graphics/iso/ISOSchemeTypeBox.cpp
-    platform/graphics/iso/ISOTrackEncryptionBox.cpp
+    platform/graphics/MIMESniffer.cpp
     platform/graphics/iso/ISOVTTCue.cpp
     platform/graphics/PixelBufferConversion.cpp
     platform/graphics/ShadowBlur.cpp
@@ -3750,6 +3744,7 @@ if (APPLE)
         platform/graphics/H264Utilities.cpp
         platform/graphics/HEVCBitstreamParser.cpp
         platform/graphics/HEVCUtilities.cpp
+        platform/graphics/MIMESniffer.cpp
         platform/graphics/VP9Utilities.cpp
 
         platform/graphics/avfoundation/AVTrackPrivateAVFObjCImpl.mm
@@ -3764,22 +3759,15 @@ if (APPLE)
         platform/graphics/avfoundation/objc/CDMSessionAVFoundationObjC.mm
         platform/graphics/avfoundation/objc/MediaPlayerPrivateAVFoundationObjC.mm
         platform/graphics/avfoundation/objc/VideoLayerManagerObjC.mm
-        platform/graphics/avfoundation/ISOFairPlayStreamingPsshBox.cpp
         platform/graphics/avfoundation/InbandTextTrackPrivateAVF.cpp
 
         platform/graphics/cocoa/CMUtilities.mm
         platform/graphics/cocoa/H264UtilitiesCocoa.mm
         platform/graphics/cocoa/HEVCUtilitiesCocoa.mm
+        platform/graphics/cocoa/ISOBMFFTrackInfoParser.cpp
         platform/graphics/cocoa/VP9UtilitiesCocoa.mm
         platform/graphics/cocoa/WebCoreDecompressionSession.mm
 
-        platform/graphics/iso/ISOBox.cpp
-        platform/graphics/iso/ISOOriginalFormatBox.cpp
-        platform/graphics/iso/ISOProtectionSchemeInfoBox.cpp
-        platform/graphics/iso/ISOProtectionSystemSpecificHeaderBox.cpp
-        platform/graphics/iso/ISOSchemeInformationBox.cpp
-        platform/graphics/iso/ISOSchemeTypeBox.cpp
-        platform/graphics/iso/ISOTrackEncryptionBox.cpp
         platform/graphics/iso/ISOVTTCue.cpp
 
         platform/network/cocoa/RangeResponseGenerator.mm
@@ -4154,6 +4142,8 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/H264Utilities.swift
         ${WEBCORE_DIR}/platform/graphics/HEVCBitstreamParser.swift
         ${WEBCORE_DIR}/platform/graphics/HEVCCodecStrings.swift
+        ${WEBCORE_DIR}/platform/graphics/MediaParsersTesting.swift
+        ${WEBCORE_DIR}/platform/graphics/MIMESniffer.swift
         ${WEBCORE_DIR}/platform/graphics/SwiftMediaPlayerClientAdapter.swift
         ${WEBCORE_DIR}/platform/graphics/TrackPrivateClientSwiftAdapters.swift
         ${WEBCORE_DIR}/platform/graphics/VP9Utilities.swift
@@ -4193,6 +4183,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/cocoa/CMUtilitiesBuilders.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/CMUtilitiesParsing.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/ISOBMFFPreParser.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/ISOBMFFTrackInfoParser.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/MediaPlayerPrivateWebM.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParser.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParserWebM.swift
@@ -5412,8 +5403,10 @@ else ()
         ${WEBCORE_DIR}/platform/graphics/H264Utilities.swift
         ${WEBCORE_DIR}/platform/graphics/HEVCBitstreamParser.swift
         ${WEBCORE_DIR}/platform/graphics/HEVCCodecStrings.swift
+        ${WEBCORE_DIR}/platform/graphics/MediaParsersTesting.swift
         ${WEBCORE_DIR}/platform/graphics/iso/ISOBoxes.swift
         ${WEBCORE_DIR}/platform/graphics/iso/ISOVTTCue.swift
+        ${WEBCORE_DIR}/platform/graphics/MIMESniffer.swift
         ${WEBCORE_DIR}/platform/graphics/PixelBufferConversion.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversion.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversionScalar.swift
@@ -5461,6 +5454,7 @@ else ()
         platform/graphics/GraphicsTypes.h
         platform/graphics/ImageBuffer.h
         platform/graphics/ImageBufferAllocator.h
+        platform/graphics/MediaParsersTesting.h
         platform/graphics/NativeImage.h
         platform/graphics/Path.h
         platform/graphics/PathSegmentData.h

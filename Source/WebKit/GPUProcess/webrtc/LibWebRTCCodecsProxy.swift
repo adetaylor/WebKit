@@ -131,8 +131,7 @@ private func isValidDecoderCodecString(_ codecType: WebCore.VideoCodecType, _ ar
     guard IPC.takeCxxDecodedString(argument, &codecString) else {
         return false
     }
-    // Safety: the view of codecString doesn't outlive the call, during which codecString is alive and unchanged.
-    return unsafe codecString.isNull() || WebCore.isValidWebRTCDecoderCodecString(codecType, WTF.StringView(codecString))
+    return codecString.isNull() || WebCore.isValidWebRTCDecoderCodecString(codecType, codecString)
 }
 
 private func isValidEncoderConfiguration(_ codecType: WebCore.VideoCodecType, _ argument: CxxDecodedArguments.LibWebRTCCodecsProxy.CreateEncoderCodecString, _ useLowLatency: Bool, _ scalabilityMode: WebCore.VideoEncoderScalabilityMode) -> Bool {
@@ -140,8 +139,7 @@ private func isValidEncoderConfiguration(_ codecType: WebCore.VideoCodecType, _ 
     guard IPC.takeCxxDecodedString(argument, &codecString) else {
         return false
     }
-    // Safety: as in isValidDecoderCodecString().
-    return unsafe WebCore.isValidWebRTCEncoderConfiguration(codecType, WTF.StringView(codecString), useLowLatency, scalabilityMode)
+    return WebCore.isValidWebRTCEncoderConfiguration(codecType, codecString, useLowLatency, scalabilityMode)
 }
 
 private let maximumEncoderDimension: Int32 = 16384

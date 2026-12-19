@@ -29,11 +29,9 @@
 #if ENABLE(WEBCORE_SWIFT)
 
 #include "FloatSize.h"
-#include "FourCC.h"
 #include "ImmersiveVideoMetadata.h"
 #include "Logging.h"
 #include "PlatformVideoColorSpace.h"
-#include "WebCore-Swift.h"
 #include <wtf/cf/TypeCastsCF.h>
 #include <wtf/cf/VectorCF.h>
 
@@ -233,82 +231,6 @@ std::optional<PlatformVideoFieldDetail> fieldDetailFromFormatDescription(CMForma
         return PlatformVideoFieldDetail::SpatialFirstLineLate;
 
     return { };
-}
-
-String codecFromFormatDescription(CMFormatDescriptionRef formatDescription)
-{
-    if (!formatDescription)
-        return emptyString();
-
-    auto subType = PAL::softLink_CoreMedia_CMFormatDescriptionGetMediaSubType(formatDescription);
-    CFStringRef originalFormatKey = PAL::canLoad_CoreMedia_kCMFormatDescriptionExtension_ProtectedContentOriginalFormat() ? PAL::kCMFormatDescriptionExtension_ProtectedContentOriginalFormat : CFSTR("CommonEncryptionOriginalFormat");
-    if (RetainPtr originalFormat = dynamic_cf_cast<CFNumberRef>(PAL::CMFormatDescriptionGetExtension(formatDescription, originalFormatKey)))
-        CFNumberGetValue(originalFormat.get(), kCFNumberSInt32Type, &subType);
-
-    RetainPtr<CFDataRef> atom;
-    if (auto atomType = codecConfigurationAtomTypeImpl(subType)) {
-        if (RetainPtr atoms = dynamic_cf_cast<CFDictionaryRef>(PAL::CMFormatDescriptionGetExtension(formatDescription, PAL::kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms))) {
-            RetainPtr atomKey = adoptCF(CFStringCreateWithCString(kCFAllocatorDefault, FourCC { atomType }.string().data(), kCFStringEncodingASCII));
-            atom = dynamic_cf_cast<CFDataRef>(CFDictionaryGetValue(atoms.get(), atomKey.get()));
-        }
-    }
-    auto codec = codecStringFromFormatDescriptionImpl(subType, { atom ? span(atom.get()) : std::span<const uint8_t> { } }, !!atom);
-    switch (codec.name) {
-    case FormatDescriptionCodecName::Unknown:
-        return emptyString();
-    case FormatDescriptionCodecName::Parsed:
-        return makeStringFromShortString(codec.codecString);
-    case FormatDescriptionCodecName::Avc1:
-        return "avc1"_s;
-    case FormatDescriptionCodecName::Hvc1:
-        return "hvc1"_s;
-    case FormatDescriptionCodecName::Dvh1:
-        return "dvh1"_s;
-    case FormatDescriptionCodecName::Av01:
-        return "av01"_s;
-    case FormatDescriptionCodecName::Mp4v:
-        return "mp4v"_s;
-    case FormatDescriptionCodecName::Vp09:
-        return "vp09"_s;
-    case FormatDescriptionCodecName::Ac3:
-        return "ac-3"_s;
-    case FormatDescriptionCodecName::Mp4a40_2:
-        return "mp4a.40.2"_s;
-    case FormatDescriptionCodecName::Mp4a40_5:
-        return "mp4a.40.5"_s;
-    case FormatDescriptionCodecName::Mp4a40_29:
-        return "mp4a.40.29"_s;
-    case FormatDescriptionCodecName::Mp4a40_23:
-        return "mp4a.40.23"_s;
-    case FormatDescriptionCodecName::Mp4a40_39:
-        return "mp4a.40.39"_s;
-    case FormatDescriptionCodecName::Flac:
-        return "flac"_s;
-    case FormatDescriptionCodecName::Opus:
-        return "opus"_s;
-    case FormatDescriptionCodecName::Ec3:
-        return "ec-3"_s;
-    case FormatDescriptionCodecName::Dts:
-        return "dts"_s;
-    }
-    ASSERT_NOT_REACHED();
-    return emptyString();
-}
-
-bool formatDescriptionIsProtected(CMFormatDescriptionRef formatDescription)
-{
-    if (!formatDescription)
-        return false;
-
-    CFStringRef originalFormatKey = PAL::canLoad_CoreMedia_kCMFormatDescriptionExtension_ProtectedContentOriginalFormat() ? PAL::kCMFormatDescriptionExtension_ProtectedContentOriginalFormat : CFSTR("CommonEncryptionOriginalFormat");
-
-    // Note: this assumes only-and-all content which is protected will have the ProtectedContentOriginalFormat key.
-    if (RetainPtr originalFormat = dynamic_cf_cast<CFNumberRef>(PAL::CMFormatDescriptionGetExtension(formatDescription, originalFormatKey))) {
-        UNUSED_PARAM(originalFormat);
-        return true;
-    }
-
-    return false;
 }
 
 #if HAVE(IMMERSIVE_VIDEO_METADATA_SUPPORT)

@@ -33,6 +33,7 @@
 #include <wtf/StdLibExtras.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
+#include <wtf/text/MakeString.h>
 #include <wtf/text/StringView.h>
 #include <wtf/text/WTFString.h>
 
@@ -72,6 +73,16 @@ struct SWIFT_VIEW MediaParserText {
 };
 
 inline MediaParserText mediaParserText(const StringView& string LIFETIME_BOUND)
+{
+    if (string.is8Bit())
+        return { string.span8(), { }, true };
+    return { { }, string.span16(), false };
+}
+
+// The same for a String, which a @cxx @implementation takes by value; Swift reads its characters as Spans, lifetime-checked.
+// Not an overload of mediaParserText(), whose callers pass a StringView.
+// FIXME: Take a const String& when @implementation can borrow a C++ value type, and read its characters without this call.
+inline MediaParserText mediaParserStringText(const String& string LIFETIME_BOUND)
 {
     if (string.is8Bit())
         return { string.span8(), { }, true };
@@ -165,8 +176,51 @@ using MediaParserUInt32Vector = Vector<uint32_t>;
 
 inline String makeStringFromLatin1(std::span<const uint8_t> latin1 NOESCAPE) { return byteCast<Latin1Character>(latin1); }
 
+// A record's codec name and the rest of its codec string, which Swift builds.
+// FIXME: Concatenate in Swift when Swift can call makeString, a variadic template.
+inline String mediaParserConcatenate(const String& first, const String& second) { return makeString(first, second); }
+
 // Swift only gets the Span overload of appendBytes() while the vector is spelled with its typedef. The shells lend Swift
 // a vector of their own, which no view Swift reads points into, so an append that reallocates it invalidates nothing.
 ALWAYS_INLINE void appendBytes(MediaParserByteVector& vector, std::span<const uint8_t> bytes NOESCAPE) { vector.append(bytes); }
+
+// A track's empty edit as parseMoovBody() finds it, which the C++ caller makes a TrackEditInfo of.
+// FIXME: Return a Vector<TrackEditInfo> from parseMoovBody() and delete the edit vector below.
+struct MediaParserTrackEdit {
+    uint64_t trackID { 0 };
+    int64_t timeValue { 0 };
+    uint32_t timeScale { 0 };
+};
+
+using MediaParserTrackEditVector = Vector<MediaParserTrackEdit>;
+
+static_assert(sizeof(MediaParserTrackEdit) == 24 && alignof(MediaParserTrackEdit) == 8);
+
+ALWAYS_INLINE void appendTrackEdit(MediaParserTrackEditVector& vector, MediaParserTrackEdit edit) { vector.append(edit); }
+
+// The kinds of MIME type that MIMESniffer.swift finds, which MIMESniffer.cpp names a string for. None is no type.
+// FIXME: Return the String from Swift when a @cxx @implementation can return a literal as fast as these kind codes do: Swift
+// could build the String from an ASCIILiteral, but the kind code was measured faster.
+enum class MIMESnifferAudioVideoType : uint8_t {
+    None,
+    Aiff,
+    Mpeg,
+    Ogg,
+    Midi,
+    Avi,
+    Wave,
+    Flac,
+    Mp4,
+    Webm,
+};
+
+enum class MIMESnifferModelType : uint8_t {
+    None,
+    Usd,
+    Usdz,
+    GltfBinary,
+    GltfJson,
+    Stl,
+};
 
 }

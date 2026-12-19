@@ -27,11 +27,14 @@
 
 #pragma once
 
+#include <WebCore/PlatformExportMacros.h>
 #include <WebCore/PlatformVideoColorPrimaries.h>
 #include <WebCore/PlatformVideoMatrixCoefficients.h>
 #include <WebCore/PlatformVideoTransferCharacteristics.h>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
@@ -48,7 +51,19 @@ struct DoViParameters {
     uint16_t bitstreamLevelID { 0 };
 };
 
-// HEVCParameters without its Vector, which Swift can't build.
+// What a @cxx @implementation returns, which Swift spells through an alias and builds with CxxOptional's init(optional:).
+using OptionalDoViParameters = std::optional<DoViParameters>;
+// FIXME: Return a 16-byte std::optional from a @cxx @implementation when its engaged flag is written (rdar://192728798).
+static_assert(sizeof(OptionalDoViParameters) != 16);
+
+// Implemented in Swift (HEVCCodecStrings.swift), which reads the String's characters as a Span.
+// FIXME: Take a const String& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT OptionalDoViParameters parseDoViCodecParameters(String);
+// FIXME: Take a const DoViParameters& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT String createDoViCodecParametersString(DoViParameters);
+
+// HEVCParameters without its Vector, as Swift parses it; makeHEVCParameters() makes the HEVCParameters.
+// FIXME: Return an HEVCParameters from Swift, which can construct one, and delete this struct.
 struct HEVCCodecFields {
     enum class Codec : uint8_t { Hev1, Hvc1 };
     Codec codec { Codec::Hvc1 };
@@ -69,9 +84,15 @@ struct SliceQPResult {
 
 // What Swift parses out of a codec string or a decoder configuration record, if it parsed.
 struct AVCParametersResult {
-    AVCParameters parameters;
+    // AVCParameters' three fields, flat: a nested AVCParameters returned from a @cxx @implementation arrives with its
+    // fields displaced.
+    // FIXME: Nest an AVCParameters when a @cxx @implementation returns it intact.
+    uint8_t profileIDC { 0 };
+    uint8_t constraintsFlags { 0 };
+    uint8_t levelIDC { 0 };
     bool parsed { false };
 };
+static_assert(sizeof(AVCParametersResult) == 4);
 
 struct DoViParametersResult {
     DoViParameters parameters;
@@ -83,18 +104,6 @@ struct HEVCCodecFieldsResult {
     bool parsed { false };
 };
 
-// VideoCodecType and VideoEncoderScalabilityMode for Swift, whose headers would bring WebCore_Private into this module.
-enum class WebRTCVideoCodec : uint8_t { H264, H265, VP9, AV1 };
-enum class WebRTCScalabilityMode : uint8_t { L1T1, L1T2, L1T3 };
-
-// Whether the GPU process's LibWebRTC decoders and encoders take a codec string. A parsed HEVC string is valid only if
-// VideoToolbox can decode it, which the caller asks with the fields.
-struct WebRTCCodecStringCheck {
-    HEVCCodecFields hevcFields;
-    bool valid { false };
-    bool needsHEVCDecoderCheck { false };
-};
-
 // The codec names a parse can produce, so that Swift doesn't build the String. Unnamed is a null String.
 enum class CodecKind : uint8_t {
     Unnamed,
@@ -104,6 +113,10 @@ enum class CodecKind : uint8_t {
     Vp08,
     Vp09,
 };
+
+// The name that a parse of a VP or AV1 codec string gives its record: the C++ ASCIILiteral wrapped in a String, so that
+// Swift builds no String for it. Defined in MediaParsersShellSupport.cpp.
+String codecNameString(CodecKind);
 
 // The parts of a VideoInfo that Swift computes; makeVideoInfo() builds the VideoInfo.
 struct VideoInfoFields {

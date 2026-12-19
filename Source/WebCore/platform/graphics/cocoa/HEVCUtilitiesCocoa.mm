@@ -264,52 +264,9 @@ Vector<uint8_t> convertHEVCAnnexBToLengthPrefixed(std::span<const uint8_t> data,
     return result;
 }
 
-static WebRTCVideoCodec webRTCVideoCodec(VideoCodecType codecType)
+bool canDecodeHEVC(const HEVCCodecFields& fields)
 {
-    switch (codecType) {
-    case VideoCodecType::H264:
-        return WebRTCVideoCodec::H264;
-    case VideoCodecType::H265:
-        return WebRTCVideoCodec::H265;
-    case VideoCodecType::VP9:
-        return WebRTCVideoCodec::VP9;
-    case VideoCodecType::AV1:
-        return WebRTCVideoCodec::AV1;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-static WebRTCScalabilityMode webRTCScalabilityMode(VideoEncoderScalabilityMode mode)
-{
-    switch (mode) {
-    case VideoEncoderScalabilityMode::L1T1:
-        return WebRTCScalabilityMode::L1T1;
-    case VideoEncoderScalabilityMode::L1T2:
-        return WebRTCScalabilityMode::L1T2;
-    case VideoEncoderScalabilityMode::L1T3:
-        return WebRTCScalabilityMode::L1T3;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-static bool isAcceptedByWebRTC(const WebRTCCodecStringCheck& check)
-{
-    if (check.needsHEVCDecoderCheck)
-        return !!validateHEVCParameters(makeHEVCParameters(check.hevcFields), false, false);
-    return check.valid;
-}
-
-bool isValidWebRTCDecoderCodecString(VideoCodecType codecType, StringView codecString)
-{
-    ASSERT(codecType != VideoCodecType::VP9 || codecString.startsWith("vp09.0"_s));
-    ASSERT(codecType != VideoCodecType::AV1 || codecString.startsWith("av01."_s));
-    return isAcceptedByWebRTC(webRTCDecoderCodecStringCheckImpl(webRTCVideoCodec(codecType), mediaParserText(codecString)));
-}
-
-bool isValidWebRTCEncoderConfiguration(VideoCodecType codecType, StringView codecString, bool useLowLatency, VideoEncoderScalabilityMode scalabilityMode)
-{
-    ASSERT(codecType == VideoCodecType::H264 || codecType == VideoCodecType::H265);
-    return isAcceptedByWebRTC(webRTCEncoderConfigurationCheckImpl(webRTCVideoCodec(codecType), mediaParserText(codecString), !codecString.isNull(), useLowLatency, webRTCScalabilityMode(scalabilityMode)));
+    return !!validateHEVCParameters(makeHEVCParameters(fields), false, false);
 }
 
 #endif // ENABLE(WEBCORE_SWIFT)

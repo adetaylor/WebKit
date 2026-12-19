@@ -8270,7 +8270,7 @@ String Internals::createHEVCCodecParametersString(const HEVCParameterSet& parame
 
 auto Internals::parseDoViCodecParameters(StringView string) -> std::optional<DoViParameterSet>
 {
-    auto parseResult = WebCore::parseDoViCodecParameters(string);
+    auto parseResult = WebCore::parseDoViCodecParameters(string.toString());
     if (!parseResult)
         return std::nullopt;
     DoViParameterSet convertedResult;
@@ -8312,7 +8312,7 @@ String Internals::createDoViCodecParametersString(const DoViParameterSet& parame
 
 std::optional<VPCodecConfigurationRecord> Internals::parseVPCodecParameters(StringView string)
 {
-    return WebCore::parseVPCodecParameters(string);
+    return WebCore::parseVPCodecParameters(string.toString());
 }
 
 std::optional<AV1CodecConfigurationRecord> Internals::parseAV1CodecParameters(const String& parameters)

@@ -32,12 +32,11 @@ private import Cxx
 import WebCore_Private.Core.ISOParseResults
 import WebCore_Private.Core.MediaParsersCxxBridging
 
-// ISO BMFF boxes (ISO/IEC 14496-12), for the C++ ISOBox shells. A box holds exactly the fields of its C++ shell
-// (ISOBox.h, the iso/ISO*Box.h files; ISOParseResults.h) and parses in place, setting each field as it is read, so that
-// a failed parse leaves what it read before failing, which is what the shells hand back. A parser never checks the type
+// ISO BMFF boxes (ISO/IEC 14496-12). A box holds its fields (ISOParseResults.h) and parses in place, setting each field
+// as it is read, so that a failed parse leaves what it read before failing. A parser never checks the type
 // of the box it is given: callers peek the type first. Payloads are ranges of positions in the bytes that were parsed.
 
-// The header ISOBox::parse reads.
+// The header of a box: its size, type and, for a 'uuid' box, its extended type.
 struct ISOBoxHeader {
     static let uuidType: UInt32 = 0x7575_6964 // 'uuid'
 
@@ -58,7 +57,7 @@ struct ISOBoxHeader {
         fields.hasExtendedType ? fields.extendedType : nil
     }
 
-    // ISOBox::peekBox: the type and clamped size of the box at offset. Doesn't read the uuid.
+    // The type and clamped size of the box at offset. Doesn't read the uuid.
     static func peek(_ bytes: Span<UInt8>, at offset: UInt32) -> (type: UInt32, size: UInt64)? {
         var cursor = ByteCursor(bytes, offset: offset)
         var fields = WebCore.ISOBoxFields()
@@ -120,7 +119,7 @@ extension WebCore.ISOBoxFields {
     }
 }
 
-// ISOFullBox::parse: the box header, then the version and the 24-bit flags.
+// The box header, then the version and the 24-bit flags.
 extension WebCore.ISOFullBoxFields {
     init(type: UInt32) {
         self.init()
@@ -137,18 +136,18 @@ extension WebCore.ISOFullBoxFields {
     }
 }
 
-// A box with the C++ ISOBox's parse and read.
+// A box that parses from a cursor and reads at an offset.
 protocol ISOBoxParsing {
     var header: ISOBoxHeader { get }
 
-    // ISOBox::parse: the box at the cursor. On success the cursor is where parsing stopped, which needn't be the end of
-    // the box; on failure it is wherever the box's parse stopped, which the shells hand back. Prefer read().
+    // The box at the cursor. On success the cursor is where parsing stopped, which needn't be the end of the box; on
+    // failure it is wherever the box's parse stopped. Prefer read().
     static func parse(_ cursor: inout ByteCursor) -> Self?
 }
 
 extension ISOBoxParsing {
-    // ISOBox::read(view, offset): the box at offset, if parsing it didn't go past its size. On success the offset
-    // moves past the box's size, whatever parsing consumed; on failure it doesn't move.
+    // The box at offset, if parsing it didn't go past its size. On success the offset moves past the box's size,
+    // whatever parsing consumed; on failure it doesn't move.
     static func read(_ bytes: Span<UInt8>, at offset: inout UInt32) -> Self? {
         var cursor = ByteCursor(bytes, offset: offset)
         guard cursor.isWalkable, let box = parse(&cursor), box.finishesRead(at: cursor.offset, from: offset) else {
@@ -164,10 +163,10 @@ extension ISOBoxParsing {
     }
 }
 
-// A box as its C++ shell holds it: the shell's fields (a stored `fields`), parsed in place, each as it is read, so that
-// a failed parse keeps what it read before failing.
+// A box that holds its fields (a stored `fields`), parsed in place, each as it is read, so that a failed parse keeps what
+// it read before failing.
 protocol ISOBoxInPlaceParsing: ISOBoxParsing {
-    // The box as the C++ class's default constructor makes it.
+    // The box with every field at its default.
     init()
 
     mutating func parseInPlace(_ cursor: inout ByteCursor) -> Bool
@@ -184,7 +183,7 @@ extension ISOBoxInPlaceParsing {
         return box.readInPlace(bytes, at: &offset) ? box : nil
     }
 
-    // ISOBox::read(view, offset) on this box.
+    // read(_:at:) on this box.
     mutating func readInPlace(_ bytes: Span<UInt8>, at offset: inout UInt32) -> Bool {
         var cursor = ByteCursor(bytes, offset: offset)
         guard cursor.isWalkable, parseInPlace(&cursor), finishesRead(at: cursor.offset, from: offset) else {
@@ -195,22 +194,7 @@ extension ISOBoxInPlaceParsing {
     }
 }
 
-// Where an ISOBox shell's parse(view, offset), or with ReadWhole read(view), starts.
-@_lifetime(copy bytes)
-func shellCursor(_ bytes: Span<UInt8>, at offset: UInt32, mode: WebCore.ISOBoxParseMode) -> ByteCursor {
-    ByteCursor(bytes, offset: mode == .ReadWhole ? 0 : offset)
-}
-
-// What it returns once parsing stopped at end, for a box of this size; parse(view, offset) also moves the offset there.
-func shellResult(_ parsed: Bool, end: UInt32, offset: inout UInt32, mode: WebCore.ISOBoxParseMode, size: UInt64) -> Bool {
-    if mode == .ReadWhole {
-        return parsed && UInt64(end) <= size
-    }
-    offset = end
-    return parsed
-}
-
-// A box of any type, read as the C++ ISOBox base class reads it: just the header.
+// A box of any type, read as just its header.
 extension ISOBoxHeader: ISOBoxInPlaceParsing {
     init() {
         self.init(fields: WebCore.ISOBoxFields())
@@ -728,100 +712,6 @@ private func inlineBytes16(_ bytes: Span<UInt8>, at offset: Int) -> WebCore.Inli
         low = low << 8 | UInt64(bytes[offset + 8 + index])
     }
     return WebCore.InlineBytes16(high: high, low: low)
-}
-
-// The C++ shells' parse(view, offset) and read(view) (ISOBox.h): the box starts out as the shell's fields are, and they
-// go back to the shell as the parse left them.
-
-@_expose(Cxx)
-func parseISOBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = fields.parseInPlace(&cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.size)
-}
-
-@_expose(Cxx)
-func parseISOOriginalFormatBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOOriginalFormatBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = OriginalFormatBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.box.size)
-}
-
-@_expose(Cxx)
-func parseISOSchemeTypeBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOSchemeTypeBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = SchemeTypeBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.fullBox.box.size)
-}
-
-@_expose(Cxx)
-func parseISOTrackEncryptionBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOTrackEncryptionBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = TrackEncryptionBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.fullBox.box.size)
-}
-
-@_expose(Cxx)
-func parseISOSchemeInformationBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOSchemeInformationBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = SchemeInformationBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.box.size)
-}
-
-@_expose(Cxx)
-func parseISOProtectionSchemeInfoBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOProtectionSchemeInfoBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = ProtectionSchemeInfoBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.box.size)
-}
-
-@_expose(Cxx)
-func parseISOProtectionSystemSpecificHeaderBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOProtectionSystemSpecificHeaderBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = PsshBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.fullBox.box.size)
 }
 
 #endif // ENABLE_WEBCORE_SWIFT

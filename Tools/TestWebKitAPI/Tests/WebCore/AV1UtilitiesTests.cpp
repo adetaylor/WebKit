@@ -47,6 +47,14 @@ static Vector<char16_t> widened(ASCIILiteral literal)
     return characters;
 }
 
+// A String of these characters. The constructor keeps char16_t characters at 16 bits, so convertTo16Bit() only restates it.
+static String string16Bit(std::span<const char16_t> characters)
+{
+    String string { characters };
+    string.convertTo16Bit();
+    return string;
+}
+
 // The `>=` bounds check in getSequenceHeaderOBU() rejected an OBU ending exactly at the buffer end.
 // The payload { 0x18, 0x00, 0x30, 0x00 } is a minimal reduced_still_picture_header for a 2x2 stream.
 TEST(AV1Utilities, SequenceHeaderOBUExactlyFillsBuffer)
@@ -75,7 +83,7 @@ TEST(AV1Utilities, SequenceHeaderOBUPayloadExceedsBuffer)
 TEST(AV1Utilities, EmptyInput)
 {
     Vector<char16_t> emptyCharacters;
-    for (auto string : { StringView { }, StringView { emptyString() }, StringView { emptyCharacters.span() } }) {
+    for (auto string : { String { }, emptyString(), string16Bit(emptyCharacters.span()) }) {
         EXPECT_FALSE(parseAV1CodecParameters(string));
         EXPECT_FALSE(parseAV1ProfileString(string));
         EXPECT_FALSE(parseAV1LevelString(string));
@@ -152,14 +160,14 @@ TEST(AV1Utilities, ParseCodecParameters)
     EXPECT_FALSE(parseAV1CodecParameters("av01.0.04M.08.0.110.01.01.01.2"_s));
 
     auto characters = widened("av01.1.08M.10.0.000.01.13.00.1"_s);
-    record = parseAV1CodecParameters(StringView { characters.span() });
+    record = parseAV1CodecParameters(string16Bit(characters.span()));
     ASSERT_TRUE(record);
     EXPECT_EQ(record->codecName, "av01"_s);
     EXPECT_TRUE(record->profile == AV1ConfigurationProfile::High);
     EXPECT_EQ(record->transferCharacteristics, 13);
     EXPECT_EQ(record->matrixCoefficients, 0);
     characters.append(0x2603);
-    EXPECT_FALSE(parseAV1CodecParameters(StringView { characters.span() }));
+    EXPECT_FALSE(parseAV1CodecParameters(string16Bit(characters.span())));
 }
 
 TEST(AV1Utilities, CreateCodecParametersString)
@@ -292,11 +300,11 @@ TEST(AV1Utilities, ProfileAndLevelStrings)
     EXPECT_FALSE(parseAV1LevelString("287"_s));
 
     auto characters = widened("2"_s);
-    EXPECT_TRUE(parseAV1ProfileString(StringView { characters.span() }) == AV1ConfigurationProfile::Professional);
-    EXPECT_TRUE(parseAV1LevelString(StringView { characters.span() }) == AV1ConfigurationLevel::Level_2_2);
+    EXPECT_TRUE(parseAV1ProfileString(string16Bit(characters.span())) == AV1ConfigurationProfile::Professional);
+    EXPECT_TRUE(parseAV1LevelString(string16Bit(characters.span())) == AV1ConfigurationLevel::Level_2_2);
     characters.append(0x2603);
-    EXPECT_FALSE(parseAV1ProfileString(StringView { characters.span() }));
-    EXPECT_FALSE(parseAV1LevelString(StringView { characters.span() }));
+    EXPECT_FALSE(parseAV1ProfileString(string16Bit(characters.span())));
+    EXPECT_FALSE(parseAV1LevelString(string16Bit(characters.span())));
 }
 
 TEST(AV1Utilities, VideoInfoFromStream)

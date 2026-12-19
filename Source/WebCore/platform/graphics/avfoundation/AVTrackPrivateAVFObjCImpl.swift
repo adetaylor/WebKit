@@ -435,7 +435,7 @@ extension WebCore.AVTrackPrivateAVFObjCImpl {
         configuration.framerate = framerate
         configuration.bitrate = bitrate
         configuration.immersiveVideoMetadata = WebCore.immersiveVideoMetadataFromFormatDescription(formatDescription)
-        configuration.isProtected = WebCore.formatDescriptionIsProtected(formatDescription)
+        configuration.isProtected = formatDescriptionIsProtected(formatDescription)
         return configuration
     }
 
@@ -456,7 +456,7 @@ extension WebCore.AVTrackPrivateAVFObjCImpl {
             configuration.numberOfChannels = description.mChannelsPerFrame
         }
         configuration.bitrate = bitrate
-        configuration.isProtected = WebCore.formatDescriptionIsProtected(formatDescription)
+        configuration.isProtected = formatDescriptionIsProtected(formatDescription)
         return configuration
     }
 }

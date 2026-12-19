@@ -40,17 +40,9 @@ namespace WebCore {
 struct PlatformMediaCapabilitiesVideoConfiguration;
 class VideoInfo;
 
-WEBCORE_EXPORT std::optional<AV1CodecConfigurationRecord> parseAV1CodecParameters(StringView codecString);
-WEBCORE_EXPORT String createAV1CodecParametersString(const AV1CodecConfigurationRecord&);
-
-NODELETE WEBCORE_EXPORT bool validateAV1ConfigurationRecord(const AV1CodecConfigurationRecord&);
 WEBCORE_EXPORT bool validateAV1PerLevelConstraints(const AV1CodecConfigurationRecord&, const PlatformMediaCapabilitiesVideoConfiguration&);
 
 WEBCORE_EXPORT std::optional<AV1CodecConfigurationRecord> parseAV1DecoderConfigurationRecord(std::span<const uint8_t>);
 WEBCORE_EXPORT RefPtr<VideoInfo> createVideoInfoFromAV1Stream(std::span<const uint8_t>, std::optional<FloatSize> = std::nullopt, const std::optional<PlatformVideoColorSpace>& colorSpaceOverride = std::nullopt);
-
-// A whole string that parseInteger<uint8_t>() reads as one of the enumeration's values.
-WEBCORE_EXPORT std::optional<AV1ConfigurationProfile> parseAV1ProfileString(StringView);
-WEBCORE_EXPORT std::optional<AV1ConfigurationLevel> parseAV1LevelString(StringView);
 
 }

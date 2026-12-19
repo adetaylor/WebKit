@@ -139,7 +139,7 @@ private func isValidVPBitDepth(_ bitDepth: UInt8) -> Bool {
 
 // parseVPCodecParameters (VP9Utilities.cpp): "vp8" and "vp9", alone or as "vp8.0"/"vp9.0", or
 // "vp08|vp09.PP.LL.DD[.CC.cp.tc.mc.FF]" with the WTF parseInteger/split leniencies. Unnamed when it doesn't parse.
-private func parseVPCodecParameters<CodeUnit: WTFCodeUnit>(
+private func parseVPCodecFields<CodeUnit: WTFCodeUnit>(
     _ codec: Span<CodeUnit>,
     into record: inout WebCore.VPCodecFields
 ) -> WebCore.CodecKind {
@@ -223,7 +223,7 @@ private func parseVPCodecParameters<CodeUnit: WTFCodeUnit>(
 }
 
 // parseVPCodecParametersIgnoringColorFields: the mandatory fields and chromaSubsampling, whatever follows them.
-private func parseVPCodecParametersIgnoringColorFields<CodeUnit: WTFCodeUnit>(
+private func parseVPCodecFieldsIgnoringColorFields<CodeUnit: WTFCodeUnit>(
     _ codec: Span<CodeUnit>,
     into record: inout WebCore.VPCodecFields
 ) -> WebCore.CodecKind {
@@ -231,13 +231,13 @@ private func parseVPCodecParametersIgnoringColorFields<CodeUnit: WTFCodeUnit>(
     var searchStart = 0
     for _ in 0..<4 {
         guard let separator = codec.find(".", from: searchStart) else {
-            return parseVPCodecParameters(codec, into: &record)
+            return parseVPCodecFields(codec, into: &record)
         }
         mandatoryFieldsEnd = separator
         searchStart = separator + 1
     }
 
-    let kind = parseVPCodecParameters(codec.left(mandatoryFieldsEnd), into: &record)
+    let kind = parseVPCodecFields(codec.left(mandatoryFieldsEnd), into: &record)
     if kind == .Unnamed {
         return .Unnamed
     }
@@ -726,35 +726,58 @@ private func vpFrameSize(of record: borrowing WebCore.VPCodecFields) -> (width: 
     (Float(record.frameWidth), Float(record.frameHeight))
 }
 
+// MARK: Entry points for VPCodecConfigurationRecord.h
+
+// The record of a codec string, named as the string's codec is, or nothing if it doesn't parse.
+private func parsedVPRecord(_ codecString: WTF.String, ignoringColorFields: Bool) -> WebCore.OptionalVPCodecConfigurationRecord {
+    let text = WebCore.mediaParserStringText(codecString)
+    var fields = WebCore.VPCodecFields()
+    let kind: WebCore.CodecKind
+    if text.is8Bit {
+        let characters: Span<UInt8> = text.span8()
+        kind =
+            ignoringColorFields
+            ? parseVPCodecFieldsIgnoringColorFields(characters, into: &fields)
+            : parseVPCodecFields(characters, into: &fields)
+    } else {
+        let characters: Span<UInt16> = text.span16()
+        kind =
+            ignoringColorFields
+            ? parseVPCodecFieldsIgnoringColorFields(characters, into: &fields)
+            : parseVPCodecFields(characters, into: &fields)
+    }
+    return WebCore.optionalVPCodecConfigurationRecord(fields, kind)
+}
+
+extension WebCore {
+    /// The record a VP codec string names, or none when the string is not a valid VP codec string.
+    @cxx
+    @implementation
+    public static func parseVPCodecParameters(_ codecString: WTF.String) -> WebCore.OptionalVPCodecConfigurationRecord {
+        parsedVPRecord(codecString, ignoringColorFields: false)
+    }
+
+    /// As parseVPCodecParameters, for a string that stops before its color fields.
+    @cxx
+    @implementation
+    public static func parseVPCodecParametersIgnoringColorFields(
+        _ codecString: WTF.String
+    ) -> WebCore.OptionalVPCodecConfigurationRecord {
+        parsedVPRecord(codecString, ignoringColorFields: true)
+    }
+
+    /// The record's codec name, then the codec string after it.
+    @cxx
+    @implementation
+    public static func createVPCodecParametersString(_ record: WebCore.VPCodecConfigurationRecord) -> WTF.String {
+        WebCore.mediaParserConcatenate(
+            record.codecName,
+            makeLatin1String(VPCodecParametersString(name: "", record: WebCore.vpCodecFields(record)))
+        )
+    }
+}
+
 // MARK: Entry points for VP9Utilities.cpp
-
-@_expose(Cxx)
-func parseVPCodecParametersImpl(_ codec: borrowing WebCore.MediaParserText) -> WebCore.VPCodecFieldsResult {
-    var result = WebCore.VPCodecFieldsResult()
-    result.codecName =
-        codec.is8Bit
-        ? parseVPCodecParameters(codec.span8() as Span<UInt8>, into: &result.fields)
-        : parseVPCodecParameters(codec.span16() as Span<UInt16>, into: &result.fields)
-    result.parsed = result.codecName != .Unnamed
-    return result
-}
-
-@_expose(Cxx)
-func parseVPCodecParametersIgnoringColorFieldsImpl(_ codec: borrowing WebCore.MediaParserText) -> WebCore.VPCodecFieldsResult {
-    var result = WebCore.VPCodecFieldsResult()
-    result.codecName =
-        codec.is8Bit
-        ? parseVPCodecParametersIgnoringColorFields(codec.span8() as Span<UInt8>, into: &result.fields)
-        : parseVPCodecParametersIgnoringColorFields(codec.span16() as Span<UInt16>, into: &result.fields)
-    result.parsed = result.codecName != .Unnamed
-    return result
-}
-
-// The codec string after the record's codec name, which the caller puts in front.
-@_expose(Cxx)
-func createVPCodecParametersStringImpl(_ record: WebCore.VPCodecFields) -> WebCore.MediaParserShortString {
-    makeShortString(VPCodecParametersString(name: "", record: record))
-}
 
 @_expose(Cxx)
 func createVPCodecConfigurationRecordFromVPCCImpl(_ vpcc: borrowing WebCore.MediaParserBytes) -> WebCore.VPCodecFieldsResult {
@@ -784,6 +807,83 @@ func parseVP8FrameHeaderImpl(_ frame: borrowing WebCore.MediaParserBytes) -> Web
     var result = WebCore.VP8FrameHeaderResult()
     result.parsed = parseVP8FrameHeader(bytes, into: &result.header)
     return result
+}
+
+private let vp08FourCC: UInt32 = 0x7670_3038 // 'vp08'
+private let vp09FourCC: UInt32 = 0x7670_3039 // 'vp09'
+
+// The bits of a VP9 uncompressed header, most significant bit first, as libwebm's Vp9HeaderParser reads them: a bit
+// past the end of the frame is 0.
+private struct VP9ZeroFillBitReader: ~Escapable {
+    let data: Span<UInt8>
+    var bitOffset = 0
+
+    @_lifetime(copy data)
+    init(_ data: Span<UInt8>) {
+        self.data = data
+    }
+
+    mutating func readBit() -> Int {
+        let byteOffset = bitOffset >> 3
+        guard byteOffset < data.count else {
+            return 0
+        }
+        let bit = Int((data[byteOffset] >> UInt8(7 - (bitOffset & 7))) & 1)
+        bitOffset += 1
+        return bit
+    }
+
+    mutating func readLiteral(_ bits: Int) -> Int {
+        var value = 0
+        for _ in 0..<bits {
+            value = value << 1 | readBit()
+        }
+        return value
+    }
+}
+
+// Vp9HeaderParser::ParseUncompressedHeader(...) && key(), which libwebm decides from the frame marker, the profile,
+// show_existing_frame, frame_type and the sync code of a key frame; nothing it reads after the sync code can fail.
+private func vp9FrameIsKeyframe(_ data: Span<UInt8>) -> Bool {
+    var reader = VP9ZeroFillBitReader(data)
+    guard reader.readLiteral(2) == 2 else { // frame_marker
+        return false
+    }
+    var profile = reader.readBit()
+    profile |= reader.readBit() << 1
+    if profile > 2 {
+        _ = reader.readBit() // reserved_zero
+    }
+    guard reader.readBit() == 0 else { // show_existing_frame
+        return false
+    }
+    guard reader.readBit() == 0 else { // frame_type: NON_KEY_FRAME
+        return false
+    }
+    _ = reader.readBit() // show_frame
+    _ = reader.readBit() // error_resilient_mode
+    let syncCode0 = reader.readLiteral(8)
+    let syncCode1 = reader.readLiteral(8)
+    let syncCode2 = reader.readLiteral(8)
+    return syncCode0 == 0x49 && syncCode1 == 0x83 && syncCode2 == 0x42
+}
+
+// vpxFrameIsKeyframe(codec, frame): whether a VP8 ('vp08') or VP9 ('vp09') frame is a key frame. The VP8 case reads the
+// frame tag; the VP9 case reads the uncompressed header the way libwebm does, with bits past the end of the frame as 0.
+@_expose(Cxx)
+func vpxFrameIsKeyframeImpl(_ codec: UInt32, _ frame: borrowing WebCore.MediaParserBytes) -> Bool {
+    let bytes: Span<UInt8> = frame.span()
+    guard bytes.count > 0 else {
+        return false
+    }
+    if codec == vp09FourCC {
+        return vp9FrameIsKeyframe(bytes)
+    }
+    guard codec == vp08FourCC else {
+        return false
+    }
+    var header = WebCore.VP8FrameHeader()
+    return parseVP8FrameHeader(bytes, into: &header) && header.keyframe
 }
 
 // createVideoInfoFromVPCodecConfigurationRecord(record, colorSpaceOverride), for a record named "vp09" if isVP9. The

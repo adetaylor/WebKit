@@ -326,6 +326,18 @@ struct Latin1Writer: Latin1Output, ~Copyable, ~Escapable {
         characters[position] = character
         position += 1
     }
+
+    // The literal's UTF-8 bytes in one pass over its Span, where the protocol's default steps the String's UTF-8 view.
+    // FIXME: (rdar://162375123) Use MutableSpan.update(fromContentsOf:) once it is public.
+    mutating func append(_ literal: Swift.String) {
+        let source = literal.utf8.span
+        // One check up front that the literal fits; the subscripts below still check each index.
+        precondition(characters.count - position >= source.count)
+        for index in 0..<source.count {
+            characters[position + index] = source[index]
+        }
+        position += source.count
+    }
 }
 
 func makeLatin1String<Format: Latin1StringFormat & ~Escapable>(_ format: borrowing Format) -> WTF.String {
@@ -337,6 +349,18 @@ func makeLatin1String<Format: Latin1StringFormat & ~Escapable>(_ format: borrowi
         format.write(to: &writer)
     }
     return buffer.takeString()
+}
+
+extension CxxOptional {
+    /// A C++ optional holding `value`, or an empty one when `value` is nil.
+    init(optional value: Wrapped?) {
+        switch value {
+        case .some(let wrapped):
+            self.init(wrapped)
+        case .none:
+            self.init()
+        }
+    }
 }
 
 // MARK: Short strings

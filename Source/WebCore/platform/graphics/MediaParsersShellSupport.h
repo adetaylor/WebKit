@@ -32,13 +32,11 @@
 namespace WebCore {
 
 class VideoInfo;
-enum class CodecKind : uint8_t;
 struct HEVCCodecFields;
 struct HEVCParameters;
 struct VideoInfoFields;
 
 // For the C++ shells over the media parsers' Swift.
-String codecNameString(CodecKind);
 HEVCParameters makeHEVCParameters(const HEVCCodecFields&);
 Ref<VideoInfo> makeVideoInfo(const VideoInfoFields&, String&& codecString, Vector<uint8_t>&& atom, const std::optional<PlatformVideoColorSpace>& colorSpaceOverride = std::nullopt);
 

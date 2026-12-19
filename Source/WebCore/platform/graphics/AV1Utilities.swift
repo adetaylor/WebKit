@@ -130,7 +130,7 @@ extension Span where Element: WTFCodeUnit {
 // Ref: https://aomediacodec.github.io/av1-isobmff/#codecsparam
 // <sample entry 4CC>.<profile>.<level><tier>.<bitDepth>.<monochrome>.<chromaSubsampling>.
 // <colorPrimaries>.<transferCharacteristics>.<matrixCoefficients>.<videoFullRangeFlag>
-private func parseAV1CodecParameters<CodeUnit: WTFCodeUnit>(
+private func parseAV1CodecFields<CodeUnit: WTFCodeUnit>(
     _ codec: Span<CodeUnit>,
     into record: inout WebCore.AV1CodecFields
 ) -> Bool {
@@ -414,7 +414,7 @@ private func av1LevelLimits(_ level: WebCore.AV1ConfigurationLevel) -> AV1LevelL
 // MARK: Decoder configuration record (av1C)
 
 // Ref: https://aomediacodec.github.io/av1-isobmff/, 2.3: AV1 Codec Configuration Box.
-private func parseAV1DecoderConfigurationRecord(_ data: Span<UInt8>, into record: inout WebCore.AV1CodecFields) -> Bool {
+func parseAV1DecoderConfigurationRecord(_ data: Span<UInt8>, into record: inout WebCore.AV1CodecFields) -> Bool {
     guard data.count >= 4 else {
         return false
     }
@@ -843,27 +843,71 @@ private func appendAV1CodecConfigurationBox(
     WebCore.appendBytes(&atom, configOBUs)
 }
 
+// MARK: Entry points for AV1CodecConfigurationRecord.h
+
+// A whole string that parseInteger<uint8_t>() reads as a valid profile or level, as its raw value.
+private func parsedAV1Value(_ string: WTF.String, _ isValid: (UInt8) -> Bool) -> UInt8? {
+    let text = WebCore.mediaParserStringText(string)
+    if text.is8Bit {
+        let characters: Span<UInt8> = text.span8()
+        return characters.parseAV1Value(isValid)
+    }
+    let characters: Span<UInt16> = text.span16()
+    return characters.parseAV1Value(isValid)
+}
+
+private func parsedAV1Record(_ codecString: WTF.String) -> WebCore.OptionalAV1CodecConfigurationRecord {
+    let text = WebCore.mediaParserStringText(codecString)
+    var fields = WebCore.AV1CodecFields()
+    let parsed: Bool
+    if text.is8Bit {
+        let characters: Span<UInt8> = text.span8()
+        parsed = parseAV1CodecFields(characters, into: &fields)
+    } else {
+        let characters: Span<UInt16> = text.span16()
+        parsed = parseAV1CodecFields(characters, into: &fields)
+    }
+    return WebCore.optionalAV1CodecConfigurationRecord(fields, parsed)
+}
+
+extension WebCore {
+    /// The record an AV1 codec string names, or none when the string is not a valid AV1 codec string.
+    @cxx
+    @implementation
+    public static func parseAV1CodecParameters(_ codecString: WTF.String) -> WebCore.OptionalAV1CodecConfigurationRecord {
+        parsedAV1Record(codecString)
+    }
+
+    /// The codec string of a record.
+    @cxx
+    @implementation
+    public static func createAV1CodecParametersString(_ record: WebCore.AV1CodecConfigurationRecord) -> WTF.String {
+        WebCore.makeStringFromShortString(av1CodecParametersString(WebCore.av1CodecFields(record)))
+    }
+
+    /// Whether the record's fields are all in range.
+    @cxx
+    @implementation
+    public static func validateAV1ConfigurationRecord(_ record: WebCore.AV1CodecConfigurationRecord) -> Bool {
+        isValidAV1ConfigurationRecord(WebCore.av1CodecFields(record))
+    }
+
+    /// The profile a profile string names, or none when it is not valid.
+    @cxx
+    @implementation
+    public static func parseAV1ProfileString(_ string: WTF.String) -> WebCore.OptionalAV1ConfigurationProfile {
+        .init(optional: parsedAV1Value(string, isValidAV1Profile).flatMap { WebCore.AV1ConfigurationProfile(rawValue: $0) })
+    }
+
+    /// The level a level string names, or none when it is not valid.
+    @cxx
+    @implementation
+    public static func parseAV1LevelString(_ string: WTF.String) -> WebCore.OptionalAV1ConfigurationLevel {
+        .init(optional: parsedAV1Value(string, isValidAV1Level).flatMap { WebCore.AV1ConfigurationLevel(rawValue: $0) })
+    }
+}
+
 // MARK: Entry points for AV1Utilities.cpp
-
-@_expose(Cxx)
-func parseAV1CodecParametersImpl(_ codec: borrowing WebCore.MediaParserText) -> WebCore.AV1CodecFieldsResult {
-    var result = WebCore.AV1CodecFieldsResult()
-    result.parsed =
-        codec.is8Bit
-        ? parseAV1CodecParameters(codec.span8() as Span<UInt8>, into: &result.fields)
-        : parseAV1CodecParameters(codec.span16() as Span<UInt16>, into: &result.fields)
-    return result
-}
-
-@_expose(Cxx)
-func createAV1CodecParametersStringImpl(_ record: WebCore.AV1CodecFields) -> WebCore.MediaParserShortString {
-    av1CodecParametersString(record)
-}
-
-@_expose(Cxx)
-func validateAV1ConfigurationRecordImpl(_ record: WebCore.AV1CodecFields) -> Bool {
-    isValidAV1ConfigurationRecord(record)
-}
 
 // Whether a video of this size, frame rate and bit rate is within the record's level and tier.
 @_expose(Cxx)
@@ -910,33 +954,6 @@ func createVideoInfoFromAV1StreamImpl(
     var result = WebCore.AV1VideoInfoResult()
     result.videoInfo = videoInfoFields(record)
     result.created = true
-    return result
-}
-
-@_expose(Cxx)
-func parseAV1ProfileStringImpl(_ string: borrowing WebCore.MediaParserText) -> WebCore.AV1ValueResult {
-    let value =
-        string.is8Bit
-        ? (string.span8() as Span<UInt8>).parseAV1Value(isValidAV1Profile)
-        : (string.span16() as Span<UInt16>).parseAV1Value(isValidAV1Profile)
-    return av1ValueResult(value)
-}
-
-@_expose(Cxx)
-func parseAV1LevelStringImpl(_ string: borrowing WebCore.MediaParserText) -> WebCore.AV1ValueResult {
-    let value =
-        string.is8Bit
-        ? (string.span8() as Span<UInt8>).parseAV1Value(isValidAV1Level)
-        : (string.span16() as Span<UInt16>).parseAV1Value(isValidAV1Level)
-    return av1ValueResult(value)
-}
-
-private func av1ValueResult(_ value: UInt8?) -> WebCore.AV1ValueResult {
-    var result = WebCore.AV1ValueResult()
-    if let value {
-        result.value = value
-        result.parsed = true
-    }
     return result
 }
 

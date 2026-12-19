@@ -43,7 +43,6 @@ WEBCORE_EXPORT std::optional<PlatformVideoColorSpace> colorSpaceFromFormatDescri
 WEBCORE_EXPORT std::optional<PlatformVideoFieldCount> fieldCountFromFormatDescription(CMFormatDescriptionRef);
 WEBCORE_EXPORT std::optional<PlatformVideoFieldDetail> fieldDetailFromFormatDescription(CMFormatDescriptionRef);
 WEBCORE_EXPORT String codecFromFormatDescription(CMFormatDescriptionRef);
-bool formatDescriptionIsProtected(CMFormatDescriptionRef);
 WEBCORE_EXPORT std::optional<ImmersiveVideoMetadata> immersiveVideoMetadataFromFormatDescription(CMFormatDescriptionRef);
 #if HAVE(IMMERSIVE_VIDEO_METADATA_SUPPORT)
 RetainPtr<CFDictionaryRef> extractImmersiveVideoMetadata(CMFormatDescriptionRef);

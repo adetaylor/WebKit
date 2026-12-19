@@ -39,6 +39,9 @@ CODE_SIGN_IDENTITY_YES = $(WK_ENGINEERING_CODE_SIGN_IDENTITY);
 
 SWIFT_OBJC_BRIDGING_HEADER = TestBundle/TestWebKitAPIBundle-Bridging-Header.h;
 
+// The WebCore tests (Tests/WebCore/*.swift) call WebCore's exported functions, which the bundle loader does not re-export.
+OTHER_LDFLAGS = $(inherited) -framework WebCore;
+
 SWIFT_OBJC_INTEROP_MODE = objcxx;
 
 // FIXME: (rdar://149474443) Swift/Cxx interop does not respect CLANG_CXX_LANGUAGE_STANDARD = "c++2b";

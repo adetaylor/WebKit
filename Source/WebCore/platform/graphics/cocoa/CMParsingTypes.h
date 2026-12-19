@@ -90,35 +90,6 @@ struct VorbisPacketFrames {
     uint32_t lastBlockSize { 0 };
 };
 
-// The codec strings of codecFromFormatDescription() that are fixed names, so that the shell can return literals.
-// Parsed means Swift built the string from a decoder configuration record.
-enum class FormatDescriptionCodecName : uint8_t {
-    Unknown,
-    Parsed,
-    Avc1,
-    Hvc1,
-    Dvh1,
-    Av01,
-    Mp4v,
-    Vp09,
-    Ac3,
-    Mp4a40_2,
-    Mp4a40_5,
-    Mp4a40_29,
-    Mp4a40_23,
-    Mp4a40_39,
-    Flac,
-    Opus,
-    Ec3,
-    Dts,
-};
-
-// The codec name, and the codec string if it is Parsed.
-struct FormatDescriptionCodecResult {
-    FormatDescriptionCodecName name { FormatDescriptionCodecName::Unknown };
-    MediaParserShortString codecString;
-};
-
 struct AudioStreamBasicDescriptionResult {
     AudioStreamBasicDescription description { };
     bool valid { false };
