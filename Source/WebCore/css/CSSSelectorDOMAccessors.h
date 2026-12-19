@@ -147,7 +147,8 @@ struct SWIFT_NONSENDABLE ElementCursor {
         if (const Element* old = std::exchange(detail::g_cursorTable.slots[s], p))
             old->deref();
         const auto* ed = p->elementData();
-        return ElementCursor { (static_cast<uint64_t>(inheritedFlags | (ed ? ((ed->hasID() ? 1u : 0) | (ed->hasClass() ? 2u : 0) | (!ed->isEmpty() ? 4u : 0)) : 0) | (p->isHTMLElement() ? (8u | (p->hasTagName(HTMLNames::slotTag) ? (1u << 22) : 0)) : 0) | (p->isSVGElement() ? 16u : 0) | (p->isMathMLElement() ? 32u : 0) | (p->isFinishedParsingChildren() ? 256u : 0) | (p->isLink() ? 512u : 0) | (p->isDefinedCustomElement() ? 4096u : 0) | ((p->parentElement() && p->parentElement()->shadowRoot() && p->assignedSlot()) ? (1u << 16) : 0)) << 32) | (static_cast<uint64_t>(g) << 18) | s };
+        const auto* sr = p->shadowRoot();
+        return ElementCursor { (static_cast<uint64_t>(inheritedFlags | (ed ? ((ed->hasID() ? 1u : 0) | (ed->hasClass() ? 2u : 0) | (!ed->isEmpty() ? 4u : 0)) : 0) | (p->isHTMLElement() ? (8u | (p->hasTagName(HTMLNames::slotTag) ? (1u << 22) : 0)) : 0) | (p->isSVGElement() ? 16u : 0) | (p->isMathMLElement() ? 32u : 0) | (p->isFinishedParsingChildren() ? 256u : 0) | (p->isLink() ? 512u : 0) | (sr ? (2048u | (!sr->partMappings().isEmpty() ? (1u << 18) : 0)) : 0) | (p->isDefinedCustomElement() ? 4096u : 0) | ((p->parentElement() && p->parentElement()->shadowRoot() && p->assignedSlot()) ? (1u << 16) : 0)) << 32) | (static_cast<uint64_t>(g) << 18) | s };
     }
     ALWAYS_INLINE const Element* targetElement() const { uint32_t s = m_handle & 0x3FFFFu; return (s && (m_handle >> 18) == (s < 3u ? detail::g_cursorTable.slotGen[s] : detail::g_cursorTable.epoch) && s < detail::g_cursorTable.count) ? detail::g_cursorTable.slots[s] : nullptr; }
     ALWAYS_INLINE bool isNull() const { return !m_handle; }
@@ -178,6 +179,11 @@ ALWAYS_INLINE uint32_t cursorFilterHash(ElementCursor el, uint8_t kind, uint32_t
 
 ALWAYS_INLINE uint64_t atomStringIdentity(const AtomString& atom) { return std::bit_cast<uintptr_t>(atom.impl()); }
 ALWAYS_INLINE AtomString qualifiedNameAtom(const QualifiedName& name, uint8_t part) { return !part ? name.localName() : (part == 1 ? name.localNameLowercase() : (part == 2 ? name.prefix() : name.namespaceURI())); }
+ALWAYS_INLINE bool elementSamePointer(const Element* first, const Element* second) { return first == second; }
+ALWAYS_INLINE Element* directFirstElementChild(const Element& element) { return ElementTraversal::firstChild(element); }
+ALWAYS_INLINE Element* directLastElementChild(const Element& element) { return ElementTraversal::lastChild(element); }
+ALWAYS_INLINE Element* directNextElementSibling(const Element& element) { return ElementTraversal::nextSibling(element); }
+ALWAYS_INLINE Element* directPreviousElementSibling(const Element& element) { return ElementTraversal::previousSibling(element); }
 ALWAYS_INLINE QualifiedName elementTagQNameCopy(const Element* element, uint32_t attrIndex) { return attrIndex == std::numeric_limits<uint32_t>::max() ? (element ? element->tagQName() : anyQName()) : ((element && element->hasAttributesWithoutUpdate() && attrIndex < element->attributeCount()) ? element->attributeAt(attrIndex).name() : nullQName()); }
 using CSSSelectorMutableUInt32Span = std::span<uint32_t>;
 using CSSSelectorMutableUInt64Span = std::span<uint64_t>;
@@ -193,6 +199,19 @@ ALWAYS_INLINE uint32_t cursorFillClassKeys(ElementCursor el, [[clang::noescape]]
     const auto* p = el.targetElement();
     uint32_t total = (p && p->hasClass()) ? static_cast<uint32_t>(p->elementData()->classNames().size()) : 0;
     for (uint32_t i = 0, limit = static_cast<uint32_t>(std::min<size_t>(total, out.size())); i < limit; ++i) out[i] = std::bit_cast<uintptr_t>(p->elementData()->classNames()[i].impl());
+    return total;
+}
+
+ALWAYS_INLINE uint64_t elementAtomKey(const Element& el, uint8_t kind, uint32_t index)
+{
+    return !kind ? (el.hasID() ? atomStringIdentity(el.idForStyleResolution()) : 0) : (kind == 1 ? ((el.hasClass() && index < el.classNames().size()) ? atomStringIdentity(el.classNames()[index]) : 0) : (kind == 2 ? atomStringIdentity(el.localNameLowercase()) : 0));
+}
+
+ALWAYS_INLINE uint32_t elementFillAttrKeys(const Element& el, [[clang::noescape]] CSSSelectorMutableUInt64Span out, bool lowercase)
+{
+    uint32_t total = el.hasAttributesWithoutUpdate() ? el.attributeCount() : 0;
+    for (uint32_t i = 0, limit = static_cast<uint32_t>(std::min<size_t>(total, out.size())); i < limit; ++i)
+        out[i] = atomStringIdentity(lowercase ? el.attributeAt(i).localNameLowercase() : el.attributeAt(i).localName());
     return total;
 }
 
@@ -220,7 +239,8 @@ ALWAYS_INLINE uint32_t cursorFillFilterHashes(ElementCursor el, uint32_t startOf
     return count;
 }
 
-ALWAYS_INLINE ElementCursor cursorStepDescendant(ElementCursor cur, ElementCursor root, bool descend, int32_t& outPopCount) {
+ALWAYS_INLINE ElementCursor cursorStepDescendant(ElementCursor cur, ElementCursor root, bool descend, int32_t& outPopCount, bool allowShadowTraversal = false)
+{
     const auto *p = cur.targetElement(), *r = root.targetElement();
     const Element* next = (p && r && descend) ? ElementTraversal::firstChild(*p) : nullptr;
     int32_t pops = next ? -1 : 0;
@@ -231,7 +251,7 @@ ALWAYS_INLINE ElementCursor cursorStepDescendant(ElementCursor cur, ElementCurso
         }
     }
     outPopCount = pops;
-    return (!next ? ElementCursor { } : ((!next->shadowRoot() && !(root.fastFlags() & 1024u)) ? ElementCursor::internTraversal(next, cur, root.fastFlags() & 0x6040u) : ElementCursor::intern(next)));
+    return (!next ? ElementCursor { } : (((allowShadowTraversal || !next->shadowRoot()) && !(root.fastFlags() & 1024u)) ? ElementCursor::internTraversal(next, cur, root.fastFlags() & 0x6040u) : ElementCursor::intern(next)));
 }
 
 inline int8_t elementMatchesRightmostCompoundFast(const Element& el, const CSSSelectorListStorage& st, bool isQuirksMode, uint32_t startIndex = 0, uint32_t* outResumeIndex = nullptr, int32_t scopeOrdinal = 0, bool allowStatefulPseudos = false, bool allowBooleanPositive = false, bool stopAtHasScope = false, bool allowMultiCompoundAccept = true) SWIFT_UNAVAILABLE_IN_SWIFT;

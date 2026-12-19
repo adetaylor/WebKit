@@ -242,9 +242,21 @@ struct SwiftRuleSetHolder {
 
 struct SwiftScopeRuleSetsHolder {
     WebCore::SwiftScopeRuleSetsObject impl { WebCore::SwiftScopeRuleSetsObject::init() };
-    WebCore::SwiftCollectorSession collectorSession { WebCore::SwiftCollectorSession::init() };
-    WebCore::SwiftInvalidationSession invalidationSession { WebCore::SwiftInvalidationSession::init() };
+    std::optional<WebCore::SwiftCollectorSession> collectorSession;
+    std::optional<WebCore::SwiftInvalidationSession> invalidationSession;
     bool collectorInUse { false }, invalidationInUse { false };
+    WebCore::SwiftCollectorSession& ensureCollectorSession()
+    {
+        if (!collectorSession)
+            collectorSession.emplace(WebCore::SwiftCollectorSession::init());
+        return *collectorSession;
+    }
+    WebCore::SwiftInvalidationSession& ensureInvalidationSession()
+    {
+        if (!invalidationSession)
+            invalidationSession.emplace(WebCore::SwiftInvalidationSession::init());
+        return *invalidationSession;
+    }
     WTF_MAKE_TZONE_ALLOCATED_INLINE(SwiftScopeRuleSetsHolder);
 };
 
@@ -259,7 +271,16 @@ struct ContainerBindCacheEntry {
 };
 
 struct SWIFT_NONSENDABLE ElementRuleCollectorState final : ElementRuleCollectorFacade {
-    ElementRuleCollectorState(ElementRuleCollector& collector, const Element& elementRef, SelectorChecker::Mode mode, SwiftScopeRuleSetsHolder* h) : collector(collector), elementRef(elementRef), usePool(h && !h->collectorInUse), inUse(usePool ? h->collectorInUse : scratch, true), fallbackSession(usePool ? std::nullopt : std::optional { WebCore::SwiftCollectorSession::init() }), session(usePool ? h->collectorSession : *fallbackSession), jitContext(mode) { }
+    ElementRuleCollectorState(ElementRuleCollector& collector, const Element& elementRef, SelectorChecker::Mode mode, SwiftScopeRuleSetsHolder* h)
+        : collector(collector)
+        , elementRef(elementRef)
+        , usePool(h && !h->collectorInUse)
+        , inUse(usePool ? h->collectorInUse : scratch, true)
+        , fallbackSession(usePool ? std::nullopt : std::optional { WebCore::SwiftCollectorSession::init() })
+        , session(usePool ? h->ensureCollectorSession() : *fallbackSession)
+        , jitContext(mode)
+    {
+    }
     ElementRuleCollector& collector;
     const Element& elementRef;
     const RuleSet* activeRuleSet { nullptr };
@@ -823,9 +844,15 @@ void RuleFeatureSet::clear()
     usesHasPseudoClass = false;
 }
 
-RuleSet::RuleSet()
-    : m_swift(makeUniqueRef<SwiftRuleSetHolder>())
+RuleSet::RuleSet() = default;
+
+SwiftRuleSetHolder& RuleSet::swiftHolder() const
 {
+    if (!m_swift) {
+        RELEASE_ASSERT(isMainThread());
+        m_swift = makeUnique<SwiftRuleSetHolder>();
+    }
+    return *m_swift;
 }
 
 RuleSet::~RuleSet()
@@ -851,8 +878,9 @@ static uint64_t resolveImplicitScope(const auto& scopeRules, uint32_t scopeId, c
 void RuleSet::addPageRule(StyleRulePage& rule)
 {
     m_pageRules.append(rule);
-    WebCore::swiftRuleSetAddPageRule(m_swift->impl, rule.selectorList().storage());
-    m_swift->frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
+    auto& holder = swiftHolder();
+    WebCore::swiftRuleSetAddPageRule(holder.impl, rule.selectorList().storage());
+    holder.frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
 }
 
 void RuleSet::setViewTransitionRule(StyleRuleViewTransition& rule)
@@ -928,9 +956,10 @@ RuleSet::CollectedMediaQueryChanges RuleSet::evaluateDynamicMediaQueryRules(cons
                 if (m_ruleCount <= 1024 && pos < 1024) {
                     if (!(seenBits[pos >> 6] & (1ull << (pos & 63)))) {
                         seenBits[pos >> 6] |= 1ull << (pos & 63);
-                        m_swift->setRuleEnabled(pos, result);
+                        swiftHolder().setRuleEnabled(pos, result);
                     }
-                } else if (overflowSeen.add(pos).isNewEntry) m_swift->setRuleEnabled(pos, result);
+                } else if (overflowSeen.add(pos).isNewEntry)
+                    swiftHolder().setRuleEnabled(pos, result);
             collectedChanges.changedQueryIndexes.append(i);
             collectedChanges.affectedRules.append(&dynamicRules.affectedRules);
         }
@@ -983,23 +1012,27 @@ RuleSetBuilder::~RuleSetBuilder()
 {
     if (!m_ruleSet)
         return;
-    m_ruleSet->m_swift->shadowBucketMask = 0xFF;
-    auto& impl = m_ruleSet->m_swift->impl;
-    if (uint32_t f = m_collectFeatures ? impl.op(10, 0, 0) : 0) {
-        auto& feat = m_ruleSet->m_features;
-        feat.usesHasPseudoClass |= static_cast<bool>(f & 2u);
-        feat.usesFirstLineRules |= static_cast<bool>(f & 4u);
-        feat.usesFirstLetterRules |= static_cast<bool>(f & 8u);
-        feat.hasStartingStyleRules |= static_cast<bool>(f & 16u);
-        uint32_t i = impl.op(11, 0, 0);
-        while (i--) feat.idsInRules.add(impl.featureAtomAt(0, i));
+    if (auto* holder = m_ruleSet->swiftHolderIfExists()) {
+        holder->shadowBucketMask = 0xFF;
+        auto& impl = holder->impl;
+        if (uint32_t f = m_collectFeatures ? impl.op(10, 0, 0) : 0) {
+            auto& feat = m_ruleSet->m_features;
+            feat.usesHasPseudoClass |= static_cast<bool>(f & 2u);
+            feat.usesFirstLineRules |= static_cast<bool>(f & 4u);
+            feat.usesFirstLetterRules |= static_cast<bool>(f & 8u);
+            feat.hasStartingStyleRules |= static_cast<bool>(f & 16u);
+            uint32_t i = impl.op(11, 0, 0);
+            while (i--)
+                feat.idsInRules.add(impl.featureAtomAt(0, i));
+        }
+        if (m_hasCascadeLayers)
+            impl.op(4, 0, 0);
+        holder->frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
     }
-    if (m_hasCascadeLayers) impl.op(4, 0, 0);
     updateDynamicMediaQueries();
     addMutatingRulesToResolver();
     if (m_shrinkToFit == ShrinkToFit::Enable)
         m_ruleSet->shrinkToFit();
-    m_ruleSet->m_swift->frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
     m_ruleSet->m_isBuilding = false;
 }
 
@@ -1026,7 +1059,8 @@ void RuleSetBuilder::addRulesFromSheet(const StyleSheetContents& sheet, const Bo
 
 void RuleSetBuilder::addChildRules(const Vector<Ref<StyleRuleBase>>& rules)
 {
-    if (m_ruleSet && rules.size() > 16) m_ruleSet->m_swift->impl.op(13, static_cast<uint32_t>(rules.size()), 0);
+    if (m_ruleSet && rules.size() > 16)
+        m_ruleSet->swiftHolder().impl.op(13, static_cast<uint32_t>(rules.size()), 0);
     for (auto& rule : rules) {
         if (requiresStaticMediaQueryEvaluation)
             return;
@@ -1059,7 +1093,7 @@ void RuleSetBuilder::addChildRule(Ref<StyleRuleBase> rule)
         if (!scopeRule->originalScopeEnd().isEmpty() && scopeRule->scopeEnd().isEmpty()) scopeRule->setScopeEnd(CSSSelectorParser::resolveNestingParent(scopeRule->originalScopeEnd(), &scopeRule->scopeStart()));
         if (m_ruleSet) {
             m_ruleSet->m_scopeRules.append({ scopeRule.copyRef(), previousScopeIdentifier });
-            WebCore::swiftRuleSetPushScope(m_ruleSet->m_swift->impl, previousScopeIdentifier, scopeRule->scopeStart().storage(), scopeRule->scopeEnd().storage());
+            WebCore::swiftRuleSetPushScope(m_ruleSet->swiftHolder().impl, previousScopeIdentifier, scopeRule->scopeStart().storage(), scopeRule->scopeEnd().storage());
             m_currentScopeIdentifier = m_ruleSet->m_scopeRules.size();
         }
 
@@ -1095,8 +1129,10 @@ void RuleSetBuilder::addChildRule(Ref<StyleRuleBase> rule)
         if (m_ruleSet) {
             m_ruleSet->m_containerQueries.append({ containerRule.copyRef(), previousContainerQueryIdentifier });
             for (const auto& query : containerRule->containerQuery()) {
-                if (!query.condition.compiledOps.isEmpty() && !query.condition.compiledHint && !query.condition.serializedText.length()) m_ruleSet->m_swift->impl.op(12, 1, 0);
-                else WebCore::swiftRuleSetRecordContainerCondition(m_ruleSet->m_swift->impl, query.condition.compiledHint, query.condition.serializedText);
+                if (!query.condition.compiledOps.isEmpty() && !query.condition.compiledHint && !query.condition.serializedText.length())
+                    m_ruleSet->swiftHolder().impl.op(12, 1, 0);
+                else
+                    WebCore::swiftRuleSetRecordContainerCondition(m_ruleSet->swiftHolder().impl, query.condition.compiledHint, query.condition.serializedText);
             }
             m_currentContainerQueryIdentifier = m_ruleSet->m_containerQueries.size();
         }
@@ -1239,8 +1275,12 @@ void RuleSetBuilder::addStyleRuleWithSelectorList(const CSSSelectorList& selecto
     if (!selectorList.storage() || !m_ruleSet) return;
     m_ruleSet->m_styleRules.append(rule);
     unsigned basePos = m_ruleSet->ruleCount();
-    uint32_t raw = WebCore::swiftRuleSetAddStyleRule(m_ruleSet->m_swift->impl, selectorList.storage(), m_ruleSet->m_styleRules.size(), computeStyleRuleFlags(rule, m_isStartingStyle) | (m_collectFeatures ? 32u : 0u), m_currentCascadeLayerIdentifier, m_currentContainerQueryIdentifier, m_currentScopeIdentifier);
-    if (raw & 0x8000'0000u) while (auto* bg = WebCore::swiftRuleSetTakeCueBackgroundStorage(m_ruleSet->m_swift->impl)) m_ruleSet->m_styleRules.append(StyleRule::create(rule.properties().immutableCopyIfNeeded(), rule.hasDocumentSecurityOrigin(), CSSSelectorList { Ref { *bg } }));
+    auto& impl = m_ruleSet->swiftHolder().impl;
+    uint32_t raw = WebCore::swiftRuleSetAddStyleRule(impl, selectorList.storage(), m_ruleSet->m_styleRules.size(), computeStyleRuleFlags(rule, m_isStartingStyle) | (m_collectFeatures ? 32u : 0u), m_currentCascadeLayerIdentifier, m_currentContainerQueryIdentifier, m_currentScopeIdentifier);
+    if (raw & 0x8000'0000u) {
+        while (auto* bg = WebCore::swiftRuleSetTakeCueBackgroundStorage(impl))
+            m_ruleSet->m_styleRules.append(StyleRule::create(rule.properties().immutableCopyIfNeeded(), rule.hasDocumentSecurityOrigin(), CSSSelectorList { Ref { *bg } }));
+    }
     uint32_t added = raw & 0x7FFF'FFFFu;
     if (!added) return;
     m_ruleSet->m_ruleCount += added;
@@ -1295,13 +1335,17 @@ void RuleSetBuilder::pushCascadeLayer(const CascadeLayerName& name)
     if (!m_ruleSet)
         return;
     m_hasCascadeLayers = true;
-    if (name.isEmpty()) m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(m_ruleSet->m_swift->impl, m_currentCascadeLayerIdentifier, emptyAtom(), true);
-    for (auto& nameSegment : name) m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(m_ruleSet->m_swift->impl, m_currentCascadeLayerIdentifier, nameSegment, false);
+    auto& impl = m_ruleSet->swiftHolder().impl;
+    if (name.isEmpty())
+        m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(impl, m_currentCascadeLayerIdentifier, emptyAtom(), true);
+    for (auto& nameSegment : name)
+        m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(impl, m_currentCascadeLayerIdentifier, nameSegment, false);
 }
 
 void RuleSetBuilder::popCascadeLayer(const CascadeLayerName& name)
 {
-    if (m_ruleSet) m_currentCascadeLayerIdentifier = m_ruleSet->m_swift->impl.op(3, m_currentCascadeLayerIdentifier, name.isEmpty() ? 1 : name.size());
+    if (m_ruleSet)
+        m_currentCascadeLayerIdentifier = m_ruleSet->swiftHolder().impl.op(3, m_currentCascadeLayerIdentifier, name.isEmpty() ? 1 : name.size());
 }
 
 void RuleSetBuilder::addMutatingRulesToResolver()
@@ -1311,7 +1355,7 @@ void RuleSetBuilder::addMutatingRulesToResolver()
     auto rulesToAdd = std::exchange(m_ruleSet->m_resolverMutatingRulesInLayers, { });
     rulesToAdd.appendVector(WTF::move(m_collectedResolverMutatingRules));
     if (m_hasCascadeLayers || !rulesToAdd.isEmpty()) std::ranges::stable_sort(rulesToAdd, [&](const auto& a, const auto& b) {
-        return m_ruleSet->m_swift->impl.op(1, a.layerIdentifier, 0) < m_ruleSet->m_swift->impl.op(1, b.layerIdentifier, 0);
+        return m_ruleSet->swiftHolder().impl.op(1, a.layerIdentifier, 0) < m_ruleSet->swiftHolder().impl.op(1, b.layerIdentifier, 0);
     });
 
     Ref resolver = *m_resolver;
@@ -1550,7 +1594,8 @@ uint64_t ElementRuleCollectorFacade::evalOrCheck(uint8_t op, const Element* scop
 
 uint64_t ElementRuleCollectorFacade::disabledWord(uint32_t wordIndex) const {
     auto& state = static_cast<const ElementRuleCollectorState&>(*this);
-    return (state.activeRuleSet && wordIndex < state.activeRuleSet->swiftHolder().disabledWords.size()) ? state.activeRuleSet->swiftHolder().disabledWords[wordIndex] : 0ull;
+    auto* holder = state.activeRuleSet ? state.activeRuleSet->swiftHolderIfExists() : nullptr;
+    return (holder && wordIndex < holder->disabledWords.size()) ? holder->disabledWords[wordIndex] : 0ull;
 }
 
 uint64_t ElementRuleCollectorFacade::checkRuleFast(uint32_t styleRuleToken, uint32_t baseSelIdx, int8_t scopeOrdinal) {
@@ -1774,7 +1819,8 @@ void PageRuleCollector::matchAllPageRules(int pageIndex)
 {
     auto matchList = WebCore::SwiftPageMatchList::init();
     for (auto* rules : { UserAgentStyle::sheets().defaultPrintStyle.get(), m_ruleSets.userStyle(), m_ruleSets.isAuthorStyleDefined() ? &m_ruleSets.authorStyle() : nullptr }) {
-        uint32_t n = rules ? WebCore::pageRuleCollectorBeginMatch(matchList, rules->swiftHolder().impl, pageIndex, m_rootWritingMode.isAnyLeftToRight()) : 0;
+        auto* holder = rules ? rules->swiftHolderIfExists() : nullptr;
+        uint32_t n = holder ? WebCore::pageRuleCollectorBeginMatch(matchList, holder->impl, pageIndex, m_rootWritingMode.isAnyLeftToRight()) : 0;
         for (uint32_t i = 0; i < n; ++i)
             if (uint32_t idx = matchList.indexAt(i); idx < rules->m_pageRules.size() && !rules->m_pageRules[idx]->properties().isEmpty())
                 m_result->authorDeclarations.append(MatchedProperties { Ref { rules->m_pageRules[idx]->properties() } });
@@ -1874,7 +1920,6 @@ void ScopeRuleSets::updateUserAgentMediaQueryStyleIfNeeded() const
     m_userAgentMediaQueryRuleCountOnUpdate = ruleCount;
 
     auto& mediaQueryEvaluator = m_styleResolver->mediaQueryEvaluator();
-
     m_userAgentMediaQueryStyle = RuleSet::create();
 
     RuleSetBuilder builder(protect(*m_userAgentMediaQueryStyle), mediaQueryEvaluator, protect(m_styleResolver).ptr());
@@ -1930,10 +1975,15 @@ const Vector<InvalidationRuleSet>* ScopeRuleSets::pseudoClassInvalidationRuleSet
         for (uint32_t g = 0; g < gc; ++g) {
             auto rs = RuleSet::create();
             uint64_t hdr = m_swift->impl.pseudoGroupHeaderAt(g);
-            for (uint32_t r = 0; r < (hdr & 0xFFFF'FFFFull); ++r)
-                if (uint64_t src = m_swift->impl.pseudoGroupRuleSourceAt(g, r); (src >> 32) < origins.size() && origins[src >> 32] && static_cast<uint32_t>(src) && static_cast<uint32_t>(src) <= origins[src >> 32]->m_styleRules.size())
-                    rs->m_styleRules.append(origins[src >> 32]->m_styleRules[static_cast<uint32_t>(src) - 1]), m_swift->impl.commitPseudoGroupRule(g, r, rs->m_swift->impl, ++rs->m_ruleCount, computeStyleRuleFlags(rs->m_styleRules.last()));
-            if (rs->m_ruleCount) out.append({ WTF::move(rs), ((hdr >> 40) & 1u) ? IsNegation::Yes : IsNegation::No });
+            for (uint32_t r = 0; r < (hdr & 0xFFFF'FFFFull); ++r) {
+                uint64_t src = m_swift->impl.pseudoGroupRuleSourceAt(g, r);
+                if ((src >> 32) < origins.size() && origins[src >> 32] && static_cast<uint32_t>(src) && static_cast<uint32_t>(src) <= origins[src >> 32]->m_styleRules.size()) {
+                    rs->m_styleRules.append(origins[src >> 32]->m_styleRules[static_cast<uint32_t>(src) - 1]);
+                    m_swift->impl.commitPseudoGroupRule(g, r, rs->swiftHolder().impl, ++rs->m_ruleCount, computeStyleRuleFlags(rs->m_styleRules.last()));
+                }
+            }
+            if (rs->m_ruleCount)
+                out.append({ WTF::move(rs), ((hdr >> 40) & 1u) ? IsNegation::Yes : IsNegation::No });
         }
         return out.isEmpty() ? nullptr : makeUnique<Vector<InvalidationRuleSet>>(WTF::move(out));
     }).iterator->value.get();
@@ -1968,39 +2018,49 @@ void ScopeRuleSets::initializeUserStyle()
     CheckedRef extensionStyleSheets = protect(styleResolver->document())->extensionStyleSheets();
     auto& mediaQueryEvaluator = styleResolver->mediaQueryEvaluator();
 
-    auto userStyle = RuleSet::create();
+    RefPtr pageUserSheet = extensionStyleSheets->pageUserSheet();
+    bool hasInjectedUserSheets = !extensionStyleSheets->injectedUserStyleSheets().isEmpty();
+    bool hasDocumentUserSheets = !extensionStyleSheets->documentUserStyleSheets().isEmpty();
+    {
+        auto userStyle = RuleSet::create();
 
-    if (RefPtr pageUserSheet = extensionStyleSheets->pageUserSheet()) {
-        RuleSetBuilder builder(userStyle, mediaQueryEvaluator, styleResolver.ptr());
-        builder.addRulesFromSheet(protect(pageUserSheet->contents()));
-    }
+        if (pageUserSheet) {
+            RuleSetBuilder builder(userStyle, mediaQueryEvaluator, styleResolver.ptr());
+            builder.addRulesFromSheet(protect(pageUserSheet->contents()));
+        }
 
 #if ENABLE(APP_BOUND_DOMAINS)
-    RefPtr page = styleResolver->document().page();
-    RefPtr localMainFrame = page ? dynamicDowncast<LocalFrame>(page->mainFrame()) : nullptr;
-    if (!extensionStyleSheets->injectedUserStyleSheets().isEmpty() && page && localMainFrame && localMainFrame->loader().client().shouldEnableInAppBrowserPrivacyProtections())
-        protect(styleResolver->document())->addConsoleMessage(MessageSource::Security, MessageLevel::Warning, "Ignoring user style sheet for non-app bound domain."_s);
-    else {
-        collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
-        if (page && localMainFrame && !extensionStyleSheets->injectedUserStyleSheets().isEmpty())
-            localMainFrame->loader().client().notifyPageOfAppBoundBehavior();
-    }
+        RefPtr page = styleResolver->document().page();
+        RefPtr localMainFrame = page ? dynamicDowncast<LocalFrame>(page->mainFrame()) : nullptr;
+        if (hasInjectedUserSheets && page && localMainFrame && localMainFrame->loader().client().shouldEnableInAppBrowserPrivacyProtections())
+            protect(styleResolver->document())->addConsoleMessage(MessageSource::Security, MessageLevel::Warning, "Ignoring user style sheet for non-app bound domain."_s);
+        else {
+            if (hasInjectedUserSheets)
+                collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
+            if (page && localMainFrame && hasInjectedUserSheets)
+                localMainFrame->loader().client().notifyPageOfAppBoundBehavior();
+        }
 #else
-    collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
+        if (hasInjectedUserSheets)
+            collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
 #endif
-    collectRulesFromUserStyleSheets(extensionStyleSheets->documentUserStyleSheets(), userStyle, mediaQueryEvaluator);
+        if (hasDocumentUserSheets)
+            collectRulesFromUserStyleSheets(extensionStyleSheets->documentUserStyleSheets(), userStyle, mediaQueryEvaluator);
 
-    if (userStyle->ruleCount() > 0 || userStyle->m_pageRules.size() > 0)
-        m_userStyle = WTF::move(userStyle);
-
-    auto quirkStyle = RuleSet::create();
-    {
-        RuleSetBuilder quirkBuilder(quirkStyle, mediaQueryEvaluator, styleResolver.ptr());
-        for (auto& sheet : extensionStyleSheets->quirkStyleSheets())
-            quirkBuilder.addRulesFromSheet(protect(sheet->contents()));
+        if (userStyle->ruleCount() > 0 || userStyle->m_pageRules.size() > 0)
+            m_userStyle = WTF::move(userStyle);
     }
-    if (quirkStyle->ruleCount() > 0)
-        m_quirkStyle = WTF::move(quirkStyle);
+
+    {
+        auto quirkStyle = RuleSet::create();
+        {
+            RuleSetBuilder quirkBuilder(quirkStyle, mediaQueryEvaluator, styleResolver.ptr());
+            for (auto& sheet : extensionStyleSheets->quirkStyleSheets())
+                quirkBuilder.addRulesFromSheet(protect(sheet->contents()));
+        }
+        if (quirkStyle->ruleCount() > 0)
+            m_quirkStyle = WTF::move(quirkStyle);
+    }
 }
 
 void ScopeRuleSets::collectRulesFromUserStyleSheets(const Vector<Ref<CSSStyleSheet>>& userSheets, RuleSet& userStyle, const MQ::MediaQueryEvaluator& mediaQueryEvaluator)
@@ -2100,7 +2160,13 @@ void ScopeRuleSets::collectFeatures() const
     m_swift->impl.clearOriginRuleSets();
     const std::array<RuleSet*, 5> sets { UserAgentStyle::sheets().defaultStyle.get(), userAgentMediaQueryStyle(), m_authorStyle.get(), userStyle(), quirkStyle() };
     m_defaultStyleVersionOnFeatureCollection = UserAgentStyle::defaultStyleVersion;
-    for (uint8_t i = 0; i < 5; ++i) if (RefPtr rs = sets[i]) m_features.add(rs->features()), m_swift->impl.bindOriginRuleSet(i, rs->swiftHolder().impl);
+    for (uint8_t i = 0; i < 5; ++i) {
+        if (RefPtr rs = sets[i]) {
+            m_features.add(rs->features());
+            if (auto* holder = rs->swiftHolderIfExists())
+                m_swift->impl.bindOriginRuleSet(i, holder->impl);
+        }
+    }
     m_swift->impl.collectFeatures();
 
     m_pseudoClassInvalidationRuleSets.clear();
@@ -2171,7 +2237,16 @@ Invalidator::Invalidator(const InvalidationRuleSetVector& ruleSets)
 Invalidator::~Invalidator() = default;
 
 struct ScopedInvalidationSession {
-    explicit ScopedInvalidationSession(SwiftScopeRuleSetsHolder* h, std::array<const AtomString*, 5> atoms = { }, std::array<const SpaceSplitString*, 2> classes = { }) : usePool(h && !h->invalidationInUse), inUse(usePool ? h->invalidationInUse : scratch, true), fallback(usePool ? std::nullopt : std::optional { WebCore::SwiftInvalidationSession::init() }), session(usePool ? h->invalidationSession : *fallback), activeContext(s_swiftActiveContext, SwiftActiveContext { &session, atoms, classes }), bloomPool(s_invBloomPoolDepth < 4 ? CSSSelectorMutableUInt8Span { s_invBloomPools[s_invBloomPoolDepth] } : CSSSelectorMutableUInt8Span { }), bloomDepth(s_invBloomPoolDepth, s_invBloomPoolDepth + 1) { }
+    explicit ScopedInvalidationSession(SwiftScopeRuleSetsHolder* h, std::array<const AtomString*, 5> atoms = { }, std::array<const SpaceSplitString*, 2> classes = { })
+        : usePool(h && !h->invalidationInUse)
+        , inUse(usePool ? h->invalidationInUse : scratch, true)
+        , fallback(usePool ? std::nullopt : std::optional { WebCore::SwiftInvalidationSession::init() })
+        , session(usePool ? h->ensureInvalidationSession() : *fallback)
+        , activeContext(s_swiftActiveContext, SwiftActiveContext { &session, atoms, classes })
+        , bloomPool(s_invBloomPoolDepth < 4 ? CSSSelectorMutableUInt8Span { s_invBloomPools[s_invBloomPoolDepth] } : CSSSelectorMutableUInt8Span { })
+        , bloomDepth(s_invBloomPoolDepth, s_invBloomPoolDepth + 1)
+    {
+    }
     ~ScopedInvalidationSession() {
         if (s_invBloomPoolDepth == 1) invalidationMatchingState(true);
     }
@@ -2194,8 +2269,10 @@ static void runInvalidatorWithSets(const InvalidationRuleSetVector& ruleSets, El
 
 static uint32_t runElementInvalidation(Element& element, uint8_t op, uint32_t token = 0, uint32_t packed = 0, std::array<const AtomString*, 5> atoms = { }, std::array<const SpaceSplitString*, 2> classes = { }) {
     if (((!op || op == 5) && !token) || (op == 3 && !token && (!atoms[0] || atoms[0]->isEmpty()))) return 0;
-    ScopedInvalidationSession scope { &element.styleResolver().ruleSets().rawSwiftHolder(), atoms, classes };
-    return WebCore::swiftRunElementInvalidation(element.styleResolver().ruleSets().swiftHolder().impl, scope.session, &element, op, token, packed, scope.bloomPool);
+    auto& ruleSets = element.styleResolver().ruleSets();
+    auto& holder = ruleSets.swiftHolder();
+    ScopedInvalidationSession scope { &holder, atoms, classes };
+    return WebCore::swiftRunElementInvalidation(holder.impl, scope.session, &element, op, token, packed, scope.bloomPool);
 }
 
 void Invalidator::invalidateStyle(Document& document)
@@ -2254,9 +2331,31 @@ void Invalidator::invalidateHostAndSlottedStyleIfNeeded(ShadowRoot& shadowRoot)
     runInvalidatorWithSets({ }, nullptr, shadowRoot.host(), 4, resolver.get());
 }
 
+static ALWAYS_INLINE bool elementHasShadowOrSlot(const Element& el)
+{
+    return el.shadowRoot() || el.isInShadowTree() || el.assignedSlot();
+}
+
+constexpr uint32_t invQuickHasShadowRoot = 1u;
+constexpr uint32_t invQuickInShadowTree = 2u;
+constexpr uint32_t invQuickIsHTML = 4u;
+constexpr uint32_t invQuickDocIsHTML = 8u;
+constexpr uint32_t invQuickAssignedSlot = 16u;
+
+static ALWAYS_INLINE uint32_t elementInvalidationFlags(const Element& el)
+{
+    return (el.shadowRoot() ? invQuickHasShadowRoot : 0u)
+        | (el.isInShadowTree() ? invQuickInShadowTree : 0u)
+        | (el.isHTMLElement() ? invQuickIsHTML : 0u)
+        | (el.document().isHTMLDocument() ? invQuickDocIsHTML : 0u)
+        | (el.assignedSlot() ? invQuickAssignedSlot : 0u);
+}
+
 void AttributeChangeInvalidation::invalidateStyle(const QualifiedName& attributeName, const AtomString& oldValue, const AtomString& newValue)
 {
-    m_swiftToken = runElementInvalidation(m_element, 1, 0, 0, { &attributeName.prefix(), &attributeName.localName(), &attributeName.namespaceURI(), &oldValue, &newValue });
+    if (oldValue == newValue)
+        return;
+    m_swiftToken = runElementInvalidation(m_element, 1, 0, elementInvalidationFlags(m_element), { &attributeName.prefix(), &attributeName.localName(), &attributeName.namespaceURI(), &oldValue, &newValue });
 }
 
 void AttributeChangeInvalidation::invalidateStyleWithRuleSets()
@@ -2283,7 +2382,7 @@ bool ChildChangeInvalidation::emptyStateMayChange() const
 static void runChildHasInvalidation(Element* parent, const ContainerNode::ChildChange* change, uint8_t flags) {
     ScopedInvalidationSession scope { parent ? &parent->styleResolver().ruleSets().rawSwiftHolder() : nullptr };
     if (change && (flags & 4u) && isInsertionForStyle(*change) && !change->siblingChanged && change->insertedChildren) for (Ref node : *change->insertedChildren) if (auto* element = dynamicDowncast<Element>(node)) scope.session.addInsertedElement(element);
-    WebCore::swiftChildChangeInvalidateForHas(scope.session, parent, change ? change->previousSiblingElement : nullptr, change ? change->nextSiblingElement : nullptr, change ? change->siblingChanged : nullptr, flags | ((change && !(flags & 0x10u) && isInsertionForStyle(*change)) ? 1u : 0), scope.bloomPool);
+    WebCore::swiftChildChangeInvalidateForHas(scope.session, parent, change ? change->previousSiblingElement : nullptr, change ? change->nextSiblingElement : nullptr, change ? change->siblingChanged : nullptr, flags | ((change && isInsertionForStyle(*change)) ? 1u : 0), scope.bloomPool);
 }
 
 void ChildChangeInvalidation::invalidateForHasBeforeMutation()
@@ -2298,17 +2397,49 @@ void ChildChangeInvalidation::invalidateForHasAfterMutation()
 
 void ChildChangeInvalidation::invalidateAfterFinishedParsingChildren(Element& parent)
 {
-    if (parent.needsStyleInvalidation()) runChildHasInvalidation(&parent, nullptr, 0x30u);
+    if (parent.needsStyleInvalidation())
+        WebCore::swiftChildChangeInvalidateAfterFinishedParsingDirect(&parent);
+}
+
+NODELETE static bool needsSiblingStyleInvalidation(const Element& parent, const ContainerNode::ChildChange& change)
+{
+    if (auto* after = change.nextSiblingElement) {
+        if (parent.childrenAffectedByFirstChildRules()
+            || parent.childrenAffectedByForwardPositionalRules()
+            || parent.descendantsAffectedByForwardPositionalRules()
+            || after->styleIsAffectedByPreviousSibling()
+            || after->descendantsAffectedByPreviousSibling()
+            || after->affectsNextSiblingElementStyle())
+            return true;
+    }
+    if (change.previousSiblingElement) {
+        if (parent.childrenAffectedByLastChildRules()
+            || parent.childrenAffectedByBackwardPositionalRules()
+            || parent.descendantsAffectedByBackwardPositionalRules())
+            return true;
+    }
+    return false;
 }
 
 void ChildChangeInvalidation::invalidateAfterChange()
 {
-    if (m_childChange.source != ContainerNode::ChildChange::Source::Parser) runChildHasInvalidation(m_parentElement.get(), &m_childChange, 0x10u | (isElementRemovalForStyle(m_childChange) ? 0x40u : 0));
+    if (m_childChange.source == ContainerNode::ChildChange::Source::Parser)
+        return;
+    auto* parent = m_parentElement.get();
+    if (!parent || !needsSiblingStyleInvalidation(*parent, m_childChange))
+        return;
+    RefPtr before = m_childChange.previousSiblingElement;
+    RefPtr after = m_childChange.nextSiblingElement;
+    WebCore::swiftChildChangeInvalidateSiblingsDirect(parent, before.get(), after.get(), isElementRemovalForStyle(m_childChange));
 }
 
 void ClassChangeInvalidation::computeInvalidation(const SpaceSplitString& oldClasses, const SpaceSplitString& newClasses)
 {
-    m_swiftToken = runElementInvalidation(m_element, 2, 0, 0, { }, { &oldClasses, &newClasses });
+    unsigned oldSize = oldClasses.size();
+    unsigned newSize = newClasses.size();
+    if ((!oldSize && !newSize) || (oldSize == 1 && newSize == 1 && oldClasses[0] == newClasses[0]))
+        return;
+    m_swiftToken = runElementInvalidation(m_element, 2, 0, elementInvalidationFlags(m_element), { }, { &oldClasses, &newClasses });
 }
 
 void ClassChangeInvalidation::invalidateAfterChange()
@@ -2318,6 +2449,12 @@ void ClassChangeInvalidation::invalidateAfterChange()
 
 void IdChangeInvalidation::invalidateStyle(const AtomString& changedId)
 {
+    if (changedId.isEmpty())
+        return;
+    if (!m_swiftToken && !elementHasShadowOrSlot(m_element)) {
+        if (!m_element->styleResolver().ruleSets().features().idsInRules.contains(changedId))
+            return;
+    }
     m_swiftToken = runElementInvalidation(m_element, 3, m_swiftToken, 0, { &changedId });
 }
 
@@ -2338,7 +2475,8 @@ Vector<PseudoClassInvalidationKey, 4> makePseudoClassInvalidationKeys(CSSSelecto
 
 void PseudoClassChangeInvalidation::computeInvalidation(CSSSelector::PseudoClass pseudoClass, Value value, InvalidationScope invalidationScope)
 {
-    m_swiftToken = runElementInvalidation(m_element, 4, m_swiftToken, std::to_underlying(pseudoClass) | (static_cast<uint32_t>(value) << 8) | (static_cast<uint32_t>(invalidationScope) << 16));
+    uint32_t elemFlags = elementInvalidationFlags(m_element);
+    m_swiftToken = runElementInvalidation(m_element, 4, m_swiftToken, std::to_underlying(pseudoClass) | (static_cast<uint32_t>(value) << 8) | (static_cast<uint32_t>(invalidationScope) << 16) | (elemFlags << 24));
 }
 
 void PseudoClassChangeInvalidation::invalidateBeforeChange()
@@ -2591,27 +2729,74 @@ WTF::String QueryEvaluationFacade::stringAt(uint8_t index) {
     return index < static_cast<QueryEvaluationState&>(*this).strings.size() ? static_cast<QueryEvaluationState&>(*this).strings[index] : emptyString();
 }
 
-uint64_t QueryEvaluationFacade::extraFlags(uint8_t mode) {
+uint64_t QueryEvaluationFacade::extendedFlags(uint32_t neededMask)
+{
     auto& s = static_cast<QueryEvaluationState&>(*this);
-    if (mode >= 2 || s.container) {
-        if (mode >= 2) return (s.inMediaSubquery = (mode == 2 && s.parserContext && s.document)) ? MQ::mediaQueryBaseEnvFlags(*s.document, 0xFFFFu) : 0;
-        auto snap = s.container->document().styleScope().scrollStateSnapshotFor(*s.container);
-        return mode ? 0 : ((((snap.scrollableEdges.top() ? 1ull : 0) | (snap.scrollableEdges.right() ? 2ull : 0) | (snap.scrollableEdges.bottom() ? 4ull : 0) | (snap.scrollableEdges.left() ? 8ull : 0)) << 12) | (((snap.scrolledDirections.top() ? 1ull : 0) | (snap.scrolledDirections.right() ? 2ull : 0) | (snap.scrolledDirections.bottom() ? 4ull : 0) | (snap.scrolledDirections.left() ? 8ull : 0)) << 16));
-    }
-    if ((s.styleBuilder && !s.inMediaSubquery) || !s.document || !s.document->view()) return 0;
+    if (!neededMask || (s.styleBuilder && !s.inMediaSubquery) || !s.document || !s.document->view())
+        return 0;
     auto* frame = s.document->frame();
     auto* page = s.document->page();
     auto& settings = s.document->settings();
-    Widget* mainView = frame ? frame->mainFrame().virtualView() : s.document->view();
-    uint32_t hp = (s.document->quirks().shouldSupportHoverMediaQueries() ? 4u : 0) | ((frame && frame->settings().shouldReportDesktopClassPointingDevice()) ? 8u : 0) | ((page && page->chrome().client().hoverSupportedByPrimaryPointingDevice()) ? 16u : 0) | ((page && page->chrome().client().hoverSupportedByAnyAvailablePointingDevice()) ? 32u : 0) | ((page && page->chrome().client().pointerCharacteristicsOfPrimaryPointingDevice() == PointerCharacteristics::Fine) ? 64u : 0) | ((page && page->chrome().client().pointerCharacteristicsOfPrimaryPointingDevice() == PointerCharacteristics::Coarse) ? 128u : 0) | ((page && page->chrome().client().pointerCharacteristicsOfAllAvailablePointingDevices().contains(PointerCharacteristics::Fine)) ? 256u : 0) | ((page && page->chrome().client().pointerCharacteristicsOfAllAvailablePointingDevices().contains(PointerCharacteristics::Coarse)) ? 512u : 0) | (s.document->quirks().shouldHideCoarsePointerCharacteristics() ? 1024u : 0);
-    return mode ? hp : (hp | (screenSupportsExtendedColor(mainView) ? 2048u : 0) | ((settings.forcedSupportsHighDynamicRangeValue() == ForcedAccessibilityValue::On || (settings.forcedSupportsHighDynamicRangeValue() == ForcedAccessibilityValue::System && screenSupportsHighDynamicRange(mainView))) ? 4096u : 0) | (settings.devicePostureAPIEnabled() ? 8192u : 0) | ((page && page->chrome().client().devicePostureType() == DevicePostureType::Folded) ? 16384u : 0) | ((settings.forcedColorsAreInvertedAccessibilityValue() == ForcedAccessibilityValue::On || (settings.forcedColorsAreInvertedAccessibilityValue() == ForcedAccessibilityValue::System && screenHasInvertedColors())) ? (1u << 15) : 0) | ((settings.forcedDisplayIsMonochromeAccessibilityValue() == ForcedAccessibilityValue::On || (settings.forcedDisplayIsMonochromeAccessibilityValue() == ForcedAccessibilityValue::System && screenIsMonochrome(mainView))) ? (1u << 16) : 0) | ((settings.forcedPrefersReducedMotionAccessibilityValue() == ForcedAccessibilityValue::On || (settings.forcedPrefersReducedMotionAccessibilityValue() == ForcedAccessibilityValue::System && Theme::singleton().userPrefersReducedMotion())) ? (1u << 21) : 0) | ((frame && frame->script().canExecuteScripts(ReasonForCallingCanExecuteScripts::NotAboutToExecuteScript)) ? (1u << 22) : 0) | ((s.document->renderView() && s.document->renderView()->compositor().canRender3DTransforms()) ? (1u << 23) : 0) | ((frame && frame->settings().allowsInlineMediaPlayback()) ? (1u << 24) : 0)
+    Widget* mainView = (neededMask & ((1u << 1) | (1u << 2) | (1u << 5) | (1u << 11)))
+        ? (frame ? frame->mainFrame().virtualView() : s.document->view())
+        : nullptr;
+    uint64_t result = 0;
+    if (neededMask & (1u << 0)) {
+        result |= (s.document->quirks().shouldSupportHoverMediaQueries() ? 4u : 0)
+            | ((frame && frame->settings().shouldReportDesktopClassPointingDevice()) ? 8u : 0)
+            | ((page && page->chrome().client().hoverSupportedByPrimaryPointingDevice()) ? 16u : 0)
+            | ((page && page->chrome().client().hoverSupportedByAnyAvailablePointingDevice()) ? 32u : 0)
+            | ((page && page->chrome().client().pointerCharacteristicsOfPrimaryPointingDevice() == PointerCharacteristics::Fine) ? 64u : 0)
+            | ((page && page->chrome().client().pointerCharacteristicsOfPrimaryPointingDevice() == PointerCharacteristics::Coarse) ? 128u : 0)
+            | ((page && page->chrome().client().pointerCharacteristicsOfAllAvailablePointingDevices().contains(PointerCharacteristics::Fine)) ? 256u : 0)
+            | ((page && page->chrome().client().pointerCharacteristicsOfAllAvailablePointingDevices().contains(PointerCharacteristics::Coarse)) ? 512u : 0)
+            | (s.document->quirks().shouldHideCoarsePointerCharacteristics() ? 1024u : 0);
+    }
+    if (neededMask & (1u << 1))
+        result |= screenSupportsExtendedColor(mainView) ? 2048u : 0;
+    if (neededMask & (1u << 2))
+        result |= (settings.forcedSupportsHighDynamicRangeValue() == ForcedAccessibilityValue::On || (settings.forcedSupportsHighDynamicRangeValue() == ForcedAccessibilityValue::System && screenSupportsHighDynamicRange(mainView))) ? 4096u : 0;
+    if (neededMask & (1u << 3))
+        result |= (settings.devicePostureAPIEnabled() ? 8192u : 0) | ((page && page->chrome().client().devicePostureType() == DevicePostureType::Folded) ? 16384u : 0);
+    if (neededMask & (1u << 4))
+        result |= (settings.forcedColorsAreInvertedAccessibilityValue() == ForcedAccessibilityValue::On || (settings.forcedColorsAreInvertedAccessibilityValue() == ForcedAccessibilityValue::System && screenHasInvertedColors())) ? (1u << 15) : 0;
+    if (neededMask & (1u << 5))
+        result |= (settings.forcedDisplayIsMonochromeAccessibilityValue() == ForcedAccessibilityValue::On || (settings.forcedDisplayIsMonochromeAccessibilityValue() == ForcedAccessibilityValue::System && screenIsMonochrome(mainView))) ? (1u << 16) : 0;
+    if (neededMask & (1u << 6))
+        result |= (settings.forcedPrefersReducedMotionAccessibilityValue() == ForcedAccessibilityValue::On || (settings.forcedPrefersReducedMotionAccessibilityValue() == ForcedAccessibilityValue::System && Theme::singleton().userPrefersReducedMotion())) ? (1u << 21) : 0;
+    if (neededMask & (1u << 7))
+        result |= (frame && frame->script().canExecuteScripts(ReasonForCallingCanExecuteScripts::NotAboutToExecuteScript)) ? (1u << 22) : 0;
+    if (neededMask & (1u << 8))
+        result |= (s.document->renderView() && s.document->renderView()->compositor().canRender3DTransforms()) ? (1u << 23) : 0;
+    if (neededMask & (1u << 9))
+        result |= (frame && frame->settings().allowsInlineMediaPlayback()) ? (1u << 24) : 0;
+    if (neededMask & (1u << 10)) {
 #if ENABLE(DOCUMENT_PIP)
-        | ((page && page->isDocumentPictureInPicture()) ? (1u << 26) : 0)
+        result |= (page && page->isDocumentPictureInPicture()) ? (1u << 26) : 0;
 #endif
 #if ENABLE(APPLICATION_MANIFEST)
-        | (((page && page->applicationManifest()) ? (page->applicationManifest()->display == ApplicationManifest::Display::Fullscreen ? 1ull : (page->applicationManifest()->display == ApplicationManifest::Display::Standalone ? 2ull : (page->applicationManifest()->display == ApplicationManifest::Display::MinimalUI ? 3ull : 0ull))) : 0ull) << 52)
+        result |= ((page && page->applicationManifest()) ? (page->applicationManifest()->display == ApplicationManifest::Display::Fullscreen ? 1ull : (page->applicationManifest()->display == ApplicationManifest::Display::Standalone ? 2ull : (page->applicationManifest()->display == ApplicationManifest::Display::MinimalUI ? 3ull : 0ull))) : 0ull) << 52;
 #endif
-        | ((static_cast<uint64_t>(screenDepthPerComponent(mainView)) & 0xFFull) << 40) | (((settings.forcedPrefersContrastAccessibilityValue() == ForcedAccessibilityValue::On ? 1ull : (settings.forcedPrefersContrastAccessibilityValue() == ForcedAccessibilityValue::Off ? 0ull : std::to_underlying(Theme::singleton().userPreferredContrast()))) & 3ull) << 50) | (page ? ((std::clamp<uint64_t>(page->viewportSegments().columns, 1, 15) << 56) | (std::clamp<uint64_t>(page->viewportSegments().rows, 1, 15) << 60)) : ((1ull << 56) | (1ull << 60))));
+    }
+    if ((neededMask & (1u << 11)) || (result & (1u << 16)))
+        result |= (static_cast<uint64_t>(screenDepthPerComponent(mainView)) & 0xFFull) << 40;
+    if (neededMask & (1u << 12))
+        result |= ((settings.forcedPrefersContrastAccessibilityValue() == ForcedAccessibilityValue::On ? 1ull : (settings.forcedPrefersContrastAccessibilityValue() == ForcedAccessibilityValue::Off ? 0ull : std::to_underlying(Theme::singleton().userPreferredContrast()))) & 3ull) << 50;
+    if (neededMask & (1u << 13))
+        result |= page ? ((std::clamp<uint64_t>(page->viewportSegments().columns, 1, 15) << 56) | (std::clamp<uint64_t>(page->viewportSegments().rows, 1, 15) << 60)) : ((1ull << 56) | (1ull << 60));
+    return result;
+}
+
+uint64_t QueryEvaluationFacade::extraFlags(uint8_t mode)
+{
+    auto& s = static_cast<QueryEvaluationState&>(*this);
+    if (mode >= 2 || s.container) {
+        if (mode >= 2)
+            return (s.inMediaSubquery = (mode == 2 && s.parserContext && s.document)) ? MQ::mediaQueryBaseEnvFlags(*s.document, 0xFFFFu) : 0;
+        auto snap = s.container->document().styleScope().scrollStateSnapshotFor(*s.container);
+        return mode ? 0 : ((((snap.scrollableEdges.top() ? 1ull : 0) | (snap.scrollableEdges.right() ? 2ull : 0) | (snap.scrollableEdges.bottom() ? 4ull : 0) | (snap.scrollableEdges.left() ? 8ull : 0)) << 12) | (((snap.scrolledDirections.top() ? 1ull : 0) | (snap.scrolledDirections.right() ? 2ull : 0) | (snap.scrolledDirections.bottom() ? 4ull : 0) | (snap.scrolledDirections.left() ? 8ull : 0)) << 16));
+    }
+    return extendedFlags(mode ? 1u : 0x3FFFu);
 }
 
 uint8_t QueryEvaluationFacade::lookupCustomPropertyOrSubquery(uint8_t op, const AtomString& name, const AtomString& expr) {

@@ -189,6 +189,14 @@ private struct InvalidatorRuleInformation {
     var hasCuePseudoElementRules = false
     var hasPartPseudoElementRules = false
 
+    @inline(always)
+    var hasAnyShadowRule: Bool {
+        hasUserAgentPartRules
+            || hasHostPseudoClassRulesMatchingInShadowTree
+            || hasCuePseudoElementRules
+            || hasPartPseudoElementRules
+    }
+
     init(_ entries: Span<PendingMatchElementEntry>) {
         var i = 0
         let count = entries.count
@@ -267,16 +275,16 @@ private struct ElementCursorStack {
 /// never persists `ElementCursor` handles across steps (preserving `cursorStepDescendant` alternating-slot safety).
 private struct BloomFilterState: ~Copyable {
     private static let tableMask: UInt32 = 4095
-    private static let inlineParentCap: Int = 64
-    private static let inlineHashCap: Int = 512
+    private static let inlineParentCap: Int = 16
+    private static let inlineHashCap: Int = 64
 
     var slotId: UInt8 = 0xFF
     var isActive: Bool = false
     var hasSaturated: Bool = false
     var depth: Int = 0
     var flatCount: Int = 0
-    var inlineParentStarts = InlineArray<64, Int32>(repeating: 0)
-    var inlineFlatHashes = InlineArray<512, UInt32>(repeating: 0)
+    var inlineParentStarts = InlineArray<16, Int32>(repeating: 0)
+    var inlineFlatHashes = InlineArray<64, UInt32>(repeating: 0)
     var overflowParentStarts = ContiguousArray<Int32>()
     var overflowFlatHashes = ContiguousArray<UInt32>()
     var fallbackCounts = ContiguousArray<UInt8>()
@@ -724,15 +732,6 @@ private struct BloomFilterState: ~Copyable {
     }
 }
 
-private final class InvalidatorBloomFilter {
-    var state = BloomFilterState()
-
-    @inline(never)
-    func resetState(_ bloomPool: inout MutableSpan<UInt8>) {
-        state.reset(&bloomPool)
-    }
-}
-
 @inline(always)
 private func invBloomMissingHash(_ counts: Span<UInt8>, _ base: Int, _ h: UInt32) -> Bool {
     counts[base &+ Int(h & 4095)] == 0 || counts[base &+ Int((h >> 12) & 4095)] == 0
@@ -774,11 +773,6 @@ private func invElementAssignedSlot(_ element: borrowing WebCore.Element) -> Web
     WebCore.Style.styleInvalidationSlotElementAt(element, 0xFFFF_FFFF)
 }
 
-@inline(always)
-private func invElementLastChild(_ element: borrowing WebCore.Element) -> WebCore.Element? {
-    WebCore.elementTraverse(element, nil, 12)
-}
-
 @inline(never)
 private func invScopeRuleSetsObjectForElement(
     _ element: borrowing WebCore.Element,
@@ -807,7 +801,7 @@ private func invShadowScopeRuleSetsObjectForHost(
     return result
 }
 
-private struct InvFeatureScopes {
+private struct InvFeatureScopes: ~Copyable {
     var primary: FrozenScopeFeatures
     var primaryMayAffectShadow: Bool
     var extraCount: Int = 0
@@ -820,10 +814,10 @@ private struct InvFeatureScopes {
     @inline(always)
     func extra(at index: Int) -> FrozenScopeFeatures {
         switch index {
-        case 0: return extra0!
-        case 1: return extra1!
-        case 2: return extra2!
-        case 3: return extra3!
+        case 0: return extra0 ?? primary
+        case 1: return extra1 ?? primary
+        case 2: return extra2 ?? primary
+        case 3: return extra3 ?? primary
         default: return overflow[index &- 4]
         }
     }
@@ -838,6 +832,70 @@ private struct InvFeatureScopes {
         }
         extraCount &+= 1
     }
+}
+
+private let invQuickHasShadowRoot: UInt32 = 1
+private let invQuickInShadowTree: UInt32 = 2
+private let invQuickIsHTML: UInt32 = 4
+private let invQuickDocIsHTML: UInt32 = 8
+private let invQuickAssignedSlot: UInt32 = 16
+private let invQuickHasShadowOrSlot: UInt32 =
+    invQuickHasShadowRoot | invQuickInShadowTree | invQuickAssignedSlot
+
+@inline(never)
+private func invCollectFeatureScopesDirect(
+    _ element: borrowing WebCore.Element,
+    elemFlags: UInt32,
+    elementScope: borrowing SwiftScopeRuleSetsObject,
+    _ session: borrowing SwiftInvalidationSession
+) -> InvFeatureScopes {
+    if (elemFlags & invQuickHasShadowOrSlot) == 0 {
+        return InvFeatureScopes(
+            primary: elementScope.ensureFrozenFeatures(),
+            primaryMayAffectShadow: false
+        )
+    }
+
+    let hasShadow = (elemFlags & invQuickHasShadowRoot) != 0
+    var mayAffectShadow = false
+    if hasShadow {
+        let flags = invElementFlags(element)
+        if (flags & invElemFlagShadowIsUA) != 0 {
+            if elementScope.hasUserAgentPartRules {
+                mayAffectShadow = true
+            } else if (flags & invElemFlagIsMediaElement) != 0 && elementScope.hasCuePseudoElementRules {
+                mayAffectShadow = true
+            }
+        }
+    }
+
+    var out = InvFeatureScopes(
+        primary: elementScope.ensureFrozenFeatures(),
+        primaryMayAffectShadow: mayAffectShadow
+    )
+
+    if hasShadow, let shadowScopeObj = invShadowScopeRuleSetsObjectForHost(element, session) {
+        if shadowScopeObj.hasHostOrShadowTreeHostRules {
+            out.appendExtra(shadowScopeObj.ensureFrozenFeatures())
+        }
+    }
+
+    if (elemFlags & invQuickAssignedSlot) != 0 {
+        var slotOpt = invElementAssignedSlot(element)
+        while let slot = slotOpt {
+            if let slotScopeObj = invScopeRuleSetsObjectForElement(slot, session),
+                slotScopeObj.hasSlottedPseudoElementRules
+            {
+                out.appendExtra(slotScopeObj.ensureFrozenFeatures())
+            }
+            slotOpt = invElementAssignedSlot(slot)
+        }
+    }
+
+    if (elemFlags & invQuickInShadowTree) != 0 {
+        WebCore.Style.styleInvalidationElementMutate(element, 4, 0)
+    }
+    return out
 }
 
 @inline(never)
@@ -958,11 +1016,11 @@ private func invMatchInvalidationSelectorSlow(
                 return fast != 0
             }
         }
-        let storage = frozen.selectorStorages[slot]
+        let storagesSpan = frozen.selectorStorages.span
         let jitRes = WebCore.Style.styleInvalidationTryJITOrHas(
             element,
             WebCore.ElementCursor(),
-            storage,
+            storagesSpan[slot],
             startIndex,
             0,
             0
@@ -971,7 +1029,7 @@ private func invMatchInvalidationSelectorSlow(
             return jitRes != 0
         }
         return selectorCheckerMatchInvalidationFast(
-            storage: storage,
+            storage: storagesSpan[slot],
             startIndex: startIndex,
             element: element,
             scopeOrdinal: scopeOrdinal,
@@ -979,7 +1037,7 @@ private func invMatchInvalidationSelectorSlow(
         )
     }
     return selectorCheckerMatchInvalidationFast(
-        storage: frozen.selectorStorages[slot],
+        storage: frozen.selectorStorages.span[slot],
         startIndex: startIndex,
         element: element,
         scopeOrdinal: scopeOrdinal,
@@ -1130,7 +1188,17 @@ private func invElementMatchesAnyRuleWithSpans(
         let uaKey = WebCore.cursorAtomKey(cursor, 4, 0)
         if uaKey != 0 {
             let (off, cnt) = frozen.lookupShadowPseudo(bucketsSpan, uaKey)
-            if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
+            if invCheckBucket(
+                off,
+                cnt,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                bloomCounts: bloomCounts,
+                bloomBase: bloomBase
+            ) {
                 return true
             }
         }
@@ -1140,38 +1208,44 @@ private func invElementMatchesAnyRuleWithSpans(
         let idKey = WebCore.cursorAtomKey(cursor, 0, 0)
         if idKey != 0 {
             let (off, cnt) = frozen.lookupId(bucketsSpan, idKey)
-            if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
+            if invCheckBucket(
+                off,
+                cnt,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                bloomCounts: bloomCounts,
+                bloomBase: bloomBase
+            ) {
                 return true
             }
         }
     }
 
     if (mask & FrozenRuleSet.maskClass) != 0 && (qf & (1 << 1)) != 0 {
-        var inlineClasses = InlineArray<8, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
-        var inlineSpan = inlineClasses.mutableSpan
-        let total = Int(WebCore.cursorFillClassKeys(cursor, &inlineSpan))
-        let inlineLimit = total < 8 ? total : 8
-        var i = 0
-        while i < inlineLimit {
-            let classKey = UInt64(inlineClasses[i])
-            if classKey != 0 {
-                let (off, cnt) = frozen.lookupClass(bucketsSpan, classKey)
-                if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
-                    return true
-                }
+        var i: UInt32 = 0
+        while true {
+            let classKey = WebCore.cursorAtomKey(cursor, 1, i)
+            if classKey == 0 {
+                break
+            }
+            let (off, cnt) = frozen.lookupClass(bucketsSpan, classKey)
+            if invCheckBucket(
+                off,
+                cnt,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                bloomCounts: bloomCounts,
+                bloomBase: bloomBase
+            ) {
+                return true
             }
             i &+= 1
-        }
-        var j = 8
-        while j < total {
-            let classKey = WebCore.cursorAtomKey(cursor, 1, UInt32(truncatingIfNeeded: j))
-            if classKey != 0 {
-                let (off, cnt) = frozen.lookupClass(bucketsSpan, classKey)
-                if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
-                    return true
-                }
-            }
-            j &+= 1
         }
     }
 
@@ -1188,7 +1262,17 @@ private func invElementMatchesAnyRuleWithSpans(
                 isCaseInsensitiveForHTML
                 ? frozen.lookupAttrLower(bucketsSpan, key)
                 : frozen.lookupAttrLocal(bucketsSpan, key)
-            if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
+            if invCheckBucket(
+                off,
+                cnt,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                bloomCounts: bloomCounts,
+                bloomBase: bloomBase
+            ) {
                 return true
             }
             i &+= 1
@@ -1204,7 +1288,17 @@ private func invElementMatchesAnyRuleWithSpans(
                     isCaseInsensitiveForHTML
                     ? frozen.lookupAttrLower(bucketsSpan, key)
                     : frozen.lookupAttrLocal(bucketsSpan, key)
-                if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
+                if invCheckBucket(
+                    off,
+                    cnt,
+                    frozen: frozen,
+                    hotSpan: hotSpan,
+                    coldSpan: coldSpan,
+                    listSpan: listSpan,
+                    cursor: cursor,
+                    bloomCounts: bloomCounts,
+                    bloomBase: bloomBase
+                ) {
                     return true
                 }
                 j &+= 1
@@ -1214,32 +1308,77 @@ private func invElementMatchesAnyRuleWithSpans(
 
     if (mask & FrozenRuleSet.maskLink) != 0
         && (qf & (1 << 9)) != 0
-        && invCheckBucketRange(frozen.linkRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase)
+        && invCheckBucketRange(
+            frozen.linkRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            bloomCounts: bloomCounts,
+            bloomBase: bloomBase
+        )
     {
         return true
     }
 
     if (mask & FrozenRuleSet.maskFocus) != 0
-        && invCheckBucketRange(frozen.focusRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase)
+        && invCheckBucketRange(
+            frozen.focusRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            bloomCounts: bloomCounts,
+            bloomBase: bloomBase
+        )
     {
         return true
     }
 
     if (mask & FrozenRuleSet.maskFocusVisible) != 0
-        && invCheckBucketRange(frozen.focusVisibleRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase)
+        && invCheckBucketRange(
+            frozen.focusVisibleRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            bloomCounts: bloomCounts,
+            bloomBase: bloomBase
+        )
     {
         return true
     }
 
     if (mask & FrozenRuleSet.maskFullscreen) != 0
-        && invCheckBucketRange(frozen.fullscreenRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase)
+        && invCheckBucketRange(
+            frozen.fullscreenRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            bloomCounts: bloomCounts,
+            bloomBase: bloomBase
+        )
     {
         return true
     }
 
     if (mask & FrozenRuleSet.maskRoot) != 0
         && cursor == cursor.step(WebCore.ElementCursor(), 2)
-        && invCheckBucketRange(frozen.rootElementRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase)
+        && invCheckBucketRange(
+            frozen.rootElementRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            bloomCounts: bloomCounts,
+            bloomBase: bloomBase
+        )
     {
         return true
     }
@@ -1249,19 +1388,48 @@ private func invElementMatchesAnyRuleWithSpans(
         if isCaseInsensitiveForHTML {
             let tagKey = WebCore.cursorAtomKey(cursor, 2, 0)
             let (off, cnt) = frozen.lookupTagLower(bucketsSpan, tagKey)
-            if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
+            if invCheckBucket(
+                off,
+                cnt,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                bloomCounts: bloomCounts,
+                bloomBase: bloomBase
+            ) {
                 return true
             }
         } else if let element = cursor.targetElement() {
             let (off, cnt) = frozen.lookupTagUpper(bucketsSpan, WebCore.atomStringIdentity(WebCore.elementLocalNameCopy(element)))
-            if invCheckBucket(off, cnt, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase) {
+            if invCheckBucket(
+                off,
+                cnt,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                bloomCounts: bloomCounts,
+                bloomBase: bloomBase
+            ) {
                 return true
             }
         }
     }
 
     if (mask & FrozenRuleSet.maskUniversal) != 0
-        && invCheckBucketRange(frozen.universalRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, bloomCounts: bloomCounts, bloomBase: bloomBase)
+        && invCheckBucketRange(
+            frozen.universalRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            bloomCounts: bloomCounts,
+            bloomBase: bloomBase
+        )
     {
         return true
     }
@@ -1272,19 +1440,46 @@ private func invElementMatchesAnyRuleWithSpans(
 
     if (mask & FrozenRuleSet.maskSlotted) != 0
         && cursor.hasFlag(16)
-        && invCheckBucketRange(frozen.slottedRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, scopeOrdinal: 1, bloomCounts: emptyBloom)
+        && invCheckBucketRange(
+            frozen.slottedRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            scopeOrdinal: 1,
+            bloomCounts: emptyBloom
+        )
     {
         return true
     }
 
     if (qf & (1 << 11)) != 0 {
         if (mask & FrozenRuleSet.maskShadowHostUniversal) != 0
-            && invCheckBucketRange(frozen.shadowHostUniversalRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, scopeOrdinal: 127, bloomCounts: emptyBloom)
+            && invCheckBucketRange(
+                frozen.shadowHostUniversalRulesRange,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                scopeOrdinal: 127,
+                bloomCounts: emptyBloom
+            )
         {
             return true
         }
         if (mask & FrozenRuleSet.maskHost) != 0
-            && invCheckBucketRange(frozen.hostRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, scopeOrdinal: 127, bloomCounts: emptyBloom)
+            && invCheckBucketRange(
+                frozen.hostRulesRange,
+                frozen: frozen,
+                hotSpan: hotSpan,
+                coldSpan: coldSpan,
+                listSpan: listSpan,
+                cursor: cursor,
+                scopeOrdinal: 127,
+                bloomCounts: emptyBloom
+            )
         {
             return true
         }
@@ -1293,7 +1488,16 @@ private func invElementMatchesAnyRuleWithSpans(
     if (mask & FrozenRuleSet.maskPart) != 0
         && (qf & (1 << 10)) != 0
         && cursor.hasFlag(17)
-        && invCheckBucketRange(frozen.partRulesRange, frozen: frozen, hotSpan: hotSpan, coldSpan: coldSpan, listSpan: listSpan, cursor: cursor, scopeOrdinal: 0, bloomCounts: emptyBloom)
+        && invCheckBucketRange(
+            frozen.partRulesRange,
+            frozen: frozen,
+            hotSpan: hotSpan,
+            coldSpan: coldSpan,
+            listSpan: listSpan,
+            cursor: cursor,
+            scopeOrdinal: 0,
+            bloomCounts: emptyBloom
+        )
     {
         return true
     }
@@ -1389,6 +1593,7 @@ private func invInvalidateInShadowTreeIfNeeded(
     entries: Span<PendingMatchElementEntry>,
     ruleInfo: InvalidatorRuleInformation,
     bloomPool: inout MutableSpan<UInt8>,
+    bloomSlot: UInt8 = 0,
     traversalCount: inout Int
 ) {
     let firstShadowCursor = cursor.step(WebCore.ElementCursor(), 0)
@@ -1403,27 +1608,24 @@ private func invInvalidateInShadowTreeIfNeeded(
     }
 
     if ruleInfo.hasHostPseudoClassRulesMatchingInShadowTree {
-        var shadowFilter: InvalidatorBloomFilter? = nil
+        var shadowBloom = BloomFilterState()
         var childCursor = firstShadowCursor
         while !childCursor.isNull() {
-            if let f = shadowFilter {
-                f.state.reset(&bloomPool)
-            }
+            shadowBloom.reset(&bloomPool)
             invInvalidateStyleForTree(
                 root: childCursor,
                 session: session,
                 entries: entries,
                 ruleInfo: ruleInfo,
                 useBloom: true,
-                bloomFilter: &shadowFilter,
+                bloomState: &shadowBloom,
+                bloomSlot: bloomSlot,
                 bloomPool: &bloomPool,
                 traversalCount: &traversalCount
             )
             childCursor = childCursor.nextElementSibling()
         }
-        if let f = shadowFilter {
-            session.releaseBloomFilter(f, &bloomPool)
-        }
+        shadowBloom.reset(&bloomPool)
     }
 
     if ruleInfo.hasCuePseudoElementRules && (flags & invElemFlagIsMediaElement) != 0 {
@@ -1443,18 +1645,20 @@ private func invInvalidateIfNeeded(
     ruleInfo: InvalidatorRuleInformation,
     bloomPool: inout MutableSpan<UInt8>,
     bloomBase: Int = -1,
+    nextBloomSlot: UInt8 = 0,
     fallbackCounts: Span<UInt8> = Span<UInt8>(),
     traversalCount: inout Int
 ) -> Bool {
     traversalCount &+= 1
     let ff = cursor.fastFlags()
-    if (ff & (1 << 11)) != 0 {
+    if ruleInfo.hasAnyShadowRule && (ff & (1 << 11)) != 0 {
         invInvalidateInShadowTreeIfNeeded(
             cursor: cursor,
             session: session,
             entries: entries,
             ruleInfo: ruleInfo,
             bloomPool: &bloomPool,
+            bloomSlot: nextBloomSlot,
             traversalCount: &traversalCount
         )
     }
@@ -1519,16 +1723,18 @@ private func invInvalidateIfNeededFallback(
     entries: Span<PendingMatchElementEntry>,
     ruleInfo: InvalidatorRuleInformation,
     bf: inout BloomFilterState,
+    nextBloomSlot: UInt8,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
 ) -> Bool {
-    return invInvalidateIfNeeded(
+    invInvalidateIfNeeded(
         cursor: cursor,
         session: session,
         entries: entries,
         ruleInfo: ruleInfo,
         bloomPool: &bloomPool,
         bloomBase: -1,
+        nextBloomSlot: nextBloomSlot,
         fallbackCounts: bf.fallbackCounts.span,
         traversalCount: &traversalCount
     )
@@ -1543,6 +1749,7 @@ private func invInvalidateIfNeededWithState(
     ruleInfo: InvalidatorRuleInformation,
     useBloom: Bool,
     bloomState: inout BloomFilterState,
+    nextBloomSlot: UInt8,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
 ) -> Bool {
@@ -1555,6 +1762,7 @@ private func invInvalidateIfNeededWithState(
                 ruleInfo: ruleInfo,
                 bloomPool: &bloomPool,
                 bloomBase: Int(bloomState.slotId) &* 4096,
+                nextBloomSlot: nextBloomSlot,
                 traversalCount: &traversalCount
             )
         }
@@ -1564,6 +1772,7 @@ private func invInvalidateIfNeededWithState(
             entries: entries,
             ruleInfo: ruleInfo,
             bf: &bloomState,
+            nextBloomSlot: nextBloomSlot,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
         )
@@ -1575,40 +1784,7 @@ private func invInvalidateIfNeededWithState(
         ruleInfo: ruleInfo,
         bloomPool: &bloomPool,
         bloomBase: -1,
-        traversalCount: &traversalCount
-    )
-}
-
-@inline(always)
-private func invInvalidateIfNeededWithFilter(
-    cursor: WebCore.ElementCursor,
-    session: borrowing SwiftInvalidationSession,
-    entries: Span<PendingMatchElementEntry>,
-    ruleInfo: InvalidatorRuleInformation,
-    useBloom: Bool,
-    bloomFilter: InvalidatorBloomFilter?,
-    bloomPool: inout MutableSpan<UInt8>,
-    traversalCount: inout Int
-) -> Bool {
-    if useBloom, let bf = bloomFilter {
-        return invInvalidateIfNeededWithState(
-            cursor: cursor,
-            session: session,
-            entries: entries,
-            ruleInfo: ruleInfo,
-            useBloom: true,
-            bloomState: &bf.state,
-            bloomPool: &bloomPool,
-            traversalCount: &traversalCount
-        )
-    }
-    return invInvalidateIfNeeded(
-        cursor: cursor,
-        session: session,
-        entries: entries,
-        ruleInfo: ruleInfo,
-        bloomPool: &bloomPool,
-        bloomBase: -1,
+        nextBloomSlot: nextBloomSlot,
         traversalCount: &traversalCount
     )
 }
@@ -1628,6 +1804,7 @@ private func invInvalidateSingleEntryIfNeeded(
     hasSlotted: Bool,
     usePoolBloom: Bool,
     poolBloomBase: Int,
+    nextBloomSlot: UInt8,
     fallbackCounts: Span<UInt8>,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
@@ -1635,13 +1812,14 @@ private func invInvalidateSingleEntryIfNeeded(
     traversalCount &+= 1
     let ff = cursor.fastFlags()
     if (ff & ((1 << 11) | (1 << 22))) != 0 {
-        if (ff & (1 << 11)) != 0 {
+        if ruleInfo.hasAnyShadowRule && (ff & (1 << 11)) != 0 {
             invInvalidateInShadowTreeIfNeeded(
                 cursor: cursor,
                 session: session,
                 entries: entries,
                 ruleInfo: ruleInfo,
                 bloomPool: &bloomPool,
+                bloomSlot: nextBloomSlot,
                 traversalCount: &traversalCount
             )
         }
@@ -1714,6 +1892,8 @@ private func invWalkDescendantsSingleWithBloom(
     let poolBloomBase = usePoolBloom ? (Int(bloomState.slotId) &* 4096) : -1
     var cur = firstChild
 
+    let allowShadowTraversal = !ruleInfo.hasAnyShadowRule && !ruleInfo.hasRulesMatchingShadowHost
+    let nextBloomSlot: UInt8 = bloomState.slotId < 4 ? (bloomState.slotId &+ 1) : 4
     if usePoolBloom {
         let emptyFallback = Span<UInt8>()
         while !cur.isNull() {
@@ -1731,12 +1911,13 @@ private func invWalkDescendantsSingleWithBloom(
                 hasSlotted: hasSlotted,
                 usePoolBloom: true,
                 poolBloomBase: poolBloomBase,
+                nextBloomSlot: nextBloomSlot,
                 fallbackCounts: emptyFallback,
                 bloomPool: &bloomPool,
                 traversalCount: &traversalCount
             )
             var popCount: Int32 = 0
-            let next = WebCore.cursorStepDescendant(cur, root, checkDescendants, &popCount)
+            let next = WebCore.cursorStepDescendant(cur, root, checkDescendants, &popCount, allowShadowTraversal)
             if !next.isNull() {
                 if popCount < 0 {
                     bloomState.pushParentFast(cur, &bloomPool, base: poolBloomBase)
@@ -1763,12 +1944,13 @@ private func invWalkDescendantsSingleWithBloom(
                 hasSlotted: hasSlotted,
                 usePoolBloom: false,
                 poolBloomBase: -1,
+                nextBloomSlot: nextBloomSlot,
                 fallbackCounts: bloomState.fallbackCounts.span,
                 bloomPool: &bloomPool,
                 traversalCount: &traversalCount
             )
             var popCount: Int32 = 0
-            let next = WebCore.cursorStepDescendant(cur, root, checkDescendants, &popCount)
+            let next = WebCore.cursorStepDescendant(cur, root, checkDescendants, &popCount, allowShadowTraversal)
             if !next.isNull() {
                 if popCount < 0 {
                     bloomState.pushParent(cur, &bloomPool)
@@ -1792,17 +1974,14 @@ private func invInvalidateStyleForDescendantsSingle(
     singleIsNeg: Bool,
     ruleInfo: InvalidatorRuleInformation,
     useBloom: Bool,
-    bloomFilter: inout InvalidatorBloomFilter?,
+    bloomState: inout BloomFilterState,
+    bloomSlot: UInt8 = 0,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
 ) {
     if useBloom {
-        let bf: InvalidatorBloomFilter
-        if let existing = bloomFilter {
-            bf = existing
-        } else {
-            bf = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
-            bloomFilter = bf
+        if !bloomState.isActive {
+            bloomState.attachSlot(bloomSlot < 4 ? bloomSlot : 0xFF, hasPool: bloomPool.count >= 16384)
         }
         invWalkDescendantsSingleWithBloom(
             root: root,
@@ -1812,7 +1991,7 @@ private func invInvalidateStyleForDescendantsSingle(
             singleFrozen: singleFrozen,
             singleIsNeg: singleIsNeg,
             ruleInfo: ruleInfo,
-            bloomState: &bf.state,
+            bloomState: &bloomState,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
         )
@@ -1824,6 +2003,7 @@ private func invInvalidateStyleForDescendantsSingle(
     let listSpan = singleFrozen.selectorLists.span
     let hasSlotted = ruleInfo.hasSlottedPseudoElementRules
     let emptyFallback = Span<UInt8>()
+    let childBloomSlot: UInt8 = bloomSlot < 4 ? (bloomSlot &+ 1) : 4
     var cur = firstChild
     while !cur.isNull() {
         let checkDescendants = invInvalidateSingleEntryIfNeeded(
@@ -1840,6 +2020,7 @@ private func invInvalidateStyleForDescendantsSingle(
             hasSlotted: hasSlotted,
             usePoolBloom: false,
             poolBloomBase: -1,
+            nextBloomSlot: childBloomSlot,
             fallbackCounts: emptyFallback,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
@@ -1864,6 +2045,7 @@ private func invWalkDescendantsMultiWithBloom(
     let parentDepth = bloomState.depth &- 1
     let usePoolBloom = bloomState.slotId < 4 && bloomPool.count >= 16384
     let poolBloomBase = usePoolBloom ? (Int(bloomState.slotId) &* 4096) : -1
+    let nextBloomSlot: UInt8 = bloomState.slotId < 4 ? (bloomState.slotId &+ 1) : 4
     var cur = firstChild
 
     if usePoolBloom {
@@ -1875,6 +2057,7 @@ private func invWalkDescendantsMultiWithBloom(
                 ruleInfo: ruleInfo,
                 bloomPool: &bloomPool,
                 bloomBase: poolBloomBase,
+                nextBloomSlot: nextBloomSlot,
                 traversalCount: &traversalCount
             )
             var popCount: Int32 = 0
@@ -1897,6 +2080,7 @@ private func invWalkDescendantsMultiWithBloom(
                 entries: entries,
                 ruleInfo: ruleInfo,
                 bf: &bloomState,
+                nextBloomSlot: nextBloomSlot,
                 bloomPool: &bloomPool,
                 traversalCount: &traversalCount
             )
@@ -1921,7 +2105,8 @@ private func invInvalidateStyleForDescendants(
     entries: Span<PendingMatchElementEntry>,
     ruleInfo: InvalidatorRuleInformation,
     useBloom: Bool,
-    bloomFilter: inout InvalidatorBloomFilter?,
+    bloomState: inout BloomFilterState,
+    bloomSlot: UInt8 = 0,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
 ) {
@@ -1941,19 +2126,16 @@ private func invInvalidateStyleForDescendants(
             singleIsNeg: singleEntry.isNegation,
             ruleInfo: ruleInfo,
             useBloom: useBloom,
-            bloomFilter: &bloomFilter,
+            bloomState: &bloomState,
+            bloomSlot: bloomSlot,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
         )
         return
     }
     if useBloom {
-        let bf: InvalidatorBloomFilter
-        if let existing = bloomFilter {
-            bf = existing
-        } else {
-            bf = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
-            bloomFilter = bf
+        if !bloomState.isActive {
+            bloomState.attachSlot(bloomSlot < 4 ? bloomSlot : 0xFF, hasPool: bloomPool.count >= 16384)
         }
         invWalkDescendantsMultiWithBloom(
             root: root,
@@ -1961,12 +2143,13 @@ private func invInvalidateStyleForDescendants(
             session: session,
             entries: entries,
             ruleInfo: ruleInfo,
-            bloomState: &bf.state,
+            bloomState: &bloomState,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
         )
         return
     }
+    let childBloomSlot: UInt8 = bloomSlot < 4 ? (bloomSlot &+ 1) : 4
     var cur = firstChild
     while !cur.isNull() {
         let checkDescendants = invInvalidateIfNeeded(
@@ -1976,6 +2159,7 @@ private func invInvalidateStyleForDescendants(
             ruleInfo: ruleInfo,
             bloomPool: &bloomPool,
             bloomBase: -1,
+            nextBloomSlot: childBloomSlot,
             traversalCount: &traversalCount
         )
         var popCount: Int32 = 0
@@ -1996,6 +2180,7 @@ private func invInvalidateTreeRootWithBloomState(
     listSpan: Span<WebCore.CSSSelectorList>,
     ruleInfo: InvalidatorRuleInformation,
     bloomState: inout BloomFilterState,
+    nextBloomSlot: UInt8,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
 ) -> Bool {
@@ -2015,6 +2200,7 @@ private func invInvalidateTreeRootWithBloomState(
                 hasSlotted: ruleInfo.hasSlottedPseudoElementRules,
                 usePoolBloom: true,
                 poolBloomBase: Int(bloomState.slotId) &* 4096,
+                nextBloomSlot: nextBloomSlot,
                 fallbackCounts: Span<UInt8>(),
                 bloomPool: &bloomPool,
                 traversalCount: &traversalCount
@@ -2034,6 +2220,7 @@ private func invInvalidateTreeRootWithBloomState(
             hasSlotted: ruleInfo.hasSlottedPseudoElementRules,
             usePoolBloom: false,
             poolBloomBase: -1,
+            nextBloomSlot: nextBloomSlot,
             fallbackCounts: bloomState.fallbackCounts.span,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
@@ -2053,6 +2240,7 @@ private func invInvalidateTreeRootWithBloomState(
         hasSlotted: ruleInfo.hasSlottedPseudoElementRules,
         usePoolBloom: false,
         poolBloomBase: -1,
+        nextBloomSlot: nextBloomSlot,
         fallbackCounts: Span<UInt8>(),
         bloomPool: &bloomPool,
         traversalCount: &traversalCount
@@ -2067,7 +2255,8 @@ private func invInvalidateStyleForTreeSingle(
     singleIsNeg: Bool,
     ruleInfo: InvalidatorRuleInformation,
     useBloom: Bool,
-    bloomFilter: inout InvalidatorBloomFilter?,
+    bloomState: inout BloomFilterState,
+    bloomSlot: UInt8 = 0,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
 ) {
@@ -2075,8 +2264,9 @@ private func invInvalidateStyleForTreeSingle(
     let hotSpan = singleFrozen.hotEntries.span
     let coldSpan = singleFrozen.coldEntries.span
     let listSpan = singleFrozen.selectorLists.span
+    let childBloomSlot: UInt8 = bloomSlot < 4 ? (bloomSlot &+ 1) : 4
     let checkDescendants: Bool
-    if useBloom, let bf = bloomFilter {
+    if useBloom && bloomState.isActive {
         checkDescendants = invInvalidateTreeRootWithBloomState(
             root: root,
             session: session,
@@ -2088,7 +2278,8 @@ private func invInvalidateStyleForTreeSingle(
             coldSpan: coldSpan,
             listSpan: listSpan,
             ruleInfo: ruleInfo,
-            bloomState: &bf.state,
+            bloomState: &bloomState,
+            nextBloomSlot: childBloomSlot,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
         )
@@ -2107,6 +2298,7 @@ private func invInvalidateStyleForTreeSingle(
             hasSlotted: ruleInfo.hasSlottedPseudoElementRules,
             usePoolBloom: false,
             poolBloomBase: -1,
+            nextBloomSlot: childBloomSlot,
             fallbackCounts: Span<UInt8>(),
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
@@ -2129,7 +2321,8 @@ private func invInvalidateStyleForTreeSingle(
         singleIsNeg: singleIsNeg,
         ruleInfo: ruleInfo,
         useBloom: useBloom,
-        bloomFilter: &bloomFilter,
+        bloomState: &bloomState,
+        bloomSlot: bloomSlot,
         bloomPool: &bloomPool,
         traversalCount: &traversalCount
     )
@@ -2142,7 +2335,8 @@ private func invInvalidateStyleForTree(
     entries: Span<PendingMatchElementEntry>,
     ruleInfo: InvalidatorRuleInformation,
     useBloom: Bool,
-    bloomFilter: inout InvalidatorBloomFilter?,
+    bloomState: inout BloomFilterState,
+    bloomSlot: UInt8 = 0,
     bloomPool: inout MutableSpan<UInt8>,
     traversalCount: inout Int
 ) {
@@ -2156,19 +2350,22 @@ private func invInvalidateStyleForTree(
             singleIsNeg: singleEntry.isNegation,
             ruleInfo: ruleInfo,
             useBloom: useBloom,
-            bloomFilter: &bloomFilter,
+            bloomState: &bloomState,
+            bloomSlot: bloomSlot,
             bloomPool: &bloomPool,
             traversalCount: &traversalCount
         )
         return
     }
-    let checkDescendants = invInvalidateIfNeededWithFilter(
+    let childBloomSlot: UInt8 = bloomSlot < 4 ? (bloomSlot &+ 1) : 4
+    let checkDescendants = invInvalidateIfNeededWithState(
         cursor: root,
         session: session,
         entries: entries,
         ruleInfo: ruleInfo,
         useBloom: useBloom,
-        bloomFilter: bloomFilter,
+        bloomState: &bloomState,
+        nextBloomSlot: childBloomSlot,
         bloomPool: &bloomPool,
         traversalCount: &traversalCount
     )
@@ -2181,7 +2378,8 @@ private func invInvalidateStyleForTree(
         entries: entries,
         ruleInfo: ruleInfo,
         useBloom: useBloom,
-        bloomFilter: &bloomFilter,
+        bloomState: &bloomState,
+        bloomSlot: bloomSlot,
         bloomPool: &bloomPool,
         traversalCount: &traversalCount
     )
@@ -2614,20 +2812,18 @@ private func invInvalidateStyleWithMatchElement(
                 child = WebCore.cursorStepDescendant(child, cursor, false, &dummyPop)
             }
         case .Ancestor:
-            var filter: InvalidatorBloomFilter? = nil
+            var filter = BloomFilterState()
             invInvalidateStyleForDescendants(
                 root: cursor,
                 session: session,
                 entries: entries,
                 ruleInfo: ruleInfo,
                 useBloom: true,
-                bloomFilter: &filter,
+                bloomState: &filter,
                 bloomPool: &bloomPool,
                 traversalCount: &traversalCount
             )
-            if let f = filter {
-                session.releaseBloomFilter(f, &bloomPool)
-            }
+            filter.reset(&bloomPool)
         case .DirectSibling:
             let sibling = cursor.nextElementSibling()
             if !sibling.isNull() {
@@ -2685,7 +2881,7 @@ private func invInvalidateStyleWithMatchElement(
                 sib = sib.nextElementSibling()
             }
         case .AncestorSibling:
-            var filter: InvalidatorBloomFilter? = nil
+            var filter = BloomFilterState()
             var sib = cursor.nextElementSibling()
             while !sib.isNull() {
                 invInvalidateStyleForDescendants(
@@ -2694,15 +2890,13 @@ private func invInvalidateStyleWithMatchElement(
                     entries: entries,
                     ruleInfo: ruleInfo,
                     useBloom: true,
-                    bloomFilter: &filter,
+                    bloomState: &filter,
                     bloomPool: &bloomPool,
                     traversalCount: &traversalCount
                 )
                 sib = sib.nextElementSibling()
             }
-            if let f = filter {
-                session.releaseBloomFilter(f, &bloomPool)
-            }
+            filter.reset(&bloomPool)
         case .ParentAnySibling:
             var sib = invFirstParentChild(cursor)
             while !sib.isNull() {
@@ -2722,7 +2916,7 @@ private func invInvalidateStyleWithMatchElement(
                 sib = sib.nextElementSibling()
             }
         case .AncestorAnySibling:
-            var filter: InvalidatorBloomFilter? = nil
+            var filter = BloomFilterState()
             var sib = invFirstParentChild(cursor)
             while !sib.isNull() {
                 invInvalidateStyleForDescendants(
@@ -2731,15 +2925,13 @@ private func invInvalidateStyleWithMatchElement(
                     entries: entries,
                     ruleInfo: ruleInfo,
                     useBloom: true,
-                    bloomFilter: &filter,
+                    bloomState: &filter,
                     bloomPool: &bloomPool,
                     traversalCount: &traversalCount
                 )
                 sib = sib.nextElementSibling()
             }
-            if let f = filter {
-                session.releaseBloomFilter(f, &bloomPool)
-            }
+            filter.reset(&bloomPool)
         case .Host:
             if (cursor.fastFlags() & (1 << 11)) != 0 {
                 invInvalidateInShadowTreeIfNeeded(
@@ -2777,13 +2969,15 @@ private func invInvalidateStyleWithMatchElement(
         if matchElement.relation == .Parent && hasRelation == .Child {
             var sib = invFirstParentChild(cursor)
             if !sib.isNull() {
-                let filter = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
+                var filter = BloomFilterState()
+                filter.attachSlot(0, hasPool: bloomPool.count >= 16384)
                 let parent = cursor.parentElement()
                 if !parent.isNull() {
-                    filter.state.pushParentInitializingIfNeeded(parent, &bloomPool)
+                    filter.pushParentInitializingIfNeeded(parent, &bloomPool)
                 }
-                let poolBase = (filter.state.isInitialized && filter.state.slotId < 4 && bloomPool.count >= 16384)
-                    ? (Int(filter.state.slotId) &* 4096) : -1
+                let poolBase =
+                    (filter.isInitialized && filter.slotId < 4 && bloomPool.count >= 16384)
+                    ? (Int(filter.slotId) &* 4096) : -1
                 while !sib.isNull() {
                     if poolBase >= 0 {
                         _ = invInvalidateIfNeeded(
@@ -2793,6 +2987,7 @@ private func invInvalidateStyleWithMatchElement(
                             ruleInfo: ruleInfo,
                             bloomPool: &bloomPool,
                             bloomBase: poolBase,
+                            nextBloomSlot: 1,
                             traversalCount: &traversalCount
                         )
                     } else {
@@ -2802,14 +2997,15 @@ private func invInvalidateStyleWithMatchElement(
                             entries: entries,
                             ruleInfo: ruleInfo,
                             useBloom: true,
-                            bloomState: &filter.state,
+                            bloomState: &filter,
+                            nextBloomSlot: 1,
                             bloomPool: &bloomPool,
                             traversalCount: &traversalCount
                         )
                     }
                     sib = sib.nextElementSibling()
                 }
-                session.releaseBloomFilter(filter, &bloomPool)
+                filter.reset(&bloomPool)
             }
             return
         }
@@ -2821,12 +3017,14 @@ private func invInvalidateStyleWithMatchElement(
                 cur = cur.parentElement()
             }
             if !ancestors.isEmpty {
-                let filter = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
-                let poolBase = (filter.state.slotId < 4 && bloomPool.count >= 16384)
-                    ? (Int(filter.state.slotId) &* 4096) : -1
+                var filter = BloomFilterState()
+                filter.attachSlot(0, hasPool: bloomPool.count >= 16384)
+                let poolBase =
+                    (filter.slotId < 4 && bloomPool.count >= 16384)
+                    ? (Int(filter.slotId) &* 4096) : -1
                 while !ancestors.isEmpty {
                     let anc = ancestors.pop()
-                    filter.state.pushParent(anc, &bloomPool)
+                    filter.pushParent(anc, &bloomPool)
                     var child = anc.firstElementChild()
                     while !child.isNull() {
                         if poolBase >= 0 {
@@ -2837,6 +3035,7 @@ private func invInvalidateStyleWithMatchElement(
                                 ruleInfo: ruleInfo,
                                 bloomPool: &bloomPool,
                                 bloomBase: poolBase,
+                                nextBloomSlot: 1,
                                 traversalCount: &traversalCount
                             )
                         } else {
@@ -2846,7 +3045,8 @@ private func invInvalidateStyleWithMatchElement(
                                 entries: entries,
                                 ruleInfo: ruleInfo,
                                 useBloom: true,
-                                bloomState: &filter.state,
+                                bloomState: &filter,
+                                nextBloomSlot: 1,
                                 bloomPool: &bloomPool,
                                 traversalCount: &traversalCount
                             )
@@ -2854,27 +3054,25 @@ private func invInvalidateStyleWithMatchElement(
                         child = child.nextElementSibling()
                     }
                 }
-                session.releaseBloomFilter(filter, &bloomPool)
+                filter.reset(&bloomPool)
             }
             return
         }
         if matchElement.relation == .Ancestor && hasRelation == .Child {
             let parent = cursor.parentElement()
             if !parent.isNull() {
-                var filter: InvalidatorBloomFilter? = nil
+                var filter = BloomFilterState()
                 invInvalidateStyleForDescendants(
                     root: parent,
                     session: session,
                     entries: entries,
                     ruleInfo: ruleInfo,
                     useBloom: true,
-                    bloomFilter: &filter,
+                    bloomState: &filter,
                     bloomPool: &bloomPool,
                     traversalCount: &traversalCount
                 )
-                if let f = filter {
-                    session.releaseBloomFilter(f, &bloomPool)
-                }
+                filter.reset(&bloomPool)
             }
             return
         }
@@ -2885,18 +3083,17 @@ private func invInvalidateStyleWithMatchElement(
                 return
             }
             if !shadowChild.isNull() {
-                var shadowFilter: InvalidatorBloomFilter? = nil
+                var shadowFilter = BloomFilterState()
                 while !shadowChild.isNull() {
-                    if let f = shadowFilter {
-                        f.state.reset(&bloomPool)
-                    }
-                    _ = invInvalidateIfNeededWithFilter(
+                    shadowFilter.reset(&bloomPool)
+                    _ = invInvalidateIfNeededWithState(
                         cursor: shadowChild,
                         session: session,
                         entries: entries,
                         ruleInfo: ruleInfo,
                         useBloom: true,
-                        bloomFilter: shadowFilter,
+                        bloomState: &shadowFilter,
+                        nextBloomSlot: 1,
                         bloomPool: &bloomPool,
                         traversalCount: &traversalCount
                     )
@@ -2906,15 +3103,13 @@ private func invInvalidateStyleWithMatchElement(
                         entries: entries,
                         ruleInfo: ruleInfo,
                         useBloom: true,
-                        bloomFilter: &shadowFilter,
+                        bloomState: &shadowFilter,
                         bloomPool: &bloomPool,
                         traversalCount: &traversalCount
                     )
                     shadowChild = shadowChild.nextElementSibling()
                 }
-                if let f = shadowFilter {
-                    session.releaseBloomFilter(f, &bloomPool)
-                }
+                shadowFilter.reset(&bloomPool)
             }
             if !host.isNull() {
                 _ = invInvalidateIfNeeded(
@@ -2955,20 +3150,18 @@ private func invInvalidateStyleWithMatchElement(
                 }
             }
             if !scopeCursor.isNull() {
-                var filter: InvalidatorBloomFilter? = nil
+                var filter = BloomFilterState()
                 invInvalidateStyleForDescendants(
                     root: scopeCursor,
                     session: session,
                     entries: entries,
                     ruleInfo: ruleInfo,
                     useBloom: true,
-                    bloomFilter: &filter,
+                    bloomState: &filter,
                     bloomPool: &bloomPool,
                     traversalCount: &traversalCount
                 )
-                if let f = filter {
-                    session.releaseBloomFilter(f, &bloomPool)
-                }
+                filter.reset(&bloomPool)
             }
             return
         }
@@ -2986,20 +3179,18 @@ private func invInvalidateStyleWithMatchElement(
         if hasScopeBreaking {
             let docEl = cursor.step(WebCore.ElementCursor(), 2)
             if !docEl.isNull() {
-                var filter: InvalidatorBloomFilter? = nil
+                var filter = BloomFilterState()
                 invInvalidateStyleForDescendants(
                     root: docEl,
                     session: session,
                     entries: entries,
                     ruleInfo: ruleInfo,
                     useBloom: true,
-                    bloomFilter: &filter,
+                    bloomState: &filter,
                     bloomPool: &bloomPool,
                     traversalCount: &traversalCount
                 )
-                if let f = filter {
-                    session.releaseBloomFilter(f, &bloomPool)
-                }
+                filter.reset(&bloomPool)
             }
             return
         }
@@ -3009,10 +3200,12 @@ private func invInvalidateStyleWithMatchElement(
             if !scopeEl.isNull() {
                 var child = scopeEl.firstElementChild()
                 if !child.isNull() {
-                    let filter = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
-                    filter.state.pushParentInitializingIfNeeded(scopeEl, &bloomPool)
-                    let poolBase = (filter.state.slotId < 4 && bloomPool.count >= 16384)
-                        ? (Int(filter.state.slotId) &* 4096) : -1
+                    var filter = BloomFilterState()
+                    filter.attachSlot(0, hasPool: bloomPool.count >= 16384)
+                    filter.pushParentInitializingIfNeeded(scopeEl, &bloomPool)
+                    let poolBase =
+                        (filter.slotId < 4 && bloomPool.count >= 16384)
+                        ? (Int(filter.slotId) &* 4096) : -1
                     while !child.isNull() {
                         if poolBase >= 0 {
                             _ = invInvalidateIfNeeded(
@@ -3022,6 +3215,7 @@ private func invInvalidateStyleWithMatchElement(
                                 ruleInfo: ruleInfo,
                                 bloomPool: &bloomPool,
                                 bloomBase: poolBase,
+                                nextBloomSlot: 1,
                                 traversalCount: &traversalCount
                             )
                         } else {
@@ -3031,14 +3225,15 @@ private func invInvalidateStyleWithMatchElement(
                                 entries: entries,
                                 ruleInfo: ruleInfo,
                                 useBloom: true,
-                                bloomState: &filter.state,
+                                bloomState: &filter,
+                                nextBloomSlot: 1,
                                 bloomPool: &bloomPool,
                                 traversalCount: &traversalCount
                             )
                         }
                         child = child.nextElementSibling()
                     }
-                    session.releaseBloomFilter(filter, &bloomPool)
+                    filter.reset(&bloomPool)
                 }
             }
             return
@@ -3046,32 +3241,32 @@ private func invInvalidateStyleWithMatchElement(
         if matchElement.relation == .Ancestor && hasRelation == .DirectSibling {
             let scopeEl = cursor.previousElementSibling()
             if !scopeEl.isNull() {
-                var filter: InvalidatorBloomFilter? = nil
+                var filter = BloomFilterState()
                 invInvalidateStyleForDescendants(
                     root: scopeEl,
                     session: session,
                     entries: entries,
                     ruleInfo: ruleInfo,
                     useBloom: true,
-                    bloomFilter: &filter,
+                    bloomState: &filter,
                     bloomPool: &bloomPool,
                     traversalCount: &traversalCount
                 )
-                if let f = filter {
-                    session.releaseBloomFilter(f, &bloomPool)
-                }
+                filter.reset(&bloomPool)
             }
             return
         }
         if matchElement.relation == .Parent && hasRelation == .IndirectSibling {
             var scopeEl = cursor.previousElementSibling()
             if !scopeEl.isNull() {
-                let filter = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
-                let poolBase = (filter.state.slotId < 4 && bloomPool.count >= 16384)
-                    ? (Int(filter.state.slotId) &* 4096) : -1
+                var filter = BloomFilterState()
+                filter.attachSlot(0, hasPool: bloomPool.count >= 16384)
+                let poolBase =
+                    (filter.slotId < 4 && bloomPool.count >= 16384)
+                    ? (Int(filter.slotId) &* 4096) : -1
                 while !scopeEl.isNull() {
-                    filter.state.reset(&bloomPool)
-                    filter.state.pushParentInitializingIfNeeded(scopeEl, &bloomPool)
+                    filter.reset(&bloomPool)
+                    filter.pushParentInitializingIfNeeded(scopeEl, &bloomPool)
                     var child = scopeEl.firstElementChild()
                     while !child.isNull() {
                         if poolBase >= 0 {
@@ -3082,6 +3277,7 @@ private func invInvalidateStyleWithMatchElement(
                                 ruleInfo: ruleInfo,
                                 bloomPool: &bloomPool,
                                 bloomBase: poolBase,
+                                nextBloomSlot: 1,
                                 traversalCount: &traversalCount
                             )
                         } else {
@@ -3091,7 +3287,8 @@ private func invInvalidateStyleWithMatchElement(
                                 entries: entries,
                                 ruleInfo: ruleInfo,
                                 useBloom: true,
-                                bloomState: &filter.state,
+                                bloomState: &filter,
+                                nextBloomSlot: 1,
                                 bloomPool: &bloomPool,
                                 traversalCount: &traversalCount
                             )
@@ -3100,51 +3297,45 @@ private func invInvalidateStyleWithMatchElement(
                     }
                     scopeEl = scopeEl.previousElementSibling()
                 }
-                session.releaseBloomFilter(filter, &bloomPool)
+                filter.reset(&bloomPool)
             }
             return
         }
         if matchElement.relation == .Ancestor && hasRelation == .IndirectSibling {
-            var filter: InvalidatorBloomFilter? = nil
+            var filter = BloomFilterState()
             var scopeEl = cursor.previousElementSibling()
             while !scopeEl.isNull() {
-                if let f = filter {
-                    f.state.reset(&bloomPool)
-                }
+                filter.reset(&bloomPool)
                 invInvalidateStyleForDescendants(
                     root: scopeEl,
                     session: session,
                     entries: entries,
                     ruleInfo: ruleInfo,
                     useBloom: true,
-                    bloomFilter: &filter,
+                    bloomState: &filter,
                     bloomPool: &bloomPool,
                     traversalCount: &traversalCount
                 )
                 scopeEl = scopeEl.previousElementSibling()
             }
-            if let f = filter {
-                session.releaseBloomFilter(f, &bloomPool)
-            }
+            filter.reset(&bloomPool)
             return
         }
 
         let docEl = cursor.step(WebCore.ElementCursor(), 2)
         if !docEl.isNull() {
-            var filter: InvalidatorBloomFilter? = nil
+            var filter = BloomFilterState()
             invInvalidateStyleForDescendants(
                 root: docEl,
                 session: session,
                 entries: entries,
                 ruleInfo: ruleInfo,
                 useBloom: true,
-                bloomFilter: &filter,
+                bloomState: &filter,
                 bloomPool: &bloomPool,
                 traversalCount: &traversalCount
             )
-            if let f = filter {
-                session.releaseBloomFilter(f, &bloomPool)
-            }
+            filter.reset(&bloomPool)
         }
         return
     }
@@ -3170,9 +3361,11 @@ private func invInvalidateStyleWithMatchElement(
             cur = cur.parentElement()
         }
         if !ancestors.isEmpty {
-            let filter = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
-            let poolBase = (filter.state.slotId < 4 && bloomPool.count >= 16384)
-                ? (Int(filter.state.slotId) &* 4096) : -1
+            var filter = BloomFilterState()
+            filter.attachSlot(0, hasPool: bloomPool.count >= 16384)
+            let poolBase =
+                (filter.slotId < 4 && bloomPool.count >= 16384)
+                ? (Int(filter.slotId) &* 4096) : -1
             var first = true
             while !ancestors.isEmpty {
                 let anc = ancestors.pop()
@@ -3185,6 +3378,7 @@ private func invInvalidateStyleWithMatchElement(
                         ruleInfo: ruleInfo,
                         bloomPool: &bloomPool,
                         bloomBase: -1,
+                        nextBloomSlot: 1,
                         traversalCount: &traversalCount
                     )
                 } else if poolBase >= 0 {
@@ -3195,6 +3389,7 @@ private func invInvalidateStyleWithMatchElement(
                         ruleInfo: ruleInfo,
                         bloomPool: &bloomPool,
                         bloomBase: poolBase,
+                        nextBloomSlot: 1,
                         traversalCount: &traversalCount
                     )
                 } else {
@@ -3204,14 +3399,15 @@ private func invInvalidateStyleWithMatchElement(
                         entries: entries,
                         ruleInfo: ruleInfo,
                         useBloom: true,
-                        bloomState: &filter.state,
+                        bloomState: &filter,
+                        nextBloomSlot: 1,
                         bloomPool: &bloomPool,
                         traversalCount: &traversalCount
                     )
                 }
-                filter.state.pushParent(anc, &bloomPool)
+                filter.pushParent(anc, &bloomPool)
             }
-            session.releaseBloomFilter(filter, &bloomPool)
+            filter.reset(&bloomPool)
         }
     case .HostDescendant:
         let host = cursor.step(WebCore.ElementCursor(), 11)
@@ -3240,13 +3436,15 @@ private func invInvalidateStyleWithMatchElement(
     case .IndirectSibling:
         var prev = cursor.previousElementSibling()
         if !prev.isNull() {
-            let filter = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
+            var filter = BloomFilterState()
+            filter.attachSlot(0, hasPool: bloomPool.count >= 16384)
             let parent = cursor.parentElement()
             if !parent.isNull() {
-                filter.state.pushParentInitializingIfNeeded(parent, &bloomPool)
+                filter.pushParentInitializingIfNeeded(parent, &bloomPool)
             }
-            let poolBase = (filter.state.isInitialized && filter.state.slotId < 4 && bloomPool.count >= 16384)
-                ? (Int(filter.state.slotId) &* 4096) : -1
+            let poolBase =
+                (filter.isInitialized && filter.slotId < 4 && bloomPool.count >= 16384)
+                ? (Int(filter.slotId) &* 4096) : -1
             while !prev.isNull() {
                 if poolBase >= 0 {
                     _ = invInvalidateIfNeeded(
@@ -3256,6 +3454,7 @@ private func invInvalidateStyleWithMatchElement(
                         ruleInfo: ruleInfo,
                         bloomPool: &bloomPool,
                         bloomBase: poolBase,
+                        nextBloomSlot: 1,
                         traversalCount: &traversalCount
                     )
                 } else {
@@ -3265,14 +3464,15 @@ private func invInvalidateStyleWithMatchElement(
                         entries: entries,
                         ruleInfo: ruleInfo,
                         useBloom: true,
-                        bloomState: &filter.state,
+                        bloomState: &filter,
+                        nextBloomSlot: 1,
                         bloomPool: &bloomPool,
                         traversalCount: &traversalCount
                     )
                 }
                 prev = prev.previousElementSibling()
             }
-            session.releaseBloomFilter(filter, &bloomPool)
+            filter.reset(&bloomPool)
         }
     case .SiblingChild, .SiblingDescendant:
         var chain = ElementCursorStack()
@@ -3282,9 +3482,11 @@ private func invInvalidateStyleWithMatchElement(
             chain.push(cur)
             cur = cur.parentElement()
         }
-        let filter = session.acquireBloomFilter(hasPool: bloomPool.count >= 16384)
-        let poolBase = (filter.state.slotId < 4 && bloomPool.count >= 16384)
-            ? (Int(filter.state.slotId) &* 4096) : -1
+        var filter = BloomFilterState()
+        filter.attachSlot(0, hasPool: bloomPool.count >= 16384)
+        let poolBase =
+            (filter.slotId < 4 && bloomPool.count >= 16384)
+            ? (Int(filter.slotId) &* 4096) : -1
         var hasPushed = false
         while !chain.isEmpty {
             let node = chain.pop()
@@ -3298,6 +3500,7 @@ private func invInvalidateStyleWithMatchElement(
                         ruleInfo: ruleInfo,
                         bloomPool: &bloomPool,
                         bloomBase: -1,
+                        nextBloomSlot: 1,
                         traversalCount: &traversalCount
                     )
                 } else if poolBase >= 0 {
@@ -3308,6 +3511,7 @@ private func invInvalidateStyleWithMatchElement(
                         ruleInfo: ruleInfo,
                         bloomPool: &bloomPool,
                         bloomBase: poolBase,
+                        nextBloomSlot: 1,
                         traversalCount: &traversalCount
                     )
                 } else {
@@ -3317,17 +3521,18 @@ private func invInvalidateStyleWithMatchElement(
                         entries: entries,
                         ruleInfo: ruleInfo,
                         useBloom: true,
-                        bloomState: &filter.state,
+                        bloomState: &filter,
+                        nextBloomSlot: 1,
                         bloomPool: &bloomPool,
                         traversalCount: &traversalCount
                     )
                 }
                 prev = prev.previousElementSibling()
             }
-            filter.state.pushParent(node, &bloomPool)
+            filter.pushParent(node, &bloomPool)
             hasPushed = true
         }
-        session.releaseBloomFilter(filter, &bloomPool)
+        filter.reset(&bloomPool)
     default:
         break
     }
@@ -3381,7 +3586,7 @@ private func invRunMatchElementRuleSets(
     }
 }
 
-private struct InvPseudoKeyList {
+private struct InvPseudoKeyList: ~Copyable {
     var count: Int = 0
     var inlineKeys = InlineArray<8, SwiftPseudoClassInvalidationKey>(
         repeating: SwiftPseudoClassInvalidationKey(pseudoClass: 0, keyType: .Universal)
@@ -3404,6 +3609,60 @@ private struct InvPseudoKeyList {
     }
 }
 
+private func invCollectPseudoClassInvalidationKeysDirect(
+    pseudoClass: UInt8,
+    element: borrowing WebCore.Element
+) -> InvPseudoKeyList {
+    var out = InvPseudoKeyList()
+    let idKey = WebCore.elementAtomKey(element, 0, 0)
+    if idKey != 0 {
+        out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Id, keyAtomIdentity: idKey))
+    }
+
+    var cIdx: UInt32 = 0
+    while true {
+        let classKey = WebCore.elementAtomKey(element, 1, cIdx)
+        if classKey == 0 {
+            break
+        }
+        out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Class, keyAtomIdentity: classKey))
+        cIdx &+= 1
+    }
+
+    var inlineAttrs = InlineArray<16, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
+    var inlineSpan = inlineAttrs.mutableSpan
+    let total = Int(WebCore.elementFillAttrKeys(element, &inlineSpan, true))
+    let limit = total < 16 ? total : 16
+    var i = 0
+    while i < limit {
+        let attrKey = UInt64(inlineAttrs[i])
+        if attrKey != 0 {
+            out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Attribute, keyAtomIdentity: attrKey))
+        }
+        i &+= 1
+    }
+    if total > 16 {
+        var overflow = [WebCore.CSSSelectorMutableUInt64Span.Element](repeating: 0, count: total)
+        var overflowSpan = overflow.mutableSpan
+        _ = WebCore.elementFillAttrKeys(element, &overflowSpan, true)
+        var j = 16
+        while j < total {
+            let attrKey = UInt64(overflow[j])
+            if attrKey != 0 {
+                out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Attribute, keyAtomIdentity: attrKey))
+            }
+            j &+= 1
+        }
+    }
+
+    let tagKey = WebCore.elementAtomKey(element, 2, 0)
+    if tagKey != 0 {
+        out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Tag, keyAtomIdentity: tagKey))
+    }
+    out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Universal, keyAtomIdentity: 0))
+    return out
+}
+
 private func invCollectPseudoClassInvalidationKeys(
     pseudoClass: UInt8,
     cursor: WebCore.ElementCursor,
@@ -3412,47 +3671,57 @@ private func invCollectPseudoClassInvalidationKeys(
     var out = InvPseudoKeyList()
     let ff = cursor.fastFlags()
     if (ff & (1 << 0)) != 0 {
-        let id = WebCore.elementIdForStyleResolutionCopy(element)
-        if !id.isEmpty() {
-            out.append(ruleFeatureMakePseudoClassInvalidationKey(pseudoClass, keyType: .Id, key: id))
+        let idKey = WebCore.cursorAtomKey(cursor, 0, 0)
+        if idKey != 0 {
+            out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Id, keyAtomIdentity: idKey))
         }
     }
 
     if (ff & (1 << 1)) != 0 {
-        let classCount = WebCore.cursorFilterHash(cursor, 2, 0)
         var i: UInt32 = 0
-        while i < classCount {
-            out.append(
-                ruleFeatureMakePseudoClassInvalidationKey(
-                    pseudoClass,
-                    keyType: .Class,
-                    key: WebCore.elementClassAt(element, i)
-                )
-            )
+        while true {
+            let classKey = WebCore.cursorAtomKey(cursor, 1, i)
+            if classKey == 0 {
+                break
+            }
+            out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Class, keyAtomIdentity: classKey))
             i &+= 1
         }
     }
 
     if (ff & (1 << 2)) != 0 {
-        let attrCount = WebCore.elementSynchronizedAttributeCount(element)
-        var i: UInt32 = 0
-        while i < attrCount {
-            let lower = WebCore.qualifiedNameLocalNameLowercaseCopy(WebCore.elementTagQNameCopy(copy element, i))
-            if !ruleFeatureUnlikelyToHaveSelectorForAttribute(lower) {
-                out.append(ruleFeatureMakePseudoClassInvalidationKey(pseudoClass, keyType: .Attribute, key: lower))
+        var inlineAttrs = InlineArray<16, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
+        var inlineSpan = inlineAttrs.mutableSpan
+        let total = Int(WebCore.cursorFillAttrKeys(cursor, &inlineSpan, true))
+        let limit = total < 16 ? total : 16
+        var i = 0
+        while i < limit {
+            let attrKey = UInt64(inlineAttrs[i])
+            if attrKey != 0 {
+                out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Attribute, keyAtomIdentity: attrKey))
             }
             i &+= 1
         }
+        if total > 16 {
+            var overflow = [WebCore.CSSSelectorMutableUInt64Span.Element](repeating: 0, count: total)
+            var overflowSpan = overflow.mutableSpan
+            _ = WebCore.cursorFillAttrKeys(cursor, &overflowSpan, true)
+            var j = 16
+            while j < total {
+                let attrKey = UInt64(overflow[j])
+                if attrKey != 0 {
+                    out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Attribute, keyAtomIdentity: attrKey))
+                }
+                j &+= 1
+            }
+        }
     }
 
-    out.append(
-        ruleFeatureMakePseudoClassInvalidationKey(
-            pseudoClass,
-            keyType: .Tag,
-            key: WebCore.elementLocalNameLowercaseCopy(element)
-        )
-    )
-    out.append(ruleFeatureMakePseudoClassInvalidationKey(pseudoClass, keyType: .Universal))
+    let tagKey = WebCore.cursorAtomKey(cursor, 2, 0)
+    if tagKey != 0 {
+        out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Tag, keyAtomIdentity: tagKey))
+    }
+    out.append(SwiftPseudoClassInvalidationKey(pseudoClass: pseudoClass, keyType: .Universal, keyAtomIdentity: 0))
     return out
 }
 
@@ -3518,11 +3787,35 @@ private struct PendingInvalidationSlot {
 
 private struct InvalidationWorkspace: ~Copyable {
     var slots: [PendingInvalidationSlot] = []
-    var freeSlotIndices: [Int] = []
+    var inlineFreeSlots = InlineArray<8, Int>(repeating: 0)
+    var inlineFreeCount: Int = 0
+    var overflowFreeSlots: [Int] = []
     var nextGeneration: UInt32 = 1
     var mapPool: [ReusableMatchElementMap] = []
     var classScratch = ClassInvalidationScratch()
     var classScratchInUse = false
+
+    @inline(always)
+    private mutating func pushFreeSlot(_ idx: Int) {
+        if inlineFreeCount < 8 {
+            inlineFreeSlots[inlineFreeCount] = idx
+            inlineFreeCount &+= 1
+        } else {
+            overflowFreeSlots.append(idx)
+        }
+    }
+
+    @inline(always)
+    private mutating func popFreeSlot() -> Int? {
+        if !overflowFreeSlots.isEmpty {
+            return overflowFreeSlots.popLast()
+        }
+        if inlineFreeCount > 0 {
+            inlineFreeCount &-= 1
+            return inlineFreeSlots[inlineFreeCount]
+        }
+        return nil
+    }
 
     @inline(always)
     mutating func acquireMatchMap() -> ReusableMatchElementMap {
@@ -3539,7 +3832,7 @@ private struct InvalidationWorkspace: ~Copyable {
         if mapPool.count < 8 {
             var empty = ReusableMatchElementMap()
             swap(&empty, &map)
-            mapPool.append(empty)
+            mapPool.append(consume empty)
         }
     }
 
@@ -3583,7 +3876,7 @@ private struct InvalidationWorkspace: ~Copyable {
         }
         nextGeneration = gen
         let idx: Int
-        if let reused = freeSlotIndices.popLast() {
+        if let reused = popFreeSlot() {
             idx = reused
         } else {
             idx = slots.count
@@ -3597,7 +3890,7 @@ private struct InvalidationWorkspace: ~Copyable {
         slots[idx].clearElementAndKind()
         slots[idx].primaryMap.clear()
         slots[idx].afterMap.clear()
-        freeSlotIndices.append(idx)
+        pushFreeSlot(idx)
     }
 
     mutating func allocateSingleToken(
@@ -3623,7 +3916,7 @@ private struct InvalidationWorkspace: ~Copyable {
         if removeSlot {
             slots[idx].clearElementAndKind()
             slots[idx].afterMap.clear()
-            freeSlotIndices.append(idx)
+            pushFreeSlot(idx)
         }
         return out
     }
@@ -3697,7 +3990,7 @@ private struct InvalidationWorkspace: ~Copyable {
         if slots[idx].afterMap.isEmpty {
             slots[idx].clearElementAndKind()
             slots[idx].afterMap.clear()
-            freeSlotIndices.append(idx)
+            pushFreeSlot(idx)
         } else {
             slots[idx].promoteAfterToPrimary()
         }
@@ -3720,19 +4013,219 @@ private struct InvalidationWorkspace: ~Copyable {
             slots[idx].primaryMap.clear()
         }
         slots[idx].clearElementAndKind()
-        freeSlotIndices.append(idx)
+        pushFreeSlot(idx)
         return (el, out)
     }
 }
 
+/// Open-addressed Fibonacci-hashed cache mapping non-zero `UInt64` atom identities to cached
+/// `ContiguousArray<CachedInvalidationEntry>` with zero SipHash and zero `_DictionaryStorage`.
+private struct UInt64InvalidationEntryCache: ~Copyable {
+    private static let fibMultiplier: UInt64 = 0x9E37_79B9_7F4A_7C15
+
+    private struct Slot {
+        var key: UInt64 = 0
+        var entries = ContiguousArray<CachedInvalidationEntry>()
+    }
+
+    private var slots: ContiguousArray<Slot> = []
+    private var shift: Int = 63
+    private var count: Int = 0
+
+    @inline(always)
+    func lookup(_ key: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
+        guard count > 0 else { return nil }
+        let s = slots.span
+        let mask = s.count &- 1
+        var idx = Int(truncatingIfNeeded: (key &* Self.fibMultiplier) >> shift) & mask
+        while true {
+            let k = s[idx].key
+            if k == key {
+                return s[idx].entries
+            }
+            if k == 0 {
+                return nil
+            }
+            idx = (idx &+ 1) & mask
+        }
+    }
+
+    @inline(never)
+    private mutating func rehash(to newCap: Int) {
+        let cap = newCap < 8 ? 8 : newCap
+        let mask = cap &- 1
+        let newShift = 64 &- cap.trailingZeroBitCount
+        var next = ContiguousArray<Slot>(repeating: Slot(), count: cap)
+        let oldCount = slots.count
+        var i = 0
+        while i < oldCount {
+            let k = slots[i].key
+            if k != 0 {
+                var idx = Int(truncatingIfNeeded: (k &* Self.fibMultiplier) >> newShift) & mask
+                while next[idx].key != 0 {
+                    idx = (idx &+ 1) & mask
+                }
+                next[idx].key = k
+                swap(&next[idx].entries, &slots[i].entries)
+            }
+            i &+= 1
+        }
+        slots = next
+        shift = newShift
+    }
+
+    @inline(never)
+    mutating func insert(_ entries: ContiguousArray<CachedInvalidationEntry>, forKey key: UInt64) {
+        if slots.isEmpty {
+            rehash(to: 8)
+        } else if (count &+ 1) &* 10 >= slots.count &* 7 {
+            rehash(to: slots.count &* 2)
+        }
+        let mask = slots.count &- 1
+        var idx = Int(truncatingIfNeeded: (key &* Self.fibMultiplier) >> shift) & mask
+        while true {
+            let k = slots[idx].key
+            if k == 0 {
+                slots[idx].key = key
+                slots[idx].entries = entries
+                count &+= 1
+                return
+            }
+            if k == key {
+                slots[idx].entries = entries
+                return
+            }
+            idx = (idx &+ 1) & mask
+        }
+    }
+
+    mutating func removeAll() {
+        slots.removeAll()
+        shift = 63
+        count = 0
+    }
+}
+
+/// Open-addressed Fibonacci-hashed cache mapping `SwiftPseudoClassInvalidationKey` to `Value`
+/// with zero SipHash and zero `_DictionaryStorage`.
+private struct PseudoClassInvalidationCache<Value>: ~Copyable {
+    private static var fibMultiplier: UInt64 { 0x9E37_79B9_7F4A_7C15 }
+
+    private struct Slot {
+        var packed: UInt64 = 0
+        var key = SwiftPseudoClassInvalidationKey(pseudoClass: 0, keyType: .Universal, keyAtomIdentity: 0)
+        var value: Value? = nil
+    }
+
+    private var slots: ContiguousArray<Slot> = []
+    private var shift: Int = 63
+    private var count: Int = 0
+
+    @inline(always)
+    private static func packKey(_ key: SwiftPseudoClassInvalidationKey) -> (raw: UInt64, stored: UInt64) {
+        let raw =
+            (UInt64(key.pseudoClass) << 56)
+            ^ (UInt64(key.keyType.rawValue) << 48)
+            ^ key.keyAtomIdentity
+        return (raw, raw == 0 ? UInt64.max : raw)
+    }
+
+    @inline(always)
+    func lookup(_ key: SwiftPseudoClassInvalidationKey) -> Value? {
+        guard count > 0 else { return nil }
+        let (raw, stored) = Self.packKey(key)
+        let s = slots.span
+        let mask = s.count &- 1
+        var idx = Int(truncatingIfNeeded: (raw &* Self.fibMultiplier) >> shift) & mask
+        while true {
+            let p = s[idx].packed
+            if p == 0 {
+                return nil
+            }
+            if p == stored && s[idx].key == key {
+                return s[idx].value
+            }
+            idx = (idx &+ 1) & mask
+        }
+    }
+
+    @inline(never)
+    private mutating func rehash(to newCap: Int) {
+        let cap = newCap < 8 ? 8 : newCap
+        let mask = cap &- 1
+        let newShift = 64 &- cap.trailingZeroBitCount
+        var next = ContiguousArray<Slot>(repeating: Slot(), count: cap)
+        let oldCount = slots.count
+        var i = 0
+        while i < oldCount {
+            let p = slots[i].packed
+            if p != 0 {
+                let k = slots[i].key
+                let raw =
+                    (UInt64(k.pseudoClass) << 56)
+                    ^ (UInt64(k.keyType.rawValue) << 48)
+                    ^ k.keyAtomIdentity
+                var idx = Int(truncatingIfNeeded: (raw &* Self.fibMultiplier) >> newShift) & mask
+                while next[idx].packed != 0 {
+                    idx = (idx &+ 1) & mask
+                }
+                next[idx].packed = p
+                next[idx].key = k
+                swap(&next[idx].value, &slots[i].value)
+            }
+            i &+= 1
+        }
+        slots = next
+        shift = newShift
+    }
+
+    @inline(never)
+    mutating func insert(_ value: Value, forKey key: SwiftPseudoClassInvalidationKey) {
+        if slots.isEmpty {
+            rehash(to: 8)
+        } else if (count &+ 1) &* 10 >= slots.count &* 7 {
+            rehash(to: slots.count &* 2)
+        }
+        let (raw, stored) = Self.packKey(key)
+        let mask = slots.count &- 1
+        var idx = Int(truncatingIfNeeded: (raw &* Self.fibMultiplier) >> shift) & mask
+        while true {
+            let p = slots[idx].packed
+            if p == 0 {
+                slots[idx].packed = stored
+                slots[idx].key = key
+                slots[idx].value = value
+                count &+= 1
+                return
+            }
+            if p == stored && slots[idx].key == key {
+                slots[idx].value = value
+                return
+            }
+            idx = (idx &+ 1) & mask
+        }
+    }
+
+    mutating func removeAll() {
+        slots.removeAll()
+        shift = 63
+        count = 0
+    }
+}
+
 private struct ScopeInvalidationState: ~Copyable {
-    var frozenFeatures = FrozenScopeFeatures()
+    private var cachedFrozenFeatures: FrozenScopeFeatures?
+    @inline(always)
+    var frozenFeatures: FrozenScopeFeatures {
+        get { cachedFrozenFeatures ?? FrozenScopeFeatures() }
+        set { cachedFrozenFeatures = newValue }
+    }
     var workspace = InvalidationWorkspace()
-    var idInvalidationRuleSetsCache: [UInt64: ContiguousArray<CachedInvalidationEntry>] = [:]
-    var classInvalidationRuleSetsCache: [UInt64: ContiguousArray<CachedInvalidationEntry>] = [:]
-    var attributeInvalidationRuleSetsCache: [UInt64: ContiguousArray<CachedInvalidationEntry>] = [:]
-    var pseudoClassInvalidationRuleSetsCache: [SwiftPseudoClassInvalidationKey: [SwiftInvalidationRuleSet]] = [:]
-    var hasPseudoClassInvalidationRuleSetsCache: [SwiftPseudoClassInvalidationKey: [SwiftInvalidationRuleSet]] = [:]
+    var idInvalidationRuleSetsCache = UInt64InvalidationEntryCache()
+    var classInvalidationRuleSetsCache = UInt64InvalidationEntryCache()
+    var attributeInvalidationRuleSetsCache = UInt64InvalidationEntryCache()
+    var pseudoClassInvalidationRuleSetsCache = PseudoClassInvalidationCache<ContiguousArray<CachedInvalidationEntry>>()
+    var hasPseudoClassInvalidationRuleSetsCache = PseudoClassInvalidationCache<[SwiftInvalidationRuleSet]>()
 
     mutating func clearCaches() {
         idInvalidationRuleSetsCache.removeAll()
@@ -3761,96 +4254,109 @@ private struct ScopeInvalidationState: ~Copyable {
     }
 
     @inline(never)
-    mutating func buildAndCacheIdEntries(_ idKey: UInt64) -> ContiguousArray<CachedInvalidationEntry> {
+    mutating func buildAndCacheIdEntries(_ idKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
         guard let features = frozenFeatures.idRules[idKey], !features.isEmpty else {
-            let empty = ContiguousArray<CachedInvalidationEntry>()
-            idInvalidationRuleSetsCache[idKey] = empty
-            return empty
+            return nil
         }
         let cached = Self.freezeEntries(swiftBuildInvalidationRuleSets(from: features))
-        idInvalidationRuleSetsCache[idKey] = cached
-        return cached
+        if !cached.isEmpty {
+            idInvalidationRuleSetsCache.insert(cached, forKey: idKey)
+            return cached
+        }
+        return nil
     }
 
     @inline(never)
-    mutating func buildAndCacheClassEntries(_ classKey: UInt64) -> ContiguousArray<CachedInvalidationEntry> {
+    mutating func buildAndCacheClassEntries(_ classKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
         guard let features = frozenFeatures.classRules[classKey], !features.isEmpty else {
-            let empty = ContiguousArray<CachedInvalidationEntry>()
-            classInvalidationRuleSetsCache[classKey] = empty
-            return empty
+            return nil
         }
         let cached = Self.freezeEntries(swiftBuildInvalidationRuleSets(from: features))
-        classInvalidationRuleSetsCache[classKey] = cached
-        return cached
+        if !cached.isEmpty {
+            classInvalidationRuleSetsCache.insert(cached, forKey: classKey)
+            return cached
+        }
+        return nil
     }
 
     @inline(never)
-    mutating func buildAndCacheAttributeEntries(_ attrKey: UInt64) -> ContiguousArray<CachedInvalidationEntry> {
+    mutating func buildAndCacheAttributeEntries(_ attrKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
         guard let features = frozenFeatures.attributeRules[attrKey], !features.isEmpty else {
-            let empty = ContiguousArray<CachedInvalidationEntry>()
-            attributeInvalidationRuleSetsCache[attrKey] = empty
-            return empty
+            return nil
         }
         let cached = Self.freezeEntries(swiftBuildInvalidationRuleSets(from: features))
-        attributeInvalidationRuleSetsCache[attrKey] = cached
-        return cached
+        if !cached.isEmpty {
+            attributeInvalidationRuleSetsCache.insert(cached, forKey: attrKey)
+            return cached
+        }
+        return nil
     }
 
     mutating func idEntries(_ idKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        guard idKey != 0 else { return nil }
-        if let cached = idInvalidationRuleSetsCache[idKey] {
-            return cached.isEmpty ? nil : cached
+        let f = frozenFeatures
+        guard idKey != 0, !f.idRules.isEmpty, f.idsInRules.contains(idKey) else { return nil }
+        if let cached = idInvalidationRuleSetsCache.lookup(idKey) {
+            return cached
         }
-        let built = buildAndCacheIdEntries(idKey)
-        return built.isEmpty ? nil : built
+        return buildAndCacheIdEntries(idKey)
     }
 
     mutating func classEntries(_ classKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        guard classKey != 0 else { return nil }
-        if let cached = classInvalidationRuleSetsCache[classKey] {
-            return cached.isEmpty ? nil : cached
+        let f = frozenFeatures
+        guard classKey != 0, !f.classRules.isEmpty, f.classesInRules.contains(classKey) else { return nil }
+        if let cached = classInvalidationRuleSetsCache.lookup(classKey) {
+            return cached
         }
-        let built = buildAndCacheClassEntries(classKey)
-        return built.isEmpty ? nil : built
+        return buildAndCacheClassEntries(classKey)
     }
 
     mutating func attributeEntries(_ attrKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        guard attrKey != 0 else { return nil }
-        if let cached = attributeInvalidationRuleSetsCache[attrKey] {
-            return cached.isEmpty ? nil : cached
+        let f = frozenFeatures
+        guard attrKey != 0, !f.attributeRules.isEmpty, f.attributeLowercaseLocalNamesInRules.contains(attrKey) else { return nil }
+        if let cached = attributeInvalidationRuleSetsCache.lookup(attrKey) {
+            return cached
         }
-        let built = buildAndCacheAttributeEntries(attrKey)
-        return built.isEmpty ? nil : built
+        return buildAndCacheAttributeEntries(attrKey)
     }
 
-    mutating func pseudoClassRuleSets(
+    mutating func pseudoClassEntries(
         _ key: SwiftPseudoClassInvalidationKey
-    ) -> [SwiftInvalidationRuleSet]? {
-        if let cached = pseudoClassInvalidationRuleSetsCache[key] {
-            return cached.isEmpty ? nil : cached
-        }
-        guard let features = frozenFeatures.pseudoClassRules[key], !features.isEmpty else {
-            pseudoClassInvalidationRuleSetsCache[key] = []
+    ) -> ContiguousArray<CachedInvalidationEntry>? {
+        let f = frozenFeatures
+        guard f.pseudoClassesBits.contains(key.pseudoClass) else {
             return nil
         }
-        let built = swiftBuildInvalidationRuleSets(from: features)
-        pseudoClassInvalidationRuleSetsCache[key] = built
-        return built.isEmpty ? nil : built
+        if let cached = pseudoClassInvalidationRuleSetsCache.lookup(key) {
+            return cached
+        }
+        let built = swiftBuildInvalidationRuleSets(fromPseudoTable: f.pseudoClassRules, key: key)
+        guard !built.isEmpty else {
+            return nil
+        }
+        let cached = Self.freezeEntries(built)
+        guard !cached.isEmpty else {
+            return nil
+        }
+        pseudoClassInvalidationRuleSetsCache.insert(cached, forKey: key)
+        return cached
     }
 
     mutating func hasPseudoClassRuleSets(
         _ key: SwiftPseudoClassInvalidationKey
     ) -> [SwiftInvalidationRuleSet]? {
-        if let cached = hasPseudoClassInvalidationRuleSetsCache[key] {
-            return cached.isEmpty ? nil : cached
-        }
-        guard let features = frozenFeatures.hasPseudoClassRules[key], !features.isEmpty else {
-            hasPseudoClassInvalidationRuleSetsCache[key] = []
+        let f = frozenFeatures
+        guard f.usesHasPseudoClass else {
             return nil
         }
-        let built = swiftBuildInvalidationRuleSets(from: features)
-        hasPseudoClassInvalidationRuleSetsCache[key] = built
-        return built.isEmpty ? nil : built
+        if let cached = hasPseudoClassInvalidationRuleSetsCache.lookup(key) {
+            return cached
+        }
+        let built = swiftBuildInvalidationRuleSets(fromPseudoTable: f.hasPseudoClassRules, key: key)
+        guard !built.isEmpty else {
+            return nil
+        }
+        hasPseudoClassInvalidationRuleSetsCache.insert(built, forKey: key)
+        return built
     }
 }
 
@@ -3867,15 +4373,42 @@ final class SwiftScopeRuleSetsObject {
     fileprivate var cachedContainerCustomPropertyAtoms: [WTF.AtomString]?
     fileprivate var cachedSelectorsForStyleAttribute: SwiftSelectorsForStyleAttribute?
     fileprivate var pendingPseudoGroups: [PendingPseudoGroup] = []
+    fileprivate var needsFeatureMerge: Bool = false
 
     fileprivate var invState = ScopeInvalidationState()
 
     @_expose(Cxx)
     init() {}
 
+    @inline(never)
+    fileprivate func materializeFrozenFeatures() {
+        needsFeatureMerge = false
+        var merged = SwiftRuleFeatureSet()
+        if let defaultRS = defaultStyleObj {
+            defaultRS.withState { merged.add($0.features) }
+        }
+        if let uaRS = uaMQStyleObj {
+            uaRS.withState { merged.add($0.features) }
+        }
+        if let authorRS = authorStyleObj {
+            authorRS.withState { merged.add($0.features) }
+        }
+        if let userRS = userStyleObj {
+            userRS.withState { merged.add($0.features) }
+        }
+        if let quirkRS = quirkStyleObj {
+            quirkRS.withState { merged.add($0.features) }
+        }
+        merged.shrinkToFit()
+        invState.frozenFeatures = FrozenScopeFeatures(merged)
+    }
+
     @inline(always)
     fileprivate func withInvState<R>(_ body: (inout ScopeInvalidationState) -> R) -> R {
-        body(&invState)
+        if needsFeatureMerge {
+            materializeFrozenFeatures()
+        }
+        return body(&invState)
     }
 
     fileprivate func clearInvalidationCaches() {
@@ -3886,7 +4419,10 @@ final class SwiftScopeRuleSetsObject {
 
     @inline(always)
     fileprivate func ensureFrozenFeatures() -> FrozenScopeFeatures {
-        invState.frozenFeatures
+        if needsFeatureMerge {
+            materializeFrozenFeatures()
+        }
+        return invState.frozenFeatures
     }
 
     fileprivate var hasUserAgentPartRules: Bool {
@@ -3964,27 +4500,21 @@ final class SwiftScopeRuleSetsObject {
     }
 
     fileprivate func idInvalidationEntries(_ idKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        invState.idEntries(idKey)
+        withInvState { $0.idEntries(idKey) }
     }
 
     fileprivate func classInvalidationEntries(_ classKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        invState.classEntries(classKey)
+        withInvState { $0.classEntries(classKey) }
     }
 
     fileprivate func attributeInvalidationEntries(_ attrKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        invState.attributeEntries(attrKey)
-    }
-
-    fileprivate func pseudoClassInvalidationRuleSets(
-        _ key: SwiftPseudoClassInvalidationKey
-    ) -> [SwiftInvalidationRuleSet]? {
-        invState.pseudoClassRuleSets(key)
+        withInvState { $0.attributeEntries(attrKey) }
     }
 
     fileprivate func hasPseudoClassInvalidationRuleSets(
         _ key: SwiftPseudoClassInvalidationKey
     ) -> [SwiftInvalidationRuleSet]? {
-        invState.hasPseudoClassRuleSets(key)
+        withInvState { $0.hasPseudoClassRuleSets(key) }
     }
 
     @_expose(Cxx)
@@ -4015,32 +4545,7 @@ final class SwiftScopeRuleSetsObject {
     @_expose(Cxx)
     func collectFeatures() {
         precondition(!isInvalidatingStyleWithRuleSets)
-
-        let defaultRS = defaultStyleObj
-        let uaRS = uaMQStyleObj
-        let authorRS = authorStyleObj
-        let userRS = userStyleObj
-        let quirkRS = quirkStyleObj
-
-        var merged = SwiftRuleFeatureSet()
-        if let defaultRS {
-            defaultRS.withState { merged.add($0.features) }
-        }
-        if let uaRS {
-            uaRS.withState { merged.add($0.features) }
-        }
-        if let authorRS {
-            authorRS.withState { merged.add($0.features) }
-        }
-        if let userRS {
-            userRS.withState { merged.add($0.features) }
-        }
-        if let quirkRS {
-            quirkRS.withState { merged.add($0.features) }
-        }
-        merged.shrinkToFit()
-
-        invState.frozenFeatures = FrozenScopeFeatures(merged)
+        needsFeatureMerge = true
         clearInvalidationCaches()
     }
 
@@ -4081,9 +4586,10 @@ final class SwiftScopeRuleSetsObject {
 
     @_expose(Cxx)
     func hasSelectorForAttribute(_ atomKey: UInt64, _ isHTML: Bool) -> Bool {
-        isHTML
-            ? invState.frozenFeatures.attributeLowercaseLocalNamesInRules.contains(atomKey)
-            : invState.frozenFeatures.attributeLocalNamesInRules.contains(atomKey)
+        let features = ensureFrozenFeatures()
+        return isHTML
+            ? features.attributeLowercaseLocalNamesInRules.contains(atomKey)
+            : features.attributeLocalNamesInRules.contains(atomKey)
     }
 
     @_expose(Cxx)
@@ -4092,7 +4598,7 @@ final class SwiftScopeRuleSetsObject {
             return cached.rawValue
         }
         let computed: SwiftSelectorsForStyleAttribute
-        if !invState.frozenFeatures.attributeRules.isEmpty {
+        if !ensureFrozenFeatures().attributeRules.isEmpty {
             let styleKey = WebCore.atomStringIdentity(makeAtomString("style"))
             if let ruleSets = attributeInvalidationEntries(styleKey) {
                 var foundNonSubject = false
@@ -4114,7 +4620,7 @@ final class SwiftScopeRuleSetsObject {
     @_expose(Cxx)
     func pseudoGroupHeaderAt(_ groupIndex: UInt32) -> UInt64 {
         if groupIndex == UInt32.max {
-            return UInt64(invState.frozenFeatures.classRules.count)
+            return UInt64(ensureFrozenFeatures().classRules.count)
         }
         let g = Int(groupIndex)
         guard g < pendingPseudoGroups.count else {
@@ -4266,59 +4772,8 @@ final class SwiftInvalidationSession {
     fileprivate var resolvedScope: SwiftScopeRuleSetsObject?
     fileprivate var invalidatorEntries: [PendingMatchElementEntry] = []
     fileprivate var insertedElements: [WebCore.Element] = []
-    fileprivate var bloomSlot0: InvalidatorBloomFilter? = nil
-    fileprivate var bloomSlot1: InvalidatorBloomFilter? = nil
-    fileprivate var bloomSlotMask: UInt8 = 0
-
     @_expose(Cxx)
     init() {}
-
-    fileprivate func acquireBloomFilter(hasPool: Bool) -> InvalidatorBloomFilter {
-        let b: InvalidatorBloomFilter
-        if let pooled = bloomSlot0.take() {
-            b = pooled
-        } else if let pooled = bloomSlot1.take() {
-            b = pooled
-        } else {
-            b = InvalidatorBloomFilter()
-        }
-
-        let mask = bloomSlotMask
-        var slot: UInt8 = 0xFF
-        if (mask & 1) == 0 {
-            bloomSlotMask = mask | 1
-            slot = 0
-        } else if (mask & 2) == 0 {
-            bloomSlotMask = mask | 2
-            slot = 1
-        } else if (mask & 4) == 0 {
-            bloomSlotMask = mask | 4
-            slot = 2
-        } else if (mask & 8) == 0 {
-            bloomSlotMask = mask | 8
-            slot = 3
-        }
-        b.state.attachSlot(slot, hasPool: hasPool)
-        return b
-    }
-
-    @inline(never)
-    fileprivate func releaseBloomFilter(_ filter: InvalidatorBloomFilter, _ bloomPool: inout MutableSpan<UInt8>) {
-        if !filter.state.isActive {
-            return
-        }
-        let slot = filter.state.slotId
-        filter.state.reset(&bloomPool)
-        filter.state.detachSlot()
-        if slot < 4 {
-            bloomSlotMask &= ~(UInt8(1) << slot)
-        }
-        if bloomSlot0 == nil {
-            bloomSlot0 = filter
-        } else if bloomSlot1 == nil {
-            bloomSlot1 = filter
-        }
-    }
 
     @_expose(Cxx)
     func bindResolvedScope(_ scope: borrowing SwiftScopeRuleSetsObject) {
@@ -4417,57 +4872,51 @@ func swiftInvalidatorRun(
         guard let docElement = rootElement else {
             return
         }
-        var filter: InvalidatorBloomFilter? = nil
+        var filter = BloomFilterState()
         invInvalidateStyleForTree(
             root: WebCore.makeElementCursor(docElement),
             session: session,
             entries: entriesSpan,
             ruleInfo: ruleInfo,
             useBloom: true,
-            bloomFilter: &filter,
+            bloomState: &filter,
             bloomPool: &bloomPoolSpan,
             traversalCount: &traversalCount
         )
-        if let f = filter {
-            session.releaseBloomFilter(f, &bloomPoolSpan)
-        }
+        filter.reset(&bloomPoolSpan)
     case 1:
         if ruleInfo.hasRulesMatchingShadowHost, let host = shadowHost {
             host.invalidateStyle()
         }
-        var filter: InvalidatorBloomFilter? = nil
+        var filter = BloomFilterState()
         var childCursor = rootElement.map { WebCore.makeElementCursor($0) } ?? WebCore.ElementCursor()
         while !childCursor.isNull() {
-            if let f = filter {
-                f.resetState(&bloomPoolSpan)
-            }
+            filter.reset(&bloomPoolSpan)
             invInvalidateStyleForTree(
                 root: childCursor,
                 session: session,
                 entries: entriesSpan,
                 ruleInfo: ruleInfo,
                 useBloom: true,
-                bloomFilter: &filter,
+                bloomState: &filter,
                 bloomPool: &bloomPoolSpan,
                 traversalCount: &traversalCount
             )
             childCursor = childCursor.nextElementSibling()
         }
-        if let f = filter {
-            session.releaseBloomFilter(f, &bloomPoolSpan)
-        }
+        filter.reset(&bloomPoolSpan)
     case 2:
         guard let target = rootElement else {
             return
         }
-        var noFilter: InvalidatorBloomFilter? = nil
+        var noFilter = BloomFilterState()
         invInvalidateStyleForTree(
             root: WebCore.makeElementCursor(target),
             session: session,
             entries: entriesSpan,
             ruleInfo: ruleInfo,
             useBloom: false,
-            bloomFilter: &noFilter,
+            bloomState: &noFilter,
             bloomPool: &bloomPoolSpan,
             traversalCount: &traversalCount
         )
@@ -4500,9 +4949,9 @@ func swiftRunElementInvalidation(
         swiftInvalidateFinishToken(scopeObj, session, token, &bloomPoolSpan)
         return 0
     case 1:
-        return swiftInvalidateAttributeBegin(scopeObj, session, element, &bloomPoolSpan)
+        return swiftInvalidateAttributeBegin(scopeObj, session, element, packed, &bloomPoolSpan)
     case 2:
-        return swiftInvalidateClassBegin(scopeObj, session, element, &bloomPoolSpan)
+        return swiftInvalidateClassBegin(scopeObj, session, element, packed, &bloomPoolSpan)
     case 3:
         return swiftInvalidateIdStep(scopeObj, session, element, token, packed != 0, &bloomPoolSpan)
     case 4:
@@ -4513,6 +4962,7 @@ func swiftRunElementInvalidation(
             UInt8(truncatingIfNeeded: packed),
             UInt8(truncatingIfNeeded: packed >> 8),
             UInt8(truncatingIfNeeded: packed >> 16),
+            UInt8(truncatingIfNeeded: packed >> 24),
             token
         )
     case 5:
@@ -4528,7 +4978,7 @@ private func swiftInvalidateAttributeBeginShadow(
     _ scopeObj: borrowing SwiftScopeRuleSetsObject,
     _ session: borrowing SwiftInvalidationSession,
     _ element: borrowing WebCore.Element,
-    cursor: WebCore.ElementCursor,
+    elemFlags: UInt32,
     isHTMLElement: Bool,
     documentIsHTML: Bool,
     isHTML: Bool,
@@ -4544,7 +4994,7 @@ private func swiftInvalidateAttributeBeginShadow(
     var shouldInvalidateCurrent = false
     var mayAffectStyleInShadowTree = false
 
-    let scopes = invCollectFeatureScopes(element, cursor, elementScope: scopeObj, session)
+    let scopes = invCollectFeatureScopesDirect(element, elemFlags: elemFlags, elementScope: scopeObj, session)
     let primary = scopes.primary
     if scopes.primaryMayAffectShadow {
         let affected =
@@ -4643,6 +5093,7 @@ private func swiftInvalidateAttributeBegin(
     _ scopeObj: borrowing SwiftScopeRuleSetsObject,
     _ session: borrowing SwiftInvalidationSession,
     _ element: borrowing WebCore.Element,
+    _ elemFlags: UInt32,
     _ bloomPool: inout MutableSpan<UInt8>
 ) -> UInt32 {
     let oldValue = WebCore.cssSwiftActiveAtom(0, 3)
@@ -4651,24 +5102,23 @@ private func swiftInvalidateAttributeBegin(
         return 0
     }
 
-    let cursor = WebCore.makeElementCursor(element)
-    let ff = cursor.fastFlags()
-    let isHTMLElement = (ff & (1 << 3)) != 0
-    let documentIsHTML = (ff & (1 << 13)) != 0
+    let hasShadow = (elemFlags & invQuickHasShadowRoot) != 0
+    let hasShadowOrSlot = (elemFlags & invQuickHasShadowOrSlot) != 0
+    let isHTMLElement = (elemFlags & invQuickIsHTML) != 0
+    let documentIsHTML = (elemFlags & invQuickDocIsHTML) != 0
     let isHTML = isHTMLElement && documentIsHTML
-    let hasShadow = (ff & (1 << 11)) != 0
 
     let attrLocal = WebCore.cssSwiftActiveAtom(0, 1)
     let attrLower = attrLocal.convertToASCIILowercase()
     let localKey = WebCore.atomStringIdentity(attrLocal)
     let lowerKey = WebCore.atomStringIdentity(attrLower)
 
-    if (ff & ((1 << 11) | (1 << 10) | (1 << 16))) != 0 {
+    if hasShadowOrSlot {
         return swiftInvalidateAttributeBeginShadow(
             scopeObj,
             session,
             element,
-            cursor: cursor,
+            elemFlags: elemFlags,
             isHTMLElement: isHTMLElement,
             documentIsHTML: documentIsHTML,
             isHTML: isHTML,
@@ -4775,12 +5225,12 @@ private func swiftInvalidateFinishToken(
     _ token: UInt32,
     _ bloomPool: inout MutableSpan<UInt8>
 ) {
-    guard let popped = scopeObj.withInvState({ $0.workspace.popFinishToken(token) }) else {
+    guard let (element, poppedMap) = scopeObj.withInvState({ $0.workspace.popFinishToken(token) }) else {
         return
     }
-    var map = popped.1
+    var map = consume poppedMap
     if !map.isEmpty {
-        invRunMatchElementRuleSets(element: popped.0, elementScope: scopeObj, session: session, map: map, bloomPool: &bloomPool)
+        invRunMatchElementRuleSets(element: element, elementScope: scopeObj, session: session, map: map, bloomPool: &bloomPool)
     }
     scopeObj.withInvState { $0.workspace.releaseMatchMap(&map) }
 }
@@ -4860,7 +5310,7 @@ private func swiftInvalidateClassBeginShadow(
     _ scopeObj: borrowing SwiftScopeRuleSetsObject,
     _ session: borrowing SwiftInvalidationSession,
     _ element: borrowing WebCore.Element,
-    cursor: WebCore.ElementCursor,
+    elemFlags: UInt32,
     hasShadow: Bool,
     diffInline: InlineArray<32, ClassDiffItem>,
     diffCount: Int,
@@ -4868,7 +5318,7 @@ private func swiftInvalidateClassBeginShadow(
 ) -> UInt32 {
     var shouldInvalidateCurrent = false
     var mayAffectStyleInShadowTree = false
-    let scopes = invCollectFeatureScopes(element, cursor, elementScope: scopeObj, session)
+    let scopes = invCollectFeatureScopesDirect(element, elemFlags: elemFlags, elementScope: scopeObj, session)
     let primary = scopes.primary
     do {
         let primaryMayAffect = scopes.primaryMayAffectShadow
@@ -5141,6 +5591,7 @@ private func swiftInvalidateClassBegin(
     _ scopeObj: borrowing SwiftScopeRuleSetsObject,
     _ session: borrowing SwiftInvalidationSession,
     _ element: borrowing WebCore.Element,
+    _ elemFlags: UInt32,
     _ bloomPool: inout MutableSpan<UInt8>
 ) -> UInt32 {
     var oldInline = InlineArray<16, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
@@ -5151,11 +5602,17 @@ private func swiftInvalidateClassBegin(
     var newSpan = newInline.mutableSpan
     let newTotal = Int(WebCore.cssSwiftFillActiveClassKeys(2, &newSpan))
 
-    let cursor = WebCore.makeElementCursor(element)
-    let ff = cursor.fastFlags()
-    let hasShadow = (ff & (1 << 11)) != 0
+    if oldTotal == 0 && newTotal == 0 {
+        return 0
+    }
+    if oldTotal == 1 && newTotal == 1 && oldInline[0] == newInline[0] {
+        return 0
+    }
 
     if oldTotal > 16 || newTotal > 16 {
+        let cursor = WebCore.makeElementCursor(element)
+        let ff = cursor.fastFlags()
+        let hasShadow = (ff & (1 << 11)) != 0
         return swiftInvalidateClassBeginOverflow(
             scopeObj,
             session,
@@ -5222,12 +5679,13 @@ private func swiftInvalidateClassBegin(
         return 0
     }
 
-    if (ff & ((1 << 11) | (1 << 10) | (1 << 16))) != 0 {
+    if (elemFlags & invQuickHasShadowOrSlot) != 0 {
+        let hasShadow = (elemFlags & invQuickHasShadowRoot) != 0
         return swiftInvalidateClassBeginShadow(
             scopeObj,
             session,
             element,
-            cursor: cursor,
+            elemFlags: elemFlags,
             hasShadow: hasShadow,
             diffInline: diffInline,
             diffCount: diffCount,
@@ -5235,50 +5693,51 @@ private func swiftInvalidateClassBegin(
         )
     }
 
-    let (shouldInvalidateCurrent, fastToken, beforeMap, afterMap): (
-        Bool, UInt32, ReusableMatchElementMap?, ReusableMatchElementMap?
-    ) = scopeObj.withInvState { state in
-        var hostHit = false
-        var cIdx = 0
-        while cIdx < diffCount {
-            if state.frozenFeatures.classesAffectingHost.contains(diffInline[cIdx].key) {
-                hostHit = true
-                break
+    let (shouldInvalidateCurrent, fastToken, beforeMap, afterMap):
+        (
+            Bool, UInt32, ReusableMatchElementMap?, ReusableMatchElementMap?
+        ) = scopeObj.withInvState { state in
+            var hostHit = false
+            var cIdx = 0
+            while cIdx < diffCount {
+                if state.frozenFeatures.classesAffectingHost.contains(diffInline[cIdx].key) {
+                    hostHit = true
+                    break
+                }
+                cIdx &+= 1
             }
-            cIdx &+= 1
-        }
-        if state.frozenFeatures.classRules.isEmpty {
-            return (hostHit, 0, nil, nil)
-        }
-        var bMap: ReusableMatchElementMap? = nil
-        var aMap: ReusableMatchElementMap? = nil
-        cIdx = 0
-        while cIdx < diffCount {
-            let change = diffInline[cIdx]
-            cIdx &+= 1
-            if let entries = state.classEntries(change.key) {
-                invApplyClassEntries(
-                    entries.span,
-                    isAdd: change.isAdd,
-                    ws: &state.workspace,
-                    onlyHost: false,
-                    beforeMap: &bMap,
-                    afterMap: &aMap
-                )
+            if state.frozenFeatures.classRules.isEmpty {
+                return (hostHit, 0, nil, nil)
             }
-        }
-        if bMap == nil {
-            if var after = aMap, !after.isEmpty {
-                let tok = state.workspace.allocateSingleToken(element: element, map: &after)
-                return (hostHit, tok, nil, nil)
+            var bMap: ReusableMatchElementMap? = nil
+            var aMap: ReusableMatchElementMap? = nil
+            cIdx = 0
+            while cIdx < diffCount {
+                let change = diffInline[cIdx]
+                cIdx &+= 1
+                if let entries = state.classEntries(change.key) {
+                    invApplyClassEntries(
+                        entries.span,
+                        isAdd: change.isAdd,
+                        ws: &state.workspace,
+                        onlyHost: false,
+                        beforeMap: &bMap,
+                        afterMap: &aMap
+                    )
+                }
             }
-            if var unused = aMap {
-                state.workspace.releaseMatchMap(&unused)
+            if bMap == nil {
+                if var after = aMap, !after.isEmpty {
+                    let tok = state.workspace.allocateSingleToken(element: element, map: &after)
+                    return (hostHit, tok, nil, nil)
+                }
+                if var unused = aMap {
+                    state.workspace.releaseMatchMap(&unused)
+                }
+                return (hostHit, 0, nil, nil)
             }
-            return (hostHit, 0, nil, nil)
+            return (hostHit, 0, bMap, aMap)
         }
-        return (hostHit, 0, bMap, aMap)
-    }
 
     if shouldInvalidateCurrent {
         element.invalidateStyle()
@@ -5399,24 +5858,26 @@ private func invCollectIdInvalidation(
     }
 }
 
-private func invCollectPseudoInvalidation(
-    from scopeTarget: borrowing SwiftScopeRuleSetsObject,
-    key: SwiftPseudoClassInvalidationKey,
+@inline(always)
+private func invApplyPseudoEntries(
+    _ entries: Span<CachedInvalidationEntry>,
     isUniversalKey: Bool,
     valueRaw: UInt8,
     scopeRaw: UInt8,
     onlyHost: Bool,
-    beforeMap: inout ReusableMatchElementMap,
-    afterMap: inout ReusableMatchElementMap
+    ws: inout InvalidationWorkspace,
+    beforeMap: inout ReusableMatchElementMap?,
+    afterMap: inout ReusableMatchElementMap?
 ) {
-    guard let invalidationRuleSets = scopeTarget.pseudoClassInvalidationRuleSets(key) else {
-        return
-    }
-    for invRS in invalidationRuleSets {
-        if onlyHost && invRS.matchElement.relation != .Host {
+    let count = entries.count
+    var idx = 0
+    while idx < count {
+        let entry = entries[idx]
+        idx &+= 1
+        if onlyHost && entry.matchElement.relation != .Host {
             continue
         }
-        let invalidatesAllDescendants = invRS.matchElement.relation == .Ancestor && isUniversalKey
+        let invalidatesAllDescendants = entry.matchElement.relation == .Ancestor && isUniversalKey
         let shouldRun: Bool
         switch scopeRaw {
         case 1:
@@ -5430,18 +5891,29 @@ private func invCollectPseudoInvalidation(
             continue
         }
         if valueRaw == 2 {
-            beforeMap.add(invRS)
-            afterMap.add(invRS)
+            invAppendPseudoEntry(&beforeMap, entry: entry, ws: &ws)
+            invAppendPseudoEntry(&afterMap, entry: entry, ws: &ws)
             continue
         }
         let valueIsTrue = valueRaw == 1
-        let runBefore = (invRS.isNegation == .Yes) ? valueIsTrue : !valueIsTrue
+        let runBefore = entry.isNegation ? valueIsTrue : !valueIsTrue
         if runBefore {
-            beforeMap.add(invRS)
+            invAppendPseudoEntry(&beforeMap, entry: entry, ws: &ws)
         } else {
-            afterMap.add(invRS)
+            invAppendPseudoEntry(&afterMap, entry: entry, ws: &ws)
         }
     }
+}
+
+@inline(always)
+private func invAppendPseudoEntry(
+    _ map: inout ReusableMatchElementMap?,
+    entry: CachedInvalidationEntry,
+    ws: inout InvalidationWorkspace
+) {
+    var m = map.take() ?? ws.acquireMatchMap()
+    m.addCached(entry)
+    map = consume m
 }
 
 @inline(never)
@@ -5452,20 +5924,68 @@ private func swiftInvalidatePseudoClassStep(
     _ pseudoClass: UInt8,
     _ valueRaw: UInt8,
     _ scopeRaw: UInt8,
+    _ elemFlags: UInt8,
     _ existingToken: UInt32
 ) -> UInt32 {
-    var (beforeMap, afterMap) = scopeObj.withInvState { state in
-        existingToken != 0
-            ? state.workspace.takePseudoMaps(existingToken)
-            : (state.workspace.acquireMatchMap(), state.workspace.acquireMatchMap())
+    let hasShadowOrSlot = (UInt32(elemFlags) & invQuickHasShadowOrSlot) != 0
+
+    if !hasShadowOrSlot {
+        _ = scopeObj.ensureFrozenFeatures()
+        let keys = invCollectPseudoClassInvalidationKeysDirect(
+            pseudoClass: pseudoClass,
+            element: element
+        )
+        return scopeObj.withInvState { state in
+            var beforeMap: ReusableMatchElementMap? = nil
+            var afterMap: ReusableMatchElementMap? = nil
+            if existingToken != 0 {
+                let (b, a) = state.workspace.takePseudoMaps(existingToken)
+                beforeMap = b
+                afterMap = a
+            }
+            var kIdx = 0
+            while kIdx < keys.count {
+                let key = keys.at(kIdx)
+                kIdx &+= 1
+                if let entries = state.pseudoClassEntries(key) {
+                    invApplyPseudoEntries(
+                        entries.span,
+                        isUniversalKey: ruleFeatureIsUniversalInvalidation(key),
+                        valueRaw: valueRaw,
+                        scopeRaw: scopeRaw,
+                        onlyHost: false,
+                        ws: &state.workspace,
+                        beforeMap: &beforeMap,
+                        afterMap: &afterMap
+                    )
+                }
+            }
+            let bEmpty = beforeMap?.isEmpty ?? true
+            let aEmpty = afterMap?.isEmpty ?? true
+            if bEmpty && aEmpty {
+                if existingToken != 0 {
+                    state.workspace.freeToken(existingToken)
+                }
+                if var b = beforeMap { state.workspace.releaseMatchMap(&b) }
+                if var a = afterMap { state.workspace.releaseMatchMap(&a) }
+                return 0
+            }
+            var b = beforeMap ?? state.workspace.acquireMatchMap()
+            var a = afterMap ?? state.workspace.acquireMatchMap()
+            return state.workspace.storeOrAllocatePseudoToken(
+                existingToken,
+                element: element,
+                before: &b,
+                after: &a
+            )
+        }
     }
 
-    let cursor = WebCore.makeElementCursor(element)
-    let hasShadow = (cursor.fastFlags() & (1 << 11)) != 0
+    let hasShadow = (UInt32(elemFlags) & invQuickHasShadowRoot) != 0
     var shouldInvalidateCurrent = false
     var mayAffectStyleInShadowTree = false
 
-    let scopes = invCollectFeatureScopes(element, cursor, elementScope: scopeObj, session)
+    let scopes = invCollectFeatureScopesDirect(element, elemFlags: UInt32(elemFlags), elementScope: scopeObj, session)
     if scopes.primaryMayAffectShadow && scopes.primary.pseudoClassesBits.contains(pseudoClass) {
         mayAffectStyleInShadowTree = true
     }
@@ -5489,64 +6009,89 @@ private func swiftInvalidatePseudoClassStep(
     }
 
     let shadowScope = hasShadow ? invShadowScopeRuleSetsObjectForHost(element, session) : nil
-    let hasLocalPseudo = !scopes.primary.pseudoClassRules.isEmpty
+    let hasLocalPseudo = scopes.primary.pseudoClassesBits.contains(pseudoClass)
     let hasShadowPseudo =
-        shadowScope.map { !$0.ensureFrozenFeatures().pseudoClassRules.isEmpty } ?? false
+        shadowScope.map { $0.ensureFrozenFeatures().pseudoClassesBits.contains(pseudoClass) } ?? false
 
-    if hasLocalPseudo || hasShadowPseudo {
-        let keys = invCollectPseudoClassInvalidationKeys(
-            pseudoClass: pseudoClass,
-            cursor: cursor,
-            element: element
-        )
-        var kIdx = 0
-        while kIdx < keys.count {
-            let key = keys.at(kIdx)
-            kIdx &+= 1
-            let isUniversalKey = ruleFeatureIsUniversalInvalidation(key)
-            if hasLocalPseudo {
-                invCollectPseudoInvalidation(
-                    from: scopeObj,
-                    key: key,
-                    isUniversalKey: isUniversalKey,
-                    valueRaw: valueRaw,
-                    scopeRaw: scopeRaw,
-                    onlyHost: false,
-                    beforeMap: &beforeMap,
-                    afterMap: &afterMap
-                )
+    if !hasLocalPseudo && !hasShadowPseudo {
+        return existingToken
+    }
+
+    let keys = invCollectPseudoClassInvalidationKeysDirect(
+        pseudoClass: pseudoClass,
+        element: element
+    )
+    var (beforeMap, afterMap): (ReusableMatchElementMap?, ReusableMatchElementMap?) = scopeObj.withInvState { state in
+        if existingToken != 0 {
+            let (b, a) = state.workspace.takePseudoMaps(existingToken)
+            return (b, a)
+        }
+        return (nil, nil)
+    }
+
+    if hasLocalPseudo {
+        scopeObj.withInvState { state in
+            var kIdx = 0
+            while kIdx < keys.count {
+                let key = keys.at(kIdx)
+                kIdx &+= 1
+                if let entries = state.pseudoClassEntries(key) {
+                    invApplyPseudoEntries(
+                        entries.span,
+                        isUniversalKey: ruleFeatureIsUniversalInvalidation(key),
+                        valueRaw: valueRaw,
+                        scopeRaw: scopeRaw,
+                        onlyHost: false,
+                        ws: &state.workspace,
+                        beforeMap: &beforeMap,
+                        afterMap: &afterMap
+                    )
+                }
             }
-            if hasShadowPseudo, let shadowScope {
-                invCollectPseudoInvalidation(
-                    from: shadowScope,
-                    key: key,
-                    isUniversalKey: isUniversalKey,
-                    valueRaw: valueRaw,
-                    scopeRaw: scopeRaw,
-                    onlyHost: true,
-                    beforeMap: &beforeMap,
-                    afterMap: &afterMap
-                )
+        }
+    }
+    if hasShadowPseudo, let shadowScope {
+        shadowScope.withInvState { state in
+            var kIdx = 0
+            while kIdx < keys.count {
+                let key = keys.at(kIdx)
+                kIdx &+= 1
+                if let entries = state.pseudoClassEntries(key) {
+                    invApplyPseudoEntries(
+                        entries.span,
+                        isUniversalKey: ruleFeatureIsUniversalInvalidation(key),
+                        valueRaw: valueRaw,
+                        scopeRaw: scopeRaw,
+                        onlyHost: true,
+                        ws: &state.workspace,
+                        beforeMap: &beforeMap,
+                        afterMap: &afterMap
+                    )
+                }
             }
         }
     }
 
-    if beforeMap.isEmpty && afterMap.isEmpty {
+    let bEmpty = beforeMap?.isEmpty ?? true
+    let aEmpty = afterMap?.isEmpty ?? true
+    if bEmpty && aEmpty {
         scopeObj.withInvState { state in
             if existingToken != 0 {
                 state.workspace.freeToken(existingToken)
             }
-            state.workspace.releaseMatchMap(&beforeMap)
-            state.workspace.releaseMatchMap(&afterMap)
+            if var b = beforeMap { state.workspace.releaseMatchMap(&b) }
+            if var a = afterMap { state.workspace.releaseMatchMap(&a) }
         }
         return 0
     }
-    return scopeObj.withInvState {
-        $0.workspace.storeOrAllocatePseudoToken(
+    return scopeObj.withInvState { state in
+        var b = beforeMap ?? state.workspace.acquireMatchMap()
+        var a = afterMap ?? state.workspace.acquireMatchMap()
+        return state.workspace.storeOrAllocatePseudoToken(
             existingToken,
             element: element,
-            before: &beforeMap,
-            after: &afterMap
+            before: &b,
+            after: &a
         )
     }
 }
@@ -5558,12 +6103,12 @@ private func swiftInvalidatePseudoClassBefore(
     _ token: UInt32,
     _ bloomPool: inout MutableSpan<UInt8>
 ) {
-    guard let stepped = scopeObj.withInvState({ $0.workspace.stepPseudoBefore(token) }) else {
+    guard let (element, steppedMap) = scopeObj.withInvState({ $0.workspace.stepPseudoBefore(token) }) else {
         return
     }
-    var beforeMap = stepped.1
+    var beforeMap = consume steppedMap
     if !beforeMap.isEmpty {
-        invRunMatchElementRuleSets(element: stepped.0, elementScope: scopeObj, session: session, map: beforeMap, bloomPool: &bloomPool)
+        invRunMatchElementRuleSets(element: element, elementScope: scopeObj, session: session, map: beforeMap, bloomPool: &bloomPool)
     }
     scopeObj.withInvState { $0.workspace.releaseMatchMap(&beforeMap) }
 }
@@ -5775,8 +6320,7 @@ private func invVisitChildHasInclusive(
 
 /// Runs `:has()` child-change invalidation before (`isAfter == false`) or after (`isAfter == true`) DOM mutation.
 ///
-/// `flags`: bit 0 = `isInsertion`, bit 1 = `isAllChildrenReplaced`, bit 2 = `isAfter`,
-/// bit 4 = positional/sibling mode (bit 5 = `afterFinishedParsing`, bit 6 = `isElementRemoval`).
+/// `flags`: bit 0 = `isInsertion`, bit 1 = `isAllChildrenReplaced`, bit 2 = `isAfter`.
 ///
 /// C++ owner: `s_invBloomPools[poolIdx]` in static `.bss` storage acquired exclusively by `ScopedInvalidationSession`
 /// for the duration of this synchronous call (`16384` bytes = 4 disjoint 4096-byte Bloom tables at `slotId * 4096`, or
@@ -5795,16 +6339,6 @@ func swiftChildChangeInvalidateForHas(
     _ bloomPool: WebCore.CSSSelectorMutableUInt8Span
 ) {
     defer { session.resetForReuse() }
-    if (flags & 0x10) != 0 {
-        if (flags & 0x20) != 0 {
-            if let parentElement {
-                swiftChildChangeInvalidateAfterFinishedParsing(parentElement)
-            }
-        } else {
-            swiftChildChangeInvalidateSiblings(parentElement, prevSibling, nextSibling, (flags & 0x40) != 0)
-        }
-        return
-    }
     let addedElements = session.insertedElements
     session.insertedElements.removeAll(keepingCapacity: true)
 
@@ -5972,19 +6506,20 @@ private func invInvalidateForBackwardPositionalRules(
             sib.invalidateStyle()
         }
         if descendantsAffected {
-            var childOpt = WebCore.elementFirstChild(sib)
+            var childOpt = WebCore.directFirstElementChild(sib)
             while let child = childOpt {
                 child.invalidateStyleForSubtree()
-                childOpt = WebCore.elementNextSibling(child)
+                childOpt = WebCore.directNextElementSibling(child)
             }
         }
-        sibOpt = WebCore.elementPreviousSibling(sib)
+        sibOpt = WebCore.directPreviousElementSibling(sib)
     }
 }
 
 /// Invalidates `:last-child` and `:nth-last-child` states after the HTML/XML parser finishes a parent's children.
-private func swiftChildChangeInvalidateAfterFinishedParsing(_ parent: WebCore.Element) {
-    guard let lastChild = invElementLastChild(parent) else {
+@_expose(Cxx)
+func swiftChildChangeInvalidateAfterFinishedParsingDirect(_ parent: WebCore.Element) {
+    guard let lastChild = WebCore.directLastElementChild(parent) else {
         return
     }
     if parent.childrenAffectedByLastChildRules() {
@@ -5996,28 +6531,26 @@ private func swiftChildChangeInvalidateAfterFinishedParsing(_ parent: WebCore.El
 }
 
 /// Invalidates `:first-child`, `:last-child`, sibling combinators, and positional rules after a DOM child mutation.
-private func swiftChildChangeInvalidateSiblings(
-    _ parentElement: WebCore.Element?,
+///
+/// Cursor-free and session-free: uses direct `Element` traversal and pointer identity (`elementSamePointer`) so common
+/// `li:last-child` and sibling updates avoid `ScopedInvalidationSession`, `ElementCursorScope`, and
+/// `ElementCursorTable::internMiss`.
+@_expose(Cxx)
+func swiftChildChangeInvalidateSiblingsDirect(
+    _ parent: WebCore.Element,
     _ elementBeforeChange: WebCore.Element?,
     _ elementAfterChange: WebCore.Element?,
     _ isElementRemoval: Bool
 ) {
-    guard let parent = parentElement else {
-        return
-    }
-
-    let parentCursor = WebCore.makeElementCursor(parent)
-    let nullCursor = WebCore.ElementCursor()
     if parent.childrenAffectedByFirstChildRules(), let afterChange = elementAfterChange {
-        let newFirstCursor = parentCursor.firstElementChild()
-        let afterCursor = WebCore.makeElementCursor(afterChange)
-        if !(newFirstCursor == afterCursor) {
+        let newFirst = WebCore.directFirstElementChild(parent)
+        if !WebCore.elementSamePointer(newFirst, afterChange) {
             let flags = invElementFlags(afterChange)
             if (flags & invElemFlagHasRenderStyle) == 0 || (flags & invElemFlagFirstChildState) != 0 {
                 afterChange.invalidateStyleForSubtree()
             }
         }
-        if isElementRemoval, !newFirstCursor.isNull(), newFirstCursor == afterCursor, let newFirst = newFirstCursor.targetElement() {
+        if isElementRemoval, let newFirst, WebCore.elementSamePointer(newFirst, afterChange) {
             if (invElementFlags(newFirst) & invElemFlagFirstChildState) == 0 {
                 newFirst.invalidateStyleForSubtree()
             }
@@ -6025,15 +6558,14 @@ private func swiftChildChangeInvalidateSiblings(
     }
 
     if parent.childrenAffectedByLastChildRules(), let beforeChange = elementBeforeChange {
-        let newLastCursor = parentCursor.step(nullCursor, 1)
-        let beforeCursor = WebCore.makeElementCursor(beforeChange)
-        if !(newLastCursor == beforeCursor) {
+        let newLast = WebCore.directLastElementChild(parent)
+        if !WebCore.elementSamePointer(newLast, beforeChange) {
             let flags = invElementFlags(beforeChange)
             if (flags & invElemFlagHasRenderStyle) == 0 || (flags & invElemFlagLastChildState) != 0 {
                 beforeChange.invalidateStyleForSubtree()
             }
         }
-        if isElementRemoval, !newLastCursor.isNull(), newLastCursor == beforeCursor, let newLast = newLastCursor.targetElement() {
+        if isElementRemoval, let newLast, WebCore.elementSamePointer(newLast, beforeChange) {
             if (invElementFlags(newLast) & invElemFlagLastChildState) == 0 {
                 newLast.invalidateStyleForSubtree()
             }
@@ -6046,16 +6578,16 @@ private func swiftChildChangeInvalidateSiblings(
             sib.invalidateStyle()
         }
         if sib.descendantsAffectedByPreviousSibling() {
-            var childOpt = WebCore.elementFirstChild(sib)
+            var childOpt = WebCore.directFirstElementChild(sib)
             while let child = childOpt {
                 child.invalidateStyleForSubtree()
-                childOpt = WebCore.elementNextSibling(child)
+                childOpt = WebCore.directNextElementSibling(child)
             }
         }
         if !sib.affectsNextSiblingElementStyle() {
             break
         }
-        sibOpt = WebCore.elementNextSibling(sib)
+        sibOpt = WebCore.directNextElementSibling(sib)
     }
 
     let fwdChildren = parent.childrenAffectedByForwardPositionalRules()
@@ -6067,13 +6599,13 @@ private func swiftChildChangeInvalidateSiblings(
                 sib.invalidateStyle()
             }
             if fwdDescendants {
-                var childOpt = WebCore.elementFirstChild(sib)
+                var childOpt = WebCore.directFirstElementChild(sib)
                 while let child = childOpt {
                     child.invalidateStyleForSubtree()
-                    childOpt = WebCore.elementNextSibling(child)
+                    childOpt = WebCore.directNextElementSibling(child)
                 }
             }
-            fwdOpt = WebCore.elementNextSibling(sib)
+            fwdOpt = WebCore.directNextElementSibling(sib)
         }
     }
 

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+<script src="../../resources/js-test.js"></script>
+<style>
+.outer-on .target { color: rgb(0, 128, 0); }
+.outer-on .after-host { background-color: rgb(0, 0, 255); }
+.box.active .item { color: rgb(128, 0, 128); }
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="outer-host"></div>
+  <div id="trailing"><span class="after-host">after</span></div>
+</div>
+<div id="box" class="box">
+  <div id="host2"></div>
+  <span class="item">item</span>
+</div>
+<script>
+description("Tests nested shadow-root Bloom filter slot isolation and light-DOM :host invalidation.");
+
+// Case 1 (nested shadow host as direct child of outer ShadowRoot with active outer Bloom filter):
+const outerHost = document.getElementById("outer-host");
+const sr1 = outerHost.attachShadow({ mode: "open" });
+const style1 = document.createElement("style");
+style1.textContent = ":host(.on) .inner-target { color: rgb(255, 0, 0); }";
+sr1.appendChild(style1);
+
+const innerHost = document.createElement("div");
+innerHost.className = "on";
+sr1.appendChild(innerHost);
+
+const sr2 = innerHost.attachShadow({ mode: "open" });
+const style2 = document.createElement("style");
+style2.textContent = ":host(.on) .deep { color: rgb(0, 128, 0); }";
+sr2.appendChild(style2);
+const deep = document.createElement("span");
+deep.className = "deep";
+deep.textContent = "deep";
+sr2.appendChild(deep);
+
+const innerTarget = document.createElement("span");
+innerTarget.className = "inner-target";
+innerTarget.textContent = "inner";
+sr1.appendChild(innerTarget);
+
+// Force initial style resolution.
+getComputedStyle(deep).color;
+getComputedStyle(innerTarget).color;
+const afterHost = document.querySelector(".after-host");
+getComputedStyle(afterHost).backgroundColor;
+
+// Toggle class on outer ancestor (outer walk uses slot 0; nested shadow walk must not alias/wipe slot 0).
+document.getElementById("root").classList.add("outer-on");
+shouldBeEqualToString("getComputedStyle(afterHost).backgroundColor", "rgb(0, 0, 255)");
+
+outerHost.classList.add("on");
+shouldBeEqualToString("getComputedStyle(innerTarget).color", "rgb(255, 0, 0)");
+shouldBeEqualToString("getComputedStyle(deep).color", "rgb(0, 128, 0)");
+
+// Case 2 (single-compound :host rule on light-DOM shadow host during descendant walk):
+const host2 = document.getElementById("host2");
+const srHost2 = host2.attachShadow({ mode: "open" });
+const styleHost2 = document.createElement("style");
+styleHost2.textContent = ":is(:host(.active), .unused .x) { color: rgb(0, 128, 0); }";
+srHost2.appendChild(styleHost2);
+const host2Child = document.createElement("span");
+host2Child.textContent = "h2";
+srHost2.appendChild(host2Child);
+
+getComputedStyle(host2).color;
+getComputedStyle(document.querySelector(".item")).color;
+
+host2.classList.add("active");
+document.getElementById("box").classList.add("active");
+shouldBeEqualToString("getComputedStyle(host2).color", "rgb(0, 128, 0)");
+shouldBeEqualToString("getComputedStyle(document.querySelector('.item')).color", "rgb(128, 0, 128)");
+</script>
+</body>
+</html>

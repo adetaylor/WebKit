@@ -1131,16 +1131,16 @@ struct SwiftRuleSetState: ~Copyable {
     @inline(never)
     mutating func ensureInitialArenaCapacity() {
         if pendingRules.capacity == 0 {
-            pendingRules.reserveCapacity(128)
+            pendingRules.reserveCapacity(16)
         }
         if bucketNodes.capacity == 0 {
-            bucketNodes.reserveCapacity(128)
+            bucketNodes.reserveCapacity(16)
         }
         if styleRuleTokenForPosition.capacity == 0 {
-            styleRuleTokenForPosition.reserveCapacity(128)
+            styleRuleTokenForPosition.reserveCapacity(16)
         }
         if selectorStorages.capacity == 0 {
-            selectorStorages.reserveCapacity(64)
+            selectorStorages.reserveCapacity(8)
         }
     }
 
@@ -3414,19 +3414,168 @@ struct InvalidationRuleSetGroupingKey: Hashable {
     }
 }
 
+/// Builds deduplicated `SwiftInvalidationRuleSet`s directly from a `PseudoClassRuleTable` chain without
+/// allocating an intermediate `[SwiftRuleFeature]` array (eliminating `PseudoClassRuleTable.subscript` CoW copies).
+func swiftBuildInvalidationRuleSets(
+    fromPseudoTable table: borrowing PseudoClassRuleTable,
+    key lookupKey: SwiftPseudoClassInvalidationKey
+) -> [SwiftInvalidationRuleSet] {
+    let totalFeatures = table.featureCount(for: lookupKey)
+    guard totalFeatures > 0 else {
+        return []
+    }
+    if totalFeatures == 1 {
+        var singleResult: SwiftInvalidationRuleSet? = nil
+        _ = table.forEach(lookupKey) { feature in
+            let rsObj = SwiftRuleSetObject()
+            rsObj.addInvalidationRule(
+                styleRuleToken: feature.rulePosition,
+                storage: feature.selectorStorage,
+                selectorIndex: UInt32(feature.selectorIndex),
+                selectorListIndex: UInt32(feature.selectorListIndex),
+                hasDocumentSecurityOrigin: true,
+                hasEmptyProperties: false,
+                hasGeneratedContentProperty: false
+            )
+            singleResult = SwiftInvalidationRuleSet(
+                ruleSet: rsObj,
+                invalidationSelector: feature.invalidationSelector,
+                matchElement: feature.matchElement,
+                isNegation: feature.isNegation,
+                hasArgumentProperties: ruleSetComputeHasArgumentProperties(feature.invalidationSelector),
+                scopeSelector: feature.scopeSelector
+            )
+        }
+        return singleResult.map { [$0] } ?? []
+    }
+
+    var groupIndexByKey: [InvalidationRuleSetGroupingKey: Int] = [:]
+    var useDict = false
+    var orderedKeys: [InvalidationRuleSetGroupingKey] = []
+    var orderedRuleSets: [SwiftRuleSetObject] = []
+    let initialCap = totalFeatures < 8 ? totalFeatures : 8
+    orderedKeys.reserveCapacity(initialCap)
+    orderedRuleSets.reserveCapacity(initialCap)
+
+    let count = table.forEach(lookupKey) { feature in
+        let key = InvalidationRuleSetGroupingKey(
+            matchElement: feature.matchElement,
+            isNegation: feature.isNegation,
+            invalidationSelector: feature.invalidationSelector,
+            scopeSelector: feature.scopeSelector
+        )
+        let groupIndex: Int
+        if useDict {
+            if let existing = groupIndexByKey[key] {
+                groupIndex = existing
+            } else {
+                groupIndex = orderedRuleSets.count
+                groupIndexByKey[key] = groupIndex
+                orderedKeys.append(key)
+                orderedRuleSets.append(SwiftRuleSetObject())
+            }
+        } else {
+            var foundIdx = -1
+            var j = 0
+            let keyCount = orderedKeys.count
+            while j < keyCount {
+                if orderedKeys[j] == key {
+                    foundIdx = j
+                    break
+                }
+                j &+= 1
+            }
+            if foundIdx >= 0 {
+                groupIndex = foundIdx
+            } else {
+                groupIndex = keyCount
+                orderedKeys.append(key)
+                orderedRuleSets.append(SwiftRuleSetObject())
+                if orderedKeys.count > 8 {
+                    groupIndexByKey.reserveCapacity(orderedKeys.count * 2)
+                    var k = 0
+                    while k < orderedKeys.count {
+                        groupIndexByKey[orderedKeys[k]] = k
+                        k &+= 1
+                    }
+                    useDict = true
+                }
+            }
+        }
+        orderedRuleSets[groupIndex]
+            .addInvalidationRule(
+                styleRuleToken: feature.rulePosition,
+                storage: feature.selectorStorage,
+                selectorIndex: UInt32(feature.selectorIndex),
+                selectorListIndex: UInt32(feature.selectorListIndex),
+                hasDocumentSecurityOrigin: true,
+                hasEmptyProperties: false,
+                hasGeneratedContentProperty: false
+            )
+    }
+
+    guard count > 0 else {
+        return []
+    }
+    var results: [SwiftInvalidationRuleSet] = []
+    results.reserveCapacity(orderedRuleSets.count)
+    for i in orderedRuleSets.indices {
+        let key = orderedKeys[i]
+        let rsObj = orderedRuleSets[i]
+        results.append(
+            SwiftInvalidationRuleSet(
+                ruleSet: rsObj,
+                invalidationSelector: key.invalidationSelector,
+                matchElement: key.matchElement,
+                isNegation: key.isNegation,
+                hasArgumentProperties: ruleSetComputeHasArgumentProperties(key.invalidationSelector),
+                scopeSelector: key.scopeSelector
+            )
+        )
+    }
+    return results
+}
+
 /// Builds deduplicated `SwiftInvalidationRuleSet`s from `SwiftRuleFeature` entries (`StyleScopeRuleSets.cpp:368-433`).
 func swiftBuildInvalidationRuleSets(
     from features: [SwiftRuleFeature]
 ) -> [SwiftInvalidationRuleSet] {
-    guard !features.isEmpty else {
+    let featureCount = features.count
+    guard featureCount > 0 else {
         return []
     }
 
+    if featureCount == 1 {
+        let feature = features[0]
+        let rsObj = SwiftRuleSetObject()
+        rsObj.addInvalidationRule(
+            styleRuleToken: feature.rulePosition,
+            storage: feature.selectorStorage,
+            selectorIndex: UInt32(feature.selectorIndex),
+            selectorListIndex: UInt32(feature.selectorListIndex),
+            hasDocumentSecurityOrigin: true,
+            hasEmptyProperties: false,
+            hasGeneratedContentProperty: false
+        )
+        return [
+            SwiftInvalidationRuleSet(
+                ruleSet: rsObj,
+                invalidationSelector: feature.invalidationSelector,
+                matchElement: feature.matchElement,
+                isNegation: feature.isNegation,
+                hasArgumentProperties: ruleSetComputeHasArgumentProperties(feature.invalidationSelector),
+                scopeSelector: feature.scopeSelector
+            )
+        ]
+    }
+
     var groupIndexByKey: [InvalidationRuleSetGroupingKey: Int] = [:]
+    var useDict = false
     var orderedKeys: [InvalidationRuleSetGroupingKey] = []
     var orderedRuleSets: [SwiftRuleSetObject] = []
-    orderedKeys.reserveCapacity(features.count)
-    orderedRuleSets.reserveCapacity(features.count)
+    let initialCap = featureCount < 8 ? featureCount : 8
+    orderedKeys.reserveCapacity(initialCap)
+    orderedRuleSets.reserveCapacity(initialCap)
 
     for feature in features {
         let key = InvalidationRuleSetGroupingKey(
@@ -3436,13 +3585,42 @@ func swiftBuildInvalidationRuleSets(
             scopeSelector: feature.scopeSelector
         )
         let groupIndex: Int
-        if let existing = groupIndexByKey[key] {
-            groupIndex = existing
+        if useDict {
+            if let existing = groupIndexByKey[key] {
+                groupIndex = existing
+            } else {
+                groupIndex = orderedRuleSets.count
+                groupIndexByKey[key] = groupIndex
+                orderedKeys.append(key)
+                orderedRuleSets.append(SwiftRuleSetObject())
+            }
         } else {
-            groupIndex = orderedRuleSets.count
-            groupIndexByKey[key] = groupIndex
-            orderedKeys.append(key)
-            orderedRuleSets.append(SwiftRuleSetObject())
+            var foundIdx = -1
+            var j = 0
+            let keyCount = orderedKeys.count
+            while j < keyCount {
+                if orderedKeys[j] == key {
+                    foundIdx = j
+                    break
+                }
+                j &+= 1
+            }
+            if foundIdx >= 0 {
+                groupIndex = foundIdx
+            } else {
+                groupIndex = keyCount
+                orderedKeys.append(key)
+                orderedRuleSets.append(SwiftRuleSetObject())
+                if orderedKeys.count > 8 {
+                    groupIndexByKey.reserveCapacity(orderedKeys.count * 2)
+                    var k = 0
+                    while k < orderedKeys.count {
+                        groupIndexByKey[orderedKeys[k]] = k
+                        k &+= 1
+                    }
+                    useDict = true
+                }
+            }
         }
 
         orderedRuleSets[groupIndex]
@@ -3566,7 +3744,7 @@ func ensureFrozenRuleSet(_ rsObj: borrowing SwiftRuleSetObject) -> FrozenRuleSet
     rsObj.ensureFrozenImpl()
 }
 
-/// Direct Swift backing object owned by each `WebCore::Style::RuleSet` via `UniqueRef<SwiftRuleSetHolder>`.
+/// Direct Swift backing object owned by each `WebCore::Style::RuleSet` via `std::unique_ptr<SwiftRuleSetHolder>`.
 ///
 /// Consolidates all mutable buckets and metadata into a single `~Copyable` `SwiftRuleSetState` value (`0` copies).
 @_expose(Cxx)
