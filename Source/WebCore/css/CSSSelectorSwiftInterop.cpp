@@ -243,8 +243,14 @@ struct SwiftRuleSetHolder {
 struct SwiftScopeRuleSetsHolder {
     WebCore::SwiftScopeRuleSetsObject impl { WebCore::SwiftScopeRuleSetsObject::init() };
     WebCore::SwiftCollectorSession collectorSession { WebCore::SwiftCollectorSession::init() };
-    WebCore::SwiftInvalidationSession invalidationSession { WebCore::SwiftInvalidationSession::init() };
+    std::optional<WebCore::SwiftInvalidationSession> invalidationSession;
     bool collectorInUse { false }, invalidationInUse { false };
+    WebCore::SwiftInvalidationSession& ensureInvalidationSession()
+    {
+        if (!invalidationSession)
+            invalidationSession.emplace(WebCore::SwiftInvalidationSession::init());
+        return *invalidationSession;
+    }
     WTF_MAKE_TZONE_ALLOCATED_INLINE(SwiftScopeRuleSetsHolder);
 };
 
@@ -1874,7 +1880,6 @@ void ScopeRuleSets::updateUserAgentMediaQueryStyleIfNeeded() const
     m_userAgentMediaQueryRuleCountOnUpdate = ruleCount;
 
     auto& mediaQueryEvaluator = m_styleResolver->mediaQueryEvaluator();
-
     m_userAgentMediaQueryStyle = RuleSet::create();
 
     RuleSetBuilder builder(protect(*m_userAgentMediaQueryStyle), mediaQueryEvaluator, protect(m_styleResolver).ptr());
@@ -1968,39 +1973,49 @@ void ScopeRuleSets::initializeUserStyle()
     CheckedRef extensionStyleSheets = protect(styleResolver->document())->extensionStyleSheets();
     auto& mediaQueryEvaluator = styleResolver->mediaQueryEvaluator();
 
-    auto userStyle = RuleSet::create();
+    RefPtr pageUserSheet = extensionStyleSheets->pageUserSheet();
+    bool hasInjectedUserSheets = !extensionStyleSheets->injectedUserStyleSheets().isEmpty();
+    bool hasDocumentUserSheets = !extensionStyleSheets->documentUserStyleSheets().isEmpty();
+    {
+        auto userStyle = RuleSet::create();
 
-    if (RefPtr pageUserSheet = extensionStyleSheets->pageUserSheet()) {
-        RuleSetBuilder builder(userStyle, mediaQueryEvaluator, styleResolver.ptr());
-        builder.addRulesFromSheet(protect(pageUserSheet->contents()));
-    }
+        if (pageUserSheet) {
+            RuleSetBuilder builder(userStyle, mediaQueryEvaluator, styleResolver.ptr());
+            builder.addRulesFromSheet(protect(pageUserSheet->contents()));
+        }
 
 #if ENABLE(APP_BOUND_DOMAINS)
-    RefPtr page = styleResolver->document().page();
-    RefPtr localMainFrame = page ? dynamicDowncast<LocalFrame>(page->mainFrame()) : nullptr;
-    if (!extensionStyleSheets->injectedUserStyleSheets().isEmpty() && page && localMainFrame && localMainFrame->loader().client().shouldEnableInAppBrowserPrivacyProtections())
-        protect(styleResolver->document())->addConsoleMessage(MessageSource::Security, MessageLevel::Warning, "Ignoring user style sheet for non-app bound domain."_s);
-    else {
-        collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
-        if (page && localMainFrame && !extensionStyleSheets->injectedUserStyleSheets().isEmpty())
-            localMainFrame->loader().client().notifyPageOfAppBoundBehavior();
-    }
+        RefPtr page = styleResolver->document().page();
+        RefPtr localMainFrame = page ? dynamicDowncast<LocalFrame>(page->mainFrame()) : nullptr;
+        if (hasInjectedUserSheets && page && localMainFrame && localMainFrame->loader().client().shouldEnableInAppBrowserPrivacyProtections())
+            protect(styleResolver->document())->addConsoleMessage(MessageSource::Security, MessageLevel::Warning, "Ignoring user style sheet for non-app bound domain."_s);
+        else {
+            if (hasInjectedUserSheets)
+                collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
+            if (page && localMainFrame && hasInjectedUserSheets)
+                localMainFrame->loader().client().notifyPageOfAppBoundBehavior();
+        }
 #else
-    collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
+        if (hasInjectedUserSheets)
+            collectRulesFromUserStyleSheets(extensionStyleSheets->injectedUserStyleSheets(), userStyle, mediaQueryEvaluator);
 #endif
-    collectRulesFromUserStyleSheets(extensionStyleSheets->documentUserStyleSheets(), userStyle, mediaQueryEvaluator);
+        if (hasDocumentUserSheets)
+            collectRulesFromUserStyleSheets(extensionStyleSheets->documentUserStyleSheets(), userStyle, mediaQueryEvaluator);
 
-    if (userStyle->ruleCount() > 0 || userStyle->m_pageRules.size() > 0)
-        m_userStyle = WTF::move(userStyle);
-
-    auto quirkStyle = RuleSet::create();
-    {
-        RuleSetBuilder quirkBuilder(quirkStyle, mediaQueryEvaluator, styleResolver.ptr());
-        for (auto& sheet : extensionStyleSheets->quirkStyleSheets())
-            quirkBuilder.addRulesFromSheet(protect(sheet->contents()));
+        if (userStyle->ruleCount() > 0 || userStyle->m_pageRules.size() > 0)
+            m_userStyle = WTF::move(userStyle);
     }
-    if (quirkStyle->ruleCount() > 0)
-        m_quirkStyle = WTF::move(quirkStyle);
+
+    {
+        auto quirkStyle = RuleSet::create();
+        {
+            RuleSetBuilder quirkBuilder(quirkStyle, mediaQueryEvaluator, styleResolver.ptr());
+            for (auto& sheet : extensionStyleSheets->quirkStyleSheets())
+                quirkBuilder.addRulesFromSheet(protect(sheet->contents()));
+        }
+        if (quirkStyle->ruleCount() > 0)
+            m_quirkStyle = WTF::move(quirkStyle);
+    }
 }
 
 void ScopeRuleSets::collectRulesFromUserStyleSheets(const Vector<Ref<CSSStyleSheet>>& userSheets, RuleSet& userStyle, const MQ::MediaQueryEvaluator& mediaQueryEvaluator)
@@ -2171,7 +2186,16 @@ Invalidator::Invalidator(const InvalidationRuleSetVector& ruleSets)
 Invalidator::~Invalidator() = default;
 
 struct ScopedInvalidationSession {
-    explicit ScopedInvalidationSession(SwiftScopeRuleSetsHolder* h, std::array<const AtomString*, 5> atoms = { }, std::array<const SpaceSplitString*, 2> classes = { }) : usePool(h && !h->invalidationInUse), inUse(usePool ? h->invalidationInUse : scratch, true), fallback(usePool ? std::nullopt : std::optional { WebCore::SwiftInvalidationSession::init() }), session(usePool ? h->invalidationSession : *fallback), activeContext(s_swiftActiveContext, SwiftActiveContext { &session, atoms, classes }), bloomPool(s_invBloomPoolDepth < 4 ? CSSSelectorMutableUInt8Span { s_invBloomPools[s_invBloomPoolDepth] } : CSSSelectorMutableUInt8Span { }), bloomDepth(s_invBloomPoolDepth, s_invBloomPoolDepth + 1) { }
+    explicit ScopedInvalidationSession(SwiftScopeRuleSetsHolder* h, std::array<const AtomString*, 5> atoms = { }, std::array<const SpaceSplitString*, 2> classes = { })
+        : usePool(h && !h->invalidationInUse)
+        , inUse(usePool ? h->invalidationInUse : scratch, true)
+        , fallback(usePool ? std::nullopt : std::optional { WebCore::SwiftInvalidationSession::init() })
+        , session(usePool ? h->ensureInvalidationSession() : *fallback)
+        , activeContext(s_swiftActiveContext, SwiftActiveContext { &session, atoms, classes })
+        , bloomPool(s_invBloomPoolDepth < 4 ? CSSSelectorMutableUInt8Span { s_invBloomPools[s_invBloomPoolDepth] } : CSSSelectorMutableUInt8Span { })
+        , bloomDepth(s_invBloomPoolDepth, s_invBloomPoolDepth + 1)
+    {
+    }
     ~ScopedInvalidationSession() {
         if (s_invBloomPoolDepth == 1) invalidationMatchingState(true);
     }
@@ -2194,8 +2218,10 @@ static void runInvalidatorWithSets(const InvalidationRuleSetVector& ruleSets, El
 
 static uint32_t runElementInvalidation(Element& element, uint8_t op, uint32_t token = 0, uint32_t packed = 0, std::array<const AtomString*, 5> atoms = { }, std::array<const SpaceSplitString*, 2> classes = { }) {
     if (((!op || op == 5) && !token) || (op == 3 && !token && (!atoms[0] || atoms[0]->isEmpty()))) return 0;
-    ScopedInvalidationSession scope { &element.styleResolver().ruleSets().rawSwiftHolder(), atoms, classes };
-    return WebCore::swiftRunElementInvalidation(element.styleResolver().ruleSets().swiftHolder().impl, scope.session, &element, op, token, packed, scope.bloomPool);
+    auto& ruleSets = element.styleResolver().ruleSets();
+    auto& holder = ruleSets.swiftHolder();
+    ScopedInvalidationSession scope { &holder, atoms, classes };
+    return WebCore::swiftRunElementInvalidation(holder.impl, scope.session, &element, op, token, packed, scope.bloomPool);
 }
 
 void Invalidator::invalidateStyle(Document& document)
@@ -2254,9 +2280,31 @@ void Invalidator::invalidateHostAndSlottedStyleIfNeeded(ShadowRoot& shadowRoot)
     runInvalidatorWithSets({ }, nullptr, shadowRoot.host(), 4, resolver.get());
 }
 
+static ALWAYS_INLINE bool elementHasShadowOrSlot(const Element& el)
+{
+    return el.shadowRoot() || el.isInShadowTree() || el.assignedSlot();
+}
+
+constexpr uint32_t invQuickHasShadowRoot = 1u;
+constexpr uint32_t invQuickInShadowTree = 2u;
+constexpr uint32_t invQuickIsHTML = 4u;
+constexpr uint32_t invQuickDocIsHTML = 8u;
+constexpr uint32_t invQuickAssignedSlot = 16u;
+
+static ALWAYS_INLINE uint32_t elementInvalidationFlags(const Element& el)
+{
+    return (el.shadowRoot() ? invQuickHasShadowRoot : 0u)
+        | (el.isInShadowTree() ? invQuickInShadowTree : 0u)
+        | (el.isHTMLElement() ? invQuickIsHTML : 0u)
+        | (el.document().isHTMLDocument() ? invQuickDocIsHTML : 0u)
+        | (el.assignedSlot() ? invQuickAssignedSlot : 0u);
+}
+
 void AttributeChangeInvalidation::invalidateStyle(const QualifiedName& attributeName, const AtomString& oldValue, const AtomString& newValue)
 {
-    m_swiftToken = runElementInvalidation(m_element, 1, 0, 0, { &attributeName.prefix(), &attributeName.localName(), &attributeName.namespaceURI(), &oldValue, &newValue });
+    if (oldValue == newValue)
+        return;
+    m_swiftToken = runElementInvalidation(m_element, 1, 0, elementInvalidationFlags(m_element), { &attributeName.prefix(), &attributeName.localName(), &attributeName.namespaceURI(), &oldValue, &newValue });
 }
 
 void AttributeChangeInvalidation::invalidateStyleWithRuleSets()
@@ -2308,7 +2356,11 @@ void ChildChangeInvalidation::invalidateAfterChange()
 
 void ClassChangeInvalidation::computeInvalidation(const SpaceSplitString& oldClasses, const SpaceSplitString& newClasses)
 {
-    m_swiftToken = runElementInvalidation(m_element, 2, 0, 0, { }, { &oldClasses, &newClasses });
+    unsigned oldSize = oldClasses.size();
+    unsigned newSize = newClasses.size();
+    if ((!oldSize && !newSize) || (oldSize == 1 && newSize == 1 && oldClasses[0] == newClasses[0]))
+        return;
+    m_swiftToken = runElementInvalidation(m_element, 2, 0, elementInvalidationFlags(m_element), { }, { &oldClasses, &newClasses });
 }
 
 void ClassChangeInvalidation::invalidateAfterChange()
@@ -2318,6 +2370,12 @@ void ClassChangeInvalidation::invalidateAfterChange()
 
 void IdChangeInvalidation::invalidateStyle(const AtomString& changedId)
 {
+    if (changedId.isEmpty())
+        return;
+    if (!m_swiftToken && !elementHasShadowOrSlot(m_element)) {
+        if (!m_element->styleResolver().ruleSets().features().idsInRules.contains(changedId))
+            return;
+    }
     m_swiftToken = runElementInvalidation(m_element, 3, m_swiftToken, 0, { &changedId });
 }
 
@@ -2338,7 +2396,8 @@ Vector<PseudoClassInvalidationKey, 4> makePseudoClassInvalidationKeys(CSSSelecto
 
 void PseudoClassChangeInvalidation::computeInvalidation(CSSSelector::PseudoClass pseudoClass, Value value, InvalidationScope invalidationScope)
 {
-    m_swiftToken = runElementInvalidation(m_element, 4, m_swiftToken, std::to_underlying(pseudoClass) | (static_cast<uint32_t>(value) << 8) | (static_cast<uint32_t>(invalidationScope) << 16));
+    uint32_t elemFlags = elementInvalidationFlags(m_element);
+    m_swiftToken = runElementInvalidation(m_element, 4, m_swiftToken, std::to_underlying(pseudoClass) | (static_cast<uint32_t>(value) << 8) | (static_cast<uint32_t>(invalidationScope) << 16) | (elemFlags << 24));
 }
 
 void PseudoClassChangeInvalidation::invalidateBeforeChange()
