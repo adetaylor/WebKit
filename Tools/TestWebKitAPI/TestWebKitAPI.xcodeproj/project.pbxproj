@@ -978,6 +978,7 @@
 				WebCore/FloatSizeTests.cpp,
 				WebCore/FlowModeTests.cpp,
 				WebCore/FontCascade.cpp,
+				WebCore/FontPlatformBench.cpp,
 				WebCore/FontShadowTests.cpp,
 				WebCore/FormControlsWebCoreTests.mm,
 				WebCore/FormDataBuilderBench.cpp,
