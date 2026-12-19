@@ -2382,7 +2382,7 @@ bool ChildChangeInvalidation::emptyStateMayChange() const
 static void runChildHasInvalidation(Element* parent, const ContainerNode::ChildChange* change, uint8_t flags) {
     ScopedInvalidationSession scope { parent ? &parent->styleResolver().ruleSets().rawSwiftHolder() : nullptr };
     if (change && (flags & 4u) && isInsertionForStyle(*change) && !change->siblingChanged && change->insertedChildren) for (Ref node : *change->insertedChildren) if (auto* element = dynamicDowncast<Element>(node)) scope.session.addInsertedElement(element);
-    WebCore::swiftChildChangeInvalidateForHas(scope.session, parent, change ? change->previousSiblingElement : nullptr, change ? change->nextSiblingElement : nullptr, change ? change->siblingChanged : nullptr, flags | ((change && !(flags & 0x10u) && isInsertionForStyle(*change)) ? 1u : 0), scope.bloomPool);
+    WebCore::swiftChildChangeInvalidateForHas(scope.session, parent, change ? change->previousSiblingElement : nullptr, change ? change->nextSiblingElement : nullptr, change ? change->siblingChanged : nullptr, flags | ((change && isInsertionForStyle(*change)) ? 1u : 0), scope.bloomPool);
 }
 
 void ChildChangeInvalidation::invalidateForHasBeforeMutation()
@@ -2397,12 +2397,40 @@ void ChildChangeInvalidation::invalidateForHasAfterMutation()
 
 void ChildChangeInvalidation::invalidateAfterFinishedParsingChildren(Element& parent)
 {
-    if (parent.needsStyleInvalidation()) runChildHasInvalidation(&parent, nullptr, 0x30u);
+    if (parent.needsStyleInvalidation())
+        WebCore::swiftChildChangeInvalidateAfterFinishedParsingDirect(&parent);
+}
+
+NODELETE static bool needsSiblingStyleInvalidation(const Element& parent, const ContainerNode::ChildChange& change)
+{
+    if (auto* after = change.nextSiblingElement) {
+        if (parent.childrenAffectedByFirstChildRules()
+            || parent.childrenAffectedByForwardPositionalRules()
+            || parent.descendantsAffectedByForwardPositionalRules()
+            || after->styleIsAffectedByPreviousSibling()
+            || after->descendantsAffectedByPreviousSibling()
+            || after->affectsNextSiblingElementStyle())
+            return true;
+    }
+    if (change.previousSiblingElement) {
+        if (parent.childrenAffectedByLastChildRules()
+            || parent.childrenAffectedByBackwardPositionalRules()
+            || parent.descendantsAffectedByBackwardPositionalRules())
+            return true;
+    }
+    return false;
 }
 
 void ChildChangeInvalidation::invalidateAfterChange()
 {
-    if (m_childChange.source != ContainerNode::ChildChange::Source::Parser) runChildHasInvalidation(m_parentElement.get(), &m_childChange, 0x10u | (isElementRemovalForStyle(m_childChange) ? 0x40u : 0));
+    if (m_childChange.source == ContainerNode::ChildChange::Source::Parser)
+        return;
+    auto* parent = m_parentElement.get();
+    if (!parent || !needsSiblingStyleInvalidation(*parent, m_childChange))
+        return;
+    RefPtr before = m_childChange.previousSiblingElement;
+    RefPtr after = m_childChange.nextSiblingElement;
+    WebCore::swiftChildChangeInvalidateSiblingsDirect(parent, before.get(), after.get(), isElementRemovalForStyle(m_childChange));
 }
 
 void ClassChangeInvalidation::computeInvalidation(const SpaceSplitString& oldClasses, const SpaceSplitString& newClasses)

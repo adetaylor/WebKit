@@ -179,6 +179,11 @@ ALWAYS_INLINE uint32_t cursorFilterHash(ElementCursor el, uint8_t kind, uint32_t
 
 ALWAYS_INLINE uint64_t atomStringIdentity(const AtomString& atom) { return std::bit_cast<uintptr_t>(atom.impl()); }
 ALWAYS_INLINE AtomString qualifiedNameAtom(const QualifiedName& name, uint8_t part) { return !part ? name.localName() : (part == 1 ? name.localNameLowercase() : (part == 2 ? name.prefix() : name.namespaceURI())); }
+ALWAYS_INLINE bool elementSamePointer(const Element* first, const Element* second) { return first == second; }
+ALWAYS_INLINE Element* directFirstElementChild(const Element& element) { return ElementTraversal::firstChild(element); }
+ALWAYS_INLINE Element* directLastElementChild(const Element& element) { return ElementTraversal::lastChild(element); }
+ALWAYS_INLINE Element* directNextElementSibling(const Element& element) { return ElementTraversal::nextSibling(element); }
+ALWAYS_INLINE Element* directPreviousElementSibling(const Element& element) { return ElementTraversal::previousSibling(element); }
 ALWAYS_INLINE QualifiedName elementTagQNameCopy(const Element* element, uint32_t attrIndex) { return attrIndex == std::numeric_limits<uint32_t>::max() ? (element ? element->tagQName() : anyQName()) : ((element && element->hasAttributesWithoutUpdate() && attrIndex < element->attributeCount()) ? element->attributeAt(attrIndex).name() : nullQName()); }
 using CSSSelectorMutableUInt32Span = std::span<uint32_t>;
 using CSSSelectorMutableUInt64Span = std::span<uint64_t>;

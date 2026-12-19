@@ -773,11 +773,6 @@ private func invElementAssignedSlot(_ element: borrowing WebCore.Element) -> Web
     WebCore.Style.styleInvalidationSlotElementAt(element, 0xFFFF_FFFF)
 }
 
-@inline(always)
-private func invElementLastChild(_ element: borrowing WebCore.Element) -> WebCore.Element? {
-    WebCore.elementTraverse(element, nil, 12)
-}
-
 @inline(never)
 private func invScopeRuleSetsObjectForElement(
     _ element: borrowing WebCore.Element,
@@ -6325,8 +6320,7 @@ private func invVisitChildHasInclusive(
 
 /// Runs `:has()` child-change invalidation before (`isAfter == false`) or after (`isAfter == true`) DOM mutation.
 ///
-/// `flags`: bit 0 = `isInsertion`, bit 1 = `isAllChildrenReplaced`, bit 2 = `isAfter`,
-/// bit 4 = positional/sibling mode (bit 5 = `afterFinishedParsing`, bit 6 = `isElementRemoval`).
+/// `flags`: bit 0 = `isInsertion`, bit 1 = `isAllChildrenReplaced`, bit 2 = `isAfter`.
 ///
 /// C++ owner: `s_invBloomPools[poolIdx]` in static `.bss` storage acquired exclusively by `ScopedInvalidationSession`
 /// for the duration of this synchronous call (`16384` bytes = 4 disjoint 4096-byte Bloom tables at `slotId * 4096`, or
@@ -6345,16 +6339,6 @@ func swiftChildChangeInvalidateForHas(
     _ bloomPool: WebCore.CSSSelectorMutableUInt8Span
 ) {
     defer { session.resetForReuse() }
-    if (flags & 0x10) != 0 {
-        if (flags & 0x20) != 0 {
-            if let parentElement {
-                swiftChildChangeInvalidateAfterFinishedParsing(parentElement)
-            }
-        } else {
-            swiftChildChangeInvalidateSiblings(parentElement, prevSibling, nextSibling, (flags & 0x40) != 0)
-        }
-        return
-    }
     let addedElements = session.insertedElements
     session.insertedElements.removeAll(keepingCapacity: true)
 
@@ -6522,19 +6506,20 @@ private func invInvalidateForBackwardPositionalRules(
             sib.invalidateStyle()
         }
         if descendantsAffected {
-            var childOpt = WebCore.elementFirstChild(sib)
+            var childOpt = WebCore.directFirstElementChild(sib)
             while let child = childOpt {
                 child.invalidateStyleForSubtree()
-                childOpt = WebCore.elementNextSibling(child)
+                childOpt = WebCore.directNextElementSibling(child)
             }
         }
-        sibOpt = WebCore.elementPreviousSibling(sib)
+        sibOpt = WebCore.directPreviousElementSibling(sib)
     }
 }
 
 /// Invalidates `:last-child` and `:nth-last-child` states after the HTML/XML parser finishes a parent's children.
-private func swiftChildChangeInvalidateAfterFinishedParsing(_ parent: WebCore.Element) {
-    guard let lastChild = invElementLastChild(parent) else {
+@_expose(Cxx)
+func swiftChildChangeInvalidateAfterFinishedParsingDirect(_ parent: WebCore.Element) {
+    guard let lastChild = WebCore.directLastElementChild(parent) else {
         return
     }
     if parent.childrenAffectedByLastChildRules() {
@@ -6546,28 +6531,26 @@ private func swiftChildChangeInvalidateAfterFinishedParsing(_ parent: WebCore.El
 }
 
 /// Invalidates `:first-child`, `:last-child`, sibling combinators, and positional rules after a DOM child mutation.
-private func swiftChildChangeInvalidateSiblings(
-    _ parentElement: WebCore.Element?,
+///
+/// Cursor-free and session-free: uses direct `Element` traversal and pointer identity (`elementSamePointer`) so common
+/// `li:last-child` and sibling updates avoid `ScopedInvalidationSession`, `ElementCursorScope`, and
+/// `ElementCursorTable::internMiss`.
+@_expose(Cxx)
+func swiftChildChangeInvalidateSiblingsDirect(
+    _ parent: WebCore.Element,
     _ elementBeforeChange: WebCore.Element?,
     _ elementAfterChange: WebCore.Element?,
     _ isElementRemoval: Bool
 ) {
-    guard let parent = parentElement else {
-        return
-    }
-
-    let parentCursor = WebCore.makeElementCursor(parent)
-    let nullCursor = WebCore.ElementCursor()
     if parent.childrenAffectedByFirstChildRules(), let afterChange = elementAfterChange {
-        let newFirstCursor = parentCursor.firstElementChild()
-        let afterCursor = WebCore.makeElementCursor(afterChange)
-        if !(newFirstCursor == afterCursor) {
+        let newFirst = WebCore.directFirstElementChild(parent)
+        if !WebCore.elementSamePointer(newFirst, afterChange) {
             let flags = invElementFlags(afterChange)
             if (flags & invElemFlagHasRenderStyle) == 0 || (flags & invElemFlagFirstChildState) != 0 {
                 afterChange.invalidateStyleForSubtree()
             }
         }
-        if isElementRemoval, !newFirstCursor.isNull(), newFirstCursor == afterCursor, let newFirst = newFirstCursor.targetElement() {
+        if isElementRemoval, let newFirst, WebCore.elementSamePointer(newFirst, afterChange) {
             if (invElementFlags(newFirst) & invElemFlagFirstChildState) == 0 {
                 newFirst.invalidateStyleForSubtree()
             }
@@ -6575,15 +6558,14 @@ private func swiftChildChangeInvalidateSiblings(
     }
 
     if parent.childrenAffectedByLastChildRules(), let beforeChange = elementBeforeChange {
-        let newLastCursor = parentCursor.step(nullCursor, 1)
-        let beforeCursor = WebCore.makeElementCursor(beforeChange)
-        if !(newLastCursor == beforeCursor) {
+        let newLast = WebCore.directLastElementChild(parent)
+        if !WebCore.elementSamePointer(newLast, beforeChange) {
             let flags = invElementFlags(beforeChange)
             if (flags & invElemFlagHasRenderStyle) == 0 || (flags & invElemFlagLastChildState) != 0 {
                 beforeChange.invalidateStyleForSubtree()
             }
         }
-        if isElementRemoval, !newLastCursor.isNull(), newLastCursor == beforeCursor, let newLast = newLastCursor.targetElement() {
+        if isElementRemoval, let newLast, WebCore.elementSamePointer(newLast, beforeChange) {
             if (invElementFlags(newLast) & invElemFlagLastChildState) == 0 {
                 newLast.invalidateStyleForSubtree()
             }
@@ -6596,16 +6578,16 @@ private func swiftChildChangeInvalidateSiblings(
             sib.invalidateStyle()
         }
         if sib.descendantsAffectedByPreviousSibling() {
-            var childOpt = WebCore.elementFirstChild(sib)
+            var childOpt = WebCore.directFirstElementChild(sib)
             while let child = childOpt {
                 child.invalidateStyleForSubtree()
-                childOpt = WebCore.elementNextSibling(child)
+                childOpt = WebCore.directNextElementSibling(child)
             }
         }
         if !sib.affectsNextSiblingElementStyle() {
             break
         }
-        sibOpt = WebCore.elementNextSibling(sib)
+        sibOpt = WebCore.directNextElementSibling(sib)
     }
 
     let fwdChildren = parent.childrenAffectedByForwardPositionalRules()
@@ -6617,13 +6599,13 @@ private func swiftChildChangeInvalidateSiblings(
                 sib.invalidateStyle()
             }
             if fwdDescendants {
-                var childOpt = WebCore.elementFirstChild(sib)
+                var childOpt = WebCore.directFirstElementChild(sib)
                 while let child = childOpt {
                     child.invalidateStyleForSubtree()
-                    childOpt = WebCore.elementNextSibling(child)
+                    childOpt = WebCore.directNextElementSibling(child)
                 }
             }
-            fwdOpt = WebCore.elementNextSibling(sib)
+            fwdOpt = WebCore.directNextElementSibling(sib)
         }
     }
 
