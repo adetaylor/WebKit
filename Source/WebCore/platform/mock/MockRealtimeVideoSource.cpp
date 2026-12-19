@@ -26,40 +26,33 @@
 #include "config.h"
 #include "MockRealtimeVideoSource.h"
 
-#if ENABLE(MEDIA_STREAM)
+#if ENABLE(MEDIA_STREAM) && !PLATFORM(COCOA)
 #include "CaptureDevice.h"
 #include "FillLightMode.h"
+#include "FontSelector.h"
+#include "GraphicsContext.h"
+#include "ImageUtilities.h"
 #include "IntRect.h"
 #include "Logging.h"
 #include "MediaConstraints.h"
 #include "MockRealtimeMediaSourceCenter.h"
-#include "NotImplemented.h"
 #include "MockVideoSettings.h"
-#include "RealtimeMediaSourceSettings.h"
-#include "VideoFrame.h"
-#include <algorithm>
-#include <wtf/NativePromise.h>
-#include <wtf/UUID.h>
-
-#if !PLATFORM(COCOA)
-#include "FontSelector.h"
-#include "GraphicsContext.h"
-#include "ImageUtilities.h"
+#include "NotImplemented.h"
 #include "PlatformLayer.h"
+#include "RealtimeMediaSourceSettings.h"
 #include "TextRun.h"
 #include "ThreadGlobalData.h"
+#include "VideoFrame.h"
+#include <algorithm>
 #include <math.h>
 #include <numbers>
+#include <wtf/NativePromise.h>
+#include <wtf/UUID.h>
 #include <wtf/text/MakeString.h>
-#endif
-
-#if ENABLE(EXTENSION_CAPABILITIES)
-#include <wtf/cocoa/Entitlements.h>
-#endif
 
 namespace WebCore {
 
-#if !PLATFORM(MAC) && !PLATFORM(IOS_FAMILY) && !USE(GSTREAMER)
+#if !USE(GSTREAMER)
 CaptureSourceOrError MockRealtimeVideoSource::create(String&& deviceID, AtomString&& name, MediaDeviceHashSalts&& hashSalts, const MediaConstraints* constraints, std::optional<PageIdentifier> pageIdentifier)
 {
 #ifndef NDEBUG
@@ -85,7 +78,6 @@ NODELETE static ThreadSafeWeakHashSet<MockRealtimeVideoSource>& allMockRealtimeV
     return videoSources;
 }
 
-#if !PLATFORM(COCOA)
 FontCascadeDescription& MockRealtimeVideoSource::DrawingState::fontDescription()
 {
     if (!m_fontDescription) {
@@ -139,28 +131,14 @@ const FontCascade& MockRealtimeVideoSource::DrawingState::statsFont()
 
     return *m_statsFont;
 }
-#endif // !PLATFORM(COCOA)
-
-#if PLATFORM(COCOA)
-static MockVideoSourceDescription generatorDescription(const MockMediaDevice& device, const Color& fillColor)
-{
-    auto [red, green, blue, alpha] = fillColor.toColorTypeLossy<SRGBA<uint8_t>>().resolved();
-    auto kind = MockVideoSourceKind::Camera;
-    if (auto* display = std::get_if<MockDisplayProperties>(&device.properties))
-        kind = display->type == CaptureDevice::DeviceType::Window ? MockVideoSourceKind::Window : MockVideoSourceKind::Screen;
-    return { kind, red, green, blue, alpha };
-}
-#endif
 
 MockRealtimeVideoSource::MockRealtimeVideoSource(String&& deviceID, AtomString&& name, MediaDeviceHashSalts&& hashSalts, std::optional<PageIdentifier> pageIdentifier)
     : RealtimeVideoCaptureSource(CaptureDevice { WTF::move(deviceID), CaptureDevice::DeviceType::Camera, WTF::move(name) }, WTF::move(hashSalts), pageIdentifier)
-#if !PLATFORM(COCOA)
     , m_runLoop(RunLoop::create("WebKit::MockRealtimeVideoSource generateFrame runloop"_s))
     , m_emitFrameTimer(makeUnique<RunLoop::Timer>(m_runLoop.get(), "MockRealtimeVideoSource::EmitFrameTimer"_s, [weakThis = ThreadSafeWeakPtr { *this }]() {
         if (RefPtr protectedThis = weakThis.get())
             protectedThis->generateFrame();
       }))
-#endif
     , m_deviceOrientation { VideoFrameRotation::None }
 {
     allMockRealtimeVideoSource().add(*this);
@@ -169,9 +147,7 @@ MockRealtimeVideoSource::MockRealtimeVideoSource(String&& deviceID, AtomString&&
     ASSERT(device);
     m_device = *device;
 
-#if !PLATFORM(COCOA)
     m_dashWidths = { 6, 6 };
-#endif
 
     if (mockDisplay()) {
         auto& properties = std::get<MockDisplayProperties>(m_device.properties);
@@ -184,24 +160,14 @@ MockRealtimeVideoSource::MockRealtimeVideoSource(String&& deviceID, AtomString&&
         setFacingMode(properties.facingMode);
         m_fillColor = properties.fillColor;
     }
-
-#if PLATFORM(COCOA)
-    m_generator = MockVideoSourceHandle::create(generatorDescription(m_device, m_fillColor), generatorState());
-#endif
 }
 
 MockRealtimeVideoSource::~MockRealtimeVideoSource()
 {
-#if PLATFORM(COCOA)
-    m_generator.destroy();
-    for (auto& producer : std::exchange(m_photoProducers, { }).values())
-        producer->reject("Track has ended"_s);
-#else
     m_runLoop->dispatch([emitFrameTimer = std::exchange(m_emitFrameTimer, { })] {
         threadGlobalDataSingleton().destroy();
         RunLoop::currentSingleton().stop();
     });
-#endif
 
     allMockRealtimeVideoSource().remove(*this);
 }
@@ -279,32 +245,6 @@ const RealtimeMediaSourceCapabilities& MockRealtimeVideoSource::capabilities()
     return m_capabilities.value();
 }
 
-#if PLATFORM(COCOA)
-auto MockRealtimeVideoSource::takePhotoInternal(PhotoSettings&&) -> Ref<TakePhotoNativePromise>
-{
-    ASSERT(isMainThread());
-    auto producer = makeUnique<TakePhotoNativePromise::Producer>();
-    Ref<TakePhotoNativePromise> promise = *producer;
-    auto requestIdentifier = ++m_lastPhotoRequestIdentifier;
-    m_photoProducers.add(requestIdentifier, WTF::move(producer));
-    m_generator.takePhoto(!muted() || mutedForPhotoCapture(), requestIdentifier);
-    return promise;
-}
-
-void MockRealtimeVideoSource::didTakePhoto(uint64_t requestIdentifier, Vector<uint8_t>&& data, String&& errorMessage)
-{
-    ASSERT(isMainThread());
-    auto producer = m_photoProducers.take(requestIdentifier);
-    if (!producer)
-        return;
-
-    if (!errorMessage.isNull()) {
-        producer->reject(WTF::move(errorMessage));
-        return;
-    }
-    producer->resolve(std::make_pair(WTF::move(data), "image/png"_s));
-}
-#else
 auto MockRealtimeVideoSource::takePhotoInternal(PhotoSettings&&) -> Ref<TakePhotoNativePromise>
 {
     if (m_isTakingPhoto)
@@ -329,7 +269,6 @@ auto MockRealtimeVideoSource::takePhotoInternal(PhotoSettings&&) -> Ref<TakePhot
         return TakePhotoNativePromise::createAndReject("Failed to capture photo"_s);
     });
 }
-#endif
 
 auto MockRealtimeVideoSource::getPhotoCapabilities() -> Ref<PhotoCapabilitiesNativePromise>
 {
@@ -417,9 +356,6 @@ void MockRealtimeVideoSource::applyFrameRateAndZoomWithPreset(double frameRate, 
     }
     if (intrinsicSize)
         setIntrinsicSize(*intrinsicSize);
-#if PLATFORM(COCOA)
-    updateGeneratorState();
-#endif
     if (isProducingData())
         startCaptureTimer(frameRate);
 }
@@ -431,39 +367,11 @@ IntSize MockRealtimeVideoSource::captureSize() const
     return m_preset ? m_preset->size() : this->size();
 }
 
-#if PLATFORM(COCOA)
-MockVideoSourceState MockRealtimeVideoSource::generatorState()
-{
-    IntSize captureSize;
-    {
-        Locker lock { m_frameGenerationLock };
-        captureSize = this->captureSize();
-    }
-    auto size = this->size();
-    return {
-        static_cast<uint8_t>(facingMode()),
-        !muted() || mutedForPhotoCapture(),
-        captureSize.width(),
-        captureSize.height(),
-        size.width(),
-        size.height(),
-        frameRate(),
-        zoom(),
-    };
-}
-
-void MockRealtimeVideoSource::updateGeneratorState()
-{
-    m_generator.setState(generatorState());
-}
-#endif
-
 VideoFrameRotation MockRealtimeVideoSource::videoFrameRotation() const
 {
     return m_deviceOrientation;
 }
 
-#if !PLATFORM(COCOA)
 void MockRealtimeVideoSource::invalidateDrawingState()
 {
     assertIsHeld(m_frameGenerationLock);
@@ -481,19 +389,14 @@ MockRealtimeVideoSource::DrawingState& MockRealtimeVideoSource::drawingState()
 
     return *m_drawingState;
 }
-#endif
 
 void MockRealtimeVideoSource::settingsDidChange(OptionSet<RealtimeMediaSourceSettings::Flag> settings)
 {
     m_currentSettings = std::nullopt;
-#if PLATFORM(COCOA)
-    updateGeneratorState();
-#else
     if (settings.containsAny({ RealtimeMediaSourceSettings::Flag::Width, RealtimeMediaSourceSettings::Flag::Height })) {
         Locker lock { m_frameGenerationLock };
         invalidateDrawingState();
     }
-#endif
 
     if (settings.contains(RealtimeMediaSourceSettings::Flag::Torch))
         m_photoSettings = std::nullopt;
@@ -506,63 +409,40 @@ void MockRealtimeVideoSource::startCaptureTimer()
 
 void MockRealtimeVideoSource::startCaptureTimer(double frameRate)
 {
-#if PLATFORM(COCOA)
-    m_generator.startTimer(frameRate);
-#else
     // m_emitFrameTimer fires on m_runLoop's thread, so it must be started and stopped there to avoid
     // racing CFRunLoopTimerInvalidate() against an in-flight callback. Marshal both onto m_runLoop so
     // they also stay ordered relative to each other.
     m_runLoop->dispatch([this, protectedThis = Ref { *this }, interval = 1_s / frameRate] {
         m_emitFrameTimer->startRepeating(interval);
     });
-#endif
 }
 
 void MockRealtimeVideoSource::stopCaptureTimer()
 {
-#if PLATFORM(COCOA)
-    m_generator.stopTimer();
-#else
     m_runLoop->dispatch([this, protectedThis = Ref { *this }] {
         m_emitFrameTimer->stop();
     });
-#endif
 }
 
 void MockRealtimeVideoSource::startProducingData()
 {
     ASSERT(!m_beingConfigured);
 
-#if ENABLE(EXTENSION_CAPABILITIES) && !PLATFORM(IOS_FAMILY_SIMULATOR)
-    ASSERT(!RealtimeMediaSourceCenter::singleton().currentMediaEnvironment().isEmpty() || !WTF::processHasEntitlement("com.apple.developer.web-browser-engine.rendering"_s));
-#endif
-
-#if PLATFORM(COCOA)
-    updateGeneratorState();
-    m_generator.startProducingData(frameRate());
-#else
     startCaptureTimer();
 
     Locker lock { m_frameGenerationLock };
     m_startTime = MonotonicTime::now();
-#endif
 }
 
 void MockRealtimeVideoSource::stopProducingData()
 {
-#if PLATFORM(COCOA)
-    m_generator.stopProducingData();
-    updateGeneratorState();
-#else
     stopCaptureTimer();
 
     Locker lock { m_frameGenerationLock };
     m_elapsedTime += MonotonicTime::now() - m_startTime;
     m_startTime = MonotonicTime::nan();
-#endif
 }
 
-#if !PLATFORM(COCOA)
 Seconds MockRealtimeVideoSource::elapsedTime()
 {
     assertIsHeld(m_frameGenerationLock);
@@ -740,23 +620,16 @@ void MockRealtimeVideoSource::drawText(GraphicsContext& context)
     }
 }
 
-#endif // !PLATFORM(COCOA)
-
 void MockRealtimeVideoSource::delaySamples(Seconds delta)
 {
-#if PLATFORM(COCOA)
-    m_generator.delaySamples(delta.seconds());
-#else
     // generateFrame() reads and clears m_delayUntil on m_runLoop's thread, so set it there too
     // rather than synchronizing it. The deadline is computed here so it is unaffected by how
     // long the dispatch takes to run.
     m_runLoop->dispatch([this, protectedThis = Ref { *this }, delayUntil = MonotonicTime::now() + delta] {
         m_delayUntil = delayUntil;
     });
-#endif
 }
 
-#if !PLATFORM(COCOA)
 RefPtr<ImageBuffer> MockRealtimeVideoSource::generatePhoto()
 {
     assertIsCurrent(m_runLoop.get());
@@ -828,7 +701,6 @@ ImageBuffer* MockRealtimeVideoSource::imageBufferInternal()
 
     return m_imageBuffer.get();
 }
-#endif // !PLATFORM(COCOA)
 
 bool MockRealtimeVideoSource::mockDisplayType(CaptureDevice::DeviceType type) const
 {
@@ -926,12 +798,8 @@ void MockRealtimeVideoSource::triggerCameraConfigurationChange()
 void MockRealtimeVideoSource::startApplyingConstraints()
 {
     ASSERT(!m_beingConfigured);
-#if PLATFORM(COCOA)
-    m_generator.configurationWillChange();
-#else
     if (m_isTakingPhoto)
         m_captureWasInterrupted = true;
-#endif
     m_beingConfigured = true;
 }
 
@@ -943,4 +811,4 @@ void MockRealtimeVideoSource::endApplyingConstraints()
 
 } // namespace WebCore
 
-#endif // ENABLE(MEDIA_STREAM)
+#endif // ENABLE(MEDIA_STREAM) && !PLATFORM(COCOA)

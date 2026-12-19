@@ -440,7 +440,6 @@ func storeThroughIOViews(
     var microphoneSampleRate: Float64 = 0
     var dtsConversionRatio: Float64 = 0
     var speakerBytesPerFrame: UInt64 = 0
-    var cxxDeliveryContext: UnsafeMutableRawPointer? = nil
     let isCapturing = Atomic<Bool>(false)
     let isProducingMicrophoneSamples = Atomic<Bool>(false)
     let isReconfiguring = Atomic<Bool>(false)
@@ -1191,11 +1190,6 @@ extension RenderStateReference {
         unsafe state.pointee.speakerBytesPerFrame = bytesPerFrame
     }
 
-    func setCxxDeliveryContext(_ context: UnsafeMutableRawPointer?) {
-        // Safety: the unit is stopped, so no IO thread reads the state, as the extension's comment says.
-        unsafe state.pointee.cxxDeliveryContext = context
-    }
-
     // The main thread's switches, which the IO thread reads at each quantum.
     func setProducingMicrophoneSamples(_ value: Bool) {
         // Safety: state is live until freeRenderState(), and this only accesses an atomic.
@@ -1253,8 +1247,9 @@ extension RenderStateReference {
         unsafe publish(&state.pointee.speakerMailbox, UnsafeMutableRawPointer(snapshot), freeSpeakerSnapshot)
     }
 
-    // Main thread only: publishes what the microphone callback does with each quantum besides counting it.
-    func publishMicrophoneSnapshot(gain: Float, appliesGain: Bool, deliversToCxx: Bool, sinks: [CaptureSink]) {
+    // Main thread only: publishes what the microphone callback does with each quantum besides counting it. deliversToCxx
+    // is the facades' sinks, the C++ consumers (the name is the snapshot field's, kept as there).
+    func publishMicrophoneSnapshot(gain: Float, appliesGain: Bool, deliversToCxx: [WebCore.CaptureSourceSink], sinks: [CaptureSink]) {
         let snapshot = UnsafeMutablePointer<MicrophoneSnapshot>.allocate(capacity: 1)
         let states = sinks.isEmpty ? nil : UnsafeMutablePointer<UnsafeMutablePointer<CaptureSinkState>>.allocate(capacity: sinks.count)
         let owners = sinks.isEmpty ? nil : UnsafeMutablePointer<Unmanaged<CaptureSink>>.allocate(capacity: sinks.count)
@@ -1445,14 +1440,17 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
     unsafe snapshot.deallocate()
 }
 
-// What the microphone callback does with each quantum besides counting it (AudioCaptureUnit.swift): the volume, whether
-// it hands the quantum to the C++ observers, and the sinks it feeds. The snapshot keeps the sinks alive.
+// What the microphone callback does with each quantum besides counting it (AudioCaptureUnit.swift): the volume, the
+// facades' sinks it hands the quantum to, and the sinks it feeds. The snapshot keeps the sinks alive.
 @unsafe struct MicrophoneSnapshot: ~Copyable {
     let gain: Float
     // The gain for Float64 samples, which the C++ widened from the Float32 one.
     let gainAsDouble: Double
     let appliesGain: Bool
-    let deliversToCxx: Bool
+    // The facades' sinks (CaptureSourceFacade), the C++ consumers of a Swift microphone, which the callback delivers each
+    // quantum to. The name is kept so that the callback's read of the field stays the line it was when the field was a Bool.
+    // A follow-up renames it.
+    let deliversToCxx: [WebCore.CaptureSourceSink]
     let sinkCount: Int
     let sinks: UnsafeMutablePointer<UnsafeMutablePointer<CaptureSinkState>>?
     let sinkOwners: UnsafeMutablePointer<Unmanaged<CaptureSink>>?
@@ -1644,9 +1642,7 @@ private func checkRingAttachment(_ attachment: WebCore.AudioOutputUnitRingAttach
 // - a remote destination's ring, frame counter and semaphore (WebCore::AudioOutputUnit::attachRing());
 // - a track renderer's track playout, by identifier (WebCore::AudioOutputUnit::attachTrackPlayout());
 // - a track playout's ring and semaphore (WebCore::AudioTrackPlayout::attachRing());
-// - a capture producer sink's ring, which it writes, and semaphore (WebCore::AudioCaptureSink::attachRing());
-// - the C++ that a capture controller's units deliver their microphone's quanta to
-//   (WebCore::attachAudioCaptureDeliveryContext()).
+// - a capture producer sink's ring, which it writes, and semaphore (WebCore::AudioCaptureSink::attachRing()).
 // The caller keeps their memory and the semaphore alive until it attaches others or destroys the unit. A ring without a
 // header is no ring.
 @_expose(Cxx)
@@ -1663,12 +1659,6 @@ func audioUnitAttachRing(_ identifier: UInt64, _ attachment: WebCore.AudioOutput
         unsafe sink.attachRing(attachment)
         return
     }
-#if ENABLE_MEDIA_STREAM
-    // Safety: only converts the pointer to an integer, which is stored.
-    if setAudioCaptureControllerDeliveryContext(identifier, UInt(bitPattern: unsafe attachment.cxxDeliveryContext)) {
-        return
-    }
-#endif
     // Safety: only reads a field of the attachment.
     if unsafe attachment.trackPlayoutIdentifier != 0 {
         // Safety: see above.
@@ -2077,8 +2067,9 @@ private func captureMicrophone(
     )
     // Safety: IO thread only, which this callback is; takePublished uses the mailbox as its comment says.
     unsafe takePublished(&state.pointee.microphoneMailbox)
-    // Until the main thread publishes a snapshot, which it does before the unit starts, the C++ observers get the quantum.
-    var deliversToCxx = true
+    // The facades' sinks, the C++ consumers of the quantum (the name is the snapshot field's); none until the main thread
+    // publishes a snapshot, which it does before the unit starts.
+    var deliversToCxx: [WebCore.CaptureSourceSink] = []
     // Safety: current is the IO thread's snapshot, which this callback uses until the next takePublished.
     if let raw = unsafe state.pointee.microphoneMailbox.current {
         // Safety: current is a published MicrophoneSnapshot, live until the main thread frees it once retired.
@@ -2116,10 +2107,8 @@ private func captureMicrophone(
         // Safety: state is live, and posting an event is wait-free.
         unsafe postEvent(state, AudioUnitEvent.firstMicrophoneQuantum)
     }
-    // Safety: only reads the delivery context pointer.
-    if deliversToCxx, let context = unsafe state.pointee.cxxDeliveryContext {
-        // Safety: context is the C++ controller's, kept alive while it lives; list is the live microphone list.
-        unsafe WebCore.deliverToCxxObservers(context, list, frameCount, times)
+    for facadeSink in deliversToCxx {
+        unsafe WebCore.CaptureSourceFacade.deliverMicrophoneSamplesTo(facadeSink, list, times) // U5(IO thread): this is the unit's IO thread or the mock's queue, which renders list; facadeSink is a facade's sink that the snapshot's field holds, a loop local that this callback retains
     }
     return 0
 }
@@ -2412,7 +2401,7 @@ func speakerRenderCallback(
 
 // MARK: The mock capture unit
 
-// MockAudioCaptureUnit::increaseBufferSize(): the mock's quanta fake a microphone buffer that is too small until a buffer
+// MockRealtimeMediaSourceCenter::triggerMockCaptureConfigurationChange(): the mock's quanta fake a microphone buffer that is too small until a buffer
 // is big enough (mockCaptureRender()).
 let mockShouldIncreaseBufferSize = Atomic<Bool>(false)
 

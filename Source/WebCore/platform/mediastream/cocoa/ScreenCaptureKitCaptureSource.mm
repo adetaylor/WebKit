@@ -28,7 +28,7 @@
 
 #if HAVE(SCREEN_CAPTURE_KIT)
 
-#import "DisplayCaptureSourceHandle.h"
+#import "DisplayCaptureBridge.h"
 #import "Logging.h"
 #import <wtf/text/StringToIntegerConversion.h>
 

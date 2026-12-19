@@ -95,9 +95,6 @@ using namespace WebCore;
 
 GPUProcess::GPUProcess()
 {
-#if ASSERT_ENABLED && ENABLE(MEDIA_STREAM)
-    CoreAudioCaptureUnit::allowStarting();
-#endif
     m_swiftState = createSwiftState();
 }
 
@@ -225,14 +222,6 @@ void GPUProcess::startCapturePreview(std::optional<WebCore::CaptureDevice>&& vid
     RefPtr layer = videoDevice ? SampleBufferDisplayLayerHost::createForCapturePreview(previewSize) : nullptr;
     completionHandler(swiftStartCapturePreviewForPage(pageIdentifier, layer.get(), videoDevice ? videoDevice->persistentId() : String { }, videoDevice ? videoDevice->label() : String { }, videoDevice && videoDevice->isDefault(),
         audioDevice ? audioDevice->persistentId() : String { }, audioDevice ? audioDevice->label() : String { }, audioDevice && audioDevice->isDefault(), previewSize, orientation));
-}
-
-void GPUProcess::enableMicrophoneMuteStatusAPI()
-{
-    CoreAudioCaptureUnit::defaultSingleton().setMuteStatusChangedCallback([weakProcess = WeakPtr { *this }] (bool isMuting) {
-        if (RefPtr process = weakProcess.get())
-            protect(process->parentProcessConnection())->send(Messages::GPUProcessProxy::MicrophoneMuteStatusChanged(isMuting), 0);
-    });
 }
 
 void GPUProcess::setShouldListenToVoiceActivity(bool shouldListen)

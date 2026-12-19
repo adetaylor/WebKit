@@ -25,8 +25,8 @@
 #if ENABLE_WEBCORE_SWIFT && ENABLE_MEDIA_STREAM && HAVE_AVCAPTUREDEVICE
 
 // A camera: its AVCaptureSession, input, video and photo outputs, their delegates, and its state and decisions.
-// AVVideoCaptureSource, a RealtimeMediaSource for callers in C++, holds one by identifier through
-// CameraCaptureSourceHandle and gets its frames, photos and events through CameraCaptureSourceHandle.h's functions.
+// CameraCaptureBackend, the Swift capture source's camera (CaptureSource.swift), holds one by identifier and gets its
+// frames, photos and events through the owner that it registers.
 //
 // WebCore soft-links AVFoundation and CoreMedia: their classes, constants and functions come from the generated
 // accessors (platform/cocoa/SoftLinkAccessors.in). No AVFoundation class is named where Swift would need its class
@@ -38,7 +38,6 @@ import CoreVideo
 import Dispatch
 import Foundation
 import Synchronization
-import WebCore_Private.Core.CameraCaptureSourceHandle
 import WebCore_Private.Core.CaptureSourceDecisions
 import WebCore_Private.Core.CaptureSourceSupport
 import WebCore_Private.Core.RealtimeVideoUtilities
@@ -77,7 +76,7 @@ private func subtractVideoFrameRotations(_ baseRotation: UInt16, _ rotation: UIn
 // MARK: Device types
 
 // The camera device types, in the order that selects the preferred back camera.
-private var cameraCaptureDeviceTypeList: [AVCaptureDevice.DeviceType] {
+var cameraCaptureDeviceTypeList: [AVCaptureDevice.DeviceType] {
     [
         AVFoundationSoftLink.AVCaptureDeviceTypeBuiltInTripleCamera,
         AVFoundationSoftLink.AVCaptureDeviceTypeBuiltInDualWideCamera,
@@ -301,59 +300,52 @@ private struct CameraCaptureState {
 
 // MARK: Value conversions
 
-private func avWhiteBalanceMode(for mode: WebCore.MeteringMode) -> AVCaptureDevice.WhiteBalanceMode {
+private func avWhiteBalanceMode(for mode: CaptureMeteringMode) -> AVCaptureDevice.WhiteBalanceMode {
     switch mode {
-    case .Manual:
+    case .manual:
         return .locked
-    case .SingleShot, .None:
+    case .singleShot, .none:
         return .autoWhiteBalance
-    case .Continuous:
+    case .continuous:
         return .continuousAutoWhiteBalance
-    @unknown default:
-        return .autoWhiteBalance
     }
 }
 
-private func meteringMode(for mode: AVCaptureDevice.WhiteBalanceMode) -> WebCore.MeteringMode {
+private func meteringMode(for mode: AVCaptureDevice.WhiteBalanceMode) -> CaptureMeteringMode {
     switch mode {
     case .locked:
-        return .Manual
+        return .manual
     case .autoWhiteBalance:
-        return .SingleShot
+        return .singleShot
     case .continuousAutoWhiteBalance:
-        return .Continuous
+        return .continuous
     @unknown default:
-        return .None
+        return .none
     }
 }
 
-// FillLightMode.
-private let fillLightModeAuto: UInt8 = 0
-private let fillLightModeOff: UInt8 = 1
-private let fillLightModeFlash: UInt8 = 2
-
-private func webFillLightMode(for mode: AVCaptureDevice.TorchMode) -> UInt8 {
+private func webFillLightMode(for mode: AVCaptureDevice.TorchMode) -> CaptureFillLightMode {
     switch mode {
     case .off:
-        return fillLightModeOff
+        return .off
     case .on:
-        return fillLightModeFlash
+        return .flash
     case .auto:
-        return fillLightModeAuto
+        return .auto
     @unknown default:
         assertionFailure("an unknown torch mode")
-        return fillLightModeAuto
+        return .auto
     }
 }
 
 #if os(iOS) || os(visionOS) || os(tvOS)
-private func flashMode(for mode: UInt8) -> AVCaptureDevice.FlashMode {
+private func flashMode(for mode: CaptureFillLightMode) -> AVCaptureDevice.FlashMode {
     switch mode {
-    case fillLightModeOff:
+    case .off:
         return .off
-    case fillLightModeFlash:
+    case .flash:
         return .on
-    default:
+    case .auto:
         return .auto
     }
 }
@@ -459,20 +451,42 @@ private func maxPhotoSize(for format: AVCaptureDevice.Format, requested: (width:
 
 // The video output's sample buffer delegate, the photo output's capture delegate, the readiness coordinator's delegate,
 // and the target of the source's key-value observations and notifications. Frames are delivered on the capture queue,
-// with no hop to the main thread, as AVVideoCaptureSource did; everything else hops to the main thread. The source is
-// reached weakly, and only on the main thread.
+// with no hop to the main thread; everything else hops to the main thread. The source is reached weakly, and only on
+// the main thread.
 // MARK: Owner
 
-// Who a camera tells about its events, frames and photos: AVVideoCaptureSource, the C++ facade, through
-// CameraCaptureSourceHandle.h's functions, unless a Swift capture source (CaptureSource.swift) owns the camera.
+// What a camera tells its owner, on the main thread.
+enum CameraEvent {
+    case captureFailed
+    // value: whether the source is muted.
+    case mutedChanged
+    case configurationChanged
+    case videoFrameRotationChanged
+    case settingsChanged
+}
+
+enum CameraPhotoError {
+    case internalError
+    case setMaxPhotoDimensionsFailed
+    case pipelineReadinessTimeout
+    case sessionNotRunning
+    case sessionCleared
+    case trackStopped
+    case capturePhotoFailed
+    case photoOutputFailed
+}
+
+// Who a camera tells about its events, frames and photos: the CameraCaptureBackend of a Swift capture source
+// (CaptureSource.swift) that owns the camera.
 protocol CameraCaptureSourceOwner: AnyObject, Sendable {
-    @MainActor func cameraDidChange(_ event: WebCore.CameraCaptureSourceEvent, _ value: Bool)
+    @MainActor
+    func cameraDidChange(_ event: CameraEvent, _ value: Bool)
     @MainActor var cameraIsMuted: Bool { get }
     // On the capture queue.
     func cameraDidCaptureFrame(_ pixelBuffer: CVBuffer, _ presentationTime: CMTime, _ rotation: UInt16, _ isMirrored: Bool)
     // On any thread.
     func cameraDidCapturePhoto(_ data: Data)
-    func cameraDidFailToCapturePhoto(_ error: WebCore.CameraCapturePhotoError)
+    func cameraDidFailToCapturePhoto(_ error: CameraPhotoError)
 }
 
 // The owners, held weakly: an owner removes itself as it goes.
@@ -493,44 +507,25 @@ private func cameraOwner(_ identifier: UInt64) -> (any CameraCaptureSourceOwner)
 }
 
 private func cameraDidCaptureFrame(_ identifier: UInt64, _ pixelBuffer: CVBuffer, _ presentationTime: CMTime, _ rotation: UInt16, _ isMirrored: Bool) {
-    if let owner = cameraOwner(identifier) {
-        owner.cameraDidCaptureFrame(pixelBuffer, presentationTime, rotation, isMirrored)
-        return
-    }
-    WebCore.cameraCaptureSourceDidCaptureFrame(identifier, pixelBuffer, presentationTime, rotation, isMirrored)
+    cameraOwner(identifier)?.cameraDidCaptureFrame(pixelBuffer, presentationTime, rotation, isMirrored)
 }
 
 private func cameraDidCapturePhoto(_ identifier: UInt64, _ data: Data) {
-    if let owner = cameraOwner(identifier) {
-        owner.cameraDidCapturePhoto(data)
-        return
-    }
-    WebCore.cameraCaptureSourceDidCapturePhoto(identifier, data)
+    cameraOwner(identifier)?.cameraDidCapturePhoto(data)
 }
 
-private func cameraDidFailToCapturePhoto(_ identifier: UInt64, _ error: WebCore.CameraCapturePhotoError) {
-    if let owner = cameraOwner(identifier) {
-        owner.cameraDidFailToCapturePhoto(error)
-        return
-    }
-    WebCore.cameraCaptureSourceDidFailToCapturePhoto(identifier, cameraPhotoErrorMessage(error))
+private func cameraDidFailToCapturePhoto(_ identifier: UInt64, _ error: CameraPhotoError) {
+    cameraOwner(identifier)?.cameraDidFailToCapturePhoto(error)
 }
 
 @MainActor
-private func cameraDidChange(_ identifier: UInt64, _ event: WebCore.CameraCaptureSourceEvent, _ value: Bool) {
-    if let owner = cameraOwner(identifier) {
-        owner.cameraDidChange(event, value)
-        return
-    }
-    WebCore.cameraCaptureSourceDidChange(identifier, event, value)
+private func cameraDidChange(_ identifier: UInt64, _ event: CameraEvent, _ value: Bool) {
+    cameraOwner(identifier)?.cameraDidChange(event, value)
 }
 
 @MainActor
 private func cameraIsMuted(_ identifier: UInt64) -> Bool {
-    if let owner = cameraOwner(identifier) {
-        return owner.cameraIsMuted
-    }
-    return WebCore.cameraCaptureSourceIsMuted(identifier)
+    cameraOwner(identifier)?.cameraIsMuted ?? false
 }
 
 private final class CameraCaptureDelegate: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate, Sendable {
@@ -577,7 +572,7 @@ private final class CameraCaptureDelegate: NSObject, AVCaptureVideoDataOutputSam
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: (any Error)?) {
         if let error {
-            cameraDidFailToCapturePhoto(identifier, .PhotoOutputFailed)
+            cameraDidFailToCapturePhoto(identifier, .photoOutputFailed)
             let code = (error as NSError).code
             let description = error.localizedDescription
             DispatchQueue.main.async {
@@ -690,10 +685,10 @@ private final class CameraCaptureSource {
     private var state = CameraCaptureState()
     private var defaultTorchMode: AVCaptureDevice.TorchMode
     private var torch = false
-    private var whiteBalanceMode = WebCore.MeteringMode.None
+    private var whiteBalanceMode = CaptureMeteringMode.none
     private var isTorchChangePending = false
     private var isWhiteBalanceModeChangePending = false
-    // The presets' formats, in the order of the presets AVVideoCaptureSource made from them.
+    // The presets' formats, in the order of the presets that the backend made from them.
     private var presetFormats: [AnyObject] = []
     private var presetFrameRateRanges: [[(minimum: Double, maximum: Double)]] = []
     private var currentFormat: AnyObject?
@@ -748,7 +743,7 @@ private final class CameraCaptureSource {
 
     static let photoQueue = DispatchQueue(label: "WebKit::AVPhotoCapture Queue")
 
-    private func event(_ event: WebCore.CameraCaptureSourceEvent, _ value: Bool = false) {
+    private func event(_ event: CameraEvent, _ value: Bool = false) {
         cameraDidChange(identifier, event, value)
     }
 
@@ -770,7 +765,7 @@ private final class CameraCaptureSource {
         }
 
         logger.error("AVVideoCaptureSource::verifyIsCapturing - no frame received in \(Int(verifyCaptureInterval)) seconds, failing")
-        event(.CaptureFailed)
+        event(.captureFailed)
     }
 
     private func updateVerifyCapturingTimer() {
@@ -801,7 +796,7 @@ private final class CameraCaptureSource {
         let shouldNotify = state.shouldCallNotifyMutedChange
         state.shouldCallNotifyMutedChange = false
         if shouldNotify {
-            event(.MutedChanged, !state.isRunning)
+            event(.mutedChanged, !state.isRunning)
         }
     }
 #endif
@@ -822,7 +817,7 @@ private final class CameraCaptureSource {
         if case .some = pendingPhotoSettings {
             pendingPhotoSettings = nil
             pendingCaptureWatchdogGeneration += 1
-            cameraDidFailToCapturePhoto(identifier, .SessionCleared)
+            cameraDidFailToCapturePhoto(identifier, .sessionCleared)
         }
 #endif
     }
@@ -896,7 +891,7 @@ private final class CameraCaptureSource {
             logger.error("AVVideoCaptureSource error calling -stopRunning \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
         }
 
-        cameraDidFailToCapturePhoto(identifier, .TrackStopped)
+        cameraDidFailToCapturePhoto(identifier, .trackStopped)
     }
 
     func startApplyingConstraints() {
@@ -959,13 +954,13 @@ private final class CameraCaptureSource {
         }
     }
 
-    func setTorchAndWhiteBalanceMode(torch: Bool, whiteBalanceMode: WebCore.MeteringMode) {
+    func setTorchAndWhiteBalanceMode(torch: Bool, whiteBalanceMode: CaptureMeteringMode) {
         self.torch = torch
         self.whiteBalanceMode = whiteBalanceMode
     }
 
     func portraitEffectDidChange() {
-        event(.ConfigurationChanged)
+        event(.configurationChanged)
     }
 
     // MARK: Frame rate and zoom
@@ -1186,7 +1181,7 @@ private final class CameraCaptureSource {
         }
 
         device.unlockForConfiguration()
-        event(.SettingsChanged)
+        event(.settingsChanged)
     }
 
     private func updateTorch() {
@@ -1219,7 +1214,7 @@ private final class CameraCaptureSource {
         }
 
         device.unlockForConfiguration()
-        event(.SettingsChanged)
+        event(.settingsChanged)
     }
 
     private func reconfigureIfNeeded() {
@@ -1259,7 +1254,7 @@ private final class CameraCaptureSource {
         }
 
         setVideoFrameRotation()
-        event(.VideoFrameRotationChanged)
+        event(.videoFrameRotationChanged)
     }
 
     func monitorOrientation(_ orientation: Int32) {
@@ -1284,7 +1279,7 @@ private final class CameraCaptureSource {
 
         logVideoFrameRotation()
         setVideoFrameRotation()
-        event(.VideoFrameRotationChanged)
+        event(.videoFrameRotationChanged)
     }
 
     private func logVideoFrameRotation() {
@@ -1331,7 +1326,7 @@ private final class CameraCaptureSource {
 
         guard let session = newSession else {
             logger.error("AVVideoCaptureSource failed to allocate AVCaptureSession")
-            event(.CaptureFailed)
+            event(.captureFailed)
             return false
         }
         self.session = session
@@ -1345,7 +1340,7 @@ private final class CameraCaptureSource {
 
         let success = setupCaptureSession()
         if !success {
-            event(.CaptureFailed)
+            event(.captureFailed)
         }
 
         return success
@@ -1399,7 +1394,7 @@ private final class CameraCaptureSource {
         if !state.useSensorAndDeviceOrientation && state.updateVideoFrameRotationFromRotationCoordinator() {
             logVideoFrameRotation()
             setVideoFrameRotation()
-            event(.VideoFrameRotationChanged)
+            event(.videoFrameRotationChanged)
         }
 #endif
 
@@ -1433,7 +1428,7 @@ private final class CameraCaptureSource {
             }
 #endif
 
-            event(.MutedChanged, !state.isRunning)
+            event(.mutedChanged, !state.isRunning)
         }
     }
 
@@ -1446,7 +1441,7 @@ private final class CameraCaptureSource {
             updateVerifyCapturingTimer()
 
             if state.interrupted != cameraIsMuted(identifier) {
-                event(.MutedChanged, state.interrupted)
+                event(.mutedChanged, state.interrupted)
             }
         }
 #endif
@@ -1485,31 +1480,24 @@ private final class CameraCaptureSource {
     func deviceDisconnected(_ object: AnyObject?) {
         logger.log("AVVideoCaptureSource::deviceDisconnected")
         if object === device {
-            event(.CaptureFailed)
+            event(.captureFailed)
         }
     }
 
     // MARK: Settings, capabilities and presets
 
-    func deviceValues() -> WebCore.CameraCaptureDeviceValues {
-        var values = WebCore.CameraCaptureDeviceValues()
-        switch device.position {
-        case .front:
-            values.position = .Front
-        case .back:
-            values.position = .Back
-        default:
-            values.position = .Unspecified
-        }
+    func deviceValues() -> CameraDeviceValues {
+        var values = CameraDeviceValues()
+        values.position = device.position
         var whiteBalanceModes: UInt8 = 0
         if device.isWhiteBalanceModeSupported(.locked) {
-            whiteBalanceModes |= 1 << WebCore.MeteringMode.Manual.rawValue
+            whiteBalanceModes |= 1 << CaptureMeteringMode.manual.rawValue
         }
         if device.isWhiteBalanceModeSupported(.autoWhiteBalance) {
-            whiteBalanceModes |= 1 << WebCore.MeteringMode.SingleShot.rawValue
+            whiteBalanceModes |= 1 << CaptureMeteringMode.singleShot.rawValue
         }
         if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
-            whiteBalanceModes |= 1 << WebCore.MeteringMode.Continuous.rawValue
+            whiteBalanceModes |= 1 << CaptureMeteringMode.continuous.rawValue
         }
         values.whiteBalanceModes = whiteBalanceModes
         values.whiteBalanceMode = meteringMode(for: device.whiteBalanceMode)
@@ -1529,14 +1517,14 @@ private final class CameraCaptureSource {
         return values
     }
 
-    // AVVideoCaptureSource's settings and capabilities, which it gets from here.
-    func settings(_ inputs: WebCore.CameraCaptureSettingsInputs) -> WebCore.CaptureSettingsValues {
+    // The settings and capabilities of the Swift capture source's camera, which it gets from here.
+    func settings(_ inputs: CameraSettingsInputs) -> WebCore.CaptureSettingsValues {
         let device = deviceValues()
         var settings = WebCore.CaptureSettingsValues()
         switch device.position {
-        case .Front:
+        case .front:
             settings.facingMode = cameraFacingModeUser
-        case .Back:
+        case .back:
             settings.facingMode = cameraFacingModeEnvironment
         default:
             settings.facingMode = cameraFacingModeUnknown
@@ -1552,7 +1540,7 @@ private final class CameraCaptureSource {
         settings.backgroundBlur = device.isPortraitEffectActive
 
         var supported = cameraSupports.deviceId | cameraSupports.groupId | cameraSupports.width | cameraSupports.height | cameraSupports.aspectRatio | cameraSupports.frameRate | cameraSupports.backgroundBlur
-        if device.position != .Unspecified {
+        if device.position != .unspecified {
             supported |= cameraSupports.facingMode
         }
         if inputs.isZoomSupported {
@@ -1580,10 +1568,10 @@ private final class CameraCaptureSource {
     func capabilities(settingsSupportedConstraints: UInt32, ranges: WebCore.CaptureCapabilityValues, canBePowerEfficient: Bool) -> WebCore.CaptureCapabilityValues {
         let device = deviceValues()
         var capabilities = ranges
-        if device.position == .Front {
+        if device.position == .front {
             capabilities.facingModes |= 1 << cameraFacingModeUser
         }
-        if device.position == .Back {
+        if device.position == .back {
             capabilities.facingModes |= 1 << cameraFacingModeEnvironment
         }
         var supported = settingsSupportedConstraints
@@ -1594,7 +1582,10 @@ private final class CameraCaptureSource {
             capabilities.focusDistanceMax = .greatestFiniteMagnitude
         }
 #endif
-        let whiteBalanceModes = device.whiteBalanceModes & ((1 << WebCore.MeteringMode.Manual.rawValue) | (1 << WebCore.MeteringMode.SingleShot.rawValue) | (1 << WebCore.MeteringMode.Continuous.rawValue))
+        let manualMode: UInt8 = 1 << CaptureMeteringMode.manual.rawValue
+        let singleShotMode: UInt8 = 1 << CaptureMeteringMode.singleShot.rawValue
+        let continuousMode: UInt8 = 1 << CaptureMeteringMode.continuous.rawValue
+        let whiteBalanceModes = device.whiteBalanceModes & (manualMode | singleShotMode | continuousMode)
         if whiteBalanceModes != 0 {
             supported |= cameraSupports.whiteBalanceMode
             capabilities.whiteBalanceModes = whiteBalanceModes
@@ -1612,13 +1603,9 @@ private final class CameraCaptureSource {
         return capabilities
     }
 
-    func fillLightMode() -> WebCore.CameraCaptureFillLightMode {
-        var mode = WebCore.CameraCaptureFillLightMode()
-        if device.hasTorch {
-            mode.hasTorch = true
-            mode.mode = webFillLightMode(for: device.torchMode)
-        }
-        return mode
+    // The torch mode of the device, if it has a torch.
+    func fillLightMode() -> CaptureFillLightMode? {
+        device.hasTorch ? webFillLightMode(for: device.torchMode) : nil
     }
 
     func facingModeFitnessScoreAdjustment() -> Double {
@@ -1685,34 +1672,30 @@ private final class CameraCaptureSource {
         return UInt32(presetFormats.count)
     }
 
-    func preset(_ index: UInt32) -> WebCore.CameraCapturePresetValues {
-        var values = WebCore.CameraCapturePresetValues()
+    // The preset that the format at the index makes.
+    func preset(_ index: UInt32) -> CapturePreset {
+        var preset = CapturePreset(
+            width: 0,
+            height: 0,
+            frameRateRanges: [],
+            minZoom: 1,
+            maxZoom: 1,
+            isEfficient: false,
+            formatIndex: Int32(index)
+        )
         guard Int(index) < presetFormats.count, let format = AVFoundationClass.cast(presetFormats[Int(index)], to: AVFoundationClass.AVCaptureDeviceFormat) else {
-            return values
+            return preset
         }
         let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-        values.width = dimensions.width
-        values.height = dimensions.height
+        preset.width = dimensions.width
+        preset.height = dimensions.height
         let minZoom = computeMinZoom()
-        values.hasMinZoom = minZoom.has
-        values.minZoom = minZoom.value
+        preset.minZoom = minZoom.has ? minZoom.value : 1
         let maxZoom = computeMaxZoom(format)
-        values.hasMaxZoom = maxZoom.has
-        values.maxZoom = maxZoom.value
-        values.isEfficient = isFormatPowerEfficient(format)
-        values.frameRateRangeCount = UInt32(presetFrameRateRanges[Int(index)].count)
-        return values
-    }
-
-    func presetFrameRateRange(_ presetIndex: UInt32, _ rangeIndex: UInt32) -> WebCore.CameraCaptureFrameRateRange {
-        var range = WebCore.CameraCaptureFrameRateRange()
-        guard Int(presetIndex) < presetFrameRateRanges.count, Int(rangeIndex) < presetFrameRateRanges[Int(presetIndex)].count else {
-            return range
-        }
-        let value = presetFrameRateRanges[Int(presetIndex)][Int(rangeIndex)]
-        range.minimum = value.minimum
-        range.maximum = value.maximum
-        return range
+        preset.maxZoom = maxZoom.has ? maxZoom.value : 1
+        preset.isEfficient = isFormatPowerEfficient(format)
+        preset.frameRateRanges = presetFrameRateRanges[Int(index)]
+        return preset
     }
 
     // MARK: Photo
@@ -1753,7 +1736,7 @@ private final class CameraCaptureSource {
         return (0, 0)
     }
 
-    private func photoConfiguration(_ request: WebCore.CameraCapturePhotoRequest, photoOutput: AVCapturePhotoOutput) -> AVCapturePhotoSettings? {
+    private func photoConfiguration(_ request: CapturePhotoSettings, photoOutput: AVCapturePhotoOutput) -> AVCapturePhotoSettings? {
         var settings: AVCapturePhotoSettings?
         let exception = WebCoreCatchingObjCException {
             MainActor.assumeIsolated {
@@ -1764,22 +1747,24 @@ private final class CameraCaptureSource {
                 let photoSettings = AVFoundationClass.AVCapturePhotoSettings.init(format: format)
 
 #if os(iOS) || os(visionOS) || os(tvOS)
-                if request.hasFillLightMode {
-                    let mode = flashMode(for: request.fillLightMode)
+                if let fillLightMode = request.fillLightMode {
+                    let mode = flashMode(for: fillLightMode)
                     if photoOutput.__supportedFlashModes.contains(NSNumber(value: mode.rawValue)) {
                         photoSettings.flashMode = mode
                     }
                 }
 
-                if request.hasRedEyeReduction && photoOutput.isAutoRedEyeReductionSupported {
-                    photoSettings.isAutoRedEyeReductionEnabled = request.redEyeReduction
+                if let redEyeReduction = request.redEyeReduction, photoOutput.isAutoRedEyeReductionSupported {
+                    photoSettings.isAutoRedEyeReductionEnabled = redEyeReduction
                 }
 #endif
 
                 if photoSettings.responds(to: NSSelectorFromString("setMaxPhotoDimensions:")) {
                     var requested: (width: Int32, height: Int32) = (0, 0)
-                    if request.hasImageSize {
-                        requested = (clampToInt32ForIntSize(Float(request.imageWidth).rounded()), clampToInt32ForIntSize(Float(request.imageHeight).rounded()))
+                    if let imageWidth = request.imageWidth, let imageHeight = request.imageHeight {
+                        requested = (
+                            clampToInt32ForIntSize(Float(imageWidth).rounded()), clampToInt32ForIntSize(Float(imageHeight).rounded())
+                        )
                     }
                     let dimensions = self.maxPhotoSizeForCurrentPreset(requested)
                     if dimensions.width > 0 && dimensions.height > 0 {
@@ -1796,15 +1781,15 @@ private final class CameraCaptureSource {
         return settings
     }
 
-    func takePhoto(_ request: WebCore.CameraCapturePhotoRequest) {
+    func takePhoto(_ request: CapturePhotoSettings) {
         guard let photoOutput = makePhotoOutput() else {
-            cameraDidFailToCapturePhoto(identifier, .InternalError)
+            cameraDidFailToCapturePhoto(identifier, .internalError)
             return
         }
 
         guard let photoSettings = photoConfiguration(request, photoOutput: photoOutput) else {
             logger.error("AVVideoCaptureSource photoConfiguration() failed")
-            cameraDidFailToCapturePhoto(identifier, .InternalError)
+            cameraDidFailToCapturePhoto(identifier, .internalError)
             return
         }
 
@@ -1815,7 +1800,7 @@ private final class CameraCaptureSource {
                 if requested.width > current.width || requested.height > current.height {
                     if let exception = WebCoreCatchingObjCException({ photoOutput.maxPhotoDimensions = requested }) {
                         logger.error("AVVideoCaptureSource error calling setMaxPhotoDimensions: \(exception.name.rawValue, privacy: .public), reason: \(exception.reason ?? "", privacy: .public)")
-                        cameraDidFailToCapturePhoto(identifier, .SetMaxPhotoDimensionsFailed)
+                        cameraDidFailToCapturePhoto(identifier, .setMaxPhotoDimensionsFailed)
                         return
                     }
                 }
@@ -1848,7 +1833,7 @@ private final class CameraCaptureSource {
 
         logger.error("AVVideoCaptureSource photo pipeline readiness timeout")
         pendingPhotoSettings = nil
-        cameraDidFailToCapturePhoto(identifier, .PipelineReadinessTimeout)
+        cameraDidFailToCapturePhoto(identifier, .pipelineReadinessTimeout)
     }
 #endif
 
@@ -1861,7 +1846,7 @@ private final class CameraCaptureSource {
                 let reason = exception.reason ?? ""
                 DispatchQueue.main.async {
                     logger.error("AVVideoCaptureSource error taking photo \(name, privacy: .public), reason: \(reason, privacy: .public)")
-                    cameraDidFailToCapturePhoto(identifier, .CapturePhotoFailed)
+                    cameraDidFailToCapturePhoto(identifier, .capturePhotoFailed)
                 }
             }
         }
@@ -1877,7 +1862,7 @@ private final class CameraCaptureSource {
         if readiness == .sessionNotRunning {
             self.pendingPhotoSettings = nil
             pendingCaptureWatchdogGeneration += 1
-            cameraDidFailToCapturePhoto(identifier, .SessionNotRunning)
+            cameraDidFailToCapturePhoto(identifier, .sessionNotRunning)
             return
         }
         if readiness != .ready {
@@ -1903,27 +1888,25 @@ private struct PhotoCaptureRequest: @unchecked Sendable {
 
 // MARK: Swift capture source
 
-// The messages of AVVideoCaptureSource's photo errors.
-func cameraPhotoErrorMessage(_ error: WebCore.CameraCapturePhotoError) -> Swift.String {
+// The messages of the photo errors.
+func cameraPhotoErrorMessage(_ error: CameraPhotoError) -> Swift.String {
     switch error {
-    case .InternalError:
+    case .internalError:
         return "Internal error"
-    case .SetMaxPhotoDimensionsFailed:
+    case .setMaxPhotoDimensionsFailed:
         return "setMaxPhotoDimensions failed"
-    case .PipelineReadinessTimeout:
+    case .pipelineReadinessTimeout:
         return "Photo capture timed out waiting for pipeline readiness"
-    case .SessionNotRunning:
+    case .sessionNotRunning:
         return "Session not running"
-    case .SessionCleared:
+    case .sessionCleared:
         return "Session cleared"
-    case .TrackStopped:
+    case .trackStopped:
         return "Track stopped"
-    case .CapturePhotoFailed:
+    case .capturePhotoFailed:
         return "capturePhotoWithSettings failed"
-    case .PhotoOutputFailed:
+    case .photoOutputFailed:
         return "AVCapturePhotoOutput failed"
-    @unknown default:
-        return "Internal error"
     }
 }
 
@@ -1946,7 +1929,7 @@ final class CaptureSourceFrameTarget: Sendable {
     }
 }
 
-// A camera that a Swift capture source of the GPU process owns: what AVVideoCaptureSource does for its camera.
+// A camera that a Swift capture source of the GPU process owns.
 @MainActor
 final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner {
     weak var source: CaptureSource? {
@@ -1992,8 +1975,17 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
         guard let camera else {
             return
         }
+
 #if ENABLE_EXTENSION_CAPABILITIES
-        camera.mediaEnvironment = WebCore.captureMediaEnvironment()
+        let mediaEnvironment = WebCore.captureMediaEnvironment()
+        if mediaEnvironment.isEmpty {
+            logger.warning("Media environment is empty")
+        }
+        camera.mediaEnvironment = mediaEnvironment
+        #endif
+
+        #if ENABLE_APP_PRIVACY_REPORT
+        cameraCaptureSourceSetAssumedIdentity(identifier, WebCore.captureAssumedIdentity())
 #endif
         camera.startProducingData()
     }
@@ -2006,7 +1998,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
         guard let camera, let source else {
             return
         }
-        camera.setTorchAndWhiteBalanceMode(torch: source.torch, whiteBalanceMode: WebCore.MeteringMode(rawValue: source.whiteBalanceMode.rawValue) ?? .None)
+        camera.setTorchAndWhiteBalanceMode(torch: source.torch, whiteBalanceMode: source.whiteBalanceMode)
         camera.settingsDidChange(whiteBalanceModeChanged: flags.contains(.whiteBalanceMode), torchChanged: flags.contains(.torch))
     }
 
@@ -2014,20 +2006,29 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
         guard let camera, let source else {
             return CaptureSettings()
         }
-        var inputs = WebCore.CameraCaptureSettingsInputs()
+        return CaptureSettings(
+            settingsValues(camera, source),
+            label: source.name,
+            deviceId: source.settingsHashedID,
+            groupId: source.settingsHashedGroupID
+        )
+    }
+
+    private func settingsValues(_ camera: CameraCaptureSource, _ source: CaptureSource) -> WebCore.CaptureSettingsValues {
+        var inputs = CameraSettingsInputs()
         inputs.frameRate = source.frameRate
         inputs.zoom = source.zoom
         let size = source.size
         inputs.width = size.width
         inputs.height = size.height
-        inputs.whiteBalanceMode = WebCore.MeteringMode(rawValue: source.whiteBalanceMode.rawValue) ?? .None
+        inputs.whiteBalanceMode = source.whiteBalanceMode
         inputs.torch = source.torch
-        inputs.isZoomSupported = source.presets().contains(where: \.isZoomSupported)
+        inputs.isZoomSupported = source.isZoomSupportedByPresets
 #if os(iOS) || os(visionOS) || os(tvOS)
         inputs.canBePowerEfficient = source.canBePowerEfficient
         inputs.presetIsEfficient = source.currentPresetIsEfficient
 #endif
-        return CaptureSettings(camera.settings(inputs), label: source.name, deviceId: source.hashedID, groupId: source.hashedGroupID)
+        return camera.settings(inputs)
     }
 
     func capabilities() -> CaptureCapabilities {
@@ -2040,8 +2041,9 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
 #if os(iOS) || os(visionOS) || os(tvOS)
         canBePowerEfficient = source.canBePowerEfficient
 #endif
-        let values = camera.capabilities(settingsSupportedConstraints: settings().supportedConstraints.rawValue, ranges: ranges, canBePowerEfficient: canBePowerEfficient)
-        return CaptureCapabilities(values, deviceId: source.hashedID, groupId: source.hashedGroupID)
+        let supported = settingsValues(camera, source).supportedConstraints
+        let values = camera.capabilities(settingsSupportedConstraints: supported, ranges: ranges, canBePowerEfficient: canBePowerEfficient)
+        return CaptureCapabilities(values, deviceId: source.settingsHashedID, groupId: source.settingsHashedGroupID)
     }
 
     func presets() -> [CapturePreset] {
@@ -2049,14 +2051,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
             return []
         }
         let count = camera.generatePresets()
-        return (0..<count).map { index in
-            let values = camera.preset(index)
-            let ranges = (0..<values.frameRateRangeCount).map { rangeIndex in
-                let range = camera.presetFrameRateRange(index, rangeIndex)
-                return (minimum: range.minimum, maximum: range.maximum)
-            }
-            return CapturePreset(width: values.width, height: values.height, frameRateRanges: ranges, minZoom: values.hasMinZoom ? values.minZoom : 1, maxZoom: values.hasMaxZoom ? values.maxZoom : 1, isEfficient: values.isEfficient, formatIndex: Int32(index))
-        }
+        return (0..<count).map { camera.preset($0) }
     }
 
     func applyFrameRateAndZoom(frameRate: Double, zoom: Double, preset: CapturePreset?) -> Bool {
@@ -2083,6 +2078,10 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
         source?.currentPresetIsEfficient ?? false
     }
 
+    var canResizeVideoFrames: Bool {
+        true
+    }
+
     var facingModeFitnessScoreAdjustment: Double {
         camera?.facingModeFitnessScoreAdjustment() ?? 0
     }
@@ -2093,21 +2092,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
             return
         }
         pendingPhoto = completion
-        var request = WebCore.CameraCapturePhotoRequest()
-        if let fillLightMode = settings.fillLightMode {
-            request.hasFillLightMode = true
-            request.fillLightMode = fillLightMode.rawValue
-        }
-        if let width = settings.imageWidth, let height = settings.imageHeight {
-            request.hasImageSize = true
-            request.imageWidth = width
-            request.imageHeight = height
-        }
-        if let redEyeReduction = settings.redEyeReduction {
-            request.hasRedEyeReduction = true
-            request.redEyeReduction = redEyeReduction
-        }
-        camera.takePhoto(request)
+        camera.takePhoto(settings)
     }
 
     func photoCapabilities() -> CapturePhotoCapabilities? {
@@ -2124,7 +2109,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
         }
         let torchMode = camera.fillLightMode()
         let settings = self.settings()
-        return CapturePhotoSettings(fillLightMode: torchMode.hasTorch ? CaptureFillLightMode(rawValue: torchMode.mode) : nil, imageHeight: Double(settings.height), imageWidth: Double(settings.width))
+        return CapturePhotoSettings(fillLightMode: torchMode, imageHeight: Double(settings.height), imageWidth: Double(settings.width))
     }
 
     func orientationChanged(_ orientation: Int32) {
@@ -2141,23 +2126,21 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
 
     // MARK: CameraCaptureSourceOwner
 
-    func cameraDidChange(_ event: WebCore.CameraCaptureSourceEvent, _ value: Bool) {
+    func cameraDidChange(_ event: CameraEvent, _ value: Bool) {
         guard let source else {
             return
         }
         switch event {
-        case .CaptureFailed:
+        case .captureFailed:
             source.captureFailed()
-        case .MutedChanged:
+        case .mutedChanged:
             source.notifyMutedChange(value)
-        case .ConfigurationChanged:
+        case .configurationChanged:
             source.presetsDidChange()
             source.configurationChanged()
-        case .VideoFrameRotationChanged:
+        case .videoFrameRotationChanged:
             source.notifySettingsDidChange([.width, .height])
-        case .SettingsChanged:
-            break
-        @unknown default:
+        case .settingsChanged:
             break
         }
     }
@@ -2183,7 +2166,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
                 source.setIntrinsicSize(WebCore.CaptureSourceSize(width: frameSize.width, height: frameSize.height))
             }
         }
-        // MonotonicTime::now(), as AVVideoCaptureSource has it.
+        // MonotonicTime::now().
         source.videoFrameAvailable(frame, captureTime: Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000)
     }
 
@@ -2193,7 +2176,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
         }
     }
 
-    nonisolated func cameraDidFailToCapturePhoto(_ error: WebCore.CameraCapturePhotoError) {
+    nonisolated func cameraDidFailToCapturePhoto(_ error: CameraPhotoError) {
         DispatchQueue.main.async { [weak self] in
             self?.pendingPhoto.take()?(.failure(CaptureSourceFailure(message: cameraPhotoErrorMessage(error), denialReason: 0)))
         }
@@ -2202,50 +2185,9 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
 
 // MARK: Entry points
 
-// A source for the device with this unique ID, by identifier, or 0 if there is no such device.
-@_expose(Cxx)
-func cameraCaptureSourceCreate(_ uniqueID: borrowing NSObject?) -> UInt64 {
-    guard let uniqueID = (copy uniqueID as? NSString).map({ $0 as Swift.String }) else {
-        return 0
-    }
-    return MainActor.assumeIsolated {
-        guard let device = AVFoundationClass.AVCaptureDevice.init(uniqueID: uniqueID) else {
-            return 0
-        }
-        lastCameraCaptureSourceIdentifier &+= 1
-        let identifier = lastCameraCaptureSourceIdentifier
-        cameraCaptureSources[identifier] = CameraCaptureSource(identifier: identifier, device: device)
-        return identifier
-    }
-}
-
-// Adds the camera device types to the array, in the order that selects the preferred back camera.
-@_expose(Cxx)
-func cameraCaptureSourceAddDeviceTypes(_ deviceTypes: borrowing NSObject?) {
-    guard let deviceTypes = copy deviceTypes as? NSMutableArray else {
-        return
-    }
-    for deviceType in cameraCaptureDeviceTypeList {
-        deviceTypes.add(deviceType.rawValue as NSString)
-    }
-}
-
-#if ENABLE_EXTENSION_CAPABILITIES
-// RealtimeMediaSourceCenter's media environment, for the session that the source makes.
-@_expose(Cxx)
-func cameraCaptureSourceSetMediaEnvironment(_ identifier: UInt64, _ mediaEnvironment: borrowing NSObject?) {
-    let environment = (copy mediaEnvironment as? NSString).map { $0 as Swift.String }
-    MainActor.assumeIsolated {
-        cameraCaptureSources[identifier]?.mediaEnvironment = environment
-    }
-}
-#endif
-
 #if ENABLE_APP_PRIVACY_REPORT
-// RealtimeMediaSourceCenter's identity, for the session that the source makes. Unsafe: `identity` must be nil or a
-// tcc_identity_t, as RealtimeMediaSourceCenter::identity(), which AVVideoCaptureSource passes, is.
-@unsafe
-@_expose(Cxx)
+// RealtimeMediaSourceCenter's identity, for the session that the source makes. The precondition below checks that
+// `identity` is nil or a tcc_identity_t, as RealtimeMediaSourceCenter::identity() is.
 func cameraCaptureSourceSetAssumedIdentity(_ identifier: UInt64, _ identity: borrowing NSObject?) {
     let identity = copy identity
     // Checked by the class's name: an as? cast needs TCC's class, which WebCore doesn't link.
@@ -2281,192 +2223,36 @@ private let cameraFacingModeUnknown: UInt8 = 0
 private let cameraFacingModeUser: UInt8 = 1
 private let cameraFacingModeEnvironment: UInt8 = 2
 
-// MARK: Handle
+// MARK: Values
 
-extension WebCore.CameraCaptureSourceHandle {
-    @MainActor
-    private var source: CameraCaptureSource? {
-        cameraCaptureSources[m_identifier]
-    }
+// What the device and the source's state say about its settings and capabilities. Bit i of whiteBalanceModes is
+// CaptureMeteringMode i.
+struct CameraDeviceValues {
+    var minimumFocusDistance: Double = 0
+    var position = AVCaptureDevice.Position.unspecified
+    var whiteBalanceModes: UInt8 = 0
+    var whiteBalanceMode = CaptureMeteringMode.none
+    var hasMinimumFocusDistance = false
+    var hasTorch = false
+    var isTorchOn = false
+    var isPortraitEffectActive = false
+    // Whether a torch or white balance change is pending, so that the settings report the requested value.
+    var isTorchChangePending = false
+    var isWhiteBalanceModeChangePending = false
+}
 
-    @cxx
-    @implementation
-    mutating func destroy() {
-        let identifier = m_identifier
-        m_identifier = 0
-        MainActor.assumeIsolated {
-            cameraCaptureSources.removeValue(forKey: identifier)?.invalidate()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func startProducingData() {
-        MainActor.assumeIsolated {
-            source?.startProducingData()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func stopProducingData() {
-        MainActor.assumeIsolated {
-            source?.stopProducingData()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func startApplyingConstraints() {
-        MainActor.assumeIsolated {
-            source?.startApplyingConstraints()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func endApplyingConstraints() {
-        MainActor.assumeIsolated {
-            source?.endApplyingConstraints()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func settingsDidChange(_ whiteBalanceModeChanged: Bool, _ torchChanged: Bool, _ torch: Bool, _ whiteBalanceMode: WebCore.MeteringMode) {
-        MainActor.assumeIsolated {
-            source?.setTorchAndWhiteBalanceMode(torch: torch, whiteBalanceMode: whiteBalanceMode)
-            source?.settingsDidChange(whiteBalanceModeChanged: whiteBalanceModeChanged, torchChanged: torchChanged)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func setTorchAndWhiteBalanceMode(_ torch: Bool, _ whiteBalanceMode: WebCore.MeteringMode) {
-        MainActor.assumeIsolated {
-            source?.setTorchAndWhiteBalanceMode(torch: torch, whiteBalanceMode: whiteBalanceMode)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func applyFrameRateAndZoomWithPreset(_ frameRate: Double, _ zoom: Double, _ presetIndex: Int32) -> Bool {
-        MainActor.assumeIsolated {
-            source?.applyFrameRateAndZoom(frameRate: frameRate, zoom: zoom, presetIndex: presetIndex) ?? false
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func monitorOrientation(_ orientation: Int32) {
-        MainActor.assumeIsolated {
-            source?.monitorOrientation(orientation)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func orientationChanged(_ orientation: Int32) {
-        MainActor.assumeIsolated {
-            source?.orientationChanged(orientation)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func rotationAngleForHorizonLevelDisplayChanged(_ rotation: UInt16) {
-        MainActor.assumeIsolated {
-            source?.rotationAngleForHorizonLevelDisplayChanged(rotation)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func takePhoto(_ request: WebCore.CameraCapturePhotoRequest) {
-        MainActor.assumeIsolated {
-            source?.takePhoto(request)
-        }
-    }
-
-    @cxx
-    @implementation
-    func videoFrameRotation() -> UInt16 {
-        MainActor.assumeIsolated {
-            source?.videoFrameRotation ?? 0
-        }
-    }
-
-    @cxx
-    @implementation
-    func isInterrupted() -> Bool {
-        MainActor.assumeIsolated {
-            source?.isInterrupted ?? false
-        }
-    }
-
-    @cxx
-    @implementation
-    func facingModeFitnessScoreAdjustment() -> Double {
-        MainActor.assumeIsolated {
-            source?.facingModeFitnessScoreAdjustment() ?? 0
-        }
-    }
-
-    @cxx
-    @implementation
-    func deviceValues() -> WebCore.CameraCaptureDeviceValues {
-        MainActor.assumeIsolated {
-            source?.deviceValues() ?? WebCore.CameraCaptureDeviceValues()
-        }
-    }
-
-    @cxx
-    @implementation
-    func settings(_ inputs: WebCore.CameraCaptureSettingsInputs) -> WebCore.CaptureSettingsValues {
-        MainActor.assumeIsolated {
-            source?.settings(inputs) ?? WebCore.CaptureSettingsValues()
-        }
-    }
-
-    @cxx
-    @implementation
-    func capabilities(_ settingsSupportedConstraints: UInt32, _ ranges: WebCore.CaptureCapabilityValues, _ canBePowerEfficient: Bool) -> WebCore.CaptureCapabilityValues {
-        MainActor.assumeIsolated {
-            source?.capabilities(settingsSupportedConstraints: settingsSupportedConstraints, ranges: ranges, canBePowerEfficient: canBePowerEfficient) ?? ranges
-        }
-    }
-
-    @cxx
-    @implementation
-    func fillLightMode() -> WebCore.CameraCaptureFillLightMode {
-        MainActor.assumeIsolated {
-            source?.fillLightMode() ?? WebCore.CameraCaptureFillLightMode()
-        }
-    }
-
-    @cxx
-    @implementation
-    func presetCount() -> UInt32 {
-        MainActor.assumeIsolated {
-            source?.generatePresets() ?? 0
-        }
-    }
-
-    @cxx
-    @implementation
-    func preset(_ index: UInt32) -> WebCore.CameraCapturePresetValues {
-        MainActor.assumeIsolated {
-            source?.preset(index) ?? WebCore.CameraCapturePresetValues()
-        }
-    }
-
-    @cxx
-    @implementation
-    func presetFrameRateRange(_ presetIndex: UInt32, _ rangeIndex: UInt32) -> WebCore.CameraCaptureFrameRateRange {
-        MainActor.assumeIsolated {
-            source?.presetFrameRateRange(presetIndex, rangeIndex) ?? WebCore.CameraCaptureFrameRateRange()
-        }
-    }
+// What the source's state says about its settings: its frame rate, size, zoom, white balance mode and torch as
+// CaptureSource holds them, and whether its presets support zoom and power efficiency.
+struct CameraSettingsInputs {
+    var frameRate: Double = 0
+    var zoom: Double = 1
+    var width: Int32 = 0
+    var height: Int32 = 0
+    var whiteBalanceMode = CaptureMeteringMode.none
+    var torch = false
+    var isZoomSupported = false
+    var canBePowerEfficient = false
+    var presetIsEfficient = false
 }
 
 #endif

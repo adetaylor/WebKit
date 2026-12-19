@@ -37,17 +37,16 @@
 #include <WebCore/RealtimeMediaSourceFactory.h>
 #include <WebCore/RealtimeVideoCaptureSource.h>
 #include <atomic>
-#include <wtf/HashMap.h>
 #include <wtf/Lock.h>
 
-#if PLATFORM(COCOA)
-#include <WebCore/MockVideoSourceHandle.h>
-#else
+#if !PLATFORM(COCOA)
 #include <WebCore/DashArray.h>
 #include <WebCore/FontCascade.h>
 #include <WebCore/ImageBuffer.h>
 #include <wtf/RunLoop.h>
-#endif
+
+// On Cocoa the mock camera is a CaptureSourceFacade source and MockVideoSource.swift draws its frames: this class is
+// the mock camera and display of the platforms that draw them in C++.
 
 namespace WebCore {
 
@@ -64,23 +63,15 @@ public:
     static void setIsInterrupted(bool);
     static void triggerCameraConfigurationChange();
 
-#if !PLATFORM(COCOA)
     ImageBuffer* imageBuffer();
-#endif
 
 protected:
     MockRealtimeVideoSource(String&& deviceID, AtomString&& name, MediaDeviceHashSalts&&, std::optional<PageIdentifier>);
 
-#if PLATFORM(COCOA)
-    // The photo that MockVideoSource.swift took, as PNG data, or the error.
-    void didTakePhoto(uint64_t requestIdentifier, Vector<uint8_t>&&, String&& errorMessage);
-    const MockVideoSourceHandle& generator() const LIFETIME_BOUND { return m_generator; }
-#else
     virtual void updateSampleBuffer() = 0;
 
     Seconds elapsedTime();
     ImageBuffer* imageBufferInternal();
-#endif
 
     void settingsDidChange(OptionSet<RealtimeMediaSourceSettings::Flag>) override;
     VideoFrameRotation videoFrameRotation() const final;
@@ -113,10 +104,6 @@ private:
     void rotationAngleForHorizonLevelDisplayChanged(const String&, VideoFrameRotation) final;
     void monitorOrientation(OrientationNotifier&) final;
 
-#if PLATFORM(COCOA)
-    MockVideoSourceState generatorState();
-    void updateGeneratorState();
-#else
     void drawAnimation(GraphicsContext&);
     void drawText(GraphicsContext&);
     void drawBoxes(GraphicsContext&);
@@ -124,7 +111,6 @@ private:
     void generateFrame();
     RefPtr<ImageBuffer> generateFrameInternal();
     RefPtr<ImageBuffer> generatePhoto();
-#endif
     void startCaptureTimer();
     void startCaptureTimer(double frameRate);
     void stopCaptureTimer();
@@ -142,7 +128,6 @@ private:
     void startApplyingConstraints() final;
     void endApplyingConstraints() final;
 
-#if !PLATFORM(COCOA)
     class DrawingState {
     public:
         explicit DrawingState(float baseFontSize)
@@ -191,7 +176,6 @@ private:
     const Ref<RunLoop> m_runLoop;
     std::unique_ptr<RunLoop::Timer> m_emitFrameTimer;
     Color m_fillColorWithZoom { Color::red };
-#endif
 
     std::optional<RealtimeMediaSourceCapabilities> m_capabilities;
     std::optional<RealtimeMediaSourceSettings> m_currentSettings;
@@ -208,15 +192,9 @@ private:
     std::optional<PhotoSettings> m_photoSettings;
     bool m_beingConfigured { false };
     bool m_isUsingRotationAngleForHorizonLevelDisplayChanged { false };
-#if PLATFORM(COCOA)
-    MockVideoSourceHandle m_generator;
-    HashMap<uint64_t, std::unique_ptr<TakePhotoNativePromise::Producer>> m_photoProducers;
-    uint64_t m_lastPhotoRequestIdentifier { 0 };
-#else
     // Set on the caller's thread by takePhotoInternal() and cleared on m_runLoop's thread, like m_captureWasInterrupted.
     std::atomic<bool> m_isTakingPhoto { false };
     std::atomic<bool> m_captureWasInterrupted { false };
-#endif
 };
 
 } // namespace WebCore
@@ -224,5 +202,7 @@ private:
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::MockRealtimeVideoSource)
     static bool isType(const WebCore::RealtimeMediaSource& source) { return source.isCaptureSource() && source.isMockSource() && (source.deviceType() == WebCore::CaptureDevice::DeviceType::Camera || WebCore::CaptureDevice::isVideoScreenShare(source.deviceType())); }
 SPECIALIZE_TYPE_TRAITS_END()
+
+#endif // !PLATFORM(COCOA)
 
 #endif // ENABLE(MEDIA_STREAM)

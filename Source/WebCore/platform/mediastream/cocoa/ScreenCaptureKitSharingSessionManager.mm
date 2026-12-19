@@ -28,7 +28,7 @@
 
 #if HAVE(SCREEN_CAPTURE_KIT)
 
-#import "DisplayCaptureSourceHandle.h"
+#import "DisplayCaptureBridge.h"
 #import "MockRealtimeMediaSourceCenter.h"
 #import <wtf/MainThread.h>
 #import <wtf/NeverDestroyed.h>

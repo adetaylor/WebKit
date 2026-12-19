@@ -649,6 +649,9 @@ extension WebKit.GPUProcess {
         #endif
         #if ENABLE_MEDIA_STREAM
         WebCore.MockRealtimeMediaSourceCenter.setMockRealtimeMediaSourceCenterEnabled(parameters.useMockCaptureDevices)
+        #if WTF_PLATFORM_COCOA
+        WebCore.CoreAudioCaptureUnit.allowStarting()
+        #endif
         #endif
         // Match the QoS of the UIProcess since the GPU process is doing rendering on its behalf.
         WTF.Thread.setCurrentThreadIsUserInteractive(0)
@@ -1206,14 +1209,21 @@ extension WebKit.GPUProcess {
         WebCore.MockRealtimeMediaSourceCenter.triggerMockCaptureConfigurationChange(forCamera, forMicrophone, forDisplay)
     }
 
-    // The microphone mute status and the muted speech activity listener are CoreAudio's (GPUProcessCocoa.mm); the other
-    // ports have neither.
-    #if !WTF_PLATFORM_COCOA
+    // The microphone mute status is CoreAudio's; the other ports have none. The muted speech activity listener is
+    // CoreAudio's too (GPUProcessCocoa.mm).
     @cxx
     @implementation
     func enableMicrophoneMuteStatusAPI() {
+        #if WTF_PLATFORM_COCOA
+        WebCore.CoreAudioCaptureUnit.setMuteStatusChangedCallback { isMuting in
+            WebKit.GPUProcess.sendToUIProcess {
+                WebKit.GPUProcess.GPUProcessProxyMessages.microphoneMuteStatusChanged(on: $0, to: 0, isMuting: isMuting)
+            }
+        }
+        #endif
     }
 
+    #if !WTF_PLATFORM_COCOA
     @cxx
     @implementation
     func setShouldListenToVoiceActivity(_ shouldListen: Bool) {

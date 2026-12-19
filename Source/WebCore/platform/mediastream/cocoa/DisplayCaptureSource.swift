@@ -28,18 +28,21 @@
 
 #if ENABLE_WEBCORE_SWIFT && ENABLE_MEDIA_STREAM
 
-// A screen or window capture: the emit timer, capture clock and sizes that DisplayCaptureSourceCocoa had, with a
-// capturer, ScreenCaptureKit's (ScreenCaptureKitCapturer.swift) or the mock display's. DisplayCaptureSourceCocoa, a
-// RealtimeMediaSource for callers in C++, holds one by identifier through DisplayCaptureSourceHandle and gets its frames
-// and events through DisplayCaptureSourceHandle.h's functions.
+// A screen or window capture: the emit timer, capture clock and sizes, with a capturer, ScreenCaptureKit's
+// (ScreenCaptureKitCapturer.swift) or the mock display's. DisplayCaptureBackend, the display backend of a CaptureSource,
+// owns one by identifier and gets its frames and events.
 
 import CoreGraphics
 import CoreMedia
 import Dispatch
 import Foundation
 import WebCore_Private.Core.CaptureSourceDecisions
-import WebCore_Private.Core.DisplayCaptureSourceHandle
+import WebCore_Private.Core.DisplayCaptureBridge
+import WebCore_Private.Core.DisplayCaptureManagerCocoa
 import WebCore_Private.Core.MockVideoSourceHandle
+#if HAVE_SCREEN_CAPTURE_KIT
+import WebCore_Private.Core.ScreenCaptureKitCaptureSource
+#endif
 
 // A capturer's current frame.
 enum DisplayFrame {
@@ -92,8 +95,7 @@ private func presentationSize(of sampleBuffer: CMSampleBuffer) -> WebCore.Displa
 
 // MARK: Owner
 
-// Who a display source tells about its events and frames: DisplayCaptureSourceCocoa, the C++ facade, through
-// DisplayCaptureSourceHandle.h's functions, unless a Swift capture source (CaptureSource.swift) owns it.
+// Who a display source tells about its events and frames: the Swift capture source (CaptureSource.swift) that owns it.
 @MainActor
 protocol DisplayCaptureSourceOwner: AnyObject {
     func displayDidChange(_ event: WebCore.DisplayCaptureSourceEvent)
@@ -121,42 +123,23 @@ private func displayOwner(_ identifier: UInt64) -> (any DisplayCaptureSourceOwne
 
 @MainActor
 private func displayDidChange(_ identifier: UInt64, _ event: WebCore.DisplayCaptureSourceEvent) {
-    if let owner = displayOwner(identifier) {
-        owner.displayDidChange(event)
-        return
-    }
-    WebCore.displayCaptureSourceDidChange(identifier, event)
+    displayOwner(identifier)?.displayDidChange(event)
 }
 
 @MainActor
 private func displayIsMuted(_ identifier: UInt64) -> Bool {
-    if let owner = displayOwner(identifier) {
-        return owner.displayIsMuted
-    }
-    return WebCore.displayCaptureSourceIsMuted(identifier)
+    displayOwner(identifier)?.displayIsMuted ?? true
 }
 
 @MainActor
 private func displayDidEmitFrame(_ identifier: UInt64, _ frame: DisplayFrame, _ sampleTime: Double, _ size: WebCore.DisplayCaptureSize) {
-    if let owner = displayOwner(identifier) {
-        owner.displayDidEmitFrame(frame, sampleTime: sampleTime, size: size)
-        return
-    }
-    switch frame {
-    case .sampleBuffer(let sampleBuffer):
-        WebCore.displayCaptureSourceDidEmitFrame(identifier, sampleBuffer, nil, sampleTime, size)
-    case .image(let image):
-        WebCore.displayCaptureSourceDidEmitFrame(identifier, nil, image, sampleTime, size)
-    }
+    displayOwner(identifier)?.displayDidEmitFrame(frame, sampleTime: sampleTime, size: size)
 }
 
 // The frame cropped, for ScreenCaptureKitCapturer.swift.
 @MainActor
 func displayCroppedFrame(_ identifier: UInt64, _ frame: CMSampleBuffer, _ rect: WebCore.DisplayCaptureFloatRect, _ frameSize: WebCore.DisplayCaptureFloatSize) -> CMSampleBuffer? {
-    if let owner = displayOwner(identifier) {
-        return owner.displayCroppedFrame(frame, rect, frameSize)
-    }
-    return WebCore.displayCaptureSourceCopyCroppedFrame(identifier, frame, rect, frameSize)
+    displayOwner(identifier)?.displayCroppedFrame(frame, rect, frameSize)
 }
 
 // MARK: Source
@@ -195,7 +178,7 @@ final class DisplaySource {
         capturer.intrinsicSize()
     }
 
-    // DisplayCaptureSourceCocoa's settings and capabilities, which it gets from here.
+    // The settings and capabilities of a display capture, which DisplayCaptureBackend gets from here.
     func settings(frameRate: Double, width: Int32, height: Int32) -> WebCore.CaptureSettingsValues {
         var settings = WebCore.CaptureSettingsValues()
         settings.frameRate = Float(frameRate)
@@ -485,7 +468,7 @@ private final class DisplayCaptureProcessActivity {
 }
 
 #if HAVE_SCREEN_CAPTURE_KIT
-// parseInteger<uint32_t>(String) as DisplayCaptureSourceCocoa.cpp reads a display capture device's ID: ASCII spaces around
+// parseInteger<uint32_t>(String), which reads a display capture device's ID: ASCII spaces around
 // the number and one leading "+" allowed, nothing else; nil when it is not a number or does not fit.
 private func displayCaptureDeviceNumber(_ deviceID: Swift.String) -> UInt32? {
     let isSpace = { (byte: UInt8) in byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0C || byte == 0x0D }
@@ -503,7 +486,7 @@ private func displayCaptureDeviceNumber(_ deviceID: Swift.String) -> UInt32? {
 }
 #endif
 
-// A display capture that a Swift capture source of the GPU process owns: what DisplayCaptureSourceCocoa does.
+// A display capture that a Swift capture source of the GPU process owns.
 @MainActor
 final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwner {
     weak var source: CaptureSource?
@@ -599,15 +582,20 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
         guard let source, let display else {
             return CaptureSettings()
         }
+        return CaptureSettings(settingsValues(display, source), label: source.name, deviceId: source.settingsHashedID)
+    }
+
+    private func settingsValues(_ display: DisplaySource, _ source: CaptureSource) -> WebCore.CaptureSettingsValues {
         let size = source.size
-        return CaptureSettings(display.settings(frameRate: source.frameRate, width: size.width, height: size.height), label: source.name, deviceId: source.hashedID)
+        return display.settings(frameRate: source.frameRate, width: size.width, height: size.height)
     }
 
     func capabilities() -> CaptureCapabilities {
         guard let source, let display else {
             return CaptureCapabilities()
         }
-        return CaptureCapabilities(display.capabilities(settingsSupportedConstraints: settings().supportedConstraints.rawValue), deviceId: source.hashedID)
+        let supported = settingsValues(display, source).supportedConstraints
+        return CaptureCapabilities(display.capabilities(settingsSupportedConstraints: supported), deviceId: source.settingsHashedID)
     }
 
     func whenReady(_ completion: @escaping @MainActor (CaptureSourceFailure?) -> Void) {
@@ -634,7 +622,7 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
         source?.muted ?? true
     }
 
-    // DisplayCaptureSourceCocoa::didEmitFrame().
+    // A frame the capturer emitted: the source takes its size, and makes a video frame of it.
     func displayDidEmitFrame(_ frame: DisplayFrame, sampleTime: Double, size: WebCore.DisplayCaptureSize) {
         guard let source else {
             return
@@ -658,7 +646,7 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
             assertionFailure("DisplayCaptureBackend couldn't make a video frame")
             return
         }
-        // MonotonicTime::now(), as DisplayCaptureSourceCocoa has it.
+        // MonotonicTime::now().
         source.videoFrameAvailable(CaptureFrame(videoFrame), captureTime: Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000)
     }
 
@@ -668,7 +656,7 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
         return WebCore.captureCroppedSampleBuffer(session, frame, rect.x, rect.y, rect.width, rect.height, frameSize.width, frameSize.height)
     }
 
-    // DisplayCaptureSourceCocoa::capturerConfigurationChanged().
+    // The capturer's intrinsic size changed.
     private func capturerConfigurationChanged() {
         guard let source, let display else {
             return
@@ -682,7 +670,7 @@ final class DisplayCaptureBackend: CaptureSourceBackend, DisplayCaptureSourceOwn
     }
 }
 
-// MARK: Handle
+// MARK: Sources and entry points
 
 @MainActor
 private func makeDisplayCaptureSource(_ capturer: (UInt64) -> any DisplayCapturer) -> UInt64 {
@@ -692,173 +680,73 @@ private func makeDisplayCaptureSource(_ capturer: (UInt64) -> any DisplayCapture
     return identifier
 }
 
-extension WebCore.DisplayCaptureSourceHandle {
-    @MainActor
-    private var source: DisplaySource? {
-        displayCaptureSources[m_identifier]
+// The display size for `desired` that keeps the aspect ratio of `intrinsic`, since getDisplayMedia allows max
+// constraints only.
+func displayCaptureResizedVideoFrameSize(
+    _ desired: WebCore.DisplayCaptureSize,
+    _ intrinsic: WebCore.DisplayCaptureSize
+) -> WebCore.DisplayCaptureSize {
+    if intrinsic.width == 0 || intrinsic.height == 0 {
+        return desired
     }
 
-#if HAVE_SCREEN_CAPTURE_KIT
+    var desired = desired
+    if desired.height == 0 {
+        desired.height = intrinsic.height
+    }
+    if desired.width == 0 {
+        desired.width = intrinsic.width
+    }
+
+    let maxHeight = min(desired.height, intrinsic.height)
+    let maxWidth = min(desired.width, intrinsic.width)
+
+    let heightForMaxWidth = wrappingDivide(wrappingMultiply(maxWidth, intrinsic.height), intrinsic.width)
+    let widthForMaxHeight = wrappingDivide(wrappingMultiply(maxHeight, intrinsic.width), intrinsic.height)
+
+    if heightForMaxWidth <= maxHeight {
+        return WebCore.DisplayCaptureSize(width: maxWidth, height: heightForMaxWidth)
+    }
+
+    if widthForMaxHeight <= maxWidth {
+        return WebCore.DisplayCaptureSize(width: widthForMaxHeight, height: maxHeight)
+    }
+
+    return intrinsic
+}
+
+extension WebCore.DisplayCaptureManagerCocoa {
+    // DisplayCaptureManagerCocoa::captureDeviceWithPersistentID(), for a screen or a window.
     @cxx
     @implementation
-    static func create(_ surface: WebCore.DisplayCaptureSurface, _ deviceID: UInt32) -> WebCore.DisplayCaptureSourceHandle {
-        var handle = WebCore.DisplayCaptureSourceHandle()
-        handle.m_identifier = MainActor.assumeIsolated { () -> UInt64 in
-            guard let selection = ScreenCaptureKitSharingSessionManager.shared.takeContentSelection(deviceID: Swift.String(deviceID), surface: surface) else {
-                return 0
+    static func deviceWithPersistentID(_ type: WebCore.CaptureDevice.DeviceType, _ deviceID: WTF.String) -> WebCore.OptionalCaptureDevice {
+        #if HAVE_SCREEN_CAPTURE_KIT
+        switch type {
+        case .Screen:
+            if WebCore.ScreenCaptureKitCaptureSource.isAvailable() {
+                return WebCore.ScreenCaptureKitCaptureSource.screenCaptureDeviceWithPersistentID(deviceID)
             }
-            return makeDisplayCaptureSource { identifier in
-                ScreenCaptureKitCapturer(identifier: identifier, surface: surface, selection: selection)
+            assertionFailure()
+        case .Window:
+            if WebCore.ScreenCaptureKitCaptureSource.isAvailable() {
+                return WebCore.ScreenCaptureKitCaptureSource.windowCaptureDeviceWithPersistentID(deviceID)
             }
+        default:
+            assertionFailure()
         }
-        return handle
+        #else
+        assert(type == .Screen || type == .Window)
+        #endif
+        return WebCore.OptionalCaptureDevice()
     }
-#endif
+}
 
+extension WebCore.MockDisplayCapture {
     @cxx
     @implementation
-    static func createMock(_ display: WebCore.MockDisplayDescription) -> WebCore.DisplayCaptureSourceHandle {
-        var handle = WebCore.DisplayCaptureSourceHandle()
-        handle.m_identifier = MainActor.assumeIsolated {
-            makeDisplayCaptureSource { _ in
-                let capturer = MockDisplayCapturer(display: display)
-                latestMockDisplayCapturer = capturer
-                return capturer
-            }
-        }
-        return handle
-    }
-
-    @cxx
-    @implementation
-    static func triggerMockConfigurationChange(_ screen: WebCore.MockDisplayDescription, _ window: WebCore.MockDisplayDescription) {
+    static func triggerConfigurationChange(_ screen: WebCore.MockDisplayDescription, _ window: WebCore.MockDisplayDescription) {
         MainActor.assumeIsolated {
             latestMockDisplayCapturer?.configurationChanged(screen: screen, window: window)
-        }
-    }
-
-    @cxx
-    @implementation
-    static func resizedVideoFrameSize(
-        _ desired: WebCore.DisplayCaptureSize,
-        _ intrinsic: WebCore.DisplayCaptureSize
-    ) -> WebCore.DisplayCaptureSize {
-        if intrinsic.width == 0 || intrinsic.height == 0 {
-            return desired
-        }
-
-        var desired = desired
-        if desired.height == 0 {
-            desired.height = intrinsic.height
-        }
-        if desired.width == 0 {
-            desired.width = intrinsic.width
-        }
-
-        let maxHeight = min(desired.height, intrinsic.height)
-        let maxWidth = min(desired.width, intrinsic.width)
-
-        let heightForMaxWidth = wrappingDivide(wrappingMultiply(maxWidth, intrinsic.height), intrinsic.width)
-        let widthForMaxHeight = wrappingDivide(wrappingMultiply(maxHeight, intrinsic.width), intrinsic.height)
-
-        if heightForMaxWidth <= maxHeight {
-            return WebCore.DisplayCaptureSize(width: maxWidth, height: heightForMaxWidth)
-        }
-
-        if widthForMaxHeight <= maxWidth {
-            return WebCore.DisplayCaptureSize(width: widthForMaxHeight, height: maxHeight)
-        }
-
-        return intrinsic
-    }
-
-    @cxx
-    @implementation
-    mutating func destroy() {
-        let identifier = m_identifier
-        m_identifier = 0
-        MainActor.assumeIsolated {
-            displayCaptureSources.removeValue(forKey: identifier)?.invalidate()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func startProducingData(_ frameRate: Double, _ width: UInt32, _ height: UInt32, _ settingsFrameRate: Float) {
-        MainActor.assumeIsolated {
-            source?.startProducingData(frameRate: frameRate, width: width, height: height, settingsFrameRate: settingsFrameRate)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func stopProducingData() {
-        MainActor.assumeIsolated {
-            source?.stopProducingData()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func endProducingData() {
-        MainActor.assumeIsolated {
-            source?.endProducingData()
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func setFrameRate(_ frameRate: Double) {
-        MainActor.assumeIsolated {
-            source?.setFrameRate(frameRate)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func commitConfiguration(_ width: UInt32, _ height: UInt32, _ frameRate: Float) {
-        MainActor.assumeIsolated {
-            source?.commitConfiguration(width: width, height: height, frameRate: frameRate)
-        }
-    }
-
-    @cxx
-    @implementation
-    mutating func whenReady() {
-        MainActor.assumeIsolated {
-            source?.whenReady()
-        }
-    }
-
-    @cxx
-    @implementation
-    func intrinsicSize() -> WebCore.DisplayCaptureSize {
-        MainActor.assumeIsolated {
-            source?.intrinsicSize() ?? WebCore.DisplayCaptureSize()
-        }
-    }
-
-    @cxx
-    @implementation
-    func surface() -> WebCore.DisplayCaptureSurface {
-        MainActor.assumeIsolated {
-            source?.surface ?? .Monitor
-        }
-    }
-
-    @cxx
-    @implementation
-    func settings(_ frameRate: Double, _ width: Int32, _ height: Int32) -> WebCore.CaptureSettingsValues {
-        MainActor.assumeIsolated {
-            source?.settings(frameRate: frameRate, width: width, height: height) ?? WebCore.CaptureSettingsValues()
-        }
-    }
-
-    @cxx
-    @implementation
-    func capabilities(_ settingsSupportedConstraints: UInt32) -> WebCore.CaptureCapabilityValues {
-        MainActor.assumeIsolated {
-            source?.capabilities(settingsSupportedConstraints: settingsSupportedConstraints) ?? WebCore.CaptureCapabilityValues()
         }
     }
 }

@@ -30,9 +30,8 @@
 #if ENABLE_WEBCORE_SWIFT && ENABLE_MEDIA_STREAM
 
 // The mock camera's and the mock display's video: the frames MockRealtimeVideoSource drew with GraphicsContext, drawn
-// with CoreGraphics and CoreText, on a serial queue at the source's frame rate. MockRealtimeVideoSourceMac, the mock
-// camera's RealtimeMediaSource, holds a generator by identifier through MockVideoSourceHandle and gets its frames and
-// photos through MockVideoSourceHandle.h's functions; DisplayCaptureSource.swift's mock capturer holds one directly.
+// with CoreGraphics and CoreText, on a serial queue at the source's frame rate. The mock camera's capture source
+// (MockCameraBackend) and DisplayCaptureSource.swift's mock capturer each hold a generator.
 
 import CoreGraphics
 import CoreText
@@ -74,7 +73,11 @@ struct MockVideoFrameState: Sendable {
     var kind = WebCore.MockVideoSourceKind.Camera
     // A VideoFacingMode.
     var facingMode: UInt8 = 1
-    var fillColor = mockVideoColor(red: 0, green: 0, blue: 0)
+    // Made into a color when a frame is drawn, not for each source.
+    var fillRGBA: (red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8) = (0, 0, 0, 255)
+    var fillColor: CGColor {
+        mockVideoColor(red: fillRGBA.red, green: fillRGBA.green, blue: fillRGBA.blue, alpha: fillRGBA.alpha)
+    }
     // The size frames are drawn at: the preset's, or the source's.
     var captureWidth: Int = 0
     var captureHeight: Int = 0
@@ -377,6 +380,8 @@ final class MockVideoGenerator: Sendable {
     private let latestFrame = Mutex<CGImage?>(nil)
     private let isTakingPhoto = Atomic<Bool>(false)
     private let captureWasInterrupted = Atomic<Bool>(false)
+    // Whether a timer was ever asked for: a generator never started has none to stop, so stopping it need not dispatch.
+    private let timerWasRequested = Atomic<Bool>(false)
 
     init(state: MockVideoFrameState, frameHandler: @escaping FrameHandler) {
         ownerState = Mutex(OwnerState(frame: state))
@@ -408,16 +413,21 @@ final class MockVideoGenerator: Sendable {
         }
     }
 
-    // The timer fires on the queue, so it starts and stops there, in order.
+    // The timer fires on the queue, so it starts and stops there, in order. A block that runs once holds the generator
+    // until it has run: no cycle, and no weak reference, which makes every later retain and release of the generator slow.
     func startTimer(frameRate: Double) {
-        queue.async { [weak self] in
-            self?.startTimerOnQueue(frameRate: frameRate)
+        timerWasRequested.store(true, ordering: .sequentiallyConsistent)
+        queue.async {
+            self.startTimerOnQueue(frameRate: frameRate)
         }
     }
 
     func stopTimer() {
-        queue.async { [weak self] in
-            self?.queueState.withLock {
+        guard timerWasRequested.load(ordering: .sequentiallyConsistent) else {
+            return
+        }
+        queue.async {
+            self.queueState.withLock {
                 $0.timer?.cancel()
                 $0.timer = nil
             }
@@ -559,16 +569,13 @@ private func pngData(_ image: CGImage) -> Data? {
     return data as Data
 }
 
-// MARK: Handle
-
-private let mockVideoSources = Mutex<[UInt64: MockVideoGenerator]>([:])
-private let lastMockVideoSourceIdentifier = Atomic<UInt64>(0)
+// MARK: Frame state
 
 extension MockVideoFrameState {
     init(_ description: WebCore.MockVideoSourceDescription, _ state: WebCore.MockVideoSourceState) {
         self.init()
         kind = description.kind
-        fillColor = mockVideoColor(red: description.fillRed, green: description.fillGreen, blue: description.fillBlue, alpha: description.fillAlpha)
+        fillRGBA = (description.fillRed, description.fillGreen, description.fillBlue, description.fillAlpha)
         apply(state)
     }
 
@@ -581,96 +588,6 @@ extension MockVideoFrameState {
         frameRate = state.frameRate
         zoom = state.zoom
         drawsContent = state.drawsContent
-    }
-}
-
-extension WebCore.MockVideoSourceHandle {
-    private var generator: MockVideoGenerator? {
-        mockVideoSources.withLock { $0[m_identifier] }
-    }
-
-    @cxx
-    @implementation
-    static func create(_ description: WebCore.MockVideoSourceDescription, _ state: WebCore.MockVideoSourceState) -> WebCore.MockVideoSourceHandle {
-        let identifier = lastMockVideoSourceIdentifier.add(1, ordering: .relaxed).newValue
-        let generator = MockVideoGenerator(state: MockVideoFrameState(description, state)) { image, presentationTime in
-            WebCore.mockVideoSourceDidGenerateFrame(identifier, image, presentationTime)
-        }
-        mockVideoSources.withLock {
-            $0[identifier] = generator
-        }
-        var handle = WebCore.MockVideoSourceHandle()
-        handle.m_identifier = identifier
-        return handle
-    }
-
-    @cxx
-    @implementation
-    mutating func destroy() {
-        let identifier = m_identifier
-        m_identifier = 0
-        mockVideoSources.withLock { $0.removeValue(forKey: identifier) }?.invalidate()
-    }
-
-    @cxx
-    @implementation
-    func setState(_ state: WebCore.MockVideoSourceState) {
-        generator?.updateFrameState {
-            $0.apply(state)
-        }
-    }
-
-    @cxx
-    @implementation
-    func startProducingData(_ frameRate: Double) {
-        generator?.startProducingData(frameRate: frameRate)
-    }
-
-    @cxx
-    @implementation
-    func stopProducingData() {
-        generator?.stopProducingData()
-    }
-
-    @cxx
-    @implementation
-    func startTimer(_ frameRate: Double) {
-        generator?.startTimer(frameRate: frameRate)
-    }
-
-    @cxx
-    @implementation
-    func stopTimer() {
-        generator?.stopTimer()
-    }
-
-    @cxx
-    @implementation
-    func delaySamples(_ seconds: Double) {
-        generator?.delaySamples(seconds)
-    }
-
-    @cxx
-    @implementation
-    func takePhoto(_ drawsContent: Bool, _ requestIdentifier: UInt64) {
-        let identifier = m_identifier
-        guard let generator else {
-            WebCore.mockVideoSourceDidTakePhoto(identifier, requestIdentifier, nil, MockVideoPhotoResult.failed.errorMessage)
-            return
-        }
-        generator.takePhoto(drawsContent: drawsContent) { result in
-            if case .png(let data) = result {
-                WebCore.mockVideoSourceDidTakePhoto(identifier, requestIdentifier, data, nil)
-                return
-            }
-            WebCore.mockVideoSourceDidTakePhoto(identifier, requestIdentifier, nil, result.errorMessage)
-        }
-    }
-
-    @cxx
-    @implementation
-    func configurationWillChange() {
-        generator?.configurationWillChange()
     }
 }
 
@@ -753,6 +670,7 @@ final class MockCameraBackend: CaptureSourceBackend {
     // Whether the source follows the device's orientation: a camera without a facing mode doesn't.
     private var isMonitoringOrientation = false
     private var hasBackgroundBlur: Bool
+    private var cachedPhotoSettings: CapturePhotoSettings?
 
     // The mock camera with this persistent ID, or the failure.
     static func create(persistentID: Swift.String) -> Result<MockCameraBackend, CaptureSourceFailure> {
@@ -764,13 +682,27 @@ final class MockCameraBackend: CaptureSourceBackend {
         guard !device.isInvalid else {
             return .failure(CaptureSourceFailure(message: "Invalid mock camera device", denialReason: CaptureSourceFailure.permissionDenied))
         }
-        let presets = (0..<device.presetCount).map { index in
+        var presets: [CapturePreset] = []
+        presets.reserveCapacity(Int(device.presetCount))
+        for index in 0..<device.presetCount {
             let values = WebCore.mockCameraPreset(handle, index)
-            let ranges = (0..<values.frameRateRangeCount).map { rangeIndex in
+            var ranges: [(minimum: Double, maximum: Double)] = []
+            ranges.reserveCapacity(Int(values.frameRateRangeCount))
+            for rangeIndex in 0..<values.frameRateRangeCount {
                 let range = WebCore.mockCameraPresetFrameRateRange(handle, index, rangeIndex)
-                return (minimum: range.minimum, maximum: range.maximum)
+                ranges.append((minimum: range.minimum, maximum: range.maximum))
             }
-            return CapturePreset(width: values.width, height: values.height, frameRateRanges: ranges, minZoom: values.minZoom, maxZoom: values.maxZoom, isEfficient: values.isEfficient, formatIndex: nil)
+            presets.append(
+                CapturePreset(
+                    width: values.width,
+                    height: values.height,
+                    frameRateRanges: ranges,
+                    minZoom: values.minZoom,
+                    maxZoom: values.maxZoom,
+                    isEfficient: values.isEfficient,
+                    formatIndex: nil
+                )
+            )
         }
         return .success(MockCameraBackend(persistentID: persistentID, device: device, presets: presets))
     }
@@ -804,28 +736,29 @@ final class MockCameraBackend: CaptureSourceBackend {
 
     // The source's starting frame rate and facing mode.
     func initialize(_ source: CaptureSource) {
-        source.initialize(frameRate: device.defaultFrameRate, facingMode: CaptureFacingMode(rawValue: device.facingMode) ?? .unknown)
+        source.initialize(
+            frameRate: device.defaultFrameRate,
+            facingMode: CaptureFacingMode(rawValue: device.facingMode) ?? .unknown,
+            notifiesInitialValues: true
+        )
         updateGeneratorState()
-    }
-
-    private var captureSize: WebCore.CaptureSourceSize {
-        if let preset {
-            return WebCore.CaptureSourceSize(width: preset.width, height: preset.height)
-        }
-        return source?.size ?? WebCore.CaptureSourceSize()
     }
 
     private func updateGeneratorState() {
         guard let source else {
             return
         }
+        updateGeneratorState(of: source)
+    }
+
+    private func updateGeneratorState(of source: CaptureSource) {
         var state = WebCore.MockVideoSourceState()
         state.facingMode = source.facingMode.rawValue
         state.drawsContent = !source.muted || source.mutedForPhotoCapture
-        let captureSize = self.captureSize
-        state.captureWidth = captureSize.width
-        state.captureHeight = captureSize.height
         let size = source.size
+        let capture = preset.map { WebCore.CaptureSourceSize(width: $0.width, height: $0.height) } ?? size
+        state.captureWidth = capture.width
+        state.captureHeight = capture.height
         state.width = size.width
         state.height = size.height
         state.frameRate = source.frameRate
@@ -850,12 +783,45 @@ final class MockCameraBackend: CaptureSourceBackend {
 
     func settingsDidChange(_ flags: CaptureSettingsFlags) {
         updateGeneratorState()
+        if flags.contains(.torch) {
+            cachedPhotoSettings = nil
+        }
+    }
+
+    func settingsDidChange(_ flags: CaptureSettingsFlags, of source: CaptureSource) {
+        updateGeneratorState(of: source)
+        if flags.contains(.torch) {
+            cachedPhotoSettings = nil
+        }
+    }
+
+    // The generator state is the source's state when it is told, whatever the order of the changes that led to it.
+    var coalescesSettingsNotifications: Bool {
+        true
     }
 
     func settings() -> CaptureSettings {
         guard let source else {
             return CaptureSettings()
         }
+        return settings(of: source)
+    }
+
+    func settings(of source: CaptureSource) -> CaptureSettings {
+        CaptureSettings(
+            settingsValues(source),
+            label: source.name,
+            deviceId: source.settingsHashedID,
+            groupId: source.settingsHashedGroupID
+        )
+    }
+
+    func settingsSizeAndFrameRate(of source: CaptureSource) -> (width: UInt32, height: UInt32, frameRate: Float) {
+        let values = settingsValues(source)
+        return (values.width, values.height, values.frameRate)
+    }
+
+    private func settingsValues(_ source: CaptureSource) -> WebCore.CaptureSettingsValues {
         var inputs = WebCore.MockVideoSettingsInputs()
         inputs.kind = .Camera
         inputs.frameRate = source.frameRate
@@ -867,13 +833,13 @@ final class MockCameraBackend: CaptureSourceBackend {
         inputs.facingMode = source.facingMode.rawValue
         inputs.whiteBalanceMode = source.whiteBalanceMode.rawValue
         inputs.torch = source.torch
-        inputs.isZoomSupported = source.presets().contains(where: \.isZoomSupported)
+        inputs.isZoomSupported = source.isZoomSupportedByPresets
         inputs.canBePowerEfficient = source.canBePowerEfficient
         inputs.presetIsEfficient = inputs.canBePowerEfficient && (preset?.isEfficient ?? false)
         inputs.hasWhiteBalanceModes = device.whiteBalanceModes != 0
         inputs.hasTorch = device.hasTorch
         inputs.hasBackgroundBlur = hasBackgroundBlur
-        return CaptureSettings(WebCore.MockVideoSettings.settings(inputs), label: source.name, deviceId: source.hashedID, groupId: source.hashedGroupID)
+        return WebCore.MockVideoSettings.settings(inputs)
     }
 
     func capabilities() -> CaptureCapabilities {
@@ -882,14 +848,18 @@ final class MockCameraBackend: CaptureSourceBackend {
         }
         var inputs = WebCore.MockVideoCapabilityInputs()
         inputs.kind = .Camera
-        inputs.settingsSupportedConstraints = settings().supportedConstraints.rawValue
+        inputs.settingsSupportedConstraints = settingsValues(source).supportedConstraints
         source.updateVideoCapabilities(&inputs.ranges)
         inputs.facingMode = device.facingMode
         inputs.whiteBalanceModes = device.whiteBalanceModes
         inputs.hasTorch = device.hasTorch
         inputs.hasBackgroundBlur = hasBackgroundBlur
         inputs.canBePowerEfficient = source.canBePowerEfficient
-        return CaptureCapabilities(WebCore.MockVideoSettings.capabilities(inputs), deviceId: source.hashedID, groupId: source.hashedGroupID)
+        return CaptureCapabilities(
+            WebCore.MockVideoSettings.capabilities(inputs),
+            deviceId: source.settingsHashedID,
+            groupId: source.settingsHashedGroupID
+        )
     }
 
     func presets() -> [CapturePreset] {
@@ -898,9 +868,17 @@ final class MockCameraBackend: CaptureSourceBackend {
 
     // MockRealtimeVideoSource::applyFrameRateAndZoomWithPreset().
     func applyFrameRateAndZoom(frameRate: Double, zoom: Double, preset: CapturePreset?) -> Bool {
+        guard let source else {
+            self.preset = preset
+            return true
+        }
+        return applyFrameRateAndZoom(frameRate: frameRate, zoom: zoom, preset: preset, of: source)
+    }
+
+    func applyFrameRateAndZoom(frameRate: Double, zoom: Double, preset: CapturePreset?, of source: CaptureSource) -> Bool {
         self.preset = preset
-        updateGeneratorState()
-        if source?.isProducingData ?? false {
+        updateGeneratorState(of: source)
+        if source.isProducingData {
             generator.startTimer(frameRate: frameRate)
         }
         return true
@@ -945,10 +923,20 @@ final class MockCameraBackend: CaptureSourceBackend {
         return photoCapabilities
     }
 
+    // Until the torch changes, as MockRealtimeVideoSource's m_photoSettings.
     func photoSettings() -> CapturePhotoSettings? {
+        if let cachedPhotoSettings {
+            return cachedPhotoSettings
+        }
         let settings = self.settings()
         let fillLightMode: CaptureFillLightMode? = device.hasTorch ? ((source?.torch ?? false) ? .flash : .off) : nil
-        return CapturePhotoSettings(fillLightMode: fillLightMode, imageHeight: Double(settings.height), imageWidth: Double(settings.width))
+        let photoSettings = CapturePhotoSettings(
+            fillLightMode: fillLightMode,
+            imageHeight: Double(settings.height),
+            imageWidth: Double(settings.width)
+        )
+        cachedPhotoSettings = photoSettings
+        return photoSettings
     }
 
     func monitorOrientation(_ orientation: Int32) {
@@ -1005,7 +993,7 @@ final class MockCameraBackend: CaptureSourceBackend {
     }
 }
 
-extension WebCore.MockVideoSourceHandle {
+extension WebCore.MockCameraControl {
     @cxx
     @implementation
     static func setSwiftCamerasInterrupted(_ isInterrupted: Bool) {

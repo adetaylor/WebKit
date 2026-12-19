@@ -3720,7 +3720,8 @@ if (APPLE)
         platform/graphics/PixelBufferConversion.cpp
         platform/cocoa/SharedVideoFrameInfo.mm
         platform/mediastream/MediaConstraintsEvaluation.cpp
-        platform/mediastream/cocoa/AVVideoCaptureSource.mm
+
+        platform/mediastream/cocoa/AVCaptureDeviceManager.mm
         platform/mediastream/cocoa/CoreAudioCaptureDeviceManager.cpp
 
         platform/graphics/ImageBufferBackend.cpp
@@ -4087,6 +4088,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/mac/controls/MacControlPainter.swift
         ${WEBCORE_DIR}/platform/mediastream/cocoa/AudioCaptureController.swift
         ${WEBCORE_DIR}/platform/mediastream/cocoa/AudioCaptureDevices.swift
+        ${WEBCORE_DIR}/platform/mediastream/cocoa/CameraCaptureDevices.swift
         ${WEBCORE_DIR}/platform/mediastream/cocoa/CameraCaptureSource.swift
         ${WEBCORE_DIR}/platform/mediastream/cocoa/CaptureSource.swift
         ${WEBCORE_DIR}/platform/mediastream/cocoa/DisplayCaptureSource.swift

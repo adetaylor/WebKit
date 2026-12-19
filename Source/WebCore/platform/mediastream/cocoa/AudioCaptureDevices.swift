@@ -29,8 +29,8 @@ import CoreFoundation
 import Dispatch
 import Foundation
 import Synchronization
-import WebCore_Private.Core.AudioCaptureControllerHandle
 import WebCore_Private.Core.CaptureDevice
+import WebCore_Private.Core.CoreAudioCaptureUnit
 import os
 import pal.spi.cf.CoreAudioSPI
 
@@ -465,7 +465,7 @@ private final class AudioCaptureDevices: Sendable {
             return true
         }
         if didChange && notify {
-            WebCore.coreAudioCaptureDevicesDidChange()
+            WebCore.CoreAudioCaptureUnit.captureDevicesDidChange()
         }
     }
 
@@ -552,15 +552,14 @@ func audioCaptureDevice(_ speakers: Bool, _ index: UInt32) -> WebCore.CaptureDev
     )
 }
 
-// The HAL ID of the enabled microphone or speaker with the given persistent ID, if there's one.
+// The HAL ID of the enabled microphone or speaker with the given persistent ID, or kAudioObjectUnknown (0), which no device
+// has.
 @_expose(Cxx)
-func audioCaptureDeviceIDWithUID(_ uid: borrowing CFString?) -> WebCore.AudioCaptureDeviceLookup {
-    var lookup = WebCore.AudioCaptureDeviceLookup()
-    if let uid = copy uid, let deviceID = audioCaptureDevices.deviceID(withUID: uid) {
-        lookup.deviceID = deviceID
-        lookup.found = true
+func audioCaptureDeviceIDWithUID(_ uid: borrowing CFString?) -> UInt32 {
+    guard let uid = copy uid else {
+        return AudioObjectID(kAudioObjectUnknown)
     }
-    return lookup
+    return audioCaptureDevices.deviceID(withUID: uid) ?? AudioObjectID(kAudioObjectUnknown)
 }
 
 // Whether output devices that have input only for echo cancellation are left out of the next refresh.

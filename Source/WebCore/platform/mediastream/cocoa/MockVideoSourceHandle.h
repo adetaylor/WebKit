@@ -38,13 +38,7 @@
 #include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
-typedef struct CGImage *CGImageRef;
-OBJC_CLASS NSData;
-OBJC_CLASS NSString;
-
-// The mock camera's frames, as MockVideoSource.swift draws them: MockRealtimeVideoSourceMac holds a generator by
-// identifier, tells it what to draw with plain values, and gets its frames and photos through the functions at the end
-// of this file.
+// What the Swift mock camera and display (MockVideoSource.swift) read of the mock devices, as plain values.
 
 namespace WebCore {
 
@@ -79,35 +73,11 @@ struct MockVideoSourceState {
     double zoom { 1 };
 };
 
-class SWIFT_PRIVATE_FILEID("WebCore/MockVideoSource.swift") MockVideoSourceHandle {
+// The GPU process's Swift mock cameras, which MockRealtimeMediaSourceCenter interrupts and reconfigures.
+class SWIFT_PRIVATE_FILEID("WebCore/MockVideoSource.swift") MockCameraControl {
 public:
-    MockVideoSourceHandle() = default;
-
-    static MockVideoSourceHandle create(MockVideoSourceDescription, MockVideoSourceState);
-    void destroy();
-    uint64_t identifier() const { return m_identifier; }
-
-    // Any thread.
-    void setState(MockVideoSourceState) const;
-    // Starts the frame timer and the capture clock, and stops them.
-    void startProducingData(double frameRate) const;
-    void stopProducingData() const;
-    // Starts or stops the frame timer only.
-    void startTimer(double frameRate) const;
-    void stopTimer() const;
-    void delaySamples(double seconds) const;
-    // Takes a photo; the result comes through mockVideoSourceDidTakePhoto() with the request's identifier.
-    void takePhoto(bool drawsContent, uint64_t requestIdentifier) const;
-    // The source starts applying constraints: a photo being taken fails.
-    void configurationWillChange() const;
-
-    // The GPU process's Swift mock cameras (MockRealtimeVideoSource::setIsInterrupted() and
-    // triggerCameraConfigurationChange() for the C++ ones).
     static void setSwiftCamerasInterrupted(bool);
     static void triggerSwiftCameraConfigurationChange();
-
-private:
-    uint64_t m_identifier { 0 };
 };
 
 // A handle on the mock device of MockRealtimeMediaSourceCenter's devices with this persistent ID, or 0, for the lookups
@@ -154,12 +124,6 @@ struct MockCameraFrameRateRange {
 SWIFT_MAIN_ACTOR MockCameraDeviceValues mockCameraDeviceValues(uint64_t deviceHandle);
 SWIFT_MAIN_ACTOR MockCameraPresetValues mockCameraPreset(uint64_t deviceHandle, uint32_t presetIndex);
 SWIFT_MAIN_ACTOR MockCameraFrameRateRange mockCameraPresetFrameRateRange(uint64_t deviceHandle, uint32_t presetIndex, uint32_t rangeIndex);
-
-// Implemented by MockRealtimeVideoSourceCocoa.mm, on the generator's queue. Returns the frame rate the source's observers
-// see.
-double mockVideoSourceDidGenerateFrame(uint64_t identifier, CGImageRef WTF_NONNULL, double presentationTime);
-// The photo as PNG data, or the error's message. Any thread.
-void mockVideoSourceDidTakePhoto(uint64_t identifier, uint64_t requestIdentifier, NSData * WTF_NULLABLE, NSString * WTF_NULLABLE errorMessage);
 
 } // namespace WebCore
 

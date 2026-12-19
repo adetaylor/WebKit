@@ -98,8 +98,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { ThreadSafeRefCounted<CaptureConstraints>::ref(); }
-    void deref() const { ThreadSafeRefCounted<CaptureConstraints>::deref(); }
+    SWIFT_UNSAFE void ref() const { ThreadSafeRefCounted<CaptureConstraints>::ref(); }
+    SWIFT_UNSAFE void deref() const { ThreadSafeRefCounted<CaptureConstraints>::deref(); }
 #endif
 
 private:
@@ -110,6 +110,9 @@ private:
 
 // Whether the mandatory and advanced constraint sets are each well formed, as a web process must send them.
 WEBCORE_EXPORT bool areCaptureConstraintsWellFormed(const MediaConstraints&);
+
+// The sample rates of a microphone, as CoreAudioCaptureSource lists them.
+Vector<int> microphoneDiscreteSampleRates();
 
 // evaluateMediaConstraints(), for a capture source of the GPU process, which describes itself with plain values.
 WEBCORE_EXPORT MediaConstraintsEvaluation evaluateCaptureConstraints(const CaptureConstraints&, const String& hashedId, const String& groupId, const CaptureConstraintsSourceValues&, NOESCAPE std::span<const MediaVideoPresetValues>, NOESCAPE std::span<const MediaFrameRateRangeValues>, MediaConstraintsEvaluationPurpose);

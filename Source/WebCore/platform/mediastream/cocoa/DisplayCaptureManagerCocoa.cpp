@@ -30,12 +30,7 @@
 
 #if ENABLE(MEDIA_STREAM)
 
-#include "Logging.h"
 #include <wtf/NeverDestroyed.h>
-
-#if HAVE(SCREEN_CAPTURE_KIT)
-#include "ScreenCaptureKitCaptureSource.h"
-#endif
 
 namespace WebCore {
 
@@ -51,54 +46,9 @@ const Vector<CaptureDevice>& DisplayCaptureManagerCocoa::captureDevices()
     return devices.get();
 }
 
-std::optional<CaptureDevice> DisplayCaptureManagerCocoa::screenCaptureDeviceWithPersistentID(const String& deviceID)
-{
-#if HAVE(SCREEN_CAPTURE_KIT)
-    if (ScreenCaptureKitCaptureSource::isAvailable())
-        return ScreenCaptureKitCaptureSource::screenCaptureDeviceWithPersistentID(deviceID);
-    ASSERT_NOT_REACHED();
-    return std::nullopt;
-#else
-    UNUSED_PARAM(deviceID);
-    return std::nullopt;
-#endif
-}
-
-std::optional<CaptureDevice> DisplayCaptureManagerCocoa::windowCaptureDeviceWithPersistentID(const String& deviceID)
-{
-    UNUSED_PARAM(deviceID);
-
-#if HAVE(SCREEN_CAPTURE_KIT)
-    if (ScreenCaptureKitCaptureSource::isAvailable())
-        return ScreenCaptureKitCaptureSource::windowCaptureDeviceWithPersistentID(deviceID);
-#endif
-
-    return std::nullopt;
-}
-
 std::optional<CaptureDevice> DisplayCaptureManagerCocoa::captureDeviceWithPersistentID(CaptureDevice::DeviceType type, const String& id)
 {
-    switch (type) {
-    case CaptureDevice::DeviceType::Screen:
-        return screenCaptureDeviceWithPersistentID(id);
-        break;
-
-    case CaptureDevice::DeviceType::Window:
-        return windowCaptureDeviceWithPersistentID(id);
-        break;
-
-    case CaptureDevice::DeviceType::BrowserTab:
-    case CaptureDevice::DeviceType::SystemAudio:
-    case CaptureDevice::DeviceType::Camera:
-    case CaptureDevice::DeviceType::Canvas:
-    case CaptureDevice::DeviceType::Microphone:
-    case CaptureDevice::DeviceType::Speaker:
-    case CaptureDevice::DeviceType::Unknown:
-        ASSERT_NOT_REACHED();
-        break;
-    }
-
-    return std::nullopt;
+    return deviceWithPersistentID(type, id);
 }
 
 } // namespace WebCore

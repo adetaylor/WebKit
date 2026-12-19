@@ -41,6 +41,10 @@
 #import "VideoFrameCV.h"
 #import <wtf/MediaTime.h>
 
+#if HAVE(AVCAPTUREDEVICE) && (PLATFORM(IOS) || PLATFORM(VISION))
+#import <pal/cocoa/AVFoundationSoftLink.h>
+#endif
+
 namespace WebCore {
 
 CaptureVideoFrameSession* CaptureVideoFrameSession::create(bool shouldUseIOSurface)
@@ -113,6 +117,20 @@ VideoFrame* CaptureVideoFrameSession::rotate(VideoFrame& frame)
 NSString *captureMediaEnvironment()
 {
     return RealtimeMediaSourceCenter::singleton().currentMediaEnvironment().createNSString().autorelease();
+}
+#endif
+
+#if ENABLE(APP_PRIVACY_REPORT)
+NSObject *captureAssumedIdentity()
+{
+    return RealtimeMediaSourceCenter::singleton().identity().get();
+}
+#endif
+
+#if HAVE(AVCAPTUREDEVICE) && (PLATFORM(IOS) || PLATFORM(VISION))
+void cameraCaptureSessionAuthorizeMultipleForegroundAppLayout(AVCaptureSession *session)
+{
+    PAL::AVCaptureSessionSetAuthorizedToUseCameraInMultipleForegroundAppLayout(session);
 }
 #endif
 

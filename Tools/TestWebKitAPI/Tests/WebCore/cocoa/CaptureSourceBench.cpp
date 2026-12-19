@@ -470,6 +470,13 @@ public:
     uint64_t frames() const { return m_frames.load(std::memory_order_acquire); }
     CPUWindow& window() { return m_window; }
 
+    // Whether the first quantum had this sample rate and channel count.
+    bool firstFormatIs(double sampleRate, uint32_t channels)
+    {
+        Locker locker { m_lock };
+        return m_first && m_first->sampleRate == sampleRate && m_first->channels == channels;
+    }
+
     void addFormatTo(Digest& digest)
     {
         Locker locker { m_lock };
@@ -745,6 +752,13 @@ TEST(CaptureSourceBench, MicrophoneQuantumDelivery)
         }, deliveryWaitStep);
         bool arrived = hasArrived();
         EXPECT_TRUE(arrived);
+        // The microphone's format is what the quanta have: outgoing audio reads it from the source (RealtimeOutgoingAudioSourceCocoa).
+        if (arrived) {
+            auto* description = source->audioStreamDescription();
+            EXPECT_TRUE(description);
+            if (description)
+                EXPECT_TRUE(counter.firstFormatIs(description->sampleRate(), description->numberOfChannels()));
+        }
 
         source->stop();
         source->removeAudioSampleObserver(counter);

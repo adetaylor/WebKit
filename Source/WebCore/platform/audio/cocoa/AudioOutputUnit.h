@@ -169,10 +169,6 @@ private:
     Function<void(OptionSet<AudioOutputUnit::Event>)> m_eventHandler;
 };
 
-// The C++ that the units of a capture controller (AudioCaptureController.swift) hand each microphone quantum to
-// (deliverToCxxObservers()), which it keeps alive while the controller lives.
-void attachAudioCaptureDeliveryContext(uint64_t controllerIdentifier, void* context);
-
 // Tests only: a mock capture unit (AudioCaptureUnit.swift's MockCaptureBackend), either one whose speaker plays out a track in
 // the given format, rendered on the calling thread, or a running one with echo cancellation at 44100 Hz that feeds the given
 // sinks its samples times gain. It stops when destroyed.
