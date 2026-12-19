@@ -2720,13 +2720,6 @@ platform/graphics/filters/PointLightSource.cpp
 platform/graphics/filters/SourceAlpha.cpp
 platform/graphics/filters/SourceGraphic.cpp
 platform/graphics/filters/SpotLightSource.cpp
-platform/graphics/iso/ISOBox.cpp
-platform/graphics/iso/ISOOriginalFormatBox.cpp
-platform/graphics/iso/ISOProtectionSchemeInfoBox.cpp
-platform/graphics/iso/ISOProtectionSystemSpecificHeaderBox.cpp
-platform/graphics/iso/ISOSchemeInformationBox.cpp
-platform/graphics/iso/ISOSchemeTypeBox.cpp
-platform/graphics/iso/ISOTrackEncryptionBox.cpp
 platform/graphics/iso/ISOVTTCue.cpp
 platform/graphics/opentype/OpenTypeCPAL.cpp
 platform/graphics/opentype/OpenTypeMathData.cpp

@@ -49,8 +49,6 @@ public:
     void parseBitstream(std::span<const uint8_t>);
     std::optional<int> lastSliceQP() const;
 
-    static std::optional<uint8_t> parseSpsMaxNumReorderFrames(std::span<const uint8_t>);
-
 private:
     struct Impl;
     const UniqueRef<Impl> m_impl;

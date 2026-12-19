@@ -129,15 +129,6 @@ TEST(H264BitstreamParser, ReportsQpForWeightedPredSlices)
     EXPECT_EQ(*qp, 11);
 }
 
-TEST(H264BitstreamParser, ComputesZeroMaxNumReorderFramesWhenPicOrderCntTypeIsTwo)
-{
-    // kH264SpsPps's SPS (bytes [4, 17)) has pic_order_cnt_type == 2, which per the H.264 spec means frames are never reordered.
-    auto sps = std::span { kH264SpsPps }.subspan(4, 13);
-    auto maxNumReorderFrames = H264BitstreamParser::parseSpsMaxNumReorderFrames(sps);
-    ASSERT_TRUE(maxNumReorderFrames.has_value());
-    EXPECT_EQ(*maxNumReorderFrames, 0u);
-}
-
 // Minimal MSB-first bit writer used to hand-craft a syntactically valid SPS RBSP below.
 class TestBitWriter {
 public:
@@ -313,16 +304,12 @@ TEST(H264Utilities, EmptyInput)
     Vector<uint8_t> emptyVector;
     for (auto input : emptyInputs(emptyVector)) {
         EXPECT_FALSE(findAVCCMaxNumReorderFrames(input).has_value());
-        EXPECT_FALSE(H264BitstreamParser::parseSpsMaxNumReorderFrames(input).has_value());
         EXPECT_FALSE(findH264AnnexBMaxNumReorderFrames(input, { }).has_value());
 
         H264BitstreamParser parser;
         parser.parseBitstream(input);
         EXPECT_FALSE(parser.lastSliceQP().has_value());
     }
-
-    constexpr uint8_t spsHeaderOnly[] = { 0x67 };
-    EXPECT_FALSE(H264BitstreamParser::parseSpsMaxNumReorderFrames(std::span { spsHeaderOnly }).has_value());
 }
 
 TEST(H264BitstreamParser, KeepsQpAcrossParameterSetsAndEmptyInput)
@@ -348,15 +335,6 @@ TEST(H264BitstreamParser, ReportsNoQpAfterSliceWithUnsupportedNaluType)
     chunk[29] = 0x74;
     parser.parseBitstream(chunk.span());
     EXPECT_FALSE(parser.lastSliceQP().has_value());
-}
-
-TEST(H264BitstreamParser, ComputesMaxNumReorderFramesOfSpsWithEmulationPreventionBytes)
-{
-    // kH264BitstreamWeightedPred's SPS (High profile, with VUI timing info) has two emulation prevention bytes.
-    auto sps = std::span { kH264BitstreamWeightedPred }.subspan(4, 34);
-    auto maxNumReorderFrames = H264BitstreamParser::parseSpsMaxNumReorderFrames(sps);
-    ASSERT_TRUE(maxNumReorderFrames.has_value());
-    EXPECT_EQ(*maxNumReorderFrames, 0u);
 }
 
 TEST(H264Utilities, FindH264AnnexBMaxNumReorderFrames)

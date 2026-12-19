@@ -29,10 +29,10 @@ private import Cxx
 import WebCore_Private.Core.ISOParseResults
 import WebCore_Private.Core.MediaParsersCxxBridging
 
-// The FairPlay Streaming init data a 'pssh' box carries, for the ISOFairPlayStreaming*Box shells
-// (ISOFairPlayStreamingPsshBox.h): as in ISOBoxes.swift, each box holds its C++ shell's fields and parses in place, no
-// parser checks the type of the box it is given, and variable payloads are ranges of positions in the bytes that were
-// parsed. Children aren't bounded by their parent: a parent's parse can end past its own size, and its read then fails.
+// The FairPlay Streaming init data a 'pssh' box carries: as in ISOBoxes.swift, each box holds its fields and parses in
+// place, no parser checks the type of the box it is given, and variable payloads are ranges of positions in the bytes
+// that were parsed. Children aren't bounded by their parent: a parent's parse can end past its own size, and its read
+// then fails.
 
 // ISOFairPlayStreamingInfoBox ('fpsi').
 struct FairPlayStreamingInfoBox: ISOBoxInPlaceParsing {
@@ -220,7 +220,7 @@ extension FairPlayStreamingKeyVersionListBox {
 
 // ISOFairPlayStreamingKeyRequestBox ('fpsk'): an fkri, whatever its type, then at most one each of fkai, fkcx and
 // fkvl, in any order, until the box's size is reached. Any other child fails, and so does a child the box already has
-// (a C++ box may have one from an earlier parse). The cursor only moves on success.
+// (a box may have one from an earlier parse). The cursor only moves on success.
 struct FairPlayStreamingKeyRequestBox: ISOBoxInPlaceParsing {
     static let boxType: UInt32 = 0x6670_736B // 'fpsk'
 
@@ -405,110 +405,6 @@ extension FairPlayStreamingPsshBox {
         pssh = PsshBox(systemID: Self.fairPlaySystemID)
         initData = FairPlayStreamingInitDataBox()
     }
-}
-
-// The C++ shells' parse(view, offset) and read(view), as in ISOBoxes.swift.
-
-@_expose(Cxx)
-func parseISOFairPlayStreamingInfoBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOFairPlayStreamingInfoBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = FairPlayStreamingInfoBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.fullBox.box.size)
-}
-
-@_expose(Cxx)
-func parseISOFairPlayStreamingKeyRequestInfoBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOFairPlayStreamingKeyRequestInfoBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = FairPlayStreamingKeyRequestInfoBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.fullBox.box.size)
-}
-
-// fkai and fkcx.
-@_expose(Cxx)
-func parseISOFairPlayStreamingKeyDataBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOFairPlayStreamingKeyDataBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = FairPlayStreamingKeyDataBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.box.size)
-}
-
-@_expose(Cxx)
-func parseISOFairPlayStreamingKeyVersionListBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOFairPlayStreamingKeyVersionListBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = FairPlayStreamingKeyVersionListBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.box.size)
-}
-
-@_expose(Cxx)
-func parseISOFairPlayStreamingKeyRequestBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOFairPlayStreamingKeyRequestBoxFields
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let parsed = FairPlayStreamingKeyRequestBox.parseFields(&fields, &cursor)
-    return shellResult(parsed, end: cursor.offset, offset: &offset, mode: mode, size: fields.box.size)
-}
-
-// These two also hand back the requests the parse appended.
-
-@_expose(Cxx)
-func parseISOFairPlayStreamingInitDataBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOFairPlayStreamingInitDataBoxFields,
-    _ appendedRequests: inout WebCore.ISOFairPlayStreamingKeyRequestBoxFieldsVector
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var box = FairPlayStreamingInitDataBox(fields: fields)
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let result = shellResult(box.parseInPlace(&cursor), end: cursor.offset, offset: &offset, mode: mode, size: box.header.size)
-    fields = box.fields
-    box.appendRequests(to: &appendedRequests)
-    return result
-}
-
-@_expose(Cxx)
-func parseISOFairPlayStreamingPsshBoxImpl(
-    _ view: borrowing WebCore.MediaParserBytes,
-    _ offset: inout UInt32,
-    _ mode: WebCore.ISOBoxParseMode,
-    _ fields: inout WebCore.ISOFairPlayStreamingPsshBoxFields,
-    _ appendedRequests: inout WebCore.ISOFairPlayStreamingKeyRequestBoxFieldsVector
-) -> Bool {
-    let bytes: Span<UInt8> = view.span()
-    var box = FairPlayStreamingPsshBox(fields: fields)
-    var cursor = shellCursor(bytes, at: offset, mode: mode)
-    let result = shellResult(box.parseInPlace(&cursor), end: cursor.offset, offset: &offset, mode: mode, size: box.header.size)
-    fields = box.fields
-    box.initData.appendRequests(to: &appendedRequests)
-    return result
 }
 
 #endif // ENABLE_WEBCORE_SWIFT

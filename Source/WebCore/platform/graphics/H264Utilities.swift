@@ -165,7 +165,7 @@ private func skipH264HRDParameters(_ reader: inout RbspBitReader) {
 
 // H264BitstreamParser::parseSpsMaxNumReorderFrames(), ported from libwebrtc's nalu_rewriter.cc. Reads the RBSP of the
 // SPS NAL unit (header included) without copying it.
-private func h264SpsMaxNumReorderFrames(_ nalUnit: Span<UInt8>) -> UInt8? {
+func h264SpsMaxNumReorderFrames(_ nalUnit: Span<UInt8>) -> UInt8? {
     guard nalUnit.count > h264NaluHeaderSize else {
         return nil
     }
@@ -928,16 +928,6 @@ private func skipH264MemoryManagementControlOperations(_ reader: inout RbspBitRe
 }
 
 // Entry points for H264Utilities.cpp and H264UtilitiesCocoa.mm.
-
-@_expose(Cxx)
-func parseH264SpsMaxNumReorderFramesImpl(_ nalUnit: borrowing WebCore.MediaParserBytes, _ maxNumReorderFrames: inout UInt8) -> Bool {
-    let bytes: Span<UInt8> = nalUnit.span()
-    guard let value = h264SpsMaxNumReorderFrames(bytes) else {
-        return false
-    }
-    maxNumReorderFrames = value
-    return true
-}
 
 @_expose(Cxx)
 func findH264AnnexBMaxNumReorderFramesImpl(

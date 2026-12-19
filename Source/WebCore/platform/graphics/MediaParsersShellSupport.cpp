@@ -29,6 +29,7 @@
 
 #include "FourCC.h"
 #include "HEVCUtilities.h"
+#include "MediaParsersCxxBridging.h"
 #include "SharedBuffer.h"
 #include "TrackInfo.h"
 #include "VideoCodecParameterTypes.h"

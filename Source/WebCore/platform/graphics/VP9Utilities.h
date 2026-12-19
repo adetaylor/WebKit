@@ -32,10 +32,8 @@
 #include <wtf/text/WTFString.h>
 namespace WebCore {
 
-WEBCORE_EXPORT std::optional<VPCodecConfigurationRecord> parseVPCodecParameters(StringView codecString);
-// Parses the mandatory fields and chromaSubsampling; the color fields that follow are not required.
-WEBCORE_EXPORT std::optional<VPCodecConfigurationRecord> parseVPCodecParametersIgnoringColorFields(StringView codecString);
-WEBCORE_EXPORT String createVPCodecParametersString(const VPCodecConfigurationRecord&);
+// parseVPCodecParameters(), parseVPCodecParametersIgnoringColorFields() and createVPCodecParametersString() are in
+// VPCodecConfigurationRecord.h, which Swift imports.
 WEBCORE_EXPORT std::optional<VPCodecConfigurationRecord> createVPCodecConfigurationRecordFromVPCC(std::span<const uint8_t>);
 WEBCORE_EXPORT std::optional<VPCodecConfigurationRecord> vpCodecConfigurationRecordFromVPXByteStream(VPXCodec, std::span<const uint8_t>);
 

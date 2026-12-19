@@ -102,14 +102,6 @@ std::optional<int> H264BitstreamParser::lastSliceQP() const
     return result.qp;
 }
 
-std::optional<uint8_t> H264BitstreamParser::parseSpsMaxNumReorderFrames(std::span<const uint8_t> data)
-{
-    uint8_t maxNumReorderFrames = 0;
-    if (!parseH264SpsMaxNumReorderFramesImpl({ data }, maxNumReorderFrames))
-        return std::nullopt;
-    return maxNumReorderFrames;
-}
-
 std::optional<uint8_t> findH264AnnexBMaxNumReorderFrames(std::span<const uint8_t> data, const Vector<NaluIndex>& naluIndices)
 {
     uint8_t maxNumReorderFrames = 0;

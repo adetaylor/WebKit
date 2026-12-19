@@ -27,8 +27,10 @@
 #pragma once
 
 #include <WebCore/MediaParsersCxxBridging.h>
+#include <WebCore/PlatformExportMacros.h>
 #include <WebCore/VideoCodecParameterTypes.h>
 #include <cstdint>
+#include <optional>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
@@ -162,7 +164,7 @@ inline VPCodecFields vpCodecFields(const VPCodecConfigurationRecord& record)
     };
 }
 
-inline VPCodecConfigurationRecord vpCodecConfigurationRecord(const VPCodecFields& fields, String&& codecName)
+inline VPCodecConfigurationRecord vpCodecConfigurationRecord(const VPCodecFields& fields, String codecName)
 {
     return {
         .codecName = WTF::move(codecName),
@@ -252,5 +254,27 @@ struct WebMVideoFields {
     uint64_t displayHeight { 0 };
     bool hasSeparateAlphaStream { false };
 };
+
+using OptionalVPCodecConfigurationRecord = std::optional<VPCodecConfigurationRecord>;
+// FIXME: Return a 16-byte std::optional from a @cxx @implementation when its engaged flag is written (rdar://192728798).
+static_assert(sizeof(OptionalVPCodecConfigurationRecord) != 16);
+
+// The optional of a parse's result, built in place, so that Swift makes no copy of the record: none for an unnamed kind.
+// FIXME: Build the optional in Swift when Swift can construct a std::optional of a C++ record without a copy.
+inline OptionalVPCodecConfigurationRecord optionalVPCodecConfigurationRecord(const VPCodecFields& fields, CodecKind kind)
+{
+    if (kind == CodecKind::Unnamed)
+        return std::nullopt;
+    return vpCodecConfigurationRecord(fields, codecNameString(kind));
+}
+
+// Implemented in Swift (VP9Utilities.swift), which reads each String's characters as a Span.
+// FIXME: Take a const String& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT OptionalVPCodecConfigurationRecord parseVPCodecParameters(String codecString);
+// Parses the mandatory fields and chromaSubsampling; the color fields that follow are not required.
+// FIXME: Take a const String& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT OptionalVPCodecConfigurationRecord parseVPCodecParametersIgnoringColorFields(String codecString);
+// FIXME: Take a const VPCodecConfigurationRecord& when @implementation can borrow a C++ value type.
+WEBCORE_EXPORT String createVPCodecParametersString(VPCodecConfigurationRecord);
 
 }

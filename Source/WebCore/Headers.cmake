@@ -3045,13 +3045,6 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/filters/parameters/LightSourceParameters.h
     platform/graphics/filters/parameters/SourceGraphicParameters.h
 
-    platform/graphics/iso/ISOBox.h
-    platform/graphics/iso/ISOOriginalFormatBox.h
-    platform/graphics/iso/ISOProtectionSchemeInfoBox.h
-    platform/graphics/iso/ISOProtectionSystemSpecificHeaderBox.h
-    platform/graphics/iso/ISOSchemeInformationBox.h
-    platform/graphics/iso/ISOSchemeTypeBox.h
-    platform/graphics/iso/ISOTrackEncryptionBox.h
     platform/graphics/iso/ISOVTTCue.h
 
     platform/graphics/opentype/OpenTypeMathData.h
@@ -4098,6 +4091,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     platform/graphics/AV1CodecConfigurationRecord.h
     platform/graphics/HEVCBitstreamParser.h
+    platform/graphics/MediaParsersTesting.h
     platform/graphics/VPCodecConfigurationRecord.h
     platform/graphics/VideoCodecParameterTypes.h
 

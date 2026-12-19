@@ -108,15 +108,9 @@ struct ISOWebVTTSampleBox {
     ISOWebVTTCueRanges cue;
 };
 
-// What an ISOBox shell (ISOBox.h) asks Swift for: ISOBox::parse(view, offset), or ISOBox::read(view).
-enum class ISOBoxParseMode : uint8_t {
-    Parse,
-    ReadWhole,
-};
-
-// The fields of the ISOBox shells (iso/ISO*Box.h, ISOFairPlayStreamingPsshBox.h). A shell passes its fields to the
-// Swift parser and takes them back, so that a failed parse leaves the box as far as it got. Byte payloads come back as
-// ranges of the view; their WasRead flag says the parse replaced the box's payload with them.
+// The fields of the ISO boxes the Swift parsers (ISOBoxes.swift, ISOFairPlayStreamingPssh.swift) fill in. A failed
+// parse leaves the box as far as it got. Byte payloads are ranges of the view; their WasRead flag says the parse
+// replaced the box's payload with them.
 
 struct ISOBoxFields {
     uint64_t size { 0 };

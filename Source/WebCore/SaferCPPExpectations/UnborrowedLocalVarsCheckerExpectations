@@ -390,7 +390,6 @@ platform/graphics/TransparencyLayerContextSwitcher.cpp
 platform/graphics/WidthIterator.cpp
 platform/graphics/avfoundation/CDMFairPlayStreaming.cpp
 platform/graphics/avfoundation/FormatDescriptionUtilities.cpp
-platform/graphics/avfoundation/ISOFairPlayStreamingPsshBox.cpp
 platform/graphics/avfoundation/InbandMetadataTextTrackPrivateAVF.cpp
 platform/graphics/avfoundation/InbandTextTrackPrivateAVF.cpp
 platform/graphics/avfoundation/MediaPlayerPrivateAVFoundation.cpp
@@ -427,7 +426,6 @@ platform/graphics/coretext/FontCoreText.cpp
 platform/graphics/coretext/FontPlatformDataCoreText.cpp
 platform/graphics/displaylists/DisplayList.cpp
 platform/graphics/filters/FilterOperations.cpp
-platform/graphics/iso/ISOBox.cpp
 [ iOS ] platform/ios/PasteboardIOS.mm
 [ iOS ] platform/ios/PlatformPasteboardIOS.mm
 [ iOS ] platform/ios/WebCoreMotionManager.mm

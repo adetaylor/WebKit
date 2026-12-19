@@ -37,24 +37,6 @@ namespace WebCore {
 
 // The parsing, validation and av1C construction are in AV1Utilities.swift.
 
-std::optional<AV1CodecConfigurationRecord> parseAV1CodecParameters(StringView codec)
-{
-    auto result = parseAV1CodecParametersImpl(mediaParserText(codec));
-    if (!result.parsed)
-        return std::nullopt;
-    return av1CodecConfigurationRecord(result.fields, "av01"_s);
-}
-
-String createAV1CodecParametersString(const AV1CodecConfigurationRecord& record)
-{
-    return makeStringFromShortString(createAV1CodecParametersStringImpl(av1CodecFields(record)));
-}
-
-bool validateAV1ConfigurationRecord(const AV1CodecConfigurationRecord& record)
-{
-    return validateAV1ConfigurationRecordImpl(av1CodecFields(record));
-}
-
 bool validateAV1PerLevelConstraints(const AV1CodecConfigurationRecord& record, const PlatformMediaCapabilitiesVideoConfiguration& configuration)
 {
     return validateAV1PerLevelConstraintsImpl(av1CodecFields(record), configuration.width, configuration.height, configuration.framerate, configuration.bitrate);
@@ -80,22 +62,6 @@ RefPtr<VideoInfo> createVideoInfoFromAV1Stream(std::span<const uint8_t> data, st
         result.videoInfo.displayHeight = displaySize->height();
     }
     return makeVideoInfo(result.videoInfo, makeStringFromShortString(codecString), WTF::move(atom), colorSpaceOverride);
-}
-
-std::optional<AV1ConfigurationProfile> parseAV1ProfileString(StringView string)
-{
-    auto result = parseAV1ProfileStringImpl(mediaParserText(string));
-    if (!result.parsed)
-        return std::nullopt;
-    return static_cast<AV1ConfigurationProfile>(result.value);
-}
-
-std::optional<AV1ConfigurationLevel> parseAV1LevelString(StringView string)
-{
-    auto result = parseAV1LevelStringImpl(mediaParserText(string));
-    if (!result.parsed)
-        return std::nullopt;
-    return static_cast<AV1ConfigurationLevel>(result.value);
 }
 
 }

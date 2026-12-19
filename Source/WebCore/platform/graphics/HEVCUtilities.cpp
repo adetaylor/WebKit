@@ -39,23 +39,10 @@ namespace WebCore {
 
 std::optional<AVCParameters> parseAVCCodecParameters(StringView codec)
 {
-    auto result = parseAVCCodecParametersImpl(mediaParserText(codec));
+    auto result = parseAVCCodecParametersFlat(mediaParserText(codec));
     if (!result.parsed)
         return std::nullopt;
-    return result.parameters;
-}
-
-String createAVCCodecParametersString(const AVCParameters& parameters)
-{
-    return makeStringFromShortString(createAVCCodecParametersStringImpl(parameters));
-}
-
-std::optional<AVCParameters> parseAVCDecoderConfigurationRecord(const SharedBuffer& buffer)
-{
-    auto result = parseAVCDecoderConfigurationRecordImpl({ buffer.span() });
-    if (!result.parsed)
-        return std::nullopt;
-    return result.parameters;
+    return AVCParameters { result.profileIDC, result.constraintsFlags, result.levelIDC };
 }
 
 std::optional<HEVCParameters> parseHEVCCodecParameters(StringView codec)
@@ -102,27 +89,6 @@ std::optional<HEVCParameters> parseHEVCDecoderConfigurationRecord(FourCC codecCo
     if (!result.parsed)
         return std::nullopt;
     return makeHEVCParameters(result.fields);
-}
-
-std::optional<DoViParameters> parseDoViCodecParameters(StringView codec)
-{
-    auto result = parseDoViCodecParametersImpl(mediaParserText(codec));
-    if (!result.parsed)
-        return std::nullopt;
-    return result.parameters;
-}
-
-std::optional<DoViParameters> parseDoViDecoderConfigurationRecord(const SharedBuffer& buffer)
-{
-    auto result = parseDoViDecoderConfigurationRecordImpl({ buffer.span() });
-    if (!result.parsed)
-        return std::nullopt;
-    return result.parameters;
-}
-
-String createDoViCodecParametersString(const DoViParameters& parameters)
-{
-    return makeStringFromShortString(createDoViCodecParametersStringImpl(parameters));
 }
 
 std::optional<HVCCParameterSets> parseHVCCParameterSets(std::span<const uint8_t> hvcc)

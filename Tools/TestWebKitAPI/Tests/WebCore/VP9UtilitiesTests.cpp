@@ -137,7 +137,7 @@ TEST(VP9Utilities, EmptyInput)
         EXPECT_FALSE(vpCodecConfigurationRecordFromVPXByteStream(VPXCodec::Vp9, input));
     }
 
-    for (auto codec : { StringView { }, StringView { emptyString() }, StringView { std::span<const char16_t> { } } }) {
+    for (auto codec : { String { }, emptyString(), String { std::span<const char16_t> { } } }) {
         EXPECT_FALSE(parseVPCodecParameters(codec));
         EXPECT_FALSE(parseVPCodecParametersIgnoringColorFields(codec));
     }

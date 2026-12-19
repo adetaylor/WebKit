@@ -34,6 +34,7 @@
 #include <WebCore/VideoEncoderScalabilityMode.h>
 #include <wtf/Forward.h>
 #include <wtf/Vector.h>
+#include <wtf/text/WTFString.h>
 
 typedef struct opaqueCMSampleBuffer *CMSampleBufferRef;
 
@@ -51,8 +52,12 @@ WEBCORE_EXPORT Vector<uint8_t> convertHEVCAnnexBToLengthPrefixed(std::span<const
 WEBCORE_EXPORT RefPtr<VideoInfo> createVideoInfoFromHVCC(const HVCCParameterSets&);
 
 // Whether the GPU process's LibWebRTC decoders and encoders take a codec string, and an encoder its configuration.
-WEBCORE_EXPORT bool isValidWebRTCDecoderCodecString(VideoCodecType, StringView codecString);
-WEBCORE_EXPORT bool isValidWebRTCEncoderConfiguration(VideoCodecType, StringView codecString, bool useLowLatency, VideoEncoderScalabilityMode);
+WEBCORE_EXPORT bool isValidWebRTCDecoderCodecString(VideoCodecType, String codecString);
+WEBCORE_EXPORT bool isValidWebRTCEncoderConfiguration(VideoCodecType, String codecString, bool useLowLatency, VideoEncoderScalabilityMode);
+
+// Whether VideoToolbox decodes the HEVC parameters, given as their fields.
+// FIXME: Call validateHEVCParameters() from Swift with an HEVCParameters, and delete this function.
+bool canDecodeHEVC(const HEVCCodecFields&);
 
 }
 

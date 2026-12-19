@@ -24,14 +24,13 @@
 #if ENABLE_WEBCORE_SWIFT
 
 private import Cxx
+internal import CoreMedia
+internal import Foundation
 import WebCore_Private.Core.AV1CodecConfigurationRecord
-import WebCore_Private.Core.CMParsingTypes
+import WebCore_Private.Core.FormatDescriptionUtilities
 import WebCore_Private.Core.MediaParsersCxxBridging
 import WebCore_Private.Core.VideoCodecParameterTypes
 import wtf
-
-// The codec strings of codecFromFormatDescription(), whose shell reads the media subtype and fetches the decoder
-// configuration atom.
 
 private enum CodecFourCC {
     static let avc1: UInt32 = 0x6176_6331 // kCMVideoCodecType_H264
@@ -57,121 +56,159 @@ private enum CodecFourCC {
     static let qec3: UInt32 = 0x7165_6333
     static let ce3: UInt32 = 0x6365_2D33
     static let dts: UInt32 = 0x6474_7320
-
-    static let avcC: UInt32 = 0x6176_6343
-    static let hvcC: UInt32 = 0x6876_6343
-    static let dvcC: UInt32 = 0x6476_6343
-    static let av1C: UInt32 = 0x6176_3143
 }
 
-// The SampleDescriptionExtensionAtoms key of the decoder configuration record the subtype's codec string comes from,
-// or 0.
-@_expose(Cxx)
-func codecConfigurationAtomTypeImpl(_ subtype: UInt32) -> UInt32 {
+// The key of the decoder configuration record, in the SampleDescriptionExtensionAtoms of a format description, that the
+// subtype's codec string comes from.
+private func codecConfigurationAtomKey(_ subtype: UInt32) -> Swift.String? {
     switch subtype {
     case CodecFourCC.avc1, CodecFourCC.cavc:
-        return CodecFourCC.avcC
+        return "avcC"
     case CodecFourCC.hvc1, CodecFourCC.muxa, CodecFourCC.chvc:
-        return CodecFourCC.hvcC
+        return "hvcC"
     case CodecFourCC.dvh1, CodecFourCC.cdh1:
-        return CodecFourCC.dvcC
+        return "dvcC"
     #if ENABLE_AV1
     case CodecFourCC.av01:
-        return CodecFourCC.av1C
+        return "av1C"
     #endif
     default:
-        return 0
+        return nil
     }
 }
 
-// Without the atom, or when it doesn't parse, the codec string is the bare codec name. Fixed names come back as
-// FormatDescriptionCodecName for the shell to return as literals; a string built from the atom comes back in codecString.
-@_expose(Cxx)
-func codecStringFromFormatDescriptionImpl(
-    _ subtype: UInt32,
-    _ atom: borrowing WebCore.MediaParserBytes,
-    _ hasAtom: Bool
-) -> WebCore.FormatDescriptionCodecResult {
-    var result = WebCore.FormatDescriptionCodecResult()
-    result.name = codecName(subtype, atom, hasAtom, &result.codecString)
-    return result
+// The number of the extension that protected content keeps its unprotected media subtype in.
+private func originalFormat(of formatDescription: CMFormatDescription) -> CFNumber? {
+    let key = CoreMediaSoftLink.kCMFormatDescriptionExtension_ProtectedContentOriginalFormat ?? "CommonEncryptionOriginalFormat" as CFString
+    // An extension of another type is not an original format: as? CFNumber succeeds for any CoreFoundation object, so the
+    // type is checked first.
+    guard let value = CMFormatDescriptionGetExtension(formatDescription, extensionKey: key), CFGetTypeID(value) == CFNumberGetTypeID(),
+        let number = value as? CFNumber
+    else {
+        return nil
+    }
+    return number
 }
 
-private func codecName(
-    _ subtype: UInt32,
-    _ atom: borrowing WebCore.MediaParserBytes,
-    _ hasAtom: Bool,
-    _ codecString: inout WebCore.MediaParserShortString
-) -> WebCore.FormatDescriptionCodecName {
+// What CFNumberGetValue(number, kCFNumberSInt32Type, &value) stores in value, with or without the lossy conversion it reports
+// (CFNumberGetValue takes a pointer, which is unsafe). An integer keeps its low 32 bits. A floating point number with a
+// fraction is truncated and saturates, and a whole one wraps through its 64 bit integer, up to the magnitude below, past
+// which it saturates. NaN is zero.
+private func int32Value(_ number: CFNumber) -> Int32 {
+    let wrappingLimit = 0x1p55
+    let integer = number as NSNumber
+    guard CFNumberIsFloatType(number) else {
+        return Int32(truncatingIfNeeded: integer.int64Value)
+    }
+    let value = integer.doubleValue
+    if value.isNaN {
+        return 0
+    }
+    let truncated = value.rounded(.towardZero)
+    if truncated == value, abs(value) < wrappingLimit {
+        return Int32(truncatingIfNeeded: Int64(value))
+    }
+    if truncated >= Double(Int32.max) {
+        return Int32.max
+    }
+    if truncated <= Double(Int32.min) {
+        return Int32.min
+    }
+    return Int32(truncated)
+}
+
+func formatDescriptionIsProtected(_ formatDescription: CMFormatDescription?) -> Bool {
+    guard let formatDescription else {
+        return false
+    }
+    // Only protected content has the original format key.
+    return originalFormat(of: formatDescription) != nil
+}
+
+extension WebCore {
+    /// The codec string of the format description's media subtype, or of its original format if it is protected.
+    @cxx
+    @implementation
+    public static func codecFromFormatDescription(_ formatDescription: CMFormatDescription?) -> WTF.String {
+        guard let formatDescription else {
+            return WTF.String("")
+        }
+
+        var subtype = CMFormatDescriptionGetMediaSubType(formatDescription)
+        if let originalFormat = originalFormat(of: formatDescription) {
+            subtype = UInt32(bitPattern: int32Value(originalFormat))
+        }
+
+        var atom: Data?
+        if let atomKey = codecConfigurationAtomKey(subtype),
+            let atoms = CMFormatDescriptionGetExtension(
+                formatDescription,
+                extensionKey: CoreMediaSoftLink.kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms
+            ) as? NSDictionary
+        {
+            atom = atoms[atomKey] as? Data
+        }
+        return codecString(subtype, atom)
+    }
+}
+
+// Without the atom, or when it doesn't parse, the codec string is the bare codec name.
+private func codecString(_ subtype: UInt32, _ atom: Data?) -> WTF.String {
     switch subtype {
     case CodecFourCC.avc1, CodecFourCC.cavc:
-        guard hasAtom else {
-            return .Avc1
+        guard let atom, case let record = parseAVCDecoderConfigurationRecord(atom.span), record.parsed else {
+            return WTF.String(ASCIILiteral("avc1"))
         }
-        let record = parseAVCDecoderConfigurationRecordImpl(atom)
-        guard record.parsed else {
-            return .Avc1
-        }
-        codecString = createAVCCodecParametersStringImpl(record.parameters)
-        return .Parsed
+        let parameters = WebCore.AVCParameters(
+            profileIDC: record.profileIDC,
+            constraintsFlags: record.constraintsFlags,
+            levelIDC: record.levelIDC
+        )
+        return WebCore.makeStringFromShortString(createAVCCodecParametersStringImpl(parameters))
     case CodecFourCC.hvc1, CodecFourCC.muxa, CodecFourCC.chvc:
-        guard hasAtom else {
-            return .Hvc1
+        guard let atom, let fields = parseHEVCDecoderConfigurationRecord(CodecFourCC.hvc1, atom.span) else {
+            return WTF.String(ASCIILiteral("hvc1"))
         }
-        let record = parseHEVCDecoderConfigurationRecordImpl(CodecFourCC.hvc1, atom)
-        guard record.parsed else {
-            return .Hvc1
-        }
-        codecString = hevcCodecParametersShortString(record.fields)
-        return .Parsed
+        return WebCore.makeStringFromShortString(hevcCodecParametersShortString(fields))
     case CodecFourCC.dvh1, CodecFourCC.cdh1:
-        guard hasAtom else {
-            return .Dvh1
+        guard let atom, case let record = parseDoViDecoderConfigurationRecord(atom.span), record.parsed else {
+            return WTF.String(ASCIILiteral("dvh1"))
         }
-        let record = parseDoViDecoderConfigurationRecordImpl(atom)
-        guard record.parsed else {
-            return .Dvh1
-        }
-        codecString = createDoViCodecParametersStringImpl(record.parameters)
-        return .Parsed
+        return WebCore.makeStringFromShortString(createDoViCodecParametersStringImpl(record.parameters))
     case CodecFourCC.mp4v:
-        return .Mp4v
+        return WTF.String(ASCIILiteral("mp4v"))
     case CodecFourCC.vp09:
-        return .Vp09
+        return WTF.String(ASCIILiteral("vp09"))
     case CodecFourCC.ac3:
-        return .Ac3
+        return WTF.String(ASCIILiteral("ac-3"))
     case CodecFourCC.aac:
-        return .Mp4a40_2
+        return WTF.String(ASCIILiteral("mp4a.40.2"))
     case CodecFourCC.aach:
-        return .Mp4a40_5
+        return WTF.String(ASCIILiteral("mp4a.40.5"))
     case CodecFourCC.aacp:
-        return .Mp4a40_29
+        return WTF.String(ASCIILiteral("mp4a.40.29"))
     case CodecFourCC.aacl:
-        return .Mp4a40_23
+        return WTF.String(ASCIILiteral("mp4a.40.23"))
     case CodecFourCC.aace:
-        return .Mp4a40_39
+        return WTF.String(ASCIILiteral("mp4a.40.39"))
     case CodecFourCC.flac:
-        return .Flac
+        return WTF.String(ASCIILiteral("flac"))
     case CodecFourCC.opus:
-        return .Opus
+        return WTF.String(ASCIILiteral("opus"))
     case CodecFourCC.ec3, CodecFourCC.ecPlus3, CodecFourCC.qec3, CodecFourCC.ce3:
-        return .Ec3
+        return WTF.String(ASCIILiteral("ec-3"))
     case CodecFourCC.dts:
-        return .Dts
+        return WTF.String(ASCIILiteral("dts"))
     #if ENABLE_AV1
     case CodecFourCC.av01:
-        guard hasAtom else {
-            return .Av01
+        var fields = WebCore.AV1CodecFields()
+        guard let atom, parseAV1DecoderConfigurationRecord(atom.span, into: &fields) else {
+            return WTF.String(ASCIILiteral("av01"))
         }
-        let record = parseAV1DecoderConfigurationRecordImpl(atom)
-        guard record.parsed else {
-            return .Av01
-        }
-        codecString = av1CodecParametersString(record.fields)
-        return .Parsed
+        return WebCore.makeStringFromShortString(av1CodecParametersString(fields))
     #endif
     default:
-        return .Unknown
+        return WTF.String("")
     }
 }
 

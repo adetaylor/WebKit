@@ -590,7 +590,10 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				"Testing+Extras.swift",
+				WebCore/cocoa/FormatDescriptionUtilitiesTests.swift,
 				WebCore/cocoa/WebAVPlayerLayerTests.mm,
+				WebCore/ISOBoxTests.swift,
+				WebCore/MediaParserVectorTests.swift,
 				WebKit/WebPage/ControlledByExternalAgent.swift,
 				WebKit/WebPage/EditingFontSizeTests.swift,
 				WebKit/WebPage/EnhancedSecurityTests.swift,
@@ -905,7 +908,6 @@
 				WebCore/cocoa/CoreMediaUtilities.mm,
 				WebCore/cocoa/DatabaseTrackerTest.mm,
 				WebCore/cocoa/DecodedMediaSamplesBlockTests.mm,
-				WebCore/cocoa/FormatDescriptionUtilitiesTests.mm,
 				WebCore/cocoa/GPUMediaSampleBench.mm,
 				WebCore/cocoa/GraphicsContextCGTests.mm,
 				WebCore/cocoa/H264UtilitiesCocoaTests.mm,
@@ -1011,7 +1013,6 @@
 				WebCore/ios/PreviewConverter.cpp,
 				WebCore/IPAddressSpaceTests.cpp,
 				WebCore/IPAddressTests.cpp,
-				WebCore/ISOBox.cpp,
 				WebCore/KeyboardScrollingKeys.cpp,
 				WebCore/ISOVTTCueTests.cpp,
 				WebCore/KeyedCoding.cpp,
@@ -1667,6 +1668,9 @@
 		07C913DE2F820CCA003A09D8 /* Exceptions for "Tests" folder in "TestWebKitAPIBundle" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				WebCore/cocoa/FormatDescriptionUtilitiesTests.swift,
+				WebCore/ISOBoxTests.swift,
+				WebCore/MediaParserVectorTests.swift,
 				WebKit/WebPage/ControlledByExternalAgent.swift,
 				WebKit/WebPage/EditingFontSizeTests.swift,
 				WebKit/WebPage/EnhancedSecurityTests.swift,
