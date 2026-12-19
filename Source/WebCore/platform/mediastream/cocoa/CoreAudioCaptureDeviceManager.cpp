@@ -28,7 +28,6 @@
 
 #if ENABLE(MEDIA_STREAM) && PLATFORM(MAC)
 
-#include "AudioCaptureControllerHandle.h"
 #include "WebCore-Swift.h"
 #include <wtf/MainThread.h>
 #include <wtf/NeverDestroyed.h>
@@ -43,11 +42,6 @@ CoreAudioCaptureDeviceManager& CoreAudioCaptureDeviceManager::singleton()
 }
 
 CoreAudioCaptureDeviceManager::~CoreAudioCaptureDeviceManager() = default;
-
-void coreAudioCaptureDevicesDidChange()
-{
-    CoreAudioCaptureDeviceManager::singleton().devicesDidChange();
-}
 
 // The lists, copied again from AudioCaptureDevices.swift when its list changed.
 void CoreAudioCaptureDeviceManager::updateDevicesIfNeeded(bool initialize) const
@@ -92,10 +86,10 @@ std::optional<CaptureDevice> CoreAudioCaptureDeviceManager::captureDeviceWithPer
 
 std::optional<uint32_t> CoreAudioCaptureDeviceManager::coreAudioDeviceWithUID(const String& deviceID)
 {
-    auto lookup = audioCaptureDeviceIDWithUID(deviceID.createCFString().get());
-    if (!lookup.found)
+    auto coreAudioDeviceID = audioCaptureDeviceIDWithUID(deviceID.createCFString().get());
+    if (!coreAudioDeviceID)
         return std::nullopt;
-    return lookup.deviceID;
+    return coreAudioDeviceID;
 }
 
 void CoreAudioCaptureDeviceManager::setFilterTapEnabledDevices(bool doFiltering)

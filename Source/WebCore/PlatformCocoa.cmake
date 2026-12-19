@@ -543,7 +543,6 @@ list(APPEND WebCore_SOURCES
 
     platform/mediarecorder/MediaRecorderPrivateWriter.cpp
 
-    platform/mediastream/cocoa/MockRealtimeVideoSourceCocoa.mm
     platform/mediastream/cocoa/RealtimeOutgoingVideoSourceCocoa.cpp
 
     platform/mediastream/libwebrtc/LibWebRTCAudioModule.cpp
@@ -1345,18 +1344,17 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/mediastream/RealtimeIncomingVideoSource.h
     platform/mediastream/RealtimeMediaSourceIdentifier.h
 
-    platform/mediastream/cocoa/AVVideoCaptureSource.h
-    platform/mediastream/cocoa/AudioCaptureControllerHandle.h
     platform/mediastream/cocoa/AudioMediaStreamTrackRendererInternalUnit.h
     platform/mediastream/cocoa/AudioMediaStreamTrackRendererUnit.h
     platform/mediastream/cocoa/BaseAudioMediaStreamTrackRendererUnit.h
-    platform/mediastream/cocoa/CameraCaptureSourceHandle.h
+    platform/mediastream/cocoa/CaptureSourceFacade.h
     platform/mediastream/cocoa/CaptureSourceSupport.h
     platform/mediastream/cocoa/CoreAudioCaptureDeviceManager.h
     platform/mediastream/cocoa/CoreAudioCaptureSource.h
     platform/mediastream/cocoa/CoreAudioCaptureUnit.h
-    platform/mediastream/cocoa/DisplayCaptureSourceCocoa.h
-    platform/mediastream/cocoa/DisplayCaptureSourceHandle.h
+    platform/mediastream/cocoa/DisplayCaptureBridge.h
+    platform/mediastream/cocoa/DisplayCaptureManagerCocoa.h
+    platform/mediastream/cocoa/MockAudioCaptureUnit.h
     platform/mediastream/cocoa/MockVideoSourceHandle.h
     platform/mediastream/cocoa/RealtimeIncomingVideoSourceCocoa.h
     platform/mediastream/cocoa/RealtimeVideoUtilities.h

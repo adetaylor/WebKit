@@ -25,26 +25,29 @@
 
 #pragma once
 
+#include <wtf/Platform.h>
 #if ENABLE(MEDIA_STREAM)
 
-#include "DisplayCaptureManager.h"
+#include <WebCore/DisplayCaptureManager.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class DisplayCaptureManagerCocoa final : public DisplayCaptureManager {
+using OptionalCaptureDevice = std::optional<CaptureDevice>;
+
+// The screens and windows, by ID, which DisplayCaptureSource.swift makes.
+class SWIFT_PRIVATE_FILEID("WebCore/DisplayCaptureSource.swift") DisplayCaptureManagerCocoa final : public DisplayCaptureManager {
 public:
     NODELETE static DisplayCaptureManagerCocoa& singleton();
 
     DisplayCaptureManagerCocoa() = default;
-
-private:
     virtual ~DisplayCaptureManagerCocoa() = default;
 
+private:
     const Vector<CaptureDevice>& captureDevices() final;
 
     std::optional<CaptureDevice> captureDeviceWithPersistentID(CaptureDevice::DeviceType, const String&) final;
-    std::optional<CaptureDevice> screenCaptureDeviceWithPersistentID(const String&);
-    std::optional<CaptureDevice> windowCaptureDeviceWithPersistentID(const String&);
+    static std::optional<CaptureDevice> deviceWithPersistentID(CaptureDevice::DeviceType, String);
 };
 
 } // namespace WebCore

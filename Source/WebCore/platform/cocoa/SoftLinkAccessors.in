@@ -255,9 +255,10 @@ constant AVFoundation AVLayerVideoGravityResize as AVLayerVideoGravity
 constant AVFoundation AVLayerVideoGravityResizeAspect as AVLayerVideoGravity
 constant AVFoundation AVLayerVideoGravityResizeAspectFill as AVLayerVideoGravity
 
-# The camera (CameraCaptureSource.swift).
+# The camera (CameraCaptureSource.swift, CameraCaptureDevices.swift).
 class AVFoundation AVCaptureDevice
 class AVFoundation AVCaptureDeviceFormat as AVCaptureDevice.Format
+class AVFoundation AVCaptureDeviceDiscoverySession as AVCaptureDevice.DiscoverySession
 class AVFoundation AVCaptureDeviceInput
 class AVFoundation AVCapturePhotoOutput
 class AVFoundation AVCapturePhotoOutputReadinessCoordinator
@@ -266,6 +267,8 @@ class AVFoundation AVCaptureSession
 class AVFoundation AVCaptureVideoDataOutput
 class AVFoundation AVFrameRateRange
 constant AVFoundation AVMediaTypeVideo as AVMediaType
+constant AVFoundation AVMediaTypeMuxed as AVMediaType
+constant AVFoundation AVCaptureDeviceWasConnectedNotification as NSNotification.Name
 constant AVFoundation AVCaptureDeviceWasDisconnectedNotification as NSNotification.Name
 constant AVFoundation AVCaptureSessionRuntimeErrorNotification as NSNotification.Name
 constant AVFoundation AVCaptureSessionWasInterruptedNotification as NSNotification.Name
@@ -285,6 +288,7 @@ constant AVFoundation AVCaptureDeviceTypeBuiltInTelephotoCamera as AVCaptureDevi
 constant AVFoundation AVCaptureDeviceTypeDeskViewCamera as AVCaptureDevice.DeviceType
 constant AVFoundation AVCaptureDeviceTypeExternalUnknown as AVCaptureDevice.DeviceType
 member AVFoundation AVCaptureDevice formats var formats: NSArray { get }
+member AVFoundation AVCaptureDeviceDiscoverySession devices var devices: NSArray { get }
 member AVFoundation AVCaptureDeviceFormat videoSupportedFrameRateRanges var videoSupportedFrameRateRanges: NSArray { get }
 function CoreMedia CMSampleBufferGetImageBuffer
 function CoreMedia CMTimeMake

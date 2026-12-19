@@ -306,6 +306,11 @@ bool areCaptureConstraintsWellFormed(const MediaConstraints& constraints)
     });
 }
 
+Vector<int> microphoneDiscreteSampleRates()
+{
+    return { 8000, 16000, 32000, 44100, 48000, 96000 };
+}
+
 MediaConstraintsEvaluation evaluateCaptureConstraints(const CaptureConstraints& captureConstraints, const String& hashedId, const String& groupId, const CaptureConstraintsSourceValues& values, NOESCAPE std::span<const MediaVideoPresetValues> presets, NOESCAPE std::span<const MediaFrameRateRangeValues> frameRateRanges, MediaConstraintsEvaluationPurpose purpose)
 {
     auto& constraints = captureConstraints.constraints();
@@ -317,6 +322,10 @@ MediaConstraintsEvaluation evaluateCaptureConstraints(const CaptureConstraints& 
     if (needs.presets && values.usesPresets)
         table = MediaVideoPresetTable { presets, frameRateRanges, RealtimeVideoCaptureSource::standardVideoSizes(), values.canResizeVideoFrames };
 
+    std::optional<Vector<int>> discreteSampleRates;
+    if (values.hasMicrophoneSampleRates)
+        discreteSampleRates = microphoneDiscreteSampleRates();
+
     return evaluateMediaConstraints(constraints, {
         values.capabilities,
         hashedId,
@@ -327,7 +336,7 @@ MediaConstraintsEvaluation evaluateCaptureConstraints(const CaptureConstraints& 
         values.volume,
         values.sampleRate,
         values.sampleSize,
-        std::nullopt,
+        WTF::move(discreteSampleRates),
         std::nullopt,
         needs.facingMode ? values.facingModeFitnessScoreAdjustment : 0,
         values.isCamera,

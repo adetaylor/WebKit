@@ -45,6 +45,7 @@
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/text/WTFString.h>
 
+OBJC_CLASS AVCaptureSession;
 OBJC_CLASS NSString;
 
 // The C++ the Swift capture sources of the GPU process (CaptureSource.swift) make video frames with, until frames are
@@ -66,7 +67,7 @@ public:
 
     uint32_t pixelFormat() const;
 
-    // A frame of a camera's pixel buffer, as a CVBufferRef (CameraCaptureSourceHandle.h says why).
+    // A frame of a camera's pixel buffer, as a CVBufferRef.
     static VideoFrame* WTF_NONNULL frameFromPixelBuffer(CVBufferRef WTF_NONNULL, int64_t timeValue, int32_t timeScale, uint16_t rotation, bool isMirrored) SWIFT_RETURNS_RETAINED;
     // A frame of an image or a sample buffer, at the given size, through ImageTransferSessionVT.
     VideoFrame* WTF_NULLABLE frameFromImage(CGImageRef WTF_NONNULL, double presentationTime, CaptureSourceSize, uint16_t rotation) SWIFT_RETURNS_RETAINED;
@@ -78,8 +79,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { ThreadSafeRefCounted<CaptureVideoFrameSession>::ref(); }
-    void deref() const { ThreadSafeRefCounted<CaptureVideoFrameSession>::deref(); }
+    SWIFT_UNSAFE void ref() const { ThreadSafeRefCounted<CaptureVideoFrameSession>::ref(); }
+    SWIFT_UNSAFE void deref() const { ThreadSafeRefCounted<CaptureVideoFrameSession>::deref(); }
 #endif
 
 private:
@@ -117,8 +118,22 @@ CMSampleBufferRef WTF_NULLABLE captureCroppedSampleBuffer(CaptureVideoFrameSessi
 NSString * WTF_NONNULL captureMediaEnvironment();
 #endif
 
+#if ENABLE(APP_PRIVACY_REPORT)
+// RealtimeMediaSourceCenter's identity (a tcc_identity_t), or null, which a camera's capture session is made with.
+NSObject * WTF_NULLABLE captureAssumedIdentity();
+#endif
+
+#if HAVE(AVCAPTUREDEVICE) && (PLATFORM(IOS) || PLATFORM(VISION))
+// Authorizes a camera's capture session to use the camera in a multiple foreground app layout (PAL soft-links the SPI).
+void cameraCaptureSessionAuthorizeMultipleForegroundAppLayout(AVCaptureSession *);
+#endif
+
 // RealtimeMediaSourceCenter::hashStringWithSalt(), which hashes the IDs of a device.
 NSString * WTF_NONNULL captureHashStringWithSalt(NSString * WTF_NONNULL, NSString * WTF_NONNULL);
+
+// AVCaptureDeviceManager, told by CameraCaptureDevices.swift that its list started, and that it changed.
+void captureDevicesDidInitialize();
+void captureDevicesDidChange();
 
 } // namespace WebCore
 

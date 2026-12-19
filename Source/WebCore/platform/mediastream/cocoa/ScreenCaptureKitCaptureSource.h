@@ -28,7 +28,6 @@
 #if HAVE(SCREEN_CAPTURE_KIT)
 
 #include <WebCore/CaptureDevice.h>
-#include <WebCore/DisplayCaptureSourceCocoa.h>
 #include <WebCore/RealtimeMediaSource.h>
 #include <WebCore/ScreenCaptureKitSharingSessionManager.h>
 #include <wtf/Forward.h>

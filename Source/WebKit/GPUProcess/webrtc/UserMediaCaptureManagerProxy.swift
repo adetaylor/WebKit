@@ -518,7 +518,11 @@ private final class MicrophoneDelivery {
         let memory = IPCTypes.SharedMemoryHandle(copying: entry.port, size: entry.size)
         // Safety: the entry's port is the right that makeReadOnlyMemoryEntry() gave this, which the handle has copied.
         unsafe WTF.deallocateSendRightSafely(entry.port)
-        let frameChunkSize = WebKit.userMediaCaptureAudioFrameChunkSize()
+        // The frames of the ring that the producer signals the web process for at a time.
+        let frameChunkSize = max(
+            UInt64(WebCore.AudioUtilities.renderQuantumSize),
+            UInt64(WebCore.AudioSession.singleton().preferredBufferSize())
+        )
         let wireFormat = IPCTypes.AudioStreamBasicDescription(
             mSampleRate: format.mSampleRate,
             mFormatID: format.mFormatID,
@@ -717,7 +721,7 @@ final class UserMediaCaptureManagerProxyState {
 
     private func didStartProducingData(_ kind: CaptureDeviceKind, _ pageIdentifier: UInt64) {
         let connection = gpuConnection
-        WebKit.userMediaCaptureDidApplyEnvironment(connection, pageIdentifier)
+        connection.gpuProcess().didApplyCaptureEnvironment(connection.webProcessIdentifier(), WebCore.PageIdentifier(pageIdentifier))
         if kind == .microphone {
             connection.startCapturingAudio()
         }
@@ -756,7 +760,9 @@ final class UserMediaCaptureManagerProxyState {
 
     // The UI process monitors the rotation of the cameras that capture for a page.
     private func monitorRotation(_ pageIdentifier: UInt64, _ persistentID: String, start: Bool) {
-        guard let connection, let uiProcessConnection = WebKit.userMediaCaptureUIProcessConnection(connection), let page = IPCTypes.PageIdentifier(rawValue: pageIdentifier) else {
+        guard let connection, let uiProcessConnection = connection.gpuProcess().uiProcessConnection(),
+            let page = IPCTypes.PageIdentifier(rawValue: pageIdentifier)
+        else {
             return
         }
         if start {
@@ -897,7 +903,18 @@ final class UserMediaCaptureManagerProxyState {
                 guard let connection = self?.connection else {
                     return
                 }
-                WebKit.userMediaCaptureMicrophoneUnitWillStart(connection, pageIdentifier)
+                #if WTF_PLATFORM_IOS_FAMILY
+                WebKit.provideUserMediaCapturePresentingApplicationPID(connection, pageIdentifier)
+                #endif
+                // FIXME: We should ensure that WebProcess sets up the AudioSession properly before starting to capture microphone.
+                let session = WebCore.AudioSession.singleton()
+                if !session.isActive() || session.category() != .PlayAndRecord {
+                    let active = session.isActive() ? 1 : 0
+                    let mismatch = session.category() != .PlayAndRecord ? 1 : 0
+                    releaseLog.error("Audio session should be active (\(active)) and category should be play and record (\(mismatch))")
+                }
+                session.setCategory(.PlayAndRecord, .VideoChat, .Default)
+                session.tryToSetActive(true, consuming: .init { _ in })
             }
         }
         return sourceProxy

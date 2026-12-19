@@ -620,24 +620,20 @@ platform/mediarecorder/MediaRecorderPrivateEncoder.cpp
 platform/mediarecorder/cocoa/MediaRecorderPrivateWriterAVFObjC.mm @nonARC
 platform/mediarecorder/cocoa/MediaRecorderPrivateWriterWebM.cpp
 platform/mediastream/cocoa/AVCaptureDeviceManager.mm @nonARC @no-unify-when(bundle<=8)
-platform/mediastream/cocoa/AVVideoCaptureSource.mm @nonARC @no-unify-when(bundle<=8) @cost:3
 platform/mediastream/cocoa/AudioMediaStreamTrackRendererCocoa.cpp
 platform/mediastream/cocoa/AudioMediaStreamTrackRendererInternalUnit.cpp
 platform/mediastream/cocoa/AudioMediaStreamTrackRendererUnit.cpp
+platform/mediastream/cocoa/CaptureSourceFacade.cpp
 platform/mediastream/cocoa/CaptureSourceSupport.mm @nonARC
 platform/mediastream/cocoa/CoreAudioCaptureDeviceManager.cpp
 platform/mediastream/cocoa/CoreAudioCaptureSource.cpp
 platform/mediastream/cocoa/CoreAudioCaptureUnit.cpp
 platform/mediastream/cocoa/DisplayCaptureManagerCocoa.cpp
-platform/mediastream/cocoa/DisplayCaptureSourceCocoa.cpp
 platform/mediastream/cocoa/IncomingAudioMediaStreamTrackRendererUnit.cpp
 platform/mediastream/cocoa/MediaStreamTrackAudioSourceProviderCocoa.cpp
-platform/mediastream/cocoa/MockAudioCaptureUnit.mm @nonARC
-platform/mediastream/cocoa/MockRealtimeVideoSourceCocoa.mm @nonARC
 platform/mediastream/cocoa/RealtimeIncomingAudioSourceCocoa.cpp
 platform/mediastream/cocoa/RealtimeIncomingVideoSourceCocoa.mm @nonARC
 platform/mediastream/cocoa/RealtimeMediaSourceCenterCocoa.cpp
-platform/mediastream/cocoa/RealtimeMediaSourceCenterCocoa.mm @nonARC
 platform/mediastream/cocoa/RealtimeOutgoingAudioSourceCocoa.cpp
 platform/mediastream/cocoa/RealtimeOutgoingVideoSourceCocoa.cpp
 platform/mediastream/cocoa/ScreenCaptureKitCaptureSource.mm @nonARC

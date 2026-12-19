@@ -30,6 +30,7 @@
 #include <WebCore/MediaConstraints.h>
 #include <WebCore/MediaConstraintsEvaluation.h>
 #include <WebCore/RealtimeMediaSourceCapabilities.h>
+#include <array>
 
 namespace TestWebKitAPI {
 
@@ -143,6 +144,64 @@ TEST(MediaConstraintsTest, IdealOutsideCapabilityRangeIsClamped)
     constraint.setIdeal(5000);
 
     EXPECT_EQ(widthForCapabilityRange(WTF::move(constraint), 1280, 0, 4096), 4096);
+}
+
+// The preset a camera with a 640x480 and a 1280x720 preset, each at 1 to 30 fps, chooses for a size.
+static WebCore::MediaVideoPresetMatch presetForSize(std::optional<int> width, std::optional<int> height, bool canResizeVideoFrames, bool hasSeveralVideoFrameObserversWithAdaptors = false)
+{
+    static constexpr std::array presets {
+        WebCore::MediaVideoPresetValues { .width = 640, .height = 480, .firstFrameRate = 0, .frameRateCount = 1 },
+        WebCore::MediaVideoPresetValues { .width = 1280, .height = 720, .firstFrameRate = 1, .frameRateCount = 1 },
+    };
+    static constexpr std::array frameRateRanges {
+        WebCore::MediaFrameRateRangeValues { 1, 30 },
+        WebCore::MediaFrameRateRangeValues { 1, 30 },
+    };
+
+    WebCore::MediaVideoPresetSearch search;
+    search.constraints.hasWidth = !!width;
+    search.constraints.width = width.value_or(0);
+    search.constraints.hasHeight = !!height;
+    search.constraints.height = height.value_or(0);
+    search.hasSeveralVideoFrameObserversWithAdaptors = hasSeveralVideoFrameObserversWithAdaptors;
+    search.settingsWidth = 1280;
+    search.settingsHeight = 720;
+    search.settingsFrameRate = 30;
+    search.width = 1280;
+    search.height = 720;
+    search.frameRate = 30;
+    search.zoom = 1;
+
+    return WebCore::bestVideoPresetMatch({ presets, frameRateRanges, { }, canResizeVideoFrames }, search);
+}
+
+TEST(MediaConstraintsTest, CameraPresetMatchesAspectRatioByResizing)
+{
+    // AVVideoCaptureSource resizes its frames, so a 16:9 size comes from the 16:9 preset.
+    auto match = presetForSize(640, 360, true);
+    EXPECT_TRUE(match.found);
+    EXPECT_EQ(match.presetIndex, 1u);
+    EXPECT_EQ(match.width, 640);
+    EXPECT_EQ(match.height, 360);
+    EXPECT_EQ(match.frameRate, 30);
+    EXPECT_EQ(match.zoom, 1);
+
+    // A source that can't resize its frames takes the smallest preset that holds the size.
+    match = presetForSize(640, 360, false);
+    EXPECT_TRUE(match.found);
+    EXPECT_EQ(match.presetIndex, 0u);
+    EXPECT_EQ(match.width, 640);
+    EXPECT_EQ(match.height, 360);
+}
+
+TEST(MediaConstraintsTest, CameraPresetKeepsSizeForSeveralResizingObservers)
+{
+    // With several resizing observers, a width at or below the current one changes nothing.
+    EXPECT_FALSE(presetForSize(640, std::nullopt, true, true).found);
+
+    auto match = presetForSize(640, std::nullopt, true);
+    EXPECT_TRUE(match.found);
+    EXPECT_EQ(match.width, 640);
 }
 
 } // namespace TestWebKitAPI

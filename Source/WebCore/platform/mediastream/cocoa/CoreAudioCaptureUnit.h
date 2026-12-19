@@ -29,7 +29,7 @@
 #include <wtf/Platform.h>
 #if ENABLE(MEDIA_STREAM)
 
-#include <WebCore/AudioCaptureControllerHandle.h>
+#include <CoreFoundation/CFString.h>
 #include <WebCore/CAAudioStreamDescription.h>
 #include <WebCore/RealtimeMediaSourceCapabilities.h>
 #include <WebCore/RealtimeMediaSourceCenter.h>
@@ -37,10 +37,9 @@
 #include <wtf/Function.h>
 #include <wtf/HashSet.h>
 #include <wtf/Lock.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakHashSet.h>
 #include <wtf/text/WTFString.h>
-
-struct AudioBufferList;
 
 namespace WebCore {
 
@@ -48,136 +47,72 @@ namespace WebCore {
 class MediaCaptureStatusBarManager;
 #endif
 
-class AudioCaptureSink;
-class AudioSampleBufferList;
-class CaptureDevice;
-class CoreAudioCaptureSource;
-struct AudioCaptureTimes;
-
-// A microphone capture unit, which AudioCaptureController.swift implements: this holds the unit's C++ clients, its capture
-// device's persistent ID, the callbacks of C++ callers and the delivery of the microphone's samples to the clients' C++
-// observers, and does for the controller what needs them (AudioCaptureControllerHandle.h). The controller has Swift
-// clients of its own.
-class CoreAudioCaptureUnit final : public RefCounted<CoreAudioCaptureUnit>, public RealtimeMediaSourceCenterObserver {
+// The microphone capture units, which AudioCaptureController.swift makes and holds. This is the default unit's C++ face:
+// it holds the callbacks of C++ callers, and does for the units what needs C++. Main thread only.
+class SWIFT_PRIVATE_FILEID("WebCore/AudioCaptureController.swift") CoreAudioCaptureUnit final : public RefCounted<CoreAudioCaptureUnit>, public RealtimeMediaSourceCenterObserver {
 public:
     // The default unit - the only one that may render audio when capturing
     WEBCORE_EXPORT static CoreAudioCaptureUnit& defaultSingleton();
-    static Ref<CoreAudioCaptureUnit> createNonVPIOUnit();
-    WEBCORE_EXPORT ~CoreAudioCaptureUnit();
 
     void ref() const final { RefCounted::ref(); }
     void deref() const final { RefCounted::deref(); }
 
-    WEBCORE_EXPORT static void forEach(NOESCAPE const Function<void(CoreAudioCaptureUnit&)>&);
-    static void forNewUnit(Function<void(CoreAudioCaptureUnit&)>&&);
-
-#if ASSERT_ENABLED
-    WEBCORE_EXPORT static void allowStarting();
-#endif
-
-    // Whether the unit's next AudioUnit is a mock that needs no hardware (MockAudioCaptureUnit), and the sample rate the unit
-    // then takes instead of AudioSession's.
-    void setUsesMockUnit(bool);
-    void setSampleRateOverride(std::optional<int>);
-    void setSampleRateRange(LongCapabilityRange range) { m_sampleRateCapabilities = range; }
-
-    void addClient(CoreAudioCaptureSource&);
-    void removeClient(CoreAudioCaptureSource&);
-    bool hasClients() const { return !m_clients.computeIsEmpty(); }
-
-    void startProducingData();
-    void stopProducingData();
-    void prepareForNewCapture();
-    void setCaptureDevice(String&&, uint32_t, bool isDefault);
-    WEBCORE_EXPORT void reconfigure();
-    void suspend();
-    void resume();
-    void delaySamples(Seconds);
-
-    double volume() const;
-    void setVolume(double);
-    int sampleRate() const;
-    void setSampleRate(int);
-    bool enableEchoCancellation() const;
-#if !PLATFORM(MAC)
-    void setEnableEchoCancellation(bool);
-#endif
-    int actualSampleRate() const;
-    LongCapabilityRange sampleRateCapacities() const { return m_sampleRateCapabilities; }
-    bool isRenderingAudio() const;
-    WEBCORE_EXPORT bool isSuspended() const;
-    WEBCORE_EXPORT bool isRunning() const;
-    const std::optional<CAAudioStreamDescription>& microphoneProcFormat() const LIFETIME_BOUND { return m_microphoneProcFormat; }
-    uint64_t controllerIdentifier() const { return m_controller.identifier(); }
-
-
 #if PLATFORM(IOS_FAMILY)
-    void setIsInBackground(bool);
     void setStatusBarWasTappedCallback(Function<void(CompletionHandler<void()>&&)>&& callback) { m_statusBarWasTappedCallback = WTF::move(callback); }
 #endif
 
     WEBCORE_EXPORT void enableMutedSpeechActivityEventListener(Function<void()>&&);
     WEBCORE_EXPORT void disableMutedSpeechActivityEventListener();
 
+    // The GPU process's Swift (GPUProcess.swift) calls these; AudioCaptureController.swift implements them.
+    WEBCORE_EXPORT static void allowStarting();
+    WEBCORE_EXPORT static void setMuteStatusChangedCallback(void (* WTF_NULLABLE)(bool));
 #if PLATFORM(MAC)
-    WEBCORE_EXPORT void prewarmAudioUnitCreation();
+    WEBCORE_EXPORT static void prewarmDefaultAudioUnitCreation();
 #endif
 
-    WEBCORE_EXPORT void setMuteStatusChangedCallback(Function<void(bool)>&&);
+    // Every unit (AudioCaptureController.swift).
+    static void suspendAll();
+    static void resumeAll();
+    static void reconfigureAll();
+    static void newCurrentMicrophoneDevice(CFStringRef WTF_NONNULL persistentID, CFStringRef WTF_NONNULL label);
 
-    void handleNewCurrentMicrophoneDevice(const CaptureDevice&);
+    // What the units ask of C++.
+    static void ensureDefaultSingleton();
+    static void voiceActivityDetected();
+    static bool hasCaptureDevice(const String& persistentID);
+#if PLATFORM(MAC)
+    static bool migrateToNewDefaultDevice(uint64_t controller);
+    // AudioCaptureDevices.swift's list of HAL devices changed.
+    static void captureDevicesDidChange();
+#endif
+#if PLATFORM(IOS_FAMILY)
+    static void setIsInBackground(bool);
+    static void setPreferredMicrophoneID(const String& persistentID, bool isDefault);
+    static bool hasMicrophone(const String& persistentID, bool isDefault);
+#endif
 
-    // What the microphone does with each quantum, from the C++ clients: the sinks of those that produce data, and whether
-    // any of those has C++ observers.
-    void updateMicrophoneConfiguration();
-
-    // On the unit's microphone IO thread (deliverToCxxObservers()).
-    void deliverMicrophoneSamples(const AudioBufferList&, uint32_t frameCount, const AudioCaptureTimes&);
-
-    // What the controller tells the unit (AudioCaptureControllerHandle.h).
-    void didChange(AudioCaptureControllerEvent, bool value);
-    AudioCaptureMicrophoneBufferSizes allocateMicrophoneBuffer(const AudioStreamBasicDescription&, uint64_t bufferSize);
+    // For C++ only (AudioCaptureController.swift implements them).
+    static void createDefaultController();
+    static void devicesChangedForAll();
+    static void setHasVoiceActivityListener(bool);
+#if PLATFORM(MAC)
+    static void didMigrateToNewDefaultDevice(uint64_t controller, CFStringRef WTF_NONNULL persistentID, CFStringRef WTF_NONNULL label, uint32_t deviceID);
+#endif
+#if PLATFORM(IOS_FAMILY)
+    static void statusBarFailed();
+#endif
 
 private:
-    explicit CoreAudioCaptureUnit(bool canEnableEchoCancellation);
-
-    AudioCaptureControllerState state() const;
-    void forEachClient(NOESCAPE const Function<void(CoreAudioCaptureSource&)>&) const;
-    Vector<WeakPtr<AudioCaptureSink>> clientSinks() const;
-    void clearClients();
-    void configureMock();
-#if PLATFORM(MAC)
-    bool migrateToNewDefaultDevice(const CaptureDevice&);
-#endif
-#if !LOG_DISABLED
-    void checkTimestamps(double sampleTime, double hostTime);
-#endif
+    CoreAudioCaptureUnit();
 
     // RealtimeMediaSourceCenterObserver
     void devicesChanged() final;
     void deviceWillBeRemoved(const String&) final { }
 
-    AudioCaptureControllerHandle m_controller;
-    String m_persistentID;
-    uint32_t m_captureDeviceID { 0 };
-    bool m_isCapturingWithDefaultMicrophone { false };
-    bool m_usesMockUnit { false };
-    std::optional<int> m_sampleRateOverride;
-    LongCapabilityRange m_sampleRateCapabilities { 8000, 96000 };
-
-    ThreadSafeWeakHashSet<CoreAudioCaptureSource> m_clients;
-    Vector<ThreadSafeWeakPtr<CoreAudioCaptureSource>> m_audioThreadClients WTF_GUARDED_BY_LOCK(m_audioThreadClientsLock);
-    Lock m_audioThreadClientsLock;
-    HashSet<uint64_t> m_attachedSinkIdentifiers;
-
-    // Only modified while the unit is stopped, and read on its IO thread.
-    std::optional<CAAudioStreamDescription> m_microphoneProcFormat;
-    RefPtr<AudioSampleBufferList> m_microphoneSampleBuffer;
-    double m_latestMicTimeStamp { 0 };
-
     Function<void()> m_voiceActivityCallback;
-    Function<void(bool)> m_muteStatusChangedCallback;
 #if PLATFORM(IOS_FAMILY)
+    void updateStatusBar(bool isInBackground);
     RefPtr<MediaCaptureStatusBarManager> m_statusBarManager;
     Function<void(CompletionHandler<void()>&&)> m_statusBarWasTappedCallback;
 #endif

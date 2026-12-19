@@ -322,7 +322,7 @@ final class GPUConnectionState {
         if willUseEchoCancellation {
             assert(access.audio)
             #if WTF_PLATFORM_MAC
-            WebCore.CoreAudioCaptureUnit.defaultSingleton().prewarmAudioUnitCreation()
+            WebCore.CoreAudioCaptureUnit.prewarmDefaultAudioUnitCreation()
             #endif
         }
         captureAccess.formUnion(access)

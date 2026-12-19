@@ -90,7 +90,6 @@ static_assert(sizeof(WebAudioBufferListSizes) == 24);
 // - a track playout: a ring, the semaphore it signals for each chunk of frameChunkSize frames of bytesPerFrame bytes it
 //   asks for;
 // - a track renderer: the track playout it plays out;
-// - a capture controller: the context its units hand each microphone quantum to (deliverToCxxObservers());
 // - a capture producer sink: the ring it writes and the semaphore it signals for each chunk of frameChunkSize frames.
 // Whoever attaches it keeps its memory and the semaphore alive until it attaches another or destroys the unit. Without a
 // header, there is no ring.
@@ -105,7 +104,6 @@ struct AudioOutputUnitRingAttachment {
     uint64_t frameChunkSize { 0 };
     uint64_t bytesPerFrame { 0 };
     uint64_t trackPlayoutIdentifier { 0 };
-    void* cxxDeliveryContext { nullptr };
 };
 
 // What creating a track renderer's unit did: its identifier, or 0 and the status of the step that failed (1: finding the
@@ -119,8 +117,7 @@ struct AudioOutputUnitTrackRendererCreation {
 };
 static_assert(!(sizeof(AudioOutputUnitTrackRendererCreation) % 8));
 
-// The buffers a capture unit's microphone renders into, which CoreAudioCaptureUnit delivers the quanta to the C++ observers
-// in: bufferCount buffers of bytesPerBuffer bytes.
+// The buffers a capture unit's microphone renders into: bufferCount buffers of bytesPerBuffer bytes.
 struct AudioCaptureMicrophoneBufferSizes {
     uint32_t bufferCount { 0 };
     uint32_t channelsPerBuffer { 0 };
@@ -154,10 +151,6 @@ void audioUnitEventsArrived();
 // On the main thread, once an audio destination's output unit is made: on iOS, the audio session's preferred IO buffer size
 // for it (AudioOutputUnit.cpp).
 void preferAudioSessionBufferSizeForOutputUnit();
-
-// On a capture unit's IO thread: copies a microphone quantum into the CoreAudioCaptureUnit's buffer, applies its volume and
-// delivers it to its observers (CoreAudioCaptureUnit.cpp). The context is the one the unit was attached.
-void deliverToCxxObservers(void* context, const AudioBufferList*, uint32_t frameCount, const AudioCaptureTimes&);
 
 // The floating-point mixes of a fetch and of AudioSampleBufferList, as their C++ did them: through VectorMath::add(), so
 // vDSP decides which NaN a sum of two NaNs gives. The sampleCount float (or, if isDouble, double) samples of source from

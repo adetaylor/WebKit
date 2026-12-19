@@ -271,9 +271,7 @@ Vector<AVAudioSessionCaptureDevice> AVAudioSessionCaptureDeviceManager::retrieve
         if (currentInput != m_lastDefaultMicrophone.get()) {
             auto device = AVAudioSessionCaptureDevice::createInput(currentInput, currentInput);
             callOnWebThreadOrDispatchAsyncOnMainThread(makeBlockPtr([device = crossThreadCopy(WTF::move(device))] () mutable {
-                CoreAudioCaptureUnit::forEach([&device](auto& unit) {
-                    unit.handleNewCurrentMicrophoneDevice(device);
-                });
+                CoreAudioCaptureUnit::newCurrentMicrophoneDevice(device.persistentId().createCFString().get(), device.label().createCFString().get());
             }).get());
         }
         m_lastDefaultMicrophone = currentInput;

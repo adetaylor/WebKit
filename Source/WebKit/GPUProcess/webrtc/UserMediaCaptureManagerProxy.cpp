@@ -29,51 +29,18 @@
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
 
 #include "GPUConnectionToWebProcess.h"
+#if PLATFORM(IOS_FAMILY)
 #include "GPUProcess.h"
-#include "Logging.h"
-#include <WebCore/AudioSession.h>
-#include <WebCore/AudioUtilities.h>
 #include <WebCore/RealtimeMediaSourceCenter.h>
-#include <wtf/NativePromise.h>
 #include <wtf/cocoa/Entitlements.h>
+#endif
 
 namespace WebKit {
 using namespace WebCore;
 
-void userMediaCaptureDidApplyEnvironment(GPUConnectionToWebProcess& connection, uint64_t pageIdentifier)
-{
-    protect(connection.gpuProcess())->didApplyCaptureEnvironment(connection.webProcessIdentifier(), PageIdentifier { pageIdentifier });
-}
-
-void userMediaCaptureMicrophoneUnitWillStart(GPUConnectionToWebProcess& connection, uint64_t pageIdentifier)
-{
-#if PLATFORM(IOS_FAMILY)
-    connection.providePresentingApplicationPID(PageIdentifier { pageIdentifier });
-#else
-    UNUSED_PARAM(connection);
-    UNUSED_PARAM(pageIdentifier);
-#endif
-    // FIXME: We should ensure that WebProcess sets up the AudioSession properly before starting to capture microphone.
-    Ref session = AudioSession::singleton();
-    RELEASE_LOG_ERROR_IF(!session->isActive() || session->category() != AudioSession::CategoryType::PlayAndRecord, WebRTC, "Audio session should be active (%d) and category should be play and record (%d)", session->isActive(), session->category() != AudioSession::CategoryType::PlayAndRecord);
-
-    session->setCategory(AudioSession::CategoryType::PlayAndRecord, AudioSession::Mode::VideoChat, RouteSharingPolicy::Default);
-    session->tryToSetActive(true)->whenSettled(RunLoop::mainSingleton(), [](auto&&) { });
-}
-
-uint64_t userMediaCaptureAudioFrameChunkSize()
-{
-    return std::max(WebCore::AudioUtilities::renderQuantumSize, AudioSession::singleton().preferredBufferSize());
-}
-
 ProcessIdentity userMediaCaptureResourceOwner(GPUConnectionToWebProcess& connection)
 {
     return connection.webProcessIdentity();
-}
-
-IPC::Connection* userMediaCaptureUIProcessConnection(GPUConnectionToWebProcess& connection)
-{
-    return RefPtr { protect(connection.gpuProcess())->parentProcessConnection() }.leakRef();
 }
 
 #if PLATFORM(IOS_FAMILY)

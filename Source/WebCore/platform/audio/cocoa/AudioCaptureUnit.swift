@@ -66,14 +66,12 @@ final class CaptureUnit {
     var running: RunningAudioUnit?
     let mock: MockCaptureBackend?
     private var speakerTrack: TrackPlayout?
-    // Whether C++ attached the context the microphone callback hands its quanta to, which stays the same for the unit's life.
-    var hasCxxDeliveryContext = false
-    // What the microphone callback does with each quantum: the sinks it feeds, the volume, and whether the C++ observers
-    // get the quantum.
+    // What the microphone callback does with each quantum: the sinks it feeds, the volume, and the facades' sinks it hands
+    // the quantum to.
     private var sinks: [(identifier: UInt64, sink: CaptureSink)] = []
     private var gain: Float = 1
     private var appliesGain = false
-    private var deliversToCxx = true
+    private var deliversToCxx: [WebCore.CaptureSourceSink] = []
 
     init(_ kind: CaptureUnitKind, _ owner: consuming AudioUnitOwner) {
         self.kind = kind
@@ -238,7 +236,8 @@ final class CaptureUnit {
         publishMicrophoneSnapshot()
     }
 
-    func setMicrophoneOptions(gain: Float, appliesGain: Bool, deliversToCxx: Bool) {
+    // deliversToCxx is the facades' sinks, the C++ consumers of the quanta (the name is the snapshot's field's).
+    func setMicrophoneOptions(gain: Float, appliesGain: Bool, deliversToCxx: [WebCore.CaptureSourceSink]) {
         self.gain = gain
         self.appliesGain = appliesGain
         self.deliversToCxx = deliversToCxx
@@ -253,7 +252,12 @@ final class CaptureUnit {
     }
 
     private func publishMicrophoneSnapshot() {
-        renderState.publishMicrophoneSnapshot(gain: gain, appliesGain: appliesGain, deliversToCxx: deliversToCxx, sinks: sinks.map { $0.sink })
+        renderState.publishMicrophoneSnapshot(
+            gain: gain,
+            appliesGain: appliesGain,
+            deliversToCxx: deliversToCxx,
+            sinks: sinks.map { $0.sink }
+        )
     }
 }
 
@@ -565,7 +569,7 @@ func audioCaptureUnitStartMockMicrophoneForTesting(_ gain: Float, _ firstSinkIde
         unit.attachSink(sinkIdentifier, true)
         captureSink(sinkIdentifier)?.setEnabled(true)
     }
-    unit.setMicrophoneOptions(gain: gain, appliesGain: true, deliversToCxx: false)
+    unit.setMicrophoneOptions(gain: gain, appliesGain: true, deliversToCxx: [])
     let identifier = addCaptureUnit(unit)
     guard unit.start() == noErr else {
         audioCaptureUnitDestroyForTesting(identifier)

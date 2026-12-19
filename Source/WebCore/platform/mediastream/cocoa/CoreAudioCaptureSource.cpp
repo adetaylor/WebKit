@@ -26,40 +26,20 @@
 #include "config.h"
 #include "CoreAudioCaptureSource.h"
 
-#include "AudioCaptureControllerHandle.h"
-
 #if ENABLE(MEDIA_STREAM)
 
-#include "AudioOutputUnit.h"
-#include "AudioSampleBufferList.h"
-#include "AudioSampleDataSource.h"
-#include "AudioSession.h"
-#include "CoreAudioCaptureDeviceManager.h"
+#include "CaptureSourceFacade.h"
 #include "CoreAudioCaptureUnit.h"
-#include "Logging.h"
-#include "PlatformMediaSessionManager.h"
-#include "Timer.h"
-#include "WebAudioSourceProviderCocoa.h"
-#include <AudioToolbox/AudioConverter.h>
-#include <AudioUnit/AudioUnit.h>
-#include <CoreMedia/CMSync.h>
-#include <mach/mach_time.h>
-#include <pal/avfoundation/MediaTimeAVFoundation.h>
-#include <pal/spi/cf/CoreAudioSPI.h>
-#include <sys/time.h>
-#include <wtf/Lock.h>
 #include <wtf/MainThread.h>
 #include <wtf/NeverDestroyed.h>
-#include <wtf/Scope.h>
 
-#if PLATFORM(IOS_FAMILY)
-#include "AVAudioSessionCaptureDevice.h"
-#include "AVAudioSessionCaptureDeviceManager.h"
-#include "CoreAudioCaptureSourceIOS.h"
+#if PLATFORM(MAC)
+#include "CoreAudioCaptureDeviceManager.h"
 #endif
 
-#include <pal/cf/AudioToolboxSoftLink.h>
-#include <pal/cf/CoreMediaSoftLink.h>
+#if PLATFORM(IOS_FAMILY)
+#include "AVAudioSessionCaptureDeviceManager.h"
+#endif
 
 namespace WebCore {
 
@@ -70,46 +50,6 @@ CoreAudioCaptureSourceFactory& CoreAudioCaptureSourceFactory::singleton()
     return factory.get();
 }
 #endif
-
-static CaptureSourceOrError initializeCoreAudioCaptureSource(Ref<CoreAudioCaptureSource>&& source, const MediaConstraints* constraints)
-{
-    if (constraints) {
-        if (auto result = source->applyConstraints(*constraints))
-            return CaptureSourceOrError(CaptureSourceError { result->invalidConstraint });
-    }
-    return CaptureSourceOrError(WTF::move(source));
-}
-
-CaptureSourceOrError CoreAudioCaptureSource::create(const CaptureDevice& device, MediaDeviceHashSalts&& hashSalts, const MediaConstraints* constraints, std::optional<PageIdentifier> pageIdentifier)
-{
-#if PLATFORM(MAC)
-    auto deviceID = CoreAudioCaptureDeviceManager::singleton().coreAudioDeviceWithUID(device.persistentId());
-    if (!deviceID)
-        return CaptureSourceOrError({ "No CoreAudioCaptureSource device"_s, MediaAccessDenialReason::PermissionDenied });
-
-    auto source = adoptRef(*new CoreAudioCaptureSource(device, *deviceID, WTF::move(hashSalts), pageIdentifier));
-#elif PLATFORM(IOS_FAMILY)
-    auto coreAudioDevice = AVAudioSessionCaptureDeviceManager::singleton().audioSessionDeviceWithUID(device.persistentId());
-    if (!coreAudioDevice && !device.isDefault()) {
-        AVAudioSessionCaptureDeviceManager::singleton().scheduleUpdateCaptureDevices();
-        return CaptureSourceOrError({ "No AVAudioSessionCaptureDevice device"_s, MediaAccessDenialReason::PermissionDenied });
-    }
-
-    auto source = adoptRef(*new CoreAudioCaptureSource(device, 0, WTF::move(hashSalts), pageIdentifier));
-#endif
-    return initializeCoreAudioCaptureSource(WTF::move(source), constraints);
-}
-
-CaptureSourceOrError CoreAudioCaptureSource::createForTesting(String&& persistentID, uint32_t deviceID, AtomString&& label, MediaDeviceHashSalts&& hashSalts, const MediaConstraints* constraints, std::optional<PageIdentifier> pageIdentifier, std::optional<bool> echoCancellation)
-{
-    auto source = adoptRef(*new CoreAudioCaptureSource(CaptureDevice { WTF::move(persistentID), CaptureDevice::DeviceType::Microphone, WTF::move(label) }, deviceID, WTF::move(hashSalts), pageIdentifier));
-    if (echoCancellation) {
-        source->m_echoCancellationCapability = *echoCancellation;
-        source->initializeEchoCancellation(*echoCancellation);
-    }
-
-    return initializeCoreAudioCaptureSource(WTF::move(source), constraints);
-}
 
 CoreAudioCaptureSourceFactory::CoreAudioCaptureSourceFactory()
 {
@@ -124,33 +64,27 @@ CoreAudioCaptureSourceFactory::~CoreAudioCaptureSourceFactory()
 void CoreAudioCaptureSourceFactory::beginInterruption()
 {
     ensureOnMainThread([] {
-        CoreAudioCaptureUnit::forEach([](auto& unit) {
-            unit.suspend();
-        });
+        CoreAudioCaptureUnit::suspendAll();
     });
 }
 
 void CoreAudioCaptureSourceFactory::endInterruption()
 {
     ensureOnMainThread([] {
-        CoreAudioCaptureUnit::forEach([](auto& unit) {
-            unit.resume();
-        });
+        CoreAudioCaptureUnit::resumeAll();
     });
 }
 
 void CoreAudioCaptureSourceFactory::scheduleReconfiguration()
 {
     ensureOnMainThread([] {
-        CoreAudioCaptureUnit::forEach([](auto& unit) {
-            unit.reconfigure();
-        });
+        CoreAudioCaptureUnit::reconfigureAll();
     });
 }
 
-AudioCaptureFactory& CoreAudioCaptureSource::factory()
+CaptureSourceOrError CoreAudioCaptureSourceFactory::createAudioCaptureSource(const CaptureDevice& device, MediaDeviceHashSalts&& hashSalts, const MediaConstraints* constraints, std::optional<PageIdentifier> pageIdentifier)
 {
-    return CoreAudioCaptureSourceFactory::singleton();
+    return CaptureSourceFacade::create(device, WTF::move(hashSalts), constraints, pageIdentifier);
 }
 
 CaptureDeviceManager& CoreAudioCaptureSourceFactory::audioCaptureDeviceManager()
@@ -179,250 +113,6 @@ void CoreAudioCaptureSourceFactory::enableMutedSpeechActivityEventListener(Funct
 void CoreAudioCaptureSourceFactory::disableMutedSpeechActivityEventListener()
 {
     CoreAudioCaptureUnit::defaultSingleton().disableMutedSpeechActivityEventListener();
-}
-
-
-CoreAudioCaptureSource::CoreAudioCaptureSource(const CaptureDevice& device, uint32_t captureDeviceID, MediaDeviceHashSalts&& hashSalts, std::optional<PageIdentifier> pageIdentifier)
-    : RealtimeMediaSource(device, WTF::move(hashSalts), pageIdentifier)
-    , m_captureDeviceID(captureDeviceID)
-    , m_unit(CoreAudioCaptureUnit::defaultSingleton())
-{
-    // We ensure that we unsuspend ourselves on the constructor as a capture source
-    // is created when getUserMedia grants access which only happens when the process is foregrounded.
-    // We also reset unit capture values to default.
-    Ref unit = m_unit;
-    unit->prepareForNewCapture();
-
-    initializeEchoCancellation(unit->enableEchoCancellation());
-    initializeSampleRate(unit->sampleRate());
-    initializeVolume(unit->volume());
-}
-
-
-void CoreAudioCaptureSource::initializeToStartProducingData()
-{
-    if (!m_shouldInitializeAudioUnit)
-        return;
-
-    ALWAYS_LOG_IF(loggerPtr(), LOGIDENTIFIER, "is Default ", captureDevice().isDefault());
-    m_shouldInitializeAudioUnit = false;
-
-#if PLATFORM(MAC)
-    if (echoCancellation() != m_unit->enableEchoCancellation())
-        m_unit = echoCancellation() ? Ref { CoreAudioCaptureUnit::defaultSingleton() } : CoreAudioCaptureUnit::createNonVPIOUnit();
-    ASSERT(echoCancellation() == m_unit->enableEchoCancellation());
-#endif
-
-    Ref unit = m_unit;
-    // We add ourselves as a client before changing of capture device, as it can trigger reconfiguration.
-    unit->addClient(*this);
-    unit->setCaptureDevice(String { persistentID() }, m_captureDeviceID, captureDevice().isDefault());
-
-    bool shouldReconfigure = echoCancellation() != unit->enableEchoCancellation() || sampleRate() != unit->sampleRate() || volume() != unit->volume();
-#if !PLATFORM(MAC)
-    unit->setEnableEchoCancellation(echoCancellation());
-#endif
-    unit->setSampleRate(sampleRate());
-    unit->setVolume(volume());
-
-    if (shouldReconfigure)
-        unit->reconfigure();
-
-    m_currentSettings = std::nullopt;
-}
-
-CoreAudioCaptureSource::~CoreAudioCaptureSource()
-{
-    protect(m_unit)->removeClient(*this);
-}
-
-void CoreAudioCaptureSource::startProducingData()
-{
-    m_canResumeAfterInterruption = true;
-    initializeToStartProducingData();
-    protect(m_unit)->startProducingData();
-    m_currentSettings = { };
-    protect(m_unit)->updateMicrophoneConfiguration();
-}
-
-void CoreAudioCaptureSource::stopProducingData()
-{
-    ALWAYS_LOG_IF(loggerPtr(), LOGIDENTIFIER);
-    protect(m_unit)->stopProducingData();
-    protect(m_unit)->updateMicrophoneConfiguration();
-}
-
-void CoreAudioCaptureSource::addAudioCaptureSink(AudioCaptureSink& sink)
-{
-    ASSERT(isMainThread());
-    m_audioCaptureSinks.append(sink);
-    protect(m_unit)->updateMicrophoneConfiguration();
-}
-
-void CoreAudioCaptureSource::removeAudioCaptureSink(AudioCaptureSink& sink)
-{
-    ASSERT(isMainThread());
-    m_audioCaptureSinks.removeAllMatching([&](auto& weakSink) {
-        return !weakSink || weakSink.get() == &sink;
-    });
-    protect(m_unit)->updateMicrophoneConfiguration();
-}
-
-void CoreAudioCaptureSource::audioSampleObserversChanged()
-{
-    protect(m_unit)->updateMicrophoneConfiguration();
-}
-
-void CoreAudioCaptureSource::endProducingData()
-{
-    ALWAYS_LOG_IF(loggerPtr(), LOGIDENTIFIER);
-
-    Ref unit = m_unit;
-    unit->removeClient(*this);
-    if (isProducingData())
-        unit->stopProducingData();
-}
-
-const RealtimeMediaSourceCapabilities& CoreAudioCaptureSource::capabilities()
-{
-    if (!m_capabilities) {
-        auto echoCancellation = m_echoCancellationCapability ? (*m_echoCancellationCapability ? RealtimeMediaSourceCapabilities::EchoCancellation::On : RealtimeMediaSourceCapabilities::EchoCancellation::Off) : RealtimeMediaSourceCapabilities::EchoCancellation::OnOrOff;
-        auto sampleRates = protect(m_unit)->sampleRateCapacities();
-        auto values = AudioCaptureControllerHandle::microphoneCapabilities(captureSupportedConstraintBits(settings().supportedConstraints()), static_cast<uint8_t>(echoCancellation), sampleRates.min(), sampleRates.max());
-        m_capabilities = captureCapabilities(values, hashedId(), hashedGroupId());
-    }
-    return m_capabilities.value();
-}
-
-const RealtimeMediaSourceSettings& CoreAudioCaptureSource::settings()
-{
-    if (!m_currentSettings) {
-        Ref unit = m_unit.get();
-        auto values = AudioCaptureControllerHandle::microphoneSettings(volume(), unit->isRenderingAudio() ? unit->actualSampleRate() : sampleRate(), echoCancellation());
-        m_currentSettings = captureSettings(values, name(), hashedId(), hashedGroupId());
-    }
-    return m_currentSettings.value();
-}
-
-#if PLATFORM(MAC)
-void CoreAudioCaptureSource::changeAudioUnit()
-{
-    Ref unit = m_unit;
-    unit->removeClient(*this);
-    if (isProducingData())
-        unit->stopProducingData();
-
-    m_unit = echoCancellation() ? Ref { CoreAudioCaptureUnit::defaultSingleton() } : CoreAudioCaptureUnit::createNonVPIOUnit();
-    m_shouldInitializeAudioUnit = true;
-    if (isProducingData())
-        startProducingData();
-}
-#endif
-
-void CoreAudioCaptureSource::settingsDidChange(OptionSet<RealtimeMediaSourceSettings::Flag> settings)
-{
-    if (m_shouldInitializeAudioUnit || m_echoCancellationChanging) {
-        m_currentSettings = std::nullopt;
-        return;
-    }
-
-    bool shouldReconfigure = false;
-    if (settings.contains(RealtimeMediaSourceSettings::Flag::EchoCancellation)) {
-#if PLATFORM(MAC)
-        changeAudioUnit();
-        return;
-#else
-        protect(m_unit)->setEnableEchoCancellation(echoCancellation());
-        shouldReconfigure = true;
-#endif
-    }
-    if (settings.contains(RealtimeMediaSourceSettings::Flag::SampleRate)) {
-        m_unit->setSampleRate(sampleRate());
-        shouldReconfigure = true;
-    }
-    if (shouldReconfigure)
-        protect(m_unit)->reconfigure();
-
-    m_currentSettings = std::nullopt;
-}
-
-bool CoreAudioCaptureSource::interrupted() const
-{
-    return m_unit->isSuspended() || RealtimeMediaSource::interrupted();
-}
-
-void CoreAudioCaptureSource::delaySamples(Seconds seconds)
-{
-    protect(m_unit)->delaySamples(seconds);
-}
-
-#if PLATFORM(IOS_FAMILY)
-void CoreAudioCaptureSource::setIsInBackground(bool value)
-{
-    if (isProducingData())
-        protect(m_unit)->setIsInBackground(value);
-}
-#endif
-
-void CoreAudioCaptureSource::audioUnitWillStart()
-{
-    forEachObserver([](auto& observer) {
-        observer.audioUnitWillStart();
-    });
-}
-
-void CoreAudioCaptureSource::handleNewCurrentMicrophoneDevice(const CaptureDevice& device)
-{
-    if (!isProducingData() || persistentID() == device.persistentId())
-        return;
-
-    RELEASE_LOG_INFO(WebRTC, "CoreAudioCaptureSource switching from '%s' to '%s'", makeUTF8CString(name()), makeUTF8CString(device.label()));
-
-    setName(AtomString { device.label() });
-    setPersistentId(device.persistentId());
-
-    m_currentSettings = { };
-    m_capabilities = { };
-
-    forEachObserver([](auto& observer) {
-        observer.sourceConfigurationChanged();
-    });
-}
-
-#if PLATFORM(MAC)
-void CoreAudioCaptureSource::vpioUnitWillChangeCaptureDeviceTo(const String& persistentID)
-{
-    if (!isProducingData() || this->persistentID() == persistentID || !echoCancellation())
-        return;
-
-    // We migrate capture to a non VPIO unit so that we keep only one VPIO unit running.
-    m_echoCancellationChanging = true;
-    setEchoCancellation(false);
-    m_echoCancellationChanging = false;
-
-    changeAudioUnit();
-
-    configurationChanged();
-}
-#endif
-
-void CoreAudioCaptureSource::echoCancellationChanged()
-{
-    if (!isProducingData() || echoCancellation() == m_unit->enableEchoCancellation())
-        return;
-
-    m_echoCancellationChanging = true;
-    setEchoCancellation(m_unit->enableEchoCancellation());
-    m_echoCancellationChanging = false;
-
-    configurationChanged();
-}
-
-const AudioStreamDescription* CoreAudioCaptureSource::audioStreamDescription() const
-{
-    if (!m_unit->microphoneProcFormat())
-        return nullptr;
-    return &m_unit->microphoneProcFormat().value();
 }
 
 } // namespace WebCore

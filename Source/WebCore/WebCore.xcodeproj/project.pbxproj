@@ -555,14 +555,15 @@
 		BDD6F1CF970D62BC5CDBABF7 /* MacControlPainter.h in Headers */ = {isa = PBXBuildFile; fileRef = 94ECF0E537016231C42D3609 /* MacControlPainter.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7777FCE0AEFF93FA6147EC1C /* MacControlPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDBD68869E5A11B99B6BED27 /* MacControlPainter.swift */; };
 		7B190D9D0A9F544BF209BA1E /* WebControlView.h in Headers */ = {isa = PBXBuildFile; fileRef = 72A6451F2948F25900C14BA3 /* WebControlView.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		E5EE565393DEC49CCF5EE57F /* CameraCaptureSourceHandle.h in Headers */ = {isa = PBXBuildFile; fileRef = 508211BEB76659F0555106E9 /* CameraCaptureSourceHandle.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		7C1A5E2B4D8F4A6E9B3C0D11 /* CaptureSourceFacade.h in Headers */ = {isa = PBXBuildFile; fileRef = 7C1A5E2B4D8F4A6E9B3C0D12 /* CaptureSourceFacade.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CB0A4BC15CA8369C99FD0C5A /* CaptureSourceSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = E51AC860E15DD5748BE1F99D /* CaptureSourceSupport.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		889F75B279953818A0D73600 /* CameraCaptureSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07CB46734E28654C089A5EA2 /* CameraCaptureSource.swift */; };
+		3DA522872903949C7C650BF6 /* CameraCaptureDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F95872AC0FF07EF6D52E4AE /* CameraCaptureDevices.swift */; };
+		F0DACCED7A5BCC05D19AB3D3 /* DisplayCaptureManagerCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = 07A6D8491FEB700C006441DE /* DisplayCaptureManagerCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3922E9C8B2BA4F111457CC32 /* CaptureSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A48096F4917181343F869450 /* CaptureSource.swift */; };
 		EFFAC75054009859C8906A07 /* AudioCaptureController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 488C3AC37FCB319C9FA5FDB8 /* AudioCaptureController.swift */; };
 		73E14E1EBB9AAFBF11B33DC6 /* AudioCaptureDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C341BDC42B1D39787CB2CFCE /* AudioCaptureDevices.swift */; };
-		87AE5B4AC498485076B738CE /* AudioCaptureControllerHandle.h in Headers */ = {isa = PBXBuildFile; fileRef = 248E3CE6798A4F369728E357 /* AudioCaptureControllerHandle.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		525B81E60AA9407EF00D3327 /* DisplayCaptureSourceHandle.h in Headers */ = {isa = PBXBuildFile; fileRef = 0BF208C601941937942E9DD0 /* DisplayCaptureSourceHandle.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		525B81E60AA9407EF00D3327 /* DisplayCaptureBridge.h in Headers */ = {isa = PBXBuildFile; fileRef = 0BF208C601941937942E9DD0 /* DisplayCaptureBridge.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4B27CFBA4F59D4E8F39EF905 /* MockVideoSourceHandle.h in Headers */ = {isa = PBXBuildFile; fileRef = 47EA194875FC99F2567F543A /* MockVideoSourceHandle.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DCDC6165505D8231123FAC1A /* DisplayCaptureSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD9EC5EA9CEEC9AEB824CE39 /* DisplayCaptureSource.swift */; };
 		5350D11F65B33205EAEBE466 /* MockVideoSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 670EC3FEF04B6E975506B5BD /* MockVideoSettings.swift */; };
@@ -612,7 +613,6 @@
 		07B7116F1D899E63009F0FFB /* CaptureDeviceManager.h in Headers */ = {isa = PBXBuildFile; fileRef = 07B7116C1D899E63009F0FFB /* CaptureDeviceManager.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07B93FFC23B94EC70036F8EA /* MIMETypeCache.h in Headers */ = {isa = PBXBuildFile; fileRef = 07B93FF923B92AAA0036F8EA /* MIMETypeCache.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07BA591621BA2BF6B05D6E40 /* airplay-placard@3x.png in Copy Modern Media Controls Images */ = {isa = PBXBuildFile; fileRef = 71D6AA731DA4EAF700B23969 /* airplay-placard@3x.png */; platformFilters = (ios, maccatalyst, tvos, xros, ); };
-		07BB1E7027176CD9001DF289 /* DisplayCaptureSourceCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = 07BB1E6F27176CCA001DF289 /* DisplayCaptureSourceCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07BD443C2E281E7900F37729 /* NodeHTMLConverter.h in Headers */ = {isa = PBXBuildFile; fileRef = 07BD443A2E2818B800F37729 /* NodeHTMLConverter.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07BD443D2E281E8300F37729 /* EditingHTMLConverter.h in Headers */ = {isa = PBXBuildFile; fileRef = 07BD443B2E28190000F37729 /* EditingHTMLConverter.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07C046C41E42508B007201E7 /* CAAudioStreamDescription.h in Headers */ = {isa = PBXBuildFile; fileRef = 073B87581E40DCFD0071C0EC /* CAAudioStreamDescription.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -954,7 +954,6 @@
 		07ED19382762769400AF1EC5 /* DisplayCaptureManager.h in Headers */ = {isa = PBXBuildFile; fileRef = 07ED19372762769400AF1EC5 /* DisplayCaptureManager.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07EE76EC1BE96DB000F89133 /* MockRealtimeVideoSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 07EE76EA1BE96DB000F89133 /* MockRealtimeVideoSource.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		96C2E62836E98DDD9F546616 /* MockVideoSettings.h in Headers */ = {isa = PBXBuildFile; fileRef = 55FAA38464BC7102FAFC1BD2 /* MockVideoSettings.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		07EE76EF1BEA619800F89133 /* MockRealtimeVideoSourceCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = 07EE76ED1BEA619800F89133 /* MockRealtimeVideoSourceCocoa.h */; };
 		07F4E93320B3587F002E3803 /* AVAssetMIMETypeCache.h in Headers */ = {isa = PBXBuildFile; fileRef = 07C8AD121D073D630087C5CE /* AVAssetMIMETypeCache.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		D531745D9F0F7EDEB0387AD7 /* AVAssetMIMETypeCacheSwift.h in Headers */ = {isa = PBXBuildFile; fileRef = 579C131FD198EB5C8C98487E /* AVAssetMIMETypeCacheSwift.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A46403E281E262D95A55A905 /* AVAssetMIMETypeCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71756F5AAC9B3EE4280132F /* AVAssetMIMETypeCache.swift */; };
@@ -1981,7 +1980,7 @@
 		4129C9AB1F59C573009D7403 /* ReadableStreamSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 418C395B1C8F0A610051C8A3 /* ReadableStreamSource.h */; };
 		4129C9AF1F59CF5B009D7403 /* ReadableStreamToSharedBufferSink.h in Headers */ = {isa = PBXBuildFile; fileRef = 4129C9801F5861C7009D7403 /* ReadableStreamToSharedBufferSink.h */; };
 		412DE4B8219285C00075F3A7 /* RTCRtpCapabilities.h in Headers */ = {isa = PBXBuildFile; fileRef = 412DE4B6219285BF0075F3A7 /* RTCRtpCapabilities.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		412DEF1D23A9186600D840F6 /* MockAudioCaptureUnit.h in Headers */ = {isa = PBXBuildFile; fileRef = 0744ECEB1E0C4AE5000D0944 /* MockAudioCaptureUnit.h */; };
+		412DEF1D23A9186600D840F6 /* MockAudioCaptureUnit.h in Headers */ = {isa = PBXBuildFile; fileRef = 0744ECEB1E0C4AE5000D0944 /* MockAudioCaptureUnit.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		412F59B6288ECFB3007BD290 /* CoreAudioCaptureUnit.h in Headers */ = {isa = PBXBuildFile; fileRef = 410AD2DE2822BBF6009C93C8 /* CoreAudioCaptureUnit.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4133CB8B20F80E9900E89B11 /* MediaStreamAudioSourceCocoa.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4133CB8920F80E8600E89B11 /* MediaStreamAudioSourceCocoa.cpp */; };
 		4136C57A2398E5BE002497D3 /* InternalsMapLike.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4136C5782398E5B5002497D3 /* InternalsMapLike.cpp */; };
@@ -2137,7 +2136,6 @@
 		41C3B8A12649B1E0004ED4DE /* AudioMediaStreamTrackRendererInternalUnit.h in Headers */ = {isa = PBXBuildFile; fileRef = 41C3B89F2649B1B7004ED4DE /* AudioMediaStreamTrackRendererInternalUnit.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41C3B8A22649B1E5004ED4DE /* AudioMediaStreamTrackRendererUnit.h in Headers */ = {isa = PBXBuildFile; fileRef = 41C3B89B2649B1B6004ED4DE /* AudioMediaStreamTrackRendererUnit.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41C6B69D2E20E6BE009E1D19 /* LibWebRTCRefWrappers.h in Headers */ = {isa = PBXBuildFile; fileRef = 41C6B69C2E20E6BE009E1D19 /* LibWebRTCRefWrappers.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		41C7678C2D004D030014EB38 /* AVVideoCaptureSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 070363DE181A1CDC00C074A5 /* AVVideoCaptureSource.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41CB840125CAB7B30010E2B1 /* RealtimeIncomingVideoSourceCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = 41CB840025CAB7B00010E2B1 /* RealtimeIncomingVideoSourceCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41CB840225CAB81E0010E2B1 /* RealtimeIncomingVideoSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 5CDD833A1E4324BB00621E92 /* RealtimeIncomingVideoSource.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41CDC67028F73A0B00603E59 /* WebCodecsAlphaOption.h in Headers */ = {isa = PBXBuildFile; fileRef = 41CDC66F28F739D300603E59 /* WebCodecsAlphaOption.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -2524,7 +2522,6 @@
 		4970AD822AE59BCE00AD3909 /* TransformOperationData.h in Headers */ = {isa = PBXBuildFile; fileRef = 4970AD802AE59BCE00AD3909 /* TransformOperationData.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4989734B2B663C6700720679 /* StyleScrollbarState.h in Headers */ = {isa = PBXBuildFile; fileRef = 4989734A2B663C6600720679 /* StyleScrollbarState.h */; };
 		499553402B6AD10C00268658 /* RenderSVGResourceGradient.h in Headers */ = {isa = PBXBuildFile; fileRef = 43B632872AC43FB71174B113 /* RenderSVGResourceGradient.h */; };
-		4996C0F627177488002C125D /* AVVideoCaptureSource.mm in Sources */ = {isa = PBXBuildFile; fileRef = 070363DF181A1CDC00C074A5 /* AVVideoCaptureSource.mm */; };
 		4998AEC613F9D0EA0090B1AA /* RequestAnimationFrameCallback.h in Headers */ = {isa = PBXBuildFile; fileRef = 4998AEC413F9D0EA0090B1AA /* RequestAnimationFrameCallback.h */; };
 		4998AECE13F9D6C90090B1AA /* JSRequestAnimationFrameCallback.h in Headers */ = {isa = PBXBuildFile; fileRef = 4998AECC13F9D6C90090B1AA /* JSRequestAnimationFrameCallback.h */; };
 		4998AED213FB224D0090B1AA /* ScriptedAnimationController.h in Headers */ = {isa = PBXBuildFile; fileRef = 4998AED013FB224D0090B1AA /* ScriptedAnimationController.h */; };
@@ -9000,8 +8997,6 @@
 		07035D3427A9B61100FB03E4 /* ScreenCaptureKitSharingSessionManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ScreenCaptureKitSharingSessionManager.mm; sourceTree = "<group>"; };
 		070363DA181A1CDC00C074A5 /* AVCaptureDeviceManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AVCaptureDeviceManager.h; sourceTree = "<group>"; };
 		070363DB181A1CDC00C074A5 /* AVCaptureDeviceManager.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = AVCaptureDeviceManager.mm; sourceTree = "<group>"; };
-		070363DE181A1CDC00C074A5 /* AVVideoCaptureSource.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AVVideoCaptureSource.h; sourceTree = "<group>"; };
-		070363DF181A1CDC00C074A5 /* AVVideoCaptureSource.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = AVVideoCaptureSource.mm; sourceTree = "<group>"; };
 		0704A4031D6DE9F10086DCDB /* OverconstrainedError.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = OverconstrainedError.idl; sourceTree = "<group>"; };
 		0704A4041D6DE9F10086DCDB /* OverconstrainedError.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = OverconstrainedError.cpp; sourceTree = "<group>"; };
 		0704A4051D6DE9F10086DCDB /* OverconstrainedError.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OverconstrainedError.h; sourceTree = "<group>"; };
@@ -9195,7 +9190,6 @@
 		074471FD25E180050054B231 /* MediaSessionReadyState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaSessionReadyState.h; sourceTree = "<group>"; };
 		074471FF25E180050054B231 /* MediaSessionReadyState.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = MediaSessionReadyState.idl; sourceTree = "<group>"; };
 		0744ECEB1E0C4AE5000D0944 /* MockAudioCaptureUnit.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MockAudioCaptureUnit.h; sourceTree = "<group>"; };
-		0744ECEC1E0C4AE5000D0944 /* MockAudioCaptureUnit.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = MockAudioCaptureUnit.mm; sourceTree = "<group>"; };
 		07466E732CADA7D000F024FA /* TextTrackPrivateMediaSourceAVFObjC.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TextTrackPrivateMediaSourceAVFObjC.h; sourceTree = "<group>"; };
 		07466E742CADA7D000F024FA /* TextTrackPrivateMediaSourceAVFObjC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = TextTrackPrivateMediaSourceAVFObjC.cpp; sourceTree = "<group>"; };
 		0746D30A2146EA37003DDF84 /* ImageTransferSessionVT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = ImageTransferSessionVT.mm; sourceTree = "<group>"; };
@@ -9310,22 +9304,21 @@
 		FDBD68869E5A11B99B6BED27 /* MacControlPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacControlPainter.swift; sourceTree = "<group>"; };
 		51F94DB50E36F6B5A95BDC6D /* PlatformControlMac.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PlatformControlMac.h; sourceTree = "<group>"; };
 		26585E49ABF5E46A21471C87 /* PlatformControlMac.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PlatformControlMac.mm; sourceTree = "<group>"; };
-		508211BEB76659F0555106E9 /* CameraCaptureSourceHandle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CameraCaptureSourceHandle.h; sourceTree = "<group>"; };
+		7C1A5E2B4D8F4A6E9B3C0D13 /* CaptureSourceFacade.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CaptureSourceFacade.cpp; sourceTree = "<group>"; };
+		7C1A5E2B4D8F4A6E9B3C0D12 /* CaptureSourceFacade.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CaptureSourceFacade.h; sourceTree = "<group>"; };
 		E51AC860E15DD5748BE1F99D /* CaptureSourceSupport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CaptureSourceSupport.h; sourceTree = "<group>"; };
 		07CB46734E28654C089A5EA2 /* CameraCaptureSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCaptureSource.swift; sourceTree = "<group>"; };
+		4F95872AC0FF07EF6D52E4AE /* CameraCaptureDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCaptureDevices.swift; sourceTree = "<group>"; };
 		A48096F4917181343F869450 /* CaptureSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureSource.swift; sourceTree = "<group>"; };
 		488C3AC37FCB319C9FA5FDB8 /* AudioCaptureController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureController.swift; sourceTree = "<group>"; };
 		C341BDC42B1D39787CB2CFCE /* AudioCaptureDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureDevices.swift; sourceTree = "<group>"; };
-		248E3CE6798A4F369728E357 /* AudioCaptureControllerHandle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioCaptureControllerHandle.h; sourceTree = "<group>"; };
-		0BF208C601941937942E9DD0 /* DisplayCaptureSourceHandle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DisplayCaptureSourceHandle.h; sourceTree = "<group>"; };
+		0BF208C601941937942E9DD0 /* DisplayCaptureBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DisplayCaptureBridge.h; sourceTree = "<group>"; };
 		47EA194875FC99F2567F543A /* MockVideoSourceHandle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MockVideoSourceHandle.h; sourceTree = "<group>"; };
 		FD9EC5EA9CEEC9AEB824CE39 /* DisplayCaptureSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayCaptureSource.swift; sourceTree = "<group>"; };
 		670EC3FEF04B6E975506B5BD /* MockVideoSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MockVideoSettings.swift; path = ../../mock/MockVideoSettings.swift; sourceTree = "<group>"; };
 		E800A572C93BA84D0B242ABF /* MockVideoSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockVideoSource.swift; sourceTree = "<group>"; };
 		79E70DF11975D4B52ABB4495 /* ScreenCaptureKitCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureKitCapturer.swift; sourceTree = "<group>"; };
 		2877589F5EACD1A7F3B2B7BF /* ScreenCaptureKitSharingSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureKitSharingSessionManager.swift; sourceTree = "<group>"; };
-		07BB1E6E27176CCA001DF289 /* DisplayCaptureSourceCocoa.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = DisplayCaptureSourceCocoa.cpp; sourceTree = "<group>"; };
-		07BB1E6F27176CCA001DF289 /* DisplayCaptureSourceCocoa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DisplayCaptureSourceCocoa.h; sourceTree = "<group>"; };
 		07BD443A2E2818B800F37729 /* NodeHTMLConverter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NodeHTMLConverter.h; sourceTree = "<group>"; };
 		07BD443B2E28190000F37729 /* EditingHTMLConverter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EditingHTMLConverter.h; sourceTree = "<group>"; };
 		07C148292612955C00775828 /* JSMediaSessionReadyState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JSMediaSessionReadyState.h; sourceTree = "<group>"; };
@@ -9383,8 +9376,6 @@
 		07EE76E91BE96DB000F89133 /* MockRealtimeVideoSource.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = MockRealtimeVideoSource.cpp; sourceTree = "<group>"; };
 		07EE76EA1BE96DB000F89133 /* MockRealtimeVideoSource.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MockRealtimeVideoSource.h; sourceTree = "<group>"; };
 		55FAA38464BC7102FAFC1BD2 /* MockVideoSettings.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MockVideoSettings.h; sourceTree = "<group>"; };
-		07EE76ED1BEA619800F89133 /* MockRealtimeVideoSourceCocoa.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MockRealtimeVideoSourceCocoa.h; sourceTree = "<group>"; };
-		07EE76EE1BEA619800F89133 /* MockRealtimeVideoSourceCocoa.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = MockRealtimeVideoSourceCocoa.mm; sourceTree = "<group>"; };
 		07F5CFF22582A4F800662EF5 /* WebMAudioUtilitiesCocoa.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = WebMAudioUtilitiesCocoa.mm; sourceTree = "<group>"; };
 		07F5CFF42582A4F800662EF5 /* WebMAudioUtilitiesCocoa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebMAudioUtilitiesCocoa.h; sourceTree = "<group>"; };
 		07FDA6B32E16CA53008482F8 /* MediaSessionManagerInterface.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = MediaSessionManagerInterface.cpp; sourceTree = "<group>"; };
@@ -12173,7 +12164,6 @@
 		416A069623CCAA9F00347109 /* AudioMediaStreamTrackRenderer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioMediaStreamTrackRenderer.h; sourceTree = "<group>"; };
 		416A3A802B7D1CA200B855CF /* RTCLogsCallback.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RTCLogsCallback.h; sourceTree = "<group>"; };
 		416A3A812B7D1CA300B855CF /* RTCLogsCallback.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = RTCLogsCallback.idl; sourceTree = "<group>"; };
-		416CE4A4229DF12E00A8A686 /* RealtimeMediaSourceCenterCocoa.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = RealtimeMediaSourceCenterCocoa.mm; sourceTree = "<group>"; };
 		416D759F20C6441300D02D2C /* NetworkLoadInformation.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NetworkLoadInformation.h; sourceTree = "<group>"; };
 		416E0B37209BC3C2004A95D9 /* FetchIdentifier.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = FetchIdentifier.h; sourceTree = "<group>"; };
 		416E29A5102FA962007FC14E /* WorkerReportingProxy.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WorkerReportingProxy.h; sourceTree = "<group>"; };
@@ -29308,7 +29298,6 @@
 			isa = PBXGroup;
 			children = (
 				488C3AC37FCB319C9FA5FDB8 /* AudioCaptureController.swift */,
-				248E3CE6798A4F369728E357 /* AudioCaptureControllerHandle.h */,
 				C341BDC42B1D39787CB2CFCE /* AudioCaptureDevices.swift */,
 				41C3B89D2649B1B6004ED4DE /* AudioMediaStreamTrackRendererCocoa.cpp */,
 				41C3B89C2649B1B6004ED4DE /* AudioMediaStreamTrackRendererCocoa.h */,
@@ -29318,12 +29307,12 @@
 				41C3B89B2649B1B6004ED4DE /* AudioMediaStreamTrackRendererUnit.h */,
 				070363DA181A1CDC00C074A5 /* AVCaptureDeviceManager.h */,
 				070363DB181A1CDC00C074A5 /* AVCaptureDeviceManager.mm */,
-				070363DE181A1CDC00C074A5 /* AVVideoCaptureSource.h */,
-				070363DF181A1CDC00C074A5 /* AVVideoCaptureSource.mm */,
 				41878FA827282055002E1EDD /* BaseAudioMediaStreamTrackRendererUnit.h */,
+				4F95872AC0FF07EF6D52E4AE /* CameraCaptureDevices.swift */,
 				07CB46734E28654C089A5EA2 /* CameraCaptureSource.swift */,
-				508211BEB76659F0555106E9 /* CameraCaptureSourceHandle.h */,
 				A48096F4917181343F869450 /* CaptureSource.swift */,
+				7C1A5E2B4D8F4A6E9B3C0D13 /* CaptureSourceFacade.cpp */,
+				7C1A5E2B4D8F4A6E9B3C0D12 /* CaptureSourceFacade.h */,
 				E51AC860E15DD5748BE1F99D /* CaptureSourceSupport.h */,
 				3F8020331E9E381D00DEC61D /* CoreAudioCaptureDeviceManager.cpp */,
 				3F8020341E9E381D00DEC61D /* CoreAudioCaptureDeviceManager.h */,
@@ -29334,18 +29323,13 @@
 				07A6D8481FEB700B006441DE /* DisplayCaptureManagerCocoa.cpp */,
 				07A6D8491FEB700C006441DE /* DisplayCaptureManagerCocoa.h */,
 				FD9EC5EA9CEEC9AEB824CE39 /* DisplayCaptureSource.swift */,
-				07BB1E6E27176CCA001DF289 /* DisplayCaptureSourceCocoa.cpp */,
-				07BB1E6F27176CCA001DF289 /* DisplayCaptureSourceCocoa.h */,
-				0BF208C601941937942E9DD0 /* DisplayCaptureSourceHandle.h */,
+				0BF208C601941937942E9DD0 /* DisplayCaptureBridge.h */,
 				41878FAB272934E6002E1EDD /* IncomingAudioMediaStreamTrackRendererUnit.cpp */,
 				41878FAA27282057002E1EDD /* IncomingAudioMediaStreamTrackRendererUnit.h */,
 				4174E9202535DCDD00FE4202 /* MediaStreamTrackAudioSourceProviderCocoa.cpp */,
 				4174E91E2535DCD600FE4202 /* MediaStreamTrackAudioSourceProviderCocoa.h */,
 				25E5507B370B4CBCA8AA007E /* MicrophoneCaptureSource.swift */,
 				0744ECEB1E0C4AE5000D0944 /* MockAudioCaptureUnit.h */,
-				0744ECEC1E0C4AE5000D0944 /* MockAudioCaptureUnit.mm */,
-				07EE76ED1BEA619800F89133 /* MockRealtimeVideoSourceCocoa.h */,
-				07EE76EE1BEA619800F89133 /* MockRealtimeVideoSourceCocoa.mm */,
 				670EC3FEF04B6E975506B5BD /* MockVideoSettings.swift */,
 				E800A572C93BA84D0B242ABF /* MockVideoSource.swift */,
 				47EA194875FC99F2567F543A /* MockVideoSourceHandle.h */,
@@ -29354,7 +29338,6 @@
 				41CB840025CAB7B00010E2B1 /* RealtimeIncomingVideoSourceCocoa.h */,
 				5CDD83391E4324BB00621E83 /* RealtimeIncomingVideoSourceCocoa.mm */,
 				4A0FFAA31AAF5EF60062803B /* RealtimeMediaSourceCenterCocoa.cpp */,
-				416CE4A4229DF12E00A8A686 /* RealtimeMediaSourceCenterCocoa.mm */,
 				41103AA71E39790A00769F14 /* RealtimeOutgoingAudioSourceCocoa.cpp */,
 				41103AA81E39790A00769F14 /* RealtimeOutgoingAudioSourceCocoa.h */,
 				5CDD833B1E4324BB00621B83 /* RealtimeOutgoingVideoSourceCocoa.cpp */,
@@ -46420,7 +46403,6 @@
 				FD315FFC12B0267600C1A359 /* AudioBufferSourceNode.h in Headers */,
 				8378878224D8A609000D4A5B /* AudioBufferSourceOptions.h in Headers */,
 				FD31607C12B026F700C1A359 /* AudioBus.h in Headers */,
-				87AE5B4AC498485076B738CE /* AudioCaptureControllerHandle.h in Headers */,
 				FD31607E12B026F700C1A359 /* AudioChannel.h in Headers */,
 				FD31600512B0267600C1A359 /* AudioContext.h in Headers */,
 				E785D96224B7F7350014DB21 /* AudioContextLatencyCategory.h in Headers */,
@@ -46548,7 +46530,6 @@
 				070363E2181A1CDC00C074A5 /* AVCaptureDeviceManager.h in Headers */,
 				41F898F628ED702A0070549C /* AvcEncoderConfig.h in Headers */,
 				CD336F6217F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.h in Headers */,
-				41C7678C2D004D030014EB38 /* AVVideoCaptureSource.h in Headers */,
 				489DE32B2F3BA429008530FF /* AXAnnouncementTypes.h in Headers */,
 				2914E3081CAB5A440049966F /* AXAttachmentHelpers.h in Headers */,
 				42D67B74A549D4BCED7A519E /* AXChildIterator.h in Headers */,
@@ -46711,7 +46692,6 @@
 				E43AF8E71AC5B7EC00CA717E /* CacheValidation.h in Headers */,
 				7C1E8D011ED0C2DA00B1D983 /* CallbackResult.h in Headers */,
 				C0A11A010000000000000005 /* CallToActionLabel.h in Headers */,
-				E5EE565393DEC49CCF5EE57F /* CameraCaptureSourceHandle.h in Headers */,
 				AAF09F0B2D2CEFA09FE51B86 /* CanBeCrossOriginIsolated.h in Headers */,
 				EFCC6C8F20FE914400A2321B /* CanvasActivityRecord.h in Headers */,
 				313171561FB079E5008D91FC /* CanvasBase.h in Headers */,
@@ -46751,6 +46731,7 @@
 				07B7116F1D899E63009F0FFB /* CaptureDeviceManager.h in Headers */,
 				416F429229C0BB8E00C080DC /* CaptureDeviceWithCapabilities.h in Headers */,
 				B1731F451CE61175C3D39369 /* CaptureSourceDecisions.h in Headers */,
+				7C1A5E2B4D8F4A6E9B3C0D11 /* CaptureSourceFacade.h in Headers */,
 				CB0A4BC15CA8369C99FD0C5A /* CaptureSourceSupport.h in Headers */,
 				0742C4FD2926C73C00D26990 /* CaretAnimator.h in Headers */,
 				44A678412CAE887B003757E5 /* CaretPosition.h in Headers */,
@@ -47534,8 +47515,8 @@
 				7EDAAFC919A2CCDC0034DFD1 /* DiskCacheMonitorCocoa.h in Headers */,
 				07ED19382762769400AF1EC5 /* DisplayCaptureManager.h in Headers */,
 				07C6778629ACFB820083C923 /* DisplayCapturePromptType.h in Headers */,
-				07BB1E7027176CD9001DF289 /* DisplayCaptureSourceCocoa.h in Headers */,
-				525B81E60AA9407EF00D3327 /* DisplayCaptureSourceHandle.h in Headers */,
+				525B81E60AA9407EF00D3327 /* DisplayCaptureBridge.h in Headers */,
+				F0DACCED7A5BCC05D19AB3D3 /* DisplayCaptureManagerCocoa.h in Headers */,
 				0FE5FBD31C3DD51E0007A2CA /* DisplayList.h in Headers */,
 				7261481C2A97C66F00B75E32 /* DisplayListItem.h in Headers */,
 				0FE5FBD51C3DD51E0007A2CA /* DisplayListItems.h in Headers */,
@@ -50045,7 +50026,6 @@
 				07D6A4F41BED5F8800174146 /* MockRealtimeAudioSource.h in Headers */,
 				4A0FFA9E1AAF5E7E0062803B /* MockRealtimeMediaSourceCenter.h in Headers */,
 				07EE76EC1BE96DB000F89133 /* MockRealtimeVideoSource.h in Headers */,
-				07EE76EF1BEA619800F89133 /* MockRealtimeVideoSourceCocoa.h in Headers */,
 				CDF2B0171820540700F2B424 /* MockSourceBufferPrivate.h in Headers */,
 				CDF2B0191820540700F2B424 /* MockTracks.h in Headers */,
 				96C2E62836E98DDD9F546616 /* MockVideoSettings.h in Headers */,
@@ -53608,12 +53588,12 @@
 				0738E5EC2499839000DA101C /* AVOutputDeviceMenuControllerTargetPicker.mm in Sources */,
 				CD336F6117F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.mm in Sources */,
 				B4A4B0010000000000000002 /* AVTrackPrivateAVFObjCImpl.swift in Sources */,
-				4996C0F627177488002C125D /* AVVideoCaptureSource.mm in Sources */,
 				F94B12816CDF409E961D0FD8 /* BiquadKernel.swift in Sources */,
 				08473BF78C412A3FCB42B366 /* BitReader.swift in Sources */,
 				CA38D08B34C7904DF472CD2E /* ByteCursor.swift in Sources */,
 				4A01C0BFDB37FC20485E98D8 /* CAAudioStreamDescription.swift in Sources */,
 				32F3E81AEAF3467D8F698B2E /* CacheValidation.swift in Sources */,
+				3DA522872903949C7C650BF6 /* CameraCaptureDevices.swift in Sources */,
 				889F75B279953818A0D73600 /* CameraCaptureSource.swift in Sources */,
 				3922E9C8B2BA4F111457CC32 /* CaptureSource.swift in Sources */,
 				0018965870624AA6306272D7 /* CaptureSourceDecisions.swift in Sources */,

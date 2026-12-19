@@ -41,8 +41,9 @@ import Dispatch
 public import Foundation
 import Synchronization
 public import WebCore_Private.Core.CaptureSourceDecisions
+import WebCore_Private.Core.CaptureSourceFacade
 import WebCore_Private.Core.CaptureSourceSupport
-import WebCore_Private.Core.DisplayCaptureSourceHandle
+import WebCore_Private.Core.DisplayCaptureBridge
 import WebCore_Private.Core.MediaConstraintsEvaluation
 import WebCore_Private.Core.MockRealtimeMediaSourceCenter
 import WebCore_Private.Core.RealtimeMediaSourceCenter
@@ -380,11 +381,21 @@ extension CaptureCapabilities {
     func captureSourceStarted()
     func captureSourceStopped()
     func captureSourceMutedChanged()
+    // The source's own setMuted(), as opposed to an interruption: its default is captureSourceMutedChanged().
+    func captureSourceMutedBySetMuted()
     func captureSourceSettingsChanged()
     func captureSourceConfigurationChanged()
     func captureSourceAudioUnitWillStart()
     // Whether the observer keeps the source from ending.
     func captureSourcePreventsEnding() -> Bool
+}
+
+@_spi(WebKitGPU)
+extension CaptureSourceObserver {
+    /// An observer that does not tell the source's own mute from an interruption's hears both as a change of muted.
+    public func captureSourceMutedBySetMuted() {
+        captureSourceMutedChanged()
+    }
 }
 
 // What RealtimeMediaSource::VideoFrameObserver gets, on the thread the source produces frames on.
@@ -441,7 +452,10 @@ final class CaptureVideoFrameFanOut: Sendable {
         guard isDisplay else {
             return WebCore.CaptureSourceDecisions.resizedVideoFrameSize(desired, actual)
         }
-        let size = WebCore.DisplayCaptureSourceHandle.resizedVideoFrameSize(WebCore.DisplayCaptureSize(width: desired.width, height: desired.height), WebCore.DisplayCaptureSize(width: actual.width, height: actual.height))
+        let size = displayCaptureResizedVideoFrameSize(
+            WebCore.DisplayCaptureSize(width: desired.width, height: desired.height),
+            WebCore.DisplayCaptureSize(width: actual.width, height: actual.height)
+        )
         return WebCore.CaptureSourceSize(width: size.width, height: size.height)
     }
 
@@ -561,6 +575,17 @@ protocol CaptureSourceBackend: AnyObject {
     func settingsDidChange(_ flags: CaptureSettingsFlags)
     func settings() -> CaptureSettings
     func capabilities() -> CaptureCapabilities
+    // The same, for the source that calls: a backend that overrides them reads the source it is given, not its weak reference
+    // to it, whose load and release take the slow path of a reference count that has a side table.
+    func settingsDidChange(_ flags: CaptureSettingsFlags, of source: CaptureSource)
+    func settings(of source: CaptureSource) -> CaptureSettings
+    func applyFrameRateAndZoom(frameRate: Double, zoom: Double, preset: CapturePreset?, of source: CaptureSource) -> Bool
+    // The size and frame rate that settings() reports, which a video source's best preset is searched from.
+    func settingsSizeAndFrameRate(of source: CaptureSource) -> (width: UInt32, height: UInt32, frameRate: Float)
+    // Whether the source sends the notifications of the changes that applying constraints makes once, after the last of them,
+    // and settingsDidChange() the flags of all of them: a backend whose settingsDidChange() reads the source's state, and
+    // not the order of the changes, says yes.
+    var coalescesSettingsNotifications: Bool { get }
     // Video sources: their presets, which apply a size, frame rate and zoom; the frame rotation; photos.
     func presets() -> [CapturePreset]
     func applyFrameRateAndZoom(frameRate: Double, zoom: Double, preset: CapturePreset?) -> Bool
@@ -596,6 +621,27 @@ extension CaptureSourceBackend {
     }
 
     func settingsDidChange(_ flags: CaptureSettingsFlags) {
+    }
+
+    func settingsDidChange(_ flags: CaptureSettingsFlags, of source: CaptureSource) {
+        settingsDidChange(flags)
+    }
+
+    func settings(of source: CaptureSource) -> CaptureSettings {
+        settings()
+    }
+
+    func applyFrameRateAndZoom(frameRate: Double, zoom: Double, preset: CapturePreset?, of source: CaptureSource) -> Bool {
+        applyFrameRateAndZoom(frameRate: frameRate, zoom: zoom, preset: preset)
+    }
+
+    func settingsSizeAndFrameRate(of source: CaptureSource) -> (width: UInt32, height: UInt32, frameRate: Float) {
+        let settings = settings(of: source)
+        return (settings.width, settings.height, settings.frameRate)
+    }
+
+    var coalescesSettingsNotifications: Bool {
+        false
     }
 
     func presets() -> [CapturePreset] {
@@ -692,6 +738,27 @@ struct CapturePreset: Sendable {
     var isZoomSupported: Bool {
         minZoom != 1 || maxZoom != 1
     }
+
+    // Whether the ranges are in the order that sorting them by minimum gives (equal minimums included), which a sort
+    // would leave as it is, and copy.
+    var hasSortedFrameRateRanges: Bool {
+        var previous = -Double.infinity
+        for range in frameRateRanges {
+            if !(previous <= range.minimum) {
+                return false
+            }
+            previous = range.minimum
+        }
+        return true
+    }
+
+    var maxFrameRate: Double {
+        var result = 0.0
+        for range in frameRateRanges where result < range.maximum {
+            result = range.maximum
+        }
+        return result
+    }
 }
 
 // MARK: Source
@@ -707,8 +774,12 @@ private let unknownConstraint: UInt8 = 0
     let backend: any CaptureSourceBackend
     let frames: CaptureVideoFrameFanOut
 
-    private var observers: [ObjectIdentifier: () -> (any CaptureSourceObserver)?] = [:]
-    private var observerOrder: [ObjectIdentifier] = []
+    // The observers in the order they were added, each held weakly: one array, so that telling them takes no lookup.
+    private struct ObserverEntry {
+        let identifier: ObjectIdentifier
+        weak var observer: (any CaptureSourceObserver)?
+    }
+    private var observerEntries: [ObserverEntry] = []
 
     public private(set) var isProducingData = false
     public private(set) var isEnded = false
@@ -717,8 +788,42 @@ private let unknownConstraint: UInt8 = 0
     public private(set) var fitnessScore: Double = 0
     public private(set) var name: Swift.String
     public private(set) var persistentID: Swift.String
+    private var hashedIDValue: Swift.String?
+    private var hashedGroupIDValue: Swift.String?
+    // Whether the facade's hashes are the ids that its callers read, which come to the facade's callers from the facade's own.
+    // Where the ids that the constraint engine reads come from: the facade supplies them (and settings and capabilities
+    // carry none), or this source hashes them, once.
+    private enum ConstraintIDs {
+        case unhashed
+        case hashed(id: WTF.String, group: WTF.String)
+        case suppliedByFacade(id: WTF.String, group: WTF.String)
+    }
+    private var constraintIDsState = ConstraintIDs.unhashed
     private var pendingSettingsDidChangeNotification = false
     private var settingsCapabilitiesUpdateCount = 0
+    // The notifications of the changes that applying constraints makes, which the source sends as one when its backend says so.
+    private let coalescesSettingsNotifications: Bool
+    private var notificationBatch = NotificationBatch()
+
+    private struct NotificationBatch {
+        var isOpen = false
+        var count: UInt32 = 0
+        var firstFlags: CaptureSettingsFlags = []
+        var flags: CaptureSettingsFlags = []
+
+        mutating func add(_ added: CaptureSettingsFlags) {
+            if count == 0 {
+                firstFlags = added
+            }
+            count += 1
+            flags.formUnion(added)
+        }
+    }
+    // The facade's mirror of the values below: told the state after each change, before the observers hear of it.
+    var stateObserver: ((WebCore.CaptureSourceState) -> Void)?
+    // The changes a backend's initial values stand for, one notification each, as the C++ source made them in its constructor.
+    private(set) var initialNotifications: [CaptureSettingsFlags] = []
+    private(set) var presetsVersion: UInt32 = 0
 
     // RealtimeMediaSource's settings.
     private var requestedSize = WebCore.CaptureSourceSize()
@@ -735,6 +840,11 @@ private let unknownConstraint: UInt8 = 0
 
     // RealtimeVideoCaptureSource's presets and operation queue.
     private var cachedPresets: [CapturePreset]?
+    // The capabilities as the engine reads them, of a video source only: kept until its configuration or presets change,
+    // as the C++ source does for audio as well, whose capabilities are built again for each evaluation here.
+    private var cachedConstraintCapabilities: WebCore.MediaConstraintsCapabilities?
+    private var cachedPresetTable: (presets: [WebCore.MediaVideoPresetValues], ranges: [WebCore.MediaFrameRateRangeValues])?
+    private var cachedPresetFacts: (zoomSupported: Bool, canBePowerEfficient: Bool)?
     private var currentPreset: CapturePreset?
     public private(set) var mutedForPhotoCapture = false
     private var pendingOperations: [PendingOperation] = []
@@ -752,6 +862,7 @@ private let unknownConstraint: UInt8 = 0
         name = device.label
         persistentID = device.persistentID
         frames = CaptureVideoFrameFanOut(canUseIOSurface: true, isDisplay: backend.isDisplay)
+        coalescesSettingsNotifications = backend.coalescesSettingsNotifications
         backend.source = self
     }
 
@@ -765,12 +876,57 @@ private let unknownConstraint: UInt8 = 0
 
     // MARK: Hashed IDs
 
+    // Hashed once, as RealtimeMediaSource::initializeIds() does, and again after setName(): the facade's own values seed them.
     public var hashedID: Swift.String {
-        CaptureSource.hash(persistentID, device.isEphemeral ? device.ephemeralDeviceSalt : device.persistentDeviceSalt)
+        if let hashedIDValue {
+            return hashedIDValue
+        }
+        let value = CaptureSource.hash(persistentID, device.isEphemeral ? device.ephemeralDeviceSalt : device.persistentDeviceSalt)
+        hashedIDValue = value
+        return value
     }
 
     public var hashedGroupID: Swift.String {
-        CaptureSource.hash(device.groupID, device.ephemeralDeviceSalt)
+        if let hashedGroupIDValue {
+            return hashedGroupIDValue
+        }
+        let value = CaptureSource.hash(device.groupID, device.ephemeralDeviceSalt)
+        hashedGroupIDValue = value
+        return value
+    }
+
+    // The ids that settings and capabilities carry: a source of a facade carries none, as the facade's callers read the
+    // facade's own hashes, which the constraints are evaluated against as well.
+    private var idsAreSuppliedByFacade: Bool {
+        if case .suppliedByFacade = constraintIDsState {
+            return true
+        }
+        return false
+    }
+
+    var settingsHashedID: Swift.String {
+        idsAreSuppliedByFacade ? "" : hashedID
+    }
+
+    var settingsHashedGroupID: Swift.String {
+        idsAreSuppliedByFacade ? "" : hashedGroupID
+    }
+
+    func seedHashedIDs(_ hashedID: WTF.String, _ hashedGroupID: WTF.String) {
+        constraintIDsState = .suppliedByFacade(id: hashedID, group: backend.isDisplay ? WTF.String() : hashedGroupID)
+    }
+
+    // What the constraint engine reads of the ids: a display source has no group, as its settings carry none.
+    private func constraintIDs() -> (id: WTF.String, group: WTF.String) {
+        switch constraintIDsState {
+        case .hashed(let id, let group), .suppliedByFacade(let id, let group):
+            return (id: id, group: group)
+        case .unhashed:
+            let id = captureWTFString(hashedID)
+            let group = backend.isDisplay ? WTF.String() : captureWTFString(hashedGroupID)
+            constraintIDsState = .hashed(id: id, group: group)
+            return (id: id, group: group)
+        }
     }
 
     // RealtimeMediaSourceCenter::hashStringWithSalt().
@@ -782,28 +938,34 @@ private let unknownConstraint: UInt8 = 0
 
     public func addObserver(_ observer: any CaptureSourceObserver) {
         let identifier = ObjectIdentifier(observer)
-        if observers[identifier] == nil {
-            observerOrder.append(identifier)
+        let entry = ObserverEntry(identifier: identifier, observer: observer)
+        if let index = observerEntries.firstIndex(where: { $0.identifier == identifier }) {
+            observerEntries[index] = entry
+        } else {
+            observerEntries.append(entry)
         }
-        observers[identifier] = { [weak observer] in observer }
     }
 
     public func removeObserver(_ observer: any CaptureSourceObserver) {
         let identifier = ObjectIdentifier(observer)
-        observers[identifier] = nil
-        observerOrder.removeAll { $0 == identifier }
-        if liveObservers().isEmpty {
+        observerEntries.removeAll { $0.identifier == identifier }
+        if !observerEntries.contains(where: { $0.observer != nil }) {
             stop()
         }
     }
 
     private func liveObservers() -> [any CaptureSourceObserver] {
-        observerOrder.compactMap { observers[$0]?() }
+        observerEntries.compactMap { $0.observer }
     }
 
+    // The observers that are alive as each is reached, of those there were when this began: the array is copied by reference
+    // and not changed under the loop.
     private func forEachObserver(_ body: (any CaptureSourceObserver) -> Void) {
-        for observer in liveObservers() {
-            body(observer)
+        let entries = observerEntries
+        for entry in entries {
+            if let observer = entry.observer {
+                body(observer)
+            }
         }
     }
 
@@ -892,8 +1054,13 @@ private let unknownConstraint: UInt8 = 0
             start()
         }
         if changed {
-            forEachObserver { $0.captureSourceMutedChanged() }
+            forEachObserver { $0.captureSourceMutedBySetMuted() }
         }
+    }
+
+    // The muted flag alone, which the facade's setMuted() assigns before RealtimeMediaSource::setMuted() runs.
+    func assignMuted(_ muted: Bool) {
+        self.muted = muted
     }
 
     // RealtimeMediaSource::notifyMutedChange(), for an interruption.
@@ -906,6 +1073,7 @@ private let unknownConstraint: UInt8 = 0
     }
 
     func configurationChanged() {
+        cachedConstraintCapabilities = nil
         forEachObserver { $0.captureSourceConfigurationChanged() }
     }
 
@@ -916,6 +1084,9 @@ private let unknownConstraint: UInt8 = 0
     func setName(_ name: Swift.String, persistentID: Swift.String) {
         self.name = name
         self.persistentID = persistentID
+        hashedIDValue = nil
+        constraintIDsState = .unhashed
+        cachedConstraintCapabilities = nil
     }
 
     public func setIsInBackground(_ isInBackground: Bool) {
@@ -968,7 +1139,7 @@ private let unknownConstraint: UInt8 = 0
     // MARK: Settings
 
     public func settings() -> CaptureSettings {
-        backend.settings()
+        backend.settings(of: self)
     }
 
     public func capabilities() -> CaptureCapabilities {
@@ -983,9 +1154,51 @@ private let unknownConstraint: UInt8 = 0
         WebCore.CaptureSourceDecisions.resolvedSize(requestedSize, intrinsicSize)
     }
 
+    // What the facade mirrors in RealtimeMediaSource's fields, for the flags of a change.
+    func state(_ flags: CaptureSettingsFlags) -> WebCore.CaptureSourceState {
+        var state = WebCore.CaptureSourceState()
+        state.width = requestedSize.width
+        state.height = requestedSize.height
+        state.intrinsicWidth = intrinsicSize.width
+        state.intrinsicHeight = intrinsicSize.height
+        state.frameRate = frameRate
+        state.zoom = zoom
+        state.volume = volume
+        state.sampleRate = sampleRate
+        state.sampleSize = sampleSize
+        state.flags = flags.rawValue
+        state.presetsVersion = presetsVersion
+        state.facingMode = facingMode.rawValue
+        state.whiteBalanceMode = whiteBalanceMode.rawValue
+        state.torch = torch
+        state.echoCancellation = echoCancellation
+        return state
+    }
+
     func notifySettingsDidChange(_ flags: CaptureSettingsFlags) {
-        settingsCapabilitiesUpdateCount += 1
-        backend.settingsDidChange(flags)
+        if notificationBatch.isOpen {
+            notificationBatch.add(flags)
+            return
+        }
+        sendSettingsDidChange(flags: flags, firstFlags: flags, count: 1)
+    }
+
+    // The notifications of a batch as one: the backend is told of the flags of all of them, and the facade of the first's flags and
+    // the number of them, so that it makes each as it made the notifications one by one.
+    private func closeNotificationBatch() {
+        let batch = notificationBatch
+        notificationBatch = NotificationBatch()
+        if batch.count != 0 {
+            sendSettingsDidChange(flags: batch.flags, firstFlags: batch.firstFlags, count: batch.count)
+        }
+    }
+
+    private func sendSettingsDidChange(flags: CaptureSettingsFlags, firstFlags: CaptureSettingsFlags, count: UInt32) {
+        settingsCapabilitiesUpdateCount += Int(count)
+        backend.settingsDidChange(flags, of: self)
+        var notification = state(firstFlags)
+        notification.extraNotifications = count - 1
+        stateObserver?(notification)
         if pendingSettingsDidChangeNotification {
             return
         }
@@ -1014,6 +1227,14 @@ private let unknownConstraint: UInt8 = 0
             return
         }
         intrinsicSize = size
+        var intrinsicState = state([])
+        if notifyObservers, stateObserver != nil {
+            // The facade defers the notification on the queue of its own, as RealtimeMediaSource::setIntrinsicSize() does.
+            intrinsicState.deferredFlags = CaptureSettingsFlags([.width, .height]).rawValue
+            stateObserver?(intrinsicState)
+            return
+        }
+        stateObserver?(intrinsicState)
         if notifyObservers {
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
@@ -1097,7 +1318,26 @@ private let unknownConstraint: UInt8 = 0
     }
 
     // The values a backend starts with, without notifying the observers.
-    func initialize(frameRate: Double? = nil, facingMode: CaptureFacingMode? = nil, size: WebCore.CaptureSourceSize? = nil, intrinsicSize: WebCore.CaptureSourceSize? = nil, volume: Double? = nil, sampleRate: Int32? = nil, echoCancellation: Bool? = nil) {
+    // A backend whose C++ original set them with the notifying setters passes notifiesInitialValues: the changes are then
+    // initialNotifications.
+    func initialize(
+        frameRate: Double? = nil,
+        facingMode: CaptureFacingMode? = nil,
+        size: WebCore.CaptureSourceSize? = nil,
+        intrinsicSize: WebCore.CaptureSourceSize? = nil,
+        volume: Double? = nil,
+        sampleRate: Int32? = nil,
+        echoCancellation: Bool? = nil,
+        notifiesInitialValues: Bool = false
+    ) {
+        if notifiesInitialValues {
+            if let frameRate, frameRate != self.frameRate {
+                initialNotifications.append(.frameRate)
+            }
+            if let facingMode, facingMode != self.facingMode {
+                initialNotifications.append(.facingMode)
+            }
+        }
         if let frameRate {
             self.frameRate = frameRate
             frames.setRequestedFrameRate(frameRate)
@@ -1136,10 +1376,10 @@ private let unknownConstraint: UInt8 = 0
         if let cachedPresets {
             return cachedPresets
         }
-        let presets = backend.presets().map { preset in
-            var preset = preset
-            preset.frameRateRanges.sort { $0.minimum < $1.minimum }
-            return preset
+        var presets = backend.presets()
+        for index in presets.indices where !presets[index].hasSortedFrameRateRanges {
+            // Not a closure, which a main actor method's would check the executor of for each comparison.
+            presets[index].frameRateRanges.sort(by: frameRateRangeStartsBefore)
         }
         cachedPresets = presets
         return presets
@@ -1147,12 +1387,39 @@ private let unknownConstraint: UInt8 = 0
 
     func presetsDidChange() {
         cachedPresets = nil
+        cachedPresetTable = nil
+        cachedPresetFacts = nil
+        cachedConstraintCapabilities = nil
+        presetsVersion &+= 1
+        stateObserver?(state([]))
     }
 
-    var canBePowerEfficient: Bool {
+    private var presetFacts: (zoomSupported: Bool, canBePowerEfficient: Bool) {
+        if let cachedPresetFacts {
+            return cachedPresetFacts
+        }
         let presets = presets()
-        return presets.contains(where: \.isEfficient) && presets.contains(where: { !$0.isEfficient })
+        var hasEfficient = false
+        var hasInefficient = false
+        var hasZoom = false
+        for preset in presets {
+            if preset.isEfficient {
+                hasEfficient = true
+            } else {
+                hasInefficient = true
+            }
+            if preset.isZoomSupported {
+                hasZoom = true
+            }
+        }
+        let facts = (hasZoom, hasEfficient && hasInefficient)
+        cachedPresetFacts = facts
+        return facts
     }
+
+    var isZoomSupportedByPresets: Bool { presetFacts.zoomSupported }
+
+    var canBePowerEfficient: Bool { presetFacts.canBePowerEfficient }
 
     var currentPresetIsEfficient: Bool {
         currentPreset?.isEfficient ?? false
@@ -1162,7 +1429,7 @@ private let unknownConstraint: UInt8 = 0
     func updateVideoCapabilities(_ capabilities: inout WebCore.CaptureCapabilityValues) {
         var ranges = WebCore.CaptureVideoCapabilityRanges()
         for preset in presets() {
-            ranges.addPreset(preset.width, preset.height, preset.minZoom, preset.maxZoom, preset.frameRateRanges.map(\.maximum).max() ?? 0)
+            ranges.addPreset(preset.width, preset.height, preset.minZoom, preset.maxZoom, preset.maxFrameRate)
         }
         let values = ranges.ranges(backend.canResizeVideoFrames)
         guard values.widthMax != 0 else {
@@ -1181,7 +1448,10 @@ private let unknownConstraint: UInt8 = 0
     }
 
     // The presets and their frame rate ranges, as the constraint engine reads them.
-    private func presetTable() -> (presets: [WebCore.MediaVideoPresetValues], ranges: [WebCore.MediaFrameRateRangeValues]) {
+    func presetTable() -> (presets: [WebCore.MediaVideoPresetValues], ranges: [WebCore.MediaFrameRateRangeValues]) {
+        if let cachedPresetTable {
+            return cachedPresetTable
+        }
         var presetValues: [WebCore.MediaVideoPresetValues] = []
         var ranges: [WebCore.MediaFrameRateRangeValues] = []
         for preset in presets() {
@@ -1190,15 +1460,23 @@ private let unknownConstraint: UInt8 = 0
                 ranges.append(WebCore.MediaFrameRateRangeValues(minimum: range.minimum, maximum: range.maximum))
             }
         }
+        cachedPresetTable = (presetValues, ranges)
         return (presetValues, ranges)
     }
 
     // MARK: Constraints
 
     // What the constraint engine reads of this source besides the constraints.
-    private func constraintSourceValues() -> WebCore.CaptureConstraintsSourceValues {
+    private func constraintSourceValues(usesPresets: Bool) -> WebCore.CaptureConstraintsSourceValues {
         var values = WebCore.CaptureConstraintsSourceValues()
-        values.capabilities = constraintCapabilities(capabilities())
+        if let cachedConstraintCapabilities {
+            values.capabilities = cachedConstraintCapabilities
+        } else {
+            values.capabilities = constraintCapabilities(capabilities())
+            if isVideo {
+                cachedConstraintCapabilities = values.capabilities
+            }
+        }
         let size = self.size
         values.width = size.width
         values.height = size.height
@@ -1209,8 +1487,9 @@ private let unknownConstraint: UInt8 = 0
         values.sampleSize = sampleSize
         values.facingModeFitnessScoreAdjustment = backend.facingModeFitnessScoreAdjustment
         values.isCamera = device.kind == .camera
-        values.usesPresets = !presets().isEmpty
+        values.usesPresets = usesPresets
         values.canResizeVideoFrames = backend.canResizeVideoFrames
+        values.hasMicrophoneSampleRates = device.kind == .microphone
         return values
     }
 
@@ -1218,7 +1497,9 @@ private let unknownConstraint: UInt8 = 0
         let table = presetTable()
         let presets: Span<WebCore.MediaVideoPresetValues> = table.presets.span
         let ranges: Span<WebCore.MediaFrameRateRangeValues> = table.ranges.span
-        return WebCore.evaluateCaptureConstraints(constraints, captureWTFString(hashedID), captureWTFString(settings().groupId), constraintSourceValues(), presets, ranges, purpose)
+        let ids = constraintIDs()
+        let values = constraintSourceValues(usesPresets: !presets.isEmpty)
+        return WebCore.evaluateCaptureConstraints(constraints, ids.id, ids.group, values, presets, ranges, purpose)
     }
 
     // RealtimeMediaSource::hasAnyInvalidConstraint(), which notes the fitness score.
@@ -1238,6 +1519,11 @@ private let unknownConstraint: UInt8 = 0
             return WebCore.MediaVideoPresetConstraints()
         }
         return evaluation.videoPresetConstraints
+    }
+
+    // Whether applyConstraints() applies them now, and does not queue them behind the operations in flight.
+    var appliesConstraintsNow: Bool {
+        !(isVideo && (captureInFlight || !pendingOperations.isEmpty))
     }
 
     // RealtimeVideoCaptureSource::applyConstraints(): after the operations in flight.
@@ -1264,6 +1550,9 @@ private let unknownConstraint: UInt8 = 0
             return
         }
         backend.startApplyingConstraints()
+        if coalescesSettingsNotifications {
+            notificationBatch.isOpen = true
+        }
         let presetConstraints = evaluation.videoPresetConstraints
         if presetConstraints.hasWidth || presetConstraints.hasHeight || presetConstraints.hasFrameRate || presetConstraints.hasZoom {
             setSizeFrameRateAndZoom(presetConstraints)
@@ -1288,6 +1577,9 @@ private let unknownConstraint: UInt8 = 0
         }
         if evaluation.setsTorch {
             setTorch(evaluation.torch)
+        }
+        if notificationBatch.isOpen {
+            closeNotificationBatch()
         }
         backend.endApplyingConstraints()
     }
@@ -1330,7 +1622,7 @@ private let unknownConstraint: UInt8 = 0
     }
 
     private func applyFrameRateAndZoom(frameRate: Double, zoom: Double, preset: CapturePreset?) {
-        if backend.applyFrameRateAndZoom(frameRate: frameRate, zoom: zoom, preset: preset), let preset {
+        if backend.applyFrameRateAndZoom(frameRate: frameRate, zoom: zoom, preset: preset, of: self), let preset {
             currentPreset = preset
             setIntrinsicSize(WebCore.CaptureSourceSize(width: preset.width, height: preset.height))
         }
@@ -1338,7 +1630,7 @@ private let unknownConstraint: UInt8 = 0
 
     // RealtimeVideoCaptureSource::bestSupportedSizeFrameRateAndZoomConsideringObservers().
     private func bestPreset(_ constraints: WebCore.MediaVideoPresetConstraints) -> WebCore.MediaVideoPresetMatch? {
-        let settings = self.settings()
+        let settings = backend.settingsSizeAndFrameRate(of: self)
         var search = WebCore.MediaVideoPresetSearch()
         search.constraints = constraints
         search.hasSeveralVideoFrameObserversWithAdaptors = frames.observersWithAdaptorCount > 1
@@ -1473,6 +1765,13 @@ private let unknownConstraint: UInt8 = 0
     }
 }
 
+nonisolated func frameRateRangeStartsBefore(
+    _ first: (minimum: Double, maximum: Double),
+    _ second: (minimum: Double, maximum: Double)
+) -> Bool {
+    first.minimum < second.minimum
+}
+
 // A WTF::String for the C++ that the capture sources call.
 func captureWTFString(_ string: Swift.String) -> WTF.String {
     WTF.String(string as CFString)
@@ -1513,6 +1812,22 @@ private func constraintCapabilities(_ capabilities: CaptureCapabilities) -> WebC
     values.supportsTorch = supported.contains(.torch)
     values.supportsBackgroundBlur = supported.contains(.backgroundBlur)
     return values
+}
+
+extension WebCore.RealtimeMediaSourceCenter {
+    /// Whether the app stops audio capture when its page is hidden: not when an iOS app has the audio background mode.
+    @cxx
+    @implementation
+    public static func shouldInterruptAudioOnPageVisibilityChange() -> Bool {
+        #if WTF_PLATFORM_IOS_FAMILY || WTF_PLATFORM_VISION
+        guard let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [Any] else {
+            return true
+        }
+        return !modes.contains { ($0 as? Swift.String) == "audio" }
+        #else
+        false
+        #endif
+    }
 }
 
 // MARK: Factory
@@ -1581,11 +1896,12 @@ private func constraintCapabilities(_ capabilities: CaptureCapabilities) -> WebC
         return .success(CaptureSource(device: device, pageIdentifier: pageIdentifier, backend: backend))
     }
 
-    // DisplayCaptureSourceCocoa::create().
+    // DisplayCaptureSourceCocoa::create(). Without ScreenCaptureKit it answers the empty result: a failure with no message
+    // and no denial reason, which the facade returns as that.
     private static func createDisplay(_ device: CaptureDeviceDescription, _ pageIdentifier: UInt64) -> Result<CaptureSource, CaptureSourceFailure> {
 #if HAVE_SCREEN_CAPTURE_KIT
         guard WebCore.ScreenCaptureKitSharingSession.isFrameworkAvailable() else {
-            return .failure(CaptureSourceFailure(message: "ScreenCaptureKit is unavailable", denialReason: CaptureSourceFailure.permissionDenied))
+            return .failure(CaptureSourceFailure(denialReason: 0))
         }
         let surface: WebCore.DisplayCaptureSurface
         switch device.kind {
@@ -1601,8 +1917,521 @@ private func constraintCapabilities(_ capabilities: CaptureCapabilities) -> WebC
         }
         return .success(CaptureSource(device: device, pageIdentifier: pageIdentifier, backend: backend))
 #else
-        return .failure(CaptureSourceFailure(message: "No display capture", denialReason: CaptureSourceFailure.permissionDenied))
+        return .failure(CaptureSourceFailure(denialReason: 0))
 #endif
+    }
+}
+
+// MARK: C++ facades
+
+extension WebCore.CaptureSettingsValues {
+    init(_ settings: CaptureSettings) {
+        self.init()
+        volume = settings.volume
+        zoom = settings.zoom
+        frameRate = settings.frameRate
+        width = settings.width
+        height = settings.height
+        sampleRate = settings.sampleRate
+        sampleSize = settings.sampleSize
+        supportedConstraints = settings.supportedConstraints.rawValue
+        facingMode = settings.facingMode.rawValue
+        displaySurface = settings.displaySurface.rawValue
+        whiteBalanceMode = settings.whiteBalanceMode.rawValue
+        echoCancellation = settings.echoCancellation
+        logicalSurface = settings.logicalSurface
+        torch = settings.torch
+        backgroundBlur = settings.backgroundBlur
+        powerEfficient = settings.powerEfficient
+    }
+}
+
+extension WebCore.CaptureCapabilityValues {
+    init(_ capabilities: CaptureCapabilities) {
+        self.init()
+        aspectRatioMin = capabilities.aspectRatio.min
+        aspectRatioMax = capabilities.aspectRatio.max
+        frameRateMin = capabilities.frameRate.min
+        frameRateMax = capabilities.frameRate.max
+        volumeMin = capabilities.volume.min
+        volumeMax = capabilities.volume.max
+        focusDistanceMin = capabilities.focusDistance.min
+        focusDistanceMax = capabilities.focusDistance.max
+        zoomMin = capabilities.zoom.min
+        zoomMax = capabilities.zoom.max
+        widthMin = capabilities.width.min
+        widthMax = capabilities.width.max
+        heightMin = capabilities.height.min
+        heightMax = capabilities.height.max
+        sampleRateMin = capabilities.sampleRate.min
+        sampleRateMax = capabilities.sampleRate.max
+        sampleSizeMin = capabilities.sampleSize.min
+        sampleSizeMax = capabilities.sampleSize.max
+        supportedConstraints = capabilities.supportedConstraints.rawValue
+        facingModes = capabilities.facingModes.reduce(0) { $0 | (1 << $1.rawValue) }
+        whiteBalanceModes = capabilities.whiteBalanceModes.reduce(0) { $0 | (1 << $1.rawValue) }
+        echoCancellation = capabilities.echoCancellation.rawValue
+        backgroundBlur = capabilities.backgroundBlur.rawValue
+        torch = capabilities.torch
+        powerEfficient = capabilities.powerEfficient
+    }
+}
+
+// CaptureDevice::DeviceType's Microphone, Camera, Screen, Window and BrowserTab.
+private func captureDeviceKind(_ deviceType: UInt16) -> CaptureDeviceKind? {
+    switch deviceType {
+    case 1 << 1:
+        .microphone
+    case 1 << 3:
+        .camera
+    case 1 << 4:
+        .screen
+    case 1 << 5:
+        .window
+    case 1 << 8:
+        .browserTab
+    default:
+        nil
+    }
+}
+
+// The models of CaptureSource.swift as PhotoCapabilities and PhotoSettings, which the facade hands to its callers as they are.
+private func cxxFillLightMode(_ mode: CaptureFillLightMode) -> WebCore.FillLightMode {
+    switch mode {
+    case .auto:
+        .Auto
+    case .off:
+        .Off
+    case .flash:
+        .Flash
+    }
+}
+
+private func cxxRange(_ range: CaptureSettingsRange) -> WebCore.MediaSettingsRange {
+    var result = WebCore.MediaSettingsRange()
+    if let max = range.max {
+        result.max = .init(max)
+    }
+    if let min = range.min {
+        result.min = .init(min)
+    }
+    if let step = range.step {
+        result.step = .init(step)
+    }
+    return result
+}
+
+extension WebCore.PhotoCapabilities {
+    init(_ capabilities: CapturePhotoCapabilities) {
+        self.init()
+        if let reduction = capabilities.redEyeReduction.flatMap({ WebCore.RedEyeReduction(rawValue: $0) }) {
+            redEyeReduction = .init(reduction)
+        }
+        if let range = capabilities.imageHeight {
+            imageHeight = .init(cxxRange(range))
+        }
+        if let range = capabilities.imageWidth {
+            imageWidth = .init(cxxRange(range))
+        }
+        if let modes = capabilities.fillLightMode {
+            var vector = type(of: fillLightMode).Wrapped(modes.count)
+            for (index, mode) in modes.enumerated() {
+                vector[index] = cxxFillLightMode(mode)
+            }
+            fillLightMode = .init(vector)
+        }
+    }
+}
+
+extension CapturePhotoSettings {
+    init(_ settings: WebCore.PhotoSettings) {
+        self.init(
+            fillLightMode: settings.fillLightMode.value.flatMap { CaptureFillLightMode(rawValue: $0.rawValue) },
+            imageHeight: settings.imageHeight.value,
+            imageWidth: settings.imageWidth.value,
+            redEyeReduction: settings.redEyeReduction.value
+        )
+    }
+}
+
+extension WebCore.PhotoSettings {
+    init(_ settings: CapturePhotoSettings) {
+        self.init()
+        if let mode = settings.fillLightMode {
+            fillLightMode = .init(cxxFillLightMode(mode))
+        }
+        if let height = settings.imageHeight {
+            imageHeight = .init(height)
+        }
+        if let width = settings.imageWidth {
+            imageWidth = .init(width)
+        }
+        if let reduction = settings.redEyeReduction {
+            redEyeReduction = .init(reduction)
+        }
+    }
+}
+
+// What a facade's source tells its observers, which the facade hears through its sink.
+@MainActor
+private final class CaptureSourceFacadeObserver: CaptureSourceObserver {
+    let source: CaptureSource
+    let sink: WebCore.CaptureSourceSink
+    // An audio source's: the microphone sink that hands the facade its quanta on the IO thread.
+    private let microphoneSink: MicrophoneSink?
+    // While the facade ends the source, whose observers it is one of: the end is the facade's, and it is not told of it.
+    var isEndingFromCxx = false
+
+    init(source: CaptureSource, sink: WebCore.CaptureSourceSink) {
+        self.source = source
+        self.sink = sink
+        microphoneSink = source.isVideo ? nil : MicrophoneSink.facade(sink)
+        source.addObserver(self)
+        source.stateObserver = { [sink] state in
+            sink.stateChanged(state)
+        }
+        // The values the source starts with, and the changes of them its C++ original notified in its constructor.
+        let initialNotifications = source.initialNotifications
+        if initialNotifications.isEmpty {
+            sink.stateChanged(source.state([]))
+        }
+        for flags in initialNotifications {
+            sink.stateChanged(source.state(flags))
+        }
+        if source.isVideo {
+            source.addVideoFrameObserver(self)
+        }
+        if let microphoneSink {
+            source.addMicrophoneSink(microphoneSink)
+        }
+    }
+
+    func detach() {
+        source.stateObserver = nil
+        if let microphoneSink {
+            source.removeMicrophoneSink(microphoneSink)
+            microphoneSink.invalidate()
+        }
+        if source.isVideo {
+            source.removeVideoFrameObserver(self)
+        }
+        source.removeObserver(self)
+    }
+
+    func captureSourceStarted() {
+    }
+
+    private func notify(_ event: WebCore.CaptureSourceSinkEvent) {
+        sink.notify(event.rawValue)
+    }
+
+    func captureSourceStopped() {
+        if isEndingFromCxx {
+            return
+        }
+        notify(source.captureDidFail ? .CaptureFailed : .Ended)
+    }
+
+    func captureSourceMutedChanged() {
+        notify(source.muted ? .Muted : .Unmuted)
+    }
+
+    func captureSourceMutedBySetMuted() {
+        notify(source.muted ? .SetMuted : .SetUnmuted)
+    }
+
+    // The facade makes its own notification of each change, as the state it is told of is assigned.
+    func captureSourceSettingsChanged() {
+    }
+
+    func captureSourceConfigurationChanged() {
+        sink.configurationChanged(source.name as CFString, source.persistentID as CFString)
+    }
+
+    func captureSourceAudioUnitWillStart() {
+        notify(.AudioUnitWillStart)
+    }
+
+    func captureSourcePreventsEnding() -> Bool {
+        false
+    }
+}
+
+extension CaptureSourceFacadeObserver: CaptureVideoFrameObserver {
+    nonisolated func captureVideoFrameAvailable(_ frame: CaptureFrame, captureTime: Double) {
+        sink.videoFrameAvailable(frame.frame, captureTime)
+    }
+}
+
+@MainActor
+private enum CaptureSourceFacadeEntry {
+    // Made by createSwiftSource(), before the facade has its sink.
+    case created(CaptureSource)
+    case attached(CaptureSourceFacadeObserver)
+}
+
+// The sources of the facades, in the slot that is a facade's key less one: a lookup is an index, not a hash. A key is never 0,
+// which createSwiftSource() returns for no source, and a destroyed source's slot is the next source's.
+@MainActor
+private var captureSourceFacadeEntries: [CaptureSourceFacadeEntry?] = []
+@MainActor
+private var freeCaptureSourceFacadeSlots: [Int] = []
+
+@MainActor
+extension WebCore.CaptureSourceFacade {
+    private var observer: CaptureSourceFacadeObserver? {
+        let index = Int(truncatingIfNeeded: swiftKey() &- 1)
+        guard index >= 0, index < captureSourceFacadeEntries.count else {
+            return nil
+        }
+        guard case .attached(let observer)? = captureSourceFacadeEntries[index] else {
+            return nil
+        }
+        return observer
+    }
+
+    @cxx
+    @implementation
+    static func createSwiftSource(
+        _ deviceType: UInt16,
+        _ persistentID: CFString,
+        _ label: CFString,
+        _ groupID: CFString,
+        _ isDefault: Bool,
+        _ isEphemeral: Bool,
+        _ persistentDeviceSalt: CFString,
+        _ ephemeralDeviceSalt: CFString,
+        _ pageIdentifier: UInt64
+    ) -> WebCore.CaptureSourceFacadeCreation {
+        var creation = WebCore.CaptureSourceFacadeCreation()
+        guard let kind = captureDeviceKind(deviceType) else {
+            // A kind no creator takes: DisplayCaptureSourceCocoa::create() asserts and answers the empty result.
+            return creation
+        }
+        let device = CaptureDeviceDescription(
+            persistentID: persistentID as Swift.String,
+            label: label as Swift.String,
+            groupID: groupID as Swift.String,
+            kind: kind,
+            isDefault: isDefault,
+            isEphemeral: isEphemeral,
+            persistentDeviceSalt: persistentDeviceSalt as Swift.String,
+            ephemeralDeviceSalt: ephemeralDeviceSalt as Swift.String
+        )
+        switch CaptureSourceFactory.create(device: device, pageIdentifier: pageIdentifier) {
+        case .success(let source):
+            if let slot = freeCaptureSourceFacadeSlots.popLast() {
+                captureSourceFacadeEntries[slot] = .created(source)
+                creation.key = UInt64(slot) + 1
+            } else {
+                captureSourceFacadeEntries.append(.created(source))
+                creation.key = UInt64(captureSourceFacadeEntries.count)
+            }
+        case .failure(let failure):
+            creation.denialReason = failure.denialReason
+            creation.invalidConstraint = failure.invalidConstraint
+            creation.errorMessage = captureWTFString(failure.message)
+        }
+        return creation
+    }
+
+    @cxx
+    @implementation
+    static func destroySwiftSource(_ swiftKey: UInt64) {
+        let index = Int(truncatingIfNeeded: swiftKey &- 1)
+        guard index >= 0, index < captureSourceFacadeEntries.count, let entry = captureSourceFacadeEntries[index] else {
+            return
+        }
+        captureSourceFacadeEntries[index] = nil
+        freeCaptureSourceFacadeSlots.append(index)
+        if case .attached(let observer) = entry {
+            observer.detach()
+        }
+    }
+
+    @cxx
+    @implementation
+    func attachSwiftSource(_ sink: WebCore.CaptureSourceSink, _ hashedID: WTF.String, _ hashedGroupID: WTF.String) {
+        let index = Int(truncatingIfNeeded: swiftKey() &- 1)
+        guard index >= 0, index < captureSourceFacadeEntries.count else {
+            return
+        }
+        guard case .created(let source)? = captureSourceFacadeEntries[index] else {
+            return
+        }
+        source.seedHashedIDs(hashedID, hashedGroupID)
+        captureSourceFacadeEntries[index] = .attached(CaptureSourceFacadeObserver(source: source, sink: sink))
+    }
+
+    @cxx
+    @implementation
+    func swiftSeedIds(_ hashedID: WTF.String, _ hashedGroupID: WTF.String) {
+        observer?.source.seedHashedIDs(hashedID, hashedGroupID)
+    }
+
+    @cxx
+    @implementation
+    func swiftWhenReady() {
+        guard let observer else {
+            return
+        }
+        let sink = observer.sink
+        observer.source.whenReady { failure in
+            sink.readyCompleted(failure?.denialReason ?? 0, failure != nil)
+        }
+    }
+
+    @cxx
+    @implementation
+    func swiftApplyConstraints(_ constraints: WebCore.CaptureConstraints) {
+        guard let observer else {
+            return
+        }
+        let sink = observer.sink
+        let source = observer.source
+        if source.appliesConstraintsNow {
+            // As applyConstraints() does, without the closure that a queued operation holds.
+            if let failure = source.applyConstraintsNow(constraints) {
+                sink.constraintsApplied(failure.invalidConstraint, true, failure.message as CFString)
+            } else {
+                sink.constraintsAppliedWithoutFailure()
+            }
+            return
+        }
+        source.applyConstraints(constraints) { failure in
+            if let failure {
+                sink.constraintsApplied(failure.invalidConstraint, true, failure.message as CFString)
+            } else {
+                sink.constraintsAppliedWithoutFailure()
+            }
+        }
+    }
+
+    @cxx
+    @implementation
+    func swiftSettings() -> WebCore.CaptureSettingsValues {
+        guard let observer else {
+            return WebCore.CaptureSettingsValues()
+        }
+        return WebCore.CaptureSettingsValues(observer.source.settings())
+    }
+
+    @cxx
+    @implementation
+    func swiftCapabilities() -> WebCore.CaptureCapabilityValues {
+        guard let observer else {
+            return WebCore.CaptureCapabilityValues()
+        }
+        return WebCore.CaptureCapabilityValues(observer.source.capabilities())
+    }
+
+    @cxx
+    @implementation
+    func interrupted() -> Bool {
+        observer?.source.interrupted ?? false
+    }
+
+    @cxx
+    @implementation
+    func facingModeFitnessScoreAdjustment() -> Double {
+        observer?.source.backend.facingModeFitnessScoreAdjustment ?? 0
+    }
+
+    @cxx
+    @implementation
+    func swiftLoadPresets() -> WebCore.CaptureSourcePresets {
+        var result = WebCore.CaptureSourcePresets()
+        guard let observer else {
+            return result
+        }
+        let table = observer.source.presetTable()
+        result.presets = type(of: result.presets).init(table.presets.count)
+        for (index, preset) in table.presets.enumerated() {
+            result.presets[index] = preset
+        }
+        result.frameRateRanges = type(of: result.frameRateRanges).init(table.ranges.count)
+        for (index, range) in table.ranges.enumerated() {
+            result.frameRateRanges[index] = range
+        }
+        result.canResizeVideoFrames = observer.source.backend.canResizeVideoFrames
+        return result
+    }
+
+    @cxx
+    @implementation
+    func swiftPhotoCapabilities() -> WebCore.PhotoCapabilities {
+        guard let capabilities = observer?.source.photoCapabilities() else {
+            return WebCore.PhotoCapabilities()
+        }
+        return WebCore.PhotoCapabilities(capabilities)
+    }
+
+    @cxx
+    @implementation
+    func swiftPhotoSettings() -> WebCore.PhotoSettings {
+        guard let settings = observer?.source.photoSettings() else {
+            return WebCore.PhotoSettings()
+        }
+        return WebCore.PhotoSettings(settings)
+    }
+
+    @cxx
+    @implementation
+    func swiftSetMuted(_ muted: Bool) {
+        observer?.source.assignMuted(muted)
+    }
+
+    @cxx
+    @implementation
+    func swiftTakePhoto(_ settings: WebCore.PhotoSettings) {
+        guard let observer else {
+            return
+        }
+        let sink = observer.sink
+        observer.source.takePhoto(CapturePhotoSettings(settings)) { result in
+            switch result {
+            case .success(let (data, mimeType)):
+                let bytes = [UInt8](data)
+                sink.photoTaken(bytes.span, mimeType as CFString)
+            case .failure(let failure):
+                sink.photoFailed(failure.message as CFString)
+            }
+        }
+    }
+
+    @cxx
+    @implementation
+    func swiftStartProducingData() {
+        observer?.source.start()
+    }
+
+    @cxx
+    @implementation
+    func swiftNotifySettingsDidChange(_ flags: UInt32) {
+        observer?.source.notifySettingsDidChange(CaptureSettingsFlags(rawValue: flags))
+    }
+
+    @cxx
+    @implementation
+    func stopProducingData() {
+        observer?.source.stop()
+    }
+
+    @cxx
+    @implementation
+    func swiftEndProducingData() {
+        guard let observer else {
+            return
+        }
+        observer.isEndingFromCxx = true
+        observer.source.endImmediately()
+        observer.isEndingFromCxx = false
+    }
+
+    @cxx
+    @implementation
+    func setIsInBackground(_ isInBackground: Bool) {
+        observer?.source.setIsInBackground(isInBackground)
     }
 }
 

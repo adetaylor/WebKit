@@ -255,13 +255,6 @@ void AudioTrackRendererUnit::setEventHandler(Function<void(OptionSet<AudioOutput
     AudioOutputUnit::setEventHandler(m_identifier, &m_eventHandler);
 }
 
-void attachAudioCaptureDeliveryContext(uint64_t controllerIdentifier, void* context)
-{
-    AudioOutputUnitRingAttachment attachment;
-    attachment.cxxDeliveryContext = context;
-    audioUnitAttachRing(controllerIdentifier, attachment);
-}
-
 WTF_MAKE_TZONE_ALLOCATED_IMPL(AudioCaptureUnitForTesting);
 
 AudioCaptureUnitForTesting::AudioCaptureUnitForTesting(uint64_t identifier)
@@ -380,12 +373,6 @@ void AudioCaptureSink::notifyFormatChanged()
 {
     if (m_formatChangedHandler)
         m_formatChangedHandler();
-}
-#else
-// AudioCaptureUnit.swift's microphone callback, without capture units.
-void deliverToCxxObservers(void*, const AudioBufferList*, uint32_t, const AudioCaptureTimes&)
-{
-    RELEASE_ASSERT_NOT_REACHED();
 }
 #endif // ENABLE(MEDIA_STREAM)
 

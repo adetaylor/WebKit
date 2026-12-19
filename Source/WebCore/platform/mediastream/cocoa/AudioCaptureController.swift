@@ -36,8 +36,10 @@ import Darwin
 import Dispatch
 import Foundation
 import Synchronization
-import WebCore_Private.Core.AudioCaptureControllerHandle
+import WebCore_Private.Core.AudioSession
 import WebCore_Private.Core.CARingBufferSwiftBridge
+import WebCore_Private.Core.CoreAudioCaptureUnit
+import WebCore_Private.Core.MockAudioCaptureUnit
 #if os(macOS) && HAVE_AVAUDIOAPPLICATION
 import WebCore_Private.Core.WebCoreObjCExceptionCatching
 #endif
@@ -47,10 +49,9 @@ import pal.spi.cf.CoreAudioSPI
 // A microphone capture unit, CoreAudioCaptureUnit's and BaseAudioCaptureUnit's logic: it makes, configures, starts,
 // reconfigures and stops the capture AudioUnit (AudioCaptureUnit.swift's CaptureUnit), suspends and resumes capture, keeps a
 // voice processing unit for the next capture on macOS, mutes the uplink and the microphone, detects voice activity, and
-// fails capture that stops producing samples. CoreAudioCaptureUnit holds one by identifier through
-// AudioCaptureControllerHandle and keeps what C++ needs: the clients, the capture device's persistent ID, the volume, the
-// callbacks and the C++ delivery of the microphone's samples, which it is told about through AudioCaptureControllerHandle.h's
-// functions. Main thread only.
+// fails capture that stops producing samples. Its clients are Swift sources. This file makes and holds the units, by
+// identifier; CoreAudioCaptureUnit keeps what C++ needs, the callbacks of C++ callers, and does for the units what needs C++
+// (CoreAudioCaptureUnit.h). Main thread only.
 
 private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
 
@@ -145,11 +146,45 @@ private var audioCaptureControllers: [UInt64: AudioCaptureController] = [:]
 @MainActor
 private var defaultAudioCaptureController: AudioCaptureController?
 
-// The controller of a unit that CoreAudioCaptureUnit made, for its Swift clients.
+// Whether the units' next AudioUnits are mocks (MockRealtimeMediaSourceCenter).
+@MainActor
+private var audioCaptureUsesMockUnits = false
+
 @MainActor
 func audioCaptureController(_ identifier: UInt64) -> AudioCaptureController? {
     audioCaptureControllers[identifier]
 }
+
+@MainActor
+private func makeAudioCaptureController(canEnableEchoCancellation: Bool) -> AudioCaptureController {
+    let identifier = nextAudioUnitIdentifier()
+    let controller = AudioCaptureController(identifier: identifier, canEnableEchoCancellation: canEnableEchoCancellation)
+    audioCaptureControllers[identifier] = controller
+    return controller
+}
+
+// The default unit lives as long as the process: CoreAudioCaptureUnit::defaultSingleton() makes it.
+@MainActor
+func audioCaptureDefaultController() -> AudioCaptureController {
+    if defaultAudioCaptureController == nil {
+        WebCore.CoreAudioCaptureUnit.ensureDefaultSingleton()
+    }
+    return defaultController()
+}
+
+#if WTF_PLATFORM_MAC
+// A unit without echo cancellation lives until its client releases it.
+@MainActor
+func audioCaptureCreateControllerWithoutEchoCancellation() -> AudioCaptureController {
+    _ = audioCaptureDefaultController()
+    return makeAudioCaptureController(canEnableEchoCancellation: false)
+}
+
+@MainActor
+func audioCaptureReleaseController(_ identifier: UInt64) {
+    audioCaptureControllers.removeValue(forKey: identifier)?.invalidate()
+}
+#endif
 
 @MainActor
 private func defaultController() -> AudioCaptureController {
@@ -168,8 +203,58 @@ private enum AudioUnitCreationWarmup {
 }
 #endif
 
-// A Swift client of a capture unit, a microphone source of the GPU process (MicrophoneCaptureBackend): what
-// CoreAudioCaptureUnit does for its C++ clients, the controller does for these.
+// A unit's state, for its clients.
+struct AudioCaptureControllerState {
+    var volume: Double = 1
+    var sampleRate: Int32 = 0
+    // The speaker's producer's sample rate while one is registered, otherwise sampleRate.
+    var actualSampleRate: Int32 = 0
+    var enableEchoCancellation = false
+    // Whether the unit is, or its next one will be, a voice processing unit.
+    var usesVoiceProcessing = false
+    var isSuspended = false
+    var isRunning = false
+    var canRenderAudio = false
+    var isRenderingAudio = false
+    var hasAudioUnit = false
+}
+
+// What a unit tells its clients about capture devices.
+enum AudioCaptureDeviceEvent {
+    // The voice processing unit is about to capture from the device with this persistent ID.
+    case vpioUnitWillChangeCaptureDevice
+    // The default microphone that the unit captures from is now this one.
+    case newCurrentMicrophoneDevice
+}
+
+enum AudioCaptureDeviceChange {
+    // The device is the same one.
+    case set
+    // The device is about to change.
+    case willChange
+    // The device changed to this one.
+    case changed
+}
+
+enum AudioCaptureControllerEvent {
+    case unitWillStart
+    case captureFailed
+    case suspended
+    case resumed
+    case echoCancellationChanged
+    // The unit has a new AudioUnit, which needs the clients' sinks and options.
+    case microphoneConfigurationNeeded
+    // The microphone has a new format: the sinks of other formats need it.
+    case microphoneFormatChanged
+    case firstMicrophoneQuantum
+    case sinkStarted
+    case audioUnitReleased
+    case unitStopped
+    case voiceActivityDetected
+}
+
+// A client of a capture unit, a microphone source of the GPU process (MicrophoneCaptureBackend). The controller starts,
+// stops, configures and interrupts the unit for its clients, and tells them of the unit's events.
 @MainActor
 protocol AudioCaptureControllerClient: AnyObject {
     var isProducingMicrophoneData: Bool { get }
@@ -177,8 +262,8 @@ protocol AudioCaptureControllerClient: AnyObject {
     var needsFirstMicrophoneQuantum: Bool { get }
     // The sinks the microphone feeds while it produces data.
     var microphoneSinks: [MicrophoneSink] { get }
-    func audioCaptureControllerDidChange(_ event: WebCore.AudioCaptureControllerEvent)
-    func audioCaptureDeviceDidChange(_ event: WebCore.AudioCaptureDeviceEvent, persistentID: Swift.String, label: Swift.String)
+    func audioCaptureControllerDidChange(_ event: AudioCaptureControllerEvent)
+    func audioCaptureDeviceDidChange(_ event: AudioCaptureDeviceEvent, persistentID: Swift.String, label: Swift.String)
 }
 
 private struct WeakAudioCaptureControllerClient {
@@ -202,20 +287,24 @@ final class AudioCaptureController {
     private(set) var volume: Double = 1
     // The format of the microphone's quanta, once the unit has one.
     private(set) var microphoneFormat: AudioStreamBasicDescription?
+    // The frames a facade's sample buffer holds for each quantum in that format.
+    private(set) var microphoneMaximumFrameCount: UInt32 = 0
     private var swiftClients: [ObjectIdentifier: WeakAudioCaptureControllerClient] = [:]
     private var swiftClientOrder: [ObjectIdentifier] = []
     private var swiftAttachedSinkIdentifiers: Set<UInt64> = []
+    // The facades' sinks of the Swift clients, which the unit's snapshot hands each quantum to.
+    private var swiftFacadeSinks: [WebCore.CaptureSourceSink] = []
     private var swiftClientsNeedFirstQuantum = false
-    private var cxxClientsDeliverToCxx = false
-    private var cxxClientsNeedFirstQuantum = false
     private var voiceActivityThrottleTimer: MainThreadTimer?
 
     private var usesMockUnit = false
     private var sampleRateOverride: Int?
+    private var persistentID: Swift.String?
+    private var isCapturingWithDefaultMicrophone = false
+    // The sample rates the unit's clients can ask for.
+    fileprivate(set) var sampleRateRange = (minimum: Int32(8000), maximum: Int32(96000))
     private var unit: CaptureUnit?
     private var unitIdentifier: UInt64 = 0
-    // The C++ that the microphone delivers its quanta to (deliverToCxxObservers()), as an address.
-    private var cxxDeliveryContext: UInt = 0
     private var speakerProcFormat: AudioStreamBasicDescription?
     private var dtsConversionRatio: Double = 0
     private var ioUnitInitialized = false
@@ -251,7 +340,11 @@ final class AudioCaptureController {
         self.identifier = identifier
         self.canEnableEchoCancellation = canEnableEchoCancellation
         enableEchoCancellation = canEnableEchoCancellation
-        sampleRate = integerSampleRate(WebCore.audioCaptureSessionSampleRate())
+        sampleRate = integerSampleRate(Double(WebCore.AudioSession.singleton().sampleRate()))
+        if audioCaptureUsesMockUnits {
+            sampleRateRange = (44100, 96000)
+            configureMock(usesMockUnit: true, sampleRateOverride: 44100)
+        }
     }
 
     // ~CoreAudioCaptureUnit(): a unit that is left goes without being kept for the next capture.
@@ -269,13 +362,24 @@ final class AudioCaptureController {
 #endif
     }
 
-    private func notify(_ event: WebCore.AudioCaptureControllerEvent, _ value: Bool = false) {
+    private func notify(_ event: AudioCaptureControllerEvent) {
         notifySwiftClients(event)
-        WebCore.coreAudioCaptureUnitDidChange(identifier, event, value)
+        switch event {
+        case .unitWillStart:
+            assert(audioCaptureStartingAllowed)
+        #if !WTF_PLATFORM_MAC
+        case .unitStopped:
+            setIsInBackground(false)
+        #endif
+        case .voiceActivityDetected where self === defaultAudioCaptureController:
+            WebCore.CoreAudioCaptureUnit.voiceActivityDetected()
+        default:
+            break
+        }
     }
 
     private var hasClients: Bool {
-        !liveSwiftClients.isEmpty || WebCore.coreAudioCaptureUnitHasClients(identifier)
+        !liveSwiftClients.isEmpty
     }
 
     // MARK: Swift clients
@@ -309,19 +413,20 @@ final class AudioCaptureController {
     }
 
     // CoreAudioCaptureUnit::didChange(), for the Swift clients.
-    private func notifySwiftClients(_ event: WebCore.AudioCaptureControllerEvent) {
+    private func notifySwiftClients(_ event: AudioCaptureControllerEvent) {
         switch event {
-        case .MicrophoneConfigurationNeeded:
+        case .microphoneConfigurationNeeded:
             swiftAttachedSinkIdentifiers = []
             updateSwiftMicrophoneConfiguration()
             return
-        case .UnitWillStart, .CaptureFailed, .Suspended, .Resumed, .EchoCancellationChanged, .MicrophoneFormatChanged, .FirstMicrophoneQuantum, .SinkStarted:
+        case .unitWillStart, .captureFailed, .suspended, .resumed, .echoCancellationChanged, .microphoneFormatChanged,
+            .firstMicrophoneQuantum, .sinkStarted:
             break
         default:
             return
         }
         let clients = liveSwiftClients
-        if event == .CaptureFailed {
+        if event == .captureFailed {
             removeAllSwiftClients()
         }
         for client in clients {
@@ -329,7 +434,7 @@ final class AudioCaptureController {
         }
     }
 
-    func captureDeviceDidChange(_ event: WebCore.AudioCaptureDeviceEvent, persistentID: Swift.String, label: Swift.String) {
+    func captureDeviceDidChange(_ event: AudioCaptureDeviceEvent, persistentID: Swift.String, label: Swift.String) {
         for client in liveSwiftClients {
             client.audioCaptureDeviceDidChange(event, persistentID: persistentID, label: label)
         }
@@ -342,12 +447,18 @@ final class AudioCaptureController {
         }
         var needsFirstQuantum = false
         var sinkIdentifiers: Set<UInt64> = []
+        var facadeSinks: [WebCore.CaptureSourceSink] = []
         for client in liveSwiftClients {
             let isProducing = client.isProducingMicrophoneData
             if client.needsFirstMicrophoneQuantum {
                 needsFirstQuantum = true
             }
             for sink in client.microphoneSinks {
+                // A facade's sink is no table entry: the unit's snapshot holds it, and the facade gates what it takes.
+                if let facadeSink = sink.facadeSink {
+                    facadeSinks.append(facadeSink)
+                    continue
+                }
                 sink.setEnabled(isProducing)
                 sinkIdentifiers.insert(sink.identifier)
                 if !swiftAttachedSinkIdentifiers.contains(sink.identifier) {
@@ -359,6 +470,7 @@ final class AudioCaptureController {
             unit.attachSink(identifier, false)
         }
         swiftAttachedSinkIdentifiers = sinkIdentifiers
+        swiftFacadeSinks = facadeSinks
         swiftClientsNeedFirstQuantum = needsFirstQuantum
         applyMicrophoneOptions()
     }
@@ -368,29 +480,23 @@ final class AudioCaptureController {
         applyMicrophoneOptions()
     }
 
-    func setCxxMicrophoneOptions(deliversToCxx: Bool, needsFirstQuantum: Bool) {
-        cxxClientsDeliverToCxx = deliversToCxx
-        cxxClientsNeedFirstQuantum = needsFirstQuantum
-        applyMicrophoneOptions()
-    }
-
     private func applyMicrophoneOptions() {
         guard let unit else {
             return
         }
-        unit.setMicrophoneOptions(gain: Float(volume), appliesGain: volume != 1, deliversToCxx: cxxClientsDeliverToCxx)
+        unit.setMicrophoneOptions(gain: Float(volume), appliesGain: volume != 1, deliversToCxx: swiftFacadeSinks)
         // Delivering the first sample tells the source's observers it started producing data.
-        if (cxxClientsNeedFirstQuantum || swiftClientsNeedFirstQuantum) && !cxxClientsDeliverToCxx {
+        if swiftClientsNeedFirstQuantum {
             unit.setSwitch(.firstMicrophoneQuantumArmed, true)
         }
     }
 
     private var preferredIOBufferSize: Int {
-        Int(clamping: WebCore.audioCaptureSessionBufferSize())
+        Int(clamping: WebCore.AudioSession.singleton().bufferSize())
     }
 
-    var state: WebCore.AudioCaptureControllerState {
-        var state = WebCore.AudioCaptureControllerState()
+    var state: AudioCaptureControllerState {
+        var state = AudioCaptureControllerState()
         state.volume = volume
         state.sampleRate = Int32(clamping: sampleRate)
         state.actualSampleRate = Int32(clamping: actualSampleRate)
@@ -407,10 +513,6 @@ final class AudioCaptureController {
     func configureMock(usesMockUnit: Bool, sampleRateOverride: Int?) {
         self.usesMockUnit = usesMockUnit
         self.sampleRateOverride = sampleRateOverride
-    }
-
-    func setDeliveryContext(_ address: UInt) {
-        cxxDeliveryContext = address
     }
 
     func setEnableEchoCancellation(_ value: Bool) {
@@ -469,10 +571,13 @@ final class AudioCaptureController {
     }
 
     private func startUnit() -> OSStatus {
-        notify(.UnitWillStart)
-        if !WebCore.audioCaptureSessionCanStartCapture() {
+        notify(.unitWillStart)
+        #if !WTF_PLATFORM_MAC
+        if WebCore.AudioSession.singleton().category() != .PlayAndRecord {
+            logger.error("BaseAudioCaptureUnit::startUnit cannot call startInternal if category is not set to PlayAndRecord")
             return lowPriorityError2
         }
+        #endif
         return startInternal()
     }
 
@@ -492,7 +597,7 @@ final class AudioCaptureController {
 
     func captureFailed() {
         logger.error("BaseAudioCaptureUnit::captureFailed")
-        notify(.CaptureFailed)
+        notify(.captureFailed)
         stopRunning()
     }
 
@@ -569,7 +674,7 @@ final class AudioCaptureController {
             needsReconfiguration = false
             reconfigure()
         }
-        notify(.Resumed)
+        notify(.resumed)
     }
 
     func suspend() {
@@ -579,7 +684,7 @@ final class AudioCaptureController {
         logger.info("BaseAudioCaptureUnit::suspend")
         isSuspended = true
         stopInternal()
-        notify(.Suspended)
+        notify(.suspended)
     }
 
     // MARK: Voice activity
@@ -592,7 +697,7 @@ final class AudioCaptureController {
             return
         }
         logger.info("BaseAudioCaptureUnit::voiceActivityDetected")
-        notify(.VoiceActivityDetected)
+        notify(.voiceActivityDetected)
         throttleTimer.startOneShot(voiceActivityThrottlingDuration)
     }
 
@@ -774,7 +879,7 @@ final class AudioCaptureController {
                 return 0
             }
             assert(value != 0)
-            let mockSampleRate = WebCore.audioCaptureMockMicrophoneSampleRate(value)
+            let mockSampleRate = Optional(fromCxx: WebCore.MockAudioCaptureUnit.defaultSampleRateForDevice(value)) ?? 0
             if mockSampleRate == 0 {
                 return -1
             }
@@ -796,7 +901,7 @@ final class AudioCaptureController {
     }
 
     private func resetSampleRate() {
-        setSampleRate(sampleRateOverride ?? integerSampleRate(WebCore.audioCaptureSessionSampleRate()))
+        setSampleRate(sampleRateOverride ?? integerSampleRate(Double(WebCore.AudioSession.singleton().sampleRate())))
     }
 
     private var actualSampleRate: Int {
@@ -855,7 +960,7 @@ final class AudioCaptureController {
         newUnit.setSwitch(.reconfiguring, isReconfiguring)
         newUnit.setSwitch(.producingMicrophoneSamples, isProducingMicrophoneSamples)
         attachSpeakerSamplesProducer()
-        notify(.MicrophoneConfigurationNeeded)
+        notify(.microphoneConfigurationNeeded)
         if newUnit.kind.isMock {
             newUnit.configureMock(deviceSampleRate: 0, bufferSize: preferredIOBufferSize)
         }
@@ -867,7 +972,7 @@ final class AudioCaptureController {
         }
 
         if isEchoCancellationChanging {
-            notify(.EchoCancellationChanged)
+            notify(.echoCancellationChanged)
         }
 
 #if HAVE_VPIO_DUCKING_LEVEL_API
@@ -1018,11 +1123,25 @@ final class AudioCaptureController {
             }
             minimumMicrophoneSampleFrames = nil
         }
-        let sizes = WebCore.coreAudioCaptureUnitAllocateMicrophoneBuffer(identifier, format, UInt64(clamping: bufferSize &* 2))
+        // The microphone's buffers hold twice the buffer size as frames, which the facades' copies keep, laid out as a
+        // WebAudioBufferList of the format lays them out.
+        let maximumFrameCount = bufferSize &* 2
+        let isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
+        var sizes = WebCore.AudioCaptureMicrophoneBufferSizes()
+        sizes.bufferCount = isInterleaved ? 1 : format.mChannelsPerFrame
+        sizes.channelsPerBuffer = isInterleaved ? format.mChannelsPerFrame : 1
+        let listSizes = webAudioBufferListSizes(
+            sizes.channelsPerBuffer,
+            format.mBytesPerFrame,
+            sizes.bufferCount,
+            UInt64(clamping: maximumFrameCount)
+        )
+        sizes.bytesPerBuffer = listSizes.isValid ? listSizes.bytesPerBuffer : 0
         unit.allocateMicrophoneBuffers(format, sizes, sampleRate: format.mSampleRate, dtsConversionRatio: dtsConversionRatio)
         microphoneFormat = format
+        microphoneMaximumFrameCount = UInt32(clamping: maximumFrameCount)
         // Sinks of another format would drop the quanta: their owners give them rings in this one, before the unit starts.
-        notify(.MicrophoneFormatChanged)
+        notify(.microphoneFormatChanged)
         return noErr
     }
 
@@ -1067,10 +1186,10 @@ final class AudioCaptureController {
             unit?.setSwitch(.speakerStartAcknowledged, true)
         }
         if events & AudioUnitEvent.firstMicrophoneQuantum != 0 {
-            notify(.FirstMicrophoneQuantum)
+            notify(.firstMicrophoneQuantum)
         }
         if events & AudioUnitEvent.sinkStarted != 0 {
-            notify(.SinkStarted)
+            notify(.sinkStarted)
         }
         if events & AudioUnitEvent.microphoneBufferTooSmall != 0, let unit, minimumMicrophoneSampleFrames == nil {
             let failedRenderFrames = unit.renderState.failedRenderFrames
@@ -1090,17 +1209,10 @@ final class AudioCaptureController {
         }
     }
 
-    // The unit hands its microphone's quanta to the C++ (attached once per unit), and its speaker plays out the producer's
-    // track, if any.
+    // The unit's speaker plays out the producer's track, if any.
     private func attachSpeakerSamplesProducer() {
         guard let unit else {
             return
-        }
-        if !unit.hasCxxDeliveryContext {
-            precondition(!unit.isRunning)
-            // Safety: cxxDeliveryContext is the C++ delivery context, which outlives the unit it is attached to.
-            unsafe unit.renderState.setCxxDeliveryContext(UnsafeMutableRawPointer(bitPattern: cxxDeliveryContext))
-            unit.hasCxxDeliveryContext = true
         }
         unit.attachSpeakerTrack(speakerTrack)
     }
@@ -1137,7 +1249,7 @@ final class AudioCaptureController {
         mockVoiceActivityDetectionEnabled = false
         mockVoiceDetectionTimer?.stop()
         mockDelayTimer?.stop()
-        notify(.AudioUnitReleased)
+        notify(.audioUnitReleased)
     }
 
     // A mock pauses its samples for a while; a real unit doesn't.
@@ -1313,7 +1425,7 @@ final class AudioCaptureController {
 
         ioUnitStarted = false
 #if !os(macOS)
-        notify(.UnitStopped)
+        notify(.unitStopped)
 #endif
         updateVoiceActivityDetection()
         updateMutedState()
@@ -1345,28 +1457,76 @@ final class AudioCaptureController {
         }
     }
 
-    func changeCaptureDevice(_ change: WebCore.AudioCaptureDeviceChange, _ deviceID: UInt32) {
+    // CoreAudioCaptureUnit::setCaptureDevice().
+    func setCaptureDevice(_ persistentID: Swift.String, _ deviceID: UInt32, isDefault: Bool) {
+        let hasChanged = self.persistentID != persistentID || captureDeviceID != deviceID || isCapturingWithDefaultMicrophone != isDefault
+        if hasChanged {
+            #if WTF_PLATFORM_MAC
+            if state.usesVoiceProcessing {
+                captureDeviceDidChange(.vpioUnitWillChangeCaptureDevice, persistentID: persistentID, label: "")
+            }
+            #endif
+            changeCaptureDevice(.willChange, deviceID)
+        }
+
+        self.persistentID = persistentID
+        isCapturingWithDefaultMicrophone = isDefault
+
+        if !hasChanged {
+            changeCaptureDevice(.set, deviceID)
+            return
+        }
+        #if !WTF_PLATFORM_MAC
+        WebCore.CoreAudioCaptureUnit.setPreferredMicrophoneID(captureWTFString(persistentID), isDefault)
+        #endif
+        changeCaptureDevice(.changed, deviceID)
+    }
+
+    // CoreAudioCaptureUnit::devicesChanged().
+    fileprivate func devicesChanged() {
+        guard unit != nil, let persistentID, !persistentID.isEmpty else {
+            return
+        }
+
+        if WebCore.CoreAudioCaptureUnit.hasCaptureDevice(captureWTFString(persistentID)) {
+            validateOutputDevice()
+            return
+        }
+
+        #if WTF_PLATFORM_MAC
+        if isCapturingWithDefaultMicrophone && WebCore.CoreAudioCaptureUnit.migrateToNewDefaultDevice(identifier) {
+            logger.error("BaseAudioCaptureUnit::devicesChanged - migrating to new default device")
+            return
+        }
+        #endif
+
+        logger.error("BaseAudioCaptureUnit::devicesChanged - failing capture, capturing device is missing")
+        captureFailed()
+    }
+
+    #if !WTF_PLATFORM_MAC
+    // CoreAudioCaptureUnit::setIsInBackground(): on iOS, the default unit is the only one.
+    func setIsInBackground(_ isInBackground: Bool) {
+        WebCore.CoreAudioCaptureUnit.setIsInBackground(isInBackground)
+    }
+    #endif
+
+    func changeCaptureDevice(_ change: AudioCaptureDeviceChange, _ deviceID: UInt32) {
         switch change {
-        case .WillChange:
+        case .willChange:
             if !voiceActivityDetectionEnabled {
                 return
             }
             updateVoiceActivityDetection(shouldDisable: true)
-        case .Set:
+        case .set:
             captureDeviceID = deviceID
-        case .Changed:
+        case .changed:
             captureDeviceID = deviceID
 #if os(macOS)
             reconfigureAudioUnit()
 #endif
             updateVoiceActivityDetection()
-        @unknown default:
-            preconditionFailure()
         }
-    }
-
-    func attachSink(_ sinkIdentifier: UInt64, _ attach: Bool) {
-        unit?.attachSink(sinkIdentifier, attach)
     }
 
     // MARK: The stored voice processing unit
@@ -1506,18 +1666,15 @@ func dispatchAudioCaptureControllerUnitEvents() {
     }
 }
 
-// The C++ that a controller's units deliver their microphone's quanta to (audioUnitAttachRing()).
-func setAudioCaptureControllerDeliveryContext(_ identifier: UInt64, _ address: UInt) -> Bool {
-    MainActor.assumeIsolated {
-        guard let controller = audioCaptureControllers[identifier] else {
-            return false
-        }
-        controller.setDeliveryContext(address)
-        return true
-    }
-}
-
 // MARK: The microphone's mute state
+
+// Only the GPU process starts the default unit (GPUProcess.swift allows it).
+@MainActor
+private var audioCaptureStartingAllowed = false
+
+// The GPU process's, which tells the UI process (GPUProcess.swift).
+@MainActor
+private var muteStatusChangedCallback: (@convention(c) (Bool) -> Void)?
 
 #if HAVE_AVAUDIOAPPLICATION
 @MainActor
@@ -1606,10 +1763,10 @@ private func stopMuteStatusObserver() {
 private func handleMuteStatusChangedNotification(_ isMuting: Bool) {
     let isAnyUnitCapturing = isAnyUnitCapturing()
     logger.info("CoreAudioCaptureUnit::handleMuteStatusChangedNotification isMuting=\(isMuting) isAnyUnitCapturing=\(isAnyUnitCapturing)")
-    guard let controller = defaultAudioCaptureController, hasMuteStatusListener, isMuting == isAnyUnitCapturing else {
+    guard defaultAudioCaptureController != nil, hasMuteStatusListener, isMuting == isAnyUnitCapturing else {
         return
     }
-    WebCore.coreAudioCaptureUnitDidChange(controller.identifier, .MuteStatusChanged, isMuting)
+    muteStatusChangedCallback?(isMuting)
 }
 #endif
 
@@ -1697,264 +1854,179 @@ public enum AudioCaptureSpeaker {
 
 // MARK: The C++ API
 
-extension WebCore.AudioCaptureControllerHandle {
-    @MainActor
-    private var controller: AudioCaptureController? {
-        audioCaptureControllers[m_identifier]
+@MainActor
+private func forEachAudioCaptureController(_ body: (AudioCaptureController) -> Void) {
+    for identifier in audioCaptureControllers.keys.sorted() {
+        if let controller = audioCaptureControllers[identifier] {
+            body(controller)
+        }
     }
+}
 
+extension WebCore.CoreAudioCaptureUnit {
     @cxx
     @implementation
-    static func microphoneSettings(_ volume: Double, _ sampleRate: Int32, _ echoCancellation: Bool) -> WebCore.CaptureSettingsValues {
-        var settings = WebCore.CaptureSettingsValues()
-        settings.volume = volume
-        settings.sampleRate = UInt32(truncatingIfNeeded: sampleRate)
-        settings.echoCancellation = echoCancellation
-        // RealtimeMediaSourceSupportedConstraints's device ID, group ID, echo cancellation, volume and sample rate.
-        settings.supportedConstraints = (1 << 9) | (1 << 10) | (1 << 8) | (1 << 5) | (1 << 6)
-        return settings
-    }
-
-    @cxx
-    @implementation
-    static func microphoneCapabilities(_ settingsSupportedConstraints: UInt32, _ echoCancellation: UInt8, _ sampleRateMin: Int32, _ sampleRateMax: Int32) -> WebCore.CaptureCapabilityValues {
-        var capabilities = WebCore.CaptureCapabilityValues()
-        capabilities.supportedConstraints = settingsSupportedConstraints
-        capabilities.echoCancellation = echoCancellation
-        capabilities.volumeMin = 0
-        capabilities.volumeMax = 1
-        capabilities.sampleRateMin = sampleRateMin
-        capabilities.sampleRateMax = sampleRateMax
-        return capabilities
-    }
-
-    @cxx
-    @implementation
-    static func create(_ canEnableEchoCancellation: Bool) -> UInt64 {
+    static func createDefaultController() {
         MainActor.assumeIsolated {
-            let identifier = nextAudioUnitIdentifier()
-            let controller = AudioCaptureController(identifier: identifier, canEnableEchoCancellation: canEnableEchoCancellation)
-            audioCaptureControllers[identifier] = controller
-            if canEnableEchoCancellation {
-                precondition(defaultAudioCaptureController == nil)
-                defaultAudioCaptureController = controller
-                if let producer = registeredSpeakerSamplesProducer.producer {
-                    controller.setSpeakerSamplesProducer(producer.speakerTrackPlayout, producer.speakerFormat)
-                }
+            precondition(defaultAudioCaptureController == nil)
+            let controller = makeAudioCaptureController(canEnableEchoCancellation: true)
+            defaultAudioCaptureController = controller
+            if let producer = registeredSpeakerSamplesProducer.producer {
+                controller.setSpeakerSamplesProducer(producer.speakerTrackPlayout, producer.speakerFormat)
             }
-            return identifier
         }
     }
 
     @cxx
     @implementation
-    mutating func destroy() {
-        let identifier = m_identifier
-        m_identifier = 0
+    static func devicesChangedForAll() {
         MainActor.assumeIsolated {
-            guard let controller = audioCaptureControllers.removeValue(forKey: identifier) else {
+            forEachAudioCaptureController { $0.devicesChanged() }
+        }
+    }
+
+    @cxx
+    @implementation
+    static func suspendAll() {
+        MainActor.assumeIsolated {
+            forEachAudioCaptureController { $0.suspend() }
+        }
+    }
+
+    @cxx
+    @implementation
+    static func resumeAll() {
+        MainActor.assumeIsolated {
+            forEachAudioCaptureController { $0.resume() }
+        }
+    }
+
+    @cxx
+    @implementation
+    static func reconfigureAll() {
+        MainActor.assumeIsolated {
+            forEachAudioCaptureController { $0.reconfigure() }
+        }
+    }
+
+    @cxx
+    @implementation
+    static func newCurrentMicrophoneDevice(_ persistentID: CFString, _ label: CFString) {
+        let persistentID = persistentID as Swift.String
+        let label = label as Swift.String
+        MainActor.assumeIsolated {
+            forEachAudioCaptureController {
+                $0.captureDeviceDidChange(.newCurrentMicrophoneDevice, persistentID: persistentID, label: label)
+            }
+        }
+    }
+
+    @cxx
+    @implementation
+    static func setHasVoiceActivityListener(_ value: Bool) {
+        MainActor.assumeIsolated {
+            audioCaptureDefaultController().setHasVoiceActivityListener(value)
+        }
+    }
+
+    @cxx
+    @implementation
+    public static func allowStarting() {
+        MainActor.assumeIsolated {
+            audioCaptureStartingAllowed = true
+        }
+    }
+
+    @cxx
+    @implementation
+    public static func setMuteStatusChangedCallback(_ callback: (@convention(c) (Bool) -> Void)?) {
+        MainActor.assumeIsolated {
+            guard muteStatusChangedCallback != nil || callback != nil else {
                 return
             }
-            if defaultAudioCaptureController === controller {
-                defaultAudioCaptureController = nil
-            }
-            controller.invalidate()
-        }
-    }
-
-    @cxx
-    @implementation
-    func state() -> WebCore.AudioCaptureControllerState {
-        MainActor.assumeIsolated {
-            controller?.state ?? WebCore.AudioCaptureControllerState()
-        }
-    }
-
-    @cxx
-    @implementation
-    func configureMock(_ usesMockUnit: Bool, _ sampleRateOverride: Int32) {
-        MainActor.assumeIsolated {
-            controller?.configureMock(usesMockUnit: usesMockUnit, sampleRateOverride: sampleRateOverride == 0 ? nil : Int(sampleRateOverride))
-        }
-    }
-
-    @cxx
-    @implementation
-    func clientWasRemoved() {
-        MainActor.assumeIsolated {
-            controller?.clientWasRemoved()
-        }
-    }
-
-    @cxx
-    @implementation
-    func startProducingData() {
-        MainActor.assumeIsolated {
-            controller?.startProducingData()
-        }
-    }
-
-    @cxx
-    @implementation
-    func stopProducingData() {
-        MainActor.assumeIsolated {
-            controller?.stopProducingData()
-        }
-    }
-
-    @cxx
-    @implementation
-    func prepareForNewCapture() {
-        MainActor.assumeIsolated {
-            controller?.prepareForNewCapture()
-        }
-    }
-
-    @cxx
-    @implementation
-    func changeCaptureDevice(_ change: WebCore.AudioCaptureDeviceChange, _ deviceID: UInt32) {
-        MainActor.assumeIsolated {
-            controller?.changeCaptureDevice(change, deviceID)
-        }
-    }
-
-    @cxx
-    @implementation
-    func setEnableEchoCancellation(_ value: Bool) {
-        MainActor.assumeIsolated {
-            controller?.setEnableEchoCancellation(value)
-        }
-    }
-
-    @cxx
-    @implementation
-    func setSampleRate(_ value: Int32) {
-        MainActor.assumeIsolated {
-            controller?.setSampleRate(Int(value))
-        }
-    }
-
-    @cxx
-    @implementation
-    func reconfigure() {
-        MainActor.assumeIsolated {
-            controller?.reconfigure()
-        }
-    }
-
-    @cxx
-    @implementation
-    func suspend() {
-        MainActor.assumeIsolated {
-            controller?.suspend()
-        }
-    }
-
-    @cxx
-    @implementation
-    func resume() {
-        MainActor.assumeIsolated {
-            controller?.resume()
-        }
-    }
-
-    @cxx
-    @implementation
-    func delaySamples(_ seconds: Double) {
-        MainActor.assumeIsolated {
-            controller?.delaySamples(seconds)
-        }
-    }
-
-    @cxx
-    @implementation
-    func validateOutputDevice() {
-        MainActor.assumeIsolated {
-            controller?.validateOutputDevice()
-        }
-    }
-
-    @cxx
-    @implementation
-    func captureFailed() {
-        MainActor.assumeIsolated {
-            controller?.captureFailed()
-        }
-    }
-
-    @cxx
-    @implementation
-    func setHasVoiceActivityListener(_ value: Bool) {
-        MainActor.assumeIsolated {
-            controller?.setHasVoiceActivityListener(value)
-        }
-    }
-
-    @cxx
-    @implementation
-    static func setHasMuteStatusListener(_ value: Bool) {
-#if HAVE_AVAUDIOAPPLICATION
-        MainActor.assumeIsolated {
-            hasMuteStatusListener = value
-            if value {
+            muteStatusChangedCallback = callback
+            #if HAVE_AVAUDIOAPPLICATION
+            hasMuteStatusListener = callback != nil
+            if callback != nil {
                 startMuteStatusObserver()
             } else {
                 stopMuteStatusObserver()
             }
+            #endif
         }
-#endif
     }
 
+    #if WTF_PLATFORM_MAC
     @cxx
     @implementation
-    func prewarmAudioUnitCreation() {
-#if os(macOS)
+    public static func prewarmDefaultAudioUnitCreation() {
         MainActor.assumeIsolated {
-            controller?.prewarmAudioUnitCreation {}
-        }
-#endif
-    }
-
-    @cxx
-    @implementation
-    func attachSink(_ sinkIdentifier: UInt64, _ attach: Bool) {
-        MainActor.assumeIsolated {
-            controller?.attachSink(sinkIdentifier, attach)
+            audioCaptureDefaultController().prewarmAudioUnitCreation {}
         }
     }
 
+    // CoreAudioCaptureUnit::migrateToNewDefaultDevice(), once C++ found the new default device.
     @cxx
     @implementation
-    func setCxxMicrophoneOptions(_ deliversToCxx: Bool, _ needsFirstQuantum: Bool) {
-        MainActor.assumeIsolated {
-            controller?.setCxxMicrophoneOptions(deliversToCxx: deliversToCxx, needsFirstQuantum: needsFirstQuantum)
-        }
-    }
-
-    @cxx
-    @implementation
-    func setVolume(_ value: Double) {
-        MainActor.assumeIsolated {
-            controller?.setVolume(value)
-        }
-    }
-
-    @cxx
-    @implementation
-    func captureDeviceDidChange(_ event: WebCore.AudioCaptureDeviceEvent, _ persistentID: CFString, _ label: CFString) {
+    static func didMigrateToNewDefaultDevice(_ controller: UInt64, _ persistentID: CFString, _ label: CFString, _ deviceID: UInt32) {
         let persistentID = persistentID as Swift.String
         let label = label as Swift.String
         MainActor.assumeIsolated {
-            controller?.captureDeviceDidChange(event, persistentID: persistentID, label: label)
+            guard let controller = audioCaptureControllers[controller] else {
+                return
+            }
+            controller.setCaptureDevice(persistentID, deviceID, isDefault: true)
+            controller.captureDeviceDidChange(.newCurrentMicrophoneDevice, persistentID: persistentID, label: label)
+        }
+    }
+    #endif
+
+    #if !WTF_PLATFORM_MAC
+    @cxx
+    @implementation
+    static func statusBarFailed() {
+        MainActor.assumeIsolated {
+            if let controller = defaultAudioCaptureController, controller.state.isRunning {
+                controller.captureFailed()
+            }
+        }
+    }
+    #endif
+}
+
+// MockRealtimeMediaSourceCenter's mock microphones: a unit made while mocks are used is a mock too.
+@MainActor
+private func setAudioCaptureUsesMockUnits(_ value: Bool) {
+    audioCaptureUsesMockUnits = value
+    forEachAudioCaptureController {
+        $0.configureMock(usesMockUnit: value, sampleRateOverride: value ? 44100 : nil)
+        $0.sampleRateRange = (44100, 96000)
+    }
+}
+
+extension WebCore.MockAudioCaptureUnit {
+    @cxx
+    @implementation
+    static func enable() {
+        mockShouldIncreaseBufferSize.store(false, ordering: .relaxed)
+        MainActor.assumeIsolated {
+            setAudioCaptureUsesMockUnits(true)
         }
     }
 
-    // MockAudioCaptureUnit::increaseBufferSize(): the mocks' quanta fake a microphone buffer that is too small, until a buffer
-    // is big enough.
     @cxx
     @implementation
-    static func setMockIncreaseBufferSize(_ value: Bool) {
-        mockShouldIncreaseBufferSize.store(value, ordering: .relaxed)
+    static func disable() {
+        MainActor.assumeIsolated {
+            setAudioCaptureUsesMockUnits(false)
+        }
+    }
+
+    // The mocks' quanta fake a microphone buffer that is too small, until a buffer is big enough.
+    @cxx
+    @implementation
+    static func increaseBufferSize() {
+        mockShouldIncreaseBufferSize.store(true, ordering: .relaxed)
     }
 }
 

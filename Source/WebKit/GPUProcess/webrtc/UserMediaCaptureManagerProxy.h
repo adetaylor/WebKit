@@ -28,23 +28,15 @@
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
 
 #include <WebCore/ProcessIdentity.h>
-#include <wtf/SwiftBridging.h>
-
-namespace IPC {
-class Connection;
-}
+#include <cstdint>
 
 namespace WebKit {
 
 class GPUConnectionToWebProcess;
 
 // For the Swift capture receiver (UserMediaCaptureManagerProxy.swift): what the GPU process's C++ does for a page's capture.
-void userMediaCaptureDidApplyEnvironment(GPUConnectionToWebProcess&, uint64_t pageIdentifier);
-void userMediaCaptureMicrophoneUnitWillStart(GPUConnectionToWebProcess&, uint64_t pageIdentifier);
-// The frames of a microphone's ring that its producer signals the web process for at a time.
-uint64_t userMediaCaptureAudioFrameChunkSize();
+// The web process's identity by value: Swift reads webProcessIdentity()'s const& only through an unsafe pointer.
 WebCore::ProcessIdentity userMediaCaptureResourceOwner(GPUConnectionToWebProcess&);
-IPC::Connection* WTF_NULLABLE userMediaCaptureUIProcessConnection(GPUConnectionToWebProcess&) SWIFT_RETURNS_RETAINED;
 #if PLATFORM(IOS_FAMILY)
 bool applyUserMediaCaptureEnvironment(GPUConnectionToWebProcess&, bool isCamera, uint64_t pageIdentifier);
 void provideUserMediaCapturePresentingApplicationPID(GPUConnectionToWebProcess&, uint64_t pageIdentifier);

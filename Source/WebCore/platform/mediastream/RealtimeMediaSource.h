@@ -83,6 +83,7 @@ namespace WebCore {
 
 class AudioCaptureSink;
 class AudioStreamDescription;
+class CaptureSourceFacade;
 class FloatRect;
 struct MediaConstraintsEvaluation;
 struct MediaVideoPresetTable;
@@ -364,6 +365,9 @@ protected:
     OwnerCallback m_registerOwnerCallback;
 
 private:
+    // Assigns the values CaptureSource.swift mirrors into it, which setSize() and the others would notify.
+    friend class CaptureSourceFacade;
+
     virtual void startProducingData() { }
     virtual void stopProducingData() { }
     virtual void endProducingData() { stop(); }

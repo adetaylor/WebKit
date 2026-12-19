@@ -111,9 +111,6 @@
 #include "ScrollingTreeScrollPhysicsClient.h"
 #include "AffineTransform.h"
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
-#include "AudioCaptureControllerHandle.h"
-#endif
-#if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "AudioVideoRendererHost.h"
 #endif
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.

@@ -207,6 +207,8 @@ struct CaptureConstraintsSourceValues {
     bool isCamera { false };
     bool usesPresets { false };
     bool canResizeVideoFrames { false };
+    // A microphone, which CoreAudioCaptureSource::discreteSampleRates() gives the rates of.
+    bool hasMicrophoneSampleRates { false };
 };
 
 // RealtimeMediaSource::VideoPresetConstraints.

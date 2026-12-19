@@ -48,7 +48,6 @@ OBJC_CLASS WebRootSampleBufferBoundsChangeListener;
 namespace WebCore {
 
 class AudioTrackPrivateMediaStream;
-class AVVideoCaptureSource;
 class MediaSourcePrivateClient;
 class PixelBufferConformerCV;
 class VideoLayerManagerObjC;

@@ -183,15 +183,10 @@ void MockRealtimeAudioSource::setIsInterrupted(bool isInterrupted)
 {
     UNUSED_PARAM(isInterrupted);
 #if PLATFORM(COCOA)
-    if (isInterrupted) {
-        CoreAudioCaptureUnit::forEach([](auto& unit) {
-            unit.suspend();
-        });
-    } else {
-        CoreAudioCaptureUnit::forEach([](auto& unit) {
-            unit.resume();
-        });
-    }
+    if (isInterrupted)
+        CoreAudioCaptureUnit::suspendAll();
+    else
+        CoreAudioCaptureUnit::resumeAll();
 #elif USE(GSTREAMER)
     for (auto* source : MockRealtimeAudioSourceGStreamer::allMockRealtimeAudioSources())
         source->setInterruptedForTesting(isInterrupted);

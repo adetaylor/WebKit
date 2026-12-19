@@ -32,7 +32,7 @@
 import Dispatch
 import Foundation
 import ScreenCaptureKit
-import WebCore_Private.Core.DisplayCaptureSourceHandle
+import WebCore_Private.Core.DisplayCaptureBridge
 import os
 
 private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")

@@ -38,101 +38,9 @@
 #include <wtf/CheckedRef.h>
 #include <wtf/text/WTFString.h>
 
-typedef struct OpaqueCMClock* CMClockRef;
-
-namespace WTF {
-class MediaTime;
-}
-
 namespace WebCore {
 
-class AudioSampleBufferList;
-class AudioSampleDataSource;
-class CoreAudioCaptureUnit;
-class CaptureDeviceInfo;
-class WebAudioSourceProviderAVFObjC;
-
-class CoreAudioCaptureSource : public RealtimeMediaSource, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<CoreAudioCaptureSource, WTF::DestructionThread::MainRunLoop> {
-public:
-    WEBCORE_EXPORT static CaptureSourceOrError create(const CaptureDevice&, MediaDeviceHashSalts&&, const MediaConstraints*, std::optional<PageIdentifier>);
-    static CaptureSourceOrError createForTesting(String&& persistentID, uint32_t deviceID, AtomString&& label, MediaDeviceHashSalts&&, const MediaConstraints*, std::optional<PageIdentifier>, std::optional<bool>);
-
-    WEBCORE_EXPORT static AudioCaptureFactory& factory();
-
-    CMClockRef timebaseClock();
-
-    void handleNewCurrentMicrophoneDevice(const CaptureDevice&);
-#if PLATFORM(MAC)
-    void vpioUnitWillChangeCaptureDeviceTo(const String&);
-#endif
-    void echoCancellationChanged();
-
-    // The sinks its capture unit feeds while it produces data (AudioCaptureSink).
-    const Vector<WeakPtr<AudioCaptureSink>>& audioCaptureSinks() const LIFETIME_BOUND { return m_audioCaptureSinks; }
-
-    WTF_ABSTRACT_THREAD_SAFE_REF_COUNTED_AND_CAN_MAKE_WEAK_PTR_IMPL;
-    virtual ~CoreAudioCaptureSource();
-
-protected:
-    CoreAudioCaptureSource(const CaptureDevice&, uint32_t, MediaDeviceHashSalts&&, std::optional<PageIdentifier>);
-
-    bool canResumeAfterInterruption() const { return m_canResumeAfterInterruption; }
-    void setCanResumeAfterInterruption(bool value) { m_canResumeAfterInterruption = value; }
-
-private:
-    friend class CoreAudioCaptureUnit;
-    friend class CoreAudioCaptureSourceFactory;
-
-    bool isCaptureSource() const final { return true; }
-    bool canHaveAudioCaptureSinks() const final { return true; }
-    void addAudioCaptureSink(AudioCaptureSink&) final;
-    void removeAudioCaptureSink(AudioCaptureSink&) final;
-    void audioSampleObserversChanged() final;
-    void startProducingData() final;
-    void stopProducingData() final;
-    void endProducingData() final;
-
-    void delaySamples(Seconds) final;
-#if PLATFORM(IOS_FAMILY)
-    void setIsInBackground(bool) final;
-#endif
-
-    std::optional<Vector<int>> discreteSampleRates() const final { return { { 8000, 16000, 32000, 44100, 48000, 96000 } }; }
-    const AudioStreamDescription* audioStreamDescription() const final;
-
-    const RealtimeMediaSourceCapabilities& capabilities() final;
-    const RealtimeMediaSourceSettings& settings() final;
-    void settingsDidChange(OptionSet<RealtimeMediaSourceSettings::Flag>) final;
-
-    bool interrupted() const final;
-    CaptureDevice::DeviceType deviceType() const final { return CaptureDevice::DeviceType::Microphone; }
-
-    void initializeToStartProducingData();
-    void audioUnitWillStart();
-
-#if PLATFORM(MAC)
-    void changeAudioUnit();
-#endif
-
-#if !RELEASE_LOG_DISABLED
-    ASCIILiteral logClassName() const override { return "CoreAudioCaptureSource"_s; }
-#endif
-
-
-    uint32_t m_captureDeviceID { 0 };
-    Ref<CoreAudioCaptureUnit> m_unit;
-
-    std::optional<RealtimeMediaSourceCapabilities> m_capabilities;
-    std::optional<RealtimeMediaSourceSettings> m_currentSettings;
-
-    bool m_canResumeAfterInterruption { true };
-    bool m_shouldInitializeAudioUnit { true };
-    bool m_echoCancellationChanging { false };
-
-    std::optional<bool> m_echoCancellationCapability;
-    Vector<WeakPtr<AudioCaptureSink>> m_audioCaptureSinks;
-};
-
+// The microphones' factory: each microphone is a Swift source (CaptureSourceFacade).
 class CoreAudioCaptureSourceFactory : public AudioCaptureFactory, public AudioSessionInterruptionObserver, public RefCounted<CoreAudioCaptureSourceFactory> {
 public:
     WEBCORE_EXPORT static CoreAudioCaptureSourceFactory& singleton();
@@ -162,11 +70,6 @@ private:
     void beginInterruption();
     void endInterruption();
 };
-
-inline CaptureSourceOrError CoreAudioCaptureSourceFactory::createAudioCaptureSource(const CaptureDevice& device, MediaDeviceHashSalts&& hashSalts, const MediaConstraints* constraints, std::optional<PageIdentifier> pageIdentifier)
-{
-    return CoreAudioCaptureSource::create(device, WTF::move(hashSalts), constraints, pageIdentifier);
-}
 
 } // namespace WebCore
 

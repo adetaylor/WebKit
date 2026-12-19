@@ -53,7 +53,9 @@
 #if ENABLE_WEBCORE_SWIFT
 
 public import AudioToolbox
+import WebCore_Private.Core.AudioSession
 import WebCore_Private.Core.CARingBufferSwiftBridge
+import WebCore_Private.Core.CoreAudioCaptureUnit
 import os
 
 // The output AudioUnits of WebCore and the GPU process: the default output unit (RemoteIO on iOS), owned here and
@@ -647,7 +649,8 @@ public final class TrackRendererUnit {
         case nil:
             return
         }
-        switch makeTrackRenderer(deviceID, WebCore.audioCaptureSessionSampleRate(), outputFormat, playsOutTrack) {
+        let sessionSampleRate = Double(WebCore.AudioSession.singleton().sampleRate())
+        switch makeTrackRenderer(deviceID, sessionSampleRate, outputFormat, playsOutTrack) {
         case .failed(let status, let step):
             let steps = [
                 "", "unable to find remote IO unit component", "unable to open vpio unit", "unable to enable vpio unit output",

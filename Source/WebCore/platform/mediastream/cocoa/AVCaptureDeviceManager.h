@@ -28,53 +28,31 @@
 #if ENABLE(MEDIA_STREAM) && USE(AVFOUNDATION)
 
 #include "CaptureDeviceManager.h"
-#include "RealtimeMediaSource.h"
-#include "RealtimeMediaSourceSupportedConstraints.h"
+#include <wtf/CompletionHandler.h>
 #include <wtf/NeverDestroyed.h>
-#include <wtf/RetainPtr.h>
-#include <wtf/WorkQueue.h>
-#include <wtf/text/WTFString.h>
-
-OBJC_CLASS AVCaptureDevice;
-OBJC_CLASS AVCaptureSession;
-OBJC_CLASS NSArray;
-OBJC_CLASS NSMutableArray;
-OBJC_CLASS NSString;
-OBJC_CLASS WebCoreAVCaptureDeviceManagerObserver;
+#include <wtf/Vector.h>
 
 namespace WebCore {
 
+// The cameras, which CameraCaptureDevices.swift enumerates and keeps.
 class AVCaptureDeviceManager final : public CaptureDeviceManager {
     friend class NeverDestroyed<AVCaptureDeviceManager>;
+    friend void captureDevicesDidInitialize();
+    friend void captureDevicesDidChange();
 public:
     static AVCaptureDeviceManager& singleton();
 
-    void refreshCaptureDevices(CompletionHandler<void()>&& = [] { });
-
 private:
-    static bool isAvailable();
-
-    AVCaptureDeviceManager();
-    ~AVCaptureDeviceManager() final;
+    AVCaptureDeviceManager() = default;
+    ~AVCaptureDeviceManager() final = default;
 
     void computeCaptureDevices(CompletionHandler<void()>&&) final;
     const Vector<CaptureDevice>& captureDevices() final;
-    void processRefreshedCaptureDevices(CompletionHandler<void()>&&, Vector<CaptureDevice>&&);
 
-    void registerForDeviceNotifications();
-    void updateCachedAVCaptureDevices();
-    Vector<CaptureDevice> retrieveCaptureDevices();
-    RetainPtr<NSArray> currentCameras();
-
-    void setUserPreferredCamera(CompletionHandler<void()>&&);
-
-    const RetainPtr<WebCoreAVCaptureDeviceManagerObserver> m_objcObserver;
     Vector<CaptureDevice> m_devices;
-    const RetainPtr<NSMutableArray> m_avCaptureDevices;
-    const RetainPtr<NSArray> m_avCaptureDeviceTypes;
+    Vector<CompletionHandler<void()>> m_initializationCallbacks;
+    uint64_t m_generation { 0 };
     bool m_isInitialized { false };
-
-    const Ref<WorkQueue> m_dispatchQueue;
 };
 
 } // namespace WebCore

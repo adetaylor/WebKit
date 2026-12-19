@@ -39,14 +39,16 @@
 #include "RealtimeMediaSourceSettings.h"
 #include <math.h>
 #include <wtf/Borrow.h>
+#include <wtf/HashMap.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/text/StringView.h>
 
 #if PLATFORM(COCOA)
+#include "CaptureSourceFacade.h"
 #include "CoreAudioCaptureSource.h"
-#include "DisplayCaptureSourceCocoa.h"
+#include "DisplayCaptureBridge.h"
 #include "MockAudioCaptureUnit.h"
-#include "MockRealtimeVideoSourceCocoa.h"
+#include "MockVideoSourceHandle.h"
 #endif
 
 #if PLATFORM(IOS_FAMILY)
@@ -131,7 +133,12 @@ public:
         if (mock->flags.contains(MockMediaDevice::Flag::Invalid))
             return CaptureSourceOrError({ "Invalid mock camera device"_s, MediaAccessDenialReason::PermissionDenied });
 
+#if PLATFORM(COCOA)
+        // The mock camera's own device, as MockRealtimeVideoSource's constructor made it: no group, not the default.
+        return CaptureSourceFacade::create(CaptureDevice { String { device.persistentId() }, CaptureDevice::DeviceType::Camera, AtomString { device.label() } }, WTF::move(hashSalts), constraints, pageIdentifier);
+#else
         return MockRealtimeVideoSource::create(String { device.persistentId() }, AtomString { device.label() }, WTF::move(hashSalts), constraints, pageIdentifier);
+#endif
     }
 
 private:
@@ -247,7 +254,7 @@ public:
             auto display = mockDisplayDescription(device.persistentId());
             if (!display)
                 return { };
-            return DisplayCaptureSourceCocoa::createMock(*display, device, WTF::move(hashSalts), constraints, pageIdentifier);
+            return CaptureSourceFacade::create(device, WTF::move(hashSalts), constraints, pageIdentifier);
 #elif USE(GSTREAMER)
             return MockDisplayCaptureSourceGStreamer::create(device, WTF::move(hashSalts), constraints, pageIdentifier);
 #else
@@ -297,7 +304,12 @@ public:
         if (mock->flags.contains(MockMediaDevice::Flag::Invalid))
             return CaptureSourceOrError({ "Invalid mock microphone device"_s, MediaAccessDenialReason::PermissionDenied });
 
+#if PLATFORM(COCOA)
+        // The mock microphone's own device, as MockRealtimeAudioSource's constructor made it: no group, not the default.
+        return CaptureSourceFacade::create(CaptureDevice { String { device.persistentId() }, CaptureDevice::DeviceType::Microphone, AtomString { device.label() } }, WTF::move(hashSalts), constraints, pageIdentifier);
+#else
         return MockRealtimeAudioSource::create(String { device.persistentId() }, AtomString { device.label() }, WTF::move(hashSalts), constraints, pageIdentifier);
+#endif
     }
 private:
     MockRealtimeAudioSourceFactory() = default;
@@ -447,9 +459,10 @@ void MockRealtimeMediaSourceCenter::resetDevices()
 
 void MockRealtimeMediaSourceCenter::setMockCaptureDevicesInterrupted(bool isCameraInterrupted, bool isMicrophoneInterrupted)
 {
-    MockRealtimeVideoSource::setIsInterrupted(isCameraInterrupted);
 #if PLATFORM(COCOA)
-    MockVideoSourceHandle::setSwiftCamerasInterrupted(isCameraInterrupted);
+    MockCameraControl::setSwiftCamerasInterrupted(isCameraInterrupted);
+#else
+    MockRealtimeVideoSource::setIsInterrupted(isCameraInterrupted);
 #endif
     MockRealtimeAudioSource::setIsInterrupted(isMicrophoneInterrupted);
 }
@@ -457,9 +470,10 @@ void MockRealtimeMediaSourceCenter::setMockCaptureDevicesInterrupted(bool isCame
 void MockRealtimeMediaSourceCenter::triggerMockCaptureConfigurationChange(bool forCamera, bool forMicrophone, bool forDisplay)
 {
     if (forCamera) {
-        MockRealtimeVideoSource::triggerCameraConfigurationChange();
 #if PLATFORM(COCOA)
-        MockVideoSourceHandle::triggerSwiftCameraConfigurationChange();
+        MockCameraControl::triggerSwiftCameraConfigurationChange();
+#else
+        MockRealtimeVideoSource::triggerCameraConfigurationChange();
 #endif
     }
 
@@ -468,16 +482,14 @@ void MockRealtimeMediaSourceCenter::triggerMockCaptureConfigurationChange(bool f
         auto devices = singleton().audioCaptureDeviceManager().captureDevices();
         if (devices.size() > 1) {
             MockAudioCaptureUnit::increaseBufferSize();
-            CoreAudioCaptureUnit::forEach([&devices](auto& unit) {
-                unit.handleNewCurrentMicrophoneDevice(devices[1]);
-            });
+            CoreAudioCaptureUnit::newCurrentMicrophoneDevice(devices[1].persistentId().createCFString().get(), devices[1].label().createCFString().get());
         }
     }
     if (forDisplay) {
         auto screen = mockDisplayDescription("SCREEN-2"_s);
         auto window = mockDisplayDescription("WINDOW-2"_s);
         if (screen && window)
-            DisplayCaptureSourceHandle::triggerMockConfigurationChange(*screen, *window);
+            MockDisplayCapture::triggerConfigurationChange(*screen, *window);
     }
 #elif USE(GSTREAMER)
     if (forMicrophone) {

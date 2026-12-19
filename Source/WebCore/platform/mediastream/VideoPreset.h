@@ -69,12 +69,6 @@ public:
 
     void sortFrameRateRanges();
 
-#if PLATFORM(COCOA) && USE(AVFOUNDATION)
-    // The index of the camera format that the preset stands for (CameraCaptureSourceHandle::preset()).
-    void setFormatIndex(uint32_t index) { m_formatIndex = index; }
-    std::optional<uint32_t> formatIndex() const { return m_formatIndex; }
-#endif
-
     double maxFrameRate() const;
     double minFrameRate() const;
 
@@ -85,9 +79,6 @@ public:
 
 protected:
     VideoPresetData m_data;
-#if PLATFORM(COCOA) && USE(AVFOUNDATION)
-    std::optional<uint32_t> m_formatIndex;
-#endif
 };
 
 inline void VideoPreset::log() const
