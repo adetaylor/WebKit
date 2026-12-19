@@ -543,6 +543,7 @@ if (ENABLE_WEBKIT)
         Tests/WebKit/WKPage/DidNotHandleKeyDown.cpp
         Tests/WebKit/WKPage/DocumentStartUserScriptAlertCrash.cpp
         Tests/WebKit/WKPage/DownloadDecideDestinationCrash.cpp
+        Tests/WebKit/WKPage/EMEBench.cpp
         Tests/WebKit/WKPage/EphemeralSessionPushStateNoHistoryCallback.cpp
         Tests/WebKit/WKPage/EvaluateJavaScript.cpp
         Tests/WebKit/WKPage/EventModifiers.cpp

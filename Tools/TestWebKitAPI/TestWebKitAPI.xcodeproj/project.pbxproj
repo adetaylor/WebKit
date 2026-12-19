@@ -1174,6 +1174,7 @@
 				WebKit/WKPage/DOMWindowExtensionBasic.cpp,
 				WebKit/WKPage/DOMWindowExtensionNoCache.cpp,
 				WebKit/WKPage/DownloadDecideDestinationCrash.cpp,
+				WebKit/WKPage/EMEBench.cpp,
 				WebKit/WKPage/EnvironmentUtilitiesTest.cpp,
 				WebKit/WKPage/EphemeralSessionPushStateNoHistoryCallback.cpp,
 				WebKit/WKPage/EvaluateJavaScript.cpp,
