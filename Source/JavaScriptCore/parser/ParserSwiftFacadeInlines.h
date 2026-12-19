@@ -74,6 +74,7 @@
 #include "ParserSwiftTypes.h"
 #include "SourceProviderCache.h"
 #include "SourceProviderCacheItem.h"
+#include "UnlinkedMetadataTableInlines.h"
 #include "VM.h"
 #include "VariableEnvironment.h"
 #include "VariableEnvironmentInlines.h"
@@ -722,5 +723,16 @@ static_assert(!std::is_copy_assignable_v<JSParseFacade>);
 static_assert(!std::is_move_assignable_v<JSParseFacade>);
 static_assert(std::is_move_constructible_v<JSParseFacade>);
 static_assert(!std::is_trivially_destructible_v<JSParseFacade>);
+
+ALWAYS_INLINE unsigned BytecodeGeneratorContext::addMetadata(OpcodeID opcodeID)
+{
+    RELEASE_ASSERT(opcodeID < NUMBER_OF_BYTECODE_WITH_METADATA);
+    return state().codeBlock().metadata().addEntry(opcodeID);
+}
+
+ALWAYS_INLINE unsigned BytecodeGeneratorContext::addValueProfile()
+{
+    return state().codeBlock().metadata().addValueProfile();
+}
 
 } // namespace JSC

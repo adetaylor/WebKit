@@ -263,10 +263,11 @@ extension BytecodeGenerator {
         _ dst: RegisterID?,
         in context: inout GeneratorContext
     ) -> RegisterID? {
-        guard case .resolve(let resolve) = arena.value[node].kind else {
+        let expr = arena.value[node]
+        guard case .resolve(let resolve) = expr.kind else {
             preconditionFailure("the dispatcher matched another kind")
         }
-        return emitResolveBytecode(node, resolve, dst, in: &context)
+        return emitResolveBytecode(resolve, position: expr.position, dst, in: &context)
     }
 
     @inline(never)
@@ -1356,15 +1357,14 @@ extension BytecodeGenerator {
 
 extension BytecodeGenerator {
     fileprivate mutating func emitResolveBytecode(
-        _ node: ExprID,
         _ resolve: ResolveNode,
+        position: JSC.JSTextPosition,
         _ dst: RegisterID?,
         in context: inout GeneratorContext
     ) -> RegisterID? {
-        let name = identifier(resolve.identifier, in: &context)
-        let variable = variable(name, in: &context)
-        let divot = resolve.start + identifierLength(name)
-        let position = arena.value[node].position
+        let variable = variable(resolve.identifier, in: &context)
+        let nameLength = Int32(truncatingIfNeeded: context.parseIdentifierLength(resolve.identifier))
+        let divot = resolve.start + nameLength
         if let local = variable.local {
             emitExpressionInfo(divot: divot, divotStart: resolve.start, divotEnd: divot, in: &context)
             emitTDZCheckIfNecessary(variable, local, nil, in: &context)
@@ -1372,7 +1372,7 @@ extension BytecodeGenerator {
                 return nil
             }
 
-            emitProfileType(local, variable, startDivot: position, endDivot: position + identifierLength(name), in: &context)
+            emitProfileType(local, variable, startDivot: position, endDivot: position + nameLength, in: &context)
             return move(dst, local, in: &context)
         }
 
@@ -1389,7 +1389,7 @@ extension BytecodeGenerator {
             move(finalDest, uncheckedResult, in: &context)
             scratch.value.registers.releaseUse(uncheckedResult)
         }
-        emitProfileType(finalDest, variable, startDivot: position, endDivot: position + identifierLength(name), in: &context)
+        emitProfileType(finalDest, variable, startDivot: position, endDivot: position + nameLength, in: &context)
         return finalDest
     }
 

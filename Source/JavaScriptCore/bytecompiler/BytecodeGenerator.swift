@@ -1483,6 +1483,7 @@ struct BytecodeGenerator: ~Copyable, ~Escapable {
     // Once rounded, the count stays a multiple of the alignment, so a local count at most it rounds to it again: the
     // rounding (a division and its traps) is skipped then. The count the generator starts with may be unaligned, so
     // the first register rounds it.
+    @inline(always)
     mutating func newRegister(
         isTemporary: Bool = false,
         retained: Bool = false,
@@ -1495,6 +1496,12 @@ struct BytecodeGenerator: ~Copyable, ~Escapable {
             assert(numCalleeLocals % Int(JSC.stackAlignmentRegisters()) == 0)
             return result
         }
+        growCalleeLocals(localCount: localCount, in: &context)
+        return result
+    }
+
+    @inline(never)
+    private mutating func growCalleeLocals(localCount: Int, in context: inout GeneratorContext) {
         let alignment = Int(JSC.stackAlignmentRegisters())
         let needed = (max(numCalleeLocals, localCount) + alignment - 1) / alignment * alignment
         if needed != numCalleeLocals {
@@ -1504,13 +1511,13 @@ struct BytecodeGenerator: ~Copyable, ~Escapable {
             precondition(needed == Int(context.numCalleeLocals()))
         }
         alignedNumCalleeLocals = needed
-        return result
     }
 
     // Returns the next available temporary register. Registers returned by
     // newTemporary require a modified form of reference counting: any
     // register with a refcount of 0 is considered "available", meaning that
     // the next instruction may overwrite it.
+    @inline(always)
     mutating func newTemporary(in context: inout GeneratorContext) -> RegisterID {
         reclaimFreeRegisters()
 
@@ -1519,6 +1526,7 @@ struct BytecodeGenerator: ~Copyable, ~Escapable {
 
     // A new temporary holding one reference, which the caller releases (`scratch.registers.releaseUse`): the same
     // register and count as `newTemporary` followed by `retainUse`, without reading back the slot just appended.
+    @inline(always)
     mutating func newRetainedTemporary(in context: inout GeneratorContext) -> RegisterID {
         reclaimFreeRegisters()
 
