@@ -328,61 +328,61 @@ static bool supportsOpenTypeFeature(CTFontRef font, CFStringRef featureTag)
 
 bool FontBase::supportsOpenTypeAlternateHalfWidths() const
 {
-    if (m_supportsOpenTypeAlternateHalfWidths == SupportsFeature::Unknown)
-        m_supportsOpenTypeAlternateHalfWidths = supportsOpenTypeFeature(protect(ctFont()).get(), CFSTR("halt")) ? SupportsFeature::Yes : SupportsFeature::No;
-    return m_supportsOpenTypeAlternateHalfWidths == SupportsFeature::Yes;
+    if (m_supportsOpenTypeAlternateHalfWidths == FontSupportsFeature::Unknown)
+        m_supportsOpenTypeAlternateHalfWidths = supportsOpenTypeFeature(protect(ctFont()).get(), CFSTR("halt")) ? FontSupportsFeature::Yes : FontSupportsFeature::No;
+    return m_supportsOpenTypeAlternateHalfWidths == FontSupportsFeature::Yes;
 }
 
 bool FontBase::supportsSmallCaps() const
 {
-    if (m_supportsSmallCaps == SupportsFeature::Unknown) {
+    if (m_supportsSmallCaps == FontSupportsFeature::Unknown) {
         BitVector glyphsSupportedBySmallCaps;
         RetainPtr ctFont = this->ctFont();
         injectOpenTypeCoverage(CFSTR("smcp"), ctFont.get(), glyphsSupportedBySmallCaps);
         injectTrueTypeCoverage(kLowerCaseType, kLowerCaseSmallCapsSelector, ctFont.get(), glyphsSupportedBySmallCaps);
-        m_supportsSmallCaps = glyphsSupportedBySmallCaps.isEmpty() ? SupportsFeature::No : SupportsFeature::Yes;
+        m_supportsSmallCaps = glyphsSupportedBySmallCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
     }
-    return m_supportsSmallCaps == SupportsFeature::Yes;
+    return m_supportsSmallCaps == FontSupportsFeature::Yes;
 }
 
 bool FontBase::supportsAllSmallCaps() const
 {
-    if (m_supportsAllSmallCaps == SupportsFeature::Unknown) {
+    if (m_supportsAllSmallCaps == FontSupportsFeature::Unknown) {
         BitVector glyphsSupportedByAllSmallCaps;
         RetainPtr ctFont = this->ctFont();
         injectOpenTypeCoverage(CFSTR("smcp"), ctFont.get(), glyphsSupportedByAllSmallCaps);
         injectOpenTypeCoverage(CFSTR("c2sc"), ctFont.get(), glyphsSupportedByAllSmallCaps);
         injectTrueTypeCoverage(kLowerCaseType, kLowerCaseSmallCapsSelector, ctFont.get(), glyphsSupportedByAllSmallCaps);
         injectTrueTypeCoverage(kUpperCaseType, kUpperCaseSmallCapsSelector, ctFont.get(), glyphsSupportedByAllSmallCaps);
-        m_supportsAllSmallCaps = glyphsSupportedByAllSmallCaps.isEmpty() ? SupportsFeature::No : SupportsFeature::Yes;
+        m_supportsAllSmallCaps = glyphsSupportedByAllSmallCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
     }
-    return m_supportsAllSmallCaps == SupportsFeature::Yes;
+    return m_supportsAllSmallCaps == FontSupportsFeature::Yes;
 }
 
 bool FontBase::supportsPetiteCaps() const
 {
-    if (m_supportsPetiteCaps == SupportsFeature::Unknown) {
+    if (m_supportsPetiteCaps == FontSupportsFeature::Unknown) {
         BitVector glyphsSupportedByPetiteCaps;
         RetainPtr ctFont = this->ctFont();
         injectOpenTypeCoverage(CFSTR("pcap"), ctFont.get(), glyphsSupportedByPetiteCaps);
         injectTrueTypeCoverage(kLowerCaseType, kLowerCasePetiteCapsSelector, ctFont.get(), glyphsSupportedByPetiteCaps);
-        m_supportsPetiteCaps = glyphsSupportedByPetiteCaps.isEmpty() ? SupportsFeature::No : SupportsFeature::Yes;
+        m_supportsPetiteCaps = glyphsSupportedByPetiteCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
     }
-    return m_supportsPetiteCaps == SupportsFeature::Yes;
+    return m_supportsPetiteCaps == FontSupportsFeature::Yes;
 }
 
 bool FontBase::supportsAllPetiteCaps() const
 {
-    if (m_supportsAllPetiteCaps == SupportsFeature::Unknown) {
+    if (m_supportsAllPetiteCaps == FontSupportsFeature::Unknown) {
         BitVector glyphsSupportedByAllPetiteCaps;
         RetainPtr ctFont = this->ctFont();
         injectOpenTypeCoverage(CFSTR("pcap"), ctFont.get(), glyphsSupportedByAllPetiteCaps);
         injectOpenTypeCoverage(CFSTR("c2pc"), ctFont.get(), glyphsSupportedByAllPetiteCaps);
         injectTrueTypeCoverage(kLowerCaseType, kLowerCasePetiteCapsSelector, ctFont.get(), glyphsSupportedByAllPetiteCaps);
         injectTrueTypeCoverage(kUpperCaseType, kUpperCasePetiteCapsSelector, ctFont.get(), glyphsSupportedByAllPetiteCaps);
-        m_supportsAllPetiteCaps = glyphsSupportedByAllPetiteCaps.isEmpty() ? SupportsFeature::No : SupportsFeature::Yes;
+        m_supportsAllPetiteCaps = glyphsSupportedByAllPetiteCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
     }
-    return m_supportsAllPetiteCaps == SupportsFeature::Yes;
+    return m_supportsAllPetiteCaps == FontSupportsFeature::Yes;
 }
 
 static RefPtr<Font> createDerivativeFont(CTFontRef font, float size, FontOrientation orientation, CTFontSymbolicTraits fontTraits, bool syntheticBold, bool syntheticItalic, FontWidthVariant fontWidthVariant, TextRenderingMode textRenderingMode, const FontCustomPlatformData* customPlatformData, const FontMetricsOverrides& metricsOverrides)

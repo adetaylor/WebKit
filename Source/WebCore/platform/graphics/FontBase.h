@@ -65,6 +65,16 @@ enum class FontVisibility : bool { Visible, Invisible };
 enum class FontIsOrientationFallback : bool { No, Yes };
 enum class FontIsSmallCapsFace : bool { No, Yes };
 
+#if PLATFORM(COCOA)
+// FIXME: Nest this in FontBase again once a Debug build links the Swift that uses it: the nested enum's type descriptor
+// refers to a nominal type descriptor for FontBase that WebCore does not define.
+enum class FontSupportsFeature : uint8_t {
+    No,
+    Yes,
+    Unknown
+};
+#endif
+
 struct FontInternalAttributes {
     WEBCORE_EXPORT RenderingResourceIdentifier ensureRenderingResourceIdentifier() const;
 
@@ -169,12 +179,6 @@ protected:
     enum class IsSystemFallbackFontPlaceholder : bool { No, Yes };
 
 #if PLATFORM(COCOA)
-    enum class SupportsFeature : uint8_t {
-        No,
-        Yes,
-        Unknown
-    };
-
     class ComplexColorFormatGlyphs {
     public:
         static ComplexColorFormatGlyphs createWithNoRelevantTables();
@@ -226,11 +230,11 @@ protected:
 #endif
 
 #if PLATFORM(COCOA)
-    mutable SupportsFeature m_supportsSmallCaps { SupportsFeature::Unknown };
-    mutable SupportsFeature m_supportsAllSmallCaps { SupportsFeature::Unknown };
-    mutable SupportsFeature m_supportsPetiteCaps { SupportsFeature::Unknown };
-    mutable SupportsFeature m_supportsAllPetiteCaps { SupportsFeature::Unknown };
-    mutable SupportsFeature m_supportsOpenTypeAlternateHalfWidths { SupportsFeature::Unknown };
+    mutable FontSupportsFeature m_supportsSmallCaps { FontSupportsFeature::Unknown };
+    mutable FontSupportsFeature m_supportsAllSmallCaps { FontSupportsFeature::Unknown };
+    mutable FontSupportsFeature m_supportsPetiteCaps { FontSupportsFeature::Unknown };
+    mutable FontSupportsFeature m_supportsAllPetiteCaps { FontSupportsFeature::Unknown };
+    mutable FontSupportsFeature m_supportsOpenTypeAlternateHalfWidths { FontSupportsFeature::Unknown };
 
     mutable std::optional<PAL::OTSVGTable> m_otSVGTable;
     mutable std::optional<ComplexColorFormatGlyphs> m_glyphsWithComplexColorFormat; // SVG and sbix
