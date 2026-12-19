@@ -116,7 +116,7 @@ class VTTCue
     WTF_MAKE_TZONE_ALLOCATED(VTTCue);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(VTTCue);
 public:
-    static ExceptionOr<Ref<VTTCue>> create(Document&, double start, double end, String&& content);
+    WEBCORE_EXPORT static ExceptionOr<Ref<VTTCue>> create(Document&, double start, double end, String&& content);
     static Ref<VTTCue> create(Document&, Ref<WebVTTCueData>&&);
 
     virtual ~VTTCue();
@@ -141,13 +141,13 @@ public:
     bool snapToLines() const { return m_snapToLines; }
     void setSnapToLines(bool);
 
-    NODELETE LineAndPositionSetting line() const;
+    WEBCORE_EXPORT NODELETE LineAndPositionSetting line() const;
     void setLine(const LineAndPositionSetting&);
 
     LineAlignSetting lineAlign() const { return m_lineAlignment; }
     void setLineAlign(LineAlignSetting);
 
-    NODELETE LineAndPositionSetting position() const;
+    WEBCORE_EXPORT NODELETE LineAndPositionSetting position() const;
     virtual ExceptionOr<void> setPosition(const LineAndPositionSetting&);
 
     PositionAlignSetting positionAlign() const { return m_positionAlignment; }
@@ -163,7 +163,7 @@ public:
     void setText(const String&);
 
     const String& cueSettings() const LIFETIME_BOUND { return m_settings; }
-    void setCueSettings(const String&);
+    WEBCORE_EXPORT void setCueSettings(const String&);
 
     RefPtr<DocumentFragment> getCueAsHTML() final;
     RefPtr<DocumentFragment> createCueRenderingTree();
