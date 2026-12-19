@@ -3744,7 +3744,7 @@ func ensureFrozenRuleSet(_ rsObj: borrowing SwiftRuleSetObject) -> FrozenRuleSet
     rsObj.ensureFrozenImpl()
 }
 
-/// Direct Swift backing object owned by each `WebCore::Style::RuleSet` via `UniqueRef<SwiftRuleSetHolder>`.
+/// Direct Swift backing object owned by each `WebCore::Style::RuleSet` via `std::unique_ptr<SwiftRuleSetHolder>`.
 ///
 /// Consolidates all mutable buckets and metadata into a single `~Copyable` `SwiftRuleSetState` value (`0` copies).
 @_expose(Cxx)

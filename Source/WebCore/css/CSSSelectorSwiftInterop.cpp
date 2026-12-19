@@ -844,9 +844,15 @@ void RuleFeatureSet::clear()
     usesHasPseudoClass = false;
 }
 
-RuleSet::RuleSet()
-    : m_swift(makeUniqueRef<SwiftRuleSetHolder>())
+RuleSet::RuleSet() = default;
+
+SwiftRuleSetHolder& RuleSet::swiftHolder() const
 {
+    if (!m_swift) {
+        RELEASE_ASSERT(isMainThread());
+        m_swift = makeUnique<SwiftRuleSetHolder>();
+    }
+    return *m_swift;
 }
 
 RuleSet::~RuleSet()
@@ -872,8 +878,9 @@ static uint64_t resolveImplicitScope(const auto& scopeRules, uint32_t scopeId, c
 void RuleSet::addPageRule(StyleRulePage& rule)
 {
     m_pageRules.append(rule);
-    WebCore::swiftRuleSetAddPageRule(m_swift->impl, rule.selectorList().storage());
-    m_swift->frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
+    auto& holder = swiftHolder();
+    WebCore::swiftRuleSetAddPageRule(holder.impl, rule.selectorList().storage());
+    holder.frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
 }
 
 void RuleSet::setViewTransitionRule(StyleRuleViewTransition& rule)
@@ -949,9 +956,10 @@ RuleSet::CollectedMediaQueryChanges RuleSet::evaluateDynamicMediaQueryRules(cons
                 if (m_ruleCount <= 1024 && pos < 1024) {
                     if (!(seenBits[pos >> 6] & (1ull << (pos & 63)))) {
                         seenBits[pos >> 6] |= 1ull << (pos & 63);
-                        m_swift->setRuleEnabled(pos, result);
+                        swiftHolder().setRuleEnabled(pos, result);
                     }
-                } else if (overflowSeen.add(pos).isNewEntry) m_swift->setRuleEnabled(pos, result);
+                } else if (overflowSeen.add(pos).isNewEntry)
+                    swiftHolder().setRuleEnabled(pos, result);
             collectedChanges.changedQueryIndexes.append(i);
             collectedChanges.affectedRules.append(&dynamicRules.affectedRules);
         }
@@ -1004,23 +1012,27 @@ RuleSetBuilder::~RuleSetBuilder()
 {
     if (!m_ruleSet)
         return;
-    m_ruleSet->m_swift->shadowBucketMask = 0xFF;
-    auto& impl = m_ruleSet->m_swift->impl;
-    if (uint32_t f = m_collectFeatures ? impl.op(10, 0, 0) : 0) {
-        auto& feat = m_ruleSet->m_features;
-        feat.usesHasPseudoClass |= static_cast<bool>(f & 2u);
-        feat.usesFirstLineRules |= static_cast<bool>(f & 4u);
-        feat.usesFirstLetterRules |= static_cast<bool>(f & 8u);
-        feat.hasStartingStyleRules |= static_cast<bool>(f & 16u);
-        uint32_t i = impl.op(11, 0, 0);
-        while (i--) feat.idsInRules.add(impl.featureAtomAt(0, i));
+    if (auto* holder = m_ruleSet->swiftHolderIfExists()) {
+        holder->shadowBucketMask = 0xFF;
+        auto& impl = holder->impl;
+        if (uint32_t f = m_collectFeatures ? impl.op(10, 0, 0) : 0) {
+            auto& feat = m_ruleSet->m_features;
+            feat.usesHasPseudoClass |= static_cast<bool>(f & 2u);
+            feat.usesFirstLineRules |= static_cast<bool>(f & 4u);
+            feat.usesFirstLetterRules |= static_cast<bool>(f & 8u);
+            feat.hasStartingStyleRules |= static_cast<bool>(f & 16u);
+            uint32_t i = impl.op(11, 0, 0);
+            while (i--)
+                feat.idsInRules.add(impl.featureAtomAt(0, i));
+        }
+        if (m_hasCascadeLayers)
+            impl.op(4, 0, 0);
+        holder->frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
     }
-    if (m_hasCascadeLayers) impl.op(4, 0, 0);
     updateDynamicMediaQueries();
     addMutatingRulesToResolver();
     if (m_shrinkToFit == ShrinkToFit::Enable)
         m_ruleSet->shrinkToFit();
-    m_ruleSet->m_swift->frozenId = ++s_nextFrozenRuleSetId ? s_nextFrozenRuleSetId : ++s_nextFrozenRuleSetId;
     m_ruleSet->m_isBuilding = false;
 }
 
@@ -1047,7 +1059,8 @@ void RuleSetBuilder::addRulesFromSheet(const StyleSheetContents& sheet, const Bo
 
 void RuleSetBuilder::addChildRules(const Vector<Ref<StyleRuleBase>>& rules)
 {
-    if (m_ruleSet && rules.size() > 16) m_ruleSet->m_swift->impl.op(13, static_cast<uint32_t>(rules.size()), 0);
+    if (m_ruleSet && rules.size() > 16)
+        m_ruleSet->swiftHolder().impl.op(13, static_cast<uint32_t>(rules.size()), 0);
     for (auto& rule : rules) {
         if (requiresStaticMediaQueryEvaluation)
             return;
@@ -1080,7 +1093,7 @@ void RuleSetBuilder::addChildRule(Ref<StyleRuleBase> rule)
         if (!scopeRule->originalScopeEnd().isEmpty() && scopeRule->scopeEnd().isEmpty()) scopeRule->setScopeEnd(CSSSelectorParser::resolveNestingParent(scopeRule->originalScopeEnd(), &scopeRule->scopeStart()));
         if (m_ruleSet) {
             m_ruleSet->m_scopeRules.append({ scopeRule.copyRef(), previousScopeIdentifier });
-            WebCore::swiftRuleSetPushScope(m_ruleSet->m_swift->impl, previousScopeIdentifier, scopeRule->scopeStart().storage(), scopeRule->scopeEnd().storage());
+            WebCore::swiftRuleSetPushScope(m_ruleSet->swiftHolder().impl, previousScopeIdentifier, scopeRule->scopeStart().storage(), scopeRule->scopeEnd().storage());
             m_currentScopeIdentifier = m_ruleSet->m_scopeRules.size();
         }
 
@@ -1116,8 +1129,10 @@ void RuleSetBuilder::addChildRule(Ref<StyleRuleBase> rule)
         if (m_ruleSet) {
             m_ruleSet->m_containerQueries.append({ containerRule.copyRef(), previousContainerQueryIdentifier });
             for (const auto& query : containerRule->containerQuery()) {
-                if (!query.condition.compiledOps.isEmpty() && !query.condition.compiledHint && !query.condition.serializedText.length()) m_ruleSet->m_swift->impl.op(12, 1, 0);
-                else WebCore::swiftRuleSetRecordContainerCondition(m_ruleSet->m_swift->impl, query.condition.compiledHint, query.condition.serializedText);
+                if (!query.condition.compiledOps.isEmpty() && !query.condition.compiledHint && !query.condition.serializedText.length())
+                    m_ruleSet->swiftHolder().impl.op(12, 1, 0);
+                else
+                    WebCore::swiftRuleSetRecordContainerCondition(m_ruleSet->swiftHolder().impl, query.condition.compiledHint, query.condition.serializedText);
             }
             m_currentContainerQueryIdentifier = m_ruleSet->m_containerQueries.size();
         }
@@ -1260,8 +1275,12 @@ void RuleSetBuilder::addStyleRuleWithSelectorList(const CSSSelectorList& selecto
     if (!selectorList.storage() || !m_ruleSet) return;
     m_ruleSet->m_styleRules.append(rule);
     unsigned basePos = m_ruleSet->ruleCount();
-    uint32_t raw = WebCore::swiftRuleSetAddStyleRule(m_ruleSet->m_swift->impl, selectorList.storage(), m_ruleSet->m_styleRules.size(), computeStyleRuleFlags(rule, m_isStartingStyle) | (m_collectFeatures ? 32u : 0u), m_currentCascadeLayerIdentifier, m_currentContainerQueryIdentifier, m_currentScopeIdentifier);
-    if (raw & 0x8000'0000u) while (auto* bg = WebCore::swiftRuleSetTakeCueBackgroundStorage(m_ruleSet->m_swift->impl)) m_ruleSet->m_styleRules.append(StyleRule::create(rule.properties().immutableCopyIfNeeded(), rule.hasDocumentSecurityOrigin(), CSSSelectorList { Ref { *bg } }));
+    auto& impl = m_ruleSet->swiftHolder().impl;
+    uint32_t raw = WebCore::swiftRuleSetAddStyleRule(impl, selectorList.storage(), m_ruleSet->m_styleRules.size(), computeStyleRuleFlags(rule, m_isStartingStyle) | (m_collectFeatures ? 32u : 0u), m_currentCascadeLayerIdentifier, m_currentContainerQueryIdentifier, m_currentScopeIdentifier);
+    if (raw & 0x8000'0000u) {
+        while (auto* bg = WebCore::swiftRuleSetTakeCueBackgroundStorage(impl))
+            m_ruleSet->m_styleRules.append(StyleRule::create(rule.properties().immutableCopyIfNeeded(), rule.hasDocumentSecurityOrigin(), CSSSelectorList { Ref { *bg } }));
+    }
     uint32_t added = raw & 0x7FFF'FFFFu;
     if (!added) return;
     m_ruleSet->m_ruleCount += added;
@@ -1316,13 +1335,17 @@ void RuleSetBuilder::pushCascadeLayer(const CascadeLayerName& name)
     if (!m_ruleSet)
         return;
     m_hasCascadeLayers = true;
-    if (name.isEmpty()) m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(m_ruleSet->m_swift->impl, m_currentCascadeLayerIdentifier, emptyAtom(), true);
-    for (auto& nameSegment : name) m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(m_ruleSet->m_swift->impl, m_currentCascadeLayerIdentifier, nameSegment, false);
+    auto& impl = m_ruleSet->swiftHolder().impl;
+    if (name.isEmpty())
+        m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(impl, m_currentCascadeLayerIdentifier, emptyAtom(), true);
+    for (auto& nameSegment : name)
+        m_currentCascadeLayerIdentifier = WebCore::swiftRuleSetPushLayer(impl, m_currentCascadeLayerIdentifier, nameSegment, false);
 }
 
 void RuleSetBuilder::popCascadeLayer(const CascadeLayerName& name)
 {
-    if (m_ruleSet) m_currentCascadeLayerIdentifier = m_ruleSet->m_swift->impl.op(3, m_currentCascadeLayerIdentifier, name.isEmpty() ? 1 : name.size());
+    if (m_ruleSet)
+        m_currentCascadeLayerIdentifier = m_ruleSet->swiftHolder().impl.op(3, m_currentCascadeLayerIdentifier, name.isEmpty() ? 1 : name.size());
 }
 
 void RuleSetBuilder::addMutatingRulesToResolver()
@@ -1332,7 +1355,7 @@ void RuleSetBuilder::addMutatingRulesToResolver()
     auto rulesToAdd = std::exchange(m_ruleSet->m_resolverMutatingRulesInLayers, { });
     rulesToAdd.appendVector(WTF::move(m_collectedResolverMutatingRules));
     if (m_hasCascadeLayers || !rulesToAdd.isEmpty()) std::ranges::stable_sort(rulesToAdd, [&](const auto& a, const auto& b) {
-        return m_ruleSet->m_swift->impl.op(1, a.layerIdentifier, 0) < m_ruleSet->m_swift->impl.op(1, b.layerIdentifier, 0);
+        return m_ruleSet->swiftHolder().impl.op(1, a.layerIdentifier, 0) < m_ruleSet->swiftHolder().impl.op(1, b.layerIdentifier, 0);
     });
 
     Ref resolver = *m_resolver;
@@ -1571,7 +1594,8 @@ uint64_t ElementRuleCollectorFacade::evalOrCheck(uint8_t op, const Element* scop
 
 uint64_t ElementRuleCollectorFacade::disabledWord(uint32_t wordIndex) const {
     auto& state = static_cast<const ElementRuleCollectorState&>(*this);
-    return (state.activeRuleSet && wordIndex < state.activeRuleSet->swiftHolder().disabledWords.size()) ? state.activeRuleSet->swiftHolder().disabledWords[wordIndex] : 0ull;
+    auto* holder = state.activeRuleSet ? state.activeRuleSet->swiftHolderIfExists() : nullptr;
+    return (holder && wordIndex < holder->disabledWords.size()) ? holder->disabledWords[wordIndex] : 0ull;
 }
 
 uint64_t ElementRuleCollectorFacade::checkRuleFast(uint32_t styleRuleToken, uint32_t baseSelIdx, int8_t scopeOrdinal) {
@@ -1795,7 +1819,8 @@ void PageRuleCollector::matchAllPageRules(int pageIndex)
 {
     auto matchList = WebCore::SwiftPageMatchList::init();
     for (auto* rules : { UserAgentStyle::sheets().defaultPrintStyle.get(), m_ruleSets.userStyle(), m_ruleSets.isAuthorStyleDefined() ? &m_ruleSets.authorStyle() : nullptr }) {
-        uint32_t n = rules ? WebCore::pageRuleCollectorBeginMatch(matchList, rules->swiftHolder().impl, pageIndex, m_rootWritingMode.isAnyLeftToRight()) : 0;
+        auto* holder = rules ? rules->swiftHolderIfExists() : nullptr;
+        uint32_t n = holder ? WebCore::pageRuleCollectorBeginMatch(matchList, holder->impl, pageIndex, m_rootWritingMode.isAnyLeftToRight()) : 0;
         for (uint32_t i = 0; i < n; ++i)
             if (uint32_t idx = matchList.indexAt(i); idx < rules->m_pageRules.size() && !rules->m_pageRules[idx]->properties().isEmpty())
                 m_result->authorDeclarations.append(MatchedProperties { Ref { rules->m_pageRules[idx]->properties() } });
@@ -1950,10 +1975,15 @@ const Vector<InvalidationRuleSet>* ScopeRuleSets::pseudoClassInvalidationRuleSet
         for (uint32_t g = 0; g < gc; ++g) {
             auto rs = RuleSet::create();
             uint64_t hdr = m_swift->impl.pseudoGroupHeaderAt(g);
-            for (uint32_t r = 0; r < (hdr & 0xFFFF'FFFFull); ++r)
-                if (uint64_t src = m_swift->impl.pseudoGroupRuleSourceAt(g, r); (src >> 32) < origins.size() && origins[src >> 32] && static_cast<uint32_t>(src) && static_cast<uint32_t>(src) <= origins[src >> 32]->m_styleRules.size())
-                    rs->m_styleRules.append(origins[src >> 32]->m_styleRules[static_cast<uint32_t>(src) - 1]), m_swift->impl.commitPseudoGroupRule(g, r, rs->m_swift->impl, ++rs->m_ruleCount, computeStyleRuleFlags(rs->m_styleRules.last()));
-            if (rs->m_ruleCount) out.append({ WTF::move(rs), ((hdr >> 40) & 1u) ? IsNegation::Yes : IsNegation::No });
+            for (uint32_t r = 0; r < (hdr & 0xFFFF'FFFFull); ++r) {
+                uint64_t src = m_swift->impl.pseudoGroupRuleSourceAt(g, r);
+                if ((src >> 32) < origins.size() && origins[src >> 32] && static_cast<uint32_t>(src) && static_cast<uint32_t>(src) <= origins[src >> 32]->m_styleRules.size()) {
+                    rs->m_styleRules.append(origins[src >> 32]->m_styleRules[static_cast<uint32_t>(src) - 1]);
+                    m_swift->impl.commitPseudoGroupRule(g, r, rs->swiftHolder().impl, ++rs->m_ruleCount, computeStyleRuleFlags(rs->m_styleRules.last()));
+                }
+            }
+            if (rs->m_ruleCount)
+                out.append({ WTF::move(rs), ((hdr >> 40) & 1u) ? IsNegation::Yes : IsNegation::No });
         }
         return out.isEmpty() ? nullptr : makeUnique<Vector<InvalidationRuleSet>>(WTF::move(out));
     }).iterator->value.get();
@@ -2130,7 +2160,13 @@ void ScopeRuleSets::collectFeatures() const
     m_swift->impl.clearOriginRuleSets();
     const std::array<RuleSet*, 5> sets { UserAgentStyle::sheets().defaultStyle.get(), userAgentMediaQueryStyle(), m_authorStyle.get(), userStyle(), quirkStyle() };
     m_defaultStyleVersionOnFeatureCollection = UserAgentStyle::defaultStyleVersion;
-    for (uint8_t i = 0; i < 5; ++i) if (RefPtr rs = sets[i]) m_features.add(rs->features()), m_swift->impl.bindOriginRuleSet(i, rs->swiftHolder().impl);
+    for (uint8_t i = 0; i < 5; ++i) {
+        if (RefPtr rs = sets[i]) {
+            m_features.add(rs->features());
+            if (auto* holder = rs->swiftHolderIfExists())
+                m_swift->impl.bindOriginRuleSet(i, holder->impl);
+        }
+    }
     m_swift->impl.collectFeatures();
 
     m_pseudoClassInvalidationRuleSets.clear();

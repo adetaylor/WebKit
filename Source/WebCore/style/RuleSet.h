@@ -26,10 +26,10 @@
 #include "RuleData.h"
 #include "RuleFeature.h"
 #include "StyleRule.h"
+#include <memory>
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
 #include <wtf/ThreadSafeRefCounted.h>
-#include <wtf/UniqueRef.h>
 #include <wtf/text/AtomString.h>
 #include <wtf/text/AtomStringHash.h>
 
@@ -94,7 +94,8 @@ public:
     const RuleFeatureSet& features() const LIFETIME_BOUND { return m_features; }
 
     unsigned ruleCount() const { return m_ruleCount; }
-    SwiftRuleSetHolder& swiftHolder() const LIFETIME_BOUND { return m_swift.get(); }
+    SwiftRuleSetHolder& swiftHolder() const LIFETIME_BOUND;
+    SwiftRuleSetHolder* swiftHolderIfExists() const LIFETIME_BOUND { return m_swift.get(); }
 
     static constexpr auto cascadeLayerPriorityForPresentationalHints = std::numeric_limits<CascadeLayerPriority>::min();
     static constexpr auto cascadeLayerPriorityForUnlayered = std::numeric_limits<CascadeLayerPriority>::max();
@@ -170,7 +171,7 @@ private:
     Vector<DynamicMediaQueryRules> m_dynamicMediaQueryRules;
     HashMap<Vector<size_t>, Ref<const RuleSet>> m_mediaQueryInvalidationRuleSetCache;
     unsigned m_ruleCount { 0 };
-    const UniqueRef<SwiftRuleSetHolder> m_swift;
+    mutable std::unique_ptr<SwiftRuleSetHolder> m_swift;
 
     Vector<ResolverMutatingRule> m_resolverMutatingRulesInLayers;
     Vector<ContainerQueryAndParent> m_containerQueries;
