@@ -242,9 +242,15 @@ struct SwiftRuleSetHolder {
 
 struct SwiftScopeRuleSetsHolder {
     WebCore::SwiftScopeRuleSetsObject impl { WebCore::SwiftScopeRuleSetsObject::init() };
-    WebCore::SwiftCollectorSession collectorSession { WebCore::SwiftCollectorSession::init() };
+    std::optional<WebCore::SwiftCollectorSession> collectorSession;
     std::optional<WebCore::SwiftInvalidationSession> invalidationSession;
     bool collectorInUse { false }, invalidationInUse { false };
+    WebCore::SwiftCollectorSession& ensureCollectorSession()
+    {
+        if (!collectorSession)
+            collectorSession.emplace(WebCore::SwiftCollectorSession::init());
+        return *collectorSession;
+    }
     WebCore::SwiftInvalidationSession& ensureInvalidationSession()
     {
         if (!invalidationSession)
@@ -265,7 +271,16 @@ struct ContainerBindCacheEntry {
 };
 
 struct SWIFT_NONSENDABLE ElementRuleCollectorState final : ElementRuleCollectorFacade {
-    ElementRuleCollectorState(ElementRuleCollector& collector, const Element& elementRef, SelectorChecker::Mode mode, SwiftScopeRuleSetsHolder* h) : collector(collector), elementRef(elementRef), usePool(h && !h->collectorInUse), inUse(usePool ? h->collectorInUse : scratch, true), fallbackSession(usePool ? std::nullopt : std::optional { WebCore::SwiftCollectorSession::init() }), session(usePool ? h->collectorSession : *fallbackSession), jitContext(mode) { }
+    ElementRuleCollectorState(ElementRuleCollector& collector, const Element& elementRef, SelectorChecker::Mode mode, SwiftScopeRuleSetsHolder* h)
+        : collector(collector)
+        , elementRef(elementRef)
+        , usePool(h && !h->collectorInUse)
+        , inUse(usePool ? h->collectorInUse : scratch, true)
+        , fallbackSession(usePool ? std::nullopt : std::optional { WebCore::SwiftCollectorSession::init() })
+        , session(usePool ? h->ensureCollectorSession() : *fallbackSession)
+        , jitContext(mode)
+    {
+    }
     ElementRuleCollector& collector;
     const Element& elementRef;
     const RuleSet* activeRuleSet { nullptr };

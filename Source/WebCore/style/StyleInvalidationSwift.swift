@@ -4378,15 +4378,42 @@ final class SwiftScopeRuleSetsObject {
     fileprivate var cachedContainerCustomPropertyAtoms: [WTF.AtomString]?
     fileprivate var cachedSelectorsForStyleAttribute: SwiftSelectorsForStyleAttribute?
     fileprivate var pendingPseudoGroups: [PendingPseudoGroup] = []
+    fileprivate var needsFeatureMerge: Bool = false
 
     fileprivate var invState = ScopeInvalidationState()
 
     @_expose(Cxx)
     init() {}
 
+    @inline(never)
+    fileprivate func materializeFrozenFeatures() {
+        needsFeatureMerge = false
+        var merged = SwiftRuleFeatureSet()
+        if let defaultRS = defaultStyleObj {
+            defaultRS.withState { merged.add($0.features) }
+        }
+        if let uaRS = uaMQStyleObj {
+            uaRS.withState { merged.add($0.features) }
+        }
+        if let authorRS = authorStyleObj {
+            authorRS.withState { merged.add($0.features) }
+        }
+        if let userRS = userStyleObj {
+            userRS.withState { merged.add($0.features) }
+        }
+        if let quirkRS = quirkStyleObj {
+            quirkRS.withState { merged.add($0.features) }
+        }
+        merged.shrinkToFit()
+        invState.frozenFeatures = FrozenScopeFeatures(merged)
+    }
+
     @inline(always)
     fileprivate func withInvState<R>(_ body: (inout ScopeInvalidationState) -> R) -> R {
-        body(&invState)
+        if needsFeatureMerge {
+            materializeFrozenFeatures()
+        }
+        return body(&invState)
     }
 
     fileprivate func clearInvalidationCaches() {
@@ -4397,7 +4424,10 @@ final class SwiftScopeRuleSetsObject {
 
     @inline(always)
     fileprivate func ensureFrozenFeatures() -> FrozenScopeFeatures {
-        invState.frozenFeatures
+        if needsFeatureMerge {
+            materializeFrozenFeatures()
+        }
+        return invState.frozenFeatures
     }
 
     fileprivate var hasUserAgentPartRules: Bool {
@@ -4475,21 +4505,21 @@ final class SwiftScopeRuleSetsObject {
     }
 
     fileprivate func idInvalidationEntries(_ idKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        invState.idEntries(idKey)
+        withInvState { $0.idEntries(idKey) }
     }
 
     fileprivate func classInvalidationEntries(_ classKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        invState.classEntries(classKey)
+        withInvState { $0.classEntries(classKey) }
     }
 
     fileprivate func attributeInvalidationEntries(_ attrKey: UInt64) -> ContiguousArray<CachedInvalidationEntry>? {
-        invState.attributeEntries(attrKey)
+        withInvState { $0.attributeEntries(attrKey) }
     }
 
     fileprivate func hasPseudoClassInvalidationRuleSets(
         _ key: SwiftPseudoClassInvalidationKey
     ) -> [SwiftInvalidationRuleSet]? {
-        invState.hasPseudoClassRuleSets(key)
+        withInvState { $0.hasPseudoClassRuleSets(key) }
     }
 
     @_expose(Cxx)
@@ -4520,32 +4550,7 @@ final class SwiftScopeRuleSetsObject {
     @_expose(Cxx)
     func collectFeatures() {
         precondition(!isInvalidatingStyleWithRuleSets)
-
-        let defaultRS = defaultStyleObj
-        let uaRS = uaMQStyleObj
-        let authorRS = authorStyleObj
-        let userRS = userStyleObj
-        let quirkRS = quirkStyleObj
-
-        var merged = SwiftRuleFeatureSet()
-        if let defaultRS {
-            defaultRS.withState { merged.add($0.features) }
-        }
-        if let uaRS {
-            uaRS.withState { merged.add($0.features) }
-        }
-        if let authorRS {
-            authorRS.withState { merged.add($0.features) }
-        }
-        if let userRS {
-            userRS.withState { merged.add($0.features) }
-        }
-        if let quirkRS {
-            quirkRS.withState { merged.add($0.features) }
-        }
-        merged.shrinkToFit()
-
-        invState.frozenFeatures = FrozenScopeFeatures(merged)
+        needsFeatureMerge = true
         clearInvalidationCaches()
     }
 
@@ -4586,9 +4591,10 @@ final class SwiftScopeRuleSetsObject {
 
     @_expose(Cxx)
     func hasSelectorForAttribute(_ atomKey: UInt64, _ isHTML: Bool) -> Bool {
-        isHTML
-            ? invState.frozenFeatures.attributeLowercaseLocalNamesInRules.contains(atomKey)
-            : invState.frozenFeatures.attributeLocalNamesInRules.contains(atomKey)
+        let features = ensureFrozenFeatures()
+        return isHTML
+            ? features.attributeLowercaseLocalNamesInRules.contains(atomKey)
+            : features.attributeLocalNamesInRules.contains(atomKey)
     }
 
     @_expose(Cxx)
@@ -4597,7 +4603,7 @@ final class SwiftScopeRuleSetsObject {
             return cached.rawValue
         }
         let computed: SwiftSelectorsForStyleAttribute
-        if !invState.frozenFeatures.attributeRules.isEmpty {
+        if !ensureFrozenFeatures().attributeRules.isEmpty {
             let styleKey = WebCore.atomStringIdentity(makeAtomString("style"))
             if let ruleSets = attributeInvalidationEntries(styleKey) {
                 var foundNonSubject = false
@@ -4619,7 +4625,7 @@ final class SwiftScopeRuleSetsObject {
     @_expose(Cxx)
     func pseudoGroupHeaderAt(_ groupIndex: UInt32) -> UInt64 {
         if groupIndex == UInt32.max {
-            return UInt64(invState.frozenFeatures.classRules.count)
+            return UInt64(ensureFrozenFeatures().classRules.count)
         }
         let g = Int(groupIndex)
         guard g < pendingPseudoGroups.count else {
