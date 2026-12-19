@@ -904,6 +904,7 @@
 				WebCore/cocoa/MediaSourcePlayerBench.mm,
 				WebCore/cocoa/BifurcatedGraphicsContextTestsCG.cpp,
 				WebCore/cocoa/CaptionPreferencesTests.mm,
+				WebCore/cocoa/CaptureSourceBench.cpp,
 				WebCore/cocoa/CDMFairPlayStreamingTests.cpp,
 				WebCore/cocoa/CoreMediaUtilities.mm,
 				WebCore/cocoa/DatabaseTrackerTest.mm,
