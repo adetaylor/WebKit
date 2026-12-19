@@ -275,16 +275,26 @@ struct RegisterPool: ~Copyable {
         }
     }
 
+    @inline(always)
     func isTemporary(_ register: RegisterID) -> Bool {
-        self[register].isTemporary
+        register.kind == .local && locals[Int(register.slot)].isTemporary
     }
 
-    // A local, the register a retain or release almost always names, is counted at the call site; any other kind
-    // goes through the out-of-line copy, so a call site is one test of the kind, one bounds check and the count.
+    // A local, the register a retain or release almost always names, is counted at the call site. Non-local registers
+    // (arguments, constants, fixed) are never reclaimed, so their refCount is only asserted in Debug builds.
     @inline(always)
     mutating func retainUse(_ register: RegisterID) {
         guard register.kind == .local else {
-            retainNonLocalUse(register)
+            var checksEnabled = false
+            assert(
+                {
+                    checksEnabled = true
+                    return true
+                }()
+            )
+            if checksEnabled {
+                retainNonLocalUse(register)
+            }
             return
         }
         locals[Int(register.slot)].refCount += 1
@@ -293,7 +303,16 @@ struct RegisterPool: ~Copyable {
     @inline(always)
     mutating func releaseUse(_ register: RegisterID) {
         guard register.kind == .local else {
-            releaseNonLocalUse(register)
+            var checksEnabled = false
+            assert(
+                {
+                    checksEnabled = true
+                    return true
+                }()
+            )
+            if checksEnabled {
+                releaseNonLocalUse(register)
+            }
             return
         }
         locals[Int(register.slot)].refCount -= 1

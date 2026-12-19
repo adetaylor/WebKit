@@ -81,6 +81,7 @@ protocol BytecodeInstructionSink: ~Copyable {
     func instructionPosition(in context: inout Context) -> Int
 
     mutating func appendInstruction(_ bytes: Span<UInt8>, to context: inout Context)
+    mutating func appendSmallInstruction(_ word: UInt64, length: UInt8, to context: inout Context)
     // Writes the low `size` bytes of `bits`, little-endian, at `offset`: one operand of the instruction starting at
     // `instructionOffset`, in the size it was emitted in.
     mutating func patchOperand(
@@ -108,6 +109,16 @@ protocol BytecodeInstructionSink: ~Copyable {
 }
 
 // A jump target, as a label is bound when the jump is emitted.
+extension BytecodeInstructionSink where Self: ~Copyable {
+    mutating func appendSmallInstruction(_ word: UInt64, length: UInt8, to context: inout Context) {
+        var bytes = InlineArray<8, UInt8>(repeating: 0)
+        for i in 0..<Int(length) {
+            bytes[i] = UInt8(truncatingIfNeeded: word &>> (i &* 8))
+        }
+        appendInstruction(bytes.span.extracting(0..<Int(length)), to: &context)
+    }
+}
+
 enum BoundLabel<Label> {
     // A target relative to the jump.
     case offset(Int32)

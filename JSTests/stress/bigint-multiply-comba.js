@@ -74,7 +74,7 @@ for (const width of [32, 64]) {
 
     // All-ones operands maximize every column sum, so the three-digit running total carries as far
     // as it can at each step.
-    for (const larger of [2, 3, 5, 8, 13, 16, 32]) {
+    for (const larger of [2, 3, 5, 6, 8, 13, 16, 32]) {
         for (const smaller of [1, 2, 3, 5, 8, 16]) {
             if (smaller > larger)
                 continue;

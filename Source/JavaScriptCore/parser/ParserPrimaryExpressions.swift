@@ -197,6 +197,7 @@ extension Parser {
 
     // MARK: Primary expression
 
+    @inline(always)
     mutating func createResolveAndUseVariable<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ ident: JSC.JSParseIdentifier,
@@ -210,6 +211,7 @@ extension Parser {
         return context.createResolve(&facade, location, ident, start, lastTokenEndPosition, true)
     }
 
+    @inline(always)
     mutating func tryParseArgumentsDotLengthForFastPath<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade
@@ -223,7 +225,14 @@ extension Parser {
         if context.hasArgumentsFeature(&facade) || !match(.identifier) || !isArgumentsIdentifier(&facade) {
             return .null
         }
+        return tryParseArgumentsDotLengthSlowPath(&context, &facade)
+    }
 
+    @inline(never)
+    private mutating func tryParseArgumentsDotLengthSlowPath<B: TreeBuilder & ~Copyable>(
+        _ context: inout B,
+        _ facade: inout JSC.JSParseFacade
+    ) -> B.Expression {
         // If semantic checks fail here, then let `parsePrimaryExpression` handle the error thrown.
         // Note that these checks must align to the checks in `parsePrimaryExpression` under
         // the `.identifier` case.
@@ -263,6 +272,8 @@ extension Parser {
         return .null
     }
 
+    /// Inlined into parsePrimaryExpression / parseMemberExpression, matching C++ Parser::parsePrimaryExpression.
+    @inline(always)
     private mutating func parseIdentifierExpression<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade
@@ -285,6 +296,8 @@ extension Parser {
         return createResolveAndUseVariable(&context, ident, isEval: ident.matches(.eval, &facade), start, location, &facade)
     }
 
+    /// Inlined into parseMemberExpression, matching C++ ALWAYS_INLINE on parsePrimaryExpression.
+    @inline(always)
     mutating func parsePrimaryExpression<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression
     {
         guard canRecurse(&facade) else {
@@ -444,6 +457,7 @@ extension Parser {
 
     // MARK: Arguments
 
+    @inline(always)
     mutating func parseArguments<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Arguments {
         if !consume(.openParen, B.dontBuildStrings, &facade) {
             return fail("Expected opening '(' at start of argument list")
@@ -513,6 +527,7 @@ extension Parser {
         return context.createArguments(&facade, argList, initialAssignments != parserState.assignmentCount)
     }
 
+    @inline(always)
     mutating func parseArgument<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade

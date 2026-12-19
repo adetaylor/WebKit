@@ -265,30 +265,6 @@ bool BytecodeGeneratorContext::finalizeCodeBlock()
     return s.codeBlock().finalize(s.writer().finalize());
 }
 
-unsigned BytecodeGeneratorContext::numCalleeLocals() { return state().codeBlock().numCalleeLocals(); }
-void BytecodeGeneratorContext::setNumCalleeLocals(unsigned count) { state().codeBlock().setNumCalleeLocals(count); }
-unsigned BytecodeGeneratorContext::numVars() { return state().codeBlock().numVars(); }
-void BytecodeGeneratorContext::setNumVars(unsigned count) { state().codeBlock().setNumVars(count); }
-unsigned BytecodeGeneratorContext::addMetadata(OpcodeID opcodeID)
-{
-    // Swift can make any OpcodeID (an unscoped enum imports with a raw-value initializer); addEntry indexes a table
-    // of the opcodes that have metadata with it.
-    RELEASE_ASSERT(opcodeID < NUMBER_OF_BYTECODE_WITH_METADATA);
-    return state().codeBlock().metadata().addEntry(opcodeID);
-}
-unsigned BytecodeGeneratorContext::addValueProfile()
-{
-    return state().codeBlock().metadata().addValueProfile();
-}
-unsigned BytecodeGeneratorContext::addUnaryArithProfile()
-{
-    return state().codeBlock().addUnaryArithProfile();
-}
-unsigned BytecodeGeneratorContext::addBinaryArithProfile()
-{
-    return state().codeBlock().addBinaryArithProfile();
-}
-
 unsigned BytecodeGeneratorContext::addIdentifier(JSGenIdentifierKey identifierKey)
 {
     auto& s = state();
@@ -300,29 +276,6 @@ unsigned BytecodeGeneratorContext::addIdentifier(JSGenIdentifierKey identifierKe
 }
 
 void BytecodeGeneratorContext::setNumParameters(unsigned count) { state().codeBlock().setNumParameters(count); }
-JSGenValue BytecodeGeneratorContext::encodedNumber(int32_t value) { return JSGenValue(jsNumber(value)); }
-JSGenValue BytecodeGeneratorContext::encodedNumber(uint32_t value) { return JSGenValue(jsNumber(value)); }
-JSGenValue BytecodeGeneratorContext::encodedNumber(double value) { return JSGenValue(jsNumber(value)); }
-JSGenValue BytecodeGeneratorContext::encodedNull() { return JSGenValue(jsNull()); }
-JSGenValue BytecodeGeneratorContext::encodedUndefined() { return JSGenValue(jsUndefined()); }
-JSGenValue BytecodeGeneratorContext::encodedEmpty() { return JSGenValue(JSValue()); }
-JSGenValue BytecodeGeneratorContext::encodedBoolean(bool value) { return JSGenValue(jsBoolean(value)); }
-
-JSGenValue BytecodeGeneratorContext::encodedAsDoubleIfInt32(JSGenValue encoded)
-{
-    JSValue value = encoded.value();
-    return value.isInt32() ? JSGenValue(jsDoubleNumber(value.asNumber())) : encoded;
-}
-
-bool BytecodeGeneratorContext::encodedIsBoolean(JSGenValue value) { return value.value().isBoolean(); }
-bool BytecodeGeneratorContext::encodedIsInt32(JSGenValue value) { return value.value().isInt32(); }
-
-int32_t BytecodeGeneratorContext::encodedAsInt32(JSGenValue encoded)
-{
-    JSValue value = encoded.value();
-    RELEASE_ASSERT(value.isInt32());
-    return value.asInt32();
-}
 
 unsigned BytecodeGeneratorContext::addConstant(JSGenValue value, SourceCodeRepresentation representation)
 {
@@ -366,7 +319,6 @@ unsigned BytecodeGeneratorContext::addSymbolTableConstant(JSGenSymbolTable table
     auto& s = state();
     return s.codeBlock().addConstant(&s.symbolTable(table));
 }
-void BytecodeGeneratorContext::addExpressionInfo(unsigned instructionOffset, unsigned divot, unsigned startOffset, unsigned endOffset) { state().codeBlock().addExpressionInfo(instructionOffset, divot, startOffset, endOffset); }
 void BytecodeGeneratorContext::addTypeProfilerExpressionInfo(unsigned instructionOffset, unsigned startDivot, unsigned endDivot) { state().codeBlock().addTypeProfilerExpressionInfo(instructionOffset, startDivot, endDivot); }
 void BytecodeGeneratorContext::addOpProfileControlFlowBytecodeOffset(unsigned offset) { state().codeBlock().addOpProfileControlFlowBytecodeOffset(offset); }
 void BytecodeGeneratorContext::addExceptionHandler(const UnlinkedHandlerInfo& handler) { state().codeBlock().addExceptionHandler(handler); }
@@ -1493,8 +1445,6 @@ unsigned BytecodeGeneratorContext::internalFieldIndex(JSGenInternalField field)
     }
     RELEASE_ASSERT_NOT_REACHED();
 }
-
-bool BytecodeGeneratorContext::isSafeToRecurse() { return state().vm().isSafeToRecurse(); }
 
 JSGenOptions BytecodeGeneratorContext::options()
 {

@@ -278,6 +278,11 @@ extension GeneratorInstructionSink: BytecodeInstructionSink {
         JSC.bytecodeGeneratorAppend(&context, bytes)
     }
 
+    @inline(always)
+    mutating func appendSmallInstruction(_ word: UInt64, length: UInt8, to context: inout Context) {
+        JSC.bytecodeGeneratorAppendSmall(&context, word, length)
+    }
+
     // bytecodeGeneratorPatchOperand checks that the instruction starts at `instructionOffset` and that the bytes are one
     // of its operands at its width, and stores it at its width.
     mutating func patchOperand(

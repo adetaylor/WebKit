@@ -94,7 +94,10 @@ inline unsigned JSONCache::addAtomString(uint64_t key, std::span<const Character
     }
     slot.m_impl = WTF::move(impl);
     slot.m_length = characters.size();
-    WTF::copyElements(std::span<char16_t> { slot.m_buffer }, characters);
+    if constexpr (sizeof(CharacterType) == 1)
+        WTF::copyElements(WTF::spanReinterpretCast<uint16_t>(std::span<char16_t> { slot.m_buffer }), WTF::byteCast<uint8_t>(characters));
+    else
+        WTF::copyElements(std::span<char16_t> { slot.m_buffer }, characters);
     m_jsStrings[index] = nullptr;
     return index;
 }
@@ -438,7 +441,7 @@ ALWAYS_INLINE const JSONCache::NameEntry* JSONCache::findName(StructureID from, 
     ASSERT(index == nameIndex(from));
     if (auto* entry = m_names.match(index, from, source))
         return entry;
-    if (source.size() < sizeof(uint32_t))
+    if (source.size() < maxNameTextLength)
         return nullptr;
     unsigned set = prefixedNameIndex(from, sourcePrefix(source));
     for (unsigned way = 0; way < prefixedNameWays; ++way) {
@@ -501,10 +504,20 @@ ALWAYS_INLINE const JSONCache::StringEntry* JSONCache::findShortString(std::span
         return first;
     if (second) {
         std::swap(m_strings.m_entries[set], m_strings.m_entries[set + 1]);
-        // Copying the texts whole is a few vector moves, where std::swap would exchange them a character at a time.
-        NameText text = m_strings.m_texts[set];
-        m_strings.m_texts[set] = m_strings.m_texts[set + 1];
-        m_strings.m_texts[set + 1] = text;
+        // Two 16-byte vector swaps avoid both byte-by-byte std::swap and a 32-byte char-array stack buffer
+        // that would trigger -fstack-protector-strong in callers.
+        constexpr size_t stride = SIMD::stride<uint8_t>;
+        static_assert(std::tuple_size_v<NameText> == 2 * stride);
+        auto firstBytes = asMutableByteSpan(std::span { m_strings.m_texts[set] });
+        auto secondBytes = asMutableByteSpan(std::span { m_strings.m_texts[set + 1] });
+        auto a0 = SIMD::load(firstBytes.data());
+        auto a1 = SIMD::load(firstBytes.last<stride>().data());
+        auto b0 = SIMD::load(secondBytes.data());
+        auto b1 = SIMD::load(secondBytes.last<stride>().data());
+        SIMD::store(b0, firstBytes.data());
+        SIMD::store(b1, firstBytes.last<stride>().data());
+        SIMD::store(a0, secondBytes.data());
+        SIMD::store(a1, secondBytes.last<stride>().data());
         return &m_strings.m_entries[set];
     }
     return nullptr;
@@ -616,6 +629,7 @@ ALWAYS_INLINE const JSONCache::StringEntry* JSONCache::findLongString(VM& vm, st
         return nullptr;
     auto index = longStringIndex(source.data() + 1, *length);
     auto entries = std::span { m_longStrings }.subspan(index.set, longStringWays);
+#pragma clang loop unroll(disable)
     for (unsigned way = 0; way < longStringWays; ++way) {
         JSString* string = entries[way].string();
         if (!string)
@@ -639,7 +653,7 @@ ALWAYS_INLINE const JSONCache::StringEntry* JSONCache::findLongString(VM& vm, st
 }
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
 
-ALWAYS_INLINE const JSONCache::StringEntry* JSONCache::findOrCreateString(VM& vm, std::span<const Latin1Character> source, StructureID keepAlive)
+ALWAYS_INLINE const JSONCache::StringEntry* JSONCache::findOrCreateString(VM& vm, std::span<const Latin1Character> source, const StructureID& keepAlive)
 {
     if (auto* entry = findShortString(source))
         return entry;

@@ -187,7 +187,7 @@ public:
     // not cached yet is created and cached, which can run a GC, so the Structure of keepAlive, which the caller
     // holds only as an ID, is kept alive until then. Returns null when the lexer has to read the value. The caller
     // consumes entry->textLength() characters of the source.
-    ALWAYS_INLINE const StringEntry* findOrCreateString(VM&, std::span<const Latin1Character> source, StructureID keepAlive) LIFETIME_BOUND;
+    ALWAYS_INLINE const StringEntry* findOrCreateString(VM&, std::span<const Latin1Character> source, const StructureID& keepAlive) LIFETIME_BOUND;
     // Records the first textLength characters of source, a string token without escapes, as the text of string.
     ALWAYS_INLINE void addString(std::span<const Latin1Character> source, unsigned textLength, JSString*);
 
@@ -292,7 +292,7 @@ private:
     ALWAYS_INLINE const StringEntry* findShortString(std::span<const Latin1Character> source) LIFETIME_BOUND;
     ALWAYS_INLINE const StringEntry* findLongString(VM&, std::span<const Latin1Character> source, StructureID keepAlive) LIFETIME_BOUND;
     // Records a value that findLongString() did not find, and returns its entry, unless the lexer has to read it.
-    const StringEntry* addLongString(VM&, std::span<const Latin1Character> source, size_t searchedLength, LongStringIndex, StructureID keepAlive) LIFETIME_BOUND;
+    NEVER_INLINE const StringEntry* addLongString(VM&, std::span<const Latin1Character> source, size_t searchedLength, LongStringIndex, StructureID keepAlive) LIFETIME_BOUND;
     // Whether JSON must escape any of these characters between quotes: '"', '\', or a control character.
     template<typename CharacterType> static ALWAYS_INLINE bool hasUnsafeStringCharacter(std::span<const CharacterType>);
     static std::span<const Latin1Character> recordableName(Structure* from, Structure* to, PropertyOffset);

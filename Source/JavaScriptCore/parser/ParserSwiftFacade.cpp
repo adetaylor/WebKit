@@ -335,8 +335,17 @@ void JSParseState::collectFreeVariables(JSParseScopeStorage& into, JSParseScopeS
             into.closedVariableCandidates.add(impl);
     };
     if (nested.cacheRecord) {
-        for (auto* impl : nested.cacheUsedVariables.span().first(nested.cacheFreeVariableCount))
-            propagate(impl);
+        nested.cacheUsedVariables.shrink(0);
+        for (auto& set : nested.usedVariables) {
+            for (auto* impl : set) {
+                if (!nested.declaredVariables.contains(impl) && !nested.lexicalVariables.contains(impl)) {
+                    nested.cacheUsedVariables.append(impl);
+                    propagate(impl);
+                }
+            }
+        }
+        for (auto* impl : nested.nonLocalCapturesFromParameterExpressions)
+            nested.cacheUsedVariables.append(impl);
     } else {
         for (auto& set : nested.usedVariables) {
             for (auto* impl : set) {
@@ -425,27 +434,6 @@ std::optional<JSParseCachedFunction> JSParseState::findCachedFunction(JSParseSco
     result.expectedSuperBinding = static_cast<SuperBinding>(item->expectedSuperBinding);
     result.implementationVisibility = static_cast<ImplementationVisibility>(item->implementationVisibility);
     return result;
-}
-
-void JSParseState::recordCachedFunction(JSParseScope handle, const JSParseCachedFunction& record)
-{
-    auto& storage = mutableScope(handle);
-    // The record is kept as Swift filled it, one copy; popScope builds the item from it. The used-variable list is sized once.
-    storage.cacheRecord = record;
-    size_t usedCount = storage.nonLocalCapturesFromParameterExpressions.size();
-    for (auto& set : storage.usedVariables)
-        usedCount += set.size();
-    storage.cacheUsedVariables.shrink(0);
-    storage.cacheUsedVariables.reserveCapacity(usedCount);
-    for (auto& set : storage.usedVariables) {
-        for (auto* impl : set) {
-            if (!storage.declaredVariables.contains(impl) && !storage.lexicalVariables.contains(impl))
-                storage.cacheUsedVariables.append(impl);
-        }
-    }
-    storage.cacheFreeVariableCount = storage.cacheUsedVariables.size();
-    for (auto* impl : storage.nonLocalCapturesFromParameterExpressions)
-        storage.cacheUsedVariables.append(impl);
 }
 
 void JSParseState::addRecordedCachedFunction(int32_t startOffset)

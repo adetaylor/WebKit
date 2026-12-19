@@ -134,13 +134,21 @@ class Opcode
         prefix = size == :narrow ? [] : ["OpcodeID.#{size}.rawValue"]
         count = prefix.length + 1 + swift_operands.length * width
         lines = ["        case .#{size}:"]
-        lines << "            var bytes = InlineArray<#{count}, UInt8>(repeating: 0)"
-        prefix.each_with_index { |byte, index| lines << "            bytes[#{index}] = #{byte}" }
-        lines << "            bytes[#{prefix.length}] = opcodeID.rawValue"
-        swift_operands.each_with_index do |operand, index|
-            lines << "            bytes.storeOperand(#{operand}, at: #{prefix.length + 1 + index * width}, size: .#{size})"
+        if size == :narrow && count <= 8
+            lines << "            #{swift_operands.empty? ? "let" : "var"} word = UInt64(opcodeID.rawValue)"
+            swift_operands.each_with_index do |operand, index|
+                lines << "            word |= UInt64(#{operand}.encoded(for: .narrow) & 0xFF) &<< #{(index + 1) * 8}"
+            end
+            lines << "            sink.appendSmallInstruction(word, length: #{count}, to: &context)"
+        else
+            lines << "            var bytes = InlineArray<#{count}, UInt8>(repeating: 0)"
+            prefix.each_with_index { |byte, index| lines << "            bytes[#{index}] = #{byte}" }
+            lines << "            bytes[#{prefix.length}] = opcodeID.rawValue"
+            swift_operands.each_with_index do |operand, index|
+                lines << "            bytes.storeOperand(#{operand}, at: #{prefix.length + 1 + index * width}, size: .#{size})"
+            end
+            lines << "            sink.appendInstruction(bytes.span, to: &context)"
         end
-        lines << "            sink.appendInstruction(bytes.span, to: &context)"
         lines.join("\n")
     end
 
@@ -165,25 +173,26 @@ class Opcode
             "        sink.addUnresolvedJump(from: #{arg.swift_name}, at: position, opcodeID: opcodeID, size: #{size}, in: &context)"
         end
         lines = []
-        lines << "        sink.setUsesCheckpoints(in: &context)" unless @checkpoints.nil?
         lines << "        let position = sink.instructionPosition(in: &context)" unless label_targets.empty?
         lines += label_targets
         if checks.empty?
+            lines << "        sink.setUsesCheckpoints(in: &context)" unless @checkpoints.nil?
             lines << "        sink.recordOpcode(opcodeID, size: #{size}, in: &context)"
         else
             lines << "        guard #{checks.join(",\n            ")} else {"
             lines << "            return false"
             lines << "        }"
+            lines << "        sink.setUsesCheckpoints(in: &context)" unless @checkpoints.nil?
             lines << "        sink.recordOpcode(opcodeID, size: #{size}, in: &context)"
         end
         lines + forward_jumps
     end
 
-    # A jump's encoder in every size. Out of line: the default emit inlines only the narrow encoding, and comes
-    # here for wide16 and wide32, which few jumps need.
+    # Encoder in every size. Out of line: the default emit inlines only the narrow encoding, and comes here for
+    # wide16 and wide32, keeping the stack buffers out of the narrow fast path.
     def swift_encoder
         lines = []
-        lines << "    @inline(never)" if swift_has_labels?
+        lines << "    @inline(never)"
         lines << "    private static func encode<Sink: BytecodeInstructionSink & ~Copyable>(#{swift_encoder_params}, size: OpcodeSize) -> Bool {"
         lines += swift_encode_prologue("size")
         lines << "        switch size {"
@@ -194,11 +203,11 @@ class Opcode
         lines.join("\n")
     end
 
-    # A jump's narrow encoding alone, no size switch: what the default emit runs inline for nearly every jump.
+    # Narrow encoding alone, no size switch: what the default emit runs inline for nearly every instruction.
     def swift_narrow_encoder
         lines = []
         lines << "    // Always inlined: its one caller is the default emit above, whose first try it is."
-        lines << "    @inline(__always)"
+        lines << "    @inline(always)"
         lines << "    private static func encodeNarrow<Sink: BytecodeInstructionSink & ~Copyable>(#{swift_encoder_params}) -> Bool {"
         lines += swift_encode_prologue(".narrow")
         lines += swift_encode_case(:narrow).lines.drop(1).map { |line| line.chomp.sub(/\A    /, "") }
@@ -221,9 +230,9 @@ class Opcode
         "encode(#{swift_encode_args}, size: #{size})"
     end
 
-    # The default emit's first try: a jump's narrow encoder, the generic encoder otherwise.
+    # The default emit's first try: the inline narrow encoder for normal opcodes, or encode(.narrow) for size prefixes.
     def swift_first_encode_call
-        swift_has_labels? ? "encodeNarrow(#{swift_encode_args})" : swift_encode_call(".narrow")
+        swift_is_size_prefix? ? swift_encode_call(".narrow") : "encodeNarrow(#{swift_encode_args})"
     end
 
     def swift_emitters
@@ -301,7 +310,7 @@ enum #{capitalized_name} {
     static let opcodeID = OpcodeID.#{Swift::case_name(self)}
     static let length = #{length}
 
-#{([swift_emitters] + swift_setters + (swift_is_size_prefix? ? [] : [swift_decoder]) + (swift_has_labels? ? [swift_narrow_encoder] : []) + [swift_encoder]).join("\n\n")}
+#{([swift_emitters] + swift_setters + (swift_is_size_prefix? ? [] : [swift_decoder, swift_narrow_encoder]) + [swift_encoder]).join("\n\n")}
 }
 EOF
     end

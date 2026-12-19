@@ -99,6 +99,8 @@ for (const width of digitWidths) {
     const n128 = 128 / width;
     checkAllDividendSizes(((1n << 256n) - 4n) / 3n, width, n256);
     checkAllDividendSizes((1n << 254n) - 1n, width, n256);
+    checkAllDividendSizes((1n << 256n) - ((1n << 64n) - 1n), width, n256);
+    checkAllDividendSizes((1n << 254n) - (1n << 62n) + 1n, width, n256);
     checkAllDividendSizes((1n << 126n) - (1n << 62n) + 1n, width, n128);
     checkAllDividendSizes(((1n << 256n) - 1n) / 5n, width, n256);
 }

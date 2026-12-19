@@ -36,11 +36,11 @@ extension Lexer {
         _ facade: inout JSC.JSParseFacade
     ) -> JSC.JSTokenType {
         data.escaped = false
-        let remaining = codeEnd - code
+        let remaining = codeEnd &- code
         let ignoreReservedWords = lexerFlags.contains(.ignoreReservedWords)
         if remaining >= Self.maxTokenLength && !ignoreReservedWords {
             if let keyword = keywordAtCursor() {
-                code += keyword.length
+                code &+= keyword.length
                 reloadCurrent()
                 if buildIdentifiers {
                     data.ident = facade.wellKnownIdentifier(keyword.name)
@@ -62,7 +62,9 @@ extension Lexer {
     }
 
     /// The identifier or private name at the cursor, once no keyword starts there.
-    @inline(never)
+    ///
+    /// Always inlined, as the C++ Lexer's parseIdentifier was (ALWAYS_INLINE): out of line it cost a call per identifier.
+    @inline(always)
     private mutating func parseIdentifierAfterKeywordProbe(
         _ data: inout TokenData,
         lexerFlags: LexerFlags,
@@ -280,8 +282,10 @@ extension Lexer {
         Unit.makeIdentifier(source.extracting(start..<end), &facade)
     }
 
-    /// The one-character identifier at the cursor, when the arena has not seen it. The arena's cold work (a new identifier, the
-    /// handle table's growth) is all here, so that the hit path of `lexIdentifierStartingAtCursor` has no call frame.
+    /// The one-character identifier at the cursor, when the arena has not seen it.
+    ///
+    /// The arena's cold work (a new identifier, the handle table's growth) is all here, so that the hit path of
+    /// `lexIdentifierStartingAtCursor` has no call frame.
     @inline(never)
     private mutating func makeShortIdentifierOnMiss(
         _ data: inout TokenData,
@@ -294,6 +298,7 @@ extension Lexer {
     }
 
     /// An identifier, keyword or private name at the cursor, or a one-character identifier when the next character ends it.
+    @inline(always)
     mutating func lexIdentifierStartingAtCursor(
         _ data: inout TokenData,
         _ lexerFlags: LexerFlags,
@@ -307,13 +312,15 @@ extension Lexer {
             // This quickly detects the character is not a part of identifier-part *and* back-slash.
             if next.isLatin1 && CharacterType(latin1: UInt8(truncatingIfNeeded: next)) > .backSlash {
                 if lexerFlags.contains(.dontBuildKeywords) {
-                    shift()
+                    code &+= 1
+                    current = next
                     data.ident = JSC.JSParseIdentifier()
                     return .identifier
                 }
                 let cached = facade.cachedShortIdentifier(UInt32(current))
                 if !cached.isNull {
-                    shift()
+                    code &+= 1
+                    current = next
                     data.ident = cached
                     return .identifier
                 }

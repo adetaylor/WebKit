@@ -1,0 +1,6 @@
+// The C++ inline definitions that LiteralParserSwift imports (JavaScriptCore.xcconfig).
+module LiteralParserSwiftBoundary {
+    header "runtime/LiteralParserSwiftInlines.h"
+    requires cplusplus
+    export *
+}

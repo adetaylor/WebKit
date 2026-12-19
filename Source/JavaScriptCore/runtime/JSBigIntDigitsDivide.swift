@@ -178,6 +178,7 @@ func divideSingleInPlace(_ digits: consuming MutableSpan<UInt64>, _ b: UInt64) -
 }
 
 // z[zStart...] := x - y over y's digits. Returns the borrow, 0 or 1.
+@inline(always)
 func subtractAndReturnBorrow(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ x: Span<UInt64>, _ y: Span<UInt64>) -> UInt64 {
     // zStart is an index into z and the counts are digit counts, so this arithmetic cannot overflow.
     precondition(z.count &- zStart >= y.count && x.count >= y.count)
@@ -191,6 +192,7 @@ func subtractAndReturnBorrow(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ x:
 }
 
 // z[zStart...] += x. Returns the carry (0 or 1) after adding all of x's digits.
+@inline(always)
 func inplaceAdd(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ x: Span<UInt64>) -> UInt64 {
     // zStart is an index into z and x.count a digit count, so this cannot overflow.
     precondition(z.count &- zStart >= x.count)
@@ -204,6 +206,7 @@ func inplaceAdd(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ x: Span<UInt64>
 }
 
 // z[zStart...] -= x. Returns the borrow (0 or 1) after subtracting all of x's digits.
+@inline(always)
 func inplaceSub(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ x: Span<UInt64>) -> UInt64 {
     // zStart is an index into z and x.count a digit count, so this cannot overflow.
     precondition(z.count &- zStart >= x.count)
@@ -1302,86 +1305,194 @@ func cachedModFoldDigits(
 // maxCachedModDivisorSize digits; raising that cap anywhere near 2^digitBits would invalidate this. Step 5's
 // corrective loop handles Q being off by 1.
 //
-// Out of line, so that cachedMod keeps a small frame on its folding path.
-@inline(never)
-func cachedModBarrett(_ remainder: inout MutableSpan<UInt64>, _ a: Span<UInt64>, _ b: Span<UInt64>, _ inverse: Span<UInt64>) {
-    // The scratch holds the dividend (at most 2n digits) plus the inverse (n + 1 digits), on the stack up to
-    // 3 * maxCachedModDivisorSize + 1 digits.
-    // The counts are digit counts, so their sum cannot overflow.
-    let scratchSpace = a.count &+ inverse.count
-    if scratchSpace <= 3 * maxCachedModDivisorSize + 1 {
-        var scratchStorage = [97 of UInt64](repeating: 0)
-        var scratch = scratchStorage.mutableSpan
-        cachedModBarrett(&remainder, a, b, inverse, &scratch, scratchSpace)
-    } else {
-        var scratchStorage = UniqueArray<UInt64>(repeating: 0, count: scratchSpace)
-        var scratch = scratchStorage.mutableSpan
-        cachedModBarrett(&remainder, a, b, inverse, &scratch, scratchSpace)
-    }
-}
-
-// cachedModBarrett with scratch of at least scratchSpace = a.count + inverse.count digits.
-func cachedModBarrett(
+// Compile-time-specialized Barrett reduction for divisors of n = 2..maxFixedCachedModDivisorSize digits and
+// dividends of aCount = n..2n digits, matching JSBigInt::cachedModFixed<N, ASize>. Uses SIMD8<UInt64> for the
+// small quotient and product-low scratch (at most 5 digits) so callers stay register-resident without a stack protector.
+@inline(always)
+func cachedModBarrettFixed(
     _ remainder: inout MutableSpan<UInt64>,
     _ a: Span<UInt64>,
     _ b: Span<UInt64>,
     _ inverse: Span<UInt64>,
-    _ scratch: inout MutableSpan<UInt64>,
-    _ scratchSpace: Int
+    _ n: Int,
+    _ aCount: Int
 ) {
-    let n = b.count
-    // n is a digit count, so n + 1 cannot overflow.
-    precondition(n <= maxCachedModDivisorSize && inverse.count == n &+ 1 && remainder.count >= n)
+    precondition(n >= 2 && n <= maxFixedCachedModDivisorSize)
+    precondition(aCount >= n && aCount <= 2 * n)
+    precondition(remainder.count >= n && a.count >= aCount && b.count == n && inverse.count == n + 1)
 
-    // Step 1: Compute only the high digits of A * Inv via multiplySpecialHigh.
+    let invSize = n + 1
     let startPos = 2 * n - 2
-    precondition(scratchSpace > 2 * n && scratch.count >= scratchSpace)
-    if a.count >= inverse.count {
-        multiplySpecialHigh(a, inverse, &scratch, 0, startPos)
-    } else {
-        multiplySpecialHigh(inverse, a, &scratch, 0, startPos)
+    let scratchSize = aCount + invSize
+    let qSize = scratchSize - 2 * n
+
+    // Step 1 & 2: High digits of A * Inv from startPos onward; keep estimated quotient Q from position 2n up.
+    var q = SIMD8<UInt64>()
+    var accumulator = DigitColumnAccumulator()
+    let aIsLonger = aCount >= invSize
+    let xLen = aIsLonger ? aCount : invSize
+    let yLen = aIsLonger ? invSize : aCount
+    for col in startPos...(scratchSize - 2) {
+        let minJ = col < yLen ? 0 : col - (yLen - 1)
+        let maxJ = min(col, xLen - 1)
+        if minJ <= maxJ {
+            for j in minJ...maxJ {
+                if aIsLonger {
+                    accumulator.mac(a[j], inverse[col - j])
+                } else {
+                    accumulator.mac(inverse[j], a[col - j])
+                }
+            }
+        }
+        let digit = accumulator.storeAndShift()
+        if col >= 2 * n {
+            q[col - 2 * n] = digit
+        }
+    }
+    q[qSize - 1] = accumulator.low()
+
+    // Step 3: productLow = B * Q (low n + 1 digits only).
+    var productLow = SIMD8<UInt64>()
+    accumulator = DigitColumnAccumulator()
+    for col in 0...n {
+        let minJ = col < qSize ? 0 : col - (qSize - 1)
+        let maxJ = min(col, n - 1)
+        if minJ <= maxJ {
+            for j in minJ...maxJ {
+                accumulator.mac(b[j], q[col - j])
+            }
+        }
+        productLow[col] = accumulator.storeAndShift()
     }
 
-    // Step 2: Extract estimated quotient Q from position 2n in the product.
-    // This means right-shifting 2n digits.
-    let q = scratch.span.extracting((2 * n)..<scratchSpace)
-
-    // Step 3: Compute product_low = B * Q (only low n+1 digits needed).
-    var productLowStorage = [33 of UInt64](repeating: 0) // maxCachedModDivisorSize + 1
-    var productLow = productLowStorage.mutableSpan
-    multiplySpecialLow(b, q, &productLow, 0..<(n + 1))
-
-    // Step 4: R = A[0..n-1] - product_low[0..n-1].
-    let borrow = subtractAndReturnBorrow(&remainder, 0, a, productLow.span.extracting(0..<n))
-
-    // Track the extra digit: r_high = A[n] - product_low[n] - borrow, which wraps when R is negative.
-    let an = a.count > n ? a[n] : 0
+    // Step 4: R = A[0..n-1] - productLow[0..n-1], and track rHigh = A[n] - productLow[n] - borrow.
+    var borrow: UInt64 = 0
+    for i in 0..<n {
+        var borrowOut: UInt64 = 0
+        remainder[i] = digitSub2(a[i], productLow[i], borrow, &borrowOut)
+        borrow = borrowOut
+    }
+    let an = aCount > n ? a[n] : 0
+    // rHigh wraps into high bits when R is negative; Step 5's corrective loop brings it back to 0.
     var rHigh = an &- productLow[n] &- borrow
 
-    // Step 5: Corrective loop using sign bit of r_high.
+    // Step 5: Correct R into [0, B).
     let signBit: UInt64 = 1 << (UInt64(digitBits) - 1)
     if rHigh & signBit != 0 {
-        // Result is negative: add B back until r_high == 0.
         repeat {
+            // Adding B advances rHigh modulo 2^digitBits toward 0.
             rHigh &+= inplaceAdd(&remainder, 0, b)
         } while rHigh != 0
     } else {
-        // Result is non-negative but may be >= B: subtract B.
         while rHigh != 0 || greaterThanOrEqual(remainder.span.extracting(0..<n), b) {
+            // A borrow out requires rHigh != 0, so subtracting it cannot wrap.
             rHigh &-= inplaceSub(&remainder, 0, b)
         }
     }
 }
 
-// The entry point's kernel: R = A mod B, by folding with foldFactor when it is not 0, and else with the inverse.
-// Returns n = b.count; the remainder's first n digits are R, not normalized.
+// Out of line, so that jsBigIntCachedMod keeps a zero-frame leaf fast path on its folding path and
+// cachedModBarrett stays small enough for withTemporaryAllocation to inline on n > 4.
+// Takes `remainder` by value so jsBigIntCachedMod can tail-call it without spilling `remainder` to the stack.
+@inline(never)
+func cachedModBarrettFixedDispatch(
+    _ remainder: consuming MutableSpan<UInt64>,
+    _ a: Span<UInt64>,
+    _ b: Span<UInt64>,
+    _ inverse: Span<UInt64>
+) -> Int {
+    let n = b.count
+    // The counts are digit counts, so n + 1 cannot overflow.
+    precondition(n >= 2 && n <= maxFixedCachedModDivisorSize && inverse.count == n &+ 1 && remainder.count >= n)
+    assert(a.count >= n && a.count <= 2 * n)
+    switch (n, a.count) {
+    case (2, 2): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 2)
+    case (2, 3): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 3)
+    case (2, 4): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 4)
+    case (3, 3): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 3)
+    case (3, 4): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 4)
+    case (3, 5): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 5)
+    case (3, 6): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 6)
+    case (4, 4): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 4)
+    case (4, 5): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 5)
+    case (4, 6): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 6)
+    case (4, 7): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 7)
+    case (4, 8): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 8)
+    default: return cachedModBarrett(remainder, a, b, inverse)
+    }
+    return n
+}
+
+// Out of line, so that jsBigIntCachedMod keeps a zero-frame leaf fast path on its folding path.
+// Takes `remainder` by value so jsBigIntCachedMod can tail-call it without spilling `remainder` to the stack.
+// Uses OutputSpan via withTemporaryAllocation for both high-product scratch (at most n + 3 <= 35 digits) and
+// productLow (n + 1 <= 33 digits), so neither buffer is zero-initialized before being written.
+@inline(never)
+func cachedModBarrett(
+    _ remainder: consuming MutableSpan<UInt64>,
+    _ a: Span<UInt64>,
+    _ b: Span<UInt64>,
+    _ inverse: Span<UInt64>
+) -> Int {
+    let n = b.count
+    // The counts are digit counts and scratchSpace > 2 * n >= 4, so these cannot overflow.
+    precondition(n >= 2 && n <= maxCachedModDivisorSize && inverse.count == n &+ 1 && remainder.count >= n)
+    assert(a.count >= n && a.count <= 2 * n)
+    let scratchSpace = a.count &+ inverse.count
+    let startPos = 2 * n - 2
+    precondition(scratchSpace > 2 * n)
+    let highCount = scratchSpace &- startPos
+    precondition(highCount <= maxCachedModDivisorSize + 3)
+
+    // Step 1: Compute only the high digits of A * Inv from column startPos onward into an uninitialized OutputSpan.
+    withTemporaryAllocation(of: UInt64.self, capacity: highCount) { highOutput in
+        if a.count >= inverse.count {
+            multiplySpecialHigh(a, inverse, &highOutput, startPos)
+        } else {
+            multiplySpecialHigh(inverse, a, &highOutput, startPos)
+        }
+
+        // Step 2: Extract estimated quotient Q from position 2n in the product (offset 2 from startPos = 2n - 2).
+        let q = highOutput.span.extracting(2..<highCount)
+
+        // Step 3: Compute product_low = B * Q (only low n + 1 digits needed) into an uninitialized OutputSpan.
+        // n <= maxCachedModDivisorSize, so n &+ 1 cannot overflow.
+        withTemporaryAllocation(of: UInt64.self, capacity: n &+ 1) { productLowOutput in
+            multiplySpecialLow(b, q, &productLowOutput, n &+ 1)
+            let productLow = productLowOutput.span
+
+            // Step 4: R = A[0..n-1] - product_low[0..n-1].
+            let borrow = subtractAndReturnBorrow(&remainder, 0, a, productLow.extracting(0..<n))
+
+            // Track the extra digit: r_high = A[n] - product_low[n] - borrow, which wraps when R is negative.
+            let an = a.count > n ? a[n] : 0
+            var rHigh = an &- productLow[n] &- borrow
+
+            // Step 5: Corrective loop using sign bit of r_high.
+            let signBit: UInt64 = 1 << (UInt64(digitBits) - 1)
+            if rHigh & signBit != 0 {
+                // Result is negative: add B back until r_high == 0.
+                repeat {
+                    rHigh &+= inplaceAdd(&remainder, 0, b)
+                } while rHigh != 0
+            } else {
+                // Result is non-negative but may be >= B: subtract B.
+                while rHigh != 0 || greaterThanOrEqual(remainder.span.extracting(0..<n), b) {
+                    rHigh &-= inplaceSub(&remainder, 0, b)
+                }
+            }
+        }
+    }
+    return n
+}
+
+// The folding fast path of jsBigIntCachedMod, for foldFactor != 0. Returns n = b.count.
 @inline(always)
-func cachedMod(
+func cachedModFoldDispatch(
     _ remainder: inout MutableSpan<UInt64>,
     _ a: Span<UInt64>,
     _ b: Span<UInt64>,
-    _ foldFactor: UInt64,
-    _ inverse: Span<UInt64>
+    _ foldFactor: UInt64
 ) -> Int {
     let n = b.count
     precondition(n >= 2 && n <= maxCachedModDivisorSize)
@@ -1391,30 +1502,25 @@ func cachedMod(
     // Divisors close to a power of the digit base reduce by folding the high half down with a single-digit multiply.
     // Divisors up to maxFixedCachedModDivisorSize digits get a size-specialized fold for every dividend width from n
     // to 2n, the range cachedMod accepts: which widths occur depends on the modulus, not just on the caller.
-    if foldFactor != 0 {
-        if n <= maxFixedCachedModDivisorSize {
-            switch (n, a.count) {
-            case (2, 2): cachedModFoldFixed(&remainder, a, b, foldFactor, 2, 2)
-            case (2, 3): cachedModFoldFixed(&remainder, a, b, foldFactor, 2, 3)
-            case (2, 4): cachedModFoldFixed(&remainder, a, b, foldFactor, 2, 4)
-            case (3, 3): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 3)
-            case (3, 4): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 4)
-            case (3, 5): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 5)
-            case (3, 6): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 6)
-            case (4, 4): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 4)
-            case (4, 5): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 5)
-            case (4, 6): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 6)
-            case (4, 7): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 7)
-            case (4, 8): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 8)
-            default: cachedModFold(&remainder, a, b, foldFactor)
-            }
-            return n
+    if n <= maxFixedCachedModDivisorSize {
+        switch (n, a.count) {
+        case (2, 2): cachedModFoldFixed(&remainder, a, b, foldFactor, 2, 2)
+        case (2, 3): cachedModFoldFixed(&remainder, a, b, foldFactor, 2, 3)
+        case (2, 4): cachedModFoldFixed(&remainder, a, b, foldFactor, 2, 4)
+        case (3, 3): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 3)
+        case (3, 4): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 4)
+        case (3, 5): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 5)
+        case (3, 6): cachedModFoldFixed(&remainder, a, b, foldFactor, 3, 6)
+        case (4, 4): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 4)
+        case (4, 5): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 5)
+        case (4, 6): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 6)
+        case (4, 7): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 7)
+        case (4, 8): cachedModFoldFixed(&remainder, a, b, foldFactor, 4, 8)
+        default: cachedModFold(&remainder, a, b, foldFactor)
         }
-        cachedModFold(&remainder, a, b, foldFactor)
         return n
     }
-
-    cachedModBarrett(&remainder, a, b, inverse)
+    cachedModFold(&remainder, a, b, foldFactor)
     return n
 }
 
