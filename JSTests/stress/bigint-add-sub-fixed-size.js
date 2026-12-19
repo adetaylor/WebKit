@@ -46,8 +46,8 @@ function check(a, b, label) {
         shouldBe(sum, (a ^ b) + 2n * (a & b), `${label}: xor/and identity`);
 }
 
-// Widths 1..6 span the unrolled kernels (1..4) and the sizes just above them.
-for (let length = 1; length <= 6; ++length) {
+// Widths 1..7 span the unrolled kernels (1..4) and the sizes just above them.
+for (let length = 1; length <= 7; ++length) {
     let allOnes = (1n << BigInt(64 * length)) - 1n;
     let one = 1n;
 
