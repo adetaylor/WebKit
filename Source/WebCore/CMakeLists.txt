@@ -4506,6 +4506,7 @@ if (APPLE)
         -warnings-as-errors
         # See the FIXME on UnusedImportAccess in WebKitSwiftFlags.cmake.
         "-Wwarning UnusedImportAccess"
+        "-Wwarning UnnecessaryEffectMarker"
     )
     if (WTF_CPU_X86_64)
         webkit_target_add_swift_options(WebCore "-D HAVE_SSSE3")
