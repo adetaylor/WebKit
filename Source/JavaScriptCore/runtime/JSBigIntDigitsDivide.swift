@@ -1305,6 +1305,124 @@ func cachedModFoldDigits(
 // maxCachedModDivisorSize digits; raising that cap anywhere near 2^digitBits would invalidate this. Step 5's
 // corrective loop handles Q being off by 1.
 //
+// Compile-time-specialized Barrett reduction for divisors of n = 2..maxFixedCachedModDivisorSize digits and
+// dividends of aCount = n..2n digits, matching JSBigInt::cachedModFixed<N, ASize>. Uses SIMD8<UInt64> for the
+// small quotient and product-low scratch (at most 5 digits) so callers stay register-resident without a stack protector.
+@inline(always)
+func cachedModBarrettFixed(
+    _ remainder: inout MutableSpan<UInt64>,
+    _ a: Span<UInt64>,
+    _ b: Span<UInt64>,
+    _ inverse: Span<UInt64>,
+    _ n: Int,
+    _ aCount: Int
+) {
+    precondition(n >= 2 && n <= maxFixedCachedModDivisorSize)
+    precondition(aCount >= n && aCount <= 2 * n)
+    precondition(remainder.count >= n && a.count >= aCount && b.count == n && inverse.count == n + 1)
+
+    let invSize = n + 1
+    let startPos = 2 * n - 2
+    let scratchSize = aCount + invSize
+    let qSize = scratchSize - 2 * n
+
+    // Step 1 & 2: High digits of A * Inv from startPos onward; keep estimated quotient Q from position 2n up.
+    var q = SIMD8<UInt64>()
+    var accumulator = DigitColumnAccumulator()
+    let aIsLonger = aCount >= invSize
+    let xLen = aIsLonger ? aCount : invSize
+    let yLen = aIsLonger ? invSize : aCount
+    for col in startPos...(scratchSize - 2) {
+        let minJ = col < yLen ? 0 : col - (yLen - 1)
+        let maxJ = min(col, xLen - 1)
+        if minJ <= maxJ {
+            for j in minJ...maxJ {
+                if aIsLonger {
+                    accumulator.mac(a[j], inverse[col - j])
+                } else {
+                    accumulator.mac(inverse[j], a[col - j])
+                }
+            }
+        }
+        let digit = accumulator.storeAndShift()
+        if col >= 2 * n {
+            q[col - 2 * n] = digit
+        }
+    }
+    q[qSize - 1] = accumulator.low()
+
+    // Step 3: productLow = B * Q (low n + 1 digits only).
+    var productLow = SIMD8<UInt64>()
+    accumulator = DigitColumnAccumulator()
+    for col in 0...n {
+        let minJ = col < qSize ? 0 : col - (qSize - 1)
+        let maxJ = min(col, n - 1)
+        if minJ <= maxJ {
+            for j in minJ...maxJ {
+                accumulator.mac(b[j], q[col - j])
+            }
+        }
+        productLow[col] = accumulator.storeAndShift()
+    }
+
+    // Step 4: R = A[0..n-1] - productLow[0..n-1], and track rHigh = A[n] - productLow[n] - borrow.
+    var borrow: UInt64 = 0
+    for i in 0..<n {
+        var borrowOut: UInt64 = 0
+        remainder[i] = digitSub2(a[i], productLow[i], borrow, &borrowOut)
+        borrow = borrowOut
+    }
+    let an = aCount > n ? a[n] : 0
+    // rHigh wraps into high bits when R is negative; Step 5's corrective loop brings it back to 0.
+    var rHigh = an &- productLow[n] &- borrow
+
+    // Step 5: Correct R into [0, B).
+    let signBit: UInt64 = 1 << (UInt64(digitBits) - 1)
+    if rHigh & signBit != 0 {
+        repeat {
+            // Adding B advances rHigh modulo 2^digitBits toward 0.
+            rHigh &+= inplaceAdd(&remainder, 0, b)
+        } while rHigh != 0
+    } else {
+        while rHigh != 0 || greaterThanOrEqual(remainder.span.extracting(0..<n), b) {
+            // A borrow out requires rHigh != 0, so subtracting it cannot wrap.
+            rHigh &-= inplaceSub(&remainder, 0, b)
+        }
+    }
+}
+
+// Out of line, so that jsBigIntCachedMod keeps a zero-frame leaf fast path on its folding path and
+// cachedModBarrett stays small enough for withTemporaryAllocation to inline on n > 4.
+// Takes `remainder` by value so jsBigIntCachedMod can tail-call it without spilling `remainder` to the stack.
+@inline(never)
+func cachedModBarrettFixedDispatch(
+    _ remainder: consuming MutableSpan<UInt64>,
+    _ a: Span<UInt64>,
+    _ b: Span<UInt64>,
+    _ inverse: Span<UInt64>
+) -> Int {
+    let n = b.count
+    // The counts are digit counts, so n + 1 cannot overflow.
+    precondition(n >= 2 && n <= maxFixedCachedModDivisorSize && inverse.count == n &+ 1 && remainder.count >= n)
+    assert(a.count >= n && a.count <= 2 * n)
+    switch (n, a.count) {
+    case (2, 2): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 2)
+    case (2, 3): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 3)
+    case (2, 4): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 4)
+    case (3, 3): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 3)
+    case (3, 4): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 4)
+    case (3, 5): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 5)
+    case (3, 6): cachedModBarrettFixed(&remainder, a, b, inverse, 3, 6)
+    case (4, 4): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 4)
+    case (4, 5): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 5)
+    case (4, 6): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 6)
+    case (4, 7): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 7)
+    case (4, 8): cachedModBarrettFixed(&remainder, a, b, inverse, 4, 8)
+    default: return cachedModBarrett(remainder, a, b, inverse)
+    }
+    return n
+}
+
 // Out of line, so that jsBigIntCachedMod keeps a zero-frame leaf fast path on its folding path.
 // Takes `remainder` by value so jsBigIntCachedMod can tail-call it without spilling `remainder` to the stack.
 // Uses OutputSpan via withTemporaryAllocation for both high-product scratch (at most n + 3 <= 35 digits) and
@@ -1319,6 +1437,7 @@ func cachedModBarrett(
     let n = b.count
     // The counts are digit counts and scratchSpace > 2 * n >= 4, so these cannot overflow.
     precondition(n >= 2 && n <= maxCachedModDivisorSize && inverse.count == n &+ 1 && remainder.count >= n)
+    assert(a.count >= n && a.count <= 2 * n)
     let scratchSpace = a.count &+ inverse.count
     let startPos = 2 * n - 2
     precondition(scratchSpace > 2 * n)
@@ -1367,7 +1486,7 @@ func cachedModBarrett(
     return n
 }
 
-// The folding fast path of cachedMod, for foldFactor != 0. Returns n = b.count.
+// The folding fast path of jsBigIntCachedMod, for foldFactor != 0. Returns n = b.count.
 @inline(always)
 func cachedModFoldDispatch(
     _ remainder: inout MutableSpan<UInt64>,

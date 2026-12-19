@@ -67,6 +67,24 @@ for (const width of digitWidths) {
     }
 }
 
+// Non-foldable divisors (2^(width * n) mod divisor spans two digits, so foldFactor == 0) across
+// every fixed-size Barrett arm (n = 2..4, aCount = n..2n) and the dynamic Barrett path (n = 5, 6).
+for (const width of digitWidths) {
+    for (const n of [2, 3, 4, 5, 6]) {
+        const bits = width * n;
+        const divisor = (1n << BigInt(bits)) - (1n << BigInt(width + 1)) - 1n;
+        for (let extra = 0; extra <= n; ++extra) {
+            const dividend = (1n << BigInt(bits + width * extra - 1)) + 0x123456789abcdefn;
+            checkRepeated(divisor, dividend);
+            checkRepeated(divisor, -dividend);
+        }
+        for (const dividend of [divisor - 1n, divisor, divisor + 1n, divisor * 2n - 1n, divisor * divisor - 1n]) {
+            checkRepeated(divisor, dividend);
+            checkRepeated(divisor, -dividend);
+        }
+    }
+}
+
 // All-ones divisor exercises the overflow guard in the inverse computation.
 for (const width of digitWidths) {
     for (const n of [2, 4]) {

@@ -1003,16 +1003,8 @@ func accumulateSlidingColumns(
     // Steady state
     while r < end && xWindow.count >= y.count {
         let xPart = xWindow.extracting(0..<y.count)
-        // Two products per step: the column's sum does not depend on their order.
-        var k = 0
-        while k < top {
+        for k in 0..<xPart.count {
             accumulator.mac(xPart[k], y[top - k])
-            accumulator.mac(xPart[k + 1], y[top - k - 1])
-            // k is below top, a digit index, so this cannot overflow.
-            k += 2
-        }
-        if k == top {
-            accumulator.mac(xPart[k], y[0])
         }
         result[r] = accumulator.storeAndShift()
         r += 1
@@ -1176,15 +1168,8 @@ func accumulateSlidingColumns(
     // Steady state
     while rem > 0 && xWindow.count >= y.count {
         let xPart = xWindow.extracting(0..<y.count)
-        // Two products per step: the column's sum does not depend on their order.
-        var k = 0
-        while k < top {
+        for k in 0..<xPart.count {
             accumulator.mac(xPart[k], y[top - k])
-            accumulator.mac(xPart[k + 1], y[top - k - 1])
-            k += 2
-        }
-        if k == top {
-            accumulator.mac(xPart[k], y[0])
         }
         output.append(accumulator.storeAndShift())
         rem -= 1

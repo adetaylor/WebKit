@@ -350,6 +350,9 @@ func jsBigIntCachedMod(
     }
     // Safety: see above.
     let inverse = unsafe digitSpan(inverse)
+    if b.count <= maxFixedCachedModDivisorSize {
+        return cachedModBarrettFixedDispatch(remainder, a, b, inverse)
+    }
     return cachedModBarrett(remainder, a, b, inverse)
 }
 
