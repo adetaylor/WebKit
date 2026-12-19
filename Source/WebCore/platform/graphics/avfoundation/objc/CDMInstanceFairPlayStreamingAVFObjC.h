@@ -37,15 +37,12 @@
 OBJC_CLASS AVContentKeySession;
 OBJC_CLASS NSDictionary;
 
-#if !RELEASE_LOG_DISABLED
 namespace WTF {
 class Logger;
 }
-#endif
 
 namespace WebCore {
 
-class CDMPrivateFairPlayStreaming;
 class MediaSampleAVFObjC;
 
 // The FairPlay Streaming CDM's instance and sessions. Their state and their AVContentKeySessions are Swift's
@@ -53,7 +50,7 @@ class MediaSampleAVFObjC;
 
 class CDMInstanceFairPlayStreamingAVFObjC final : public CDMInstance, public CanMakeWeakPtr<CDMInstanceFairPlayStreamingAVFObjC> {
 public:
-    static Ref<CDMInstanceFairPlayStreamingAVFObjC> create(const CDMPrivateFairPlayStreaming&);
+    WEBCORE_EXPORT static Ref<CDMInstanceFairPlayStreamingAVFObjC> create(const Logger&, const String& mediaKeysHashSalt);
     virtual ~CDMInstanceFairPlayStreamingAVFObjC();
 
     ImplementationType implementationType() const final { return ImplementationType::FairPlayStreaming; }
@@ -72,6 +69,9 @@ public:
     bool isAnyKeyUsable(const CDMKeyIDs&) const;
     void outputObscuredDueToInsufficientExternalProtectionChanged(bool);
 
+    // The token by which Swift finds its FairPlayInstance for this handle (FairPlayInstance.instance(forToken:)).
+    uint64_t swiftToken() const { return m_swiftToken; }
+
     using KeyStatusesChangedObserver = Observer<void()>;
     void addKeyStatusesChangedObserver(const KeyStatusesChangedObserver&);
     void removeKeyStatusesChangedObserver(const KeyStatusesChangedObserver&);
@@ -88,9 +88,8 @@ public:
 private:
     friend class CDMInstanceSessionFairPlayStreamingAVFObjC;
     friend class FairPlayInstanceHost;
-    friend uint64_t fairPlayInstanceToken(CDMInstance&);
 
-    explicit CDMInstanceFairPlayStreamingAVFObjC(const CDMPrivateFairPlayStreaming&);
+    CDMInstanceFairPlayStreamingAVFObjC(const Logger&, const String& mediaKeysHashSalt);
 
     struct SwiftInstance;
 
@@ -101,6 +100,7 @@ private:
     uint64_t m_logIdentifier { 0 };
 #endif
     const std::unique_ptr<SwiftInstance> m_swift;
+    const uint64_t m_swiftToken;
 };
 
 class CDMInstanceSessionFairPlayStreamingAVFObjC final : public CDMInstanceSession, public CanMakeWeakPtr<CDMInstanceSessionFairPlayStreamingAVFObjC> {
@@ -119,6 +119,9 @@ public:
     void clearClient() final;
 
     static RetainPtr<NSDictionary> optionsForKeyRequestWithHashSalt(const String&);
+
+    // The token by which Swift finds its FairPlaySession for this session (FairPlaySession.session(forToken:)).
+    uint64_t swiftToken() const { return m_swiftToken; }
 
 #if !RELEASE_LOG_DISABLED
     void setLogIdentifier(uint64_t logIdentifier) final { m_logIdentifier = logIdentifier; }
@@ -141,6 +144,7 @@ private:
     uint64_t m_logIdentifier { 0 };
 #endif
     std::unique_ptr<SwiftSession> m_swift;
+    const uint64_t m_swiftToken;
 };
 
 } // namespace WebCore

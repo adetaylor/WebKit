@@ -27,6 +27,8 @@ import Foundation
 import os
 @_spi(WebKitGPU) internal import WebCore
 import WebCoreEME
+import WebCore_Private.Core.MediaParsersCxxBridging
+import WebCore_Private.Core.CDMInstanceFairPlayStreamingAVFObjC
 import WebKit_Internal
 import wtf
 
@@ -161,7 +163,7 @@ final class ClearKeySessionBackend: RemoteCDMSessionBackend {
         case .initData:
             return (initData, sessionID, false, true)
         case .message(let message):
-            return (remoteCDMBuffer(message), sessionID, false, true)
+            return (remoteCDMBuffer(message.span), sessionID, false, true)
         }
     }
 
@@ -189,7 +191,7 @@ final class ClearKeySessionBackend: RemoteCDMSessionBackend {
 
     func removeSessionData(_ sessionId: String?, _ type: IPCTypes.CDMSessionType) async -> RemoteCDMRemovedSessionData {
         let removed = session.removeSessionData()
-        return (remoteCDMKeyStatuses(removed.keys), remoteCDMBuffer(removed.message), true)
+        return (remoteCDMKeyStatuses(removed.keys), remoteCDMBuffer(removed.message.span), true)
     }
 
     func storeRecordOfKeyUsage(_ sessionId: String?) {
@@ -198,44 +200,54 @@ final class ClearKeySessionBackend: RemoteCDMSessionBackend {
 
 // MARK: FairPlay Streaming
 
-// FairPlay Streaming's instance. The C++ CDM makes it, a CDMInstance, through which AVFoundation's players attach its
-// keys to their samples, and which configures it and its storage; the certificate and the sessions are its Swift
-// FairPlayInstance's. On Cocoa, FairPlay Streaming's CDM is the GPU process's only C++ one: ClearKey's is Swift.
+// FairPlay Streaming's instance. A C++ CDMInstance, through which AVFoundation's players attach its keys to their
+// samples, and which configures it and its storage; the certificate and the sessions are its Swift FairPlayInstance's.
+// On Cocoa, it is the GPU process's only C++ CDM instance: ClearKey's is Swift.
 @MainActor
-final class FairPlayCDMInstanceBackend: RemoteCDMInstanceBackend, CDMInstanceClientDelegate {
-    // The C++ instance, and the client that this is the delegate of. Optional just because of an initialization order
-    // issue. Always occupied after initialization finished.
-    private(set) var cxxInstance: WebCore.CDMInstance?
-    private var client: WebCore.CDMInstanceClientSwiftAdapter?
-    private var fairPlayInstance: FairPlayInstance?
-    // The CDM that made the instance, until the web process removes it.
-    private weak var cdm: RemoteCDMProxy?
-    // The connection to the web process's RemoteCDMInstance with that identifier.
-    private let connection: IPC.Connection
-    private let identifier: UInt64
+final class FairPlayCDMInstanceBackend: RemoteCDMInstanceBackend {
+    // The C++ CDMInstance's key system.
+    let keySystem: String
 
-    // Nil if the C++ CDM makes no instance.
-    init?(cdm: RemoteCDMProxy, cxxCDM: WebCore.CDMPrivateClientSwiftAdapter, connection: IPC.Connection, identifier: UInt64) {
-        self.cdm = cdm
-        self.connection = connection
-        self.identifier = identifier
-        guard let made = makeCDMInstanceClientSwiftAdapter(cdm: cxxCDM, delegate: self) else {
-            return nil
+    let cxxInstance: WebCore.CDMInstance?
+    private let fairPlayInstance: FairPlayInstance
+    // What the instance tells the web process: it holds this weakly.
+    private let initializationDataHost: RemoteFairPlayInstanceHost
+
+    init(
+        cdm: RemoteCDMProxy,
+        gpuConnection: WebKit.GPUConnectionToWebProcess,
+        mediaKeysHashSalt: String?,
+        logIdentifier: UInt64,
+        connection: IPC.Connection,
+        identifier: UInt64
+    ) {
+        let created = WebCore.CDMInstanceFairPlayStreamingAVFObjC.create(
+            gpuConnection.logger(),
+            IPCCoding.WTFString.cxxString(mediaKeysHashSalt)
+        )
+        let createdInstance = created.ptr()
+        createdInstance.setLogIdentifier(logIdentifier)
+        let instance: WebCore.CDMInstance = createdInstance
+        guard let fairPlayInstance = FairPlayInstance.instance(forToken: createdInstance.swiftToken()) else {
+            preconditionFailure("A FairPlay instance registers its Swift instance when it is created")
         }
-        self.client = made.adapter
-        self.cxxInstance = made.instance
-        self.fairPlayInstance = FairPlayInstance.instance(forToken: WebCore.fairPlayInstanceToken(made.instance))
+        let host = RemoteFairPlayInstanceHost(connection: connection, identifier: identifier, cdm: cdm)
+        fairPlayInstance.initializationDataHost = host
+        self.cxxInstance = instance
+        self.keySystem = Self.readKeySystem(of: instance)
+        self.fairPlayInstance = fairPlayInstance
+        self.initializationDataHost = host
     }
 
-    var keySystem: WTF.String {
-        client?.keySystem() ?? WTF.String()
-    }
-
-    func cdmInstanceDidReceiveUnrequestedInitializationData(type: WTF.String, initData: WebCore.SharedBuffer) {
-        guard cdm != nil else {
-            return
-        }
-        Messages.RemoteCDMInstance.sendUnrequestedInitializationDataReceived(connection, identifier, type, initData)
+    // Safety: the FairPlay instance's key system is a never-destroyed static string, and the read copies it before the call returns.
+    // FIXME: Remove the #else branch when WebKit no longer builds its Swift with Swift 6.3.
+    private static func readKeySystem(of instance: WebCore.CDMInstance) -> String {
+        #if compiler(>=6.2) && hasFeature(ImportUnsafeCxxMethodsAsAlwaysUnsafe)
+        let name = unsafe instance.keySystem().pointee
+        #else
+        let name = unsafe instance.__keySystemUnsafe().pointee
+        #endif
+        return IPCCoding.WTFString.swiftString(name) ?? ""
     }
 
     func initialize(
@@ -243,16 +255,10 @@ final class FairPlayCDMInstanceBackend: RemoteCDMInstanceBackend, CDMInstanceCli
         distinctiveIdentifiersAllowed: Bool,
         persistentStateAllowed: Bool
     ) async -> Bool {
-        guard let fairPlayInstance else {
-            return false
-        }
-        return fairPlayInstance.initialize(EMEKeySystemConfiguration(configuration), allowsPersistentState: persistentStateAllowed)
+        fairPlayInstance.initialize(EMEKeySystemConfiguration(configuration), allowsPersistentState: persistentStateAllowed)
     }
 
     func setServerCertificate(_ certificate: WebCore.SharedBuffer) async -> Bool {
-        guard let fairPlayInstance else {
-            return false
-        }
         let bytes = remoteCDMBytes(certificate)
         fairPlayInstance.setServerCertificate(Data(contiguousBytes(bytes.span())))
         return true
@@ -263,7 +269,7 @@ final class FairPlayCDMInstanceBackend: RemoteCDMInstanceBackend, CDMInstanceCli
     }
 
     func setStorageDirectory(_ directory: String) {
-        fairPlayInstance?.setStorageDirectory(directory)
+        fairPlayInstance.setStorageDirectory(directory)
     }
 
     func makeSession(
@@ -272,15 +278,38 @@ final class FairPlayCDMInstanceBackend: RemoteCDMInstanceBackend, CDMInstanceCli
         connection: IPC.Connection,
         logIdentifier: UInt64
     ) -> (any RemoteCDMSessionBackend)? {
-        guard let fairPlayInstance else {
-            return nil
-        }
         let host = RemoteFairPlaySessionHost(connection: connection, identifier: identifier, cdm: cdm, logIdentifier: logIdentifier)
         return FairPlayCDMSessionBackend(fairPlayInstance.makeSession(host: host), host)
     }
 }
 
 private let fairPlayLog = os.Logger(subsystem: "com.apple.WebKit", category: "EME")
+
+// What a FairPlay instance reports, sent to the web process's RemoteCDMInstance, as the C++ CDMInstanceClient of the
+// registry sent it, until the web process removes the CDM that made the instance.
+final class RemoteFairPlayInstanceHost: FairPlayInstanceHosting {
+    private let connection: IPC.Connection
+    private let identifier: UInt64
+    private weak var cdm: RemoteCDMProxy?
+
+    init(connection: IPC.Connection, identifier: UInt64, cdm: RemoteCDMProxy) {
+        self.connection = connection
+        self.identifier = identifier
+        self.cdm = cdm
+    }
+
+    func unrequestedInitializationDataReceived(_ initDataType: String, _ initData: Span<UInt8>) {
+        guard cdm != nil else {
+            return
+        }
+        Messages.RemoteCDMInstance.sendUnrequestedInitializationDataReceived(
+            connection,
+            identifier,
+            IPCCoding.WTFString.cxxString(initDataType),
+            remoteCDMBuffer(initData)
+        )
+    }
+}
 
 // What a FairPlay session reports, sent to the web process's RemoteCDMInstanceSession, as the C++
 // CDMInstanceSessionClient of the registry sent it.
@@ -309,7 +338,7 @@ final class RemoteFairPlaySessionHost: FairPlaySessionHosting {
             on: connection,
             to: identifier,
             type: messageType,
-            message: WebKit.makeRemoteCDMBuffer(message)
+            message: remoteCDMBuffer(message)
         )
     }
 
@@ -355,18 +384,20 @@ private func fairPlayKeyStatuses(_ keyIDs: Span<UInt8>, _ keyIDSizes: Span<UInt3
     var offset = 0
     for index in 0..<min(keyIDSizes.count, statuses.count) {
         let size = min(Int(keyIDSizes[index]), keyIDs.count - offset)
+        let range = offset..<offset + size
+        // The key ID is consumed whatever its status.
+        offset += size
         guard let status = IPCTypes.CDMKeyStatus(rawValue: statuses[index]) else {
             continue
         }
-        result.append((WebKit.makeRemoteCDMBuffer(keyIDs.extracting(offset..<offset + size)), status))
-        offset += size
+        result.append((remoteCDMBuffer(keyIDs.extracting(range)), status))
     }
     return result
 }
 
 // Key statuses of released keys, whose IDs the expired session reports don't have.
 private func releasedKeyStatuses(_ count: Int) -> RemoteCDMKeyStatuses {
-    (0..<count).map { _ in (remoteCDMBuffer([]), .released) }
+    (0..<count).map { _ in (remoteCDMBuffer(Span()), .released) }
 }
 
 private func fairPlaySessionType(_ type: IPCTypes.CDMSessionType) -> WebCore.CDMSessionType {
@@ -394,7 +425,7 @@ private final class FairPlayLicenseRequest: FairPlayLicenseRequestCompleting {
     }
 
     func completeLicenseRequest(_ message: Span<UInt8>, _ sessionId: String?, _ succeeded: Bool) {
-        continuation.take()?.resume(returning: (WebKit.makeRemoteCDMBuffer(message), sessionId, false, succeeded))
+        continuation.take()?.resume(returning: (remoteCDMBuffer(message), sessionId, false, succeeded))
     }
 }
 
@@ -427,7 +458,7 @@ private final class FairPlayLicenseUpdate: FairPlayLicenseUpdateCompleting {
             failLicenseUpdate(sessionWasClosed: false)
             return
         }
-        continuation.take()?.resume(returning: (false, nil, nil, (type, WebKit.makeRemoteCDMBuffer(message)), true))
+        continuation.take()?.resume(returning: (false, nil, nil, (type, remoteCDMBuffer(message)), true))
     }
 }
 
@@ -503,7 +534,7 @@ final class FairPlayCDMSessionBackend: RemoteCDMSessionBackend {
     func removeSessionData(_ sessionId: String?, _ type: IPCTypes.CDMSessionType) async -> RemoteCDMRemovedSessionData {
         let removed = session.removeSessionData(fairPlaySessionType(type), sessionId: sessionId ?? "")
         return (
-            releasedKeyStatuses(removed.releasedKeyCount), removed.message.map { remoteCDMBuffer(ContiguousArray<UInt8>($0)) },
+            releasedKeyStatuses(removed.releasedKeyCount), removed.message.map { remoteCDMBuffer($0.span) },
             removed.succeeded
         )
     }
@@ -530,9 +561,12 @@ func remoteCDMBytes(_ buffer: WebCore.SharedBuffer) -> WebKit.RemoteCDMBytes {
     WebKit.remoteCDMBufferBytes(buffer)
 }
 
-// A buffer for a reply.
-func remoteCDMBuffer(_ bytes: ContiguousArray<UInt8>) -> WebCore.SharedBuffer {
-    WebKit.makeRemoteCDMBuffer(bytes.span)
+// A buffer for a reply, holding a copy of the bytes.
+func remoteCDMBuffer(_ bytes: Span<UInt8>) -> WebCore.SharedBuffer {
+    var vector = WebCore.MediaParserByteVector()
+    WebCore.appendBytes(&vector, bytes)
+    let buffer = WebCore.SharedBuffer.create(consuming: vector)
+    return buffer.ptr()
 }
 
 func remoteCDMKeyStatuses(_ keys: [EMEKeyIDStatus]) -> RemoteCDMKeyStatuses {
@@ -544,7 +578,7 @@ func remoteCDMKeyStatuses(_ keys: [EMEKeyIDStatus]) -> RemoteCDMKeyStatuses {
             case .released:
                 .released
             }
-        return (remoteCDMBuffer(key.keyID), status)
+        return (remoteCDMBuffer(key.keyID.span), status)
     }
 }
 

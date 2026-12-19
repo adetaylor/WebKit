@@ -636,7 +636,7 @@ private struct FairPlayWeakSession {
 @_spi(WebKitGPU)
 @MainActor
 public final class FairPlayInstance: FairPlayContentKeySessionClient {
-    // The instances by token, which C++ hands out for the C++ CDMInstance that owns each (fairPlayInstanceToken()).
+    // The instances by token, which C++ hands out for the C++ CDMInstance that owns each (CDMInstanceFairPlayStreamingAVFObjC::swiftToken()).
     private static var instancesByToken: [UInt64: FairPlayWeakInstance] = [:]
     private static var lastToken: UInt64 = 0
 
@@ -646,6 +646,9 @@ public final class FairPlayInstance: FairPlayContentKeySessionClient {
 
     let token: UInt64
     let host: WebCore.FairPlayInstanceHost
+    /// The receiver of initialization data that no session asked for, in the GPU process; otherwise the C++ client gets it.
+    @_spi(WebKitGPU)
+    public weak var initializationDataHost: (any FairPlayInstanceHosting)?
     let mediaKeysHashSalt: Swift.String
     let supportsPersistableState: Bool
     let supportsPersistentKeys: Bool
@@ -816,10 +819,17 @@ public final class FairPlayInstance: FairPlayContentKeySessionClient {
             if !unexpectedKeyRequests.contains(where: { $0.request === request.request }) {
                 unexpectedKeyRequests.append(request)
             }
-            host.unrequestedInitializationDataReceived(
-                utf8(initType(for: request.request)).span,
-                initializationData(for: request.request).span
-            )
+            if let initializationDataHost {
+                initializationDataHost.unrequestedInitializationDataReceived(
+                    initType(for: request.request),
+                    initializationData(for: request.request).span
+                )
+            } else {
+                host.unrequestedInitializationDataReceived(
+                    utf8(initType(for: request.request)).span,
+                    initializationData(for: request.request).span
+                )
+            }
         }
     }
 
@@ -1020,6 +1030,14 @@ public struct FairPlayRemoveSessionDataResult: Sendable {
     case info
 }
 
+/// What a FairPlay instance tells the GPU process's Swift CDM receiver of the key requests that no session asked for.
+///
+/// The instance's other reports go to its C++ instance, whose observers are the media players.
+@_spi(WebKitGPU)
+public protocol FairPlayInstanceHosting: AnyObject {
+    func unrequestedInitializationDataReceived(_ initDataType: Swift.String, _ initData: Span<UInt8>)
+}
+
 // What a FairPlay session tells the client of its CDM session: in C++, the CDMInstanceSessionClient behind the session's
 // FairPlaySessionHost; in the GPU process, its Swift CDM receiver. A key status list is the key IDs back to back, their
 // sizes, and the raw value of a CDMKeyStatus for each.
@@ -1104,45 +1122,108 @@ private final class FairPlayCxxSessionHost: FairPlaySessionHosting {
     }
 }
 
+// The C++ callback of a license request, which a session answers at most once: the C++ box traps on a second call, so
+// the holder gives its box up at the first answer. The session answers on the main thread, where the C++
+// CDMInstanceSessionFairPlayStreamingAVFObjC::requestLicense made the box (FairPlaySessionBridge.requestLicense), so
+// the entry below calls it there.
 private final class FairPlayCxxLicenseRequestCompletion: FairPlayLicenseRequestCompleting {
-    private let completion: WebCore.FairPlayLicenseCompletion
+    private var box: WebCore.FairPlayLicenseBox?
 
-    init(_ completion: WebCore.FairPlayLicenseCompletion) {
-        self.completion = completion
+    init(_ box: WebCore.FairPlayLicenseBox) {
+        self.box = box
     }
 
     func completeLicenseRequest(_ message: Span<UInt8>, _ sessionId: Swift.String?, _ succeeded: Bool) {
-        completion.complete(message, sessionId != nil, utf8(sessionId ?? "").span, succeeded)
+        guard let box = self.box.take() else {
+            return
+        }
+
+        var bytes = WebCore.MediaParserByteVector()
+        WebCore.appendBytes(&bytes, message)
+        let buffer = WebCore.SharedBuffer.create(consuming: bytes)
+        // A null session identifier unless there is one; an empty one is not null.
+        let identifier = sessionId.map { $0.isEmpty ? emptyWTFString() : WTF.String($0) } ?? WTF.String()
+        let result = succeeded ? WebCore.CDMInstanceSession.Succeeded : WebCore.CDMInstanceSession.Failed
+        unsafe box(consuming: buffer, identifier, false, result) // U5(main): per the doc comment.
     }
 }
 
-private final class FairPlayCxxLicenseUpdateCompletion: FairPlayLicenseUpdateCompleting {
-    private let completion: WebCore.FairPlayLicenseUpdateCompletion
+// The key statuses of an update, as the C++ callback takes them: each key ID is the next keyIDSizes[index] bytes of
+// keyIDs (the rest, when they run short), up to the fewer of the sizes and the statuses.
+private func fairPlayKeyStatusVector(
+    _ keyIDs: Span<UInt8>,
+    _ keyIDSizes: Span<UInt32>,
+    _ statuses: Span<UInt8>
+) -> WebCore.FairPlayKeyStatusVector {
+    var vector = WebCore.FairPlayKeyStatusVector()
+    var offset = 0
+    for index in 0..<min(keyIDSizes.count, statuses.count) {
+        let end = min(offset + Int(keyIDSizes[index]), keyIDs.count)
+        var bytes = WebCore.MediaParserByteVector()
+        WebCore.appendBytes(&bytes, keyIDs.extracting(offset..<end))
+        offset = end
+        let status = WebCore.CDMKeyStatus(rawValue: statuses[index]) ?? WebCore.CDMKeyStatus.InternalError
+        vector.append(consuming: WebCore.FairPlayKeyStatusPair(first: WebCore.SharedBuffer.create(consuming: bytes), second: status))
+    }
+    return vector
+}
 
-    init(_ completion: WebCore.FairPlayLicenseUpdateCompletion) {
-        self.completion = completion
+// The C++ callback of a license update, called at most once like the request's. The session answers on the main thread,
+// where the C++ CDMInstanceSessionFairPlayStreamingAVFObjC::updateLicense made the box
+// (FairPlaySessionBridge.updateLicense), so `complete` calls it there.
+private final class FairPlayCxxLicenseUpdateCompletion: FairPlayLicenseUpdateCompleting {
+    private var box: WebCore.FairPlayUpdateBox?
+
+    init(_ box: WebCore.FairPlayUpdateBox) {
+        self.box = box
+    }
+
+    private func complete(
+        sessionWasClosed: Bool = false,
+        changedKeys: WebCore.FairPlayChangedKeys = nil,
+        changedMessage: WebCore.FairPlayChangedMessage = nil,
+        succeeded: Bool
+    ) {
+        guard let box = self.box.take() else {
+            return
+        }
+
+        let result = succeeded ? WebCore.CDMInstanceSession.Succeeded : WebCore.CDMInstanceSession.Failed
+        unsafe box(sessionWasClosed, changedKeys, nil, changedMessage, result) // U5(main): per the doc comment.
     }
 
     func failLicenseUpdate(sessionWasClosed: Bool) {
-        completion.fail(sessionWasClosed)
+        complete(sessionWasClosed: sessionWasClosed, succeeded: false)
     }
 
     func succeedLicenseUpdate() {
-        completion.succeed()
+        complete(succeeded: true)
     }
 
     func succeedLicenseUpdate(keyIDs: Span<UInt8>, keyIDSizes: Span<UInt32>, statuses: Span<UInt8>) {
-        completion.succeedWithKeyStatuses(keyIDs, keyIDSizes, statuses)
+        complete(changedKeys: .init(fairPlayKeyStatusVector(keyIDs, keyIDSizes, statuses)), succeeded: true)
     }
 
     func succeedLicenseUpdate(messageType: WebCore.CDMMessageType, message: Span<UInt8>) {
-        completion.succeedWithMessage(messageType, message)
+        var bytes = WebCore.MediaParserByteVector()
+        WebCore.appendBytes(&bytes, message)
+        let changedMessage = WebCore.FairPlayMessage(first: messageType, second: WebCore.SharedBuffer.create(consuming: bytes))
+        complete(changedMessage: .init(changedMessage), succeeded: true)
     }
 }
 
 @_spi(WebKitGPU)
 @MainActor
 public final class FairPlaySession: FairPlayContentKeySessionClient {
+    // The sessions by token, which the C++ session that owns each hands out (CDMInstanceSessionFairPlayStreamingAVFObjC::swiftToken()).
+    private static var sessionsByToken: [UInt64: FairPlayWeakSession] = [:]
+    private static var lastToken: UInt64 = 0
+
+    static func session(forToken token: UInt64) -> FairPlaySession? {
+        sessionsByToken[token]?.session
+    }
+
+    let token: UInt64
     let instance: FairPlayInstance
     let host: any FairPlaySessionHosting
 
@@ -1166,8 +1247,12 @@ public final class FairPlaySession: FairPlayContentKeySessionClient {
     private var updateLicenseCallback: (any FairPlayLicenseUpdateCompleting)?
 
     init(instance: FairPlayInstance, host: any FairPlaySessionHosting) {
+        Self.lastToken += 1
+        token = Self.lastToken
         self.instance = instance
         self.host = host
+        Self.sessionsByToken = Self.sessionsByToken.filter { $0.value.session != nil }
+        Self.sessionsByToken[token] = FairPlayWeakSession(session: self)
     }
 
     func log(_ level: WebCore.FairPlayLogLevel, _ method: Swift.String, _ message: Swift.String) {
@@ -2134,7 +2219,7 @@ final class FairPlayInstanceBridge: Sendable {
         FairPlaySessionBridge(session: MainActor.assumeIsolated { instance.makeSession(host: FairPlayCxxSessionHost(host)) })
     }
 
-    // The token of fairPlayInstanceToken().
+    // The token that CDMInstanceFairPlayStreamingAVFObjC::swiftToken() hands out.
     @_expose(Cxx)
     func token() -> UInt64 {
         instance.token
@@ -2179,11 +2264,35 @@ final class FairPlayInstanceBridge: Sendable {
         }
         return contentKey
     }
+}
 
-    @_expose(Cxx)
+// The C++ handle's members that the Swift instance implements; each finds the instance by the handle's token.
+extension WebCore.CDMInstanceFairPlayStreamingAVFObjC {
+    @cxx
+    @implementation
     func outputObscuredDueToInsufficientExternalProtectionChanged(_ obscured: Bool) {
+        let token = swiftToken()
         MainActor.assumeIsolated {
+            guard let instance = FairPlayInstance.instance(forToken: token) else {
+                preconditionFailure("The C++ handle's FairPlayInstance is gone")
+            }
             instance.outputObscuredDueToInsufficientExternalProtectionChanged(obscured)
+        }
+    }
+}
+
+// The C++ session's members that the Swift session implements; each finds the session by the session's token.
+extension WebCore.CDMInstanceSessionFairPlayStreamingAVFObjC {
+    /// CDMInstanceSession::displayChanged(), which the C++ declares `final`.
+    @cxx
+    @implementation
+    override func displayChanged(_ displayID: WebCore.PlatformDisplayID) {
+        let token = swiftToken()
+        MainActor.assumeIsolated {
+            guard let session = FairPlaySession.session(forToken: token) else {
+                preconditionFailure("The C++ session's FairPlaySession is gone")
+            }
+            session.displayChanged()
         }
     }
 }
@@ -2208,22 +2317,30 @@ final class FairPlaySessionBridge: Sendable {
         _ builtInKeyGrouping: Bool,
         _ initDataType: borrowing WebCore.MediaParserText,
         _ initData: borrowing WebCore.MediaParserBytes,
-        _ callback: sending WebCore.FairPlayLicenseCompletion
+        _ callback: consuming WebCore.FairPlayLicenseBox
     ) {
         let type = fairPlayString(initDataType)
         let bytes: Span<UInt8> = initData.span()
         let data = fairPlayBytes(bytes)
+        let box = consume callback
         MainActor.assumeIsolated {
-            session.requestLicense(licenseType, builtInKeyGrouping: builtInKeyGrouping, initDataType: type, initData: data, callback: FairPlayCxxLicenseRequestCompletion(callback))
+            session.requestLicense(
+                licenseType,
+                builtInKeyGrouping: builtInKeyGrouping,
+                initDataType: type,
+                initData: data,
+                callback: FairPlayCxxLicenseRequestCompletion(box)
+            )
         }
     }
 
     @_expose(Cxx)
-    func updateLicense(_ response: borrowing WebCore.MediaParserBytes, _ callback: sending WebCore.FairPlayLicenseUpdateCompletion) {
+    func updateLicense(_ response: borrowing WebCore.MediaParserBytes, _ callback: consuming WebCore.FairPlayUpdateBox) {
         let bytes: Span<UInt8> = response.span()
         let data = fairPlayBytes(bytes)
+        let box = consume callback
         MainActor.assumeIsolated {
-            session.updateLicense(data, callback: FairPlayCxxLicenseUpdateCompletion(callback))
+            session.updateLicense(data, callback: FairPlayCxxLicenseUpdateCompletion(box))
         }
     }
 
@@ -2275,11 +2392,10 @@ final class FairPlaySessionBridge: Sendable {
         return result.succeeded
     }
 
+    // The token that CDMInstanceSessionFairPlayStreamingAVFObjC::swiftToken() hands out.
     @_expose(Cxx)
-    func displayChanged() {
-        MainActor.assumeIsolated {
-            session.displayChanged()
-        }
+    func token() -> UInt64 {
+        session.token
     }
 }
 

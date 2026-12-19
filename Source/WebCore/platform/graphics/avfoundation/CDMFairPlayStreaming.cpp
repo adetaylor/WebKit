@@ -304,9 +304,11 @@ bool CDMPrivateFairPlayStreaming::distinctiveIdentifiersAreUniquePerOriginAndCle
 RefPtr<CDMInstance> CDMPrivateFairPlayStreaming::createInstance()
 {
 #if HAVE(AVCONTENTKEYSESSION)
-    auto instance = CDMInstanceFairPlayStreamingAVFObjC::create(*this);
 #if !RELEASE_LOG_DISABLED
+    auto instance = CDMInstanceFairPlayStreamingAVFObjC::create(logger(), mediaKeysHashSalt());
     instance->setLogIdentifier(m_logIdentifier);
+#else
+    auto instance = CDMInstanceFairPlayStreamingAVFObjC::create(Logger::create(this), mediaKeysHashSalt());
 #endif
     return instance;
 #else

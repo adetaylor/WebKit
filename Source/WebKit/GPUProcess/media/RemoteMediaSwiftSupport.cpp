@@ -55,18 +55,6 @@ namespace WebKit {
 
 using namespace WebCore;
 
-WebCore::SharedBuffer* makeRemoteCDMBuffer(WTF::SpanUInt8 bytes NOESCAPE)
-{
-    return &SharedBuffer::create(bytes).leakRef();
-}
-
-#if ENABLE(GPU_PROCESS_CDM_SWIFT)
-CDMPrivateClientSwiftAdapter* createCDMPrivate(GPUConnectionToWebProcess& connection, const String& keySystem, const String& mediaKeysHashSalt)
-{
-    return CDMPrivateClientSwiftAdapter::create(keySystem, mediaKeysHashSalt, connection.logger());
-}
-#endif
-
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
 RefPtr<MediaPlayer> legacyCDMMediaPlayer(GPUConnectionToWebProcess& connection, uint64_t playerIdentifier)
 {
