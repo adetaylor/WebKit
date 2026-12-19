@@ -322,6 +322,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/FloatSizeTests.cpp
         Tests/WebCore/FlowModeTests.cpp
         Tests/WebCore/FontCascade.cpp
+        Tests/WebCore/FontPlatformBench.cpp
         Tests/WebCore/FontShadowTests.cpp
         Tests/WebCore/FormDataBuilderBench.cpp
         Tests/WebCore/GPUProcessBench.cpp
