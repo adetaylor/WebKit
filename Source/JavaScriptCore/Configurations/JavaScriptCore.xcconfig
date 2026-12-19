@@ -73,7 +73,7 @@ SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(SWIFT_ACTIVE_COMPILATION_CO
 SWIFT_ACTIVE_COMPILATION_CONDITIONS_YES = JSC_SUPPORTS_SWIFT;
 // LiteralParser's Swift reaches the C++ that holds the parse's values through a JSONParseSink, which is sound only on
 // the thread that made it: a closure that captures it is an error, so none can carry it to another thread.
-WK_SWIFT_JSON_PARSER_SWIFT_FLAGS = -Werror SendableClosureCaptures;
+WK_SWIFT_JSON_PARSER_SWIFT_FLAGS = -Werror SendableClosureCaptures -Xcc -fmodule-map-file=$(SRCROOT)/LiteralParserSwiftBoundary.modulemap;
 
 EXCLUDED_SOURCE_FILE_NAMES = $(inherited) $(EXCLUDED_SOURCE_FILE_NAMES_$(JSC_SUPPORTS_SWIFT));
 EXCLUDED_SOURCE_FILE_NAMES_YES = ;

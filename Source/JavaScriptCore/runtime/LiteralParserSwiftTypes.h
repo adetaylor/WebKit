@@ -79,6 +79,22 @@ protected:
 // source ranges, or any parse.
 enum class JSONParseSinkMode : uint8_t { Strict, Sloppy, Any };
 
+// An opaque, non-forgeable encoded JSValue produced by JSONParseSink's value-making helpers for immediate
+// commit through commitObjectValue(). Swift cannot read or construct its payload; an invalid (zero) value
+// represents an omitted/failed value.
+class JSONParseValue {
+public:
+    JSONParseValue() = default;
+    bool isValid() const { return m_bits; }
+private:
+    explicit JSONParseValue(int64_t bits)
+        : m_bits(bits)
+    {
+    }
+    int64_t m_bits { 0 };
+    template<typename, JSONParseSinkMode> friend class JSONParseSink;
+};
+
 // The parse's values: what Swift finds is reported here, and the C++ makes and holds every JavaScript value on
 // the stack of the C++ function that parses. Swift sees this class only as an inout parameter. CharType is the
 // width of the characters parsed, and with sinkMode it is fixed at compile time in each member function.
@@ -103,8 +119,10 @@ public:
     // Containers, from the offset of '[' or '{' and to the offset after ']' or '}'.
     bool beginArray(size_t start);
     bool endArray(size_t end);
+    bool emptyArray(size_t start, size_t end);
     bool beginObject(size_t start);
     bool endObject(size_t end);
+    bool emptyObject(size_t start, size_t end);
     // JSONCache::ParsingScope for the rest of the parse.
     void beginCacheScope();
 
@@ -127,8 +145,17 @@ public:
     bool int32Value(int32_t);
     bool numberValue(double);
     bool literalValue(JSONParseLiteral);
+    // Value builders for the object cursor loop, committed through a single commitObjectValue() call so
+    // storeTransition() is emitted once instead of duplicated across every value-type branch.
+    JSONParseValue makeCachedString(std::span<const CharType> remaining [[clang::noescape]], size_t& length);
+    JSONParseValue makeObjectString(size_t start, size_t length, bool cache);
+    JSONParseValue makeInt32(int32_t);
+    JSONParseValue makeNumber(double);
+    bool commitObjectValue(JSONParseValue);
     // The number WTF::parseJSONDouble reads at the start of the remaining input; length is 0 when it reads none.
     double parseNumber(std::span<const CharType> remaining [[clang::noescape]], size_t& length);
+    // WTF::parseDoubleFromDecimalDigitsSlow for a mantissa of at most 19 significant digits.
+    double parseDoubleFromDecimalDigitsSlow(uint64_t mantissa, int64_t exponent);
 
     // Why the parse failed, when it stops with neither an exception nor a message of its own.
     void fail(JSONParseFailure);
