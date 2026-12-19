@@ -362,6 +362,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/LoginStatus.cpp
         Tests/WebCore/MIMESniffer.cpp
         Tests/WebCore/MIMETypeRegistry.cpp
+        Tests/WebCore/MediaCodecsBench.cpp
         Tests/WebCore/MediaConstraintsTests.cpp
         Tests/WebCore/MediaQueryListCapacity.cpp
         Tests/WebCore/MeshGradientRendererTests.cpp
