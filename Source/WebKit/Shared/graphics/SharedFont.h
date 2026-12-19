@@ -44,12 +44,12 @@ class SharedFont : public WebCore::FontBase, public ThreadSafeRefCounted<SharedF
 public:
     static Ref<SharedFont> create(const WebCore::FontPlatformData&, Origin, IsInterstitial, Visibility, IsOrientationFallback, IsSmallCapsFace, std::optional<WebCore::RenderingResourceIdentifier>);
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
 private:
     SharedFont(const WebCore::FontPlatformData&, Origin, IsInterstitial, Visibility, IsOrientationFallback, IsSmallCapsFace, std::optional<WebCore::RenderingResourceIdentifier>);
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 #if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
 // For RemoteCGRendererFont (RemoteCGRendererResources.swift), which can't pass the font as a FontBase: its CTFont and facts
