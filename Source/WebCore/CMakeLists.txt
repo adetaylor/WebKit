@@ -4113,6 +4113,8 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/coreimage/SourceAlphaCoreImageApplier.swift
         ${WEBCORE_DIR}/platform/graphics/coreimage/SourceGraphicCoreImageApplier.swift
         ${WEBCORE_DIR}/platform/graphics/coreimage/FilterImageCoreImage.swift
+        ${WEBCORE_DIR}/platform/graphics/coretext/FontCascadeCharacters.swift
+        ${WEBCORE_DIR}/platform/graphics/coretext/FontCoreText.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterApply.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterDescriptions.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterEngine.swift

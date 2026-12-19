@@ -692,56 +692,6 @@ void WidthIterator::applyExtraSpacingAfterShaping(GlyphBuffer& glyphBuffer, unsi
     }
 }
 
-bool WidthIterator::characterCanUseSimplifiedTextMeasuring(char32_t codePoint, bool whitespaceIsCollapsed)
-{
-    // This function needs to be kept in sync with applyCSSVisibilityRules().
-
-    switch (codePoint) {
-    case newlineCharacter:
-    case carriageReturn:
-        return true;
-    case tabCharacter:
-        if (!whitespaceIsCollapsed)
-            return false;
-        break;
-    case noBreakSpace:
-    case softHyphen:
-    case leftToRightMark:
-    case rightToLeftMark:
-    case leftToRightEmbed:
-    case rightToLeftEmbed:
-    case leftToRightOverride:
-    case rightToLeftOverride:
-    case leftToRightIsolate:
-    case rightToLeftIsolate:
-    case popDirectionalFormatting:
-    case popDirectionalIsolate:
-    case firstStrongIsolate:
-    case objectReplacementCharacter:
-    case zeroWidthNoBreakSpace:
-    case zeroWidthNonJoiner:
-    case zeroWidthJoiner:
-    case wordJoiner:
-    case zeroWidthSpace:
-    case functionApplication:
-    case invisibleTimes:
-    case invisibleSeparator:
-    case inhibitSymmetricSwapping:
-    case activateSymmetricSwapping:
-    case inhibitArabicFormShaping:
-    case activateArabicFormShaping:
-    case nationalDigitShapes:
-    case nominalDigitShapes:
-    case mediumShade:
-        return false;
-    }
-
-    if (codePoint >= HiraganaLetterSmallA || isControlCharacter(codePoint))
-        return false;
-
-    return true;
-}
-
 void WidthIterator::applyCSSVisibilityRules(GlyphBuffer& glyphBuffer, unsigned glyphBufferStartIndex)
 {
     // This function needs to be kept in sync with characterCanUseSimplifiedTextMeasuring().

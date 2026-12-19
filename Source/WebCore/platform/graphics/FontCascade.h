@@ -347,8 +347,14 @@ private:
 };
 
 bool shouldSynthesizeSmallCaps(bool, const Font*, char32_t, std::optional<char32_t>, FontVariantCaps, bool);
-WEBCORE_EXPORT std::optional<char32_t> capitalized(char32_t);
-// Out-of-line export of FontCascadeFonts.cpp's file-static shouldIgnoreRotation, for TestWebKitAPI.
+WEBCORE_EXPORT OptionalCodePoint capitalized(char32_t);
+bool shouldIgnoreRotation(char32_t);
+// FIXME: Move these three to Swift when WebCore's Swift imports ICU with U_DISABLE_RENAMING: without it Swift's ICU
+// import links the versioned names (_u_hasBinaryProperty_74). Each returns ICU's own result type, so each is one tail call.
+int8_t generalCategoryForSwift(int32_t);
+int32_t toUpperForSwift(int32_t);
+int8_t emojiPresentationForSwift(int32_t);
+// Out-of-line export of shouldIgnoreRotation, for TestWebKitAPI.
 WEBCORE_EXPORT bool exportedShouldIgnoreRotation(char32_t);
 inline char32_t mirrorCharacterIfNeeded(char32_t); // Defined in FontCascadeInlines.h
 

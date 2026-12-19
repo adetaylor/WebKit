@@ -537,7 +537,6 @@ list(APPEND WebCore_SOURCES
     platform/graphics/cv/PixelBufferConformerCV.cpp
     platform/graphics/cv/PixelBufferConformerCV.mm
 
-    platform/graphics/opentype/OpenTypeCG.cpp
     platform/graphics/opentype/OpenTypeMathData.cpp
 
     platform/mac/WebCoreView.mm

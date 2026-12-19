@@ -32,7 +32,9 @@
 #include <WebCore/FontCascadeInlines.h>
 #include <WebCore/TextRun.h>
 #include <WebCore/TextShapingResultAndDisplayList.h>
+#include <WebCore/WidthIterator.h>
 #include <wtf/WeakHashSet.h>
+#include <wtf/unicode/CharacterNames.h>
 
 namespace TestWebKitAPI {
 
@@ -210,6 +212,124 @@ TEST(FontCascadeTest, ComplexTextRetainsSystemFallbackFonts)
         EXPECT_FALSE(font.hasOneRef());
     }
     ASSERT_TRUE(hasUsedFallbackFont);
+}
+
+// The character classification functions test these characters, so each must still fall in the class its name puts it
+// in.
+TEST(FontCascadeTest, NamedCharactersKeepTheirClassification)
+{
+    // Word separators and marks that take no text emphasis, though most of them are punctuation.
+    for (char32_t character : WTF::toArray<char32_t>({ ethiopicWordspace, aegeanWordSeparatorLine, aegeanWordSeparatorDot, ugariticWordDivider, tibetanMarkIntersyllabicTsheg, tibetanMarkDelimiterTshegBstar }))
+        EXPECT_FALSE(FontCascade::canReceiveTextEmphasis(character)) << "U+" << std::hex << static_cast<uint32_t>(character);
+
+    // Punctuation that does take it.
+    for (char32_t character : WTF::toArray<char32_t>({ arabicIndicPerMilleSign, arabicIndicPerTenThousandSign, arabicPercentSign, fullwidthAmpersand, fullwidthNumberSign, fullwidthPercentSign, fullwidthCommercialAt, partAlternationMark, perMilleSign, perTenThousandSign, pilcrowSign, reversedPilcrowSign, sectionSign, smallAmpersand, smallCommercialAt, smallNumberSign, smallPercentSign, swungDash, tironianSignEt }))
+        EXPECT_TRUE(FontCascade::canReceiveTextEmphasis(character)) << "U+" << std::hex << static_cast<uint32_t>(character);
+
+    EXPECT_TRUE(FontCascade::isCJKIdeographOrSymbol(checkMarkCharacter));
+
+    // The characters the simplified measuring path leaves to the general one.
+    for (char32_t character : WTF::toArray<char32_t>({ tabCharacter, noBreakSpace, softHyphen, leftToRightMark, rightToLeftMark, leftToRightEmbed, rightToLeftEmbed, popDirectionalFormatting, leftToRightOverride, rightToLeftOverride, leftToRightIsolate, rightToLeftIsolate, popDirectionalIsolate, firstStrongIsolate, objectReplacementCharacter, zeroWidthNoBreakSpace, zeroWidthNonJoiner, zeroWidthJoiner, wordJoiner, zeroWidthSpace, functionApplication, invisibleTimes, invisibleSeparator, inhibitSymmetricSwapping, activateSymmetricSwapping, inhibitArabicFormShaping, activateArabicFormShaping, nationalDigitShapes, nominalDigitShapes, mediumShade, HiraganaLetterSmallA })) {
+        EXPECT_FALSE(WidthIterator::characterCanUseSimplifiedTextMeasuring(character, true)) << "U+" << std::hex << static_cast<uint32_t>(character);
+        EXPECT_FALSE(WidthIterator::characterCanUseSimplifiedTextMeasuring(character, false)) << "U+" << std::hex << static_cast<uint32_t>(character);
+    }
+
+    // The line breaks stay on it, and so does the character before the first one it never measures that way.
+    for (char32_t character : WTF::toArray<char32_t>({ newlineCharacter, carriageReturn, static_cast<char32_t>(HiraganaLetterSmallA - 1) }))
+        EXPECT_TRUE(WidthIterator::characterCanUseSimplifiedTextMeasuring(character, true)) << "U+" << std::hex << static_cast<uint32_t>(character);
+}
+
+// The simplified measuring leaves out the control characters and everything from Hiragana letter small a up, and
+// takes the characters beside them.
+TEST(FontCascadeTest, SimplifiedTextMeasuringBoundaries)
+{
+    // The control characters, U+0000 to U+001F and U+007F to U+009F, are left out, except the line breaks.
+    for (char32_t character : WTF::toArray<char32_t>({ 0x00, 0x1F, 0x7F, 0x9F, 0xA0 }))
+        EXPECT_FALSE(WidthIterator::characterCanUseSimplifiedTextMeasuring(character, true)) << "U+" << std::hex << static_cast<uint32_t>(character);
+    for (char32_t character : WTF::toArray<char32_t>({ 0x20, 0x7E, 0xA1 }))
+        EXPECT_TRUE(WidthIterator::characterCanUseSimplifiedTextMeasuring(character, true)) << "U+" << std::hex << static_cast<uint32_t>(character);
+
+    // The first code point not measured that way is Hiragana letter small a, and every one above it.
+    EXPECT_TRUE(WidthIterator::characterCanUseSimplifiedTextMeasuring(HiraganaLetterSmallA - 1, false));
+    EXPECT_FALSE(WidthIterator::characterCanUseSimplifiedTextMeasuring(HiraganaLetterSmallA, false));
+    EXPECT_FALSE(WidthIterator::characterCanUseSimplifiedTextMeasuring(0x10FFFF, false));
+
+    // A tab is a control character, so it is left out whether or not white space is collapsed.
+    EXPECT_FALSE(WidthIterator::characterCanUseSimplifiedTextMeasuring(tabCharacter, true));
+    EXPECT_FALSE(WidthIterator::characterCanUseSimplifiedTextMeasuring(tabCharacter, false));
+}
+
+TEST(FontCascadeTest, TextEmphasisBoundaries)
+{
+    // Controls and spaces take no mark, on either side of the first printable character.
+    for (char32_t character : WTF::toArray<char32_t>({ 0x1F, 0x20, 0x7F, 0x9F, 0xA0 }))
+        EXPECT_FALSE(FontCascade::canReceiveTextEmphasis(character)) << "U+" << std::hex << static_cast<uint32_t>(character);
+    // Letters, digits and symbols do.
+    for (char32_t character : WTF::toArray<char32_t>({ 'a', '0', '$', '~' }))
+        EXPECT_TRUE(FontCascade::canReceiveTextEmphasis(character)) << "U+" << std::hex << static_cast<uint32_t>(character);
+    // Most punctuation does not, and the four ASCII ones listed do.
+    for (char32_t character : WTF::toArray<char32_t>({ '!', '/', 0xA1 }))
+        EXPECT_FALSE(FontCascade::canReceiveTextEmphasis(character)) << "U+" << std::hex << static_cast<uint32_t>(character);
+    for (char32_t character : WTF::toArray<char32_t>({ '#', '%', '&', '@' }))
+        EXPECT_TRUE(FontCascade::canReceiveTextEmphasis(character)) << "U+" << std::hex << static_cast<uint32_t>(character);
+}
+
+TEST(FontCascadeTest, CJKIdeographBoundaries)
+{
+    // Each block's first and last code point is an ideograph, and the one beside it is not.
+    EXPECT_FALSE(FontCascade::isCJKIdeograph(0x33FF));
+    EXPECT_TRUE(FontCascade::isCJKIdeograph(0x3400));
+    EXPECT_TRUE(FontCascade::isCJKIdeograph(0x4DBF));
+    EXPECT_TRUE(FontCascade::isCJKIdeograph(0x4E00));
+    EXPECT_TRUE(FontCascade::isCJKIdeograph(0x9FFF));
+    EXPECT_FALSE(FontCascade::isCJKIdeograph(0xA000));
+    EXPECT_FALSE(FontCascade::isCJKIdeograph(0x1FFFF));
+    EXPECT_TRUE(FontCascade::isCJKIdeograph(0x20000));
+    EXPECT_TRUE(FontCascade::isCJKIdeograph(0x323AF));
+    EXPECT_FALSE(FontCascade::isCJKIdeograph(0x323B0));
+
+    // The fullwidth forms are symbols, but for four of them.
+    EXPECT_TRUE(FontCascade::isCJKIdeographOrSymbol(0xFF0C));
+    EXPECT_FALSE(FontCascade::isCJKIdeographOrSymbol(0xFF0D));
+    EXPECT_FALSE(FontCascade::isCJKIdeographOrSymbol(0xFF1B));
+    EXPECT_FALSE(FontCascade::isCJKIdeographOrSymbol(0xFF1C));
+    EXPECT_FALSE(FontCascade::isCJKIdeographOrSymbol(0xFF1E));
+    EXPECT_TRUE(FontCascade::isCJKIdeographOrSymbol(0xFF1D));
+    EXPECT_TRUE(FontCascade::isCJKIdeographOrSymbol(0x2713));
+    EXPECT_FALSE(FontCascade::isCJKIdeographOrSymbol('a'));
+}
+
+#if PLATFORM(COCOA)
+TEST(FontCascadeTest, ResolveEmojiPolicy)
+{
+    // The characters of Latin-1 have no emoji presentation, and the code points above it that have one take it.
+    for (auto variant : { FontVariantEmoji::Normal, FontVariantEmoji::Unicode }) {
+        EXPECT_EQ(ResolvedEmojiPolicy::NoPreference, FontCascade::resolveEmojiPolicy(variant, 0xA9));
+        EXPECT_EQ(ResolvedEmojiPolicy::NoPreference, FontCascade::resolveEmojiPolicy(variant, 0xFF));
+        EXPECT_EQ(ResolvedEmojiPolicy::NoPreference, FontCascade::resolveEmojiPolicy(variant, 0x100));
+        EXPECT_EQ(ResolvedEmojiPolicy::NoPreference, FontCascade::resolveEmojiPolicy(variant, 0x2764));
+        EXPECT_EQ(ResolvedEmojiPolicy::RequireEmoji, FontCascade::resolveEmojiPolicy(variant, 0x231A));
+        EXPECT_EQ(ResolvedEmojiPolicy::RequireEmoji, FontCascade::resolveEmojiPolicy(variant, 0x1F600));
+    }
+    EXPECT_EQ(ResolvedEmojiPolicy::RequireText, FontCascade::resolveEmojiPolicy(FontVariantEmoji::Text, 0x1F600));
+    EXPECT_EQ(ResolvedEmojiPolicy::RequireEmoji, FontCascade::resolveEmojiPolicy(FontVariantEmoji::Emoji, 'a'));
+
+    // A value outside the enumeration has no preference.
+    EXPECT_EQ(ResolvedEmojiPolicy::NoPreference, FontCascade::resolveEmojiPolicy(static_cast<FontVariantEmoji>(0xFF), 0x1F600));
+}
+#endif
+
+TEST(FontCascadeTest, Capitalized)
+{
+    EXPECT_EQ(std::optional<char32_t>('A'), capitalized('a'));
+    EXPECT_EQ(std::optional<char32_t>(0xC9), capitalized(0xE9));
+    EXPECT_EQ(std::optional<char32_t>(0x10400), capitalized(0x10428));
+    // A character that is already uppercase, has none or is a letter without one has no capital form.
+    EXPECT_FALSE(capitalized('A'));
+    EXPECT_FALSE(capitalized('1'));
+    EXPECT_FALSE(capitalized(0xDF));
+    // A mark has none even when it has an uppercase form: U+0345 uppercases to U+0399.
+    EXPECT_FALSE(capitalized(0x345));
 }
 
 #if PLATFORM(COCOA)

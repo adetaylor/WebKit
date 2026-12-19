@@ -86,6 +86,34 @@ struct FontInternalAttributes {
     FontIsSmallCapsFace isSmallCapsFace : 1; // NOLINT(runtime/enum_bitfields)
 };
 
+#if USE(CORE_TEXT)
+// FIXME: (rdar://192180990) Goes once Swift can call FontMetrics's setters on a member of a shared reference.
+struct PlatformFontMetrics {
+    unsigned unitsPerEm;
+    CGFloat ascent, descent, capHeight, lineGap;
+    float lineSpacing;
+    CGFloat underlinePosition, underlineThickness;
+    bool isAhem;
+    bool checkedVerticalGlyphs, hasVerticalGlyphs;
+    bool shouldNotBeUsedForArabic;
+};
+
+// FIXME: Goes with PlatformFontMetrics.
+struct PlatformCharWidths {
+    float avgCharWidth, maxCharWidth;
+};
+
+// FIXME: Goes once Swift can read Core Text's feature arrays without bridging each entry through Foundation.
+bool supportsOpenTypeHaltFeature(CTFontRef);
+
+// FIXME: Goes once Swift can make a CFString from a literal without a bridge on each call.
+enum class FontNameLiteral : uint8_t { Ahem, Times, Helvetica, Courier, CourierNew, OsakaMono, MSPGothic, MonotypeCorsiva, Hiragino };
+bool fontNameMatches(CFStringRef, FontNameLiteral);
+
+// FIXME: Goes once Swift can pass Core Text a stack array without a heap array and an inout conversion.
+bool fontHasGlyphForCodePoint(CTFontRef, char32_t);
+#endif
+
 class FontBase : public AbstractRefCounted {
 public:
     SWIFT_UNSAFE void ref() const override = 0;
@@ -140,6 +168,10 @@ public:
 
 #if USE(CORE_TEXT)
     CTFontRef ctFont() const CF_RETURNS_NOT_RETAINED SWIFT_RETURNS_INDEPENDENT_VALUE { return m_platformData.ctFont(); }
+    // FIXME: (rdar://193738426) These three go once Swift can read platformData() as a reference.
+    float size() const { return m_platformData.size(); }
+    FontOrientation orientation() const { return m_platformData.orientation(); }
+    bool syntheticBold() const { return m_platformData.syntheticBold(); }
     WEBCORE_EXPORT bool supportsSmallCaps() const;
     WEBCORE_EXPORT bool supportsAllSmallCaps() const;
     WEBCORE_EXPORT bool supportsPetiteCaps() const;
@@ -209,6 +241,9 @@ protected:
     FontBase();
 
     WEBCORE_EXPORT void platformInit();
+#if USE(CORE_TEXT)
+    PlatformFontMetrics computePlatformMetrics() const;
+#endif
     NODELETE WEBCORE_EXPORT void platformVerticalDataInit();
     WEBCORE_EXPORT void applyFontMetricsOverrides();
 
@@ -254,6 +289,6 @@ protected:
 #if PLATFORM(IOS_FAMILY)
     unsigned m_shouldNotBeUsedForArabic : 1 { false };
 #endif
-} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/FontCoreText.swift");
 
 } // namespace WebCore

@@ -830,6 +830,8 @@
 		CC31639BAC3951C071785011 /* ShareableBitmapCG.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845307223380A4EDB6151FE4 /* ShareableBitmapCG.swift */; };
 		2F33973E80CA688DE1E8090E /* ImageBufferSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = E53A4264B8BB492DDEF98C8D /* ImageBufferSurface.swift */; };
 		8130383DB225B6A7C0CDF935 /* IOSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = E984F4227EC94A2C317A2C1A /* IOSurface.swift */; };
+		F0C7A5110B1F0A11CE5F0001 /* FontCoreText.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C7A5110B1F0A11CE5F0002 /* FontCoreText.swift */; };
+		F0C7A5110B1F0A11CE5F0003 /* FontCascadeCharacters.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C7A5110B1F0A11CE5F0004 /* FontCascadeCharacters.swift */; };
 		C56DFE43F7178BFD17970722 /* VImageBridge+BoxConvolve.swift in Sources */ = {isa = PBXBuildFile; fileRef = C73E36DBAB473D0811B028B3 /* VImageBridge+BoxConvolve.swift */; };
 		CFF1676880E095F27D7D94DE /* VImageBridge+ColorMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E95AF393EDB8CEE85060366 /* VImageBridge+ColorMatrix.swift */; };
 		7E38067BBE2DD5D953221F77 /* VImageBridge+Conversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3505F5F351141D3E115BAF01 /* VImageBridge+Conversion.swift */; };
@@ -5714,7 +5716,6 @@
 		B2C3DA6B0D006CD600EF6F26 /* FontSelector.h in Headers */ = {isa = PBXBuildFile; fileRef = B2C3DA5A0D006CD600EF6F26 /* FontSelector.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		B2C3DA6C0D006CD600EF6F26 /* GlyphBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = B2C3DA5B0D006CD600EF6F26 /* GlyphBuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		B2D3DA650D006CD600EF6F27 /* OpenTypeMathData.h in Headers */ = {isa = PBXBuildFile; fileRef = B2D3DA540D006CD600EF6F27 /* OpenTypeMathData.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		B2D3DA650D006CD600EF6F3A /* OpenTypeCG.h in Headers */ = {isa = PBXBuildFile; fileRef = B2D3DA540D006CD600EF6F3A /* OpenTypeCG.h */; };
 		B2D3EA650D006CD600EF6F28 /* OpenTypeTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = B2D3EA540D006CD600EF6F28 /* OpenTypeTypes.h */; };
 		B2E27CA00B0F2B0900F17C7B /* FloatPoint3D.h in Headers */ = {isa = PBXBuildFile; fileRef = B2E27C9E0B0F2B0900F17C7B /* FloatPoint3D.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		B2F34FE60E82F81400F627CD /* DNS.h in Headers */ = {isa = PBXBuildFile; fileRef = B2F34FE50E82F81400F627CD /* DNS.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -10701,6 +10702,8 @@
 		1C6FD8AD250A2E5300D6E920 /* GlyphPageCoreText.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = GlyphPageCoreText.cpp; sourceTree = "<group>"; };
 		1C6FD8AE250A311500D6E920 /* FontCascadeCoreText.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = FontCascadeCoreText.cpp; sourceTree = "<group>"; };
 		1C6FD8AF250A33CF00D6E920 /* FontCoreText.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = FontCoreText.cpp; sourceTree = "<group>"; };
+		F0C7A5110B1F0A11CE5F0002 /* FontCoreText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FontCoreText.swift; sourceTree = "<group>"; };
+		F0C7A5110B1F0A11CE5F0004 /* FontCascadeCharacters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FontCascadeCharacters.swift; sourceTree = "<group>"; };
 		1C6FD8B0250A35F100D6E920 /* FontCocoa.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = FontCocoa.cpp; sourceTree = "<group>"; };
 		1C81B9560E97330800266E07 /* PageInspectorController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PageInspectorController.h; sourceTree = "<group>"; };
 		1C81B9570E97330800266E07 /* PageInspectorController.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = PageInspectorController.cpp; sourceTree = "<group>"; };
@@ -19883,9 +19886,7 @@
 		B2C3DA5A0D006CD600EF6F26 /* FontSelector.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = FontSelector.h; sourceTree = "<group>"; };
 		B2C3DA5B0D006CD600EF6F26 /* GlyphBuffer.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = GlyphBuffer.h; sourceTree = "<group>"; };
 		B2D3DA530D006CD600EF6F27 /* OpenTypeMathData.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; path = OpenTypeMathData.cpp; sourceTree = "<group>"; };
-		B2D3DA530D006CD600EF6F3A /* OpenTypeCG.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; path = OpenTypeCG.cpp; sourceTree = "<group>"; };
 		B2D3DA540D006CD600EF6F27 /* OpenTypeMathData.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = OpenTypeMathData.h; sourceTree = "<group>"; };
-		B2D3DA540D006CD600EF6F3A /* OpenTypeCG.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = OpenTypeCG.h; sourceTree = "<group>"; };
 		BC01033C30473B01000021F4 /* OpenTypeCPAL.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = OpenTypeCPAL.cpp; sourceTree = "<group>"; };
 		BC01033D30473B02000021F4 /* OpenTypeCPAL.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = OpenTypeCPAL.h; sourceTree = "<group>"; };
 		B2D3EA540D006CD600EF6F28 /* OpenTypeTypes.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = OpenTypeTypes.h; sourceTree = "<group>"; };
@@ -27921,8 +27922,10 @@
 				7AFD16CE2C63F49B00B51D1A /* ComplexTextControllerCoreText.mm */,
 				1CAF56DE2530245A0017B472 /* DrawGlyphsRecorder.cpp */,
 				1CAF56D8253014570017B472 /* DrawGlyphsRecorder.h */,
+				F0C7A5110B1F0A11CE5F0004 /* FontCascadeCharacters.swift */,
 				1C6FD8AE250A311500D6E920 /* FontCascadeCoreText.cpp */,
 				1C6FD8AF250A33CF00D6E920 /* FontCoreText.cpp */,
+				F0C7A5110B1F0A11CE5F0002 /* FontCoreText.swift */,
 				1CDA9F6E2A04874C00DB5AB3 /* FontCustomPlatformDataCoreText.cpp */,
 				1C6FD8AC250A294D00D6E920 /* FontPlatformDataCoreText.cpp */,
 				1C6FD8AD250A2E5300D6E920 /* GlyphPageCoreText.cpp */,
@@ -28695,8 +28698,6 @@
 		3721493318F0B6D600156EDC /* opentype */ = {
 			isa = PBXGroup;
 			children = (
-				B2D3DA530D006CD600EF6F3A /* OpenTypeCG.cpp */,
-				B2D3DA540D006CD600EF6F3A /* OpenTypeCG.h */,
 				BC01033C30473B01000021F4 /* OpenTypeCPAL.cpp */,
 				BC01033D30473B02000021F4 /* OpenTypeCPAL.h */,
 				B2D3DA530D006CD600EF6F27 /* OpenTypeMathData.cpp */,
@@ -50250,7 +50251,6 @@
 				599DD0B0C2E2D658258CFA9A /* OpenID4VPSignature.h in Headers */,
 				34B3726E71963DE8E6D0A99B /* OpenID4VPSignedRequest.h in Headers */,
 				F4B200222E02001200B20012 /* OpenID4VPUnsignedRequest.h in Headers */,
-				B2D3DA650D006CD600EF6F3A /* OpenTypeCG.h in Headers */,
 				B2D3DA650D006CD600EF6F27 /* OpenTypeMathData.h in Headers */,
 				B2D3EA650D006CD600EF6F28 /* OpenTypeTypes.h in Headers */,
 				F4E9E2472A23C77B00A5B134 /* OpportunisticTaskScheduler.h in Headers */,
@@ -53889,6 +53889,8 @@
 				051878F9FFBBDCAB67019E3B /* FilterImageCoreImage.swift in Sources */,
 				E4DCB2E8232B2774CE214DFE /* FilterImageImpl.swift in Sources */,
 				44428BC0239608D55EA7B2DD /* FilterMath.swift in Sources */,
+				F0C7A5110B1F0A11CE5F0003 /* FontCascadeCharacters.swift in Sources */,
+				F0C7A5110B1F0A11CE5F0001 /* FontCoreText.swift in Sources */,
 				7CE6CBFD187F394900D46BF5 /* FormatConverter.cpp in Sources */,
 				182D187F1A4EF0CCD58D4057 /* FormatDescriptionCodecString.swift in Sources */,
 				9B63B59FE0B04769A900548C /* FormDataBuilder.swift in Sources */,
