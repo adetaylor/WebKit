@@ -32,6 +32,7 @@
 #include <WebCore/RenderingResourceIdentifier.h>
 #include <wtf/AbstractRefCounted.h>
 #include <wtf/BitVector.h>
+#include <wtf/SwiftBridging.h>
 
 #if PLATFORM(COCOA)
 #include <pal/cf/OTSVGTable.h>
@@ -77,6 +78,9 @@ struct FontInternalAttributes {
 
 class FontBase : public AbstractRefCounted {
 public:
+    SWIFT_UNSAFE void ref() const override = 0;
+    SWIFT_UNSAFE void deref() const override = 0;
+
     using Attributes = FontInternalAttributes;
     using Origin = FontOrigin;
     using IsInterstitial = FontIsInterstitial;
@@ -125,7 +129,7 @@ public:
 #endif
 
 #if USE(CORE_TEXT)
-    CTFontRef ctFont() const { return m_platformData.ctFont(); }
+    CTFontRef ctFont() const CF_RETURNS_NOT_RETAINED SWIFT_RETURNS_INDEPENDENT_VALUE { return m_platformData.ctFont(); }
     WEBCORE_EXPORT bool supportsSmallCaps() const;
     WEBCORE_EXPORT bool supportsAllSmallCaps() const;
     WEBCORE_EXPORT bool supportsPetiteCaps() const;
@@ -246,6 +250,6 @@ protected:
 #if PLATFORM(IOS_FAMILY)
     unsigned m_shouldNotBeUsedForArabic : 1 { false };
 #endif
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore
