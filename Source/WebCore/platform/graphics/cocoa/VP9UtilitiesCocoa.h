@@ -56,7 +56,7 @@ WEBCORE_EXPORT Ref<VideoInfo> createVideoInfoFromVPCodecConfigurationRecord(cons
 WEBCORE_EXPORT RefPtr<VideoInfo> createVideoInfoFromVP9Stream(std::span<const uint8_t>, uint16_t width, uint16_t height);
 
 WEBCORE_EXPORT std::optional<VP8FrameHeader> parseVP8FrameHeader(std::span<const uint8_t>);
-bool vpxFrameIsKeyframe(uint32_t codec, std::span<const uint8_t> frameData);
+WEBCORE_EXPORT bool vpxFrameIsKeyframe(uint32_t codec, std::span<const uint8_t> frameData);
 
 class SWIFT_IMMORTAL_REFERENCE VP9TestingOverrides {
 public:
