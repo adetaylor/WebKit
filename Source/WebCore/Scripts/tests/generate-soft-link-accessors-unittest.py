@@ -513,7 +513,7 @@ NS_ASSUME_NONNULL_END
         lines = generator.member_accessor('Media', self.member('member Media MediaRegion pointsAtScale: func points(atScale scale: CGFloat) -> [CGPoint] counted by pointCount'))
         self.assertIn('    @objc(pointsAtScale:) func points(atScale scale: CGFloat) -> UnsafePointer<CGPoint>?', lines)
         self.assertIn('    static func points(of object: Media.MediaRegion, atScale scale: CGFloat) -> [CGPoint]? {', lines)
-        self.assertIn('        return withExtendedLifetime(object) {', lines)
+        self.assertIn('        return withExtendedLifetime(object as AnyObject) {', lines)
         self.assertIn('            let view = unsafe unsafeBitCast(object, to: (any MediaMember_MediaRegion_points).self)', lines)
         self.assertIn('            guard let elements = unsafe view.points(atScale: scale) else {', lines)
         self.assertIn('            return unsafe Array(UnsafeBufferPointer(start: elements, count: object.pointCount))', lines)

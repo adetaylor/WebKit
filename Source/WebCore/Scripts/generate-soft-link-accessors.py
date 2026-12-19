@@ -817,7 +817,7 @@ def member_accessor(framework, member, swift_names=None):
             f'        guard object.responds(to: {protocol}Selector) else {{',
             '            return nil',
             '        }',
-            '        return withExtendedLifetime(object) {',
+            '        return withExtendedLifetime(object as AnyObject) {',
             f'            let view = unsafe unsafeBitCast(object, to: (any {protocol}).self)',
             f'            guard let elements = unsafe view.{member.name}({arguments}) else {{',
             '                return []',
