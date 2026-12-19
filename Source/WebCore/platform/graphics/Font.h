@@ -49,6 +49,9 @@ enum class FontVariant : uint8_t { Auto, Normal, SmallCaps, EmphasisMark, Broken
 enum class PitchType : uint8_t { Unknown, Fixed, Variable };
 enum class IsForPlatformFont : bool { No, Yes };
 
+// FIXME: (rdar://170854276) Goes once Swift can spell std::optional<char32_t> in an implementation's signature.
+using OptionalCodePoint = std::optional<char32_t>;
+
 #if USE(CORE_TEXT)
 using IPCFontData = Variant<WebCore::InstalledFont, WebCore::CustomFontCreationData>;
 #endif
@@ -118,7 +121,7 @@ public:
     GlyphData glyphDataForCharacter(char32_t) const;
     Glyph glyphForCharacter(char32_t) const;
     WEBCORE_EXPORT bool supportsCodePoint(char32_t) const;
-    WEBCORE_EXPORT bool platformSupportsCodePoint(char32_t, std::optional<char32_t> variation = std::nullopt) const;
+    WEBCORE_EXPORT bool platformSupportsCodePoint(char32_t, OptionalCodePoint variation = std::nullopt) const;
 
     RefPtr<Font> systemFallbackFontForCharacterCluster(StringView, const FontDescription&, ResolvedEmojiPolicy, IsForPlatformFont) const;
 
@@ -155,6 +158,9 @@ private:
 
     void platformGlyphInit();
     void platformCharWidthInit();
+#if USE(CORE_TEXT)
+    PlatformCharWidths computeCharWidths(unsigned unitsPerEm) const;
+#endif
     void platformCharHeightInit();
 
     void initCharWidths();
@@ -217,7 +223,7 @@ private:
     unsigned m_isBrokenIdeographFallback : 1 { false };
 
     // Adding any non-derived information to Font needs a parallel change in WebCoreArgumentCoders.cpp.
-} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/FontCoreText.swift");
 
 #if PLATFORM(IOS_FAMILY)
 bool fontFamilyShouldNotBeUsedForArabic(CFStringRef);

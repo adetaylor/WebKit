@@ -36,7 +36,6 @@
 #include "FontDescription.h"
 #include "LocaleCocoa.h"
 #include "Logging.h"
-#include "OpenTypeCG.h"
 #include "PathCG.h"
 #include "SharedBuffer.h"
 #include <CoreText/CoreText.h>
@@ -44,7 +43,6 @@
 #include <pal/cf/CoreTextSoftLink.h>
 #include <pal/spi/cf/CoreTextSPI.h>
 #include <pal/spi/cg/CoreGraphicsSPI.h>
-#include <unicode/uchar.h>
 #include <wtf/Assertions.h>
 #include <wtf/HexNumber.h>
 #include <wtf/MathExtras.h>
@@ -57,21 +55,6 @@
 #endif
 
 namespace WebCore {
-
-static inline bool caseInsensitiveCompare(CFStringRef a, CFStringRef b)
-{
-    return a && CFStringCompare(a, b, kCFCompareCaseInsensitive) == kCFCompareEqualTo;
-}
-
-static bool fontHasEitherTable(CTFontRef ctFont, unsigned tableTag1, unsigned tableTag2)
-{
-    return CTFontHasTable(ctFont, tableTag1) || CTFontHasTable(ctFont, tableTag2);
-}
-
-static bool fontHasVerticalGlyphs(CTFontRef font)
-{
-    return fontHasEitherTable(font, kCTFontTableVhea, kCTFontTableVORG);
-}
 
 #if PLATFORM(IOS_FAMILY)
 bool fontFamilyShouldNotBeUsedForArabic(CFStringRef fontFamilyName)
@@ -86,84 +69,23 @@ bool fontFamilyShouldNotBeUsedForArabic(CFStringRef fontFamilyName)
 }
 #endif
 
-static bool needsAscentAdjustment(CFStringRef familyName)
-{
-    return familyName && (caseInsensitiveCompare(familyName, CFSTR("Times"))
-        || caseInsensitiveCompare(familyName, CFSTR("Helvetica"))
-        || caseInsensitiveCompare(familyName, CFSTR("Courier")));
-}
-
-static bool isAhemFont(CFStringRef familyName)
-{
-    return familyName && caseInsensitiveCompare(familyName, CFSTR("Ahem"));
-}
-
 void FontBase::platformInit()
 {
     auto constexpr syntheticBoldScaleFactor = 36.0f;
     m_syntheticBoldOffset = m_platformData.syntheticBold() ? (m_platformData.size() / syntheticBoldScaleFactor) : 0.f;
 
-    RetainPtr ctFont = this->ctFont();
-    unsigned unitsPerEm = CTFontGetUnitsPerEm(ctFont.get());
-    float pointSize = m_platformData.size();
-    CGFloat capHeight = pointSize ? CTFontGetCapHeight(ctFont.get()) : 0;
-    CGFloat lineGap = pointSize ? CTFontGetLeading(ctFont.get()) : 0;
-    CGFloat ascent = pointSize ? CTFontGetAscent(ctFont.get()) : 0;
-    CGFloat descent = pointSize ? CTFontGetDescent(ctFont.get()) : 0;
-
-    // The Open Font Format describes the OS/2 USE_TYPO_METRICS flag as follows:
-    // "If set, it is strongly recommended to use OS/2.sTypoAscender - OS/2.sTypoDescender+ OS/2.sTypoLineGap as a value for default line spacing for this font."
-    // On macOS, we only apply this rule in the important case of fonts with a MATH table.
-    if (CTFontHasTable(ctFont.get(), kCTFontTableMATH)) {
-        short typoAscent, typoDescent, typoLineGap;
-        if (OpenType::tryGetTypoMetrics(ctFont.get(), typoAscent, typoDescent, typoLineGap)) {
-            ascent = scaleEmToUnits(typoAscent, unitsPerEm) * pointSize;
-            descent = -scaleEmToUnits(typoDescent, unitsPerEm) * pointSize;
-            lineGap = scaleEmToUnits(typoLineGap, unitsPerEm) * pointSize;
-        }
-    }
-
-    auto familyName = adoptCF(CTFontCopyFamilyName(ctFont.get()));
+    auto metrics = computePlatformMetrics();
 
     // Disable antialiasing when rendering with Ahem because many tests require this.
-    if (isAhemFont(familyName.get()))
+    if (metrics.isAhem)
         m_allowsAntialiasing = false;
 
-    // We need to adjust Times, Helvetica, and Courier to closely match the
-    // vertical metrics of their Microsoft counterparts that are the de facto
-    // web standard. The AppKit adjustment of 20% is too big and is
-    // incorrectly added to line spacing, so we use a 15% adjustment instead
-    // and add it to the ascent.
-    if (origin() == Origin::Local && needsAscentAdjustment(familyName.get()))
-        ascent += std::round((ascent + descent) * 0.15f);
+    if (metrics.checkedVerticalGlyphs)
+        m_hasVerticalGlyphs = metrics.hasVerticalGlyphs;
 
-    if (isAhemFont(familyName.get())) {
-        auto tolerance = [&] (auto a, auto b) {
-            auto toleranceInPixel = 0.01f;
-            return toleranceInPixel / std::max(std::abs(a), std::abs(b)) * 100.f;
-        };
-        auto roundedAscent = std::round(ascent);
-        if (WTF::areEssentiallyEqual(ascent, roundedAscent, tolerance(ascent, roundedAscent))) {
-            ascent = roundedAscent;
-            descent = std::round(descent);
-        }
-    }
-
-    // Compute line spacing before the line metrics hacks are applied.
-    float lineSpacing = std::lround(ascent) + std::lround(descent) + std::lround(lineGap);
-
-    // Hack Hiragino line metrics to allow room for marked text underlines.
-    // <rdar://problem/5386183>
-    if (descent < 3 && lineGap >= 3 && familyName && CFStringHasPrefix(familyName.get(), CFSTR("Hiragino"))) {
-        lineGap -= 3 - descent;
-        descent = 3;
-    }
-
-    if (platformData().orientation() == FontOrientation::Vertical && !isTextOrientationFallback())
-        m_hasVerticalGlyphs = fontHasVerticalGlyphs(ctFont.get());
-
+    RetainPtr ctFont = this->ctFont();
 #if PLATFORM(IOS_FAMILY)
-    m_shouldNotBeUsedForArabic = fontFamilyShouldNotBeUsedForArabic(familyName.get());
+    m_shouldNotBeUsedForArabic = metrics.shouldNotBeUsedForArabic;
 #endif
 
     if (CTFontGetSymbolicTraits(ctFont.get()) & kCTFontTraitColorGlyphs) {
@@ -174,39 +96,21 @@ void FontBase::platformInit()
     } else
         m_emojiType = NoEmojiGlyphs { };
 
-    m_fontMetrics.setUnitsPerEm(unitsPerEm);
-    m_fontMetrics.setAscent(ascent);
-    m_fontMetrics.setDescent(descent);
-    m_fontMetrics.setCapHeight(capHeight);
-    m_fontMetrics.setLineGap(lineGap);
-    m_fontMetrics.setLineSpacing(lineSpacing);
-    m_fontMetrics.setUnderlinePosition(-CTFontGetUnderlinePosition(ctFont.get()));
-    m_fontMetrics.setUnderlineThickness(CTFontGetUnderlineThickness(ctFont.get()));
+    m_fontMetrics.setUnitsPerEm(metrics.unitsPerEm);
+    m_fontMetrics.setAscent(metrics.ascent);
+    m_fontMetrics.setDescent(metrics.descent);
+    m_fontMetrics.setCapHeight(metrics.capHeight);
+    m_fontMetrics.setLineGap(metrics.lineGap);
+    m_fontMetrics.setLineSpacing(metrics.lineSpacing);
+    m_fontMetrics.setUnderlinePosition(metrics.underlinePosition);
+    m_fontMetrics.setUnderlineThickness(metrics.underlineThickness);
 }
 
 void Font::platformCharWidthInit()
 {
-    m_avgCharWidth = 0;
-    m_maxCharWidth = 0;
-
-    RetainPtr ctFont = this->ctFont();
-    auto os2Table = adoptCF(CTFontCopyTable(ctFont.get(), kCTFontTableOS2, kCTFontTableOptionNoOptions));
-    if (os2Table && CFDataGetLength(os2Table.get()) >= 4) {
-        auto os2 = span(os2Table.get());
-        SInt16 os2AvgCharWidth = os2[2] * 256 + os2[3];
-        m_avgCharWidth = scaleEmToUnits(os2AvgCharWidth, m_fontMetrics.unitsPerEm()) * m_platformData.size();
-    }
-
-    auto headTable = adoptCF(CTFontCopyTable(ctFont.get(), kCTFontTableHead, kCTFontTableOptionNoOptions));
-    if (headTable && CFDataGetLength(headTable.get()) >= 42) {
-        auto head = span(headTable.get());
-        unsigned uxMin = head[36] * 256 + head[37];
-        unsigned uxMax = head[40] * 256 + head[41];
-        SInt16 xMin = static_cast<SInt16>(uxMin);
-        SInt16 xMax = static_cast<SInt16>(uxMax);
-        float diff = static_cast<float>(xMax - xMin);
-        m_maxCharWidth = scaleEmToUnits(diff, m_fontMetrics.unitsPerEm()) * m_platformData.size();
-    }
+    auto charWidths = computeCharWidths(m_fontMetrics.unitsPerEm());
+    m_avgCharWidth = charWidths.avgCharWidth;
+    m_maxCharWidth = charWidths.maxCharWidth;
 
     // Fallback to a cross-platform estimate, which will populate these values if they are non-positive.
     initCharWidths();
@@ -231,158 +135,6 @@ void Font::platformCharHeightInit()
     }
 
     m_fontMetrics.setXHeight(xHeight);
-}
-
-bool Font::variantCapsSupportedForSynthesis(FontVariantCaps fontVariantCaps) const
-{
-    switch (fontVariantCaps) {
-    case FontVariantCaps::Small:
-        return supportsSmallCaps();
-    case FontVariantCaps::Petite:
-        return supportsPetiteCaps();
-    case FontVariantCaps::AllSmall:
-        return supportsAllSmallCaps();
-    case FontVariantCaps::AllPetite:
-        return supportsAllPetiteCaps();
-    default:
-        // Synthesis only supports the variant-caps values listed above.
-        return true;
-    }
-}
-
-static RetainPtr<CFDictionaryRef> smallCapsOpenTypeDictionary(CFStringRef key, int rawValue)
-{
-    RetainPtr<CFNumberRef> value = adoptCF(CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &rawValue));
-    CFTypeRef keys[] = { kCTFontOpenTypeFeatureTag, kCTFontOpenTypeFeatureValue };
-    CFTypeRef values[] = { key, value.get() };
-    return adoptCF(CFDictionaryCreate(kCFAllocatorDefault, keys, values, std::size(keys), &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
-}
-
-static RetainPtr<CFDictionaryRef> smallCapsTrueTypeDictionary(int rawKey, int rawValue)
-{
-    RetainPtr<CFNumberRef> key = adoptCF(CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &rawKey));
-    RetainPtr<CFNumberRef> value = adoptCF(CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &rawValue));
-    CFTypeRef keys[] = { kCTFontFeatureTypeIdentifierKey, kCTFontFeatureSelectorIdentifierKey };
-    CFTypeRef values[] = { key.get(), value.get() };
-    return adoptCF(CFDictionaryCreate(kCFAllocatorDefault, keys, values, std::size(keys), &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
-}
-
-static void unionBitVectors(BitVector& result, CFBitVectorRef source)
-{
-    CFIndex length = CFBitVectorGetCount(source);
-    result.ensureSize(length);
-    CFIndex min = 0;
-    while (min < length) {
-        CFIndex nextIndex = CFBitVectorGetFirstIndexOfBit(source, CFRangeMake(min, length - min), 1);
-        if (nextIndex == kCFNotFound)
-            break;
-        result.set(nextIndex, true);
-        min = nextIndex + 1;
-    }
-}
-
-static void injectOpenTypeCoverage(CFStringRef feature, CTFontRef font, BitVector& result)
-{
-    RetainPtr<CFBitVectorRef> source = adoptCF(CTFontCopyGlyphCoverageForFeature(font, smallCapsOpenTypeDictionary(feature, 1).get()));
-    unionBitVectors(result, source.get());
-}
-
-static void injectTrueTypeCoverage(int type, int selector, CTFontRef font, BitVector& result)
-{
-    RetainPtr<CFBitVectorRef> source = adoptCF(CTFontCopyGlyphCoverageForFeature(font, smallCapsTrueTypeDictionary(type, selector).get()));
-    unionBitVectors(result, source.get());
-}
-
-static bool supportsOpenTypeFeature(CTFontRef font, CFStringRef featureTag)
-{
-    RetainPtr<CFArrayRef> features = adoptCF(CTFontCopyFeatures(font));
-    if (!features)
-        return false;
-    CFIndex featureCount = CFArrayGetCount(features.get());
-    for (CFIndex featureIndex = 0; featureIndex < featureCount; ++featureIndex) {
-        RetainPtr feature = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(features.get(), featureIndex));
-        RetainPtr featureTypeIdentifier = static_cast<CFNumberRef>(CFDictionaryGetValue(feature.get(), kCTFontFeatureTypeIdentifierKey));
-        if (!featureTypeIdentifier)
-            continue;
-
-        int rawFeatureTypeIdentifier;
-        CFNumberGetValue(featureTypeIdentifier.get(), kCFNumberIntType, &rawFeatureTypeIdentifier);
-        if (rawFeatureTypeIdentifier != kTextSpacingType)
-            continue;
-
-        RetainPtr featureSelectors = static_cast<CFArrayRef>(CFDictionaryGetValue(feature.get(), kCTFontFeatureTypeSelectorsKey));
-        if (!featureSelectors)
-            continue;
-        auto selectorsCount = CFArrayGetCount(featureSelectors.get());
-        for (CFIndex selectorIndex = 0; selectorIndex < selectorsCount; ++selectorIndex) {
-            RetainPtr featureSelector = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(featureSelectors.get(), selectorIndex));
-            RetainPtr openTypeTag = static_cast<CFStringRef>(CFDictionaryGetValue(featureSelector.get(), kCTFontOpenTypeFeatureTag));
-            if (!openTypeTag)
-                continue;
-            if (CFStringCompare(openTypeTag.get(), featureTag, 0) == kCFCompareEqualTo)
-                return true;
-        }
-    }
-    return false;
-}
-
-bool FontBase::supportsOpenTypeAlternateHalfWidths() const
-{
-    if (m_supportsOpenTypeAlternateHalfWidths == FontSupportsFeature::Unknown)
-        m_supportsOpenTypeAlternateHalfWidths = supportsOpenTypeFeature(protect(ctFont()).get(), CFSTR("halt")) ? FontSupportsFeature::Yes : FontSupportsFeature::No;
-    return m_supportsOpenTypeAlternateHalfWidths == FontSupportsFeature::Yes;
-}
-
-bool FontBase::supportsSmallCaps() const
-{
-    if (m_supportsSmallCaps == FontSupportsFeature::Unknown) {
-        BitVector glyphsSupportedBySmallCaps;
-        RetainPtr ctFont = this->ctFont();
-        injectOpenTypeCoverage(CFSTR("smcp"), ctFont.get(), glyphsSupportedBySmallCaps);
-        injectTrueTypeCoverage(kLowerCaseType, kLowerCaseSmallCapsSelector, ctFont.get(), glyphsSupportedBySmallCaps);
-        m_supportsSmallCaps = glyphsSupportedBySmallCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
-    }
-    return m_supportsSmallCaps == FontSupportsFeature::Yes;
-}
-
-bool FontBase::supportsAllSmallCaps() const
-{
-    if (m_supportsAllSmallCaps == FontSupportsFeature::Unknown) {
-        BitVector glyphsSupportedByAllSmallCaps;
-        RetainPtr ctFont = this->ctFont();
-        injectOpenTypeCoverage(CFSTR("smcp"), ctFont.get(), glyphsSupportedByAllSmallCaps);
-        injectOpenTypeCoverage(CFSTR("c2sc"), ctFont.get(), glyphsSupportedByAllSmallCaps);
-        injectTrueTypeCoverage(kLowerCaseType, kLowerCaseSmallCapsSelector, ctFont.get(), glyphsSupportedByAllSmallCaps);
-        injectTrueTypeCoverage(kUpperCaseType, kUpperCaseSmallCapsSelector, ctFont.get(), glyphsSupportedByAllSmallCaps);
-        m_supportsAllSmallCaps = glyphsSupportedByAllSmallCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
-    }
-    return m_supportsAllSmallCaps == FontSupportsFeature::Yes;
-}
-
-bool FontBase::supportsPetiteCaps() const
-{
-    if (m_supportsPetiteCaps == FontSupportsFeature::Unknown) {
-        BitVector glyphsSupportedByPetiteCaps;
-        RetainPtr ctFont = this->ctFont();
-        injectOpenTypeCoverage(CFSTR("pcap"), ctFont.get(), glyphsSupportedByPetiteCaps);
-        injectTrueTypeCoverage(kLowerCaseType, kLowerCasePetiteCapsSelector, ctFont.get(), glyphsSupportedByPetiteCaps);
-        m_supportsPetiteCaps = glyphsSupportedByPetiteCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
-    }
-    return m_supportsPetiteCaps == FontSupportsFeature::Yes;
-}
-
-bool FontBase::supportsAllPetiteCaps() const
-{
-    if (m_supportsAllPetiteCaps == FontSupportsFeature::Unknown) {
-        BitVector glyphsSupportedByAllPetiteCaps;
-        RetainPtr ctFont = this->ctFont();
-        injectOpenTypeCoverage(CFSTR("pcap"), ctFont.get(), glyphsSupportedByAllPetiteCaps);
-        injectOpenTypeCoverage(CFSTR("c2pc"), ctFont.get(), glyphsSupportedByAllPetiteCaps);
-        injectTrueTypeCoverage(kLowerCaseType, kLowerCasePetiteCapsSelector, ctFont.get(), glyphsSupportedByAllPetiteCaps);
-        injectTrueTypeCoverage(kUpperCaseType, kUpperCasePetiteCapsSelector, ctFont.get(), glyphsSupportedByAllPetiteCaps);
-        m_supportsAllPetiteCaps = glyphsSupportedByAllPetiteCaps.isEmpty() ? FontSupportsFeature::No : FontSupportsFeature::Yes;
-    }
-    return m_supportsAllPetiteCaps == FontSupportsFeature::Yes;
 }
 
 static RefPtr<Font> createDerivativeFont(CTFontRef font, float size, FontOrientation orientation, CTFontSymbolicTraits fontTraits, bool syntheticBold, bool syntheticItalic, FontWidthVariant fontWidthVariant, TextRenderingMode textRenderingMode, const FontCustomPlatformData* customPlatformData, const FontMetricsOverrides& metricsOverrides)
@@ -591,6 +343,60 @@ RefPtr<Font> Font::platformCreateHalfWidthFont() const
     return createDerivativeFont(halfWidthFont.get(), size, m_platformData.orientation(), fontTraits, m_platformData.syntheticBold(), m_platformData.syntheticOblique(), m_platformData.widthVariant(), m_platformData.textRenderingMode(), protect(m_platformData.customPlatformData()).get(), m_platformData.metricsOverrides());
 }
 
+bool supportsOpenTypeHaltFeature(CTFontRef font)
+{
+    auto featureTag = CFSTR("halt");
+    RetainPtr<CFArrayRef> features = adoptCF(CTFontCopyFeatures(font));
+    if (!features)
+        return false;
+    CFIndex featureCount = CFArrayGetCount(features.get());
+    for (CFIndex featureIndex = 0; featureIndex < featureCount; ++featureIndex) {
+        RetainPtr feature = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(features.get(), featureIndex));
+        RetainPtr featureTypeIdentifier = static_cast<CFNumberRef>(CFDictionaryGetValue(feature.get(), kCTFontFeatureTypeIdentifierKey));
+        if (!featureTypeIdentifier)
+            continue;
+
+        int rawFeatureTypeIdentifier;
+        CFNumberGetValue(featureTypeIdentifier.get(), kCFNumberIntType, &rawFeatureTypeIdentifier);
+        if (rawFeatureTypeIdentifier != kTextSpacingType)
+            continue;
+
+        RetainPtr featureSelectors = static_cast<CFArrayRef>(CFDictionaryGetValue(feature.get(), kCTFontFeatureTypeSelectorsKey));
+        if (!featureSelectors)
+            continue;
+        auto selectorsCount = CFArrayGetCount(featureSelectors.get());
+        for (CFIndex selectorIndex = 0; selectorIndex < selectorsCount; ++selectorIndex) {
+            RetainPtr featureSelector = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(featureSelectors.get(), selectorIndex));
+            RetainPtr openTypeTag = static_cast<CFStringRef>(CFDictionaryGetValue(featureSelector.get(), kCTFontOpenTypeFeatureTag));
+            if (!openTypeTag)
+                continue;
+            if (CFStringCompare(openTypeTag.get(), featureTag, 0) == kCFCompareEqualTo)
+                return true;
+        }
+    }
+    return false;
+}
+
+bool fontNameMatches(CFStringRef name, FontNameLiteral literal)
+{
+    static const std::array literals { CFSTR("Ahem"), CFSTR("Times"), CFSTR("Helvetica"), CFSTR("Courier"), CFSTR("Courier New"), CFSTR("Osaka-Mono"), CFSTR("MS-PGothic"), CFSTR("MonotypeCorsiva"), CFSTR("Hiragino") };
+    if (!name)
+        return false;
+    auto expected = literals[static_cast<size_t>(literal)];
+    if (literal == FontNameLiteral::Hiragino)
+        return CFStringHasPrefix(name, expected);
+    return CFStringCompare(name, expected, kCFCompareCaseInsensitive) == kCFCompareEqualTo;
+}
+
+bool fontHasGlyphForCodePoint(CTFontRef font, char32_t character)
+{
+    std::array<UniChar, 2> codeUnits;
+    std::array<CGGlyph, 2> glyphs;
+    CFIndex count = 0;
+    U16_APPEND_UNSAFE(codeUnits, count, character);
+    return CTFontGetGlyphsForCharacters(font, codeUnits.data(), glyphs.data(), count);
+}
+
 float Font::platformWidthForGlyph(Glyph glyph) const
 {
     CGSize advance = CGSizeZero;
@@ -724,66 +530,6 @@ GlyphBufferAdvance Font::applyTransforms(GlyphBuffer& glyphBuffer, unsigned begi
     return initialAdvance;
 }
 
-static int extractNumber(CFNumberRef number)
-{
-    int result = 0;
-    if (number)
-        CFNumberGetValue(number, kCFNumberIntType, &result);
-    return result;
-}
-
-static bool extractBoolean(CFBooleanRef value)
-{
-    if (value)
-        return CFBooleanGetValue(value);
-    return false;
-}
-
-void Font::determinePitch()
-{
-    RetainPtr ctFont = this->ctFont();
-    ASSERT(ctFont);
-
-    // Special case Osaka-Mono.
-    // According to <rdar://problem/3999467>, we should treat Osaka-Mono as fixed pitch.
-    // Note that the AppKit does not report Osaka-Mono as fixed pitch.
-
-    // Special case MS-PGothic.
-    // According to <rdar://problem/4032938>, we should not treat MS-PGothic as fixed pitch.
-    // Note that AppKit does report MS-PGothic as fixed pitch.
-
-    // Special case MonotypeCorsiva
-    // According to <rdar://problem/5454704>, we should not treat MonotypeCorsiva as fixed pitch.
-    // Note that AppKit does report MonotypeCorsiva as fixed pitch.
-
-    auto fullName = adoptCF(CTFontCopyFullName(ctFont.get()));
-    auto familyName = adoptCF(CTFontCopyFamilyName(ctFont.get()));
-
-    int fixedPitch = extractNumber(adoptCF(static_cast<CFNumberRef>(CTFontCopyAttribute(ctFont.get(), kCTFontFixedAdvanceAttribute))).get());
-    bool userInstalled = extractBoolean(adoptCF(static_cast<CFBooleanRef>(CTFontCopyAttribute(ctFont.get(), kCTFontUserInstalledAttribute))).get());
-    m_treatAsFixedPitch = (CTFontGetSymbolicTraits(ctFont.get()) & kCTFontMonoSpaceTrait) || fixedPitch || (caseInsensitiveCompare(fullName.get(), CFSTR("Osaka-Mono")) || caseInsensitiveCompare(fullName.get(), CFSTR("MS-PGothic")) || caseInsensitiveCompare(fullName.get(), CFSTR("MonotypeCorsiva")));
-    if (familyName && caseInsensitiveCompare(familyName.get(), CFSTR("Courier New"))) {
-#if PLATFORM(IOS_FAMILY)
-        // Special case Courier New to not be treated as fixed pitch, as this will make use of a hacked space width which is undesireable for iPhone (see rdar://6269783).
-        m_treatAsFixedPitch = false;
-#endif
-        // "Courier New" has many special case characters which does not have widths (u0181, u0182 etc.). Thus we disable fast content measuring for monospace fonts.
-        m_canTakeFixedPitchFastContentMeasuring = false;
-    } else
-        m_canTakeFixedPitchFastContentMeasuring = m_treatAsFixedPitch && !userInstalled;
-}
-
-FloatRect Font::platformBoundsForGlyph(Glyph glyph) const
-{
-    FloatRect boundingBox;
-    CGRect ignoredRect = { };
-    boundingBox = CTFontGetBoundingRectsForGlyphs(protect(ctFont()).get(), platformData().orientation() == FontOrientation::Vertical ? kCTFontOrientationVertical : kCTFontOrientationHorizontal, &glyph, &ignoredRect, 1);
-    boundingBox.setY(-boundingBox.maxY());
-    boundingBox.setWidth(boundingBox.width() + m_syntheticBoldOffset);
-
-    return boundingBox;
-}
-
 Vector<FloatRect, Font::inlineGlyphRunCapacity> Font::platformBoundsForGlyphs(const Vector<Glyph, inlineGlyphRunCapacity>& glyphs) const
 {
     Vector<CGRect, inlineGlyphRunCapacity> rectsForGlyphs(glyphs.size());
@@ -813,65 +559,6 @@ Path Font::platformPathForGlyph(Glyph glyph) const
     }
 
     return { PathCG::create(adoptCF(CGPathCreateMutableCopy(result.get()))) };
-}
-
-bool Font::platformSupportsCodePoint(char32_t character, std::optional<char32_t> variation) const
-{
-    if (variation)
-        return false;
-
-    std::array<UniChar, 2> codeUnits;
-    std::array<CGGlyph, 2> glyphs;
-    CFIndex count = 0;
-    U16_APPEND_UNSAFE(codeUnits, count, character);
-    return CTFontGetGlyphsForCharacters(protect(ctFont()).get(), codeUnits.data(), glyphs.data(), count);
-}
-
-static bool hasGlyphsForCharacterRange(CTFontRef font, UniChar firstCharacter, UniChar lastCharacter, bool expectValidGlyphsForAllCharacters)
-{
-    const unsigned numberOfCharacters = lastCharacter - firstCharacter + 1;
-    Vector<CGGlyph> glyphs(FillWith { }, numberOfCharacters, 0);
-    CTFontGetGlyphsForCharacterRange(font, glyphs.begin(), CFRangeMake(firstCharacter, numberOfCharacters));
-    glyphs.removeAll(0);
-
-    if (glyphs.isEmpty())
-        return false;
-
-    Vector<CGRect> boundingRects(FillWith { }, glyphs.size(), CGRectZero);
-    CTFontGetBoundingRectsForGlyphs(font, kCTFontOrientationDefault, glyphs.begin(), boundingRects.begin(), glyphs.size());
-
-    unsigned validGlyphsCount = 0;
-    for (auto& rect : boundingRects) {
-        if (!CGRectIsEmpty(rect))
-            ++validGlyphsCount;
-    }
-
-    if (expectValidGlyphsForAllCharacters)
-        return validGlyphsCount == glyphs.size();
-
-    return validGlyphsCount;
-}
-
-bool Font::isProbablyOnlyUsedToRenderIcons() const
-{
-    RetainPtr platformFont = ctFont();
-    if (!platformFont)
-        return false;
-
-    // Allow most non-icon fonts to bail early here by testing a single character 'a', without iterating over all basic latin characters.
-    UniChar lowercaseACharacter = 'a';
-    CGGlyph lowercaseAGlyph;
-    if (CTFontGetGlyphsForCharacters(platformFont.get(), &lowercaseACharacter, &lowercaseAGlyph, 1)) {
-        CGRect ignoredRect = { };
-        if (!CGRectIsEmpty(CTFontGetBoundingRectsForGlyphs(platformFont.get(), kCTFontOrientationDefault, &lowercaseAGlyph, &ignoredRect, 1)))
-            return false;
-    }
-
-    auto supportedCharacters = adoptCF(CTFontCopyCharacterSet(platformFont.get()));
-    if (CFCharacterSetHasMemberInPlane(supportedCharacters.get(), 1) || CFCharacterSetHasMemberInPlane(supportedCharacters.get(), 2))
-        return false;
-
-    return !hasGlyphsForCharacterRange(platformFont.get(), ' ', '~', false) && !hasGlyphsForCharacterRange(platformFont.get(), 0x0600, 0x06FF, true);
 }
 
 const PAL::OTSVGTable& FontBase::otSVGTable() const
