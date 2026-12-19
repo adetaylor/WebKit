@@ -230,65 +230,13 @@ extension WebCore.CDMSessionType {
 
 #endif // ENABLE_WEBCORE_SWIFT && ENABLE_ENCRYPTED_MEDIA
 
-#if ENABLE_ENCRYPTED_MEDIA
-
-// MARK: Client adapters
-
-@_spiOnly public import WebCore_Private.Core.CDMPrivate
-import WebCore_Private.Core.SharedBuffer
-@_spiOnly public import wtf
-
-// What a CDM instance tells its client. Each call is on the main thread.
-@_spi(WebKitGPU) @MainActor public protocol CDMInstanceClientDelegate: AnyObject {
-    func cdmInstanceDidReceiveUnrequestedInitializationData(type: WTF.String, initData: WebCore.SharedBuffer)
-}
-
-private typealias CDMInstanceClientDelegateBox = SwiftDelegateBox<any CDMInstanceClientDelegate>
-
-// An instance of the CDM, if it makes one, with a client whose callbacks go to `delegate`, which owns the adapter.
-@_spi(WebKitGPU) @MainActor public func makeCDMInstanceClientSwiftAdapter(
-    cdm: WebCore.CDMPrivateClientSwiftAdapter,
-    delegate: any CDMInstanceClientDelegate
-) -> (adapter: WebCore.CDMInstanceClientSwiftAdapter, instance: WebCore.CDMInstance)? {
-    guard let instance = cdm.createInstance() else {
-        return nil
-    }
-    let box = CDMInstanceClientDelegateBox.retained { [weak delegate] in delegate }
-    // Safety: the box is retained for the adapter, whose destructor releases it.
-    let adapter = unsafe WebCore.CDMInstanceClientSwiftAdapter.create(cdm, instance, box)
-    return (adapter, instance)
-}
-
-extension WebCore.CDMInstanceClientSwiftAdapter {
-    private var delegate: (any CDMInstanceClientDelegate)? {
-        // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
-        unsafe CDMInstanceClientDelegateBox.loadDelegate(of: self, box: m_delegateBox)
-    }
-
-    @cxx
-    @implementation
-    @MainActor
-    func didReceiveUnrequestedInitializationData(_ type: WTF.String, _ initData: WebCore.SharedBuffer) {
-        MainActor.preconditionIsolated()
-        delegate?.cdmInstanceDidReceiveUnrequestedInitializationData(type: type, initData: initData)
-    }
-
-    @cxx
-    @implementation
-    static func releaseDelegateBox(_ box: UInt) {
-        // Safety: the adapter's destructor passes the box its factory retained, once.
-        unsafe CDMInstanceClientDelegateBox.release(box)
-    }
-}
-
-#endif // ENABLE_ENCRYPTED_MEDIA
-
 #if ENABLE_LEGACY_ENCRYPTED_MEDIA
 
 // MARK: Legacy client adapters
 
 import WebCore_Private.Core.LegacyCDM
 import WebCore_Private.Core.MediaPlayer
+import WebCore_Private.Core.MediaParsersCxxBridging
 import WebCore_Private.Core.SharedBuffer
 @_spiOnly public import wtf
 
@@ -339,7 +287,7 @@ extension WebCore.LegacyCDMClientSwiftAdapter {
     @cxx
     @implementation
     @MainActor
-    func delegateMediaPlayer() -> WebCore.RefPtrLegacyCDMMediaPlayer {
+    func cdmMediaPlayer(_ cdm: WebCore.LegacyCDM?) -> WebCore.RefPtrLegacyCDMMediaPlayer {
         MainActor.preconditionIsolated()
         return delegate?.legacyCDMMediaPlayer() ?? WebCore.RefPtrLegacyCDMMediaPlayer(nil)
     }
@@ -352,6 +300,16 @@ extension WebCore.LegacyCDMClientSwiftAdapter {
     }
 }
 
+extension JSC.Uint8Array {
+    // A buffer holding a copy of the array's bytes, as SharedBuffer::create(span()) makes.
+    fileprivate func makeSharedBuffer() -> WebCore.SharedBuffer {
+        var bytes = WebCore.MediaParserByteVector()
+        // Safety: the array is borrowed for the whole call, nothing writes it while its bytes are copied, and the view does not outlive the call.
+        WebCore.appendBytes(&bytes, unsafe Span<UInt8>(_unsafeCxxSpan: self.span()))
+        return WebCore.SharedBuffer.create(consuming: bytes).ptr()
+    }
+}
+
 extension WebCore.LegacyCDMSessionClientSwiftAdapter {
     private var delegate: (any LegacyCDMSessionClientDelegate)? {
         // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
@@ -361,15 +319,15 @@ extension WebCore.LegacyCDMSessionClientSwiftAdapter {
     @cxx
     @implementation
     @MainActor
-    func delegateSendMessage(_ message: WebCore.SharedBuffer?, _ destinationURL: WTF.String) {
+    func sendMessage(_ message: JSC.Uint8Array?, _ destinationURL: WTF.String) {
         MainActor.preconditionIsolated()
-        delegate?.legacyCDMSessionSendMessage(message, destinationURL: destinationURL)
+        delegate?.legacyCDMSessionSendMessage(message?.makeSharedBuffer(), destinationURL: destinationURL)
     }
 
     @cxx
     @implementation
     @MainActor
-    func delegateSendError(_ errorCode: UInt16, _ systemCode: UInt32) {
+    func sendError(_ errorCode: UInt16, _ systemCode: UInt32) {
         MainActor.preconditionIsolated()
         delegate?.legacyCDMSessionSendError(errorCode, systemCode: systemCode)
     }
@@ -377,7 +335,7 @@ extension WebCore.LegacyCDMSessionClientSwiftAdapter {
     @cxx
     @implementation
     @MainActor
-    func delegateMediaKeysStorageDirectory() -> WTF.String {
+    func mediaKeysStorageDirectory() -> WTF.String {
         MainActor.preconditionIsolated()
         return delegate?.legacyCDMSessionMediaKeysStorageDirectory() ?? WTF.String()
     }

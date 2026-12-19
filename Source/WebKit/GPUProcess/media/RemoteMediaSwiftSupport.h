@@ -42,7 +42,7 @@
 #include <wtf/SwiftBridging.h>
 
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
-#include <WebCore/CDMPrivate.h>
+#include <WebCore/CDMInstance.h>
 #endif
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
 #include <WebCore/LegacyCDM.h>
@@ -80,12 +80,6 @@ inline RemoteCDMBytes remoteCDMBufferBytes(const WebCore::SharedBuffer& buffer)
     return RemoteCDMBytes { buffer.span() };
 }
 
-WebCore::SharedBuffer* WTF_NONNULL makeRemoteCDMBuffer(WTF::SpanUInt8 bytes NOESCAPE) SWIFT_RETURNS_RETAINED;
-
-#if ENABLE(GPU_PROCESS_CDM_SWIFT)
-// The C++ CDM for the key system, if any, which logs to the connection's logger.
-WebCore::CDMPrivateClientSwiftAdapter* WTF_NULLABLE createCDMPrivate(GPUConnectionToWebProcess&, const String& keySystem, const String& mediaKeysHashSalt) SWIFT_RETURNS_RETAINED;
-#endif
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
 // The connection's media player with that identifier, if any, for a legacy CDM.
 WebCore::RefPtrLegacyCDMMediaPlayer legacyCDMMediaPlayer(GPUConnectionToWebProcess&, uint64_t playerIdentifier);

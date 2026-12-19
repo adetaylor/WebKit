@@ -227,64 +227,6 @@ void FairPlaySessionHost::log(FairPlayLogLevel level, WTF::SpanUInt8 method NOES
 #endif
 }
 
-Ref<FairPlayLicenseCompletion> FairPlayLicenseCompletion::create(CDMInstanceSession::LicenseCallback&& callback)
-{
-    return adoptRef(*new FairPlayLicenseCompletion(WTF::move(callback)));
-}
-
-FairPlayLicenseCompletion::FairPlayLicenseCompletion(CDMInstanceSession::LicenseCallback&& callback)
-    : m_callback(WTF::move(callback))
-{
-}
-
-FairPlayLicenseCompletion::~FairPlayLicenseCompletion() = default;
-
-void FairPlayLicenseCompletion::complete(WTF::SpanUInt8 message NOESCAPE, bool hasSessionId, WTF::SpanUInt8 sessionId NOESCAPE, bool succeeded)
-{
-    if (!m_callback)
-        return;
-    String sessionIdString;
-    if (hasSessionId)
-        sessionIdString = sessionId.empty() ? emptyString() : String::fromUTF8(sessionId);
-    m_callback(SharedBuffer::create(message), sessionIdString, false, succeeded ? CDMInstanceSession::Succeeded : CDMInstanceSession::Failed);
-}
-
-Ref<FairPlayLicenseUpdateCompletion> FairPlayLicenseUpdateCompletion::create(CDMInstanceSession::LicenseUpdateCallback&& callback)
-{
-    return adoptRef(*new FairPlayLicenseUpdateCompletion(WTF::move(callback)));
-}
-
-FairPlayLicenseUpdateCompletion::FairPlayLicenseUpdateCompletion(CDMInstanceSession::LicenseUpdateCallback&& callback)
-    : m_callback(WTF::move(callback))
-{
-}
-
-FairPlayLicenseUpdateCompletion::~FairPlayLicenseUpdateCompletion() = default;
-
-void FairPlayLicenseUpdateCompletion::fail(bool sessionWasClosed)
-{
-    if (m_callback)
-        m_callback(sessionWasClosed, std::nullopt, std::nullopt, std::nullopt, CDMInstanceSession::Failed);
-}
-
-void FairPlayLicenseUpdateCompletion::succeed()
-{
-    if (m_callback)
-        m_callback(false, std::nullopt, std::nullopt, std::nullopt, CDMInstanceSession::Succeeded);
-}
-
-void FairPlayLicenseUpdateCompletion::succeedWithKeyStatuses(WTF::SpanUInt8 keyIDs NOESCAPE, FairPlayUInt32Span keyIDSizes NOESCAPE, WTF::SpanUInt8 statuses NOESCAPE)
-{
-    if (m_callback)
-        m_callback(false, keyStatuses(keyIDs, keyIDSizes, statuses), std::nullopt, std::nullopt, CDMInstanceSession::Succeeded);
-}
-
-void FairPlayLicenseUpdateCompletion::succeedWithMessage(CDMMessageType type, WTF::SpanUInt8 message NOESCAPE)
-{
-    if (m_callback)
-        m_callback(false, std::nullopt, std::nullopt, CDMInstanceSession::Message(type, SharedBuffer::create(message)), CDMInstanceSession::Succeeded);
-}
-
 NSException *makeFairPlayStreamingContentKeyRequestData(AVContentKeyRequest *request, NSData *appIdentifier, NSData *contentIdentifier, NSDictionary *options, void (^completionHandler)(NSData *, NSError *))
 {
     @try {
@@ -295,18 +237,18 @@ NSException *makeFairPlayStreamingContentKeyRequestData(AVContentKeyRequest *req
     return nil;
 }
 
-Ref<CDMInstanceFairPlayStreamingAVFObjC> CDMInstanceFairPlayStreamingAVFObjC::create(const CDMPrivateFairPlayStreaming& cdmPrivate)
+Ref<CDMInstanceFairPlayStreamingAVFObjC> CDMInstanceFairPlayStreamingAVFObjC::create(const Logger& logger, const String& mediaKeysHashSalt)
 {
-    return adoptRef(*new CDMInstanceFairPlayStreamingAVFObjC(cdmPrivate));
+    return adoptRef(*new CDMInstanceFairPlayStreamingAVFObjC(logger, mediaKeysHashSalt));
 }
 
-CDMInstanceFairPlayStreamingAVFObjC::CDMInstanceFairPlayStreamingAVFObjC(const CDMPrivateFairPlayStreaming& cdmPrivate)
+CDMInstanceFairPlayStreamingAVFObjC::CDMInstanceFairPlayStreamingAVFObjC([[maybe_unused]] const Logger& logger, const String& mediaKeysHashSalt)
+    :
 #if !RELEASE_LOG_DISABLED
-    : m_logger { cdmPrivate.logger() }
-    , m_swift { makeUnique<SwiftInstance>(FairPlayInstanceBridge::init(FairPlayInstanceHost::create(*this).ptr(), mediaParserText(cdmPrivate.mediaKeysHashSalt()))) }
-#else
-    : m_swift { makeUnique<SwiftInstance>(FairPlayInstanceBridge::init(FairPlayInstanceHost::create(*this).ptr(), mediaParserText(cdmPrivate.mediaKeysHashSalt()))) }
+    m_logger { logger },
 #endif
+    m_swift { makeUnique<SwiftInstance>(FairPlayInstanceBridge::init(FairPlayInstanceHost::create(*this).ptr(), mediaParserText(mediaKeysHashSalt))) },
+    m_swiftToken { m_swift->bridge.token() }
 {
 }
 
@@ -376,11 +318,6 @@ bool CDMInstanceFairPlayStreamingAVFObjC::isAnyKeyUsable(const CDMKeyIDs& keyIDs
     return m_swift->bridge.isAnyKeyUsable(flattened.view(), flattened.sizesView());
 }
 
-void CDMInstanceFairPlayStreamingAVFObjC::outputObscuredDueToInsufficientExternalProtectionChanged(bool obscured)
-{
-    m_swift->bridge.outputObscuredDueToInsufficientExternalProtectionChanged(obscured);
-}
-
 void CDMInstanceFairPlayStreamingAVFObjC::addKeyStatusesChangedObserver(const KeyStatusesChangedObserver& observer)
 {
     ASSERT(!m_keyStatusChangedObservers.contains(observer));
@@ -405,12 +342,6 @@ void CDMInstanceFairPlayStreamingAVFObjC::attachContentKeyToSample(const MediaSa
         ERROR_LOG(LOGIDENTIFIER, "Failed to attach content key with error: %{public}@", error);
 }
 
-uint64_t fairPlayInstanceToken(CDMInstance& instance)
-{
-    RefPtr fairPlayInstance = dynamicDowncast<CDMInstanceFairPlayStreamingAVFObjC>(instance);
-    return fairPlayInstance ? fairPlayInstance->m_swift->bridge.token() : 0;
-}
-
 Ref<CDMInstanceSessionFairPlayStreamingAVFObjC> CDMInstanceSessionFairPlayStreamingAVFObjC::create(Ref<CDMInstanceFairPlayStreamingAVFObjC>&& instance)
 {
     return adoptRef(*new CDMInstanceSessionFairPlayStreamingAVFObjC(WTF::move(instance)));
@@ -422,6 +353,7 @@ CDMInstanceSessionFairPlayStreamingAVFObjC::CDMInstanceSessionFairPlayStreamingA
     , m_logger(m_instance->logger())
 #endif
     , m_swift { makeUnique<SwiftSession>(m_instance->m_swift->bridge.makeSession(FairPlaySessionHost::create(*this).ptr())) }
+    , m_swiftToken { m_swift->bridge.token() }
 {
 }
 
@@ -429,12 +361,12 @@ CDMInstanceSessionFairPlayStreamingAVFObjC::~CDMInstanceSessionFairPlayStreaming
 
 void CDMInstanceSessionFairPlayStreamingAVFObjC::requestLicense(LicenseType licenseType, KeyGroupingStrategy keyGroupingStrategy, const String& initDataType, Ref<SharedBuffer>&& initData, LicenseCallback&& callback)
 {
-    m_swift->bridge.requestLicense(licenseType, keyGroupingStrategy == KeyGroupingStrategy::BuiltIn, mediaParserText(initDataType), { initData->makeContiguous()->span() }, FairPlayLicenseCompletion::create(WTF::move(callback)).ptr());
+    m_swift->bridge.requestLicense(licenseType, keyGroupingStrategy == KeyGroupingStrategy::BuiltIn, mediaParserText(initDataType), { initData->makeContiguous()->span() }, FairPlayLicenseBox::create(WTF::move(callback)).ptr());
 }
 
 void CDMInstanceSessionFairPlayStreamingAVFObjC::updateLicense(const String&, LicenseType, Ref<SharedBuffer>&& responseData, LicenseUpdateCallback&& callback)
 {
-    m_swift->bridge.updateLicense({ responseData->makeContiguous()->span() }, FairPlayLicenseUpdateCompletion::create(WTF::move(callback)).ptr());
+    m_swift->bridge.updateLicense({ responseData->makeContiguous()->span() }, FairPlayUpdateBox::create(WTF::move(callback)).ptr());
 }
 
 void CDMInstanceSessionFairPlayStreamingAVFObjC::loadSession(LicenseType licenseType, const String& sessionId, const String&, LoadSessionCallback&& callback)
@@ -473,11 +405,6 @@ void CDMInstanceSessionFairPlayStreamingAVFObjC::removeSessionData(const String&
 void CDMInstanceSessionFairPlayStreamingAVFObjC::storeRecordOfKeyUsage(const String&)
 {
     // no-op; key usage data is stored automatically.
-}
-
-void CDMInstanceSessionFairPlayStreamingAVFObjC::displayChanged(PlatformDisplayID)
-{
-    m_swift->bridge.displayChanged();
 }
 
 void CDMInstanceSessionFairPlayStreamingAVFObjC::setClient(WeakPtr<CDMInstanceSessionClient>&& client)

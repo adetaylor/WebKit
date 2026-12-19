@@ -197,11 +197,6 @@ LegacyCDMClientSwiftAdapter::~LegacyCDMClientSwiftAdapter()
     releaseDelegateBox(m_delegateBox);
 }
 
-RefPtr<MediaPlayer> LegacyCDMClientSwiftAdapter::cdmMediaPlayer(const LegacyCDM*) const
-{
-    return delegateMediaPlayer();
-}
-
 LegacyCDMSessionClientSwiftAdapter* LegacyCDMSessionClientSwiftAdapter::create(LegacyCDMClientSwiftAdapter& cdm, const Logger& logger, uint64_t logIdentifier, uintptr_t delegateBox)
 {
     return &adoptRef(*new LegacyCDMSessionClientSwiftAdapter(cdm.cdm(), logger, logIdentifier, delegateBox)).leakRef();
@@ -260,12 +255,6 @@ SharedBuffer* LegacyCDMSessionClientSwiftAdapter::cachedKeyForKeyID(const String
 {
     RefPtr session = m_session;
     return session ? convertToSharedBuffer(session->cachedKeyForKeyID(keyId)) : nullptr;
-}
-
-void LegacyCDMSessionClientSwiftAdapter::sendMessage(Uint8Array* message, String destinationURL)
-{
-    RefPtr buffer = adoptRef(convertToSharedBuffer(message));
-    delegateSendMessage(buffer.get(), WTF::move(destinationURL));
 }
 
 #endif // PLATFORM(COCOA) && ENABLE(WEBCORE_SWIFT)

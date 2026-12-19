@@ -28,21 +28,23 @@ import WebCoreEME
 import WebKit_Internal
 import wtf
 
-// Receives the messages of one of the web process's RemoteCDMs. ClearKey's instances are WebCoreEME's; its C++
-// CDMPrivate answers only the configuration algorithm's questions. The other CDM is FairPlay Streaming's.
+// Receives the messages of one of the web process's RemoteCDMs. ClearKey's instances are WebCoreEME's. The other CDM is
+// FairPlay Streaming's, whose instances are C++ CDMInstances that the GPU process's media players use.
 @_expose(Cxx)
 final class RemoteCDMProxy {
     // Optional just because of an initialization order issue. Always occupied after initialization finished.
     private var messageForwarder: RefRemoteCDMProxyMessageForwarder?
     private weak var factory: RemoteCDMFactoryProxy?
     private let isClearKey: Bool
-    private let cdm: WebCore.CDMPrivateClientSwiftAdapter
+    // The salt of FairPlay Streaming's key requests, and the identifier the web process gave its CDM for the log.
+    private let mediaKeysHashSalt: String?
+    private var logIdentifier: UInt64 = 0
 
     @_expose(!Cxx)
-    init(factory: RemoteCDMFactoryProxy, cdm: WebCore.CDMPrivateClientSwiftAdapter, isClearKey: Bool) {
+    init(factory: RemoteCDMFactoryProxy, isClearKey: Bool, mediaKeysHashSalt: String?) {
         self.factory = factory
-        self.cdm = cdm
         self.isClearKey = isClearKey
+        self.mediaKeysHashSalt = mediaKeysHashSalt
         self.messageForwarder = WebKit.RemoteCDMProxyMessageForwarder.create(target: self)
     }
 
@@ -115,7 +117,7 @@ final class RemoteCDMProxy {
         connection: IPC.Connection
     ) -> (identifier: IPCTypes.RemoteCDMInstanceIdentifier?, configuration: IPCTypes.RemoteCDMInstanceConfiguration) {
         let noInstance = (IPCTypes.RemoteCDMInstanceIdentifier?.none, IPCTypes.RemoteCDMInstanceConfiguration(keySystem: nil))
-        guard let factory, factory.connection != nil else {
+        guard let factory, let gpuConnection = factory.connection else {
             return noInstance
         }
         let identifier = WTF.ObjectIdentifierMainThreadAccessTraits.generateIdentifierInternal()
@@ -125,15 +127,19 @@ final class RemoteCDMProxy {
             backend = ClearKeyInstanceBackend()
             keySystem = ClearKey.keySystem
         } else {
-            guard let fairPlay = FairPlayCDMInstanceBackend(cdm: self, cxxCDM: cdm, connection: connection, identifier: identifier) else {
-                return noInstance
-            }
+            let fairPlay = FairPlayCDMInstanceBackend(
+                cdm: self,
+                gpuConnection: gpuConnection,
+                mediaKeysHashSalt: mediaKeysHashSalt,
+                logIdentifier: logIdentifier,
+                connection: connection,
+                identifier: identifier
+            )
             backend = fairPlay
-            keySystem = IPCCoding.WTFString.swiftString(fairPlay.keySystem)
+            keySystem = fairPlay.keySystem
         }
-        let logIdentifier = isClearKey ? 0 : cdm.logIdentifier()
         factory.add(
-            instance: RemoteCDMInstanceProxy(factory: factory, cdm: self, backend: backend, logIdentifier: logIdentifier),
+            instance: RemoteCDMInstanceProxy(factory: factory, cdm: self, backend: backend, logIdentifier: isClearKey ? 0 : logIdentifier),
             identifier: identifier
         )
         return (IPCTypes.RemoteCDMInstanceIdentifier(rawValue: identifier), IPCTypes.RemoteCDMInstanceConfiguration(keySystem: keySystem))
@@ -141,15 +147,13 @@ final class RemoteCDMProxy {
 
     @MainActor
     func loadAndInitialize(connection: IPC.Connection) {
-        if !isClearKey {
-            cdm.loadAndInitialize()
-        }
+        // Neither CDM has anything to load.
     }
 
     @MainActor
     func setLogIdentifier(connection: IPC.Connection, logIdentifier: UInt64) {
         if !isClearKey {
-            cdm.setLogIdentifier(logIdentifier)
+            self.logIdentifier = logIdentifier
         }
     }
 }

@@ -112,9 +112,7 @@ public:
 private:
     LegacyCDMClientSwiftAdapter(Ref<LegacyCDM>&&, uintptr_t delegateBox);
 
-    RefPtr<MediaPlayer> cdmMediaPlayer(const LegacyCDM* WTF_NULLABLE) const final;
-
-    SWIFT_MAIN_ACTOR RefPtrLegacyCDMMediaPlayer delegateMediaPlayer() const;
+    SWIFT_MAIN_ACTOR RefPtrLegacyCDMMediaPlayer cdmMediaPlayer(const LegacyCDM* WTF_NULLABLE) const final;
     SWIFT_UNSAFE static void releaseDelegateBox(uintptr_t);
 
     const Ref<LegacyCDM> m_cdm;
@@ -144,18 +142,15 @@ public:
 private:
     LegacyCDMSessionClientSwiftAdapter(LegacyCDM&, const Logger&, uint64_t logIdentifier, uintptr_t delegateBox);
 
-    void sendMessage(Uint8Array* WTF_NULLABLE, String destinationURL) final;
-    void sendError(MediaKeyErrorCode errorCode, uint32_t systemCode) final { delegateSendError(errorCode, systemCode); }
-    String mediaKeysStorageDirectory() const final { return delegateMediaKeysStorageDirectory(); }
+    SWIFT_MAIN_ACTOR void sendMessage(Uint8Array* WTF_NULLABLE, String destinationURL) final;
+    SWIFT_MAIN_ACTOR void sendError(MediaKeyErrorCode, uint32_t systemCode) final;
+    SWIFT_MAIN_ACTOR String mediaKeysStorageDirectory() const final;
     String mediaKeysHashSalt() const final { return m_mediaKeysHashSalt; }
 #if !RELEASE_LOG_DISABLED
     const Logger& logger() const final { return m_logger; }
     uint64_t logIdentifier() const final { return m_logIdentifier; }
 #endif
 
-    SWIFT_MAIN_ACTOR void delegateSendMessage(SharedBuffer* WTF_NULLABLE, String destinationURL);
-    SWIFT_MAIN_ACTOR void delegateSendError(uint16_t errorCode, uint32_t systemCode);
-    SWIFT_MAIN_ACTOR String delegateMediaKeysStorageDirectory() const;
     SWIFT_UNSAFE static void releaseDelegateBox(uintptr_t);
 
     const uintptr_t m_delegateBox;

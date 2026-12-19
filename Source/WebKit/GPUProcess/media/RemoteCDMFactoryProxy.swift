@@ -128,16 +128,11 @@ final class RemoteCDMFactoryProxy {
             supportsSessions: false,
             logIdentifier: 0
         )
-        guard let gpuConnection = self.connection,
-            let handle = WebKit.createCDMPrivate(
-                gpuConnection,
-                IPCCoding.WTFString.cxxString(keySystem),
-                IPCCoding.WTFString.cxxString(mediaKeysHashSalt)
-            )
-        else {
+        let isClearKey = ClearKey.supportsKeySystem(keySystem)
+        guard self.connection != nil, isClearKey || FairPlayCDM.supportsKeySystem(keySystem) else {
             return (nil, noCDM)
         }
-        let cdm = RemoteCDMProxy(factory: self, cdm: handle, isClearKey: ClearKey.supportsKeySystem(keySystem))
+        let cdm = RemoteCDMProxy(factory: self, isClearKey: isClearKey, mediaKeysHashSalt: mediaKeysHashSalt)
         let identifier = WTF.ObjectIdentifierMainThreadAccessTraits.generateIdentifierInternal()
         add(cdm: cdm, identifier: identifier)
         return (IPCTypes.RemoteCDMIdentifier(rawValue: identifier), cdm.configuration)

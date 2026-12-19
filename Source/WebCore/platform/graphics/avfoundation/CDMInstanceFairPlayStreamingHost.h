@@ -29,10 +29,13 @@
 
 #include <WebCore/CDMInstanceSession.h>
 #include <WebCore/CDMMessageType.h>
+#include <WebCore/SharedBuffer.h>
 #include <span>
 #include <wtf/EscapableByteSpan.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 
 #ifdef __OBJC__
@@ -117,57 +120,22 @@ private:
     WeakPtr<CDMInstanceSessionFairPlayStreamingAVFObjC> m_session;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
-// A CDMInstanceSession::LicenseCallback, which the Swift session calls at most once.
-class FairPlayLicenseCompletion final : public RefCounted<FairPlayLicenseCompletion> {
-public:
-    static Ref<FairPlayLicenseCompletion> create(CDMInstanceSession::LicenseCallback&&);
-    ~FairPlayLicenseCompletion();
-
-    // The session identifier is null unless hasSessionId.
-    void complete(WTF::SpanUInt8 message NOESCAPE, bool hasSessionId, WTF::SpanUInt8 sessionId NOESCAPE, bool succeeded);
-
-#ifdef __swift__
-    SWIFT_UNSAFE void ref() const { RefCounted<FairPlayLicenseCompletion>::ref(); }
-    SWIFT_UNSAFE void deref() const { RefCounted<FairPlayLicenseCompletion>::deref(); }
-#endif
-
-private:
-    explicit FairPlayLicenseCompletion(CDMInstanceSession::LicenseCallback&&);
-
-    CDMInstanceSession::LicenseCallback m_callback;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
-
-// A CDMInstanceSession::LicenseUpdateCallback, which the Swift session calls at most once.
-class FairPlayLicenseUpdateCompletion final : public RefCounted<FairPlayLicenseUpdateCompletion> {
-public:
-    static Ref<FairPlayLicenseUpdateCompletion> create(CDMInstanceSession::LicenseUpdateCallback&&);
-    ~FairPlayLicenseUpdateCompletion();
-
-    void fail(bool sessionWasClosed);
-    void succeed();
-    void succeedWithKeyStatuses(WTF::SpanUInt8 keyIDs NOESCAPE, FairPlayUInt32Span keyIDSizes NOESCAPE, WTF::SpanUInt8 statuses NOESCAPE);
-    void succeedWithMessage(CDMMessageType, WTF::SpanUInt8 message NOESCAPE);
-
-#ifdef __swift__
-    SWIFT_UNSAFE void ref() const { RefCounted<FairPlayLicenseUpdateCompletion>::ref(); }
-    SWIFT_UNSAFE void deref() const { RefCounted<FairPlayLicenseUpdateCompletion>::deref(); }
-#endif
-
-private:
-    explicit FairPlayLicenseUpdateCompletion(CDMInstanceSession::LicenseUpdateCallback&&);
-
-    CDMInstanceSession::LicenseUpdateCallback m_callback;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+// The C++ callbacks of a license request and a license update, which the Swift session calls at most once (a second
+// call traps). A license's session identifier is null unless the Swift side has one. The update box takes
+// LicenseUpdateCallback's optionals by value, and the C++ forwards them to its rvalue references.
+using FairPlayLicenseBox = CompletionHandlerBox<void(Ref<SharedBuffer>&&, const String&, bool, CDMInstanceSession::SuccessValue)>;
+using FairPlayKeyStatusVector = CDMInstanceSession::KeyStatusVector;
+using FairPlayKeyStatusPair = std::pair<CDMKeyID, CDMKeyStatus>;
+using FairPlayMessage = CDMInstanceSession::Message;
+using FairPlayChangedKeys = std::optional<FairPlayKeyStatusVector>;
+using FairPlayChangedMessage = std::optional<FairPlayMessage>;
+using FairPlayUpdateBox = CompletionHandlerBox<void(bool sessionWasClosed, FairPlayChangedKeys, std::optional<double>, FairPlayChangedMessage, CDMInstanceSession::SuccessValue)>;
 
 #ifdef __OBJC__
 // -[AVContentKeyRequest makeStreamingContentKeyRequestDataForApp:contentIdentifier:options:completionHandler:], or the
 // exception it throws, which Swift can't catch.
 NSException * _Nullable makeFairPlayStreamingContentKeyRequestData(AVContentKeyRequest * _Nonnull, NSData * _Nullable appIdentifier, NSData * _Nullable contentIdentifier, NSDictionary * _Nullable options, void (^ _Nonnull NS_SWIFT_SENDABLE completionHandler)(NSData * _Nullable, NSError * _Nullable));
 #endif
-
-// The token of the Swift FairPlay Streaming instance of a FairPlay Streaming CDMInstance, by which Swift finds it
-// (FairPlayInstance.instance(forToken:)), or 0 for another CDM's instance.
-WEBCORE_EXPORT uint64_t fairPlayInstanceToken(CDMInstance&);
 
 } // namespace WebCore
 
