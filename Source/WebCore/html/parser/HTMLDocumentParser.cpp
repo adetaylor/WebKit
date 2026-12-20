@@ -318,6 +318,7 @@ auto HTMLDocumentParser::nextTokenForTreeBuilder(HTMLTokenAttributes& token) -> 
 {
     // Set only while pumpTokenizer runs the tree builder.
     RELEASE_ASSERT(m_tokenLoop);
+    clearPendingCharacterToken();
     auto& loop = *m_tokenLoop;
     if (isWaitingForScripts()) [[unlikely]] {
         if (loop.mode == SynchronousMode::AllowYield && loop.parserScheduler->shouldYieldBeforeExecutingScript(m_treeBuilder->scriptToProcess.get(), loop.session))
@@ -339,10 +340,14 @@ auto HTMLDocumentParser::nextTokenForTreeBuilder(HTMLTokenAttributes& token) -> 
     if (!rawToken)
         return PumpStep::Stop;
 
-    // The tree builder gets everything it reads as values (the tokenizer made the rest of the token), so the raw
-    // token is cleared, by rawToken's destructor, before tree construction can re-enter the parser.
+    // Keep m_token alive for zero-copy reading in HTMLTreeBuilder.processCharacter() (cleared before the next token,
+    // on pump exit, or via ExternalCharacterTokenBuffer.materializeFromParserIfNeeded() before BeforeHTML runs
+    // DocumentStart user scripts). All other tokens are cleared immediately by rawToken's destructor.
     token.type = rawToken->type();
-    if (token.type == HTMLToken::Type::StartTag || token.type == HTMLToken::Type::EndTag)
+    if (token.type == HTMLToken::Type::Character) {
+        rawToken.releaseWithoutClearing();
+        m_hasPendingCharacterToken = true;
+    } else if (token.type == HTMLToken::Type::StartTag || token.type == HTMLToken::Type::EndTag)
         token.selfClosing = rawToken->selfClosing();
     return PumpStep::Token;
 }

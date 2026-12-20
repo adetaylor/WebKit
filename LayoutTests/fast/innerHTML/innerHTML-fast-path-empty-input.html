@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+const container = document.createElement("div");
+container.innerHTML = "<input><div><input><span>ok</span></div><input class='a'>";
+const inputs = container.querySelectorAll("input");
+document.write(inputs.length === 3 && inputs[0].type === "text" && inputs[1].type === "text" && inputs[2].className === "a" ? "PASS" : "FAIL");
+</script>

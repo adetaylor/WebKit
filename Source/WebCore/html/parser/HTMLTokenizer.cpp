@@ -37,8 +37,6 @@
 
 #include "WebCore-Swift.h"
 
-#include <wtf/SetForScope.h>
-
 namespace WebCore {
 
 using namespace HTMLNames;
@@ -55,19 +53,9 @@ bool HTMLTokenizer::processToken(SegmentedString& source)
     return processHTMLTokenizerToken(*this, source, m_additionalAllowedCharacter);
 }
 
-#if OS(WINDOWS)
-constinit thread_local HTMLTokenAttributes* s_tokenAttributes { nullptr };
-#else
-thread_local HTMLTokenAttributes* HTMLTokenizer::s_tokenAttributes { nullptr };
-#endif
-
 bool HTMLTokenizer::processToken(SegmentedString& source, HTMLTokenAttributes& attributes)
 {
-    static_assert(makesTokenAttributesBit == 0x8000, "HTMLTokenizer.swift has the same value");
-    ASSERT(!(m_additionalAllowedCharacter & makesTokenAttributesBit));
-    ASSERT(!s_tokenAttributes);
-    SetForScope scope { s_tokenAttributes, &attributes };
-    return processHTMLTokenizerToken(*this, source, m_additionalAllowedCharacter | makesTokenAttributesBit);
+    return processHTMLTokenizerTokenWithAttributes(*this, source, m_additionalAllowedCharacter, attributes);
 }
 
 String HTMLTokenizer::bufferedCharacters() const

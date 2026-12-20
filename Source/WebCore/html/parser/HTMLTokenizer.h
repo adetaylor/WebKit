@@ -57,13 +57,6 @@ struct HTMLTokenAttributes {
     String systemIdentifier; // DOCTYPE.
 };
 
-#if OS(WINDOWS)
-// FIXME: MSVC does not allow a thread_local static data member in an exported class, so on Windows the
-// HTMLTokenizer::s_tokenAttributes below is this namespace-scope variable. constinit, so that reading it needs no
-// check for a dynamic initializer.
-extern constinit thread_local HTMLTokenAttributes* s_tokenAttributes;
-#endif
-
 class SWIFT_PRIVATE_FILEID("WebCore/HTMLTokenizer.swift") HTMLTokenizer;
 
 class WEBCORE_EXPORT HTMLTokenizer {
@@ -98,6 +91,10 @@ public:
     void setForceNullCharacterReplacement(bool);
 
     void setShouldAllowCDATA(bool);
+
+    void clearToken();
+    std::span<const char16_t> characterTokenData() const LIFETIME_BOUND;
+    bool characterTokenIsAll8Bit() const;
 
     bool isInDataState() const;
 
@@ -193,46 +190,14 @@ private:
     bool processToken(SegmentedString&);
     bool processToken(SegmentedString&, HTMLTokenAttributes&);
 
-    // Set in the additional allowed character passed to HTMLTokenizer.swift when it makes the attributes.
-    static constexpr char16_t makesTokenAttributesBit = 0x8000;
-
-    // Where HTMLTokenizer.swift puts the attributes; non-null only during processToken(SegmentedString&, HTMLTokenAttributes&).
-#if !OS(WINDOWS)
-    static thread_local HTMLTokenAttributes* s_tokenAttributes;
-#endif
-    ALWAYS_INLINE static HTMLTokenAttributes& tokenAttributes()
-    {
-        RELEASE_ASSERT(s_tokenAttributes);
-        return *s_tokenAttributes;
-    }
-    ALWAYS_INLINE void setTokenTagName() const
-    {
-        auto& attributes = tokenAttributes();
-        attributes.tagName = findTagName(m_token.name());
-        if (attributes.tagName == TagName::Unknown) [[unlikely]]
-            attributes.name = AtomString(m_token.name().span());
-    }
-    ALWAYS_INLINE static void reserveTokenAttributes(unsigned size) { tokenAttributes().attributes.reserveCapacity(size); }
-    ALWAYS_INLINE static bool tokenAttributesContainLocalName(const QualifiedName& name) { return tokenAttributes().attributes.containsIf([&](auto& attribute) { return attribute.localName().impl() == name.localName().impl(); }); }
-    ALWAYS_INLINE static void appendTokenAttribute(Attribute&& attribute) { tokenAttributes().attributes.append(WTF::move(attribute)); }
-    ALWAYS_INLINE static void setTokenHasDuplicateAttribute() { tokenAttributes().hasDuplicateAttribute = true; }
+    void setTokenTagName(HTMLTokenAttributes&) const;
+    static void reserveTokenAttributes(HTMLTokenAttributes&, unsigned size);
+    static bool tokenAttributesContainLocalName(HTMLTokenAttributes&, const QualifiedName&);
+    static void appendTokenAttribute(HTMLTokenAttributes&, Attribute&&);
+    static void setTokenHasDuplicateAttribute(HTMLTokenAttributes&);
     // The rest of a token that is not a tag, from HTMLTokenizer.swift.
-    static void setTokenText(AtomString&& name, String&& data, bool isReplacedNullCharacter)
-    {
-        auto& attributes = tokenAttributes();
-        attributes.name = WTF::move(name);
-        attributes.data = WTF::move(data);
-        attributes.isReplacedNullCharacter = isReplacedNullCharacter;
-    }
-    void setTokenDoctype()
-    {
-        auto doctype = m_token.releaseDoctypeData();
-        RELEASE_ASSERT(doctype);
-        auto& attributes = tokenAttributes();
-        attributes.forceQuirks = doctype->forceQuirks;
-        attributes.publicIdentifier = doctype->hasPublicIdentifier ? String(StringImpl::create8BitIfPossible(doctype->publicIdentifier)) : String();
-        attributes.systemIdentifier = doctype->hasSystemIdentifier ? String(StringImpl::create8BitIfPossible(doctype->systemIdentifier)) : String();
-    }
+    static void setTokenText(HTMLTokenAttributes&, AtomString&& name, String&& data, bool isReplacedNullCharacter);
+    void setTokenDoctype(HTMLTokenAttributes&);
 
     State m_state { DataState };
     bool m_forceNullCharacterReplacement { false };
@@ -268,6 +233,7 @@ public:
     TokenPtr& operator=(TokenPtr&&) = delete;
 
     void clear();
+    void releaseWithoutClearing() { m_token = nullptr; }
 
     operator bool() const;
 
@@ -383,6 +349,66 @@ inline void HTMLTokenizer::setRCDATAState()
 inline void HTMLTokenizer::setScriptDataState()
 {
     m_state = ScriptDataState;
+}
+
+inline void HTMLTokenizer::clearToken()
+{
+    m_token.clear();
+}
+
+inline std::span<const char16_t> HTMLTokenizer::characterTokenData() const LIFETIME_BOUND
+{
+    return m_token.data();
+}
+
+inline bool HTMLTokenizer::characterTokenIsAll8Bit() const
+{
+    return m_token.isAll8BitData();
+}
+
+ALWAYS_INLINE void HTMLTokenizer::setTokenTagName(HTMLTokenAttributes& attributes) const
+{
+    attributes.tagName = findTagName(m_token.name());
+    if (attributes.tagName == TagName::Unknown) [[unlikely]]
+        attributes.name = AtomString(m_token.name().span());
+}
+
+ALWAYS_INLINE void HTMLTokenizer::reserveTokenAttributes(HTMLTokenAttributes& attributes, unsigned size)
+{
+    attributes.attributes.reserveCapacity(size);
+}
+
+ALWAYS_INLINE bool HTMLTokenizer::tokenAttributesContainLocalName(HTMLTokenAttributes& attributes, const QualifiedName& name)
+{
+    return attributes.attributes.containsIf([&](auto& attribute) {
+        return attribute.localName().impl() == name.localName().impl();
+    });
+}
+
+ALWAYS_INLINE void HTMLTokenizer::appendTokenAttribute(HTMLTokenAttributes& attributes, Attribute&& attribute)
+{
+    attributes.attributes.append(WTF::move(attribute));
+}
+
+ALWAYS_INLINE void HTMLTokenizer::setTokenHasDuplicateAttribute(HTMLTokenAttributes& attributes)
+{
+    attributes.hasDuplicateAttribute = true;
+}
+
+ALWAYS_INLINE void HTMLTokenizer::setTokenText(HTMLTokenAttributes& attributes, AtomString&& name, String&& data, bool isReplacedNullCharacter)
+{
+    attributes.name = WTF::move(name);
+    attributes.data = WTF::move(data);
+    attributes.isReplacedNullCharacter = isReplacedNullCharacter;
+}
+
+inline void HTMLTokenizer::setTokenDoctype(HTMLTokenAttributes& attributes)
+{
+    auto doctype = m_token.releaseDoctypeData();
+    RELEASE_ASSERT(doctype);
+    attributes.forceQuirks = doctype->forceQuirks;
+    attributes.publicIdentifier = doctype->hasPublicIdentifier ? String(StringImpl::create8BitIfPossible(doctype->publicIdentifier)) : String();
+    attributes.systemIdentifier = doctype->hasSystemIdentifier ? String(StringImpl::create8BitIfPossible(doctype->systemIdentifier)) : String();
 }
 
 } // namespace WebCore

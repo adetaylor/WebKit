@@ -46,40 +46,41 @@ internal import wtf.Core.Stopwatch
 /// attributes again, and the list of active formatting elements keeps them (HTMLFormattingItem).
 struct HTMLStackItem {
     let node: WebCore.ContainerNode
-    /// Nil only for a document fragment.
-    let element: WebCore.Element?
     let elementName: WebCore.ElementName
     let nodeNamespace: WebCore.Namespace
+    /// False only for a document fragment.
+    let isElement: Bool
     /// The item's stack word, which each initializer sets last from the fields above.
     private(set) var stackWord: UInt32 = 0
 
     init(element: WebCore.Element) {
         self.node = element
-        self.element = element
         self.elementName = element.elementName()
         self.nodeNamespace = element.nodeNamespace()
+        self.isElement = true
         self.stackWord = computedStackWord
     }
 
     /// The item for a formatting element's entry.
     init(_ item: HTMLFormattingItem) {
         self.node = item.element
-        self.element = item.element
         self.elementName = item.elementName
         self.nodeNamespace = item.nodeNamespace
+        self.isElement = true
         self.stackWord = computedStackWord
     }
 
     init(fragment: WebCore.DocumentFragment) {
         self.node = fragment
-        self.element = nil
         self.elementName = .Unknown
         self.nodeNamespace = .Unknown
+        self.isElement = false
         self.stackWord = computedStackWord
     }
 
-    var isElement: Bool { element != nil }
-    var isDocumentFragment: Bool { element == nil }
+    /// Nil only for a document fragment.
+    var element: WebCore.Element? { isElement ? WebCore.dynamicDowncastElement(node) : nil }
+    var isDocumentFragment: Bool { !isElement }
 
     var localName: WTF.AtomString { element.map { WebCore.elementLocalName($0) } ?? WTF.AtomString() }
     var namespaceURI: WTF.AtomString { element.map { WebCore.elementNamespaceURI($0) } ?? WTF.AtomString() }
@@ -1047,17 +1048,21 @@ final class HTMLFormattingElementList {
         return a.localName == b.localName && a.namespaceURI == b.namespaceURI
     }
 
-    /// The entries since the last marker whose names and attribute counts match `newItem`'s, latest first, if there
-    /// are as many as the ark holds.
-    private func noahsArkCandidates(_ newItem: HTMLFormattingItem) -> [HTMLFormattingItem] {
+    /// Enforces the Noah's Ark condition by removing excess matching entries since the last marker.
+    ///
+    /// Uses an inline stack buffer of entry indices (matching C++ `Vector<const HTMLStackItem*, 10>`) before
+    /// spilling to `UniqueArray`, avoiding heap allocation and reference-count traffic in the common case.
+    private func ensureNoahsArkCondition(_ newItem: HTMLFormattingItem) {
         if entries.count < Self.noahsArkCapacity {
-            return []
+            return
         }
         let newItemAttributeCount = newItem.attributes.size()
-        var candidates: [HTMLFormattingItem] = []
+        var inlineIndices = InlineArray<16, Int>(repeating: 0)
+        var overflowIndices = UniqueArray<Int>()
+        var candidateCount = 0
         var index = entries.count
         while index > 0 {
-            index -= 1
+            index &-= 1
             guard let candidate = entries[index] else {
                 break
             }
@@ -1067,41 +1072,88 @@ final class HTMLFormattingElementList {
             if candidate.attributes.size() != newItemAttributeCount {
                 continue
             }
-            candidates.append(candidate)
+            if candidateCount < 16 {
+                inlineIndices[candidateCount] = index
+            } else {
+                if overflowIndices.isEmpty {
+                    overflowIndices.reserveCapacity(32)
+                    for i in 0..<16 {
+                        overflowIndices.append(inlineIndices[i])
+                    }
+                }
+                overflowIndices.append(index)
+            }
+            candidateCount &+= 1
         }
-        if candidates.count < Self.noahsArkCapacity {
-            return []
-        }
-        return candidates
-    }
-
-    private func ensureNoahsArkCondition(_ newItem: HTMLFormattingItem) {
-        var candidates = noahsArkCandidates(newItem)
-        if candidates.isEmpty {
+        if candidateCount < Self.noahsArkCapacity {
             return
         }
-        var remainingCandidates: [HTMLFormattingItem] = []
-        remainingCandidates.reserveCapacity(candidates.count)
         let attributes: Span<WebCore.Attribute> = newItem.attributes.span()
-        for attributeIndex in attributes.indices {
-            let attribute = attributes[attributeIndex]
-            for candidate in candidates {
-                if let value = candidate.findAttributeValue(WebCore.attributeName(attribute)),
-                    value == WebCore.attributeValue(attribute)
-                {
-                    remainingCandidates.append(candidate)
+        if overflowIndices.isEmpty {
+            var remainingCount = candidateCount
+            for attributeIndex in attributes.indices {
+                let attribute = attributes[attributeIndex]
+                let attrName = WebCore.attributeName(attribute)
+                let attrValue = WebCore.attributeValue(attribute)
+                var write = 0
+                for read in 0..<remainingCount {
+                    let entryIdx = inlineIndices[read]
+                    if let candidate = entries[entryIdx],
+                        let value = candidate.findAttributeValue(attrName),
+                        value == attrValue
+                    {
+                        inlineIndices[write] = entryIdx
+                        write &+= 1
+                    }
+                }
+                if write < Self.noahsArkCapacity {
+                    return
+                }
+                remainingCount = write
+            }
+            // Capture elements before removing so index shifts from remove() do not invalidate later entries.
+            var toRemove = UniqueArray<WebCore.Element>()
+            toRemove.reserveCapacity(remainingCount - (Self.noahsArkCapacity - 1))
+            for i in (Self.noahsArkCapacity - 1)..<remainingCount {
+                if let candidate = entries[inlineIndices[i]] {
+                    toRemove.append(candidate.element)
                 }
             }
-            if remainingCandidates.count < Self.noahsArkCapacity {
+            for i in 0..<toRemove.count {
+                remove(toRemove[i])
+            }
+            return
+        }
+        var remaining = UniqueArray<Int>()
+        remaining.reserveCapacity(overflowIndices.count)
+        for attributeIndex in attributes.indices {
+            let attribute = attributes[attributeIndex]
+            let attrName = WebCore.attributeName(attribute)
+            let attrValue = WebCore.attributeValue(attribute)
+            for i in 0..<overflowIndices.count {
+                let entryIdx = overflowIndices[i]
+                if let candidate = entries[entryIdx],
+                    let value = candidate.findAttributeValue(attrName),
+                    value == attrValue
+                {
+                    remaining.append(entryIdx)
+                }
+            }
+            if remaining.count < Self.noahsArkCapacity {
                 return
             }
-            swap(&candidates, &remainingCandidates)
-            remainingCandidates.removeAll(keepingCapacity: true)
+            swap(&overflowIndices, &remaining)
+            remaining.removeAll()
         }
-        // Inductively, this loop should not run many times. It can run more than once because of how the list gets
-        // permuted.
-        for i in (Self.noahsArkCapacity - 1)..<candidates.count {
-            remove(candidates[i].element)
+        var toRemove = UniqueArray<WebCore.Element>()
+        toRemove.reserveCapacity(overflowIndices.count - (Self.noahsArkCapacity - 1))
+        for i in (Self.noahsArkCapacity - 1)..<overflowIndices.count {
+            if let candidate = entries[overflowIndices[i]] {
+                toRemove.append(candidate.element)
+            }
+        }
+        for i in 0..<toRemove.count {
+            remove(toRemove[i])
         }
     }
 }

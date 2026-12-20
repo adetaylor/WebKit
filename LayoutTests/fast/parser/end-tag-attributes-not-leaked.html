@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<div></div id="leaked" onclick="evil()" id="dup"><span id="target"></span><span>plain</span>
+<pre id="out"></pre>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+const target = document.getElementById("target");
+const plain = target.nextSibling;
+const ok = target.attributes.length === 1
+    && target.getAttribute("id") === "target"
+    && target.getAttribute("onclick") === null
+    && plain.attributes.length === 0
+    && plain.getAttribute("id") === null
+    && plain.getAttribute("onclick") === null;
+document.getElementById("out").textContent = ok ? "PASS" : "FAIL";
+</script>

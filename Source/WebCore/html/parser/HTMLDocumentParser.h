@@ -82,6 +82,21 @@ public:
     // For HTMLTreeBuilder.swift's token loop: the checks pumpTokenizer makes before each token, then the next token.
     enum class PumpStep : uint8_t { Token, NoToken, Yield, Stop };
     PumpStep nextTokenForTreeBuilder(HTMLTokenAttributes&);
+    size_t characterTokenLength() const { return m_tokenizer.characterTokenData().size(); }
+    char16_t characterTokenUnit(size_t index) const { return m_tokenizer.characterTokenData()[index]; }
+    String characterTokenSubstring(size_t start, size_t length, bool force8Bit) const
+    {
+        auto span = m_tokenizer.characterTokenData().subspan(start, length);
+        return (force8Bit || m_tokenizer.characterTokenIsAll8Bit()) ? String::make8Bit(span) : String(span);
+    }
+    String characterTokenString16() const { return String(m_tokenizer.characterTokenData()); }
+    void clearPendingCharacterToken()
+    {
+        if (m_hasPendingCharacterToken) {
+            m_tokenizer.clearToken();
+            m_hasPendingCharacterToken = false;
+        }
+    }
 
     // For HTMLTreeBuilder.swift, between tokens.
     void setTokenizerDataState() { m_tokenizer.setDataState(); }
@@ -169,6 +184,7 @@ private:
     // What pumpTokenizer's token loop keeps for the pump in progress, for nextTokenForTreeBuilder.
     struct TokenLoop;
     TokenLoop* m_tokenLoop { nullptr };
+    bool m_hasPendingCharacterToken { false };
     std::unique_ptr<HTMLPreloadScanner> m_preloadScanner;
     std::unique_ptr<HTMLPreloadScanner> m_insertionPreloadScanner;
     RefPtr<HTMLParserScheduler> m_parserScheduler;
