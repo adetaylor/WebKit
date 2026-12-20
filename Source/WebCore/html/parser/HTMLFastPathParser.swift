@@ -158,11 +158,14 @@ internal struct AttributeWindow {
 /// Sixteen lanes of 0 or 0xFF, as four bits per lane, the first in the least significant.
 @inline(always)
 private func laneNibbles(_ lanes: SIMD16<UInt8>) -> UInt64 {
+    #if _endian(little)
+    bitCast(bitCast(bitCast(lanes, to: SIMD8<UInt16>.self) &>> 4, to: SIMD16<UInt8>.self).evenHalf, to: UInt64.self)
+    #else
     bitCast(SIMD8<UInt8>(truncatingIfNeeded: bitCast(lanes, to: SIMD8<UInt16>.self) &>> 4), to: UInt64.self)
+    #endif
 }
 
 /// attributeWindow(_:at:) for sixteen code units given as their low bytes and their high bytes.
-@inline(always)
 private func classifyAttributeWindow(lowBytes: SIMD16<UInt8>, highBytes: SIMD16<UInt8>) -> AttributeWindow {
     // A code unit's class is the bits its low four bits select in the first table, and its next four in the second:
     // 0x01 'a'-'o', 0x02 'p'-'z', 0x04 digits, 0x08 '-', 0x10 '_', 0x40 'A'-'O' and 0x80 'P'-'Z'.
@@ -309,10 +312,17 @@ extension UInt16: HTMLFastPathCodeUnit {
     @inline(always)
     static func eightCodeUnits(_ input: Span<UInt16>, at offset: Int) -> (lowBytes: UInt64, highBytes: UInt64) {
         let units = input.bytes.load(fromByteOffset: offset &* 2, as: SIMD8<UInt16>.self)
+        #if _endian(little)
+        return (
+            UInt64(littleEndian: bitCast(bitCast(units, to: SIMD16<UInt8>.self).evenHalf, to: UInt64.self)),
+            UInt64(littleEndian: bitCast(bitCast(units, to: SIMD16<UInt8>.self).oddHalf, to: UInt64.self))
+        )
+        #else
         return (
             UInt64(littleEndian: bitCast(SIMD8<UInt8>(truncatingIfNeeded: units), to: UInt64.self)),
             UInt64(littleEndian: bitCast(SIMD8<UInt8>(truncatingIfNeeded: units &>> 8), to: UInt64.self))
         )
+        #endif
     }
 
     @inline(always)
@@ -910,17 +920,14 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
     var scanner: InputScanner<CodeUnit>
     let document: WebCore.Document
     let destinationParent: WebCore.ContainerNode
-    /// The attributes of the element being parsed, in order and without repeated names, are the first `attributeCount`.
-    ///
-    /// The slots past them hold an earlier element's, to be overwritten.
-    var attributes: [WebCore.Attribute] = []
-    /// Where the name of each of `attributes` is in the input.
-    var attributeNames: [AttributeNameLocation] = []
-    var attributeCount = 0
+    /// Overflow attribute storage used only when an element has more than 10 attributes (matching C++ Vector<Attribute, 10>).
+    var overflowAttributes = UniqueArray<WebCore.Attribute>()
+    /// Overflow attribute name locations used only when an element has more than 10 attributes.
+    var overflowAttributeNames = UniqueArray<AttributeNameLocation>()
     /// An attribute name of more than 16 code units with its ASCII upper-case letters lowered.
-    var foldedName: [CodeUnit] = []
+    var foldedName = UniqueArray<CodeUnit>()
     /// The characters of the escaped text or attribute value being parsed, from the start.
-    var decoded: [UInt16] = []
+    var decoded = UniqueArray<UInt16>()
 
     @_lifetime(copy input)
     init(input: Span<CodeUnit>, document: WebCore.Document, destinationParent: WebCore.ContainerNode) {
@@ -949,18 +956,23 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
     /// The loop parses the children of the innermost open element, or of destinationParent while no element is open.
     /// The start tag of an element that is not void opens it, and its end tag closes it.
     mutating func parse(_ context: FastPathTag) -> Bool {
+        // Stack-allocate the first 32 open elements (512 bytes) without zero-initializing unused slots.
+        withTemporaryAllocation(of: OpenElement.self, capacity: 32) { inlineOpen in
+            parseWithOpenStack(context, inlineOpen: &inlineOpen)
+        }
+    }
+
+    @inline(always)
+    mutating func parseWithOpenStack(
+        _ context: FastPathTag,
+        inlineOpen: inout OutputSpan<OpenElement>
+    ) -> Bool {
         let input = self.input
+        let inputCount = input.count
         var parent = ParentState(context: context)
         // The innermost open element, or nil while none is open.
         var current: WebCore.HTMLElement? = nil
-        // An entry for each open element, outermost first: the first ones in openParents and openParentStates, the
-        // rest in moreOpenElements. There are openElementCount of them, fewer than maximumElementDepth.
-        var openParents = [32 of WebCore.HTMLElement?](repeating: nil)
-        // A slot is written when its element opens, so the value they start with is never read.
-        var openParentStates = [32 of ParentState](
-            repeating: ParentState(tag: .a, inPhrasingContent: false, insideOfTagA: false, insideOfTagLi: false)
-        )
-        var moreOpenElements: [OpenElement] = []
+        var moreOpenElements = UniqueArray<OpenElement>()
         var openElementCount = 0
         while true {
             let text = scanText()
@@ -986,7 +998,7 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                 let textNode = WebCore.Text.create(document, consuming: WTF.String(decoded.span.extracting(0..<count)))
                 append(textNode.get(), to: current)
             }
-            if UInt(bitPattern: position) >= UInt(bitPattern: input.count) {
+            if UInt(bitPattern: position) >= UInt(bitPattern: inputCount) {
                 // The input ends inside an element unless none is open.
                 return current == nil
             }
@@ -1005,11 +1017,10 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                 element.finishParsingChildren()
                 // An element is open, so this does not wrap.
                 openElementCount &-= 1
-                if openElementCount < openParents.count {
-                    var parents = openParents.mutableSpan
-                    current = parents[openElementCount].take()
-                    let states = openParentStates.mutableSpan
-                    parent = states[openElementCount]
+                if moreOpenElements.isEmpty {
+                    let enclosing = inlineOpen.removeLast()
+                    current = enclosing.parent
+                    parent = enclosing.parentState
                 } else {
                     let enclosing = moreOpenElements.removeLast()
                     current = enclosing.parent
@@ -1035,11 +1046,8 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                 element.finishParsingChildren()
                 continue
             }
-            if openElementCount < openParents.count {
-                var parents = openParents.mutableSpan
-                parents[openElementCount] = current.take()
-                var states = openParentStates.mutableSpan
-                states[openElementCount] = parent
+            if !inlineOpen.isFull {
+                inlineOpen.append(OpenElement(parent: current.take(), parentState: parent))
             } else {
                 moreOpenElements.append(OpenElement(parent: current.take(), parentState: parent))
             }
@@ -1119,10 +1127,40 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
     ///
     /// Each name and value is interned with HTMLNameCache, name then value, attribute by attribute, including those of
     /// an attribute whose name repeats an earlier one's, which is dropped.
-    @inline(always)
+    @inline(never)
     mutating func parseAttributes(of element: WebCore.HTMLElement) -> Bool {
+        if unit(input, position) == greaterThanSign {
+            position &+= 1
+            // Always call parserSetAttributes even when empty (e.g. HTMLInputElement initializes m_inputType there).
+            element.parserSetAttributes(overflowAttributes.span.extracting(0..<0), .ParserFastPath)
+            return true
+        }
+        // Stack-allocate the first 10 attributes (matching C++ Vector<Attribute, 10>), keeping trivial
+        // AttributeNameLocation entries in a plain InlineArray to avoid a nested allocation closure.
+        return withTemporaryAllocation(of: WebCore.Attribute.self, capacity: 10) { inlineAttributes in
+            var inlineAttributeNames = InlineArray<10, AttributeNameLocation>(
+                repeating: AttributeNameLocation(start: 0, length: 0)
+            )
+            return parseAttributesWithBuffers(
+                of: element,
+                inlineAttributes: &inlineAttributes,
+                inlineAttributeNames: &inlineAttributeNames
+            )
+        }
+    }
+
+    @inline(always)
+    mutating func parseAttributesWithBuffers(
+        of element: WebCore.HTMLElement,
+        inlineAttributes: inout OutputSpan<WebCore.Attribute>,
+        inlineAttributeNames: inout InlineArray<10, AttributeNameLocation>
+    ) -> Bool {
         let input = self.input
-        attributeCount = 0
+        let inputCount = input.count
+        if !overflowAttributes.isEmpty {
+            overflowAttributes.removeAll()
+            overflowAttributeNames.removeAll()
+        }
         var hasDuplicateAttribute = false
         // cursor <= input.count throughout. It advances only past code units read, or within a window of sixteen code
         // units that remain, so none of the arithmetic on it overflows.
@@ -1143,7 +1181,7 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
             // the name's length, or 64 if the name runs past the window or there is no window.
             var window = AttributeWindow(nameCharacters: 0, upperCaseLetters: 0, valueDelimiters: 0)
             var nameBits = 64
-            if input.count &- nameStart >= 16 {
+            if inputCount &- nameStart >= 16 {
                 window = CodeUnit.attributeWindow(input, at: nameStart)
                 nameBits = (~window.nameCharacters).trailingZeroBitCount
             }
@@ -1160,7 +1198,7 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                     cursor &+= 1
                     c = unit(input, cursor)
                 }
-                if UInt(bitPattern: cursor) >= UInt(bitPattern: input.count) {
+                if UInt(bitPattern: cursor) >= UInt(bitPattern: inputCount) {
                     position = cursor
                     failed = true
                     return false
@@ -1201,7 +1239,13 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
             // A hash, which wraps.
             let nameHash = (unit(input, nameStart) | 0x20) &* 3 &+ UInt32(truncatingIfNeeded: nameLength)
             let nameHashBit: UInt64 = 1 << UInt64(nameHash & 63)
-            let isDuplicate = nameHashes & nameHashBit != 0 && repeatsAttributeName(nameStart, nameLength)
+            let isDuplicate =
+                nameHashes & nameHashBit != 0
+                && repeatsAttributeName(
+                    nameStart,
+                    nameLength,
+                    inlineAttributeNames: inlineAttributeNames.span.extracting(0..<inlineAttributes.count)
+                )
             nameHashes |= nameHashBit
             var value: AttributeValue = (0, 0, false)
             if isInWindow && c == equalsSign {
@@ -1259,7 +1303,9 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                     failedName: AttributeNameLocation(start: nameStart, length: nameLength),
                     isFolded: isFolded,
                     isDuplicate: isDuplicate,
-                    hasDuplicateAttribute: hasDuplicateAttribute
+                    hasDuplicateAttribute: hasDuplicateAttribute,
+                    inlineAttributes: &inlineAttributes,
+                    inlineAttributeNames: &inlineAttributeNames
                 )
             }
             skipWhitespace(input, &cursor)
@@ -1270,11 +1316,20 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
             if isDuplicate {
                 hasDuplicateAttribute = true
             } else {
-                keepAttribute(consume attribute, AttributeNameLocation(start: nameStart, length: nameLength))
+                keepAttribute(
+                    consume attribute,
+                    AttributeNameLocation(start: nameStart, length: nameLength),
+                    inlineAttributes: &inlineAttributes,
+                    inlineAttributeNames: &inlineAttributeNames
+                )
             }
         }
         position = cursor
-        element.parserSetAttributes(attributes.span.extracting(0..<attributeCount), .ParserFastPath)
+        if overflowAttributes.isEmpty {
+            element.parserSetAttributes(inlineAttributes.span, .ParserFastPath)
+        } else {
+            element.parserSetAttributes(overflowAttributes.span, .ParserFastPath)
+        }
         if hasDuplicateAttribute {
             element.setHasDuplicateAttribute(true)
         }
@@ -1292,7 +1347,9 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
         failedName: AttributeNameLocation,
         isFolded: Bool,
         isDuplicate: Bool,
-        hasDuplicateAttribute: Bool
+        hasDuplicateAttribute: Bool,
+        inlineAttributes: inout OutputSpan<WebCore.Attribute>,
+        inlineAttributeNames: inout InlineArray<10, AttributeNameLocation>
     ) -> Bool {
         let input = self.input
         var hasDuplicateAttribute = hasDuplicateAttribute
@@ -1307,7 +1364,12 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
             if isDuplicate {
                 hasDuplicateAttribute = true
             } else {
-                keepAttribute(WebCore.Attribute(name, value), nameLocation)
+                keepAttribute(
+                    WebCore.Attribute(name, value),
+                    nameLocation,
+                    inlineAttributes: &inlineAttributes,
+                    inlineAttributeNames: &inlineAttributeNames
+                )
             }
             // The next name: name characters other than upper case, then any name characters.
             let nameStart = cursor
@@ -1336,7 +1398,11 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                     c = unit(input, cursor)
                 }
                 if c == greaterThanSign {
-                    element.parserSetAttributes(attributes.span.extracting(0..<attributeCount), .ParserFastPath)
+                    if overflowAttributes.isEmpty {
+                        element.parserSetAttributes(inlineAttributes.span, .ParserFastPath)
+                    } else {
+                        element.parserSetAttributes(overflowAttributes.span, .ParserFastPath)
+                    }
                     if hasDuplicateAttribute {
                         element.setHasDuplicateAttribute(true)
                     }
@@ -1352,7 +1418,11 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                 value = scanAttributeValueAfterFailure(&cursor)
                 skipWhitespace(input, &cursor)
             }
-            isDuplicate = repeatsAttributeName(nameStart, nameLength)
+            isDuplicate = repeatsAttributeName(
+                nameStart,
+                nameLength,
+                inlineAttributeNames: inlineAttributeNames.span.extracting(0..<inlineAttributes.count)
+            )
         }
     }
 
@@ -1421,9 +1491,13 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
     /// Whether the attribute name of `length` code units at `start` equals, ignoring ASCII case, the name of one of
     /// the element's attributes so far.
     @inline(never)
-    func repeatsAttributeName(_ start: Int, _ length: Int) -> Bool {
+    func repeatsAttributeName(
+        _ start: Int,
+        _ length: Int,
+        inlineAttributeNames: Span<AttributeNameLocation>
+    ) -> Bool {
         let input = self.input
-        let names = attributeNames.span.extracting(0..<attributeCount)
+        let names = overflowAttributeNames.isEmpty ? inlineAttributeNames : overflowAttributeNames.span
         var i = 0
         while UInt(bitPattern: i) < UInt(bitPattern: names.count) {
             let other = names[i]
@@ -1464,7 +1538,7 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
             }
             return CodeUnit.makeAttributeQualifiedName(folded.span.extracting(0..<name.count))
         }
-        foldedName.removeAll(keepingCapacity: true)
+        foldedName.removeAll()
         var i = 0
         while UInt(bitPattern: i) < UInt(bitPattern: name.count) {
             let c = name[i]
@@ -1493,24 +1567,52 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
         CodeUnit.makeAttributeValue(input.extracting(0..<0))
     }
 
-    /// Adds an attribute to the element's, in the next slot of `attributes`.
+    /// Adds an attribute to the element's, using the stack-allocated inline OutputSpan for <= 10 attributes.
     @inline(always)
-    mutating func keepAttribute(_ attribute: consuming WebCore.Attribute, _ nameLocation: AttributeNameLocation) {
-        let i = attributeCount
-        // There are fewer attributes than code units in the input, so i + 1 does not overflow.
-        attributeCount = i &+ 1
-        if i < attributes.count {
-            attributes[i] = attribute
-            attributeNames[i] = nameLocation
+    mutating func keepAttribute(
+        _ attribute: consuming WebCore.Attribute,
+        _ nameLocation: AttributeNameLocation,
+        inlineAttributes: inout OutputSpan<WebCore.Attribute>,
+        inlineAttributeNames: inout InlineArray<10, AttributeNameLocation>
+    ) {
+        let count = inlineAttributes.count
+        if overflowAttributes.isEmpty && count < 10 {
+            inlineAttributeNames[count] = nameLocation
+            inlineAttributes.append(consume attribute)
             return
         }
-        if attributes.capacity == 0 {
-            // As HTMLToken::AttributeList's inline capacity.
-            attributes.reserveCapacity(10)
-            attributeNames.reserveCapacity(10)
+        keepAttributeOverflow(
+            consume attribute,
+            nameLocation,
+            inlineAttributes: &inlineAttributes,
+            inlineAttributeNames: &inlineAttributeNames
+        )
+    }
+
+    @inline(never)
+    mutating func keepAttributeOverflow(
+        _ attribute: consuming WebCore.Attribute,
+        _ nameLocation: AttributeNameLocation,
+        inlineAttributes: inout OutputSpan<WebCore.Attribute>,
+        inlineAttributeNames: inout InlineArray<10, AttributeNameLocation>
+    ) {
+        if overflowAttributes.isEmpty {
+            let count = inlineAttributes.count
+            overflowAttributes.reserveCapacity(count + 8)
+            overflowAttributeNames.reserveCapacity(count + 8)
+            do {
+                let attrs = inlineAttributes.span
+                var i = 0
+                while UInt(bitPattern: i) < UInt(bitPattern: count) {
+                    overflowAttributes.append(attrs[i])
+                    overflowAttributeNames.append(inlineAttributeNames[i])
+                    i &+= 1
+                }
+            }
+            inlineAttributes.removeAll()
         }
-        attributes.append(attribute)
-        attributeNames.append(nameLocation)
+        overflowAttributes.append(consume attribute)
+        overflowAttributeNames.append(nameLocation)
     }
 
     /// Scans an attribute value after its `=` at `cursor`, quoted or not, and advances `cursor` past it.
@@ -1664,7 +1766,10 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
         var index = 0
         if decoded.isEmpty {
             // Room for most runs, so most parses allocate this once.
-            decoded = [UInt16](repeating: 0, count: 256)
+            decoded.reserveCapacity(256)
+            for _ in 0..<256 {
+                decoded.append(0)
+            }
         }
         while true {
             let stop: DecodeStop
@@ -1683,7 +1788,10 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
                 return (stop, cursor, index)
             }
             let count = decoded.count
-            decoded.append(contentsOf: repeatElement(0, count: count))
+            decoded.reserveCapacity(count + count)
+            for _ in 0..<count {
+                decoded.append(0)
+            }
         }
     }
 }

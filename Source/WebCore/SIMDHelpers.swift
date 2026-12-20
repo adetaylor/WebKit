@@ -38,7 +38,7 @@ func anyHighBit(_ v: SIMD16<UInt8>) -> Bool {
 /// 0xFF in each lane of `v` whose top bit is set, 0 in the others (CMLT on arm64).
 @inline(always)
 func signLanes(_ v: SIMD16<UInt8>) -> SIMD16<UInt8> {
-    SIMD16<UInt8>(truncatingIfNeeded: SIMD16<Int8>(truncatingIfNeeded: v) &>> 7)
+    bitCast(bitCast(v, to: SIMD16<Int8>.self) &>> 7, to: SIMD16<UInt8>.self)
 }
 
 /// The number of leading lanes of `v` below 0x80: 16 when all are.
@@ -62,7 +62,14 @@ func widenHigh(_ v: SIMD16<UInt8>) -> SIMD8<UInt16> {
 /// The low byte of each 16-bit lane of `low` then `high`, as sixteen bytes.
 @inline(always)
 func narrowToLowBytes(_ low: SIMD8<UInt16>, _ high: SIMD8<UInt16>) -> SIMD16<UInt8> {
+    #if _endian(little)
+    SIMD16(
+        lowHalf: bitCast(low, to: SIMD16<UInt8>.self).evenHalf,
+        highHalf: bitCast(high, to: SIMD16<UInt8>.self).evenHalf
+    )
+    #else
     SIMD16(lowHalf: SIMD8<UInt8>(truncatingIfNeeded: low), highHalf: SIMD8<UInt8>(truncatingIfNeeded: high))
+    #endif
 }
 
 /// True when any 16-bit lane of `v` is at least `limit`.
