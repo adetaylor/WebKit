@@ -250,7 +250,7 @@ extension WebCore.StyleProperties {
 /// with no escape.
 internal func cssomStylePropertiesAsText(
     _ properties: borrowing WebCore.StyleProperties,
-    _ context: WebCore.CSS.SerializationContext
+    _ context: borrowing WebCore.CSS.SerializationContext
 ) -> WTF.String {
     var result = WTF.StringBuilder()
 

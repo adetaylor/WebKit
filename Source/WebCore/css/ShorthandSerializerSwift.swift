@@ -1114,26 +1114,26 @@ private struct ShorthandSerializer<Source: ShorthandValueSource & ~Copyable & ~E
         assert(length == 4)
         var horizontalRadii = [4 of WebCore.CSSValue?](repeating: nil)
         var verticalRadii = [4 of WebCore.CSSValue?](repeating: nil)
+        var needsBoth = false
         for index in 0..<4 {
             let value = longhandValue(index)
-            horizontalRadii[index] = value.first()
-            verticalRadii[index] = value.second()
-        }
-
-        var serializeBoth = false
-        for index in 0..<4 {
-            if !horizontalRadii[index]!.equals(verticalRadii[index]!) {
-                serializeBoth = true
-                break
+            let first = value.first()
+            let second = value.second()
+            horizontalRadii[index] = first
+            verticalRadii[index] = second
+            if !first.equals(second) {
+                needsBoth = true
             }
         }
+
+        let serializeBoth = needsBoth
 
         var builder = WTF.StringBuilder()
 
         func appendRadii(
             _ builder: inout WTF.StringBuilder,
             _ r: borrowing [4 of WebCore.CSSValue?],
-            context: WebCore.CSS.SerializationContext
+            context: borrowing WebCore.CSS.SerializationContext
         ) {
             let r0 = r[0]!
             let r1 = r[1]!

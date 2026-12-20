@@ -128,6 +128,7 @@ private:
 
     friend Ref<MutableStyleProperties> cssomPropertySetStylePropertiesMutableSet(const PropertySetCSSStyleProperties&);
     friend bool cssomPropertySetApplyMutation(PropertySetCSSStyleProperties&, CSSPropertyID, const String&, const String&, IsImportant);
+    friend bool cssomPropertySetApplyPropertyID(PropertySetCSSStyleProperties&, CSSPropertyID, const String&, IsImportant);
     friend CSSOMRemovePropertyResult cssomPropertySetStylePropertiesApplyRemoveProperty(PropertySetCSSStyleProperties&, CSSPropertyID, const String&);
 };
 

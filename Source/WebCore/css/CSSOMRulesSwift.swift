@@ -262,7 +262,7 @@ extension WebCore.CSSPositionTryRule {
 
 extension WebCore.StyleRuleViewTransition {
     fileprivate func cssomNavigation() -> WTF.AtomString {
-        guard let nav = Optional(fromCxx: self.m_navigation) else {
+        guard let nav = Optional(fromCxx: self.navigation()) else {
             return WTF.AtomString(cssomEmptyWTFString())
         }
         if nav == .Auto {
@@ -275,7 +275,7 @@ extension WebCore.StyleRuleViewTransition {
         var builder = WTF.StringBuilder()
         appendASCIILiteral(&builder, "@view-transition { ")
 
-        if let nav = Optional(fromCxx: self.m_navigation) {
+        if let nav = Optional(fromCxx: self.navigation()) {
             appendASCIILiteral(&builder, "navigation: ")
             if nav == .Auto {
                 appendASCIILiteral(&builder, "auto")
@@ -285,7 +285,7 @@ extension WebCore.StyleRuleViewTransition {
             appendASCIILiteral(&builder, "; ")
         }
 
-        if self.m_explicitlySetTypes {
+        if self.explicitlySetTypes() {
             appendASCIILiteral(&builder, "types:")
             let count = self.m_types.size()
             if count > 0 {
