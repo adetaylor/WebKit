@@ -40,6 +40,7 @@
 #include <wtf/JSONValues.h>
 #include <wtf/Lock.h>
 #include <wtf/MediaTime.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadAssertions.h>
 
 namespace JSC {
@@ -84,8 +85,8 @@ public:
     ~TextTrackCue();
 
     // ContextDestructionObserver.
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
     USING_CAN_MAKE_WEAKPTR(EventTarget);
 
     void didMoveToNewDocument(Document&);
