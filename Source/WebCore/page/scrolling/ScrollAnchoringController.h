@@ -153,6 +153,30 @@ private:
     // Swift finds FrameView::frame(), not the LocalFrame& override, so it cannot reach the frame's document.
     Document* frameDocument() const;
 
+    // Swift emits dynamic exclusivity checks when reading or writing fields of a shared reference directly;
+    // reach these main-thread members through inline accessors instead.
+    ALWAYS_INLINE RenderObject* anchorObjectField() const { return m_anchorObject.get(); }
+    ALWAYS_INLINE void setAnchorObjectField(RenderObject* object) { m_anchorObject = object; }
+    ALWAYS_INLINE FloatPoint lastAnchorOffsetField() const { return m_lastAnchorOffset; }
+    ALWAYS_INLINE void setLastAnchorOffsetField(FloatPoint offset) { m_lastAnchorOffset = offset; }
+    ALWAYS_INLINE void clearAnchorFields() { m_anchorObject = nullptr; m_lastAnchorOffset = { }; }
+    ALWAYS_INLINE bool isUpdatingScrollPositionForAnchoringField() const { return m_isUpdatingScrollPositionForAnchoring; }
+    ALWAYS_INLINE void setIsUpdatingScrollPositionForAnchoringField(bool value) { m_isUpdatingScrollPositionForAnchoring = value; }
+    ALWAYS_INLINE bool exchangeIsUpdatingScrollPositionForAnchoringField(bool value) { return std::exchange(m_isUpdatingScrollPositionForAnchoring, value); }
+    ALWAYS_INLINE bool isQueuedForScrollPositionUpdateField() const { return m_isQueuedForScrollPositionUpdate; }
+    ALWAYS_INLINE void setIsQueuedForScrollPositionUpdateField(bool value) { m_isQueuedForScrollPositionUpdate = value; }
+    ALWAYS_INLINE bool exchangeIsQueuedForScrollPositionUpdateField(bool value) { return std::exchange(m_isQueuedForScrollPositionUpdate, value); }
+    ALWAYS_INLINE bool isAnchoringSuppressedByStyleChangeField() const { return m_anchoringSuppressedByStyleChange; }
+    ALWAYS_INLINE void setAnchoringSuppressedByStyleChangeField(bool value) { m_anchoringSuppressedByStyleChange = value; }
+    ALWAYS_INLINE unsigned inScrollEventCountField() const { return m_inScrollEventCount; }
+    ALWAYS_INLINE void incrementInScrollEventCountField() { ++m_inScrollEventCount; }
+    ALWAYS_INLINE void decrementInScrollEventCountField() { ASSERT(m_inScrollEventCount); --m_inScrollEventCount; }
+    ALWAYS_INLINE unsigned suppressionCountField() const { return m_suppressionCount; }
+    ALWAYS_INLINE void incrementSuppressionCountField() { ++m_suppressionCount; }
+    ALWAYS_INLINE void decrementSuppressionCountField() { ASSERT(m_suppressionCount); --m_suppressionCount; }
+    ALWAYS_INLINE void resetDisablementHeuristicField() { m_disablementHeuristic.reset(); }
+    ALWAYS_INLINE bool disabledByHeuristicField(IntSize adjustment) { return m_disablementHeuristic.disabledByHeuristic(adjustment); }
+
     CheckedRef<ScrollableArea> m_owningScrollableArea;
     SingleThreadWeakPtr<RenderObject> m_anchorObject;
     FloatPoint m_lastAnchorOffset;
