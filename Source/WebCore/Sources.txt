@@ -1792,7 +1792,6 @@ html/shadow/TextPlaceholderElement.cpp
 html/track/AudioTrack.cpp
 html/track/AudioTrackConfiguration.cpp
 html/track/AudioTrackList.cpp
-html/track/BufferedLineReader.cpp
 html/track/DataCue.cpp
 html/track/InbandDataTextTrack.cpp
 html/track/InbandGenericTextTrack.cpp
@@ -1810,7 +1809,6 @@ html/track/TrackListBase.cpp
 html/track/VTTCue.cpp
 html/track/VTTRegion.cpp
 html/track/VTTRegionList.cpp
-html/track/VTTScanner.cpp
 html/track/VideoTrack.cpp
 html/track/VideoTrackConfiguration.cpp
 html/track/VideoTrackList.cpp

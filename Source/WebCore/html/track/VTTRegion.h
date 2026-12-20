@@ -45,7 +45,6 @@ namespace WebCore {
 
 class HTMLDivElement;
 class VTTCueBox;
-class VTTScanner;
 
 class WEBCORE_EXPORT VTTRegion final
     : public RefCounted<VTTRegion>
@@ -120,20 +119,6 @@ private:
     void startTimer();
     void stopTimer();
     void scrollTimerFired();
-
-    enum RegionSetting {
-        None,
-        Id,
-        Width,
-        Lines,
-        RegionAnchor,
-        ViewportAnchor,
-        Scroll
-    };
-
-    NODELETE RegionSetting scanSettingName(VTTScanner&);
-
-    void parseSettingValue(RegionSetting, VTTScanner&);
 
     static const AtomString& textTrackCueContainerScrollingClass();
 

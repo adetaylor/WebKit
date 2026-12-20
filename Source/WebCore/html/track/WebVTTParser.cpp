@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2011, 2013 Google Inc. All rights reserved.
  * Copyright (C) 2013 Cable Television Labs, Inc.
+ * Copyright (C) 2013, Opera Software ASA. All rights reserved.
  * Copyright (C) 2011-2020 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -43,10 +44,11 @@
 #include "StyleRuleImport.h"
 #include "StyleSheetContents.h"
 #include "Text.h"
-#include "VTTScanner.h"
+#include "WebCore-Swift.h"
 #include "WebVTTElement.h"
 #include "WebVTTTokenizer.h"
 #include <wtf/TZoneMallocInlines.h>
+#include <wtf/unicode/CharacterNames.h>
 
 namespace WebCore {
 
@@ -61,38 +63,9 @@ constexpr unsigned fileIdentifierLength = 6;
 constexpr unsigned regionIdentifierLength = 6;
 constexpr unsigned styleIdentifierLength = 5;
 
-bool WebVTTParser::parseFloatPercentageValue(VTTScanner& valueScanner, double& percentage)
+static MediaTime mediaTime(const WebVTTTimeStamp& timeStamp)
 {
-    double number;
-    bool isNegative = false;
-    if (!valueScanner.scanDouble(number, &isNegative))
-        return false;
-    // '%' must be present and at the end of the setting value.
-    if (!valueScanner.scan('%'))
-        return false;
-
-    if (isNegative || number > 100)
-        return false;
-
-    percentage = number;
-    return true;
-}
-
-bool WebVTTParser::parseFloatPercentageValuePair(VTTScanner& valueScanner, char delimiter, FloatPoint& valuePair)
-{
-    double firstCoord;
-    if (!parseFloatPercentageValue(valueScanner, firstCoord))
-        return false;
-
-    if (!valueScanner.scan(delimiter))
-        return false;
-
-    double secondCoord;
-    if (!parseFloatPercentageValue(valueScanner, secondCoord))
-        return false;
-
-    valuePair = FloatPoint(firstCoord, secondCoord);
-    return true;
+    return MediaTime::createWithDouble((timeStamp.hours * secondsPerHour) + (timeStamp.minutes * secondsPerMinute) + timeStamp.seconds + (timeStamp.milliseconds * secondsPerMillisecond));
 }
 
 WebVTTParser::WebVTTParser(WebVTTParserClient& client, Document& document)
@@ -122,8 +95,9 @@ Vector<Ref<StyleSheetContents>> WebVTTParser::takeStyleSheets()
 void WebVTTParser::parseFileHeader(String&& data)
 {
     m_state = Initial;
-    m_lineReader.reset();
-    m_lineReader.append(WTF::move(data));
+    m_buffer.clear();
+    m_lineState = { };
+    appendToBuffer(WTF::move(data));
     parse();
     if (!m_regionList.isEmpty())
         m_client.newRegionsParsed();
@@ -133,8 +107,35 @@ void WebVTTParser::parseFileHeader(String&& data)
 
 void WebVTTParser::parseBytes(std::span<const uint8_t> data)
 {
-    m_lineReader.append(m_decoder->decode(data));
+    appendToBuffer(m_decoder->decode(data));
     parse();
+}
+
+void WebVTTParser::appendToBuffer(String&& data)
+{
+    ASSERT(!m_lineState.endOfStream);
+    if (data.isEmpty())
+        return;
+
+    // NULs are transformed into U+FFFD (REPLACEMENT CHAR.) in step 1 of the WebVTT parser algorithm.
+    data = makeStringByReplacingAll(data, '\0', replacementCharacter);
+    // The characters read already are dropped once they are half the buffer, so that a line which grows over many
+    // chunks is not copied again for each.
+    if (m_lineState.position >= m_buffer.length() / 2) {
+        auto unread = StringView(m_buffer).substring(m_lineState.position).toString();
+        m_buffer.clear();
+        m_buffer.append(unread);
+        m_lineState.scanned -= m_lineState.position;
+        m_lineState.position = 0;
+    }
+    m_buffer.append(data);
+}
+
+std::optional<String> WebVTTParser::nextLine()
+{
+    if (!(m_buffer.is8Bit() ? webVTTNextLine8(m_buffer.span8(), m_lineState) : webVTTNextLine16(m_buffer.span16(), m_lineState)))
+        return std::nullopt;
+    return StringView(m_buffer).substring(m_lineState.start, m_lineState.length).toString();
 }
 
 void WebVTTParser::parseCueData(const ISOWebVTTCue& data)
@@ -159,8 +160,8 @@ void WebVTTParser::parseCueData(const ISOWebVTTCue& data)
 
 void WebVTTParser::flush()
 {
-    m_lineReader.append(m_decoder->flush());
-    m_lineReader.appendEndOfStream();
+    appendToBuffer(m_decoder->flush());
+    m_lineState.endOfStream = true;
     parse();
     flushPendingCue();
 }
@@ -169,7 +170,7 @@ void WebVTTParser::parse()
 {    
     // WebVTT parser algorithm. (5.1 WebVTT file parsing.)
     // Steps 1 - 3 - Initial setup.
-    while (auto line = m_lineReader.nextLine()) {
+    while (auto line = nextLine()) {
         switch (m_state) {
         case Initial:
             // Steps 4 - 9 - Check for a valid WebVTT signature.
@@ -243,7 +244,7 @@ void WebVTTParser::fileFinished()
 
 void WebVTTParser::flushPendingCue()
 {
-    ASSERT(m_lineReader.isAtEndOfStream());
+    ASSERT(m_lineState.endOfStream && m_lineState.position == m_buffer.length());
     // If we're in the CueText state when we run out of data, we emit the pending cue.
     if (m_state == CueText)
         createNewCue();
@@ -437,32 +438,18 @@ WebVTTParser::ParseState WebVTTParser::collectTimingsAndSettings(const String& l
     if (line.isEmpty())
         return BadCue;
 
-    VTTScanner input(line);
-
     // Collect WebVTT cue timings and settings. (5.3 WebVTT cue timings and settings parsing.)
-    // Steps 1 - 3 - Let input be the string being parsed and position be a pointer into input
-    input.skipWhile<isASCIIWhitespace<char16_t>>();
+    WebVTTTimings timings { };
+    line.is8Bit() ? webVTTScanTimings8(line.span8(), timings) : webVTTScanTimings16(line.span16(), timings);
 
-    // Steps 4 - 5 - Collect a WebVTT timestamp. If that fails, then abort and return failure. Otherwise, let cue's text track cue start time be the collected time.
-    if (!collectTimeStamp(input, m_currentStartTime))
+    if (timings.hasStart)
+        m_currentStartTime = mediaTime(timings.start);
+    if (!timings.hasEnd)
         return BadCue;
-    
-    input.skipWhile<isASCIIWhitespace<char16_t>>();
-
-    // Steps 6 - 9 - If the next three characters are not "-->", abort and return failure.
-    if (!input.scan("-->"_span8))
-        return BadCue;
-    
-    input.skipWhile<isASCIIWhitespace<char16_t>>();
-
-    // Steps 10 - 11 - Collect a WebVTT timestamp. If that fails, then abort and return failure. Otherwise, let cue's text track cue end time be the collected time.
-    if (!collectTimeStamp(input, m_currentEndTime))
-        return BadCue;
-
-    input.skipWhile<isASCIIWhitespace<char16_t>>();
+    m_currentEndTime = mediaTime(timings.end);
 
     // Step 12 - Parse the WebVTT settings for the cue (conducted in TextTrackCue).
-    m_currentSettings = input.restOfInputAsString();
+    m_currentSettings = line.substring(timings.settingsStart);
     return CueText;
 }
 
@@ -582,51 +569,12 @@ bool WebVTTParser::collectTimeStamp(const String& line, MediaTime& timeStamp)
     if (line.isEmpty())
         return false;
 
-    VTTScanner input(line);
-    return collectTimeStamp(input, timeStamp);
-}
-
-bool WebVTTParser::collectTimeStamp(VTTScanner& input, MediaTime& timeStamp)
-{
-    // Collect a WebVTT timestamp (5.3 WebVTT cue timings and settings parsing.)
-    // Steps 1 - 4 - Initial checks, let most significant units be minutes.
-    enum Mode { minutes, hours };
-    Mode mode = minutes;
-
-    // Steps 5 - 7 - Collect a sequence of characters that are 0-9.
-    // If not 2 characters or value is greater than 59, interpret as hours.
-    unsigned value1;
-    unsigned value1Digits = input.scanDigits(value1);
-    if (!value1Digits)
-        return false;
-    if (value1Digits != 2 || value1 > 59)
-        mode = hours;
-
-    // Steps 8 - 11 - Collect the next sequence of 0-9 after ':' (must be 2 chars).
-    unsigned value2;
-    if (!input.scan(':') || input.scanDigits(value2) != 2)
-        return false;
-
-    // Step 12 - Detect whether this timestamp includes hours.
-    unsigned value3;
-    if (mode == hours || input.match(':')) {
-        if (!input.scan(':') || input.scanDigits(value3) != 2)
-            return false;
-    } else {
-        value3 = value2;
-        value2 = value1;
-        value1 = 0;
-    }
-
-    // Steps 13 - 17 - Collect next sequence of 0-9 after '.' (must be 3 chars).
-    unsigned value4;
-    if (!input.scan('.') || input.scanDigits(value4) != 3)
-        return false;
-    if (value2 > 59 || value3 > 59)
+    WebVTTTimeStamp found { };
+    if (!(line.is8Bit() ? webVTTCollectTimeStamp8(line.span8(), found) : webVTTCollectTimeStamp16(line.span16(), found)))
         return false;
 
     // Steps 18 - 19 - Calculate result.
-    timeStamp = MediaTime::createWithDouble((value1 * secondsPerHour) + (value2 * secondsPerMinute) + value3 + (value4 * secondsPerMillisecond));
+    timeStamp = mediaTime(found);
     return true;
 }
 

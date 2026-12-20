@@ -34,11 +34,11 @@
 
 #if ENABLE(VIDEO)
 
-#include <WebCore/BufferedLineReader.h>
 #include <WebCore/DocumentFragment.h>
 #include <WebCore/HTMLNames.h>
 #include <WebCore/TextResourceDecoder.h>
 #include <WebCore/VTTRegion.h>
+#include <WebCore/WebVTTSwiftTypes.h>
 #include <memory>
 #include <wtf/MediaTime.h>
 #include <wtf/TZoneMalloc.h>
@@ -51,7 +51,6 @@ using namespace HTMLNames;
 class Document;
 class ISOWebVTTCue;
 class StyleSheetContents;
-class VTTScanner;
 
 class WebVTTParserClient {
 public:
@@ -127,10 +126,6 @@ public:
 
     static bool collectTimeStamp(const String&, MediaTime&);
 
-    // Useful functions for parsing percentage settings.
-    static bool parseFloatPercentageValue(VTTScanner& valueScanner, double&);
-    static bool parseFloatPercentageValuePair(VTTScanner& valueScanner, char, FloatPoint&);
-
     // Input data to the parser to parse.
     void parseBytes(std::span<const uint8_t>);
     void parseFileHeader(String&&);
@@ -167,12 +162,15 @@ private:
     void createNewCue();
     void resetCueValues();
 
-    static bool collectTimeStamp(VTTScanner& input, MediaTime& timeStamp);
+    void appendToBuffer(String&&);
+    std::optional<String> nextLine();
 
     const WeakRef<Document, WeakPtrImplWithEventTargetData> m_document;
     ParseState m_state { Initial };
 
-    BufferedLineReader m_lineReader;
+    // The data received, with the lines already read until appendToBuffer() drops them, and where the next line starts in it.
+    StringBuilder m_buffer;
+    WebVTTLineReaderState m_lineState { };
     const Ref<TextResourceDecoder> m_decoder;
     String m_currentId;
     MediaTime m_currentStartTime;

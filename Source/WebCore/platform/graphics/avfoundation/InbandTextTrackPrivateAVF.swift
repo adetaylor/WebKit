@@ -175,6 +175,41 @@ private func makeColor(fromARGB value: AnyObject) -> WebCore.Color? {
     )
 }
 
+// The cue's settings, which only this file sets (the class names this file as its private file).
+extension WebCore.InbandGenericCue {
+    fileprivate func setPreventLineWrapping(_ value: Bool) { m_cueData.m_preventLineWrapping = value }
+    fileprivate func setAlign(_ value: WebCore.GenericCueData.Alignment) { m_cueData.m_align = value }
+    fileprivate func setLine(_ value: Double) { m_cueData.m_line = value }
+    fileprivate func setPosition(_ value: Double) { m_cueData.m_position = value }
+    fileprivate func setSize(_ value: Double) { m_cueData.m_size = value }
+    fileprivate func setBaseFontSize(_ value: Double) { m_cueData.m_baseFontSize = value }
+    fileprivate func setRelativeFontSize(_ value: Double) { m_cueData.m_relativeFontSize = value }
+    fileprivate func setFontName(_ value: WTF.String) { m_cueData.m_fontName = value }
+    fileprivate func setForegroundColor(_ value: WebCore.Color) { m_cueData.m_foregroundColor = value }
+    fileprivate func setBackgroundColor(_ value: WebCore.Color) { m_cueData.m_backgroundColor = value }
+    fileprivate func setHighlightColor(_ value: WebCore.Color) { m_cueData.m_highlightColor = value }
+    fileprivate func setStatus(_ value: WebCore.GenericCueData.Status) { m_cueData.m_status = value }
+
+    // AVFoundation cue "position" is to the center of the text so calculate the correct position and positionAlign
+    // relative to the cue's indicated alignment, size, and initial position.
+    fileprivate func convertCenterPositionToStart() {
+        if m_cueData.m_position >= 0 && m_cueData.m_size >= 0 {
+            switch m_cueData.m_align {
+            case .None, .Middle, .Start:
+                // By default, VTT cues alignment align as "start", and AVFoundation generates "middle" alignment cues
+                // for single line cues and multi-line cues with lines of equal length, so "middle" is treated as "start".
+                m_cueData.m_positionAlign = .Start
+                m_cueData.m_position -= m_cueData.m_size / 2
+            case .End:
+                m_cueData.m_positionAlign = .End
+                m_cueData.m_position += m_cueData.m_size / 2
+            @unknown default:
+                break
+            }
+        }
+    }
+}
+
 // The content and settings a cue's attributed string gives it, one run of the string at a time.
 private struct CueBuilder {
     private struct TagStrings {
@@ -386,22 +421,7 @@ private func processCueAttributes(_ attributedString: CFAttributedString, _ cueD
         builder.endRun(string, effectiveRange)
     }
 
-    // AVFoundation cue "position" is to the center of the text so calculate the correct position and positionAlign
-    // relative to the cue's indicated alignment, size, and initial position.
-    if cueData.position() >= 0 && cueData.size() >= 0 {
-        switch cueData.align() {
-        case .None, .Middle, .Start:
-            // By default, VTT cues alignment align as "start", and AVFoundation generates "middle" alignment cues
-            // for single line cues and multi-line cues with lines of equal length, so "middle" is treated as "start".
-            cueData.setPositionAlign(.Start)
-            cueData.setPosition(cueData.position() - cueData.size() / 2)
-        case .End:
-            cueData.setPositionAlign(.End)
-            cueData.setPosition(cueData.position() + cueData.size() / 2)
-        @unknown default:
-            break
-        }
-    }
+    cueData.convertCenterPositionToStart()
 
     if CFStringGetLength(builder.content) == 0 {
         return false
