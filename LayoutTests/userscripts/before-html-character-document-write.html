@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<body>
+<pre id="out"></pre>
+<script>
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    testRunner.waitUntilDone();
+}
+
+const reenterFrame = document.createElement("iframe");
+reenterFrame.src = "about:blank";
+reenterFrame.onload = () => {
+    reenterFrame.onload = null;
+    const doc = reenterFrame.contentDocument;
+    doc.open();
+    if (window.testRunner) {
+        testRunner.addUserScript(
+            "if (window !== window.top && !window.__injected) { window.__injected = true; if (location.href === 'about:srcdoc') { document.write('<span>Injected</span>'); document.close(); } else { document.write('<span>Injected-</span>'); } }",
+            true,
+            true
+        );
+    }
+    doc.write("Hello");
+    doc.close();
+    const sameParserOk = doc.documentElement !== null;
+
+    const srcdocFrame = document.createElement("iframe");
+    srcdocFrame.srcdoc = "Hello";
+    srcdocFrame.onload = () => {
+        const text = srcdocFrame.contentDocument.body.textContent;
+        const expected = window.testRunner ? "Injected" : "Hello";
+        const ok = sameParserOk && text === expected;
+        document.getElementById("out").textContent = ok ? "PASS" : "FAIL: " + JSON.stringify({ sameParserOk, text });
+        if (window.testRunner)
+            testRunner.notifyDone();
+    };
+    document.body.appendChild(srcdocFrame);
+};
+document.body.appendChild(reenterFrame);
+</script>
+</body>

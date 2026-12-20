@@ -83,18 +83,36 @@ struct AtomHTMLToken: ~Copyable {
     /// Moves the token out of `parts`, which is left ready for the next token.
     init(_ parts: inout WebCore.HTMLTokenAttributes) {
         type = parts.type
-        tagName = parts.tagName
-        swap(&storedName, &parts.name)
-        attributes.swap(&parts.attributes)
-        hasDuplicateAttribute = parts.hasDuplicateAttribute
-        selfClosing = parts.selfClosing
-        isReplacedNullCharacter = parts.isReplacedNullCharacter
-        forceQuirks = parts.forceQuirks
-        swap(&data, &parts.data)
-        swap(&publicIdentifier, &parts.publicIdentifier)
-        swap(&systemIdentifier, &parts.systemIdentifier)
-        parts.tagName = .Unknown
-        parts.hasDuplicateAttribute = false
+        switch type {
+        case .Character:
+            isReplacedNullCharacter = parts.isReplacedNullCharacter
+            swap(&data, &parts.data)
+        case .StartTag, .EndTag:
+            tagName = parts.tagName
+            swap(&storedName, &parts.name)
+            if !parts.attributes.isEmpty() {
+                attributes.swap(&parts.attributes)
+            }
+            hasDuplicateAttribute = parts.hasDuplicateAttribute
+            selfClosing = parts.selfClosing
+            parts.tagName = .Unknown
+            parts.hasDuplicateAttribute = false
+        default:
+            tagName = parts.tagName
+            swap(&storedName, &parts.name)
+            if !parts.attributes.isEmpty() {
+                attributes.swap(&parts.attributes)
+            }
+            hasDuplicateAttribute = parts.hasDuplicateAttribute
+            selfClosing = parts.selfClosing
+            isReplacedNullCharacter = parts.isReplacedNullCharacter
+            forceQuirks = parts.forceQuirks
+            swap(&data, &parts.data)
+            swap(&publicIdentifier, &parts.publicIdentifier)
+            swap(&systemIdentifier, &parts.systemIdentifier)
+            parts.tagName = .Unknown
+            parts.hasDuplicateAttribute = false
+        }
     }
 
     /// A start or end tag.
@@ -325,7 +343,6 @@ final class HTMLConstructionSite {
     /// The declarative shadow root attributes' names, made for the first template element.
     private var shadowRootAttributeNames: ShadowRootAttributeNames?
     /// HTMLNames' xhtmlNamespaceURI, made for the first element with a tag name HTMLNames does not have.
-    private var xhtmlNamespaceURI: WTF.AtomString?
 
     init(document: WebCore.Document, parserContentPolicy: UInt8, maximumDOMTreeDepth: UInt32) {
         fragment = nil
@@ -445,7 +462,15 @@ final class HTMLConstructionSite {
         swap(&queue, &taskQueue)
     }
 
+    @inline(always)
     func executeQueuedTasks() {
+        if firstTask != nil {
+            executeQueuedTasksSlow()
+        }
+    }
+
+    @inline(never)
+    private func executeQueuedTasksSlow() {
         // Move the queue into locals, as a task can re-enter the parser.
         guard var task = firstTask.take() else {
             return
@@ -1019,14 +1044,7 @@ final class HTMLConstructionSite {
         if elementName != .Unknown {
             return WebCore.qualifiedNameForElementName(elementName)
         }
-        let namespaceURI: WTF.AtomString
-        if let madeURI = xhtmlNamespaceURI {
-            namespaceURI = madeURI
-        } else {
-            namespaceURI = makeAtomString("http://www.w3.org/1999/xhtml")
-            xhtmlNamespaceURI = namespaceURI
-        }
-        return WebCore.QualifiedName(WTF.AtomString(), token.name, namespaceURI, .HTML, elementName)
+        return WebCore.QualifiedName(WTF.AtomString(), token.name, WebCore.htmlXHTMLNamespaceURI(), .HTML, elementName)
     }
 
     private func createElement(_ token: inout AtomHTMLToken, _ namespaceURI: WTF.AtomString) -> WebCore.Element {
@@ -1163,7 +1181,15 @@ final class HTMLConstructionSite {
         return index
     }
 
+    @inline(always)
     func reconstructTheActiveFormattingElements() {
+        if !activeFormattingElements.isEmpty {
+            reconstructTheActiveFormattingElementsSlow()
+        }
+    }
+
+    @inline(never)
+    private func reconstructTheActiveFormattingElementsSlow() {
         guard var unopenEntryIndex = indexOfFirstUnopenFormattingElement() else {
             return
         }

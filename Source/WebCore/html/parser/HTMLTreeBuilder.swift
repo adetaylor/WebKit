@@ -74,19 +74,46 @@ private func containsOnlyASCIIWhitespace(_ string: WTF.String) -> Bool {
 /// A token's characters are 8-bit exactly when they are all Latin-1, so a part taken out of them is a substring,
 /// with the width of the whole.
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct ExternalCharacterTokenBuffer {
-    private let text: WTF.String
+struct ExternalCharacterTokenBuffer: ~Copyable {
+    private var text: WTF.String
+    private var parser: WebCore.HTMLDocumentParser?
     private var start: UInt32 = 0
-    private let end: UInt32
+    private var end: UInt32
 
     init(_ text: WTF.String) {
         self.text = text
+        self.parser = nil
+        self.end = text.length()
+    }
+
+    init(parser: WebCore.HTMLDocumentParser) {
+        self.text = WTF.String()
+        self.parser = parser
+        self.end = UInt32(truncatingIfNeeded: parser.characterTokenLength())
+    }
+
+    /// Materializes any remaining borrowed character-token slice before an operation (such as BeforeHTML's
+    /// DocumentStart user script injection) that can synchronously re-enter the parser via document.write().
+    mutating func materializeFromParserIfNeeded() {
+        guard let parser else {
+            return
+        }
+        text =
+            start < end
+            ? parser.characterTokenSubstring(Int(start), Int(end - start), false)
+            : WTF.String()
+        start = 0
         end = text.length()
+        self.parser = nil
+        parser.clearPendingCharacterToken()
     }
 
     var isEmpty: Bool { start == end }
 
     private func character(_ index: UInt32) -> UInt16 {
+        if let parser {
+            return parser.characterTokenUnit(Int(index))
+        }
         if text.is8Bit() {
             let characters: Span<WTF.Latin1Character> = text.span8()
             return UInt16(characters[Int(index)].value)
@@ -120,32 +147,58 @@ struct ExternalCharacterTokenBuffer {
         if start == whitespaceStart {
             return WTF.String()
         }
+        if let parser {
+            return parser.characterTokenSubstring(Int(whitespaceStart), Int(start - whitespaceStart), true)
+        }
         return text.substring(whitespaceStart, start - whitespaceStart)
     }
 
     mutating func takeRemaining() -> WTF.String {
         let remainingStart = start
         start = end
+        if let parser {
+            if remainingStart == end {
+                return WTF.String()
+            }
+            return parser.characterTokenSubstring(Int(remainingStart), Int(end - remainingStart), false)
+        }
         return text.substring(remainingStart, end - remainingStart)
     }
 
     /// The whitespace among the remaining characters, as an 8-bit string, or the null string if there is none.
     /// The other characters are dropped.
     mutating func takeRemainingWhitespace() -> WTF.String {
-        var whitespace: [UInt8] = []
+        var inlineWhitespace = InlineArray<64, UInt8>(repeating: 0)
+        var overflowWhitespace = UniqueArray<UInt8>()
+        var count = 0
         while start < end {
             let character = character(start)
             if isASCIIWhitespace(character) {
-                whitespace.append(UInt8(truncatingIfNeeded: character))
+                let byte = UInt8(truncatingIfNeeded: character)
+                if count < 64 {
+                    inlineWhitespace[count] = byte
+                } else {
+                    if overflowWhitespace.isEmpty {
+                        overflowWhitespace.reserveCapacity(128)
+                        for i in 0..<64 {
+                            overflowWhitespace.append(inlineWhitespace[i])
+                        }
+                    }
+                    overflowWhitespace.append(byte)
+                }
+                count &+= 1
             }
             start += 1
         }
         // The null string when there is no whitespace, so that no text node is inserted (rather than an empty
         // one).
-        if whitespace.isEmpty {
+        if count == 0 {
             return WTF.String()
         }
-        return WTF.String(WTF.latin1CharactersOfBytes(whitespace.span))
+        if overflowWhitespace.isEmpty {
+            return WTF.String(WTF.latin1CharactersOfBytes(inlineWhitespace.span.extracting(0..<count)))
+        }
+        return WTF.String(WTF.latin1CharactersOfBytes(overflowWhitespace.span))
     }
 }
 
@@ -155,9 +208,18 @@ private func makeString16(_ string: WTF.String) -> WTF.String {
         return string
     }
     let characters: Span<WTF.Latin1Character> = string.span8()
-    var wide = [UInt16](repeating: 0, count: characters.count)
-    for index in characters.indices {
-        wide[index] = UInt16(characters[index].value)
+    let count = characters.count
+    if count <= 256 {
+        var inlineWide = InlineArray<256, UInt16>(repeating: 0)
+        for index in 0..<count {
+            inlineWide[index] = UInt16(characters[index].value)
+        }
+        return WTF.String(inlineWide.span.extracting(0..<count))
+    }
+    var wide = UniqueArray<UInt16>()
+    wide.reserveCapacity(count)
+    for index in 0..<count {
+        wide.append(UInt16(characters[index].value))
     }
     return WTF.String(wide.span)
 }
@@ -167,8 +229,8 @@ private func makeString16(_ string: WTF.String) -> WTF.String {
 /// StringBuilder appending each token's characters as UChar: 8-bit only while every append is one Latin-1
 /// character.
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct PendingTableCharacters {
-    private var parts: [WTF.String] = []
+struct PendingTableCharacters: ~Copyable {
+    private var parts = UniqueArray<WTF.String>()
     private var is8Bit = true
 
     var isEmpty: Bool { parts.isEmpty }
@@ -185,7 +247,7 @@ struct PendingTableCharacters {
 
     /// The characters, which are no longer pending.
     mutating func take() -> WTF.String {
-        var taken: [WTF.String] = []
+        var taken = UniqueArray<WTF.String>()
         swap(&taken, &parts)
         let takenIs8Bit = is8Bit
         is8Bit = true
@@ -198,15 +260,29 @@ struct PendingTableCharacters {
         }
         if takenIs8Bit {
             // Each part is one Latin-1 character.
-            var characters: [UInt8] = []
-            characters.reserveCapacity(taken.count)
-            for part in taken {
-                characters.append(UInt8(truncatingIfNeeded: Self.firstCharacter(part)))
+            let count = taken.count
+            if count <= 64 {
+                var inlineChars = InlineArray<64, UInt8>(repeating: 0)
+                for i in 0..<count {
+                    inlineChars[i] = UInt8(truncatingIfNeeded: Self.firstCharacter(taken[i]))
+                }
+                return WTF.String(WTF.latin1CharactersOfBytes(inlineChars.span.extracting(0..<count)))
+            }
+            var characters = UniqueArray<UInt8>()
+            characters.reserveCapacity(count)
+            for i in 0..<count {
+                characters.append(UInt8(truncatingIfNeeded: Self.firstCharacter(taken[i])))
             }
             return WTF.String(WTF.latin1CharactersOfBytes(characters.span))
         }
-        var characters: [UInt16] = []
-        for part in taken {
+        var totalLength = 0
+        for i in 0..<taken.count {
+            totalLength += Int(taken[i].length())
+        }
+        var characters = UniqueArray<UInt16>()
+        characters.reserveCapacity(totalLength)
+        for i in 0..<taken.count {
+            let part = taken[i]
             if part.is8Bit() {
                 let span: Span<WTF.Latin1Character> = part.span8()
                 for index in span.indices {
@@ -292,12 +368,14 @@ final class HTMLTreeBuilder {
     private var scriptToProcessStartPosition = HTMLTreeBuilder.uninitializedPosition
     /// A fragment's tokenizer flags for its context element are set by the first pump, which has the parser.
     private var needsTokenizerUpdateForContextElement: Bool
+    /// Cached tokenizer foreign-content flags to avoid per-token C++ calls and HTMLDocumentParser ref/deref when unchanged.
+    private var lastTokenizerForceNullReplacement = false
+    private var lastTokenizerShouldAllowCDATA = false
     /// The attribute names foreign content adjusts, made the first time each table is used.
     private var svgAttributeNames: AdjustedAttributeNames?
     private var mathMLAttributeNames: AdjustedAttributeNames?
     private var foreignAttributeNames: AdjustedAttributeNames?
-    /// The type attribute's name, and the font element's attributes that leave foreign content, made on first use.
-    private var typeAttributeName: WebCore.QualifiedName?
+    /// The font element's attributes that leave foreign content, made on first use.
     private var fontAttributeNames: FontAttributeNames?
     /// The foreign content namespaces and annotation-xml's encoding attribute name, made on first use.
     private var madeForeignContentNames: ForeignContentNames?
@@ -313,12 +391,7 @@ final class HTMLTreeBuilder {
 
     /// HTMLNames' typeAttr.
     private func typeAttribute() -> WebCore.QualifiedName {
-        if let name = typeAttributeName {
-            return name
-        }
-        let name = makeAttributeName("type")
-        typeAttributeName = name
-        return name
+        WebCore.htmlTypeAttr()
     }
 
     private static var uninitializedPosition: WTF.TextPosition {
@@ -408,7 +481,10 @@ final class HTMLTreeBuilder {
     @_expose(Cxx)
     func pump(_ parser: consuming WebCore.HTMLDocumentParser, allowYield: Bool) -> Bool {
         let saved = tree.enter(parser)
-        defer { tree.leave(saved) }
+        defer {
+            parser.clearPendingCharacterToken()
+            tree.leave(saved)
+        }
 
         if needsTokenizerUpdateForContextElement {
             // Characters are tokenized before any token reaches the tree builder, so the tokenizer flags implied
@@ -432,7 +508,6 @@ final class HTMLTreeBuilder {
         } while !parser.isStopped()
         return false
     }
-
 
     /// The end of the document: tells the document that parsing has finished, which can destroy the parser.
     @_expose(Cxx)
@@ -555,9 +630,15 @@ final class HTMLTreeBuilder {
             && !adjustedCurrentNodeIsHTMLIntegrationPoint(word)
             && !HTMLElementStack.isMathMLTextIntegrationPoint(word)
 
-        let parser = self.parser
-        parser.setTokenizerForceNullCharacterReplacement(inForeignContent)
-        parser.setTokenizerShouldAllowCDATA(adjustedCurrentNodeIsForeign)
+        if inForeignContent != lastTokenizerForceNullReplacement
+            || adjustedCurrentNodeIsForeign != lastTokenizerShouldAllowCDATA
+        {
+            lastTokenizerForceNullReplacement = inForeignContent
+            lastTokenizerShouldAllowCDATA = adjustedCurrentNodeIsForeign
+            let parser = self.parser
+            parser.setTokenizerForceNullCharacterReplacement(inForeignContent)
+            parser.setTokenizerShouldAllowCDATA(adjustedCurrentNodeIsForeign)
+        }
     }
 
     private func processToken(_ token: inout AtomHTMLToken) {
@@ -2149,6 +2230,11 @@ final class HTMLTreeBuilder {
         if token.isReplacedNullCharacter {
             return
         }
+        if token.data.isEmpty() {
+            var buffer = ExternalCharacterTokenBuffer(parser: self.parser)
+            processCharacterBuffer(&buffer)
+            return
+        }
         var characters = WTF.String()
         swap(&characters, &token.data)
         var buffer = ExternalCharacterTokenBuffer(characters)
@@ -2200,6 +2286,7 @@ final class HTMLTreeBuilder {
                 if buffer.isEmpty {
                     return
                 }
+                buffer.materializeFromParserIfNeeded()
                 defaultForBeforeHTML()
                 fallthrough
             case .BeforeHead:
@@ -2588,7 +2675,7 @@ final class HTMLTreeBuilder {
             tree.insertProcessingInstruction(&token)
         case .Character:
             // A 16-bit string, as WTF::String makes from the token's UChar characters.
-            let characters = makeString16(token.data)
+            let characters = token.data.isEmpty() ? self.parser.characterTokenString16() : makeString16(token.data)
             tree.insertTextNode(characters)
             if framesetOk && !token.isReplacedNullCharacter && !containsOnlyASCIIWhitespace(characters) {
                 framesetOk = false
@@ -2640,7 +2727,22 @@ final class HTMLTreeBuilder {
 }
 
 func makeAtomString(_ literal: Swift.String) -> WTF.AtomString {
-    let characters = Array(literal.utf8)
+    let utf8 = literal.utf8
+    let count = utf8.count
+    if count <= 64 {
+        var inlineChars = InlineArray<64, UInt8>(repeating: 0)
+        var i = 0
+        for byte in utf8 {
+            inlineChars[i] = byte
+            i &+= 1
+        }
+        return WTF.AtomString(WTF.String(WTF.latin1CharactersOfBytes(inlineChars.span.extracting(0..<count))))
+    }
+    var characters = UniqueArray<UInt8>()
+    characters.reserveCapacity(count)
+    for byte in utf8 {
+        characters.append(byte)
+    }
     return WTF.AtomString(WTF.String(WTF.latin1CharactersOfBytes(characters.span)))
 }
 

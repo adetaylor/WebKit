@@ -457,7 +457,7 @@ private struct HTMLEntitySearch {
 /// The characters a character reference is read from. `Consumed` is what the decoder has consumed of them, kept so
 /// that it can push them back.
 internal protocol HTMLEntitySource: ~Copyable, ~Escapable {
-    associatedtype Consumed
+    associatedtype Consumed: ~Copyable
 
     func isEmpty(_ consumed: borrowing Consumed) -> Bool
     func currentCharacter(_ consumed: borrowing Consumed) -> UInt16
@@ -469,12 +469,12 @@ internal protocol HTMLEntitySource: ~Copyable, ~Escapable {
 // FIXME: Internal for the reason HTMLFastPathCodeUnit (HTMLFastPathParser.swift) is: private declarations do not link
 // under ThinLTO on Windows.
 /// The characters consumed from a SegmentedString.
-internal struct ConsumedCharacters {
+internal struct ConsumedCharacters: ~Copyable {
     fileprivate static let inlineCapacity = 64
 
     fileprivate var inlineCharacters = InlineArray<64, UInt16>(repeating: 0)
     // All the consumed characters, once there are more than fit inline.
-    fileprivate var characters: [UInt16] = []
+    fileprivate var characters = UniqueArray<UInt16>()
     fileprivate var count = 0
 
     fileprivate mutating func append(_ character: UInt16) {
@@ -482,6 +482,7 @@ internal struct ConsumedCharacters {
             inlineCharacters[count] = character
         } else {
             if characters.isEmpty {
+                characters.reserveCapacity(Self.inlineCapacity &* 2)
                 for index in 0..<Self.inlineCapacity {
                     characters.append(inlineCharacters[index])
                 }

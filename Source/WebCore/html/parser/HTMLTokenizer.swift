@@ -92,27 +92,8 @@ extension WebCore.HTMLToken {
 ///   advancePastMultiple, advancePastMultiple8 and advancePastMultiple16;
 /// - the static entity table, and String's constructor from a span.
 ///
-/// For tag names and attributes, also:
-/// - HTMLToken's attributeCount, attributeName and attributeValue;
-/// - HTMLTokenizer::setTokenTagName, which calls findTagName and AtomString's constructor from a span;
-/// - HTMLTokenizer's reserveTokenAttributes, tokenAttributesContainLocalName, appendTokenAttribute and
-///   setTokenHasDuplicateAttribute, which reach the HTMLDocumentParser's HTMLTokenAttributes through
-///   s_tokenAttributes, and grow its Vector of Attribute;
-/// - HTMLNameCache's makeAttributeQualifiedName and makeAttributeValue, for 8-bit and 16-bit characters, which reach
-///   the name cache's arrays, WTF::equal, AtomStringImpl::add, QualifiedName's constructor, nullAtom and emptyAtom;
-/// - Attribute's constructor, and the destructors of QualifiedName, AtomString and Attribute, and of the cache
-///   entries they replace: StringImpl::destroy, AtomStringImpl::remove, QualifiedName::QualifiedNameImpl's
-///   destructor and fastFree.
-///
-/// For text and doctype tokens, also:
-/// - HTMLToken's data, and dataString, which calls String::make8Bit or String's constructor from a span;
-/// - HTMLTokenizer::setTokenText, and setTokenDoctype, which destroys the token's DoctypeData and calls
-///   StringImpl::create8BitIfPossible; both write the same HTMLTokenAttributes.
-///
 /// None of these reaches the tokenizer or the source except through what this file passes it, runs script or a
-/// callback, or uses another thread. Only setTokenTagName, the four attribute functions, setTokenText and setTokenDoctype reach the parser: they
-/// write HTMLDocumentParser::m_tokenAttributes, which is neither the tokenizer nor the input stream and which the
-/// parser reads after this returns. Scripts run from the tree builder, after this returns.
+/// callback, or uses another thread.
 @_expose(Cxx)
 func processHTMLTokenizerToken(
     _ tokenizer: inout WebCore.HTMLTokenizer,
@@ -126,7 +107,39 @@ func processHTMLTokenizerToken(
     return processToken(&tokenizer, &source, additionalAllowedCharacter)
 }
 
-/// The body of HTMLTokenizer::processToken.
+/// Entry point of HTMLTokenizer::processToken(SegmentedString&, HTMLTokenAttributes&).
+///
+/// C7 exclusivity justification for the three `inout` owning C++ value parameters:
+/// - `tokenizer` is `HTMLDocumentParser::m_tokenizer` (`*this`);
+/// - `source` is `HTMLDocumentParser::m_input.current()`, a distinct member of `HTMLDocumentParser`;
+/// - `attributes` is the stack-local `HTMLTokenAttributes` owned by `HTMLTreeBuilder.pump` (disjoint from both
+///   `tokenizer` and `source`, read by the parser only after this returns).
+///
+/// All three C++ types have non-trivial destructors, so ClangImporter passes them by address. While these borrows
+/// are live, Swift calls only the C++ functions listed on `processHTMLTokenizerToken` above plus:
+/// - HTMLToken's attributeCount, attributeName, attributeValue, data, dataString, and processingInstructionTargetCharacters;
+/// - HTMLTokenizer::setTokenTagName, reserveTokenAttributes, tokenAttributesContainLocalName, appendTokenAttribute,
+///   setTokenHasDuplicateAttribute, setTokenText, and setTokenDoctype (which write only the passed `attributes`);
+/// - HTMLNameCache's makeAttributeQualifiedName and makeAttributeValue, Attribute's constructor, and value destructors
+///   (StringImpl::destroy, AtomStringImpl::remove, QualifiedNameImpl::~QualifiedNameImpl, fastFree).
+///
+/// None of these reaches `tokenizer`, `source`, or `attributes` by any other path, runs script or a callback, or
+/// crosses threads. Scripts execute in `HTMLTreeBuilder` after this function returns.
+@_expose(Cxx)
+func processHTMLTokenizerTokenWithAttributes(
+    _ tokenizer: inout WebCore.HTMLTokenizer,
+    _ source: inout WebCore.SegmentedString,
+    _ additionalAllowedCharacter: UInt16,
+    _ attributes: inout WebCore.HTMLTokenAttributes
+) -> Bool {
+    // With no end tag to flush and nothing to read, the preprocessor's peek fails without changing anything.
+    if !tokenizer.hasBufferedEndTag && source.isEmpty() {
+        return tokenizer.haveBufferedCharacterToken
+    }
+    return processTokenWithAttributes(&tokenizer, &source, additionalAllowedCharacter, &attributes)
+}
+
+/// The body of HTMLTokenizer::processToken(SegmentedString&).
 ///
 /// It takes the tokenizer as an argument so that processHTMLTokenizerToken saves no registers before its check.
 @inline(never)
@@ -135,7 +148,22 @@ private func processToken(
     _ source: inout WebCore.SegmentedString,
     _ additionalAllowedCharacter: UInt16
 ) -> Bool {
-    tokenizer.processTokenMakingAttributes(from: &source, additionalAllowedCharacter: additionalAllowedCharacter)
+    tokenizer.processToken(from: &source, additionalAllowedCharacter: additionalAllowedCharacter)
+}
+
+/// The body of HTMLTokenizer::processToken(SegmentedString&, HTMLTokenAttributes&).
+@inline(never)
+private func processTokenWithAttributes(
+    _ tokenizer: inout WebCore.HTMLTokenizer,
+    _ source: inout WebCore.SegmentedString,
+    _ additionalAllowedCharacter: UInt16,
+    _ attributes: inout WebCore.HTMLTokenAttributes
+) -> Bool {
+    tokenizer.processTokenMakingAttributes(
+        from: &source,
+        additionalAllowedCharacter: additionalAllowedCharacter,
+        attributes: &attributes
+    )
 }
 
 // FIXME: Internal for the reason HTMLFastPathCodeUnit (HTMLFastPathParser.swift) is: private declarations do not link
@@ -757,9 +785,6 @@ private func advancePast<let length: Int>(
     return .didMatch
 }
 
-/// HTMLTokenizer::makesTokenAttributesBit, which HTMLTokenizer.cpp checks with a static_assert.
-private let makesTokenAttributesBit: UInt16 = 0x8000
-
 /// The shortest tag emitTagInCurrentSubstring emits: "<a>".
 private let shortestTagLength = 3
 
@@ -768,54 +793,51 @@ private let latinCapitalLetterZ: UInt16 = 0x5A
 private let graveAccent: UInt16 = 0x60
 
 extension WebCore.HTMLTokenizer {
-    /// Runs processToken, and makes the tag name and attributes of a tag token when `additionalAllowedCharacter`
-    /// has makesTokenAttributesBit.
+    /// Runs processToken, and makes the tag name, attributes, or text/doctype fields of the token into `attributes`.
     @inline(always)
     fileprivate mutating func processTokenMakingAttributes(
         from source: inout WebCore.SegmentedString,
-        additionalAllowedCharacter: UInt16
+        additionalAllowedCharacter: UInt16,
+        attributes: inout WebCore.HTMLTokenAttributes
     ) -> Bool {
-        let makesAttributes = additionalAllowedCharacter & makesTokenAttributesBit != 0
-        if makesAttributes && startsTagInDataState(&source) && emitTagInCurrentSubstring(&source) {
+        if startsTagInDataState(&source) && emitTagInCurrentSubstring(&source, &attributes) {
             return true
         }
-        let character = additionalAllowedCharacter & ~makesTokenAttributesBit
-        guard processToken(from: &source, additionalAllowedCharacter: character) else {
+        guard processToken(from: &source, additionalAllowedCharacter: additionalAllowedCharacter) else {
             return false
         }
-        if makesAttributes {
-            makeTokenAttributes()
-            if m_token.type() == .DOCTYPE {
-                setTokenDoctype()
-            }
+        makeTokenAttributes(&attributes)
+        if m_token.type() == .DOCTYPE {
+            setTokenDoctype(&attributes)
         }
         return true
     }
 
     /// AtomHTMLToken's tag name and initializeAttributes on m_token's attributes, for a tag token.
-    private func makeTokenAttributes() {
+    private func makeTokenAttributes(_ attributes: inout WebCore.HTMLTokenAttributes) {
         let type = m_token.type()
         guard type == .StartTag || type == .EndTag else {
-            makeTokenText(type)
+            makeTokenText(type, &attributes)
             return
         }
-        setTokenTagName()
+        setTokenTagName(&attributes)
         let count = m_token.attributeCount()
         guard count != 0 else {
             return
         }
         // As AtomHTMLToken::initializeAttributes, which keeps the size in an unsigned.
-        Self.reserveTokenAttributes(UInt32(truncatingIfNeeded: count))
+        Self.reserveTokenAttributes(&attributes, UInt32(truncatingIfNeeded: count))
         var index = 0
         while index < count {
             let name: Span<UInt16> = m_token.attributeName(index)
             if !name.isEmpty {
                 let qualifiedName = WebCore.HTMLNameCache.makeAttributeQualifiedName(name)
-                if Self.tokenAttributesContainLocalName(qualifiedName) {
-                    Self.setTokenHasDuplicateAttribute()
+                if Self.tokenAttributesContainLocalName(&attributes, qualifiedName) {
+                    Self.setTokenHasDuplicateAttribute(&attributes)
                 } else {
                     let value: Span<UInt16> = m_token.attributeValue(index)
                     Self.appendTokenAttribute(
+                        &attributes,
                         consuming: WebCore.Attribute(
                             consuming: consume qualifiedName,
                             consuming: WebCore.HTMLNameCache.makeAttributeValue(value)
@@ -829,20 +851,32 @@ extension WebCore.HTMLTokenizer {
 
     /// The rest of a token that is not a tag, for the tree builder, but for a DOCTYPE's setTokenDoctype.
     @inline(never)
-    private func makeTokenText(_ type: WebCore.HTMLToken.`Type`) {
-        let data: Span<UInt16> = m_token.data()
+    private func makeTokenText(_ type: WebCore.HTMLToken.`Type`, _ attributes: inout WebCore.HTMLTokenAttributes) {
         switch type {
         case .Character:
-            Self.setTokenText(consuming: WTF.AtomString(), consuming: m_token.dataString(), m_token.isReplacedNullCharacter())
+            // Leave character data in m_token.m_data for zero-copy borrowing in HTMLTreeBuilder.processCharacter().
+            Self.setTokenText(
+                &attributes,
+                consuming: WTF.AtomString(),
+                consuming: WTF.String(),
+                m_token.isReplacedNullCharacter()
+            )
         case .Comment:
-            Self.setTokenText(consuming: WTF.AtomString(), consuming: m_token.dataString(), false)
+            Self.setTokenText(&attributes, consuming: WTF.AtomString(), consuming: m_token.dataString(), false)
         case .ProcessingInstruction:
+            let data: Span<UInt16> = m_token.data()
             let targetCharacters: Span<WTF.Latin1Character> = m_token.processingInstructionTargetCharacters()
             let target = WebCore.HTMLNameCache.makeAttributeValue(targetCharacters)
             var instruction = WebCore.HTMLNameCache.makeAttributeValue(data)
-            Self.setTokenText(consuming: target, consuming: instruction.releaseString(), false)
+            Self.setTokenText(&attributes, consuming: target, consuming: instruction.releaseString(), false)
         case .DOCTYPE:
-            Self.setTokenText(consuming: WebCore.HTMLNameCache.makeAttributeValue(data), consuming: WTF.String(), false)
+            let data: Span<UInt16> = m_token.data()
+            Self.setTokenText(
+                &attributes,
+                consuming: WebCore.HTMLNameCache.makeAttributeValue(data),
+                consuming: WTF.String(),
+                false
+            )
         default:
             break
         }
@@ -870,7 +904,10 @@ extension WebCore.HTMLTokenizer {
     /// makeTokenAttributes does, from the source's characters, and leaves the tokenizer and the source as processToken
     /// would after the tag. Returns false, having changed nothing, for any other input.
     @inline(never)
-    private mutating func emitTagInCurrentSubstring(_ source: inout WebCore.SegmentedString) -> Bool {
+    private mutating func emitTagInCurrentSubstring(
+        _ source: inout WebCore.SegmentedString,
+        _ tokenAttributes: inout WebCore.HTMLTokenAttributes
+    ) -> Bool {
         if hasBufferedEndTag {
             return false
         }
@@ -879,14 +916,14 @@ extension WebCore.HTMLTokenizer {
             let characters: Span<UInt8> = source.currentSubstringBytes8()
             scannedTag = scanTagName(characters)
             if let tag = scannedTag, !tag.nameEndsAtWhitespace {
-                makeTagName(characters, tag)
+                makeTagName(characters, tag, &tokenAttributes)
             }
         }
         guard let tag = scannedTag else {
             return false
         }
         if tag.nameEndsAtWhitespace {
-            return emitTagWithAttributesInCurrentSubstring(&source, tag)
+            return emitTagWithAttributesInCurrentSubstring(&source, tag, &tokenAttributes)
         }
         return emitScannedTag(&source, tag)
     }
@@ -895,7 +932,8 @@ extension WebCore.HTMLTokenizer {
     @inline(never)
     private mutating func emitTagWithAttributesInCurrentSubstring(
         _ source: inout WebCore.SegmentedString,
-        _ scannedTag: ScannedTag
+        _ scannedTag: ScannedTag,
+        _ tokenAttributes: inout WebCore.HTMLTokenAttributes
     ) -> Bool {
         var tag = scannedTag
         // One for each bit of ScannedTag's foldedNames.
@@ -908,7 +946,7 @@ extension WebCore.HTMLTokenizer {
                     return false
                 }
             }
-            makeTag(characters, tag, attributes.span)
+            makeTag(characters, tag, attributes.span, &tokenAttributes)
         }
         return emitScannedTag(&source, tag)
     }
@@ -931,14 +969,15 @@ extension WebCore.HTMLTokenizer {
     private mutating func makeTag(
         _ characters: Span<UInt8>,
         _ tag: ScannedTag,
-        _ attributes: Span<ScannedAttribute>
+        _ attributes: Span<ScannedAttribute>,
+        _ tokenAttributes: inout WebCore.HTMLTokenAttributes
     ) {
-        makeTagName(characters, tag)
+        makeTagName(characters, tag, &tokenAttributes)
         guard tag.attributeCount != 0 else {
             return
         }
         // At most the 16 that emitTagWithAttributesInCurrentSubstring has room for.
-        Self.reserveTokenAttributes(UInt32(truncatingIfNeeded: tag.attributeCount))
+        Self.reserveTokenAttributes(&tokenAttributes, UInt32(truncatingIfNeeded: tag.attributeCount))
         var index = 0
         while index < tag.attributeCount {
             let attribute = attributes[index]
@@ -948,10 +987,11 @@ extension WebCore.HTMLTokenizer {
                 foldsName
                 ? makeFoldedAttributeName(name)
                 : WebCore.HTMLNameCache.makeAttributeQualifiedName(WTF.latin1CharactersOfBytes(name))
-            if Self.tokenAttributesContainLocalName(qualifiedName) {
-                Self.setTokenHasDuplicateAttribute()
+            if Self.tokenAttributesContainLocalName(&tokenAttributes, qualifiedName) {
+                Self.setTokenHasDuplicateAttribute(&tokenAttributes)
             } else {
                 Self.appendTokenAttribute(
+                    &tokenAttributes,
                     consuming: WebCore.Attribute(
                         consuming: consume qualifiedName,
                         consuming: WebCore.HTMLNameCache.makeAttributeValue(
@@ -968,7 +1008,11 @@ extension WebCore.HTMLTokenizer {
 
     /// The tag name part of makeTag.
     @inline(always)
-    private mutating func makeTagName(_ characters: Span<UInt8>, _ tag: ScannedTag) {
+    private mutating func makeTagName(
+        _ characters: Span<UInt8>,
+        _ tag: ScannedTag,
+        _ tokenAttributes: inout WebCore.HTMLTokenAttributes
+    ) {
         let nameStart = tag.isEndTag ? 2 : 1
         let firstCharacter = convertASCIIAlphaToLower(UInt16(characters[nameStart]))
         if tag.isEndTag {
@@ -992,7 +1036,7 @@ extension WebCore.HTMLTokenizer {
             m_token.setSelfClosing()
         }
 
-        setTokenTagName()
+        setTokenTagName(&tokenAttributes)
     }
 }
 
@@ -1658,20 +1702,36 @@ extension WebCore.HTMLTokenizer {
     /// Turns the processing instruction being tokenized back into the bogus comment that this input produced before
     /// processing instructions were parsed, from the target characters already collected in the token.
     private mutating func rewindToBogusCommentForProcessingInstructionTarget() {
-        var target: [UInt8] = []
+        var inlineTarget = InlineArray<32, UInt8>(repeating: 0)
+        var overflowTarget = UniqueArray<UInt8>()
+        var targetCount = 0
         do {
             let characters: Span<WTF.Latin1Character> = m_token.processingInstructionTargetCharacters()
-            target.reserveCapacity(characters.count)
-            for index in characters.indices {
-                target.append(characters[index].value)
+            targetCount = characters.count
+            if targetCount <= 32 {
+                for index in 0..<targetCount {
+                    inlineTarget[index] = characters[index].value
+                }
+            } else {
+                overflowTarget.reserveCapacity(targetCount)
+                for index in 0..<targetCount {
+                    overflowTarget.append(characters[index].value)
+                }
             }
         }
         m_token.clear()
         m_token.beginComment()
         m_token.appendToComment(CChar(questionMark))
         // The target is ASCII, so appending it a character at a time makes the same comment as appending it at once.
-        for character in target {
-            m_token.appendToComment(CChar(truncatingIfNeeded: character))
+        if targetCount <= 32 {
+            for index in 0..<targetCount {
+                m_token.appendToComment(CChar(truncatingIfNeeded: inlineTarget[index]))
+            }
+        } else {
+            let span = overflowTarget.span
+            for index in 0..<span.count {
+                m_token.appendToComment(CChar(truncatingIfNeeded: span[index]))
+            }
         }
     }
 
@@ -1844,7 +1904,7 @@ extension WebCore.HTMLTokenizer {
     /// The state machine of HTMLTokenizer::processToken.
     ///
     /// `additionalAllowedCharacter` is m_additionalAllowedCharacter. The loop reads this copy and writes both.
-    @inline(always)
+    @inline(never)
     fileprivate mutating func processToken(
         from source: inout WebCore.SegmentedString,
         additionalAllowedCharacter: UInt16

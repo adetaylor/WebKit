@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<svg id="s"><text id="t">Hello SVG</text><style id="st">.a{fill:red}</style><g id="cd"><![CDATA[CDATA text]]></g></svg>
+<math id="m"><annotation id="an">Math annotation</annotation></math>
+<pre id="out"></pre>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+const results = [
+    document.getElementById("t").textContent === "Hello SVG",
+    document.getElementById("st").textContent === ".a{fill:red}",
+    document.getElementById("cd").textContent === "CDATA text",
+    document.getElementById("an").textContent === "Math annotation",
+];
+document.getElementById("out").textContent = results.every(Boolean) ? "PASS" : "FAIL: " + JSON.stringify(results);
+</script>

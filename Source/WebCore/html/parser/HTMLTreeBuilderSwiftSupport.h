@@ -113,5 +113,7 @@ inline SlotAssignmentMode parseSlotAssignmentModeAttribute(const AtomString& val
 
 inline QualifiedName htmlNonceAttr() { return HTMLNames::nonceAttr; }
 inline QualifiedName htmlCustomelementregistryAttr() { return HTMLNames::customelementregistryAttr; }
+inline QualifiedName htmlTypeAttr() { return HTMLNames::typeAttr; }
+inline AtomString htmlXHTMLNamespaceURI() { return HTMLNames::xhtmlNamespaceURI; }
 
 } // namespace WebCore
