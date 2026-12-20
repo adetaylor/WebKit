@@ -50,7 +50,6 @@ using CSSSelectorMutableUInt8Span = std::span<uint8_t>;
 using CSSSelectorUInt32Span = std::span<const uint32_t>;
 
 bool cssSelectorMatchesTestPredicate(const Element&, uint8_t predicateId);
-bool cssSelectorMatchesLangItem(const Element&, AtomString identifier, bool wasQuoted);
 
 uint32_t elementSelectorQueryUInt32(const Element&, uint8_t kind, const AtomString& arg);
 AtomString elementSelectorQueryAtom(const Element&, uint8_t kind, uint32_t index, const AtomString& arg);

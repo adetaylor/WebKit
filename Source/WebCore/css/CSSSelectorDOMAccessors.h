@@ -63,6 +63,7 @@ struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorTable {
     std::array<uint16_t, 3> slotGen { 0, 0, 0 };
     uint32_t count { 3 };
     uint16_t epoch { 1 }, scopeDepth { 0 }, travGen { 1 }, travOwnerDepth { 0 };
+    bool hasCursorFreeOuterBatchScope { false };
     ALWAYS_INLINE void enterScope() {
         RELEASE_ASSERT(isMainThread() && scopeDepth < std::numeric_limits<uint16_t>::max());
         ++scopeDepth;
@@ -78,6 +79,8 @@ struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorTable {
         RELEASE_ASSERT(isMainThread() && scopeDepth);
         uint16_t leavingDepth = scopeDepth--;
         if (!scopeDepth)
+            reset();
+        else if (scopeDepth == 1 && hasCursorFreeOuterBatchScope && count > 131072u) [[unlikely]]
             reset();
         else if (leavingDepth == travOwnerDepth) [[unlikely]]
             clearTraversalSlots();
@@ -121,6 +124,24 @@ struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorScope {
     WTF_MAKE_NONCOPYABLE(ElementCursorScope);
     ElementCursorScope() { detail::g_cursorTable.enterScope(); }
     ~ElementCursorScope() { detail::g_cursorTable.leaveScope(); }
+};
+
+struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorBatchScope {
+    WTF_MAKE_NONCOPYABLE(ElementCursorBatchScope);
+    bool m_isOuter { false };
+    ElementCursorBatchScope()
+        : m_isOuter(!detail::g_cursorTable.scopeDepth)
+    {
+        detail::g_cursorTable.enterScope();
+        if (m_isOuter)
+            detail::g_cursorTable.hasCursorFreeOuterBatchScope = true;
+    }
+    ~ElementCursorBatchScope()
+    {
+        if (m_isOuter)
+            detail::g_cursorTable.hasCursorFreeOuterBatchScope = false;
+        detail::g_cursorTable.leaveScope();
+    }
 };
 
 struct SWIFT_NONSENDABLE ElementCursor {
@@ -227,6 +248,36 @@ ALWAYS_INLINE bool elementMatchesPartNames(const Element& el, const Element* hos
 }
 
 ALWAYS_INLINE bool cursorMatchesPartNames(ElementCursor el, ElementCursor matchingHost, const CSSSelectorListStorage& st, uint32_t spanStart, uint32_t spanLen) { return el.targetElement() && elementMatchesPartNames(*el.targetElement(), matchingHost.targetElement(), st, spanStart, spanLen); }
+
+ALWAYS_INLINE uint32_t elementFillFilterHashes(const Element& el, [[clang::noescape]] CSSSelectorMutableUInt32Span out)
+{
+    uint32_t total = 0;
+    uint32_t cap = static_cast<uint32_t>(out.size());
+    auto emit = [&](uint32_t hash) {
+        if (total < cap)
+            out[total] = hash;
+        ++total;
+    };
+    emit(el.localNameLowercase().impl()->existingHash() * 13u);
+    if (el.hasID()) {
+        if (uint32_t hash = el.elementData()->idForStyleResolution().impl()->existingHash())
+            emit(hash * 17u);
+    }
+    if (el.hasClass()) {
+        for (const auto& className : el.elementData()->classNames())
+            emit(className.impl()->existingHash() * 19u);
+    }
+    if (el.hasAttributesWithoutUpdate()) {
+        for (unsigned i = 0, n = el.attributeCount(); i < n; ++i) {
+            const auto& localName = el.attributeAt(i).localNameLowercase();
+            if (localName != HTMLNames::classAttr->localName() && localName != HTMLNames::idAttr->localName() && localName != HTMLNames::styleAttr->localName()) {
+                if (uint32_t hash = localName.impl()->existingHash())
+                    emit(hash * 23u);
+            }
+        }
+    }
+    return total;
+}
 
 ALWAYS_INLINE uint32_t cursorFillFilterHashes(ElementCursor el, uint32_t startOffset, [[clang::noescape]] CSSSelectorMutableUInt32Span out) {
     const auto* p = el.targetElement();
@@ -491,6 +542,49 @@ ALWAYS_INLINE int8_t cursorMatchesSimplePseudoFast(ElementCursor c, uint8_t pseu
     default:
         return -1;
     }
+}
+
+// Counts preceding sibling elements using Element::childIndex() when cached to avoid O(N^2) :nth-child walks.
+ALWAYS_INLINE uint32_t cursorCountElementsBefore(ElementCursor cur)
+{
+    const auto* element = cur.targetElement();
+    if (!element)
+        return 0;
+    uint32_t count = 0;
+    for (const Element* sibling = ElementTraversal::previousSibling(*element); sibling; sibling = ElementTraversal::previousSibling(*sibling)) {
+        if (unsigned index = sibling->childIndex())
+            return count + index;
+        ++count;
+    }
+    return count;
+}
+
+ALWAYS_INLINE uint32_t cursorCountElementsAfter(ElementCursor cur)
+{
+    const auto* element = cur.targetElement();
+    if (!element)
+        return 0;
+    uint32_t count = 0;
+    for (const Element* sibling = ElementTraversal::nextSibling(*element); sibling; sibling = ElementTraversal::nextSibling(*sibling))
+        ++count;
+    return count;
+}
+
+ALWAYS_INLINE uint32_t cursorCountSiblingsOfType(ElementCursor cur, bool previous, bool stopAtFirst)
+{
+    const auto* element = cur.targetElement();
+    if (!element)
+        return 0;
+    uint32_t count = 0;
+    const auto& tagName = element->tagQName();
+    for (const Element* sibling = previous ? ElementTraversal::previousSibling(*element) : ElementTraversal::nextSibling(*element); sibling; sibling = previous ? ElementTraversal::previousSibling(*sibling) : ElementTraversal::nextSibling(*sibling)) {
+        if (sibling->tagQName().matches(tagName)) {
+            ++count;
+            if (stopAtFirst)
+                return 1;
+        }
+    }
+    return count;
 }
 
 } // namespace WebCore

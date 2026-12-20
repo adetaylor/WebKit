@@ -166,7 +166,16 @@ extension WebCore.SelectorCheckingFacade: SelectorCheckingBackend {
         _ op: UInt8,
         _ code: UInt8
     ) -> UInt8 {
-        UInt8(truncatingIfNeeded: checkOp(element, WebCore.ElementCursor(), copy sublist, subStart, 8 &+ (op & 3) &+ (code << 2), WTF.AtomString()))
+        UInt8(
+            truncatingIfNeeded: checkOp(
+                element,
+                WebCore.ElementCursor(),
+                copy sublist,
+                subStart,
+                8 &+ (op & 3) &+ (code << 2),
+                WTF.AtomString()
+            )
+        )
     }
 
     @inline(always)
@@ -211,7 +220,16 @@ extension WebCore.Style.ElementRuleCollectorFacade: SelectorCheckingBackend {
         _ op: UInt8,
         _ code: UInt8
     ) -> UInt8 {
-        UInt8(truncatingIfNeeded: collectorMatchOp(element, WebCore.ElementCursor(), copy sublist, subStart, 8 &+ (op & 3) &+ (code << 2), WTF.AtomString()))
+        UInt8(
+            truncatingIfNeeded: collectorMatchOp(
+                element,
+                WebCore.ElementCursor(),
+                copy sublist,
+                subStart,
+                8 &+ (op & 3) &+ (code << 2),
+                WTF.AtomString()
+            )
+        )
     }
 
     @inline(always)
@@ -1622,7 +1640,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
                 }
             }
             if !ok {
-                return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsLocally)
+                return matchFinishFail(
+                    &frame,
+                    entryContext: entryContext,
+                    rootPseudos: rootPseudos,
+                    crossedChildCombinator: crossedChildCombinator,
+                    status: .failsLocally
+                )
             }
             if frame.stepMatchKind == .virtualPseudoElementOnly { matchKind = .virtualPseudoElementOnly }
 
@@ -1639,13 +1663,25 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
                     matchKind: &matchKind
                 )
                 if peStatus != .matches {
-                    return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: peStatus)
+                    return matchFinishFail(
+                        &frame,
+                        entryContext: entryContext,
+                        rootPseudos: rootPseudos,
+                        crossedChildCombinator: crossedChildCombinator,
+                        status: peStatus
+                    )
                 }
             }
 
             guard let nextLeft = precedingIndex(after: record, at: currentIndex, count: recordCount) else {
                 if frame.context.mustMatchHostPseudoClass && !frame.context.matchedHostPseudoClass {
-                    return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsCompletely)
+                    return matchFinishFail(
+                        &frame,
+                        entryContext: entryContext,
+                        rootPseudos: rootPseudos,
+                        crossedChildCombinator: crossedChildCombinator,
+                        status: .failsCompletely
+                    )
                 }
                 if isRootStep {
                     if frame.context.visitedMatchMode == .disabled { entryContext.visitedMatchMode = .disabled }
@@ -1671,7 +1707,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
                 && !((frame.context.hasScrollbarPseudo || frame.context.hasViewTransitionPseudo)
                     && nextRecord.match == m.PseudoClass.rawValue)
             {
-                return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsCompletely)
+                return matchFinishFail(
+                    &frame,
+                    entryContext: entryContext,
+                    rootPseudos: rootPseudos,
+                    crossedChildCombinator: crossedChildCombinator,
+                    status: .failsCompletely
+                )
             }
             isFirstSubselector = false
         }
@@ -1679,7 +1721,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
         if frame.context.requestedPseudoType != noRequestedPseudoType,
             !stepPseudos.containsRaw(frame.context.requestedPseudoType)
         {
-            return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsCompletely)
+            return matchFinishFail(
+                &frame,
+                entryContext: entryContext,
+                rootPseudos: rootPseudos,
+                crossedChildCombinator: crossedChildCombinator,
+                status: .failsCompletely
+            )
         }
         let curContext = frame.context
         if isRootStep && curContext.visitedMatchMode == .disabled {
@@ -1761,7 +1809,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
                         return .matches(matchKind)
                     }
                 }
-                return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsCompletely)
+                return matchFinishFail(
+                    &frame,
+                    entryContext: entryContext,
+                    rootPseudos: rootPseudos,
+                    crossedChildCombinator: crossedChildCombinator,
+                    status: .failsCompletely
+                )
             }
             parentContext.firstSelectorOfFragment = parentContext.selectorIndex
             element = parentElement
@@ -1777,7 +1831,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
             recordStyleRelation(frame.session, &backend, element, relationKind)
             let previousElement = element.previousElementSibling()
             if previousElement.isNull() {
-                return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsAllSiblings)
+                return matchFinishFail(
+                    &frame,
+                    entryContext: entryContext,
+                    rootPseudos: rootPseudos,
+                    crossedChildCombinator: crossedChildCombinator,
+                    status: .failsAllSiblings
+                )
             }
             recordStyleRelation(frame.session, &backend, previousElement, .affectsNextSibling)
             nextContext.firstSelectorOfFragment = nextContext.selectorIndex
@@ -1947,7 +2007,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
                     return .matches(matchKind)
                 }
             }
-            return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsCompletely)
+            return matchFinishFail(
+                &frame,
+                entryContext: entryContext,
+                rootPseudos: rootPseudos,
+                crossedChildCombinator: crossedChildCombinator,
+                status: .failsCompletely
+            )
 
         case rel.IndirectAdjacent.rawValue:
             let relationKind: StyleRelationKind =
@@ -1980,7 +2046,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
                 }
                 sibling = sibling.previousElementSibling()
             }
-            return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsAllSiblings)
+            return matchFinishFail(
+                &frame,
+                entryContext: entryContext,
+                rootPseudos: rootPseudos,
+                crossedChildCombinator: crossedChildCombinator,
+                status: .failsAllSiblings
+            )
 
         case rel.ShadowDescendant.rawValue,
             rel.ShadowPartDescendant.rawValue,
@@ -2006,7 +2078,13 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
             )
 
         default:
-            return matchFinishFail(&frame, entryContext: entryContext, rootPseudos: rootPseudos, crossedChildCombinator: crossedChildCombinator, status: .failsCompletely)
+            return matchFinishFail(
+                &frame,
+                entryContext: entryContext,
+                rootPseudos: rootPseudos,
+                crossedChildCombinator: crossedChildCombinator,
+                status: .failsCompletely
+            )
         }
     }
 }
@@ -2629,89 +2707,6 @@ private func checkOne<Backend: SelectorCheckingBackend & ~Copyable>(
     return true
 }
 
-private func isFirstOfType(
-    _ element: borrowing WebCore.Element,
-    typeQName: WebCore.QualifiedName
-) -> Bool {
-    var siblingOpt = WebCore.elementPreviousSibling(element)
-    while let sibling = siblingOpt {
-        if typeQName.matches(WebCore.elementTagQNameCopy(sibling)) {
-            return false
-        }
-        siblingOpt = WebCore.elementPreviousSibling(sibling)
-    }
-    return true
-}
-
-private func isLastOfType(
-    _ element: borrowing WebCore.Element,
-    typeQName: WebCore.QualifiedName
-) -> Bool {
-    var siblingOpt = WebCore.elementNextSibling(element)
-    while let sibling = siblingOpt {
-        if typeQName.matches(WebCore.elementTagQNameCopy(sibling)) {
-            return false
-        }
-        siblingOpt = WebCore.elementNextSibling(sibling)
-    }
-    return true
-}
-
-private func countElementsBefore(_ element: borrowing WebCore.Element) -> Int64 {
-    var count: Int64 = 0
-    var siblingOpt = WebCore.elementPreviousSibling(element)
-    while let sibling = siblingOpt {
-        let index = WebCore.elementChildIndex(sibling)
-        if index != 0 {
-            count &+= Int64(index)
-            break
-        }
-        count &+= 1
-        siblingOpt = WebCore.elementPreviousSibling(sibling)
-    }
-    return count
-}
-
-private func countElementsAfter(_ element: borrowing WebCore.Element) -> Int64 {
-    var count: Int64 = 0
-    var siblingOpt = WebCore.elementNextSibling(element)
-    while let sibling = siblingOpt {
-        count &+= 1
-        siblingOpt = WebCore.elementNextSibling(sibling)
-    }
-    return count
-}
-
-private func countElementsOfTypeBefore(
-    _ element: borrowing WebCore.Element,
-    typeQName: WebCore.QualifiedName
-) -> Int64 {
-    var count: Int64 = 0
-    var siblingOpt = WebCore.elementPreviousSibling(element)
-    while let sibling = siblingOpt {
-        if typeQName.matches(WebCore.elementTagQNameCopy(sibling)) {
-            count &+= 1
-        }
-        siblingOpt = WebCore.elementPreviousSibling(sibling)
-    }
-    return count
-}
-
-private func countElementsOfTypeAfter(
-    _ element: borrowing WebCore.Element,
-    typeQName: WebCore.QualifiedName
-) -> Int64 {
-    var count: Int64 = 0
-    var siblingOpt = WebCore.elementNextSibling(element)
-    while let sibling = siblingOpt {
-        if typeQName.matches(WebCore.elementTagQNameCopy(sibling)) {
-            count &+= 1
-        }
-        siblingOpt = WebCore.elementNextSibling(sibling)
-    }
-    return count
-}
-
 private func matchNthEquation(nthA: Int32, nthB: Int32, count: Int64) -> Bool {
     let a = Int64(nthA)
     let b = Int64(nthB)
@@ -3143,26 +3138,16 @@ private func checkViewTransitionPseudoClass<Backend: SelectorCheckingBackend & ~
     }
 }
 
+/// Counts preceding sibling elements using C++ `cursorCountElementsBefore` (with `Element::childIndex()` short-circuit).
 @inline(always)
 private func countElementsBeforeCursor(_ element: WebCore.ElementCursor) -> Int64 {
-    var count: Int64 = 0
-    var sibling = element.previousElementSibling()
-    while !sibling.isNull() {
-        count &+= 1
-        sibling = sibling.previousElementSibling()
-    }
-    return count
+    Int64(WebCore.cursorCountElementsBefore(element))
 }
 
+/// Counts following sibling elements using C++ `cursorCountElementsAfter` without per-sibling cursor interning.
 @inline(always)
 private func countElementsAfterCursor(_ element: WebCore.ElementCursor) -> Int64 {
-    var count: Int64 = 0
-    var sibling = element.nextElementSibling()
-    while !sibling.isNull() {
-        count &+= 1
-        sibling = sibling.nextElementSibling()
-    }
-    return count
+    Int64(WebCore.cursorCountElementsAfter(element))
 }
 
 @inline(never)
@@ -3457,6 +3442,70 @@ private func checkElementPseudoClass<Backend: SelectorCheckingBackend & ~Copyabl
         let count: Int64 = 1 &+ countElementsAfterCursor(element)
         return matchNthEquation(nthA: payload.nthA, nthB: payload.nthB, count: count)
 
+    case pc.FirstOfType.rawValue:
+        let parent = element.parentElement()
+        if !parent.isNull() {
+            let rel: StyleRelationKind =
+                frame.context.isSubjectOrAdjacentElement
+                ? .childrenAffectedByForwardPositionalRules : .descendantsAffectedByForwardPositionalRules
+            recordStyleRelation(frame.session, &backend, parent, rel)
+        }
+        return WebCore.cursorCountSiblingsOfType(element, true, true) == 0
+
+    case pc.LastOfType.rawValue:
+        let parent = element.parentElement()
+        if !parent.isNull() {
+            let rel: StyleRelationKind =
+                frame.context.isSubjectOrAdjacentElement
+                ? .childrenAffectedByBackwardPositionalRules : .descendantsAffectedByBackwardPositionalRules
+            recordStyleRelation(frame.session, &backend, parent, rel)
+            if frame.session.resolvingMode != .queryingRules && (parent.fastFlags() & (1 << 8)) == 0 { return false }
+        }
+        return WebCore.cursorCountSiblingsOfType(element, false, true) == 0
+
+    case pc.OnlyOfType.rawValue:
+        let parent = element.parentElement()
+        if !parent.isNull() {
+            let forwardRel: StyleRelationKind =
+                frame.context.isSubjectOrAdjacentElement
+                ? .childrenAffectedByForwardPositionalRules : .descendantsAffectedByForwardPositionalRules
+            recordStyleRelation(frame.session, &backend, parent, forwardRel)
+            let backwardRel: StyleRelationKind =
+                frame.context.isSubjectOrAdjacentElement
+                ? .childrenAffectedByBackwardPositionalRules : .descendantsAffectedByBackwardPositionalRules
+            recordStyleRelation(frame.session, &backend, parent, backwardRel)
+            if frame.session.resolvingMode != .queryingRules && (parent.fastFlags() & (1 << 8)) == 0 { return false }
+        }
+        return WebCore.cursorCountSiblingsOfType(element, true, true) == 0
+            && WebCore.cursorCountSiblingsOfType(element, false, true) == 0
+
+    case pc.NthOfType.rawValue:
+        guard record.auxIndex != WebCore.CSSSelectorRecord.noIndex else { return false }
+        let payload = storage.rarePayloadAt(record.auxIndex)
+        let parent = element.parentElement()
+        if !parent.isNull() {
+            let rel: StyleRelationKind =
+                frame.context.isSubjectOrAdjacentElement
+                ? .childrenAffectedByForwardPositionalRules : .descendantsAffectedByForwardPositionalRules
+            recordStyleRelation(frame.session, &backend, parent, rel)
+        }
+        let count: Int64 = 1 &+ Int64(WebCore.cursorCountSiblingsOfType(element, true, false))
+        return matchNthEquation(nthA: payload.nthA, nthB: payload.nthB, count: count)
+
+    case pc.NthLastOfType.rawValue:
+        guard record.auxIndex != WebCore.CSSSelectorRecord.noIndex else { return false }
+        let payload = storage.rarePayloadAt(record.auxIndex)
+        let parent = element.parentElement()
+        if !parent.isNull() {
+            let rel: StyleRelationKind =
+                frame.context.isSubjectOrAdjacentElement
+                ? .childrenAffectedByBackwardPositionalRules : .descendantsAffectedByBackwardPositionalRules
+            recordStyleRelation(frame.session, &backend, parent, rel)
+            if frame.session.resolvingMode != .queryingRules && (parent.fastFlags() & (1 << 8)) == 0 { return false }
+        }
+        let count: Int64 = 1 &+ Int64(WebCore.cursorCountSiblingsOfType(element, false, false))
+        return matchNthEquation(nthA: payload.nthA, nthB: payload.nthB, count: count)
+
     default:
         return checkElementPseudoClassOnElement(
             &frame,
@@ -3494,76 +3543,11 @@ private func checkElementPseudoClassOnElement<Backend: SelectorCheckingBackend &
         recordStyleRelation(frame.session, &backend, element, .affectedByEmpty, value: isEmpty ? 1 : 0)
         return isEmpty
 
-    case pc.FirstOfType.rawValue:
-        let parent = element.parentElement()
-        if !parent.isNull() {
-            let rel: StyleRelationKind =
-                frame.context.isSubjectOrAdjacentElement
-                ? .childrenAffectedByForwardPositionalRules : .descendantsAffectedByForwardPositionalRules
-            recordStyleRelation(frame.session, &backend, parent, rel)
-        }
-        return isFirstOfType(elem, typeQName: WebCore.elementTagQNameCopy(copy elem))
-
-    case pc.LastOfType.rawValue:
-        let parent = element.parentElement()
-        if !parent.isNull() {
-            let rel: StyleRelationKind =
-                frame.context.isSubjectOrAdjacentElement
-                ? .childrenAffectedByBackwardPositionalRules : .descendantsAffectedByBackwardPositionalRules
-            recordStyleRelation(frame.session, &backend, parent, rel)
-            if frame.session.resolvingMode != .queryingRules && (parent.fastFlags() & (1 << 8)) == 0 { return false }
-        }
-        return isLastOfType(elem, typeQName: WebCore.elementTagQNameCopy(copy elem))
-
-    case pc.OnlyOfType.rawValue:
-        let parent = element.parentElement()
-        if !parent.isNull() {
-            let forwardRel: StyleRelationKind =
-                frame.context.isSubjectOrAdjacentElement
-                ? .childrenAffectedByForwardPositionalRules : .descendantsAffectedByForwardPositionalRules
-            recordStyleRelation(frame.session, &backend, parent, forwardRel)
-            let backwardRel: StyleRelationKind =
-                frame.context.isSubjectOrAdjacentElement
-                ? .childrenAffectedByBackwardPositionalRules : .descendantsAffectedByBackwardPositionalRules
-            recordStyleRelation(frame.session, &backend, parent, backwardRel)
-            if frame.session.resolvingMode != .queryingRules && (parent.fastFlags() & (1 << 8)) == 0 { return false }
-        }
-        let qname = WebCore.elementTagQNameCopy(copy elem)
-        if !isFirstOfType(elem, typeQName: qname) { return false }
-        return isLastOfType(elem, typeQName: qname)
-
     case pc.PlaceholderShown.rawValue:
         return WebCore.elementIsPlaceholderVisible(elem)
 
     case pc.Heading.rawValue:
         return matchesHeadingPseudoClass(elem, record: record, storage: storage)
-
-    case pc.NthOfType.rawValue:
-        guard record.auxIndex != WebCore.CSSSelectorRecord.noIndex else { return false }
-        let payload = storage.rarePayloadAt(record.auxIndex)
-        let parent = element.parentElement()
-        if !parent.isNull() {
-            let rel: StyleRelationKind =
-                frame.context.isSubjectOrAdjacentElement
-                ? .childrenAffectedByForwardPositionalRules : .descendantsAffectedByForwardPositionalRules
-            recordStyleRelation(frame.session, &backend, parent, rel)
-        }
-        let count: Int64 = 1 &+ countElementsOfTypeBefore(elem, typeQName: WebCore.elementTagQNameCopy(copy elem))
-        return matchNthEquation(nthA: payload.nthA, nthB: payload.nthB, count: count)
-
-    case pc.NthLastOfType.rawValue:
-        guard record.auxIndex != WebCore.CSSSelectorRecord.noIndex else { return false }
-        let payload = storage.rarePayloadAt(record.auxIndex)
-        let parent = element.parentElement()
-        if !parent.isNull() {
-            let rel: StyleRelationKind =
-                frame.context.isSubjectOrAdjacentElement
-                ? .childrenAffectedByBackwardPositionalRules : .descendantsAffectedByBackwardPositionalRules
-            recordStyleRelation(frame.session, &backend, parent, rel)
-            if frame.session.resolvingMode != .queryingRules && (parent.fastFlags() & (1 << 8)) == 0 { return false }
-        }
-        let count: Int64 = 1 &+ countElementsOfTypeAfter(elem, typeQName: WebCore.elementTagQNameCopy(copy elem))
-        return matchNthEquation(nthA: payload.nthA, nthB: payload.nthB, count: count)
 
     case pc.Target.rawValue:
         return WebCore.elementIsTargetOrForced(elem)
@@ -4744,20 +4728,6 @@ extension WebCore {
         evaluateSelectorTestPredicate(element, predicateId: predicateId)
     }
 
-    @cxx
-    @implementation
-    static func cssSelectorMatchesLangItem(
-        _ element: borrowing WebCore.Element,
-        _ identifier: WTF.AtomString,
-        _ wasQuoted: Bool
-    ) -> Bool {
-        _ = wasQuoted
-        return languageTagMatchesIdentifier(
-            language: WebCore.elementLangForSelectorCopy(element),
-            identifier: identifier
-        )
-    }
-
     @inline(always)
     static func qualifiedNameLocalNameCopy(_ q: borrowing WebCore.QualifiedName) -> WTF.AtomString {
         WebCore.qualifiedNameAtom(q, 0)
@@ -4893,11 +4863,6 @@ extension WebCore {
     @inline(always)
     static func elementSynchronizedAttributeCount(_ e: borrowing WebCore.Element) -> UInt32 {
         WebCore.cursorFilterHash(WebCore.makeElementCursor(e), 6, 0)
-    }
-
-    @inline(always)
-    static func elementChildIndex(_ e: borrowing WebCore.Element) -> UInt32 {
-        WebCore.elementSelectorQueryUInt32(e, 1, WTF.AtomString())
     }
 
     @inline(always)
