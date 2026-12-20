@@ -1452,12 +1452,10 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     private var platformColors: [CGRendererPlatformColor] = []
     private var sources: [CGRendererSource] = []
     private var colorCache = CGRendererColorCache()
-    private var clipOutRects = [CGRect.zero, CGRect.zero]
     // Reused, so that only a context's first use of them allocates.
     private var rectScratch: [CGRect] = []
     private var dashLengths: [CGFloat] = []
     private var lineDash: [CGFloat] = []
-    private var lineSegment: [CGPoint] = []
     // ContiguousArray, whose spans, unlike Array's, the deployment targets have.
     private var glyphPositions: ContiguousArray<CGPoint> = []
     private var glyphTranslations: ContiguousArray<CGSize> = []
@@ -2475,10 +2473,8 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         let ctm = context.ctm
         let canUseCGRectInfinite = !isPDFContext && (isUnaccelerated || (ctm.b == 0 && ctm.c == 0))
         let outer = canUseCGRectInfinite ? CGRect.infinite : context.boundingBoxOfClipPath
-        clipOutRects[0] = outer
-        clipOutRects[1] = rect
         context.beginPath()
-        context.addRects(clipOutRects)
+        CGRendererAddTwoRects(context, outer, rect)
         context.clip(using: .evenOdd)
     }
 
@@ -2517,20 +2513,30 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     mutating func applyFillPattern() {
         if state.fill.hasPattern {
             hasDrawn = true
+            applyPatternSlow(state.fill, fill: true)
         }
-        applyPattern(fill: true)
     }
 
     @_expose(Cxx)
     mutating func applyStrokePattern() {
         if state.stroke.hasPattern {
             hasDrawn = true
+            applyPatternSlow(state.stroke, fill: false)
         }
-        applyPattern(fill: false)
     }
 
+    @inline(always)
     private func applyPattern(fill: Bool) {
-        guard let pattern = brushPattern(fill ? state.fill : state.stroke), let patternSpace = CGColorSpace(patternBaseSpace: nil) else {
+        let brush = fill ? state.fill : state.stroke
+        if !brush.hasPattern {
+            return
+        }
+        applyPatternSlow(brush, fill: fill)
+    }
+
+    @inline(never)
+    private func applyPatternSlow(_ brush: CGRendererBrush, fill: Bool) {
+        guard let pattern = brushPattern(brush), let patternSpace = CGColorSpace(patternBaseSpace: nil) else {
             return
         }
         if fill {
@@ -3049,10 +3055,7 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         hasDrawn = true
         assert(strokesWithoutGradient())
         applyPattern(fill: false)
-        lineSegment.removeAll(keepingCapacity: true)
-        lineSegment.append(CGPoint(x: CGFloat(x1), y: CGFloat(y1)))
-        lineSegment.append(CGPoint(x: CGFloat(x2), y: CGFloat(y2)))
-        context.strokeLineSegments(between: lineSegment)
+        CGRendererStrokeLineSegment(context, x1, y1, x2, y2)
     }
 
     // Whether drawPath() draws anything, when neither brush is a gradient.
