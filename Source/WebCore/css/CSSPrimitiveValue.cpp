@@ -180,10 +180,12 @@ CSSPrimitiveValue::~CSSPrimitiveValue()
 
 NODELETE static CSSPrimitiveValue* valueFromPool(std::span<AlignedStorage<CSSPrimitiveValue>> pool, double value)
 {
-    int32_t poolIndex = cssPrimitiveValuePoolIndex(value, static_cast<uint32_t>(pool.size()));
-    if (poolIndex < 0)
-        return nullptr;
-    return pool[static_cast<size_t>(poolIndex)].get();
+    if (value >= 0.0 && value < static_cast<double>(pool.size())) {
+        uint32_t index = static_cast<uint32_t>(value);
+        if (std::bit_cast<uint64_t>(value) == std::bit_cast<uint64_t>(static_cast<double>(index)))
+            return pool[index].get();
+    }
+    return nullptr;
 }
 
 Ref<CSSPrimitiveValue> CSSPrimitiveValue::create(double value)
@@ -195,24 +197,24 @@ Ref<CSSPrimitiveValue> CSSPrimitiveValue::create(double value)
 
 Ref<CSSPrimitiveValue> CSSPrimitiveValue::create(double value, CSSUnitType type)
 {
-    switch (cssValuePoolKindForUnit(type)) {
-    case CSSValuesPoolKind::Number:
+    switch (type) {
+    case CSSUnitType::Number:
         if (RefPtr result = valueFromPool(staticCSSValuePool->m_numberValues, value))
             return result.releaseNonNull();
-        break;
-    case CSSValuesPoolKind::Percentage:
+        return adoptRef(*new CSSPrimitiveValue(value, type));
+    case CSSUnitType::Percentage:
         if (RefPtr result = valueFromPool(staticCSSValuePool->m_percentageValues, value))
             return result.releaseNonNull();
-        break;
-    case CSSValuesPoolKind::Pixel:
+        return adoptRef(*new CSSPrimitiveValue(value, type));
+    case CSSUnitType::Px:
         if (RefPtr result = valueFromPool(staticCSSValuePool->m_pixelValues, value))
             return result.releaseNonNull();
+        return adoptRef(*new CSSPrimitiveValue(value, type));
+    default:
         break;
-    case CSSValuesPoolKind::None:
-        break;
-    case CSSValuesPoolKind::Invalid:
-        RELEASE_ASSERT_NOT_REACHED();
     }
+    if (cssValuePoolKindForUnit(type) == CSSValuesPoolKind::Invalid)
+        RELEASE_ASSERT_NOT_REACHED();
     return adoptRef(*new CSSPrimitiveValue(value, type));
 }
 

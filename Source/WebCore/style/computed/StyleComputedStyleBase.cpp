@@ -249,7 +249,9 @@ static_assert(!static_cast<uint8_t>(TextOrientation::Mixed) && static_cast<uint8
 // FIXME: Move fontAndGlyphOrientation and setZoomFromAnimation to Swift once Swift imports ComputedStyleBase DataRef storage directly.
 std::pair<FontOrientation, NonCJKGlyphOrientation> ComputedStyleBase::fontAndGlyphOrientation() const
 {
-    uint8_t packed = WebCore::styleFontAndGlyphOrientation(writingMode().isVerticalTypographic(), static_cast<uint8_t>(writingMode().computedTextOrientation()));
+    if (!writingMode().isVerticalTypographic()) [[likely]]
+        return { FontOrientation::Horizontal, NonCJKGlyphOrientation::Mixed };
+    uint8_t packed = WebCore::styleFontAndGlyphOrientation(true, static_cast<uint8_t>(writingMode().computedTextOrientation()));
     return { static_cast<FontOrientation>(packed & 1u), static_cast<NonCJKGlyphOrientation>((packed >> 1) & 1u) };
 }
 

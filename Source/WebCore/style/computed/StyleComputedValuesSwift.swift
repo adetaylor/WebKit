@@ -55,10 +55,6 @@ private enum OutlineStyleRaw {
     static let none: UInt8 = 1
 }
 
-private enum UserSelectRaw {
-    static let none: UInt8 = 0
-}
-
 private enum TextOrientationRaw {
     static let mixed: UInt8 = 0
     static let upright: UInt8 = 1
@@ -95,16 +91,6 @@ func styleUsedContain(
         result |= ContainBit.style | ContainBit.inlineSize
     }
     return result
-}
-
-@_expose(Cxx)
-func styleUsedUserSelect(_ effectiveInert: Bool, _ rawUsedUserSelect: UInt8) -> UInt8 {
-    effectiveInert ? UserSelectRaw.none : rawUsedUserSelect
-}
-
-@_expose(Cxx)
-func styleEffectiveColumnRuleWidth(_ isVisibleBorderStyle: Bool, _ columnRuleWidth: Float) -> Float {
-    isVisibleBorderStyle ? columnRuleWidth : 0.0
 }
 
 @_expose(Cxx)
