@@ -57,7 +57,7 @@
 #include "TextTrackCueList.h"
 #include "UserAgentParts.h"
 #include "VTTRegionList.h"
-#include "VTTScanner.h"
+#include "WebCore-Swift.h"
 #include "WebVTTElement.h"
 #include "WebVTTParser.h"
 #include <wtf/Language.h>
@@ -79,60 +79,6 @@ static constexpr std::array<CSSValueID, 5> displayAlignmentMap {
     CSSValueID::Start, CSSValueID::Center, CSSValueID::End, CSSValueID::Left, CSSValueID::Right
 };
 static_assert(std::size(displayAlignmentMap) == static_cast<size_t>(WebCore::VTTAlignSetting::MaxValue) + 1, "displayAlignmentMap has wrong size");
-
-static const String& startKeyword()
-{
-    static NeverDestroyed<const String> start(MAKE_STATIC_STRING_IMPL("start"));
-    return start;
-}
-
-static const String& centerKeyword()
-{
-    static NeverDestroyed<const String> center(MAKE_STATIC_STRING_IMPL("center"));
-    return center;
-}
-
-static const String& endKeyword()
-{
-    static NeverDestroyed<const String> end(MAKE_STATIC_STRING_IMPL("end"));
-    return end;
-}
-
-static const String& leftKeyword()
-{
-    static NeverDestroyed<const String> left(MAKE_STATIC_STRING_IMPL("left"));
-    return left;
-}
-
-static const String& rightKeyword()
-{
-    static NeverDestroyed<const String> right(MAKE_STATIC_STRING_IMPL("right"));
-    return right;
-}
-
-static const String& verticalGrowingLeftKeyword()
-{
-    static NeverDestroyed<const String> verticalrl(MAKE_STATIC_STRING_IMPL("rl"));
-    return verticalrl;
-}
-
-static const String& verticalGrowingRightKeyword()
-{
-    static NeverDestroyed<const String> verticallr(MAKE_STATIC_STRING_IMPL("lr"));
-    return verticallr;
-}
-
-static const String& lineLeftKeyword()
-{
-    static NeverDestroyed<const String> lineLeft(MAKE_STATIC_STRING_IMPL("line-left"));
-    return lineLeft;
-}
-
-static const String& lineRightKeyword()
-{
-    static NeverDestroyed<const String> lineRight(MAKE_STATIC_STRING_IMPL("line-right"));
-    return lineRight;
-}
 
 // ----------------------------
 
@@ -1137,211 +1083,32 @@ std::pair<double, double> VTTCue::getPositionCoordinates() const
     return coordinates;
 }
 
-VTTCue::CueSetting VTTCue::settingName(VTTScanner& input)
-{
-    CueSetting parsedSetting = None;
-    if (input.scan("vertical"_span8))
-        parsedSetting = Vertical;
-    else if (input.scan("line"_span8))
-        parsedSetting = Line;
-    else if (input.scan("position"_span8))
-        parsedSetting = Position;
-    else if (input.scan("size"_span8))
-        parsedSetting = Size;
-    else if (input.scan("align"_span8))
-        parsedSetting = Align;
-    else if (input.scan("region"_span8))
-        parsedSetting = Region;
-
-    // Verify that a ':' follows.
-    if (parsedSetting != None && input.scan(':'))
-        return parsedSetting;
-
-    return None;
-}
-
 void VTTCue::setCueSettings(const String& inputString)
 {
     if (inputString.isEmpty())
         return;
 
-    VTTScanner input(inputString);
+    // The settings of the string replace the ones they are for, and the others stay as they are.
+    WebVTTCueSettings settings {
+        .size = m_cueSize, .writingDirection = m_writingDirection, .lineAlignment = m_lineAlignment,
+        .positionAlignment = m_positionAlignment, .alignment = m_cueAlignment, .snapToLines = m_snapToLines
+    };
+    inputString.is8Bit() ? webVTTParseCueSettings8(inputString.span8(), settings) : webVTTParseCueSettings16(inputString.span16(), settings);
 
-    auto identifier = LOGIDENTIFIER;
-    while (!input.isAtEnd()) {
-
-        // The WebVTT cue settings part of a WebVTT cue consists of zero or more of the following components, in any order, 
-        // separated from each other by one or more U+0020 SPACE characters or U+0009 CHARACTER TABULATION (tab) characters.
-        input.skipWhile<isTabOrSpace>();
-        if (input.isAtEnd())
-            break;
-
-        // When the user agent is to parse the WebVTT settings given by a string input for a text track cue cue, 
-        // the user agent must run the following steps:
-        // 1. Let settings be the result of splitting input on spaces.
-        // 2. For each token setting in the list settings, run the following substeps:
-        //    1. If setting does not contain a U+003A COLON character (:), or if the first U+003A COLON character (:) 
-        //       in setting is either the first or last character of setting, then jump to the step labeled next setting.
-        //    2. Let name be the leading substring of setting up to and excluding the first U+003A COLON character (:) in that string.
-        CueSetting name = settingName(input);
-
-        // 3. Let value be the trailing substring of setting starting from the character immediately after the first U+003A COLON character (:) in that string.
-        VTTScanner::Run valueRun = input.collectUntil<isTabOrSpace>();
-
-        // 4. Run the appropriate substeps that apply for the value of name, as follows:
-        switch (name) {
-        case Vertical: {
-            // If name is a case-sensitive match for "vertical"
-            // 1. If value is a case-sensitive match for the string "rl", then let cue's text track cue writing direction
-            //    be vertical growing left.
-            if (input.scanRun(valueRun, verticalGrowingLeftKeyword()))
-                m_writingDirection = DirectionSetting::VerticalGrowingLeft;
-
-            // 2. Otherwise, if value is a case-sensitive match for the string "lr", then let cue's text track cue writing
-            //    direction be vertical growing right.
-            else if (input.scanRun(valueRun, verticalGrowingRightKeyword()))
-                m_writingDirection = DirectionSetting::VerticalGrowingRight;
-
-            else
-                ERROR_LOG(identifier, "Invalid vertical");
-            break;
-        }
-        case Line: {
-            bool isValid = false;
-            do {
-                double linePosition;
-                bool isNegative;
-                if (!input.scanDouble(linePosition, &isNegative))
-                    break;
-
-                LineAlignSetting alignment { LineAlignSetting::Start };
-                bool isPercentage = input.scan('%');
-                if (!input.isAt(valueRun.end())) {
-                    if (!input.scan(','))
-                        break;
-
-                    auto alignmentRun = input.collectUntil<isTabOrSpace>();
-                    if (input.scanRun(alignmentRun, startKeyword()))
-                        alignment = LineAlignSetting::Start;
-                    else if (input.scanRun(alignmentRun, centerKeyword()))
-                        alignment = LineAlignSetting::Center;
-                    else if (input.scanRun(alignmentRun, endKeyword()))
-                        alignment = LineAlignSetting::End;
-                    else {
-                        ERROR_LOG(identifier, "Invalid line setting alignment");
-                        break;
-                    }
-                }
-
-                if (isPercentage && isNegative)
-                    break;
-
-                if (isPercentage) {
-                    if (linePosition < 0 || linePosition > 100)
-                        break;
-
-                    m_snapToLines = false;
-                } else
-                    m_snapToLines = true;
-
-                m_linePosition = linePosition;
-                m_lineAlignment = alignment;
-                isValid = true;
-            } while (0);
-
-            if (!isValid)
-                ERROR_LOG(identifier, "Invalid line");
-
-            break;
-        }
-        case Position: {
-            double position;
-            PositionAlignSetting alignment { PositionAlignSetting::Auto };
-
-            auto parsePosition = [&](VTTScanner& input, auto end, double& position, auto& alignment) -> bool {
-                // 1. a position value consisting of: a WebVTT percentage.
-                if (!WebVTTParser::parseFloatPercentageValue(input, position)) {
-                    ALWAYS_LOG(identifier, "Invalid position percentage");
-                    return false;
-                }
-
-                // 2. an optional alignment value consisting of:
-                if (input.isAt(end))
-                    return true;
-
-                // 2.1 A U+002C COMMA character (,).
-                if (!input.scan(','))
-                    return false;
-
-                // 2.2 One of the following strings: "line-left", "center", "line-right"
-                auto alignmentRun = input.collectUntil<isTabOrSpace>();
-                if (input.scanRun(alignmentRun, lineLeftKeyword()))
-                    alignment = PositionAlignSetting::LineLeft;
-                else if (input.scanRun(alignmentRun, centerKeyword()))
-                    alignment = PositionAlignSetting::Center;
-                else if (input.scanRun(alignmentRun, lineRightKeyword()))
-                    alignment = PositionAlignSetting::LineRight;
-                else {
-                    ALWAYS_LOG(identifier, "Invalid position setting alignment");
-                    return false;
-                }
-
-                return true;
-            };
-
-            if (!parsePosition(input, valueRun.end(), position, alignment))
-                break;
-
-            m_textPosition = position;
-            m_positionAlignment = alignment;
-            break;
-        }
-        case Size: {
-            double cueSize;
-            if (WebVTTParser::parseFloatPercentageValue(input, cueSize) && input.isAt(valueRun.end()))
-                m_cueSize = cueSize;
-            else
-                ERROR_LOG(identifier, "Invalid size");
-            break;
-        }
-        case Align: {
-            // 1. If value is a case-sensitive match for the string "start", then let cue's text track cue alignment be start alignment.
-            if (input.scanRun(valueRun, startKeyword()))
-                m_cueAlignment = AlignSetting::Start;
-
-            // 2. If value is a case-sensitive match for the string "center", then let cue's text track cue alignment be center alignment.
-            else if (input.scanRun(valueRun, centerKeyword()))
-                m_cueAlignment = AlignSetting::Center;
-
-            // 3. If value is a case-sensitive match for the string "end", then let cue's text track cue alignment be end alignment.
-            else if (input.scanRun(valueRun, endKeyword()))
-                m_cueAlignment = AlignSetting::End;
-
-            // 4. If value is a case-sensitive match for the string "left", then let cue's text track cue alignment be left alignment.
-            else if (input.scanRun(valueRun, leftKeyword()))
-                m_cueAlignment = AlignSetting::Left;
-
-            // 5. If value is a case-sensitive match for the string "right", then let cue's text track cue alignment be right alignment.
-            else if (input.scanRun(valueRun, rightKeyword()))
-                m_cueAlignment = AlignSetting::Right;
-
-            else
-                ERROR_LOG(identifier, "Invalid align");
-
-            break;
-        }
-        case Region: {
-            m_parsedRegionId = input.extractString(valueRun);
-            break;
-        }
-        case None:
-            break;
-        }
-
-        // Make sure the entire run is consumed.
-        input.skipRun(valueRun);
-    }
-
+    if (settings.hasLine)
+        m_linePosition = settings.line;
+    if (settings.hasPosition)
+        m_textPosition = settings.position;
+    if (settings.hasRegion)
+        m_parsedRegionId = inputString.substring(settings.regionStart, settings.regionLength);
+    m_writingDirection = settings.writingDirection;
+    m_snapToLines = settings.snapToLines;
+    m_lineAlignment = settings.lineAlignment;
+    m_positionAlignment = settings.positionAlignment;
+    m_cueSize = settings.size;
+    m_cueAlignment = settings.alignment;
+    if (settings.invalid)
+        ERROR_LOG(LOGIDENTIFIER, "invalid settings");
 }
 
 CSSValueID VTTCue::getCSSAlignment() const

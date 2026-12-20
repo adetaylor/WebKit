@@ -38,6 +38,7 @@
 #include <WebCore/SpeechSynthesisUtterance.h>
 #include <WebCore/TextTrackCue.h>
 #include <WebCore/VTTRegion.h>
+#include <WebCore/WebVTTSwiftTypes.h>
 #include <wtf/LoggerHelper.h>
 #include <wtf/TypeCasts.h>
 
@@ -47,46 +48,7 @@ class DocumentFragment;
 class HTMLDivElement;
 class HTMLSpanElement;
 class VTTCue;
-class VTTScanner;
 class WebVTTCueData;
-
-enum class VTTDirectionSetting : uint8_t {
-    Horizontal,
-    VerticalGrowingLeft,
-    VerticalGrowingRight,
-
-    // IDL equivalents:
-    EmptyString = Horizontal,
-    Rl = VerticalGrowingLeft,
-    Lr = VerticalGrowingRight,
-
-    // For static-assert convenience.
-    MaxValue = VerticalGrowingRight,
-};
-
-enum class VTTLineAlignSetting : uint8_t {
-    Start,
-    Center,
-    End,
-};
-
-enum class VTTPositionAlignSetting : uint8_t {
-    LineLeft,
-    Center,
-    LineRight,
-    Auto,
-};
-
-enum class VTTAlignSetting : uint8_t {
-    Start,
-    Center,
-    End,
-    Left,
-    Right,
-
-    // For static-assert convenience.
-    MaxValue = Right,
-};
 
 // ----------------------------
 
@@ -242,17 +204,6 @@ private:
     void calculateDisplayParameters();
     NODELETE void calculateDisplayParametersWithRegion();
     void obtainCSSBoxes();
-
-    enum CueSetting {
-        None,
-        Vertical,
-        Line,
-        Position,
-        Size,
-        Align,
-        Region
-    };
-    NODELETE CueSetting settingName(VTTScanner&);
 
     void prepareToSpeak(SpeechSynthesis&, double, double, SpeakCueCompletionHandler&&) final;
     void beginSpeaking() final;

@@ -44,8 +44,7 @@
 #include "RenderElement.h"
 #include "UserAgentParts.h"
 #include "VTTCue.h"
-#include "VTTScanner.h"
-#include "WebVTTParser.h"
+#include "WebCore-Swift.h"
 #include <wtf/MathExtras.h>
 
 namespace WebCore {
@@ -122,12 +121,6 @@ ExceptionOr<void> VTTRegion::setViewportAnchorY(double value)
     return { };
 }
 
-static const AtomString& upKeyword()
-{
-    static MainThreadNeverDestroyed<const AtomString> upKeyword("up"_s);
-    return upKeyword;
-}
-
 void VTTRegion::setScroll(const ScrollSetting value)
 {
     m_scroll = value;
@@ -147,104 +140,23 @@ void VTTRegion::setRegionSettings(const String& inputString)
     // https://w3c.github.io/webvtt/#region-settings-parsing
     // 6.2. WebVTT region settings parsing
     m_settings = inputString;
-    VTTScanner input(inputString);
 
-    while (!input.isAtEnd()) {
-        // Step 1 - Split input on spaces.
-        input.skipWhile<isASCIIWhitespace<char16_t>>();
-        VTTScanner::Run valueRun = input.collectUntil<isASCIIWhitespace<char16_t>>();
-        auto settingValue = input.extractString(valueRun);
-        VTTScanner setting(settingValue);
+    // The settings of the string replace the ones they are for, and the others stay as they are.
+    WebVTTRegionSettings settings {
+        .width = m_width, .lines = m_lines, .regionAnchorX = m_regionAnchor.x(), .regionAnchorY = m_regionAnchor.y(),
+        .viewportAnchorX = m_viewportAnchor.x(), .viewportAnchorY = m_viewportAnchor.y(), .scrollUp = m_scroll == ScrollSetting::Up
+    };
+    inputString.is8Bit() ? webVTTParseRegionSettings8(inputString.span8(), settings) : webVTTParseRegionSettings16(inputString.span16(), settings);
 
-        // Step 2.2 - Let name be the leading substring of setting up to and excluding the first U+003A COLON character (:) in that string.
-        RegionSetting name = scanSettingName(setting);
-
-        // Step 2.1 - If the first ':' in setting is the last character of setting, then jump to the next setting.
-        if (name == None || setting.isAtEnd())
-            continue;
-
-        // Steps 2.3-2.4 - Scan the value part.
-        parseSettingValue(name, setting);
-    }
-}
-
-VTTRegion::RegionSetting VTTRegion::scanSettingName(VTTScanner& input)
-{
-    if (input.scan("id:"_span8))
-        return Id;
-    if (input.scan("lines:"_span8))
-        return Lines;
-    if (input.scan("width:"_span8))
-        return Width;
-    if (input.scan("viewportanchor:"_span8))
-        return ViewportAnchor;
-    if (input.scan("regionanchor:"_span8))
-        return RegionAnchor;
-    if (input.scan("scroll:"_span8))
-        return Scroll;
-
-    return None;
-}
-
-NODELETE static inline bool parsedEntireRun(const VTTScanner& input, const VTTScanner::Run& run)
-{
-    return input.isAt(run.end()); 
-}
-
-void VTTRegion::parseSettingValue(RegionSetting setting, VTTScanner& input)
-{
-    VTTScanner::Run valueRun = input.collectUntil<isASCIIWhitespace<char16_t>>();
-
-    switch (setting) {
-    case Id: {
-        String stringValue = input.extractString(valueRun);
-        if (stringValue.find("-->"_s) == notFound)
-            m_id = stringValue;
-        break;
-    }
-    case Width: {
-        double floatWidth;
-        if (WebVTTParser::parseFloatPercentageValue(input, floatWidth) && parsedEntireRun(input, valueRun))
-            m_width = floatWidth;
-        else
-            ERROR_LOG(LOGIDENTIFIER, "invalid Width");
-        break;
-    }
-    case Lines: {
-        unsigned number;
-        if (input.scanDigits(number) && parsedEntireRun(input, valueRun))
-            m_lines = number;
-        else
-            ERROR_LOG(LOGIDENTIFIER, "invalid Lines");
-        break;
-    }
-    case RegionAnchor: {
-        FloatPoint anchor;
-        if (WebVTTParser::parseFloatPercentageValuePair(input, ',', anchor) && parsedEntireRun(input, valueRun))
-            m_regionAnchor = anchor;
-        else
-            ERROR_LOG(LOGIDENTIFIER, "invalid RegionAnchor");
-        break;
-    }
-    case ViewportAnchor: {
-        FloatPoint anchor;
-        if (WebVTTParser::parseFloatPercentageValuePair(input, ',', anchor) && parsedEntireRun(input, valueRun))
-            m_viewportAnchor = anchor;
-        else
-            ERROR_LOG(LOGIDENTIFIER, "invalid ViewportAnchor");
-        break;
-    }
-    case Scroll:
-        if (input.scanRun(valueRun, upKeyword()))
-            m_scroll = ScrollSetting::Up;
-        else
-            ERROR_LOG(LOGIDENTIFIER, "invalid Scroll");
-        break;
-    case None:
-        break;
-    }
-
-    input.skipRun(valueRun);
+    if (settings.hasId)
+        m_id = inputString.substring(settings.idStart, settings.idLength);
+    m_width = settings.width;
+    m_lines = settings.lines;
+    m_regionAnchor = FloatPoint(settings.regionAnchorX, settings.regionAnchorY);
+    m_viewportAnchor = FloatPoint(settings.viewportAnchorX, settings.viewportAnchorY);
+    m_scroll = settings.scrollUp ? ScrollSetting::Up : ScrollSetting::EmptyString;
+    if (settings.invalid)
+        ERROR_LOG(LOGIDENTIFIER, "invalid settings");
 }
 
 const AtomString& VTTRegion::textTrackCueContainerScrollingClass()

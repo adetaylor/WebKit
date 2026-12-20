@@ -1899,7 +1899,6 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     html/track/AudioTrack.h
     html/track/AudioTrackClient.h
-    html/track/BufferedLineReader.h
     html/track/TextTrack.h
     html/track/TextTrackClient.h
     html/track/TextTrackCue.h
@@ -1908,6 +1907,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/track/VTTRegion.h
     html/track/VideoTrackClient.h
     html/track/WebVTTParser.h
+    html/track/WebVTTSwiftTypes.h
 
     inspector/CommandLineAPIHost.h
     inspector/DebuggerPauseSessionIdentifier.h

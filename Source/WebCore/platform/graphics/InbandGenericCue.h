@@ -87,7 +87,7 @@ struct GenericCueData {
     bool m_preventLineWrapping { true };
 };
 
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT InbandGenericCue : public RefCounted<InbandGenericCue> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/InbandTextTrackPrivateAVF.swift") InbandGenericCue : public RefCounted<InbandGenericCue> {
 public:
     SWIFT_UNSAFE void ref() const { RefCounted::ref(); }
     SWIFT_UNSAFE void deref() const { RefCounted::deref(); }
@@ -110,43 +110,18 @@ public:
     void setContent(const String& content) { m_cueData.m_content = content; }
 
     double line() const { return m_cueData.m_line; }
-    void setLine(double line) { m_cueData.m_line = line; }
-
     double position() const { return m_cueData.m_position; }
-    void setPosition(double position) { m_cueData.m_position = position; }
-
     GenericCueData::Alignment positionAlign() const { return m_cueData.m_positionAlign; }
-    void setPositionAlign(GenericCueData::Alignment align) { m_cueData.m_positionAlign = align; }
-
     double size() const { return m_cueData.m_size; }
-    void setSize(double size) { m_cueData.m_size = size; }
-
     GenericCueData::Alignment align() const { return m_cueData.m_align; }
-    void setAlign(GenericCueData::Alignment align) { m_cueData.m_align = align; }
-
     const String& fontName() const LIFETIME_BOUND { return m_cueData.m_fontName; }
-    void setFontName(const String& fontName) { m_cueData.m_fontName = fontName; }
-
     double baseFontSize() const { return m_cueData.m_baseFontSize; }
-    void setBaseFontSize(double baseFontSize) { m_cueData.m_baseFontSize = baseFontSize; }
-
     bool preventLineWrapping() const { return m_cueData.m_preventLineWrapping; }
-    void setPreventLineWrapping(bool preventWrapping) { m_cueData.m_preventLineWrapping = preventWrapping; }
-
     double relativeFontSize() const { return m_cueData.m_relativeFontSize; }
-    void setRelativeFontSize(double relativeFontSize) { m_cueData.m_relativeFontSize = relativeFontSize; }
-
     const Color& foregroundColor() const LIFETIME_BOUND { return m_cueData.m_foregroundColor; }
-    void setForegroundColor(const Color& color) { m_cueData.m_foregroundColor = color; }
-
     const Color& backgroundColor() const LIFETIME_BOUND { return m_cueData.m_backgroundColor; }
-    void setBackgroundColor(const Color& color) { m_cueData.m_backgroundColor = color; }
-
     const Color& highlightColor() const LIFETIME_BOUND { return m_cueData.m_highlightColor; }
-    void setHighlightColor(const Color& color) { m_cueData.m_highlightColor = color; }
-
-    GenericCueData::Status status() { return m_cueData.m_status; }
-    void setStatus(GenericCueData::Status status) { m_cueData.m_status = status; }
+    GenericCueData::Status status() const { return m_cueData.m_status; }
 
     bool doesExtendCueData(const InbandGenericCue& other) const { return m_cueData.equalNotConsideringTimesOrId(other.m_cueData); }
 

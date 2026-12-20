@@ -3329,6 +3329,9 @@ list(APPEND WebCore_SOURCES ${WebCore_DERIVED_SOURCES_DIR}/Namespace.cpp)
 list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)HTMLDocumentParserFastPath\\.cpp( |$)")
 list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES
     "(^|/)HTMLTokenizer\\.cpp( |$)"
+    "(^|/)VTTCue\\.cpp( |$)"
+    "(^|/)VTTRegion\\.cpp( |$)"
+    "(^|/)WebVTTParser\\.cpp( |$)"
     "(^|/)WebVTTTokenizer\\.cpp( |$)"
     "(^|/)XMLDocumentParserLibxml2\\.cpp( |$)")
 list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)CSSTokenizer\\.cpp( |$)")
@@ -3445,6 +3448,10 @@ set(_webcore_swift_interop_sources_all_ports
     Modules/indexeddb/server/IDBServer.cpp
     html/parser/HTMLDocumentParserFastPath.cpp
     html/parser/HTMLTokenizer.cpp
+
+    html/track/VTTCue.cpp
+    html/track/VTTRegion.cpp
+    html/track/WebVTTParser.cpp
     html/track/WebVTTTokenizer.cpp
     xml/parser/XMLDocumentParserLibxml2.cpp
     css/parser/CSSTokenizer.cpp
@@ -4560,6 +4567,8 @@ if (APPLE)
         ${WEBCORE_DIR}/html/parser/HTMLMicrosyntaxCodeUnit.swift
         ${WEBCORE_DIR}/html/parser/HTMLParserIdioms.swift
         ${WEBCORE_DIR}/html/parser/HTMLSrcsetParser.swift
+        ${WEBCORE_DIR}/html/track/WebVTTParsing.swift
+        ${WEBCORE_DIR}/html/track/WebVTTScanner.swift
         ${WEBCORE_DIR}/platform/DateComponents.swift
     )
     target_sources(WebCore PRIVATE
@@ -5216,6 +5225,10 @@ else ()
 
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES
         html/parser/HTMLTokenizer.cpp
+
+        html/track/VTTCue.cpp
+        html/track/VTTRegion.cpp
+        html/track/WebVTTParser.cpp
         html/track/WebVTTTokenizer.cpp
         xml/parser/XMLDocumentParserLibxml2.cpp)
     list(APPEND _webcore_swift_core_submodules
@@ -5455,6 +5468,8 @@ else ()
         ${WEBCORE_DIR}/html/parser/HTMLMicrosyntaxCodeUnit.swift
         ${WEBCORE_DIR}/html/parser/HTMLParserIdioms.swift
         ${WEBCORE_DIR}/html/parser/HTMLSrcsetParser.swift
+        ${WEBCORE_DIR}/html/track/WebVTTParsing.swift
+        ${WEBCORE_DIR}/html/track/WebVTTScanner.swift
         ${WEBCORE_DIR}/loader/HTTPHeaderField.swift
         ${WEBCORE_DIR}/loader/LinkHeader.swift
         ${WEBCORE_DIR}/loader/ServerTimingParser.swift
@@ -5541,6 +5556,8 @@ else ()
         html/parser/HTMLMicrosyntaxesSwiftTypes.h
         html/parser/HTMLParserIdioms.h
         html/parser/HTMLSrcsetParser.h
+
+        html/track/WebVTTSwiftTypes.h
         loader/ServerTiming.h
         platform/DateComponents.h
         platform/MediaParsersCxxBridging.h
