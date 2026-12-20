@@ -83,7 +83,7 @@ extension WebCore.RenderBoxModelObject {
         _ elementDecodingMode: WebCore.DecodingMode
     ) -> WebCore.DecodingMode {
         // Some document types force synchronous decoding.
-        if document().isImageDocument() {
+        if documentIsImageDocumentForBoxModel() {
             return .Synchronous
         }
 
@@ -152,119 +152,9 @@ extension WebCore.RenderBoxModelObject {
         return defaultDecodingMode()
     }
 
+    @inline(always)
     func relativePositionOffsetSwift() -> WebCore.LayoutSize {
-        let kinds = insetEdgeKinds()
-        if (kinds & 0x249) == 0x249 {
-            return WebCore.LayoutSize()
-        }
-
-        let obj = self as WebCore.RenderObject
-        // This is a workaround for anonymous blocks interfering with percentage
-        // offset resolution. The proper fix is to not construct anonymous blocks in the
-        // first place (see webkit.org/b/307004).
-        var containingBlock = obj.containingBlockSwift()
-        while let current = containingBlock, current.isAnonymousBlock() {
-            containingBlock = (current as WebCore.RenderObject).containingBlockSwift()
-        }
-        guard let cb = containingBlock else {
-            return WebCore.LayoutSize()
-        }
-        let cbObj = cb as WebCore.RenderObject
-
-        let leftKind = kinds & 0x7
-        let rightKind = (kinds >> 3) & 0x7
-        let topKind = (kinds >> 6) & 0x7
-        let bottomKind = (kinds >> 9) & 0x7
-
-        let leftIsAuto = (leftKind & 1) != 0
-        let rightIsAuto = (rightKind & 1) != 0
-        let topIsAuto = (topKind & 1) != 0
-        let bottomIsAuto = (bottomKind & 1) != 0
-
-        let leftIsFixed = (leftKind & 2) != 0
-        let rightIsFixed = (rightKind & 2) != 0
-        let topIsFixed = (topKind & 2) != 0
-        let bottomIsFixed = (bottomKind & 2) != 0
-
-        let topIsPercentOrCalc = (topKind & 4) != 0
-        let bottomIsPercentOrCalc = (bottomKind & 4) != 0
-
-        var offset = WebCore.LayoutSize()
-        if topIsFixed && leftIsFixed && bottomIsAuto && rightIsAuto && cbObj.writingMode().isAnyLeftToRight() {
-            offset.expand(
-                evaluateInsetLength(.Left, WebCore.LayoutUnit()),
-                evaluateInsetLength(.Top, WebCore.LayoutUnit())
-            )
-            return offset
-        }
-
-        // Objects that shrink to avoid floats normally use available line width when computing containing block width. However
-        // in the case of relative positioning using percentages, we can't do this. The offset should always be resolved using the
-        // available width of the containing block. Therefore we don't use containingBlockLogicalWidthForContent() here, but instead explicitly
-        // call availableWidth on our containing block.
-        if !leftIsAuto || !rightIsAuto {
-            let availableWidth = { () -> WebCore.LayoutUnit in
-                guard let renderBox = obj.asRenderBox(), renderBox.isGridItem() else {
-                    return cb.contentBoxWidth()
-                }
-                // For grid items the containing block is the grid area, so offsets should be resolved against that.
-                return self.gridAreaContentDimensionForRelativeOffset(renderBox, true, cb.contentBoxWidth())
-            }
-            if !leftIsAuto {
-                if !rightIsAuto && !cbObj.writingMode().isAnyLeftToRight() {
-                    let refWidth = !rightIsFixed ? availableWidth() : WebCore.LayoutUnit()
-                    offset.setWidth(WebCore.LayoutUnit() - evaluateInsetLength(.Right, refWidth))
-                } else {
-                    let refWidth = !leftIsFixed ? availableWidth() : WebCore.LayoutUnit()
-                    offset.expand(evaluateInsetLength(.Left, refWidth), WebCore.LayoutUnit())
-                }
-            } else if !rightIsAuto {
-                let refWidth = !rightIsFixed ? availableWidth() : WebCore.LayoutUnit()
-                offset.expand(WebCore.LayoutUnit() - evaluateInsetLength(.Right, refWidth), WebCore.LayoutUnit())
-            }
-        }
-
-        // If the containing block of a relatively positioned element does not
-        // specify a height, a percentage top or bottom offset should be resolved as
-        // auto. An exception to this is if the containing block has the WinIE quirk
-        // where <html> and <body> assume the size of the viewport. In this case,
-        // calculate the percent offset based on this height.
-        // See <https://bugs.webkit.org/show_bug.cgi?id=26396>.
-        // Another exception is a grid item, as the containing block is the grid area:
-        // https://drafts.csswg.org/css-grid/#grid-item-sizing
-        if topIsAuto && bottomIsAuto {
-            return offset
-        }
-
-        let containingBlockHasDefiniteHeight = cb.hasDefiniteLogicalHeightForPercentageResolutionFromStyle()
-        verifyDefiniteHeightConsistencyIfEnabled(cb, containingBlockHasDefiniteHeight)
-
-        let availableHeight = { () -> WebCore.LayoutUnit in
-            guard let renderBox = obj.asRenderBox(), renderBox.isGridItem() else {
-                return cb.contentBoxHeight()
-            }
-            // For grid items the containing block is the grid area, so offsets should be resolved against that.
-            return self.gridAreaContentDimensionForRelativeOffset(renderBox, false, cb.contentBoxHeight())
-        }
-        if !topIsAuto && (!topIsPercentOrCalc || containingBlockHasDefiniteHeight) {
-            // FIXME: The computation of the available height is repeated later for "bottom".
-            // We could refactor this and move it to some common code for both ifs, however moving it outside of the ifs
-            // is not possible as it'd cause performance regressions.
-            let refHeight = !topIsFixed ? availableHeight() : WebCore.LayoutUnit()
-            offset.expand(WebCore.LayoutUnit(), evaluateInsetLength(.Top, refHeight))
-        } else if !bottomIsAuto && (!bottomIsPercentOrCalc || containingBlockHasDefiniteHeight) {
-            // FIXME: Check comment above for "top", it applies here too.
-            let refHeight = !bottomIsFixed ? availableHeight() : WebCore.LayoutUnit()
-            offset.expand(WebCore.LayoutUnit(), WebCore.LayoutUnit() - evaluateInsetLength(.Bottom, refHeight))
-        }
-        return offset
-    }
-
-    /// Computes the relative positioning offset for this box model object.
-    @cxx
-    @implementation
-    public func relativePositionOffset() -> WebCore.LayoutSize {
-        relativePositionOffsetSwift()
+        relativePositionOffset()
     }
 
     /// Computes the position relative to the offset parent starting from `startPoint`.
@@ -618,14 +508,13 @@ extension WebCore.RenderBoxModelObject {
         stickyPositionOffsetSwift()
     }
 
-    @inline(__always)
+    @inline(always)
     func offsetForInFlowPositionSwift() -> WebCore.LayoutSize {
-        let obj = self as WebCore.RenderObject
-        if obj.isRelativelyPositioned() {
+        if isRelativelyPositionedBoxModel() {
             return self.relativePositionOffsetSwift()
         }
 
-        if obj.isStickilyPositioned() {
+        if isStickilyPositionedBoxModel() {
             return self.stickyPositionOffsetSwift()
         }
 
@@ -635,7 +524,7 @@ extension WebCore.RenderBoxModelObject {
     /// Computes the in-flow positioning offset for relative or sticky positioning.
     @cxx
     @implementation
-    public func offsetForInFlowPosition() -> WebCore.LayoutSize {
+    public func offsetForInFlowPositionSlow() -> WebCore.LayoutSize {
         offsetForInFlowPositionSwift()
     }
 
@@ -749,22 +638,22 @@ extension WebCore.RenderBoxModelObject {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     func isPaintOffsetCacheEnabledSwift() -> Bool {
         isPaintOffsetCacheEnabled()
     }
 
-    @inline(__always)
+    @inline(always)
     func layoutStatePaintOffsetSwift() -> WebCore.LayoutSize {
         layoutStatePaintOffset()
     }
 
-    @inline(__always)
+    @inline(always)
     func layerOffsetForInFlowPositionSwift() -> WebCore.LayoutSize {
         layerOffsetForInFlowPosition()
     }
 
-    @inline(__always)
+    @inline(always)
     func translateMultiColumnFlowVisibleRectLocationSwift(
         _ box: WebCore.RenderBox,
         _ rectLocation: inout WebCore.LayoutPoint
@@ -772,7 +661,7 @@ extension WebCore.RenderBoxModelObject {
         translateMultiColumnFlowVisibleRectLocation(box, &rectLocation)
     }
 
-    @inline(__always)
+    @inline(always)
     func computeVisibleRectsUsingPaintOffsetInlineSwift(
         _ rects: WebCore.RenderObject.RepaintRects
     ) -> WebCore.RenderObject.RepaintRects {
@@ -797,10 +686,10 @@ extension WebCore.RenderBoxModelObject {
         let obj = self as WebCore.RenderObject
         if obj.isRenderBox(), let box = obj.asRenderBox() {
             var adjustedRects = rects
-            if obj.hasLayer(), let boxLayer = layer(), WebCore.renderLayerHasTransform(boxLayer),
-                let transform = boxLayer.transformValue().value
-            {
-                adjustedRects.transform(transform, obj.document().deviceScaleFactor())
+            if obj.hasLayer(), let boxLayer = layer(), boxLayer.hasTransformMatrix() {
+                var transform = WebCore.TransformationMatrix()
+                _ = boxLayer.copyTransformValue(&transform)
+                adjustedRects.transform(transform, documentDeviceScaleFactorForBoxModel())
             }
             adjustedRects.moveBySwift(box.location())
             return computeVisibleRectsUsingPaintOffsetInlineSwift(adjustedRects)
@@ -824,14 +713,13 @@ extension WebCore.RenderBoxModelObject {
         _ child: borrowing WebCore.RenderBox,
         _ point: WebCore.LayoutPoint
     ) -> WebCore.LayoutPoint {
-        let obj = self as WebCore.RenderObject
-        if !obj.writingMode().isBlockFlipped() {
+        if !isBlockFlippedBoxModel() {
             return point
         }
 
         // An inline box positions the out-of-flow boxes it contains relative to the border box of its first fragment.
         let borderBoxSize = self.blockStartRelativeFirstFragmentBorderBoxRect().size()
-        if obj.isHorizontalWritingMode() {
+        if isHorizontalBoxModel() {
             return WebCore.LayoutPoint(
                 point.x(),
                 point.y() + borderBoxSize.height() - child.borderBoxHeight() - (WebCore.LayoutUnit(Int32(2)) * child.y())
@@ -849,25 +737,23 @@ extension WebCore.RenderBoxModelObject {
     @cxx
     @implementation
     public func paddingBoxWidth() -> WebCore.LayoutUnit {
-        let obj = self as WebCore.RenderObject
-        assert(obj.isInlineBox())
-        return obj.isHorizontalWritingMode() ? self.paddingBoxLogicalWidth() : self.paddingBoxLogicalHeight()
+        assert(isInlineBoxModel())
+        return isHorizontalBoxModel() ? self.paddingBoxLogicalWidth() : self.paddingBoxLogicalHeight()
     }
 
     /// Returns the physical padding box height for an inline box.
     @cxx
     @implementation
     public func paddingBoxHeight() -> WebCore.LayoutUnit {
-        let obj = self as WebCore.RenderObject
-        assert(obj.isInlineBox())
-        return obj.isHorizontalWritingMode() ? self.paddingBoxLogicalHeight() : self.paddingBoxLogicalWidth()
+        assert(isInlineBoxModel())
+        return isHorizontalBoxModel() ? self.paddingBoxLogicalHeight() : self.paddingBoxLogicalWidth()
     }
 
     /// Returns the logical content box width for an inline box.
     @cxx
     @implementation
     public func contentBoxLogicalWidth() -> WebCore.LayoutUnit {
-        assert((self as WebCore.RenderObject).isInlineBox())
+        assert(isInlineBoxModel())
         let result = self.paddingBoxLogicalWidth() - self.paddingStart() - self.paddingEnd()
         return result.rawValue() > 0 ? result : WebCore.LayoutUnit()
     }
@@ -876,7 +762,7 @@ extension WebCore.RenderBoxModelObject {
     @cxx
     @implementation
     public func contentBoxLogicalHeight() -> WebCore.LayoutUnit {
-        assert((self as WebCore.RenderObject).isInlineBox())
+        assert(isInlineBoxModel())
         let result = self.paddingBoxLogicalHeight() - self.paddingBefore() - self.paddingAfter()
         return result.rawValue() > 0 ? result : WebCore.LayoutUnit()
     }
@@ -885,14 +771,14 @@ extension WebCore.RenderBoxModelObject {
     @cxx
     @implementation
     public func contentBoxWidth() -> WebCore.LayoutUnit {
-        (self as WebCore.RenderObject).isHorizontalWritingMode() ? self.contentBoxLogicalWidth() : self.contentBoxLogicalHeight()
+        isHorizontalBoxModel() ? self.contentBoxLogicalWidth() : self.contentBoxLogicalHeight()
     }
 
     /// Returns the physical content box height.
     @cxx
     @implementation
     public func contentBoxHeight() -> WebCore.LayoutUnit {
-        (self as WebCore.RenderObject).isHorizontalWritingMode() ? self.contentBoxLogicalHeight() : self.contentBoxLogicalWidth()
+        isHorizontalBoxModel() ? self.contentBoxLogicalHeight() : self.contentBoxLogicalWidth()
     }
 
     /// Returns the physical content box size.
@@ -906,7 +792,7 @@ extension WebCore.RenderBoxModelObject {
     @cxx
     @implementation
     public func availableLogicalHeight(_ heightType: WebCore.AvailableLogicalHeightType) -> WebCore.LayoutUnit {
-        assert((self as WebCore.RenderObject).isInlineBox())
+        assert(isInlineBoxModel())
         if heightType == .ExcludeMarginBorderPadding {
             return self.contentBoxLogicalHeight()
         }
@@ -924,7 +810,7 @@ extension WebCore.RenderBoxModelObject {
     @cxx
     @implementation
     public func hasDefiniteLogicalHeightForPercentageResolutionFromStyle() -> Bool {
-        assert((self as WebCore.RenderObject).isInlineBox())
+        assert(isInlineBoxModel())
         return true
     }
 
@@ -935,16 +821,18 @@ extension WebCore.RenderBoxModelObject {
         _ container: borrowing WebCore.RenderElement,
         _ point: WebCore.LayoutPoint
     ) -> WebCore.LayoutSize {
-        let obj = self as WebCore.RenderObject
-        let containerObj = (copy container) as WebCore.RenderObject
-        assert(WebCore.RenderObject.isSameRenderer(containerObj, obj.containerSwift()) || containerObj.isRenderFragmentContainer())
+        let container = copy container
+        assert(
+            WebCore.RenderObject.isSameRenderer(container, (self as WebCore.RenderObject).containerSwift())
+                || container.isRenderFragmentContainer()
+        )
 
         var offset = WebCore.LayoutSize()
-        if obj.isInFlowPositioned() {
+        if isInFlowPositionedForElement() {
             offset += self.offsetForInFlowPositionSwift()
         }
 
-        if containerObj.isRenderBox(), containerObj.hasNonVisibleOverflow(), let boxContainer = containerObj.asRenderBox() {
+        if container.isRenderBox(), container.hasNonVisibleOverflow(), let boxContainer = container.asRenderBox() {
             let scrollPos = boxContainer.scrollPositionSwift()
             offset -= WebCore.LayoutSize(WebCore.LayoutUnit(scrollPos.x()), WebCore.LayoutUnit(scrollPos.y()))
         }

@@ -305,6 +305,15 @@ private:
     {
         return !!m_accumulatedRepaintRegion;
     }
+    OptionalLayoutSize pageLogicalSizeForSwift() const { return m_pageLogicalSize; }
+    void clearPageLogicalSizeForSwift() { m_pageLogicalSize = std::nullopt; }
+    void setPageLogicalSizeForSwift(LayoutSize size) { m_pageLogicalSize = size; }
+    bool pageLogicalHeightChangedForSwift() const { return m_pageLogicalHeightChanged; }
+    void setPageLogicalHeightChangedForSwift(bool value) { m_pageLogicalHeightChanged = value; }
+    inline bool documentPrintingForView() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isHorizontalView() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isBlockFlippedView() const; // Defined in RenderCoreSwiftViews.h.
+    inline float usedZoomForView() const; // Defined in RenderCoreSwiftViews.h.
     TransformationMatrix transformFromContainerForView() const;
     void repaintCompositedLayersWithScope();
     void assertNoLayoutState() const;

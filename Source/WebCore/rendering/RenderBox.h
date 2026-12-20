@@ -253,17 +253,17 @@ public:
     virtual void setScrollTop(int, const ScrollPositionChangeOptions&);
     virtual void setScrollPosition(const ScrollPosition&, const ScrollPositionChangeOptions&);
 
-    ScrollPosition scrollPosition() const;
-    ScrollPosition constrainedScrollPosition() const;
+    ScrollPosition scrollPosition() const { return hasNonVisibleOverflow() ? scrollPositionSlow() : ScrollPosition { }; }
+    ScrollPosition constrainedScrollPosition() const { return hasNonVisibleOverflow() ? constrainedScrollPositionSlow() : ScrollPosition { }; }
     NODELETE LayoutSize cachedSizeForOverflowClip() const;
 
     WEBCORE_EXPORT virtual int verticalScrollbarWidth() const;
     WEBCORE_EXPORT virtual int horizontalScrollbarHeight() const;
-    int intrinsicScrollbarLogicalWidthIncludingGutter() const;
+    int intrinsicScrollbarLogicalWidthIncludingGutter() const { return hasNonVisibleOverflow() ? intrinsicScrollbarLogicalWidthIncludingGutterSlow() : 0; }
     inline int scrollbarLogicalWidth() const;
     inline int scrollbarLogicalHeight() const;
-    bool includeVerticalScrollbarSize() const;
-    bool includeHorizontalScrollbarSize() const;
+    bool includeVerticalScrollbarSize() const { return (hasNonVisibleOverflow() && hasLayer()) ? includeVerticalScrollbarSizeSlow() : false; }
+    bool includeHorizontalScrollbarSize() const { return (hasNonVisibleOverflow() && hasLayer()) ? includeHorizontalScrollbarSizeSlow() : false; }
     bool canUseOverlayScrollbars() const;
     bool hasAutoScrollbar(ScrollbarOrientation) const;
     bool hasAlwaysPresentScrollbar(ScrollbarOrientation) const;
@@ -742,7 +742,53 @@ public:
         LayoutUnit marginEnd;
     };
 
+    enum class FastStyleSizeKind : uint8_t {
+        AutoOrNone = 0,
+        Fixed = 1,
+        Percent = 2,
+        MinContent = 3,
+        MaxContent = 4,
+        FitContentKeyword = 5,
+        StretchKeyword = 6,
+        FillAvailable = 7,
+        IntrinsicKeyword = 8,
+        MinIntrinsicKeyword = 9,
+        Complex = 10,
+    };
+
+    struct FastStyleSize {
+        float value { 0 };
+        FastStyleSizeKind kind { FastStyleSizeKind::AutoOrNone };
+
+        bool isAutoOrNone() const { return kind == FastStyleSizeKind::AutoOrNone; }
+        bool isFixed() const { return kind == FastStyleSizeKind::Fixed; }
+        bool isPercent() const { return kind == FastStyleSizeKind::Percent; }
+        bool isComplex() const { return kind == FastStyleSizeKind::Complex; }
+        bool isIntrinsic() const
+        {
+            return kind == FastStyleSizeKind::MinContent
+                || kind == FastStyleSizeKind::MaxContent
+                || kind == FastStyleSizeKind::FitContentKeyword;
+        }
+        bool isStretch() const
+        {
+            return kind == FastStyleSizeKind::StretchKeyword
+                || kind == FastStyleSizeKind::FillAvailable;
+        }
+        bool isFillAvailable() const { return kind == FastStyleSizeKind::FillAvailable; }
+        bool isIntrinsicKeyword() const { return kind == FastStyleSizeKind::IntrinsicKeyword; }
+        bool isMinIntrinsic() const { return kind == FastStyleSizeKind::MinIntrinsicKeyword; }
+        bool isSpecifiedSimple() const { return kind == FastStyleSizeKind::Fixed || kind == FastStyleSizeKind::Percent; }
+    };
+
 private:
+    ScrollPosition scrollPositionSlow() const;
+    ScrollPosition constrainedScrollPositionSlow() const;
+    int intrinsicScrollbarLogicalWidthIncludingGutterSlow() const;
+    bool includeVerticalScrollbarSizeSlow() const;
+    bool includeHorizontalScrollbarSizeSlow() const;
+    LayoutUnit computeAndConstrainLogicalWidthForStyle(LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
+    LayoutUnit computeAndConstrainLogicalHeightForStyle(LayoutUnit defaultExtent, OptionalLayoutUnit intrinsicContentHeight, IsComputingIntrinsicSize) const;
     // FIXME: Remove explicit base-call and evaluation helpers once Swift supports qualified C++ base calls,
     // C++ template evaluation, and virtual const& overrides directly.
     LayoutRect overflowClipRectBody(LayoutPoint, OverlayScrollbarSizeRelevancy, PaintPhase) const;
@@ -756,14 +802,9 @@ private:
     FillAvailableMeasureResult fillAvailableMeasureBody(LayoutUnit) const;
     LayoutUnit paddingBoxLogicalWidthBody() const;
     LayoutUnit paddingBoxLogicalHeightBody() const;
-    LayoutUnit containingBlockLogicalWidthForContentBody() const;
     bool canBeProgramaticallyScrolledBody() const;
-    OptionalDouble preferredAspectRatioBody() const;
     FloatSize styleAspectRatioLogicalSize() const;
-    bool hasRelativeLogicalHeightBody() const;
     LayoutOptionalOutsets allowedLayoutOverflowBody() const;
-    LayoutUnit adjustIntrinsicLogicalHeightForBoxSizingBody(LayoutUnit) const;
-    OptionalRepaintRects applyCachedClipAndScrollPositionBody(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster) const;
 
     void addOverflowLayoutRect(LayoutRect rect)
     {
@@ -813,10 +854,56 @@ private:
     Style::PreferredSize stylePreferredSize(bool isLogical, bool isWidth) const;
     Style::MinimumSize styleMinimumSize(bool isLogical, bool isWidth) const;
     Style::MaximumSize styleMaximumSize(bool isLogical, bool isWidth) const;
-    Style::ZoomFactor styleUsedZoomForLength() const;
-    static LayoutUnit resolveNonnegativeLengthZoom(NonnegativeLength, Style::ZoomFactor);
+    inline Style::ZoomFactor styleUsedZoomForLength() const; // Defined in RenderCoreSwiftViews.h.
+    static inline LayoutUnit resolveNonnegativeLengthZoom(NonnegativeLength, Style::ZoomFactor); // Defined in RenderCoreSwiftViews.h.
+    static inline LayoutUnit resolveFixedFloatZoom(float, Style::ZoomFactor); // Defined in RenderCoreSwiftViews.h.
+    static inline LayoutUnit evaluatePercentageFloat(float, LayoutUnit); // Defined in RenderCoreSwiftViews.h.
     static bool arePreferredSizesEqual(Style::PreferredSize, Style::PreferredSize);
     inline uint16_t boxStyleFlags() const; // Defined in RenderCoreSwiftViews.h.
+public:
+    inline const RenderReplaced* asReplacedBox() const; // Defined in RenderCoreSwiftViews.h.
+    static inline const RenderBlockFlow* asRenderBlockFlowBoxModel(const RenderBoxModelObject&); // Defined in RenderCoreSwiftViews.h.
+    static inline const RenderFlexibleBox* asRenderFlexibleBoxElement(const RenderElement&); // Defined in RenderCoreSwiftViews.h.
+    inline FastStyleSize fastStylePreferredSize(bool isLogical, bool isWidth) const; // Defined in RenderCoreSwiftViews.h.
+    inline FastStyleSize fastStyleMinimumSize(bool isLogical, bool isWidth) const; // Defined in RenderCoreSwiftViews.h.
+    inline FastStyleSize fastStyleMaximumSize(bool isLogical, bool isWidth) const; // Defined in RenderCoreSwiftViews.h.
+    inline uint8_t relativeSizingFlagsForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    inline RenderBoxModelObject* containingBlockForBoxResolution() const; // Defined in RenderCoreSwiftViews.h.
+    inline WritingMode boxWritingMode() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isHorizontalBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isBlockFlippedBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isReplacedBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isOutOfFlowBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isFloatingBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isFloatingOrOutOfFlowBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isInlineBoxFlag() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isAnonymousBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isNonReplacedAtomicInlineBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isRenderViewBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isRenderListBoxFlag() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isTableCellBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isTableBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isTablePartBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isImageBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isGridBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isFlexibleBoxIncludingDeprecatedBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isInFlowBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool inQuirksModeBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool hasFilterOnBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline RenderElement* parentOfBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline RenderView& viewOfBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline RenderBlock* containingBlockOfBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline Overflow effectiveOverflowInlineBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline Overflow effectiveOverflowBlockBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool shouldMarginInlineEndContributeToScrollableOverflowForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool documentPrintingForBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isWritingModeRootBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool shouldApplySizeContainmentForBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isBlockLevelReplacedOrAtomicInlineBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isVisibleNonSVGLayerBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline LayoutSize layoutDeltaForBox() const; // Defined in RenderCoreSwiftViews.h.
+    inline LayoutUnit callAdjustBorderBoxLogicalHeightForBoxSizing(LayoutUnit height) const; // Defined in RenderCoreSwiftViews.h.
+private:
     inline ScrollPosition layerScrollPositionForSwift() const; // Defined in RenderCoreSwiftViews.h.
     inline LayoutSize layerSizeForOverflowClipForSwift() const; // Defined in RenderCoreSwiftViews.h.
     inline bool layerUsesCompositedScrollingForSwift() const; // Defined in RenderCoreSwiftViews.h.
@@ -826,21 +913,28 @@ private:
     static LayoutUnit blockAvailableLogicalWidthForLine(const RenderBlock&, LayoutUnit position, LayoutUnit logicalHeight);
     static LayoutUnit blockStartOffsetForLine(const RenderBlock&, LayoutUnit position, LayoutUnit logicalHeight);
     static LayoutUnit blockEndOffsetForLine(const RenderBlock&, LayoutUnit position, LayoutUnit logicalHeight);
-    uint8_t boxElementFlags() const;
-    Style::ScrollbarGutter styleScrollbarGutter() const;
+    bool hasEditableElementStyle() const;
+    bool isIntrinsicWidthFormControlElement() const;
+    bool isNonFieldSetFormControlElement() const;
+    bool isHTMLTableElement() const;
+    inline Style::ScrollbarGutter styleScrollbarGutter() const; // Defined in RenderCoreSwiftViews.h.
     LayoutBoxExtent styleBorderImageOutsets() const;
     std::optional<ReflectionDirection> styleReflectionDirection() const;
     uint8_t styleClipPathKind() const;
     Style::ContainIntrinsicSize styleContainIntrinsicSize(bool isWidth) const;
     OptionalLayoutUnit styleContainIntrinsicLength(bool isWidth) const;
-    static uint8_t elementLayoutFlags(const RenderElement&);
+    static inline uint8_t elementLayoutFlags(const RenderElement&); // Defined in RenderCoreSwiftViews.h.
     static uint8_t tableCellLayoutFlags(const RenderBox&);
     void addFragmentsVisualEffectOverflowIfNeeded();
     void addFragmentsOverflowFromChildIfNeeded(const RenderBox&, LayoutSize);
     bool addFragmentsVisualOverflowIfNeeded(LayoutRect);
     void clearFragmentsOverflowIfNeeded();
+    LayoutRect blockStartRelativePaddingBoxRectSlow() const;
+    void addLayoutOverflowSlow(LayoutRect, LayoutRect clientBox);
+    bool hasUnsplittableScrollingOverflowSlow() const;
+    bool isUnsplittableForPaginationSlow() const;
     LayoutUnitPair positionedContainingSizes(LogicalBoxAxis) const;
-    LayoutUnit evaluatedMinimumMargin(LogicalBoxSide, LayoutUnit) const;
+    inline LayoutUnit evaluatedMinimumMargin(LogicalBoxSide, LayoutUnit) const; // Defined in RenderCoreSwiftViews.h.
     static LayoutUnit evaluatePreferredSize(Style::PreferredSize, LayoutUnit, Style::ZoomFactor);
     static LayoutUnit evaluateMinimumSize(Style::MinimumSize, LayoutUnit, Style::ZoomFactor);
     static LayoutUnit evaluateMaximumSize(Style::MaximumSize, LayoutUnit, Style::ZoomFactor);

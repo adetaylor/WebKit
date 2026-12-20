@@ -314,6 +314,9 @@ public:
 private:
     void invalidateScrollbarRectInLayer(Scrollbar&, IntRect);
     void invalidateScrollCornerRectInLayer(IntRect);
+    static bool isSameScrollbar(const Scrollbar& a, const Scrollbar& b) { return &a == &b; }
+    static bool isSameScrollbar(const Scrollbar* a, const Scrollbar& b) { return a == &b; }
+    static bool isSameScrollbar(const Scrollbar& a, const Scrollbar* b) { return &a == b; }
     static bool isSameScrollbar(const Scrollbar* a, const Scrollbar* b) { return a == b; }
     // ScrollableArea's non-const members, which Swift sees as mutating.
     void invalidateScrollCornerForSwift(IntRect rect) { invalidateScrollCorner(rect); }
@@ -423,6 +426,36 @@ private:
     RenderPtr<RenderScrollbarPart> m_resizer;
 
     std::unique_ptr<RenderMarquee> m_marquee;
+
+public:
+    bool hasCompositedScrollableOverflowForSwift() const { return m_hasCompositedScrollableOverflow; }
+
+private:
+    RenderLayer& layerForSwift() const { return m_layer; }
+    Scrollbar* horizontalScrollbarForSwift() const { return m_hBar.get(); }
+    Scrollbar* verticalScrollbarForSwift() const { return m_vBar.get(); }
+    void setHorizontalScrollbarForSwift(Scrollbar* bar) { m_hBar = bar; }
+    void setVerticalScrollbarForSwift(Scrollbar* bar) { m_vBar = bar; }
+    bool scrollDimensionsDirtyForSwift() const { return m_scrollDimensionsDirty; }
+    void setScrollDimensionsDirtyForSwift(bool value) { m_scrollDimensionsDirty = value; }
+    bool registeredScrollableAreaForSwift() const { return m_registeredScrollableArea; }
+    void setRegisteredScrollableAreaForSwift(bool value) { m_registeredScrollableArea = value; }
+    void setHasCompositedScrollableOverflowForSwift(bool value) { m_hasCompositedScrollableOverflow = value; }
+    bool updatingMarqueePositionForSwift() const { return m_updatingMarqueePosition; }
+    bool isRegisteredForAnimatedScrollForSwift() const { return m_isRegisteredForAnimatedScroll; }
+    void setIsRegisteredForAnimatedScrollForSwift(bool value) { m_isRegisteredForAnimatedScroll = value; }
+    bool useDarkAppearanceForScrollbarsForSwift() const { return m_useDarkAppearanceForScrollbars; }
+    void setUseDarkAppearanceForScrollbarsForSwift(bool value) { m_useDarkAppearanceForScrollbars = value; }
+    int scrollWidthValueForSwift() const { return m_scrollWidth; }
+    void setScrollWidthValueForSwift(int value) { m_scrollWidth = value; }
+    int scrollHeightValueForSwift() const { return m_scrollHeight; }
+    void setScrollHeightValueForSwift(int value) { m_scrollHeight = value; }
+    ScrollPosition scrollPositionValueForSwift() const { return m_scrollPosition; }
+    void setScrollPositionValueForSwift(ScrollPosition value) { m_scrollPosition = value; }
+    std::optional<ScrollPosition> takePostLayoutScrollPositionForSwift() { return std::exchange(m_postLayoutScrollPosition, std::nullopt); }
+    void setPostLayoutScrollPositionForSwift(std::optional<ScrollPosition> value) { m_postLayoutScrollPosition = value; }
+    IntPoint cachedOverlayScrollbarOffsetForSwift() const { return m_cachedOverlayScrollbarOffset; }
+    void setCachedOverlayScrollbarOffsetForSwift(IntPoint value) { m_cachedOverlayScrollbarOffset = value; }
 
     const std::unique_ptr<ScrollAnchoringController> m_scrollAnchoringController;
 

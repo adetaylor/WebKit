@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2012 Apple Inc. All rights reserved.
+ * Copyright (C) 2012, 2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -20,7 +20,7 @@
  * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
  * OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
 #include "config.h"
@@ -28,82 +28,71 @@
 
 #include "RenderElement.h"
 #include "RenderFragmentedFlow.h"
-#include "RenderLayer.h"
 #include "RenderView.h"
 #include "TransformState.h"
 
 namespace WebCore {
 
-RenderGeometryMap::RenderGeometryMap(OptionSet<MapCoordinatesMode> flags)
-    : m_handle(RenderGeometryMapBridge::swiftCreate(flags.toRaw()))
+FloatQuad RenderGeometryMap::mapToContainer(const FloatRect&, const RenderLayerModelObject*) const
 {
-}
-
-RenderGeometryMap::~RenderGeometryMap()
-{
-    if (m_ownsHandle)
-        RenderGeometryMapBridge::swiftDestroy(m_handle);
-}
-
-OptionSet<MapCoordinatesMode> RenderGeometryMap::mapCoordinatesFlags() const
-{
-    return OptionSet<MapCoordinatesMode>::fromRaw(RenderGeometryMapBridge::swiftMapCoordinatesFlags(m_handle));
-}
-
-FloatPoint RenderGeometryMap::mapToContainer(const FloatPoint& p, const RenderLayerModelObject* container) const
-{
-    return RenderGeometryMapBridge::swiftMapPointToContainer(m_handle, p, container);
-}
-
-FloatQuad RenderGeometryMap::mapToContainer(const FloatRect& rect, const RenderLayerModelObject* container) const
-{
-    return RenderGeometryMapBridge::swiftMapRectToContainer(m_handle, rect, container);
-}
-
-void RenderGeometryMap::pushMappingsToAncestor(const RenderElement* renderer, const RenderLayerModelObject* ancestorRenderer)
-{
-    RenderGeometryMapBridge::swiftPushMappingsToAncestorElement(m_handle, renderer, ancestorRenderer);
-}
-
-void RenderGeometryMap::pushMappingsToAncestor(const RenderLayer* layer, const RenderLayer* ancestorLayer, bool respectTransforms)
-{
-    RenderGeometryMapBridge::swiftPushMappingsToAncestorLayer(m_handle, layer, ancestorLayer, respectTransforms);
+    RELEASE_ASSERT_NOT_REACHED();
+    return { };
 }
 
 void RenderGeometryMap::push(const RenderObject* renderer, const LayoutSize& offsetFromContainer, bool accumulatingTransform, bool isNonUniform, bool isFixedPosition, bool hasTransform)
 {
-    RenderGeometryMapBridge::swiftPushOffset(m_handle, renderer, offsetFromContainer, accumulatingTransform, isNonUniform, isFixedPosition, hasTransform);
+    RELEASE_ASSERT(m_captured.kind == RenderGeometryMapBridge::CapturedStepKind::None);
+    m_captured.hasStepRenderer = renderer != nullptr;
+    m_captured.offset = offsetFromContainer;
+    m_captured.kind = RenderGeometryMapBridge::CapturedStepKind::Offset;
+    m_captured.isRenderView = renderer && renderer->isRenderView();
+    m_captured.accumulatingTransform = accumulatingTransform;
+    m_captured.isNonUniform = isNonUniform;
+    m_captured.isFixedPosition = isFixedPosition;
+    m_captured.hasTransform = hasTransform;
 }
 
 void RenderGeometryMap::push(const RenderObject* renderer, const TransformationMatrix& t, bool accumulatingTransform, bool isNonUniform, bool isFixedPosition, bool hasTransform)
 {
-    RenderGeometryMapBridge::swiftPushTransform(m_handle, renderer, t, accumulatingTransform, isNonUniform, isFixedPosition, hasTransform);
+    RELEASE_ASSERT(m_captured.kind == RenderGeometryMapBridge::CapturedStepKind::None);
+    m_captured.hasStepRenderer = renderer != nullptr;
+    m_captured.transform = t;
+    m_captured.kind = RenderGeometryMapBridge::CapturedStepKind::Transform;
+    m_captured.isRenderView = renderer && renderer->isRenderView();
+    m_captured.accumulatingTransform = accumulatingTransform;
+    m_captured.isNonUniform = isNonUniform;
+    m_captured.isFixedPosition = isFixedPosition;
+    m_captured.hasTransform = hasTransform;
 }
 
 void RenderGeometryMap::pushView(const RenderView* view, const LayoutSize& scrollOffset, const TransformationMatrix* t)
 {
-    RenderGeometryMapBridge::swiftPushView(m_handle, view, scrollOffset, static_cast<bool>(t), t ? *t : TransformationMatrix());
+    RELEASE_ASSERT(m_captured.kind == RenderGeometryMapBridge::CapturedStepKind::None);
+    m_captured.hasStepRenderer = view != nullptr;
+    m_captured.offset = scrollOffset;
+    if (t)
+        m_captured.transform = *t;
+    m_captured.kind = RenderGeometryMapBridge::CapturedStepKind::View;
+    m_captured.isRenderView = view != nullptr;
+    m_captured.hasTransform = t != nullptr;
 }
 
 void RenderGeometryMap::pushRenderFragmentedFlow(const RenderFragmentedFlow* fragmentedFlow)
 {
-    RenderGeometryMapBridge::swiftPushRenderFragmentedFlow(m_handle, fragmentedFlow);
+    RELEASE_ASSERT(m_captured.kind == RenderGeometryMapBridge::CapturedStepKind::None);
+    m_captured.hasStepRenderer = fragmentedFlow != nullptr;
+    m_captured.kind = RenderGeometryMapBridge::CapturedStepKind::FragmentedFlow;
+    m_captured.isRenderView = fragmentedFlow && fragmentedFlow->isRenderView();
 }
 
-void RenderGeometryMap::popMappingsToAncestor(const RenderLayerModelObject* ancestorRenderer)
+const RenderElement* RenderGeometryMapBridge::callPushMappingToContainer(const RenderElement& renderer, const RenderLayerModelObject* ancestorRenderer, uint8_t rawFlags, CapturedStepData& stepOut)
 {
-    RenderGeometryMapBridge::swiftPopMappingsToAncestorElement(m_handle, ancestorRenderer);
-}
-
-void RenderGeometryMap::popMappingsToAncestor(const RenderLayer* ancestorLayer)
-{
-    RenderGeometryMapBridge::swiftPopMappingsToAncestorLayer(m_handle, ancestorLayer);
-}
-
-const RenderElement* RenderGeometryMapBridge::callPushMappingToContainer(uint64_t handle, const RenderElement& renderer, const RenderLayerModelObject* ancestorRenderer)
-{
-    RenderGeometryMap map(RenderGeometryMap::BorrowedHandleTag { }, handle);
-    return renderer.pushMappingToContainer(ancestorRenderer, map);
+    RenderGeometryMap map(rawFlags);
+    // CheckedPtr::get() is LIFETIME_BOUND; only POD CapturedStepData is copied before returning `next`.
+    SUPPRESS_UNCHECKED_LOCAL const auto* next = renderer.pushMappingToContainer(ancestorRenderer, map);
+    RELEASE_ASSERT(map.m_captured.kind == CapturedStepKind::None || map.m_captured.hasStepRenderer);
+    stepOut = map.m_captured;
+    return next;
 }
 
 void RenderGeometryMapBridge::mapRendererLocalToContainer(const RenderObject& renderer, const RenderLayerModelObject* container, NOESCAPE TransformStateView transformState, uint8_t rawFlags)

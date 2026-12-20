@@ -83,6 +83,7 @@ public:
 
     NODELETE bool hasSelfPaintingLayer() const;
     RenderLayer* layer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_layer; }
+    NODELETE uint64_t layerOwnerHandleForSwift() const { return m_layerOwner; }
 
     void styleWillChange(Style::Difference, const Style::ComputedStyle& newStyle) override;
     void styleDidChange(Style::Difference, const Style::ComputedStyle* oldStyle) override;
@@ -213,8 +214,7 @@ protected:
 private:
     bool createLayerIfAllowed();
     void removeOnlyThisLayerWithRepaint();
-    void styleWillChangeForSwift(Style::Difference, bool clipChanged);
-    bool styleDidChangeForSwift(Style::Difference, std::optional<AffineTransform> previousSVGTransform, bool fillOrStrokeChanged);
+    bool markSVGTextForRelayoutIfScaleChanged(AffineTransform previousTransform, AffineTransform currentTransform);
     void repaintAfterSVGTransformChangeForSwift();
     RepaintRects adjustSVGVisibleRects(RepaintRects) const;
     TransformationMatrix applySVGTransformForSwift(TransformationMatrix, TransformationMatrix cssTransform, bool hasCSSTransform, bool cssAffectedByTransformOrigin, FloatPoint3D resolvedOriginTranslate, AffineTransform svgTransform, std::optional<AffineTransform> motionTransform, std::optional<AffineTransform> preApplyTransform, std::optional<AffineTransform> postApplyTransform, OptionSet<Style::TransformResolverOption>) const;
@@ -226,7 +226,12 @@ private:
 
     virtual SVGPaintServerCache* svgPaintServerCache() const { return nullptr; }
 
-    SWIFT_UNSAFE void dropLayer();
+    [[clang::always_inline]] SWIFT_UNSAFE void dropLayer()
+    {
+        if (m_layer) [[unlikely]]
+            dropLayerSlow();
+    }
+    SWIFT_UNSAFE void dropLayerSlow();
     SWIFT_UNSAFE static void dropLayerOwner(uint64_t owner, RenderLayer&);
 
     // RenderLayerOwners (RenderLayerOwners.swift) owns the layer; m_layerOwner is its handle for the layer's owner.
@@ -238,6 +243,7 @@ private:
         const Style::ComputedStyle* oldStyle { nullptr };
     };
     static StyleChange s_styleChange;
+    static uint8_t s_styleChangeFlags;
 
     // Swift retains, releases and receives one as it does a RenderObject.
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderLayerModelObjectLayer.swift");

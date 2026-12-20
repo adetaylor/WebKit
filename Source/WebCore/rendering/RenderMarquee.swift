@@ -169,22 +169,23 @@ extension WebCore.RenderMarquee {
             return
         }
 
-        guard let scrollableArea = layer.scrollableArea() else {
+        guard let scrollableArea = layer.scrollableAreaForSwift() else {
             return
         }
         let details = WebCore.ScrollPositionChangeOptions.createProgrammaticUnclamped()
-        if !m_suspended && !m_stopped {
+        if !suspendedForSwift() && !stoppedForSwift() {
+            let startPos = startForSwift()
             if isHorizontal() {
-                _ = scrollableArea.scrollToOffset(WebCore.ScrollOffset(m_start, 0), details)
+                _ = scrollableArea.scrollToOffset(WebCore.ScrollOffset(startPos, 0), details)
             } else {
-                _ = scrollableArea.scrollToOffset(WebCore.ScrollOffset(0, m_start), details)
+                _ = scrollableArea.scrollToOffset(WebCore.ScrollOffset(0, startPos), details)
             }
             if didBeginCheckedPtrDeletion() {
                 return
             }
         } else {
-            m_suspended = false
-            m_stopped = false
+            setSuspendedForSwift(false)
+            setStoppedForSwift(false)
         }
 
         startTimerRepeatingMilliseconds(speed())
@@ -198,7 +199,7 @@ extension WebCore.RenderMarquee {
             return
         }
         stopTimer()
-        m_suspended = true
+        setSuspendedForSwift(true)
     }
 
     /// Stops the marquee scroll timer.
@@ -209,7 +210,7 @@ extension WebCore.RenderMarquee {
             return
         }
         stopTimer()
-        m_stopped = true
+        setStoppedForSwift(true)
     }
 
     /// Recomputes start and end scroll bounds and starts the marquee if active.
@@ -219,15 +220,18 @@ extension WebCore.RenderMarquee {
         guard layerIfAlive() != nil else {
             return
         }
-        let activate = m_totalLoops <= 0 || m_currentLoop < m_totalLoops
+        let totalLoops = totalLoopsForSwift()
+        let activate = totalLoops <= 0 || currentLoopForSwift() < totalLoops
         if activate {
             let behavior = styleMarqueeBehavior()
-            m_start = computePosition(direction(), behavior == .Alternate)
-            m_end = computePosition(
-                reverseMarqueeDirection(direction()),
-                behavior == .Alternate || behavior == .Slide
+            setStartForSwift(computePosition(direction(), behavior == .Alternate))
+            setEnd(
+                computePosition(
+                    reverseMarqueeDirection(direction()),
+                    behavior == .Alternate || behavior == .Slide
+                )
             )
-            if !m_stopped {
+            if !stoppedForSwift() {
                 start()
             }
         }
@@ -244,32 +248,36 @@ extension WebCore.RenderMarquee {
         let newDirection = styleMarqueeDirection()
         let newTotalLoops = marqueeRepetitionLoops()
 
-        if m_direction != newDirection || (m_totalLoops != newTotalLoops && m_currentLoop >= m_totalLoops) {
+        let oldTotalLoops = totalLoopsForSwift()
+        if directionFieldForSwift() != newDirection
+            || (oldTotalLoops != newTotalLoops && currentLoopForSwift() >= oldTotalLoops)
+        {
             // When direction changes or our loopCount is a smaller number than our current loop, reset our loop.
-            m_currentLoop = 0
+            setCurrentLoopForSwift(0)
         }
 
-        m_direction = newDirection
-        m_totalLoops = newTotalLoops
+        setDirectionFieldForSwift(newDirection)
+        setTotalLoopsForSwift(newTotalLoops)
 
         if renderer.isHTMLMarquee() {
             // Hack for WinIE.  In WinIE, a value of 0 or lower for the loop count for SLIDE means to only do
             // one loop.
-            if m_totalLoops <= 0 && styleMarqueeBehavior() == .Slide {
-                m_totalLoops = 1
+            if totalLoopsForSwift() <= 0 && styleMarqueeBehavior() == .Slide {
+                setTotalLoopsForSwift(1)
             }
         }
 
         let currentMarqueeSpeed = marqueeSpeed()
         if speed() != currentMarqueeSpeed {
-            m_speed = currentMarqueeSpeed
+            setSpeedForSwift(currentMarqueeSpeed)
             if isTimerActive() {
                 startTimerRepeatingMilliseconds(speed())
             }
         }
 
         // Check the loop count to see if we should now stop.
-        let activate = m_totalLoops <= 0 || m_currentLoop < m_totalLoops
+        let totalLoops = totalLoopsForSwift()
+        let activate = totalLoops <= 0 || currentLoopForSwift() < totalLoops
         if activate && !isTimerActive() {
             renderer.setNeedsLayout()
         } else if !activate && isTimerActive() {
@@ -289,16 +297,17 @@ extension WebCore.RenderMarquee {
             return
         }
 
-        guard let scrollableArea = layer.scrollableArea() else {
+        guard let scrollableArea = layer.scrollableAreaForSwift() else {
             return
         }
 
-        if m_reset {
-            m_reset = false
+        let startPos = startForSwift()
+        if resetForSwift() {
+            setResetForSwift(false)
             if isHorizontal() {
-                scrollableArea.scrollToXOffset(m_start)
+                scrollableArea.scrollToXOffset(startPos)
             } else {
-                scrollableArea.scrollToYOffset(m_start)
+                scrollableArea.scrollToYOffset(startPos)
             }
             return
         }
@@ -309,18 +318,19 @@ extension WebCore.RenderMarquee {
         }
         let horizontal = isHorizontal()
 
-        var endPoint = Int(m_end)
-        var range = Int(m_end) - Int(m_start)
+        let endPos = endForSwift()
+        var endPoint = Int(endPos)
+        var range = Int(endPos) - Int(startPos)
         let newPos: Int32
         if range == 0 {
-            newPos = m_end
+            newPos = endPos
         } else {
             let dir = direction()
             var addIncrement = dir == .Up || dir == .Left
-            let isReversed = behavior == .Alternate && m_currentLoop % 2 != 0
+            let isReversed = behavior == .Alternate && currentLoopForSwift() % 2 != 0
             if isReversed {
                 // We're going in the reverse direction.
-                endPoint = Int(m_start)
+                endPoint = Int(startPos)
                 range = -range
                 addIncrement = !addIncrement
             }
@@ -337,11 +347,13 @@ extension WebCore.RenderMarquee {
         }
 
         if Int(newPos) == endPoint {
-            m_currentLoop = Int32(clamping: Int(m_currentLoop) + 1)
-            if m_totalLoops > 0 && m_currentLoop >= m_totalLoops {
+            let nextLoop = Int32(clamping: Int(currentLoopForSwift()) + 1)
+            setCurrentLoopForSwift(nextLoop)
+            let totalLoops = totalLoopsForSwift()
+            if totalLoops > 0 && nextLoop >= totalLoops {
                 stopTimer()
             } else if behavior != .Alternate {
-                m_reset = true
+                setResetForSwift(true)
             }
         }
 

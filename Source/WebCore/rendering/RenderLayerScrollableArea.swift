@@ -78,7 +78,7 @@ private func isSameLayoutRect(_ a: WebCore.LayoutRect, _ b: WebCore.LayoutRect) 
 
 extension WebCore.RenderLayerScrollableArea {
     private func requiredRenderBox() -> WebCore.RenderBox {
-        guard let box = m_layer.renderBox() else {
+        guard let box = layerForSwift().renderBox() else {
             preconditionFailure()
         }
         return box
@@ -94,8 +94,8 @@ extension WebCore.RenderLayerScrollableArea {
         // Scrollbars sit inside the border box.
         let overflowControlsPositioningRect = WebCore.snappedIntRect(renderBox.paddingBoxRectIncludingScrollbar())
 
-        let hBar = m_hBar.get()
-        let vBar = m_vBar.get()
+        let hBar = horizontalScrollbarForSwift()
+        let vBar = verticalScrollbarForSwift()
         let horizontalScrollbarHeight: Int32 = hBar?.height() ?? 0
         let verticalScrollbarWidth: Int32 = vBar?.width() ?? 0
 
@@ -205,7 +205,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func isScrollCornerVisible() -> Bool {
-        assert(m_layer.renderer().isRenderBox())
+        assert(layerForSwift().renderer().isRenderBox())
         return !overflowControlsRects().scrollCorner.isEmpty()
     }
 
@@ -213,7 +213,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func verticalScrollbarWidth(_ relevancy: WebCore.OverlayScrollbarSizeRelevancy, _ isHorizontalWritingMode: Bool) -> Int32 {
-        let vBar = m_vBar.get()
+        let vBar = verticalScrollbarForSwift()
         if let vBar, vBar.isOverlayScrollbar() && (relevancy == .IgnoreOverlayScrollbarSize || !vBar.shouldParticipateInHitTesting()) {
             return 0
         }
@@ -235,7 +235,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func horizontalScrollbarHeight(_ relevancy: WebCore.OverlayScrollbarSizeRelevancy, _ isHorizontalWritingMode: Bool) -> Int32 {
-        let hBar = m_hBar.get()
+        let hBar = horizontalScrollbarForSwift()
         if let hBar, hBar.isOverlayScrollbar() && (relevancy == .IgnoreOverlayScrollbarSize || !hBar.shouldParticipateInHitTesting()) {
             return 0
         }
@@ -259,7 +259,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func visibleSize() -> WebCore.IntSize {
-        m_layer.visibleSize()
+        layerForSwift().visibleSize()
     }
 
     /// The scrollable content size of the layer.
@@ -281,11 +281,11 @@ extension WebCore.RenderLayerScrollableArea {
         var contentsSize = self.contentsSize()
 
         if !hasScrollableHorizontalOverflow() {
-            contentsSize.setWidth(min(contentsSize.width(), m_layer.visibleSize().width()))
+            contentsSize.setWidth(min(contentsSize.width(), layerForSwift().visibleSize().width()))
         }
 
         if !hasScrollableVerticalOverflow() {
-            contentsSize.setHeight(min(contentsSize.height(), m_layer.visibleSize().height()))
+            contentsSize.setHeight(min(contentsSize.height(), layerForSwift().visibleSize().height()))
         }
 
         return contentsSize
@@ -297,7 +297,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func forceUpdateScrollbarsOnMainThreadForPerformanceTesting() -> Bool {
-        m_layer.renderer().settings().scrollingPerformanceTestingEnabled()
+        layerForSwift().renderer().settings().scrollingPerformanceTestingEnabled()
     }
 
     // FIXME: this is only valid after we've made layers.
@@ -309,19 +309,17 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func usesAsyncScrollingInLayer() -> Bool {
-        m_layer.compositor().useCoordinatedScrollingForLayer(m_layer)
+        layerForSwift().compositor().useCoordinatedScrollingForLayer(layerForSwift())
     }
 
     private func computeScrollDimensions() {
-        m_scrollDimensionsDirty = false
-
+        setScrollDimensionsDirtyForSwift(false)
         let box = requiredRenderBox()
 
         let overflowRect = box.layoutOverflowRect()
 
-        m_scrollWidth = WebCore.roundToInt(overflowRect.width())
-        m_scrollHeight = WebCore.roundToInt(overflowRect.height())
-
+        setScrollWidthValueForSwift(WebCore.roundToInt(overflowRect.width()))
+        setScrollHeightValueForSwift(WebCore.roundToInt(overflowRect.height()))
         computeScrollOrigin()
         computeHasCompositedScrollableOverflow(.Yes)
     }
@@ -330,7 +328,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func computeHasCompositedScrollableOverflow(_ layoutUpToDate: WebCore.LayoutUpToDate) {
-        var hasCompositedScrollableOverflow = m_hasCompositedScrollableOverflow
+        var hasCompositedScrollableOverflow = hasCompositedScrollableOverflowForSwift()
 
         switch layoutUpToDate {
         case .No:
@@ -345,23 +343,23 @@ extension WebCore.RenderLayerScrollableArea {
             break
         }
 
-        if hasCompositedScrollableOverflow == m_hasCompositedScrollableOverflow {
+        if hasCompositedScrollableOverflow == hasCompositedScrollableOverflowForSwift() {
             return
         }
 
-        m_layer.setSelfAndDescendantsNeedPositionUpdate()
+        layerForSwift().setSelfAndDescendantsNeedPositionUpdate()
 
         // Whether this layer does composited scrolling affects the configuration of descendant sticky layers. We have to
         // dirty from the enclosing stacking context because overflow scroll doesn't create stacking context so those
         // containing block descendants may not be paint-order descendants, and the compositing dirty bits on RenderLayer act in paint
         // order.
-        if let paintParent = m_layer.stackingContext() {
+        if let paintParent = layerForSwift().stackingContext() {
             paintParent.setDescendantsNeedUpdateBackingAndHierarchyTraversal()
         }
 
-        m_hasCompositedScrollableOverflow = hasCompositedScrollableOverflow
-        if m_hasCompositedScrollableOverflow {
-            m_layer.compositor().layerGainedCompositedScrollableOverflow(m_layer)
+        setHasCompositedScrollableOverflowForSwift(hasCompositedScrollableOverflow)
+        if hasCompositedScrollableOverflowForSwift() {
+            layerForSwift().compositor().layerGainedCompositedScrollableOverflow(layerForSwift())
         }
     }
 
@@ -369,20 +367,20 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func updateCompositingLayersAfterScroll() {
-        if m_layer.compositor().hasContentCompositingLayers() {
+        if layerForSwift().compositor().hasContentCompositingLayers() {
             // Our stacking container is guaranteed to contain all of our descendants that may need
             // repositioning, so update compositing layers from there.
-            guard let stackingContext = m_layer.stackingContext() else {
+            guard let stackingContext = layerForSwift().stackingContext() else {
                 preconditionFailure()
             }
-            if let compositingAncestor = stackingContext.enclosingCompositingLayer() {
+            if let compositingAncestor = stackingContext.enclosingCompositingLayerSwift() {
                 // usesCompositedScrolling(), which Swift resolves to ScrollableArea's.
-                if hasCompositedScrollableOverflow() && m_layer.isComposited() {
-                    _ = m_layer.compositor().updateCompositingLayers(.OnCompositedScroll, compositingAncestor)
+                if hasCompositedScrollableOverflow() && layerForSwift().isComposited() {
+                    _ = layerForSwift().compositor().updateCompositingLayers(.OnCompositedScroll, compositingAncestor)
                 } else {
                     // FIXME: would be nice to only dirty layers whose positions were affected by scrolling.
                     compositingAncestor.setDescendantsNeedUpdateBackingAndHierarchyTraversal()
-                    _ = m_layer.compositor().updateCompositingLayers(.OnScroll, compositingAncestor)
+                    _ = layerForSwift().compositor().updateCompositingLayers(.OnScroll, compositingAncestor)
                 }
             }
         }
@@ -392,7 +390,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func updateScrollbarSteps() {
-        if m_hBar.get() == nil && m_vBar.get() == nil {
+        if horizontalScrollbarForSwift() == nil && verticalScrollbarForSwift() == nil {
             return
         }
 
@@ -407,11 +405,11 @@ extension WebCore.RenderLayerScrollableArea {
         paddedLayerBounds.contract(box.scrollPaddingForViewportRect(paddedLayerBounds))
 
         // Set up the  page step/line step.
-        if let hBar = m_hBar.get() {
+        if let hBar = horizontalScrollbarForSwift() {
             let width = WebCore.roundToInt(paddedLayerBounds.width())
             hBar.setSteps(WebCore.Scrollbar.pixelsPerLineStep(width), WebCore.Scrollbar.pageStep(width))
         }
-        if let vBar = m_vBar.get() {
+        if let vBar = verticalScrollbarForSwift() {
             let height = WebCore.roundToInt(paddedLayerBounds.height())
             vBar.setSteps(WebCore.Scrollbar.pixelsPerLineStep(height), WebCore.Scrollbar.pageStep(height))
         }
@@ -421,24 +419,24 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollWidth() -> Int32 {
-        assert(m_layer.renderBox() != nil)
-        if m_scrollDimensionsDirty {
+        assert(layerForSwift().renderBox() != nil)
+        if scrollDimensionsDirtyForSwift() {
             computeScrollDimensions()
         }
         // FIXME: This should use snappedIntSize() instead with absolute coordinates.
-        return m_scrollWidth
+        return scrollWidthValueForSwift()
     }
 
     /// The vertical scrollable content height in CSS pixels.
     @cxx
     @implementation
     public func scrollHeight() -> Int32 {
-        assert(m_layer.renderBox() != nil)
-        if m_scrollDimensionsDirty {
+        assert(layerForSwift().renderBox() != nil)
+        if scrollDimensionsDirtyForSwift() {
             computeScrollDimensions()
         }
         // FIXME: This should use snappedIntSize() instead with absolute coordinates.
-        return m_scrollHeight
+        return scrollHeightValueForSwift()
     }
 
     /// Whether horizontal content overflows and horizontal overflow scrolling is enabled.
@@ -456,13 +454,13 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func hasHorizontalOverflow() -> Bool {
-        assert(!m_scrollDimensionsDirty)
+        assert(!scrollDimensionsDirtyForSwift())
 
         return scrollWidth() > WebCore.roundToInt(requiredRenderBox().paddingBoxWidth())
     }
 
     private func hasVerticalOverflow() -> Bool {
-        assert(!m_scrollDimensionsDirty)
+        assert(!scrollDimensionsDirtyForSwift())
 
         return scrollHeight() > WebCore.roundToInt(requiredRenderBox().paddingBoxHeight())
     }
@@ -480,10 +478,10 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func canUseCompositedScrolling() -> Bool {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         let isVisible = renderer.usedVisibility() == .Visible
         if renderer.settings().asyncOverflowScrollingEnabled() {
-            return isVisible && scrollsOverflow() && !m_layer.insideSVGForeignObject()
+            return isVisible && scrollsOverflow() && !layerForSwift().insideSVGForeignObject()
         }
 
         return false
@@ -498,21 +496,21 @@ extension WebCore.RenderLayerScrollableArea {
 
     @inline(always)
     func usesCompositedScrollingForSwift() -> Bool {
-        hasCompositedScrollableOverflow() && m_layer.isComposited()
+        hasCompositedScrollableOverflow() && layerForSwift().isComposited()
     }
 
     /// Whether overflow controls use a dark appearance.
     @cxx
     @implementation
     public func useDarkAppearance() -> Bool {
-        m_layer.renderer().useDarkAppearance()
+        layerForSwift().renderer().useDarkAppearance()
     }
 
     /// Whether the owning box scrolls overflow.
     @cxx
     @implementation
     public func scrollsOverflow() -> Bool {
-        m_layer.renderer().asRenderBox()?.scrollsOverflow() ?? false
+        layerForSwift().renderer().asRenderBox()?.scrollsOverflow() ?? false
     }
 
     /// Whether this area can scroll or rubber-band along either axis.
@@ -523,19 +521,19 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func scrollableOrRubberbandable() -> Bool {
-        m_layer.renderer().isScrollableOrRubberbandableBox()
+        layerForSwift().renderer().isScrollableOrRubberbandableBox()
     }
 
     /// Whether an enclosing containing-block layer or frame is scrollable or rubber-bandable.
     @cxx
     @implementation
     public func hasScrollableOrRubberbandableAncestor() -> Bool {
-        var nextLayer = m_layer.enclosingContainingBlockLayer(WebCore.CrossFrameBoundaries(rawValue: true))
-        while let layer = nextLayer {
+        var nextLayer = layerForSwift().enclosingContainingBlockLayerSwift(WebCore.CrossFrameBoundaries(rawValue: true))
+        while let layer = nextLayer.take() {
             if layer.renderer().isScrollableOrRubberbandableBox() {
                 return true
             }
-            nextLayer = layer.enclosingContainingBlockLayer(WebCore.CrossFrameBoundaries(rawValue: true))
+            nextLayer = layer.enclosingContainingBlockLayerSwift(WebCore.CrossFrameBoundaries(rawValue: true))
         }
 
         return false
@@ -545,7 +543,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollbarThumbColorStyle() -> WebCore.Color {
-        if let renderer = m_layer.renderBox() {
+        if let renderer = layerForSwift().renderBox() {
             return renderer[.Style].usedScrollbarThumbColor()
         }
         return WebCore.Color()
@@ -555,7 +553,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollbarTrackColorStyle() -> WebCore.Color {
-        if let renderer = m_layer.renderBox() {
+        if let renderer = layerForSwift().renderBox() {
             return renderer[.Style].usedScrollbarTrackColor()
         }
         return WebCore.Color()
@@ -569,27 +567,27 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     func hitTestOverflowControls(result: inout WebCore.HitTestResult, _ localPoint: WebCore.IntPoint) -> Bool {
-        if m_hBar.get() == nil && m_vBar.get() == nil && !m_layer.canResize() {
+        if horizontalScrollbarForSwift() == nil && verticalScrollbarForSwift() == nil && !layerForSwift().canResize() {
             return false
         }
 
         let rects = overflowControlsRects()
 
-        if m_layer.renderer()[.Style].hasResize() {
+        if layerForSwift().renderer()[.Style].hasResize() {
             if rects.resizer.contains(localPoint) {
                 return true
             }
         }
 
         // FIXME: We should hit test the m_scrollCorner and pass it back through the result.
-        if let vBar = m_vBar.get(), vBar.shouldParticipateInHitTesting() {
+        if let vBar = verticalScrollbarForSwift(), vBar.shouldParticipateInHitTesting() {
             if rects.verticalScrollbar.contains(localPoint) {
                 result.setScrollbarForSwift(vBar)
                 return true
             }
         }
 
-        if let hBar = m_hBar.get(), hBar.shouldParticipateInHitTesting() {
+        if let hBar = horizontalScrollbarForSwift(), hBar.shouldParticipateInHitTesting() {
             if rects.horizontalScrollbar.contains(localPoint) {
                 result.setScrollbarForSwift(hBar)
                 return true
@@ -609,7 +607,7 @@ extension WebCore.RenderLayerScrollableArea {
             return false
         }
 
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         if !renderer.visibleToHitTesting(.init()) {
             return false
         }
@@ -673,7 +671,7 @@ extension WebCore.RenderLayerScrollableArea {
 
             // If we don't have information about overflow (because we haven't done layout yet), just return the current state of the
             // scrollbar.
-            let existingScrollbar = orientation == .Horizontal ? m_hBar.get() : m_vBar.get()
+            let existingScrollbar = orientation == .Horizontal ? horizontalScrollbarForSwift() : verticalScrollbarForSwift()
             return (existingScrollbar?.enabled() ?? false) ? .enabled : nonScrollableState
         }
 
@@ -692,7 +690,7 @@ extension WebCore.RenderLayerScrollableArea {
         let horizontalBarState = stateForScrollbarOnAxis(.Horizontal, hasHorizontalOverflow)
         setHasHorizontalScrollbar(horizontalBarState != .noScrollbar)
         if horizontalBarState != .noScrollbar {
-            guard let hBar = m_hBar.get() else {
+            guard let hBar = horizontalScrollbarForSwift() else {
                 preconditionFailure()
             }
             hBar.setEnabled(horizontalBarState == .enabled)
@@ -701,7 +699,7 @@ extension WebCore.RenderLayerScrollableArea {
         let verticalBarState = stateForScrollbarOnAxis(.Vertical, hasVerticalOverflow)
         setHasVerticalScrollbar(verticalBarState != .noScrollbar)
         if verticalBarState != .noScrollbar {
-            guard let vBar = m_vBar.get() else {
+            guard let vBar = verticalScrollbarForSwift() else {
                 preconditionFailure()
             }
             vBar.setEnabled(verticalBarState == .enabled)
@@ -712,14 +710,14 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func horizontalNativeScrollbarVisibility() -> WebCore.NativeScrollbarVisibility {
-        WebCore.Scrollbar.nativeScrollbarVisibility(m_hBar.get())
+        WebCore.Scrollbar.nativeScrollbarVisibility(horizontalScrollbarForSwift())
     }
 
     /// The native visibility state of the vertical scrollbar.
     @cxx
     @implementation
     public func verticalNativeScrollbarVisibility() -> WebCore.NativeScrollbarVisibility {
-        WebCore.Scrollbar.nativeScrollbarVisibility(m_vBar.get())
+        WebCore.Scrollbar.nativeScrollbarVisibility(verticalScrollbarForSwift())
     }
 
     /// Whether rubber-banding or overscroll can expose the area behind the scrolled contents.
@@ -727,7 +725,7 @@ extension WebCore.RenderLayerScrollableArea {
     @implementation
     public func scrollingMayRevealBackground() -> Bool {
         // usesCompositedScrolling(), which Swift resolves to ScrollableArea's.
-        scrollsOverflow() || (hasCompositedScrollableOverflow() && m_layer.isComposited())
+        scrollsOverflow() || (hasCompositedScrollableOverflow() && layerForSwift().isComposited())
     }
 
     // MARK: Settings and descriptions
@@ -736,14 +734,14 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func mockScrollbarsControllerEnabled() -> Bool {
-        m_layer.renderer().settings().mockScrollbarsControllerEnabled()
+        layerForSwift().renderer().settings().mockScrollbarsControllerEnabled()
     }
 
     /// The device scale factor of the owning document.
     @cxx
     @implementation
     public func deviceScaleFactor() -> Float {
-        m_layer.renderer().document().deviceScaleFactor()
+        layerForSwift().renderer().document().deviceScaleFactor()
     }
 
     /// A human-readable description of this scrollable area and its renderer.
@@ -760,25 +758,29 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func hasOverflowControls() -> Bool {
-        m_hBar.get() != nil || m_vBar.get() != nil || scrollCornerForSwift() != nil || m_layer.renderer()[.Style].hasResize()
+        horizontalScrollbarForSwift() != nil || verticalScrollbarForSwift() != nil || scrollCornerForSwift() != nil
+            || layerForSwift().renderer()[.Style].hasResize()
     }
 
     /// Positions scrollbar and scroll corner widgets relative to the root view.
     @cxx
     @implementation
     public func positionOverflowControls(_ offsetFromRoot: WebCore.IntSize) -> Bool {
-        if m_hBar.get() == nil && m_vBar.get() == nil && !m_layer.canResize() {
+        let hBar = horizontalScrollbarForSwift()
+        let vBar = verticalScrollbarForSwift()
+        let layer = layerForSwift()
+        if hBar == nil && vBar == nil && !layer.canResize() {
             return false
         }
 
-        if m_layer.renderBox() == nil {
+        if layer.renderBox() == nil {
             return false
         }
 
         var rects = overflowControlsRects()
         var changed = false
 
-        if let vBar = m_vBar.get() {
+        if let vBar {
             rects.verticalScrollbar.move(offsetFromRoot)
             if !isSameIntRect(vBar.frameRect(), rects.verticalScrollbar) {
                 vBar.setFrameRect(rects.verticalScrollbar)
@@ -786,7 +788,7 @@ extension WebCore.RenderLayerScrollableArea {
             }
         }
 
-        if let hBar = m_hBar.get() {
+        if let hBar {
             rects.horizontalScrollbar.move(offsetFromRoot)
             if !isSameIntRect(hBar.frameRect(), rects.horizontalScrollbar) {
                 hBar.setFrameRect(rects.horizontalScrollbar)
@@ -826,14 +828,14 @@ extension WebCore.RenderLayerScrollableArea {
 
         // Horizontal scrollbar offsets depend on the scroll origin when vertical
         // scrollbars are on the left.
-        if let hBar = m_hBar.get() {
+        if let hBar = horizontalScrollbarForSwift() {
             hBar.offsetDidChange()
         }
     }
 
     #if WTF_PLATFORM_MAC // HAVE(RUBBER_BANDING)
     private func scrollElasticityForNewScrollbar() -> WebCore.ScrollElasticity {
-        scrollsOverflow() && m_layer.renderer().settings().rubberBandingForSubScrollableRegionsEnabled() ? .Automatic : .None
+        scrollsOverflow() && layerForSwift().renderer().settings().rubberBandingForSubScrollableRegionsEnabled() ? .Automatic : .None
     }
     #endif
 
@@ -841,12 +843,12 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func setHasHorizontalScrollbar(_ hasScrollbar: Bool) {
-        if hasScrollbar == (m_hBar.get() != nil) {
+        if hasScrollbar == (horizontalScrollbarForSwift() != nil) {
             return
         }
 
         if hasScrollbar {
-            m_hBar = .init(createScrollbar(.Horizontal).get())
+            setHorizontalScrollbarForSwift(createScrollbar(.Horizontal).get())
             #if WTF_PLATFORM_MAC // HAVE(RUBBER_BANDING)
             setHorizontalScrollElasticityForSwift(scrollElasticityForNewScrollbar())
             #endif
@@ -858,10 +860,10 @@ extension WebCore.RenderLayerScrollableArea {
         }
 
         // Destroying or creating one bar can cause our scrollbar corner to come and go. We need to update the opposite scrollbar's style.
-        if let hBar = m_hBar.get() {
+        if let hBar = horizontalScrollbarForSwift() {
             hBar.styleChanged()
         }
-        if let vBar = m_vBar.get() {
+        if let vBar = verticalScrollbarForSwift() {
             vBar.styleChanged()
         }
     }
@@ -870,12 +872,12 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func setHasVerticalScrollbar(_ hasScrollbar: Bool) {
-        if hasScrollbar == (m_vBar.get() != nil) {
+        if hasScrollbar == (verticalScrollbarForSwift() != nil) {
             return
         }
 
         if hasScrollbar {
-            m_vBar = .init(createScrollbar(.Vertical).get())
+            setVerticalScrollbarForSwift(createScrollbar(.Vertical).get())
             #if WTF_PLATFORM_MAC // HAVE(RUBBER_BANDING)
             setVerticalScrollElasticityForSwift(scrollElasticityForNewScrollbar())
             #endif
@@ -887,16 +889,16 @@ extension WebCore.RenderLayerScrollableArea {
         }
 
         // Destroying or creating one bar can cause our scrollbar corner to come and go. We need to update the opposite scrollbar's style.
-        if let hBar = m_hBar.get() {
+        if let hBar = horizontalScrollbarForSwift() {
             hBar.styleChanged()
         }
-        if let vBar = m_vBar.get() {
+        if let vBar = verticalScrollbarForSwift() {
             vBar.styleChanged()
         }
     }
 
     private func destroyScrollbar(_ orientation: WebCore.ScrollbarOrientation) {
-        guard let scrollbar = orientation == .Horizontal ? m_hBar.get() : m_vBar.get() else {
+        guard let scrollbar = orientation == .Horizontal ? horizontalScrollbarForSwift() : verticalScrollbarForSwift() else {
             return
         }
 
@@ -906,9 +908,9 @@ extension WebCore.RenderLayerScrollableArea {
 
         scrollbar.removeFromParent()
         if orientation == .Horizontal {
-            m_hBar = .init()
+            setHorizontalScrollbarForSwift(nil)
         } else {
-            m_vBar = .init()
+            setVerticalScrollbarForSwift(nil)
         }
     }
 
@@ -917,7 +919,7 @@ extension WebCore.RenderLayerScrollableArea {
     @implementation
     public func overhangAmount() -> WebCore.IntSize {
         #if WTF_PLATFORM_MAC // HAVE(RUBBER_BANDING)
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         if !renderer.settings().rubberBandingForSubScrollableRegionsEnabled() {
             return WebCore.IntSize()
         }
@@ -927,7 +929,7 @@ extension WebCore.RenderLayerScrollableArea {
         // FIXME: use maximumScrollOffset(), or just move this to ScrollableArea.
         let scrollOffset = scrollOffsetFromPositionForSwift(scrollPosition())
         let reachableSize = reachableContentsSize()
-        let visibleSize = m_layer.visibleSize()
+        let visibleSize = layerForSwift().visibleSize()
         // Wraps on overflow, as int arithmetic does in practice.
         if scrollOffset.y() < 0 {
             stretch.setHeight(scrollOffset.y())
@@ -960,7 +962,7 @@ extension WebCore.RenderLayerScrollableArea {
         _ paintingOverlayControls: Bool
     ) {
         // Don't do anything if we have no overflow.
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         if !renderer.hasNonVisibleOverflow() {
             return
         }
@@ -976,10 +978,10 @@ extension WebCore.RenderLayerScrollableArea {
         // and we'll paint the scrollbars then. In the meantime, cache tx and ty so that the
         // second pass doesn't need to re-enter the RenderTree to get it right.
         if hasOverlayScrollbars() && !paintingOverlayControls {
-            m_cachedOverlayScrollbarOffset = paintOffset
-
+            setCachedOverlayScrollbarOffsetForSwift(paintOffset)
             // It's not necessary to do the second pass if the scrollbars paint into layers.
-            if (m_hBar.get() != nil && layerForHorizontalScrollbar() != nil) || (m_vBar.get() != nil && layerForVerticalScrollbar() != nil)
+            if (horizontalScrollbarForSwift() != nil && layerForHorizontalScrollbar() != nil)
+                || (verticalScrollbarForSwift() != nil && layerForVerticalScrollbar() != nil)
             {
                 return
             }
@@ -990,7 +992,7 @@ extension WebCore.RenderLayerScrollableArea {
                 return
             }
 
-            guard let paintingRoot = m_layer.enclosingCompositingLayer() ?? renderer.view().layer() else {
+            guard let paintingRoot = layerForSwift().enclosingCompositingLayerSwift() ?? renderer.view().layer() else {
                 preconditionFailure()
             }
 
@@ -1005,14 +1007,14 @@ extension WebCore.RenderLayerScrollableArea {
             return
         }
 
-        var adjustedPaintOffset = paintOffset
-        if paintingOverlayControls {
-            adjustedPaintOffset = m_cachedOverlayScrollbarOffset
-        }
-
+        let adjustedPaintOffset = paintingOverlayControls ? cachedOverlayScrollbarOffsetForSwift() : paintOffset
         var controlRects: WebCore.RenderLayer.OverflowControlRects? = nil
 
-        func paintScrollBarIfNecessary(_ scrollbar: WebCore.Scrollbar?, _ damageRect: WebCore.IntRect) {
+        func paintScrollBarIfNecessary(
+            _ scrollbar: WebCore.Scrollbar?,
+            _ damageRect: WebCore.IntRect,
+            _ cachedRects: inout WebCore.RenderLayer.OverflowControlRects?
+        ) {
             guard let scrollbar else {
                 return
             }
@@ -1023,11 +1025,11 @@ extension WebCore.RenderLayerScrollableArea {
             }
 
             var rects: WebCore.RenderLayer.OverflowControlRects
-            if let existingRects = controlRects {
+            if let existingRects = cachedRects {
                 rects = existingRects
             } else {
                 let computedRects = overflowControlsRects()
-                controlRects = computedRects
+                cachedRects = computedRects
                 rects = computedRects
             }
 
@@ -1035,31 +1037,28 @@ extension WebCore.RenderLayerScrollableArea {
             let widgetLocation = scrollbar.location()
             let widgetPaintOffset = contentPaintOffset - widgetLocation
 
-            var damageRect = damageRect
+            var localDamageRect = damageRect
             var saved = false
-            defer {
-                if saved {
-                    context.restore()
-                }
-            }
-
             if !widgetPaintOffset.isZero() {
                 context.save()
                 saved = true
                 context.translate(WebCore.FloatSize(widgetPaintOffset))
                 // Wraps at INT_MIN, as int negation does in practice.
-                damageRect.move(0 &- widgetPaintOffset.width(), 0 &- widgetPaintOffset.height())
+                localDamageRect.move(0 &- widgetPaintOffset.width(), 0 &- widgetPaintOffset.height())
             }
 
             var scrollbarPaintBehavior = WebCore.RenderLayerScrollableArea.ScrollbarPaintBehaviors()
             if paintBehavior.contains(.Snapshotting) {
                 scrollbarPaintBehavior.add(WebCore.RenderLayerScrollableArea.ScrollbarPaintBehaviors(.Snapshot))
             }
-            WebCore.RenderLayerScrollableArea.paintScrollbar(scrollbar, context, damageRect, scrollbarPaintBehavior)
+            WebCore.RenderLayerScrollableArea.paintScrollbar(scrollbar, context, localDamageRect, scrollbarPaintBehavior)
+            if saved {
+                context.restore()
+            }
         }
 
-        paintScrollBarIfNecessary(m_hBar.get(), damageRect)
-        paintScrollBarIfNecessary(m_vBar.get(), damageRect)
+        paintScrollBarIfNecessary(horizontalScrollbarForSwift(), damageRect, &controlRects)
+        paintScrollBarIfNecessary(verticalScrollbarForSwift(), damageRect, &controlRects)
 
         if layerForScrollCorner() != nil && !paintBehavior.contains(.FlattenCompositingLayers) {
             return
@@ -1081,15 +1080,15 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func restoreScrollPosition() {
-        guard let element = m_layer.renderer().element() else {
+        guard let element = layerForSwift().renderer().element() else {
             return
         }
 
-        if m_layer.renderBox() != nil {
+        if layerForSwift().renderBox() != nil {
             // We save and restore only the scrollOffset as the other scroll values are recalculated.
-            m_scrollPosition = element.savedLayerScrollPosition()
-            if !m_scrollPosition.isZero() {
-                setScrollAnimatorCurrentPosition(m_scrollPosition)
+            setScrollPositionValueForSwift(element.savedLayerScrollPosition())
+            if !scrollPositionValueForSwift().isZero() {
+                setScrollAnimatorCurrentPosition(scrollPositionValueForSwift())
             }
         }
 
@@ -1110,7 +1109,7 @@ extension WebCore.RenderLayerScrollableArea {
         if !scrollsOverflow() {
             return false
         }
-        if let scrollingCoordinator = m_layer.page().scrollingCoordinator(),
+        if let scrollingCoordinator = layerForSwift().page().scrollingCoordinator(),
             coordinatorCheck(scrollingCoordinator, layerScrollingNodeID())
         {
             return true
@@ -1162,11 +1161,11 @@ extension WebCore.RenderLayerScrollableArea {
     public func scrollbarOffset(_ scrollbar: borrowing WebCore.Scrollbar) -> WebCore.IntSize {
         let rects = overflowControlsRects()
 
-        if WebCore.RenderLayerScrollableArea.isSameScrollbar(copy scrollbar, m_vBar.get()) {
+        if WebCore.RenderLayerScrollableArea.isSameScrollbar(scrollbar, verticalScrollbarForSwift()) {
             return WebCore.toIntSize(rects.verticalScrollbar.location())
         }
 
-        if WebCore.RenderLayerScrollableArea.isSameScrollbar(copy scrollbar, m_hBar.get()) {
+        if WebCore.RenderLayerScrollableArea.isSameScrollbar(scrollbar, horizontalScrollbarForSwift()) {
             return WebCore.toIntSize(rects.horizontalScrollbar.location())
         }
 
@@ -1182,7 +1181,7 @@ extension WebCore.RenderLayerScrollableArea {
             return
         }
 
-        let isVerticalScrollbar = WebCore.RenderLayerScrollableArea.isSameScrollbar(copy scrollbar, m_vBar.get())
+        let isVerticalScrollbar = WebCore.RenderLayerScrollableArea.isSameScrollbar(scrollbar, verticalScrollbarForSwift())
         if isVerticalScrollbar {
             if let layer = layerForVerticalScrollbar() {
                 layer.setNeedsDisplayInRect(WebCore.FloatRect(rect), .Clip)
@@ -1240,7 +1239,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func canShowNonOverlayScrollbars() -> Bool {
-        canHaveScrollbars() && !(m_layer.renderBox()?.canUseOverlayScrollbars() ?? false)
+        canHaveScrollbars() && !(layerForSwift().renderBox()?.canUseOverlayScrollbars() ?? false)
     }
 
     // MARK: Scrollbar update
@@ -1250,7 +1249,7 @@ extension WebCore.RenderLayerScrollableArea {
     @implementation
     public func updateScrollbarsAfterStyleChange(_ hasOldStyle: Bool, _ oldStyleShouldPlaceVerticalScrollbarOnLeft: Bool) {
         // Overflow is a box concept.
-        guard let box = m_layer.renderBox() else {
+        guard let box = layerForSwift().renderBox() else {
             return
         }
 
@@ -1270,14 +1269,14 @@ extension WebCore.RenderLayerScrollableArea {
             computeScrollOrigin()
         }
 
-        if !m_scrollDimensionsDirty {
+        if !scrollDimensionsDirtyForSwift() {
             updateScrollableAreaSet(hasScrollableHorizontalOverflow() || hasScrollableVerticalOverflow())
         }
 
         let scrollbarsHaveDarkAppearance = useDarkAppearanceForScrollbars()
-        if scrollbarsHaveDarkAppearance != m_useDarkAppearanceForScrollbars {
-            m_useDarkAppearanceForScrollbars = scrollbarsHaveDarkAppearance
-            m_layer.setNeedsCompositingGeometryUpdate()
+        if scrollbarsHaveDarkAppearance != useDarkAppearanceForScrollbarsForSwift() {
+            setUseDarkAppearanceForScrollbarsForSwift(scrollbarsHaveDarkAppearance)
+            layerForSwift().setNeedsCompositingGeometryUpdate()
             // The scroll corner must be repainted to match the new scrollbar appearance.
             invalidateScrollCornerForSwift(overflowControlsRects().scrollCorner)
         }
@@ -1287,10 +1286,10 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func updateAllScrollbarRelatedStyle() {
-        if let hBar = m_hBar.get() {
+        if let hBar = horizontalScrollbarForSwift() {
             hBar.styleChanged()
         }
-        if let vBar = m_vBar.get() {
+        if let vBar = verticalScrollbarForSwift() {
             vBar.styleChanged()
         }
         updateScrollCornerStyle()
@@ -1303,18 +1302,16 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func setPostLayoutScrollPosition(_ position: WebCore.RenderLayerScrollableArea.OptionalScrollPosition) {
-        m_postLayoutScrollPosition = position
+        setPostLayoutScrollPositionForSwift(position)
     }
 
     /// Applies and clears any deferred post-layout scroll position.
     @cxx
     @implementation
     public func applyPostLayoutScrollPositionIfNeeded() {
-        guard let position = m_postLayoutScrollPosition.value else {
+        guard let position = takePostLayoutScrollPositionForSwift().value else {
             return
         }
-
-        m_postLayoutScrollPosition = .init()
         _ = scrollToOffset(scrollOffsetFromPositionForSwift(position), .createProgrammatic())
     }
 
@@ -1330,7 +1327,7 @@ extension WebCore.RenderLayerScrollableArea {
             return
         }
         setIsAwaitingScrollendForSwift(false)
-        if let element = m_layer.renderer().element() {
+        if let element = layerForSwift().renderer().element() {
             element.document().addPendingScrollEventTarget(element, .Scrollend)
         }
     }
@@ -1347,7 +1344,7 @@ extension WebCore.RenderLayerScrollableArea {
             scrollbarSpace = scrollbarIntrusion()
         }
 
-        let visibleSize = m_layer.visibleSize()
+        let visibleSize = layerForSwift().visibleSize()
         // Wraps on overflow, as int arithmetic does in practice.
         return WebCore.IntRect(
             scrollPosition(),
@@ -1361,21 +1358,21 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func shouldSuspendScrollAnimations() -> Bool {
-        m_layer.renderer().view().frameView().shouldSuspendScrollAnimations()
+        layerForSwift().renderer().view().frameView().shouldSuspendScrollAnimations()
     }
 
     /// The last known mouse position in the owning frame view.
     @cxx
     @implementation
     public func lastKnownMousePositionInView() -> WebCore.IntPoint {
-        m_layer.renderer().view().frameView().lastKnownMousePositionInView()
+        layerForSwift().renderer().view().frameView().lastKnownMousePositionInView()
     }
 
     /// Whether smooth scroll animation is enabled in document settings.
     @cxx
     @implementation
     public func scrollAnimatorEnabled() -> Bool {
-        m_layer.renderer().settings().scrollAnimatorEnabled()
+        layerForSwift().renderer().settings().scrollAnimatorEnabled()
     }
 }
 
@@ -1386,7 +1383,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollToXPosition(_ x: Int32, _ options: WebCore.ScrollPositionChangeOptions) {
-        let position = WebCore.ScrollPosition(x, m_scrollPosition.y())
+        let position = WebCore.ScrollPosition(x, scrollPositionValueForSwift().y())
         setScrollPosition(position, options)
     }
 
@@ -1394,7 +1391,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollToYPosition(_ y: Int32, _ options: WebCore.ScrollPositionChangeOptions) {
-        let position = WebCore.ScrollPosition(m_scrollPosition.x(), y)
+        let position = WebCore.ScrollPosition(scrollPositionValueForSwift().x(), y)
         setScrollPosition(position, options)
     }
 
@@ -1409,7 +1406,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollTo(_ position: WebCore.ScrollPosition) {
-        let layer = m_layer
+        let layer = layerForSwift()
         guard let box = layer.renderBox() else {
             return
         }
@@ -1417,12 +1414,12 @@ extension WebCore.RenderLayerScrollableArea {
         let newPosition = position
         if !box.isHTMLMarquee() {
             // Ensure that the dimensions will be computed if they need to be (for overflow:hidden blocks).
-            if m_scrollDimensionsDirty {
+            if scrollDimensionsDirtyForSwift() {
                 computeScrollDimensions()
             }
         }
 
-        if isSameIntPoint(m_scrollPosition, newPosition) && scrollAnimationStatus() == .NotAnimating {
+        if isSameIntPoint(scrollPositionValueForSwift(), newPosition) && scrollAnimationStatus() == .NotAnimating {
             // FIXME: Nothing guarantees we get a scrollTo() with an unchanged position at the end of a user gesture.
             // The ScrollingCoordinator probably needs to message the main thread when a gesture ends.
             if requiresScrollPositionReconciliation() {
@@ -1432,7 +1429,7 @@ extension WebCore.RenderLayerScrollableArea {
             return
         }
 
-        m_scrollPosition = newPosition
+        setScrollPositionValueForSwift(newPosition)
         layer.setSelfAndDescendantsNeedPositionUpdate()
 
         let renderer = layer.renderer()
@@ -1442,7 +1439,7 @@ extension WebCore.RenderLayerScrollableArea {
         let frame = renderer.frame()
 
         if let element {
-            element.setSavedLayerScrollPosition(m_scrollPosition)
+            element.setSavedLayerScrollPosition(scrollPositionValueForSwift())
         }
 
         // Update the positions of our child layers (if needed as only fixed layers should be impacted by a scroll).
@@ -1451,7 +1448,7 @@ extension WebCore.RenderLayerScrollableArea {
             // If we're in the middle of layout, we'll just update layers once layout has finished.
             frameView.updateLayerPositionsAfterOverflowScroll(layer)
 
-            if !m_updatingMarqueePosition {
+            if !updatingMarqueePositionForSwift() {
                 // Avoid updating compositing layers if, higher on the stack, we're already updating layer
                 // positions. Updating layer positions requires a full walk of up-to-date RenderLayers, and
                 // in this case we're still updating their positions; we'll update compositing layers later
@@ -1614,18 +1611,18 @@ extension WebCore.RenderLayerScrollableArea {
     public func clear() {
         // The layer is being destroyed: reading m_layer would retain it.
         let renderer = layerRendererForSwift()
-        if m_registeredScrollableArea {
+        if registeredScrollableAreaForSwift() {
             _ = removeFromFrameViewScrollableAreas()
         }
 
-        if m_isRegisteredForAnimatedScroll {
+        if isRegisteredForAnimatedScrollForSwift() {
             removeFromFrameViewAnimatedScrollAreas()
-            m_isRegisteredForAnimatedScroll = false
+            setIsRegisteredForAnimatedScrollForSwift(false)
         }
 
         updateTouchEventListenerForScrolling(false)
         if let element = renderer.element() {
-            element.setSavedLayerScrollPosition(m_scrollPosition)
+            element.setSavedLayerScrollPosition(scrollPositionValueForSwift())
         }
 
         destroyScrollbar(.Horizontal)
@@ -1639,7 +1636,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func updateScrollableAreaSet(_ hasOverflow: Bool) {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         let frameView = renderer.view().frameView()
 
         var isVisibleToHitTest = renderer.visibleToHitTesting(.init())
@@ -1652,13 +1649,13 @@ extension WebCore.RenderLayerScrollableArea {
         var addedOrRemoved = false
 
         if needsToBeRegistered {
-            if !m_registeredScrollableArea {
+            if !registeredScrollableAreaForSwift() {
                 addedOrRemoved = addToFrameViewScrollableAreas()
-                m_registeredScrollableArea = true
+                setRegisteredScrollableAreaForSwift(true)
             }
-        } else if m_registeredScrollableArea {
+        } else if registeredScrollableAreaForSwift() {
             addedOrRemoved = removeFromFrameViewScrollableAreas()
-            m_registeredScrollableArea = false
+            setRegisteredScrollableAreaForSwift(false)
         }
 
         if addedOrRemoved {
@@ -1667,9 +1664,9 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func registerScrollableAreaForAnimatedScroll() {
-        if !m_registeredScrollableArea {
+        if !registeredScrollableAreaForSwift() {
             addToFrameViewAnimatedScrollAreas()
-            m_isRegisteredForAnimatedScroll = true
+            setIsRegisteredForAnimatedScrollForSwift(true)
         }
     }
 
@@ -1677,8 +1674,8 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func animatedScrollDidEnd() {
-        if m_isRegisteredForAnimatedScroll {
-            m_isRegisteredForAnimatedScroll = false
+        if isRegisteredForAnimatedScrollForSwift() {
+            setIsRegisteredForAnimatedScrollForSwift(false)
             removeFromFrameViewAnimatedScrollAreas()
         }
     }
@@ -1689,15 +1686,15 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func updateScrollInfoAfterLayoutForScope() -> WebCore.RenderLayerScrollableArea.ScrollInfoAfterLayout {
-        guard let box = m_layer.renderBox() else {
+        guard let box = layerForSwift().renderBox() else {
             return WebCore.RenderLayerScrollableArea.ScrollInfoAfterLayout()
         }
 
-        m_scrollDimensionsDirty = true
+        setScrollDimensionsDirtyForSwift(true)
         let originalScrollPosition = scrollPosition()
 
         computeScrollDimensions()
-        m_layer.updateSelfPaintingLayerForScrollableArea()
+        layerForSwift().updateSelfPaintingLayerForScrollableArea()
 
         // FIXME: Ensure that offsets are also updated in case of programmatic style changes.
         // https://bugs.webkit.org/show_bug.cgi?id=135964
@@ -1736,7 +1733,7 @@ extension WebCore.RenderLayerScrollableArea {
             if verticalAutoScrollbarChanged && placesVerticalScrollbarOnLeft() {
                 computeScrollOrigin()
             }
-            m_layer.updateSelfPaintingLayerForScrollableArea()
+            layerForSwift().updateSelfPaintingLayerForScrollableArea()
         }
 
         var info = WebCore.RenderLayerScrollableArea.ScrollInfoAfterLayout()
@@ -1792,7 +1789,7 @@ extension WebCore.RenderLayerScrollableArea {
         _ resizerRect: WebCore.IntRect,
         _ damageRect: WebCore.LayoutRect
     ) {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         if !renderer[.Style].hasResize() {
             return
         }
@@ -1816,7 +1813,9 @@ extension WebCore.RenderLayerScrollableArea {
         paintPlatformResizer(context, resizerAbsRect)
 
         // Draw a frame around the resizer if there are any scrollbars present.
-        if !hasOverlayScrollbarsForSwift() && (m_vBar.get() != nil || m_hBar.get() != nil) && !renderer[.Style].scrollbarWidthIsNone() {
+        if !hasOverlayScrollbarsForSwift() && (verticalScrollbarForSwift() != nil || horizontalScrollbarForSwift() != nil)
+            && !renderer[.Style].scrollbarWidthIsNone()
+        {
             paintPlatformResizerFrame(context, resizerAbsRect)
         }
     }
@@ -1830,7 +1829,7 @@ extension WebCore.RenderLayerScrollableArea {
         _ scrollbar: borrowing WebCore.Scrollbar,
         _ scrollbarRect: WebCore.IntRect
     ) -> WebCore.IntRect {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         var rect = scrollbarRect
         rect.move(scrollbarOffset(scrollbar))
         return renderer.view().frameView().convertFromRendererToContainingView(renderer, rect)
@@ -1843,7 +1842,7 @@ extension WebCore.RenderLayerScrollableArea {
         _ scrollbar: borrowing WebCore.Scrollbar,
         _ parentRect: WebCore.IntRect
     ) -> WebCore.IntRect {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         var rect = renderer.view().frameView().convertFromContainingViewToRenderer(renderer, parentRect)
         rect.move(negatedIntSize(scrollbarOffset(scrollbar)))
         return rect
@@ -1856,7 +1855,7 @@ extension WebCore.RenderLayerScrollableArea {
         _ scrollbar: borrowing WebCore.Scrollbar,
         _ scrollbarPoint: WebCore.IntPoint
     ) -> WebCore.IntPoint {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         var point = scrollbarPoint
         point.move(scrollbarOffset(scrollbar))
         return renderer.view().frameView().convertFromRendererToContainingView(renderer, point)
@@ -1869,7 +1868,7 @@ extension WebCore.RenderLayerScrollableArea {
         _ scrollbar: borrowing WebCore.Scrollbar,
         _ parentPoint: WebCore.IntPoint
     ) -> WebCore.IntPoint {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         var point = renderer.view().frameView().convertFromContainingViewToRenderer(renderer, parentPoint)
         point.move(negatedIntSize(scrollbarOffset(scrollbar)))
         return point
@@ -1881,21 +1880,21 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func isActive() -> Bool {
-        m_layer.page().focusControllerIsActiveForSwift()
+        layerForSwift().page().focusControllerIsActiveForSwift()
     }
 
     /// Whether the owning frame is currently handling a wheel event.
     @cxx
     @implementation
     public func isHandlingWheelEvent() -> Bool {
-        m_layer.renderer().frame().isHandlingWheelEventForSwift()
+        layerForSwift().renderer().frame().isHandlingWheelEventForSwift()
     }
 
     /// Whether the owning renderer and frame view are visible to hit-testing.
     @cxx
     @implementation
     public func isVisibleToHitTesting() -> Bool {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         let frameView = renderer.view().frameView()
         return renderer.visibleToHitTesting(.init()) && frameView.isVisibleToHitTesting()
     }
@@ -1904,8 +1903,8 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func horizontalOverscrollBehavior() -> WebCore.OverscrollBehavior {
-        if m_layer.renderBox() != nil {
-            return m_layer.renderer()[.Style].overscrollBehaviorX()
+        if layerForSwift().renderBox() != nil {
+            return layerForSwift().renderer()[.Style].overscrollBehaviorX()
         }
         return .Auto
     }
@@ -1914,8 +1913,8 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func verticalOverscrollBehavior() -> WebCore.OverscrollBehavior {
-        if m_layer.renderBox() != nil {
-            return m_layer.renderer()[.Style].overscrollBehaviorY()
+        if layerForSwift().renderBox() != nil {
+            return layerForSwift().renderer()[.Style].overscrollBehaviorY()
         }
         return .Auto
     }
@@ -1971,7 +1970,9 @@ extension WebCore.RenderLayerScrollableArea {
 
         let previousScrollType = currentScrollTypeForSwift()
         setCurrentScrollTypeForSwift(options.type)
-        defer { setCurrentScrollTypeForSwift(previousScrollType) }
+        defer {
+            setCurrentScrollTypeForSwift(previousScrollType)
+        }
         setCurrentScrollRelativityForSwift(WebCore.scrollRelativityFor(options.snapPointSelectionMethod))
 
         if options.animated == .Yes {
@@ -1994,7 +1995,7 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func placesVerticalScrollbarOnLeft() -> Bool {
-        m_layer.renderer().shouldPlaceVerticalScrollbarOnLeft()
+        layerForSwift().renderer().shouldPlaceVerticalScrollbarOnLeft()
     }
 
     /// The scrolling tree node identifier for this scrollable area, if composited.
@@ -2005,7 +2006,7 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func layerScrollingNodeID() -> WebCore.OptionalScrollingNodeID {
-        guard m_layer.isComposited(), let backing = m_layer.backing() else {
+        guard layerForSwift().isComposited(), let backing = layerForSwift().backing() else {
             return .init()
         }
 
@@ -2024,7 +2025,7 @@ extension WebCore.RenderLayerScrollableArea {
         }
 
         if usesAsyncScrollingInLayer(), let nodeID = layerScrollingNodeID().value {
-            if let scrollingCoordinator = m_layer.page().scrollingCoordinator() {
+            if let scrollingCoordinator = layerForSwift().page().scrollingCoordinator() {
                 let result = scrollingCoordinator.handleWheelEventForScrolling(wheelEvent, nodeID, gestureState)
                 if !result.needsMainThreadProcessing() {
                     return result.wasHandled
@@ -2051,7 +2052,7 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func setNeedsLayoutForScrollbarsChange() {
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         if let renderBlock = renderer.asRenderBlock() {
             renderBlock.setShouldForceRelayoutChildren(true)
         }
@@ -2084,8 +2085,8 @@ extension WebCore.RenderLayerScrollableArea {
     }
 
     private func layerScrollbarWidthStyle() -> WebCore.ScrollbarWidth {
-        if m_layer.renderBox() != nil {
-            return WebCore.scrollbarWidth(m_layer.renderer())
+        if layerForSwift().renderBox() != nil {
+            return WebCore.scrollbarWidth(layerForSwift().renderer())
         }
         return .Auto
     }
@@ -2094,7 +2095,7 @@ extension WebCore.RenderLayerScrollableArea {
     @cxx
     @implementation
     public func scrollbarColorStyle() -> WebCore.OptionalScrollbarColor {
-        if let renderer = m_layer.renderBox() {
+        if let renderer = layerForSwift().renderBox() {
             let thumbColor = renderer[.Style].usedScrollbarThumbColor()
             if thumbColor.isValid() {
                 var color = WebCore.ScrollbarColor()
@@ -2116,7 +2117,7 @@ extension WebCore.RenderLayerScrollableArea {
 
     private func updateLayerSnapOffsets() {
         // FIXME: Extend support beyond HTMLElements.
-        guard let enclosingElement = m_layer.enclosingElement(), enclosingElement.isHTMLElement() else {
+        guard let enclosingElement = layerForSwift().enclosingElement(), enclosingElement.isHTMLElement() else {
             return
         }
 
@@ -2128,7 +2129,7 @@ extension WebCore.RenderLayerScrollableArea {
             clearSnapOffsetsForSwift()
             return
         }
-        let document = m_layer.renderer().document()
+        let document = layerForSwift().renderer().document()
         updateSnapOffsetsForBox(box, box.paddingBoxRect(), document.focusedElement(), document.cssTarget())
     }
 
@@ -2173,7 +2174,7 @@ extension WebCore.RenderLayerScrollableArea {
             return nil
         }
 
-        let renderer = m_layer.renderer()
+        let renderer = layerForSwift().renderer()
         let parent = parentRendererOfRenderObject(renderer)
         let restrictedByLineClamp = parent.map { $0[.Style].hasLegacyLineClamp() } ?? false
 
@@ -2184,7 +2185,7 @@ extension WebCore.RenderLayerScrollableArea {
                 currentOffset.y() &+ delta.height()
             )
             _ = scrollToOffset(newScrollOffset, .createProgrammatic())
-            var result: (layer: WebCore.RenderLayer, scrolledFrameView: Bool) = (m_layer, false)
+            var result: (layer: WebCore.RenderLayer, scrolledFrameView: Bool) = (layerForSwift(), false)
 
             // If this layer can't do the scroll we ask the next layer up that can scroll to try
             let updatedOffset = scrollOffsetForSwift()
@@ -2195,7 +2196,7 @@ extension WebCore.RenderLayerScrollableArea {
             if !remainingScrollOffset.isZero() && parent != nil {
                 // FIXME: This skips scrollable frames.
                 let crossFrame = WebCore.CrossFrameBoundaries(rawValue: true)
-                if let enclosingScrollableLayer = m_layer.enclosingScrollableLayer(WebCore.ExcludeSelf, crossFrame),
+                if let enclosingScrollableLayer = layerForSwift().enclosingScrollableLayer(WebCore.ExcludeSelf, crossFrame),
                     let scrollableArea = enclosingScrollableLayer.scrollableArea(),
                     let ancestorScrolled = scrollableArea.scrollByRecursivelyImpl(remainingScrollOffset)
                 {
@@ -2213,21 +2214,21 @@ extension WebCore.RenderLayerScrollableArea {
 
         // FIXME: If we didn't scroll the whole way, do we want to try looking at the frames ownerElement?
         // https://bugs.webkit.org/show_bug.cgi?id=28237
-        return (m_layer, true)
+        return (layerForSwift(), true)
     }
 
     /// Schedules a scroll rendering update when a scroll animation begins.
     @cxx
     @implementation
     public func didStartScrollAnimation() {
-        m_layer.page().scheduleRenderingUpdate(WebCore.RenderingUpdateSteps(.Scroll))
+        layerForSwift().page().scheduleRenderingUpdate(WebCore.RenderingUpdateSteps(.Scroll))
     }
 
     /// Updates anchor-positioned elements in the view after scrolling.
     @cxx
     @implementation
     public func updateAnchorPositionedAfterScroll() {
-        WebCore.Style.AnchorPositionEvaluator.updateScrollAdjustments(m_layer.renderer().view())
+        WebCore.Style.AnchorPositionEvaluator.updateScrollAdjustments(layerForSwift().renderer().view())
     }
 
     @cxx

@@ -435,11 +435,225 @@ inline void updatePluginScrollingNodeAttachment(ScrollingCoordinator& scrollingC
     }
 }
 
-inline bool rendererIsCurrentlyAffectingProperty(RenderLayerModelObject& renderer, CSSPropertyID property)
+enum class RendererAnimationCompositingState : uint8_t {
+    None,
+    RunningAccelerated,
+    HasEffectStack,
+};
+
+inline RendererAnimationCompositingState rendererAnimationCompositingState(const RenderLayerModelObject& renderer)
+{
+    auto styleable = Styleable::fromRenderer(renderer);
+    if (!styleable)
+        return RendererAnimationCompositingState::None;
+    if (styleable->hasRunningAcceleratedAnimations())
+        return RendererAnimationCompositingState::RunningAccelerated;
+    return styleable->keyframeEffectStack() ? RendererAnimationCompositingState::HasEffectStack : RendererAnimationCompositingState::None;
+}
+
+inline bool rendererHasKeyframeEffectStack(const RenderLayerModelObject& renderer)
+{
+    auto styleable = Styleable::fromRenderer(renderer);
+    return styleable && styleable->keyframeEffectStack();
+}
+
+inline bool rendererIsRunningAcceleratedTransformRelatedAnimation(const RenderLayerModelObject& renderer)
+{
+    auto styleable = Styleable::fromRenderer(renderer);
+    return styleable && styleable->isRunningAcceleratedTransformRelatedAnimation();
+}
+
+inline bool rendererIsCurrentlyAffectingProperty(const RenderLayerModelObject& renderer, CSSPropertyID property)
 {
     auto styleable = Styleable::fromRenderer(renderer);
     auto* effectsStack = styleable ? styleable->keyframeEffectStack() : nullptr;
     return effectsStack && effectsStack->isCurrentlyAffectingProperty(property);
+}
+
+inline bool elementLayerIsSelfPainting(const RenderElement& element)
+{
+    if (!element.hasLayer())
+        return false;
+    const auto* layer = downcast<RenderLayerModelObject>(element).layer();
+    return layer && layer->isSelfPaintingLayer();
+}
+
+inline bool modelObjectLayerIsSelfPainting(const RenderLayerModelObject& renderer)
+{
+    const auto* layer = renderer.layer();
+    return layer && layer->isSelfPaintingLayer();
+}
+
+inline bool layerIsCompositedWithOwnBackingStore(const RenderLayer& layer)
+{
+    return layer.isComposited() && !layer.backing()->paintsIntoCompositedAncestor();
+}
+
+inline bool layerHasFilterAnimationOutsets(const RenderLayer& layer)
+{
+    return layer.isComposited() && !layer.backing()->filterAnimationOutsetsForSwift().isZero();
+}
+
+[[clang::always_inline]] inline bool layerHasCompositedScrollableOverflow(const RenderLayer& layer)
+{
+    auto* scrollableArea = layer.scrollableAreaForSwift();
+    return scrollableArea && scrollableArea->hasCompositedScrollableOverflowForSwift();
+}
+
+[[clang::always_inline]] inline bool layerRendererNeedsScrollableArea(const RenderLayer& layer)
+{
+    auto* box = dynamicDowncast<RenderBox>(layer.renderer());
+    if (!box)
+        return false;
+    if (box->isRenderView() || box->isDocumentElementRenderer() || box->hasPotentiallyScrollableOverflow())
+        return true;
+    auto& style = box->style();
+    if (style.resize() != Style::Resize::None)
+        return true;
+    auto* element = box->element();
+    return element && element->hasTagName(HTMLNames::marqueeTag) && element->renderer() == box && style.marqueeBehavior() != MarqueeBehavior::None;
+}
+
+[[clang::always_inline]] inline bool rendererDocumentMayHaveRenderedSVGForeignObjects(const RenderObject& renderer)
+{
+    return renderer.document().mayHaveRenderedSVGForeignObjects();
+}
+
+[[clang::always_inline]] inline float rendererDocumentDeviceScaleFactor(const RenderObject& renderer)
+{
+    return renderer.document().deviceScaleFactor();
+}
+
+[[clang::always_inline]] inline float rendererDocumentPixelSnappingScaleFactor(const RenderObject& renderer)
+{
+    return renderer.document().pixelSnappingScaleFactor();
+}
+
+[[clang::always_inline]] inline bool rendererDocumentVisualUpdatesAllowed(const RenderObject& renderer)
+{
+    return renderer.document().visualUpdatesAllowed();
+}
+
+[[clang::always_inline]] inline bool layerIsExcludedFromZOrderCollection(const RenderLayer& layer)
+{
+    auto& renderer = layer.renderer();
+    return renderer.isInTopLayerOrBackdropForSwift() || renderer.isViewTransitionContainingBlock();
+}
+
+[[clang::always_inline]] inline LayoutRect computeLayerPositionAndIntegralSizeForSwift(const RenderLayerModelObject& renderer)
+{
+    if (renderer.isInlineBox())
+        return { LayoutPoint(), downcast<RenderBoxModelObject>(renderer).borderBoxRectInContainer().size() };
+    if (CheckedPtr box = dynamicDowncast<RenderBox>(renderer)) {
+        auto borderBox = box->borderBoxRectInContainer();
+        return { box->topLeftLocation(), LayoutSize(snappedIntSize(borderBox.size(), borderBox.location())) };
+    }
+    if (CheckedPtr svgModelObject = dynamicDowncast<RenderSVGModelObject>(renderer)) {
+        auto frameRect = svgModelObject->frameRectEquivalent();
+        return { svgModelObject->topLeftLocationEquivalent(), LayoutSize(enclosingIntRect(frameRect).size()) };
+    }
+    ASSERT_NOT_REACHED();
+    return { };
+}
+
+[[clang::always_inline]] inline LayoutSize accumulateUnlayeredAncestorOffsetForSwift(const RenderLayerModelObject& renderer)
+{
+    LayoutSize offset;
+    for (CheckedPtr current = renderer.parent(); current && !current->hasLayer(); current = current->parent()) {
+        if (CheckedPtr box = dynamicDowncast<RenderBox>(*current))
+            offset += box->topLeftLocationOffset();
+        else if (CheckedPtr svgModelObject = dynamicDowncast<RenderSVGModelObject>(*current))
+            offset += svgModelObject->locationOffsetEquivalent();
+    }
+    return offset;
+}
+
+[[clang::always_inline]] inline LayoutSize applyParentScrollOffsetAndScopeForSwift(RenderLayer& layer)
+{
+    LayoutSize scrollDelta;
+    if (CheckedPtr parentLayer = layer.parent()) {
+        if (CheckedPtr parentScrollableArea = parentLayer->scrollableAreaForSwift(); parentScrollableArea && parentLayer->renderer().hasNonVisibleOverflow())
+            scrollDelta = toLayoutSize(LayoutPoint(parentScrollableArea->scrollPosition()));
+        ASSERT(parentLayer->contentsScrollingScope().has_value());
+        layer.setBoxScrollingScopeForSwift(parentLayer->contentsScrollingScope());
+    }
+    return scrollDelta;
+}
+
+[[clang::always_inline]] inline void markStackingContextDescendantsDirtyForGeometryChange(RenderLayer& layer)
+{
+    if (CheckedPtr sc = layer.stackingContext()) {
+        sc->setDescendantsNeedCompositingRequirementsTraversal();
+        sc->setDescendantsNeedUpdateBackingAndHierarchyTraversal();
+    }
+}
+
+inline bool modelObjectShouldPlaceVerticalScrollbarOnLeft(const RenderLayerModelObject& renderer)
+{
+#if PLATFORM(IOS_FAMILY)
+    UNUSED_PARAM(renderer);
+    return false;
+#else
+    switch (renderer.settings().userInterfaceDirectionPolicy()) {
+    case UserInterfaceDirectionPolicy::Content:
+        return renderer.style().shouldPlaceVerticalScrollbarOnLeft();
+    case UserInterfaceDirectionPolicy::System:
+        return renderer.settings().systemLayoutDirection() == TextDirection::RTL;
+    }
+    ASSERT_NOT_REACHED();
+    return renderer.style().shouldPlaceVerticalScrollbarOnLeft();
+#endif
+}
+
+inline bool layerCanCreateStackingContext(const RenderLayer& layer)
+{
+    auto& renderer = layer.renderer();
+    if (renderer.isPositioned() || renderer.hasTransformRelatedProperty() || renderer.isTransparent())
+        return true;
+#if HAVE(CORE_MATERIAL)
+    if (renderer.hasAppleVisualEffect())
+        return true;
+#endif
+    return renderer.hasClipPath()
+        || renderer.hasFilter()
+        || renderer.hasMask()
+        || renderer.hasBackdropFilter()
+        || renderer.hasBlendMode()
+        || renderer.hasReflection()
+        || renderer.style().isolation() != Isolation::Auto
+        || !renderer.style().usedZIndex().isAuto()
+        || renderer.style().willChange().canCreateStackingContext()
+        || renderer.shouldApplyPaintContainment()
+        || renderer.requiresRenderingConsolidationForViewTransition()
+        || renderer.isRenderViewTransitionCapture()
+        || renderer.isInTopLayerOrBackdropForSwift()
+        || (renderer.isSVGLayerAwareRenderer() && renderer.document().settings().layerBasedSVGEngineEnabled());
+}
+
+inline bool layerShouldBeNormalFlowOnly(const RenderLayer& layer)
+{
+    if (layerCanCreateStackingContext(layer))
+        return false;
+    auto& renderer = layer.renderer();
+    return renderer.hasNonVisibleOverflow()
+        || renderer.isRenderHTMLCanvas()
+        || renderer.isRenderVideo()
+        || renderer.isRenderEmbeddedObject()
+        || renderer.isRenderIFrame()
+        || (renderer.style().specifiesColumns() && !layer.isRenderViewLayer())
+        || renderer.isRenderFragmentedFlow();
+}
+
+inline bool modelObjectNeedsPixelSnapping(const RenderLayerModelObject& renderer)
+{
+    return !(renderer.document().settings().layerBasedSVGEngineEnabled() && renderer.isSVGLayerAwareRenderer() && !renderer.isRenderSVGRoot());
+}
+
+inline std::optional<float> modelObjectPixelSnappingScaleFactorIfNeeded(const RenderLayerModelObject& renderer)
+{
+    if (!modelObjectNeedsPixelSnapping(renderer))
+        return std::nullopt;
+    return renderer.document().pixelSnappingScaleFactor();
 }
 
 inline bool styleTransformOperationsAreRepresentableIn2DForCompositor(const Style::ComputedStyle& style)
@@ -572,6 +786,21 @@ inline std::optional<TransformationMatrix> computeSVGContainerTransformForRepain
     if (!container || is<RenderSVGHiddenContainer>(*container))
         return std::nullopt;
     return container->computeChildrenToParentUserSpaceTransform();
+}
+
+ALWAYS_INLINE bool canMapBetweenRenderersViaLayersForSwift(const RenderLayerModelObject& renderer, const RenderLayerModelObject& ancestor)
+{
+    for (CheckedPtr<const RenderElement> current = &renderer; current; current = current->parent()) {
+        if (current->isFixedPositioned() || current->writingMode().isBlockFlipped())
+            return false;
+        if (current->hasTransformOrPerspective())
+            return false;
+        if (current->isRenderFragmentedFlow() || current->isLegacyRenderSVGRoot())
+            return false;
+        if (current == &ancestor)
+            break;
+    }
+    return true;
 }
 
 } // namespace WebCore

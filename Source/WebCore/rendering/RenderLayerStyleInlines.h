@@ -30,6 +30,16 @@ inline bool RenderLayer::hasBackdropFilter() const { return renderer().hasBackdr
 inline bool RenderLayer::hasFilter() const { return renderer().hasFilter(); }
 inline bool RenderLayer::isTransparent() const { return renderer().isTransparent() || renderer().hasMask(); }
 inline bool RenderLayer::preserves3D() const { return renderer().style().usedTransformStyle3D() == TransformStyle3D::Preserve3D; }
+[[clang::always_inline]] inline void RenderLayer::dirty3DTransformedDescendantStatusChain()
+{
+    CheckedPtr current = stackingContext();
+    if (current)
+        current->m_3DTransformedDescendantStatusDirty = true;
+    while (current && current->preserves3D()) {
+        current->m_3DTransformedDescendantStatusDirty = true;
+        current = current->stackingContext();
+    }
+}
 inline int RenderLayer::zIndex() const { return renderer().style().usedZIndex().tryValue().value_or(0).value; }
 inline Page& RenderLayer::page() const { return renderer().page(); }
 

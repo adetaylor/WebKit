@@ -91,7 +91,7 @@ void RenderLayerModelObject::dropLayerOwner(uint64_t owner, RenderLayer& layer)
     layerOwners({ }).drop(owner, layer.m_ownerHandle, layer.renderer().renderTreeBeingDestroyed());
 }
 
-void RenderLayerModelObject::dropLayer()
+void RenderLayerModelObject::dropLayerSlow()
 {
     if (auto* layer = std::exchange(m_layer, nullptr))
         dropLayerOwner(std::exchange(m_layerOwner, 0), *layer);
@@ -111,23 +111,12 @@ void RenderLayerModelObject::createLayer()
 }
 
 uint64_t RenderLayer::s_destructionCount { 0 };
+std::span<const InlineWeakPtr<RenderLayer>> RenderLayer::s_ownerSlots { };
 
 static Vector<InlineWeakPtr<RenderLayer>>& slotLayers()
 {
     static MainThreadNeverDestroyed<Vector<InlineWeakPtr<RenderLayer>>> slots;
     return slots;
-}
-
-RenderLayer* RenderLayer::fromOwnerHandle(uint64_t handle)
-{
-    if (!handle)
-        return nullptr;
-    auto& slots = slotLayers();
-    uint32_t slot = static_cast<uint32_t>(handle);
-    if (slot >= slots.size())
-        return nullptr;
-    auto* layer = slots[slot].get();
-    return (layer && layer->m_ownerHandle == handle && layer->m_swiftOwnerState == 1) ? layer : nullptr;
 }
 
 void RenderLayerFactory::setOwnerHandle(RenderLayer& layer, uint64_t handle)
@@ -136,8 +125,10 @@ void RenderLayerFactory::setOwnerHandle(RenderLayer& layer, uint64_t handle)
     layer.m_ownerHandle = handle;
     auto& slots = slotLayers();
     uint32_t slot = static_cast<uint32_t>(handle);
-    if (slot >= slots.size())
+    if (slot >= slots.size()) {
         slots.grow(slot + 1);
+        RenderLayer::s_ownerSlots = slots.span();
+    }
     slots[slot] = &layer;
 }
 
@@ -159,7 +150,7 @@ uint64_t RenderLayer::weakFieldHandleInStore(LayerWeakField field) const
 // Sets the field's bit before the store holds a reference, and clears it once the store holds none, so that a clear bit
 // means null at every point. A null set on a clear bit finds the reference already null, and returns without asking the
 // store.
-void RenderLayer::setWeakField(LayerWeakField field, RenderLayer* layer)
+void RenderLayer::setWeakFieldSlow(LayerWeakField field, RenderLayer* layer)
 {
     // RenderLayerOwners.swift's weakField and setWeakField switch on these values.
     static_assert(std::to_underlying(LayerWeakField::BackingProvider) == 1);

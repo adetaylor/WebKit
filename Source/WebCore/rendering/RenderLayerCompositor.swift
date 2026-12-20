@@ -205,6 +205,32 @@ extension WebCore.RenderLayerCompositor {
         _ layer: borrowing WebCore.RenderLayer,
         _ queryData: inout WebCore.RenderLayerCompositor.RequiresCompositingData
     ) -> Bool {
+        if !layer.isReflection() {
+            let renderer = layer.renderer()
+            if requiresCompositingForTransform(renderer)
+                || requiresCompositingForAnimation(renderer)
+                || requiresCompositingForPosition(renderer, layer, &queryData)
+                || requiresCompositingForCanvas(renderer)
+                || requiresCompositingForFilters(renderer)
+                || requiresCompositingForWillChange(renderer)
+                || requiresCompositingForBackfaceVisibility(renderer)
+                || requiresCompositingForViewTransition(renderer)
+                || requiresCompositingForVideo(renderer)
+                || requiresCompositingForModel(renderer)
+                || requiresCompositingForSpatialPortal(renderer)
+                || requiresCompositingForSpatialPortalHosting(layer)
+                || requiresCompositingForScreenCaptureProtection(renderer)
+                || requiresCompositingForFrame(renderer, &queryData)
+                || requiresCompositingForPlugin(renderer, &queryData)
+                || requiresCompositingForOverflowScrolling(layer, &queryData)
+                || requiresCompositingForAnchorPositioning(layer)
+            {
+                queryData.intrinsic = true
+                return true
+            }
+            return false
+        }
+
         let renderer = rendererForCompositingTests(layer)
 
         guard let rendererLayer = renderer.layer() else {
@@ -238,8 +264,9 @@ extension WebCore.RenderLayerCompositor {
     }
 
     func canBeComposited(_ layer: borrowing WebCore.RenderLayer) -> Bool {
-        if m_hasAcceleratedCompositing && layer.isSelfPaintingLayer() {
-            if layer.renderer().isSkippedContent() {
+        if hasAcceleratedCompositingForSwift() && layer.isSelfPaintingLayer() {
+            let layerRenderer = layer.renderer()
+            if layerRenderer.isSkippedContent() {
                 return false
             }
 
@@ -248,7 +275,7 @@ extension WebCore.RenderLayerCompositor {
                 return false
             }
 
-            if layer.renderer().isSVGLayerAwareRenderer() && layer.isFlattenedByEnclosingSVGReferenceFilter() {
+            if layerRenderer.isSVGLayerAwareRenderer() && layer.isFlattenedByEnclosingSVGReferenceFilter() {
                 return false
             }
 
@@ -293,7 +320,7 @@ extension WebCore.RenderLayerCompositor {
         #endif
         var queryData = WebCore.RenderLayerCompositor.RequiresCompositingData()
         if layer.isRenderViewLayer()
-            || layer.transformValue().value != nil // note: excludes perspective and transformStyle3D.
+            || layer.hasTransformMatrix() // note: excludes perspective and transformStyle3D.
             || requiresCompositingForAnimation(renderer)
             || requiresCompositingForPosition(renderer, layer, &queryData)
             || requiresCompositingForCanvas(renderer)
@@ -601,7 +628,7 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        if m_ignoresWillChangeOverBudget {
+        if ignoresWillChangeOverBudgetForSwift() {
             return false
         }
 
@@ -612,7 +639,7 @@ extension WebCore.RenderLayerCompositor {
 
         #if !WTF_PLATFORM_MAC // !PLATFORM(MAC)
         // Ugly workaround for rdar://71881767. Undo when webkit.org/b/222092 and webkit.org/b/222132 are fixed.
-        if m_compositingPolicy == .Conservative {
+        if compositingPolicyForSwift() == .Conservative {
             return false
         }
         #endif
@@ -639,7 +666,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // Not the OverlapExtent bounds, which inflate fixed and sticky layers to cover every scroll position.
-        let layerBounds = layer.overlapBounds()
+        let layerBounds = layer.overlapBoundsSwift()
         let absoluteBounds = overlapMap.absoluteRect(
             WebCore.FloatRect(
                 layerBounds.x().toFloat(),
@@ -738,7 +765,7 @@ extension WebCore.RenderLayerCompositor {
 
         // FIXME: acceleratedCompositingForFixedPositionEnabled should probably be renamed
         // acceleratedCompositingForViewportConstrainedPositionEnabled().
-        if !m_renderView.get().settings().acceleratedCompositingForFixedPositionEnabled() {
+        if !renderViewForSwift().settings().acceleratedCompositingForFixedPositionEnabled() {
             return false
         }
 
@@ -762,7 +789,7 @@ extension WebCore.RenderLayerCompositor {
 
         // Don't promote fixed position elements that are descendants of a non-view container, e.g. transformed elements.
         // They will stay fixed wrt the container rather than the enclosing frame.
-        if !WebCore.RenderObject.isSameRenderer(container, m_renderView.get()) {
+        if !WebCore.RenderObject.isSameRenderer(container, renderViewForSwift()) {
             queryData.nonCompositedForPositionReason = WebCore.RenderLayer.NotCompositedForNonViewContainer
             return false
         }
@@ -796,7 +823,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         layer.computeHasCompositedScrollableOverflow(.Yes)
-        return layer.hasCompositedScrollableOverflow()
+        return layer.hasCompositedScrollableOverflowSwift()
     }
 
     private func requiresCompositingForAnchorPositioning(_ layer: borrowing WebCore.RenderLayer) -> Bool {
@@ -815,7 +842,7 @@ extension WebCore.RenderLayerCompositor {
         // via compositing so that they also apply to those composited descendants.
         let renderer = layer.renderer()
         if hasCompositedDescendants
-            && (layer.isolatesCompositedBlending() || layer.isBackdropRoot() || layer.transformValue().value != nil
+            && (layer.isolatesCompositedBlending() || layer.isBackdropRoot() || layer.hasTransformMatrix()
                 || renderer.createsGroup() || renderer.hasReflection())
         {
             return .GraphicalEffect
@@ -851,7 +878,6 @@ extension WebCore.RenderLayerCompositor {
     }
 
     func layerHas3DContent(_ layer: borrowing WebCore.RenderLayer) -> Bool {
-        let layer = copy layer
         let renderer = layer.renderer()
 
         if renderer[.Style].usedTransformStyle3D() == .Preserve3D || !renderer[.Style].perspectiveIsNone()
@@ -862,10 +888,10 @@ extension WebCore.RenderLayerCompositor {
 
         layer.updateLayerListsIfNeededBody()
 
-        func listHas3DContent(_ which: WebCore.PaintOrderList) -> Bool {
+        func listHas3DContent(_ borrowedLayer: borrowing WebCore.RenderLayer, _ which: WebCore.PaintOrderList) -> Bool {
             var index = 0
-            while index < layer.paintOrderListCount(which) {
-                if layerHas3DContent(layer.paintOrderListLayer(which, index)) {
+            while index < borrowedLayer.paintOrderListCount(which) {
+                if layerHas3DContent(borrowedLayer.paintOrderListLayer(which, index)) {
                     return true
                 }
                 index += 1
@@ -873,9 +899,13 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        return layer.withLayerListMutationForbidden {
-            listHas3DContent(.Negative) || listHas3DContent(.Positive) || listHas3DContent(.NormalFlow)
-        }
+        let mutationScope = LayerListMutationForbiddenScope(layer)
+        let has3D =
+            listHas3DContent(layer, .Negative)
+            || listHas3DContent(layer, .Positive)
+            || listHas3DContent(layer, .NormalFlow)
+        mutationScope.end()
+        return has3D
     }
 
     @cxx
@@ -891,7 +921,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         var childLayer = layer.firstChild()
-        while let child = childLayer {
+        while let child = childLayer.take() {
             updateEventRegionsRecursive(child)
             childLayer = child.nextSibling()
         }
@@ -910,14 +940,71 @@ struct OverlapMapScope {
     var bounds: WebCore.LayoutRect
 }
 
+// Stack-fast list of clipping scopes matching C++ LayerOverlapMap::LayerAndBoundsVector = Vector<LayerAndBounds, 2>.
+// Holds up to 2 scopes inline (root layer + 1 composited scrolling ancestor, covering >99.9% of layers) with zero heap allocation.
+struct OverlapScopeList: ~Copyable {
+    private var inline0 = OverlapMapScope(layer: 0, bounds: WebCore.LayoutRect())
+    private var inline1 = OverlapMapScope(layer: 0, bounds: WebCore.LayoutRect())
+    private(set) var count = 0
+    private var overflow = UniqueArray<OverlapMapScope>()
+
+    var isEmpty: Bool { count == 0 }
+
+    subscript(_ index: Int) -> OverlapMapScope {
+        precondition(UInt(bitPattern: index) < UInt(bitPattern: count))
+        if count <= 2 {
+            return index == 0 ? inline0 : inline1
+        }
+        return overflow[index]
+    }
+
+    mutating func setSingle(_ scope: OverlapMapScope) {
+        precondition(count == 0)
+        inline0 = scope
+        count = 1
+    }
+
+    mutating func setRootAndReversedEnclosing(_ root: OverlapMapScope, _ enclosing: borrowing UniqueArray<OverlapMapScope>) {
+        precondition(count == 0)
+        let total = enclosing.count + 1
+        count = total
+        if total == 1 {
+            inline0 = root
+        } else if total == 2 {
+            inline0 = root
+            inline1 = enclosing[0]
+        } else {
+            overflow.reserveCapacity(total)
+            overflow.append(root)
+            var idx = enclosing.count
+            while idx > 0 {
+                idx -= 1
+                overflow.append(enclosing[idx])
+            }
+        }
+    }
+}
+
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct OverlapRectList {
-    var rects: [WebCore.LayoutRect] = []
+struct OverlapRectList: ~Copyable {
+    var rects = UniqueArray<WebCore.LayoutRect>()
     var boundingRect = WebCore.LayoutRect()
 
     static let recentRectsToTestForContainment = 4
 
-    func isAlreadyCovered(_ rect: WebCore.LayoutRect) -> Bool {
+    borrowing func clone() -> OverlapRectList {
+        var copy = OverlapRectList()
+        copy.boundingRect = boundingRect
+        if !rects.isEmpty {
+            copy.rects.reserveCapacity(rects.count)
+            for idx in rects.indices {
+                copy.rects.append(rects[idx])
+            }
+        }
+        return copy
+    }
+
+    borrowing func isAlreadyCovered(_ rect: WebCore.LayoutRect) -> Bool {
         let recentCount = min(Self.recentRectsToTestForContainment, rects.count)
         var index = rects.count
         while index > rects.count - recentCount {
@@ -935,7 +1022,7 @@ struct OverlapRectList {
         var index = start
         while index < rects.count {
             if rect.contains(rects[index]) {
-                rects.remove(at: index)
+                _ = rects.remove(at: index)
             } else {
                 index += 1
             }
@@ -953,18 +1040,18 @@ struct OverlapRectList {
         boundingRect.unite(rect)
     }
 
-    mutating func append(_ rectList: OverlapRectList) {
-        for rect in rectList.rects {
-            append(rect)
+    mutating func append(_ rectList: borrowing OverlapRectList) {
+        for idx in rectList.rects.indices {
+            append(rectList.rects[idx])
         }
     }
 
-    func intersects(_ rect: WebCore.LayoutRect) -> Bool {
+    borrowing func intersects(_ rect: WebCore.LayoutRect) -> Bool {
         if rects.isEmpty || !rect.intersects(boundingRect) {
             return false
         }
 
-        for currentRect in rects where currentRect.intersects(rect) {
+        for idx in rects.indices where rects[idx].intersects(rect) {
             return true
         }
         return false
@@ -973,10 +1060,10 @@ struct OverlapRectList {
 
 // A node of an overlap container's tree of layers with composited scrolling.
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct OverlapClippingScope {
+struct OverlapClippingScope: ~Copyable {
     var layer: UInt64
     var bounds = WebCore.LayoutRect() // Bounds of the composited clip.
-    var children: [OverlapClippingScope] = []
+    var children = UniqueArray<OverlapClippingScope>()
     var rectList = OverlapRectList()
 
     init(_ layer: UInt64, _ bounds: WebCore.LayoutRect = WebCore.LayoutRect()) {
@@ -984,8 +1071,23 @@ struct OverlapClippingScope {
         self.bounds = bounds
     }
 
-    func childIndex(_ layer: UInt64) -> Int? {
-        children.firstIndex(where: { $0.layer == layer })
+    borrowing func clone() -> OverlapClippingScope {
+        var copy = OverlapClippingScope(layer, bounds)
+        copy.rectList = rectList.clone()
+        if !children.isEmpty {
+            copy.children.reserveCapacity(children.count)
+            for idx in children.indices {
+                copy.children.append(children[idx].clone())
+            }
+        }
+        return copy
+    }
+
+    borrowing func childIndex(_ layer: UInt64) -> Int? {
+        for idx in children.indices where children[idx].layer == layer {
+            return idx
+        }
+        return nil
     }
 }
 
@@ -995,7 +1097,7 @@ struct OverlapClippingScope {
 // Checking for overlap involves finding the node for the clipping layer enclosing the given layer (or the root),
 // and comparing against the bounds of earlier siblings.
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct OverlapMapContainer {
+struct OverlapMapContainer: ~Copyable {
     var rootScope: OverlapClippingScope
     let scopeLayer: UInt64
 
@@ -1004,10 +1106,16 @@ struct OverlapMapContainer {
         self.scopeLayer = scopeLayer
     }
 
+    borrowing func clone() -> OverlapMapContainer {
+        var copy = OverlapMapContainer(rootScope.layer, scopeLayer)
+        copy.rootScope = rootScope.clone()
+        return copy
+    }
+
     var isEmpty: Bool { rootScope.rectList.rects.isEmpty && rootScope.children.isEmpty }
 
     // Layers are added in z-order, lazily creating clipping scopes as necessary.
-    mutating func add(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) {
+    mutating func add(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) {
         assert(!enclosingClippingLayers.isEmpty)
         Self.appendRect(&rootScope, enclosingClippingLayers, 1, bounds)
     }
@@ -1015,7 +1123,7 @@ struct OverlapMapContainer {
     // Finds or makes the scope for the clipping layers from the given index, and adds the rect there.
     private static func appendRect(
         _ scope: inout OverlapClippingScope,
-        _ enclosingClippingLayers: borrowing [OverlapMapScope],
+        _ enclosingClippingLayers: borrowing OverlapScopeList,
         _ index: Int,
         _ bounds: WebCore.LayoutRect
     ) {
@@ -1033,8 +1141,8 @@ struct OverlapMapContainer {
     }
 
     // The rects of the scope for the clipping layers, if it exists.
-    private func rectListForLayers(
-        _ enclosingClippingLayers: borrowing [OverlapMapScope],
+    private borrowing func rectListForLayers(
+        _ enclosingClippingLayers: borrowing OverlapScopeList,
         _ body: (borrowing OverlapRectList) -> Bool
     ) -> Bool? {
         assert(!enclosingClippingLayers.isEmpty)
@@ -1043,7 +1151,7 @@ struct OverlapMapContainer {
 
     private static func rectListForLayers(
         _ scope: borrowing OverlapClippingScope,
-        _ enclosingClippingLayers: borrowing [OverlapMapScope],
+        _ enclosingClippingLayers: borrowing OverlapScopeList,
         _ index: Int,
         _ body: (borrowing OverlapRectList) -> Bool
     ) -> Bool? {
@@ -1056,7 +1164,7 @@ struct OverlapMapContainer {
         return rectListForLayers(scope.children[childIndex], enclosingClippingLayers, index + 1, body)
     }
 
-    func overlapsLayers(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) -> Bool {
+    borrowing func overlapsLayers(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) -> Bool {
         if rootScope.rectList.intersects(bounds) {
             return true
         }
@@ -1070,7 +1178,7 @@ struct OverlapMapContainer {
         return rectListForLayers(enclosingClippingLayers, { $0.intersects(bounds) }) ?? false
     }
 
-    func isCoveredByRecentRects(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) -> Bool {
+    borrowing func isCoveredByRecentRects(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) -> Bool {
         rectListForLayers(enclosingClippingLayers, { $0.isAlreadyCovered(bounds) }) ?? false
     }
 
@@ -1084,12 +1192,12 @@ struct OverlapMapContainer {
         destScope.rectList.append(sourceScope.rectList)
         destScope.children.reserveCapacity(destScope.children.count + sourceScope.children.count)
 
-        for sourceChildScope in sourceScope.children {
-            if let destChildIndex = destScope.childIndex(sourceChildScope.layer) {
-                mergeClippingScopesRecursive(sourceChildScope, &destScope.children[destChildIndex])
+        for idx in sourceScope.children.indices {
+            if let destChildIndex = destScope.childIndex(sourceScope.children[idx].layer) {
+                mergeClippingScopesRecursive(sourceScope.children[idx], &destScope.children[destChildIndex])
             } else {
                 // New child, just copy the whole subtree.
-                destScope.children.append(sourceChildScope)
+                destScope.children.append(sourceScope.children[idx].clone())
             }
         }
     }
@@ -1098,9 +1206,9 @@ struct OverlapMapContainer {
 // The overlap map of one compositing update: the rects of layers that later layers must not overlap without compositing,
 // by compositing container.
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-final class CompositingOverlapMap {
-    private var overlapStack: [OverlapMapContainer] = []
-    private var speculativeOverlapStack: [OverlapMapContainer] = []
+struct CompositingOverlapMap: ~Copyable {
+    private var overlapStack = UniqueArray<OverlapMapContainer>(capacity: 4)
+    private var speculativeOverlapStack = UniqueArray<OverlapMapContainer>()
     private let rootLayer: UInt64
     private(set) var isEmpty = true
 
@@ -1112,7 +1220,7 @@ final class CompositingOverlapMap {
         pushCompositingContainer(rootLayer)
     }
 
-    func isCoveredByRecentRects(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) -> Bool {
+    borrowing func isCoveredByRecentRects(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) -> Bool {
         if overlapStack.count < 2 {
             return false
         }
@@ -1130,7 +1238,7 @@ final class CompositingOverlapMap {
         return true
     }
 
-    func add(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) {
+    mutating func add(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) {
         // Layers do not contribute to overlap immediately--instead, they will
         // contribute to overlap as soon as their composited ancestor has been
         // recursively processed and popped off the stack.
@@ -1144,102 +1252,92 @@ final class CompositingOverlapMap {
         isEmpty = false
     }
 
-    func overlapsLayers(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) -> Bool {
-        // Negative z-order children are traversed with a speculative compositing container live, but they
-        // still have to be tested against layers that were already composited earlier in paint order,
-        // otherwise they never composite for overlap and paint behind those layers' GraphicsLayers. The
-        // top of overlapStack is untouched for the lifetime of the speculative container, so it is the
-        // overlap state as of the speculative push: it has the already-composited layers, but nothing the
-        // negative z-order children contribute, so they still don't force each other to composite.
+    borrowing func overlapsLayers(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) -> Bool {
         assert(speculativeOverlapStack.isEmpty || speculativeOverlapStack[speculativeOverlapStack.count - 1].isEmpty)
         return overlapStack[overlapStack.count - 1].overlapsLayers(bounds, enclosingClippingLayers)
     }
 
-    func pushCompositingContainer(_ layer: WebCore.RenderLayer) {
+    mutating func pushCompositingContainer(_ layer: WebCore.RenderLayer) {
         confirmSpeculativeCompositingContainer()
         overlapStack.append(OverlapMapContainer(rootLayer, layer.ownerHandleValue))
     }
 
-    func popCompositingContainer(_ layer: WebCore.RenderLayer) {
+    mutating func popCompositingContainer(_ layer: WebCore.RenderLayer) {
         assert(overlapStack[overlapStack.count - 1].scopeLayer == layer.ownerHandleValue)
         let container = overlapStack.removeLast()
         overlapStack[overlapStack.count - 1].append(container)
     }
 
-    func pushSpeculativeCompositingContainer(_ layer: WebCore.RenderLayer) {
-        // Create a duplicate copy of the overlap stack, push the container to one,
-        // and make all future add calls apply to both stacks.
-        // If we end up needing the compositing container, then we copy across the speculative
-        // stack to replace the main, otherwise we throw the speculative stack away.
-        // If we already have a speculative stack (and we've recursed into this), then just force
-        // a real compositing container on the outer, since otherwise we'd have to start
-        // tracking four possible outcomes.
+    mutating func pushSpeculativeCompositingContainer(_ layer: WebCore.RenderLayer) {
         confirmSpeculativeCompositingContainer()
-        speculativeOverlapStack.append(contentsOf: overlapStack)
+        speculativeOverlapStack.reserveCapacity(overlapStack.count + 1)
+        for idx in overlapStack.indices {
+            speculativeOverlapStack.append(overlapStack[idx].clone())
+        }
         speculativeOverlapStack.append(OverlapMapContainer(rootLayer, layer.ownerHandleValue))
     }
 
-    func confirmSpeculativeCompositingContainer() {
+    mutating func confirmSpeculativeCompositingContainer() {
         if !speculativeOverlapStack.isEmpty {
-            overlapStack = speculativeOverlapStack
-            speculativeOverlapStack = []
+            var empty = UniqueArray<OverlapMapContainer>()
+            swap(&empty, &speculativeOverlapStack)
+            overlapStack = empty
         }
     }
 
-    func maybePopSpeculativeCompositingContainer() -> Bool {
+    mutating func maybePopSpeculativeCompositingContainer() -> Bool {
         if !speculativeOverlapStack.isEmpty {
-            speculativeOverlapStack = []
+            speculativeOverlapStack.removeAll()
             return true
         }
         return false
     }
 }
 
-// The overlap map and the geometry map a compositing update walks with.
-private struct OverlapMapContext {
+// The overlap map and the geometry map a compositing update walks with, held on the stack and threaded inout.
+private struct OverlapMapContext: ~Copyable {
     var geometryMap: RenderGeometryMapStorage
-    let map: CompositingOverlapMap
+    var map: CompositingOverlapMap
 
-    init(_ geometryMap: RenderGeometryMapStorage, _ map: CompositingOverlapMap) {
+    init(_ geometryMap: consuming RenderGeometryMapStorage, _ map: consuming CompositingOverlapMap) {
         self.geometryMap = geometryMap
         self.map = map
     }
 
-    func isEmpty() -> Bool { map.isEmpty }
-    func add(_ layer: WebCore.RenderLayer, _ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) {
+    borrowing func isEmpty() -> Bool { map.isEmpty }
+    mutating func add(_ layer: WebCore.RenderLayer, _ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) {
         map.add(bounds, enclosingClippingLayers)
     }
-    func overlapsLayers(
+    borrowing func overlapsLayers(
         _ layer: WebCore.RenderLayer,
         _ bounds: WebCore.LayoutRect,
-        _ enclosingClippingLayers: borrowing [OverlapMapScope]
+        _ enclosingClippingLayers: borrowing OverlapScopeList
     ) -> Bool { map.overlapsLayers(bounds, enclosingClippingLayers) }
-    func isCoveredByRecentRects(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing [OverlapMapScope]) -> Bool {
+    borrowing func isCoveredByRecentRects(_ bounds: WebCore.LayoutRect, _ enclosingClippingLayers: borrowing OverlapScopeList) -> Bool {
         map.isCoveredByRecentRects(bounds, enclosingClippingLayers)
     }
 
-    func pushCompositingContainer(_ layer: WebCore.RenderLayer) { map.pushCompositingContainer(layer) }
-    func popCompositingContainer(_ layer: WebCore.RenderLayer) { map.popCompositingContainer(layer) }
-    func pushSpeculativeCompositingContainer(_ layer: WebCore.RenderLayer) { map.pushSpeculativeCompositingContainer(layer) }
-    func confirmSpeculativeCompositingContainer() { map.confirmSpeculativeCompositingContainer() }
-    func maybePopSpeculativeCompositingContainer() -> Bool { map.maybePopSpeculativeCompositingContainer() }
+    mutating func pushCompositingContainer(_ layer: WebCore.RenderLayer) { map.pushCompositingContainer(layer) }
+    mutating func popCompositingContainer(_ layer: WebCore.RenderLayer) { map.popCompositingContainer(layer) }
+    mutating func pushSpeculativeCompositingContainer(_ layer: WebCore.RenderLayer) { map.pushSpeculativeCompositingContainer(layer) }
+    mutating func confirmSpeculativeCompositingContainer() { map.confirmSpeculativeCompositingContainer() }
+    mutating func maybePopSpeculativeCompositingContainer() -> Bool { map.maybePopSpeculativeCompositingContainer() }
 
-    @MainActor
     mutating func pushMappingsToAncestor(_ layer: WebCore.RenderLayer, _ ancestorLayer: WebCore.RenderLayer?, _ respectTransforms: Bool) {
         geometryMap.pushMappingsToAncestor(layer, ancestorLayer, respectTransforms)
     }
     mutating func popMappingsToAncestor(_ ancestorLayer: WebCore.RenderLayer?) { geometryMap.popMappingsToAncestor(ancestorLayer) }
-    func absoluteRect(_ rect: WebCore.FloatRect) -> WebCore.FloatRect { geometryMap.absoluteRect(rect) }
+    borrowing func absoluteRect(_ rect: WebCore.FloatRect) -> WebCore.FloatRect { geometryMap.absoluteRect(rect) }
 }
 
 // MARK: - Compositing requirements
 
 // The extent of a layer in the overlap map, computed lazily.
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct OverlapExtent {
+struct OverlapExtent: ~Copyable {
     var bounds = WebCore.LayoutRect()
     // Roots to leaves; the last is the layer of the innermost scope.
-    var clippingScopes: [OverlapMapScope] = []
+    var clippingScopes = OverlapScopeList()
     var clippingScopeLayer: WebCore.RenderLayer? = nil
 
     var extentComputed = false
@@ -1392,11 +1490,16 @@ struct CompositingState {
 // To debug sharing behavior, enable the "Compositing" log channel and look for the P/p in the hierarchy output.
 
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct BackingSharingProvider {
+struct BackingSharingProvider: ~Copyable {
     var providerLayer: WebCore.RenderLayer
     // In paint order; a layer is added at most once in a compositing update.
-    var sharingLayers: [WebCore.RenderLayer] = []
+    var sharingLayers = UniqueArray<WebCore.RenderLayer>()
     var absoluteBounds: WebCore.LayoutRect
+
+    init(providerLayer: WebCore.RenderLayer, absoluteBounds: WebCore.LayoutRect) {
+        self.providerLayer = providerLayer
+        self.absoluteBounds = absoluteBounds
+    }
 }
 
 private struct BackingSharingSnapshot {
@@ -1404,20 +1507,21 @@ private struct BackingSharingSnapshot {
     var providerCount: Int
 }
 
-private struct BackingSharingState {
-    var backingProviderCandidates: [BackingSharingProvider] = []
+private struct BackingSharingState: ~Copyable {
+    var backingProviderCandidates = UniqueArray<BackingSharingProvider>()
     var backingSharingStackingContext: WebCore.RenderLayer? = nil
     // Identifies a sharing sequence within one compositing update; snapshots compare it.
     var sequenceIdentifier: UInt64 = 1
     // Layers that would repaint into a layer in a provider's sharing layers.
     // That repaint has to wait until we've set the provider's backing-sharing layers.
-    var layersPendingRepaint: [WebCore.RenderLayer] = []
+    var layersPendingRepaint = UniqueArray<WebCore.RenderLayer>()
     var willChangeEstimate = RenderLayerWillChangeState()
 
     mutating func addLayerNeedingRepaint(_ layer: WebCore.RenderLayer) {
-        if !layersPendingRepaint.contains(where: { isSameRenderLayer($0, layer) }) {
-            layersPendingRepaint.append(layer)
+        for idx in layersPendingRepaint.indices where isSameRenderLayer(layersPendingRepaint[idx], layer) {
+            return
         }
+        layersPendingRepaint.append(layer)
     }
 
     mutating func startBackingSharingSequence(
@@ -1438,7 +1542,6 @@ private struct BackingSharingState {
         _ backingSharingSnapshot: BackingSharingSnapshot?
     ) {
         assert(isSameRenderLayer(backingSharingStackingContext, candidateStackingContext))
-        assert(!backingProviderCandidates.contains(where: { isSameRenderLayer($0.providerLayer, candidateLayer) }))
 
         // Inserts candidateLayer into the provider list in z-order, using the state snapshot that
         // was taken before any descendant layers were traversed.
@@ -1456,15 +1559,21 @@ private struct BackingSharingState {
     mutating func endBackingSharingSequence(_ endLayer: WebCore.RenderLayer) {
         assert(backingSharingStackingContext != nil)
 
-        let candidates = backingProviderCandidates
-        backingProviderCandidates = []
+        var candidates = UniqueArray<BackingSharingProvider>()
+        swap(&candidates, &backingProviderCandidates)
 
-        for candidate in candidates {
+        for cIdx in candidates.indices {
             var sharingLayers = WebCore.RenderLayerWeakList()
-            for layer in candidate.sharingLayers where !isSameRenderLayer(layer, endLayer) {
-                sharingLayers.append(layer)
+            for sIdx in candidates[cIdx].sharingLayers.indices {
+                let layer = candidates[cIdx].sharingLayers[sIdx]
+                if !isSameRenderLayer(layer, endLayer) {
+                    sharingLayers.append(layer)
+                }
             }
-            candidate.providerLayer.backing()!.setBackingSharingLayersForSwift(sharingLayers)
+            guard let providerBacking = candidates[cIdx].providerLayer.backing() else {
+                preconditionFailure()
+            }
+            providerBacking.setBackingSharingLayersForSwift(sharingLayers)
         }
         backingSharingStackingContext = nil
         // An unsigned identifier, which wraps.
@@ -1473,7 +1582,7 @@ private struct BackingSharingState {
         issuePendingRepaints()
     }
 
-    func backingProviderCandidateForLayer(
+    borrowing func backingProviderCandidateForLayer(
         _ layer: WebCore.RenderLayer,
         _ compositor: WebCore.RenderLayerCompositor,
         _ overlapMap: borrowing OverlapMapContext,
@@ -1488,24 +1597,26 @@ private struct BackingSharingState {
         }
 
         // First, find the frontmost provider that is an ancestor in the containing block chain.
-        guard
-            let candidateIndex = backingProviderCandidates.lastIndex(where: { provider in
-                let providerLayer = provider.providerLayer
-                if isSameRenderLayer(layer, providerLayer) {
-                    return false
-                }
-                return layer.ancestorLayerIsInContainingBlockChain(providerLayer, nil)
-            })
-        else {
+        var foundCandidateIndex: Int? = nil
+        var searchIdx = backingProviderCandidates.count
+        while searchIdx > 0 {
+            searchIdx -= 1
+            let providerLayer = backingProviderCandidates[searchIdx].providerLayer
+            if !isSameRenderLayer(layer, providerLayer) && layer.ancestorLayerIsInContainingBlockChain(providerLayer, nil) {
+                foundCandidateIndex = searchIdx
+                break
+            }
+        }
+        guard let candidateIndex = foundCandidateIndex else {
             return nil
         }
 
-        let candidate = backingProviderCandidates[candidateIndex]
+        let providerLayer = backingProviderCandidates[candidateIndex].providerLayer
 
         // Only allow adding to providers that clip their descendants, unless there's only a single provider.
         // Unclipped providers in-front are tracked for overlap testing only.
         // FIXME: We could accumulate the union of the overlap bounds for a provider and its sharing layers to avoid this restriction.
-        if backingProviderCandidates.count > 1 && !candidate.providerLayer.canUseCompositedScrolling() {
+        if backingProviderCandidates.count > 1 && !providerLayer.canUseCompositedScrolling() {
             return nil
         }
 
@@ -1514,8 +1625,7 @@ private struct BackingSharingState {
             return candidateIndex
         }
 
-        let providerLayer = candidate.providerLayer
-        var overlapBounds = candidate.absoluteBounds
+        var overlapBounds = backingProviderCandidates[candidateIndex].absoluteBounds
         if let scrollableArea = providerLayer.scrollableArea(), providerLayer.canUseCompositedScrolling(),
             scrollableArea.hasScrollableHorizontalOverflow() != scrollableArea.hasScrollableVerticalOverflow()
         {
@@ -1534,24 +1644,35 @@ private struct BackingSharingState {
 
         // Check if any of the other candidates that are in front of the selected provider will
         // overlap the bounds of the layer to be added.
-        for provider in backingProviderCandidates[(candidateIndex + 1)...] where overlapBounds.intersects(provider.absoluteBounds) {
+        for idx in (candidateIndex + 1)..<backingProviderCandidates.count
+        where overlapBounds.intersects(backingProviderCandidates[idx].absoluteBounds) {
             return nil
         }
 
         return candidateIndex
     }
 
-    func existingBackingProviderCandidateForLayer(_ layer: WebCore.RenderLayer) -> Int? {
+    borrowing func existingBackingProviderCandidateForLayer(_ layer: WebCore.RenderLayer) -> Int? {
         assert(layer.paintsIntoProvidedBacking())
         let backingProviderLayer = layer.backingProviderLayer()
-        return backingProviderCandidates.firstIndex(where: { isSameRenderLayer(backingProviderLayer, $0.providerLayer) })
+        for idx in backingProviderCandidates.indices
+        where isSameRenderLayer(backingProviderLayer, backingProviderCandidates[idx].providerLayer) {
+            return idx
+        }
+        return nil
     }
 
-    func hasBackingProviderForLayer(_ layer: WebCore.RenderLayer) -> Bool {
-        backingProviderCandidates.contains(where: { provider in provider.sharingLayers.contains(where: { isSameRenderLayer($0, layer) }) })
+    borrowing func hasBackingProviderForLayer(_ layer: WebCore.RenderLayer) -> Bool {
+        for cIdx in backingProviderCandidates.indices {
+            for sIdx in backingProviderCandidates[cIdx].sharingLayers.indices
+            where isSameRenderLayer(backingProviderCandidates[cIdx].sharingLayers[sIdx], layer) {
+                return true
+            }
+        }
+        return false
     }
 
-    func isAdditionalProviderCandidate(_ stackingContextAncestor: WebCore.RenderLayer?) -> Bool {
+    borrowing func isAdditionalProviderCandidate(_ stackingContextAncestor: WebCore.RenderLayer?) -> Bool {
         assert(!backingProviderCandidates.isEmpty)
         guard let stackingContextAncestor, isSameRenderLayer(stackingContextAncestor, backingSharingStackingContext) else {
             return false
@@ -1567,7 +1688,7 @@ private struct BackingSharingState {
         return true
     }
 
-    func snapshot() -> BackingSharingSnapshot? {
+    borrowing func snapshot() -> BackingSharingSnapshot? {
         if backingSharingStackingContext == nil {
             return nil
         }
@@ -1575,9 +1696,10 @@ private struct BackingSharingState {
     }
 
     private mutating func issuePendingRepaints() {
-        let layers = layersPendingRepaint
-        layersPendingRepaint = []
-        for layer in layers {
+        var layers = UniqueArray<WebCore.RenderLayer>()
+        swap(&layers, &layersPendingRepaint)
+        for idx in layers.indices {
+            let layer = layers[idx]
             layer.compositingStatusChangedForCompositor(.Yes)
             layer.compositor().repaintOnCompositingChange(layer, layer.repaintContainer())
         }
@@ -1599,7 +1721,6 @@ private func canSkipComputeCompositingRequirementsForSubtree(_ layer: WebCore.Re
 }
 
 extension WebCore.RenderLayerCompositor {
-    @MainActor
     private func computeCompositingRequirementsFromRoot(
         _ rootLayer: WebCore.RenderLayer,
         _ compositingAncestor: WebCore.RenderLayer
@@ -1660,8 +1781,8 @@ extension WebCore.RenderLayerCompositor {
         }
 
         var currLayer: WebCore.RenderLayer? = layer
-        while let current = currLayer {
-            if WebCore.compositedWithOwnBackingStore(current) {
+        while let current = currLayer.take() {
+            if current.hasOwnBackingStore {
                 return false
             }
 
@@ -1678,7 +1799,30 @@ extension WebCore.RenderLayerCompositor {
         return false
     }
 
-    @MainActor
+    @inline(always)
+    private static func markLayerWillComposite(
+        _ layer: WebCore.RenderLayer,
+        _ currentState: inout CompositingState,
+        _ providedBackingLayer: inout WebCore.RenderLayer?,
+        _ didPushOverlapContainer: inout Bool,
+        _ willBeComposited: inout Bool,
+        _ overlapMap: inout OverlapMapContext
+    ) {
+        currentState.testingOverlap = true
+        currentState.compositingAncestor = layer
+        currentState.backingSharingAncestor = nil
+
+        if providedBackingLayer != nil {
+            providedBackingLayer = nil
+            layer.setIndirectCompositingReasonForCompositor(.Overlap)
+        } else if !didPushOverlapContainer {
+            overlapMap.pushCompositingContainer(layer)
+            didPushOverlapContainer = true
+        }
+
+        willBeComposited = true
+    }
+
     private func computeCompositingRequirements(
         _ ancestorLayer: WebCore.RenderLayer?,
         _ layer: WebCore.RenderLayer,
@@ -1775,30 +1919,6 @@ extension WebCore.RenderLayerCompositor {
         var currentState = compositingState.stateForPaintOrderChildren(layer)
         var didPushOverlapContainer = false
 
-        func layerWillComposite() {
-            // This layer is going to be composited, so children can safely ignore the fact that there's an
-            // animation running behind this layer, meaning they can rely on the overlap map testing again.
-            currentState.testingOverlap = true
-            // This layer now acts as the ancestor for kids.
-            currentState.compositingAncestor = layer
-            // Compositing turns off backing sharing.
-            currentState.backingSharingAncestor = nil
-
-            if providedBackingLayer != nil {
-                providedBackingLayer = nil
-                // providedBackingLayer was only valid for layers that would otherwise composite because of overlap. If we can
-                // no longer share, put this this indirect reason back on the layer so that requiresOwnBackingStore() sees it.
-                layer.setIndirectCompositingReasonForCompositor(.Overlap)
-            } else {
-                if !didPushOverlapContainer {
-                    overlapMap.pushCompositingContainer(layer)
-                    didPushOverlapContainer = true
-                }
-            }
-
-            willBeComposited = true
-        }
-
         // Unless we leave the containing block chain, or have an animated transform,
         // then we can continue to use the inherited backing store attachment.
         var allowsBackingStoreDetachingForFixed = false
@@ -1808,17 +1928,15 @@ extension WebCore.RenderLayerCompositor {
             allowsBackingStoreDetachingForFixed = true
         }
 
-        func layerWillCompositePostDescendants() {
-            layerWillComposite()
-            currentState.subtreeIsCompositing = true
-            becameCompositedAfterDescendantTraversal = true
-            if layer.behavesAsFixed() {
-                allowsBackingStoreDetachingForFixed = allowBackingStoreDetachingForFixedPosition(layer, layerExtent.bounds)
-            }
-        }
-
         if willBeComposited {
-            layerWillComposite()
+            Self.markLayerWillComposite(
+                layer,
+                &currentState,
+                &providedBackingLayer,
+                &didPushOverlapContainer,
+                &willBeComposited,
+                &overlapMap
+            )
 
             computeExtent(overlapMap, layer, &layerExtent)
             currentState.ancestorHasTransformAnimation = currentState.ancestorHasTransformAnimation || layerExtent.hasTransformAnimation
@@ -1847,7 +1965,8 @@ extension WebCore.RenderLayerCompositor {
             compositingState.stackingContextAncestor
         )
 
-        layer.withLayerListMutationForbidden {
+        let mutationScope = LayerListMutationForbiddenScope(layer)
+        do {
             let descendantsAddedToOverlap = currentState.hasNonRootCompositedAncestor
 
             if !canSkipComputeCompositingRequirementsForSubtree(layer, willBeComposited) {
@@ -1869,7 +1988,14 @@ extension WebCore.RenderLayerCompositor {
                         // (since we need to ensure that the -ve z-order child renders underneath our contents).
                         if !willBeComposited && currentState.subtreeIsCompositing {
                             layer.setIndirectCompositingReasonForCompositor(.BackgroundLayer)
-                            layerWillComposite()
+                            Self.markLayerWillComposite(
+                                layer,
+                                &currentState,
+                                &providedBackingLayer,
+                                &didPushOverlapContainer,
+                                &willBeComposited,
+                                &overlapMap
+                            )
                             overlapMap.confirmSpeculativeCompositingContainer()
                         }
                         index += 1
@@ -1880,7 +2006,14 @@ extension WebCore.RenderLayerCompositor {
                             didPushOverlapContainer = false
                         } else if !willBeComposited {
                             layer.setIndirectCompositingReasonForCompositor(.BackgroundLayer)
-                            layerWillComposite()
+                            Self.markLayerWillComposite(
+                                layer,
+                                &currentState,
+                                &providedBackingLayer,
+                                &didPushOverlapContainer,
+                                &willBeComposited,
+                                &overlapMap
+                            )
                         }
                     }
                 }
@@ -1916,7 +2049,7 @@ extension WebCore.RenderLayerCompositor {
 
             // If we just entered compositing mode, the root will have become composited (as long as accelerated compositing is enabled).
             if layer.isRenderViewLayer() {
-                if usesCompositing() && m_hasAcceleratedCompositing {
+                if usesCompositing() && hasAcceleratedCompositingForSwift() {
                     willBeComposited = true
                 }
             }
@@ -1947,11 +2080,23 @@ extension WebCore.RenderLayerCompositor {
                 )
                 if indirectReason != .None {
                     layer.setIndirectCompositingReasonForCompositor(indirectReason)
-                    layerWillCompositePostDescendants()
+                    Self.markLayerWillComposite(
+                        layer,
+                        &currentState,
+                        &providedBackingLayer,
+                        &didPushOverlapContainer,
+                        &willBeComposited,
+                        &overlapMap
+                    )
+                    currentState.subtreeIsCompositing = true
+                    becameCompositedAfterDescendantTraversal = true
+                    if layer.behavesAsFixed() {
+                        allowsBackingStoreDetachingForFixed = allowBackingStoreDetachingForFixedPosition(layer, layerExtent.bounds)
+                    }
                 }
             }
 
-            if let reflectionLayer = layer.reflectionLayer() {
+            if let reflectionLayer = layer.reflectionLayerSwift() {
                 // FIXME: Shouldn't we call computeCompositingRequirements to handle a reflection overlapping with another renderer?
                 reflectionLayer.setIndirectCompositingReasonForCompositor(willBeComposited ? .Stacking : .None)
             }
@@ -1961,7 +2106,7 @@ extension WebCore.RenderLayerCompositor {
             // if there are composited layers that we didn't hit in our traversal (e.g. because of visibility:hidden).
             var rootLayerQueryData = WebCore.RenderLayerCompositor.RequiresCompositingData()
             if layer.isRenderViewLayer() && !currentState.subtreeIsCompositing && !requiresCompositingLayer(layer, &rootLayerQueryData)
-                && !m_forceCompositingMode && !needsCompositingForContentOrOverlays()
+                && !forceCompositingModeForSwift() && !needsCompositingForContentOrOverlays()
             {
                 // Don't drop out of compositing on iOS, because we may flash. See <rdar://problem/8348337>.
                 #if !(os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) // !PLATFORM(IOS_FAMILY)
@@ -1992,7 +2137,7 @@ extension WebCore.RenderLayerCompositor {
             }
 
             // Update layer state bits.
-            if let reflectionLayer = layer.reflectionLayer(), updateReflectionCompositingState(reflectionLayer, layer, &queryData) {
+            if let reflectionLayer = layer.reflectionLayerSwift(), updateReflectionCompositingState(reflectionLayer, layer, &queryData) {
                 layer.setNeedsCompositingLayerConnection()
             }
 
@@ -2044,10 +2189,10 @@ extension WebCore.RenderLayerCompositor {
 
             overlapMap.popMappingsToAncestor(ancestorLayer)
         }
+        mutationScope.end()
     }
 
     // We have to traverse unchanged layers to fill in the overlap map.
-    @MainActor
     private func traverseUnchangedSubtree(
         _ ancestorLayer: WebCore.RenderLayer?,
         _ layer: WebCore.RenderLayer,
@@ -2124,68 +2269,68 @@ extension WebCore.RenderLayerCompositor {
             compositingState.stackingContextAncestor
         )
 
-        layer.withLayerListMutationForbidden {
-            if !canSkipComputeCompositingRequirementsForSubtree(layer, layerIsComposited) {
-                var index = 0
-                while index < layer.paintOrderListCount(.Negative) {
-                    traverseUnchangedSubtree(
-                        layer,
-                        layer.paintOrderListLayer(.Negative, index),
-                        &overlapMap,
-                        &currentState,
-                        &backingSharingState
-                    )
-                    assert(!currentState.subtreeIsCompositing || layerIsComposited)
-                    index += 1
-                }
-
-                index = 0
-                while index < layer.paintOrderListCount(.NormalFlow) {
-                    traverseUnchangedSubtree(
-                        layer,
-                        layer.paintOrderListLayer(.NormalFlow, index),
-                        &overlapMap,
-                        &currentState,
-                        &backingSharingState
-                    )
-                    index += 1
-                }
-
-                index = 0
-                while index < layer.paintOrderListCount(.Positive) {
-                    traverseUnchangedSubtree(
-                        layer,
-                        layer.paintOrderListLayer(.Positive, index),
-                        &overlapMap,
-                        &currentState,
-                        &backingSharingState
-                    )
-                    index += 1
-                }
-
-                // Set the flag to say that this layer has compositing children.
-                assert(layer.hasCompositingDescendant() == currentState.subtreeIsCompositing)
-                assert(!(canBeComposited(layer) && WebCore.RenderLayerCompositor.clipsCompositingDescendants(layer)) || layerIsComposited)
+        let mutationScope = LayerListMutationForbiddenScope(layer)
+        if !canSkipComputeCompositingRequirementsForSubtree(layer, layerIsComposited) {
+            var index = 0
+            while index < layer.paintOrderListCount(.Negative) {
+                traverseUnchangedSubtree(
+                    layer,
+                    layer.paintOrderListLayer(.Negative, index),
+                    &overlapMap,
+                    &currentState,
+                    &backingSharingState
+                )
+                assert(!currentState.subtreeIsCompositing || layerIsComposited)
+                index += 1
             }
 
-            assert(!currentState.fullPaintOrderTraversalRequired)
-            compositingState.updateWithDescendantStateAndLayer(currentState, layer, ancestorLayer, layerExtent, isUnchangedSubtree: true)
-            updateBackingSharingAfterDescendantTraversal(
-                &backingSharingState,
-                overlapMap,
-                layer,
-                &layerExtent,
-                compositingState.stackingContextAncestor,
-                backingSharingSnapshot
-            )
+            index = 0
+            while index < layer.paintOrderListCount(.NormalFlow) {
+                traverseUnchangedSubtree(
+                    layer,
+                    layer.paintOrderListLayer(.NormalFlow, index),
+                    &overlapMap,
+                    &currentState,
+                    &backingSharingState
+                )
+                index += 1
+            }
 
-            let layerContributesToOverlap = currentState.hasNonRootCompositedAncestor || currentState.backingSharingAncestor != nil
-            updateOverlapMap(&overlapMap, layer, &layerExtent, didPushOverlapContainer, layerContributesToOverlap)
+            index = 0
+            while index < layer.paintOrderListCount(.Positive) {
+                traverseUnchangedSubtree(
+                    layer,
+                    layer.paintOrderListLayer(.Positive, index),
+                    &overlapMap,
+                    &currentState,
+                    &backingSharingState
+                )
+                index += 1
+            }
 
-            overlapMap.popMappingsToAncestor(ancestorLayer)
-
-            assert(!layer.needsCompositingRequirementsTraversal())
+            // Set the flag to say that this layer has compositing children.
+            assert(layer.hasCompositingDescendant() == currentState.subtreeIsCompositing)
+            assert(!(canBeComposited(layer) && WebCore.RenderLayerCompositor.clipsCompositingDescendants(layer)) || layerIsComposited)
         }
+
+        assert(!currentState.fullPaintOrderTraversalRequired)
+        compositingState.updateWithDescendantStateAndLayer(currentState, layer, ancestorLayer, layerExtent, isUnchangedSubtree: true)
+        updateBackingSharingAfterDescendantTraversal(
+            &backingSharingState,
+            overlapMap,
+            layer,
+            &layerExtent,
+            compositingState.stackingContextAncestor,
+            backingSharingSnapshot
+        )
+
+        let layerContributesToOverlap = currentState.hasNonRootCompositedAncestor || currentState.backingSharingAncestor != nil
+        updateOverlapMap(&overlapMap, layer, &layerExtent, didPushOverlapContainer, layerContributesToOverlap)
+
+        overlapMap.popMappingsToAncestor(ancestorLayer)
+
+        assert(!layer.needsCompositingRequirementsTraversal())
+        mutationScope.end()
     }
 
     private func updateBackingSharingBeforeDescendantTraversal(
@@ -2198,24 +2343,14 @@ extension WebCore.RenderLayerCompositor {
     ) -> BackingSharingSnapshot? {
         layer.setBackingProviderLayer(nil, WebCore.UpdateBackingSharingFlagSet(.DuringCompositingUpdate))
 
-        let shouldEndSharingSequence = { () -> Bool in
-            if sharingState.backingSharingStackingContext == nil {
-                return false
-            }
-
-            if !willBeComposited {
-                return false
-            }
-
+        if sharingState.backingSharingStackingContext != nil && willBeComposited {
             // If this layer is composited, we can only continue the sequence if it's a new provider candidate.
             // FIXME: Can this computeExtent() call be removed?
             computeExtent(overlapMap, layer, &layerExtent)
-            return !sharingState.isAdditionalProviderCandidate(stackingContextAncestor)
-        }()
-
-        // A layer that composites resets backing-sharing, since subsequent layers need to composite to overlap it.
-        if shouldEndSharingSequence {
-            sharingState.endBackingSharingSequence(layer)
+            if !sharingState.isAdditionalProviderCandidate(stackingContextAncestor) {
+                // A layer that composites resets backing-sharing, since subsequent layers need to composite to overlap it.
+                sharingState.endBackingSharingSequence(layer)
+            }
         }
 
         return sharingState.snapshot()
@@ -2233,13 +2368,18 @@ extension WebCore.RenderLayerCompositor {
             // If this layer is being composited, clean up sharing-related state.
             layer.disconnectFromBackingProviderLayer(WebCore.UpdateBackingSharingFlagSet(.DuringCompositingUpdate))
             for index in sharingState.backingProviderCandidates.indices {
-                sharingState.backingProviderCandidates[index].sharingLayers.removeAll(where: { isSameRenderLayer($0, layer) })
+                var i = sharingState.backingProviderCandidates[index].sharingLayers.count
+                while i > 0 {
+                    i -= 1
+                    if isSameRenderLayer(sharingState.backingProviderCandidates[index].sharingLayers[i], layer) {
+                        _ = sharingState.backingProviderCandidates[index].sharingLayers.remove(at: i)
+                    }
+                }
             }
         }
 
         // Backing sharing is constrained to layers in the same stacking context.
         if isSameRenderLayer(layer, sharingState.backingSharingStackingContext) {
-            assert(!sharingState.backingProviderCandidates.contains(where: { isSameRenderLayer($0.providerLayer, layer) }))
             sharingState.endBackingSharingSequence(layer)
 
             if layer.isComposited() {
@@ -2297,7 +2437,7 @@ extension WebCore.RenderLayerCompositor {
                 WebCore.RenderLayer.CalculateLayerBoundsFlags()
             )
         } else {
-            layerBounds = layer.overlapBounds()
+            layerBounds = layer.overlapBoundsSwift()
         }
 
         // In the animating transform case, we avoid double-accounting for the transform because
@@ -2328,53 +2468,57 @@ extension WebCore.RenderLayerCompositor {
 
         // FIXME: constrain the scopes (by composited stacking context ancestor I think).
         let rootLayer = rootRenderLayer()
-        var enclosingScopes: [OverlapMapScope] = []
+        let rootScope = OverlapMapScope(layer: rootLayer.ownerHandleValue, bounds: WebCore.LayoutRect())
+        if !layer.hasCompositedScrollingAncestor() {
+            extent.clippingScopes.setSingle(rootScope)
+            extent.clippingScopeLayer = rootLayer
+            extent.clippingScopesComputed = true
+            return
+        }
+
+        var enclosingScopes = UniqueArray<OverlapMapScope>(capacity: 2)
         var innermostScopeLayer: WebCore.RenderLayer? = nil
 
-        if layer.hasCompositedScrollingAncestor() {
-            // The ancestors in the containing block chain that have composited scrolling, leaves first, as traverseRenderLayerAncestors()
-            // visits them.
-            var positioningBehavior = layer.renderer()[.Style].position()
-            var ancestor = layer.parent()
-            while let ancestorLayer = ancestor {
-                var inContainingBlockChain = true
-                switch positioningBehavior {
-                case .Absolute:
-                    inContainingBlockChain = ancestorLayer.renderer().canContainAbsolutelyPositionedObjectsForSwift()
-                case .Fixed:
-                    inContainingBlockChain = ancestorLayer.renderer().canContainFixedPositionObjectsForSwift()
-                default:
-                    break
-                }
-
-                if inContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflow() {
-                    var clipRect = WebCore.LayoutRect()
-                    if let box = ancestorLayer.renderBox() {
-                        // FIXME: This is expensive. Broken with transforms.
-                        let offsetFromRoot = ancestorLayer.convertToLayerCoords(
-                            rootLayer,
-                            WebCore.LayoutPoint(),
-                            WebCore.RenderLayer.DontAdjustForColumns
-                        )
-                        clipRect = box.overflowClipRect(offsetFromRoot, .IgnoreOverlayScrollbarSize, .BlockBackground)
-                    }
-                    enclosingScopes.append(OverlapMapScope(layer: ancestorLayer.ownerHandleValue, bounds: clipRect))
-                    if innermostScopeLayer == nil {
-                        innermostScopeLayer = ancestorLayer
-                    }
-                }
-
-                if inContainingBlockChain {
-                    positioningBehavior = ancestorLayer.renderer()[.Style].position()
-                }
-                ancestor = ancestorLayer.parent()
+        // The ancestors in the containing block chain that have composited scrolling, leaves first, as traverseRenderLayerAncestors()
+        // visits them.
+        var positioningBehavior = layer.renderer()[.Style].position()
+        var ancestor = layer.parent()
+        while let ancestorLayer = ancestor {
+            var inContainingBlockChain = true
+            switch positioningBehavior {
+            case .Absolute:
+                inContainingBlockChain = ancestorLayer.renderer().canContainAbsolutelyPositionedObjectsForSwift()
+            case .Fixed:
+                inContainingBlockChain = ancestorLayer.renderer().canContainFixedPositionObjectsForSwift()
+            default:
+                break
             }
+
+            if inContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflowSwift() {
+                var clipRect = WebCore.LayoutRect()
+                if let box = ancestorLayer.renderBox() {
+                    // FIXME: This is expensive. Broken with transforms.
+                    let offsetFromRoot = ancestorLayer.convertToLayerCoordsSwift(
+                        rootLayer,
+                        WebCore.LayoutPoint(),
+                        WebCore.RenderLayer.DontAdjustForColumns
+                    )
+                    clipRect = box.overflowClipRect(offsetFromRoot, .IgnoreOverlayScrollbarSize, .BlockBackground)
+                }
+                enclosingScopes.append(OverlapMapScope(layer: ancestorLayer.ownerHandleValue, bounds: clipRect))
+                if innermostScopeLayer == nil {
+                    innermostScopeLayer = ancestorLayer
+                }
+            }
+
+            if inContainingBlockChain {
+                positioningBehavior = ancestorLayer.renderer()[.Style].position()
+            }
+            ancestor = ancestorLayer.parent()
         }
 
         // Order is roots to leaves.
-        extent.clippingScopes.reserveCapacity(enclosingScopes.count + 1)
-        extent.clippingScopes.append(OverlapMapScope(layer: rootLayer.ownerHandleValue, bounds: WebCore.LayoutRect()))
-        extent.clippingScopes.append(contentsOf: enclosingScopes.reversed())
+        extent.clippingScopes.setRootAndReversedEnclosing(rootScope, enclosingScopes)
         extent.clippingScopeLayer = innermostScopeLayer ?? rootLayer
         extent.clippingScopesComputed = true
     }
@@ -2402,7 +2546,7 @@ extension WebCore.RenderLayerCompositor {
                 .rectValue()
             if !clipRect.isInfinite() {
                 clipRect.setLocation(
-                    scopeLayer.convertToLayerCoords(rootRenderLayer(), clipRect.location(), WebCore.RenderLayer.DontAdjustForColumns)
+                    scopeLayer.convertToLayerCoordsSwift(rootRenderLayer(), clipRect.location(), WebCore.RenderLayer.DontAdjustForColumns)
                 )
             }
         } else {
@@ -2423,7 +2567,7 @@ extension WebCore.RenderLayerCompositor {
         return clippedBounds
     }
 
-    private func addToOverlapMap(_ overlapMap: borrowing OverlapMapContext, _ layer: WebCore.RenderLayer, _ extent: inout OverlapExtent) {
+    private func addToOverlapMap(_ overlapMap: inout OverlapMapContext, _ layer: WebCore.RenderLayer, _ extent: inout OverlapExtent) {
         if layer.isRenderViewLayer() {
             return
         }
@@ -2440,7 +2584,6 @@ extension WebCore.RenderLayerCompositor {
     }
 
     // A null ancestorLayer is an indication that 'layer' has already been pushed.
-    @MainActor
     private func addDescendantsToOverlapMapRecursive(
         _ overlapMap: inout OverlapMapContext,
         _ layer: WebCore.RenderLayer,
@@ -2454,35 +2597,34 @@ extension WebCore.RenderLayerCompositor {
             overlapMap.pushMappingsToAncestor(layer, ancestorLayer, true)
 
             var layerExtent = OverlapExtent()
-            addToOverlapMap(overlapMap, layer, &layerExtent)
+            addToOverlapMap(&overlapMap, layer, &layerExtent)
         }
 
-        layer.withLayerListMutationForbidden {
-            var index = 0
-            while index < layer.paintOrderListCount(.Negative) {
-                addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.Negative, index), layer)
-                index += 1
-            }
-
-            index = 0
-            while index < layer.paintOrderListCount(.NormalFlow) {
-                addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.NormalFlow, index), layer)
-                index += 1
-            }
-
-            index = 0
-            while index < layer.paintOrderListCount(.Positive) {
-                addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.Positive, index), layer)
-                index += 1
-            }
-
-            if let ancestorLayer {
-                overlapMap.popMappingsToAncestor(ancestorLayer)
-            }
+        let mutationScope = LayerListMutationForbiddenScope(layer)
+        var index = 0
+        while index < layer.paintOrderListCount(.Negative) {
+            addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.Negative, index), layer)
+            index += 1
         }
+
+        index = 0
+        while index < layer.paintOrderListCount(.NormalFlow) {
+            addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.NormalFlow, index), layer)
+            index += 1
+        }
+
+        index = 0
+        while index < layer.paintOrderListCount(.Positive) {
+            addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.Positive, index), layer)
+            index += 1
+        }
+
+        if let ancestorLayer {
+            overlapMap.popMappingsToAncestor(ancestorLayer)
+        }
+        mutationScope.end()
     }
 
-    @MainActor
     private func updateOverlapMap(
         _ overlapMap: inout OverlapMapContext,
         _ layer: WebCore.RenderLayer,
@@ -2492,7 +2634,7 @@ extension WebCore.RenderLayerCompositor {
         _ addDescendantsToOverlap: Bool = false
     ) {
         if addLayerToOverlap {
-            addToOverlapMap(overlapMap, layer, &layerExtent)
+            addToOverlapMap(&overlapMap, layer, &layerExtent)
         }
 
         if addDescendantsToOverlap {
@@ -2528,7 +2670,7 @@ private func compositedDescendantFollowsStickyOffset(_ descendant: WebCore.Rende
 
     // A composited scroller owns an overflow scrolling node, and layers inside it may own proxy or positioning
     // nodes for it, so be conservative and don't skip.
-    if descendant.hasCompositedScrollableOverflow() {
+    if descendant.hasCompositedScrollableOverflowSwift() {
         return false
     }
 
@@ -2538,15 +2680,16 @@ private func compositedDescendantFollowsStickyOffset(_ descendant: WebCore.Rende
 private func allCompositedDescendantsFollowStickyOffset(_ stickyLayer: WebCore.RenderLayer) -> Bool {
     // The sticky layer is a stacking context, so its paint-order lists reach every descendant layer, and
     // hasCompositingDescendant() (computed in paint order) lets the walk skip subtrees with nothing composited.
-    var stack: [WebCore.RenderLayer] = []
-    stack.reserveCapacity(8)
+    var stack = UniqueArray<WebCore.RenderLayer>(capacity: 16)
     stack.append(stickyLayer)
+    let lists: InlineArray<3, WebCore.PaintOrderList> = [.Negative, .NormalFlow, .Positive]
     while let layer = stack.popLast() {
         // The lists are rebuilt by the next compositing update; if they're dirty, don't skip.
         if layer.zOrderListsDirty() || layer.normalFlowListDirty() {
             return false
         }
-        for list in [WebCore.PaintOrderList.Negative, .NormalFlow, .Positive] {
+        for listIdx in 0..<3 {
+            let list = lists[listIdx]
             var index = 0
             while index < layer.paintOrderListCount(list) {
                 let child = layer.paintOrderListLayer(list, index)
@@ -2590,8 +2733,8 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // Not when it sticks in a composited scroller (isAsyncScrollableStickyLayer's enclosing accelerated overflow layer).
-        if let enclosingOverflowLayer = layer.enclosingOverflowClipLayer(WebCore.ExcludeSelf),
-            enclosingOverflowLayer.hasCompositedScrollableOverflow()
+        if let enclosingOverflowLayer = layer.enclosingOverflowClipLayerSwift(WebCore.ExcludeSelf),
+            enclosingOverflowLayer.hasCompositedScrollableOverflowSwift()
         {
             return false
         }
@@ -2731,7 +2874,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if let backing = layer.backing() {
-            backing.updateDebugIndicators(m_showDebugBorders, m_showRepaintCounter)
+            backing.updateDebugIndicators(showDebugBordersForSwift(), showRepaintCounterForSwift())
         }
 
         if layerChanged {
@@ -2981,16 +3124,29 @@ extension WebCore.RenderLayerCompositor {
 
     // layerWillBeRemoved() for a parent whose render tree is not being destroyed.
     @inline(always)
-    func layerWillBeRemovedWhileRenderTreeLives(_ child: WebCore.RenderLayer) {
+    func layerWillBeRemovedWhileRenderTreeLives(_ child: borrowing WebCore.RenderLayer) {
+        if child.isComposited() || child.paintsIntoProvidedBacking() {
+            layerWillBeRemovedWhileRenderTreeLivesSlow(copy child)
+        }
+    }
+
+    @inline(never)
+    private func layerWillBeRemovedWhileRenderTreeLivesSlow(_ child: WebCore.RenderLayer) {
         if child.isComposited() {
-            repaintInCompositedAncestor(child, child.backing()!.compositedBounds()) // FIXME: do via dirty bits?
-        } else if child.paintsIntoProvidedBacking() {
-            let backingProviderLayer = child.backingProviderLayer()!
-            // FIXME: Optimize this repaint.
-            backingProviderLayer.setBackingNeedsRepaint(.Clip)
-            backingProviderLayer.backing()!.removeBackingSharingLayer(child, WebCore.UpdateBackingSharingFlagSet())
+            guard let childBacking = child.backing() else {
+                preconditionFailure()
+            }
+            repaintInCompositedAncestorBody(child, childBacking.compositedBounds()) // FIXME: do via dirty bits?
         } else {
-            return
+            assert(child.paintsIntoProvidedBacking())
+            guard let backingProviderLayer = child.backingProviderLayer(),
+                let providerBacking = backingProviderLayer.backing()
+            else {
+                preconditionFailure()
+            }
+            // FIXME: Optimize this repaint.
+            backingProviderLayer.setBackingNeedsRepaintBody(.Clip)
+            providerBacking.removeBackingSharingLayer(child, WebCore.UpdateBackingSharingFlagSet())
         }
 
         child.setNeedsCompositingLayerConnection()
@@ -3010,27 +3166,27 @@ extension WebCore.RenderLayerCompositor {
             layer.setBackingNeedsRepaint(.Clip)
         }
 
-        layer.withLayerListMutationForbidden {
-            if layer.hasCompositingDescendant() {
-                var index = 0
-                while index < layer.paintOrderListCount(.Negative) {
-                    recursiveRepaintLayer(layer.paintOrderListLayer(.Negative, index))
-                    index += 1
-                }
-
-                index = 0
-                while index < layer.paintOrderListCount(.Positive) {
-                    recursiveRepaintLayer(layer.paintOrderListLayer(.Positive, index))
-                    index += 1
-                }
+        let mutationScope = LayerListMutationForbiddenScope(layer)
+        if layer.hasCompositingDescendant() {
+            var index = 0
+            while index < layer.paintOrderListCount(.Negative) {
+                recursiveRepaintLayer(layer.paintOrderListLayer(.Negative, index))
+                index += 1
             }
 
-            var index = 0
-            while index < layer.paintOrderListCount(.NormalFlow) {
-                recursiveRepaintLayer(layer.paintOrderListLayer(.NormalFlow, index))
+            index = 0
+            while index < layer.paintOrderListCount(.Positive) {
+                recursiveRepaintLayer(layer.paintOrderListLayer(.Positive, index))
                 index += 1
             }
         }
+
+        var index = 0
+        while index < layer.paintOrderListCount(.NormalFlow) {
+            recursiveRepaintLayer(layer.paintOrderListLayer(.NormalFlow, index))
+            index += 1
+        }
+        mutationScope.end()
     }
 
     @cxx
@@ -3065,17 +3221,23 @@ private struct UpdateBackingTraversalState {
     var compositingAncestor: WebCore.RenderLayer? = nil
 }
 
-private func setChildren(_ parent: WebCore.GraphicsLayer, _ children: [WebCore.GraphicsLayer]) {
+private func setChildren(_ parent: WebCore.GraphicsLayer, _ children: borrowing UniqueArray<WebCore.GraphicsLayer>) {
     var childList = WebCore.GraphicsLayerChildList()
-    for child in children {
-        childList.append(child)
+    for idx in children.indices {
+        childList.append(children[idx])
     }
+    childList.setAsChildrenOf(parent)
+}
+
+private func setSingleChild(_ parent: WebCore.GraphicsLayer, _ child: WebCore.GraphicsLayer) {
+    var childList = WebCore.GraphicsLayerChildList()
+    childList.append(child)
     childList.setAsChildrenOf(parent)
 }
 
 extension WebCore.RenderLayerCompositor {
     private func layerTreeDidChange() {
-        WebCore.InspectorInstrumentation.layerTreeDidChange(m_renderView.get().frame())
+        WebCore.InspectorInstrumentation.layerTreeDidChange(renderViewForSwift().frame())
     }
 
     static func isSpatialPortalRenderer(_ renderer: borrowing WebCore.RenderObject) -> Bool {
@@ -3147,7 +3309,6 @@ extension WebCore.RenderLayerCompositor {
     // The body of updateCompositingLayers(), which calls it inside a LayerFreeForbiddenScope. Returns true on a successful update.
     @cxx
     @implementation
-    @MainActor
     public func updateCompositingLayersInScope(_ updateType: WebCore.CompositingUpdateType, _ updateRootArg: WebCore.RenderLayer?) -> Bool {
         if updateType == .AfterStyleChange || updateType == .AfterLayout {
             cacheAcceleratedCompositingFlagsAfterLayout() // Some flags (e.g. forceCompositingMode) depend on layout.
@@ -3156,17 +3317,17 @@ extension WebCore.RenderLayerCompositor {
         cancelCompositingLayerUpdate()
 
         // Compositing layers will be updated in Document::setVisualUpdatesAllowed(bool) if suppressed here.
-        if !m_renderView.get().document().visualUpdatesAllowed() {
+        if !WebCore.rendererDocumentVisualUpdatesAllowed(renderViewForSwift()) {
             return false
         }
 
         // Avoid updating the layers with old values. Compositing layers will be updated after the layout is finished.
         // This happens when m_updateCompositingLayersTimer fires before layout is updated.
-        if m_renderView.get().needsLayout() {
+        if renderViewForSwift().needsLayout() {
             return false
         }
 
-        if !m_compositing && (m_forceCompositingMode || (isRootFrameCompositor() && pageOverlayCount() != 0)) {
+        if !compositingForSwift() && (forceCompositingModeForSwift() || (isRootFrameCompositor() && pageOverlayCount() != 0)) {
             enableCompositingMode(true)
         }
 
@@ -3177,7 +3338,7 @@ extension WebCore.RenderLayerCompositor {
         if updateType == .OnScroll || updateType == .OnCompositedScroll {
             // We only get here if we didn't scroll on the scrolling thread, so this update needs to re-position viewport-constrained
             // layers.
-            if m_renderView.get().settings().acceleratedCompositingForFixedPositionEnabled() && isPageScroll {
+            if renderViewForSwift().settings().acceleratedCompositingForFixedPositionEnabled() && isPageScroll {
                 setViewportConstrainedLayersNeedCompositingGeometryUpdate()
             }
 
@@ -3190,7 +3351,7 @@ extension WebCore.RenderLayerCompositor {
             rootLayer.setNeedsScrollingTreeUpdate()
         }
 
-        if !updateRoot.hasDescendantNeedingCompositingRequirementsTraversal() && !m_compositing {
+        if !updateRoot.hasDescendantNeedingCompositingRequirementsTraversal() && !compositingForSwift() {
             return true
         }
 
@@ -3199,7 +3360,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // An unsigned count, which wraps.
-        m_compositingUpdateCount &+= 1
+        setCompositingUpdateCountForSwift(compositingUpdateCountForSwift() &+ 1)
 
         // FIXME: optimize root-only update.
         if updateRoot.hasDescendantNeedingCompositingRequirementsTraversal() || updateRoot.needsCompositingRequirementsTraversal() {
@@ -3226,9 +3387,9 @@ extension WebCore.RenderLayerCompositor {
 
         layerTreeDidChange()
 
-        if m_renderView.get().needsRepaintHackAfterCompositingLayerUpdateForDebugOverlaysOnly() {
-            m_renderView.get().repaintRootContents()
-            m_renderView.get().setNeedsRepaintHackAfterCompositingLayerUpdateForDebugOverlaysOnly(false)
+        if renderViewForSwift().needsRepaintHackAfterCompositingLayerUpdateForDebugOverlaysOnly() {
+            renderViewForSwift().repaintRootContents()
+            renderViewForSwift().setNeedsRepaintHackAfterCompositingLayerUpdateForDebugOverlaysOnly(false)
         }
 
         if graphicsLayerForSwift(.FrameScrolledContents) != nil {
@@ -3241,9 +3402,9 @@ extension WebCore.RenderLayerCompositor {
 
     private func updateBackingAndHierarchy(_ updateRoot: WebCore.RenderLayer, _ rootScrollingTreeState: WebCore.ScrollingTreeState) {
         var scrollingTreeState = rootScrollingTreeState
-        var childList: [WebCore.GraphicsLayer] = []
-        var layersClippedByScrollers: [WebCore.RenderLayer] = []
-        var overflowScrollLayers: [WebCore.RenderLayer] = []
+        var childList = UniqueArray<WebCore.GraphicsLayer>()
+        var layersClippedByScrollers = UniqueArray<WebCore.RenderLayer>()
+        var overflowScrollLayers = UniqueArray<WebCore.RenderLayer>()
         updateBackingAndHierarchy(
             updateRoot,
             &childList,
@@ -3275,10 +3436,10 @@ extension WebCore.RenderLayerCompositor {
     // layer.
     private func updateBackingAndHierarchy(
         _ layer: WebCore.RenderLayer,
-        _ childLayersOfEnclosingLayer: inout [WebCore.GraphicsLayer],
+        _ childLayersOfEnclosingLayer: inout UniqueArray<WebCore.GraphicsLayer>,
         _ traversalState: UpdateBackingTraversalState,
-        _ layersClippedByScrollers: inout [WebCore.RenderLayer],
-        _ overflowScrollLayers: inout [WebCore.RenderLayer],
+        _ layersClippedByScrollers: inout UniqueArray<WebCore.RenderLayer>,
+        _ overflowScrollLayers: inout UniqueArray<WebCore.RenderLayer>,
         _ scrollingTreeState: inout WebCore.ScrollingTreeState,
         _ updateLevelArg: UpdateLevel
     ) {
@@ -3292,8 +3453,8 @@ extension WebCore.RenderLayerCompositor {
 
         var scrollingStateForDescendants = scrollingTreeState
         var traversalStateForDescendants = traversalState
-        var descendantLayersClippedByScrollers: [WebCore.RenderLayer] = []
-        var compositedOverflowScrollLayers: [WebCore.RenderLayer] = []
+        var descendantLayersClippedByScrollers = UniqueArray<WebCore.RenderLayer>()
+        var compositedOverflowScrollLayers = UniqueArray<WebCore.RenderLayer>()
 
         if layer.needsScrollingTreeUpdate() {
             scrollingTreeState.needSynchronousScrollingReasonsUpdate = true
@@ -3322,7 +3483,7 @@ extension WebCore.RenderLayerCompositor {
                     }
                 }
 
-                layerBacking.updateDebugIndicators(m_showDebugBorders, m_showRepaintCounter)
+                layerBacking.updateDebugIndicators(showDebugBordersForSwift(), showRepaintCounterForSwift())
             }
 
             var layerGeometryChanged = false
@@ -3333,7 +3494,7 @@ extension WebCore.RenderLayerCompositor {
                 layerGeometryChanged = true
             }
 
-            if let reflection = layer.reflectionLayer(), let reflectionBacking = reflection.backing() {
+            if let reflection = layer.reflectionLayerSwift(), let reflectionBacking = reflection.backing() {
                 _ = reflectionBacking.updateCompositedBounds()
                 reflectionBacking.updateGeometry(layer)
                 reflectionBacking.updateAfterDescendants()
@@ -3362,7 +3523,7 @@ extension WebCore.RenderLayerCompositor {
 
         // If this layer has backing, then we are collecting its children, otherwise appending
         // to the compositing child list of an enclosing layer.
-        var layerChildren: [WebCore.GraphicsLayer] = []
+        var layerChildren = UniqueArray<WebCore.GraphicsLayer>()
 
         let requireDescendantTraversal =
             layer.hasDescendantNeedingUpdateBackingOrHierarchyTraversal()
@@ -3371,7 +3532,8 @@ extension WebCore.RenderLayerCompositor {
 
         let requiresChildRebuild = layerBacking != nil && layer.needsCompositingLayerConnection() && !layer.hasCompositingDescendant()
 
-        layer.withLayerListMutationForbidden {
+        let mutationScope = LayerListMutationForbiddenScope(layer)
+        do {
             if layerBacking != nil {
                 updateBackingAndHierarchyOfDescendants(
                     layer,
@@ -3446,7 +3608,7 @@ extension WebCore.RenderLayerCompositor {
                     layersClippedByScrollers.append(layer)
                 }
 
-                if layer.hasCompositedScrollableOverflow() {
+                if layer.hasCompositedScrollableOverflowSwift() {
                     overflowScrollLayers.append(layer)
                 }
 
@@ -3455,22 +3617,23 @@ extension WebCore.RenderLayerCompositor {
 
             layer.clearUpdateBackingOrHierarchyTraversalState()
         }
+        mutationScope.end()
     }
 
     private func updateBackingAndHierarchyOfDescendants(
         _ layer: WebCore.RenderLayer,
         _ layerBacking: WebCore.RenderLayerBacking?,
-        _ childList: inout [WebCore.GraphicsLayer],
+        _ childList: inout UniqueArray<WebCore.GraphicsLayer>,
         _ traversalStateForDescendants: UpdateBackingTraversalState,
-        _ layersClippedByScrollers: inout [WebCore.RenderLayer],
-        _ overflowScrollLayers: inout [WebCore.RenderLayer],
+        _ layersClippedByScrollers: inout UniqueArray<WebCore.RenderLayer>,
+        _ overflowScrollLayers: inout UniqueArray<WebCore.RenderLayer>,
         _ scrollingTreeState: inout WebCore.ScrollingTreeState,
         _ scrollingStateForDescendants: inout WebCore.ScrollingTreeState,
         _ updateLevel: UpdateLevel,
         _ requireDescendantTraversal: Bool,
         _ requiresChildRebuild: Bool
     ) {
-        func appendForegroundLayerIfNecessary(_ childList: inout [WebCore.GraphicsLayer]) {
+        func appendForegroundLayerIfNecessary(_ childList: inout UniqueArray<WebCore.GraphicsLayer>) {
             // If a negative z-order child is compositing, we get a foreground layer which needs to get parented.
             // Same thing for `spatial: portal` elements.
             let needsForegroundLayer =
@@ -3485,7 +3648,7 @@ extension WebCore.RenderLayerCompositor {
         // giving [primary segment][child0][segment 1][child1][segment 2]... A composited child that only has a
         // composited descendant works too, because that descendant is added to childList during the same
         // recursion, just before its segment.
-        func appendSVGSegmentLayerIfNecessary(_ childLayer: WebCore.RenderLayer, _ childList: inout [WebCore.GraphicsLayer]) {
+        func appendSVGSegmentLayerIfNecessary(_ childLayer: WebCore.RenderLayer, _ childList: inout UniqueArray<WebCore.GraphicsLayer>) {
             guard let layerBacking, layerBacking.hasSVGPaintOrderSegments() else {
                 return
             }
@@ -3556,27 +3719,33 @@ extension WebCore.RenderLayerCompositor {
     // to ensure that the scrollbars show on top of positioned content inside the scroller.
     private func adjustOverflowScrollbarContainerLayers(
         _ stackingContextLayer: WebCore.RenderLayer,
-        _ overflowScrollLayers: [WebCore.RenderLayer],
-        _ layersClippedByScrollers: [WebCore.RenderLayer],
-        _ layerChildren: inout [WebCore.GraphicsLayer]
+        _ overflowScrollLayers: borrowing UniqueArray<WebCore.RenderLayer>,
+        _ layersClippedByScrollers: borrowing UniqueArray<WebCore.RenderLayer>,
+        _ layerChildren: inout UniqueArray<WebCore.GraphicsLayer>
     ) {
         if layersClippedByScrollers.isEmpty {
             return
         }
 
         // Each overflow:scroll layer that clips one of the layers, with the last layer it clips.
-        var overflowScrollToLastContainedLayerMap: [(overflowScrollLayer: WebCore.RenderLayer, lastContainedLayer: WebCore.RenderLayer)] =
-            []
-        overflowScrollToLastContainedLayerMap.reserveCapacity(overflowScrollLayers.count)
+        var overflowScrollToLastContainedLayerMap =
+            UniqueArray<(overflowScrollLayer: WebCore.RenderLayer, lastContainedLayer: WebCore.RenderLayer)>(
+                capacity: overflowScrollLayers.count
+            )
 
-        for clippedLayer in layersClippedByScrollers {
+        for cIdx in layersClippedByScrollers.indices {
+            let clippedLayer = layersClippedByScrollers[cIdx]
             let clippingBacking = clippedLayer.backing()!
             var stackIndex = 0
             while stackIndex < clippingBacking.ancestorClippingStackSizeForSwift() {
                 if let scrollerLayer = clippingBacking.overflowScrollClippingLayerForSwift(stackIndex) {
-                    if let mapIndex = overflowScrollToLastContainedLayerMap.firstIndex(where: {
-                        isSameRenderLayer($0.overflowScrollLayer, scrollerLayer)
-                    }) {
+                    var foundMapIndex: Int? = nil
+                    for mIdx in overflowScrollToLastContainedLayerMap.indices
+                    where isSameRenderLayer(overflowScrollToLastContainedLayerMap[mIdx].overflowScrollLayer, scrollerLayer) {
+                        foundMapIndex = mIdx
+                        break
+                    }
+                    if let mapIndex = foundMapIndex {
                         overflowScrollToLastContainedLayerMap[mapIndex].lastContainedLayer = clippedLayer
                     } else {
                         overflowScrollToLastContainedLayerMap.append((scrollerLayer, clippedLayer))
@@ -3586,12 +3755,15 @@ extension WebCore.RenderLayerCompositor {
             }
         }
 
-        for overflowScrollingLayer in overflowScrollLayers {
-            guard
-                let mapIndex = overflowScrollToLastContainedLayerMap.firstIndex(where: {
-                    isSameRenderLayer($0.overflowScrollLayer, overflowScrollingLayer)
-                })
-            else {
+        for oIdx in overflowScrollLayers.indices {
+            let overflowScrollingLayer = overflowScrollLayers[oIdx]
+            var foundMapIndex: Int? = nil
+            for mIdx in overflowScrollToLastContainedLayerMap.indices
+            where isSameRenderLayer(overflowScrollToLastContainedLayerMap[mIdx].overflowScrollLayer, overflowScrollingLayer) {
+                foundMapIndex = mIdx
+                break
+            }
+            guard let mapIndex = foundMapIndex else {
                 continue
             }
 
@@ -3616,7 +3788,7 @@ extension WebCore.RenderLayerCompositor {
             }
 
             if let clippingLastLayer = overflowBacking.overflowControlsHostClippingLastLayerForSwift() {
-                setChildren(clippingLastLayer, [overflowContainerLayer])
+                setSingleChild(clippingLastLayer, overflowContainerLayer)
                 overflowContainerLayer = overflowBacking.overflowControlsHostClippingFirstLayerForSwift()!
             }
 
@@ -3648,29 +3820,30 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func enableCompositingMode(_ enable: Bool) {
-        if enable != m_compositing {
-            m_compositing = enable
-
-            if m_compositing {
+        if enable != compositingForSwift() {
+            setCompositingForSwift(enable)
+            if compositingForSwift() {
                 ensureRootLayer()
                 notifyIFramesOfCompositingChange()
             } else {
                 destroyRootLayer()
             }
 
-            m_renderView.get().layer()!.setNeedsPostLayoutCompositingUpdate()
+            rootRenderLayer().setNeedsPostLayoutCompositingUpdate()
         }
     }
 
     func cacheAcceleratedCompositingFlags() {
-        let settings = m_renderView.get().settings()
+        let renderView = renderViewForSwift()
+        let settings = renderView.settings()
         var hasAcceleratedCompositing = settings.acceleratedCompositingEnabled()
 
         // We allow the chrome to override the settings, in case the page is rendered
         // on a chrome that doesn't allow accelerated compositing.
         if hasAcceleratedCompositing {
-            m_compositingTriggers = allowedCompositingTriggers()
-            hasAcceleratedCompositing = m_compositingTriggers != 0
+            let triggers = allowedCompositingTriggers()
+            setCompositingTriggersForSwift(triggers)
+            hasAcceleratedCompositing = triggers != 0
         }
 
         let showDebugBorders = settings.showDebugBorders()
@@ -3679,41 +3852,42 @@ extension WebCore.RenderLayerCompositor {
         let useDynamicContentScalingDisplayListsForDOMRendering = WebCore.RenderLayerCompositor
             .useDynamicContentScalingDisplayListsForDOMRendering(settings)
 
+        let oldForceCompositingMode = forceCompositingModeForSwift()
+        let oldShowDebugBorders = showDebugBordersForSwift()
         // forceCompositingMode for subframes can only be computed after layout.
-        var forceCompositingMode = m_forceCompositingMode
+        var forceCompositingMode = oldForceCompositingMode
         if isRootFrameCompositor() {
-            forceCompositingMode = m_renderView.get().settings().forceCompositingMode() && hasAcceleratedCompositing
+            forceCompositingMode = settings.forceCompositingMode() && hasAcceleratedCompositing
         }
 
-        if hasAcceleratedCompositing != m_hasAcceleratedCompositing || showDebugBorders != m_showDebugBorders
-            || showRepaintCounter != m_showRepaintCounter || forceCompositingMode != m_forceCompositingMode
-            || useDynamicContentScalingDisplayListsForDOMRendering != m_useDynamicContentScalingDisplayListsForDOMRendering
+        if hasAcceleratedCompositing != hasAcceleratedCompositingForSwift() || showDebugBorders != oldShowDebugBorders
+            || showRepaintCounter != showRepaintCounterForSwift() || forceCompositingMode != oldForceCompositingMode
+            || useDynamicContentScalingDisplayListsForDOMRendering != useDynamicContentScalingDisplayListsForDOMRenderingForSwift()
         {
-            if let rootLayer = m_renderView.get().layer() {
+            if let rootLayer = renderView.layer() {
                 rootLayer.setNeedsCompositingConfigurationUpdate()
                 rootLayer.setDescendantsNeedUpdateBackingAndHierarchyTraversal()
             }
         }
 
-        let debugBordersChanged = m_showDebugBorders != showDebugBorders
-        m_hasAcceleratedCompositing = hasAcceleratedCompositing
-        m_forceCompositingMode = forceCompositingMode
-        m_showDebugBorders = showDebugBorders
-        m_showRepaintCounter = showRepaintCounter
-        m_acceleratedDrawingEnabled = acceleratedDrawingEnabled
-        m_useDynamicContentScalingDisplayListsForDOMRendering = useDynamicContentScalingDisplayListsForDOMRendering
-
+        let debugBordersChanged = oldShowDebugBorders != showDebugBorders
+        setHasAcceleratedCompositingForSwift(hasAcceleratedCompositing)
+        setForceCompositingModeForSwift(forceCompositingMode)
+        setShowDebugBordersForSwift(showDebugBorders)
+        setShowRepaintCounterForSwift(showRepaintCounter)
+        setAcceleratedDrawingEnabledForSwift(acceleratedDrawingEnabled)
+        setUseDynamicContentScalingDisplayListsForDOMRenderingForSwift(useDynamicContentScalingDisplayListsForDOMRendering)
         if debugBordersChanged {
             if let layer = graphicsLayerForSwift(.HorizontalScrollbarContainer) {
-                layer.setShowDebugBorder(m_showDebugBorders)
+                layer.setShowDebugBorder(showDebugBorders)
             }
 
             if let layer = graphicsLayerForSwift(.VerticalScrollbarContainer) {
-                layer.setShowDebugBorder(m_showDebugBorders)
+                layer.setShowDebugBorder(showDebugBorders)
             }
 
             if let layer = graphicsLayerForSwift(.ScrollCorner) {
-                layer.setShowDebugBorder(m_showDebugBorders)
+                layer.setShowDebugBorder(showDebugBorders)
             }
         }
 
@@ -3739,9 +3913,10 @@ extension WebCore.RenderLayerCompositor {
         }
 
         let forceCompositingMode =
-            m_hasAcceleratedCompositing && m_renderView.get().settings().forceCompositingMode() && frameContentRequiresCompositing()
-        if forceCompositingMode != m_forceCompositingMode {
-            m_forceCompositingMode = forceCompositingMode
+            hasAcceleratedCompositingForSwift() && renderViewForSwift().settings().forceCompositingMode()
+            && frameContentRequiresCompositing()
+        if forceCompositingMode != forceCompositingModeForSwift() {
+            setForceCompositingModeForSwift(forceCompositingMode)
             rootRenderLayer().setDescendantsNeedCompositingRequirementsTraversal()
         }
     }
@@ -3776,7 +3951,7 @@ extension WebCore.RenderLayerCompositor {
 
     func needsCompositingForContentOrOverlays() -> Bool {
         // Unsigned arithmetic, which wraps; only whether the sum is zero matters.
-        m_contentLayersCount &+ UInt32(truncatingIfNeeded: pageOverlayCount()) != 0
+        contentLayersCountForSwift() &+ UInt32(truncatingIfNeeded: pageOverlayCount()) != 0
     }
 
     @cxx
@@ -3790,7 +3965,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func frameViewDidChangeSize() {
-        if let layer = m_renderView.get().layer() {
+        if let layer = renderViewForSwift().layer() {
             layer.setNeedsCompositingGeometryUpdate()
         }
 
@@ -3832,7 +4007,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func frameViewDidLayout() {
-        if let renderViewBacking = m_renderView.get().layer()!.backing() {
+        if let renderViewBacking = rootRenderLayer().backing() {
             renderViewBacking.adjustTiledBackingCoverage()
         }
     }
@@ -3840,7 +4015,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func rootLayerConfigurationChanged() {
-        let renderViewLayer = m_renderView.get().layer()!
+        let renderViewLayer = rootRenderLayer()
         if let renderViewBacking = renderViewLayer.backing(), renderViewBacking.isFrameLayerWithTiledBacking() {
             renderViewLayer.setNeedsCompositingConfigurationUpdate()
             scheduleCompositingLayerUpdate()
@@ -3907,7 +4082,7 @@ extension WebCore.RenderLayerCompositor {
                 return true
             }
 
-            if isContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflow() {
+            if isContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflowSwift() {
                 needsMovesNode = true
                 return true
             }
@@ -3929,10 +4104,10 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func setRootElementCapturedInViewTransition(_ captured: Bool) {
-        if m_rootElementCapturedInViewTransition == captured {
+        if rootElementCapturedInViewTransitionForSwift() == captured {
             return
         }
-        m_rootElementCapturedInViewTransition = captured
+        setRootElementCapturedInViewTransitionForSwift(captured)
         updateRootContentsLayerBackgroundColor()
     }
 
@@ -3943,8 +4118,8 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        if m_rootElementCapturedInViewTransition {
-            rootContentsLayer.setBackgroundColor(m_viewBackgroundColor)
+        if rootElementCapturedInViewTransitionForSwift() {
+            rootContentsLayer.setBackgroundColor(viewBackgroundColorForSwift())
         } else {
             rootContentsLayer.setBackgroundColor(WebCore.Color())
         }
@@ -3955,9 +4130,9 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func layerBecameComposited(_ layer: borrowing WebCore.RenderLayer) {
-        if layer.ownerHandleValue != (m_renderView.get().layer()?.ownerHandleValue ?? 0) {
+        if layer.ownerHandleValue != (renderViewForSwift().layer()?.ownerHandleValue ?? 0) {
             // An unsigned count, which wraps.
-            m_contentLayersCount &+= 1
+            setContentLayersCountForSwift(contentLayersCountForSwift() &+ 1)
         }
     }
 
@@ -4002,7 +4177,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func supportsFixedRootBackgroundCompositing() -> Bool {
-        guard let renderViewBacking = m_renderView.get().layer()!.backing() else {
+        guard let renderViewBacking = rootRenderLayer().backing() else {
             return false
         }
         return renderViewBacking.isFrameLayerWithTiledBacking()
@@ -4015,17 +4190,17 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        if m_renderView.get().settings().fixedBackgroundsPaintRelativeToDocument() {
+        if renderViewForSwift().settings().fixedBackgroundsPaintRelativeToDocument() {
             return false
         }
 
-        return supportsFixedRootBackgroundCompositing() && m_renderView.get().rootBackgroundIsEntirelyFixed()
+        return supportsFixedRootBackgroundCompositing() && renderViewForSwift().rootBackgroundIsEntirelyFixed()
     }
 
     @cxx
     @implementation
     public func documentUsesTiledBacking() -> Bool {
-        guard let layer = m_renderView.get().layer() else {
+        guard let layer = renderViewForSwift().layer() else {
             return false
         }
 
@@ -4041,10 +4216,10 @@ extension WebCore.RenderLayerCompositor {
     func allowBackingStoreDetachingForFixedPosition(_ layer: WebCore.RenderLayer, _ absoluteBounds: WebCore.LayoutRect) -> Bool {
         // We'll allow detaching if the layer is outside the layout viewport. Fixed layers inside
         // the layout viewport can be revealed by async scrolling, so we want to pin their backing store.
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         var fixedLayoutRect: WebCore.LayoutRect
         if frameView.useFixedLayout() {
-            fixedLayoutRect = WebCore.LayoutRect(m_renderView.get().unscaledDocumentRect())
+            fixedLayoutRect = WebCore.LayoutRect(renderViewForSwift().unscaledDocumentRect())
         } else {
             fixedLayoutRect = frameView.rectForFixedPositionLayout()
         }
@@ -4057,16 +4232,16 @@ extension WebCore.RenderLayerCompositor {
     public func repaintOnCompositingChange(_ layer: WebCore.RenderLayer, _ repaintContainer: WebCore.RenderLayerModelObject?) {
         // If the renderer is not attached yet, no need to repaint.
         let renderer: WebCore.RenderObject = layer.renderer()
-        if !WebCore.RenderObject.isSameRenderer(renderer, m_renderView.get()) && renderer.parent() == nil {
+        if !WebCore.RenderObject.isSameRenderer(renderer, renderViewForSwift()) && renderer.parent() == nil {
             return
         }
 
         layer.repaintIncludingNonCompositingDescendants(repaintContainer)
-        if WebCore.RenderObject.isSameRenderer(repaintContainer, m_renderView.get()) {
+        if WebCore.RenderObject.isSameRenderer(repaintContainer, renderViewForSwift()) {
             // The contents of this layer may be moving between the window
             // and a GraphicsLayer, so we need to make sure the window system
             // synchronizes those changes on the screen.
-            m_renderView.get().frameView().setNeedsOneShotDrawingSynchronization()
+            renderViewForSwift().frameView().setNeedsOneShotDrawingSynchronization()
         }
     }
 
@@ -4074,18 +4249,23 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func repaintInCompositedAncestor(_ layer: WebCore.RenderLayer, _ rect: WebCore.LayoutRect) {
-        guard let compositedAncestor = layer.enclosingRepaintTargetLayer(WebCore.ExcludeSelf) else {
+        repaintInCompositedAncestorBody(layer, rect)
+    }
+
+    @inline(always)
+    func repaintInCompositedAncestorBody(_ layer: WebCore.RenderLayer, _ rect: WebCore.LayoutRect) {
+        guard let compositedAncestor = layer.enclosingRepaintTargetLayerSwift(WebCore.ExcludeSelf) else {
             return
         }
 
         var repaintRect = rect
-        repaintRect.move(layer.offsetFromAncestor(compositedAncestor, WebCore.RenderLayer.DontAdjustForColumns))
+        repaintRect.move(layer.offsetFromAncestorSwift(compositedAncestor, WebCore.RenderLayer.DontAdjustForColumns))
         compositedAncestor.setBackingNeedsRepaintInRect(repaintRect, .Clip)
 
         // The contents of this layer may be moving from a GraphicsLayer to the window,
         // so we need to make sure the window system synchronizes those changes on the screen.
         if compositedAncestor.isRenderViewLayer() {
-            m_renderView.get().frameView().setNeedsOneShotDrawingSynchronization()
+            renderViewForSwift().frameView().setNeedsOneShotDrawingSynchronization()
         }
     }
 }
@@ -4094,7 +4274,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func shouldCompositeOverflowControls() -> Bool {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
 
         if !frameView.managesScrollbars() {
             return false
@@ -4109,7 +4289,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         #if !USE_COORDINATED_GRAPHICS // !USE(COORDINATED_GRAPHICS)
-        if !m_renderView.get().frameView().hasOverlayScrollbarsForSwift() {
+        if !renderViewForSwift().frameView().hasOverlayScrollbarsForSwift() {
             return false
         }
         #endif
@@ -4120,19 +4300,19 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func requiresHorizontalScrollbarLayer() -> Bool {
-        shouldCompositeOverflowControls() && m_renderView.get().frameView().horizontalScrollbar() != nil
+        shouldCompositeOverflowControls() && renderViewForSwift().frameView().horizontalScrollbar() != nil
     }
 
     @cxx
     @implementation
     public func requiresVerticalScrollbarLayer() -> Bool {
-        shouldCompositeOverflowControls() && m_renderView.get().frameView().verticalScrollbar() != nil
+        shouldCompositeOverflowControls() && renderViewForSwift().frameView().verticalScrollbar() != nil
     }
 
     @cxx
     @implementation
     public func requiresScrollCornerLayer() -> Bool {
-        shouldCompositeOverflowControls() && m_renderView.get().frameView().isScrollCornerVisible()
+        shouldCompositeOverflowControls() && renderViewForSwift().frameView().isScrollCornerVisible()
     }
 
     #if os(macOS) // HAVE(RUBBER_BANDING)
@@ -4144,7 +4324,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // We do want a layer if we're using tiled drawing and can scroll.
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         if documentUsesTiledBacking() && frameView.hasOpaqueBackground() && !frameView.prohibitsScrolling() {
             return true
         }
@@ -4170,12 +4350,12 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // If the background is going to extend, then it doesn't make sense to have a shadow layer.
-        if m_renderView.get().settings().backgroundShouldExtendBeyondPage() {
+        if renderViewForSwift().settings().backgroundShouldExtendBeyondPage() {
             return false
         }
 
         // On Mac, we want a content shadow layer if we're using tiled drawing and can scroll.
-        if documentUsesTiledBacking() && !m_renderView.get().frameView().prohibitsScrolling() {
+        if documentUsesTiledBacking() && !renderViewForSwift().frameView().prohibitsScrolling() {
             return true
         }
         #endif
@@ -4256,7 +4436,7 @@ extension WebCore.RenderLayerCompositor {
                 )
         }
 
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         guard let bottomOverhangLayer = layerForBottomOverhangArea() else {
             preconditionFailure()
         }
@@ -4284,7 +4464,7 @@ extension WebCore.RenderLayerCompositor {
                 // The ScrollingTree knows about the header layer, and the position of the root layer is affected
                 // by the header layer, so if we remove the header, we need to tell the scrolling tree.
                 if let scrollingCoordinator = scrollingCoordinator() {
-                    scrollingCoordinator.frameViewRootLayerDidChange(m_renderView.get().frameView())
+                    scrollingCoordinator.frameViewRootLayerDidChange(renderViewForSwift().frameView())
                 }
             }
             return
@@ -4299,7 +4479,7 @@ extension WebCore.RenderLayerCompositor {
                 )
         }
 
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         let headerLayer = requiredGraphicsLayer(.Header)
         headerLayer.setPosition(
             WebCore.FloatPoint(
@@ -4327,7 +4507,7 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
 
         if !wantsLayer {
             if graphicsLayerForSwift(.Footer) != nil {
@@ -4382,10 +4562,10 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        if m_renderView.get().settings().backgroundShouldExtendBeyondPage() {
+        if renderViewForSwift().settings().backgroundShouldExtendBeyondPage() {
             let underPageBackgroundColorOverride = page().underPageBackgroundColorOverride()
             let backgroundColor =
-                underPageBackgroundColorOverride.isValid() ? underPageBackgroundColorOverride : m_rootExtendedBackgroundColor
+                underPageBackgroundColorOverride.isValid() ? underPageBackgroundColorOverride : rootExtendedBackgroundColorForSwift()
             layer.setBackgroundColor(backgroundColor)
         }
     }
@@ -4397,7 +4577,7 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         let insetLeft = frameView.obscuredContentInsetLeftForSwift()
         let insetTop = frameView.obscuredContentInsetTopForSwift()
         var overhangAreaSize = frameView.frameRect().size()
@@ -4415,7 +4595,7 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         let layerSize = WebCore.IntSize(frameView.contentsSize().width(), frameView.visibleSize().height())
         layer.setSize(WebCore.FloatSize(layerSize))
 
@@ -4428,7 +4608,7 @@ extension WebCore.RenderLayerCompositor {
     @implementation
     public func updateRootLayerPosition() {
         if let rootContentsLayer = graphicsLayerForSwift(.ContentRoot) {
-            let frameView = m_renderView.get().frameView()
+            let frameView = renderViewForSwift().frameView()
             rootContentsLayer.setSize(WebCore.FloatSize(frameView.contentsSize()))
             rootContentsLayer.setPosition(frameView.positionForRootContentLayer())
             rootContentsLayer.setAnchorPoint(WebCore.FloatPoint3D())
@@ -4513,7 +4693,7 @@ extension WebCore.RenderLayerCompositor {
                 let layer = requiredGraphicsLayer(.HorizontalScrollbarContainer)
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setAllowsTiling(false)
-                layer.setShowDebugBorder(m_showDebugBorders)
+                layer.setShowDebugBorder(showDebugBordersForSwift())
                 #if canImport(Darwin) // USE(CA)
                 layer.setAcceleratesDrawing(acceleratedDrawingEnabled())
                 #endif
@@ -4533,7 +4713,7 @@ extension WebCore.RenderLayerCompositor {
                 let layer = requiredGraphicsLayer(.VerticalScrollbarContainer)
                 layer.setAllowsBackingStoreDetaching(false)
                 layer.setAllowsTiling(false)
-                layer.setShowDebugBorder(m_showDebugBorders)
+                layer.setShowDebugBorder(showDebugBordersForSwift())
                 #if canImport(Darwin) // USE(CA)
                 layer.setAcceleratesDrawing(acceleratedDrawingEnabled())
                 #endif
@@ -4552,7 +4732,7 @@ extension WebCore.RenderLayerCompositor {
                 createGraphicsLayer(.ScrollCorner, .Normal)
                 let layer = requiredGraphicsLayer(.ScrollCorner)
                 layer.setAllowsBackingStoreDetaching(false)
-                layer.setShowDebugBorder(m_showDebugBorders)
+                layer.setShowDebugBorder(showDebugBordersForSwift())
                 #if canImport(Darwin) // USE(CA)
                 layer.setAcceleratesDrawing(acceleratedDrawingEnabled())
                 #endif
@@ -4562,7 +4742,7 @@ extension WebCore.RenderLayerCompositor {
             unparentAndClearGraphicsLayer(.ScrollCorner)
         }
 
-        m_renderView.get().frameView().positionScrollbarLayers()
+        renderViewForSwift().frameView().positionScrollbarLayers()
     }
 
     func ensureRootLayer() {
@@ -4570,14 +4750,14 @@ extension WebCore.RenderLayerCompositor {
             isRootFrameCompositor()
             ? WebCore.RenderLayerCompositor.RootLayerAttachedViaChromeClient
             : WebCore.RenderLayerCompositor.RootLayerAttachedViaEnclosingFrame
-        if expectedAttachment == m_rootLayerAttachment {
+        if expectedAttachment == rootLayerAttachmentForSwift() {
             return
         }
 
         if graphicsLayerForSwift(.ContentRoot) == nil {
             createGraphicsLayer(.ContentRoot, .Normal)
             let rootContentsLayer = requiredGraphicsLayer(.ContentRoot)
-            let overflowRect = WebCore.snappedIntRect(m_renderView.get().layoutOverflowRect())
+            let overflowRect = WebCore.snappedIntRect(renderViewForSwift().layoutOverflowRect())
             rootContentsLayer.setSize(WebCore.FloatSize(Float(overflowRect.maxX()), Float(overflowRect.maxY())))
             rootContentsLayer.setPosition(WebCore.FloatPoint())
 
@@ -4599,7 +4779,7 @@ extension WebCore.RenderLayerCompositor {
                 scrolledContentsLayer.setAnchorPoint(WebCore.FloatPoint3D())
 
                 #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS) // PLATFORM(IOS_FAMILY)
-                if m_renderView.get().settings().asyncFrameScrollingEnabled() {
+                if renderViewForSwift().settings().asyncFrameScrollingEnabled() {
                     createGraphicsLayer(.ScrollContainer, .ScrollContainer)
                     let scrollContainerLayer = requiredGraphicsLayer(.ScrollContainer)
 
@@ -4643,7 +4823,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // Check to see if we have to change the attachment
-        if m_rootLayerAttachment != WebCore.RenderLayerCompositor.RootLayerUnattached {
+        if rootLayerAttachmentForSwift() != WebCore.RenderLayerCompositor.RootLayerUnattached {
             detachRootLayer()
         }
 
@@ -4661,7 +4841,7 @@ extension WebCore.RenderLayerCompositor {
         unparentAndClearGraphicsLayer(.OverhangAreas)
         #endif
 
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
 
         if graphicsLayerForSwift(.HorizontalScrollbarContainer) != nil {
             unparentAndClearGraphicsLayer(.HorizontalScrollbarContainer)
@@ -4709,7 +4889,7 @@ extension WebCore.RenderLayerCompositor {
         } else if attachment == WebCore.RenderLayerCompositor.RootLayerAttachedViaEnclosingFrame {
             // The layer will get hooked up via RenderLayerBacking::updateConfiguration()
             // for the frame's renderer in the parent document.
-            if let ownerElement = m_renderView.get().document().ownerElement() {
+            if let ownerElement = renderViewForSwift().document().ownerElement() {
                 ownerElement.scheduleInvalidateStyleAndLayerComposition()
                 if let renderer = ownerElement.renderer() {
                     renderer.repaint()
@@ -4717,25 +4897,26 @@ extension WebCore.RenderLayerCompositor {
             }
         }
 
-        m_rootLayerAttachment = attachment
+        setRootLayerAttachmentForSwift(attachment)
         rootLayerAttachmentChanged()
 
-        if m_shouldFlushOnReattach {
+        if shouldFlushOnReattachForSwift() {
             scheduleRenderingUpdate()
-            m_shouldFlushOnReattach = false
+            setShouldFlushOnReattachForSwift(false)
         }
     }
 
     func detachRootLayer() {
-        if graphicsLayerForSwift(.ContentRoot) == nil || m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerUnattached {
+        if graphicsLayerForSwift(.ContentRoot) == nil || rootLayerAttachmentForSwift() == WebCore.RenderLayerCompositor.RootLayerUnattached
+        {
             return
         }
 
         if let scrollingCoordinator = scrollingCoordinator() {
-            scrollingCoordinator.frameViewWillBeDetached(m_renderView.get().frameView())
+            scrollingCoordinator.frameViewWillBeDetached(renderViewForSwift().frameView())
         }
 
-        if m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerAttachedViaEnclosingFrame {
+        if rootLayerAttachmentForSwift() == WebCore.RenderLayerCompositor.RootLayerAttachedViaEnclosingFrame {
             // The layer will get unhooked up via RenderLayerBacking::updateConfiguration()
             // for the frame's renderer in the parent document.
             if let layer = overflowControlsHostLayer() {
@@ -4744,24 +4925,24 @@ extension WebCore.RenderLayerCompositor {
                 requiredGraphicsLayer(.ContentRoot).removeFromParent()
             }
 
-            if let ownerElement = m_renderView.get().document().ownerElement() {
+            if let ownerElement = renderViewForSwift().document().ownerElement() {
                 ownerElement.scheduleInvalidateStyleAndLayerComposition()
             }
 
-            if let frameRootScrollingNodeID = m_renderView.get().frameView().scrollingNodeID().value {
+            if let frameRootScrollingNodeID = renderViewForSwift().frameView().scrollingNodeID().value {
                 if let scrollingCoordinator = scrollingCoordinator() {
-                    scrollingCoordinator.frameViewWillBeDetached(m_renderView.get().frameView())
+                    scrollingCoordinator.frameViewWillBeDetached(renderViewForSwift().frameView())
                     scrollingCoordinator.unparentNode(frameRootScrollingNodeID)
                 }
             }
-        } else if m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerAttachedViaChromeClient {
+        } else if rootLayerAttachmentForSwift() == WebCore.RenderLayerCompositor.RootLayerAttachedViaChromeClient {
             if let scrollingCoordinator = scrollingCoordinator() {
-                scrollingCoordinator.frameViewWillBeDetached(m_renderView.get().frameView())
+                scrollingCoordinator.frameViewWillBeDetached(renderViewForSwift().frameView())
             }
             attachRootGraphicsLayerViaChromeClient(nil)
         }
 
-        m_rootLayerAttachment = WebCore.RenderLayerCompositor.RootLayerUnattached
+        setRootLayerAttachmentForSwift(WebCore.RenderLayerCompositor.RootLayerUnattached)
         rootLayerAttachmentChanged()
     }
 
@@ -4775,13 +4956,13 @@ extension WebCore.RenderLayerCompositor {
         // The document-relative page overlay layer (which is pinned to the root frame's layer tree)
         // is moved between different RenderLayerCompositors' layer trees, and needs to be
         // reattached whenever we swap in a new RenderLayerCompositor.
-        if m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerUnattached {
+        if rootLayerAttachmentForSwift() == WebCore.RenderLayerCompositor.RootLayerUnattached {
             return
         }
 
         // The attachment can affect whether the RenderView layer's paintsIntoWindow() behavior,
         // so call updateDrawsContent() to update that.
-        if let layer = m_renderView.get().layer(), let backing = layer.backing() {
+        if let layer = renderViewForSwift().layer(), let backing = layer.backing() {
             backing.updateDrawsContent()
         }
 
@@ -4800,7 +4981,7 @@ extension WebCore.RenderLayerCompositor {
     func notifyIFramesOfCompositingChange() {
         // Compositing affects the answer to RenderIFrame::requiresAcceleratedCompositing(), so
         // we need to schedule a style recalc in our parent document.
-        if let ownerElement = m_renderView.get().document().ownerElement() {
+        if let ownerElement = renderViewForSwift().document().ownerElement() {
             ownerElement.scheduleInvalidateStyleAndLayerComposition()
         }
     }
@@ -4817,20 +4998,19 @@ extension WebCore.RenderLayerCompositor {
         var backgroundColor = WebCore.Color()
         let isTransparent = viewHasTransparentBackgroundForSwift(&backgroundColor)
 
-        let extendedBackgroundColor = m_renderView.get().settings().backgroundShouldExtendBeyondPage() ? backgroundColor : WebCore.Color()
+        let extendedBackgroundColor = renderViewForSwift().settings().backgroundShouldExtendBeyondPage() ? backgroundColor : WebCore.Color()
 
-        let transparencyChanged = m_viewBackgroundIsTransparent != isTransparent
-        let backgroundColorChanged = !(m_viewBackgroundColor == backgroundColor)
-        let extendedBackgroundColorChanged = !(m_rootExtendedBackgroundColor == extendedBackgroundColor)
+        let transparencyChanged = viewBackgroundIsTransparentForSwift() != isTransparent
+        let backgroundColorChanged = !(viewBackgroundColorForSwift() == backgroundColor)
+        let extendedBackgroundColorChanged = !(rootExtendedBackgroundColorForSwift() == extendedBackgroundColor)
 
         if !transparencyChanged && !backgroundColorChanged && !extendedBackgroundColorChanged {
             return
         }
 
-        m_viewBackgroundIsTransparent = isTransparent
-        m_viewBackgroundColor = backgroundColor
-        m_rootExtendedBackgroundColor = extendedBackgroundColor
-
+        setViewBackgroundIsTransparentForSwift(isTransparent)
+        setViewBackgroundColorForSwift(backgroundColor)
+        setRootExtendedBackgroundColorForSwift(extendedBackgroundColor)
         if extendedBackgroundColorChanged {
             chromeClientPageExtendedBackgroundColorDidChange()
 
@@ -4847,15 +5027,15 @@ extension WebCore.RenderLayerCompositor {
     @implementation
     public func updateEventRegions() {
         var isProhibitedFrame = false
-        if let ownerElement = m_renderView.get().document().ownerElement() {
+        if let ownerElement = renderViewForSwift().document().ownerElement() {
             isProhibitedFrame = ownerElement.renderer() == nil
         }
         if isProhibitedFrame {
             return
         }
 
-        updateEventRegionsRecursive(m_renderView.get().layer()!)
-        m_renderView.get().setNeedsEventRegionUpdateForNonCompositedFrame(false)
+        updateEventRegionsRecursive(rootRenderLayer())
+        renderViewForSwift().setNeedsEventRegionUpdateForNonCompositedFrame(false)
     }
 }
 
@@ -4863,14 +5043,14 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateRootContentLayerClipping() {
-        requiredGraphicsLayer(.ContentRoot).setMasksToBounds(!m_renderView.get().settings().backgroundShouldExtendBeyondPage())
+        requiredGraphicsLayer(.ContentRoot).setMasksToBounds(!renderViewForSwift().settings().backgroundShouldExtendBeyondPage())
     }
 
     @cxx
     @implementation
     public func updateRootContentsLayerAppliesPageScale() {
         guard let rootContentsLayer = graphicsLayerForSwift(.ContentRoot),
-            m_renderView.get().frameView().frame().isRootFrame()
+            renderViewForSwift().frameView().frame().isRootFrame()
         else {
             return
         }
@@ -4894,23 +5074,17 @@ extension WebCore.RenderLayerCompositor {
         guard let scrollingCoordinator = scrollingCoordinator() else {
             return false
         }
-        return scrollingCoordinator.coordinatesScrollingForFrameView(m_renderView.get().frameView())
+        return scrollingCoordinator.coordinatesScrollingForFrameView(renderViewForSwift().frameView())
     }
 
     func frameViewFixedObjectsDidChange() {
         if let scrollingCoordinator = scrollingCoordinator() {
-            scrollingCoordinator.frameViewFixedObjectsDidChange(m_renderView.get().frameView())
+            scrollingCoordinator.frameViewFixedObjectsDidChange(renderViewForSwift().frameView())
         }
     }
 }
 
 extension WebCore.RenderLayerCompositor {
-    @cxx
-    @implementation
-    public func canRender3DTransforms() -> Bool {
-        hasAcceleratedCompositing() && hasCompositingTrigger(.ThreeDTransform)
-    }
-
     @cxx
     @implementation
     public func willRecalcStyle() {
@@ -4949,7 +5123,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func didPaintBacking(_ backing: WebCore.RenderLayerBacking?) {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         frameView.setLastPaintTime(WTF.MonotonicTime.now())
         if !frameView.milestonesPendingPaint().isEmpty() {
             frameView.firePaintRelatedMilestonesIfNeeded()
@@ -4971,13 +5145,13 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func isRootFrameCompositor() -> Bool {
-        m_renderView.get().frameView().frame().isRootFrame()
+        renderViewForSwift().frameView().frame().isRootFrame()
     }
 
     @cxx
     @implementation
     public func isMainFrameCompositor() -> Bool {
-        m_renderView.get().frameView().frame().isMainFrame()
+        renderViewForSwift().frameView().frame().isMainFrame()
     }
 
     @cxx
@@ -4986,7 +5160,7 @@ extension WebCore.RenderLayerCompositor {
         // Event regions are only updated on compositing layers. Non-composited layers must
         // delegate to their enclosing compositing layer for repaint to update the event region
         // for elements inside them.
-        !m_renderView.get().isComposited()
+        !renderViewForSwift().isComposited()
     }
 
     @cxx
@@ -5003,11 +5177,11 @@ extension WebCore.RenderLayerCompositor {
         guard let scrollingCoordinator = scrollingCoordinator() else {
             return false
         }
-        return scrollingCoordinator.hasSubscrollers(m_renderView.get().frame().rootFrame().frameID())
+        return scrollingCoordinator.hasSubscrollers(renderViewForSwift().frame().rootFrame().frameID())
     }
 
     func updateScrollLayerPosition() {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         let scrollPosition = frameView.scrollPosition()
 
         // We use scroll position here because the root content layer is offset to account for scrollOrigin (see
@@ -5306,7 +5480,7 @@ extension WebCore.RenderLayerCompositor {
         _ treeState: inout WebCore.ScrollingTreeState
     ) -> WebCore.ScrollingNodeID? {
         let nodeID = existingNodeID ?? scrollingCoordinator.uniqueScrollingNodeID()
-        let rootFrameID = m_renderView.get().frame().rootFrame().frameID()
+        let rootFrameID = renderViewForSwift().frame().rootFrame().frameID()
 
         var registeredNodeID: WebCore.ScrollingNodeID?
         if nodeType == .Subframe && !treeState.hasParent {
@@ -5459,7 +5633,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if layer.isRenderViewLayer() {
-            let frameView = m_renderView.get().frameView()
+            let frameView = renderViewForSwift().frameView()
             scrollingCoordinator.setNodeLayers(
                 nodeID,
                 scrollContainerLayer: graphicsLayerForSwift(.ScrollContainer),
@@ -5494,13 +5668,13 @@ extension WebCore.RenderLayerCompositor {
         let scrollingCoordinator = scrollingCoordinator()
 
         if layer.isRenderViewLayer() {
-            let frameView = m_renderView.get().frameView()
+            let frameView = renderViewForSwift().frameView()
             assert(scrollingCoordinator!.coordinatesScrollingForFrameView(frameView))
 
             guard
                 let newNodeID = attachScrollingNode(
-                    m_renderView.get().layer()!,
-                    m_renderView.get().frame().isMainFrame() ? .MainFrame : .Subframe,
+                    rootRenderLayer(),
+                    renderViewForSwift().frame().isMainFrame() ? .MainFrame : .Subframe,
                     &treeState
                 )
             else {
@@ -5709,9 +5883,8 @@ extension WebCore.RenderLayerCompositor {
         _ layer: borrowing WebCore.RenderLayer,
         _ compositingAncestor: WebCore.RenderLayer?
     ) -> WebCore.ViewportConstrainedSublayers {
-        let layer = copy layer
         func sublayersForViewportConstrainedLayer() -> WebCore.ViewportConstrainedSublayers {
-            if !m_renderView.get().settings().contentInsetBackgroundFillEnabled() {
+            if !renderViewForSwift().settings().contentInsetBackgroundFillEnabled() {
                 return .Anchor
             }
 
@@ -5719,7 +5892,7 @@ extension WebCore.RenderLayerCompositor {
                 return .Anchor
             }
 
-            if !isSameRenderLayer(compositingAncestor, m_renderView.get().layer()) {
+            if !isSameRenderLayer(compositingAncestor, renderViewForSwift().layer()) {
                 return .Anchor
             }
 
@@ -5737,8 +5910,8 @@ extension WebCore.RenderLayerCompositor {
 
             // A sticky layer in a composited scroller sticks in that scroller (isAsyncScrollableStickyLayer's
             // enclosing accelerated overflow layer).
-            if let enclosingOverflowLayer = layer.enclosingOverflowClipLayer(WebCore.ExcludeSelf),
-                enclosingOverflowLayer.hasCompositedScrollableOverflow()
+            if let enclosingOverflowLayer = layer.enclosingOverflowClipLayerSwift(WebCore.ExcludeSelf),
+                enclosingOverflowLayer.hasCompositedScrollableOverflowSwift()
             {
                 return .Anchor
             }
@@ -5756,7 +5929,7 @@ extension WebCore.RenderLayerCompositor {
 
         var ancestor = layer.parent()
         while let current = ancestor {
-            if current.hasCompositedScrollableOverflow() {
+            if current.hasCompositedScrollableOverflowSwift() {
                 return sublayersForViewportConstrainedLayer()
             }
 
@@ -5772,15 +5945,14 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func fixedLayerIntersectsViewport(_ layer: borrowing WebCore.RenderLayer) -> Bool {
-        let layer = copy layer
         assert(layer.renderer().isFixedPositioned())
 
         // Fixed position elements that are invisible in the current view don't get their own layer.
         // FIXME: We shouldn't have to check useFixedLayout() here; one of the viewport rects needs to give the correct answer.
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         let viewBounds =
             frameView.useFixedLayout()
-            ? WebCore.LayoutRect(m_renderView.get().unscaledDocumentRect()) : frameView.rectForFixedPositionLayout()
+            ? WebCore.LayoutRect(renderViewForSwift().unscaledDocumentRect()) : frameView.rectForFixedPositionLayout()
 
         var boundsFlags = WebCore.RenderLayer.CalculateLayerBoundsFlags(WebCore.RenderLayer.UseLocalClipRectIfPossible)
         boundsFlags.add(WebCore.RenderLayer.CalculateLayerBoundsFlags(WebCore.RenderLayer.IncludeFilterOutsets))
@@ -5788,7 +5960,7 @@ extension WebCore.RenderLayerCompositor {
         boundsFlags.add(WebCore.RenderLayer.CalculateLayerBoundsFlags(WebCore.RenderLayer.ExcludeHiddenDescendants))
         boundsFlags.add(WebCore.RenderLayer.CalculateLayerBoundsFlags(WebCore.RenderLayer.DontConstrainForMask))
         boundsFlags.add(WebCore.RenderLayer.CalculateLayerBoundsFlags(WebCore.RenderLayer.IncludeCompositedDescendants))
-        let layerBounds = layer.calculateLayerBounds(layer, WebCore.LayoutSize(), boundsFlags)
+        let layerBounds = layer.calculateLayerBounds(selfAsAncestorOffsetFromRoot: WebCore.LayoutSize(), boundsFlags)
         // Map to m_renderView to ignore page scale.
         let absoluteBounds = layer.renderer()
             .localToContainerQuadForSwift(
@@ -5800,7 +5972,7 @@ extension WebCore.RenderLayerCompositor {
                         layerBounds.height().toFloat()
                     )
                 ),
-                m_renderView.get()
+                renderViewForSwift()
             )
             .boundingBox()
         return viewBounds.intersects(WebCore.LayoutRect(WebCore.enclosingIntRect(absoluteBounds)))
@@ -5809,7 +5981,6 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func useCoordinatedScrollingForLayer(_ layer: borrowing WebCore.RenderLayer) -> Bool {
-        let layer = copy layer
         if layer.isRenderViewLayer() && hasCoordinatedScrolling() {
             return true
         }
@@ -5827,7 +5998,6 @@ extension WebCore.RenderLayerCompositor {
         _ layer: borrowing WebCore.RenderLayer,
         _ compositedAncestor: WebCore.RenderLayer?
     ) -> WebCore.ScrollPositioningBehavior {
-        let layer = copy layer
         if layer.isRenderViewLayer() {
             return .None
         }
@@ -5865,7 +6035,7 @@ private func collectStationaryLayerRelatedOverflowNodes(_ layer: WebCore.RenderL
             return true
         }
 
-        if seenPaintOrderAncestor && !isContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflow() {
+        if seenPaintOrderAncestor && !isContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflowSwift() {
             assert(ancestorLayer.isComposited())
             if ancestorLayer.isComposited(), let scrollingNodeID = ancestorLayer.backing()!.scrollingNodeIDForRole(.Scrolling).value {
                 scrollingNodes.append(scrollingNodeID)
@@ -5884,7 +6054,7 @@ private func collectRelatedCoordinatedScrollingNodes(
 
     switch positioningBehavior {
     case .Stationary:
-        if layer.ancestorCompositingLayer() == nil {
+        if layer.ancestorCompositingLayerSwift() == nil {
             return overflowNodeIDs
         }
         collectStationaryLayerRelatedOverflowNodes(layer, &overflowNodeIDs)
@@ -5938,8 +6108,8 @@ extension WebCore.RenderLayerCompositor {
         var scrollingTreeState = WebCore.ScrollingTreeState()
         scrollingTreeState.hasParent = true
 
-        if !m_renderView.get().frame().isMainFrame() {
-            let parentNodeID = frameHostingNodeForFrame(m_renderView.get().frame())
+        if !renderViewForSwift().frame().isMainFrame() {
+            let parentNodeID = frameHostingNodeForFrame(renderViewForSwift().frame())
             scrollingTreeState.setParentNodeIDForSwift(optionalNodeID(parentNodeID))
             scrollingTreeState.hasParent = parentNodeID != nil
         }
@@ -5972,7 +6142,6 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public static func asyncScrollableContainerNodeID(_ renderer: borrowing WebCore.RenderObject) -> WebCore.OptionalScrollingNodeID {
-        let renderer = copy renderer
         guard let enclosingLayer = renderer.enclosingLayer() else {
             return .init()
         }
@@ -5994,7 +6163,7 @@ extension WebCore.RenderLayerCompositor {
 
         var containerScrollingNodeID: WebCore.ScrollingNodeID?
         traverseRenderLayerAncestors(enclosingLayer) { ancestorLayer, isContainingBlockChain, _ in
-            if isContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflow() {
+            if isContainingBlockChain && ancestorLayer.hasCompositedScrollableOverflowSwift() {
                 containerScrollingNodeID = layerScrollingNodeID(ancestorLayer)
                 return true
             }
@@ -6048,13 +6217,13 @@ extension WebCore.RenderLayerCompositor {
             return
         }
 
-        if m_renderView.get().settings().fixedBackgroundsPaintRelativeToDocument() {
+        if renderViewForSwift().settings().fixedBackgroundsPaintRelativeToDocument() {
             return
         }
 
         let scrollingCoordinator = scrollingCoordinator()!
 
-        let rootScrollingNodeID = m_renderView.get().frameView().scrollingNodeID()
+        let rootScrollingNodeID = renderViewForSwift().frameView().scrollingNodeID()
         var nodesToClear = scrollingNodeIDsForSwift()
 
         func clearSynchronousReasonsOnNonRootNodes() {
@@ -6137,7 +6306,7 @@ extension WebCore.RenderLayerCompositor {
 
     private func documentHasHDRContent() -> Bool {
         #if HAVE_SUPPORT_HDR_DISPLAY
-        return m_renderView.get().document().hasHDRContent()
+        return renderViewForSwift().document().hasHDRContent()
         #else
         return false
         #endif
@@ -6147,7 +6316,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func scheduleRenderingUpdate() {
-        assert(!m_flushingLayers)
+        assert(!flushingLayersForSwift())
         page().scheduleRenderingUpdate(WebCore.RenderingUpdateSteps(.LayerFlush))
     }
 
@@ -6196,14 +6365,14 @@ extension WebCore.RenderLayerCompositor {
     @implementation
     public func layerTiledBackingUsageChanged(_ graphicsLayer: WebCore.GraphicsLayer?, _ usingTiledBacking: Bool) {
         if usingTiledBacking {
-            m_layersWithTiledBackingCount &+= 1
+            setLayersWithTiledBackingCountForSwift(layersWithTiledBackingCountForSwift() &+ 1)
             guard let graphicsLayer, let tiledBacking = graphicsLayer.tiledBacking() else {
                 preconditionFailure()
             }
             tiledBacking.setIsInWindow(page().isInWindow())
         } else {
-            assert(m_layersWithTiledBackingCount > 0)
-            m_layersWithTiledBackingCount &-= 1
+            assert(layersWithTiledBackingCountForSwift() > 0)
+            setLayersWithTiledBackingCountForSwift(layersWithTiledBackingCountForSwift() &- 1)
         }
     }
 
@@ -6267,7 +6436,7 @@ extension WebCore.RenderLayerCompositor {
         _ = layer.ensureBacking()
 
         if layer.isRenderViewLayer() && useCoordinatedScrollingForLayer(layer) {
-            let frameView = m_renderView.get().frameView()
+            let frameView = renderViewForSwift().frameView()
             if let scrollingCoordinator = scrollingCoordinator() {
                 scrollingCoordinator.frameViewRootLayerDidChange(frameView)
             }
@@ -6303,7 +6472,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func canAccelerateVideoRendering(_ video: WebCore.RenderVideo) -> Bool {
-        if !m_hasAcceleratedCompositing {
+        if !hasAcceleratedCompositingForSwift() {
             return false
         }
 
@@ -6323,7 +6492,7 @@ extension WebCore.RenderLayerCompositor {
 
         #if ENABLE_SCROLLING_THREAD
         if let clipLayer, WebCore.RenderLayerCompositor.isSameGraphicsLayer(layerForClipping, clipLayer) {
-            let renderView = m_renderView.get()
+            let renderView = renderViewForSwift()
             WebCore.updateGraphicsLayerEventRegion(
                 nil,
                 clipLayer,
@@ -6341,7 +6510,7 @@ extension WebCore.RenderLayerCompositor {
     }
 
     private func insetClipLayerRect() -> WebCore.FloatRect {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         let scrollPos = frameView.scrollPosition()
         let totalSize = frameView.totalContentsSize()
         let visibleSize = frameView.sizeForVisibleContent(.No)
@@ -6369,7 +6538,11 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        for entry in clippingStack {
+        // Collected child-to-ancestor; commit in ancestor-to-child (reverse) order without reversing in place.
+        var idx = clippingStack.count
+        while idx > 0 {
+            idx -= 1
+            let entry = clippingStack[idx]
             backing.appendPendingAncestorClippingData(entry.clippingLayer, entry.clipRect, entry.isOverflowScroll, entry.shapeBox)
         }
         return backing.commitPendingAncestorClippingData()
@@ -6385,14 +6558,14 @@ extension WebCore.RenderLayerCompositor {
     private func computeAncestorClippingStack(
         _ layer: WebCore.RenderLayer,
         _ compositingAncestor: WebCore.RenderLayer?
-    ) -> [PendingAncestorClipEntry] {
+    ) -> UniqueArray<PendingAncestorClipEntry> {
         // On first pass in WK1, the root may not have become composited yet.
         guard let compositingAncestor else {
-            return []
+            return UniqueArray()
         }
 
-        // We'll start by building a child-to-ancestors stack (collected in child-to-ancestor order, then reversed).
-        var newStack: [PendingAncestorClipEntry] = []
+        // We'll start by building a child-to-ancestors stack (iterated in reverse by updateAncestorClippingStack).
+        var newStack = UniqueArray<PendingAncestorClipEntry>()
 
         // Walk up the containing block chain to composited ancestor, prepending an entry to the clip stack for:
         // * each composited scrolling layer
@@ -6401,6 +6574,7 @@ extension WebCore.RenderLayerCompositor {
         var currentClippedLayer = layer
 
         func pushNonScrollableClip(
+            _ stack: inout UniqueArray<PendingAncestorClipEntry>,
             _ clippedLayer: WebCore.RenderLayer,
             _ clippingRoot: WebCore.RenderLayer,
             _ respectClip: WebCore.ShouldRespectOverflowClip = WebCore.IgnoreOverflowClip
@@ -6422,10 +6596,10 @@ extension WebCore.RenderLayerCompositor {
 
             clipRect.makeRenderable()
 
-            let offset = layer.convertToLayerCoords(clippingRoot, WebCore.LayoutPoint(), WebCore.RenderLayer.AdjustForColumns)
+            let offset = layer.convertToLayerCoordsSwift(clippingRoot, WebCore.LayoutPoint(), WebCore.RenderLayer.AdjustForColumns)
             clipRect.moveBy(WebCore.LayoutPoint(negatedLayoutUnit(offset.x()), negatedLayoutUnit(offset.y())))
 
-            newStack.append(
+            stack.append(
                 PendingAncestorClipEntry(
                     clippingLayer: clippedLayer,
                     clipRect: WebCore.LayoutRoundedRect(clipRect, WebCore.LayoutRoundedRect.Radii()),
@@ -6440,12 +6614,13 @@ extension WebCore.RenderLayerCompositor {
                 let canUseDescendantClip = canUseDescendantClippingLayer(ancestorLayer)
                 if haveNonScrollableClippingIntermediateLayer {
                     pushNonScrollableClip(
+                        &newStack,
                         currentClippedLayer,
                         ancestorLayer,
                         !canUseDescendantClip ? WebCore.RespectOverflowClip : WebCore.IgnoreOverflowClip
                     )
                 } else if !canUseDescendantClip && newStack.isEmpty {
-                    pushNonScrollableClip(currentClippedLayer, ancestorLayer, WebCore.RespectOverflowClip)
+                    pushNonScrollableClip(&newStack, currentClippedLayer, ancestorLayer, WebCore.RespectOverflowClip)
                 }
 
                 return true
@@ -6457,14 +6632,14 @@ extension WebCore.RenderLayerCompositor {
                 }
 
                 let hasBorderRadius = box[.Style].hasBorderRadius()
-                if ancestorLayer.hasCompositedScrollableOverflow() {
+                if ancestorLayer.hasCompositedScrollableOverflowSwift() {
                     if haveNonScrollableClippingIntermediateLayer {
-                        pushNonScrollableClip(currentClippedLayer, ancestorLayer)
+                        pushNonScrollableClip(&newStack, currentClippedLayer, ancestorLayer)
                         haveNonScrollableClippingIntermediateLayer = false
                     }
 
                     var clipRoundedRect = parentRelativeScrollableRect(ancestorLayer, ancestorLayer)
-                    let offset = layer.convertToLayerCoords(ancestorLayer, WebCore.LayoutPoint(), WebCore.RenderLayer.AdjustForColumns)
+                    let offset = layer.convertToLayerCoordsSwift(ancestorLayer, WebCore.LayoutPoint(), WebCore.RenderLayer.AdjustForColumns)
                     clipRoundedRect.moveBy(WebCore.LayoutPoint(negatedLayoutUnit(offset.x()), negatedLayoutUnit(offset.y())))
 
                     newStack.append(
@@ -6478,14 +6653,14 @@ extension WebCore.RenderLayerCompositor {
                     currentClippedLayer = ancestorLayer
                 } else if box.hasNonVisibleOverflow() && hasBorderRadius {
                     if haveNonScrollableClippingIntermediateLayer {
-                        pushNonScrollableClip(currentClippedLayer, ancestorLayer)
+                        pushNonScrollableClip(&newStack, currentClippedLayer, ancestorLayer)
                         haveNonScrollableClippingIntermediateLayer = false
                     }
 
                     let borderShape = WebCore.borderShapeForRendererRect(box, box.borderBoxRect())
                     var clipRoundedRect = borderShape.deprecatedInnerRoundedRect()
 
-                    let offset = layer.convertToLayerCoords(ancestorLayer, WebCore.LayoutPoint(), WebCore.RenderLayer.AdjustForColumns)
+                    let offset = layer.convertToLayerCoordsSwift(ancestorLayer, WebCore.LayoutPoint(), WebCore.RenderLayer.AdjustForColumns)
                     clipRoundedRect.moveBy(WebCore.LayoutPoint(negatedLayoutUnit(offset.x()), negatedLayoutUnit(offset.y())))
 
                     newStack.append(
@@ -6505,9 +6680,6 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        if newStack.count > 1 {
-            newStack.reverse()
-        }
         return newStack
     }
 
@@ -6515,15 +6687,17 @@ extension WebCore.RenderLayerCompositor {
     private func beginWillChangeAreaEstimate(_ state: inout RenderLayerWillChangeState) {
         state.hasWillChangeAreaEstimate = false
 
-        if m_ignoresWillChangeOverBudget {
-            if WTF.MonotonicTime.now().secondsSinceEpoch().seconds() < m_willChangeBudgetBackoffEndTime.secondsSinceEpoch().seconds() {
+        if ignoresWillChangeOverBudgetForSwift() {
+            if WTF.MonotonicTime.now().secondsSinceEpoch().seconds()
+                < willChangeBudgetBackoffEndTimeForSwift().secondsSinceEpoch().seconds()
+            {
                 return
             }
-            m_ignoresWillChangeOverBudget = false
+            setIgnoresWillChangeOverBudgetForSwift(false)
             rootRenderLayer().setDescendantsNeedCompositingRequirementsTraversal()
         }
 
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         let visibleRect = WebCore.FloatRect(frameView.visibleContentRect())
         #if WTF_PLATFORM_IOS_FAMILY
         // Safety: copies the rect out of the temporary that exposedContentRect() returns, which lives to the end of the statement.
@@ -6550,22 +6724,24 @@ extension WebCore.RenderLayerCompositor {
 
         if state.willChangeArea <= state.willChangeAreaBudget {
             if state.willChangeArea < state.willChangeAreaBudget / 2 {
-                m_willChangeBudgetBackoffDuration = WTF.Seconds(initialWillChangeBudgetBackoffSeconds)
+                setWillChangeBudgetBackoffDurationForSwift(WTF.Seconds(initialWillChangeBudgetBackoffSeconds))
             }
             return false
         }
 
-        m_ignoresWillChangeOverBudget = true
-        m_willChangeBudgetBackoffEndTime = WTF.MonotonicTime.fromRawSeconds(
-            WTF.MonotonicTime.now().secondsSinceEpoch().seconds() + m_willChangeBudgetBackoffDuration.seconds()
+        setIgnoresWillChangeOverBudgetForSwift(true)
+        setWillChangeBudgetBackoffEndTimeForSwift(
+            WTF.MonotonicTime.fromRawSeconds(
+                WTF.MonotonicTime.now().secondsSinceEpoch().seconds() + willChangeBudgetBackoffDurationForSwift().seconds()
+            )
         )
-        let nextBackoff = min(m_willChangeBudgetBackoffDuration.seconds() * 2, maximumWillChangeBudgetBackoffSeconds)
-        m_willChangeBudgetBackoffDuration = WTF.Seconds(nextBackoff)
+        let nextBackoff = min(willChangeBudgetBackoffDurationForSwift().seconds() * 2, maximumWillChangeBudgetBackoffSeconds)
+        setWillChangeBudgetBackoffDurationForSwift(WTF.Seconds(nextBackoff))
         return true
     }
 
     private func requiresCompositingForScrollableFrame(_ queryData: inout WebCore.RenderLayerCompositor.RequiresCompositingData) -> Bool {
-        if m_renderView.get().frameView().frame().isMainFrame() {
+        if renderViewForSwift().frameView().frame().isMainFrame() {
             return false
         }
 
@@ -6574,7 +6750,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         #if canImport(Darwin) || USE_COORDINATED_GRAPHICS // PLATFORM(COCOA) || USE(COORDINATED_GRAPHICS)
-        if !m_renderView.get().settings().asyncFrameScrollingEnabled() {
+        if !renderViewForSwift().settings().asyncFrameScrollingEnabled() {
             return false
         }
         #endif
@@ -6585,18 +6761,18 @@ extension WebCore.RenderLayerCompositor {
 
         if queryData.layoutUpToDate == .No {
             queryData.reevaluateAfterLayout = true
-            return m_renderView.get().isComposited()
+            return renderViewForSwift().isComposited()
         }
 
-        return m_renderView.get().frameView().isScrollable()
+        return renderViewForSwift().frameView().isScrollable()
     }
 
     func isAsyncScrollableStickyLayerForSwift(_ layer: borrowing WebCore.RenderLayer) -> Bool {
         assert(layer.renderer().isStickilyPositioned())
 
-        let enclosingOverflowLayer = layer.enclosingOverflowClipLayer(WebCore.ExcludeSelf)
+        let enclosingOverflowLayer = layer.enclosingOverflowClipLayerSwift(WebCore.ExcludeSelf)
 
-        if let enclosingOverflowLayer, enclosingOverflowLayer.hasCompositedScrollableOverflow() {
+        if let enclosingOverflowLayer, enclosingOverflowLayer.hasCompositedScrollableOverflowSwift() {
             return true
         }
 
@@ -6622,9 +6798,8 @@ extension WebCore.RenderLayerCompositor {
         _ layer: borrowing WebCore.RenderLayer,
         _ ancestorLayer: WebCore.RenderLayer?
     ) -> WebCore.LayoutRoundedRect {
-        let layer = copy layer
         // FIXME: ancestorLayer needs to be always non-null, so should become a reference.
-        guard let ancestorLayer else {
+        if ancestorLayer == nil {
             guard let scrollableArea = layer.scrollableArea() else {
                 return WebCore.LayoutRoundedRect(WebCore.LayoutRect(), WebCore.LayoutRoundedRect.Radii())
             }
@@ -6648,7 +6823,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // FIXME: broken for columns.
-        let offset = layer.convertToLayerCoords(
+        let offset = layer.convertToLayerCoordsSwift(
             ancestorLayer,
             rectLocation,
             WebCore.RenderLayer.DontAdjustForColumns
@@ -6673,7 +6848,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func visibleRectForLayerFlushing() -> WebCore.FloatRect {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         #if WTF_PLATFORM_IOS_FAMILY
         // Safety: copies the rect out of the temporary that exposedContentRect() returns, which lives to the end of the statement.
         return unsafe frameView.exposedContentRect().raw().pointee
@@ -6713,19 +6888,18 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if rootLayerAttachment() == WebCore.RenderLayerCompositor.RootLayerUnattached {
-            m_shouldFlushOnReattach = true
+            setShouldFlushOnReattachForSwift(true)
             return
         }
 
-        assert(!m_flushingLayers)
-        m_flushingLayers = true
+        assert(!flushingLayersForSwift())
+        setFlushingLayersForSwift(true)
         if let rootLayer = rootGraphicsLayer() {
             let visibleRect = visibleRectForLayerFlushing()
             WebCore.lockScrollingTreeHitTestingAndFlushRootLayer(scrollingCoordinator(), rootLayer, visibleRect)
         }
-        assert(m_flushingLayers)
-        m_flushingLayers = false
-
+        assert(flushingLayersForSwift())
+        setFlushingLayersForSwift(false)
         #if WTF_PLATFORM_IOS_FAMILY
         updateScrollCoordinatedLayersAfterFlushIncludingSubframes()
 
@@ -6734,7 +6908,7 @@ extension WebCore.RenderLayerCompositor {
         }
         #endif
 
-        m_layerFlushCount &+= 1
+        setLayerFlushCountForSwift(layerFlushCountForSwift() &+ 1)
     }
 
     #if WTF_PLATFORM_IOS_FAMILY
@@ -6745,7 +6919,7 @@ extension WebCore.RenderLayerCompositor {
         updateScrollCoordinatedLayersAfterFlush()
 
         let currentPage = page()
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         var frame = WebCore.nextLocalFrameInTree(currentPage, frameView, nil)
         while let currentFrame = frame {
             if let view = currentFrame.contentRenderer() {
@@ -6783,7 +6957,7 @@ extension WebCore.RenderLayerCompositor {
     }
 
     func documentOverlayHostLayer() -> WebCore.GraphicsLayer? {
-        if !isRootFrameCompositor() || !m_compositing {
+        if !isRootFrameCompositor() || !compositingForSwift() {
             return nil
         }
 
@@ -6835,7 +7009,7 @@ extension WebCore.RenderLayerCompositor {
         if renderer.isStickilyPositioned() {
             // Use rectangle that represents union of all possible sticky element positions,
             // because it could be moved around without re-computing overlap.
-            let scrollInflated = m_renderView.get().frameView().fixedScrollableAreaBoundsInflatedForScrolling(bounds)
+            let scrollInflated = renderViewForSwift().frameView().fixedScrollableAreaBoundsInflatedForScrolling(bounds)
             guard let box = renderer.asRenderBoxModelObject() else {
                 preconditionFailure()
             }
@@ -6868,11 +7042,11 @@ extension WebCore.RenderLayerCompositor {
         let rendererObject: WebCore.RenderObject = renderer
         if renderer.isFixedPositioned(),
             let container = rendererObject.container(),
-            WebCore.RenderObject.isSameRenderer(container, m_renderView.get())
+            WebCore.RenderObject.isSameRenderer(container, renderViewForSwift())
         {
             // Because fixed elements get moved around without re-computing overlap, we have to compute an overlap
             // rect that covers all the locations that the fixed element could move to.
-            return m_renderView.get().frameView().fixedScrollableAreaBoundsInflatedForScrolling(bounds)
+            return renderViewForSwift().frameView().fixedScrollableAreaBoundsInflatedForScrolling(bounds)
         }
         return bounds
     }
@@ -6903,7 +7077,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func updateCompositingForLayerTreeAsTextDump() {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
 
         frameView.updateLayoutAndStyleIfNeededRecursive(WebCore.LayoutOptionSet(.UpdateCompositingLayers))
 
@@ -6960,7 +7134,7 @@ extension WebCore.RenderLayerCompositor {
         // its repaint rects, they must be included here.
         if options.contains(.IncludeRepaintRects) {
             var stream = WTF.TextStream()
-            stream.append(m_renderView.get().frameView().trackedRepaintRectsAsText())
+            stream.append(renderViewForSwift().frameView().trackedRepaintRectsAsText())
             stream.append(layerTreeText)
             return stream.release()
         }
@@ -7035,7 +7209,7 @@ extension WebCore.RenderLayerCompositor {
                 WebCore.updatePluginScrollingNodeAttachment(
                     scrollingCoordinator,
                     renderer,
-                    m_renderView.get().frame().rootFrame().frameID(),
+                    renderViewForSwift().frame().rootFrame().frameID(),
                     hostingNodeID,
                     isVisible
                 )
@@ -7070,7 +7244,7 @@ extension WebCore.RenderLayerCompositor {
             if let frameRootScrollingNodeID = contentsRenderView.frameView().scrollingNodeID().value {
                 if isVisible {
                     _ = scrollingCoordinator.insertNode(
-                        m_renderView.get().frame().rootFrame().frameID(),
+                        renderViewForSwift().frame().rootFrame().frameID(),
                         .Subframe,
                         frameRootScrollingNodeID,
                         frameHostingNodeID,
@@ -7098,7 +7272,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         if isInWindow {
-            if m_rootLayerAttachment != WebCore.RenderLayerCompositor.RootLayerUnattached {
+            if rootLayerAttachmentForSwift() != WebCore.RenderLayerCompositor.RootLayerUnattached {
                 return
             }
 
@@ -7111,7 +7285,7 @@ extension WebCore.RenderLayerCompositor {
             updateScrollCoordinatedLayersAfterFlush()
             #endif
         } else {
-            if m_rootLayerAttachment == WebCore.RenderLayerCompositor.RootLayerUnattached {
+            if rootLayerAttachmentForSwift() == WebCore.RenderLayerCompositor.RootLayerUnattached {
                 return
             }
 
@@ -7145,6 +7319,26 @@ extension WebCore.RenderLayerCompositor {
     }
     #endif
 
+    @inline(never)
+    private static func hasActiveCompositingKeyframeEffect(
+        _ renderer: borrowing WebCore.RenderLayerModelObject,
+        _ allowOpacity: Bool
+    ) -> Bool {
+        (WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Opacity) && allowOpacity)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Filter)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .BackdropFilter)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .WebkitBackdropFilter)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Translate)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Scale)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Rotate)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Transform)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetAnchor)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetDistance)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetPath)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetPosition)
+            || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetRotate)
+    }
+
     /// Whether the renderer requires compositing for active or running animations.
     @cxx
     @implementation
@@ -7153,26 +7347,17 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        if let styleable = WebCore.Styleable.fromRenderer(renderer).value {
-            if styleable.hasRunningAcceleratedAnimations() {
-                return true
-            }
+        switch WebCore.rendererAnimationCompositingState(renderer) {
+        case .None:
+            return false
+        case .RunningAccelerated:
+            return true
+        case .HasEffectStack:
             let allowOpacity = usesCompositing() || hasCompositingTrigger(.AnimatedOpacity)
-            return (WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Opacity) && allowOpacity)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Filter)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .BackdropFilter)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .WebkitBackdropFilter)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Translate)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Scale)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Rotate)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Transform)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetAnchor)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetDistance)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetPath)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetPosition)
-                || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .OffsetRotate)
+            return Self.hasActiveCompositingKeyframeEffect(renderer, allowOpacity)
+        @unknown default:
+            return false
         }
-        return false
     }
 
     /// Whether the renderer requires compositing for 3D transforms, backface visibility, or transform animations.
@@ -7189,7 +7374,7 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        var compositingPolicy = m_compositingPolicy
+        var compositingPolicy = compositingPolicyForSwift()
         #if canImport(Darwin) || WTF_PLATFORM_GTK || WTF_PLATFORM_WPE
         var size = WebCore.IntSize()
         var ignoredHDR = false
@@ -7265,7 +7450,7 @@ extension WebCore.RenderLayerCompositor {
             return true
         }
 
-        if m_compositingPolicy == .Normal {
+        if compositingPolicyForSwift() == .Normal {
             // An HDR canvas painted into its enclosing layer would make that whole layer HDR, and so would
             // also show other content painted into it (e.g. canvases with "standard" tone mapping) in HDR.
             if compositingStrategy == WebCore.CanvasPaintedToEnclosingLayer && hasHDRContext {
@@ -7295,7 +7480,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func isRunningTransformAnimation(_ renderer: WebCore.RenderLayerModelObject) -> Bool {
-        if !hasCompositingTrigger(.Animation) {
+        if !hasCompositingTrigger(.Animation) || !WebCore.rendererHasKeyframeEffectStack(renderer) {
             return false
         }
 
@@ -7318,7 +7503,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func requiresScrollLayer(_ attachment: WebCore.RenderLayerCompositor.RootLayerAttachment) -> Bool {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
 
         // This applies when the application UI handles scrolling, in which case RenderLayerCompositor doesn't need to manage it.
         if frameView.delegatedScrollingMode() == .DelegatedToNativeScrollView && isMainFrameCompositor() {
@@ -7339,30 +7524,29 @@ extension WebCore.RenderLayerCompositor {
         _ clip: WebCore.FloatRect,
         _ behavior: WebCore.GraphicsLayerPaintBehaviors
     ) {
-        let graphicsLayer = copy graphicsLayer
         let pixelSnappedRectForIntegralPositionedItems = WebCore.snappedIntRect(WebCore.LayoutRect(clip))
         if WebCore.RenderLayerCompositor.isSameGraphicsLayer(
             graphicsLayer,
             graphicsLayerForSwift(.HorizontalScrollbarContainer)
         ) {
             WebCore.RenderLayerCompositor.paintScrollbarWithContext(
-                m_renderView.get().frameView().horizontalScrollbar(),
+                renderViewForSwift().frameView().horizontalScrollbar(),
                 context,
                 pixelSnappedRectForIntegralPositionedItems,
-                m_viewBackgroundColor
+                viewBackgroundColorForSwift()
             )
         } else if WebCore.RenderLayerCompositor.isSameGraphicsLayer(
             graphicsLayer,
             graphicsLayerForSwift(.VerticalScrollbarContainer)
         ) {
             WebCore.RenderLayerCompositor.paintScrollbarWithContext(
-                m_renderView.get().frameView().verticalScrollbar(),
+                renderViewForSwift().frameView().verticalScrollbar(),
                 context,
                 pixelSnappedRectForIntegralPositionedItems,
-                m_viewBackgroundColor
+                viewBackgroundColorForSwift()
             )
         } else if WebCore.RenderLayerCompositor.isSameGraphicsLayer(graphicsLayer, graphicsLayerForSwift(.ScrollCorner)) {
-            let frameView = m_renderView.get().frameView()
+            let frameView = renderViewForSwift().frameView()
             let scrollCorner = frameView.scrollCornerRect()
             context.save()
             context.translate(WebCore.FloatSize(Float(-scrollCorner.x()), Float(-scrollCorner.y())))
@@ -7437,7 +7621,7 @@ extension WebCore.RenderLayerCompositor {
     @cxx
     @implementation
     public func enclosingFrameViewVisibleSize() -> WebCore.FloatSize {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         #if WTF_PLATFORM_IOS_FAMILY
         // Safety: reads the rect in the temporary that exposedContentRect() returns, which lives to the end of the statement.
         return unsafe frameView.exposedContentRect().raw().pointee.size()
@@ -7463,7 +7647,7 @@ extension WebCore.RenderLayerCompositor {
     }
 
     func viewHasTransparentBackgroundForSwift(_ backgroundColor: inout WebCore.Color) -> Bool {
-        let frameView = m_renderView.get().frameView()
+        let frameView = renderViewForSwift().frameView()
         if frameView.isTransparent() {
             backgroundColor = WebCore.Color()
             return true
@@ -7546,10 +7730,10 @@ extension WebCore.RenderLayerCompositor {
             return false
         }
 
-        let currentPolicy = m_compositingPolicy
+        let currentPolicy = compositingPolicyForSwift()
         if let overridePolicy = page().compositingPolicyOverride().value {
-            m_compositingPolicy = overridePolicy
-            return m_compositingPolicy != currentPolicy
+            setCompositingPolicyForSwift(overridePolicy)
+            return compositingPolicyForSwift() != currentPolicy
         }
 
         if !canUpdateCompositingPolicy() {
@@ -7574,10 +7758,9 @@ extension WebCore.RenderLayerCompositor {
             return currentState.isUnrestricted
         }
 
-        m_compositingPolicy = isUnrestricted ? .Normal : .Conservative
-
-        let didChangePolicy = currentPolicy != m_compositingPolicy
-        if didChangePolicy && m_compositingPolicy == .Conservative {
+        setCompositingPolicyForSwift(isUnrestricted ? .Normal : .Conservative)
+        let didChangePolicy = currentPolicy != compositingPolicyForSwift()
+        if didChangePolicy && compositingPolicyForSwift() == .Conservative {
             impulseCompositingPolicyHysteresis()
         }
 
@@ -7612,7 +7795,7 @@ extension WebCore.RenderLayerCompositor {
             && (oldOverscrollBehaviorX != renderer[.Style].overscrollBehaviorX()
                 || oldOverscrollBehaviorY != renderer[.Style].overscrollBehaviorY())
         {
-            if let layer = m_renderView.get().layer() {
+            if let layer = renderViewForSwift().layer() {
                 layer.setNeedsCompositingGeometryUpdate()
             }
         }
@@ -7639,9 +7822,9 @@ extension WebCore.RenderLayerCompositor {
     ) -> Bool {
         assert(layer.renderer().isStickilyPositioned())
 
-        let enclosingOverflowLayer = layer.enclosingOverflowClipLayer(WebCore.ExcludeSelf)
+        let enclosingOverflowLayer = layer.enclosingOverflowClipLayerSwift(WebCore.ExcludeSelf)
 
-        if let enclosingOverflowLayer, enclosingOverflowLayer.hasCompositedScrollableOverflow() {
+        if let enclosingOverflowLayer, enclosingOverflowLayer.hasCompositedScrollableOverflowSwift() {
             enclosingAcceleratedOverflowLayer = enclosingOverflowLayer
             return true
         }

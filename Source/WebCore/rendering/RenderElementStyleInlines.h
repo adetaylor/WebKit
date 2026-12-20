@@ -27,6 +27,7 @@
 
 #include <WebCore/ElementInlines.h>
 #include <WebCore/RenderElementInlines.h>
+#include <WebCore/Settings.h>
 #include <WebCore/StyleComputedStyle+GettersInlines.h>
 #include <WebCore/StyleContainmentCheckerInlines.h>
 
@@ -106,12 +107,12 @@ inline bool RenderElement::canContainFixedPositionObjects(const Style::ComputedS
         || (isRenderBlock() && style.willChange().createsContainingBlockForOutOfFlowPositioned(isDocumentElementRenderer()));
 }
 
-inline bool RenderElement::canContainFixedPositionObjectsForSwift() const
+[[clang::always_inline]] inline bool RenderElement::canContainFixedPositionObjectsForSwift() const
 {
     return canContainFixedPositionObjects();
 }
 
-inline bool RenderElement::canContainAbsolutelyPositionedObjectsForSwift() const
+[[clang::always_inline]] inline bool RenderElement::canContainAbsolutelyPositionedObjectsForSwift() const
 {
     return canContainAbsolutelyPositionedObjects();
 }
@@ -123,8 +124,65 @@ inline bool RenderElement::isInTopLayerOrBackdropForSwift() const
 
 inline bool RenderObject::isInTopLayerOrBackdropForSwift() const
 {
-    auto* element = dynamicDowncast<RenderElement>(*this);
-    return element && element->isInTopLayerOrBackdropForSwift();
+    if (CheckedPtr element = dynamicDowncast<RenderElement>(*this))
+        return element->isInTopLayerOrBackdropForSwift();
+    return false;
+}
+
+ALWAYS_INLINE RenderElement* RenderObject::tryFastParentContainerForSwift(bool& handled) const
+{
+    bool skipped = false;
+    return tryFastParentContainerWithRepaintForSwift(nullptr, skipped, handled);
+}
+
+ALWAYS_INLINE RenderElement* RenderObject::tryFastParentContainerWithRepaintForSwift(const RenderLayerModelObject* repaintContainer, bool& repaintContainerSkipped, bool& handled) const
+{
+    repaintContainerSkipped = false;
+    if (!isRenderElement() || isRenderLineBreak()) {
+        handled = true;
+        return parent();
+    }
+    if (!uncheckedDowncast<const RenderElement>(*this).isInTopLayerOrBackdropForSwift()) [[likely]] {
+        auto pos = style().position();
+        if (pos == PositionType::Static || pos == PositionType::Relative || pos == PositionType::Sticky) [[likely]] {
+            handled = true;
+            return parent();
+        }
+        if (pos == PositionType::Absolute) [[likely]] {
+            // CheckedPtr::get() is LIFETIME_BOUND; the loop only reads side-effect-free const style/flag getters.
+            SUPPRESS_UNCHECKED_LOCAL auto* p = parent();
+            while (p && !p->canContainAbsolutelyPositionedObjects()) {
+                if (repaintContainer && repaintContainer == p)
+                    repaintContainerSkipped = true;
+                p = p->parent();
+            }
+            handled = true;
+            return p;
+        }
+    }
+    handled = false;
+    return nullptr;
+}
+
+ALWAYS_INLINE RenderObject* RenderObject::tryFastParentContainerObjectWithRepaintForSwift(const RenderLayerModelObject* repaintContainer, bool& repaintContainerSkipped, bool& handled) const
+{
+    return tryFastParentContainerWithRepaintForSwift(repaintContainer, repaintContainerSkipped, handled);
+}
+
+ALWAYS_INLINE RenderObject* RenderObject::parentObjectForSwift() const
+{
+    return parent();
+}
+
+ALWAYS_INLINE bool RenderElement::layerCreationAllowedForSubtreeForSwift() const
+{
+    if (!parent() || document().settings().layerBasedSVGEngineEnabled()) [[likely]]
+        return true;
+    for (CheckedPtr cur = parent(); cur; cur = cur->parent()) {
+        if (cur->isLegacyRenderSVGHiddenContainer()) [[unlikely]]
+            return false;
+    }
+    return true;
 }
 
 inline bool RenderElement::createsGroupForStyleExcludingClipPathAndMask(const Style::ComputedStyle& style)
@@ -204,7 +262,7 @@ inline bool RenderElement::shouldApplyPaintContainment() const
 
 inline bool RenderElement::visibleToHitTesting(const std::optional<HitTestRequest>& request) const
 {
-    auto isVisible = !request || request->userTriggered() ? usedStyle().visibility() == UsedVisibility::Visible : style().visibility() == Visibility::Visible;
+    auto isVisible = !request || request->userTriggered() ? usedVisibility() == UsedVisibility::Visible : style().visibility() == Visibility::Visible;
     return isVisible
         && !isSkippedContent()
         && ((request && request->ignoreCSSPointerEventsProperty()) || usedPointerEvents() != PointerEvents::None);

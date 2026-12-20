@@ -60,6 +60,7 @@
 #include <WebCore/ScrollBehavior.h>
 #include <WebCore/ScrollIntoViewContainer.h>
 #include <WebCore/TransformationMatrix.h>
+#include <wtf/Borrow.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/InlineWeakPtr.h>
 #include <wtf/Markable.h>
@@ -246,7 +247,12 @@ class RenderLayer final : private RefCountedWithInlineWeakPtr<RenderLayer> {
     WEBCORE_EXPORT ~RenderLayer();
 
     // Swift's retain and release of a layer (SWIFT_SHARED_REFERENCE).
-    SWIFT_UNSAFE void retainForSwift() const { ref(); }
+    SWIFT_UNSAFE void retainForSwift() const
+    {
+        const auto count = refCount();
+        RELEASE_ASSERT(count && count != ~0u);
+        ref();
+    }
     SWIFT_UNSAFE void releaseForSwift() const
     {
         // A reference released while the layer is destroyed was taken in its destructor. Not a RELEASE_ASSERT: the flag it
@@ -281,7 +287,12 @@ public:
         return refCount() - 1;
     }
 
-    WEBCORE_EXPORT static RenderLayer* fromOwnerHandle(uint64_t);
+    inline static RenderLayer* fromOwnerHandle(uint64_t);
+    uint64_t ownerHandle() const { return m_ownerHandle; }
+    static bool isSameLayer(const RenderLayer& a, const RenderLayer& b) { return &a == &b; }
+    static bool isSameLayer(const RenderLayer* a, const RenderLayer& b) { return a == &b; }
+    static bool isSameLayer(const RenderLayer& a, const RenderLayer* b) { return &a == b; }
+    static bool isSameLayer(const RenderLayer* a, const RenderLayer* b) { return a == b; }
 
     friend class RenderReplica;
     friend class RenderLayerBacking;
@@ -364,9 +375,13 @@ public:
     bool isCSSStackingContext() const { return m_isCSSStackingContext || m_forcedStackingContext; }
 
     // Gets the enclosing stacking context for this layer, excluding this layer itself.
-    RenderLayer* stackingContext() const
+    [[clang::always_inline]] RenderLayer* stackingContext() const
     {
-        return fromOwnerHandle(linkStackingContext());
+        for (auto* ancestor = parent(); ancestor; ancestor = ancestor->parent()) {
+            if (ancestor->isStackingContext())
+                return ancestor;
+        }
+        return nullptr;
     }
 
     // Gets the enclosing stacking container for this layer, possibly the layer
@@ -410,6 +425,8 @@ public:
         AllDescendantsNeedPositionUpdate = 1 << 3,
     };
 private:
+
+    bool hasLayerPositionDirtyBit(LayerPositionUpdates bit) const { return m_layerPositionDirtyBits.contains(bit); }
 
     // Adds the bit, and returns whether the bits lacked it.
     bool addLayerPositionDirtyBit(LayerPositionUpdates bit)
@@ -507,7 +524,7 @@ public:
     void setRequirementsTraversalDirtyBit()
     {
         m_compositingDirtyBits.add(V);
-        setAncestorsHaveCompositingDirtyFlag(Compositing::HasDescendantNeedingRequirementsTraversal);
+        propagateCompositingDirtyBitToAncestors(Compositing::HasDescendantNeedingRequirementsTraversal);
     }
 
     void setNeedsCompositingPaintOrderChildrenUpdate() { setRequirementsTraversalDirtyBit<Compositing::NeedsPaintOrderChildrenUpdate>(); }
@@ -515,13 +532,13 @@ public:
     void setDescendantsNeedCompositingRequirementsTraversal() { setRequirementsTraversalDirtyBit<Compositing::DescendantsNeedRequirementsTraversal>(); }
     void setSubsequentLayersNeedCompositingRequirementsTraversal() { setRequirementsTraversalDirtyBit<Compositing::SubsequentLayersNeedRequirementsTraversal>(); }
 
-    void setNeedsPostLayoutCompositingUpdateOnAncestors() { setAncestorsHaveCompositingDirtyFlag(Compositing::NeedsPostLayoutUpdate); }
+    void setNeedsPostLayoutCompositingUpdateOnAncestors() { propagateCompositingDirtyBitToAncestors(Compositing::NeedsPostLayoutUpdate); }
 
     template<Compositing V>
     void setBackingAndHierarchyTraversalDirtyBit()
     {
         m_compositingDirtyBits.add(V);
-        setAncestorsHaveCompositingDirtyFlag(Compositing::HasDescendantNeedingBackingOrHierarchyTraversal);
+        propagateCompositingDirtyBitToAncestors(Compositing::HasDescendantNeedingBackingOrHierarchyTraversal);
     }
 
     void setNeedsCompositingLayerConnection() { setBackingAndHierarchyTraversalDirtyBit<Compositing::NeedsLayerConnection>(); }
@@ -531,7 +548,7 @@ public:
     void setChildrenNeedCompositingGeometryUpdate() { setBackingAndHierarchyTraversalDirtyBit<Compositing::ChildrenNeedGeometryUpdate>(); }
     void setDescendantsNeedUpdateBackingAndHierarchyTraversal() { setBackingAndHierarchyTraversalDirtyBit<Compositing::DescendantsNeedBackingAndHierarchyTraversal>(); }
 
-    void setNeedsCompositingGeometryUpdateOnAncestors() { setAncestorsHaveCompositingDirtyFlag(Compositing::NeedsGeometryUpdate); }
+    void setNeedsCompositingGeometryUpdateOnAncestors() { propagateCompositingDirtyBitToAncestors(Compositing::NeedsGeometryUpdate); }
 
     bool needsCompositingRequirementsTraversal() const { return m_compositingDirtyBits.containsAny(computeCompositingRequirementsFlags()); }
     void clearCompositingRequirementsTraversalState()
@@ -547,6 +564,28 @@ public:
         m_compositingDirtyBits.remove(updateBackingOrHierarchyFlags());
     }
 
+    [[clang::always_inline]] void propagateDescendantNeedsPositionUpdateToAncestors()
+    {
+        for (auto* ancestor = parent(); ancestor && ancestor->addLayerPositionDirtyBit(LayerPositionUpdates::DescendantNeedsPositionUpdate); ancestor = ancestor->parent()) { }
+    }
+    [[clang::always_inline]] void markNeedsPositionUpdateAndPropagateToAncestors()
+    {
+        m_layerPositionDirtyBits.add(LayerPositionUpdates::NeedsPositionUpdate);
+        propagateDescendantNeedsPositionUpdateToAncestors();
+    }
+    [[clang::always_inline]] void dirtyVisibleDescendantStatusChain()
+    {
+        markNeedsPositionUpdateAndPropagateToAncestors();
+        for (auto* curr = this; curr && !curr->m_visibleDescendantStatusDirty; curr = curr->parent())
+            curr->m_visibleDescendantStatusDirty = true;
+    }
+    [[clang::always_inline]] void dirtyHasSelfPaintingLayerDescendantStatusChain()
+    {
+        for (auto* curr = this; curr && !curr->m_hasSelfPaintingLayerDescendantDirty; curr = curr->parent()) {
+            curr->m_hasSelfPaintingLayerDescendantDirty = true;
+            curr->markNeedsPositionUpdateAndPropagateToAncestors();
+        }
+    }
     bool needsAnyCompositingTraversal() const { return !m_compositingDirtyBits.isEmpty(); }
     void clearCompositingPaintOrderState() { m_compositingDirtyBits = { }; }
 
@@ -637,7 +676,12 @@ public:
     void dirtyChildrenInDOMOrderForSVG();
     void invalidateEnclosingSVGContainerSegmentation();
     bool shouldSkipRepaintAfterLayoutForSVG() const;
-    void setNeedsFullRepaintIfSVGContainerTransformChanged(const RenderLayerModelObject* repaintContainer);
+    [[clang::always_inline]] void setNeedsFullRepaintIfSVGContainerTransformChanged(const RenderLayerModelObject* repaintContainer)
+    {
+        if (m_isSVGLayer) [[unlikely]]
+            setNeedsFullRepaintIfSVGContainerTransformChangedSlow(repaintContainer);
+    }
+    void setNeedsFullRepaintIfSVGContainerTransformChangedSlow(const RenderLayerModelObject* repaintContainer);
     NODELETE bool isCompositedSVGPaintOrderChild() const;
     NODELETE bool paintsInlineInSVGContainer() const;
     bool isFlattenedByEnclosingSVGReferenceFilter() const;
@@ -849,9 +893,10 @@ public:
     }
     struct EnclosingCompositingLayerStatus {
         EnclosingCompositingLayerStatus() = default;
-        EnclosingCompositingLayerStatus(bool fullRepaintAlreadyScheduled, uint64_t layerHandle)
+        EnclosingCompositingLayerStatus(bool fullRepaintAlreadyScheduled, uint64_t layerHandle, RenderLayerModelObject* renderer = nullptr)
             : fullRepaintAlreadyScheduled(fullRepaintAlreadyScheduled)
             , layerHandle(layerHandle)
+            , m_renderer(renderer)
         {
         }
 
@@ -860,10 +905,19 @@ public:
             return fromOwnerHandle(layerHandle);
         }
 
+        RenderLayerModelObject* renderer() const { return m_renderer; }
+
         bool fullRepaintAlreadyScheduled { false };
         uint64_t layerHandle { 0 };
+    private:
+        SWIFT_UNAVAILABLE_IN_SWIFT RenderLayerModelObject* m_renderer { nullptr };
     };
+    static EnclosingCompositingLayerStatus makeEnclosingCompositingLayerStatus(bool fullRepaintAlreadyScheduled, const RenderLayer& target)
+    {
+        return { fullRepaintAlreadyScheduled, target.ownerHandle(), &target.renderer() };
+    }
     EnclosingCompositingLayerStatus enclosingCompositingLayerForRepaint(IncludeSelfOrNot = IncludeSelf) const;
+    inline bool anyAncestorSchedulesFullRepaint() const;
     // Same layer as enclosingCompositingLayerForRepaint().layer(), without computing fullRepaintAlreadyScheduled.
     RenderLayer* enclosingRepaintTargetLayer(IncludeSelfOrNot includeSelf = IncludeSelf) const
     {
@@ -1028,6 +1082,7 @@ public:
     NODELETE void setRepaintStatus(RepaintStatus);
     RepaintStatus repaintStatus() const { return m_repaintStatus; }
     bool needsFullRepaint() const { return m_repaintStatus == RepaintStatus::NeedsFullRepaint || m_repaintStatus == RepaintStatus::NeedsFullRepaintForOutOfFlowMovementLayout; }
+    bool hasSameRepaintContainer(const RenderLayer& other) const { return m_repaintContainer.get() == other.m_repaintContainer.get(); }
     NODELETE bool scheduledFullRepaintCoversContentPaintedBy(const RenderLayer& paintingLayer) const;
 
     LayoutUnit staticInlinePosition() const { return m_offsetForPosition.width(); }
@@ -1042,6 +1097,15 @@ public:
     inline bool isTransformed() const;
     // Note that this transform has the transform-origin baked in.
     TransformationMatrix* transform() const LIFETIME_BOUND { return m_transform.get(); }
+    bool hasTransformMatrix() const { return !!m_transform; }
+    bool copyTransformIfPresent(TransformationMatrix& out) const
+    {
+        if (!m_transform)
+            return false;
+        out = *m_transform;
+        return true;
+    }
+    bool rendererMayHaveNonScalingStrokeInSubtree() const { return m_renderer->mayHaveNonScalingStrokeInSubtree(); }
     // The transform by value, for Swift, which reads no interior pointer.
     std::optional<TransformationMatrix> transformValue() const { return m_transform ? std::optional { *m_transform } : std::nullopt; }
     bool copyTransformValue(TransformationMatrix& result) const
@@ -1059,7 +1123,7 @@ public:
     TransformationMatrix currentTransform(OptionSet<Style::TransformResolverOption>) const;
     TransformationMatrix currentTransform() const;
     TransformationMatrix renderableTransform(OptionSet<PaintBehavior>) const;
-    
+
     // Get the children transform (to apply a perspective on children), which is applied to transformed sublayers, but not this layer.
     // Returns true if the layer has a perspective.
     // Note that this transform has the perspective-origin baked in.
@@ -1078,6 +1142,7 @@ public:
     static FloatPoint evaluatePerspectiveOrigin(const Style::ComputedStyle&, FloatSize referenceBoxSize);
     static TransformationMatrix applyingPerspective(TransformationMatrix, const Style::ComputedStyle&, FloatPoint perspectiveOrigin);
     inline bool preserves3D() const;
+    inline void dirty3DTransformedDescendantStatusChain(); // Defined in RenderLayerStyleInlines.h.
     bool has3DTransform() const { return m_transform && !m_transform->isAffine(); }
     bool hasTransformedAncestor() const { return m_hasTransformedAncestor; }
     bool participatesInPreserve3D() const;
@@ -1152,7 +1217,7 @@ public:
     // If non-null, a non-ancestor composited layer that this layer paints into (it is sharing its backing store with this layer).
     RenderLayer* backingProviderLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return weakField(LayerWeakField::BackingProvider); }
     void setBackingProviderLayer(RenderLayer*, OptionSet<UpdateBackingSharingFlags>);
-    bool backingProviderLayerIs(const RenderLayer* layer) const
+    [[clang::always_inline]] bool backingProviderLayerIs(const RenderLayer* layer) const
     {
         if (!layer)
             return !backingProviderLayer();
@@ -1160,7 +1225,7 @@ public:
     }
     void disconnectFromBackingProviderLayer(OptionSet<UpdateBackingSharingFlags>);
 
-    bool paintsIntoProvidedBacking() const { return !!backingProviderLayer(); }
+    [[clang::always_inline]] bool paintsIntoProvidedBacking() const { return !!backingProviderLayer(); }
 
     RenderLayer* backingProviderLayerAtEndOfCompositingUpdate() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return weakField(LayerWeakField::BackingProviderAtEndOfCompositingUpdate); }
     void setBackingProviderLayerAtEndOfCompositingUpdate(RenderLayer* provider) { setWeakField(LayerWeakField::BackingProviderAtEndOfCompositingUpdate, provider); }
@@ -1173,7 +1238,7 @@ public:
     bool hasCompositedScrollingAncestor() const { return m_hasCompositedScrollingAncestor; }
     void setHasCompositedScrollingAncestor(bool hasCompositedScrollingAncestor) { m_hasCompositedScrollingAncestor = hasCompositedScrollingAncestor; }
 
-    bool usesCompositedScrolling() const;
+    NODELETE bool usesCompositedScrolling() const;
 
     // Layers with the same ScrollingScope are scrolled by some common ancestor scroller. Used for async scrolling.
     std::optional<ScrollingScope> boxScrollingScope() const { return m_boxScrollingScope; }
@@ -1342,6 +1407,7 @@ private:
     void setBackingProviderLayerInStore(RenderLayer* provider) { setWeakField(LayerWeakField::BackingProvider, provider); }
     RenderLayer* enclosingPaginationLayerInStore() const { return weakField(LayerWeakField::EnclosingPagination); }
     void setEnclosingPaginationLayerInStore(RenderLayer* layer) { setWeakField(LayerWeakField::EnclosingPagination, layer); }
+    void clearEnclosingPaginationLayerInStore() { setWeakField(LayerWeakField::EnclosingPagination, nullptr); }
     uint64_t LEGACY_NODELETE linkStackingContext() const;
     uint64_t linkEnclosingLayerInContainingBlockOrder() const;
     uint64_t LEGACY_NODELETE linkEnclosingOverflowClipLayer(IncludeSelfOrNot) const;
@@ -1383,15 +1449,24 @@ public:
     WEBCORE_EXPORT static void enterLayerFreeForbiddenScope();
     WEBCORE_EXPORT static void leaveLayerFreeForbiddenScope();
 private:
-    static unsigned s_layerFreeForbiddenCount;
+    [[clang::always_inline]] static void enterLayerFreeForbiddenScopeInline() { ++s_layerFreeForbiddenCount; }
+    [[clang::always_inline]] static void leaveLayerFreeForbiddenScopeInline()
+    {
+        RELEASE_ASSERT(s_layerFreeForbiddenCount);
+        --s_layerFreeForbiddenCount;
+    }
+    WEBCORE_EXPORT static unsigned s_layerFreeForbiddenCount;
+    void initializeLayerFlagsFromConstructor();
+    void omitFromZOrderTreeFromWriter();
+    WEBCORE_EXPORT static std::span<const InlineWeakPtr<RenderLayer>> s_ownerSlots;
     void appendViewLayersToPositiveList();
     void detachKeepingChildren();
-    size_t paintOrderListSize(PaintOrderList which) const
+    [[clang::always_inline]] size_t paintOrderListSize(PaintOrderList which) const
     {
         auto& list = which == PaintOrderList::Positive ? m_posZOrderList : which == PaintOrderList::Negative ? m_negZOrderList : m_normalFlowList;
         return list ? list->size() : 0;
     }
-    RenderLayer& paintOrderListLayerAt(PaintOrderList which, size_t index) const
+    [[clang::always_inline]] RenderLayer& paintOrderListLayerAt(PaintOrderList which, size_t index) const
     {
         auto& list = which == PaintOrderList::Positive ? m_posZOrderList : which == PaintOrderList::Negative ? m_negZOrderList : m_normalFlowList;
         auto* layer = list->at(index).get();
@@ -1606,6 +1681,8 @@ private:
     bool currentColorChangeRequiresFilterRepaint(const Style::ComputedStyle& oldStyle) const;
     // The inspector, which Swift does not import.
     void didAddOrRemoveScrollbars();
+    uint8_t collectDescendantDependentChildFlags();
+    bool applyOutOfFlowScrollOffsetAndScopeForSwift(LayoutPoint& localPoint);
 
     bool shouldBeSelfPaintingLayer() const;
 
@@ -1773,7 +1850,7 @@ private:
     // The weak references the store keeps for a layer. Each value is also the reference's bit in m_weakFieldsMayBeSet.
     enum class LayerWeakField : uint8_t { BackingProvider = 1 << 0, BackingProviderAtEndOfCompositingUpdate = 1 << 1, EnclosingPagination = 1 << 2 };
     // A clear bit means null, without asking the store.
-    uint64_t weakFieldHandle(LayerWeakField field) const
+    [[clang::always_inline]] uint64_t weakFieldHandle(LayerWeakField field) const
     {
         if (!(m_weakFieldsMayBeSet & std::to_underlying(field))) {
             ASSERT(!weakFieldHandleInStore(field));
@@ -1781,11 +1858,19 @@ private:
         }
         return weakFieldHandleInStore(field);
     }
-    SWIFT_UNAVAILABLE_IN_SWIFT RenderLayer* weakField(LayerWeakField field) const
+    [[clang::always_inline]] SWIFT_UNAVAILABLE_IN_SWIFT RenderLayer* weakField(LayerWeakField field) const
     {
         return fromOwnerHandle(weakFieldHandle(field));
     }
-    SWIFT_UNAVAILABLE_IN_SWIFT void setWeakField(LayerWeakField, RenderLayer*);
+    [[clang::always_inline]] SWIFT_UNAVAILABLE_IN_SWIFT void setWeakField(LayerWeakField field, RenderLayer* layer)
+    {
+        if (!layer && !(m_weakFieldsMayBeSet & std::to_underlying(field))) {
+            ASSERT(!weakFieldHandleInStore(field));
+            return;
+        }
+        setWeakFieldSlow(field, layer);
+    }
+    SWIFT_UNAVAILABLE_IN_SWIFT void setWeakFieldSlow(LayerWeakField, RenderLayer*);
     // The store's read of a LayerWeakField reference, whatever the bit. weakFieldHandle() returns 0 on a clear bit without it;
     // Debug builds call it anyway, and check that the store agrees.
     SWIFT_UNAVAILABLE_IN_SWIFT uint64_t weakFieldHandleInStore(LayerWeakField) const;
@@ -1849,6 +1934,70 @@ private:
 
     Paint::FrequencyTracker m_paintFrequencyTracker;
 
+    bool hasCompositingDirtyBit(Compositing bit) const { return m_compositingDirtyBits.contains(bit); }
+    bool addCompositingDirtyBit(Compositing bit)
+    {
+        if (m_compositingDirtyBits.contains(bit))
+            return false;
+        m_compositingDirtyBits.add(bit);
+        return true;
+    }
+    [[clang::always_inline]] void propagateCompositingDirtyBitToAncestors(Compositing flag)
+    {
+        for (auto* ancestor = paintOrderParent(); ancestor && ancestor->addCompositingDirtyBit(flag); ancestor = ancestor->paintOrderParent()) { }
+    }
+    [[clang::always_inline]] void dirtyHasViewportConstrainedDescendantStatusChain()
+    {
+        for (auto* curr = this; curr && !curr->m_hasViewportConstrainedDescendantStatusDirty; curr = curr->parent())
+            curr->m_hasViewportConstrainedDescendantStatusDirty = true;
+    }
+    [[clang::always_inline]] void setHasViewportConstrainedDescendantChain()
+    {
+        for (auto* curr = this; curr && (curr->m_hasViewportConstrainedDescendantStatusDirty || !curr->m_hasViewportConstrainedDescendant); curr = curr->parent()) {
+            curr->m_hasViewportConstrainedDescendant = true;
+            curr->m_hasViewportConstrainedDescendantStatusDirty = false;
+        }
+    }
+    uint16_t compositingDirtyBitsRawForSwift() const { return m_compositingDirtyBits.toRaw(); }
+    bool layerPositionDirtyBitsEmptyForSwift() const { return m_layerPositionDirtyBits.isEmpty(); }
+    bool hasReflectionPointerForSwift() const { return !!m_reflection; }
+    bool hasScrollableAreaForSwift() const { return !!m_scrollableArea; }
+    [[clang::always_inline]] bool hasParentForSwift() const { return !!parent(); }
+    [[clang::always_inline]] bool needsPositionUpdateForSwift() const
+    {
+        if (m_layerPositionDirtyBits.containsAny({ LayerPositionUpdates::NeedsPositionUpdate, LayerPositionUpdates::DescendantNeedsPositionUpdate }))
+            return true;
+        auto* p = parent();
+        return p && p->m_layerPositionDirtyBits.contains(LayerPositionUpdates::AllChildrenNeedPositionUpdate);
+    }
+    bool hasLayerFiltersForSwift() const { return m_hasLayerFilters; }
+    void setHasLayerFiltersForSwift(bool value) { m_hasLayerFilters = value; }
+    bool isPaintingSVGResourceLayerForSwift() const { return m_isPaintingSVGResourceLayer; }
+    void setIsPaintingSVGResourceLayerForSwift(bool value) { m_isPaintingSVGResourceLayer = value; }
+    LayoutPoint locationForSwift() const { return m_topLeft; }
+    LayoutSize offsetForPositionForSwift() const { return m_offsetForPosition; }
+    void setOffsetForPositionForSwift(LayoutSize value) { m_offsetForPosition = value; }
+    void setContentsScrollingScopeForSwift(std::optional<ScrollingScope> scope) { m_contentsScrollingScope = scope; }
+    void assignNextContentsScrollingScopeForSwift() { m_contentsScrollingScope = nextScrollingScope(); }
+    std::optional<LayoutSize> anchorScrollAdjustmentForSwift() const { return m_anchorScrollAdjustment; }
+    void setAnchorScrollAdjustmentForSwift(LayoutSize value) { m_anchorScrollAdjustment = value; }
+    void clearAnchorScrollAdjustmentForSwift() { m_anchorScrollAdjustment = std::nullopt; }
+    LayoutRect clippedOverflowRectForSwift() const { return m_repaintRects.clippedOverflowRect; }
+    RenderObject::RepaintRects repaintRectsValueForSwift() const { return m_repaintRects; }
+    void setRepaintRectsValueForSwift(const RenderObject::RepaintRects& value) { m_repaintRects = value; }
+    IntRect blockSelectionGapsBoundsForSwift() const { return m_blockSelectionGapsBounds; }
+    void setBlockSelectionGapsBoundsForSwift(IntRect value) { m_blockSelectionGapsBounds = value; }
+    std::optional<float> savedAlphaForTransparencyForSwift() const { return m_savedAlphaForTransparency; }
+    void setSavedAlphaForTransparencyForSwift(std::optional<float> value) { m_savedAlphaForTransparency = value; }
+    void trackPaintFrequencyForSwift(MonotonicTime timestamp) { m_paintFrequencyTracker.track(timestamp); }
+
+public:
+    [[clang::always_inline]] RenderLayerScrollableArea* scrollableAreaForSwift() const { return m_scrollableArea.get(); }
+    [[clang::always_inline]] bool hasChildrenForSwift() const { return !!lastChild(); }
+    IntSize sizeForSwift() const { return m_layerSize; }
+    void setBoxScrollingScopeForSwift(std::optional<ScrollingScope> scope) { m_boxScrollingScope = scope; }
+
+private:
     // Swift retains and releases a layer through its strong count (retainForSwift() and releaseForSwift(), which are
     // private). The layer's owner in RenderLayerOwners holds one of these references, and only its drop ends the layer:
     // if any other Swift reference is still held then, the drop traps, so C++ never frees a layer that Swift holds.
@@ -1886,6 +2035,77 @@ class RenderLayerFactory {
 
     static void setDropping(RenderLayer&);
     static void setOwnerHandle(RenderLayer&, uint64_t handle);
+    [[clang::always_inline]] static void linkChild(RenderLayer& child, RenderLayer& parent, RenderLayer* before)
+    {
+        RELEASE_ASSERT(child.m_swiftOwnerState == 1 && parent.m_swiftOwnerState == 1 && (!before || before->m_swiftOwnerState == 1));
+        RELEASE_ASSERT(&child != &parent);
+        RELEASE_ASSERT(!child.parent() && !child.previousSibling() && !child.nextSibling());
+        RELEASE_ASSERT(!before || before->parent() == &parent);
+        CheckedPtr previous = before ? before->previousSibling() : parent.lastChild();
+        if (previous) {
+            child.m_links.m_previous = previous.get();
+            previous->m_links.m_next = &child;
+        } else
+            parent.m_links.m_first = &child;
+        if (before) {
+            before->m_links.m_previous = &child;
+            child.m_links.m_next = before;
+        } else
+            parent.m_links.m_last = &child;
+        child.m_links.m_parent = &parent;
+    }
+    [[clang::always_inline]] static bool unlinkChildFromSiblings(RenderLayer& child, RenderLayer& parent)
+    {
+        RELEASE_ASSERT(child.m_swiftOwnerState == 1 && parent.m_swiftOwnerState == 1);
+        CheckedPtr previous = child.previousSibling();
+        CheckedPtr next = child.nextSibling();
+        if (previous)
+            previous->m_links.m_next = next.get();
+        if (next)
+            next->m_links.m_previous = previous.get();
+        if (parent.firstChild() == &child)
+            parent.m_links.m_first = next.get();
+        if (parent.lastChild() == &child)
+            parent.m_links.m_last = previous.get();
+        if (CheckedPtr otherParent = child.parent(); otherParent && otherParent.get() != &parent) {
+            if (otherParent->firstChild() == &child)
+                otherParent->m_links.m_first = next.get();
+            if (otherParent->lastChild() == &child)
+                otherParent->m_links.m_last = previous.get();
+            return true;
+        }
+        return false;
+    }
+    [[clang::always_inline]] static void clearLinks(RenderLayer& child)
+    {
+        child.m_links.m_previous = nullptr;
+        child.m_links.m_next = nullptr;
+        child.m_links.m_parent = nullptr;
+    }
+    [[clang::always_inline]] static void unlinkForDrop(RenderLayer& layer, bool teardown)
+    {
+        if (teardown) {
+            CheckedPtr parent = layer.parent();
+            CheckedPtr previous = layer.previousSibling();
+            CheckedPtr next = layer.nextSibling();
+            if (previous)
+                previous->m_links.m_next = next.get();
+            else if (parent)
+                parent->m_links.m_first = next.get();
+            if (next)
+                next->m_links.m_previous = previous.get();
+            else if (parent)
+                parent->m_links.m_last = previous.get();
+            for (CheckedPtr current = layer.firstChild(); current; current = current->nextSibling())
+                current->m_links.m_parent = nullptr;
+            layer.m_links.m_parent = nullptr;
+            layer.m_links.m_previous = nullptr;
+            layer.m_links.m_next = nullptr;
+            layer.m_links.m_first = nullptr;
+            layer.m_links.m_last = nullptr;
+        }
+        RELEASE_ASSERT(!layer.parent() && !layer.previousSibling() && !layer.nextSibling() && !layer.firstChild() && !layer.lastChild());
+    }
     [[clang::always_inline]] static void setParent(RenderLayer& layer, RenderLayer* link)
     {
         layer.m_links.m_parent = link;
@@ -1916,6 +2136,14 @@ class RenderLayerFactory {
 class RenderLayerPaintOrderListWriter {
     RenderLayerPaintOrderListWriter() = delete;
 
+    struct ZOrderCollectionResult {
+        uint16_t dirtyBits { 0 };
+        bool needsPosSort { false };
+        bool needsNegSort { false };
+    };
+    static ZOrderCollectionResult collectZOrderLists(RenderLayer& stackingContext);
+    static void collectZOrderListsSubtree(RenderLayer& stackingContext, RenderLayer& parent, ZOrderCollectionResult&, int32_t& lastPosZ, int32_t& lastNegZ, bool pageHasVisibilityAdjustment);
+
     // Empties the list and reserves the capacity. A list without a buffer gets one only for a non-zero capacity.
     [[clang::always_inline]] static void reset(RenderLayer& layer, PaintOrderList which, size_t capacity, bool shrinkToFit)
     {
@@ -1925,10 +2153,21 @@ class RenderLayerPaintOrderListWriter {
             list = makeUnique<Vector<InlineWeakPtr<RenderLayer>>>();
         if (!list)
             return;
-        list->clear();
-        if (shrinkToFit)
+        if (list->capacity())
+            list->clear();
+        if (shrinkToFit && list->capacity())
             list->shrinkToFit();
-        list->reserveCapacity(capacity);
+        if (capacity)
+            list->reserveCapacity(capacity);
+    }
+    // Appends directly to a z-order list during rebuildZOrderLists (matching C++ RenderLayer::collectLayers), growing capacity as needed.
+    [[clang::always_inline]] static void appendDirect(RenderLayer& layer, PaintOrderList which, RenderLayer& entry)
+    {
+        RELEASE_ASSERT(RenderLayer::layerFreeForbidden() && layer.layerListMutationAllowed());
+        auto& list = which == PaintOrderList::Positive ? layer.m_posZOrderList : which == PaintOrderList::Negative ? layer.m_negZOrderList : layer.m_normalFlowList;
+        if (!list)
+            list = makeUnique<Vector<InlineWeakPtr<RenderLayer>>>();
+        list->append(&entry);
     }
     // Appends to a list within the capacity that reset() reserved, which checked the list mutation and the scope.
     [[clang::always_inline]] static void append(RenderLayer& layer, PaintOrderList which, uint64_t entryHandle)
@@ -1939,6 +2178,28 @@ class RenderLayerPaintOrderListWriter {
         auto* list = (which == PaintOrderList::Positive ? layer.m_posZOrderList : which == PaintOrderList::Negative ? layer.m_negZOrderList : layer.m_normalFlowList).get();
         RELEASE_ASSERT(list && list->size() < list->capacity());
         list->append(entry);
+    }
+    [[clang::always_inline]] static void appendLayer(RenderLayer& layer, PaintOrderList which, RenderLayer& entry)
+    {
+        ASSERT(RenderLayer::layerFreeForbidden() && layer.layerListMutationAllowed());
+        auto* list = (which == PaintOrderList::Positive ? layer.m_posZOrderList : which == PaintOrderList::Negative ? layer.m_negZOrderList : layer.m_normalFlowList).get();
+        RELEASE_ASSERT(list && list->size() < list->capacity());
+        list->append(&entry);
+    }
+    // Swaps two entries in-place without touching InlineWeakPtr weak-reference counts.
+    [[clang::always_inline]] static void swapEntries(RenderLayer& layer, PaintOrderList which, size_t a, size_t b)
+    {
+        RELEASE_ASSERT(RenderLayer::layerFreeForbidden() && layer.layerListMutationAllowed());
+        auto* list = (which == PaintOrderList::Positive ? layer.m_posZOrderList : layer.m_negZOrderList).get();
+        RELEASE_ASSERT(list && a < list->size() && b < list->size());
+        Borrow borrowedList = *list;
+        std::swap(borrowedList[a], borrowedList[b]);
+    }
+    [[clang::always_inline]] static void shrinkToFit(RenderLayer& layer, PaintOrderList which)
+    {
+        auto& list = listToWrite(layer, which);
+        if (list && list->size() < list->capacity())
+            list->shrinkToFit();
     }
     static void release(RenderLayer& layer, PaintOrderList which) { listToWrite(layer, which) = nullptr; }
 
@@ -1956,6 +2217,18 @@ public:
     LayerFreeForbiddenScope() { RenderLayer::enterLayerFreeForbiddenScope(); }
     ~LayerFreeForbiddenScope() { RenderLayer::leaveLayerFreeForbiddenScope(); }
 };
+
+[[clang::always_inline]] inline RenderLayer* RenderLayer::fromOwnerHandle(uint64_t handle)
+{
+    if (!handle)
+        return nullptr;
+    uint32_t slot = static_cast<uint32_t>(handle);
+    auto slots = s_ownerSlots;
+    if (slot >= slots.size())
+        return nullptr;
+    auto* layer = slots[slot].get();
+    return (layer && layer->m_ownerHandle == handle && layer->m_swiftOwnerState == 1) ? layer : nullptr;
+}
 
 inline RenderLayerTreeLinks::~RenderLayerTreeLinks() = default;
 inline RenderLayer* RenderLayerTreeLinks::parent() const
@@ -1998,6 +2271,24 @@ inline void RenderLayer::updateNormalFlowList()
 inline RenderLayer* RenderLayer::paintOrderParent() const
 {
     return m_isNormalFlowOnly ? parent() : stackingContext();
+}
+
+[[clang::always_inline]] inline bool RenderLayer::anyAncestorSchedulesFullRepaint() const
+{
+    const RenderLayer* paintingLayer = nullptr;
+    for (const RenderLayer* ancestor = this; ancestor; ancestor = ancestor->paintOrderParent()) {
+        if (!paintingLayer && ancestor->isSelfPaintingLayer())
+            paintingLayer = ancestor;
+        if (paintingLayer && ancestor->isSelfPaintingLayer() && ancestor->repaintStatus() == RepaintStatus::NeedsFullRepaint) {
+            if (paintingLayer == ancestor)
+                return true;
+            if (ancestor->m_repaintRectsValid && paintingLayer->m_repaintRectsValid
+                && ancestor->hasSameRepaintContainer(*paintingLayer)
+                && ancestor->m_repaintRects.clippedOverflowRect.contains(paintingLayer->m_repaintRects.clippedOverflowRect))
+                return true;
+        }
+    }
+    return false;
 }
 
 inline void RenderLayer::setIsHiddenByOverflowTruncation(bool isHidden)

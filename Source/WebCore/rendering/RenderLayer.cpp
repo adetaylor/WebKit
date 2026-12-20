@@ -92,6 +92,7 @@
 #include "RenderLayerInlines.h"
 #include "RenderLayerModelObjectInlines.h"
 #include "RenderLayerSVGAdditionsInlines.h"
+#include "RenderLayerStyleInlines.h"
 #include "RenderLayerScrollableArea.h"
 #include "RenderLayerSwiftImports.h"
 #include "RenderObjectInlines.h"
@@ -272,22 +273,59 @@ RenderLayer::RenderLayer(RenderLayerModelObject& renderer)
     , m_indirectCompositingReason(static_cast<unsigned>(IndirectCompositingReason::None))
     , m_viewportConstrainedNotCompositedReason(NoNotCompositedReason)
     , m_layerListMutationAllowed(true)
-    , m_blendMode(static_cast<unsigned>(BlendMode::Normal))
+    , m_blendMode(static_cast<unsigned>(renderer.style().usedBlendMode()))
     , m_hasNotIsolatedCompositedBlendingDescendants(false)
     , m_hasNotIsolatedBlendingDescendants(false)
     , m_hasNotIsolatedBlendingDescendantsStatusDirty(false)
     , m_renderer(renderer)
 {
-    if (renderer.isSVGLayerAwareRenderer() && renderer.document().settings().layerBasedSVGEngineEnabled())
+    if (renderer.isSVGLayerAwareRenderer() && renderer.document().settings().layerBasedSVGEngineEnabled()) [[unlikely]] {
         m_isSVGLayer = true;
-
-    setIsNormalFlowOnly(shouldBeNormalFlowOnly());
-    setIsCSSStackingContext(shouldBeCSSStackingContext());
-    updateEstablishesBlendingIsolationGroup();
-    setCanBeBackdropRoot(computeCanBeBackdropRoot());
-    setNeedsPositionUpdate();
-
-    m_isSelfPaintingLayer = shouldBeSelfPaintingLayer();
+        initializeLayerFlagsFromConstructor();
+    } else {
+        m_isNormalFlowOnly = layerShouldBeNormalFlowOnly(*this);
+        auto& style = renderer.style();
+        bool cssStacking = !style.usedZIndex().isAuto()
+            || renderer.shouldApplyLayoutContainment()
+            || renderer.shouldApplyPaintContainment()
+            || renderer.requiresRenderingConsolidationForViewTransition()
+            || renderer.isRenderViewTransitionCapture()
+            || renderer.isViewTransitionRoot()
+            || renderer.isViewTransitionContainingBlock()
+            || isRenderViewLayer();
+        if (cssStacking) {
+            m_isCSSStackingContext = true;
+            if (!m_forcedStackingContext) {
+                m_zOrderListsDirty = true;
+                m_layerPositionDirtyBits.add({ LayerPositionUpdates::NeedsPositionUpdate, LayerPositionUpdates::DescendantNeedsPositionUpdate, LayerPositionUpdates::AllDescendantsNeedPositionUpdate });
+            }
+        }
+        if (cssStacking || m_forcedStackingContext)
+            m_establishesBlendingIsolationGroup = true;
+        if (renderer.settings().cssUnprefixedBackdropFilterEnabled()) {
+            m_canBeBackdropRoot = isRenderViewLayer()
+                || renderer.isTransparent()
+                || renderer.hasBackdropFilter()
+#if HAVE(CORE_MATERIAL)
+                || renderer.hasAppleVisualEffect()
+#endif
+                || renderer.hasClipPath()
+                || renderer.hasFilter()
+                || renderer.hasBlendMode()
+                || renderer.hasMask()
+                || (renderer.requiresRenderingConsolidationForViewTransition() && !renderer.isDocumentElementRenderer())
+                || style.willChange().canBeBackdropRoot();
+        }
+        m_layerPositionDirtyBits.add(LayerPositionUpdates::NeedsPositionUpdate);
+        m_isSelfPaintingLayer = !m_isNormalFlowOnly
+            || renderer.isRenderTableRow()
+            || renderer.isRenderHTMLCanvas()
+            || renderer.isRenderVideo()
+            || renderer.isRenderEmbeddedObject()
+            || renderer.isRenderIFrame()
+            || renderer.isRenderFragmentedFlow()
+            || rendererRequiresLayerForScreenCaptureProtection(renderer);
+    }
 
     if (isRenderViewLayer())
         m_boxScrollingScope = m_contentsScrollingScope = nextScrollingScope();
@@ -310,7 +348,7 @@ RenderLayer::RenderLayer(RenderLayerModelObject& renderer)
 
     if (needsVisibleContentStatusUpdate) {
         m_visibleContentStatusDirty = false;
-        m_hasVisibleContent = renderer.usedStyle().visibility() == UsedVisibility::Visible;
+        m_hasVisibleContent = renderer.usedVisibility() == UsedVisibility::Visible;
     }
 }
 
@@ -503,6 +541,157 @@ void RenderLayer::updateTransformFromStyle(TransformationMatrix& transform, cons
     renderer().applyTransform(transform, style, referenceBoxRect, options);
 
     makeMatrixRenderable(transform, canRender3DTransforms());
+}
+
+bool RenderLayer::canRender3DTransforms() const
+{
+    return compositor().canRender3DTransforms();
+}
+
+void RenderLayer::updateTransform()
+{
+    bool hasTransform = isTransformed();
+    bool had3DTransform = has3DTransform();
+    bool mayHaveStroke = renderer().mayHaveNonScalingStrokeInSubtree();
+
+    if (hasTransform && m_transform && !mayHaveStroke) [[likely]] {
+        TransformationMatrix newTransform;
+        updateTransformFromStyle(newTransform, renderer().style(), Style::TransformResolver::allTransformOperations);
+        if (*m_transform != newTransform) {
+            *m_transform = newTransform;
+            setSelfAndDescendantsNeedPositionUpdate();
+        }
+        if (had3DTransform != has3DTransform()) {
+            dirty3DTransformedDescendantStatusChain();
+            setNeedsPostLayoutCompositingUpdateOnAncestors();
+        }
+        return;
+    }
+
+    std::optional<TransformationMatrix> oldTransform;
+    if (m_transform)
+        oldTransform = *m_transform;
+    if (hasTransform != !!m_transform) {
+        if (hasTransform)
+            m_transform = makeUnique<TransformationMatrix>();
+        else
+            m_transform = nullptr;
+
+        // Layers with transforms act as clip rects roots, so clear the cached clip rects here.
+        if (m_clipRectsCache)
+            clearClipRectsIncludingDescendants();
+        setSelfAndDescendantsNeedPositionUpdate();
+    }
+
+    if (hasTransform) {
+        m_transform->makeIdentity();
+        updateTransformFromStyle(*m_transform, renderer().style(), Style::TransformResolver::allTransformOperations);
+    }
+
+    if (had3DTransform != has3DTransform()) {
+        dirty3DTransformedDescendantStatusChain();
+        // Having a 3D transform affects whether enclosing perspective and preserve-3d layers composite, so trigger an update.
+        setNeedsPostLayoutCompositingUpdateOnAncestors();
+    }
+
+    if (oldTransform && m_transform && *oldTransform != *m_transform)
+        setSelfAndDescendantsNeedPositionUpdate();
+
+    if (mayHaveStroke) {
+        auto oldAffine = oldTransform ? oldTransform->toAffineTransform() : AffineTransform();
+        auto newAffine = m_transform ? m_transform->toAffineTransform() : AffineTransform();
+        renderer().invalidateNonScalingStrokeCachesInSubtreeForSVG(std::optional<AffineTransform>(oldAffine), newAffine);
+    }
+}
+
+TransformationMatrix RenderLayer::currentTransform(OptionSet<Style::TransformResolverOption> options) const
+{
+    if (!m_transform)
+        return { };
+
+    auto styleable = Styleable::fromRenderer(renderer());
+    if ((styleable && styleable->isRunningAcceleratedTransformRelatedAnimation()) || !options.contains(Style::TransformResolverOption::TransformOrigin))
+        return animatedStyleTransform(options);
+
+    return *m_transform;
+}
+
+TransformationMatrix RenderLayer::currentTransform() const
+{
+    return currentTransform(Style::TransformResolver::allTransformOperations);
+}
+
+void RenderLayer::dirtyHiddenStackingContextAncestorZOrderLists()
+{
+    for (auto* context = stackingContext(); context; context = context->stackingContext()) {
+        context->dirtyZOrderLists();
+        if (context->m_hasVisibleContent)
+            break;
+    }
+}
+
+void RenderLayer::dirtyVisibleContentStatusIncludingAncestors()
+{
+    dirtyVisibleContentStatus();
+    if (isSelfPaintingLayer())
+        return;
+    for (auto* current = parent(); current; current = current->parent()) {
+        if (current->renderer().usedVisibility() != UsedVisibility::Visible)
+            current->dirtyVisibleContentStatus();
+        if (current->isSelfPaintingLayer())
+            break;
+    }
+}
+
+uint8_t RenderLayer::collectDescendantDependentChildFlags()
+{
+    uint8_t mask = 0;
+    for (auto* child = firstChild(); child; child = child->nextSibling()) {
+        if (child->descendantDependentFlagsAreDirty())
+            child->updateDescendantDependentFlags();
+        if (child->m_hasVisibleContent || child->m_hasVisibleDescendant)
+            mask |= 1;
+        if (child->m_isSelfPaintingLayer || child->m_hasSelfPaintingLayerDescendant)
+            mask |= 2;
+        if (child->hasBlendMode() || (child->m_hasNotIsolatedBlendingDescendants && !child->isolatesBlending()))
+            mask |= 4;
+        if (child->m_alwaysIncludedInZOrderLists || child->m_hasAlwaysIncludedInZOrderListsDescendants)
+            mask |= 8;
+        if (child->m_hasViewportConstrainedDescendant || child->isViewportConstrained())
+            mask |= 16;
+    }
+    return mask;
+}
+
+bool RenderLayer::applyOutOfFlowScrollOffsetAndScopeForSwift(LayoutPoint& localPoint)
+{
+    const auto position = renderer().style().position();
+    const bool topLayer = renderer().isInTopLayerOrBackdropForSwift();
+    RenderLayer* positionedParent = parent();
+    while (positionedParent) {
+        bool matches = false;
+        if (topLayer)
+            matches = positionedParent->isRenderViewLayer();
+        else if (position == PositionType::Fixed)
+            matches = positionedParent->renderer().canContainFixedPositionObjectsForSwift();
+        else if (position == PositionType::Absolute)
+            matches = positionedParent->renderer().canContainAbsolutelyPositionedObjectsForSwift();
+        if (matches)
+            break;
+        positionedParent = positionedParent->parent();
+    }
+    if (!positionedParent)
+        return false;
+
+    const auto& positionedParentRenderer = positionedParent->renderer();
+    if (auto* positionedParentScrollableArea = positionedParent->scrollableAreaForSwift(); positionedParentScrollableArea && positionedParentRenderer.hasNonVisibleOverflow())
+        localPoint -= toLayoutSize(LayoutPoint(positionedParentScrollableArea->scrollPosition()));
+    if (positionedParentRenderer.isInlineBox())
+        localPoint = locationInInlineBoxContainingBlock(positionedParentRenderer);
+
+    ASSERT(positionedParent->contentsScrollingScope().has_value());
+    setBoxScrollingScopeForSwift(positionedParent->contentsScrollingScope());
+    return true;
 }
 
 TransformationMatrix RenderLayer::animatedStyleTransform(TransformResolverOptions options) const
@@ -780,7 +969,10 @@ String RenderLayer::debugDescription() const
 
 std::optional<ScrollbarUpdateScope> RenderLayer::updateScrollInfoAfterLayout()
 {
-    updateLayerScrollableArea();
+    auto* box = dynamicDowncast<RenderBox>(renderer());
+    bool needsScrollableArea = box && box->requiresLayerWithScrollableArea();
+    if (needsScrollableArea != !!m_scrollableArea) [[unlikely]]
+        updateLayerScrollableArea();
     if (m_scrollableArea)
         return protect(m_scrollableArea)->updateScrollInfoAfterLayout();
     return { };
@@ -1598,6 +1790,64 @@ TextStream& operator<<(TextStream& ts, PaintBehavior behavior)
 TextStream& operator<<(TextStream& ts, RenderLayer::PaintLayerFlag flag)
 {
     return ts << RenderLayer::paintLayerFlagDescription(flag);
+}
+
+void RenderLayerPaintOrderListWriter::collectZOrderListsSubtree(RenderLayer& stackingContext, RenderLayer& parent, ZOrderCollectionResult& result, int32_t& lastPosZ, int32_t& lastNegZ, bool pageHasVisibilityAdjustment)
+{
+    auto* reflection = parent.m_reflection ? parent.reflectionLayer() : nullptr;
+    for (RenderLayer* current = parent.firstChild(); current; current = current->nextSibling()) {
+        if (current == reflection)
+            continue;
+        ASSERT(!current->descendantDependentFlagsAreDirty());
+        if (layerIsExcludedFromZOrderCollection(*current))
+            continue;
+
+        bool isStacking = current->isStackingContext();
+        bool visible = current->hasVisibleContent() || current->hasVisibleDescendant()
+            || current->m_alwaysIncludedInZOrderLists || current->m_hasAlwaysIncludedInZOrderListsDescendants
+            || pageHasVisibilityAdjustment;
+        if (!current->isNormalFlowOnly()) {
+            if (visible) {
+                int32_t z = current->zIndex();
+                if (z >= 0) {
+                    if (z < lastPosZ)
+                        result.needsPosSort = true;
+                    lastPosZ = z;
+                    if (!stackingContext.m_posZOrderList)
+                        stackingContext.m_posZOrderList = makeUnique<Vector<InlineWeakPtr<RenderLayer>>>();
+                    stackingContext.m_posZOrderList->append(current);
+                } else {
+                    if (z < lastNegZ)
+                        result.needsNegSort = true;
+                    lastNegZ = z;
+                    if (!stackingContext.m_negZOrderList)
+                        stackingContext.m_negZOrderList = makeUnique<Vector<InlineWeakPtr<RenderLayer>>>();
+                    stackingContext.m_negZOrderList->append(current);
+                }
+                result.dirtyBits |= current->m_compositingDirtyBits.toRaw();
+                if (current->m_wasOmittedFromZOrderTree) [[unlikely]] {
+                    current->m_wasOmittedFromZOrderTree = false;
+                    current->markNeedsPositionUpdateAndPropagateToAncestors();
+                    current->addLayerPositionDirtyBit(RenderLayer::LayerPositionUpdates::DescendantNeedsPositionUpdate);
+                    current->addLayerPositionDirtyBit(RenderLayer::LayerPositionUpdates::AllDescendantsNeedPositionUpdate);
+                }
+            } else if (!current->m_wasOmittedFromZOrderTree) [[unlikely]]
+                current->omitFromZOrderTreeFromWriter();
+        }
+        if (!isStacking)
+            collectZOrderListsSubtree(stackingContext, *current, result, lastPosZ, lastNegZ, pageHasVisibilityAdjustment);
+    }
+}
+
+RenderLayerPaintOrderListWriter::ZOrderCollectionResult RenderLayerPaintOrderListWriter::collectZOrderLists(RenderLayer& stackingContext)
+{
+    RELEASE_ASSERT(RenderLayer::layerFreeForbidden() && stackingContext.layerListMutationAllowed());
+    ZOrderCollectionResult result;
+    int32_t lastPosZ = INT32_MIN;
+    int32_t lastNegZ = INT32_MIN;
+    bool pageHasVisibilityAdjustment = stackingContext.page().hasEverSetVisibilityAdjustment();
+    collectZOrderListsSubtree(stackingContext, stackingContext, result, lastPosZ, lastNegZ, pageHasVisibilityAdjustment);
+    return result;
 }
 
 

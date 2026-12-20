@@ -49,41 +49,7 @@
 // RenderLayerModelObject's layer, style transitions, SVG coordinate/transform helpers, and SVG painting.
 // WebCore.RenderLayerModelObject names this file in SWIFT_PRIVATE_FILEID.
 
-private import Synchronization
 public import WebCore_Private
-
-// Used to store state between styleWillChange and styleDidChange
-private struct StyleChangeFlags: ~Copyable {
-    var wasFloating = false
-    var hadLayer = false
-    var wasTransformed = false
-    var layerWasSelfPainting = false
-
-    struct Snapshot {
-        let wasFloating: Bool
-        let hadLayer: Bool
-        let wasTransformed: Bool
-        let layerWasSelfPainting: Bool
-    }
-
-    func snapshot() -> Snapshot {
-        Snapshot(
-            wasFloating: wasFloating,
-            hadLayer: hadLayer,
-            wasTransformed: wasTransformed,
-            layerWasSelfPainting: layerWasSelfPainting
-        )
-    }
-}
-
-@available(*, unavailable)
-extension StyleChangeFlags: Sendable {}
-
-private let styleChangeFlags = Mutex(StyleChangeFlags())
-
-private func currentStyleChangeFlags() -> StyleChangeFlags.Snapshot {
-    styleChangeFlags.withLock { $0.snapshot() }
-}
 
 private func modelObjectFloatRect(_ rect: WebCore.LayoutRect) -> WebCore.FloatRect {
     WebCore.FloatRect(rect.x().toFloat(), rect.y().toFloat(), rect.width().toFloat(), rect.height().toFloat())
@@ -118,25 +84,6 @@ private func areEssentiallyEqual(_ u: Double, _ v: Double) -> Bool {
 }
 
 extension WebCore.RenderLayerModelObject {
-    @cxx
-    @implementation
-    public func hasSelfPaintingLayer() -> Bool {
-        layer()?.isSelfPaintingLayer() ?? false
-    }
-
-    @cxx
-    @implementation
-    public func createLayerIfAllowed() -> Bool {
-        if layer() != nil || !isLayerCreationAllowedForSubtree {
-            return false
-        }
-        createLayer()
-        if parentRendererOfRenderObject(self) != nil && !needsLayout(), let createdLayer = layer() {
-            createdLayer.setRepaintStatusBody(.NeedsFullRepaint)
-        }
-        return true
-    }
-
     /// Whether this SVG renderer requires a layer for grouping, transforms, reflections, or filter references.
     @cxx
     @implementation
@@ -167,144 +114,8 @@ extension WebCore.RenderLayerModelObject {
 
     @cxx
     @implementation
-    func styleWillChangeForSwift(_ diff: WebCore.Style.Difference, _ clipChanged: Bool) {
-        let wasFloating = isFloating()
-        let currentLayer = layer()
-        let hadLayer = hasLayer()
-        let wasTransformed = isTransformed()
-        let layerWasSelfPainting = hadLayer ? (currentLayer?.isSelfPaintingLayer() ?? false) : false
-        styleChangeFlags.withLock { flags in
-            flags.wasFloating = wasFloating
-            flags.hadLayer = hadLayer
-            flags.wasTransformed = wasTransformed
-            flags.layerWasSelfPainting = layerWasSelfPainting
-        }
-
-        if diff.result == .RepaintLayer && parentRendererOfRenderObject(self) != nil && clipChanged, let currentLayer {
-            currentLayer.clearClipRectsIncludingDescendants()
-        }
-    }
-
-    @inline(never)
-    private func prepareToRemoveLayerIfParented() -> Bool {
-        guard let currentLayer = layer(), currentLayer.parent() != nil else {
-            return false
-        }
-        if hasOldStyle() && self[.OldStyle].usedBlendMode() != .Normal {
-            currentLayer.willRemoveChildWithBlendMode()
-        }
-        return true
-    }
-
-    @cxx
-    @implementation
-    func styleDidChangeForSwift(
-        _ diff: WebCore.Style.Difference,
-        _ previousSVGTransform: WebCore.RenderLayer.OptionalAffineTransform,
-        _ fillOrStrokeChanged: Bool
-    ) -> Bool {
-        // Drop the cached paint-server resolution only when fill/stroke actually changed. SVG animation
-        // restyles the element every frame (e.g. the transform presentation attribute) without touching
-        // fill/stroke, and the cache must survive those to be worthwhile.
-        if fillOrStrokeChanged {
-            invalidateSVGPaintServerCache()
-        }
-
-        let flags = currentStyleChangeFlags()
-        var gainedOrLostLayer = false
-        if requiresLayer() {
-            if createLayerIfAllowed() {
-                gainedOrLostLayer = true
-                if flags.wasFloating && isFloating() {
-                    setChildNeedsLayout()
-                }
-            }
-        } else if prepareToRemoveLayerIfParented() {
-            gainedOrLostLayer = true
-            // For CSS renderers every transform-related property forces a layer, so reaching the
-            // layer-removal branch means there is no transform and these flags can be cleared. Under
-            // LBSE a plain 2D SVG transform needs no layer, so an SVG renderer can lose its layer while
-            // still being transformed. updateFromStyle() above already set the correct flags for it, so
-            // leave them untouched here.
-            removeOnlyThisLayerWithRepaint()
-            updateCachedNominalTransform()
-            if flags.wasFloating && isFloating() {
-                setChildNeedsLayout()
-            }
-            if flags.wasTransformed {
-                setNeedsLayoutAndInvalidateContentLogicalWidths()
-            }
-        }
-
-        if let currentLayer = layer() {
-            currentLayer.styleChanged(diff)
-            #if ENABLE_IOS_TOUCH_EVENTS
-            if diff.result == .RecompositeLayer
-                || diff.result.rawValue >= WebCore.Style.DifferenceResult.LayoutOutOfFlowMovementOnly.rawValue
-            {
-                document().invalidateRenderingDependentRegions()
-            }
-            #endif
-            if flags.hadLayer && currentLayer.isSelfPaintingLayer() != flags.layerWasSelfPainting {
-                setChildNeedsLayout()
-            }
-        }
-
-        if let previousTransform = previousSVGTransform.value {
-            _ = markSVGTextForRelayoutIfScaleChanged(previousTransform, nominalTransform())
-        }
-
-        let newStyleIsViewportConstrained = self[.Style].hasViewportConstrainedPosition()
-        let oldStyleIsViewportConstrained = hasOldStyle() && self[.OldStyle].hasViewportConstrainedPosition()
-        if newStyleIsViewportConstrained != oldStyleIsViewportConstrained {
-            if newStyleIsViewportConstrained && layer() != nil {
-                view().frameView().addViewportConstrainedObject(self)
-            } else {
-                view().frameView().removeViewportConstrainedObject(self)
-            }
-        }
-
-        if hasOldStyle() && !self[.OldStyle].scrollPaddingEqual(self[.Style]) {
-            if isDocumentElementRenderer() {
-                view().frameView().updateScrollbarSteps()
-            } else if let currentLayer = layer() {
-                currentLayer.updateScrollbarSteps()
-            }
-        }
-
-        if hasOldStyle() && !self[.OldStyle].scrollSnapDataEquivalent(self[.Style]) {
-            if let scrollSnapBox = enclosingScrollableContainer() {
-                scrollSnapBox.setNeedsLayout()
-            }
-        }
-
-        return gainedOrLostLayer
-    }
-
-    @cxx
-    @implementation
     public func hasAcceleratedCompositing() -> Bool {
         view().compositor().hasAcceleratedCompositing()
-    }
-
-    @cxx
-    @implementation
-    public func shouldPlaceVerticalScrollbarOnLeft() -> Bool {
-        // RTL Scrollbars require some system support, and this system support does not exist on certain versions of macOS. iOS uses a
-        // separate mechanism.
-        #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS) // PLATFORM(IOS_FAMILY)
-        return false
-        #else
-        switch settings().userInterfaceDirectionPolicy() {
-        case .Content:
-            return self[.Style].shouldPlaceVerticalScrollbarOnLeft()
-        case .System:
-            return settings().systemLayoutDirection() == .RTL
-        @unknown default:
-            assertionFailure()
-            return self[.Style].shouldPlaceVerticalScrollbarOnLeft()
-        }
-        #endif
     }
 
     @cxx
@@ -507,7 +318,7 @@ extension WebCore.RenderLayerModelObject {
                 if previousTransform.isIdentity() && !currentTransform.isIdentity() {
                     currentLayer.forceStackingContextIfNeeded()
                 }
-                currentLayer.setSelfAndDescendantsNeedPositionUpdate()
+                currentLayer.setSelfAndDescendantsNeedPositionUpdateBody()
                 return (previousTransform, currentTransform)
             }
             if self.isRenderSVGModelObject() {
@@ -614,7 +425,7 @@ extension WebCore.RenderLayerModelObject {
                 svgAncestor.invalidateCachedSVGTransformDependentBoundingBoxes()
                 svgAncestor.invalidateCachedVisualOverflowRect()
                 if svgAncestor.hasLayer(), let ancestorLayer = svgAncestor.layer() {
-                    ancestorLayer.setNeedsPositionUpdate()
+                    ancestorLayer.setNeedsPositionUpdateBody()
                 }
             }
             if current.isRenderSVGRoot() {
@@ -823,14 +634,29 @@ extension WebCore {
     @cxx
     @implementation
     public static func rendererNeedsPixelSnapping(_ renderer: borrowing WebCore.RenderLayerModelObject) -> Bool {
-        let renderer = copy renderer
-        if renderer.document().settings().layerBasedSVGEngineEnabled()
-            && renderer.isSVGLayerAwareRenderer()
-            && !renderer.isRenderSVGRoot()
-        {
-            return false
+        WebCore.modelObjectNeedsPixelSnapping(copy renderer)
+    }
+
+    @inline(always)
+    static func snapRectToDevicePixelsIfNeededSwift(
+        _ rect: WebCore.LayoutRect,
+        _ renderer: WebCore.RenderLayerModelObject
+    ) -> WebCore.FloatRect {
+        guard let scaleFactor = WebCore.modelObjectPixelSnappingScaleFactorIfNeeded(renderer).value else {
+            return modelObjectFloatRect(rect)
         }
-        return true
+        return WebCore.snapRectToDevicePixels(rect, scaleFactor)
+    }
+
+    @inline(always)
+    static func snapRectToDevicePixelsIfNeededSwift(
+        _ rect: WebCore.FloatRect,
+        _ renderer: WebCore.RenderLayerModelObject
+    ) -> WebCore.FloatRect {
+        guard let scaleFactor = WebCore.modelObjectPixelSnappingScaleFactorIfNeeded(renderer).value else {
+            return rect
+        }
+        return WebCore.snapRectToDevicePixels(WebCore.LayoutRect(rect), scaleFactor)
     }
 
     /// Snaps the rectangle to device pixels when pixel snapping applies to the renderer.
@@ -840,11 +666,7 @@ extension WebCore {
         _ rect: WebCore.LayoutRect,
         _ renderer: borrowing WebCore.RenderLayerModelObject
     ) -> WebCore.FloatRect {
-        let renderer = copy renderer
-        if !WebCore.rendererNeedsPixelSnapping(renderer) {
-            return modelObjectFloatRect(rect)
-        }
-        return WebCore.snapRectToDevicePixels(rect, renderer.document().pixelSnappingScaleFactor())
+        snapRectToDevicePixelsIfNeededSwift(rect, copy renderer)
     }
 
     /// Snaps the rectangle to device pixels when pixel snapping applies to the renderer.
@@ -854,10 +676,6 @@ extension WebCore {
         _ rect: WebCore.FloatRect,
         _ renderer: borrowing WebCore.RenderLayerModelObject
     ) -> WebCore.FloatRect {
-        let renderer = copy renderer
-        if !WebCore.rendererNeedsPixelSnapping(renderer) {
-            return rect
-        }
-        return WebCore.snapRectToDevicePixels(WebCore.LayoutRect(rect), renderer.document().pixelSnappingScaleFactor())
+        snapRectToDevicePixelsIfNeededSwift(rect, copy renderer)
     }
 }

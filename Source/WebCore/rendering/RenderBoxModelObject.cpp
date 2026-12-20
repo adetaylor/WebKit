@@ -120,6 +120,75 @@ bool isEmptyInline(const RenderBoxModelObject& renderer)
     return !firstContentfulChildImpl(renderer);
 }
 
+LayoutSize RenderBoxModelObject::relativePositionOffset() const
+{
+    CheckedPtr containingBlock = this->containingBlock();
+    while (containingBlock && containingBlock->isAnonymousBlock())
+        containingBlock = containingBlock->containingBlock();
+    if (!containingBlock) [[unlikely]]
+        return { };
+
+    LayoutSize offset;
+    if (this->style().bottom().isAuto() && this->style().right().isAuto()) {
+        auto topFixed = this->style().top().tryFixed();
+        auto leftFixed = this->style().left().tryFixed();
+        if (topFixed && leftFixed && containingBlock->writingMode().isAnyLeftToRight()) {
+            auto zoom = this->style().usedZoomForLength();
+            offset.expand(LayoutUnit(leftFixed->resolveZoom(zoom)), LayoutUnit(topFixed->resolveZoom(zoom)));
+            return offset;
+        }
+    }
+
+    CheckedRef style = this->style();
+    const auto& left = style->left();
+    const auto& right = style->right();
+    const auto& top = style->top();
+    const auto& bottom = style->bottom();
+
+    if (!left.isAuto() || !right.isAuto()) {
+        auto computeAvailableWidth = [&] -> LayoutUnit {
+            if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(*this); renderBox && renderBox->isGridItem()) {
+                auto containingBlockContentWidth = renderBox->gridAreaContentWidth(containingBlock->writingMode());
+                if (!containingBlockContentWidth || !*containingBlockContentWidth) {
+                    ASSERT_NOT_REACHED();
+                    return containingBlock->contentBoxWidth();
+                }
+                return **containingBlockContentWidth;
+            }
+            return containingBlock->contentBoxWidth();
+        };
+        if (!left.isAuto()) {
+            if (!right.isAuto() && !containingBlock->writingMode().isAnyLeftToRight())
+                offset.setWidth(-Style::evaluate<LayoutUnit>(right, !right.isFixed() ? computeAvailableWidth() : 0_lu, style->usedZoomForLength()));
+            else
+                offset.expand(Style::evaluate<LayoutUnit>(left, !left.isFixed() ? computeAvailableWidth() : 0_lu, style->usedZoomForLength()), 0_lu);
+        } else if (!right.isAuto())
+            offset.expand(-Style::evaluate<LayoutUnit>(right, !right.isFixed() ? computeAvailableWidth() : 0_lu, style->usedZoomForLength()), 0_lu);
+    }
+
+    if (top.isAuto() && bottom.isAuto())
+        return offset;
+
+    auto containingBlockHasDefiniteHeight = containingBlock->hasDefiniteLogicalHeightForPercentageResolutionFromStyle();
+    verifyDefiniteHeightConsistencyIfEnabled(*containingBlock, containingBlockHasDefiniteHeight);
+    auto computeAvailableHeight = [&] -> LayoutUnit {
+        if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(*this); renderBox && renderBox->isGridItem()) {
+            auto containingBlockContentHeight = renderBox->gridAreaContentHeight(containingBlock->style().writingMode());
+            if (!containingBlockContentHeight || !*containingBlockContentHeight) {
+                ASSERT_NOT_REACHED();
+                return containingBlock->contentBoxHeight();
+            }
+            return **containingBlockContentHeight;
+        }
+        return containingBlock->contentBoxHeight();
+    };
+    if (!top.isAuto() && (!top.isPercentOrCalculated() || containingBlockHasDefiniteHeight))
+        offset.expand(0_lu, Style::evaluate<LayoutUnit>(top, !top.isFixed() ? computeAvailableHeight() : 0_lu, style->usedZoomForLength()));
+    else if (!bottom.isAuto() && (!bottom.isPercentOrCalculated() || containingBlockHasDefiniteHeight))
+        offset.expand(0_lu, -Style::evaluate<LayoutUnit>(bottom, !bottom.isFixed() ? computeAvailableHeight() : 0_lu, style->usedZoomForLength()));
+    return offset;
+}
+
 RenderObject* firstContentfulChild(RenderBoxModelObject& renderer)
 {
     return firstContentfulChildImpl(renderer);

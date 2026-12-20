@@ -472,6 +472,9 @@ private:
     void clearGraphicsLayer(GraphicsLayerName, bool unparent = true);
     GraphicsLayer* graphicsLayerForSwift(GraphicsLayerName name) { return graphicsLayerField(name).get(); }
     SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsLayer>& graphicsLayerField(GraphicsLayerName);
+    static bool isSameGraphicsLayer(const GraphicsLayer& a, const GraphicsLayer& b) { return &a == &b; }
+    static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer& b) { return a == &b; }
+    static bool isSameGraphicsLayer(const GraphicsLayer& a, const GraphicsLayer* b) { return &a == b; }
     static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer* b) { return a == b; }
     // The entries of the ancestor clipping stacks for Swift, by stack and index. An entry's layers have the backing as
     // their client, like the backing's own, so C++ creates them.
@@ -484,6 +487,7 @@ private:
     void clearClippingStack(ClippingStackName);
     // Drops the stack as it is.
     void destroyClippingStack(ClippingStackName name) { clippingStackField(name) = nullptr; }
+    bool hasClippingStack(ClippingStackName name) const { return static_cast<bool>(clippingStack(name)); }
     LayerAncestorClippingStack* clippingStack(ClippingStackName) const;
     SWIFT_UNAVAILABLE_IN_SWIFT std::unique_ptr<LayerAncestorClippingStack>& clippingStackField(ClippingStackName);
 
@@ -698,6 +702,61 @@ private:
     bool m_needsEventRegionUpdate { true };
 #endif
     bool m_shouldPaintUsingCompositeCopy { false };
+
+public:
+    IntOutsets filterAnimationOutsetsForSwift() const { return m_filterAnimationOutsets; }
+
+private:
+    RenderLayer& owningLayerForSwift() const { return m_owningLayer; }
+    LayoutRect compositedBoundsValueForSwift() const { return m_compositedBounds; }
+    void setCompositedBoundsValueForSwift(LayoutRect value) { m_compositedBounds = value; }
+    LayoutSize compositedBoundsOffsetFromGraphicsLayerForSwift() const { return m_compositedBoundsOffsetFromGraphicsLayer; }
+    void setCompositedBoundsOffsetFromGraphicsLayerForSwift(LayoutSize value) { m_compositedBoundsOffsetFromGraphicsLayer = value; }
+    LayoutSize subpixelOffsetFromRendererForSwift() const { return m_subpixelOffsetFromRenderer; }
+    void setSubpixelOffsetFromRendererForSwift(LayoutSize value) { m_subpixelOffsetFromRenderer = value; }
+    bool artificiallyInflatedBoundsForSwift() const { return m_artificiallyInflatedBounds; }
+    void setArtificiallyInflatedBoundsForSwift(bool value) { m_artificiallyInflatedBounds = value; }
+    bool isMainFrameRenderViewLayerFlagForSwift() const { return m_isMainFrameRenderViewLayer; }
+    void setIsMainFrameRenderViewLayerFlagForSwift(bool value) { m_isMainFrameRenderViewLayer = value; }
+    bool isRootFrameRenderViewLayerForSwift() const { return m_isRootFrameRenderViewLayer; }
+    void setIsRootFrameRenderViewLayerForSwift(bool value) { m_isRootFrameRenderViewLayer = value; }
+    bool isFrameLayerWithTiledBackingForSwift() const { return m_isFrameLayerWithTiledBacking; }
+    bool requiresOwnBackingStoreForSwift() const { return m_requiresOwnBackingStore; }
+    void setRequiresOwnBackingStoreForSwift(bool value) { m_requiresOwnBackingStore = value; }
+    bool canCompositeBackdropFiltersForSwift() const { return m_canCompositeBackdropFilters; }
+    bool backgroundLayerPaintsFixedRootBackgroundForSwift() const { return m_backgroundLayerPaintsFixedRootBackground; }
+    void setBackgroundLayerPaintsFixedRootBackgroundForSwift(bool value) { m_backgroundLayerPaintsFixedRootBackground = value; }
+    bool requiresBackgroundLayerForSwift() const { return m_requiresBackgroundLayer; }
+    void setRequiresBackgroundLayerForSwift(bool value) { m_requiresBackgroundLayer = value; }
+    bool hasSubpixelRoundingForSwift() const { return m_hasSubpixelRounding; }
+    void setHasSubpixelRoundingForSwift(bool value) { m_hasSubpixelRounding = value; }
+#if ENABLE(ASYNC_SCROLLING)
+    void setNeedsEventRegionUpdateForSwift(bool value) { m_needsEventRegionUpdate = value; }
+#endif
+    bool shouldPaintUsingCompositeCopyForSwift() const { return m_shouldPaintUsingCompositeCopy; }
+    void setShouldPaintUsingCompositeCopyForSwift(bool value) { m_shouldPaintUsingCompositeCopy = value; }
+    void clearScrollingNodeIDForRoleForSwift(ScrollCoordinationRole role)
+    {
+        switch (role) {
+        case ScrollCoordinationRole::Scrolling: m_scrollingNodeID = std::nullopt; break;
+        case ScrollCoordinationRole::FrameHosting: m_frameHostingNodeID = std::nullopt; break;
+        case ScrollCoordinationRole::PluginHosting: m_pluginHostingNodeID = std::nullopt; break;
+        case ScrollCoordinationRole::ViewportConstrained: m_viewportConstrainedNodeID = std::nullopt; break;
+        case ScrollCoordinationRole::Positioning: m_positioningNodeID = std::nullopt; break;
+        case ScrollCoordinationRole::ScrollingProxy: break;
+        }
+    }
+    void assignScrollingNodeIDForRoleForSwift(ScrollingNodeID nodeID, ScrollCoordinationRole role)
+    {
+        switch (role) {
+        case ScrollCoordinationRole::Scrolling: m_scrollingNodeID = nodeID; break;
+        case ScrollCoordinationRole::FrameHosting: m_frameHostingNodeID = nodeID; break;
+        case ScrollCoordinationRole::PluginHosting: m_pluginHostingNodeID = nodeID; break;
+        case ScrollCoordinationRole::ViewportConstrained: m_viewportConstrainedNodeID = nodeID; break;
+        case ScrollCoordinationRole::Positioning: m_positioningNodeID = nodeID; break;
+        case ScrollCoordinationRole::ScrollingProxy: break;
+        }
+    }
 
     // Swift retains and releases a backing through its checked pointer count. If C++ destroys one while Swift holds it,
     // its memory is zero-filled and not freed, so Swift's next use faults. A function that returns one leaves it owned

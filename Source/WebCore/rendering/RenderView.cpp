@@ -295,6 +295,57 @@ void RenderView::setNeedsFullRepaint() const
     frameView().layoutContext().setNeedsFullRepaint();
 }
 
+bool RenderView::printing() const
+{
+    SUPPRESS_UNCOUNTED_ARG return document().printing();
+}
+
+LayoutRect RenderView::viewRect() const
+{
+    if (document().printing() && frameShouldUsePrintingLayout()) [[unlikely]]
+        return LayoutRect(LayoutPoint(), borderBoxSize());
+    return frameView().visibleContentRect(ScrollableArea::LegacyIOSDocumentVisibleRect);
+}
+
+void RenderView::repaintViewRectangle(LayoutRect repaintRect)
+{
+    Ref document = this->document();
+    if (document->printing() || repaintRect.isEmpty())
+        return;
+
+    auto enclosingRect = enclosingIntRect(repaintRect);
+    auto currentViewRect = this->viewRect();
+    if (RefPtr ownerElement = document->ownerElement()) {
+        CheckedPtr ownerBox = ownerElement->renderBox();
+        if (!ownerBox)
+            return;
+
+        auto adjustedRect = intersection(LayoutRect(enclosingRect), currentViewRect);
+        if (adjustedRect.isEmpty())
+            return;
+
+        if (m_accumulatedRepaintRegion) {
+            bool entireViewDirty = accumulateRepaintRect(enclosingIntRect(adjustedRect), enclosingIntRect(currentViewRect));
+            if (entireViewDirty)
+                frameView().layoutContext().setNeedsFullRepaint();
+        } else {
+            if (adjustedRect == currentViewRect) {
+                ASSERT(!isComposited());
+                frameView().layoutContext().setNeedsFullRepaint();
+            }
+            ownerBox->repaintRectangle(mapRepaintRectToOwnerCoordinates(adjustedRect, *ownerBox));
+        }
+        return;
+    }
+
+    Ref view = frameView();
+    view->addTrackedRepaintRect(snapRectToDevicePixels(repaintRect, document->deviceScaleFactor()));
+    if (m_accumulatedRepaintRegion)
+        accumulateRepaintRect(enclosingRect, enclosingIntRect(currentViewRect));
+    else
+        view->repaintContentRectangle(enclosingRect);
+}
+
 bool RenderView::accumulateRepaintRect(IntRect rect, IntRect viewRect)
 {
     m_accumulatedRepaintRegion->unite(rect);

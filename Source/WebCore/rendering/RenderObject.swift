@@ -50,20 +50,20 @@ private func toFloatRect(_ rect: WebCore.LayoutRect) -> WebCore.FloatRect {
     WebCore.FloatRect(rect.x().toFloat(), rect.y().toFloat(), rect.width().toFloat(), rect.height().toFloat())
 }
 
-@inline(__always)
+@inline(always)
 private func saturatingAddInt32(_ a: Int32, _ b: Int32) -> Int32 {
     let (sum, overflow) = a.addingReportingOverflow(b)
     return overflow ? (a >= 0 ? Int32.max : Int32.min) : sum
 }
 
-@inline(__always)
+@inline(always)
 private func saturatingSubInt32(_ a: Int32, _ b: Int32) -> Int32 {
     let (diff, overflow) = a.subtractingReportingOverflow(b)
     return overflow ? (a >= 0 ? Int32.max : Int32.min) : diff
 }
 
 extension WebCore.LayoutRect {
-    @inline(__always)
+    @inline(always)
     mutating func intersectSwift(_ other: WebCore.LayoutRect) -> Bool {
         let ax = x().rawValue()
         let ay = y().rawValue()
@@ -90,7 +90,7 @@ extension WebCore.LayoutRect {
         return true
     }
 
-    @inline(__always)
+    @inline(always)
     mutating func edgeInclusiveIntersectSwift(_ other: WebCore.LayoutRect) -> Bool {
         let ax = x().rawValue()
         let ay = y().rawValue()
@@ -119,17 +119,17 @@ extension WebCore.LayoutRect {
 }
 
 extension WebCore.RenderObject.RepaintRects {
-    @inline(__always)
+    @inline(always)
     mutating func intersectSwift(_ clipRect: WebCore.LayoutRect) -> Bool {
         clippedOverflowRect.intersectSwift(clipRect)
     }
 
-    @inline(__always)
+    @inline(always)
     mutating func edgeInclusiveIntersectSwift(_ clipRect: WebCore.LayoutRect) -> Bool {
         clippedOverflowRect.edgeInclusiveIntersectSwift(clipRect)
     }
 
-    @inline(__always)
+    @inline(always)
     mutating func moveSwift(_ size: WebCore.LayoutSize) {
         if size.isZero() {
             return
@@ -141,7 +141,7 @@ extension WebCore.RenderObject.RepaintRects {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     mutating func moveBySwift(_ offset: WebCore.LayoutPoint) {
         if offset.x().rawValue() == 0 && offset.y().rawValue() == 0 {
             return
@@ -187,7 +187,7 @@ extension WebCore.RenderObject {
             return false
         }
 
-        if renderObject.document().settings().layerBasedSVGEngineEnabled() && renderObject.isSVGLayerAwareRenderer() {
+        if renderObject.isSVGLayerAwareRenderer() && renderObject.layerBasedSVGEngineEnabledForObject() {
             return false
         }
 
@@ -291,10 +291,10 @@ extension WebCore.RenderObject {
         return inheritedFlowState
     }
 
-    /// C++ `RenderObject::initializeFragmentedFlowStateOnInsertion` implementation.
+    /// C++ `RenderObject::initializeFragmentedFlowStateOnInsertionSlow` implementation.
     @cxx
     @implementation
-    public func initializeFragmentedFlowStateOnInsertion() {
+    public func initializeFragmentedFlowStateOnInsertionSlow() {
         assert(parent() != nil)
 
         // A RenderFragmentedFlow is always considered to be inside itself, so it never has to change its state in response to parent changes.
@@ -310,10 +310,10 @@ extension WebCore.RenderObject {
         setFragmentedFlowStateIncludingDescendants(computedState, .No)
     }
 
-    /// C++ `RenderObject::resetFragmentedFlowStateOnRemoval` implementation.
+    /// C++ `RenderObject::resetFragmentedFlowStateOnRemovalSlow` implementation.
     @cxx
     @implementation
-    public func resetFragmentedFlowStateOnRemoval() {
+    public func resetFragmentedFlowStateOnRemovalSlow() {
         assert(!renderTreeBeingDestroyed())
 
         if fragmentedFlowState() == .NotInsideFlow {
@@ -333,20 +333,9 @@ extension WebCore.RenderObject {
         setFragmentedFlowStateIncludingDescendants(.NotInsideFlow, .Yes)
     }
 
-    func enclosingLayerModelObjectSwift() -> WebCore.RenderLayerModelObject? {
-        var current: WebCore.RenderObject? = self
-        while let renderer = current {
-            if renderer.hasLayer(), let layerModel = renderer.asRenderLayerModelObject() {
-                return layerModel
-            }
-            current = renderer.parent()
-        }
-        return nil
-    }
-
-    @inline(__always)
+    @inline(always)
     func enclosingLayerSwift() -> WebCore.RenderLayer? {
-        enclosingLayerModelObjectSwift()?.layer()
+        enclosingLayer()
     }
 
     func enclosingBoxModelObjectSwift() -> WebCore.RenderBoxModelObject {
@@ -452,10 +441,10 @@ extension WebCore.RenderObject {
         return WebCore.RenderObject.RendererSlot()
     }
 
-    /// C++ `RenderObject::invalidateContentLogicalWidths` implementation.
+    /// C++ `RenderObject::invalidateContentLogicalWidthsSlow` implementation.
     @cxx
     @implementation
-    public func invalidateContentLogicalWidths(
+    public func invalidateContentLogicalWidthsSlow(
         _ markParents: WebCore.MarkingBehavior,
         _ ancestorUpdateBoundary: WebCore.RenderBoxModelObject?
     ) {
@@ -516,22 +505,6 @@ extension WebCore.RenderObject {
             }
             ancestor = nextContainer
         }
-    }
-
-    /// C++ `RenderObject::setLayerNeedsFullRepaint` implementation.
-    @cxx
-    @implementation
-    public func setLayerNeedsFullRepaint() {
-        assert(hasLayer())
-        asRenderLayerModelObject()?.layer()?.setRepaintStatus(.NeedsFullRepaint)
-    }
-
-    /// C++ `RenderObject::setLayerNeedsFullRepaintForOutOfFlowMovementLayout` implementation.
-    @cxx
-    @implementation
-    public func setLayerNeedsFullRepaintForOutOfFlowMovementLayout() {
-        assert(hasLayer())
-        asRenderLayerModelObject()?.layer()?.setRepaintStatus(.NeedsFullRepaintForOutOfFlowMovementLayout)
     }
 
     static func containingBlockForPositionTypeSwift(
@@ -676,6 +649,7 @@ extension WebCore.RenderObject {
         return result
     }
 
+    @inline(always)
     private func containerForRepaintSwift() -> (
         fullRepaintIsScheduled: Bool,
         renderer: WebCore.RenderLayerModelObject?,
@@ -699,7 +673,8 @@ extension WebCore.RenderObject {
                 }
                 if hasRenderersWithPixelMovingFilter {
                     if let pixelMovingFilterLayer = enclosingLayer.enclosingPixelMovingFilterLayer() {
-                        fullRepaintAlreadyScheduled = enclosingLayer.scheduledFullRepaintCoversContentPaintedBy(enclosingLayer)
+                        fullRepaintAlreadyScheduled =
+                            enclosingLayer.isSelfPaintingLayer() && enclosingLayer.repaintStatus() == .NeedsFullRepaint
                         return (fullRepaintAlreadyScheduled, pixelMovingFilterLayer.renderer(), usesCompositing, renderView)
                     }
                 }
@@ -709,7 +684,9 @@ extension WebCore.RenderObject {
         // If we have a flow thread, then we need to do individual repaints within the RenderFragmentContainers instead.
         // Return the flow thread as a repaint container in order to create a chokepoint that allows us to change
         // repainting to do individual region repaints.
-        if let parentRenderFragmentedFlow = enclosingFragmentedFlowAsLayerModelObject() {
+        if fragmentedFlowState() != .NotInsideFlow,
+            let parentRenderFragmentedFlow = enclosingFragmentedFlowAsLayerModelObject()
+        {
             // If we have already found a repaint container then we will repaint into that container only if it is part of the same
             // flow thread. Otherwise we will need to catch the repaint call and send it to the flow thread.
             let repaintContainerFragmentedFlow = (repaintContainer as WebCore.RenderObject?)?.enclosingFragmentedFlowAsLayerModelObject()
@@ -765,13 +742,7 @@ extension WebCore.RenderObject {
             var adjustedRepaintRect = repaintRect
             adjustedRepaintRect.inflate(WebCore.LayoutUnit(Double(originalRenderer.usedStyleOutlineSize())))
             if !repaintRectNeedsConverting {
-                (repaintContainerRef as WebCore.RenderObject)
-                    .repaintRectangleSwift(
-                        adjustedRepaintRect,
-                        .Yes,
-                        .No,
-                        WebCore.RenderObject.OptionalLayoutBoxExtent()
-                    )
+                (repaintContainerRef as WebCore.RenderObject).repaintRectangle(adjustedRepaintRect, true)
             } else if let rendererWithOutline = originalRenderer.asRenderLayerModelObject() {
                 let quad = (repaintContainerRef as WebCore.RenderObject)
                     .localToContainerQuadForSwift(
@@ -779,20 +750,14 @@ extension WebCore.RenderObject {
                         rendererWithOutline
                     )
                 adjustedRepaintRect = WebCore.LayoutRect(quad.boundingBox())
-                (rendererWithOutline as WebCore.RenderObject)
-                    .repaintRectangleSwift(
-                        adjustedRepaintRect,
-                        .Yes,
-                        .No,
-                        WebCore.RenderObject.OptionalLayoutBoxExtent()
-                    )
+                (rendererWithOutline as WebCore.RenderObject).repaintRectangle(adjustedRepaintRect, true)
             }
             return
         }
         assertionFailure()
     }
 
-    @inline(__always)
+    @inline(always)
     private func repaintUsingContainerSwift(
         _ repaintContainerArg: WebCore.RenderLayerModelObject?,
         _ r: WebCore.LayoutRect,
@@ -813,7 +778,9 @@ extension WebCore.RenderObject {
             return
         }
 
-        propagateRepaintToParentWithOutlineAutoIfNeeded(repaintContainer, r)
+        if hasOutlineAutoAncestor() {
+            propagateRepaintToParentWithOutlineAutoIfNeeded(repaintContainer, r)
+        }
 
         if repaintContainer.hasFilter(), let layer = repaintContainer.layer(), layer.requiresFullLayerImageForFilters() {
             // The full repaint rect of a RenderBox is its visual overflow, which already includes the filter outsets.
@@ -832,10 +799,10 @@ extension WebCore.RenderObject {
             let paintsIntoWindow = renderView.layer()?.backing()?.paintsIntoWindow() ?? false
             if !viewHasCompositedLayer || paintsIntoWindow {
                 var rect = r
-                if viewHasCompositedLayer, let layer = renderView.layer(), WebCore.renderLayerHasTransform(layer),
-                    let transform = layer.transformValue().value
-                {
-                    rect = WebCore.LayoutRect(transform.mapRect(WebCore.snapRectToDevicePixels(rect, document().deviceScaleFactor())))
+                if viewHasCompositedLayer, let layer = renderView.layer(), layer.hasTransformMatrix() {
+                    var transform = WebCore.TransformationMatrix()
+                    _ = layer.copyTransformValue(&transform)
+                    rect = WebCore.LayoutRect(transform.mapRect(WebCore.snapRectToDevicePixels(rect, documentDeviceScaleFactorForObject())))
                 }
                 renderView.repaintViewRectangle(rect)
                 return
@@ -865,38 +832,17 @@ extension WebCore.RenderObject {
         repaintUsingContainerSwift(repaintContainerArg, r, clipRepaintToLayer, rectIsPartial)
     }
 
-    @inline(never)
-    private func fullRepaintIsScheduledWalk() -> Bool {
-        var ancestorLayer = enclosingLayerSwift()
-        var paintingLayer: WebCore.RenderLayer? = nil
-        while let current = ancestorLayer {
-            if paintingLayer == nil && current.isSelfPaintingLayer() {
-                paintingLayer = current
-            }
-            if let paintingLayer, current.scheduledFullRepaintCoversContentPaintedBy(paintingLayer) {
-                return true
-            }
-            ancestorLayer = current.paintOrderParent()
-        }
-        return false
-    }
-
     private static var repaintContextOptions: UInt8 {
         WebCore.VisibleRectContext.Option.ApplyContainerClip.rawValue
             | WebCore.VisibleRectContext.Option.ApplyCompositedContainerScrolls.rawValue
     }
 
-    @inline(__always)
-    func layoutDeltaSwift() -> WebCore.LayoutSize {
-        layoutDelta()
-    }
-
-    @inline(__always)
+    @inline(always)
     func setOutOfFlowChildNeedsLayoutSwift(_ value: Bool) {
         setStateFlagForSwift(.OutOfFlowChildNeedsLayout, value)
     }
 
-    @inline(__always)
+    @inline(always)
     func localRectsForRepaintSwift(_ repaintOutlineBounds: WebCore.RepaintOutlineBounds) -> WebCore.RenderObject.RepaintRects {
         if isRenderBox(), !isRenderReplaced(), !isRenderTableCell(), let box = asRenderBox() {
             return box.localRectsForRepaintBoxSwift(repaintOutlineBounds)
@@ -904,23 +850,7 @@ extension WebCore.RenderObject {
         return callLocalRectsForRepaint(repaintOutlineBounds)
     }
 
-    @inline(__always)
-    func computeRectForRepaintSwift(
-        _ rect: WebCore.LayoutRect,
-        _ repaintContainer: WebCore.RenderLayerModelObject?
-    ) -> WebCore.LayoutRect {
-        let result = computeVisibleRectsInContainerBody(
-            WebCore.RenderObject.RepaintRects(rect, .init()),
-            repaintContainer,
-            WebCore.RenderObject.repaintContextOptions,
-            false,
-            WebCore.VisibleRectState()
-        )
-        precondition(result.hasValue)
-        return result.value.clippedOverflowRect
-    }
-
-    @inline(__always)
+    @inline(always)
     func clippedOverflowRectForRepaintSwift(
         _ repaintContainer: WebCore.RenderLayerModelObject?
     ) -> WebCore.LayoutRect {
@@ -937,116 +867,6 @@ extension WebCore.RenderObject {
         )
         precondition(result.hasValue)
         return result.value.clippedOverflowRect
-    }
-
-    private func issueRepaintSwift(
-        _ partialRepaintRect: WebCore.RenderObject.OptionalLayoutRect,
-        _ clipRepaintToLayer: WebCore.RenderObject.ClipRepaintToLayer,
-        _ forceRepaint: WebCore.RenderObject.ForceRepaint,
-        _ additionalRepaintOutsets: WebCore.RenderObject.OptionalLayoutBoxExtent
-    ) {
-        let status = containerForRepaintSwift()
-        var repaintContainerRenderer = status.renderer
-        var fullRepaintScheduled = status.fullRepaintIsScheduled
-        if repaintContainerRenderer == nil {
-            if status.usesCompositing || document().ownerElement() != nil {
-                fullRepaintScheduled = fullRepaintIsScheduledWalk()
-            } else {
-                fullRepaintScheduled = false
-            }
-            repaintContainerRenderer = status.renderView
-        }
-
-        if fullRepaintScheduled && forceRepaint == .No {
-            requestCanvasPaintEventIfNeededOn(repaintContainerRenderer)
-            return
-        }
-
-        var repaintRect: WebCore.LayoutRect
-        if partialRepaintRect.hasValue {
-            repaintRect = computeRectForRepaintSwift(partialRepaintRect.value, repaintContainerRenderer)
-            if additionalRepaintOutsets.hasValue {
-                repaintRect.expand(additionalRepaintOutsets.value)
-            }
-        } else {
-            repaintRect = clippedOverflowRectForRepaintSwift(repaintContainerRenderer)
-        }
-
-        repaintUsingContainerSwift(
-            repaintContainerRenderer,
-            repaintRect,
-            clipRepaintToLayer,
-            partialRepaintRect.hasValue ? .Yes : .No,
-            usesCompositing: status.usesCompositing
-        )
-    }
-
-    /// C++ `RenderObject::issueRepaintBody` implementation.
-    @cxx
-    @implementation
-    public func issueRepaintBody(
-        _ partialRepaintRect: WebCore.RenderObject.OptionalLayoutRect,
-        _ clipRepaintToLayer: WebCore.RenderObject.ClipRepaintToLayer,
-        _ forceRepaint: WebCore.RenderObject.ForceRepaint,
-        _ additionalRepaintOutsets: WebCore.RenderObject.OptionalLayoutBoxExtent
-    ) {
-        issueRepaintSwift(partialRepaintRect, clipRepaintToLayer, forceRepaint, additionalRepaintOutsets)
-    }
-
-    /// C++ `RenderObject::repaint` implementation.
-    @cxx
-    @implementation
-    public func repaint(_ forceRepaint: WebCore.RenderObject.ForceRepaint) {
-        if repaintsBlocked() {
-            return
-        }
-
-        assert(isDescendantOf(view()) || isRenderScrollbarPart() || isRenderReplica())
-
-        if view().printing() {
-            return
-        }
-        issueRepaintSwift(
-            WebCore.RenderObject.OptionalLayoutRect(),
-            .No,
-            forceRepaint,
-            WebCore.RenderObject.OptionalLayoutBoxExtent()
-        )
-    }
-
-    private func repaintRectangleSwift(
-        _ repaintRect: WebCore.LayoutRect,
-        _ shouldClipToLayer: WebCore.RenderObject.ClipRepaintToLayer,
-        _ forceRepaint: WebCore.RenderObject.ForceRepaint,
-        _ additionalRepaintOutsets: WebCore.RenderObject.OptionalLayoutBoxExtent
-    ) {
-        assert(isDescendantOf(view()) || isRenderScrollbarPart() || isRenderReplica())
-
-        if view().printing() {
-            return
-        }
-        // FIXME: layoutDelta needs to be applied in parts before/after transforms and
-        // repaint containers. https://bugs.webkit.org/show_bug.cgi?id=23308
-        var dirtyRect = repaintRect
-        dirtyRect.move(layoutDelta())
-        issueRepaintSwift(
-            WebCore.RenderObject.OptionalLayoutRect(dirtyRect),
-            shouldClipToLayer,
-            forceRepaint,
-            additionalRepaintOutsets
-        )
-    }
-
-    /// C++ `RenderObject::repaintRectangleBody` implementation.
-    @cxx
-    @implementation
-    public func repaintRectangleBody(
-        _ repaintRect: WebCore.LayoutRect,
-        _ shouldClipToLayer: WebCore.RenderObject.ClipRepaintToLayer,
-        _ forceRepaint: WebCore.RenderObject.ForceRepaint,
-        _ additionalRepaintOutsets: WebCore.RenderObject.OptionalLayoutBoxExtent
-    ) {
-        repaintRectangleSwift(repaintRect, shouldClipToLayer, forceRepaint, additionalRepaintOutsets)
     }
 
     /// C++ `RenderObject::repaintSlowRepaintObject` implementation.
@@ -1093,35 +913,6 @@ extension WebCore.RenderObject {
         var r = clippedOverflowRectForRepaintSwift(repaintContainer)
         r.inflate(outlineWidth)
         return r
-    }
-
-    /// C++ `RenderObject::rectsForRepaintingAfterLayout` implementation.
-    @cxx
-    @implementation
-    public func rectsForRepaintingAfterLayout(
-        _ repaintContainer: WebCore.RenderLayerModelObject?,
-        _ repaintOutlineBounds: WebCore.RepaintOutlineBounds
-    ) -> WebCore.RenderObject.RepaintRects {
-        let localRects = localRectsForRepaintSwift(repaintOutlineBounds)
-        if localRects.clippedOverflowRect.isEmpty() {
-            return WebCore.RenderObject.RepaintRects(WebCore.LayoutRect(), .init())
-        }
-
-        let computed = computeVisibleRectsInContainerBody(
-            localRects,
-            repaintContainer,
-            WebCore.RenderObject.repaintContextOptions,
-            false,
-            WebCore.VisibleRectState()
-        )
-        precondition(computed.hasValue)
-        var result = computed.value
-        if let outline = result.outlineBoundsRect.value {
-            result.outlineBoundsRect = .init(
-                WebCore.LayoutRect(WebCore.snapRectToDevicePixels(outline, document().deviceScaleFactor()))
-            )
-        }
-        return result
     }
 
     /// C++ `RenderObject::computeClippedRectInContentCoordinatesBody` implementation.
@@ -1289,10 +1080,10 @@ extension WebCore.RenderObject {
         }
     }
 
-    /// C++ `RenderObject::computeVisibleRectsInContainerBody` implementation.
+    /// C++ `RenderObject::computeVisibleRectsInContainerBodySlow` implementation.
     @cxx
     @implementation
-    public func computeVisibleRectsInContainerBody(
+    public func computeVisibleRectsInContainerBodySlow(
         _ initialRects: WebCore.RenderObject.RepaintRects,
         _ container: WebCore.RenderLayerModelObject?,
         _ contextOptions: UInt8,
@@ -1303,7 +1094,7 @@ extension WebCore.RenderObject {
         var rects = initialRects
         var state = stateArg
         let useEdgeInclusive = (contextOptions & WebCore.VisibleRectContext.Option.UseEdgeInclusiveIntersection.rawValue) != 0
-        let canUsePaintOffsetCache = container == nil && !useEdgeInclusive && view().isPaintOffsetCacheEnabledSwift()
+        let canUsePaintOffsetCache = container == nil && !useEdgeInclusive && isPaintOffsetCacheEnabledForObject()
         var isFirst = true
 
         while true {
@@ -1313,14 +1104,17 @@ extension WebCore.RenderObject {
             isFirst = false
 
             if current.isRenderView() {
-                let renderView = current.view()
-                assert(WebCore.RenderObject.isSameRenderer(current, renderView))
-                assert(container == nil || WebCore.isSameLayerModelContainer(container, renderView))
-                if renderView.printing() {
+                assert(container == nil || WebCore.isSameLayerModelContainer(container, current))
+                if current.documentPrintingForObject() {
                     return WebCore.RenderObject.OptionalRepaintRects(rects)
                 }
-                var adjustedRects = rects
                 let wm = current.writingMode()
+                let needsLayerTransform = container == nil && current.renderViewHasLayerTransformForObject()
+                if !wm.isBlockFlipped() && !state.hasPositionFixedDescendant && !needsLayerTransform {
+                    return WebCore.RenderObject.OptionalRepaintRects(rects)
+                }
+                let renderView = current.view()
+                var adjustedRects = rects
                 if wm.isBlockFlipped() {
                     adjustedRects.blockStartRelativeToPhysical(
                         WebCore.LayoutSize(WebCore.LayoutUnit(renderView.viewWidth()), WebCore.LayoutUnit(renderView.viewHeight())),
@@ -1330,12 +1124,10 @@ extension WebCore.RenderObject {
                 if state.hasPositionFixedDescendant {
                     adjustedRects.moveBySwift(renderView.frameView().scrollPositionRespectingCustomFixedPosition())
                 }
-                if container == nil && current.hasLayer(),
-                    let viewLayer = renderView.layer(),
-                    WebCore.renderLayerHasTransform(viewLayer),
-                    let transform = viewLayer.transformValue().value
-                {
-                    adjustedRects.transform(transform, current.document().deviceScaleFactor())
+                if needsLayerTransform, let viewLayer = renderView.layer() {
+                    var transform = WebCore.TransformationMatrix()
+                    _ = viewLayer.copyTransformValue(&transform)
+                    adjustedRects.transform(transform, current.documentDeviceScaleFactorForObject())
                 }
                 return WebCore.RenderObject.OptionalRepaintRects(adjustedRects)
             }
@@ -1344,10 +1136,9 @@ extension WebCore.RenderObject {
                 if WebCore.isSameLayerModelContainer(container, current) {
                     return WebCore.RenderObject.OptionalRepaintRects(rects)
                 }
-                guard let parent = current.parent() else {
+                guard let parentObj = current.parentObjectForSwift() else {
                     return WebCore.RenderObject.OptionalRepaintRects(rects)
                 }
-                let parentObj = parent as WebCore.RenderObject
                 var adjustedRects = rects
                 if parentObj.hasNonVisibleOverflow() {
                     let isEmpty: Bool
@@ -1381,21 +1172,26 @@ extension WebCore.RenderObject {
             }
 
             let isBox = current.isRenderBox()
+            let position = current[.Style].position()
+            let isFixedPos = position == .Fixed
+            let isOutOfFlowPos = position == .Absolute || isFixedPos
+            let isInFlowPos = position == .Relative || position == .Sticky
             var adjustedRects = rects
             var containerIsSkipped = false
-            let localContainer: WebCore.RenderElement
+            let localContainerObj: WebCore.RenderObject
 
-            if isBox, let box = current.asRenderBox() {
-                if canUsePaintOffsetCache && current[.Style].position() != .Fixed {
+            if isBox {
+                if canUsePaintOffsetCache && !isFixedPos, let box = current.asRenderBox() {
                     return WebCore.RenderObject.OptionalRepaintRects(box.computeVisibleRectsUsingPaintOffsetSwift(rects))
                 }
 
-                if current.hasReflection() {
+                if current.hasReflection(), let box = current.asRenderBox() {
                     adjustedRects.unite(WebCore.RenderObject.RepaintRects(box.reflectedRect(adjustedRects.clippedOverflowRect), .init()))
                 }
 
                 if WebCore.isSameLayerModelContainer(container, current) {
-                    if let targetContainer = copy container, targetContainer.writingMode().isBlockFlipped() {
+                    if let targetContainer = copy container, targetContainer.writingMode().isBlockFlipped(), let box = current.asRenderBox()
+                    {
                         box.blockStartRelativeToPhysicalSwift(&adjustedRects)
                     }
                     if state.descendantNeedsEnclosingIntRect {
@@ -1404,26 +1200,26 @@ extension WebCore.RenderObject {
                     return WebCore.RenderObject.OptionalRepaintRects(adjustedRects)
                 }
 
-                guard let foundContainer = current.containerSwift(container, &containerIsSkipped) else {
+                guard let foundContainerObj = current.containerObjectSwift(container, &containerIsSkipped) else {
                     return WebCore.RenderObject.OptionalRepaintRects(adjustedRects)
                 }
-                localContainer = foundContainer
+                localContainerObj = foundContainerObj
 
-                if box.isWritingModeRoot() {
-                    if !current.isOutOfFlowPositioned() || !state.dirtyRectWasConvertedToPhysical {
+                if current.isWritingModeRootForObject() {
+                    if !current.isOutOfFlowPositioned() || !state.dirtyRectWasConvertedToPhysical, let box = current.asRenderBox() {
                         box.blockStartRelativeToPhysicalSwift(&adjustedRects)
                         state.dirtyRectWasConvertedToPhysical = true
                     }
                 }
 
-                var locationOffset = box.locationOffset()
+                var locationOffset = current.boxLocationOffsetForObject()
 
                 if current.isRenderReplaced() && current.isRenderWidget() {
                     let flooredLocationOffset = WebCore.LayoutSize(WebCore.flooredIntSize(locationOffset))
                     adjustedRects.expand(locationOffset - flooredLocationOffset)
                     locationOffset = flooredLocationOffset
                     state.descendantNeedsEnclosingIntRect = true
-                } else if current.isRenderFragmentedFlow() {
+                } else if current.isRenderFragmentedFlow(), let box = current.asRenderBox() {
                     var rectLocation = adjustedRects.clippedOverflowRect.location()
                     if let fragment = box.translateMultiColumnFlowVisibleRectLocationSwift(box, &rectLocation) {
                         adjustedRects.clippedOverflowRect.setLocation(rectLocation)
@@ -1433,26 +1229,30 @@ extension WebCore.RenderObject {
                     }
                 }
 
-                if current.isTransformed() && current.hasLayer(), let boxLayer = box.layer(), boxLayer.isTransformed() {
-                    state.hasPositionFixedDescendant = current[.Style].position() == .Fixed
+                if current.hasLayer(),
+                    let box = current.asRenderBox(),
+                    let boxLayer = box.layer(),
+                    boxLayer.isTransformed()
+                {
+                    state.hasPositionFixedDescendant = isFixedPos
                     var layerTransform = WebCore.TransformationMatrix()
                     boxLayer.currentTransformSwift(into: &layerTransform)
-                    adjustedRects.transform(layerTransform, current.document().deviceScaleFactor())
-                } else if current[.Style].position() == .Fixed {
+                    adjustedRects.transform(layerTransform, current.documentDeviceScaleFactorForObject())
+                } else if isFixedPos {
                     state.hasPositionFixedDescendant = true
                 }
 
                 adjustedRects.moveSwift(locationOffset)
 
-                if current[.Style].hasOutOfFlowPosition() && (localContainer as WebCore.RenderObject).isInlineBox() {
-                    if let inlineBox = localContainer.asRenderBoxModelObject() {
+                if isOutOfFlowPos && localContainerObj.isInlineBox() {
+                    if let inlineBox = localContainerObj.asRenderBoxModelObject() {
                         adjustedRects.moveSwift(WebCore.toLayoutSize(inlineBox.blockStartRelativeFirstFragmentBorderBoxRect().location()))
                     }
-                } else if current[.Style].hasInFlowPosition() && current.hasLayer() {
-                    adjustedRects.moveSwift(box.layerOffsetForInFlowPositionSwift())
+                } else if isInFlowPos && current.hasLayer() {
+                    adjustedRects.moveSwift(current.boxLayerOffsetForInFlowPositionForObject())
                 }
             } else if let boxModel = current.asRenderBoxModelObject() {
-                if canUsePaintOffsetCache && current[.Style].position() != .Fixed {
+                if canUsePaintOffsetCache && !isFixedPos {
                     return WebCore.RenderObject.OptionalRepaintRects(boxModel.computeVisibleRectsUsingPaintOffsetSwift(rects))
                 }
 
@@ -1460,36 +1260,36 @@ extension WebCore.RenderObject {
                     return WebCore.RenderObject.OptionalRepaintRects(adjustedRects)
                 }
 
-                guard let foundContainer = current.containerSwift(container, &containerIsSkipped) else {
+                guard let foundContainerObj = current.containerObjectSwift(container, &containerIsSkipped) else {
                     return WebCore.RenderObject.OptionalRepaintRects(adjustedRects)
                 }
-                localContainer = foundContainer
+                localContainerObj = foundContainerObj
 
-                if current[.Style].hasOutOfFlowPosition() && (localContainer as WebCore.RenderObject).isInlineBox() {
-                    if let inlineBox = localContainer.asRenderBoxModelObject() {
+                if isOutOfFlowPos && localContainerObj.isInlineBox() {
+                    if let inlineBox = localContainerObj.asRenderBoxModelObject() {
                         adjustedRects.moveSwift(WebCore.toLayoutSize(inlineBox.blockStartRelativeFirstFragmentBorderBoxRect().location()))
                     }
-                } else if current[.Style].hasInFlowPosition() && current.hasLayer() {
+                } else if isInFlowPos && current.hasLayer() {
                     adjustedRects.moveSwift(boxModel.layerOffsetForInFlowPositionSwift())
                 }
             } else {
                 return WebCore.RenderObject.OptionalRepaintRects(adjustedRects)
             }
 
-            if localContainer.hasNonVisibleOverflow() {
+            if localContainerObj.hasNonVisibleOverflow() {
                 var effectiveOptions = contextOptions
                 if !isBox {
                     effectiveOptions |= WebCore.VisibleRectContext.Option.ApplyCompositedContainerScrolls.rawValue
                 }
                 let isEmpty: Bool
-                if localContainer.isRenderBox(), let boxContainer = localContainer.asRenderBox() {
+                if localContainerObj.isRenderBox(), let boxContainer = localContainerObj.asRenderBox() {
                     isEmpty = !boxContainer.applyCachedClipAndScrollPositionSwift(
                         &adjustedRects,
                         container,
                         effectiveOptions,
                         hasScrollContainerClipRectAdjuster
                     )
-                } else if localContainer.isSVGRenderer(), let layerContainer = localContainer.asRenderLayerModelObject() {
+                } else if localContainerObj.isSVGRenderer(), let layerContainer = localContainerObj.asRenderLayerModelObject() {
                     isEmpty = !current.applySVGClipAndScrollPositionWithActiveContext(
                         layerContainer,
                         &adjustedRects,
@@ -1507,7 +1307,7 @@ extension WebCore.RenderObject {
                 }
             }
 
-            if containerIsSkipped, let targetContainer = copy container {
+            if containerIsSkipped, let targetContainer = copy container, let localContainer = localContainerObj.asRenderElement() {
                 adjustedRects.moveSwift(
                     WebCore.LayoutSize() - targetContainer.offsetFromAncestorContainerSwift(localContainer)
                 )
@@ -1515,7 +1315,7 @@ extension WebCore.RenderObject {
             }
 
             rects = adjustedRects
-            current = localContainer
+            current = localContainerObj
         }
     }
 
@@ -1584,7 +1384,7 @@ extension WebCore.RenderObject {
         mapAbsoluteToLocalPointSwift(mode, transformState, allowVirtualDispatch: false)
     }
 
-    @inline(__always)
+    @inline(always)
     func shouldUseTransformFromContainerSwift(_ containerObject: WebCore.RenderElement?) -> Bool {
         if isTransformed() {
             return true
@@ -1615,7 +1415,7 @@ extension WebCore.RenderObject {
             if hasOffset {
                 transform.translateRightBy(Double(offsetInContainer.width().toFloat()), Double(offsetInContainer.height().toFloat()))
             }
-        } else if document().settings().layerBasedSVGEngineEnabled() && isSVGLayerAwareRenderer(),
+        } else if isSVGLayerAwareRenderer() && layerBasedSVGEngineEnabledForObject(),
             let layerModel = asRenderLayerModelObject()
         {
             let svgTransform = layerModel.nominalTransform()
@@ -1671,12 +1471,7 @@ extension WebCore.RenderObject {
         return transform
     }
 
-    @inline(__always)
-    func usedStyleOutlineSizeSwift() -> Float {
-        usedStyleOutlineSize()
-    }
-
-    @inline(__always)
+    @inline(always)
     func participatesInPreserve3DSwift() -> Bool {
         hasLayer() && (asRenderLayerModelObject()?.layer()?.participatesInPreserve3D() ?? false)
     }
@@ -1886,25 +1681,38 @@ extension WebCore.RenderObject {
         return currentParent
     }
 
-    @inline(__always)
+    @inline(always)
+    func containerObjectSwift(
+        _ repaintContainer: borrowing WebCore.RenderLayerModelObject?,
+        _ repaintContainerSkipped: inout Bool
+    ) -> WebCore.RenderObject? {
+        repaintContainerSkipped = false
+        var handled = false
+        let fast = tryFastParentContainerObjectWithRepaintForSwift(repaintContainer, &repaintContainerSkipped, &handled)
+        if handled {
+            return fast
+        }
+        if let slow = containerSlowSwift(repaintContainer, &repaintContainerSkipped, self[.Style].position()) {
+            return slow as WebCore.RenderObject
+        }
+        return nil
+    }
+
+    @inline(always)
     func containerSwift(
         _ repaintContainer: WebCore.RenderLayerModelObject?,
         _ repaintContainerSkipped: inout Bool
     ) -> WebCore.RenderElement? {
         repaintContainerSkipped = false
-        if !isRenderElement() || isRenderText() || isRenderLineBreak() {
-            return parent()
+        var handled = false
+        let fast = tryFastParentContainerWithRepaintForSwift(repaintContainer, &repaintContainerSkipped, &handled)
+        if handled {
+            return fast
         }
-        let position = self[.Style].position()
-        if (position == .Static || position == .Relative || position == .Sticky)
-            && !isInTopLayerOrBackdropForSwift()
-        {
-            return parent()
-        }
-        return containerSlowSwift(repaintContainer, &repaintContainerSkipped, position)
+        return containerSlowSwift(repaintContainer, &repaintContainerSkipped, self[.Style].position())
     }
 
-    @inline(__always)
+    @inline(always)
     func containerSwift() -> WebCore.RenderElement? {
         var skipped = false
         return containerSwift(nil, &skipped)
@@ -2162,10 +1970,10 @@ extension WebCore.RenderObject {
         return self[.Style].usedPointerEvents()
     }
 
-    /// C++ `RenderObject::isSkippedContent` implementation.
+    /// C++ `RenderObject::isSkippedContentSlow` implementation.
     @cxx
     @implementation
-    public func isSkippedContent() -> Bool {
+    public func isSkippedContentSlow() -> Bool {
         if isRenderText() {
             return self[.Style].isSkippedRootOrSkippedContent()
         }
@@ -2183,14 +1991,14 @@ extension WebCore.RenderObject {
 }
 
 extension WebCore.RenderBox {
-    @inline(__always)
+    @inline(always)
     func localRectsForRepaintBoxSwift(_ repaintOutlineBounds: WebCore.RepaintOutlineBounds) -> WebCore.RenderObject.RepaintRects {
-        if (self as WebCore.RenderElement).isInsideEntirelyHiddenLayer() {
+        if !isVisibleNonSVGLayerBox() && (self as WebCore.RenderElement).isInsideEntirelyHiddenLayer() {
             return WebCore.RenderObject.RepaintRects(WebCore.LayoutRect(), .init())
         }
 
         var overflowRect = visualOverflowRect()
-        overflowRect.move((self as WebCore.RenderObject).layoutDeltaSwift())
+        overflowRect.move(layoutDeltaForBox())
 
         if repaintOutlineBounds == .Yes {
             return WebCore.RenderObject.RepaintRects(
@@ -2201,7 +2009,7 @@ extension WebCore.RenderBox {
         return WebCore.RenderObject.RepaintRects(overflowRect, .init())
     }
 
-    @inline(__always)
+    @inline(always)
     func applyCachedClipAndScrollPositionSwift(
         _ rects: inout WebCore.RenderObject.RepaintRects,
         _ container: WebCore.RenderLayerModelObject?,

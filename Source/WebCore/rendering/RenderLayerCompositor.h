@@ -239,7 +239,7 @@ public:
     // Returns true if the accelerated compositing is enabled
     bool hasAcceleratedCompositing() const { return m_hasAcceleratedCompositing; }
 
-    NODELETE bool canRender3DTransforms() const;
+    bool canRender3DTransforms() const { return m_hasAcceleratedCompositing && (m_compositingTriggers & ChromeClient::ThreeDTransformTrigger); }
 
     void willRecalcStyle();
 
@@ -566,6 +566,9 @@ private:
     void updateLayerPositionsForTreeDebugging(RenderLayer&);
 
     static bool isModelInSystemPreviewLink(RenderLayerModelObject&);
+    static bool isSameGraphicsLayer(const GraphicsLayer& a, const GraphicsLayer& b) { return &a == &b; }
+    static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer& b) { return a == &b; }
+    static bool isSameGraphicsLayer(const GraphicsLayer& a, const GraphicsLayer* b) { return &a == b; }
     static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer* b) { return a == b; }
 
     static bool clippingChanged(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
@@ -729,6 +732,52 @@ private:
 #if PLATFORM(IOS_FAMILY)
     const std::unique_ptr<LegacyWebKitScrollingLayerCoordinator> m_legacyScrollingLayerCoordinator;
 #endif
+
+    RenderView& renderViewForSwift() const { return m_renderView.get(); }
+    void setCompositingTriggersForSwift(ChromeClient::CompositingTriggerFlags value) { m_compositingTriggers = value; }
+    bool hasAcceleratedCompositingForSwift() const { return m_hasAcceleratedCompositing; }
+    void setHasAcceleratedCompositingForSwift(bool value) { m_hasAcceleratedCompositing = value; }
+    CompositingPolicy compositingPolicyForSwift() const { return m_compositingPolicy; }
+    void setCompositingPolicyForSwift(CompositingPolicy value) { m_compositingPolicy = value; }
+    MonotonicTime willChangeBudgetBackoffEndTimeForSwift() const { return m_willChangeBudgetBackoffEndTime; }
+    void setWillChangeBudgetBackoffEndTimeForSwift(MonotonicTime value) { m_willChangeBudgetBackoffEndTime = value; }
+    Seconds willChangeBudgetBackoffDurationForSwift() const { return m_willChangeBudgetBackoffDuration; }
+    void setWillChangeBudgetBackoffDurationForSwift(Seconds value) { m_willChangeBudgetBackoffDuration = value; }
+    bool ignoresWillChangeOverBudgetForSwift() const { return m_ignoresWillChangeOverBudget; }
+    void setIgnoresWillChangeOverBudgetForSwift(bool value) { m_ignoresWillChangeOverBudget = value; }
+    bool showDebugBordersForSwift() const { return m_showDebugBorders; }
+    void setShowDebugBordersForSwift(bool value) { m_showDebugBorders = value; }
+    bool showRepaintCounterForSwift() const { return m_showRepaintCounter; }
+    void setShowRepaintCounterForSwift(bool value) { m_showRepaintCounter = value; }
+    void setAcceleratedDrawingEnabledForSwift(bool value) { m_acceleratedDrawingEnabled = value; }
+    bool useDynamicContentScalingDisplayListsForDOMRenderingForSwift() const { return m_useDynamicContentScalingDisplayListsForDOMRendering; }
+    void setUseDynamicContentScalingDisplayListsForDOMRenderingForSwift(bool value) { m_useDynamicContentScalingDisplayListsForDOMRendering = value; }
+    bool compositingForSwift() const { return m_compositing; }
+    void setCompositingForSwift(bool value) { m_compositing = value; }
+    bool flushingLayersForSwift() const { return m_flushingLayers; }
+    void setFlushingLayersForSwift(bool value) { m_flushingLayers = value; }
+    bool shouldFlushOnReattachForSwift() const { return m_shouldFlushOnReattach; }
+    void setShouldFlushOnReattachForSwift(bool value) { m_shouldFlushOnReattach = value; }
+    bool forceCompositingModeForSwift() const { return m_forceCompositingMode; }
+    void setForceCompositingModeForSwift(bool value) { m_forceCompositingMode = value; }
+    bool rootElementCapturedInViewTransitionForSwift() const { return m_rootElementCapturedInViewTransition; }
+    void setRootElementCapturedInViewTransitionForSwift(bool value) { m_rootElementCapturedInViewTransition = value; }
+    unsigned contentLayersCountForSwift() const { return m_contentLayersCount; }
+    void setContentLayersCountForSwift(unsigned value) { m_contentLayersCount = value; }
+    unsigned layersWithTiledBackingCountForSwift() const { return m_layersWithTiledBackingCount; }
+    void setLayersWithTiledBackingCountForSwift(unsigned value) { m_layersWithTiledBackingCount = value; }
+    unsigned layerFlushCountForSwift() const { return m_layerFlushCount; }
+    void setLayerFlushCountForSwift(unsigned value) { m_layerFlushCount = value; }
+    unsigned compositingUpdateCountForSwift() const { return m_compositingUpdateCount; }
+    void setCompositingUpdateCountForSwift(unsigned value) { m_compositingUpdateCount = value; }
+    RootLayerAttachment rootLayerAttachmentForSwift() const { return m_rootLayerAttachment; }
+    void setRootLayerAttachmentForSwift(RootLayerAttachment value) { m_rootLayerAttachment = value; }
+    bool viewBackgroundIsTransparentForSwift() const { return m_viewBackgroundIsTransparent; }
+    void setViewBackgroundIsTransparentForSwift(bool value) { m_viewBackgroundIsTransparent = value; }
+    Color viewBackgroundColorForSwift() const { return m_viewBackgroundColor; }
+    void setViewBackgroundColorForSwift(const Color& value) { m_viewBackgroundColor = value; }
+    Color rootExtendedBackgroundColorForSwift() const { return m_rootExtendedBackgroundColor; }
+    void setRootExtendedBackgroundColorForSwift(const Color& value) { m_rootExtendedBackgroundColor = value; }
 
     // Swift retains and releases a compositor through its checked pointer count. If C++ destroys one while Swift holds
     // it, its memory is zero-filled and not freed, so Swift's next use faults. A function that returns one leaves it

@@ -32,6 +32,7 @@
 #include "LocalFrameView.h"
 #include "MotionPath.h"
 #include "ReferencedSVGResources.h"
+#include "RenderDescendantIterator.h"
 #include "RenderElementInlines.h"
 #include "RenderElementStyleInlines.h"
 #include "RenderLayer.h"
@@ -71,6 +72,7 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderLayerModelObject);
 WTF_MAKE_TZONE_ALLOCATED_IMPL(SVGPaintServerCache);
 
 RenderLayerModelObject::StyleChange RenderLayerModelObject::s_styleChange;
+uint8_t RenderLayerModelObject::s_styleChangeFlags = 0;
 
 RenderLayerModelObject::RenderLayerModelObject(Type type, Element& element, UniqueRef<Style::ComputedStyle>&& style, OptionSet<TypeFlag> baseTypeFlags, TypeSpecificFlags typeSpecificFlags)
     : RenderElement(type, element, WTF::move(style), baseTypeFlags | TypeFlag::IsLayerModelObject, typeSpecificFlags)
@@ -84,6 +86,22 @@ RenderLayerModelObject::RenderLayerModelObject(Type type, Document& document, Un
     ASSERT(isRenderLayerModelObject());
 }
 
+bool RenderLayerModelObject::shouldPlaceVerticalScrollbarOnLeft() const
+{
+#if PLATFORM(IOS_FAMILY)
+    return false;
+#else
+    switch (settings().userInterfaceDirectionPolicy()) {
+    case UserInterfaceDirectionPolicy::Content:
+        return style().shouldPlaceVerticalScrollbarOnLeft();
+    case UserInterfaceDirectionPolicy::System:
+        return settings().systemLayoutDirection() == TextDirection::RTL;
+    }
+    ASSERT_NOT_REACHED();
+    return style().shouldPlaceVerticalScrollbarOnLeft();
+#endif
+}
+
 void RenderLayerModelObject::willBeDestroyed()
 {
     if (isPositioned()) {
@@ -94,6 +112,21 @@ void RenderLayerModelObject::willBeDestroyed()
     destroyLayer();
 
     RenderElement::willBeDestroyed();
+}
+
+bool RenderLayerModelObject::hasSelfPaintingLayer() const
+{
+    return m_layer && m_layer->isSelfPaintingLayer();
+}
+
+bool RenderLayerModelObject::createLayerIfAllowed()
+{
+    if (m_layer || !layerCreationAllowedForSubtree())
+        return false;
+    createLayer();
+    if (parent() && !needsLayout())
+        m_layer->setRepaintStatus(RepaintStatus::NeedsFullRepaint);
+    return true;
 }
 
 void RenderLayerModelObject::removeOnlyThisLayerWithRepaint()
@@ -127,24 +160,98 @@ const Style::ComputedStyle& RenderLayerModelObject::operator[](RenderLayerModelO
     return *s_styleChange.oldStyle;
 }
 
+enum : uint8_t {
+    StyleChangeWasFloating = 1 << 0,
+    StyleChangeHadLayer = 1 << 1,
+    StyleChangeWasTransformed = 1 << 2,
+    StyleChangeLayerWasSelfPainting = 1 << 3,
+};
+
 void RenderLayerModelObject::styleWillChange(Style::Difference diff, const Style::ComputedStyle& newStyle)
 {
     auto* oldStyle = hasInitializedStyle() ? &style() : nullptr;
-    styleWillChangeForSwift(diff, oldStyle && oldStyle->clip() != newStyle.clip());
+    bool hadLayer = hasLayer();
+    s_styleChangeFlags = (isFloating() ? StyleChangeWasFloating : 0)
+        | (hadLayer ? StyleChangeHadLayer : 0)
+        | (isTransformed() ? StyleChangeWasTransformed : 0)
+        | ((hadLayer && m_layer && m_layer->isSelfPaintingLayer()) ? StyleChangeLayerWasSelfPainting : 0);
+    if (diff.result == Style::DifferenceResult::RepaintLayer && parent() && oldStyle && oldStyle->clip() != newStyle.clip() && m_layer)
+        m_layer->clearClipRectsIncludingDescendants();
     RenderElement::styleWillChange(diff, newStyle);
 }
 
 void RenderLayerModelObject::styleDidChange(Style::Difference diff, const Style::ComputedStyle* oldStyle)
 {
+    uint8_t savedFlags = s_styleChangeFlags;
     SetForScope styleChangeScope(s_styleChange, StyleChange { this, oldStyle });
     // Read before updateFromStyle() and RenderLayer::styleChanged() refresh the transform.
     bool svgTransformChanged = oldStyle && (isRenderSVGContainer() || isRenderSVGRoot()) && (oldStyle->transform() != style().transform() || oldStyle->translate() != style().translate() || oldStyle->scale() != style().scale() || oldStyle->rotate() != style().rotate());
     auto previousSVGTransform = svgTransformChanged && document().settings().layerBasedSVGEngineEnabled() ? std::optional<AffineTransform>(nominalTransform()) : std::nullopt;
     updateFromStyle();
     RenderElement::styleDidChange(diff, oldStyle);
-    bool gainedOrLostLayer = styleDidChangeForSwift(diff, previousSVGTransform, !oldStyle || oldStyle->fill() != style().fill() || oldStyle->stroke() != style().stroke());
+
+    // Drop the cached paint-server resolution only when fill/stroke actually changed. SVG animation
+    // restyles the element every frame (e.g. the transform presentation attribute) without touching
+    // fill/stroke, and the cache must survive those to be worthwhile.
+    if (svgPaintServerCache() && (!oldStyle || oldStyle->fill() != style().fill() || oldStyle->stroke() != style().stroke()))
+        invalidateSVGPaintServerCache();
+
+    bool gainedOrLostLayer = false;
+    if (requiresLayer()) {
+        if (createLayerIfAllowed()) {
+            gainedOrLostLayer = true;
+            if ((savedFlags & StyleChangeWasFloating) && isFloating())
+                setChildNeedsLayout();
+        }
+    } else if (m_layer && m_layer->parent()) {
+        gainedOrLostLayer = true;
+        if (oldStyle && oldStyle->usedBlendMode() != BlendMode::Normal)
+            m_layer->willRemoveChildWithBlendMode();
+        removeOnlyThisLayerWithRepaint();
+        updateCachedNominalTransform();
+        if ((savedFlags & StyleChangeWasFloating) && isFloating())
+            setChildNeedsLayout();
+        if (savedFlags & StyleChangeWasTransformed)
+            setNeedsLayoutAndInvalidateContentLogicalWidths();
+    }
+
     if (gainedOrLostLayer)
         InspectorInstrumentation::didAddOrRemoveScrollbars(*this);
+
+    if (m_layer) {
+        m_layer->styleChanged(diff);
+#if ENABLE(IOS_TOUCH_EVENTS)
+        if (diff.result == Style::DifferenceResult::RecompositeLayer || diff.result >= Style::DifferenceResult::LayoutOutOfFlowMovementOnly)
+            document().invalidateRenderingDependentRegions();
+#endif
+        if ((savedFlags & StyleChangeHadLayer) && m_layer->isSelfPaintingLayer() != static_cast<bool>(savedFlags & StyleChangeLayerWasSelfPainting))
+            setChildNeedsLayout();
+    }
+
+    if (previousSVGTransform)
+        markSVGTextForRelayoutIfScaleChanged(*previousSVGTransform, nominalTransform());
+
+    bool newStyleIsViewportConstrained = style().hasViewportConstrainedPosition();
+    bool oldStyleIsViewportConstrained = oldStyle && oldStyle->hasViewportConstrainedPosition();
+    if (newStyleIsViewportConstrained != oldStyleIsViewportConstrained) {
+        if (newStyleIsViewportConstrained && m_layer)
+            view().frameView().addViewportConstrainedObject(*this);
+        else
+            view().frameView().removeViewportConstrainedObject(*this);
+    }
+
+    if (oldStyle && !oldStyle->scrollPaddingEqual(style())) {
+        if (isDocumentElementRenderer()) {
+            CheckedRef frameView = view().frameView();
+            frameView->updateScrollbarSteps();
+        } else if (CheckedPtr renderLayer = layer())
+            renderLayer->updateScrollbarSteps();
+    }
+
+    if (oldStyle && !oldStyle->scrollSnapDataEquivalent(style())) {
+        if (auto* scrollSnapBox = enclosingScrollableContainer())
+            scrollSnapBox->setNeedsLayout();
+    }
 #if ENABLE(SPATIAL_PORTAL)
     if (oldStyle && (oldStyle->positionAnchor() != style().positionAnchor() || oldStyle->positionContext() != style().positionContext())) {
         RefPtr parentElement = element() ? element()->parentElement() : nullptr;
@@ -511,6 +618,31 @@ RenderSVGResourcePaintServer* RenderLayerModelObject::svgFillPaintServerResource
 RenderSVGResourcePaintServer* RenderLayerModelObject::svgStrokePaintServerResourceFromStyle(const Style::ComputedStyle& style) const
 {
     return svgPaintServerResourceFromStyle(style.stroke(), style, SVGPaintType::Stroke);
+}
+
+bool RenderLayerModelObject::markSVGTextForRelayoutIfScaleChanged(AffineTransform previousTransform, AffineTransform currentTransform)
+{
+    if (previousTransform == currentTransform
+        || (WTF::areEssentiallyEqual(previousTransform.xScale(), currentTransform.xScale())
+            && WTF::areEssentiallyEqual(previousTransform.yScale(), currentTransform.yScale())))
+        return false;
+
+    auto markTextForRelayout = [](RenderSVGText& text) {
+        text.setNeedsTextMetricsUpdate();
+        text.setNeedsLayout();
+    };
+
+    if (auto* text = dynamicDowncast<RenderSVGText>(*this)) {
+        markTextForRelayout(*text);
+        return true;
+    }
+
+    bool markedAny = false;
+    for (CheckedRef text : descendantsOfType<RenderSVGText>(*this)) {
+        markTextForRelayout(text);
+        markedAny = true;
+    }
+    return markedAny;
 }
 
 void RenderLayerModelObject::invalidateSVGPaintServerCache() const

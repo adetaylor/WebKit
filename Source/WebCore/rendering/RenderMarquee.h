@@ -101,6 +101,22 @@ private:
     int computePosition(MarqueeDirection, bool stopAtClientEdge);
 
     void setEnd(int end) { m_end = end; }
+    int currentLoopForSwift() const { return m_currentLoop; }
+    void setCurrentLoopForSwift(int value) { m_currentLoop = value; }
+    int totalLoopsForSwift() const { return m_totalLoops; }
+    void setTotalLoopsForSwift(int value) { m_totalLoops = value; }
+    int startForSwift() const { return m_start; }
+    void setStartForSwift(int value) { m_start = value; }
+    int endForSwift() const { return m_end; }
+    void setSpeedForSwift(int value) { m_speed = value; }
+    MarqueeDirection directionFieldForSwift() const { return m_direction; }
+    void setDirectionFieldForSwift(MarqueeDirection value) { m_direction = value; }
+    bool resetForSwift() const { return m_reset; }
+    void setResetForSwift(bool value) { m_reset = value; }
+    bool suspendedForSwift() const { return m_suspended; }
+    void setSuspendedForSwift(bool value) { m_suspended = value; }
+    bool stoppedForSwift() const { return m_stopped; }
+    void setStoppedForSwift(bool value) { m_stopped = value; }
 
     void timerFired();
 

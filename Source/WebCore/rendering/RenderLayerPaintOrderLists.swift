@@ -117,23 +117,103 @@
 // context's z-order lists the layers below it that are not normal-flow-only, short of another stacking context. The
 // writers trap if the layer's list mutation is not allowed, or if a layer can be freed during an append.
 
-internal import Synchronization
 internal import WebCore_Private
 
-// FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
-struct ZOrderEntry {
-    var zIndex: Int32
-    var layerHandle: UInt64
+/// Zero-allocation in-place sort over packed UInt64 `(biasedZIndex << 32) | collectionOrder` keys.
+///
+/// Because the low 32 bits hold unique ascending collection indices `0..<count`, `<` is a strict total order
+/// that preserves exact DOM tree/paint order for equal `zIndex` (matching C++ `std::stable_sort`).
+/// Uses O(n) insertion sort up to 64 elements (fast on nearly-sorted runs) and introsort above 64.
+private func sortPackedZOrderKeys(_ span: inout MutableSpan<UInt64>) {
+    let count = span.count
+    if count <= 1 {
+        return
+    }
+    @inline(always)
+    func insertionSort(_ span: inout MutableSpan<UInt64>, _ lo: Int, _ hi: Int) {
+        var i = lo + 1
+        while i <= hi {
+            let key = span[i]
+            var j = i
+            while j > lo && key < span[j - 1] {
+                span[j] = span[j - 1]
+                j -= 1
+            }
+            span[j] = key
+            i += 1
+        }
+    }
+    if count <= 64 {
+        insertionSort(&span, 0, count - 1)
+        return
+    }
+    func heapSortRange(_ span: inout MutableSpan<UInt64>, _ lo: Int, _ hi: Int) {
+        let n = hi - lo + 1
+        func siftDown(_ span: inout MutableSpan<UInt64>, _ root: Int, _ end: Int) {
+            var r = root
+            while true {
+                var child = 2 * r + 1
+                guard child <= end else { break }
+                if child + 1 <= end && span[lo + child] < span[lo + child + 1] {
+                    child += 1
+                }
+                guard span[lo + r] < span[lo + child] else { break }
+                span.swapAt(lo + r, lo + child)
+                r = child
+            }
+        }
+        var start = (n - 2) / 2
+        while start >= 0 {
+            siftDown(&span, start, n - 1)
+            if start == 0 { break }
+            start -= 1
+        }
+        var end = n - 1
+        while end > 0 {
+            span.swapAt(lo + end, lo)
+            end -= 1
+            siftDown(&span, 0, end)
+        }
+    }
+    func introSort(_ span: inout MutableSpan<UInt64>, _ lo: Int, _ hi: Int, _ depthLimit: Int) {
+        var low = lo
+        var high = hi
+        var depth = depthLimit
+        while high - low > 24 {
+            if depth == 0 {
+                heapSortRange(&span, low, high)
+                return
+            }
+            depth -= 1
+            let mid = low + (high - low) / 2
+            if span[mid] < span[low] { span.swapAt(low, mid) }
+            if span[high] < span[low] { span.swapAt(low, high) }
+            if span[high] < span[mid] { span.swapAt(mid, high) }
+            let pivot = span[mid]
+            span.swapAt(mid, high - 1)
+            var i = low
+            var j = high - 1
+            while true {
+                repeat { i += 1 } while span[i] < pivot
+                repeat { j -= 1 } while pivot < span[j]
+                if i >= j { break }
+                span.swapAt(i, j)
+            }
+            span.swapAt(i, high - 1)
+            if i - low < high - i {
+                introSort(&span, low, i - 1, depth)
+                low = i + 1
+            } else {
+                introSort(&span, i + 1, high, depth)
+                high = i - 1
+            }
+        }
+        if low < high {
+            insertionSort(&span, low, high)
+        }
+    }
+    introSort(&span, 0, count - 1, 2 * (Int.bitWidth - count.leadingZeroBitCount))
 }
-
-// The working arrays of the rebuilds, kept from one rebuild to the next so that each reuses the capacity of the last, up
-// to 4096 entries (64 KB for the z-order array, 32 KB for the normal-flow one); a larger one is freed at the end of its
-// rebuild. A rebuild that finds its array in use (a rebuild reached from inside another) works in a local array instead.
-// The normal-flow array is a UniqueArray, which has a single owner, so its appends make no copy-on-write check.
-private let zOrderEntriesScratch = Mutex<[ZOrderEntry]>([])
-private let zOrderEntriesScratchCapacityLimit = 4096
-private let normalFlowListScratch = Mutex<UniqueArray<UInt64>>(UniqueArray())
-private let normalFlowListScratchCapacityLimit = 4096
 
 // The writer's private members are reachable only from an extension in this file.
 extension WebCore.RenderLayerPaintOrderListWriter {
@@ -156,42 +236,32 @@ extension WebCore.RenderLayerPaintOrderListWriter {
         release(layer, .Negative)
     }
 
-    /// Rebuilds the layer's normal-flow list from its children, walking them once into a scratch array that the list is
-    /// then filled from.
+    /// Rebuilds the layer's normal-flow list directly from its children without handle round-trips or a global scratch Mutex.
     static func rebuildNormalFlowList(_ layer: WebCore.RenderLayer) {
         assert(WebCore.RenderLayer.layerFreeForbidden())
-        let rebuilt: Void? = normalFlowListScratch.withLockIfAvailable { list in
-            rebuildNormalFlowList(layer, &list)
-        }
-        if rebuilt == nil {
-            var list = UniqueArray<UInt64>()
-            rebuildNormalFlowList(layer, &list)
-        }
-    }
-
-    /// Rebuilds the layer's normal-flow list, collecting it in list, which starts and ends empty.
-    private static func rebuildNormalFlowList(_ layer: WebCore.RenderLayer, _ list: inout UniqueArray<UInt64>) {
         // Read once: the walk only sets bits, so nothing in it can change the reflection.
-        let reflectionHandle = layer.reflectionLayer()?.ownerHandleValue ?? 0
+        let reflection = layer.reflectionLayerSwift()
+        var count = 0
         var nextChild = layer.firstChild()
         while let current = nextChild.take() {
             nextChild = current.nextSibling()
             // Ignore non-overflow layers and reflections.
-            if current.isNormalFlowOnly() && current.ownerHandleValue != reflectionHandle {
+            if current.isNormalFlowOnly() && !isSameRenderLayer(current, reflection) {
                 if current.wasOmittedFromZOrderTree {
                     current.setWasIncludedInZOrderTree()
                 }
-                list.append(current.ownerHandleValue)
+                count += 1
             }
         }
-        reset(layer, .NormalFlow, list.count, true)
-        for index in list.indices {
-            append(layer, .NormalFlow, list[index])
-        }
-        if list.capacity > normalFlowListScratchCapacityLimit {
-            list = UniqueArray()
-        } else {
-            list.removeAll()
+        reset(layer, .NormalFlow, count, false)
+        if count > 0 {
+            nextChild = layer.firstChild()
+            while let current = nextChild.take() {
+                nextChild = current.nextSibling()
+                if current.isNormalFlowOnly() && !isSameRenderLayer(current, reflection) {
+                    appendLayer(layer, .NormalFlow, current)
+                }
+            }
         }
     }
 
@@ -207,106 +277,62 @@ extension WebCore.RenderLayerPaintOrderListWriter {
         return (hasNegativeZOrderList, dirtyBits)
     }
 
-    /// Rebuilds the stacking context's z-order lists from the layers below it, and adds their compositing dirty bits to
-    /// dirtyBits. Returns whether the negative list has a layer. The lists hold only the layers whose removal dirties
-    /// the stacking context's lists, so this traps for a layer that is not one.
+    /// Stably sorts the z-order list in-place by z-index.
+    ///
+    /// Preserves collection (DOM paint) order for equal `zIndex` using stack-allocated
+    /// `withTemporaryAllocation(of: UInt64.self, capacity: count)` (stack `alloca` up to
+    /// 128 entries = 1 KB, matching libc++ `std::stable_sort`'s buffer-free threshold) and cycle-following pointer swaps.
+    private static func stableSortZOrderList(_ layer: WebCore.RenderLayer, _ which: WebCore.PaintOrderList) {
+        let count = layer.paintOrderListCount(which)
+        if count <= 1 {
+            return
+        }
+        withTemporaryAllocation(of: UInt64.self, capacity: count) { outSpan in
+            for i in 0..<count {
+                let z = layer.paintOrderListLayer(which, i).zIndex()
+                let biased = UInt32(bitPattern: z) ^ 0x8000_0000
+                outSpan.append((UInt64(biased) << 32) | UInt64(UInt32(truncatingIfNeeded: i)))
+            }
+            var keys = outSpan.mutableSpan
+            sortPackedZOrderKeys(&keys)
+            for i in 0..<count {
+                var cur = i
+                var src = Int(truncatingIfNeeded: keys[i] & 0xFFFF_FFFF)
+                keys[i] = UInt64(truncatingIfNeeded: i)
+                if src == i {
+                    continue
+                }
+                while src != i {
+                    swapEntries(layer, which, cur, src)
+                    cur = src
+                    src = Int(truncatingIfNeeded: keys[cur] & 0xFFFF_FFFF)
+                    keys[cur] = UInt64(truncatingIfNeeded: cur)
+                }
+            }
+        }
+    }
+
+    /// Rebuilds the stacking context's per-layer `m_posZOrderList` and `m_negZOrderList` directly (matching C++
+    /// `RenderLayer::rebuildZOrderLists` with zero shared global scratch / Mutex, zero owner-handle lookups, and zero
+    /// per-layer FRT retain/release during tree collection).
     fileprivate static func rebuildZOrderLists(_ layer: WebCore.RenderLayer, _ dirtyBits: inout UInt16) -> Bool {
         precondition(layer.isStackingContext())
         assert(WebCore.RenderLayer.layerFreeForbidden())
-        if let hasNegativeZOrderList = zOrderEntriesScratch.withLockIfAvailable({ entries in
-            rebuildZOrderLists(layer, &dirtyBits, &entries)
-        }) {
-            return hasNegativeZOrderList
-        }
-        var entries: [ZOrderEntry] = []
-        return rebuildZOrderLists(layer, &dirtyBits, &entries)
-    }
+        clearZOrderLists(layer)
 
-    /// Rebuilds the stacking context's z-order lists, collecting the entries in entries, which starts and ends empty.
-    private static func rebuildZOrderLists(_ layer: WebCore.RenderLayer, _ dirtyBits: inout UInt16, _ entries: inout [ZOrderEntry]) -> Bool
-    {
-        collectChildLayers(layer, &entries, &dirtyBits)
-        // One stable sort by z-index orders both lists as sorting each separately would: the negative entries form the
-        // prefix, and each group keeps its collection order.
-        entries.sort { $0.zIndex < $1.zIndex }
-        let firstPositive = entries.firstIndex { $0.zIndex >= 0 } ?? entries.endIndex
-        // By index, not by slice: a slice would hold the array's buffer, and the removeAll below would copy it.
-        reset(layer, .Positive, entries.count - firstPositive, true)
-        for index in firstPositive..<entries.count {
-            append(layer, .Positive, entries[index].layerHandle)
-        }
-        reset(layer, .Negative, firstPositive, true)
-        for index in 0..<firstPositive {
-            append(layer, .Negative, entries[index].layerHandle)
-        }
-        if entries.capacity > zOrderEntriesScratchCapacityLimit {
-            entries = []
-        } else {
-            entries.removeAll(keepingCapacity: true)
-        }
-        return firstPositive > 0
-    }
+        let collected = collectZOrderLists(layer)
+        dirtyBits |= collected.dirtyBits
 
-    /// Collects the layer's children's entries, but not its reflection's. One binding per step: the loop holds only the
-    /// child it is on, and reads the next one from it.
-    private static func collectChildLayers(
-        _ layer: WebCore.RenderLayer,
-        _ entries: inout [ZOrderEntry],
-        _ accumulatedDirtyBits: inout UInt16
-    ) {
-        var nextChild = layer.firstChild()
-        while let current = nextChild.take() {
-            // Ignore reflections.
-            if !isReflectionLayer(current, of: layer) {
-                collectLayers(current, &entries, &accumulatedDirtyBits)
-            }
-            nextChild = current.nextSibling()
+        if collected.needsPosSort {
+            stableSortZOrderList(layer, .Positive)
         }
-    }
+        shrinkToFit(layer, .Positive)
 
-    /// Whether child is the layer of layer's reflection.
-    private static func isReflectionLayer(_ child: WebCore.RenderLayer, of layer: WebCore.RenderLayer) -> Bool {
-        guard let reflectionLayer = layer.reflectionLayer() else {
-            return false
+        if collected.needsNegSort {
+            stableSortZOrderList(layer, .Negative)
         }
-        return isSameRenderLayer(child, reflectionLayer)
-    }
+        shrinkToFit(layer, .Negative)
 
-    fileprivate static func collectLayers(
-        _ layer: WebCore.RenderLayer,
-        _ entries: inout [ZOrderEntry],
-        _ accumulatedDirtyBits: inout UInt16
-    ) {
-        assert(!layer.descendantDependentFlagsAreDirty())
-        let layerRenderer = layer.renderer()
-        if layerRenderer.isInTopLayerOrBackdropForSwift() || layerRenderer.isViewTransitionContainingBlock() {
-            return
-        }
-
-        let isStacking = layer.isStackingContext()
-        let layerOrDescendantsAreVisible =
-            layer.hasVisibleContent() || layer.hasVisibleDescendant() || layer.isAlwaysIncludedInZOrderLists
-            || layer.page().hasEverSetVisibilityAdjustment()
-        // Normal flow layers are just painted by their enclosing layers, so they don't get put in zorder lists.
-        if !layer.isNormalFlowOnly() {
-            if layerOrDescendantsAreVisible {
-                if entries.capacity == 0 {
-                    entries.reserveCapacity(16)
-                }
-                entries.append(ZOrderEntry(zIndex: layer.zIndex(), layerHandle: layer.ownerHandleValue))
-                accumulatedDirtyBits |= layer.compositingDirtyBitsRaw
-                if layer.wasOmittedFromZOrderTree {
-                    layer.setWasIncludedInZOrderTree()
-                }
-            } else if !layer.wasOmittedFromZOrderTree {
-                layer.setWasOmittedFromZOrderTree()
-            }
-        }
-
-        // Recur into our children to collect more layers, but only if we don't establish
-        // a stacking context/container.
-        if !isStacking {
-            collectChildLayers(layer, &entries, &accumulatedDirtyBits)
-        }
+        return layer.paintOrderListCount(.Negative) > 0
     }
 }
