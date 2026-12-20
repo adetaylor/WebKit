@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+.parent > .child::before { content: "before-ok"; color: rgb(1, 2, 3); }
+.parent > .child::after { content: "after-ok"; color: rgb(4, 5, 6); }
+
+.unrelated, .box > .target.marker:focus { color: rgb(10, 20, 30); }
+.other-unrelated, .wrong-box > .target.marker:focus { color: rgb(99, 99, 99); }
+
+.item:first-child > .badge::before { content: "first-ok"; color: rgb(11, 22, 33); }
+.a + .b > .badge::after { content: "adj-ok"; color: rgb(44, 55, 66); }
+
+foreignObject > .svg-child::before { content: "svg-child-ok"; color: rgb(7, 8, 9); }
+foreignObject .svg-desc::after { content: "svg-desc-ok"; color: rgb(12, 13, 14); }
+
+.good-grand > .nested-box:has(.flag) .nested-target { color: rgb(1, 128, 2); }
+.good-grand > .nested-box:has(.flag) .nested-target::before { content: "HAS_BEFORE_OK"; }
+</style>
+</head>
+<body>
+<div class="parent"><span id="c1" class="child"></span></div>
+
+<div class="box"><button id="t1" class="target marker">focus</button></div>
+
+<div id="list">
+  <div id="item1" class="item"><span id="b1" class="badge"></span></div>
+  <div id="item2" class="item b"><span id="b2" class="badge"></span></div>
+</div>
+
+<svg width="100" height="100">
+  <foreignObject width="100" height="100">
+    <div id="svgChild" class="svg-child"><span id="svgDesc" class="svg-desc"></span></div>
+  </foreignObject>
+</svg>
+
+<div class="good-grand">
+  <div id="outerBox" class="nested-box">
+    <span class="flag"></span>
+    <div class="wrong-grand">
+      <div id="innerBox" class="nested-box">
+        <span class="flag"></span>
+        <span id="nestedTarget" class="nested-target" dir="ltr"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<pre id="out"></pre>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+const results = [];
+function check(name, actual, expected) {
+    results.push((actual === expected ? "PASS " : "FAIL ") + name + ": " + actual + (actual === expected ? "" : " (expected " + expected + ")"));
+}
+
+// 1. Non-JIT ::before / ::after pseudo-element resolution
+const c1 = document.getElementById("c1");
+check("before content", getComputedStyle(c1, "::before").content, '"before-ok"');
+check("after content", getComputedStyle(c1, "::after").content, '"after-ok"');
+
+// 2. Comma-separated / partially-resumed complex selector (subspan leftIndex)
+const t1 = document.getElementById("t1");
+t1.focus();
+check("comma+focus match", getComputedStyle(t1).color, "rgb(10, 20, 30)");
+
+// 3. Dynamic :first-child and + sibling invalidation on non-JIT combinator tails
+const b1 = document.getElementById("b1");
+const b2 = document.getElementById("b2");
+check("initial first-child", getComputedStyle(b1, "::before").content, '"first-ok"');
+check("initial non-first-child", getComputedStyle(b2, "::before").content, "none");
+const prepended = document.createElement("div");
+prepended.className = "item";
+document.getElementById("list").prepend(prepended);
+check("after prepend old first-child invalidated", getComputedStyle(b1, "::before").content, "none");
+
+check("initial adj-sibling", getComputedStyle(b2, "::after").content, "none");
+document.getElementById("item1").classList.add("a");
+check("after class add adj-sibling matched", getComputedStyle(b2, "::after").content, '"adj-ok"');
+
+// 4. CamelCase SVG foreignObject inside HTML document (child & descendant)
+const svgChild = document.getElementById("svgChild");
+const svgDesc = document.getElementById("svgDesc");
+check("svg foreignObject child ::before", getComputedStyle(svgChild, "::before").content, '"svg-child-ok"');
+check("svg foreignObject descendant ::after", getComputedStyle(svgDesc, "::after").content, '"svg-desc-ok"');
+
+// 5. Child combinator mismatch inside outer DescendantSpace ancestor walk must not abort outer walk
+const nestedTarget = document.getElementById("nestedTarget");
+check("nested child-in-descendant :has color", getComputedStyle(nestedTarget).color, "rgb(1, 128, 2)");
+check("nested child-in-descendant :has ::before", getComputedStyle(nestedTarget, "::before").content, '"HAS_BEFORE_OK"');
+check("nested child-in-descendant :dir matches", nestedTarget.matches(".good-grand > .nested-box:dir(ltr) .nested-target:dir(ltr)"), true);
+
+document.getElementById("out").textContent = results.join("\n");
+</script>
+</body>
+</html>

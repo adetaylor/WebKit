@@ -33,6 +33,7 @@
 #include <WebCore/ElementInlines.h>
 #include <WebCore/ElementTraversal.h>
 #include <WebCore/HTMLDocument.h>
+#include <WebCore/HTMLElement.h>
 #include <WebCore/HTMLNames.h>
 #include <WebCore/NodeInlines.h>
 #include <WebCore/QualifiedName.h>
@@ -407,5 +408,89 @@ inline int8_t elementMatchesRightmostCompoundFast(const Element& el, const CSSSe
 
 ALWAYS_INLINE int8_t cursorMatchesRightmostCompoundFast(ElementCursor c, const CSSSelectorListStorage& st, bool isQuirksMode, uint32_t startIndex = 0) { const auto* p = c.targetElement(); return p ? elementMatchesRightmostCompoundFast(*p, st, isQuirksMode, startIndex) : 0; }
 ALWAYS_INLINE int8_t cursorMatchesListRightmostFast(ElementCursor c, const CSSSelectorList& list, bool isQuirksMode, uint32_t startIndex, int32_t scopeOrdinal, bool allowStatefulPseudos) { const auto* p = c.targetElement(); return (p && list.storage()) ? elementMatchesRightmostCompoundFast(*p, *list.storage(), isQuirksMode, startIndex, nullptr, scopeOrdinal, allowStatefulPseudos, allowStatefulPseudos) : 0; }
+
+// Fast C++ combinator tail matcher for SelectorCheckerSwift.matchRecursively:
+// Walks Child / DescendantSpace / ShadowDescendant directly on raw Element* via elementMatchesRightmostCompoundFast,
+// avoiding per-ancestor/shadow-host ElementCursorTable::internMiss, isMainThread(), and CSSSelectorListStorage ref/deref.
+// Lifetime: ElementCursor holds +1 Element::ref() in g_cursorTable for the enclosing ElementCursorScope, and
+// elementMatchesRightmostCompoundFast only runs pure read-only DOM predicates without mutating the tree or table.
+// Returns 1 (matched), 0 (failed), or -1 (undecided -> fall back to Swift).
+ALWAYS_INLINE int8_t cursorMatchesCombinatorTailFast(ElementCursor c, const CSSSelectorListStorage& st, uint32_t leftIndex, uint8_t relation, bool allowStatefulPseudos, bool isUserAgentPartFallback)
+{
+    SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* el = c.targetElement();
+    if (!el)
+        return -1;
+    const auto recs = st.records();
+    if (leftIndex >= recs.size())
+        return -1;
+
+    if (relation == std::to_underlying(CSSSelector::Relation::ShadowDescendant)) {
+        SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* target = isUserAgentPartFallback ? el : el->shadowHost();
+        if (!target)
+            return 0;
+        if (target->isInShadowTree())
+            return -1;
+        return elementMatchesRightmostCompoundFast(*target, st, false, leftIndex, nullptr, 0, allowStatefulPseudos, true, false, true);
+    }
+    if (relation == std::to_underlying(CSSSelector::Relation::Child)) {
+        SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* parent = el->parentElement();
+        if (!parent)
+            return el->isInShadowTree() ? -1 : 0;
+        if (parent->isInShadowTree())
+            return -1;
+        return elementMatchesRightmostCompoundFast(*parent, st, false, leftIndex, nullptr, 0, allowStatefulPseudos, true, false, true);
+    }
+    if (relation == std::to_underlying(CSSSelector::Relation::DescendantSpace)) {
+        if (el->isInShadowTree())
+            return -1;
+        for (SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* parent = el->parentElement(); parent; parent = parent->parentElement()) {
+            int8_t res = elementMatchesRightmostCompoundFast(*parent, st, false, leftIndex, nullptr, 0, allowStatefulPseudos, true, false, true);
+            if (res)
+                return res;
+        }
+        return 0;
+    }
+    return -1;
+}
+
+// Fast inline stateful pseudo-class check directly on ElementCursor (0 Element::ref/deref, 0 temporary AtomString,
+// 0 cssSelectorMatchesTestPredicate / elementSelectorQueryUInt32 round-trips).
+// Lifetime: ElementCursor holds +1 Element::ref() in g_cursorTable for the enclosing ElementCursorScope, and all
+// called Element predicates are pure read-only DOM inspections.
+// Returns 1 (matches), 0 (does not match), or -1 (unhandled -> fall back to Swift).
+ALWAYS_INLINE int8_t cursorMatchesSimplePseudoFast(ElementCursor c, uint8_t pseudoType)
+{
+    SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* el = c.targetElement();
+    if (!el)
+        return 0;
+    switch (static_cast<CSSSelector::PseudoClass>(pseudoType)) {
+    case CSSSelector::PseudoClass::Disabled:
+        return (el->isHTMLElement() && downcast<HTMLElement>(*el).isActuallyDisabled()) ? 1 : 0;
+    case CSSSelector::PseudoClass::Enabled:
+        return (el->isHTMLElement() && downcast<HTMLElement>(*el).canBeActuallyDisabled() && !downcast<HTMLElement>(*el).isActuallyDisabled()) ? 1 : 0;
+    case CSSSelector::PseudoClass::Default:
+        return el->matchesDefaultPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::ReadOnly:
+        return !el->matchesReadWritePseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::ReadWrite:
+        return el->matchesReadWritePseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Indeterminate:
+        return el->matchesIndeterminatePseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Valid:
+        return el->matchesValidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Invalid:
+        return el->matchesInvalidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::UserValid:
+        return el->matchesUserValidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::UserInvalid:
+        return el->matchesUserInvalidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Root:
+        if (el == el->document().documentElement())
+            return 1;
+        return (c.fastFlags() & (1u << 15)) ? -1 : 0;
+    default:
+        return -1;
+    }
+}
 
 } // namespace WebCore

@@ -1696,6 +1696,39 @@ private func matchRecursively<Backend: SelectorCheckingBackend & ~Copyable>(
         }
         nextContext.isMatchElement = false
 
+        // Fast C++ combinator tail walk for Child / DescendantSpace / ShadowDescendant: avoids per-ancestor &
+        // shadow-host ElementCursorTable::internMiss, recursive matchRecursively, and CSSSelectorListStorage ref/deref
+        // when matching non-JIT rules (e.g. `.todo-list li::after`, `input::-webkit-textfield-decoration-container`).
+        if frame.session.strictParsing && !frame.session.scopeIsDocumentNode && !nextContext.mustMatchHostPseudoClass
+            && (record.relation == rel.Child.rawValue || record.relation == rel.DescendantSpace.rawValue
+                || record.relation == rel.ShadowDescendant.rawValue)
+        {
+            let storageLeftIndex = (storage.recordCount() &- UInt32(records.count)) &+ leftIndex
+            let tailResult = WebCore.cursorMatchesCombinatorTailFast(
+                element,
+                storage,
+                storageLeftIndex,
+                record.relation,
+                !frame.session.needsRelations && frame.session.resolvingMode != .collectingRules,
+                stepPseudos.contains(.UserAgentPartFallback)
+            )
+            if tailResult > 0 {
+                if rootDisabledVisited { entryContext.visitedMatchMode = .disabled }
+                frame.context = entryContext
+                frame.collectedPseudoElements = rootPseudos
+                return .matches(matchKind)
+            }
+            if tailResult == 0 {
+                return matchFinishFail(
+                    &frame,
+                    entryContext: entryContext,
+                    rootPseudos: rootPseudos,
+                    crossedChildCombinator: crossedChildCombinator || record.relation == rel.Child.rawValue,
+                    status: record.relation == rel.DescendantSpace.rawValue ? .failsCompletely : .failsLocally
+                )
+            }
+        }
+
         switch record.relation {
         case rel.Child.rawValue:
             var parentContext = nextContext
@@ -3445,6 +3478,11 @@ private func checkElementPseudoClassOnElement<Backend: SelectorCheckingBackend &
     record: WebCore.CSSSelectorRecord,
     element: WebCore.ElementCursor
 ) -> Bool {
+    // Fast inline C++ check for common stateful pseudo-classes before retaining Element via targetElement().
+    let fastPseudo = WebCore.cursorMatchesSimplePseudoFast(element, record.pseudoType)
+    if fastPseudo >= 0 {
+        return fastPseudo != 0
+    }
     guard let elem = element.targetElement() else {
         return false
     }
@@ -3571,36 +3609,18 @@ private func checkElementPseudoClassOnElement<Backend: SelectorCheckingBackend &
         }
         return allowActive ? WebCore.elementIsActiveOrForced(elem) : false
 
-    case pc.Default.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 14)
-    case pc.Disabled.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 15)
-    case pc.Enabled.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 16)
-    case pc.ReadOnly.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 27)
-    case pc.ReadWrite.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 28)
+    // Default, Disabled, Enabled, ReadOnly, ReadWrite, Valid, Invalid, Indeterminate, UserInvalid, and UserValid are
+    // handled unconditionally by cursorMatchesSimplePseudoFast() above.
     case pc.Optional.rawValue:
         return WebCore.cssSelectorMatchesTestPredicate(elem, 22)
     case pc.Required.rawValue:
         return WebCore.cssSelectorMatchesTestPredicate(elem, 23)
-    case pc.Valid.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 24)
-    case pc.Invalid.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 21)
     case pc.Checked.rawValue:
         return WebCore.cssSelectorMatchesTestPredicate(elem, 18)
-    case pc.Indeterminate.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 29)
     case pc.InRange.rawValue:
         return WebCore.cssSelectorMatchesTestPredicate(elem, 19)
     case pc.OutOfRange.rawValue:
         return WebCore.cssSelectorMatchesTestPredicate(elem, 20)
-    case pc.UserInvalid.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 51)
-    case pc.UserValid.rawValue:
-        return WebCore.cssSelectorMatchesTestPredicate(elem, 52)
 
     case pc.Root.rawValue:
         if element == element.step(WebCore.ElementCursor(), 2) { return true }

@@ -1,0 +1,14 @@
+focus
+ PASS before content: "before-ok"
+PASS after content: "after-ok"
+PASS comma+focus match: rgb(10, 20, 30)
+PASS initial first-child: "first-ok"
+PASS initial non-first-child: none
+PASS after prepend old first-child invalidated: none
+PASS initial adj-sibling: none
+PASS after class add adj-sibling matched: "adj-ok"
+PASS svg foreignObject child ::before: "svg-child-ok"
+PASS svg foreignObject descendant ::after: "svg-desc-ok"
+PASS nested child-in-descendant :has color: rgb(1, 128, 2)
+PASS nested child-in-descendant :has ::before: "HAS_BEFORE_OK"
+PASS nested child-in-descendant :dir matches: true
