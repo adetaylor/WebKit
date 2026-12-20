@@ -58,6 +58,7 @@
 #include <CoreText/CoreText.h>
 #include <WebCore/CGRendererSwiftBridge.h>
 #include <algorithm>
+#include <iterator>
 #include <pal/spi/cg/CoreGraphicsSPI.h>
 #include <pal/spi/cg/ImageIOSPI.h>
 
@@ -128,6 +129,20 @@ inline void CGRendererDrawTiledImage(CGContextRef context, CGRect rect, CGImageR
 inline void CGRendererDrawPath(CGContextRef context, CGPathDrawingMode mode, CGPathRef path)
 {
     CGContextDrawPathDirect(context, mode, path, nullptr);
+}
+
+// CGContextStrokeLineSegments() of one segment and CGContextAddRects() of two rects, whose arrays Swift's overlay takes on
+// the heap.
+inline void CGRendererStrokeLineSegment(CGContextRef context, float x1, float y1, float x2, float y2)
+{
+    const CGPoint points[] = { CGPointMake(x1, y1), CGPointMake(x2, y2) };
+    CGContextStrokeLineSegments(context, points, std::size(points));
+}
+
+inline void CGRendererAddTwoRects(CGContextRef context, CGRect first, CGRect second)
+{
+    const CGRect rects[] = { first, second };
+    CGContextAddRects(context, rects, std::size(rects));
 }
 
 // PathCG's additions of rects and rounded rects to a CGPath, without a transform: Swift's overlay passes the identity, which
