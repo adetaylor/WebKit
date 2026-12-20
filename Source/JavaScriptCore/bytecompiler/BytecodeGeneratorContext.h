@@ -29,6 +29,7 @@
 #include "DefinePropertyAttributes.h"
 #include "HandlerInfo.h"
 #include "InstructionStream.h"
+#include "JSCJSValueInlines.h"
 #include "LinkTimeConstant.h"
 #include "ParsedRoot.h"
 #include "ParserSwiftTypes.h"
