@@ -47,23 +47,26 @@ extension WebCore.RenderViewTransitionCapture {
         _ overflowRect: WebCore.LayoutRect,
         _ layerToLayoutOffset: WebCore.LayoutPoint
     ) -> Bool {
-        if m_overflowRect == overflowRect && intrinsicSize() == size && m_layerToLayoutOffset == layerToLayoutOffset {
+        if overflowRectForSwift() == overflowRect && intrinsicSize() == size
+            && layerToLayoutOffsetForSwift() == layerToLayoutOffset
+        {
             return false
         }
-        m_imageIntrinsicSize = size
+        setImageIntrinsicSizeForSwift(size)
         renderReplacedSetIntrinsicSize(size)
-        m_overflowRect = overflowRect
-        m_layerToLayoutOffset = layerToLayoutOffset
+        setOverflowRectForSwift(overflowRect)
+        setLayerToLayoutOffsetForSwift(layerToLayoutOffset)
         return true
     }
 
     @cxx
     @implementation
     public override func intrinsicSizeChanged() {
-        if intrinsicSize() == m_imageIntrinsicSize {
+        let imgSize = imageIntrinsicSizeForSwift()
+        if intrinsicSize() == imgSize {
             return
         }
-        renderReplacedSetIntrinsicSize(m_imageIntrinsicSize)
+        renderReplacedSetIntrinsicSize(imgSize)
         invalidateContentLogicalWidths()
         setNeedsLayout()
     }
@@ -87,7 +90,7 @@ extension WebCore.RenderViewTransitionCapture {
 
         // dstRect: where to draw on screen.
         // srcRect: which portion of the snapshot to draw (defaults to the full image).
-        var dstRect = toFloatRect(m_localOverflowRect)
+        var dstRect = toFloatRect(localOverflowRectForSwift())
         var srcRect = WebCore.FloatRect(WebCore.FloatPoint(), imageLogicalSize)
 
         if let viewBox {
@@ -113,21 +116,24 @@ extension WebCore.RenderViewTransitionCapture {
         renderReplacedLayout()
         // Move the overflow rect of the captured renderer into layout coords, and then scale/position so that the intrinsic size subset covers
         // our replaced content rect.
-        m_localOverflowRect = m_overflowRect
-        m_localOverflowRect.moveBy(
+        var localOverflow = overflowRectForSwift()
+        let layerOffset = layerToLayoutOffsetForSwift()
+        localOverflow.moveBy(
             WebCore.LayoutPoint(
-                WebCore.LayoutUnit() - m_layerToLayoutOffset.x(),
-                WebCore.LayoutUnit() - m_layerToLayoutOffset.y()
+                WebCore.LayoutUnit() - layerOffset.x(),
+                WebCore.LayoutUnit() - layerOffset.y()
             )
         )
         let contentRect = replacedContentRect()
         let currentIntrinsicSize = intrinsicSize()
-        m_scale = WebCore.FloatSize(
+        let computedScale = WebCore.FloatSize(
             contentRect.width().toFloat() / currentIntrinsicSize.width().toFloat(),
             contentRect.height().toFloat() / currentIntrinsicSize.height().toFloat()
         )
-        m_localOverflowRect.scale(m_scale.width(), m_scale.height())
-        m_localOverflowRect.moveBy(contentRect.location())
+        setScaleForSwift(computedScale)
+        localOverflow.scale(computedScale.width(), computedScale.height())
+        localOverflow.moveBy(contentRect.location())
+        setLocalOverflowRectForSwift(localOverflow)
 
         let viewBox = resolvedObjectViewBox(toFloatSize(currentIntrinsicSize)).value
 
@@ -137,7 +143,7 @@ extension WebCore.RenderViewTransitionCapture {
             return
         }
 
-        var overflowRect = m_localOverflowRect
+        var overflowRect = localOverflow
         if viewBox != nil {
             overflowRect.unite(computePaintRectForObjectViewBox(contentRect))
         }
@@ -158,7 +164,7 @@ extension WebCore.RenderViewTransitionCapture {
         if effectiveOverflowX() != .Visible
             || effectiveOverflowY() != .Visible
             || hasPaintContainment()
-            || (m_isRootElementCapture && self[.Style].pseudoElementType().value == .ViewTransitionNew)
+            || (isRootElementCapture() && self[.Style].pseudoElementType().value == .ViewTransitionNew)
         {
             markHasNonVisibleOverflow()
         }
@@ -168,7 +174,7 @@ extension WebCore.RenderViewTransitionCapture {
     @cxx
     @implementation
     public func captureContentInset() -> WebCore.LayoutPoint {
-        var location = m_localOverflowRect.location()
+        var location = localOverflowRectForSwift().location()
         let visualOrigin = visualOverflowRect().location()
         location.moveBy(
             WebCore.LayoutPoint(

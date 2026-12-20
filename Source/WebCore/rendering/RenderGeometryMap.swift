@@ -24,13 +24,18 @@
 internal import WebCore_Private
 
 // Can be used while walking the Renderer tree to cache data about offsets and transforms.
-struct RenderGeometryMapStorage {
-    // Stores data about how to map from one renderer to its container (24 bytes; transforms live out-of-line).
+struct RenderGeometryMapStorage: ~Copyable {
+    // Stores data about how to map from one renderer to its container (transforms live out-of-line).
+    // Renderers that own a RenderLayer are identified by their UniqueOwner `layerOwnerHandle` (`UInt64`, zero
+    // retain/release traffic on layered steps, and recoverable via `RenderLayer.fromOwnerHandle` when a non-uniform
+    // step requires `mapLocalToContainer`). Only unlayered steps retain `unlayeredRenderer` via `CheckedPtr`.
     struct Step {
-        var renderer: WebCore.RenderObject?
+        var layerOwnerHandle: UInt64
+        var unlayeredRenderer: WebCore.RenderObject?
         var offset: WebCore.LayoutSize
         // Index into `transforms`, or -1 when there is no transform.
         var transformIndex: Int32
+        var isRenderView: Bool
         var accumulatingTransform: Bool
         // Mapping depends on the input point, e.g. because of CSS columns.
         var isNonUniform: Bool
@@ -38,51 +43,45 @@ struct RenderGeometryMapStorage {
         var hasTransform: Bool
     }
 
-    private var insertionPosition: Int?
+    private var insertionPosition: Int? = nil
     private var nonUniformStepsCount: Int = 0
     private var transformedStepsCount: Int = 0
     private var fixedStepsCount: Int = 0
-    private var mapping: [Step] = []
-    private var transforms: [WebCore.TransformationMatrix] = []
-    private var freeTransformIndices: [Int32] = []
+    private var mapping = UniqueArray<Step>(capacity: 32)
+    private var transforms = UniqueArray<WebCore.TransformationMatrix>()
+    private var freeTransformIndices = UniqueArray<Int32>()
     private var accumulatedOffset = WebCore.LayoutSize()
     var mapCoordinatesFlagsRaw: UInt8
 
     init(flags: UInt8 = WebCore.MapCoordinatesMode.UseTransforms.rawValue) {
         self.mapCoordinatesFlagsRaw = flags
-        self.mapping.reserveCapacity(32)
-    }
-
-    fileprivate init(empty: ()) {
-        self.mapCoordinatesFlagsRaw = 0
     }
 
     private var hasNonUniformStep: Bool { nonUniformStepsCount != 0 }
     private var hasTransformStep: Bool { transformedStepsCount != 0 }
     private var hasFixedPositionStep: Bool { fixedStepsCount != 0 }
 
-    func isEmpty() -> Bool {
+    borrowing func isEmpty() -> Bool {
         mapping.isEmpty
     }
 
-    fileprivate var currentMappingCount: Int {
-        mapping.count
+    borrowing func firstRendererIsRenderView() -> Bool {
+        !mapping.isEmpty && mapping[0].isRenderView
     }
 
-    func firstRendererIsRenderView() -> Bool {
-        mapping.first?.renderer?.isRenderView() ?? false
-    }
-
+    @inline(always)
     mutating func beginInsertion() -> Int? {
         let previous = insertionPosition
         insertionPosition = mapping.count
         return previous
     }
 
+    @inline(always)
     mutating func endInsertion(_ previous: Int?) {
         insertionPosition = previous
     }
 
+    @inline(always)
     mutating func beginFlags(_ respectTransforms: Bool) -> UInt8 {
         let previous = mapCoordinatesFlagsRaw
         if !respectTransforms {
@@ -91,6 +90,7 @@ struct RenderGeometryMapStorage {
         return previous
     }
 
+    @inline(always)
     mutating func endFlags(_ previous: UInt8) {
         mapCoordinatesFlagsRaw = previous
     }
@@ -105,36 +105,68 @@ struct RenderGeometryMapStorage {
         return index
     }
 
-    func absoluteRect(_ rect: WebCore.FloatRect) -> WebCore.FloatRect {
+    @inline(always)
+    borrowing func absoluteRect(_ rect: WebCore.FloatRect) -> WebCore.FloatRect {
         mapToContainer(rect, nil).boundingBox()
     }
 
-    private func mapToContainer(_ transformState: WebCore.TransformStateView, _ container: WebCore.RenderLayerModelObject?) {
-        // If the mapping includes something like columns, we have to go via renderers.
+    @inline(always)
+    private borrowing func stepRenderer(_ step: Step) -> WebCore.RenderObject? {
+        if step.layerOwnerHandle != 0 {
+            return WebCore.RenderLayer.fromOwnerHandle(step.layerOwnerHandle)?.renderer()
+        }
+        return step.unlayeredRenderer
+    }
+
+    @inline(always)
+    private borrowing func stepMatchesTarget(
+        _ step: Step,
+        targetOwnerHandle: UInt64,
+        targetContainer: borrowing WebCore.RenderLayerModelObject?
+    ) -> Bool {
+        if targetOwnerHandle != 0 {
+            return step.layerOwnerHandle == targetOwnerHandle
+        }
+        guard let target = copy targetContainer else {
+            return false
+        }
+        return step.layerOwnerHandle == 0 && WebCore.RenderObject.isSameRenderer(step.unlayeredRenderer, target)
+    }
+
+    private borrowing func mapToContainer(
+        _ transformState: WebCore.TransformStateView,
+        _ container: borrowing WebCore.RenderLayerModelObject?
+    ) {
+        // If the mapping includes something like columns or flipped writing-mode, we have to go via renderers.
         if hasNonUniformStep {
-            if let lastRenderer = mapping.last?.renderer {
+            if !mapping.isEmpty, let lastRenderer = stepRenderer(mapping[mapping.count &- 1]) {
                 let flags = mapCoordinatesFlagsRaw | WebCore.MapCoordinatesMode.ApplyContainerFlip.rawValue
-                WebCore.RenderGeometryMapBridge.mapLocalToContainer(lastRenderer, container, transformState, flags)
+                WebCore.RenderGeometryMapBridge.mapLocalToContainer(lastRenderer, copy container, transformState, flags)
             }
             return
         }
 
+        let hasTarget = (copy container) != nil
+        let targetOwnerHandle: UInt64 = (copy container)?.layerOwnerHandleForSwift() ?? 0
         var inFixed = false
-        var foundContainer = container == nil || (!mapping.isEmpty && WebCore.RenderObject.isSameRenderer(mapping[0].renderer, container))
+        var foundContainer =
+            !hasTarget
+            || (!mapping.isEmpty && stepMatchesTarget(mapping[0], targetOwnerHandle: targetOwnerHandle, targetContainer: container))
 
         var i = mapping.count
         while i > 0 {
-            i -= 1
+            i &-= 1
 
             // If container is the RenderView (step 0) we want to apply its scroll offset.
-            if i > 0 && WebCore.RenderObject.isSameRenderer(mapping[i].renderer, container) {
+            if i > 0 && stepMatchesTarget(mapping[i], targetOwnerHandle: targetOwnerHandle, targetContainer: container) {
                 foundContainer = true
                 break
             }
 
-            let stepHasTransform = mapping[i].hasTransform
-            let stepIsFixedPosition = mapping[i].isFixedPosition
-            let stepTransformIndex = mapping[i].transformIndex
+            let step = mapping[i]
+            let stepHasTransform = step.hasTransform
+            let stepIsFixedPosition = step.isFixedPosition
+            let stepTransformIndex = step.transformIndex
 
             // If this box has a transform, it acts as a fixed position container
             // for fixed descendants, which prevents the propagation of 'fixed'
@@ -148,23 +180,26 @@ struct RenderGeometryMapStorage {
             if i == 0 {
                 // The root gets special treatment for fixed position
                 if inFixed {
-                    let offset = mapping[i].offset
+                    let offset = step.offset
                     transformState.move(offset.width(), offset.height(), WebCore.TransformState.FlattenTransform)
                 }
 
                 // A null container indicates mapping through the RenderView, so including its transform (the page scale).
-                if container == nil && stepTransformIndex >= 0 {
-                    transformState.applyTransform(transforms[Int(stepTransformIndex)], WebCore.TransformState.FlattenTransform)
+                if !hasTarget && stepTransformIndex >= 0 {
+                    transformState.applyTransform(
+                        transforms[Int(stepTransformIndex)],
+                        WebCore.TransformState.FlattenTransform
+                    )
                 }
             } else {
                 let accumulate: WebCore.TransformState.TransformAccumulation =
-                    mapping[i].accumulatingTransform
+                    step.accumulatingTransform
                     ? WebCore.TransformState.AccumulateTransform
                     : WebCore.TransformState.FlattenTransform
                 if stepTransformIndex >= 0 {
                     transformState.applyTransform(transforms[Int(stepTransformIndex)], accumulate)
                 } else {
-                    let offset = mapping[i].offset
+                    let offset = step.offset
                     transformState.move(offset.width(), offset.height(), accumulate)
                 }
             }
@@ -173,9 +208,16 @@ struct RenderGeometryMapStorage {
         assert(foundContainer)
     }
 
-    func mapToContainer(_ point: WebCore.FloatPoint, _ container: WebCore.RenderLayerModelObject?) -> WebCore.FloatPoint {
+    borrowing func mapToContainer(
+        _ point: WebCore.FloatPoint,
+        _ container: borrowing WebCore.RenderLayerModelObject?
+    ) -> WebCore.FloatPoint {
+        let hasTarget = (copy container) != nil
+        let targetOwnerHandle: UInt64 = (copy container)?.layerOwnerHandleForSwift() ?? 0
         if !hasFixedPositionStep && !hasTransformStep && !hasNonUniformStep
-            && (container == nil || (!mapping.isEmpty && WebCore.RenderObject.isSameRenderer(mapping[0].renderer, container)))
+            && (!hasTarget
+                || (!mapping.isEmpty
+                    && stepMatchesTarget(mapping[0], targetOwnerHandle: targetOwnerHandle, targetContainer: container)))
         {
             var result = point
             result.move(WebCore.FloatSize(accumulatedOffset.width().toFloat(), accumulatedOffset.height().toFloat()))
@@ -188,16 +230,27 @@ struct RenderGeometryMapStorage {
         return view.mappedPoint()
     }
 
-    func mapToContainer(_ rect: WebCore.FloatRect, _ container: WebCore.RenderLayerModelObject?) -> WebCore.FloatQuad {
+    borrowing func mapToContainer(
+        _ rect: WebCore.FloatRect,
+        _ container: borrowing WebCore.RenderLayerModelObject?
+    ) -> WebCore.FloatQuad {
+        let hasTarget = (copy container) != nil
+        let targetOwnerHandle: UInt64 = (copy container)?.layerOwnerHandleForSwift() ?? 0
         if !hasFixedPositionStep && !hasTransformStep && !hasNonUniformStep
-            && (container == nil || (!mapping.isEmpty && WebCore.RenderObject.isSameRenderer(mapping[0].renderer, container)))
+            && (!hasTarget
+                || (!mapping.isEmpty
+                    && stepMatchesTarget(mapping[0], targetOwnerHandle: targetOwnerHandle, targetContainer: container)))
         {
             var result = WebCore.FloatQuad(rect)
             result.move(WebCore.FloatSize(accumulatedOffset.width().toFloat(), accumulatedOffset.height().toFloat()))
             return result
         }
 
-        var transformState = WebCore.TransformState(WebCore.TransformState.ApplyTransformDirection, rect.center(), WebCore.FloatQuad(rect))
+        var transformState = WebCore.TransformState(
+            WebCore.TransformState.ApplyTransformDirection,
+            rect.center(),
+            WebCore.FloatQuad(rect)
+        )
         let view = WebCore.TransformStateView(&transformState)
         mapToContainer(view, container)
         return view.mappedQuad()
@@ -205,12 +258,21 @@ struct RenderGeometryMapStorage {
 
     @inline(never)
     private mutating func insertStepSlow(_ step: Step, at index: Int) {
-        mapping.insert(step, at: index)
+        mapping.append(step)
+        var idx = mapping.count &- 1
+        while idx > index {
+            let prev = idx &- 1
+            let tmp = mapping[idx]
+            mapping[idx] = mapping[prev]
+            mapping[prev] = tmp
+            idx = prev
+        }
     }
 
     mutating func push(
-        _ renderer: WebCore.RenderObject?,
+        _ renderer: borrowing WebCore.RenderObject?,
         _ offsetFromContainer: WebCore.LayoutSize,
+        isRenderView: Bool,
         accumulatingTransform: Bool = false,
         isNonUniform: Bool = false,
         isFixedPosition: Bool = false,
@@ -221,10 +283,13 @@ struct RenderGeometryMapStorage {
             preconditionFailure("RenderGeometryMap: push called without active insertion position")
         }
 
+        let ownerHandle = WebCore.RenderObject.layerOwnerHandleIfLayered(copy renderer)
         let step = Step(
-            renderer: renderer,
+            layerOwnerHandle: ownerHandle,
+            unlayeredRenderer: ownerHandle == 0 ? (copy renderer) : nil,
             offset: offsetFromContainer,
             transformIndex: -1,
+            isRenderView: isRenderView,
             accumulatingTransform: accumulatingTransform,
             isNonUniform: isNonUniform,
             isFixedPosition: isFixedPosition,
@@ -236,7 +301,7 @@ struct RenderGeometryMapStorage {
             insertStepSlow(step, at: insertIndex)
         }
         stepInserted(
-            isRenderView: renderer?.isRenderView() ?? false,
+            isRenderView: isRenderView,
             offset: offsetFromContainer,
             isNonUniform: isNonUniform,
             hasStepTransform: false,
@@ -245,8 +310,9 @@ struct RenderGeometryMapStorage {
     }
 
     mutating func push(
-        _ renderer: WebCore.RenderObject?,
+        _ renderer: borrowing WebCore.RenderObject?,
         _ transform: WebCore.TransformationMatrix,
+        isRenderView: Bool,
         accumulatingTransform: Bool = false,
         isNonUniform: Bool = false,
         isFixedPosition: Bool = false,
@@ -267,10 +333,13 @@ struct RenderGeometryMapStorage {
             stepTransformIndex = -1
         }
 
+        let ownerHandle = WebCore.RenderObject.layerOwnerHandleIfLayered(copy renderer)
         let step = Step(
-            renderer: renderer,
+            layerOwnerHandle: ownerHandle,
+            unlayeredRenderer: ownerHandle == 0 ? (copy renderer) : nil,
             offset: stepOffset,
             transformIndex: stepTransformIndex,
+            isRenderView: isRenderView,
             accumulatingTransform: accumulatingTransform,
             isNonUniform: isNonUniform,
             isFixedPosition: isFixedPosition,
@@ -282,7 +351,7 @@ struct RenderGeometryMapStorage {
             insertStepSlow(step, at: insertIndex)
         }
         stepInserted(
-            isRenderView: renderer?.isRenderView() ?? false,
+            isRenderView: isRenderView,
             offset: stepOffset,
             isNonUniform: isNonUniform,
             hasStepTransform: stepTransformIndex >= 0,
@@ -291,7 +360,7 @@ struct RenderGeometryMapStorage {
     }
 
     mutating func pushView(
-        _ view: WebCore.RenderObject?,
+        _ view: borrowing WebCore.RenderObject?,
         _ scrollOffset: WebCore.LayoutSize,
         _ transform: WebCore.TransformationMatrix? = nil,
         appendToEnd: Bool = false
@@ -299,8 +368,6 @@ struct RenderGeometryMapStorage {
         guard let insertIndex = insertionPosition else {
             preconditionFailure("RenderGeometryMap: pushView called without active insertion position")
         }
-        // The view should always be the first step.
-        assert(insertIndex == 0)
 
         let stepTransformIndex: Int32 =
             if let transform {
@@ -309,10 +376,14 @@ struct RenderGeometryMapStorage {
                 -1
             }
 
+        let isView = (copy view) != nil
+        let ownerHandle = WebCore.RenderObject.layerOwnerHandleIfLayered(copy view)
         let step = Step(
-            renderer: view,
+            layerOwnerHandle: ownerHandle,
+            unlayeredRenderer: ownerHandle == 0 ? (copy view) : nil,
             offset: scrollOffset,
             transformIndex: stepTransformIndex,
+            isRenderView: isView,
             accumulatingTransform: false,
             isNonUniform: false,
             isFixedPosition: false,
@@ -324,7 +395,7 @@ struct RenderGeometryMapStorage {
             insertStepSlow(step, at: insertIndex)
         }
         stepInserted(
-            isRenderView: view?.isRenderView() ?? false,
+            isRenderView: isView,
             offset: scrollOffset,
             isNonUniform: false,
             hasStepTransform: stepTransformIndex >= 0,
@@ -332,11 +403,14 @@ struct RenderGeometryMapStorage {
         )
     }
 
-    mutating func pushRenderFragmentedFlow(_ fragmentedFlow: WebCore.RenderObject?) {
+    mutating func pushRenderFragmentedFlow(_ fragmentedFlow: borrowing WebCore.RenderObject?, isRenderView: Bool) {
+        let ownerHandle = WebCore.RenderObject.layerOwnerHandleIfLayered(copy fragmentedFlow)
         let step = Step(
-            renderer: fragmentedFlow,
+            layerOwnerHandle: ownerHandle,
+            unlayeredRenderer: ownerHandle == 0 ? (copy fragmentedFlow) : nil,
             offset: WebCore.LayoutSize(),
             transformIndex: -1,
+            isRenderView: isRenderView,
             accumulatingTransform: false,
             isNonUniform: false,
             isFixedPosition: false,
@@ -344,7 +418,7 @@ struct RenderGeometryMapStorage {
         )
         mapping.append(step)
         stepInserted(
-            isRenderView: fragmentedFlow?.isRenderView() ?? false,
+            isRenderView: isRenderView,
             offset: WebCore.LayoutSize(),
             isNonUniform: false,
             hasStepTransform: false,
@@ -352,7 +426,6 @@ struct RenderGeometryMapStorage {
         )
     }
 
-    @MainActor
     mutating func pushMappingsToAncestor(
         _ layerArg: WebCore.RenderLayer,
         _ ancestorLayer: WebCore.RenderLayer?,
@@ -378,16 +451,16 @@ struct RenderGeometryMapStorage {
         defer { endFlags(previousFlags) }
 
         let renderer = layerArg.renderer()
+        let ancestorRenderer = ancestorLayer.renderer()
 
-        // We have to visit all the renderers to detect flipped blocks. This might defeat the gains
-        // from mapping via layers.
-        if canMapBetweenRenderersViaLayers(renderer, ancestorLayer.renderer()) {
-            let layerOffset = layerArg.offsetFromAncestor(ancestorLayer, WebCore.RenderLayer.DontAdjustForColumns)
+        // Visit the ancestor chain in C++ to detect flipped blocks or transforms without crossing into Swift per step.
+        if WebCore.canMapBetweenRenderersViaLayersForSwift(renderer, ancestorRenderer) {
+            let layerOffset = layerArg.offsetFromAncestorSwift(ancestorLayer, WebCore.RenderLayer.DontAdjustForColumns)
 
             // The RenderView must be pushed first.
             if isEmpty() {
-                assert(ancestorLayer.renderer().isRenderView())
-                pushMappingsToAncestorElementSwift(ancestorLayer.renderer(), nil)
+                assert(ancestorRenderer.isRenderView())
+                pushMappingsToAncestorElementSwift(ancestorRenderer, nil)
             }
 
             let previousInsertionPosition = beginInsertion()
@@ -395,6 +468,7 @@ struct RenderGeometryMapStorage {
             push(
                 renderer,
                 layerOffset,
+                isRenderView: renderer.isRenderView(),
                 accumulatingTransform: true,
                 isNonUniform: false,
                 isFixedPosition: false,
@@ -403,7 +477,6 @@ struct RenderGeometryMapStorage {
             return
         }
 
-        let ancestorRenderer = ancestorLayer.renderer()
         pushMappingsToAncestorElementSwift(renderer, ancestorRenderer)
     }
 
@@ -431,6 +504,7 @@ struct RenderGeometryMapStorage {
 
         let preserve3D = current.participatesInPreserve3DSwift()
         let useTransforms = (mapCoordinatesFlagsRaw & WebCore.MapCoordinatesMode.UseTransforms.rawValue) != 0
+        let isView = current.isRenderView()
         if useTransforms && current.shouldUseTransformFromContainerSwift(container) {
             var transform = WebCore.TransformationMatrix()
             current.computeTransformFromContainerSwift(containerOffset, into: &transform)
@@ -443,6 +517,7 @@ struct RenderGeometryMapStorage {
             push(
                 current,
                 transform,
+                isRenderView: isView,
                 accumulatingTransform: preserve3D,
                 isNonUniform: offsetDependsOnPoint,
                 isFixedPosition: isFixedPos,
@@ -454,6 +529,7 @@ struct RenderGeometryMapStorage {
             push(
                 current,
                 containerOffset,
+                isRenderView: isView,
                 accumulatingTransform: preserve3D,
                 isNonUniform: offsetDependsOnPoint,
                 isFixedPosition: isFixedPos,
@@ -491,7 +567,7 @@ struct RenderGeometryMapStorage {
         }
 
         assert(!WebCore.isSameLayerModelContainer(ancestorRenderer, current))
-        guard let container = (current as WebCore.RenderObject).parent() else {
+        guard let container = parentRendererOfRenderObject(current) else {
             return nil
         }
         var offset = WebCore.LayoutSize()
@@ -502,27 +578,36 @@ struct RenderGeometryMapStorage {
                 WebCore.LayoutUnit(-scrollPos.y())
             )
         }
-        push(current, offset, accumulatingTransform: false, appendToEnd: appendToEnd)
+        push(current, offset, isRenderView: false, accumulatingTransform: false, appendToEnd: appendToEnd)
         return container
     }
 
+    @inline(always)
     fileprivate mutating func reverseAppendedSteps(from startIndex: Int) {
-        if mapping.count - startIndex > 1 {
-            mapping[startIndex...].reverse()
+        var lo = startIndex
+        var hi = mapping.count &- 1
+        while lo < hi {
+            let tmp = mapping[lo]
+            mapping[lo] = mapping[hi]
+            mapping[hi] = tmp
+            lo &+= 1
+            hi &-= 1
         }
     }
 
-    @MainActor
     mutating func pushMappingsToAncestorElementSwift(
         _ rendererArg: WebCore.RenderElement?,
         _ ancestorRenderer: WebCore.RenderLayerModelObject?
     ) {
+        guard let initialRenderer = rendererArg else {
+            return
+        }
         let startIndex = mapping.count
         let previousInsertionPosition = beginInsertion()
         defer { endInsertion(previousInsertionPosition) }
 
         var appendingForReverse = true
-        var renderer = rendererArg
+        var renderer: WebCore.RenderElement? = initialRenderer
         while let current = renderer {
             if current.isSVGRenderer() || current.isRenderFragmentedFlow() {
                 if appendingForReverse {
@@ -546,34 +631,88 @@ struct RenderGeometryMapStorage {
     }
 
     @inline(never)
-    @MainActor
     private mutating func pushSingleMappingViaBridge(
         _ current: WebCore.RenderElement,
         _ ancestorRenderer: WebCore.RenderLayerModelObject?
     ) -> WebCore.RenderElement? {
-        var nextRenderer: WebCore.RenderElement?
-        RenderGeometryMapRegistry.shared.withBorrowedStorage(&self) { handle in
-            nextRenderer = WebCore.RenderGeometryMapBridge.pushMappingToContainer(handle, current, ancestorRenderer)
+        var captured = WebCore.RenderGeometryMapBridge.CapturedStepData()
+        let nextRenderer = WebCore.RenderGeometryMapBridge.pushMappingToContainer(
+            current,
+            ancestorRenderer,
+            mapCoordinatesFlagsRaw,
+            &captured
+        )
+        switch captured.kind {
+        case .None:
+            break
+        case .Offset:
+            push(
+                current,
+                captured.offset,
+                isRenderView: captured.isRenderView,
+                accumulatingTransform: captured.accumulatingTransform,
+                isNonUniform: captured.isNonUniform,
+                isFixedPosition: captured.isFixedPosition,
+                hasTransform: captured.hasTransform
+            )
+        case .Transform:
+            push(
+                current,
+                captured.transform,
+                isRenderView: captured.isRenderView,
+                accumulatingTransform: captured.accumulatingTransform,
+                isNonUniform: captured.isNonUniform,
+                isFixedPosition: captured.isFixedPosition,
+                hasTransform: captured.hasTransform
+            )
+        case .View:
+            pushView(
+                current,
+                captured.offset,
+                captured.hasTransform ? captured.transform : nil
+            )
+        case .FragmentedFlow:
+            pushRenderFragmentedFlow(current, isRenderView: captured.isRenderView)
+        @unknown default:
+            preconditionFailure()
         }
         return nextRenderer
     }
 
-    mutating func popMappingsToAncestor(_ ancestorRenderer: WebCore.RenderLayerModelObject?) {
+    @inline(always)
+    mutating func popMappingsToAncestor(_ ancestorRenderer: borrowing WebCore.RenderLayerModelObject?) {
         assert(!mapping.isEmpty)
-
-        while let lastIndex = mapping.indices.last,
-            !WebCore.RenderObject.isSameRenderer(mapping[lastIndex].renderer, ancestorRenderer)
+        let targetOwnerHandle: UInt64 = (copy ancestorRenderer)?.layerOwnerHandleForSwift() ?? 0
+        while !mapping.isEmpty
+            && !stepMatchesTarget(
+                mapping[mapping.count &- 1],
+                targetOwnerHandle: targetOwnerHandle,
+                targetContainer: ancestorRenderer
+            )
         {
             let removed = mapping.removeLast()
             stepRemoved(removed)
         }
     }
 
+    @inline(always)
     mutating func popMappingsToAncestor(_ ancestorLayer: WebCore.RenderLayer?) {
-        let ancestorRenderer: WebCore.RenderLayerModelObject? = ancestorLayer?.renderer()
-        popMappingsToAncestor(ancestorRenderer)
+        guard let ancestorLayer else {
+            while !mapping.isEmpty {
+                let removed = mapping.removeLast()
+                stepRemoved(removed)
+            }
+            return
+        }
+        let targetOwnerHandle = ancestorLayer.ownerHandleValue
+        assert(targetOwnerHandle != 0)
+        while !mapping.isEmpty && mapping[mapping.count &- 1].layerOwnerHandle != targetOwnerHandle {
+            let removed = mapping.removeLast()
+            stepRemoved(removed)
+        }
     }
 
+    @inline(always)
     private mutating func stepInserted(
         isRenderView: Bool,
         offset: WebCore.LayoutSize,
@@ -581,43 +720,44 @@ struct RenderGeometryMapStorage {
         hasStepTransform: Bool,
         isFixedPosition: Bool
     ) {
-        // RenderView's offset, is only applied when we have fixed-positions.
+        // RenderView's offset is only applied when we have fixed-positions.
         if !isRenderView {
             accumulatedOffset = accumulatedOffset + offset
         }
 
         if isNonUniform {
-            nonUniformStepsCount += 1
+            nonUniformStepsCount &+= 1
         }
 
         if hasStepTransform {
-            transformedStepsCount += 1
+            transformedStepsCount &+= 1
         }
 
         if isFixedPosition {
-            fixedStepsCount += 1
+            fixedStepsCount &+= 1
         }
     }
 
+    @inline(always)
     private mutating func stepRemoved(_ step: Step) {
-        // RenderView's offset, is only applied when we have fixed-positions.
-        if !(step.renderer?.isRenderView() ?? false) {
+        // RenderView's offset is only applied when we have fixed-positions.
+        if !step.isRenderView {
             accumulatedOffset = accumulatedOffset - step.offset
         }
 
         if step.isNonUniform {
             assert(nonUniformStepsCount > 0)
-            nonUniformStepsCount -= 1
+            nonUniformStepsCount &-= 1
         }
 
         if step.transformIndex >= 0 {
             assert(transformedStepsCount > 0)
-            transformedStepsCount -= 1
+            transformedStepsCount &-= 1
             if transformedStepsCount == 0 {
-                transforms.removeAll(keepingCapacity: true)
-                freeTransformIndices.removeAll(keepingCapacity: true)
-            } else if Int(step.transformIndex) == transforms.count - 1 {
-                transforms.removeLast()
+                transforms.removeAll()
+                freeTransformIndices.removeAll()
+            } else if Int(step.transformIndex) == transforms.count &- 1 {
+                _ = transforms.removeLast()
             } else {
                 freeTransformIndices.append(step.transformIndex)
             }
@@ -625,345 +765,25 @@ struct RenderGeometryMapStorage {
 
         if step.isFixedPosition {
             assert(fixedStepsCount > 0)
-            fixedStepsCount -= 1
+            fixedStepsCount &-= 1
         }
-    }
-}
-
-extension RenderGeometryMapStorage: CustomReflectable {
-    var customMirror: Mirror {
-        Mirror(self, children: [])
-    }
-}
-
-private func canMapBetweenRenderersViaLayers(
-    _ renderer: WebCore.RenderLayerModelObject,
-    _ ancestor: WebCore.RenderLayerModelObject
-) -> Bool {
-    var current: WebCore.RenderElement? = renderer
-    while let element = current {
-        let renderObject: WebCore.RenderObject = element
-        if element.isFixedPositioned() || element.writingMode().isBlockFlipped() {
-            return false
-        }
-
-        if renderObject.hasTransformOrPerspective() {
-            return false
-        }
-
-        if renderObject.isRenderFragmentedFlow() {
-            return false
-        }
-
-        if renderObject.isLegacyRenderSVGRoot() {
-            return false
-        }
-
-        if WebCore.RenderObject.isSameRenderer(renderObject, ancestor) {
-            break
-        }
-
-        current = parentRendererOfRenderObject(renderObject)
-    }
-
-    return true
-}
-
-// Private main-thread registry of active C++ RenderGeometryMap instances.
-@MainActor
-private final class RenderGeometryMapRegistry {
-    static let shared = RenderGeometryMapRegistry()
-
-    private struct Slot {
-        var generation: UInt32 = 1
-        var occupied: Bool = false
-        var storage = RenderGeometryMapStorage(empty: ())
-    }
-
-    private var slots: [Slot] = []
-
-    private init() {}
-
-    private static func packHandle(index: Int, generation: UInt32) -> UInt64 {
-        (UInt64(generation) << 32) | UInt64(UInt32(index))
-    }
-
-    private static func unpackHandle(_ handle: UInt64) -> (index: Int, generation: UInt32) {
-        let index = Int(UInt32(truncatingIfNeeded: handle))
-        let generation = UInt32(handle >> 32)
-        return (index, generation)
-    }
-
-    private func validatedSlotIndex(for handle: UInt64) -> Int {
-        let (index, generation) = Self.unpackHandle(handle)
-        precondition(generation != 0 && index < slots.count, "RenderGeometryMap: invalid handle")
-        precondition(slots[index].generation == generation, "RenderGeometryMap: stale handle")
-        precondition(slots[index].occupied, "RenderGeometryMap: handle already destroyed")
-        return index
-    }
-
-    private func allocateSlot(with storage: inout RenderGeometryMapStorage) -> UInt64 {
-        for index in slots.indices where !slots[index].occupied && slots[index].generation != 0 {
-            slots[index].occupied = true
-            swap(&slots[index].storage, &storage)
-            return Self.packHandle(index: index, generation: slots[index].generation)
-        }
-        precondition(slots.count < Int(UInt32.max), "RenderGeometryMap: registry capacity exhausted")
-        let index = slots.count
-        slots.append(Slot(generation: 1, occupied: true, storage: RenderGeometryMapStorage(empty: ())))
-        swap(&slots[index].storage, &storage)
-        return Self.packHandle(index: index, generation: 1)
-    }
-
-    private func releaseSlot(_ index: Int) {
-        slots[index].occupied = false
-        if slots[index].generation == UInt32.max {
-            slots[index].generation = 0
-        } else {
-            slots[index].generation += 1
-        }
-    }
-
-    func withBorrowedStorage(_ storage: inout RenderGeometryMapStorage, _ body: (UInt64) -> Void) {
-        let handle = allocateSlot(with: &storage)
-        defer {
-            let index = validatedSlotIndex(for: handle)
-            swap(&slots[index].storage, &storage)
-            releaseSlot(index)
-        }
-        body(handle)
-    }
-
-    func create(_ rawFlags: UInt8) -> UInt64 {
-        var storage = RenderGeometryMapStorage(flags: rawFlags)
-        return allocateSlot(with: &storage)
-    }
-
-    func destroy(_ handle: UInt64) {
-        let index = validatedSlotIndex(for: handle)
-        slots[index].storage = RenderGeometryMapStorage(empty: ())
-        releaseSlot(index)
-    }
-
-    func mapCoordinatesFlags(_ handle: UInt64) -> UInt8 {
-        let index = validatedSlotIndex(for: handle)
-        return slots[index].storage.mapCoordinatesFlagsRaw
-    }
-
-    func mapPointToContainer(
-        _ handle: UInt64,
-        _ point: WebCore.FloatPoint,
-        _ container: WebCore.RenderLayerModelObject?
-    ) -> WebCore.FloatPoint {
-        let index = validatedSlotIndex(for: handle)
-        return slots[index].storage.mapToContainer(point, container)
-    }
-
-    func mapRectToContainer(
-        _ handle: UInt64,
-        _ rect: WebCore.FloatRect,
-        _ container: WebCore.RenderLayerModelObject?
-    ) -> WebCore.FloatQuad {
-        let index = validatedSlotIndex(for: handle)
-        return slots[index].storage.mapToContainer(rect, container)
-    }
-
-    func pushMappingsToAncestorElement(
-        _ handle: UInt64,
-        _ rendererArg: WebCore.RenderElement?,
-        _ ancestorRenderer: WebCore.RenderLayerModelObject?
-    ) {
-        let startIndex = validatedSlotIndex(for: handle)
-        let previousInsertionPosition = slots[startIndex].storage.beginInsertion()
-        let mappingStartIndex = slots[startIndex].storage.currentMappingCount
-        defer {
-            let endIndex = validatedSlotIndex(for: handle)
-            slots[endIndex].storage.endInsertion(previousInsertionPosition)
-        }
-
-        var appendingForReverse = true
-        var renderer = rendererArg
-        while let current = renderer {
-            if current.isSVGRenderer() || current.isRenderFragmentedFlow() {
-                if appendingForReverse {
-                    let revIndex = validatedSlotIndex(for: handle)
-                    slots[revIndex].storage.reverseAppendedSteps(from: mappingStartIndex)
-                    appendingForReverse = false
-                }
-                renderer = WebCore.RenderGeometryMapBridge.pushMappingToContainer(handle, current, ancestorRenderer)
-            } else {
-                let index = validatedSlotIndex(for: handle)
-                renderer = slots[index].storage.pushNonSVGMappingToContainer(current, ancestorRenderer, appendToEnd: appendingForReverse)
-            }
-            if renderer == nil || WebCore.RenderObject.isSameRenderer(renderer, ancestorRenderer) {
-                break
-            }
-        }
-
-        if appendingForReverse {
-            let revIndex = validatedSlotIndex(for: handle)
-            slots[revIndex].storage.reverseAppendedSteps(from: mappingStartIndex)
-        }
-
-        let checkIndex = validatedSlotIndex(for: handle)
-        assert(slots[checkIndex].storage.isEmpty() || slots[checkIndex].storage.firstRendererIsRenderView())
-    }
-
-    func pushMappingsToAncestorLayer(
-        _ handle: UInt64,
-        _ layerArg: WebCore.RenderLayer?,
-        _ ancestorLayer: WebCore.RenderLayer?,
-        _ respectTransforms: Bool
-    ) {
-        guard let layerArg else {
-            return
-        }
-
-        guard let ancestorLayer else {
-            let startIndex = validatedSlotIndex(for: handle)
-            assert(slots[startIndex].storage.isEmpty())
-            pushMappingsToAncestorElement(handle, layerArg.renderer().view(), nil)
-
-            let insertIndex = validatedSlotIndex(for: handle)
-            let previousInsertionPosition = slots[insertIndex].storage.beginInsertion()
-            defer {
-                let endIndex = validatedSlotIndex(for: handle)
-                slots[endIndex].storage.endInsertion(previousInsertionPosition)
-            }
-
-            var layer = layerArg
-            while let parent = layer.parent() {
-                pushMappingsToAncestorLayer(handle, layer, parent, respectTransforms)
-                layer = parent
-            }
-            let checkIndex = validatedSlotIndex(for: handle)
-            assert(slots[checkIndex].storage.firstRendererIsRenderView())
-            return
-        }
-
-        let flagsIndex = validatedSlotIndex(for: handle)
-        let previousFlags = slots[flagsIndex].storage.beginFlags(respectTransforms)
-        defer {
-            let endIndex = validatedSlotIndex(for: handle)
-            slots[endIndex].storage.endFlags(previousFlags)
-        }
-
-        let renderer = layerArg.renderer()
-
-        // We have to visit all the renderers to detect flipped blocks. This might defeat the gains
-        // from mapping via layers.
-        if canMapBetweenRenderersViaLayers(renderer, ancestorLayer.renderer()) {
-            let layerOffset = layerArg.offsetFromAncestor(ancestorLayer, WebCore.RenderLayer.DontAdjustForColumns)
-
-            // The RenderView must be pushed first.
-            let emptyIndex = validatedSlotIndex(for: handle)
-            if slots[emptyIndex].storage.isEmpty() {
-                assert(ancestorLayer.renderer().isRenderView())
-                pushMappingsToAncestorElement(handle, ancestorLayer.renderer(), nil)
-            }
-
-            let pushIndex = validatedSlotIndex(for: handle)
-            let previousInsertionPosition = slots[pushIndex].storage.beginInsertion()
-            defer {
-                let endIndex = validatedSlotIndex(for: handle)
-                slots[endIndex].storage.endInsertion(previousInsertionPosition)
-            }
-            slots[pushIndex].storage
-                .push(
-                    renderer,
-                    layerOffset,
-                    accumulatingTransform: true,
-                    isNonUniform: false,
-                    isFixedPosition: false,
-                    hasTransform: false
-                )
-            return
-        }
-
-        let ancestorRenderer = ancestorLayer.renderer()
-        pushMappingsToAncestorElement(handle, renderer, ancestorRenderer)
-    }
-
-    func popMappingsToAncestorLayer(_ handle: UInt64, _ ancestorLayer: WebCore.RenderLayer?) {
-        let index = validatedSlotIndex(for: handle)
-        slots[index].storage.popMappingsToAncestor(ancestorLayer)
-    }
-
-    func popMappingsToAncestorElement(_ handle: UInt64, _ ancestorRenderer: WebCore.RenderLayerModelObject?) {
-        let index = validatedSlotIndex(for: handle)
-        slots[index].storage.popMappingsToAncestor(ancestorRenderer)
-    }
-
-    func pushOffset(
-        _ handle: UInt64,
-        _ renderer: WebCore.RenderObject?,
-        _ offsetFromContainer: WebCore.LayoutSize,
-        _ accumulatingTransform: Bool,
-        _ isNonUniform: Bool,
-        _ isFixedPosition: Bool,
-        _ hasTransform: Bool
-    ) {
-        let index = validatedSlotIndex(for: handle)
-        slots[index].storage
-            .push(
-                renderer,
-                offsetFromContainer,
-                accumulatingTransform: accumulatingTransform,
-                isNonUniform: isNonUniform,
-                isFixedPosition: isFixedPosition,
-                hasTransform: hasTransform
-            )
-    }
-
-    func pushTransform(
-        _ handle: UInt64,
-        _ renderer: WebCore.RenderObject?,
-        _ transform: WebCore.TransformationMatrix,
-        _ accumulatingTransform: Bool,
-        _ isNonUniform: Bool,
-        _ isFixedPosition: Bool,
-        _ hasTransform: Bool
-    ) {
-        let index = validatedSlotIndex(for: handle)
-        slots[index].storage
-            .push(
-                renderer,
-                transform,
-                accumulatingTransform: accumulatingTransform,
-                isNonUniform: isNonUniform,
-                isFixedPosition: isFixedPosition,
-                hasTransform: hasTransform
-            )
-    }
-
-    func pushView(
-        _ handle: UInt64,
-        _ view: WebCore.RenderObject?,
-        _ scrollOffset: WebCore.LayoutSize,
-        _ hasTransform: Bool,
-        _ transform: WebCore.TransformationMatrix
-    ) {
-        let index = validatedSlotIndex(for: handle)
-        slots[index].storage.pushView(view, scrollOffset, hasTransform ? transform : nil)
-    }
-
-    func pushRenderFragmentedFlow(_ handle: UInt64, _ fragmentedFlow: WebCore.RenderObject?) {
-        let index = validatedSlotIndex(for: handle)
-        slots[index].storage.pushRenderFragmentedFlow(fragmentedFlow)
     }
 }
 
 // WebCore.RenderGeometryMapBridge names this file in SWIFT_PRIVATE_FILEID: only this file can
-// implement and access its private static Swift bridge methods.
+// access its private static C++ bridge methods.
 extension WebCore.RenderGeometryMapBridge {
+    @inline(always)
     fileprivate static func pushMappingToContainer(
-        _ handle: UInt64,
         _ renderer: WebCore.RenderElement,
-        _ ancestorRenderer: WebCore.RenderLayerModelObject?
+        _ ancestorRenderer: WebCore.RenderLayerModelObject?,
+        _ rawFlags: UInt8,
+        _ captured: inout WebCore.RenderGeometryMapBridge.CapturedStepData
     ) -> WebCore.RenderElement? {
-        callPushMappingToContainer(handle, renderer, ancestorRenderer)
+        callPushMappingToContainer(renderer, ancestorRenderer, rawFlags, &captured)
     }
 
+    @inline(always)
     fileprivate static func mapLocalToContainer(
         _ renderer: WebCore.RenderObject,
         _ container: WebCore.RenderLayerModelObject?,
@@ -971,173 +791,5 @@ extension WebCore.RenderGeometryMapBridge {
         _ rawFlags: UInt8
     ) {
         mapRendererLocalToContainer(renderer, container, transformState, rawFlags)
-    }
-
-    /// Creates a new Swift-backed geometry map and returns its generational registry handle.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftCreate(_ rawFlags: UInt8) -> UInt64 {
-        RenderGeometryMapRegistry.shared.create(rawFlags)
-    }
-
-    /// Destroys the geometry map identified by `handle`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftDestroy(_ handle: UInt64) {
-        RenderGeometryMapRegistry.shared.destroy(handle)
-    }
-
-    /// Returns the raw `MapCoordinatesMode` flags for `handle`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftMapCoordinatesFlags(_ handle: UInt64) -> UInt8 {
-        RenderGeometryMapRegistry.shared.mapCoordinatesFlags(handle)
-    }
-
-    /// Maps a point into the coordinate space of `container`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftMapPointToContainer(
-        _ handle: UInt64,
-        _ point: WebCore.FloatPoint,
-        _ container: WebCore.RenderLayerModelObject?
-    ) -> WebCore.FloatPoint {
-        RenderGeometryMapRegistry.shared.mapPointToContainer(handle, point, container)
-    }
-
-    /// Maps a rectangle into the coordinate space of `container`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftMapRectToContainer(
-        _ handle: UInt64,
-        _ rect: WebCore.FloatRect,
-        _ container: WebCore.RenderLayerModelObject?
-    ) -> WebCore.FloatQuad {
-        RenderGeometryMapRegistry.shared.mapRectToContainer(handle, rect, container)
-    }
-
-    /// Pushes mappings from `layer` up to `ancestorLayer`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPushMappingsToAncestorLayer(
-        _ handle: UInt64,
-        _ layer: WebCore.RenderLayer?,
-        _ ancestorLayer: WebCore.RenderLayer?,
-        _ respectTransforms: Bool
-    ) {
-        RenderGeometryMapRegistry.shared.pushMappingsToAncestorLayer(handle, layer, ancestorLayer, respectTransforms)
-    }
-
-    /// Pops mappings up to `ancestorLayer`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPopMappingsToAncestorLayer(
-        _ handle: UInt64,
-        _ ancestorLayer: WebCore.RenderLayer?
-    ) {
-        RenderGeometryMapRegistry.shared.popMappingsToAncestorLayer(handle, ancestorLayer)
-    }
-
-    /// Pushes mappings from `renderer` up to `ancestorRenderer`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPushMappingsToAncestorElement(
-        _ handle: UInt64,
-        _ renderer: WebCore.RenderElement?,
-        _ ancestorRenderer: WebCore.RenderLayerModelObject?
-    ) {
-        RenderGeometryMapRegistry.shared.pushMappingsToAncestorElement(handle, renderer, ancestorRenderer)
-    }
-
-    /// Pops mappings up to `ancestorRenderer`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPopMappingsToAncestorElement(
-        _ handle: UInt64,
-        _ ancestorRenderer: WebCore.RenderLayerModelObject?
-    ) {
-        RenderGeometryMapRegistry.shared.popMappingsToAncestorElement(handle, ancestorRenderer)
-    }
-
-    /// Pushes an offset step for `renderer`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPushOffset(
-        _ handle: UInt64,
-        _ renderer: WebCore.RenderObject?,
-        _ offsetFromContainer: WebCore.LayoutSize,
-        _ accumulatingTransform: Bool,
-        _ isNonUniform: Bool,
-        _ isFixedPosition: Bool,
-        _ hasTransform: Bool
-    ) {
-        RenderGeometryMapRegistry.shared.pushOffset(
-            handle,
-            renderer,
-            offsetFromContainer,
-            accumulatingTransform,
-            isNonUniform,
-            isFixedPosition,
-            hasTransform
-        )
-    }
-
-    /// Pushes a transform step for `renderer`.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPushTransform(
-        _ handle: UInt64,
-        _ renderer: WebCore.RenderObject?,
-        _ transform: WebCore.TransformationMatrix,
-        _ accumulatingTransform: Bool,
-        _ isNonUniform: Bool,
-        _ isFixedPosition: Bool,
-        _ hasTransform: Bool
-    ) {
-        RenderGeometryMapRegistry.shared.pushTransform(
-            handle,
-            renderer,
-            transform,
-            accumulatingTransform,
-            isNonUniform,
-            isFixedPosition,
-            hasTransform
-        )
-    }
-
-    /// Pushes the root `RenderView` step.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPushView(
-        _ handle: UInt64,
-        _ view: WebCore.RenderObject?,
-        _ scrollOffset: WebCore.LayoutSize,
-        _ hasTransform: Bool,
-        _ transform: WebCore.TransformationMatrix
-    ) {
-        RenderGeometryMapRegistry.shared.pushView(handle, view, scrollOffset, hasTransform, transform)
-    }
-
-    /// Pushes a `RenderFragmentedFlow` step.
-    @cxx
-    @implementation
-    @MainActor
-    public static func swiftPushRenderFragmentedFlow(
-        _ handle: UInt64,
-        _ fragmentedFlow: WebCore.RenderObject?
-    ) {
-        RenderGeometryMapRegistry.shared.pushRenderFragmentedFlow(handle, fragmentedFlow)
     }
 }

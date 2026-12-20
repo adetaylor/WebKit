@@ -19,15 +19,53 @@
 internal import WebCore_Private
 
 extension WebCore.RenderView {
-    private func shouldRepaint(_ rect: WebCore.LayoutRect) -> Bool {
-        !printing() && !rect.isEmpty()
+    @inline(always)
+    private func printingSwift() -> Bool {
+        documentPrintingForView()
     }
 
+    @inline(always)
     private func shouldUsePrintingLayout() -> Bool {
-        if !printing() {
+        if !printingSwift() {
             return false
         }
         return frameShouldUsePrintingLayout()
+    }
+
+    @inline(always)
+    private func viewHeightSwift() -> Int32 {
+        var height: Int32 = 0
+        if !shouldUsePrintingLayout() {
+            let view = frameView()
+            height = view.layoutHeight()
+            if view.useFixedLayout() {
+                height = Int32((usedZoomForView() * Float(height)).rounded(.up))
+            }
+        }
+        return height
+    }
+
+    @inline(always)
+    private func viewWidthSwift() -> Int32 {
+        var width: Int32 = 0
+        if !shouldUsePrintingLayout() {
+            let view = frameView()
+            width = view.layoutWidth()
+            if view.useFixedLayout() {
+                width = Int32((usedZoomForView() * Float(width)).rounded(.up))
+            }
+        }
+        return width
+    }
+
+    @inline(always)
+    private func viewLogicalWidthSwift() -> Int32 {
+        isHorizontalView() ? viewWidthSwift() : viewHeightSwift()
+    }
+
+    @inline(always)
+    private func viewLogicalHeightSwift() -> Int32 {
+        isHorizontalView() ? viewHeightSwift() : viewWidthSwift()
     }
 
     @cxx
@@ -36,7 +74,7 @@ extension WebCore.RenderView {
         _ logicalHeight: WebCore.LayoutUnit,
         _ logicalTop: WebCore.LayoutUnit
     ) -> WebCore.RenderBox.LogicalExtentComputedValues {
-        let extent = !shouldUsePrintingLayout() ? WebCore.LayoutUnit(viewLogicalHeight()) : logicalHeight
+        let extent = !shouldUsePrintingLayout() ? WebCore.LayoutUnit(viewLogicalHeightSwift()) : logicalHeight
         return WebCore.RenderBox.LogicalExtentComputedValues(
             extent: extent,
             position: WebCore.LayoutUnit(),
@@ -48,16 +86,16 @@ extension WebCore.RenderView {
     @cxx
     @implementation
     public func viewLogicalWidth() -> Int32 {
-        writingMode().isHorizontal() ? viewWidth() : viewHeight()
+        viewLogicalWidthSwift()
     }
 
     @cxx
     @implementation
     public override func updateLogicalWidth() {
-        if shouldUsePrintingLayout(), let size = m_pageLogicalSize.value {
+        if shouldUsePrintingLayout(), let size = pageLogicalSizeForSwift().value {
             setLogicalWidth(size.width())
         } else {
-            setLogicalWidth(WebCore.LayoutUnit(viewLogicalWidth()))
+            setLogicalWidth(WebCore.LayoutUnit(viewLogicalWidthSwift()))
         }
     }
 
@@ -79,7 +117,7 @@ extension WebCore.RenderView {
             return WebCore.LayoutUnit(view.fixedLayoutSize().height())
         }
         #endif
-        if let pageAreaLogicalSize = printedPageAreaLogicalSize().value {
+        if let pageAreaLogicalSize = printedPageAreaLogicalSizeSwift() {
             return pageAreaLogicalSize.height()
         }
         let layoutSize = view.layoutSize()
@@ -90,16 +128,16 @@ extension WebCore.RenderView {
     @implementation
     public override func layout() {
         if !document().paginated() {
-            m_pageLogicalSize = .init()
+            clearPageLogicalSizeForSwift()
         }
 
         if shouldUsePrintingLayout() {
             let resolvedPageSize: WebCore.LayoutSize
-            if let currentPageSize = m_pageLogicalSize.value {
+            if let currentPageSize = pageLogicalSizeForSwift().value {
                 resolvedPageSize = currentPageSize
             } else {
                 resolvedPageSize = WebCore.LayoutSize(logicalWidth(), WebCore.LayoutUnit())
-                m_pageLogicalSize = .init(resolvedPageSize)
+                setPageLogicalSizeForSwift(resolvedPageSize)
             }
             setContentLogicalWidthContributions(resolvedPageSize.width())
         }
@@ -107,8 +145,8 @@ extension WebCore.RenderView {
         // Use calcWidth/Height to get the new width/height, since this will take the full page zoom factor into account.
         let relayoutChildren =
             !shouldUsePrintingLayout()
-            && (borderBoxWidth().rawValue() != WebCore.LayoutUnit(viewWidth()).rawValue()
-                || borderBoxHeight().rawValue() != WebCore.LayoutUnit(viewHeight()).rawValue())
+            && (borderBoxWidth().rawValue() != WebCore.LayoutUnit(viewWidthSwift()).rawValue()
+                || borderBoxHeight().rawValue() != WebCore.LayoutUnit(viewHeightSwift()).rawValue())
         if relayoutChildren {
             setChildNeedsLayout(.OnlyThis)
 
@@ -131,9 +169,9 @@ extension WebCore.RenderView {
             return
         }
 
-        let pageLogicalHeight = m_pageLogicalSize.value?.height() ?? WebCore.LayoutUnit()
-        let didPageLogicalHeightChange = m_pageLogicalHeightChanged
-        m_pageLogicalHeightChanged = false
+        let pageLogicalHeight = pageLogicalSizeForSwift().value?.height() ?? WebCore.LayoutUnit()
+        let didPageLogicalHeightChange = pageLogicalHeightChangedForSwift()
+        setPageLogicalHeightChangedForSwift(false)
         renderBlockFlowLayout(pageLogicalHeight, didPageLogicalHeightChange)
     }
 
@@ -141,7 +179,7 @@ extension WebCore.RenderView {
     @cxx
     @implementation
     public func pageOrViewLogicalHeight() -> WebCore.LayoutUnit {
-        if shouldUsePrintingLayout(), let size = m_pageLogicalSize.value {
+        if shouldUsePrintingLayout(), let size = pageLogicalSizeForSwift().value {
             return size.height()
         }
 
@@ -152,7 +190,7 @@ extension WebCore.RenderView {
             }
         }
 
-        return WebCore.LayoutUnit(viewLogicalHeight())
+        return WebCore.LayoutUnit(viewLogicalHeightSwift())
     }
 
     /// Returns the inline-axis client dimension used to size fixed-positioned elements.
@@ -231,7 +269,7 @@ extension WebCore.RenderView {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     func transformFromContainerForViewSwift() -> WebCore.TransformationMatrix {
         transformFromContainerForView()
     }
@@ -328,60 +366,6 @@ extension WebCore.RenderView {
         repaintUsingContainerForSwift(repaintContainer, computeRectForRepaint(layoutOverflowRect(), repaintContainer))
     }
 
-    /// Repaints a rectangle in view coordinates, propagating to the owner renderer for subframes.
-    @cxx
-    @implementation
-    public func repaintViewRectangle(_ repaintRect: WebCore.LayoutRect) {
-        if !shouldRepaint(repaintRect) {
-            return
-        }
-
-        // FIXME: enclosingRect is needed as long as we integral snap ScrollView/FrameView/RenderWidget size/position.
-        let enclosingRect = WebCore.enclosingIntRect(repaintRect)
-        let currentViewRect = viewRect()
-
-        let doc = document()
-        if let ownerElement = doc.ownerElement() {
-            guard let ownerBox = ownerElement.renderBox() else {
-                return
-            }
-
-            let adjustedRect = WebCore.intersection(WebCore.LayoutRect(enclosingRect), currentViewRect)
-            if adjustedRect.isEmpty() {
-                return
-            }
-
-            if hasAccumulatedRepaintRegion() {
-                let entireViewDirty = accumulateRepaintRect(
-                    WebCore.enclosingIntRect(adjustedRect),
-                    WebCore.enclosingIntRect(currentViewRect)
-                )
-                if entireViewDirty {
-                    setNeedsFullRepaint()
-                }
-            } else {
-                if adjustedRect == currentViewRect {
-                    // We know this RenderView isn't composited here, which means it has no composited descendants, so it's OK to trigger `setNeedsFullRepaint`
-                    // which would otherwise force all compositing layers to repaint.
-                    assert(!isComposited())
-                    setNeedsFullRepaint()
-                }
-
-                ownerBox.repaintRectangle(mapRepaintRectToOwnerCoordinates(adjustedRect, ownerBox))
-            }
-            return
-        }
-
-        let view = frameView()
-        view.addTrackedRepaintRect(WebCore.snapRectToDevicePixels(repaintRect, doc.deviceScaleFactor()))
-
-        if hasAccumulatedRepaintRegion() {
-            _ = accumulateRepaintRect(enclosingRect, WebCore.enclosingIntRect(currentViewRect))
-        } else {
-            view.repaintContentRectangle(enclosingRect)
-        }
-    }
-
     /// Repaints the root view contents and all composited layers when compositing is active.
     @cxx
     @implementation
@@ -406,7 +390,7 @@ extension WebCore.RenderView {
         // then we should have found it by now.
         assert(container == nil || WebCore.RenderObject.isSameRenderer(container, self))
 
-        if printing() {
+        if printingSwift() {
             return rects
         }
 
@@ -415,7 +399,7 @@ extension WebCore.RenderView {
             // We have to convert by hand since the view's logical height has not been determined. We
             // can use the viewport width and height.
             adjustedRects.blockStartRelativeToPhysical(
-                WebCore.LayoutSize(WebCore.LayoutUnit(viewWidth()), WebCore.LayoutUnit(viewHeight())),
+                WebCore.LayoutSize(WebCore.LayoutUnit(viewWidthSwift()), WebCore.LayoutUnit(viewHeightSwift())),
                 writingMode().isHorizontal()
             )
         }
@@ -425,7 +409,9 @@ extension WebCore.RenderView {
         }
 
         // Apply our transform if we have one (because of full page zooming).
-        if container == nil && hasLayer(), let viewLayer = layer(), let transform = viewLayer.transformValue().value {
+        if container == nil && hasLayer(), let viewLayer = layer(), viewLayer.hasTransformMatrix() {
+            var transform = WebCore.TransformationMatrix()
+            _ = viewLayer.copyTransformValue(&transform)
             adjustedRects.transform(transform, document().deviceScaleFactor())
         }
 
@@ -440,23 +426,6 @@ extension WebCore.RenderView {
         let defineScrollable: WebCore.LocalFrameView.Scrollability =
             frame().ownerElement() != nil ? .Scrollable : .ScrollableOrRubberbandable
         return frameView().isScrollable(defineScrollable)
-    }
-
-    /// Returns whether the document is currently printing.
-    @cxx
-    @implementation
-    public func printing() -> Bool {
-        document().printing()
-    }
-
-    /// Returns the visible view rect in RenderView coordinates.
-    @cxx
-    @implementation
-    public func viewRect() -> WebCore.LayoutRect {
-        if shouldUsePrintingLayout() {
-            return WebCore.LayoutRect(WebCore.LayoutPoint(), borderBoxSize())
-        }
-        return WebCore.LayoutRect(frameViewLegacyIOSDocumentVisibleRectForSwift())
     }
 
     /// Returns the frame view scroll position for fixed-positioned elements.
@@ -559,64 +528,56 @@ extension WebCore.RenderView {
     @cxx
     @implementation
     public func viewHeight() -> Int32 {
-        var height: Int32 = 0
-        if !shouldUsePrintingLayout() {
-            let view = frameView()
-            height = view.layoutHeight()
-            if view.useFixedLayout() {
-                height = Int32((self[.Style].usedZoom() * Float(height)).rounded(.up))
-            }
-        }
-        return height
+        viewHeightSwift()
     }
 
     /// Returns the view width in CSS pixels, or 0 while using printing layout.
     @cxx
     @implementation
     public func viewWidth() -> Int32 {
-        var width: Int32 = 0
-        if !shouldUsePrintingLayout() {
-            let view = frameView()
-            width = view.layoutWidth()
-            if view.useFixedLayout() {
-                width = Int32((self[.Style].usedZoom() * Float(width)).rounded(.up))
-            }
-        }
-        return width
+        viewWidthSwift()
     }
 
     /// Returns the view height along the root block axis.
     @cxx
     @implementation
     public func viewLogicalHeight() -> Int32 {
-        writingMode().isHorizontal() ? viewHeight() : viewWidth()
+        viewLogicalHeightSwift()
     }
 
     /// Updates the logical page size for printing and refreshes viewport units.
     @cxx
     @implementation
     public func setPageLogicalSize(_ size: WebCore.LayoutSize) {
-        if let existingSize = m_pageLogicalSize.value {
+        if let existingSize = pageLogicalSizeForSwift().value {
             if existingSize == size {
                 return
             }
             if existingSize.height().rawValue() != size.height().rawValue() {
-                m_pageLogicalHeightChanged = true
+                setPageLogicalHeightChangedForSwift(true)
             }
         } else {
-            m_pageLogicalHeightChanged = true
+            setPageLogicalHeightChangedForSwift(true)
         }
 
-        m_pageLogicalSize = .init(size)
+        setPageLogicalSizeForSwift(size)
         // Viewport units resolve against the page area while printing.
         document().updateViewportUnitsOnResize()
+    }
+
+    @inline(always)
+    private func printedPageAreaLogicalSizeSwift() -> WebCore.LayoutSize? {
+        guard shouldUsePrintingLayout(), let size = pageLogicalSizeForSwift().value, !size.isEmpty() else {
+            return nil
+        }
+        return size
     }
 
     /// Returns the page area logical size while printing, if non-empty.
     @cxx
     @implementation
     public func printedPageAreaLogicalSize() -> WebCore.RenderView.OptionalLayoutSize {
-        guard shouldUsePrintingLayout(), let size = m_pageLogicalSize.value, !size.isEmpty() else {
+        guard let size = printedPageAreaLogicalSizeSwift() else {
             return .init()
         }
         return .init(size)
@@ -650,7 +611,7 @@ extension WebCore.RenderView {
         frameView().sizeForCSSDefaultViewportUnits()
     }
 
-    @inline(__always)
+    @inline(always)
     func usesCompositingSwift() -> Bool {
         hasActiveCompositorForSwift()
     }

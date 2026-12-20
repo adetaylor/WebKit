@@ -233,7 +233,7 @@ extension WebCore.RenderLayerBacking {
         }
 
         let itemCount = Int(owningLayer.childrenInDOMOrderCountForSVG())
-        var newSegments: [PendingSVGSegment] = []
+        var newSegments = UniqueArray<PendingSVGSegment>()
         var segmentStart: UInt32 = 0
         var lastCompositedChild: WebCore.RenderLayer? = nil
 
@@ -307,8 +307,7 @@ extension WebCore.RenderLayerBacking {
         // Update the overlay GraphicsLayers to match the segments: the primary segment paints into the primary graphics layer
         // (layerSlot < 0), while every later segment needs its own "(svg segment N)" layer. Reuse existing
         // overlays by position so their backing stores survive a recompute (same as updateForegroundLayer).
-        var reusableLayers: [WebCore.GraphicsLayer] = []
-        reusableLayers.reserveCapacity(existingSegments.count)
+        var reusableLayers = UniqueArray<WebCore.GraphicsLayer>(capacity: existingSegments.count)
         for existing in existingSegments {
             if let existingLayer = resolveSVGSegmentLayer(existing) {
                 reusableLayers.append(existingLayer)
@@ -391,8 +390,7 @@ extension WebCore.RenderLayerBacking {
             clearSVGSegmentLayers()
             return
         }
-        var layersToDestroy: [WebCore.GraphicsLayer] = []
-        layersToDestroy.reserveCapacity(removed.count)
+        var layersToDestroy = UniqueArray<WebCore.GraphicsLayer>(capacity: removed.count)
         for segment in removed {
             if let layer = resolveSVGSegmentLayer(segment) {
                 layersToDestroy.append(layer)
@@ -400,7 +398,8 @@ extension WebCore.RenderLayerBacking {
         }
         clearSVGSegmentLayers()
         // Destroying a segment's layer can call into this backing, so the segments are out of their table first.
-        for layer in layersToDestroy {
+        for idx in layersToDestroy.indices {
+            let layer = layersToDestroy[idx]
             willDestroySVGSegmentLayer(layer)
             layer.removeFromParent()
             layer.clearClient()
@@ -419,14 +418,14 @@ extension WebCore.RenderLayerBacking {
             return WebCore.RenderLayer.OptionalPaintOrderItemRange()
         }
 
-        let target = copy graphicsLayer
-        if WebCore.RenderLayerBacking.isSameLayer(target, primaryGraphicsLayer) {
+        if WebCore.RenderLayerBacking.isSameLayer(graphicsLayer, primaryGraphicsLayer) {
             return WebCore.RenderLayer.OptionalPaintOrderItemRange(
                 WebCore.RenderLayer.PaintOrderItemRange(segments[0].begin, segments[0].end)
             )
         }
 
-        for index in 1..<segments.count where WebCore.RenderLayerBacking.isSameLayer(resolveSVGSegmentLayer(segments[index]), target) {
+        for index in 1..<segments.count where WebCore.RenderLayerBacking.isSameLayer(resolveSVGSegmentLayer(segments[index]), graphicsLayer)
+        {
             return WebCore.RenderLayer.OptionalPaintOrderItemRange(
                 WebCore.RenderLayer.PaintOrderItemRange(segments[index].begin, segments[index].end)
             )

@@ -1002,7 +1002,7 @@ extension WebCore.RenderLayer {
     /// Schedules a full repaint when an SVG container's transform has changed since last recorded.
     @cxx
     @implementation
-    public func setNeedsFullRepaintIfSVGContainerTransformChanged(_ repaintContainer: WebCore.RenderLayerModelObject?) {
+    public func setNeedsFullRepaintIfSVGContainerTransformChangedSlow(_ repaintContainer: WebCore.RenderLayerModelObject?) {
         guard isSVGLayer() else {
             return
         }

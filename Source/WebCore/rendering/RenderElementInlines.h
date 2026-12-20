@@ -32,6 +32,11 @@ namespace WebCore {
 
 inline UsedStyle RenderObject::usedStyle() const { return UsedStyle { *this }; }
 inline UsedVisibility RenderObject::usedVisibility() const { return usedStyle().visibility(); }
+[[clang::always_inline]] inline bool RenderElement::parentInvisibleAndSelfVisibleForLayerDirty() const
+{
+    auto* p = parent();
+    return p && p->usedVisibility() != UsedVisibility::Visible && usedVisibility() == UsedVisibility::Visible && !hasSelfPaintingLayer();
+}
 inline UsedStyle RenderObject::firstLineUsedStyle() const
 {
     return UsedStyle { *this, layoutBox().firstLineStyle() };

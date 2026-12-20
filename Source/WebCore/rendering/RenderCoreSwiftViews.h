@@ -35,11 +35,18 @@
 #include <WebCore/LayoutUnit.h>
 #include <WebCore/LocalFrameViewInlines.h>
 #include <WebCore/LocalFrameViewLayoutContext.h>
+#include <WebCore/RenderBlockFlow.h>
 #include <WebCore/RenderBox.h>
+#include <WebCore/RenderFlexibleBox.h>
 #include <WebCore/RenderLayer.h>
 #include <WebCore/RenderLayerScrollableArea.h>
 #include <WebCore/RenderLayerStyleInlines.h>
+#include <WebCore/RenderObjectInlines.h>
+#include <WebCore/RenderReplaced.h>
 #include <WebCore/RenderView.h>
+#include <WebCore/Settings.h>
+#include <WebCore/StylePrimitiveNumericTypes+Evaluation.h>
+#include <WebCore/StylePrimitiveNumericTypes+EvaluationMinimum.h>
 #include <WebCore/TransformState.h>
 #include <WebCore/TransformationMatrix.h>
 #include <span>
@@ -272,9 +279,11 @@ ALWAYS_INLINE uint16_t RenderBox::boxStyleFlags() const
 
 inline ScrollPosition RenderBox::layerScrollPositionForSwift() const
 {
-    auto* layer = this->layer();
-    auto* scrollableArea = layer ? layer->scrollableArea() : nullptr;
-    return scrollableArea ? scrollableArea->scrollPosition() : ScrollPosition { };
+    if (CheckedPtr layer = this->layer()) {
+        if (CheckedPtr scrollableArea = layer->scrollableAreaForSwift())
+            return scrollableArea->scrollPosition();
+    }
+    return { };
 }
 
 inline LayoutSize RenderBox::layerSizeForOverflowClipForSwift() const
@@ -291,22 +300,274 @@ inline bool RenderBox::layerUsesCompositedScrollingForSwift() const
 
 ALWAYS_INLINE bool RenderBox::layerHasOverlayScrollbarsForSwift() const
 {
-    auto* layer = this->layer();
-    return layer && layer->hasOverlayScrollbars();
+    if (CheckedPtr layer = this->layer()) {
+        if (CheckedPtr scrollableArea = layer->scrollableAreaForSwift())
+            return scrollableArea->hasOverlayScrollbarsForSwift();
+    }
+    return false;
 }
 
 inline int RenderBox::layerVerticalScrollbarWidthForSwift() const
 {
-    auto* layer = this->layer();
-    auto* scrollableArea = layer ? layer->scrollableArea() : nullptr;
-    return scrollableArea ? scrollableArea->verticalScrollbarWidth(OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, isHorizontalWritingMode()) : 0;
+    if (CheckedPtr layer = this->layer()) {
+        if (CheckedPtr scrollableArea = layer->scrollableAreaForSwift())
+            return scrollableArea->verticalScrollbarWidth(OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, isHorizontalWritingMode());
+    }
+    return 0;
 }
 
 inline int RenderBox::layerHorizontalScrollbarHeightForSwift() const
 {
-    auto* layer = this->layer();
-    auto* scrollableArea = layer ? layer->scrollableArea() : nullptr;
-    return scrollableArea ? scrollableArea->horizontalScrollbarHeight(OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, isHorizontalWritingMode()) : 0;
+    if (CheckedPtr layer = this->layer()) {
+        if (CheckedPtr scrollableArea = layer->scrollableAreaForSwift())
+            return scrollableArea->horizontalScrollbarHeight(OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, isHorizontalWritingMode());
+    }
+    return 0;
 }
+
+template<typename SizeType>
+NODELETE ALWAYS_INLINE RenderBox::FastStyleSize unpackFastStyleSizeForBox(const SizeType& size)
+{
+    using Kind = RenderBox::FastStyleSizeKind;
+    if (size.isCalcSize() || size.isStretchFunction() || size.isFitContentFunction() || size.isCalculated()) [[unlikely]]
+        return { 0, Kind::Complex };
+    if constexpr (std::same_as<SizeType, Style::MaximumSize>) {
+        if (size.isNone()) [[likely]]
+            return { 0, Kind::AutoOrNone };
+    } else {
+        if (size.isAuto()) [[likely]]
+            return { 0, Kind::AutoOrNone };
+    }
+    if (auto fixed = size.tryFixed())
+        return { fixed->unresolvedValue(), Kind::Fixed };
+    if (auto pct = size.tryPercentage())
+        return { pct->unresolvedValue(), Kind::Percent };
+    if (size.isMinContent())
+        return { 0, Kind::MinContent };
+    if (size.isMaxContent())
+        return { 0, Kind::MaxContent };
+    if (size.isFitContent())
+        return { 0, Kind::FitContentKeyword };
+    if (size.isFillAvailable())
+        return { 0, Kind::FillAvailable };
+    if (size.isStretch())
+        return { 0, Kind::StretchKeyword };
+    if (size.isIntrinsicKeyword())
+        return { 0, Kind::IntrinsicKeyword };
+    if (size.isMinIntrinsic())
+        return { 0, Kind::MinIntrinsicKeyword };
+    return { 0, Kind::Complex };
+}
+
+ALWAYS_INLINE RenderBox::FastStyleSize RenderBox::fastStylePreferredSize(bool isLogical, bool isWidth) const
+{
+    if (isLogical)
+        return unpackFastStyleSizeForBox(isWidth ? style().logicalWidth() : style().logicalHeight());
+    return unpackFastStyleSizeForBox(isWidth ? style().width() : style().height());
+}
+
+ALWAYS_INLINE RenderBox::FastStyleSize RenderBox::fastStyleMinimumSize(bool isLogical, bool isWidth) const
+{
+    if (isLogical)
+        return unpackFastStyleSizeForBox(isWidth ? style().logicalMinWidth() : style().logicalMinHeight());
+    return unpackFastStyleSizeForBox(isWidth ? style().minWidth() : style().minHeight());
+}
+
+ALWAYS_INLINE RenderBox::FastStyleSize RenderBox::fastStyleMaximumSize(bool isLogical, bool isWidth) const
+{
+    if (isLogical)
+        return unpackFastStyleSizeForBox(isWidth ? style().logicalMaxWidth() : style().logicalMaxHeight());
+    return unpackFastStyleSizeForBox(isWidth ? style().maxWidth() : style().maxHeight());
+}
+
+ALWAYS_INLINE uint8_t RenderBox::relativeSizingFlagsForSwift() const
+{
+    auto isRelative = [](const auto& sz) {
+        return sz.isPercentOrCalculated() || sz.isStretch();
+    };
+    const bool relW = isRelative(style().width()) || isRelative(style().minWidth()) || isRelative(style().maxWidth());
+    const bool relH = isRelative(style().height()) || isRelative(style().minHeight()) || isRelative(style().maxHeight());
+    const bool horiz = isHorizontalWritingMode();
+    return static_cast<uint8_t>((relW || relH ? 1 : 0) | ((horiz ? relH : relW) ? 2 : 0) | ((horiz ? relW : relH) ? 4 : 0));
+}
+
+ALWAYS_INLINE RenderBoxModelObject* RenderBox::containingBlockForBoxResolution() const
+{
+    if (isOutOfFlowPositioned()) [[unlikely]] {
+        // CheckedPtr::get() is LIFETIME_BOUND; `isInlineBox()` is a side-effect-free const bitfield check.
+        SUPPRESS_UNCHECKED_LOCAL auto* c = container();
+        if (c && c->isInlineBox())
+            return uncheckedDowncast<RenderBoxModelObject>(c);
+    }
+    return containingBlock();
+}
+
+ALWAYS_INLINE Style::ZoomFactor RenderBox::styleUsedZoomForLength() const
+{
+    return style().usedZoomForLength();
+}
+
+ALWAYS_INLINE LayoutUnit RenderBox::resolveNonnegativeLengthZoom(NonnegativeLength length, Style::ZoomFactor zoom)
+{
+    return LayoutUnit { length.resolveZoom(zoom) };
+}
+
+ALWAYS_INLINE LayoutUnit RenderBox::resolveFixedFloatZoom(float value, Style::ZoomFactor zoom)
+{
+    return LayoutUnit { NonnegativeLength { value }.resolveZoom(zoom) };
+}
+
+ALWAYS_INLINE LayoutUnit RenderBox::evaluatePercentageFloat(float value, LayoutUnit ref)
+{
+    return Style::evaluate<LayoutUnit>(NonnegativePercentage { value }, ref);
+}
+
+ALWAYS_INLINE Style::ScrollbarGutter RenderBox::styleScrollbarGutter() const
+{
+    return style().scrollbarGutter();
+}
+
+ALWAYS_INLINE LayoutUnit RenderBox::evaluatedMinimumMargin(LogicalBoxSide side, LayoutUnit availableWidth) const
+{
+    switch (side) {
+    case LogicalBoxSide::InlineStart: {
+        const auto& m = style().marginStart();
+        if (m.isAuto() || m.isKnownZero()) [[likely]]
+            return 0_lu;
+        CheckedRef s = style();
+        return Style::evaluateMinimum<LayoutUnit>(s->marginStart(), availableWidth, s->usedZoomForLength());
+    }
+    case LogicalBoxSide::InlineEnd: {
+        const auto& m = style().marginEnd();
+        if (m.isAuto() || m.isKnownZero()) [[likely]]
+            return 0_lu;
+        CheckedRef s = style();
+        return Style::evaluateMinimum<LayoutUnit>(s->marginEnd(), availableWidth, s->usedZoomForLength());
+    }
+    case LogicalBoxSide::BlockStart: {
+        const auto& m = style().marginBefore();
+        if (m.isAuto() || m.isKnownZero()) [[likely]]
+            return 0_lu;
+        CheckedRef s = style();
+        return Style::evaluateMinimum<LayoutUnit>(s->marginBefore(), availableWidth, s->usedZoomForLength());
+    }
+    case LogicalBoxSide::BlockEnd: {
+        const auto& m = style().marginAfter();
+        if (m.isAuto() || m.isKnownZero()) [[likely]]
+            return 0_lu;
+        CheckedRef s = style();
+        return Style::evaluateMinimum<LayoutUnit>(s->marginAfter(), availableWidth, s->usedZoomForLength());
+    }
+    default:
+        ASSERT_NOT_REACHED();
+        return 0_lu;
+    }
+}
+
+ALWAYS_INLINE const RenderReplaced* RenderBox::asReplacedBox() const { return dynamicDowncast<RenderReplaced>(*this); }
+ALWAYS_INLINE const RenderBlockFlow* RenderBox::asRenderBlockFlowBoxModel(const RenderBoxModelObject& renderer) { return dynamicDowncast<RenderBlockFlow>(renderer); }
+ALWAYS_INLINE const RenderFlexibleBox* RenderBox::asRenderFlexibleBoxElement(const RenderElement& renderer) { return dynamicDowncast<RenderFlexibleBox>(renderer); }
+ALWAYS_INLINE WritingMode RenderBox::boxWritingMode() const { return writingMode(); }
+ALWAYS_INLINE bool RenderBox::isHorizontalBox() const { return isHorizontalWritingMode(); }
+ALWAYS_INLINE bool RenderBox::isBlockFlippedBox() const { return writingMode().isBlockFlipped(); }
+ALWAYS_INLINE bool RenderBox::isReplacedBox() const { return isRenderReplaced(); }
+ALWAYS_INLINE bool RenderBox::isOutOfFlowBox() const { return isOutOfFlowPositioned(); }
+ALWAYS_INLINE bool RenderBox::isFloatingBox() const { return isFloating(); }
+ALWAYS_INLINE bool RenderBox::isFloatingOrOutOfFlowBox() const { return isFloatingOrOutOfFlowPositioned(); }
+ALWAYS_INLINE bool RenderBox::isInlineBoxFlag() const { return isInline(); }
+ALWAYS_INLINE bool RenderBox::isAnonymousBox() const { return isAnonymous(); }
+ALWAYS_INLINE bool RenderBox::isNonReplacedAtomicInlineBox() const { return isNonReplacedAtomicInlineLevelBox(); }
+ALWAYS_INLINE bool RenderBox::isRenderViewBox() const { return isRenderView(); }
+ALWAYS_INLINE bool RenderBox::isRenderListBoxFlag() const { return isRenderListBox(); }
+ALWAYS_INLINE bool RenderBox::isTableCellBox() const { return isRenderTableCell(); }
+ALWAYS_INLINE bool RenderBox::isTableBox() const { return isRenderTable(); }
+ALWAYS_INLINE bool RenderBox::isTablePartBox() const { return isTablePart(); }
+ALWAYS_INLINE bool RenderBox::isImageBox() const { return isRenderImage(); }
+ALWAYS_INLINE bool RenderBox::isGridBox() const { return isRenderGrid(); }
+ALWAYS_INLINE bool RenderBox::isFlexibleBoxIncludingDeprecatedBox() const { return isFlexibleBoxIncludingDeprecated(); }
+ALWAYS_INLINE bool RenderBox::isInFlowBox() const { return isInFlow(); }
+ALWAYS_INLINE bool RenderBox::inQuirksModeBox() const { return document().inQuirksMode(); }
+ALWAYS_INLINE bool RenderBox::hasFilterOnBox() const { return hasFilter(); }
+ALWAYS_INLINE RenderElement* RenderBox::parentOfBox() const { return parent(); }
+ALWAYS_INLINE RenderView& RenderBox::viewOfBox() const { return view(); }
+ALWAYS_INLINE RenderBlock* RenderBox::containingBlockOfBox() const { return containingBlock(); }
+ALWAYS_INLINE Overflow RenderBox::effectiveOverflowInlineBox() const { return effectiveOverflowInlineDirection(); }
+ALWAYS_INLINE Overflow RenderBox::effectiveOverflowBlockBox() const { return effectiveOverflowBlockDirection(); }
+ALWAYS_INLINE bool RenderBox::shouldMarginInlineEndContributeToScrollableOverflowForSwift() const
+{
+    const auto* p = parent();
+    if (!p)
+        return false;
+    auto ox = p->style().overflowX();
+    auto oy = p->style().overflowY();
+    if ((ox == Overflow::Visible || ox == Overflow::Clip) && (oy == Overflow::Visible || oy == Overflow::Clip)) [[likely]]
+        return false;
+    return isGridItem() || isFlexItemIncludingDeprecated() || (isInFlow() && p->isBlockContainer());
+}
+ALWAYS_INLINE bool RenderBox::documentPrintingForBox() const { return document().printing(); }
+ALWAYS_INLINE bool RenderBox::isWritingModeRootBox() const { return isWritingModeRoot(); }
+ALWAYS_INLINE bool RenderBox::shouldApplySizeContainmentForBox() const { return shouldApplySizeContainment(); }
+ALWAYS_INLINE bool RenderBox::isBlockLevelReplacedOrAtomicInlineBox() const { return isBlockLevelReplacedOrAtomicInline(); }
+ALWAYS_INLINE bool RenderBox::isVisibleNonSVGLayerBox() const { return !isSVGLayerAwareRenderer() && usedVisibility() == UsedVisibility::Visible; }
+ALWAYS_INLINE LayoutSize RenderBox::layoutDeltaForBox() const { return layoutDelta(); }
+ALWAYS_INLINE LayoutUnit RenderBox::callAdjustBorderBoxLogicalHeightForBoxSizing(LayoutUnit height) const { return adjustBorderBoxLogicalHeightForBoxSizing(height); }
+ALWAYS_INLINE uint8_t RenderBox::elementLayoutFlags(const RenderElement& element)
+{
+    const auto& s = element.style();
+    auto display = s.display();
+    auto dir = s.marqueeDirection();
+    return ((display == Style::DisplayType::BlockFlow || display == Style::DisplayType::InlineFlowRoot) ? 1 : 0)
+        | (s.logicalWidth().isFixed() ? 2 : 0)
+        | ((dir == MarqueeDirection::Auto || dir == MarqueeDirection::Forward || dir == MarqueeDirection::Backward || dir == MarqueeDirection::Left || dir == MarqueeDirection::Right) ? 4 : 0)
+        | (s.flexWrap().isMultiline() ? 8 : 0)
+        | ((s.boxOrient() == BoxOrient::Vertical && s.boxAlign() == BoxAlignment::Stretch) ? 16 : 0)
+        | ((s.boxOrient() == BoxOrient::Horizontal || s.boxAlign() != BoxAlignment::Stretch) ? 32 : 0);
+}
+
+ALWAYS_INLINE bool RenderObject::documentPrintingForObject() const { return document().printing(); }
+ALWAYS_INLINE float RenderObject::documentDeviceScaleFactorForObject() const { return document().deviceScaleFactor(); }
+ALWAYS_INLINE bool RenderObject::layerBasedSVGEngineEnabledForObject() const { return document().settings().layerBasedSVGEngineEnabled(); }
+ALWAYS_INLINE bool RenderObject::isPaintOffsetCacheEnabledForObject() const { return view().frameView().layoutContext().isPaintOffsetCacheEnabled(); }
+ALWAYS_INLINE uint64_t RenderObject::layerOwnerHandleIfLayered(const RenderObject* renderer)
+{
+    if (!renderer || !renderer->hasLayer())
+        return 0;
+    return uncheckedDowncast<const RenderLayerModelObject>(*renderer).layerOwnerHandleForSwift();
+}
+
+ALWAYS_INLINE bool RenderObject::renderViewHasLayerTransformForObject() const
+{
+    const auto* viewLayer = view().layer();
+    return viewLayer && viewLayer->transform();
+}
+ALWAYS_INLINE bool RenderObject::isWritingModeRootForObject() const
+{
+    const auto* el = dynamicDowncast<RenderElement>(*this);
+    return el && el->isWritingModeRoot();
+}
+ALWAYS_INLINE LayoutSize RenderObject::boxLocationOffsetForObject() const { return uncheckedDowncast<const RenderBox>(*this).locationOffset(); }
+ALWAYS_INLINE LayoutSize RenderObject::boxLayerOffsetForInFlowPositionForObject() const { return uncheckedDowncast<const RenderBoxModelObject>(*this).layerOffsetForInFlowPosition(); }
+
+ALWAYS_INLINE bool RenderElement::documentPrintingForElement() const { return document().printing(); }
+ALWAYS_INLINE bool RenderElement::layerBasedSVGEngineEnabledForElement() const { return document().settings().layerBasedSVGEngineEnabled(); }
+
+ALWAYS_INLINE WritingMode RenderBoxModelObject::boxModelWritingMode() const { return writingMode(); }
+ALWAYS_INLINE bool RenderBoxModelObject::documentIsImageDocumentForBoxModel() const { return document().isImageDocument(); }
+ALWAYS_INLINE float RenderBoxModelObject::documentDeviceScaleFactorForBoxModel() const { return document().deviceScaleFactor(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isFlexibleBoxIncludingDeprecatedBoxModel() const { return isFlexibleBoxIncludingDeprecated(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isHorizontalBoxModel() const { return isHorizontalWritingMode(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isBlockFlippedBoxModel() const { return writingMode().isBlockFlipped(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isInlineBoxModel() const { return isInlineBox(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isRelativelyPositionedBoxModel() const { return isRelativelyPositioned(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isStickilyPositionedBoxModel() const { return isStickilyPositioned(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isRenderViewBoxModel() const { return isRenderView(); }
+ALWAYS_INLINE bool RenderBoxModelObject::isMultiColumnFlowBoxModel() const { return isRenderMultiColumnFlow(); }
+ALWAYS_INLINE const RenderBlock* RenderBoxModelObject::asRenderBlockBoxModel() const { return dynamicDowncast<RenderBlock>(*this); }
+ALWAYS_INLINE const RenderBlockFlow* RenderBoxModelObject::asRenderBlockFlowBoxModel() const { return dynamicDowncast<RenderBlockFlow>(*this); }
+
+ALWAYS_INLINE bool RenderView::documentPrintingForView() const { return document().printing(); }
+ALWAYS_INLINE bool RenderView::isHorizontalView() const { return isHorizontalWritingMode(); }
+ALWAYS_INLINE bool RenderView::isBlockFlippedView() const { return writingMode().isBlockFlipped(); }
+ALWAYS_INLINE float RenderView::usedZoomForView() const { return style().usedZoom(); }
 
 } // namespace WebCore

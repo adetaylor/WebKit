@@ -862,6 +862,7 @@ public:
     RenderView* contentRenderViewForSwift() const;
     // Swift compares renderers here: it has no identity comparison of its own for them.
     static bool isSameRenderer(const RenderObject* a, const RenderObject* b) { return a == b; }
+    inline static uint64_t layerOwnerHandleIfLayered(const RenderObject*); // Defined in RenderCoreSwiftViews.h.
     static RenderBlock* containingBlockForPositionType(PositionType, const RenderObject&);
 
     // Convert the given local point to absolute coordinates. If OptionSet<MapCoordinatesMode> includes UseTransforms, take transforms into account.
@@ -1383,18 +1384,35 @@ private:
     LayoutRect subtreePaintRootRectBody(LayoutRect, RespectTransforms);
     RendererSlot containerForRepaintImpl() const;
     void repaintUsingContainerBody(const RenderLayerModelObject*, LayoutRect, ClipRepaintToLayer, RepaintRectIsPartial) const;
-    void issueRepaintBody(OptionalLayoutRect partialRepaintRect, ClipRepaintToLayer, ForceRepaint, OptionalLayoutBoxExtent additionalRepaintOutsets) const;
-    void repaintRectangleBody(LayoutRect, ClipRepaintToLayer, ForceRepaint, OptionalLayoutBoxExtent additionalRepaintOutsets) const;
     OptionalLayoutRect computeClippedRectInContentCoordinatesBody(LayoutRect localRect) const;
     int8_t mapLocalToContainerBody(const RenderLayerModelObject* ancestorContainer, NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>) const;
     void mapAbsoluteToLocalPointBody(OptionSet<MapCoordinatesMode>, NOESCAPE TransformStateView) const;
     OptionalRepaintRects computeVisibleRectsInContainerBody(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster, VisibleRectState) const;
+    OptionalRepaintRects computeVisibleRectsInContainerBodySlow(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster, VisibleRectState) const;
     TransformationMatrix computeTransformFromContainer(LayoutSize offsetInContainer) const;
     void pushOntoTransformStateBody(NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>, const RenderLayerModelObject* repaintContainer, const RenderElement* container, LayoutSize offsetInContainer, bool containerSkipped) const;
     LayoutSize offsetFromContainerBody(const RenderElement&, LayoutPoint) const;
     RendererSlot containerImpl() const;
     RendererSlot containerWithRepaintContainerImpl(const RenderLayerModelObject* repaintContainer) const;
     inline bool isInTopLayerOrBackdropForSwift() const; // Defined in RenderElementStyleInlines.h.
+    inline RenderElement* tryFastParentContainerForSwift(bool& handled) const; // Defined in RenderElementStyleInlines.h.
+    inline RenderElement* tryFastParentContainerWithRepaintForSwift(const RenderLayerModelObject* repaintContainer, bool& repaintContainerSkipped, bool& handled) const; // Defined in RenderElementStyleInlines.h.
+    void resetFragmentedFlowStateOnRemovalSlow();
+    void initializeFragmentedFlowStateOnInsertionSlow();
+    bool isSkippedContentSlow() const;
+    void invalidateContentLogicalWidthsSlow(MarkingBehavior, const RenderBoxModelObject* ancestorUpdateBoundary);
+public:
+    inline RenderObject* tryFastParentContainerObjectWithRepaintForSwift(const RenderLayerModelObject* repaintContainer, bool& repaintContainerSkipped, bool& handled) const; // Defined in RenderElementStyleInlines.h.
+    inline RenderObject* parentObjectForSwift() const; // Defined in RenderElementStyleInlines.h.
+    inline bool documentPrintingForObject() const; // Defined in RenderCoreSwiftViews.h.
+    inline float documentDeviceScaleFactorForObject() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool layerBasedSVGEngineEnabledForObject() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isPaintOffsetCacheEnabledForObject() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool renderViewHasLayerTransformForObject() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isWritingModeRootForObject() const; // Defined in RenderCoreSwiftViews.h.
+    inline LayoutSize boxLocationOffsetForObject() const; // Defined in RenderCoreSwiftViews.h.
+    inline LayoutSize boxLayerOffsetForInFlowPositionForObject() const; // Defined in RenderCoreSwiftViews.h.
+private:
 
     IntRect absoluteBoundingBoxRectForSwift(bool useTransforms) const
     {
@@ -1432,7 +1450,7 @@ private:
     float evaluatedPerspectiveIfPresent() const;
     bool isSelectionStartOrEnd() const;
     void notifyViewTransitionCapturedElementIfNeeded();
-    bool exchangeSetNeedsLayoutForbidden(bool isForbidden) const
+    ALWAYS_INLINE bool exchangeSetNeedsLayoutForbidden(bool isForbidden) const
     {
 #if ASSERT_ENABLED
         bool previous = m_setNeedsLayoutForbidden;

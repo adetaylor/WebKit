@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<style>
+body {
+    margin: 0;
+}
+.scene {
+    position: relative;
+    width: 300px;
+    height: 100px;
+}
+.trigger {
+    position: absolute;
+    left: 250px;
+    top: 0;
+    width: 50px;
+    height: 50px;
+    transform: translateZ(0);
+    z-index: 1;
+}
+.flipped {
+    writing-mode: vertical-rl;
+    width: 300px;
+    height: 100px;
+}
+.middle-layer {
+    position: relative;
+    writing-mode: horizontal-tb;
+    width: 60px;
+    height: 60px;
+}
+.target-layer {
+    position: relative;
+    z-index: 2;
+    width: 50px;
+    height: 50px;
+    background: green;
+}
+.cq-host {
+    container-type: inline-size;
+    width: 240px;
+}
+.cq-probe {
+    width: 10px;
+    height: 10px;
+}
+@container (min-width: 200px) {
+    .cq-probe {
+        width: 180px;
+    }
+}
+.cv-auto {
+    content-visibility: auto;
+    margin-left: 120px;
+    width: 100px;
+    height: 40px;
+}
+.cv-fixed {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 20px;
+    height: 20px;
+}
+</style>
+<div class="scene">
+    <div class="trigger"></div>
+    <div class="flipped">
+        <div class="middle-layer">
+            <div>
+                <div id="flippedTarget" class="target-layer"></div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="scene">
+    <div class="trigger" style="left: 150px"></div>
+    <div style="columns: 2; column-fill: auto; column-gap: 0; width: 300px; height: 60px">
+        <div style="height: 60px"></div>
+        <div>
+            <div id="multicolTarget" class="target-layer"></div>
+        </div>
+    </div>
+</div>
+<div class="cq-host">
+    <div id="cqProbe" class="cq-probe"></div>
+</div>
+<div class="cv-auto">
+    <div id="cvFixed" class="cv-fixed"></div>
+</div>
+<pre id="output"></pre>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+document.body.offsetTop;
+const lines = [];
+lines.push("cqProbe width: " + document.getElementById("cqProbe").offsetWidth);
+lines.push("cvFixed left: " + Math.round(document.getElementById("cvFixed").getBoundingClientRect().left));
+lines.push("flippedTarget left: " + Math.round(document.getElementById("flippedTarget").getBoundingClientRect().left));
+lines.push("multicolTarget left: " + Math.round(document.getElementById("multicolTarget").getBoundingClientRect().left));
+if (window.internals) {
+    const layerTree = internals.layerTreeAsText(document);
+    lines.push(layerTree.trim());
+}
+document.getElementById("output").textContent = lines.join("\n");
+</script>

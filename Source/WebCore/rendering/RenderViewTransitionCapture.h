@@ -107,6 +107,15 @@ private:
     }
     std::optional<FloatSize> oldImageLogicalSize() const;
     void drawOldImageBuffer(NOESCAPE LentGraphicsContext, FloatRect dstRect, FloatRect srcRect) const;
+    LayoutRect overflowRectForSwift() const { return m_overflowRect; }
+    void setOverflowRectForSwift(LayoutRect value) { m_overflowRect = value; }
+    LayoutPoint layerToLayoutOffsetForSwift() const { return m_layerToLayoutOffset; }
+    void setLayerToLayoutOffsetForSwift(LayoutPoint value) { m_layerToLayoutOffset = value; }
+    LayoutRect localOverflowRectForSwift() const { return m_localOverflowRect; }
+    void setLocalOverflowRectForSwift(LayoutRect value) { m_localOverflowRect = value; }
+    LayoutSize imageIntrinsicSizeForSwift() const { return m_imageIntrinsicSize; }
+    void setImageIntrinsicSizeForSwift(LayoutSize value) { m_imageIntrinsicSize = value; }
+    void setScaleForSwift(FloatSize value) { m_scale = value; }
 
     RefPtr<ImageBuffer> m_oldImage;
     RefPtr<NativeImage> m_oldDisplayOnlyImage;

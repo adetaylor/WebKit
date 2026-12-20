@@ -117,41 +117,33 @@ internal import WebCore_Private
 
 extension WebCore.RenderLayer {
     /// Marks this layer's ancestors as having a descendant that needs a position update, up to the first that already has.
+    @inline(always)
     func setAncestorsDescendantNeedsPositionUpdate() {
-        var next = parent()
-        while let current = next.take(), current.addDescendantNeedsPositionUpdateBit() {
-            next = current.parent()
-        }
+        propagateDescendantNeedsPositionUpdateToAncestors()
     }
 
     /// Marks this layer and its ancestors as having a dirty self-painting-descendant status, up to the first already marked,
     /// and each layer marked as needing a position update.
+    @inline(always)
     func dirtyAncestorChainHasSelfPaintingLayerDescendantStatus() {
-        var next: WebCore.RenderLayer? = self
-        while let current = next.take(), current.markHasSelfPaintingLayerDescendantDirty() {
-            current.setNeedsPositionUpdateBody()
-            next = current.parent()
-        }
+        dirtyHasSelfPaintingLayerDescendantStatusChain()
     }
 
     /// Marks this layer as needing a position update, and this layer and its ancestors as having a dirty visible-descendant
     /// status, up to the first already marked.
     @inline(always)
     func dirtyAncestorChainVisibleDescendantStatus() {
-        setNeedsPositionUpdateBody()
-        var next: WebCore.RenderLayer? = self
-        while let current = next.take(), current.markVisibleDescendantStatusDirty() {
-            next = current.parent()
-        }
+        dirtyVisibleDescendantStatusChain()
     }
 
     /// Dirties this layer's normal-flow and SVG children DOM order lists and the z-order lists of child's stacking context.
     @inline(always)
-    func dirtyPaintOrderListsOnChildChange(_ child: WebCore.RenderLayer) {
-        if child.isNormalFlowOnly() {
+    func dirtyPaintOrderListsOnChildChange(_ child: borrowing WebCore.RenderLayer) {
+        let childNormalFlowOnly = child.isNormalFlowOnly()
+        if childNormalFlowOnly {
             dirtyNormalFlowListBody()
         }
-        if !child.isNormalFlowOnly() || child.lastChild() != nil {
+        if !childNormalFlowOnly || child.hasChildrenForSwift() {
             // Dirty the z-order list in which we are contained. The stacking context can be null in the
             // case where we're building up generated content layers. This is ok, since the lists will start
             // off dirty in that case anyway.
@@ -162,7 +154,7 @@ extension WebCore.RenderLayer {
         // SVG children DOM order list. dirtyNormalFlowList() handles this for normal-flow
         // children, and dirtyStackingContextZOrderLists() dirties the stacking context
         // ancestor (not necessarily this layer).
-        if isSVGLayer() && child.renderer().isSVGLayerAwareRenderer() && !child.isNormalFlowOnly() {
+        if !childNormalFlowOnly && isSVGLayer() && child.renderer().isSVGLayerAwareRenderer() {
             dirtyChildrenInDOMOrderForSVG()
         }
     }
@@ -176,14 +168,8 @@ extension WebCore.RenderLayer {
     }
 
     /// This layer's nearest ancestor that is a stacking context.
+    @inline(always)
     func stackingContextLayer() -> WebCore.RenderLayer? {
-        var next = parent()
-        while let current = next.take() {
-            if current.isStackingContext() {
-                return current
-            }
-            next = current.parent()
-        }
-        return nil
+        stackingContext()
     }
 }

@@ -52,7 +52,7 @@ extension WebCore.LayerAncestorClippingStack {
         layer.clearClient()
     }
 
-    private func detachEntries(from startIndex: Int, into detached: inout [DetachedClippingStackEntry]) {
+    private func detachEntries(from startIndex: Int, into detached: inout UniqueArray<DetachedClippingStackEntry>) {
         let count = entryCount()
         guard startIndex < count else {
             return
@@ -98,9 +98,10 @@ extension WebCore.LayerAncestorClippingStack {
         if didBeginCheckedPtrDeletion() {
             return
         }
-        var detachedEntries: [DetachedClippingStackEntry] = []
+        var detachedEntries = UniqueArray<DetachedClippingStackEntry>()
         detachEntries(from: 0, into: &detachedEntries)
-        for entry in detachedEntries {
+        for idx in detachedEntries.indices {
+            let entry = detachedEntries[idx]
             if let nodeID = entry.overflowScrollProxyNodeID {
                 compositor.unparentChildrenAndDestroyScrollingNode(nodeID)
             }
@@ -125,15 +126,15 @@ extension WebCore.LayerAncestorClippingStack {
         if didBeginCheckedPtrDeletion() {
             return
         }
-        var nodeIDs: [WebCore.ScrollingNodeID] = []
-        nodeIDs.reserveCapacity(Int(entryCount()))
-        for index in 0..<entryCount() {
+        let count = entryCount()
+        var nodeIDs = UniqueArray<WebCore.ScrollingNodeID>(capacity: count)
+        for index in 0..<count {
             if let nodeID = takeEntryOverflowScrollProxyNodeID(index).value {
                 nodeIDs.append(nodeID)
             }
         }
-        for nodeID in nodeIDs {
-            compositor.unparentChildrenAndDestroyScrollingNode(nodeID)
+        for idx in nodeIDs.indices {
+            compositor.unparentChildrenAndDestroyScrollingNode(nodeIDs[idx])
         }
     }
 
@@ -162,9 +163,9 @@ extension WebCore.LayerAncestorClippingStack {
         if didBeginCheckedPtrDeletion() {
             return
         }
-        var updates: [(WebCore.ScrollingNodeID, WebCore.GraphicsLayer?)] = []
-        updates.reserveCapacity(Int(entryCount()))
-        for index in 0..<entryCount() {
+        let count = entryCount()
+        var updates = UniqueArray<(WebCore.ScrollingNodeID, WebCore.GraphicsLayer?)>(capacity: count)
+        for index in 0..<count {
             let entry = entryAt(index)
             if !entry.isOverflowScroll {
                 continue
@@ -174,7 +175,8 @@ extension WebCore.LayerAncestorClippingStack {
             }
             updates.append((nodeID, entryLayer(index, .Scrolling)))
         }
-        for (nodeID, scrollingLayer) in updates {
+        for idx in updates.indices {
+            let (nodeID, scrollingLayer) = updates[idx]
             scrollingCoordinator.setNodeLayers(nodeID, layer: scrollingLayer)
         }
     }
@@ -186,10 +188,11 @@ extension WebCore.LayerAncestorClippingStack {
         if didBeginCheckedPtrDeletion() {
             return
         }
-        var detachedEntries: [DetachedClippingStackEntry] = []
+        var detachedEntries = UniqueArray<DetachedClippingStackEntry>()
         detachEntries(from: newSize, into: &detachedEntries)
         shrinkStack(newSize)
-        for entry in detachedEntries {
+        for idx in detachedEntries.indices {
+            let entry = detachedEntries[idx]
             if let nodeID = entry.overflowScrollProxyNodeID {
                 compositor.unparentChildrenAndDestroyScrollingNode(nodeID)
             }

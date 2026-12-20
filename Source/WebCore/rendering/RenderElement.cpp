@@ -330,6 +330,107 @@ bool RenderElement::hasNonWhitespaceTextContentHelper() const
     return hasNonWhitespaceTextContent(*this);
 }
 
+Style::Difference RenderElement::adjustStyleDifference(Style::Difference diff) const
+{
+    auto canRecomputeOverflowWithoutLayout = [&] {
+        // Nothing under an SVG root runs simplified layout.
+        if (!isRenderOrLegacyRenderSVGRoot() && (isSVGLayerAwareRenderer() || isRenderSVGBlock() || isLegacyRenderSVGModelObject()))
+            return false;
+        // An out-of-flow box reaches its new position through simplified layout's movement only path.
+        if (isOutOfFlowPositioned())
+            return false;
+        // RenderTextControlSingleLine::layout() mutates the inner renderers' style heights and resets them on
+        // the next pass, so its geometry depends on how many times it has run. Keep the full layout it has
+        // always had rather than make its 1px rounding depend on this optimization.
+        if (isRenderTextControl())
+            return false;
+        // Let's still trigger layout on content with legacy line layout.
+        if (isInlineBox() && !LayoutIntegration::LineLayout::containing(*this))
+            return false;
+        return true;
+    };
+    if (diff.result == Style::DifferenceResult::Overflow && !canRecomputeOverflowWithoutLayout())
+        diff.result = Style::DifferenceResult::Layout;
+
+    // If transform changed, and we are not composited, need to do a layout. A composited layer only
+    // needs its ancestors' overflow updated (see setNeedsLayoutForStyleDifference()).
+    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Transform) {
+        if (!hasLayer() || !downcast<RenderLayerModelObject>(*this).layer()->isComposited()) {
+            if (!hasLayer())
+                diff.result = std::max(diff.result, Style::DifferenceResult::Layout);
+            else {
+                // We need to set at least Overflow, but if OutOfFlowMovementOnly is already set
+                // then we actually need OverflowAndOutOfFlowMovement.
+                diff.result = std::max(diff.result, (diff.result == Style::DifferenceResult::LayoutOutOfFlowMovementOnly) ? Style::DifferenceResult::OverflowAndOutOfFlowMovement : Style::DifferenceResult::Overflow);
+            }
+        } else
+            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
+    }
+
+    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Opacity) {
+        if (!hasLayer() || !downcast<RenderLayerModelObject>(*this).layer()->isComposited())
+            diff.result = std::max(diff.result, Style::DifferenceResult::RepaintLayer);
+        else
+            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
+    }
+
+    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::ClipPath) {
+        if (hasLayer() && downcast<RenderLayerModelObject>(*this).layer()->willCompositeClipPath())
+            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
+        else
+            diff.result = std::max(diff.result, Style::DifferenceResult::Repaint);
+    }
+
+    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::WillChange) {
+        if (style().willChange().canTriggerCompositing())
+            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
+    }
+
+    if ((diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Filter) && hasLayer()) {
+        CheckedRef layer = *downcast<RenderLayerModelObject>(*this).layer();
+        if (!layer->isComposited() || layer->shouldPaintWithFilters())
+            diff.result = std::max(diff.result, Style::DifferenceResult::RepaintLayer);
+        else
+            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
+    }
+
+    if (isHTMLMarquee()) [[unlikely]]
+        diff.result = std::max(diff.result, Style::DifferenceResult::Layout);
+
+    // The answer to requiresLayer() for plugins, iframes, and canvas can change without the actual
+    // style changing, since it depends on whether we decide to composite these elements. When the
+    // layer status of one of these elements changes, we need to force a layout.
+    if (diff < Style::DifferenceResult::Layout) {
+        if (auto* modelObject = dynamicDowncast<RenderLayerModelObject>(*this)) {
+            if (hasLayer() != modelObject->requiresLayer())
+                diff.result = Style::DifferenceResult::Layout;
+        }
+    }
+
+    // If we have no layer(), just treat a RepaintLayer hint as a normal Repaint.
+    if (diff == Style::DifferenceResult::RepaintLayer && !hasLayer())
+        diff.result = Style::DifferenceResult::Repaint;
+
+    return diff;
+}
+
+bool RenderElement::shouldRepaintForStyleDifference(Style::Difference diff) const
+{
+    if (diff == Style::DifferenceResult::Repaint)
+        return true;
+
+    if (diff == Style::DifferenceResult::RepaintIfText) {
+        if (hasNonWhitespaceTextContent(*this))
+            return true;
+        for (auto& blockChild : childrenOfType<RenderBlock>(*this)) {
+            if (blockChild.isAnonymousBlock() && hasNonWhitespaceTextContent(blockChild))
+                return true;
+        }
+    }
+
+    return false;
+}
+
 static void forEachRegisteredImageInStyle(const Style::ComputedStyle& style, NOESCAPE const auto& function)
 {
     auto callFunction = [&](RefPtr<Style::Image> image) {
@@ -709,6 +810,162 @@ void RenderElement::removeOnlyThisLayerHelper(RenderObject& child)
         modelObject->layer()->removeOnlyThisLayer();
 }
 
+bool RenderElement::layerCreationAllowedForSubtree() const
+{
+    return layerCreationAllowedForSubtreeForSwift();
+}
+
+void RenderElement::didAttachChild(RenderObject& child, RenderObject*)
+{
+    if (child.isRenderText()) {
+        notifyTextChildAttached(child);
+        return;
+    }
+    if (child.hasLayer() && !layerCreationAllowedForSubtreeForSwift()) [[unlikely]]
+        removeOnlyThisLayerHelper(child);
+}
+
+static RenderLayer* findNextLayer(const RenderElement& currRenderer, const RenderLayer& parentLayer, const RenderObject* siblingToTraverseFrom, bool checkParent = true)
+{
+    SUPPRESS_UNCOUNTED_LOCAL auto* ourLayer = currRenderer.hasLayer() ? downcast<RenderLayerModelObject>(currRenderer).layer() : nullptr;
+    if (ourLayer && ourLayer->parent() == &parentLayer)
+        return ourLayer;
+
+    if (!ourLayer || ourLayer == &parentLayer) {
+        for (auto* child = siblingToTraverseFrom ? siblingToTraverseFrom->nextSibling() : currRenderer.firstChild(); child; child = child->nextSibling()) {
+            auto* element = dynamicDowncast<RenderElement>(*child);
+            if (!element || !element->mayHaveLayerInSubtree())
+                continue;
+            if (auto* nextLayer = findNextLayer(*element, parentLayer, nullptr, false))
+                return nextLayer;
+        }
+    }
+
+    if (ourLayer == &parentLayer)
+        return nullptr;
+
+    if (checkParent && currRenderer.parent())
+        SUPPRESS_UNCOUNTED_ARG return findNextLayer(*currRenderer.parent(), parentLayer, &currRenderer, true);
+
+    return nullptr;
+}
+
+static RenderLayer* layerNextSiblingRespectingTopLayer(const RenderElement& renderer, RenderLayer& parentLayer)
+{
+    if (auto* layerModelObject = dynamicDowncast<RenderLayerModelObject>(renderer); layerModelObject && isInTopLayerOrBackdrop(renderer.style(), renderer.element())) {
+        ASSERT(layerModelObject->hasLayer());
+        return RenderLayer::topLayerRenderLayerAfter(renderer.view(), *layerModelObject->layer());
+    }
+
+    return findNextLayer(*renderer.parent(), parentLayer, &renderer, true);
+}
+
+RenderLayer* RenderElement::layerNextSibling(RenderLayer& parentLayer) const
+{
+    return layerNextSiblingRespectingTopLayer(*this, parentLayer);
+}
+
+static void addLayersInSubtreeImpl(const RenderElement& insertedRenderer, RenderElement& currentRenderer, RenderLayer& parentLayer)
+{
+    if (currentRenderer.hasLayer()) {
+        CheckedPtr currentLayer = downcast<RenderLayerModelObject>(currentRenderer).layer();
+        CheckedPtr layerToUse = &parentLayer;
+        if (isInTopLayerOrBackdrop(currentRenderer.style(), currentRenderer.element())) {
+            if (currentLayer->parent()) {
+                ASSERT(currentLayer->parent() == currentRenderer.view().layer());
+                return;
+            }
+            layerToUse = insertedRenderer.view().layer();
+        }
+        CheckedPtr beforeChild = layerNextSiblingRespectingTopLayer(insertedRenderer, *layerToUse);
+        layerToUse->addChild(*currentLayer, beforeChild.get());
+        return;
+    }
+
+    for (auto* child = currentRenderer.firstChild(); child; child = child->nextSibling()) {
+        auto* element = dynamicDowncast<RenderElement>(*child);
+        if (!element || !element->mayHaveLayerInSubtree())
+            continue;
+        addLayersInSubtreeImpl(insertedRenderer, *element, parentLayer);
+    }
+}
+
+void RenderElement::addLayers(const RenderElement& insertedRenderer, RenderLayer& parentLayer)
+{
+    addLayersInSubtreeImpl(insertedRenderer, *this, parentLayer);
+}
+
+static void removeLayersInSubtreeImpl(RenderElement& currentRenderer, RenderLayer& enclosingParentLayer)
+{
+    if (currentRenderer.hasLayer()) {
+        CheckedPtr currentLayer = downcast<RenderLayerModelObject>(currentRenderer).layer();
+        CheckedPtr targetParent = isInTopLayerOrBackdrop(currentRenderer.style(), currentRenderer.element()) ? currentRenderer.view().layer() : &enclosingParentLayer;
+        targetParent->removeChild(*currentLayer);
+        return;
+    }
+
+    for (auto* child = currentRenderer.firstChild(); child; child = child->nextSibling()) {
+        auto* element = dynamicDowncast<RenderElement>(*child);
+        if (!element || !element->mayHaveLayerInSubtree())
+            continue;
+        removeLayersInSubtreeImpl(*element, enclosingParentLayer);
+    }
+}
+
+void RenderElement::removeLayers()
+{
+    CheckedPtr parentLayer = layerParent();
+    if (!parentLayer)
+        return;
+    if (hasLayer()) {
+        parentLayer->removeChild(*protect(downcast<RenderLayerModelObject>(*this).layer()));
+        return;
+    }
+    removeLayersInSubtreeImpl(*this, *parentLayer);
+}
+
+void RenderElement::insertedIntoTree()
+{
+    if (m_mayHaveLayerInSubtree)
+        setMayHaveLayerInSubtreeIncludingAncestors();
+    if (m_mayHaveNonScalingStrokeInSubtree)
+        setMayHaveNonScalingStrokeInSubtreeIncludingAncestors();
+
+    if (firstChild() || hasLayer()) {
+        if (CheckedPtr parentLayer = layerParent())
+            addLayersInSubtreeImpl(*this, *this, *parentLayer);
+    }
+
+    if (parent()->usedStyle().visibility() != UsedVisibility::Visible && usedStyle().visibility() == UsedVisibility::Visible && !hasSelfPaintingLayer()) {
+        if (auto* parentLayer = layerParent())
+            parentLayer->dirtyVisibleContentStatus();
+    }
+
+    if (isSVGLayerAwareRenderer())
+        dirtyEnclosingLayerSVGChildrenIfNeeded();
+
+    RenderObject::insertedIntoTree();
+}
+
+void RenderElement::willBeRemovedFromTree()
+{
+    if (isLegend())
+        clearIntrinsicBorderForFieldsetParent();
+
+    if (parent()->usedStyle().visibility() != UsedVisibility::Visible && usedStyle().visibility() == UsedVisibility::Visible && !hasSelfPaintingLayer()) {
+        if (auto* enclosingLayer = parent()->enclosingLayer())
+            enclosingLayer->dirtyVisibleContentStatus();
+    }
+
+    if (isSVGLayerAwareRenderer())
+        dirtyEnclosingLayerSVGChildrenIfNeeded();
+
+    if (firstChild() || hasLayer())
+        removeLayers();
+
+    RenderObject::willBeRemovedFromTree();
+}
+
 bool RenderElement::hasEnclosingSVGHiddenContainer() const
 {
     return ancestorsOfType<RenderSVGHiddenContainer>(*this).first() != nullptr;
@@ -787,7 +1044,10 @@ RenderPtr<RenderObject> RenderElement::detachRendererInternal(RenderObject& rend
 
 RenderLayer* RenderElement::layerParent() const
 {
-    return RenderLayer::fromOwnerHandle(linkLayerParent());
+    ASSERT(parent());
+    if (hasLayer() && isInTopLayerOrBackdrop(style(), element()))
+        return view().layer();
+    return parent()->enclosingLayer();
 }
 
 void RenderElement::propagateStyleToAnonymousChildren(StylePropagationType propagationType)
@@ -1356,9 +1616,247 @@ RenderElement::RepaintDecorationMetrics RenderElement::repaintDecorationMetricsH
     };
 }
 
+void RenderElement::setContainingBlockNeedsLayoutForOverflowChange()
+{
+    if (!is<RenderBox>(*this) || isRenderSVGBlock())
+        return;
+    // The main thread does not follow an accelerated animation frame by frame, so the overflow would snapshot
+    // an arbitrary point of it. The style change that ends the animation updates the overflow.
+    if (auto styleable = Styleable::fromRenderer(*this); styleable && styleable->isRunningOrAboutToRunAcceleratedTransformRelatedAnimation())
+        return;
+    CheckedPtr<RenderElement> containingBlock = this->containingBlock();
+    if (!containingBlock || containingBlock->isRenderSVGBlock())
+        return;
+    ASSERT(!containingBlock->isSetNeedsLayoutForbidden());
+    if (containingBlock->overflowChangesMayAffectLayout()) {
+        containingBlock->setNeedsLayout();
+        return;
+    }
+    if (containingBlock->needsSimplifiedNormalFlowLayout())
+        return;
+    InspectorInstrumentation::willInvalidateLayout(*containingBlock);
+    containingBlock->setNeedsSimplifiedNormalFlowLayoutBit(true);
+    scheduleLayout(containingBlock->markContainingBlocksForLayout());
+}
+
+void RenderElement::setNeedsLayoutForOverflowChange()
+{
+    ASSERT(!isSetNeedsLayoutForbidden());
+    // FIXME: Eagerly preventing simplified layout due to the (unlikely) possibility of a size change
+    // is possibly wasteful. We could in theory detect an actual change during layout, and
+    // unwind back to restart proper layout.
+    if (overflowChangesMayAffectLayout()) {
+        setNeedsLayout();
+        return;
+    }
+    if (needsSimplifiedNormalFlowLayout())
+        return;
+    InspectorInstrumentation::willInvalidateLayout(*this);
+    setNeedsSimplifiedNormalFlowLayoutBit(true);
+    scheduleLayout(markContainingBlocksForLayout());
+    if (hasLayer())
+        setLayerNeedsFullRepaint();
+}
+
+void RenderElement::layoutIfNeeded()
+{
+    if (!needsLayout())
+        return;
+    // FIXME: Replace this with ASSERT after fixing FC layout code not calling into child layout.
+    if (layoutContext().isSkippedContentForLayout(*this)) {
+        clearNeedsLayoutForSkippedContent();
+        return;
+    }
+    layout();
+    if (auto* box = dynamicDowncast<RenderBox>(*this); box && Style::AnchorPositionEvaluator::isAnchorPositioned(style()))
+        Style::AnchorPositionEvaluator::captureScrollSnapshots(*box);
+}
+
+bool RenderElement::checkForRepaintDuringLayout() const
+{
+    if (!everHadLayout() || hasSelfPaintingLayer() || document().view()->layoutContext().needsFullRepaint())
+        return false;
+
+    if (isSVGLayerAwareRenderer() && document().settings().layerBasedSVGEngineEnabled()) {
+        if (isRenderSVGContainer() && isAnonymous())
+            return false;
+        if (hasEnclosingSVGHiddenContainer())
+            return false;
+    }
+
+    return true;
+}
+
+Overflow RenderElement::effectiveOverflowX() const
+{
+    auto overflowX = style().overflowX();
+    if (paintContainmentApplies() && overflowX == Overflow::Visible)
+        return Overflow::Clip;
+    return overflowX;
+}
+
+Overflow RenderElement::effectiveOverflowY() const
+{
+    auto overflowY = style().overflowY();
+    if (paintContainmentApplies() && overflowY == Overflow::Visible)
+        return Overflow::Clip;
+    return overflowY;
+}
+
+bool RenderElement::isViewTransitionRoot() const
+{
+    return style().pseudoElementType() == PseudoElementType::ViewTransition;
+}
+
+bool RenderElement::requiresRenderingConsolidationForViewTransition() const
+{
+    return hasViewTransitionName() || capturedInViewTransition();
+}
+
+bool RenderElement::hasSelfPaintingLayer() const
+{
+    if (!hasLayer())
+        return false;
+    return downcast<RenderLayerModelObject>(*this).hasSelfPaintingLayer();
+}
+
 bool RenderElement::repaintAfterLayoutIfNeeded(SingleThreadWeakPtr<const RenderLayerModelObject>&& repaintContainer, RequiresFullRepaint requiresFullRepaint, const RepaintRects& oldRects, const RepaintRects& newRects)
 {
-    return repaintAfterLayoutIfNeededBody(repaintContainer.get(), requiresFullRepaint, oldRects, newRects);
+    if (document().printing()) [[unlikely]]
+        return false; // Don't repaint if we're printing.
+
+    auto oldClippedOverflowRect = oldRects.clippedOverflowRect;
+    auto newClippedOverflowRect = newRects.clippedOverflowRect;
+    if (oldClippedOverflowRect.isEmpty() && newClippedOverflowRect.isEmpty())
+        return true;
+
+    const bool haveOutlinesBoundsRects = oldRects.outlineBoundsRect && newRects.outlineBoundsRect;
+    bool fullRepaint = false;
+    if (requiresFullRepaint == RequiresFullRepaint::Yes
+        || oldClippedOverflowRect.isEmpty()
+        || newClippedOverflowRect.isEmpty()
+        || !oldClippedOverflowRect.intersects(newClippedOverflowRect))
+        fullRepaint = true;
+    else if (haveOutlinesBoundsRects) {
+        if (oldRects.outlineBoundsRect->location() != newRects.outlineBoundsRect->location())
+            fullRepaint = true;
+        else if (oldRects.outlineBoundsRect->size() != newRects.outlineBoundsRect->size()
+            && ((hasFilter() && !computeFilterOutsets().isZero()) || mustFullRepaintOnSizeChangeHelper(*oldRects.outlineBoundsRect, *newRects.outlineBoundsRect)))
+            fullRepaint = true;
+    }
+
+    CheckedPtr<const RenderLayerModelObject> targetContainer = repaintContainer;
+    if (!targetContainer)
+        targetContainer = &view();
+
+    if (fullRepaint) {
+        if (newClippedOverflowRect.contains(oldClippedOverflowRect))
+            repaintUsingContainerForSwift(targetContainer.get(), newClippedOverflowRect);
+        else if (oldClippedOverflowRect.contains(newClippedOverflowRect))
+            repaintUsingContainerForSwift(targetContainer.get(), oldClippedOverflowRect);
+        else {
+            repaintUsingContainerForSwift(targetContainer.get(), oldClippedOverflowRect);
+            repaintUsingContainerForSwift(targetContainer.get(), newClippedOverflowRect);
+        }
+        return true;
+    }
+
+    if (oldRects == newRects)
+        return false;
+
+    LayoutUnit deltaLeft = newClippedOverflowRect.x() - oldClippedOverflowRect.x();
+    if (deltaLeft > 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(oldClippedOverflowRect.x(), oldClippedOverflowRect.y(), deltaLeft, oldClippedOverflowRect.height()));
+    else if (deltaLeft < 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(newClippedOverflowRect.x(), newClippedOverflowRect.y(), -deltaLeft, newClippedOverflowRect.height()));
+
+    LayoutUnit deltaRight = newClippedOverflowRect.maxX() - oldClippedOverflowRect.maxX();
+    if (deltaRight > 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(oldClippedOverflowRect.maxX(), newClippedOverflowRect.y(), deltaRight, newClippedOverflowRect.height()));
+    else if (deltaRight < 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(newClippedOverflowRect.maxX(), oldClippedOverflowRect.y(), -deltaRight, oldClippedOverflowRect.height()));
+
+    LayoutUnit deltaTop = newClippedOverflowRect.y() - oldClippedOverflowRect.y();
+    if (deltaTop > 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(oldClippedOverflowRect.x(), oldClippedOverflowRect.y(), oldClippedOverflowRect.width(), deltaTop));
+    else if (deltaTop < 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(newClippedOverflowRect.x(), newClippedOverflowRect.y(), newClippedOverflowRect.width(), -deltaTop));
+
+    LayoutUnit deltaBottom = newClippedOverflowRect.maxY() - oldClippedOverflowRect.maxY();
+    if (deltaBottom > 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(newClippedOverflowRect.x(), oldClippedOverflowRect.maxY(), newClippedOverflowRect.width(), deltaBottom));
+    else if (deltaBottom < 0)
+        repaintUsingContainerForSwift(targetContainer.get(), LayoutRect(oldClippedOverflowRect.x(), newClippedOverflowRect.maxY(), oldClippedOverflowRect.width(), -deltaBottom));
+
+    if (!haveOutlinesBoundsRects || *oldRects.outlineBoundsRect == *newRects.outlineBoundsRect)
+        return false;
+
+    auto oldOutlineBoundsRect = *oldRects.outlineBoundsRect;
+    auto newOutlineBoundsRect = *newRects.outlineBoundsRect;
+    auto outlineWidth = LayoutUnit { usedStyle().outlineSize() };
+
+    CheckedRef style = this->style();
+    auto zoom = style->usedZoomForLength();
+
+    auto insetShadowExtent = Style::shadowInsetExtent(style->boxShadow(), zoom);
+    auto sizeDelta = LayoutSize { absoluteValue(newOutlineBoundsRect.width() - oldOutlineBoundsRect.width()), absoluteValue(newOutlineBoundsRect.height() - oldOutlineBoundsRect.height()) };
+    if (sizeDelta.width()) {
+        auto [shadowLeft, shadowRight] = Style::shadowHorizontalExtent(style->boxShadow(), zoom);
+
+        LayoutUnit borderRightExtent;
+        if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(*this)) {
+            auto borderBoxSize = renderBox->borderBoxSize();
+            borderRightExtent = std::max({
+                renderBox->borderRight(),
+                renderBox->usedStyle().borderTopRightRadius(borderBoxSize).width(),
+                renderBox->usedStyle().borderBottomRightRadius(borderBoxSize).width(),
+            });
+        }
+        auto outlineOffset = usedStyle().outlineOffset();
+        LayoutUnit outlineRightInsetExtent = outlineOffset < 0 ? -outlineOffset : 0_lu;
+        auto rightInset = std::min(insetShadowExtent.right(), shadowLeft);
+        LayoutUnit boxShadowRightInsetExtent = rightInset < 0 ? std::min(-rightInset, std::min(newClippedOverflowRect.width(), oldClippedOverflowRect.width())) : 0_lu;
+        auto insetExtent = std::max(outlineRightInsetExtent, borderRightExtent + boxShadowRightInsetExtent);
+        auto outsetExtent = std::max(outlineWidth, shadowRight);
+        auto decorationRightExtent = insetExtent + outsetExtent;
+        auto decorationLeft = newOutlineBoundsRect.x() + std::min(newOutlineBoundsRect.width(), oldOutlineBoundsRect.width()) - decorationRightExtent;
+        auto clippedBoundsRight = std::min(newClippedOverflowRect.maxX(), oldClippedOverflowRect.maxX());
+        auto damageExtentWithinClippedOverflow = clippedBoundsRight - decorationLeft;
+        if (damageExtentWithinClippedOverflow > 0) {
+            damageExtentWithinClippedOverflow = std::min(sizeDelta.width() + decorationRightExtent, damageExtentWithinClippedOverflow);
+            auto damagedRect = LayoutRect { decorationLeft, newOutlineBoundsRect.y(), damageExtentWithinClippedOverflow, std::max(newOutlineBoundsRect.height(), oldOutlineBoundsRect.height()) };
+            repaintUsingContainerForSwift(targetContainer.get(), damagedRect);
+        }
+    }
+    if (sizeDelta.height()) {
+        auto [shadowTop, shadowBottom] = Style::shadowVerticalExtent(style->boxShadow(), zoom);
+
+        LayoutUnit borderBottomExtent;
+        if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(*this)) {
+            auto borderBoxSize = renderBox->borderBoxSize();
+            borderBottomExtent = std::max({
+                renderBox->borderBottom(),
+                renderBox->usedStyle().borderBottomLeftRadius(borderBoxSize).height(),
+                renderBox->usedStyle().borderBottomRightRadius(borderBoxSize).height(),
+            });
+        }
+        auto outlineOffset = usedStyle().outlineOffset();
+        LayoutUnit outlineBottomInsetExtent = outlineOffset < 0 ? -outlineOffset : 0_lu;
+        auto bottomInset = std::min(insetShadowExtent.bottom(), shadowTop);
+        LayoutUnit boxShadowBottomInsetExtent = bottomInset < 0 ? std::min(-bottomInset, std::min(newClippedOverflowRect.height(), oldClippedOverflowRect.height())) : 0_lu;
+        auto insetExtent = std::max(outlineBottomInsetExtent, borderBottomExtent + boxShadowBottomInsetExtent);
+        auto outsetExtent = std::max(outlineWidth, shadowBottom);
+        auto decorationBottomExtent = insetExtent + outsetExtent;
+        auto decorationTop = std::min(newOutlineBoundsRect.maxY(), oldOutlineBoundsRect.maxY()) - decorationBottomExtent;
+        auto clippedBoundsBottom = std::min(newClippedOverflowRect.maxY(), oldClippedOverflowRect.maxY());
+        auto damageExtentWithinClippedOverflow = clippedBoundsBottom - decorationTop;
+        if (damageExtentWithinClippedOverflow > 0) {
+            damageExtentWithinClippedOverflow = std::min(sizeDelta.height() + decorationBottomExtent, damageExtentWithinClippedOverflow);
+            auto damagedRect = LayoutRect { newOutlineBoundsRect.x(), decorationTop, std::max(newOutlineBoundsRect.width(), oldOutlineBoundsRect.width()), damageExtentWithinClippedOverflow };
+            repaintUsingContainerForSwift(targetContainer.get(), damagedRect);
+        }
+    }
+    return false;
 }
 
 bool RenderElement::borderImageIsLoadedAndCanBeRendered() const

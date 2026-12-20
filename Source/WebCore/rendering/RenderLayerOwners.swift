@@ -62,6 +62,33 @@ extension WebCore.RenderLayerFactory {
     fileprivate static func markDropping(_ layer: borrowing WebCore.RenderLayer) {
         setDropping(layer)
     }
+
+    @inline(always)
+    fileprivate static func linkChildInFactory(
+        _ child: borrowing WebCore.RenderLayer,
+        to parent: borrowing WebCore.RenderLayer,
+        before: WebCore.RenderLayer?
+    ) {
+        linkChild(child, parent, before)
+    }
+
+    @inline(always)
+    fileprivate static func unlinkChildFromSiblingsInFactory(
+        _ child: borrowing WebCore.RenderLayer,
+        from parent: borrowing WebCore.RenderLayer
+    ) -> Bool {
+        unlinkChildFromSiblings(child, parent)
+    }
+
+    @inline(always)
+    fileprivate static func clearLinksInFactory(_ child: borrowing WebCore.RenderLayer) {
+        clearLinks(child)
+    }
+
+    @inline(always)
+    fileprivate static func unlinkForDropInFactory(_ layer: borrowing WebCore.RenderLayer, teardown: Bool) {
+        unlinkForDrop(layer, teardown)
+    }
 }
 
 extension WebCore.RenderLayer: UniquelyOwnable {
@@ -107,7 +134,7 @@ extension WebCore.RenderLayer: UniquelyOwnable {
         teardown: Bool,
         token: borrowing UniqueOwnerToken<WebCore.RenderLayer>
     ) {
-        WebCore.RenderLayerFactory.unlinkForDrop(layer, teardown: teardown)
+        WebCore.RenderLayerFactory.unlinkForDropInFactory(layer, teardown: teardown)
         WebCore.RenderLayerFactory.markDropping(layer)
     }
 
@@ -122,8 +149,24 @@ extension WebCore.RenderLayer: UniquelyOwnable {
 }
 
 /// Whether a and b are the same layer, or both nil.
+@inline(always)
+func isSameRenderLayer(_ a: borrowing WebCore.RenderLayer, _ b: borrowing WebCore.RenderLayer) -> Bool {
+    WebCore.RenderLayer.isSameLayer(a, b)
+}
+
+@inline(always)
+func isSameRenderLayer(_ a: WebCore.RenderLayer?, _ b: borrowing WebCore.RenderLayer) -> Bool {
+    WebCore.RenderLayer.isSameLayer(a, b)
+}
+
+@inline(always)
+func isSameRenderLayer(_ a: borrowing WebCore.RenderLayer, _ b: WebCore.RenderLayer?) -> Bool {
+    WebCore.RenderLayer.isSameLayer(a, b)
+}
+
+@inline(always)
 func isSameRenderLayer(_ a: WebCore.RenderLayer?, _ b: WebCore.RenderLayer?) -> Bool {
-    (a?.ownerHandleValue ?? 0) == (b?.ownerHandleValue ?? 0)
+    WebCore.RenderLayer.isSameLayer(a, b)
 }
 
 /// The weak references a layer keeps to other layers, made when the first is set and kept until the layer's release
@@ -151,7 +194,7 @@ enum RenderLayerLinks {
         before: WebCore.RenderLayer?,
         _ edit: borrowing RenderLayerLinkEdit
     ) {
-        WebCore.RenderLayerFactory.linkChild(child, to: parent, before: before)
+        WebCore.RenderLayerFactory.linkChildInFactory(child, to: parent, before: before)
     }
 
     /// Takes child out of parent's children. Child need not be one of them: one that is unlinked stays so, and one that is
@@ -162,142 +205,18 @@ enum RenderLayerLinks {
     /// while its own links still lead to its stacking context. Nothing between these steps can free a layer or read a
     /// list. A child of another layer leaves that layer's lists too, so that no list names it once it is unlinked.
     @inline(always)
-    static func remove(_ child: WebCore.RenderLayer, from parent: WebCore.RenderLayer, _ edit: borrowing RenderLayerLinkEdit) {
-        let childHasOtherParent = WebCore.RenderLayerFactory.unlinkChildFromSiblings(child, from: parent)
+    static func remove(
+        _ child: borrowing WebCore.RenderLayer,
+        from parent: borrowing WebCore.RenderLayer,
+        _ edit: borrowing RenderLayerLinkEdit
+    ) {
+        let childHasOtherParent = WebCore.RenderLayerFactory.unlinkChildFromSiblingsInFactory(child, from: parent)
         parent.dirtyPaintOrderListsOnChildChange(child)
         if childHasOtherParent {
             // Its own parent's normal-flow list may still name it, and nothing would dirty that list later.
             child.dirtyPaintOrderListsOfParent()
         }
-        WebCore.RenderLayerFactory.clearLinks(ofUnlinkedChild: child)
-    }
-}
-
-// The link edits, in RenderLayerFactory's extension so that they can read and write the links. A link names a live
-// layer: a layer is linked only while its owner holds it, every edit keeps the links symmetric by its preconditions, and
-// the drop unlinks a layer before it frees it.
-extension WebCore.RenderLayerFactory {
-    @inline(always)
-    fileprivate static func linkChild(
-        _ child: WebCore.RenderLayer,
-        to parent: WebCore.RenderLayer,
-        before: WebCore.RenderLayer?
-    ) {
-        precondition(
-            child.isOwnedForSwift() && parent.isOwnedForSwift() && (before?.isOwnedForSwift() ?? true),
-            "RenderLayerFactory: a layer that is not owned"
-        )
-        precondition(!isSameRenderLayer(child, parent), "RenderLayerFactory: a child of itself")
-        precondition(
-            child.parent() == nil && child.previousSibling() == nil && child.nextSibling() == nil,
-            "RenderLayerFactory: the child is already linked"
-        )
-        precondition(
-            before == nil || isSameRenderLayer(before?.parent(), parent),
-            "RenderLayerFactory: the next sibling is not a child of the parent"
-        )
-        let previous = if let before { before.previousSibling() } else { parent.lastChild() }
-        if let previous {
-            setPreviousSibling(child, previous)
-            setNextSibling(previous, child)
-        } else {
-            setFirstChild(parent, child)
-        }
-        if let before {
-            setPreviousSibling(before, child)
-            setNextSibling(child, before)
-        } else {
-            setLastChild(parent, child)
-        }
-        setParent(child, parent)
-    }
-
-    // The first part of RenderLayerLinks.remove: child's siblings and its parent's first and last child no longer name
-    // it; its own links are left for clearLinks(ofUnlinkedChild:). Returns whether child's parent is a layer other than
-    // `parent`.
-    @inline(always)
-    fileprivate static func unlinkChildFromSiblings(
-        _ child: WebCore.RenderLayer,
-        from parent: WebCore.RenderLayer
-    ) -> Bool {
-        precondition(
-            child.isOwnedForSwift() && parent.isOwnedForSwift(),
-            "RenderLayerFactory: a layer that is not owned"
-        )
-        let previous = child.previousSibling()
-        let next = child.nextSibling()
-        if let previous {
-            setNextSibling(previous, next)
-        }
-        if let next {
-            setPreviousSibling(next, previous)
-        }
-        leaveFirstAndLast(child, of: parent, previous, next)
-        if let otherParent = child.parent(), !isSameRenderLayer(otherParent, parent) {
-            leaveFirstAndLast(child, of: otherParent, previous, next)
-            return true
-        }
-        return false
-    }
-
-    // The second part of RenderLayerLinks.remove.
-    @inline(always)
-    fileprivate static func clearLinks(ofUnlinkedChild child: WebCore.RenderLayer) {
-        setPreviousSibling(child, nil)
-        setNextSibling(child, nil)
-        setParent(child, nil)
-    }
-
-    /// Unlinks a layer whose owner is dropping it.
-    ///
-    /// With teardown, takes it out of its parent's children or its siblings, and leaves its children without a parent,
-    /// linked to each other; otherwise it must have no links. Traps unless its links are then all clear.
-    fileprivate static func unlinkForDrop(_ layer: borrowing WebCore.RenderLayer, teardown: Bool) {
-        if teardown {
-            let parent = layer.parent()
-            let previous = layer.previousSibling()
-            let next = layer.nextSibling()
-            if let previous {
-                setNextSibling(previous, next)
-            } else if let parent {
-                setFirstChild(parent, next)
-            }
-            if let next {
-                setPreviousSibling(next, previous)
-            } else if let parent {
-                setLastChild(parent, previous)
-            }
-            var child = layer.firstChild()
-            while let current = child {
-                setParent(current, nil)
-                child = current.nextSibling()
-            }
-            setParent(layer, nil)
-            setPreviousSibling(layer, nil)
-            setNextSibling(layer, nil)
-            setFirstChild(layer, nil)
-            setLastChild(layer, nil)
-        }
-        precondition(
-            layer.parent() == nil && layer.previousSibling() == nil
-                && layer.nextSibling() == nil && layer.firstChild() == nil
-                && layer.lastChild() == nil,
-            "RenderLayerFactory: the layer is still linked"
-        )
-    }
-
-    private static func leaveFirstAndLast(
-        _ child: WebCore.RenderLayer,
-        of parent: WebCore.RenderLayer,
-        _ previous: WebCore.RenderLayer?,
-        _ next: WebCore.RenderLayer?
-    ) {
-        if isSameRenderLayer(parent.firstChild(), child) {
-            setFirstChild(parent, next)
-        }
-        if isSameRenderLayer(parent.lastChild(), child) {
-            setLastChild(parent, previous)
-        }
+        WebCore.RenderLayerFactory.clearLinksInFactory(child)
     }
 }
 

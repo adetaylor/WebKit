@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<style>
+body {
+    margin: 0;
+}
+.anchor-wrap {
+    position: relative;
+    height: 120px;
+}
+.anchor-scroller {
+    overflow: scroll;
+    width: 100px;
+    height: 60px;
+}
+.anchor-target {
+    anchor-name: --scroll-anchor;
+    margin-top: 70px;
+    width: 20px;
+    height: 20px;
+}
+.anchor-spacer {
+    height: 160px;
+}
+.anchored-box {
+    position: absolute;
+    position-anchor: --scroll-anchor;
+    position-area: bottom;
+    width: 24px;
+    height: 24px;
+    background: blue;
+}
+</style>
+<div class="anchor-wrap">
+    <div id="anchorScroller" class="anchor-scroller">
+        <div class="anchor-target"></div>
+        <div class="anchor-spacer"></div>
+    </div>
+    <div class="anchored-box">
+        <div id="anchoredChild" style="width: 24px; height: 24px"></div>
+    </div>
+</div>
+<pre id="output"></pre>
+<script>
+if (window.internals) {
+    internals.settings.setAcceleratedCompositingEnabled(false);
+    internals.settings.setAsyncOverflowScrollingEnabled(false);
+}
+if (window.testRunner) {
+    testRunner.dumpAsText(false);
+    testRunner.waitUntilDone();
+}
+window.onload = () => {
+    if (window.testRunner)
+        testRunner.display();
+    document.getElementById("anchorScroller").scrollTop = 40;
+    if (window.testRunner)
+        testRunner.display();
+    if (window.internals) {
+        internals.startTrackingRepaints();
+        document.getElementById("anchoredChild").style.backgroundColor = "purple";
+        if (window.testRunner)
+            testRunner.display();
+        document.getElementById("output").textContent = internals.repaintRectsAsText().trim();
+        internals.stopTrackingRepaints();
+    }
+    if (window.testRunner)
+        testRunner.notifyDone();
+};
+</script>

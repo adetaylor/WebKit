@@ -102,6 +102,7 @@
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 #include "StyleResolver.h"
 #include "StyleTransformResolver.h"
+#include "Styleable.h"
 #include "TransformState.h"
 #include "ViewTransition.h"
 #include "VisibleRectContext.h"
@@ -397,12 +398,87 @@ RenderElement* RenderObject::markContainingBlocksForLayout(RenderElement* layout
 
 RenderBlock* RenderObject::containingBlockForPositionType(PositionType positionType, const RenderObject& renderer)
 {
+    if (positionType == PositionType::Static || positionType == PositionType::Relative || positionType == PositionType::Sticky) {
+        for (auto* ancestor = renderer.parent(); ancestor; ancestor = ancestor->parent()) {
+            if (!((ancestor->isInline() && !ancestor->isBlockLevelReplacedOrAtomicInline()) || !ancestor->isRenderBlock()))
+                return uncheckedDowncast<RenderBlock>(ancestor);
+        }
+        return nullptr;
+    }
+    if (positionType == PositionType::Absolute) {
+        CheckedPtr ancestor = renderer.parent();
+        while (ancestor && !ancestor->canContainAbsolutelyPositionedObjects())
+            ancestor = ancestor->parent();
+        return ancestor ? ancestor->nearestNonAnonymousContainingBlockIncludingSelf() : nullptr;
+    }
     return downcast<RenderBlock>(containingBlockForPositionTypeImpl(positionType, renderer).renderer());
 }
 
 RenderBlock* RenderObject::containingBlock() const
 {
+    if (isRenderText() || isRenderLineBreak())
+        return containingBlockForPositionType(PositionType::Static, *this);
+    if (isRenderElement() && !isRenderScrollbarPart()) [[likely]] {
+        const auto& element = uncheckedDowncast<const RenderElement>(*this);
+        const auto& s = element.style();
+        if (!isInTopLayerOrBackdrop(s, element.element())) [[likely]] {
+            auto pos = s.position();
+            if (pos != PositionType::Fixed) [[likely]]
+                return containingBlockForPositionType(pos, *this);
+        }
+    }
     return downcast<RenderBlock>(containingBlockImpl().renderer());
+}
+
+void RenderObject::invalidateContentLogicalWidths(MarkingBehavior markParents, const RenderBoxModelObject* ancestorUpdateBoundary)
+{
+    ASSERT_IMPLIES(ancestorUpdateBoundary, markParents == MarkingBehavior::ContainingBlockChain);
+    if (hasInvalidContentLogicalWidths() && (!hasRareData() || !rareData().contentLogicalWidthsInvalidationIsMarkOnlyThis))
+        return;
+    if (isOutOfFlowPositioned()) {
+        m_stateBitfields.setFlag(StateFlag::ContentLogicalWidthsInvalidated, true);
+        return;
+    }
+    if (markParents == MarkingBehavior::ContainingBlockChain && !ancestorUpdateBoundary && !hasRareData() && !isRenderTableCell()) [[likely]] {
+        bool handled = false;
+        if (auto* p = tryFastParentContainerForSwift(handled); handled && (!p || (p->hasInvalidContentLogicalWidths() && (!p->hasRareData() || !p->rareData().contentLogicalWidthsInvalidationIsMarkOnlyThis)))) [[likely]] {
+            m_stateBitfields.setFlag(StateFlag::ContentLogicalWidthsInvalidated, true);
+            return;
+        }
+    }
+    invalidateContentLogicalWidthsSlow(markParents, ancestorUpdateBoundary);
+}
+
+void RenderObject::initializeFragmentedFlowStateOnInsertion()
+{
+    if (fragmentedFlowState() == FragmentedFlowState::NotInsideFlow && !isRenderMultiColumnFlow() && !isRenderSVGBlock() && !isRenderSVGInline() && !isLegacyRenderSVGModelObject()) [[likely]] {
+        if (isRenderText()) {
+            if (auto* p = parent(); !p || p->fragmentedFlowState() == FragmentedFlowState::NotInsideFlow) [[likely]]
+                return;
+        } else {
+            bool handled = false;
+            if (auto* c = tryFastParentContainerForSwift(handled); handled && (!c || c->fragmentedFlowState() == FragmentedFlowState::NotInsideFlow)) [[likely]]
+                return;
+        }
+    }
+    initializeFragmentedFlowStateOnInsertionSlow();
+}
+
+void RenderObject::resetFragmentedFlowStateOnRemoval()
+{
+    ASSERT(!renderTreeBeingDestroyed());
+    if (fragmentedFlowState() == FragmentedFlowState::NotInsideFlow) [[likely]]
+        return;
+    resetFragmentedFlowStateOnRemovalSlow();
+}
+
+bool RenderObject::isSkippedContent() const
+{
+    if (!isRenderText() && !(isRenderBox() && style().columnSpan() == ColumnSpan::All)) [[likely]] {
+        auto* p = parent();
+        return p && p->style().isSkippedRootOrSkippedContent();
+    }
+    return isSkippedContentSlow();
 }
 
 void RenderObject::clearNeedsLayout(HadSkippedLayout hadSkippedLayout)
@@ -686,38 +762,100 @@ const VisibleRectContext* RenderObject::swapActiveVisibleRectContext(const Visib
 
 RenderObject::RepaintContainerStatus RenderObject::containerForRepaint() const
 {
+    const auto& rv = view();
+    if (!rv.usesCompositing() && !rv.hasRenderersWithPixelMovingFilter() && fragmentedFlowState() == FragmentedFlowState::NotInsideFlow) [[likely]]
+        return { false, nullptr };
     auto result = containerForRepaintImpl();
     return { result.flag, downcast<RenderLayerModelObject>(result.renderer()) };
 }
 
 void RenderObject::repaintUsingContainerForSwift(const RenderLayerModelObject* repaintContainer, LayoutRect rect) const
 {
+    if (rect.isEmpty())
+        return;
+    auto& rv = view();
+    if ((!repaintContainer || repaintContainer == &rv)
+        && !rv.usesCompositing()
+        && !rv.isRenderFragmentedFlow()
+        && !hasOutlineAutoAncestor()
+        && !rv.hasFilter()) [[likely]] {
+        rv.repaintViewRectangle(rect);
+        return;
+    }
     repaintUsingContainer(repaintContainer, rect);
 }
 
 void RenderObject::repaintUsingContainer(SingleThreadWeakPtr<const RenderLayerModelObject>&& repaintContainer, const LayoutRect& r, ClipRepaintToLayer clipRepaintToLayer, RepaintRectIsPartial rectIsPartial) const
 {
-    repaintUsingContainerBody(repaintContainer.get(), r, clipRepaintToLayer, rectIsPartial);
+    if (r.isEmpty())
+        return;
+    auto* container = repaintContainer.get();
+    auto& rv = view();
+    if ((!container || container == &rv)
+        && !rv.usesCompositing()
+        && !rv.isRenderFragmentedFlow()
+        && !hasOutlineAutoAncestor()
+        && !rv.hasFilter()) [[likely]] {
+        rv.repaintViewRectangle(r);
+        return;
+    }
+    repaintUsingContainerBody(container, r, clipRepaintToLayer, rectIsPartial);
+}
+
+void RenderObject::setLayerNeedsFullRepaint()
+{
+    ASSERT(hasLayer());
+    downcast<RenderLayerModelObject>(*this).layer()->setRepaintStatus(RepaintStatus::NeedsFullRepaint);
+}
+
+void RenderObject::setLayerNeedsFullRepaintForOutOfFlowMovementLayout()
+{
+    ASSERT(hasLayer());
+    downcast<RenderLayerModelObject>(*this).layer()->setRepaintStatus(RepaintStatus::NeedsFullRepaintForOutOfFlowMovementLayout);
 }
 
 void RenderObject::issueRepaint(std::optional<LayoutRect> partialRepaintRect, ClipRepaintToLayer clipRepaintToLayer, ForceRepaint forceRepaint, std::optional<LayoutBoxExtent> additionalRepaintOutsets) const
 {
-    issueRepaintBody(
-        partialRepaintRect ? OptionalLayoutRect(*partialRepaintRect) : OptionalLayoutRect(),
-        clipRepaintToLayer,
-        forceRepaint,
-        additionalRepaintOutsets ? OptionalLayoutBoxExtent(*additionalRepaintOutsets) : OptionalLayoutBoxExtent()
-    );
+    auto repaintContainer = containerForRepaint();
+    if (!repaintContainer.renderer) {
+        bool fullRepaintScheduled = (view().usesCompositing() || document().ownerElement())
+            && enclosingLayer() && enclosingLayer()->anyAncestorSchedulesFullRepaint();
+        repaintContainer = { fullRepaintScheduled, &view() };
+    }
+
+    if (repaintContainer.fullRepaintIsScheduled && forceRepaint == ForceRepaint::No) {
+        requestCanvasPaintEventIfNeededOn(repaintContainer.renderer.get());
+        return;
+    }
+
+    LayoutRect repaintRect;
+    if (partialRepaintRect) {
+        repaintRect = computeRectForRepaint(*partialRepaintRect, repaintContainer.renderer.get());
+        if (additionalRepaintOutsets)
+            repaintRect.expand(*additionalRepaintOutsets);
+    } else
+        repaintRect = clippedOverflowRectForRepaint(repaintContainer.renderer.get());
+
+    repaintUsingContainer(repaintContainer.renderer.get(), repaintRect, clipRepaintToLayer, partialRepaintRect ? RepaintRectIsPartial::Yes : RepaintRectIsPartial::No);
+}
+
+void RenderObject::repaint(ForceRepaint forceRepaint) const
+{
+    if (repaintsBlocked())
+        return;
+    ASSERT(isDescendantOf(&view()) || isRenderScrollbarPart() || isRenderReplica());
+    if (document().printing()) [[unlikely]]
+        return;
+    issueRepaint(std::nullopt, ClipRepaintToLayer::No, forceRepaint);
 }
 
 void RenderObject::repaintRectangle(LayoutRect repaintRect, ClipRepaintToLayer shouldClipToLayer, ForceRepaint forceRepaint, std::optional<LayoutBoxExtent> additionalRepaintOutsets) const
 {
-    repaintRectangleBody(
-        repaintRect,
-        shouldClipToLayer,
-        forceRepaint,
-        additionalRepaintOutsets ? OptionalLayoutBoxExtent(*additionalRepaintOutsets) : OptionalLayoutBoxExtent()
-    );
+    ASSERT(isDescendantOf(&view()) || isRenderScrollbarPart() || isRenderReplica());
+    if (document().printing()) [[unlikely]]
+        return;
+    repaintRect.move(layoutDelta());
+    issueRepaint(repaintRect, shouldClipToLayer, forceRepaint, additionalRepaintOutsets);
 }
 
 void RenderObject::repaintRectangle(const LayoutRect& repaintRect, bool shouldClipToLayer) const
@@ -769,6 +907,151 @@ std::optional<LayoutRect> RenderObject::adjustScrollContainerClipRectWithActiveC
 {
     RELEASE_ASSERT(s_activeVisibleRectContext);
     return s_activeVisibleRectContext->adjustScrollContainerClipRect(scrollContainer.frame(), scrollportRect);
+}
+
+auto RenderObject::computeVisibleRectsInContainerBody(RepaintRects initialRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster, VisibleRectState state) const -> OptionalRepaintRects
+{
+    const RenderObject* current = this;
+    RepaintRects rects = initialRects;
+    const bool useEdgeInclusive = static_cast<bool>(contextOptions & static_cast<uint8_t>(VisibleRectContext::Option::UseEdgeInclusiveIntersection));
+    const bool canUsePaintOffsetCache = !container && !useEdgeInclusive && view().frameView().layoutContext().isPaintOffsetCacheEnabled();
+    bool isFirst = true;
+
+    while (true) {
+        if (current->isSVGRenderer()) [[unlikely]] {
+            if (!isFirst)
+                return current->callRendererComputeVisibleRectsWithActiveContext(rects, container, contextOptions, state);
+            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+        }
+        isFirst = false;
+
+        if (current->isRenderView()) {
+            const auto& rv = uncheckedDowncast<const RenderView>(*current);
+            ASSERT(!container || container == &rv);
+            if (rv.printing()) [[unlikely]]
+                return OptionalRepaintRects(rects);
+            auto wm = rv.writingMode();
+            bool needsLayerTransform = !container && rv.layer() && rv.layer()->transform();
+            if (!wm.isBlockFlipped() && !state.hasPositionFixedDescendant && !needsLayerTransform) [[likely]]
+                return OptionalRepaintRects(rects);
+            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+        }
+
+        if (!current->isRenderBoxModelObject()) {
+            if (container == current)
+                return OptionalRepaintRects(rects);
+            const RenderElement* parentObj = current->parent();
+            if (!parentObj)
+                return OptionalRepaintRects(rects);
+            if (parentObj->hasNonVisibleOverflow()) {
+                bool intersects = false;
+                if (parentObj->isRenderBox()) [[likely]] {
+                    VisibleRectContext ctx = s_activeVisibleRectContext ? *s_activeVisibleRectContext : VisibleRectContext { };
+                    ctx.options = OptionSet<VisibleRectContext::Option>::fromRaw(contextOptions);
+                    intersects = uncheckedDowncast<const RenderBox>(*parentObj).applyCachedClipAndScrollPosition(rects, container, ctx);
+                } else if (parentObj->isSVGRenderer() && parentObj->isRenderLayerModelObject())
+                    intersects = current->applySVGClipAndScrollPositionWithActiveContext(uncheckedDowncast<const RenderLayerModelObject>(*parentObj), rects, container, contextOptions);
+                if (!intersects)
+                    return useEdgeInclusive ? OptionalRepaintRects() : OptionalRepaintRects(rects);
+            }
+            current = parentObj;
+            continue;
+        }
+
+        if (canUsePaintOffsetCache
+            || current->hasReflection()
+            || current->isWritingModeRootForObject()
+            || (current->isRenderReplaced() && current->isRenderWidget())
+            || current->isRenderFragmentedFlow()) [[unlikely]] {
+            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+        }
+
+        if (container == current) {
+            if (current->isRenderBox()) {
+                if (container->writingMode().isBlockFlipped())
+                    uncheckedDowncast<const RenderBox>(*current).blockStartRelativeToPhysical(rects);
+                if (state.descendantNeedsEnclosingIntRect)
+                    rects.encloseToIntRects();
+            }
+            return OptionalRepaintRects(rects);
+        }
+
+        bool containerIsSkipped = false;
+        const RenderElement* localContainer = current->container(container, containerIsSkipped);
+        if (!localContainer)
+            return OptionalRepaintRects(rects);
+        if (containerIsSkipped) [[unlikely]]
+            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+
+        const auto position = current->style().position();
+        const bool isFixedPos = position == PositionType::Fixed;
+        const bool isOutOfFlowPos = position == PositionType::Absolute || isFixedPos;
+        const bool isInFlowPos = position == PositionType::Relative || position == PositionType::Sticky;
+        const bool isBox = current->isRenderBox();
+
+        if (isBox) [[likely]] {
+            const auto& box = uncheckedDowncast<const RenderBox>(*current);
+            if (box.hasLayer()) {
+                if (CheckedPtr boxLayer = box.layer(); boxLayer && boxLayer->isTransformed()) {
+                    state.hasPositionFixedDescendant = isFixedPos;
+                    if (auto* matrix = boxLayer->transform()) {
+                        auto styleable = Styleable::fromRenderer(box);
+                        if (styleable && styleable->isRunningAcceleratedTransformRelatedAnimation()) [[unlikely]]
+                            rects.transform(boxLayer->currentTransform(), box.document().deviceScaleFactor());
+                        else
+                            rects.transform(*matrix, box.document().deviceScaleFactor());
+                    }
+                } else if (isFixedPos)
+                    state.hasPositionFixedDescendant = true;
+            } else if (isFixedPos)
+                state.hasPositionFixedDescendant = true;
+
+            rects.move(box.locationOffset());
+        }
+
+        if (isOutOfFlowPos && localContainer->isInlineBox()) [[unlikely]]
+            rects.move(toLayoutSize(uncheckedDowncast<const RenderBoxModelObject>(*localContainer).blockStartRelativeFirstFragmentBorderBoxRect().location()));
+        else if (isInFlowPos && current->hasLayer())
+            rects.move(uncheckedDowncast<const RenderLayerModelObject>(*current).layer()->offsetForInFlowPosition());
+
+        if (localContainer->hasNonVisibleOverflow()) {
+            uint8_t effectiveOptions = contextOptions;
+            if (!isBox)
+                effectiveOptions |= static_cast<uint8_t>(VisibleRectContext::Option::ApplyCompositedContainerScrolls);
+            bool intersects = false;
+            if (localContainer->isRenderBox()) [[likely]] {
+                VisibleRectContext ctx = s_activeVisibleRectContext ? *s_activeVisibleRectContext : VisibleRectContext { };
+                ctx.options = OptionSet<VisibleRectContext::Option>::fromRaw(effectiveOptions);
+                intersects = uncheckedDowncast<const RenderBox>(*localContainer).applyCachedClipAndScrollPosition(rects, container, ctx);
+            } else if (localContainer->isSVGRenderer() && localContainer->isRenderLayerModelObject())
+                intersects = current->applySVGClipAndScrollPositionWithActiveContext(uncheckedDowncast<const RenderLayerModelObject>(*localContainer), rects, container, effectiveOptions);
+            if (!intersects)
+                return useEdgeInclusive ? OptionalRepaintRects() : OptionalRepaintRects(rects);
+        }
+
+        current = localContainer;
+    }
+}
+
+auto RenderObject::rectsForRepaintingAfterLayout(const RenderLayerModelObject* repaintContainer, RepaintOutlineBounds repaintOutlineBounds) const -> RepaintRects
+{
+    auto localRects = localRectsForRepaint(repaintOutlineBounds);
+    if (localRects.clippedOverflowRect.isEmpty())
+        return { };
+
+    RepaintRects result;
+    if (isSVGRenderer()) [[unlikely]]
+        result = computeRects(localRects, repaintContainer, visibleRectContextForRepaint());
+    else {
+        constexpr uint8_t repaintOptions = static_cast<uint8_t>(VisibleRectContext::Option::ApplyContainerClip)
+            | static_cast<uint8_t>(VisibleRectContext::Option::ApplyCompositedContainerScrolls);
+        auto computed = computeVisibleRectsInContainerBody(localRects, repaintContainer, repaintOptions, false, { });
+        RELEASE_ASSERT(computed.hasValue);
+        result = computed.value;
+    }
+    if (result.outlineBoundsRect)
+        result.outlineBoundsRect = LayoutRect(snapRectToDevicePixels(*result.outlineBoundsRect, document().deviceScaleFactor()));
+    return result;
 }
 
 std::optional<RenderObject::RepaintRects> RenderObject::runComputeVisibleRectsInContainer(const RepaintRects& rects, const RenderLayerModelObject* container, const VisibleRectContext& context, VisibleRectState state) const
@@ -836,9 +1119,9 @@ const RenderLayerModelObject* RenderObject::enclosingFragmentedFlowAsLayerModelO
 RenderLayerModelObject* RenderObject::enclosingCompositingLayerForRepaintRenderer(const RenderLayer& layer, bool& fullRepaintScheduled) const
 {
     auto status = layer.enclosingCompositingLayerForRepaint();
-    CheckedPtr compositingLayer = status.layer();
-    fullRepaintScheduled = compositingLayer ? status.fullRepaintAlreadyScheduled : false;
-    return compositingLayer ? &compositingLayer->renderer() : nullptr;
+    auto* compositingRenderer = status.renderer();
+    fullRepaintScheduled = compositingRenderer ? status.fullRepaintAlreadyScheduled : false;
+    return compositingRenderer;
 }
 
 bool RenderObject::repaintsBlocked() const
@@ -1394,11 +1677,17 @@ HostWindow* RenderObject::hostWindow() const
 
 RenderElement* RenderObject::container() const
 {
+    bool handled = false;
+    if (auto* fast = tryFastParentContainerForSwift(handled); handled) [[likely]]
+        return fast;
     return downcast<RenderElement>(containerImpl().renderer());
 }
 
 RenderElement* RenderObject::container(const RenderLayerModelObject* repaintContainer, bool& repaintContainerSkipped) const
 {
+    bool handled = false;
+    if (auto* fast = tryFastParentContainerWithRepaintForSwift(repaintContainer, repaintContainerSkipped, handled); handled) [[likely]]
+        return fast;
     auto result = containerWithRepaintContainerImpl(repaintContainer);
     repaintContainerSkipped = result.flag;
     return downcast<RenderElement>(result.renderer());

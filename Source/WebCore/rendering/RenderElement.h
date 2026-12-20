@@ -198,6 +198,7 @@ public:
     // properly added and removed. Since containership can be implemented by any subclass, and since a hierarchy
     // can contain a mixture of boxes and other object types, these functions need to be in the base class.
     NODELETE RenderLayer* layerParent() const;
+    RenderLayer* layerNextSibling(RenderLayer& parentLayer) const;
     SWIFT_UNSAFE void removeLayers();
     SWIFT_UNSAFE void addLayers(const RenderElement& insertedRenderer, RenderLayer& parentLayer);
 
@@ -206,11 +207,11 @@ public:
     // positive (never cleared once set); never a false negative — set on every
     // createLayer and on every attach of a subtree that already has the bit.
     bool mayHaveLayerInSubtree() const { return m_mayHaveLayerInSubtree; }
-    NODELETE void setMayHaveLayerInSubtreeIncludingAncestors();
+    NODELETE inline void setMayHaveLayerInSubtreeIncludingAncestors();
 
     // Never cleared, so it may be a false positive - just like the mayHaveLayerInSubtree() logic.
     bool mayHaveNonScalingStrokeInSubtree() const { return m_mayHaveNonScalingStrokeInSubtree; }
-    NODELETE void setMayHaveNonScalingStrokeInSubtreeIncludingAncestors();
+    NODELETE inline void setMayHaveNonScalingStrokeInSubtreeIncludingAncestors();
 
     void setChildNeedsLayout(MarkingBehavior = MarkingBehavior::ContainingBlockChain);
     void setOutOfFlowChildNeedsStaticPositionLayout();
@@ -458,8 +459,6 @@ public:
         bool insideFixed { false };
     };
 
-    bool repaintAfterLayoutIfNeededBody(const RenderLayerModelObject* repaintContainer, RequiresFullRepaint, RepaintRects oldRects, RepaintRects newRects);
-
 protected:
     RenderElement(Type, Element&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
     RenderElement(Type, Document&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
@@ -510,7 +509,6 @@ protected:
     inline bool shouldApplySizeOrStyleContainment(bool) const;
 
 private:
-    uint64_t linkLayerParent() const;
     RenderElement(Type, ContainerNode&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
     void node() const = delete;
     void nonPseudoNode() const = delete;
@@ -639,6 +637,14 @@ private:
     LayoutRect textLinesBoundingBoxHelper(const RenderObject&) const;
     bool isSVGElementOrSVGViewportContainerHelper() const;
     FloatSize determineSVGViewportSizeHelper() const;
+    bool isRegisteredForVisibleInViewportCallbackForSwift() const { return m_isRegisteredForVisibleInViewportCallback; }
+    void setIsRegisteredForVisibleInViewportCallbackForSwift(bool value) { m_isRegisteredForVisibleInViewportCallback = value; }
+    void setVisibleInViewportStateFieldForSwift(VisibleInViewportState state) { m_visibleInViewportState = static_cast<unsigned>(state); }
+    inline bool parentInvisibleAndSelfVisibleForLayerDirty() const; // Defined in RenderElementInlines.h.
+public:
+    bool isOutOfFlowPositionedForElement() const { return isOutOfFlowPositioned(); }
+    bool isInFlowPositionedForElement() const { return isInFlowPositioned(); }
+private:
 
     SingleThreadPackedWeakPtr<RenderObject> m_firstChild;
     SingleThreadPackedWeakPtr<RenderObject> m_lastChild;
@@ -666,6 +672,12 @@ private:
     unsigned m_mayHaveNonScalingStrokeInSubtree : 1 { false };
     unsigned m_lineClampState : 2 { static_cast<unsigned>(LineClampState::None) };
     // 8 bits free.
+
+public:
+    inline bool documentPrintingForElement() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool layerBasedSVGEngineEnabledForElement() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool layerCreationAllowedForSubtreeForSwift() const; // Defined in RenderElementStyleInlines.h.
+    inline bool hasParentForSwift() const { return parent() != nullptr; }
 
     // Swift retains, releases and receives one as it does a RenderObject.
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderElementLayers.swift");
@@ -710,6 +722,20 @@ inline RenderObject* RenderElement::lastInFlowChild() const
 inline RenderElement* RenderObject::parent() const
 {
     return m_parent.get();
+}
+
+[[clang::always_inline]] inline void RenderElement::setMayHaveLayerInSubtreeIncludingAncestors()
+{
+    m_mayHaveLayerInSubtree = true;
+    for (auto* current = parent(); current && !current->m_mayHaveLayerInSubtree; current = current->parent())
+        current->m_mayHaveLayerInSubtree = true;
+}
+
+[[clang::always_inline]] inline void RenderElement::setMayHaveNonScalingStrokeInSubtreeIncludingAncestors()
+{
+    m_mayHaveNonScalingStrokeInSubtree = true;
+    for (auto* current = parent(); current && !current->isRenderSVGRoot() && !current->m_mayHaveNonScalingStrokeInSubtree; current = current->parent())
+        current->m_mayHaveNonScalingStrokeInSubtree = true;
 }
 
 inline const RenderElement* RenderObject::asRenderElement() const

@@ -1,0 +1,34 @@
+cqProbe width: 180
+cvFixed left: 120
+flippedTarget left: 240
+multicolTarget left: 150
+(GraphicsLayer
+  (anchor 0.00 0.00)
+  (bounds 800.00 600.00)
+  (children 1
+    (GraphicsLayer
+      (bounds 800.00 600.00)
+      (contentsOpaque 1)
+      (children 4
+        (GraphicsLayer
+          (position 250.00 0.00)
+          (bounds 50.00 50.00)
+        )
+        (GraphicsLayer
+          (position 150.00 100.00)
+          (bounds 50.00 50.00)
+        )
+        (GraphicsLayer
+          (position 240.00 0.00)
+          (bounds 50.00 50.00)
+          (contentsOpaque 1)
+        )
+        (GraphicsLayer
+          (position 150.00 100.00)
+          (bounds 50.00 50.00)
+          (contentsOpaque 1)
+        )
+      )
+    )
+  )
+)

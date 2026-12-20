@@ -91,7 +91,12 @@ public:
     void computeStickyPositionConstraints(StickyPositionViewportConstraints&, const FloatRect& constrainingRect) const;
     LayoutSize stickyPositionOffset() const;
 
-    LayoutSize offsetForInFlowPosition() const;
+    LayoutSize offsetForInFlowPosition() const
+    {
+        if (!isInFlowPositioned()) [[likely]]
+            return { };
+        return offsetForInFlowPositionSlow();
+    }
 
     // Only flex and grid containers stretch the boxes they contain.
     virtual bool willStretchItem(const RenderBox&, LogicalBoxAxis, StretchingMode = StretchingMode::Normal) const { return false; }
@@ -312,11 +317,27 @@ private:
     bool isInLayout() const;
     LayoutSize layoutStatePaintOffset() const;
     std::optional<LayoutRect> layoutStateClipRect() const;
-    inline LayoutSize layerOffsetForInFlowPosition() const; // Defined in RenderCoreSwiftViews.h.
     static inline FloatRect localToContainerBoundingBox(const RenderObject&, LayoutRect, const RenderBox* container, OptionSet<MapCoordinatesMode>); // Defined in RenderCoreSwiftViews.h.
     std::optional<LayoutPoint> multiColumnFlowFragmentTopLeft(const RenderObject&, LayoutPoint& referencePoint) const;
     const RenderBox* translateMultiColumnFlowVisibleRectLocation(const RenderBox&, LayoutPoint& rectLocation) const;
     void verifyDefiniteHeightConsistencyIfEnabled(const RenderBox& containingBlock, bool hasDefiniteHeightByStyleOnly) const;
+    LayoutSize offsetForInFlowPositionSlow() const;
+public:
+    inline LayoutSize layerOffsetForInFlowPosition() const; // Defined in RenderCoreSwiftViews.h.
+    inline WritingMode boxModelWritingMode() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isHorizontalBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isBlockFlippedBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isInlineBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isRelativelyPositionedBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isStickilyPositionedBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isRenderViewBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isMultiColumnFlowBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline const RenderBlock* asRenderBlockBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline const RenderBlockFlow* asRenderBlockFlowBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool documentIsImageDocumentForBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline float documentDeviceScaleFactorForBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool isFlexibleBoxIncludingDeprecatedBoxModel() const; // Defined in RenderCoreSwiftViews.h.
+private:
 
     // Swift retains, releases and receives one as it does a RenderObject.
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderBoxModelObject.swift");

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2012 Apple Inc. All rights reserved.
+ * Copyright (C) 2012, 2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -20,7 +20,7 @@
  * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
  * OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
 #pragma once
@@ -42,56 +42,47 @@ class RenderLayerModelObject;
 class RenderView;
 class TransformState;
 
-// Private bridge class imported only by RenderGeometryMap.swift for RenderGeometryMap's Swift implementation.
+// Private bridge class imported only by RenderGeometryMap.swift for cold SVG / fragmented-flow callbacks.
 class RenderGeometryMapBridge {
     friend class RenderGeometryMap;
     RenderGeometryMapBridge() = delete;
 
-    static uint64_t swiftCreate(uint8_t rawFlags);
-    static void swiftDestroy(uint64_t handle);
-    static uint8_t swiftMapCoordinatesFlags(uint64_t handle);
-    static FloatPoint swiftMapPointToContainer(uint64_t handle, FloatPoint, const RenderLayerModelObject*);
-    static FloatQuad swiftMapRectToContainer(uint64_t handle, FloatRect, const RenderLayerModelObject*);
-    static void swiftPushMappingsToAncestorLayer(uint64_t handle, const RenderLayer*, const RenderLayer* ancestorLayer, bool respectTransforms);
-    static void swiftPopMappingsToAncestorLayer(uint64_t handle, const RenderLayer*);
-    static void swiftPushMappingsToAncestorElement(uint64_t handle, const RenderElement*, const RenderLayerModelObject* ancestorRenderer);
-    static void swiftPopMappingsToAncestorElement(uint64_t handle, const RenderLayerModelObject*);
-    static void swiftPushOffset(uint64_t handle, const RenderObject*, LayoutSize, bool accumulatingTransform, bool isNonUniform, bool isFixedPosition, bool hasTransform);
-    static void swiftPushTransform(uint64_t handle, const RenderObject*, TransformationMatrix, bool accumulatingTransform, bool isNonUniform, bool isFixedPosition, bool hasTransform);
-    static void swiftPushView(uint64_t handle, const RenderObject*, LayoutSize scrollOffset, bool hasTransform, TransformationMatrix);
-    static void swiftPushRenderFragmentedFlow(uint64_t handle, const RenderObject*);
+public:
+    enum class CapturedStepKind : uint8_t {
+        None = 0,
+        Offset = 1,
+        Transform = 2,
+        View = 3,
+        FragmentedFlow = 4,
+    };
 
-    static const RenderElement* callPushMappingToContainer(uint64_t handle, const RenderElement&, const RenderLayerModelObject* ancestorRenderer);
+    struct CapturedStepData {
+        LayoutSize offset;
+        TransformationMatrix transform;
+        CapturedStepKind kind { CapturedStepKind::None };
+        bool hasStepRenderer { false };
+        bool isRenderView { false };
+        bool accumulatingTransform { false };
+        bool isNonUniform { false };
+        bool isFixedPosition { false };
+        bool hasTransform { false };
+    };
+
+private:
+    static const RenderElement* callPushMappingToContainer(const RenderElement&, const RenderLayerModelObject* ancestorRenderer, uint8_t rawFlags, CapturedStepData&);
     static void mapRendererLocalToContainer(const RenderObject&, const RenderLayerModelObject* container, NOESCAPE TransformStateView, uint8_t rawFlags);
 } SWIFT_PRIVATE_FILEID("WebCore/RenderGeometryMap.swift");
 
-// Can be used while walking the Renderer tree to cache data about offsets and transforms.
+// Stack-only C++ sink used when RenderElement::pushMappingToContainer runs on an SVG or fragmented-flow renderer.
 class RenderGeometryMap {
     WTF_MAKE_NONCOPYABLE(RenderGeometryMap);
 public:
-    NODELETE explicit RenderGeometryMap(OptionSet<MapCoordinatesMode> = MapCoordinatesMode::UseTransforms);
-    ~RenderGeometryMap();
-
-    OptionSet<MapCoordinatesMode> mapCoordinatesFlags() const;
-
-    FloatRect absoluteRect(const FloatRect& rect) const
+    OptionSet<MapCoordinatesMode> mapCoordinatesFlags() const
     {
-        return mapToContainer(rect, nullptr).boundingBox();
+        return OptionSet<MapCoordinatesMode>::fromRaw(m_rawFlags);
     }
 
-    // Map to a container. Will assert that the container has been pushed onto this map.
-    // A null container maps through the RenderView (including its scale transform, if any).
-    // If the container is the RenderView, the scroll offset is applied, but not the scale.
-    FloatPoint mapToContainer(const FloatPoint&, const RenderLayerModelObject*) const;
     FloatQuad mapToContainer(const FloatRect&, const RenderLayerModelObject*) const;
-
-    // Called by code walking the renderer or layer trees.
-    void pushMappingsToAncestor(const RenderLayer*, const RenderLayer* ancestorLayer, bool respectTransforms = true);
-    void popMappingsToAncestor(const RenderLayer*);
-    void pushMappingsToAncestor(const RenderElement*, const RenderLayerModelObject* ancestorRenderer);
-    void popMappingsToAncestor(const RenderLayerModelObject*);
-
-    // The following methods should only be called by renderers inside a call to pushMappingsToAncestor().
 
     // Push geometry info between this renderer and some ancestor. The ancestor must be its container() or some
     // stacking context between the renderer and its container.
@@ -104,15 +95,13 @@ public:
 
 private:
     friend class RenderGeometryMapBridge;
-    struct BorrowedHandleTag { };
-    RenderGeometryMap(BorrowedHandleTag, uint64_t handle)
-        : m_handle(handle)
-        , m_ownsHandle(false)
+    explicit RenderGeometryMap(uint8_t rawFlags)
+        : m_rawFlags(rawFlags)
     {
     }
 
-    uint64_t m_handle { 0 };
-    bool m_ownsHandle { true };
+    RenderGeometryMapBridge::CapturedStepData m_captured;
+    uint8_t m_rawFlags { 0 };
 };
 
 } // namespace WebCore
