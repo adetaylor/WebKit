@@ -368,6 +368,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/MIMETypeRegistry.cpp
         Tests/WebCore/MediaCodecsBench.cpp
         Tests/WebCore/MediaConstraintsTests.cpp
+        Tests/WebCore/MediaPlayerBench.cpp
         Tests/WebCore/MediaQueryListCapacity.cpp
         Tests/WebCore/MeshGradientRendererTests.cpp
         Tests/WebCore/MixedContentChecker.cpp
