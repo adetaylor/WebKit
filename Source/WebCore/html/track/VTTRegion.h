@@ -39,6 +39,7 @@
 #include <WebCore/Timer.h>
 #include <wtf/LoggerHelper.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -62,8 +63,8 @@ public:
     virtual ~VTTRegion();
 
     // ContextDestructionObserver.
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); } // NOLINT(build/webcore_export)
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); } // NOLINT(build/webcore_export)
 
     const String& id() const LIFETIME_BOUND { return m_id; }
     void setId(const String&);
