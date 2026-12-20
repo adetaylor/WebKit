@@ -67,31 +67,7 @@ private enum CollectorCheckingMode: UInt8 {
     case collectingRulesIgnoringVirtualPseudoElements = 4
 }
 
-private struct CollectorMatchedRule: BitwiseCopyable {
-    var ruleSetSlot: UInt32
-    var styleRuleToken: UInt32
-    var rulePosition: UInt32
-    var specificity: UInt32
-    var scopingRootDistance: UInt32
-    var styleScopeOrdinal: Int8
-    var cascadeLayerPriority: UInt16
-    var linkMatchType: UInt8
-    var propertyAllowlist: UInt8
-    var isStartingStyle: Bool
-
-    static let empty = CollectorMatchedRule(
-        ruleSetSlot: 0,
-        styleRuleToken: 0,
-        rulePosition: 0,
-        specificity: 0,
-        scopingRootDistance: 0,
-        styleScopeOrdinal: 0,
-        cascadeLayerPriority: 0,
-        linkMatchType: 0,
-        propertyAllowlist: 0,
-        isStartingStyle: false
-    )
-}
+private typealias CollectorMatchedRule = WebCore.Style.CollectorMatchedRuleEntry
 
 private struct CollectorScopingRoot: BitwiseCopyable {
     var elementCursor: WebCore.ElementCursor
@@ -120,6 +96,50 @@ private func collectorCompareMatchedRules(_ lhs: CollectorMatchedRule, _ rhs: Co
         return rhs.scopingRootDistance < lhs.scopingRootDistance
     }
     return lhs.rulePosition < rhs.rulePosition
+}
+
+/// Sorts `span[lo...hi]` by `collectorCompareMatchedRules`.
+///
+/// Uses insertion sort for short ranges and median-of-three quicksort otherwise, matching C++ `std::ranges::sort`.
+private func collectorUnstableSort(_ span: inout MutableSpan<CollectorMatchedRule>, _ lo0: Int, _ hi0: Int) {
+    var lo = lo0
+    var hi = hi0
+    while hi &- lo > 16 {
+        let mid = lo &+ (hi &- lo) / 2
+        if collectorCompareMatchedRules(span[mid], span[lo]) { span.swapAt(mid, lo) }
+        if collectorCompareMatchedRules(span[hi], span[lo]) { span.swapAt(hi, lo) }
+        if collectorCompareMatchedRules(span[hi], span[mid]) { span.swapAt(hi, mid) }
+        let pivot = span[mid]
+        var i = lo
+        var j = hi
+        while i <= j {
+            while collectorCompareMatchedRules(span[i], pivot) { i &+= 1 }
+            while collectorCompareMatchedRules(pivot, span[j]) { j &-= 1 }
+            if i <= j {
+                span.swapAt(i, j)
+                i &+= 1
+                j &-= 1
+            }
+        }
+        if j &- lo < hi &- i {
+            collectorUnstableSort(&span, lo, j)
+            lo = i
+        } else {
+            collectorUnstableSort(&span, i, hi)
+            hi = j
+        }
+    }
+    var i = lo &+ 1
+    while i <= hi {
+        let key = span[i]
+        var j = i &- 1
+        while j >= lo && collectorCompareMatchedRules(key, span[j]) {
+            span[j &+ 1] = span[j]
+            j &-= 1
+        }
+        span[j &+ 1] = key
+        i &+= 1
+    }
 }
 
 private struct CollectorConfig: BitwiseCopyable {
@@ -158,14 +178,14 @@ private func isRuleDisabled(
     collector: borrowing WebCore.Style.ElementRuleCollectorFacade
 ) -> Bool {
     if pos < 512 {
-        return (workspace.disabledWords[Int(pos >> 6)] & (UInt64(1) << (pos & 63))) != 0
+        return (workspace.buffers.disabledWords[Int(pos >> 6)] & (UInt64(1) << (pos & 63))) != 0
     }
     return (collector.disabledWord(pos >> 6) & (UInt64(1) << (pos & 63))) != 0
 }
 
 private struct FrozenRuleSetCache: ~Copyable {
-    var keys: ContiguousArray<UInt32> = []
-    var frozens: ContiguousArray<FrozenRuleSet?> = []
+    var keys = InlineArray<64, UInt32>(repeating: 0)
+    var frozens = InlineArray<64, FrozenRuleSet?>(repeating: nil)
 }
 
 @inline(always)
@@ -198,122 +218,77 @@ private struct ScopeMemoOverflowSlot: BitwiseCopyable {
 
 /// Persisted `~Copyable` heap-backed scratch buffers reused across elements in `SwiftCollectorSession`.
 private struct CollectorSessionBuffers: ~Copyable {
-    var matchedRules: ContiguousArray<CollectorMatchedRule> = []
+    var matchedRules = UniqueArray<CollectorMatchedRule>()
+    var disabledWords = InlineArray<8, UInt64>(repeating: 0)
+    var inlineClassIds = InlineArray<8, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
+    var inlineAttrLowerIds = InlineArray<8, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
+    var inlineAttrLocalIds = InlineArray<8, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
 
-    var scopeSlots: ContiguousArray<WebCore.ElementCursor> = []
-    var scopeUAHostSlots: ContiguousArray<WebCore.ElementCursor> = []
-    var scopePartCursors: ContiguousArray<WebCore.ElementCursor> = []
+    var scopeSlots = UniqueArray<WebCore.ElementCursor>()
+    var scopeUAHostSlots = UniqueArray<WebCore.ElementCursor>()
+    var scopePartCursors = UniqueArray<WebCore.ElementCursor>()
 
-    var overflowClassIds: ContiguousArray<WebCore.CSSSelectorMutableUInt64Span.Element> = []
-    var overflowAttrLowerIds: ContiguousArray<WebCore.CSSSelectorMutableUInt64Span.Element> = []
-    var overflowAttrLocalIds: ContiguousArray<WebCore.CSSSelectorMutableUInt64Span.Element> = []
+    var overflowClassIds = UniqueArray<WebCore.CSSSelectorMutableUInt64Span.Element>()
+    var overflowAttrLowerIds = UniqueArray<WebCore.CSSSelectorMutableUInt64Span.Element>()
+    var overflowAttrLocalIds = UniqueArray<WebCore.CSSSelectorMutableUInt64Span.Element>()
 
     var memoGeneration: UInt32 = 0
-    var memoDirectSlots: ContiguousArray<ScopeMemoDirectSlot> = []
-    var memoOverflowSlots: ContiguousArray<ScopeMemoOverflowSlot> = []
+    var memoDirectSlots = UniqueArray<ScopeMemoDirectSlot>()
+    var memoOverflowSlots = UniqueArray<ScopeMemoOverflowSlot>()
     var memoOverflowShift: UInt32 = 60
     var memoOverflowUsed: Int = 0
-    var memoRootsPool: ContiguousArray<CollectorScopingRoot> = []
-    var scopeScratchA: ContiguousArray<CollectorScopingRoot> = []
-    var scopeScratchB: ContiguousArray<CollectorScopingRoot> = []
-    var scopeWithinScratch: ContiguousArray<CollectorScopingRoot> = []
+    var memoRootsPool = UniqueArray<CollectorScopingRoot>()
+    var scopeScratchA = UniqueArray<CollectorScopingRoot>()
+    var scopeScratchB = UniqueArray<CollectorScopingRoot>()
+    var scopeWithinScratch = UniqueArray<CollectorScopingRoot>()
     var hasScratchToReset: Bool = false
 }
 
-/// Stack-local `~Copyable` collector workspace (`0` COW on `<= 16` matched rules and `disabledWords`, `0` `swift_beginAccess`).
+/// `~Copyable` collector workspace (`0` COW on `UniqueArray` matched rules, `0` per-element `InlineArray` zero-fill, `0` `_memcpy` when mutated in-place on `SwiftCollectorSession`).
 private struct CollectorWorkspace: ~Copyable {
-    var buffers: CollectorSessionBuffers
-    var inlineMatched = InlineArray<16, CollectorMatchedRule>(repeating: .empty)
-    var inlineMatchedCount: Int = 0
-    var usingMatchedOverflow: Bool = false
+    var buffers = CollectorSessionBuffers()
     var transferIndex: Int = 0
-    var disabledWords = InlineArray<8, UInt64>(repeating: 0)
 
-    init(buffers: consuming CollectorSessionBuffers) {
-        self.buffers = buffers
-    }
-
-    consuming func takeBuffers() -> CollectorSessionBuffers {
-        buffers
-    }
+    init() {}
 
     @inline(always)
     var hasMatchedRules: Bool {
-        usingMatchedOverflow ? !buffers.matchedRules.isEmpty : inlineMatchedCount > 0
+        !buffers.matchedRules.isEmpty
     }
 
     @inline(always)
     var matchedCount: Int {
-        usingMatchedOverflow ? buffers.matchedRules.count : inlineMatchedCount
+        buffers.matchedRules.count
     }
 
     @inline(always)
     mutating func appendMatchedRule(_ rule: CollectorMatchedRule) {
-        if !usingMatchedOverflow && inlineMatchedCount < 16 {
-            inlineMatched[inlineMatchedCount] = rule
-            inlineMatchedCount &+= 1
-            return
-        }
-        appendMatchedRuleOverflow(rule)
-    }
-
-    @inline(never)
-    private mutating func appendMatchedRuleOverflow(_ rule: CollectorMatchedRule) {
-        if !usingMatchedOverflow {
-            buffers.matchedRules.removeAll(keepingCapacity: true)
-            if buffers.matchedRules.capacity < 32 {
-                buffers.matchedRules.reserveCapacity(32)
-            }
-            var i = 0
-            while i < inlineMatchedCount {
-                buffers.matchedRules.append(inlineMatched[i])
-                i &+= 1
-            }
-            usingMatchedOverflow = true
+        if buffers.matchedRules.capacity == 0 {
+            buffers.matchedRules.reserveCapacity(64)
         }
         buffers.matchedRules.append(rule)
     }
 
     @inline(always)
     mutating func clearMatched() {
-        inlineMatchedCount = 0
+        buffers.matchedRules.removeAll()
         transferIndex = 0
-        if usingMatchedOverflow {
-            buffers.matchedRules.removeAll(keepingCapacity: true)
-            usingMatchedOverflow = false
-        }
     }
 
     @inline(always)
     mutating func sortMatched() {
-        if usingMatchedOverflow {
-            if buffers.matchedRules.count > 1 {
-                sortOverflowMatchedSlow()
-            }
-        } else if inlineMatchedCount > 1 {
-            sortInlineMatchedSlow()
+        if buffers.matchedRules.count > 1 {
+            sortMatchedSlow()
         }
     }
 
     @inline(never)
-    private mutating func sortInlineMatchedSlow() {
-        let count = inlineMatchedCount
-        var i = 1
-        while i < count {
-            let key = inlineMatched[i]
-            var j = i &- 1
-            while j >= 0 && collectorCompareMatchedRules(key, inlineMatched[j]) {
-                inlineMatched[j &+ 1] = inlineMatched[j]
-                j &-= 1
-            }
-            inlineMatched[j &+ 1] = key
-            i &+= 1
-        }
-    }
-
-    @inline(never)
-    private mutating func sortOverflowMatchedSlow() {
-        buffers.matchedRules.sort(by: collectorCompareMatchedRules)
+    private mutating func sortMatchedSlow() {
+        // Unstable: collectorCompareMatchedRules is a total order (rule positions are unique), so stability buys
+        // nothing, and the stable `sort(by:)` (merge plus insertion runs) is ~1.9x the cost of the C++ std::sort
+        // this replaced on 24-64 matched rules.
+        var span = buffers.matchedRules.mutableSpan
+        collectorUnstableSort(&span, 0, span.count &- 1)
     }
 
     @inline(always)
@@ -373,7 +348,7 @@ private struct CollectorWorkspace: ~Copyable {
         let gen = buffers.memoGeneration
         if scopeOrdinal == CollectorScopeOrdinal.element && scopeRuleId < 256 {
             if buffers.memoDirectSlots.isEmpty {
-                buffers.memoDirectSlots = ContiguousArray<ScopeMemoDirectSlot>(repeating: ScopeMemoDirectSlot(), count: 256)
+                buffers.memoDirectSlots = UniqueArray<ScopeMemoDirectSlot>(repeating: ScopeMemoDirectSlot(), count: 256)
             }
             buffers.memoDirectSlots[Int(scopeRuleId)] = ScopeMemoDirectSlot(generation: gen, value: value)
             return
@@ -381,7 +356,7 @@ private struct CollectorWorkspace: ~Copyable {
         if (buffers.memoOverflowUsed &+ 1) &* 2 > buffers.memoOverflowSlots.count {
             let newCap = buffers.memoOverflowSlots.isEmpty ? 16 : buffers.memoOverflowSlots.count &* 2
             let newShift = UInt32(64 &- newCap.trailingZeroBitCount)
-            var next = ContiguousArray<ScopeMemoOverflowSlot>(repeating: ScopeMemoOverflowSlot(), count: newCap)
+            var next = UniqueArray<ScopeMemoOverflowSlot>(repeating: ScopeMemoOverflowSlot(), count: newCap)
             let mask = newCap &- 1
             var i = 0
             while i < buffers.memoOverflowSlots.count {
@@ -418,43 +393,40 @@ private struct CollectorWorkspace: ~Copyable {
 
     @inline(never)
     mutating func resetAfterElement() {
-        inlineMatchedCount = 0
+        buffers.matchedRules.removeAll()
         transferIndex = 0
-        if usingMatchedOverflow {
-            buffers.matchedRules.removeAll(keepingCapacity: true)
-            usingMatchedOverflow = false
-        }
         if buffers.hasScratchToReset {
             buffers.hasScratchToReset = false
             if !buffers.scopeSlots.isEmpty {
-                buffers.scopeSlots.removeAll(keepingCapacity: true)
+                buffers.scopeSlots.removeAll()
             }
             if !buffers.scopeUAHostSlots.isEmpty {
-                buffers.scopeUAHostSlots.removeAll(keepingCapacity: true)
+                buffers.scopeUAHostSlots.removeAll()
             }
             if !buffers.scopePartCursors.isEmpty {
-                buffers.scopePartCursors.removeAll(keepingCapacity: true)
+                buffers.scopePartCursors.removeAll()
             }
             if !buffers.memoRootsPool.isEmpty {
-                buffers.memoRootsPool.removeAll(keepingCapacity: true)
+                buffers.memoRootsPool.removeAll()
             }
             if !buffers.scopeScratchA.isEmpty {
-                buffers.scopeScratchA.removeAll(keepingCapacity: true)
+                buffers.scopeScratchA.removeAll()
             }
             if !buffers.scopeScratchB.isEmpty {
-                buffers.scopeScratchB.removeAll(keepingCapacity: true)
+                buffers.scopeScratchB.removeAll()
             }
             if !buffers.scopeWithinScratch.isEmpty {
-                buffers.scopeWithinScratch.removeAll(keepingCapacity: true)
+                buffers.scopeWithinScratch.removeAll()
             }
         }
     }
 }
 
-/// Stack-local per-element state passed by `inout` across RuleSet visits (keeps `CollectorWorkspace` small & copy-free).
-private struct ElementPassState {
+/// Stack-local per-element state passed by `inout` across RuleSet visits.
+///
+/// Noncopyable so borrowing calls do not emit outlined copy/destroy pairs; `requestedPseudoName` is fetched lazily via `collector.requestedPseudoName()`.
+private struct ElementPassState: ~Copyable {
     static let lazyQueriedUAPart: UInt16 = 1 << 0
-    static let lazyQueriedCue: UInt16 = 1 << 1
     static let lazyQueriedFocus: UInt16 = 1 << 2
     static let lazyQueriedFullscreen: UInt16 = 1 << 3
     static let lazyQueriedId: UInt16 = 1 << 4
@@ -465,15 +437,12 @@ private struct ElementPassState {
     static let lazyQueriedAttrLocal: UInt16 = 1 << 9
     static let lazyQueriedIsRoot: UInt16 = 1 << 10
 
-    static let lazyFlagMayMatchCue: UInt8 = 1 << 0
     static let lazyFlagMatchesFocus: UInt8 = 1 << 1
     static let lazyFlagMatchesFocusVisible: UInt8 = 1 << 2
     static let lazyFlagDocFullscreen: UInt8 = 1 << 3
     static let lazyFlagIsRoot: UInt8 = 1 << 4
 
     var cfg: CollectorConfig
-    var cursor: WebCore.ElementCursor
-    var requestedPseudoNameOpt: WTF.AtomString?
     var presentRuleSetsMask: UInt8
     var hasContainingUAShadowHost: Bool = false
 
@@ -484,43 +453,25 @@ private struct ElementPassState {
     var cachedTagLowerKey: UInt64 = 0
     var cachedTagUpperKey: UInt64 = 0
     var cachedClassCount: Int = 0
-    var inlineClassIds = InlineArray<8, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
-
     var cachedAttrLowerCount: Int = 0
-    var inlineAttrLowerIds = InlineArray<8, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
     var cachedAttrLocalCount: Int = 0
-    var inlineAttrLocalIds = InlineArray<8, WebCore.CSSSelectorMutableUInt64Span.Element>(repeating: 0)
 
     @inline(always)
-    mutating func ensureUAPartId() -> UInt64 {
+    mutating func ensureUAPartId(_ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) -> UInt64 {
         if (lazyQueriedMask & Self.lazyQueriedUAPart) == 0 {
             lazyQueriedMask |= Self.lazyQueriedUAPart
-            cachedUAPartId = WebCore.cursorAtomKey(cursor, 4, 0)
+            cachedUAPartId = collector.elementAtomKey(4)
         }
         return cachedUAPartId
     }
 
     @inline(always)
-    mutating func ensureMayMatchCue() -> Bool {
-        if (lazyQueriedMask & Self.lazyQueriedCue) == 0 {
-            return ensureMayMatchCueSlow()
-        }
-        return (lazyResultFlags & Self.lazyFlagMayMatchCue) != 0
-    }
-
-    @inline(never)
-    private mutating func ensureMayMatchCueSlow() -> Bool {
-        lazyQueriedMask |= Self.lazyQueriedCue
-        if (lazyResultFlags & Self.lazyFlagMayMatchCue) == 0, let el = cursor.targetElement() {
-            if (WebCore.elementSelectorQueryUInt32(el, 10, WTF.AtomString()) & 1) != 0 {
-                lazyResultFlags |= Self.lazyFlagMayMatchCue
-            }
-        }
-        return (lazyResultFlags & Self.lazyFlagMayMatchCue) != 0
+    func mayMatchCue() -> Bool {
+        (cfg.fastFlags & (1 << 23)) != 0
     }
 
     @inline(always)
-    mutating func ensureFocusFlags() -> UInt8 {
+    mutating func ensureFocusFlags(_ collector: inout WebCore.Style.ElementRuleCollectorFacade) -> UInt8 {
         if cfg.hasPrecomputedFlags {
             var flags: UInt8 = 0
             if cfg.matchesFocus {
@@ -532,15 +483,15 @@ private struct ElementPassState {
             return flags
         }
         if (lazyQueriedMask & Self.lazyQueriedFocus) == 0 {
-            return ensureFocusFlagsSlow()
+            return ensureFocusFlagsSlow(&collector)
         }
         return lazyResultFlags
     }
 
     @inline(never)
-    private mutating func ensureFocusFlagsSlow() -> UInt8 {
+    private mutating func ensureFocusFlagsSlow(_ collector: inout WebCore.Style.ElementRuleCollectorFacade) -> UInt8 {
         lazyQueriedMask |= Self.lazyQueriedFocus
-        if let el = cursor.targetElement() {
+        if let el = collector.targetElement(false) {
             let f8 = WebCore.elementSelectorQueryUInt32(el, 8, WTF.AtomString())
             if (f8 & 1) != 0 || (((f8 & 24) != 0) && (f8 & 128) != 0) {
                 lazyResultFlags |= Self.lazyFlagMatchesFocus
@@ -553,20 +504,20 @@ private struct ElementPassState {
     }
 
     @inline(always)
-    mutating func ensureDocFullscreen() -> Bool {
+    mutating func ensureDocFullscreen(_ collector: inout WebCore.Style.ElementRuleCollectorFacade) -> Bool {
         if cfg.hasPrecomputedFlags {
             return cfg.docHasFullscreenElement
         }
         if (lazyQueriedMask & Self.lazyQueriedFullscreen) == 0 {
-            return ensureDocFullscreenSlow()
+            return ensureDocFullscreenSlow(&collector)
         }
         return (lazyResultFlags & Self.lazyFlagDocFullscreen) != 0
     }
 
     @inline(never)
-    private mutating func ensureDocFullscreenSlow() -> Bool {
+    private mutating func ensureDocFullscreenSlow(_ collector: inout WebCore.Style.ElementRuleCollectorFacade) -> Bool {
         lazyQueriedMask |= Self.lazyQueriedFullscreen
-        if let el = cursor.targetElement(),
+        if let el = collector.targetElement(false),
             (WebCore.elementSelectorQueryUInt32(el, 9, WTF.AtomString()) & 8) != 0
         {
             lazyResultFlags |= Self.lazyFlagDocFullscreen
@@ -575,139 +526,138 @@ private struct ElementPassState {
     }
 
     @inline(always)
-    mutating func ensureIsRoot() -> Bool {
+    mutating func ensureIsRoot(_ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) -> Bool {
         if (lazyQueriedMask & Self.lazyQueriedIsRoot) == 0 {
-            return ensureIsRootSlow()
+            lazyQueriedMask |= Self.lazyQueriedIsRoot
+            if (cfg.fastFlags & (1 << 10)) == 0 && collector.elementIsRoot() {
+                lazyResultFlags |= Self.lazyFlagIsRoot
+                return true
+            }
+            return false
         }
         return (lazyResultFlags & Self.lazyFlagIsRoot) != 0
     }
 
-    @inline(never)
-    private mutating func ensureIsRootSlow() -> Bool {
-        lazyQueriedMask |= Self.lazyQueriedIsRoot
-        if (cfg.fastFlags & (1 << 10)) == 0 && cursor == cursor.step(collectorNullCursor(), 2) {
-            lazyResultFlags |= Self.lazyFlagIsRoot
-            return true
-        }
-        return false
-    }
-
     @inline(always)
-    mutating func ensureIdKey() -> UInt64 {
+    mutating func ensureIdKey(_ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) -> UInt64 {
         if (lazyQueriedMask & Self.lazyQueriedId) == 0 {
             lazyQueriedMask |= Self.lazyQueriedId
-            cachedIdKey = WebCore.cursorAtomKey(cursor, 0, 0)
+            cachedIdKey = collector.elementAtomKey(0)
         }
         return cachedIdKey
     }
 
     @inline(always)
-    mutating func ensureTagLowerKey() -> UInt64 {
+    mutating func ensureTagLowerKey(_ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) -> UInt64 {
         if (lazyQueriedMask & Self.lazyQueriedTagLower) == 0 {
             lazyQueriedMask |= Self.lazyQueriedTagLower
-            cachedTagLowerKey = WebCore.cursorAtomKey(cursor, 2, 0)
+            cachedTagLowerKey = collector.elementAtomKey(2)
         }
         return cachedTagLowerKey
     }
 
     @inline(always)
-    mutating func ensureTagUpperKey() -> UInt64 {
+    mutating func ensureTagUpperKey(_ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) -> UInt64 {
         if (lazyQueriedMask & Self.lazyQueriedTagUpper) == 0 {
-            return ensureTagUpperKeySlow()
-        }
-        return cachedTagUpperKey
-    }
-
-    @inline(never)
-    private mutating func ensureTagUpperKeySlow() -> UInt64 {
-        lazyQueriedMask |= Self.lazyQueriedTagUpper
-        if let el = cursor.targetElement() {
-            cachedTagUpperKey = WebCore.atomStringIdentity(WebCore.elementLocalNameCopy(el))
+            lazyQueriedMask |= Self.lazyQueriedTagUpper
+            cachedTagUpperKey = collector.elementAtomKey(3)
         }
         return cachedTagUpperKey
     }
 
     @inline(always)
-    mutating func ensureClassIds(ws: inout CollectorWorkspace) {
+    mutating func ensureClassIds(ws: inout CollectorWorkspace, _ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) {
         if (lazyQueriedMask & Self.lazyQueriedClasses) != 0 {
             return
         }
         lazyQueriedMask |= Self.lazyQueriedClasses
-        var inlineSpan = inlineClassIds.mutableSpan
-        let total = Int(WebCore.cursorFillClassKeys(cursor, &inlineSpan))
+        var inlineSpan = ws.buffers.inlineClassIds.mutableSpan
+        let total = Int(collector.fillElementClassKeys(&inlineSpan))
         cachedClassCount = total
         if total > 8 {
-            fillOverflowClassIds(ws: &ws, total: total)
+            fillOverflowClassIds(ws: &ws, collector, total: total)
         }
     }
 
     @inline(never)
-    private mutating func fillOverflowClassIds(ws: inout CollectorWorkspace, total: Int) {
-        if ws.buffers.overflowClassIds.count < total {
-            ws.buffers.overflowClassIds.append(
-                contentsOf: repeatElement(0, count: total &- ws.buffers.overflowClassIds.count)
-            )
+    private mutating func fillOverflowClassIds(
+        ws: inout CollectorWorkspace,
+        _ collector: borrowing WebCore.Style.ElementRuleCollectorFacade,
+        total: Int
+    ) {
+        while ws.buffers.overflowClassIds.count < total {
+            ws.buffers.overflowClassIds.append(0)
         }
         var overflowSpan = ws.buffers.overflowClassIds.mutableSpan
-        _ = WebCore.cursorFillClassKeys(cursor, &overflowSpan)
+        _ = collector.fillElementClassKeys(&overflowSpan)
     }
 
     @inline(always)
-    mutating func ensureAttrLowerIds(ws: inout CollectorWorkspace) {
+    mutating func ensureAttrLowerIds(ws: inout CollectorWorkspace, _ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) {
         if (lazyQueriedMask & Self.lazyQueriedAttrLower) != 0 {
             return
         }
         lazyQueriedMask |= Self.lazyQueriedAttrLower
-        var inlineSpan = inlineAttrLowerIds.mutableSpan
-        let total = Int(WebCore.cursorFillAttrKeys(cursor, &inlineSpan, true))
+        var inlineSpan = ws.buffers.inlineAttrLowerIds.mutableSpan
+        let total = Int(collector.fillElementAttrKeys(&inlineSpan, true))
         cachedAttrLowerCount = total
         if total > 8 {
-            fillOverflowAttrLowerIds(ws: &ws, total: total)
+            fillOverflowAttrLowerIds(ws: &ws, collector, total: total)
         }
     }
 
     @inline(never)
-    private mutating func fillOverflowAttrLowerIds(ws: inout CollectorWorkspace, total: Int) {
-        if ws.buffers.overflowAttrLowerIds.count < total {
-            ws.buffers.overflowAttrLowerIds.append(
-                contentsOf: repeatElement(0, count: total &- ws.buffers.overflowAttrLowerIds.count)
-            )
+    private mutating func fillOverflowAttrLowerIds(
+        ws: inout CollectorWorkspace,
+        _ collector: borrowing WebCore.Style.ElementRuleCollectorFacade,
+        total: Int
+    ) {
+        while ws.buffers.overflowAttrLowerIds.count < total {
+            ws.buffers.overflowAttrLowerIds.append(0)
         }
         var overflowSpan = ws.buffers.overflowAttrLowerIds.mutableSpan
-        _ = WebCore.cursorFillAttrKeys(cursor, &overflowSpan, true)
+        _ = collector.fillElementAttrKeys(&overflowSpan, true)
     }
 
     @inline(always)
-    mutating func ensureAttrLocalIds(ws: inout CollectorWorkspace) {
+    mutating func ensureAttrLocalIds(ws: inout CollectorWorkspace, _ collector: borrowing WebCore.Style.ElementRuleCollectorFacade) {
         if (lazyQueriedMask & Self.lazyQueriedAttrLocal) != 0 {
             return
         }
         lazyQueriedMask |= Self.lazyQueriedAttrLocal
-        var inlineSpan = inlineAttrLocalIds.mutableSpan
-        let total = Int(WebCore.cursorFillAttrKeys(cursor, &inlineSpan, false))
+        var inlineSpan = ws.buffers.inlineAttrLocalIds.mutableSpan
+        let total = Int(collector.fillElementAttrKeys(&inlineSpan, false))
         cachedAttrLocalCount = total
         if total > 8 {
-            fillOverflowAttrLocalIds(ws: &ws, total: total)
+            fillOverflowAttrLocalIds(ws: &ws, collector, total: total)
         }
     }
 
     @inline(never)
-    private mutating func fillOverflowAttrLocalIds(ws: inout CollectorWorkspace, total: Int) {
-        if ws.buffers.overflowAttrLocalIds.count < total {
-            ws.buffers.overflowAttrLocalIds.append(
-                contentsOf: repeatElement(0, count: total &- ws.buffers.overflowAttrLocalIds.count)
-            )
+    private mutating func fillOverflowAttrLocalIds(
+        ws: inout CollectorWorkspace,
+        _ collector: borrowing WebCore.Style.ElementRuleCollectorFacade,
+        total: Int
+    ) {
+        while ws.buffers.overflowAttrLocalIds.count < total {
+            ws.buffers.overflowAttrLocalIds.append(0)
         }
         var overflowSpan = ws.buffers.overflowAttrLocalIds.mutableSpan
-        _ = WebCore.cursorFillAttrKeys(cursor, &overflowSpan, false)
+        _ = collector.fillElementAttrKeys(&overflowSpan, false)
     }
 }
 
-/// Pooled collector session reusing workspace scratch buffers across elements (`Optional.take()` + `consume` at pass boundary).
+private struct CollectorSessionStorage: ~Copyable {
+    var workspace = CollectorWorkspace()
+    var frozenCache = FrozenRuleSetCache()
+}
+
+/// Pooled collector session mutated in place; re-entrancy (e.g. `SelectFallbackButtonElement::resolveCustomStyle`)
+/// is guarded in C++ `ElementRuleCollectorState` via `SwiftScopeRuleSetsHolder::collectorInUse` + `fallbackSession`,
+/// so `swiftElementCollectorMatchRules` takes a single exclusive access to `&session.storage`.
 @_expose(Cxx)
 final class SwiftCollectorSession {
-    fileprivate var buffers: CollectorSessionBuffers? = CollectorSessionBuffers()
-    fileprivate var frozenCache: FrozenRuleSetCache? = FrozenRuleSetCache()
+    fileprivate var storage = CollectorSessionStorage()
     fileprivate var visitedRuleSet: SwiftRuleSetObject?
 
     @_expose(Cxx)
@@ -731,12 +681,13 @@ final class SwiftCollectorSession {
 
 @inline(never)
 private func buildCollectorScopeChains(
+    collector: inout WebCore.Style.ElementRuleCollectorFacade,
     ws: inout CollectorWorkspace,
     pass: inout ElementPassState,
     inUAShadow: Bool,
     uaPartIsNonNull: Bool
 ) {
-    let elementCursor = pass.cursor
+    let elementCursor = collector.elementCursor()
     let fastFlags = pass.cfg.fastFlags
     let nullCursor = collectorNullCursor()
 
@@ -807,13 +758,13 @@ private func finishScopeEvaluation(
     result: ScopeMemoValue
 ) -> ScopeMemoValue {
     if !workspace.buffers.scopeScratchA.isEmpty {
-        workspace.buffers.scopeScratchA.removeAll(keepingCapacity: true)
+        workspace.buffers.scopeScratchA.removeAll()
     }
     if !workspace.buffers.scopeScratchB.isEmpty {
-        workspace.buffers.scopeScratchB.removeAll(keepingCapacity: true)
+        workspace.buffers.scopeScratchB.removeAll()
     }
     if !workspace.buffers.scopeWithinScratch.isEmpty {
-        workspace.buffers.scopeWithinScratch.removeAll(keepingCapacity: true)
+        workspace.buffers.scopeWithinScratch.removeAll()
     }
     workspace.storeScopeMemo(scopeRuleId: scopeRuleId, scopeOrdinal: scopeOrdinal, value: result)
     return result
@@ -885,7 +836,7 @@ private func evaluateScopeRules(
         prevOverflow = curOverflow
         if prevOverflow {
             swap(&workspace.buffers.scopeScratchA, &workspace.buffers.scopeScratchB)
-            workspace.buffers.scopeScratchA.removeAll(keepingCapacity: true)
+            workspace.buffers.scopeScratchA.removeAll()
         }
         curCount = 0
         curOverflow = false
@@ -971,7 +922,7 @@ private func evaluateScopeRules(
                             } else {
                                 if !curOverflow {
                                     workspace.buffers.hasScratchToReset = true
-                                    workspace.buffers.scopeScratchA.removeAll(keepingCapacity: true)
+                                    workspace.buffers.scopeScratchA.removeAll()
                                     if workspace.buffers.scopeScratchA.capacity < 8 {
                                         workspace.buffers.scopeScratchA.reserveCapacity(8)
                                     }
@@ -1020,7 +971,7 @@ private func evaluateScopeRules(
                                 } else {
                                     if !curOverflow {
                                         workspace.buffers.hasScratchToReset = true
-                                        workspace.buffers.scopeScratchA.removeAll(keepingCapacity: true)
+                                        workspace.buffers.scopeScratchA.removeAll()
                                         workspace.buffers.scopeScratchA.reserveCapacity(8)
                                         var k = 0
                                         while k < curCount {
@@ -1082,7 +1033,7 @@ private func evaluateScopeRules(
                     } else {
                         if !curOverflow {
                             workspace.buffers.hasScratchToReset = true
-                            workspace.buffers.scopeScratchA.removeAll(keepingCapacity: true)
+                            workspace.buffers.scopeScratchA.removeAll()
                             workspace.buffers.scopeScratchA.reserveCapacity(8)
                             var k = 0
                             while k < curCount {
@@ -1114,7 +1065,7 @@ private func evaluateScopeRules(
             var nextCount = 0
             var nextOverflow = false
             if curOverflow {
-                workspace.buffers.scopeWithinScratch.removeAll(keepingCapacity: true)
+                workspace.buffers.scopeWithinScratch.removeAll()
                 if workspace.buffers.scopeWithinScratch.capacity < curCount {
                     workspace.buffers.scopeWithinScratch.reserveCapacity(curCount)
                 }
@@ -1174,7 +1125,7 @@ private func evaluateScopeRules(
                     } else {
                         if !nextOverflow {
                             workspace.buffers.hasScratchToReset = true
-                            workspace.buffers.scopeWithinScratch.removeAll(keepingCapacity: true)
+                            workspace.buffers.scopeWithinScratch.removeAll()
                             workspace.buffers.scopeWithinScratch.reserveCapacity(8)
                             var k = 0
                             while k < nextCount {
@@ -1296,7 +1247,8 @@ private func collectorVisitScopedOrContainerCandidate(
         && !cfg.hasNamedViewTransitionPseudo
     let checkOp: UInt8 = 2
     let nullCursor = collectorNullCursor()
-    let csMeta = candIdx < frozen.containerScopeEntries.count
+    let csMeta =
+        candIdx < frozen.containerScopeEntries.count
         ? frozen.containerScopeEntries[candIdx]
         : ColdContainerScopeMeta(containerQueryId: 0, scopeRuleId: 0)
 
@@ -1320,6 +1272,7 @@ private func collectorVisitScopedOrContainerCandidate(
         | (generatesBox ? 0x8000_0000 : 0)
 
     if csMeta.scopeRuleId != 0 {
+        let elementCursor = collector.elementCursor()
         if !cfg.hasRequestedPseudoElement
             && scopeOrdinal == CollectorScopeOrdinal.element
         {
@@ -1328,7 +1281,7 @@ private func collectorVisitScopedOrContainerCandidate(
             if !isQuirks {
                 if resolvingMode == 0 && slot < frozen.selectorStorages.count {
                     if WebCore.cursorMatchesRightmostCompoundFast(
-                        pass.cursor,
+                        elementCursor,
                         frozen.selectorStorages.span[slot],
                         false,
                         cold.selectorIndex
@@ -1337,7 +1290,7 @@ private func collectorVisitScopedOrContainerCandidate(
                     }
                 } else if slot < frozen.selectorLists.count {
                     if WebCore.cursorMatchesListRightmostFast(
-                        pass.cursor,
+                        elementCursor,
                         frozen.selectorLists.span[slot],
                         false,
                         cold.selectorIndex,
@@ -1352,7 +1305,7 @@ private func collectorVisitScopedOrContainerCandidate(
         let scopeResult = evaluateScopeRules(
             collector: &collector,
             workspace: &workspace,
-            elementCursor: pass.cursor,
+            elementCursor: elementCursor,
             fastFlags: cfg.fastFlags,
             resolvingMode: resolvingMode,
             frozen: frozen,
@@ -1383,7 +1336,7 @@ private func collectorVisitScopedOrContainerCandidate(
                         storage: storagesSpan[slot],
                         list: listsSpan[slot],
                         startIndex: cold.selectorIndex,
-                        element: pass.cursor,
+                        element: elementCursor,
                         scopeRoot: root.elementCursor,
                         scopeIsDocument: root.elementCursor.isNull(),
                         hasExplicitScope: true,
@@ -1391,7 +1344,7 @@ private func collectorVisitScopedOrContainerCandidate(
                         hasSelectorMatchingState: pass.cfg.hasSelectorFilter,
                         resolvingMode: resolvingMode,
                         requestedPseudoType: reqPseudoByte,
-                        requestedPseudoName: pass.requestedPseudoNameOpt ?? WTF.AtomString(),
+                        requestedPseudoName: collector.requestedPseudoName(),
                         styleScopeOrdinal: scopeOrdinal,
                         skipRightmostFast: false,
                         collector: &collector
@@ -1478,7 +1431,7 @@ private func collectorVisitScopedOrContainerCandidate(
                 storage: storagesSpan[slot],
                 list: listsSpan[slot],
                 startIndex: cold.selectorIndex,
-                element: pass.cursor,
+                element: collector.elementCursor(),
                 scopeRoot: nullCursor,
                 scopeIsDocument: false,
                 hasExplicitScope: false,
@@ -1486,7 +1439,7 @@ private func collectorVisitScopedOrContainerCandidate(
                 hasSelectorMatchingState: pass.cfg.hasSelectorFilter,
                 resolvingMode: resolvingMode,
                 requestedPseudoType: reqPseudoByte,
-                requestedPseudoName: pass.requestedPseudoNameOpt ?? WTF.AtomString(),
+                requestedPseudoName: collector.requestedPseudoName(),
                 styleScopeOrdinal: scopeOrdinal,
                 skipRightmostFast: false,
                 collector: &collector
@@ -1558,7 +1511,7 @@ private func collectorRunNoJITCandidate(
         storage: storagesSpan[slot],
         list: listsSpan[slot],
         startIndex: cold.selectorIndex,
-        element: pass.cursor,
+        element: collector.elementCursor(),
         scopeRoot: collectorNullCursor(),
         scopeIsDocument: false,
         hasExplicitScope: false,
@@ -1566,7 +1519,7 @@ private func collectorRunNoJITCandidate(
         hasSelectorMatchingState: cfg.hasSelectorFilter,
         resolvingMode: cfg.mode.rawValue,
         requestedPseudoType: reqPseudoByte,
-        requestedPseudoName: pass.requestedPseudoNameOpt ?? WTF.AtomString(),
+        requestedPseudoName: collector.requestedPseudoName(),
         styleScopeOrdinal: scopeOrdinal,
         skipRightmostFast: true,
         collector: &collector
@@ -1577,8 +1530,10 @@ private func collectorRunNoJITCandidate(
     return m ? (true, cold.specificity) : (false, 0)
 }
 
-/// Cold `@inline(never)` post-Bloom matcher (JIT, NoJIT, and shadow) so `collectorVisitCandidateSpan` keeps `filterBytes` in a register with `RefC = 0` and `COW = 0`.
-@inline(never)
+/// Hot `@inline(always)` post-Bloom matcher so pure fast-hash rules and `ALWAYS_INLINE` `checkRuleFast`
+/// (`SimpleSelectorChecker` JIT `blr`) execute directly inside `collectorVisitCandidateSpan` without
+/// a 14-argument call boundary; `@container`/`@scope` and NoJIT fallbacks remain `@inline(never)`.
+@inline(always)
 private func collectorMatchPostBloomJITCandidate(
     candIdx: Int,
     hot: HotRuleEntry,
@@ -1692,7 +1647,7 @@ private func collectorMatchPostBloomJITCandidate(
 }
 
 /// General post-Bloom matcher for disabled rules, requested pseudo-elements, or named view-transition pseudos.
-@inline(never)
+@inline(always)
 private func collectorMatchGeneralCandidate(
     candIdx: Int,
     hot: HotRuleEntry,
@@ -1815,168 +1770,247 @@ private func collectorMatchGeneralCandidate(
     return false
 }
 
-/// Cold general loop for disabled rules, requested pseudo-elements, or named view-transition pseudos.
+/// Outlined cold loop for Inspector-disabled rules, named view-transition pseudos, or non-Bloom buckets.
+@inline(never)
+private func collectorVisitCandidateSpanGeneralSlow(
+    offset: Int,
+    endIdx: Int,
+    ctx: borrowing RuleVisitContext,
+    workspace: inout CollectorWorkspace,
+    collector: inout WebCore.Style.ElementRuleCollectorFacade,
+    frozen: borrowing FrozenRuleSet,
+    pass: borrowing ElementPassState
+) -> Bool {
+    let hotSpan = ctx.hotSpan
+    let coldSpan = ctx.coldSpan
+    let filterBytes = ctx.filterBytes
+    let params = ctx.params
+    let hasDisabled = params.hasDisabled
+    let hasRequestedPseudoElement = pass.cfg.hasRequestedPseudoElement
+    let hasBloom = ctx.hasBloom
+    var idx = offset
+    while idx < endIdx {
+        let candIdx = idx
+        let hot = hotSpan[candIdx]
+        idx &+= 1
+        let flags = hot.flags
+        if (flags & HotRuleEntry.flagIsEnabled) == 0 {
+            continue
+        }
+        if hasDisabled, isRuleDisabled(pos: hot.position, workspace: workspace, collector: collector) {
+            continue
+        }
+        if (flags & HotRuleEntry.flagCanMatchPseudo) == 0 && hasRequestedPseudoElement {
+            continue
+        }
+        if hasBloom && hot.h0 != 0 && collectorBloomFastReject(filterBytes, hot.h0, hot.h1, hot.h2, hot.h3) {
+            continue
+        }
+        if collectorMatchGeneralCandidate(
+            candIdx: candIdx,
+            hot: hot,
+            coldSpan: coldSpan,
+            workspace: &workspace,
+            collector: &collector,
+            frozen: frozen,
+            pass: pass,
+            params: params
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
+/// Hot `::before`/`::after` pseudo-element candidate loop (7 GP regs, 0 stack-arg spills, single inlined candidate body).
 @inline(never)
 private func collectorVisitCandidateSpanGeneral(
     offset: Int,
     endIdx: Int,
-    hotSpan: Span<HotRuleEntry>,
-    coldSpan: Span<ColdRuleMetadata>,
-    filterBytes: Span<UInt8>,
+    ctx: borrowing RuleVisitContext,
     workspace: inout CollectorWorkspace,
     collector: inout WebCore.Style.ElementRuleCollectorFacade,
     frozen: borrowing FrozenRuleSet,
-    pass: borrowing ElementPassState,
-    params: borrowing RuleVisitParams
+    pass: borrowing ElementPassState
 ) -> Bool {
-    let hasDisabled = params.hasDisabled
+    let params = ctx.params
+    let hasBloom = ctx.hasBloom
     let hasRequestedPseudoElement = pass.cfg.hasRequestedPseudoElement
+    if params.hasDisabled || !hasRequestedPseudoElement || !hasBloom {
+        return collectorVisitCandidateSpanGeneralSlow(
+            offset: offset,
+            endIdx: endIdx,
+            ctx: ctx,
+            workspace: &workspace,
+            collector: &collector,
+            frozen: frozen,
+            pass: pass
+        )
+    }
+    let hotSpan = ctx.hotSpan
+    let coldSpan = ctx.coldSpan
+    let filterBytes = ctx.filterBytes
+    let reqFlags = HotRuleEntry.flagIsEnabled | HotRuleEntry.flagCanMatchPseudo
     var idx = offset
-    if params.bucketMode == 0 && filterBytes.count >= bloomTableSize {
-        while idx < endIdx {
-            let candIdx = idx
-            let hot = hotSpan[candIdx]
-            idx &+= 1
-            let flags = hot.flags
-            if (flags & HotRuleEntry.flagIsEnabled) == 0 {
-                continue
-            }
-            if hasDisabled, isRuleDisabled(pos: hot.position, workspace: workspace, collector: collector) {
-                continue
-            }
-            if (flags & HotRuleEntry.flagCanMatchPseudo) == 0 && hasRequestedPseudoElement {
-                continue
-            }
-            if hot.h0 != 0 && collectorBloomFastReject(filterBytes, hot.h0, hot.h1, hot.h2, hot.h3) {
-                continue
-            }
-            if collectorMatchGeneralCandidate(
-                candIdx: candIdx,
-                hot: hot,
-                coldSpan: coldSpan,
-                workspace: &workspace,
-                collector: &collector,
-                frozen: frozen,
-                pass: pass,
-                params: params
-            ) {
-                return true
-            }
+    while idx < endIdx {
+        let candIdx = idx
+        let hot = hotSpan[candIdx]
+        idx &+= 1
+        if (hot.flags & reqFlags) != reqFlags {
+            continue
         }
-    } else {
-        while idx < endIdx {
-            let candIdx = idx
-            let hot = hotSpan[candIdx]
-            idx &+= 1
-            let flags = hot.flags
-            if (flags & HotRuleEntry.flagIsEnabled) == 0 {
-                continue
-            }
-            if hasDisabled, isRuleDisabled(pos: hot.position, workspace: workspace, collector: collector) {
-                continue
-            }
-            if (flags & HotRuleEntry.flagCanMatchPseudo) == 0 && hasRequestedPseudoElement {
-                continue
-            }
-            if collectorMatchGeneralCandidate(
-                candIdx: candIdx,
-                hot: hot,
-                coldSpan: coldSpan,
-                workspace: &workspace,
-                collector: &collector,
-                frozen: frozen,
-                pass: pass,
-                params: params
-            ) {
-                return true
-            }
+        if hot.h0 != 0 && collectorBloomFastReject(filterBytes, hot.h0, hot.h1, hot.h2, hot.h3) {
+            continue
+        }
+        if collectorMatchGeneralCandidate(
+            candIdx: candIdx,
+            hot: hot,
+            coldSpan: coldSpan,
+            workspace: &workspace,
+            collector: &collector,
+            frozen: frozen,
+            pass: pass,
+            params: params
+        ) {
+            return true
         }
     }
     return false
+}
+
+/// Outlined cold loop when no ancestor Bloom filter is active (shadow `:host`/`::slotted`/`::part` or `getMatchedCSSRules`).
+@inline(never)
+private func collectorVisitCandidateSpanNoBloom(
+    offset: Int,
+    endIdx: Int,
+    ctx: borrowing RuleVisitContext,
+    workspace: inout CollectorWorkspace,
+    collector: inout WebCore.Style.ElementRuleCollectorFacade,
+    frozen: borrowing FrozenRuleSet,
+    pass: borrowing ElementPassState
+) -> Bool {
+    let hotSpan = ctx.hotSpan
+    let coldSpan = ctx.coldSpan
+    let params = ctx.params
+    var idx = offset
+    while idx < endIdx {
+        let candIdx = idx
+        let hot = hotSpan[candIdx]
+        idx &+= 1
+        if (hot.flags & HotRuleEntry.flagIsEnabled) == 0 {
+            continue
+        }
+        if collectorMatchPostBloomJITCandidate(
+            candIdx: candIdx,
+            hot: hot,
+            coldSpan: coldSpan,
+            workspace: &workspace,
+            collector: &collector,
+            frozen: frozen,
+            pass: pass,
+            params: params
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
+/// Loop-invariant read-only RuleSet visit state packed into a single `borrowing` stack struct so
+/// `collectorVisitCandidateSpan` takes 7 GP registers (`0` stack-arg spills at all 17 call sites in
+/// `visitFrozenRuleSetDirect`) and `safeLimit` / `hasBloom` / `useGeneral` are computed once per RuleSet.
+private struct RuleVisitContext: ~Copyable, ~Escapable {
+    let hotSpan: Span<HotRuleEntry>
+    let coldSpan: Span<ColdRuleMetadata>
+    let filterBytes: Span<UInt8>
+    let params: RuleVisitParams
+    let safeLimit: Int
+    let hasBloom: Bool
+    let useGeneral: Bool
+
+    @_lifetime(copy hotSpan, copy coldSpan, copy filterBytes)
+    @inline(always)
+    init(
+        hotSpan: Span<HotRuleEntry>,
+        coldSpan: Span<ColdRuleMetadata>,
+        filterBytes: Span<UInt8>,
+        params: RuleVisitParams,
+        cfg: CollectorConfig
+    ) {
+        self.hotSpan = hotSpan
+        self.coldSpan = coldSpan
+        self.filterBytes = filterBytes
+        self.params = params
+        self.safeLimit = min(hotSpan.count, coldSpan.count)
+        self.hasBloom = params.bucketMode == 0 && filterBytes.count >= bloomTableSize
+        self.useGeneral = params.hasDisabled || cfg.hasRequestedPseudoElement || cfg.hasNamedViewTransitionPseudo
+    }
 }
 
 /// Evaluates `hotSpan[offset ..< offset + count]` in-place, returning `true` when `styleInvalidation` mode matched early.
 private func collectorVisitCandidateSpan(
     offset: Int,
     count: Int,
-    hotSpan: Span<HotRuleEntry>,
-    coldSpan: Span<ColdRuleMetadata>,
-    filterBytes: Span<UInt8>,
+    ctx: borrowing RuleVisitContext,
     workspace: inout CollectorWorkspace,
     collector: inout WebCore.Style.ElementRuleCollectorFacade,
     frozen: borrowing FrozenRuleSet,
-    pass: borrowing ElementPassState,
-    params: RuleVisitParams
+    pass: borrowing ElementPassState
 ) -> Bool {
-    let safeLimit = min(hotSpan.count, coldSpan.count)
+    let safeLimit = ctx.safeLimit
     if count <= 0 || offset < 0 || offset >= safeLimit {
         return false
     }
     let endIdx = min(offset &+ count, safeLimit)
-    let cfg = pass.cfg
-    if params.hasDisabled
-        || cfg.hasRequestedPseudoElement
-        || cfg.hasNamedViewTransitionPseudo
-    {
+    if ctx.useGeneral {
         return collectorVisitCandidateSpanGeneral(
             offset: offset,
             endIdx: endIdx,
-            hotSpan: hotSpan,
+            ctx: ctx,
+            workspace: &workspace,
+            collector: &collector,
+            frozen: frozen,
+            pass: pass
+        )
+    }
+    if !ctx.hasBloom {
+        return collectorVisitCandidateSpanNoBloom(
+            offset: offset,
+            endIdx: endIdx,
+            ctx: ctx,
+            workspace: &workspace,
+            collector: &collector,
+            frozen: frozen,
+            pass: pass
+        )
+    }
+
+    let hotSpan = ctx.hotSpan
+    let coldSpan = ctx.coldSpan
+    let filterBytes = ctx.filterBytes
+    let params = ctx.params
+    var idx = offset
+    while idx < endIdx {
+        let candIdx = idx
+        let hot = hotSpan[candIdx]
+        idx &+= 1
+        if (hot.flags & HotRuleEntry.flagIsEnabled) == 0 {
+            continue
+        }
+        if hot.h0 != 0 && collectorBloomFastReject(filterBytes, hot.h0, hot.h1, hot.h2, hot.h3) {
+            continue
+        }
+        if collectorMatchPostBloomJITCandidate(
+            candIdx: candIdx,
+            hot: hot,
             coldSpan: coldSpan,
-            filterBytes: filterBytes,
             workspace: &workspace,
             collector: &collector,
             frozen: frozen,
             pass: pass,
             params: params
-        )
-    }
-
-    var idx = offset
-    if params.bucketMode == 0 && filterBytes.count >= bloomTableSize {
-        while idx < endIdx {
-            let candIdx = idx
-            let hot = hotSpan[candIdx]
-            idx &+= 1
-            if (hot.flags & HotRuleEntry.flagIsEnabled) == 0 {
-                continue
-            }
-            if hot.h0 != 0 && collectorBloomFastReject(filterBytes, hot.h0, hot.h1, hot.h2, hot.h3) {
-                continue
-            }
-            if collectorMatchPostBloomJITCandidate(
-                candIdx: candIdx,
-                hot: hot,
-                coldSpan: coldSpan,
-                workspace: &workspace,
-                collector: &collector,
-                frozen: frozen,
-                pass: pass,
-                params: params
-            ) {
-                return true
-            }
-        }
-    } else {
-        while idx < endIdx {
-            let candIdx = idx
-            let hot = hotSpan[candIdx]
-            idx &+= 1
-            if (hot.flags & HotRuleEntry.flagIsEnabled) == 0 {
-                continue
-            }
-            if collectorMatchPostBloomJITCandidate(
-                candIdx: candIdx,
-                hot: hot,
-                coldSpan: coldSpan,
-                workspace: &workspace,
-                collector: &collector,
-                frozen: frozen,
-                pass: pass,
-                params: params
-            ) {
-                return true
-            }
+        ) {
+            return true
         }
     }
     return false
@@ -1988,33 +2022,40 @@ private func visitFrozenRuleSetSpecialBuckets(
     frozen: borrowing FrozenRuleSet,
     mask: UInt32,
     bucketsSpan: Span<RuleBucketSlot>,
-    hotSpan: Span<HotRuleEntry>,
-    coldSpan: Span<ColdRuleMetadata>,
-    filterSpan: Span<UInt8>,
+    ctx: borrowing RuleVisitContext,
     ws: inout CollectorWorkspace,
     pass: inout ElementPassState,
-    collector: inout WebCore.Style.ElementRuleCollectorFacade,
-    params: RuleVisitParams
+    collector: inout WebCore.Style.ElementRuleCollectorFacade
 ) {
-    switch params.bucketMode {
+    switch ctx.params.bucketMode {
     case 1:
         if (mask & FrozenRuleSet.maskHost) != 0 {
             let r = frozen.hostRulesRange
-            if r.count > 0 && collectorVisitCandidateSpan(
-                offset: Int(r.offset), count: Int(r.count),
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if r.count > 0
+                && collectorVisitCandidateSpan(
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
         if (mask & FrozenRuleSet.maskShadowHostUniversal) != 0 {
             let r = frozen.shadowHostUniversalRulesRange
             if r.count > 0 {
                 _ = collectorVisitCandidateSpan(
-                    offset: Int(r.offset), count: Int(r.count),
-                    hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                    workspace: &ws, collector: &collector, frozen: frozen,
-                    pass: pass, params: params
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
                 )
             }
         }
@@ -2024,10 +2065,13 @@ private func visitFrozenRuleSetSpecialBuckets(
             let r = frozen.slottedRulesRange
             if r.count > 0 {
                 _ = collectorVisitCandidateSpan(
-                    offset: Int(r.offset), count: Int(r.count),
-                    hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                    workspace: &ws, collector: &collector, frozen: frozen,
-                    pass: pass, params: params
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
                 )
             }
         }
@@ -2037,34 +2081,47 @@ private func visitFrozenRuleSetSpecialBuckets(
             let r = frozen.partRulesRange
             if r.count > 0 {
                 _ = collectorVisitCandidateSpan(
-                    offset: Int(r.offset), count: Int(r.count),
-                    hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                    workspace: &ws, collector: &collector, frozen: frozen,
-                    pass: pass, params: params
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
                 )
             }
         }
 
     default:
-        if (mask & FrozenRuleSet.maskCue) != 0 && pass.ensureMayMatchCue() {
+        if (mask & FrozenRuleSet.maskCue) != 0 && pass.mayMatchCue() {
             let r = frozen.cueRulesRange
-            if r.count > 0 && collectorVisitCandidateSpan(
-                offset: Int(r.offset), count: Int(r.count),
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if r.count > 0
+                && collectorVisitCandidateSpan(
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
         if (mask & FrozenRuleSet.maskShadowPseudo) != 0 {
-            let partId = pass.ensureUAPartId()
+            let partId = pass.ensureUAPartId(collector)
             if partId != 0 {
                 let (off, cnt) = frozen.lookupShadowPseudo(bucketsSpan, partId)
                 if cnt > 0 {
                     _ = collectorVisitCandidateSpan(
-                        offset: off, count: cnt,
-                        hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                        workspace: &ws, collector: &collector, frozen: frozen,
-                        pass: pass, params: params
+                        offset: off,
+                        count: cnt,
+                        ctx: ctx,
+                        workspace: &ws,
+                        collector: &collector,
+                        frozen: frozen,
+                        pass: pass
                     )
                 }
             }
@@ -2134,26 +2191,28 @@ private func visitFrozenRuleSetDirect(
     if hasDisabled {
         var w: UInt32 = 0
         while w < 8 {
-            ws.disabledWords[Int(w)] = collector.disabledWord(w)
+            ws.buffers.disabledWords[Int(w)] = collector.disabledWord(w)
             w &+= 1
         }
     }
     let bucketsSpan = frozen.allBuckets.span
-    let hotSpan = frozen.hotEntries.span
-    let coldSpan = frozen.coldEntries.span
+    let ctx = RuleVisitContext(
+        hotSpan: frozen.hotEntries.span,
+        coldSpan: frozen.coldEntries.span,
+        filterBytes: filterSpan,
+        params: params,
+        cfg: pass.cfg
+    )
 
     if bucketMode != 0 {
         visitFrozenRuleSetSpecialBuckets(
             frozen: frozen,
             mask: mask,
             bucketsSpan: bucketsSpan,
-            hotSpan: hotSpan,
-            coldSpan: coldSpan,
-            filterSpan: filterSpan,
+            ctx: ctx,
             ws: &ws,
             pass: &pass,
-            collector: &collector,
-            params: params
+            collector: &collector
         )
         return
     }
@@ -2162,56 +2221,84 @@ private func visitFrozenRuleSetDirect(
     // uaShadowPseudo -> id -> class[0..<classCount] -> attr[0..<attrCount] -> namedPseudoElement
     // -> link -> focus -> focusVisible -> fullscreen -> root -> tag -> universal -> universalPseudoElement.
     if pass.cfg.inUAShadowTree {
-        if (mask & FrozenRuleSet.maskCue) != 0 && pass.ensureMayMatchCue() {
+        if (mask & FrozenRuleSet.maskCue) != 0 && pass.mayMatchCue() {
             let r = frozen.cueRulesRange
-            if r.count > 0 && collectorVisitCandidateSpan(
-                offset: Int(r.offset), count: Int(r.count),
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if r.count > 0
+                && collectorVisitCandidateSpan(
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
         if (mask & FrozenRuleSet.maskShadowPseudo) != 0 {
-            let partId = pass.ensureUAPartId()
+            let partId = pass.ensureUAPartId(collector)
             if partId != 0 {
                 let (off, cnt) = frozen.lookupShadowPseudo(bucketsSpan, partId)
-                if cnt > 0 && collectorVisitCandidateSpan(
-                    offset: off, count: cnt,
-                    hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                    workspace: &ws, collector: &collector, frozen: frozen,
-                    pass: pass, params: params
-                ) { return }
+                if cnt > 0
+                    && collectorVisitCandidateSpan(
+                        offset: off,
+                        count: cnt,
+                        ctx: ctx,
+                        workspace: &ws,
+                        collector: &collector,
+                        frozen: frozen,
+                        pass: pass
+                    )
+                {
+                    return
+                }
             }
         }
     }
 
     if (mask & FrozenRuleSet.maskId) != 0 && (fastFlags & (1 << 0)) != 0 {
-        let idKey = pass.ensureIdKey()
+        let idKey = pass.ensureIdKey(collector)
         if idKey != 0 {
             let (off, cnt) = frozen.lookupId(bucketsSpan, idKey)
-            if cnt > 0 && collectorVisitCandidateSpan(
-                offset: off, count: cnt,
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if cnt > 0
+                && collectorVisitCandidateSpan(
+                    offset: off,
+                    count: cnt,
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
     }
 
     if (mask & FrozenRuleSet.maskClass) != 0 && (fastFlags & (1 << 1)) != 0 {
-        pass.ensureClassIds(ws: &ws)
+        pass.ensureClassIds(ws: &ws, collector)
         let totalClasses = pass.cachedClassCount
         if totalClasses > 0 {
             let inlineLimit = totalClasses < 8 ? totalClasses : 8
             var i = 0
             while i < inlineLimit {
-                let (off, cnt) = frozen.lookupClass(bucketsSpan, UInt64(pass.inlineClassIds[i]))
-                if cnt > 0 && collectorVisitCandidateSpan(
-                    offset: off, count: cnt,
-                    hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                    workspace: &ws, collector: &collector, frozen: frozen,
-                    pass: pass, params: params
-                ) { return }
+                let (off, cnt) = frozen.lookupClass(bucketsSpan, UInt64(ws.buffers.inlineClassIds[i]))
+                if cnt > 0
+                    && collectorVisitCandidateSpan(
+                        offset: off,
+                        count: cnt,
+                        ctx: ctx,
+                        workspace: &ws,
+                        collector: &collector,
+                        frozen: frozen,
+                        pass: pass
+                    )
+                {
+                    return
+                }
                 i &+= 1
             }
             if totalClasses > 8 {
@@ -2219,12 +2306,19 @@ private func visitFrozenRuleSetDirect(
                 var k = 8
                 while k < limit {
                     let (off, cnt) = frozen.lookupClass(bucketsSpan, UInt64(ws.buffers.overflowClassIds[k]))
-                    if cnt > 0 && collectorVisitCandidateSpan(
-                        offset: off, count: cnt,
-                        hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                        workspace: &ws, collector: &collector, frozen: frozen,
-                        pass: pass, params: params
-                    ) { return }
+                    if cnt > 0
+                        && collectorVisitCandidateSpan(
+                            offset: off,
+                            count: cnt,
+                            ctx: ctx,
+                            workspace: &ws,
+                            collector: &collector,
+                            frozen: frozen,
+                            pass: pass
+                        )
+                    {
+                        return
+                    }
                     k &+= 1
                 }
             }
@@ -2234,33 +2328,47 @@ private func visitFrozenRuleSetDirect(
     let attrMask = isCaseInsensitiveHTML ? FrozenRuleSet.maskAttrLower : FrozenRuleSet.maskAttrLocal
     if (mask & attrMask) != 0 && (fastFlags & (1 << 2)) != 0 {
         if isCaseInsensitiveHTML {
-            pass.ensureAttrLowerIds(ws: &ws)
+            pass.ensureAttrLowerIds(ws: &ws, collector)
             let totalAttrs = pass.cachedAttrLowerCount
             var i = 0
             while i < totalAttrs {
-                let attrKey = totalAttrs <= 8 ? UInt64(pass.inlineAttrLowerIds[i]) : UInt64(ws.buffers.overflowAttrLowerIds[i])
+                let attrKey = totalAttrs <= 8 ? UInt64(ws.buffers.inlineAttrLowerIds[i]) : UInt64(ws.buffers.overflowAttrLowerIds[i])
                 let (off, cnt) = frozen.lookupAttrLower(bucketsSpan, attrKey)
-                if cnt > 0 && collectorVisitCandidateSpan(
-                    offset: off, count: cnt,
-                    hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                    workspace: &ws, collector: &collector, frozen: frozen,
-                    pass: pass, params: params
-                ) { return }
+                if cnt > 0
+                    && collectorVisitCandidateSpan(
+                        offset: off,
+                        count: cnt,
+                        ctx: ctx,
+                        workspace: &ws,
+                        collector: &collector,
+                        frozen: frozen,
+                        pass: pass
+                    )
+                {
+                    return
+                }
                 i &+= 1
             }
         } else {
-            pass.ensureAttrLocalIds(ws: &ws)
+            pass.ensureAttrLocalIds(ws: &ws, collector)
             let totalAttrs = pass.cachedAttrLocalCount
             var i = 0
             while i < totalAttrs {
-                let attrKey = totalAttrs <= 8 ? UInt64(pass.inlineAttrLocalIds[i]) : UInt64(ws.buffers.overflowAttrLocalIds[i])
+                let attrKey = totalAttrs <= 8 ? UInt64(ws.buffers.inlineAttrLocalIds[i]) : UInt64(ws.buffers.overflowAttrLocalIds[i])
                 let (off, cnt) = frozen.lookupAttrLocal(bucketsSpan, attrKey)
-                if cnt > 0 && collectorVisitCandidateSpan(
-                    offset: off, count: cnt,
-                    hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                    workspace: &ws, collector: &collector, frozen: frozen,
-                    pass: pass, params: params
-                ) { return }
+                if cnt > 0
+                    && collectorVisitCandidateSpan(
+                        offset: off,
+                        count: cnt,
+                        ctx: ctx,
+                        workspace: &ws,
+                        collector: &collector,
+                        frozen: frozen,
+                        pass: pass
+                    )
+                {
+                    return
+                }
                 i &+= 1
             }
         }
@@ -2276,111 +2384,181 @@ private func visitFrozenRuleSetDirect(
                     var k = idOff
                     while k < idEnd {
                         let (off, cnt) = frozen.lookupShadowPseudo(bucketsSpan, hashIdsSpan[k])
-                        if cnt > 0 && collectorVisitCandidateSpan(
-                            offset: off, count: cnt,
-                            hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                            workspace: &ws, collector: &collector, frozen: frozen,
-                            pass: pass, params: params
-                        ) { return }
+                        if cnt > 0
+                            && collectorVisitCandidateSpan(
+                                offset: off,
+                                count: cnt,
+                                ctx: ctx,
+                                workspace: &ws,
+                                collector: &collector,
+                                frozen: frozen,
+                                pass: pass
+                            )
+                        {
+                            return
+                        }
                         k &+= 1
                     }
                 }
             }
         } else if (mask & FrozenRuleSet.maskNamedPseudo) != 0 {
             let (off, cnt) = frozen.lookupNamedPseudo(bucketsSpan, pass.cfg.requestedPseudoNameHash)
-            if cnt > 0 && collectorVisitCandidateSpan(
-                offset: off, count: cnt,
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if cnt > 0
+                && collectorVisitCandidateSpan(
+                    offset: off,
+                    count: cnt,
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
     }
 
     if (mask & FrozenRuleSet.maskLink) != 0 && (fastFlags & (1 << 9)) != 0 {
         let r = frozen.linkRulesRange
-        if r.count > 0 && collectorVisitCandidateSpan(
-            offset: Int(r.offset), count: Int(r.count),
-            hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-            workspace: &ws, collector: &collector, frozen: frozen,
-            pass: pass, params: params
-        ) { return }
+        if r.count > 0
+            && collectorVisitCandidateSpan(
+                offset: Int(r.offset),
+                count: Int(r.count),
+                ctx: ctx,
+                workspace: &ws,
+                collector: &collector,
+                frozen: frozen,
+                pass: pass
+            )
+        {
+            return
+        }
     }
     if (mask & (FrozenRuleSet.maskFocus | FrozenRuleSet.maskFocusVisible)) != 0 {
-        let focusFlags = pass.ensureFocusFlags()
+        let focusFlags = pass.ensureFocusFlags(&collector)
         if (focusFlags & ElementPassState.lazyFlagMatchesFocus) != 0
             && (mask & FrozenRuleSet.maskFocus) != 0
         {
             let r = frozen.focusRulesRange
-            if r.count > 0 && collectorVisitCandidateSpan(
-                offset: Int(r.offset), count: Int(r.count),
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if r.count > 0
+                && collectorVisitCandidateSpan(
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
         if (focusFlags & ElementPassState.lazyFlagMatchesFocusVisible) != 0
             && (mask & FrozenRuleSet.maskFocusVisible) != 0
         {
             let r = frozen.focusVisibleRulesRange
-            if r.count > 0 && collectorVisitCandidateSpan(
-                offset: Int(r.offset), count: Int(r.count),
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if r.count > 0
+                && collectorVisitCandidateSpan(
+                    offset: Int(r.offset),
+                    count: Int(r.count),
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
     }
-    if (mask & FrozenRuleSet.maskFullscreen) != 0 && pass.ensureDocFullscreen() {
+    if (mask & FrozenRuleSet.maskFullscreen) != 0 && pass.ensureDocFullscreen(&collector) {
         let r = frozen.fullscreenRulesRange
-        if r.count > 0 && collectorVisitCandidateSpan(
-            offset: Int(r.offset), count: Int(r.count),
-            hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-            workspace: &ws, collector: &collector, frozen: frozen,
-            pass: pass, params: params
-        ) { return }
+        if r.count > 0
+            && collectorVisitCandidateSpan(
+                offset: Int(r.offset),
+                count: Int(r.count),
+                ctx: ctx,
+                workspace: &ws,
+                collector: &collector,
+                frozen: frozen,
+                pass: pass
+            )
+        {
+            return
+        }
     }
-    if (mask & FrozenRuleSet.maskRoot) != 0 && pass.ensureIsRoot() {
+    if (mask & FrozenRuleSet.maskRoot) != 0 && pass.ensureIsRoot(collector) {
         let r = frozen.rootElementRulesRange
-        if r.count > 0 && collectorVisitCandidateSpan(
-            offset: Int(r.offset), count: Int(r.count),
-            hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-            workspace: &ws, collector: &collector, frozen: frozen,
-            pass: pass, params: params
-        ) { return }
+        if r.count > 0
+            && collectorVisitCandidateSpan(
+                offset: Int(r.offset),
+                count: Int(r.count),
+                ctx: ctx,
+                workspace: &ws,
+                collector: &collector,
+                frozen: frozen,
+                pass: pass
+            )
+        {
+            return
+        }
     }
 
     let tagMask = isCaseInsensitiveHTML ? FrozenRuleSet.maskTagLower : FrozenRuleSet.maskTagUpper
     if (mask & tagMask) != 0 {
         if isCaseInsensitiveHTML {
-            let tagId = pass.ensureTagLowerKey()
+            let tagId = pass.ensureTagLowerKey(collector)
             let (off, cnt) = frozen.lookupTagLower(bucketsSpan, tagId)
-            if cnt > 0 && collectorVisitCandidateSpan(
-                offset: off, count: cnt,
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if cnt > 0
+                && collectorVisitCandidateSpan(
+                    offset: off,
+                    count: cnt,
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         } else {
-            let tagId = pass.ensureTagUpperKey()
+            let tagId = pass.ensureTagUpperKey(collector)
             let (off, cnt) = frozen.lookupTagUpper(bucketsSpan, tagId)
-            if cnt > 0 && collectorVisitCandidateSpan(
-                offset: off, count: cnt,
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
-            ) { return }
+            if cnt > 0
+                && collectorVisitCandidateSpan(
+                    offset: off,
+                    count: cnt,
+                    ctx: ctx,
+                    workspace: &ws,
+                    collector: &collector,
+                    frozen: frozen,
+                    pass: pass
+                )
+            {
+                return
+            }
         }
     }
 
     if (mask & FrozenRuleSet.maskUniversal) != 0 {
         let r = frozen.universalRulesRange
-        if r.count > 0 && collectorVisitCandidateSpan(
-            offset: Int(r.offset), count: Int(r.count),
-            hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-            workspace: &ws, collector: &collector, frozen: frozen,
-            pass: pass, params: params
-        ) { return }
+        if r.count > 0
+            && collectorVisitCandidateSpan(
+                offset: Int(r.offset),
+                count: Int(r.count),
+                ctx: ctx,
+                workspace: &ws,
+                collector: &collector,
+                frozen: frozen,
+                pass: pass
+            )
+        {
+            return
+        }
     }
     if (mask & FrozenRuleSet.maskUniversalPseudo) != 0
         && pass.cfg.requestedPseudoType < 64
@@ -2389,10 +2567,13 @@ private func visitFrozenRuleSetDirect(
         let r = frozen.universalPseudoRulesRange
         if r.count > 0 {
             _ = collectorVisitCandidateSpan(
-                offset: Int(r.offset), count: Int(r.count),
-                hotSpan: hotSpan, coldSpan: coldSpan, filterBytes: filterSpan,
-                workspace: &ws, collector: &collector, frozen: frozen,
-                pass: pass, params: params
+                offset: Int(r.offset),
+                count: Int(r.count),
+                ctx: ctx,
+                workspace: &ws,
+                collector: &collector,
+                frozen: frozen,
+                pass: pass
             )
         }
     }
@@ -2420,10 +2601,6 @@ private func visitRuleSetSlow(
     let built = ensureFrozenRuleSet(rsObj)
     session.clearVisitedRuleSet()
     if cacheKey != 0 {
-        if frozenCache.keys.count != 64 {
-            frozenCache.keys = ContiguousArray<UInt32>(repeating: 0, count: 64)
-            frozenCache.frozens = ContiguousArray<FrozenRuleSet?>(repeating: nil, count: 64)
-        }
         let base = Int((cacheKey &* 0x9E37_79B1) >> 26) & ~1
         frozenCache.keys[base &+ 1] = frozenCache.keys[base]
         frozenCache.frozens[base &+ 1] = frozenCache.frozens[base]
@@ -2441,6 +2618,111 @@ private func visitRuleSetSlow(
         bucketMode: bucketMode,
         orderAfterUnscoped: orderAfterUnscoped,
         scopeOrdinalRaw: scopeOrdinalRaw
+    )
+}
+
+@inline(always)
+private func tryVisitCachedRuleSet(
+    _ frozenCache: borrowing FrozenRuleSetCache,
+    cacheKey: UInt32,
+    ruleSetSlot: UInt32,
+    hasDisabled: Bool,
+    ws: inout CollectorWorkspace,
+    pass: inout ElementPassState,
+    collector: inout WebCore.Style.ElementRuleCollectorFacade,
+    filterSpan: Span<UInt8>,
+    bucketMode: UInt8,
+    orderAfterUnscoped: Bool,
+    scopeOrdinalRaw: Int32
+) -> Bool {
+    let base = Int((cacheKey &* 0x9E37_79B1) >> 26) & ~1
+    let keysSpan = frozenCache.keys.span
+    let frozensSpan = frozenCache.frozens.span
+    if keysSpan[base] == cacheKey, let frozen = frozensSpan[base] {
+        visitFrozenRuleSetDirect(
+            frozen: frozen,
+            ruleSetSlot: ruleSetSlot,
+            hasDisabled: hasDisabled,
+            ws: &ws,
+            pass: &pass,
+            collector: &collector,
+            filterSpan: filterSpan,
+            bucketMode: bucketMode,
+            orderAfterUnscoped: orderAfterUnscoped,
+            scopeOrdinalRaw: scopeOrdinalRaw
+        )
+        return true
+    }
+    let alt = base &+ 1
+    if keysSpan[alt] == cacheKey, let frozen = frozensSpan[alt] {
+        visitFrozenRuleSetDirect(
+            frozen: frozen,
+            ruleSetSlot: ruleSetSlot,
+            hasDisabled: hasDisabled,
+            ws: &ws,
+            pass: &pass,
+            collector: &collector,
+            filterSpan: filterSpan,
+            bucketMode: bucketMode,
+            orderAfterUnscoped: orderAfterUnscoped,
+            scopeOrdinalRaw: scopeOrdinalRaw
+        )
+        return true
+    }
+    return false
+}
+
+/// Fast `@inline(always)` path for the 3 direct RuleSet slots (`sub == 0` UA default, `sub == 2` UA MQ, `sub == 5` Author)
+/// where `kind == 0`, `bucketMode == 0`, `orderAfterUnscoped == false`, `scopeOrdinal == element`.
+/// Constant-folds `acquireRuleSetForVisit`'s direct-slot check and eliminates `@inline(never) visitRuleSetDirect`'s 12-arg frame.
+@inline(always)
+private func visitDirectSlotRuleSet(
+    _ session: borrowing SwiftCollectorSession,
+    _ frozenCache: inout FrozenRuleSetCache,
+    _ ws: inout CollectorWorkspace,
+    _ pass: inout ElementPassState,
+    _ collector: inout WebCore.Style.ElementRuleCollectorFacade,
+    _ filterSpan: Span<UInt8>,
+    sub: UInt8
+) {
+    var slotAndMeta: UInt64 = 0
+    let nullCursor = collectorNullCursor()
+    guard collector.acquireRuleSetForVisit(nullCursor, 0, sub, 0, &slotAndMeta) else {
+        return
+    }
+    let ruleSetSlot = UInt32(truncatingIfNeeded: slotAndMeta & 0x7FFF_FFFF)
+    let hasDisabled = (slotAndMeta & 0x8000_0000) != 0
+    let cacheKey = UInt32(truncatingIfNeeded: slotAndMeta >> 32)
+    if cacheKey != 0,
+        tryVisitCachedRuleSet(
+            frozenCache,
+            cacheKey: cacheKey,
+            ruleSetSlot: ruleSetSlot,
+            hasDisabled: hasDisabled,
+            ws: &ws,
+            pass: &pass,
+            collector: &collector,
+            filterSpan: filterSpan,
+            bucketMode: 0,
+            orderAfterUnscoped: false,
+            scopeOrdinalRaw: Int32(CollectorScopeOrdinal.element)
+        )
+    {
+        return
+    }
+    visitRuleSetSlow(
+        session,
+        &frozenCache,
+        &ws,
+        &pass,
+        &collector,
+        filterSpan,
+        ruleSetSlot,
+        hasDisabled,
+        cacheKey,
+        0,
+        false,
+        Int32(CollectorScopeOrdinal.element)
     )
 }
 
@@ -2466,40 +2748,22 @@ private func visitRuleSetDirect(
     let ruleSetSlot = UInt32(truncatingIfNeeded: slotAndMeta & 0x7FFF_FFFF)
     let hasDisabled = (slotAndMeta & 0x8000_0000) != 0
     let cacheKey = UInt32(truncatingIfNeeded: slotAndMeta >> 32)
-    if cacheKey != 0 && frozenCache.keys.count == 64 {
-        let base = Int((cacheKey &* 0x9E37_79B1) >> 26) & ~1
-        let keysSpan = frozenCache.keys.span
-        if keysSpan[base] == cacheKey, let frozen = frozenCache.frozens[base] {
-            visitFrozenRuleSetDirect(
-                frozen: frozen,
-                ruleSetSlot: ruleSetSlot,
-                hasDisabled: hasDisabled,
-                ws: &ws,
-                pass: &pass,
-                collector: &collector,
-                filterSpan: filterSpan,
-                bucketMode: bucketMode,
-                orderAfterUnscoped: orderAfterUnscoped,
-                scopeOrdinalRaw: scopeOrdinalRaw
-            )
-            return
-        }
-        let alt = base &+ 1
-        if keysSpan[alt] == cacheKey, let frozen = frozenCache.frozens[alt] {
-            visitFrozenRuleSetDirect(
-                frozen: frozen,
-                ruleSetSlot: ruleSetSlot,
-                hasDisabled: hasDisabled,
-                ws: &ws,
-                pass: &pass,
-                collector: &collector,
-                filterSpan: filterSpan,
-                bucketMode: bucketMode,
-                orderAfterUnscoped: orderAfterUnscoped,
-                scopeOrdinalRaw: scopeOrdinalRaw
-            )
-            return
-        }
+    if cacheKey != 0,
+        tryVisitCachedRuleSet(
+            frozenCache,
+            cacheKey: cacheKey,
+            ruleSetSlot: ruleSetSlot,
+            hasDisabled: hasDisabled,
+            ws: &ws,
+            pass: &pass,
+            collector: &collector,
+            filterSpan: filterSpan,
+            bucketMode: bucketMode,
+            orderAfterUnscoped: orderAfterUnscoped,
+            scopeOrdinalRaw: scopeOrdinalRaw
+        )
+    {
+        return
     }
     visitRuleSetSlow(
         session,
@@ -2533,18 +2797,72 @@ private func collectOriginRules(
 
     switch origin {
     case .author:
-        visitRuleSetDirect(session, &frozenCache, &ws, &pass, &collector, filterSpan, nullCursor, 0, 5, 0, false, Int32(CollectorScopeOrdinal.element))
+        visitRuleSetDirect(
+            session,
+            &frozenCache,
+            &ws,
+            &pass,
+            &collector,
+            filterSpan,
+            nullCursor,
+            0,
+            5,
+            0,
+            false,
+            Int32(CollectorScopeOrdinal.element)
+        )
         if isInvMode && ws.hasMatchedRules { return }
-        visitRuleSetDirect(session, &frozenCache, &ws, &pass, &collector, filterSpan, nullCursor, 0, 7, 4, true, Int32(CollectorScopeOrdinal.containingHost))
-        if isInvMode && ws.hasMatchedRules { return }
+        if (pass.cfg.fastFlags & (1 << 23)) != 0 {
+            visitRuleSetDirect(
+                session,
+                &frozenCache,
+                &ws,
+                &pass,
+                &collector,
+                filterSpan,
+                nullCursor,
+                0,
+                7,
+                4,
+                true,
+                Int32(CollectorScopeOrdinal.containingHost)
+            )
+            if isInvMode && ws.hasMatchedRules { return }
+        }
     case .user:
         if (pass.presentRuleSetsMask & (1 << 2)) != 0 {
-            visitRuleSetDirect(session, &frozenCache, &ws, &pass, &collector, filterSpan, nullCursor, 0, 4, 0, false, Int32(CollectorScopeOrdinal.element))
+            visitRuleSetDirect(
+                session,
+                &frozenCache,
+                &ws,
+                &pass,
+                &collector,
+                filterSpan,
+                nullCursor,
+                0,
+                4,
+                0,
+                false,
+                Int32(CollectorScopeOrdinal.element)
+            )
             if isInvMode && ws.hasMatchedRules { return }
         }
     case .quirk:
         if (pass.presentRuleSetsMask & (1 << 3)) != 0 {
-            visitRuleSetDirect(session, &frozenCache, &ws, &pass, &collector, filterSpan, nullCursor, 0, 6, 0, false, Int32(CollectorScopeOrdinal.element))
+            visitRuleSetDirect(
+                session,
+                &frozenCache,
+                &ws,
+                &pass,
+                &collector,
+                filterSpan,
+                nullCursor,
+                0,
+                6,
+                0,
+                false,
+                Int32(CollectorScopeOrdinal.element)
+            )
             if isInvMode && ws.hasMatchedRules { return }
         }
     case .userAgent:
@@ -2568,15 +2886,41 @@ private func collectOriginRules(
 
     if (pass.cfg.fastFlags & (1 << 11)) != 0 {
         if origin != .author || pass.cfg.hasAuthorShadowHostRules {
-            visitRuleSetDirect(session, &frozenCache, &ws, &pass, &collector, filterSpan, nullCursor, 1, originSub, 1, false, Int32(CollectorScopeOrdinal.shadow))
+            visitRuleSetDirect(
+                session,
+                &frozenCache,
+                &ws,
+                &pass,
+                &collector,
+                filterSpan,
+                nullCursor,
+                1,
+                originSub,
+                1,
+                false,
+                Int32(CollectorScopeOrdinal.shadow)
+            )
             if isInvMode && ws.hasMatchedRules {
                 return
             }
         }
     }
 
-    if pass.hasContainingUAShadowHost {
-        visitRuleSetDirect(session, &frozenCache, &ws, &pass, &collector, filterSpan, nullCursor, 3, originSub, 4, false, Int32(CollectorScopeOrdinal.containingHost))
+    if pass.hasContainingUAShadowHost && (origin != .author || (pass.cfg.fastFlags & (1 << 21)) != 0) {
+        visitRuleSetDirect(
+            session,
+            &frozenCache,
+            &ws,
+            &pass,
+            &collector,
+            filterSpan,
+            nullCursor,
+            3,
+            originSub,
+            4,
+            false,
+            Int32(CollectorScopeOrdinal.containingHost)
+        )
         if isInvMode && ws.hasMatchedRules {
             return
         }
@@ -2613,40 +2957,34 @@ private func collectOriginRules(
     }
 }
 
-@inline(never)
+@inline(always)
 private func transferMatchedRules(
     collector: inout WebCore.Style.ElementRuleCollectorFacade,
     ws: inout CollectorWorkspace,
     origin: CollectorDeclarationOrigin,
     minimumScopeOrdinal: Int8 = CollectorScopeOrdinal.containingHostLimit
 ) {
-    var idx = ws.transferIndex
+    let start = ws.transferIndex
     let count = ws.matchedCount
-    let isOverflow = ws.usingMatchedOverflow
-    while idx < count {
-        let rule = isOverflow ? ws.buffers.matchedRules[idx] : ws.inlineMatched[idx]
-        if rule.styleScopeOrdinal < minimumScopeOrdinal {
-            break
-        }
-        idx &+= 1
-        let packedMeta =
-            UInt32(origin.rawValue)
-            | (UInt32(rule.linkMatchType) << 4)
-            | (UInt32(rule.propertyAllowlist) << 8)
-            | (UInt32(rule.isStartingStyle ? 1 : 0) << 12)
-            | (UInt32(rule.cascadeLayerPriority) << 16)
-        collector.commitStep(
-            3,
-            rule.ruleSetSlot,
-            rule.styleRuleToken,
-            packedMeta,
-            Int32(rule.styleScopeOrdinal)
-        )
+    if start >= count {
+        return
     }
-    ws.transferIndex = idx
+    let matchedSpan = ws.buffers.matchedRules.span
+    var end = start
+    if minimumScopeOrdinal == CollectorScopeOrdinal.containingHostLimit {
+        end = count
+    } else {
+        while end < count && matchedSpan[end].styleScopeOrdinal >= minimumScopeOrdinal {
+            end &+= 1
+        }
+    }
+    if end > start {
+        collector.commitMatchedRulesBatch(matchedSpan.extracting(start..<end), origin.rawValue)
+        ws.transferIndex = end
+    }
 }
 
-@inline(never)
+@inline(always)
 private func collectUARules(
     collector: inout WebCore.Style.ElementRuleCollectorFacade,
     session: borrowing SwiftCollectorSession,
@@ -2656,25 +2994,61 @@ private func collectUARules(
     filterSpan: Span<UInt8>
 ) {
     let present = pass.presentRuleSetsMask
-    let nullCursor = collectorNullCursor()
-    var slot: UInt8 = 0
-    while slot < 4 {
-        let shouldVisit: Bool = switch slot {
-        case 0: true
-        case 1: (present & (1 << 4)) != 0
-        case 2: (present & (1 << 0)) != 0
-        case 3: (present & (1 << 1)) != 0
-        default: false
+    ws.clearMatched()
+    visitDirectSlotRuleSet(session, &frozenCache, &ws, &pass, &collector, filterSpan, sub: 0)
+    if ws.hasMatchedRules {
+        ws.sortMatched()
+        transferMatchedRules(collector: &collector, ws: &ws, origin: .userAgent)
+    }
+    if (present & (1 << 4)) != 0 {
+        ws.clearMatched()
+        visitRuleSetDirect(
+            session,
+            &frozenCache,
+            &ws,
+            &pass,
+            &collector,
+            filterSpan,
+            collectorNullCursor(),
+            0,
+            1,
+            0,
+            false,
+            Int32(CollectorScopeOrdinal.element)
+        )
+        if ws.hasMatchedRules {
+            ws.sortMatched()
+            transferMatchedRules(collector: &collector, ws: &ws, origin: .userAgent)
         }
-        if shouldVisit {
-            ws.clearMatched()
-            visitRuleSetDirect(session, &frozenCache, &ws, &pass, &collector, filterSpan, nullCursor, 0, slot, 0, false, Int32(CollectorScopeOrdinal.element))
-            if ws.hasMatchedRules {
-                ws.sortMatched()
-                transferMatchedRules(collector: &collector, ws: &ws, origin: .userAgent)
-            }
+    }
+    if (present & (1 << 0)) != 0 {
+        ws.clearMatched()
+        visitDirectSlotRuleSet(session, &frozenCache, &ws, &pass, &collector, filterSpan, sub: 2)
+        if ws.hasMatchedRules {
+            ws.sortMatched()
+            transferMatchedRules(collector: &collector, ws: &ws, origin: .userAgent)
         }
-        slot &+= 1
+    }
+    if (present & (1 << 1)) != 0 {
+        ws.clearMatched()
+        visitRuleSetDirect(
+            session,
+            &frozenCache,
+            &ws,
+            &pass,
+            &collector,
+            filterSpan,
+            collectorNullCursor(),
+            0,
+            3,
+            0,
+            false,
+            Int32(CollectorScopeOrdinal.element)
+        )
+        if ws.hasMatchedRules {
+            ws.sortMatched()
+            transferMatchedRules(collector: &collector, ws: &ws, origin: .userAgent)
+        }
     }
 }
 
@@ -2713,27 +3087,36 @@ private func collectUARules(
 func swiftElementCollectorMatchRules(
     _ session: borrowing SwiftCollectorSession,
     _ collector: inout WebCore.Style.ElementRuleCollectorFacade,
-    _ elementCursor: WebCore.ElementCursor,
+    _ fastFlags: UInt32,
     _ filterBytes: WebCore.CSSSelectorUInt8Span,
-    _ requestedPseudoName: consuming WTF.AtomString,
     _ configFlags: UInt64
 ) -> UInt32 {
     // SAFETY: filterBytes is owned by Style::TreeResolver, stays allocated and unmutated for this synchronous call, and UInt8 has no invalid bit patterns (U1, rdar://186723514).
     let filterSpan = unsafe Span(_unsafeCxxSpan: filterBytes)
-    if elementCursor.isNull() {
-        return 0
-    }
+    return swiftElementCollectorMatchRulesBody(
+        session: session,
+        storage: &session.storage,
+        collector: &collector,
+        fastFlags: fastFlags,
+        filterSpan: filterSpan,
+        configFlags: configFlags
+    )
+}
 
-    var ws = CollectorWorkspace(buffers: session.buffers.take() ?? CollectorSessionBuffers())
-    var frozenCache = session.frozenCache.take() ?? FrozenRuleSetCache()
-
-    let fastFlags = elementCursor.fastFlags()
+@inline(always)
+private func swiftElementCollectorMatchRulesBody(
+    session: borrowing SwiftCollectorSession,
+    storage: inout CollectorSessionStorage,
+    collector: inout WebCore.Style.ElementRuleCollectorFacade,
+    fastFlags: UInt32,
+    filterSpan: Span<UInt8>,
+    configFlags: UInt64
+) -> UInt32 {
     let entryOp = UInt8(truncatingIfNeeded: configFlags & 0x7)
     let rawMode = UInt8(truncatingIfNeeded: (configFlags >> 3) & 0x7)
     let mode = CollectorCheckingMode(rawValue: rawMode) ?? .resolvingStyle
 
     let inUAShadow = (fastFlags & (1 << 15)) != 0
-    var uaPartIsNonNull = false
 
     let hasReqPseudo = (configFlags & (1 << 9)) != 0
     let rawPseudoType: UInt32 = hasReqPseudo ? UInt32(truncatingIfNeeded: (configFlags >> 16) & 0xFF) : 0xFFFF
@@ -2769,29 +3152,18 @@ func swiftElementCollectorMatchRules(
 
     var pass = ElementPassState(
         cfg: cfg,
-        cursor: elementCursor,
-        requestedPseudoNameOpt: hasReqPseudo ? requestedPseudoName : nil,
         presentRuleSetsMask: UInt8(truncatingIfNeeded: (configFlags >> 24) & 0x1F)
     )
-    if inUAShadow, let element = elementCursor.targetElement() {
-        let uaPart = WebCore.elementSelectorQueryAtom(element, 1, 0, WTF.AtomString())
-        uaPartIsNonNull = !uaPart.isNull()
-        pass.lazyQueriedMask |= ElementPassState.lazyQueriedUAPart
-        pass.cachedUAPartId = uaPart.isEmpty() ? 0 : WebCore.atomStringIdentity(uaPart)
-        if ruleFeatureAtomEqualsASCII(uaPart, "cue")
-            || ruleFeatureAtomEqualsASCII(uaPart, "-internal-cue-background")
-        {
-            pass.lazyQueriedMask |= ElementPassState.lazyQueriedCue
-            pass.lazyResultFlags |= ElementPassState.lazyFlagMayMatchCue
-        }
-    }
+    pass.hasContainingUAShadowHost = (fastFlags & (1 << 19)) != 0
 
     let needsScopeChains =
         (entryOp != 1)
-        && (inUAShadow || (fastFlags & ((1 << 16) | (1 << 10))) != 0)
+        && ((fastFlags & ((1 << 16) | (1 << 17) | (1 << 20))) != 0)
     if needsScopeChains {
+        let uaPartIsNonNull = inUAShadow && pass.ensureUAPartId(collector) != 0
         buildCollectorScopeChains(
-            ws: &ws,
+            collector: &collector,
+            ws: &storage.workspace,
             pass: &pass,
             inUAShadow: inUAShadow,
             uaPartIsNonNull: uaPartIsNonNull
@@ -2803,86 +3175,161 @@ func swiftElementCollectorMatchRules(
     let result: UInt32
     switch entryOp {
     case 0:
-        collectUARules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan)
+        collectUARules(
+            collector: &collector,
+            session: session,
+            frozenCache: &storage.frozenCache,
+            ws: &storage.workspace,
+            pass: &pass,
+            filterSpan: filterSpan
+        )
         if cfg.matchAuthorAndUserStyles && hasAnyUserStyle {
-            ws.clearMatched()
-            collectOriginRules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan, origin: .user)
-            if ws.hasMatchedRules {
-                ws.sortMatched()
-                transferMatchedRules(collector: &collector, ws: &ws, origin: .user)
+            storage.workspace.clearMatched()
+            collectOriginRules(
+                collector: &collector,
+                session: session,
+                frozenCache: &storage.frozenCache,
+                ws: &storage.workspace,
+                pass: &pass,
+                filterSpan: filterSpan,
+                origin: .user
+            )
+            if storage.workspace.hasMatchedRules {
+                storage.workspace.sortMatched()
+                transferMatchedRules(collector: &collector, ws: &storage.workspace, origin: .user)
             }
         }
         collector.commitStep(4, 0, 0, 0, 0)
         if cfg.matchAuthorAndUserStyles {
-            ws.clearMatched()
-            collectOriginRules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan, origin: .author)
-            if ws.hasMatchedRules {
-                ws.sortMatched()
+            storage.workspace.clearMatched()
+            let hasAuthorExtraScopes =
+                (fastFlags & ((1 << 11) | (1 << 16) | (1 << 17) | (1 << 20) | (1 << 21) | (1 << 23))) != 0
+            if !hasAuthorExtraScopes {
+                visitDirectSlotRuleSet(session, &storage.frozenCache, &storage.workspace, &pass, &collector, filterSpan, sub: 5)
+            } else {
+                collectOriginRules(
+                    collector: &collector,
+                    session: session,
+                    frozenCache: &storage.frozenCache,
+                    ws: &storage.workspace,
+                    pass: &pass,
+                    filterSpan: filterSpan,
+                    origin: .author
+                )
+            }
+            if storage.workspace.hasMatchedRules {
+                storage.workspace.sortMatched()
                 transferMatchedRules(
                     collector: &collector,
-                    ws: &ws,
+                    ws: &storage.workspace,
                     origin: .author,
                     minimumScopeOrdinal: CollectorScopeOrdinal.element
                 )
             }
             collector.commitStep(4, 0, cfg.includeSMILProperties ? 1 : 0, 0, 1)
-            if ws.transferIndex < ws.matchedCount {
-                transferMatchedRules(collector: &collector, ws: &ws, origin: .author)
+            if storage.workspace.transferIndex < storage.workspace.matchedCount {
+                transferMatchedRules(collector: &collector, ws: &storage.workspace, origin: .author)
             }
 
             if hasAnyQuirkStyle {
-                ws.clearMatched()
-                collectOriginRules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan, origin: .quirk)
-                if ws.hasMatchedRules {
-                    ws.sortMatched()
-                    transferMatchedRules(collector: &collector, ws: &ws, origin: .quirk)
+                storage.workspace.clearMatched()
+                collectOriginRules(
+                    collector: &collector,
+                    session: session,
+                    frozenCache: &storage.frozenCache,
+                    ws: &storage.workspace,
+                    pass: &pass,
+                    filterSpan: filterSpan,
+                    origin: .quirk
+                )
+                if storage.workspace.hasMatchedRules {
+                    storage.workspace.sortMatched()
+                    transferMatchedRules(collector: &collector, ws: &storage.workspace, origin: .quirk)
                 }
             }
         }
         result = 0
     case 1:
-        collectUARules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan)
+        collectUARules(
+            collector: &collector,
+            session: session,
+            frozenCache: &storage.frozenCache,
+            ws: &storage.workspace,
+            pass: &pass,
+            filterSpan: filterSpan
+        )
         result = 0
     case 2:
-        ws.clearMatched()
-        collectOriginRules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan, origin: .author)
-        if ws.hasMatchedRules {
-            ws.sortMatched()
-            transferMatchedRules(collector: &collector, ws: &ws, origin: .author)
+        storage.workspace.clearMatched()
+        collectOriginRules(
+            collector: &collector,
+            session: session,
+            frozenCache: &storage.frozenCache,
+            ws: &storage.workspace,
+            pass: &pass,
+            filterSpan: filterSpan,
+            origin: .author
+        )
+        if storage.workspace.hasMatchedRules {
+            storage.workspace.sortMatched()
+            transferMatchedRules(collector: &collector, ws: &storage.workspace, origin: .author)
         }
         result = 0
     case 3:
         if hasAnyUserStyle {
-            ws.clearMatched()
-            collectOriginRules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan, origin: .user)
-            if ws.hasMatchedRules {
-                ws.sortMatched()
-                transferMatchedRules(collector: &collector, ws: &ws, origin: .user)
+            storage.workspace.clearMatched()
+            collectOriginRules(
+                collector: &collector,
+                session: session,
+                frozenCache: &storage.frozenCache,
+                ws: &storage.workspace,
+                pass: &pass,
+                filterSpan: filterSpan,
+                origin: .user
+            )
+            if storage.workspace.hasMatchedRules {
+                storage.workspace.sortMatched()
+                transferMatchedRules(collector: &collector, ws: &storage.workspace, origin: .user)
             }
         }
         result = 0
     case 4:
         if hasAnyQuirkStyle {
-            ws.clearMatched()
-            collectOriginRules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan, origin: .quirk)
-            if ws.hasMatchedRules {
-                ws.sortMatched()
-                transferMatchedRules(collector: &collector, ws: &ws, origin: .quirk)
+            storage.workspace.clearMatched()
+            collectOriginRules(
+                collector: &collector,
+                session: session,
+                frozenCache: &storage.frozenCache,
+                ws: &storage.workspace,
+                pass: &pass,
+                filterSpan: filterSpan,
+                origin: .quirk
+            )
+            if storage.workspace.hasMatchedRules {
+                storage.workspace.sortMatched()
+                transferMatchedRules(collector: &collector, ws: &storage.workspace, origin: .quirk)
             }
         }
         result = 0
     case 5:
-        ws.clearMatched()
-        collectOriginRules(collector: &collector, session: session, frozenCache: &frozenCache, ws: &ws, pass: &pass, filterSpan: filterSpan, origin: .author)
-        result = ws.hasMatchedRules ? 1 : 0
+        storage.workspace.clearMatched()
+        collectOriginRules(
+            collector: &collector,
+            session: session,
+            frozenCache: &storage.frozenCache,
+            ws: &storage.workspace,
+            pass: &pass,
+            filterSpan: filterSpan,
+            origin: .author
+        )
+        result = storage.workspace.hasMatchedRules ? 1 : 0
     default:
         result = 0
     }
-    if ws.usingMatchedOverflow || ws.buffers.hasScratchToReset {
-        ws.resetAfterElement()
+    storage.workspace.clearMatched()
+    if storage.workspace.buffers.hasScratchToReset {
+        storage.workspace.resetAfterElement()
     }
-    session.frozenCache = consume frozenCache
-    session.buffers = (consume ws).takeBuffers()
     return result
 }
 
