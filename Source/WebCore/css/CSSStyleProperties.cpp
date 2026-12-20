@@ -223,7 +223,7 @@ ExceptionOr<void> PropertySetCSSStyleProperties::setPropertyInternal(CSSProperty
 
 bool PropertySetCSSStyleProperties::isExposed(CSSPropertyID propertyID) const
 {
-    if (propertyID == CSSPropertyID::Invalid)
+    if (propertyID == CSSPropertyID::Invalid) [[unlikely]]
         return false;
 
     auto parserContext = cssParserContext();
@@ -391,6 +391,11 @@ bool cssomPropertySetApplyMutation(PropertySetCSSStyleProperties& declaration, C
         return protect(declaration.m_propertySet)->parseDeclaration(value, declaration.cssParserContext());
     if (id == CSSPropertyID::Custom)
         return protect(declaration.m_propertySet)->setCustomProperty(name, value, declaration.cssParserContext(), important);
+    return protect(declaration.m_propertySet)->setProperty(id, value, declaration.cssParserContext(), important);
+}
+
+bool cssomPropertySetApplyPropertyID(PropertySetCSSStyleProperties& declaration, CSSPropertyID id, const String& value, IsImportant important)
+{
     return protect(declaration.m_propertySet)->setProperty(id, value, declaration.cssParserContext(), important);
 }
 

@@ -673,10 +673,15 @@ func lookupRuleBucketSlice(
         return (0, 0)
     }
     let base = Int(slice.offset)
+    let end = base &+ n
+    guard base >= 0 && end <= allBuckets.count else {
+        return (0, 0)
+    }
+    let table = allBuckets.extracting(base..<end)
     let mask = n &- 1
-    var idx = Int(truncatingIfNeeded: (key &* 0x9E37_79B9_7F4A_7C15) >> slice.shift)
+    var idx = Int(truncatingIfNeeded: (key &* 0x9E37_79B9_7F4A_7C15) >> slice.shift) & mask
     while true {
-        let slot = allBuckets[base &+ idx]
+        let slot = table[idx]
         if slot.key == key {
             return (Int(slot.offset), Int(slot.count))
         }
@@ -2211,10 +2216,17 @@ struct SwiftRuleSetState: ~Copyable {
             }
         }
         dispatchRuleToRareBucket(
-            stored: stored, candidates: candidates, rareUA: rareUA, storage: storage,
-            startIndex: startIndex, styleRuleToken: styleRuleToken, hasCuePseudo: hasCuePseudo,
-            hasEmptyProperties: hasEmptyProperties, hasGeneratedContentProperty: hasGeneratedContentProperty,
-            hasDocumentSecurityOrigin: hasDocumentSecurityOrigin, pseudoBoxGen: pseudoBoxGen
+            stored: stored,
+            candidates: candidates,
+            rareUA: rareUA,
+            storage: storage,
+            startIndex: startIndex,
+            styleRuleToken: styleRuleToken,
+            hasCuePseudo: hasCuePseudo,
+            hasEmptyProperties: hasEmptyProperties,
+            hasGeneratedContentProperty: hasGeneratedContentProperty,
+            hasDocumentSecurityOrigin: hasDocumentSecurityOrigin,
+            pseudoBoxGen: pseudoBoxGen
         )
     }
 
@@ -2236,8 +2248,12 @@ struct SwiftRuleSetState: ~Copyable {
 
         if hasCuePseudo && candidates.hasCuePseudoElementSelector {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskCue, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &cuePseudoRules
+                stored,
+                maskBit: Self.maskCue,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &cuePseudoRules
             )
             return
         }
@@ -2245,8 +2261,12 @@ struct SwiftRuleSetState: ~Copyable {
         if candidates.hasSlottedPseudoElementSelector {
             stored.hash0 = 0
             Self.appendFixedRule(
-                stored, maskBit: Self.maskSlotted, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &slottedPseudoElementRules
+                stored,
+                maskBit: Self.maskSlotted,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &slottedPseudoElementRules
             )
             return
         }
@@ -2254,8 +2274,12 @@ struct SwiftRuleSetState: ~Copyable {
         if candidates.hasPartPseudoElementSelector {
             stored.hash0 = 0
             Self.appendFixedRule(
-                stored, maskBit: Self.maskPart, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &partPseudoElementRules
+                stored,
+                maskBit: Self.maskPart,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &partPseudoElementRules
             )
             return
         }
@@ -2266,15 +2290,23 @@ struct SwiftRuleSetState: ~Copyable {
                 let prevKind = candidates.hasCustomPseudo ? ua.customPrevKind : ua.pickerPrevKind
                 if prevKind == 1 {
                     Self.appendFixedRule(
-                        stored, maskBit: Self.maskPart, nonEmptyMask: &nonEmptyMask,
-                        pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &partPseudoElementRules
+                        stored,
+                        maskBit: Self.maskPart,
+                        nonEmptyMask: &nonEmptyMask,
+                        pendingRules: &pendingRules,
+                        bucketNodes: &bucketNodes,
+                        to: &partPseudoElementRules
                     )
                     return
                 }
                 if prevKind == 2 {
                     Self.appendFixedRule(
-                        stored, maskBit: Self.maskSlotted, nonEmptyMask: &nonEmptyMask,
-                        pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &slottedPseudoElementRules
+                        stored,
+                        maskBit: Self.maskSlotted,
+                        nonEmptyMask: &nonEmptyMask,
+                        pendingRules: &pendingRules,
+                        bucketNodes: &bucketNodes,
+                        to: &slottedPseudoElementRules
                     )
                     return
                 }
@@ -2326,40 +2358,60 @@ struct SwiftRuleSetState: ~Copyable {
 
         if candidates.hasHostPseudoClassSelector {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskHost, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &hostPseudoClassRules
+                stored,
+                maskBit: Self.maskHost,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &hostPseudoClassRules
             )
             return
         }
 
         if candidates.hasLinkSelector {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskLink, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &linkPseudoClassRules
+                stored,
+                maskBit: Self.maskLink,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &linkPseudoClassRules
             )
             return
         }
 
         if candidates.hasFocusSelector {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskFocus, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &focusPseudoClassRules
+                stored,
+                maskBit: Self.maskFocus,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &focusPseudoClassRules
             )
             return
         }
 
         if candidates.hasFocusVisibleSelector {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskFocusVisible, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &focusVisiblePseudoClassRules
+                stored,
+                maskBit: Self.maskFocusVisible,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &focusVisiblePseudoClassRules
             )
             return
         }
 
         if candidates.hasFullscreenPseudoClassSelector {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskFullscreen, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &fullscreenPseudoClassRules
+                stored,
+                maskBit: Self.maskFullscreen,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &fullscreenPseudoClassRules
             )
             return
         }
@@ -2376,8 +2428,12 @@ struct SwiftRuleSetState: ~Copyable {
 
         if candidates.hasRootElementSelector {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskRoot, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &rootElementRules
+                stored,
+                maskBit: Self.maskRoot,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &rootElementRules
             )
             return
         }
@@ -2405,8 +2461,12 @@ struct SwiftRuleSetState: ~Copyable {
 
         if candidates.otherPseudoTypeRaw != 0xFF {
             Self.appendFixedRule(
-                stored, maskBit: Self.maskUniversalPseudo, nonEmptyMask: &nonEmptyMask,
-                pendingRules: &pendingRules, bucketNodes: &bucketNodes, to: &universalPseudoElementRules
+                stored,
+                maskBit: Self.maskUniversalPseudo,
+                nonEmptyMask: &nonEmptyMask,
+                pendingRules: &pendingRules,
+                bucketNodes: &bucketNodes,
+                to: &universalPseudoElementRules
             )
             let bit = UInt64(1) << UInt64(candidates.otherPseudoTypeRaw)
             universalHTMLPseudoTypesMask |= bit
@@ -2588,21 +2648,23 @@ private func buildFrozenShadowHashIntoBucketSlice(
     cap: Int,
     shift: UInt32,
     totalIds: Int,
-    bucketsOut: inout ContiguousArray<RuleBucketSlot>
-) -> (slice: FrozenBucketSlice, ids: ContiguousArray<UInt64>) {
+    bucketsOut: inout UniqueArray<RuleBucketSlot>,
+    idsOut: inout UniqueArray<UInt64>
+) -> FrozenBucketSlice {
     if cap == 0 || totalIds == 0 {
-        return (FrozenBucketSlice(), [])
+        return FrozenBucketSlice()
     }
-    var ids = ContiguousArray<UInt64>()
-    ids.reserveCapacity(totalIds)
+    idsOut.reserveCapacity(totalIds)
     let mask = cap &- 1
     for (rawKey, list) in dict {
         if rawKey == 0 || list.isEmpty {
             continue
         }
         let key = UInt64(rawKey)
-        let offset = UInt32(truncatingIfNeeded: ids.count)
-        ids.append(contentsOf: list)
+        let offset = UInt32(truncatingIfNeeded: idsOut.count)
+        for item in list {
+            idsOut.append(item)
+        }
         var idx = Int(truncatingIfNeeded: (key &* 0x9E37_79B9_7F4A_7C15) >> shift)
         while bucketsOut[sliceOffset &+ idx].key != 0 {
             idx = (idx &+ 1) & mask
@@ -2613,13 +2675,10 @@ private func buildFrozenShadowHashIntoBucketSlice(
             count: UInt32(truncatingIfNeeded: list.count)
         )
     }
-    return (
-        FrozenBucketSlice(
-            offset: UInt32(truncatingIfNeeded: sliceOffset),
-            count: UInt32(truncatingIfNeeded: cap),
-            shift: shift
-        ),
-        ids
+    return FrozenBucketSlice(
+        offset: UInt32(truncatingIfNeeded: sliceOffset),
+        count: UInt32(truncatingIfNeeded: cap),
+        shift: shift
     )
 }
 
@@ -2691,11 +2750,11 @@ final class FrozenRuleSet {
     static let maskAnyAttr: UInt32 = SwiftRuleSetState.maskAnyAttr
     static let maskAnyHost: UInt32 = SwiftRuleSetState.maskAnyHost
 
-    let hotEntries: ContiguousArray<HotRuleEntry>
-    let coldEntries: ContiguousArray<ColdRuleMetadata>
-    let containerScopeEntries: ContiguousArray<ColdContainerScopeMeta>
+    let hotEntries: UniqueArray<HotRuleEntry>
+    let coldEntries: UniqueArray<ColdRuleMetadata>
+    let containerScopeEntries: UniqueArray<ColdContainerScopeMeta>
 
-    let allBuckets: ContiguousArray<RuleBucketSlot>
+    let allBuckets: UniqueArray<RuleBucketSlot>
     let idSlice: FrozenBucketSlice
     let classSlice: FrozenBucketSlice
     let attrLowerSlice: FrozenBucketSlice
@@ -2705,7 +2764,7 @@ final class FrozenRuleSet {
     let shadowPseudoSlice: FrozenBucketSlice
     let namedPseudoSlice: FrozenBucketSlice
     let shadowPseudoHashSlice: FrozenBucketSlice
-    let shadowPseudoHashIds: ContiguousArray<UInt64>
+    let shadowPseudoHashIds: UniqueArray<UInt64>
 
     let linkRulesRange: RuleBucketRange
     let focusRulesRange: RuleBucketRange
@@ -2929,34 +2988,40 @@ final class FrozenRuleSet {
             + state.namedPseudoElementRules.totalEntries
 
         let hasContainerOrScope = state.containerCount > 0 || !state.scopeRules.isEmpty
-        var hot: ContiguousArray<HotRuleEntry> =
-            totalEntries > 0
-            ? ContiguousArray<HotRuleEntry>(
-                repeating: HotRuleEntry(h0: 0, h1: 0, h2: 0, h3: 0, position: 0, packedHotFlags: 0),
-                count: totalEntries
+        var hot = UniqueArray<HotRuleEntry>(capacity: totalEntries)
+        if totalEntries > 0 {
+            let emptyHot = HotRuleEntry(h0: 0, h1: 0, h2: 0, h3: 0, position: 0, packedHotFlags: 0)
+            var i = 0
+            while i < totalEntries {
+                hot.append(emptyHot)
+                i &+= 1
+            }
+        }
+        var cold = UniqueArray<ColdRuleMetadata>(capacity: totalEntries)
+        if totalEntries > 0 {
+            let emptyCold = ColdRuleMetadata(
+                styleRuleToken: 0,
+                specificity: 0,
+                rawStorageSlot: 0,
+                rawSelectorIndex: 0,
+                rawSelectorListIndex: 0,
+                allowlistAndLink: 0
             )
-            : []
-        var cold: ContiguousArray<ColdRuleMetadata> =
-            totalEntries > 0
-            ? ContiguousArray<ColdRuleMetadata>(
-                repeating: ColdRuleMetadata(
-                    styleRuleToken: 0,
-                    specificity: 0,
-                    rawStorageSlot: 0,
-                    rawSelectorIndex: 0,
-                    rawSelectorListIndex: 0,
-                    allowlistAndLink: 0
-                ),
-                count: totalEntries
-            )
-            : []
-        var containerScope: ContiguousArray<ColdContainerScopeMeta> =
-            (totalEntries > 0 && hasContainerOrScope)
-            ? ContiguousArray<ColdContainerScopeMeta>(
-                repeating: ColdContainerScopeMeta(containerQueryId: 0, scopeRuleId: 0),
-                count: totalEntries
-            )
-            : []
+            var i = 0
+            while i < totalEntries {
+                cold.append(emptyCold)
+                i &+= 1
+            }
+        }
+        var containerScope = UniqueArray<ColdContainerScopeMeta>(capacity: (totalEntries > 0 && hasContainerOrScope) ? totalEntries : 0)
+        if totalEntries > 0 && hasContainerOrScope {
+            let emptyCS = ColdContainerScopeMeta(containerQueryId: 0, scopeRuleId: 0)
+            var i = 0
+            while i < totalEntries {
+                containerScope.append(emptyCS)
+                i &+= 1
+            }
+        }
 
         let idCap = state.idRules.totalEntries > 0 ? state.idRules.slots.count : 0
         let classCap = state.classRules.totalEntries > 0 ? state.classRules.slots.count : 0
@@ -2983,10 +3048,15 @@ final class FrozenRuleSet {
 
         let totalBucketSlots =
             idCap + classCap + attrLowerCap + attrLocalCap + tagLowerCap + tagUpperCap + shadowPseudoCap + namedPseudoCap + shadowHashCap
-        var bucketsOut: ContiguousArray<RuleBucketSlot> =
-            totalBucketSlots > 0
-            ? ContiguousArray<RuleBucketSlot>(repeating: RuleBucketSlot(key: 0, offset: 0, count: 0), count: totalBucketSlots)
-            : []
+        var bucketsOut = UniqueArray<RuleBucketSlot>(capacity: totalBucketSlots)
+        if totalBucketSlots > 0 {
+            let emptySlot = RuleBucketSlot(key: 0, offset: 0, count: 0)
+            var i = 0
+            while i < totalBucketSlots {
+                bucketsOut.append(emptySlot)
+                i &+= 1
+            }
+        }
         var bucketCursor = 0
         var entryCursor = 0
 
@@ -3021,118 +3091,260 @@ final class FrozenRuleSet {
             var containerScopeSpan = containerScope.mutableSpan
 
             builtIdSlice = buildFrozenIntoBucketSlice(
-                state.idRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.idRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= idCap
             builtClassSlice = buildFrozenIntoBucketSlice(
-                state.classRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.classRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= classCap
             builtAttrLowerSlice = buildFrozenIntoBucketSlice(
-                state.attrLowerRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.attrLowerRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= attrLowerCap
             builtAttrLocalSlice = buildFrozenIntoBucketSlice(
-                state.attrLocalRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.attrLocalRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= attrLocalCap
             builtTagLowerSlice = buildFrozenIntoBucketSlice(
-                state.tagLowercaseLocalNameRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.tagLowercaseLocalNameRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= tagLowerCap
             builtTagUpperSlice = buildFrozenIntoBucketSlice(
-                state.tagUppercaseLocalNameRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.tagUppercaseLocalNameRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= tagUpperCap
             builtShadowPseudoSlice = buildFrozenIntoBucketSlice(
-                state.shadowPseudoElementRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.shadowPseudoElementRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= shadowPseudoCap
             builtNamedPseudoSlice = buildFrozenIntoBucketSlice(
-                state.namedPseudoElementRules, sliceOffset: bucketCursor, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, entryCursor: &entryCursor,
-                bucketsSpan: &bucketsSpan, hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.namedPseudoElementRules,
+                sliceOffset: bucketCursor,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                entryCursor: &entryCursor,
+                bucketsSpan: &bucketsSpan,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             bucketCursor &+= namedPseudoCap
 
             builtLink = buildFrozenFixedList(
-                state.linkPseudoClassRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.linkPseudoClassRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtFocus = buildFrozenFixedList(
-                state.focusPseudoClassRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.focusPseudoClassRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtFocusVis = buildFrozenFixedList(
-                state.focusVisiblePseudoClassRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.focusVisiblePseudoClassRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtFullscreen = buildFrozenFixedList(
-                state.fullscreenPseudoClassRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.fullscreenPseudoClassRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtRoot = buildFrozenFixedList(
-                state.rootElementRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.rootElementRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtHost = buildFrozenFixedList(
-                state.hostPseudoClassRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.hostPseudoClassRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtShadowHostUniv = buildFrozenFixedList(
-                state.shadowHostRulesInUniversalBucket, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.shadowHostRulesInUniversalBucket,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtSlotted = buildFrozenFixedList(
-                state.slottedPseudoElementRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.slottedPseudoElementRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtPart = buildFrozenFixedList(
-                state.partPseudoElementRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.partPseudoElementRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtCue = buildFrozenFixedList(
-                state.cuePseudoRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.cuePseudoRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtUniversal = buildFrozenFixedList(
-                state.universalRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.universalRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
             builtUniversalPseudo = buildFrozenFixedList(
-                state.universalPseudoElementRules, pendingRules: pendingSpan, nodes: nodesSpan,
-                layers: denseLayersSpan, hasContainerOrScope: hasContainerOrScope, cursor: &entryCursor,
-                hotSpan: &hotSpan, coldSpan: &coldSpan, containerScopeSpan: &containerScopeSpan
+                state.universalPseudoElementRules,
+                pendingRules: pendingSpan,
+                nodes: nodesSpan,
+                layers: denseLayersSpan,
+                hasContainerOrScope: hasContainerOrScope,
+                cursor: &entryCursor,
+                hotSpan: &hotSpan,
+                coldSpan: &coldSpan,
+                containerScopeSpan: &containerScopeSpan
             )
         }
-        let (builtShadowHashSlice, builtShadowHashIds) = buildFrozenShadowHashIntoBucketSlice(
-            state.shadowPseudoHashToIds, sliceOffset: bucketCursor, cap: shadowHashCap,
-            shift: shadowHashShift, totalIds: shadowHashTotalIds, bucketsOut: &bucketsOut
+        var builtShadowHashIds = UniqueArray<UInt64>()
+        let builtShadowHashSlice = buildFrozenShadowHashIntoBucketSlice(
+            state.shadowPseudoHashToIds,
+            sliceOffset: bucketCursor,
+            cap: shadowHashCap,
+            shift: shadowHashShift,
+            totalIds: shadowHashTotalIds,
+            bucketsOut: &bucketsOut,
+            idsOut: &builtShadowHashIds
         )
 
         var builtScopeParents = ContiguousArray<UInt32>()
@@ -3147,10 +3359,8 @@ final class FrozenRuleSet {
         let (builtScopeChainIds, builtScopeChainRanges) = buildFrozenScopeChains(builtScopeParents)
         let builtPageCount = UInt32(truncatingIfNeeded: state.pageRuleStorages.count)
 
-        self.hotEntries = hot
         self.coldEntries = cold
         self.containerScopeEntries = containerScope
-        self.allBuckets = bucketsOut
         self.idSlice = builtIdSlice
         self.classSlice = builtClassSlice
         self.attrLowerSlice = builtAttrLowerSlice
@@ -3197,6 +3407,8 @@ final class FrozenRuleSet {
         self.layerParents = denseLayerParents
 
         self.nonEmptyMask = state.nonEmptyMask
+        self.hotEntries = hot
+        self.allBuckets = bucketsOut
         self.universalHTMLPseudoTypesMask = state.universalHTMLPseudoTypesMask
         self.universalPseudoTypesMask = state.universalPseudoTypesMask
         self.universalHTMLPseudoGeneratesBox = state.universalHTMLPseudoGeneratesBox

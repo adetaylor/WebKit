@@ -663,55 +663,5 @@ func selectorFilterCollectElementHashes(
     _ out: WebCore.CSSSelectorMutableUInt32Span
 ) -> UInt32 {
     var outSpan = unsafe MutableSpan(_unsafeCxxSpan: out)
-    let capacity = outSpan.count
-    let cursor = WebCore.makeElementCursor(element)
-    let ff = cursor.fastFlags()
-
-    let tagHash = WebCore.cursorFilterHash(cursor, 0, 0) &* tagNameSalt
-    if capacity > 0 {
-        outSpan[0] = tagHash
-    }
-    var total: UInt32 = 1
-
-    if (ff & 1) != 0 {
-        let idHash = WebCore.cursorFilterHash(cursor, 1, 0)
-        if idHash != 0 {
-            let writeIndex = Int(total)
-            if writeIndex < capacity {
-                outSpan[writeIndex] = idHash &* idSalt
-            }
-            total &+= 1
-        }
-    }
-
-    if (ff & 2) != 0 {
-        let classCount = WebCore.cursorFilterHash(cursor, 2, 0)
-        var i: UInt32 = 0
-        while i < classCount {
-            let writeIndex = Int(total)
-            if writeIndex < capacity {
-                outSpan[writeIndex] = WebCore.cursorFilterHash(cursor, 3, i) &* classSalt
-            }
-            total &+= 1
-            i &+= 1
-        }
-    }
-
-    if (ff & 4) != 0 {
-        let attrCount = WebCore.cursorFilterHash(cursor, 4, 0)
-        var attrIndex: UInt32 = 0
-        while attrIndex < attrCount {
-            let attrHash = WebCore.cursorFilterHash(cursor, 5, attrIndex)
-            if attrHash != 0 {
-                let writeIndex = Int(total)
-                if writeIndex < capacity {
-                    outSpan[writeIndex] = attrHash &* attributeSalt
-                }
-                total &+= 1
-            }
-            attrIndex &+= 1
-        }
-    }
-
-    return total
+    return WebCore.elementFillFilterHashes(element, &outSpan)
 }

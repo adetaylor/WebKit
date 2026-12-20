@@ -53,29 +53,6 @@ func cssValuePoolKindForUnit(_ unitType: WebCore.CSSUnitType) -> WebCore.CSSValu
     }
 }
 
-// MARK: - Pool Index Lookup
-
-/// Returns the static pool index for `value` in `0..<poolSize`, or `-1` if not poolable.
-///
-/// Rejects `-0.0` via bit-pattern equality.
-@inline(always)
-@_expose(Cxx)
-func cssPrimitiveValuePoolIndex(_ value: Double, _ poolSize: UInt32) -> Int32 {
-    // Casting to a signed integer first since casting a negative floating point value to an unsigned
-    // integer is undefined behavior.
-    let maxPoolSize = min(poolSize, UInt32(Int32.max))
-    guard value >= 0.0 && value < Double(maxPoolSize) else {
-        return -1
-    }
-
-    let index = UInt32(value)
-    guard value.bitPattern == Double(index).bitPattern else {
-        return -1
-    }
-
-    return Int32(bitPattern: index)
-}
-
 // MARK: - Equality, Serialization, and Hashing
 
 /// Compares two non-calculated `CSSPrimitiveValue` numeric payloads of the same `CSSUnitType`.

@@ -494,7 +494,7 @@ extension WebCore.PropertySetCSSStyleProperties {
         if !self.isExposed(propertyID) {
             return false
         }
-        if WebCore.cssomPropertySetApplyMutation(self, propertyID, WTF.String(), value, important) {
+        if WebCore.cssomPropertySetApplyPropertyID(self, propertyID, value, important) {
             self.didMutate(.PropertyChanged)
             return true
         }

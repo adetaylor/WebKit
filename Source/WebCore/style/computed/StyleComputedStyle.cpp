@@ -485,12 +485,15 @@ static_assert(Style::Contain { Style::ContainValue::Size }.toRaw() == (1u << 0) 
 // FIXME: Move usedContain/usedUserSelect/effective* helpers to Swift once Swift imports ComputedStyle DataRef accessors directly.
 Style::Contain ComputedStyle::usedContain() const
 {
-    return Style::Contain::fromRaw(WebCore::styleUsedContain(contain().toRaw(), containerType().hasSize(), containerType().hasInlineSize()));
+    auto type = containerType();
+    if (!type.hasSize() && !type.hasInlineSize()) [[likely]]
+        return contain();
+    return Style::Contain::fromRaw(WebCore::styleUsedContain(contain().toRaw(), type.hasSize(), type.hasInlineSize()));
 }
 
 UserSelect ComputedStyle::usedUserSelect() const
 {
-    return static_cast<UserSelect>(WebCore::styleUsedUserSelect(effectiveInert(), m_inheritedRareData->usedUserSelect));
+    return effectiveInert() ? UserSelect::None : static_cast<UserSelect>(m_inheritedRareData->usedUserSelect);
 }
 
 WebCore::Color ComputedStyle::usedScrollbarThumbColor() const
@@ -546,7 +549,9 @@ WebCore::Color ComputedStyle::usedAccentColor(OptionSet<StyleColorOptions> style
 
 Style::LineWidth effectiveColumnRuleWidth(const ComputedStyle& style)
 {
-    return Style::LineWidth { WebCore::styleEffectiveColumnRuleWidth(isVisibleBorderStyle(style.columnRuleStyle()), style.columnRuleWidth().unresolvedValue()) };
+    if (!isVisibleBorderStyle(style.columnRuleStyle())) [[likely]]
+        return Style::LineWidth { 0.0f };
+    return style.columnRuleWidth();
 }
 
 Style::UsedOutlineOffset effectiveOutlineOffset(const ComputedStyle& style)
@@ -560,8 +565,11 @@ Style::UsedOutlineOffset effectiveOutlineOffset(const ComputedStyle& style)
 Style::LineWidth effectiveOutlineWidth(const ComputedStyle& style)
 {
     auto& outline = style.outline();
-    auto outlineStyleRaw = static_cast<uint8_t>(static_cast<OutlineStyle>(outline.outlineStyle));
-    return Style::LineWidth { WebCore::styleEffectiveOutlineWidth(outlineStyleRaw, outline.outlineWidth.unresolvedValue(), outlineStyleRaw == static_cast<uint8_t>(OutlineStyle::Auto) ? RenderTheme::singleton().platformFocusRingWidth() : 0.0f) };
+    auto outlineStyle = static_cast<OutlineStyle>(outline.outlineStyle);
+    if (outlineStyle == OutlineStyle::None) [[likely]]
+        return Style::LineWidth { 0.0f };
+    auto outlineStyleRaw = static_cast<uint8_t>(outlineStyle);
+    return Style::LineWidth { WebCore::styleEffectiveOutlineWidth(outlineStyleRaw, outline.outlineWidth.unresolvedValue(), outlineStyle == OutlineStyle::Auto ? RenderTheme::singleton().platformFocusRingWidth() : 0.0f) };
 }
 
 float effectiveOutlineSize(const ComputedStyle& style, Style::ZoomFactor zoom, float deviceScaleFactor)

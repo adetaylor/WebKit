@@ -646,9 +646,7 @@ public func cssomSerializeIdentifier8(_ appendTo: inout WTF.StringBuilder, _ cha
     // Safety: chars views the caller's immutable StringView buffer for the duration of this call.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: chars)
     if identifierNeedsNoEscaping8(span, skipStartChecks: skipStartChecks) {
-        for index in span.indices {
-            appendTo.append(span[index])
-        }
+        WebCore.cssomAppendLatin1Chars(&appendTo, span)
         return
     }
     appendTo.append(serializeIdentifier8(span, skipStartChecks: skipStartChecks))

@@ -33,6 +33,7 @@
 #include <WebCore/ElementInlines.h>
 #include <WebCore/ElementTraversal.h>
 #include <WebCore/HTMLDocument.h>
+#include <WebCore/HTMLElement.h>
 #include <WebCore/HTMLNames.h>
 #include <WebCore/NodeInlines.h>
 #include <WebCore/QualifiedName.h>
@@ -62,6 +63,7 @@ struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorTable {
     std::array<uint16_t, 3> slotGen { 0, 0, 0 };
     uint32_t count { 3 };
     uint16_t epoch { 1 }, scopeDepth { 0 }, travGen { 1 }, travOwnerDepth { 0 };
+    bool hasCursorFreeOuterBatchScope { false };
     ALWAYS_INLINE void enterScope() {
         RELEASE_ASSERT(isMainThread() && scopeDepth < std::numeric_limits<uint16_t>::max());
         ++scopeDepth;
@@ -77,6 +79,8 @@ struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorTable {
         RELEASE_ASSERT(isMainThread() && scopeDepth);
         uint16_t leavingDepth = scopeDepth--;
         if (!scopeDepth)
+            reset();
+        else if (scopeDepth == 1 && hasCursorFreeOuterBatchScope && count > 131072u) [[unlikely]]
             reset();
         else if (leavingDepth == travOwnerDepth) [[unlikely]]
             clearTraversalSlots();
@@ -120,6 +124,24 @@ struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorScope {
     WTF_MAKE_NONCOPYABLE(ElementCursorScope);
     ElementCursorScope() { detail::g_cursorTable.enterScope(); }
     ~ElementCursorScope() { detail::g_cursorTable.leaveScope(); }
+};
+
+struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorBatchScope {
+    WTF_MAKE_NONCOPYABLE(ElementCursorBatchScope);
+    bool m_isOuter { false };
+    ElementCursorBatchScope()
+        : m_isOuter(!detail::g_cursorTable.scopeDepth)
+    {
+        detail::g_cursorTable.enterScope();
+        if (m_isOuter)
+            detail::g_cursorTable.hasCursorFreeOuterBatchScope = true;
+    }
+    ~ElementCursorBatchScope()
+    {
+        if (m_isOuter)
+            detail::g_cursorTable.hasCursorFreeOuterBatchScope = false;
+        detail::g_cursorTable.leaveScope();
+    }
 };
 
 struct SWIFT_NONSENDABLE ElementCursor {
@@ -226,6 +248,36 @@ ALWAYS_INLINE bool elementMatchesPartNames(const Element& el, const Element* hos
 }
 
 ALWAYS_INLINE bool cursorMatchesPartNames(ElementCursor el, ElementCursor matchingHost, const CSSSelectorListStorage& st, uint32_t spanStart, uint32_t spanLen) { return el.targetElement() && elementMatchesPartNames(*el.targetElement(), matchingHost.targetElement(), st, spanStart, spanLen); }
+
+ALWAYS_INLINE uint32_t elementFillFilterHashes(const Element& el, [[clang::noescape]] CSSSelectorMutableUInt32Span out)
+{
+    uint32_t total = 0;
+    uint32_t cap = static_cast<uint32_t>(out.size());
+    auto emit = [&](uint32_t hash) {
+        if (total < cap)
+            out[total] = hash;
+        ++total;
+    };
+    emit(el.localNameLowercase().impl()->existingHash() * 13u);
+    if (el.hasID()) {
+        if (uint32_t hash = el.elementData()->idForStyleResolution().impl()->existingHash())
+            emit(hash * 17u);
+    }
+    if (el.hasClass()) {
+        for (const auto& className : el.elementData()->classNames())
+            emit(className.impl()->existingHash() * 19u);
+    }
+    if (el.hasAttributesWithoutUpdate()) {
+        for (unsigned i = 0, n = el.attributeCount(); i < n; ++i) {
+            const auto& localName = el.attributeAt(i).localNameLowercase();
+            if (localName != HTMLNames::classAttr->localName() && localName != HTMLNames::idAttr->localName() && localName != HTMLNames::styleAttr->localName()) {
+                if (uint32_t hash = localName.impl()->existingHash())
+                    emit(hash * 23u);
+            }
+        }
+    }
+    return total;
+}
 
 ALWAYS_INLINE uint32_t cursorFillFilterHashes(ElementCursor el, uint32_t startOffset, [[clang::noescape]] CSSSelectorMutableUInt32Span out) {
     const auto* p = el.targetElement();
@@ -407,5 +459,132 @@ inline int8_t elementMatchesRightmostCompoundFast(const Element& el, const CSSSe
 
 ALWAYS_INLINE int8_t cursorMatchesRightmostCompoundFast(ElementCursor c, const CSSSelectorListStorage& st, bool isQuirksMode, uint32_t startIndex = 0) { const auto* p = c.targetElement(); return p ? elementMatchesRightmostCompoundFast(*p, st, isQuirksMode, startIndex) : 0; }
 ALWAYS_INLINE int8_t cursorMatchesListRightmostFast(ElementCursor c, const CSSSelectorList& list, bool isQuirksMode, uint32_t startIndex, int32_t scopeOrdinal, bool allowStatefulPseudos) { const auto* p = c.targetElement(); return (p && list.storage()) ? elementMatchesRightmostCompoundFast(*p, *list.storage(), isQuirksMode, startIndex, nullptr, scopeOrdinal, allowStatefulPseudos, allowStatefulPseudos) : 0; }
+
+// Fast C++ combinator tail matcher for SelectorCheckerSwift.matchRecursively:
+// Walks Child / DescendantSpace / ShadowDescendant directly on raw Element* via elementMatchesRightmostCompoundFast,
+// avoiding per-ancestor/shadow-host ElementCursorTable::internMiss, isMainThread(), and CSSSelectorListStorage ref/deref.
+// Lifetime: ElementCursor holds +1 Element::ref() in g_cursorTable for the enclosing ElementCursorScope, and
+// elementMatchesRightmostCompoundFast only runs pure read-only DOM predicates without mutating the tree or table.
+// Returns 1 (matched), 0 (failed), or -1 (undecided -> fall back to Swift).
+ALWAYS_INLINE int8_t cursorMatchesCombinatorTailFast(ElementCursor c, const CSSSelectorListStorage& st, uint32_t leftIndex, uint8_t relation, bool allowStatefulPseudos, bool isUserAgentPartFallback)
+{
+    SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* el = c.targetElement();
+    if (!el)
+        return -1;
+    const auto recs = st.records();
+    if (leftIndex >= recs.size())
+        return -1;
+
+    if (relation == std::to_underlying(CSSSelector::Relation::ShadowDescendant)) {
+        SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* target = isUserAgentPartFallback ? el : el->shadowHost();
+        if (!target)
+            return 0;
+        if (target->isInShadowTree())
+            return -1;
+        return elementMatchesRightmostCompoundFast(*target, st, false, leftIndex, nullptr, 0, allowStatefulPseudos, true, false, true);
+    }
+    if (relation == std::to_underlying(CSSSelector::Relation::Child)) {
+        SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* parent = el->parentElement();
+        if (!parent)
+            return el->isInShadowTree() ? -1 : 0;
+        if (parent->isInShadowTree())
+            return -1;
+        return elementMatchesRightmostCompoundFast(*parent, st, false, leftIndex, nullptr, 0, allowStatefulPseudos, true, false, true);
+    }
+    if (relation == std::to_underlying(CSSSelector::Relation::DescendantSpace)) {
+        if (el->isInShadowTree())
+            return -1;
+        for (SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* parent = el->parentElement(); parent; parent = parent->parentElement()) {
+            int8_t res = elementMatchesRightmostCompoundFast(*parent, st, false, leftIndex, nullptr, 0, allowStatefulPseudos, true, false, true);
+            if (res)
+                return res;
+        }
+        return 0;
+    }
+    return -1;
+}
+
+// Fast inline stateful pseudo-class check directly on ElementCursor (0 Element::ref/deref, 0 temporary AtomString,
+// 0 cssSelectorMatchesTestPredicate / elementSelectorQueryUInt32 round-trips).
+// Lifetime: ElementCursor holds +1 Element::ref() in g_cursorTable for the enclosing ElementCursorScope, and all
+// called Element predicates are pure read-only DOM inspections.
+// Returns 1 (matches), 0 (does not match), or -1 (unhandled -> fall back to Swift).
+ALWAYS_INLINE int8_t cursorMatchesSimplePseudoFast(ElementCursor c, uint8_t pseudoType)
+{
+    SUPPRESS_UNCOUNTED_LOCAL SUPPRESS_UNCHECKED_LOCAL const auto* el = c.targetElement();
+    if (!el)
+        return 0;
+    switch (static_cast<CSSSelector::PseudoClass>(pseudoType)) {
+    case CSSSelector::PseudoClass::Disabled:
+        return (el->isHTMLElement() && downcast<HTMLElement>(*el).isActuallyDisabled()) ? 1 : 0;
+    case CSSSelector::PseudoClass::Enabled:
+        return (el->isHTMLElement() && downcast<HTMLElement>(*el).canBeActuallyDisabled() && !downcast<HTMLElement>(*el).isActuallyDisabled()) ? 1 : 0;
+    case CSSSelector::PseudoClass::Default:
+        return el->matchesDefaultPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::ReadOnly:
+        return !el->matchesReadWritePseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::ReadWrite:
+        return el->matchesReadWritePseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Indeterminate:
+        return el->matchesIndeterminatePseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Valid:
+        return el->matchesValidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Invalid:
+        return el->matchesInvalidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::UserValid:
+        return el->matchesUserValidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::UserInvalid:
+        return el->matchesUserInvalidPseudoClass() ? 1 : 0;
+    case CSSSelector::PseudoClass::Root:
+        if (el == el->document().documentElement())
+            return 1;
+        return (c.fastFlags() & (1u << 15)) ? -1 : 0;
+    default:
+        return -1;
+    }
+}
+
+// Counts preceding sibling elements using Element::childIndex() when cached to avoid O(N^2) :nth-child walks.
+ALWAYS_INLINE uint32_t cursorCountElementsBefore(ElementCursor cur)
+{
+    const auto* element = cur.targetElement();
+    if (!element)
+        return 0;
+    uint32_t count = 0;
+    for (const Element* sibling = ElementTraversal::previousSibling(*element); sibling; sibling = ElementTraversal::previousSibling(*sibling)) {
+        if (unsigned index = sibling->childIndex())
+            return count + index;
+        ++count;
+    }
+    return count;
+}
+
+ALWAYS_INLINE uint32_t cursorCountElementsAfter(ElementCursor cur)
+{
+    const auto* element = cur.targetElement();
+    if (!element)
+        return 0;
+    uint32_t count = 0;
+    for (const Element* sibling = ElementTraversal::nextSibling(*element); sibling; sibling = ElementTraversal::nextSibling(*sibling))
+        ++count;
+    return count;
+}
+
+ALWAYS_INLINE uint32_t cursorCountSiblingsOfType(ElementCursor cur, bool previous, bool stopAtFirst)
+{
+    const auto* element = cur.targetElement();
+    if (!element)
+        return 0;
+    uint32_t count = 0;
+    const auto& tagName = element->tagQName();
+    for (const Element* sibling = previous ? ElementTraversal::previousSibling(*element) : ElementTraversal::nextSibling(*element); sibling; sibling = previous ? ElementTraversal::previousSibling(*sibling) : ElementTraversal::nextSibling(*sibling)) {
+        if (sibling->tagQName().matches(tagName)) {
+            ++count;
+            if (stopAtFirst)
+                return 1;
+        }
+    }
+    return count;
+}
 
 } // namespace WebCore

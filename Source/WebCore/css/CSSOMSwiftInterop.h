@@ -227,6 +227,10 @@ inline void cssomAppendLatin1(StringBuilder& builder, [[clang::noescape]] std::s
 {
     builder.append(byteCast<Latin1Character>(bytes));
 }
+inline void cssomAppendLatin1Chars(StringBuilder& builder, [[clang::noescape]] std::span<const Latin1Character> chars)
+{
+    builder.append(chars);
+}
 
 inline String cssomJoin(const String& a, const String& b, const String& c, const String& d, bool slash)
 {
@@ -309,6 +313,7 @@ inline CSSPropertyID cssomFindCSSProperty(const String& name)
 }
 
 bool cssomPropertySetApplyMutation(PropertySetCSSStyleProperties&, CSSPropertyID, const String& name, const String& value, IsImportant);
+bool cssomPropertySetApplyPropertyID(PropertySetCSSStyleProperties&, CSSPropertyID, const String& value, IsImportant);
 struct CSSOMRemovePropertyResult {
     String returnText;
     bool changed { false };
