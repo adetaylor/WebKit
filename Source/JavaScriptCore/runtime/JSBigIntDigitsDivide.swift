@@ -1453,11 +1453,10 @@ func cachedModBarrett(
         }
 
         // Step 2: Extract estimated quotient Q from position 2n in the product (offset 2 from startPos = 2n - 2).
-        let q = highOutput.span.extracting(2..<highCount)
-
         // Step 3: Compute product_low = B * Q (only low n + 1 digits needed) into an uninitialized OutputSpan.
         // n <= maxCachedModDivisorSize, so n &+ 1 cannot overflow.
         withTemporaryAllocation(of: UInt64.self, capacity: n &+ 1) { productLowOutput in
+            let q = highOutput.span.extracting(2..<highCount)
             multiplySpecialLow(b, q, &productLowOutput, n &+ 1)
             let productLow = productLowOutput.span
 
