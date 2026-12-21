@@ -29,10 +29,12 @@
 #include <WebCore/CompositeOperation.h>
 #include <WebCore/FloatPoint.h>
 #include <WebCore/FloatPoint3D.h>
+#include <WebCore/FloatQuad.h>
 #include <WebCore/IntPoint.h>
 #include <WebCore/Quaternion.h>
 #include <array>
 #include <string.h> //for memcpy
+#include <type_traits>
 #include <wtf/Forward.h>
 #include <wtf/Platform.h>
 #include <wtf/SwiftBridging.h>
@@ -72,13 +74,12 @@ class AffineTransform;
 class IntRect;
 class LayoutRect;
 class FloatRect;
-class FloatQuad;
 
 #if CPU(X86_64)
 #define TRANSFORMATION_MATRIX_USE_X86_64_SSE2
 #endif
 
-class TransformationMatrix {
+class SWIFT_PRIVATE_FILEID("WebCore/TransformationMatrix.swift") TransformationMatrix {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(TransformationMatrix, WEBCORE_EXPORT);
 public:
 
@@ -177,7 +178,20 @@ public:
 
     // This form preserves the double math from input to output.
     void map(double x, double y, double& x2, double& y2) const { multVecMatrix(x, y, x2, y2); }
-    NODELETE WEBCORE_EXPORT void map4ComponentPoint(double& x, double& y, double& z, double& w) const;
+    // FIXME: Move callers to the by-value map4ComponentPoint() below, then remove this forwarder.
+    void map4ComponentPoint(double& x, double& y, double& z, double& w) const
+    {
+        auto result = map4ComponentPoint(Vector4D { x, y, z, w });
+        x = result[0];
+        y = result[1];
+        z = result[2];
+        w = result[3];
+    }
+    // FIXME: Remove these aliases once Swift can spell a C++ class template specialization.
+    using Vector2D = std::array<double, 2>;
+    using Vector3D = std::array<double, 3>;
+    using Vector4D = std::array<double, 4>;
+    NODELETE WEBCORE_EXPORT Vector4D map4ComponentPoint(Vector4D) const;
 
     // Maps a 3D point through the transform, returning a 3D point.
     NODELETE WEBCORE_EXPORT FloatPoint3D mapPoint(FloatPoint3D) const;
@@ -208,9 +222,32 @@ public:
     // Maps a point on the z=0 plane into a point on the plane with with the transform applied, by
     // extending a ray perpendicular to the source plane and computing the local x,y position of
     // the point where that ray intersects with the destination plane.
-    NODELETE WEBCORE_EXPORT FloatPoint projectPoint(FloatPoint, bool* clamped = nullptr) const;
+    // FIXME: Move callers to projectedPoint() and projectedQuad(), then remove these forwarders.
+    FloatPoint projectPoint(FloatPoint p, bool* clamped = nullptr) const
+    {
+        auto result = projectedPoint(p);
+        if (clamped)
+            *clamped = result.wasClamped;
+        return result.point;
+    }
+    struct ProjectedPoint {
+        FloatPoint point;
+        bool wasClamped;
+    };
+    NODELETE WEBCORE_EXPORT ProjectedPoint projectedPoint(FloatPoint) const;
     // Projects the four corners of the quad.
-    NODELETE WEBCORE_EXPORT FloatQuad projectQuad(FloatQuad,  bool* clamped = nullptr) const;
+    FloatQuad projectQuad(FloatQuad q, bool* clamped = nullptr) const
+    {
+        auto result = projectedQuad(q);
+        if (clamped)
+            *clamped = result.wasClamped;
+        return result.quad;
+    }
+    struct ProjectedQuad {
+        FloatQuad quad;
+        bool wasClamped;
+    };
+    NODELETE WEBCORE_EXPORT ProjectedQuad projectedQuad(FloatQuad) const;
     // Projects the four corners of the quad and takes a bounding box, clipping the
     // quad to the part in front of the eye first. Empty when nothing is in front.
     WEBCORE_EXPORT LayoutRect clampedBoundsOfProjectedQuad(FloatQuad) const;
@@ -266,14 +303,21 @@ public:
     double f() const { return m_matrix[3][1]; }
     void setF(double f) { m_matrix[3][1] = f; }
 
-    // this = mat * this.
-    WEBCORE_EXPORT TransformationMatrix& multiply(TransformationMatrix);
-    // Identical to multiply(TransformationMatrix&), but saving a AffineTransform -> TransformationMatrix roundtrip for identity or translation matrices.
-    WEBCORE_EXPORT TransformationMatrix& multiplyAffineTransform(AffineTransform);
+    // FIXME: Each member returning *this forwards to its InPlace form; remove these once callers use the InPlace forms.
 
-    NODELETE WEBCORE_EXPORT TransformationMatrix& scale(double);
-    NODELETE WEBCORE_EXPORT TransformationMatrix& scaleNonUniform(double sx, double sy);
-    NODELETE WEBCORE_EXPORT TransformationMatrix& scale3d(double sx, double sy, double sz);
+    // this = mat * this.
+    TransformationMatrix& multiply(TransformationMatrix matrix) { multiplyInPlace(matrix); return *this; }
+    WEBCORE_EXPORT void multiplyInPlace(TransformationMatrix) SWIFT_NAME(multiplyBy(_:));
+    // Identical to multiply(TransformationMatrix&), but saving a AffineTransform -> TransformationMatrix roundtrip for identity or translation matrices.
+    TransformationMatrix& multiplyAffineTransform(AffineTransform matrix) { multiplyAffineTransformInPlace(matrix); return *this; }
+    WEBCORE_EXPORT void multiplyAffineTransformInPlace(AffineTransform);
+
+    TransformationMatrix& scale(double s) { scaleInPlace(s); return *this; }
+    NODELETE WEBCORE_EXPORT void scaleInPlace(double);
+    TransformationMatrix& scaleNonUniform(double sx, double sy) { scaleNonUniformInPlace(sx, sy); return *this; }
+    NODELETE WEBCORE_EXPORT void scaleNonUniformInPlace(double sx, double sy) SWIFT_NAME(scaleBy(_:_:));
+    TransformationMatrix& scale3d(double sx, double sy, double sz) { scale3dInPlace(sx, sy, sz); return *this; }
+    NODELETE WEBCORE_EXPORT void scale3dInPlace(double sx, double sy, double sz);
 
     enum class RotationSnapping {
         None,
@@ -281,39 +325,41 @@ public:
     };
 
     // Angle is in degrees.
-    WEBCORE_EXPORT TransformationMatrix& rotate(double, RotationSnapping = RotationSnapping::Snap90degRotations);
-    WEBCORE_EXPORT TransformationMatrix& rotateRadians(double, RotationSnapping = RotationSnapping::Snap90degRotations);
-    WEBCORE_EXPORT TransformationMatrix& rotateFromVector(double x, double y);
-    WEBCORE_EXPORT TransformationMatrix& rotate3d(double rx, double ry, double rz, RotationSnapping = RotationSnapping::Snap90degRotations);
+    TransformationMatrix& rotate(double angle, RotationSnapping snapping = RotationSnapping::Snap90degRotations) { rotateInPlace(angle, snapping); return *this; }
+    WEBCORE_EXPORT void rotateInPlace(double, RotationSnapping);
+    TransformationMatrix& rotateRadians(double angle, RotationSnapping snapping = RotationSnapping::Snap90degRotations) { rotateRadiansInPlace(angle, snapping); return *this; }
+    WEBCORE_EXPORT void rotateRadiansInPlace(double, RotationSnapping);
+    TransformationMatrix& rotateFromVector(double x, double y) { rotateFromVectorInPlace(x, y); return *this; }
+    WEBCORE_EXPORT void rotateFromVectorInPlace(double x, double y);
+    TransformationMatrix& rotate3d(double rx, double ry, double rz, RotationSnapping snapping = RotationSnapping::Snap90degRotations) { rotate3dInPlace(rx, ry, rz, snapping); return *this; }
+    WEBCORE_EXPORT void rotate3dInPlace(double rx, double ry, double rz, RotationSnapping);
 
     // The vector (x,y,z) is normalized if it's not already. A vector of (0,0,0) uses a vector of (0,0,1).
-    WEBCORE_EXPORT TransformationMatrix& rotate3d(double x, double y, double z, double angle, RotationSnapping = RotationSnapping::Snap90degRotations);
+    TransformationMatrix& rotate3d(double x, double y, double z, double angle, RotationSnapping snapping = RotationSnapping::Snap90degRotations) { rotate3dInPlace(x, y, z, angle, snapping); return *this; }
+    WEBCORE_EXPORT void rotate3dInPlace(double x, double y, double z, double angle, RotationSnapping);
 
-    NODELETE WEBCORE_EXPORT TransformationMatrix& translate(double tx, double ty);
-    NODELETE WEBCORE_EXPORT TransformationMatrix& translate3d(double tx, double ty, double tz);
+    TransformationMatrix& translate(double tx, double ty) { translateInPlace(tx, ty); return *this; }
+    NODELETE WEBCORE_EXPORT void translateInPlace(double tx, double ty) SWIFT_NAME(translateBy(_:_:));
+    TransformationMatrix& translate3d(double tx, double ty, double tz) { translate3dInPlace(tx, ty, tz); return *this; }
+    NODELETE WEBCORE_EXPORT void translate3dInPlace(double tx, double ty, double tz) SWIFT_NAME(translateBy(_:_:_:));
 
     // translation added with a post-multiply
-    NODELETE WEBCORE_EXPORT TransformationMatrix& translateRight(double tx, double ty);
-    NODELETE WEBCORE_EXPORT TransformationMatrix& translateRight3d(double tx, double ty, double tz);
-    
-    NODELETE WEBCORE_EXPORT TransformationMatrix& flipX();
-    NODELETE WEBCORE_EXPORT TransformationMatrix& flipY();
-    WEBCORE_EXPORT TransformationMatrix& skew(double angleX, double angleY);
+    TransformationMatrix& translateRight(double tx, double ty) { translateRightInPlace(tx, ty); return *this; }
+    NODELETE WEBCORE_EXPORT void translateRightInPlace(double tx, double ty) SWIFT_NAME(translateRightBy(_:_:));
+    TransformationMatrix& translateRight3d(double tx, double ty, double tz) { translateRight3dInPlace(tx, ty, tz); return *this; }
+    NODELETE WEBCORE_EXPORT void translateRight3dInPlace(double tx, double ty, double tz);
+
+    TransformationMatrix& flipX() { flipXInPlace(); return *this; }
+    NODELETE WEBCORE_EXPORT void flipXInPlace();
+    TransformationMatrix& flipY() { flipYInPlace(); return *this; }
+    NODELETE WEBCORE_EXPORT void flipYInPlace();
+    TransformationMatrix& skew(double angleX, double angleY) { skewInPlace(angleX, angleY); return *this; }
+    WEBCORE_EXPORT void skewInPlace(double angleX, double angleY);
     TransformationMatrix& skewX(double angle) { return skew(angle, 0); }
     TransformationMatrix& skewY(double angle) { return skew(0, angle); }
 
-    WEBCORE_EXPORT TransformationMatrix& applyPerspective(double p);
-
-    // The mutators for Swift, which imports no reference result of a value type.
-    void makeIdentityForSwift() SWIFT_NAME(setIdentity()) { makeIdentity(); }
-    void multiplyForSwift(const TransformationMatrix& matrix) SWIFT_NAME(multiplyBy(_:)) { multiply(matrix); }
-    void scaleNonUniformForSwift(double sx, double sy) SWIFT_NAME(scaleBy(_:_:)) { scaleNonUniform(sx, sy); }
-    void translateForSwift(double tx, double ty) SWIFT_NAME(translateBy(_:_:)) { translate(tx, ty); }
-    void translateRightForSwift(double tx, double ty) SWIFT_NAME(translateRightBy(_:_:)) { translateRight(tx, ty); }
-    FloatPoint projectPointForSwift(FloatPoint) const SWIFT_NAME(projectPoint(_:));
-    FloatQuad projectQuadForSwift(FloatQuad) const SWIFT_NAME(projectQuad(_:));
-    void translate3dForSwift(double tx, double ty, double tz) SWIFT_NAME(translateBy(_:_:_:)) { translate3d(tx, ty, tz); }
-    void applyPerspectiveForSwift(double p) SWIFT_NAME(applyPerspectiveBy(_:)) { applyPerspective(p); }
+    TransformationMatrix& applyPerspective(double p) { applyPerspectiveInPlace(p); return *this; }
+    WEBCORE_EXPORT void applyPerspectiveInPlace(double p) SWIFT_NAME(applyPerspectiveBy(_:));
     bool hasPerspective() const { return m_matrix[0][3] != 0.0f || m_matrix[1][3] != 0.0f || m_matrix[2][3] != 0.0f || m_matrix[3][3] != 1.0f; }
 
     // Returns a transformation that maps a rect to a rect.
@@ -327,8 +373,10 @@ public:
     //
     //     new_mat * (scale3d(z, z, z) * x) == scale3d(z, z, z) * (mat * x)
     //
-    NODELETE WEBCORE_EXPORT TransformationMatrix& zoom(double zoomFactor);
-    NODELETE WEBCORE_EXPORT TransformationMatrix& unzoom(double zoomFactor);
+    TransformationMatrix& zoom(double zoomFactor) { zoomInPlace(zoomFactor); return *this; }
+    NODELETE WEBCORE_EXPORT void zoomInPlace(double zoomFactor);
+    TransformationMatrix& unzoom(double zoomFactor) { unzoomInPlace(zoomFactor); return *this; }
+    NODELETE WEBCORE_EXPORT void unzoomInPlace(double zoomFactor);
 
     NODELETE WEBCORE_EXPORT bool isInvertible() const;
     WEBCORE_EXPORT std::optional<TransformationMatrix> inverse() const;
@@ -353,10 +401,25 @@ public:
         friend bool operator==(const Decomposed4Type&, const Decomposed4Type&) = default;
     };
     
-    [[nodiscard]] WEBCORE_EXPORT bool decompose2(Decomposed2Type&) const;
+    // FIXME: Move callers to decomposed2() and decomposed4(), then remove these forwarders.
+    [[nodiscard]] bool decompose2(Decomposed2Type& decomp) const
+    {
+        decomp = decomposed2();
+        return true;
+    }
+    WEBCORE_EXPORT Decomposed2Type decomposed2() const;
     WEBCORE_EXPORT void recompose2(Decomposed2Type);
 
-    [[nodiscard]] WEBCORE_EXPORT bool decompose4(Decomposed4Type&) const;
+    [[nodiscard]] bool decompose4(Decomposed4Type& decomp) const
+    {
+        auto result = decomposed4();
+        if (!result)
+            return false;
+        decomp = *result;
+        return true;
+    }
+    using OptionalDecomposed4Type = std::optional<Decomposed4Type>;
+    WEBCORE_EXPORT OptionalDecomposed4Type decomposed4() const;
     WEBCORE_EXPORT void recompose4(Decomposed4Type);
 
     WEBCORE_EXPORT void blend(TransformationMatrix from, double progress, CompositeOperation = CompositeOperation::Replace);
@@ -417,7 +480,11 @@ public:
 
 #if USE(CA)
     NODELETE WEBCORE_EXPORT TransformationMatrix(const CATransform3D&);
-    NODELETE WEBCORE_EXPORT operator CATransform3D() const;
+    // A template, so that the conversion is defined here, where CATransform3D is incomplete.
+    // FIXME: Replace this forwarder with the operator once Swift can implement a C++ conversion operator.
+    template<typename T, typename Self = TransformationMatrix> requires std::is_same_v<T, CATransform3D>
+    operator T() const { return static_cast<const Self&>(*this).toCATransform3D(); }
+    NODELETE WEBCORE_EXPORT CATransform3D toCATransform3D() const;
 #endif
 #if USE(CG)
     NODELETE WEBCORE_EXPORT TransformationMatrix(const CGAffineTransform&);
@@ -426,6 +493,7 @@ public:
 #if PLATFORM(COCOA)
     NODELETE WEBCORE_EXPORT TransformationMatrix(const simd_float4x4&);
     NODELETE WEBCORE_EXPORT operator simd_float4x4() const;
+    NODELETE WEBCORE_EXPORT simd_float4x4 toSIMDFloat4x4() const;
 
     WEBCORE_EXPORT static TransformationMatrix makeLookAt(simd_float3, simd_float3);
 #endif
@@ -465,8 +533,15 @@ public:
     NODELETE WEBCORE_EXPORT TransformationMatrix transpose() const;
 
 private:
+    // FIXME: Move callers to the by-value multVecMatrix() forms, then remove these forwarders.
     // multiply passed 2D point by matrix (assume z=0)
-    NODELETE WEBCORE_EXPORT void multVecMatrix(double x, double y, double& dstX, double& dstY) const;
+    void multVecMatrix(double x, double y, double& dstX, double& dstY) const
+    {
+        auto result = multVecMatrix(x, y);
+        dstX = result[0];
+        dstY = result[1];
+    }
+    NODELETE WEBCORE_EXPORT Vector2D multVecMatrix(double x, double y) const;
     FloatPoint internalMapPoint(FloatPoint sourcePoint) const
     {
         double resultX;
@@ -475,7 +550,14 @@ private:
         return FloatPoint(static_cast<float>(resultX), static_cast<float>(resultY));
     }
 
-    NODELETE WEBCORE_EXPORT void multVecMatrix(double x, double y, double z, double& dstX, double& dstY, double& dstZ) const;
+    void multVecMatrix(double x, double y, double z, double& dstX, double& dstY, double& dstZ) const
+    {
+        auto result = multVecMatrix(x, y, z);
+        dstX = result[0];
+        dstY = result[1];
+        dstZ = result[2];
+    }
+    NODELETE WEBCORE_EXPORT Vector3D multVecMatrix(double x, double y, double z) const;
     FloatPoint3D internalMapPoint(FloatPoint3D sourcePoint) const
     {
         double resultX;
@@ -506,8 +588,5 @@ private:
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const TransformationMatrix&);
-
-double transformationMatrixDeterminant4x4(const TransformationMatrix::Matrix4&);
-inline double transformationMatrixHypot(double x, double y, double z) { return std::hypot(x, y, z); }
 
 } // namespace WebCore

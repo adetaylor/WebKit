@@ -185,7 +185,7 @@ extension WebCore.ScrollView {
             let document = mapping.documentPosition
             return WebCore.IntRect(rect.x() &+ document.x(), rect.y() &+ document.y(), rect.width(), rect.height())
         }
-        return WebCore.enclosingIntRect(mapping.scaledToContents(floatRect(rect)))
+        return enclosingIntRect(mapping.scaledToContents(floatRect(rect)))
     }
 
     @cxx
@@ -266,7 +266,7 @@ extension WebCore.ScrollView {
             let document = mapping.documentPosition
             return WebCore.IntRect(rect.x() &- document.x(), rect.y() &- document.y(), rect.width(), rect.height())
         }
-        return WebCore.enclosingIntRect(mapping.scaledToView(floatRect(rect)))
+        return enclosingIntRect(mapping.scaledToView(floatRect(rect)))
     }
 
     @cxx
@@ -782,7 +782,7 @@ private func scrollViewUpdateHorizontalScrollbar(
 
     c.protectedScrollbarSetFrameRect(
         .Horizontal,
-        WebCore.roundedIntRect(
+        roundedIntRect(
             WebCore.FloatRect(
                 horizontalOffset,
                 horizontalScrollbarY,
@@ -854,7 +854,7 @@ private func scrollViewUpdateVerticalScrollbar(
 
     c.protectedScrollbarSetFrameRect(
         .Vertical,
-        WebCore.roundedIntRect(
+        roundedIntRect(
             WebCore.FloatRect(
                 verticalScrollbarX,
                 topOffset,

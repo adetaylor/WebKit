@@ -647,6 +647,30 @@
 		07D6A4F41BED5F8800174146 /* MockRealtimeAudioSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 07D6A4F21BED5F8800174146 /* MockRealtimeAudioSource.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07D6A4F81BF2307D00174146 /* AudioTrackPrivateMediaStream.h in Headers */ = {isa = PBXBuildFile; fileRef = 07D6A4F61BF2307D00174146 /* AudioTrackPrivateMediaStream.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5A1E00000000000000000002 /* SIMDHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1E00000000000000000001 /* SIMDHelpers.swift */; };
+		3FA1F1EA3FE22AFB7DD6B559 /* DoublePoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7B142587BDA9E3D4ED5D66D /* DoublePoint.swift */; };
+		03462591DB78E2771C98C6A9 /* DoubleRect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A330C4BA392792BE078905 /* DoubleRect.swift */; };
+		11A3084CB65FC7EEFC44712A /* DoubleSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95715B773BFD72338D9A3A38 /* DoubleSize.swift */; };
+		197FE426105949B86931A929 /* FloatLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB17EBD8B76A183905D171A8 /* FloatLine.swift */; };
+		A0B9F23294E2A2698CCD0A94 /* FloatPoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77DC4D7638908F87885BE609 /* FloatPoint.swift */; };
+		FF3575F4234ACE2EF5739DC4 /* FloatPoint3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7480E5217736D08F879D7064 /* FloatPoint3D.swift */; };
+		AE3FC77B22477AF5A9022DC3 /* FloatQuad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6117A216CC5E96429613E14F /* FloatQuad.swift */; };
+		A19D6CB87FA927B306820243 /* FloatRect.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABCF3F7542DD6751C9679AA /* FloatRect.swift */; };
+		FD526F9855CE3548D0FC56B4 /* FloatRoundedRect.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6AF7697A2B3A3B536E96CCB /* FloatRoundedRect.swift */; };
+		982BF906E99F6624B6A64072 /* FloatSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 095CE28FF36EC2E761F74139 /* FloatSize.swift */; };
+		F54F3B1285548D0BBB95D3A5 /* GeometryUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AF68315F0C91F6F5C73586 /* GeometryUtilities.swift */; };
+		0D3051C816B136D5D3966E78 /* IntPoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 875FD05708B9B0F3EA2F300E /* IntPoint.swift */; };
+		7206BF8B38F1297C4E69CE9C /* IntRect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9479979538D84222947DB7F6 /* IntRect.swift */; };
+		9E3C5B8E58AE9223E28E7B69 /* IntSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = F63CF1E0917ED2258843E5AD /* IntSize.swift */; };
+		22582627E3A4F8437A77B7B7 /* LayoutPoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B71AB38FFC19112BC076523 /* LayoutPoint.swift */; };
+		F29BBC68083F927A53E9B398 /* LayoutRect.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDEE9DE6BDD52949AD171C84 /* LayoutRect.swift */; };
+		FB5D339F154282D2915B19A7 /* LayoutRoundedRect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AAC03C0F2EA6246F77631CA /* LayoutRoundedRect.swift */; };
+		FE726C9FE9972D47BE357C71 /* LayoutSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 101AD9458E6ACB4A8CC59BE0 /* LayoutSize.swift */; };
+		E1D4731305873518C9D653C2 /* UnitBezier.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4F118A0D2584B83BFF61C62 /* UnitBezier.swift */; };
+		371986A014C3E39A0C87C08B /* TransformationMatrixCA.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C238E369DC4A49D37C9AD50 /* TransformationMatrixCA.swift */; };
+		EFC28CB763A35EC0A7B3C1D4 /* IntPointCG.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E33CC50DB1A0F661EBD8B80 /* IntPointCG.swift */; };
+		6CBF046C7DD622B8692478B0 /* TransformationMatrixCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCDA962FF312D2FB25F20B9F /* TransformationMatrixCocoa.swift */; };
+		1B909CB7D08EFEC460BBE9E0 /* AffineTransform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53231313D46A115E6B02E0BB /* AffineTransform.swift */; };
+		409D58BE9E99EBA4996F94FF /* Quaternion.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF27E506804708A5561D7FA /* Quaternion.swift */; };
 		F4FD8A7220C64FDA7BA4884D /* TransformationMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = E726A6625648494E4377EAC9 /* TransformationMatrix.swift */; };
 		C55B00000000000000000004 /* CSSParserFastPathsSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = C55B00000000000000000003 /* CSSParserFastPathsSwift.swift */; };
 		C55C00000000000000000004 /* CSSCalcSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = C55C00000000000000000003 /* CSSCalcSwift.swift */; };
@@ -9487,6 +9511,30 @@
 		07D6A4F61BF2307D00174146 /* AudioTrackPrivateMediaStream.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = AudioTrackPrivateMediaStream.h; path = platform/mediastream/AudioTrackPrivateMediaStream.h; sourceTree = SOURCE_ROOT; };
 		07DB47062BC27E0A00B5A958 /* WritingSuggestionData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WritingSuggestionData.h; sourceTree = "<group>"; };
 		5A1E00000000000000000001 /* SIMDHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SIMDHelpers.swift; sourceTree = "<group>"; };
+		C7B142587BDA9E3D4ED5D66D /* DoublePoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoublePoint.swift; sourceTree = "<group>"; };
+		42A330C4BA392792BE078905 /* DoubleRect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubleRect.swift; sourceTree = "<group>"; };
+		95715B773BFD72338D9A3A38 /* DoubleSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubleSize.swift; sourceTree = "<group>"; };
+		DB17EBD8B76A183905D171A8 /* FloatLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatLine.swift; sourceTree = "<group>"; };
+		77DC4D7638908F87885BE609 /* FloatPoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatPoint.swift; sourceTree = "<group>"; };
+		7480E5217736D08F879D7064 /* FloatPoint3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatPoint3D.swift; sourceTree = "<group>"; };
+		6117A216CC5E96429613E14F /* FloatQuad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatQuad.swift; sourceTree = "<group>"; };
+		BABCF3F7542DD6751C9679AA /* FloatRect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatRect.swift; sourceTree = "<group>"; };
+		C6AF7697A2B3A3B536E96CCB /* FloatRoundedRect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatRoundedRect.swift; sourceTree = "<group>"; };
+		095CE28FF36EC2E761F74139 /* FloatSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatSize.swift; sourceTree = "<group>"; };
+		11AF68315F0C91F6F5C73586 /* GeometryUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryUtilities.swift; sourceTree = "<group>"; };
+		875FD05708B9B0F3EA2F300E /* IntPoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntPoint.swift; sourceTree = "<group>"; };
+		9479979538D84222947DB7F6 /* IntRect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntRect.swift; sourceTree = "<group>"; };
+		F63CF1E0917ED2258843E5AD /* IntSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntSize.swift; sourceTree = "<group>"; };
+		2B71AB38FFC19112BC076523 /* LayoutPoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPoint.swift; sourceTree = "<group>"; };
+		FDEE9DE6BDD52949AD171C84 /* LayoutRect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutRect.swift; sourceTree = "<group>"; };
+		0AAC03C0F2EA6246F77631CA /* LayoutRoundedRect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutRoundedRect.swift; sourceTree = "<group>"; };
+		101AD9458E6ACB4A8CC59BE0 /* LayoutSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutSize.swift; sourceTree = "<group>"; };
+		F4F118A0D2584B83BFF61C62 /* UnitBezier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitBezier.swift; sourceTree = "<group>"; };
+		8C238E369DC4A49D37C9AD50 /* TransformationMatrixCA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransformationMatrixCA.swift; sourceTree = "<group>"; };
+		4E33CC50DB1A0F661EBD8B80 /* IntPointCG.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntPointCG.swift; sourceTree = "<group>"; };
+		FCDA962FF312D2FB25F20B9F /* TransformationMatrixCocoa.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransformationMatrixCocoa.swift; sourceTree = "<group>"; };
+		53231313D46A115E6B02E0BB /* AffineTransform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AffineTransform.swift; sourceTree = "<group>"; };
+		BCF27E506804708A5561D7FA /* Quaternion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Quaternion.swift; sourceTree = "<group>"; };
 		E726A6625648494E4377EAC9 /* TransformationMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransformationMatrix.swift; sourceTree = "<group>"; };
 		7E4564400D54442CBC8FA29B /* StyleTransformFunctionSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleTransformFunctionSwift.swift; sourceTree = "<group>"; };
 		190DEC1E51EB40CA8859C6D8 /* StyleTransformListSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleTransformListSwift.swift; sourceTree = "<group>"; };
@@ -11644,7 +11692,6 @@
 		2E75841B12779ADA0062628B /* FileReaderLoader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = FileReaderLoader.h; sourceTree = "<group>"; };
 		2E75841C12779ADA0062628B /* FileReaderLoaderClient.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = FileReaderLoaderClient.h; sourceTree = "<group>"; };
 		2E888CA825F6A4110057914A /* FloatLine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FloatLine.h; sourceTree = "<group>"; };
-		2E888CA925F6A4110057914A /* FloatLine.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = FloatLine.cpp; sourceTree = "<group>"; };
 		2E94F439119207DA00B7F75D /* JSFileReader.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSFileReader.cpp; sourceTree = "<group>"; };
 		2E94F43A119207DA00B7F75D /* JSFileReader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSFileReader.h; sourceTree = "<group>"; };
 		2E9B5D8E1B66A94E008C6A24 /* WheelEventDeltaFilterMac.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WheelEventDeltaFilterMac.h; sourceTree = "<group>"; };
@@ -18974,7 +19021,6 @@
 		A6D5A99A1629D6FF00297330 /* ScrollingTreeScrollingNodeDelegate.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ScrollingTreeScrollingNodeDelegate.cpp; sourceTree = "<group>"; };
 		A6D5A99B1629D70000297330 /* ScrollingTreeScrollingNodeDelegate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ScrollingTreeScrollingNodeDelegate.h; sourceTree = "<group>"; };
 		A70B77D52A9EE40B003D8566 /* Quaternion.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Quaternion.h; sourceTree = "<group>"; };
-		A70B77D72A9EE50C003D8566 /* Quaternion.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Quaternion.cpp; sourceTree = "<group>"; };
 		A7151BD712F1558F005A0F64 /* TextCheckerClient.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TextCheckerClient.h; sourceTree = "<group>"; };
 		A718760D0B2A120100A16ECE /* DragActions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DragActions.h; sourceTree = "<group>"; };
 		A718788F0B2D04AC00A16ECE /* DragControllerCocoa.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = DragControllerCocoa.mm; sourceTree = "<group>"; };
@@ -30415,6 +30461,7 @@
 				7AA3A697194A64E7001CBD24 /* TileGrid.cpp */,
 				7AA3A698194A64E7001CBD24 /* TileGrid.h */,
 				494BC40C12AEDD9E00743BD2 /* TransformationMatrixCA.cpp */,
+				8C238E369DC4A49D37C9AD50 /* TransformationMatrixCA.swift */,
 			);
 			path = ca;
 			sourceTree = "<group>";
@@ -30423,6 +30470,7 @@
 			isa = PBXGroup;
 			children = (
 				84D0C4031115F1D40018AA34 /* AffineTransform.cpp */,
+				53231313D46A115E6B02E0BB /* AffineTransform.swift */,
 				84D0C4051115F1EA0018AA34 /* AffineTransform.h */,
 				71A0B25C29412DE500D69A79 /* IdentityTransformOperation.cpp */,
 				49E911B50EF86D47009D0CAF /* IdentityTransformOperation.h */,
@@ -30432,8 +30480,8 @@
 				49E911B70EF86D47009D0CAF /* MatrixTransformOperation.h */,
 				49D5DC290F423A73008F20FD /* PerspectiveTransformOperation.cpp */,
 				49D5DC2A0F423A73008F20FD /* PerspectiveTransformOperation.h */,
-				A70B77D72A9EE50C003D8566 /* Quaternion.cpp */,
 				A70B77D52A9EE40B003D8566 /* Quaternion.h */,
+				BCF27E506804708A5561D7FA /* Quaternion.swift */,
 				49E911B80EF86D47009D0CAF /* RotateTransformOperation.cpp */,
 				49E911B90EF86D47009D0CAF /* RotateTransformOperation.h */,
 				49E911BA0EF86D47009D0CAF /* ScaleTransformOperation.cpp */,
@@ -38410,6 +38458,7 @@
 				D0466F593C29D685485891EB /* ImageDecodingCG.swift */,
 				55BBD42624DB534300BB6E0C /* ImageUtilitiesCG.cpp */,
 				B27535320B053814002CE64F /* IntPointCG.cpp */,
+				4E33CC50DB1A0F661EBD8B80 /* IntPointCG.swift */,
 				B27535330B053814002CE64F /* IntRectCG.cpp */,
 				B27535340B053814002CE64F /* IntSizeCG.cpp */,
 				1C21E57B183ED1FF001C289D /* IOSurfacePool.h */,
@@ -38563,30 +38612,39 @@
 				0FBB5FC9260E9B430054572C /* DisplayUpdate.cpp */,
 				0FBB5FCB260E9B440054572C /* DisplayUpdate.h */,
 				2A9D2AC42E3495A800E1B1DB /* DoublePoint.cpp */,
+				C7B142587BDA9E3D4ED5D66D /* DoublePoint.swift */,
 				2A9D2ABE2E34956600E1B1DB /* DoublePoint.h */,
 				2A9D2AC52E3495A800E1B1DB /* DoubleRect.cpp */,
+				42A330C4BA392792BE078905 /* DoubleRect.swift */,
 				2A9D2ABF2E34956600E1B1DB /* DoubleRect.h */,
 				2A9D2AC62E3495A800E1B1DB /* DoubleSize.cpp */,
+				95715B773BFD72338D9A3A38 /* DoubleSize.swift */,
 				2A9D2AC02E34956600E1B1DB /* DoubleSize.h */,
-				2E888CA925F6A4110057914A /* FloatLine.cpp */,
 				2E888CA825F6A4110057914A /* FloatLine.h */,
+				DB17EBD8B76A183905D171A8 /* FloatLine.swift */,
 				B275353A0B053814002CE64F /* FloatPoint.cpp */,
+				77DC4D7638908F87885BE609 /* FloatPoint.swift */,
 				B275353B0B053814002CE64F /* FloatPoint.h */,
 				B2E27C9D0B0F2B0900F17C7B /* FloatPoint3D.cpp */,
+				7480E5217736D08F879D7064 /* FloatPoint3D.swift */,
 				B2E27C9E0B0F2B0900F17C7B /* FloatPoint3D.h */,
 				BC44B4262EFC530F00DE38FF /* FloatPointGraph.cpp */,
 				BC44B4252EFC52C800DE38FF /* FloatPointGraph.h */,
 				6EC4809F16EA638A00A48DCB /* FloatPolygon.cpp */,
 				6EC480A016EA638A00A48DCB /* FloatPolygon.h */,
 				0FD723810EC8BD9300CA5DD7 /* FloatQuad.cpp */,
+				6117A216CC5E96429613E14F /* FloatQuad.swift */,
 				0FD723800EC8BD9300CA5DD7 /* FloatQuad.h */,
 				B275353C0B053814002CE64F /* FloatRect.cpp */,
+				BABCF3F7542DD6751C9679AA /* FloatRect.swift */,
 				B275353D0B053814002CE64F /* FloatRect.h */,
 				6E0E5699183BFFE600E0E8D5 /* FloatRoundedRect.cpp */,
+				C6AF7697A2B3A3B536E96CCB /* FloatRoundedRect.swift */,
 				6E0E569A183BFFE600E0E8D5 /* FloatRoundedRect.h */,
 				7BF22C0C2D440DBE00F94FCE /* FloatSegment.cpp */,
 				7BF22C0A2D43D10100F94FCE /* FloatSegment.h */,
 				B275353E0B053814002CE64F /* FloatSize.cpp */,
+				095CE28FF36EC2E761F74139 /* FloatSize.swift */,
 				B275353F0B053814002CE64F /* FloatSize.h */,
 				58CD35CA18EB4C3900B9F3AC /* FloatSizeHash.h */,
 				B2C3DA530D006CD600EF6F26 /* Font.cpp */,
@@ -38654,6 +38712,7 @@
 				7B7363A62EA761A000770085 /* GCGLExtension.h */,
 				3A2FE8CE2978CC7800BA1D92 /* GCGLSpan.h */,
 				0FB6252C18DE1B1500A07C05 /* GeometryUtilities.cpp */,
+				11AF68315F0C91F6F5C73586 /* GeometryUtilities.swift */,
 				0FB6252D18DE1B1500A07C05 /* GeometryUtilities.h */,
 				086BBD0E136039C2008B15D8 /* Glyph.h */,
 				B2C3DA5B0D006CD600EF6F26 /* GlyphBuffer.h */,
@@ -38752,25 +38811,32 @@
 				07CE77D416712A6A00C55A47 /* InbandTextTrackPrivateClient.h */,
 				2D550A1329C30F3F00BD0C1F /* IntDegrees.h */,
 				2D46F04D17B96FBD005647F0 /* IntPoint.cpp */,
+				875FD05708B9B0F3EA2F300E /* IntPoint.swift */,
 				B27535440B053814002CE64F /* IntPoint.h */,
 				E462A4A0113E71BE004A4220 /* IntPointHash.h */,
 				B27535450B053814002CE64F /* IntRect.cpp */,
+				9479979538D84222947DB7F6 /* IntRect.swift */,
 				B27535460B053814002CE64F /* IntRect.h */,
 				E134F5AA12EE343F004EC58D /* IntRectHash.h */,
 				2D46F04F17B96FD2005647F0 /* IntSize.cpp */,
+				F63CF1E0917ED2258843E5AD /* IntSize.swift */,
 				B27535470B053814002CE64F /* IntSize.h */,
 				B27535480B053814002CE64F /* IntSizeHash.h */,
 				65CC6BED16014EC0000ED27D /* Latin1TextIterator.h */,
 				5C5CD2EA29897A7800D10877 /* LayerHostingContextIdentifier.h */,
 				0F736ECA26CCB97A000AD7CA /* LayerTreeAsTextOptions.h */,
 				0F36E7361BD1837A002DB891 /* LayoutPoint.cpp */,
+				2B71AB38FFC19112BC076523 /* LayoutPoint.swift */,
 				141DC04B164834B900371E5A /* LayoutPoint.h */,
 				BCC0F3BD2D9850DA0065B859 /* LayoutRange.h */,
 				141DC04C164834B900371E5A /* LayoutRect.cpp */,
+				FDEE9DE6BDD52949AD171C84 /* LayoutRect.swift */,
 				141DC04D164834B900371E5A /* LayoutRect.h */,
 				A73F95FC12C97BFE0031AAF9 /* LayoutRoundedRect.cpp */,
+				0AAC03C0F2EA6246F77631CA /* LayoutRoundedRect.swift */,
 				A73F95FD12C97BFE0031AAF9 /* LayoutRoundedRect.h */,
 				0F36E7381BD184B9002DB891 /* LayoutSize.cpp */,
+				101AD9458E6ACB4A8CC59BE0 /* LayoutSize.swift */,
 				141DC04E164834B900371E5A /* LayoutSize.h */,
 				CDDE02E918B3DFC700CF7FF1 /* LegacyCDMSession.h */,
 				7C3A1E2F4B5D6A7081920003 /* libYUV.h */,
@@ -38977,6 +39043,7 @@
 				74DB626030009D7000996038 /* TypedArrayPixelBuffer.cpp */,
 				74DB625F30009D7000996038 /* TypedArrayPixelBuffer.h */,
 				E4AFCFA40DAF29A300F5F55C /* UnitBezier.h */,
+				F4F118A0D2584B83BFF61C62 /* UnitBezier.swift */,
 				0F5A57CA229B18AE0025EDA9 /* VelocityData.cpp */,
 				0F1A0C36229A481800D37ADB /* VelocityData.h */,
 				0EF9F4BB576825450DA070B7 /* VideoCodecParameterTypes.h */,
@@ -39178,6 +39245,7 @@
 				526724F11CB2FDF60075974D /* TextTrackRepresentationCocoa.mm */,
 				BE39136F29B266D800FA5D4F /* TextTransformCocoa.cpp */,
 				5456A17B2BA8A8B000C8611F /* TransformationMatrixCocoa.cpp */,
+				FCDA962FF312D2FB25F20B9F /* TransformationMatrixCocoa.swift */,
 				1C436D112999889400C59A5E /* UnrealizedCoreTextFont.cpp */,
 				1C436D122999889400C59A5E /* UnrealizedCoreTextFont.h */,
 				CDAD8DED2BEC7B8000107D24 /* VideoTargetFactory.h */,
@@ -54548,6 +54616,30 @@
 				8C80F9C9180D9CBE22C9FD5A /* TrackBuffer.swift in Sources */,
 				5C1A7E000000000000003A05 /* TrackPrivateClientSwiftAdapters.swift in Sources */,
 				4F1A2B3C4D5E6F708192A3B4 /* TransactionOperationTable.swift in Sources */,
+				3FA1F1EA3FE22AFB7DD6B559 /* DoublePoint.swift in Sources */,
+				03462591DB78E2771C98C6A9 /* DoubleRect.swift in Sources */,
+				11A3084CB65FC7EEFC44712A /* DoubleSize.swift in Sources */,
+				197FE426105949B86931A929 /* FloatLine.swift in Sources */,
+				A0B9F23294E2A2698CCD0A94 /* FloatPoint.swift in Sources */,
+				FF3575F4234ACE2EF5739DC4 /* FloatPoint3D.swift in Sources */,
+				AE3FC77B22477AF5A9022DC3 /* FloatQuad.swift in Sources */,
+				A19D6CB87FA927B306820243 /* FloatRect.swift in Sources */,
+				FD526F9855CE3548D0FC56B4 /* FloatRoundedRect.swift in Sources */,
+				982BF906E99F6624B6A64072 /* FloatSize.swift in Sources */,
+				F54F3B1285548D0BBB95D3A5 /* GeometryUtilities.swift in Sources */,
+				0D3051C816B136D5D3966E78 /* IntPoint.swift in Sources */,
+				7206BF8B38F1297C4E69CE9C /* IntRect.swift in Sources */,
+				9E3C5B8E58AE9223E28E7B69 /* IntSize.swift in Sources */,
+				22582627E3A4F8437A77B7B7 /* LayoutPoint.swift in Sources */,
+				F29BBC68083F927A53E9B398 /* LayoutRect.swift in Sources */,
+				FB5D339F154282D2915B19A7 /* LayoutRoundedRect.swift in Sources */,
+				FE726C9FE9972D47BE357C71 /* LayoutSize.swift in Sources */,
+				E1D4731305873518C9D653C2 /* UnitBezier.swift in Sources */,
+				371986A014C3E39A0C87C08B /* TransformationMatrixCA.swift in Sources */,
+				EFC28CB763A35EC0A7B3C1D4 /* IntPointCG.swift in Sources */,
+				6CBF046C7DD622B8692478B0 /* TransformationMatrixCocoa.swift in Sources */,
+				1B909CB7D08EFEC460BBE9E0 /* AffineTransform.swift in Sources */,
+				409D58BE9E99EBA4996F94FF /* Quaternion.swift in Sources */,
 				F4FD8A7220C64FDA7BA4884D /* TransformationMatrix.swift in Sources */,
 				0D0B4DA32EBD20E30053FB12 /* UnifiedSource1-ARC.mm in Sources */,
 				0B2AA9B7DC40569673FC9868 /* UnifiedSource1-header-RenderStyleGetters.cpp in Sources */,

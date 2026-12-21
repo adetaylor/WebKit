@@ -181,7 +181,7 @@ private struct RenderLayerFilters: Sendable {
         let usesSVGUserSpace = renderer.isSVGLayerAwareRenderer() && !renderer.isRenderSVGRoot()
         if usesSVGUserSpace {
             let boundingBox = renderer.objectBoundingBox()
-            filterRegion = WebCore.enclosingLayoutRect(boundingBox)
+            filterRegion = enclosingLayoutRect(boundingBox)
             dirtyFilterRegion = filterRegion
         } else {
             if !outsets.isZero() {
@@ -209,7 +209,7 @@ private struct RenderLayerFilters: Sendable {
         // as legacy does) with no shift, otherwise filter region resolution is wrong.
         var referenceBox = filterBoxRect
         if usesSVGUserSpace {
-            referenceBox = WebCore.enclosingLayoutRect(renderer.objectBoundingBox())
+            referenceBox = enclosingLayoutRect(renderer.objectBoundingBox())
         }
 
         let deviceScaleFactor = layer.page().deviceScaleFactor()
@@ -270,7 +270,7 @@ private struct RenderLayerFilters: Sendable {
         // Read back the region expandFilterRegionForSVGReferences() produced - it may have
         // grown to cover SVG reference regions and clamped the scale.
         if usesSVGUserSpace, let currentFilter {
-            filterRegion = WebCore.enclosingLayoutRect(currentFilter.filterRegion())
+            filterRegion = enclosingLayoutRect(currentFilter.filterRegion())
             dirtyFilterRegion = filterRegion
         }
 
@@ -568,9 +568,9 @@ func paintLayerContentsWithActiveFilterScope(
         preferredModesRaw: preferredModesRaw,
         contextScale: contextScale,
         paintBehaviorRaw: paintingInfo.paintBehavior.toRaw(),
-        filterBoxRect: WebCore.LayoutRect(WebCore.enclosingIntRect(filterFloatRect(rootRelativeBounds))),
-        dirtyRect: WebCore.LayoutRect(WebCore.enclosingIntRect(filterFloatRect(paintingInfo.paintDirtyRect))),
-        layerRepaintRect: WebCore.LayoutRect(WebCore.enclosingIntRect(filterFloatRect(filterRepaintRect)))
+        filterBoxRect: WebCore.LayoutRect(enclosingIntRect(filterFloatRect(rootRelativeBounds))),
+        dirtyRect: WebCore.LayoutRect(enclosingIntRect(filterFloatRect(paintingInfo.paintDirtyRect))),
+        layerRepaintRect: WebCore.LayoutRect(enclosingIntRect(filterFloatRect(filterRepaintRect)))
     )
     if !setup.hasActiveSwitcher {
         return nil

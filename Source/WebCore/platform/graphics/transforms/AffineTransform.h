@@ -79,7 +79,16 @@ public:
 
     NODELETE void setMatrix(double a, double b, double c, double d, double e, double f);
 
-    NODELETE WEBCORE_EXPORT void map(double x, double y, double& x2, double& y2) const;
+    // FIXME: Move callers to the by-value map() below, then remove this forwarder.
+    void map(double x, double y, double& x2, double& y2) const
+    {
+        auto result = map(x, y);
+        x2 = result[0];
+        y2 = result[1];
+    }
+    // FIXME: Remove this alias once Swift can spell a C++ class template specialization.
+    using Vector2D = std::array<double, 2>;
+    NODELETE WEBCORE_EXPORT Vector2D map(double x, double y) const;
 
     // Rounds the mapped point to the nearest integer value.
     WEBCORE_EXPORT IntPoint mapPoint(IntPoint) const;
@@ -116,23 +125,41 @@ public:
 
     NODELETE WEBCORE_EXPORT void makeIdentity();
 
-    NODELETE WEBCORE_EXPORT AffineTransform& multiply(AffineTransform other);
-    NODELETE WEBCORE_EXPORT AffineTransform& scale(double);
-    NODELETE WEBCORE_EXPORT AffineTransform& scale(double sx, double sy);
-    NODELETE WEBCORE_EXPORT AffineTransform& scaleNonUniform(double sx, double sy); // Same as scale(sx, sy).
-    NODELETE WEBCORE_EXPORT AffineTransform& scale(FloatSize);
-    WEBCORE_EXPORT AffineTransform& rotate(double);
-    WEBCORE_EXPORT AffineTransform& rotateRadians(double);
-    WEBCORE_EXPORT AffineTransform& rotateFromVector(double x, double y);
-    NODELETE WEBCORE_EXPORT AffineTransform& translate(double tx, double ty);
-    NODELETE WEBCORE_EXPORT AffineTransform& translate(FloatPoint);
-    NODELETE WEBCORE_EXPORT AffineTransform& translate(FloatSize);
-    NODELETE WEBCORE_EXPORT AffineTransform& shear(double sx, double sy);
-    NODELETE WEBCORE_EXPORT AffineTransform& flipX();
-    NODELETE WEBCORE_EXPORT AffineTransform& flipY();
-    WEBCORE_EXPORT AffineTransform& skew(double angleX, double angleY);
-    WEBCORE_EXPORT AffineTransform& skewX(double angle);
-    WEBCORE_EXPORT AffineTransform& skewY(double angle);
+    // FIXME: Each member returning *this forwards to its InPlace form; remove these once callers use the InPlace forms.
+    AffineTransform& multiply(AffineTransform other) { multiplyInPlace(other); return *this; }
+    NODELETE WEBCORE_EXPORT void multiplyInPlace(AffineTransform other);
+    AffineTransform& scale(double s) { scaleInPlace(s); return *this; }
+    NODELETE WEBCORE_EXPORT void scaleInPlace(double s);
+    AffineTransform& scale(double sx, double sy) { scaleInPlace(sx, sy); return *this; }
+    NODELETE WEBCORE_EXPORT void scaleInPlace(double sx, double sy);
+    AffineTransform& scaleNonUniform(double sx, double sy) { scaleNonUniformInPlace(sx, sy); return *this; } // Same as scale(sx, sy).
+    NODELETE WEBCORE_EXPORT void scaleNonUniformInPlace(double sx, double sy);
+    AffineTransform& scale(FloatSize s) { scaleInPlace(s); return *this; }
+    NODELETE WEBCORE_EXPORT void scaleInPlace(FloatSize);
+    AffineTransform& rotate(double a) { rotateInPlace(a); return *this; }
+    WEBCORE_EXPORT void rotateInPlace(double a);
+    AffineTransform& rotateRadians(double a) { rotateRadiansInPlace(a); return *this; }
+    WEBCORE_EXPORT void rotateRadiansInPlace(double a);
+    AffineTransform& rotateFromVector(double x, double y) { rotateFromVectorInPlace(x, y); return *this; }
+    WEBCORE_EXPORT void rotateFromVectorInPlace(double x, double y);
+    AffineTransform& translate(double tx, double ty) { translateInPlace(tx, ty); return *this; }
+    NODELETE WEBCORE_EXPORT void translateInPlace(double tx, double ty);
+    AffineTransform& translate(FloatPoint t) { translateInPlace(t); return *this; }
+    NODELETE WEBCORE_EXPORT void translateInPlace(FloatPoint);
+    AffineTransform& translate(FloatSize t) { translateInPlace(t); return *this; }
+    NODELETE WEBCORE_EXPORT void translateInPlace(FloatSize);
+    AffineTransform& shear(double sx, double sy) { shearInPlace(sx, sy); return *this; }
+    NODELETE WEBCORE_EXPORT void shearInPlace(double sx, double sy);
+    AffineTransform& flipX() { flipXInPlace(); return *this; }
+    NODELETE WEBCORE_EXPORT void flipXInPlace();
+    AffineTransform& flipY() { flipYInPlace(); return *this; }
+    NODELETE WEBCORE_EXPORT void flipYInPlace();
+    AffineTransform& skew(double angleX, double angleY) { skewInPlace(angleX, angleY); return *this; }
+    WEBCORE_EXPORT void skewInPlace(double angleX, double angleY);
+    AffineTransform& skewX(double angle) { skewXInPlace(angle); return *this; }
+    WEBCORE_EXPORT void skewXInPlace(double angle);
+    AffineTransform& skewY(double angle) { skewYInPlace(angle); return *this; }
+    WEBCORE_EXPORT void skewYInPlace(double angle);
 
     // These functions get the length of an axis-aligned unit vector
     // once it has been mapped through the transform
@@ -223,14 +250,18 @@ public:
         double translateX, translateY;
     } DecomposedType;
     
-    WEBCORE_EXPORT bool decompose(DecomposedType&) const;
+    // FIXME: Move callers to decomposed(), then remove this forwarder.
+    bool decompose(DecomposedType& decomp) const
+    {
+        decomp = decomposed();
+        return true;
+    }
+    WEBCORE_EXPORT DecomposedType decomposed() const;
     WEBCORE_EXPORT void recompose(DecomposedType);
 
 private:
     std::array<double, 6> m_transform;
 };
-
-NODELETE WEBCORE_EXPORT AffineTransform makeMapBetweenRects(FloatRect source, FloatRect dest);
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const AffineTransform&);
 
@@ -256,4 +287,11 @@ constexpr std::span<const double, 6> AffineTransform::span() const LIFETIME_BOUN
 
 static constexpr inline AffineTransform identity;
 
+}
+
+// FIXME: Declare this in namespace WebCore, with the Swift body in an extension of WebCore.
+NODELETE WEBCORE_EXPORT WebCore::AffineTransform makeMapBetweenRects(WebCore::FloatRect source, WebCore::FloatRect dest);
+
+namespace WebCore {
+using ::makeMapBetweenRects;
 }

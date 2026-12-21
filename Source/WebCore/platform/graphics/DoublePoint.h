@@ -98,7 +98,9 @@ public:
 
 #if USE(CG)
     NODELETE WEBCORE_EXPORT DoublePoint(const CGPoint&);
-    NODELETE WEBCORE_EXPORT operator CGPoint() const;
+    // FIXME: Remove this forwarder once Swift can implement a C++ conversion operator.
+    operator CGPoint() const { return toCGPoint(); }
+    NODELETE WEBCORE_EXPORT CGPoint toCGPoint() const;
     CGPoint toCG() const { return static_cast<CGPoint>(*this); }
 #endif
 

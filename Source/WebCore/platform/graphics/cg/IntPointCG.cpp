@@ -36,11 +36,6 @@ IntPoint::IntPoint(const CGPoint& p) : m_x(static_cast<int>(p.x)), m_y(static_ca
 {
 }
 
-IntPoint::operator CGPoint() const
-{
-    return CGPointMake(m_x, m_y);
-}
-
 }
 
 #endif // USE(CG)

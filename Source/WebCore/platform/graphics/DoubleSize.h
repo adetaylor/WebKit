@@ -49,7 +49,9 @@ public:
 
 #if USE(CG)
     NODELETE WEBCORE_EXPORT DoubleSize(const CGSize&);
-    NODELETE WEBCORE_EXPORT operator CGSize() const;
+    // FIXME: Remove this forwarder once Swift can implement a C++ conversion operator.
+    operator CGSize() const { return toCGSize(); }
+    NODELETE WEBCORE_EXPORT CGSize toCGSize() const;
     CGSize toCG() const { return static_cast<CGSize>(*this); }
 #endif
 

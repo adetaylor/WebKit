@@ -27,21 +27,9 @@
 
 namespace WebCore {
 
-void FloatPoint3D::normalize()
-{
-    float tempLength = length();
-
-    if (tempLength) {
-        m_x /= tempLength;
-        m_y /= tempLength;
-        m_z /= tempLength;
-    }
-}
-
 TextStream& operator<<(TextStream& ts, FloatPoint3D point)
 {
     return ts << point.x() << ' ' << point.y() << ' ' << point.z();
 }
 
 } // namespace WebCore
-

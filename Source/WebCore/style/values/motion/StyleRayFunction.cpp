@@ -62,7 +62,7 @@ void Serialize<Ray>::operator()(StringBuilder& builder, const CSS::Serialization
 
 static double lengthForRayPath(const Ray& ray, const MotionPathData& data)
 {
-    auto& boundingBox = data.containingBlockBoundingRect.rect();
+    auto boundingBox = data.containingBlockBoundingRect.rect();
     auto distances = distanceOfPointToSidesOfRect(boundingBox, data.usedStartingPosition);
 
     return WTF::switchOn(ray.size,

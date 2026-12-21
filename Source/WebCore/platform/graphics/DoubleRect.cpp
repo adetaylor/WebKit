@@ -40,11 +40,6 @@ SUPPRESS_NODELETE DoubleRect::DoubleRect(const CGRect& rect)
 {
 }
 
-DoubleRect::operator CGRect() const
-{
-    return CGRectMake(static_cast<CGFloat>(location().x()), static_cast<CGFloat>(location().y()), static_cast<CGFloat>(size().width()), static_cast<CGFloat>(size().height()));
-}
 #endif
 
 } // namespace WebCore
-

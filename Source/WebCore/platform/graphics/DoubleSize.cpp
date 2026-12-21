@@ -47,11 +47,6 @@ DoubleSize::DoubleSize(const CGSize& size)
 {
 }
 
-DoubleSize::operator CGSize() const
-{
-    return CGSizeMake(static_cast<CGFloat>(m_width), static_cast<CGFloat>(m_height));
-}
 #endif
 
 } // namespace WebCore
-

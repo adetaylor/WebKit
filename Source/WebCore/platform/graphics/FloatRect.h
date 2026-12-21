@@ -367,18 +367,27 @@ inline void FloatRect::inflate(float deltaX, float deltaY, float deltaMaxX, floa
     setHeight(height() + deltaY + deltaMaxY);
 }
 
-NODELETE WEBCORE_EXPORT FloatRect normalizeRect(FloatRect);
-NODELETE WEBCORE_EXPORT FloatRect encloseRectToDevicePixels(FloatRect, float deviceScaleFactor);
-NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(FloatRect);
-NODELETE WEBCORE_EXPORT IntRect enclosingIntRectPreservingEmptyRects(FloatRect);
-NODELETE WEBCORE_EXPORT IntRect roundedIntRect(FloatRect);
-
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, FloatRect);
 
 #ifdef __OBJC__
 WEBCORE_EXPORT id makeNSArrayElement(FloatRect);
 #endif
 
+}
+
+// FIXME: Declare these in namespace WebCore, with the Swift bodies in an extension of WebCore.
+NODELETE WEBCORE_EXPORT WebCore::FloatRect normalizeRect(WebCore::FloatRect);
+NODELETE WEBCORE_EXPORT WebCore::FloatRect encloseRectToDevicePixels(WebCore::FloatRect, float deviceScaleFactor);
+NODELETE WEBCORE_EXPORT WebCore::IntRect enclosingIntRect(WebCore::FloatRect);
+NODELETE WEBCORE_EXPORT WebCore::IntRect enclosingIntRectPreservingEmptyRects(WebCore::FloatRect);
+NODELETE WEBCORE_EXPORT WebCore::IntRect roundedIntRect(WebCore::FloatRect);
+
+namespace WebCore {
+using ::normalizeRect;
+using ::encloseRectToDevicePixels;
+using ::enclosingIntRect;
+using ::enclosingIntRectPreservingEmptyRects;
+using ::roundedIntRect;
 }
 
 namespace WTF {

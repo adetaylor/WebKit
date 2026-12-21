@@ -293,7 +293,7 @@ extension WebCore.RenderElement {
 
         // Compute viewport rect if it was not provided.
         let visibleRect = hasViewportRect ? viewportRect : frameView.windowToContents(frameView.windowClipRect())
-        return visibleRect.intersects(WebCore.enclosingIntRect(absoluteClippedOverflowRectForRepaint()))
+        return visibleRect.intersects(enclosingIntRect(absoluteClippedOverflowRectForRepaint()))
     }
 
     /// C++ `RenderElement::isVisibleIgnoringGeometry` implementation.
@@ -339,7 +339,7 @@ extension WebCore.RenderElement {
         let backgroundIsPaintedByRoot = isDocumentElementOrBodyWithPropagatedRootBackground()
         let backgroundPaintingRect =
             backgroundIsPaintedByRoot ? view().backgroundRect() : absoluteClippedOverflowRectForRepaint()
-        if !documentRect.intersects(WebCore.enclosingIntRect(backgroundPaintingRect)) {
+        if !documentRect.intersects(enclosingIntRect(backgroundPaintingRect)) {
             return false
         }
         return true
@@ -707,7 +707,7 @@ extension WebCore.RenderElement {
         }
 
         let expanded = lowerRight.expandedTo(upperLeft)
-        let rect = WebCore.enclosingLayoutRect(
+        let rect = enclosingLayoutRect(
             WebCore.FloatRect(
                 upperLeft,
                 WebCore.FloatSize(expanded.x() - upperLeft.x(), expanded.y() - upperLeft.y())

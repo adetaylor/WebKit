@@ -97,7 +97,7 @@ static BoxShapeGeometry computeHalfBorderBoxGeometry(const RenderBox& renderer)
     auto shrinkRadius = [](const LayoutSize& radius, LayoutUnit halfHorizontal, LayoutUnit halfVertical) {
         return LayoutSize { std::max(0_lu, radius.width() - halfHorizontal), std::max(0_lu, radius.height() - halfVertical) };
     };
-    auto& outerRadii = borderShape.radii();
+    auto outerRadii = borderShape.radii();
     LayoutRoundedRect::Radii radii {
         shrinkRadius(outerRadii.topLeft(), halfLeft, halfTop),
         shrinkRadius(outerRadii.topRight(), halfRight, halfTop),

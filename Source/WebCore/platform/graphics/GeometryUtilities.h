@@ -35,93 +35,26 @@ namespace WebCore {
 
 class FloatQuad;
 
-NODELETE WEBCORE_EXPORT float euclidianDistance(FloatSize);
-NODELETE WEBCORE_EXPORT float euclidianDistance(FloatPoint, FloatPoint);
-
-NODELETE WEBCORE_EXPORT float dotProduct(FloatSize, FloatSize);
-
-// Find where two infinite lines intersect, each given by a pair of points lying on it. Returns std::nullopt if the lines are parallel.
-NODELETE WEBCORE_EXPORT std::optional<FloatPoint> findIntersection(FloatPoint p1, FloatPoint p2, FloatPoint d1, FloatPoint d2);
-
 NODELETE WEBCORE_EXPORT IntRect unionRect(const Vector<IntRect>&);
 NODELETE WEBCORE_EXPORT IntRect unionRectIgnoringZeroRects(const Vector<IntRect>&);
 NODELETE WEBCORE_EXPORT FloatRect unionRect(const Vector<FloatRect>&);
 NODELETE WEBCORE_EXPORT FloatRect unionRectIgnoringZeroRects(const Vector<FloatRect>&);
 
-// Map point from srcRect to an equivalent point in destRect.
-NODELETE WEBCORE_EXPORT FloatPoint mapPoint(FloatPoint, FloatRect srcRect, FloatRect destRect);
-
-// Map rect from srcRect to an equivalent rect in destRect.
-NODELETE WEBCORE_EXPORT FloatRect mapRect(FloatRect, FloatRect srcRect, FloatRect destRect);
-
-NODELETE WEBCORE_EXPORT FloatRect largestRectWithAspectRatioInsideRect(float aspectRatio, FloatRect);
-NODELETE WEBCORE_EXPORT FloatRect smallestRectWithAspectRatioAroundRect(float aspectRatio, FloatRect);
-
-// Given a natural size and a subrect of it, compute the rect that natural-sized content
-// would occupy such that subrect maps exactly onto destRect. Used by object-view-box rendering.
-NODELETE WEBCORE_EXPORT FloatRect fullRectFromSubrectAndSize(FloatSize naturalSize, FloatRect subrect, FloatRect destRect);
-
-NODELETE WEBCORE_EXPORT FloatSize sizeWithAreaAndAspectRatio(float area, float aspectRatio);
-
-// Compute a rect that encloses all points covered by the given rect if it were rotated a full turn around (0,0).
-NODELETE WEBCORE_EXPORT FloatRect boundsOfRotatingRect(FloatRect);
-
-NODELETE WEBCORE_EXPORT bool ellipseContainsPoint(FloatPoint center, FloatSize radii, FloatPoint);
-
-NODELETE WEBCORE_EXPORT FloatPoint midPoint(FloatPoint, FloatPoint);
-
 // A ray: its offset from the top left corner of a box and its angle from vertical in degrees. The alias names the
 // specialization for Swift, which cannot spell an unspecialized class template.
 using FloatPointRay = std::pair<FloatPoint, float>;
 
-// -------------
-// |   h\  |s  |
-// |     \a|   |
-// |      \|   |
-// |       *   |
-// |     (x,y) |
-// -------------
-// Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees), compute
-// the length from the starting position to the intersection of the ray with the box. Given the above diagram, we are
-// trying to calculate h, with lengthOfPointToSideOfIntersection computing the length of s, and angleOfPointToSideOfIntersection
-// computing a.
-NODELETE WEBCORE_EXPORT double lengthOfRayIntersectionWithBoundingBox(FloatRect boundingRect, const FloatPointRay ray);
-
-// Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees),
-// compute the closest length from the starting position to the side that the ray intersects with.
-NODELETE WEBCORE_EXPORT double lengthOfPointToSideOfIntersection(FloatRect boundingRect, const FloatPointRay ray);
-
-// Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees)
-// compute the acute angle between the ray and the line segment from the starting point to the closest point on the
-// side that the ray intersects with.
-NODELETE WEBCORE_EXPORT float angleOfPointToSideOfIntersection(FloatRect boundingRect, const FloatPointRay ray);
-
-// Given a box and an offset from the top left corner, calculate the distance of the point from each side
-NODELETE WEBCORE_EXPORT RectEdges<double> distanceOfPointToSidesOfRect(FloatRect, FloatPoint);
-
-NODELETE WEBCORE_EXPORT float distanceToClosestSide(FloatPoint, FloatSize);
-NODELETE WEBCORE_EXPORT float distanceToFarthestSide(FloatPoint, FloatSize);
-NODELETE WEBCORE_EXPORT float distanceToClosestCorner(FloatPoint, FloatSize);
-NODELETE WEBCORE_EXPORT float distanceToFarthestCorner(FloatPoint, FloatSize);
-
-// Given a box and an offset from the top left corner, construct a coordinate system with this offset as the origin,
-// and return the vertices of the box in this coordinate system
-NODELETE WEBCORE_EXPORT std::array<FloatPoint, 4> verticesForBox(FloatRect, const FloatPoint);
-
-NODELETE WEBCORE_EXPORT float toPositiveAngle(float angle);
-NODELETE WEBCORE_EXPORT float toRelatedAcuteAngle(float angle);
-
-NODELETE WEBCORE_EXPORT float normalizeAngleInRadians(float radians);
-
-NODELETE WEBCORE_EXPORT FloatRect scaledRectAtOrigin(FloatRect sourceRect, float scale, FloatPoint origin);
+// FIXME: Remove these aliases once Swift can spell a C++ class template specialization.
+using OptionalFloatPoint = std::optional<FloatPoint>;
+using OptionalFloat = std::optional<float>;
+using RectEdgesDouble = RectEdges<double>;
+using BoxVertices = std::array<FloatPoint, 4>;
 
 struct RotatedRect {
     FloatPoint center;
     FloatSize size;
     float angleInRadians;
 };
-
-NODELETE WEBCORE_EXPORT RotatedRect rotatedBoundingRectWithMinimumAngleOfRotation(FloatQuad, std::optional<float> minRotationInRadians = std::nullopt);
 
 static inline float min3(float a, float b, float c)
 {
@@ -143,4 +76,107 @@ static inline float max4(float a, float b, float c, float d)
     return std::max(std::max(a, b), std::max(c, d));
 }
 
+}
+
+// FIXME: Declare these in namespace WebCore, with the Swift bodies in an extension of WebCore.
+NODELETE WEBCORE_EXPORT float euclidianDistance(WebCore::FloatSize);
+NODELETE WEBCORE_EXPORT float euclidianDistance(WebCore::FloatPoint, WebCore::FloatPoint);
+
+NODELETE WEBCORE_EXPORT float dotProduct(WebCore::FloatSize, WebCore::FloatSize);
+
+// Find where two infinite lines intersect, each given by a pair of points lying on it. Returns std::nullopt if the lines are parallel.
+NODELETE WEBCORE_EXPORT WebCore::OptionalFloatPoint findIntersection(WebCore::FloatPoint p1, WebCore::FloatPoint p2, WebCore::FloatPoint d1, WebCore::FloatPoint d2);
+
+// Map point from srcRect to an equivalent point in destRect.
+NODELETE WEBCORE_EXPORT WebCore::FloatPoint mapPoint(WebCore::FloatPoint, WebCore::FloatRect srcRect, WebCore::FloatRect destRect);
+
+// Map rect from srcRect to an equivalent rect in destRect.
+NODELETE WEBCORE_EXPORT WebCore::FloatRect mapRect(WebCore::FloatRect, WebCore::FloatRect srcRect, WebCore::FloatRect destRect);
+
+NODELETE WEBCORE_EXPORT WebCore::FloatRect largestRectWithAspectRatioInsideRect(float aspectRatio, WebCore::FloatRect);
+NODELETE WEBCORE_EXPORT WebCore::FloatRect smallestRectWithAspectRatioAroundRect(float aspectRatio, WebCore::FloatRect);
+
+// Given a natural size and a subrect of it, compute the rect that natural-sized content
+// would occupy such that subrect maps exactly onto destRect. Used by object-view-box rendering.
+NODELETE WEBCORE_EXPORT WebCore::FloatRect fullRectFromSubrectAndSize(WebCore::FloatSize naturalSize, WebCore::FloatRect subrect, WebCore::FloatRect destRect);
+
+NODELETE WEBCORE_EXPORT WebCore::FloatSize sizeWithAreaAndAspectRatio(float area, float aspectRatio);
+
+// Compute a rect that encloses all points covered by the given rect if it were rotated a full turn around (0,0).
+NODELETE WEBCORE_EXPORT WebCore::FloatRect boundsOfRotatingRect(WebCore::FloatRect);
+
+NODELETE WEBCORE_EXPORT bool ellipseContainsPoint(WebCore::FloatPoint center, WebCore::FloatSize radii, WebCore::FloatPoint);
+
+NODELETE WEBCORE_EXPORT WebCore::FloatPoint midPoint(WebCore::FloatPoint, WebCore::FloatPoint);
+
+// -------------
+// |   h\  |s  |
+// |     \a|   |
+// |      \|   |
+// |       *   |
+// |     (x,y) |
+// -------------
+// Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees), compute
+// the length from the starting position to the intersection of the ray with the box. Given the above diagram, we are
+// trying to calculate h, with lengthOfPointToSideOfIntersection computing the length of s, and angleOfPointToSideOfIntersection
+// computing a.
+NODELETE WEBCORE_EXPORT double lengthOfRayIntersectionWithBoundingBox(WebCore::FloatRect boundingRect, const WebCore::FloatPointRay);
+
+// Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees),
+// compute the closest length from the starting position to the side that the ray intersects with.
+NODELETE WEBCORE_EXPORT double lengthOfPointToSideOfIntersection(WebCore::FloatRect boundingRect, const WebCore::FloatPointRay);
+
+// Given a box and a ray (described by an offset from the top left corner of the box and angle from vertical in degrees)
+// compute the acute angle between the ray and the line segment from the starting point to the closest point on the
+// side that the ray intersects with.
+NODELETE WEBCORE_EXPORT float angleOfPointToSideOfIntersection(WebCore::FloatRect boundingRect, const WebCore::FloatPointRay);
+
+// Given a box and an offset from the top left corner, calculate the distance of the point from each side
+NODELETE WEBCORE_EXPORT WebCore::RectEdgesDouble distanceOfPointToSidesOfRect(WebCore::FloatRect, WebCore::FloatPoint);
+
+NODELETE WEBCORE_EXPORT float distanceToClosestSide(WebCore::FloatPoint, WebCore::FloatSize);
+NODELETE WEBCORE_EXPORT float distanceToFarthestSide(WebCore::FloatPoint, WebCore::FloatSize);
+NODELETE WEBCORE_EXPORT float distanceToClosestCorner(WebCore::FloatPoint, WebCore::FloatSize);
+NODELETE WEBCORE_EXPORT float distanceToFarthestCorner(WebCore::FloatPoint, WebCore::FloatSize);
+
+// Given a box and an offset from the top left corner, construct a coordinate system with this offset as the origin,
+// and return the vertices of the box in this coordinate system
+NODELETE WEBCORE_EXPORT WebCore::BoxVertices verticesForBox(WebCore::FloatRect, const WebCore::FloatPoint);
+
+NODELETE WEBCORE_EXPORT float toPositiveAngle(float angle);
+NODELETE WEBCORE_EXPORT float toRelatedAcuteAngle(float angle);
+
+NODELETE WEBCORE_EXPORT float normalizeAngleInRadians(float radians);
+
+NODELETE WEBCORE_EXPORT WebCore::FloatRect scaledRectAtOrigin(WebCore::FloatRect sourceRect, float scale, WebCore::FloatPoint origin);
+
+NODELETE WEBCORE_EXPORT WebCore::RotatedRect rotatedBoundingRectWithMinimumAngleOfRotation(WebCore::FloatQuad, WebCore::OptionalFloat minRotationInRadians = std::nullopt);
+
+namespace WebCore {
+using ::euclidianDistance;
+using ::dotProduct;
+using ::findIntersection;
+using ::mapPoint;
+using ::mapRect;
+using ::largestRectWithAspectRatioInsideRect;
+using ::smallestRectWithAspectRatioAroundRect;
+using ::fullRectFromSubrectAndSize;
+using ::sizeWithAreaAndAspectRatio;
+using ::boundsOfRotatingRect;
+using ::ellipseContainsPoint;
+using ::midPoint;
+using ::lengthOfRayIntersectionWithBoundingBox;
+using ::lengthOfPointToSideOfIntersection;
+using ::angleOfPointToSideOfIntersection;
+using ::distanceOfPointToSidesOfRect;
+using ::distanceToClosestSide;
+using ::distanceToFarthestSide;
+using ::distanceToClosestCorner;
+using ::distanceToFarthestCorner;
+using ::verticesForBox;
+using ::toPositiveAngle;
+using ::toRelatedAcuteAngle;
+using ::normalizeAngleInRadians;
+using ::scaledRectAtOrigin;
+using ::rotatedBoundingRectWithMinimumAngleOfRotation;
 }

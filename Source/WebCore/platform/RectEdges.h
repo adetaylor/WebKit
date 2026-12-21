@@ -95,10 +95,16 @@ public:
 
     const T& at(BoxSide side) const LIFETIME_BOUND { return m_sides[static_cast<size_t>(side)]; }
     const T& operator[](BoxSide side) const LIFETIME_BOUND { return m_sides[static_cast<size_t>(side)]; }
-    const T& top() const LIFETIME_BOUND { return at(BoxSide::Top); }
-    const T& right() const LIFETIME_BOUND { return at(BoxSide::Right); }
-    const T& bottom() const LIFETIME_BOUND { return at(BoxSide::Bottom); }
-    const T& left() const LIFETIME_BOUND { return at(BoxSide::Left); }
+    // An arithmetic T (bool, int, float) is returned by value: Swift imports a `const T&` return as an unsafe pointer.
+    // The reference overloads are templates, so that their mangled names differ from the by-value ones.
+    template<typename U = T> requires (!std::is_arithmetic_v<U>) const T& top() const LIFETIME_BOUND { return at(BoxSide::Top); }
+    template<typename U = T> requires (!std::is_arithmetic_v<U>) const T& right() const LIFETIME_BOUND { return at(BoxSide::Right); }
+    template<typename U = T> requires (!std::is_arithmetic_v<U>) const T& bottom() const LIFETIME_BOUND { return at(BoxSide::Bottom); }
+    template<typename U = T> requires (!std::is_arithmetic_v<U>) const T& left() const LIFETIME_BOUND { return at(BoxSide::Left); }
+    T top() const requires (std::is_arithmetic_v<T>) { return at(BoxSide::Top); }
+    T right() const requires (std::is_arithmetic_v<T>) { return at(BoxSide::Right); }
+    T bottom() const requires (std::is_arithmetic_v<T>) { return at(BoxSide::Bottom); }
+    T left() const requires (std::is_arithmetic_v<T>) { return at(BoxSide::Left); }
     T valueAt(BoxSide side) const { return m_sides[static_cast<size_t>(side)]; }
 
     void setAt(BoxSide side, const T& v) { at(side) = v; }

@@ -3160,7 +3160,7 @@ extension WebCore.RenderLayer {
             let frameRect = svgModelObjectRenderer.frameRectEquivalent()
             return WebCore.LayoutRect(
                 svgModelObjectRenderer.topLeftLocationEquivalent(),
-                WebCore.LayoutSize(WebCore.enclosingIntRect(frameRect).size())
+                WebCore.LayoutSize(enclosingIntRect(frameRect).size())
             )
         }
 
@@ -3491,7 +3491,7 @@ extension WebCore.RenderLayer {
     @implementation
     public func addBlockSelectionGapsBounds(_ bounds: WebCore.LayoutRect) {
         var gapsBounds = blockSelectionGapsBoundsForSwift()
-        gapsBounds.unite(WebCore.enclosingIntRect(bounds))
+        gapsBounds.unite(enclosingIntRect(bounds))
         setBlockSelectionGapsBoundsForSwift(gapsBounds)
     }
 
@@ -5208,14 +5208,14 @@ final class RenderLayerHitTestingTransformState {
 
     func mappedPoint() -> WebCore.FloatPoint {
         if let inverse = accumulatedTransform.inverse().value {
-            return inverse.projectPoint(lastPlanarPoint)
+            return inverse.projectedPoint(lastPlanarPoint).point
         }
         return lastPlanarPoint
     }
 
     func mappedQuad() -> WebCore.FloatQuad {
         if let inverse = accumulatedTransform.inverse().value {
-            return inverse.projectQuad(lastPlanarQuad)
+            return inverse.projectedQuad(lastPlanarQuad).quad
         }
         return lastPlanarQuad
     }
@@ -6196,7 +6196,7 @@ extension WebCore.RenderLayer {
 
         let point = hitTestLocation.point()
         let localPoint = inverse.mapPoint(WebCore.FloatPoint(point.x().toFloat(), point.y().toFloat()))
-        let localRect = WebCore.enclosingLayoutRect(inverse.mapRect(floatRect(hitTestRect)))
+        let localRect = enclosingLayoutRect(inverse.mapRect(floatRect(hitTestRect)))
 
         let localLocation = WebCore.HitTestLocation(WebCore.LayoutPoint(localPoint))
 
@@ -6705,7 +6705,7 @@ private func beginTransformPaintScope(
             transform.isAffine()
             ? (affineTransform.inverse().value ?? WebCore.AffineTransform()).mapRect(floatRect(paintDirtyRect))
             : floatRect((transform.inverse().value ?? WebCore.TransformationMatrix()).mapRect(paintDirtyRect))
-        transformedPaintingInfo.paintDirtyRect = WebCore.LayoutRect(WebCore.encloseRectToDevicePixels(mappedDirtyRect, deviceScaleFactor))
+        transformedPaintingInfo.paintDirtyRect = WebCore.LayoutRect(encloseRectToDevicePixels(mappedDirtyRect, deviceScaleFactor))
     }
 
     transformedPaintingInfo.subpixelOffset = adjustedSubpixelOffset
@@ -6821,7 +6821,7 @@ private func clipRectForTransparencyLayer(
     // perform the clip for the transparency layer in the same way to avoid losing edge pixels.
     let absoluteTransform = context.getCTMIncludingDeviceScale()
     if let inverseTransform = absoluteTransform.inverse().value {
-        return inverseTransform.mapRect(WebCore.FloatRect(WebCore.enclosingIntRect(absoluteTransform.mapRect(floatRect(rect)))))
+        return inverseTransform.mapRect(WebCore.FloatRect(enclosingIntRect(absoluteTransform.mapRect(floatRect(rect)))))
     }
     return floatRect(rect)
 }
@@ -6848,7 +6848,7 @@ extension WebCore.RenderLayer {
             adjustedClipRect.move(paintingInfo.subpixelOffset)
             let snappedClipRect = WebCore.snapRectToDevicePixelsIfNeededSwift(adjustedClipRect, renderer())
             context.clip(snappedClipRect)
-            regionClip = WebCore.RenderLayer.OptionalIntRect(WebCore.enclosingIntRect(snappedClipRect))
+            regionClip = WebCore.RenderLayer.OptionalIntRect(enclosingIntRect(snappedClipRect))
         }
 
         if clipRect.affectedByRadius() {
@@ -8522,7 +8522,7 @@ extension WebCore.RenderLayer {
         while index < Int(layerFragments.size()) {
             let fragment = layerFragments[index]
             index += 1
-            let pushed = localPaintingInfo.pushRegionContextClip(WebCore.enclosingIntRect(fragment.dirtyBackgroundRect().rectValue()))
+            let pushed = localPaintingInfo.pushRegionContextClip(enclosingIntRect(fragment.dirtyBackgroundRect().rectValue()))
             precondition(pushed)
             paintFragmentForRegion(
                 context,

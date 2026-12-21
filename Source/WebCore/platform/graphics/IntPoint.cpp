@@ -38,19 +38,6 @@ IntPoint::IntPoint(FloatPoint p)
 {
 }
 
-IntPoint IntPoint::constrainedBetween(IntPoint min, IntPoint max) const
-{
-    return {
-        std::max(min.x(), std::min(max.x(), m_x)),
-        std::max(min.y(), std::min(max.y(), m_y))
-    };
-}
-
-IntPoint IntPoint::constrainedWithin(IntRect rect) const
-{
-    return constrainedBetween(rect.minXMinYCorner(), rect.maxXMaxYCorner());
-}
-
 TextStream& operator<<(TextStream& ts, IntPoint p)
 {
     return ts << '(' << p.x() << ',' << p.y() << ')';

@@ -386,7 +386,7 @@ extension WebCore.ShadowBlurState {
 
         let unclippedLayerRect = layerRect
 
-        if !clipRect.contains(WebCore.enclosingIntRect(layerRect.floatRect)) {
+        if !clipRect.contains(enclosingIntRect(layerRect.floatRect)) {
             // If we are totally outside the clip region, we aren't painting at all.
             if WebCore.intersection(layerRect.floatRect, WebCore.FloatRect(clipRect)).isEmpty() {
                 return nil

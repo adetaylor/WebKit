@@ -46,53 +46,6 @@ FloatPoint::FloatPoint(IntPoint p)
 {
 }
 
-FloatPoint FloatPoint::constrainedBetween(FloatPoint min, FloatPoint max) const
-{
-    return {
-        std::max(min.x(), std::min(max.x(), m_x)),
-        std::max(min.y(), std::min(max.y(), m_y))
-    };
-}
-
-FloatPoint FloatPoint::constrainedWithin(FloatRect rect) const
-{
-    return constrainedBetween(rect.minXMinYCorner(), rect.maxXMaxYCorner());
-}
-
-void FloatPoint::normalize()
-{
-    float tempLength = length();
-
-    if (tempLength) {
-        m_x /= tempLength;
-        m_y /= tempLength;
-    }
-}
-
-float FloatPoint::slopeAngleRadians() const
-{
-    return atan2f(m_y, m_x);
-}
-
-FloatPoint FloatPoint::matrixTransform(AffineTransform transform) const
-{
-    double newX, newY;
-    transform.map(static_cast<double>(m_x), static_cast<double>(m_y), newX, newY);
-    return narrowPrecision(newX, newY);
-}
-
-FloatPoint FloatPoint::matrixTransform(TransformationMatrix transform) const
-{
-    double newX, newY;
-    transform.map(static_cast<double>(m_x), static_cast<double>(m_y), newX, newY);
-    return narrowPrecision(newX, newY);
-}
-
-FloatPoint FloatPoint::narrowPrecision(double x, double y)
-{
-    return FloatPoint(narrowPrecisionToFloat(x), narrowPrecisionToFloat(y));
-}
-
 TextStream& operator<<(TextStream& ts, FloatPoint p)
 {
     // FIXME: callers should use the NumberRespectingIntegers flag.

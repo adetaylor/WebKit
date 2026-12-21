@@ -286,9 +286,6 @@ inline IntRect snappedIntRect(LayoutPoint location, LayoutSize size)
     return IntRect(roundedIntPoint(location), snappedIntSize(size, location));
 }
 
-NODELETE WEBCORE_EXPORT IntRect enclosingIntRect(LayoutRect);
-NODELETE WEBCORE_EXPORT LayoutRect enclosingLayoutRect(FloatRect);
-
 // Device pixel snapping functions.
 inline FloatRect snapRectToDevicePixels(LayoutRect rect, float pixelSnappingFactor)
 {
@@ -311,8 +308,17 @@ inline FloatRect snapRectToDevicePixelsWithWritingDirection(LayoutRect rect, flo
     return snapRectToDevicePixels(rect, deviceScaleFactor);
 }
 
-NODELETE FloatRect encloseRectToDevicePixels(LayoutRect, float pixelSnappingFactor);
-
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, LayoutRect);
 
 } // namespace WebCore
+
+// FIXME: Declare these in namespace WebCore, with the Swift bodies in an extension of WebCore.
+NODELETE WEBCORE_EXPORT WebCore::IntRect enclosingIntRect(WebCore::LayoutRect);
+NODELETE WEBCORE_EXPORT WebCore::LayoutRect enclosingLayoutRect(WebCore::FloatRect);
+NODELETE WebCore::FloatRect encloseRectToDevicePixels(WebCore::LayoutRect, float pixelSnappingFactor);
+
+namespace WebCore {
+using ::enclosingIntRect;
+using ::enclosingLayoutRect;
+using ::encloseRectToDevicePixels;
+}

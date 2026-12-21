@@ -53,10 +53,8 @@ public:
     NODELETE explicit FloatRoundedRect(const LayoutRoundedRect&);
     NODELETE FloatRoundedRect(float x, float y, float width, float height);
 
-    const FloatRect& rect() const LIFETIME_BOUND { return m_rect; }
-    // A copy, for Swift, which sees a reference return as a pointer.
-    FloatRect rectValue() const { return m_rect; }
-    const CornerRadii& radii() const LIFETIME_BOUND { return m_radii; }
+    FloatRect rect() const { return m_rect; }
+    CornerRadii radii() const { return m_radii; }
     bool hasNonZeroRadii() const { return !m_radii.isZero(); }
     bool isEmpty() const { return m_rect.isEmpty(); }
 
@@ -89,7 +87,23 @@ public:
     }
 
     NODELETE WEBCORE_EXPORT bool isRenderable() const;
-    NODELETE WEBCORE_EXPORT bool xInterceptsAtY(float y, float& minXIntercept, float& maxXIntercept) const;
+
+    // FIXME: Move callers to xIntercepts(), then remove this forwarder.
+    bool xInterceptsAtY(float y, float& minXIntercept, float& maxXIntercept) const
+    {
+        auto intercepts = xIntercepts(y);
+        if (!intercepts)
+            return false;
+        minXIntercept = intercepts->minX;
+        maxXIntercept = intercepts->maxX;
+        return true;
+    }
+    struct XIntercepts {
+        float minX;
+        float maxX;
+    };
+    using OptionalXIntercepts = std::optional<XIntercepts>;
+    NODELETE WEBCORE_EXPORT OptionalXIntercepts xIntercepts(float y) const;
 
     NODELETE WEBCORE_EXPORT bool intersectionIsRectangular(FloatRect) const;
 

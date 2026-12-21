@@ -991,4 +991,23 @@ TEST(AffineTransform, CoreGraphicsCasting)
 }
 #endif
 
+// multiply takes its argument by value: a call that passes the transform itself must give what multiplying by a copy gives.
+TEST(AffineTransform, MultiplyBySelf)
+{
+    WebCore::AffineTransform transform(1.5, 0.25, -0.75, 2.0, 10, -20);
+
+    auto expected = transform;
+    expected.multiply(WebCore::AffineTransform(transform));
+
+    auto aliased = transform;
+    aliased.multiply(aliased);
+    EXPECT_TRUE(aliased == expected);
+
+    auto compound = transform;
+    compound *= compound;
+    EXPECT_TRUE(compound == expected);
+
+    EXPECT_TRUE(transform * transform == expected);
+}
+
 }

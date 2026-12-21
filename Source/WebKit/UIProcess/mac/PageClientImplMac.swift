@@ -677,7 +677,7 @@ extension WebKit.PageClientImpl {
         }
         let converted = view.convert(NSRect(rect), to: nil)
         let origin = windowOf(view)?.convertPoint(toScreen: converted.origin) ?? .zero
-        return WebCore.enclosingIntRect(WebCore.FloatRect(NSRect(origin: origin, size: converted.size)))
+        return enclosingIntRect(WebCore.FloatRect(NSRect(origin: origin, size: converted.size)))
     }
 
     @cxx

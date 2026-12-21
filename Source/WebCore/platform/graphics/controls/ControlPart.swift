@@ -92,11 +92,5 @@ public func controlPartDraw(
 
 // The rect of a rounded rect the caller holds.
 private func rectOf(_ roundedRect: borrowing WebCore.FloatRoundedRect) -> WebCore.FloatRect {
-    // Safety: rect() returns a reference into the copy of roundedRect that Swift passes as its self, and that copy
-    // lives until the reference is loaded here.
-    #if compiler(>=6.2) && hasFeature(ImportUnsafeCxxMethodsAsAlwaysUnsafe)
-    unsafe roundedRect.rect().pointee
-    #else
-    unsafe roundedRect.__rectUnsafe().pointee
-    #endif
+    roundedRect.rect()
 }

@@ -257,7 +257,7 @@ extension WebCore {
     @implementation
     public static func clipOutRoundedRectOfView(_ context: WebCore.GraphicsContextView, _ rect: WebCore.FloatRoundedRect) {
         if !rect.hasNonZeroRadii() {
-            context.clipOut(rect.rectValue())
+            context.clipOut(rect.rect())
             return
         }
 
@@ -298,7 +298,7 @@ extension WebCore {
             context.fillRoundedRectImpl(rect, color)
             context.setCompositeMode(previousCompositeMode)
         } else {
-            context.fillRect(rect.rectValue(), color, previousCompositeMode.operation, blendMode)
+            context.fillRect(rect.rect(), color, previousCompositeMode.operation, blendMode)
         }
     }
 
@@ -318,7 +318,7 @@ extension WebCore {
         if holeRect.hasNonZeroRadii() {
             path.addRoundedRect(holeRect, .PreferNative)
         } else {
-            path.addRect(holeRect.rectValue())
+            path.addRect(holeRect.rect())
         }
 
         let oldFillRule = context.fillRule()

@@ -38,14 +38,6 @@ IntSize::IntSize(FloatSize s)
 {
 }
 
-IntSize IntSize::constrainedBetween(IntSize min, IntSize max) const
-{
-    return {
-        std::max(min.width(), std::min(max.width(), m_width)),
-        std::max(min.height(), std::min(max.height(), m_height))
-    };
-}
-
 TextStream& operator<<(TextStream& ts, IntSize size)
 {
     return ts << "width="_s << size.width() << " height="_s << size.height();
