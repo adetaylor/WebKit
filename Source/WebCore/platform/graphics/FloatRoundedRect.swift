@@ -1,3 +1,4 @@
+// swift-format-ignore-file: AllPublicDeclarationsHaveDocumentation
 // Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 // Copyright (C) 2024 Apple Inc. All rights reserved.
 //
