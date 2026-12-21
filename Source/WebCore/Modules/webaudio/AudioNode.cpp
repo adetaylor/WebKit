@@ -427,13 +427,6 @@ int AudioNode::connectionRefCountUnderGraphLock() const
     return m_connectionRefCount;
 }
 
-void AudioNode::logDisconnectFromSwift() const
-{
-#if !RELEASE_LOG_DISABLED
-    INFO_LOG(Logger::LogSiteIdentifier(logClassName(), "disconnect", logIdentifier()), nodeType());
-#endif
-}
-
 void AudioNode::ref() const
 {
     ++m_normalRefCount;

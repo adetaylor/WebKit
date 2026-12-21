@@ -122,13 +122,6 @@ private:
 #if ENABLE(ENCRYPTED_MEDIA)
     void setCDMInstance(WebCore::AudioVideoRendererAVFObjC&, IPC::CxxDecodedArgument<std::optional<RemoteCDMInstanceIdentifier>>&);
 #endif
-    // The manager's ALWAYS_LOG lines, with the values the C++ handlers logged.
-    void logAlways(const String& function, const String& identifier) const;
-    void logAlways(const String& function, uint64_t identifier) const;
-    void logAlways(const String& function, const String& identifier, const WebCore::FloatSize&) const;
-    void logAlwaysWithSizeLabel(const String& function, const String& identifier, const WebCore::FloatSize&) const;
-    template<typename... Arguments> void logAlwaysFor(const String& function, const Arguments&...) const;
-
     // Implemented in Swift: what the renderer's notifications do, if the identifier is still a renderer's.
     SWIFT_MAIN_ACTOR void firstFrameAvailable(uint64_t identifier);
     SWIFT_MAIN_ACTOR void rendereringModeChanged(uint64_t identifier);
@@ -161,6 +154,9 @@ private:
 
 #if !RELEASE_LOG_DISABLED
     Logger& logger() LIFETIME_BOUND { return m_logger; }
+    const Logger& loggerForSwift() const { return m_logger; }
+    // The check of ALWAYS_LOG, which Swift makes before it builds a WTF.LogContext.
+    bool willLogFromSwift(WTFLogLevel level) const { return Logger::hasMessageHandlerObservers() || m_logger->willLogIgnoringMessageHandlers(logChannel(), level); }
     NODELETE WTFLogChannel& logChannel() const;
     ASCIILiteral logClassName() const { return "RemoteAudioVideoRendererProxyManager"; }
     uint64_t logIdentifier() const { return m_logIdentifier; }

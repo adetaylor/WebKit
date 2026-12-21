@@ -251,24 +251,6 @@ ExceptionOr<Ref<AudioParam>> AudioParam::timelineResult(ExceptionOr<void>&& resu
     return Ref { *this };
 }
 
-void AudioParam::logConnectFromSwift(AudioNodeOutput& output)
-{
-#if !RELEASE_LOG_DISABLED
-    INFO_LOG(Logger::LogSiteIdentifier(logClassName(), "connect", logIdentifier()), output.node()->nodeType());
-#else
-    UNUSED_PARAM(output);
-#endif
-}
-
-void AudioParam::logDisconnectFromSwift(AudioNodeOutput& output)
-{
-#if !RELEASE_LOG_DISABLED
-    INFO_LOG_IF(!protect(context())->isAudioThread(), Logger::LogSiteIdentifier(logClassName(), "disconnect", logIdentifier()), output.node()->nodeType());
-#else
-    UNUSED_PARAM(output);
-#endif
-}
-
 #if !RELEASE_LOG_DISABLED
 WTFLogChannel& AudioParam::logChannel() const
 {

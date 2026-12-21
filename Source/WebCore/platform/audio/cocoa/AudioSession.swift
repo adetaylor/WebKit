@@ -55,10 +55,8 @@ extension WebCore.AudioSession {
     /// ALWAYS_LOG(LOGIDENTIFIER, message), where function is the C++ member's name.
     private func logAlways(_ function: Swift.String, _ message: @autoclosure () -> Swift.String = "") {
         #if !RELEASE_LOG_DISABLED
-        guard shouldLogFromSwift(.Always) else {
-            return
-        }
-        logFromSwift(.Always, wtfStringFromSwift(function), logIdentifier(), wtfStringFromSwift(message()))
+        WTF.LogContext(logger: self.logger(), channel: WebCore.LogChannel.Media(), className: logClassName(), identifier: logIdentifier())
+            .always("\(message())", function: function)
         #endif
     }
 

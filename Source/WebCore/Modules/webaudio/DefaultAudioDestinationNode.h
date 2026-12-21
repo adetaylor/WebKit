@@ -68,12 +68,6 @@ public:
 #endif
 
 private:
-#if !RELEASE_LOG_DISABLED
-    // FIXME: Swift cannot call the variadic Logger templates, so Swift logs through this non-template wrapper, as
-    // AudioSession.h's logFromSwift does.
-    void logAlwaysFromSwift(const String& function, const String& message) const { logger().logAlways(logChannel(), Logger::LogSiteIdentifier(logClassName(), function.ascii().data(), logIdentifier()), message); }
-#endif
-
     void createDestination();
     void clearDestination();
     void recreateDestination();

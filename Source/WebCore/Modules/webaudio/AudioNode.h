@@ -228,8 +228,12 @@ public:
     // count's reader and the decrements are private, below). This reader is an atomic load and does not check the lock.
     int connectionRefCountUnderGraphLock() const;
 
-    // FIXME: INFO_LOG is a variadic template, which Swift cannot call: this is disconnect()'s and disconnect(unsigned)'s line.
-    void logDisconnectFromSwift() const;
+#if !RELEASE_LOG_DISABLED
+    const Logger& logger() const final { return m_logger.get(); }
+    uint64_t logIdentifier() const final { return m_logIdentifier; }
+    ASCIILiteral logClassName() const final { return "AudioNode"_s; }
+    NODELETE WTFLogChannel& logChannel() const final;
+#endif
 
     // Sets output 0's channel count. Main thread only; takes the context's graph lock, which may already be held.
     // FIXME: Move taking the graph lock to Swift when the graph lock and its deferred deletion move to Swift.
@@ -326,13 +330,6 @@ protected:
 
     // Force all inputs to take any channel interpretation changes into account.
     void updateChannelsForInputs();
-
-#if !RELEASE_LOG_DISABLED
-    const Logger& logger() const final { return m_logger.get(); }
-    uint64_t logIdentifier() const final { return m_logIdentifier; }
-    ASCIILiteral logClassName() const final { return "AudioNode"_s; }
-    NODELETE WTFLogChannel& logChannel() const final;
-#endif
 
     NODELETE void initializeDefaultNodeOptions(unsigned count, ChannelCountMode, ChannelInterpretation);
 

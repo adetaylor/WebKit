@@ -25,7 +25,9 @@
 
 #if ENABLE_VIDEO || ENABLE_WEB_AUDIO
 
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.PlatformMediaSession
+internal import wtf
 
 extension WebCore.PlatformMediaSession {
     /// Adds the session to its manager when it becomes active, and removes it when it stops being active.
@@ -52,12 +54,11 @@ extension WebCore.PlatformMediaSession {
         session.setState(state)
     }
 
-    /// Logs the call's name, then the message when there is one; builds nothing when it would not log.
+    /// Logs the call's name, then the message when there is one.
     private func logCall(_ method: Swift.String, _ message: @autoclosure () -> Swift.String = "") {
         #if !RELEASE_LOG_DISABLED
-        if willLogCall() {
-            logFromSwift(latin1String(method), latin1String(message()))
-        }
+        WTF.LogContext(logger: self.logger(), channel: WebCore.LogChannel.Media(), className: logClassName(), identifier: logIdentifier())
+            .always("\(message())", function: method)
         #endif
     }
 

@@ -32,13 +32,15 @@ internal import WebCore_Private.Core.AudioNodeInput
 internal import WebCore_Private.Core.DefaultAudioDestinationNode
 internal import WebCore_Private.Core.Exception
 internal import WebCore_Private.Core.ExceptionCode
+internal import WebCore_Private.Core.Logging
 internal import wtf
 
 extension WebCore.DefaultAudioDestinationNode {
     /// ALWAYS_LOG(LOGIDENTIFIER, message), where function is the C++ member's name.
     private func logAlways(_ function: Swift.String, _ message: @autoclosure () -> Swift.String = "") {
         #if !RELEASE_LOG_DISABLED
-        logAlwaysFromSwift(wtfStringFromSwift(function), wtfStringFromSwift(message()))
+        WTF.LogContext(logger: self.logger(), channel: WebCore.LogChannel.Media(), className: logClassName(), identifier: logIdentifier())
+            .always("\(message())", function: function)
         #endif
     }
 

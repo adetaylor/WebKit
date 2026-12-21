@@ -405,20 +405,6 @@ void MediaSessionManagerInterface::logSessionCanProduceAudioChanged() const
     MEDIASESSIONMANAGERINTERFACE_RELEASE_LOG(SessionCanProduceAudioChanged);
 }
 
-#if !RELEASE_LOG_DISABLED
-void MediaSessionManagerInterface::logFromSwift(const String& method) const
-{
-    auto methodUTF8 = method.ascii();
-    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), methodUTF8.data(), logIdentifier()));
-}
-
-void MediaSessionManagerInterface::logFromSwift(const String& method, bool argument) const
-{
-    auto methodUTF8 = method.ascii();
-    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), methodUTF8.data(), logIdentifier()), argument);
-}
-#endif
-
 void MediaSessionManagerInterface::addAudioCaptureSource(AudioCaptureSource& source)
 {
     ASSERT(!m_audioCaptureSources.contains(source));

@@ -40,6 +40,8 @@ internal import WebCore_Private.Core.BaseAudioContext
 internal import WebCore_Private.Core.EventTargetInterfaces
 internal import WebCore_Private.Core.Exception
 internal import WebCore_Private.Core.ExceptionCode
+internal import WebCore_Private.Core.Logging
+internal import wtf
 internal import wtf.Core.text.WTFString
 
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
@@ -687,12 +689,19 @@ extension WebCore.AudioNode {
         return WebCore.AudioNodeExceptionOrVoid()
     }
 
+    private func logDisconnect() {
+        #if !RELEASE_LOG_DISABLED
+        WTF.LogContext(logger: self.logger(), channel: WebCore.LogChannel.Media(), className: logClassName(), identifier: logIdentifier())
+            .info("\(WebCore.convertEnumerationToString(nodeType()))", function: "disconnect")
+        #endif
+    }
+
     /// AudioNode::disconnectWithLock(): disconnects every output.
     @cxx
     @implementation
     public func disconnectWithLock() {
         for outputIndex in 0..<numberOfOutputs() {
-            logDisconnectFromSwift()
+            logDisconnect()
             disconnectAllFromOutput(outputIndex)
         }
         updatePullStatus()
@@ -706,7 +715,7 @@ extension WebCore.AudioNode {
             return audioNodeException(.IndexSizeError, "output index is out of bounds")
         }
 
-        logDisconnectFromSwift()
+        logDisconnect()
         disconnectAllFromOutput(outputIndex)
         updatePullStatus()
         return WebCore.AudioNodeExceptionOrVoid()

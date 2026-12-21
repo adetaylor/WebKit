@@ -26,6 +26,7 @@
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
 import WebCore_Private
+import wtf
 
 private typealias RendererMessages = WebKit.RemoteAudioVideoRendererProxyManager.AudioVideoRendererRemoteMessageReceiverMessages
 // A NotifyTimeReachedAndStall's or a PrepareToSeek's reply.
@@ -368,10 +369,19 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         return renderer
     }
 
+    /// The context of this manager's lines at `level`, or nil when the logger takes none, so that a line it does not
+    /// log builds nothing.
+    private func logContext(_ level: WTFLogLevel) -> WTF.LogContext? {
+        guard willLogFromSwift(level) else {
+            return nil
+        }
+        return WTF.LogContext(logger: loggerForSwift(), channel: logChannel(), className: logClassName(), identifier: logIdentifier())
+    }
+
     // The C++ handlers' ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString()).
     @MainActor
-    private func log(_ function: StaticString, _ identifier: UInt64) {
-        logAlways(WTF.String(function.description), WTF.String("\(identifier)"))
+    private func log(_ function: Swift.String, _ identifier: UInt64) {
+        logContext(.Always)?.always("\(identifier)", function: function)
     }
 
     // MARK: Messages
@@ -393,7 +403,7 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         renderer.rejectPendingStall()
         // Logs the identifier's integer, shuts the renderer down, then removes the renderer context, which destroys its
         // layer hosting.
-        logAlways(WTF.String("destroyRenderer"), identifier.rawValue)
+        logContext(.Always)?.always("\(identifier.rawValue)", function: "destroyRenderer")
         renderer.renderer.shutdown()
         removeRenderer(identifier.rawValue)
         renderer.isShutdown = true
@@ -916,7 +926,11 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         size: IPCTypes.FloatSize
     ) throws(InvalidMessage) {
         let cxxSize = WebCore.FloatSize(size.width, size.height)
-        logAlwaysWithSizeLabel(WTF.String("setVideoLayerSize"), WTF.String("\(identifier.rawValue)"), cxxSize)
+        logContext(.Always)?
+            .always(
+                "\(identifier.rawValue), size: \(cxxSize.width())x\(cxxSize.height())",
+                function: "setVideoLayerSize"
+            )
         _ = try renderer(identifier, reason: Self.rendererContained)
         setLayerSize(identifier.rawValue, cxxSize)
     }
@@ -930,7 +944,11 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
     ) throws(InvalidMessage) {
         let cxxSize = WebCore.FloatSize(size.width, size.height)
         // The identifier and the size are logged without a separator between them.
-        logAlways(WTF.String("setVideoLayerSizeFenced"), WTF.String("\(identifier.rawValue)"), cxxSize)
+        logContext(.Always)?
+            .always(
+                "\(identifier.rawValue)\(cxxSize.width())x\(cxxSize.height())",
+                function: "setVideoLayerSizeFenced"
+            )
         let renderer = try renderer(identifier, reason: Self.rendererContained)
         setVideoLayerSizeFenced(identifier.rawValue, renderer.renderer, cxxSize, sendRightAnnotated)
     }
@@ -1009,7 +1027,7 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         guard let renderer = state.renderers[identifier] else {
             return
         }
-        logAlways(WTF.String("rendereringModeChanged"), WTF.String("\(identifier)"))
+        logContext(.Always)?.always("\(identifier)", function: "rendereringModeChanged")
         let rendererState = renderer.rendererState
         #if WTF_PLATFORM_IOS_FAMILY
         let canShowWhileLocked = renderer.canShowWhileLocked

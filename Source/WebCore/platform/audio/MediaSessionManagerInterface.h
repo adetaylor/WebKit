@@ -229,8 +229,6 @@ protected:
     uint64_t logIdentifier() const final { return 0; }
     ASCIILiteral logClassName() const override { return "MediaSessionManagerInterface"_s; }
     WTFLogChannel& logChannel() const final;
-    void logFromSwift(const String& method) const;
-    void logFromSwift(const String& method, bool argument) const;
 #endif
 
     bool willLog(WTFLogLevel) const;
