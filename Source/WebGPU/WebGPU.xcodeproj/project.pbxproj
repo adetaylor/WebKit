@@ -155,6 +155,33 @@
 		E5F83D4A223E69263F92605F /* Containers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5280A85290F037766692ECD /* Containers.swift */; };
 		E5FBED770F3D800C096688FC /* GlobalVariableRewriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C7B78E2C16D487F1355426 /* GlobalVariableRewriter.swift */; };
 		9A1C558CFD9340EBBF5CCD90 /* MetalMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57616FB8DA6D451EAE2A5D71 /* MetalMemory.swift */; };
+		BB61C83DDEC59569CD8F6D0C /* WebGPU.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A2DF44591B3480540AB2612 /* WebGPU.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CEBCA6118ACF3BEE4C6BBE99 /* WebGPUCAPIHandles.h in Headers */ = {isa = PBXBuildFile; fileRef = DFA078DAE90754857E397A02 /* WebGPUCAPIHandles.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		AE05B32427E781E92DB9ECE4 /* CAPIAdapter.mm in Sources */ = {isa = PBXBuildFile; fileRef = A23332FA16C1E50B80069234 /* CAPIAdapter.mm */; };
+		947A35F7D1B3AB150D23CC7A /* CAPIBindGroup.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2AA14C8F83F5632D2012D61B /* CAPIBindGroup.mm */; };
+		5F1A8DD2BA331180FD107DAD /* CAPIBindGroupLayout.mm in Sources */ = {isa = PBXBuildFile; fileRef = E0146575D1DA8AEFCA1BC595 /* CAPIBindGroupLayout.mm */; };
+		CFFD8A3F0B06EF39ADC8DB3B /* CAPIBuffer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B0AE1D1D6419158847AD716B /* CAPIBuffer.mm */; };
+		9DFA39DCB7D6A7BAFE7DD643 /* CAPICommandBuffer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7B3F7C8D29F53EAD37D78AF9 /* CAPICommandBuffer.mm */; };
+		94BF691421F38B0ED77E8D73 /* CAPICommandEncoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 4DC7CC23ED6DD49AAEC7411C /* CAPICommandEncoder.mm */; };
+		373F81878B83D15128D22B45 /* CAPIComputePassEncoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7418786B77717C96F2E90551 /* CAPIComputePassEncoder.mm */; };
+		D0871AC4553AFFBF0A773B2F /* CAPIComputePipeline.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1EAF19C742B8BFFA2599C066 /* CAPIComputePipeline.mm */; };
+		36A5A66DCBA9039047809B92 /* CAPIDevice.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0B496961545F6B2955BFC797 /* CAPIDevice.mm */; };
+		F13399357F6358F7B4B023D5 /* CAPIExternalTexture.mm in Sources */ = {isa = PBXBuildFile; fileRef = 32821B8EB2EDCD51D974CD23 /* CAPIExternalTexture.mm */; };
+		EB90E3EA24FD7C8F8BE771C6 /* CAPIFutures.mm in Sources */ = {isa = PBXBuildFile; fileRef = E417CA340462DBCDD74AD50D /* CAPIFutures.mm */; };
+		492A733E37BDEADE0C4F543E /* CAPIHandles.mm in Sources */ = {isa = PBXBuildFile; fileRef = FA616706559AF48BB72809A4 /* CAPIHandles.mm */; };
+		17AA7F9AB2270167E1C7C513 /* CAPIInstanceFunctions.mm in Sources */ = {isa = PBXBuildFile; fileRef = 54044AA6EA334F9A8341F1FC /* CAPIInstanceFunctions.mm */; };
+		CBEB2B82B0D03839B33306D4 /* CAPIPipelineLayout.mm in Sources */ = {isa = PBXBuildFile; fileRef = 61F1C0B1A9857CDCB73DD52E /* CAPIPipelineLayout.mm */; };
+		FE656522085325956D5F7F34 /* CAPIPresentationContext.mm in Sources */ = {isa = PBXBuildFile; fileRef = 5B9D881871D4C7724E82C630 /* CAPIPresentationContext.mm */; };
+		29FC970AD53E35DCDF363FC8 /* CAPIQuerySet.mm in Sources */ = {isa = PBXBuildFile; fileRef = F8BC7FF8A805AA499C8B26BB /* CAPIQuerySet.mm */; };
+		019E09CB9F61221C8D811DD4 /* CAPIQueue.mm in Sources */ = {isa = PBXBuildFile; fileRef = FE0ED0FB3245E41BB515D43D /* CAPIQueue.mm */; };
+		D8A44617A3FA2908C9643102 /* CAPIRenderBundle.mm in Sources */ = {isa = PBXBuildFile; fileRef = 5A0EC297EE54517FA659ADD7 /* CAPIRenderBundle.mm */; };
+		C4A913DE03FF3A5C49CF0589 /* CAPIRenderBundleEncoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7090897573274E96EC376925 /* CAPIRenderBundleEncoder.mm */; };
+		D773426688563715D6168B4C /* CAPIRenderPassEncoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 996383D214AAE4ED00422C25 /* CAPIRenderPassEncoder.mm */; };
+		38CE085B3FBD68D2AAF0ADD8 /* CAPIRenderPipeline.mm in Sources */ = {isa = PBXBuildFile; fileRef = E7C363B5956615A8766952DE /* CAPIRenderPipeline.mm */; };
+		3EBDFCCBDDF67D9BEB5D214E /* CAPISampler.mm in Sources */ = {isa = PBXBuildFile; fileRef = 20CA74A82496CA89BF7F80F1 /* CAPISampler.mm */; };
+		D25E6138458C0C63241AE707 /* CAPIShaderModule.mm in Sources */ = {isa = PBXBuildFile; fileRef = ED66BF22AE7FA32C2EAA6BEC /* CAPIShaderModule.mm */; };
+		6A265476D6F1BEEB07B3894A /* CAPITexture.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3B182D741A822C74EB2E255C /* CAPITexture.mm */; };
+		E9A96FA80385FC8C46BC9DF9 /* CAPITextureView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 23BB2BF4825539D5132B5557 /* CAPITextureView.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -385,6 +412,37 @@
 		E5DC6FD3527B4AD4801F5857 /* WGSLAPI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WGSLAPI.h; sourceTree = "<group>"; };
 		E5B3A25F1B0B7C0D5FE90E55 /* WebGPUSwift.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WebGPUSwift.xcconfig; sourceTree = "<group>"; };
 		57616FB8DA6D451EAE2A5D71 /* MetalMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalMemory.swift; sourceTree = "<group>"; };
+		8A2DF44591B3480540AB2612 /* WebGPU.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebGPU.h; sourceTree = "<group>"; };
+		DFA078DAE90754857E397A02 /* WebGPUCAPIHandles.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebGPUCAPIHandles.h; sourceTree = "<group>"; };
+		4E7B2163EA352B5ABA22B00E /* config.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = config.h; sourceTree = "<group>"; };
+		D88FE06C139B98360BB9D02E /* CAPIConversions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CAPIConversions.h; sourceTree = "<group>"; };
+		A3E92F019FA5404AE9245DC9 /* CAPIFutures.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CAPIFutures.h; sourceTree = "<group>"; };
+		55EBCC2BA7531931DB9B171D /* WebGPUCppConversions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebGPUCppConversions.h; sourceTree = "<group>"; };
+		A23332FA16C1E50B80069234 /* CAPIAdapter.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIAdapter.mm; sourceTree = "<group>"; };
+		2AA14C8F83F5632D2012D61B /* CAPIBindGroup.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIBindGroup.mm; sourceTree = "<group>"; };
+		E0146575D1DA8AEFCA1BC595 /* CAPIBindGroupLayout.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIBindGroupLayout.mm; sourceTree = "<group>"; };
+		B0AE1D1D6419158847AD716B /* CAPIBuffer.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIBuffer.mm; sourceTree = "<group>"; };
+		7B3F7C8D29F53EAD37D78AF9 /* CAPICommandBuffer.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPICommandBuffer.mm; sourceTree = "<group>"; };
+		4DC7CC23ED6DD49AAEC7411C /* CAPICommandEncoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPICommandEncoder.mm; sourceTree = "<group>"; };
+		7418786B77717C96F2E90551 /* CAPIComputePassEncoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIComputePassEncoder.mm; sourceTree = "<group>"; };
+		1EAF19C742B8BFFA2599C066 /* CAPIComputePipeline.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIComputePipeline.mm; sourceTree = "<group>"; };
+		0B496961545F6B2955BFC797 /* CAPIDevice.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIDevice.mm; sourceTree = "<group>"; };
+		32821B8EB2EDCD51D974CD23 /* CAPIExternalTexture.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIExternalTexture.mm; sourceTree = "<group>"; };
+		E417CA340462DBCDD74AD50D /* CAPIFutures.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIFutures.mm; sourceTree = "<group>"; };
+		FA616706559AF48BB72809A4 /* CAPIHandles.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIHandles.mm; sourceTree = "<group>"; };
+		54044AA6EA334F9A8341F1FC /* CAPIInstanceFunctions.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIInstanceFunctions.mm; sourceTree = "<group>"; };
+		61F1C0B1A9857CDCB73DD52E /* CAPIPipelineLayout.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIPipelineLayout.mm; sourceTree = "<group>"; };
+		5B9D881871D4C7724E82C630 /* CAPIPresentationContext.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIPresentationContext.mm; sourceTree = "<group>"; };
+		F8BC7FF8A805AA499C8B26BB /* CAPIQuerySet.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIQuerySet.mm; sourceTree = "<group>"; };
+		FE0ED0FB3245E41BB515D43D /* CAPIQueue.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIQueue.mm; sourceTree = "<group>"; };
+		5A0EC297EE54517FA659ADD7 /* CAPIRenderBundle.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIRenderBundle.mm; sourceTree = "<group>"; };
+		7090897573274E96EC376925 /* CAPIRenderBundleEncoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIRenderBundleEncoder.mm; sourceTree = "<group>"; };
+		996383D214AAE4ED00422C25 /* CAPIRenderPassEncoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIRenderPassEncoder.mm; sourceTree = "<group>"; };
+		E7C363B5956615A8766952DE /* CAPIRenderPipeline.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIRenderPipeline.mm; sourceTree = "<group>"; };
+		20CA74A82496CA89BF7F80F1 /* CAPISampler.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPISampler.mm; sourceTree = "<group>"; };
+		ED66BF22AE7FA32C2EAA6BEC /* CAPIShaderModule.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPIShaderModule.mm; sourceTree = "<group>"; };
+		3B182D741A822C74EB2E255C /* CAPITexture.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPITexture.mm; sourceTree = "<group>"; };
+		23BB2BF4825539D5132B5557 /* CAPITextureView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CAPITextureView.mm; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -457,6 +515,7 @@
 		1CEBD7E52716AFBA00A5254D /* WebGPU */ = {
 			isa = PBXGroup;
 			children = (
+				7761A8CD8A28DF8CB764D008 /* CAPI */,
 				DD8EE22E2CE6B490004DD6F8 /* Internal */,
 				208E06EA3939456FB419C36D /* Adapter.swift */,
 				6663116020354D3689D7368C /* BindGroup.swift */,
@@ -479,6 +538,7 @@
 				F65A7E6A31B645F793B3A208 /* LayoutConversion.swift */,
 				57616FB8DA6D451EAE2A5D71 /* MetalMemory.swift */,
 				0D509DCC29CAB6EC00546D84 /* MetalSPI.h */,
+				4E7B2163EA352B5ABA22B00E /* config.h */,
 				F9F9EB9D37864283BA2BF4E7 /* Pipeline.swift */,
 				A5ACC01B76804CCC9CE50587 /* PipelineLayout.swift */,
 				708EA25296634EC08BBFD53C /* PipelineModel.swift */,
@@ -497,6 +557,8 @@
 				818DB62E8BEC4DFFA467F3A3 /* Texture.swift */,
 				3DBD6BDC79CD4D12A1EDDCF5 /* TextureFormats.swift */,
 				4F95E09DD3B44127AD597E89 /* TextureView.swift */,
+				8A2DF44591B3480540AB2612 /* WebGPU.h */,
+				DFA078DAE90754857E397A02 /* WebGPUCAPIHandles.h */,
 				1CC0C8C9273A7D8900D0B481 /* WebGPU.modulemap */,
 				07607E0D2EFC966700A2F311 /* WebGPU_Private.modulemap */,
 				E5DC6FD3527B4AD4801F5857 /* WGSLAPI.h */,
@@ -722,6 +784,41 @@
 			path = wgslfuzz;
 			sourceTree = "<group>";
 		};
+		7761A8CD8A28DF8CB764D008 /* CAPI */ = {
+			isa = PBXGroup;
+			children = (
+				D88FE06C139B98360BB9D02E /* CAPIConversions.h */,
+				A3E92F019FA5404AE9245DC9 /* CAPIFutures.h */,
+				55EBCC2BA7531931DB9B171D /* WebGPUCppConversions.h */,
+				A23332FA16C1E50B80069234 /* CAPIAdapter.mm */,
+				2AA14C8F83F5632D2012D61B /* CAPIBindGroup.mm */,
+				E0146575D1DA8AEFCA1BC595 /* CAPIBindGroupLayout.mm */,
+				B0AE1D1D6419158847AD716B /* CAPIBuffer.mm */,
+				7B3F7C8D29F53EAD37D78AF9 /* CAPICommandBuffer.mm */,
+				4DC7CC23ED6DD49AAEC7411C /* CAPICommandEncoder.mm */,
+				7418786B77717C96F2E90551 /* CAPIComputePassEncoder.mm */,
+				1EAF19C742B8BFFA2599C066 /* CAPIComputePipeline.mm */,
+				0B496961545F6B2955BFC797 /* CAPIDevice.mm */,
+				32821B8EB2EDCD51D974CD23 /* CAPIExternalTexture.mm */,
+				E417CA340462DBCDD74AD50D /* CAPIFutures.mm */,
+				FA616706559AF48BB72809A4 /* CAPIHandles.mm */,
+				54044AA6EA334F9A8341F1FC /* CAPIInstanceFunctions.mm */,
+				61F1C0B1A9857CDCB73DD52E /* CAPIPipelineLayout.mm */,
+				5B9D881871D4C7724E82C630 /* CAPIPresentationContext.mm */,
+				F8BC7FF8A805AA499C8B26BB /* CAPIQuerySet.mm */,
+				FE0ED0FB3245E41BB515D43D /* CAPIQueue.mm */,
+				5A0EC297EE54517FA659ADD7 /* CAPIRenderBundle.mm */,
+				7090897573274E96EC376925 /* CAPIRenderBundleEncoder.mm */,
+				996383D214AAE4ED00422C25 /* CAPIRenderPassEncoder.mm */,
+				E7C363B5956615A8766952DE /* CAPIRenderPipeline.mm */,
+				20CA74A82496CA89BF7F80F1 /* CAPISampler.mm */,
+				ED66BF22AE7FA32C2EAA6BEC /* CAPIShaderModule.mm */,
+				3B182D741A822C74EB2E255C /* CAPITexture.mm */,
+				23BB2BF4825539D5132B5557 /* CAPITextureView.mm */,
+			);
+			path = CAPI;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXHeadersBuildPhase section */
@@ -731,6 +828,8 @@
 			files = (
 				0D509DCD29CAB6EC00546D84 /* MetalSPI.h in Headers */,
 				596E957DAF12D022D09D9ED4 /* WebGPUCpp.h in Headers */,
+				BB61C83DDEC59569CD8F6D0C /* WebGPU.h in Headers */,
+				CEBCA6118ACF3BEE4C6BBE99 /* WebGPUCAPIHandles.h in Headers */,
 				E507D492F7242205FB9C29E0 /* WGSLAPI.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1020,6 +1119,31 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AE05B32427E781E92DB9ECE4 /* CAPIAdapter.mm in Sources */,
+				947A35F7D1B3AB150D23CC7A /* CAPIBindGroup.mm in Sources */,
+				5F1A8DD2BA331180FD107DAD /* CAPIBindGroupLayout.mm in Sources */,
+				CFFD8A3F0B06EF39ADC8DB3B /* CAPIBuffer.mm in Sources */,
+				9DFA39DCB7D6A7BAFE7DD643 /* CAPICommandBuffer.mm in Sources */,
+				94BF691421F38B0ED77E8D73 /* CAPICommandEncoder.mm in Sources */,
+				373F81878B83D15128D22B45 /* CAPIComputePassEncoder.mm in Sources */,
+				D0871AC4553AFFBF0A773B2F /* CAPIComputePipeline.mm in Sources */,
+				36A5A66DCBA9039047809B92 /* CAPIDevice.mm in Sources */,
+				F13399357F6358F7B4B023D5 /* CAPIExternalTexture.mm in Sources */,
+				EB90E3EA24FD7C8F8BE771C6 /* CAPIFutures.mm in Sources */,
+				492A733E37BDEADE0C4F543E /* CAPIHandles.mm in Sources */,
+				17AA7F9AB2270167E1C7C513 /* CAPIInstanceFunctions.mm in Sources */,
+				CBEB2B82B0D03839B33306D4 /* CAPIPipelineLayout.mm in Sources */,
+				FE656522085325956D5F7F34 /* CAPIPresentationContext.mm in Sources */,
+				29FC970AD53E35DCDF363FC8 /* CAPIQuerySet.mm in Sources */,
+				019E09CB9F61221C8D811DD4 /* CAPIQueue.mm in Sources */,
+				D8A44617A3FA2908C9643102 /* CAPIRenderBundle.mm in Sources */,
+				C4A913DE03FF3A5C49CF0589 /* CAPIRenderBundleEncoder.mm in Sources */,
+				D773426688563715D6168B4C /* CAPIRenderPassEncoder.mm in Sources */,
+				38CE085B3FBD68D2AAF0ADD8 /* CAPIRenderPipeline.mm in Sources */,
+				3EBDFCCBDDF67D9BEB5D214E /* CAPISampler.mm in Sources */,
+				D25E6138458C0C63241AE707 /* CAPIShaderModule.mm in Sources */,
+				6A265476D6F1BEEB07B3894A /* CAPITexture.mm in Sources */,
+				E9A96FA80385FC8C46BC9DF9 /* CAPITextureView.mm in Sources */,
 				BE22746A4AA74071952AD50A /* Adapter.swift in Sources */,
 				21AF14783C1346B889D27A0A /* BindGroup.swift in Sources */,
 				3D6A9BCEF4294F61A68F55FA /* BindGroupLayout.swift in Sources */,

@@ -29,9 +29,9 @@
 #error This header requires ARC. Include it only from files compiled with -fobjc-arc.
 #endif
 
-#import "APIConversions.h"
 #import <WebGPU/WebGPU.h>
 #import <WebGPU/WebGPUCpp.h>
+#import <wtf/CompletionHandler.h>
 
 // The conversions between the handles of the C API and the objects behind them. The Metal
 // implementation itself never includes the headers of the C API.
