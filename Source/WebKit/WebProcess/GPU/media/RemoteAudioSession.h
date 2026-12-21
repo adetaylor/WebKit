@@ -43,7 +43,7 @@ namespace WebKit {
 class GPUProcessConnection;
 class WebProcess;
 
-class RemoteAudioSession final
+class SWIFT_PRIVATE_FILEID("WebKit/P0w2.swift") RemoteAudioSession final
     : public WebCore::AudioSession
     , public WebCore::AudioSessionInterruptionObserver
     , public GPUProcessConnection::Client
@@ -139,7 +139,7 @@ private:
     };
     Deque<PendingActivation> m_pendingActivationChain;
     bool m_activationIPCInFlight { false };
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }
 

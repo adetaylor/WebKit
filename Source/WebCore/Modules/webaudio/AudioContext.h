@@ -48,7 +48,10 @@ class MediaStreamAudioSourceNode;
 struct AudioContextOptions;
 struct AudioTimestamp;
 
-class AudioContext final
+using MediaSessionWeakVector = Vector<WeakPtr<PlatformMediaSessionInterface>>;
+using MediaSessionWeakPtr = WeakPtr<PlatformMediaSessionInterface>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/C1h.swift") AudioContext final
     : public BaseAudioContext
     , public MediaProducer
     , public MediaCanStartListener
@@ -62,8 +65,8 @@ public:
     static ExceptionOr<Ref<AudioContext>> create(Document&, AudioContextOptions&&);
     WEBCORE_EXPORT virtual ~AudioContext();
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     NODELETE WEBCORE_EXPORT static void setDefaultSampleRateForTesting(std::optional<float>);
 
@@ -212,9 +215,12 @@ private:
     std::optional<ResolvedSinkId> m_sinkIdAtConstruction;
     HashMap<SinkChangeIdentifier, std::unique_ptr<DOMPromiseDeferred<void>>> m_pendingSinkChangePromises;
     bool m_constructionSinkIdWasInvalid { false };
-};
+} SWIFT_SHARED_REFERENCE(refAudioContextForSwift, derefAudioContextForSwift) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // WebCore
+
+SWIFT_UNSAFE inline void refAudioContextForSwift(WebCore::AudioContext* context) { context->ref(); }
+SWIFT_UNSAFE inline void derefAudioContextForSwift(WebCore::AudioContext* context) { context->deref(); }
 
 namespace WTF {
 template<> struct EnumTraits<WebCore::AudioContext::BehaviorRestrictionFlags> {

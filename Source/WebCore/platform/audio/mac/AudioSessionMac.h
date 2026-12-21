@@ -37,11 +37,27 @@ typedef struct AudioObjectPropertyAddress AudioObjectPropertyAddress;
 
 namespace WebCore {
 
-class AudioSessionMac final : public AudioSessionCocoa {
+class SWIFT_PRIVATE_FILEID("WebCore/P5w.swift") AudioSessionMac final : public AudioSessionCocoa {
     WTF_MAKE_TZONE_ALLOCATED(AudioSessionMac);
 public:
     NODELETE static Ref<AudioSessionMac> create();
     ~AudioSessionMac();
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it spells the parameter with this alias.
+    using OptionalBool = std::optional<bool>;
+    // Swift's function takes the session, which this holds weakly and passes only while it lives.
+    using ArbitrationFunction = Function<void(AudioSessionMac&, AudioSessionRoutingArbitrationError, AudioSessionRoutingArbitrationClient::DefaultRouteChanged)>;
+    bool hasRoutingArbitrationClient() const { return !!m_routingArbitrationClient.get(); }
+    void leaveRoutingArbitrationThroughClient() { if (RefPtr client = m_routingArbitrationClient.get()) client->leaveRoutingArbitration(); }
+    void beginRoutingArbitrationThroughClient(CategoryType category, ArbitrationFunction&& function)
+    {
+        RefPtr client = m_routingArbitrationClient.get();
+        if (!client)
+            return;
+        client->beginRoutingArbitrationWithCategory(category, [weakThis = ThreadSafeWeakPtr { *this }, function = WTF::move(function)] (AudioSessionRoutingArbitrationError error, AudioSessionRoutingArbitrationClient::DefaultRouteChanged changed) {
+            if (RefPtr protectedThis = weakThis.get())
+                function(*protectedThis, error, changed);
+        });
+    }
 
 private:
     AudioSessionMac();
@@ -110,7 +126,7 @@ private:
     mutable BlockPtr<void(unsigned, const struct AudioObjectPropertyAddress*)> m_handleSampleRateChangeBlock;
     mutable BlockPtr<void(unsigned, const struct AudioObjectPropertyAddress*)> m_handleBufferSizeChangeBlock;
     mutable BlockPtr<void(unsigned, const struct AudioObjectPropertyAddress*)> m_handleMutedStateChangeBlock;
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }
 

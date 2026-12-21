@@ -50,7 +50,7 @@ public:
 
     // AudioSummingJunction
     bool canUpdateState() override { return !node()->isMarkedForDeletion(); }
-    void didUpdate() override;
+    SWIFT_UNSAFE void didUpdate() override;
 
     // Can be called from any thread.
     AudioNode* node() const { return m_node.get(); }
@@ -70,18 +70,26 @@ public:
     // In the single connection case, it allows in-place processing where possible using inPlaceBus.
     // It returns the bus which it rendered into, returning inPlaceBus if in-place processing was performed.
     // Called from context's audio thread.
-    AudioBus& pull(AudioBus* inPlaceBus, size_t framesToProcess);
+    SWIFT_UNSAFE AudioBus& pull(AudioBus* inPlaceBus, size_t framesToProcess);
 
     // bus() contains the rendered audio after pull() has been called for each time quantum.
     // Called from context's audio thread.
-    NODELETE AudioBus& bus() LIFETIME_BOUND;
+    SWIFT_UNSAFE NODELETE AudioBus& bus();
+
+    // FIXME: (rdar://192678485) Swift does not import the uniquely owned AudioNodeOutput, so AudioNodeOutput::pull is split over the input.
+    // renderingOutputNode/Bus are output(i)->node() and ->bus(); setRenderingOutputInPlaceBus is pull's isInPlace test
+    // and m_inPlaceBus store. All audio thread, so SWIFT_UNSAFE.
+    SWIFT_UNSAFE AudioNode& renderingOutputNode(unsigned);
+    SWIFT_UNSAFE AudioBus& renderingOutputBus(unsigned);
+    SWIFT_UNSAFE void setRenderingOutputInPlaceBus(unsigned, AudioBus*);
+    SWIFT_UNSAFE NODELETE AudioBus& internalSummingBus();
 
     // updateInternalBus() updates m_internalSummingBus appropriately for the number of channels.
     // This must be called when we own the context's graph lock in the audio thread at the very start or end of the render quantum.
-    void updateInternalBus();
+    SWIFT_UNSAFE void updateInternalBus();
 
     // The number of channels of the connection with the largest number of channels.
-    unsigned numberOfChannels() const;        
+    SWIFT_UNSAFE unsigned numberOfChannels() const;
     
 private:
     explicit AudioNodeInput(AudioNode*);
@@ -94,7 +102,6 @@ private:
     HashSet<AudioNodeOutput*> m_disabledOutputs;
 
     // Called from context's audio thread.
-    NODELETE AudioBus& internalSummingBus();
     void sumAllConnections(AudioBus& summingBus, size_t framesToProcess);
 
     Ref<AudioBus> m_internalSummingBus;

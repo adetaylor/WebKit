@@ -28,18 +28,18 @@
 
 #include "AudioNode.h"
 #include "AudioSourceProviderClient.h"
-#include "MediaStream.h"
 #include "MultiChannelResampler.h"
 #include <wtf/Lock.h>
 
 namespace WebCore {
 
 class AudioContext;
+class MediaStream;
 struct MediaStreamAudioSourceOptions;
 class MultiChannelResampler;
 class WebAudioSourceProvider;
 
-class MediaStreamAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
+class SWIFT_PRIVATE_FILEID("WebCore/MediaStreamAudioSourceState.swift") MediaStreamAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
     WTF_MAKE_TZONE_ALLOCATED(MediaStreamAudioSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MediaStreamAudioSourceNode);
 public:
@@ -61,6 +61,9 @@ private:
     void setFormat(size_t numberOfChannels, float sampleRate) final;
 
     void provideInput(AudioBus&, size_t framesToProcess);
+    // Makes the resampler for a source format, or drops it when the format's rate is the context's. Requires the
+    // node's process lock: the setFormat that holds it is the only caller.
+    SWIFT_UNSAFE void updateResamplerIfNeeded(unsigned sourceNumberOfChannels, float sourceSampleRate) WTF_REQUIRES_LOCK(m_processLock);
 
     double tailTime() const override { return 0; }
     double latencyTime() const override { return 0; }

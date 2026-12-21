@@ -29,6 +29,7 @@
 
 #include <WebCore/AudioSession.h>
 #include <wtf/CheckedRef.h>
+#include <wtf/RefCountable.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/UniqueRef.h>
 
@@ -49,6 +50,14 @@ private:
     SharedRoutingArbitratorToken() = default;
     mutable uint64_t m_logIdentifier { 0 };
 };
+
+using SharedRoutingArbitrationCallbackBox = CompletionHandlerBox<void(AudioSessionRoutingArbitrationError, AudioSessionRoutingArbitrationClient::DefaultRouteChanged)>;
+
+// SharedRoutingArbitrationHolder's entries, implemented in Swift.
+// Main thread only: each box is called on the thread that made it.
+SWIFT_UNSAFE void sharedRoutingArbitrationPark(uint64_t token, SharedRoutingArbitrationCallbackBox&);
+SWIFT_UNSAFE void sharedRoutingArbitrationComplete(AudioSessionRoutingArbitrationError, bool routeChanged);
+SWIFT_UNSAFE bool sharedRoutingArbitrationEnd(uint64_t token);
 
 class WEBCORE_EXPORT SharedRoutingArbitrator {
 public:

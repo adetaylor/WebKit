@@ -54,14 +54,15 @@ framework module WebCore_Private [system] {
 
         // Private for TestWebKitAPI's audio benchmarks only. Their classes declare
         // reference counting and render-thread members that are not marked unsafe
-        // for Swift, so they stay out of the module.
-        exclude header "AudioContext.h"
+        // for Swift, so they stay out of the module. AudioContext.h, AudioNode.h,
+        // AudioParam.h and BaseAudioContext.h are in it: WebCore's Swift
+        // imports them, and their unsafe members are SWIFT_UNSAFE. An exclude
+        // does not bound what Swift reaches, as a module header that includes
+        // one of these brings it in textually.
         exclude header "AudioContextState.h"
         exclude header "AudioDestinationNode.h"
         exclude header "AudioDSPKernel.h"
         exclude header "AudioDSPKernelProcessor.h"
-        exclude header "AudioNode.h"
-        exclude header "AudioParam.h"
         exclude header "AudioParamTimeline.h"
         exclude header "AudioProcessor.h"
         exclude header "AudioResampler.h"
@@ -70,7 +71,6 @@ framework module WebCore_Private [system] {
         exclude header "AudioSinkType.h"
         exclude header "AudioSummingJunction.h"
         exclude header "AutomationRate.h"
-        exclude header "BaseAudioContext.h"
         exclude header "BiquadProcessor.h"
         exclude header "ChannelCountMode.h"
         exclude header "ChannelInterpretation.h"

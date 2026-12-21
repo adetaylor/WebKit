@@ -29,7 +29,7 @@
 
 namespace WebCore {
 
-class WEBCORE_EXPORT PlatformMediaSession : public PlatformMediaSessionInterface {
+class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") PlatformMediaSession : public PlatformMediaSessionInterface {
     WTF_MAKE_TZONE_ALLOCATED(PlatformMediaSession);
 public:
     static Ref<PlatformMediaSession> create(PlatformMediaSessionClient& client)

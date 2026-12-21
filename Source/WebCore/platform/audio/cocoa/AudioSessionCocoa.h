@@ -37,7 +37,7 @@ class WorkQueue;
 
 namespace WebCore {
 
-class AudioSessionCocoa : public AudioSession, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<AudioSessionCocoa> {
+class SWIFT_PRIVATE_FILEID("WebCore/P5w.swift") AudioSessionCocoa : public AudioSession, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<AudioSessionCocoa> {
     WTF_MAKE_TZONE_ALLOCATED(AudioSessionCocoa);
 public:
     virtual ~AudioSessionCocoa();
@@ -61,7 +61,7 @@ protected:
 
     bool m_isEligibleForSmartRouting { false };
     const Ref<WTF::WorkQueue> m_workQueue;
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }
 

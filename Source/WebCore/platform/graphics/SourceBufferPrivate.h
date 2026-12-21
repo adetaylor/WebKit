@@ -42,6 +42,7 @@
 #include <WebCore/SampleMap.h>
 #include <WebCore/SourceBufferPrivateClient.h>
 #include <WebCore/TimeRanges.h>
+#include <WebCore/TrackBuffer.h>
 #include <optional>
 #include <wtf/Deque.h>
 #include <wtf/EscapableByteSpan.h>

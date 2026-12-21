@@ -54,6 +54,26 @@ class WEBCORE_EXPORT AudioParam final
     WTF_MAKE_TZONE_ALLOCATED(AudioParam);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioParam);
 public:
+#if !RELEASE_LOG_DISABLED
+    // Non-template wrappers over the variadic Logger templates, which Swift cannot call.
+    bool shouldLogFromSwift(WTFLogLevel level) const { return logger().willLog(const_cast<AudioParam*>(this)->logChannel(), level, std::nullopt); }
+    void logFromSwift(WTFLogLevel level, const String& function, const String& message) const
+    {
+        auto& channel = const_cast<AudioParam*>(this)->logChannel();
+        auto functionUTF8 = function.ascii();
+        auto site = Logger::LogSiteIdentifier(logClassName(), functionUTF8.data(), logIdentifier());
+        switch (level) {
+        case WTFLogLevel::Always: logger().logAlways(channel, site, message); break;
+        case WTFLogLevel::Error: logger().error(channel, site, message); break;
+        case WTFLogLevel::Warning: logger().warning(channel, site, message); break;
+        case WTFLogLevel::Info: logger().info(channel, site, message); break;
+        case WTFLogLevel::Debug: logger().debug(channel, site, message); break;
+        }
+    }
+#endif
+    // A plain C++ accessor Swift reads, and a member Swift implements with @cxx that returns the bus (a foreign reference).
+    AudioBus& rawSummingBus() const { return m_summingBus.get(); }
+    AudioBus& summingBusForSwift() const SWIFT_RETURNS_RETAINED;
     static constexpr double SmoothingConstant = 0.05;
     static constexpr double SnapThreshold = 0.001;
 
@@ -152,5 +172,8 @@ private:
     const uint64_t m_logIdentifier;
 #endif
 };
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so its signatures name this alias.
+using AudioParamExceptionOr = ExceptionOr<AudioParam&>;
 
 } // namespace WebCore

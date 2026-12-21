@@ -42,7 +42,7 @@ struct NowPlayingInfo;
 
 enum class MediaPlayerPitchCorrectionAlgorithm : uint8_t;
 
-class WEBCORE_EXPORT MediaSessionManagerCocoa
+class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") MediaSessionManagerCocoa
     : public PlatformMediaSessionManager
     , public NowPlayingManagerClient
     , public AudioHardwareListener::Client {

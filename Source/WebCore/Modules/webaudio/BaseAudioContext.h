@@ -124,7 +124,7 @@ public:
     // Asynchronous audio file data decoding.
     void decodeAudioData(Ref<JSC::ArrayBuffer>&&, RefPtr<DecodeSuccessCallback>&&, RefPtr<DecodeErrorCallback>&&, Ref<DeferredPromise>&&);
 
-    AudioListener& listener() LIFETIME_BOUND { return m_listener; }
+    AudioListener& listener() { return m_listener; }
 
     using State = AudioContextState;
     State state() const { return m_state; }
@@ -156,47 +156,47 @@ public:
     ExceptionOr<Ref<AudioBuffer>> createBuffer(unsigned numberOfChannels, unsigned length, float sampleRate);
 
     // ActiveDOMObject.
-    void ref() const override { ThreadSafeRefCounted::ref(); }
-    void deref() const override { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const override { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const override { ThreadSafeRefCounted::deref(); }
 
     // Called at the start of each render quantum.
-    void handlePreRenderTasks(const AudioIOPosition& outputPosition);
+    SWIFT_UNSAFE void handlePreRenderTasks(const AudioIOPosition& outputPosition);
 
     AudioIOPosition outputPosition();
 
     // Called at the end of each render quantum.
-    void handlePostRenderTasks();
+    SWIFT_UNSAFE void handlePostRenderTasks();
 
     // We schedule deletion of all marked nodes at the end of each realtime render quantum.
-    void markForDeletion(AudioNode&);
-    void deleteMarkedNodes();
+    SWIFT_UNSAFE void markForDeletion(AudioNode&);
+    SWIFT_UNSAFE void deleteMarkedNodes();
     // In some cases, a node marked for deletion may get ref'd. We need to make sure we no
     // longer mark the node for deletion or it may get deleted while someone is holding a
     // Ref / RefPtr to it.
-    void unmarkForDeletion(AudioNode&);
+    SWIFT_UNSAFE void unmarkForDeletion(AudioNode&);
 
-    void addTailProcessingNode(AudioNode&);
-    void removeTailProcessingNode(AudioNode&);
+    SWIFT_UNSAFE void addTailProcessingNode(AudioNode&);
+    SWIFT_UNSAFE void removeTailProcessingNode(AudioNode&);
 
     // AudioContext can pull node(s) at the end of each render quantum even when they are not connected to any downstream nodes.
     // These two methods are called by the nodes who want to add/remove themselves into/from the automatic pull lists.
-    void addAutomaticPullNode(AudioNode&);
-    void removeAutomaticPullNode(AudioNode&);
+    SWIFT_UNSAFE void addAutomaticPullNode(AudioNode&);
+    SWIFT_UNSAFE void removeAutomaticPullNode(AudioNode&);
 
     // Called right before handlePostRenderTasks() to handle nodes which need to be pulled even when they are not connected to anything.
-    void processAutomaticPullNodes(size_t framesToProcess);
+    SWIFT_UNSAFE void processAutomaticPullNodes(size_t framesToProcess);
 
     //
     // Thread Safety and Graph Locking:
     //
     
-    void setAudioThread(uint32_t threadUID) { m_audioThreadUID = threadUID; } // FIXME: check either not initialized or the same
+    SWIFT_UNSAFE void setAudioThread(uint32_t threadUID) { m_audioThreadUID = threadUID; } // FIXME: check either not initialized or the same
     bool isAudioThread() const { return m_audioThreadUID == currentThreadID(); }
 
     // Returns true only after the audio thread has been started and then shutdown.
     bool isAudioThreadFinished() const { return m_isAudioThreadFinished; }
 
-    RecursiveLock& graphLock() const LIFETIME_BOUND { return m_graphLock; }
+    SWIFT_UNSAFE RecursiveLock& graphLock() const LIFETIME_BOUND { return m_graphLock; }
 
     // Returns true if this thread owns the context's lock.
     bool isGraphOwner() const { return m_graphLock.isOwner(); }
@@ -206,24 +206,24 @@ public:
     static constexpr unsigned maxNumberOfChannels = 32;
     
     // In AudioNode::decrementConnectionCount() a tryLock() is used for calling decrementConnectionCountWithLock(), but if it fails keep track here.
-    void addDeferredDecrementConnectionCount(AudioNode*);
+    SWIFT_UNSAFE void addDeferredDecrementConnectionCount(AudioNode*);
 
     // In AudioNode::deref() a tryLock() is used for calling derefWithLock(), but if it fails keep track here.
-    void addDeferredDeref(const AudioNode*);
+    SWIFT_UNSAFE void addDeferredDeref(const AudioNode*);
 
     // Only accessed when the graph lock is held.
-    void markSummingJunctionDirty(AudioSummingJunction*);
-    void markAudioNodeOutputDirty(AudioNodeOutput*);
+    SWIFT_UNSAFE void markSummingJunctionDirty(AudioSummingJunction*);
+    SWIFT_UNSAFE void markAudioNodeOutputDirty(AudioNodeOutput*);
 
     // Must be called on main thread.
-    void removeMarkedSummingJunction(AudioSummingJunction*);
+    SWIFT_UNSAFE void removeMarkedSummingJunction(AudioSummingJunction*);
 
     // EventTarget
     NODELETE ScriptExecutionContext* scriptExecutionContext() const final;
 
-    virtual void sourceNodeWillBeginPlayback(AudioNode&);
+    SWIFT_UNSAFE virtual void sourceNodeWillBeginPlayback(AudioNode&);
     // When a source node has no more processing to do (has finished playing), then it tells the context to dereference it.
-    NODELETE void sourceNodeDidFinishPlayback(AudioNode&);
+    SWIFT_UNSAFE NODELETE void sourceNodeDidFinishPlayback(AudioNode&);
 
 #if !RELEASE_LOG_DISABLED
     const Logger& logger() const override { return m_logger.get(); }
@@ -398,6 +398,10 @@ private:
     bool m_hasFinishedAudioSourceNodes { false };
     OptionSet<NoiseInjectionPolicy> m_noiseInjectionPolicies;
 };
+
+// AudioDestinationNode::renderQuantum's pull, copy and automatic pull, implemented in Swift (RenderPath.swift).
+// Audio thread only (the destination's render callback), between handlePreRenderTasks and handlePostRenderTasks.
+SWIFT_UNSAFE void audioDestinationRender(BaseAudioContext&, AudioNode& destination, AudioBus& destinationBus, size_t framesToProcess);
 
 } // WebCore
 
