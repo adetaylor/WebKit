@@ -31,6 +31,7 @@
 #include <WebCore/StylePreferredSize.h>
 #include <WebCore/SwitchTrigger.h>
 #include <WebCore/ThemeTypes.h>
+#include <atomic>
 #include <wtf/CheckedPtr.h>
 #include <wtf/HashMap.h>
 #include <wtf/RefCounted.h>
@@ -138,6 +139,20 @@ public:
 #else
     WEBCORE_EXPORT static RenderTheme& singleton();
 #endif
+
+    SWIFT_UNSAFE void retainForSwift() const
+    {
+        auto previous = m_swiftRefCount.fetch_add(1, std::memory_order_relaxed);
+        RELEASE_ASSERT(previous && previous != ~0u);
+    }
+
+    SWIFT_UNSAFE void releaseForSwift() const
+    {
+        auto previous = m_swiftRefCount.fetch_sub(1, std::memory_order_acq_rel);
+        RELEASE_ASSERT(previous);
+        if (previous == 1)
+            delete this;
+    }
 
     virtual void purgeCaches();
 
@@ -531,8 +546,9 @@ protected:
     void clearColorCaches() { m_colorCacheMap.clear(); }
 
     mutable HashMap<uint8_t, Ref<RenderThemeColorCache>> m_colorCacheMap;
+    mutable std::atomic<uint32_t> m_swiftRefCount { 1 };
 
     bool m_useFormSemanticContext { false };
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+} SWIFT_SHARED_REFERENCE(.retainForSwift, .releaseForSwift) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore

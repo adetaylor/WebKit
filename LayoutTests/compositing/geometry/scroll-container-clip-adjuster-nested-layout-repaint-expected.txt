@@ -1,0 +1,3 @@
+updated inline text after scroll
+layered inline
+ PASS: intersecting=true w=34 h=22, intersecting=false w=0 h=0

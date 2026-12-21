@@ -148,7 +148,7 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     func willDestroyLayer(_ layer: WebCore.GraphicsLayer?) {
-        if let layer, layer.type() == .Normal, layer.tiledBacking() != nil {
+        if let layer, layer.type() == .Normal, layer.hasTiledBacking() {
             compositor().layerTiledBackingUsageChanged(layer, false)
         }
     }
@@ -574,11 +574,12 @@ extension WebCore.RenderLayerBacking {
         createPrimaryGraphicsLayer()
         setRequiresBackgroundLayer(requiresFullscreenBackdropLayer)
 
-        if let tiledBacking = tiledBacking() {
-            tiledBacking.setIsInWindow(renderer().page().isInWindow())
-
-            if isFrameLayerWithTiledBackingForSwift() {
-                tiledBacking.setScrollingPerformanceTestingEnabled(renderer().settings().scrollingPerformanceTestingEnabled())
+        if requiredGraphicsLayer(.Primary).hasTiledBacking() {
+            let isFrameTiled = isFrameLayerWithTiledBackingForSwift()
+            let scrollingPerfTestingEnabled = isFrameTiled && renderer().settings().scrollingPerformanceTestingEnabled()
+            if configureTiledBackingAfterCreationForSwift(renderer().page().isInWindow(), isFrameTiled, scrollingPerfTestingEnabled),
+                isFrameTiled
+            {
                 adjustTiledBackingCoverage()
             }
         }
@@ -586,10 +587,10 @@ extension WebCore.RenderLayerBacking {
         owningLayerForSwift().setAncestorsHaveDescendantNeedingEventRegionUpdate()
     }
 
-    /// Tears down owned graphics layers and detaches from the scrolling coordinator when destroyed.
+    /// Tears down owned graphics layers and detaches from the scrolling coordinator before C++ destruction begins.
     @cxx
     @implementation
-    public func didDestroy(_ owningLayerHandle: UInt64) {
+    public func tearDownLayers(_ owningLayerHandle: UInt64) {
         // Note that m_owningLayer->backing() is null here.
         clearAncestorClippingStack()
         _ = updateDescendantClippingLayer(false)
@@ -1205,50 +1206,50 @@ private func setSingleChildOfGraphicsLayer(_ parent: WebCore.GraphicsLayer, _ ch
 
 // MARK: - Tiled backing
 
-private func coverage(_ value: Int) -> WebCore.TiledBacking.TileCoverage {
-    WebCore.TiledBacking.TileCoverage(value)
+private func coverage(_ value: some BinaryInteger) -> WebCore.TileCoverage {
+    WebCore.TileCoverage(value)
 }
 
 extension WebCore.RenderLayerBacking {
-    private func computePageTiledBackingCoverage() -> WebCore.TiledBacking.TileCoverage {
+    private func computePageTiledBackingCoverage() -> WebCore.TileCoverage {
         // If the page is non-visible, don't incur the cost of keeping extra tiles for scrolling.
         if !owningLayerForSwift().page().isVisible() {
-            return coverage(WebCore.TiledBacking.CoverageForVisibleArea)
+            return coverage(WebCore.TileCoverageForVisibleArea)
         }
 
         let frameView = owningLayerForSwift().renderer().view().frameView()
 
-        var tileCoverage = coverage(WebCore.TiledBacking.CoverageForVisibleArea)
+        var tileCoverage = coverage(WebCore.TileCoverageForVisibleArea)
         let useMinimalTilesDuringLiveResize = frameView.inLiveResize()
         if frameView.speculativeTilingEnabled() && !useMinimalTilesDuringLiveResize {
             let clipsToExposedRect = frameView.viewExposedRect().value != nil
             if frameView.horizontalScrollbarMode() != .AlwaysOff || clipsToExposedRect {
-                tileCoverage |= coverage(WebCore.TiledBacking.CoverageForHorizontalScrolling)
+                tileCoverage |= coverage(WebCore.TileCoverageForHorizontalScrolling)
             }
 
             if frameView.verticalScrollbarMode() != .AlwaysOff || clipsToExposedRect {
-                tileCoverage |= coverage(WebCore.TiledBacking.CoverageForVerticalScrolling)
+                tileCoverage |= coverage(WebCore.TileCoverageForVerticalScrolling)
             }
         }
         return tileCoverage
     }
 
-    private func computeOverflowTiledBackingCoverage() -> WebCore.TiledBacking.TileCoverage {
+    private func computeOverflowTiledBackingCoverage() -> WebCore.TileCoverage {
         // If the page is non-visible, don't incur the cost of keeping extra tiles for scrolling.
         if !owningLayerForSwift().page().isVisible() {
-            return coverage(WebCore.TiledBacking.CoverageForVisibleArea)
+            return coverage(WebCore.TileCoverageForVisibleArea)
         }
 
-        var tileCoverage = coverage(WebCore.TiledBacking.CoverageForVisibleArea)
+        var tileCoverage = coverage(WebCore.TileCoverageForVisibleArea)
         let useMinimalTilesDuringLiveResize = owningLayerForSwift().renderer().view().frameView().inLiveResize()
         if !useMinimalTilesDuringLiveResize {
             if let scrollableArea = owningLayerForSwift().scrollableArea() {
                 if scrollableArea.hasScrollableHorizontalOverflow() {
-                    tileCoverage |= coverage(WebCore.TiledBacking.CoverageForHorizontalScrolling)
+                    tileCoverage |= coverage(WebCore.TileCoverageForHorizontalScrolling)
                 }
 
                 if scrollableArea.hasScrollableVerticalOverflow() {
-                    tileCoverage |= coverage(WebCore.TiledBacking.CoverageForVerticalScrolling)
+                    tileCoverage |= coverage(WebCore.TileCoverageForVerticalScrolling)
                 }
             }
         }
@@ -1277,7 +1278,7 @@ extension WebCore.RenderLayerBacking {
             return
         }
 
-        tiledBacking()!.setHasMargins(margins.contains(.Top), margins.contains(.Bottom), margins.contains(.Left), margins.contains(.Right))
+        setTiledBackingMarginsForSwift(margins.contains(.Top), margins.contains(.Bottom), margins.contains(.Left), margins.contains(.Right))
     }
 }
 
@@ -3674,20 +3675,21 @@ extension WebCore.RenderLayerBacking {
     @cxx
     @implementation
     public func compositedBoundsIncludingMargin() -> WebCore.LayoutRect {
-        guard let tiledBacking = tiledBacking(), tiledBacking.hasMargins() else {
+        var margins = WebCore.IntOutsets()
+        guard tiledBackingMarginsForSwift(&margins) else {
             return compositedBoundsValueForSwift()
         }
 
         var boundsIncludingMargin = compositedBoundsValueForSwift()
-        let leftMarginWidth = WebCore.LayoutUnit(tiledBacking.leftMarginWidth())
-        let topMarginHeight = WebCore.LayoutUnit(tiledBacking.topMarginHeight())
+        let leftMarginWidth = WebCore.LayoutUnit(margins.valueAt(.Left))
+        let topMarginHeight = WebCore.LayoutUnit(margins.valueAt(.Top))
 
         boundsIncludingMargin.move(negated(WebCore.LayoutSize(leftMarginWidth, topMarginHeight)))
         boundsIncludingMargin.expand(
             WebCore.LayoutSize(leftMarginWidth, topMarginHeight)
                 + WebCore.LayoutSize(
-                    WebCore.LayoutUnit(tiledBacking.rightMarginWidth()),
-                    WebCore.LayoutUnit(tiledBacking.bottomMarginHeight())
+                    WebCore.LayoutUnit(margins.valueAt(.Right)),
+                    WebCore.LayoutUnit(margins.valueAt(.Bottom))
                 )
         )
 
@@ -3722,8 +3724,9 @@ extension WebCore.RenderLayerBacking {
             // So if the TiledBacking has a margin that needs to be invalidated, we need to send in a rect to setNeedsDisplayInRect
             // that is large enough to include the margin. TiledBacking::bounds() includes the margin.
             let rectToRepaint: WebCore.FloatRect
-            if let tiledBacking = tiledBacking() {
-                rectToRepaint = WebCore.FloatRect(tiledBacking.bounds())
+            var tiledBounds = WebCore.IntRect()
+            if tiledBackingBoundsForSwift(&tiledBounds) {
+                rectToRepaint = WebCore.FloatRect(tiledBounds)
             } else {
                 rectToRepaint = WebCore.FloatRect(WebCore.FloatPoint(), graphicsLayer.sizeForSwift())
             }
@@ -4121,7 +4124,7 @@ extension WebCore.RenderLayerBacking {
         }
 
         if graphicsLayer.drawsContent() {
-            return graphicsLayer.tiledBacking() != nil ? WebCore.TiledCompositingLayer : WebCore.NormalCompositingLayer
+            return graphicsLayer.hasTiledBacking() ? WebCore.TiledCompositingLayer : WebCore.NormalCompositingLayer
         }
 
         return WebCore.ContainerCompositingLayer
@@ -5348,7 +5351,7 @@ extension WebCore.RenderLayerBacking {
         _ context: WebCore.LentGraphicsContext,
         _ paintDirtyRect: WebCore.IntRect,
         _ paintBehavior: WebCore.RenderLayer.PaintBehaviors,
-        _ regionContext: WebCore.RegionContext?,
+        _ regionContext: WebCore.RegionContextView,
         _ isEventRegion: Bool
     ) {
         guard let graphicsLayer else {
@@ -5414,7 +5417,7 @@ extension WebCore.RenderLayerBacking {
             }
         }
 
-        if regionContext == nil {
+        if !regionContext.hasContext() {
             compositor().didPaintBacking(self)
         }
     }
@@ -5476,7 +5479,7 @@ extension WebCore.RenderLayerBacking {
             }
             #endif
 
-            paintIntoLayer(graphicsLayer, context, dirtyRect, behavior, nil)
+            paintIntoLayerWithoutRegionContext(graphicsLayer, context, dirtyRect, behavior)
 
             if WebCore.RenderLayerBacking.isSameGraphicsLayer(graphicsLayer, self.graphicsLayerForSwift(.Primary)) {
                 notifyPromotedChildDidPaint()

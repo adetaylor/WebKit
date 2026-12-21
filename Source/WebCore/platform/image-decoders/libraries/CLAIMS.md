@@ -14,7 +14,10 @@ the claim first.
   `@unsafe`, used by its two factories), stores it `private`, never returns it, and destroys it once in `deinit`.
   Holds because the handle is never named outside its type, and `~Copyable` runs `deinit` exactly once.
   `JPEGReader` and `PNGReader` are final classes instead (their decoders hold them as optionals): each handle is made
-  once in `init`, stored `private`, never returned, and destroyed once in `deinit`, which a class runs once.
+  once in `init`, stored `private`, never returned, and destroyed once in `deinit`, which a class runs once. Every C
+  call on `JPEGReader` and `PNGReader` (including `PNGReader.process`'s callback scope) routes through `withReader`,
+  which wraps the call in `withExtendedLifetime(self)` so neither callback teardown nor OSSA lifetime shrinking can
+  destroy the C handle while a libjpeg or libpng call is active.
 - **O2. Destroy before free.** Each `deinit` destroys the handle before the stored inputs and buffers it reads are
   released: the `deinit` body runs before stored properties are destroyed, and the buffers the layer allocates are
   freed after the handle's destroy call in the same body.
@@ -60,9 +63,11 @@ the claim first.
 
 - **G1.** Each `wkJPEGReader` call that reads input points libjpeg's source at the bytes it is given and clears the
   source before it returns (`beginCall`, `endCall`, `fail`), so libjpeg keeps no pointer into them between calls; a
-  later call is given the same bytes or more (A1 is not needed). `wkJPEGReaderReadScanline` checks that the row holds 4
-  bytes for each of `output_width` pixels before libjpeg writes it, and `wkJPEGReaderMarkerData` copies a marker only
-  into a buffer it fits.
+  later call is given the same bytes or more (A1 is not needed). `wkJPEGReaderStartDecompress` rejects unsupported
+  output color spaces (such as 5..10-component `JCS_UNKNOWN`) before decompression, `wkJPEGReaderReadScanline` verifies
+  both `output_components == expectedComponents` (3 when converting RGB, 4 otherwise) and that the row holds 4 bytes
+  for each of `output_width` pixels before libjpeg writes it, and `wkJPEGReaderMarkerData` copies a marker only into a
+  buffer it fits.
 - **P1.** `wkPNGReaderProcess` gives libpng the bytes during `png_process_data` only (libpng copies what it keeps
   into its own save buffer). The row and chunk pointers a callback passes are libpng's own buffers, valid for the
   callback: `EventSink.deliver` makes its span for the handler's call only, and the handler's span cannot escape it.

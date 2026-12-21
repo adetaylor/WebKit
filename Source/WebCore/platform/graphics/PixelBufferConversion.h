@@ -38,19 +38,16 @@ namespace WebCore {
 
 class IntSize;
 
-struct SWIFT_VIEW PixelBufferConversionView {
+struct SWIFT_UNAVAILABLE_IN_SWIFT PixelBufferConversionView {
     PixelBufferFormat format;
     unsigned bytesPerRow;
     std::span<uint8_t> rows;
 };
 
-// Imported as ~Escapable, so Swift reads the rows as a lifetime-checked Span, with no `unsafe`.
-struct SWIFT_VIEW ConstPixelBufferConversionView {
+struct SWIFT_UNAVAILABLE_IN_SWIFT ConstPixelBufferConversionView {
     PixelBufferFormat format;
     unsigned bytesPerRow;
     std::span<const uint8_t> rows;
-
-    std::span<const uint8_t> span() const LIFETIME_BOUND { return rows; }
 };
 
 WEBCORE_EXPORT void convertImagePixels(const ConstPixelBufferConversionView& source, const PixelBufferConversionView& destination, const IntSize&);

@@ -1,14 +1,10 @@
 StyleChangedAnimatablePropertiesGenerated.cpp
 rendering/RenderBlock.cpp
 rendering/RenderBox.cpp
-rendering/RenderElement.cpp
 rendering/RenderGeometryMap.cpp
-rendering/RenderLayer.cpp
-rendering/RenderLayerBacking.cpp
 rendering/RenderLayerBacking.h
 rendering/RenderLayerCompositor.cpp
 rendering/RenderLayerModelObject.cpp
-rendering/RenderObject.cpp
 rendering/paint/BackgroundPainter.cpp
 style/RuleData.h
 style/StyleResolver.cpp

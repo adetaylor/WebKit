@@ -858,11 +858,10 @@ extension WebCore.RenderObject {
         if repaintRects.clippedOverflowRect.isEmpty() {
             return WebCore.LayoutRect()
         }
-        let result = computeVisibleRectsInContainerBody(
+        let result = computeVisibleRectsWithoutAdjuster(
             repaintRects,
             repaintContainer,
             WebCore.RenderObject.repaintContextOptions,
-            false,
             WebCore.VisibleRectState()
         )
         precondition(result.hasValue)
@@ -927,11 +926,10 @@ extension WebCore.RenderObject {
             WebCore.VisibleRectContext.Option.UseEdgeInclusiveIntersection.rawValue
             | WebCore.VisibleRectContext.Option.ApplyCompositedClips.rawValue
             | WebCore.VisibleRectContext.Option.ApplyCompositedContainerScrolls.rawValue
-        let rects = computeVisibleRectsInContainerBody(
+        let rects = computeVisibleRectsWithoutAdjuster(
             WebCore.RenderObject.RepaintRects(localRect, .init()),
             view(),
             options,
-            false,
             WebCore.VisibleRectState()
         )
         if !rects.hasValue {
@@ -1080,26 +1078,26 @@ extension WebCore.RenderObject {
         }
     }
 
-    /// C++ `RenderObject::computeVisibleRectsInContainerBodySlow` implementation.
+    /// C++ `RenderObject::computeVisibleRectsWithContextSlow` implementation.
     @cxx
     @implementation
-    public func computeVisibleRectsInContainerBodySlow(
+    public func computeVisibleRectsWithContextSlow(
         _ initialRects: WebCore.RenderObject.RepaintRects,
         _ container: WebCore.RenderLayerModelObject?,
-        _ contextOptions: UInt8,
-        _ hasScrollContainerClipRectAdjuster: Bool,
+        _ contextView: WebCore.VisibleRectContextView,
         _ stateArg: WebCore.VisibleRectState
     ) -> WebCore.RenderObject.OptionalRepaintRects {
         var current: WebCore.RenderObject = self
         var rects = initialRects
         var state = stateArg
+        let contextOptions = contextView.optionsRaw()
         let useEdgeInclusive = (contextOptions & WebCore.VisibleRectContext.Option.UseEdgeInclusiveIntersection.rawValue) != 0
         let canUsePaintOffsetCache = container == nil && !useEdgeInclusive && isPaintOffsetCacheEnabledForObject()
         var isFirst = true
 
         while true {
             if !isFirst && current.isSVGRenderer() {
-                return current.callRendererComputeVisibleRectsWithActiveContext(rects, container, contextOptions, state)
+                return current.callRendererComputeVisibleRects(rects, container, contextView, contextOptions, state)
             }
             isFirst = false
 
@@ -1146,14 +1144,15 @@ extension WebCore.RenderObject {
                         isEmpty = !parentBox.applyCachedClipAndScrollPositionSwift(
                             &adjustedRects,
                             container,
-                            contextOptions,
-                            hasScrollContainerClipRectAdjuster
+                            contextView,
+                            contextOptions
                         )
                     } else if parentObj.isSVGRenderer(), let layerParent = parentObj.asRenderLayerModelObject() {
-                        isEmpty = !current.applySVGClipAndScrollPositionWithActiveContext(
+                        isEmpty = !current.applySVGClipAndScrollPosition(
                             layerParent,
                             &adjustedRects,
                             container,
+                            contextView,
                             contextOptions
                         )
                     } else {
@@ -1180,18 +1179,17 @@ extension WebCore.RenderObject {
             var containerIsSkipped = false
             let localContainerObj: WebCore.RenderObject
 
-            if isBox {
-                if canUsePaintOffsetCache && !isFixedPos, let box = current.asRenderBox() {
+            if isBox, let box = current.asRenderBox() {
+                if canUsePaintOffsetCache && !isFixedPos {
                     return WebCore.RenderObject.OptionalRepaintRects(box.computeVisibleRectsUsingPaintOffsetSwift(rects))
                 }
 
-                if current.hasReflection(), let box = current.asRenderBox() {
+                if current.hasReflection() {
                     adjustedRects.unite(WebCore.RenderObject.RepaintRects(box.reflectedRect(adjustedRects.clippedOverflowRect), .init()))
                 }
 
                 if WebCore.isSameLayerModelContainer(container, current) {
-                    if let targetContainer = copy container, targetContainer.writingMode().isBlockFlipped(), let box = current.asRenderBox()
-                    {
+                    if let targetContainer = copy container, targetContainer.writingMode().isBlockFlipped() {
                         box.blockStartRelativeToPhysicalSwift(&adjustedRects)
                     }
                     if state.descendantNeedsEnclosingIntRect {
@@ -1206,20 +1204,20 @@ extension WebCore.RenderObject {
                 localContainerObj = foundContainerObj
 
                 if current.isWritingModeRootForObject() {
-                    if !current.isOutOfFlowPositioned() || !state.dirtyRectWasConvertedToPhysical, let box = current.asRenderBox() {
+                    if !current.isOutOfFlowPositioned() || !state.dirtyRectWasConvertedToPhysical {
                         box.blockStartRelativeToPhysicalSwift(&adjustedRects)
                         state.dirtyRectWasConvertedToPhysical = true
                     }
                 }
 
-                var locationOffset = current.boxLocationOffsetForObject()
+                var locationOffset = box.locationOffset()
 
                 if current.isRenderReplaced() && current.isRenderWidget() {
                     let flooredLocationOffset = WebCore.LayoutSize(WebCore.flooredIntSize(locationOffset))
                     adjustedRects.expand(locationOffset - flooredLocationOffset)
                     locationOffset = flooredLocationOffset
                     state.descendantNeedsEnclosingIntRect = true
-                } else if current.isRenderFragmentedFlow(), let box = current.asRenderBox() {
+                } else if current.isRenderFragmentedFlow() {
                     var rectLocation = adjustedRects.clippedOverflowRect.location()
                     if let fragment = box.translateMultiColumnFlowVisibleRectLocationSwift(box, &rectLocation) {
                         adjustedRects.clippedOverflowRect.setLocation(rectLocation)
@@ -1230,7 +1228,6 @@ extension WebCore.RenderObject {
                 }
 
                 if current.hasLayer(),
-                    let box = current.asRenderBox(),
                     let boxLayer = box.layer(),
                     boxLayer.isTransformed()
                 {
@@ -1249,7 +1246,7 @@ extension WebCore.RenderObject {
                         adjustedRects.moveSwift(WebCore.toLayoutSize(inlineBox.blockStartRelativeFirstFragmentBorderBoxRect().location()))
                     }
                 } else if isInFlowPos && current.hasLayer() {
-                    adjustedRects.moveSwift(current.boxLayerOffsetForInFlowPositionForObject())
+                    adjustedRects.moveSwift((box as WebCore.RenderBoxModelObject).layerOffsetForInFlowPositionSwift())
                 }
             } else if let boxModel = current.asRenderBoxModelObject() {
                 if canUsePaintOffsetCache && !isFixedPos {
@@ -1286,14 +1283,15 @@ extension WebCore.RenderObject {
                     isEmpty = !boxContainer.applyCachedClipAndScrollPositionSwift(
                         &adjustedRects,
                         container,
-                        effectiveOptions,
-                        hasScrollContainerClipRectAdjuster
+                        contextView,
+                        effectiveOptions
                     )
                 } else if localContainerObj.isSVGRenderer(), let layerContainer = localContainerObj.asRenderLayerModelObject() {
-                    isEmpty = !current.applySVGClipAndScrollPositionWithActiveContext(
+                    isEmpty = !current.applySVGClipAndScrollPosition(
                         layerContainer,
                         &adjustedRects,
                         container,
+                        contextView,
                         effectiveOptions
                     )
                 } else {
@@ -1926,11 +1924,10 @@ extension WebCore.RenderObject {
         func hasEmptyVisibleRect(_ renderer: WebCore.RenderObject) -> Bool {
             let box = renderer.enclosingBoxModelObjectSwift()
             let boxObj = box as WebCore.RenderObject
-            let clippedBounds = boxObj.computeVisibleRectsInContainerBody(
+            let clippedBounds = boxObj.computeVisibleRectsWithoutAdjuster(
                 WebCore.RenderObject.RepaintRects(box.borderBoundingBox(), .init()),
                 boxObj.view(),
                 emptyCheckOptions,
-                false,
                 WebCore.VisibleRectState()
             )
             return !clippedBounds.hasValue || clippedBounds.value.clippedOverflowRect.isEmpty()
@@ -2013,8 +2010,8 @@ extension WebCore.RenderBox {
     func applyCachedClipAndScrollPositionSwift(
         _ rects: inout WebCore.RenderObject.RepaintRects,
         _ container: WebCore.RenderLayerModelObject?,
-        _ contextOptions: UInt8,
-        _ hasScrollContainerClipRectAdjuster: Bool
+        _ contextView: borrowing WebCore.VisibleRectContextView,
+        _ contextOptions: UInt8
     ) -> Bool {
         let isTargetContainer = container != nil && WebCore.isSameLayerModelContainer(container, self)
 
@@ -2070,10 +2067,10 @@ extension WebCore.RenderBox {
             }
         }
 
-        if hasScrollContainerClipRectAdjuster && (isScrollContainerX() || isScrollContainerY()) {
+        if contextView.hasScrollContainerClipRectAdjuster() && (isScrollContainerX() || isScrollContainerY()) {
             var scrollportRect = clipRect
             scrollportRect.contract(borderWidths())
-            if let adjustedClipRect = WebCore.RenderObject.adjustScrollContainerClipRectWithActiveContext(self, scrollportRect).value {
+            if let adjustedClipRect = contextView.adjustScrollContainerClipRect(self, scrollportRect).value {
                 clipRect = adjustedClipRect
             }
         }

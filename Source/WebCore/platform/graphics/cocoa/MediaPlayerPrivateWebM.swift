@@ -1712,7 +1712,7 @@ extension WebCore.MediaPlayerPrivateWebM {
     @cxx
     @implementation
     static func shouldRegisterMediaEngine() -> Bool {
-        if WebCore.hasPlatformStrategies() && !WebCore.webMPlayerMediaStrategy().get().enableWebMMediaPlayer() {
+        if !WebCore.webMPlayerIsEnabledByMediaStrategy() {
             return false
         }
         return isAvailable()

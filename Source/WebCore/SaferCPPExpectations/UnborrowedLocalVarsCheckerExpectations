@@ -477,8 +477,6 @@ rendering/RenderDeprecatedFlexibleBox.cpp
 rendering/RenderFrameSet.cpp
 rendering/RenderGeometryMap.cpp
 rendering/RenderGrid.cpp
-rendering/RenderLayer.cpp
-rendering/RenderLayerBacking.cpp
 rendering/RenderLayerBacking.h
 rendering/RenderLayerBackingSVGAdditions.cpp
 rendering/RenderLayerCompositor.cpp
@@ -487,7 +485,6 @@ rendering/RenderLayerSVGAdditions.cpp
 rendering/RenderLayerScrollableArea.cpp
 rendering/RenderLayoutState.cpp
 rendering/RenderListItem.cpp
-rendering/RenderObject.cpp
 rendering/RenderReplaced.cpp
 rendering/RenderTable.cpp
 rendering/RenderTableSection.cpp

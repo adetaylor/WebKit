@@ -37,6 +37,7 @@
 #include "ScrollbarInlines.h"
 #include "Scrollbar.h"
 #include "ThemeAdwaita.h"
+#include <wtf/NeverDestroyed.h>
 
 #if PLATFORM(GTK) || PLATFORM(WPE)
 #include "SystemSettings.h"
@@ -45,7 +46,6 @@
 #if USE(COORDINATED_GRAPHICS_ASYNC_SCROLLBAR)
 #include "ScrollbarsController.h"
 #include "ScrollerImpAdwaita.h"
-#include <wtf/NeverDestroyed.h>
 #endif
 
 namespace WebCore {
@@ -215,7 +215,7 @@ ScrollerImpAdwaita* ScrollbarThemeAdwaita::scrollerImpForScrollbar(Scrollbar& sc
 
 ScrollbarTheme& ScrollbarTheme::nativeTheme()
 {
-    static ScrollbarThemeAdwaita theme;
+    static NeverDestroyed<ScrollbarThemeAdwaita> theme;
     return theme;
 }
 

@@ -37,11 +37,6 @@ PlatformControl::PlatformControl(ControlPart& owningPart)
 {
 }
 
-void LentGraphicsContext::drawPlatformControl(PlatformControl& control, FloatRoundedRect borderRect, float deviceScaleFactor, ControlStyle style) const
-{
-    control.draw(**this, borderRect, deviceScaleFactor, style);
-}
-
 void LentGraphicsContext::drawControlPart(ControlPart& part, FloatRoundedRect borderRect, float deviceScaleFactor, const ControlStyle& style) const
 {
     (**this).drawControlPart(part, borderRect, deviceScaleFactor, style);

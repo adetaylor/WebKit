@@ -165,28 +165,27 @@ void deliverToCxxObservers(void* context, const AudioBufferList*, uint32_t frame
 // spans.
 void mixFloatingPointSamples(std::span<uint8_t> destination NOESCAPE, size_t destinationOffset, std::span<const uint8_t> source NOESCAPE, size_t sourceOffset, size_t sampleCount, bool isDouble);
 
-#if !defined(__swift__)
 // C++ makes the views below only off the main thread (rdar://191664699).
 ALWAYS_INLINE void assertMakingAudioViewOffMainThread()
 {
     RELEASE_ASSERT(!isMainThread());
 }
-#endif
 
 // A ring, for a fetch: its geometry, its bounds' storage and its channels.
-class SWIFT_NONCOPYABLE SWIFT_VIEW SWIFT_SAFE CARingBufferReadView {
+class SWIFT_NONCOPYABLE SWIFT_NONSENDABLE SWIFT_VIEW SWIFT_SAFE CARingBufferReadView {
 public:
-#if !defined(__swift__)
-    CARingBufferReadView(const CARingBufferGeometry& geometry, const CARingBufferBoundsStorage& bounds, std::span<const uint8_t> channels)
+    CARingBufferReadView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT CARingBufferReadView(const CARingBufferGeometry& geometry, const CARingBufferBoundsStorage& bounds LIFETIME_BOUND, std::span<const uint8_t> channels LIFETIME_BOUND)
         : m_geometry(geometry)
         , m_bounds(asByteSpan(bounds))
         , m_channels(channels)
     {
         assertMakingAudioViewOffMainThread();
     }
-#endif
     CARingBufferReadView(const CARingBufferReadView&) = delete;
+    CARingBufferReadView& operator=(const CARingBufferReadView&) = delete;
     CARingBufferReadView(CARingBufferReadView&&) = default;
+    ~CARingBufferReadView() { }
 
     ALWAYS_INLINE CARingBufferGeometry geometry() const { return m_geometry; }
     ALWAYS_INLINE std::span<const uint8_t> header() const LIFETIME_BOUND { return m_bounds; }
@@ -197,21 +196,23 @@ private:
     std::span<const uint8_t> m_bounds;
     std::span<const uint8_t> m_channels;
 };
+static_assert(!std::is_trivially_destructible_v<CARingBufferReadView>);
 
 // A ring, for a store: its geometry, its bounds and its channels.
-class SWIFT_NONCOPYABLE SWIFT_VIEW SWIFT_SAFE CARingBufferWriteView {
+class SWIFT_NONCOPYABLE SWIFT_NONSENDABLE SWIFT_VIEW SWIFT_SAFE CARingBufferWriteView {
 public:
-#if !defined(__swift__)
-    CARingBufferWriteView(const CARingBufferGeometry& geometry, CARingBufferBoundsStorage& bounds, std::span<uint8_t> channels)
+    CARingBufferWriteView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT CARingBufferWriteView(const CARingBufferGeometry& geometry, CARingBufferBoundsStorage& bounds LIFETIME_BOUND, std::span<uint8_t> channels LIFETIME_BOUND)
         : m_geometry(geometry)
         , m_bounds(asMutableByteSpan(bounds))
         , m_channels(channels)
     {
         assertMakingAudioViewOffMainThread();
     }
-#endif
     CARingBufferWriteView(const CARingBufferWriteView&) = delete;
+    CARingBufferWriteView& operator=(const CARingBufferWriteView&) = delete;
     CARingBufferWriteView(CARingBufferWriteView&&) = default;
+    ~CARingBufferWriteView() { }
 
     ALWAYS_INLINE CARingBufferGeometry geometry() const { return m_geometry; }
     ALWAYS_INLINE std::span<uint8_t> mutableHeader() LIFETIME_BOUND { return m_bounds; }
@@ -222,19 +223,22 @@ private:
     std::span<uint8_t> m_bounds;
     std::span<uint8_t> m_channels;
 };
+static_assert(!std::is_trivially_destructible_v<CARingBufferWriteView>);
 
 // An AudioBufferList that Swift writes. Swift reads its buffer count and sizes when it uses them.
-class SWIFT_NONCOPYABLE SWIFT_VIEW SWIFT_SAFE AudioBufferListView {
+class SWIFT_NONCOPYABLE SWIFT_NONSENDABLE SWIFT_VIEW SWIFT_SAFE AudioBufferListView {
 public:
-#if !defined(__swift__)
-    explicit AudioBufferListView(::AudioBufferList* list)
+    AudioBufferListView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit AudioBufferListView(::AudioBufferList* list LIFETIME_BOUND)
         : m_list(list)
     {
+        RELEASE_ASSERT(m_list);
         assertMakingAudioViewOffMainThread();
     }
-#endif
     AudioBufferListView(const AudioBufferListView&) = delete;
+    AudioBufferListView& operator=(const AudioBufferListView&) = delete;
     AudioBufferListView(AudioBufferListView&&) = default;
+    ~AudioBufferListView() { }
 
     ALWAYS_INLINE uint32_t bufferCount() const { return m_list->mNumberBuffers; }
     ALWAYS_INLINE std::span<uint8_t> mutableBytes(uint32_t index) LIFETIME_BOUND
@@ -259,19 +263,22 @@ private:
 
     ::AudioBufferList* m_list;
 };
+static_assert(!std::is_trivially_destructible_v<AudioBufferListView>);
 
 // An AudioBufferList that Swift reads.
-class SWIFT_NONCOPYABLE SWIFT_VIEW SWIFT_SAFE ConstAudioBufferListView {
+class SWIFT_NONCOPYABLE SWIFT_NONSENDABLE SWIFT_VIEW SWIFT_SAFE ConstAudioBufferListView {
 public:
-#if !defined(__swift__)
-    explicit ConstAudioBufferListView(const ::AudioBufferList* list)
+    ConstAudioBufferListView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit ConstAudioBufferListView(const ::AudioBufferList* list LIFETIME_BOUND)
         : m_list(list)
     {
+        RELEASE_ASSERT(m_list);
         assertMakingAudioViewOffMainThread();
     }
-#endif
     ConstAudioBufferListView(const ConstAudioBufferListView&) = delete;
+    ConstAudioBufferListView& operator=(const ConstAudioBufferListView&) = delete;
     ConstAudioBufferListView(ConstAudioBufferListView&&) = default;
+    ~ConstAudioBufferListView() { }
 
     ALWAYS_INLINE uint32_t bufferCount() const { return m_list->mNumberBuffers; }
     ALWAYS_INLINE std::span<const uint8_t> bytes(uint32_t index) const LIFETIME_BOUND
@@ -286,5 +293,6 @@ public:
 private:
     const ::AudioBufferList* m_list;
 };
+static_assert(!std::is_trivially_destructible_v<ConstAudioBufferListView>);
 
 } // namespace WebCore

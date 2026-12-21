@@ -210,8 +210,8 @@ public:
     static AudioSessionObserverCallbacks* WTF_NONNULL create(Callback&& beginInterruption, EndInterruptionCallback&& endInterruption, Callback&& configurationChanged) SWIFT_RETURNS_RETAINED;
     ~AudioSessionObserverCallbacks();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     USING_CAN_MAKE_WEAKPTR(AudioSessionInterruptionObserver);
 
@@ -228,6 +228,9 @@ private:
     const Function<void(bool)> m_endInterruption;
     const Function<void()> m_configurationChanged;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+inline void AudioSessionObserverCallbacks::ref() const { RefCounted::ref(); }
+inline void AudioSessionObserverCallbacks::deref() const { RefCounted::deref(); }
 
 enum class AudioSessionRoutingArbitrationError : uint8_t { None, Failed, Cancelled };
 
@@ -260,8 +263,8 @@ public:
     using CanLogCallback = Function<bool()>;
     static AudioSessionRoutingArbitrationCallbacks* WTF_NONNULL create(BeginCallback&&, LeaveCallback&&, CanLogCallback&&) SWIFT_RETURNS_RETAINED;
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     void becomeSharedSessionClient() { AudioSession::singleton().setRoutingArbitrationClient(*this); }
 
@@ -278,6 +281,9 @@ private:
     const CanLogCallback m_canLog;
     const uint64_t m_logIdentifier;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+inline void AudioSessionRoutingArbitrationCallbacks::ref() const { RefCounted::ref(); }
+inline void AudioSessionRoutingArbitrationCallbacks::deref() const { RefCounted::deref(); }
 
 WEBCORE_EXPORT String convertEnumerationToString(RouteSharingPolicy);
 WEBCORE_EXPORT String convertEnumerationToString(AudioSession::CategoryType);

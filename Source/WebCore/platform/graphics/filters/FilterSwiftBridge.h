@@ -126,10 +126,19 @@ FilterEffectGeometryValues filterEffectGeometryValues(const std::optional<Filter
 #endif
 
 // Rects lent to Swift for one call: the filter regions of a CSS filter's functions.
-struct SWIFT_VIEW FilterImageRects {
-    std::span<const FloatRect> rects;
+class SWIFT_VIEW SWIFT_NONSENDABLE FilterImageRects {
+public:
+    FilterImageRects() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT
+    explicit FilterImageRects(std::span<const FloatRect> rects LIFETIME_BOUND)
+        : m_rects(rects)
+    {
+    }
 
-    std::span<const FloatRect> span() const LIFETIME_BOUND { return rects; }
+    std::span<const FloatRect> span() const LIFETIME_BOUND { return m_rects; }
+
+private:
+    std::span<const FloatRect> m_rects;
 };
 
 // IntOutsets (RectEdges<int>) as plain integers, for Swift to return to C++.
@@ -146,10 +155,19 @@ struct FilterOutsets {
 };
 
 // The outsets of a CSS filter's functions, lent to Swift for one call.
-struct SWIFT_VIEW FilterOutsetsList {
-    std::span<const FilterOutsets> values;
+class SWIFT_VIEW SWIFT_NONSENDABLE FilterOutsetsList {
+public:
+    FilterOutsetsList() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT
+    explicit FilterOutsetsList(std::span<const FilterOutsets> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
 
-    std::span<const FilterOutsets> span() const LIFETIME_BOUND { return values; }
+    std::span<const FilterOutsets> span() const LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<const FilterOutsets> m_values;
 };
 
 // An SVG filter primitive's outsets and its level (depth) in the filter's primitive graph.
@@ -159,10 +177,19 @@ struct FilterOutsetsAtLevel {
 };
 
 // The outsets of an SVG filter's primitives in the order its primitive graph visits them, lent to Swift for one call.
-struct SWIFT_VIEW FilterOutsetsAtLevels {
-    std::span<const FilterOutsetsAtLevel> values;
+class SWIFT_VIEW SWIFT_NONSENDABLE FilterOutsetsAtLevels {
+public:
+    FilterOutsetsAtLevels() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT
+    explicit FilterOutsetsAtLevels(std::span<const FilterOutsetsAtLevel> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
 
-    std::span<const FilterOutsetsAtLevel> span() const LIFETIME_BOUND { return values; }
+    std::span<const FilterOutsetsAtLevel> span() const LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<const FilterOutsetsAtLevel> m_values;
 };
 
 } // namespace WebCore

@@ -89,8 +89,8 @@ public:
     using Callback = Function<void()>;
     static AudioHardwareListenerCallbacks* WTF_NONNULL create(Callback&& didBecomeActive, Callback&& didBecomeInactive, Callback&& outputDeviceChanged) SWIFT_RETURNS_RETAINED;
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     uint64_t minimumSupportedBufferSize() const { return m_listener->supportedBufferSizes().minimum; }
     uint64_t maximumSupportedBufferSize() const { return m_listener->supportedBufferSizes().maximum; }
@@ -107,6 +107,9 @@ private:
     const Function<void()> m_outputDeviceChanged;
     const Ref<AudioHardwareListener> m_listener;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+inline void AudioHardwareListenerCallbacks::ref() const { RefCounted::ref(); }
+inline void AudioHardwareListenerCallbacks::deref() const { RefCounted::deref(); }
 
 }
 

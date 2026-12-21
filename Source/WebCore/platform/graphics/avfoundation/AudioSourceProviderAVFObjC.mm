@@ -190,6 +190,14 @@ void AudioSourceProviderAVFObjC::setClient(WeakPtr<AudioSourceProviderClient>&& 
     createMixIfNeeded();
 }
 
+void AudioSourceProviderAVFObjC::clearPlayerItem()
+{
+    if (!m_avPlayerItem)
+        return;
+    destroyMixIfNeeded();
+    m_avPlayerItem = nullptr;
+}
+
 void AudioSourceProviderAVFObjC::setAudioTrack(AVAssetTrack *avAssetTrack)
 {
     if (m_avAssetTrack == avAssetTrack)

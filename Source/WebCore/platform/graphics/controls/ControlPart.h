@@ -55,9 +55,18 @@ public:
 protected:
     WEBCORE_EXPORT ControlPart(StyleAppearance);
 
-    PlatformControl* platformControl() const;
+    SWIFT_UNAVAILABLE_IN_SWIFT PlatformControl* platformControl() const;
     virtual std::unique_ptr<PlatformControl> createPlatformControl() = 0;
 
+private:
+    bool ensurePlatformControl() const { return platformControl() != nullptr; }
+    void setPlatformControlFocusRingClipRect(const FloatRect& rect) const { CheckedPtr { m_platformControl }->setFocusRingClipRect(rect); }
+    void updatePlatformControlCellStates(const FloatRect& bounds, const ControlStyle& style) const { CheckedPtr { m_platformControl }->updateCellStates(bounds, style); }
+    FloatSize platformControlSizeForBounds(const FloatRect& bounds, const ControlStyle& style) const { return CheckedPtr { m_platformControl }->sizeForBounds(bounds, style); }
+    FloatRect platformControlRectForBounds(const FloatRect& bounds, const ControlStyle& style) const { return CheckedPtr { m_platformControl }->rectForBounds(bounds, style); }
+    void drawPlatformControlInContext(NOESCAPE LentGraphicsContext, FloatRoundedRect borderRect, float deviceScaleFactor, ControlStyle) const;
+
+protected:
     const StyleAppearance m_type;
 
     mutable std::unique_ptr<PlatformControl> m_platformControl;

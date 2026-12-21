@@ -28,6 +28,7 @@
 #include <WebCore/AffineTransform.h>
 #include <WebCore/IntRect.h>
 #include <wtf/CheckedPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 
@@ -61,11 +62,23 @@ public:
 protected:
     Vector<AffineTransform> m_transformStack;
     Vector<IntRect> m_clipStack;
+}; // class RegionContext
 
-    // Swift retains and releases a region context through its checked pointer count. A region context lives on its
-    // creator's stack: if it ends while Swift holds one, its destructor's RELEASE_ASSERT traps before the frame is reused.
-    // A function that returns one leaves it owned by its creator, and Swift retains it.
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT; // class RegionContext
+// A nullable RegionContext lent to Swift for the duration of a paint/region pass.
+class SWIFT_VIEW SWIFT_NONSENDABLE SWIFT_SAFE RegionContextView {
+public:
+    RegionContextView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit RegionContextView(RegionContext* context LIFETIME_BOUND)
+        : m_context(context)
+    {
+    }
+
+    SWIFT_UNAVAILABLE_IN_SWIFT RegionContext* get() const LIFETIME_BOUND { return static_cast<RegionContext*>(m_context); }
+    bool hasContext() const { return m_context != nullptr; }
+
+private:
+    void* m_context;
+};
 
 class RegionContextStateSaver {
 public:

@@ -202,9 +202,9 @@ private func storageMode(_ resource: (any MTLResource)?) -> MTLStorageMode {
 }
 
 // isManaged: the caller has read the buffer's storage mode, MTLStorageModeManaged.
-private func writeBufferContents(_ buffer: (any MTLBuffer)?, _ bufferOffset: UInt64, _ data: Span<UInt8>, _ isManaged: Bool) {
+private func writeBufferContents(_ buffer: any MTLBuffer, _ bufferOffset: UInt64, _ data: Span<UInt8>, _ isManaged: Bool) {
     copyBytes(data.bytes, toContentsOf: buffer, at: bufferOffset)
-    if isManaged, let buffer {
+    if isManaged {
         bufferDidModifyRange(buffer, bufferOffset, UInt64(data.count))
     }
 }
@@ -1487,19 +1487,24 @@ public final class QueueImpl: GPUObjectReference {
 
         let shouldValidateIndexRange = dataSize < 16 * 1024 && bufferImpl.hasUsage(.Index) && !bufferImpl.hasUsage(.Indirect)
 
+        guard let buffer = bufferImpl.buffer() else {
+            bufferImpl.indirectBufferInvalidatedWithoutEncoder()
+            return
+        }
+
         // FIXME(PERFORMANCE): Instead of checking whether or not the whole queue is idle,
         // we could detect whether this specific resource is idle, if we tracked every resource.
         if isIdle() {
-            let bufferStorageMode = storageMode(bufferImpl.buffer())
+            let bufferStorageMode = storageMode(buffer)
             switch writeStorage(bufferStorageMode) {
             case .cpu:
                 // Copy once from potentially shared `data` into the GPUProcess-owned destination buffer,
                 // then validate index bounds on the copied bytes to avoid a TOCTOU double-fetch.
-                writeBufferContents(bufferImpl.buffer(), bufferOffset, data, isManaged(bufferStorageMode))
+                writeBufferContents(buffer, bufferOffset, data, isManaged(bufferStorageMode))
                 updateIndexValidationAfterWrite(
                     bufferImpl,
                     shouldValidateIndexRange: shouldValidateIndexRange,
-                    copiedBuffer: bufferImpl.buffer(),
+                    copiedBuffer: buffer,
                     copiedOffset: bufferOffset,
                     dataSize: dataSize
                 )
@@ -1513,11 +1518,6 @@ public final class QueueImpl: GPUObjectReference {
             }
         }
 
-        guard let buffer = bufferImpl.buffer() else {
-            bufferImpl.indirectBufferInvalidatedWithoutEncoder()
-            return
-        }
-
         let noCopy = UInt64(dataSize) >= largeBufferSize
         var temporaryBufferOffset: UInt64 = 0
         guard let temporaryBuffer = newTemporaryBuffer(
@@ -1528,7 +1528,6 @@ public final class QueueImpl: GPUObjectReference {
             noCopy,
             &temporaryBufferOffset
         ) else {
-            assertionFailure()
             bufferImpl.indirectBufferInvalidatedWithoutEncoder()
             return
         }
@@ -1574,10 +1573,12 @@ public final class QueueImpl: GPUObjectReference {
 
     // `size` zeroed bytes in the temporary buffer, whose offset is stored into `offset`.
     func newZeroedTemporaryBytes(_ deviceImpl: DeviceImpl, _ size: Int, _ offset: inout UInt64) -> (any MTLBuffer)? {
-        let priorOffset = reserveTemporaryBufferRange(deviceImpl, UInt64(size))
-        zeroContents(of: backingTemporaryBuffer, at: priorOffset, count: UInt64(size))
-        offset = priorOffset
-        return backingTemporaryBuffer
+        guard let range = reserveTemporaryBufferRange(deviceImpl, UInt64(size)) else {
+            return nil
+        }
+        zeroContents(of: range.buffer, at: range.offset, count: UInt64(size))
+        offset = range.offset
+        return range.buffer
     }
 
     // `data` starts `ownerOffset` bytes into the bytes `aliasable` owns.
@@ -1603,12 +1604,14 @@ public final class QueueImpl: GPUObjectReference {
             return buffer
         }
 
-        let priorOffset = reserveTemporaryBufferRange(deviceImpl, UInt64(data.count))
-        if !data.isEmpty {
-            copyBytes(data.bytes, toContentsOf: backingTemporaryBuffer, at: priorOffset)
+        guard let range = reserveTemporaryBufferRange(deviceImpl, UInt64(data.count)) else {
+            return nil
         }
-        offset = priorOffset
-        return backingTemporaryBuffer
+        if !data.isEmpty {
+            copyBytes(data.bytes, toContentsOf: range.buffer, at: range.offset)
+        }
+        offset = range.offset
+        return range.buffer
     }
 
     // `size` bytes to write the contents of for a staged copy: a buffer of their own from largeBufferSize on, otherwise a
@@ -1620,24 +1623,23 @@ public final class QueueImpl: GPUObjectReference {
             }
             return (buffer, 0)
         }
-        let offset = reserveTemporaryBufferRange(deviceImpl, size)
-        guard let backingTemporaryBuffer else {
-            return nil
-        }
-        return (backingTemporaryBuffer, offset)
+        return reserveTemporaryBufferRange(deviceImpl, size)
     }
 
     // Returns where `dataSize` bytes go in the temporary buffer, replacing the buffer first if they do not fit.
-    private func reserveTemporaryBufferRange(_ deviceImpl: DeviceImpl, _ dataSize: UInt64) -> UInt64 {
+    private func reserveTemporaryBufferRange(_ deviceImpl: DeviceImpl, _ dataSize: UInt64) -> (buffer: any MTLBuffer, offset: UInt64)? {
         if temporaryBufferNeedsReplacement(dataSize) {
             backingTemporaryBuffer = deviceImpl.safeCreateBuffer(UInt(max(dataSize, 64 * 1024)), true)
             temporaryBufferOffset = 0
+        }
+        guard let buffer = backingTemporaryBuffer else {
+            return nil
         }
 
         // The next range starts 64-byte aligned.
         let priorOffset = temporaryBufferOffset
         temporaryBufferOffset &+= (dataSize &+ 63) & ~UInt64(63)
-        return priorOffset
+        return (buffer, priorOffset)
     }
 
     func stageBufferWrite(
@@ -1664,7 +1666,6 @@ public final class QueueImpl: GPUObjectReference {
         var temporaryBufferOffset: UInt64 = 0
         guard let temporaryBuffer = newTemporaryBuffer(deviceImpl, bytes: data, aliasing: aliasable, from: 0, noCopy, &temporaryBufferOffset)
         else {
-            assertionFailure()
             return
         }
 

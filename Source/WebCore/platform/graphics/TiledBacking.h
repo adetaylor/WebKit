@@ -68,6 +68,15 @@ enum class TileRevalidationType : uint8_t {
 };
 
 using TileIndex = IntPoint;
+using TileCoverage = unsigned;
+
+enum : TileCoverage {
+    TileCoverageForVisibleArea = 0,
+    TileCoverageForVerticalScrolling = 1 << 0,
+    TileCoverageForHorizontalScrolling = 1 << 1,
+    TileCoverageForScrolling = TileCoverageForVerticalScrolling | TileCoverageForHorizontalScrolling,
+};
+
 class TiledBacking;
 
 class TiledBackingClient : public AbstractThreadSafeRefCountedAndCanMakeWeakPtr {
@@ -137,13 +146,13 @@ public:
     virtual void setIsInWindow(bool) = 0;
     virtual bool isInWindow() const = 0;
 
-    enum {
-        CoverageForVisibleArea = 0,
-        CoverageForVerticalScrolling = 1 << 0,
-        CoverageForHorizontalScrolling = 1 << 1,
-        CoverageForScrolling = CoverageForVerticalScrolling | CoverageForHorizontalScrolling
+    enum : TileCoverage {
+        CoverageForVisibleArea = TileCoverageForVisibleArea,
+        CoverageForVerticalScrolling = TileCoverageForVerticalScrolling,
+        CoverageForHorizontalScrolling = TileCoverageForHorizontalScrolling,
+        CoverageForScrolling = TileCoverageForScrolling,
     };
-    typedef unsigned TileCoverage;
+    using TileCoverage = WebCore::TileCoverage;
 
     virtual void setTileCoverage(TileCoverage) = 0;
     virtual TileCoverage tileCoverage() const = 0;
@@ -198,10 +207,6 @@ public:
     virtual void clearObscuredInsetsAdjustments() = 0;
     virtual void obscuredInsetsWillChange(FloatBoxExtent&&) = 0;
     virtual FloatRect adjustedTileClipRectForObscuredInsets(const FloatRect&) const = 0;
-
-    // Swift retains and releases a tiled backing through its checked pointer count. If C++ destroys one while Swift
-    // holds it, its memory is zero-filled and not freed, so Swift's next use faults. A function that returns one leaves
-    // it owned by C++, and Swift retains it.
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+};
 
 } // namespace WebCore

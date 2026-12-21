@@ -142,8 +142,10 @@ private func coreVideoFormat(_ format: IOSurfaceFormat, useLosslessCompression: 
 }
 
 func ioSurface(of pixelBuffer: CVPixelBuffer) -> IOSurfaceRef? {
-    // Safety: CVPixelBufferGetIOSurface follows the Get rule; the borrowed pixelBuffer keeps its surface alive until takeUnretainedValue()'s result is retained.
-    unsafe CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue()
+    // Safety: CVPixelBufferGetIOSurface follows the Get rule; withExtendedLifetime keeps pixelBuffer alive until takeUnretainedValue() retains the surface.
+    withExtendedLifetime(pixelBuffer) {
+        unsafe CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue()
+    }
 }
 
 private func createSurfaceViaCoreVideo(width: Int32, height: Int32, name: IOSurfaceName, format: IOSurfaceFormat) -> IOSurfaceRef? {
@@ -1333,8 +1335,16 @@ extension IOSurfacePoolCore {
 }
 
 extension WebCore.IOSurfacePool {
-    @_spi(WebKitGPU) public var core: IOSurfacePoolCore {
-        IOSurfacePoolCore.borrowed(m_swiftState)!
+    /// Returns the retained `IOSurfacePoolCore` associated with this pool.
+    @_spi(WebKitGPU)
+    public var core: IOSurfacePoolCore {
+        // Keep the pool alive across m_swiftState extraction so OSSA cannot destroy the pool before takeUnretainedValue().
+        withExtendedLifetime(self) {
+            guard let borrowedCore = IOSurfacePoolCore.borrowed(m_swiftState) else {
+                fatalError("Null IOSurfacePool state")
+            }
+            return borrowedCore
+        }
     }
 }
 

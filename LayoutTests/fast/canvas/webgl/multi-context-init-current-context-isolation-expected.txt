@@ -1,0 +1,5 @@
+PASS gl1 cleared green (0,255,0,255)
+PASS gl2 was not overwritten by gl1
+PASS worker OffscreenCanvas isolated from main-thread currentContextID
+PASS gl2 intact after gl1 teardown
+

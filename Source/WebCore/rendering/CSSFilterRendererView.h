@@ -46,11 +46,10 @@ enum class CSSFilterFunctionKind : uint8_t {
 
 // A CSSFilterRenderer lent to WebCore's Swift for one apply: its functions, and what its effects need from it. Swift can't
 // keep it.
-class SWIFT_VIEW SWIFT_SAFE CSSFilterRendererView {
+class SWIFT_VIEW SWIFT_NONSENDABLE SWIFT_SAFE CSSFilterRendererView {
 public:
-#if !defined(__swift__)
-    explicit CSSFilterRendererView(const CSSFilterRenderer&);
-#endif
+    CSSFilterRendererView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit CSSFilterRendererView(const CSSFilterRenderer& source LIFETIME_BOUND);
     CSSFilterRendererView(const CSSFilterRendererView&);
     ~CSSFilterRendererView();
 

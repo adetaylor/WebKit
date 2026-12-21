@@ -156,7 +156,8 @@ func caRingBufferFetchTimeBounds(
 // the bytes they cover, as a span's is. They are not spans because a span's copy and fill need the Swift runtime at -Onone.
 
 // Bytes that a render callback reads.
-@safe struct IOConstBytes: ~Escapable {
+@safe
+struct IOConstBytes: ~Escapable {
     private let base: UnsafeRawPointer?
     let count: Int
 
@@ -181,7 +182,8 @@ func caRingBufferFetchTimeBounds(
 }
 
 // Bytes that a render callback writes.
-@safe struct IOBytes: ~Copyable, ~Escapable {
+@safe
+struct IOBytes: ~Copyable, ~Escapable {
     private let base: UnsafeMutableRawPointer?
     let count: Int
 
@@ -256,7 +258,8 @@ func caRingBufferFetchTimeBounds(
 
 // The AudioBufferList that CoreAudio passes a render callback. Its buffer count and sizes are read when they are used, and
 // trusted, as the C++ that reads an AudioBufferList does.
-@safe struct IOBufferList: ~Copyable, ~Escapable {
+@safe
+struct IOBufferList: ~Copyable, ~Escapable {
     private let list: UnsafeMutablePointer<AudioBufferList>
 
     @_lifetime(borrow list)
@@ -300,7 +303,8 @@ func caRingBufferFetchTimeBounds(
 
 // The buffers of an AudioBufferList that a store reads, as the list lays them out. Their count, sizes and pointers are
 // trusted, as the C++ that reads an AudioBufferList trusts them.
-@safe struct IOSourceBuffers: ~Escapable {
+@safe
+struct IOSourceBuffers: ~Escapable {
     private let buffers: UnsafePointer<AudioBuffer>?
     let count: Int
 
@@ -331,7 +335,8 @@ func caRingBufferFetchTimeBounds(
 }
 
 // The header of a ring that a store writes, whose bounds it stores as the seqlock's writer.
-@safe struct IORingHeader: ~Copyable, ~Escapable {
+@safe
+struct IORingHeader: ~Copyable, ~Escapable {
     private let address: UnsafeMutableRawPointer
 
     @_lifetime(borrow address)
@@ -411,7 +416,8 @@ func storeThroughIOViews(
 // What an output unit's render callback keeps between quanta, at an address that stays put from before the callback is
 // installed until after the unit is disposed of (AudioUnitOwner). The main thread changes it only while the unit is
 // stopped.
-@unsafe struct OutputRenderState: ~Copyable {
+@unsafe
+struct OutputRenderState: ~Copyable {
     let isRendering = Atomic<Bool>(false)
     // AudioUnitEvent bits for the main thread, which the IO thread wakes through controlSemaphore.
     let pendingEvents = Atomic<UInt32>(0)
@@ -463,7 +469,8 @@ func storeThroughIOViews(
 // The hand-off of what an IO callback renders with: the main thread publishes immutable snapshots, the IO thread takes the
 // latest at its next quantum without waiting, and the main thread frees the one it retires, at the next publication or
 // once the unit stops.
-@unsafe struct SnapshotMailbox: ~Copyable {
+@unsafe
+struct SnapshotMailbox: ~Copyable {
     // Safety: the atomic starts nil; snapshots are published and freed by the owners the comment above names.
     let pending = unsafe Atomic<UnsafeMutableRawPointer?>(nil)
     // Safety: see above.
@@ -473,10 +480,11 @@ func storeThroughIOViews(
 }
 
 // AudioUnitRender()'s signature, which the mock capture unit's render function shares.
-typealias CaptureRenderFunction = @convention(c) (
-    UnsafeMutableRawPointer, UnsafeMutablePointer<UInt32>?, UnsafePointer<AudioTimeStamp>, UInt32, UInt32,
-    UnsafeMutablePointer<AudioBufferList>
-) -> OSStatus
+typealias CaptureRenderFunction =
+    @convention(c) (
+        UnsafeMutableRawPointer, UnsafeMutablePointer<UInt32>?, UnsafePointer<AudioTimeStamp>, UInt32, UInt32,
+        UnsafeMutablePointer<AudioBufferList>
+    ) -> OSStatus
 
 // The events of a unit's IO thread that only the main thread can act on (WebCore::AudioOutputUnit::Event).
 enum AudioUnitEvent {
@@ -500,7 +508,15 @@ enum TrackClipFormat {
 }
 
 // An output unit's render state, which its owner frees. The IO threads and the mock capture unit's queue use it too.
-@safe struct RenderStateReference: @unchecked Sendable {
+// Safety: `OutputRenderState` is allocated once by `makeRenderState` and freed once by `freeRenderState` strictly
+// after `AudioUnitUninitialize` + `AudioComponentInstanceDispose` drains any CoreAudio IO callback (or after
+// `MockCaptureBackend.stop()` advances its atomic `generation` counter and drains its serial `DispatchQueue` via
+// `queue.sync {}`). Main-thread configuration and buffer/snapshot teardown (`freeMicrophoneBuffers`,
+// `freeSnapshotsWhileStopped`, `allocateMicrophoneBuffers`) run only while stopped, IO-thread fields are accessed only
+// by the single serial IO/mock callback while running, and live cross-thread state uses `Synchronization.Atomic`
+// flags/counters and lock-free `SnapshotMailbox` atomic pointer exchanges.
+@safe
+struct RenderStateReference: @unchecked Sendable {
     fileprivate let state: UnsafeMutablePointer<OutputRenderState>
 
     var refCon: UnsafeMutableRawPointer {
@@ -721,7 +737,8 @@ func audioOutputUnitSetObjectProperty(_ identifier: UInt64, _ property: UInt32, 
 // (RemoteAudioMediaStreamTrackRendererInternalUnitManagerUnit): the ring the web process writes, the semaphore it signals for
 // each chunk of frameChunkSize frames it asks for, and where it reads. The main thread changes it only while it holds
 // isRendering; a render callback that finds it held outputs silence.
-@unsafe struct TrackPlayoutState: ~Copyable {
+@unsafe
+struct TrackPlayoutState: ~Copyable {
     let isRendering = Atomic<Bool>(false)
     // Safety: only builds the C++ attachment, whose pointers are all null until a ring is attached.
     var ring = unsafe WebCore.AudioOutputUnitRingAttachment()
@@ -735,7 +752,8 @@ func audioOutputUnitSetObjectProperty(_ identifier: UInt64, _ property: UInt32, 
 // unit, or the table until audioTrackPlayoutDestroy()), the track renderer units that render from it and the capture
 // snapshots that hold it lets go.
 @_spi(WebKitGPU)
-@safe public final class TrackPlayout {
+@safe
+public final class TrackPlayout {
     fileprivate let state: UnsafeMutablePointer<TrackPlayoutState>
     // What keeps the ring and the semaphore that attach() attached alive, until another attach().
     private var ringOwner: SharedAudioRing?
@@ -780,24 +798,28 @@ func audioOutputUnitSetObjectProperty(_ identifier: UInt64, _ property: UInt32, 
     // a render callback that is rendering from the track to finish, as the C++ waited for the speaker callback's lock.
     func attachRing(_ attachment: WebCore.AudioOutputUnitRingAttachment) {
         precondition(WTF.isMainThread())
-        // Safety: state is live until deinit, and isRendering is an atomic.
-        while unsafe state.pointee.isRendering.exchange(true, ordering: .acquiring) {
-            sched_yield()
+        // Safety: only compares the header with nil; frameChunkSize == 0 would livelock renderTrackQuantum on the IO thread.
+        precondition(unsafe attachment.header == nil || attachment.frameChunkSize != 0)
+        withExtendedLifetime(self) {
+            // Safety: state is live until deinit (kept alive by withExtendedLifetime(self)), and isRendering is an atomic.
+            while unsafe state.pointee.isRendering.exchange(true, ordering: .acquiring) {
+                sched_yield()
+            }
+            // Safety: this thread holds isRendering, so no render callback reads these fields.
+            unsafe state.pointee.ring = attachment
+            // Safety: see above.
+            unsafe state.pointee.ring.frameCounter = nil
+            // Safety: see above.
+            unsafe state.pointee.readOffset = 0
+            // Safety: see above.
+            unsafe state.pointee.generateOffset = 0
+            // Safety: see above.
+            unsafe state.pointee.frameChunkSize = attachment.frameChunkSize
+            // Safety: see above.
+            unsafe state.pointee.bytesPerFrame = attachment.bytesPerFrame
+            // Safety: only releases isRendering, which this thread holds.
+            unsafe state.pointee.isRendering.store(false, ordering: .releasing)
         }
-        // Safety: this thread holds isRendering, so no render callback reads these fields.
-        unsafe state.pointee.ring = attachment
-        // Safety: see above.
-        unsafe state.pointee.ring.frameCounter = nil
-        // Safety: see above.
-        unsafe state.pointee.readOffset = 0
-        // Safety: see above.
-        unsafe state.pointee.generateOffset = 0
-        // Safety: see above.
-        unsafe state.pointee.frameChunkSize = attachment.frameChunkSize
-        // Safety: see above.
-        unsafe state.pointee.bytesPerFrame = attachment.bytesPerFrame
-        // Safety: only releases isRendering, which this thread holds.
-        unsafe state.pointee.isRendering.store(false, ordering: .releasing)
     }
 }
 
@@ -843,7 +865,9 @@ public final class SharedAudioRing: Sendable {
     public init?(memory: SharedMemoryMapping, bytesPerFrame: UInt32, channelStreamCount: UInt32, frameCount: UInt64) {
         let storage = caRingBufferMappedStorageSize(bytesPerFrame, frameCount, channelStreamCount, UInt64(ringHeaderByteCount))
         guard storage.isValid else {
-            sharedRingLogger.fault("ConsumerSharedCARingBuffer::map: Invalid frame count, or overflowed when trying to compute the storage size")
+            sharedRingLogger.fault(
+                "ConsumerSharedCARingBuffer::map: Invalid frame count, or overflowed when trying to compute the storage size"
+            )
             return nil
         }
         guard memory.size >= storage.byteCount, storage.byteCount <= UInt64(Int.max) else {
@@ -923,7 +947,9 @@ public final class SharedAudioProducerRing: Sendable {
         // address, before it returns. The memory is zero-filled, so its bounds are those of an empty ring.
         let result = unsafe mach_vm_allocate(mach_task_self_, &allocatedAddress, storage.byteCount, VM_FLAGS_ANYWHERE | VM_FLAGS_PURGABLE)
         guard result == KERN_SUCCESS, allocatedAddress != 0 else {
-            sharedRingLogger.error("SharedMemory::allocate: Failed to allocate mach_vm_allocate shared memory (\(storage.byteCount) bytes). (\(result))")
+            sharedRingLogger.error(
+                "SharedMemory::allocate: Failed to allocate mach_vm_allocate shared memory (\(storage.byteCount) bytes). (\(result))"
+            )
             return nil
         }
         let geometry = caRingBufferMakeGeometry(UInt64(format.mBytesPerFrame), storage.frameCount, channelStreamCount)
@@ -947,18 +973,26 @@ public final class SharedAudioProducerRing: Sendable {
     // The size of the ring's memory, and a send right, which the caller owns, to a read-only memory entry of it for another
     // process to map, as SharedMemory::createHandle(Protection::ReadOnly) makes; nil if it can't be made.
     public func makeReadOnlyMemoryEntry() -> (port: mach_port_t, size: UInt64)? {
-        var memoryObjectSize = memory_object_size_t(byteCount)
-        var port = mach_port_t(MACH_PORT_NULL)
-        let protection = VM_PROT_READ | VM_PROT_IS_MASK | MAP_MEM_VM_SHARE | MAP_MEM_USE_DATA_ADDR
-        // Safety: as in init. mach_make_memory_entry_64() only writes the size and the port, before it returns, and the
-        // entry covers this object's own memory.
-        let result = unsafe mach_make_memory_entry_64(mach_task_self_, &memoryObjectSize, memory_object_offset_t(address), protection, &port, mach_port_t(MACH_PORT_NULL))
-        guard result == KERN_SUCCESS else {
-            sharedRingLogger.error("SharedMemory::makeMemoryEntry: Failed to create a mach port for shared memory. (\(result))")
-            return nil
+        withExtendedLifetime(self) {
+            var memoryObjectSize = memory_object_size_t(byteCount)
+            var port = mach_port_t(MACH_PORT_NULL)
+            let protection = VM_PROT_READ | VM_PROT_IS_MASK | MAP_MEM_VM_SHARE | MAP_MEM_USE_DATA_ADDR
+            // Safety: as in init. withExtendedLifetime(self) keeps the VM mapping alive across mach_make_memory_entry_64().
+            let result = unsafe mach_make_memory_entry_64(
+                mach_task_self_,
+                &memoryObjectSize,
+                memory_object_offset_t(address),
+                protection,
+                &port,
+                mach_port_t(MACH_PORT_NULL)
+            )
+            guard result == KERN_SUCCESS else {
+                sharedRingLogger.error("SharedMemory::makeMemoryEntry: Failed to create a mach port for shared memory. (\(result))")
+                return nil
+            }
+            precondition(memoryObjectSize >= byteCount)
+            return (port, byteCount)
         }
-        precondition(memoryObjectSize >= byteCount)
-        return (port, byteCount)
     }
 
     // The ring, for a producer sink that holds this for as long as its IO thread may write it.
@@ -1104,7 +1138,8 @@ func removeCaptureUnit(_ identifier: UInt64) -> CaptureUnit? {
 
 // What a capture unit's speaker callback renders from, published by the main thread and taken by the IO thread without
 // waiting (the hand-off): the track playout it plays out, if any. The snapshot keeps the track alive.
-@unsafe struct CaptureSnapshot: ~Copyable {
+@unsafe
+struct CaptureSnapshot: ~Copyable {
     let speakerTrack: UnsafeMutablePointer<TrackPlayoutState>?
     let speakerTrackOwner: Unmanaged<TrackPlayout>?
 }
@@ -1119,10 +1154,12 @@ extension RenderStateReference {
         let (flatByteCount, overflow) = bufferCount.multipliedReportingOverflow(by: byteCount)
         precondition(!overflow)
         // Safety: allocates room for the count and bufferCount AudioBuffers, freed in freeMicrophoneBuffers().
-        let list = unsafe UnsafeMutableRawPointer.allocate(
-            byteCount: 8 &+ bufferCount &* MemoryLayout<AudioBuffer>.stride,
-            alignment: 16
-        ).assumingMemoryBound(to: AudioBufferList.self)
+        let list =
+            unsafe UnsafeMutableRawPointer.allocate(
+                byteCount: 8 &+ bufferCount &* MemoryLayout<AudioBuffer>.stride,
+                alignment: 16
+            )
+            .assumingMemoryBound(to: AudioBufferList.self)
         // Safety: list was allocated above, and the count matches the buffers initialized below.
         unsafe list.pointee.mNumberBuffers = UInt32(bufferCount)
         let data = UnsafeMutableRawPointer.allocate(byteCount: flatByteCount == 0 ? 1 : flatByteCount, alignment: 16)
@@ -1447,7 +1484,8 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
 
 // What the microphone callback does with each quantum besides counting it (AudioCaptureUnit.swift): the volume, whether
 // it hands the quantum to the C++ observers, and the sinks it feeds. The snapshot keeps the sinks alive.
-@unsafe struct MicrophoneSnapshot: ~Copyable {
+@unsafe
+struct MicrophoneSnapshot: ~Copyable {
     let gain: Float
     // The gain for Float64 samples, which the C++ widened from the Float32 one.
     let gainAsDouble: Double
@@ -1458,7 +1496,6 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
     let sinkOwners: UnsafeMutablePointer<Unmanaged<CaptureSink>>?
 }
 
-
 // MARK: Capture sinks
 
 // What a GPU-process consumer of a capture source takes from each microphone quantum on the capture unit's IO thread,
@@ -1466,7 +1503,8 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
 // process reads and signals a semaphore for each chunk of frames, as UserMediaCaptureManagerProxy's source proxy did; a
 // peak keeps the largest sample magnitude for the main thread, as CapturePreviewManager did. The main thread enables a
 // sink while its source produces data.
-@unsafe struct CaptureSinkState: ~Copyable {
+@unsafe
+struct CaptureSinkState: ~Copyable {
     let isProducer: Bool
     // The format of the quanta a producer stores; it drops and counts the others, until the main thread gives it a ring in
     // the new format.
@@ -1492,7 +1530,8 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
 
 // A sink on the main thread. Its state lives until the last of its owner (the table) and the microphone snapshots that
 // hold it lets go.
-@safe final class CaptureSink {
+@safe
+final class CaptureSink {
     fileprivate let state: UnsafeMutablePointer<CaptureSinkState>
     // Whether a capture unit feeds it, after which its ring stays.
     var isAttachedToUnit = false
@@ -1513,8 +1552,10 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
     }
 
     var isProducer: Bool {
-        // Safety: state is live until deinit, and isProducer never changes.
-        unsafe state.pointee.isProducer
+        withExtendedLifetime(self) {
+            // Safety: state is live until deinit, and isProducer never changes.
+            unsafe state.pointee.isProducer
+        }
     }
 
     // A producer's ring, frame chunk size and semaphore, before a unit feeds it. Traps unless the attachment's memory covers
@@ -1525,50 +1566,60 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
         unsafe checkRingAttachment(attachment)
         // Safety: only compares the header with nil.
         precondition(unsafe attachment.header != nil && attachment.frameChunkSize != 0)
-        // Safety: no unit feeds the ring yet (checked above), so no IO thread reads the state.
-        unsafe state.pointee.ring = attachment
-        // Safety: see above.
-        unsafe state.pointee.ring.frameCounter = nil
+        withExtendedLifetime(self) {
+            // Safety: no unit feeds the ring yet (checked above), so no IO thread reads the state.
+            unsafe state.pointee.ring = attachment
+            // Safety: see above.
+            unsafe state.pointee.ring.frameCounter = nil
+        }
     }
 
     // Before the ring's memory or semaphore goes: waits for the IO thread to finish a write, as the C++ observer's removal
     // waited for the fan-out's lock. The producer then stores nothing.
     func detachRing() {
         precondition(WTF.isMainThread())
-        // Safety: state is live until deinit, and this only accesses an atomic.
-        while unsafe state.pointee.isFeeding.exchange(true, ordering: .acquiring) {
-            sched_yield()
+        withExtendedLifetime(self) {
+            // Safety: state is live until deinit (kept alive by withExtendedLifetime(self)), and this only accesses an atomic.
+            while unsafe state.pointee.isFeeding.exchange(true, ordering: .acquiring) {
+                sched_yield()
+            }
+            // Safety: this thread holds isFeeding, so the IO thread does not read the ring.
+            unsafe state.pointee.ring = WebCore.AudioOutputUnitRingAttachment()
+            // Safety: only releases isFeeding, which this thread holds.
+            unsafe state.pointee.isFeeding.store(false, ordering: .releasing)
         }
-        // Safety: this thread holds isFeeding, so the IO thread does not read the ring.
-        unsafe state.pointee.ring = WebCore.AudioOutputUnitRingAttachment()
-        // Safety: only releases isFeeding, which this thread holds.
-        unsafe state.pointee.isFeeding.store(false, ordering: .releasing)
     }
 
     func setEnabled(_ value: Bool) {
-        // Safety: state is live until deinit, and this only accesses an atomic.
-        unsafe state.pointee.isEnabled.store(value, ordering: .releasing)
+        withExtendedLifetime(self) {
+            // Safety: state is live until deinit, and this only accesses an atomic.
+            unsafe state.pointee.isEnabled.store(value, ordering: .releasing)
+        }
     }
 
     func status() -> WebCore.AudioCaptureSinkStatus {
-        var status = WebCore.AudioCaptureSinkStatus()
-        // Safety: state is live until deinit, and this only accesses an atomic.
-        if unsafe state.pointee.startTimeIsSet.load(ordering: .acquiring) {
-            status.hasStartTime = true
-            // Safety: startTimeIsSet was loaded true with acquire, so the start time is final and visible.
-            status.startTimeValue = unsafe state.pointee.startTimeValue
-            // Safety: see above.
-            status.startTimeScale = unsafe state.pointee.startTimeScale
+        withExtendedLifetime(self) {
+            var status = WebCore.AudioCaptureSinkStatus()
+            // Safety: state is live until deinit, and this only accesses an atomic.
+            if unsafe state.pointee.startTimeIsSet.load(ordering: .acquiring) {
+                status.hasStartTime = true
+                // Safety: startTimeIsSet was loaded true with acquire, so the start time is final and visible.
+                status.startTimeValue = unsafe state.pointee.startTimeValue
+                // Safety: see above.
+                status.startTimeScale = unsafe state.pointee.startTimeScale
+            }
+            // Safety: state is live until deinit, and this only accesses an atomic.
+            status.droppedQuantumCount = unsafe state.pointee.droppedQuantumCount.load(ordering: .relaxed)
+            return status
         }
-        // Safety: state is live until deinit, and this only accesses an atomic.
-        status.droppedQuantumCount = unsafe state.pointee.droppedQuantumCount.load(ordering: .relaxed)
-        return status
     }
 
     // The quanta dropped since the last call.
     func takeNewDroppedQuantumCount() -> UInt64 {
-        // Safety: state is live until deinit, and this only accesses an atomic.
-        let count = unsafe state.pointee.droppedQuantumCount.load(ordering: .relaxed)
+        let count = withExtendedLifetime(self) {
+            // Safety: state is live until deinit, and this only accesses an atomic.
+            unsafe state.pointee.droppedQuantumCount.load(ordering: .relaxed)
+        }
         defer {
             reportedDroppedQuantumCount = count
         }
@@ -1577,8 +1628,10 @@ private func freeMicrophoneSnapshot(_ raw: UnsafeMutableRawPointer) {
 
     // The largest magnitude since the last call.
     func takePeak() -> Float {
-        // Safety: state is live until deinit, and this only accesses an atomic.
-        Float(bitPattern: unsafe state.pointee.peakBits.exchange(0, ordering: .relaxed))
+        withExtendedLifetime(self) {
+            // Safety: state is live until deinit, and this only accesses an atomic.
+            Float(bitPattern: unsafe state.pointee.peakBits.exchange(0, ordering: .relaxed))
+        }
     }
 }
 
@@ -1663,12 +1716,12 @@ func audioUnitAttachRing(_ identifier: UInt64, _ attachment: WebCore.AudioOutput
         unsafe sink.attachRing(attachment)
         return
     }
-#if ENABLE_MEDIA_STREAM
+    #if ENABLE_MEDIA_STREAM
     // Safety: only converts the pointer to an integer, which is stored.
     if setAudioCaptureControllerDeliveryContext(identifier, UInt(bitPattern: unsafe attachment.cxxDeliveryContext)) {
         return
     }
-#endif
+    #endif
     // Safety: only reads a field of the attachment.
     if unsafe attachment.trackPlayoutIdentifier != 0 {
         // Safety: see above.
@@ -1715,12 +1768,12 @@ func setTrackRenderSource(
 func audioOutputUnitAttachCxxRenderCallback(_ identifier: UInt64, _ callback: UnsafeRawPointer, _ refCon: UnsafeMutableRawPointer?) {
     // Safety: callback is an AURenderCallback, as the comment above says, and the bit cast keeps its type.
     let renderCallback = unsafe unsafeBitCast(callback, to: AURenderCallback.self)
-#if ENABLE_MEDIA_STREAM
+    #if ENABLE_MEDIA_STREAM
     // Safety: the C++ unit passes its render callback and refCon, and disposes the unit after the last callback.
     if unsafe setTrackRendererUnitCxxRenderCallback(identifier, renderCallback, refCon) {
         return
     }
-#endif
+    #endif
     guard let unit = outputUnit(identifier) else {
         return
     }
@@ -1792,10 +1845,11 @@ private func renderRemoteDestination(
     // Safety: only reads the counter pointer.
     if let counter = unsafe ring.frameCounter {
         // Safety: the counter's alignment was checked at attach; the caller guarantees it is writable, and its owner keeps it mapped.
-        _ = unsafe UnsafeMutableRawPointer(counter).assumingMemoryBound(to: Atomic<UInt32>.self).pointee.add(
-            frameCount,
-            ordering: .sequentiallyConsistent
-        )
+        _ = unsafe UnsafeMutableRawPointer(counter).assumingMemoryBound(to: Atomic<UInt32>.self).pointee
+            .add(
+                frameCount,
+                ordering: .sequentiallyConsistent
+            )
     }
     // Safety: only signals a mach semaphore that the unit's semaphoreOwner keeps; no memory of ours is touched.
     _ = unsafe semaphore_signal(ring.semaphore)
@@ -1876,7 +1930,8 @@ private func checkTimeline(_ state: UnsafeMutablePointer<OutputRenderState>, _ s
         unsafe postEvent(state, AudioUnitEvent.timelineDiscontinuity)
     }
     // std::numeric_limits<Float64>::max().
-    let isValid = sampleTime < 1.7976931348623157e308 - Float64(Int(frameCount)) && sampleTime >= 0
+    let isValid =
+        sampleTime < 1.7976931348623157e308 - Float64(Int(frameCount)) && sampleTime >= 0
         && sampleTime < 18_446_744_073_709_551_616.0
     // Safety: state is live (refCon above), and this callback holds isRendering.
     unsafe state.pointee.lastSampleTime = isValid ? UInt64(sampleTime) : 0
@@ -2051,11 +2106,13 @@ private func captureMicrophone(
         // kAudio_ParamError: the buffer might be too small for the preferred buffer size or sample rate.
         if status == -50
             // Safety: only an atomic compare-exchange on live state.
-            && (unsafe state.pointee.failedRenderFrames.compareExchange(
-                expected: 0,
-                desired: failedRenderFlag | UInt64(frameCount),
-                ordering: .acquiringAndReleasing
-            ).exchanged)
+            && (unsafe state.pointee.failedRenderFrames
+                .compareExchange(
+                    expected: 0,
+                    desired: failedRenderFlag | UInt64(frameCount),
+                    ordering: .acquiringAndReleasing
+                )
+                .exchanged)
         {
             // Safety: state is live, and posting an event is wait-free.
             unsafe postEvent(state, AudioUnitEvent.microphoneBufferTooSmall)
@@ -2327,7 +2384,12 @@ private func feedPeak(
 
 // The times of a microphone quantum, with the C++'s conversions as compiled for arm64 (saturating): its sample time
 // truncated to an integer frame, the host time scaled to the presentation clock, and the times its sample buffer records.
-private func audioCaptureTimes(_ sampleTime: Float64, _ hostTime: UInt64, _ dtsConversionRatio: Float64, _ sampleRate: Float64)
+private func audioCaptureTimes(
+    _ sampleTime: Float64,
+    _ hostTime: UInt64,
+    _ dtsConversionRatio: Float64,
+    _ sampleRate: Float64
+)
     -> WebCore.AudioCaptureTimes
 {
     var times = WebCore.AudioCaptureTimes()
@@ -2599,7 +2661,6 @@ func emitMockQuantum(
         _ = unsafe speakerRenderCallback(state.refCon, &flags, &timeStamp, 1, frameCount, list)
     }
 }
-
 
 // MARK: Tests
 

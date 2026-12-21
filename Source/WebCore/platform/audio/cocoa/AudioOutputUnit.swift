@@ -99,7 +99,7 @@ final class OutputUnit {
 
     deinit {
         if let running = running.take() {
-            running.stopForDisposal().dispose()
+            running.dispose()
         }
         if let stopped = stopped.take() {
             stopped.dispose()

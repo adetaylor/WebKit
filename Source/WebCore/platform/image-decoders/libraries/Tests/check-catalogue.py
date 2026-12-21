@@ -57,7 +57,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYER = os.path.dirname(HERE)
-LIBS = ['-lwebp', '-lwebpdemux', '-lavif', '-ljxl', '-llcms2', '-lz']
+LIBS = ['-lpng', '-ljpeg', '-lwebp', '-lwebpdemux', '-lavif', '-ljxl', '-llcms2', '-lz']
 DROP_WITH_VALUE = {'-emit-module-path', '-module-link-name', '-module-cache-path', '-module-name'}
 DROP = {'-emit-module', '-static', '-incremental', '-color-diagnostics', '-track-system-dependencies', '-parse-as-library',
         '-Onone', '-O', '-Osize', '-Ounchecked', '-wmo', '-whole-module-optimization'}
@@ -159,7 +159,8 @@ class Run:
         work = os.path.join(self.tmp, 'prog-%s-%s' % (label, name))
         os.makedirs(work)
         shutil.copy(path, work + '/main.swift')
-        extra = [work + '/main.swift'] + sorted(glob.glob(HERE + '/Support/*.swift')) + [layer_obj]
+        c_objs = sorted(glob.glob(os.path.join(self.build, 'Source/WebCore/platform/image-decoders/libraries/CMakeFiles/WebCoreImageCodecLibraries.dir/*.c.o')))
+        extra = [work + '/main.swift'] + sorted(glob.glob(HERE + '/Support/*.swift')) + [layer_obj] + c_objs
         shim = self.header(path, 'shim')
         if shim:
             c = subprocess.run(['clang', '-c', '-O1', '-Wall', '-Werror', os.path.join(HERE, 'traps/shims', shim[0]), '-o', work + '/shim.o'], capture_output=True, text=True)

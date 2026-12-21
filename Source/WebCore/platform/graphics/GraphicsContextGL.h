@@ -122,13 +122,16 @@ using GraphicsContextGLExternalSyncSource = int;
 // It is a plain span view, unlike GLLent, which is a handle checked by generation.
 // FIXME: Remove when a Swift body of a C++ member can take a std::span parameter as a Span.
 template<typename T>
-struct SWIFT_VIEW SWIFT_NONSENDABLE GCGLLentSpan {
+struct SWIFT_VIEW SWIFT_NONCOPYABLE SWIFT_NONSENDABLE GCGLLentSpan {
+    GCGLLentSpan() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT
     explicit GCGLLentSpan(std::span<T> values LIFETIME_BOUND)
         : m_values(values)
     {
     }
     GCGLLentSpan(GCGLLentSpan&&) = default;
     GCGLLentSpan(const GCGLLentSpan&) = delete;
+    ~GCGLLentSpan() = default;
 
     std::span<T> span() LIFETIME_BOUND { return m_values; }
 

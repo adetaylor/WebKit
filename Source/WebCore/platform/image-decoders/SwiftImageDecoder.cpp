@@ -155,16 +155,13 @@ bool SwiftImageDecoder::frameHasAlphaAtIndex(size_t index) const
 
 PlatformImagePtr SwiftImageDecoder::createFrameImageAtIndex(size_t index, SubsamplingLevel, const DecodingOptions&)
 {
-    RefPtr<ImageBackingStore> backingStore;
-    {
-        Locker locker { m_dataLock };
-        backingStore = adoptRef(imageDecoderFrameBackingStore(*m_core, index, dataSpan()));
-    }
+    Locker locker { m_dataLock };
+    RefPtr<ImageBackingStore> backingStore = adoptRef(imageDecoderFrameBackingStore(*m_core, index, dataSpan()));
     if (!backingStore)
         return nullptr;
 
-    // Return the buffer contents as a native image. For some ports, the data
-    // is already in a native container, and this just increments its refcount.
+    // Return the buffer contents as a native image while holding m_dataLock so no concurrent
+    // decode can mutate m_pixelsSpan before image() snapshots or retains m_pixels.
     return backingStore->image();
 }
 

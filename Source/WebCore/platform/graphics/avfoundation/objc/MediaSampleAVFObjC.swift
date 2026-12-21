@@ -34,8 +34,13 @@ import WebCore_Private.Core.MediaSourceSwiftTypes
 extension WebCore.MediaSampleAVFObjC {
     // Every member reads the sample buffer the constructor was given.
     private var sample: CMSampleBuffer {
-        // m_sample holds the buffer for as long as this object does, and the read retains it for the caller.
-        unsafe sampleBuffer().takeUnretainedValue()
+        withExtendedLifetime(self) {
+            // Safety: withExtendedLifetime keeps self alive until ARC retains the returned CMSampleBuffer.
+            guard let buffer = unsafe sampleBuffer() else {
+                fatalError("Null CMSampleBuffer in MediaSampleAVFObjC")
+            }
+            return buffer
+        }
     }
 
     @cxx

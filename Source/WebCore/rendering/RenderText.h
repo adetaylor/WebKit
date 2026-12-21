@@ -88,7 +88,7 @@ public:
         poison(static_cast<RenderObject&>(*this));
         Layout::InlineTextBox::poisonCheckedPtrZombie();
     }
-    void setDidBeginCheckedPtrDeletion()
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion()
     {
         RenderObject::setDidBeginCheckedPtrDeletion();
         Layout::InlineTextBox::setDidBeginCheckedPtrDeletion();

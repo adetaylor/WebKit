@@ -29,6 +29,7 @@
 #include <WebCore/IntRect.h>
 #include <WebCore/ScrollTypes.h>
 #include <wtf/CheckedPtr.h>
+#include <wtf/MainThread.h>
 #include <wtf/OptionSet.h>
 #include <wtf/TZoneMalloc.h>
 
@@ -49,7 +50,26 @@ class ScrollbarTheme : public CanMakeCheckedPtr<ScrollbarTheme, WTF::DefaultedOp
     WTF_MAKE_NONCOPYABLE(ScrollbarTheme);
 public:
     ScrollbarTheme() = default;
-    virtual ~ScrollbarTheme() {};
+    virtual ~ScrollbarTheme()
+    {
+        RELEASE_ASSERT(m_refCount <= 1);
+        m_refCount = 0;
+    }
+
+    SWIFT_UNSAFE void ref() const
+    {
+        ASSERT(isMainThread());
+        RELEASE_ASSERT(m_refCount && m_refCount != ~0u);
+        ++m_refCount;
+    }
+
+    SWIFT_UNSAFE void deref() const
+    {
+        ASSERT(isMainThread());
+        RELEASE_ASSERT(m_refCount);
+        if (!--m_refCount)
+            delete this;
+    }
 
     virtual void updateEnabledState(Scrollbar&) { }
 
@@ -124,6 +144,7 @@ public:
 
 private:
     static ScrollbarTheme& nativeTheme(); // Must be implemented to return the correct theme subclass.
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+    mutable uint32_t m_refCount { 1 };
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }

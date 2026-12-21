@@ -31,8 +31,10 @@ import Metal
 
 // The frame's IOSurface, which the frame keeps alive.
 func pixelBufferIOSurface(_ pixelBuffer: CVPixelBuffer) -> IOSurfaceRef? {
-    // Safety: the get rule: the pixel buffer holds its surface, and takeUnretainedValue() retains it for the caller.
-    unsafe CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue()
+    // Safety: the get rule; withExtendedLifetime keeps pixelBuffer alive until takeUnretainedValue() retains the surface.
+    withExtendedLifetime(pixelBuffer) {
+        unsafe CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue()
+    }
 }
 
 // A plane's bytes into as much of the texture as both have, when the plane's rows hold the bytes of the texture's format

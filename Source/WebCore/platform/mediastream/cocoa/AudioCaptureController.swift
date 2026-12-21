@@ -259,7 +259,7 @@ final class AudioCaptureController {
         updateVoiceActivityDetection()
         if let unit = unit.take() {
             _ = removeCaptureUnit(unitIdentifier)
-            _ = unit.destroy()
+            _ = unit.destroy(allowReuse: false)
         }
         for timer in [voiceActivityThrottleTimer, verifyCapturingTimer, updateMutedStateTimer, mockVoiceDetectionTimer, mockDelayTimer] {
             timer?.stop()
@@ -1148,7 +1148,10 @@ final class AudioCaptureController {
         unit.setMockPaused(true)
         if mockDelayTimer == nil {
             mockDelayTimer = MainThreadTimer { [weak self] in
-                self?.unit?.setMockPaused(false)
+                guard let self, self.ioUnitStarted else {
+                    return
+                }
+                self.unit?.setMockPaused(false)
             }
         }
         mockDelayTimer?.startOneShot(seconds)
@@ -1299,6 +1302,7 @@ final class AudioCaptureController {
 
     private func stopInternal() {
         verifyCapturingTimer?.stop()
+        mockDelayTimer?.stop()
 
         guard let unit, ioUnitStarted else {
             return

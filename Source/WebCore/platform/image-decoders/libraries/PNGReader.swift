@@ -90,25 +90,33 @@ public final class PNGReader {
         unsafe wkPNGReaderDestroy(reader)
     }
 
+    @unsafe
+    private func withReader<R>(_ body: (OpaquePointer) -> R) -> R {
+        withExtendedLifetime(self) {
+            unsafe body(self.reader)
+        }
+    }
+
     /// `png_process_data` of the bytes of `data` not given before, calling `handler` for each event.
     public func process(_ data: Span<UInt8>, _ handler: (Event, Span<UInt8>) -> Reply) -> Result {
-        let reader = unsafe self.reader
         let sink = self.sink
         precondition(sink.handler == nil, "PNGReader.process nested")
         let context = unsafe Unmanaged.passUnretained(sink).toOpaque()
-        let result = withoutActuallyEscaping(handler) { handler in
-            sink.handler = handler
-            defer { sink.handler = nil }
-            return data.withUnsafeBufferPointer { bytes in
-                unsafe wkPNGReaderProcess(
-                    reader,
-                    bytes.baseAddress,
-                    bytes.count,
-                    { context, event, index, bytes, length, chunkType in
-                        unsafe EventSink.deliver(context, event, index, bytes, length, chunkType)
-                    },
-                    context
-                )
+        let result = unsafe withReader { reader in
+            withoutActuallyEscaping(handler) { handler in
+                sink.handler = handler
+                defer { sink.handler = nil }
+                return data.withUnsafeBufferPointer { bytes in
+                    unsafe wkPNGReaderProcess(
+                        reader,
+                        bytes.baseAddress,
+                        bytes.count,
+                        { context, event, index, bytes, length, chunkType in
+                            unsafe EventSink.deliver(context, event, index, bytes, length, chunkType)
+                        },
+                        context
+                    )
+                }
             }
         }
         switch result {
@@ -125,84 +133,91 @@ public final class PNGReader {
 
     /// During the header event: the gamma `png_set_gamma_fixed` is called with once the handler returns.
     public func setGamma(screen: Int, file: Int) {
-        unsafe wkPNGReaderSetGamma(reader, Int32(clamping: screen), Int32(clamping: file))
+        unsafe withReader { reader in
+            unsafe wkPNGReaderSetGamma(reader, Int32(clamping: screen), Int32(clamping: file))
+        }
     }
 
     /// The IHDR width, once libpng has read the IHDR; 0 before.
-    public var width: Int { Int(unsafe wkPNGReaderWidth(reader)) }
+    public var width: Int { unsafe withReader { Int(unsafe wkPNGReaderWidth($0)) } }
     /// The IHDR height.
-    public var height: Int { Int(unsafe wkPNGReaderHeight(reader)) }
+    public var height: Int { unsafe withReader { Int(unsafe wkPNGReaderHeight($0)) } }
     /// The IHDR bit depth.
-    public var bitDepth: Int { Int(unsafe wkPNGReaderBitDepth(reader)) }
+    public var bitDepth: Int { unsafe withReader { Int(unsafe wkPNGReaderBitDepth($0)) } }
     /// The IHDR color type.
-    public var colorType: Int { Int(unsafe wkPNGReaderColorType(reader)) }
+    public var colorType: Int { unsafe withReader { Int(unsafe wkPNGReaderColorType($0)) } }
     /// Whether the image is Adam7 interlaced.
-    public var interlaced: Bool { unsafe wkPNGReaderInterlaced(reader) }
+    public var interlaced: Bool { unsafe withReader { unsafe wkPNGReaderInterlaced($0) } }
     /// The bytes a pixel of the transformed rows has: 4 with alpha or tRNS, else 3.
-    public var outputChannels: Int { Int(unsafe wkPNGReaderOutputChannels(reader)) }
+    public var outputChannels: Int { unsafe withReader { Int(unsafe wkPNGReaderOutputChannels($0)) } }
     /// The interlace pass of the row being reported.
-    public var pass: Int { Int(unsafe wkPNGReaderPass(reader)) }
+    public var pass: Int { unsafe withReader { Int(unsafe wkPNGReaderPass($0)) } }
 
     /// The PLTE entries, as R, G, B.
     public var palette: [UInt8] {
-        let reader = unsafe self.reader
-        var palette = [UInt8](repeating: 0, count: 3 * 256)
-        let count = palette.withUnsafeMutableBufferPointer { buffer in
-            guard let base = buffer.baseAddress else {
-                return 0
+        unsafe withReader { reader in
+            var palette = [UInt8](repeating: 0, count: 3 * 256)
+            let count = palette.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else {
+                    return 0
+                }
+                return unsafe wkPNGReaderPalette(reader, base, buffer.count)
             }
-            return unsafe wkPNGReaderPalette(reader, base, buffer.count)
+            palette.removeLast(palette.count - 3 * min(count, 256))
+            return palette
         }
-        palette.removeLast(palette.count - 3 * min(count, 256))
-        return palette
     }
 
     /// The tRNS chunk, if there is one.
     public var transparency: Transparency? {
-        let reader = unsafe self.reader
-        var alpha = [UInt8](repeating: 0, count: 256)
-        var count = 0
-        var red: UInt16 = 0
-        var green: UInt16 = 0
-        var blue: UInt16 = 0
-        var gray: UInt16 = 0
-        let valid = alpha.withUnsafeMutableBufferPointer { buffer in
-            guard let base = buffer.baseAddress else {
-                return false
+        unsafe withReader { reader in
+            var alpha = [UInt8](repeating: 0, count: 256)
+            var count = 0
+            var red: UInt16 = 0
+            var green: UInt16 = 0
+            var blue: UInt16 = 0
+            var gray: UInt16 = 0
+            let valid = alpha.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else {
+                    return false
+                }
+                return unsafe wkPNGReaderTransparency(reader, base, buffer.count, &count, &red, &green, &blue, &gray)
             }
-            return unsafe wkPNGReaderTransparency(reader, base, buffer.count, &count, &red, &green, &blue, &gray)
+            guard valid else {
+                return nil
+            }
+            alpha.removeLast(alpha.count - min(count, 256))
+            return Transparency(alpha: alpha, red: red, green: green, blue: blue, gray: gray)
         }
-        guard valid else {
-            return nil
-        }
-        alpha.removeLast(alpha.count - min(count, 256))
-        return Transparency(alpha: alpha, red: red, green: green, blue: blue, gray: gray)
     }
 
     /// `png_get_gAMA_fixed`.
     public var gamma: Int? {
-        var gamma: Int32 = 0
-        guard unsafe wkPNGReaderGamma(reader, &gamma) else {
-            return nil
+        unsafe withReader { reader in
+            var gamma: Int32 = 0
+            guard unsafe wkPNGReaderGamma(reader, &gamma) else {
+                return nil
+            }
+            return Int(gamma)
         }
-        return Int(gamma)
     }
 
     /// The profile `png_get_iCCP` gives.
     public var iccProfile: [UInt8]? {
-        let reader = unsafe self.reader
-        let length = unsafe wkPNGReaderICCProfileLength(reader)
-        guard length > 0 else {
-            return nil
-        }
-        var profile = [UInt8](repeating: 0, count: length)
-        let copied = profile.withUnsafeMutableBufferPointer { buffer in
-            guard let base = buffer.baseAddress else {
-                return 0
+        unsafe withReader { reader in
+            let length = unsafe wkPNGReaderICCProfileLength(reader)
+            guard length > 0 else {
+                return nil
             }
-            return unsafe wkPNGReaderICCProfile(reader, base, buffer.count)
+            var profile = [UInt8](repeating: 0, count: length)
+            let copied = profile.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else {
+                    return 0
+                }
+                return unsafe wkPNGReaderICCProfile(reader, base, buffer.count)
+            }
+            return copied == length ? profile : nil
         }
-        return copied == length ? profile : nil
     }
 }
 

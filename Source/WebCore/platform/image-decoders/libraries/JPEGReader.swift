@@ -81,13 +81,22 @@ public final class JPEGReader {
         }
     }
 
+    @unsafe
+    private func withReader<R>(_ body: (OpaquePointer) -> R) -> R {
+        withExtendedLifetime(self) {
+            unsafe body(self.reader)
+        }
+    }
+
+    @unsafe
     private func call(
         _ data: Span<UInt8>,
         _ body: (OpaquePointer, UnsafePointer<UInt8>?, Int) -> WKJPEGResult
     ) throws(Stop) {
-        let reader = unsafe self.reader
-        let result = data.withUnsafeBufferPointer { bytes in
-            unsafe body(reader, bytes.baseAddress, bytes.count)
+        let result = unsafe withReader { reader in
+            data.withUnsafeBufferPointer { bytes in
+                unsafe body(reader, bytes.baseAddress, bytes.count)
+            }
         }
         try Self.check(result)
     }
@@ -105,14 +114,15 @@ public final class JPEGReader {
 
     /// `jpeg_read_scanlines` of one row into `row`, 4 bytes a pixel; false when the call suspends.
     public func readScanline(_ data: Span<UInt8>, into row: inout MutableSpan<UInt32>) throws(Stop) -> Bool {
-        let reader = unsafe self.reader
-        let result = data.withUnsafeBufferPointer { bytes in
-            row.withUnsafeMutableBytes { rowBytes in
-                guard let base = rowBytes.baseAddress else {
-                    return WKJPEGResult.error
+        let result = unsafe withReader { reader in
+            data.withUnsafeBufferPointer { bytes in
+                row.withUnsafeMutableBytes { rowBytes in
+                    guard let base = rowBytes.baseAddress else {
+                        return WKJPEGResult.error
+                    }
+                    let rowStart = unsafe base.assumingMemoryBound(to: UInt8.self)
+                    return unsafe wkJPEGReaderReadScanline(reader, bytes.baseAddress, bytes.count, rowStart, rowBytes.count)
                 }
-                let rowStart = unsafe base.assumingMemoryBound(to: UInt8.self)
-                return unsafe wkJPEGReaderReadScanline(reader, bytes.baseAddress, bytes.count, rowStart, rowBytes.count)
             }
         }
         do throws(Stop) {
@@ -125,13 +135,14 @@ public final class JPEGReader {
 
     /// `jpeg_read_scanlines` of one row into `row`, 4 bytes a pixel; false when the call suspends.
     public func readScanline(_ data: Span<UInt8>, into row: inout [UInt8]) throws(Stop) -> Bool {
-        let reader = unsafe self.reader
-        let result = data.withUnsafeBufferPointer { bytes in
-            row.withUnsafeMutableBufferPointer { rowBytes in
-                guard let base = rowBytes.baseAddress else {
-                    return WKJPEGResult.error
+        let result = unsafe withReader { reader in
+            data.withUnsafeBufferPointer { bytes in
+                row.withUnsafeMutableBufferPointer { rowBytes in
+                    guard let base = rowBytes.baseAddress else {
+                        return WKJPEGResult.error
+                    }
+                    return unsafe wkJPEGReaderReadScanline(reader, bytes.baseAddress, bytes.count, base, rowBytes.count)
                 }
-                return unsafe wkJPEGReaderReadScanline(reader, bytes.baseAddress, bytes.count, base, rowBytes.count)
             }
         }
         do throws(Stop) {
@@ -144,9 +155,10 @@ public final class JPEGReader {
 
     /// `jpeg_consume_input`.
     public func consumeInput(_ data: Span<UInt8>) throws(Stop) -> ConsumeStatus {
-        let reader = unsafe self.reader
-        let status = data.withUnsafeBufferPointer { bytes in
-            unsafe wkJPEGReaderConsumeInput(reader, bytes.baseAddress, bytes.count)
+        let status = unsafe withReader { reader in
+            data.withUnsafeBufferPointer { bytes in
+                unsafe wkJPEGReaderConsumeInput(reader, bytes.baseAddress, bytes.count)
+            }
         }
         switch status {
         case .suspended:
@@ -183,12 +195,12 @@ public final class JPEGReader {
     /// Sets `output_scanline` to 0 for the next output pass of buffered-image mode, after `finishOutput`.
     /// No-op outside a completed buffered-image pass or after failure.
     public func resetOutputScanline() {
-        unsafe wkJPEGReaderResetOutputScanline(reader)
+        unsafe withReader { unsafe wkJPEGReaderResetOutputScanline($0) }
     }
 
     /// `jpeg_color_space`, once the header is read.
     public var colorSpace: ColorSpace {
-        switch unsafe wkJPEGReaderColorSpace(reader) {
+        switch unsafe withReader({ unsafe wkJPEGReaderColorSpace($0) }) {
         case .grayscale:
             return .grayscale
         case .RGB:
@@ -205,45 +217,46 @@ public final class JPEGReader {
     }
 
     /// Whether the rows are C, M, Y, K rather than B, G, R, 0xFF.
-    public var outputsCMYK: Bool { unsafe wkJPEGReaderOutputsCMYK(reader) }
+    public var outputsCMYK: Bool { unsafe withReader { unsafe wkJPEGReaderOutputsCMYK($0) } }
     /// `buffered_image`: whether the file has several scans, output pass by pass.
-    public var bufferedImage: Bool { unsafe wkJPEGReaderBufferedImage(reader) }
+    public var bufferedImage: Bool { unsafe withReader { unsafe wkJPEGReaderBufferedImage($0) } }
     /// `image_width`.
-    public var imageWidth: Int { Int(unsafe wkJPEGReaderImageWidth(reader)) }
+    public var imageWidth: Int { unsafe withReader { Int(unsafe wkJPEGReaderImageWidth($0)) } }
     /// `image_height`.
-    public var imageHeight: Int { Int(unsafe wkJPEGReaderImageHeight(reader)) }
+    public var imageHeight: Int { unsafe withReader { Int(unsafe wkJPEGReaderImageHeight($0)) } }
     /// `output_width`.
-    public var outputWidth: Int { Int(unsafe wkJPEGReaderOutputWidth(reader)) }
+    public var outputWidth: Int { unsafe withReader { Int(unsafe wkJPEGReaderOutputWidth($0)) } }
     /// `output_height`.
-    public var outputHeight: Int { Int(unsafe wkJPEGReaderOutputHeight(reader)) }
+    public var outputHeight: Int { unsafe withReader { Int(unsafe wkJPEGReaderOutputHeight($0)) } }
     /// `output_scanline`: the next row the output gives.
-    public var outputScanline: Int { Int(unsafe wkJPEGReaderOutputScanline(reader)) }
+    public var outputScanline: Int { unsafe withReader { Int(unsafe wkJPEGReaderOutputScanline($0)) } }
     /// `input_scan_number`.
-    public var inputScanNumber: Int { Int(unsafe wkJPEGReaderInputScanNumber(reader)) }
+    public var inputScanNumber: Int { unsafe withReader { Int(unsafe wkJPEGReaderInputScanNumber($0)) } }
     /// `output_scan_number`.
-    public var outputScanNumber: Int { Int(unsafe wkJPEGReaderOutputScanNumber(reader)) }
+    public var outputScanNumber: Int { unsafe withReader { Int(unsafe wkJPEGReaderOutputScanNumber($0)) } }
     /// `jpeg_input_complete`.
-    public var inputComplete: Bool { unsafe wkJPEGReaderInputComplete(reader) }
+    public var inputComplete: Bool { unsafe withReader { unsafe wkJPEGReaderInputComplete($0) } }
 
     /// The saved markers, in file order.
     public var savedMarkers: [Marker] {
-        let reader = unsafe self.reader
-        let count = unsafe wkJPEGReaderMarkerCount(reader)
-        var markers: [Marker] = []
-        for index in 0..<count {
-            let length = unsafe wkJPEGReaderMarkerLength(reader, index)
-            var data = [UInt8](repeating: 0, count: length)
-            let copied = data.withUnsafeMutableBufferPointer { buffer in
-                guard let base = buffer.baseAddress else {
-                    return 0
+        unsafe withReader { reader in
+            let count = unsafe wkJPEGReaderMarkerCount(reader)
+            var markers: [Marker] = []
+            for index in 0..<count {
+                let length = unsafe wkJPEGReaderMarkerLength(reader, index)
+                var data = [UInt8](repeating: 0, count: length)
+                let copied = data.withUnsafeMutableBufferPointer { buffer in
+                    guard let base = buffer.baseAddress else {
+                        return 0
+                    }
+                    return unsafe wkJPEGReaderMarkerData(reader, index, base, buffer.count)
                 }
-                return unsafe wkJPEGReaderMarkerData(reader, index, base, buffer.count)
+                if copied != length {
+                    data = []
+                }
+                markers.append(Marker(marker: unsafe wkJPEGReaderMarkerCode(reader, index), data: data))
             }
-            if copied != length {
-                data = []
-            }
-            markers.append(Marker(marker: unsafe wkJPEGReaderMarkerCode(reader, index), data: data))
+            return markers
         }
-        return markers
     }
 }

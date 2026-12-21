@@ -63,6 +63,7 @@ public:
     static RefPtr<AudioSourceProviderAVFObjC> create(AVPlayerItem*);
     virtual ~AudioSourceProviderAVFObjC();
 
+    void clearPlayerItem();
     void setAudioTrack(AVAssetTrack *);
 
     using AudioCallback = Function<void(uint64_t startFrame, uint64_t numberOfFrames, bool needFlush)>;

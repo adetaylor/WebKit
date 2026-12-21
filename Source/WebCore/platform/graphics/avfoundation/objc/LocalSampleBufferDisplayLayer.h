@@ -96,8 +96,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { SampleBufferDisplayLayer::ref(); }
-    void deref() const { SampleBufferDisplayLayer::deref(); }
+    SWIFT_UNSAFE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 #endif
 
 private:
@@ -137,6 +137,11 @@ private:
     FrameRateMonitor m_frameRateMonitor WTF_GUARDED_BY_CAPABILITY(workQueue());
 #endif
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+#ifdef __swift__
+inline void LocalSampleBufferDisplayLayer::ref() const { SampleBufferDisplayLayer::ref(); }
+inline void LocalSampleBufferDisplayLayer::deref() const { SampleBufferDisplayLayer::deref(); }
+#endif
 
 inline void LocalSampleBufferDisplayLayer::setRenderPolicy(RenderPolicy renderPolicy)
 {

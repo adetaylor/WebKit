@@ -98,8 +98,8 @@ func withContents<R>(of buffer: (any MTLBuffer)?, _ body: (inout MutableRawSpan)
 
 // Copies `source` into the contents of `buffer` at `offset`. Traps unless it fits.
 @inline(__always)
-func copyBytes(_ source: RawSpan, toContentsOf buffer: (any MTLBuffer)?, at offset: UInt64) {
-    withContents(of: buffer) { contents in
+func copyBytes(_ source: RawSpan, toContentsOf buffer: any MTLBuffer, at offset: UInt64) {
+    buffer.withContents { contents in
         guard let byteOffset = Int(exactly: offset) else {
             preconditionFailure("The offset is outside the contents")
         }
@@ -109,11 +109,7 @@ func copyBytes(_ source: RawSpan, toContentsOf buffer: (any MTLBuffer)?, at offs
 
 // Reads `count` bytes of the CPU-visible contents of `buffer` starting at `offset` as a RawSpan.
 @inline(__always)
-func withCopiedBytes<R>(of buffer: (any MTLBuffer)?, at offset: UInt64, count: Int, _ body: (RawSpan) -> R) -> R {
-    guard let buffer else {
-        precondition(offset == 0 && count == 0, "The range is outside the contents")
-        return body(unsafe RawSpan(_unsafeBytes: UnsafeRawBufferPointer(start: nil, count: 0)))
-    }
+func withCopiedBytes<R>(of buffer: any MTLBuffer, at offset: UInt64, count: Int, _ body: (RawSpan) -> R) -> R {
     let byteCount = buffer.length
     guard let byteOffset = Int(exactly: offset), count >= 0, byteOffset <= byteCount, count <= byteCount &- byteOffset else {
         preconditionFailure("The range is outside the contents")
@@ -132,12 +128,34 @@ func withCopiedBytes<R>(of buffer: (any MTLBuffer)?, at offset: UInt64, count: I
 
 // Zeroes `count` bytes of the contents of `buffer` from `offset`. Traps unless they fit.
 @inline(__always)
-func zeroContents(of buffer: (any MTLBuffer)?, at offset: UInt64, count: UInt64) {
-    withContents(of: buffer) { contents in
+func zeroContents(of buffer: any MTLBuffer, at offset: UInt64, count: UInt64) {
+    buffer.withContents { contents in
         guard let byteOffset = Int(exactly: offset), let byteCount = Int(exactly: count) else {
             preconditionFailure("The range is outside the contents")
         }
         contents.zeroBytes(at: byteOffset, count: byteCount)
+    }
+}
+
+// An MTLArgumentEncoder bound to a verified non-nil destination MTLBuffer, making null-buffer argument encoding
+// impossible at compile time.
+struct BoundArgumentEncoder: ~Copyable {
+    private let encoder: any MTLArgumentEncoder
+
+    init?(encoder: any MTLArgumentEncoder, buffer: (any MTLBuffer)?, offset: Int = 0) {
+        guard let buffer, offset >= 0, offset <= buffer.length, encoder.encodedLength <= buffer.length - offset else {
+            return nil
+        }
+        encoder.setArgumentBuffer(buffer, offset: offset)
+        self.encoder = encoder
+    }
+
+    func setRequiredBuffer(_ buffer: any MTLBuffer, offset: Int = 0, index: Int) {
+        encoder.setBuffer(buffer, offset: offset, index: index)
+    }
+
+    func setIndirectCommandBuffer(_ icb: any MTLIndirectCommandBuffer, index: Int) {
+        encoder.setIndirectCommandBuffer(icb, index: index)
     }
 }
 
