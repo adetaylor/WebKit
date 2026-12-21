@@ -44,26 +44,12 @@ internal import wtf
 
 // LOG_WITH_STREAM(Scrolling, ...): writeMessage runs only while the channel is on.
 func logScrolling(_ writeMessage: (inout WTF.TextStream) -> Void) {
-    #if !LOG_DISABLED
-    guard WebCore.LogChannel.Scrolling().state != .Off else {
-        return
-    }
-    var stream = WTF.TextStream(.SingleLine)
-    writeMessage(&stream)
-    WTF.logPreformatted(WebCore.LogChannel.Scrolling(), stream.release())
-    #endif
+    WebCore.LogChannel.Scrolling().debugLog(stream: writeMessage)
 }
 
 // LOG_WITH_STREAM(ScrollingTree, ...): writeMessage runs only while the channel is on.
 func logScrollingTree(_ writeMessage: (inout WTF.TextStream) -> Void) {
-    #if !LOG_DISABLED
-    guard WebCore.LogChannel.ScrollingTree().state != .Off else {
-        return
-    }
-    var stream = WTF.TextStream(.SingleLine)
-    writeMessage(&stream)
-    WTF.logPreformatted(WebCore.LogChannel.ScrollingTree(), stream.release())
-    #endif
+    WebCore.LogChannel.ScrollingTree().debugLog(stream: writeMessage)
 }
 
 // Duration of a few frames so that we stay active for sequence of wheel events.
@@ -176,14 +162,16 @@ nonisolated func commitScrollingTreeState(
     var frameHostingNode: WebCore.ScrollingTreeFrameHostingNode?
 
     if let hostingContextIdentifier {
-        logScrolling { stream in
-            stream.appendUTF8("ScrollingTree::commitTreeState - starting hosted tree commit for hosting context ID:  ".utf8.span)
-            stream.append(hostingContextIdentifier)
-        }
-        guard let hostingNode = locked.hostingNodeForHostedSubtree(hostingContextIdentifier).get() else {
-            logScrolling { stream in
-                stream.appendUTF8("ScrollingTree::commitTreeState - parent not present for hosted tree commit".utf8.span)
+        WebCore.LogChannel.Scrolling()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollingTree::commitTreeState - starting hosted tree commit for hosting context ID:  ".utf8.span)
+                stream.append(hostingContextIdentifier)
             }
+        guard let hostingNode = locked.hostingNodeForHostedSubtree(hostingContextIdentifier).get() else {
+            WebCore.LogChannel.Scrolling()
+                .debugLog { stream in
+                    stream.appendUTF8("ScrollingTree::commitTreeState - parent not present for hosted tree commit".utf8.span)
+                }
             return .NeedsHostingNode
         }
         frameHostingNode = hostingNode
@@ -255,10 +243,11 @@ nonisolated func commitScrollingTreeState(
     unvisitedNodes.sort { $0.key < $1.key }
     for unvisitedNode in unvisitedNodes {
         let nodeID = unvisitedNode.nodeID
-        logScrolling { stream in
-            stream.appendUTF8("ScrollingTree::commitTreeState - removing unvisited node ".utf8.span)
-            stream.append(nodeID)
-        }
+        WebCore.LogChannel.Scrolling()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollingTree::commitTreeState - removing unvisited node ".utf8.span)
+                stream.append(nodeID)
+            }
         if let frameHostingNode {
             locked.removeNode(nodeID, frameHostingNode)
         } else {

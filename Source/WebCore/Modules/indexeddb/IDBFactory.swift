@@ -43,19 +43,12 @@ internal import wtf
 
 // LOG_WITH_STREAM(IndexedDB, ...): writeMessage runs only while the channel is on.
 func logIndexedDB(_ channel: WTFLogChannel = WebCore.LogChannel.IndexedDB(), _ writeMessage: (inout WTF.TextStream) -> Void) {
-    guard channel.state != .Off else {
-        return
-    }
-    var stream = WTF.TextStream(.SingleLine)
-    writeMessage(&stream)
-    WTF.logPreformatted(channel, stream.release())
+    channel.debugLog(stream: writeMessage)
 }
 
 // LOG(IndexedDB, ...): message is made only while the channel is on.
 func logIndexedDB(_ message: @autoclosure () -> Swift.String) {
-    logIndexedDB { stream in
-        stream.appendUTF8(message().utf8.span)
-    }
+    WebCore.LogChannel.IndexedDB().debugLog.log("\(message())")
 }
 
 extension WebCore.IDBFactory {
@@ -67,9 +60,10 @@ extension WebCore.IDBFactory {
         _ name: WTF.String,
         _ version: WebCore.IDBFactoryOptionalVersion
     ) -> WebCore.IDBFactoryOpenResult {
-        logIndexedDB(WebCore.LogChannel.IndexedDB()) { stream in
-            stream.appendUTF8("IDBFactory::open".utf8.span)
-        }
+        WebCore.LogChannel.IndexedDB()
+            .debugLog { stream in
+                stream.appendUTF8("IDBFactory::open".utf8.span)
+            }
 
         if let version = version.value, version == 0 {
             return .init(consuming: WebCore.Exception(.TypeError, WTF.String("IDBFactory.open() called with a version of 0")))
@@ -109,12 +103,13 @@ extension WebCore.IDBFactory {
             return .init(consuming: WebCore.Exception(.TypeError, WTF.String("IDBFactory.open() called with an invalid security origin")))
         }
 
-        logIndexedDB(WebCore.LogChannel.IndexedDBOperations()) { stream in
-            stream.appendUTF8("IDB opening database: ".utf8.span)
-            stream.append(name)
-            stream.appendUTF8(" ".utf8.span)
-            stream.append(version)
-        }
+        WebCore.LogChannel.IndexedDBOperations()
+            .debugLog { stream in
+                stream.appendUTF8("IDB opening database: ".utf8.span)
+                stream.append(name)
+                stream.appendUTF8(" ".utf8.span)
+                stream.append(version)
+            }
 
         return .init(consuming: connectionProxy.get().openDatabase(context, databaseIdentifier, version))
     }
@@ -123,10 +118,11 @@ extension WebCore.IDBFactory {
     @cxx
     @implementation
     public func deleteDatabase(_ context: WebCore.ScriptExecutionContext, _ name: WTF.String) -> WebCore.IDBFactoryOpenResult {
-        logIndexedDB(WebCore.LogChannel.IndexedDB()) { stream in
-            stream.appendUTF8("IDBFactory::deleteDatabase - ".utf8.span)
-            stream.append(name)
-        }
+        WebCore.LogChannel.IndexedDB()
+            .debugLog { stream in
+                stream.appendUTF8("IDBFactory::deleteDatabase - ".utf8.span)
+                stream.append(name)
+            }
 
         let connectionProxy = ensureConnectionProxy(context)
 
@@ -150,10 +146,11 @@ extension WebCore.IDBFactory {
             )
         }
 
-        logIndexedDB(WebCore.LogChannel.IndexedDBOperations()) { stream in
-            stream.appendUTF8("IDB deleting database: ".utf8.span)
-            stream.append(name)
-        }
+        WebCore.LogChannel.IndexedDBOperations()
+            .debugLog { stream in
+                stream.appendUTF8("IDB deleting database: ".utf8.span)
+                stream.append(name)
+            }
 
         return .init(consuming: connectionProxy.get().deleteDatabase(context, databaseIdentifier))
     }

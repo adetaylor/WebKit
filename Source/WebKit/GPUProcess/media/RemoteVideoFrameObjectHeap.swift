@@ -127,11 +127,6 @@ private final class DispatchSemaphore: @unchecked Sendable {
 #if WTF_PLATFORM_COCOA
 import os
 
-// RELEASE_LOG_ERROR(WebRTC, ...).
-private var releaseLog: os.Logger {
-    os.Logger(WTF.osLog(WebKit.LogChannel.WebRTC()))
-}
-
 private typealias ProxyProcessorMessages = VideoFrameHeap.RemoteVideoFrameObjectHeapProxyProcessorMessages
 
 // What converts the frames the web process reads back: their rotation, and their conversion to 32-bit BGRA.
@@ -483,7 +478,7 @@ final class VideoFrameHeap: Sendable {
                 return HeapFrame(pixelBuffer: rotated, rotation: 0, isMirrored: false)
             }.pixelBuffer
             guard let rotated else {
-                releaseLog.error("RemoteVideoFrameObjectHeap::convertFrameBuffer rotation failed")
+                WebKit.LogChannel.WebRTC().releaseLog.error("RemoteVideoFrameObjectHeap::convertFrameBuffer rotation failed")
                 ProxyProcessorMessages.newConvertedVideoFrameBuffer(on: connection, to: 0, frame: nil)
                 return destinationColorSpace
             }
@@ -504,7 +499,7 @@ final class VideoFrameHeap: Sendable {
                 return HeapFrame(pixelBuffer: WebCore.copyConvertedPixelBuffer(&sessions.conformer!, inputBuffer), rotation: 0, isMirrored: false)
             }.pixelBuffer
             guard let converted else {
-                releaseLog.error("RemoteVideoFrameObjectHeap::convertFrameBuffer conformer failed")
+                WebKit.LogChannel.WebRTC().releaseLog.error("RemoteVideoFrameObjectHeap::convertFrameBuffer conformer failed")
                 ProxyProcessorMessages.newConvertedVideoFrameBuffer(on: connection, to: 0, frame: nil)
                 return destinationColorSpace
             }

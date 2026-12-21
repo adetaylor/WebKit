@@ -30,13 +30,10 @@ extension WebCore.MediaPlaybackTargetPickerMac {
     @implementation
     override public func invalidatePlaybackTargets() {
         // LOG(Media, ...): the message is built only while the channel is on.
-        #if !LOG_DISABLED
-        if WebCore.LogChannel.Media().state != .Off {
-            var stream = WTF.TextStream(.SingleLine)
-            stream.appendUTF8("MediaPlaybackTargetPickerMac::invalidatePlaybackTargets".utf8.span)
-            WTF.logPreformatted(WebCore.LogChannel.Media(), stream.release())
-        }
-        #endif
+        WebCore.LogChannel.Media()
+            .debugLog { stream in
+                stream.appendUTF8("MediaPlaybackTargetPickerMac::invalidatePlaybackTargets".utf8.span)
+            }
         clearRoutePicker()
         currentDeviceDidChange()
     }

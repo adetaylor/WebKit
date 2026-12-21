@@ -48,22 +48,6 @@ import os
 #endif
 internal import wtf
 
-#if canImport(os)
-private let scrollAnchoringLogger = Logger(subsystem: "com.apple.WebKit", category: "ScrollAnchoring")
-#endif
-
-// LOG_WITH_STREAM(ScrollAnchoring, ...): writeMessage runs only while the channel is on.
-private func logScrollAnchoring(_ writeMessage: (inout WTF.TextStream) -> Void) {
-    #if !LOG_DISABLED
-    guard WebCore.LogChannel.ScrollAnchoring().state != .Off else {
-        return
-    }
-    var stream = WTF.TextStream(.SingleLine)
-    writeMessage(&stream)
-    WTF.logPreformatted(WebCore.LogChannel.ScrollAnchoring(), stream.release())
-    #endif
-}
-
 private func isSameRenderer(_ a: WebCore.RenderObject?, _ b: WebCore.RenderObject?) -> Bool {
     WebCore.RenderObject.isSameRenderer(a, b)
 }
@@ -182,11 +166,12 @@ extension WebCore.ScrollAnchoringController {
             return
         }
 
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController::scrollPositionChanged() to ".utf8.span)
-            stream.append(owningScrollPosition())
-            stream.appendUTF8(" - clearing scroll anchor".utf8.span)
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController::scrollPositionChanged() to ".utf8.span)
+                stream.append(owningScrollPosition())
+                stream.appendUTF8(" - clearing scroll anchor".utf8.span)
+            }
 
         if owningScrollType() == .User {
             resetDisablementHeuristicField()
@@ -246,14 +231,15 @@ extension WebCore.ScrollAnchoringController {
     func notifyChildHadSuppressingStyleChange(_ renderer: WebCore.RenderElement) {
         let scrollerBox = scrollableAreaBox()!
 
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-            writeAddress(&stream)
-            stream.appendUTF8(" notifyChildHadSuppressingStyleChange() for ".utf8.span)
-            stream.append(scrollerBox)
-            stream.appendUTF8(" for ".utf8.span)
-            stream.append(renderer)
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                writeAddress(&stream)
+                stream.appendUTF8(" notifyChildHadSuppressingStyleChange() for ".utf8.span)
+                stream.append(scrollerBox)
+                stream.appendUTF8(" for ".utf8.span)
+                stream.append(renderer)
+            }
 
         scrollerBox.setScrollAnchoringSuppressionStyleChanged(true)
     }
@@ -358,14 +344,15 @@ extension WebCore.ScrollAnchoringController {
 
         // This takes scroll padding into account
         let intersectionRect = WebCore.intersection(rects.boundsRelativeToScrolledContent, rects.scrollerContentsVisibleRect)
-        logScrollAnchoring { stream in
-            stream.appendUTF8(" bounds in scrolled content ".utf8.span)
-            stream.append(rects.boundsRelativeToScrolledContent)
-            stream.appendUTF8(" scroller viewport ".utf8.span)
-            stream.append(rects.scrollerContentsVisibleRect)
-            stream.appendUTF8(" intersectionRect ".utf8.span)
-            stream.append(intersectionRect)
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8(" bounds in scrolled content ".utf8.span)
+                stream.append(rects.boundsRelativeToScrolledContent)
+                stream.appendUTF8(" scroller viewport ".utf8.span)
+                stream.append(rects.scrollerContentsVisibleRect)
+                stream.appendUTF8(" intersectionRect ".utf8.span)
+                stream.append(intersectionRect)
+            }
 
         if intersectionRect.isEmpty() {
             return .Exclude
@@ -382,14 +369,15 @@ extension WebCore.ScrollAnchoringController {
         }
 
         let status = examineAnchorCandidate(object)
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-            writeAddress(&stream)
-            stream.appendUTF8(" findAnchorRecursive() element: ".utf8.span)
-            stream.append(object)
-            stream.appendUTF8(" examination result: ".utf8.span)
-            stream.appendUTF8(status.name.utf8.span)
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                writeAddress(&stream)
+                stream.appendUTF8(" findAnchorRecursive() element: ".utf8.span)
+                stream.append(object)
+                stream.appendUTF8(" examination result: ".utf8.span)
+                stream.appendUTF8(status.name.utf8.span)
+            }
 
         if Self.isViableStatus(status) {
             setAnchorObjectField(object)
@@ -434,22 +422,24 @@ extension WebCore.ScrollAnchoringController {
         }
 
         guard let anchorObject = anchorObjectField() else {
-            logScrollAnchoring { stream in
-                stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-                writeAddress(&stream)
-                stream.appendUTF8(" chooseAnchorElement() failed to find anchor".utf8.span)
-            }
+            WebCore.LogChannel.ScrollAnchoring()
+                .debugLog { stream in
+                    stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                    writeAddress(&stream)
+                    stream.appendUTF8(" chooseAnchorElement() failed to find anchor".utf8.span)
+                }
             return
         }
 
         let offset = computeOffsetFromOwningScroller(anchorObject, scrollerBox)
         setLastAnchorOffsetField(offset)
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController::chooseAnchorElement() found anchor: ".utf8.span)
-            stream.append(anchorObject)
-            stream.appendUTF8(" offset: ".utf8.span)
-            stream.append(offset)
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController::chooseAnchorElement() found anchor: ".utf8.span)
+                stream.append(anchorObject)
+                stream.appendUTF8(" offset: ".utf8.span)
+                stream.append(offset)
+            }
     }
 
     // https://drafts.csswg.org/css-scroll-anchoring/#suppression-triggers
@@ -489,16 +479,17 @@ extension WebCore.ScrollAnchoringController {
     func updateBeforeLayout() {
         let scrollerBox = scrollableAreaBox()!
 
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-            writeAddress(&stream)
-            stream.appendUTF8(" on ".utf8.span)
-            stream.append(scrollerBox)
-            stream.appendUTF8(" updateBeforeLayout() - scroll position ".utf8.span)
-            stream.append(owningScrollPosition())
-            stream.appendUTF8(" queued ".utf8.span)
-            stream.append(isQueuedForScrollPositionUpdateField())
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                writeAddress(&stream)
+                stream.appendUTF8(" on ".utf8.span)
+                stream.append(scrollerBox)
+                stream.appendUTF8(" updateBeforeLayout() - scroll position ".utf8.span)
+                stream.append(owningScrollPosition())
+                stream.appendUTF8(" queued ".utf8.span)
+                stream.append(isQueuedForScrollPositionUpdateField())
+            }
 
         if Self.shouldDisableScrollAnchoringQuirk(scrollerBox) {
             invalidate()
@@ -527,11 +518,12 @@ extension WebCore.ScrollAnchoringController {
 
             chooseAnchorElement(document, scrollerBox)
             if !hasAnchorElement() {
-                logScrollAnchoring { stream in
-                    stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-                    writeAddress(&stream)
-                    stream.appendUTF8(" updateBeforeLayout() - did not find anchor".utf8.span)
-                }
+                WebCore.LogChannel.ScrollAnchoring()
+                    .debugLog { stream in
+                        stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                        writeAddress(&stream)
+                        stream.appendUTF8(" updateBeforeLayout() - did not find anchor".utf8.span)
+                    }
                 return
             }
         }
@@ -539,18 +531,19 @@ extension WebCore.ScrollAnchoringController {
         let suppressed = anchoringSuppressedByStyleChange()
         setAnchoringSuppressedByStyleChangeField(suppressed)
 
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-            writeAddress(&stream)
-            stream.appendUTF8(" updateBeforeLayout() - anchor ".utf8.span)
-            if let anchorObject = anchorObjectField() {
-                stream.append(anchorObject)
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                writeAddress(&stream)
+                stream.appendUTF8(" updateBeforeLayout() - anchor ".utf8.span)
+                if let anchorObject = anchorObjectField() {
+                    stream.append(anchorObject)
+                }
+                stream.appendUTF8(" offset ".utf8.span)
+                stream.append(lastAnchorOffsetField())
+                stream.appendUTF8(" suppressedByStyleChange ".utf8.span)
+                stream.append(suppressed)
             }
-            stream.appendUTF8(" offset ".utf8.span)
-            stream.append(lastAnchorOffsetField())
-            stream.appendUTF8(" suppressedByStyleChange ".utf8.span)
-            stream.append(suppressed)
-        }
 
         queueForScrollPositionUpdate()
         setIsQueuedForScrollPositionUpdateField(true)
@@ -560,20 +553,21 @@ extension WebCore.ScrollAnchoringController {
     @cxx
     @implementation
     func adjustScrollPositionForAnchoring() {
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-            writeAddress(&stream)
-            stream.appendUTF8(" adjustScrollPositionForAnchoring() - anchor ".utf8.span)
-            stream.append(anchorObjectField())
-            stream.appendUTF8(" offset ".utf8.span)
-            stream.append(lastAnchorOffsetField())
-            stream.appendUTF8(" suppressedByStyleChange  ".utf8.span)
-            stream.append(isAnchoringSuppressedByStyleChangeField())
-            stream.appendUTF8(" in scroll event ".utf8.span)
-            stream.append(inScrollEventCountField() != 0)
-            stream.appendUTF8(" in suppression scope ".utf8.span)
-            stream.append(suppressionCountField() != 0)
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                writeAddress(&stream)
+                stream.appendUTF8(" adjustScrollPositionForAnchoring() - anchor ".utf8.span)
+                stream.append(anchorObjectField())
+                stream.appendUTF8(" offset ".utf8.span)
+                stream.append(lastAnchorOffsetField())
+                stream.appendUTF8(" suppressedByStyleChange  ".utf8.span)
+                stream.append(isAnchoringSuppressedByStyleChangeField())
+                stream.appendUTF8(" in scroll event ".utf8.span)
+                stream.append(inScrollEventCountField() != 0)
+                stream.appendUTF8(" in suppression scope ".utf8.span)
+                stream.append(suppressionCountField() != 0)
+            }
 
         // FIXME: Test for running animated scrolls?
         let suppressionCount = suppressionCountField()
@@ -628,9 +622,10 @@ extension WebCore.ScrollAnchoringController {
 
         if disabledByHeuristicField(roundedAdjustment) {
             #if canImport(os)
-            scrollAnchoringLogger.log(
-                "ScrollAnchoringController::adjustScrollPositionForAnchoring() is main frame: \(self.frameView().frame().isMainFrame(), privacy: .public), is main scroller: \(!self.owningScrollableAreaIsRenderLayer(), privacy: .public), adjustment (\(adjustment.width(), format: .fixed(precision: 2), privacy: .public), \(adjustment.height(), format: .fixed(precision: 2), privacy: .public)) disabled by heuristic"
-            )
+            WebCore.LogChannel.ScrollAnchoring().releaseLog
+                .log(
+                    "ScrollAnchoringController::adjustScrollPositionForAnchoring() is main frame: \(self.frameView().frame().isMainFrame(), privacy: .public), is main scroller: \(!self.owningScrollableAreaIsRenderLayer(), privacy: .public), adjustment (\((adjustment.width() * 100).rounded() / 100, privacy: .public), \((adjustment.height() * 100).rounded() / 100, privacy: .public)) disabled by heuristic"
+                )
             #endif
             return
         }
@@ -639,22 +634,24 @@ extension WebCore.ScrollAnchoringController {
         let newScrollPosition = WebCore.ScrollPosition(currentPosition.x() &+ roundedAdjustment.width(), currentPosition.y() &+ roundedAdjustment.height())
 
         #if canImport(os)
-        scrollAnchoringLogger.log(
-            "ScrollAnchoringController::adjustScrollPositionForAnchoring() is main frame: \(self.frameView().frame().isMainFrame(), privacy: .public), is main scroller: \(!self.owningScrollableAreaIsRenderLayer(), privacy: .public), adjusting from (\(currentPosition.x(), privacy: .public), \(currentPosition.y(), privacy: .public)) to (\(newScrollPosition.x(), privacy: .public), \(newScrollPosition.y(), privacy: .public))"
-        )
+        WebCore.LogChannel.ScrollAnchoring().releaseLog
+            .log(
+                "ScrollAnchoringController::adjustScrollPositionForAnchoring() is main frame: \(self.frameView().frame().isMainFrame(), privacy: .public), is main scroller: \(!self.owningScrollableAreaIsRenderLayer(), privacy: .public), adjusting from (\(currentPosition.x(), privacy: .public), \(currentPosition.y(), privacy: .public)) to (\(newScrollPosition.x(), privacy: .public), \(newScrollPosition.y(), privacy: .public))"
+            )
         #endif
-        logScrollAnchoring { stream in
-            stream.appendUTF8("ScrollAnchoringController ".utf8.span)
-            writeAddress(&stream)
-            stream.appendUTF8(" adjustScrollPositionForAnchoring() for scroller element: ".utf8.span)
-            stream.append(scrollableAreaBox())
-            stream.appendUTF8(" anchor: ".utf8.span)
-            stream.append(anchorObject)
-            stream.appendUTF8(" adjusting from ".utf8.span)
-            stream.append(currentPosition)
-            stream.appendUTF8(" to ".utf8.span)
-            stream.append(newScrollPosition)
-        }
+        WebCore.LogChannel.ScrollAnchoring()
+            .debugLog { stream in
+                stream.appendUTF8("ScrollAnchoringController ".utf8.span)
+                writeAddress(&stream)
+                stream.appendUTF8(" adjustScrollPositionForAnchoring() for scroller element: ".utf8.span)
+                stream.append(scrollableAreaBox())
+                stream.appendUTF8(" anchor: ".utf8.span)
+                stream.append(anchorObject)
+                stream.appendUTF8(" adjusting from ".utf8.span)
+                stream.append(currentPosition)
+                stream.appendUTF8(" to ".utf8.span)
+                stream.append(newScrollPosition)
+            }
 
         scrollOwningScrollableArea(newScrollPosition, adjustment)
     }

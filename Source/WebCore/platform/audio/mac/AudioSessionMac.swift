@@ -46,16 +46,6 @@ internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 
-/// LOG(Media, message).
-private func logMedia(_ message: @autoclosure () -> Swift.String) {
-    #if !LOG_DISABLED
-    guard WebCore.LogChannel.Media().state != .Off else {
-        return
-    }
-    WTF.logPreformatted(WebCore.LogChannel.Media(), wtfStringFromSwift(message()))
-    #endif
-}
-
 private let mediaLogger = Logger(subsystem: "com.apple.WebKit", category: "Media")
 
 #if ENABLE_ROUTING_ARBITRATION
@@ -316,7 +306,7 @@ extension WebCore.AudioSessionMac {
 
                 // FIXME: Do we need to reset sample rate and buffer size for the new default device?
                 if defaultRouteChanged == .Yes {
-                    logMedia("AudioSessionMac::setCategory() - defaultRouteChanged!")
+                    WebCore.LogChannel.Media().debugLog.log("AudioSessionMac::setCategory() - defaultRouteChanged!")
                 }
             }
         )
@@ -370,9 +360,12 @@ extension WebCore.AudioSessionMac {
             m_bufferSize = WebCore.AudioSessionMac.OptionalSize(UInt(bufferSizeOut))
             notifyBufferSizeDidChange()
             notifyAudioSessionObservers { $0.audioSessionConfigurationDidChange() }
-            logMedia("AudioSessionMac::setPreferredBufferSize(\(requestedSize))")
+            WebCore.LogChannel.Media().debugLog.log("AudioSessionMac::setPreferredBufferSize(\(requestedSize))")
         } else {
-            logMedia("AudioSessionMac::setPreferredBufferSize(\(requestedSize)) - failed with error \(result)")
+            WebCore.LogChannel.Media().debugLog
+                .log(
+                    "AudioSessionMac::setPreferredBufferSize(\(requestedSize)) - failed with error \(result)"
+                )
         }
     }
 

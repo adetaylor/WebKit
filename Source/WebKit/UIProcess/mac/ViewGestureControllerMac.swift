@@ -55,16 +55,13 @@ extension WebKit.ViewGestureController {
 
         let currentScaleFactor = page.pageScaleFactor()
 
-        #if !LOG_DISABLED
-        if WebKit.LogChannel.ViewGestures().state != .Off {
-            var stream = WTF.TextStream(.SingleLine)
-            stream.appendUTF8("ViewGestureController::didCollectGeometryForSmartMagnificationGesture - gesture location ".utf8.span)
-            stream.append(gestureLocationInViewCoordinates)
-            stream.appendUTF8(" absoluteTargetRect ".utf8.span)
-            stream.append(absoluteTargetRect)
-            WTF.logPreformatted(WebKit.LogChannel.ViewGestures(), stream.release())
-        }
-        #endif
+        WebKit.LogChannel.ViewGestures()
+            .debugLog { stream in
+                stream.appendUTF8("ViewGestureController::didCollectGeometryForSmartMagnificationGesture - gesture location ".utf8.span)
+                stream.append(gestureLocationInViewCoordinates)
+                stream.appendUTF8(" absoluteTargetRect ".utf8.span)
+                stream.append(absoluteTargetRect)
+            }
 
         var absoluteTargetRect = absoluteTargetRect
         var visibleContentRect = visibleContentRect
