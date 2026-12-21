@@ -25,6 +25,7 @@
 # With the CG renderer in Swift, a set's messages are received in Swift (RemoteImageBufferSet.swift). C++ encodes the reply
 # to EndPrepareForDisplay, whose backend handle has no Swift form.
 [
+    CxxStreamSenders=WebKit::ImageBufferSetIdentifier,
     ExceptionForEnabledBy,
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,
