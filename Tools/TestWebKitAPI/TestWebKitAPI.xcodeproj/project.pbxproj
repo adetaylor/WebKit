@@ -943,6 +943,7 @@
 				WebCore/cocoa/WebCoreDecompressionSessionTests.mm,
 				WebCore/cocoa/WebCoreNSURLSession.mm,
 				WebCore/cocoa/XMLParsing.mm,
+				WebCore/CocoaLeavesBench.cpp,
 				WebCore/ColorTests.cpp,
 				WebCore/ComplexTextController.cpp,
 				WebCore/ContentExtensions.cpp,
