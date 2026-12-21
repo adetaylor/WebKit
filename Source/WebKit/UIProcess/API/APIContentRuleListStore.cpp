@@ -189,11 +189,6 @@ void ContentRuleListStore::callWithSource(SourceCallbackBox& completionHandler, 
     completionHandler(WTF::move(source));
 }
 
-void ContentRuleListStore::logAlways(WTF::String line)
-{
-    SAFE_WTFLOGALWAYS("%s", makeUTF8CString(line));
-}
-
 void ContentRuleListStore::callWithRuleList(RuleListCallbackBox& completionHandler, uint8_t storeError, int32_t compilerError, WTF::String identifier, WebKit::NetworkCache::Data mappedFile, ContentRuleListFileSections sections)
 {
     if (storeError)

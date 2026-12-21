@@ -387,14 +387,6 @@ private:
 static constexpr size_t largeOutgoingMessageQueueCountThreshold { 128 };
 constexpr Seconds largeOutgoingMessageQueueTimeThreshold { 20_s };
 
-// FIXME: Ask WTF instead once it gives Swift an accessor of g_wtfConfig's flag, which gates the os_log entries of WTFLogAlways() and LOG_ERROR().
-#if PLATFORM(COCOA) || OS(ANDROID)
-inline bool forwardsStandardErrorToOSLog() { return !g_wtfConfig.disableForwardingVPrintfStdErrToOSLog; }
-#else
-// The other ports have no flag, as WTFConfig.h has none: nothing forwards their standard error to os_log.
-inline bool forwardsStandardErrorToOSLog() { return false; }
-#endif
-
 // Sendable to Swift: a Connection is thread-safe reference counted, and sending on it is safe from any thread.
 class SWIFT_UNCHECKED_SENDABLE SWIFT_PRIVATE_FILEID("WebKitPlatform/ConnectionState.swift") Connection : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<Connection, WTF::DestructionThread::MainRunLoop> {
 public:
