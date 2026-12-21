@@ -36,8 +36,6 @@ import AppKit
 #endif
 
 final class CocoaPhoneNumberPossessionManager: PhoneNumberPossessionManaging {
-    private static let logger = Logger(subsystem: "com.apple.WebKit", category: "PhoneNumberPossession")
-
     private let platformManager: any WKPhoneNumberPossessionPlatformManaging
 
     nonisolated init(platformManager: any WKPhoneNumberPossessionPlatformManaging) {
@@ -86,9 +84,10 @@ final class CocoaPhoneNumberPossessionManager: PhoneNumberPossessionManaging {
             }
 
             let nsError = error as NSError
-            Self.logger.error(
-                "Phone number possession request failed: \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public)"
-            )
+            WebKit.LogChannel.PhoneNumberPossession().releaseLog
+                .error(
+                    "Phone number possession request failed: \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public)"
+                )
             throw CxxUnexpected(error: .Failed)
         }
     }

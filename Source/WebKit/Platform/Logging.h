@@ -134,6 +134,7 @@
     M(PageLoadObserver) \
     M(Pasteboard) \
     M(PerformanceLogging) \
+    M(PhoneNumberPossession) \
     M(PointerLock) \
     M(Plugins) \
     M(Printing) \
@@ -157,6 +158,7 @@
     M(Selection) \
     M(ServiceWorker) \
     M(SessionState) \
+    M(SeparatedImage) \
     M(SharedDisplayLists) \
     M(SharedWorker) \
     M(SiteIsolation) \
@@ -169,6 +171,7 @@
     M(TextInteraction) \
     M(Translation) \
     M(UIHitTesting) \
+    M(USDStageConverter) \
     M(UserContentController) \
     M(ViewGestures) \
     M(ViewState) \

@@ -91,8 +91,6 @@ func defaultTotalQuotaRatioValue() -> Double {
 //
 // Every function below is nonisolated and may run on any thread. The URLs are lazily initialised lets of Sendable types.
 
-private let directoryLog = Logger(subsystem: "com.apple.WebKit", category: "Storage")
-
 private func applicationOrProcessIdentifier() -> Swift.String {
     let identifier = Bundle.main.bundleIdentifier
     let processName = ProcessInfo.processInfo.processName
@@ -143,7 +141,7 @@ private func path(of url: URL, appending name: Swift.String, creating: Bool) -> 
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         } catch {
-            directoryLog.debug("Failed to create directory \(url.path)")
+            WebKit.LogChannel.Storage().releaseLog(ifEnabled: .Debug)?.debug("Failed to create directory \(url.path)")
         }
     }
     return WTF.String(url.absoluteURL.path)

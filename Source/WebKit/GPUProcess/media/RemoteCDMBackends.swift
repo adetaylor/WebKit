@@ -283,8 +283,6 @@ final class FairPlayCDMInstanceBackend: RemoteCDMInstanceBackend {
     }
 }
 
-private let fairPlayLog = os.Logger(subsystem: "com.apple.WebKit", category: "EME")
-
 // What a FairPlay instance reports, sent to the web process's RemoteCDMInstance, as the C++ CDMInstanceClient of the
 // registry sent it, until the web process removes the CDM that made the instance.
 final class RemoteFairPlayInstanceHost: FairPlayInstanceHosting {
@@ -368,11 +366,14 @@ final class RemoteFairPlaySessionHost: FairPlaySessionHosting {
         let identifier = logIdentifier
         switch level {
         case .always:
-            fairPlayLog.notice("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
+            WebKit.LogChannel.EME().releaseLog
+                .notice("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
         case .error:
-            fairPlayLog.error("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
+            WebKit.LogChannel.EME().releaseLog
+                .error("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
         case .info:
-            fairPlayLog.info("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
+            WebKit.LogChannel.EME().releaseLog
+                .info("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
         }
     }
 }

@@ -27,15 +27,12 @@ import os
 #if ENABLE_MODEL_PROCESS
 
 import WebKit_Internal
+import wtf
 
 #if canImport(USDKit)
 
 @_weakLinked import USDKit
 import UniformTypeIdentifiers
-
-extension os.Logger {
-    fileprivate static let usdStageConverter = Logger(subsystem: "com.apple.WebKit", category: "USDStageConverter")
-}
 
 private func usdStageType(forMIMEType mimeType: String) -> UTType {
     // model/usd and model/vnd.pixar.usd are unofficial types that nothing declares,
@@ -56,14 +53,14 @@ extension WKUSDStageConverter {
         do {
             stage = try USDStage(data, type: usdStageType(forMIMEType: mimeType))
         } catch {
-            Logger.usdStageConverter.error("WKUSDStageConverter: Failed to open stage: \(error)")
+            WebKit.LogChannel.USDStageConverter().releaseLog.error("WKUSDStageConverter: Failed to open stage: \(error)")
             return nil
         }
         do {
             // FIXME: radar://141774327
             return try stage.exportPackage(options: .preferSmallMeshFiles)
         } catch {
-            Logger.usdStageConverter.error("WKUSDStageConverter: Failed to export to USDZ: \(error)")
+            WebKit.LogChannel.USDStageConverter().releaseLog.error("WKUSDStageConverter: Failed to export to USDZ: \(error)")
             return nil
         }
     }

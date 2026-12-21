@@ -26,6 +26,7 @@
 import os
 @_weakLinked import RealityKit
 import WebKit_Internal
+import wtf
 
 @objc
 @implementation
@@ -232,7 +233,7 @@ extension WKSeparatedImageView {
 // MARK: - Extensions
 
 extension os.Logger {
-    static let separatedImage = Logger(subsystem: "com.apple.WebKit", category: "SeparatedImage")
+    static var separatedImage: Logger { WebKit.LogChannel.SeparatedImage().releaseLog }
 }
 
 #endif
