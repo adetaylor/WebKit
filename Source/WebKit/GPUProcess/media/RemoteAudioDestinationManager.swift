@@ -26,8 +26,7 @@
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
 import os
-
-private let destinationLog = os.Logger(subsystem: "com.apple.WebKit", category: "Media")
+import wtf
 
 // A GPU-process audio destination: an output unit that plays out the ring the web process writes, adds each quantum's
 // frames to the counter they share and signals the semaphore the web process waits on, all of which it owns.
@@ -57,7 +56,7 @@ private final class RemoteAudioDestination {
         frameCounter = unsafe SharedMemoryMapping(port: frameCount.port, size: frameCount.size, writable: true)
         self.renderSemaphore = AudioSemaphoreRight(port: renderSemaphore.port)
         self.prefersSpatialAudioExperience = prefersSpatialAudioExperience
-        destinationLog.log("RemoteAudioDestination::RemoteAudioDestination(\(identifier))")
+        WebKit.LogChannel.Media().releaseLog.log("RemoteAudioDestination::RemoteAudioDestination(\(identifier))")
         attachRing()
     }
 
@@ -72,20 +71,20 @@ private final class RemoteAudioDestination {
     func start() {
         let error = output.start()
         if error != 0 {
-            destinationLog.error("RemoteAudioDestination::start(\(self.identifier)) Failed to start AudioOutputUnit")
+            WebKit.LogChannel.Media().releaseLog.error("RemoteAudioDestination::start(\(self.identifier)) Failed to start AudioOutputUnit")
             return
         }
-        destinationLog.log("RemoteAudioDestination::start(\(self.identifier))")
+        WebKit.LogChannel.Media().releaseLog.log("RemoteAudioDestination::start(\(self.identifier))")
         isPlaying = true
     }
 
     func stop() {
         let error = output.stop()
         if error != 0 {
-            destinationLog.error("RemoteAudioDestination::stop(\(self.identifier)) Failed to stop AudioOutputUnit")
+            WebKit.LogChannel.Media().releaseLog.error("RemoteAudioDestination::stop(\(self.identifier)) Failed to stop AudioOutputUnit")
             return
         }
-        destinationLog.log("RemoteAudioDestination::stop(\(self.identifier))")
+        WebKit.LogChannel.Media().releaseLog.log("RemoteAudioDestination::stop(\(self.identifier))")
         isPlaying = false
     }
 

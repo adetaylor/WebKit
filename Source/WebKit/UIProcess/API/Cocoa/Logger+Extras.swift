@@ -22,9 +22,11 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import Foundation
+import WebKit_Internal
 import os
+import wtf
 
-extension Logger {
-    static let viewGestures = Logger(subsystem: "com.apple.WebKit", category: "ViewGestures")
-    static let pdf = Logger(subsystem: "com.apple.WebKit", category: "PDF")
+extension os.Logger {
+    static var viewGestures: os.Logger { WebKit.LogChannel.ViewGestures().releaseLog }
+    static var pdf: os.Logger { WebKit.LogChannel.PDF().releaseLog }
 }

@@ -28,6 +28,7 @@ import Darwin
 import WebKit_Internal
 internal import Synchronization
 internal import os
+import wtf
 
 private let deltaHistoryMaximumAge = 0.5
 private let deltaHistoryMaximumInterval = 0.15
@@ -38,8 +39,6 @@ private let idealCurveFrameInterval = 1.0 / 60.0
 private let retainedTableCapacity = 256
 // The tail deltas equalizeTailGaps() sorts with an insertion sort, at most; it sorts more with sort().
 private let insertionSortMaximumCount = 64
-
-private let scrollAnimationsLog = Logger(subsystem: "com.apple.WebKit", category: "ScrollAnimations")
 
 // WebEventPhase and WebWheelEventMomentumEndType values; MomentumEventDispatcher.cpp static_asserts them.
 private let phaseBegan: UInt8 = 1
@@ -882,19 +881,20 @@ private struct MomentumDispatcher: ~Copyable {
 // The log messages, out of line so the entries that can log hold no Logger.
 @inline(never)
 private func logNoAccelerationCurve() {
-    scrollAnimationsLog.log("MomentumEventDispatcher not using synthetic momentum phase: no acceleration curve")
+    WebKit.LogChannel.ScrollAnimations().releaseLog.log("MomentumEventDispatcher not using synthetic momentum phase: no acceleration curve")
 }
 
 @inline(never)
 private func logNoRawPlatformDelta() {
-    scrollAnimationsLog.log(
-        "MomentumEventDispatcher not using synthetic momentum phase: no raw platform delta on start event"
-    )
+    WebKit.LogChannel.ScrollAnimations().releaseLog
+        .log(
+            "MomentumEventDispatcher not using synthetic momentum phase: no raw platform delta on start event"
+        )
 }
 
 @inline(never)
 private func logInterruptingGesture() {
-    scrollAnimationsLog.log("MomentumEventDispatcher interrupting synthetic momentum phase")
+    WebKit.LogChannel.ScrollAnimations().releaseLog.log("MomentumEventDispatcher interrupting synthetic momentum phase")
 }
 
 // One axis of equalizeTailGaps().

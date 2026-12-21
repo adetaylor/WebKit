@@ -103,8 +103,6 @@ extension WebKit.PhoneNumberPossessionResult: CxxInitializableExpected {
 extension PhoneNumberPossessionController {
     @MainActor
     fileprivate final class Base {
-        private static let logger = Logger(subsystem: "com.apple.WebKit", category: "PhoneNumberPossession")
-
         private let manager: any PhoneNumberPossessionManaging
 
         private var requestTask: Task<Void, Never>?
@@ -142,7 +140,8 @@ extension PhoneNumberPossessionController {
             }
 
             guard let presentationAnchor else {
-                Self.logger.error("PhoneNumberPossessionController has no window to present a request in")
+                WebKit.LogChannel.PhoneNumberPossession().releaseLog
+                    .error("PhoneNumberPossessionController has no window to present a request in")
                 throw CxxUnexpected(error: .Failed)
             }
 

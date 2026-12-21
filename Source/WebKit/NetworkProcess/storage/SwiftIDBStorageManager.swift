@@ -26,10 +26,9 @@
 @_spi(IDBServer) internal import WebCore
 internal import WebCore_Private
 internal import WebKit_Internal
+internal import wtf
 #if canImport(os)
 import os
-
-private let indexedDBLog = os.Logger(subsystem: "com.apple.WebKit", category: "IndexedDB")
 #endif
 
 // One origin's IndexedDB databases in the network process.
@@ -367,7 +366,7 @@ final class IDBStorageManager {
         assert(queue.isCurrent())
         if core.tryCloseDatabase(identifier) {
             #if canImport(os)
-            indexedDBLog.log("Closed database")
+            WebKit.LogChannel.IndexedDB().releaseLog.log("Closed database")
             #endif
         }
     }

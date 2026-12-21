@@ -27,8 +27,7 @@ import WebKit_Internal
 @_spi(WebKitGPU) internal import WebCore
 import WebCore_Private
 import os
-
-private let audioSessionLog = os.Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
+import wtf
 
 private typealias AudioSessionMessages = RemoteAudioSessionProxy.RemoteAudioSessionMessages
 
@@ -436,9 +435,10 @@ final class AudioSessionArbiter: AudioSessionObserver {
                 consuming: .init { [self] succeeded in
                     MainActor.assumeIsolated {
                         if !succeeded {
-                            audioSessionLog.error(
-                                "RemoteAudioSessionProxyManager::beginCapturePreview unable to activate the audio session for a capture preview"
-                            )
+                            WebKit.LogChannel.WebRTC().releaseLog
+                                .error(
+                                    "RemoteAudioSessionProxyManager::beginCapturePreview unable to activate the audio session for a capture preview"
+                                )
                         }
                         if activation != capturePreviewActivationCount {
                             return
@@ -494,7 +494,8 @@ extension WebKit.GPUConnectionToWebProcess {
                     return
                 }
                 if alwaysOnLoggingAllowed {
-                    audioSessionLog.log("LocalAudioSessionRoutingArbitrator::beginRoutingArbitrationWithCategory \(category.rawValue)")
+                    WebKit.LogChannel.WebRTC().releaseLog
+                        .log("LocalAudioSessionRoutingArbitrator::beginRoutingArbitrationWithCategory \(category.rawValue)")
                 }
                 WebKit.sendBeginRoutingArbitration(ipcConnection, category, callback)
             },
