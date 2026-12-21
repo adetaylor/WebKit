@@ -186,13 +186,10 @@ public:
     // one (a later request or cancelPendingStatisticsProcessingRequest() replaces it).
     StatisticsStorePostVector takePendingPostsForSwift() { return std::exchange(m_pendingPosts, { }); }
     bool isPendingStatisticsProcessingRequestForSwift(uint64_t identifier) const { return m_pendingStatisticsProcessingRequestIdentifier == identifier; }
-    // The second part of updateCookieBlocking's round trip, once its main part is done.
-    void logCookieBlockingDoneForSwift();
     // The lists a cookie-blocking update sends, logged as the update logs them; all empty when there is none to send.
     RegistrableDomainsToBlockCookiesFor domainsToBlockCookiesFor();
     // The round trips' C++ parts, for the store's Swift on the statistics actor. Each Vector is the main part's
     // HashSet in its order, made a HashSet again in that order.
-    void logAboutToRemoveDataRecordsForSwift(const RegistrableDomainsToDeleteOrRestrictWebsiteDataFor&);
     void incrementRecordsDeletedCountForDomainsForSwift(RegistrableDomainVector&& domains) { incrementRecordsDeletedCountForDomains(registrableDomainHashSetFromVector(WTF::move(domains))); }
     StatisticsDataRecordRemovalWaiters takeDataRecordRemovalWaitersForSwift() { return StatisticsDataRecordRemovalWaiters { std::exchange(m_dataRecordRemovalCompletionHandlers, { }) }; }
     void grandfatherDataForDomainsForSwift(RegistrableDomainVector&&);

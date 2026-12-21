@@ -153,18 +153,6 @@ constexpr auto createUniqueIndexSubresourceUniqueRedirectsTo = "CREATE UNIQUE IN
 constexpr auto createUniqueIndexSubresourceUniqueRedirectsFrom = "CREATE UNIQUE INDEX IF NOT EXISTS SubresourceUniqueRedirectsFrom_subresourceDomainID_fromDomainID on SubresourceUniqueRedirectsFrom ( subresourceDomainID, fromDomainID )"_s;
 constexpr auto createUniqueIndexOperatingDates = "CREATE UNIQUE INDEX IF NOT EXISTS OperatingDates_year_month_monthDay on OperatingDates ( year, month, monthDay )"_s;
 
-static String domainsToString(const RegistrableDomainsToDeleteOrRestrictWebsiteDataFor& domainsToRemoveOrRestrictWebsiteDataFor)
-{
-    StringBuilder builder;
-    for (auto& domain : borrow(domainsToRemoveOrRestrictWebsiteDataFor.domainsToDeleteAllCookiesFor))
-        builder.append(builder.isEmpty() ? ""_s : ", "_s, domain.string(), "(all data)"_s);
-    for (auto& domain : borrow(domainsToRemoveOrRestrictWebsiteDataFor.domainsToDeleteAllButHttpOnlyCookiesFor))
-        builder.append(builder.isEmpty() ? ""_s : ", "_s, domain.string(), "(all but HttpOnly cookies)"_s);
-    for (auto& domain : borrow(domainsToRemoveOrRestrictWebsiteDataFor.domainsToDeleteAllScriptWrittenStorageFor))
-        builder.append(builder.isEmpty() ? ""_s : ", "_s, domain.string(), "(all but cookies)"_s);
-    return builder.toString();
-}
-
 static WallTime nowTime(Seconds timeAdvanceForTesting)
 {
     return WallTime::now() + timeAdvanceForTesting;
@@ -238,12 +226,6 @@ std::optional<HashMap<RegistrableDomain, WallTime>> ResourceLoadStatisticsStore:
         results.set(RegistrableDomain::uncheckedCreateFromRegistrableDomainString(statement->columnText(0)), WallTime::fromRawSeconds(statement->columnDouble(1)));
 
     return results;
-}
-
-void ResourceLoadStatisticsStore::logAboutToRemoveDataRecordsForSwift(const RegistrableDomainsToDeleteOrRestrictWebsiteDataFor& domainsToDeleteOrRestrictWebsiteDataFor)
-{
-    ITP_DEBUG_MODE_RELEASE_LOG("About to remove data records for %" PUBLIC_LOG_STRING ".", makeUTF8CString(domainsToString(domainsToDeleteOrRestrictWebsiteDataFor)));
-    debugBroadcastConsoleMessage(MessageSource::ITPDebug, MessageLevel::Info, makeString("[ITP] About to remove data records for: ["_s, domainsToString(domainsToDeleteOrRestrictWebsiteDataFor), "]."_s));
 }
 
 void ResourceLoadStatisticsStore::grandfatherDataForDomainsForSwift(RegistrableDomainVector&& domains)
@@ -862,14 +844,6 @@ HashMap<TopFrameDomain, Vector<SubResourceDomain>> ResourceLoadStatisticsStore::
         results.add(RegistrableDomain::uncheckedCreateFromRegistrableDomainString(statement->columnText(1)), Vector<SubResourceDomain> { }).iterator->value.append(RegistrableDomain::uncheckedCreateFromRegistrableDomainString(statement->columnText(0)));
 
     return results;
-}
-
-void ResourceLoadStatisticsStore::logCookieBlockingDoneForSwift()
-{
-    if (debugLoggingEnabled()) [[unlikely]] {
-        ITP_DEBUG_MODE_RELEASE_LOG("Done applying cross-site tracking restrictions.");
-        debugBroadcastConsoleMessage(MessageSource::ITPDebug, MessageLevel::Info, "[ITP] Done applying cross-site tracking restrictions."_s);
-    }
 }
 
 RegistrableDomainsToBlockCookiesFor ResourceLoadStatisticsStore::domainsToBlockCookiesFor()
