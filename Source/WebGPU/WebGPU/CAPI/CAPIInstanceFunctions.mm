@@ -27,7 +27,6 @@
 
 #import "CAPIConversions.h"
 #import "CAPIFutures.h"
-#import "PresentationContextCoreAnimation.h"
 #import "WebGPUCppConversions.h"
 #import <wtf/Borrow.h>
 
@@ -47,22 +46,10 @@ void wgpuInstanceRelease(WGPUInstance instance)
     }
 }
 
-// The required instance features are not checked: the instance has all of them. The instance
-// schedules its callbacks into its event manager: they run in wgpuInstanceProcessEvents() and
-// wgpuInstanceWaitAny().
+// There is no Metal instance behind the C API: creating one returns null.
 WGPUInstance wgpuCreateInstance(const WGPUInstanceDescriptor*)
 {
-    @autoreleasepool {
-        Ref events = WebGPU::CAPI::EventManager::create();
-        Ref instance = WebGPU::Metal::Instance::create({
-            .scheduleWork = [events](Function<void()>&& work) {
-                events->scheduleWork(WTF::move(work));
-            },
-            .webProcessResourceOwner = std::nullopt,
-        });
-        events->attach(instance);
-        return WebGPU::CAPI::releaseToAPI(WTF::move(instance));
-    }
+    return nullptr;
 }
 
 NODELETE WGPUProc wgpuGetProcAddress(WGPUStringView)
@@ -70,15 +57,10 @@ NODELETE WGPUProc wgpuGetProcAddress(WGPUStringView)
     return nullptr;
 }
 
-// A surface presents into the CAMetalLayer of its WGPUSurfaceSourceMetalLayer. The other surface
-// sources are not supported: the surface presents nowhere.
-WGPUSurface wgpuInstanceCreateSurface(WGPUInstance instance, const WGPUSurfaceDescriptor* descriptor)
+// A surface presents nowhere; Metal layer sources are ignored.
+WGPUSurface wgpuInstanceCreateSurface(WGPUInstance instance, const WGPUSurfaceDescriptor*)
 {
     @autoreleasepool {
-        if (auto* metalLayerSource = descriptor ? WebGPU::CAPI::findChainedStruct<WGPUSurfaceSourceMetalLayer>(descriptor->nextInChain) : nullptr) {
-            if (CAMetalLayer *layer = (__bridge CAMetalLayer *)metalLayerSource->layer)
-                return WebGPU::CAPI::releaseToAPI(WebGPU::Metal::PresentationContextCoreAnimation::create(layer));
-        }
         return WebGPU::CAPI::releaseToAPI(protect(WebGPU::CAPI::fromAPI(instance))->createPresentationContext({ }));
     }
 }
