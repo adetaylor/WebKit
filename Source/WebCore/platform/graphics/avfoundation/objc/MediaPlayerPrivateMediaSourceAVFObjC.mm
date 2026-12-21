@@ -166,10 +166,14 @@ PlatformLayer* MediaPlayerPrivateMediaSourceAVFObjC::platformLayer()
     return m_renderer->platformVideoLayer();
 }
 
-// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; this goes when it can.
 bool MediaPlayerPrivateMediaSourceAVFObjC::setCurrentTimeDidChangeCallback(MediaPlayer::CurrentTimeDidChangeCallback&& callback)
 {
-    return setCurrentTimeDidChangeCallbackImpl(WTF::move(callback));
+    assertIsMainThread();
+    m_renderer->setTimeObserver(100_ms, [weakThis = WeakPtr { *this }, callback = WTF::move(callback)](const MediaTime& currentTime) {
+        if (RefPtr protectedThis = weakThis)
+            callback(protectedThis->clampTimeToSensicalValue(currentTime));
+    });
+    return true;
 }
 
 // FIXME: (rdar://N) Swift cannot implement a C++ member that takes a const reference without @unsafe, so these forward to members that take none.

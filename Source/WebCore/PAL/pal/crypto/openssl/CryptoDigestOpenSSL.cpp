@@ -99,7 +99,7 @@ std::unique_ptr<CryptoDigest> CryptoDigest::create(CryptoDigest::Algorithm algor
     if (!context)
         return nullptr;
 
-    std::unique_ptr<CryptoDigest> digest = WTF::makeUnique<CryptoDigest>();
+    std::unique_ptr<CryptoDigest> digest(new CryptoDigest);
     digest->m_context = WTF::move(context);
     return digest;
 }

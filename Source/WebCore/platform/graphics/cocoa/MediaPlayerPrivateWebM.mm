@@ -648,6 +648,47 @@ Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateWebM::requestHostingCo
     return m_renderer->requestHostingContext();
 }
 
+
+void MediaPlayerPrivateWebM::addVideoTrackOnMainThread(VideoTrackPrivateWebM& track)
+{
+    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, track = Ref { track }] {
+        if (auto protectedThis = weakThis.get()) {
+            if (RefPtr player = protectedThis->m_player)
+                player->addVideoTrack(track);
+        }
+    });
+}
+
+void MediaPlayerPrivateWebM::addAudioTrackOnMainThread(AudioTrackPrivateWebM& track)
+{
+    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, track = Ref { track }] {
+        if (auto protectedThis = weakThis.get()) {
+            if (RefPtr player = protectedThis->m_player)
+                player->addAudioTrack(track);
+        }
+    });
+}
+
+void MediaPlayerPrivateWebM::removeVideoTrackOnMainThread(VideoTrackPrivateWebM& track)
+{
+    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, track = Ref { track }] {
+        if (auto protectedThis = weakThis.get()) {
+            if (RefPtr player = protectedThis->m_player)
+                player->removeVideoTrack(track);
+        }
+    });
+}
+
+void MediaPlayerPrivateWebM::removeAudioTrackOnMainThread(AudioTrackPrivateWebM& track)
+{
+    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, track = Ref { track }] {
+        if (auto protectedThis = weakThis.get()) {
+            if (RefPtr player = protectedThis->m_player)
+                player->removeAudioTrack(track);
+        }
+    });
+}
+
 } // namespace WebCore
 
 #endif // ENABLE(COCOA_WEBM_PLAYER)

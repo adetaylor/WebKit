@@ -169,6 +169,7 @@ public:
     uint32_t checkedPtrCountWithoutThreadCheck() const final { return AuxiliaryProcess::checkedPtrCountWithoutThreadCheck(); }
     SWIFT_UNSAFE void incrementCheckedPtrCount() const final { AuxiliaryProcess::incrementCheckedPtrCount(); }
     SWIFT_UNSAFE void decrementCheckedPtrCount() const final { AuxiliaryProcess::decrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie() final { AuxiliaryProcess::poisonCheckedPtrZombie(); }
     SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion() final { AuxiliaryProcess::setDidBeginCheckedPtrDeletion(); }
 
     template<typename T>

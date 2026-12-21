@@ -145,7 +145,7 @@ private:
 // A move-only parameter of a function that Swift implements with @cxx @implementation: a box of the value, which C++
 // callers and IPC dispatch make implicitly from the value they would pass. Copies share the box.
 template<typename T>
-class MoveOnlyArgument {
+class SWIFT_NONSENDABLE MoveOnlyArgument {
 public:
     MoveOnlyArgument(T&& value)
         : m_box(MoveOnlyBox<T>::create(WTF::move(value)))
@@ -166,6 +166,33 @@ public:
 
 private:
     Ref<MoveOnlyBox<T>> m_box;
+};
+
+// Safety: Function<Out(In...)>'s Swift block constructor enforces @Sendable, and MoveOnlyBox is ThreadSafeRefCounted
+// with Lock-guarded take()/restore(), so transferring a boxed WTF::Function across a @Sendable closure boundary
+// consumes the function at most once without permitting non-Sendable T payloads to cross threads.
+template<typename Out, typename... In>
+class SWIFT_UNCHECKED_SENDABLE MoveOnlyArgument<Function<Out(In...)>> {
+public:
+    using FunctionType = Function<Out(In...)>;
+
+    MoveOnlyArgument(FunctionType&& value)
+        : m_box(MoveOnlyBox<FunctionType>::create(WTF::move(value)))
+    {
+    }
+
+    template<typename U>
+        requires (!std::is_same_v<std::remove_cvref_t<U>, FunctionType> && !std::is_same_v<std::remove_cvref_t<U>, MoveOnlyArgument> && std::is_convertible_v<U&&, FunctionType>)
+    MoveOnlyArgument(U&& value)
+        : MoveOnlyArgument(FunctionType(std::forward<U>(value)))
+    {
+    }
+
+    FunctionType take() const { return m_box->take(); }
+    void restore(FunctionType&& value) const { m_box->restore(WTF::move(value)); }
+
+private:
+    Ref<MoveOnlyBox<FunctionType>> m_box;
 };
 
 // The type that a parameter of type MoveOnlyArgument<T> is made from.

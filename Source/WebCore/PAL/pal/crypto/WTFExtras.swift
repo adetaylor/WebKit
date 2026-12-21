@@ -132,19 +132,13 @@ extension WTF.EscapableByteSpan {
 public func makeVectorUInt8(copying bytes: some ContiguousBytes) -> WTF.VectorUInt8 {
     // Safe: bytes borrows its own storage for the duration of this call, and source never escapes the closure.
     unsafe bytes.withUnsafeBytes { source in
-        let result = WTF.VectorUInt8(source.count)
+        var result = WTF.VectorUInt8(source.count)
         if source.count > 0 {
-            // Safe: result was just allocated at source.count bytes, so destination exactly covers its live storage.
-            // Not std::span's data() or __dataUnsafe(): each toolchain imports only one of them.
-            let start = unsafe UnsafeMutableRawPointer(
-                mutating: Span<UInt8>(_unsafeCxxSpan: result.span()).withUnsafeBufferPointer { $0.baseAddress })
-            // Safety: start is the base of result's live storage and result.size() is its byte count.
-            let destination = unsafe UnsafeMutableRawBufferPointer(
-                start: start,
-                count: result.size()
-            )
-            // Safe: copyMemory traps on a size mismatch, and source/destination come from separate, non-overlapping allocations.
-            unsafe destination.copyMemory(from: source)
+            // Safe: result was just allocated as a mutable VectorUInt8 of source.count bytes, and destination stays inside the closure.
+            var destination = unsafe MutableSpan<UInt8>(_unsafeCxxSpan: result.mutableSpan())
+            destination.withUnsafeMutableBytes { destinationBytes in
+                unsafe destinationBytes.copyMemory(from: source)
+            }
         }
         return result
     }

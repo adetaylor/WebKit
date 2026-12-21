@@ -44,9 +44,12 @@ public:
     PAL_EXPORT TextEncoding(StringView name);
     PAL_EXPORT TextEncoding(const String& name);
 
-    bool isValid() const { return !m_lookup.canonicalName.isNull(); }
-    ASCIILiteral name() const { return m_lookup.canonicalName; }
-    PAL_EXPORT ASCIILiteral domName() const; // name exposed via DOM
+    bool isValid() const { return !m_lookup.canonicalName.isEmpty(); }
+    // Safe non-null canonical name (""_s when invalid) for Swift callers that must never observe a null ASCIILiteral.
+    ASCIILiteral canonicalName() const { return m_lookup.canonicalName; }
+    // May return a null ASCIILiteral for an invalid TextEncoding; marked SWIFT_UNSAFE so zero-unsafe Swift cannot mint one.
+    SWIFT_UNSAFE ASCIILiteral name() const { return m_lookup.canonicalName.isEmpty() ? ASCIILiteral() : m_lookup.canonicalName; }
+    SWIFT_UNSAFE PAL_EXPORT ASCIILiteral domName() const; // name exposed via DOM
     PAL_EXPORT bool usesVisualOrdering() const;
     PAL_EXPORT bool isJapanese() const;
 

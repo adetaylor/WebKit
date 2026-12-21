@@ -68,6 +68,7 @@ public:
     virtual bool isBackedByMediaStreamTrack() const { return false; }
 
     using EnabledChangedCallback = Function<void(AudioTrackPrivate&, bool enabled)>;
+    void clearEnabledChangedCallback() { setEnabledChangedCallback(nullptr); }
     void setEnabledChangedCallback(EnabledChangedCallback&& callback)
     {
         RefPtr<SharedEnabledChangedCallback> sharedCallback;

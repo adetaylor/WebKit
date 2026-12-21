@@ -176,7 +176,7 @@ extension WebCore.TextDecoder {
     @cxx
     @implementation
     public func encoding() -> WTF.String {
-        WTF.String(m_textEncoding.name()).convertToASCIILowercase()
+        WTF.String(m_textEncoding.canonicalName()).convertToASCIILowercase()
     }
 }
 

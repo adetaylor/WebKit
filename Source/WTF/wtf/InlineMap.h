@@ -77,8 +77,10 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
         , m_capacity(other.m_capacity)
     {
         if (isInline()) {
-            for (unsigned i = 0; i < m_size; ++i)
+            for (unsigned i = 0; i < m_size; ++i) {
                 std::construct_at(&inlineStorage()[i], WTF::move(other.inlineStorage()[i]));
+                std::destroy_at(std::addressof(other.inlineStorage()[i]));
+            }
         } else {
             m_storage.hashedData.entries = std::exchange(other.m_storage.hashedData.entries, nullptr);
             m_storage.hashedData.deletedCount = std::exchange(other.m_storage.hashedData.deletedCount, 0);
@@ -140,6 +142,10 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
             for (unsigned i = 0; i < m_capacity; ++i) {
                 if (!isEmptyOrDeletedEntry(m_storage.hashedData.entries[i]))
                     std::destroy_at(&m_storage.hashedData.entries[i]);
+                else if constexpr (!EntryTraits::emptyValueIsZero && !std::is_trivially_destructible_v<Entry>) {
+                    if (!isDeletedEntry(m_storage.hashedData.entries[i]))
+                        std::destroy_at(&m_storage.hashedData.entries[i]);
+                }
             }
             FastMalloc::free(m_storage.hashedData.entries);
         }
@@ -256,6 +262,8 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
         // Slot is either empty or deleted - we can insert here
         if (isDeletedEntry(*slot))
             decrementDeletedCount();
+        else if constexpr (!EntryTraits::emptyValueIsZero && !std::is_trivially_destructible_v<Entry>)
+            std::destroy_at(slot);
         std::construct_at(slot, std::forward<K>(key), std::forward<V>(value));
         ++m_size;
         return { iterator { slot, end }, true };
@@ -452,6 +460,10 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
         for (unsigned i = 0; i < m_capacity; ++i) {
             if (!isEmptyOrDeletedEntry(entryStorage[i]))
                 std::destroy_at(&entryStorage[i]);
+            else if constexpr (!EntryTraits::emptyValueIsZero && !std::is_trivially_destructible_v<Entry>) {
+                if (!isDeletedEntry(entryStorage[i]))
+                    std::destroy_at(&entryStorage[i]);
+            }
         }
         FastMalloc::free(entryStorage);
         m_size = 0;
@@ -636,7 +648,13 @@ private:
             if (wasInline || !isEmptyOrDeletedEntry(oldEntries[i])) {
                 Entry* slot = findKeyOrEmptyInStorage(oldEntries[i].key, newEntries, newCapacity);
                 ASSERT(isEmptyEntry(*slot));
+                if constexpr (!EntryTraits::emptyValueIsZero && !std::is_trivially_destructible_v<Entry>)
+                    std::destroy_at(slot);
                 std::construct_at(slot, WTF::move(oldEntries[i]));
+                std::destroy_at(std::addressof(oldEntries[i]));
+            } else if constexpr (!EntryTraits::emptyValueIsZero && !std::is_trivially_destructible_v<Entry>) {
+                if (!isDeletedEntry(oldEntries[i]))
+                    std::destroy_at(std::addressof(oldEntries[i]));
             }
         }
 
@@ -687,7 +705,11 @@ private:
         for (unsigned i = 0; i < oldCapacity; ++i) {
             if (!isEmptyOrDeletedEntry(oldEntries[i])) {
                 std::construct_at(&inlineStorage()[insertIndex], WTF::move(oldEntries[i]));
+                std::destroy_at(std::addressof(oldEntries[i]));
                 ++insertIndex;
+            } else if constexpr (!EntryTraits::emptyValueIsZero && !std::is_trivially_destructible_v<Entry>) {
+                if (!isDeletedEntry(oldEntries[i]))
+                    std::destroy_at(std::addressof(oldEntries[i]));
             }
         }
         ASSERT(insertIndex == m_size);

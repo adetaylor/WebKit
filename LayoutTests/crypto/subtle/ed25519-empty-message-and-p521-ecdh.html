@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<body>
+<pre id="out"></pre>
+<script>
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    testRunner.waitUntilDone();
+}
+
+(async () => {
+    try {
+        // 1. Ed25519 sign & verify over an empty 0-byte message (RFC 8032 §7.1).
+        const edKeyPair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+        const emptyMsg = new Uint8Array(0);
+        const sig = await crypto.subtle.sign("Ed25519", edKeyPair.privateKey, emptyMsg);
+        const verifiedEmpty = await crypto.subtle.verify("Ed25519", edKeyPair.publicKey, sig, emptyMsg);
+        const verifiedNonEmpty = await crypto.subtle.verify("Ed25519", edKeyPair.publicKey, sig, new Uint8Array([1]));
+
+        // 2. ECDH P-521 deriveBits round-trip.
+        const p521A = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-521" }, false, ["deriveBits"]);
+        const p521B = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-521" }, false, ["deriveBits"]);
+        const bitsAB = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: p521B.publicKey }, p521A.privateKey, 528));
+        const bitsBA = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: p521A.publicKey }, p521B.privateKey, 528));
+        let p521Match = bitsAB.length === 66 && bitsBA.length === 66;
+        for (let i = 0; i < 66; i++)
+            p521Match = p521Match && bitsAB[i] === bitsBA[i];
+
+        // 3. Curve mismatch (P-256 private vs P-384 public) must reject, never return empty Success.
+        const p256 = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+        const p384 = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-384" }, false, ["deriveBits"]);
+        let mismatchRejected = false;
+        try {
+            await crypto.subtle.deriveBits({ name: "ECDH", public: p384.publicKey }, p256.privateKey, 256);
+        } catch (e) {
+            mismatchRejected = true;
+        }
+
+        document.getElementById("out").textContent =
+            (verifiedEmpty && !verifiedNonEmpty && p521Match && mismatchRejected)
+            ? "PASS"
+            : `FAIL: verifiedEmpty=${verifiedEmpty} verifiedNonEmpty=${verifiedNonEmpty} p521Match=${p521Match} mismatchRejected=${mismatchRejected}`;
+    } catch (e) {
+        document.getElementById("out").textContent = "FAIL exception: " + e;
+    } finally {
+        if (window.testRunner)
+            testRunner.notifyDone();
+    }
+})();
+</script>
+</body>

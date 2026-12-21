@@ -186,6 +186,7 @@ extension WebKit.WebsiteDataStore {
     // queue its caller named, so the Swift calls the box on the main run loop.
     @cxx
     @implementation
+    @MainActor
     func fetchDataAndApply(
         _ types: WebKit.WebsiteDataTypeOptionSet,
         _ options: WebKit.WebsiteDataFetchOptionSet,
@@ -198,7 +199,8 @@ extension WebKit.WebsiteDataStore {
 
     // The fetch (the C++ fetchDataAndApply). The caller is the main run loop; `completion` is called on the main run loop
     // from the last `done()`.
-    nonisolated func fetchData(
+    @MainActor
+    func fetchData(
         types: WebKit.WebsiteDataTypeOptionSet,
         options: WebKit.WebsiteDataFetchOptionSet,
         completion: @escaping @Sendable (consuming WebKit.WebsiteDataRecordVector) -> Void
@@ -211,7 +213,7 @@ extension WebKit.WebsiteDataStore {
 
         if types.contains(.DiskCache) {
             aggregator.retain()
-            fetchMediaCacheOriginsOnQueue(consuming: .init(isolation: nil) { (data: WebKit.WebsiteData) in aggregator.deliver(data) })
+            fetchMediaCacheOriginsOnQueue(consuming: .init { (data: WebKit.WebsiteData) in aggregator.deliver(data) })
         }
 
         let networkAccess = WebKit.WebsiteDataStore.computeNetworkProcessAccessTypeForDataFetch(types, !persistent)
@@ -225,7 +227,7 @@ extension WebKit.WebsiteDataStore {
                     sessionID(),
                     types,
                     options,
-                    consuming: .init(isolation: nil) { (data: WebKit.WebsiteData) in aggregator.deliver(data) }
+                    consuming: .init { (data: WebKit.WebsiteData) in aggregator.deliver(data) }
                 )
         }
 
@@ -241,7 +243,7 @@ extension WebKit.WebsiteDataStore {
                     .fetchWebsiteData(
                         sessionID(),
                         types,
-                        consuming: .init(isolation: nil) { (data: WebKit.WebsiteData) in aggregator.deliver(data) }
+                        consuming: .init { (data: WebKit.WebsiteData) in aggregator.deliver(data) }
                     )
             }
         }
@@ -250,7 +252,7 @@ extension WebKit.WebsiteDataStore {
             aggregator.retain()
             deviceIdHashSaltStorageForSwift().ptr()
                 .getDeviceIdHashSaltOrigins(
-                    consuming: .init(isolation: nil) { origins in
+                    consuming: .init { origins in
                         let origins = origins
                         var data = WebKit.WebsiteData()
                         for origin in origins {
@@ -263,7 +265,7 @@ extension WebKit.WebsiteDataStore {
 
         if types.contains(.MediaKeys) && persistent {
             aggregator.retain()
-            fetchMediaKeysOriginsOnQueue(consuming: .init(isolation: nil) { (data: WebKit.WebsiteData) in aggregator.deliver(data) })
+            fetchMediaKeysOriginsOnQueue(consuming: .init { (data: WebKit.WebsiteData) in aggregator.deliver(data) })
         }
 
         #if WTF_PLATFORM_COCOA
@@ -271,7 +273,7 @@ extension WebKit.WebsiteDataStore {
             aggregator.retain()
             WebKit.ScreenTimeWebsiteDataSupport.getScreenTimeURLs(
                 configurationForSwift().ptr().identifier(),
-                consuming: .init(isolation: nil) { urls in
+                consuming: .init { urls in
                     let urls = urls
                     var data = WebKit.WebsiteData()
                     for url in urls {
@@ -288,7 +290,7 @@ extension WebKit.WebsiteDataStore {
             aggregator.retain()
             mediaKeysHashSaltStorageForSwift().ptr()
                 .getDeviceIdHashSaltOrigins(
-                    consuming: .init(isolation: nil) { origins in
+                    consuming: .init { origins in
                         let origins = origins
                         var data = WebKit.WebsiteData()
                         for origin in origins {
@@ -303,7 +305,7 @@ extension WebKit.WebsiteDataStore {
         if types.contains(.EnhancedSecurityRecord) {
             aggregator.retain()
             fetchAllEnhancedSecuritySites(
-                consuming: .init(isolation: nil) { sites in
+                consuming: .init { sites in
                     let sites = sites
                     var data = WebKit.WebsiteData()
                     for site in sites {
@@ -324,7 +326,7 @@ extension WebKit.WebsiteDataStore {
             aggregator.retain()
             isolatedSiteStoreForSwift().ptr()
                 .allDomains(
-                    consuming: .init(isolation: nil) { domains in
+                    consuming: .init { domains in
                         let domains = domains
                         var data = WebKit.WebsiteData()
                         for domain in domains {
@@ -355,34 +357,40 @@ extension WebKit.WebsiteDataStore {
 /// (not here), so the aggregator keeps the session identifier for the log, as the C++ lambda did. A deinit with the completion
 /// still set (a source dropped its handler) completes inline on the main run loop, as the C++ destructor did, and posts it
 /// from another thread, the block capturing only values that are `Sendable`.
-private final class WebsiteDataRemovalAggregator {
-    private var pending = 1
-    private var completion: (@Sendable () -> Void)?
+private final class WebsiteDataRemovalAggregator: Sendable {
+    private struct State: Sendable {
+        var pending = 1
+        var completion: (@Sendable () -> Void)?
+    }
+    private let state: Mutex<State>
     private let sessionID: UInt64
     private let finished: Swift.String
 
     init(sessionID: UInt64, finished: Swift.String, completion: @escaping @Sendable () -> Void) {
         self.sessionID = sessionID
         self.finished = finished
-        self.completion = completion
+        self.state = Mutex(State(completion: completion))
     }
 
     func retain() {
         assert(WTF.isMainRunLoop())
-        pending += 1
+        state.withLock { $0.pending += 1 }
     }
 
     func done() {
         assert(WTF.isMainRunLoop())
-        pending -= 1
-        guard pending == 0, let completion else { return }
-        self.completion = nil
+        let completion = state.withLock { state -> (@Sendable () -> Void)? in
+            state.pending -= 1
+            guard state.pending == 0 else { return nil }
+            return state.completion.take()
+        }
+        guard let completion else { return }
         finishRemoval(finished, sessionID, completion)
     }
 
     // A source that dropped its handler uncalled: the C++ destructor ran the completion on the main run loop.
     deinit {
-        guard let completion else { return }
+        guard let completion = state.withLock({ $0.completion.take() }) else { return }
         let finished = finished
         let sessionID = sessionID
         if WTF.isMainRunLoop() {

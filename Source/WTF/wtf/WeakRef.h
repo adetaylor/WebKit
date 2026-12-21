@@ -52,7 +52,7 @@ enum class EnableWeakPtrThreadingAssertions : bool { No, Yes };
  * @note See WeakPtr for more documentation.
  */
 template<typename T, typename WeakPtrImpl>
-class WeakRef {
+class SWIFT_NONSENDABLE WeakRef {
 public:
 #if defined(__swift__)
     // Swift would otherwise give WeakRef an init() that leaves it null.

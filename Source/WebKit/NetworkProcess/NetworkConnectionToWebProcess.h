@@ -167,9 +167,38 @@ class SWIFT_PRIVATE_FILEID("WebKit/NetworkConnectionToWebProcess.swift") Network
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(NetworkConnectionToWebProcess);
 public:
     USING_CAN_MAKE_WEAKPTR(MessageReceiver);
-    USING_CAN_MAKE_CHECKEDPTR(IPC::Connection::Client);
-
-    void setDidBeginCheckedPtrDeletion()
+    uint32_t checkedPtrCount() const
+    {
+        const uint32_t a = IPC::Connection::Client::checkedPtrCount();
+#if ENABLE(APPLE_PAY_REMOTE_UI)
+        constexpr uint32_t zombieMask = IPC::Connection::Client::s_zombieFlag;
+        const uint32_t b = WebPaymentCoordinatorProxy::Client::checkedPtrCount();
+        return ((a | b) & zombieMask) | ((a & ~zombieMask) + (b & ~zombieMask));
+#else
+        return a;
+#endif
+    }
+    uint32_t checkedPtrCountWithoutThreadCheck() const
+    {
+        const uint32_t a = IPC::Connection::Client::checkedPtrCountWithoutThreadCheck();
+#if ENABLE(APPLE_PAY_REMOTE_UI)
+        constexpr uint32_t zombieMask = IPC::Connection::Client::s_zombieFlag;
+        const uint32_t b = WebPaymentCoordinatorProxy::Client::checkedPtrCountWithoutThreadCheck();
+        return ((a | b) & zombieMask) | ((a & ~zombieMask) + (b & ~zombieMask));
+#else
+        return a;
+#endif
+    }
+    SWIFT_UNSAFE void incrementCheckedPtrCount() const { IPC::Connection::Client::incrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void decrementCheckedPtrCount() const { IPC::Connection::Client::decrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie()
+    {
+#if ENABLE(APPLE_PAY_REMOTE_UI)
+        WebPaymentCoordinatorProxy::Client::poisonCheckedPtrZombie();
+#endif
+        IPC::Connection::Client::poisonCheckedPtrZombie();
+    }
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion()
     {
 #if ENABLE(APPLE_PAY_REMOTE_UI)
         WebPaymentCoordinatorProxy::Client::setDidBeginCheckedPtrDeletion();

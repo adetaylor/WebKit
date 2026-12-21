@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <pal/text/TextCodec.h>
@@ -1006,7 +1007,7 @@ TEST(TextCodec, ICUConverterNamesAreTheConvertersOwn)
         EXPECT_STREQ(expected.c_str(), resolved.characters()) << name.characters();
     }
     // A name that is no encoding of the registry has no ICU converter name.
-    EXPECT_TRUE(PAL::TextEncoding { "no-such-encoding"_s }.lookup().icuConverterName.isNull());
+    EXPECT_TRUE(PAL::TextEncoding { "no-such-encoding"_s }.lookup().icuConverterName.isEmpty());
 }
 
 // ICU encodes a backslash as itself in every ICU encoding of the registry: none has the currency-symbol flag.
@@ -1471,6 +1472,67 @@ TEST(TextCodec, TextEncodingRegistryLongWideNames)
     for (size_t i = 0; i < 5; ++i)
         utf8[i] = "utf-8"_s.span8()[i];
     EXPECT_EQ(PAL::TextEncoding { StringView(utf8.span()) }.name(), "UTF-8"_s);
+}
+
+TEST(PAL_TextCodecSafety, CanonicalNameAndNotFoundAreNeverNull)
+{
+    EXPECT_FALSE(PAL::textEncodingNotFound.canonicalName.isNull());
+    EXPECT_TRUE(PAL::textEncodingNotFound.canonicalName.isEmpty());
+    EXPECT_FALSE(PAL::textEncodingNotFound.icuConverterName.isNull());
+    EXPECT_TRUE(PAL::textEncodingNotFound.icuConverterName.isEmpty());
+
+    PAL::TextEncoding invalidEncoding;
+    EXPECT_FALSE(invalidEncoding.isValid());
+    EXPECT_FALSE(invalidEncoding.canonicalName().isNull());
+    EXPECT_TRUE(invalidEncoding.canonicalName().isEmpty());
+    EXPECT_TRUE(invalidEncoding.name().isNull());
+
+    PAL::TextEncoding utf8("utf-8"_s);
+    EXPECT_TRUE(utf8.isValid());
+    EXPECT_EQ(utf8.canonicalName(), "UTF-8"_s);
+}
+
+TEST(PAL_TextCodecSafety, OverlongLatin1EncodingLabelsRejected)
+{
+    for (unsigned length : { 62u, 63u, 64u, 65u, 100000u }) {
+        Vector<Latin1Character> letters(length, [](size_t) -> Latin1Character {
+            return 'a';
+        });
+        EXPECT_FALSE((PAL::TextEncoding { StringView(letters.span()) }.isValid())) << length;
+    }
+    PAL::TextEncoding latin1("windows-1252"_s);
+    EXPECT_TRUE(latin1.isValid());
+    EXPECT_EQ(latin1.canonicalName(), "windows-1252"_s);
+}
+
+
+TEST(PAL_TextCodecSafetyDeathTest, DecodeCapacityBoundsAndOverlongLatin1ExtendedFlag)
+{
+    ::testing::FLAGS_gtest_death_test_style = "threadsafe";
+#if !PLATFORM(PLAYSTATION) && GTEST_HAS_DEATH_TEST
+    EXPECT_EXIT({
+        Vector<Latin1Character> overlong(64, [](size_t) -> Latin1Character {
+            return 'a';
+        });
+        PAL::TextEncoding { StringView(overlong.span()) };
+        std::_Exit(PAL::textEncodingNoExtendedNameUsedForTesting() ? 0 : 1);
+    }, ::testing::ExitedWithCode(0), "");
+#endif
+
+    auto trapSingleByteOverflow = [] {
+        PAL::TextCodecDecoderState state { };
+        PAL::TextCodecID singleByte { PAL::TextCodecKind::SingleByte, PAL::TextCodecSingleByteEncoding::Windows_874, PAL::TextCodecCJKEncoding::EUC_JP };
+        UNUSED_PARAM(PAL::textCodecDecodeCapacityForTesting(singleByte, state, static_cast<size_t>(std::numeric_limits<int32_t>::max()) + 1, true));
+    };
+    EXPECT_DEATH_IF_SUPPORTED(trapSingleByteOverflow(), "");
+
+    auto trapUTF8HeldBytes = [] {
+        PAL::TextCodecDecoderState badState { };
+        badState.utf8HeldByteCount = 5;
+        PAL::TextCodecID utf8 = PAL::textCodecID(PAL::TextEncoding { "UTF-8"_s });
+        UNUSED_PARAM(PAL::textCodecDecodeCapacityForTesting(utf8, badState, 16, true));
+    };
+    EXPECT_DEATH_IF_SUPPORTED(trapUTF8HeldBytes(), "");
 }
 
 }

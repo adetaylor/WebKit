@@ -52,6 +52,11 @@ inline void TreeScope::decrementCheckedPtrCount() const
     return m_rootNode->decrementCheckedPtrCount();
 }
 
+inline void TreeScope::poisonCheckedPtrZombie()
+{
+    m_rootNode->poisonCheckedPtrZombie();
+}
+
 inline void TreeScope::setDidBeginCheckedPtrDeletion()
 {
     return m_rootNode->setDidBeginCheckedPtrDeletion();

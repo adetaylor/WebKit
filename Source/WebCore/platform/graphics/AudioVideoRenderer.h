@@ -82,6 +82,7 @@ public:
     virtual void contentBoxRectChanged(const LayoutRect&) { }
     virtual void notifyFirstFrameAvailable(Function<void()>&&) { }
     virtual void notifyWhenHasAvailableVideoFrame(Function<void(const MediaTime&, double)>&&) { }
+    void clearAvailableVideoFrameCallback() { notifyWhenHasAvailableVideoFrame(nullptr); }
     virtual void notifyWhenRequiresFlushToResume(Function<void()>&&) { }
     virtual void notifyRenderingModeChanged(Function<void()>&&) { }
     virtual void expectMinimumUpcomingPresentationTime(const MediaTime&) { }
@@ -214,6 +215,7 @@ public:
     // FIXME: Remove these when the interfaces AudioVideoRenderer derives from share one ref and deref.
     SWIFT_UNSAFE void ref() const override = 0;
     SWIFT_UNSAFE void deref() const override = 0;
-} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+// Safety: ThreadSafeRefCounted renderer interface designed for cross-queue MSE/WebM player and SourceBuffer dispatch.
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_UNCHECKED_SENDABLE;
 
 }

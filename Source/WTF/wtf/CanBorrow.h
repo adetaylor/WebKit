@@ -57,12 +57,34 @@ template<typename> class NonEscapableBorrowOwningLender;
  */
 class CanBorrow {
 public:
+    CanBorrow() = default;
+    CanBorrow(const CanBorrow&)
+        : m_isBorrowed(false)
+    {
+    }
+    CanBorrow(CanBorrow&& other)
+        : m_isBorrowed(false)
+    {
+        other.crashIfBorrowed();
+    }
+    CanBorrow& operator=(const CanBorrow&)
+    {
+        crashIfBorrowed();
+        return *this;
+    }
+    CanBorrow& operator=(CanBorrow&& other)
+    {
+        crashIfBorrowed();
+        other.crashIfBorrowed();
+        return *this;
+    }
+
     ~CanBorrow()
     {
         RELEASE_ASSERT(!m_isBorrowed);
     }
 
-    void crashIfBorrowed()
+    void crashIfBorrowed() const
     {
         RELEASE_ASSERT(!m_isBorrowed);
     }

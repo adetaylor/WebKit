@@ -24,6 +24,7 @@
 // MEDIA_SOURCE is off on Mac Catalyst, watchOS and tvOS.
 #if ENABLE_MEDIA_SOURCE
 
+import Synchronization
 import WebCore_Private.Core.SourceBufferPrivate
 import WebCore_Private.Core.TrackBuffer
 
@@ -53,37 +54,38 @@ extension WebCore.SourceBufferPrivate {
         logFromSwift(level, method.utf8.span, message.utf8.span)
     }
 
-    // Every Swift walk of m_trackBufferMap goes through these. The closure captures self strongly, so the
+    // Every Swift walk of m_trackBufferMap goes through these. The closure borrows self for the synchronous walk, so the
     // SourceBufferPrivate, and the map the walker reads, outlive the walk. forEachTrackBufferWithID stops when `body`
     // returns false.
-    fileprivate func forEachTrackBufferWithID(_ body: @escaping (_ trackID: UInt64, _ trackBuffer: WebCore.TrackBuffer) -> Bool) {
-        iterateTrackBuffersWithID(
-            .init { [self] trackID, trackBuffer in
-                withExtendedLifetime(self) {
-                    body(trackID, trackBuffer)
+    fileprivate func forEachTrackBufferWithID(_ body: (_ trackID: UInt64, _ trackBuffer: WebCore.TrackBuffer) -> Bool) {
+        withExtendedLifetime(self) {
+            let trackIDs = trackBufferIDsForSwift()
+            for index in 0..<trackIDs.size() {
+                let trackID = trackIDs[index]
+                guard let trackBuffer = trackBufferForSwift(trackID) else {
+                    continue
+                }
+                if !body(trackID, trackBuffer) {
+                    return
                 }
             }
-        )
+        }
     }
 
-    fileprivate func forEachTrackBuffer(_ body: @escaping (_ trackBuffer: WebCore.TrackBuffer) -> Void) {
+    fileprivate func forEachTrackBuffer(_ body: (_ trackBuffer: WebCore.TrackBuffer) -> Void) {
         forEachTrackBufferWithID { _, trackBuffer in
             body(trackBuffer)
             return true
         }
     }
 
-    // Calls `body` with the track buffer of `trackID`, if the map has one, through withTrackBuffer, holding self as
-    // forEachTrackBufferWithID does.
-    fileprivate func forTrackBuffer(_ trackID: UInt64, _ body: @escaping (_ trackBuffer: WebCore.TrackBuffer) -> Void) {
-        _ = withTrackBuffer(
-            trackID,
-            .init { [self] trackBuffer in
-                withExtendedLifetime(self) {
-                    body(trackBuffer)
-                }
+    // Calls `body` with the track buffer of `trackID`, if the map has one, holding self as forEachTrackBufferWithID does.
+    fileprivate func forTrackBuffer(_ trackID: UInt64, _ body: (_ trackBuffer: WebCore.TrackBuffer) -> Void) {
+        withExtendedLifetime(self) {
+            if let trackBuffer = trackBufferForSwift(trackID) {
+                body(trackBuffer)
             }
-        )
+        }
     }
 
     @cxx
@@ -694,15 +696,16 @@ extension WebCore.SourceBufferPrivate {
             return false
         }
 
-        var returnValue = false
+        let returnValue = Mutex(false)
         ensureOnDispatcherSync(
             consuming:
                 WTF.VoidFunction { [self] in
                     assert(m_dispatcher.get().isCurrent())
-                    returnValue = evictCodedFramesInternal(newDataSize, currentTime)
+                    let evicted = evictCodedFramesInternal(newDataSize, currentTime)
+                    returnValue.withLock { $0 = evicted }
                 }
         )
-        return returnValue
+        return returnValue.withLock { $0 }
     }
 
     @cxx

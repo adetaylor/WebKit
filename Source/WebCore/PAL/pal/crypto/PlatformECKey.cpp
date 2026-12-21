@@ -97,6 +97,8 @@ std::optional<PlatformECKey> PlatformECKey::importX963Private(const VectorUInt8&
 
 std::optional<PlatformECKey> PlatformECKey::importCompressedPub(const VectorUInt8& data, size_t offset, NamedCurve curve)
 {
+    if (offset > data.size())
+        return std::nullopt;
     auto result = pal::ECKey::importCompressedPub(escapableSpan(borrow(data)->span().subspan(offset)), curve);
     if (result)
         return { { result.get() } };

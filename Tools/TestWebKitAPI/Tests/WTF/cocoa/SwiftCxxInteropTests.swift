@@ -23,6 +23,7 @@
 
 #if compiler(>=6.4)
 
+import Synchronization
 import Testing
 import wtf
 public import TestWTFLibrary
@@ -224,6 +225,18 @@ struct SwiftCxxInteropTests {
         }
 
         #expect(weakProbe == nil, "the closure context should be released once the handler has run")
+    }
+
+    @Test
+    func crossThreadIsolationCompletionHandlerRunsOnBackgroundThread() async throws {
+        let box = Synchronization.Mutex<CInt>(0)
+        Cxx.callIntCompletionHandlerOnBackgroundThread(
+            42,
+            consuming: .init(isolation: nil) { value in
+                box.withLock { $0 = value }
+            }
+        )
+        #expect(box.withLock { $0 } == 42)
     }
 
     @Test
@@ -795,3 +808,12 @@ struct SwiftCxxInteropTests {
 }
 
 #endif // compiler(>=6.4)
+
+/// Invokes an unlabeled nonisolated CxxCompletionHandler on a background thread for death-test verification.
+@_cdecl("triggerUnlabeledCompletionHandlerOffThreadTrapForTesting")
+public func triggerUnlabeledCompletionHandlerOffThreadTrapForTesting() {
+    Cxx.callIntCompletionHandlerOnBackgroundThread(
+        7,
+        consuming: .init { _ in }
+    )
+}

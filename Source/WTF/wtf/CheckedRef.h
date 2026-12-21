@@ -41,7 +41,8 @@ namespace WTF {
     using BASE::checkedPtrCount; \
     using BASE::checkedPtrCountWithoutThreadCheck; \
     using BASE::incrementCheckedPtrCount; \
-    using BASE::decrementCheckedPtrCount
+    using BASE::decrementCheckedPtrCount; \
+    using BASE::poisonCheckedPtrZombie
 
 /**
  * @brief CheckedRef is the non-nullable variant of CheckedPtr.
@@ -369,6 +370,7 @@ concept AtomicLike = requires(T t) {
 template <typename StorageType, typename PtrCounterType, typename DeletionFlagType, CheckedPtrDeleteCheckException deleteException> class CanMakeCheckedPtrBase {
 public:
     static constexpr PtrCounterType s_zombieFlag = static_cast<PtrCounterType>(1) << (sizeof(PtrCounterType) * 8 - 1);
+    static constexpr PtrCounterType s_zombiePoisonValue = static_cast<PtrCounterType>(3) << (sizeof(PtrCounterType) * 8 - 2);
 
     CanMakeCheckedPtrBase() = default;
     CanMakeCheckedPtrBase(CanMakeCheckedPtrBase&&) { }
@@ -400,8 +402,6 @@ public:
         // poisons the counter with s_zombieFlag, and leaks it.
         // When we check the count here, we're checking for a scribbled or zombie object.
         if constexpr (AtomicLike<StorageType>) {
-            // Combine the acquire load (zombie check) with the release decrement into a
-            // single acq_rel fetch_sub. The returned old value lets us detect a zero or zombie count.
             auto count = m_checkedPtrCount.fetch_sub(1, std::memory_order_acq_rel);
             if (!count || (count & s_zombieFlag)) [[unlikely]]
                 crashDueToCheckedPtrToDeadObject();
@@ -424,12 +424,12 @@ public:
     NODELETE SWIFT_UNSAFE void poisonCheckedPtrZombie()
     {
         if constexpr (AtomicLike<StorageType>)
-            m_checkedPtrCount.store(s_zombieFlag, std::memory_order_release);
+            m_checkedPtrCount.store(s_zombiePoisonValue, std::memory_order_release);
         else
-            m_checkedPtrCount.setValueWithoutThreadCheck(s_zombieFlag);
+            m_checkedPtrCount.setValueWithoutThreadCheck(s_zombiePoisonValue);
     }
 
-    void setDidBeginCheckedPtrDeletion()
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion()
     {
 #if ASSERT_ENABLED || ENABLE(SECURITY_ASSERTIONS)
         m_didBeginDeletion = true;

@@ -121,6 +121,25 @@ std::optional<SharedVideoFrame> RemoteQueueProxy::writeSharedVideoFrame(const We
 }
 #endif
 
+
+RefPtr<WebCore::NativeImage> RemoteQueueProxy::getNativeImage(WebCore::VideoFrame& videoFrame)
+{
+#if ENABLE(VIDEO) && PLATFORM(COCOA) && ENABLE(WEB_CODECS)
+    RefPtr heapProxy = m_videoFrameObjectHeapProxy;
+    if (!heapProxy)
+        return nullptr;
+    RefPtr<WebCore::NativeImage> nativeImage;
+    callOnMainRunLoopAndWait([&] {
+        // FIXME: WebGPU uploads the native image as is, so the rotation has to be applied in GPU process. Apply the rotation when drawing instead.
+        nativeImage = heapProxy->getNativeImage(videoFrame, ShouldApplyRotation::Yes);
+    });
+    return nativeImage;
+#else
+    UNUSED_PARAM(videoFrame);
+    return nullptr;
+#endif
+}
+
 } // namespace WebKit::WebGPU
 
 #endif // ENABLE(GPU_PROCESS_WEBGPU_SWIFT)

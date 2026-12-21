@@ -29,6 +29,7 @@
 #include <wtf/CompletionHandler.h>
 #include <wtf/NativePromise.h>
 #include <wtf/RunLoop.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WTF {
 
@@ -44,8 +45,9 @@ struct NativePromiseSettler {
 
     // Calls handler with the promise's result on the main run loop. The promise is taken as the Ref its producers
     // return, so that Swift needn't name the promise class itself.
-    static void whenSettled(Ref<Promise> promise, Handler&& handler)
+    SWIFT_MAIN_ACTOR static void whenSettled(Ref<Promise> promise, Handler&& handler)
     {
+        RELEASE_ASSERT(isMainRunLoop());
         promise->whenSettled(RunLoop::mainSingleton(), [handler = WTF::move(handler)](Result&& result) mutable {
             handler(WTF::move(result));
         });

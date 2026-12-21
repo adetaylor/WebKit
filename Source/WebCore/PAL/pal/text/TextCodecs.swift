@@ -627,9 +627,6 @@ private func textCodecDecode<Unit: TextCodecCharacterUnit>(
     case .ICU:
         // ICU's codec decodes through TextCodec::decode, never here.
         preconditionFailure("not a codec that decodes here")
-    @unknown default:
-        // Swift imports TextCodecKind as an enumeration that may have other values.
-        preconditionFailure("not a codec kind")
     }
 }
 
@@ -645,6 +642,8 @@ public func textCodecDecodeCapacity(
     _ byteCount: Int,
     _ flush: Bool
 ) -> PAL.TextCodecDecodeCapacity {
+    precondition(byteCount >= 0)
+    precondition(state.utf8HeldByteCount <= 4)
     let maxLength = Int(Int32.max)
     var result = PAL.TextCodecDecodeCapacity(
         capacity: byteCount,
@@ -659,7 +658,7 @@ public func textCodecDecodeCapacity(
             result.earlyError = .EmptyString
         }
     case .SingleByte, .UserDefined:
-        break
+        precondition(byteCount <= maxLength)
     case .CJK:
         precondition(byteCount <= maxLength)
         result.capacity = min(byteCount + 8, maxLength)
@@ -694,8 +693,6 @@ public func textCodecDecodeCapacity(
         }
     case .ICU:
         preconditionFailure("not a codec that decodes here")
-    @unknown default:
-        preconditionFailure("not a codec kind")
     }
     return result
 }
@@ -804,8 +801,5 @@ private func textCodecEncode<Unit: TextCodecCharacterUnit, Maker: TextCodecBytes
         return SingleByteEncoder.encode(codec.singleByte, characters, handling, maker)
     case .CJK:
         return textCodecEncodeCJK(codec.cjk, characters, handling, maker)
-    @unknown default:
-        // Swift imports TextCodecKind as an enumeration that may have other values.
-        preconditionFailure("not a codec kind")
     }
 }

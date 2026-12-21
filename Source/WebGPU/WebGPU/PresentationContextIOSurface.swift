@@ -80,9 +80,11 @@ extension PresentationContextIOSurfaceImpl {
         guard Int(index) < ioSurfaces.count else { return }
         ioSurfaces[Int(index)] = surface
         #if HAVE_IOSURFACE_SET_OWNERSHIP_IDENTITY && HAVE_TASK_IDENTITY_TOKEN
-        let port = webProcessID.sendRight()
-        if port != MACH_PORT_NULL {
-            _ = IOSurfaceSetOwnershipIdentity(surface, port, IOSurfaceMemoryLedgerTags.graphics.rawValue, 0)
+        withExtendedLifetime(self) {
+            let port = unsafe webProcessID.sendRight()
+            if port != MACH_PORT_NULL {
+                _ = IOSurfaceSetOwnershipIdentity(surface, port, IOSurfaceMemoryLedgerTags.graphics.rawValue, 0)
+            }
         }
         #endif
         guard let deviceImpl = configuredDevice.first?.impl, Int(index) < renderBuffers.count,
@@ -186,9 +188,11 @@ public final class PresentationContextIOSurfaceImpl: GPUObjectReference {
     func appendIOSurface(_ surface: IOSurfaceRef) {
         ioSurfaces.append(surface)
         #if HAVE_IOSURFACE_SET_OWNERSHIP_IDENTITY && HAVE_TASK_IDENTITY_TOKEN
-        let port = webProcessID.sendRight()
-        if port != MACH_PORT_NULL {
-            _ = IOSurfaceSetOwnershipIdentity(surface, port, IOSurfaceMemoryLedgerTags.graphics.rawValue, 0)
+        withExtendedLifetime(self) {
+            let port = unsafe webProcessID.sendRight()
+            if port != MACH_PORT_NULL {
+                _ = IOSurfaceSetOwnershipIdentity(surface, port, IOSurfaceMemoryLedgerTags.graphics.rawValue, 0)
+            }
         }
         #endif
     }

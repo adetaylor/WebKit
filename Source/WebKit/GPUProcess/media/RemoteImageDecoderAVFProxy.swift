@@ -96,11 +96,14 @@ final class RemoteImageDecoderAVFProxy {
             return nil
         }
         let identifier = WTF.ObjectIdentifierMainThreadAccessTraits.generateIdentifierInternal()
+        let notifyStatusChanged: @MainActor () -> Void = { [weak self] in
+            self?.encodedDataStatusChanged(identifier)
+        }
         // ImageDecoderAVFObjC reports its status on the main thread.
         decoder.setEncodedDataStatusChangeCallback(
-            consuming: WebKit.ImageDecoderAVFStatusCallback { [weak self] _ in
+            consuming: WebKit.ImageDecoderAVFStatusCallback { _ in
                 MainActor.assumeIsolated {
-                    self?.encodedDataStatusChanged(identifier)
+                    notifyStatusChanged()
                 }
             }
         )

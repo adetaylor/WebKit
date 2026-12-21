@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <pal/ExportMacros.h>
 #include <pal/crypto/CryptoTypes.h>
 #include <wtf/UniqueRef.h>
 
@@ -34,7 +35,7 @@ class ECKey;
 
 namespace PAL::Crypto {
 
-class PlatformECKey {
+class PAL_EXPORT PlatformECKey {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(PlatformECKey);
     WTF_MAKE_NONCOPYABLE(PlatformECKey);
 public:

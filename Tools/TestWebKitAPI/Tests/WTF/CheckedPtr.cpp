@@ -24,11 +24,12 @@
  */
 
 #include "config.h"
+#include <wtf/CheckedPtr.h>
 
 #include "Helpers/Utilities.h"
-#include <wtf/CheckedPtr.h>
 #include <wtf/FastMalloc.h>
 #include <wtf/HashSet.h>
+#include <wtf/InlineWeakPtr.h>
 #include <wtf/Lock.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/Threading.h>
@@ -370,9 +371,9 @@ TEST(WTF_CheckedPtr, ObjectIsNulledOut)
     auto object = makeUnique<CheckedObject>();
     leakedCheckedPtr.get() = object.get();
     object = nullptr;
-    EXPECT_EQ(leakedCheckedPtr.get()->checkedPtrCountWithoutThreadCheck(), CheckedObject::s_zombieFlag);
+    EXPECT_EQ(leakedCheckedPtr.get()->checkedPtrCountWithoutThreadCheck(), CheckedObject::s_zombiePoisonValue);
     std::array<uint8_t, sizeof(CheckedObject)> expectedBytes { };
-    auto flag = CheckedObject::s_zombieFlag;
+    auto flag = CheckedObject::s_zombiePoisonValue;
     memcpySpan(std::span { expectedBytes }, asByteSpan(flag));
     EXPECT_TRUE(equalSpans(asByteSpan(*leakedCheckedPtr.get()), std::span { expectedBytes }));
 }
@@ -452,10 +453,10 @@ TEST(WTF_CheckedPtrDeathTest, UniquelyOwnedCheckedPtrCheckFailure)
         }
     };
 
-#if ASSERT_ENABLED
+#if ENABLE(SECURITY_ASSERTIONS)
     ASSERT_DEATH_IF_SUPPORTED(shouldCrashInDebug(), "");
 #else
-    shouldCrashInDebug(); // No crash in release builds
+    shouldCrashInDebug(); // No crash when security assertions are disabled
 #endif
 }
 #endif
@@ -595,5 +596,129 @@ TEST(WTF_CheckedPtr, DowncastAndDynamicDowncast)
     EXPECT_EQ(unmatchedPtr.get(), object.get());
     EXPECT_EQ(unmatchedRef.ptr(), object.get());
 }
+
+#if !PLATFORM(PLAYSTATION)
+namespace {
+struct MultiBaseCheckedA : public CanMakeCheckedPtr<MultiBaseCheckedA, WTF::DefaultedOperatorEqual::No, WTF::CheckedPtrDeleteCheckException::Yes> {
+    WTF_DEPRECATED_MAKE_STRUCT_FAST_ALLOCATED(MultiBaseCheckedA);
+    WTF_STRUCT_OVERRIDE_DELETE_FOR_CHECKED_PTR(MultiBaseCheckedA);
+    int a { 1 };
+};
+
+struct MultiBaseCheckedB : public CanMakeThreadSafeCheckedPtr<MultiBaseCheckedB> {
+    WTF_DEPRECATED_MAKE_STRUCT_FAST_ALLOCATED(MultiBaseCheckedB);
+    WTF_STRUCT_OVERRIDE_DELETE_FOR_CHECKED_PTR(MultiBaseCheckedB);
+    int b { 2 };
+};
+
+struct MultiBaseDerived : public MultiBaseCheckedA, public MultiBaseCheckedB {
+    WTF_DEPRECATED_MAKE_STRUCT_FAST_ALLOCATED(MultiBaseDerived);
+    WTF_STRUCT_OVERRIDE_DELETE_FOR_CHECKED_PTR(MultiBaseDerived);
+    uint32_t checkedPtrCount() const
+    {
+        constexpr uint32_t zombieMask = MultiBaseCheckedA::s_zombieFlag;
+        const uint32_t a = MultiBaseCheckedA::checkedPtrCount();
+        const uint32_t b = MultiBaseCheckedB::checkedPtrCount();
+        return ((a | b) & zombieMask) | ((a & ~zombieMask) + (b & ~zombieMask));
+    }
+    uint32_t checkedPtrCountWithoutThreadCheck() const
+    {
+        constexpr uint32_t zombieMask = MultiBaseCheckedA::s_zombieFlag;
+        const uint32_t a = MultiBaseCheckedA::checkedPtrCountWithoutThreadCheck();
+        const uint32_t b = MultiBaseCheckedB::checkedPtrCountWithoutThreadCheck();
+        return ((a | b) & zombieMask) | ((a & ~zombieMask) + (b & ~zombieMask));
+    }
+    void incrementCheckedPtrCount() const { MultiBaseCheckedA::incrementCheckedPtrCount(); }
+    void decrementCheckedPtrCount() const { MultiBaseCheckedA::decrementCheckedPtrCount(); }
+    void poisonCheckedPtrZombie()
+    {
+        MultiBaseCheckedA::poisonCheckedPtrZombie();
+        MultiBaseCheckedB::poisonCheckedPtrZombie();
+    }
+    void setDidBeginCheckedPtrDeletion()
+    {
+        MultiBaseCheckedA::setDidBeginCheckedPtrDeletion();
+        MultiBaseCheckedB::setDidBeginCheckedPtrDeletion();
+    }
+};
+}
+
+TEST(WTF_CheckedPtrDeathTest, MultiBaseZombieIncrementFailure)
+{
+    auto shouldCrash = [&] {
+        static NeverDestroyed<CheckedPtr<MultiBaseDerived>> leaked;
+        {
+            auto derived = makeUnique<MultiBaseDerived>();
+            leaked.get() = derived.get();
+        }
+        CheckedPtr copy = leaked.get();
+    };
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
+
+TEST(WTF_CheckedPtrDeathTest, MultiBaseSecondaryBaseZombieIncrementFailure)
+{
+    auto shouldCrash = [&] {
+        static NeverDestroyed<CheckedPtr<MultiBaseCheckedB>> leakedSecondary;
+        {
+            auto derived = makeUnique<MultiBaseDerived>();
+            leakedSecondary.get() = static_cast<MultiBaseCheckedB*>(derived.get());
+        }
+        CheckedPtr copy = leakedSecondary.get();
+    };
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
+
+TEST(WTF_CheckedPtrDeathTest, ThreadSafeCheckedPtrZombieIncrementFailure)
+{
+    auto shouldCrash = [&] {
+        static NeverDestroyed<CheckedPtr<MultiBaseCheckedB>> leaked;
+        {
+            auto obj = makeUnique<MultiBaseCheckedB>();
+            leaked.get() = obj.get();
+        }
+        CheckedPtr copy = leaked.get();
+    };
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
+
+TEST(WTF_CheckedPtrDeathTest, ThreadSafeCheckedPtrDoubleDecrementFailure)
+{
+    auto shouldCrash = [&] {
+        MultiBaseCheckedB obj;
+        obj.decrementCheckedPtrCount();
+    };
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
+
+TEST(WTF_CheckedPtrDeathTest, UniquelyOwnedZombieIncrementFailure)
+{
+    auto shouldCrash = [&] {
+        WTF::InlineWeakPtr<UniquelyOwnedObject> weak;
+        UniquelyOwnedObject* raw = nullptr;
+        {
+            auto owned = UniquelyOwnedObject::create();
+            weak = owned.get();
+            raw = owned.get();
+        }
+        CheckedPtr<UniquelyOwnedObject> resurrected = raw;
+        UNUSED_PARAM(resurrected);
+    };
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
+#endif
+
+
+#if PLATFORM(COCOA) && ENABLE(WTF_SWIFT)
+extern "C" void triggerUnlabeledCompletionHandlerOffThreadTrapForTesting();
+
+TEST(WTF_CheckedPtrDeathTest, SwiftCompletionHandlerCrossThreadIsolationTrapsOffCreationThread)
+{
+    ::testing::FLAGS_gtest_death_test_style = "threadsafe";
+    EXPECT_DEATH_IF_SUPPORTED({
+        triggerUnlabeledCompletionHandlerOffThreadTrapForTesting();
+    }, "");
+}
+#endif
 
 } // namespace TestWebKitAPI

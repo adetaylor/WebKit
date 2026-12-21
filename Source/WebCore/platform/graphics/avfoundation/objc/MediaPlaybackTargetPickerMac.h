@@ -54,7 +54,8 @@ public:
     uint32_t checkedPtrCountWithoutThreadCheck() const final { return MediaPlaybackTargetPicker::checkedPtrCountWithoutThreadCheck(); }
     void incrementCheckedPtrCount() const final { MediaPlaybackTargetPicker::incrementCheckedPtrCount(); }
     void decrementCheckedPtrCount() const final { MediaPlaybackTargetPicker::decrementCheckedPtrCount(); }
-    void setDidBeginCheckedPtrDeletion() final { MediaPlaybackTargetPicker::setDidBeginCheckedPtrDeletion(); }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie() final { MediaPlaybackTargetPicker::poisonCheckedPtrZombie(); }
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion() final { MediaPlaybackTargetPicker::setDidBeginCheckedPtrDeletion(); }
 
 private:
     bool externalOutputDeviceAvailable() final;

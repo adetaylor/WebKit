@@ -28,6 +28,10 @@
 #include <pal/crypto/CryptoDigest.h>
 #include <wtf/text/CString.h>
 
+#if PLATFORM(COCOA)
+#include <pal/crypto/PlatformECKey.h>
+#endif
+
 namespace TestWebKitAPI {
 
 static ASCIICString toHex(WTF::Vector<uint8_t>&& hash)
@@ -110,5 +114,23 @@ TEST(CryptoDigest, SHA512Computation)
     expectSHA512("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"_s, 1, "8E959B75DAE313DA8CF4F72814FC143F8F7779C6EB9F7FA17299AEADB6889018501D289E4900F7E4331B99DEC4B5433AC7D329EEB6DD26545E96E55B874BE909"_s);
     expectSHA512("a"_s, 1000000, "E718483D0CE769644E2E42C7BC15B4638E1F98B13B2044285632A803AFA973EBDE0FF244877EA60A4CB0432CE577C31BEB009C5C2C49AA2E4EADB217AD8CC09B"_s);
 }
+
+
+#if PLATFORM(COCOA)
+TEST(CryptoDigest, PlatformECKeyDeriveBitsCurveMismatchAndCompressedPubOffsetBounds)
+{
+    PAL::Crypto::PlatformECKey p256Key(PAL::Crypto::ECNamedCurve::P256);
+    PAL::Crypto::PlatformECKey p384Pub = PAL::Crypto::PlatformECKey(PAL::Crypto::ECNamedCurve::P384).toPub();
+    auto mismatch = p256Key.deriveBits(p384Pub);
+    EXPECT_EQ(mismatch.errorCode, PAL::Crypto::Error::InvalidArgument);
+    EXPECT_TRUE(mismatch.result.isEmpty());
+
+    WTF::Vector<uint8_t> shortKey(33, [](size_t) -> uint8_t {
+        return 0x02;
+    });
+    EXPECT_FALSE(PAL::Crypto::PlatformECKey::importCompressedPub(shortKey, 64, PAL::Crypto::ECNamedCurve::P256).has_value());
+    EXPECT_FALSE(PAL::Crypto::PlatformECKey::importCompressedPub(shortKey, 1, PAL::Crypto::ECNamedCurve::P256).has_value());
+}
+#endif
 
 }

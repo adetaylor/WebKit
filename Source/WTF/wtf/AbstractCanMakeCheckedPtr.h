@@ -38,6 +38,7 @@ public:
     virtual uint32_t checkedPtrCountWithoutThreadCheck() const = 0;
     SWIFT_UNSAFE virtual void incrementCheckedPtrCount() const = 0;
     SWIFT_UNSAFE virtual void decrementCheckedPtrCount() const = 0;
+    SWIFT_UNSAFE virtual void poisonCheckedPtrZombie() = 0;
     SWIFT_UNSAFE virtual void setDidBeginCheckedPtrDeletion() = 0;
 
 protected:
@@ -51,6 +52,7 @@ protected:
     uint32_t checkedPtrCountWithoutThreadCheck() const final { return BaseClass::checkedPtrCountWithoutThreadCheck(); } \
     SWIFT_UNSAFE void incrementCheckedPtrCount() const final { BaseClass::incrementCheckedPtrCount(); } \
     SWIFT_UNSAFE void decrementCheckedPtrCount() const final { BaseClass::decrementCheckedPtrCount(); } \
+    SWIFT_UNSAFE void poisonCheckedPtrZombie() final { BaseClass::poisonCheckedPtrZombie(); } \
     SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion() final { BaseClass::setDidBeginCheckedPtrDeletion(); } \
     using __unused_for_semicolon_canmakecheckedptr = int
 

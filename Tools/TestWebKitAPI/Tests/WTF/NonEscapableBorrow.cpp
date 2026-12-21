@@ -28,6 +28,7 @@
 
 #include "Helpers/Test.h"
 #include <optional>
+#include <wtf/Threading.h>
 
 // These tests exercise the C++ side of NonEscapableBorrow. The Swift-side guarantee, that a view cannot
 // escape the call it is lent to, is enforced by the compiler and so is not testable here.
@@ -198,5 +199,22 @@ TEST(WTF_NonEscapableBorrowDeathTest, MAYBE_ASSERT_ENABLED_DEATH_TEST(ObjectDest
     };
     ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), EXPECTED_BORROW_CRASH);
 }
+
+#if !PLATFORM(PLAYSTATION)
+TEST(WTF_NonEscapableBorrowDeathTest, CrossThreadAccessCrashes)
+{
+    ::testing::FLAGS_gtest_death_test_style = "threadsafe";
+    auto shouldCrash = [] {
+        WTF::initializeMainThread();
+        Counter counter;
+        NonEscapableBorrowLender<CounterView> lender { counter };
+        CounterView view = lender.view();
+        Thread::create("CrossThreadBorrowAccess"_s, [&] {
+            UNUSED_PARAM(view.value());
+        })->waitForCompletion();
+    };
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
+#endif
 
 } // namespace TestWebKitAPI

@@ -29,6 +29,7 @@
 
 #include <bmalloc/BPlatform.h>
 #include <cstring>
+#include <wtf/CompletionHandlerSwiftSupport.h>
 #include <wtf/DateMath.h>
 #include <wtf/FastMalloc.h>
 #include <wtf/NeverDestroyed.h>
@@ -493,6 +494,11 @@ qos_class_t Thread::adjustedQOSClass(qos_class_t originalClass)
 void Thread::dump(PrintStream& out) const
 {
     out.print("Thread:", RawPointer(this));
+}
+
+uint32_t currentCompletionHandlerThreadUID()
+{
+    return Thread::currentSingleton().uid();
 }
 
 #if !HAVE(FAST_TLS) && !OS(WINDOWS)

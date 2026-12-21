@@ -517,7 +517,7 @@ extension WebKit.NetworkProcessProxy {
             quota,
             currentSize,
             spaceRequested,
-            consuming: .init(isolation: nil) { result in
+            consuming: .init { result in
                 if let protectedThis = weakThis.get() {
                     WebKit.sendDidIncreaseQuota(protectedThis, sessionID, origin, identifier, result)
                 }

@@ -1357,6 +1357,25 @@ bool SourceBufferPrivate::withTrackBuffer(TrackID trackID, NOESCAPE const Functi
     return true;
 }
 
+Vector<TrackID> SourceBufferPrivate::trackBufferIDsForSwift() const
+{
+    assertIsCurrent(m_dispatcher.get());
+    Vector<TrackID> trackIDs;
+    trackIDs.reserveInitialCapacity(m_trackBufferMap.size());
+    for (auto& pair : m_trackBufferMap)
+        trackIDs.append(pair.first);
+    return trackIDs;
+}
+
+TrackBuffer* SourceBufferPrivate::trackBufferForSwift(TrackID trackID) const
+{
+    assertIsCurrent(m_dispatcher.get());
+    auto iterator = m_trackBufferMap.find(trackID);
+    if (iterator == m_trackBufferMap.end())
+        return nullptr;
+    return &iterator->second.get();
+}
+
 bool SourceBufferPrivate::enqueueNextSample(TrackBuffer& trackBuffer, TrackID trackID)
 {
     RefPtr sample = trackBuffer.nextSample();

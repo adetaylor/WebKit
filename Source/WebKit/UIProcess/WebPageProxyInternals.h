@@ -242,11 +242,41 @@ public:
     Vector<Inspector::InterceptPattern> inspectorInterceptPatterns;
     Vector<Inspector::InterceptPattern> automationInterceptPatterns;
 
-    uint32_t checkedPtrCount() const { return WebPopupMenuProxy::Client::checkedPtrCount(); }
-    uint32_t checkedPtrCountWithoutThreadCheck() const { return WebPopupMenuProxy::Client::checkedPtrCountWithoutThreadCheck(); }
-    void incrementCheckedPtrCount() const { WebPopupMenuProxy::Client::incrementCheckedPtrCount(); }
-    void decrementCheckedPtrCount() const { WebPopupMenuProxy::Client::decrementCheckedPtrCount(); }
-    void setDidBeginCheckedPtrDeletion()
+    static uint32_t combineCheckedPtrCounts(uint32_t a, uint32_t b)
+    {
+        constexpr uint32_t zombieMask = WebPopupMenuProxy::Client::s_zombieFlag;
+        return ((a | b) & zombieMask) | ((a & ~zombieMask) + (b & ~zombieMask));
+    }
+    uint32_t checkedPtrCount() const
+    {
+        uint32_t total = WebPopupMenuProxy::Client::checkedPtrCount();
+#if ENABLE(APPLE_PAY)
+        total = combineCheckedPtrCounts(total, WebPaymentCoordinatorProxy::Client::checkedPtrCount());
+#endif
+        total = combineCheckedPtrCounts(total, WebColorPickerClient::checkedPtrCount());
+        return combineCheckedPtrCounts(total, ProcessActivityGroupContext::checkedPtrCount());
+    }
+    uint32_t checkedPtrCountWithoutThreadCheck() const
+    {
+        uint32_t total = WebPopupMenuProxy::Client::checkedPtrCountWithoutThreadCheck();
+#if ENABLE(APPLE_PAY)
+        total = combineCheckedPtrCounts(total, WebPaymentCoordinatorProxy::Client::checkedPtrCountWithoutThreadCheck());
+#endif
+        total = combineCheckedPtrCounts(total, WebColorPickerClient::checkedPtrCountWithoutThreadCheck());
+        return combineCheckedPtrCounts(total, ProcessActivityGroupContext::checkedPtrCountWithoutThreadCheck());
+    }
+    SWIFT_UNSAFE void incrementCheckedPtrCount() const { WebPopupMenuProxy::Client::incrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void decrementCheckedPtrCount() const { WebPopupMenuProxy::Client::decrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie()
+    {
+        WebPopupMenuProxy::Client::poisonCheckedPtrZombie();
+#if ENABLE(APPLE_PAY)
+        WebPaymentCoordinatorProxy::Client::poisonCheckedPtrZombie();
+#endif
+        WebColorPickerClient::poisonCheckedPtrZombie();
+        ProcessActivityGroupContext::poisonCheckedPtrZombie();
+    }
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion()
     {
         WebPopupMenuProxy::Client::setDidBeginCheckedPtrDeletion();
 #if ENABLE(APPLE_PAY)

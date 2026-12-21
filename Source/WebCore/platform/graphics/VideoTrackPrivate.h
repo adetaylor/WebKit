@@ -69,6 +69,7 @@ public:
 #endif
 
     using SelectedChangedCallback = Function<void(VideoTrackPrivate&, bool selected)>;
+    void clearSelectedChangedCallback() { setSelectedChangedCallback(nullptr); }
     void setSelectedChangedCallback(SelectedChangedCallback&& callback)
     {
         RefPtr<SharedSelectedChangedCallback> sharedCallback;

@@ -69,6 +69,7 @@ PAL_EXPORT String decodeWithState(TextCodecID, TextCodecDecoderState&, std::span
 
 // What decodeWithState allocates for `byteCount` bytes: for the unit tests of the rules for inputs too long to decode.
 PAL_EXPORT TextCodecDecodeCapacity textCodecDecodeCapacityForTesting(TextCodecID, const TextCodecDecoderState&, size_t byteCount, bool flush);
+PAL_EXPORT bool textEncodingNoExtendedNameUsedForTesting();
 
 // Encodes `string` with the Swift encoder of `codec`, from its 8-bit or its 16-bit characters.
 Vector<uint8_t> encodeWithCodec(TextCodecID, StringView, UnencodableHandling);

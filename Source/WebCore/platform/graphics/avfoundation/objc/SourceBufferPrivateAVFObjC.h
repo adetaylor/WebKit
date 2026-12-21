@@ -255,7 +255,8 @@ private:
     const uint64_t m_logIdentifier;
 #endif
     ProcessIdentity m_resourceOwner;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+// Safety: ThreadSafeRefCounted SourceBufferPrivate subclass serialized on m_dispatcher and main-thread player hops.
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_UNCHECKED_SENDABLE;
 
 } // namespace WebCore
 

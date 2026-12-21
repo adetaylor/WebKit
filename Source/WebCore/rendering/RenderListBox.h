@@ -53,6 +53,7 @@ public:
     uint32_t checkedPtrCountWithoutThreadCheck() const final { return RenderBlockFlow::checkedPtrCountWithoutThreadCheck(); }
     SWIFT_UNSAFE void incrementCheckedPtrCount() const final { RenderBlockFlow::incrementCheckedPtrCount(); }
     SWIFT_UNSAFE void decrementCheckedPtrCount() const final { RenderBlockFlow::decrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie() final { RenderBlockFlow::poisonCheckedPtrZombie(); }
     SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion() final { RenderBlockFlow::setDidBeginCheckedPtrDeletion(); }
 
     NODELETE HTMLSelectElement& selectElement() const;

@@ -78,9 +78,10 @@ public:
 
     uint32_t checkedPtrCount() const;
     uint32_t checkedPtrCountWithoutThreadCheck() const;
-    NODELETE void incrementCheckedPtrCount() const;
-    NODELETE void decrementCheckedPtrCount() const;
-    void setDidBeginCheckedPtrDeletion();
+    NODELETE SWIFT_UNSAFE void incrementCheckedPtrCount() const;
+    NODELETE SWIFT_UNSAFE void decrementCheckedPtrCount() const;
+    SWIFT_UNSAFE void poisonCheckedPtrZombie();
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion();
 
     NODELETE Element* focusedElementInScope();
     NODELETE Element* pointerLockElement() const;

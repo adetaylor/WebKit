@@ -1477,8 +1477,7 @@ template<FailureAction action>
 inline bool Vector<T, inlineCapacity, OverflowHandler, minCapacity, Malloc>::reserveInitialCapacity(size_t initialCapacity)
 {
     static_assert(action == FailureAction::Crash || action == FailureAction::Report);
-    ASSERT_WITH_SECURITY_IMPLICATION(!m_size);
-    ASSERT(capacity() == inlineCapacity);
+    RELEASE_ASSERT_WITH_SECURITY_IMPLICATION(!m_size && capacity() == inlineCapacity);
     if (initialCapacity <= inlineCapacity)
         return true;
     return Base::template allocateBuffer<action>(initialCapacity);
@@ -1707,6 +1706,7 @@ template<typename T, size_t inlineCapacity, typename OverflowHandler, size_t min
 template<typename U, std::size_t Extent>
 void Vector<T, inlineCapacity, OverflowHandler, minCapacity, Malloc>::insertSpan(size_t position, std::span<U, Extent> data)
 {
+    RELEASE_ASSERT(position <= m_size);
     size_t newSize = m_size + data.size();
     if (newSize > capacity()) {
         data = unsafeMakeSpan<U, Extent>(expandCapacity<FailureAction::Crash>(newSize, data.data()), data.size());
@@ -1725,6 +1725,7 @@ template<typename T, size_t inlineCapacity, typename OverflowHandler, size_t min
 template<typename U>
 inline void Vector<T, inlineCapacity, OverflowHandler, minCapacity, Malloc>::insert(size_t position, U&& value)
 {
+    RELEASE_ASSERT(position <= m_size);
     auto ptr = const_cast<std::remove_cvref_t<U>*>(addressOfArgument(value));
     if (size() == capacity()) {
         ptr = expandCapacity<FailureAction::Crash>(size() + 1, ptr);
@@ -1742,6 +1743,7 @@ inline void Vector<T, inlineCapacity, OverflowHandler, minCapacity, Malloc>::ins
 template<typename T, size_t inlineCapacity, typename OverflowHandler, size_t minCapacity, typename Malloc>
 void Vector<T, inlineCapacity, OverflowHandler, minCapacity, Malloc>::insertFill(size_t position, const T& data, size_t dataSize)
 {
+    RELEASE_ASSERT(position <= m_size);
     // Copy data before mutating the vector, since data may reference an element
     // within this vector that could be invalidated by reallocation or the
     // moveOverlapping shift.
@@ -1777,6 +1779,7 @@ inline void Vector<T, inlineCapacity, OverflowHandler, minCapacity, Malloc>::rem
 template<typename T, size_t inlineCapacity, typename OverflowHandler, size_t minCapacity, typename Malloc>
 inline void Vector<T, inlineCapacity, OverflowHandler, minCapacity, Malloc>::removeAt(size_t position, size_t length)
 {
+    RELEASE_ASSERT(position <= m_size && length <= m_size - position);
     auto beginSpot = mutableSpan().subspan(position);
     T* endSpot = beginSpot.subspan(length).data();
     TypeOperations::destruct(beginSpot.data(), endSpot);

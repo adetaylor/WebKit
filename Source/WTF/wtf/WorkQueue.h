@@ -90,7 +90,9 @@ private:
  * They may be executed on different threads but can safely be used by objects that aren't already threadsafe.
  * Use `assertIsCurrent(m_myQueue);` in a runnable to assert that the runnable runs in a specific queue.
  */
-class WTF_CAPABILITY("is current") WTF_EXPORT_PRIVATE WorkQueue : public WorkQueueBase, public GuaranteedSerialFunctionDispatcher {
+// Safety: WorkQueue is ThreadSafeRefCounted and wraps a serial libdispatch/RunLoop queue whose dispatch()
+// methods are thread-safe by design.
+class WTF_CAPABILITY("is current") SWIFT_UNCHECKED_SENDABLE WTF_EXPORT_PRIVATE WorkQueue : public WorkQueueBase, public GuaranteedSerialFunctionDispatcher {
 public:
     static WorkQueue& mainSingleton();
     NODELETE static Ref<WorkQueue> create(ASCIILiteral name, QOS = QOS::Default);

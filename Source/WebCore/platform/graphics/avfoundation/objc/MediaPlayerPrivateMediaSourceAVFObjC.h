@@ -78,7 +78,6 @@ using MediaSourcePlayerTimeTaskArgument = WTF::MoveOnlyArgument<Function<void(co
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
 using MediaSourcePlayerPlaybackTargetArgument = WTF::MoveOnlyArgument<Ref<MediaPlaybackTarget>>;
 #endif
-using MediaSourcePlayerCurrentTimeCallbackArgument = WTF::MoveOnlyArgument<MediaPlayer::CurrentTimeDidChangeCallback>;
 using MediaSourcePlayerMachSendRightArgument = WTF::MoveOnlyArgument<WTF::MachSendRightAnnotated>;
 
 // FIXME: (rdar://170854276) Swift cannot spell a class template specialization; these aliases go when it can.
@@ -99,6 +98,24 @@ public:
 
     // FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
     using MediaPlayerPrivateMediaSourceAVFObjCWeakPtr = WeakPtr<MediaPlayerPrivateMediaSourceAVFObjC>;
+
+    // Safety: DefaultWeakPtrImpl is ThreadSafeRefCounted, and both construction and protectedGet() enforce RELEASE_ASSERT(isMainThread()).
+    class SWIFT_UNCHECKED_SENDABLE MainThreadWeakPlayer {
+    public:
+        explicit MainThreadWeakPlayer(MediaPlayerPrivateMediaSourceAVFObjC& player)
+            : m_player(player)
+        {
+            RELEASE_ASSERT(isMainThread());
+        }
+        RefPtr<MediaPlayerPrivateMediaSourceAVFObjC> protectedGet() const
+        {
+            RELEASE_ASSERT(isMainThread());
+            return m_player.get();
+        }
+
+    private:
+        WeakPtr<MediaPlayerPrivateMediaSourceAVFObjC> m_player;
+    };
 
     explicit MediaPlayerPrivateMediaSourceAVFObjC(MediaPlayer&);
     virtual ~MediaPlayerPrivateMediaSourceAVFObjC();
@@ -311,7 +328,6 @@ private:
 
     bool shouldBePlaying() const;
     bool setCurrentTimeDidChangeCallback(MediaPlayer::CurrentTimeDidChangeCallback&&) final;
-    bool setCurrentTimeDidChangeCallbackImpl(MediaSourcePlayerCurrentTimeCallbackArgument);
 
     bool supportsPlayAtHostTime() const final { return true; }
     bool supportsPauseAtHostTime() const final { return true; }

@@ -298,6 +298,7 @@ inline unsigned StringBuilder::capacity() const
 
 inline char16_t StringBuilder::operator[](unsigned i) const
 {
+    RELEASE_ASSERT(i < m_length);
     return is8Bit() ? char16_t { span8()[i] } : span16()[i];
 }
 

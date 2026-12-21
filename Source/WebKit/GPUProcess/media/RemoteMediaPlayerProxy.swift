@@ -72,6 +72,7 @@ extension WebKit.RemoteMediaPlayerProxy.VideoPlaybackQualityMetricsPromiseHandle
 }
 #endif
 
+@MainActor
 extension WebKit.RemoteMediaPlayerProxy {
     // MARK: Loading and playback
 
@@ -1115,6 +1116,7 @@ extension WebKit.RemoteMediaPlayerProxy {
 
 // The proxy's media player's client: its callbacks, for the proxy while it lives. The proxy's
 // SwiftMediaPlayerClientAdapter owns it, and it holds the proxy weakly.
+@MainActor
 final class RemoteMediaPlayerClient: MediaPlayerClientDelegate {
     // Set as soon as the proxy is adopted, before it receives any message.
     fileprivate var proxy = WebKit.RemoteMediaPlayerProxy.WeakRemoteMediaPlayerProxy()

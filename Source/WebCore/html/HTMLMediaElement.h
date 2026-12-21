@@ -777,11 +777,28 @@ public:
 #endif
 
     // CheckedPtr interface
-    uint32_t checkedPtrCount() const { return CanMakeCheckedPtr<Node>::checkedPtrCount(); }
-    uint32_t checkedPtrCountWithoutThreadCheck() const { return CanMakeCheckedPtr<Node>::checkedPtrCountWithoutThreadCheck(); }
+    uint32_t checkedPtrCount() const
+    {
+        constexpr uint32_t zombieMask = CanMakeCheckedPtr<Node>::s_zombieFlag;
+        const uint32_t a = CanMakeCheckedPtr<Node>::checkedPtrCount();
+        const uint32_t b = PlatformMediaSessionClient::checkedPtrCount();
+        return ((a | b) & zombieMask) | ((a & ~zombieMask) + (b & ~zombieMask));
+    }
+    uint32_t checkedPtrCountWithoutThreadCheck() const
+    {
+        constexpr uint32_t zombieMask = CanMakeCheckedPtr<Node>::s_zombieFlag;
+        const uint32_t a = CanMakeCheckedPtr<Node>::checkedPtrCountWithoutThreadCheck();
+        const uint32_t b = PlatformMediaSessionClient::checkedPtrCountWithoutThreadCheck();
+        return ((a | b) & zombieMask) | ((a & ~zombieMask) + (b & ~zombieMask));
+    }
     SWIFT_UNSAFE void incrementCheckedPtrCount() const { CanMakeCheckedPtr<Node>::incrementCheckedPtrCount(); }
     SWIFT_UNSAFE void decrementCheckedPtrCount() const { CanMakeCheckedPtr<Node>::decrementCheckedPtrCount(); }
-    void setDidBeginCheckedPtrDeletion()
+    SWIFT_UNSAFE void poisonCheckedPtrZombie()
+    {
+        PlatformMediaSessionClient::poisonCheckedPtrZombie();
+        CanMakeCheckedPtr<Node>::poisonCheckedPtrZombie();
+    }
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion()
     {
         PlatformMediaSessionClient::setDidBeginCheckedPtrDeletion();
         CanMakeCheckedPtr<Node>::setDidBeginCheckedPtrDeletion();

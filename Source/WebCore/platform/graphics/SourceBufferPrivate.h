@@ -268,8 +268,11 @@ private:
     uint64_t totalTrackBufferSizeInBytes() const;
     void iterateTrackBuffers(NOESCAPE const Function<void(TrackBuffer&)>&);
     // FIXME: (rdar://N) Swift cannot subscript a std::unordered_map whose value is move-only, so the Swift walks of m_trackBufferMap go through these.
+    using TrackIDVector = Vector<TrackID>;
     void iterateTrackBuffersWithID(NOESCAPE const Function<bool(TrackID, TrackBuffer&)>&) const;
     bool withTrackBuffer(TrackID, NOESCAPE const Function<void(TrackBuffer&)>&) const;
+    TrackIDVector trackBufferIDsForSwift() const;
+    TrackBuffer* trackBufferForSwift(TrackID) const;
     // FIXME: (rdar://192229417) Thread-safety annotations do not reach Swift, so Swift writes m_evictionData through this.
     void subtractContentSize(uint64_t removedSize) { Locker locker { m_lock }; ASSERT(m_evictionData.contentSize >= removedSize); m_evictionData.contentSize -= removedSize; }
     // FIXME: (rdar://N) Swift does not import a std::atomic member.
@@ -357,7 +360,8 @@ private:
 #if ASSERT_ENABLED
     const uint32_t m_creationThreadId { 0 };
 #endif
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferPrivate.swift");
+// Safety: ThreadSafeRefCounted with Lock-guarded m_evictionData/m_timestampOffset and serial m_dispatcher queue confinement.
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_UNCHECKED_SENDABLE SWIFT_PRIVATE_FILEID("WebCore/SourceBufferPrivate.swift");
 
 } // namespace WebCore
 

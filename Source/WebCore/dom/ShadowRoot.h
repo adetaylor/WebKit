@@ -61,6 +61,7 @@ public:
     using DocumentFragment::checkedPtrCountWithoutThreadCheck;
     using DocumentFragment::decrementCheckedPtrCount;
     using DocumentFragment::incrementCheckedPtrCount;
+    using DocumentFragment::poisonCheckedPtrZombie;
     using DocumentFragment::setDidBeginCheckedPtrDeletion;
 
     enum class Clonable : bool { No, Yes };

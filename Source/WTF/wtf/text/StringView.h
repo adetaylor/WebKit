@@ -661,6 +661,7 @@ inline StringView StringView::substring(unsigned start, unsigned length) const
 
 inline char16_t StringView::codeUnitAt(unsigned index) const
 {
+    RELEASE_ASSERT(index < length());
     if (is8Bit())
         return span8()[index];
     return span16()[index];
@@ -673,7 +674,7 @@ inline char16_t StringView::operator[](unsigned index) const
 
 inline char32_t StringView::codePointAt(unsigned index) const
 {
-    ASSERT(index < length());
+    RELEASE_ASSERT(index < length());
     if (m_is8Bit)
         return span8()[index];
     auto characters = span16();
@@ -697,7 +698,7 @@ inline unsigned StringView::codePointCount() const
 
 inline char32_t StringView::codePointBefore(unsigned index) const
 {
-    ASSERT(index > 0 && index <= length());
+    RELEASE_ASSERT(index > 0 && index <= length());
     unsigned offset = index;
     char32_t codePoint;
     U16_PREV(*this, 0, offset, codePoint);
