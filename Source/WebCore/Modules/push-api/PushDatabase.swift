@@ -26,6 +26,7 @@ private import Dispatch
 private import Foundation
 private import Synchronization
 internal import WebCore_Private.Core.EpochTimeStamp
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.PushDatabase
 internal import WebCore_Private.Core.PushSubscriptionIdentifier
 internal import WebCore_Private.Core.SQLiteConnection
@@ -210,13 +211,9 @@ private enum PushDatabaseStatement: UInt32, SQLiteStatementKey {
 // MARK: - Logging
 
 private enum PushDatabaseLog {
-    #if canImport(os)
-    private static let logger = os.Logger(subsystem: "com.apple.WebKit", category: "Push")
-    #endif
-
     static func error(_ message: Swift.String) {
         #if canImport(os)
-        logger.error("\(message, privacy: .public)")
+        WebCore.LogChannel.Push().releaseLog.error("\(message, privacy: .public)")
         #endif
     }
 }

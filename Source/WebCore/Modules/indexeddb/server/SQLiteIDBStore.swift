@@ -32,6 +32,9 @@
 // reaches the objects through get() in locals and parameters, and drops statements and transactions before the
 // database. The SQL text is IDB's on-disk format; do not change it.
 
+internal import WebCore_Private.Core.Logging
+internal import wtf
+
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
 internal import JavaScriptCore_Private.Cxx.Snippet
@@ -801,7 +804,10 @@ public final class SQLiteIDBStore {
                 if nameError.isNull() && WebCore.idbStringEqual(utf8ExistingDatabaseName, databaseName) {
                     metadataVersion = 1
                     validated = true
-                    WebCore.sqliteIDBLogMismatchedMetadataVersion()
+                    WebCore.LogChannel.IndexedDB().releaseLog
+                        .log(
+                            "migrateIDBDatabaseInfoTableIfNecessary: Found mismatched metadata version; will upgrade again"
+                        )
                 }
             }
             if !validated {
@@ -1042,7 +1048,10 @@ public final class SQLiteIDBStore {
         }
         let options = WebCore.SQLiteDatabaseOpenOptions(WebCore.SQLiteDatabase.OpenOptions.CanSuspendWhileLocked)
         if !database.open(databasePath, WebCore.SQLiteDatabase.OpenMode.ReadWriteCreate, options) {
-            WebCore.sqliteIDBLogOpenFailure(databasePath, database)
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "SQLiteIDBStore::getOrEstablishDatabaseInfo: Failed to open database at path '\(makeSwiftString(databasePath), privacy: .public)' (\(database.lastError())) - \(makeSwiftString(database.lastErrorMessage()), privacy: .public)"
+                )
             return false
         }
         return true
@@ -1567,12 +1576,18 @@ public final class SQLiteIDBStore {
             return sqliteIDBUnknownError("Transaction is not in versionchange mode.")
         }
         if !hasDatabaseInfo {
-            WebCore.sqliteIDBLogMissingDatabaseInfo(sqliteIDBString("addIndex"))
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "SQLiteIDBStore::addIndex: database info is null"
+                )
             return sqliteIDBUnknownError("Database info is invalid.")
         }
         let objectStoreIdentifier = indexInfo.objectStoreIdentifier()
         if !WebCore.idbDatabaseInfoHasObjectStore(&databaseInfo, objectStoreIdentifier) {
-            WebCore.sqliteIDBLogMissingObjectStore(sqliteIDBString("addIndex"))
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "SQLiteIDBStore::addIndex: object store cannot be found in database"
+                )
             return sqliteIDBUnknownError("Object store cannot be found in the database.")
         }
         var keyPath = WebCore.IDBSerializedKeyBytes()
@@ -2721,7 +2736,10 @@ public final class SQLiteIDBStore {
             return WebCore.makeSQLiteIDBNoError()
         }
         if !hasObjectStoreInfo(objectStoreID) {
-            WebCore.sqliteIDBLogMissingObjectStore(sqliteIDBString("getIndexRecord"))
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "SQLiteIDBStore::getIndexRecord: object store cannot be found in database"
+                )
             return sqliteIDBUnknownError("Object store cannot be found in the database")
         }
         pendingGetResult = WebCore.makeSQLiteIDBGetResultValue(
@@ -2789,7 +2807,10 @@ public final class SQLiteIDBStore {
             return blobError
         }
         if !hasObjectStoreInfo(objectStoreIdentifier.toUInt64()) {
-            WebCore.sqliteIDBLogMissingObjectStore(sqliteIDBString("getIndexRecordForOneKey"))
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "SQLiteIDBStore::getIndexRecordForOneKey: object store cannot be found in database"
+                )
             return sqliteIDBUnknownError("Object store cannot be found in the database")
         }
         let (error, value) = buildIDBValueForRecord(recordID, valueBuffer, blobURLs, blobFilePaths)
@@ -2936,7 +2957,10 @@ public final class SQLiteIDBStore {
         }
         registerCursor(cursor)
         if !hasObjectStoreInfo(objectStoreID) {
-            WebCore.sqliteIDBLogMissingObjectStore(sqliteIDBString("openCursor"))
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "SQLiteIDBStore::openCursor: object store cannot be found in database"
+                )
             return sqliteIDBUnknownError("Object store cannot be found in the database")
         }
         pendingGetResult = cursor.currentData(&databaseInfo, includePrefetchedRecords: false)
@@ -2971,7 +2995,10 @@ public final class SQLiteIDBStore {
         }
         if reply {
             if !hasObjectStoreInfo(cursor.objectStoreID) {
-                WebCore.sqliteIDBLogMissingObjectStore(sqliteIDBString("iterateCursor"))
+                WebCore.LogChannel.IndexedDB().releaseLog
+                    .error(
+                        "SQLiteIDBStore::iterateCursor: object store cannot be found in database"
+                    )
                 return sqliteIDBUnknownError("Object store cannot be found in the database")
             }
             let shouldPrefetch = key.isNull() && primaryKey.isNull()

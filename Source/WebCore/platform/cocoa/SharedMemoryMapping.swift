@@ -24,10 +24,10 @@
 #if ENABLE_WEBCORE_SWIFT
 
 public import Darwin
+import WebCore_Private.Core.Logging
 import os
+import wtf
 import wtf.SPI.cocoa.MachVMSPI
-
-private let logger = Logger(subsystem: "com.apple.WebKit", category: "VirtualMemory")
 
 /// Memory that another process shares, mapped into this one, read-only or read-write, until this goes, as
 /// WebCore::SharedMemory::map() maps a handle's memory entry (SharedMemoryCocoa.mm).
@@ -68,7 +68,7 @@ public final class SharedMemoryMapping: Sendable {
             VM_INHERIT_NONE
         )
         guard result == KERN_SUCCESS, mappedAddress != 0 else {
-            logger.error("SharedMemory::map: Failed to map shared memory. (\(result))")
+            WebCore.LogChannel.VirtualMemory().releaseLog.error("SharedMemory::map: Failed to map shared memory. (\(result))")
             return nil
         }
         address = mappedAddress
@@ -80,7 +80,8 @@ public final class SharedMemoryMapping: Sendable {
         // Safety: as in init.
         let result = unsafe mach_vm_deallocate(mach_task_self_, address, size)
         if result != KERN_SUCCESS {
-            logger.error("SharedMemory::~SharedMemory: Failed to deallocate shared memory. (\(result))")
+            WebCore.LogChannel.VirtualMemory().releaseLog
+                .error("SharedMemory::~SharedMemory: Failed to deallocate shared memory. (\(result))")
             assertionFailure()
         }
     }

@@ -46,8 +46,6 @@ internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 
-private let mediaLogger = Logger(subsystem: "com.apple.WebKit", category: "Media")
-
 #if ENABLE_ROUTING_ARBITRATION
 private let isPlayingToBluetoothOverride = Mutex<Bool?>(nil)
 #endif
@@ -270,7 +268,7 @@ extension WebCore.AudioSessionMac {
         m_policy = policy
 
         if m_setupArbitrationOngoing {
-            mediaLogger.error("AudioSessionMac::setCategory() - a beginArbitrationWithCategory is still ongoing")
+            WebCore.LogChannel.Media().releaseLog.error("AudioSessionMac::setCategory() - a beginArbitrationWithCategory is still ongoing")
             return
         }
 
@@ -294,9 +292,10 @@ extension WebCore.AudioSessionMac {
             consuming: WebCore.AudioSessionMac.ArbitrationFunction { session, error, defaultRouteChanged in
                 session.m_setupArbitrationOngoing = false
                 if error != .None {
-                    mediaLogger.error(
-                        "AudioSessionMac::setCategory() - beginArbitrationWithCategory:\(session.m_category.logName, privacy: .private) failed with error \(error.logName, privacy: .private)"
-                    )
+                    WebCore.LogChannel.Media().releaseLog
+                        .error(
+                            "AudioSessionMac::setCategory() - beginArbitrationWithCategory:\(session.m_category.logName, privacy: .private) failed with error \(error.logName, privacy: .private)"
+                        )
                     return
                 }
 
@@ -320,13 +319,15 @@ extension WebCore.AudioSessionMac {
         var nominalSampleRate: Float64 = 0
         let result = audioObjectProperty(defaultDevice(), nominalSampleRatePropertyAddress, into: &nominalSampleRate)
         if result != noErr {
-            mediaLogger.error("AudioSessionMac::sampleRate() - AudioObjectGetPropertyData() failed with error \(result)")
+            WebCore.LogChannel.Media().releaseLog
+                .error("AudioSessionMac::sampleRate() - AudioObjectGetPropertyData() failed with error \(result)")
             return 44100
         }
 
         let sampleRate = Float(nominalSampleRate)
         if sampleRate == 0 {
-            mediaLogger.error("AudioSessionMac::sampleRate() - AudioObjectGetPropertyData() return an invalid sample rate")
+            WebCore.LogChannel.Media().releaseLog
+                .error("AudioSessionMac::sampleRate() - AudioObjectGetPropertyData() return an invalid sample rate")
             return 44100
         }
         return sampleRate

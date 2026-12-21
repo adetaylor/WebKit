@@ -27,6 +27,7 @@ internal import WebCore_Private.Core.ExceptionCode
 internal import WebCore_Private.Core.ExceptionData
 public import WebCore_Private.Core.FetchOptions
 internal import WebCore_Private.Core.HTTPParsers
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.SWServer
 internal import WebCore_Private.Core.SWServerRegistration
 internal import WebCore_Private.Core.SWServerWorker
@@ -34,6 +35,7 @@ internal import WebCore_Private.Core.ScriptExecutionContextIdentifier
 internal import WebCore_Private.Core.ServiceWorkerRegistrationData
 internal import WebCore_Private.Core.ServiceWorkerTypes
 internal import WebCore_Private.Core.ServiceWorkerUpdateViaCache
+internal import wtf
 internal import wtf.Core.MonotonicTime
 internal import wtf.Core.WallTime
 
@@ -111,10 +113,6 @@ private final class SWServerRegistrationState {
 
 @MainActor
 private let swServerRegistrationStates = MainThreadStateTable<SWServerRegistrationState>()
-
-#if canImport(os)
-private let swRegistrationLogger = os.Logger(subsystem: "com.apple.WebKit", category: "ServiceWorker")
-#endif
 
 extension WebCore.SWServerRegistration {
     private var protectedServer: WebCore.SWServer {
@@ -482,7 +480,8 @@ extension WebCore.SWServerRegistration {
     @MainActor
     func clear() {
         #if canImport(os)
-        swRegistrationLogger.log("SWServerRegistration::clear \(self.identifierValue().toUInt64(), privacy: .public)")
+        WebCore.LogChannel.ServiceWorker().releaseLog
+            .log("SWServerRegistration::clear \(self.identifierValue().toUInt64(), privacy: .public)")
         #endif
         terminateWorkersForServiceWorkerPageDisconnect()
         notifyClientsOfControllerChange()
@@ -633,7 +632,7 @@ extension WebCore.SWServerRegistration {
         if state.softUpdateTimer?.isActive == true { return }
         state.isAppInitiated = isAppInitiated == .Yes
         #if canImport(os)
-        swRegistrationLogger.log("SWServerRegistration::softUpdateIfNeeded")
+        WebCore.LogChannel.ServiceWorker().releaseLog.log("SWServerRegistration::softUpdateIfNeeded")
         #endif
         let timer: SWMainThreadTimer
         if let existing = state.softUpdateTimer {

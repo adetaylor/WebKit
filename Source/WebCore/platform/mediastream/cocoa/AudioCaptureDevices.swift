@@ -31,15 +31,15 @@ import Foundation
 import Synchronization
 import WebCore_Private.Core.CaptureDevice
 import WebCore_Private.Core.CoreAudioCaptureUnit
+import WebCore_Private.Core.Logging
 import os
 import pal.spi.cf.CoreAudioSPI
+import wtf
 
 // The microphones and speakers of the HAL (CoreAudioCaptureDevice and CoreAudioCaptureDeviceManager): their list, which the
 // HAL's listeners refresh, and which CoreAudioCaptureDeviceManager reads by index. CoreAudio is linked, so it's called
 // directly. Strings are the HAL's CFStrings, held bridged as Swift strings and compared by the CF functions, code unit by
 // code unit as WTF::String compares them. Main thread only.
-
-private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
 
 private struct AudioCaptureDeviceRecord {
     let deviceID: AudioObjectID
@@ -110,9 +110,10 @@ private func uint32Property(_ objectID: AudioObjectID, _ address: AudioObjectPro
 private func deviceInfo(_ deviceID: AudioObjectID, isMicrophone: Bool) -> (persistentID: CFString, label: CFString)? {
     let (uniqueIDStatus, uniqueID) = stringProperty(deviceID, propertyAddress(kAudioDevicePropertyDeviceUID, kAudioDevicePropertyScopeInput))
     if uniqueIDStatus != noErr {
-        logger.error(
-            "CoreAudioCaptureDevice::getDeviceInfo failed to get device unique id with error \(uniqueIDStatus) (\(fourCharacters(uniqueIDStatus), privacy: .public))"
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "CoreAudioCaptureDevice::getDeviceInfo failed to get device unique id with error \(uniqueIDStatus) (\(fourCharacters(uniqueIDStatus), privacy: .public))"
+            )
         return nil
     }
     guard let uniqueID else {
@@ -152,7 +153,10 @@ private func deviceInfo(_ deviceID: AudioObjectID, isMicrophone: Bool) -> (persi
     }
 
     if status != noErr {
-        logger.error("CoreAudioCaptureDevice::getDeviceInfo failed to get device name with error \(status) (\(fourCharacters(status), privacy: .public))")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "CoreAudioCaptureDevice::getDeviceInfo failed to get device name with error \(status) (\(fourCharacters(status), privacy: .public))"
+            )
         return nil
     }
     return (uniqueID, localizedName ?? ("" as CFString))
@@ -173,9 +177,10 @@ private func makeDevice(_ deviceID: AudioObjectID, isMicrophone: Bool, groupID: 
 
     let (aliveStatus, isAlive) = uint32Property(deviceID, propertyAddress(kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal))
     if aliveStatus != noErr {
-        logger.error(
-            "CoreAudioCaptureDevice::CoreAudioCaptureDevice(\(deviceID)) failed to get \"is alive\" with error \(aliveStatus) (\(fourCharacters(aliveStatus), privacy: .public))"
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "CoreAudioCaptureDevice::CoreAudioCaptureDevice(\(deviceID)) failed to get \"is alive\" with error \(aliveStatus) (\(fourCharacters(aliveStatus), privacy: .public))"
+            )
     }
     device.isEnabled = aliveStatus == noErr && isAlive != 0
 
@@ -185,9 +190,10 @@ private func makeDevice(_ deviceID: AudioObjectID, isMicrophone: Bool, groupID: 
         propertyAddress(defaultSelector, kAudioObjectPropertyScopeGlobal)
     )
     if defaultStatus != noErr {
-        logger.error(
-            "CoreAudioCaptureDevice::CoreAudioCaptureDevice(\(deviceID)) failed to get \"is default\" with error \(defaultStatus) (\(fourCharacters(defaultStatus), privacy: .public))"
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "CoreAudioCaptureDevice::CoreAudioCaptureDevice(\(deviceID)) failed to get \"is default\" with error \(defaultStatus) (\(fourCharacters(defaultStatus), privacy: .public))"
+            )
     }
     device.isDefault = defaultStatus == noErr && defaultID == deviceID
     return device
@@ -251,7 +257,7 @@ private func isValidMicrophoneDevice(_ device: AudioCaptureDeviceRecord, filterT
 #endif
         // Safety: address is a live local that the call only reads.
         if unsafe AudioObjectHasProperty(device.deviceID, &address) {
-            logger.log("Ignoring output device that have input only for echo cancellation")
+            WebCore.LogChannel.WebRTC().releaseLog.log("Ignoring output device that have input only for echo cancellation")
             return false
         }
     }
@@ -260,25 +266,25 @@ private func isValidMicrophoneDevice(_ device: AudioCaptureDeviceRecord, filterT
     let (_, creator) = stringProperty(device.deviceID, propertyAddress(kAudioObjectPropertyCreator, kAudioObjectPropertyScopeGlobal))
     let isNonAggregable = creator.map { !CFStringHasPrefix($0, "com.apple.audio.CoreAudio" as CFString) } ?? true
     if isNonAggregable {
-        logger.log("Ignoring output device that is non aggregable")
+        WebCore.LogChannel.WebRTC().releaseLog.log("Ignoring output device that is non aggregable")
         return false
     }
 
     // Ignore unnamed devices and aggregate devices created by VPIO.
     let label = device.effectiveLabel
     if CFStringGetLength(label) == 0 {
-        logger.log("Ignoring output device that is unnamed")
+        WebCore.LogChannel.WebRTC().releaseLog.log("Ignoring output device that is unnamed")
         return false
     }
 
     if CFStringHasPrefix(label, "VPAUAggregateAudioDevice" as CFString) {
-        logger.log("Ignoring output VPAUAggregateAudioDevice device")
+        WebCore.LogChannel.WebRTC().releaseLog.log("Ignoring output VPAUAggregateAudioDevice device")
         return false
     }
 
     // FIXME: We might want to use properties like whether a device can be selected as default once we move device enumeration to GPUProcess.
     if isVirtualDeviceFromLabel(label) {
-        logger.log("Ignoring virtual microphone device '\(label as Swift.String)'")
+        WebCore.LogChannel.WebRTC().releaseLog.log("Ignoring virtual microphone device '\(label as Swift.String)'")
         return false
     }
 
@@ -287,7 +293,7 @@ private func isValidMicrophoneDevice(_ device: AudioCaptureDeviceRecord, filterT
 
 private func isValidSpeakerDevice(_ device: AudioCaptureDeviceRecord) -> Bool {
     if isVirtualDeviceFromLabel(device.effectiveLabel) {
-        logger.log("Ignoring virtual speaker device")
+        WebCore.LogChannel.WebRTC().releaseLog.log("Ignoring virtual speaker device")
         return false
     }
     return true
@@ -303,7 +309,8 @@ private func computeAudioDeviceList(filterTapEnabledDevices: Bool) -> [AudioCapt
     // Safety: address and size are live locals, and the call writes only size.
     var error = unsafe AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size)
     if error != noErr {
-        logger.log("computeAudioDeviceList failed to get size of device list \(error) (\(fourCharacters(error), privacy: .public))")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .log("computeAudioDeviceList failed to get size of device list \(error) (\(fourCharacters(error), privacy: .public))")
         return []
     }
     var deviceIDs = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
@@ -316,7 +323,8 @@ private func computeAudioDeviceList(filterTapEnabledDevices: Bool) -> [AudioCapt
         return unsafe AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, data)
     }
     if error != noErr {
-        logger.log("computeAudioDeviceList failed to get device list \(error) (\(fourCharacters(error), privacy: .public))")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .log("computeAudioDeviceList failed to get device list \(error) (\(fourCharacters(error), privacy: .public))")
         return []
     }
 
@@ -426,9 +434,10 @@ private final class AudioCaptureDevices: Sendable {
             // Safety: address is a live local that the call copies, and the listener block is retained by CoreAudio.
             let error = unsafe AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, listener)
             if error != noErr {
-                logger.debug(
-                    "CoreAudioCaptureDeviceManager::devices AudioObjectAddPropertyListener for \(selector) returned error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Debug)?
+                    .debug(
+                        "CoreAudioCaptureDeviceManager::devices AudioObjectAddPropertyListener for \(selector) returned error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
             }
         }
     }
@@ -507,7 +516,8 @@ func audioTrackRendererOutputDevice(_ persistentID: Swift.String) -> UInt32 {
     }
     guard let deviceID = audioCaptureDevices.deviceID(withUID: persistentID as CFString) else {
         if !persistentID.isEmpty {
-            logger.log("AudioMediaStreamTrackRendererInternalUnit::setAudioOutputDeviceId - did not find device")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .log("AudioMediaStreamTrackRendererInternalUnit::setAudioOutputDeviceId - did not find device")
         }
         return 0
     }

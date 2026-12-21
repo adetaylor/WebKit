@@ -30,9 +30,8 @@
 import AudioToolbox
 import Foundation
 import os
+internal import WebCore_Private.Core.Logging
 internal import wtf
-
-private let webAudioLog = Logger(subsystem: "com.apple.WebKit", category: "WebAudio")
 
 // The MIME type of an AudioFile type, or a null String for a type the reader does not support.
 @_expose(Cxx)
@@ -74,7 +73,7 @@ func audioFileTypeMIMEType(_ typeID: UInt32) -> WTF.String {
     case 0x4F67_6766: // 'Oggf', kAudioFileOggType
         return wtfStringFromSwift("audio/ogg")
     default: // Also kAudioFileNextType.
-        webAudioLog.fault("mimeTypeFor typeID: \(typeID) unsupported")
+        WebCore.LogChannel.WebAudio().releaseLog.fault("mimeTypeFor typeID: \(typeID) unsupported")
         return WTF.String()
     }
 }

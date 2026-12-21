@@ -28,8 +28,8 @@ internal import CxxStdlib
 internal import Foundation
 internal import os
 public import WebCore_Private.Core.CMParsingTypes
-
-private let mediaLog = Logger(subsystem: "com.apple.WebKit", category: "Media")
+internal import WebCore_Private.Core.Logging
+internal import wtf
 
 private typealias SampleFormat = WebCore.PlanarImageConverter.SampleFormat
 private typealias ChromaSubsampling = WebCore.PlanarImageConverter.ChromaSubsampling
@@ -627,9 +627,10 @@ public enum PixelFormats {
             if isAvailable {
                 availability |= UInt32(1) &<< UInt32(index)
             } else {
-                mediaLog.error(
-                    "PlanarImageConverter: pixel format '\(fourCCString(entry.pixelFormat), privacy: .public)' is already registered with another description"
-                )
+                WebCore.LogChannel.Media().releaseLog
+                    .error(
+                        "PlanarImageConverter: pixel format '\(fourCCString(entry.pixelFormat), privacy: .public)' is already registered with another description"
+                    )
             }
         }
         return availability

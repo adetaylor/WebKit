@@ -23,10 +23,10 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 internal import QuartzCore
+internal import WebCore_Private.Core.Logging
 public import WebCore_Private.Core.WebCoreCALayerExtras
 internal import os
-
-private let layersLog = Logger(subsystem: "com.apple.WebKit", category: "Layers")
+internal import wtf
 
 private let disabledActionKeys = [
     "anchorPoint", "anchorPointZ", "backgroundColor", "borderColor", "borderWidth", "bounds", "contents", "contentsRect",
@@ -58,9 +58,10 @@ extension CALayer {
             y: position.y + anchorPoint.y * layerSize.height
         )
         if newPosition.x.isNaN || newPosition.y.isNaN {
-            layersLog.log(
-                "Attempt to call [CALayer setPosition] with NaN: newPosition=(\(newPosition.x), \(newPosition.y)) position=(\(position.x), \(position.y)) anchorPoint=(\(self.anchorPoint.x), \(self.anchorPoint.y))"
-            )
+            WebCore.LogChannel.Layers().releaseLog
+                .log(
+                    "Attempt to call [CALayer setPosition] with NaN: newPosition=(\(newPosition.x), \(newPosition.y)) position=(\(position.x), \(position.y)) anchorPoint=(\(self.anchorPoint.x), \(self.anchorPoint.y))"
+                )
             assertionFailure()
             return
         }

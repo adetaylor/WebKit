@@ -29,6 +29,8 @@ internal import Foundation
 internal import os
 internal import VideoToolbox
 import WebCore_Private.Core.CMParsingTypes
+import WebCore_Private.Core.Logging
+internal import wtf
 
 func createEmptyBlockBuffer(capacity: UInt32) -> (CMBlockBuffer?, OSStatus) {
     var status: OSStatus = 0
@@ -375,8 +377,6 @@ private func createAudioFormatDescription(
     return (format, status)
 }
 
-private let mediaLog = Logger(subsystem: "com.apple.WebKit", category: "Media")
-
 // MediaTime::zeroTime(), made as MediaTime.cpp makes it (the flags are MediaTime::Valid).
 private var zeroMediaTime: WTF.MediaTime {
     WTF.MediaTime(0, 1, 1)
@@ -515,9 +515,10 @@ private func setEncryptionAttachments(_ sampleBuffer: CMSampleBuffer, _ block: b
     let attachmentsCount = CFArrayGetCount(attachmentsArray)
     let sampleCount = block.size()
     if attachmentsCount < sampleCount {
-        mediaLog.debug(
-            "Encrypted sample doesn't contain sufficient attachments: \(UInt32(truncatingIfNeeded: attachmentsCount)) (expected:\(UInt32(truncatingIfNeeded: sampleCount)))"
-        )
+        WebCore.LogChannel.Media().releaseLog(ifEnabled: .Debug)?
+            .debug(
+                "Encrypted sample doesn't contain sufficient attachments: \(UInt32(truncatingIfNeeded: attachmentsCount)) (expected:\(UInt32(truncatingIfNeeded: sampleCount)))"
+            )
         return true
     }
 
@@ -842,8 +843,6 @@ private func makeSampleBuffer(
 
 // MARK: - Format descriptions
 
-private let mediaStreamLog = Logger(subsystem: "com.apple.WebKit", category: "MediaStream")
-
 // AudioToolbox doesn't declare a Vorbis format ID; CMUtilities.mm's kAudioFormatVorbis, pinned there by a static_assert.
 let audioFormatVorbis: AudioFormatID = 0x766f_7262
 
@@ -877,7 +876,7 @@ extension NSMutableDictionary {
     fileprivate func addExtensionAtom(_ fourCC: WebCore.FourCC, _ buffer: WebCore.SharedBuffer, isRepeated: Bool) {
         // FourCCs come from IPC; one that isn't printable ASCII can't be a key.
         guard isExtensionAtomFourCCImpl(fourCC.value) else {
-            mediaLog.error("Ignoring an extension atom whose FourCC isn't printable")
+            WebCore.LogChannel.Media().releaseLog.error("Ignoring an extension atom whose FourCC isn't printable")
             return
         }
         let key = fourCC.extensionAtomKey
@@ -1000,7 +999,7 @@ private func createAudioFormatDescription(_ info: WebCore.TrackInfo, _ audioInfo
 
     let (format, error) = createAudioFormatDescription(description: streamDescription, cookie: cookie, extensions: extensions)
     guard error == noErr else {
-        mediaLog.debug("createAudioFormatDescription failed with \(error)")
+        WebCore.LogChannel.Media().releaseLog(ifEnabled: .Debug)?.debug("createAudioFormatDescription failed with \(error)")
         return nil
     }
     return format
@@ -1041,11 +1040,12 @@ private func createLinearPCMFormatDescription(_ info: WebCore.TrackInfo, _ audio
         extensions: createExtensionsDictionary(info, nil) as CFDictionary?
     )
     if status.invalidLayout {
-        mediaStreamLog.error("createFormatDescriptionFromTrackInfo: invalid channel layout")
+        WebCore.LogChannel.MediaStream().releaseLog.error("createFormatDescriptionFromTrackInfo: invalid channel layout")
         return nil
     }
     guard status.status == noErr else {
-        mediaStreamLog.error("createFormatDescriptionFromTrackInfo: CMAudioFormatDescriptionCreate failed with error \(status.status)")
+        WebCore.LogChannel.MediaStream().releaseLog
+            .error("createFormatDescriptionFromTrackInfo: CMAudioFormatDescriptionCreate failed with error \(status.status)")
         return nil
     }
     return newFormat
@@ -1393,7 +1393,7 @@ private func videoFormatDescription(_ info: WebCore.TrackInfo, _ videoInfo: WebC
 
     let videoDimensions = videoDimensionsImpl(videoInfo.size().width(), videoInfo.size().height())
     guard videoDimensions.valid else {
-        mediaLog.error("createFormatDescriptionFromTrackInfo: invalid video size")
+        WebCore.LogChannel.Media().releaseLog.error("createFormatDescriptionFromTrackInfo: invalid video size")
         return nil
     }
     let dimensions = videoDimensions.dimensions
@@ -1405,7 +1405,7 @@ private func videoFormatDescription(_ info: WebCore.TrackInfo, _ videoInfo: WebC
         extensions: extensions as CFDictionary
     )
     guard error == noErr else {
-        mediaLog.error("CMVideoFormatDescriptionCreate failed with error \(error)")
+        WebCore.LogChannel.Media().releaseLog.error("CMVideoFormatDescriptionCreate failed with error \(error)")
         return nil
     }
     return formatDescription

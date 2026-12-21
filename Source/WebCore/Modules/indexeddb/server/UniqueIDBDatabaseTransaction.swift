@@ -23,6 +23,9 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 //
 
+internal import WebCore_Private.Core.Logging
+internal import wtf
+
 // Swift operators import every visible C++ operator of the same name; these modules define reference types that some of
 // those operators take, so they are imported for the operator lookup to resolve (rdar://192229293).
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
@@ -59,8 +62,6 @@ internal import WebCore_Private.Core.IndexedDB
 internal import WebCore_Private.Core.SwiftIDBTypes
 #if canImport(os)
 import os
-
-private let indexedDBLog = os.Logger(subsystem: "com.apple.WebKit", category: "IndexedDB")
 #endif
 
 /// A reference type, so reading a field out of the database's dictionary of transactions copies one reference, not the
@@ -123,9 +124,10 @@ extension UniqueIDBDatabaseTransaction {
     func shouldAbortDueToUnhandledRequestError(handledRequestResultsCount: UInt64) -> Bool {
         guard handledRequestResultsCount <= requestResultsCount else {
             #if canImport(os)
-            indexedDBLog.error(
-                "\(self.serial.value) - UniqueIDBDatabaseTransaction.shouldAbortDueToUnhandledRequestError: finished request count (\(handledRequestResultsCount)) is bigger than total request count \(self.requestResultsCount)"
-            )
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "\(self.serial.value) - UniqueIDBDatabaseTransaction.shouldAbortDueToUnhandledRequestError: finished request count (\(handledRequestResultsCount)) is bigger than total request count \(self.requestResultsCount)"
+                )
             #endif
             return false
         }
@@ -439,9 +441,10 @@ extension UniqueIDBDatabase {
 
         if transaction.activeCreateIndexRequestIdentifier != nil {
             #if canImport(os)
-            indexedDBLog.error(
-                "\(serial.value) - UniqueIDBDatabaseTransaction.createIndex: ignored create index request since there is one in progress"
-            )
+            WebCore.LogChannel.IndexedDB().releaseLog
+                .error(
+                    "\(serial.value) - UniqueIDBDatabaseTransaction.createIndex: ignored create index request since there is one in progress"
+                )
             #endif
             return
         }

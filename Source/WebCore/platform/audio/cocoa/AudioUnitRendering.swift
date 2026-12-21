@@ -29,7 +29,9 @@ public import AudioToolbox
 import Darwin
 import Synchronization
 import WebCore_Private.Core.CARingBufferSwiftBridge
+import WebCore_Private.Core.Logging
 import os
+import wtf
 
 // The audited `unsafe` of WebCore's CoreAudio glue: memory that C++ or CoreAudio hands over as pointers, and the atomics
 // shared with other threads and processes. Apart from AudioUnitOwner.swift's AudioUnit calls, the rest of the glue is safe
@@ -864,18 +866,18 @@ public final class SharedAudioRing: Sendable {
     public init?(memory: SharedMemoryMapping, bytesPerFrame: UInt32, channelStreamCount: UInt32, frameCount: UInt64) {
         let storage = caRingBufferMappedStorageSize(bytesPerFrame, frameCount, channelStreamCount, UInt64(ringHeaderByteCount))
         guard storage.isValid else {
-            sharedRingLogger.fault(
-                "ConsumerSharedCARingBuffer::map: Invalid frame count, or overflowed when trying to compute the storage size"
-            )
+            WebCore.LogChannel.Media().releaseLog
+                .fault("ConsumerSharedCARingBuffer::map: Invalid frame count, or overflowed when trying to compute the storage size")
             return nil
         }
         guard memory.size >= storage.byteCount, storage.byteCount <= UInt64(Int.max) else {
-            sharedRingLogger.fault("ConsumerSharedCARingBuffer::map: Storage size is insufficient for format and frameCount")
+            WebCore.LogChannel.Media().releaseLog
+                .fault("ConsumerSharedCARingBuffer::map: Storage size is insufficient for format and frameCount")
             return nil
         }
         // The bounds are accessed atomically, 8 bytes at a time.
         guard memory.address & 7 == 0 else {
-            sharedRingLogger.fault("ConsumerSharedCARingBuffer::map: The storage is misaligned")
+            WebCore.LogChannel.Media().releaseLog.fault("ConsumerSharedCARingBuffer::map: The storage is misaligned")
             return nil
         }
         let geometry = caRingBufferMakeGeometry(UInt64(bytesPerFrame), storage.frameCount, channelStreamCount)
@@ -918,8 +920,6 @@ public final class SharedAudioRing: Sendable {
     }
 }
 
-private let sharedRingLogger = Logger(subsystem: "com.apple.WebKit", category: "Media")
-
 // A ring that a microphone's producer sink writes for another process, which maps it read-only through a memory entry of
 // its memory (ProducerSharedCARingBuffer): zero-filled memory of its bounds' 32 bytes, then its channels, which this owns.
 @_spi(WebKitGPU)
@@ -938,7 +938,8 @@ public final class SharedAudioProducerRing: Sendable {
         let channelStreamCount = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0 ? format.mChannelsPerFrame : 1
         let storage = caRingBufferStorageSize(format.mBytesPerFrame, frameCount, channelStreamCount, UInt64(ringHeaderByteCount))
         guard storage.isValid else {
-            sharedRingLogger.fault("ProducerSharedCARingBuffer::allocate: Overflowed when trying to compute the storage size")
+            WebCore.LogChannel.Media().releaseLog
+                .fault("ProducerSharedCARingBuffer::allocate: Overflowed when trying to compute the storage size")
             return nil
         }
         var allocatedAddress: mach_vm_address_t = 0
@@ -946,9 +947,10 @@ public final class SharedAudioProducerRing: Sendable {
         // address, before it returns. The memory is zero-filled, so its bounds are those of an empty ring.
         let result = unsafe mach_vm_allocate(mach_task_self_, &allocatedAddress, storage.byteCount, VM_FLAGS_ANYWHERE | VM_FLAGS_PURGABLE)
         guard result == KERN_SUCCESS, allocatedAddress != 0 else {
-            sharedRingLogger.error(
-                "SharedMemory::allocate: Failed to allocate mach_vm_allocate shared memory (\(storage.byteCount) bytes). (\(result))"
-            )
+            WebCore.LogChannel.Media().releaseLog
+                .error(
+                    "SharedMemory::allocate: Failed to allocate mach_vm_allocate shared memory (\(storage.byteCount) bytes). (\(result))"
+                )
             return nil
         }
         let geometry = caRingBufferMakeGeometry(UInt64(format.mBytesPerFrame), storage.frameCount, channelStreamCount)
@@ -965,7 +967,7 @@ public final class SharedAudioProducerRing: Sendable {
         // Safety: as in init. The memory is this object's own, which only this deinit gives up.
         let result = unsafe mach_vm_deallocate(mach_task_self_, address, byteCount)
         if result != KERN_SUCCESS {
-            sharedRingLogger.error("SharedMemory::~SharedMemory: Failed to deallocate shared memory. (\(result))")
+            WebCore.LogChannel.Media().releaseLog.error("SharedMemory::~SharedMemory: Failed to deallocate shared memory. (\(result))")
         }
     }
 
@@ -986,7 +988,8 @@ public final class SharedAudioProducerRing: Sendable {
                 mach_port_t(MACH_PORT_NULL)
             )
             guard result == KERN_SUCCESS else {
-                sharedRingLogger.error("SharedMemory::makeMemoryEntry: Failed to create a mach port for shared memory. (\(result))")
+                WebCore.LogChannel.Media().releaseLog
+                    .error("SharedMemory::makeMemoryEntry: Failed to create a mach port for shared memory. (\(result))")
                 return nil
             }
             precondition(memoryObjectSize >= byteCount)
