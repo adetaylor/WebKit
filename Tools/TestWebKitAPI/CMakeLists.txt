@@ -296,6 +296,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/CSSValueAggregates.cpp
         Tests/WebCore/CSSValuesBench.cpp
         Tests/WebCore/CachedMatchFinder.cpp
+        Tests/WebCore/CocoaLeavesBench.cpp
         Tests/WebCore/ColorTests.cpp
         Tests/WebCore/ComplexTextController.cpp
         Tests/WebCore/ContextMenuAction.cpp
