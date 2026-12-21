@@ -29,6 +29,7 @@
 internal import Foundation
 import Synchronization
 internal import WebCore_Private.Core.ClientOrigin
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.PrivateClickMeasurementSwift
 internal import WebCore_Private.Core.SQLiteConnection
 internal import WebCore_Private.Core.SQLiteFileSystem
@@ -128,35 +129,30 @@ private enum SWRegistrationLog {
     case serviceWorker
     case storage
 
-    #if canImport(os)
-    private static let serviceWorkerLogger = os.Logger(subsystem: "com.apple.WebKit", category: "ServiceWorker")
-    private static let storageLogger = os.Logger(subsystem: "com.apple.WebKit", category: "Storage")
-
-    private var logger: os.Logger {
+    private var channel: WTFLogChannel {
         switch self {
         case .serviceWorker:
-            Self.serviceWorkerLogger
+            WebCore.LogChannel.ServiceWorker()
         case .storage:
-            Self.storageLogger
+            WebCore.LogChannel.Storage()
         }
     }
-    #endif
 
     func log(_ message: Swift.String) {
         #if canImport(os)
-        logger.log("\(message, privacy: .public)")
+        channel.releaseLog.log("\(message, privacy: .public)")
         #endif
     }
 
     func error(_ message: Swift.String) {
         #if canImport(os)
-        logger.error("\(message, privacy: .public)")
+        channel.releaseLog.error("\(message, privacy: .public)")
         #endif
     }
 
     func error(_ message: Swift.String, _ database: SQLiteDatabase) {
         #if canImport(os)
-        logger.error(
+        channel.releaseLog.error(
             "\(message, privacy: .public) (\(database.lastErrorCode, privacy: .public)) - \(database.lastErrorMessage, privacy: .private)"
         )
         #endif
@@ -164,7 +160,7 @@ private enum SWRegistrationLog {
 
     func error(_ message: Swift.String, path: Swift.String, _ suffix: Swift.String = "") {
         #if canImport(os)
-        logger.error("\(message, privacy: .public)\(path, privacy: .private)\(suffix, privacy: .public)")
+        channel.releaseLog.error("\(message, privacy: .public)\(path, privacy: .private)\(suffix, privacy: .public)")
         #endif
     }
 }

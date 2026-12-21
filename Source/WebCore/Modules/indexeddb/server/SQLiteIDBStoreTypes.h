@@ -454,14 +454,6 @@ bool sqliteIDBOpenMemoryDatabase(SQLiteDatabase&);
 // Sets up the in-memory database: no WAL, a 512 KB cache and the IDBKEY collation.
 void sqliteIDBPrepareOpenedMemoryDatabase(SQLiteDatabase&);
 
-// getOrEstablishDatabaseInfo's RELEASE_LOG_ERROR when the file does not open.
-void sqliteIDBLogOpenFailure(const String& databasePath, SQLiteDatabase&);
-
-// The RELEASE_LOGs of a metadata version downgrade, of a missing object store and of missing database info.
-void sqliteIDBLogMismatchedMetadataVersion();
-void sqliteIDBLogMissingObjectStore(const String& function);
-void sqliteIDBLogMissingDatabaseInfo(const String& function);
-
 // Sets up the file database's connection: threading checks off, WAL truncation and the IDBKEY collation, which turns
 // SQLite's (pointer, length) pairs into spans.
 void sqliteIDBPrepareOpenedDatabase(SQLiteDatabase&);

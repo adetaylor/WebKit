@@ -25,6 +25,7 @@ internal import Foundation
 internal import WebCore_Private.Core.ExceptionCode
 public import WebCore_Private.Core.ExceptionData
 internal import WebCore_Private.Core.FetchOptions
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.SWRegistrationDatabase
 internal import WebCore_Private.Core.SWServer
 internal import WebCore_Private.Core.SWServerRegistration
@@ -37,6 +38,7 @@ internal import WebCore_Private.Core.ServiceWorkerContextData
 internal import WebCore_Private.Core.ServiceWorkerRoute
 internal import WebCore_Private.Core.ServiceWorkerTypes
 internal import WebCore_Private.Core.WorkerThreadMode
+internal import wtf
 internal import wtf.Core.ApproximateTime
 internal import wtf.Core.Seconds
 
@@ -120,10 +122,6 @@ private let swServerWorkerStates = MainThreadStateTable<SWServerWorkerState>()
 
 @MainActor
 private var allSWServerWorkers = FlatUInt64Map<WebCore.WeakPtrSWServerWorker>()
-
-#if canImport(os)
-private let swWorkerLogger = os.Logger(subsystem: "com.apple.WebKit", category: "ServiceWorker")
-#endif
 
 extension WebCore.SWServerWorker {
     func registrationKeyValue() -> WebCore.ServiceWorkerRegistrationKey { m_registrationKey }
@@ -261,9 +259,10 @@ extension WebCore.SWServerWorker {
     private func startTermination(_ reply: SWVoidReply?) {
         guard let contextConnection = self.contextConnection() else {
             #if canImport(os)
-            swWorkerLogger.error(
-                "Request to terminate a worker \(self.identifier().toUInt64(), privacy: .public) whose context connection does not exist"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "Request to terminate a worker \(self.identifier().toUInt64(), privacy: .public) whose context connection does not exist"
+                )
             #endif
             setState(.NotRunning)
             reply?.complete()
@@ -318,7 +317,8 @@ extension WebCore.SWServerWorker {
     @MainActor
     private func terminationTimerFired() {
         #if canImport(os)
-        swWorkerLogger.error("Terminating service worker \(self.identifier().toUInt64(), privacy: .public) due to unresponsiveness")
+        WebCore.LogChannel.ServiceWorker().releaseLog
+            .error("Terminating service worker \(self.identifier().toUInt64(), privacy: .public) due to unresponsiveness")
         #endif
         assert(isTerminating())
         if let contextConnection = self.contextConnection() {

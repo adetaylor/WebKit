@@ -36,7 +36,9 @@ import WebCore_Private.Core.FloatSize
 import WebCore_Private.Core.ImageBuffer
 import WebCore_Private.Core.IntRect
 import WebCore_Private.Core.IntSize
+import WebCore_Private.Core.Logging
 import WebCore_Private.Core.RenderingMode
+import wtf
 
 // The image buffer of a filter image with a Core Image result: the first call renders the result into a new accelerated
 // image buffer, which becomes the image's image buffer. Null if that fails. Without a Core Image result, the image
@@ -87,7 +89,13 @@ func renderedFilterResultImageBuffer(
         _ = try? task.waitUntilCompleted()
     }
 
-    WebCore.FilterCoreImageSwiftBridge.logFilterResultImageBuffer(absoluteImageRect, imageBuffer)
+    WebCore.LogChannel.Filters()
+        .debugLog { stream in
+            stream.appendUTF8("renderedFilterResultImageBuffer - output rect ".utf8.span)
+            stream.append(absoluteImageRect)
+            stream.appendUTF8(" result ".utf8.span)
+            stream.append(imageBuffer)
+        }
     return renderedImageBuffer
 }
 

@@ -27,7 +27,9 @@ internal import WebCore_Private.Core.Page
 internal import WebCore_Private.Core.ResourceMonitor
 internal import WebCore_Private.Core.ResourceMonitorChecker
 #if canImport(os)
+internal import WebCore_Private.Core.Logging
 internal import os
+internal import wtf
 #endif
 #if os(Linux)
 internal import WebCore_Private.Core.ResourceMonitorDispatch
@@ -35,7 +37,9 @@ internal import WebCore_Private.Core.ResourceMonitorDispatch
 
 #if canImport(os)
 /// The ResourceMonitoring log channel, which the resource monitors and their checker share.
-let resourceMonitoringLogger = Logger(subsystem: "com.apple.WebKit", category: "ResourceMonitoring")
+var resourceMonitoringLogger: os.Logger {
+    WebCore.LogChannel.ResourceMonitoring().releaseLog
+}
 #else
 /// The ResourceMonitoring log channel, which the resource monitors and their checker share.
 ///

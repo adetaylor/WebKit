@@ -33,9 +33,9 @@ import Dispatch
 import Foundation
 import ScreenCaptureKit
 import WebCore_Private.Core.DisplayCaptureBridge
+import WebCore_Private.Core.Logging
 import os
-
-private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
+import wtf
 
 private let promptWatchdogInterval: TimeInterval = 60
 private let selectWatchdogInterval: TimeInterval = 10
@@ -226,7 +226,7 @@ final class ScreenCaptureKitSharingSessionManager {
 
     func contentSharingPickerUpdated(_ contentFilter: SCContentFilter, for stream: SCStream?) {
         precondition(WTF.isMainThread())
-        logger.log("ScreenCaptureKitSharingSessionManager::contentSharingPickerUpdatedFilterForStream")
+        WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitSharingSessionManager::contentSharingPickerUpdatedFilterForStream")
 
         let index = activeSources.firstIndex { entry in
             guard let source = entry.source else {
@@ -236,7 +236,8 @@ final class ScreenCaptureKitSharingSessionManager {
         }
         guard let index else {
             if case .some = stream {
-                logger.error("ScreenCaptureKitSharingSessionManager::contentFilterWasUpdated - unexpected stream!")
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error("ScreenCaptureKitSharingSessionManager::contentFilterWasUpdated - unexpected stream!")
                 return
             }
             completeDeviceSelection(contentFilter)
@@ -244,7 +245,8 @@ final class ScreenCaptureKitSharingSessionManager {
         }
 
         guard let activeSource = activeSources[index].source, activeSource.observer != nil else {
-            logger.error("ScreenCaptureKitSharingSessionManager::contentFilterWasUpdated - null session observer!")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("ScreenCaptureKitSharingSessionManager::contentFilterWasUpdated - null session observer!")
             activeSources.remove(at: index)
             return
         }
@@ -255,7 +257,10 @@ final class ScreenCaptureKitSharingSessionManager {
     func prompt(_ promptType: WebCore.DisplayCapturePromptType) {
         assert(!isPrompting)
 
-        logger.log("ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia - \(promptType == .Window ? "Window" : "Screen", privacy: .public)")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .log(
+                "ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia - \(promptType == .Window ? "Window" : "Screen", privacy: .public)"
+            )
 
         if promptObserver == nil {
             promptObserver = PickerObserver()
@@ -269,7 +274,10 @@ final class ScreenCaptureKitSharingSessionManager {
         self.watchdog?.cancel()
         let watchdog = DispatchWorkItem {
             MainActor.assumeIsolated {
-                logger.error("ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia nothing picked after \(promptWatchdogInterval) seconds, cancelling.")
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "ScreenCaptureKitSharingSessionManager::promptForGetDisplayMedia nothing picked after \(promptWatchdogInterval) seconds, cancelling."
+                    )
                 ScreenCaptureKitSharingSessionManager.shared.cancelPicking()
             }
         }
@@ -283,10 +291,11 @@ final class ScreenCaptureKitSharingSessionManager {
         precondition(WTF.isMainThread())
         assert(!isPrompting)
         if isPrompting {
-            logger.error("ScreenCaptureKitSharingSessionManager::selectWindowForCapture with a pending completion handler")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("ScreenCaptureKitSharingSessionManager::selectWindowForCapture with a pending completion handler")
             cancelPicking()
         }
-        logger.info("ScreenCaptureKitSharingSessionManager::selectWindowForCapture")
+        WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Info)?.info("ScreenCaptureKitSharingSessionManager::selectWindowForCapture")
 
         isPrompting = true
         requestCount += 1
@@ -296,7 +305,10 @@ final class ScreenCaptureKitSharingSessionManager {
         self.watchdog?.cancel()
         let watchdog = DispatchWorkItem {
             MainActor.assumeIsolated {
-                logger.error("ScreenCaptureKitSharingSessionManager::selectWindowForCapture nothing received after \(selectWatchdogInterval) seconds, cancelling.")
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "ScreenCaptureKitSharingSessionManager::selectWindowForCapture nothing received after \(selectWatchdogInterval) seconds, cancelling."
+                    )
                 ScreenCaptureKitSharingSessionManager.shared.cancelPicking()
             }
         }
@@ -325,7 +337,8 @@ final class ScreenCaptureKitSharingSessionManager {
 
     private func contentFilter(forWindow windowID: UInt32, in reply: ShareableContentReply) -> SCContentFilter? {
         guard reply.error == nil, let content = reply.content else {
-            logger.error("ScreenCaptureKitSharingSessionManager::selectWindowForCapture - SCShareableContent failed.")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("ScreenCaptureKitSharingSessionManager::selectWindowForCapture - SCShareableContent failed.")
             return nil
         }
 
@@ -337,7 +350,8 @@ final class ScreenCaptureKitSharingSessionManager {
             return ScreenCaptureKitClass.SCContentFilter.init(desktopIndependentWindow: window)
         }
 
-        logger.error("ScreenCaptureKitSharingSessionManager::selectWindowForCapture - window \(windowID) not found.")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error("ScreenCaptureKitSharingSessionManager::selectWindowForCapture - window \(windowID) not found.")
         return nil
     }
 
@@ -378,7 +392,10 @@ final class ScreenCaptureKitSharingSessionManager {
     }
 
     func contentSharingPickerFailed(_ error: any Error) {
-        logger.error("ScreenCaptureKitSharingSessionManager::contentSharingPickerFailedWithError content sharing picker failed with error '\((error as NSError).localizedDescription, privacy: .public)'")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "ScreenCaptureKitSharingSessionManager::contentSharingPickerFailedWithError content sharing picker failed with error '\((error as NSError).localizedDescription, privacy: .public)'"
+            )
 
         cancelPicking()
     }
@@ -396,7 +413,8 @@ final class ScreenCaptureKitSharingSessionManager {
     func takeContentSelection(deviceID: Swift.String, surface: WebCore.DisplayCaptureSurface) -> DisplayContentSelection? {
         precondition(WTF.isMainThread())
         guard let pendingContentSelection, pendingContentSelection.deviceID == deviceID, pendingContentSelection.surface == surface else {
-            logger.error("ScreenCaptureKitSharingSessionManager::takeContentSelection - unknown capture device.")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("ScreenCaptureKitSharingSessionManager::takeContentSelection - unknown capture device.")
             return nil
         }
 
@@ -415,7 +433,7 @@ final class ScreenCaptureKitSharingSessionManager {
     // The capturer released the session source, which held its stream.
     func sessionSourceDidEnd(_ source: ScreenCaptureSessionSource) {
         guard let index = activeSources.firstIndex(where: { $0.source === source }) else {
-            logger.error("ScreenCaptureKitSharingSessionManager::cleanupSessionSource - unknown source.")
+            WebCore.LogChannel.WebRTC().releaseLog.error("ScreenCaptureKitSharingSessionManager::cleanupSessionSource - unknown source.")
             return
         }
 

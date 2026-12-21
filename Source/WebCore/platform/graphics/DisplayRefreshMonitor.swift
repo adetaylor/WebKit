@@ -30,8 +30,6 @@ internal import os
 internal import wtf
 internal import wtf.Core.MainThread
 
-private let logger = Logger(subsystem: "com.apple.WebKit", category: "DisplayLink")
-
 extension WebCore.DisplayRefreshMonitor {
     // Swift cannot import WTF::Lock, so the monitor's lock is taken through its two Swift-facing members, which this pairs.
     // They are protected, which Swift gives only the class's own members.
@@ -98,7 +96,8 @@ extension WebCore.DisplayRefreshMonitor {
         let proceed = withMonitorLock {
             // This may be off the main thread.
             if unsafe !isPreviousFrameDone() { // U5(m_lock): held by withMonitorLock in this body
-                logger.log("[Web] DisplayRefreshMonitor::displayLinkFired for display \(self.displayID()) - previous frame is not complete")
+                WebCore.LogChannel.DisplayLink().releaseLog
+                    .log("[Web] DisplayRefreshMonitor::displayLinkFired for display \(self.displayID()) - previous frame is not complete")
                 return false
             }
             WebCore.LogChannel.DisplayLink()

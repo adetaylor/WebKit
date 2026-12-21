@@ -64,8 +64,6 @@ CF_RETURNS_NOT_RETAINED inline IOSurfaceRef ioSurface(ImageBuffer& imageBuffer)
     return surface ? surface->surface() : nullptr;
 }
 
-void logFilterResultImageBuffer(const IntRect& absoluteImageRect, ImageBuffer&);
-
 // The trace points around the rendering of a filter's result (CoreImageRenderStart and CoreImageRenderEnd).
 void beginFilterResultRender();
 void endFilterResultRender();

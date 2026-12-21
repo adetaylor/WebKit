@@ -24,6 +24,7 @@
 internal import Synchronization
 internal import WebCore_Private.Core.BackgroundFetchInformation
 internal import WebCore_Private.Core.FetchIdentifier
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.NotificationData
 internal import WebCore_Private.Core.NotificationPayload
 internal import WebCore_Private.Core.PushSubscriptionData
@@ -61,10 +62,6 @@ internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 internal import JavaScriptCore_Private.Cxx.YarrInterpreter
 #endif
 
-#if canImport(os)
-private let serviceWorkerContextLogger = os.Logger(subsystem: "com.apple.WebKit", category: "ServiceWorker")
-#endif
-
 // MARK: - SWContextManager
 
 @MainActor
@@ -94,9 +91,10 @@ private func contextManagerState(for key: UInt64) -> SWContextManagerState {
 
 private func serviceWorkerFailedToTerminate(_ identifierRaw: UInt64) {
     #if canImport(os)
-    serviceWorkerContextLogger.error(
-        "Failed to terminate service worker with identifier \(identifierRaw, privacy: .public), killing the service worker process"
-    )
+    WebCore.LogChannel.ServiceWorker().releaseLog
+        .error(
+            "Failed to terminate service worker with identifier \(identifierRaw, privacy: .public), killing the service worker process"
+        )
     #endif
     WebCore.ServiceWorkerThreadProxy.terminateProcessForFailedWorkerTermination()
 }
@@ -184,9 +182,10 @@ extension WebCore.SWContextManager {
     public func fireInstallEvent(_ identifier: WebCore.ServiceWorkerIdentifier) {
         guard let serviceWorker = serviceWorkerThreadProxy(identifier) else {
             #if canImport(os)
-            serviceWorkerContextLogger.error(
-                "SWContextManager::fireInstallEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "SWContextManager::fireInstallEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
+                )
             #endif
             return
         }
@@ -199,9 +198,10 @@ extension WebCore.SWContextManager {
     public func fireActivateEvent(_ identifier: WebCore.ServiceWorkerIdentifier) {
         guard let serviceWorker = serviceWorkerThreadProxy(identifier) else {
             #if canImport(os)
-            serviceWorkerContextLogger.error(
-                "SWContextManager::fireActivateEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "SWContextManager::fireActivateEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
+                )
             #endif
             return
         }
@@ -219,9 +219,10 @@ extension WebCore.SWContextManager {
     ) {
         guard let serviceWorker = serviceWorkerThreadProxy(identifier) else {
             #if canImport(os)
-            serviceWorkerContextLogger.error(
-                "SWContextManager::firePushEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "SWContextManager::firePushEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
+                )
             #endif
             var handler = callback.take()
             handler(false, consuming: proposedPayload)
@@ -240,9 +241,10 @@ extension WebCore.SWContextManager {
     ) {
         guard let serviceWorker = serviceWorkerThreadProxy(identifier) else {
             #if canImport(os)
-            serviceWorkerContextLogger.error(
-                "SWContextManager::firePushSubscriptionChangeEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "SWContextManager::firePushSubscriptionChangeEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
+                )
             #endif
             return
         }
@@ -260,9 +262,10 @@ extension WebCore.SWContextManager {
     ) {
         guard let serviceWorker = serviceWorkerThreadProxy(identifier) else {
             #if canImport(os)
-            serviceWorkerContextLogger.error(
-                "SWContextManager::fireNotificationEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "SWContextManager::fireNotificationEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
+                )
             #endif
             var handler = callback.take()
             handler(false)
@@ -281,9 +284,10 @@ extension WebCore.SWContextManager {
     ) {
         guard let serviceWorker = serviceWorkerThreadProxy(identifier) else {
             #if canImport(os)
-            serviceWorkerContextLogger.error(
-                "SWContextManager::fireBackgroundFetchEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "SWContextManager::fireBackgroundFetchEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
+                )
             #endif
             var handler = callback.take()
             handler(false)
@@ -302,9 +306,10 @@ extension WebCore.SWContextManager {
     ) {
         guard let serviceWorker = serviceWorkerThreadProxy(identifier) else {
             #if canImport(os)
-            serviceWorkerContextLogger.error(
-                "SWContextManager::fireBackgroundFetchClickEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
-            )
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error(
+                    "SWContextManager::fireBackgroundFetchClickEvent but service worker \(identifier.toUInt64(), privacy: .public) not found"
+                )
             #endif
             var handler = callback.take()
             handler(false)
@@ -323,7 +328,7 @@ extension WebCore.SWContextManager {
         _ completionHandler: WebCore.SWContextManager.VoidFunctionArgument
     ) {
         #if canImport(os)
-        serviceWorkerContextLogger.log("SWContextManager::terminateWorker \(identifier.toUInt64(), privacy: .public)")
+        WebCore.LogChannel.ServiceWorker().releaseLog.log("SWContextManager::terminateWorker \(identifier.toUInt64(), privacy: .public)")
         #endif
         guard let serviceWorker = takeWorker(identifier).get() else {
             let handler = completionHandler.take()

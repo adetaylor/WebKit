@@ -33,6 +33,7 @@ internal import WebCore_Private.Core.ExceptionCode
 internal import WebCore_Private.Core.ExceptionData
 internal import WebCore_Private.Core.FetchOptions
 internal import WebCore_Private.Core.HTTPHeaderNames
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.NavigationPreloadState
 internal import WebCore_Private.Core.NotificationData
 internal import WebCore_Private.Core.NotificationEventType
@@ -87,11 +88,6 @@ internal import JavaScriptCore_Private.Cxx.WasmInstanceAnchor
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 internal import JavaScriptCore_Private.Cxx.YarrInterpreter
-#endif
-
-#if canImport(os)
-private let swServerLogger = os.Logger(subsystem: "com.apple.WebKit", category: "ServiceWorker")
-private let swPushLogger = os.Logger(subsystem: "com.apple.WebKit", category: "Push")
 #endif
 
 // MARK: - Shared Main-Thread Timer & Key Types (internal to WebCore module)
@@ -1307,7 +1303,8 @@ private final class SWServerJobQueueState {
             let preInstallationWorker = registration.preInstallationWorker()
         else {
             #if canImport(os)
-            swServerLogger.error("SWServerJobQueue::scriptContextFailedToStart registration or pre installation worker is null")
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error("SWServerJobQueue::scriptContextFailedToStart registration or pre installation worker is null")
             #endif
             return
         }
@@ -1327,7 +1324,7 @@ private final class SWServerJobQueueState {
 
         guard let registration = server.getRegistration(registrationKey) else {
             #if canImport(os)
-            swServerLogger.error("SWServerJobQueue::scriptContextStarted registration is null")
+            WebCore.LogChannel.ServiceWorker().releaseLog.error("SWServerJobQueue::scriptContextStarted registration is null")
             #endif
             return
         }
@@ -1357,7 +1354,8 @@ private final class SWServerJobQueueState {
             let installingWorker = registration.installingWorker()
         else {
             #if canImport(os)
-            swServerLogger.error("SWServerJobQueue::didResolveRegistrationPromise with null registration or null worker")
+            WebCore.LogChannel.ServiceWorker().releaseLog
+                .error("SWServerJobQueue::didResolveRegistrationPromise with null registration or null worker")
             #endif
             return
         }
@@ -2138,7 +2136,7 @@ extension WebCore.SWServer {
 
         if registrationDatabaseDirectory.isEmpty() {
             #if canImport(os)
-            swServerLogger.log("No path to store the service worker registrations")
+            WebCore.LogChannel.ServiceWorker().releaseLog.log("No path to store the service worker registrations")
             #endif
         }
 

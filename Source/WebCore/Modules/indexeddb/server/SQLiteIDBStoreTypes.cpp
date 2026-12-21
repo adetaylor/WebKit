@@ -79,26 +79,6 @@ void sqliteIDBPrepareOpenedMemoryDatabase(SQLiteDatabase& database)
     });
 }
 
-void sqliteIDBLogOpenFailure(const String& databasePath, SQLiteDatabase& database)
-{
-    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::getOrEstablishDatabaseInfo: Failed to open database at path '%" PUBLIC_LOG_STRING "' (%d) - %" PUBLIC_LOG_STRING, makeUTF8CString(databasePath), database.lastError(), database.lastErrorMsg());
-}
-
-void sqliteIDBLogMismatchedMetadataVersion()
-{
-    RELEASE_LOG(IndexedDB, "migrateIDBDatabaseInfoTableIfNecessary: Found mismatched metadata version; will upgrade again");
-}
-
-void sqliteIDBLogMissingObjectStore(const String& function)
-{
-    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::%" PUBLIC_LOG_STRING ": object store cannot be found in database", makeUTF8CString(function));
-}
-
-void sqliteIDBLogMissingDatabaseInfo(const String& function)
-{
-    RELEASE_LOG_ERROR(IndexedDB, "SQLiteIDBStore::%" PUBLIC_LOG_STRING ": database info is null", makeUTF8CString(function));
-}
-
 void sqliteIDBPrepareOpenedDatabase(SQLiteDatabase& database)
 {
     database.disableThreadingChecks();

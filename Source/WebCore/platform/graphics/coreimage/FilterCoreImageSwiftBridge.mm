@@ -28,20 +28,11 @@
 
 #if USE(CORE_IMAGE)
 
-#import "Logging.h"
 #import <wtf/SystemTracing.h>
-#import <wtf/text/TextStream.h>
 
 namespace WebCore {
 
 namespace FilterCoreImageSwiftBridge {
-
-void logFilterResultImageBuffer(const IntRect& absoluteImageRect, ImageBuffer& imageBuffer)
-{
-    LOG_WITH_STREAM(Filters, stream << "renderedFilterResultImageBuffer - output rect " << absoluteImageRect << " result " << ValueOrNull(&imageBuffer));
-    UNUSED_PARAM(absoluteImageRect);
-    UNUSED_PARAM(imageBuffer);
-}
 
 void beginFilterResultRender()
 {

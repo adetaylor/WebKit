@@ -39,12 +39,14 @@ import Synchronization
 import WebCore_Private.Core.AudioSession
 import WebCore_Private.Core.CARingBufferSwiftBridge
 import WebCore_Private.Core.CoreAudioCaptureUnit
+import WebCore_Private.Core.Logging
 import WebCore_Private.Core.MockAudioCaptureUnit
 #if os(macOS) && HAVE_AVAUDIOAPPLICATION
 import WebCore_Private.Core.WebCoreObjCExceptionCatching
 #endif
 import os
 import pal.spi.cf.CoreAudioSPI
+import wtf
 
 // A microphone capture unit, CoreAudioCaptureUnit's and BaseAudioCaptureUnit's logic: it makes, configures, starts,
 // reconfigures and stops the capture AudioUnit (AudioCaptureUnit.swift's CaptureUnit), suspends and resumes capture, keeps a
@@ -52,8 +54,6 @@ import pal.spi.cf.CoreAudioSPI
 // fails capture that stops producing samples. Its clients are Swift sources. This file makes and holds the units, by
 // identifier; CoreAudioCaptureUnit keeps what C++ needs, the callbacks of C++ callers, and does for the units what needs C++
 // (CoreAudioCaptureUnit.h). Main thread only.
-
-private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
 
 private var outputBus: AudioUnitElement { 0 }
 private var inputBus: AudioUnitElement { 1 }
@@ -562,7 +562,8 @@ final class AudioCaptureController {
         let error = startUnit()
         if error != noErr {
             if error == lowPriorityError1 || error == lowPriorityError2 {
-                logger.error("BaseAudioCaptureUnit::startProducingData failed due to not high enough priority, suspending unit")
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error("BaseAudioCaptureUnit::startProducingData failed due to not high enough priority, suspending unit")
                 suspend()
             } else {
                 captureFailed()
@@ -574,7 +575,8 @@ final class AudioCaptureController {
         notify(.unitWillStart)
         #if !WTF_PLATFORM_MAC
         if WebCore.AudioSession.singleton().category() != .PlayAndRecord {
-            logger.error("BaseAudioCaptureUnit::startUnit cannot call startInternal if category is not set to PlayAndRecord")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("BaseAudioCaptureUnit::startUnit cannot call startInternal if category is not set to PlayAndRecord")
             return lowPriorityError2
         }
         #endif
@@ -591,12 +593,13 @@ final class AudioCaptureController {
         if producingCount == 0 {
             return
         }
-        logger.error("BaseAudioCaptureUnit::prepareForNewCapture, notifying suspended sources of capture failure")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error("BaseAudioCaptureUnit::prepareForNewCapture, notifying suspended sources of capture failure")
         captureFailed()
     }
 
     func captureFailed() {
-        logger.error("BaseAudioCaptureUnit::captureFailed")
+        WebCore.LogChannel.WebRTC().releaseLog.error("BaseAudioCaptureUnit::captureFailed")
         notify(.captureFailed)
         stopRunning()
     }
@@ -668,7 +671,7 @@ final class AudioCaptureController {
             return
         }
         assert(!ioUnitStarted)
-        logger.info("BaseAudioCaptureUnit::resume")
+        WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Info)?.info("BaseAudioCaptureUnit::resume")
         isSuspended = false
         if needsReconfiguration {
             needsReconfiguration = false
@@ -681,7 +684,7 @@ final class AudioCaptureController {
         if isSuspended {
             return
         }
-        logger.info("BaseAudioCaptureUnit::suspend")
+        WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Info)?.info("BaseAudioCaptureUnit::suspend")
         isSuspended = true
         stopInternal()
         notify(.suspended)
@@ -696,7 +699,7 @@ final class AudioCaptureController {
         guard let throttleTimer = voiceActivityThrottleTimer, !throttleTimer.isActive, hasVoiceActivityListener else {
             return
         }
-        logger.info("BaseAudioCaptureUnit::voiceActivityDetected")
+        WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Info)?.info("BaseAudioCaptureUnit::voiceActivityDetected")
         notify(.voiceActivityDetected)
         throttleTimer.startOneShot(voiceActivityThrottlingDuration)
     }
@@ -772,9 +775,10 @@ final class AudioCaptureController {
 #else
         let status = unit.setMutedSpeechActivityListener(shouldEnable)
         if status != noErr {
-            logger.error(
-                "CoreAudioCaptureInternalUnit::setVoiceActivityDetection failed activation, error \(status) (\(fourCharacters(status), privacy: .public))"
-            )
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "CoreAudioCaptureInternalUnit::setVoiceActivityDetection failed activation, error \(status) (\(fourCharacters(status), privacy: .public))"
+                )
         }
         return status == noErr
 #endif
@@ -788,7 +792,8 @@ final class AudioCaptureController {
     private func updateMutedState(sync: Bool = false) {
         let muteUplinkOutput: UInt32 = unit != nil && ioUnitStarted && !isProducingMicrophoneSamples ? 1 : 0
         if !sync && muteUplinkOutput != 0 {
-            logger.info("CoreAudioCaptureUnit::updateMutedState(\(self.identifier)) delaying mute in case unit gets stopped or unmuted soon")
+            WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Info)?
+                .info("CoreAudioCaptureUnit::updateMutedState(\(self.identifier)) delaying mute in case unit gets stopped or unmuted soon")
             // Some time for playback to stop or for capture to restart, but not too long if the user decided to stop capture.
             if updateMutedStateTimer == nil {
                 updateMutedStateTimer = MainThreadTimer { [weak self] in
@@ -802,13 +807,17 @@ final class AudioCaptureController {
         if unit != nil {
             let error = setUnitProperty(kAUVoiceIOProperty_MuteOutput, kAudioUnitScope_Global, outputBus, muteUplinkOutput)
             if error != noErr {
-                logger.error(
-                    "CoreAudioCaptureUnit::updateMutedState(\(self.identifier)) unable to set kAUVoiceIOProperty_MuteOutput, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::updateMutedState(\(self.identifier)) unable to set kAUVoiceIOProperty_MuteOutput, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
             }
         }
         let isAnyOtherUnitCapturing = isAnyUnitCapturing(except: self)
-        logger.info("CoreAudioCaptureUnit::updateMutedState muteUplinkOutput=\(muteUplinkOutput) isAnyOtherUnitCapturing=\(isAnyOtherUnitCapturing)")
+        WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Info)?
+            .info(
+                "CoreAudioCaptureUnit::updateMutedState muteUplinkOutput=\(muteUplinkOutput) isAnyOtherUnitCapturing=\(isAnyOtherUnitCapturing)"
+            )
         if isAnyOtherUnitCapturing {
             return
         }
@@ -831,7 +840,10 @@ final class AudioCaptureController {
 #if os(macOS)
         let (status, deviceID) = unit.uint32Property(kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, inputBus)
         if status != noErr {
-            logger.error("CoreAudioCaptureInternalUnit unable to get default input device ID, error \(status) (\(fourCharacters(status), privacy: .public))")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "CoreAudioCaptureInternalUnit unable to get default input device ID, error \(status) (\(fourCharacters(status), privacy: .public))"
+                )
             return (status, 0)
         }
         return (status, deviceID)
@@ -928,7 +940,7 @@ final class AudioCaptureController {
             usesMockUnit ? (shouldUseVPIO ? .mockWithEchoCancellation : .mockWithoutEchoCancellation) : (shouldUseVPIO ? .voiceProcessing : .plain)
 #if os(macOS)
         if kind == .voiceProcessing {
-            logger.log("CoreAudioCaptureUnit::takeStoredVPIOUnit(\(defaultController().identifier))")
+            WebCore.LogChannel.WebRTC().releaseLog.log("CoreAudioCaptureUnit::takeStoredVPIOUnit(\(defaultController().identifier))")
         }
 #endif
         let creation = CaptureUnit.create(kind)
@@ -941,18 +953,19 @@ final class AudioCaptureController {
 #endif
         guard let newUnit = creation.unit else {
             if creation.status == -1 {
-                logger.error("CoreAudioCaptureInternalUnit unable to find capture unit component")
+                WebCore.LogChannel.WebRTC().releaseLog.error("CoreAudioCaptureInternalUnit unable to find capture unit component")
             } else {
-                logger.error(
-                    "CoreAudioCaptureInternalUnit unable to open capture unit, error \(creation.status) (\(fourCharacters(creation.status), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureInternalUnit unable to open capture unit, error \(creation.status) (\(fourCharacters(creation.status), privacy: .public))"
+                    )
             }
             return creation.status
         }
         if creation.reusedStoredUnit {
-            logger.log("Creating a CoreAudioCaptureInternalUnit with a stored VPIO unit")
+            WebCore.LogChannel.WebRTC().releaseLog.log("Creating a CoreAudioCaptureInternalUnit with a stored VPIO unit")
         } else if !newUnit.kind.isMock {
-            logger.log("Successfully created a CoreAudioCaptureInternalUnit")
+            WebCore.LogChannel.WebRTC().releaseLog.log("Successfully created a CoreAudioCaptureInternalUnit")
         }
 
         unit = newUnit
@@ -979,9 +992,10 @@ final class AudioCaptureController {
         if shouldUseVPIO {
             let error = newUnit.kind.isMock ? noErr : newUnit.setOtherAudioDuckingConfiguration(inputBus)
             if error != noErr && error != kAudioUnitErr_InvalidProperty {
-                logger.error(
-                    "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to set ducking level, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to set ducking level, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
                 return error
             }
         }
@@ -991,16 +1005,18 @@ final class AudioCaptureController {
         if !shouldUseVPIO {
             var error = setUnitProperty(kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, inputBus, 1)
             if error != noErr {
-                logger.error(
-                    "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to enable capture unit input, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to enable capture unit input, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
                 return error
             }
             error = setUnitProperty(kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, outputBus, 0)
             if error != noErr {
-                logger.error(
-                    "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to enable capture unit output, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to enable capture unit output, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
                 return error
             }
         }
@@ -1017,9 +1033,10 @@ final class AudioCaptureController {
 
         let deviceError = setUnitProperty(kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, inputBus, deviceID)
         if deviceError != noErr {
-            logger.error(
-                "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to set capture unit capture device ID \(deviceID), error \(deviceError) (\(fourCharacters(deviceError), privacy: .public))"
-            )
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to set capture unit capture device ID \(deviceID), error \(deviceError) (\(fourCharacters(deviceError), privacy: .public))"
+                )
             return deviceError
         }
 
@@ -1028,9 +1045,10 @@ final class AudioCaptureController {
             if error == noErr {
                 error = setUnitProperty(kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, outputBus, defaultOutputDeviceID)
                 if error != noErr {
-                    logger.error(
-                        "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to set capture unit output device ID \(defaultOutputDeviceID), error \(error) (\(fourCharacters(error), privacy: .public))"
-                    )
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .error(
+                            "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to set capture unit output device ID \(defaultOutputDeviceID), error \(error) (\(fourCharacters(error), privacy: .public))"
+                        )
                 }
             }
             outputDeviceID = error == noErr ? defaultOutputDeviceID : 0
@@ -1051,9 +1069,10 @@ final class AudioCaptureController {
 #else
         let enableError = setUnitProperty(kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, inputBus, 1)
         if enableError != noErr {
-            logger.error(
-                "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to enable capture unit input, error \(enableError) (\(fourCharacters(enableError), privacy: .public))"
-            )
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) unable to enable capture unit input, error \(enableError) (\(fourCharacters(enableError), privacy: .public))"
+                )
             return enableError
         }
 #endif
@@ -1070,9 +1089,10 @@ final class AudioCaptureController {
         }
         error = newUnit.initialize()
         if error != noErr {
-            logger.error(
-                "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) AudioUnitInitialize() failed, error \(error) (\(fourCharacters(error), privacy: .public))"
-            )
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "CoreAudioCaptureUnit::setupAudioUnit(\(self.identifier)) AudioUnitInitialize() failed, error \(error) (\(fourCharacters(error), privacy: .public))"
+                )
             return error
         }
         ioUnitInitialized = true
@@ -1100,17 +1120,20 @@ final class AudioCaptureController {
             let error = result.status
             switch result.failedStep {
             case 1:
-                logger.error(
-                    "CoreAudioCaptureUnit::configureMicrophoneProc(\(self.identifier)) unable to set capture unit mic proc, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::configureMicrophoneProc(\(self.identifier)) unable to set capture unit mic proc, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
             case 2:
-                logger.error(
-                    "CoreAudioCaptureUnit::configureMicrophoneProc(\(self.identifier)) unable to get output stream format, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::configureMicrophoneProc(\(self.identifier)) unable to get output stream format, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
             default:
-                logger.error(
-                    "CoreAudioCaptureUnit::configureMicrophoneProc(\(self.identifier)) unable to set output stream format, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::configureMicrophoneProc(\(self.identifier)) unable to set output stream format, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
             }
             return error
         }
@@ -1155,13 +1178,15 @@ final class AudioCaptureController {
         guard let format = result.format else {
             let error = result.status
             if result.failedStep == 1 {
-                logger.error(
-                    "CoreAudioCaptureUnit::configureSpeakerProc(\(self.identifier)) unable to set capture unit speaker proc, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::configureSpeakerProc(\(self.identifier)) unable to set capture unit speaker proc, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
             } else {
-                logger.error(
-                    "CoreAudioCaptureUnit::configureSpeakerProc(\(self.identifier)) unable to get input stream format, error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::configureSpeakerProc(\(self.identifier)) unable to get input stream format, error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
             }
             return error
         }
@@ -1195,9 +1220,10 @@ final class AudioCaptureController {
             let failedRenderFrames = unit.renderState.failedRenderFrames
             if failedRenderFrames & failedRenderFlag != 0 {
                 let frameCount = UInt32(truncatingIfNeeded: failedRenderFrames)
-                logger.error(
-                    "CoreAudioCaptureUnit::processMicrophoneSamples(\(self.identifier)) AudioUnitRender failed with error \(kAudio_ParamError), inNumberFrames \(frameCount) "
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::processMicrophoneSamples(\(self.identifier)) AudioUnitRender failed with error \(kAudio_ParamError), inNumberFrames \(frameCount) "
+                    )
                 minimumMicrophoneSampleFrames = Int(frameCount)
                 // Our buffer might be too small, the preferred buffer size or sample rate might have changed.
                 DispatchQueue.main.async { [weak self] in
@@ -1223,9 +1249,10 @@ final class AudioCaptureController {
             if let unit {
                 let error = unit.uninitialize()
                 if error != noErr {
-                    logger.error(
-                        "CoreAudioCaptureUnit::cleanupAudioUnit(\(self.identifier)) AudioUnitUninitialize failed with error \(error) (\(fourCharacters(error), privacy: .public))"
-                    )
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .error(
+                            "CoreAudioCaptureUnit::cleanupAudioUnit(\(self.identifier)) AudioUnitUninitialize failed with error \(error) (\(fourCharacters(error), privacy: .public))"
+                        )
                 }
             }
             ioUnitInitialized = false
@@ -1275,7 +1302,8 @@ final class AudioCaptureController {
             return 0
         }
         if !hasClients {
-            logger.error("CoreAudioCaptureUnit::reconfigureAudioUnit(\(self.identifier)) stopping since there are no clients")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("CoreAudioCaptureUnit::reconfigureAudioUnit(\(self.identifier)) stopping since there are no clients")
             stopRunning()
             return 0
         }
@@ -1290,9 +1318,10 @@ final class AudioCaptureController {
         if ioUnitStarted, let unit {
             let error = unit.stop()
             if error != noErr {
-                logger.error(
-                    "CoreAudioCaptureUnit::reconfigureAudioUnit(\(self.identifier)) AudioOutputUnitStop failed with error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::reconfigureAudioUnit(\(self.identifier)) AudioOutputUnitStop failed with error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
                 return error
             }
         }
@@ -1306,9 +1335,10 @@ final class AudioCaptureController {
         if ioUnitStarted, let unit {
             let error = unit.start()
             if error != noErr {
-                logger.error(
-                    "CoreAudioCaptureUnit::reconfigureAudioUnit(\(self.identifier)) AudioOutputUnitStart failed with error \(error) (\(fourCharacters(error), privacy: .public))"
-                )
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "CoreAudioCaptureUnit::reconfigureAudioUnit(\(self.identifier)) AudioOutputUnitStart failed with error \(error) (\(fourCharacters(error), privacy: .public))"
+                    )
                 return error
             }
         }
@@ -1339,7 +1369,10 @@ final class AudioCaptureController {
         let error = unit.start()
         if error != noErr {
             notifySpeakerSamplesProducer { $0.captureUnitHasStopped() }
-            logger.error("CoreAudioCaptureUnit::start(\(self.identifier)) AudioOutputUnitStart failed with error \(error) (\(fourCharacters(error), privacy: .public))")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "CoreAudioCaptureUnit::start(\(self.identifier)) AudioOutputUnitStart failed with error \(error) (\(fourCharacters(error), privacy: .public))"
+                )
             cleanupAudioUnit()
             assert(self.unit == nil)
             return error
@@ -1394,12 +1427,14 @@ final class AudioCaptureController {
     }
 
     private func verifyIsCapturing() {
-        unit?.forEachProducerSink { sink in
-            let dropped = sink.takeNewDroppedQuantumCount()
-            if dropped != 0 {
-                logger.error("CoreAudioCaptureUnit::verifyIsCapturing - a producer sink dropped \(dropped) quanta of another format")
+        unit?
+            .forEachProducerSink { sink in
+                let dropped = sink.takeNewDroppedQuantumCount()
+                if dropped != 0 {
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .error("CoreAudioCaptureUnit::verifyIsCapturing - a producer sink dropped \(dropped) quanta of another format")
+                }
             }
-        }
 
         let microphoneProcsCalled = microphoneProcsCalledByReleasedUnits &+ (unit?.renderState.microphoneProcCount ?? 0)
         if microphoneProcsCalledLastTime != microphoneProcsCalled {
@@ -1408,7 +1443,8 @@ final class AudioCaptureController {
         }
 
         let interval = Int(verifyCapturingTimer?.repeatInterval ?? 0)
-        logger.error("CoreAudioCaptureUnit::verifyIsCapturing - no audio received in \(interval) seconds, failing")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error("CoreAudioCaptureUnit::verifyIsCapturing - no audio received in \(interval) seconds, failing")
         captureFailed()
     }
 
@@ -1422,7 +1458,10 @@ final class AudioCaptureController {
 
         let error = unit.stop()
         if error != noErr {
-            logger.error("CoreAudioCaptureUnit::stop(\(self.identifier)) AudioOutputUnitStop failed with error \(error) (\(fourCharacters(error), privacy: .public))")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "CoreAudioCaptureUnit::stop(\(self.identifier)) AudioOutputUnitStop failed with error \(error) (\(fourCharacters(error), privacy: .public))"
+                )
             return
         }
         notifySpeakerSamplesProducer { $0.captureUnitHasStopped() }
@@ -1499,12 +1538,12 @@ final class AudioCaptureController {
 
         #if WTF_PLATFORM_MAC
         if isCapturingWithDefaultMicrophone && WebCore.CoreAudioCaptureUnit.migrateToNewDefaultDevice(identifier) {
-            logger.error("BaseAudioCaptureUnit::devicesChanged - migrating to new default device")
+            WebCore.LogChannel.WebRTC().releaseLog.error("BaseAudioCaptureUnit::devicesChanged - migrating to new default device")
             return
         }
         #endif
 
-        logger.error("BaseAudioCaptureUnit::devicesChanged - failing capture, capturing device is missing")
+        WebCore.LogChannel.WebRTC().releaseLog.error("BaseAudioCaptureUnit::devicesChanged - failing capture, capturing device is missing")
         captureFailed()
     }
 
@@ -1537,7 +1576,7 @@ final class AudioCaptureController {
 
 #if os(macOS)
     private func storedVPIOUnitWasKept() {
-        logger.log("CoreAudioCaptureUnit::setStoredVPIOUnit(\(self.identifier))")
+        WebCore.LogChannel.WebRTC().releaseLog.log("CoreAudioCaptureUnit::setStoredVPIOUnit(\(self.identifier))")
         hasStoredVPIOUnit = true
         if storedVPIOUnitDeallocationTimer == nil {
             storedVPIOUnitDeallocationTimer = MainThreadTimer { [weak self] in
@@ -1551,7 +1590,7 @@ final class AudioCaptureController {
         if !hasStoredVPIOUnit {
             return
         }
-        logger.log("CoreAudioCaptureUnit::deallocateStoredVPIOUnit")
+        WebCore.LogChannel.WebRTC().releaseLog.log("CoreAudioCaptureUnit::deallocateStoredVPIOUnit")
         hasStoredVPIOUnit = false
         AudioUnitOwner.deallocateStoredVoiceProcessingUnit()
         audioUnitCreationWarmup = .none
@@ -1639,17 +1678,20 @@ private func mockVoiceDetected() {
 private func manageSpeechActivityListener(_ deviceID: UInt32, _ enable: Bool) -> Bool {
     let (error, failedStep) = setDeviceVoiceActivityDetection(deviceID, enable)
     if failedStep == 1 {
-        logger.error(
-            "CoreAudioCaptureUnit manageSpeechActivityListener unable to set kVoiceActivityDetectionEnable, error \(error) (\(fourCharacters(error), privacy: .public))"
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "CoreAudioCaptureUnit manageSpeechActivityListener unable to set kVoiceActivityDetectionEnable, error \(error) (\(fourCharacters(error), privacy: .public))"
+            )
     } else if error != noErr && !enable {
-        logger.error(
-            "CoreAudioCaptureUnit manageSpeechActivityListener unable to remove kVoiceActivityDetectionEnable listener, error \(error) (\(fourCharacters(error), privacy: .public))"
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "CoreAudioCaptureUnit manageSpeechActivityListener unable to remove kVoiceActivityDetectionEnable listener, error \(error) (\(fourCharacters(error), privacy: .public))"
+            )
     } else if error != noErr {
-        logger.error(
-            "CoreAudioCaptureUnit manageSpeechActivityListener unable to set kVoiceActivityDetectionEnable listener, error \(error) (\(fourCharacters(error), privacy: .public))"
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "CoreAudioCaptureUnit manageSpeechActivityListener unable to set kVoiceActivityDetectionEnable listener, error \(error) (\(fourCharacters(error), privacy: .public))"
+            )
     }
     return error == noErr
 }
@@ -1710,14 +1752,16 @@ private func setNoopInputMuteStateChangeHandler(_ audioApplication: AVAudioAppli
         }
     }
     if let failure {
-        logger.error(
-            "WebCoreAudioInputMuteChangeListener failed to set mute state change handler due to error: \(failure), shouldAddHandler: \(shouldAddHandler)."
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "WebCoreAudioInputMuteChangeListener failed to set mute state change handler due to error: \(failure), shouldAddHandler: \(shouldAddHandler)."
+            )
     }
     if let exception {
-        logger.error(
-            "WebCoreAudioInputMuteChangeListener failed to set mute state change handler due to exception: \(exception), shouldAddHandler: \(shouldAddHandler)."
-        )
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error(
+                "WebCoreAudioInputMuteChangeListener failed to set mute state change handler due to exception: \(exception), shouldAddHandler: \(shouldAddHandler)."
+            )
     }
 }
 #endif
@@ -1766,7 +1810,8 @@ private func stopMuteStatusObserver() {
 @MainActor
 private func handleMuteStatusChangedNotification(_ isMuting: Bool) {
     let isAnyUnitCapturing = isAnyUnitCapturing()
-    logger.info("CoreAudioCaptureUnit::handleMuteStatusChangedNotification isMuting=\(isMuting) isAnyUnitCapturing=\(isAnyUnitCapturing)")
+    WebCore.LogChannel.WebRTC().releaseLog(ifEnabled: .Info)?
+        .info("CoreAudioCaptureUnit::handleMuteStatusChangedNotification isMuting=\(isMuting) isAnyUnitCapturing=\(isAnyUnitCapturing)")
     guard defaultAudioCaptureController != nil, hasMuteStatusListener, isMuting == isAnyUnitCapturing else {
         return
     }
@@ -1783,7 +1828,8 @@ private func setMutedState(_ isMuted: Bool) {
     do {
         try audioApplication.setInputMuted(isMuted)
     } catch {
-        logger.error("CoreAudioCaptureUnit::setMutedState failed due to error: \(error.localizedDescription).")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error("CoreAudioCaptureUnit::setMutedState failed due to error: \(error.localizedDescription).")
     }
 #endif
 }

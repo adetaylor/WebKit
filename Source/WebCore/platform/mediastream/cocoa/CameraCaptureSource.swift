@@ -40,13 +40,13 @@ import Foundation
 import Synchronization
 import WebCore_Private.Core.CaptureSourceDecisions
 import WebCore_Private.Core.CaptureSourceSupport
+import WebCore_Private.Core.Logging
 import WebCore_Private.Core.RealtimeVideoUtilities
 import WebCore_Private.Core.WebCoreObjCExceptionCatching
 import os
 import pal.spi.cf.CoreVideoSPI
 import pal.spi.cocoa.AVFoundationSPI
-
-private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
+import wtf
 
 private let verifyCaptureInterval: TimeInterval = 30
 private let framesToDropWhenStarting: UInt64 = 4
@@ -576,7 +576,8 @@ private final class CameraCaptureDelegate: NSObject, AVCaptureVideoDataOutputSam
             let code = (error as NSError).code
             let description = error.localizedDescription
             DispatchQueue.main.async {
-                logger.error("AVVideoCaptureSource photo capture failed: \(code), \(description, privacy: .public)")
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error("AVVideoCaptureSource photo capture failed: \(code), \(description, privacy: .public)")
             }
             return
         }
@@ -764,7 +765,8 @@ private final class CameraCaptureSource {
             return
         }
 
-        logger.error("AVVideoCaptureSource::verifyIsCapturing - no frame received in \(Int(verifyCaptureInterval)) seconds, failing")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .error("AVVideoCaptureSource::verifyIsCapturing - no frame received in \(Int(verifyCaptureInterval)) seconds, failing")
         event(.captureFailed)
     }
 
@@ -804,7 +806,7 @@ private final class CameraCaptureSource {
     // MARK: Session
 
     private func clearSession() {
-        logger.log("AVVideoCaptureSource::clearSession")
+        WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::clearSession")
         guard let session else {
             assertionFailure("no session")
             return
@@ -846,7 +848,7 @@ private final class CameraCaptureSource {
         }
 
         let isRunning = session.isRunning
-        logger.log("AVVideoCaptureSource::startProducingData \(isRunning)")
+        WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::startProducingData \(isRunning)")
         if isRunning {
             return
         }
@@ -873,7 +875,7 @@ private final class CameraCaptureSource {
             return
         }
 
-        logger.log("AVVideoCaptureSource::stopProducingData \(session.isRunning)")
+        WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::stopProducingData \(session.isRunning)")
         removeNotificationObservers()
         stopSession()
 
@@ -888,7 +890,10 @@ private final class CameraCaptureSource {
         assert(state.beginConfigurationCount == 0)
 
         if let session, let exception = WebCoreCatchingObjCException({ session.stopRunning() }) {
-            logger.error("AVVideoCaptureSource error calling -stopRunning \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "AVVideoCaptureSource error calling -stopRunning \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)"
+                )
         }
 
         cameraDidFailToCapturePhoto(identifier, .trackStopped)
@@ -929,7 +934,10 @@ private final class CameraCaptureSource {
         }
 
         if let exception = WebCoreCatchingObjCException({ session.commitConfiguration() }) {
-            logger.error("AVVideoCaptureSource error calling -commitConfiguration \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "AVVideoCaptureSource error calling -commitConfiguration \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)"
+                )
         }
     }
 
@@ -976,14 +984,17 @@ private final class CameraCaptureSource {
         }
 
         if isSamePresetAndFrameRate {
-            logger.log("AVVideoCaptureSource::applyFrameRateAndZoomWithPreset, applying zoom only")
+            WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::applyFrameRateAndZoomWithPreset, applying zoom only")
             if !lockForConfiguration() {
                 return false
             }
 
             let device = self.device
             if let exception = WebCoreCatchingObjCException({ device.videoZoomFactor = requestedZoom }) {
-                logger.error("AVVideoCaptureSource error applying zoom \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error(
+                        "AVVideoCaptureSource error applying zoom \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)"
+                    )
             } else {
                 state.currentZoom = requestedZoom
             }
@@ -1054,7 +1065,7 @@ private final class CameraCaptureSource {
         }
 
         if case .none = best {
-            logger.error("AVVideoCaptureSource no frame rate range for rate \(rate)")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource no frame rate range for rate \(rate)")
         }
 
         return best
@@ -1072,13 +1083,19 @@ private final class CameraCaptureSource {
 
         let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
 #if os(iOS) || os(visionOS) || os(tvOS)
-        logger.log("AVVideoCaptureSource::setSessionSizeFrameRateAndZoom \(dimensions.width) x \(dimensions.height), \(self.state.currentFrameRate), \(self.state.currentZoom) binned: \(format.isVideoBinned)")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .log(
+                "AVVideoCaptureSource::setSessionSizeFrameRateAndZoom \(dimensions.width) x \(dimensions.height), \(self.state.currentFrameRate), \(self.state.currentZoom) binned: \(format.isVideoBinned)"
+            )
 #else
-        logger.log("AVVideoCaptureSource::setSessionSizeFrameRateAndZoom \(dimensions.width) x \(dimensions.height), \(self.state.currentFrameRate), \(self.state.currentZoom)")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .log(
+                "AVVideoCaptureSource::setSessionSizeFrameRateAndZoom \(dimensions.width) x \(dimensions.height), \(self.state.currentFrameRate), \(self.state.currentZoom)"
+            )
 #endif
 
         if areSettingsMatching() {
-            logger.log("AVVideoCaptureSource::setSessionSizeFrameRateAndZoom settings already match")
+            WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::setSessionSizeFrameRateAndZoom settings already match")
             return
         }
 
@@ -1113,7 +1130,10 @@ private final class CameraCaptureSource {
                         duration = frameRateRange.maxFrameDuration
                     }
 
-                    logger.log("AVVideoCaptureSource::setSessionSizeFrameRateAndZoom setting frame rate to \(frameRate), duration \(duration.value)/\(duration.timescale)")
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .log(
+                            "AVVideoCaptureSource::setSessionSizeFrameRateAndZoom setting frame rate to \(frameRate), duration \(duration.value)/\(duration.timescale)"
+                        )
 
 #if os(macOS)
                     if let connection = self.videoOutput?.connection(with: AVFoundationSoftLink.AVMediaTypeVideo) {
@@ -1129,12 +1149,14 @@ private final class CameraCaptureSource {
                     device.activeVideoMaxFrameDuration = duration
 #endif
                 } else {
-                    logger.error("AVVideoCaptureSource cannot find proper frame rate range for the selected preset")
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .error("AVVideoCaptureSource cannot find proper frame rate range for the selected preset")
                 }
 
 #if os(iOS) || os(visionOS) || os(tvOS)
                 if self.state.currentZoom != device.videoZoomFactor {
-                    logger.log("AVVideoCaptureSource::setSessionSizeFrameRateAndZoom setting zoom to \(self.state.currentZoom)")
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .log("AVVideoCaptureSource::setSessionSizeFrameRateAndZoom setting zoom to \(self.state.currentZoom)")
                     device.videoZoomFactor = self.state.currentZoom
                 }
 #endif
@@ -1143,7 +1165,10 @@ private final class CameraCaptureSource {
             }
         }
         if let exception {
-            logger.error("AVVideoCaptureSource error configuring device \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "AVVideoCaptureSource error configuring device \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)"
+                )
             assertionFailure("an exception configuring the device")
         }
 
@@ -1156,7 +1181,8 @@ private final class CameraCaptureSource {
             try device.lockForConfiguration()
             return true
         } catch {
-            logger.error("AVVideoCaptureSource error locking configuration \(error.localizedDescription, privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("AVVideoCaptureSource error locking configuration \(error.localizedDescription, privacy: .public)")
             return false
         }
     }
@@ -1177,7 +1203,10 @@ private final class CameraCaptureSource {
         let device = self.device
         let mode = avWhiteBalanceMode(for: whiteBalanceMode)
         if let exception = WebCoreCatchingObjCException({ device.whiteBalanceMode = mode }) {
-            logger.error("AVVideoCaptureSource error setting white balance mode \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "AVVideoCaptureSource error setting white balance mode \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)"
+                )
         }
 
         device.unlockForConfiguration()
@@ -1203,14 +1232,18 @@ private final class CameraCaptureSource {
                 do {
                     try device.setTorchModeOn(level: AVFoundationSoftLink.AVCaptureMaxAvailableTorchLevel)
                 } catch {
-                    logger.error("AVVideoCaptureSource error turning on torch \(error.localizedDescription, privacy: .public)")
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .error("AVVideoCaptureSource error turning on torch \(error.localizedDescription, privacy: .public)")
                 }
             } else {
                 device.torchMode = defaultTorchMode
             }
         }
         if let exception {
-            logger.error("AVVideoCaptureSource error turning on torch \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "AVVideoCaptureSource error turning on torch \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)"
+                )
         }
 
         device.unlockForConfiguration()
@@ -1283,7 +1316,10 @@ private final class CameraCaptureSource {
     }
 
     private func logVideoFrameRotation() {
-        logger.log("CameraCaptureSource rotation = \(self.state.videoFrameRotation), connection rotation = \(self.state.connectionVideoFrameRotation)")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .log(
+                "CameraCaptureSource rotation = \(self.state.videoFrameRotation), connection rotation = \(self.state.connectionVideoFrameRotation)"
+            )
     }
 
     var videoFrameRotation: UInt16 {
@@ -1297,7 +1333,7 @@ private final class CameraCaptureSource {
             return true
         }
 
-        logger.log("AVVideoCaptureSource::setupSession")
+        WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::setupSession")
 
         var newSession: AVCaptureSession?
 #if ENABLE_EXTENSION_CAPABILITIES
@@ -1309,7 +1345,7 @@ private final class CameraCaptureSource {
 #if ENABLE_APP_PRIVACY_REPORT
         if case .none = newSession {
             if case .none = assumedIdentity {
-                logger.error("AVVideoCaptureSource RealtimeMediaSourceCenter::identity() returned null!")
+                WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource RealtimeMediaSourceCenter::identity() returned null!")
             }
             if let assumedIdentity, AVFoundationClass.AVCaptureSession.instancesRespond(to: NSSelectorFromString("initWithAssumedIdentity:")) {
                 newSession = AVFoundationClass.AVCaptureSession.init(assumedIdentity: assumedIdentity)
@@ -1318,14 +1354,15 @@ private final class CameraCaptureSource {
 #endif
 
         if case .none = newSession {
-#if ENABLE_EXTENSION_CAPABILITIES
-            logger.error("AVVideoCaptureSource allocating AVCaptureSession without media environment nor identity")
-#endif
+            #if ENABLE_EXTENSION_CAPABILITIES
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("AVVideoCaptureSource allocating AVCaptureSession without media environment nor identity")
+            #endif
             newSession = AVFoundationClass.AVCaptureSession.init()
         }
 
         guard let session = newSession else {
-            logger.error("AVVideoCaptureSource failed to allocate AVCaptureSession")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource failed to allocate AVCaptureSession")
             event(.captureFailed)
             return false
         }
@@ -1360,12 +1397,13 @@ private final class CameraCaptureSource {
         do {
             videoIn = try AVFoundationClass.AVCaptureDeviceInput.init(device: device)
         } catch {
-            logger.error("AVVideoCaptureSource failed to allocate AVCaptureDeviceInput \(error.localizedDescription, privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("AVVideoCaptureSource failed to allocate AVCaptureDeviceInput \(error.localizedDescription, privacy: .public)")
             return false
         }
 
         if !session.canAddInput(videoIn) {
-            logger.error("AVVideoCaptureSource unable to add video input device")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource unable to add video input device")
             return false
         }
         session.addInput(videoIn)
@@ -1377,7 +1415,7 @@ private final class CameraCaptureSource {
         videoOutput.setSampleBufferDelegate(delegate, queue: captureQueue)
 
         if !session.canAddOutput(videoOutput) {
-            logger.error("AVVideoCaptureSource unable to add video output device")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource unable to add video output device")
             return false
         }
         session.addOutput(videoOutput)
@@ -1388,7 +1426,8 @@ private final class CameraCaptureSource {
             // whose camera sensor is on the side.
             state.connectionVideoFrameRotation = parseVideoFrameRotation(Double(connection.videoRotationAngle))
             if state.connectionVideoFrameRotation != rotationNone && state.connectionVideoFrameRotation != rotationUpsideDown {
-                logger.error("CameraCaptureSource connection rotation is unexpected: \(self.state.connectionVideoFrameRotation)")
+                WebCore.LogChannel.WebRTC().releaseLog
+                    .error("CameraCaptureSource connection rotation is unexpected: \(self.state.connectionVideoFrameRotation)")
             }
         }
         if !state.useSensorAndDeviceOrientation && state.updateVideoFrameRotationFromRotationCoordinator() {
@@ -1411,7 +1450,7 @@ private final class CameraCaptureSource {
 
     func captureSessionIsRunningDidChange(_ running: Bool) {
         DispatchQueue.main.async { [self] in
-            logger.log("AVVideoCaptureSource::captureSessionIsRunningDidChange \(running)")
+            WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::captureSessionIsRunningDidChange \(running)")
             let isMuted = cameraIsMuted(identifier)
             if !state.runningDidChange(running, isMuted: isMuted) {
                 return
@@ -1436,7 +1475,7 @@ private final class CameraCaptureSource {
 #if os(macOS)
         DispatchQueue.main.async { [self] in
             state.interrupted = device.isSuspended
-            logger.log("AVVideoCaptureSource::captureDeviceSuspendedDidChange \(self.state.interrupted)")
+            WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::captureDeviceSuspendedDidChange \(self.state.interrupted)")
 
             updateVerifyCapturingTimer()
 
@@ -1460,7 +1499,7 @@ private final class CameraCaptureSource {
         DispatchQueue.main.async { [self] in
             MainActor.assumeIsolated {
                 // Try to restart the session, but reset isRunning immediately so if it fails we won't try again.
-                logger.error("AVVideoCaptureSource restarting session")
+                WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource restarting session")
                 session?.startRunning()
                 state.isRunning = session?.isRunning ?? false
             }
@@ -1472,13 +1511,13 @@ private final class CameraCaptureSource {
     }
 
     func captureSessionEndInterruption() {
-        logger.log("AVVideoCaptureSource::captureSessionEndInterruption")
+        WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::captureSessionEndInterruption")
         state.interrupted = false
     }
 #endif
 
     func deviceDisconnected(_ object: AnyObject?) {
-        logger.log("AVVideoCaptureSource::deviceDisconnected")
+        WebCore.LogChannel.WebRTC().releaseLog.log("AVVideoCaptureSource::deviceDisconnected")
         if object === device {
             event(.captureFailed)
         }
@@ -1707,7 +1746,7 @@ private final class CameraCaptureSource {
 
         let output = AVFoundationClass.AVCapturePhotoOutput.init()
         guard let session, session.canAddOutput(output) else {
-            logger.error("AVVideoCaptureSource unable to add photo output")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource unable to add photo output")
             return nil
         }
         session.addOutput(output)
@@ -1775,7 +1814,10 @@ private final class CameraCaptureSource {
             }
         }
         if let exception {
-            logger.error("AVVideoCaptureSource error configuring photoSettings \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "AVVideoCaptureSource error configuring photoSettings \(exception.name.rawValue, privacy: .public), reason : \(exception.reason ?? "", privacy: .public)"
+                )
             return nil
         }
         return settings
@@ -1788,7 +1830,7 @@ private final class CameraCaptureSource {
         }
 
         guard let photoSettings = photoConfiguration(request, photoOutput: photoOutput) else {
-            logger.error("AVVideoCaptureSource photoConfiguration() failed")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource photoConfiguration() failed")
             cameraDidFailToCapturePhoto(identifier, .internalError)
             return
         }
@@ -1799,7 +1841,10 @@ private final class CameraCaptureSource {
                 let current = photoOutput.maxPhotoDimensions
                 if requested.width > current.width || requested.height > current.height {
                     if let exception = WebCoreCatchingObjCException({ photoOutput.maxPhotoDimensions = requested }) {
-                        logger.error("AVVideoCaptureSource error calling setMaxPhotoDimensions: \(exception.name.rawValue, privacy: .public), reason: \(exception.reason ?? "", privacy: .public)")
+                        WebCore.LogChannel.WebRTC().releaseLog
+                            .error(
+                                "AVVideoCaptureSource error calling setMaxPhotoDimensions: \(exception.name.rawValue, privacy: .public), reason: \(exception.reason ?? "", privacy: .public)"
+                            )
                         cameraDidFailToCapturePhoto(identifier, .setMaxPhotoDimensionsFailed)
                         return
                     }
@@ -1831,7 +1876,7 @@ private final class CameraCaptureSource {
             return
         }
 
-        logger.error("AVVideoCaptureSource photo pipeline readiness timeout")
+        WebCore.LogChannel.WebRTC().releaseLog.error("AVVideoCaptureSource photo pipeline readiness timeout")
         pendingPhotoSettings = nil
         cameraDidFailToCapturePhoto(identifier, .pipelineReadinessTimeout)
     }
@@ -1845,7 +1890,8 @@ private final class CameraCaptureSource {
                 let name = exception.name.rawValue
                 let reason = exception.reason ?? ""
                 DispatchQueue.main.async {
-                    logger.error("AVVideoCaptureSource error taking photo \(name, privacy: .public), reason: \(reason, privacy: .public)")
+                    WebCore.LogChannel.WebRTC().releaseLog
+                        .error("AVVideoCaptureSource error taking photo \(name, privacy: .public), reason: \(reason, privacy: .public)")
                     cameraDidFailToCapturePhoto(identifier, .capturePhotoFailed)
                 }
             }
@@ -1979,7 +2025,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
 #if ENABLE_EXTENSION_CAPABILITIES
         let mediaEnvironment = WebCore.captureMediaEnvironment()
         if mediaEnvironment.isEmpty {
-            logger.warning("Media environment is empty")
+            WebCore.LogChannel.WebRTC().releaseLog.warning("Media environment is empty")
         }
         camera.mediaEnvironment = mediaEnvironment
         #endif

@@ -39,10 +39,10 @@ import Dispatch
 import Foundation
 import ScreenCaptureKit
 import WebCore_Private.Core.DisplayCaptureBridge
+import WebCore_Private.Core.Logging
 import WebCore_Private.Core.RealtimeVideoUtilities
 import os
-
-private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
+import wtf
 
 private let defaultIntrinsicSize = WebCore.DisplayCaptureSize(width: 640, height: 480)
 
@@ -301,7 +301,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
         assert(ScreenCaptureKitFrameworkIsAvailable)
         assert(!isWaitingForReady || !isRunning)
 
-        logger.log("ScreenCaptureKitCaptureSource::startInternal")
+        WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitCaptureSource::startInternal")
 
         self.isPrewarming = isPrewarming
         if isRunning {
@@ -312,7 +312,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
     }
 
     func stop() {
-        logger.log("ScreenCaptureKitCaptureSource::stop")
+        WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitCaptureSource::stop")
 
         isRunning = false
         guard let contentStream else {
@@ -346,9 +346,13 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
         }
 
         if let error {
-            logger.error("ScreenCaptureKitCaptureSource::sessionFailedWithError \(message, privacy: .public) with error '\(error as NSError, privacy: .public)'")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error(
+                    "ScreenCaptureKitCaptureSource::sessionFailedWithError \(message, privacy: .public) with error '\(error as NSError, privacy: .public)'"
+                )
         } else {
-            logger.error("ScreenCaptureKitCaptureSource::sessionFailedWithError \(message, privacy: .public)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .error("ScreenCaptureKitCaptureSource::sessionFailedWithError \(message, privacy: .public)")
         }
 
         source?.capturerFailed()
@@ -356,7 +360,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
     }
 
     func sessionFilterDidChange(_ contentFilter: SCContentFilter) {
-        logger.log("ScreenCaptureKitCaptureSource::sessionFilterDidChange")
+        WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitCaptureSource::sessionFilterDidChange")
 
         switch contentFilter.style {
         case .window:
@@ -449,7 +453,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
     }
 
     private func startContentStream() {
-        logger.log("ScreenCaptureKitCaptureSource::startContentStream")
+        WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitCaptureSource::startContentStream")
 
         let delegate = self.delegate ?? ScreenCaptureDelegate()
         if self.delegate == nil {
@@ -457,7 +461,10 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
             self.delegate = delegate
         }
 
-        logger.log("ScreenCaptureKitCaptureSource::startContentStream contentFilter.contentRect = \(self.contentSize.width) x \(self.contentSize.height), contentFilter.pointPixelScale = \(self.contentSelection.filter.pointPixelScale)")
+        WebCore.LogChannel.WebRTC().releaseLog
+            .log(
+                "ScreenCaptureKitCaptureSource::startContentStream contentFilter.contentRect = \(self.contentSize.width) x \(self.contentSize.height), contentFilter.pointPixelScale = \(self.contentSelection.filter.pointPixelScale)"
+            )
 
         setSessionSource(manager.createSessionSource(observer: self, contentFilter: contentSelection.filter, configuration: streamConfiguration(), delegate: delegate))
         guard let sessionSource else {
@@ -506,7 +513,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
                     }
                     self.hasIntrinsicSize = false
                     self.source?.capturerConfigurationChanged()
-                    logger.log("ScreenCaptureKitCaptureSource::startContentStream stream started")
+                    WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitCaptureSource::startContentStream stream started")
                 }
             }
         }
@@ -533,7 +540,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
     private func updateStreamConfiguration() {
         assert(sessionSource != nil)
 
-        logger.log("ScreenCaptureKitCaptureSource::updateStreamConfiguration")
+        WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitCaptureSource::updateStreamConfiguration")
 
         let configuration = streamConfiguration()
         contentStream?.updateConfiguration(configuration) { @Sendable [weak self] error in
@@ -556,7 +563,7 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
         self.height = height
         self.frameRate = frameRate
 
-        logger.log("ScreenCaptureKitCaptureSource::commitConfiguration \(width) x \(height), \(frameRate)")
+        WebCore.LogChannel.WebRTC().releaseLog.log("ScreenCaptureKitCaptureSource::commitConfiguration \(width) x \(height), \(frameRate)")
 
         if case .none = contentStream {
             return
@@ -571,7 +578,8 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
         let attachments = frameAttachments(of: sampleBuffer, isVideoEffectEnabled: isVideoEffectEnabled)
 
         if didReceiveVideoFrame && isPrewarming {
-            logger.log("ScreenCaptureKitCaptureSource::streamDidOutputVideoSampleBuffer pre-warming, ignoring frame")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .log("ScreenCaptureKitCaptureSource::streamDidOutputVideoSampleBuffer pre-warming, ignoring frame")
             return
         }
         if let status = attachments.status {
@@ -603,7 +611,10 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
         // FIXME: for now we will rely on cropping to handle large presenter overlay.
         // We might further want to reduce calling updateStreamConfiguration once we crop when user is resizing.
         if shouldUpdateStreamConfiguration {
-            logger.log("ScreenCaptureKitCaptureSource::streamDidOutputVideoSampleBuffer resetting m_contentSize to \(self.contentSize.width) x \(self.contentSize.height)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .log(
+                    "ScreenCaptureKitCaptureSource::streamDidOutputVideoSampleBuffer resetting m_contentSize to \(self.contentSize.width) x \(self.contentSize.height)"
+                )
             configuration = nil
             updateStreamConfiguration()
         }
@@ -619,7 +630,10 @@ final class ScreenCaptureKitCapturer: DisplayCapturer, ScreenCaptureSessionSourc
         if !hasIntrinsicSize || intrinsicSizeValue.width != intrinsicSize.width || intrinsicSizeValue.height != intrinsicSize.height {
             intrinsicSizeValue = intrinsicSize
             hasIntrinsicSize = true
-            logger.log("ScreenCaptureKitCaptureSource::streamDidOutputVideoSampleBuffer resetting m_intrinsicSize to \(intrinsicSize.width) x \(intrinsicSize.height)")
+            WebCore.LogChannel.WebRTC().releaseLog
+                .log(
+                    "ScreenCaptureKitCaptureSource::streamDidOutputVideoSampleBuffer resetting m_intrinsicSize to \(intrinsicSize.width) x \(intrinsicSize.height)"
+                )
             source?.capturerConfigurationChanged()
         }
 

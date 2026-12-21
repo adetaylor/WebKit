@@ -43,9 +43,6 @@ internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 
-private let mediaLogger = Logger(subsystem: "com.apple.WebKit", category: "Media")
-private let webRTCLogger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
-
 /// A Swift string as a WTF string.
 func wtfStringFromSwift(_ string: Swift.String) -> WTF.String {
     WTF.String(Array(string.utf16).span)
@@ -87,7 +84,7 @@ extension WebCore.AudioSession {
     public func beginInterruption() {
         logAlways("beginInterruption")
         if m_isInterrupted {
-            webRTCLogger.error("AudioSession::beginInterruption but session is already interrupted!")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AudioSession::beginInterruption but session is already interrupted!")
             return
         }
         m_isInterrupted = true
@@ -101,7 +98,7 @@ extension WebCore.AudioSession {
     public func endInterruption(_ mayResume: WebCore.AudioSessionMayResume) {
         logAlways("endInterruption")
         if !m_isInterrupted {
-            webRTCLogger.error("AudioSession::endInterruption but session is already uninterrupted!")
+            WebCore.LogChannel.WebRTC().releaseLog.error("AudioSession::endInterruption but session is already uninterrupted!")
             return
         }
         m_isInterrupted = false
@@ -272,7 +269,8 @@ private func setSessionEligibleForSmartRouting(_ session: AnyObject, _ eligible:
     // U7: the setter writes an autoreleased NSError, or nothing, through a pointer to this local, which outlives the call.
     if unsafe session.setAudioSessionEligibleForBTSmartRouting?(eligible, error: &error) == false {
         let description = error?.localizedDescription ?? "(null)"
-        mediaLogger.error("failed to set eligible to \(eligible ? 1 : 0) with error: \(description, privacy: .private)")
+        WebCore.LogChannel.Media().releaseLog
+            .error("failed to set eligible to \(eligible ? 1 : 0) with error: \(description, privacy: .private)")
     }
 }
 #endif
@@ -286,7 +284,7 @@ extension WebCore.AudioSessionCocoa {
             return
         }
 
-        mediaLogger.log("AudioSession::setEligibleForSmartRouting() \(eligible)")
+        WebCore.LogChannel.Media().releaseLog.log("AudioSession::setEligibleForSmartRouting() \(eligible)")
 
         guard let session = audioSessionClass.sharedAudioSessionForSmartRouting?() else {
             return
