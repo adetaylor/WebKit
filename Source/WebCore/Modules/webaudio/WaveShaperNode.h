@@ -29,17 +29,23 @@
 #include "AudioBasicProcessorNode.h"
 #include "OverSampleType.h"
 #include "WaveShaperOptions.h"
-#include "WaveShaperProcessor.h"
 #include <JavaScriptCore/Forward.h>
 #include <wtf/Forward.h>
 
 namespace WebCore {
+
+#if USE(SWIFT_EMBEDDED)
+class WaveShaperProcessorHandleBox;
+#else
+class WaveShaperProcessorHandle;
+#endif
 
 class WEBCORE_EXPORT WaveShaperNode final : public AudioBasicProcessorNode {
     WTF_MAKE_TZONE_ALLOCATED(WaveShaperNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(WaveShaperNode);
 public:
     static ExceptionOr<Ref<WaveShaperNode>> create(BaseAudioContext&, const WaveShaperOptions& = { });
+    ~WaveShaperNode();
 
     // setCurve() is called on the main thread.
     ExceptionOr<void> setCurveForBindings(RefPtr<Float32Array>&&);
@@ -50,13 +56,19 @@ public:
 
     double latency() const { return latencyTime(); }
 
-private:    
+    // Applies the shaping curve, for Internals.
+    NODELETE static void processCurveWithData(std::span<const float> source, std::span<float> destination, std::span<const float> curveData);
+
+private:
     explicit WaveShaperNode(BaseAudioContext&);
 
     bool propagatesSilence() const final;
 
-    WaveShaperProcessor* waveShaperProcessor() { return downcast<WaveShaperProcessor>(processor()); }
-    const WaveShaperProcessor* waveShaperProcessor() const { return downcast<WaveShaperProcessor>(processor()); }
+#if USE(SWIFT_EMBEDDED)
+    const std::unique_ptr<AudioDSPSwiftState<WaveShaperProcessorHandleBox>> m_waveShaperProcessor;
+#else
+    const std::unique_ptr<AudioDSPSwiftState<WaveShaperProcessorHandle>> m_waveShaperProcessor;
+#endif
 };
 
 String convertEnumerationToString(WebCore::OverSampleType); // in JSOverSampleType.cpp

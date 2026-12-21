@@ -89,7 +89,7 @@ struct AudioParamDescriptor;
 // AudioContext is the cornerstone of the web audio API and all AudioNodes are created from it.
 // For thread safety between the audio thread and the main thread, it has a rendering graph locking mechanism. 
 
-class WEBCORE_EXPORT BaseAudioContext
+class SWIFT_PRIVATE_FILEID("WebCore/AudioContext.swift") WEBCORE_EXPORT BaseAudioContext
     : public ActiveDOMObject
     , public ThreadSafeRefCounted<BaseAudioContext>
     , public EventTarget
@@ -124,7 +124,7 @@ public:
     // Asynchronous audio file data decoding.
     void decodeAudioData(Ref<JSC::ArrayBuffer>&&, RefPtr<DecodeSuccessCallback>&&, RefPtr<DecodeErrorCallback>&&, Ref<DeferredPromise>&&);
 
-    AudioListener& listener() { return m_listener; }
+    AudioListener& listener() LIFETIME_BOUND { return m_listener; }
 
     using State = AudioContextState;
     State state() const { return m_state; }
@@ -146,6 +146,8 @@ public:
     ExceptionOr<Ref<DynamicsCompressorNode>> createDynamicsCompressor();
     ExceptionOr<Ref<AnalyserNode>> createAnalyser();
     ExceptionOr<Ref<ScriptProcessorNode>> createScriptProcessor(size_t bufferSize, size_t numberOfInputChannels, size_t numberOfOutputChannels);
+    static ExceptionOr<void> checkScriptProcessorArguments(size_t bufferSize, size_t numberOfInputChannels, size_t numberOfOutputChannels);
+    static size_t scriptProcessorBufferSize(size_t bufferSize);
     ExceptionOr<Ref<ChannelSplitterNode>> createChannelSplitter(size_t numberOfOutputs);
     ExceptionOr<Ref<ChannelMergerNode>> createChannelMerger(size_t numberOfInputs);
     ExceptionOr<Ref<OscillatorNode>> createOscillator();
@@ -401,7 +403,7 @@ private:
 
 // AudioDestinationNode::renderQuantum's pull, copy and automatic pull, implemented in Swift (RenderPath.swift).
 // Audio thread only (the destination's render callback), between handlePreRenderTasks and handlePostRenderTasks.
-SWIFT_UNSAFE void audioDestinationRender(BaseAudioContext&, AudioNode& destination, AudioBus& destinationBus, size_t framesToProcess);
+SWIFT_UNSAFE void audioDestinationRender(AudioNode& destination, AudioBus& destinationBus, size_t framesToProcess);
 
 inline BaseAudioContext& AudioNode::context()
 {

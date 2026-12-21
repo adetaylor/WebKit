@@ -30,8 +30,6 @@
 
 #include "AudioContext.h"
 #include "AudioNodeOutput.h"
-#include <algorithm>
-#include <wtf/Borrow.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
@@ -49,32 +47,6 @@ AudioSummingJunction::~AudioSummingJunction()
         if (RefPtr context = this->context())
             context->removeMarkedSummingJunction(this);
     }
-}
-
-void AudioSummingJunction::markRenderingStateAsDirty()
-{
-    ASSERT(context());
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-    if (!m_renderingStateNeedUpdating && canUpdateState()) {
-        protect(context())->markSummingJunctionDirty(this);
-        m_renderingStateNeedUpdating = true;
-    }
-}
-
-bool AudioSummingJunction::addOutput(AudioNodeOutput& output)
-{
-    ASSERT(context());
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-    if (!m_outputs.add(&output).isNewEntry)
-        return false;
-
-    if (m_pendingRenderingOutputs.isEmpty())
-        m_pendingRenderingOutputs = copyToVector(m_outputs);
-    else
-        m_pendingRenderingOutputs.append(&output);
-
-    markRenderingStateAsDirty();
-    return true;
 }
 
 bool AudioSummingJunction::removeOutput(AudioNodeOutput& output)
@@ -96,34 +68,6 @@ bool AudioSummingJunction::removeOutput(AudioNodeOutput& output)
 
     markRenderingStateAsDirty();
     return true;
-}
-
-void AudioSummingJunction::updateRenderingState()
-{
-    ASSERT(context());
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-
-    if (m_renderingStateNeedUpdating && canUpdateState()) {
-        // Copy from m_outputs to m_renderingOutputs.
-        m_renderingOutputs = std::exchange(m_pendingRenderingOutputs, { });
-        for (auto& output : borrow(m_renderingOutputs))
-            output->updateRenderingState();
-
-        didUpdate();
-
-        m_renderingStateNeedUpdating = false;
-    }
-}
-
-unsigned AudioSummingJunction::maximumNumberOfChannels() const
-{
-    unsigned maxChannels = 0;
-    for (CheckedPtr output : m_outputs) {
-        // Use output()->numberOfChannels() instead of output->bus()->numberOfChannels(),
-        // because the calling of AudioNodeOutput::bus() is not safe here.
-        maxChannels = std::max(maxChannels, output->numberOfChannels());
-    }
-    return maxChannels;
 }
 
 } // namespace WebCore

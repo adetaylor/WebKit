@@ -208,7 +208,7 @@ func caRingBufferFetch(
     return true
 }
 
-@inline(__always)
+@inline(always)
 func fetchIfHasEnoughData(
     _ ring: borrowing WebCore.CARingBufferReadView,
     _ destination: inout WebCore.AudioBufferListView,
@@ -226,7 +226,7 @@ func fetchIfHasEnoughData(
     return true
 }
 
-@inline(__always)
+@inline(always)
 private func fetchFrames(
     _ layout: RingLayout,
     _ channels: Span<UInt8>,
@@ -313,7 +313,7 @@ private func fetchBuffers(
 // The samples in byteCount bytes, for a mix into destination at destinationOffset from source at sourceOffset. Traps unless
 // the bytes from each offset to the end of its span are a whole number of samples, as the C++'s spanReinterpretCast()
 // does.
-@inline(__always)
+@inline(always)
 private func mixSampleCount(
     _ source: borrowing Span<UInt8>,
     _ sourceOffset: Int,
@@ -329,7 +329,7 @@ private func mixSampleCount(
 }
 
 // The bytes it fetched into the buffer, or nil if the buffer ends before destinationOffset.
-@inline(__always)
+@inline(always)
 private func fetchBuffer(
     _ destination: inout WebCore.AudioBufferListView,
     _ index: UInt32,

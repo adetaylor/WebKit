@@ -52,6 +52,8 @@ ExceptionOr<Ref<ChannelSplitterNode>> ChannelSplitterNode::create(BaseAudioConte
     return splitter;
 }
 
+ChannelSplitterNode::~ChannelSplitterNode() = default;
+
 ChannelSplitterNode::ChannelSplitterNode(BaseAudioContext& context, unsigned numberOfOutputs)
     : AudioNode(context, NodeTypeChannelSplitter)
 {
@@ -62,53 +64,6 @@ ChannelSplitterNode::ChannelSplitterNode(BaseAudioContext& context, unsigned num
         addOutput(1);
     
     initialize();
-}
-
-void ChannelSplitterNode::process(size_t framesToProcess)
-{
-    CheckedPtr firstInput = input(0);
-    Ref source = firstInput->bus();
-    ASSERT_UNUSED(framesToProcess, framesToProcess == source->length());
-
-    unsigned numberOfSourceChannels = source->numberOfChannels();
-    
-    for (unsigned i = 0; i < numberOfOutputs(); ++i) {
-        CheckedPtr currentOutput = output(i);
-        Ref destination = currentOutput->bus();
-
-        if (i < numberOfSourceChannels) {
-            // Split the channel out if it exists in the source.
-            // It would be nice to avoid the copy and simply pass along pointers, but this becomes extremely difficult with fanout and fanin.
-            destination->channel(0)->copyFrom(source->channel(i));
-        } else if (currentOutput->renderingFanOutCount() > 0) {
-            // Only bother zeroing out the destination if it's connected to anything
-            destination->zero();
-        }
-    }
-}
-
-ExceptionOr<void> ChannelSplitterNode::setChannelCount(unsigned channelCount)
-{
-    if (channelCount != numberOfOutputs())
-        return Exception { ExceptionCode::InvalidStateError, "Channel count must be set to number of outputs."_s };
-    
-    return AudioNode::setChannelCount(channelCount);
-}
-
-ExceptionOr<void> ChannelSplitterNode::setChannelCountMode(ChannelCountMode mode)
-{
-    if (mode != ChannelCountMode::Explicit)
-        return Exception { ExceptionCode::InvalidStateError, "Channel count mode cannot be changed from explicit."_s };
-    
-    return AudioNode::setChannelCountMode(mode);
-}
-
-ExceptionOr<void> ChannelSplitterNode::setChannelInterpretation(ChannelInterpretation interpretation)
-{
-    if (interpretation != ChannelInterpretation::Discrete)
-        return Exception { ExceptionCode::InvalidStateError, "Channel interpretation cannot be changed from discrete."_s };
-    
-    return AudioNode::setChannelInterpretation(interpretation);
 }
 
 } // namespace WebCore

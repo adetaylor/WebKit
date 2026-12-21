@@ -31,7 +31,6 @@
 
 #include "AudioContext.h"
 #include "AudioNodeInput.h"
-#include "AudioNodeOptions.h"
 #include "AudioNodeOutput.h"
 #include "AudioParam.h"
 #include "ContextDestructionObserverInlines.h"
@@ -50,6 +49,8 @@
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(AudioNode);
+
+static_assert(BaseAudioContext::maxNumberOfChannels == 32, "Update maxNumberOfChannels in NodeAPI.swift too");
 
 String convertEnumerationToString(AudioNode::NodeType enumerationValue)
 {
@@ -145,16 +146,6 @@ AudioNode::~AudioNode()
 #endif
 }
 
-void AudioNode::initialize()
-{
-    m_isInitialized = true;
-}
-
-void AudioNode::uninitialize()
-{
-    m_isInitialized = false;
-}
-
 void AudioNode::addInput()
 {
     ASSERT(isMainThread());
@@ -236,6 +227,13 @@ void AudioNode::enableOutput(unsigned outputIndex)
     output->enable();
 }
 
+void AudioNode::disableOutput(unsigned outputIndex)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    CheckedPtr output = m_outputs[outputIndex].get();
+    output->disable();
+}
+
 void AudioNode::willConnectTo(AudioNode& destination)
 {
     RELEASE_ASSERT(context().isGraphOwner());
@@ -261,36 +259,12 @@ void AudioNode::setOutputChannelCountUnderGraphLock(unsigned numberOfChannels)
 ExceptionOr<void> AudioNode::connect(AudioNode& destination, unsigned outputIndex, unsigned inputIndex)
 {
     ASSERT(isMainThread());
+    // connectWithLock() keeps only a checked pointer to destination; hold a reference while it connects.
+    Ref protectedDestination { destination };
     Locker locker { context().graphLock() };
 
     ALWAYS_LOG(LOGIDENTIFIER, destination.nodeType(), ", output = ", outputIndex, ", input = ", inputIndex);
-    
-    // Sanity check input and output indices.
-    if (outputIndex >= numberOfOutputs())
-        return Exception { ExceptionCode::IndexSizeError, "Output index exceeds number of outputs"_s };
-
-    if (inputIndex >= destination.numberOfInputs())
-        return Exception { ExceptionCode::IndexSizeError, "Input index exceeds number of inputs"_s };
-
-    Ref context = this->context();
-    if (context.ptr() != &destination.context())
-        return Exception { ExceptionCode::InvalidAccessError, "Source and destination nodes belong to different audio contexts"_s };
-
-    CheckedPtr input = destination.input(inputIndex);
-    CheckedPtr output = this->output(outputIndex);
-
-    if (!output->numberOfChannels())
-        return Exception { ExceptionCode::InvalidAccessError, "Node has zero output channels"_s };
-
-    RefPtr audioContext = dynamicDowncast<AudioContext>(context);
-    if (audioContext && &destination == &context->destination() && !audioContext->destination().isConnected())
-        audioContext->defaultDestinationWillBecomeConnected();
-
-    input->connect(output.get());
-
-    updatePullStatus();
-
-    return { };
+    return connectWithLock(destination, outputIndex, inputIndex);
 }
 
 ExceptionOr<void> AudioNode::connect(AudioParam& param, unsigned outputIndex)
@@ -299,163 +273,56 @@ ExceptionOr<void> AudioNode::connect(AudioParam& param, unsigned outputIndex)
     Locker locker { context().graphLock() };
 
     INFO_LOG(LOGIDENTIFIER, param.name(), ", output = ", outputIndex);
-
-    if (outputIndex >= numberOfOutputs())
-        return Exception { ExceptionCode::IndexSizeError, "Output index exceeds number of outputs"_s };
-
-    if (&context() != param.context())
-        return Exception { ExceptionCode::InvalidAccessError, "Node and AudioParam belong to different audio contexts"_s };
-
-    CheckedPtr output = this->output(outputIndex);
-    param.connect(output.get());
-
-    return { };
+    return connectWithLock(param, outputIndex);
 }
 
 void AudioNode::disconnect()
 {
     ASSERT(isMainThread());
     Locker locker { context().graphLock() };
-
-    for (unsigned outputIndex = 0; outputIndex < numberOfOutputs(); ++outputIndex) {
-        CheckedPtr output = this->output(outputIndex);
-        INFO_LOG(LOGIDENTIFIER, output->node()->nodeType());
-        output->disconnectAll();
-    }
-
-    updatePullStatus();
+    disconnectWithLock();
 }
 
 ExceptionOr<void> AudioNode::disconnect(unsigned outputIndex)
 {
     ASSERT(isMainThread());
     Locker locker { context().graphLock() };
-
-    if (outputIndex >= numberOfOutputs())
-        return Exception { ExceptionCode::IndexSizeError, "output index is out of bounds"_s };
-
-    CheckedPtr output = this->output(outputIndex);
-    INFO_LOG(LOGIDENTIFIER, output->node()->nodeType());
-
-    output->disconnectAll();
-    updatePullStatus();
-
-    return { };
+    return disconnectWithLock(outputIndex);
 }
 
 ExceptionOr<void> AudioNode::disconnect(AudioNode& destinationNode)
 {
     ASSERT(isMainThread());
     Locker locker { context().graphLock() };
-
-    bool didDisconnection = false;
-    for (unsigned outputIndex = 0; outputIndex < numberOfOutputs(); ++outputIndex) {
-        CheckedPtr output = this->output(outputIndex);
-        for (unsigned inputIndex = 0; inputIndex < destinationNode.numberOfInputs(); ++inputIndex) {
-            CheckedPtr input = destinationNode.input(inputIndex);
-            if (output->isConnectedTo(*input)) {
-                input->disconnect(output.get());
-                didDisconnection = true;
-            }
-        }
-    }
-
-    if (!didDisconnection)
-        return Exception { ExceptionCode::InvalidAccessError, "The given destination is not connected"_s };
-
-    updatePullStatus();
-    return { };
+    return disconnectWithLock(destinationNode);
 }
 
 ExceptionOr<void> AudioNode::disconnect(AudioNode& destinationNode, unsigned outputIndex)
 {
     ASSERT(isMainThread());
     Locker locker { context().graphLock() };
-
-    if (outputIndex >= numberOfOutputs())
-        return Exception { ExceptionCode::IndexSizeError, "output index is out of bounds"_s };
-
-    bool didDisconnection = false;
-    CheckedPtr output = this->output(outputIndex);
-    for (unsigned inputIndex = 0; inputIndex < destinationNode.numberOfInputs(); ++inputIndex) {
-        CheckedPtr input = destinationNode.input(inputIndex);
-        if (output->isConnectedTo(*input)) {
-            input->disconnect(output.get());
-            didDisconnection = true;
-        }
-    }
-
-    if (!didDisconnection)
-        return Exception { ExceptionCode::InvalidAccessError, "The given destination is not connected"_s };
-
-    updatePullStatus();
-    return { };
+    return disconnectWithLock(destinationNode, outputIndex);
 }
 
 ExceptionOr<void> AudioNode::disconnect(AudioNode& destinationNode, unsigned outputIndex, unsigned inputIndex)
 {
     ASSERT(isMainThread());
     Locker locker { context().graphLock() };
-
-    if (outputIndex >= numberOfOutputs())
-        return Exception { ExceptionCode::IndexSizeError, "output index is out of bounds"_s };
-
-    if (inputIndex >= destinationNode.numberOfInputs())
-        return Exception { ExceptionCode::IndexSizeError, "input index is out of bounds"_s };
-
-    CheckedPtr output = this->output(outputIndex);
-    CheckedPtr input = destinationNode.input(inputIndex);
-    if (!output->isConnectedTo(*input))
-        return Exception { ExceptionCode::InvalidAccessError, "The given destination is not connected"_s };
-
-    input->disconnect(output.get());
-
-    updatePullStatus();
-    return { };
+    return disconnectWithLock(destinationNode, outputIndex, inputIndex);
 }
 
 ExceptionOr<void> AudioNode::disconnect(AudioParam& destinationParam)
 {
     ASSERT(isMainThread());
     Locker locker { context().graphLock() };
-
-    bool didDisconnection = false;
-    for (unsigned outputIndex = 0; outputIndex < numberOfOutputs(); ++outputIndex) {
-        CheckedPtr output = this->output(outputIndex);
-        if (output->isConnectedTo(destinationParam)) {
-            destinationParam.disconnect(output.get());
-            didDisconnection = true;
-        }
-    }
-
-    if (!didDisconnection)
-        return Exception { ExceptionCode::InvalidAccessError, "The given destination is not connected"_s };
-
-    updatePullStatus();
-    return { };
+    return disconnectWithLock(destinationParam);
 }
 
 ExceptionOr<void> AudioNode::disconnect(AudioParam& destinationParam, unsigned outputIndex)
 {
     ASSERT(isMainThread());
     Locker locker { context().graphLock() };
-
-    if (outputIndex >= numberOfOutputs())
-        return Exception { ExceptionCode::IndexSizeError, "output index is out of bounds"_s };
-
-    CheckedPtr output = this->output(outputIndex);
-    if (!output->isConnectedTo(destinationParam))
-        return Exception { ExceptionCode::InvalidAccessError, "The given destination is not connected"_s };
-
-    destinationParam.disconnect(output.get());
-
-    updatePullStatus();
-    return { };
-}
-
-float AudioNode::sampleRate() const
-{
-    return protect(context())->sampleRate();
+    return disconnectWithLock(destinationParam, outputIndex);
 }
 
 ExceptionOr<void> AudioNode::setChannelCount(unsigned channelCount)
@@ -464,20 +331,7 @@ ExceptionOr<void> AudioNode::setChannelCount(unsigned channelCount)
     Locker locker { context().graphLock() };
 
     ALWAYS_LOG(LOGIDENTIFIER, channelCount);
-
-    if (!channelCount)
-        return Exception { ExceptionCode::NotSupportedError, "Channel count cannot be 0"_s };
-    
-    if (channelCount > AudioContext::maxNumberOfChannels)
-        return Exception { ExceptionCode::NotSupportedError, "Channel count exceeds maximum limit"_s };
-
-    if (m_channelCount == channelCount)
-        return { };
-
-    m_channelCount = channelCount;
-    if (m_channelCountMode != ChannelCountMode::Max)
-        updateChannelsForInputs();
-    return { };
+    return setChannelCountWithLock(channelCount);
 }
 
 ExceptionOr<void> AudioNode::setChannelCountMode(ChannelCountMode mode)
@@ -486,14 +340,7 @@ ExceptionOr<void> AudioNode::setChannelCountMode(ChannelCountMode mode)
     Locker locker { context().graphLock() };
 
     ALWAYS_LOG(LOGIDENTIFIER, mode);
-    
-    ChannelCountMode oldMode = m_channelCountMode;
-    m_channelCountMode = mode;
-
-    if (m_channelCountMode != oldMode)
-        updateChannelsForInputs();
-
-    return { };
+    return setChannelCountModeWithLock(mode);
 }
 
 ExceptionOr<void> AudioNode::setChannelInterpretation(ChannelInterpretation interpretation)
@@ -502,28 +349,7 @@ ExceptionOr<void> AudioNode::setChannelInterpretation(ChannelInterpretation inte
     Locker locker { context().graphLock() };
 
     ALWAYS_LOG(LOGIDENTIFIER, interpretation);
-    
-    m_channelInterpretation = interpretation;
-
-    return { };
-}
-
-void AudioNode::updateChannelsForInputs()
-{
-    for (auto& input : m_inputs)
-        input->markRenderingStateAsDirty();
-}
-
-void AudioNode::initializeDefaultNodeOptions(unsigned count, ChannelCountMode mode, WebCore::ChannelInterpretation interpretation)
-{
-    m_channelCount = count;
-    m_channelCountMode = mode;
-    m_channelInterpretation = interpretation;
-}
-
-enum EventTargetInterfaceType AudioNode::eventTargetInterface() const
-{
-    return EventTargetInterfaceType::AudioNode;
+    return setChannelInterpretationWithLock(interpretation);
 }
 
 ScriptExecutionContext* AudioNode::scriptExecutionContext() const
@@ -531,120 +357,11 @@ ScriptExecutionContext* AudioNode::scriptExecutionContext() const
     return static_cast<const ActiveDOMObject&>(context()).scriptExecutionContext();
 }
 
-void AudioNode::processIfNecessary(size_t framesToProcess)
-{
-    Ref context = this->context();
-    ASSERT_WITH_SECURITY_IMPLICATION(context->isAudioThread());
-
-    if (!isInitialized())
-        return;
-
-    // Ensure that we only process once per rendering quantum.
-    // This handles the "fanout" problem where an output is connected to multiple inputs.
-    // The first time we're called during this time slice we process, but after that we don't want to re-process,
-    // instead our output(s) will already have the results cached in their bus;
-    double currentTime = context->currentTime();
-    if (m_lastProcessingTime != currentTime) {
-        m_lastProcessingTime = currentTime; // important to first update this time because of feedback loops in the rendering graph
-
-        pullInputs(framesToProcess);
-
-        bool silentInputs = inputsAreSilent();
-        if (!silentInputs)
-            m_lastNonSilentTime = (context->currentSampleFrame() + framesToProcess) / static_cast<double>(context->sampleRate());
-
-        if (silentInputs && propagatesSilence()) {
-            silenceOutputs();
-            // AudioParams still need to be processed so that the value can be updated
-            // if there are automations or so that the upstream nodes get pulled if
-            // any are connected to the AudioParam.
-            processOnlyAudioParams(framesToProcess);
-        } else
-            process(framesToProcess);
-    }
-}
-
-void AudioNode::checkNumberOfChannelsForInput(AudioNodeInput* input)
-{
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-
-    ASSERT(m_inputs.findIf([&](auto& associatedInput) { return associatedInput.ptr() == input; }) != notFound);
-    input->updateInternalBus();
-}
-
-bool AudioNode::propagatesSilence() const
-{
-    return m_lastNonSilentTime + latencyTime() + tailTime() < protect(context())->currentTime();
-}
-
-void AudioNode::pullInputs(size_t framesToProcess)
-{
-    ASSERT_WITH_SECURITY_IMPLICATION(context().isAudioThread());
-    
-    // Process all of the AudioNodes connected to our inputs.
-    for (auto& input : m_inputs)
-        input->pull(0, framesToProcess);
-}
-
-bool AudioNode::inputsAreSilent()
-{
-    for (auto& input : m_inputs) {
-        if (!input->bus().isSilent())
-            return false;
-    }
-    return true;
-}
-
-void AudioNode::silenceOutputs()
-{
-    for (auto& output : m_outputs)
-        protect(output->bus())->zero();
-}
-
 void AudioNode::enableOutputsIfNecessary()
 {
     Ref context = this->context();
     Locker locker { context->graphLock() };
-    if (isTailProcessing())
-        context->removeTailProcessingNode(*this);
-
-    if (m_isDisabled && m_connectionRefCount > 0) {
-        ASSERT(isMainThread());
-
-        m_isDisabled = false;
-        for (auto& output : m_outputs)
-            output->enable();
-    }
-}
-
-void AudioNode::disableOutputsIfNecessary()
-{
-    // Disable outputs if appropriate. We do this if the number of connections is 0 or 1. The case
-    // of 0 is from decrementConnectionCountWithLock() where there are no connections left. The case of 1 is from
-    // AudioNodeInput::disable() where we want to disable outputs when there's only one connection
-    // left because we're ready to go away, but can't quite yet.
-    if (m_connectionRefCount <= 1 && !m_isDisabled) {
-        // Still may have JavaScript references, but no more "active" connection references, so put all of our outputs in a "dormant" disabled state.
-        // Garbage collection may take a very long time after this time, so the "dormant" disabled nodes should not bog down the rendering...
-
-        // As far as JavaScript is concerned, our outputs must still appear to be connected.
-        // But internally our outputs should be disabled from the inputs they're connected to.
-        // disable() can recursively deref connections (and call disable()) down a whole chain of connected nodes.
-
-        // If a node requires tail processing, we defer the disabling of the outputs so that the tail for the node can be output.
-        // Otherwise, we can disable the outputs right away.
-        if (requiresTailProcessing())
-            protect(context())->addTailProcessingNode(*this);
-        else
-            disableOutputs();
-    }
-}
-
-void AudioNode::disableOutputs()
-{
-    m_isDisabled = true;
-    for (auto& output : m_outputs)
-        output->disable();
+    enableOutputsIfNecessaryWithLock();
 }
 
 void AudioNode::incrementConnectionCount()
@@ -688,7 +405,7 @@ void AudioNode::decrementConnectionCount()
         context->deleteMarkedNodes();
 }
 
-void AudioNode::decrementConnectionCountWithLock()
+void AudioNode::decrementConnectionRefCountForSwift()
 {
     RELEASE_ASSERT(protect(context())->isGraphOwner());
 
@@ -698,47 +415,23 @@ void AudioNode::decrementConnectionCountWithLock()
 #if DEBUG_AUDIONODE_REFERENCES
     fprintf(stderr, "%p: %d: AudioNode::decrementConnectionCountWithLock() %d %d\n", this, nodeType(), m_normalRefCount.load(), m_connectionRefCount.load());
 #endif
-
-    if (!m_connectionRefCount) {
-        if (m_normalRefCount)
-            disableOutputsIfNecessary();
-        else if (!m_isDisabled && requiresTailProcessing() && context().isInitialized() && !context().isAudioThreadFinished())
-            protect(context())->addTailProcessingNode(*this);
-    }
-
-    markNodeForDeletionIfNecessary();
 }
 
-void AudioNode::markNodeForDeletionIfNecessary()
+void AudioNode::setIsInitialized(bool isInitialized)
 {
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    if (m_connectionRefCount || m_normalRefCount || m_isMarkedForDeletion)
-        return;
-
-    // AudioDestinationNodes are owned by their BaseAudioContext so there is no need to mark them for deletion.
-    if (nodeType() == NodeTypeDestination)
-        return;
-
-    // All references are gone - we need to go away.
-    for (auto& output : m_outputs)
-        output->disconnectAll(); // This will deref() nodes we're connected to.
-
-    // Mark for deletion at end of each render quantum or when context shuts down.
-    protect(context())->markForDeletion(*this);
-    m_isMarkedForDeletion = true;
+    m_isInitialized = isInitialized;
 }
 
-void AudioNode::unmarkNodeForDeletionIfNecessary()
+int AudioNode::connectionRefCountUnderGraphLock() const
 {
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-    if (!m_isMarkedForDeletion)
-        return;
-    if (!m_connectionRefCount && !m_normalRefCount)
-        return;
+    return m_connectionRefCount;
+}
 
-    m_isMarkedForDeletion = false;
-    protect(context())->unmarkForDeletion(*this);
+void AudioNode::logDisconnectFromSwift() const
+{
+#if !RELEASE_LOG_DISABLED
+    INFO_LOG(Logger::LogSiteIdentifier(logClassName(), "disconnect", logIdentifier()), nodeType());
+#endif
 }
 
 void AudioNode::ref() const
@@ -775,40 +468,16 @@ void AudioNode::deref() const
         context->deleteMarkedNodes();
 }
 
-void AudioNode::derefWithLock() const
+void AudioNode::decrementNormalRefCountForSwift() const
 {
     RELEASE_ASSERT(protect(context())->isGraphOwner());
-    
+
     RELEASE_ASSERT(m_normalRefCount > 0);
     --m_normalRefCount;
-    
+
 #if DEBUG_AUDIONODE_REFERENCES
     fprintf(stderr, "%p: %d: AudioNode::deref() %d %d\n", this, nodeType(), m_normalRefCount.load(), m_connectionRefCount.load());
 #endif
-
-    const_cast<AudioNode*>(this)->markNodeForDeletionIfNecessary();
-}
-
-ExceptionOr<void> AudioNode::handleAudioNodeOptions(const AudioNodeOptions& options, const DefaultAudioNodeOptions& defaults)
-{
-    auto result = setChannelCount(options.channelCount.value_or(defaults.channelCount));
-    if (result.hasException())
-        return result.releaseException();
-
-    result = setChannelCountMode(options.channelCountMode.value_or(defaults.channelCountMode));
-    if (result.hasException())
-        return result.releaseException();
-
-    result = setChannelInterpretation(options.channelInterpretation.value_or(defaults.channelInterpretation));
-    if (result.hasException())
-        return result.releaseException();
-
-    return { };
-}
-
-OptionSet<NoiseInjectionPolicy> AudioNode::noiseInjectionPolicies() const
-{
-    return context().noiseInjectionPolicies();
 }
 
 #if DEBUG_AUDIONODE_REFERENCES

@@ -28,22 +28,26 @@
 
 #include "DelayNode.h"
 
+#include "AudioBus.h"
 #include "DelayOptions.h"
-#include "DelayProcessor.h"
 #include "ExceptionOr.h"
+#include "WebCore-Swift.h"
+#include <bit>
 #include <wtf/TZoneMallocInlines.h>
-#include <wtf/text/MakeString.h>
 
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(DelayNode);
 
-constexpr double maximumAllowedDelayTime = 180;
-
 inline DelayNode::DelayNode(BaseAudioContext& context, double maxDelayTime)
     : AudioBasicProcessorNode(context, NodeTypeDelay)
+    , m_delayTime(AudioParam::create(context, "delayTime"_s, 0.0, 0.0, maxDelayTime, AutomationRate::ARate))
 {
-    lazyInitialize(m_processor, makeUnique<DelayProcessor>(context, context.sampleRate(), 1, maxDelayTime));
+#if USE(SWIFT_EMBEDDED)
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(makeDelayProcessorHandleBox(context.sampleRate(), 1, m_delayTime.ptr())));
+#else
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(makeDelayProcessorHandle(context.sampleRate(), 1, m_delayTime.ptr())));
+#endif
 
     // Initialize so that AudioParams can be processed.
     initialize();
@@ -51,11 +55,8 @@ inline DelayNode::DelayNode(BaseAudioContext& context, double maxDelayTime)
 
 ExceptionOr<Ref<DelayNode>> DelayNode::create(BaseAudioContext& context, const DelayOptions& options)
 {
-    if (options.maxDelayTime <= 0)
-        return Exception { ExceptionCode::NotSupportedError, "maxDelayTime should be a positive value"_s };
-
-    if (options.maxDelayTime >= maximumAllowedDelayTime || std::isnan(options.maxDelayTime))
-        return Exception { ExceptionCode::NotSupportedError, makeString("maxDelayTime should be less than "_s, maximumAllowedDelayTime) };
+    if (auto check = checkMaxDelayTime(options.maxDelayTime); check.hasException())
+        return check.releaseException();
 
     auto delayNode = adoptRef(*new DelayNode(context, options.maxDelayTime));
 
@@ -68,9 +69,16 @@ ExceptionOr<Ref<DelayNode>> DelayNode::create(BaseAudioContext& context, const D
     return delayNode;
 }
 
+DelayNode::~DelayNode() = default;
+
 AudioParam& DelayNode::delayTime()
 {
-    return downcast<DelayProcessor>(*m_processor).delayTime();
+    return m_delayTime.get();
+}
+
+size_t audioBusChannelAlignment(const AudioBus& bus, unsigned channel)
+{
+    return (std::bit_cast<uintptr_t>(bus.channel(channel)->data()) / sizeof(float)) % 4;
 }
 
 } // namespace WebCore

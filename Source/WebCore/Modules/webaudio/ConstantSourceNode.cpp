@@ -29,12 +29,9 @@
 #if ENABLE(WEB_AUDIO)
 #include "ConstantSourceNode.h"
 
-#include "AudioNodeOutput.h"
 #include "AudioParam.h"
-#include "AudioUtilities.h"
 #include "ConstantSourceOptions.h"
 #include "ExceptionOr.h"
-#include <algorithm>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
@@ -51,7 +48,6 @@ ExceptionOr<Ref<ConstantSourceNode>> ConstantSourceNode::create(BaseAudioContext
 ConstantSourceNode::ConstantSourceNode(BaseAudioContext& context, float offset)
     : AudioScheduledSourceNode(context, NodeTypeConstant)
     , m_offset(AudioParam::create(context, "offset"_s, offset, -FLT_MAX, FLT_MAX, AutomationRate::ARate))
-    , m_sampleAccurateValues(AudioUtilities::renderQuantumSize)
 {
     addOutput(1);
     initialize();
@@ -60,53 +56,6 @@ ConstantSourceNode::ConstantSourceNode(BaseAudioContext& context, float offset)
 ConstantSourceNode::~ConstantSourceNode()
 {
     uninitialize();
-}
-
-void ConstantSourceNode::process(size_t framesToProcess)
-{
-    CheckedPtr firstOutput = output(0);
-    Ref outputBus = firstOutput->bus();
-    
-    if (!isInitialized() || !outputBus->numberOfChannels()) {
-        outputBus->zero();
-        return;
-    }
-    
-    size_t quantumFrameOffset = 0;
-    size_t nonSilentFramesToProcess = 0;
-    double startFrameOffset = 0;
-    updateSchedulingInfo(framesToProcess, outputBus, quantumFrameOffset, nonSilentFramesToProcess, startFrameOffset);
-    
-    if (!nonSilentFramesToProcess) {
-        outputBus->zero();
-        return;
-    }
-    
-    bool isSampleAccurate = m_offset->hasSampleAccurateValues();
-    if (isSampleAccurate && m_offset->automationRate() == AutomationRate::ARate) {
-        auto offsets = m_sampleAccurateValues.span();
-        m_offset->calculateSampleAccurateValues(offsets.first(framesToProcess));
-        if (nonSilentFramesToProcess > 0) {
-            memcpySpan(outputBus->channel(0)->mutableSpan().subspan(quantumFrameOffset), offsets.subspan(quantumFrameOffset, nonSilentFramesToProcess));
-            outputBus->clearSilentFlag();
-        } else
-            outputBus->zero();
-        return;
-    }
-    
-    float value = isSampleAccurate ? m_offset->finalValue() : m_offset->value();
-    if (!value)
-        outputBus->zero();
-    else {
-        auto destination = outputBus->channel(0)->mutableSpan();
-        std::ranges::fill(destination.subspan(quantumFrameOffset).first(nonSilentFramesToProcess), value);
-        outputBus->clearSilentFlag();
-    }
-}
-
-bool ConstantSourceNode::propagatesSilence() const
-{
-    return !isPlayingOrScheduled() || hasFinished();
 }
 
 } // namespace WebCore

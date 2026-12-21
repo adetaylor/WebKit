@@ -24,6 +24,8 @@
 
 #pragma once
 
+#include "AudioDSPBoundaryTypes.h"
+#include <memory>
 #include <wtf/Forward.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RefPtr.h>
@@ -31,6 +33,7 @@
 namespace WebCore {
 
 class AudioBus;
+class PushPullFIFOKernel;
 
 // PushPullFIFO class is an intermediate audio sample storage between
 // WebKit-WebAudio and the renderer. The renderer's hardware callback buffer size
@@ -52,7 +55,7 @@ public:
     //  - In case of overflow (FIFO full while push), the existing frames in FIFO
     //    will be overwritten and |indexRead| will be forcibly moved to
     //    |indexWrite| to avoid reading overwritten frames.
-    NODELETE WEBCORE_EXPORT void push(const AudioBus& inputBus);
+    NODELETE WEBCORE_EXPORT void push(AudioBus& inputBus);
 
     // Pulls |framesRequested| by the audio device thread and returns the actual
     // number of frames to be rendered by the source. (i.e. WebAudio graph)
@@ -61,7 +64,7 @@ public:
     // Drops buffered samples. The caller serializes this with push and pull.
     WEBCORE_EXPORT void reset();
 
-    size_t framesAvailable() const { return m_framesAvailable; }
+    WEBCORE_EXPORT size_t framesAvailable() const;
     size_t length() const { return m_fifoLength; }
     NODELETE unsigned numberOfChannels() const;
     AudioBus& bus() const LIFETIME_BOUND { return m_fifoBus.get(); }
@@ -71,12 +74,7 @@ private:
     const size_t m_fifoLength = 0;
 
     const Ref<AudioBus> m_fifoBus;
-
-    // The number of frames in the FIFO actually available for pulling.
-    size_t m_framesAvailable { 0 };
-
-    size_t m_indexRead { 0 };
-    size_t m_indexWrite { 0 };
+    std::unique_ptr<AudioDSPSwiftState<PushPullFIFOKernel>> m_swift;
 };
 
 } // namespace WebCore

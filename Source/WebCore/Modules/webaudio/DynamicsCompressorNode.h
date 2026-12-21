@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioNode.h"
 #include "AudioParam.h"
 #include "DynamicsCompressorOptions.h"
@@ -32,9 +33,9 @@
 
 namespace WebCore {
 
-class DynamicsCompressor;
+class CompressorNodeState;
 
-class DynamicsCompressorNode final : public AudioNode {
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") DynamicsCompressorNode final : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(DynamicsCompressorNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DynamicsCompressorNode);
 public:
@@ -55,24 +56,34 @@ public:
     AudioParam& attack() LIFETIME_BOUND { return m_attack.get(); }
     AudioParam& release() LIFETIME_BOUND { return m_release.get(); }
 
+    // The params' values for this render quantum, read in this order and without the retain Swift takes for each param.
+    struct ParameterValues {
+        float threshold;
+        float knee;
+        float ratio;
+        float attack;
+        float release;
+    };
+    ParameterValues finalParameterValues() { return { m_threshold->finalValue(), m_knee->finalValue(), m_ratio->finalValue(), m_attack->finalValue(), m_release->finalValue() }; }
+
     // Amount by which the compressor is currently compressing the signal in decibels.
     float reduction() const { return m_reduction; }
+    void setReduction(float reduction) { m_reduction = reduction; }
 
     ExceptionOr<void> setChannelCount(unsigned) final;
     ExceptionOr<void> setChannelCountMode(ChannelCountMode) final;
 
 protected:
     explicit DynamicsCompressorNode(BaseAudioContext&, const DynamicsCompressorOptions& = { });
-    void setReduction(float reduction) { m_reduction = reduction; }
 
 private:
-    double tailTime() const final;
-    NODELETE double latencyTime() const final;
+    SWIFT_UNSAFE double tailTime() const final;
+    SWIFT_UNSAFE NODELETE double latencyTime() const final;
     NODELETE bool requiresTailProcessing() const final;
 
     float noiseInjectionMultiplier() const final { return 0.01; }
 
-    std::unique_ptr<DynamicsCompressor> m_dynamicsCompressor;
+    std::unique_ptr<AudioDSPSwiftState<CompressorNodeState>> m_compressor;
     const Ref<AudioParam> m_threshold;
     const Ref<AudioParam> m_knee;
     const Ref<AudioParam> m_ratio;

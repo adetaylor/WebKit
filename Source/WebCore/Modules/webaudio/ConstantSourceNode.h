@@ -26,13 +26,14 @@
 
 #pragma once
 
+#include "AudioParam.h"
 #include "AudioScheduledSourceNode.h"
 #include "ConstantSourceOptions.h"
 #include <wtf/Lock.h>
 
 namespace WebCore {
 
-class WEBCORE_EXPORT ConstantSourceNode final : public AudioScheduledSourceNode {
+class SWIFT_PRIVATE_FILEID("WebCore/ScheduledSources.swift") WEBCORE_EXPORT ConstantSourceNode final : public AudioScheduledSourceNode {
     WTF_MAKE_TZONE_ALLOCATED(ConstantSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ConstantSourceNode);
 public:
@@ -41,22 +42,22 @@ public:
     virtual ~ConstantSourceNode();
     
     AudioParam& offset() LIFETIME_BOUND { return m_offset.get(); }
+
+    // For Swift's process(): offset() hands it a retained reference each quantum; the a-rate path takes one.
+    std::optional<float> staticOffset() { auto& p = m_offset.get(); return p.hasSampleAccurateValues() ? (p.automationRate() == AutomationRate::ARate ? std::nullopt : std::optional(p.finalValue())) : std::optional(p.value()); }
     
 private:
     void process(size_t framesToProcess) final;
 
     ConstantSourceNode(BaseAudioContext&, float);
     
-    double tailTime() const final { return 0; }
-    double latencyTime() const final { return 0; }
+    SWIFT_UNSAFE double tailTime() const final { return 0; }
+    SWIFT_UNSAFE double latencyTime() const final { return 0; }
     
     // If we are no longer playing, propogate silence ahead to downstream nodes.
     NODELETE bool propagatesSilence() const final;
     
     const Ref<AudioParam> m_offset;
-    
-    // Stores sample-accurate values calculated.
-    AudioFloatArray m_sampleAccurateValues;
 };
 
 } // namespace WebCore

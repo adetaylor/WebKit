@@ -36,6 +36,7 @@
 #include "FloatConversion.h"
 #include "Logging.h"
 #include "VectorMath.h"
+#include "WebCore-Swift.h"
 #include <algorithm>
 #include <wtf/Borrow.h>
 #include <wtf/MathExtras.h>
@@ -45,14 +46,6 @@
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(AudioParam);
-
-NODELETE static void replaceNaNValues(std::span<float> values, float defaultValue)
-{
-    for (auto& value : values) {
-        if (std::isnan(value))
-            value = defaultValue;
-    }
-}
 
 AudioParam::AudioParam(BaseAudioContext& context, const String& name, float defaultValue, float minValue, float maxValue, AutomationRate automationRate, AutomationRateMode automationRateMode)
     : AudioSummingJunction(context)
@@ -75,30 +68,11 @@ AudioParam::AudioParam(BaseAudioContext& context, const String& name, float defa
 
 AudioParam::~AudioParam() = default;
 
-float AudioParam::value()
-{
-    // Update value for timeline.
-    RefPtr context = this->context();
-    if (context && context->isAudioThread()) {
-        auto timelineValue = m_timeline.valueForContextTime(*context, m_value, minValue(), maxValue());
-        if (timelineValue)
-            m_value = *timelineValue;
-    }
-
-    return m_value;
-}
-
 void AudioParam::setValue(float value)
 {
     DEBUG_LOG(LOGIDENTIFIER, value);
 
     m_value = std::clamp(value, minValue(), maxValue());
-}
-
-float AudioParam::valueForBindings() const
-{
-    ASSERT(isMainThread());
-    return m_value;
 }
 
 ExceptionOr<void> AudioParam::setValueForBindings(float value)
@@ -117,119 +91,11 @@ ExceptionOr<void> AudioParam::setValueForBindings(float value)
     return { };
 }
 
-ExceptionOr<void> AudioParam::setAutomationRate(AutomationRate automationRate)
-{
-    if (m_automationRateMode == AutomationRateMode::Fixed)
-        return Exception { ExceptionCode::InvalidStateError, "automationRate cannot be changed for this node"_s };
-
-    m_automationRate = automationRate;
-    return { };
-}
-
-bool AudioParam::smooth()
+ExceptionOr<Ref<AudioParam>> AudioParam::setValueCurveAtTime(Vector<float>&& curve, double startTime, double duration)
 {
     RefPtr context = this->context();
     if (!context)
-        return true;
-
-    // If values have been explicitly scheduled on the timeline, then use the exact value.
-    // Smoothing effectively is performed by the timeline.
-    auto timelineValue = m_timeline.valueForContextTime(*context, m_value, minValue(), maxValue());
-    if (timelineValue)
-        m_value = *timelineValue;
-
-    if (m_smoothedValue == m_value) {
-        // Smoothed value has already approached and snapped to value.
-        return true;
-    }
-    
-    if (timelineValue)
-        m_smoothedValue = m_value;
-    else {
-        // Dezipper - exponential approach.
-        m_smoothedValue += (m_value - m_smoothedValue) * SmoothingConstant;
-
-        // If we get close enough then snap to actual value.
-        if (std::abs(m_smoothedValue - m_value) < SnapThreshold) // FIXME: the threshold needs to be adjustable depending on range - but this is OK general purpose value.
-            m_smoothedValue = m_value;
-    }
-
-    return false;
-}
-
-ExceptionOr<AudioParam&> AudioParam::setValueAtTime(float value, double startTime)
-{
-    RefPtr context = this->context();
-    if (!context)
-        return *this;
-
-    if (startTime < 0)
-        return Exception { ExceptionCode::RangeError, "startTime must be a positive value"_s };
-
-    startTime = std::max(startTime, context->currentTime());
-    auto result = m_timeline.setValueAtTime(value, Seconds { startTime });
-    if (result.hasException())
-        return result.releaseException();
-    return *this;
-}
-
-ExceptionOr<AudioParam&> AudioParam::linearRampToValueAtTime(float value, double endTime)
-{
-    RefPtr context = this->context();
-    if (!context)
-        return *this;
-
-    if (endTime < 0)
-        return Exception { ExceptionCode::RangeError, "endTime must be a positive value"_s };
-
-    endTime = std::max(endTime, context->currentTime());
-    auto result = m_timeline.linearRampToValueAtTime(value, Seconds { endTime }, m_value, Seconds { context->currentTime() });
-    if (result.hasException())
-        return result.releaseException();
-    return *this;
-}
-
-ExceptionOr<AudioParam&> AudioParam::exponentialRampToValueAtTime(float value, double endTime)
-{
-    RefPtr context = this->context();
-    if (!context)
-        return *this;
-
-    if (!value)
-        return Exception { ExceptionCode::RangeError, "value cannot be 0"_s };
-    if (endTime < 0)
-        return Exception { ExceptionCode::RangeError, "endTime must be a positive value"_s };
-
-    endTime = std::max(endTime, context->currentTime());
-    auto result = m_timeline.exponentialRampToValueAtTime(value, Seconds { endTime }, m_value, Seconds { context->currentTime() });
-    if (result.hasException())
-        return result.releaseException();
-    return *this;
-}
-
-ExceptionOr<AudioParam&> AudioParam::setTargetAtTime(float target, double startTime, float timeConstant)
-{
-    RefPtr context = this->context();
-    if (!context)
-        return *this;
-
-    if (startTime < 0)
-        return Exception { ExceptionCode::RangeError, "startTime must be a positive value"_s };
-    if (timeConstant < 0)
-        return Exception { ExceptionCode::RangeError, "timeConstant must be a positive value"_s };
-
-    startTime = std::max(startTime, context->currentTime());
-    auto result = m_timeline.setTargetAtTime(target, Seconds { startTime }, timeConstant);
-    if (result.hasException())
-        return result.releaseException();
-    return *this;
-}
-
-ExceptionOr<AudioParam&> AudioParam::setValueCurveAtTime(Vector<float>&& curve, double startTime, double duration)
-{
-    RefPtr context = this->context();
-    if (!context)
-        return *this;
+        return Ref { *this };
 
     if (curve.size() < 2)
         return Exception { ExceptionCode::InvalidStateError, "Array must have a length of at least 2"_s };
@@ -242,40 +108,7 @@ ExceptionOr<AudioParam&> AudioParam::setValueCurveAtTime(Vector<float>&& curve, 
     auto result = m_timeline.setValueCurveAtTime(WTF::move(curve), Seconds { startTime }, Seconds { duration });
     if (result.hasException())
         return result.releaseException();
-    return *this;
-}
-
-ExceptionOr<AudioParam&> AudioParam::cancelScheduledValues(double cancelTime)
-{
-    if (cancelTime < 0)
-        return Exception { ExceptionCode::RangeError, "cancelTime must be a positive value"_s };
-
-    m_timeline.cancelScheduledValues(Seconds { cancelTime });
-    return *this;
-}
-
-ExceptionOr<AudioParam&> AudioParam::cancelAndHoldAtTime(double cancelTime)
-{
-    if (cancelTime < 0)
-        return Exception { ExceptionCode::RangeError, "cancelTime must be a positive value"_s };
-
-    auto result = m_timeline.cancelAndHoldAtTime(Seconds { cancelTime });
-    if (result.hasException())
-        return result.releaseException();
-
-    return *this;
-}
-
-bool AudioParam::hasSampleAccurateValues() const
-{
-    if (numberOfRenderingConnections())
-        return true;
-
-    RefPtr context = this->context();
-    if (!context)
-        return false;
-
-    return m_timeline.hasValues(context->currentSampleFrame(), context->sampleRate());
+    return Ref { *this };
 }
 
 float AudioParam::finalValue()
@@ -287,7 +120,7 @@ float AudioParam::finalValue()
     return value;
 }
 
-void AudioParam::calculateSampleAccurateValues(std::span<float> values)
+void AudioParam::calculateSampleAccurateValues(std::span<float> values NOESCAPE)
 {
     RefPtr context = this->context();
     bool isSafe = context && context->isAudioThread() && !values.empty();
@@ -296,6 +129,11 @@ void AudioParam::calculateSampleAccurateValues(std::span<float> values)
         return;
 
     calculateFinalValues(values, automationRate() == AutomationRate::ARate);
+}
+
+void AudioParam::calculateSampleAccurateValues(std::span<float> values NOESCAPE, size_t count)
+{
+    calculateSampleAccurateValues(values.first(count));
 }
 
 void AudioParam::calculateFinalValues(std::span<float> values, bool sampleAccurate)
@@ -347,7 +185,7 @@ void AudioParam::calculateFinalValues(std::span<float> values, bool sampleAccura
 
     // As per https://webaudio.github.io/web-audio-api/#computation-of-value, we should replace NaN values
     // with the default value.
-    replaceNaNValues(values, m_defaultValue);
+    audioParamReplaceNaNValues(values, m_defaultValue);
 
     // Clamp values based on range allowed by AudioParam's min and max values.
     VectorMath::clamp(values, minValue(), maxValue(), values);
@@ -370,35 +208,65 @@ void AudioParam::calculateTimelineValues(std::span<float> values)
     m_value = m_timeline.valuesForFrameRange(startFrame, endFrame, m_value, minValue(), maxValue(), values, sampleRate, sampleRate);
 }
 
-void AudioParam::connect(AudioNodeOutput* output)
+std::optional<float> AudioParam::timelineValueForContextTime(BaseAudioContext& context)
 {
-    ASSERT(context());
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    ASSERT(output);
-    if (!output)
-        return;
-
-    if (!addOutput(*output))
-        return;
-
-    INFO_LOG(LOGIDENTIFIER, output->node()->nodeType());
-    output->addParam(this);
+    return m_timeline.valueForContextTime(context, m_value, minValue(), maxValue());
 }
 
-void AudioParam::disconnect(AudioNodeOutput* output)
+ExceptionOr<Ref<AudioParam>> AudioParam::timelineSetValueAtTime(float value, double startTime)
 {
-    ASSERT(context());
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
+    return timelineResult(m_timeline.setValueAtTime(value, Seconds { startTime }));
+}
 
-    ASSERT(output);
-    if (!output)
-        return;
+ExceptionOr<Ref<AudioParam>> AudioParam::timelineLinearRampToValueAtTime(float value, double endTime, double currentTime)
+{
+    return timelineResult(m_timeline.linearRampToValueAtTime(value, Seconds { endTime }, m_value, Seconds { currentTime }));
+}
 
-    INFO_LOG_IF(!protect(context())->isAudioThread(), LOGIDENTIFIER, output->node()->nodeType());
+ExceptionOr<Ref<AudioParam>> AudioParam::timelineExponentialRampToValueAtTime(float value, double endTime, double currentTime)
+{
+    return timelineResult(m_timeline.exponentialRampToValueAtTime(value, Seconds { endTime }, m_value, Seconds { currentTime }));
+}
 
-    if (removeOutput((*output)))
-        output->removeParam(this);
+ExceptionOr<Ref<AudioParam>> AudioParam::timelineSetTargetAtTime(float target, double startTime, float timeConstant)
+{
+    return timelineResult(m_timeline.setTargetAtTime(target, Seconds { startTime }, timeConstant));
+}
+
+ExceptionOr<Ref<AudioParam>> AudioParam::timelineCancelScheduledValues(double cancelTime)
+{
+    m_timeline.cancelScheduledValues(Seconds { cancelTime });
+    return Ref { *this };
+}
+
+ExceptionOr<Ref<AudioParam>> AudioParam::timelineCancelAndHoldAtTime(double cancelTime)
+{
+    return timelineResult(m_timeline.cancelAndHoldAtTime(Seconds { cancelTime }));
+}
+
+ExceptionOr<Ref<AudioParam>> AudioParam::timelineResult(ExceptionOr<void>&& result)
+{
+    if (result.hasException())
+        return result.releaseException();
+    return Ref { *this };
+}
+
+void AudioParam::logConnectFromSwift(AudioNodeOutput& output)
+{
+#if !RELEASE_LOG_DISABLED
+    INFO_LOG(Logger::LogSiteIdentifier(logClassName(), "connect", logIdentifier()), output.node()->nodeType());
+#else
+    UNUSED_PARAM(output);
+#endif
+}
+
+void AudioParam::logDisconnectFromSwift(AudioNodeOutput& output)
+{
+#if !RELEASE_LOG_DISABLED
+    INFO_LOG_IF(!protect(context())->isAudioThread(), Logger::LogSiteIdentifier(logClassName(), "disconnect", logIdentifier()), output.node()->nodeType());
+#else
+    UNUSED_PARAM(output);
+#endif
 }
 
 #if !RELEASE_LOG_DISABLED

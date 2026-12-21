@@ -122,7 +122,7 @@ inline bool PlatformMediaSessionClient::isRemoteSessionClientProxy() const { ret
 
 NODELETE WEBCORE_EXPORT PlatformMediaSessionClient& emptyPlatformMediaSessionClient();
 
-class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") PlatformMediaSessionInterface
+class WEBCORE_EXPORT PlatformMediaSessionInterface
     : public RefCountedAndCanMakeWeakPtr<PlatformMediaSessionInterface>
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     , public MediaPlaybackTargetClient

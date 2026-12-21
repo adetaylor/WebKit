@@ -25,35 +25,50 @@
 #pragma once
 
 #include "AudioBasicProcessorNode.h"
+#include "AudioParam.h"
 #include "BiquadFilterOptions.h"
-#include "BiquadProcessor.h"
+#include "BiquadFilterType.h"
 
 namespace WebCore {
 
-class AudioParam;
+#if USE(SWIFT_EMBEDDED)
+class BiquadProcessorHandleBox;
+#else
+class BiquadProcessorHandle;
+#endif
 
 class BiquadFilterNode final : public AudioBasicProcessorNode {
     WTF_MAKE_TZONE_ALLOCATED(BiquadFilterNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(BiquadFilterNode);
 public:
     static ExceptionOr<Ref<BiquadFilterNode>> create(BaseAudioContext& context, const BiquadFilterOptions& = { });
+    ~BiquadFilterNode();
 
     NODELETE BiquadFilterType type() const;
     WEBCORE_EXPORT void setType(BiquadFilterType);
 
-    AudioParam& frequency() { return biquadProcessor()->parameter1(); }
-    AudioParam& q() { return biquadProcessor()->parameter2(); }
-    AudioParam& gain() { return biquadProcessor()->parameter3(); }
-    AudioParam& detune() { return biquadProcessor()->parameter4(); }
+    AudioParam& frequency() { return m_frequency.get(); }
+    AudioParam& q() { return m_q.get(); }
+    AudioParam& gain() { return m_gain.get(); }
+    AudioParam& detune() { return m_detune.get(); }
 
     // Get the magnitude and phase response of the filter at the given
     // set of frequencies (in Hz). The phase response is in radians.
     ExceptionOr<void> getFrequencyResponse(const Ref<Float32Array>& frequencyHz, const Ref<Float32Array>& magResponse, const Ref<Float32Array>& phaseResponse);
+    static AudioNodeExceptionOrVoid checkResponseLengths(size_t frequencyLength, size_t magnitudeLength, size_t phaseLength);
 
 private:
     explicit BiquadFilterNode(BaseAudioContext&);
 
-    BiquadProcessor* biquadProcessor() { return downcast<BiquadProcessor>(processor()); }
+    const Ref<AudioParam> m_frequency;
+    const Ref<AudioParam> m_q;
+    const Ref<AudioParam> m_gain;
+    const Ref<AudioParam> m_detune;
+#if USE(SWIFT_EMBEDDED)
+    const std::unique_ptr<AudioDSPSwiftState<BiquadProcessorHandleBox>> m_biquadProcessor;
+#else
+    const std::unique_ptr<AudioDSPSwiftState<BiquadProcessorHandle>> m_biquadProcessor;
+#endif
 };
 
 } // namespace WebCore

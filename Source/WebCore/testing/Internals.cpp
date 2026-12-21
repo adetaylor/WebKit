@@ -401,7 +401,7 @@
 #if ENABLE(WEB_AUDIO)
 #include "AudioContext.h"
 #include "AudioWorkletGlobalScope.h"
-#include "WaveShaperDSPKernel.h"
+#include "WaveShaperNode.h"
 #endif
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
@@ -6226,7 +6226,7 @@ void Internals::setAudioContextRestrictions(AudioContext& context, StringView re
 Vector<float> Internals::waveShaperProcessCurveWithData(Vector<float> source, Vector<float> curve)
 {
     Vector<float> destination(FillWith { }, source.size(), 0.0f);
-    WaveShaperDSPKernel::processCurveWithData(std::span { source }, std::span { destination }, std::span { curve });
+    WaveShaperNode::processCurveWithData(std::span { source }, std::span { destination }, std::span { curve });
     return destination;
 }
 

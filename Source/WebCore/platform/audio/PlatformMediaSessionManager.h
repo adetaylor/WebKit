@@ -35,7 +35,7 @@ struct MediaConfiguration;
 struct NowPlayingInfo;
 struct NowPlayingMetadata;
 
-class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") PlatformMediaSessionManager : public MediaSessionManagerInterface
+class WEBCORE_EXPORT PlatformMediaSessionManager : public MediaSessionManagerInterface
 {
     WTF_MAKE_TZONE_ALLOCATED(PlatformMediaSessionManager);
 public:
@@ -47,9 +47,6 @@ protected:
     explicit PlatformMediaSessionManager(std::optional<PageIdentifier>);
 
     void addSession(PlatformMediaSessionInterface&) override;
-    // The two halves of addSession, for the Swift override: a Swift override cannot call the base class's implementation.
-    void baseAddSession(PlatformMediaSessionInterface&);
-    void appendSessionToList(PlatformMediaSessionInterface&);
     void removeSession(PlatformMediaSessionInterface&) override;
     void setCurrentSession(PlatformMediaSessionInterface&) override;
     RefPtr<PlatformMediaSessionInterface> currentSession() const final;

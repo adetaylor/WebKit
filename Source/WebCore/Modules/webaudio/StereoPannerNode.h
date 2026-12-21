@@ -30,14 +30,13 @@
 
 #include "AudioNode.h"
 #include "AudioParam.h"
-#include "StereoPanner.h"
 #include "StereoPannerOptions.h"
 
 namespace WebCore {
 
 class AudioContext;
 
-class StereoPannerNode final : public AudioNode {
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") StereoPannerNode final : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(StereoPannerNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(StereoPannerNode);
 public:
@@ -58,11 +57,10 @@ private:
     ExceptionOr<void> setChannelCount(unsigned) final;
     ExceptionOr<void> setChannelCountMode(ChannelCountMode) final;
     
-    double tailTime() const final { return 0; }
-    double latencyTime() const final { return 0; }
+    SWIFT_UNSAFE double tailTime() const final { return 0; }
+    SWIFT_UNSAFE double latencyTime() const final { return 0; }
     
     const Ref<AudioParam> m_pan;
-    AudioFloatArray m_sampleAccurateValues;
 };
 
 } // namespace WebCore

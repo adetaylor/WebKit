@@ -27,24 +27,35 @@
 
 #include "AudioBasicProcessorNode.h"
 #include "IIRFilterOptions.h"
-#include "IIRProcessor.h"
 #include <JavaScriptCore/Forward.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
+
+#if USE(SWIFT_EMBEDDED)
+class IIRProcessorHandleBox;
+#else
+class IIRProcessorHandle;
+#endif
 
 class IIRFilterNode final : public AudioBasicProcessorNode {
     WTF_MAKE_TZONE_ALLOCATED(IIRFilterNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(IIRFilterNode);
 public:
     static ExceptionOr<Ref<IIRFilterNode>> create(ScriptExecutionContext&, BaseAudioContext&, IIRFilterOptions&&);
+    static AudioNodeExceptionOrVoid checkResponseLengths(size_t frequencyLength, size_t magnitudeLength, size_t phaseLength);
+    ~IIRFilterNode();
 
     ExceptionOr<void> getFrequencyResponse(Float32Array& frequencyHz, Float32Array& magResponse, Float32Array& phaseResponse);
 
 private:
     IIRFilterNode(BaseAudioContext&, const Vector<double>& feedforward, const Vector<double>& feedback, bool isFilterStable);
 
-    IIRProcessor* iirProcessor() { return downcast<IIRProcessor>(processor()); }
+#if USE(SWIFT_EMBEDDED)
+    const std::unique_ptr<AudioDSPSwiftState<IIRProcessorHandleBox>> m_iirProcessor;
+#else
+    const std::unique_ptr<AudioDSPSwiftState<IIRProcessorHandle>> m_iirProcessor;
+#endif
 };
 
 } // namespace WebCore

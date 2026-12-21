@@ -34,15 +34,39 @@
 #include <wtf/Compiler.h>
 #include <wtf/Forward.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/Ref.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
+
+// As AudioDSPBoundaryTypes.h declares it.
+template<typename Kernel> struct AudioDSPSwiftState;
 
 namespace WebCore {
 
 class AudioBus;
 class AudioParam;
-class AudioProcessor;
+#if USE(SWIFT_EMBEDDED)
+class AudioProcessorHandleBox;
+#else
+class AudioProcessorHandle;
+#endif
 class BaseAudioContext;
-class DynamicsCompressor;
+#if USE(SWIFT_EMBEDDED)
+class BiquadProcessorHandleBox;
+#else
+class BiquadProcessorHandle;
+#endif
+class CompressorNodeState;
+#if USE(SWIFT_EMBEDDED)
+class IIRProcessorHandleBox;
+#else
+class IIRProcessorHandle;
+#endif
+#if USE(SWIFT_EMBEDDED)
+class WaveShaperProcessorHandleBox;
+#else
+class WaveShaperProcessorHandle;
+#endif
 enum class BiquadFilterType;
 enum class OverSampleType;
 
@@ -60,9 +84,10 @@ public:
     // Initialized, with the curve and the oversampling set.
     static std::unique_ptr<AudioDSPBenchProcessor> makeWaveShaper(float sampleRate, unsigned numberOfChannels, Vector<float>&& curve, OverSampleType);
     static std::unique_ptr<AudioDSPBenchProcessor> makeCompressor(float sampleRate, unsigned numberOfChannels);
+    // StereoPannerNode's equal-power panning of a block at one pan value; the destination has two channels.
+    static void stereoPanToTargetValue(AudioBus& source, AudioBus& destination, float panValue, size_t framesToProcess);
 
-    explicit AudioDSPBenchProcessor(std::unique_ptr<AudioProcessor>&&);
-    explicit AudioDSPBenchProcessor(std::unique_ptr<DynamicsCompressor>&&);
+    AudioDSPBenchProcessor();
     ~AudioDSPBenchProcessor();
 
     void initialize();
@@ -84,8 +109,29 @@ public:
     void setParameter(CompressorParameter, float value);
 
 private:
-    std::unique_ptr<AudioProcessor> m_processor;
-    std::unique_ptr<DynamicsCompressor> m_compressor;
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<AudioProcessorHandleBox>> m_swiftProcessor;
+#else
+    std::unique_ptr<AudioDSPSwiftState<AudioProcessorHandle>> m_swiftProcessor;
+#endif
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<BiquadProcessorHandleBox>> m_biquad;
+#else
+    std::unique_ptr<AudioDSPSwiftState<BiquadProcessorHandle>> m_biquad;
+#endif
+    // A biquad's frequency, Q, gain and detune, or a delay's delay time.
+    Vector<Ref<AudioParam>> m_parameters;
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<IIRProcessorHandleBox>> m_iir;
+#else
+    std::unique_ptr<AudioDSPSwiftState<IIRProcessorHandle>> m_iir;
+#endif
+#if USE(SWIFT_EMBEDDED)
+    std::unique_ptr<AudioDSPSwiftState<WaveShaperProcessorHandleBox>> m_waveShaper;
+#else
+    std::unique_ptr<AudioDSPSwiftState<WaveShaperProcessorHandle>> m_waveShaper;
+#endif
+    std::unique_ptr<AudioDSPSwiftState<CompressorNodeState>> m_compressor;
 };
 
 } // namespace WebCore

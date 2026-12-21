@@ -28,12 +28,35 @@
 
 #include "AnalyserNode.h"
 
+#include "AudioBus.h"
 #include "AudioNodeInput.h"
 #include "AudioNodeOutput.h"
+#include "AudioUtilities.h"
 #include "ExceptionOr.h"
+#include "WebCore-Swift.h"
+#include <JavaScriptCore/Float32Array.h>
+#include <JavaScriptCore/Uint8Array.h>
 #include <wtf/TZoneMallocInlines.h>
 
+// The definition that AnalyserNode.h declares.
+template<> struct AudioDSPSwiftState<WebCore::AnalyserKernel> {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(AudioDSPSwiftState);
+public:
+    WebCore::AnalyserKernel kernel;
+};
+
 namespace WebCore {
+
+// memcpySpan traps unless the array holds all of source.
+void copyToFloat32Array(JSC::Float32Array& array, std::span<const float> source NOESCAPE)
+{
+    memcpySpan(array.typedMutableSpan(), source);
+}
+
+void copyToUint8Array(JSC::Uint8Array& array, std::span<const uint8_t> source NOESCAPE)
+{
+    memcpySpan(array.typedMutableSpan(), source);
+}
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(AnalyserNode);
 
@@ -62,7 +85,7 @@ ExceptionOr<Ref<AnalyserNode>> AnalyserNode::create(BaseAudioContext& context, c
 
 AnalyserNode::AnalyserNode(BaseAudioContext& context)
     : AudioBasicInspectorNode(context, NodeTypeAnalyser)
-    , m_analyser { context.noiseInjectionPolicies() }
+    , m_swift(makeUnique<AudioDSPSwiftState<AnalyserKernel>>(makeAnalyserKernel(AudioBus::create(1, AudioUtilities::renderQuantumSize).ptr(), !!context.noiseInjectionPolicies())))
 {
     addOutput(1);
     
@@ -87,7 +110,7 @@ void AnalyserNode::process(size_t framesToProcess)
 
     // Give the analyser the audio which is passing through this AudioNode. This must always
     // be done so that the state of the Analyser reflects the current input.
-    m_analyser.writeInput(inputBus.get(), framesToProcess);
+    analyserWriteInput(m_swift->kernel, inputBus.ptr(), framesToProcess);
 
     if (!input(0)->isConnected()) {
         outputBus->zero();
@@ -100,9 +123,54 @@ void AnalyserNode::process(size_t framesToProcess)
         outputBus->copyFrom(inputBus.get());
 }
 
+unsigned AnalyserNode::fftSize() const
+{
+    return analyserFftSize(m_swift->kernel);
+}
+
+unsigned AnalyserNode::frequencyBinCount() const
+{
+    return analyserFrequencyBinCount(m_swift->kernel);
+}
+
+double AnalyserNode::minDecibels() const
+{
+    return analyserMinDecibels(m_swift->kernel);
+}
+
+double AnalyserNode::maxDecibels() const
+{
+    return analyserMaxDecibels(m_swift->kernel);
+}
+
+double AnalyserNode::smoothingTimeConstant() const
+{
+    return analyserSmoothingTimeConstant(m_swift->kernel);
+}
+
+void AnalyserNode::getFloatFrequencyData(const Ref<JSC::Float32Array>& array)
+{
+    analyserGetFloatFrequencyData(m_swift->kernel, array.ptr());
+}
+
+void AnalyserNode::getByteFrequencyData(const Ref<JSC::Uint8Array>& array)
+{
+    analyserGetByteFrequencyData(m_swift->kernel, array.ptr());
+}
+
+void AnalyserNode::getFloatTimeDomainData(const Ref<JSC::Float32Array>& array)
+{
+    analyserGetFloatTimeDomainData(m_swift->kernel, array.ptr());
+}
+
+void AnalyserNode::getByteTimeDomainData(const Ref<JSC::Uint8Array>& array)
+{
+    analyserGetByteTimeDomainData(m_swift->kernel, array.ptr());
+}
+
 ExceptionOr<void> AnalyserNode::setFftSize(unsigned size)
 {
-    if (!m_analyser.setFftSize(size))
+    if (!analyserSetFftSize(m_swift->kernel, size))
         return Exception { ExceptionCode::IndexSizeError, "fftSize must be power of 2 in the range 32 to 32768."_s };
     return { };
 }
@@ -112,8 +180,8 @@ ExceptionOr<void> AnalyserNode::setMinMaxDecibels(double minDecibels, double max
     if (maxDecibels <= minDecibels)
         return Exception { ExceptionCode::IndexSizeError, "minDecibels must be less than maxDecibels."_s };
     
-    m_analyser.setMinDecibels(minDecibels);
-    m_analyser.setMaxDecibels(maxDecibels);
+    analyserSetMinDecibels(m_swift->kernel, minDecibels);
+    analyserSetMaxDecibels(m_swift->kernel, maxDecibels);
     return { };
 }
 
@@ -122,7 +190,7 @@ ExceptionOr<void> AnalyserNode::setMinDecibels(double k)
     if (k >= maxDecibels())
         return Exception { ExceptionCode::IndexSizeError, "minDecibels must be less than maxDecibels."_s };
 
-    m_analyser.setMinDecibels(k);
+    analyserSetMinDecibels(m_swift->kernel, k);
     return { };
 }
 
@@ -131,7 +199,7 @@ ExceptionOr<void> AnalyserNode::setMaxDecibels(double k)
     if (k <= minDecibels())
         return Exception { ExceptionCode::IndexSizeError, "maxDecibels must be greater than minDecibels."_s };
 
-    m_analyser.setMaxDecibels(k);
+    analyserSetMaxDecibels(m_swift->kernel, k);
     return { };
 }
 
@@ -140,57 +208,13 @@ ExceptionOr<void> AnalyserNode::setSmoothingTimeConstant(double k)
     if (k < 0 || k > 1)
         return Exception { ExceptionCode::IndexSizeError, "Smoothing time constant needs to be between 0 and 1."_s };
 
-    m_analyser.setSmoothingTimeConstant(k);
+    analyserSetSmoothingTimeConstant(m_swift->kernel, k);
     return { };
-}
-
-bool AnalyserNode::requiresTailProcessing() const
-{
-    // Tail time is always non-zero so tail processing is required.
-    return true;
-}
-
-void AnalyserNode::updatePullStatus()
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    Ref context = this->context();
-    if (output(0)->isConnected()) {
-        // When an AudioBasicInspectorNode is connected to a downstream node, it
-        // will get pulled by the downstream node, thus remove it from the context's
-        // automatic pull list.
-        if (m_needAutomaticPull) {
-            context->removeAutomaticPullNode(*this);
-            m_needAutomaticPull = false;
-        }
-    } else {
-        unsigned numberOfInputConnections = input(0)->numberOfRenderingConnections();
-        // When an AnalyserNode is not connected to any downstream node
-        // while still connected from upstream node(s), add it to the context's
-        // automatic pull list.
-        //
-        // But don't remove the AnalyserNode if there are no inputs
-        // connected to the node. The node needs to be pulled so that the
-        // internal state is updated with the correct input signal (of
-        // zeroes).
-        if (numberOfInputConnections && !m_needAutomaticPull) {
-            context->addAutomaticPullNode(*this);
-            m_needAutomaticPull = true;
-        }
-    }
-}
-
-bool AnalyserNode::propagatesSilence() const
-{
-    // An AnalyserNode does actually propogate silence, but to get the
-    // time and FFT data updated correctly, process() needs to be
-    // called even if all the inputs are silent.
-    return false;
 }
 
 double AnalyserNode::tailTime() const
 {
-    return RealtimeAnalyser::MaxFFTSize / static_cast<double>(protect(context())->sampleRate());
+    return analyserTailTime(protect(context())->sampleRate());
 }
 
 } // namespace WebCore

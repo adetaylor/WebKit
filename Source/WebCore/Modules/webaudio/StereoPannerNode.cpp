@@ -29,10 +29,6 @@
 
 #if ENABLE(WEB_AUDIO)
 
-#include "AudioBus.h"
-#include "AudioNodeInput.h"
-#include "AudioNodeOutput.h"
-#include "AudioUtilities.h"
 #include "ExceptionOr.h"
 #include <wtf/TZoneMallocInlines.h>
 
@@ -54,7 +50,6 @@ ExceptionOr<Ref<StereoPannerNode>> StereoPannerNode::create(BaseAudioContext& co
 StereoPannerNode::StereoPannerNode(BaseAudioContext& context, float pan)
     : AudioNode(context, NodeTypeStereoPanner)
     , m_pan(AudioParam::create(context, "pan"_s, pan, -1, 1, AutomationRate::ARate))
-    , m_sampleAccurateValues(AudioUtilities::renderQuantumSize)
 {
     addInput();
     addOutput(2);
@@ -65,57 +60,6 @@ StereoPannerNode::StereoPannerNode(BaseAudioContext& context, float pan)
 StereoPannerNode::~StereoPannerNode()
 {
     uninitialize();
-}
-
-void StereoPannerNode::process(size_t framesToProcess)
-{
-    CheckedPtr firstOutput = output(0);
-    Ref destination = firstOutput->bus();
-
-    CheckedPtr firstInput = input(0);
-    if (!isInitialized() || !firstInput->isConnected()) {
-        destination->zero();
-        return;
-    }
-    
-    Ref source = firstInput->bus();
-
-    if (m_pan->hasSampleAccurateValues() && m_pan->automationRate() == AutomationRate::ARate) {
-        auto panValues = m_sampleAccurateValues.span().first(framesToProcess);
-        m_pan->calculateSampleAccurateValues(panValues);
-        StereoPanner::panWithSampleAccurateValues(source, destination, panValues);
-        return;
-    }
-    
-    // The pan value is not sample-accurate or not a-rate. In this case, we have
-    // a fixed pan value for the render and just need to incorporate any inputs to
-    // the value, if any.
-    float panValue = m_pan->hasSampleAccurateValues() ? m_pan->finalValue() : m_pan->value();
-    StereoPanner::panToTargetValue(source, destination, panValue, framesToProcess);
-}
-
-void StereoPannerNode::processOnlyAudioParams(size_t framesToProcess)
-{
-    std::array<float, AudioUtilities::renderQuantumSize> values;
-    ASSERT(framesToProcess <= AudioUtilities::renderQuantumSize);
-
-    m_pan->calculateSampleAccurateValues(std::span { values }.first(framesToProcess));
-}
-
-ExceptionOr<void> StereoPannerNode::setChannelCount(unsigned channelCount)
-{
-    if (channelCount > 2)
-        return Exception { ExceptionCode::NotSupportedError, "StereoPannerNode's channelCount cannot be greater than 2."_s };
-    
-    return AudioNode::setChannelCount(channelCount);
-}
-
-ExceptionOr<void> StereoPannerNode::setChannelCountMode(ChannelCountMode mode)
-{
-    if (mode == ChannelCountMode::Max)
-        return Exception { ExceptionCode::NotSupportedError, "StereoPannerNode's channelCountMode cannot be max."_s };
-    
-    return AudioNode::setChannelCountMode(mode);
 }
 
 } // namespace WebCore

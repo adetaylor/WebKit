@@ -64,30 +64,12 @@ AudioListener::AudioListener(BaseAudioContext& context)
 
 AudioListener::~AudioListener() = default;
 
-bool AudioListener::hasSampleAccurateValues() const
+ExceptionOr<void> AudioListener::scheduleValueAtTime(AudioParam& parameter, float value, double time)
 {
-    return m_positionX->hasSampleAccurateValues()
-        || m_positionY->hasSampleAccurateValues()
-        || m_positionZ->hasSampleAccurateValues()
-        || m_forwardX->hasSampleAccurateValues()
-        || m_forwardY->hasSampleAccurateValues()
-        || m_forwardZ->hasSampleAccurateValues()
-        || m_upX->hasSampleAccurateValues()
-        || m_upY->hasSampleAccurateValues()
-        || m_upZ->hasSampleAccurateValues();
-}
-
-bool AudioListener::shouldUseARate() const
-{
-    return m_positionX->automationRate() == AutomationRate::ARate
-        || m_positionY->automationRate() == AutomationRate::ARate
-        || m_positionZ->automationRate() == AutomationRate::ARate
-        || m_forwardX->automationRate() == AutomationRate::ARate
-        || m_forwardY->automationRate() == AutomationRate::ARate
-        || m_forwardZ->automationRate() == AutomationRate::ARate
-        || m_upX->automationRate() == AutomationRate::ARate
-        || m_upY->automationRate() == AutomationRate::ARate
-        || m_upZ->automationRate() == AutomationRate::ARate;
+    auto result = parameter.setValueAtTime(value, time);
+    if (result.hasException())
+        return result.releaseException();
+    return { };
 }
 
 void AudioListener::updateValuesIfNeeded(size_t framesToProcess)
@@ -123,20 +105,6 @@ void AudioListener::updateValuesIfNeeded(size_t framesToProcess)
         upY().calculateSampleAccurateValues(m_upYValues.span().first(framesToProcess));
         upZ().calculateSampleAccurateValues(m_upZValues.span().first(framesToProcess));
     }
-}
-
-void AudioListener::updateDirtyState()
-{
-    ASSERT(!isMainThread());
-
-    auto lastPosition = std::exchange(m_lastPosition, position());
-    m_isPositionDirty = lastPosition != m_lastPosition;
-
-    auto lastOrientation = std::exchange(m_lastOrientation, orientation());
-    m_isOrientationDirty = lastOrientation != m_lastOrientation;
-
-    auto lastUpVector = std::exchange(m_lastUpVector, upVector());
-    m_isUpVectorDirty = lastUpVector != m_lastUpVector;
 }
 
 std::span<const float> AudioListener::positionXValues(size_t framesToProcess)
@@ -191,74 +159,6 @@ std::span<const float> AudioListener::upZValues(size_t framesToProcess)
 {
     updateValuesIfNeeded(framesToProcess);
     return m_upZValues.span();
-}
-
-ExceptionOr<void> AudioListener::setPosition(float x, float y, float z)
-{
-    ASSERT(isMainThread());
-    RefPtr context = m_positionX->context();
-    if (!context)
-        return { };
-
-    double now = context->currentTime();
-
-    auto result = m_positionX->setValueAtTime(x, now);
-    if (result.hasException())
-        return result.releaseException();
-    result = m_positionY->setValueAtTime(y, now);
-    if (result.hasException())
-        return result.releaseException();
-    result = m_positionZ->setValueAtTime(z, now);
-    if (result.hasException())
-        return result.releaseException();
-
-    return { };
-}
-
-FloatPoint3D AudioListener::position() const
-{
-    return FloatPoint3D { m_positionX->value(), m_positionY->value(), m_positionZ->value() };
-}
-
-ExceptionOr<void> AudioListener::setOrientation(float x, float y, float z, float upX, float upY, float upZ)
-{
-    ASSERT(isMainThread());
-    RefPtr context = m_forwardX->context();
-    if (!context)
-        return { };
-
-    double now = context->currentTime();
-
-    auto result = m_forwardX->setValueAtTime(x, now);
-    if (result.hasException())
-        return result.releaseException();
-    result = m_forwardY->setValueAtTime(y, now);
-    if (result.hasException())
-        return result.releaseException();
-    result = m_forwardZ->setValueAtTime(z, now);
-    if (result.hasException())
-        return result.releaseException();
-    result = m_upX->setValueAtTime(upX, now);
-    if (result.hasException())
-        return result.releaseException();
-    result = m_upY->setValueAtTime(upY, now);
-    if (result.hasException())
-        return result.releaseException();
-    result = m_upZ->setValueAtTime(upZ, now);
-    if (result.hasException())
-        return result.releaseException();
-
-    return { };
-}
-
-FloatPoint3D AudioListener::orientation() const
-{
-    return FloatPoint3D { m_forwardX->value(), m_forwardY->value(), m_forwardZ->value() };
-}
-
-FloatPoint3D AudioListener::upVector() const
-{
-    return FloatPoint3D { m_upX->value(), m_upY->value(), m_upZ->value() };
 }
 
 } // namespace WebCore

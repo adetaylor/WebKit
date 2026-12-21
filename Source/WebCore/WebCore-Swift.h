@@ -110,22 +110,16 @@
 #include "ScrollingTreeFrameHostingNode.h"
 #include "ScrollingTreeScrollPhysicsClient.h"
 #include "AffineTransform.h"
+#include "AudioHardwareListener.h"
+#include "AudioSession.h"
+#if PLATFORM(COCOA) // In a directory only the Apple ports have.
+#include "AudioSessionMac.h"
+#endif
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "AudioVideoRendererHost.h"
 #endif
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "CARingBufferSwiftBridge.h"
-// The audio session, media session and remote command types WebCore's Swift uses.
-#include "AudioSession.h"
-#include "SharedRoutingArbitrator.h"
-#include "AudioSessionMac.h"
-#include "AudioHardwareListener.h"
-#include "PlatformMediaSession.h"
-#include "MediaSessionManagerInterface.h"
-#include "PlatformMediaSessionManager.h"
-#include "MediaSessionManagerCocoa.h"
-#include "RemoteCommandListener.h"
-#include "RemoteCommandListenerCocoa.h"
 #endif
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "CDMInstanceFairPlayStreamingHost.h"
@@ -168,14 +162,27 @@
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "MediaPlayerAVFoundationHost.h"
 #endif
+#if PLATFORM(COCOA) // In a directory only the Apple ports have.
+#include "MediaSessionManagerCocoa.h"
+#endif
+#include "MediaSessionManagerInterface.h"
 #include "PixelBufferConversion.h"
 #include "PixelBufferSwiftBridge.h"
+#include "PlatformMediaSession.h"
+#include "PlatformMediaSessionManager.h"
+#include "RemoteCommandListener.h"
+#if PLATFORM(COCOA) // In a directory only the Apple ports have.
+#include "RemoteCommandListenerCocoa.h"
+#endif
 #include "SVGFilterRendererView.h"
 #include "ShadowBlurSwiftBridge.h"
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "DetectedShapes.h"
 #endif
 #include "ShareableBitmapSwiftBridge.h"
+#if PLATFORM(COCOA) // In a directory only the Apple ports have.
+#include "SharedRoutingArbitrator.h"
+#endif
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "SharedVideoFrameSwiftBridge.h"
 #endif
@@ -207,17 +214,24 @@
 #include "ScrollingTreeScrollingNode.h"
 
 #include "platform/audio/AudioDSPBoundaryTypes.h"
+
 // The audio graph's and nodes' types that public Swift signatures name.
 #include "AudioBus.h"
-#include "AudioParam.h"
 #include "AudioNode.h"
+#include "AudioParam.h"
 #include "BaseAudioContext.h"
-#include "OscillatorScheduling.h"
 #include "BufferSourceIO.h"
+#include "MediaElementSourceIO.h"
+#include "MediaStreamSourceIO.h"
+#include "OscillatorNode.h"
+#include "OscillatorScheduling.h"
+#include "PannerNode.h"
+
 #include "WebAuthnSwiftTypes.h"
 
 #include "BiquadFilterType.h"
 #include "CSSSelectorSwiftInterop.h"
+#include "OverSampleType.h"
 #include "RenderLayer.h"
 #include "RenderLayerModelObject.h"
 

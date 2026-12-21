@@ -31,13 +31,15 @@
 #include <WebCore/AudioSession.h>
 #include <wtf/TZoneMalloc.h>
 
+OBJC_CLASS NSError;
+
 namespace WTF {
 class WorkQueue;
 }
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/P5w.swift") AudioSessionCocoa : public AudioSession, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<AudioSessionCocoa> {
+class SWIFT_PRIVATE_FILEID("WebCore/AudioSession.swift") AudioSessionCocoa : public AudioSession, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<AudioSessionCocoa> {
     WTF_MAKE_TZONE_ALLOCATED(AudioSessionCocoa);
 public:
     virtual ~AudioSessionCocoa();

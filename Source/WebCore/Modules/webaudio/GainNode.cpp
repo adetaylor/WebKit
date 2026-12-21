@@ -52,6 +52,8 @@ ExceptionOr<Ref<GainNode>> GainNode::create(BaseAudioContext& context, const Gai
     return gainNode;
 }
 
+GainNode::~GainNode() = default;
+
 GainNode::GainNode(BaseAudioContext& context)
     : AudioNode(context, NodeTypeGain)
     , m_sampleAccurateGainValues(AudioUtilities::renderQuantumSize) // FIXME: can probably share temp buffer in context
@@ -61,78 +63,6 @@ GainNode::GainNode(BaseAudioContext& context)
     addOutput(1);
 
     initialize();
-}
-
-void GainNode::process(size_t framesToProcess)
-{
-    // FIXME: for some cases there is a nice optimization to avoid processing here, and let the gain change
-    // happen in the summing junction input of the AudioNode we're connected to.
-    // Then we can avoid all of the following:
-
-    CheckedPtr firstOutput = output(0);
-    Ref outputBus = firstOutput->bus();
-
-    CheckedPtr firstInput = input(0);
-    if (!isInitialized() || !firstInput->isConnected())
-        outputBus->zero();
-    else {
-        Ref inputBus = firstInput->bus();
-
-        if (gain().hasSampleAccurateValues() && gain().automationRate() == AutomationRate::ARate) {
-            // Apply sample-accurate gain scaling for precise envelopes, grain windows, etc.
-            ASSERT(framesToProcess <= m_sampleAccurateGainValues.size());
-            if (framesToProcess <= m_sampleAccurateGainValues.size()) {
-                auto gainValues = m_sampleAccurateGainValues.span().first(framesToProcess);
-                gain().calculateSampleAccurateValues(gainValues);
-                outputBus->copyWithSampleAccurateGainValuesFrom(inputBus, gainValues);
-            }
-        } else {
-            // Apply the gain with de-zippering into the output bus.
-            float gain = this->gain().hasSampleAccurateValues() ? this->gain().finalValue() : this->gain().value();
-            if (!gain) {
-                // If the gain is 0 just zero the bus.
-                outputBus->zero();
-            } else
-                outputBus->copyWithGainFrom(inputBus, gain);
-        }
-    }
-}
-
-void GainNode::processOnlyAudioParams(size_t framesToProcess)
-{
-    std::array<float, AudioUtilities::renderQuantumSize> values;
-    ASSERT(framesToProcess <= AudioUtilities::renderQuantumSize);
-
-    m_gain->calculateSampleAccurateValues(std::span { values }.first(framesToProcess));
-}
-
-// FIXME: this can go away when we do mixing with gain directly in summing junction of AudioNodeInput
-//
-// As soon as we know the channel count of our input, we can lazily initialize.
-// Sometimes this may be called more than once with different channel counts, in which case we must safely
-// uninitialize and then re-initialize with the new channel count.
-void GainNode::checkNumberOfChannelsForInput(AudioNodeInput* input)
-{
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-
-    ASSERT(input && input == this->input(0));
-    if (input != this->input(0))
-        return;
-        
-    unsigned numberOfChannels = input->numberOfChannels();    
-
-    if (isInitialized() && numberOfChannels != output(0)->numberOfChannels()) {
-        // We're already initialized but the channel count has changed.
-        uninitialize();
-    }
-
-    if (!isInitialized()) {
-        // This will propagate the channel count to any nodes connected further downstream in the graph.
-        protect(output(0))->setNumberOfChannels(numberOfChannels);
-        initialize();
-    }
-
-    AudioNode::checkNumberOfChannelsForInput(input);
 }
 
 } // namespace WebCore

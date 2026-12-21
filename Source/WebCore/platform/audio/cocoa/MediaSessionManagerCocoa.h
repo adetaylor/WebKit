@@ -42,7 +42,7 @@ struct NowPlayingInfo;
 
 enum class MediaPlayerPitchCorrectionAlgorithm : uint8_t;
 
-class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") MediaSessionManagerCocoa
+class SWIFT_PRIVATE_FILEID("WebCore/MediaSessionManagerCocoa.swift") WEBCORE_EXPORT MediaSessionManagerCocoa
     : public PlatformMediaSessionManager
     , public NowPlayingManagerClient
     , public AudioHardwareListener::Client {
@@ -94,6 +94,7 @@ protected:
     void sessionDidEndRemoteScrubbing(PlatformMediaSessionInterface&) final;
     void clientCharacteristicsChanged(PlatformMediaSessionInterface&, bool) final;
     void sessionCanProduceAudioChanged() final;
+    void logCocoaSessionCanProduceAudioChanged() const;
 
     WeakPtr<PlatformMediaSessionInterface> nowPlayingEligibleSession();
 

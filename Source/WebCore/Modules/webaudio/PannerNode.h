@@ -27,22 +27,24 @@
 #if ENABLE(WEB_AUDIO)
 
 #include "AudioContext.h"
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioListener.h"
 #include "AudioNode.h"
 #include "AudioParam.h"
-#include "Cone.h"
+#include "AudioUtilities.h"
 #include "Distance.h"
 #include "FloatPoint3D.h"
 #include "Panner.h"
 #include "PannerOptions.h"
 #include <memory>
 #include <wtf/HashSet.h>
-#include <wtf/Lock.h>
 
 namespace WebCore {
 
 class HRTFDatabaseLoader;
+class HRTFPanner;
 class BaseAudioContext;
+class PannerKernel;
 
 // PannerNode is an AudioNode with one input and one output.
 // It positions a sound in 3D space, with the exact effect dependent on the panning model.
@@ -60,14 +62,14 @@ public:
     virtual ~PannerNode();
 
     // AudioNode
-    void process(size_t framesToProcess) override;
-    void processOnlyAudioParams(size_t framesToProcess) final;
+    SWIFT_UNSAFE void process(size_t framesToProcess) override;
+    SWIFT_UNSAFE void processOnlyAudioParams(size_t framesToProcess) final;
 
     // Listener
     AudioListener& listener();
 
     // Panning model
-    PanningModelType panningModelForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_panningModel; }
+    PanningModelType panningModelForBindings() const;
     void setPanningModelForBindings(PanningModelType);
 
     // Position
@@ -83,84 +85,112 @@ public:
     AudioParam& orientationZ() WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_orientationZ.get(); }
 
     // Distance parameters
-    NODELETE DistanceModelType distanceModelForBindings() const;
-    NODELETE void setDistanceModelForBindings(DistanceModelType);
+    DistanceModelType distanceModelForBindings() const;
+    void setDistanceModelForBindings(DistanceModelType);
 
-    double refDistanceForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_distanceEffect.refDistance(); }
+    double refDistanceForBindings() const;
     ExceptionOr<void> setRefDistanceForBindings(double);
 
-    double maxDistanceForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_distanceEffect.maxDistance(); }
+    double maxDistanceForBindings() const;
     ExceptionOr<void> setMaxDistanceForBindings(double);
 
-    double rolloffFactorForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_distanceEffect.rolloffFactor(); }
+    double rolloffFactorForBindings() const;
     ExceptionOr<void> setRolloffFactorForBindings(double);
 
     // Sound cones - angles in degrees
-    double coneInnerAngleForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_coneEffect.innerAngle(); }
-    NODELETE void setConeInnerAngleForBindings(double);
+    double coneInnerAngleForBindings() const;
+    void setConeInnerAngleForBindings(double);
 
-    double coneOuterAngleForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_coneEffect.outerAngle(); }
-    NODELETE void setConeOuterAngleForBindings(double);
+    double coneOuterAngleForBindings() const;
+    void setConeOuterAngleForBindings(double);
 
-    double coneOuterGainForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_coneEffect.outerGain(); }
+    double coneOuterGainForBindings() const;
     ExceptionOr<void> setConeOuterGainForBindings(double);
-    
+
     ExceptionOr<void> setChannelCount(unsigned) final;
     ExceptionOr<void> setChannelCountMode(ChannelCountMode) final;
 
-    double tailTime() const final;
-    double latencyTime() const final;
+    SWIFT_UNSAFE double tailTime() const final;
+    SWIFT_UNSAFE double latencyTime() const final;
+
+    // What PannerGeometry.swift's PannerState reads and calls under its Mutex. The inlines read the params directly, so
+    // Swift takes no retain for each.
+    FloatPoint3D position() const;
+    FloatPoint3D orientation() const;
+    inline bool hasSampleAccurateValues() const;
+    NODELETE inline bool shouldUseARate() const;
+    // Six regions of a render quantum: position x, y and z, then orientation x, y and z.
+    inline void calculateSampleAccurateValues(std::span<float> values NOESCAPE, size_t framesToProcess);
+    // Waits for the HRTF database in an offline context; false if it is not loaded in a realtime one.
+    bool hrtfDatabaseIsLoaded();
+    // Nine regions of a render quantum: the listener's position, forward and up values, copied because Swift cannot
+    // safely receive a returned std::span.
+    static void copyListenerValues(AudioListener&, std::span<float> values NOESCAPE);
+    // The only readers and writers of m_hrtfPanner; Swift calls them only inside the Mutex of the state whose ID they pass.
+    // A call with the ID of any other node's state traps, so no safe caller can use this node's panner under another lock.
+    SWIFT_UNSAFE void panHRTF(intptr_t kernelID, double azimuth, double elevation, AudioBus& source, AudioBus& destination, size_t framesToProcess);
+    SWIFT_UNSAFE void setHRTFPanner(intptr_t kernelID, PanningModelType);
 
 private:
     PannerNode(BaseAudioContext&, const PannerOptions&);
 
-    struct AzimuthElevation {
-        double azimuth { 0. };
-        double elevation { 0. };
-    };
-    NODELETE static AzimuthElevation calculateAzimuthElevation(const FloatPoint3D& position, const FloatPoint3D& listenerPosition, const FloatPoint3D& listenerForward, const FloatPoint3D& listenerUp);
-    static float calculateDistanceConeGain(const FloatPoint3D& position, const FloatPoint3D& orientation, const FloatPoint3D& listenerPosition, const DistanceEffect&, const ConeEffect&);
-
-    // Returns the combined distance and cone gain attenuation.
-    float distanceConeGain() WTF_REQUIRES_LOCK(m_processLock);
-
     bool requiresTailProcessing() const final;
 
-    void invalidateCachedPropertiesIfNecessary() WTF_REQUIRES_LOCK(m_processLock);
-
-    const AzimuthElevation& azimuthElevation() WTF_REQUIRES_LOCK(m_processLock);
-    void processSampleAccurateValues(AudioBus& destination, const AudioBus& source, size_t framesToProcess) WTF_REQUIRES_LOCK(m_processLock);
-    bool hasSampleAccurateValues() const WTF_REQUIRES_LOCK(m_processLock);
-    NODELETE bool shouldUseARate() const WTF_REQUIRES_LOCK(m_processLock);
-
-    FloatPoint3D position() const WTF_REQUIRES_LOCK(m_processLock);
-    FloatPoint3D orientation() const WTF_REQUIRES_LOCK(m_processLock);
-
     const Ref<HRTFDatabaseLoader> m_hrtfDatabaseLoader;
-    PanningModelType m_panningModel WTF_GUARDED_BY_LOCK(m_processLock);
-    std::unique_ptr<Panner> m_panner WTF_GUARDED_BY_LOCK(m_processLock);
+    // Null for the equal-power model, which has no state.
+    std::unique_ptr<HRTFPanner> m_hrtfPanner;
 
-    // Gain
-    DistanceEffect m_distanceEffect WTF_GUARDED_BY_LOCK(m_processLock);
-    ConeEffect m_coneEffect WTF_GUARDED_BY_LOCK(m_processLock);
-    
-    const Ref<AudioParam> m_positionX WTF_GUARDED_BY_LOCK(m_processLock);
-    const Ref<AudioParam> m_positionY WTF_GUARDED_BY_LOCK(m_processLock);
-    const Ref<AudioParam> m_positionZ WTF_GUARDED_BY_LOCK(m_processLock);
-    
-    const Ref<AudioParam> m_orientationX WTF_GUARDED_BY_LOCK(m_processLock);
-    const Ref<AudioParam> m_orientationY WTF_GUARDED_BY_LOCK(m_processLock);
-    const Ref<AudioParam> m_orientationZ WTF_GUARDED_BY_LOCK(m_processLock);
+    const Ref<AudioParam> m_positionX;
+    const Ref<AudioParam> m_positionY;
+    const Ref<AudioParam> m_positionZ;
 
-    mutable std::optional<AzimuthElevation> m_cachedAzimuthElevation WTF_GUARDED_BY_LOCK(m_processLock);
-    mutable std::optional<float> m_cachedConeGain WTF_GUARDED_BY_LOCK(m_processLock);
-    FloatPoint3D m_lastPosition WTF_GUARDED_BY_LOCK(m_processLock);
-    FloatPoint3D m_lastOrientation WTF_GUARDED_BY_LOCK(m_processLock);
+    const Ref<AudioParam> m_orientationX;
+    const Ref<AudioParam> m_orientationY;
+    const Ref<AudioParam> m_orientationZ;
 
-    // Synchronize process() with setting of the panning model, source's location
-    // information, listener, distance parameters and sound cones.
-    mutable Lock m_processLock;
+    // The panning model, the distance and cone parameters and the caches, under the Mutex that synchronizes process()
+    // with setting them and the source's location.
+    std::unique_ptr<AudioDSPSwiftState<PannerKernel>> m_swift;
 };
+
+inline FloatPoint3D PannerNode::position() const
+{
+    return FloatPoint3D(m_positionX->value(), m_positionY->value(), m_positionZ->value());
+}
+
+inline FloatPoint3D PannerNode::orientation() const
+{
+    return FloatPoint3D(m_orientationX->value(), m_orientationY->value(), m_orientationZ->value());
+}
+
+inline bool PannerNode::hasSampleAccurateValues() const
+{
+    return m_positionX->hasSampleAccurateValues()
+        || m_positionY->hasSampleAccurateValues()
+        || m_positionZ->hasSampleAccurateValues()
+        || m_orientationX->hasSampleAccurateValues()
+        || m_orientationY->hasSampleAccurateValues()
+        || m_orientationZ->hasSampleAccurateValues();
+}
+
+inline bool PannerNode::shouldUseARate() const
+{
+    return m_positionX->automationRate() == AutomationRate::ARate
+        || m_positionY->automationRate() == AutomationRate::ARate
+        || m_positionZ->automationRate() == AutomationRate::ARate
+        || m_orientationX->automationRate() == AutomationRate::ARate
+        || m_orientationY->automationRate() == AutomationRate::ARate
+        || m_orientationZ->automationRate() == AutomationRate::ARate;
+}
+
+// Each region's first(framesToProcess) traps where the single-array form's did.
+inline void PannerNode::calculateSampleAccurateValues(std::span<float> values NOESCAPE, size_t framesToProcess)
+{
+    constexpr size_t size = AudioUtilities::renderQuantumSize;
+    size_t index = 0;
+    for (auto* param : { m_positionX.ptr(), m_positionY.ptr(), m_positionZ.ptr(), m_orientationX.ptr(), m_orientationY.ptr(), m_orientationZ.ptr() })
+        param->calculateSampleAccurateValues(values.subspan(index++ * size, size).first(framesToProcess));
+}
 
 } // namespace WebCore
 

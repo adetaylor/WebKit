@@ -158,16 +158,6 @@ Ref<AudioSession::ActivationCountPromise> AudioSession::systemActivationCountFor
     return ActivationCountPromise::createAndResolve(activationCountForTesting());
 }
 
-uint64_t AudioSession::activationCountForTesting() const
-{
-    return m_activationCountForTesting;
-}
-
-void AudioSession::setActive(bool active)
-{
-    m_active = active;
-}
-
 NODELETE static WeakHashSet<AudioSessionInterruptionObserver>& audioSessionInterruptionObserversSingleton()
 {
     static NeverDestroyed<WeakHashSet<AudioSessionInterruptionObserver>> audioSessionInterruptionObservers;
@@ -179,26 +169,6 @@ void AudioSession::tryToSetActive(bool active, CompletionHandler<void(bool)>&& c
     tryToSetActive(active)->whenSettled(RunLoop::mainSingleton(), [completionHandler = WTF::move(completionHandler)](auto&& result) mutable {
         completionHandler(!!result);
     });
-}
-
-AudioSessionObserverCallbacks* AudioSessionObserverCallbacks::create(Function<void()>&& beginInterruption, Function<void(bool)>&& endInterruption, Function<void()>&& configurationChanged)
-{
-    return &adoptRef(*new AudioSessionObserverCallbacks(WTF::move(beginInterruption), WTF::move(endInterruption), WTF::move(configurationChanged))).leakRef();
-}
-
-AudioSessionObserverCallbacks::AudioSessionObserverCallbacks(Function<void()>&& beginInterruption, Function<void(bool)>&& endInterruption, Function<void()>&& configurationChanged)
-    : m_beginInterruption(WTF::move(beginInterruption))
-    , m_endInterruption(WTF::move(endInterruption))
-    , m_configurationChanged(WTF::move(configurationChanged))
-{
-    AudioSession::addInterruptionObserver(*this);
-    AudioSession::singleton().addConfigurationChangeObserver(*this);
-}
-
-AudioSessionObserverCallbacks::~AudioSessionObserverCallbacks()
-{
-    AudioSession::removeInterruptionObserver(*this);
-    AudioSession::singleton().removeConfigurationChangeObserver(*this);
 }
 
 AudioSessionRoutingArbitrationCallbacks* AudioSessionRoutingArbitrationCallbacks::create(BeginCallback&& begin, LeaveCallback&& leave, CanLogCallback&& canLog)
@@ -229,28 +199,15 @@ void AudioSession::removeInterruptionObserver(AudioSessionInterruptionObserver& 
     audioSessionInterruptionObserversSingleton().remove(observer);
 }
 
-void AudioSession::beginInterruption()
+void AudioSession::notifyInterruptionObserversOfBegin()
 {
-    ALWAYS_LOG(LOGIDENTIFIER);
-    if (m_isInterrupted) {
-        RELEASE_LOG_ERROR(WebRTC, "AudioSession::beginInterruption but session is already interrupted!");
-        return;
-    }
-    m_isInterrupted = true;
     for (Ref observer : audioSessionInterruptionObserversSingleton())
         observer->beginAudioSessionInterruption();
 }
 
-void AudioSession::endInterruption(MayResume mayResume)
+void AudioSession::notifyInterruptionObserversOfEnd(MayResume mayResume)
 {
-    ALWAYS_LOG(LOGIDENTIFIER);
-    if (!m_isInterrupted) {
-        RELEASE_LOG_ERROR(WebRTC, "AudioSession::endInterruption but session is already uninterrupted!");
-        return;
-    }
-    m_isInterrupted = false;
-
-    for (Ref observer : audioSessionInterruptionObserversSingleton())
+    for (Ref observer : copyToVectorOf<Ref<AudioSessionInterruptionObserver>>(audioSessionInterruptionObserversSingleton()))
         observer->endAudioSessionInterruption(mayResume);
 }
 
@@ -263,23 +220,6 @@ void AudioSession::activeStateChanged()
 void AudioSession::setCategory(CategoryType, Mode, RouteSharingPolicy)
 {
     notImplemented();
-}
-
-void AudioSession::setCategoryOverride(CategoryType category)
-{
-    if (m_categoryOverride == category)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    m_categoryOverride = category;
-    if (category != CategoryType::None)
-        setCategory(category, category == AudioSessionCategory::PlayAndRecord ? Mode::VideoChat : Mode::Default, RouteSharingPolicy::Default);
-}
-
-AudioSession::CategoryType AudioSession::categoryOverride() const
-{
-    return m_categoryOverride;
 }
 
 AudioSession::CategoryType AudioSession::category() const
@@ -335,11 +275,6 @@ void AudioSession::setPreferredBufferSize(size_t)
     notImplemented();
 }
 
-RouteSharingPolicy AudioSession::routeSharingPolicy() const
-{
-    return RouteSharingPolicy::Default;
-}
-
 String AudioSession::routingContextUID() const
 {
     return emptyString();
@@ -378,99 +313,26 @@ WTFLogChannel& AudioSession::logChannel() const
     return LogMedia;
 }
 
-String convertEnumerationToString(RouteSharingPolicy enumerationValue)
+#if !RELEASE_LOG_DISABLED
+bool AudioSession::shouldLogFromSwift(WTFLogLevel level)
 {
-    static const std::array<NeverDestroyed<String>, 4> values {
-        MAKE_STATIC_STRING_IMPL("Default"),
-        MAKE_STATIC_STRING_IMPL("LongFormAudio"),
-        MAKE_STATIC_STRING_IMPL("Independent"),
-        MAKE_STATIC_STRING_IMPL("LongFormVideo"),
-    };
-    static_assert(!static_cast<size_t>(RouteSharingPolicy::Default), "RouteSharingPolicy::Default is not 0 as expected");
-    static_assert(static_cast<size_t>(RouteSharingPolicy::LongFormAudio) == 1, "RouteSharingPolicy::LongFormAudio is not 1 as expected");
-    static_assert(static_cast<size_t>(RouteSharingPolicy::Independent) == 2, "RouteSharingPolicy::Independent is not 2 as expected");
-    static_assert(static_cast<size_t>(RouteSharingPolicy::LongFormVideo) == 3, "RouteSharingPolicy::LongFormVideo is not 3 as expected");
-    ASSERT(static_cast<size_t>(enumerationValue) < std::size(values));
-    return values[static_cast<size_t>(enumerationValue)];
+    return logger().willLog(logChannel(), level, std::nullopt);
 }
 
-String convertEnumerationToString(AudioSession::CategoryType enumerationValue)
+void AudioSession::logFromSwift(WTFLogLevel level, const String& function, uint64_t identifier, const String& message)
 {
-    static const std::array<NeverDestroyed<String>, 7> values {
-        MAKE_STATIC_STRING_IMPL("None"),
-        MAKE_STATIC_STRING_IMPL("AmbientSound"),
-        MAKE_STATIC_STRING_IMPL("SoloAmbientSound"),
-        MAKE_STATIC_STRING_IMPL("MediaPlayback"),
-        MAKE_STATIC_STRING_IMPL("RecordAudio"),
-        MAKE_STATIC_STRING_IMPL("PlayAndRecord"),
-        MAKE_STATIC_STRING_IMPL("AudioProcessing"),
-    };
-    static_assert(!static_cast<size_t>(AudioSession::CategoryType::None), "AudioSession::CategoryType::None is not 0 as expected");
-    static_assert(static_cast<size_t>(AudioSession::CategoryType::AmbientSound) == 1, "AudioSession::CategoryType::AmbientSound is not 1 as expected");
-    static_assert(static_cast<size_t>(AudioSession::CategoryType::SoloAmbientSound) == 2, "AudioSession::CategoryType::SoloAmbientSound is not 2 as expected");
-    static_assert(static_cast<size_t>(AudioSession::CategoryType::MediaPlayback) == 3, "AudioSession::CategoryType::MediaPlayback is not 3 as expected");
-    static_assert(static_cast<size_t>(AudioSession::CategoryType::RecordAudio) == 4, "AudioSession::CategoryType::RecordAudio is not 4 as expected");
-    static_assert(static_cast<size_t>(AudioSession::CategoryType::PlayAndRecord) == 5, "AudioSession::CategoryType::PlayAndRecord is not 5 as expected");
-    static_assert(static_cast<size_t>(AudioSession::CategoryType::AudioProcessing) == 6, "AudioSession::CategoryType::AudioProcessing is not 6 as expected");
-    ASSERT(static_cast<size_t>(enumerationValue) < std::size(values));
-    return values[static_cast<size_t>(enumerationValue)];
+    auto& channel = logChannel();
+    auto functionUTF8 = function.ascii();
+    auto site = Logger::LogSiteIdentifier(logClassName(), functionUTF8.data(), identifier);
+    switch (level) {
+    case WTFLogLevel::Always: logger().logAlways(channel, site, message); break;
+    case WTFLogLevel::Error: logger().error(channel, site, message); break;
+    case WTFLogLevel::Warning: logger().warning(channel, site, message); break;
+    case WTFLogLevel::Info: logger().info(channel, site, message); break;
+    case WTFLogLevel::Debug: logger().debug(channel, site, message); break;
+    }
 }
-
-String convertEnumerationToString(AudioSession::Mode enumerationValue)
-{
-    static const std::array<NeverDestroyed<String>, 3> values {
-        MAKE_STATIC_STRING_IMPL("Default"),
-        MAKE_STATIC_STRING_IMPL("VideoChat"),
-        MAKE_STATIC_STRING_IMPL("MoviePlayback"),
-    };
-    static_assert(!static_cast<size_t>(AudioSession::Mode::Default), "AudioSession::Mode::Default is not 0 as expected");
-    static_assert(static_cast<size_t>(AudioSession::Mode::VideoChat) == 1, "AudioSession::Mode::VideoChat is not 1 as expected");
-    static_assert(static_cast<size_t>(AudioSession::Mode::MoviePlayback) == 2, "AudioSession::Mode::MoviePlayback is not 2 as expected");
-    ASSERT(static_cast<size_t>(enumerationValue) < std::size(values));
-    return values[static_cast<size_t>(enumerationValue)];
-}
-
-String convertEnumerationToString(AudioSessionRoutingArbitrationClient::RoutingArbitrationError enumerationValue)
-{
-    static const std::array<NeverDestroyed<String>, 3> values {
-        MAKE_STATIC_STRING_IMPL("None"),
-        MAKE_STATIC_STRING_IMPL("Failed"),
-        MAKE_STATIC_STRING_IMPL("Cancelled"),
-    };
-    static_assert(!static_cast<size_t>(AudioSessionRoutingArbitrationClient::RoutingArbitrationError::None), "AudioSessionRoutingArbitrationClient::RoutingArbitrationError::None is not 0 as expected");
-    static_assert(static_cast<size_t>(AudioSessionRoutingArbitrationClient::RoutingArbitrationError::Failed), "AudioSessionRoutingArbitrationClient::RoutingArbitrationError::Failed is not 1 as expected");
-    static_assert(static_cast<size_t>(AudioSessionRoutingArbitrationClient::RoutingArbitrationError::Cancelled), "AudioSessionRoutingArbitrationClient::RoutingArbitrationError::Cancelled is not 2 as expected");
-    ASSERT(static_cast<size_t>(enumerationValue) < std::size(values));
-    return values[static_cast<size_t>(enumerationValue)];
-}
-
-String convertEnumerationToString(AudioSessionRoutingArbitrationClient::DefaultRouteChanged enumerationValue)
-{
-    static const std::array<NeverDestroyed<String>, 2> values {
-        MAKE_STATIC_STRING_IMPL("No"),
-        MAKE_STATIC_STRING_IMPL("Yes"),
-    };
-    static_assert(!static_cast<bool>(AudioSessionRoutingArbitrationClient::DefaultRouteChanged::No), "AudioSessionRoutingArbitrationClient::DefaultRouteChanged::No is not false as expected");
-    static_assert(static_cast<bool>(AudioSessionRoutingArbitrationClient::DefaultRouteChanged::Yes), "AudioSessionRoutingArbitrationClient::DefaultRouteChanged::Yes is not true as expected");
-    ASSERT(static_cast<size_t>(enumerationValue) < std::size(values));
-    return values[static_cast<size_t>(enumerationValue)];
-}
-
-String convertEnumerationToString(AudioSession::SoundStageSize size)
-{
-    static const std::array<NeverDestroyed<String>, 4> values {
-        MAKE_STATIC_STRING_IMPL("Automatic"),
-        MAKE_STATIC_STRING_IMPL("Small"),
-        MAKE_STATIC_STRING_IMPL("Medium"),
-        MAKE_STATIC_STRING_IMPL("Large"),
-    };
-    static_assert(!static_cast<size_t>(AudioSession::SoundStageSize::Automatic), "AudioSession::SoundStageSize::Automatic is not 0 as expected");
-    static_assert(static_cast<size_t>(AudioSession::SoundStageSize::Small) == 1, "AudioSession::SoundStageSize::Small is not 1 as expected");
-    static_assert(static_cast<size_t>(AudioSession::SoundStageSize::Medium) == 2, "AudioSession::SoundStageSize::Medium is not 2 as expected");
-    static_assert(static_cast<size_t>(AudioSession::SoundStageSize::Large) == 3, "AudioSession::SoundStageSize::Large is not 3 as expected");
-    ASSERT(static_cast<size_t>(size) < std::size(values));
-    return values[static_cast<size_t>(size)];
-}
+#endif
 
 }
 

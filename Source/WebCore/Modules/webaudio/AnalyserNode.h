@@ -26,11 +26,32 @@
 
 #include "AnalyserOptions.h"
 #include "AudioBasicInspectorNode.h"
-#include "RealtimeAnalyser.h"
+#include "AudioDSPBoundaryTypes.h"
+#include <JavaScriptCore/Float32Array.h>
+#include <JavaScriptCore/Forward.h>
+#include <JavaScriptCore/Uint8Array.h>
+#include <memory>
+#include <span>
+#include <wtf/Compiler.h>
+
+namespace WebCore {
+class AnalyserKernel;
+}
+
+// Declared, not defined, so that the Swift importer does not instantiate it over the incomplete kernel type;
+// AnalyserNode.cpp defines it.
+template<> struct AudioDSPSwiftState<WebCore::AnalyserKernel>;
 
 namespace WebCore {
 
-class WEBCORE_EXPORT AnalyserNode final : public AudioBasicInspectorNode {
+// The Swift analysis's copy into the arrays it is asked for: the array must hold at least source's size.
+// The typed arrays' headers are included above, not only forwarded: the safe overload for the span parameter is not
+// generated while JSC::Float32Array and JSC::Uint8Array are incomplete in this module.
+// FIXME: A bounded copy into a typed array belongs to JSC's, whose setNative() checks its index only in debug builds.
+void copyToFloat32Array(JSC::Float32Array&, std::span<const float> source NOESCAPE);
+void copyToUint8Array(JSC::Uint8Array&, std::span<const uint8_t> source NOESCAPE);
+
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") WEBCORE_EXPORT AnalyserNode final : public AudioBasicInspectorNode {
     WTF_MAKE_TZONE_ALLOCATED(AnalyserNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AnalyserNode);
 public:
@@ -38,26 +59,26 @@ public:
 
     virtual ~AnalyserNode();
 
-    unsigned fftSize() const { return m_analyser.fftSize(); }
+    unsigned fftSize() const;
     ExceptionOr<void> setFftSize(unsigned);
 
-    unsigned frequencyBinCount() const { return m_analyser.frequencyBinCount(); }
+    unsigned frequencyBinCount() const;
 
     ExceptionOr<void> setMinMaxDecibels(double minDecibels, double maxDecibels);
     
     ExceptionOr<void> setMinDecibels(double);
-    double minDecibels() const { return m_analyser.minDecibels(); }
+    double minDecibels() const;
 
     ExceptionOr<void> setMaxDecibels(double);
-    double maxDecibels() const { return m_analyser.maxDecibels(); }
+    double maxDecibels() const;
 
     ExceptionOr<void> setSmoothingTimeConstant(double);
-    double smoothingTimeConstant() const { return m_analyser.smoothingTimeConstant(); }
+    double smoothingTimeConstant() const;
 
-    void getFloatFrequencyData(const Ref<JSC::Float32Array>& array) { m_analyser.getFloatFrequencyData(array.get()); }
-    void getByteFrequencyData(const Ref<JSC::Uint8Array>& array) { m_analyser.getByteFrequencyData(array.get()); }
-    void getFloatTimeDomainData(const Ref<JSC::Float32Array>& array) { m_analyser.getFloatTimeDomainData(array.get()); }
-    void getByteTimeDomainData(const Ref<JSC::Uint8Array>& array) { m_analyser.getByteTimeDomainData(array.get()); }
+    void getFloatFrequencyData(const Ref<JSC::Float32Array>&);
+    void getByteFrequencyData(const Ref<JSC::Uint8Array>&);
+    void getFloatTimeDomainData(const Ref<JSC::Float32Array>&);
+    void getByteTimeDomainData(const Ref<JSC::Uint8Array>&);
 
 private:
     AnalyserNode(BaseAudioContext&);
@@ -70,7 +91,7 @@ private:
     NODELETE bool requiresTailProcessing() const final;
     NODELETE bool propagatesSilence() const final;
 
-    RealtimeAnalyser m_analyser;
+    std::unique_ptr<AudioDSPSwiftState<AnalyserKernel>> m_swift;
 };
 
 } // namespace WebCore

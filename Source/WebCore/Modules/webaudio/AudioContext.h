@@ -48,10 +48,7 @@ class MediaStreamAudioSourceNode;
 struct AudioContextOptions;
 struct AudioTimestamp;
 
-using MediaSessionWeakVector = Vector<WeakPtr<PlatformMediaSessionInterface>>;
-using MediaSessionWeakPtr = WeakPtr<PlatformMediaSessionInterface>;
-
-class SWIFT_PRIVATE_FILEID("WebCore/C1h.swift") AudioContext final
+class SWIFT_PRIVATE_FILEID("WebCore/AudioContext.swift") AudioContext final
     : public BaseAudioContext
     , public MediaProducer
     , public MediaCanStartListener
@@ -113,6 +110,11 @@ public:
     void removeBehaviorRestriction(BehaviorRestrictions restriction) { m_restrictions.remove(restriction); }
 
     void defaultDestinationWillBecomeConnected();
+
+    // FIXME: (rdar://194871697) Swift must not read this class's stored fields, so it reads these members through accessors.
+    PlatformMediaSession& mediaSession() const { return m_mediaSession.get(); }
+    bool wasSuspendedByScript() const { return m_wasSuspendedByScript; }
+    void setCanOverrideBackgroundPlaybackRestriction(bool value) { m_canOverrideBackgroundPlaybackRestriction = value; }
 
 #if PLATFORM(IOS_FAMILY)
     const String& sceneIdentifier() const LIFETIME_BOUND final;
@@ -184,6 +186,8 @@ private:
 
     // MediaCanStartListener.
     void mediaCanStart(Document&) final;
+    // FIXME: (rdar://130765784) Swift cannot compare two Documents by identity, so it calls this for mediaCanStart()'s assertion.
+    NODELETE bool isContextDocument(const Document& other) const { return &other == document(); }
 
     // ActiveDOMObject
     void stop() final;

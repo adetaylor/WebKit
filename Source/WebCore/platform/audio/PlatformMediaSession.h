@@ -29,7 +29,7 @@
 
 namespace WebCore {
 
-class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") PlatformMediaSession : public PlatformMediaSessionInterface {
+class SWIFT_PRIVATE_FILEID("WebCore/PlatformMediaSession.swift") WEBCORE_EXPORT PlatformMediaSession : public PlatformMediaSessionInterface {
     WTF_MAKE_TZONE_ALLOCATED(PlatformMediaSession);
 public:
     static Ref<PlatformMediaSession> create(PlatformMediaSessionClient& client)
@@ -79,6 +79,9 @@ public:
     uint64_t logIdentifier() const override;
     ASCIILiteral logClassName() const override { return "PlatformMediaSession"_s; }
     WTFLogChannel& logChannel() const override;
+    // Whether logFromSwift would log, so Swift builds its method name and message only then.
+    bool willLogCall() const { return logger().willLog(logChannel(), WTFLogLevel::Always, std::nullopt); }
+    void logFromSwift(const String& method, const String& message) const;
 #endif
 
     bool canPlayConcurrently(const PlatformMediaSessionInterface&) const final;
@@ -101,6 +104,8 @@ protected:
 private:
     bool processClientWillPausePlayback(DelayCallingUpdateNowPlaying);
     NODELETE size_t activeInterruptionCount() const;
+
+    void pushInterruption(InterruptionType, bool ignored);
 
     State m_state { State::Idle };
     State m_stateToRestore { State::Idle };

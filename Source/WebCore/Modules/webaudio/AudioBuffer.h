@@ -47,12 +47,13 @@ template<typename> class ExceptionOr;
 
 // Destruction is marshalled to the main thread because the final deref may happen on the audio
 // thread, and releasing the channels touches Float32Array / JS wrappers.
-class WEBCORE_EXPORT AudioBuffer : public ScriptWrappable, public ThreadSafeRefCounted<AudioBuffer, WTF::DestructionThread::Main> {
+class SWIFT_PRIVATE_FILEID("WebCore/AudioBuffer.swift") WEBCORE_EXPORT AudioBuffer : public ScriptWrappable, public ThreadSafeRefCounted<AudioBuffer, WTF::DestructionThread::Main> {
     WTF_MAKE_TZONE_ALLOCATED(AudioBuffer);
 public:
     enum class LegacyPreventDetaching : bool { No, Yes };
     static RefPtr<AudioBuffer> create(unsigned numberOfChannels, size_t numberOfFrames, float sampleRate, LegacyPreventDetaching = LegacyPreventDetaching::No);
     static ExceptionOr<Ref<AudioBuffer>> create(const AudioBufferOptions&);
+    static ExceptionOr<void> checkOptions(unsigned numberOfChannels, unsigned length, float sampleRate);
     // Returns nullptr if data is not a valid audio file.
     static RefPtr<AudioBuffer> createFromAudioFileData(std::span<const uint8_t> data, bool mixToMono, float sampleRate);
 
@@ -104,6 +105,21 @@ private:
     explicit AudioBuffer(AudioBus&);
 
     void invalidate();
+
+    // The array-taking bodies of copyFromChannel() and copyToChannel(), in Swift.
+    // FIXME: Swift cannot implement a member that takes an rvalue reference, so those two forward here.
+    ExceptionOr<void> copyFromChannelTo(Float32Array&, unsigned channelNumber, unsigned bufferOffset);
+    ExceptionOr<void> copyToChannelFrom(Float32Array&, unsigned channelNumber, unsigned bufferOffset);
+
+    // What those two bodies use, with a channel index that is in range: the channel's length, and a memmove of count
+    // samples between the channel and an array, which may be the channel's own.
+    // FIXME: A Swift read of m_channels refs and derefs the channel's Float32Array, and Swift has no move between two
+    // spans that may overlap, so these are C++.
+    NODELETE size_t channelLength(unsigned channelIndex) const;
+    void moveSamplesFromChannel(unsigned channelIndex, size_t channelOffset, Float32Array& destination, size_t count);
+    void moveSamplesToChannel(unsigned channelIndex, size_t channelOffset, Float32Array& source, size_t count);
+
+    SWIFT_UNSAFE NODELETE void markBuffersAsNonDetachableWithLock() WTF_REQUIRES_LOCK(m_channelsLock);
 
     NODELETE bool hasDetachedChannelBuffer() const;
 

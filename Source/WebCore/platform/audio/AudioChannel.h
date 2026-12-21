@@ -115,21 +115,6 @@ public:
 
     bool isSilent() const { return m_silent; }
 
-    // Scales all samples by the same amount.
-    void scale(float scale);
-
-    // A simple memcpySpan() from the source channel
-    void copyFrom(const AudioChannel* sourceChannel);
-
-    // Copies the given range from the source channel.
-    void copyFromRange(const AudioChannel* sourceChannel, unsigned startFrame, unsigned endFrame);
-
-    // Sums (with unity gain) from the source channel.
-    void sumFrom(const AudioChannel* sourceChannel);
-
-    // Returns maximum absolute value (useful for normalization).
-    float maxAbsValue() const;
-
 private:
     std::unique_ptr<AudioFloatArray> m_memBuffer;
     std::span<float> m_span;

@@ -53,10 +53,6 @@ public:
     NODELETE std::span<const typename Adaptor::Type> typedSpan() const { return unsafeMakeSpan(data(), length()); }
     NODELETE std::span<typename Adaptor::Type> typedMutableSpan() { return unsafeMakeSpan(data(), length()); }
 
-    // Bounds-checked element access for Swift.
-    typename Adaptor::Type at(size_t index) const { RELEASE_ASSERT(index < length()); return data()[index]; }
-    void setAt(size_t index, typename Adaptor::Type value) const { RELEASE_ASSERT(index < length()); data()[index] = value; }
-
     bool set(GenericTypedArrayView<Adaptor>* array, size_t offset)
     {
         return setImpl(array, offset * sizeof(typename Adaptor::Type));

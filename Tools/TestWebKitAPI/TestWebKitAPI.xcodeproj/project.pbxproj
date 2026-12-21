@@ -590,6 +590,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				"Testing+Extras.swift",
+				WebCore/cocoa/AudioSessionObserverTests.swift,
 				WebCore/cocoa/FormatDescriptionUtilitiesTests.swift,
 				WebCore/cocoa/WebAVPlayerLayerTests.mm,
 				WebCore/ISOBoxTests.swift,

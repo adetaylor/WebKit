@@ -44,7 +44,7 @@ template<typename> class ExceptionOr;
 // It is ref'd from the audio thread (PannerNode), so refcounting must be atomic. Destruction is
 // marshalled to the main thread because releasing the AudioParams must happen there.
 
-class AudioListener : public ThreadSafeRefCounted<AudioListener, WTF::DestructionThread::Main> {
+class SWIFT_PRIVATE_FILEID("WebCore/AudioParam.swift") AudioListener : public ThreadSafeRefCounted<AudioListener, WTF::DestructionThread::Main> {
 public:
     static Ref<AudioListener> create(BaseAudioContext& context)
     {
@@ -98,6 +98,8 @@ protected:
     explicit AudioListener(BaseAudioContext&);
 
 private:
+    // AudioParam::setValueAtTime(), with its result as the ExceptionOr<void> the Swift setters return.
+    ExceptionOr<void> scheduleValueAtTime(AudioParam&, float value, double time);
 
     const Ref<AudioParam> m_positionX;
     const Ref<AudioParam> m_positionY;

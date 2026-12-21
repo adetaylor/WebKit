@@ -31,18 +31,25 @@ namespace WebCore {
 // AudioBasicInspectorNode is an AudioNode with one input and one output where the output might not necessarily connect to another node's input.
 // If the output is not connected to any other node, then the AudioBasicInspectorNode's processIfNecessary() function will be called automatically by
 // AudioContext before the end of each render quantum so that it can inspect the audio stream.
-class AudioBasicInspectorNode : public AudioNode {
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") AudioBasicInspectorNode : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(AudioBasicInspectorNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioBasicInspectorNode);
 public:
     AudioBasicInspectorNode(BaseAudioContext&, NodeType);
+    ~AudioBasicInspectorNode() override; // Out of line, first of the virtuals: the class's key function stays C++, not the Swift checkNumberOfChannelsForInput() below.
+
+    // What the Swift updatePullStatus reads and writes of the node: whether it is pulled automatically (see m_needAutomaticPull)
+    // and whether its output, if it has one, is connected.
+    NODELETE bool needAutomaticPull() const { return m_needAutomaticPull; }
+    NODELETE void setNeedAutomaticPull(bool needAutomaticPull) { m_needAutomaticPull = needAutomaticPull; }
+    bool isOutputConnected();
 
 protected:
     bool m_needAutomaticPull { false }; // When setting to true, AudioBasicInspectorNode will be pulled automatically by AudioContext before the end of each render quantum.
-    void checkNumberOfChannelsForInput(AudioNodeInput*) override;
+    SWIFT_UNSAFE void checkNumberOfChannelsForInput(AudioNodeInput*) override;
 
 private:
-    void pullInputs(size_t framesToProcess) override;
+    SWIFT_UNSAFE void pullInputs(size_t framesToProcess) override;
 
     void updatePullStatus() override;
 };

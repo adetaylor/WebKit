@@ -1,3 +1,4 @@
+// Copyright (C) 2011 Google Inc. All rights reserved.
 // Copyright (C) 2026 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -20,17 +21,41 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// WaveShaperDSPKernel's processing, with the up- and down-samplers its oversampling uses. WaveShaperProcessor owns the
-// curve and holds its lock while a kernel processes, so each call receives the curve as a span. The samplers and their
-// buffers are allocated when oversampling is first enabled and kept from then on. Multiply-adds are fused where
-// Clang's -ffp-contract=on fuses them (addingContractedProduct).
+// WaveShaperProcessor's per-channel processing, with the up- and down-samplers its oversampling uses. The samplers
+// and their buffers are allocated when oversampling is first enabled and kept from then on. Multiply-adds are fused
+// where Clang's -ffp-contract=on fuses them (addingContractedProduct).
 //
 // FIXME: (rdar://186723514) Receiving a std::span safely.
 // Each @_expose(Cxx) function views its std::span parameters through Span(_unsafeCxxSpan:). The C++ caller owns every
 // buffer, allocated at its length for the call; nothing else writes one during it (the Swift calls no C++) or reads an
-// output; the elements have no invalid bit patterns; and no input overlaps an output (an input that is the output comes
-// as an empty span, see inputUnlessOutput).
+// output; the elements have no invalid bit patterns; and no input overlaps an output.
 
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
@@ -67,9 +92,8 @@ struct WaveShaperBlockConvolver<let blockSize: Int, let bufferSize: Int>: ~Copya
     /// `destination` holds `source.count` frames; a source that is not one block, or a kernel longer than one, does
     /// nothing.
     // FIXME: Not @inline(always), as the samplers' process functions are: inlined into the down-sampler's, the
-    // history's bounds checks are hoisted above the span they check, and the SIL verifier stops an assertions toolchain
-    // (KIT docs/interop-limitations.md, "BoundsCheckOpts hoists a MutableSpan's bounds check above the span"). One
-    // call a block, to a whole convolution.
+    // history's bounds checks are hoisted above the span they check, and the SIL verifier stops an assertions toolchain.
+    // BoundsCheckOpts hoists a MutableSpan's bounds check above the span. One call a block, to a whole convolution.
     mutating func process(kernel: Span<Float>, source: Span<Float>, destination: inout MutableSpan<Float>) {
         guard source.count == blockSize, kernel.count <= blockSize else {
             return
@@ -83,7 +107,7 @@ struct WaveShaperBlockConvolver<let blockSize: Int, let bufferSize: Int>: ~Copya
     }
 }
 
-/// Blackman window parameters, as both samplers compute them.
+// Blackman window parameters.
 private let blackmanAlpha = 0.16
 private let blackmanA0 = 0.5 * (1.0 - blackmanAlpha)
 private let blackmanA1 = 0.5
@@ -108,7 +132,9 @@ struct WaveShaperUpSampler<let blockSize: Int, let bufferSize: Int>: ~Copyable {
     private var kernel = [128 of Float](repeating: 0)
     private var convolver = WaveShaperBlockConvolver<blockSize, bufferSize>()
     private var tempBuffer = [blockSize of Float](repeating: 0)
-    // Delay line for the even output frames, matching the linear phase delay of the kernel.
+    // Delay line for generating the even sample-frames of the output.
+    // The source samples are delayed exactly to match the linear phase delay of the FIR filter (convolution)
+    // used to generate the odd sample-frames of the output.
     private var inputBuffer = [bufferSize of Float](repeating: 0)
 
     init() {
@@ -121,7 +147,8 @@ struct WaveShaperUpSampler<let blockSize: Int, let bufferSize: Int>: ~Copyable {
             // Compute the sinc() with offset.
             let s = Double.pi * (Double(i - halfSize) - subsampleOffset)
             let sinc = s == 0 ? 1.0 : sin(s) / s
-            // Window the sinc() function, the window matching its offset.
+            // Compute Blackman window, matching the offset of the sinc().
+            // Window the sinc() function.
             kernelSpan[i] = Float(sinc * blackmanWindow((Double(i) - subsampleOffset) / Double(n)))
         }
     }
@@ -138,6 +165,7 @@ struct WaveShaperUpSampler<let blockSize: Int, let bufferSize: Int>: ~Copyable {
         }
         var input = inputBuffer.mutableSpan
 
+        // Copy source samples to 2nd half of input buffer.
         for i in 0..<blockSize {
             input[blockSize + i] = source[i]
         }
@@ -154,6 +182,7 @@ struct WaveShaperUpSampler<let blockSize: Int, let bufferSize: Int>: ~Copyable {
             destination[i * 2 + 1] = oddSamples[i]
         }
 
+        // Copy 2nd half of input buffer to 1st half.
         for i in 0..<blockSize {
             input[i] = input[blockSize + i]
         }
@@ -164,7 +193,7 @@ struct WaveShaperUpSampler<let blockSize: Int, let bufferSize: Int>: ~Copyable {
         inputBuffer = [bufferSize of Float](repeating: 0)
     }
 
-    /// The kernel is linear phase, so its delay is at its centre.
+    // Divide by two since this is a linear phase kernel and the delay is at the center of the kernel.
     static var latencyFrames: Int { waveShaperUpSamplerKernelSize / 2 }
 }
 
@@ -177,12 +206,13 @@ private let waveShaperDownSamplerKernelSize = 256
 struct WaveShaperDownSampler<let halfBlockSize: Int, let blockSize: Int, let bufferSize: Int>: ~Copyable {
     // The odd taps. The even ones are zero except the centre, 0.5, which `process` applies as a delay line.
     private var reducedKernel = [128 of Float](repeating: 0)
-    // Runs at half the source sample-rate.
+    // runs at 1/2 source sample-rate
     private var convolver = WaveShaperBlockConvolver<halfBlockSize, blockSize>()
     private var tempBuffer = [halfBlockSize of Float](repeating: 0)
     // The convolver's output, before the centre tap is added.
     private var convolved = [halfBlockSize of Float](repeating: 0)
-    // Delay line (FIR filter history) for the centre tap.
+    // Used as delay-line (FIR filter history) for the input samples to account for the 0.5 term right in the middle
+    // of the kernel.
     private var inputBuffer = [bufferSize of Float](repeating: 0)
 
     init() {
@@ -193,14 +223,18 @@ struct WaveShaperDownSampler<let halfBlockSize: Int, let blockSize: Int, let buf
         // Half-band filter.
         let sincScaleFactor = 0.5
         var kernelSpan = reducedKernel.mutableSpan
-        // Compute only the odd terms because the even ones are zero, except right in the middle at halfSize.
+        // Compute only the odd terms because the even ones are zero, except
+        // right in the middle at halfSize, which is 0.5 and we'll handle specially during processing
+        // after doing the main convolution using reducedKernel.
         for i in stride(from: 1, to: n, by: 2) {
             // Compute the sinc() with offset.
             let s = sincScaleFactor * Double.pi * Double(i - halfSize)
             var sinc = s == 0 ? 1.0 : sin(s) / s
             sinc *= sincScaleFactor
-            // Window the sinc() function, storing only the odd terms: shifted forward in time by one frame at the
-            // destination sample-rate.
+            // Compute Blackman window, matching the offset of the sinc().
+            // Window the sinc() function.
+            // Then store only the odd terms in the kernel.
+            // In a sense, this is shifting forward in time by one sample-frame at the destination sample-rate.
             kernelSpan[(i - 1) / 2] = Float(sinc * blackmanWindow(Double(i) / Double(n)))
         }
     }
@@ -217,29 +251,33 @@ struct WaveShaperDownSampler<let halfBlockSize: Int, let blockSize: Int, let buf
         }
         var input = inputBuffer.mutableSpan
 
+        // Copy source samples to 2nd half of input buffer.
         for i in 0..<blockSize {
             input[blockSize + i] = source[i]
         }
 
-        // Copy the odd sample-frames from source, delayed by one sample-frame (destination sample-rate) to match
-        // shifting forward in time in reducedKernel.
+        // Copy the odd sample-frames from source, delayed by one sample-frame (destination sample-rate)
+        // to match shifting forward in time in reducedKernel.
         var oddSamples = tempBuffer.mutableSpan
         for i in 0..<halfBlockSize {
             oddSamples[i] = input[blockSize - 1 + i * 2]
         }
 
-        // Actually process oddSamples with reducedKernel for efficiency. The theoretical kernel is double this size
-        // with 0 values for even terms (except center).
+        // Actually process oddSamples with reducedKernel for efficiency.
+        // The theoretical kernel is double this size with 0 values for even terms (except center).
         var output = convolved.mutableSpan
         convolver.process(kernel: reducedKernel.span, source: oddSamples.span, destination: &output)
 
-        // Now, account for the 0.5 term right in the middle of the kernel: a delay line of halfSize source frames,
-        // scaled by 0.5, computed in double.
+        // Now, account for the 0.5 term right in the middle of the kernel.
+        // This amounts to a delay-line of length halfSize (at the source sample-rate),
+        // scaled by 0.5.
         for i in 0..<halfBlockSize {
             let delayed = Double(input[blockSize - halfSize + i * 2])
+            // Sum into the destination.
             destination[i] = Float(Double(output[i]).addingContractedProduct(0.5, delayed))
         }
 
+        // Copy 2nd half of input buffer to 1st half.
         for i in 0..<blockSize {
             input[i] = input[blockSize + i]
         }
@@ -250,17 +288,17 @@ struct WaveShaperDownSampler<let halfBlockSize: Int, let blockSize: Int, let buf
         inputBuffer = [bufferSize of Float](repeating: 0)
     }
 
-    /// Half the reduced kernel, at the destination sample-rate.
+    // Divide by two since this is a linear phase kernel and the delay is at the center of the kernel.
     static var latencyFrames: Int { waveShaperDownSamplerKernelSize / 2 / 2 }
 }
 
 // MARK: - Wave shaping
 
-/// The frames of one render quantum (AudioUtilities::renderQuantumSize), which oversampling requires.
-private let waveShaperRenderQuantumSize = 128
+/// The frames of one render quantum, which oversampling requires.
+private let waveShaperRenderQuantumSize = WebCore.AudioUtilities.renderQuantumSize
 
-/// The oversampling modes, with the values of WaveShaperProcessor::OverSampleType (a static_assert checks them).
-private enum WaveShaperOverSample: UInt8 {
+/// The oversampling modes: OverSampleType's None, 2x and 4x.
+enum WaveShaperOverSample: UInt8 {
     case none = 0
     case twice = 1
     case fourTimes = 2
@@ -269,7 +307,7 @@ private enum WaveShaperOverSample: UInt8 {
 /// The curve value for one input frame.
 @inline(always)
 private func waveShaperCurveValue(_ input: Float, _ curve: Span<Float>) -> Float {
-    if !input.isFinite {
+    guard input.isFinite else {
         return 0
     }
     // Clamp the input to [-1, 1].
@@ -387,7 +425,8 @@ private func waveShaperApplyCurve4InPlace(_ buffer: inout MutableSpan<Float>, fr
 }
 
 /// Copies `source` into the front of `destination`, which must have room for it: thirty-two frames at a time, then
-/// the rest: MutableSpan has no bulk copy yet, so this is the widest copy the public API offers without unsafe.
+/// the rest.
+// FIXME: MutableSpan has no public bulk copy from a Span (rdar://162375123).
 @inline(always)
 private func waveShaperCopy(_ source: Span<Float>, _ destination: inout MutableSpan<Float>) {
     let count = source.count
@@ -448,7 +487,8 @@ struct WaveShaperOversampling: ~Copyable {
     }
 
     static var latencyFrames4x: Int {
-        // The second stage runs at twice the rate: divide by 2 to get back down to the regular sample-rate.
+        // Account for second stage upsampling.
+        // and divide by 2 to get back down to the regular sample-rate.
         let secondStage = WaveShaperUpSampler<256, 512>.latencyFrames + WaveShaperDownSampler<256, 512, 1024>.latencyFrames
         return latencyFrames2x + secondStage / 2
     }
@@ -517,14 +557,8 @@ final class WaveShaperOversamplingStorage {
     var state = WaveShaperOversampling()
 }
 
-/// The state of one channel of WaveShaperDSPKernel: the oversampling state, allocated by
-/// `waveShaperEnableOversampling`.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public struct WaveShaperKernel {
+/// The state of one channel of WaveShaperProcessorState: the oversampling state, allocated by `enableOversampling`.
+struct WaveShaperKernel {
     private var oversampling: WaveShaperOversamplingStorage?
 
     init() {}
@@ -536,56 +570,73 @@ public struct WaveShaperKernel {
         }
     }
 
-    /// `source` is the input's first frames, `destination` the output channel; they are different buffers; an
-    /// oversample value that is not an OverSampleType does nothing.
-    mutating func process(_ curve: Span<Float>, _ oversample: UInt8, _ source: Span<Float>, _ destination: inout MutableSpan<Float>) {
-        switch WaveShaperOverSample(rawValue: oversample) {
-        case .none?:
-            waveShaperApplyCurve(source, &destination, curve)
-        case .twice?:
-            oversampling!.state.process2x(source, &destination, curve)
-        case .fourTimes?:
-            oversampling!.state.process4x(source, &destination, curve)
-        case nil:
-            break
-        }
-    }
-
-    /// `process`, or `processInPlace` for the first `count` frames when `source` is the destination (an empty span);
-    /// no oversampling and no curve is a copy, or nothing in place, without a call into `process`.
+    /// Processes one channel.
+    ///
+    /// `source` is the input's first `frames` frames, or nil when the input is the output, and `destination` is the
+    /// output channel. No oversampling and no curve copies the input, or leaves the channel as it is in place, without
+    /// a call into `process`.
     @inline(always)
-    mutating func processSpans(
-        _ curve: Span<Float>, _ oversample: UInt8, _ source: Span<Float>, _ destination: inout MutableSpan<Float>,
-        _ count: Int
+    mutating func processChannel(
+        _ curve: Span<Float>,
+        _ oversample: WaveShaperOverSample,
+        _ source: Span<Float>?,
+        _ destination: inout MutableSpan<Float>,
+        frames: Int
     ) {
-        let inPlace = audioInputIsOutput(source, count)
-        if oversample == WaveShaperOverSample.none.rawValue && curve.isEmpty {
-            if inPlace {
-                precondition(count >= 0 && count <= destination.count)
-            } else {
+        if oversample == .none && curve.isEmpty {
+            if let source {
                 waveShaperCopy(source, &destination)
             }
             return
         }
-        if inPlace {
-            processInPlace(curve, oversample, &destination, frames: count)
-        } else {
+        if let source {
             process(curve, oversample, source, &destination)
+        } else {
+            processInPlace(curve, oversample, &destination, frames: frames)
+        }
+    }
+
+    /// The oversampling state, which `enableOversampling` allocates before any oversampled processing.
+    @inline(always)
+    private func oversamplingStorage() -> WaveShaperOversamplingStorage {
+        guard let oversampling else {
+            preconditionFailure("WaveShaperKernel oversampling with no samplers")
+        }
+        return oversampling
+    }
+
+    /// `source` is the input's first frames, `destination` the output channel; they are different buffers.
+    private mutating func process(
+        _ curve: Span<Float>,
+        _ oversample: WaveShaperOverSample,
+        _ source: Span<Float>,
+        _ destination: inout MutableSpan<Float>
+    ) {
+        switch oversample {
+        case .none:
+            waveShaperApplyCurve(source, &destination, curve)
+        case .twice:
+            oversamplingStorage().state.process2x(source, &destination, curve)
+        case .fourTimes:
+            oversamplingStorage().state.process4x(source, &destination, curve)
         }
     }
 
     /// `process` with the source the first `frames` frames of `buffer`, the destination.
-    mutating func processInPlace(_ curve: Span<Float>, _ oversample: UInt8, _ buffer: inout MutableSpan<Float>, frames: Int) {
+    private mutating func processInPlace(
+        _ curve: Span<Float>,
+        _ oversample: WaveShaperOverSample,
+        _ buffer: inout MutableSpan<Float>,
+        frames: Int
+    ) {
         precondition(frames >= 0 && frames <= buffer.count)
-        switch WaveShaperOverSample(rawValue: oversample) {
-        case .none?:
+        switch oversample {
+        case .none:
             waveShaperApplyCurveInPlace(&buffer, frames: frames, curve)
-        case .twice?:
-            oversampling!.state.process2xInPlace(&buffer, frames: frames, curve)
-        case .fourTimes?:
-            oversampling!.state.process4xInPlace(&buffer, frames: frames, curve)
-        case nil:
-            break
+        case .twice:
+            oversamplingStorage().state.process2xInPlace(&buffer, frames: frames, curve)
+        case .fourTimes:
+            oversamplingStorage().state.process4xInPlace(&buffer, frames: frames, curve)
         }
     }
 
@@ -596,129 +647,27 @@ public struct WaveShaperKernel {
 
     /// The latency of `oversample` in frames; the samplers exist whenever oversampling is on, and their latency does
     /// not depend on their state, so this does not read them.
-    static func latencyFrames(_ oversample: UInt8) -> Int {
-        switch WaveShaperOverSample(rawValue: oversample) {
-        case .none?, nil:
+    static func latencyFrames(_ oversample: WaveShaperOverSample) -> Int {
+        switch oversample {
+        case .none:
             0
-        case .twice?:
+        case .twice:
             WaveShaperOversampling.latencyFrames2x
-        case .fourTimes?:
+        case .fourTimes:
             WaveShaperOversampling.latencyFrames4x
         }
     }
-}
-
-/// Creates the state of one channel, without the samplers.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func makeWaveShaperKernel() -> WaveShaperKernel {
-    WaveShaperKernel()
-}
-
-/// Allocates the samplers that oversampling uses, if they do not exist yet.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func waveShaperEnableOversampling(_ kernel: inout WaveShaperKernel) {
-    kernel.enableOversampling()
-}
-
-/// Shapes the `count` frames of `source` into `destination` with `curve` and WaveShaperProcessor's OverSampleType value
-/// `oversample`; a source that is the destination comes as an empty span (inputUnlessOutput), and the destination's
-/// first `count` frames are shaped in place.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func waveShaperProcess(
-    _ kernel: inout WaveShaperKernel,
-    _ curve: AudioDSPSpanConstFloat,
-    _ oversample: UInt8,
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat,
-    _ count: Int
-) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let curveSpan = unsafe Span<Float>(_unsafeCxxSpan: curve)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    kernel.processSpans(curveSpan, oversample, sourceSpan, &destinationSpan, count)
-}
-
-/// Resets the samplers if they exist.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func waveShaperReset(_ kernel: inout WaveShaperKernel) {
-    kernel.reset()
-}
-
-/// The latency of WaveShaperProcessor's OverSampleType value `oversample`, in frames.
-@_expose(Cxx)
-public func waveShaperLatencyFrames(_ oversample: UInt8) -> Int {
-    WaveShaperKernel.latencyFrames(oversample)
 }
 
 /// Applies `curve` to the first `min(source.size(), destination.size())` frames of `source`; an empty curve copies
 /// `source`, which `destination` must have room for.
 @_expose(Cxx)
 public func waveShaperProcessCurve(_ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ curve: AudioDSPSpanConstFloat) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
     let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
     var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
     let curveSpan = unsafe Span<Float>(_unsafeCxxSpan: curve)
     waveShaperApplyCurve(sourceSpan, &destinationSpan, curveSpan)
 }
-
-#if hasFeature(Embedded)
-// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
-// Embedded Swift C++ holds a WaveShaperKernel in this box, and calls these forms of its functions.
-@_expose(Cxx)
-public final class WaveShaperKernelBox {
-    var kernel: WaveShaperKernel
-
-    init(_ kernel: consuming WaveShaperKernel) {
-        self.kernel = kernel
-    }
-}
-
-@_expose(Cxx)
-public func makeWaveShaperKernelBox() -> WaveShaperKernelBox {
-    WaveShaperKernelBox(makeWaveShaperKernel())
-}
-
-@_expose(Cxx)
-public func waveShaperEnableOversampling(_ kernel: WaveShaperKernelBox) {
-    waveShaperEnableOversampling(&kernel.kernel)
-}
-
-@_expose(Cxx)
-public func waveShaperProcess(
-    _ kernel: WaveShaperKernelBox,
-    _ curve: AudioDSPSpanConstFloat,
-    _ oversample: UInt8,
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat,
-    _ count: Int
-) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe waveShaperProcess(&kernel.kernel, curve, oversample, source, destination, count)
-}
-
-@_expose(Cxx)
-public func waveShaperReset(_ kernel: WaveShaperKernelBox) {
-    waveShaperReset(&kernel.kernel)
-}
-#endif

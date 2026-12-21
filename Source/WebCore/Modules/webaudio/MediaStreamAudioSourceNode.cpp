@@ -37,6 +37,7 @@
 #include "MediaStream.h"
 #include "MediaStreamAudioSourceOptions.h"
 #include "WebAudioSourceProvider.h"
+#include "WebCore-Swift.h"
 #include <algorithm>
 #include <wtf/Locker.h>
 #include <wtf/TZoneMallocInlines.h>
@@ -77,6 +78,8 @@ MediaStreamAudioSourceNode::MediaStreamAudioSourceNode(BaseAudioContext& context
     : AudioNode(context, NodeTypeMediaStreamAudioSource)
     , m_mediaStream(WTF::move(mediaStream))
     , m_provider(provider)
+    , m_io(MediaStreamSourceIO::create(*this))
+    , m_swift(makeUnique<AudioDSPSwiftState<MediaStreamAudioSourceKernel>>(makeMediaStreamAudioSourceKernel(m_io.ptr())))
 {
     m_provider->setClient(this);
     
@@ -88,50 +91,58 @@ MediaStreamAudioSourceNode::MediaStreamAudioSourceNode(BaseAudioContext& context
 
 MediaStreamAudioSourceNode::~MediaStreamAudioSourceNode()
 {
+    m_io->detach();
     m_provider->setClient(nullptr);
     uninitialize();
 }
 
 void MediaStreamAudioSourceNode::setFormat(size_t numberOfChannels, float sourceSampleRate)
 {
-    // Synchronize with process().
-    Locker locker { m_processLock };
-
-    if (numberOfChannels == m_sourceNumberOfChannels && sourceSampleRate == m_sourceSampleRate)
-        return;
-
-    // The sample-rate must be equal to the context's sample-rate.
-    if (!numberOfChannels || numberOfChannels > AudioContext::maxNumberOfChannels) {
-        // process() will generate silence for these uninitialized values.
+    // The Swift state synchronizes with process() under its Mutex.
+    if (mediaStreamAudioSourceSetFormat(m_swift->kernel, numberOfChannels, sourceSampleRate))
         LOG(Media, "MediaStreamAudioSourceNode::setFormat(%u, %f) - unhandled format change", static_cast<unsigned>(numberOfChannels), sourceSampleRate);
-        m_sourceNumberOfChannels = 0;
+}
+
+void MediaStreamSourceIO::applySourceFormat(unsigned sourceNumberOfChannels, float sourceSampleRate) const
+{
+    CheckedPtr node = m_node.load(std::memory_order_acquire);
+    if (!node)
         return;
+
+    float sampleRate = node->sampleRate();
+    if (sourceSampleRate == sampleRate)
+        node->m_multiChannelResampler = nullptr;
+    else {
+        double scaleFactor = sourceSampleRate / sampleRate;
+        node->m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, sourceNumberOfChannels, AudioUtilities::renderQuantumSize, [checkedNode = CheckedRef { *node }](AudioBus& bus, size_t framesToProcess) {
+            checkedNode->provideInput(bus, framesToProcess);
+        });
     }
-
-    m_sourceNumberOfChannels = numberOfChannels;
-    m_sourceSampleRate = sourceSampleRate;
-
-    updateResamplerIfNeeded(m_sourceNumberOfChannels, sourceSampleRate);
 
     {
         // The context must be locked when changing the number of output channels.
-        Locker contextLocker { context().graphLock() };
+        Locker contextLocker { node->context().graphLock() };
 
         // Do any necesssary re-configuration to the output's number of channels.
-        protect(output(0))->setNumberOfChannels(numberOfChannels);
+        protect(node->output(0))->setNumberOfChannels(sourceNumberOfChannels);
     }
 }
 
-void MediaStreamAudioSourceNode::updateResamplerIfNeeded(unsigned sourceNumberOfChannels, float sourceSampleRate)
+void MediaStreamSourceIO::render(AudioBus& outputBus, size_t numberOfFrames, float sourceSampleRate) const
 {
-    float sampleRate = this->sampleRate();
-    if (sourceSampleRate == sampleRate)
-        m_multiChannelResampler = nullptr;
-    else {
-        double scaleFactor = sourceSampleRate / sampleRate;
-        m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, sourceNumberOfChannels, AudioUtilities::renderQuantumSize, [this, checkedThis = CheckedRef { *this }](AudioBus& bus, size_t framesToProcess) {
-            provideInput(bus, framesToProcess);
-        });
+    CheckedPtr node = m_node.load(std::memory_order_acquire);
+    if (!node) {
+        outputBus.zero();
+        return;
+    }
+
+    if (node->m_multiChannelResampler) {
+        ASSERT_UNUSED(sourceSampleRate, sourceSampleRate != node->sampleRate());
+        node->m_multiChannelResampler->process(outputBus, numberOfFrames);
+    } else {
+        // Bypass the resampler completely if the source is at the context's sample-rate.
+        ASSERT_UNUSED(sourceSampleRate, sourceSampleRate == node->sampleRate());
+        node->provideInput(outputBus, numberOfFrames);
     }
 }
 
@@ -142,34 +153,7 @@ void MediaStreamAudioSourceNode::provideInput(AudioBus& bus, size_t framesToProc
 
 void MediaStreamAudioSourceNode::process(size_t numberOfFrames)
 {
-    Ref outputBus = output(0)->bus();
-
-    // Use tryLock() to avoid contention in the real-time audio thread.
-    // If we fail to acquire the lock then the MediaStream must be in the middle of
-    // a format change, so we output silence in this case.
-    if (!m_processLock.tryLock()) {
-        // We failed to acquire the lock.
-        outputBus->zero();
-        return;
-    }
-    Locker locker { AdoptLock, m_processLock };
-
-    if (!m_sourceNumberOfChannels || !m_sourceSampleRate || m_sourceNumberOfChannels != outputBus->numberOfChannels()) {
-        outputBus->zero();
-        return;
-    }
-
-    if (numberOfFrames > outputBus->length())
-        numberOfFrames = outputBus->length();
-
-    if (m_multiChannelResampler) {
-        ASSERT(m_sourceSampleRate != sampleRate());
-        m_multiChannelResampler->process(outputBus.get(), numberOfFrames);
-    } else {
-        // Bypass the resampler completely if the source is at the context's sample-rate.
-        ASSERT(m_sourceSampleRate == sampleRate());
-        provideInput(outputBus, numberOfFrames);
-    }
+    mediaStreamAudioSourceProcess(m_swift->kernel, protect(output(0)->bus()).ptr(), numberOfFrames);
 }
 
 } // namespace WebCore

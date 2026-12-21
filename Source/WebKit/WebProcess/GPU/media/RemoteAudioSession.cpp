@@ -58,16 +58,13 @@ RemoteAudioSession::RemoteAudioSession(WebProcess& webProcess)
 RemoteAudioSession::~RemoteAudioSession()
 {
     if (auto gpuProcessConnection = m_gpuProcessConnection.get())
-        gpuProcessConnection->messageReceiverMap().removeMessageReceiver(Messages::RemoteAudioSession::messageReceiverName());
+        removeAsMessageReceiver(*gpuProcessConnection);
 
     AudioSession::removeInterruptionObserver(*this);
 }
 
-void RemoteAudioSession::gpuProcessConnectionDidClose(GPUProcessConnection& connection)
+void RemoteAudioSession::removeAsMessageReceiver(GPUProcessConnection& connection)
 {
-    ASSERT(m_gpuProcessConnection.get() == &connection);
-    m_gpuProcessConnection = nullptr;
-    setActive(false);
     connection.messageReceiverMap().removeMessageReceiver(Messages::RemoteAudioSession::messageReceiverName());
 }
 
@@ -98,30 +95,6 @@ RemoteAudioSessionConfiguration& RemoteAudioSession::configuration()
     if (!m_configuration)
         ensureConnection();
     return *m_configuration;
-}
-
-void RemoteAudioSession::setCategory(CategoryType type, Mode mode, RouteSharingPolicy policy)
-{
-#if PLATFORM(COCOA)
-    if (type == m_category && mode == m_mode && policy == m_routeSharingPolicy && !m_isPlayingToBluetoothOverrideChanged)
-        return;
-
-    m_category = type;
-    m_mode = mode;
-    m_routeSharingPolicy = policy;
-    m_isPlayingToBluetoothOverrideChanged = false;
-
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::SetCategory(type, mode, policy), { });
-#else
-    UNUSED_PARAM(type);
-    UNUSED_PARAM(policy);
-#endif
-}
-
-void RemoteAudioSession::setPreferredBufferSize(size_t size)
-{
-    configuration().preferredBufferSize = size;
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::SetPreferredBufferSize(size), { });
 }
 
 Ref<AudioSession::SetActivePromise> RemoteAudioSession::tryToSetActiveInternal(bool active)
@@ -207,40 +180,8 @@ void RemoteAudioSession::removeConfigurationChangeObserver(AudioSessionConfigura
     m_configurationChangeObservers.remove(observer);
 }
 
-void RemoteAudioSession::setIsPlayingToBluetoothOverride(std::optional<bool> value)
+void RemoteAudioSession::notifyConfigurationChangeObservers(bool mutedStateChanged, bool bufferSizeChanged, bool sampleRateChanged, bool routingContextUIDChanged)
 {
-    m_isPlayingToBluetoothOverrideChanged = true;
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::SetIsPlayingToBluetoothOverride(value), { });
-}
-
-AudioSession::CategoryType RemoteAudioSession::category() const
-{
-    return m_category;
-}
-
-AudioSession::Mode RemoteAudioSession::mode() const
-{
-    return m_mode;
-}
-
-void RemoteAudioSession::configurationChanged(RemoteAudioSessionConfiguration&& configuration)
-{
-    bool mutedStateChanged = !m_configuration || configuration.isMuted != (*m_configuration).isMuted;
-    bool bufferSizeChanged = !m_configuration || configuration.bufferSize != (*m_configuration).bufferSize;
-    bool sampleRateChanged = !m_configuration || configuration.sampleRate != (*m_configuration).sampleRate;
-    bool routingContextUIDChanged = !m_configuration || configuration.routingContextUID != (*m_configuration).routingContextUID;
-    bool activeChanged = configuration.isActive != isActive();
-
-    m_configuration = WTF::move(configuration);
-
-    // The GPU process is the source of truth for whether the audio session is active. Mirror it here so
-    // AudioSession::isActive() and its observers see an active-state change the GPU process decided on its
-    // own, such as this process losing the session to another one.
-    if (activeChanged) {
-        setActive(m_configuration->isActive);
-        activeStateChanged();
-    }
-
     m_configurationChangeObservers.forEach([&](auto& observer) {
         if (mutedStateChanged)
             observer.hardwareMutedStateDidChange(*this);
@@ -265,30 +206,6 @@ void RemoteAudioSession::configurationChanged(RemoteAudioSessionConfiguration&& 
     protectedProcess->remoteAudioSessionConfigurationChanged(*m_configuration);
 }
 
-void RemoteAudioSession::beginInterruptionRemote()
-{
-    AudioSession::removeInterruptionObserver(*this);
-    beginInterruption();
-    AudioSession::addInterruptionObserver(*this);
-}
-
-void RemoteAudioSession::endInterruptionRemote(MayResume mayResume)
-{
-    AudioSession::removeInterruptionObserver(*this);
-    endInterruption(mayResume);
-    AudioSession::addInterruptionObserver(*this);
-}
-
-void RemoteAudioSession::beginAudioSessionInterruption()
-{
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::BeginInterruptionRemote(), { });
-}
-
-void RemoteAudioSession::endAudioSessionInterruption(MayResume mayResume)
-{
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::EndInterruptionRemote(mayResume), { });
-}
-
 Ref<AudioSession::CategoryPromise> RemoteAudioSession::systemCategoryForTesting()
 {
     return ensureConnection()->sendWithPromisedReply(Messages::RemoteAudioSessionProxy::SystemCategoryForTesting())->whenSettled(RunLoop::mainSingleton(),
@@ -309,31 +226,10 @@ Ref<AudioSession::ActivationCountPromise> RemoteAudioSession::systemActivationCo
         });
 }
 
-void RemoteAudioSession::beginInterruptionForTesting()
-{
-    m_isInterruptedForTesting = true;
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::TriggerBeginInterruptionForTesting(), { });
-}
-
-void RemoteAudioSession::endInterruptionForTesting()
-{
-    if (!m_isInterruptedForTesting)
-        return;
-
-    m_isInterruptedForTesting = false;
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::TriggerEndInterruptionForTesting(), { });
-}
-
 void RemoteAudioSession::setSceneIdentifier(const String& sceneIdentifier)
 {
     configuration().sceneIdentifier = sceneIdentifier;
     ensureConnection()->send(Messages::RemoteAudioSessionProxy::SetSceneIdentifier(sceneIdentifier), { });
-}
-
-void RemoteAudioSession::setSoundStageSize(AudioSession::SoundStageSize size)
-{
-    configuration().soundStageSize = size;
-    ensureConnection()->send(Messages::RemoteAudioSessionProxy::SetSoundStageSize(size), { });
 }
 
 }

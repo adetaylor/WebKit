@@ -50,7 +50,7 @@ class PlatformMediaSessionInterface;
 struct NowPlayingMetadata;
 struct PlatformMediaConfiguration;
 
-class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") MediaSessionManagerInterface
+class SWIFT_PRIVATE_FILEID("WebCore/MediaSessionManagerInterface.swift") WEBCORE_EXPORT MediaSessionManagerInterface
     : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<MediaSessionManagerInterface>
 #if !RELEASE_LOG_DISABLED
     , private LoggerHelper
@@ -112,6 +112,7 @@ public:
     virtual void processDidResume();
 
     virtual void stopAllMediaPlaybackForProcess();
+    using OptionalMediaSessionGroupIdentifier = std::optional<MediaSessionGroupIdentifier>;
     virtual bool mediaPlaybackIsPaused(std::optional<MediaSessionGroupIdentifier>);
     virtual void pauseAllMediaPlaybackForGroup(std::optional<MediaSessionGroupIdentifier>);
     virtual void suspendAllMediaPlaybackForGroup(std::optional<MediaSessionGroupIdentifier>);
@@ -193,9 +194,9 @@ protected:
 
     virtual WeakListHashSet<PlatformMediaSessionInterface>& sessions() const = 0;
     virtual Vector<WeakPtr<PlatformMediaSessionInterface>> copySessionsToVector() const = 0;
+    static bool isSameSession(const PlatformMediaSessionInterface&, const PlatformMediaSessionInterface&);
 
     void forEachSession(NOESCAPE const Function<void(PlatformMediaSessionInterface&)>&);
-    void forEachSessionInGroup(std::optional<MediaSessionGroupIdentifier>, NOESCAPE const Function<void(PlatformMediaSessionInterface&)>&);
     bool anyOfSessions(NOESCAPE const Function<bool(const PlatformMediaSessionInterface&)>&) const;
     Vector<WeakPtr<PlatformMediaSessionInterface>> sessionsMatching(NOESCAPE const Function<bool(const PlatformMediaSessionInterface&)>&) const;
     WeakPtr<PlatformMediaSessionInterface> firstSessionMatching(NOESCAPE const Function<bool(const PlatformMediaSessionInterface&)>&) const;
@@ -225,12 +226,17 @@ protected:
     uint64_t logIdentifier() const final { return 0; }
     ASCIILiteral logClassName() const override { return "MediaSessionManagerInterface"_s; }
     WTFLogChannel& logChannel() const final;
+    void logFromSwift(const String& method) const;
+    void logFromSwift(const String& method, bool argument) const;
 #endif
 
     bool willLog(WTFLogLevel) const;
+    void logSessionCanProduceAudioChanged() const;
+
+    enum class LoggedSessionChange : uint8_t { Added, Removed, LoggerRemoved };
+    void logSessionChange(LoggedSessionChange, PlatformMediaSessionInterface&) const;
 
 private:
-    bool has(PlatformMediaSessionMediaType) const;
     Ref<GenericPromise> startSessionAdmission(PlatformMediaSessionInterface&, PlatformMediaSessionState stateAtStart);
 
     std::array<MediaSessionRestrictions, static_cast<unsigned>(PlatformMediaSessionMediaType::DOMMediaSession) + 1> m_restrictions;

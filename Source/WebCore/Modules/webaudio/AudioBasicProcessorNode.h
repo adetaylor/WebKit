@@ -24,6 +24,7 @@
 
 #pragma once
 
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioNode.h"
 #include <memory>
 
@@ -31,10 +32,14 @@ namespace WebCore {
 
 class AudioBus;
 class AudioNodeInput;
-class AudioProcessor;
+#if USE(SWIFT_EMBEDDED)
+class AudioProcessorHandleBox;
+#else
+class AudioProcessorHandle;
+#endif
     
 // AudioBasicProcessorNode is an AudioNode with one input and one output where the input and output have the same number of channels.
-class AudioBasicProcessorNode : public AudioNode {
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") AudioBasicProcessorNode : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(AudioBasicProcessorNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioBasicProcessorNode);
 public:
@@ -42,29 +47,35 @@ public:
     virtual ~AudioBasicProcessorNode();
 
     // AudioNode
-    void process(size_t framesToProcess) override;
-    void processOnlyAudioParams(size_t framesToProcess) override;
-    void pullInputs(size_t framesToProcess) override;
-    void initialize() override;
-    void uninitialize() override;
+    SWIFT_UNSAFE void process(size_t framesToProcess) override;
+    SWIFT_UNSAFE void processOnlyAudioParams(size_t framesToProcess) override;
+    SWIFT_UNSAFE void pullInputs(size_t framesToProcess) override;
+    SWIFT_UNSAFE void initialize() override;
+    SWIFT_UNSAFE void uninitialize() override;
 
     // Called in the main thread when the number of channels for the input may have changed.
-    void checkNumberOfChannelsForInput(AudioNodeInput*) override;
+    SWIFT_UNSAFE void checkNumberOfChannelsForInput(AudioNodeInput*) override;
 
     // Returns the number of channels for both the input and the output.
     NODELETE unsigned numberOfChannels();
 
 protected:
-    double tailTime() const override;
-    double latencyTime() const override;
+    SWIFT_UNSAFE double tailTime() const override;
+    SWIFT_UNSAFE double latencyTime() const override;
     bool requiresTailProcessing() const override;
-
-    AudioProcessor* processor() LIFETIME_BOUND { return m_processor.get(); }
-    const AudioProcessor* processor() const LIFETIME_BOUND { return m_processor.get(); }
 
     float noiseInjectionMultiplier() const override { return 0.01; }
 
-    const std::unique_ptr<AudioProcessor> m_processor;
+#if USE(SWIFT_EMBEDDED)
+    const std::unique_ptr<AudioDSPSwiftState<AudioProcessorHandleBox>> m_swiftProcessor;
+#else
+    const std::unique_ptr<AudioDSPSwiftState<AudioProcessorHandle>> m_swiftProcessor;
+#endif
+
+private:
+    bool hasProcessor() const;
+    unsigned processorNumberOfChannels() const;
+    SWIFT_UNSAFE void setProcessorInitialized(bool);
 };
 
 } // namespace WebCore

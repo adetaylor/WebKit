@@ -27,8 +27,10 @@
 
 #if ENABLE(WEB_AUDIO) && ENABLE(VIDEO)
 
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioNode.h"
 #include "AudioSourceProviderClient.h"
+#include "MediaElementSourceIO.h"
 #include "MultiChannelResampler.h"
 #include <memory>
 #include <wtf/Lock.h>
@@ -37,6 +39,7 @@ namespace WebCore {
 
 class AudioContext;
 class HTMLMediaElement;
+class MediaElementAudioSourceKernel;
 struct MediaElementAudioSourceOptions;
 
 class MediaElementAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
@@ -52,21 +55,21 @@ public:
     HTMLMediaElement& mediaElement() LIFETIME_BOUND { return m_mediaElement; }
 
     // AudioNode
-    void process(size_t framesToProcess) final;
+    SWIFT_UNSAFE void process(size_t framesToProcess) final;
     
     // AudioSourceProviderClient
-    void setFormat(size_t numberOfChannels, float sampleRate) final;
-    void ref() const final { AudioNode::ref(); }
-    void deref() const final { AudioNode::deref(); }
+    SWIFT_UNSAFE void setFormat(size_t numberOfChannels, float sampleRate) final;
+    SWIFT_UNSAFE void ref() const final { AudioNode::ref(); }
+    SWIFT_UNSAFE void deref() const final { AudioNode::deref(); }
 
-    Lock& processLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_processLock) { return m_processLock; }
+    // HTMLMediaElement holds it while its media engine changes; process() outputs silence meanwhile.
+    Lock& processLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_engineLock) { return m_engineLock; }
 
 private:
+    friend class MediaElementSourceIO;
+
     MediaElementAudioSourceNode(BaseAudioContext&, Ref<HTMLMediaElement>&&);
     void provideInput(AudioBus&, size_t framesToProcess);
-    // Makes the resampler for a source format, or drops it when the format's rate is the context's. Requires the
-    // node's process lock: the setFormat that holds it is the only caller.
-    SWIFT_UNSAFE void updateResamplerIfNeeded(unsigned sourceNumberOfChannels, double sourceSampleRate) WTF_REQUIRES_LOCK(m_processLock);
 
     double tailTime() const override { return 0; }
     double latencyTime() const override { return 0; }
@@ -78,13 +81,13 @@ private:
     bool wouldTaintOrigin();
 
     const Ref<HTMLMediaElement> m_mediaElement;
-    Lock m_processLock;
+    const Ref<MediaElementSourceIO> m_io;
+    const std::unique_ptr<AudioDSPSwiftState<MediaElementAudioSourceKernel>> m_swift;
+    Lock m_engineLock;
 
-    unsigned m_sourceNumberOfChannels WTF_GUARDED_BY_LOCK(m_processLock) { 0 };
-    double m_sourceSampleRate WTF_GUARDED_BY_LOCK(m_processLock) { 0 };
-    bool m_muted WTF_GUARDED_BY_LOCK(m_processLock) { false };
-
-    std::unique_ptr<MultiChannelResampler> m_multiChannelResampler WTF_GUARDED_BY_LOCK(m_processLock);
+    // Under the Swift state's Mutex, through m_io.
+    // FIXME: Clang's thread-safety analysis cannot see a Swift Mutex, so this has no WTF_GUARDED_BY_LOCK.
+    std::unique_ptr<MultiChannelResampler> m_multiChannelResampler;
 };
 
 } // namespace WebCore

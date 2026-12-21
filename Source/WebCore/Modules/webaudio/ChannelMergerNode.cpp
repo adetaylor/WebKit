@@ -56,6 +56,8 @@ ExceptionOr<Ref<ChannelMergerNode>> ChannelMergerNode::create(BaseAudioContext& 
     return merger;
 }
 
+ChannelMergerNode::~ChannelMergerNode() = default;
+
 ChannelMergerNode::ChannelMergerNode(BaseAudioContext& context, unsigned numberOfInputs)
     : AudioNode(context, NodeTypeChannelMerger)
 {
@@ -69,51 +71,6 @@ ChannelMergerNode::ChannelMergerNode(BaseAudioContext& context, unsigned numberO
 
     Locker contextLocker { context.graphLock() };
     disableOutputs();
-}
-
-void ChannelMergerNode::process(size_t framesToProcess)
-{
-    CheckedPtr output = this->output(0);
-    ASSERT(output);
-    ASSERT_UNUSED(framesToProcess, framesToProcess == output->bus().length());
-    ASSERT(numberOfInputs() == output->numberOfChannels());
-    
-    // Merge all the channels from all the inputs into one output.
-    for (unsigned i = 0; i < numberOfInputs(); ++i) {
-        CheckedPtr input = this->input(i);
-        ASSERT(input->numberOfChannels() == 1u);
-        auto* outputChannel = output->bus().channel(i);
-        if (input->isConnected()) {
-            // The mixing rules will be applied so multiple channels are down-
-            // mixed to mono (when the mixing rule is defined). Note that only
-            // the first channel will be taken for the undefined input channel
-            // layout.
-            //
-            // See:
-            // http://webaudio.github.io/web-audio-api/#channel-up-mixing-and-down-mixing
-            auto* inputChannel = input->bus().channel(0);
-            outputChannel->copyFrom(inputChannel);
-        } else {
-            // If input is unconnected, fill zeros in the channel.
-            outputChannel->zero();
-        }
-    }
-}
-
-ExceptionOr<void> ChannelMergerNode::setChannelCount(unsigned channelCount)
-{
-    if (channelCount != 1)
-        return Exception { ExceptionCode::InvalidStateError, "Channel count cannot be changed from 1."_s };
-    
-    return AudioNode::setChannelCount(channelCount);
-}
-
-ExceptionOr<void> ChannelMergerNode::setChannelCountMode(ChannelCountMode mode)
-{
-    if (mode != ChannelCountMode::Explicit)
-        return Exception { ExceptionCode::InvalidStateError, "Channel count mode cannot be changed from explicit."_s };
-    
-    return AudioNode::setChannelCountMode(mode);
 }
 
 } // namespace WebCore

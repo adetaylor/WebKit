@@ -39,6 +39,13 @@ namespace WebCore {
 class AudioNode;
 class AudioNodeOutput;
 
+// What pull() reads of the input and its node to choose how to render.
+struct AudioNodeInputRenderState {
+    unsigned numberOfRenderingConnections;
+    ChannelCountMode channelCountMode;
+    ChannelInterpretation channelInterpretation;
+};
+
 // An AudioNodeInput represents an input to an AudioNode and can be connected from one or more AudioNodeOutputs.
 // In the case of multiple connections, the input will act as a unity-gain summing junction, mixing all the outputs.
 // The number of channels of the input's bus is the maximum of the number of channels of all its connections.
@@ -49,6 +56,9 @@ class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") AudioNodeInput final : publi
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioNodeInput);
 public:
     NODELETE static Ref<AudioNodeInput> create(AudioNode*);
+    // FIXME: Declared out of line so that the destructor, not didUpdate (which Swift implements), is the key function.
+    // Otherwise the link fails with an undefined typeinfo for AudioSummingJunction, referenced from NodeAPI.swift.o.
+    ~AudioNodeInput() override;
 
     // AudioSummingJunction
     SWIFT_UNSAFE bool canUpdateState() override { return !node()->isMarkedForDeletion(); }
@@ -75,18 +85,26 @@ public:
     // It returns the bus which it rendered into, returning inPlaceBus if in-place processing was performed.
     // Called from context's audio thread.
     SWIFT_UNSAFE AudioBus& pull(AudioBus* inPlaceBus, size_t framesToProcess);
+    // pull() less its result, implemented in Swift (RenderPath.swift).
+    // FIXME: Swift cannot implement a member that returns a foreign reference type without
+    // SWIFT_RETURNS_RETAINED ("which is not yet supported").
+    SWIFT_UNSAFE void pullConnections(AudioNodeInputRenderState, AudioBus* inPlaceBus, size_t framesToProcess);
 
     // bus() contains the rendered audio after pull() has been called for each time quantum.
     // Called from context's audio thread.
-    SWIFT_UNSAFE NODELETE AudioBus& bus();
+    SWIFT_UNSAFE NODELETE AudioBus& bus() LIFETIME_BOUND;
+    // The bus pull() rendered into, chosen by the state pull() branched on rather than by what the input reads now.
+    SWIFT_UNSAFE ALWAYS_INLINE AudioBus& renderedBus(AudioNodeInputRenderState);
 
-    // FIXME: (rdar://192678485) Swift does not import the uniquely owned AudioNodeOutput, so AudioNodeOutput::pull is split over the input.
-    // renderingOutputNode/Bus are output(i)->node() and ->bus(); setRenderingOutputInPlaceBus is pull's isInPlace test
-    // and m_inPlaceBus store. All audio thread, so SWIFT_UNSAFE.
-    SWIFT_UNSAFE AudioNode& renderingOutputNode(unsigned);
-    SWIFT_UNSAFE AudioBus& renderingOutputBus(unsigned);
-    SWIFT_UNSAFE void setRenderingOutputInPlaceBus(unsigned, AudioBus*);
-    SWIFT_UNSAFE NODELETE AudioBus& internalSummingBus();
+    // FIXME: (rdar://192678485) Swift reaches the uniquely owned AudioNodeOutput only through unsafe pointers, so the
+    // input calls its AudioNodeOutput::pull: pullRenderingOutput is that of the rendering output at the index. Audio
+    // thread.
+    SWIFT_UNSAFE ALWAYS_INLINE void pullRenderingOutput(unsigned, AudioBus* inPlaceBus, size_t framesToProcess);
+    // FIXME: (rdar://191135319) Swift retains a reference it holds across a second C++ call, so pull() reads the input's
+    // state in one call and reaches the summing bus through these.
+    SWIFT_UNSAFE ALWAYS_INLINE AudioNodeInputRenderState renderState();
+    SWIFT_UNSAFE ALWAYS_INLINE void zeroInternalSummingBus();
+    SWIFT_UNSAFE ALWAYS_INLINE void sumRenderingOutput(unsigned, ChannelInterpretation);
 
     // updateInternalBus() updates m_internalSummingBus appropriately for the number of channels.
     // This must be called when we own the context's graph lock in the audio thread at the very start or end of the render quantum.
@@ -98,6 +116,10 @@ public:
 private:
     explicit AudioNodeInput(AudioNode*);
 
+    // FIXME: DisableMallocRestrictionsForCurrentThreadScope (wtf/MallocCommon.h:83) has deleted copy and move constructors,
+    // so Swift does not import it, and reallocateInternalSummingBus stays C++.
+    SWIFT_UNSAFE void reallocateInternalSummingBus(unsigned numberOfChannels);
+
     WeakPtr<AudioNode, WeakPtrImplWithEventTargetData> m_node;
 
     // m_disabledOutputs contains the AudioNodeOutputs which are disabled (will not be processed) by the audio graph rendering.
@@ -105,14 +127,11 @@ private:
     // Generally, these represent disabled connections from "notes" which have finished playing but are not yet garbage collected.
     HashSet<AudioNodeOutput*> m_disabledOutputs;
 
-    // Called from context's audio thread.
-    void sumAllConnections(AudioBus& summingBus, size_t framesToProcess);
-
     Ref<AudioBus> m_internalSummingBus;
 } SWIFT_SHARED_REFERENCE(.swiftRef, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 // Inline so Swift can inline them.
-inline AudioBus& AudioNodeInput::bus()
+inline AudioBus& AudioNodeInput::bus() LIFETIME_BOUND
 {
     ASSERT(context());
     ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
@@ -125,41 +144,60 @@ inline AudioBus& AudioNodeInput::bus()
     return m_internalSummingBus;
 }
 
-inline AudioBus& AudioNodeInput::internalSummingBus()
+ALWAYS_INLINE AudioBus& AudioNodeInput::renderedBus(AudioNodeInputRenderState state)
 {
     ASSERT(context());
     ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
+
+    if (state.numberOfRenderingConnections == 1 && state.channelCountMode == ChannelCountMode::Max)
+        SUPPRESS_UNCHECKED_ARG return renderingOutput(0)->bus();
 
     return m_internalSummingBus;
 }
 
-inline AudioNode& AudioNodeInput::renderingOutputNode(unsigned i)
+ALWAYS_INLINE void AudioNodeInput::pullRenderingOutput(unsigned i, AudioBus* inPlaceBus, size_t framesToProcess)
 {
-    ASSERT(context());
-    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
-
-    return *renderingOutput(i)->node();
+    SUPPRESS_UNCHECKED_ARG renderingOutput(i)->pull(inPlaceBus, framesToProcess);
 }
 
-inline AudioBus& AudioNodeInput::renderingOutputBus(unsigned i)
+ALWAYS_INLINE AudioNodeInputRenderState AudioNodeInput::renderState()
 {
     ASSERT(context());
     ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
 
-    return renderingOutput(i)->bus();
+    // Only the audio thread changes the rendering connections, in its pre- and post-render tasks.
+    return { numberOfRenderingConnections(), node()->channelCountMode(), node()->channelInterpretation() };
 }
 
-inline void AudioNodeInput::setRenderingOutputInPlaceBus(unsigned i, AudioBus* inPlaceBus)
+ALWAYS_INLINE void AudioNodeInput::zeroInternalSummingBus()
 {
-    ASSERT(context());
-    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
+    m_internalSummingBus->zero();
+}
 
-    CheckedPtr output = renderingOutput(i);
-    ASSERT(output->renderingFanOutCount() > 0 || output->renderingParamFanOutCount() > 0);
+ALWAYS_INLINE void AudioNodeInput::sumRenderingOutput(unsigned i, ChannelInterpretation interpretation)
+{
+    SUPPRESS_UNCHECKED_ARG m_internalSummingBus->sumFrom(renderingOutput(i)->bus(), interpretation);
+}
 
-    bool isInPlace = inPlaceBus && inPlaceBus->numberOfChannels() == output->numberOfChannels() && (output->renderingFanOutCount() + output->renderingParamFanOutCount()) == 1;
+ALWAYS_INLINE AudioNodeContextTime AudioNode::contextTime() const
+{
+    auto& context = this->context();
+    return { context.currentTime(), context.currentSampleFrame(), context.sampleRate() };
+}
 
-    output->m_inPlaceBus = isInPlace ? inPlaceBus : nullptr;
+ALWAYS_INLINE AudioNodeInput& AudioNode::inputAt(unsigned i)
+{
+    return m_inputs[i].get();
+}
+
+ALWAYS_INLINE AudioBus& AudioNode::inputBus(unsigned i)
+{
+    return inputAt(i).bus();
+}
+
+ALWAYS_INLINE AudioBus& AudioNode::inputRenderedBus(unsigned i, AudioNodeInputRenderState state)
+{
+    return inputAt(i).renderedBus(state);
 }
 
 } // namespace WebCore

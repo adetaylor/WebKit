@@ -159,6 +159,11 @@ private:
     unsigned m_renderingParamFanOutCount { 0 };
 
     HashSet<Ref<AudioParam>> m_params;
+
+    // Read by Swift's fanOutCount(), paramFanOutCount() and disconnectAll*().
+    // They must be called with the context's graph lock: another thread's add or remove under it frees the table.
+    SWIFT_UNSAFE unsigned inputCount() const { return m_inputs.size(); }
+    SWIFT_UNSAFE unsigned paramCount() const { return m_params.size(); }
 } SWIFT_SHARED_REFERENCE(retainAudioNodeOutputChecked, releaseAudioNodeOutputChecked) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 inline AudioBus& AudioNodeOutput::bus() const
@@ -170,6 +175,11 @@ inline AudioBus& AudioNodeOutput::bus() const
 inline AudioBus& AudioNode::outputBus(unsigned i)
 {
     return m_outputs[i]->bus();
+}
+
+inline unsigned AudioNode::outputRenderingFanOutCount(unsigned i)
+{
+    return m_outputs[i]->renderingFanOutCount();
 }
 
 } // namespace WebCore

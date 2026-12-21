@@ -32,7 +32,8 @@
 
 #include "HRTFDatabaseLoader.h"
 
-#include "HRTFDatabase.h"
+#include "HRTFPanner.h"
+#include "WebCore-Swift.h"
 #include <wtf/HashMap.h>
 #include <wtf/MainThread.h>
 #include <wtf/NeverDestroyed.h>
@@ -96,7 +97,7 @@ void HRTFDatabaseLoader::load()
     ASSERT(!isMainThread());
     if (!m_hrtfDatabase.get()) {
         // Load the default HRTF database.
-        m_hrtfDatabase = makeUnique<HRTFDatabase>(m_databaseSampleRate);
+        m_hrtfDatabase = makeUnique<AudioDSPSwiftState<HRTFDatabase>>(loadHRTFDatabase(m_databaseSampleRate, hrtfFFTSizeForSampleRate(m_databaseSampleRate), "Composite"_s));
     }
 }
 

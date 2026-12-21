@@ -1,3 +1,6 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright 2014 The Chromium Authors. All rights reserved.
+// Copyright (C) 2020 Apple Inc. All rights reserved.
 // Copyright (C) 2026 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -20,8 +23,37 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2011 Google Inc. All rights reserved.
+// Copyright (C) 2012 Intel Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
+
+internal import WebCore_Private.Core.AudioBus
 
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
@@ -56,7 +88,7 @@ private func log10(_ x: Float) -> Float { SwiftGlibc.log10f(x) }
 // FIXME: (rdar://186723514) Receiving a std::span safely.
 // Each entry point views its std::span parameters through Span(_unsafeCxxSpan:). The C++ caller owns every buffer,
 // allocated at its length for the call; nothing else writes one during it (the Swift calls no C++) or reads an output;
-// the elements (floats, doubles or Int32) have no invalid bit patterns; and no input overlaps an output.
+// the elements (floats or doubles) have no invalid bit patterns; and no input overlaps an output.
 
 // Plain adds and multiplies are written as fma(x, 1, y) and fma(x, y, -0), which pin the operand order that decides a
 // NaN result's payload.
@@ -115,22 +147,57 @@ private func combineElements<T: BitwiseCopyable>(
     _ input2: Span<T>?,
     _ n2: Int,
     _ output: inout MutableSpan<T>,
+    outputOffset: Int = 0,
     _ combine: (T, T) -> T
 ) {
     let n = n1
     precondition(n2 == n)
-    precondition(output.count >= n)
+    // outputOffset >= 0 and i < n <= output.count - outputOffset, so outputOffset &+ i cannot overflow.
+    precondition(outputOffset >= 0 && n <= output.count - outputOffset)
     if let input1 {
         if let input2 {
-            for i in 0..<n { output[i] = combine(input1[i], input2[i]) }
+            for i in 0..<n { output[outputOffset &+ i] = combine(input1[i], input2[i]) }
         } else {
-            for i in 0..<n { output[i] = combine(input1[i], output[i]) }
+            for i in 0..<n { output[outputOffset &+ i] = combine(input1[i], output[outputOffset &+ i]) }
         }
     } else if let input2 {
-        for i in 0..<n { output[i] = combine(output[i], input2[i]) }
+        for i in 0..<n { output[outputOffset &+ i] = combine(output[outputOffset &+ i], input2[i]) }
     } else {
-        for i in 0..<n { output[i] = combine(output[i], output[i]) }
+        for i in 0..<n { output[outputOffset &+ i] = combine(output[outputOffset &+ i], output[outputOffset &+ i]) }
     }
+}
+
+/// Copies count elements of source from sourceOffset to destination at destinationOffset, in increasing order.
+@inline(always)
+internal func copySpan<T: BitwiseCopyable>(
+    from source: Span<T>,
+    at sourceOffset: Int,
+    to destination: inout MutableSpan<T>,
+    at destinationOffset: Int,
+    count: Int
+) {
+    // each offset >= 0 and i < count <= its span's count - offset, so offset &+ i cannot overflow.
+    precondition(sourceOffset >= 0 && count <= source.count - sourceOffset)
+    precondition(destinationOffset >= 0 && count <= destination.count - destinationOffset)
+    for i in 0..<count { destination[destinationOffset &+ i] = source[sourceOffset &+ i] }
+}
+
+/// Copies count elements of span from `from` down to `to` (to <= from), in increasing order, so any overlap is right.
+@inline(always)
+internal func moveWithin<T: BitwiseCopyable>(_ span: inout MutableSpan<T>, from: Int, to: Int, count: Int) {
+    // each offset >= 0 and i < count <= span.count - offset, so offset &+ i cannot overflow.
+    precondition(to <= from)
+    precondition(from >= 0 && count <= span.count - from)
+    precondition(to >= 0 && count <= span.count - to)
+    for i in 0..<count { span[to &+ i] = span[from &+ i] }
+}
+
+/// Sets count elements of span from offset to zero.
+@inline(always)
+internal func zeroSpan(_ span: inout MutableSpan<Float>, at offset: Int, count: Int) {
+    // offset >= 0 and i < count <= span.count - offset, so offset &+ i cannot overflow.
+    precondition(offset >= 0 && count <= span.count - offset)
+    for i in 0..<count { span[offset &+ i] = 0 }
 }
 
 @inline(always)
@@ -298,28 +365,17 @@ extension VectorMathArithmetic.Cocoa {
         mapElements(input, n, &output) { $0.addingProduct(scalar, 1) }
     }
 
-    /// out[i] = in2[i] - in1[i]: in1 is vDSP_vsub's subtrahend.
-    @inline(always)
-    static func substract(
-        _ input1: Span<Float>?,
-        _ n1: Int,
-        _ input2: Span<Float>?,
-        _ n2: Int,
-        _ output: inout MutableSpan<Float>
-    ) {
-        combineElements(input1, n1, input2, n2, &output) { $1 - $0 }
-    }
-
-    /// out[i] = in1[i] + in2[i] (vDSP_vadd).
+    /// out[outputOffset + i] = in1[i] + in2[i] (vDSP_vadd).
     @inline(always)
     static func add(
         _ input1: Span<Float>?,
         _ n1: Int,
         _ input2: Span<Float>?,
         _ n2: Int,
-        _ output: inout MutableSpan<Float>
+        _ output: inout MutableSpan<Float>,
+        outputOffset: Int = 0
     ) {
-        combineElements(input1, n1, input2, n2, &output) { $1.addingProduct($0, 1) }
+        combineElements(input1, n1, input2, n2, &output, outputOffset: outputOffset) { $1.addingProduct($0, 1) }
     }
 
     /// out[i] = in1[i] + in2[i] (vDSP_vaddD).
@@ -445,27 +501,16 @@ extension VectorMathArithmetic.ARM64 {
         mapElements(input, n, &output) { $0 + scalar }
     }
 
-    /// `*out = *in1 - *in2` (the reverse of the Cocoa operand order).
-    @inline(always)
-    static func substract(
-        _ input1: Span<Float>?,
-        _ n1: Int,
-        _ input2: Span<Float>?,
-        _ n2: Int,
-        _ output: inout MutableSpan<Float>
-    ) {
-        combineElements(input1, n1, input2, n2, &output) { $0 - $1 }
-    }
-
     @inline(always)
     static func add(
         _ input1: Span<Float>?,
         _ n1: Int,
         _ input2: Span<Float>?,
         _ n2: Int,
-        _ output: inout MutableSpan<Float>
+        _ output: inout MutableSpan<Float>,
+        outputOffset: Int = 0
     ) {
-        combineElements(input1, n1, input2, n2, &output) { $0 + $1 }
+        combineElements(input1, n1, input2, n2, &output, outputOffset: outputOffset) { $0 + $1 }
     }
 
     @inline(always)
@@ -566,13 +611,14 @@ extension VectorMathArithmetic.ARM64 {
     }
 
     /// output[i] = sum(signal[i + filterSize - 1 - j] * filter[j]) in order of j from 0, every step contracted, the order of
-    /// the GStreamer ports' unrolled 32, 64 and 128 tap filters as well.
+    /// the GStreamer ports' unrolled 32, 64 and 128 tap filters as well, for the first `count` outputs.
     @inline(always)
-    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ output: inout MutableSpan<Float>) {
+    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ count: Int, _ output: inout MutableSpan<Float>) {
         let filterSize = filter.count
         precondition(filterSize > 0)
-        precondition(signal.count >= output.count + filterSize - 1)
-        for i in 0..<output.count {
+        precondition(output.count >= count)
+        precondition(signal.count >= count + filterSize - 1)
+        for i in 0..<count {
             var sum: Float = 0
             let window = signal.extracting(i..<i + filterSize)
             for j in 0..<filterSize { sum = sum.addingProduct(window[filterSize - 1 - j], filter[j]) }
@@ -643,25 +689,15 @@ extension VectorMathArithmetic.SSE2 {
     }
 
     @inline(always)
-    static func substract(
-        _ input1: Span<Float>?,
-        _ n1: Int,
-        _ input2: Span<Float>?,
-        _ n2: Int,
-        _ output: inout MutableSpan<Float>
-    ) {
-        combineElements(input1, n1, input2, n2, &output) { $0 - $1 }
-    }
-
-    @inline(always)
     static func add(
         _ input1: Span<Float>?,
         _ n1: Int,
         _ input2: Span<Float>?,
         _ n2: Int,
-        _ output: inout MutableSpan<Float>
+        _ output: inout MutableSpan<Float>,
+        outputOffset: Int = 0
     ) {
-        combineElements(input1, n1, input2, n2, &output) { $0 + $1 }
+        combineElements(input1, n1, input2, n2, &output, outputOffset: outputOffset) { $0 + $1 }
     }
 
     @inline(always)
@@ -791,11 +827,12 @@ extension VectorMathArithmetic.SSE2 {
 
     /// As VectorMathArithmetic.ARM64.convolve, rounded at each step.
     @inline(always)
-    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ output: inout MutableSpan<Float>) {
+    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ count: Int, _ output: inout MutableSpan<Float>) {
         let filterSize = filter.count
         precondition(filterSize > 0)
-        precondition(signal.count >= output.count + filterSize - 1)
-        for i in 0..<output.count {
+        precondition(output.count >= count)
+        precondition(signal.count >= count + filterSize - 1)
+        for i in 0..<count {
             var sum: Float = 0
             let window = signal.extracting(i..<i + filterSize)
             for j in 0..<filterSize { sum = sum + window[filterSize - 1 - j] * filter[j] }
@@ -1054,10 +1091,11 @@ enum VDSPReductions {
     /// vDSP_conv(signal, 1, &filter[filter.count - 1], -1, output, 1, output.count, filter.count): output[o] is the sum
     /// over k of signal[o + k] * filter[filter.count - 1 - k], in the library's accumulation order.
     @inline(always)
-    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ output: inout MutableSpan<Float>) {
+    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ count: Int, _ output: inout MutableSpan<Float>) {
         let taps = filter.count
-        let n = output.count
+        let n = count
         precondition(taps > 0)
+        precondition(output.count >= n)
         precondition(signal.count >= n + taps - 1)
         let last = taps - 1
         if taps <= 3 {
@@ -1557,8 +1595,8 @@ extension VectorMathArithmetic.Cocoa {
 
     /// vDSP_conv with the filter read backwards.
     @inline(always)
-    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ output: inout MutableSpan<Float>) {
-        VDSPReductions.convolve(signal, filter, &output)
+    static func convolve(_ signal: Span<Float>, _ filter: Span<Float>, _ count: Int, _ output: inout MutableSpan<Float>) {
+        VDSPReductions.convolve(signal, filter, count, &output)
     }
 
     /// vDSP_vdbcon with a reference of 1.
@@ -1583,70 +1621,12 @@ internal func vmMultiplyByScalarThenAddToOutput(_ input: AudioDSPSpanConstFloat,
 }
 
 @_expose(Cxx)
-internal func vmAddVectorsThenMultiplyByScalar(
-    _ input1: AudioDSPSpanConstFloat,
-    _ input2: AudioDSPSpanConstFloat,
-    _ scalar: Float,
-    _ output: AudioDSPSpanFloat,
-    _ count1: Int,
-    _ count2: Int
-) {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let input1 = unsafe Span<Float>(_unsafeCxxSpan: input1)
-    // Safety: see above.
-    let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
-    // Safety: see above.
-    var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
-    VectorMathPlatform.addVectorsThenMultiplyByScalar(
-        audioInputIsOutput(input1, count1) ? nil : input1,
-        count1,
-        audioInputIsOutput(input2, count2) ? nil : input2,
-        count2,
-        scalar,
-        &output
-    )
-}
-
-@_expose(Cxx)
 internal func vmMultiplyByScalar(_ input: AudioDSPSpanConstFloat, _ count: Int, _ scalar: Float, _ output: AudioDSPSpanFloat) {
     // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     let input = unsafe Span<Float>(_unsafeCxxSpan: input)
     // Safety: see above.
     var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
     VectorMathPlatform.multiplyByScalar(audioInputIsOutput(input, count) ? nil : input, count, scalar, &output)
-}
-
-@_expose(Cxx)
-internal func vmAddScalar(_ input: AudioDSPSpanConstFloat, _ count: Int, _ scalar: Float, _ output: AudioDSPSpanFloat) {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let input = unsafe Span<Float>(_unsafeCxxSpan: input)
-    // Safety: see above.
-    var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
-    VectorMathPlatform.addScalar(audioInputIsOutput(input, count) ? nil : input, count, scalar, &output)
-}
-
-/// VectorMath::substract: in2 - in1 on Cocoa, in1 - in2 elsewhere.
-@_expose(Cxx)
-internal func vmSubstract(
-    _ input1: AudioDSPSpanConstFloat,
-    _ input2: AudioDSPSpanConstFloat,
-    _ output: AudioDSPSpanFloat,
-    _ count1: Int,
-    _ count2: Int
-) {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let input1 = unsafe Span<Float>(_unsafeCxxSpan: input1)
-    // Safety: see above.
-    let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
-    // Safety: see above.
-    var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
-    VectorMathPlatform.substract(
-        audioInputIsOutput(input1, count1) ? nil : input1,
-        count1,
-        audioInputIsOutput(input2, count2) ? nil : input2,
-        count2,
-        &output
-    )
 }
 
 @_expose(Cxx)
@@ -1718,56 +1698,6 @@ internal func vmMultiply(
     )
 }
 
-/// The largest magnitude in the input. `alignment` is the input's offset from a 16-byte boundary, in floats.
-@_expose(Cxx)
-internal func vmMaximumMagnitude(_ input: AudioDSPSpanConstFloat, _ alignment: Int) -> Float {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let input = unsafe Span<Float>(_unsafeCxxSpan: input)
-    return VectorMathPlatform.maximumMagnitude(input, alignment)
-}
-
-/// (realOut, imagOut) = (real1, imag1) * (real2, imag2). `simdAligned`: all six spans start on a 16-byte boundary.
-///
-/// `realOut` and `imagOut` overlap neither each other nor the other part's inputs.
-@_expose(Cxx)
-internal func vmMultiplyComplex(
-    _ real1: AudioDSPSpanConstFloat,
-    _ imag1: AudioDSPSpanConstFloat,
-    _ real2: AudioDSPSpanConstFloat,
-    _ imag2: AudioDSPSpanConstFloat,
-    _ realOut: AudioDSPSpanFloat,
-    _ imagOut: AudioDSPSpanFloat,
-    _ real1Count: Int,
-    _ imag1Count: Int,
-    _ real2Count: Int,
-    _ imag2Count: Int,
-    _ simdAligned: Bool
-) {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let real1 = unsafe Span<Float>(_unsafeCxxSpan: real1)
-    // Safety: see above.
-    let imag1 = unsafe Span<Float>(_unsafeCxxSpan: imag1)
-    // Safety: see above.
-    let real2 = unsafe Span<Float>(_unsafeCxxSpan: real2)
-    // Safety: see above.
-    let imag2 = unsafe Span<Float>(_unsafeCxxSpan: imag2)
-    // Safety: see above.
-    var realOut = unsafe MutableSpan<Float>(_unsafeCxxSpan: realOut)
-    // Safety: see above.
-    var imagOut = unsafe MutableSpan<Float>(_unsafeCxxSpan: imagOut)
-    let counts = VectorMathArithmetic.ComplexCounts(real1: real1Count, imag1: imag1Count, real2: real2Count, imag2: imag2Count)
-    VectorMathPlatform.multiplyComplex(
-        audioInputIsOutput(real1, real1Count) ? nil : real1,
-        audioInputIsOutput(imag1, imag1Count) ? nil : imag1,
-        audioInputIsOutput(real2, real2Count) ? nil : real2,
-        audioInputIsOutput(imag2, imag2Count) ? nil : imag2,
-        counts,
-        &realOut,
-        &imagOut,
-        simdAligned
-    )
-}
-
 @_expose(Cxx)
 internal func vmClamp(_ input: AudioDSPSpanConstFloat, _ count: Int, _ minimum: Float, _ maximum: Float, _ output: AudioDSPSpanFloat) {
     // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
@@ -1777,12 +1707,16 @@ internal func vmClamp(_ input: AudioDSPSpanConstFloat, _ count: Int, _ minimum: 
     VectorMathPlatform.clamp(audioInputIsOutput(input, count) ? nil : input, count, minimum, maximum, &output)
 }
 
-/// The sum of the squares of the input. `alignment` as vmMaximumMagnitude's.
+/// AudioParam's NaN replacement: every NaN in `values` becomes `defaultValue`, in place, on the audio thread.
+///
+/// https://webaudio.github.io/web-audio-api/#computation-of-value
 @_expose(Cxx)
-internal func vmSumOfSquares(_ input: AudioDSPSpanConstFloat, _ alignment: Int) -> Float {
+internal func audioParamReplaceNaNValues(_ values: AudioDSPSpanFloat, _ defaultValue: Float) {
     // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let input = unsafe Span<Float>(_unsafeCxxSpan: input)
-    return VectorMathPlatform.sumOfSquares(input, alignment)
+    var values = unsafe MutableSpan<Float>(_unsafeCxxSpan: values)
+    for index in values.indices where values[index].isNaN {
+        values[index] = defaultValue
+    }
 }
 
 @_expose(Cxx)
@@ -1792,17 +1726,6 @@ internal func vmDotProduct(_ input1: AudioDSPSpanConstFloat, _ input2: AudioDSPS
     // Safety: see above.
     let input2 = unsafe Span<Float>(_unsafeCxxSpan: input2)
     return VectorMathPlatform.dotProduct(input1, input2)
-}
-
-@_expose(Cxx)
-internal func vmConvolve(_ signal: AudioDSPSpanConstFloat, _ filter: AudioDSPSpanConstFloat, _ output: AudioDSPSpanFloat) {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let signal = unsafe Span<Float>(_unsafeCxxSpan: signal)
-    // Safety: see above.
-    let filter = unsafe Span<Float>(_unsafeCxxSpan: filter)
-    // Safety: see above.
-    var output = unsafe MutableSpan<Float>(_unsafeCxxSpan: output)
-    VectorMathPlatform.convolve(signal, filter, &output)
 }
 
 /// out[i] = 20 * log10(in[i]), each port's log10.
@@ -1919,102 +1842,6 @@ private func clampBlocks(
     }
 }
 
-/// out[i] = in1[i] + in2[i], wrapping as vDSP_vaddi does.
-@_expose(Cxx)
-internal func vmAddInt(
-    _ input1: AudioDSPSpanConstInt,
-    _ input2: AudioDSPSpanConstInt,
-    _ output: AudioDSPSpanInt,
-    _ count1: Int,
-    _ count2: Int
-) {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let input1 = unsafe Span<Int32>(_unsafeCxxSpan: input1)
-    // Safety: see above.
-    let input2 = unsafe Span<Int32>(_unsafeCxxSpan: input2)
-    // Safety: see above.
-    var output = unsafe MutableSpan<Int32>(_unsafeCxxSpan: output)
-    combineElements(
-        audioInputIsOutput(input1, count1) ? nil : input1,
-        count1,
-        audioInputIsOutput(input2, count2) ? nil : input2,
-        count2,
-        &output
-    ) { $0 &+ $1 }
-}
-
-// MARK: - ZeroPole
-
-// First-order filter with a zero and a pole and a gain that makes 0 dB at 0 Hz, over the first n frames of `source`
-// (nil: of the destination, in place). The state goes in as scalars and comes back through the inout parameters.
-@inline(always)
-private func zeroPoleFilter(
-    _ source: Span<Float>?,
-    _ destination: inout MutableSpan<Float>,
-    _ n: Int,
-    _ zero: Float,
-    _ pole: Float,
-    _ lastX: Float,
-    _ lastY: Float,
-    _ outLastX: inout Float,
-    _ outLastY: inout Float
-) {
-    precondition(destination.count >= n)
-    let k1 = 1.0 / (1.0 - zero)
-    let k2 = 1.0 - pole
-    var lx = lastX
-    var ly = lastY
-    @inline(always)
-    func step(_ inp: Float) -> Float {
-        // k1 * (inp - zero * lx) and k2 * out1 + pole * ly, contracted as Clang contracts them.
-        let out1 = k1 * inp.addingContractedProduct(-zero, lx)
-        lx = inp
-        let out2 = (pole * ly).addingContractedProduct(k2, out1)
-        ly = out2
-        return out2
-    }
-    if let source {
-        precondition(source.count >= n)
-        for i in 0..<n { destination[i] = step(source[i]) }
-    } else {
-        for i in 0..<n { destination[i] = step(destination[i]) }
-    }
-    outLastX = flushDenormalFloat(lx)
-    outLastY = flushDenormalFloat(ly)
-}
-
-/// ZeroPole::process where `source` and `destination` are different buffers.
-@_expose(Cxx)
-internal func zeroPoleProcess(
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat,
-    _ nFrames: UInt32,
-    _ zero: Float,
-    _ pole: Float,
-    _ lastX: Float,
-    _ lastY: Float,
-    _ outLastX: inout Float,
-    _ outLastY: inout Float
-) {
-    let n = Int(nFrames)
-    guard n > 0 else { return }
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let source = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: see above.
-    var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    zeroPoleFilter(
-        audioInputIsOutput(source, n) ? nil : source,
-        &destination,
-        n,
-        zero,
-        pole,
-        lastX,
-        lastY,
-        &outLastX,
-        &outLastY
-    )
-}
-
 // MARK: - EqualPowerPanner
 
 private let kPiOverTwo = Double.pi / 2.0
@@ -2039,101 +1866,86 @@ private func scaleAndAdd(
     VectorMathPlatform.multiplyByScalarThenAddToVector(source, gain, other, &destination, n)
 }
 
-/// Pans a block with the equal-power gains for `azimuth` (degrees; -180...-90 mirrors to -90...0 and 90...180 to
-/// 90...0).
+/// Pans a block with the equal-power gains for `azimuth` (degrees; -180...-90 mirrors to
+/// -90...0 and 90...180 to 90...0).
 ///
 /// A mono source scales one channel into both outputs; a stereo source at azimuth <= 0 crossfades left into
 /// right, and above 0 right into left.
-@_expose(Cxx)
 internal func eppPan(
     _ azimuth: Double,
-    _ nInputChannels: UInt32,
-    _ srcL: AudioDSPSpanConstFloat,
-    _ srcR: AudioDSPSpanConstFloat,
-    _ dstL: AudioDSPSpanFloat,
-    _ dstR: AudioDSPSpanFloat,
-    _ nFrames: Int32
+    _ inputBus: WebCore.AudioBus,
+    _ outputBus: WebCore.AudioBus,
+    _ n: Int
 ) {
-    let n = Int(nFrames)
-    // n = 0 still reaches the variants' length checks.
-    guard n >= 0 else { return }
+    guard pannerBusesFit(inputBus, outputBus, n) else {
+        return
+    }
+
+    let nCh = Int(inputBus.numberOfChannels())
     // Lower bound -180 then upper bound 180; a NaN becomes -180.
     var az = -180.0 < azimuth ? azimuth : -180.0
     az = az < 180.0 ? az : 180.0
     if az < -90 { az = -180 - az } else if az > 90 { az = 180 - az }
-    let nCh = Int(nInputChannels)
     let pos = nCh == 1 ? (az + 90) / 180 : (az <= 0 ? (az + 90) / 90 : az / 90)
     let gainL = Float(cos(kPiOverTwo * pos))
     let gainR = Float(sin(kPiOverTwo * pos))
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
-    // Safety: see above.
-    let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
-    // Safety: see above.
-    var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
-    // Safety: see above.
-    var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
-    if nCh == 1 {
-        scale(srcL, gainL, &dstL, n)
-        scale(srcL, gainR, &dstR, n)
-    } else if az <= 0 {
-        scaleAndAdd(srcR, gainL, srcL, &dstL, n)
-        scale(srcR, gainR, &dstR, n)
-    } else {
-        scale(srcL, gainL, &dstL, n)
-        scaleAndAdd(srcL, gainR, srcR, &dstR, n)
+    inputBus.withStereoChannels(writingTo: outputBus) { srcL, srcR, dstL, dstR in
+        if nCh == 1 {
+            scale(srcL, gainL, &dstL, n)
+            scale(srcL, gainR, &dstR, n)
+        } else if az <= 0 {
+            scaleAndAdd(srcR, gainL, srcL, &dstL, n)
+            scale(srcR, gainR, &dstR, n)
+        } else {
+            scale(srcL, gainL, &dstL, n)
+            scaleAndAdd(srcL, gainR, srcR, &dstR, n)
+        }
     }
 }
 
 /// As eppPan, with one azimuth per frame and double gains.
-@_expose(Cxx)
 internal func eppPanSampleAccurate(
-    _ azimuthSpan: AudioDSPSpanConstDouble,
-    _ nInputChannels: UInt32,
-    _ srcL: AudioDSPSpanConstFloat,
-    _ srcR: AudioDSPSpanConstFloat,
-    _ dstL: AudioDSPSpanFloat,
-    _ dstR: AudioDSPSpanFloat,
-    _ nFrames: Int32
+    _ azimuths: Span<Double>,
+    _ inputBus: WebCore.AudioBus,
+    _ outputBus: WebCore.AudioBus,
+    _ n: Int
 ) {
-    let n = Int(nFrames)
+    assert(n <= inputBus.length())
+    let nInputChannels = inputBus.numberOfChannels()
+    assert(nInputChannels >= 1)
+    assert(nInputChannels <= 2)
+    assert(outputBus.numberOfChannels() == 2)
+    assert(n <= outputBus.length())
+
     guard n > 0 else { return }
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let azimuths = unsafe Span<Double>(_unsafeCxxSpan: azimuthSpan)
-    // Safety: see above.
-    let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
-    // Safety: see above.
-    let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
-    // Safety: see above.
-    var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
-    // Safety: see above.
-    var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
     let nCh = Int(nInputChannels)
-    // Every span is indexed up to n; the second source only for a stereo source.
-    precondition(n <= azimuths.count && n <= srcL.count && n <= dstL.count && n <= dstR.count)
-    precondition(nCh == 1 || n <= srcR.count)
-    for k in 0..<n {
-        let raw = azimuths[k]
-        // Clamp to [-180, 180]; a NaN stays a NaN.
-        var az = raw < -180 ? -180 : (180 < raw ? 180 : raw)
-        if az < -90 { az = -180 - az } else if az > 90 { az = 180 - az }
-        let pos = nCh == 1 ? (az + 90) / 180 : (az <= 0 ? (az + 90) / 90 : az / 90)
-        let gLD = cos(kPiOverTwo * pos)
-        let gRD = sin(kPiOverTwo * pos)
-        if nCh == 1 {
-            let l = Double(srcL[k])
-            dstL[k] = Float(l * gLD)
-            dstR[k] = Float(l * gRD)
-        } else if raw <= 0 { // branches on the unclamped azimuth
-            let l = Double(srcL[k])
-            let r = Double(srcR[k])
-            dstL[k] = Float(l.addingContractedProduct(r, gLD))
-            dstR[k] = Float(r * gRD)
-        } else {
-            let l = Double(srcL[k])
-            let r = Double(srcR[k])
-            dstL[k] = Float(l * gLD)
-            dstR[k] = Float(r.addingContractedProduct(l, gRD))
+    inputBus.withStereoChannels(writingTo: outputBus) { srcL, srcR, dstL, dstR in
+        // Every span is indexed up to n; the second source only for a stereo source.
+        precondition(n <= azimuths.count && n <= srcL.count && n <= dstL.count && n <= dstR.count)
+        precondition(nCh == 1 || n <= srcR.count)
+        for k in 0..<n {
+            let raw = azimuths[k]
+            // Clamp to [-180, 180]; a NaN stays a NaN.
+            var az = raw < -180 ? -180 : (180 < raw ? 180 : raw)
+            if az < -90 { az = -180 - az } else if az > 90 { az = 180 - az }
+            let pos = nCh == 1 ? (az + 90) / 180 : (az <= 0 ? (az + 90) / 90 : az / 90)
+            let gLD = cos(kPiOverTwo * pos)
+            let gRD = sin(kPiOverTwo * pos)
+            if nCh == 1 {
+                let l = Double(srcL[k])
+                dstL[k] = Float(l * gLD)
+                dstR[k] = Float(l * gRD)
+            } else if raw <= 0 { // branches on the unclamped azimuth
+                let l = Double(srcL[k])
+                let r = Double(srcR[k])
+                dstL[k] = Float(l.addingContractedProduct(r, gLD))
+                dstR[k] = Float(r * gRD)
+            } else {
+                let l = Double(srcL[k])
+                let r = Double(srcR[k])
+                dstL[k] = Float(l * gLD)
+                dstR[k] = Float(r.addingContractedProduct(l, gRD))
+            }
         }
     }
 }
@@ -2148,31 +1960,52 @@ private func stereoPannerClamp(_ value: Double) -> Double {
     return value
 }
 
-/// Equal-power panning with one pan value per frame, -1...1 mapping to 0...pi/2.
-@_expose(Cxx)
-internal func spPanWithSampleAccurateValues(
-    _ srcL: AudioDSPSpanConstFloat,
-    _ srcR: AudioDSPSpanConstFloat,
-    _ nInputChannels: UInt32,
-    _ dstL: AudioDSPSpanFloat,
-    _ dstR: AudioDSPSpanFloat,
-    _ panValues: AudioDSPSpanConstFloat,
-    _ nFrames: Int32
+// A mono or stereo input and a stereo output, each holding the frames to pan, for the equal-power and stereo panners.
+// Buses that fail leave the output as it was, after an assertion.
+private func pannerBusesFit(_ inputBus: WebCore.AudioBus, _ outputBus: WebCore.AudioBus, _ frames: Int) -> Bool {
+    let inputChannels = inputBus.numberOfChannels()
+    let isInputSafe = (inputChannels == 1 || inputChannels == 2) && frames <= inputBus.length()
+    assert(isInputSafe)
+    guard isInputSafe else {
+        return false
+    }
+
+    let isOutputSafe = outputBus.numberOfChannels() == 2 && frames <= outputBus.length()
+    assert(isOutputSafe)
+    return isOutputSafe
+}
+
+/// Equal-power panning of inputBus into outputBus with one pan value per frame, -1...1 mapping to 0...pi/2.
+internal func stereoPanWithSampleAccurateValues(
+    _ inputBus: WebCore.AudioBus,
+    _ outputBus: WebCore.AudioBus,
+    _ panValues: Span<Float>
 ) {
-    let n = Int(nFrames)
-    guard n > 0 else { return }
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
-    // Safety: see above.
-    let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
-    // Safety: see above.
-    var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
-    // Safety: see above.
-    var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
-    // Safety: see above.
-    let panValues = unsafe Span<Float>(_unsafeCxxSpan: panValues)
-    let nCh = Int(nInputChannels)
-    for i in 0..<n {
+    let n = panValues.count
+    guard pannerBusesFit(inputBus, outputBus, n) else {
+        return
+    }
+
+    let nCh = Int(inputBus.numberOfChannels())
+    guard n > 0 else {
+        return
+    }
+
+    inputBus.withStereoChannels(writingTo: outputBus) { srcL, srcR, dstL, dstR in
+        stereoPanFrames(srcL, srcR, nCh, &dstL, &dstR, panValues)
+    }
+}
+
+@inline(always)
+private func stereoPanFrames(
+    _ srcL: Span<Float>,
+    _ srcR: Span<Float>,
+    _ nCh: Int,
+    _ dstL: inout MutableSpan<Float>,
+    _ dstR: inout MutableSpan<Float>,
+    _ panValues: Span<Float>
+) {
+    for i in 0..<panValues.count {
         let pan = stereoPannerClamp(Double(panValues[i]))
         let panRadian = (nCh == 1 ? (pan * 0.5 + 0.5) : (pan <= 0 ? pan + 1 : pan)) * kPiOverTwo
         // Double gains: Float(Double(input) * gain).
@@ -2193,29 +2026,39 @@ internal func spPanWithSampleAccurateValues(
     }
 }
 
-/// Equal-power panning with one pan value for the block.
+/// Equal-power panning of the first framesToProcess frames of inputBus into outputBus with one pan value for the block.
+/// AudioDSPBenchProcessor calls it from C++ for TestWebKitAPI's StereoPan benchmark.
 @_expose(Cxx)
-internal func spPanToTargetValue(
-    _ srcL: AudioDSPSpanConstFloat,
-    _ srcR: AudioDSPSpanConstFloat,
-    _ nInputChannels: UInt32,
-    _ dstL: AudioDSPSpanFloat,
-    _ dstR: AudioDSPSpanFloat,
+internal func stereoPanToTargetValue(
+    _ inputBus: WebCore.AudioBus,
+    _ outputBus: WebCore.AudioBus,
     _ panValue: Float,
-    _ nFrames: Int32
+    _ framesToProcess: Int
 ) {
-    let n = Int(nFrames)
+    let n = framesToProcess
+    guard pannerBusesFit(inputBus, outputBus, n) else {
+        return
+    }
+
+    let nCh = Int(inputBus.numberOfChannels())
     // n = 0 still reaches the variants' length checks.
-    guard n >= 0 else { return }
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let srcL = unsafe Span<Float>(_unsafeCxxSpan: srcL)
-    // Safety: see above.
-    let srcR = unsafe Span<Float>(_unsafeCxxSpan: srcR)
-    // Safety: see above.
-    var dstL = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstL)
-    // Safety: see above.
-    var dstR = unsafe MutableSpan<Float>(_unsafeCxxSpan: dstR)
-    let nCh = Int(nInputChannels)
+    inputBus.withStereoChannels(writingTo: outputBus) { sourceL, sourceR, dstL, dstR in
+        let srcL = sourceL.extracting(0..<n)
+        let srcR = sourceR.extracting(0..<n)
+        stereoPanBlock(srcL, srcR, nCh, &dstL, &dstR, panValue, n)
+    }
+}
+
+@inline(always)
+private func stereoPanBlock(
+    _ srcL: Span<Float>,
+    _ srcR: Span<Float>,
+    _ nCh: Int,
+    _ dstL: inout MutableSpan<Float>,
+    _ dstR: inout MutableSpan<Float>,
+    _ panValue: Float,
+    _ n: Int
+) {
     // The clamped value is narrowed to float, so `pan + 1` is a float addition.
     let pan = Float(stereoPannerClamp(Double(panValue)))
     let panRadian = (nCh == 1 ? (Double(pan) * 0.5 + 0.5) : Double(pan <= 0 ? pan + 1 : pan)) * kPiOverTwo
@@ -2260,7 +2103,7 @@ extension Swift.SIMD where Scalar: FloatingPoint {
     }
 }
 
-// AudioUtilities::flushDenormalFloatToZero: the value as is on x86 (SSE), else subnormals (abs < FLT_MIN) become zero.
+// The value as is on x86 (SSE), else subnormals (abs < FLT_MIN) become zero.
 @inline(always)
 internal func flushDenormalFloat(_ x: Float) -> Float {
     #if arch(x86_64) || arch(i386)
@@ -2501,7 +2344,7 @@ internal func sincResamplerProcess(
     _ inputBuffer: AudioDSPSpanFloat,
     _ destination: AudioDSPSpanFloat
 ) -> Bool {
-    // Safety: the span is the C++ caller's buffer, live for the call and not aliased, as the file's contract says.
+    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
     var buffer = unsafe MutableSpan<Float>(_unsafeCxxSpan: inputBuffer)
     // Safety: see above.
     var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
@@ -2534,28 +2377,9 @@ internal func sincResamplerProcessBuffer(_ source: AudioDSPSpanConstFloat, _ des
 
 // MARK: - DirectConvolver
 
-/// DirectConvolver::process: convolves `source` with `kernel`, the previous block as history. `buffer` holds two
-/// blocks, the previous one first; `destination` holds a block.
-@_expose(Cxx)
-internal func directConvolverProcess(
-    _ kernel: AudioDSPSpanConstFloat,
-    _ buffer: AudioDSPSpanFloat,
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat
-) {
-    // Safety: the span is the C++ caller's buffer, live for the call, as the contract at the top of the file says.
-    let kernel = unsafe Span<Float>(_unsafeCxxSpan: kernel)
-    // Safety: see above.
-    var buffer = unsafe MutableSpan<Float>(_unsafeCxxSpan: buffer)
-    // Safety: see above.
-    let source = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: see above.
-    var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    directConvolve(kernel, &buffer, source, &destination)
-}
-
 /// DirectConvolver's block: convolves `source` with `kernel`, the previous block as history. `buffer` holds two
-/// blocks, the previous one first; `destination` holds a block: DirectConvolver and WaveShaper's samplers use it.
+/// blocks, the previous one first; `destination` holds at least a block, of which the first is written: DirectConvolver
+/// and WaveShaper's samplers use it.
 @inline(always)
 internal func directConvolve(
     _ kernel: Span<Float>,
@@ -2566,9 +2390,9 @@ internal func directConvolve(
     let blockSize = source.count
     precondition(buffer.count == 2 * blockSize)
     precondition(kernel.count <= blockSize)
-    for i in 0..<blockSize { buffer[blockSize + i] = source[i] }
-    VectorMathPlatform.convolve(buffer.span.extracting(droppingFirst: blockSize - kernel.count + 1), kernel, &destination)
-    for i in 0..<blockSize { buffer[i] = buffer[blockSize + i] }
+    copySpan(from: source, at: 0, to: &buffer, at: blockSize, count: blockSize)
+    VectorMathPlatform.convolve(buffer.span.extracting(droppingFirst: blockSize - kernel.count + 1), kernel, blockSize, &destination)
+    moveWithin(&buffer, from: blockSize, to: 0, count: blockSize)
 }
 
 #if hasFeature(Embedded)
@@ -2604,7 +2428,8 @@ internal func sincResamplerProcess(
     _ inputBuffer: AudioDSPSpanFloat,
     _ destination: AudioDSPSpanFloat
 ) -> Bool {
-    // Safety: the spans are the C++ caller's, live for the call, as the contract at the top of the file says.
+    // Safety: passes the spans on, unchanged, to the @_expose(!Cxx) sincResamplerProcess above, which converts them
+    // under the contract at the top of the file.
     unsafe sincResamplerProcess(&kernel.kernel, inputBuffer, destination)
 }
 #endif

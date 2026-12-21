@@ -39,12 +39,9 @@
 #include "MediaElementAudioSourceOptions.h"
 #include "MediaPlayer.h"
 #include "SecurityOrigin.h"
+#include "WebCore-Swift.h"
 #include <wtf/Locker.h>
 #include <wtf/TZoneMallocInlines.h>
-
-// These are somewhat arbitrary limits, but we need to do some kind of sanity-checking.
-constexpr unsigned minSampleRate = 8000;
-constexpr unsigned maxSampleRate = 192000;
 
 namespace WebCore {
 
@@ -69,6 +66,8 @@ ExceptionOr<Ref<MediaElementAudioSourceNode>> MediaElementAudioSourceNode::creat
 MediaElementAudioSourceNode::MediaElementAudioSourceNode(BaseAudioContext& context, Ref<HTMLMediaElement>&& mediaElement)
     : AudioNode(context, NodeTypeMediaElementAudioSource)
     , m_mediaElement(WTF::move(mediaElement))
+    , m_io(MediaElementSourceIO::create(*this))
+    , m_swift(makeUnique<AudioDSPSwiftState<MediaElementAudioSourceKernel>>(makeMediaElementAudioSourceKernel(m_io.ptr())))
 {
     // Default to stereo. This could change depending on what the media element .src is set to.
     addOutput(2);
@@ -78,6 +77,7 @@ MediaElementAudioSourceNode::MediaElementAudioSourceNode(BaseAudioContext& conte
 
 MediaElementAudioSourceNode::~MediaElementAudioSourceNode()
 {
+    m_io->detach();
     m_mediaElement->setAudioSourceNode(nullptr);
     uninitialize();
 }
@@ -86,45 +86,55 @@ void MediaElementAudioSourceNode::setFormat(size_t numberOfChannels, float sourc
 {
     Ref protectedThis { *this };
 
-    // Synchronize with process().
-    Locker locker { m_processLock };
-
-    m_muted = wouldTaintOrigin();
-
-    if (numberOfChannels != m_sourceNumberOfChannels || sourceSampleRate != m_sourceSampleRate) {
-        if (!numberOfChannels || numberOfChannels > AudioContext::maxNumberOfChannels || sourceSampleRate < minSampleRate || sourceSampleRate > maxSampleRate) {
-            // process() will generate silence for these uninitialized values.
-            LOG(Media, "MediaElementAudioSourceNode::setFormat(%u, %f) - unhandled format change", static_cast<unsigned>(numberOfChannels), sourceSampleRate);
-            m_sourceNumberOfChannels = 0;
-            m_sourceSampleRate = 0;
-            return;
-        }
-
-        m_sourceNumberOfChannels = numberOfChannels;
-        m_sourceSampleRate = sourceSampleRate;
-
-        updateResamplerIfNeeded(m_sourceNumberOfChannels, m_sourceSampleRate);
-
-        {
-            // The context must be locked when changing the number of output channels.
-            Locker contextLocker { context().graphLock() };
-
-            // Do any necesssary re-configuration to the output's number of channels.
-            protect(output(0))->setNumberOfChannels(numberOfChannels);
-        }
-    }
+    // The Swift state synchronizes with process() under its Mutex.
+    if (mediaElementAudioSourceSetFormat(m_swift->kernel, numberOfChannels, sourceSampleRate, wouldTaintOrigin()))
+        LOG(Media, "MediaElementAudioSourceNode::setFormat(%u, %f) - unhandled format change", static_cast<unsigned>(numberOfChannels), sourceSampleRate);
 }
 
-void MediaElementAudioSourceNode::updateResamplerIfNeeded(unsigned sourceNumberOfChannels, double sourceSampleRate)
+void MediaElementSourceIO::applySourceFormat(unsigned sourceNumberOfChannels, double sourceSampleRate) const
 {
-    if (sourceSampleRate != sampleRate()) {
-        double scaleFactor = sourceSampleRate / sampleRate();
-        m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, sourceNumberOfChannels, AudioUtilities::renderQuantumSize, [this, checkedThis = CheckedRef { *this }](AudioBus& bus, size_t framesToProcess) {
-            provideInput(bus, framesToProcess);
+    CheckedPtr node = m_node.load(std::memory_order_acquire);
+    if (!node)
+        return;
+
+    if (sourceSampleRate != node->sampleRate()) {
+        double scaleFactor = sourceSampleRate / node->sampleRate();
+        node->m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, sourceNumberOfChannels, AudioUtilities::renderQuantumSize, [checkedNode = CheckedRef { *node }](AudioBus& bus, size_t framesToProcess) {
+            checkedNode->provideInput(bus, framesToProcess);
         });
     } else {
         // Bypass resampling.
-        m_multiChannelResampler = nullptr;
+        node->m_multiChannelResampler = nullptr;
+    }
+
+    {
+        // The context must be locked when changing the number of output channels.
+        Locker contextLocker { node->context().graphLock() };
+
+        // Do any necesssary re-configuration to the output's number of channels.
+        protect(node->output(0))->setNumberOfChannels(sourceNumberOfChannels);
+    }
+}
+
+void MediaElementSourceIO::render(AudioBus& outputBus, size_t numberOfFrames) const
+{
+    CheckedPtr node = m_node.load(std::memory_order_acquire);
+
+    // Use tryLock() to avoid contention in the real-time audio thread.
+    // If we fail to acquire the lock then the HTMLMediaElement must be in the middle of
+    // reconfiguring its playback engine, so we output silence in this case.
+    if (!node || !node->m_engineLock.tryLock()) {
+        outputBus.zero();
+        return;
+    }
+
+    Locker locker { AdoptLock, node->m_engineLock };
+
+    if (node->m_multiChannelResampler) {
+        node->m_multiChannelResampler->process(outputBus, numberOfFrames);
+    } else {
+        // Bypass the resampler completely if no resampling is needed.
+        node->provideInput(outputBus, numberOfFrames);
     }
 }
 
@@ -149,30 +159,7 @@ bool MediaElementAudioSourceNode::wouldTaintOrigin()
 
 void MediaElementAudioSourceNode::process(size_t numberOfFrames)
 {
-    Ref outputBus = output(0)->bus();
-
-    // Use tryLock() to avoid contention in the real-time audio thread.
-    // If we fail to acquire the lock then the HTMLMediaElement must be in the middle of
-    // reconfiguring its playback engine, so we output silence in this case.
-    if (!m_processLock.tryLock()) {
-        // We failed to acquire the lock.
-        outputBus->zero();
-        return;
-    }
-
-    Locker locker { AdoptLock, m_processLock };
-
-    if (m_muted || !m_sourceNumberOfChannels || !m_sourceSampleRate || m_sourceNumberOfChannels != outputBus->numberOfChannels()) {
-        outputBus->zero();
-        return;
-    }
-
-    if (m_multiChannelResampler) {
-        m_multiChannelResampler->process(outputBus.get(), numberOfFrames);
-    } else {
-        // Bypass the resampler completely if no resampling is needed.
-        provideInput(outputBus, numberOfFrames);
-    }
+    mediaElementAudioSourceProcess(m_swift->kernel, protect(output(0)->bus()).ptr(), numberOfFrames);
 }
 
 } // namespace WebCore

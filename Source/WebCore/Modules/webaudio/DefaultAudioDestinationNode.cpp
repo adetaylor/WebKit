@@ -69,51 +69,9 @@ AudioContext& DefaultAudioDestinationNode::context()
     return downcast<AudioContext>(AudioDestinationNode::context());
 }
 
-bool DefaultAudioDestinationNode::isConnected() const
-{
-    auto* input = const_cast<DefaultAudioDestinationNode*>(this)->input(0);
-    return input ? !!input->numberOfConnections() : false;
-}
-
 const AudioContext& DefaultAudioDestinationNode::context() const
 {
     return downcast<AudioContext>(AudioDestinationNode::context());
-}
-
-void DefaultAudioDestinationNode::initialize()
-{
-    ASSERT(isMainThread()); 
-    if (isInitialized())
-        return;
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    createDestination();
-    AudioNode::initialize();
-}
-
-void DefaultAudioDestinationNode::uninitialize()
-{
-    ASSERT(isMainThread()); 
-    if (!isInitialized())
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER);
-    clearDestination();
-    m_numberOfInputChannels = 0;
-
-    AudioNode::uninitialize();
-}
-
-void DefaultAudioDestinationNode::clearDestination()
-{
-    ASSERT(m_destination);
-    RefPtr destination = m_destination;
-    if (m_wasDestinationStarted) {
-        destination->stop();
-        m_wasDestinationStarted = false;
-    }
-    destination->clearCallback();
-    m_destination = nullptr;
 }
 
 void DefaultAudioDestinationNode::createDestination()
@@ -152,17 +110,7 @@ void DefaultAudioDestinationNode::setSinkId(const String& persistentDeviceId, bo
     });
 }
 
-void DefaultAudioDestinationNode::recreateDestination()
-{
-    bool wasDestinationStarted = m_wasDestinationStarted;
-    clearDestination();
-    createDestination();
-    if (wasDestinationStarted) {
-        m_wasDestinationStarted = true;
-        protect(m_destination)->start(dispatchToRenderThreadFunction());
-    }
-}
-
+// A const reference parameter cannot be implemented in Swift without @unsafe (F22), so this stays C++.
 void DefaultAudioDestinationNode::enableInput(const String& inputDeviceId)
 {
     ALWAYS_LOG(LOGIDENTIFIER);
@@ -234,58 +182,10 @@ void DefaultAudioDestinationNode::suspend(CompletionHandler<void(std::optional<E
     });
 }
 
-void DefaultAudioDestinationNode::restartRendering()
-{
-    if (!m_wasDestinationStarted)
-        return;
-
-    RefPtr destination = m_destination;
-    destination->stop();
-    destination->start(dispatchToRenderThreadFunction());
-}
-
 void DefaultAudioDestinationNode::close(CompletionHandler<void()>&& completionHandler)
 {
     uninitialize();
     protect(context())->postTask(WTF::move(completionHandler));
-}
-
-unsigned DefaultAudioDestinationNode::maxChannelCount() const
-{
-    return AudioDestination::maxChannelCount();
-}
-
-ExceptionOr<void> DefaultAudioDestinationNode::setChannelCount(unsigned channelCount)
-{
-    // The channelCount for the input to this node controls the actual number of channels we
-    // send to the audio hardware. It can only be set depending on the maximum number of
-    // channels supported by the hardware.
-
-    ASSERT(isMainThread());
-    ALWAYS_LOG(LOGIDENTIFIER, channelCount);
-
-    if (channelCount > maxChannelCount())
-        return Exception { ExceptionCode::IndexSizeError, "Channel count exceeds maximum limit"_s };
-
-    auto oldChannelCount = this->channelCount();
-    auto result = AudioNode::setChannelCount(channelCount);
-    if (result.hasException())
-        return result;
-
-    if (this->channelCount() != oldChannelCount && isInitialized())
-        recreateDestination();
-
-    return { };
-}
-
-unsigned DefaultAudioDestinationNode::framesPerBuffer() const
-{
-    return m_destination ? protect(m_destination)->framesPerBuffer() : 0;
-}
-
-MediaTime DefaultAudioDestinationNode::outputLatency() const
-{
-    return m_destination ? protect(m_destination)->outputLatency() : MediaTime::zeroTime();
 }
 
 void DefaultAudioDestinationNode::render(AudioBus& destinationBus, size_t numberOfFrames, const AudioIOPosition& outputPosition)
@@ -298,30 +198,6 @@ void DefaultAudioDestinationNode::render(AudioBus& destinationBus, size_t number
     // not affect the audio destination node's effective playing state.
     if (m_muted)
         destinationBus.zero();
-}
-
-void DefaultAudioDestinationNode::setIsSilent(bool isSilent)
-{
-    if (m_isSilent == isSilent)
-        return;
-
-    m_isSilent = isSilent;
-    updateIsEffectivelyPlayingAudio();
-}
-
-void DefaultAudioDestinationNode::isPlayingDidChange()
-{
-    updateIsEffectivelyPlayingAudio();
-}
-
-void DefaultAudioDestinationNode::updateIsEffectivelyPlayingAudio()
-{
-    bool isEffectivelyPlayingAudio = m_destination && protect(m_destination)->isPlaying() && !m_isSilent;
-    if (m_isEffectivelyPlayingAudio == isEffectivelyPlayingAudio)
-        return;
-
-    m_isEffectivelyPlayingAudio = isEffectivelyPlayingAudio;
-    protect(context())->isPlayingAudioDidChange();
 }
 
 #if PLATFORM(IOS_FAMILY)

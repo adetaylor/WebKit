@@ -29,7 +29,7 @@
 #ifndef HRTFDatabaseLoader_h
 #define HRTFDatabaseLoader_h
 
-#include "HRTFDatabase.h"
+#include "AudioDSPBoundaryTypes.h"
 #include <memory>
 #include <wtf/Lock.h>
 #include <wtf/RefPtr.h>
@@ -40,6 +40,8 @@ class Thread;
 }
 
 namespace WebCore {
+
+class HRTFDatabase;
 
 // HRTFDatabaseLoader will asynchronously load the default HRTFDatabase in a new thread.
 
@@ -60,7 +62,7 @@ public:
     // waitForLoaderThreadCompletion() may be called more than once and is thread-safe.
     void waitForLoaderThreadCompletion();
     
-    SWIFT_UNAVAILABLE_IN_SWIFT HRTFDatabase* database() LIFETIME_BOUND { return m_hrtfDatabase.get(); }
+    SWIFT_UNAVAILABLE_IN_SWIFT AudioDSPSwiftState<HRTFDatabase>* database() LIFETIME_BOUND { return m_hrtfDatabase.get(); }
 
     float databaseSampleRate() const { return m_databaseSampleRate; }
     
@@ -75,7 +77,7 @@ private:
     // Called in asynchronous loading thread.
     void load();
 
-    std::unique_ptr<HRTFDatabase> m_hrtfDatabase;
+    std::unique_ptr<AudioDSPSwiftState<HRTFDatabase>> m_hrtfDatabase;
 
     // Holding a m_threadLock is required when accessing m_databaseLoaderThread.
     Lock m_threadLock;

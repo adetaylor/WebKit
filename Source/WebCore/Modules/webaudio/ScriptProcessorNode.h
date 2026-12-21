@@ -48,7 +48,7 @@ using ScriptProcessorRefPtrAudioBuffer = RefPtr<AudioBuffer>;
 // The "onaudioprocess" attribute is an event listener which will get called periodically with an AudioProcessingEvent which has
 // AudioBuffers for each input and output.
 
-class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") ScriptProcessorNode final : public AudioNode, public ActiveDOMObject {
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") ScriptProcessorNode final : public AudioNode, public ActiveDOMObject {
     WTF_MAKE_TZONE_ALLOCATED(ScriptProcessorNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ScriptProcessorNode);
 public:
@@ -66,8 +66,8 @@ public:
 
     // AudioNode
     SWIFT_UNSAFE void process(size_t framesToProcess) override;
-    void initialize() override;
-    void uninitialize() override;
+    SWIFT_UNSAFE void initialize() override;
+    SWIFT_UNSAFE void uninitialize() override;
 
     size_t bufferSize() const { return m_bufferSize; }
 
@@ -75,8 +75,8 @@ public:
     ExceptionOr<void> setChannelCountMode(ChannelCountMode) final;
 
 private:
-    NODELETE double tailTime() const override;
-    NODELETE double latencyTime() const override;
+    SWIFT_UNSAFE NODELETE double tailTime() const override;
+    SWIFT_UNSAFE NODELETE double latencyTime() const override;
     NODELETE bool requiresTailProcessing() const final;
 
     ScriptProcessorNode(BaseAudioContext&, size_t bufferSize, unsigned numberOfInputChannels, unsigned numberOfOutputChannels);
@@ -86,6 +86,10 @@ private:
 
     void eventListenersDidChange() final;
     void fireProcessEvent(unsigned bufferIndex);
+    // Swift does not import EventTarget, so fireProcessEvent's Swift body dispatches through this.
+    void dispatchProcessEvent(Event& event) { dispatchEvent(event); }
+    // uninitialize()'s lock-taking part, which Swift's body calls.
+    void clearBuffersUnderLocks();
 
     RefPtr<AudioBuffer> createInputBufferForJS(AudioBuffer*) const;
     RefPtr<AudioBuffer> createOutputBufferForJS(AudioBuffer&) const;

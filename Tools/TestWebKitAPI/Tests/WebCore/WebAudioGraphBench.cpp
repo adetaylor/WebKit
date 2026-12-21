@@ -256,7 +256,7 @@ static void must(ExceptionOr<void>&& result)
         ADD_FAILURE() << "a graph call threw an exception";
 }
 
-static void must(ExceptionOr<AudioParam&>&& result)
+static void must(ExceptionOr<Ref<AudioParam>>&& result)
 {
     if (result.hasException())
         ADD_FAILURE() << "an automation call threw an exception";

@@ -29,7 +29,6 @@
 #if ENABLE(ROUTING_ARBITRATION) && HAVE(AVAUDIO_ROUTING_ARBITER)
 
 #import "Logging.h"
-#import <wtf/CheckedPtr.h>
 #import <wtf/LoggerHelper.h>
 #import <wtf/NeverDestroyed.h>
 #import <wtf/TZoneMallocInlines.h>
@@ -48,6 +47,12 @@ UniqueRef<SharedRoutingArbitratorToken> SharedRoutingArbitratorToken::create()
     return makeUniqueRef<SharedRoutingArbitratorToken>();
 }
 
+SharedRoutingArbitratorToken::~SharedRoutingArbitratorToken()
+{
+    if (m_logIdentifier)
+        sharedRoutingArbitrationTokenDestroyed(m_logIdentifier);
+}
+
 uint64_t SharedRoutingArbitratorToken::logIdentifier() const
 {
     if (!m_logIdentifier)
@@ -64,7 +69,7 @@ SharedRoutingArbitrator& SharedRoutingArbitrator::sharedInstance()
 
 bool SharedRoutingArbitrator::isInRoutingArbitrationForToken(const SharedRoutingArbitratorToken& token)
 {
-    return m_tokens.contains(token);
+    return sharedRoutingArbitrationIsLive(token.logIdentifier());
 }
 
 void SharedRoutingArbitrator::beginRoutingArbitrationForToken(const SharedRoutingArbitratorToken& token, AudioSession::CategoryType requestedCategory, ArbitrationCallback&& callback)
@@ -74,13 +79,9 @@ void SharedRoutingArbitrator::beginRoutingArbitrationForToken(const SharedRoutin
     auto identifier = TOKEN_LOGIDENTIFIER(token);
     ALWAYS_LOG_IF(m_logger, identifier, requestedCategory);
 
-    if (m_setupArbitrationOngoing) {
+    if (sharedRoutingArbitrationIsSetupOngoing()) {
         ALWAYS_LOG_IF(m_logger, identifier, "enqueing callback, arbitration ongoing");
-        m_enqueuedCallbacks.append([this, weakToken = WeakPtr { token }, callback = WTF::move(callback), identifier = WTF::move(identifier)] (RoutingArbitrationError error, DefaultRouteChanged routeChanged) mutable {
-            CheckedPtr token = weakToken.get();
-            if (error == RoutingArbitrationError::None && token)
-                m_tokens.add(*token);
-
+        sharedRoutingArbitrationEnqueue(token.logIdentifier(), [this, callback = WTF::move(callback), identifier = WTF::move(identifier)](RoutingArbitrationError error, DefaultRouteChanged routeChanged) mutable {
             ALWAYS_LOG_IF(m_logger, identifier, "pending arbitration finished, error = ", error, ", routeChanged = ", routeChanged);
             callback(error, routeChanged);
         });
@@ -88,43 +89,22 @@ void SharedRoutingArbitrator::beginRoutingArbitrationForToken(const SharedRoutin
         return;
     }
 
-    if (m_currentCategory) {
-        if (*m_currentCategory >= requestedCategory) {
-            m_tokens.add(token);
-            ALWAYS_LOG_IF(m_logger, identifier, "ignoring, nothing to change");
-            callback(RoutingArbitrationError::None, DefaultRouteChanged::No);
-            return;
-        }
+    SharedRoutingArbitrationCallbackArgument argument { WTF::move(callback) };
+    if (sharedRoutingArbitrationGrantIfCovered(token.logIdentifier(), m_currentCategory, requestedCategory, argument)) {
+        ALWAYS_LOG_IF(m_logger, identifier, "ignoring, nothing to change");
+        return;
+    }
 
+    if (m_currentCategory) {
         ALWAYS_LOG_IF(m_logger, identifier, "leaving current arbitration");
         [[PAL::getAVAudioRoutingArbiterClassSingleton() sharedRoutingArbiter] leaveArbitration];
     }
 
     m_currentCategory = requestedCategory;
 
-    AVAudioRoutingArbitrationCategory arbitrationCategory = AVAudioRoutingArbitrationCategoryPlayback;
-    switch (requestedCategory) {
-    case AudioSession::CategoryType::MediaPlayback:
-        arbitrationCategory = AVAudioRoutingArbitrationCategoryPlayback;
-        break;
-    case AudioSession::CategoryType::RecordAudio:
-        arbitrationCategory = AVAudioRoutingArbitrationCategoryPlayAndRecord;
-        break;
-    case AudioSession::CategoryType::PlayAndRecord:
-        arbitrationCategory = AVAudioRoutingArbitrationCategoryPlayAndRecordVoice;
-        break;
-    default:
-        ASSERT_NOT_REACHED();
-    }
+    auto arbitrationCategory = static_cast<AVAudioRoutingArbitrationCategory>(sharedRoutingArbitrationArbiterCategory(requestedCategory));
 
-    m_setupArbitrationOngoing = true;
-    m_enqueuedCallbacks.append([this, weakToken = WeakPtr { token }, callback = WTF::move(callback)] (RoutingArbitrationError error, DefaultRouteChanged routeChanged) mutable {
-        CheckedPtr token = weakToken.get();
-        if (error == RoutingArbitrationError::None && token)
-            m_tokens.add(*token);
-
-        callback(error, routeChanged);
-    });
+    sharedRoutingArbitrationEnqueue(token.logIdentifier(), argument.take());
 
     [[PAL::getAVAudioRoutingArbiterClassSingleton() sharedRoutingArbiter] beginArbitrationWithCategory:arbitrationCategory completionHandler:[this, identifier = WTF::move(identifier)](BOOL defaultDeviceChanged, NSError * _Nullable error) mutable {
         callOnMainRunLoop([this, defaultDeviceChanged, error = retainPtr(error), identifier = WTF::move(identifier)] {
@@ -135,11 +115,7 @@ void SharedRoutingArbitrator::beginRoutingArbitrationForToken(const SharedRoutin
 
             ALWAYS_LOG_IF(m_logger, identifier, "arbitration completed, category = ", m_currentCategory ? *m_currentCategory : AudioSession::CategoryType::None, ", default device changed = ", !!defaultDeviceChanged);
 
-            Vector<ArbitrationCallback> callbacks = WTF::move(m_enqueuedCallbacks);
-            for (auto& callback : callbacks)
-                callback(error ? RoutingArbitrationError::Failed : RoutingArbitrationError::None, defaultDeviceChanged ? DefaultRouteChanged::Yes : DefaultRouteChanged::No);
-
-            m_setupArbitrationOngoing = false;
+            sharedRoutingArbitrationComplete(error ? RoutingArbitrationError::Failed : RoutingArbitrationError::None, defaultDeviceChanged);
         });
     }];
 }
@@ -148,15 +124,9 @@ void SharedRoutingArbitrator::endRoutingArbitrationForToken(const SharedRoutingA
 {
     ALWAYS_LOG_IF(m_logger, TOKEN_LOGIDENTIFIER(token));
 
-    m_tokens.remove(token);
-
-    if (!m_tokens.computeIsEmpty())
+    if (!sharedRoutingArbitrationEnd(token.logIdentifier()))
         return;
 
-    for (auto& callback : m_enqueuedCallbacks)
-        callback(RoutingArbitrationError::Cancelled, DefaultRouteChanged::No);
-
-    m_enqueuedCallbacks.clear();
     m_currentCategory.reset();
     [[PAL::getAVAudioRoutingArbiterClassSingleton() sharedRoutingArbiter] leaveArbitration];
 }

@@ -43,7 +43,7 @@ namespace WebKit {
 class GPUProcessConnection;
 class WebProcess;
 
-class SWIFT_PRIVATE_FILEID("WebKit/P0w2.swift") RemoteAudioSession final
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteAudioSession.swift") RemoteAudioSession final
     : public WebCore::AudioSession
     , public WebCore::AudioSessionInterruptionObserver
     , public GPUProcessConnection::Client
@@ -57,6 +57,9 @@ public:
     // WebCore::AudioSession, GPUProcessConnection::Client.
     WTF_ABSTRACT_THREAD_SAFE_REF_COUNTED_AND_CAN_MAKE_WEAK_PTR_IMPL;
 
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it spells the parameter with this alias.
+    using OptionalBool = std::optional<bool>;
+
 private:
     RemoteAudioSession(WebProcess&);
     Ref<IPC::Connection> ensureConnection();
@@ -65,10 +68,18 @@ private:
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
 
     // Messages
-    void configurationChanged(RemoteAudioSessionConfiguration&&);
+    void configurationChanged(RemoteAudioSessionConfiguration&& configuration) { applyConfiguration(WTF::move(configuration)); }
+    // FIXME: Swift cannot take the dispatch's rvalue reference.
+    void applyConfiguration(RemoteAudioSessionConfiguration);
+    // Notifies through WeakHashSet::forEach, which iterates a snapshot of the observers; a Swift loop over the set compiles but is not safe
+    // while an observer adds or removes observers.
+    void notifyConfigurationChangeObservers(bool mutedStateChanged, bool bufferSizeChanged, bool sampleRateChanged, bool routingContextUIDChanged);
 
     // GPUProcessConnection::Client
     void gpuProcessConnectionDidClose(GPUProcessConnection&) final;
+    void removeAsMessageReceiver(GPUProcessConnection&);
+    // FIXME: Swift cannot compare a RefPtr of a foreign reference type with a reference.
+    bool isGPUProcessConnection(GPUProcessConnection& connection) const { return m_gpuProcessConnection.get() == &connection; }
 
     // AudioSession
     void setCategory(CategoryType, Mode, WebCore::RouteSharingPolicy) final;
@@ -114,6 +125,10 @@ private:
 
     void beginInterruptionRemote();
     void endInterruptionRemote(MayResume);
+
+    // FIXME: Swift cannot upcast to AudioSessionInterruptionObserver.
+    void addAsInterruptionObserver() { AudioSession::addInterruptionObserver(*this); }
+    void removeAsInterruptionObserver() { AudioSession::removeInterruptionObserver(*this); }
 
     // InterruptionObserver
     void beginAudioSessionInterruption() final;

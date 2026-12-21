@@ -62,16 +62,6 @@ Ref<AudioDestination> AudioDestination::create(const CreationOptions& options)
     });
 }
 
-float AudioDestination::hardwareSampleRate()
-{
-    return AudioSession::singleton().sampleRate();
-}
-
-unsigned long AudioDestination::maxChannelCount()
-{
-    return AudioSession::singleton().maximumNumberOfOutputChannels();
-}
-
 AudioDestinationCocoa::AudioDestinationCocoa(const CreationOptions& options)
     : AudioDestinationResampler(options, hardwareSampleRate())
     , m_audioOutputUnit(AudioOutputUnit::Kind::InProcessDestination, hardwareSampleRate(), options.numberOfOutputChannels)

@@ -1133,6 +1133,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/cocoa/PlaybackSessionModel.serialization.in
     platform/cocoa/PlaybackSessionModelMediaElement.h
     platform/cocoa/PowerSourceNotifier.h
+    platform/cocoa/RemoteCommandListenerCocoa.h
     platform/cocoa/SearchPopupMenuCocoa.h
     platform/cocoa/SerializedPlatformDataCueCocoa.h
     platform/cocoa/SharedVideoFrameInfo.h
@@ -1554,6 +1555,8 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     platform/audio/cocoa/PitchShiftAudioUnit.h
 
+    platform/audio/mac/AudioHardwareListenerMac.h
+    platform/audio/mac/AudioSessionMac.h
     platform/audio/mac/SharedRoutingArbitrator.h
 
     platform/gamepad/mac/HIDGamepad.h

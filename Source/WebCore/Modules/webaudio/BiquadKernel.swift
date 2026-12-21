@@ -1,4 +1,33 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
 // Copyright (C) 2026 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2011 Google Inc. All rights reserved.
+// Copyright (C) 2023 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -21,15 +50,14 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-// The Biquad filter, and BiquadDSPKernel's coefficient, process and tail-time logic. Multiply-adds are fused where
-// Clang's -ffp-contract=on fuses them (addingContractedProduct). The constant-coefficient filter has one function per
-// platform: vDSP_deq22D's arithmetic on Cocoa, the GStreamer ports' plain loop elsewhere.
+// The Biquad filter of one channel: its coefficients, processing and tail time. Multiply-adds
+// are fused where Clang's -ffp-contract=on fuses them (addingContractedProduct). The constant-coefficient filter has one
+// function per platform: vDSP_deq22D's arithmetic on Cocoa, the GStreamer ports' plain loop elsewhere.
 //
 // FIXME: (rdar://186723514) Receiving a std::span safely.
 // Each @_expose(Cxx) function views its std::span parameters through Span(_unsafeCxxSpan:). The C++ caller owns every
 // buffer, allocated at its length for the call; nothing else writes one during it (the Swift calls no C++) or reads an
-// output; the elements have no invalid bit patterns; and no input overlaps an output (an input that is the output comes
-// as an empty span, see inputUnlessOutput).
+// output; the elements have no invalid bit patterns; and no input overlaps an output.
 
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
@@ -42,7 +70,11 @@ internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 public import WebCore_Private.AudioDSPBoundaryTypes
+internal import WebCore_Private.Core.AudioNode
+internal import WebCore_Private.Core.BiquadFilterNode
 internal import WebCore_Private.Core.BiquadFilterType
+internal import WebCore_Private.Core.Exception
+internal import WebCore_Private.Core.ExceptionCode
 internal import wtf.Core.Stopwatch
 
 #if canImport(Darwin)
@@ -53,18 +85,8 @@ import Glibc
 import Musl
 #endif
 
-// AudioUtilities::renderQuantumSize: the length of the per-frame coefficient arrays.
-private let biquadRenderQuantumSize = 128
-
-// Clang and Swift -O turn pow(10, y) into __exp10; -Onone calls pow, which can differ in the last bit.
-@inline(always)
-private func exp10(_ y: Double) -> Double {
-    #if canImport(Darwin)
-    __exp10(y)
-    #else
-    pow(10.0, y)
-    #endif
-}
+// The length of the per-frame coefficient arrays.
+private let biquadRenderQuantumSize = WebCore.AudioUtilities.renderQuantumSize
 
 // Maximum and minimum that return the first argument when the compare is false, so they differ from Swift's on NaN.
 @inline(always)
@@ -124,7 +146,9 @@ private func signedZero(_ x: Double) -> Double {
 
 /// A std::complex<double> with libc++'s and Clang's arithmetic: `*` is the inline product with
 /// __muldc3's NaN recovery, `/` is the system's __divdc3 (compiler-rt, built with contraction on), `abs` is hypot.
-private struct BiquadComplex {
+///
+/// The Biquad and IIR frequency responses and the IIR tail time use it.
+struct ComplexDouble {
     var re: Double
     var im: Double
 
@@ -136,33 +160,33 @@ private struct BiquadComplex {
 
     // double * complex: libc++ scales both parts.
     @inline(always)
-    static func * (s: Double, z: BiquadComplex) -> BiquadComplex {
-        BiquadComplex(z.re * s, z.im * s)
+    static func * (s: Double, z: ComplexDouble) -> ComplexDouble {
+        ComplexDouble(z.re * s, z.im * s)
     }
 
     // complex + double and double + complex: libc++ adds to the real part.
     @inline(always)
-    static func + (z: BiquadComplex, s: Double) -> BiquadComplex {
-        BiquadComplex(z.re + s, z.im)
+    static func + (z: ComplexDouble, s: Double) -> ComplexDouble {
+        ComplexDouble(z.re + s, z.im)
     }
 
     @inline(always)
-    static func + (s: Double, z: BiquadComplex) -> BiquadComplex {
-        BiquadComplex(z.re + s, z.im)
+    static func + (s: Double, z: ComplexDouble) -> ComplexDouble {
+        ComplexDouble(z.re + s, z.im)
     }
 
     @inline(always)
-    static func + (z: BiquadComplex, w: BiquadComplex) -> BiquadComplex {
-        BiquadComplex(z.re + w.re, z.im + w.im)
+    static func + (z: ComplexDouble, w: ComplexDouble) -> ComplexDouble {
+        ComplexDouble(z.re + w.re, z.im + w.im)
     }
 
     @inline(always)
-    static func - (z: BiquadComplex, w: BiquadComplex) -> BiquadComplex {
-        BiquadComplex(z.re - w.re, z.im - w.im)
+    static func - (z: ComplexDouble, w: ComplexDouble) -> ComplexDouble {
+        ComplexDouble(z.re - w.re, z.im - w.im)
     }
 
     @inline(always)
-    static func * (z: BiquadComplex, w: BiquadComplex) -> BiquadComplex {
+    static func * (z: ComplexDouble, w: ComplexDouble) -> ComplexDouble {
         let ac = z.re * w.re
         let bd = z.im * w.im
         let ad = z.re * w.im
@@ -172,19 +196,19 @@ private struct BiquadComplex {
         if x.isNaN && y.isNaN {
             return recoverProduct(z, w, ac, bd, ad, bc)
         }
-        return BiquadComplex(x, y)
+        return ComplexDouble(x, y)
     }
 
     // __muldc3, after the inline product gave NaN in both parts.
     @inline(never)
     private static func recoverProduct(
-        _ z: BiquadComplex,
-        _ w: BiquadComplex,
+        _ z: ComplexDouble,
+        _ w: ComplexDouble,
         _ ac: Double,
         _ bd: Double,
         _ ad: Double,
         _ bc: Double
-    ) -> BiquadComplex {
+    ) -> ComplexDouble {
         var a = z.re
         var b = z.im
         var c = w.re
@@ -212,15 +236,15 @@ private struct BiquadComplex {
             recalc = true
         }
         if recalc {
-            return BiquadComplex(Double.infinity * (a * c - b * d), Double.infinity * (a * d + b * c))
+            return ComplexDouble(Double.infinity * (a * c - b * d), Double.infinity * (a * d + b * c))
         }
-        return BiquadComplex(ac - bd, ad + bc)
+        return ComplexDouble(ac - bd, ad + bc)
     }
 
     // __divdc3 as the macOS system library builds it: the sums of products are fused (denominator = fma(c, c, d * d),
     // real = fma(a, c, b * d), imaginary = fma(b, c, -(a * d))).
     @inline(always)
-    static func / (z: BiquadComplex, w: BiquadComplex) -> BiquadComplex {
+    static func / (z: ComplexDouble, w: ComplexDouble) -> ComplexDouble {
         var a = z.re
         var b = z.im
         var c = w.re
@@ -252,7 +276,7 @@ private struct BiquadComplex {
                 y = 0.0 * (-(a * d)).addingContractedProduct(b, c)
             }
         }
-        return BiquadComplex(x, y)
+        return ComplexDouble(x, y)
     }
 
     // The magnitude, hypot of the parts.
@@ -418,7 +442,7 @@ public struct BiquadKernel {
     // One output of the GStreamer ports' loop; contracted: fma(-a2, y2, fma(-a1, y1, fma(b2, x2, fma(b0, x, b1 * x1)))).
     @inline(always)
     private static func loopOutput(
-        _ fused: Bool,
+        fused: Bool,
         _ b0: Double,
         _ b1: Double,
         _ b2: Double,
@@ -443,9 +467,11 @@ public struct BiquadKernel {
     // AudioUtilities::flushDenormalFloatToZero of a double state variable: on arm64 subnormals (as floats) become zero;
     // on x86_64 the value only narrows to float.
     @inline(always)
-    private static func loopFlush(_ fused: Bool, _ value: Double) -> Double {
+    private static func loopFlush(fused: Bool, _ value: Double) -> Double {
         let f = Float(value)
-        if fused { return f.magnitude < Float.leastNormalMagnitude ? 0.0 : Double(f) }
+        if fused {
+            return f.magnitude < Float.leastNormalMagnitude ? 0.0 : Double(f)
+        }
         return Double(f)
     }
 
@@ -460,17 +486,17 @@ public struct BiquadKernel {
         var y2 = self.y2
         for k in 0..<n {
             let x = source[k]
-            let y = Self.loopOutput(fused, b0, b1, b2, a1, a2, Double(x), x1, x2, y1, y2)
+            let y = Self.loopOutput(fused: fused, b0, b1, b2, a1, a2, Double(x), x1, x2, y1, y2)
             destination[k] = y
             x2 = x1
             x1 = Double(x)
             y2 = y1
             y1 = Double(y)
         }
-        self.x1 = Self.loopFlush(fused, x1)
-        self.x2 = Self.loopFlush(fused, x2)
-        self.y1 = Self.loopFlush(fused, y1)
-        self.y2 = Self.loopFlush(fused, y2)
+        self.x1 = Self.loopFlush(fused: fused, x1)
+        self.x2 = Self.loopFlush(fused: fused, x2)
+        self.y1 = Self.loopFlush(fused: fused, y1)
+        self.y2 = Self.loopFlush(fused: fused, y2)
     }
 
     @inline(always)
@@ -483,17 +509,17 @@ public struct BiquadKernel {
         var y2 = self.y2
         for k in 0..<n {
             let x = buffer[k]
-            let y = Self.loopOutput(fused, b0, b1, b2, a1, a2, Double(x), x1, x2, y1, y2)
+            let y = Self.loopOutput(fused: fused, b0, b1, b2, a1, a2, Double(x), x1, x2, y1, y2)
             buffer[k] = y
             x2 = x1
             x1 = Double(x)
             y2 = y1
             y1 = Double(y)
         }
-        self.x1 = Self.loopFlush(fused, x1)
-        self.x2 = Self.loopFlush(fused, x2)
-        self.y1 = Self.loopFlush(fused, y1)
-        self.y2 = Self.loopFlush(fused, y2)
+        self.x1 = Self.loopFlush(fused: fused, x1)
+        self.x2 = Self.loopFlush(fused: fused, x2)
+        self.y1 = Self.loopFlush(fused: fused, y1)
+        self.y2 = Self.loopFlush(fused: fused, y2)
     }
 
     // One output of vDSP_deq22D: b1*x[n-1], b2*x[n-2], b0*x[n], -a1*y[n-1] and -a2*y[n-2] added in that order, each fused.
@@ -682,23 +708,23 @@ public struct BiquadKernel {
         // Clip frequencies to between 0 and 1, inclusive.
         let frequency = cppMax(0.0, cppMin(frequency, 1.0))
 
-        let A = exp10(dbGain / 40)
+        let amplitude = exp10(dbGain / 40)
 
         if frequency == 1 {
             // The z-transform is a constant gain.
-            return normalizedCoefficients(A * A, 0, 0, 1, 0, 0)
+            return normalizedCoefficients(amplitude * amplitude, 0, 0, 1, 0, 0)
         } else if frequency > 0 {
             let w0 = Double.pi * frequency
             let S = 1.0 // filter slope (1 is max value)
-            let alpha = 0.5 * sin(w0) * (((A + 1 / A) * (1 / S - 1) + 2)).squareRoot()
+            let alpha = 0.5 * sin(w0) * (((amplitude + 1 / amplitude) * (1 / S - 1) + 2)).squareRoot()
             let k = cos(w0)
-            let k2 = 2 * A.squareRoot() * alpha
-            let aPlusOne = A + 1
-            let aMinusOne = A - 1
+            let k2 = 2 * amplitude.squareRoot() * alpha
+            let aPlusOne = amplitude + 1
+            let aMinusOne = amplitude - 1
 
-            let b0 = A * (aPlusOne.addingContractedProduct(-aMinusOne, k) + k2)
-            let b1 = 2 * A * aMinusOne.addingContractedProduct(-aPlusOne, k)
-            let b2 = A * (aPlusOne.addingContractedProduct(-aMinusOne, k) - k2)
+            let b0 = amplitude * (aPlusOne.addingContractedProduct(-aMinusOne, k) + k2)
+            let b1 = 2 * amplitude * aMinusOne.addingContractedProduct(-aPlusOne, k)
+            let b2 = amplitude * (aPlusOne.addingContractedProduct(-aMinusOne, k) - k2)
             let a0 = aPlusOne.addingContractedProduct(aMinusOne, k) + k2
             let a1 = -2 * aMinusOne.addingContractedProduct(aPlusOne, k)
             let a2 = aPlusOne.addingContractedProduct(aMinusOne, k) - k2
@@ -714,7 +740,7 @@ public struct BiquadKernel {
         // Clip frequencies to between 0 and 1, inclusive.
         let frequency = cppMax(0.0, cppMin(frequency, 1.0))
 
-        let A = exp10(dbGain / 40)
+        let amplitude = exp10(dbGain / 40)
 
         if frequency == 1 {
             // The z-transform is 1.
@@ -722,15 +748,15 @@ public struct BiquadKernel {
         } else if frequency > 0 {
             let w0 = Double.pi * frequency
             let S = 1.0 // filter slope (1 is max value)
-            let alpha = 0.5 * sin(w0) * (((A + 1 / A) * (1 / S - 1) + 2)).squareRoot()
+            let alpha = 0.5 * sin(w0) * (((amplitude + 1 / amplitude) * (1 / S - 1) + 2)).squareRoot()
             let k = cos(w0)
-            let k2 = 2 * A.squareRoot() * alpha
-            let aPlusOne = A + 1
-            let aMinusOne = A - 1
+            let k2 = 2 * amplitude.squareRoot() * alpha
+            let aPlusOne = amplitude + 1
+            let aMinusOne = amplitude - 1
 
-            let b0 = A * (aPlusOne.addingContractedProduct(aMinusOne, k) + k2)
-            let b1 = -2 * A * aMinusOne.addingContractedProduct(aPlusOne, k)
-            let b2 = A * (aPlusOne.addingContractedProduct(aMinusOne, k) - k2)
+            let b0 = amplitude * (aPlusOne.addingContractedProduct(aMinusOne, k) + k2)
+            let b1 = -2 * amplitude * aMinusOne.addingContractedProduct(aPlusOne, k)
+            let b2 = amplitude * (aPlusOne.addingContractedProduct(aMinusOne, k) - k2)
             let a0 = aPlusOne.addingContractedProduct(-aMinusOne, k) + k2
             let a1 = 2 * aMinusOne.addingContractedProduct(-aPlusOne, k)
             let a2 = aPlusOne.addingContractedProduct(-aMinusOne, k) - k2
@@ -738,7 +764,7 @@ public struct BiquadKernel {
             return normalizedCoefficients(b0, b1, b2, a0, a1, a2)
         } else {
             // When frequency = 0, the filter is just a gain, A^2.
-            return normalizedCoefficients(A * A, 0, 0, 1, 0, 0)
+            return normalizedCoefficients(amplitude * amplitude, 0, 0, 1, 0, 0)
         }
     }
 
@@ -749,7 +775,7 @@ public struct BiquadKernel {
         // Don't let Q go negative, which causes an unstable filter.
         let Q = cppMax(0.0, Q)
 
-        let A = exp10(dbGain / 40)
+        let amplitude = exp10(dbGain / 40)
 
         guard frequency > 0 && frequency < 1 else {
             // When frequency is 0 or 1, the z-transform is 1.
@@ -757,18 +783,18 @@ public struct BiquadKernel {
         }
         guard Q > 0 else {
             // When Q = 0, the limit of the z-transform as Q->0 is A^2.
-            return normalizedCoefficients(A * A, 0, 0, 1, 0, 0)
+            return normalizedCoefficients(amplitude * amplitude, 0, 0, 1, 0, 0)
         }
         let w0 = Double.pi * frequency
         let alpha = sin(w0) / (2 * Q)
         let k = cos(w0)
 
-        let b0 = (1.0).addingContractedProduct(alpha, A)
+        let b0 = (1.0).addingContractedProduct(alpha, amplitude)
         let b1 = -2 * k
-        let b2 = (1.0).addingContractedProduct(-alpha, A)
-        let a0 = 1 + alpha / A
+        let b2 = (1.0).addingContractedProduct(-alpha, amplitude)
+        let a0 = 1 + alpha / amplitude
         let a1 = -2 * k
-        let a2 = 1 - alpha / A
+        let a2 = 1 - alpha / amplitude
 
         return normalizedCoefficients(b0, b1, b2, a0, a1, a2)
     }
@@ -884,9 +910,9 @@ public struct BiquadKernel {
                 phaseResponse[k] = Float.nan
             } else {
                 let omega = -Double.pi * Double(frequency)
-                let z = BiquadComplex(cos(omega), sin(omega))
+                let z = ComplexDouble(cos(omega), sin(omega))
                 let numerator = b0 + (b1 + b2 * z) * z
-                let denominator = BiquadComplex(1, 0) + (a1 + a2 * z) * z
+                let denominator = ComplexDouble(1, 0) + (a1 + a2 * z) * z
                 let response = numerator / denominator
                 magResponse[k] = Float(response.magnitude)
                 phaseResponse[k] = Float(atan2(response.im, response.re))
@@ -933,8 +959,8 @@ public struct BiquadKernel {
             // Two complex roots. One root is -a1/2 + i*sqrt(-discrim)/2.
             let x = -a1 / 2
             let y = (-discrim).squareRoot() / 2
-            let r1 = BiquadComplex(x, y)
-            let r2 = BiquadComplex(x, -y)
+            let r1 = ComplexDouble(x, y)
+            let r2 = ComplexDouble(x, -y)
             let r = hypot(x, y)
 
             var tailFrame = 0.0
@@ -1119,93 +1145,25 @@ private func hasConstantValue(_ values: Span<Float>) -> Bool {
     return true
 }
 
-// MARK: - Entries
-
-/// Makes the state of one channel's filter, passing the audio through.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func makeBiquadKernel(_ sampleRate: Float) -> BiquadKernel {
-    BiquadKernel(sampleRate: sampleRate)
-}
-
-/// Filters the `count` frames of `source` into `destination`; a source that is the destination comes as an empty span
-/// (inputUnlessOutput), and the destination's first `count` frames are filtered in place.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func biquadProcess(_ k: inout BiquadKernel, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let source = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var destination = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    if audioInputIsOutput(source, count) {
-        precondition(destination.count >= count)
-        k.processInPlace(&destination, count)
-    } else {
-        k.process(source, &destination)
-    }
-}
-
-/// Computes the coefficients for the first `frames` frames from the four parameter arrays, and the tail time from the
-/// last of them; with `detectConstant`, `frames` is the arrays' length and one set of coefficients is computed if every
-/// array holds one value.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func biquadUpdateCoefficients(
-    _ k: inout BiquadKernel,
-    _ frames: Int,
-    _ type: WebCore.BiquadFilterType,
-    _ cutoff: AudioDSPSpanConstFloat,
-    _ q: AudioDSPSpanConstFloat,
-    _ gain: AudioDSPSpanConstFloat,
-    _ detune: AudioDSPSpanConstFloat,
-    _ detectConstant: Bool
-) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let cutoff = unsafe Span<Float>(_unsafeCxxSpan: cutoff)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let q = unsafe Span<Float>(_unsafeCxxSpan: q)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let gain = unsafe Span<Float>(_unsafeCxxSpan: gain)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let detune = unsafe Span<Float>(_unsafeCxxSpan: detune)
-    var numberOfFrames = frames
-    if detectConstant {
+extension BiquadKernel {
+    /// Computes the coefficients from the four parameter arrays of `frames` frames each, and the tail time from the last
+    /// of them; one set of coefficients when every array holds one value.
+    mutating func updateCoefficientsDetectingConstant(
+        _ frames: Int,
+        _ type: WebCore.BiquadFilterType,
+        _ cutoff: Span<Float>,
+        _ q: Span<Float>,
+        _ gain: Span<Float>,
+        _ detune: Span<Float>
+    ) {
         // If all the values are actually constant for this render (or the automation rate is "k-rate" for all of the
         // AudioParams), the coefficients for each frame would be the same as the first.
         let isConstant = hasConstantValue(cutoff) && hasConstantValue(q) && hasConstantValue(gain) && hasConstantValue(detune)
-        numberOfFrames = isConstant ? 1 : frames
+        updateCoefficients(isConstant ? 1 : frames, type, cutoff, q, gain, detune)
     }
-    k.updateCoefficients(numberOfFrames, type, cutoff, q, gain, detune)
 }
 
-/// Clears the filter memory.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func biquadReset(_ k: inout BiquadKernel) {
-    k.reset()
-}
-
-/// The tail time.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func biquadTailTime(_ k: borrowing BiquadKernel) -> Double {
-    k.tailTime
-}
+// MARK: - Entries
 
 /// The magnitude and phase response at `frequencyHz`. `magResponse` and `phaseResponse` overlap neither each other nor
 /// `frequencyHz`: script arrays that share memory are passed one frame at a time, through local copies
@@ -1221,11 +1179,11 @@ public func biquadFrequencyResponse(
     _ magResponse: AudioDSPSpanFloat,
     _ phaseResponse: AudioDSPSpanFloat
 ) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
     let frequencyHz = unsafe Span<Float>(_unsafeCxxSpan: frequencyHz)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
     var magResponse = unsafe MutableSpan<Float>(_unsafeCxxSpan: magResponse)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
     var phaseResponse = unsafe MutableSpan<Float>(_unsafeCxxSpan: phaseResponse)
     k.getFrequencyResponse(frequencyHz, &magResponse, &phaseResponse, 0.5 * Double(k.sampleRate))
 }
@@ -1235,47 +1193,11 @@ public func biquadFrequencyResponse(
 // Embedded Swift C++ holds a BiquadKernel in this box, and calls these forms of its functions.
 @_expose(Cxx)
 public final class BiquadKernelBox {
-    var kernel: BiquadKernel
+    let kernel: BiquadKernel
 
     init(_ kernel: consuming BiquadKernel) {
         self.kernel = kernel
     }
-}
-
-@_expose(Cxx)
-public func makeBiquadKernelBox(_ sampleRate: Float) -> BiquadKernelBox {
-    BiquadKernelBox(makeBiquadKernel(sampleRate))
-}
-
-@_expose(Cxx)
-public func biquadProcess(_ k: BiquadKernelBox, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe biquadProcess(&k.kernel, source, destination, count)
-}
-
-@_expose(Cxx)
-public func biquadUpdateCoefficients(
-    _ k: BiquadKernelBox,
-    _ frames: Int,
-    _ type: WebCore.BiquadFilterType,
-    _ cutoff: AudioDSPSpanConstFloat,
-    _ q: AudioDSPSpanConstFloat,
-    _ gain: AudioDSPSpanConstFloat,
-    _ detune: AudioDSPSpanConstFloat,
-    _ detectConstant: Bool
-) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe biquadUpdateCoefficients(&k.kernel, frames, type, cutoff, q, gain, detune, detectConstant)
-}
-
-@_expose(Cxx)
-public func biquadReset(_ k: BiquadKernelBox) {
-    biquadReset(&k.kernel)
-}
-
-@_expose(Cxx)
-public func biquadTailTime(_ k: BiquadKernelBox) -> Double {
-    biquadTailTime(k.kernel)
 }
 
 @_expose(Cxx)
@@ -1285,7 +1207,26 @@ public func biquadFrequencyResponse(
     _ magResponse: AudioDSPSpanFloat,
     _ phaseResponse: AudioDSPSpanFloat
 ) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
+    // Safety: passes the spans on, unchanged, to the @_expose(!Cxx) biquadFrequencyResponse above, which converts them
+    // under the contract at the top of the file.
     unsafe biquadFrequencyResponse(k.kernel, frequencyHz, magResponse, phaseResponse)
 }
 #endif
+
+extension WebCore.BiquadFilterNode {
+    /// BiquadFilterNode::getFrequencyResponse()'s check that the three arrays have the same length.
+    @cxx
+    @implementation
+    public static func checkResponseLengths(
+        _ frequencyLength: Int,
+        _ magnitudeLength: Int,
+        _ phaseLength: Int
+    ) -> WebCore.AudioNodeExceptionOrVoid {
+        checkFrequencyResponseLengths(
+            frequencyLength,
+            magnitudeLength,
+            phaseLength,
+            "The arrays passed as arguments must have the same length"
+        )
+    }
+}

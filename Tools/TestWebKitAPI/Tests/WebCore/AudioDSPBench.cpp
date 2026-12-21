@@ -38,7 +38,6 @@
 #include <WebCore/AudioSourceProvider.h>
 #include <WebCore/MultiChannelResampler.h>
 #include <WebCore/SincResampler.h>
-#include <WebCore/StereoPanner.h>
 #include <WebCore/VectorMath.h>
 #include <chrono>
 #include <cmath>
@@ -351,7 +350,7 @@ TEST(AudioDSPBench, StereoPan)
             auto src = AudioBus::create(1, quantumSize);
             auto dst = AudioBus::create(2, quantumSize);
             memcpySpan(src->channel(0)->mutableSpan(), std::span<const float>(noise).subspan(q * quantumSize, quantumSize));
-            StereoPanner::panToTargetValue(src.get(), dst.get(), kPanVal, quantumSize);
+            AudioDSPBenchProcessor::stereoPanToTargetValue(src.get(), dst.get(), kPanVal, quantumSize);
             crc.feedFloats(std::span<const float>(dst->channel(0)->data(), quantumSize));
             crc.feedFloats(std::span<const float>(dst->channel(1)->data(), quantumSize));
         }

@@ -27,7 +27,7 @@
 
 // C++ span aliases and value types for the WebCore audio DSP Swift boundary.
 // Swift imports this module as WebCore_Private.AudioDSPBoundaryTypes.
-// Each alias names a std::span instantiation Swift cannot spell directly.
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so each alias names a std::span instantiation.
 
 #include <cstddef>
 #include <span>
@@ -39,10 +39,14 @@ using AudioDSPSpanFloat       = std::span<float>;
 using AudioDSPSpanConstFloat  = std::span<const float>;
 using AudioDSPSpanDouble      = std::span<double>;
 using AudioDSPSpanConstDouble = std::span<const double>;
-using AudioDSPSpanInt         = std::span<int>;
-using AudioDSPSpanConstInt    = std::span<const int>;
 
 namespace WebCore {
+
+class AudioBus;
+
+// The offset in floats of a bus channel's samples from a 16-byte boundary, on which the delay's interpolation result
+// depends; only the address value is read. Defined in DelayNode.cpp.
+size_t audioBusChannelAlignment(const AudioBus&, unsigned channel);
 
 // An input that starts where the output does, passed as an empty span so that Swift reads it through the output.
 template<typename T> std::span<const T> inputUnlessOutput(std::span<const T> input, std::span<T> output)
@@ -71,11 +75,26 @@ template<typename Compute> void computeFrequencyResponseOnDisjointArrays(std::sp
 } // namespace WebCore
 
 // The frames of an AudioResampler channel's source buffer to fill before the next process: their offset in the
-// buffer, and their count, which is -1 when they do not fit. A Swift struct returned to C++ is boxed under library
-// evolution, so this is defined here.
+// buffer, and their count, which is -1 when they do not fit.
+// FIXME: C++ reads a Swift struct returned under library evolution only through a boxed copy, so this is a C++ struct.
 struct AudioResamplerSourceRange {
     ptrdiff_t offset;
     ptrdiff_t count;
+};
+
+// A PeriodicWave's table size, number of tables and lookup constants for a sample rate.
+// FIXME: C++ reads a Swift struct returned under library evolution only through a boxed copy, so this is a C++ struct.
+struct PeriodicWaveLayout {
+    unsigned size;
+    unsigned numberOfRanges;
+    float lowestFundamentalFrequency;
+    float rateScale;
+};
+
+// A PannerNode source's azimuth and elevation in degrees, which pannerAzimuthElevation returns to C++.
+struct PannerAzimuthElevation {
+    double azimuth;
+    double elevation;
 };
 
 // The Swift kernel a C++ class owns. The kernel's type is declared in WebCore-Swift.h, which only a .cpp includes, so the

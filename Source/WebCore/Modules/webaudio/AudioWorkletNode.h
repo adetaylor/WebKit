@@ -58,7 +58,7 @@ struct AudioWorkletNodeOptions;
 template<typename> class AudioArray;
 typedef AudioArray<float> AudioFloatArray;
 
-class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") AudioWorkletNode final : public AudioNode, public ActiveDOMObject {
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") AudioWorkletNode final : public AudioNode, public ActiveDOMObject {
     WTF_MAKE_TZONE_ALLOCATED(AudioWorkletNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioWorkletNode);
 public:
@@ -85,8 +85,8 @@ private:
 
     // AudioNode.
     void process(size_t framesToProcess) final;
-    double tailTime() const final { return m_tailTime; }
-    double latencyTime() const final { return 0; }
+    SWIFT_UNSAFE double tailTime() const final { return m_tailTime; }
+    SWIFT_UNSAFE double latencyTime() const final { return 0; }
     bool requiresTailProcessing() const final { return true; }
     SWIFT_UNSAFE void checkNumberOfChannelsForInput(AudioNodeInput*) final;
     void updatePullStatus() final;

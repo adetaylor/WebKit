@@ -207,9 +207,9 @@
 #if PLATFORM(IOS_FAMILY)
 #include "RemoteAudioSessionIOS.h"
 #endif
-#include "RemoteAudioSessionProxyMessages.h"
 #include "RemoteAudioSession.h"
 #include "RemoteAudioSessionMessages.h"
+#include "RemoteAudioSessionProxyMessages.h"
 #endif
 
 #if ENABLE(GPU_PROCESS) && ENABLE(VIDEO) && PLATFORM(COCOA)

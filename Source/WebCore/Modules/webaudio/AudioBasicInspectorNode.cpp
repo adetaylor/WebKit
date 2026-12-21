@@ -28,7 +28,6 @@
 
 #include "AudioBasicInspectorNode.h"
 
-#include "AudioNodeInput.h"
 #include "AudioNodeOutput.h"
 #include <wtf/TZoneMallocInlines.h>
 
@@ -42,66 +41,12 @@ AudioBasicInspectorNode::AudioBasicInspectorNode(BaseAudioContext& context, Node
     addInput();
 }
 
-// We override pullInputs() as an optimization allowing this node to take advantage of in-place processing,
-// where the input is simply passed through unprocessed to the output.
-// Note: this only applies if the input and output channel counts match.
-void AudioBasicInspectorNode::pullInputs(size_t framesToProcess)
+AudioBasicInspectorNode::~AudioBasicInspectorNode() = default;
+
+bool AudioBasicInspectorNode::isOutputConnected()
 {
-    // Render input stream - try to render directly into output bus for pass-through processing where process() doesn't need to do anything...
     CheckedPtr output = this->output(0);
-    protect(input(0))->pull(output ? protect(output->bus()).ptr() : nullptr, framesToProcess);
-}
-
-void AudioBasicInspectorNode::checkNumberOfChannelsForInput(AudioNodeInput* input)
-{
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-
-    ASSERT(input == this->input(0));
-    if (input != this->input(0))
-        return;
-
-    if (CheckedPtr output = this->output(0)) {
-        unsigned numberOfChannels = input->numberOfChannels();
-
-        if (numberOfChannels != output->numberOfChannels()) {
-            // This will propagate the channel count to any nodes connected further downstream in the graph.
-            output->setNumberOfChannels(numberOfChannels);
-        }
-    }
-
-    AudioNode::checkNumberOfChannelsForInput(input);
-
-    updatePullStatus();
-}
-
-void AudioBasicInspectorNode::updatePullStatus()
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    CheckedPtr output = this->output(0);
-    Ref context = this->context();
-    if (output && output->isConnected()) {
-        // When an AudioBasicInspectorNode is connected to a downstream node, it will get pulled by the
-        // downstream node, thus remove it from the context's automatic pull list.
-        if (m_needAutomaticPull) {
-            context->removeAutomaticPullNode(*this);
-            m_needAutomaticPull = false;
-        }
-    } else {
-        unsigned numberOfInputConnections = input(0)->numberOfRenderingConnections();
-        if (numberOfInputConnections && !m_needAutomaticPull) {
-            // When an AudioBasicInspectorNode is not connected to any downstream node while still connected from
-            // upstream node(s), add it to the context's automatic pull list.
-            context->addAutomaticPullNode(*this);
-            m_needAutomaticPull = true;
-        } else if (!numberOfInputConnections && m_needAutomaticPull) {
-            // The AudioBasicInspectorNode is connected to nothing and is not an AnalyserNode, remove it from the
-            // context's automatic pull list. AnalyserNode's need to be pulled even with no inputs so that the
-            // internal state gets updated to hold the right time and FFT data.
-            context->removeAutomaticPullNode(*this);
-            m_needAutomaticPull = false;
-        }
-    }
+    return output && output->isConnected();
 }
 
 } // namespace WebCore
