@@ -55,6 +55,7 @@ import Synchronization
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
 import simd
+import wtf
 
 // A model's backing in the GPU process: its render buffers, their Metal textures, and the backend's receiver.
 final class WebMesh {
@@ -125,9 +126,7 @@ final class WebMesh {
                 specularAsset: specularAsset
             )
         } catch {
-            logAlways("Could not initialize USD renderer: \(error)\n") {
-                genericLog.log("Could not initialize USD renderer: \(String(describing: error), privacy: .public)")
-            }
+            WTF.logAlways("Could not initialize USD renderer: \(error)\n")
             return nil
         }
     }
@@ -373,21 +372,6 @@ private func metalPixelFormatForPortalContent(_ surface: IOSurfaceRef) -> MTLPix
     }
 }
 #endif
-
-private let genericLog = Logger(subsystem: "com.apple.WebKit", category: "Generic")
-
-// Logs as WTFLogAlways() does: `toGenericLog` logs the text with its format to the WebKit subsystem's generic log when
-// WTF forwards standard error there, and the text always goes to standard error.
-//
-// FIXME: Share one helper and Logger with Sandbox.swift's logAlways(_:toGenericLog:) and MachMessage.swift's
-// logToStandardError(_:toGenericLog:). WebKit's Swift cannot import the WebKitPlatform module, which needs
-// WebKit_Platform_IPC; no radar tracks that yet.
-private func logAlways(_ line: String, toGenericLog: () -> Void) {
-    if IPC.forwardsStandardErrorToOSLog() {
-        toGenericLog()
-    }
-    try? FileHandle.standardError.write(contentsOf: Data(line.utf8))
-}
 
 // A configuration handed between the thread that sets the backend up and the task that runs a step of it.
 private final class WebMeshSetUpHandOff: Sendable {

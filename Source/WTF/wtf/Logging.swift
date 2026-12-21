@@ -155,6 +155,41 @@ extension WTF.String {
     }
 }
 
+extension WTF {
+    /// The Swift spelling of WTFLogAlways.
+    @_alwaysEmitIntoClient
+    @inline(always)
+    public static func logAlways(_ message: PortableLogMessage) {
+        WTF.logAlwaysPreformatted(WTF.String(loggedText: message.output))
+    }
+
+    /// The Swift spelling of WTFLogAlways("%s", message), which os_log redacts.
+    @_alwaysEmitIntoClient
+    @inline(always)
+    public static func logAlwaysPrivately(_ message: PortableLogMessage) {
+        WTF.logAlwaysPrivatelyPreformatted(WTF.String(loggedText: message.output))
+    }
+
+    /// The Swift spelling of LOG_ERROR.
+    @_alwaysEmitIntoClient
+    @inline(always)
+    public static func logError(
+        _ message: @autoclosure () -> PortableLogMessage,
+        file: Swift.String = #fileID,
+        line: UInt32 = #line,
+        function: Swift.String = #function
+    ) {
+        #if ASSERT_ENABLED
+        WTF.reportErrorPreformatted(
+            WTF.String(loggedText: file),
+            line,
+            WTF.String(loggedText: function),
+            WTF.String(loggedText: message().output)
+        )
+        #endif
+    }
+}
+
 /// The subset of `os.OSLogPrivacy` available to portable code.
 ///
 /// Ignored, since these backends do not redact.

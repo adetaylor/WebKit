@@ -28,11 +28,6 @@ internal import WebCore_Private.Core.ContentExtensionsSwiftTypes
 internal import WebKit_Internal
 internal import wtf
 
-#if canImport(os)
-import Foundation
-import os
-#endif
-
 /// Where a rule list file's sections are, as `API::ContentRuleListFileSections` gives them.
 struct ContentRuleListFileSectionSizes: Sendable {
     let headerAndSourceSize: UInt64
@@ -155,24 +150,9 @@ private enum ContentRuleListSourceRecoveryFailure: String {
     case oddUTF16Length = "Length is not a multiple of char16_t size; data is corrupted."
 }
 
-#if canImport(os)
-// WTFLogAlways writes to the Generic log; the store's other lines go to the ContentRuleLists channel.
-private let genericLog = os.Logger(subsystem: "com.apple.WebKit", category: "Generic")
-#endif
-
 /// Logs the failure as WTFLogAlways logs a format with no arguments.
-///
-/// With os_log, the line goes on the WebKit subsystem's Generic log at the default level, public, then on standard
-/// error, each with a trailing newline. `API.ContentRuleListStore.logAlways` passes the line to os_log as an argument,
-/// which is private, so it is used only where WTFLogAlways writes to standard error alone.
 private func log(_ failure: ContentRuleListSourceRecoveryFailure) {
-    let line = "Content Rule List source recovery failed: \(failure.rawValue)"
-    #if canImport(os)
-    genericLog.log("\(line + "\n", privacy: .public)")
-    FileHandle.standardError.write(Foundation.Data((line + "\n").utf8))
-    #else
-    API.ContentRuleListStore.logAlways(WTF.String(line))
-    #endif
+    WTF.logAlways("Content Rule List source recovery failed: \(failure.rawValue)")
 }
 
 /// The JSON source kept in a mapped rule list file, or null when the file holds none.

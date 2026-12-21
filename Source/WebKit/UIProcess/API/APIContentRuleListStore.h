@@ -126,9 +126,6 @@ public:
     // Writes whether source is 8-bit, as a byte, then its characters' bytes; false when a write fails.
     static bool writeSource(FileSystem::FileHandle&, const WTF::String& source);
 
-    // WTFLogAlways of the line, for the Swift where os_log is not available.
-    static void logAlways(WTF::String line);
-
     // FIXME: Post the reply from the Swift queue job once a WTF block can enter the main actor synchronously without
     // assumeIsolated.
     static void dispatchOnMainRunLoopForReply(uint64_t token, WebKit::NetworkCache::Data mappedFile);

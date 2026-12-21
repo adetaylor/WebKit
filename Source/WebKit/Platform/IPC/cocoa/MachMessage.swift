@@ -26,7 +26,7 @@
 import Foundation
 import Synchronization
 import WebKit_Platform_IPC
-import os
+import wtf
 
 // Sizes and offsets in a Mach message, which this file and IPCEventDarwin.swift read and write.
 enum MachMessageLayout {
@@ -465,43 +465,22 @@ private func machErrorString(_ code: kern_return_t) -> Swift.String {
     // Safety: mach_error_string() returns a NUL-terminated string that is valid for any code, and String copies it here.
     unsafe Swift.String(cString: mach_error_string(code))
 }
-
-private let genericLog = Logger(subsystem: "com.apple.WebKit", category: "Generic")
-
-// Logs as WTFLogAlways() does: `toGenericLog` logs the text with its format to the WebKit subsystem's generic log when
-// WTF forwards standard error there, and the text always goes to standard error.
-//
-// FIXME: Share one helper and Logger with Sandbox.swift's logAlways(_:toGenericLog:). WebKit's Swift cannot import this
-// module, which needs WebKit_Platform_IPC; no radar tracks that yet.
-private func logToStandardError(_ text: Swift.String, toGenericLog: () -> Void) {
-    if IPC.forwardsStandardErrorToOSLog() {
-        toGenericLog()
-    }
-    try? FileHandle.standardError.write(contentsOf: Data(text.utf8))
-}
 #endif
 
-// In a build with assertions, logs as LOG_ERROR() does: "ERROR: " and the message, a newline, then the call site.
 private func logRequestNotificationError(
     _ result: kern_return_t,
-    file: StaticString = #fileID,
-    line: Int = #line,
-    function: StaticString = #function
+    file: Swift.String = #fileID,
+    line: UInt32 = #line,
+    function: Swift.String = #function
 ) {
     #if ASSERT_ENABLED
     let code = UInt32(bitPattern: result)
     let reason = machErrorString(result)
-    logToStandardError("ERROR: mach_port_request_notification failed: (\(Swift.String(code, radix: 16))) \(reason)") {
-        genericLog.log("ERROR: mach_port_request_notification failed: (\(code, format: .hex)) \(reason)")
-    }
-    logToStandardError("\n") {
-        genericLog.log("\n")
-    }
-    let fileName = "\(file)"
-    let lineNumber = Int32(line)
-    let functionName = "\(function)"
-    logToStandardError("\(fileName)(\(lineNumber)) : \(functionName)\n") {
-        genericLog.log("\(fileName)(\(lineNumber)) : \(functionName)\n")
-    }
+    WTF.logError(
+        "mach_port_request_notification failed: (\(Swift.String(code, radix: 16))) \(reason)",
+        file: file,
+        line: line,
+        function: function
+    )
     #endif
 }

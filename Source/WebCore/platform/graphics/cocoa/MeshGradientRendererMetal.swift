@@ -31,19 +31,7 @@ internal import Metal
 import WebCore_Private.Core.MetalColorConversion
 import WebCore_Private.Core.PixelBufferSwiftBridge
 import WebCore_Private.Core.PixelFormat
-
-// In a build with assertions, logs as LOG_ERROR() does: "ERROR: " and the message, a newline, then the call site.
-// LOG_ERROR is a variadic C function, which Swift cannot call; MachMessage.swift's logRequestNotificationError does the same.
-private func logError(
-    _ message: Swift.String,
-    file: StaticString = #fileID,
-    line: Int = #line,
-    function: StaticString = #function
-) {
-    #if ASSERT_ENABLED
-    try? FileHandle.standardError.write(contentsOf: Data("ERROR: \(message)\n\(file)(\(line)) : \(function)\n".utf8))
-    #endif
-}
+internal import wtf
 
 private let sampleCount = 4
 
@@ -269,7 +257,7 @@ private func makePipelineState(
     do {
         return try device.makeRenderPipelineState(descriptor: pipelineDescriptor)
     } catch {
-        logError("Failed to create mesh gradient pipeline: \(error.localizedDescription)")
+        WTF.logError("Failed to create mesh gradient pipeline: \(error.localizedDescription)")
         return nil
     }
 }
@@ -410,7 +398,7 @@ private struct MeshGradientMetalState: Sendable {
         do {
             library = try device.makeLibrary(source: metalColorConversionShaderSource + meshGradientShaderSource, options: nil)
         } catch {
-            logError("Failed to compile mesh gradient shaders: \(error.localizedDescription)")
+            WTF.logError("Failed to compile mesh gradient shaders: \(error.localizedDescription)")
             return nil
         }
         // Both pipelines are made before either is checked, so each one that fails logs.

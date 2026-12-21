@@ -26,7 +26,6 @@
 import Darwin
 import Foundation
 import WebKit_Internal
-import os
 import wtf.Core.SafeStrerror
 
 // The file is layed out on disk like:
@@ -51,20 +50,6 @@ private enum CachedSandboxHeader {
     static let osVersionSize = 32
     static let size = 92
     static let currentVersionNumber: UInt32 = 1
-}
-
-private let genericLog = Logger(subsystem: "com.apple.WebKit", category: "Generic")
-
-// Logs as WTFLogAlways() does: `toGenericLog` logs the text with its format to the WebKit subsystem's generic log when
-// WTF forwards standard error there, and the text always goes to standard error.
-//
-// FIXME: Share one helper and Logger with MachMessage.swift's logToStandardError(_:toGenericLog:). WebKit's Swift cannot
-// import the WebKitPlatform module, which needs WebKit_Platform_IPC; no radar tracks that yet.
-private func logAlways(_ line: String, toGenericLog: () -> Void) {
-    if IPC.forwardsStandardErrorToOSLog() {
-        toGenericLog()
-    }
-    try? FileHandle.standardError.write(contentsOf: Data(line.utf8))
 }
 
 extension Array where Element == UInt8 {
@@ -95,9 +80,7 @@ func sandboxDirectory(_ processType: WTF.AuxiliaryProcessType, _ parentDirectory
     case .Network:
         suffix = "/com.apple.WebKit.Networking.Sandbox"
     case .Plugin:
-        logAlways("sandboxDirectory: Unexpected Plugin process initialization.\n") {
-            genericLog.log("sandboxDirectory: Unexpected Plugin process initialization.\n")
-        }
+        WTF.logAlways("sandboxDirectory: Unexpected Plugin process initialization.\n")
         fatalError()
     #if ENABLE_GPU_PROCESS
     case .GPU:
@@ -203,9 +186,7 @@ func ensureSandboxCacheDirectory(
         _ = WTF.FileSystemImpl.makeAllDirectories(parentDirectoryPath)
         if !isDirectory(parentDirectoryPath) {
             let name = String(WTF.FileSystemImpl.currentExecutableName())
-            logAlways("\(name): Could not create sandbox directory\n") {
-                genericLog.log("\(name): Could not create sandbox directory\n")
-            }
+            WTF.logAlwaysPrivately("\(name): Could not create sandbox directory\n")
             return false
         }
     }
@@ -225,9 +206,7 @@ func ensureSandboxCacheDirectory(
     guard code == EEXIST else {
         let name = String(WTF.FileSystemImpl.currentExecutableName())
         let reason = String(WTF.safeStrerror(code))
-        logAlways("\(name): Sandbox directory couldn't be created: \(reason)\n") {
-            genericLog.log("\(name): Sandbox directory couldn't be created: \(reason)\n")
-        }
+        WTF.logAlwaysPrivately("\(name): Sandbox directory couldn't be created: \(reason)\n")
         return false
     }
 

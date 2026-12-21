@@ -77,6 +77,21 @@ inline void reportErrorPreformatted(const String& file, unsigned line, const Str
     WTFReportError(safePrintfType(fileUTF8), static_cast<int>(line), safePrintfType(functionUTF8), "%s", safePrintfType(messageUTF8));
 }
 
+inline void logAlwaysPreformatted(const String& message)
+{
+    auto messageUTF8 = makeUTF8CString(makeStringByReplacingAll(message, '%', "%%"_s));
+    IGNORE_WARNINGS_BEGIN("format-security")
+    ALLOW_NONLITERAL_FORMAT_BEGIN
+    WTFLogAlways(safePrintfType(messageUTF8)); // NOLINT
+    ALLOW_NONLITERAL_FORMAT_END
+    IGNORE_WARNINGS_END
+}
+
+inline void logAlwaysPrivatelyPreformatted(const String& message)
+{
+    WTFLogAlways("%s", safePrintfType(makeUTF8CString(message))); // NOLINT
+}
+
 #if !LOG_DISABLED || !RELEASE_LOG_DISABLED
 
 // Entry points for Swift, which cannot use the LOG and RELEASE_LOG macros.

@@ -49,20 +49,15 @@ import Foundation
 import Metal
 import Synchronization
 import notify
-import os
+import wtf
 
 // The process-wide developer toggles, flipped by `notifyutil -p <name>` on the main queue and read on every Instance's
 // API thread. Each notification handler is registered by the first reader.
 
 // MARK: Logging
 
-private let genericLog = os.Logger(subsystem: "com.apple.WebKit", category: "Generic")
-
-// What WTFLogAlways("%@", message) does: the line on the WebKit subsystem's generic log, then on standard error. Any thread.
 func logAlways(_ message: String) {
-    let line = message + "\n"
-    genericLog.log("\(line)")
-    FileHandle.standardError.write(Data(line.utf8))
+    WTF.logAlwaysPrivately("\(message)")
 }
 
 // MARK: notify(3)
