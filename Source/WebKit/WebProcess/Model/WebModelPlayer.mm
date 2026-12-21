@@ -101,7 +101,9 @@ WebModelPlayer::WebModelPlayer(WebCore::Page& page, WebCore::ModelPlayerClient& 
 
 WebModelPlayer::~WebModelPlayer()
 {
-    destroyState();
+    for (auto nodeID : m_hostedModelKeys)
+        destroyHostedModel(m_id, nodeID);
+    destroyState(m_id);
 }
 
 void WebModelPlayer::getCamera(CompletionHandler<void(std::optional<WebCore::HTMLModelElementCamera>&&)>&&)

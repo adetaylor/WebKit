@@ -770,20 +770,54 @@ extension WebPage {
         return stream
     }
 
+    @MainActor
+    private final class ObservationCallback {
+        private let notify: (Bool) -> Void
+
+        init(_ notify: @escaping @MainActor (Bool) -> Void) {
+            self.notify = notify
+        }
+
+        isolated deinit {}
+
+        func fire(isPrior: Bool) {
+            notify(isPrior)
+        }
+
+        nonisolated func postFromKVO(isPrior: Bool) {
+            if Thread.isMainThread {
+                // Safety: Guarded by Thread.isMainThread immediately above.
+                MainActor.assumeIsolated {
+                    self.fire(isPrior: isPrior)
+                }
+            } else {
+                // Safety: DispatchQueue.main executes blocks on the main thread (MainActor's executor).
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.fire(isPrior: isPrior)
+                    }
+                }
+            }
+        }
+    }
+
     func createObservation<Value, BackingValue>(
         for keyPath: KeyPath<WebPage, Value>,
         backedBy backingKeyPath: KeyPath<WebPageWebView, BackingValue>
     ) -> NSKeyValueObservation {
-        // The key path used within `createObservation` must be Sendable.
-        // This is safe as long as it is not used for object subscripting and isn't created with captured subscript key paths.
-        let boxed = UncheckedSendableKeyPathBox(keyPath: keyPath)
-
-        return backingWebView.observe(backingKeyPath, options: [.prior, .old, .new]) { [_$observationRegistrar, unowned self] _, change in
-            if change.isPrior {
-                _$observationRegistrar.willSet(self, keyPath: boxed.keyPath)
-            } else {
-                _$observationRegistrar.didSet(self, keyPath: boxed.keyPath)
+        let registrar = _$observationRegistrar
+        let callback = ObservationCallback { [weak self] isPrior in
+            guard let self else {
+                return
             }
+            if isPrior {
+                registrar.willSet(self, keyPath: keyPath)
+            } else {
+                registrar.didSet(self, keyPath: keyPath)
+            }
+        }
+        return backingWebView.observe(backingKeyPath, options: [.prior, .old, .new]) { _, change in
+            callback.postFromKVO(isPrior: change.isPrior)
         }
     }
 }

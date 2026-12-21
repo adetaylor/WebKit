@@ -44,7 +44,7 @@ Ref<ScrollingTreePluginScrollingNodeMac> ScrollingTreePluginScrollingNodeMac::cr
 ScrollingTreePluginScrollingNodeMac::ScrollingTreePluginScrollingNodeMac(ScrollingTree& scrollingTree, ScrollingNodeID nodeID)
     : ScrollingTreePluginScrollingNode(scrollingTree, nodeID)
 {
-    m_delegate = makeUnique<ScrollingTreeScrollingNodeDelegateMac>(*this);
+    m_delegate = adoptRef(*new ScrollingTreeScrollingNodeDelegateMac(*this));
 }
 
 ScrollingTreePluginScrollingNodeMac::~ScrollingTreePluginScrollingNodeMac() = default;

@@ -1315,18 +1315,6 @@ extension WebKit.GPUConnectionToWebProcess {
         gpuProcess.removeGPUConnectionToWebProcess(self)
     }
 
-    #if WTF_PLATFORM_COCOA && USE_LIBWEBRTC
-    @cxx
-    @implementation
-    func stopLibWebRTCCodecsProxy() {
-        if !Bool(fromCxx: m_libWebRTCCodecsProxy) {
-            return
-        }
-        m_libWebRTCCodecsProxy = WebKit.RefPtrLibWebRTCCodecsProxyMessageForwarder()
-        connection().removeWorkQueueMessageReceiver(IPC.ReceiverName.LibWebRTCCodecsProxy, 0)
-    }
-    #endif
-
     #if ENABLE_MEDIA_STREAM
     @cxx
     @implementation

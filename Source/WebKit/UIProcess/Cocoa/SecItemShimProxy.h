@@ -47,8 +47,8 @@ public:
     void initializeConnection(IPC::Connection&);
 
     // Do nothing since this is a singleton.
-    void ref() const final { }
-    void deref() const final { }
+    SWIFT_UNSAFE void ref() const final { }
+    SWIFT_UNSAFE void deref() const final { }
 
 private:
     template<typename T, class... Args> friend WTF::UniqueRef<T> WTF::makeUniqueRefWithoutFastMallocCheck(Args&&...);

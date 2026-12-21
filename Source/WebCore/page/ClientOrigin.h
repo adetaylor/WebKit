@@ -34,7 +34,7 @@
 
 namespace WebCore {
 
-struct ClientOrigin {
+struct SWIFT_NONSENDABLE ClientOrigin {
     static ClientOrigin emptyKey() { return { }; }
 
     friend bool operator==(const ClientOrigin&, const ClientOrigin&) = default;

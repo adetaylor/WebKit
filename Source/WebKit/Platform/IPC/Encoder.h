@@ -156,4 +156,6 @@ inline void Encoder::encodeObject(const T& object)
     encodeSpan(singleElementSpan(object));
 }
 
+bool testEncoderGrownCapacityFromZeroForTesting();
+
 } // namespace IPC

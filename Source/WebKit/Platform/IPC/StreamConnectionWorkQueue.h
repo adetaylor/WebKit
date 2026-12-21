@@ -80,7 +80,7 @@ private:
     void removeStreamConnection(StreamServerConnection&);
     void dispatchWorkItem(WorkItemArgument);
     void stopAndWait(WorkItemArgument cleanupFunction);
-    void eraseState();
+    static void eraseState(uint64_t identityForSwift);
 
     // Called by StreamConnectionWorkQueue.swift with StreamConnectionWorkQueueLock held.
     Ref<Thread> createProcessingThread();

@@ -64,7 +64,7 @@ StreamServerConnection::StreamServerConnection(Ref<Connection> connection, Strea
 StreamServerConnection::~StreamServerConnection()
 {
     ASSERT(!m_connection->isValid());
-    eraseReceivers();
+    eraseReceivers(m_identityForSwift);
 }
 
 void StreamServerConnection::open(Client& client, StreamConnectionWorkQueue& workQueue)

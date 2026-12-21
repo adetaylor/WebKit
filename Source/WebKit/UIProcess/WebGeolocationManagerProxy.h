@@ -64,8 +64,8 @@ public:
     ~WebGeolocationManagerProxy();
 
     // WebContextSupplement, IPC::MessageReceiver, CoreLocationGeolocationProvider::Client.
-    void ref() const final { API::ObjectImpl<API::Object::Type::GeolocationManager>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::GeolocationManager>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::GeolocationManager>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::GeolocationManager>::deref(); }
 
     void setProvider(std::unique_ptr<API::GeolocationProvider>&&);
 

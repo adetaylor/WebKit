@@ -138,7 +138,8 @@ private:
     WebModelPlayer(WebCore::Page&, WebCore::ModelPlayerClient&);
 
     void createState();
-    void destroyState();
+    SWIFT_MAIN_ACTOR static void destroyHostedModel(WebCore::ModelPlayerIdentifier, WebCore::NodeIdentifier);
+    SWIFT_MAIN_ACTOR static void destroyState(WebCore::ModelPlayerIdentifier);
     OptionalBool hostedModelIsLooping(WebCore::NodeIdentifier) const;
     // FIXME: (rdar://192229333) Implement setPlaybackRate, setPaused and setCurrentTime in Swift when an @cxx @implementation can
     // take a move-only C++ value or an rvalue reference, such as a CompletionHandler&&; each shell in the .mm calls one of these.

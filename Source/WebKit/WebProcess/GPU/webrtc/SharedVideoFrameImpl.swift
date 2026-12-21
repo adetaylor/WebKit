@@ -269,7 +269,12 @@ final class SharedVideoFrameSource {
         }
 
         let headerSize = WebCore.SharedVideoFrameInfoEncodingLength
-        return storage.withBytes { bytes -> CVPixelBuffer? in
+        return decodePixelBuffer(from: storage, headerSize: headerSize)
+    }
+
+    private func decodePixelBuffer(from storage: IPCTypes.ReadOnlySharedMemory, headerSize: Int) -> CVPixelBuffer? {
+        // Safety: SharedVideoFrameHeader copies and validates the header fields once by value before reading pixel planes.
+        unsafe storage.withBytes { bytes -> CVPixelBuffer? in
             guard let header = SharedVideoFrameHeader(decoding: bytes, headerSize: headerSize) else {
                 releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory decoding failed")
                 return nil

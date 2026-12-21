@@ -103,12 +103,15 @@ extension WebKit.WebModelPlayer {
     @cxx
     @implementation
     @MainActor
-    func destroyState() {
-        // The order of the key set is the order the hosted models are destroyed in.
-        for nodeID in Array(m_hostedModelKeys) {
-            state.hostedModels[nodeID.toUInt64()] = nil
-        }
-        WebModelPlayerState.byPlayer[m_id.toUInt64()] = nil
+    static func destroyHostedModel(_ id: WebCore.ModelPlayerIdentifier, _ nodeID: WebCore.NodeIdentifier) {
+        WebModelPlayerState.byPlayer[id.toUInt64()]?.hostedModels[nodeID.toUInt64()] = nil
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    static func destroyState(_ id: WebCore.ModelPlayerIdentifier) {
+        WebModelPlayerState.byPlayer[id.toUInt64()] = nil
     }
 
     // Creates the hosted model on first use and records its key.

@@ -120,15 +120,22 @@ extension IPC.StreamConnectionWorkQueue {
         // The cleanup function of an earlier stop, which this one replaces: released after the lock, since its
         // destructor may reach this table.
         var previousCleanupFunction: IPC.StreamConnectionWorkQueue.WorkItemArgument?
+        var immediateCleanupFunction: IPC.StreamConnectionWorkQueue.WorkItemArgument?
         StreamConnectionWorkQueueLock.shared.withLock { queues in
             stop(
                 cleanupFunction,
                 &queues[queue, default: StreamConnectionWorkQueueState()],
                 &processingThread,
-                &previousCleanupFunction
+                &previousCleanupFunction,
+                &immediateCleanupFunction
             )
         }
         previousCleanupFunction = nil
+        if var immediate = immediateCleanupFunction.take()?.take() {
+            if Bool(fromCxx: immediate) {
+                immediate()
+            }
+        }
         guard let processingThread else {
             return
         }
@@ -147,7 +154,8 @@ extension IPC.StreamConnectionWorkQueue {
         _ cleanupFunction: IPC.StreamConnectionWorkQueue.WorkItemArgument,
         _ state: inout StreamConnectionWorkQueueState,
         _ processingThread: inout WTF.Thread?,
-        _ previousCleanupFunction: inout IPC.StreamConnectionWorkQueue.WorkItemArgument?
+        _ previousCleanupFunction: inout IPC.StreamConnectionWorkQueue.WorkItemArgument?,
+        _ immediateCleanupFunction: inout IPC.StreamConnectionWorkQueue.WorkItemArgument?
     ) {
         processingThread = state.processingThread
         if let processingThread {
@@ -156,13 +164,14 @@ extension IPC.StreamConnectionWorkQueue {
             precondition(WTF.Thread.currentSingleton().uid() != processingThread.uid())
             precondition(!state.isStopping)
             state.isStopping = true
-        }
-        previousCleanupFunction = state.cleanupFunction.take()
-        state.cleanupFunction = cleanupFunction
-        setShouldQuit()
-        if processingThread == nil {
+            previousCleanupFunction = state.cleanupFunction.take()
+            state.cleanupFunction = cleanupFunction
+        } else {
+            previousCleanupFunction = state.cleanupFunction.take()
+            immediateCleanupFunction = cleanupFunction
             state.isStopped = true
         }
+        setShouldQuit()
     }
 
     @cxx
@@ -191,8 +200,8 @@ extension IPC.StreamConnectionWorkQueue {
 
     @cxx
     @implementation
-    func eraseState() {
-        let queue = stateKey
+    static func eraseState(_ identityForSwift: UInt64) {
+        let queue = UInt(identityForSwift)
         // Released after the lock.
         var state: StreamConnectionWorkQueueState?
         StreamConnectionWorkQueueLock.shared.withLock { queues in

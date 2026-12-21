@@ -55,7 +55,7 @@ ServiceWorkerSoftUpdateLoader::ServiceWorkerSoftUpdateLoader(NetworkSession& ses
 {
     ASSERT(!request.isConditional());
 
-    if (auto* sessionCache = session.cache()) {
+    if (auto sessionCache = session.retainedCache()) {
         // We set cache policy to disable speculative loading/async revalidation from the cache.
         request.setCachePolicy(ResourceRequestCachePolicy::ReturnCacheDataDontLoad);
 

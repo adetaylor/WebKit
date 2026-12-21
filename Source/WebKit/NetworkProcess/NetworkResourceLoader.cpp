@@ -196,7 +196,7 @@ NetworkResourceLoader::NetworkResourceLoader(NetworkResourceLoadParameters&& par
     ASSERT(RunLoop::isMain());
 
     if (CheckedPtr session = NetworkProcess::singleton().networkSession(sessionID())) {
-        if (auto* cache = session->cache())
+        if (auto cache = session->retainedCache())
             m_cache = NetworkCache::retainedCopy(*cache);
     }
 

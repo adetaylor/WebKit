@@ -90,7 +90,7 @@ bool ScrollingTreeFrameScrollingNodeRemoteIOS::commitStateBeforeChildren(const S
 
     if (scrollingStateNode->hasChangedProperty(ScrollingStateNode::Property::ScrollContainerLayer)) {
         if (scrollContainerLayer())
-            m_delegate = makeUnique<ScrollingTreeScrollingNodeDelegateIOS>(*this);
+            m_delegate = adoptRef(*new ScrollingTreeScrollingNodeDelegateIOS(*this));
         else
             m_delegate = nullptr;
     }

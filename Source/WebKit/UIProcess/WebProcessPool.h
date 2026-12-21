@@ -169,8 +169,8 @@ public:
     explicit WebProcessPool(API::ProcessPoolConfiguration&);        
     virtual ~WebProcessPool();
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::ProcessPool>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::ProcessPool>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::ProcessPool>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::ProcessPool>::deref(); }
 
     API::ProcessPoolConfiguration& configuration() LIFETIME_BOUND { return m_configuration.get(); }
 

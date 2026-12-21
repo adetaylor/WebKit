@@ -52,7 +52,8 @@ extension WebKit.NetworkProcessProxy {
 
 #endif
 
-// The quota reply is completed once, by whichever callback ends the request.
+// The quota reply is completed once on the main actor, by whichever callback ends the request.
+@MainActor
 private final class QuotaReply {
     private var completionHandler: WebKit.QuotaRequestCompletionHandler?
 
@@ -87,6 +88,7 @@ private func completeWithDefaultHandling(_ challenge: borrowing WebKit.RefAuthen
 
 // FIXME: (rdar://193769594) WebsiteDataStore::client() is a LIFETIME_BOUND accessor of a shared reference that returns a shared
 // reference, which makes every Swift call unsafe.
+@MainActor
 private func client(of store: WebKit.WebsiteDataStore) -> WebKit.WebsiteDataStoreClient {
     // Safe because the caller holds the store, which owns the client, for the whole call; only the client, which Swift retains, escapes.
     unsafe store.client()
@@ -106,10 +108,11 @@ extension WebKit.NetworkProcessProxy {
     }
 }
 
-// The store client's handler is completed from the app's delegate block and the page's from the UI delegate's decision, either
-// on any thread. This runs without an isolation, and so does the handler the caller passes (isolation: nil), so none asserts one.
+// WebsiteDataStoreClientCocoa hops off-main delegate completions back to the main thread before invoking this handler, so
+// WeakPtrNetworkProcessProxy, ClientOrigin, and WebPageProxy are only ever accessed on @MainActor.
+@MainActor
 extension WebKit.NetworkProcessProxy {
-    nonisolated func requestStorageSpace(
+    func requestStorageSpace(
         _ sessionID: PAL.SessionID,
         _ origin: WebCore.ClientOrigin,
         _ currentQuota: UInt64,

@@ -100,7 +100,7 @@ inline Vector<Float3> blendShapeNormalOffsets(const BlendShapeData& data, size_t
 inline size_t vertexDataCount(const UpdateMeshDescriptor& descriptor) { return descriptor.vertexData.size(); }
 
 #ifdef __OBJC__
-// The mapping of an image asset's bytes as a retained NSData without a copy: it keeps the mapping until it is released.
+// A private copy of an image asset's shared-memory bytes as a retained NSData, isolated from concurrent mutations by the sending process.
 inline NSData * WTF_NULLABLE createMappedImageAssetNSData(const ImageAsset&) NS_RETURNS_RETAINED;
 inline NSData * WTF_NULLABLE createMappedImageAssetNSData(const ImageAsset& asset)
 {
@@ -109,8 +109,8 @@ inline NSData * WTF_NULLABLE createMappedImageAssetNSData(const ImageAsset& asse
     RefPtr memory = WebCore::SharedMemory::map(WebCore::SharedMemory::Handle(*asset.dataHandle), WebCore::SharedMemory::Protection::ReadOnly);
     if (!memory)
         return nil;
-    auto bytes = memory->mutableSpan();
-    return adoptNS([[NSData alloc] initWithBytesNoCopy:bytes.data() length:bytes.size() deallocator:makeBlockPtr([memory = WTF::move(memory)](void*, NSUInteger) { }).get()]).leakRef();
+    auto bytes = memory->span();
+    return adoptNS([[NSData alloc] initWithBytes:bytes.data() length:bytes.size()]).leakRef();
 }
 #endif
 

@@ -52,9 +52,13 @@ class SharedVideoFrameWriter;
 
 // What SharedVideoFrameWriterImpl can do with its SharedVideoFrameWriter's semaphore, storage, pixel buffer conformer and
 // callbacks, for the duration of one call.
-class SWIFT_VIEW SWIFT_SAFE SharedVideoFrameWriterContext {
+class SWIFT_VIEW SWIFT_SAFE SWIFT_NONCOPYABLE SWIFT_NONSENDABLE SharedVideoFrameWriterContext {
+    WTF_MAKE_NONCOPYABLE(SharedVideoFrameWriterContext);
 public:
+    SharedVideoFrameWriterContext() = delete;
     SharedVideoFrameWriterContext(SharedVideoFrameWriter& writer LIFETIME_BOUND, const Function<void(IPC::Semaphore&)>& newSemaphoreCallback LIFETIME_BOUND, const Function<void(WebCore::SharedMemoryHandle&&)>& newMemoryCallback LIFETIME_BOUND);
+    SharedVideoFrameWriterContext(SharedVideoFrameWriterContext&&) = default;
+    ~SharedVideoFrameWriterContext() { }
 
     void sendSemaphore() const;
     bool waitForSemaphore() const;
@@ -76,6 +80,8 @@ private:
     const Function<void(IPC::Semaphore&)>& m_newSemaphoreCallback;
     const Function<void(WebCore::SharedMemoryHandle&&)>& m_newMemoryCallback;
 };
+
+static_assert(!std::is_trivially_destructible_v<SharedVideoFrameWriterContext>);
 
 enum class SharedVideoFrameBufferKind : uint8_t {
     SharedMemory,

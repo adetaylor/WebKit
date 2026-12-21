@@ -125,9 +125,11 @@ extension WebKit.GPUProcess {
     }
 
     var state: GPUProcessState {
-        // Safety: m_swiftState is a retained GPUProcessState from the constructor to the destructor, and nothing else
-        // changes it.
-        unsafe Unmanaged<GPUProcessState>.fromOpaque(Self.stateAddress(swiftState())).takeUnretainedValue()
+        withExtendedLifetime(self) {
+            // Safety: m_swiftState is a retained GPUProcessState from the constructor to the destructor, and self is kept
+            // alive across swiftState() and takeUnretainedValue().
+            unsafe Unmanaged<GPUProcessState>.fromOpaque(Self.stateAddress(swiftState())).takeUnretainedValue()
+        }
     }
 }
 

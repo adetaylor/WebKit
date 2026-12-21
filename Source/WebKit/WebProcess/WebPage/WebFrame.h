@@ -130,8 +130,8 @@ public:
     static Ref<WebFrame> createRemoteSubframe(WebPage&, WebFrame& parent, WebCore::FrameIdentifier, const String& frameName, std::optional<WebCore::FrameIdentifier> openerFrameID, WebCore::ProcessIdentifier hostingProcessID, Ref<WebCore::FrameTreeSyncData>&&);
     ~WebFrame();
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::BundleFrame>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::BundleFrame>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::BundleFrame>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::BundleFrame>::deref(); }
 
     void initWithCoreMainFrame(WebPage&, WebCore::Frame&);
 

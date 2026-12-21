@@ -118,6 +118,9 @@ AuxiliaryProcessProxy::AuxiliaryProcessProxy(ASCIILiteral clientName, ShouldTake
 
 AuxiliaryProcessProxy::~AuxiliaryProcessProxy()
 {
+    ResponsivenessTimer::Client::weakPtrFactory().revokeAll();
+    IPC::Connection::Client::weakPtrFactory().revokeAll();
+
     if (state() != State::Terminated)
         platformStartConnectionTerminationWatchdog();
 
@@ -138,6 +141,23 @@ AuxiliaryProcessProxy::~AuxiliaryProcessProxy()
         ASSERT(connectionToProcessMap().get(m_connection->uniqueID()) == this);
         connectionToProcessMap().remove(m_connection->uniqueID());
     }
+}
+
+void AuxiliaryProcessProxy::removeMessageReceiver(IPC::ReceiverName messageReceiverName, uint64_t destinationID)
+{
+    m_messageReceiverMap.removeMessageReceiver(messageReceiverName, destinationID);
+}
+
+void AuxiliaryProcessProxy::removeMessageReceiver(IPC::ReceiverName messageReceiverName)
+{
+    m_messageReceiverMap.removeMessageReceiver(messageReceiverName);
+}
+
+String AuxiliaryProcessProxy::environmentIdentifier()
+{
+    if (m_environmentIdentifier.isEmpty())
+        m_environmentIdentifier = makeString(clientName(), processID());
+    return m_environmentIdentifier;
 }
 
 void AuxiliaryProcessProxy::populateOverrideLanguagesLaunchOptions(ProcessLauncher::LaunchOptions& launchOptions) const

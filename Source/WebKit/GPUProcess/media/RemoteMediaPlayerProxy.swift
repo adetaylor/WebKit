@@ -130,6 +130,7 @@ extension WebKit.RemoteMediaPlayerProxy {
 
     @cxx
     @implementation
+    @MainActor
     func seekToTarget(_ target: WebCore.SeekTarget, _ completionHandler: WebKit.RemoteMediaPlayerProxy.SeekCompletionHandler) {
         alwaysLog("seekToTarget", "\(target.time.toDouble())")
         let weakThis = weakPtrForSwift()
@@ -622,7 +623,11 @@ extension WebKit.RemoteMediaPlayerProxy {
                 do {
                     let metrics = try result.value
                     proxy.m_cachedState.videoMetrics = .init(metrics)
-                    Messages.MediaPlayerPrivateRemote.sendUpdatePlaybackQualityMetrics(proxy.webProcessConnection, proxy.destinationID, metrics)
+                    Messages.MediaPlayerPrivateRemote.sendUpdatePlaybackQualityMetrics(
+                        proxy.webProcessConnection,
+                        proxy.destinationID,
+                        metrics
+                    )
                 } catch {
                     proxy.m_cachedState.videoMetrics = nil
                 }

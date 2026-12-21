@@ -441,12 +441,31 @@ NODELETE static NSTrackingAreaOptions flagsChangedEventMonitorTrackingAreaOption
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WebViewImpl);
 
+PageClient* PageClientSwiftRefDerefTraits::refIfNotNull(PageClient* ptr)
+{
+    if (ptr) [[likely]]
+        downcast<PageClientImpl>(*ptr).retainForSwift();
+    return ptr;
+}
+
+PageClient& PageClientSwiftRefDerefTraits::ref(PageClient& ref)
+{
+    downcast<PageClientImpl>(ref).retainForSwift();
+    return ref;
+}
+
+void PageClientSwiftRefDerefTraits::derefIfNotNull(PageClient* ptr)
+{
+    if (ptr) [[likely]]
+        downcast<PageClientImpl>(*ptr).releaseForSwift();
+}
+
 static constexpr auto viewStateHysteresis = 500_ms;
 
 WebViewImpl::WebViewImpl(WKWebView *view, WebProcessPool& processPool, Ref<API::PageConfiguration>&& configuration)
     : m_view(view)
-    , m_pageClient(makeUniqueRefWithoutRefCountedCheck<PageClientImpl>(view, view))
-    , m_page(processPool.createWebPage(m_pageClient, WTF::move(configuration)))
+    , m_pageClient(adoptRef<PageClient, RawPtrTraits<PageClient>, PageClientSwiftRefDerefTraits>(*new PageClientImpl(view, view)))
+    , m_page(processPool.createWebPage(m_pageClient.get(), WTF::move(configuration)))
     , m_needsViewFrameInWindowCoordinates(false)
     , m_intrinsicContentSize(CGSizeMake(NSViewNoIntrinsicMetric, NSViewNoIntrinsicMetric))
     , m_layoutStrategy(adoptNS([[WKViewLayoutStrategy alloc] initWithWebView:view mode:kWKLayoutModeViewSize]))
@@ -590,9 +609,9 @@ WebViewImpl::~WebViewImpl()
     weakPtrFactory().revokeAll();
 
     m_page->close();
+    downcast<PageClientImpl>(m_pageClient).revokeWeakPointers();
 
     WebProcessPool::statistics().wkViewCount--;
-
 }
 
 NSWindow *WebViewImpl::window()

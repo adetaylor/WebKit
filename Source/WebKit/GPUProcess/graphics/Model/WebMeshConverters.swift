@@ -331,7 +331,7 @@ private func toMetal(_ textureFormat: WebGPU.TextureFormat) -> MTLPixelFormat {
     }
 }
 
-private func convert(_ constant: WebModel.Constant) -> WKBridgeConstant {
+private func convert(_ constant: WebModel.Constant) -> WKBridgeConstant? {
     switch constant {
     case .bool: .bool
     case .uchar: .uchar
@@ -376,11 +376,11 @@ private func convert(_ constant: WebModel.Constant) -> WKBridgeConstant {
     case .texCoord2f: .texCoord2f
     case .texCoord3h: .texCoord3h
     case .texCoord3f: .texCoord3f
-    @unknown default: preconditionFailure("unknown constant")
+    @unknown default: nil
     }
 }
 
-private func convert(_ type: WebModel.DataType) -> WKBridgeDataType {
+private func convert(_ type: WebModel.DataType) -> WKBridgeDataType? {
     switch type {
     case .bool: .bool
     case .uchar: .uchar
@@ -414,17 +414,17 @@ private func convert(_ type: WebModel.DataType) -> WKBridgeDataType {
     case .string: .string
     case .token: .token
     case .asset: .asset
-    @unknown default: preconditionFailure("unknown data type")
+    @unknown default: nil
     }
 }
 
-private func convert(_ type: WebModel.NodeType) -> WKBridgeNodeType {
+private func convert(_ type: WebModel.NodeType) -> WKBridgeNodeType? {
     switch type {
     case .Builtin: .builtin
     case .Constant: .constant
     case .Arguments: .arguments
     case .Results: .results
-    @unknown default: preconditionFailure("unknown node type")
+    @unknown default: nil
     }
 }
 
@@ -536,6 +536,9 @@ func convert(_ input: borrowing WebModel.UpdateMeshDescriptor) -> WKBridgeUpdate
     }
     var parts: [WKBridgeMeshPart] = []
     for part in input.parts {
+        guard part.materialIndex < input.assignedMaterials.size() else {
+            return nil
+        }
         parts.append(
             WKBridgeMeshPart(
                 indexOffset: Int(part.indexOffset),
@@ -578,15 +581,35 @@ private func convert(_ swizzle: WebModel.ImageAssetSwizzle) -> MTLTextureSwizzle
     )
 }
 
-func convert(_ imageAsset: borrowing WebModel.ImageAsset) -> WKBridgeImageAsset {
+func convert(_ imageAsset: borrowing WebModel.ImageAsset) -> WKBridgeImageAsset? {
+    let maximumDimension = WKBridgeMaximumTextureDimension
+    guard
+        imageAsset.width > 0, imageAsset.width <= maximumDimension,
+        imageAsset.height > 0, imageAsset.height <= maximumDimension
+    else {
+        return nil
+    }
+    let textureType = toMetal(imageAsset.textureType)
+    if textureType == .typeCube, imageAsset.width != imageAsset.height {
+        return nil
+    }
+    let pixelFormat = toMetal(imageAsset.pixelFormat)
+    guard pixelFormat != .invalid else {
+        return nil
+    }
+    #if USE_APPLE_INTERNAL_SDK && canImport(RealityCoreDeformation, _version: 23.0.2) && canImport(ShaderGraph, _version: 159.0.3) && arch(arm64)
+    guard pixelFormat.bytesPerPixel != nil else {
+        return nil
+    }
+    #endif
     let data: Data? = WebModel.createMappedImageAssetNSData(imageAsset)
     return WKBridgeImageAsset(
         data: data,
         width: imageAsset.width,
         height: imageAsset.height,
         depth: imageAsset.depth,
-        textureType: toMetal(imageAsset.textureType),
-        pixelFormat: toMetal(imageAsset.pixelFormat),
+        textureType: textureType,
+        pixelFormat: pixelFormat,
         mipmapLevelCount: imageAsset.mipmapLevelCount,
         arrayLength: imageAsset.arrayLength,
         textureUsage: toMetal(imageAsset.textureUsage),
@@ -595,7 +618,7 @@ func convert(_ imageAsset: borrowing WebModel.ImageAsset) -> WKBridgeImageAsset 
 }
 
 func convert(_ input: borrowing WebModel.UpdateTextureDescriptor) -> WKBridgeUpdateTexture? {
-    guard let identifier = convert(input.identifier) else {
+    guard let identifier = convert(input.identifier), let imageAsset = convert(input.imageAsset) else {
         return nil
     }
     var layout: [WKBridgeTextureLevelInfo] = []
@@ -609,14 +632,24 @@ func convert(_ input: borrowing WebModel.UpdateTextureDescriptor) -> WKBridgeUpd
         )
     }
     return WKBridgeUpdateTexture(
-        imageAsset: convert(input.imageAsset),
+        imageAsset: imageAsset,
         identifier: identifier,
         hashString: input.hashString.description,
         layout: layout
     )
 }
 
-private func convert(_ constant: borrowing WebModel.ConstantContainer) -> WKBridgeConstantContainer {
+func convertEnvironmentMap(_ input: borrowing WebModel.UpdateTextureDescriptor) -> WKBridgeUpdateTexture? {
+    guard let converted = convert(input), converted.imageAsset.textureType == .type2D else {
+        return nil
+    }
+    return converted
+}
+
+private func convert(_ constant: borrowing WebModel.ConstantContainer) -> WKBridgeConstantContainer? {
+    guard let constantType = convert(constant.constant) else {
+        return nil
+    }
     var values: [WKBridgeValueString] = []
     for index in 0..<WebModel.constantValueCount(constant) {
         if WebModel.constantValueIsString(constant, index) {
@@ -626,33 +659,51 @@ private func convert(_ constant: borrowing WebModel.ConstantContainer) -> WKBrid
         }
     }
     return WKBridgeConstantContainer(
-        constant: convert(constant.constant),
+        constant: constantType,
         constantValues: values,
         name: constant.name.description,
         colorSpaceName: constant.colorSpaceName.value.map { $0.description }
     )
 }
 
-private func convert(_ inputOutputs: borrowing WebModel.VectorInputOutput) -> [WKBridgeInputOutput] {
+private func convert(_ inputOutputs: borrowing WebModel.VectorInputOutput) -> [WKBridgeInputOutput]? {
     var result: [WKBridgeInputOutput] = []
     for io in inputOutputs {
+        guard let ioType = convert(io.type) else {
+            return nil
+        }
+        var defaultValue: WKBridgeConstantContainer?
+        if let rawDefault = io.defaultValue.value {
+            guard let convertedDefault = convert(rawDefault), convertedDefault.hasValidConstantArity else {
+                return nil
+            }
+            defaultValue = convertedDefault
+        }
         result.append(
             WKBridgeInputOutput(
-                type: convert(io.type),
+                type: ioType,
                 name: io.name.description,
                 semanticTypeName: io.semanticTypeName.value.map { $0.description },
-                defaultValue: io.defaultValue.value.map { convert($0) }
+                defaultValue: defaultValue
             )
         )
     }
     return result
 }
 
-private func convert(_ node: borrowing WebModel.Node) -> WKBridgeNode {
-    WKBridgeNode(
-        bridgeNodeType: convert(node.bridgeNodeType),
+private func convert(_ node: borrowing WebModel.Node) -> WKBridgeNode? {
+    guard let nodeType = convert(node.bridgeNodeType),
+        let constant = convert(node.constant)
+    else {
+        return nil
+    }
+    if nodeType == .constant, !constant.hasValidConstantArity {
+        return nil
+    }
+    return WKBridgeNode(
+        bridgeNodeType: nodeType,
         builtin: WKBridgeBuiltin(definition: node.builtin.definition.description, name: node.builtin.name.description),
-        constant: convert(node.constant)
+        constant: constant
     )
 }
 
@@ -665,10 +716,20 @@ private func convertStrings(_ strings: borrowing WebModel.VectorString) -> [Stri
     return result
 }
 
-private func convert(_ material: borrowing WebModel.MaterialGraph) -> WKBridgeMaterialGraph {
+private func convert(_ material: borrowing WebModel.MaterialGraph) -> WKBridgeMaterialGraph? {
     var nodes: [WKBridgeNode] = []
     for node in material.nodes {
-        nodes.append(convert(node))
+        guard let converted = convert(node) else {
+            return nil
+        }
+        nodes.append(converted)
+    }
+    guard let arguments = convert(material.arguments),
+        let results = convert(material.results),
+        let inputs = convert(material.inputs),
+        let outputs = convert(material.outputs)
+    else {
+        return nil
     }
     var edges: [WKBridgeEdge] = []
     for edge in material.edges {
@@ -685,18 +746,35 @@ private func convert(_ material: borrowing WebModel.MaterialGraph) -> WKBridgeMa
         graphName: material.graphName.description,
         nodes: nodes,
         edges: edges,
-        arguments: convert(material.arguments),
-        results: convert(material.results),
-        inputs: convert(material.inputs),
-        outputs: convert(material.outputs),
+        arguments: arguments,
+        results: results,
+        inputs: inputs,
+        outputs: outputs,
         primvarMappingPrimvarNames: convertStrings(material.primvarMappingPrimvarNames),
         primvarMappingTexcoordNames: convertStrings(material.primvarMappingTexcoordNames),
         functionConstantInputNames: convertStrings(material.functionConstantInputNames)
     )
 }
 
+extension WKBridgeUpdateMaterial {
+    convenience init(validating input: borrowing WebModel.UpdateMaterialDescriptor) throws(InvalidMessage) {
+        let converted = convert(input)
+        try messageCheck(orReply: false) { converted != nil }
+        guard let converted else {
+            preconditionFailure("Unreachable after messageCheck")
+        }
+        self.init(
+            trustedMaterialGraph: converted.materialGraph,
+            identifier: converted.identifier,
+            portalContentTextureIdentifier: converted.portalContentTextureIdentifier
+        )
+    }
+}
+
 func convert(_ input: borrowing WebModel.UpdateMaterialDescriptor) -> WKBridgeUpdateMaterial? {
-    guard let identifier = convert(input.identifier) else {
+    guard let identifier = convert(input.identifier),
+        let materialGraph = convert(input.materialGraph)
+    else {
         return nil
     }
     var portalContentTextureIdentifier: WKBridgeTypedResourceId?
@@ -709,7 +787,7 @@ func convert(_ input: borrowing WebModel.UpdateMaterialDescriptor) -> WKBridgeUp
     }
     #endif
     return WKBridgeUpdateMaterial(
-        materialGraph: convert(input.materialGraph),
+        validatingMaterialGraph: materialGraph,
         identifier: identifier,
         portalContentTextureIdentifier: portalContentTextureIdentifier
     )

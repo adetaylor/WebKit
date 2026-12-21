@@ -43,7 +43,7 @@ Ref<ScrollingTreePluginScrollingNodeIOS> ScrollingTreePluginScrollingNodeIOS::cr
 ScrollingTreePluginScrollingNodeIOS::ScrollingTreePluginScrollingNodeIOS(WebCore::ScrollingTree& scrollingTree, WebCore::ScrollingNodeID nodeID)
     : ScrollingTreePluginScrollingNode(scrollingTree, nodeID)
 {
-    m_delegate = makeUnique<ScrollingTreeScrollingNodeDelegateIOS>(*this);
+    m_delegate = adoptRef(*new ScrollingTreeScrollingNodeDelegateIOS(*this));
 }
 
 ScrollingTreePluginScrollingNodeIOS::~ScrollingTreePluginScrollingNodeIOS() = default;

@@ -46,8 +46,8 @@ public:
 
     virtual ~VisitedLinkStore();
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::VisitedLinkStore>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::VisitedLinkStore>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::VisitedLinkStore>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::VisitedLinkStore>::deref(); }
 
     void addProcess(WebProcessProxy&);
     void removeProcess(WebProcessProxy&);

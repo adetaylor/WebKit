@@ -424,13 +424,18 @@ extension WebKit.FileSystemStorageHandle {
         } else if requestedCapacity < Self.defaultMaxCapacityForExponentialGrowth {
             newCapacity = 1 << UInt64(UInt64.bitWidth - requestedCapacity.leadingZeroBitCount)
         } else {
-            // Wraps to 0 for a request within 128 MB of UInt64.max.
-            newCapacity = Self.defaultCapacityStep &* ((requestedCapacity / Self.defaultCapacityStep) + 1)
+            let (stepCount, stepOverflow) = (requestedCapacity / Self.defaultCapacityStep).addingReportingOverflow(1)
+            let (computed, mulOverflow) = Self.defaultCapacityStep.multipliedReportingOverflow(by: stepCount)
+            if stepOverflow || mulOverflow || computed < currentCapacity {
+                completionHandler(currentCapacity)
+                return
+            }
+            newCapacity = computed
         }
 
         let weakThis = WebKit.WeakPtrFileSystemStorageHandle(self, .Yes)
-        // Wraps when newCapacity wrapped to 0 and currentCapacity is not 0.
-        manager.requestSpace(newCapacity &- currentCapacity) { granted in
+        let additionalSpace = newCapacity > currentCapacity ? newCapacity - currentCapacity : 0
+        manager.requestSpace(additionalSpace) { granted in
             guard let handle = weakThis.get() else {
                 completionHandler(nil)
                 return
@@ -540,24 +545,76 @@ extension WebKit.FileSystemStorageHandle {
         fileSystemStorageHandleStates.withState(for: swiftKey()) { _ = $0.writables.removeValue(forKey: streamIdentifier) }
     }
 
+    struct FileOffset: Sendable {
+        let signed: Int64
+        var unsigned: UInt64 { UInt64(signed) }
+
+        init?(validating rawValue: UInt64) {
+            guard let signed = Int64(exactly: rawValue) else {
+                return nil
+            }
+            self.signed = signed
+        }
+    }
+
+    enum ValidatedWriteCommand: Sendable {
+        case write(position: FileOffset?, dataBytes: [UInt8])
+        case seek(position: FileOffset)
+        case truncate(size: FileOffset)
+
+        enum ParseResult {
+            case success(ValidatedWriteCommand)
+            case failure(IPCTypes.FileSystemStorageError)
+        }
+
+        static func parse(
+            type: IPCTypes.FileSystemWriteCommandType,
+            position: UInt64?,
+            size: UInt64?,
+            dataBytes: [UInt8]
+        ) -> ParseResult {
+            switch type {
+            case .write:
+                if let position {
+                    guard let offset = FileOffset(validating: position) else {
+                        return .failure(.unknown)
+                    }
+                    return .success(.write(position: offset, dataBytes: dataBytes))
+                }
+                return .success(.write(position: nil, dataBytes: dataBytes))
+            case .seek:
+                guard let position else {
+                    return .failure(.missingArgument)
+                }
+                guard let offset = FileOffset(validating: position) else {
+                    return .failure(.unknown)
+                }
+                return .success(.seek(position: offset))
+            case .truncate:
+                guard let size else {
+                    return .failure(.missingArgument)
+                }
+                guard let validatedSize = FileOffset(validating: size) else {
+                    return .failure(.unknown)
+                }
+                return .success(.truncate(size: validatedSize))
+            }
+        }
+    }
+
     private func executeWriteCommand(
         _ streamIdentifier: IPCTypes.FileSystemWritableFileStreamIdentifier,
-        type: IPCTypes.FileSystemWriteCommandType,
-        position: UInt64?,
-        size: UInt64?,
-        dataBytes: [UInt8]
+        command: ValidatedWriteCommand
     ) -> IPCTypes.FileSystemStorageError? {
         fileSystemStorageHandleStates.withState(for: swiftKey()) { state -> IPCTypes.FileSystemStorageError? in
             guard let file = state.writables[streamIdentifier] else {
                 return .invalidState
             }
 
-            switch type {
-            case .write:
-                if let position {
-                    if file.handle.seek(Int64(bitPattern: position), .Beginning).value == nil {
-                        return .unknown
-                    }
+            switch command {
+            case .write(let position, let dataBytes):
+                if let position, file.handle.seek(position.signed, .Beginning).value == nil {
+                    return .unknown
                 }
 
                 if WebKit.fileHandleWrite(&file.handle, dataBytes.span).value == nil {
@@ -565,29 +622,21 @@ extension WebKit.FileSystemStorageHandle {
                 }
 
                 return nil
-            case .seek:
-                guard let position else {
-                    return .missingArgument
-                }
-
-                if file.handle.seek(Int64(bitPattern: position), .Beginning).value == nil {
+            case .seek(let position):
+                guard file.handle.seek(position.signed, .Beginning).value != nil else {
                     return .unknown
                 }
 
                 return nil
-            case .truncate:
-                guard let size else {
-                    return .missingArgument
-                }
-
-                if !file.handle.truncate(Int64(bitPattern: size)) {
+            case .truncate(let size):
+                guard file.handle.truncate(size.signed) else {
                     return .unknown
                 }
 
-                if let currentOffset = file.handle.seek(0, .Current).value, currentOffset <= size {
+                if let currentOffset = file.handle.seek(0, .Current).value, currentOffset <= size.unsigned {
                     return nil
                 }
-                _ = file.handle.seek(Int64(bitPattern: size), .Beginning)
+                _ = file.handle.seek(size.signed, .Beginning)
                 return nil
             }
         }
@@ -595,51 +644,50 @@ extension WebKit.FileSystemStorageHandle {
 
     private func computeCommandSpace(
         _ streamIdentifier: IPCTypes.FileSystemWritableFileStreamIdentifier,
-        type: IPCTypes.FileSystemWriteCommandType,
-        position: UInt64?,
-        size: UInt64?,
-        dataBytes: [UInt8],
+        command: ValidatedWriteCommand,
         hasDataError: Bool
     ) -> UInt64? {
         if hasDataError {
             return 0
         }
-        if type != .write && type != .truncate {
+
+        switch command {
+        case .seek:
             return 0
-        }
-
-        return fileSystemStorageHandleStates.withState(for: swiftKey()) { state -> UInt64? in
-            guard let file = state.writables[streamIdentifier] else {
-                return nil
-            }
-
-            guard let fileSize = WTF.FileSystemImpl.fileSize(WTF.String(utf16Units: state.path)).value.map({ UInt64($0) }) else {
-                return nil
-            }
-
-            if type == .truncate {
-                guard let size else {
-                    fatalError("Truncate command without a size")
-                }
-                return size > fileSize ? size - fileSize : 0
-            }
-
-            let writeStart: UInt64
-            if let position {
-                writeStart = position
-            } else {
-                guard let currentOffset = file.handle.seek(0, .Current).value.map({ UInt64($0) }) else {
+        case .truncate(let size):
+            return fileSystemStorageHandleStates.withState(for: swiftKey()) { state -> UInt64? in
+                guard state.writables[streamIdentifier] != nil,
+                    let fileSize = WTF.FileSystemImpl.fileSize(WTF.String(utf16Units: state.path)).value.map({ UInt64($0) })
+                else {
                     return nil
                 }
-                writeStart = currentOffset
+                return size.unsigned > fileSize ? size.unsigned - fileSize : 0
             }
+        case .write(let position, let dataBytes):
+            return fileSystemStorageHandleStates.withState(for: swiftKey()) { state -> UInt64? in
+                guard let file = state.writables[streamIdentifier],
+                    let fileSize = WTF.FileSystemImpl.fileSize(WTF.String(utf16Units: state.path)).value.map({ UInt64($0) })
+                else {
+                    return nil
+                }
 
-            let (finalSize, overflow) = writeStart.addingReportingOverflow(UInt64(dataBytes.count))
-            if overflow {
-                return nil
+                let writeStart: UInt64
+                if let position {
+                    writeStart = position.unsigned
+                } else {
+                    guard let currentOffset = file.handle.seek(0, .Current).value.map({ UInt64($0) }) else {
+                        return nil
+                    }
+                    writeStart = currentOffset
+                }
+
+                let (finalSize, overflow) = writeStart.addingReportingOverflow(UInt64(dataBytes.count))
+                if overflow {
+                    return nil
+                }
+
+                return finalSize > fileSize ? finalSize - fileSize : 0
             }
-
-            return finalSize > fileSize ? finalSize - fileSize : 0
         }
     }
 
@@ -652,15 +700,36 @@ extension WebKit.FileSystemStorageHandle {
         hasDataError: Bool,
         completionHandler: @escaping (IPCTypes.FileSystemStorageError?) -> Void
     ) {
-        let spaceRequired = computeCommandSpace(
-            streamIdentifier,
+        let hasWritable = fileSystemStorageHandleStates.withState(for: swiftKey()) { $0.writables[streamIdentifier] != nil }
+        guard hasWritable, let manager = m_manager.get() else {
+            _ = closeWritable(streamIdentifier, reason: .aborted)
+            completionHandler(.unknown)
+            return
+        }
+
+        if hasDataError {
+            _ = closeWritable(streamIdentifier, reason: .aborted)
+            completionHandler(.unknown)
+            return
+        }
+
+        let parsedCommand = ValidatedWriteCommand.parse(
             type: type,
             position: position,
             size: size,
-            dataBytes: dataBytes,
-            hasDataError: hasDataError
+            dataBytes: dataBytes
         )
-        guard let spaceRequired, let manager = m_manager.get() else {
+        let command: ValidatedWriteCommand
+        switch parsedCommand {
+        case .success(let validCommand):
+            command = validCommand
+        case .failure(let commandError):
+            _ = closeWritable(streamIdentifier, reason: .aborted)
+            completionHandler(commandError)
+            return
+        }
+
+        guard let spaceRequired = computeCommandSpace(streamIdentifier, command: command, hasDataError: false) else {
             _ = closeWritable(streamIdentifier, reason: .aborted)
             completionHandler(.unknown)
             return
@@ -679,13 +748,7 @@ extension WebKit.FileSystemStorageHandle {
                 return
             }
 
-            let error = handle.executeWriteCommand(
-                streamIdentifier,
-                type: type,
-                position: position,
-                size: size,
-                dataBytes: dataBytes
-            )
+            let error = handle.executeWriteCommand(streamIdentifier, command: command)
             if error != nil {
                 _ = handle.closeWritable(streamIdentifier, reason: .aborted)
             }

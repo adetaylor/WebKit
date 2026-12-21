@@ -612,7 +612,7 @@ void NetworkDataTaskCocoa::updateCompressionDictionaryForRedirect(WebCore::Resou
         return;
 
     CheckedPtr session = networkSession();
-    auto* cache = session ? session->cache() : nullptr;
+    auto cache = session ? session->retainedCache() : std::nullopt;
     if (!cache)
         return;
 
@@ -627,7 +627,7 @@ void NetworkDataTaskCocoa::updateCompressionDictionaryForRedirect(WebCore::Resou
 void NetworkDataTaskCocoa::needsCompressionDictionary(std::span<const uint8_t> sha256, CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)>&& completionHandler)
 {
     CheckedPtr session = networkSession();
-    auto* cache = session ? session->cache() : nullptr;
+    auto cache = session ? session->retainedCache() : std::nullopt;
     if (!cache || !m_compressionDictionary || !m_compressionDictionary->match || !equalSpans(sha256, std::span { m_compressionDictionary->match->hash })) {
         failForUnavailableCompressionDictionary();
         return completionHandler(nullptr);

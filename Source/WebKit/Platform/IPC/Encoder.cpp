@@ -204,4 +204,9 @@ bool Encoder::hasAttachments() const
     return !m_attachments.isEmpty();
 }
 
+bool testEncoderGrownCapacityFromZeroForTesting()
+{
+    return WebKitPlatform::testEncoderGrownCapacityFromZeroForTesting();
+}
+
 } // namespace IPC

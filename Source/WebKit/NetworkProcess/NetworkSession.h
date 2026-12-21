@@ -235,10 +235,16 @@ public:
     void removeSyntheticLoaderAwaitingWebProcessTransferForTesting(NetworkResourceLoadIdentifier);
 #endif
 
-    NetworkCache::Cache* cache() LIFETIME_BOUND { return m_cache.get(); }
-
 // Hidden from Swift: Swift's PrefetchCache is the class in PrefetchCache.swift; only C++ calls this.
 #ifndef __swift__
+    template<typename CacheType = NetworkCache::Cache>
+    std::optional<CacheType> retainedCache() const
+    {
+        if (auto* rawCache = m_cache.get())
+            return *rawCache;
+        return std::nullopt;
+    }
+
     NODELETE PrefetchCache& prefetchCache() LIFETIME_BOUND;
 #endif
 

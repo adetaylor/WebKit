@@ -148,8 +148,8 @@ public:
         return adoptRef(*new WebFrameProxy(page, process, frameID, sandboxFlags, referrerPolicy, scrollingMode, opener, parent, isMainFrame, WTF::move(previousURL)));
     }
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::Frame>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::Frame>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::Frame>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::Frame>::deref(); }
 
     NODELETE static WebFrameProxy* webFrame(std::optional<WebCore::FrameIdentifier>);
 

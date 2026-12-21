@@ -32,11 +32,12 @@
 #include <wtf/CheckedRef.h>
 #include <wtf/EnumSet.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/ThreadSafeRefCounted.h>
 
 namespace WebCore {
 
 // The node creates its delegate on the main thread, and the scrolling thread and the event dispatcher queue use it.
-class ScrollingTreeScrollingNodeDelegate : public CanMakeThreadSafeCheckedPtr<ScrollingTreeScrollingNodeDelegate> {
+class ScrollingTreeScrollingNodeDelegate : public ThreadSafeRefCounted<ScrollingTreeScrollingNodeDelegate>, public CanMakeThreadSafeCheckedPtr<ScrollingTreeScrollingNodeDelegate> {
     WTF_MAKE_TZONE_ALLOCATED(ScrollingTreeScrollingNodeDelegate);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ScrollingTreeScrollingNodeDelegate);
 public:
@@ -100,7 +101,7 @@ protected:
 
 private:
     ThreadSafeWeakRef<ScrollingTreeScrollingNode> m_scrollingNode;
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebCore
 

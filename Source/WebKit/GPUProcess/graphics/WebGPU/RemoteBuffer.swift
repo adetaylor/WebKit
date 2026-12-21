@@ -121,8 +121,13 @@ final class RemoteBuffer {
             reply.send(false)
             return
         }
-        let written = bytes.withBytes { buffer.writeContents(Span<UInt8>(viewing: $0), at: offset) }
+        let written = writeSharedMemory(bytes, at: offset)
         reply.send(written)
+    }
+
+    private func writeSharedMemory(_ bytes: IPCTypes.ReadOnlySharedMemory, at offset: UInt64) -> Bool {
+        // Safety: writeContents copies each byte once into the Metal buffer without re-reading untrusted shared memory.
+        unsafe bytes.withBytes { buffer.writeContents(Span<UInt8>(viewing: $0), at: offset) }
     }
 
     func copyWithCopy(data: [UInt8], offset: UInt64) {

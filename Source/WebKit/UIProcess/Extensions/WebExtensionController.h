@@ -91,8 +91,8 @@ public:
     static Ref<WebExtensionController> create(Ref<WebExtensionControllerConfiguration> configuration) { return adoptRef(*new WebExtensionController(configuration)); }
     NODELETE static RefPtr<WebExtensionController> get(WebExtensionControllerIdentifier);
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::WebExtensionController>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::WebExtensionController>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::WebExtensionController>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::WebExtensionController>::deref(); }
 
     explicit WebExtensionController(Ref<WebExtensionControllerConfiguration>);
     ~WebExtensionController();

@@ -173,7 +173,7 @@ void NetworkProcess::clearDiskCache(WallTime modifiedSince, CompletionHandler<vo
 {
     auto aggregator = CallbackAggregator::create(WTF::move(completionHandler));
     forEachNetworkSession([modifiedSince, &aggregator](NetworkSession& session) {
-        if (auto* cache = session.cache())
+        if (auto cache = session.retainedCache())
             cache->clear(modifiedSince, NetworkCache::VoidHandlerBox::create([aggregator] { }).ptr());
     });
 }

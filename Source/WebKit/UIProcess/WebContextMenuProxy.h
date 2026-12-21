@@ -48,8 +48,8 @@ class WebContextMenuProxy : public RefCounted<WebContextMenuProxy>, public WebCo
 public:
     virtual ~WebContextMenuProxy();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     virtual void show();
     virtual void cancelTracking() { }

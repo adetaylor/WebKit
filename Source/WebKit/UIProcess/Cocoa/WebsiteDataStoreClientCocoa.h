@@ -93,8 +93,8 @@ private:
     void didAllowPrivateTokenUsageByThirdPartyForTesting(bool, URL) final;
     bool hasGetDisplayedNotifications() const final;
     void workerUpdatedAppBadge(WebCore::SecurityOriginData, std::optional<uint64_t>) final;
-    void requestStorageSpace(const WebCore::SecurityOriginData&, const WebCore::SecurityOriginData&, uint64_t, uint64_t, uint64_t, CompletionHandler<void(std::optional<uint64_t>)>&&) final;
-    void requestBackgroundFetchPermission(const WebCore::SecurityOriginData&, const WebCore::SecurityOriginData&, CompletionHandler<void(bool)>&&) final;
+    SWIFT_MAIN_ACTOR void requestStorageSpace(const WebCore::SecurityOriginData&, const WebCore::SecurityOriginData&, uint64_t, uint64_t, uint64_t, CompletionHandler<void(std::optional<uint64_t>)>&&) final;
+    SWIFT_MAIN_ACTOR void requestBackgroundFetchPermission(const WebCore::SecurityOriginData&, const WebCore::SecurityOriginData&, CompletionHandler<void(bool)>&&) final;
     HashMap<String, bool> notificationPermissions() final;
     bool showNotification(WebCore::NotificationData) final;
     void didReceiveAuthenticationChallenge(Ref<AuthenticationChallengeProxy>&&) final;
@@ -102,8 +102,8 @@ private:
     void getDisplayedNotifications(const WebCore::SecurityOriginData&, CompletionHandler<void(Vector<WebCore::NotificationData>&&)>&&) final;
     void openWindowFromServiceWorker(const String&, const WebCore::SecurityOriginData&, CompletionHandler<void(WebPageProxy*)>&&) final;
 
-    void storageSpaceRequested(URL topOrigin, URL frameOrigin, uint64_t quota, uint64_t currentSize, uint64_t spaceRequired, StorageSpaceHandlerArgument);
-    void backgroundFetchPermissionRequested(URL topOrigin, URL frameOrigin, BoolHandlerArgument);
+    SWIFT_MAIN_ACTOR void storageSpaceRequested(URL topOrigin, URL frameOrigin, uint64_t quota, uint64_t currentSize, uint64_t spaceRequired, StorageSpaceHandlerArgument);
+    SWIFT_MAIN_ACTOR void backgroundFetchPermissionRequested(URL topOrigin, URL frameOrigin, BoolHandlerArgument);
 
     // Each box below is called once, by the delegate's block on the queue the delegate calls it on, or on the main run loop
     // when the delegate is not asked.

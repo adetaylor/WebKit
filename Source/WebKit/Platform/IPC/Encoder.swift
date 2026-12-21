@@ -27,6 +27,7 @@ import WebKit_Platform_IPC
 // Encoder::reserve's new capacity for `size` bytes: `oldCapacity` doubled until it holds `size`, and a capacity above
 // `maximumInlineBodySize` rounded up to a multiple of `pageSize`.
 #if WTF_PLATFORM_COCOA
+@used
 @_expose(Cxx)
 func encoderGrownCapacity(_ oldCapacity: UInt, _ size: UInt, _ maximumInlineBodySize: UInt, _ pageSize: UInt) -> UInt {
     var newCapacity = doubledCapacity(oldCapacity * 2, size)
@@ -35,22 +36,40 @@ func encoderGrownCapacity(_ oldCapacity: UInt, _ size: UInt, _ maximumInlineBody
     }
     return newCapacity
 }
-#else
+#endif
+
 // Encoder::reserve's new capacity for `size` bytes: `oldCapacity` doubled, rounded up to a multiple of `alignment`, then
 // doubled until it holds `size`.
+@used
 @_expose(Cxx)
 func encoderGrownCapacity(_ oldCapacity: UInt, _ size: UInt, _ alignment: UInt) -> UInt {
     doubledCapacity(roundedUp(oldCapacity * 2, alignment), size)
 }
-#endif
+
+/// Verifies zero-capacity and overflow-aligned growth paths for IPC encoder reservation.
+@used
+@_expose(Cxx)
+public func testEncoderGrownCapacityFromZeroForTesting() -> Bool {
+    #if WTF_PLATFORM_COCOA
+    guard encoderGrownCapacity(0, 64, 4096, 16_384) == 64,
+        encoderGrownCapacity(0, 64, 512, 4096) == 64,
+        encoderGrownCapacity(0, 600, 512, 4096) == 4096,
+        encoderGrownCapacity(0, 64, 0, 4096) == 4096
+    else {
+        return false
+    }
+    #endif
+    return encoderGrownCapacity(0, 64, 4096) == 64
+        && encoderGrownCapacity(1, 64, 4096) == 4096
+}
 
 private func roundedUp(_ capacity: UInt, _ alignment: UInt) -> UInt {
     assert(alignment.nonzeroBitCount == 1)
-    return (capacity &+ alignment &- 1) & ~(alignment &- 1)
+    return (capacity + (alignment - 1)) & ~(alignment - 1)
 }
 
 private func doubledCapacity(_ capacity: UInt, _ size: UInt) -> UInt {
-    var newCapacity = capacity
+    var newCapacity = max(capacity, 1)
     while newCapacity < size {
         newCapacity *= 2
     }
