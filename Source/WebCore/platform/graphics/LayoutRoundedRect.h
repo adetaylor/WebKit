@@ -52,11 +52,13 @@ public:
     void setTopRight(LayoutSize size) { m_topRight = size; }
     void setBottomLeft(LayoutSize size) { m_bottomLeft = size; }
     void setBottomRight(LayoutSize size) { m_bottomRight = size; }
-    const LayoutSize& topLeft() const LIFETIME_BOUND { return m_topLeft; }
-    const LayoutSize& topRight() const LIFETIME_BOUND { return m_topRight; }
-    const LayoutSize& bottomLeft() const LIFETIME_BOUND { return m_bottomLeft; }
-    const LayoutSize& bottomRight() const LIFETIME_BOUND { return m_bottomRight; }
-    NODELETE WEBCORE_EXPORT void setRadiiForEdges(LayoutRoundedRectRadii, RectEdges<bool> includeEdges);
+    LayoutSize topLeft() const { return m_topLeft; }
+    LayoutSize topRight() const { return m_topRight; }
+    LayoutSize bottomLeft() const { return m_bottomLeft; }
+    LayoutSize bottomRight() const { return m_bottomRight; }
+    // FIXME: Remove this alias once Swift can spell a C++ class template specialization.
+    using IncludedEdges = RectEdges<bool>;
+    NODELETE WEBCORE_EXPORT void setRadiiForEdges(LayoutRoundedRectRadii, IncludedEdges includeEdges);
 
     NODELETE WEBCORE_EXPORT bool isZero() const;
 
@@ -91,8 +93,8 @@ public:
     NODELETE LayoutRoundedRect(LayoutUnit, LayoutUnit, LayoutUnit width, LayoutUnit height);
     NODELETE WEBCORE_EXPORT LayoutRoundedRect(LayoutRect, LayoutSize topLeft, LayoutSize topRight, LayoutSize bottomLeft, LayoutSize bottomRight);
 
-    const LayoutRect& rect() const LIFETIME_BOUND { return m_rect; }
-    const Radii& radii() const LIFETIME_BOUND { return m_radii; }
+    LayoutRect rect() const { return m_rect; }
+    Radii radii() const { return m_radii; }
     bool hasNonZeroRadii() const { return !m_radii.isZero(); }
     bool isEmpty() const { return m_rect.isEmpty(); }
 

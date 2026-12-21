@@ -2442,7 +2442,7 @@ extension WebCore.RenderLayerCompositor {
 
         // In the animating transform case, we avoid double-accounting for the transform because
         // we told pushMappingsToAncestor() to ignore transforms earlier.
-        extent.bounds = WebCore.enclosingLayoutRect(
+        extent.bounds = enclosingLayoutRect(
             overlapMap.absoluteRect(
                 WebCore.FloatRect(
                     layerBounds.x().toFloat(),
@@ -5975,7 +5975,7 @@ extension WebCore.RenderLayerCompositor {
                 renderViewForSwift()
             )
             .boundingBox()
-        return viewBounds.intersects(WebCore.LayoutRect(WebCore.enclosingIntRect(absoluteBounds)))
+        return viewBounds.intersects(WebCore.LayoutRect(enclosingIntRect(absoluteBounds)))
     }
 
     @cxx

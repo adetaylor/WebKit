@@ -583,7 +583,7 @@ private func writeRenderObjectBody(
     if enableSubpixelPrecisionForTextDump {
         ts.writeLayoutRect(r)
     } else {
-        ts.writeIntRect(WebCore.enclosingIntRect(r))
+        ts.writeIntRect(enclosingIntRect(r))
     }
 
     if isSVGModelObject, let svgModelObject = o.asRenderSVGModelObject() {

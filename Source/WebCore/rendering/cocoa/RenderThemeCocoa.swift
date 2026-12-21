@@ -236,7 +236,7 @@ extension WebCore.RenderThemeCocoa {
         case .Checkbox, .Radio:
             let side = min(paintRect.width().toFloat(), paintRect.height().toFloat())
             let y = paintRect.y().toFloat() + (box.borderBoxHeight().toFloat() - side) / 2 // Vertically center the checkbox.
-            return WebCore.enclosingLayoutRect(WebCore.FloatRect(paintRect.x().toFloat(), y, side, side))
+            return enclosingLayoutRect(WebCore.FloatRect(paintRect.x().toFloat(), y, side, side))
         default:
             break
         }

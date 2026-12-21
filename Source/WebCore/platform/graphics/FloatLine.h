@@ -55,7 +55,9 @@ public:
     NODELETE WEBCORE_EXPORT const FloatPoint pointAtAbsoluteDistance(float) const;
     NODELETE WEBCORE_EXPORT const FloatPoint pointAtRelativeDistance(float) const;
     NODELETE WEBCORE_EXPORT const FloatLine extendedToBounds(FloatRect) const;
-    NODELETE WEBCORE_EXPORT const std::optional<FloatPoint> intersectionWith(FloatLine) const;
+    // FIXME: Remove this alias once Swift can spell a C++ class template specialization.
+    using OptionalPoint = std::optional<FloatPoint>;
+    NODELETE WEBCORE_EXPORT const OptionalPoint intersectionWith(FloatLine) const;
     
 private:
     FloatPoint m_start { 0, 0 };

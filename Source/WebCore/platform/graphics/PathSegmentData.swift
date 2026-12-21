@@ -91,13 +91,7 @@ private func endPointWithoutContext(_ segmentEndPoint: WebCore.PathEndPoint) -> 
 
 // The rect of a rounded rect the caller holds.
 private func rectOf(_ roundedRect: borrowing WebCore.FloatRoundedRect) -> WebCore.FloatRect {
-    // Safety: rect() returns a reference into roundedRect, which is borrowed here, not copied, and which the caller
-    // holds until the reference is loaded here.
-    #if compiler(>=6.2) && hasFeature(ImportUnsafeCxxMethodsAsAlwaysUnsafe)
-    unsafe roundedRect.rect().pointee
-    #else
-    unsafe roundedRect.__rectUnsafe().pointee
-    #endif
+    roundedRect.rect()
 }
 
 private func calculateQuadratic(_ t: Float, _ p0: Float, _ p1: Float, _ p2: Float) -> Float {

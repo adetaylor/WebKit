@@ -45,11 +45,6 @@ DoublePoint::DoublePoint(const CGPoint& p)
 {
 }
 
-DoublePoint::operator CGPoint() const
-{
-    return CGPointMake(static_cast<CGFloat>(m_x), static_cast<CGFloat>(m_y));
-}
-
 #endif
 
 #if PLATFORM(WIN)
@@ -77,4 +72,3 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, DoublePoint point)
 }
 
 } // namespace WebCore
-

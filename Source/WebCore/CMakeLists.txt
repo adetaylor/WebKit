@@ -4592,9 +4592,33 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/StyleAppearance.swift
         ${WEBCORE_DIR}/platform/Theme.swift
         ${WEBCORE_DIR}/platform/ThemeTypes.swift
+        ${WEBCORE_DIR}/platform/graphics/DoublePoint.swift
+        ${WEBCORE_DIR}/platform/graphics/DoubleRect.swift
+        ${WEBCORE_DIR}/platform/graphics/DoubleSize.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatLine.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatPoint.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatPoint3D.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatQuad.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatRect.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatRoundedRect.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatSize.swift
+        ${WEBCORE_DIR}/platform/graphics/GeometryUtilities.swift
+        ${WEBCORE_DIR}/platform/graphics/IntPoint.swift
+        ${WEBCORE_DIR}/platform/graphics/IntRect.swift
+        ${WEBCORE_DIR}/platform/graphics/IntSize.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutPoint.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutRect.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutRoundedRect.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutSize.swift
+        ${WEBCORE_DIR}/platform/graphics/UnitBezier.swift
+        ${WEBCORE_DIR}/platform/graphics/ca/TransformationMatrixCA.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/IntPointCG.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/TransformationMatrixCocoa.swift
         ${WEBCORE_DIR}/platform/graphics/controls/ControlPart.swift
         ${WEBCORE_DIR}/platform/graphics/controls/ControlStyle.swift
         ${WEBCORE_DIR}/platform/graphics/controls/SliderTrackPart.swift
+        ${WEBCORE_DIR}/platform/graphics/transforms/AffineTransform.swift
+        ${WEBCORE_DIR}/platform/graphics/transforms/Quaternion.swift
         ${WEBCORE_DIR}/platform/graphics/transforms/TransformationMatrix.swift
         ${WEBCORE_DIR}/platform/sql/SQLiteFileSystem.swift
         ${WEBCORE_DIR}/platform/sql/SwiftSQLiteDatabase.swift
@@ -5096,6 +5120,30 @@ else ()
         ${WEBCORE_DIR}/html/parser/HTMLElementStack.swift
         ${WEBCORE_DIR}/html/parser/HTMLTreeBuilder.swift
         ${WEBCORE_DIR}/loader/TextResourceDecoder.swift
+        ${WEBCORE_DIR}/platform/graphics/DoublePoint.swift
+        ${WEBCORE_DIR}/platform/graphics/DoubleRect.swift
+        ${WEBCORE_DIR}/platform/graphics/DoubleSize.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatLine.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatPoint.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatPoint3D.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatQuad.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatRect.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatRoundedRect.swift
+        ${WEBCORE_DIR}/platform/graphics/FloatSize.swift
+        ${WEBCORE_DIR}/platform/graphics/GeometryUtilities.swift
+        ${WEBCORE_DIR}/platform/graphics/IntPoint.swift
+        ${WEBCORE_DIR}/platform/graphics/IntRect.swift
+        ${WEBCORE_DIR}/platform/graphics/IntSize.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutPoint.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutRect.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutRoundedRect.swift
+        ${WEBCORE_DIR}/platform/graphics/LayoutSize.swift
+        ${WEBCORE_DIR}/platform/graphics/UnitBezier.swift
+        ${WEBCORE_DIR}/platform/graphics/ca/TransformationMatrixCA.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/IntPointCG.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/TransformationMatrixCocoa.swift
+        ${WEBCORE_DIR}/platform/graphics/transforms/AffineTransform.swift
+        ${WEBCORE_DIR}/platform/graphics/transforms/Quaternion.swift
         ${WEBCORE_DIR}/platform/graphics/transforms/TransformationMatrix.swift
         ${WEBCORE_DIR}/platform/sql/SQLiteFileSystem.swift
         ${WEBCORE_DIR}/platform/sql/SwiftSQLiteDatabase.swift

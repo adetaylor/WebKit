@@ -40,7 +40,7 @@ namespace WebCore {
 static double lengthForRayPath(const AcceleratedEffectRayPath& path, const MotionPathData& data, const FloatRect& elementRect)
 {
     auto length = [&] {
-        auto& boundingBox = data.containingBlockBoundingRect.rect();
+        auto boundingBox = data.containingBlockBoundingRect.rect();
         auto distances = distanceOfPointToSidesOfRect(boundingBox, data.usedStartingPosition);
 
         switch (path.ray.size) {

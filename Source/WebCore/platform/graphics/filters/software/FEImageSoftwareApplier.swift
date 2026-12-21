@@ -55,7 +55,7 @@ func feImageApplySoftware(
     case .nativeImage(let nativeImage):
         var imageRect = context.scaledByFilterScale(sourceImageRect)
         imageRect.moveBy(negatedLocation(result.absoluteImageRect))
-        WebCore.feImageDrawNativeImage(nativeImage, resultImage, WebCore.roundedIntRect(imageRect))
+        WebCore.feImageDrawNativeImage(nativeImage, resultImage, roundedIntRect(imageRect))
         return true
     case .imageBuffer(let imageBuffer):
         var destinationRect = sourceImageRect

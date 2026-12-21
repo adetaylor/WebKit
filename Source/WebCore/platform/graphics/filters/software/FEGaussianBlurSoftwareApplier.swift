@@ -126,7 +126,7 @@ func feGaussianBlurImageRect(
 ) -> WebCore.FloatRect {
     // Edge modes other than 'none' do not inflate the affected paint rect.
     if parameters.edgeMode != .None {
-        return WebCore.FloatRect(WebCore.enclosingIntRect(inputImageRect))
+        return WebCore.FloatRect(enclosingIntRect(inputImageRect))
     }
 
     let stdDeviation = feGaussianBlurEffectiveStdDeviation(parameters, context.fastAndLowQuality)

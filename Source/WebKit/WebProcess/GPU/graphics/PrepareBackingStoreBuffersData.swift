@@ -67,7 +67,7 @@ func computePaintingRectsForDirtyRects(
 private func paintingRect(_ rect: WebCore.IntRect, _ resolutionScale: Float) -> WebCore.FloatRect {
     var scaledRect = WebCore.FloatRect(rect)
     scaledRect.scale(resolutionScale)
-    scaledRect = WebCore.FloatRect(WebCore.enclosingIntRect(scaledRect))
+    scaledRect = WebCore.FloatRect(enclosingIntRect(scaledRect))
     scaledRect.scale(1 / resolutionScale)
     return scaledRect
 }

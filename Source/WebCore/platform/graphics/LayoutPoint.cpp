@@ -30,14 +30,6 @@
 
 namespace WebCore {
 
-LayoutPoint LayoutPoint::constrainedBetween(LayoutPoint min, LayoutPoint max) const
-{
-    return {
-        std::max(min.x(), std::min(max.x(), m_x)),
-        std::max(min.y(), std::min(max.y(), m_y))
-    };
-}
-
 TextStream& operator<<(TextStream& ts, LayoutPoint p)
 {
     if (ts.hasFormattingFlag(TextStream::Formatting::LayoutUnitsAsIntegers))

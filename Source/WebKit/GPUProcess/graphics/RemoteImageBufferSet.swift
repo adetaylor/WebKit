@@ -227,7 +227,7 @@ final class RemoteImageBufferSet {
 
         var copyRect = WebCore.FloatRect()
         if let backBuffer = backBuffer {
-            let enclosingCopyRect = previouslyPaintedRect ?? WebCore.enclosingIntRect(layerBounds)
+            let enclosingCopyRect = previouslyPaintedRect ?? enclosingIntRect(layerBounds)
             if !dirtyRegion.contains(WebCore.Region(enclosingCopyRect)) {
                 var copyRegion = WebCore.Region(enclosingCopyRect)
                 copyRegion.subtract(dirtyRegion)

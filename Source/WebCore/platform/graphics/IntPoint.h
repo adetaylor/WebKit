@@ -130,7 +130,9 @@ public:
 
 #if USE(CG)
     NODELETE WEBCORE_EXPORT explicit IntPoint(const CGPoint&); // don't do this implicitly since it's lossy
-    NODELETE WEBCORE_EXPORT operator CGPoint() const;
+    // FIXME: Remove this forwarder once Swift can implement a C++ conversion operator.
+    operator CGPoint() const { return toCGPoint(); }
+    NODELETE WEBCORE_EXPORT CGPoint toCGPoint() const;
 #endif
 
 #if PLATFORM(WIN)

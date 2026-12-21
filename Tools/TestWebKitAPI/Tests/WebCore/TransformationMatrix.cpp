@@ -1447,4 +1447,27 @@ TEST(TransformationMatrix, ClampedBoundsOfProjectedQuadAcrossEyePlane)
     EXPECT_TRUE(hidden.isEmpty());
 }
 
+// multiply takes its argument by value: a call that passes the matrix itself must give what multiplying by a copy gives.
+TEST(TransformationMatrix, MultiplyBySelf)
+{
+    WebCore::TransformationMatrix perspective(
+        1.5, 0.25, -0.5, 0.001,
+        -0.75, 2.0, 0.125, -0.002,
+        0.5, 0.0625, 1.25, 0.0005,
+        10, -20, 30, 1.1);
+
+    auto expected = perspective;
+    expected.multiply(WebCore::TransformationMatrix(perspective));
+
+    auto aliased = perspective;
+    aliased.multiply(aliased);
+    EXPECT_TRUE(aliased == expected);
+
+    auto compound = perspective;
+    compound *= compound;
+    EXPECT_TRUE(compound == expected);
+
+    EXPECT_TRUE(perspective * perspective == expected);
+}
+
 }

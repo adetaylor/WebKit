@@ -55,9 +55,9 @@ extension WKWebView {
 
     private func obscuredTopInset(_ page: WebKit.WebPageProxy) -> Float {
         #if compiler(>=6.2) && hasFeature(ImportUnsafeCxxMethodsAsAlwaysUnsafe)
-        unsafe page.obscuredContentInsets().pointee.top().pointee // Safety: copied out while the caller holds the page
+        unsafe page.obscuredContentInsets().pointee.top() // Safety: copied out while the caller holds the page
         #else
-        unsafe page.__obscuredContentInsetsUnsafe().pointee.__topUnsafe().pointee // Safety: copied out while the caller holds the page
+        unsafe page.__obscuredContentInsetsUnsafe().pointee.top() // Safety: copied out while the caller holds the page
         #endif
     }
 

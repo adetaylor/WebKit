@@ -591,7 +591,7 @@ extension WebCore.RenderLayerBacking {
                         WebCore.FloatPoint(segmentBounds.x() - contentOrigin.x(), segmentBounds.y() - contentOrigin.y()),
                         segmentBounds.size()
                     )
-                    localBounds = WebCore.FloatRect(WebCore.enclosingIntRect(localBounds))
+                    localBounds = WebCore.FloatRect(enclosingIntRect(localBounds))
                     localBounds.intersect(WebCore.FloatRect(WebCore.FloatPoint(), foregroundLikeSize))
                     if !localBounds.isEmpty() {
                         setSVGPaintOrderSegmentBounds(localBounds, for: backingID, at: index)

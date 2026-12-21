@@ -3107,7 +3107,7 @@ extension WebCore.RenderLayerBacking {
             WebCore.LayoutRect()
         )
         return WebCore.LayoutRect(
-            WebCore.encloseRectToDevicePixels(
+            encloseRectToDevicePixels(
                 WebCore.LayoutRect(
                     WebCore.toLayoutPoint(compositedBoundsOffset.fromParentGraphicsLayer()),
                     compositedBoundsValueForSwift().size()
@@ -5267,7 +5267,7 @@ extension WebCore.RenderLayerBacking {
                 initialBoundsUniteCount += 1
             }
 
-            let dirtyRect = WebCore.enclosingIntRect(
+            let dirtyRect = enclosingIntRect(
                 WebCore.FloatRect(WebCore.FloatPoint(graphicsLayer.offsetFromRenderer()), graphicsLayer.sizeForSwift())
             )
             WebCore.updateGraphicsLayerEventRegion(
@@ -5444,7 +5444,7 @@ extension WebCore.RenderLayerBacking {
                 subpixelOffsetFromRendererForSwift().height().toFloat()
             )
         )
-        var dirtyRect = WebCore.enclosingIntRect(adjustedClipRect)
+        var dirtyRect = enclosingIntRect(adjustedClipRect)
 
         if !layerPaintBehavior.contains(.ForceSynchronousImageDecode) {
             if graphicsLayer.repaintCount() == 0 {
@@ -5462,7 +5462,7 @@ extension WebCore.RenderLayerBacking {
 
         if isContentLayer {
             if !graphicsLayer.paintingPhase().contains(.OverflowContents) {
-                dirtyRect.intersect(WebCore.enclosingIntRect(floatRect(compositedBoundsIncludingMargin())))
+                dirtyRect.intersect(enclosingIntRect(floatRect(compositedBoundsIncludingMargin())))
             }
 
             // We have to use the same root as for hit testing, because both methods can compute and cache clipRects.

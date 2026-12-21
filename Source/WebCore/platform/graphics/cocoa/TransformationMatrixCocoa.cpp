@@ -30,7 +30,6 @@
 
 #include <simd/simd.h>
 
-
 namespace WebCore {
 
 TransformationMatrix::TransformationMatrix(const simd_float4x4& t)
@@ -41,32 +40,12 @@ TransformationMatrix::TransformationMatrix(const simd_float4x4& t)
 {
 }
 
+// FIXME: Remove this forwarder once Swift can implement a C++ conversion operator.
 TransformationMatrix::operator simd_float4x4() const
 {
-    return simd_float4x4 {
-        simd_float4 { (float)m11(), (float)m12(), (float)m13(), (float)m14() },
-        simd_float4 { (float)m21(), (float)m22(), (float)m23(), (float)m24() },
-        simd_float4 { (float)m31(), (float)m32(), (float)m33(), (float)m34() },
-        simd_float4 { (float)m41(), (float)m42(), (float)m43(), (float)m44() }
-    };
-}
-
-TransformationMatrix TransformationMatrix::makeLookAt(simd_float3 origin, simd_float3 direction)
-{
-    auto y = simd_make_float3(0.0f, 1.0f, 0.0f);
-    auto z = -direction;
-    // NOTE: This could produce 0 if y and z are almost collinear. This behaviour copies ARKit
-    auto x = simd_normalize(simd_cross(y, z));
-    y = simd_normalize(simd_cross(z, x));
-
-    return TransformationMatrix(
-        x[0], x[1], x[2], 0.0f,
-        y[0], y[1], y[2], 0.0f,
-        z[0], z[1], z[2], 0.0f,
-        origin[0], origin[1], origin[2], 1.0f);
+    return toSIMDFloat4x4();
 }
 
 }
-
 
 #endif // PLATFORM(COCOA)

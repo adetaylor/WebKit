@@ -45,7 +45,9 @@ public:
 
 #if USE(CG)
     NODELETE WEBCORE_EXPORT DoubleRect(const CGRect&);
-    NODELETE WEBCORE_EXPORT operator CGRect() const;
+    // FIXME: Remove this forwarder once Swift can implement a C++ conversion operator.
+    operator CGRect() const { return toCGRect(); }
+    NODELETE WEBCORE_EXPORT CGRect toCGRect() const;
     CGRect toCG() const { return static_cast<CGRect>(*this); }
 #endif
 

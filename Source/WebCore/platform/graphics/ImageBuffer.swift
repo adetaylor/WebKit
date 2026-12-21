@@ -360,6 +360,11 @@ private func scaledBackendSize(_ logicalSize: WebCore.FloatSize, _ resolutionSca
     return WebCore.IntSize(Int32(scaledSize.width()), Int32(scaledSize.height()))
 }
 
+// The global enclosingIntRect(FloatRect), which WebCore.enclosingIntRect(CGRect) hides inside an extension of WebCore.
+private func enclosingIntRectOfFloatRect(_ rect: WebCore.FloatRect) -> WebCore.IntRect {
+    enclosingIntRect(rect)
+}
+
 extension WebCore {
     /// calculateImageBufferBackendSize(): the size in pixels of a buffer for this logical size and scale.
     @cxx
@@ -419,7 +424,7 @@ extension WebCore {
         var layout = WebCore.ScaledImageBufferLayout()
         var scaledRect = rect
         scaledRect.scale(scale.width(), scale.height())
-        let expandedScaledRect = WebCore.enclosingIntRect(scaledRect)
+        let expandedScaledRect = enclosingIntRectOfFloatRect(scaledRect)
         if expandedScaledRect.isEmpty() {
             return layout
         }

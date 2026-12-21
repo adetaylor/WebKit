@@ -65,93 +65,6 @@ FloatRoundedRect::FloatRoundedRect(FloatRect rect, FloatSize topLeft, FloatSize 
 {
 }
 
-NODELETE static inline float cornerRectIntercept(float y, const FloatRect& cornerRect)
-{
-    ASSERT(cornerRect.height() > 0);
-    return cornerRect.width() * sqrt(1 - (y * y) / (cornerRect.height() * cornerRect.height()));
-}
-
-bool FloatRoundedRect::xInterceptsAtY(float y, float& minXIntercept, float& maxXIntercept) const
-{
-    if (y < rect().y() || y >  rect().maxY())
-        return false;
-
-    if (!hasNonZeroRadii()) {
-        minXIntercept = rect().x();
-        maxXIntercept = rect().maxX();
-        return true;
-    }
-
-    const FloatRect& topLeftRect = topLeftCorner();
-    const FloatRect& bottomLeftRect = bottomLeftCorner();
-
-    if (!topLeftRect.isEmpty() && y >= topLeftRect.y() && y < topLeftRect.maxY())
-        minXIntercept = topLeftRect.maxX() - cornerRectIntercept(topLeftRect.maxY() - y, topLeftRect);
-    else if (!bottomLeftRect.isEmpty() && y >= bottomLeftRect.y() && y <= bottomLeftRect.maxY())
-        minXIntercept =  bottomLeftRect.maxX() - cornerRectIntercept(y - bottomLeftRect.y(), bottomLeftRect);
-    else
-        minXIntercept = m_rect.x();
-
-    const FloatRect& topRightRect = topRightCorner();
-    const FloatRect& bottomRightRect = bottomRightCorner();
-
-    if (!topRightRect.isEmpty() && y >= topRightRect.y() && y <= topRightRect.maxY())
-        maxXIntercept = topRightRect.x() + cornerRectIntercept(topRightRect.maxY() - y, topRightRect);
-    else if (!bottomRightRect.isEmpty() && y >= bottomRightRect.y() && y <= bottomRightRect.maxY())
-        maxXIntercept = bottomRightRect.x() + cornerRectIntercept(y - bottomRightRect.y(), bottomRightRect);
-    else
-        maxXIntercept = m_rect.maxX();
-
-    return true;
-}
-
-bool FloatRoundedRect::isRenderable() const
-{
-    return m_radii.topLeft().width() >= 0 && m_radii.topLeft().height() >= 0
-        && m_radii.bottomLeft().width() >= 0 && m_radii.bottomLeft().height() >= 0
-        && m_radii.topRight().width() >= 0 && m_radii.topRight().height() >= 0
-        && m_radii.bottomRight().width() >= 0 && m_radii.bottomRight().height() >= 0
-        && m_radii.topLeft().width() + m_radii.topRight().width() <= m_rect.width()
-        && m_radii.bottomLeft().width() + m_radii.bottomRight().width() <= m_rect.width()
-        && m_radii.topLeft().height() + m_radii.bottomLeft().height() <= m_rect.height()
-        && m_radii.topRight().height() + m_radii.bottomRight().height() <= m_rect.height();
-}
-
-void FloatRoundedRect::inflateWithRadii(float size)
-{
-    FloatRect old = m_rect;
-
-    m_rect.inflate(size);
-    // Considering the inflation factor of shorter size to scale the radii seems appropriate here
-    float factor;
-    if (m_rect.width() < m_rect.height())
-        factor = old.width() ? m_rect.width() / old.width() : 0;
-    else
-        factor = old.height() ? m_rect.height() / old.height() : 0;
-
-    m_radii.scale(factor);
-}
-
-void FloatRoundedRect::adjustRadii()
-{
-    float maxRadiusWidth = std::max(m_radii.topLeft().width() + m_radii.topRight().width(), m_radii.bottomLeft().width() + m_radii.bottomRight().width());
-    float maxRadiusHeight = std::max(m_radii.topLeft().height() + m_radii.bottomLeft().height(), m_radii.topRight().height() + m_radii.bottomRight().height());
-
-    if (maxRadiusWidth <= 0 || maxRadiusHeight <= 0) {
-        m_radii.scale(0.0f);
-        return;
-    }
-    float widthRatio = m_rect.width() / maxRadiusWidth;
-    float heightRatio = m_rect.height() / maxRadiusHeight;
-    m_radii.scale(widthRatio < heightRatio ? widthRatio : heightRatio);
-}
-
-// This is conservative; it does not test intrusion into the corner rects.
-bool FloatRoundedRect::intersectionIsRectangular(FloatRect rect) const
-{
-    return !(rect.intersects(topLeftCorner()) || rect.intersects(topRightCorner()) || rect.intersects(bottomLeftCorner()) || rect.intersects(bottomRightCorner()));
-}
-
 Path FloatRoundedRect::path() const
 {
     Path path;
@@ -172,7 +85,7 @@ Region approximateAsRegion(const FloatRoundedRect& roundedRect, unsigned stepLen
     if (!roundedRect.hasNonZeroRadii())
         return region;
 
-    auto& radii = roundedRect.radii();
+    auto radii = roundedRect.radii();
 
     auto makeIntRect = [] (LayoutPoint a, LayoutPoint b) {
         return enclosingIntRect(LayoutRect {

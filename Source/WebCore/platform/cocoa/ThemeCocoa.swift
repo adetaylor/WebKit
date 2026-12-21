@@ -57,7 +57,7 @@ func drawCocoaNamedImage(_ name: WTF.String, _ context: WebCore.LentGraphicsCont
         context.setFillColor(WebCore.GraphicsContextSwiftBridge.blackColor())
 
         let wirelessPlaybackSrcSize = WebCore.FloatSize(32, 24.016)
-        let largestRect = WebCore.largestRectWithAspectRatioInsideRect(
+        let largestRect = largestRectWithAspectRatioInsideRect(
             wirelessPlaybackSrcSize.aspectRatio(),
             WebCore.FloatRect(WebCore.FloatPoint(), size)
         )

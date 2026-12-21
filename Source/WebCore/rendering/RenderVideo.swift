@@ -531,7 +531,7 @@ extension WebCore.RenderVideo {
             return renderImageForegroundIsKnownToBeOpaqueInRect(localRect, maxDepthToTest)
         }
 
-        if !videoBox().contains(WebCore.enclosingIntRect(localRect)) {
+        if !videoBox().contains(enclosingIntRect(localRect)) {
             return false
         }
 

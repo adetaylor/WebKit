@@ -382,7 +382,7 @@ struct FilterEngine {
         guard let imageBuffer else {
             return nil
         }
-        let absoluteSourceImageRect = WebCore.enclosingIntRect(context.scaledByFilterScale(sourceImageRect))
+        let absoluteSourceImageRect = enclosingIntRect(context.scaledByFilterScale(sourceImageRect))
         return FilterImageBox(FilterImageImpl(allocator, context.filterRegion, sourceImageRect, absoluteSourceImageRect, imageBuffer))
     }
 
@@ -453,7 +453,7 @@ struct FilterEngine {
         let type = effect.type
         let primitiveSubregion = filterEffectPrimitiveSubregion(type, context, inputs, geometry)
         let imageRect = imageRectOfEffect(effect, type, context, inputs, primitiveSubregion)
-        let absoluteImageRect = WebCore.enclosingIntRect(context.scaledByFilterScale(imageRect))
+        let absoluteImageRect = enclosingIntRect(context.scaledByFilterScale(imageRect))
         if absoluteImageRect.isEmpty() || WebCore.ImageBuffer.sizeNeedsClamping(WebCore.FloatSize(absoluteImageRect.size())) {
             return nil
         }

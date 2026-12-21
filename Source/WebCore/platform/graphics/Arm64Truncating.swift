@@ -23,6 +23,10 @@
 
 #if ENABLE_WEBCORE_SWIFT
 
+#if arch(arm64)
+import _Builtin_intrinsics.arm.neon
+#endif
+
 // A C++ floating-point to integer conversion as arm64 compiles it (FCVTZS/FCVTZU): round toward zero,
 // saturate to the destination's range, and NaN becomes 0, where Swift's own conversions trap out of
 // range. For a narrower C++ destination (int16_t, uint8_t), convert to Int32 as the arm64 code does and
@@ -32,7 +36,7 @@
 // Float and Double have their own overloads, in which the in-range conversion is the type's own (one
 // instruction): the generic Result(value) calls FixedWidthInteger's out-of-line _convert(from:), and
 // Debug builds don't specialize generics at all.
-@inline(__always)
+@inline(always)
 private func arm64Truncate<Source: BinaryFloatingPoint, Result: FixedWidthInteger>(_ value: Source) -> Result {
     if value.isNaN {
         return 0
@@ -47,45 +51,65 @@ private func arm64Truncate<Source: BinaryFloatingPoint, Result: FixedWidthIntege
 }
 
 extension Int32 {
-    @inline(__always)
+    @inline(always)
     init<Source: BinaryFloatingPoint>(arm64Truncating value: Source) {
         self = arm64Truncate(value)
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Float) {
-        if value.isNaN {
+        #if arch(arm64)
+        self = vcvts_s32_f32(value)
+        #else
+        if value != value {
             self = 0
-        } else if value <= Float(Int32.min) {
+        } else if value <= Float(Int(Int32.min)) {
             self = .min
-        } else if value >= Float(Int32.max) {
+        } else if value >= Float(Int(Int32.max)) {
             self = .max
         } else {
             self = Int32(value)
         }
+        #endif
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Double) {
-        if value.isNaN {
+        #if arch(arm64)
+        let wide = vcvtd_s64_f64(value)
+        let lowClamped = wide < Int64(Int32.min) ? Int64(Int32.min) : wide
+        let clamped = lowClamped > Int64(Int32.max) ? Int64(Int32.max) : lowClamped
+        self = Int32(truncatingIfNeeded: clamped)
+        #else
+        if value != value {
             self = 0
-        } else if value <= Double(Int32.min) {
+        } else if value <= Double(Int(Int32.min)) {
             self = .min
-        } else if value >= Double(Int32.max) {
+        } else if value >= Double(Int(Int32.max)) {
             self = .max
         } else {
             self = Int32(value)
         }
+        #endif
+    }
+
+    @inline(always)
+    init(arm64TruncatingWithinRange value: Double) {
+        #if arch(arm64)
+        self = Int32(truncatingIfNeeded: vcvtd_s64_f64(value))
+        #else
+        self = Int32(arm64Truncating: value)
+        #endif
     }
 }
 
 extension UInt32 {
-    @inline(__always)
+    @inline(always)
     init<Source: BinaryFloatingPoint>(arm64Truncating value: Source) {
         self = arm64Truncate(value)
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Float) {
         if value.isNaN {
             self = 0
@@ -98,7 +122,7 @@ extension UInt32 {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Double) {
         if value.isNaN {
             self = 0
@@ -113,12 +137,12 @@ extension UInt32 {
 }
 
 extension Int64 {
-    @inline(__always)
+    @inline(always)
     init<Source: BinaryFloatingPoint>(arm64Truncating value: Source) {
         self = arm64Truncate(value)
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Float) {
         if value.isNaN {
             self = 0
@@ -131,7 +155,7 @@ extension Int64 {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Double) {
         if value.isNaN {
             self = 0
@@ -146,12 +170,12 @@ extension Int64 {
 }
 
 extension UInt64 {
-    @inline(__always)
+    @inline(always)
     init<Source: BinaryFloatingPoint>(arm64Truncating value: Source) {
         self = arm64Truncate(value)
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Float) {
         if value.isNaN {
             self = 0
@@ -164,7 +188,7 @@ extension UInt64 {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Double) {
         if value.isNaN {
             self = 0
@@ -180,12 +204,12 @@ extension UInt64 {
 
 // C++ long and size_t.
 extension Int {
-    @inline(__always)
+    @inline(always)
     init<Source: BinaryFloatingPoint>(arm64Truncating value: Source) {
         self = arm64Truncate(value)
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Float) {
         if value.isNaN {
             self = 0
@@ -198,7 +222,7 @@ extension Int {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Double) {
         if value.isNaN {
             self = 0
@@ -213,12 +237,12 @@ extension Int {
 }
 
 extension UInt {
-    @inline(__always)
+    @inline(always)
     init<Source: BinaryFloatingPoint>(arm64Truncating value: Source) {
         self = arm64Truncate(value)
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Float) {
         if value.isNaN {
             self = 0
@@ -231,7 +255,7 @@ extension UInt {
         }
     }
 
-    @inline(__always)
+    @inline(always)
     init(arm64Truncating value: Double) {
         if value.isNaN {
             self = 0

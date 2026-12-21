@@ -514,7 +514,7 @@ static ContourResult addOuterCornerShapeToPath(Path& path, const FloatRoundedRec
 
 std::optional<Path> BorderShape::pathForShapedRect(const FloatRoundedRect& roundedRect, const RectCorners<float>& cornerCurvatures)
 {
-    auto& radii = roundedRect.radii();
+    auto radii = roundedRect.radii();
     auto isRound = [](float curvature, const FloatSize& radius) {
         return curvature == 1.0f || radius.isEmpty();
     };
