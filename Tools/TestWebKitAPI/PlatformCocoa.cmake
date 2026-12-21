@@ -854,6 +854,7 @@ endmacro()
 
 add_library(TestWTFLibrary OBJECT
     ${TESTWEBKITAPI_DIR}/TestWTFLibrary/SwiftCxxInteropTestbed.cpp
+    ${TESTWEBKITAPI_DIR}/TestWTFLibrary/SwiftLoggingTestbed.cpp
     ${TESTWEBKITAPI_DIR}/TestWTFLibrary/TestWTFLibrary.swift
     ${TESTWEBKITAPI_DIR}/Helpers/WTFExpected+Extras.swift
 )
@@ -861,6 +862,7 @@ WEBKIT_TEST_SWIFT_HELPER_LIBRARY(TestWTFLibrary TestWTF)
 
 list(APPEND TestWTF_SOURCES
     Tests/WTF/cocoa/SwiftCxxInteropTests.swift
+    Tests/WTF/cocoa/SwiftLoggingTests.swift
 )
 
 add_library(TestWebKitAPILibrary OBJECT
