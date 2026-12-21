@@ -262,6 +262,16 @@ private struct CollectorWorkspace: ~Copyable {
     }
 
     @inline(always)
+    func endOfMatchedRulesInScope(from start: Int, count: Int, minimumScopeOrdinal: Int8) -> Int {
+        let matchedSpan = buffers.matchedRules.span
+        var end = start
+        while end < count && matchedSpan[end].styleScopeOrdinal >= minimumScopeOrdinal {
+            end &+= 1
+        }
+        return end
+    }
+
+    @inline(always)
     mutating func appendMatchedRule(_ rule: CollectorMatchedRule) {
         if buffers.matchedRules.capacity == 0 {
             buffers.matchedRules.reserveCapacity(64)
@@ -2969,17 +2979,14 @@ private func transferMatchedRules(
     if start >= count {
         return
     }
-    let matchedSpan = ws.buffers.matchedRules.span
     var end = start
     if minimumScopeOrdinal == CollectorScopeOrdinal.containingHostLimit {
         end = count
     } else {
-        while end < count && matchedSpan[end].styleScopeOrdinal >= minimumScopeOrdinal {
-            end &+= 1
-        }
+        end = ws.endOfMatchedRulesInScope(from: start, count: count, minimumScopeOrdinal: minimumScopeOrdinal)
     }
     if end > start {
-        collector.commitMatchedRulesBatch(matchedSpan.extracting(start..<end), origin.rawValue)
+        collector.commitMatchedRulesBatch(ws.buffers.matchedRules.span.extracting(start..<end), origin.rawValue)
         ws.transferIndex = end
     }
 }
