@@ -57,6 +57,7 @@ public:
     virtual ~IDBDatabase();
 
     // IDBDatabase IDL
+    void assertCanAccessOriginThread() const { IDBActiveDOMObject::assertCanAccessOriginThread(); }
     NODELETE const String name() const;
     NODELETE uint64_t version() const;
     Ref<DOMStringList> objectStoreNames() const;

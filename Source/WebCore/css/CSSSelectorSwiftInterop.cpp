@@ -472,9 +472,20 @@ static int8_t evalHasArgumentFast(Style::SelectorMatchingState* ms, const Contai
 #endif
 }
 
-static uint64_t dispatchCommonMatchOp(Style::Relations& relations, Style::SelectorMatchingState* ms, ElementCursor a, const CSSSelectorListStorage* sublist, uint32_t arg, uint8_t op) {
-    if (op == 2) return (a.targetElement() && (arg >> 8) <= Style::Relation::AffectedByHasWithAdjacentSiblingRelationship) ? (relations.append(Style::Relation { *a.targetElement(), static_cast<Style::Relation::Type>(arg >> 8), static_cast<uint8_t>(arg) }), 0ull) : 0ull;
+static void appendStyleRelationCommon(Style::Relations& relations, ElementCursor a, uint8_t kind, uint32_t value)
+{
+    if (a.targetElement() && kind <= Style::Relation::AffectedByHasWithAdjacentSiblingRelationship)
+        relations.append(Style::Relation { *a.targetElement(), static_cast<Style::Relation::Type>(kind), value });
+}
+
+static uint64_t dispatchCommonMatchOp(Style::Relations&, Style::SelectorMatchingState* ms, ElementCursor a, const CSSSelectorListStorage* sublist, uint32_t arg, uint8_t op)
+{
     return sublist ? runHasCacheOrFilterOp(ms, a, *sublist, arg, (op - 8u) & 3u, (op - 8u) >> 2) : 0;
+}
+
+void SelectorCheckingFacade::recordStyleRelation(ElementCursor a, uint8_t kind, uint32_t value)
+{
+    appendStyleRelationCommon(static_cast<SelectorCheckingState&>(*this).context.styleRelations, a, kind, value);
 }
 
 uint64_t SelectorCheckingFacade::checkOp(ElementCursor a, ElementCursor, const CSSSelectorListStorage* sublist, uint32_t arg, uint8_t op, const AtomString& name) {
@@ -1722,6 +1733,11 @@ uint64_t ElementRuleCollectorFacade::collectorMatchOp(ElementCursor a, ElementCu
     return (op == 1 || op == 3) ? (op == 1 ? (c.m_pseudoElementRequest ? packScrollbarState(c.m_pseudoElementRequest->scrollbarState()) : 0) : (a.targetElement() && arg == 4 && c.m_pseudoElementRequest && classListForNamedViewTransitionPseudoElement(protect(a.targetElement()->document()), c.m_pseudoElementRequest->nameOrPart()).contains(name))) : dispatchCommonMatchOp(c.m_styleRelations, c.m_selectorMatchingState, a, sublist, arg, op);
 }
 
+void ElementRuleCollectorFacade::recordStyleRelation(ElementCursor a, uint8_t kind, uint32_t value)
+{
+    appendStyleRelationCommon(static_cast<ElementRuleCollectorState&>(*this).collector.m_styleRelations, a, kind, value);
+}
+
 int8_t ElementRuleCollectorFacade::runHasArgumentFast(ElementCursor element, ElementCursor scopeRoot, const CSSSelectorListStorage& sublist, uint32_t subStart, uint32_t, uint64_t flags) {
     return evalHasArgumentFast(static_cast<ElementRuleCollectorState&>(*this).collector.m_selectorMatchingState, nullptr, element, scopeRoot, sublist, subStart, flags, static_cast<ElementRuleCollectorState&>(*this).collector.m_mode, false, ScopeOrdinal::Element, &static_cast<ElementRuleCollectorState&>(*this).collector.m_styleRelations, &static_cast<ElementRuleCollectorState&>(*this).hasContext);
 }
@@ -1973,20 +1989,8 @@ void PageRuleCollector::matchAllPageRules(int pageIndex)
 static constinit std::array<std::array<uint8_t, 16384>, 4> s_invBloomPools { };
 static size_t s_invBloomPoolDepth { 0 };
 
-SelectorMatchingState::SelectorMatchingState() noexcept {
-    WebCore::detail::g_cursorTable.enterScope();
-}
-
-SelectorMatchingState::~SelectorMatchingState() {
-    WebCore::detail::g_cursorTable.leaveScope();
-}
-
 static SelectorMatchingState& invalidationMatchingState(bool reset = false) {
     static NeverDestroyed<SelectorMatchingState> state;
-    [[maybe_unused]] static const bool unscoped = [] {
-        --WebCore::detail::g_cursorTable.scopeDepth;
-        return true;
-    }();
     return (reset && std::exchange(s_invalidationStateDirty, false)) ? (state->hasPseudoClassMatchCache.clear(), state->hasPseudoClassSelectorFilters.clear(), state.get()) : state.get();
 }
 

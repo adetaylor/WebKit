@@ -987,8 +987,8 @@ private func fetchHeadersMakeString(
     let secondUnits: Span<UInt16> = secondCharacters.isEmpty ? second.checkedSpan16() : Span()
     // Each String is shorter than 2^31, so the sum cannot overflow.
     let length =
-        prefix.count &+ (firstRange?.count ?? firstCharacters.count &+ firstUnits.count) &+ middle.count
-        &+ (secondRange?.count ?? secondCharacters.count &+ secondUnits.count) &+ suffix.count
+        prefix.count + (firstRange?.count ?? firstCharacters.count + firstUnits.count) + middle.count
+        + (secondRange?.count ?? secondCharacters.count + secondUnits.count) + suffix.count
     if fetchHeadersIs8Bit(first, firstCharacters, firstUnits, firstRange),
         fetchHeadersIs8Bit(second, secondCharacters, secondUnits, secondRange)
     {
@@ -1092,12 +1092,11 @@ private func fetchHeadersJoinedSetCookieValues(_ values: borrowing WebCore.Secur
         return values[0]
     }
 
-    // A Vector holds fewer than 2^32 Strings, each shorter than 2^31, so none of these sums can overflow.
-    var length = 2 &* (count &- 1)
+    var length = 2 * (count - 1)
     var is8Bit = values[0].is8Bit()
     for index in 0..<count {
         let valueLength = Int(values[index].length())
-        length &+= valueLength
+        length += valueLength
         if index > 0, is8Bit, !values[index].is8Bit() {
             // StringBuilder stays 8-bit for an empty 16-bit String, and for one Latin-1 character.
             if valueLength > 1 {

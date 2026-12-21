@@ -79,7 +79,7 @@ extension WebCore.IDBIndex {
     @cxx
     @implementation
     public func doCount(_ range: WebCore.IDBKeyRangeData) -> WebCore.IDBRequestResult {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         let objectStore = m_objectStore.get()
 
         if m_deleted || objectStore.isDeleted() {
@@ -124,7 +124,7 @@ extension WebCore.IDBIndex {
     public func checkOpenCursor(_ cursorType: WebCore.IndexedDB.CursorType) -> WebCore.IDBCheckResult {
         let methodName = cursorType == .KeyOnly ? "openKeyCursor" : "openCursor"
         logIndexedDB("IDBIndex::\(methodName)")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         let objectStore = m_objectStore.get()
         let transaction = objectStore.transaction()
 

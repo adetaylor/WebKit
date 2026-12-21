@@ -154,13 +154,11 @@ private:
     Ref<MutableStyleProperties> m_ownedPropertySet;
 };
 
-class SWIFT_SHARED_REFERENCE(.ref, .deref) StyleRuleCSSStyleProperties final : private StyleRuleCSSStylePropertiesOwner, public PropertySetCSSStyleProperties, public RefCounted<StyleRuleCSSStyleProperties> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT StyleRuleCSSStyleProperties final : private StyleRuleCSSStylePropertiesOwner, public PropertySetCSSStyleProperties, public RefCounted<StyleRuleCSSStyleProperties> {
     WTF_MAKE_TZONE_ALLOCATED(StyleRuleCSSStyleProperties);
 public:
-    SWIFT_UNSAFE
-    void ref() const final { RefCounted::ref(); }
-    SWIFT_UNSAFE
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     static Ref<StyleRuleCSSStyleProperties> create(MutableStyleProperties& propertySet, CSSRule& parentRule)
     {

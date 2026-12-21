@@ -41,8 +41,8 @@ using HTTPHeaderByteSpan = std::span<const uint8_t>;
 
 // A substring of the parsed value, by offset and length.
 struct HTTPHeaderExtent {
-    uint32_t start;
-    uint32_t length;
+    size_t start;
+    size_t length;
     bool isNull;
 };
 

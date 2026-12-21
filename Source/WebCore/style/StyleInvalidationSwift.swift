@@ -3857,9 +3857,14 @@ private struct InvalidationWorkspace: ~Copyable {
         }
     }
 
+    private static let slotIndexBits: UInt32 = 20
+    private static let slotIndexMask: UInt32 = (1 << slotIndexBits) - 1
+    private static let maxSlotCount: Int = 1 << slotIndexBits
+    private static let generationMask: UInt32 = (1 << (32 - slotIndexBits)) - 1
+
     func resolveSlotIndex(_ token: UInt32) -> Int? {
         guard token != 0 else { return nil }
-        let idx = Int(token & 0xFFF)
+        let idx = Int(token & Self.slotIndexMask)
         guard idx < slots.count,
             slots[idx].token == token,
             slots[idx].kind != .unused
@@ -3869,20 +3874,23 @@ private struct InvalidationWorkspace: ~Copyable {
         return idx
     }
 
-    mutating func allocSlot() -> (Int, UInt32) {
-        var gen = (nextGeneration &+ 1) & 0x000F_FFFF
-        if gen == 0 {
-            gen = 1
-        }
-        nextGeneration = gen
+    mutating func allocSlot() -> (Int, UInt32)? {
         let idx: Int
         if let reused = popFreeSlot() {
             idx = reused
         } else {
+            guard slots.count < Self.maxSlotCount else {
+                return nil
+            }
             idx = slots.count
             slots.append(PendingInvalidationSlot())
         }
-        return (idx, (gen << 12) | UInt32(idx & 0xFFF))
+        var gen = (nextGeneration &+ 1) & Self.generationMask
+        if gen == 0 {
+            gen = 1
+        }
+        nextGeneration = gen
+        return (idx, (gen << Self.slotIndexBits) | UInt32(idx))
     }
 
     mutating func freeToken(_ token: UInt32) {
@@ -3897,7 +3905,11 @@ private struct InvalidationWorkspace: ~Copyable {
         element: borrowing WebCore.Element,
         map: inout ReusableMatchElementMap
     ) -> UInt32 {
-        let (idx, token) = allocSlot()
+        guard let (idx, token) = allocSlot() else {
+            releaseMatchMap(&map)
+            element.invalidateStyleForSubtree()
+            return 0
+        }
         slots[idx].kind = .single
         slots[idx].token = token
         slots[idx].element = copy element
@@ -3962,7 +3974,13 @@ private struct InvalidationWorkspace: ~Copyable {
             idx = existing
             token = existingToken
         } else {
-            (idx, token) = allocSlot()
+            guard let allocated = allocSlot() else {
+                releaseMatchMap(&before)
+                releaseMatchMap(&after)
+                element.invalidateStyleForSubtree()
+                return 0
+            }
+            (idx, token) = allocated
             slots[idx].token = token
         }
         slots[idx].kind = .pseudoClass

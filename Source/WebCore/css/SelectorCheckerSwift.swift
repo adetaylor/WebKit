@@ -140,7 +140,7 @@ private protocol SelectorCheckingBackend: ~Copyable {
 extension WebCore.SelectorCheckingFacade: SelectorCheckingBackend {
     @inline(always)
     mutating func appendStyleRelation(_ element: WebCore.ElementCursor, _ kind: UInt8, _ value: UInt32) {
-        _ = checkOp(element, WebCore.ElementCursor(), nil, (UInt32(kind) << 8) | (value & 0xFF), 2, WTF.AtomString())
+        recordStyleRelation(element, kind, value)
     }
 
     @inline(always)
@@ -194,7 +194,7 @@ extension WebCore.SelectorCheckingFacade: SelectorCheckingBackend {
 extension WebCore.Style.ElementRuleCollectorFacade: SelectorCheckingBackend {
     @inline(always)
     mutating func appendStyleRelation(_ element: WebCore.ElementCursor, _ kind: UInt8, _ value: UInt32) {
-        _ = collectorMatchOp(element, WebCore.ElementCursor(), nil, (UInt32(kind) << 8) | (value & 0xFF), 2, WTF.AtomString())
+        recordStyleRelation(element, kind, value)
     }
 
     @inline(always)
@@ -3412,7 +3412,9 @@ private func checkElementPseudoClass<Backend: SelectorCheckingBackend & ~Copyabl
             )
         }
         let count: Int64 = 1 &+ countElementsBeforeCursor(element)
-        recordStyleRelation(frame.session, &backend, element, .nthChildIndex, value: UInt32(truncatingIfNeeded: count))
+        if let exactIndex = UInt16(exactly: count) {
+            recordStyleRelation(frame.session, &backend, element, .nthChildIndex, value: UInt32(exactIndex))
+        }
         return matchNthEquation(nthA: payload.nthA, nthB: payload.nthB, count: count)
 
     case pc.NthLastChild.rawValue:

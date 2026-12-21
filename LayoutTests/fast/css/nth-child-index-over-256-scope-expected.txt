@@ -1,0 +1,1 @@
+PASS: :nth-child index > 255 preserved without modulo-256 truncation

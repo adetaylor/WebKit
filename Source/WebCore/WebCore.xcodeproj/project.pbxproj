@@ -2875,6 +2875,7 @@
 		346083DDB9B4FC371054BE42 /* IDBRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A7EDF581BB8EBBFDA67DC3 /* IDBRequest.swift */; };
 		5185FCAD1BB4C4E80012898F /* IDBTransaction.h in Headers */ = {isa = PBXBuildFile; fileRef = 51645B511B9F889B00F789CE /* IDBTransaction.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DB7DC07DD01D60C33D4A722B /* IDBTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B6210528B86A56CD9B9AF9 /* IDBTransaction.swift */; };
+		4F1A2B3C4D5E6F708192A3B4 /* TransactionOperationTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1A2B3C4D5E6F708192A3B5 /* TransactionOperationTable.swift */; };
 		5185FCB01BB4C4E80012898F /* IDBVersionChangeEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 51645B531B9F889B00F789CE /* IDBVersionChangeEvent.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5185FCB21BB4C4E80012898F /* IndexedDB.h in Headers */ = {isa = PBXBuildFile; fileRef = 51D719AE181106E00016DC51 /* IndexedDB.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5185FCB41BB4C4E80012898F /* WindowOrWorkerGlobalScopeIndexedDatabase.h in Headers */ = {isa = PBXBuildFile; fileRef = 51D719B2181106E00016DC51 /* WindowOrWorkerGlobalScopeIndexedDatabase.h */; };
@@ -13819,6 +13820,7 @@
 		51645B501B9F889B00F789CE /* IDBTransaction.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = IDBTransaction.cpp; sourceTree = "<group>"; };
 		51645B511B9F889B00F789CE /* IDBTransaction.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = IDBTransaction.h; sourceTree = "<group>"; };
 		D9B6210528B86A56CD9B9AF9 /* IDBTransaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IDBTransaction.swift; sourceTree = "<group>"; };
+		4F1A2B3C4D5E6F708192A3B5 /* TransactionOperationTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionOperationTable.swift; sourceTree = "<group>"; };
 		51645B521B9F889B00F789CE /* IDBVersionChangeEvent.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = IDBVersionChangeEvent.cpp; sourceTree = "<group>"; };
 		51645B531B9F889B00F789CE /* IDBVersionChangeEvent.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = IDBVersionChangeEvent.h; sourceTree = "<group>"; };
 		51645B541B9F88E800F789CE /* IDBCursor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = IDBCursor.cpp; sourceTree = "<group>"; };
@@ -35705,6 +35707,7 @@
 				51645B501B9F889B00F789CE /* IDBTransaction.cpp */,
 				51645B511B9F889B00F789CE /* IDBTransaction.h */,
 				D9B6210528B86A56CD9B9AF9 /* IDBTransaction.swift */,
+				4F1A2B3C4D5E6F708192A3B5 /* TransactionOperationTable.swift */,
 				51D719A6181106E00016DC51 /* IDBTransaction.idl */,
 				936583B626AB9174004E61F4 /* IDBTransactionDurability.h */,
 				936583B426AB8CB4004E61F4 /* IDBTransactionDurability.idl */,
@@ -53970,6 +53973,7 @@
 				5A584F9852E34B1588AE4FC4 /* IDBDatabase.swift in Sources */,
 				BEF881812C8F406294C48625 /* IDBFactory.swift in Sources */,
 				DB7DC07DD01D60C33D4A722B /* IDBTransaction.swift in Sources */,
+				4F1A2B3C4D5E6F708192A3B4 /* TransactionOperationTable.swift in Sources */,
 				B2AE6BBBBC12C77B14F9000B /* IDBConnectionProxy.swift in Sources */,
 				13B441D03951AC3417829EFF /* IDBConnectionProxyRequestState.swift in Sources */,
 				82AE28853DBB666752DBC0EE /* IDBConnectionProxyTransactionState.swift in Sources */,

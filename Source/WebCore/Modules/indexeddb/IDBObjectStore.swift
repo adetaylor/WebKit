@@ -63,7 +63,7 @@ extension WebCore.IDBObjectStore {
     public func get(_ keyRange: WebCore.IDBKeyRange?) -> WebCore.IDBRequestResult {
         logIndexedDB("IDBObjectStore::get")
         let transaction = m_transaction.get()
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_deleted {
             return .init(
@@ -94,7 +94,7 @@ extension WebCore.IDBObjectStore {
     public func getKey(_ keyRange: WebCore.IDBKeyRange?) -> WebCore.IDBRequestResult {
         logIndexedDB("IDBObjectStore::getKey")
         let transaction = m_transaction.get()
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_deleted {
             return .init(
@@ -135,7 +135,7 @@ extension WebCore.IDBObjectStore {
     public func clear() -> WebCore.IDBRequestResult {
         logIndexedDB("IDBObjectStore::clear")
         let transaction = m_transaction.get()
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         // The IDB spec for several IDBObjectStore methods states that transaction related exceptions should fire before
         // the exception for an object store being deleted.
@@ -186,7 +186,7 @@ extension WebCore.IDBObjectStore {
     @implementation
     public func doCount(_ range: WebCore.IDBKeyRangeData) -> WebCore.IDBRequestResult {
         let transaction = m_transaction.get()
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         // The IDB spec for several IDBObjectStore methods states that transaction related exceptions should fire before
         // the exception for an object store being deleted.
@@ -234,7 +234,7 @@ extension WebCore.IDBObjectStore {
     public func checkDelete() -> WebCore.IDBCheckResult {
         logIndexedDB("IDBObjectStore::deleteFunction")
         let transaction = m_transaction.get()
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         // The IDB spec for several IDBObjectStore methods states that transaction related exceptions should fire before
         // the exception for an object store being deleted.
@@ -299,7 +299,7 @@ extension WebCore.IDBObjectStore {
         let methodName = cursorType == .KeyOnly ? "openKeyCursor" : "openCursor"
         logIndexedDB("IDBObjectStore::\(methodName)")
         let transaction = m_transaction.get()
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_deleted {
             return .init(

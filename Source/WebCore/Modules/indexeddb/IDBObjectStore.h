@@ -109,6 +109,7 @@ public:
 
     ExceptionOr<Ref<IDBRequest>> putForCursorUpdate(JSC::JSGlobalObject&, JSC::JSValue, RefPtr<IDBKey>&&, RefPtr<SerializedScriptValue>&&);
 
+    void assertCanAccessOriginThread() const;
     NODELETE void markAsDeleted();
     bool isDeleted() const { return m_deleted; }
 

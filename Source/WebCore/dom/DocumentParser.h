@@ -66,7 +66,7 @@ public:
     virtual bool processingData() const { return false; }
 
     // document() will return 0 after detach() is called.
-    Document* document() const { ASSERT(m_document); return m_document.get(); }
+    SWIFT_UNAVAILABLE_IN_SWIFT Document* document() const { ASSERT(m_document); return m_document.get(); }
 
     bool isParsing() const { return m_state == ParserState::Parsing; }
     bool isStopping() const { return m_state == ParserState::Stopping; }

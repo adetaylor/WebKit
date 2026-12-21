@@ -71,6 +71,7 @@ protected: CSSSelectorSwiftFacade() = default;
 
 struct SWIFT_NONSENDABLE SelectorCheckingFacade : CSSSelectorSwiftFacade {
     uint64_t checkOp(ElementCursor, ElementCursor, const CSSSelectorListStorage*, uint32_t arg, uint8_t op, const AtomString&);
+    void recordStyleRelation(ElementCursor, uint8_t kind, uint32_t value);
     int8_t runHasArgumentFast(ElementCursor element, ElementCursor scopeRoot, const CSSSelectorListStorage& sublist, uint32_t subStart, uint32_t subEnd, uint64_t packedFlags);
     AtomString requestedPseudoName() const;
 protected: SelectorCheckingFacade() = default;
@@ -146,6 +147,7 @@ struct SWIFT_NONSENDABLE ElementRuleCollectorFacade : CSSSelectorSwiftFacade {
     ALWAYS_INLINE ElementCursor elementCursor();
     AtomString requestedPseudoName() const;
     uint64_t collectorMatchOp(ElementCursor, ElementCursor, const CSSSelectorListStorage*, uint32_t arg, uint8_t op, const AtomString&);
+    void recordStyleRelation(ElementCursor, uint8_t kind, uint32_t value);
     int8_t runHasArgumentFast(ElementCursor element, ElementCursor scopeRoot, const CSSSelectorListStorage& sublist, uint32_t subStart, uint32_t subEnd, uint64_t packedFlags);
 protected: ElementRuleCollectorFacade() = default;
 };

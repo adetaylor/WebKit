@@ -50,6 +50,9 @@ class IDBConnectionToClientDelegate : public CanMakeThreadSafeCheckedPtr<IDBConn
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(IDBConnectionToClientDelegate);
 public:
     virtual ~IDBConnectionToClientDelegate() = default;
+
+    SWIFT_UNSAFE virtual void ref() const = 0;
+    SWIFT_UNSAFE virtual void deref() const = 0;
     
     virtual std::optional<IDBConnectionIdentifier> identifier() const = 0;
 
@@ -84,6 +87,6 @@ public:
 } // namespace IDBServer
 } // namespace WebCore
 
-// Swift's retain and release of a delegate reference: its checked-pointer count, as a CheckedPtr holds it.
-SWIFT_UNSAFE inline void retainIDBConnectionToClientDelegate(WebCore::IDBServer::IDBConnectionToClientDelegate* delegate) { delegate->incrementCheckedPtrCount(); }
-SWIFT_UNSAFE inline void releaseIDBConnectionToClientDelegate(WebCore::IDBServer::IDBConnectionToClientDelegate* delegate) { delegate->decrementCheckedPtrCount(); }
+// Swift's retain and release of a delegate reference: genuine ThreadSafeRefCounted ownership.
+SWIFT_UNSAFE inline void retainIDBConnectionToClientDelegate(WebCore::IDBServer::IDBConnectionToClientDelegate* delegate) { delegate->ref(); }
+SWIFT_UNSAFE inline void releaseIDBConnectionToClientDelegate(WebCore::IDBServer::IDBConnectionToClientDelegate* delegate) { delegate->deref(); }

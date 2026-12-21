@@ -291,7 +291,7 @@ void HTMLDocumentParser::runScriptsForPausedTreeBuilder()
             Ref elementInterface = constructionData->elementInterface.get();
             auto newElement = elementInterface->constructElementWithFallback(*document, constructionData->registry, constructionData->name,
                 m_scriptRunner && !m_scriptRunner->isExecutingScript() ? ParserConstructElementWithEmptyStack::Yes : ParserConstructElementWithEmptyStack::No);
-            m_treeBuilder->treeBuilder.didCreateCustomOrFallbackElement(this, newElement.ptr());
+            m_treeBuilder->treeBuilder.didCreateCustomOrFallbackElement(this, document.get(), newElement.ptr());
         }
         return;
     }
@@ -372,7 +372,7 @@ void HTMLDocumentParser::appendToTextNode(Text& text, const String& characters, 
 
 void HTMLDocumentParser::insertTextDocumentFakeElements()
 {
-    m_treeBuilder->treeBuilder.insertTextDocumentFakeElements(this);
+    m_treeBuilder->treeBuilder.insertTextDocumentFakeElements(this, isParsingFragment() ? nullptr : document());
 }
 
 void HTMLDocumentParser::pumpTokenizer(SynchronousMode mode)
@@ -399,7 +399,7 @@ void HTMLDocumentParser::pumpTokenizer(SynchronousMode mode)
         TokenLoop loop { mode, session, m_parserScheduler, isParsingFragment() ? nullptr : document()->frame() };
         SetForScope tokenLoop(m_tokenLoop, &loop);
         auto treeBuilder = m_treeBuilder->treeBuilder;
-        shouldResume = treeBuilder.pump(this, mode == SynchronousMode::AllowYield);
+        shouldResume = treeBuilder.pump(this, isParsingFragment() ? nullptr : document(), mode == SynchronousMode::AllowYield);
     }
     emitTracePoint(ParseHTMLEnd);
 
@@ -515,10 +515,11 @@ void HTMLDocumentParser::end()
     ASSERT(!isScheduledForResume());
 
     // Informs the rest of WebCore that parsing is really finished (and deletes this).
-    if (!isParsingFragment())
+    if (!isParsingFragment()) {
         m_treeBuilder->textNodeBuffer.clear();
-    auto treeBuilder = m_treeBuilder->treeBuilder;
-    treeBuilder.finished(this);
+        auto treeBuilder = m_treeBuilder->treeBuilder;
+        treeBuilder.finished(document());
+    }
 }
 
 void HTMLDocumentParser::attemptToRunDeferredScriptsAndEnd()

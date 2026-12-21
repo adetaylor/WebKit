@@ -80,6 +80,7 @@ public:
 
     const IDBIndexInfo& info() const LIFETIME_BOUND { return m_info; }
 
+    void assertCanAccessOriginThread() const;
     NODELETE void markAsDeleted();
     bool isDeleted() const { return m_deleted; }
 

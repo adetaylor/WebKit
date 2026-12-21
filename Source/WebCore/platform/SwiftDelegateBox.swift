@@ -40,11 +40,17 @@ final class SwiftDelegateBox<Delegate> {
         UInt(bitPattern: unsafe Unmanaged.passRetained(SwiftDelegateBox(delegate)).toOpaque())
     }
 
-    // Unsafe: the box must be one that retained() made, of this type, and not yet released.
+    // Unsafe: the box must be one that retained() made, of this type, owned by `owner`, and not yet released.
     @unsafe
-    static func loadDelegate(_ box: UInt) -> Delegate? {
-        // Safety: the caller passes a live box of this type, as the comment above requires.
-        unsafe Unmanaged<SwiftDelegateBox>.fromOpaque(address(box)).takeUnretainedValue().delegate()
+    static func loadDelegate<Owner: ~Copyable>(of owner: borrowing Owner, box: UInt) -> Delegate? {
+        // Safety: extending `owner` keeps the C++ adapter (which owns `box`) alive until `boxObject` is loaded,
+        // and extending `boxObject` keeps the box alive across the `delegate()` closure invocation.
+        withExtendedLifetime(owner) {
+            let boxObject = unsafe Unmanaged<SwiftDelegateBox>.fromOpaque(address(box)).takeUnretainedValue()
+            return withExtendedLifetime(boxObject) {
+                boxObject.delegate()
+            }
+        }
     }
 
     // Unsafe: the box must be one that retained() made, of this type, released once.

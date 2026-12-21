@@ -77,7 +77,13 @@ class IDBConnectionToServer;
 struct IDBConnectionProxyWeakDatabase {
     ThreadSafeWeakPtr<IDBDatabase> database;
     ScriptExecutionContextIdentifier contextIdentifier;
-};
+    uint32_t originThreadUID { 0 };
+    bool isMainThreadContext { false };
+} SWIFT_NONSENDABLE;
+
+struct IDBConnectionProxyDatabaseInfoResult {
+    std::optional<Vector<IDBDatabaseNameAndVersion>> databases;
+} SWIFT_NONSENDABLE;
 
 using IDBConnectionProxyActiveOperation = RefPtr<TransactionOperation>;
 using IDBConnectionProxyDatabaseInfoCallback = RefPtr<IDBDatabaseNameAndVersionRequest>;
@@ -176,20 +182,25 @@ private:
     void addDatabaseInfoCallback(IDBDatabaseNameAndVersionRequest&, IDBResourceIdentifier);
     void addDatabaseConnection(IDBDatabaseConnectionIdentifier, IDBConnectionProxyWeakDatabase);
     void dispatchGenerateIndexKeyForRecord(IDBResourceIdentifier, IDBIndexInfo, IDBConnectionProxyOptionalKeyPath, IDBKeyData, IDBValue, IDBConnectionProxyOptionalRecordID);
-    IDBConnectionProxyDatabaseInfoCallback takeDatabaseInfoCallback(IDBResourceIdentifier);
+    void dispatchDidGetAllDatabaseNamesAndVersions(IDBResourceIdentifier, IDBConnectionProxyDatabaseInfoResult);
 
     void completeOpenDBRequest(IDBConnectionProxyOpenRequest&, const IDBResultData&);
     bool fireVersionChangeEventOnContextThread(const IDBConnectionProxyWeakDatabase&, IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion);
     static void generateIndexKeyForRecordOnContextThread(TransactionOperation&, const IDBResourceIdentifier&, const IDBIndexInfo&, const IDBConnectionProxyOptionalKeyPath&, const IDBKeyData&, const IDBValue&, IDBConnectionProxyOptionalRecordID);
+    static void completeDatabaseInfoOnOriginThread(IDBConnectionProxyDatabaseInfoCallback&, IDBConnectionProxyDatabaseInfoResult&);
     static bool connectionToServerLostOnContextThread(const IDBConnectionProxyWeakDatabase&, const IDBError&);
     static bool didCloseFromServerOnContextThread(const IDBConnectionProxyWeakDatabase&, const IDBError&);
     static void setContextSuspendedIfInContext(const IDBConnectionProxyWeakDatabase&, ScriptExecutionContext&, bool isContextSuspended);
 
     static bool canAccessOriginThread(IDBOpenDBRequest& request) { return canCurrentThreadAccessThreadLocalData(request.originThread()); }
+    static bool canAccessOriginThread(IDBTransaction& transaction) { return canCurrentThreadAccessThreadLocalData(transaction.originThread()); }
+    static bool canAccessOriginThread(TransactionOperation& operation) { return canCurrentThreadAccessThreadLocalData(operation.originThread()); }
+    static bool canAccessOriginThread(IDBDatabaseNameAndVersionRequest& request) { return canCurrentThreadAccessThreadLocalData(request.originThread()); }
     static bool isOnCurrentThread(IDBOpenDBRequest& request) { return &request.originThread() == &Thread::currentSingleton(); }
     static bool isOnCurrentThread(IDBTransaction& transaction) { return &transaction.originThread() == &Thread::currentSingleton(); }
     static bool isOnCurrentThread(IDBDatabaseNameAndVersionRequest& request) { return &request.originThread() == &Thread::currentSingleton(); }
     static bool isOnCurrentThread(TransactionOperation& operation) { return &operation.originThread() == &Thread::currentSingleton(); }
+    static bool isOnCurrentThread(const IDBConnectionProxyWeakDatabase& entry) { return entry.originThreadUID == Thread::currentSingleton().uid(); }
     static void setContextSuspendedIfInContext(IDBOpenDBRequest&, ScriptExecutionContext&, bool isContextSuspended);
 
     // Out of line: performCallbackOnOriginThread is in IDBActiveDOMObjectInlines.h, a project header.

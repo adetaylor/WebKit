@@ -253,6 +253,8 @@ void IDBDatabase::stop()
         m_connectionProxy->databaseConnectionClosed(*this);
     }
 
+    m_connectionProxy->unregisterDatabaseConnection(m_databaseConnectionIdentifier);
+
     // The server does not reply for transactions on a closed connection. This must run even if
     // close() already closed the connection in the server, since maybeCloseInServer() does not
     // wait for aborting transactions.

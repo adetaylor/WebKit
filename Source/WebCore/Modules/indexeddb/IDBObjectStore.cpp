@@ -624,6 +624,11 @@ void IDBObjectStore::deref() const
     m_transaction->deref();
 }
 
+void IDBObjectStore::assertCanAccessOriginThread() const
+{
+    m_transaction->assertCanAccessOriginThread();
+}
+
 WebCoreOpaqueRoot root(IDBObjectStore* store)
 {
     return WebCoreOpaqueRoot { store };

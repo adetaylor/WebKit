@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+@scope (#box) {
+    i:nth-child(2) { background-color: rgb(255, 0, 0); }
+    i:nth-child(258) { color: rgb(0, 128, 0); }
+}
+</style>
+</head>
+<body>
+<div id="result"></div>
+<div id="box"></div>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+const box = document.getElementById("box");
+for (let k = 0; k < 260; ++k)
+    box.appendChild(document.createElement("i"));
+
+const style2 = getComputedStyle(box.children[1]);
+const style258 = getComputedStyle(box.children[257]);
+const qsaCount = box.querySelectorAll("i:nth-child(2)").length;
+
+const pass = style2.backgroundColor === "rgb(255, 0, 0)"
+    && style258.backgroundColor === "rgba(0, 0, 0, 0)"
+    && style258.color === "rgb(0, 128, 0)"
+    && qsaCount === 1;
+
+document.getElementById("result").textContent = pass
+    ? "PASS: :nth-child index > 255 preserved without modulo-256 truncation"
+    : `FAIL: bg2=${style2.backgroundColor}, bg258=${style258.backgroundColor}, color258=${style258.color}, qsaCount=${qsaCount}`;
+</script>
+</body>
+</html>

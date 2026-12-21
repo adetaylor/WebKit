@@ -59,7 +59,7 @@ public:
 
     // ContextDestructionObserver.
     SWIFT_UNSAFE void ref() const final { WebGLObject::ref(); }
-    void deref() const final { WebGLObject::deref(); }
+    SWIFT_UNSAFE void deref() const final { WebGLObject::deref(); }
 
     NODELETE static HashMap<WebGLProgram*, WebGLRenderingContextBase*>& instances() WTF_REQUIRES_LOCK(instancesLock());
     NODELETE static Lock& instancesLock() WTF_RETURNS_LOCK(s_instancesLock);

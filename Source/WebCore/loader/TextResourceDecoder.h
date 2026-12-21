@@ -30,6 +30,7 @@
 namespace WebCore {
 
 class HTMLMetaCharsetParser;
+class TextResourceDecoderBufferBorrow;
 
 class SWIFT_PRIVATE_FILEID("WebCore/TextResourceDecoder.swift") TextResourceDecoder : public RefCounted<TextResourceDecoder> {
 public:
@@ -86,6 +87,7 @@ public:
     bool sawError() const { return m_sawError; }
 
     bool usesEncodingDetector() const { return m_usesEncodingDetector; }
+    void appendToBuffer(std::span<const uint8_t> bytes NOESCAPE) { m_buffer.append(bytes); }
 
 private:
     TextResourceDecoder(ContentType, const PAL::TextEncoding&, bool usesEncodingDetector);
@@ -96,8 +98,10 @@ private:
 
     bool isCheckingForMetaCharset() const { return !!m_charsetParser; }
 
-    // FIXME: Swift cannot pass a span of a C++ field safely and checks exclusive access on each call on one, so these read m_buffer for it.
+    // FIXME: Swift cannot pass a span of a C++ field safely and checks exclusive access on each call on one, so these read/mutate m_buffer for it.
     bool isBufferEmpty() const { return m_buffer.isEmpty(); }
+    void clearBuffer() { m_buffer.clear(); }
+    TextResourceDecoderBufferBorrow borrowBuffer() const;
     // Decodes the bytes m_buffer holds from `offset` where they lie, with the codec the caller has made (m_hasCodecID is set).
     String decodeBufferedBytes(size_t offset, bool shouldFlush, bool stopOnError)
     {
@@ -120,13 +124,15 @@ private:
     std::unique_ptr<HTMLMetaCharsetParser> m_charsetParser;
     EncodingSource m_source { EncodingSource::Default };
     ASCIILiteral m_parentFrameAutoDetectedEncoding;
-    Vector<uint8_t> m_buffer;
+    Vector<uint8_t> m_buffer SWIFT_UNAVAILABLE_IN_SWIFT;
     bool m_checkedForBOM { false };
     bool m_checkedForCSSCharset { false };
     bool m_checkedForHeadCharset { false };
     bool m_useLenientXMLDecoding { false }; // Don't stop on XML decoding errors.
     bool m_sawError { false };
     bool m_usesEncodingDetector { false };
+    friend class TextResourceDecoderBufferBorrow;
+    mutable bool m_isBufferBorrowed { false };
     bool m_alwaysUseUTF8 { false };
 };
 
@@ -134,6 +140,56 @@ inline void TextResourceDecoder::setHintEncoding(const TextResourceDecoder* pare
 {
     if (parentFrameDecoder && parentFrameDecoder->m_source == EncodingSource::AutoDetected)
         m_parentFrameAutoDetectedEncoding = parentFrameDecoder->encoding().name();
+}
+
+// Non-copyable, non-sendable borrow guard over TextResourceDecoder::m_buffer: retains the decoder
+// and holds a WTF::Borrow<const Vector<uint8_t>> so any concurrent mutation of m_buffer (such as
+// flush() or appendToBuffer()) traps deterministically via CanBorrow.
+class SWIFT_NONCOPYABLE SWIFT_NONSENDABLE SWIFT_SAFE TextResourceDecoderBufferBorrow {
+    WTF_MAKE_NONCOPYABLE(TextResourceDecoderBufferBorrow);
+public:
+    TextResourceDecoderBufferBorrow(TextResourceDecoderBufferBorrow&& other)
+        : m_decoder(WTF::move(other.m_decoder))
+    {
+        if (other.m_borrow) {
+            other.m_borrow.reset();
+            m_borrow.emplace(m_decoder->m_buffer);
+        }
+    }
+
+    ~TextResourceDecoderBufferBorrow()
+    {
+        if (m_borrow) {
+            m_borrow.reset();
+            m_decoder->m_isBufferBorrowed = false;
+        }
+    }
+
+    std::span<const uint8_t> span() const LIFETIME_BOUND
+    {
+        static constexpr uint8_t emptyBufferByte[1] { };
+        RELEASE_ASSERT(m_borrow);
+        auto s = (*m_borrow)->span();
+        return s.empty() ? std::span { emptyBufferByte }.first<0>() : s;
+    }
+
+private:
+    friend class TextResourceDecoder;
+    explicit TextResourceDecoderBufferBorrow(const TextResourceDecoder& decoder)
+        : m_decoder(&decoder)
+    {
+        RELEASE_ASSERT(!decoder.m_isBufferBorrowed);
+        decoder.m_isBufferBorrowed = true;
+        m_borrow.emplace(decoder.m_buffer);
+    }
+
+    RefPtr<const TextResourceDecoder> m_decoder;
+    std::optional<Borrow<const Vector<uint8_t>>> m_borrow;
+};
+
+inline TextResourceDecoderBufferBorrow TextResourceDecoder::borrowBuffer() const
+{
+    return TextResourceDecoderBufferBorrow(*this);
 }
 
 } // namespace WebCore

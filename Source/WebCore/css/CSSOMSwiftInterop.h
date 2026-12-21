@@ -269,7 +269,11 @@ inline CSSOMPropertyIDList cssomMatchingShorthands(CSSPropertyID propertyID)
 
 inline String cssomName(const StyleProperties&, uint16_t id, uint8_t kind)
 {
-    return !kind ? initialValueTextForLonghand(static_cast<CSSPropertyID>(id)) : kind == 1 ? nameStringForSerialization(static_cast<CSSValueID>(id)).string() : nameString(static_cast<CSSPropertyID>(id)).string();
+    if (!kind)
+        return initialValueTextForLonghand(static_cast<CSSPropertyID>(id));
+    if (isMainThread())
+        return kind == 1 ? nameStringForSerialization(static_cast<CSSValueID>(id)).string() : nameString(static_cast<CSSPropertyID>(id)).string();
+    return kind == 1 ? String { nameLiteralForSerialization(static_cast<CSSValueID>(id)) } : String { nameLiteral(static_cast<CSSPropertyID>(id)) };
 }
 
 inline AtomString cssomKeywordNameAtom(const CSSValue&, CSSValueID valueID)

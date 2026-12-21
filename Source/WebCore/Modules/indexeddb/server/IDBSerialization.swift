@@ -255,8 +255,10 @@ private func readDouble(_ data: inout Span<UInt8>) -> Double? {
     readLittleEndianUInt64(&data).map { Double(bitPattern: $0) }
 }
 
+private let maxSerializedIDBKeyDepth = 1024
+
 // Recursive for arrays only, as encodeKey is.
-private func decodeKey(_ data: inout Span<UInt8>, _ result: inout WebCore.IDBKeyData) -> Bool {
+private func decodeKey(_ data: inout Span<UInt8>, _ result: inout WebCore.IDBKeyData, depth: Int = 0) -> Bool {
     if data.isEmpty {
         return false
     }
@@ -272,13 +274,16 @@ private func decodeKey(_ data: inout Span<UInt8>, _ result: inout WebCore.IDBKey
     guard let size64 = readLittleEndianUInt64(&data) else {
         return false
     }
-    // The capacity is reserved before any element is read: a count too large to allocate crashes there. size_t imports
-    // as Int, so the bits are passed unchanged.
-    var array = WebCore.makeIDBKeyDataVector(Int(truncatingIfNeeded: size64))
-    var i: UInt64 = 0
-    while i < size64 {
+    // Every encoded IDBKeyData element consumes at least 1 byte (its type tag), so size64 > data.count
+    // can never succeed and must be rejected before reserving capacity.
+    guard size64 <= UInt64(data.count), let size = Int(exactly: size64), depth < maxSerializedIDBKeyDepth else {
+        return false
+    }
+    var array = WebCore.makeIDBKeyDataVector(size, data.count)
+    var i = 0
+    while i < size {
         var keyData = WebCore.IDBKeyData()
-        if !decodeKey(&data, &keyData) {
+        if !decodeKey(&data, &keyData, depth: depth + 1) {
             return false
         }
         // Moved in, not copied.

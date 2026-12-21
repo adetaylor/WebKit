@@ -111,11 +111,21 @@ extension WebCore.IDBClient.IDBConnectionProxy {
     private func completeOpenDBRequest(_ resultData: WebCore.IDBResultData) {
         assert(WTF.isMainThread())
         let identifier = resultData.requestIdentifier()
-        // The taken reference goes straight into a RefPtr that completeOpenDBRequest moves into the hand-off: no
-        // reference of this thread's may outlive it (see completeOperation).
-        var taken = WebCore.IDBClient.IDBConnectionProxyOpenRequest()
-        state.requests.withLock { taken = .init($0.takeOpenRequest(identifier)) }
-        completeOpenDBRequest(&taken, resultData)
+        // Hold the lock across off-origin task posting so abortActivitiesForCurrentThread() on a tearing-down
+        // worker cannot overtake performCallbackOnOriginThread and leave the main thread holding the last Ref.
+        var onThisThread = WebCore.IDBClient.IDBConnectionProxyOpenRequest()
+        state.requests.withLock { locked in
+            guard let request = locked.takeOpenRequest(identifier) else {
+                return
+            }
+            var taken = WebCore.IDBClient.IDBConnectionProxyOpenRequest(request)
+            if Self.canAccessOriginThread(request) {
+                onThisThread = taken
+                return
+            }
+            completeOpenDBRequest(&taken, resultData)
+        }
+        completeOpenDBRequest(&onThisThread, resultData)
     }
 
     /// Tells an open request that other connections block it.
@@ -150,12 +160,20 @@ extension WebCore.IDBClient.IDBConnectionProxy {
     /// Delivers an operation's result.
     func completeOperation(_ resultData: WebCore.IDBResultData) {
         let identifier = resultData.requestIdentifier()
-        // The taken reference goes straight into a RefPtr, and completeTakenOnOriginThread moves it out. No
-        // other reference of this thread's may outlive the hand-off: if one did, it could be the last when the
-        // origin thread has already finished, and ~TransactionOperation would run on this thread.
-        var taken = WebCore.IDBClient.IDBConnectionProxyActiveOperation()
-        state.transactions.withLock { taken = .init($0.takeOperation(identifier)) }
-        Self.completeTakenOnOriginThread(&taken, resultData)
+        // Hold the lock across off-origin task posting so worker teardown cannot overtake performCallbackOnOriginThread.
+        var onThisThread = WebCore.IDBClient.IDBConnectionProxyActiveOperation()
+        state.transactions.withLock { locked in
+            guard let operation = locked.takeOperation(identifier) else {
+                return
+            }
+            var taken = WebCore.IDBClient.IDBConnectionProxyActiveOperation(operation)
+            if Self.canAccessOriginThread(operation) {
+                onThisThread = taken
+                return
+            }
+            Self.completeTakenOnOriginThread(&taken, resultData)
+        }
+        Self.completeTakenOnOriginThread(&onThisThread, resultData)
     }
 
     /// Dispatches index key generation for an active operation under the transactions lock, so the map keeps
@@ -219,32 +237,40 @@ extension WebCore.IDBClient.IDBConnectionProxy {
         }
     }
 
-    private func takeTransaction(
+    private func dispatchTakenTransaction(
         _ identifier: WebCore.IDBResourceIdentifier,
-        _ stage: IDBConnectionProxyTransactionState.Stage
-    ) -> WebCore.IDBClient.IDBConnectionProxyTransaction {
-        // A RefPtr, which the didXOnOriginThread functions move into the hand-off.
-        var taken = WebCore.IDBClient.IDBConnectionProxyTransaction()
-        state.transactions.withLock { taken = .init($0.takeTransaction(identifier, stage)) }
-        return taken
+        _ stage: IDBConnectionProxyTransactionState.Stage,
+        _ deliver: (inout WebCore.IDBClient.IDBConnectionProxyTransaction) -> Void
+    ) {
+        // Hold the lock across off-origin task posting so worker teardown cannot overtake performCallbackOnOriginThread.
+        var onThisThread = WebCore.IDBClient.IDBConnectionProxyTransaction()
+        state.transactions.withLock { locked in
+            guard let transaction = locked.takeTransaction(identifier, stage) else {
+                return
+            }
+            var taken = WebCore.IDBClient.IDBConnectionProxyTransaction(transaction)
+            if Self.canAccessOriginThread(transaction) {
+                onThisThread = taken
+                return
+            }
+            deliver(&taken)
+        }
+        deliver(&onThisThread)
     }
 
     /// Delivers the server's start of a transaction.
     func didStartTransaction(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ error: WebCore.IDBError) {
-        var transaction = takeTransaction(transactionIdentifier, .pending)
-        Self.didStartOnOriginThread(&transaction, error)
+        dispatchTakenTransaction(transactionIdentifier, .pending) { Self.didStartOnOriginThread(&$0, error) }
     }
 
     /// Delivers the server's commit of a transaction.
     func didCommitTransaction(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ error: WebCore.IDBError) {
-        var transaction = takeTransaction(transactionIdentifier, .committing)
-        Self.didCommitOnOriginThread(&transaction, error)
+        dispatchTakenTransaction(transactionIdentifier, .committing) { Self.didCommitOnOriginThread(&$0, error) }
     }
 
     /// Delivers the server's abort of a transaction.
     func didAbortTransaction(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ error: WebCore.IDBError) {
-        var transaction = takeTransaction(transactionIdentifier, .aborting)
-        Self.didAbortOnOriginThread(&transaction, error)
+        dispatchTakenTransaction(transactionIdentifier, .aborting) { Self.didAbortOnOriginThread(&$0, error) }
     }
 
     /// Forgets a finished transaction in every stage.
@@ -289,27 +315,44 @@ extension WebCore.IDBClient.IDBConnectionProxy {
         state.requests.withLock { $0.removeDatabaseConnection(identifier) }
     }
 
+    private func dispatchToDatabaseConnection(
+        _ identifier: WebCore.IDBDatabaseConnectionIdentifier,
+        _ deliver: (WebCore.IDBClient.IDBConnectionProxyWeakDatabase) -> Bool
+    ) {
+        var onThisThread: WebCore.IDBClient.IDBConnectionProxyWeakDatabase?
+        state.requests.withLock { locked in
+            guard let database = locked.databaseConnection(identifier) else {
+                return
+            }
+            if database.isMainThreadContext && WTF.isMainThread() {
+                onThisThread = database
+                return
+            }
+            // Hold the lock across cross-thread task posting for worker databases so teardown cannot race ahead.
+            if !deliver(database) {
+                locked.removeDatabaseConnection(identifier)
+            }
+        }
+        if let onThisThread, !deliver(onThisThread) {
+            forgetDatabaseConnection(identifier)
+        }
+    }
+
     /// Delivers a version change event, or closes the connection of a suspended page.
     func fireVersionChangeEvent(
         _ databaseConnectionIdentifier: WebCore.IDBDatabaseConnectionIdentifier,
         _ requestIdentifier: WebCore.IDBResourceIdentifier,
         _ requestedVersion: UInt64
     ) {
-        guard let database = databaseConnection(databaseConnectionIdentifier) else {
-            return
-        }
-        if !fireVersionChangeEventOnContextThread(database, databaseConnectionIdentifier, requestIdentifier, requestedVersion) {
-            forgetDatabaseConnection(databaseConnectionIdentifier)
+        dispatchToDatabaseConnection(databaseConnectionIdentifier) { database in
+            fireVersionChangeEventOnContextThread(database, databaseConnectionIdentifier, requestIdentifier, requestedVersion)
         }
     }
 
     /// Delivers the server's close of a connection.
     func didCloseFromServer(_ databaseConnectionIdentifier: WebCore.IDBDatabaseConnectionIdentifier, _ error: WebCore.IDBError) {
-        guard let database = databaseConnection(databaseConnectionIdentifier) else {
-            return
-        }
-        if !Self.didCloseFromServerOnContextThread(database, error) {
-            forgetDatabaseConnection(databaseConnectionIdentifier)
+        dispatchToDatabaseConnection(databaseConnectionIdentifier) { database in
+            Self.didCloseFromServerOnContextThread(database, error)
         }
     }
 
@@ -321,11 +364,8 @@ extension WebCore.IDBClient.IDBConnectionProxy {
         var databaseConnectionIdentifiers: [WebCore.IDBDatabaseConnectionIdentifier] = []
         state.requests.withLock { databaseConnectionIdentifiers = $0.databaseConnectionIdentifiersInOrder() }
         for identifier in databaseConnectionIdentifiers {
-            guard let database = databaseConnection(identifier) else {
-                continue
-            }
-            if !Self.connectionToServerLostOnContextThread(database, error) {
-                forgetDatabaseConnection(identifier)
+            dispatchToDatabaseConnection(identifier) { database in
+                Self.connectionToServerLostOnContextThread(database, error)
             }
         }
 
@@ -355,9 +395,19 @@ extension WebCore.IDBClient.IDBConnectionProxy {
         var infoCallbackIdentifiers: [WebCore.IDBResourceIdentifier] = []
         state.requests.withLock { infoCallbackIdentifiers = $0.databaseInfoCallbackIdentifiersInOrder() }
         for identifier in infoCallbackIdentifiers {
-            var taken = WebCore.IDBClient.IDBConnectionProxyDatabaseInfoCallback()
-            state.requests.withLock { taken = .init($0.takeDatabaseInfoCallback(identifier)) }
-            Self.databaseNamesUnavailableOnOriginThread(&taken)
+            var onThisThread = WebCore.IDBClient.IDBConnectionProxyDatabaseInfoCallback()
+            state.requests.withLock { locked in
+                guard let request = locked.takeDatabaseInfoCallback(identifier) else {
+                    return
+                }
+                var taken = WebCore.IDBClient.IDBConnectionProxyDatabaseInfoCallback(request)
+                if Self.canAccessOriginThread(request) {
+                    onThisThread = taken
+                    return
+                }
+                Self.databaseNamesUnavailableOnOriginThread(&taken)
+            }
+            Self.databaseNamesUnavailableOnOriginThread(&onThisThread)
         }
     }
 
@@ -370,15 +420,27 @@ extension WebCore.IDBClient.IDBConnectionProxy {
         state.requests.withLock { $0.addDatabaseInfoCallback(request, identifier) }
     }
 
-    /// Takes the request for the databases' names and versions that the server answered.
+    /// Dispatches database names/versions completion while holding the requests lock for off-origin worker requests.
     @cxx
     @implementation
-    public func takeDatabaseInfoCallback(
-        _ identifier: WebCore.IDBResourceIdentifier
-    ) -> WebCore.IDBClient.IDBConnectionProxyDatabaseInfoCallback {
-        var taken: WebCore.IDBDatabaseNameAndVersionRequest?
-        state.requests.withLock { taken = $0.takeDatabaseInfoCallback(identifier) }
-        return .init(taken)
+    public func dispatchDidGetAllDatabaseNamesAndVersions(
+        _ identifier: WebCore.IDBResourceIdentifier,
+        _ result: WebCore.IDBClient.IDBConnectionProxyDatabaseInfoResult
+    ) {
+        var result = result
+        var onThisThread = WebCore.IDBClient.IDBConnectionProxyDatabaseInfoCallback()
+        state.requests.withLock { locked in
+            guard let request = locked.takeDatabaseInfoCallback(identifier) else {
+                return
+            }
+            var taken = WebCore.IDBClient.IDBConnectionProxyDatabaseInfoCallback(request)
+            if Self.canAccessOriginThread(request) {
+                onThisThread = taken
+                return
+            }
+            Self.completeDatabaseInfoOnOriginThread(&taken, &result)
+        }
+        Self.completeDatabaseInfoOnOriginThread(&onThisThread, &result)
     }
 
     // MARK: A context's teardown and suspension
@@ -391,6 +453,14 @@ extension WebCore.IDBClient.IDBConnectionProxy {
     @implementation
     public func abortActivitiesForCurrentThread() {
         let state = self.state
+
+        state.requests.withLock { locked in
+            for identifier in locked.databaseConnectionIdentifiersInOrder() {
+                if let entry = locked.databaseConnection(identifier), Self.isOnCurrentThread(entry) {
+                    locked.removeDatabaseConnection(identifier)
+                }
+            }
+        }
 
         var openRequests: [(WebCore.IDBResourceIdentifier, WebCore.IDBOpenDBRequest)] = []
         // Only this thread's are copied out of the lock: another thread's object must not be released last here.

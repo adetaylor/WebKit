@@ -28,6 +28,7 @@
 #include "Connection.h"
 #include <WebCore/IDBConnectionToClientDelegate.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
@@ -35,12 +36,20 @@ namespace WebKit {
 class NetworkStorageManager;
 class WebIDBResult;
 
-class IDBStorageConnectionToClient final : public WebCore::IDBServer::IDBConnectionToClientDelegate {
+class IDBStorageConnectionToClient final : public WebCore::IDBServer::IDBConnectionToClientDelegate, public ThreadSafeRefCounted<IDBStorageConnectionToClient> {
     WTF_MAKE_TZONE_ALLOCATED(IDBStorageConnectionToClient);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(IDBStorageConnectionToClient);
 public:
+    static Ref<IDBStorageConnectionToClient> create(IPC::Connection::UniqueID ipcConnection, WebCore::IDBConnectionIdentifier identifier, NetworkStorageManager& networkStorageManager)
+    {
+        return adoptRef(*new IDBStorageConnectionToClient(ipcConnection, identifier, networkStorageManager));
+    }
+
     IDBStorageConnectionToClient(IPC::Connection::UniqueID, WebCore::IDBConnectionIdentifier, NetworkStorageManager&);
     ~IDBStorageConnectionToClient();
+
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     std::optional<WebCore::IDBConnectionIdentifier> identifier() const final { return m_identifier; }
     IPC::Connection::UniqueID ipcConnection() const { return m_connection; }

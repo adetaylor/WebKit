@@ -84,6 +84,7 @@ public:
     virtual bool isKeyCursorWithValue() const { return false; }
 
     std::optional<IDBGetResult> iterateWithPrefetchedRecords(unsigned count, uint64_t lastWriteOperationID);
+    void assertCanAccessOriginThread() const;
     void clearPrefetchedRecords();
 
 protected:

@@ -461,18 +461,23 @@ void IDBConnectionProxy::getAllDatabaseNamesAndVersions(ScriptExecutionContext& 
     callConnectionOnMainThread(&IDBConnectionToServer::getAllDatabaseNamesAndVersions, request->resourceIdentifier(), origin);
 }
 
-void IDBConnectionProxy::didGetAllDatabaseNamesAndVersions(const IDBResourceIdentifier& requestIdentifier, std::optional<Vector<IDBDatabaseNameAndVersion>>&& databases)
+void IDBConnectionProxy::completeDatabaseInfoOnOriginThread(IDBConnectionProxyDatabaseInfoCallback& request, IDBConnectionProxyDatabaseInfoResult& result)
 {
-    RefPtr request = takeDatabaseInfoCallback(requestIdentifier);
     if (!request)
         return;
 
-    request->performCallbackOnOriginThread(request.releaseNonNull(), &IDBDatabaseNameAndVersionRequest::complete, WTF::move(databases));
+    auto& object = *request;
+    object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBDatabaseNameAndVersionRequest::complete, WTF::move(result.databases));
+}
+
+void IDBConnectionProxy::didGetAllDatabaseNamesAndVersions(const IDBResourceIdentifier& requestIdentifier, std::optional<Vector<IDBDatabaseNameAndVersion>>&& databases)
+{
+    dispatchDidGetAllDatabaseNamesAndVersions(requestIdentifier, IDBConnectionProxyDatabaseInfoResult { WTF::move(databases) });
 }
 
 void IDBConnectionProxy::registerDatabaseConnection(IDBDatabase& database, ScriptExecutionContextIdentifier identifier)
 {
-    addDatabaseConnection(database.databaseConnectionIdentifier(), IDBConnectionProxyWeakDatabase { &database, identifier });
+    addDatabaseConnection(database.databaseConnectionIdentifier(), IDBConnectionProxyWeakDatabase { &database, identifier, database.originThread().uid(), isMainThread() });
 }
 
 void IDBConnectionProxy::forgetActiveOperations(const Vector<Ref<TransactionOperation>>& operations)

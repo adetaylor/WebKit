@@ -63,14 +63,14 @@ public:
 
     USING_CAN_MAKE_WEAKPTR(PlaybackSessionModel);
 
-    void ref() const final { EventListener::ref(); }
-    void deref() const final { EventListener::deref(); }
+    SWIFT_UNSAFE void ref() const final { EventListener::ref(); }
+    SWIFT_UNSAFE void deref() const final { EventListener::deref(); }
 
     // CheckedPtr interface
     uint32_t checkedPtrCount() const final { return CanMakeCheckedPtr::checkedPtrCount(); }
     uint32_t checkedPtrCountWithoutThreadCheck() const final { return CanMakeCheckedPtr::checkedPtrCountWithoutThreadCheck(); }
-    void incrementCheckedPtrCount() const final { CanMakeCheckedPtr::incrementCheckedPtrCount(); }
-    void decrementCheckedPtrCount() const final { CanMakeCheckedPtr::decrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void incrementCheckedPtrCount() const final { CanMakeCheckedPtr::incrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void decrementCheckedPtrCount() const final { CanMakeCheckedPtr::decrementCheckedPtrCount(); }
     SWIFT_UNSAFE void poisonCheckedPtrZombie() final { CanMakeCheckedPtr::poisonCheckedPtrZombie(); }
     SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion() final { CanMakeCheckedPtr::setDidBeginCheckedPtrDeletion(); }
 

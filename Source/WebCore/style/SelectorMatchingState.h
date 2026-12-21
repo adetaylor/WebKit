@@ -42,8 +42,8 @@ using HasPseudoClassFilterKey = std::pair<const Element*, uint8_t>;
 enum class HasPseudoClassMatch : uint8_t { None, Matches, Fails, FailsSubtree };
 
 struct SelectorMatchingState {
-    WEBCORE_EXPORT SelectorMatchingState() noexcept;
-    WEBCORE_EXPORT ~SelectorMatchingState();
+    SelectorMatchingState() noexcept = default;
+    ~SelectorMatchingState() = default;
     SelectorMatchingState(const SelectorMatchingState&) = delete;
     SelectorMatchingState& operator=(const SelectorMatchingState&) = delete;
 

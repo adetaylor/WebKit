@@ -37,8 +37,8 @@ namespace WebCore {
 
 class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SerializedPlatformDataCue : public RefCounted<SerializedPlatformDataCue> {
 public:
-    void ref() const { RefCounted::ref(); }
-    void deref() const { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted::deref(); }
 
     NODELETE WEBCORE_EXPORT static Ref<SerializedPlatformDataCue> create(SerializedPlatformDataCueValue&&);
 

@@ -34,6 +34,7 @@
 #include <WebCore/FetchHeaders.h>
 #include <WebCore/HTTPHeaderMap.h>
 #include <WebCore/HTTPHeaderNames.h>
+#include <WebCore/HTTPHeaderParsersTypes.h>
 #include <WebCore/HTTPParsers.h>
 #include <WebCore/IntegrityPolicy.h>
 #include <WebCore/LinkHeader.h>
@@ -1703,6 +1704,18 @@ TEST(HTTPParsers, RequestHeaderStringForms)
         for (auto& value : { String(), emptyString(), "a"_str, "a, b"_str, "100"_str })
             EXPECT_EQ(WebCore::isRequestHeaderUnsafeToModifyForString(header, value), WebCore::isRequestHeaderUnsafeToModify(header, value.isNull() ? StringView() : StringView(value)));
     }
+}
+
+TEST(HTTPParsers, HTTPHeaderExtentUsesFullSizeT)
+{
+    static_assert(sizeof(WebCore::HTTPHeaderExtent::start) == sizeof(size_t));
+    static_assert(sizeof(WebCore::HTTPHeaderExtent::length) == sizeof(size_t));
+#if CPU(ADDRESS64)
+    constexpr size_t over4GiB = (static_cast<size_t>(1) << 32) + 42;
+    WebCore::HTTPHeaderExtent extent { over4GiB, over4GiB, false };
+    EXPECT_EQ(extent.start, over4GiB);
+    EXPECT_EQ(extent.length, over4GiB);
+#endif
 }
 
 } // namespace TestWebKitAPI
