@@ -79,9 +79,6 @@ public:
     uint64_t logIdentifier() const override;
     ASCIILiteral logClassName() const override { return "PlatformMediaSession"_s; }
     WTFLogChannel& logChannel() const override;
-    // Whether logFromSwift would log, so Swift builds its method name and message only then.
-    bool willLogCall() const { return logger().willLog(logChannel(), WTFLogLevel::Always, std::nullopt); }
-    void logFromSwift(const String& method, const String& message) const;
 #endif
 
     bool canPlayConcurrently(const PlatformMediaSessionInterface&) const final;

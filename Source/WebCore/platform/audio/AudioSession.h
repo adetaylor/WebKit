@@ -170,11 +170,8 @@ public:
     virtual void setSoundStageSize(SoundStageSize) { }
     virtual SoundStageSize soundStageSize() const { return SoundStageSize::Automatic; }
 
-#if !RELEASE_LOG_DISABLED
-    // FIXME: Swift cannot call the variadic Logger templates.
-    bool shouldLogFromSwift(WTFLogLevel);
-    void logFromSwift(WTFLogLevel, const String& function, uint64_t identifier, const String& message);
-#endif
+    Logger& logger();
+    ASCIILiteral logClassName() const { return "AudioSession"_s; }
 
 protected:
     friend class NeverDestroyed<AudioSession>;
@@ -184,8 +181,6 @@ protected:
     NODELETE void setActive(bool);
     void activeStateChanged();
 
-    Logger& logger();
-    ASCIILiteral logClassName() const { return "AudioSession"_s; }
     NODELETE WTFLogChannel& logChannel() const;
     uint64_t logIdentifier() const { return 0; }
 

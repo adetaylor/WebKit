@@ -400,24 +400,6 @@ void RemoteMediaPlayerProxy::setPreferredSpeakerID()
     connection->setAudioSessionPreferredSpeakerID(m_configuration.audioOutputDeviceId);
 }
 #endif
-
-bool RemoteMediaPlayerProxy::willLogAlways() const
-{
-#if !RELEASE_LOG_DISABLED
-    return m_logger->enabled();
-#else
-    return false;
-#endif
-}
-
-void RemoteMediaPlayerProxy::logAlways(const String& message) const
-{
-#if !RELEASE_LOG_DISABLED
-    m_logger->logAlways(logChannel(), message);
-#else
-    UNUSED_PARAM(message);
-#endif
-}
 #endif
 
 } // namespace WebKit

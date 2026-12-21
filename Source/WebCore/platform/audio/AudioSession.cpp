@@ -313,27 +313,6 @@ WTFLogChannel& AudioSession::logChannel() const
     return LogMedia;
 }
 
-#if !RELEASE_LOG_DISABLED
-bool AudioSession::shouldLogFromSwift(WTFLogLevel level)
-{
-    return logger().willLog(logChannel(), level, std::nullopt);
-}
-
-void AudioSession::logFromSwift(WTFLogLevel level, const String& function, uint64_t identifier, const String& message)
-{
-    auto& channel = logChannel();
-    auto functionUTF8 = function.ascii();
-    auto site = Logger::LogSiteIdentifier(logClassName(), functionUTF8.data(), identifier);
-    switch (level) {
-    case WTFLogLevel::Always: logger().logAlways(channel, site, message); break;
-    case WTFLogLevel::Error: logger().error(channel, site, message); break;
-    case WTFLogLevel::Warning: logger().warning(channel, site, message); break;
-    case WTFLogLevel::Info: logger().info(channel, site, message); break;
-    case WTFLogLevel::Debug: logger().debug(channel, site, message); break;
-    }
-}
-#endif
-
 }
 
 #endif // USE(AUDIO_SESSION)

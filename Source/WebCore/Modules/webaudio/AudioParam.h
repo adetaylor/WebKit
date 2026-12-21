@@ -128,10 +128,6 @@ protected:
     AudioParam(BaseAudioContext&, const String&, float defaultValue, float minValue, float maxValue, AutomationRate, AutomationRateMode);
 
 private:
-    // FIXME: INFO_LOG is a variadic template, which Swift cannot call: these are connect()'s and disconnect()'s lines.
-    void logConnectFromSwift(AudioNodeOutput&);
-    void logDisconnectFromSwift(AudioNodeOutput&);
-
     // sampleAccurate corresponds to a-rate (audio rate) vs. k-rate in the Web Audio specification.
     void calculateFinalValues(std::span<float> values, bool sampleAccurate);
     void calculateTimelineValues(std::span<float> values);

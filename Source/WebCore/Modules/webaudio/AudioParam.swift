@@ -70,6 +70,8 @@ internal import WebCore_Private.Core.BaseAudioContext
 internal import WebCore_Private.Core.Exception
 internal import WebCore_Private.Core.ExceptionCode
 internal import WebCore_Private.Core.FloatPoint3D
+internal import WebCore_Private.Core.Logging
+internal import wtf
 internal import wtf.Core.text.WTFString
 
 private let smoothingConstant: Double = 0.05
@@ -171,6 +173,16 @@ extension WebCore.AudioParam {
 }
 
 extension WebCore.AudioParam {
+    private func logOutput(_ method: Swift.String, _ output: WebCore.AudioNodeOutput) {
+        #if !RELEASE_LOG_DISABLED
+        guard let node = output.node() else {
+            return
+        }
+        WTF.LogContext(logger: self.logger(), channel: WebCore.LogChannel.Media(), className: logClassName(), identifier: logIdentifier())
+            .info("\(WebCore.convertEnumerationToString(node.nodeType()))", function: method)
+        #endif
+    }
+
     @cxx
     @implementation
     public func value() -> Float {
@@ -219,7 +231,7 @@ extension WebCore.AudioParam {
             return
         }
 
-        logConnectFromSwift(output)
+        logOutput("connect", output)
         output.addParamBody(self)
     }
 
@@ -236,7 +248,9 @@ extension WebCore.AudioParam {
             return
         }
 
-        logDisconnectFromSwift(output)
+        if !graphContext.isAudioThread() {
+            logOutput("disconnect", output)
+        }
 
         if unsafe removeOutput(output) { // U5(graph lock): asserted above
             output.removeParamBody(self)

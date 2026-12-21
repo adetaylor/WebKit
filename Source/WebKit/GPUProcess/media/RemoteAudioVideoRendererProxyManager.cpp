@@ -299,38 +299,6 @@ void RemoteAudioVideoRendererProxyManager::setCDMInstance(AudioVideoRendererAVFO
 }
 #endif
 
-// The C++ handlers' ALWAYS_LOG arguments, which Swift's log lines pass on unchanged.
-template<typename... Arguments>
-void RemoteAudioVideoRendererProxyManager::logAlwaysFor(const String& function, const Arguments&... arguments) const
-{
-#if !RELEASE_LOG_DISABLED
-    m_logger->logAlways(logChannel(), Logger::LogSiteIdentifier(logClassName(), function.ascii().data(), logIdentifier()), arguments...);
-#else
-    UNUSED_PARAM(function);
-    (UNUSED_PARAM(arguments), ...);
-#endif
-}
-
-void RemoteAudioVideoRendererProxyManager::logAlways(const String& function, const String& identifier) const
-{
-    logAlwaysFor(function, identifier);
-}
-
-void RemoteAudioVideoRendererProxyManager::logAlways(const String& function, uint64_t identifier) const
-{
-    logAlwaysFor(function, identifier);
-}
-
-void RemoteAudioVideoRendererProxyManager::logAlways(const String& function, const String& identifier, const FloatSize& size) const
-{
-    logAlwaysFor(function, identifier, size.width(), "x", size.height());
-}
-
-void RemoteAudioVideoRendererProxyManager::logAlwaysWithSizeLabel(const String& function, const String& identifier, const FloatSize& size) const
-{
-    logAlwaysFor(function, identifier, ", size: ", size.width(), "x", size.height());
-}
-
 #if !RELEASE_LOG_DISABLED
 WTFLogChannel& RemoteAudioVideoRendererProxyManager::logChannel() const
 {

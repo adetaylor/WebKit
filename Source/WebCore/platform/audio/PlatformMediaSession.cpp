@@ -90,14 +90,6 @@ Ref<GenericPromise> PlatformMediaSession::clientWillBeginPlayback()
     });
 }
 
-#if !RELEASE_LOG_DISABLED
-void PlatformMediaSession::logFromSwift(const String& method, const String& message) const
-{
-    auto methodUTF8 = method.ascii();
-    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), methodUTF8.data(), logIdentifier()), message);
-}
-#endif
-
 void PlatformMediaSession::didReceiveRemoteControlCommand(RemoteControlCommandType command, const PlatformMediaSession::RemoteCommandArgument& argument)
 {
     ALWAYS_LOG(LOGIDENTIFIER, command);

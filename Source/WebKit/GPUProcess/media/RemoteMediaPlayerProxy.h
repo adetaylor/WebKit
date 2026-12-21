@@ -194,8 +194,6 @@ private:
 #if PLATFORM(IOS_FAMILY) && USE(AUDIO_SESSION)
     void setPreferredSpeakerID();
 #endif
-    bool willLogAlways() const;
-    void logAlways(const String& message) const;
 #endif
 
     RefPtr<GPUConnectionToWebProcess> gpuConnectionToWebProcess() const;
@@ -232,6 +230,9 @@ private:
 
 #if !RELEASE_LOG_DISABLED
     const Logger& logger() LIFETIME_BOUND { return m_logger; }
+    const Logger& loggerForSwift() const { return m_logger; }
+    // The check of ALWAYS_LOG, which Swift makes before it builds a WTF.LogContext.
+    bool willLogFromSwift(WTFLogLevel level) const { return Logger::hasMessageHandlerObservers() || m_logger->willLogIgnoringMessageHandlers(logChannel(), level); }
     uint64_t logIdentifier() { return m_configuration.logIdentifier; }
     ASCIILiteral logClassName() const { return "RemoteMediaPlayerProxy"_s; }
     NODELETE WTFLogChannel& logChannel() const;

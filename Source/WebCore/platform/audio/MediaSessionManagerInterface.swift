@@ -22,6 +22,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+internal import WebCore_Private.Core.Logging
 internal import WebCore_Private.Core.MediaSessionManagerInterface
 internal import wtf
 
@@ -49,16 +50,19 @@ private func restrictionsIndex(_ type: WebCore.PlatformMediaSessionMediaType) ->
 }
 
 extension WebCore.MediaSessionManagerInterface {
-    /// Logs the call's name, then the argument when there is one; builds nothing when it would not log.
+    /// Logs the call's name, then the argument when there is one.
     private func logCall(_ method: Swift.String, _ argument: Bool? = nil) {
         #if !RELEASE_LOG_DISABLED
-        guard willLog(.Always) else {
-            return
-        }
+        let context = WTF.LogContext(
+            logger: self.logger(),
+            channel: WebCore.LogChannel.Media(),
+            className: logClassName(),
+            identifier: logIdentifier()
+        )
         if let argument {
-            logFromSwift(latin1String(method), argument)
+            context.always("\(argument)", function: method)
         } else {
-            logFromSwift(latin1String(method))
+            context.always("", function: method)
         }
         #endif
     }

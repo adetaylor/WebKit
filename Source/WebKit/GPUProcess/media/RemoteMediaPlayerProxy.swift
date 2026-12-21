@@ -26,6 +26,7 @@
 @_spi(WebKitGPU) internal import WebCore
 import WebCore_Private.Core.MediaPlayer
 import WebKit_Internal
+import wtf
 #if hasFeature(Embedded)
 import _Concurrency
 #endif
@@ -132,7 +133,7 @@ extension WebKit.RemoteMediaPlayerProxy {
     @implementation
     @MainActor
     func seekToTarget(_ target: WebCore.SeekTarget, _ completionHandler: WebKit.RemoteMediaPlayerProxy.SeekCompletionHandler) {
-        alwaysLog("seekToTarget", "\(target.time.toDouble())")
+        logContext(.Always)?.always("\(target.time.toDouble())", function: "seekToTarget")
         let weakThis = weakPtrForSwift()
         WebKit.RemoteMediaPlayerProxy.MediaTimePromiseSettler.whenSettled(
             player().seekToTarget(target),
@@ -177,12 +178,12 @@ extension WebKit.RemoteMediaPlayerProxy {
     #endif
 
     func prepareToPlay(connection _: IPC.Connection) {
-        alwaysLog("prepareToPlay")
+        logContext(.Always)?.always("", function: "prepareToPlay")
         player().prepareToPlay()
     }
 
     func prepareForRendering(connection _: IPC.Connection) {
-        alwaysLog("prepareForRendering")
+        logContext(.Always)?.always("", function: "prepareForRendering")
         player().prepareForRendering()
     }
 
@@ -330,7 +331,7 @@ extension WebKit.RemoteMediaPlayerProxy {
     }
 
     func setPageIsVisible(connection _: IPC.Connection, visible: Bool) {
-        alwaysLog("setPageIsVisible", "\(visible)")
+        logContext(.Always)?.always("\(visible)", function: "setPageIsVisible")
         player().setPageIsVisible(visible)
     }
 
@@ -338,12 +339,12 @@ extension WebKit.RemoteMediaPlayerProxy {
         guard let visibility = WebCore.MediaPlayerViewportVisibility(rawValue: ipcValue.rawValue) else {
             return
         }
-        alwaysLog("setViewportVisibility", "\(visibility.rawValue)")
+        logContext(.Always)?.always("\(visibility.rawValue)", function: "setViewportVisibility")
         player().setViewportVisibility(visibility)
     }
 
     func acceleratedRenderingStateChanged(connection _: IPC.Connection, canBeAccelerated renderingCanBeAccelerated: Bool) {
-        alwaysLog("acceleratedRenderingStateChanged", "\(renderingCanBeAccelerated)")
+        logContext(.Always)?.always("\(renderingCanBeAccelerated)", function: "acceleratedRenderingStateChanged")
         clientAdapter.setRenderingCanBeAccelerated(renderingCanBeAccelerated)
         player().acceleratedRenderingStateChanged()
     }
@@ -589,7 +590,7 @@ extension WebKit.RemoteMediaPlayerProxy {
     }
 
     func setVideoPlaybackMetricsUpdateInterval(connection _: IPC.Connection, interval: Double) {
-        alwaysLog("setVideoPlaybackMetricsUpdateInterval", "\(interval)")
+        logContext(.Always)?.always("\(interval)", function: "setVideoPlaybackMetricsUpdateInterval")
 
         updateCachedVideoMetrics()
         m_videoPlaybackMetricsUpdateInterval = interval
@@ -607,7 +608,7 @@ extension WebKit.RemoteMediaPlayerProxy {
     }
 
     func updateCachedVideoMetrics() {
-        alwaysLog("updateCachedVideoMetrics")
+        logContext(.Always)?.always("", function: "updateCachedVideoMetrics")
         m_nextPlaybackQualityMetricsUpdateTime = monotonicNow + m_videoPlaybackMetricsUpdateInterval
         if m_hasPlaybackMetricsUpdatePending {
             return
@@ -647,7 +648,7 @@ extension WebKit.RemoteMediaPlayerProxy {
     func mediaPlayerReadyStateChanged() {
         let player = player()
         let newReadyState = player.readyState()
-        alwaysLog("mediaPlayerReadyStateChanged", "\(newReadyState.rawValue)")
+        logContext(.Always)?.always("\(newReadyState.rawValue)", function: "mediaPlayerReadyStateChanged")
         updateCachedVideoMetrics()
         updateCachedState(true)
         updateCachedMediaCharacteristics()
@@ -860,14 +861,13 @@ extension WebKit.RemoteMediaPlayerProxy {
 
     // MARK: Logging
 
-    private func alwaysLog(_ function: StaticString, _ values: @autoclosure () -> Swift.String = "") {
-        guard willLogAlways() else {
-            return
+    /// The context of this player's lines at `level`, or nil when the logger takes none, so that a line it does not
+    /// log builds nothing.
+    private func logContext(_ level: WTFLogLevel) -> WTF.LogContext? {
+        guard willLogFromSwift(level) else {
+            return nil
         }
-        let identifier = Swift.String(m_configuration.logIdentifier, radix: 16, uppercase: true)
-        let suffix = values()
-        let message = "RemoteMediaPlayerProxy::\(function)(\(identifier))" + (suffix.isEmpty ? "" : " \(suffix)")
-        logAlways(WTF.String(message))
+        return WTF.LogContext(logger: loggerForSwift(), channel: logChannel(), className: logClassName(), identifier: logIdentifier())
     }
 }
 
