@@ -34,11 +34,6 @@ import WebKit_Internal
 import os
 import wtf
 
-// RELEASE_LOG_ERROR(WebRTC, ...).
-private var releaseLog: os.Logger {
-    os.Logger(WTF.osLog(WebKit.LogChannel.WebRTC()))
-}
-
 // The protocol state of a SharedVideoFrameWriter: whether the reader has its semaphore yet, whether a write must signal it
 // on failure, and whether writing is disabled.
 @_expose(Cxx)
@@ -78,12 +73,12 @@ final class SharedVideoFrameWriterImpl {
         _ context: inout WebKit.SharedVideoFrameWriterContext
     ) -> Bool {
         guard info.isReadWriteSupported() else {
-            releaseLog.error("SharedVideoFrameWriter::prepareWriting not supported")
+            WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameWriter::prepareWriting not supported")
             return false
         }
 
         guard wait(&context) else {
-            releaseLog.error("SharedVideoFrameReader::writeBuffer wait failed")
+            WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::writeBuffer wait failed")
             return false
         }
         shouldSignalInCaseOfError = true
@@ -92,7 +87,7 @@ final class SharedVideoFrameWriterImpl {
         let size = info.storageSize()
         if !context.hasStorage() || UInt(bitPattern: context.storageSize()) < UInt(bitPattern: size) {
             guard context.allocateStorage(size) else {
-                releaseLog.error("SharedVideoFrameReader::writeBuffer allocation failed")
+                WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::writeBuffer allocation failed")
                 return false
             }
         }
@@ -112,7 +107,7 @@ final class SharedVideoFrameWriterImpl {
         var pixelBufferToWrite = pixelBuffer
         if CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarVideoRange {
             guard let converted = WebKit.convertCompressedSharedVideoFramePixelBuffer(&context, pixelBuffer) else {
-                releaseLog.error("SharedVideoFrameWriter::writeBuffer cannot convert pixel buffer")
+                WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameWriter::writeBuffer cannot convert pixel buffer")
                 return false
             }
             pixelBufferToWrite = converted
@@ -248,11 +243,11 @@ final class SharedVideoFrameSource {
     private func readBufferFromHeap(identifier: UInt64, version: UInt64) -> CVPixelBuffer? {
         guard let heap else {
             assertionFailure()
-            releaseLog.error("SharedVideoFrameReader::readBuffer no object heap")
+            WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::readBuffer no object heap")
             return nil
         }
         guard let pixelBuffer = heap.readPixelBuffer(identifier: identifier, version: version) else {
-            releaseLog.error("SharedVideoFrameReader::readBuffer no sample")
+            WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::readBuffer no sample")
             return nil
         }
         return pixelBuffer
@@ -260,7 +255,7 @@ final class SharedVideoFrameSource {
 
     private func readBufferFromSharedMemory() -> CVPixelBuffer? {
         guard let storage else {
-            releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory no storage")
+            WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory no storage")
             return nil
         }
 
@@ -276,18 +271,18 @@ final class SharedVideoFrameSource {
         // Safety: SharedVideoFrameHeader copies and validates the header fields once by value before reading pixel planes.
         unsafe storage.withBytes { bytes -> CVPixelBuffer? in
             guard let header = SharedVideoFrameHeader(decoding: bytes, headerSize: headerSize) else {
-                releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory decoding failed")
+                WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory decoding failed")
                 return nil
             }
 
             guard header.isReadWriteSupported else {
-                releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory not supported")
+                WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory not supported")
                 return nil
             }
 
             // The header is the web process's: its storage size can exceed Int.max, so compare unsigned, as C++ does.
             guard UInt(bytes.byteCount) >= header.storageSize(headerSize: headerSize) else {
-                releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory storage size mismatch")
+                WebKit.LogChannel.WebRTC().releaseLog.error("SharedVideoFrameReader::readBufferFromSharedMemory storage size mismatch")
                 return nil
             }
 

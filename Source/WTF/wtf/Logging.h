@@ -27,6 +27,8 @@
 
 #include <wtf/Assertions.h>
 #include <wtf/Forward.h>
+#include <wtf/text/CString.h>
+#include <wtf/text/StringView.h>
 
 namespace WTF {
 
@@ -63,6 +65,18 @@ struct LogChannel {
 
 #undef DEFINE_LOG_CHANNEL_ACCESSOR
 
+// The os_log type of a Swift release log line. Every configuration has it, since each spelling of the Swift
+// releaseLog(ifEnabled:) takes one.
+enum class ReleaseLogType : uint8_t { Default, Info, Debug, Error, Fault };
+
+inline void reportErrorPreformatted(const String& file, unsigned line, const String& function, const String& message)
+{
+    auto fileUTF8 = makeUTF8CString(file);
+    auto functionUTF8 = makeUTF8CString(function);
+    auto messageUTF8 = makeUTF8CString(message);
+    WTFReportError(safePrintfType(fileUTF8), static_cast<int>(line), safePrintfType(functionUTF8), "%s", safePrintfType(messageUTF8));
+}
+
 #if !LOG_DISABLED || !RELEASE_LOG_DISABLED
 
 // Entry points for Swift, which cannot use the LOG and RELEASE_LOG macros.
@@ -79,10 +93,27 @@ inline os_log_t osLog(const WTFLogChannel& channel) { return channel.osLogChanne
 // message cut to 1023 bytes. Swift cannot expand the macro (it is variadic and takes the format as a literal), so
 // Logging.swift calls this and writes the error log itself.
 WTF_EXPORT_PRIVATE void releaseLogFaultPayload(const String& message);
-#elif !USE(OS_LOG)
-// Also needed where RELEASE_LOG is compiled out, since the Swift logger for LOG takes a type too.
-enum class ReleaseLogType : uint8_t { Default, Info, Debug, Error, Fault };
 
+// Whether os_log takes a line of this type on the channel's handle, which RELEASE_LOG_DEBUG and RELEASE_LOG_INFO
+// check before they format. Swift checks it before it builds an os.Logger, in WTFLogChannel.releaseLog(ifEnabled:).
+ALWAYS_INLINE bool releaseLogEnabled(const WTFLogChannel& channel, ReleaseLogType type)
+{
+    switch (type) {
+    case ReleaseLogType::Default:
+        return os_log_type_enabled(channel.osLogChannel, OS_LOG_TYPE_DEFAULT);
+    case ReleaseLogType::Info:
+        return os_log_type_enabled(channel.osLogChannel, OS_LOG_TYPE_INFO);
+    case ReleaseLogType::Debug:
+        return os_log_type_enabled(channel.osLogChannel, OS_LOG_TYPE_DEBUG);
+    case ReleaseLogType::Error:
+        return os_log_type_enabled(channel.osLogChannel, OS_LOG_TYPE_ERROR);
+    case ReleaseLogType::Fault:
+        return os_log_type_enabled(channel.osLogChannel, OS_LOG_TYPE_FAULT);
+    }
+    ASSERT_NOT_REACHED();
+    return true;
+}
+#elif !USE(OS_LOG)
 #if !RELEASE_LOG_DISABLED
 // RELEASE_LOG(channel, "%s", message) through the same WTF_RELEASE_LOG_SEND backend, with the location of the Swift caller.
 WTF_EXPORT_PRIVATE void releaseLogPreformatted(WTFLogChannel&, ReleaseLogType, const String& file, unsigned line, const String& function, const String& message);

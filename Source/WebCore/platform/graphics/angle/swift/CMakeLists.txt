@@ -47,6 +47,9 @@ webkit_target_add_swift_options(WebCoreWebGL
     "-enable-experimental-feature CxxImplementation"
     -warnings-as-errors
 )
+if (APPLE AND SWIFT_REQUIRED)
+    webkit_target_add_swift_options(WebCoreWebGL "-I${CMAKE_BINARY_DIR}/Source/WTF/wtf")
+endif ()
 if (NOT APPLE)
     # What the Apple ports give every Swift target: the module that extends its clang module (WebCoreWebGL.h), WTF's
     # module map, which is not at the root of its include directory here, and the experimental features the

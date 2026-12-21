@@ -70,6 +70,8 @@ public:
     {
     }
 
+    static TextStream singleLine() { return TextStream(LineMode::SingleLine); }
+
     bool isEmpty() const { return m_text.isEmpty(); }
 
     WTF_EXPORT_PRIVATE TextStream& operator<<(bool);

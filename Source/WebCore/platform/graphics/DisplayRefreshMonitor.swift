@@ -32,18 +32,6 @@ internal import wtf.Core.MainThread
 
 private let logger = Logger(subsystem: "com.apple.WebKit", category: "DisplayLink")
 
-// LOG_WITH_STREAM(DisplayLink, ...): writeMessage runs only while the channel is on.
-private func logDisplayLink(_ writeMessage: (inout WTF.TextStream) -> Void) {
-    #if !LOG_DISABLED
-    guard WebCore.LogChannel.DisplayLink().state != .Off else {
-        return
-    }
-    var stream = WTF.TextStream(.SingleLine)
-    writeMessage(&stream)
-    WTF.logPreformatted(WebCore.LogChannel.DisplayLink(), stream.release())
-    #endif
-}
-
 extension WebCore.DisplayRefreshMonitor {
     // Swift cannot import WTF::Lock, so the monitor's lock is taken through its two Swift-facing members, which this pairs.
     // They are protected, which Swift gives only the class's own members.
@@ -79,14 +67,15 @@ extension WebCore.DisplayRefreshMonitor {
     @implementation
     public func computeMaxPreferredFramesPerSecond() {
         let maxFramesPerSecond = maximumClientPreferredFramesPerSecond()
-        logDisplayLink { stream in
-            stream.appendUTF8("[Web] DisplayRefreshMonitor ".utf8.span)
-            writeAddress(&stream)
-            stream.appendUTF8(" computeMaxPreferredFramesPerSecond - displayID ".utf8.span)
-            stream.append(displayID())
-            stream.appendUTF8(" adjusting max fps to ".utf8.span)
-            stream.append(maxFramesPerSecond)
-        }
+        WebCore.LogChannel.DisplayLink()
+            .debugLog { stream in
+                stream.appendUTF8("[Web] DisplayRefreshMonitor ".utf8.span)
+                writeAddress(&stream)
+                stream.appendUTF8(" computeMaxPreferredFramesPerSecond - displayID ".utf8.span)
+                stream.append(displayID())
+                stream.appendUTF8(" adjusting max fps to ".utf8.span)
+                stream.append(maxFramesPerSecond)
+            }
         if Optional(fromCxx: maxFramesPerSecond) != Optional(fromCxx: m_maxClientPreferredFramesPerSecond) {
             m_maxClientPreferredFramesPerSecond = maxFramesPerSecond
             if let framesPerSecond = Optional(fromCxx: maxFramesPerSecond) {
@@ -112,16 +101,17 @@ extension WebCore.DisplayRefreshMonitor {
                 logger.log("[Web] DisplayRefreshMonitor::displayLinkFired for display \(self.displayID()) - previous frame is not complete")
                 return false
             }
-            logDisplayLink { stream in
-                stream.appendUTF8("[Web] DisplayRefreshMonitor::displayLinkFired for display ".utf8.span)
-                stream.append(self.displayID())
-                stream.appendUTF8(" - scheduled ".utf8.span)
-                stream.append(unsafe self.isScheduled()) // U5(m_lock): held by withMonitorLock in this body
-                stream.appendUTF8(" unscheduledFireCount ".utf8.span)
-                stream.append(self.m_unscheduledFireCount)
-                stream.appendUTF8(" of ".utf8.span)
-                stream.append(self.m_maxUnscheduledFireCount)
-            }
+            WebCore.LogChannel.DisplayLink()
+                .debugLog { stream in
+                    stream.appendUTF8("[Web] DisplayRefreshMonitor::displayLinkFired for display ".utf8.span)
+                    stream.append(self.displayID())
+                    stream.appendUTF8(" - scheduled ".utf8.span)
+                    stream.append(unsafe self.isScheduled()) // U5(m_lock): held by withMonitorLock in this body
+                    stream.appendUTF8(" unscheduledFireCount ".utf8.span)
+                    stream.append(self.m_unscheduledFireCount)
+                    stream.appendUTF8(" of ".utf8.span)
+                    stream.append(self.m_maxUnscheduledFireCount)
+                }
             if unsafe firedAndReachedMaxUnscheduledFireCount() { // U5(m_lock): held by withMonitorLock in this body
                 stopNotificationMechanism()
                 return false

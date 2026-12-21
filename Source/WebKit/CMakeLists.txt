@@ -2010,7 +2010,6 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheTraverseOperation.swift
     ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheWallTime.swift
     ${WEBKIT_DIR}/NetworkProcess/cache/PrefetchCache.swift
-    ${WEBKIT_DIR}/Platform/Logging.swift
     ${WEBKIT_DIR}/Shared/API/APIArray.swift
     ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListAction.swift
     ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListStore+File.swift

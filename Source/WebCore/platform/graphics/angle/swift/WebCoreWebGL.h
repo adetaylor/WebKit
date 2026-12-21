@@ -54,6 +54,7 @@
 // and the C++ it calls back for a context whose client and platform are C++.
 
 #include "WebCoreANGLE.h"
+#include <wtf/Logging.h>
 #include <wtf/SwiftBridging.h>
 
 #if defined(__APPLE__)
@@ -115,6 +116,7 @@ struct GLContextCallbacks final {
     static void didMakeCurrent(uint64_t contextID);
     static uint64_t currentContextID();
     static void setCurrentContextID(uint64_t);
+    static WTFLogChannel& webGLLogChannel();
 
 #if !defined(__swift__)
     static void addDebugMessage(uint64_t contextID, GLenum type, GLenum messageID, GLenum severity, std::span<const char8_t> message);

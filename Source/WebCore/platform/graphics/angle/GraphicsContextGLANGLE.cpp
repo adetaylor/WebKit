@@ -32,6 +32,7 @@
 #include "ImageBuffer.h"
 #include "IntRect.h"
 #include "IntSize.h"
+#include "Logging.h"
 #include "NativeImage.h"
 #include "NotImplemented.h"
 #include "TypedArrayPixelBuffer.h"
@@ -218,6 +219,11 @@ void GLContextCallbacks::didMakeCurrent(uint64_t contextID)
 {
     if (auto* context = GraphicsContextGLANGLE::contextForCallback(contextID))
         context->platformDidMakeCurrent();
+}
+
+WTFLogChannel& GLContextCallbacks::webGLLogChannel()
+{
+    return LOG_CHANNEL(WebGL);
 }
 
 void GLContextCallbacks::addDebugMessage(uint64_t contextID, GCGLenum type, GCGLenum messageID, GCGLenum severity, std::span<const char8_t> message)
