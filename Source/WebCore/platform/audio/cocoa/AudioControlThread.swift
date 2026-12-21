@@ -28,7 +28,7 @@ import Foundation
 import WebCore_Private.Core.CARingBufferSwiftBridge
 
 // The thread, one per process, that audio IO threads wake with semaphore_signal() once they posted events that only the
-// main thread can act on, such as a track renderer's timeline jump (AudioUnitIsland.swift). It has C++ hop to the main
+// main thread can act on, such as a track renderer's timeline jump (AudioUnitRendering.swift). It has C++ hop to the main
 // thread, which takes each unit's events. IO threads can't do that themselves: it allocates and can block.
 func startAudioControlThread(_ semaphore: semaphore_t) {
     let thread = Thread {

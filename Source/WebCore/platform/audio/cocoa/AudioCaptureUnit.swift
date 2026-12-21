@@ -32,7 +32,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
 
 // The capture AudioUnits of the microphone: voice processing, HALOutput on macOS or RemoteIO, or a mock that needs no
 // hardware. AudioCaptureController.swift makes and runs them on the main thread. Their microphone and speaker callbacks are
-// Swift (AudioUnitIsland.swift): the microphone's renders into the unit's own buffers, feeds the sinks and hands each quantum
+// Swift (AudioUnitRendering.swift): the microphone's renders into the unit's own buffers, feeds the sinks and hands each quantum
 // to the C++ that delivers it to the observers; the speaker's plays out a track playout, Swift to Swift.
 
 enum CaptureUnitKind: UInt8 {

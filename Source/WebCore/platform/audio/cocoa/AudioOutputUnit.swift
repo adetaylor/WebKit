@@ -61,7 +61,7 @@ import os
 // The output AudioUnits of WebCore and the GPU process: the default output unit (RemoteIO on iOS), owned here and
 // configured as WebCore's C++ configured it. C++ reaches them through WebCore::AudioOutputUnit, by identifier, on the main
 // thread only. What renders a unit's quanta is attached while it is stopped:
-// - a GPU-process audio destination plays out the ring the web process writes, in Swift (AudioUnitIsland.swift);
+// - a GPU-process audio destination plays out the ring the web process writes, in Swift (AudioUnitRendering.swift);
 // - an in-process audio destination (AudioDestinationCocoa) renders in C++, from a callback that the unit calls directly.
 
 // WebCore::AudioOutputUnit::Kind.
@@ -268,7 +268,7 @@ private func withOutputUnit<Result>(_ identifier: UInt64, _ missing: Result, _ b
     return body(unit)
 }
 
-// Calls body with the render state of a stopped unit, for AudioUnitIsland.swift's attach functions. Traps if the unit is
+// Calls body with the render state of a stopped unit, for AudioUnitRendering.swift's attach functions. Traps if the unit is
 // running.
 func withStoppedOutputUnitRenderState(_ identifier: UInt64, _ body: (RenderStateReference) -> Void) {
     withOutputUnit(identifier, ()) { $0.withStoppedRenderState(body) }

@@ -31,7 +31,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
 // output buffers are deinterleaved Float32, one per channel. Samples are moved as bit patterns, so NaNs keep theirs.
 
 // RemoteAudioDestination::render(), after its check for a ring, on the destination unit's IO thread
-// (AudioUnitIsland.swift): fetches frameCount frames from startFrame and advances it, remembering each channel's last
+// (AudioUnitRendering.swift): fetches frameCount frames from startFrame and advances it, remembering each channel's last
 // sample, or on an underrun fades the output from those samples to silence rather than leave stale samples in it. Returns
 // whether it fetched. Like the rest of the IO path, it needs no Swift runtime, even at -Onone.
 func renderRemoteDestinationQuantum(
@@ -165,7 +165,7 @@ private func fadeOutToSilence(_ output: inout IOBufferList, _ frameCount: Int, _
 }
 
 // RemoteAudioMediaStreamTrackRendererInternalUnitManagerUnit::render(), on a track renderer unit's IO thread or the capture
-// unit's (AudioUnitIsland.swift): fetches sampleCount frames from readOffset and advances it, or on an underrun zeroes
+// unit's (AudioUnitRendering.swift): fetches sampleCount frames from readOffset and advances it, or on an underrun zeroes
 // sampleCount frames of each buffer; and counts the chunks of frameChunkSize frames to ask the web process for, which the
 // caller signals. Returns whether it fetched.
 func renderTrackQuantum(
@@ -212,7 +212,7 @@ func zeroTrackOutput(_ output: inout IOBufferList, _ byteCount: UInt64) {
 
 // CARingBuffer::store(), in three steps that each caller runs with its own views of the ring and the source: the plan,
 // with the bounds to publish before the write; each channel's write (storeRingChannel()); and the bounds to publish after.
-// The capture unit's producer sink stores this way on its IO thread (AudioUnitIsland.swift), and so does the C++ store
+// The capture unit's producer sink stores this way on its IO thread (AudioUnitRendering.swift), and so does the C++ store
 // (CARingBuffer.swift's caRingBufferStore()).
 struct RingStorePlan {
     let layout: RingLayout
@@ -341,7 +341,7 @@ private func storeRingBytes(_ channels: inout IOBytes, _ start: Int, _ source: b
     channels.zero(at: start &+ Int(copied), count: Int(byteCount &- copied))
 }
 
-// The capture unit's producer sink (AudioUnitIsland.swift): stores frameCount frames of each source buffer from
+// The capture unit's producer sink (AudioUnitRendering.swift): stores frameCount frames of each source buffer from
 // startFrame into the ring, as CARingBuffer::store() does. False for CARingBuffer::TooMuch.
 func storeRingQuantum(
     _ geometry: WebCore.CARingBufferGeometry,

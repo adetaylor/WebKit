@@ -121,7 +121,7 @@ private:
     Function<void(OptionSet<Event>)> m_eventHandler;
 };
 
-// Tests only: what a track renderer and the capture unit's speaker play out (AudioUnitIsland.swift's TrackPlayout, which
+// Tests only: what a track renderer and the capture unit's speaker play out (AudioUnitRendering.swift's TrackPlayout, which
 // the GPU process uses directly): a ring and the semaphore signalled for each chunk of frames asked for. The units that
 // play it out keep it alive. Main thread only.
 class AudioTrackPlayout {
@@ -190,7 +190,7 @@ private:
 };
 
 // What a GPU-process consumer of a capture source takes from each microphone quantum on the capture unit's IO thread,
-// instead of an AudioSampleObserver (AudioUnitIsland.swift's CaptureSink): a producer stores the quanta of its format into a
+// instead of an AudioSampleObserver (AudioUnitRendering.swift's CaptureSink): a producer stores the quanta of its format into a
 // ring the web process reads and signals a semaphore for each chunk of frames; a peak keeps the largest sample magnitude.
 // Main thread only.
 class AudioCaptureSink : public CanMakeWeakPtr<AudioCaptureSink>, public CanMakeCheckedPtr<AudioCaptureSink> {

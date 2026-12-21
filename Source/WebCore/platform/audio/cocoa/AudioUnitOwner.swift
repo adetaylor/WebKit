@@ -472,7 +472,7 @@ private func voiceActivityListener(
 nonisolated(unsafe) private let storedVoiceProcessingUnit = unsafe Atomic<UnsafeMutableRawPointer?>(nil)
 #endif
 
-// The Swift render callbacks of AudioUnitIsland.swift that a unit can have, with its render state as refCon.
+// The Swift render callbacks of AudioUnitRendering.swift that a unit can have, with its render state as refCon.
 enum SwiftRenderCallback {
     case remoteDestination
     case trackPlayout

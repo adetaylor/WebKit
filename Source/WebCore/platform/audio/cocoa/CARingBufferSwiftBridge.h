@@ -51,7 +51,7 @@ struct CARingBufferBounds {
 };
 static_assert(sizeof(CARingBufferBounds) == 24);
 
-// The 32 bytes before a ring's channels: a sequence count, then the bounds' three words. Only AudioUnitIsland.swift reads
+// The 32 bytes before a ring's channels: a sequence count, then the bounds' three words. Only AudioUnitRendering.swift reads
 // and writes them, as a sequence lock, with atomic loads and stores.
 struct alignas(8) CARingBufferBoundsStorage {
     uint64_t words[4] { };
@@ -84,7 +84,7 @@ struct WebAudioBufferListSizes {
 };
 static_assert(sizeof(WebAudioBufferListSizes) == 24);
 
-// What a unit renders from or delivers to on its IO threads (AudioUnitIsland.swift's audioUnitAttachRing()):
+// What a unit renders from or delivers to on its IO threads (AudioUnitRendering.swift's audioUnitAttachRing()):
 // - an audio destination of the GPU process: a ring's geometry, bounds and channels, the shared counter it adds each
 //   quantum's frames to, and the semaphore it signals after each quantum;
 // - a track playout: a ring, the semaphore it signals for each chunk of frameChunkSize frames of bytesPerFrame bytes it
