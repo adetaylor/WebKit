@@ -20,6 +20,13 @@ endif ()
 set(_testing_staged)
 set(_testing_stamp_dir "${CMAKE_BINARY_DIR}/DerivedSources/TestWebKitAPI")
 string(MD5 _testing_source_id "${_testing_developer_dir}")
+# An Xcode update replaces the frameworks in place, so the stamps also name the contents.
+set(_testing_binary "${_testing_developer_dir}/Library/Frameworks/Testing.framework/Versions/A/Testing")
+if (EXISTS "${_testing_binary}")
+    file(MD5 "${_testing_binary}" _testing_binary_id)
+    string(MD5 _testing_source_id "${_testing_developer_dir}${_testing_binary_id}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_testing_binary}")
+endif ()
 foreach (_fw Testing _Testing_AppKit _Testing_CoreGraphics _Testing_CoreImage
         _Testing_CoreTransferable _Testing_Foundation _Testing_UIKit)
     set(_src "${_testing_developer_dir}/Library/Frameworks/${_fw}.framework")
@@ -32,6 +39,9 @@ foreach (_fw Testing _Testing_AppKit _Testing_CoreGraphics _Testing_CoreImage
             COMMAND ${CMAKE_COMMAND} -E make_directory "${_testing_stamp_dir}"
             COMMAND ${CMAKE_COMMAND} -E rm -rf "${_dst}"
             COMMAND ditto "${_src}" "${_dst}"
+            # ditto keeps the source's modification times, so the Swift driver would reuse a module it
+            # built from the previous interface, which can lack what the new macros expand to.
+            COMMAND /bin/sh -c "rm -f '${CMAKE_BINARY_DIR}/SwiftModuleCache/${_fw}-'*.swiftmodule"
             COMMAND ${CMAKE_COMMAND} -E touch "${_stamp}"
             COMMENT "Staging ${_fw}.framework"
             VERBATIM
