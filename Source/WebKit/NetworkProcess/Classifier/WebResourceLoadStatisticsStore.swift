@@ -1126,7 +1126,7 @@ actor StatisticsActor {
         case .CookieBlocking:
             let domains = StatisticsDomainsToBlockCookiesFor(statistics: post.domainsToBlock)
             // Part 2: nothing past the store's debug log, and nothing with no store.
-            guard let roundTrip = beginRoundTrip(sessionID, { store, _ in store?.logCookieBlockingDoneForSwift() }) else {
+            guard let roundTrip = beginRoundTrip(sessionID, { store, _ in store?.logCookieBlockingDone() }) else {
                 return
             }
             let inbox = self.inbox

@@ -2094,6 +2094,13 @@ extension WebKit.ResourceLoadStatisticsStore {
         WebKit.LogChannel.ITPDebug().releaseLog.info("ResourceLoadStatisticsStore: \(message, privacy: .public)")
     }
 
+    func logCookieBlockingDone() {
+        if m_debugLoggingEnabled {
+            debugModeReleaseLog("Done applying cross-site tracking restrictions.")
+            debugBroadcastConsoleMessage(.ITPDebug, .Info, WTF.String("[ITP] Done applying cross-site tracking restrictions."))
+        }
+    }
+
     @cxx
     @implementation
     func setResourceLoadStatisticsDebugMode(_ enable: Bool) {
@@ -2158,7 +2165,7 @@ extension WebKit.ResourceLoadStatisticsStore {
             setPrevalentResource(manualPrevalentResource, WebKit.High)
             primaryDomainsToBlock.append(consuming: manualPrevalentResource)
 
-            if debugLoggingEnabled() {
+            if m_debugLoggingEnabled {
                 let domain = Self.string(m_debugManualPrevalentResource).description
                 WebKit.LogChannel.ITPDebug().releaseLog
                     .info(
@@ -2231,7 +2238,7 @@ extension WebKit.ResourceLoadStatisticsStore {
                                 redirectingDomainID
                             )
 
-                            if debugLoggingEnabled() {
+                            if m_debugLoggingEnabled {
                                 let source = Self.string(sourceDomain).description
                                 let target = Self.string(targetDomain).description
                                 debugModeReleaseLog("Did set \(source) as making a top frame redirect to \(target).")
@@ -2421,7 +2428,7 @@ extension WebKit.ResourceLoadStatisticsStore {
         _ domainsToBlockAndDeleteCookiesFor: WebKit.RegistrableDomainVector,
         _ domainsToBlockButKeepCookiesFor: WebKit.RegistrableDomainVector
     ) {
-        assert(debugLoggingEnabled())
+        assert(m_debugLoggingEnabled)
 
         var domains: [Swift.String] = []
         for index in 0..<domainsToBlockAndDeleteCookiesFor.size() {
@@ -2694,7 +2701,7 @@ extension WebKit.ResourceLoadStatisticsStore {
                 if shouldEnforceSameSiteStrictFor(statistic, shouldCheckForGrandfathering) {
                     toDeleteOrRestrictFor.domainsToEnforceSameSiteStrictFor.append(consuming: statistic.registrableDomain)
 
-                    if debugLoggingEnabled() {
+                    if m_debugLoggingEnabled {
                         let domain = Self.string(statistic.registrableDomain).description
                         debugModeReleaseLog("Scheduled \(domain) to have its cookies set to SameSite=strict.")
                         debugBroadcastConsoleMessage(
@@ -3629,7 +3636,7 @@ extension WebKit.ResourceLoadStatisticsStore {
             mainPart: { mainSide, inbox, id, generation in mainSide.updateCookieBlocking(domains, inbox, id, generation) },
             then: { store, _ in
                 completion()
-                store?.logCookieBlockingDoneForSwift()
+                store?.logCookieBlockingDone()
             }
         )
     }
@@ -3672,13 +3679,25 @@ extension WebKit.ResourceLoadStatisticsStore {
             return
         }
 
+        let domains = StatisticsDomainsToDeleteOrRestrictWebsiteDataFor(statistics: domainsToDeleteOrRestrictWebsiteDataFor)
+
         if m_debugLoggingEnabled {
-            logAboutToRemoveDataRecordsForSwift(domainsToDeleteOrRestrictWebsiteDataFor)
+            var described: [Swift.String] = []
+            for domain in domains.deleteAllCookies {
+                described.append("\(domain.cxxDomain.statisticsString.description)(all data)")
+            }
+            for domain in domains.deleteAllButHttpOnlyCookies {
+                described.append("\(domain.cxxDomain.statisticsString.description)(all but HttpOnly cookies)")
+            }
+            for domain in domains.deleteAllScriptWrittenStorage {
+                described.append("\(domain.cxxDomain.statisticsString.description)(all but cookies)")
+            }
+            let list = described.joined(separator: ", ")
+            debugModeReleaseLog("About to remove data records for \(list).")
+            debugBroadcastConsoleMessage(.ITPDebug, .Info, WTF.String("[ITP] About to remove data records for: [\(list)]."))
         }
 
         setDataRecordsBeingRemoved(true)
-
-        let domains = StatisticsDomainsToDeleteOrRestrictWebsiteDataFor(statistics: domainsToDeleteOrRestrictWebsiteDataFor)
         actor.roundTrip(
             actorSessionID,
             mainPart: { mainSide, inbox, id, generation in
@@ -3907,7 +3926,7 @@ extension WebKit.ResourceLoadStatisticsStore {
         let topFrame = Self.string(topFrameDomain).description
         switch cookieAccess(subFrameDomain, topFrameDomain, canRequestStorageAccessWithoutUserInteraction) {
         case .CannotRequest:
-            if debugLoggingEnabled() {
+            if m_debugLoggingEnabled {
                 debugModeReleaseLogPrivate(
                     "Cannot grant storage access to \(subFrame) since its cookies are blocked in third-party contexts and it has not received user interaction as first-party."
                 )
@@ -3923,7 +3942,7 @@ extension WebKit.ResourceLoadStatisticsStore {
             completion(.CannotRequestAccess)
             return
         case .BasedOnCookiePolicy:
-            if debugLoggingEnabled() {
+            if m_debugLoggingEnabled {
                 debugModeReleaseLogPrivate(
                     "No need to grant storage access to \(subFrame) since its cookies are not blocked in third-party contexts. Note that the underlying cookie policy may still block this third-party from setting cookies."
                 )
@@ -3945,7 +3964,7 @@ extension WebKit.ResourceLoadStatisticsStore {
         }
 
         guard hasUserGrantedStorageAccessThroughPrompt(subFrameDomainID, topFrameDomain) else {
-            if debugLoggingEnabled() {
+            if m_debugLoggingEnabled {
                 debugModeReleaseLogPrivate(
                     "About to ask the user whether they want to grant storage access to \(subFrame) under \(topFrame) or not."
                 )
@@ -3962,7 +3981,7 @@ extension WebKit.ResourceLoadStatisticsStore {
             return
         }
 
-        if debugLoggingEnabled() {
+        if m_debugLoggingEnabled {
             debugModeReleaseLogPrivate("Storage access was granted to \(subFrame) under \(topFrame).")
             debugBroadcastConsoleMessage(
                 .ITPDebug,
@@ -4018,7 +4037,7 @@ extension WebKit.ResourceLoadStatisticsStore {
         let domainInNeed = Self.string(domainInNeedOfStorageAccess).description
         let opener = Self.string(openerDomain).description
 
-        if debugLoggingEnabled() {
+        if m_debugLoggingEnabled {
             debugModeReleaseLogPrivate(
                 "[Temporary combatibility fix] Storage access was granted for \(domainInNeed) under opener page from \(opener), with user interaction in the opened window."
             )
