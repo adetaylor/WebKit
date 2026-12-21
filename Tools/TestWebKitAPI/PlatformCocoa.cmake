@@ -766,6 +766,7 @@ if (ENABLE_WEBGPU)
         list(APPEND TestWGSL_FRAMEWORKS WebGPU)
         list(APPEND TestWGSL_DEPENDENCIES WebGPU_SwiftModule)
         webkit_target_add_swift_options(TestWGSL -I${WebGPU_SWIFT_MODULES_DIR})
+        add_dependencies(TestWGSL WebGPU)
         # Whole archive: without it the linker drops archive members that hold only types and conformances. One
         # listing, since ld64.lld loads an archive named both by -force_load and on the link line twice.
         list(APPEND TestWGSL_LIBRARIES
