@@ -1,3 +1,4 @@
+// swift-format-ignore-file: AllPublicDeclarationsHaveDocumentation
 // Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <wildfox@kde.org>
 //               2004, 2005 Rob Buis <buis@kde.org>
 //               2005 Eric Seidel <eric@webkit.org>

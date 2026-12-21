@@ -1,3 +1,4 @@
+// swift-format-ignore-file: AllPublicDeclarationsHaveDocumentation
 // Copyright (C) 2005-2025 Apple Inc. All rights reserved.
 // Copyright (C) 2016-2020 Google Inc. All rights reserved.
 // Copyright (C) 2009 Torch Mobile, Inc.

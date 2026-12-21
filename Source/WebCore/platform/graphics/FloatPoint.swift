@@ -1,3 +1,4 @@
+// swift-format-ignore-file: AllPublicDeclarationsHaveDocumentation
 // Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2005 Nokia. All rights reserved.
 //
