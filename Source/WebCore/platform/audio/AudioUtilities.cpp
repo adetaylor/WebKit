@@ -78,7 +78,7 @@ size_t timeToSampleFrame(double time, double sampleRate, SampleFrameRounding rou
     return static_cast<size_t>(frame);
 }
 
-void applyNoise(std::span<float> values, float standardDeviation)
+void applyNoise(std::span<float> values NOESCAPE, float standardDeviation)
 {
     std::random_device device;
     std::mt19937 generator(device());

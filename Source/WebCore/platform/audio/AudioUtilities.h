@@ -27,6 +27,7 @@
 
 #include <cmath>
 #include <span>
+#include <wtf/Compiler.h>
 #include <wtf/Forward.h>
 #include <wtf/MathExtras.h>
 
@@ -65,7 +66,7 @@ inline float decibelsToLinear(float decibels)
     return powf(10, 0.05f * decibels);
 }
 
-void applyNoise(std::span<float> values, float standardDeviation);
+void applyNoise(std::span<float> values NOESCAPE, float standardDeviation);
 
 WEBCORE_EXPORT Vector<uint8_t> extractAudioSpecificConfigFromESDescriptor(std::span<const uint8_t> esDescriptor);
 
