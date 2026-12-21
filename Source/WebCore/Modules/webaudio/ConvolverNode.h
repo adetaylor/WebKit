@@ -25,16 +25,17 @@
 
 #pragma once
 
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioNode.h"
 #include "ConvolverOptions.h"
-#include <wtf/Lock.h>
+#include <memory>
 
 namespace WebCore {
 
 class AudioBuffer;
-class Reverb;
-    
-class WEBCORE_EXPORT ConvolverNode final : public AudioNode {
+class ConvolverKernel;
+
+class SWIFT_PRIVATE_FILEID("WebCore/ConvolverState.swift") WEBCORE_EXPORT ConvolverNode final : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(ConvolverNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ConvolverNode);
 public:
@@ -43,6 +44,8 @@ public:
     virtual ~ConvolverNode();
     
     ExceptionOr<void> setBufferForBindings(RefPtr<AudioBuffer>&&);
+    static AudioNodeExceptionOrVoid checkBuffer(float bufferSampleRate, float contextSampleRate, unsigned numberOfChannels);
+    static unsigned outputChannelsFor(unsigned inputChannels, unsigned responseChannels);
     NODELETE AudioBuffer* bufferForBindings(); // Only safe to call on the main thread.
 
     bool normalizeForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_normalize; }
@@ -54,18 +57,15 @@ public:
 private:
     explicit ConvolverNode(BaseAudioContext&);
 
-    double tailTime() const final;
-    double latencyTime() const final;
+    SWIFT_UNSAFE double tailTime() const final;
+    SWIFT_UNSAFE double latencyTime() const final;
     NODELETE bool requiresTailProcessing() const final;
 
     void process(size_t framesToProcess) final;
     void checkNumberOfChannelsForInput(AudioNodeInput*) final;
 
-    std::unique_ptr<Reverb> m_reverb WTF_GUARDED_BY_LOCK(m_processLock); // Only modified on the main thread but accessed on the audio thread.
-    RefPtr<AudioBuffer> m_buffer WTF_GUARDED_BY_LOCK(m_processLock); // Only modified on the main thread but accessed on the audio thread.
-
-    // This synchronizes dynamic changes to the convolution impulse response with process().
-    mutable Lock m_processLock;
+    std::unique_ptr<AudioDSPSwiftState<ConvolverKernel>> m_swift;
+    RefPtr<AudioBuffer> m_buffer; // Only used on the main thread.
 
     // Normalize the impulse response or not.
     bool m_normalize { true }; // Only used on the main thread.

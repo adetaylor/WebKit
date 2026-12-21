@@ -1366,6 +1366,10 @@ if (NOT APPLE)
         ${_webkit_swift_memory_safety_features})
 endif ()
 webkit_target_add_swift_options(WebKit "-Werror SendableClosureCaptures")
+# As WebKit.xcconfig: the open-source toolchain deprecates the __<name>Unsafe() accessors that WebKit's Swift calls.
+if (APPLE)
+    webkit_target_add_swift_options(WebKit "-Wwarning DeprecatedDeclaration")
+endif ()
 # WTF's Swift module (its CxxCompletionHandler protocol, which CompletionHandler.h conforms to on Apple).
 if (APPLE AND SWIFT_REQUIRED)
     webkit_target_add_swift_options(WebKit "-I${CMAKE_BINARY_DIR}/Source/WTF/wtf")
@@ -1923,6 +1927,7 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/GPUProcess/graphics/RemoteSnapshotDisplayLists.swift
     ${WebKit_DERIVED_SOURCES_DIR}/GPUConnectionToWebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/GPUProcessMessageReceiver.swift
+    ${WEBKIT_DIR}/GPUProcess/media/GPUConnectionAudioSessionObserver.swift
     ${WEBKIT_DIR}/GPUProcess/media/RemoteAudioHardwareListenerProxy.swift
     ${WEBKIT_DIR}/GPUProcess/media/RemoteVideoFrameObjectHeap.swift
     ${WEBKIT_DIR}/NetworkProcess/Classifier/ResourceLoadStatisticsStore.swift
@@ -2302,6 +2307,7 @@ if (SWIFT_REQUIRED AND APPLE)
     list(APPEND WebKit_SOURCES
         ${WEBKIT_DIR}/GPUProcess/media/RemoteAudioSessionProxy.swift
         ${WEBKIT_DIR}/GPUProcess/media/RemoteAudioSessionProxyManager.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/media/RemoteAudioSession.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteAudioSessionMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteAudioSessionProxyMessageReceiver.swift
     )

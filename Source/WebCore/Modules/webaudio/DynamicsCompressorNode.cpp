@@ -30,11 +30,8 @@
 #include "DynamicsCompressorNode.h"
 
 #include "AudioContext.h"
-#include "AudioNodeInput.h"
-#include "AudioNodeOutput.h"
-#include "AudioUtilities.h"
-#include "DynamicsCompressor.h"
 #include "ExceptionOr.h"
+#include "WebCore-Swift.h"
 #include <wtf/TZoneMallocInlines.h>
 
 // Set output to stereo by default.
@@ -76,37 +73,7 @@ DynamicsCompressorNode::~DynamicsCompressorNode()
 
 void DynamicsCompressorNode::process(size_t framesToProcess)
 {
-    CheckedPtr firstOutput = output(0);
-    Ref outputBus = firstOutput->bus();
-
-    float threshold = m_threshold->finalValue();
-    float knee = m_knee->finalValue();
-    float ratio = m_ratio->finalValue();
-    float attack = m_attack->finalValue();
-    float release = m_release->finalValue();
-
-    m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamThreshold, threshold);
-    m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamKnee, knee);
-    m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamRatio, ratio);
-    m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamAttack, attack);
-    m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamRelease, release);
-
-    m_dynamicsCompressor->process(protect(input(0)->bus()), outputBus, framesToProcess);
-
-    setReduction(m_dynamicsCompressor->parameterValue(DynamicsCompressor::ParamReduction));
-}
-
-void DynamicsCompressorNode::processOnlyAudioParams(size_t framesToProcess)
-{
-    std::array<float, AudioUtilities::renderQuantumSize> values;
-    ASSERT(framesToProcess <= AudioUtilities::renderQuantumSize);
-
-    auto valuesSpan = std::span { values }.first(framesToProcess);
-    m_threshold->calculateSampleAccurateValues(valuesSpan);
-    m_knee->calculateSampleAccurateValues(valuesSpan);
-    m_ratio->calculateSampleAccurateValues(valuesSpan);
-    m_attack->calculateSampleAccurateValues(valuesSpan);
-    m_release->calculateSampleAccurateValues(valuesSpan);
+    dynamicsCompressorNodeProcess(m_compressor->kernel, this, framesToProcess);
 }
 
 void DynamicsCompressorNode::initialize()
@@ -114,8 +81,8 @@ void DynamicsCompressorNode::initialize()
     if (isInitialized())
         return;
 
-    AudioNode::initialize();    
-    m_dynamicsCompressor = makeUnique<DynamicsCompressor>(sampleRate(), defaultNumberOfOutputChannels);
+    AudioNode::initialize();
+    m_compressor = makeUnique<AudioDSPSwiftState<CompressorNodeState>>(makeCompressorNodeState(sampleRate(), defaultNumberOfOutputChannels));
 }
 
 void DynamicsCompressorNode::uninitialize()
@@ -123,38 +90,13 @@ void DynamicsCompressorNode::uninitialize()
     if (!isInitialized())
         return;
 
-    m_dynamicsCompressor = nullptr;
+    m_compressor = nullptr;
     AudioNode::uninitialize();
-}
-
-double DynamicsCompressorNode::tailTime() const
-{
-    return m_dynamicsCompressor->tailTime();
 }
 
 double DynamicsCompressorNode::latencyTime() const
 {
-    return m_dynamicsCompressor->latencyTime();
-}
-
-bool DynamicsCompressorNode::requiresTailProcessing() const
-{
-    // Always return true even if the tail time and latency might both be zero.
-    return true;
-}
-
-ExceptionOr<void> DynamicsCompressorNode::setChannelCount(unsigned count)
-{
-    if (count > 2)
-        return Exception { ExceptionCode::NotSupportedError, "DynamicsCompressorNode's channel count cannot be greater than 2"_s };
-    return AudioNode::setChannelCount(count);
-}
-
-ExceptionOr<void> DynamicsCompressorNode::setChannelCountMode(ChannelCountMode mode)
-{
-    if (mode == ChannelCountMode::Max)
-        return Exception { ExceptionCode::NotSupportedError, "DynamicsCompressorNode's channel count mode cannot be set to 'max'"_s };
-    return AudioNode::setChannelCountMode(mode);
+    return compressorNodeLatencyTime(m_compressor->kernel);
 }
 
 } // namespace WebCore

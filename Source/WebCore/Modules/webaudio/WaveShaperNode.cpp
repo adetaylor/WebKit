@@ -30,6 +30,7 @@
 #include "AudioContext.h"
 #include "ExceptionCode.h"
 #include "ExceptionOr.h"
+#include "WebCore-Swift.h"
 #include <JavaScriptCore/JSCInlines.h>
 #include <JavaScriptCore/TypedArrayInlines.h>
 #include <JavaScriptCore/TypedArrays.h>
@@ -69,49 +70,42 @@ ExceptionOr<Ref<WaveShaperNode>> WaveShaperNode::create(BaseAudioContext& contex
 
 WaveShaperNode::WaveShaperNode(BaseAudioContext& context)
     : AudioBasicProcessorNode(context, NodeTypeWaveShaper)
+#if USE(SWIFT_EMBEDDED)
+    , m_waveShaperProcessor(makeUnique<AudioDSPSwiftState<WaveShaperProcessorHandleBox>>(makeWaveShaperProcessorHandleBox(context.sampleRate(), 1)))
+#else
+    , m_waveShaperProcessor(makeUnique<AudioDSPSwiftState<WaveShaperProcessorHandle>>(makeWaveShaperProcessorHandle(context.sampleRate(), 1)))
+#endif
 {
-    lazyInitialize(m_processor, makeUnique<WaveShaperProcessor>(context.sampleRate(), 1));
+#if USE(SWIFT_EMBEDDED)
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(audioProcessorHandle(m_waveShaperProcessor->kernel)));
+#else
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(audioProcessorHandle(m_waveShaperProcessor->kernel)));
+#endif
 
     initialize();
 }
 
+WaveShaperNode::~WaveShaperNode() = default;
+
 ExceptionOr<void> WaveShaperNode::setCurveForBindings(RefPtr<Float32Array>&& curve)
 {
-    ASSERT(isMainThread()); 
+    ASSERT(isMainThread());
     DEBUG_LOG(LOGIDENTIFIER);
-    if (curve && curve->length() < 2)
-        return Exception { ExceptionCode::InvalidStateError, "Length of curve array cannot be less than 2"_s };
-
-    // The specification states that we should maintain an internal copy of the curve so that
-    // subsequent modifications of the contents of the array have no effect.
-    protect(waveShaperProcessor())->setCurveForBindings(curve ? Vector<float>(curve->typedSpan()) : Vector<float>());
-    return { };
+    return waveShaperNodeSetCurve(m_waveShaperProcessor->kernel, !!curve, curve ? curve->typedSpan() : std::span<const float> { });
 }
 
 RefPtr<Float32Array> WaveShaperNode::curveForBindings()
 {
     ASSERT(isMainThread());
-    auto& curve = waveShaperProcessor()->curveForBindings();
-    if (curve.isEmpty())
+    size_t length = waveShaperCurveLength(m_waveShaperProcessor->kernel);
+    if (!length)
         return nullptr;
 
     // Make a clone of our internal array so that JS cannot modify our internal array
     // on the main thread while the audio thread is using it for rendering.
-    return Float32Array::create(borrow(curve)->span());
-}
-
-NODELETE static inline WaveShaperProcessor::OverSampleType processorType(OverSampleType type)
-{
-    switch (type) {
-    case OverSampleType::None:
-        return WaveShaperProcessor::OverSampleNone;
-    case OverSampleType::_2x:
-        return WaveShaperProcessor::OverSample2x;
-    case OverSampleType::_4x:
-        return WaveShaperProcessor::OverSample4x;
-    }
-    ASSERT_NOT_REACHED();
-    return WaveShaperProcessor::OverSampleNone;
+    Ref curve = Float32Array::create(length);
+    waveShaperCopyCurve(m_waveShaperProcessor->kernel, curve->typedMutableSpan());
+    return curve;
 }
 
 void WaveShaperNode::setOversampleForBindings(OverSampleType type)
@@ -121,31 +115,24 @@ void WaveShaperNode::setOversampleForBindings(OverSampleType type)
 
     // Synchronize with any graph changes or changes to channel configuration.
     Locker contextLocker { context().graphLock() };
-    protect(waveShaperProcessor())->setOversampleForBindings(processorType(type));
+    waveShaperSetOversample(m_waveShaperProcessor->kernel, type);
 }
 
 auto WaveShaperNode::oversampleForBindings() const -> OverSampleType
 {
     ASSERT(isMainThread());
-    switch (waveShaperProcessor()->oversampleForBindings()) {
-    case WaveShaperProcessor::OverSampleNone:
-        return OverSampleType::None;
-    case WaveShaperProcessor::OverSample2x:
-        return OverSampleType::_2x;
-    case WaveShaperProcessor::OverSample4x:
-        return OverSampleType::_4x;
-    }
-    ASSERT_NOT_REACHED();
-    return OverSampleType::None;
+    return waveShaperOversample(m_waveShaperProcessor->kernel);
 }
 
 bool WaveShaperNode::propagatesSilence() const
 {
-    if (!waveShaperProcessor()->processLock().tryLock())
-        return false;
+    return waveShaperPropagatesSilence(m_waveShaperProcessor->kernel);
+}
 
-    Locker locker { AdoptLock, waveShaperProcessor()->processLock() };
-    return waveShaperProcessor()->curve().isEmpty();
+void WaveShaperNode::processCurveWithData(std::span<const float> source, std::span<float> destination, std::span<const float> curveData)
+{
+    ASSERT(source.data() && destination.data());
+    waveShaperProcessCurve(source, destination, curveData);
 }
 
 } // namespace WebCore

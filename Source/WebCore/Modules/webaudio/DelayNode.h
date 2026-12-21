@@ -25,6 +25,7 @@
 #pragma once
 
 #include "AudioBasicProcessorNode.h"
+#include "AudioParam.h"
 
 namespace WebCore {
 
@@ -35,11 +36,15 @@ class WEBCORE_EXPORT DelayNode final : public AudioBasicProcessorNode {
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DelayNode);
 public:
     static ExceptionOr<Ref<DelayNode>> create(BaseAudioContext&, const DelayOptions&);
+    static AudioNodeExceptionOrVoid checkMaxDelayTime(double);
+    ~DelayNode();
 
     NODELETE AudioParam& delayTime();
 
 private:
     DelayNode(BaseAudioContext&, double maxDelayTime);
+
+    const Ref<AudioParam> m_delayTime;
 };
 
 } // namespace WebCore

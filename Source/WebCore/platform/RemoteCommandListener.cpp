@@ -87,15 +87,6 @@ void RemoteCommandListener::scheduleSupportedCommandsUpdate()
     }
 }
 
-void RemoteCommandListener::setSupportsSeeking(bool supports)
-{
-    if (m_supportsSeeking == supports)
-        return;
-
-    m_supportsSeeking = supports;
-    scheduleSupportedCommandsUpdate();
-}
-
 void RemoteCommandListener::addSupportedCommand(PlatformMediaSession::RemoteControlCommandType command)
 {
     m_supportedCommands.add(command);
@@ -122,11 +113,6 @@ void RemoteCommandListener::updateSupportedCommands()
 const RemoteCommandListener::RemoteCommandsSet& RemoteCommandListener::supportedCommands() const
 {
     return m_supportedCommands;
-}
-
-bool RemoteCommandListener::supportsSeeking() const
-{
-    return m_supportsSeeking;
 }
 
 }

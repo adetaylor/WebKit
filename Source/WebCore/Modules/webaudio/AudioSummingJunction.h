@@ -92,6 +92,11 @@ private:
     // The rendering code should never use this directly, but instead uses m_renderingOutputs.
     HashSet<AudioNodeOutput*> m_outputs;
     Vector<AudioNodeOutput*> m_pendingRenderingOutputs;
+
+    // Read and moved by Swift's addOutput() and updateRenderingState().
+    bool hasPendingRenderingOutputs() const { return !m_pendingRenderingOutputs.isEmpty(); }
+    // Frees the rendering outputs the audio thread reads without the lock: only with the graph lock, on the audio thread.
+    SWIFT_UNSAFE void swapPendingAndRenderingOutputs() { m_renderingOutputs.swap(m_pendingRenderingOutputs); }
 } SWIFT_SHARED_REFERENCE(retainAudioSummingJunctionChecked, releaseAudioSummingJunctionChecked) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore

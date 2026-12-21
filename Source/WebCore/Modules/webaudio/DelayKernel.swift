@@ -1,3 +1,4 @@
+// Copyright (C) 2010-2016 Google Inc. All rights reserved.
 // Copyright (C) 2026 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -21,14 +22,11 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-// The delay's circular buffer and interpolation. The AudioParam traffic (which path, the sample-accurate delay times,
-// the final value) stays in DelayDSPKernel.cpp.
-//
-// FIXME: (rdar://186723514) Receiving a std::span safely.
-// Each @_expose(Cxx) function views its std::span parameters through Span(_unsafeCxxSpan:). The C++ caller owns every
-// buffer, allocated at its length for the call; nothing else writes one during it (the Swift calls no C++) or reads an
-// output; the elements have no invalid bit patterns; and no input overlaps an output (an input that is the output comes
-// as an empty span, see inputUnlessOutput).
+// The delay's circular buffer and interpolation.
+
+internal import WebCore_Private.AudioDSPBoundaryTypes
+internal import WebCore_Private.Core.AudioUtilities
+internal import wtf.Core.Stopwatch
 
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
@@ -40,8 +38,6 @@ internal import JavaScriptCore_Private.Cxx.WasmInstanceAnchor
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-public import WebCore_Private.AudioDSPBoundaryTypes
-internal import wtf.Core.Stopwatch
 
 // Returns (a - b) if a is greater than b, 0 otherwise. The operands are indices and counts, which are not negative, so
 // the difference does not overflow.
@@ -66,7 +62,7 @@ private func copyFloats(
     _ destinationOffset: Int,
     _ count: Int
 ) {
-    if count <= 0 { return }
+    guard count > 0 else { return }
     let destinationEnd = destinationOffset &+ count
     precondition(destinationOffset >= 0 && destinationOffset < destinationEnd && destinationEnd <= destination.count)
     let sourceRange = source.extracting(sourceOffset..<sourceOffset &+ count)
@@ -75,17 +71,11 @@ private func copyFloats(
     }
 }
 
-// AudioUtilities::renderQuantumSize, the most frames one call processes and the size of the guard region after the
-// circular buffer.
-private let delayRenderQuantumSize = 128
+// The most frames one call processes and the size of the guard region after the circular buffer.
+private let delayRenderQuantumSize = WebCore.AudioUtilities.renderQuantumSize
 
 /// The state of a delay line.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public struct DelayKernel {
+struct DelayKernel {
     // The circular buffer of `length` frames, followed by a copy of its first delayRenderQuantumSize frames:
     // buffer[length + j] == buffer[j] for j < delayRenderQuantumSize. A read of at most a render quantum that starts
     // inside the circular buffer is then one contiguous range, even when it passes the end.
@@ -154,14 +144,14 @@ public struct DelayKernel {
     // `source` and `destination` are different buffers.
     @inline(always)
     mutating func processARate(_ source: Span<Float>, _ destination: inout MutableSpan<Float>, _ delayTimes: Span<Float>) {
-        if length == 0 { return }
+        guard length != 0 else { return }
         copyToCircularBuffer(source)
         renderARate(source.count, &destination, delayTimes)
     }
 
     @inline(always)
     mutating func processARateInPlace(_ block: inout MutableSpan<Float>, _ count: Int, _ delayTimes: Span<Float>) {
-        if length == 0 { return }
+        guard length != 0 else { return }
         copyToCircularBuffer(block.span.extracting(0..<count))
         renderARate(count, &block, delayTimes)
     }
@@ -223,14 +213,14 @@ public struct DelayKernel {
         _ delayTime: Double,
         _ destinationAlignment: Int
     ) {
-        if length == 0 { return }
+        guard length != 0 else { return }
         copyToCircularBuffer(source)
         renderKRate(source.count, &destination, delayTime, destinationAlignment)
     }
 
     @inline(always)
     mutating func processKRateInPlace(_ block: inout MutableSpan<Float>, _ count: Int, _ delayTime: Double, _ destinationAlignment: Int) {
-        if length == 0 { return }
+        guard length != 0 else { return }
         copyToCircularBuffer(block.span.extracting(0..<count))
         renderKRate(count, &block, delayTime, destinationAlignment)
     }
@@ -325,7 +315,7 @@ enum DelayInterpolation {
         }
     }
 
-    // Without Accelerate: the destination takes `first`, `second` becomes second - first (VectorMath::substract), and
+    // Without Accelerate: the destination takes `first`, `second` becomes second - first, and
     // multiplyByScalarThenAddToOutput adds t times it: out = first + (second - first) * t, contracted on arm64.
     @inline(always)
     static func arm64(
@@ -371,12 +361,7 @@ private func delayBufferLength(_ maxDelayFrames: UInt) -> Int {
 /// Creates the delay kernel of a DelayProcessor with `maxDelayTime` and `sampleRate`; without a positive sample rate,
 /// the delay is 0 and has no buffer; a negative or NaN `maxDelayTime` has none either. `maxDelayFrames` is the delay
 /// in frames, rounded up, when there is a buffer.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func makeDelayKernel(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernel {
+func makeDelayKernel(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernel {
     guard sampleRate > 0 else {
         return DelayKernel(bufferLength: 0, maxDelayTime: 0, sampleRate: sampleRate)
     }
@@ -387,162 +372,7 @@ public func makeDelayKernel(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDe
 
 /// Creates a delay kernel for delays of up to `maxDelayTime` seconds; one of 0 or less has no buffer. `maxDelayFrames`
 /// is the delay in frames, rounded up, when there is a buffer.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func makeDelayKernelWithMaxDelayTime(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernel {
+func makeDelayKernelWithMaxDelayTime(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernel {
     let hasBuffer = !(maxDelayTime <= 0)
     return DelayKernel(bufferLength: hasBuffer ? delayBufferLength(maxDelayFrames) : 0, maxDelayTime: maxDelayTime, sampleRate: sampleRate)
 }
-
-/// Whether the kernel has a circular buffer, without which DelayDSPKernel::process does nothing.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func delayHasBuffer(_ kernel: borrowing DelayKernel) -> Bool {
-    kernel.hasBuffer
-}
-
-/// Delays the `count` frames of `source` into `destination` by `delayTime` seconds, one delay for the whole call.
-///
-/// `destinationAlignment` is the offset of `destination` from a 16-byte boundary, in floats. A source that is the
-/// destination comes as an empty span (inputUnlessOutput), and the destination's first `count` frames are delayed in
-/// place.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func delayProcessKRate(
-    _ kernel: inout DelayKernel,
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat,
-    _ count: Int,
-    _ delayTime: Double,
-    _ destinationAlignment: Int
-) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    if audioInputIsOutput(sourceSpan, count) {
-        kernel.processKRateInPlace(&destinationSpan, count, delayTime, destinationAlignment)
-    } else {
-        kernel.processKRate(sourceSpan, &destinationSpan, delayTime, destinationAlignment)
-    }
-}
-
-/// Delays the `count` frames of `source` into `destination` by one delay time per frame, in seconds; a source that is
-/// the destination comes as an empty span (inputUnlessOutput), and the destination's first `count` frames are delayed
-/// in place.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func delayProcessARate(
-    _ kernel: inout DelayKernel,
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat,
-    _ count: Int,
-    _ delayTimes: AudioDSPSpanConstFloat
-) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let delayTimesSpan = unsafe Span<Float>(_unsafeCxxSpan: delayTimes)
-    if audioInputIsOutput(sourceSpan, count) {
-        kernel.processARateInPlace(&destinationSpan, count, delayTimesSpan)
-    } else {
-        kernel.processARate(sourceSpan, &destinationSpan, delayTimesSpan)
-    }
-}
-
-/// Clears the delay line.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func delayReset(_ kernel: inout DelayKernel) {
-    kernel.reset()
-}
-
-/// The tail time in seconds.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func delayTailTime(_ kernel: borrowing DelayKernel) -> Double {
-    kernel.tailTime
-}
-
-#if hasFeature(Embedded)
-// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
-// Embedded Swift C++ holds a DelayKernel in this box, and calls these forms of its functions.
-@_expose(Cxx)
-public final class DelayKernelBox {
-    var kernel: DelayKernel
-
-    init(_ kernel: consuming DelayKernel) {
-        self.kernel = kernel
-    }
-}
-
-@_expose(Cxx)
-public func makeDelayKernelBox(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernelBox {
-    DelayKernelBox(makeDelayKernel(maxDelayTime, sampleRate, maxDelayFrames))
-}
-
-@_expose(Cxx)
-public func makeDelayKernelBoxWithMaxDelayTime(_ maxDelayTime: Double, _ sampleRate: Float, _ maxDelayFrames: UInt) -> DelayKernelBox {
-    DelayKernelBox(makeDelayKernelWithMaxDelayTime(maxDelayTime, sampleRate, maxDelayFrames))
-}
-
-@_expose(Cxx)
-public func delayHasBuffer(_ kernel: DelayKernelBox) -> Bool {
-    delayHasBuffer(kernel.kernel)
-}
-
-@_expose(Cxx)
-public func delayProcessKRate(
-    _ kernel: DelayKernelBox,
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat,
-    _ count: Int,
-    _ delayTime: Double,
-    _ destinationAlignment: Int
-) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe delayProcessKRate(&kernel.kernel, source, destination, count, delayTime, destinationAlignment)
-}
-
-@_expose(Cxx)
-public func delayProcessARate(
-    _ kernel: DelayKernelBox,
-    _ source: AudioDSPSpanConstFloat,
-    _ destination: AudioDSPSpanFloat,
-    _ count: Int,
-    _ delayTimes: AudioDSPSpanConstFloat
-) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe delayProcessARate(&kernel.kernel, source, destination, count, delayTimes)
-}
-
-@_expose(Cxx)
-public func delayReset(_ kernel: DelayKernelBox) {
-    delayReset(&kernel.kernel)
-}
-
-@_expose(Cxx)
-public func delayTailTime(_ kernel: DelayKernelBox) -> Double {
-    delayTailTime(kernel.kernel)
-}
-#endif

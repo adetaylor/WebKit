@@ -87,7 +87,7 @@ final class GPUConnectionState {
     private(set) var audioMediaStreamTrackRendererInternalUnitManager: RemoteAudioMediaStreamTrackRendererInternalUnitManager?
     #if ENABLE_GPU_PROCESS_CORE_SWIFT
     // Tells the track renderer units about the audio session's interruptions.
-    private var audioSessionObserver: WebCore.AudioSessionObserverCallbacks?
+    private var audioSessionObservation: GPUConnectionAudioSessionObservation?
     #endif
     private(set) var userMediaCaptureManager: UserMediaCaptureManagerProxy?
     #endif
@@ -204,22 +204,7 @@ final class GPUConnectionState {
         )
         self.audioMediaStreamTrackRendererInternalUnitManager = audioMediaStreamTrackRendererInternalUnitManager
         #if ENABLE_GPU_PROCESS_CORE_SWIFT
-        let process = processIdentifier
-        audioSessionObserver = WebCore.AudioSessionObserverCallbacks.create(
-            consuming: WebCore.AudioSessionObserverCallbacks.Callback {
-                MainActor.assumeIsolated {
-                    let manager = webProcessConnections[process]?.state.audioMediaStreamTrackRendererInternalUnitManager
-                    manager?.beginAudioSessionInterruption()
-                }
-            },
-            consuming: WebCore.AudioSessionObserverCallbacks.EndInterruptionCallback { _ in
-                MainActor.assumeIsolated {
-                    let manager = webProcessConnections[process]?.state.audioMediaStreamTrackRendererInternalUnitManager
-                    manager?.endAudioSessionInterruption()
-                }
-            },
-            consuming: WebCore.AudioSessionObserverCallbacks.Callback {}
-        )
+        audioSessionObservation = observeAudioSession(of: self)
         #endif
         register(
             IPC.registerSwiftReceiver(

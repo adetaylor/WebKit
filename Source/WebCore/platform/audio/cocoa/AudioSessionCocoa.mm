@@ -46,30 +46,6 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(AudioSessionCocoa);
 
-void AudioSessionCocoa::setEligibleForSmartRoutingInternal(bool eligible)
-{
-#if HAVE(AVAUDIOSESSION_SMARTROUTING)
-    if (!AudioSession::shouldManageAudioSessionCategory())
-        return;
-
-    static bool supportsEligibleForBT = [PAL::getAVAudioSessionClassSingleton() instancesRespondToSelector:@selector(setEligibleForBTSmartRoutingConsideration:error:)] && [PAL::getAVAudioSessionClassSingleton() instancesRespondToSelector:@selector(eligibleForBTSmartRoutingConsideration)];
-    if (!supportsEligibleForBT)
-        return;
-
-    RELEASE_LOG(Media, "AudioSession::setEligibleForSmartRouting() %s", eligible ? "true" : "false");
-
-    AVAudioSession *session = [PAL::getAVAudioSessionClassSingleton() sharedInstance];
-    if (session.eligibleForBTSmartRoutingConsideration == eligible)
-        return;
-
-    NSError *error = nil;
-    if (![session setEligibleForBTSmartRoutingConsideration:eligible error:&error])
-        RELEASE_LOG_ERROR(Media, "failed to set eligible to %d with error: %@", eligible, error.localizedDescription);
-#else
-    UNUSED_PARAM(eligible);
-#endif
-}
-
 AudioSessionCocoa::AudioSessionCocoa()
     : m_workQueue(WorkQueue::create("AudioSession Activation Queue"_s))
 {
@@ -78,17 +54,6 @@ AudioSessionCocoa::AudioSessionCocoa()
 AudioSessionCocoa::~AudioSessionCocoa()
 {
     setEligibleForSmartRouting(false, ForceUpdate::Yes);
-}
-
-void AudioSessionCocoa::setEligibleForSmartRouting(bool isEligible, ForceUpdate forceUpdate)
-{
-    if (forceUpdate == ForceUpdate::No && m_isEligibleForSmartRouting == isEligible)
-        return;
-
-    m_isEligibleForSmartRouting = isEligible;
-    m_workQueue->dispatch([isEligible] {
-        setEligibleForSmartRoutingInternal(isEligible);
-    });
 }
 
 Ref<AudioSession::SetActivePromise> AudioSessionCocoa::tryToSetActiveInternal(bool active)
@@ -131,12 +96,6 @@ Ref<AudioSession::SetActivePromise> AudioSessionCocoa::tryToSetActiveInternal(bo
     });
     setEligibleForSmartRouting(false);
     return SetActivePromise::createAndResolve();
-}
-
-void AudioSessionCocoa::setCategory(CategoryType newCategory, Mode, RouteSharingPolicy)
-{
-    // Disclaim support for Smart Routing when we are not generating audio.
-    setEligibleForSmartRouting(isActive() && newCategory != AudioSessionCategory::None);
 }
 
 }

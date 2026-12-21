@@ -35,7 +35,6 @@
 
 #include "AudioContext.h"
 #include "AudioFileReader.h"
-#include "AudioUtilities.h"
 #include "ExceptionOr.h"
 #include "JSValueInWrappedObjectInlines.h"
 #include "ScriptWrappableInlines.h"
@@ -64,18 +63,9 @@ RefPtr<AudioBuffer> AudioBuffer::create(unsigned numberOfChannels, size_t number
 
 ExceptionOr<Ref<AudioBuffer>> AudioBuffer::create(const AudioBufferOptions& options)
 {
-    if (!options.numberOfChannels)
-        return Exception { ExceptionCode::NotSupportedError, "Number of channels cannot be 0."_s };
+    if (auto exception = checkOptions(options.numberOfChannels, options.length, options.sampleRate); exception.hasException())
+        return exception.releaseException();
 
-    if (options.numberOfChannels > AudioContext::maxNumberOfChannels)
-        return Exception { ExceptionCode::NotSupportedError, "Number of channels cannot be more than max supported."_s };
-    
-    if (!options.length)
-        return Exception { ExceptionCode::NotSupportedError, "Length must be at least 1."_s };
-    
-    if (!BaseAudioContext::isSupportedSampleRate(options.sampleRate))
-        return Exception { ExceptionCode::NotSupportedError, "Sample rate is not in the supported range."_s };
-    
     auto buffer = adoptRef(*new AudioBuffer(options.numberOfChannels, options.length, options.sampleRate));
     if (!buffer->originalLength())
         return Exception { ExceptionCode::NotSupportedError, "Channel was not able to be created."_s };
@@ -158,8 +148,7 @@ AudioBuffer::AudioBuffer(AudioBus& bus)
 void AudioBuffer::markBuffersAsNonDetachable()
 {
     Locker locker { m_channelsLock };
-    for (auto& channel : m_channels)
-        channel->setDetachable(false);
+    markBuffersAsNonDetachableWithLock();
 }
 
 void AudioBuffer::invalidate()
@@ -228,72 +217,39 @@ std::span<float> AudioBuffer::rawChannelData(unsigned channelIndex) LIFETIME_BOU
 
 ExceptionOr<void> AudioBuffer::copyFromChannel(Ref<Float32Array>&& destination, unsigned channelNumber, unsigned bufferOffset)
 {
-    if (destination->isShared())
-        return Exception { ExceptionCode::TypeError, "Destination may not be a shared buffer."_s };
-
-    if (channelNumber >= m_channels.size())
-        return Exception { ExceptionCode::IndexSizeError, "Not a valid channelNumber."_s };
-
-    Ref channelData = m_channels[channelNumber];
-
-    size_t dataLength = channelData->length();
-    
-    if (bufferOffset >= dataLength)
-        return { };
-    
-    applyNoiseIfNeeded();
-
-    size_t count = dataLength - bufferOffset;
-    count = std::min(destination.get().length(), count);
-    
-    auto src = channelData->typedSpan();
-    auto dst = destination->typedMutableSpan();
-    
-    ASSERT(src.data());
-    ASSERT(dst.data());
-    
-    memmoveSpan(dst, src.subspan(bufferOffset, count));
-    return { };
+    return copyFromChannelTo(destination.get(), channelNumber, bufferOffset);
 }
 
 ExceptionOr<void> AudioBuffer::copyToChannel(Ref<Float32Array>&& source, unsigned channelNumber, unsigned bufferOffset)
 {
-    if (source->isShared())
-        return Exception { ExceptionCode::TypeError, "Source may not be a shared buffer."_s };
+    return copyToChannelFrom(source.get(), channelNumber, bufferOffset);
+}
 
-    if (channelNumber >= m_channels.size())
-        return Exception { ExceptionCode::IndexSizeError, "Not a valid channelNumber."_s };
+size_t AudioBuffer::channelLength(unsigned channelIndex) const
+{
+    return m_channels[channelIndex]->length();
+}
 
-    Ref channelData = m_channels[channelNumber];
-
-    size_t dataLength = channelData->length();
-    
-    if (bufferOffset >= dataLength)
-        return { };
-
-    // This only overwrites one channel from bufferOffset onwards, so noise the rest of the buffer
-    // first; otherwise a single-sample write would negate noise injection for everything it misses.
-    applyNoiseIfNeeded();
-
-    size_t count = dataLength - bufferOffset;
-    count = std::min(source.get().length(), count);
-
-    auto src = source->typedSpan();
-    auto dst = channelData->typedMutableSpan();
+void AudioBuffer::moveSamplesFromChannel(unsigned channelIndex, size_t channelOffset, Float32Array& destination, size_t count)
+{
+    auto src = m_channels[channelIndex]->typedSpan();
+    auto dst = destination.typedMutableSpan();
 
     ASSERT(src.data());
     ASSERT(dst.data());
 
-    memmoveSpan(dst.subspan(bufferOffset), src.first(count));
-    return { };
+    memmoveSpan(dst, src.subspan(channelOffset, count));
 }
 
-void AudioBuffer::zero()
+void AudioBuffer::moveSamplesToChannel(unsigned channelIndex, size_t channelOffset, Float32Array& source, size_t count)
 {
-    for (auto& channel : m_channels)
-        channel->zeroFill();
+    auto src = source.typedSpan();
+    auto dst = m_channels[channelIndex]->typedMutableSpan();
 
-    m_noiseInjectionMultiplier = 0;
+    ASSERT(src.data());
+    ASSERT(dst.data());
+
+    memmoveSpan(dst.subspan(channelOffset), src.first(count));
 }
 
 size_t AudioBuffer::memoryCost() const
@@ -319,26 +275,6 @@ bool AudioBuffer::hasDetachedChannelBuffer() const
     return false;
 }
 
-bool AudioBuffer::topologyMatches(const AudioBuffer& other) const
-{
-    return numberOfChannels() == other.numberOfChannels() && length() == other.length() && sampleRate() == other.sampleRate();
-}
-
-bool AudioBuffer::copyTo(AudioBuffer& other) const
-{
-    if (!topologyMatches(other))
-        return false;
-
-    if (hasDetachedChannelBuffer() || other.hasDetachedChannelBuffer())
-        return false;
-
-    for (unsigned channelIndex = 0; channelIndex < numberOfChannels(); ++channelIndex)
-        memcpySpan(other.rawChannelData(channelIndex), m_channels[channelIndex]->typedSpan().first(length()));
-
-    other.m_noiseInjectionMultiplier = m_noiseInjectionMultiplier;
-    return true;
-}
-
 Ref<AudioBuffer> AudioBuffer::clone(ShouldCopyChannelData shouldCopyChannelData) const
 {
     auto clone = AudioBuffer::create(numberOfChannels(), length(), sampleRate(), m_isDetachable ? LegacyPreventDetaching::No : LegacyPreventDetaching::Yes);
@@ -351,17 +287,6 @@ Ref<AudioBuffer> AudioBuffer::clone(ShouldCopyChannelData shouldCopyChannelData)
 WebCoreOpaqueRoot root(AudioBuffer* buffer)
 {
     return WebCoreOpaqueRoot { buffer };
-}
-
-void AudioBuffer::applyNoiseIfNeeded()
-{
-    if (!m_noiseInjectionMultiplier)
-        return;
-
-    for (auto& channel : m_channels)
-        AudioUtilities::applyNoise(channel->typedMutableSpan(), m_noiseInjectionMultiplier);
-
-    m_noiseInjectionMultiplier = 0;
 }
 
 AudioBuffer::~AudioBuffer() = default;

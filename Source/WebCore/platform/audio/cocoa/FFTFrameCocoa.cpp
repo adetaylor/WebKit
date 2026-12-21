@@ -40,9 +40,12 @@
 #include "VectorMath.h"
 #include <wtf/Lock.h>
 #include <wtf/NeverDestroyed.h>
+#include <wtf/TZoneMallocInlines.h>
 #include <wtf/Vector.h>
 
 namespace WebCore {
+
+WTF_MAKE_TZONE_ALLOCATED_IMPL(FFTFrame);
 
 static Lock fftSetupsLock;
 
@@ -72,34 +75,6 @@ FFTFrame::FFTFrame(unsigned fftSize)
     m_frame.imagp = m_imagData.data();
 }
 
-// Creates a blank/empty frame (interpolate() must later be called)
-FFTFrame::FFTFrame()
-{
-    // Later will be set to correct values when interpolate() is called
-    m_frame.realp = 0;
-    m_frame.imagp = 0;
-
-    m_FFTSize = 0;
-    m_log2FFTSize = 0;
-}
-
-// Copy constructor
-FFTFrame::FFTFrame(const FFTFrame& frame)
-    : m_FFTSize(frame.m_FFTSize)
-    , m_log2FFTSize(frame.m_log2FFTSize)
-    , m_FFTSetup(frame.m_FFTSetup)
-    , m_realData(frame.m_FFTSize)
-    , m_imagData(frame.m_FFTSize)
-{
-    // Setup frame data
-    m_frame.realp = m_realData.data();
-    m_frame.imagp = m_imagData.data();
-
-    // Copy/setup frame data
-    memcpySpan(realData().span(), unsafeMakeSpan(frame.m_frame.realp, realData().size()));
-    memcpySpan(imagData().span(), unsafeMakeSpan(frame.m_frame.imagp, imagData().size()));
-}
-
 FFTFrame::~FFTFrame() = default;
 
 void FFTFrame::doFFT(std::span<const float> data)
@@ -120,15 +95,6 @@ void FFTFrame::doFFT(std::span<const float> data)
     VectorMath::multiplyByScalar(imagData().span().first(halfSize), 0.5, imagData().span());
 }
 
-void FFTFrame::doInverseFFT(std::span<float> data)
-{
-    vDSP_fft_zrip(m_FFTSetup, &m_frame, 1, m_log2FFTSize, FFT_INVERSE);
-    vDSP_ztoc(&m_frame, 1, &reinterpretCastSpanStartTo<DSPComplex>(data), 2, m_FFTSize / 2);
-
-    // Do final scaling so that x == IFFT(FFT(x))
-    VectorMath::multiplyByScalar(data.first(m_FFTSize), 1.0f / m_FFTSize, data);
-}
-
 FFTSetup fftSetupForLog2Size(unsigned log2Size)
 {
     Locker locker { fftSetupsLock };
@@ -144,16 +110,6 @@ FFTSetup FFTFrame::fftSetupForSize(unsigned fftSize)
     auto pow2size = static_cast<unsigned>(std::bit_width(fftSize) - 1);
     ASSERT(pow2size < kMaxFFTPow2Size);
     return fftSetupForLog2Size(pow2size);
-}
-
-int FFTFrame::minFFTSize()
-{
-    return 1 << kMinFFTPow2Size;
-}
-
-int FFTFrame::maxFFTSize()
-{
-    return 1 << kMaxFFTPow2Size;
 }
 
 void FFTFrame::initialize()

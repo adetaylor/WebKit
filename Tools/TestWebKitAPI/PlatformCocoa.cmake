@@ -954,8 +954,8 @@ endforeach ()
 WEBKIT_RAISE_CXX_NINJA_PRIORITY(TestWebKit 4)
 
 webkit_target_add_swift_options(TestWebKit "-Xcc -I${CMAKE_SOURCE_DIR}/Source")
-# WebCore's Swift module is not staged into WebCore.framework, so without its build directory TestWebKit's Swift
-# tests' `import WebCore` finds only the Clang module.
+# WebCore's Swift module (the @_spi(WebKitGPU) declarations AudioSessionObserverTests imports) is not staged into
+# WebCore.framework, so without its build directory `import WebCore` finds only the Clang module.
 webkit_target_add_swift_options(TestWebKit "-I${CMAKE_BINARY_DIR}/Source/WebCore")
 # The Swift modules WebCore's depends on, found as WebKit's Swift finds them.
 foreach (_island WebCoreSwiftSupport WebCoreEME WebCoreWebGL)
@@ -977,6 +977,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebCore/ISOBoxTests.swift
     Tests/WebCore/MediaParserVectorTests.swift
 
+    Tests/WebCore/cocoa/AudioSessionObserverTests.swift
     Tests/WebCore/cocoa/FormatDescriptionUtilitiesTests.swift
 
     "Tests/WebKit/WebPage/Mac Touch Support Tests/BasicMacTouchSupportTests.swift"

@@ -29,12 +29,10 @@
 #if ENABLE(WEB_AUDIO)
 
 #include "AudioBus.h"
-#include "BiquadProcessor.h"
-#include "DelayProcessor.h"
-#include "DynamicsCompressor.h"
-#include "IIRProcessor.h"
+#include "AudioDSPBoundaryTypes.h"
+#include "AudioParam.h"
 #include "OverSampleType.h"
-#include "WaveShaperProcessor.h"
+#include "WebCore-Swift.h"
 #include <wtf/CheckedArithmetic.h>
 #include <wtf/TZoneMallocInlines.h>
 
@@ -42,179 +40,199 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(AudioDSPBenchProcessor);
 
-static_assert(static_cast<unsigned>(AudioDSPBenchProcessor::CompressorParameter::Threshold) == DynamicsCompressor::ParamThreshold);
-static_assert(static_cast<unsigned>(AudioDSPBenchProcessor::CompressorParameter::Release) == DynamicsCompressor::ParamRelease);
-
-static WaveShaperProcessor::OverSampleType benchWaveShaperOversample(OverSampleType type)
-{
-    switch (type) {
-    case OverSampleType::None:
-        return WaveShaperProcessor::OverSampleNone;
-    case OverSampleType::_2x:
-        return WaveShaperProcessor::OverSample2x;
-    case OverSampleType::_4x:
-        return WaveShaperProcessor::OverSample4x;
-    }
-    ASSERT_NOT_REACHED();
-    return WaveShaperProcessor::OverSampleNone;
-}
-
 std::unique_ptr<AudioDSPBenchProcessor> AudioDSPBenchProcessor::makeBiquad(BaseAudioContext& context, float sampleRate, unsigned numberOfChannels, bool autoInitialize)
 {
-    return makeUnique<AudioDSPBenchProcessor>(makeUnique<BiquadProcessor>(context, sampleRate, numberOfChannels, autoInitialize));
+    auto bench = makeUnique<AudioDSPBenchProcessor>();
+    // BiquadFilterNode's parameters.
+    bench->m_parameters = {
+        AudioParam::create(context, "frequency"_s, 350.0, 0.0, 0.5 * sampleRate, AutomationRate::ARate),
+        AudioParam::create(context, "Q"_s, 1, -FLT_MAX, FLT_MAX, AutomationRate::ARate),
+        AudioParam::create(context, "gain"_s, 0.0, -FLT_MAX, 40 * std::log10(std::numeric_limits<float>::max()), AutomationRate::ARate),
+        AudioParam::create(context, "detune"_s, 0.0, -153600, 153600, AutomationRate::ARate),
+    };
+#if USE(SWIFT_EMBEDDED)
+    bench->m_biquad = makeUnique<AudioDSPSwiftState<BiquadProcessorHandleBox>>(makeBiquadProcessorHandleBox(sampleRate, numberOfChannels, bench->m_parameters[0].ptr(), bench->m_parameters[1].ptr(), bench->m_parameters[2].ptr(), bench->m_parameters[3].ptr()));
+#else
+    bench->m_biquad = makeUnique<AudioDSPSwiftState<BiquadProcessorHandle>>(makeBiquadProcessorHandle(sampleRate, numberOfChannels, bench->m_parameters[0].ptr(), bench->m_parameters[1].ptr(), bench->m_parameters[2].ptr(), bench->m_parameters[3].ptr()));
+#endif
+#if USE(SWIFT_EMBEDDED)
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(audioProcessorHandle(bench->m_biquad->kernel));
+#else
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(audioProcessorHandle(bench->m_biquad->kernel));
+#endif
+    if (autoInitialize)
+        bench->initialize();
+    return bench;
 }
 
 std::unique_ptr<AudioDSPBenchProcessor> AudioDSPBenchProcessor::makeIIR(float sampleRate, unsigned numberOfChannels, const Vector<double>& feedforward, const Vector<double>& feedback, bool isFilterStable)
 {
-    return makeUnique<AudioDSPBenchProcessor>(makeUnique<IIRProcessor>(sampleRate, numberOfChannels, feedforward, feedback, isFilterStable));
+    auto bench = makeUnique<AudioDSPBenchProcessor>();
+#if USE(SWIFT_EMBEDDED)
+    bench->m_iir = makeUnique<AudioDSPSwiftState<IIRProcessorHandleBox>>(makeIIRProcessorHandleBox(sampleRate, numberOfChannels, feedforward.span(), feedback.span(), isFilterStable));
+#else
+    bench->m_iir = makeUnique<AudioDSPSwiftState<IIRProcessorHandle>>(makeIIRProcessorHandle(sampleRate, numberOfChannels, feedforward.span(), feedback.span(), isFilterStable));
+#endif
+#if USE(SWIFT_EMBEDDED)
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(audioProcessorHandle(bench->m_iir->kernel));
+#else
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(audioProcessorHandle(bench->m_iir->kernel));
+#endif
+    return bench;
 }
 
 std::unique_ptr<AudioDSPBenchProcessor> AudioDSPBenchProcessor::makeDelay(BaseAudioContext& context, float sampleRate, unsigned numberOfChannels, double maxDelayTime)
 {
-    return makeUnique<AudioDSPBenchProcessor>(makeUnique<DelayProcessor>(context, sampleRate, numberOfChannels, maxDelayTime));
+    auto bench = makeUnique<AudioDSPBenchProcessor>();
+    // DelayNode's parameter.
+    bench->m_parameters = { AudioParam::create(context, "delayTime"_s, 0.0, 0.0, maxDelayTime, AutomationRate::ARate) };
+#if USE(SWIFT_EMBEDDED)
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(makeDelayProcessorHandleBox(sampleRate, numberOfChannels, bench->m_parameters[0].ptr()));
+#else
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(makeDelayProcessorHandle(sampleRate, numberOfChannels, bench->m_parameters[0].ptr()));
+#endif
+    return bench;
 }
 
 std::unique_ptr<AudioDSPBenchProcessor> AudioDSPBenchProcessor::makeWaveShaper(float sampleRate, unsigned numberOfChannels, Vector<float>&& curve, OverSampleType oversample)
 {
-    auto processor = makeUnique<WaveShaperProcessor>(sampleRate, numberOfChannels);
-    processor->initialize();
-    processor->setCurveForBindings(WTF::move(curve));
-    processor->setOversampleForBindings(benchWaveShaperOversample(oversample));
-    return makeUnique<AudioDSPBenchProcessor>(WTF::move(processor));
+    auto bench = makeUnique<AudioDSPBenchProcessor>();
+#if USE(SWIFT_EMBEDDED)
+    bench->m_waveShaper = makeUnique<AudioDSPSwiftState<WaveShaperProcessorHandleBox>>(makeWaveShaperProcessorHandleBox(sampleRate, numberOfChannels));
+#else
+    bench->m_waveShaper = makeUnique<AudioDSPSwiftState<WaveShaperProcessorHandle>>(makeWaveShaperProcessorHandle(sampleRate, numberOfChannels));
+#endif
+#if USE(SWIFT_EMBEDDED)
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(audioProcessorHandle(bench->m_waveShaper->kernel));
+#else
+    bench->m_swiftProcessor = makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(audioProcessorHandle(bench->m_waveShaper->kernel));
+#endif
+    audioProcessorInitialize(bench->m_swiftProcessor->kernel);
+    waveShaperSetCurve(bench->m_waveShaper->kernel, curve.span());
+    waveShaperSetOversample(bench->m_waveShaper->kernel, oversample);
+    return bench;
 }
 
 std::unique_ptr<AudioDSPBenchProcessor> AudioDSPBenchProcessor::makeCompressor(float sampleRate, unsigned numberOfChannels)
 {
-    return makeUnique<AudioDSPBenchProcessor>(makeUnique<DynamicsCompressor>(sampleRate, numberOfChannels));
+    auto bench = makeUnique<AudioDSPBenchProcessor>();
+    bench->m_compressor = makeUnique<AudioDSPSwiftState<CompressorNodeState>>(makeCompressorNodeState(sampleRate, numberOfChannels));
+    return bench;
 }
 
-AudioDSPBenchProcessor::AudioDSPBenchProcessor(std::unique_ptr<AudioProcessor>&& processor)
-    : m_processor(WTF::move(processor))
+void AudioDSPBenchProcessor::stereoPanToTargetValue(AudioBus& source, AudioBus& destination, float panValue, size_t framesToProcess)
 {
+    WebCore::stereoPanToTargetValue(&source, &destination, panValue, static_cast<ptrdiff_t>(framesToProcess));
 }
 
-AudioDSPBenchProcessor::AudioDSPBenchProcessor(std::unique_ptr<DynamicsCompressor>&& compressor)
-    : m_compressor(WTF::move(compressor))
-{
-}
+AudioDSPBenchProcessor::AudioDSPBenchProcessor() = default;
 
 AudioDSPBenchProcessor::~AudioDSPBenchProcessor() = default;
 
 void AudioDSPBenchProcessor::initialize()
 {
-    ASSERT(m_processor);
-    m_processor->initialize();
+    ASSERT(m_swiftProcessor);
+    audioProcessorInitialize(m_swiftProcessor->kernel);
 }
 
 void AudioDSPBenchProcessor::uninitialize()
 {
-    ASSERT(m_processor);
-    m_processor->uninitialize();
+    ASSERT(m_swiftProcessor);
+    audioProcessorUninitialize(m_swiftProcessor->kernel);
 }
 
 bool AudioDSPBenchProcessor::isInitialized() const
 {
-    ASSERT(m_processor);
-    return m_processor->isInitialized();
+    ASSERT(m_swiftProcessor);
+    return audioProcessorIsInitialized(m_swiftProcessor->kernel);
 }
 
 unsigned AudioDSPBenchProcessor::numberOfChannels() const
 {
-    ASSERT(m_processor);
-    return m_processor->numberOfChannels();
+    ASSERT(m_swiftProcessor);
+    return audioProcessorNumberOfChannels(m_swiftProcessor->kernel);
 }
 
 void AudioDSPBenchProcessor::reset()
 {
     if (m_compressor) {
-        m_compressor->reset();
+        compressorNodeReset(m_compressor->kernel);
         return;
     }
-    ASSERT(m_processor);
-    m_processor->reset();
+    ASSERT(m_swiftProcessor);
+    audioProcessorReset(m_swiftProcessor->kernel);
 }
 
 void AudioDSPBenchProcessor::process(AudioBus& source, AudioBus& destination, size_t framesToProcess)
 {
     if (m_compressor) {
-        m_compressor->process(source, destination, safeCast<unsigned>(framesToProcess));
+        compressorNodeProcess(m_compressor->kernel, &source, &destination, safeCast<unsigned>(framesToProcess));
         return;
     }
-    ASSERT(m_processor);
-    m_processor->process(source, destination, framesToProcess);
+    ASSERT(m_swiftProcessor);
+    audioProcessorProcess(m_swiftProcessor->kernel, &source, &destination, framesToProcess);
 }
 
 double AudioDSPBenchProcessor::tailTime() const
 {
-    ASSERT(m_processor);
-    return m_processor->tailTime();
+    ASSERT(m_swiftProcessor);
+    return audioProcessorTailTime(m_swiftProcessor->kernel);
 }
 
 double AudioDSPBenchProcessor::latencyTime() const
 {
-    ASSERT(m_processor);
-    return m_processor->latencyTime();
+    ASSERT(m_swiftProcessor);
+    return audioProcessorLatencyTime(m_swiftProcessor->kernel);
 }
 
 void AudioDSPBenchProcessor::setBiquadType(BiquadFilterType type)
 {
-    ASSERT(m_processor);
-    downcast<BiquadProcessor>(*m_processor).setType(type);
+    ASSERT(m_biquad);
+    biquadProcessorSetType(m_biquad->kernel, type);
 }
 
 void AudioDSPBenchProcessor::setOversample(OverSampleType oversample)
 {
-    ASSERT(m_processor);
-    downcast<WaveShaperProcessor>(*m_processor).setOversampleForBindings(benchWaveShaperOversample(oversample));
+    ASSERT(m_waveShaper);
+    waveShaperSetOversample(m_waveShaper->kernel, oversample);
 }
 
 void AudioDSPBenchProcessor::getFrequencyResponse(std::span<const float> frequencyHz, std::span<float> magResponse, std::span<float> phaseResponse)
 {
-    ASSERT(m_processor);
-    if (auto* biquad = dynamicDowncast<BiquadProcessor>(*m_processor)) {
-        biquad->getFrequencyResponse(frequencyHz, magResponse, phaseResponse);
+    if (m_iir) {
+        computeFrequencyResponseOnDisjointArrays(frequencyHz, magResponse, phaseResponse, [&](auto frequencies, auto magnitudes, auto phases) {
+            iirProcessorFrequencyResponse(m_iir->kernel, frequencies, magnitudes, phases);
+        });
         return;
     }
-    downcast<IIRProcessor>(*m_processor).getFrequencyResponse(frequencyHz, magResponse, phaseResponse);
+    ASSERT(m_biquad);
+    auto responseKernel = biquadProcessorResponseKernel(m_biquad->kernel);
+    computeFrequencyResponseOnDisjointArrays(frequencyHz, magResponse, phaseResponse, [&](auto frequencies, auto magnitudes, auto phases) {
+        biquadFrequencyResponse(responseKernel, frequencies, magnitudes, phases);
+    });
 }
 
 AudioParam& AudioDSPBenchProcessor::parameter(unsigned index)
 {
-    ASSERT(m_processor);
-    if (auto* delay = dynamicDowncast<DelayProcessor>(*m_processor)) {
-        RELEASE_ASSERT(!index);
-        return delay->delayTime();
-    }
-    auto& biquad = downcast<BiquadProcessor>(*m_processor);
-    switch (index) {
-    case 0:
-        return biquad.parameter1();
-    case 1:
-        return biquad.parameter2();
-    case 2:
-        return biquad.parameter3();
-    default:
-        RELEASE_ASSERT(index == 3);
-        return biquad.parameter4();
-    }
+    return m_parameters[index].get();
 }
 
 bool AudioDSPBenchProcessor::hasSampleAccurateValues() const
 {
-    ASSERT(m_processor);
-    return downcast<BiquadProcessor>(*m_processor).hasSampleAccurateValues();
+    ASSERT(m_biquad);
+    return biquadProcessorHasSampleAccurateValues(m_biquad->kernel);
 }
 
 bool AudioDSPBenchProcessor::shouldUseARate() const
 {
-    ASSERT(m_processor);
-    return downcast<BiquadProcessor>(*m_processor).shouldUseARate();
+    ASSERT(m_biquad);
+    return biquadProcessorShouldUseARate(m_biquad->kernel);
 }
 
 void AudioDSPBenchProcessor::setParameter(CompressorParameter parameter, float value)
 {
     ASSERT(m_compressor);
-    m_compressor->setParameterValue(static_cast<unsigned>(parameter), value);
+    compressorNodeSetParameter(m_compressor->kernel, static_cast<unsigned>(parameter), value);
 }
 
 } // namespace WebCore

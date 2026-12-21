@@ -31,6 +31,7 @@
 
 #include "BaseAudioContext.h"
 #include "ExceptionOr.h"
+#include "WebCore-Swift.h"
 #include <JavaScriptCore/Float32Array.h>
 #include <wtf/TZoneMallocInlines.h>
 
@@ -57,17 +58,32 @@ ExceptionOr<Ref<BiquadFilterNode>> BiquadFilterNode::create(BaseAudioContext& co
 
 BiquadFilterNode::BiquadFilterNode(BaseAudioContext& context)
     : AudioBasicProcessorNode(context, NodeTypeBiquadFilter)
+    , m_frequency(AudioParam::create(context, "frequency"_s, 350.0, 0.0, 0.5 * context.sampleRate(), AutomationRate::ARate))
+    , m_q(AudioParam::create(context, "Q"_s, 1, -FLT_MAX, FLT_MAX, AutomationRate::ARate))
+    , m_gain(AudioParam::create(context, "gain"_s, 0.0, -FLT_MAX, 40 * std::log10(std::numeric_limits<float>::max()), AutomationRate::ARate))
+    , m_detune(AudioParam::create(context, "detune"_s, 0.0, -153600, 153600, AutomationRate::ARate))
+#if USE(SWIFT_EMBEDDED)
+    , m_biquadProcessor(makeUnique<AudioDSPSwiftState<BiquadProcessorHandleBox>>(makeBiquadProcessorHandleBox(context.sampleRate(), 1, m_frequency.ptr(), m_q.ptr(), m_gain.ptr(), m_detune.ptr())))
+#else
+    , m_biquadProcessor(makeUnique<AudioDSPSwiftState<BiquadProcessorHandle>>(makeBiquadProcessorHandle(context.sampleRate(), 1, m_frequency.ptr(), m_q.ptr(), m_gain.ptr(), m_detune.ptr())))
+#endif
 {
     // Initially setup as lowpass filter.
-    lazyInitialize(m_processor, makeUnique<BiquadProcessor>(context, context.sampleRate(), 1, false));
+#if USE(SWIFT_EMBEDDED)
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(audioProcessorHandle(m_biquadProcessor->kernel)));
+#else
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(audioProcessorHandle(m_biquadProcessor->kernel)));
+#endif
 
     // Initialize so that AudioParams can be processed.
     initialize();
 }
 
+BiquadFilterNode::~BiquadFilterNode() = default;
+
 BiquadFilterType BiquadFilterNode::type() const
 {
-    return const_cast<BiquadFilterNode*>(this)->biquadProcessor()->type();
+    return biquadProcessorType(m_biquadProcessor->kernel);
 }
 
 void BiquadFilterNode::setType(BiquadFilterType type)
@@ -75,19 +91,25 @@ void BiquadFilterNode::setType(BiquadFilterType type)
     ASSERT(isMainThread());
 
     // Synchronize with any graph changes or changes to channel configuration since
-    // BiquadProcessor::setType() may iterate the processor's kernels via reset().
+    // the processor's setType may iterate its kernels via reset().
     Locker contextLocker { context().graphLock() };
-    protect(biquadProcessor())->setType(type);
+    biquadProcessorSetType(m_biquadProcessor->kernel, type);
 }
 
 ExceptionOr<void> BiquadFilterNode::getFrequencyResponse(const Ref<Float32Array>& frequencyHz, const Ref<Float32Array>& magResponse, const Ref<Float32Array>& phaseResponse)
 {
     auto length = frequencyHz->length();
-    if (magResponse->length() != length || phaseResponse->length() != length)
-        return Exception { ExceptionCode::InvalidAccessError, "The arrays passed as arguments must have the same length"_s };
+    if (auto check = checkResponseLengths(length, magResponse->length(), phaseResponse->length()); check.hasException())
+        return check.releaseException();
 
-    if (length)
-        protect(biquadProcessor())->getFrequencyResponse(frequencyHz->typedSpan(), magResponse->typedMutableSpan(), phaseResponse->typedMutableSpan());
+    if (!length)
+        return { };
+
+    // A kernel apart from the rendering thread's, with the coefficients of the parameters' current values.
+    auto responseKernel = biquadProcessorResponseKernel(m_biquadProcessor->kernel);
+    computeFrequencyResponseOnDisjointArrays(frequencyHz->typedSpan(), magResponse->typedMutableSpan(), phaseResponse->typedMutableSpan(), [&](auto frequencies, auto magnitudes, auto phases) {
+        biquadFrequencyResponse(responseKernel, frequencies, magnitudes, phases);
+    });
     return { };
 }
 

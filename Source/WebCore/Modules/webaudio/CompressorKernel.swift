@@ -1,34 +1,56 @@
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2011 Google Inc. All rights reserved.
+// Copyright (C) 2020 Apple Inc. All rights reserved.
 // Copyright (C) 2026 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
 // are met:
-// 1. Redistributions of source code must retain the above copyright
+// 1.  Redistributions of source code must retain the above copyright
 //    notice, this list of conditions and the following disclaimer.
-// 2. Redistributions in binary form must reproduce the above copyright
+// 2.  Redistributions in binary form must reproduce the above copyright
 //    notice, this list of conditions and the following disclaimer in the
 //    documentation and/or other materials provided with the distribution.
 //
-// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
-// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
-// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
-// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
-// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
-// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
-// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
-// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
-// POSSIBILITY OF SUCH DAMAGE.
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+// ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// DynamicsCompressorKernel's processing.
-//
-// FIXME: (rdar://186723514) Receiving a std::span safely.
-// Each @_expose(Cxx) function views its std::span parameters through Span(_unsafeCxxSpan:). The C++ caller owns every
-// buffer, allocated at its length for the call; nothing else writes one during it (the Swift calls no C++) or reads an
-// output; the elements have no invalid bit patterns; and no input overlaps an output (an input that is the output comes
-// as an empty span, see inputUnlessOutput).
+// DynamicsCompressor's and DynamicsCompressorKernel's processing.
 
+internal import WebCore_Private.Core.AudioBus
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
 // These imports make the operators JavaScriptCore declares visible before WebCore's C++ operators are
@@ -39,7 +61,6 @@ internal import JavaScriptCore_Private.Cxx.WasmInstanceAnchor
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-public import WebCore_Private.AudioDSPBoundaryTypes
 internal import wtf.Core.Stopwatch
 
 #if canImport(Darwin)
@@ -71,8 +92,7 @@ private let defaultPreDelayFrames = 256
 // Metering hits peaks instantly, but releases this fast (in seconds).
 private let meteringReleaseTimeConstant: Float = 0.325
 
-// WTF's piOverTwoFloat. Float.pi is not used: -O inlines the SDK's value and -Onone calls the OS's,
-// which can differ in the last bit.
+// WTF's piOverTwoFloat: π/2 rounded to the nearest Float (Float.pi rounds toward zero).
 private let piOverTwoFloat: Float = 0x1.921fb6p0
 
 // AudioUtilities::linearToDecibels and decibelsToLinear. Clang and Swift -O turn powf(10, y) into __exp10f;
@@ -118,7 +138,7 @@ private func polynomialCoefficient(
 @_expose(Cxx)
 public struct CompressorKernel {
     private let sampleRate: Float
-    private var numberOfChannels: UInt32
+    let numberOfChannels: UInt32
 
     private var detectorAverage: Float = 0
     private var compressorGain: Float = 1
@@ -155,12 +175,6 @@ public struct CompressorKernel {
 
     var latencyFrames: UInt32 { lastPreDelayFrames }
     var currentMeteringGain: Float { meteringGain }
-
-    mutating func setNumberOfChannels(_ count: UInt32) {
-        if numberOfChannels == count { return }
-        numberOfChannels = count
-        zeroPreDelay()
-    }
 
     mutating func reset() {
         detectorAverage = 0
@@ -544,80 +558,207 @@ public struct CompressorKernel {
     }
 }
 
-/// Creates a compressor kernel for `numberOfChannels` channels at `sampleRate`.
-@_expose(Cxx)
-public func makeCompressorKernel(_ sampleRate: Float, _ numberOfChannels: UInt32) -> CompressorKernel {
-    CompressorKernel(sampleRate: sampleRate, numberOfChannels: numberOfChannels)
+/// The parameters of a compressor, with their indices in its parameter array.
+///
+/// AudioDSPBenchProcessor::CompressorParameter repeats the first five.
+enum CompressorParameter: Int {
+    case threshold = 0
+    case knee = 1
+    case ratio = 2
+    case attack = 3
+    case release = 4
+    case preDelay = 5
+    case releaseZone1 = 6
+    case releaseZone2 = 7
+    case releaseZone3 = 8
+    case releaseZone4 = 9
+    case postGain = 10
+    case effectBlend = 11
+    case reduction = 12
 }
 
-/// Compresses the first `framesToProcess` frames (rounded down to a multiple of 32) of two channels and returns the
-/// metering gain;
-/// the two sources may be the same buffer.
+/// The compressor that DynamicsCompressorNode and the DSP benchmarks own: its tweakable parameters and its kernel.
+///
+/// CompressorNodeState implements a flexible audio dynamics compression effect such as
+/// is commonly used in musical production and game audio. It lowers the volume
+/// of the loudest parts of the signal and raises the volume of the softest parts,
+/// making the sound richer, fuller, and more controlled.
 @_expose(Cxx)
-public func compressorProcess(
-    _ kernel: inout CompressorKernel,
-    _ sourceLeft: AudioDSPSpanConstFloat,
-    _ sourceRight: AudioDSPSpanConstFloat,
-    _ destinationLeft: AudioDSPSpanFloat,
-    _ destinationRight: AudioDSPSpanFloat,
-    _ framesToProcess: UInt32,
-    _ dbThreshold: Float,
-    _ dbKnee: Float,
-    _ ratio: Float,
-    _ attackTime: Float,
-    _ releaseTime: Float,
-    _ preDelayTime: Float,
-    _ dbPostGain: Float,
-    _ effectBlend: Float,
-    _ releaseZone1: Float,
-    _ releaseZone2: Float,
-    _ releaseZone3: Float,
-    _ releaseZone4: Float
-) -> Float {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let sourceLeftSpan = unsafe Span<Float>(_unsafeCxxSpan: sourceLeft)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let sourceRightSpan = unsafe Span<Float>(_unsafeCxxSpan: sourceRight)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var destinationLeftSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destinationLeft)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var destinationRightSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destinationRight)
-    kernel.process(
-        sourceLeftSpan,
-        sourceRightSpan,
-        &destinationLeftSpan,
-        &destinationRightSpan,
-        Int(framesToProcess),
-        dbThreshold,
-        dbKnee,
-        ratio,
-        attackTime,
-        releaseTime,
-        preDelayTime,
-        dbPostGain,
-        effectBlend,
-        releaseZone1,
-        releaseZone2,
-        releaseZone3,
-        releaseZone4
-    )
-    return kernel.currentMeteringGain
+public struct CompressorNodeState {
+    private let sampleRate: Float
+    // parameters holds the tweakable compressor parameters.
+    private var parameters = InlineArray<13, Float>(repeating: 0)
+
+    // The core compressor.
+    private var kernel: CompressorKernel
+
+    init(sampleRate: Float, numberOfChannels: UInt32) {
+        self.sampleRate = sampleRate
+        kernel = CompressorKernel(sampleRate: sampleRate, numberOfChannels: numberOfChannels)
+
+        // Initializes compressor to default values.
+        self[.threshold] = -24 // dB
+        self[.knee] = 30 // dB
+        self[.ratio] = 12 // unit-less
+        self[.attack] = 0.003 // seconds
+        self[.release] = 0.250 // seconds
+        self[.preDelay] = 0.006 // seconds
+
+        // Release zone values 0 -> 1.
+        self[.releaseZone1] = 0.09
+        self[.releaseZone2] = 0.16
+        self[.releaseZone3] = 0.42
+        self[.releaseZone4] = 0.98
+
+        self[.postGain] = 0 // dB
+        self[.reduction] = 0 // dB
+
+        // Linear crossfade (0 -> 1).
+        self[.effectBlend] = 1
+    }
+
+    /// The amount, in decibels, by which the last process compressed the signal.
+    var reduction: Float { self[.reduction] }
+
+    var latencyTime: Double { Double(kernel.latencyFrames) / Double(sampleRate) }
+
+    private subscript(_ parameter: CompressorParameter) -> Float {
+        get { parameters[parameter.rawValue] }
+        set { parameters[parameter.rawValue] = newValue }
+    }
+
+    mutating func setParameter(_ parameter: CompressorParameter, _ value: Float) {
+        self[parameter] = value
+    }
+
+    /// The parameter at `index`, as the C++ callers number them; the indices past the last parameter are ignored.
+    mutating func setParameter(_ index: UInt32, _ value: Float) {
+        let index = Int(index)
+        assert(index < parameters.count)
+        if index < parameters.count {
+            parameters[index] = value
+        }
+    }
+
+    mutating func reset() {
+        kernel.reset()
+    }
+
+    /// Compresses sourceBus into destinationBus and keeps the metering gain as the reduction.
+    ///
+    /// Only the first `framesToProcess` frames (rounded down to a multiple of 32) are compressed. The source has one
+    /// or two channels and the destination has two; other channel counts output silence.
+    mutating func process(_ sourceBus: WebCore.AudioBus, _ destinationBus: WebCore.AudioBus, _ framesToProcess: UInt32) {
+        // Though numberOfChannels is retrived from destinationBus, we still name it numberOfChannels instead of numberOfDestinationChannels.
+        // It's because we internally match sourceChannels's size to destinationBus by channel up/down mix. Thus we need numberOfChannels
+        // to do the loop work for both m_sourceChannels and m_destinationChannels.
+
+        let numberOfChannels = destinationBus.numberOfChannels()
+        let numberOfSourceChannels = sourceBus.numberOfChannels()
+
+        assert(numberOfChannels == kernel.numberOfChannels && numberOfSourceChannels != 0)
+
+        if numberOfChannels != kernel.numberOfChannels || numberOfSourceChannels == 0 {
+            destinationBus.zero()
+            return
+        }
+
+        if numberOfChannels != 2 {
+            // FIXME : support other number of channels.
+            assertionFailure()
+            destinationBus.zero()
+            return
+        }
+
+        let dbThreshold = self[.threshold]
+        let dbKnee = self[.knee]
+        let ratio = self[.ratio]
+        let attackTime = self[.attack]
+        let releaseTime = self[.release]
+        let preDelayTime = self[.preDelay]
+
+        // This is effectively a master volume on the compressed signal (pre-blending).
+        let dbPostGain = self[.postGain]
+
+        // Linear blending value from dry to completely processed (0 -> 1)
+        // 0 means the signal is completely unprocessed.
+        // 1 mixes in only the compressed signal.
+        let effectBlend = self[.effectBlend]
+
+        let releaseZone1 = self[.releaseZone1]
+        let releaseZone2 = self[.releaseZone2]
+        let releaseZone3 = self[.releaseZone3]
+        let releaseZone4 = self[.releaseZone4]
+
+        // Apply compression to the source signal.
+        // Simply duplicate mono channel input data to right channel for stereo processing.
+        sourceBus.withStereoChannels(writingTo: destinationBus) { sourceLeft, sourceRight, destinationLeft, destinationRight in
+            kernel.process(
+                sourceLeft,
+                sourceRight,
+                &destinationLeft,
+                &destinationRight,
+                Int(framesToProcess),
+                dbThreshold,
+                dbKnee,
+                ratio,
+                attackTime,
+                releaseTime,
+                preDelayTime,
+                dbPostGain,
+                effectBlend,
+                releaseZone1,
+                releaseZone2,
+                releaseZone3,
+                releaseZone4
+            )
+        }
+
+        // Update the compression amount.
+        self[.reduction] = kernel.currentMeteringGain
+    }
+}
+
+/// DynamicsCompressorNode::tailTime(), in seconds.
+///
+/// The reduction value of the compressor is computed from the gain using an exponential filter
+/// with a time constant of |meteringReleaseTimeConstant|. We need to keep he compressor running
+/// for some time after the inputs go away so that the reduction value approaches 0. This is a
+/// tradeoff between how long we keep the node alive and how close we approach the final value.
+/// A value of 5 to 10 times the time constant is a reasonable trade-off.
+var compressorTailTime: Double { Double(5 * meteringReleaseTimeConstant) }
+
+/// Creates a compressor for `numberOfChannels` channels at `sampleRate`, with the default parameters.
+@_expose(Cxx)
+public func makeCompressorNodeState(_ sampleRate: Float, _ numberOfChannels: UInt32) -> CompressorNodeState {
+    CompressorNodeState(sampleRate: sampleRate, numberOfChannels: numberOfChannels)
+}
+
+/// Sets the parameter at `index`; the indices past the last parameter are ignored.
+@_expose(Cxx)
+public func compressorNodeSetParameter(_ state: inout CompressorNodeState, _ index: UInt32, _ value: Float) {
+    state.setParameter(index, value)
 }
 
 /// Resets the kernel to its initial state.
 @_expose(Cxx)
-public func compressorReset(_ kernel: inout CompressorKernel) {
-    kernel.reset()
+public func compressorNodeReset(_ state: inout CompressorNodeState) {
+    state.reset()
 }
 
-/// Sets the channel count; a change clears the pre-delay lines.
+/// Compresses sourceBus into destinationBus, as CompressorNodeState.process does.
 @_expose(Cxx)
-public func compressorSetNumberOfChannels(_ kernel: inout CompressorKernel, _ numberOfChannels: UInt32) {
-    kernel.setNumberOfChannels(numberOfChannels)
+public func compressorNodeProcess(
+    _ state: inout CompressorNodeState,
+    _ sourceBus: WebCore.AudioBus,
+    _ destinationBus: WebCore.AudioBus,
+    _ framesToProcess: UInt32
+) {
+    state.process(sourceBus, destinationBus, framesToProcess)
 }
 
-/// The look-ahead delay in frames.
+/// DynamicsCompressorNode::latencyTime(): the look-ahead delay in seconds.
 @_expose(Cxx)
-public func compressorLatencyFrames(_ kernel: borrowing CompressorKernel) -> UInt32 {
-    kernel.latencyFrames
+public func compressorNodeLatencyTime(_ state: borrowing CompressorNodeState) -> Double {
+    state.latencyTime
 }

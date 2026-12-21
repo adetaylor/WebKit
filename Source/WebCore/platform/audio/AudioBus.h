@@ -47,7 +47,7 @@ enum class ChannelInterpretation {
     Discrete,
 };
 
-class AudioBus final : public ThreadSafeRefCounted<AudioBus> {
+class SWIFT_PRIVATE_FILEID("WebCore/AudioBus.swift") AudioBus final : public ThreadSafeRefCounted<AudioBus> {
     WTF_MAKE_NONCOPYABLE(AudioBus);
 public:
     enum {
@@ -78,14 +78,21 @@ public:
 
     AudioChannel* channel(unsigned channel) LIFETIME_BOUND { return m_channels[channel].get(); }
     const AudioChannel* channel(unsigned channel) const LIFETIME_BOUND { return m_channels[channel].get(); }
-    NODELETE AudioChannel* channelByType(unsigned type) LIFETIME_BOUND;
-    NODELETE const AudioChannel* channelByType(unsigned type) const LIFETIME_BOUND;
+    AudioChannel* channelByType(unsigned type) LIFETIME_BOUND
+    {
+        int index = channelIndexByType(type);
+        return index < 0 ? nullptr : channel(index);
+    }
 
     // By-value accessors over a channel, so Swift never imports AudioChannel as a reference.
     std::span<const float> channelSpan(unsigned i) const LIFETIME_BOUND { return m_channels[i]->span(); }
     std::span<float> mutableChannelSpan(unsigned i) LIFETIME_BOUND { return m_channels[i]->mutableSpan(); }
     bool channelIsSilent(unsigned i) const { return m_channels[i]->isSilent(); }
-    void zeroChannel(unsigned i) { m_channels[i]->zero(); }
+    void zeroChannel(unsigned i)
+    {
+        RELEASE_ASSERT(!m_lentReaders && !m_isLentForWriting);
+        m_channels[i]->zero();
+    }
     bool isSameBus(const AudioBus& other) const { return this == &other; }
 
     // Number of sample-frames
@@ -161,9 +168,14 @@ private:
 
     AudioBus(unsigned numberOfChannels, size_t length, bool allocate);
 
-    void speakersSumFromByUpMixing(const AudioBus&);
-    void speakersSumFromByDownMixing(const AudioBus&);
-    void discreteSumFrom(const AudioBus&);
+    // The index of the channel of the given type in the canonical layout, or -1 when this bus has none.
+    NODELETE int channelIndexByType(unsigned type) const;
+
+    // By value, so that Swift never reads m_channels, which copies it.
+    void setChannelLength(unsigned i, size_t length) { m_channels[i]->setLength(length); }
+
+    // The mixdown of createByMixingToMono into this new mono bus, from a bus of any number of channels but one.
+    void mixToMonoFrom(const AudioBus& sourceBus);
 
     size_t m_length;
     Vector<std::unique_ptr<AudioChannel>> m_channels;
@@ -171,7 +183,15 @@ private:
     float m_busGain { 1 };
     bool m_isFirstTime { 0 };
     float m_sampleRate { 0 }; // 0.0 if unknown or N/A
+
+    // Views of the channels Swift has lent out: any number of read-only ones, or the views one render writes through.
+    unsigned m_lentReaders { 0 };
+    bool m_isLentForWriting { false };
 };
+
+using RefPtrAudioBus = RefPtr<AudioBus>;
+// For AudioBus.swift's create statics, which return one.
+using RefAudioBus = Ref<AudioBus>;
 
 } // WebCore
 

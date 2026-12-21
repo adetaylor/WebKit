@@ -63,7 +63,6 @@ namespace WebCore {
 
 class MediaSourcePrivate;
 class SharedBuffer;
-class TrackBuffer;
 class TrackInfo;
 class TimeRanges;
 

@@ -44,6 +44,7 @@ class WEBCORE_EXPORT SharedRoutingArbitratorToken : public CanMakeWeakPtr<Shared
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(SharedRoutingArbitratorToken);
 public:
     NODELETE static UniqueRef<SharedRoutingArbitratorToken> create();
+    ~SharedRoutingArbitratorToken();
     uint64_t logIdentifier() const;
 private:
     friend UniqueRef<SharedRoutingArbitratorToken> WTF::makeUniqueRefWithoutFastMallocCheck<SharedRoutingArbitratorToken>();
@@ -52,12 +53,25 @@ private:
 };
 
 using SharedRoutingArbitrationCallbackBox = CompletionHandlerBox<void(AudioSessionRoutingArbitrationError, AudioSessionRoutingArbitrationClient::DefaultRouteChanged)>;
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it spells the parameter with this alias.
+using SharedRoutingArbitrationCallbackArgument = WTF::MoveOnlyArgument<AudioSessionRoutingArbitrationClient::ArbitrationCallback>;
 
-// SharedRoutingArbitrationHolder's entries, implemented in Swift.
+// SharedRoutingArbitratorState's entries, implemented in SharedRoutingArbitrator.swift. A token is its logIdentifier().
 // Main thread only: each box is called on the thread that made it.
-SWIFT_UNSAFE void sharedRoutingArbitrationPark(uint64_t token, SharedRoutingArbitrationCallbackBox&);
+SWIFT_UNSAFE void sharedRoutingArbitrationEnqueue(uint64_t token, SharedRoutingArbitrationCallbackBox&);
 SWIFT_UNSAFE void sharedRoutingArbitrationComplete(AudioSessionRoutingArbitrationError, bool routeChanged);
 SWIFT_UNSAFE bool sharedRoutingArbitrationEnd(uint64_t token);
+SWIFT_UNSAFE bool sharedRoutingArbitrationIsLive(uint64_t token);
+SWIFT_UNSAFE bool sharedRoutingArbitrationIsSetupOngoing();
+using SharedRoutingArbitrationOptionalCategory = std::optional<AudioSessionCategory>;
+SWIFT_UNSAFE bool sharedRoutingArbitrationGrantIfCovered(uint64_t token, SharedRoutingArbitrationOptionalCategory current, AudioSessionCategory requested, SharedRoutingArbitrationCallbackArgument);
+SWIFT_UNSAFE void sharedRoutingArbitrationTokenDestroyed(uint64_t token);
+int sharedRoutingArbitrationArbiterCategory(AudioSessionCategory);
+
+inline void sharedRoutingArbitrationEnqueue(uint64_t token, AudioSessionRoutingArbitrationClient::ArbitrationCallback&& callback)
+{
+    sharedRoutingArbitrationEnqueue(token, SharedRoutingArbitrationCallbackBox::create(WTF::move(callback)).get());
+}
 
 class WEBCORE_EXPORT SharedRoutingArbitrator {
 public:
@@ -79,10 +93,7 @@ private:
     NODELETE WTFLogChannel& logChannel() const;
 
     std::optional<AudioSession::CategoryType> m_currentCategory { AudioSession::CategoryType::None };
-    WeakHashSet<SharedRoutingArbitratorToken> m_tokens;
-    Vector<ArbitrationCallback> m_enqueuedCallbacks;
     RefPtr<const Logger> m_logger;
-    bool m_setupArbitrationOngoing { false };
 };
 
 }

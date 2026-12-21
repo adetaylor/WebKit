@@ -44,7 +44,10 @@ class AudioNodeOutput;
 
 enum class AutomationRateMode : bool { Fixed, Variable };
 
-class WEBCORE_EXPORT AudioParam final
+// What Swift's AudioParam::smooth() and hasSampleAccurateValues() read, in one C++ call each.
+struct AudioParamSmoothInput { bool hasContext; std::optional<float> timelineValue; };
+
+class SWIFT_PRIVATE_FILEID("WebCore/AudioParam.swift") WEBCORE_EXPORT AudioParam final
     : public AudioSummingJunction
     , public ThreadSafeRefCounted<AudioParam, WTF::DestructionThread::Main>
 #if !RELEASE_LOG_DISABLED
@@ -54,29 +57,6 @@ class WEBCORE_EXPORT AudioParam final
     WTF_MAKE_TZONE_ALLOCATED(AudioParam);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioParam);
 public:
-#if !RELEASE_LOG_DISABLED
-    // Non-template wrappers over the variadic Logger templates, which Swift cannot call.
-    bool shouldLogFromSwift(WTFLogLevel level) const { return logger().willLog(const_cast<AudioParam*>(this)->logChannel(), level, std::nullopt); }
-    void logFromSwift(WTFLogLevel level, const String& function, const String& message) const
-    {
-        auto& channel = const_cast<AudioParam*>(this)->logChannel();
-        auto functionUTF8 = function.ascii();
-        auto site = Logger::LogSiteIdentifier(logClassName(), functionUTF8.data(), logIdentifier());
-        switch (level) {
-        case WTFLogLevel::Always: logger().logAlways(channel, site, message); break;
-        case WTFLogLevel::Error: logger().error(channel, site, message); break;
-        case WTFLogLevel::Warning: logger().warning(channel, site, message); break;
-        case WTFLogLevel::Info: logger().info(channel, site, message); break;
-        case WTFLogLevel::Debug: logger().debug(channel, site, message); break;
-        }
-    }
-#endif
-    // A plain C++ accessor Swift reads, and one that returns the bus retained.
-    AudioBus& rawSummingBus() const { return m_summingBus.get(); }
-    AudioBus& summingBusForSwift() const SWIFT_RETURNS_RETAINED { return m_summingBus.copyRef().leakRef(); }
-    static constexpr double SmoothingConstant = 0.05;
-    static constexpr double SnapThreshold = 0.001;
-
     static Ref<AudioParam> create(BaseAudioContext& context, const String& name, float defaultValue, float minValue, float maxValue, AutomationRate automationRate, AutomationRateMode automationRateMode = AutomationRateMode::Variable)
     {
         return adoptRef(*new AudioParam(context, name, defaultValue, minValue, maxValue, automationRate, automationRateMode));
@@ -120,19 +100,24 @@ public:
     void resetSmoothedValue() { m_smoothedValue = m_value; }
 
     // Parameter automation.    
-    ExceptionOr<AudioParam&> setValueAtTime(float value, double startTime);
-    ExceptionOr<AudioParam&> linearRampToValueAtTime(float value, double endTime);
-    ExceptionOr<AudioParam&> exponentialRampToValueAtTime(float value, double endTime);
-    ExceptionOr<AudioParam&> setTargetAtTime(float target, double startTime, float timeConstant);
-    ExceptionOr<AudioParam&> setValueCurveAtTime(Vector<float>&& curve, double startTime, double duration);
-    ExceptionOr<AudioParam&> cancelScheduledValues(double cancelTime);
-    ExceptionOr<AudioParam&> cancelAndHoldAtTime(double cancelTime);
+    ExceptionOr<Ref<AudioParam>> setValueAtTime(float value, double startTime);
+    ExceptionOr<Ref<AudioParam>> linearRampToValueAtTime(float value, double endTime);
+    ExceptionOr<Ref<AudioParam>> exponentialRampToValueAtTime(float value, double endTime);
+    ExceptionOr<Ref<AudioParam>> setTargetAtTime(float target, double startTime, float timeConstant);
+    ExceptionOr<Ref<AudioParam>> setValueCurveAtTime(Vector<float>&& curve, double startTime, double duration);
+    ExceptionOr<Ref<AudioParam>> cancelScheduledValues(double cancelTime);
+    ExceptionOr<Ref<AudioParam>> cancelAndHoldAtTime(double cancelTime);
 
     bool hasSampleAccurateValues() const;
-    
+
+    ALWAYS_INLINE AudioParamSmoothInput smoothInputFromSwift() { auto* c = context(); return c ? AudioParamSmoothInput { true, timelineValueForContextTime(*c) } : AudioParamSmoothInput { false, std::nullopt }; }
+    ALWAYS_INLINE bool timelineHasValuesFromSwift() const { auto* c = context(); return c && m_timeline.hasValues(c->currentSampleFrame(), c->sampleRate()); }
+
     // Calculates numberOfValues parameter values starting at the context's current time.
     // Must be called in the context's render thread.
-    void calculateSampleAccurateValues(std::span<float> values);
+    void calculateSampleAccurateValues(std::span<float> values NOESCAPE);
+    // FIXME: Remove this overload when Swift's MutableSpan has a sub-span that is neither deprecated nor underscored.
+    void calculateSampleAccurateValues(std::span<float> values NOESCAPE, size_t count);
 
     // Connect an audio-rate signal to control this parameter.
     // Checks only this context's lock, not the output's node's: SWIFT_UNSAFE; Swift connects through AudioNode::connectOutput.
@@ -143,9 +128,25 @@ protected:
     AudioParam(BaseAudioContext&, const String&, float defaultValue, float minValue, float maxValue, AutomationRate, AutomationRateMode);
 
 private:
+    // FIXME: INFO_LOG is a variadic template, which Swift cannot call: these are connect()'s and disconnect()'s lines.
+    void logConnectFromSwift(AudioNodeOutput&);
+    void logDisconnectFromSwift(AudioNodeOutput&);
+
     // sampleAccurate corresponds to a-rate (audio rate) vs. k-rate in the Web Audio specification.
     void calculateFinalValues(std::span<float> values, bool sampleAccurate);
     void calculateTimelineValues(std::span<float> values);
+
+    // FIXME: Swift cannot see m_timeline, since AudioParamTimeline.h is excluded from the WebCore_Private module.
+    std::optional<float> timelineValueForContextTime(BaseAudioContext&);
+
+    // The automation setters' calls into m_timeline, which Swift cannot see, each returning this parameter or the timeline's exception.
+    ExceptionOr<Ref<AudioParam>> timelineSetValueAtTime(float value, double startTime);
+    ExceptionOr<Ref<AudioParam>> timelineLinearRampToValueAtTime(float value, double endTime, double currentTime);
+    ExceptionOr<Ref<AudioParam>> timelineExponentialRampToValueAtTime(float value, double endTime, double currentTime);
+    ExceptionOr<Ref<AudioParam>> timelineSetTargetAtTime(float target, double startTime, float timeConstant);
+    ExceptionOr<Ref<AudioParam>> timelineCancelScheduledValues(double cancelTime);
+    ExceptionOr<Ref<AudioParam>> timelineCancelAndHoldAtTime(double cancelTime);
+    ExceptionOr<Ref<AudioParam>> timelineResult(ExceptionOr<void>&&);
 
 #if !RELEASE_LOG_DISABLED
     const Logger& logger() const final { return m_logger.get(); }
@@ -175,6 +176,6 @@ private:
 } SWIFT_SHARED_REFERENCE(.swiftRef, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so its signatures name this alias.
-using AudioParamExceptionOr = ExceptionOr<AudioParam&>;
+using AudioParamExceptionOr = ExceptionOr<Ref<AudioParam>>;
 
 } // namespace WebCore

@@ -1,67 +1,45 @@
+/*
+ * Copyright (C) 2012 Google Inc. All rights reserved.
+ * Copyright (C) 2026 Apple Inc. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1.  Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2.  Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS'' AND ANY
+ * EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+ * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+ * DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ * ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #pragma once
-// The C++ that the node-owned Swift state calls. A ThreadSafeRefCounted SWIFT_SHARED_REFERENCE with a real retain and
-// release, not a SWIFT_IMMORTAL_REFERENCE. The node owns it by Ref<OscillatorScheduling>; the node's destructor calls
-// detach() (clears the back-pointer), and every method that needs the node returns early when it is null.
-#include "AudioBus.h"
-#include "AudioParam.h"
-#include <array>
-#include <atomic>
-#include <span>
-#include <wtf/Assertions.h>
-#include <wtf/FixedVector.h>
-#include <wtf/Ref.h>
-#include <wtf/SwiftBridging.h>
-#include <wtf/ThreadSafeRefCounted.h>
+
+#include <cstddef>
 
 namespace WebCore {
 
-class AudioScheduledSourceNode;
-
-// updateSchedulingInfo's three out-parameters, as a by-value result: a @cxx function takes no reference parameters.
+// What AudioScheduledSourceNode::schedulingInfo() returns.
+// quantumFrameOffset: Offset frame in this time quantum to start rendering.
+// nonSilentFramesToProcess: Number of frames rendering non-silence (will be <= quantumFrameSize).
+// startFrameOffset : The fractional frame offset from quantumFrameOffset and the actual starting
+//                    time of the source. This is non-zero only when transitioning from the
+//                    SCHEDULED_STATE to the PLAYING_STATE.
+// FIXME: updateSchedulingInfo's three out-parameters, as a by-value result: a @cxx function takes no reference parameters.
 struct SchedulingResult {
     size_t quantumFrameOffset;
     size_t nonSilentFramesToProcess;
     double startFrameOffset;
-};
-
-class SWIFT_SHARED_REFERENCE(.retainGlue, .releaseGlue) OscillatorScheduling : public ThreadSafeRefCounted<OscillatorScheduling> {
-public:
-    // The shared-reference import's retain and release: ThreadSafeRefCounted's atomic count.
-    SWIFT_UNSAFE void retainGlue() const { ref(); }
-    SWIFT_UNSAFE void releaseGlue() const { deref(); }
-    static Ref<OscillatorScheduling> create(AudioScheduledSourceNode& node, size_t scratchFrames) { return adoptRef(*new OscillatorScheduling(node, scratchFrames)); }
-    // Node destructor (graph lock held, process not running): after this no call here reaches the node.
-    void detach() { m_node.store(nullptr, std::memory_order_release); }
-
-    // AudioScheduledSourceNode::updateSchedulingInfo with the bus writes removed: it only decides. Swift zeroes
-    // [0, quantumFrameOffset) and [quantumFrameOffset + nonSilentFramesToProcess, framesToProcess) through its own span;
-    // the "output silence" returns leave nonSilentFramesToProcess == 0 and Swift calls AudioBus::zero() (no span live then).
-    // Returns {0,0,0} when detached. Out of line (needs the node).
-    SWIFT_UNSAFE SchedulingResult update(size_t framesToProcess);
-    SWIFT_UNSAFE void finish();
-
-    // No span crosses to Swift: C++ fills the node's scratch slot, Swift reads it by element.
-    void calculate(AudioParam& param, size_t framesToProcess, unsigned slot)
-    {
-        RELEASE_ASSERT(slot < m_scratch.size());
-        RELEASE_ASSERT(framesToProcess <= m_scratch[slot].size());
-        param.calculateSampleAccurateValues(m_scratch[slot].mutableSpan().first(framesToProcess));
-    }
-    // FixedVector::operator[] is hardened (at()); slot and index are checked here, not left to the caller.
-    float scratchAt(unsigned slot, size_t index) const
-    {
-        RELEASE_ASSERT(slot < m_scratch.size());
-        return m_scratch[slot][index];
-    }
-
-private:
-    OscillatorScheduling(AudioScheduledSourceNode& node, size_t scratchFrames)
-        : m_node(&node)
-        , m_scratch { FixedVector<float>(scratchFrames), FixedVector<float>(scratchFrames) }
-    {
-    }
-    std::atomic<AudioScheduledSourceNode*> m_node;
-    std::array<FixedVector<float>, 2> m_scratch;
 };
 
 } // namespace WebCore

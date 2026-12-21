@@ -24,6 +24,7 @@
 #if ENABLE_GPU_PROCESS && USE_AUDIO_SESSION
 
 import WebKit_Internal
+@_spi(WebKitGPU) internal import WebCore
 import WebCore_Private
 import os
 
@@ -197,7 +198,7 @@ extension IPCTypes.AudioSessionCategory {
 // The GPU process's arbitration between what its web processes ask of its one audio session, which it applies to the
 // session, and of the session's interruptions and configuration, which it tells the web processes about.
 @MainActor
-final class AudioSessionArbiter {
+final class AudioSessionArbiter: AudioSessionObserver {
     private(set) var proxies: [AudioSessionProxyState] = []
     // A capture preview has no proxy, but needs a session that can record.
     private var isCapturePreviewActive = false
@@ -205,33 +206,17 @@ final class AudioSessionArbiter {
     private var capturePreviewActivationCount: UInt = 0
     // While the arbiter interrupts the session for a web process, which needs no interruption back.
     private var isForwardingInterruption = false
-    private var observer: WebCore.AudioSessionObserverCallbacks?
+    private var observation: AudioSessionObservation?
 
     fileprivate nonisolated init() {
     }
 
     // The arbiter observes the session from when it is first needed.
     private func observeIfNeeded() {
-        if observer != nil {
+        if observation != nil {
             return
         }
-        observer = WebCore.AudioSessionObserverCallbacks.create(
-            consuming: WebCore.AudioSessionObserverCallbacks.Callback {
-                MainActor.assumeIsolated {
-                    audioSessionArbiter.beginAudioSessionInterruption()
-                }
-            },
-            consuming: WebCore.AudioSessionObserverCallbacks.EndInterruptionCallback { mayResume in
-                MainActor.assumeIsolated {
-                    audioSessionArbiter.endAudioSessionInterruption(mayResume: mayResume)
-                }
-            },
-            consuming: WebCore.AudioSessionObserverCallbacks.Callback {
-                MainActor.assumeIsolated {
-                    audioSessionArbiter.configurationDidChange()
-                }
-            }
-        )
+        observation = observeAudioSession(self)
     }
 
     func proxy(_ identifier: UInt64) -> AudioSessionProxyState? {
@@ -285,17 +270,18 @@ final class AudioSessionArbiter {
             assertionFailure()
         }
 
-#if !HAVE_AVSYSTEMROUTING_FRAMEWORK
+        #if !HAVE_AVSYSTEMROUTING_FRAMEWORK
         if isCapturePreviewActive {
             policy = .default
         }
-#endif
+        #endif
 
-        WebCore.AudioSession.singleton().setCategory(
-            WebCore.AudioSessionCategory(category),
-            WebCore.AudioSessionMode(mode),
-            WebCore.RouteSharingPolicy(policy)
-        )
+        WebCore.AudioSession.singleton()
+            .setCategory(
+                WebCore.AudioSessionCategory(category),
+                WebCore.AudioSessionMode(mode),
+                WebCore.RouteSharingPolicy(policy)
+            )
     }
 
     // The smallest preferred buffer size a proxy asks for, if any asks for one.
@@ -370,7 +356,7 @@ final class AudioSessionArbiter {
             return .none
         }
 
-#if WTF_PLATFORM_IOS_FAMILY
+        #if WTF_PLATFORM_IOS_FAMILY
         for otherProxy in proxies {
             if otherProxy.processIdentifier == proxy.processIdentifier || !otherProxy.isActive || otherProxy.category.canMixWithOthers {
                 continue
@@ -378,7 +364,7 @@ final class AudioSessionArbiter {
             otherProxy.isInterrupted = true
             otherProxy.beginInterruption()
         }
-#endif
+        #endif
         return .none
     }
 
@@ -397,7 +383,7 @@ final class AudioSessionArbiter {
         isForwardingInterruption = false
     }
 
-    private func beginAudioSessionInterruption() {
+    func beginAudioSessionInterruption() {
         if isForwardingInterruption {
             return
         }
@@ -407,7 +393,7 @@ final class AudioSessionArbiter {
         }
     }
 
-    private func endAudioSessionInterruption(mayResume: Bool) {
+    func endAudioSessionInterruption(mayResume: Bool) {
         if isForwardingInterruption {
             return
         }
@@ -417,7 +403,7 @@ final class AudioSessionArbiter {
         }
     }
 
-    private func configurationDidChange() {
+    func audioSessionConfigurationDidChange() {
         for proxy in proxies {
             proxy.configurationChanged()
         }
@@ -444,21 +430,26 @@ final class AudioSessionArbiter {
         capturePreviewActivationCount += 1
         let activation = capturePreviewActivationCount
         // Now, so that an endCapturePreview() after this deactivates the session after this activates it.
-        WebCore.AudioSession.singleton().tryToSetActive(true, consuming: .init { [self] succeeded in
-            MainActor.assumeIsolated {
-                if !succeeded {
-                    audioSessionLog.error("RemoteAudioSessionProxyManager::beginCapturePreview unable to activate the audio session for a capture preview")
+        WebCore.AudioSession.singleton()
+            .tryToSetActive(
+                true,
+                consuming: .init { [self] succeeded in
+                    MainActor.assumeIsolated {
+                        if !succeeded {
+                            audioSessionLog.error(
+                                "RemoteAudioSessionProxyManager::beginCapturePreview unable to activate the audio session for a capture preview"
+                            )
+                        }
+                        if activation != capturePreviewActivationCount {
+                            return
+                        }
+                        let handlers = exchange(&capturePreviewActivationHandlers, with: [])
+                        for handler in handlers {
+                            handler()
+                        }
+                    }
                 }
-                if activation != capturePreviewActivationCount {
-                    return
-                }
-                let handlers = capturePreviewActivationHandlers
-                capturePreviewActivationHandlers.removeAll()
-                for handler in handlers {
-                    handler()
-                }
-            }
-        })
+            )
     }
 
     func endCapturePreview() {
@@ -469,8 +460,7 @@ final class AudioSessionArbiter {
 
         // An activation still in flight must not run these later, so run them now.
         capturePreviewActivationCount += 1
-        let activationHandlers = capturePreviewActivationHandlers
-        capturePreviewActivationHandlers.removeAll()
+        let activationHandlers = exchange(&capturePreviewActivationHandlers, with: [])
 
         isCapturePreviewActive = false
         updateCategory()
@@ -552,9 +542,17 @@ extension WebKit.GPUProcess {
 #endif
 
 extension IPCTypes.AudioSessionCategory {
-    // The two list the same values in the same order (WebCoreArgumentCodersMedia.serialization.in).
     init(_ category: WebCore.AudioSessionCategory) {
-        self = IPCTypes.AudioSessionCategory(rawValue: category.rawValue) ?? .none
+        switch category {
+        case .None: self = .none
+        case .AmbientSound: self = .ambientSound
+        case .SoloAmbientSound: self = .soloAmbientSound
+        case .MediaPlayback: self = .mediaPlayback
+        case .RecordAudio: self = .recordAudio
+        case .PlayAndRecord: self = .playAndRecord
+        case .AudioProcessing: self = .audioProcessing
+        @unknown default: preconditionFailure()
+        }
     }
 }
 

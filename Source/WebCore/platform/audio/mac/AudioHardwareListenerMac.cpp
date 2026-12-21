@@ -60,29 +60,7 @@ static AudioHardwareActivityType isAudioHardwareProcessRunning()
 
 static AudioHardwareListener::BufferSizeRange currentDeviceSupportedBufferSizes()
 {
-    AudioDeviceID deviceID = kAudioDeviceUnknown;
-    UInt32 descriptorSize = sizeof(deviceID);
-    AudioObjectPropertyAddress defaultOutputDeviceDescriptor = {
-        kAudioHardwarePropertyDefaultOutputDevice,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
-
-    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &defaultOutputDeviceDescriptor, 0, 0, &descriptorSize, (void*)&deviceID))
-        return { };
-
-    AudioValueRange bufferSizes;
-    descriptorSize = sizeof(bufferSizes);
-
-    AudioObjectPropertyAddress bufferSizeDescriptor = {
-        kAudioDevicePropertyBufferFrameSizeRange,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
-
-    if (AudioObjectGetPropertyData(deviceID, &bufferSizeDescriptor, 0, 0, &descriptorSize, &bufferSizes))
-        return { };
-
+    auto bufferSizes = defaultOutputDeviceBufferFrameSizeRange();
     return { static_cast<size_t>(bufferSizes.mMinimum), static_cast<size_t>(bufferSizes.mMaximum) };
 }
 

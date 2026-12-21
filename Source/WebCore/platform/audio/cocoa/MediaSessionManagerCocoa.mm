@@ -273,16 +273,6 @@ void MediaSessionManagerCocoa::performSessionStatusUpdate()
     });
 }
 
-void MediaSessionManagerCocoa::sessionDidCompleteAdmission(PlatformMediaSessionInterface&)
-{
-    scheduleSessionStatusUpdate();
-}
-
-void MediaSessionManagerCocoa::sessionDidEndRemoteScrubbing(PlatformMediaSessionInterface&)
-{
-    scheduleSessionStatusUpdate();
-}
-
 void MediaSessionManagerCocoa::addSession(PlatformMediaSessionInterface& session)
 {
     if (m_nowPlayingManager)
@@ -354,16 +344,9 @@ void MediaSessionManagerCocoa::sessionWillEndPlayback(PlatformMediaSessionInterf
 #endif
 }
 
-void MediaSessionManagerCocoa::clientCharacteristicsChanged(PlatformMediaSessionInterface&, bool)
-{
-    scheduleSessionStatusUpdate();
-}
-
-void MediaSessionManagerCocoa::sessionCanProduceAudioChanged()
+void MediaSessionManagerCocoa::logCocoaSessionCanProduceAudioChanged() const
 {
     MEDIASESSIONMANAGER_RELEASE_LOG(SessionCanProduceAudioChanged);
-    PlatformMediaSessionManager::sessionCanProduceAudioChanged();
-    scheduleSessionStatusUpdate();
 }
 
 void MediaSessionManagerCocoa::addSupportedCommand(PlatformMediaSession::RemoteControlCommandType command)
@@ -521,10 +504,6 @@ void MediaSessionManagerCocoa::updateActiveNowPlayingSession(RefPtr<PlatformMedi
     }
 }
 
-void MediaSessionManagerCocoa::activeNowPlayingSessionChanged(PlatformMediaSessionInterface*)
-{
-}
-
 bool MediaSessionManagerCocoa::shouldUpdateNowPlaying(const NowPlayingInfo& nowPlayingInfo)
 {
     ASSERT(isMediaRemoteFrameworkAvailable());
@@ -644,11 +623,6 @@ void MediaSessionManagerCocoa::setNowPlayingUpdateInterval(double interval)
     ALWAYS_LOG(LOGIDENTIFIER, interval);
     m_nowPlayingUpdateInterval = Seconds(interval);
     adjustNowPlayingUpdateInterval();
-}
-
-double MediaSessionManagerCocoa::nowPlayingUpdateInterval()
-{
-    return m_nowPlayingUpdateInterval.value();
 }
 
 void MediaSessionManagerCocoa::updateNowPlayingInfo()

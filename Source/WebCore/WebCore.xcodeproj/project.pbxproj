@@ -716,11 +716,43 @@
 		DEBF3BE43898438E88D036E6 /* AudioDSP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3969E744F66F4BC7B8FC6CCD /* AudioDSP.swift */; };
 		F94B12816CDF409E961D0FD8 /* BiquadKernel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C866D09E4FA478AAB4E93F7 /* BiquadKernel.swift */; };
 		B2C50D07CBEE493CA220BDC0 /* IIRKernel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 014A5CD4E47141A3AEF4AD90 /* IIRKernel.swift */; };
+		7C3E91A2B4D6F8051A2B3C4D /* BasicNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E91A2B4D6F8051A2B3C4E /* BasicNodes.swift */; };
+		7B2E4C91A3F5460D8E1B9A32 /* AnalyserState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4C91A3F5460D8E1B9A31 /* AnalyserState.swift */; };
+		B3E1C0D25F3B4A6E9C1D2E01 /* AudioBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E1C0D25F3B4A6E9C1D2E02 /* AudioBuffer.swift */; };
+		B3E1C0D25F3B4A6E9C1D2E03 /* AudioContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E1C0D25F3B4A6E9C1D2E04 /* AudioContext.swift */; };
+		A7E1C0D25F3B4A6E9C1D2E01 /* AudioParam.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1C0D25F3B4A6E9C1D2E02 /* AudioParam.swift */; };
+		E9A0C1D25F3B4A6E9C1D2E01 /* AudioProcessorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A0C1D25F3B4A6E9C1D2E02 /* AudioProcessorState.swift */; };
+		5A7E31C2B9D44F08A1C3E6D7 /* PeriodicWave.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C0D4B8E2F5A47139E6A1B30 /* PeriodicWave.swift */; };
+		3B7D52E1A4C9460F8E2D1A90 /* ScheduledSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B7D52E1A4C9460F8E2D1A91 /* ScheduledSources.swift */; };
+		15AB6B48E95ADF2EACCEA5A5 /* RenderPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265F39A7AB1A7EFCD49511D2 /* RenderPath.swift */; };
 		996FDBF81B4945BC960000E5 /* DelayKernel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCDF91DC38D480488EE4F32 /* DelayKernel.swift */; };
+		5D4A7E13C9B2480F8A6E1D52 /* DestinationNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D4A7E13C9B2480F8A6E1D51 /* DestinationNodes.swift */; };
 		0D45CF6CECFD4D1C8FDDF884 /* WaveShaperKernel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6951D1A789DA4F16B1485D13 /* WaveShaperKernel.swift */; };
 		35DA39D7C4B7BCD1F89B6F37 /* AudioResampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2066DA8880D62EC975CD3CBB /* AudioResampler.swift */; };
 		272D02D4FBD413F5083B986B /* PannerGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F48EF3FB0D42A86BCA77EE6 /* PannerGeometry.swift */; };
+		9BC729744668F94FF0F8E51C /* PushPullFIFO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076022D5C545033688CB1D74 /* PushPullFIFO.swift */; };
+		4590A4E68AF34FC98ED5DC98 /* NodeAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF68F0ED23664D41A5719E06 /* NodeAPI.swift */; };
+		31637865D8CA4BDE8C1AD69D /* AudioBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16E2AF3DD8E843A6A8A202F8 /* AudioBus.swift */; };
+		5A3C1E7B9D2F4A6C8E0B1D3F /* AudioUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2B4D6F8A1C3E5A7C9E1B3D /* AudioUtilities.swift */; };
+		8B0D2F4A6C8E0B2D4F6A8C0E /* AudioUtilitiesCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1E3A5B7D9F1B3D5F7A9C1E /* AudioUtilitiesCocoa.swift */; };
+		6B4D8F0A2C4E6B8D0F2A4C6E /* MediaSessionManagerCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3C7E9B1D3F5A7C9E1B3D5F /* MediaSessionManagerCocoa.swift */; };
+		33E5C92F41034ACB922FFAC2 /* DirectConvolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93FA1DC46F84621973EA3D3 /* DirectConvolver.swift */; };
+		73437A5C24B64884A1C46D6E /* FFTConvolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BF2F5300B9E42FAB118005C /* FFTConvolver.swift */; };
+		65B2EE3E698847378D99CF1D /* FFTFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0B6A55C0FFC44EAB176E0DA /* FFTFrame.swift */; };
+		C5A26F27A7524A1DBDFF004F /* HRTFPanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C41E4E0EDB1D47BA9EE3CBAB /* HRTFPanner.swift */; };
+		08E781A051FB4CA2B93F863F /* Reverb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39E5742E78B34D77934D69FC /* Reverb.swift */; };
+		437531B58D61497C884809AA /* ReverbConvolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01431C871C24C929CB0B2E9 /* ReverbConvolver.swift */; };
+		F5170163D0E54BFDB546A3EA /* AudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8A2BD34C2042D0B377766B /* AudioSession.swift */; };
+		BFE47AF7FA3D193F093FAAF3 /* AudioSessionMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA7E222F7B6FBF93DA1474E6 /* AudioSessionMac.swift */; };
+		EEB26BC9E54B168C61BAB853 /* RemoteCommandListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6188066D60CC8F77D251DC /* RemoteCommandListener.swift */; };
+		3F2A91C4D7E05B6A8C1E4D03 /* PlatformMediaSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2A91C4D7E05B6A8C1E4D02 /* PlatformMediaSession.swift */; };
+		3F2A91C4D7E05B6A8C1E4D05 /* MediaSessionManagerInterface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2A91C4D7E05B6A8C1E4D04 /* MediaSessionManagerInterface.swift */; };
+		A64D84BB2A5C4AC4A64E5F95 /* SharedRoutingArbitrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08BB99C5D5C24D449919C676 /* SharedRoutingArbitrator.swift */; };
 		349C0CEA3BB44EE2963EC295 /* CompressorKernel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E567949FD7F54C3083743BB8 /* CompressorKernel.swift */; };
+		5A1C0E7B3D9F42A68B0C1D21 /* ConvolverState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0E7B3D9F42A68B0C1D22 /* ConvolverState.swift */; };
+		C4D7A1E85B2F4963A0E1D7C2 /* AudioParamTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D7A1E85B2F4963A0E1D7C3 /* AudioParamTimeline.swift */; };
+		C4D7A1E85B2F4963A0E1D7D2 /* AudioBufferSourceState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D7A1E85B2F4963A0E1D7D3 /* AudioBufferSourceState.swift */; };
+		6B2D1F8C4E0A53B79C1D2E31 /* MediaSourceStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2D1F8C4E0A53B79C1D2E32 /* MediaSourceStates.swift */; };
 		2F13F722BC0D42E7D835C00E /* WebAuthnU2f.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F564A8A3EF78E07352E65B4 /* WebAuthnU2f.swift */; };
 		359E6608BF267C6ED91115E9 /* WebAuthnCtapResponses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F675F65769BA57BB5375E73 /* WebAuthnCtapResponses.swift */; };
 		F907276A950C2BAA4213D1AF /* WebAuthnCtapRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C25CE2134FEABF1908ED86 /* WebAuthnCtapRequests.swift */; };
@@ -4185,7 +4217,6 @@
 		830784B21C52EE2C00104D1D /* XMLDocument.h in Headers */ = {isa = PBXBuildFile; fileRef = 830784B11C52EE1900104D1D /* XMLDocument.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		830A1C7D24DB788B002ECCAD /* MediaElementAudioSourceOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = 830A1C7C24DB7870002ECCAD /* MediaElementAudioSourceOptions.h */; };
 		830A36BD1DAC5FAD006D7D09 /* JSMouseEventInit.h in Headers */ = {isa = PBXBuildFile; fileRef = 830A36BB1DAC5FA7006D7D09 /* JSMouseEventInit.h */; };
-		830D0B6924F57D67007ED122 /* IIRProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = 830D0B6624F57D50007ED122 /* IIRProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		83102B271F9EADD900E404B9 /* JSExtendableMessageEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 83102B231F9EADC200E404B9 /* JSExtendableMessageEvent.h */; };
 		8311C0031FAA2E9500E3C8E5 /* SWServerJobQueue.h in Headers */ = {isa = PBXBuildFile; fileRef = 8311C0021FAA2E8900E3C8E5 /* SWServerJobQueue.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		83120C711C56F3FB001CB112 /* HTMLDataElement.h in Headers */ = {isa = PBXBuildFile; fileRef = 834B86A71C56E83A00F3F0E3 /* HTMLDataElement.h */; };
@@ -4220,7 +4251,6 @@
 		835D2D781F5F1FBD00141DED /* HTMLInputElementEntriesAPI.h in Headers */ = {isa = PBXBuildFile; fileRef = 835D2D751F5F1FB800141DED /* HTMLInputElementEntriesAPI.h */; };
 		835D363719FF6193004C93AB /* StyleBuilderCustom.h in Headers */ = {isa = PBXBuildFile; fileRef = 835D363619FF6193004C93AB /* StyleBuilderCustom.h */; };
 		835D54C51F4DE53800E60671 /* DirectoryFileListCreator.h in Headers */ = {isa = PBXBuildFile; fileRef = 835D54C21F4DE53400E60671 /* DirectoryFileListCreator.h */; };
-		835DA90224F582650022DDA4 /* IIRDSPKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = 835DA90124F582570022DDA4 /* IIRDSPKernel.h */; };
 		8362E8C120CEF9CB00245886 /* ShouldTreatAsContinuingLoad.h in Headers */ = {isa = PBXBuildFile; fileRef = 8362E8BF20CEF9CB00245886 /* ShouldTreatAsContinuingLoad.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		836589DE1F54A76900DC31F4 /* JSFileSystemDirectoryReader.h in Headers */ = {isa = PBXBuildFile; fileRef = 836589D91F54A76200DC31F4 /* JSFileSystemDirectoryReader.h */; };
 		836589E01F54A76E00DC31F4 /* JSFileSystemEntriesCallback.h in Headers */ = {isa = PBXBuildFile; fileRef = 836589D81F54A76200DC31F4 /* JSFileSystemEntriesCallback.h */; };
@@ -6952,9 +6982,11 @@
 		589A09BBFD51CB6D4E3152F5 /* CARingBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3C4FF0344F6FE56159CDA13 /* CARingBuffer.swift */; };
 		0C61C10E24FB833C7279F056 /* CARingBufferMix.swift in Sources */ = {isa = PBXBuildFile; fileRef = 298A3F550CA51EF8DEEF4421 /* CARingBufferMix.swift */; };
 		62BDD25D295CD6E7A161E146 /* AudioSampleBufferList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12470AC8003684594A0702F7 /* AudioSampleBufferList.swift */; };
+		5C08D2E7A91F43B6D7E2C105 /* AudioFileReaderCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3E91C4B2D85F06E1C4A9B3 /* AudioFileReaderCocoa.swift */; };
 		4A01C0BFDB37FC20485E98D8 /* CAAudioStreamDescription.swift in Sources */ = {isa = PBXBuildFile; fileRef = E88A8C82622D17428EA4D912 /* CAAudioStreamDescription.swift */; };
 		3F8D1F1FEDB47370162C9C14 /* CARingBufferPlayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 443D5D95EA55098A1F2F5F5C /* CARingBufferPlayout.swift */; };
 		3272A4D9C454A8793AFBCC67 /* AudioControlThread.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46942D83D5AABCD5B8045011 /* AudioControlThread.swift */; };
+		5E7A1C3D9B2F4A6081D3C5E7 /* AudioDestinationCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F8B2D4E0C3A5B7192E4D6F8 /* AudioDestinationCocoa.swift */; };
 		752E4FD6896824EABC5CF74E /* AudioCaptureUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE58AAC9B1BD0A87E51CAEE /* AudioCaptureUnit.swift */; };
 		F829CFD3C7FA9FA96C68A2B0 /* AudioUnitOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6682717444D224A2211C145 /* AudioUnitOwner.swift */; };
 		21A98D15F974449D96E4F159 /* AudioOutputUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E4F2D1DFCD7B6317938525 /* AudioOutputUnit.swift */; };
@@ -8272,15 +8304,10 @@
 		FD31601812B0267600C1A359 /* AudioNodeOutput.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FCE12B0267500C1A359 /* AudioNodeOutput.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31601A12B0267600C1A359 /* PannerNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FD012B0267500C1A359 /* PannerNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31601D12B0267600C1A359 /* AudioParam.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FD312B0267500C1A359 /* AudioParam.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31602012B0267600C1A359 /* AudioProcessingEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FD612B0267600C1A359 /* AudioProcessingEvent.h */; };
-		FD31602512B0267600C1A359 /* BiquadDSPKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FDB12B0267600C1A359 /* BiquadDSPKernel.h */; };
-		FD31602712B0267600C1A359 /* BiquadProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FDD12B0267600C1A359 /* BiquadProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		FD31602012B0267600C1A359 /* AudioProcessingEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FD612B0267600C1A359 /* AudioProcessingEvent.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31602912B0267600C1A359 /* ConvolverNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FDF12B0267600C1A359 /* ConvolverNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31602C12B0267600C1A359 /* DelayDSPKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FE212B0267600C1A359 /* DelayDSPKernel.h */; };
 		FD31602E12B0267600C1A359 /* DelayNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FE412B0267600C1A359 /* DelayNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31603112B0267600C1A359 /* DelayProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FE712B0267600C1A359 /* DelayProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31603612B0267600C1A359 /* ScriptProcessorNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FEC12B0267600C1A359 /* ScriptProcessorNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31603C12B0267600C1A359 /* RealtimeAnalyser.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FF212B0267600C1A359 /* RealtimeAnalyser.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31603E12B0267600C1A359 /* AnalyserNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD315FF412B0267600C1A359 /* AnalyserNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		B21183C718B9BE711EAFFFD2 /* ChannelSplitterOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = E7E0352424CF715E008DFEFB /* ChannelSplitterOptions.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31607A12B026F700C1A359 /* AudioArray.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604412B026F700C1A359 /* AudioArray.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -8289,30 +8316,16 @@
 		FD31607F12B026F700C1A359 /* AudioDestination.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604912B026F700C1A359 /* AudioDestination.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A7E1C0D25F3B4A6E9C1D2E10 /* AudioDSPBenchProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = A7E1C0D25F3B4A6E9C1D2E11 /* AudioDSPBenchProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		484E29CA10A14D4FA8B254CE /* AudioDSPBoundaryTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 836D8CC03B6C421F9945AF99 /* AudioDSPBoundaryTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31608012B026F700C1A359 /* AudioDSPKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604A12B026F700C1A359 /* AudioDSPKernel.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31608212B026F700C1A359 /* AudioDSPKernelProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604C12B026F700C1A359 /* AudioDSPKernelProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31608312B026F700C1A359 /* AudioFileReader.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604D12B026F700C1A359 /* AudioFileReader.h */; };
-		FD31608412B026F700C1A359 /* AudioProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31604E12B026F700C1A359 /* AudioProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31608612B026F700C1A359 /* AudioResampler.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31605012B026F700C1A359 /* AudioResampler.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31608912B026F700C1A359 /* AudioSourceProvider.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31605312B026F700C1A359 /* AudioSourceProvider.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31608B12B026F700C1A359 /* AudioUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31605512B026F700C1A359 /* AudioUtilities.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		4DDD6D23C4B6441BBEB5B07E /* StereoPanner.h in Headers */ = {isa = PBXBuildFile; fileRef = E7FBE7C424EC36F300A18E62 /* StereoPanner.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31608F12B026F700C1A359 /* Cone.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31605912B026F700C1A359 /* Cone.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD31609112B026F700C1A359 /* Distance.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31605B12B026F700C1A359 /* Distance.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD31609312B026F700C1A359 /* EqualPowerPanner.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31605D12B026F700C1A359 /* EqualPowerPanner.h */; };
-		FD31609512B026F700C1A359 /* FFTConvolver.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31605F12B026F700C1A359 /* FFTConvolver.h */; };
 		FD31609712B026F700C1A359 /* FFTFrame.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606112B026F700C1A359 /* FFTFrame.h */; };
-		FD31609912B026F700C1A359 /* HRTFDatabase.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606312B026F700C1A359 /* HRTFDatabase.h */; };
-		FD31609B12B026F700C1A359 /* HRTFDatabaseLoader.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606512B026F700C1A359 /* HRTFDatabaseLoader.h */; };
-		FD31609D12B026F700C1A359 /* HRTFElevation.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606712B026F700C1A359 /* HRTFElevation.h */; };
-		FD31609F12B026F700C1A359 /* HRTFKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606912B026F700C1A359 /* HRTFKernel.h */; };
+		FD31609B12B026F700C1A359 /* HRTFDatabaseLoader.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606512B026F700C1A359 /* HRTFDatabaseLoader.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		FD31609D12B026F700C1A359 /* HRTFElevation.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606712B026F700C1A359 /* HRTFElevation.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD3160A112B026F700C1A359 /* HRTFPanner.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606B12B026F700C1A359 /* HRTFPanner.h */; };
 		FD3160A312B026F700C1A359 /* Panner.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606D12B026F700C1A359 /* Panner.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD3160A512B026F700C1A359 /* Reverb.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31606F12B026F700C1A359 /* Reverb.h */; };
-		FD3160A712B026F700C1A359 /* ReverbAccumulationBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31607112B026F700C1A359 /* ReverbAccumulationBuffer.h */; };
-		FD3160A912B026F700C1A359 /* ReverbConvolver.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31607312B026F700C1A359 /* ReverbConvolver.h */; };
-		FD3160AB12B026F700C1A359 /* ReverbConvolverStage.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31607512B026F700C1A359 /* ReverbConvolverStage.h */; };
-		FD3160AD12B026F700C1A359 /* ReverbInputBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31607712B026F700C1A359 /* ReverbInputBuffer.h */; };
 		FD3160AF12B026F700C1A359 /* VectorMath.h in Headers */ = {isa = PBXBuildFile; fileRef = FD31607912B026F700C1A359 /* VectorMath.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD359190138DB22000E1EBEC /* AudioParamTimeline.h in Headers */ = {isa = PBXBuildFile; fileRef = FD35918E138DB22000E1EBEC /* AudioParamTimeline.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD45A94F175D3F3E00C21EC8 /* LayoutShape.h in Headers */ = {isa = PBXBuildFile; fileRef = FD08A87F175D3926002CD360 /* LayoutShape.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -8320,8 +8333,6 @@
 		FD45A957175D414C00C21EC8 /* PolygonLayoutShape.h in Headers */ = {isa = PBXBuildFile; fileRef = FD08A87B175D3926002CD360 /* PolygonLayoutShape.h */; };
 		FD45A958175D414C00C21EC8 /* RectangleLayoutShape.h in Headers */ = {isa = PBXBuildFile; fileRef = FD08A87D175D3926002CD360 /* RectangleLayoutShape.h */; };
 		FD45A95B175D41EE00C21EC8 /* ShapeInterval.h in Headers */ = {isa = PBXBuildFile; fileRef = FD08A885175D3926002CD360 /* ShapeInterval.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD537353137B651800008DCE /* ZeroPole.h in Headers */ = {isa = PBXBuildFile; fileRef = FD537351137B651800008DCE /* ZeroPole.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD537357137B653B00008DCE /* DynamicsCompressorKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD537355137B653B00008DCE /* DynamicsCompressorKernel.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD5686CA13AC180200B69C68 /* AsyncAudioDecoder.h in Headers */ = {isa = PBXBuildFile; fileRef = FD5686C813AC180200B69C68 /* AsyncAudioDecoder.h */; };
 		FD5686CC13AC181400B69C68 /* DecodeErrorCallback.h in Headers */ = {isa = PBXBuildFile; fileRef = FD5686CB13AC181400B69C68 /* DecodeErrorCallback.h */; };
 		A1B2C3D4E5F60718293A4B01 /* DecodeSuccessCallback.h in Headers */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B02 /* DecodeSuccessCallback.h */; };
@@ -8332,12 +8343,9 @@
 		FD62F52E145898D80094B0ED /* AudioSourceProviderClient.h in Headers */ = {isa = PBXBuildFile; fileRef = FD62F52D145898D80094B0ED /* AudioSourceProviderClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD671A78159BB07000197559 /* MediaStreamAudioSourceNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD671A75159BB07000197559 /* MediaStreamAudioSourceNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD6ED2C4136B8E42003CF072 /* DynamicsCompressorNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD6ED2C2136B8E42003CF072 /* DynamicsCompressorNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD6ED2C8136B8E66003CF072 /* DynamicsCompressor.h in Headers */ = {isa = PBXBuildFile; fileRef = FD6ED2C6136B8E66003CF072 /* DynamicsCompressor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD6F252D13F5EF0E0065165F /* MediaElementAudioSourceNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD6F252A13F5EF0E0065165F /* MediaElementAudioSourceNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD7868BA136B999200D403DF /* JSDynamicsCompressorNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD7868B8136B999200D403DF /* JSDynamicsCompressorNode.h */; };
-		FD7F299213D4C0CB00AD9535 /* WaveShaperDSPKernel.h in Headers */ = {isa = PBXBuildFile; fileRef = FD7F298B13D4C0CB00AD9535 /* WaveShaperDSPKernel.h */; };
 		FD7F299413D4C0CB00AD9535 /* WaveShaperNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD7F298D13D4C0CB00AD9535 /* WaveShaperNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		FD7F299713D4C0CB00AD9535 /* WaveShaperProcessor.h in Headers */ = {isa = PBXBuildFile; fileRef = FD7F299013D4C0CB00AD9535 /* WaveShaperProcessor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FD82D7F813D4C8BD004E4372 /* JSWaveShaperNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD82D7F613D4C8BD004E4372 /* JSWaveShaperNode.h */; };
 		FD8C46EC154608E700A5910C /* AudioScheduledSourceNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FD8C46EA154608E700A5910C /* AudioScheduledSourceNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FDA15E9E12B03EE1003A583A /* JSAudioBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = FDA15E8212B03EE1003A583A /* JSAudioBuffer.h */; };
@@ -8360,7 +8368,6 @@
 		FDA3E95C134A49EF008D4B5A /* OfflineAudioDestinationNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FDA3E958134A49EF008D4B5A /* OfflineAudioDestinationNode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FDA9325E16703B2A008982DC /* OfflineAudioContext.h in Headers */ = {isa = PBXBuildFile; fileRef = FDA9325B16703B2A008982DC /* OfflineAudioContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FDA9326716703BA9008982DC /* JSOfflineAudioContext.h in Headers */ = {isa = PBXBuildFile; fileRef = FDA9326516703BA9008982DC /* JSOfflineAudioContext.h */; };
-		FDAF19991513D131008DB0C3 /* DirectConvolver.h in Headers */ = {isa = PBXBuildFile; fileRef = FDAF19971513D131008DB0C3 /* DirectConvolver.h */; };
 		FDB052E01561A42C00B500D6 /* AudioSummingJunction.h in Headers */ = {isa = PBXBuildFile; fileRef = FDB052DE1561A42C00B500D6 /* AudioSummingJunction.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FDB1700614A2BAB200A2B5D9 /* MultiChannelResampler.h in Headers */ = {isa = PBXBuildFile; fileRef = FDB1700414A2BAB200A2B5D9 /* MultiChannelResampler.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FDBD480D159BC6870093EB4F /* JSMediaStreamAudioSourceNode.h in Headers */ = {isa = PBXBuildFile; fileRef = FDBD480B159BC6870093EB4F /* JSMediaStreamAudioSourceNode.h */; };
@@ -8511,9 +8518,7 @@
 		35328990440148048DB3641E /* MicrophoneCaptureSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25E5507B370B4CBCA8AA007E /* MicrophoneCaptureSource.swift */; };
 		E56B0060BB723CE4ED0DEAAD /* ChannelMergerOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = E7E0352024CF60ED008DFEFB /* ChannelMergerOptions.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6A95CFFCB47CC364170FC34F /* AudioBufferOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = E7E0355724D346DF008DFEFB /* AudioBufferOptions.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		79F119CEB8F1C260C7903B4B /* AudioProviderPull.h in Headers */ = {isa = PBXBuildFile; fileRef = 17818DBAE329386A1440C422 /* AudioProviderPull.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		69A52C3A9E4B1E1795FF01A8 /* FFTFrameEntry.h in Headers */ = {isa = PBXBuildFile; fileRef = C160C308F5810038767448BE /* FFTFrameEntry.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		44D849E3E9FDB4E098138F08 /* NoiseTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 10BA4799C3824106097EEF4E /* NoiseTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E68C33284BAFDAA30911CBBB /* OscillatorScheduling.h in Headers */ = {isa = PBXBuildFile; fileRef = 3C81C62C51CBE5F6F733303C /* OscillatorScheduling.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6E37454E15B3B15E0167EC72 /* BufferSourceIO.h in Headers */ = {isa = PBXBuildFile; fileRef = AA4F3FCDE59FE2BDC02ECA72 /* BufferSourceIO.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A7E1C0D25F3B4A6E9C1D2E03 /* MediaElementSourceIO.h in Headers */ = {isa = PBXBuildFile; fileRef = A7E1C0D25F3B4A6E9C1D2E04 /* MediaElementSourceIO.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -13048,6 +13053,7 @@
 		46A49C9228EE67E300208B6E /* DocumentOrShadowRootFullscreen.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = DocumentOrShadowRootFullscreen.cpp; sourceTree = "<group>"; };
 		46AAAA3A25D3631400BAF42F /* AudioFileReaderCocoa.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioFileReaderCocoa.h; sourceTree = "<group>"; };
 		46AAAA3C25D3631400BAF42F /* AudioFileReaderCocoa.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioFileReaderCocoa.mm; sourceTree = "<group>"; };
+		7A3E91C4B2D85F06E1C4A9B3 /* AudioFileReaderCocoa.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFileReaderCocoa.swift; sourceTree = "<group>"; };
 		46ACD8112701656A00EF8CED /* NavigationRequester.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = NavigationRequester.cpp; sourceTree = "<group>"; };
 		46AD2CCD28E4FD3A00040F10 /* ScreenOrientation.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ScreenOrientation.cpp; sourceTree = "<group>"; };
 		46AD2CCE28E4FD3B00040F10 /* ScreenOrientation.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = ScreenOrientation.idl; sourceTree = "<group>"; };
@@ -16664,8 +16670,6 @@
 		830A1C7C24DB7870002ECCAD /* MediaElementAudioSourceOptions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaElementAudioSourceOptions.h; sourceTree = "<group>"; };
 		830A36BA1DAC5FA7006D7D09 /* JSMouseEventInit.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSMouseEventInit.cpp; sourceTree = "<group>"; };
 		830A36BB1DAC5FA7006D7D09 /* JSMouseEventInit.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSMouseEventInit.h; sourceTree = "<group>"; };
-		830D0B6624F57D50007ED122 /* IIRProcessor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = IIRProcessor.h; sourceTree = "<group>"; };
-		830D0B6824F57D50007ED122 /* IIRProcessor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IIRProcessor.cpp; sourceTree = "<group>"; };
 		83102B231F9EADC200E404B9 /* JSExtendableMessageEvent.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSExtendableMessageEvent.h; sourceTree = "<group>"; };
 		83102B251F9EADC200E404B9 /* JSExtendableMessageEvent.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSExtendableMessageEvent.cpp; sourceTree = "<group>"; };
 		8311C0001FAA2E8900E3C8E5 /* SWServerJobQueue.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SWServerJobQueue.cpp; sourceTree = "<group>"; };
@@ -16742,8 +16746,6 @@
 		835D363619FF6193004C93AB /* StyleBuilderCustom.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = StyleBuilderCustom.h; sourceTree = "<group>"; };
 		835D54C11F4DE53400E60671 /* DirectoryFileListCreator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DirectoryFileListCreator.cpp; sourceTree = "<group>"; };
 		835D54C21F4DE53400E60671 /* DirectoryFileListCreator.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DirectoryFileListCreator.h; sourceTree = "<group>"; };
-		835DA8FF24F582570022DDA4 /* IIRDSPKernel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = IIRDSPKernel.cpp; sourceTree = "<group>"; };
-		835DA90124F582570022DDA4 /* IIRDSPKernel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = IIRDSPKernel.h; sourceTree = "<group>"; };
 		835F8B261D2D90BA00E408EC /* Slotable.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = Slotable.idl; sourceTree = "<group>"; };
 		8362E8BF20CEF9CB00245886 /* ShouldTreatAsContinuingLoad.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ShouldTreatAsContinuingLoad.h; sourceTree = "<group>"; };
 		836589D81F54A76200DC31F4 /* JSFileSystemEntriesCallback.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSFileSystemEntriesCallback.h; sourceTree = "<group>"; };
@@ -22874,6 +22876,7 @@
 		298A3F550CA51EF8DEEF4421 /* CARingBufferMix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CARingBufferMix.swift; sourceTree = "<group>"; };
 		443D5D95EA55098A1F2F5F5C /* CARingBufferPlayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CARingBufferPlayout.swift; sourceTree = "<group>"; };
 		46942D83D5AABCD5B8045011 /* AudioControlThread.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioControlThread.swift; sourceTree = "<group>"; };
+		6F8B2D4E0C3A5B7192E4D6F8 /* AudioDestinationCocoa.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDestinationCocoa.swift; sourceTree = "<group>"; };
 		4BE58AAC9B1BD0A87E51CAEE /* AudioCaptureUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureUnit.swift; sourceTree = "<group>"; };
 		C6682717444D224A2211C145 /* AudioUnitOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioUnitOwner.swift; sourceTree = "<group>"; };
 		83E4F2D1DFCD7B6317938525 /* AudioOutputUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutputUnit.swift; sourceTree = "<group>"; };
@@ -24593,8 +24596,6 @@
 		E7FBE7BF24EB2FAA00A18E62 /* StereoPannerNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = StereoPannerNode.idl; sourceTree = "<group>"; };
 		E7FBE7C024EB2FAB00A18E62 /* StereoPannerOptions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = StereoPannerOptions.h; sourceTree = "<group>"; };
 		E7FBE7C124EB2FAB00A18E62 /* StereoPannerNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = StereoPannerNode.h; sourceTree = "<group>"; };
-		E7FBE7C424EC36F300A18E62 /* StereoPanner.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StereoPanner.h; sourceTree = "<group>"; };
-		E7FBE7C524EC36F300A18E62 /* StereoPanner.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = StereoPanner.cpp; sourceTree = "<group>"; };
 		E86097CB2D843C0700A4E526 /* ISO18013.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISO18013.h; sourceTree = "<group>"; };
 		E86097CD2D843C0700A4E526 /* ISO18013ElementInfo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISO18013ElementInfo.h; sourceTree = "<group>"; };
 		E86097CE2D843C0700A4E526 /* ISO18013DocumentRequest.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ISO18013DocumentRequest.h; sourceTree = "<group>"; };
@@ -25198,32 +25199,54 @@
 		FD315FD512B0267600C1A359 /* AudioProcessingEvent.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioProcessingEvent.cpp; sourceTree = "<group>"; };
 		FD315FD612B0267600C1A359 /* AudioProcessingEvent.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioProcessingEvent.h; sourceTree = "<group>"; };
 		FD315FD712B0267600C1A359 /* AudioProcessingEvent.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = AudioProcessingEvent.idl; sourceTree = "<group>"; };
-		FD315FDA12B0267600C1A359 /* BiquadDSPKernel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = BiquadDSPKernel.cpp; sourceTree = "<group>"; };
 		6C866D09E4FA478AAB4E93F7 /* BiquadKernel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BiquadKernel.swift; sourceTree = "<group>"; };
 		014A5CD4E47141A3AEF4AD90 /* IIRKernel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = IIRKernel.swift; sourceTree = "<group>"; };
+		7C3E91A2B4D6F8051A2B3C4E /* BasicNodes.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BasicNodes.swift; sourceTree = "<group>"; };
+		7B2E4C91A3F5460D8E1B9A31 /* AnalyserState.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AnalyserState.swift; sourceTree = "<group>"; };
+		B3E1C0D25F3B4A6E9C1D2E02 /* AudioBuffer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioBuffer.swift; sourceTree = "<group>"; };
+		B3E1C0D25F3B4A6E9C1D2E04 /* AudioContext.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioContext.swift; sourceTree = "<group>"; };
+		A7E1C0D25F3B4A6E9C1D2E02 /* AudioParam.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioParam.swift; sourceTree = "<group>"; };
+		E9A0C1D25F3B4A6E9C1D2E02 /* AudioProcessorState.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioProcessorState.swift; sourceTree = "<group>"; };
+		9C0D4B8E2F5A47139E6A1B30 /* PeriodicWave.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PeriodicWave.swift; sourceTree = "<group>"; };
+		3B7D52E1A4C9460F8E2D1A91 /* ScheduledSources.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ScheduledSources.swift; sourceTree = "<group>"; };
+		265F39A7AB1A7EFCD49511D2 /* RenderPath.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RenderPath.swift; sourceTree = "<group>"; };
 		BCCDF91DC38D480488EE4F32 /* DelayKernel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DelayKernel.swift; sourceTree = "<group>"; };
+		5D4A7E13C9B2480F8A6E1D51 /* DestinationNodes.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DestinationNodes.swift; sourceTree = "<group>"; };
 		6951D1A789DA4F16B1485D13 /* WaveShaperKernel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WaveShaperKernel.swift; sourceTree = "<group>"; };
 		2066DA8880D62EC975CD3CBB /* AudioResampler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioResampler.swift; sourceTree = "<group>"; };
 		9F48EF3FB0D42A86BCA77EE6 /* PannerGeometry.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PannerGeometry.swift; sourceTree = "<group>"; };
+		076022D5C545033688CB1D74 /* PushPullFIFO.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PushPullFIFO.swift; sourceTree = "<group>"; };
+		AF68F0ED23664D41A5719E06 /* NodeAPI.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NodeAPI.swift; sourceTree = "<group>"; };
+		16E2AF3DD8E843A6A8A202F8 /* AudioBus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioBus.swift; sourceTree = "<group>"; };
+		7E2B4D6F8A1C3E5A7C9E1B3D /* AudioUtilities.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioUtilities.swift; sourceTree = "<group>"; };
+		9C1E3A5B7D9F1B3D5F7A9C1E /* AudioUtilitiesCocoa.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioUtilitiesCocoa.swift; sourceTree = "<group>"; };
+		5A3C7E9B1D3F5A7C9E1B3D5F /* MediaSessionManagerCocoa.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaSessionManagerCocoa.swift; sourceTree = "<group>"; };
+		C93FA1DC46F84621973EA3D3 /* DirectConvolver.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DirectConvolver.swift; sourceTree = "<group>"; };
+		1BF2F5300B9E42FAB118005C /* FFTConvolver.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FFTConvolver.swift; sourceTree = "<group>"; };
+		B0B6A55C0FFC44EAB176E0DA /* FFTFrame.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FFTFrame.swift; sourceTree = "<group>"; };
+		C41E4E0EDB1D47BA9EE3CBAB /* HRTFPanner.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HRTFPanner.swift; sourceTree = "<group>"; };
+		39E5742E78B34D77934D69FC /* Reverb.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Reverb.swift; sourceTree = "<group>"; };
+		B01431C871C24C929CB0B2E9 /* ReverbConvolver.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ReverbConvolver.swift; sourceTree = "<group>"; };
+		3F8A2BD34C2042D0B377766B /* AudioSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioSession.swift; sourceTree = "<group>"; };
+		DA7E222F7B6FBF93DA1474E6 /* AudioSessionMac.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioSessionMac.swift; sourceTree = "<group>"; };
+		BB6188066D60CC8F77D251DC /* RemoteCommandListener.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteCommandListener.swift; sourceTree = "<group>"; };
+		3F2A91C4D7E05B6A8C1E4D02 /* PlatformMediaSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PlatformMediaSession.swift; sourceTree = "<group>"; };
+		3F2A91C4D7E05B6A8C1E4D04 /* MediaSessionManagerInterface.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaSessionManagerInterface.swift; sourceTree = "<group>"; };
+		08BB99C5D5C24D449919C676 /* SharedRoutingArbitrator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SharedRoutingArbitrator.swift; sourceTree = "<group>"; };
 		E567949FD7F54C3083743BB8 /* CompressorKernel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompressorKernel.swift; sourceTree = "<group>"; };
-		FD315FDB12B0267600C1A359 /* BiquadDSPKernel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = BiquadDSPKernel.h; sourceTree = "<group>"; };
-		FD315FDC12B0267600C1A359 /* BiquadProcessor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = BiquadProcessor.cpp; sourceTree = "<group>"; };
-		FD315FDD12B0267600C1A359 /* BiquadProcessor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = BiquadProcessor.h; sourceTree = "<group>"; };
+		5A1C0E7B3D9F42A68B0C1D22 /* ConvolverState.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ConvolverState.swift; sourceTree = "<group>"; };
+		C4D7A1E85B2F4963A0E1D7C3 /* AudioParamTimeline.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioParamTimeline.swift; sourceTree = "<group>"; };
+		C4D7A1E85B2F4963A0E1D7D3 /* AudioBufferSourceState.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioBufferSourceState.swift; sourceTree = "<group>"; };
+		6B2D1F8C4E0A53B79C1D2E32 /* MediaSourceStates.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaSourceStates.swift; sourceTree = "<group>"; };
 		FD315FDE12B0267600C1A359 /* ConvolverNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ConvolverNode.cpp; sourceTree = "<group>"; };
 		FD315FDF12B0267600C1A359 /* ConvolverNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ConvolverNode.h; sourceTree = "<group>"; };
 		FD315FE012B0267600C1A359 /* ConvolverNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = ConvolverNode.idl; sourceTree = "<group>"; };
-		FD315FE112B0267600C1A359 /* DelayDSPKernel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DelayDSPKernel.cpp; sourceTree = "<group>"; };
-		FD315FE212B0267600C1A359 /* DelayDSPKernel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DelayDSPKernel.h; sourceTree = "<group>"; };
 		FD315FE312B0267600C1A359 /* DelayNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DelayNode.cpp; sourceTree = "<group>"; };
 		FD315FE412B0267600C1A359 /* DelayNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DelayNode.h; sourceTree = "<group>"; };
 		FD315FE512B0267600C1A359 /* DelayNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = DelayNode.idl; sourceTree = "<group>"; };
-		FD315FE612B0267600C1A359 /* DelayProcessor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DelayProcessor.cpp; sourceTree = "<group>"; };
-		FD315FE712B0267600C1A359 /* DelayProcessor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DelayProcessor.h; sourceTree = "<group>"; };
 		FD315FEB12B0267600C1A359 /* ScriptProcessorNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ScriptProcessorNode.cpp; sourceTree = "<group>"; };
 		FD315FEC12B0267600C1A359 /* ScriptProcessorNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ScriptProcessorNode.h; sourceTree = "<group>"; };
 		FD315FED12B0267600C1A359 /* ScriptProcessorNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = ScriptProcessorNode.idl; sourceTree = "<group>"; };
-		FD315FF112B0267600C1A359 /* RealtimeAnalyser.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = RealtimeAnalyser.cpp; sourceTree = "<group>"; };
-		FD315FF212B0267600C1A359 /* RealtimeAnalyser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = RealtimeAnalyser.h; sourceTree = "<group>"; };
 		FD315FF312B0267600C1A359 /* AnalyserNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AnalyserNode.cpp; sourceTree = "<group>"; };
 		FD315FF412B0267600C1A359 /* AnalyserNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AnalyserNode.h; sourceTree = "<group>"; };
 		FD315FF512B0267600C1A359 /* AnalyserNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = AnalyserNode.idl; sourceTree = "<group>"; };
@@ -25236,58 +25259,27 @@
 		A7E1C0D25F3B4A6E9C1D2E12 /* AudioDSPBenchProcessor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AudioDSPBenchProcessor.cpp; sourceTree = "<group>"; };
 		A7E1C0D25F3B4A6E9C1D2E11 /* AudioDSPBenchProcessor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioDSPBenchProcessor.h; sourceTree = "<group>"; };
 		836D8CC03B6C421F9945AF99 /* AudioDSPBoundaryTypes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioDSPBoundaryTypes.h; sourceTree = "<group>"; };
-		FD31604A12B026F700C1A359 /* AudioDSPKernel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioDSPKernel.h; sourceTree = "<group>"; };
-		FD31604B12B026F700C1A359 /* AudioDSPKernelProcessor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioDSPKernelProcessor.cpp; sourceTree = "<group>"; };
-		FD31604C12B026F700C1A359 /* AudioDSPKernelProcessor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioDSPKernelProcessor.h; sourceTree = "<group>"; };
 		FD31604D12B026F700C1A359 /* AudioFileReader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioFileReader.h; sourceTree = "<group>"; };
-		FD31604E12B026F700C1A359 /* AudioProcessor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioProcessor.h; sourceTree = "<group>"; };
 		FD31604F12B026F700C1A359 /* AudioResampler.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioResampler.cpp; sourceTree = "<group>"; };
 		FD31605012B026F700C1A359 /* AudioResampler.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioResampler.h; sourceTree = "<group>"; };
 		FD31605312B026F700C1A359 /* AudioSourceProvider.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioSourceProvider.h; sourceTree = "<group>"; };
 		FD31605412B026F700C1A359 /* AudioUtilities.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioUtilities.cpp; sourceTree = "<group>"; };
 		FD31605512B026F700C1A359 /* AudioUtilities.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioUtilities.h; sourceTree = "<group>"; };
-		FD31605812B026F700C1A359 /* Cone.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Cone.cpp; sourceTree = "<group>"; };
-		FD31605912B026F700C1A359 /* Cone.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Cone.h; sourceTree = "<group>"; };
-		FD31605A12B026F700C1A359 /* Distance.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Distance.cpp; sourceTree = "<group>"; };
 		FD31605B12B026F700C1A359 /* Distance.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Distance.h; sourceTree = "<group>"; };
-		FD31605C12B026F700C1A359 /* EqualPowerPanner.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = EqualPowerPanner.cpp; sourceTree = "<group>"; };
-		FD31605D12B026F700C1A359 /* EqualPowerPanner.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = EqualPowerPanner.h; sourceTree = "<group>"; };
-		FD31605E12B026F700C1A359 /* FFTConvolver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FFTConvolver.cpp; sourceTree = "<group>"; };
-		FD31605F12B026F700C1A359 /* FFTConvolver.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = FFTConvolver.h; sourceTree = "<group>"; };
-		FD31606012B026F700C1A359 /* FFTFrame.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FFTFrame.cpp; sourceTree = "<group>"; };
 		FD31606112B026F700C1A359 /* FFTFrame.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = FFTFrame.h; sourceTree = "<group>"; };
-		FD31606212B026F700C1A359 /* HRTFDatabase.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = HRTFDatabase.cpp; sourceTree = "<group>"; };
-		FD31606312B026F700C1A359 /* HRTFDatabase.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HRTFDatabase.h; sourceTree = "<group>"; };
 		FD31606412B026F700C1A359 /* HRTFDatabaseLoader.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = HRTFDatabaseLoader.cpp; sourceTree = "<group>"; };
 		FD31606512B026F700C1A359 /* HRTFDatabaseLoader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HRTFDatabaseLoader.h; sourceTree = "<group>"; };
 		FD31606612B026F700C1A359 /* HRTFElevation.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = HRTFElevation.cpp; sourceTree = "<group>"; };
 		FD31606712B026F700C1A359 /* HRTFElevation.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HRTFElevation.h; sourceTree = "<group>"; };
-		FD31606812B026F700C1A359 /* HRTFKernel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = HRTFKernel.cpp; sourceTree = "<group>"; };
-		FD31606912B026F700C1A359 /* HRTFKernel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HRTFKernel.h; sourceTree = "<group>"; };
 		FD31606A12B026F700C1A359 /* HRTFPanner.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = HRTFPanner.cpp; sourceTree = "<group>"; };
 		FD31606B12B026F700C1A359 /* HRTFPanner.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HRTFPanner.h; sourceTree = "<group>"; };
-		FD31606C12B026F700C1A359 /* Panner.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Panner.cpp; sourceTree = "<group>"; };
 		FD31606D12B026F700C1A359 /* Panner.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Panner.h; sourceTree = "<group>"; };
-		FD31606E12B026F700C1A359 /* Reverb.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Reverb.cpp; sourceTree = "<group>"; };
-		FD31606F12B026F700C1A359 /* Reverb.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Reverb.h; sourceTree = "<group>"; };
-		FD31607012B026F700C1A359 /* ReverbAccumulationBuffer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ReverbAccumulationBuffer.cpp; sourceTree = "<group>"; };
-		FD31607112B026F700C1A359 /* ReverbAccumulationBuffer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ReverbAccumulationBuffer.h; sourceTree = "<group>"; };
-		FD31607212B026F700C1A359 /* ReverbConvolver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ReverbConvolver.cpp; sourceTree = "<group>"; };
-		FD31607312B026F700C1A359 /* ReverbConvolver.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ReverbConvolver.h; sourceTree = "<group>"; };
-		FD31607412B026F700C1A359 /* ReverbConvolverStage.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ReverbConvolverStage.cpp; sourceTree = "<group>"; };
-		FD31607512B026F700C1A359 /* ReverbConvolverStage.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ReverbConvolverStage.h; sourceTree = "<group>"; };
-		FD31607612B026F700C1A359 /* ReverbInputBuffer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ReverbInputBuffer.cpp; sourceTree = "<group>"; };
-		FD31607712B026F700C1A359 /* ReverbInputBuffer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ReverbInputBuffer.h; sourceTree = "<group>"; };
 		FD31607812B026F700C1A359 /* VectorMath.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = VectorMath.cpp; sourceTree = "<group>"; };
 		FD31607912B026F700C1A359 /* VectorMath.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = VectorMath.h; sourceTree = "<group>"; };
 		FD3160B512B0272A00C1A359 /* AudioBusMac.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioBusMac.mm; sourceTree = "<group>"; };
 		FD3160BA12B0272A00C1A359 /* FFTFrameMac.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FFTFrameMac.cpp; sourceTree = "<group>"; };
 		FD35918D138DB22000E1EBEC /* AudioParamTimeline.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioParamTimeline.cpp; sourceTree = "<group>"; };
 		FD35918E138DB22000E1EBEC /* AudioParamTimeline.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioParamTimeline.h; sourceTree = "<group>"; };
-		FD537350137B651800008DCE /* ZeroPole.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ZeroPole.cpp; sourceTree = "<group>"; };
-		FD537351137B651800008DCE /* ZeroPole.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ZeroPole.h; sourceTree = "<group>"; };
-		FD537354137B653B00008DCE /* DynamicsCompressorKernel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DynamicsCompressorKernel.cpp; sourceTree = "<group>"; };
-		FD537355137B653B00008DCE /* DynamicsCompressorKernel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DynamicsCompressorKernel.h; sourceTree = "<group>"; };
 		FD5686C713AC180200B69C68 /* AsyncAudioDecoder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AsyncAudioDecoder.cpp; sourceTree = "<group>"; };
 		FD5686C813AC180200B69C68 /* AsyncAudioDecoder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AsyncAudioDecoder.h; sourceTree = "<group>"; };
 		FD5686CB13AC181400B69C68 /* DecodeErrorCallback.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DecodeErrorCallback.h; sourceTree = "<group>"; };
@@ -25314,21 +25306,15 @@
 		FD677737195CAB7D0072E0D3 /* JSDOMCSSNamespace.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSDOMCSSNamespace.cpp; sourceTree = "<group>"; };
 		FD6ED2C1136B8E42003CF072 /* DynamicsCompressorNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DynamicsCompressorNode.cpp; sourceTree = "<group>"; };
 		FD6ED2C2136B8E42003CF072 /* DynamicsCompressorNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DynamicsCompressorNode.h; sourceTree = "<group>"; };
-		FD6ED2C5136B8E66003CF072 /* DynamicsCompressor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DynamicsCompressor.cpp; sourceTree = "<group>"; };
-		FD6ED2C6136B8E66003CF072 /* DynamicsCompressor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DynamicsCompressor.h; sourceTree = "<group>"; };
 		FD6ED2C9136B8E9D003CF072 /* DynamicsCompressorNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = DynamicsCompressorNode.idl; sourceTree = "<group>"; };
 		FD6F252913F5EF0E0065165F /* MediaElementAudioSourceNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = MediaElementAudioSourceNode.cpp; sourceTree = "<group>"; };
 		FD6F252A13F5EF0E0065165F /* MediaElementAudioSourceNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MediaElementAudioSourceNode.h; sourceTree = "<group>"; };
 		FD6F252B13F5EF0E0065165F /* MediaElementAudioSourceNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = MediaElementAudioSourceNode.idl; sourceTree = "<group>"; };
 		FD7868B7136B999200D403DF /* JSDynamicsCompressorNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSDynamicsCompressorNode.cpp; sourceTree = "<group>"; };
 		FD7868B8136B999200D403DF /* JSDynamicsCompressorNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSDynamicsCompressorNode.h; sourceTree = "<group>"; };
-		FD7F298A13D4C0CB00AD9535 /* WaveShaperDSPKernel.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WaveShaperDSPKernel.cpp; sourceTree = "<group>"; };
-		FD7F298B13D4C0CB00AD9535 /* WaveShaperDSPKernel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WaveShaperDSPKernel.h; sourceTree = "<group>"; };
 		FD7F298C13D4C0CB00AD9535 /* WaveShaperNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WaveShaperNode.cpp; sourceTree = "<group>"; };
 		FD7F298D13D4C0CB00AD9535 /* WaveShaperNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WaveShaperNode.h; sourceTree = "<group>"; };
 		FD7F298E13D4C0CB00AD9535 /* WaveShaperNode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = WaveShaperNode.idl; sourceTree = "<group>"; };
-		FD7F298F13D4C0CB00AD9535 /* WaveShaperProcessor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WaveShaperProcessor.cpp; sourceTree = "<group>"; };
-		FD7F299013D4C0CB00AD9535 /* WaveShaperProcessor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WaveShaperProcessor.h; sourceTree = "<group>"; };
 		FD82D7F513D4C8BD004E4372 /* JSWaveShaperNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSWaveShaperNode.cpp; sourceTree = "<group>"; };
 		FD82D7F613D4C8BD004E4372 /* JSWaveShaperNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSWaveShaperNode.h; sourceTree = "<group>"; };
 		FD8C46E9154608E700A5910C /* AudioScheduledSourceNode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioScheduledSourceNode.cpp; sourceTree = "<group>"; };
@@ -25375,8 +25361,6 @@
 		FDA9325C16703B2A008982DC /* OfflineAudioContext.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = OfflineAudioContext.idl; sourceTree = "<group>"; };
 		FDA9326416703BA9008982DC /* JSOfflineAudioContext.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSOfflineAudioContext.cpp; sourceTree = "<group>"; };
 		FDA9326516703BA9008982DC /* JSOfflineAudioContext.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSOfflineAudioContext.h; sourceTree = "<group>"; };
-		FDAF19961513D131008DB0C3 /* DirectConvolver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DirectConvolver.cpp; sourceTree = "<group>"; };
-		FDAF19971513D131008DB0C3 /* DirectConvolver.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DirectConvolver.h; sourceTree = "<group>"; };
 		FDB052DD1561A42C00B500D6 /* AudioSummingJunction.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AudioSummingJunction.cpp; sourceTree = "<group>"; };
 		FDB052DE1561A42C00B500D6 /* AudioSummingJunction.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AudioSummingJunction.h; sourceTree = "<group>"; };
 		FDB1700314A2BAB200A2B5D9 /* MultiChannelResampler.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = MultiChannelResampler.cpp; sourceTree = "<group>"; };
@@ -25621,9 +25605,7 @@
 		3F9D6B2A81C74E05A6B7C8D1 /* SoftLinkAccessors/VideoToolboxSoftLinkAccessors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftLinkAccessors/VideoToolboxSoftLinkAccessors.swift; sourceTree = "<group>"; };
 		5A67A2B224A84089824FE3BB /* SoftLinkAccessors/CoreMediaSoftLinkAccessors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftLinkAccessors/CoreMediaSoftLinkAccessors.swift; sourceTree = "<group>"; };
 		25E5507B370B4CBCA8AA007E /* MicrophoneCaptureSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneCaptureSource.swift; sourceTree = "<group>"; };
-		17818DBAE329386A1440C422 /* AudioProviderPull.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioProviderPull.h; sourceTree = "<group>"; };
 		C160C308F5810038767448BE /* FFTFrameEntry.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FFTFrameEntry.h; sourceTree = "<group>"; };
-		10BA4799C3824106097EEF4E /* NoiseTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NoiseTypes.h; sourceTree = "<group>"; };
 		3C81C62C51CBE5F6F733303C /* OscillatorScheduling.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = OscillatorScheduling.h; sourceTree = "<group>"; };
 		AA4F3FCDE59FE2BDC02ECA72 /* BufferSourceIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BufferSourceIO.h; sourceTree = "<group>"; };
 		A7E1C0D25F3B4A6E9C1D2E04 /* MediaElementSourceIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaElementSourceIO.h; sourceTree = "<group>"; };
@@ -41686,6 +41668,7 @@
 				6B4E8612221B713F0022F389 /* RegistrableDomain.h */,
 				CDFC360318CA61C20026E56F /* RemoteCommandListener.cpp */,
 				CDFC360418CA61C20026E56F /* RemoteCommandListener.h */,
+				BB6188066D60CC8F77D251DC /* RemoteCommandListener.swift */,
 				2A91BCA92F3D6B3D00392D76 /* RubberbandingState.h */,
 				F43160C92A297A150021441D /* RunLoopObserver.cpp */,
 				F43160C72A2974D90021441D /* RunLoopObserver.h */,
@@ -42099,10 +42082,12 @@
 				51DCE1A92CF5800D00BE7E84 /* AudioDecoderCocoa.h */,
 				413151842357745E00115E6E /* AudioDestinationCocoa.cpp */,
 				413151862357745E00115E6E /* AudioDestinationCocoa.h */,
+				6F8B2D4E0C3A5B7192E4D6F8 /* AudioDestinationCocoa.swift */,
 				510CF7562CFDB1B3005E1950 /* AudioEncoderCocoa.cpp */,
 				510CF7552CFDB1B3005E1950 /* AudioEncoderCocoa.h */,
 				46AAAA3A25D3631400BAF42F /* AudioFileReaderCocoa.h */,
 				46AAAA3C25D3631400BAF42F /* AudioFileReaderCocoa.mm */,
+				7A3E91C4B2D85F06E1C4A9B3 /* AudioFileReaderCocoa.swift */,
 				12E4398BC7BEBE46F0A45731 /* AudioOutputUnit.h */,
 				83E4F2D1DFCD7B6317938525 /* AudioOutputUnit.swift */,
 				41E1F33F248A62B60022D5DE /* AudioSampleBufferConverter.h */,
@@ -42114,12 +42099,14 @@
 				41FFD2C227563E0000501BBF /* AudioSampleDataConverter.mm */,
 				073B87651E43859D0071C0EC /* AudioSampleDataSource.h */,
 				073B87641E43859D0071C0EC /* AudioSampleDataSource.mm */,
+				3F8A2BD34C2042D0B377766B /* AudioSession.swift */,
 				CDE104F129E621F500CBAE11 /* AudioSessionCocoa.h */,
 				CDE104F229E621F500CBAE11 /* AudioSessionCocoa.mm */,
 				C6682717444D224A2211C145 /* AudioUnitOwner.swift */,
 				60E2A667FE90190D9E975B53 /* AudioUnitRendering.swift */,
 				7BC9642D291E770300377DF1 /* AudioUtilitiesCocoa.cpp */,
 				7BC9642E291E770400377DF1 /* AudioUtilitiesCocoa.h */,
+				9C1E3A5B7D9F1B3D5F7A9C1E /* AudioUtilitiesCocoa.swift */,
 				073B87571E40DCFD0071C0EC /* CAAudioStreamDescription.cpp */,
 				073B87581E40DCFD0071C0EC /* CAAudioStreamDescription.h */,
 				E88A8C82622D17428EA4D912 /* CAAudioStreamDescription.swift */,
@@ -42131,6 +42118,7 @@
 				23C11178A44EF240B0FC3F05 /* CARingBufferSwiftBridge.h */,
 				417F7AED2139BF6500FBA7EC /* MediaSessionManagerCocoa.h */,
 				417F7AEA2139BF6400FBA7EC /* MediaSessionManagerCocoa.mm */,
+				5A3C7E9B1D3F5A7C9E1B3D5F /* MediaSessionManagerCocoa.swift */,
 				CDFCFC582F7C54CB003C3B03 /* PitchShiftAudioUnit.h */,
 				CDFCFC592F7C54E9003C3B03 /* PitchShiftAudioUnit.mm */,
 				5183EBD52CF73A86005FAC1F /* PlatformRawAudioDataCocoa.cpp */,
@@ -45540,6 +45528,7 @@
 				FD315FF512B0267600C1A359 /* AnalyserNode.idl */,
 				E7E0357124D4E191008DFEFB /* AnalyserOptions.h */,
 				E7E0356F24D4E190008DFEFB /* AnalyserOptions.idl */,
+				7B2E4C91A3F5460D8E1B9A31 /* AnalyserState.swift */,
 				FD5686C713AC180200B69C68 /* AsyncAudioDecoder.cpp */,
 				FD5686C813AC180200B69C68 /* AsyncAudioDecoder.h */,
 				FD629EA2154B47160006D026 /* AudioBasicInspectorNode.cpp */,
@@ -45549,6 +45538,7 @@
 				FD315FAE12B0267500C1A359 /* AudioBuffer.cpp */,
 				FD315FAF12B0267500C1A359 /* AudioBuffer.h */,
 				FD315FB012B0267500C1A359 /* AudioBuffer.idl */,
+				B3E1C0D25F3B4A6E9C1D2E02 /* AudioBuffer.swift */,
 				E7E0355724D346DF008DFEFB /* AudioBufferOptions.h */,
 				E7E0355924D346DF008DFEFB /* AudioBufferOptions.idl */,
 				FD315FB112B0267500C1A359 /* AudioBufferSourceNode.cpp */,
@@ -45556,9 +45546,11 @@
 				FD315FB312B0267500C1A359 /* AudioBufferSourceNode.idl */,
 				8378877F24D8A5FC000D4A5B /* AudioBufferSourceOptions.h */,
 				8378878124D8A5FC000D4A5B /* AudioBufferSourceOptions.idl */,
+				C4D7A1E85B2F4963A0E1D7D3 /* AudioBufferSourceState.swift */,
 				FD315FBA12B0267500C1A359 /* AudioContext.cpp */,
 				FD315FBB12B0267500C1A359 /* AudioContext.h */,
 				FD315FBC12B0267500C1A359 /* AudioContext.idl */,
+				B3E1C0D25F3B4A6E9C1D2E04 /* AudioContext.swift */,
 				E785D96024B7F7340014DB21 /* AudioContextLatencyCategory.h */,
 				E785D95E24B7F7270014DB21 /* AudioContextLatencyCategory.idl */,
 				E785D95F24B7F7340014DB21 /* AudioContextOptions.h */,
@@ -45583,6 +45575,7 @@
 				FD315FD212B0267500C1A359 /* AudioParam.cpp */,
 				FD315FD312B0267500C1A359 /* AudioParam.h */,
 				FD315FD412B0267500C1A359 /* AudioParam.idl */,
+				A7E1C0D25F3B4A6E9C1D2E02 /* AudioParam.swift */,
 				83756999252CF35E00E1B956 /* AudioParamDescriptor.h */,
 				8375699C252CF35F00E1B956 /* AudioParamDescriptor.idl */,
 				83B9870225225F0C00A939F1 /* AudioParamMap.cpp */,
@@ -45590,11 +45583,13 @@
 				83B9870825225F0E00A939F1 /* AudioParamMap.idl */,
 				FD35918D138DB22000E1EBEC /* AudioParamTimeline.cpp */,
 				FD35918E138DB22000E1EBEC /* AudioParamTimeline.h */,
+				C4D7A1E85B2F4963A0E1D7C3 /* AudioParamTimeline.swift */,
 				FD315FD512B0267600C1A359 /* AudioProcessingEvent.cpp */,
 				FD315FD612B0267600C1A359 /* AudioProcessingEvent.h */,
 				FD315FD712B0267600C1A359 /* AudioProcessingEvent.idl */,
 				E7C8E11824DCABF30027A27F /* AudioProcessingEventInit.h */,
 				E7C8E11A24DCABF30027A27F /* AudioProcessingEventInit.idl */,
+				E9A0C1D25F3B4A6E9C1D2E02 /* AudioProcessorState.swift */,
 				FD8C46E9154608E700A5910C /* AudioScheduledSourceNode.cpp */,
 				FD8C46EA154608E700A5910C /* AudioScheduledSourceNode.h */,
 				E7CF848924C0E05700B06B90 /* AudioScheduledSourceNode.idl */,
@@ -45634,8 +45629,7 @@
 				83198FBB24A160C100420B05 /* BaseAudioContext.cpp */,
 				83198FBE24A160C100420B05 /* BaseAudioContext.h */,
 				83198FBD24A160C100420B05 /* BaseAudioContext.idl */,
-				FD315FDA12B0267600C1A359 /* BiquadDSPKernel.cpp */,
-				FD315FDB12B0267600C1A359 /* BiquadDSPKernel.h */,
+				7C3E91A2B4D6F8051A2B3C4E /* BasicNodes.swift */,
 				FDC54F011399B0DA008D9117 /* BiquadFilterNode.cpp */,
 				FDC54F021399B0DA008D9117 /* BiquadFilterNode.h */,
 				FDC54F031399B0DA008D9117 /* BiquadFilterNode.idl */,
@@ -45644,8 +45638,6 @@
 				83DB9E0C24DA18B50037B468 /* BiquadFilterType.h */,
 				83DB9E0A24DA18B40037B468 /* BiquadFilterType.idl */,
 				6C866D09E4FA478AAB4E93F7 /* BiquadKernel.swift */,
-				FD315FDC12B0267600C1A359 /* BiquadProcessor.cpp */,
-				FD315FDD12B0267600C1A359 /* BiquadProcessor.h */,
 				AA4F3FCDE59FE2BDC02ECA72 /* BufferSourceIO.h */,
 				E785D91124B4D1B10014DB21 /* ChannelCountMode.h */,
 				E785D91324B4D1B10014DB21 /* ChannelCountMode.idl */,
@@ -45672,22 +45664,20 @@
 				FD315FE012B0267600C1A359 /* ConvolverNode.idl */,
 				83F28BFD24DB1DD3005BA6F6 /* ConvolverOptions.h */,
 				83F28BFF24DB1DD4005BA6F6 /* ConvolverOptions.idl */,
+				5A1C0E7B3D9F42A68B0C1D22 /* ConvolverState.swift */,
 				FD5686CB13AC181400B69C68 /* DecodeErrorCallback.h */,
 				FD5686CD13AC183E00B69C68 /* DecodeErrorCallback.idl */,
 				A1B2C3D4E5F60718293A4B02 /* DecodeSuccessCallback.h */,
 				A1B2C3D4E5F60718293A4B05 /* DecodeSuccessCallback.idl */,
 				FD06DFA3134A4DEF006F5D7D /* DefaultAudioDestinationNode.cpp */,
 				FD06DFA4134A4DEF006F5D7D /* DefaultAudioDestinationNode.h */,
-				FD315FE112B0267600C1A359 /* DelayDSPKernel.cpp */,
-				FD315FE212B0267600C1A359 /* DelayDSPKernel.h */,
 				BCCDF91DC38D480488EE4F32 /* DelayKernel.swift */,
 				FD315FE312B0267600C1A359 /* DelayNode.cpp */,
 				FD315FE412B0267600C1A359 /* DelayNode.h */,
 				FD315FE512B0267600C1A359 /* DelayNode.idl */,
 				83A2ABD824D86DC600E2D73D /* DelayOptions.h */,
 				83A2ABDA24D86DC700E2D73D /* DelayOptions.idl */,
-				FD315FE612B0267600C1A359 /* DelayProcessor.cpp */,
-				FD315FE712B0267600C1A359 /* DelayProcessor.h */,
+				5D4A7E13C9B2480F8A6E1D51 /* DestinationNodes.swift */,
 				8304027D249A7A5B00A90D8D /* DistanceModelType.h */,
 				8304027F249A7A5C00A90D8D /* DistanceModelType.idl */,
 				FD6ED2C1136B8E42003CF072 /* DynamicsCompressorNode.cpp */,
@@ -45700,22 +45690,19 @@
 				FD315FC412B0267500C1A359 /* GainNode.idl */,
 				83745CFF24D899C200FBDCC4 /* GainOptions.h */,
 				83745D0124D899C200FBDCC4 /* GainOptions.idl */,
-				835DA8FF24F582570022DDA4 /* IIRDSPKernel.cpp */,
-				835DA90124F582570022DDA4 /* IIRDSPKernel.h */,
 				8350519E24F573AD009911D7 /* IIRFilterNode.cpp */,
 				835051A224F573AF009911D7 /* IIRFilterNode.h */,
 				835051A124F573AE009911D7 /* IIRFilterNode.idl */,
 				835051A024F573AE009911D7 /* IIRFilterOptions.h */,
 				835051A324F573AF009911D7 /* IIRFilterOptions.idl */,
 				014A5CD4E47141A3AEF4AD90 /* IIRKernel.swift */,
-				830D0B6824F57D50007ED122 /* IIRProcessor.cpp */,
-				830D0B6624F57D50007ED122 /* IIRProcessor.h */,
 				FD6F252913F5EF0E0065165F /* MediaElementAudioSourceNode.cpp */,
 				FD6F252A13F5EF0E0065165F /* MediaElementAudioSourceNode.h */,
 				FD6F252B13F5EF0E0065165F /* MediaElementAudioSourceNode.idl */,
 				830A1C7C24DB7870002ECCAD /* MediaElementAudioSourceOptions.h */,
 				830A1C7A24DB786F002ECCAD /* MediaElementAudioSourceOptions.idl */,
 				A7E1C0D25F3B4A6E9C1D2E04 /* MediaElementSourceIO.h */,
+				6B2D1F8C4E0A53B79C1D2E32 /* MediaSourceStates.swift */,
 				078E094817D1709600420AA1 /* MediaStreamAudioDestinationNode.cpp */,
 				078E094917D1709600420AA1 /* MediaStreamAudioDestinationNode.h */,
 				078E094A17D1709600420AA1 /* MediaStreamAudioDestinationNode.idl */,
@@ -45728,6 +45715,7 @@
 				834CBFBF24DC785500C2A3D8 /* MediaStreamAudioSourceOptions.h */,
 				834CBFC124DC785600C2A3D8 /* MediaStreamAudioSourceOptions.idl */,
 				A7E1C0D25F3B4A6E9C1D2E06 /* MediaStreamSourceIO.h */,
+				AF68F0ED23664D41A5719E06 /* NodeAPI.swift */,
 				FDA3E955134A49EF008D4B5A /* OfflineAudioCompletionEvent.cpp */,
 				FDA3E956134A49EF008D4B5A /* OfflineAudioCompletionEvent.h */,
 				FDA3E95D134A49FF008D4B5A /* OfflineAudioCompletionEvent.idl */,
@@ -45760,12 +45748,13 @@
 				FD581FB11520F93B003A7A75 /* PeriodicWave.cpp */,
 				FD581FB21520F93B003A7A75 /* PeriodicWave.h */,
 				FD581FB31520F93B003A7A75 /* PeriodicWave.idl */,
+				9C0D4B8E2F5A47139E6A1B30 /* PeriodicWave.swift */,
 				E755E88F24C7434B009F7C23 /* PeriodicWaveConstraints.h */,
 				E755E89124C7434B009F7C23 /* PeriodicWaveConstraints.idl */,
 				E755E89624C7461D009F7C23 /* PeriodicWaveOptions.h */,
 				E755E89824C7461D009F7C23 /* PeriodicWaveOptions.idl */,
-				FD315FF112B0267600C1A359 /* RealtimeAnalyser.cpp */,
-				FD315FF212B0267600C1A359 /* RealtimeAnalyser.h */,
+				265F39A7AB1A7EFCD49511D2 /* RenderPath.swift */,
+				3B7D52E1A4C9460F8E2D1A91 /* ScheduledSources.swift */,
 				FD315FEB12B0267600C1A359 /* ScriptProcessorNode.cpp */,
 				FD315FEC12B0267600C1A359 /* ScriptProcessorNode.h */,
 				FD315FED12B0267600C1A359 /* ScriptProcessorNode.idl */,
@@ -45774,16 +45763,12 @@
 				E7FBE7BF24EB2FAA00A18E62 /* StereoPannerNode.idl */,
 				E7FBE7C024EB2FAB00A18E62 /* StereoPannerOptions.h */,
 				E7FBE7BE24EB2FAA00A18E62 /* StereoPannerOptions.idl */,
-				FD7F298A13D4C0CB00AD9535 /* WaveShaperDSPKernel.cpp */,
-				FD7F298B13D4C0CB00AD9535 /* WaveShaperDSPKernel.h */,
 				6951D1A789DA4F16B1485D13 /* WaveShaperKernel.swift */,
 				FD7F298C13D4C0CB00AD9535 /* WaveShaperNode.cpp */,
 				FD7F298D13D4C0CB00AD9535 /* WaveShaperNode.h */,
 				FD7F298E13D4C0CB00AD9535 /* WaveShaperNode.idl */,
 				8326BF8C24D35C20001F8A85 /* WaveShaperOptions.h */,
 				8326BF8D24D35C21001F8A85 /* WaveShaperOptions.idl */,
-				FD7F298F13D4C0CB00AD9535 /* WaveShaperProcessor.cpp */,
-				FD7F299013D4C0CB00AD9535 /* WaveShaperProcessor.h */,
 			);
 			path = webaudio;
 			sourceTree = "<group>";
@@ -45797,6 +45782,7 @@
 				FD31604412B026F700C1A359 /* AudioArray.h */,
 				FD31604512B026F700C1A359 /* AudioBus.cpp */,
 				FD31604612B026F700C1A359 /* AudioBus.h */,
+				16E2AF3DD8E843A6A8A202F8 /* AudioBus.swift */,
 				FD31604712B026F700C1A359 /* AudioChannel.cpp */,
 				FD31604812B026F700C1A359 /* AudioChannel.h */,
 				FD31604912B026F700C1A359 /* AudioDestination.h */,
@@ -45805,15 +45791,10 @@
 				A7E1C0D25F3B4A6E9C1D2E12 /* AudioDSPBenchProcessor.cpp */,
 				A7E1C0D25F3B4A6E9C1D2E11 /* AudioDSPBenchProcessor.h */,
 				836D8CC03B6C421F9945AF99 /* AudioDSPBoundaryTypes.h */,
-				FD31604A12B026F700C1A359 /* AudioDSPKernel.h */,
-				FD31604B12B026F700C1A359 /* AudioDSPKernelProcessor.cpp */,
-				FD31604C12B026F700C1A359 /* AudioDSPKernelProcessor.h */,
 				FD31604D12B026F700C1A359 /* AudioFileReader.h */,
 				CD2F4A2118D89F700063746D /* AudioHardwareListener.cpp */,
 				CD2F4A2218D89F700063746D /* AudioHardwareListener.h */,
 				FDE2D55A159E66EB00DCCCF8 /* AudioIOCallback.h */,
-				FD31604E12B026F700C1A359 /* AudioProcessor.h */,
-				17818DBAE329386A1440C422 /* AudioProviderPull.h */,
 				FD31604F12B026F700C1A359 /* AudioResampler.cpp */,
 				FD31605012B026F700C1A359 /* AudioResampler.h */,
 				2066DA8880D62EC975CD3CBB /* AudioResampler.swift */,
@@ -45824,49 +45805,36 @@
 				073B87561E40DCE50071C0EC /* AudioStreamDescription.h */,
 				FD31605412B026F700C1A359 /* AudioUtilities.cpp */,
 				FD31605512B026F700C1A359 /* AudioUtilities.h */,
-				FD31605812B026F700C1A359 /* Cone.cpp */,
-				FD31605912B026F700C1A359 /* Cone.h */,
-				FDAF19961513D131008DB0C3 /* DirectConvolver.cpp */,
-				FDAF19971513D131008DB0C3 /* DirectConvolver.h */,
-				FD31605A12B026F700C1A359 /* Distance.cpp */,
+				7E2B4D6F8A1C3E5A7C9E1B3D /* AudioUtilities.swift */,
+				C93FA1DC46F84621973EA3D3 /* DirectConvolver.swift */,
 				FD31605B12B026F700C1A359 /* Distance.h */,
-				FD6ED2C5136B8E66003CF072 /* DynamicsCompressor.cpp */,
-				FD6ED2C6136B8E66003CF072 /* DynamicsCompressor.h */,
-				FD537354137B653B00008DCE /* DynamicsCompressorKernel.cpp */,
-				FD537355137B653B00008DCE /* DynamicsCompressorKernel.h */,
-				FD31605C12B026F700C1A359 /* EqualPowerPanner.cpp */,
-				FD31605D12B026F700C1A359 /* EqualPowerPanner.h */,
-				FD31605E12B026F700C1A359 /* FFTConvolver.cpp */,
-				FD31605F12B026F700C1A359 /* FFTConvolver.h */,
-				FD31606012B026F700C1A359 /* FFTFrame.cpp */,
+				1BF2F5300B9E42FAB118005C /* FFTConvolver.swift */,
 				FD31606112B026F700C1A359 /* FFTFrame.h */,
+				B0B6A55C0FFC44EAB176E0DA /* FFTFrame.swift */,
 				C160C308F5810038767448BE /* FFTFrameEntry.h */,
-				FD31606212B026F700C1A359 /* HRTFDatabase.cpp */,
-				FD31606312B026F700C1A359 /* HRTFDatabase.h */,
 				FD31606412B026F700C1A359 /* HRTFDatabaseLoader.cpp */,
 				FD31606512B026F700C1A359 /* HRTFDatabaseLoader.h */,
 				FD31606612B026F700C1A359 /* HRTFElevation.cpp */,
 				FD31606712B026F700C1A359 /* HRTFElevation.h */,
-				FD31606812B026F700C1A359 /* HRTFKernel.cpp */,
-				FD31606912B026F700C1A359 /* HRTFKernel.h */,
 				FD31606A12B026F700C1A359 /* HRTFPanner.cpp */,
 				FD31606B12B026F700C1A359 /* HRTFPanner.h */,
+				C41E4E0EDB1D47BA9EE3CBAB /* HRTFPanner.swift */,
 				839BE6D224F58755004DF50F /* IIRFilter.h */,
 				07FDA6B32E16CA53008482F8 /* MediaSessionManagerInterface.cpp */,
 				07307B792DA06AEC00A5EF65 /* MediaSessionManagerInterface.h */,
+				3F2A91C4D7E05B6A8C1E4D04 /* MediaSessionManagerInterface.swift */,
 				FDB1700314A2BAB200A2B5D9 /* MultiChannelResampler.cpp */,
 				FDB1700414A2BAB200A2B5D9 /* MultiChannelResampler.h */,
-				10BA4799C3824106097EEF4E /* NoiseTypes.h */,
 				0571A87B253D37657A1A5C7C /* NowPlayingInfo.cpp */,
 				416FD25D240EE1AE006661D8 /* NowPlayingInfo.h */,
 				A1C6C2092BC3AFE7002CDE6F /* NowPlayingMetadataObserver.h */,
-				FD31606C12B026F700C1A359 /* Panner.cpp */,
 				FD31606D12B026F700C1A359 /* Panner.h */,
 				9F48EF3FB0D42A86BCA77EE6 /* PannerGeometry.swift */,
 				CDE667A11E4BBA4D00E8154A /* PlatformAudioData.h */,
 				070E091A1875EF71003A1D3C /* PlatformMediaSession.cpp */,
 				070E09181875ED93003A1D3C /* PlatformMediaSession.h */,
 				F4CCD0582A993EA600536C6B /* PlatformMediaSession.serialization.in */,
+				3F2A91C4D7E05B6A8C1E4D02 /* PlatformMediaSession.swift */,
 				CD1437042DAEB988004C473F /* PlatformMediaSessionInterface.cpp */,
 				07307B912DA4B5C500A5EF65 /* PlatformMediaSessionInterface.h */,
 				CDAE8C071746B95700532D78 /* PlatformMediaSessionManager.cpp */,
@@ -45875,28 +45843,17 @@
 				9A87D9E12A82933500EE7A8A /* PlatformRawAudioData.h */,
 				83D511F3250C1CA8002EDC51 /* PushPullFIFO.cpp */,
 				83D511F5250C1CA8002EDC51 /* PushPullFIFO.h */,
+				076022D5C545033688CB1D74 /* PushPullFIFO.swift */,
 				CDCF01BD2DDF7A1D00762602 /* RealtimeAudioThread.cpp */,
 				CDCF01BC2DDF7A1D00762602 /* RealtimeAudioThread.h */,
-				FD31606E12B026F700C1A359 /* Reverb.cpp */,
-				FD31606F12B026F700C1A359 /* Reverb.h */,
-				FD31607012B026F700C1A359 /* ReverbAccumulationBuffer.cpp */,
-				FD31607112B026F700C1A359 /* ReverbAccumulationBuffer.h */,
-				FD31607212B026F700C1A359 /* ReverbConvolver.cpp */,
-				FD31607312B026F700C1A359 /* ReverbConvolver.h */,
-				FD31607412B026F700C1A359 /* ReverbConvolverStage.cpp */,
-				FD31607512B026F700C1A359 /* ReverbConvolverStage.h */,
-				FD31607612B026F700C1A359 /* ReverbInputBuffer.cpp */,
-				FD31607712B026F700C1A359 /* ReverbInputBuffer.h */,
+				39E5742E78B34D77934D69FC /* Reverb.swift */,
+				B01431C871C24C929CB0B2E9 /* ReverbConvolver.swift */,
 				CD948D8E2B850E8100104CB3 /* SharedAudioDestination.cpp */,
 				CD948D8D2B850E8100104CB3 /* SharedAudioDestination.h */,
 				FD00D7A214A3F61900734011 /* SincResampler.cpp */,
 				FD00D7A314A3F61900734011 /* SincResampler.h */,
-				E7FBE7C524EC36F300A18E62 /* StereoPanner.cpp */,
-				E7FBE7C424EC36F300A18E62 /* StereoPanner.h */,
 				FD31607812B026F700C1A359 /* VectorMath.cpp */,
 				FD31607912B026F700C1A359 /* VectorMath.h */,
-				FD537350137B651800008DCE /* ZeroPole.cpp */,
-				FD537351137B651800008DCE /* ZeroPole.h */,
 			);
 			path = audio;
 			sourceTree = "<group>";
@@ -45909,9 +45866,11 @@
 				CD2F4A2618D8A3490063746D /* AudioHardwareListenerMac.h */,
 				CD36C15F26067C1F00C8C529 /* AudioSessionMac.h */,
 				CD54DE4917469C6D005E5B36 /* AudioSessionMac.mm */,
+				DA7E222F7B6FBF93DA1474E6 /* AudioSessionMac.swift */,
 				FD3160BA12B0272A00C1A359 /* FFTFrameMac.cpp */,
 				CD36C168260A63D300C8C529 /* SharedRoutingArbitrator.h */,
 				CD36C169260A63D400C8C529 /* SharedRoutingArbitrator.mm */,
+				08BB99C5D5C24D449919C676 /* SharedRoutingArbitrator.swift */,
 				51D8380B2F5AC99000E06540 /* SpatialAudioPlaybackHelperMac.cpp */,
 			);
 			path = mac;
@@ -46336,7 +46295,6 @@
 				CE08C3D2152B599A0021B8C2 /* AlternativeTextController.h in Headers */,
 				CE7B2DB31586ABAD0098B3FA /* AlternativeTextUIController.h in Headers */,
 				FD31603E12B0267600C1A359 /* AnalyserNode.h in Headers */,
-				B21183C718B9BE711EAFFFD2 /* ChannelSplitterOptions.h in Headers */,
 				E7E0357224D4E196008DFEFB /* AnalyserOptions.h in Headers */,
 				FABE72F51059C1EB00D889A6 /* AnchorElementFunctions.h in Headers */,
 				DEC0E3172C2A6ADF00DC5FBD /* AnchorPositionEvaluator.h in Headers */,
@@ -46476,8 +46434,6 @@
 				7BC9642C291E76BE00377DF1 /* AudioDestinationResampler.h in Headers */,
 				A7E1C0D25F3B4A6E9C1D2E10 /* AudioDSPBenchProcessor.h in Headers */,
 				484E29CA10A14D4FA8B254CE /* AudioDSPBoundaryTypes.h in Headers */,
-				FD31608012B026F700C1A359 /* AudioDSPKernel.h in Headers */,
-				FD31608212B026F700C1A359 /* AudioDSPKernelProcessor.h in Headers */,
 				5CE40F64DF8D457695087B59 /* AudioEncodedData.h in Headers */,
 				07257B5E2E506D8E00AD0DF1 /* AudioEncoder.h in Headers */,
 				07257B602E5072E600AD0DF1 /* AudioEncoderActiveConfiguration.h in Headers */,
@@ -46502,8 +46458,6 @@
 				FD359190138DB22000E1EBEC /* AudioParamTimeline.h in Headers */,
 				FD31602012B0267600C1A359 /* AudioProcessingEvent.h in Headers */,
 				E7C8E11B24DCABF30027A27F /* AudioProcessingEventInit.h in Headers */,
-				FD31608412B026F700C1A359 /* AudioProcessor.h in Headers */,
-				79F119CEB8F1C260C7903B4B /* AudioProviderPull.h in Headers */,
 				FD31608612B026F700C1A359 /* AudioResampler.h in Headers */,
 				073B87671E4385AC0071C0EC /* AudioSampleBufferList.h in Headers */,
 				41FFD2C327563E0D00501BBF /* AudioSampleDataConverter.h in Headers */,
@@ -46666,11 +46620,9 @@
 				85031B3D0A44EFC700F992E0 /* BeforeUnloadEvent.h in Headers */,
 				22F021A02FFF3E3500B13642 /* BezierUtilities.h in Headers */,
 				2DD8714B265F4366005F997C /* BifurcatedGraphicsContext.h in Headers */,
-				FD31602512B0267600C1A359 /* BiquadDSPKernel.h in Headers */,
 				FDC54F051399B0DA008D9117 /* BiquadFilterNode.h in Headers */,
 				83DB9E1024DA19570037B468 /* BiquadFilterOptions.h in Headers */,
 				83DB9E0F24DA19490037B468 /* BiquadFilterType.h in Headers */,
-				FD31602712B0267600C1A359 /* BiquadProcessor.h in Headers */,
 				A89943280B42338800D7C802 /* BitmapImage.h in Headers */,
 				419BD1B928E599FE0089D7B7 /* BitrateMode.h in Headers */,
 				BC5EBA110E823E4700B25965 /* BlendingKeyframes.h in Headers */,
@@ -46843,6 +46795,7 @@
 				FD315FFF12B0267600C1A359 /* ChannelMergerNode.h in Headers */,
 				E56B0060BB723CE4ED0DEAAD /* ChannelMergerOptions.h in Headers */,
 				FD31600212B0267600C1A359 /* ChannelSplitterNode.h in Headers */,
+				B21183C718B9BE711EAFFFD2 /* ChannelSplitterOptions.h in Headers */,
 				6550B6A0099DF0270090D781 /* CharacterData.h in Headers */,
 				93F2CC932427FB9C005851D8 /* CharacterRange.h in Headers */,
 				F55B3DB21251F12D003EF269 /* CheckboxInputType.h in Headers */,
@@ -46934,7 +46887,6 @@
 				BCE411982CF0242600731E47 /* ComputedStyleDependencies.h in Headers */,
 				7A7C8B5827F32EF70008E234 /* ComputedStylePropertyMapReadOnly.h in Headers */,
 				7A4D2E9F1B6C3A8E5D0F2B47 /* ConcreteObjectSize.h in Headers */,
-				FD31608F12B026F700C1A359 /* Cone.h in Headers */,
 				65C97AF308EA908800ACD273 /* config.h in Headers */,
 				E7C8E13B24E2FE7E0027A27F /* ConstantSourceNode.h in Headers */,
 				E7C8E13724E2FBCE0027A27F /* ConstantSourceOptions.h in Headers */,
@@ -47514,10 +47466,8 @@
 				FE7CF1A501000000000000E8 /* DeferredFetchIdentifier.h in Headers */,
 				FE7CF1A501000000000000A3 /* DeferredFetchRegistry.h in Headers */,
 				FE7CF1A501000000000000B2 /* DeferredRequestInit.h in Headers */,
-				FD31602C12B0267600C1A359 /* DelayDSPKernel.h in Headers */,
 				FD31602E12B0267600C1A359 /* DelayNode.h in Headers */,
 				83A2ABDB24D86DE000E2D73D /* DelayOptions.h in Headers */,
-				FD31603112B0267600C1A359 /* DelayProcessor.h in Headers */,
 				93309DDF099E64920056E581 /* DeleteFromTextNodeCommand.h in Headers */,
 				93309DE1099E64920056E581 /* DeleteSelectionCommand.h in Headers */,
 				BC66168A2FBF6F4C006B8E8E /* DeprecatedCSSOMCounter.h in Headers */,
@@ -47575,7 +47525,6 @@
 				0DE11A792C8AB2950003F6EE /* DigitalCredentialsResponseData.h in Headers */,
 				4828C31D2F35643E009D206E /* DigitalCredentialsSecurityOriginData.h in Headers */,
 				0D649B512B9EA4E500D7F335 /* DigitalCredentialsSession.h in Headers */,
-				FDAF19991513D131008DB0C3 /* DirectConvolver.h in Headers */,
 				835D54C51F4DE53800E60671 /* DirectoryFileListCreator.h in Headers */,
 				F47A09D120A93A9700240FAE /* DisabledAdaptations.h in Headers */,
 				7EDAAFC919A2CCDC0034DFD1 /* DiskCacheMonitorCocoa.h in Headers */,
@@ -47716,8 +47665,6 @@
 				2DABFA7F2B216C68001C33D7 /* DynamicContentScalingDisplayList.h in Headers */,
 				2D5C6FA42B59BEDD00888CDC /* DynamicContentScalingResourceCache.h in Headers */,
 				2DD797E82ABD17A200EAB71A /* DynamicContentScalingTypes.h in Headers */,
-				FD6ED2C8136B8E66003CF072 /* DynamicsCompressor.h in Headers */,
-				FD537357137B653B00008DCE /* DynamicsCompressorKernel.h in Headers */,
 				FD6ED2C4136B8E42003CF072 /* DynamicsCompressorNode.h in Headers */,
 				837C0B7624DB3850005D5959 /* DynamicsCompressorOptions.h in Headers */,
 				BC4A5323256052760028C592 /* EditableLinkBehavior.h in Headers */,
@@ -47773,7 +47720,6 @@
 				7E1A5C02A0B14D2E8F300022 /* EnvironmentMapLoader.h in Headers */,
 				5CA126B428DBA3AB00B65AD3 /* EphemeralNonce.h in Headers */,
 				05FD69E012845D4300B2BEB3 /* EpochTimeStamp.h in Headers */,
-				FD31609312B026F700C1A359 /* EqualPowerPanner.h in Headers */,
 				8371AC3B1F509BE400FBF284 /* ErrorCallback.h in Headers */,
 				2ECF7AE210162B5800427DE7 /* ErrorEvent.h in Headers */,
 				85031B420A44EFC700F992E0 /* Event.h in Headers */,
@@ -47900,7 +47846,6 @@
 				84730D8B1248F0B300D3A9C9 /* FETile.h in Headers */,
 				84730D8D1248F0B300D3A9C9 /* FETurbulence.h in Headers */,
 				82B2FB981FD3E2AB75FAB269 /* FETurbulenceParameters.h in Headers */,
-				FD31609512B026F700C1A359 /* FFTConvolver.h in Headers */,
 				FD31609712B026F700C1A359 /* FFTFrame.h in Headers */,
 				69A52C3A9E4B1E1795FF01A8 /* FFTFrameEntry.h in Headers */,
 				57BAF28C2167D316008E954E /* FidoConstants.h in Headers */,
@@ -48368,10 +48313,8 @@
 				F4DADD382BACC3F4008B398F /* HitTestSource.h in Headers */,
 				E3BFBA6C2E036BE600A38E4F /* HostingContext.h in Headers */,
 				BC3BC29C0E91AB0F00835588 /* HostWindow.h in Headers */,
-				FD31609912B026F700C1A359 /* HRTFDatabase.h in Headers */,
 				FD31609B12B026F700C1A359 /* HRTFDatabaseLoader.h in Headers */,
 				FD31609D12B026F700C1A359 /* HRTFElevation.h in Headers */,
-				FD31609F12B026F700C1A359 /* HRTFKernel.h in Headers */,
 				FD3160A112B026F700C1A359 /* HRTFPanner.h in Headers */,
 				BC97E23A109144950010D361 /* HTMLAllCollection.h in Headers */,
 				A8CFF7AB0A156978000A4234 /* HTMLAnchorElement.h in Headers */,
@@ -48588,11 +48531,9 @@
 				C3CF17A715B0063F00276D39 /* IdTargetObserverRegistry.h in Headers */,
 				A1F00E012026070800000C03 /* IfConditionEvaluator.h in Headers */,
 				8AB4BC77126FDB7100DEB727 /* IgnoreDestructiveWriteCountIncrementer.h in Headers */,
-				835DA90224F582650022DDA4 /* IIRDSPKernel.h in Headers */,
 				839BE6D524F58762004DF50F /* IIRFilter.h in Headers */,
 				835051A424F573C4009911D7 /* IIRFilterNode.h in Headers */,
 				835051A524F573C8009911D7 /* IIRFilterOptions.h in Headers */,
-				830D0B6924F57D67007ED122 /* IIRProcessor.h in Headers */,
 				B27535700B053814002CE64F /* Image.h in Headers */,
 				72ECA8AE2B62FBB40094F595 /* ImageAdapter.h in Headers */,
 				F46D53A1273EEFA00009FA80 /* ImageAnalysisQueue.h in Headers */,
@@ -50216,7 +50157,6 @@
 				E377FE4D1DADE16500CDD025 /* NodeType.h in Headers */,
 				9382AAB40D8C386100F357A6 /* NodeWithIndex.h in Headers */,
 				F498C6BF299EE7B200CBA427 /* NoiseInjectionPolicy.h in Headers */,
-				44D849E3E9FDB4E098138F08 /* NoiseTypes.h in Headers */,
 				44E0CD7A88F8673732B78D87 /* NonSerializedDataIdentifier.h in Headers */,
 				44E0CD7A88F8673732B78D88 /* NonSerializedDataToken.h in Headers */,
 				312C0C41146DC6CC0016C911 /* Notification.h in Headers */,
@@ -50720,7 +50660,6 @@
 				4129C9AB1F59C573009D7403 /* ReadableStreamSource.h in Headers */,
 				4129C9AF1F59CF5B009D7403 /* ReadableStreamToSharedBufferSink.h in Headers */,
 				FA552A50300EA54000962282 /* ReadableStreamType.h in Headers */,
-				FD31603C12B0267600C1A359 /* RealtimeAnalyser.h in Headers */,
 				CDCF01BE2DDF82BA00762602 /* RealtimeAudioThread.h in Headers */,
 				41103AAD1E39791000769F03 /* RealtimeIncomingAudioSource.h in Headers */,
 				41103AAD1E39791000769F14 /* RealtimeIncomingAudioSourceCocoa.h in Headers */,
@@ -50999,11 +50938,6 @@
 				A5071E871C56D0E1009951BE /* ResourceUsageThread.h in Headers */,
 				418938B22429F9B4007FDC41 /* RetrieveRecordsOptions.h in Headers */,
 				F49532DB28FB5CE900D52F09 /* RevealUtilities.h in Headers */,
-				FD3160A512B026F700C1A359 /* Reverb.h in Headers */,
-				FD3160A712B026F700C1A359 /* ReverbAccumulationBuffer.h in Headers */,
-				FD3160A912B026F700C1A359 /* ReverbConvolver.h in Headers */,
-				FD3160AB12B026F700C1A359 /* ReverbConvolverStage.h in Headers */,
-				FD3160AD12B026F700C1A359 /* ReverbInputBuffer.h in Headers */,
 				4650851828E4AA4700DB9BDF /* RFC7230.h in Headers */,
 				468D4A4D28E4A6D100DEF2B2 /* RFC8941.h in Headers */,
 				49E911C90EF86D47009D0CAF /* RotateTransformOperation.h in Headers */,
@@ -51464,7 +51398,6 @@
 				F433E9031DBBDBA200EF0D14 /* StaticPasteboard.h in Headers */,
 				F44EBBD91DB5D21400277334 /* StaticRange.h in Headers */,
 				A5AFB350115151A700B045CB /* StepRange.h in Headers */,
-				4DDD6D23C4B6441BBEB5B07E /* StereoPanner.h in Headers */,
 				E7FBE7C224EB2FB000A18E62 /* StereoPannerNode.h in Headers */,
 				E7FBE7C324EB2FB600A18E62 /* StereoPannerOptions.h in Headers */,
 				1AC2D845171734A100652FC0 /* Storage.h in Headers */,
@@ -52492,10 +52425,8 @@
 				A14832B8187F638600DA63A6 /* WAKView.h in Headers */,
 				1A874ADF19085E9100B03171 /* WAKViewInternal.h in Headers */,
 				A14832BB187F643200DA63A6 /* WAKWindow.h in Headers */,
-				FD7F299213D4C0CB00AD9535 /* WaveShaperDSPKernel.h in Headers */,
 				FD7F299413D4C0CB00AD9535 /* WaveShaperNode.h in Headers */,
 				8326BF8F24D35C39001F8A85 /* WaveShaperOptions.h in Headers */,
-				FD7F299713D4C0CB00AD9535 /* WaveShaperProcessor.h in Headers */,
 				29A812490FBB9CA900510293 /* WebAccessibilityObjectWrapperBase.h in Headers */,
 				AAA728F716D1D8BC00D3BBC6 /* WebAccessibilityObjectWrapperIOS.h in Headers */,
 				AA478A7F16CD70C3007D1BB4 /* WebAccessibilityObjectWrapperMac.h in Headers */,
@@ -52934,7 +52865,6 @@
 				E1BE512E0CF6C512002EA959 /* XSLTUnicodeSort.h in Headers */,
 				A5416FE618810EF80009FC5F /* YouTubeEmbedShadowElement.h in Headers */,
 				7A5515F5191830A3009687D2 /* YouTubePluginReplacement.h in Headers */,
-				FD537353137B651800008DCE /* ZeroPole.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -53628,6 +53558,7 @@
 			files = (
 				71BF4C3229B098A8008344FC /* AcceleratedEffectStack.cpp in Sources */,
 				A9787CB41F5F5C6600C551C6 /* AccessibilityMediaHelpers.cpp in Sources */,
+				7B2E4C91A3F5460D8E1B9A32 /* AnalyserState.swift in Sources */,
 				8D375ACFE3484823971E2318 /* ANGLECocoaShims.mm in Sources */,
 				C9F41E10AC30C9B0C1C7C27D /* ANGLEInstancedArrays.swift in Sources */,
 				7BE37F7D27BB86CD007A6CD3 /* ANGLEUtilities.cpp in Sources */,
@@ -53636,22 +53567,35 @@
 				79F1D0FF0FCF044BE4430E2E /* ApplePayButtonCocoa.swift in Sources */,
 				031A366633FC5C13DAF5FD89 /* Arm64Truncating.swift in Sources */,
 				4B06F2130295EFF0476985A4 /* AsyncScrollingCoordinator.swift in Sources */,
+				B3E1C0D25F3B4A6E9C1D2E01 /* AudioBuffer.swift in Sources */,
+				C4D7A1E85B2F4963A0E1D7D2 /* AudioBufferSourceState.swift in Sources */,
+				31637865D8CA4BDE8C1AD69D /* AudioBus.swift in Sources */,
 				EFFAC75054009859C8906A07 /* AudioCaptureController.swift in Sources */,
 				73E14E1EBB9AAFBF11B33DC6 /* AudioCaptureDevices.swift in Sources */,
 				752E4FD6896824EABC5CF74E /* AudioCaptureUnit.swift in Sources */,
+				B3E1C0D25F3B4A6E9C1D2E03 /* AudioContext.swift in Sources */,
 				3272A4D9C454A8793AFBCC67 /* AudioControlThread.swift in Sources */,
+				5E7A1C3D9B2F4A6081D3C5E7 /* AudioDestinationCocoa.swift in Sources */,
 				DEBF3BE43898438E88D036E6 /* AudioDSP.swift in Sources */,
+				5C08D2E7A91F43B6D7E2C105 /* AudioFileReaderCocoa.swift in Sources */,
 				21A98D15F974449D96E4F159 /* AudioOutputUnit.swift in Sources */,
+				A7E1C0D25F3B4A6E9C1D2E01 /* AudioParam.swift in Sources */,
+				C4D7A1E85B2F4963A0E1D7C2 /* AudioParamTimeline.swift in Sources */,
+				E9A0C1D25F3B4A6E9C1D2E01 /* AudioProcessorState.swift in Sources */,
 				35DA39D7C4B7BCD1F89B6F37 /* AudioResampler.swift in Sources */,
 				62BDD25D295CD6E7A161E146 /* AudioSampleBufferList.swift in Sources */,
+				F5170163D0E54BFDB546A3EA /* AudioSession.swift in Sources */,
 				CDE104F329E6220C00CBAE11 /* AudioSessionCocoa.mm in Sources */,
 				CDA79827170A279100D45C55 /* AudioSessionIOS.mm in Sources */,
+				BFE47AF7FA3D193F093FAAF3 /* AudioSessionMac.swift in Sources */,
 				CD8A7BBB197735FE00CBD643 /* AudioSourceProviderAVFObjC.mm in Sources */,
 				5A5472C48F437D44C3249928 /* AudioSourceProviderAVFObjC.swift in Sources */,
 				1265FFAE55DEE18A9424537C /* AudioTrackPrivateAVFObjC.swift in Sources */,
 				C16D27E0182B368ABB6381DB /* AudioTrackPrivateWebM.swift in Sources */,
 				F829CFD3C7FA9FA96C68A2B0 /* AudioUnitOwner.swift in Sources */,
 				4DF387C47E44390AF87FA221 /* AudioUnitRendering.swift in Sources */,
+				5A3C1E7B9D2F4A6C8E0B1D3F /* AudioUtilities.swift in Sources */,
+				8B0D2F4A6C8E0B2D4F6A8C0E /* AudioUtilitiesCocoa.swift in Sources */,
 				A2B0AF1C0E5B4D7A9C3E1F02 /* AudioVideoRendererAVFObjC.swift in Sources */,
 				6C04F944589D88856BB3F37A /* AuthenticationExtensionsClientCBOR.swift in Sources */,
 				52B07441284680CA00511B65 /* AuthenticationExtensionsClientInputs.cpp in Sources */,
@@ -53668,6 +53612,7 @@
 				0738E5EC2499839000DA101C /* AVOutputDeviceMenuControllerTargetPicker.mm in Sources */,
 				CD336F6117F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.mm in Sources */,
 				B4A4B0010000000000000002 /* AVTrackPrivateAVFObjCImpl.swift in Sources */,
+				7C3E91A2B4D6F8051A2B3C4D /* BasicNodes.swift in Sources */,
 				F94B12816CDF409E961D0FD8 /* BiquadKernel.swift in Sources */,
 				08473BF78C412A3FCB42B366 /* BitReader.swift in Sources */,
 				CA38D08B34C7904DF472CD2E /* ByteCursor.swift in Sources */,
@@ -53723,6 +53668,7 @@
 				D5D694719C454413958692D7 /* ContentSecurityPolicyTrustedTypesDirective.swift in Sources */,
 				5F61D3E3CE7E996E4EC72BB9 /* ControlPart.swift in Sources */,
 				E34AF883CA752CC41AA348EC /* ControlStyle.swift in Sources */,
+				5A1C0E7B3D9F42A68B0C1D21 /* ConvolverState.swift in Sources */,
 				463642A729687D53003D43F2 /* CoreHapticsSoftLink.mm in Sources */,
 				46C696CC1E7205FC00597937 /* CPUMonitor.cpp in Sources */,
 				F3F2291D264E4FA486306494 /* CredentialsContainer.swift in Sources */,
@@ -53824,12 +53770,14 @@
 				996FDBF81B4945BC960000E5 /* DelayKernel.swift in Sources */,
 				996292B28F42EE31C2980128 /* DeprecatedCSSOMPrimitiveValue.cpp in Sources */,
 				E21261AF728AB98788A6DF47 /* DeprecatedCSSOMValuesSwift.swift in Sources */,
+				5D4A7E13C9B2480F8A6E1D52 /* DestinationNodes.swift in Sources */,
 				A996E5E302F64754B02A09AF /* DFA.swift in Sources */,
 				C0017531CC01448C89386D64 /* DFABytecodeCompiler.swift in Sources */,
 				06C4A2497F3442C8AB3F0BD9 /* DFABytecodeInterpreter.swift in Sources */,
 				F7ACEF9C170E445F8144D980 /* DFACombiner.swift in Sources */,
 				EB22D268D7404200A385437A /* DFAMinimizer.swift in Sources */,
 				07E4BDBF2A3A5FAB000D5509 /* DictationCaretAnimator.cpp in Sources */,
+				33E5C92F41034ACB922FFAC2 /* DirectConvolver.swift in Sources */,
 				DCDC6165505D8231123FAC1A /* DisplayCaptureSource.swift in Sources */,
 				76777DF7AE454D3FB48A262F /* DocumentIsolationPolicy.swift in Sources */,
 				7E1A5C01A0B14D2E8F300006 /* DummyModelPlayer.swift in Sources */,
@@ -53889,6 +53837,8 @@
 				438198B3980CE97E3546B5C3 /* FETileSoftwareApplier.swift in Sources */,
 				C5A8869A8017446784B2C58F /* FETurbulenceCoreImageApplier.swift in Sources */,
 				7CA7E13AB4D056ECF711EB51 /* FETurbulenceSoftwareApplier.swift in Sources */,
+				73437A5C24B64884A1C46D6E /* FFTConvolver.swift in Sources */,
+				65B2EE3E698847378D99CF1D /* FFTFrame.swift in Sources */,
 				35B5468E29C048279111EC54 /* FidoConstants.swift in Sources */,
 				30BFCF0D446FC8041CA913A4 /* FilterApply.swift in Sources */,
 				5BFA1DB344F12A184D12D2AB /* FilterDescriptions.swift in Sources */,
@@ -53964,6 +53914,7 @@
 				7A1C3E5B9D2F4A6C8E0B1D21 /* HashTableSlots.swift in Sources */,
 				B1416F72350D05D960F8308D /* HEVCBitstreamParser.swift in Sources */,
 				B0A964DA066DB62E57C49C40 /* HEVCCodecStrings.swift in Sources */,
+				C5A26F27A7524A1DBDFF004F /* HRTFPanner.swift in Sources */,
 				5A1F00000000000000000010 /* HTMLConstructionSite.swift in Sources */,
 				7C3E510B18DF8F3500C112F7 /* HTMLConverter.mm in Sources */,
 				5A1F0000000000000000000E /* HTMLElementStack.swift in Sources */,
@@ -54069,9 +54020,12 @@
 				21E1D3BD460F81C441163931 /* MediaSampleAVFObjC.swift in Sources */,
 				A5535D770D5F088540982FCC /* MediaSelectionGroupAVFObjC.swift in Sources */,
 				CDA9593524123CB800910EEF /* MediaSessionHelperIOS.mm in Sources */,
+				6B4D8F0A2C4E6B8D0F2A4C6E /* MediaSessionManagerCocoa.swift in Sources */,
+				3F2A91C4D7E05B6A8C1E4D05 /* MediaSessionManagerInterface.swift in Sources */,
 				07638A9A1884487200E15A1B /* MediaSessionManagerIOS.mm in Sources */,
 				53B7FAC36D427847086E2683 /* MediaSourcePrivate.swift in Sources */,
 				EF20A237B01EED19F9A438FE /* MediaSourcePrivateAVFObjC.swift in Sources */,
+				6B2D1F8C4E0A53B79C1D2E31 /* MediaSourceStates.swift in Sources */,
 				4262C9D4E6D7F706CBC8A7F1 /* MediaSourceSwiftTypes.swift in Sources */,
 				4133CB8B20F80E9900E89B11 /* MediaStreamAudioSourceCocoa.cpp in Sources */,
 				767A0571D6BB4E6ABB2702EA /* MemoryIDBCursor.swift in Sources */,
@@ -54100,6 +54054,7 @@
 				51A4BB101954D62700FA5C2E /* NavigatorGamepad.cpp in Sources */,
 				3309C9090EB746F6A9386C30 /* NFA.swift in Sources */,
 				49C0861725A84FD2BBB32A54 /* NFAToDFA.swift in Sources */,
+				4590A4E68AF34FC98ED5DC98 /* NodeAPI.swift in Sources */,
 				0749E9522E275A2B009B912B /* NodeHTMLConverter.mm in Sources */,
 				329C0C2528BD96EB00F187D2 /* NodeName.cpp in Sources */,
 				AB8D4FCD396A3618BC7A4AEF /* NVShaderNoperspectiveInterpolation.swift in Sources */,
@@ -54126,6 +54081,7 @@
 				0FE54007A73DE0CC5F290112 /* ParallelRows.swift in Sources */,
 				61F800DBD3DE43118888B74F /* ParsedContentRange.swift in Sources */,
 				7C388537D9FC43098D8B4D74 /* ParsedContentType.swift in Sources */,
+				5A7E31C2B9D44F08A1C3E6D7 /* PeriodicWave.swift in Sources */,
 				51410603538545F48D92E292 /* PermissionsPolicy.swift in Sources */,
 				41B71FFC2DE076DD00467A31 /* PixelBufferConformerCV.mm in Sources */,
 				07E047C8305A9DB000DFCC4B /* PixelBufferConversion.swift in Sources */,
@@ -54137,6 +54093,7 @@
 				7E1A5C01A0B14D2E8F300004 /* PlaceholderModelPlayer.swift in Sources */,
 				4D1CC9AFD21FB6B1D7789729 /* PlatformControlMac.swift in Sources */,
 				CEA284662141E84900E407E8 /* PlatformEventFactoryIOS.mm in Sources */,
+				3F2A91C4D7E05B6A8C1E4D03 /* PlatformMediaSession.swift in Sources */,
 				AA12DF491743DF83004DAFDF /* PlatformSpeechSynthesizerCocoa.mm in Sources */,
 				A19311042D113B7C003C8410 /* PlatformTimeRangesCocoa.mm in Sources */,
 				1F95C34F2B644B28006F7B93 /* PlaybackSessionInterfaceAVKitLegacy.mm in Sources */,
@@ -54145,11 +54102,13 @@
 				B57612E8F218CF6031C6A3D2 /* PrivateClickMeasurement.swift in Sources */,
 				CB7946FD14C721CEEA4A4600 /* PrivateClickMeasurementCocoa.swift in Sources */,
 				35727C6198C141D1B2790040 /* PublicKeyCredential.swift in Sources */,
+				9BC729744668F94FF0F8E51C /* PushPullFIFO.swift in Sources */,
 				CD20ED3D27878FFB0038BE44 /* QueuedVideoOutput.mm in Sources */,
 				49C64D30F04B9C0F8880352D /* QueuedVideoOutput.swift in Sources */,
 				3FA70E296FD58C1B5F656119 /* RangeResponseGenerator.swift in Sources */,
 				D0A79ED299B74E33A4B59AC9 /* ReferrerPolicy.swift in Sources */,
 				4F2A7C1E9B3D4E5F8A6C0D11 /* RegularExpressionSyntaxParser.swift in Sources */,
+				EEB26BC9E54B168C61BAB853 /* RemoteCommandListener.swift in Sources */,
 				10A5BCB9F41DFB5E7766A27B /* RenderAttachment.swift in Sources */,
 				A1E12EFB57EFF883CF3A9684 /* RenderBox.swift in Sources */,
 				1C55C066BA66ABB16A9687CC /* RenderBoxModelObject.swift in Sources */,
@@ -54178,6 +54137,7 @@
 				4912D95DF035F433976AAF83 /* RenderMeter.swift in Sources */,
 				DBF0CA40BE2B41F4BF4F85CA /* RenderModel.swift in Sources */,
 				1CC5ACE9A4028C25053F6A30 /* RenderObject.swift in Sources */,
+				15AB6B48E95ADF2EACCEA5A5 /* RenderPath.swift in Sources */,
 				5A14BD1B139B44E39548744E /* RenderReplaced.swift in Sources */,
 				B9947B02A8007D937FC6CFD1 /* RenderReplica.swift in Sources */,
 				FB0090691854A780A8AAC833 /* RenderSlider.swift in Sources */,
@@ -54203,10 +54163,13 @@
 				3B6C13CF916B85F48BA91EB6 /* ResourceMonitorThrottlerAccessCallbackHolder.swift in Sources */,
 				9978DCEEB616DCC3E45C94C6 /* ResourceMonitorThrottlerClearCallbackHolder.swift in Sources */,
 				E8A7756C84D64F4E98986D44 /* ResourceResponseBase.swift in Sources */,
+				08E781A051FB4CA2B93F863F /* Reverb.swift in Sources */,
+				437531B58D61497C884809AA /* ReverbConvolver.swift in Sources */,
 				DF322B9C422742B1965AD990 /* RFC8941.swift in Sources */,
 				45526CE5A9CC422BA8F6B2F6 /* RuleFeatureSwift.swift in Sources */,
 				E7470E9A839D47F0BAEF0A30 /* RuleSetSwift.swift in Sources */,
 				B4B3B213B38019AA5A40E14D /* SafeCFNumber.swift in Sources */,
+				3B7D52E1A4C9460F8E2D1A90 /* ScheduledSources.swift in Sources */,
 				8E595335FC5917D7A9B19AC5 /* ScreenCaptureKitCapturer.swift in Sources */,
 				70991B368F1028C4B1AF758B /* ScreenCaptureKitSharingSessionManager.swift in Sources */,
 				5C0A1A000000000000000002 /* ScrollableArea.swift in Sources */,
@@ -54277,6 +54240,7 @@
 				A4354737BE6DE24C98E1D7DF /* ShareableBitmapLayout.swift in Sources */,
 				B6F201102EAC22B200BBF4AA /* ShareableSpatialImage.cpp in Sources */,
 				91BFA2DFFE7253718EDCB168 /* SharedMemoryMapping.swift in Sources */,
+				A64D84BB2A5C4AC4A64E5F95 /* SharedRoutingArbitrator.swift in Sources */,
 				41DF2D5E27A9452A00F25A21 /* SharedVideoFrameInfo.mm in Sources */,
 				697E4E5B022F8F10F20979C5 /* SharedVideoFrameLayout.swift in Sources */,
 				9ED74B4442254298ACC847E6 /* ShorthandSerializer.cpp in Sources */,

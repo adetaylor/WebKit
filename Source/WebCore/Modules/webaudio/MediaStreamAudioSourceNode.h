@@ -26,15 +26,17 @@
 
 #if ENABLE(WEB_AUDIO) && ENABLE(MEDIA_STREAM)
 
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioNode.h"
 #include "AudioSourceProviderClient.h"
+#include "MediaStreamSourceIO.h"
 #include "MultiChannelResampler.h"
-#include <wtf/Lock.h>
 
 namespace WebCore {
 
 class AudioContext;
 class MediaStream;
+class MediaStreamAudioSourceKernel;
 struct MediaStreamAudioSourceOptions;
 class MultiChannelResampler;
 class WebAudioSourceProvider;
@@ -49,10 +51,12 @@ public:
 
     MediaStream& mediaStream() LIFETIME_BOUND { return m_mediaStream; }
 
-    void ref() const final { AudioNode::ref(); }
-    void deref() const final { AudioNode::deref(); }
+    SWIFT_UNSAFE void ref() const final { AudioNode::ref(); }
+    SWIFT_UNSAFE void deref() const final { AudioNode::deref(); }
 
 private:
+    friend class MediaStreamSourceIO;
+
     MediaStreamAudioSourceNode(BaseAudioContext&, Ref<MediaStream>&&, Ref<WebAudioSourceProvider>&&);
 
     // AudioNode
@@ -61,9 +65,6 @@ private:
     void setFormat(size_t numberOfChannels, float sampleRate) final;
 
     void provideInput(AudioBus&, size_t framesToProcess);
-    // Makes the resampler for a source format, or drops it when the format's rate is the context's. Requires the
-    // node's process lock: the setFormat that holds it is the only caller.
-    SWIFT_UNSAFE void updateResamplerIfNeeded(unsigned sourceNumberOfChannels, float sourceSampleRate) WTF_REQUIRES_LOCK(m_processLock);
 
     double tailTime() const override { return 0; }
     double latencyTime() const override { return 0; }
@@ -74,12 +75,12 @@ private:
 
     const Ref<MediaStream> m_mediaStream;
     const Ref<WebAudioSourceProvider> m_provider;
-    std::unique_ptr<MultiChannelResampler> m_multiChannelResampler WTF_GUARDED_BY_LOCK(m_processLock);
+    const Ref<MediaStreamSourceIO> m_io;
+    const std::unique_ptr<AudioDSPSwiftState<MediaStreamAudioSourceKernel>> m_swift;
 
-    Lock m_processLock;
-
-    unsigned m_sourceNumberOfChannels WTF_GUARDED_BY_LOCK(m_processLock) { 0 };
-    double m_sourceSampleRate WTF_GUARDED_BY_LOCK(m_processLock) { 0 };
+    // Under the Swift state's Mutex, through m_io.
+    // FIXME: Clang's thread-safety analysis cannot see a Swift Mutex, so this has no WTF_GUARDED_BY_LOCK.
+    std::unique_ptr<MultiChannelResampler> m_multiChannelResampler;
 };
 
 } // namespace WebCore

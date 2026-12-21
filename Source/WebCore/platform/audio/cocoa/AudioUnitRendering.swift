@@ -60,7 +60,7 @@ private var ringHeaderByteCount: Int { 32 }
 
 private var ringBoundsLoadAttempts: Int { 64 }
 
-@inline(__always)
+@inline(always)
 private func ringHeaderWord(_ header: UnsafeRawPointer, _ index: Int) -> UnsafePointer<Atomic<UInt64>> {
     // Safety: header is a live, 8-byte-aligned ring header of 32 bytes and index < 4, so the word is inside it.
     unsafe header.advanced(by: index &* 8).assumingMemoryBound(to: Atomic<UInt64>.self)
@@ -107,7 +107,7 @@ private func storeRingBounds(at header: UnsafeMutableRawPointer, _ bounds: WebCo
 }
 
 // Traps unless the header is whole and aligned for its atomics.
-@inline(__always)
+@inline(always)
 private func checkRingHeader(_ address: UnsafeRawPointer?, _ byteCount: Int) -> UnsafeRawPointer {
     precondition(byteCount >= ringHeaderByteCount)
     // Safety: only unwraps the optional address, which is checked and returned below.
@@ -562,7 +562,7 @@ private func audioControlSemaphore() -> semaphore_t {
 }
 
 // On an IO thread: wait-free.
-@inline(__always)
+@inline(always)
 private func postEvent(_ state: UnsafeMutablePointer<OutputRenderState>, _ event: UInt32) {
     // Safety: state is live until freeRenderState(), which runs after the unit is disposed, so after this IO thread.
     _ = unsafe state.pointee.pendingEvents.bitwiseOr(event, ordering: .releasing)
@@ -1361,7 +1361,7 @@ private func returnCurrent(_ mailbox: inout SnapshotMailbox, _ free: (UnsafeMuta
 }
 
 // IO thread only, wait-free: takes a published snapshot once the main thread has freed the one retired before.
-@inline(__always)
+@inline(always)
 private func takePublished(_ mailbox: inout SnapshotMailbox) {
     // Safety: IO thread only; an atomic load.
     if unsafe mailbox.retired.load(ordering: .acquiring) != nil {
@@ -1382,7 +1382,7 @@ private func takePublished(_ mailbox: inout SnapshotMailbox) {
 
 // AudioSampleBufferList::reset(): every microphone buffer back to its place in the flat buffer and its capacity, in case
 // the last render moved it.
-@inline(__always)
+@inline(always)
 private func resetMicrophoneBuffers(_ state: UnsafeMutablePointer<OutputRenderState>) {
     // Safety: state is live and the microphone buffers are set, which this guard checks.
     guard let list = unsafe state.pointee.microphoneList, let data = unsafe state.pointee.microphoneData else {
@@ -1855,7 +1855,7 @@ func inProcessTrackRendererRenderCallback(
 
 // LocalAudioMediaStreamTrackRendererInternalUnit::render()'s timeline check: a quantum that starts more than a quantum
 // after the last one, or not after it, means the timeline jumped.
-@inline(__always)
+@inline(always)
 private func checkTimeline(_ state: UnsafeMutablePointer<OutputRenderState>, _ sampleTime: Float64, _ frameCount: UInt32) {
     // Safety: state is live (refCon above), and this callback holds isRendering.
     let lastSampleTime = unsafe state.pointee.lastSampleTime
@@ -1874,7 +1874,7 @@ private func checkTimeline(_ state: UnsafeMutablePointer<OutputRenderState>, _ s
 
 // The C++ conversion of a uint64_t to a double: both halves convert exactly, so their sum rounds once, as the conversion
 // does. Swift's Double(_: UInt64) is generic, which needs the Swift runtime at -Onone.
-@inline(__always)
+@inline(always)
 private func float64(_ value: UInt64) -> Float64 {
     Float64(Int(value >> 32)) * 4_294_967_296.0 + Float64(Int(value & 0xFFFF_FFFF))
 }
@@ -2167,7 +2167,7 @@ private func applyMicrophoneGain(_ list: UnsafeMutablePointer<AudioBufferList>, 
 }
 
 // A Float32 converted to Int32 as arm64's FCVTZS does: NaN gives 0, values out of range saturate.
-@inline(__always)
+@inline(always)
 private func fcvtzsInt32(_ value: Float) -> Int32 {
     if value != value {
         return 0
@@ -2333,7 +2333,7 @@ private func audioCaptureTimes(_ sampleTime: Float64, _ hostTime: UInt64, _ dtsC
 }
 
 // A double converted to uint64_t as arm64's fcvtzu does: NaN and negative values give 0, values too large give the maximum.
-@inline(__always)
+@inline(always)
 private func saturatingUInt64(_ value: Float64) -> UInt64 {
     if value >= 18_446_744_073_709_551_616.0 {
         return UInt64.max

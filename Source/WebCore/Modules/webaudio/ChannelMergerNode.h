@@ -38,21 +38,22 @@ class AudioContext;
 // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it builds the factory's result through this alias.
 class ChannelMergerNode;
 using ChannelMergerExceptionOrRef = ExceptionOr<Ref<ChannelMergerNode>>;
-class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") ChannelMergerNode final : public AudioNode {
+class SWIFT_PRIVATE_FILEID("WebCore/BasicNodes.swift") ChannelMergerNode final : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(ChannelMergerNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ChannelMergerNode);
 public:
     static ExceptionOr<Ref<ChannelMergerNode>> create(BaseAudioContext&, const ChannelMergerOptions& = { });
-    
+    ~ChannelMergerNode() override; // Out of line, first of the virtuals: the class's key function stays C++, not the Swift process() below.
+
     // AudioNode
-    void process(size_t framesToProcess) override;
+    SWIFT_UNSAFE void process(size_t framesToProcess) override;
     
     ExceptionOr<void> setChannelCount(unsigned) final;
     ExceptionOr<void> setChannelCountMode(ChannelCountMode) final;
     
 private:
-    double tailTime() const override { return 0; }
-    double latencyTime() const override { return 0; }
+    SWIFT_UNSAFE double tailTime() const override { return 0; }
+    SWIFT_UNSAFE double latencyTime() const override { return 0; }
     bool requiresTailProcessing() const final { return false; }
 
     ChannelMergerNode(BaseAudioContext&, unsigned numberOfInputs);

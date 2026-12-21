@@ -34,14 +34,22 @@
 
 namespace WebCore {
 
+class AudioBus;
 class MediaStreamAudioSourceNode;
 
-// Only the node makes it.
+// Only the node makes it. After detach(), which the node's destructor calls, no member reaches the node.
 class SWIFT_SHARED_REFERENCE(.retainGlue, .releaseGlue) MediaStreamSourceIO : public ThreadSafeRefCounted<MediaStreamSourceIO> {
 public:
     SWIFT_UNSAFE void retainGlue() const { ref(); }
     SWIFT_UNSAFE void releaseGlue() const { deref(); }
     SWIFT_UNSAFE void detach() { m_node.store(nullptr, std::memory_order_release); }
+
+    // Both need the node's Swift Mutex held, which guards the resampler.
+    // Main thread: the resampler update, then the output's channel count under the graph lock, which nests inside the Mutex.
+    SWIFT_UNSAFE void applySourceFormat(unsigned sourceNumberOfChannels, float sourceSampleRate) const;
+    // Audio thread: the resampler, or the provider directly when the source is at the context's sample rate.
+    // sourceSampleRate is the format's, for the debug checks against the context's rate.
+    SWIFT_UNSAFE void render(AudioBus& outputBus, size_t numberOfFrames, float sourceSampleRate) const;
 
 private:
     friend class MediaStreamAudioSourceNode;

@@ -24,17 +24,19 @@
 
 #pragma once
 
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioScheduledSourceNode.h"
 #include "OscillatorOptions.h"
 #include "OscillatorType.h"
 #include "PeriodicWave.h"
-#include <wtf/Lock.h>
 
 namespace WebCore {
 
+class OscillatorKernel;
+
 // OscillatorNode is an audio generator of periodic waveforms.
 
-class WEBCORE_EXPORT OscillatorNode final : public AudioScheduledSourceNode {
+class SWIFT_PRIVATE_FILEID("WebCore/ScheduledSources.swift") WEBCORE_EXPORT OscillatorNode final : public AudioScheduledSourceNode {
     WTF_MAKE_TZONE_ALLOCATED(OscillatorNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(OscillatorNode);
 public:
@@ -44,6 +46,7 @@ public:
 
     OscillatorType typeForBindings() const { ASSERT(isMainThread()); return m_type; }
     ExceptionOr<void> setTypeForBindings(OscillatorType);
+    static AudioNodeExceptionOrVoid checkOptions(OscillatorType, bool hasPeriodicWave);
 
     AudioParam& frequency() LIFETIME_BOUND { return m_frequency.get(); }
     AudioParam& detune() LIFETIME_BOUND { return m_detune.get(); }
@@ -53,16 +56,14 @@ public:
 private:
     OscillatorNode(BaseAudioContext&, const OscillatorOptions& = { });
 
+    // The log line of setTypeForBindings(), on the main thread (ALWAYS_LOG is a variadic template); the body is in
+    // ScheduledSources.swift.
+    void logSetType(OscillatorType) const;
+
     void process(size_t framesToProcess) final;
 
-    double tailTime() const final { return 0; }
-    double latencyTime() const final { return 0; }
-
-    // Returns true if there are sample-accurate timeline parameter changes.
-    bool calculateSampleAccuratePhaseIncrements(size_t framesToProcess) WTF_REQUIRES_LOCK(m_processLock);
-
-    double processARate(int, std::span<float> destP, double virtualReadIndex, std::span<float> phaseIncrements) WTF_REQUIRES_LOCK(m_processLock);
-    double processKRate(int, std::span<float> destP, double virtualReadIndex) WTF_REQUIRES_LOCK(m_processLock);
+    SWIFT_UNSAFE double tailTime() const final { return 0; }
+    SWIFT_UNSAFE double latencyTime() const final { return 0; }
 
     bool propagatesSilence() const final;
 
@@ -77,20 +78,8 @@ private:
     // Detune value (deviating from the frequency) in Cents.
     const Ref<AudioParam> m_detune;
 
-    bool m_firstRender { true };
-
-    // m_virtualReadIndex is a sample-frame index into our buffer representing the current playback position.
-    // Since it's floating-point, it has sub-sample accuracy.
-    double m_virtualReadIndex { 0 };
-
-    // This synchronizes process().
-    mutable Lock m_processLock;
-
-    // Stores sample-accurate values calculated according to frequency and detune.
-    AudioFloatArray m_phaseIncrements;
-    AudioFloatArray m_detuneValues;
-    
-    RefPtr<PeriodicWave> m_periodicWave WTF_GUARDED_BY_LOCK(m_processLock);
+    // The wave and the render state, under the lock that synchronizes setPeriodicWave() with process().
+    std::unique_ptr<AudioDSPSwiftState<OscillatorKernel>> m_swift;
 };
 
 String convertEnumerationToString(OscillatorType); // In JSOscillatorNode.cpp

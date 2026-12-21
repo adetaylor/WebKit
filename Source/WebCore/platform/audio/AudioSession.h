@@ -77,7 +77,7 @@ public:
     virtual void routingContextUIDDidChange(const AudioSession&) { }
 };
 
-class WEBCORE_EXPORT AudioSession : public AbstractThreadSafeRefCountedAndCanMakeWeakPtr {
+class SWIFT_PRIVATE_FILEID("WebCore/AudioSession.swift") WEBCORE_EXPORT AudioSession : public AbstractThreadSafeRefCountedAndCanMakeWeakPtr {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(AudioSession, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(AudioSession);
 public:
@@ -170,6 +170,12 @@ public:
     virtual void setSoundStageSize(SoundStageSize) { }
     virtual SoundStageSize soundStageSize() const { return SoundStageSize::Automatic; }
 
+#if !RELEASE_LOG_DISABLED
+    // FIXME: Swift cannot call the variadic Logger templates.
+    bool shouldLogFromSwift(WTFLogLevel);
+    void logFromSwift(WTFLogLevel, const String& function, uint64_t identifier, const String& message);
+#endif
+
 protected:
     friend class NeverDestroyed<AudioSession>;
     NODELETE AudioSession();
@@ -183,6 +189,10 @@ protected:
     NODELETE WTFLogChannel& logChannel() const;
     uint64_t logIdentifier() const { return 0; }
 
+    // AudioSession.swift calls these to tell the C++ interruption observers.
+    static void notifyInterruptionObserversOfBegin();
+    static void notifyInterruptionObserversOfEnd(MayResume);
+
     const RefPtr<Logger> m_logger;
 
     WeakPtr<AudioSessionRoutingArbitrationClient> m_routingArbitrationClient;
@@ -190,6 +200,14 @@ protected:
     bool m_active { false }; // Used only for testing.
     bool m_isInterrupted { false };
     uint64_t m_activationCountForTesting { 0 };
+
+private:
+    // A session that starts a listener for its first configuration observer counts AudioSession.swift's observers too.
+    // Only AudioSession.swift calls the non-virtual entries, on the main thread; the virtuals are unavailable in Swift.
+    void swiftObserverWasAdded() { swiftConfigurationChangeObserverWasAdded(); }
+    void swiftObserverWillBeRemoved() { swiftConfigurationChangeObserverWillBeRemoved(); }
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void swiftConfigurationChangeObserverWasAdded() { }
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void swiftConfigurationChangeObserverWillBeRemoved() { }
 } SWIFT_SHARED_REFERENCE(refAudioSession, derefAudioSession) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 class AudioSessionInterruptionObserver : public AbstractRefCountedAndCanMakeWeakPtr<AudioSessionInterruptionObserver> {
@@ -201,35 +219,8 @@ public:
     virtual void audioSessionActiveStateChanged() { }
 };
 
-// An observer of the shared audio session's interruptions and of its hardware muted state, buffer size and sample rate that
-// calls functions, for observers that can't subclass the observer classes, like Swift's. It observes until it is destroyed.
-class WEBCORE_EXPORT AudioSessionObserverCallbacks final : public AudioSessionInterruptionObserver, public AudioSessionConfigurationChangeObserver, public RefCounted<AudioSessionObserverCallbacks> {
-public:
-    using Callback = Function<void()>;
-    using EndInterruptionCallback = Function<void(bool mayResume)>;
-    static AudioSessionObserverCallbacks* WTF_NONNULL create(Callback&& beginInterruption, EndInterruptionCallback&& endInterruption, Callback&& configurationChanged) SWIFT_RETURNS_RETAINED;
-    ~AudioSessionObserverCallbacks();
-
-    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
-    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
-
-    USING_CAN_MAKE_WEAKPTR(AudioSessionInterruptionObserver);
-
-private:
-    AudioSessionObserverCallbacks(Function<void()>&&, Function<void(bool)>&&, Function<void()>&&);
-
-    void beginAudioSessionInterruption() final { m_beginInterruption(); }
-    void endAudioSessionInterruption(AudioSession::MayResume mayResume) final { m_endInterruption(mayResume == AudioSession::MayResume::Yes); }
-    void hardwareMutedStateDidChange(const AudioSession&) final { m_configurationChanged(); }
-    void bufferSizeDidChange(const AudioSession&) final { m_configurationChanged(); }
-    void sampleRateDidChange(const AudioSession&) final { m_configurationChanged(); }
-
-    const Function<void()> m_beginInterruption;
-    const Function<void(bool)> m_endInterruption;
-    const Function<void()> m_configurationChanged;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
-
 enum class AudioSessionRoutingArbitrationError : uint8_t { None, Failed, Cancelled };
+enum class AudioSessionRoutingArbitrationDefaultRouteChanged : bool { No, Yes };
 
 class WEBCORE_EXPORT AudioSessionRoutingArbitrationClient : public AbstractRefCountedAndCanMakeWeakPtr<AudioSessionRoutingArbitrationClient> {
 public:
@@ -237,8 +228,7 @@ public:
 
     virtual ~AudioSessionRoutingArbitrationClient() = default;
     using RoutingArbitrationError = AudioSessionRoutingArbitrationError;
-
-    enum class DefaultRouteChanged : bool { No, Yes };
+    using DefaultRouteChanged = AudioSessionRoutingArbitrationDefaultRouteChanged;
 
     using ArbitrationCallback = CompletionHandler<void(RoutingArbitrationError, DefaultRouteChanged)>;
 

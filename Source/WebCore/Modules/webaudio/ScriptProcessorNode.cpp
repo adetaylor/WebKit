@@ -33,7 +33,6 @@
 #include "AudioContext.h"
 #include "AudioNodeInput.h"
 #include "AudioNodeOutput.h"
-#include "AudioProcessingEvent.h"
 #include "AudioUtilities.h"
 #include "Document.h"
 #include "EventNames.h"
@@ -81,61 +80,14 @@ ScriptProcessorNode::~ScriptProcessorNode()
     uninitialize();
 }
 
-void ScriptProcessorNode::initialize()
+// Swift's uninitialize() runs this part, which takes the buffer locks, through a forwarder.
+void ScriptProcessorNode::clearBuffersUnderLocks()
 {
-    if (isInitialized())
-        return;
-
-    float sampleRate = protect(context())->sampleRate();
-
-    // Create double buffers on both the input and output sides.
-    // These AudioBuffers will be directly accessed in the main thread by JavaScript.
-    for (unsigned i = 0; i < bufferCount; ++i) {
-        // We prevent detaching the AudioBuffers here since we pass those to JS and reuse them.
-        m_inputBuffers[i] = m_numberOfInputChannels ? AudioBuffer::create(m_numberOfInputChannels, bufferSize(), sampleRate, AudioBuffer::LegacyPreventDetaching::Yes) : nullptr;
-        m_outputBuffers[i] = m_numberOfOutputChannels ? AudioBuffer::create(m_numberOfOutputChannels, bufferSize(), sampleRate, AudioBuffer::LegacyPreventDetaching::Yes) : nullptr;
-    }
-
-    AudioNode::initialize();
-}
-
-RefPtr<AudioBuffer> ScriptProcessorNode::createInputBufferForJS(AudioBuffer* inputBuffer) const
-{
-    if (!inputBuffer)
-        return nullptr;
-
-    // As an optimization, we reuse the same buffer as last time when possible.
-    RefPtr cachedInputBufferForJS = m_cachedInputBufferForJS;
-    if (!cachedInputBufferForJS || !inputBuffer->copyTo(*cachedInputBufferForJS))
-        m_cachedInputBufferForJS = inputBuffer->clone();
-
-    return m_cachedInputBufferForJS;
-}
-
-RefPtr<AudioBuffer> ScriptProcessorNode::createOutputBufferForJS(AudioBuffer& outputBuffer) const
-{
-    // As an optimization, we reuse the same buffer as last time when possible.
-    RefPtr cachedOutputBufferForJS = m_cachedOutputBufferForJS;
-    if (!cachedOutputBufferForJS || !cachedOutputBufferForJS->topologyMatches(outputBuffer))
-        m_cachedOutputBufferForJS = outputBuffer.clone(AudioBuffer::ShouldCopyChannelData::No);
-    else
-        cachedOutputBufferForJS->zero();
-
-    return m_cachedOutputBufferForJS;
-}
-
-void ScriptProcessorNode::uninitialize()
-{
-    if (!isInitialized())
-        return;
-
     for (unsigned i = 0; i < bufferCount; ++i) {
         Locker locker { m_bufferLocks[i] };
         m_inputBuffers[i] = nullptr;
         m_outputBuffers[i] = nullptr;
     }
-
-    AudioNode::uninitialize();
 }
 
 void ScriptProcessorNode::process(size_t framesToProcess)
@@ -230,81 +182,9 @@ void ScriptProcessorNode::process(size_t framesToProcess)
     }
 }
 
-void ScriptProcessorNode::fireProcessEvent(unsigned bufferIndex)
-{
-    RELEASE_ASSERT(isMainThread());
-
-    RefPtr inputBuffer = m_inputBuffers[bufferIndex];
-    RefPtr outputBuffer = m_outputBuffers[bufferIndex];
-    ASSERT(outputBuffer);
-    if (!outputBuffer)
-        return;
-
-    // Avoid firing the event if the document has already gone away.
-    Ref context = this->context();
-    if (context->isStopped())
-        return;
-
-    // Calculate playbackTime with the buffersize which needs to be processed each time when onaudioprocess is called.
-    // The outputBuffer being passed to JS will be played after exhausting previous outputBuffer by double-buffering.
-    double playbackTime = (context->currentSampleFrame() + m_bufferSize) / static_cast<double>(context->sampleRate());
-
-    auto inputBufferForJS = createInputBufferForJS(inputBuffer);
-    auto outputBufferForJS = createOutputBufferForJS(*outputBuffer);
-
-    // Call the JavaScript event handler which will do the audio processing.
-    dispatchEvent(AudioProcessingEvent::create(inputBufferForJS.get(), outputBufferForJS.get(), playbackTime));
-
-    if (!outputBufferForJS->copyTo(*outputBuffer))
-        outputBuffer->zero();
-}
-
-ExceptionOr<void> ScriptProcessorNode::setChannelCount(unsigned channelCount)
-{
-    ASSERT(isMainThread());
-
-    if (channelCount != this->channelCount())
-        return Exception { ExceptionCode::IndexSizeError, "ScriptProcessorNode's channelCount cannot be changed"_s };
-    return { };
-}
-
-ExceptionOr<void> ScriptProcessorNode::setChannelCountMode(ChannelCountMode mode)
-{
-    ASSERT(isMainThread());
-
-    if (mode != this->channelCountMode())
-        return Exception { ExceptionCode::NotSupportedError, "ScriptProcessorNode's channelCountMode cannot be changed from 'explicit'"_s };
-
-    return { };
-}
-
-double ScriptProcessorNode::tailTime() const
-{
-    return std::numeric_limits<double>::infinity();
-}
-
-double ScriptProcessorNode::latencyTime() const
-{
-    return std::numeric_limits<double>::infinity();
-}
-
-bool ScriptProcessorNode::requiresTailProcessing() const
-{
-    // Always return true since the tail and latency are never zero.
-    return true;
-}
-
 void ScriptProcessorNode::eventListenersDidChange()
 {
     m_hasAudioProcessEventListener = hasEventListeners(eventNames().audioprocessEvent);
-}
-
-bool ScriptProcessorNode::virtualHasPendingActivity() const
-{
-    if (context().isClosed())
-        return false;
-
-    return m_hasAudioProcessEventListener;
 }
 
 } // namespace WebCore

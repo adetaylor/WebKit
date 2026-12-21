@@ -606,8 +606,14 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/web-locks/WebLockMode.h
     Modules/web-locks/WebLockRegistry.h
 
+    Modules/webaudio/AnalyserNode.h
+    Modules/webaudio/AnalyserOptions.h
+    Modules/webaudio/AudioBasicInspectorNode.h
+    Modules/webaudio/AudioBasicProcessorNode.h
     Modules/webaudio/AudioBuffer.h
     Modules/webaudio/AudioBufferOptions.h
+    Modules/webaudio/AudioBufferSourceNode.h
+    Modules/webaudio/AudioBufferSourceOptions.h
     Modules/webaudio/AudioContext.h
     Modules/webaudio/AudioContextState.h
     Modules/webaudio/AudioDestinationNode.h
@@ -618,6 +624,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/webaudio/AudioNodeOutput.h
     Modules/webaudio/AudioParam.h
     Modules/webaudio/AudioParamTimeline.h
+    Modules/webaudio/AudioProcessingEvent.h
     Modules/webaudio/AudioScheduledSourceNode.h
     Modules/webaudio/AudioSinkInfo.h
     Modules/webaudio/AudioSinkOptions.h
@@ -626,30 +633,51 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/webaudio/AudioWorkletNode.h
     Modules/webaudio/AutomationRate.h
     Modules/webaudio/BaseAudioContext.h
+    Modules/webaudio/BiquadFilterNode.h
+    Modules/webaudio/BiquadFilterOptions.h
     Modules/webaudio/BiquadFilterType.h
-    Modules/webaudio/BiquadProcessor.h
     Modules/webaudio/BufferSourceIO.h
     Modules/webaudio/ChannelCountMode.h
     Modules/webaudio/ChannelInterpretation.h
     Modules/webaudio/ChannelMergerNode.h
     Modules/webaudio/ChannelMergerOptions.h
+    Modules/webaudio/ChannelSplitterNode.h
+    Modules/webaudio/ChannelSplitterOptions.h
+    Modules/webaudio/ConstantSourceNode.h
+    Modules/webaudio/ConstantSourceOptions.h
+    Modules/webaudio/ConvolverNode.h
+    Modules/webaudio/ConvolverOptions.h
     Modules/webaudio/DefaultAudioDestinationNode.h
-    Modules/webaudio/DelayProcessor.h
-    Modules/webaudio/IIRProcessor.h
+    Modules/webaudio/DelayNode.h
+    Modules/webaudio/DistanceModelType.h
+    Modules/webaudio/DynamicsCompressorNode.h
+    Modules/webaudio/DynamicsCompressorOptions.h
+    Modules/webaudio/GainNode.h
+    Modules/webaudio/GainOptions.h
+    Modules/webaudio/IIRFilterNode.h
+    Modules/webaudio/IIRFilterOptions.h
     Modules/webaudio/MediaElementAudioSourceNode.h
     Modules/webaudio/MediaElementSourceIO.h
     Modules/webaudio/MediaStreamAudioSourceNode.h
     Modules/webaudio/MediaStreamSourceIO.h
     Modules/webaudio/OfflineAudioContext.h
     Modules/webaudio/OfflineAudioDestinationNode.h
+    Modules/webaudio/OscillatorNode.h
+    Modules/webaudio/OscillatorOptions.h
     Modules/webaudio/OscillatorScheduling.h
     Modules/webaudio/OscillatorType.h
     Modules/webaudio/OverSampleType.h
+    Modules/webaudio/PannerNode.h
+    Modules/webaudio/PannerOptions.h
+    Modules/webaudio/PanningModelType.h
     Modules/webaudio/PeriodicWave.h
     Modules/webaudio/PeriodicWaveConstraints.h
     Modules/webaudio/PeriodicWaveOptions.h
     Modules/webaudio/ScriptProcessorNode.h
-    Modules/webaudio/WaveShaperProcessor.h
+    Modules/webaudio/StereoPannerNode.h
+    Modules/webaudio/StereoPannerOptions.h
+    Modules/webaudio/WaveShaperNode.h
+    Modules/webaudio/WaveShaperOptions.h
 
     Modules/webauthn/AllAcceptedCredentialsOptions.h
     Modules/webauthn/AttestationConveyancePreference.h
@@ -2625,26 +2653,23 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/audio/AudioDSPBoundaryTypes.h
     platform/audio/AudioDestination.h
     platform/audio/AudioDestinationResampler.h
-    platform/audio/AudioDSPKernel.h
-    platform/audio/AudioDSPKernelProcessor.h
     platform/audio/AudioHardwareListener.h
     platform/audio/AudioIOCallback.h
-    platform/audio/AudioProcessor.h
-    platform/audio/AudioProviderPull.h
     platform/audio/AudioResampler.h
     platform/audio/AudioSession.h
     platform/audio/AudioSourceProvider.h
     platform/audio/AudioSourceProviderClient.h
     platform/audio/AudioStreamDescription.h
     platform/audio/AudioUtilities.h
-    platform/audio/DynamicsCompressor.h
-    platform/audio/DynamicsCompressorKernel.h
+    platform/audio/Distance.h
     platform/audio/FFTFrameEntry.h
+    platform/audio/HRTFDatabaseLoader.h
+    platform/audio/HRTFElevation.h
     platform/audio/MediaSessionManagerInterface.h
     platform/audio/MultiChannelResampler.h
-    platform/audio/NoiseTypes.h
     platform/audio/NowPlayingInfo.h
     platform/audio/NowPlayingMetadataObserver.h
+    platform/audio/Panner.h
     platform/audio/PlatformAudioData.h
     platform/audio/PlatformMediaSession.h
     platform/audio/PlatformMediaSessionInterface.h
@@ -2655,13 +2680,8 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/audio/RealtimeAudioThread.h
     platform/audio/SharedAudioDestination.h
     platform/audio/SincResampler.h
-    platform/audio/StereoPanner.h
     platform/audio/VectorMath.h
-    platform/audio/ZeroPole.h
 
-    platform/audio/mac/AudioHardwareListenerMac.h
-    platform/audio/mac/AudioSessionMac.h
-    platform/cocoa/RemoteCommandListenerCocoa.h
     platform/encryptedmedia/CDMEncryptionScheme.h
     platform/encryptedmedia/CDMFactory.h
     platform/encryptedmedia/CDMInstance.h

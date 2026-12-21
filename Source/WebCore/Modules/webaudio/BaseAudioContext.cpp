@@ -40,7 +40,6 @@
 #include "AudioNodeOutput.h"
 #include "AudioParamDescriptor.h"
 #include "AudioScheduledSourceNode.h"
-#include "AudioSession.h"
 #include "AudioWorklet.h"
 #include "AudioWorkletMessagingProxy.h"
 #include "BiquadFilterNode.h"
@@ -67,7 +66,6 @@
 #include "FrameLoader.h"
 #include "GainNode.h"
 #include "HRTFDatabaseLoader.h"
-#include "HRTFPanner.h"
 #include "IIRFilterNode.h"
 #include "IIRFilterOptions.h"
 #include "JSAudioBuffer.h"
@@ -113,11 +111,6 @@
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(BaseAudioContext);
-
-bool BaseAudioContext::isSupportedSampleRate(float sampleRate)
-{
-    return sampleRate >= 3000 && sampleRate <= 384000;
-}
 
 NODELETE static uint64_t generateContextID()
 {
@@ -384,56 +377,9 @@ ExceptionOr<Ref<ScriptProcessorNode>> BaseAudioContext::createScriptProcessor(si
     
     ASSERT(isMainThread());
 
-    // W3C Editor's Draft 06 June 2017
-    //  https://webaudio.github.io/web-audio-api/#widl-BaseAudioContext-createScriptProcessor-ScriptProcessorNode-unsigned-long-bufferSize-unsigned-long-numberOfInputChannels-unsigned-long-numberOfOutputChannels
-
-    // The bufferSize parameter determines the buffer size in units of sample-frames. If it's not passed in,
-    // or if the value is 0, then the implementation will choose the best buffer size for the given environment,
-    // which will be constant power of 2 throughout the lifetime of the node. ... If the value of this parameter
-    // is not one of the allowed power-of-2 values listed above, an IndexSizeError must be thrown.
-    switch (bufferSize) {
-    case 0:
-#if USE(AUDIO_SESSION)
-        {
-            // Pick a value between 256 (2^8) and 16384 (2^14), based on the buffer size of the current AudioSession.
-            // Guard against a zero session buffer size: std::log2(0) is -infinity, and converting that to size_t is undefined behavior.
-            auto sessionBufferSize = AudioSession::singleton().bufferSize();
-            bufferSize = 1 << std::max<size_t>(8, std::min<size_t>(14, sessionBufferSize ? std::log2(sessionBufferSize) : 0));
-        }
-#else
-        bufferSize = 2048;
-#endif
-        break;
-    case 256:
-    case 512:
-    case 1024:
-    case 2048:
-    case 4096:
-    case 8192:
-    case 16384:
-        break;
-    default:
-        return Exception { ExceptionCode::IndexSizeError, "Unsupported buffer size for ScriptProcessorNode"_s };
-    }
-
-    // An IndexSizeError exception must be thrown if bufferSize or numberOfInputChannels or numberOfOutputChannels
-    // are outside the valid range. It is invalid for both numberOfInputChannels and numberOfOutputChannels to be zero.
-    // In this case an IndexSizeError must be thrown.
-
-    if (!numberOfInputChannels && !numberOfOutputChannels)
-        return Exception { ExceptionCode::IndexSizeError, "numberOfInputChannels and numberOfOutputChannels cannot both be 0"_s };
-
-    // This parameter [numberOfInputChannels] determines the number of channels for this node's input. Values of
-    // up to 32 must be supported. A NotSupportedError must be thrown if the number of channels is not supported.
-
-    if (numberOfInputChannels > maxNumberOfChannels)
-        return Exception { ExceptionCode::IndexSizeError, "numberOfInputChannels exceeds maximum number of channels"_s };
-
-    // This parameter [numberOfOutputChannels] determines the number of channels for this node's output. Values of
-    // up to 32 must be supported. A NotSupportedError must be thrown if the number of channels is not supported.
-
-    if (numberOfOutputChannels > maxNumberOfChannels)
-        return Exception { ExceptionCode::IndexSizeError, "numberOfOutputChannels exceeds maximum number of channels"_s };
+    bufferSize = scriptProcessorBufferSize(bufferSize);
+    if (auto exception = checkScriptProcessorArguments(bufferSize, numberOfInputChannels, numberOfOutputChannels); exception.hasException())
+        return exception.releaseException();
 
     return ScriptProcessorNode::create(*this, bufferSize, numberOfInputChannels, numberOfOutputChannels);
 }
@@ -892,11 +838,6 @@ void BaseAudioContext::removeMarkedSummingJunction(AudioSummingJunction* summing
     ASSERT(isMainThread());
     Locker locker { graphLock() };
     m_dirtySummingJunctions.remove(summingJunction);
-}
-
-enum EventTargetInterfaceType BaseAudioContext::eventTargetInterface() const
-{
-    return EventTargetInterfaceType::BaseAudioContext;
 }
 
 void BaseAudioContext::markAudioNodeOutputDirty(AudioNodeOutput* output)

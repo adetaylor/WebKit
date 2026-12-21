@@ -164,18 +164,6 @@ AudioContext::AudioContext(Document& document, const AudioContextOptions& contex
     });
 }
 
-void AudioContext::constructCommon()
-{
-    ASSERT(document());
-    RefPtr page = document()->page();
-    if (!page || page->requiresUserGestureForAudioPlayback())
-        addBehaviorRestriction(BehaviorRestrictionFlags::RequireUserGestureForAudioStartRestriction);
-
-#if PLATFORM(COCOA)
-    addBehaviorRestriction(BehaviorRestrictionFlags::RequirePageConsentForAudioStartRestriction);
-#endif
-}
-
 AudioContext::~AudioContext()
 {
     m_mediaSession->invalidateClient();
@@ -816,24 +804,6 @@ void AudioContext::willBeginPlayback(CompletionHandler<void(bool)>&& completionH
     });
 }
 
-void AudioContext::suspend(ReasonForSuspension)
-{
-    if (isClosed() || m_wasSuspendedByScript)
-        return;
-
-    m_mediaSession->beginInterruption(PlatformMediaSession::InterruptionType::PlaybackSuspended);
-    protect(document())->updateIsPlayingMedia();
-}
-
-void AudioContext::resume()
-{
-    if (isClosed() || m_wasSuspendedByScript)
-        return;
-
-    m_mediaSession->endInterruption(PlatformMediaSession::EndInterruptionFlags::MayResumePlaying);
-    protect(document())->updateIsPlayingMedia();
-}
-
 void AudioContext::suspendPlayback()
 {
     if (isClosed() || !isInitialized())
@@ -1002,11 +972,6 @@ bool AudioContext::isSuspended() const
     return !document || document->activeDOMObjectsAreSuspended() || document->activeDOMObjectsAreStopped();
 }
 
-bool AudioContext::isPlaying() const
-{
-    return state() == State::Running;
-}
-
 void AudioContext::pageMutedStateDidChange()
 {
     if (RefPtr document = this->document(); document && document->page())
@@ -1033,13 +998,6 @@ const String& AudioContext::sceneIdentifier() const
     return nullString();
 }
 #endif
-
-void AudioContext::mediaCanStart(Document& document)
-{
-    ASSERT_UNUSED(document, &document == this->document());
-    removeBehaviorRestriction(BehaviorRestrictionFlags::RequirePageConsentForAudioStartRestriction);
-    mayResumePlayback(true);
-}
 
 void AudioContext::isPlayingAudioDidChange()
 {
@@ -1074,23 +1032,6 @@ bool AudioContext::shouldOverrideBackgroundPlaybackRestriction(PlatformMediaSess
 #endif
 
     return hasPlayBackAudioSession(document.get());
-}
-
-void AudioContext::defaultDestinationWillBecomeConnected()
-{
-    // We might need to interrupt if we previously overrode a background interruption.
-    RefPtr manager = mediaSessionManagerIfExists();
-    if (manager && (!manager->isApplicationInBackground() || m_mediaSession->state() == PlatformMediaSession::State::Interrupted)) {
-        manager->updateNowPlayingInfoIfNecessary();
-        return;
-    }
-
-    // We end the overriden interruption (if any) to get the right count of interruptions and start a new interruption.
-    m_mediaSession->endInterruption(PlatformMediaSession::EndInterruptionFlags::NoFlags);
-
-    m_canOverrideBackgroundPlaybackRestriction = false;
-    m_mediaSession->beginInterruption(PlatformMediaSession::InterruptionType::EnteringBackground);
-    m_canOverrideBackgroundPlaybackRestriction = true;
 }
 
 #if !RELEASE_LOG_DISABLED
@@ -1129,11 +1070,6 @@ ExceptionOr<Ref<MediaStreamAudioDestinationNode>> AudioContext::createMediaStrea
 }
 
 #endif
-
-bool AudioContext::virtualHasPendingActivity() const
-{
-    return !isClosed();
-}
 
 RefPtr<MediaSessionManagerInterface> AudioContext::sessionManager() const
 {

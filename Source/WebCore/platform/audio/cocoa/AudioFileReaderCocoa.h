@@ -76,7 +76,6 @@ private:
     std::optional<size_t> decodeData(AudioBufferList&, size_t numberOfFrames, const AudioStreamBasicDescription& inFormat, const AudioStreamBasicDescription& outFormat) const;
     std::unique_ptr<AudioFileReaderData> demuxAVFData(std::span<const uint8_t>) const;
     std::optional<AudioStreamBasicDescription> fileDataFormat() const;
-    NODELETE AudioStreamBasicDescription clientDataFormat(const AudioStreamBasicDescription& inFormat, float sampleRate) const;
 
     std::span<const uint8_t> m_data;
 

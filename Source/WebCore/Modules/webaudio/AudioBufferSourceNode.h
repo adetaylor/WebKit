@@ -26,19 +26,21 @@
 #pragma once
 
 #include "AudioBufferSourceOptions.h"
+#include "AudioDSPBoundaryTypes.h"
 #include "AudioScheduledSourceNode.h"
-#include <wtf/FixedVector.h>
-#include <wtf/Lock.h>
+#include "BufferSourceIO.h"
+#include <memory>
 
 namespace WebCore {
 
 class AudioBuffer;
+class AudioBufferSourceKernel;
 struct AudioBufferSourceOptions;
 
 // AudioBufferSourceNode is an AudioNode representing an audio source from an in-memory audio asset represented by an AudioBuffer.
 // It generally will be used for short sounds which require a high degree of scheduling flexibility (can playback in rhythmically perfect ways).
 
-class WEBCORE_EXPORT AudioBufferSourceNode final : public AudioScheduledSourceNode {
+class SWIFT_PRIVATE_FILEID("WebCore/AudioBufferSourceState.swift") WEBCORE_EXPORT AudioBufferSourceNode final : public AudioScheduledSourceNode {
     WTF_MAKE_TZONE_ALLOCATED(AudioBufferSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioBufferSourceNode);
 public:
@@ -52,28 +54,24 @@ public:
     // setBufferForBindings() is called on the main thread. This is the buffer we use for playback.
     ExceptionOr<void> setBufferForBindings(RefPtr<AudioBuffer>&&);
 
-    AudioBuffer* buffer() WTF_REQUIRES_LOCK(m_processLock) { return m_buffer.get(); }
-    Lock& processLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_processLock) { return m_processLock; }
+    // The GC marker's view of the buffer, under the IO's GC lock.
+    SWIFT_UNSAFE BufferSourceIO& bufferSourceIO() LIFETIME_BOUND { return m_io.get(); }
 
     // This function does not lock before accessing the buffer and should therefore only be called on the main thread.
-    AudioBuffer* bufferForBindings() WTF_IGNORES_THREAD_SAFETY_ANALYSIS { RELEASE_ASSERT(isMainThread()); return m_buffer.get(); }
-
-    // numberOfChannels() returns the number of output channels.  This value equals the number of channels from the buffer.
-    // If a new buffer is set with a different number of channels, then this value will dynamically change.
-    NODELETE unsigned numberOfChannels();
+    AudioBuffer* bufferForBindings() { RELEASE_ASSERT(isMainThread()); return m_io->bufferOnMainThread(); }
 
     // Play-state
     ExceptionOr<void> startLater(double when, double grainOffset, std::optional<double> grainDuration);
 
-    // This function doesn't grab the lock before accessing m_isLooping and is thus only safe to call on the main thread.
-    bool loopForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_isLooping; }
-    NODELETE void setLoopForBindings(bool);
+    // The main thread's copies of the loop state, which the Swift state holds under its process lock for the render.
+    bool loopForBindings() const { ASSERT(isMainThread()); return m_isLooping; }
+    void setLoopForBindings(bool);
 
     // Loop times in seconds.
-    double loopStartForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_loopStart; } // This function doesn't grab the lock and is thus only safe to call on the main thread.
-    double loopEndForBindings() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS { ASSERT(isMainThread()); return m_loopEnd; } // This function doesn't grab the lock and is thus only safe to call on the main thread.
-    NODELETE void setLoopStartForBindings(double);
-    NODELETE void setLoopEndForBindings(double);
+    double loopStartForBindings() const { ASSERT(isMainThread()); return m_loopStart; }
+    double loopEndForBindings() const { ASSERT(isMainThread()); return m_loopEnd; }
+    void setLoopStartForBindings(double);
+    void setLoopEndForBindings(double);
 
     AudioParam& detune() LIFETIME_BOUND { return m_detune.get(); }
     AudioParam& playbackRate() LIFETIME_BOUND { return m_playbackRate.get(); }
@@ -82,62 +80,23 @@ public:
     bool propagatesSilence() const final;
 
 private:
-    AudioBufferSourceNode(BaseAudioContext&);
+    friend class BufferSourceIO;
 
-    void acquireBufferContent() WTF_REQUIRES_LOCK(m_processLock);
-    void updateOutputChannelCount() WTF_REQUIRES_LOCK(m_processLock);
+    AudioBufferSourceNode(BaseAudioContext&);
 
     double tailTime() const final { return 0; }
     double latencyTime() const final { return 0; }
 
     float noiseInjectionMultiplier() const final;
 
-    ExceptionOr<void> startPlaying(double when, double grainOffset, std::optional<double> grainDuration);
-    void adjustGrainParameters() WTF_REQUIRES_LOCK(m_processLock);
-
-    // Returns true on success.
-    bool renderFromBuffer(AudioBus&, unsigned destinationFrameOffset, size_t numberOfFrames, double startFrameOffset) WTF_REQUIRES_LOCK(m_processLock);
-
-    // Render silence starting from "index" frame in AudioBus.
-    inline bool renderSilenceAndFinishIfNotLooping(AudioBus&, unsigned index, size_t framesToProcess) WTF_REQUIRES_LOCK(m_processLock);
-
-    // m_buffer holds the sample data which this node outputs.
-    RefPtr<AudioBuffer> m_buffer WTF_GUARDED_BY_LOCK(m_processLock); // Only modified on the main thread but used on the audio thread.
-
-    // Spans for the buffer and destination.
-    FixedVector<std::span<const float>> m_sourceChannels;
-    FixedVector<std::span<float>> m_destinationChannels;
-
     const Ref<AudioParam> m_detune;
     const Ref<AudioParam> m_playbackRate;
+    const Ref<BufferSourceIO> m_io;
+    std::unique_ptr<AudioDSPSwiftState<AudioBufferSourceKernel>> m_swift;
 
-    // If m_isLooping is false, then this node will be done playing and become inactive after it reaches the end of the sample data in the buffer.
-    // If true, it will wrap around to the start of the buffer each time it reaches the end.
-    bool m_isLooping WTF_GUARDED_BY_LOCK(m_processLock) { false }; // Only modified on the main thread but queried on the audio thread.
-
-    bool m_wasBufferSet { false }; // Only used on the main thread, in setBufferForBindings().
-
-    double m_loopStart WTF_GUARDED_BY_LOCK(m_processLock) { 0 }; // Only modified on the main thread but queried on the audio thread.
-    double m_loopEnd WTF_GUARDED_BY_LOCK(m_processLock) { 0 }; // Only modified on the main thread but queried on the audio thread.
-
-    // m_virtualReadIndex is a sample-frame index into our buffer representing the current playback position.
-    // Since it's floating-point, it has sub-sample accuracy.
-    double m_virtualReadIndex { 0 };
-
-    // Granular playback
-    bool m_isGrain WTF_GUARDED_BY_LOCK(m_processLock) { false };
-    double m_grainOffset WTF_GUARDED_BY_LOCK(m_processLock) { 0 }; // in seconds
-    double m_grainDuration WTF_GUARDED_BY_LOCK(m_processLock); // in seconds
-    double m_wasGrainDurationGiven WTF_GUARDED_BY_LOCK(m_processLock) { false };
-    // Buffer samples consumed toward start()'s duration, including reverse playback.
-    double m_sourceFramesElapsed WTF_GUARDED_BY_LOCK(m_processLock) { 0 };
-
-    // totalPitchRate() returns the instantaneous pitch rate (non-time preserving).
-    // It incorporates the base pitch rate, any sample-rate conversion factor from the buffer.
-    double totalPitchRate() WTF_REQUIRES_LOCK(m_processLock);
-
-    // This synchronizes process() with setBuffer() which can cause dynamic channel count changes.
-    mutable Lock m_processLock;
+    bool m_isLooping { false }; // Only used on the main thread.
+    double m_loopStart { 0 }; // Only used on the main thread.
+    double m_loopEnd { 0 }; // Only used on the main thread.
 };
 
 } // namespace WebCore

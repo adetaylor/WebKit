@@ -26,19 +26,20 @@
 #define AudioUtilities_h
 
 #include <cmath>
+#include <limits>
 #include <span>
 #include <wtf/Compiler.h>
 #include <wtf/Forward.h>
 #include <wtf/MathExtras.h>
 
+#if CPU(ARM64)
+#include <arm_neon.h>
+#endif
+
 namespace WebCore::AudioUtilities {
 
 // https://www.w3.org/TR/webaudio/#render-quantum-size
 constexpr size_t renderQuantumSize = 128;
-
-// Standard functions for converting to and from decibel values from linear.
-float linearToDecibels(float);
-float decibelsToLinear(float);
 
 // timeConstant is the time it takes a first-order linear time-invariant system
 // to reach the value 1 - 1/e (around 63.2%) given a step input response.
@@ -55,15 +56,41 @@ enum class SampleFrameRounding {
 // Convert the time to a sample frame at the given sample rate.
 size_t timeToSampleFrame(double time, double sampleRate, SampleFrameRounding = SampleFrameRounding::Nearest);
 
+// Standard function for converting to decibel values from linear.
 inline float linearToDecibels(float linear)
 {
     ASSERT(linear >= 0);
     return 20 * log10f(linear);
 }
 
-inline float decibelsToLinear(float decibels)
+// static_cast<unsigned> of a double or a float, defined for every value as arm64's fcvtzu is: 0 for NaN and for anything
+// below 1, UINT_MAX for anything too large. On arm64 each is one fcvtzu; elsewhere the compares say the same. The C++ cast is
+// undefined for those values, and Swift's conversion traps on them, so Swift calls this where the C++ casts.
+inline unsigned truncatedToUnsigned(double value)
 {
-    return powf(10, 0.05f * decibels);
+#if CPU(ARM64)
+    // fmaxnm gives 0 for NaN, and the clamp keeps the cast in range: fmaxnm, fminnm and fcvtzu, with no compare or branch.
+    return static_cast<unsigned>(__builtin_fmin(__builtin_fmax(value, 0.0), 4294967295.0));
+#else
+    if (!(value > 0))
+        return 0;
+    if (value >= 4294967296.0)
+        return std::numeric_limits<unsigned>::max();
+    return static_cast<unsigned>(value);
+#endif
+}
+
+inline unsigned truncatedToUnsigned(float value)
+{
+#if CPU(ARM64)
+    return vcvts_u32_f32(value);
+#else
+    if (!(value > 0))
+        return 0;
+    if (value >= 4294967296.0f)
+        return std::numeric_limits<unsigned>::max();
+    return static_cast<unsigned>(value);
+#endif
 }
 
 void applyNoise(std::span<float> values NOESCAPE, float standardDeviation);
@@ -78,18 +105,6 @@ Vector<uint8_t> createFLACMagicCookie(std::span<const uint8_t> description);
 
 // Returns the WebCodecs flac description for a 'dfLa' magic cookie, or an empty vector if the cookie is invalid.
 WEBCORE_EXPORT Vector<uint8_t> flacDescriptionFromFLACMagicCookie(std::span<const uint8_t> cookie);
-
-// A nop on x86, where SSE arithmetic historically produced no denormals to flush because
-// the audio rendering path disabled them in hardware.
-inline float flushDenormalFloatToZero(float f)
-{
-// FIXME: Do any current ports fail this check?
-#if (COMPILER(GCC_COMPATIBLE) && defined(__SSE__)) || (OS(WINDOWS) && COMPILER(MSVC) && defined(_M_IX86_FP) && _M_IX86_FP)
-    return f;
-#else
-    return (std::abs(f) < FLT_MIN) ? 0.0f : f;
-#endif
-}
 
 } // namespace WebCore::AudioUtilities
 

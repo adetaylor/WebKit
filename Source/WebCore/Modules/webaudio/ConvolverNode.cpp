@@ -35,8 +35,9 @@
 #include "AudioUtilities.h"
 #include "ExceptionCode.h"
 #include "ExceptionOr.h"
-#include "Reverb.h"
+#include "WebCore-Swift.h"
 #include <JavaScriptCore/TypedArrays.h>
+#include <bit>
 #include <wtf/TZoneMallocInlines.h>
 
 // Note about empirical tuning:
@@ -50,13 +51,6 @@ constexpr size_t MaxFFTSize = 32768;
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ConvolverNode);
-
-NODELETE static unsigned computeNumberOfOutputChannels(unsigned inputChannels, unsigned responseChannels)
-{
-    // The number of output channels for a Convolver must be one or two. And can only be one if
-    // there's a mono source and a mono response buffer.
-    return (inputChannels == 1 && responseChannels == 1) ? 1u : 2u;
-}
 
 ExceptionOr<Ref<ConvolverNode>> ConvolverNode::create(BaseAudioContext& context, ConvolverOptions&& options)
 {
@@ -77,6 +71,7 @@ ExceptionOr<Ref<ConvolverNode>> ConvolverNode::create(BaseAudioContext& context,
 
 ConvolverNode::ConvolverNode(BaseAudioContext& context)
     : AudioNode(context, NodeTypeConvolver)
+    , m_swift(makeUnique<AudioDSPSwiftState<ConvolverKernel>>(makeConvolverKernel()))
 {
     addInput();
     addOutput(1);
@@ -94,23 +89,11 @@ void ConvolverNode::process(size_t framesToProcess)
     CheckedPtr firstOutput = output(0);
     Ref outputBus = firstOutput->bus();
 
-    // Synchronize with possible dynamic changes to the impulse response.
-    if (!m_processLock.tryLock()) {
-        // Too bad - tryLock() failed. We must be in the middle of setting a new impulse response.
+    // Note that we can handle the case where nothing is connected to the input, in which case we'll just feed silence into the convolver.
+    // FIXME: If we wanted to get fancy we could try to factor in the 'tail time' and stop processing once the tail dies down if
+    // we keep getting fed silence.
+    if (!isInitialized() || !convolverProcess(m_swift->kernel, protect(input(0)->bus()).ptr(), outputBus.ptr(), framesToProcess))
         outputBus->zero();
-        return;
-    }
-    Locker locker { AdoptLock, m_processLock };
-
-    if (!isInitialized() || !m_reverb.get())
-        outputBus->zero();
-    else {
-        // Process using the convolution engine.
-        // Note that we can handle the case where nothing is connected to the input, in which case we'll just feed silence into the convolver.
-        // FIXME: If we wanted to get fancy we could try to factor in the 'tail time' and stop processing once the tail dies down if
-        // we keep getting fed silence.
-        m_reverb->process(protect(input(0)->bus()), outputBus, framesToProcess);
-    }
 }
 
 ExceptionOr<void> ConvolverNode::setBufferForBindings(RefPtr<AudioBuffer>&& buffer)
@@ -118,49 +101,42 @@ ExceptionOr<void> ConvolverNode::setBufferForBindings(RefPtr<AudioBuffer>&& buff
     ASSERT(isMainThread());
 
     if (!buffer) {
-        Locker locker { m_processLock };
-        m_reverb = nullptr;
+        convolverClearBuffer(m_swift->kernel);
         m_buffer = nullptr;
         return { };
     }
 
-    if (buffer->sampleRate() != protect(context())->sampleRate())
-        return Exception { ExceptionCode::NotSupportedError, "Buffer sample rate does not match the context's sample rate"_s };
-
     unsigned numberOfChannels = buffer->numberOfChannels();
     size_t bufferLength = buffer->length();
 
-    // The current implementation supports only 1-, 2-, or 4-channel impulse responses, with the
-    // 4-channel response being interpreted as true-stereo (see Reverb class).
-    bool isChannelCountGood = (numberOfChannels == 1 || numberOfChannels == 2 || numberOfChannels == 4);
-
-    if (!isChannelCountGood)
-        return Exception { ExceptionCode::NotSupportedError, "Buffer should have 1, 2 or 4 channels"_s };
+    if (auto check = checkBuffer(buffer->sampleRate(), protect(context())->sampleRate(), numberOfChannels); check.hasException())
+        return check.releaseException();
 
     // Wrap the AudioBuffer by an AudioBus. It's an efficient pointer set and not a memcpySpan().
     // This memory is simply used in the Reverb constructor and no reference to it is kept for later use in that class.
     auto bufferBus = AudioBus::create(numberOfChannels, bufferLength, false);
-    for (unsigned i = 0; i < numberOfChannels; ++i)
+    std::array<intptr_t, 4> alignments { };
+    for (unsigned i = 0; i < numberOfChannels; ++i) {
         bufferBus->setChannelMemory(i, buffer->channelData(i)->typedMutableSpan().first(bufferLength));
+        alignments[i] = (std::bit_cast<uintptr_t>(buffer->channelData(i)->typedMutableSpan().data()) / sizeof(float)) % 4;
+    }
 
     bufferBus->setSampleRate(buffer->sampleRate());
 
     // Create the reverb with the given impulse response.
     bool useBackgroundThreads = !protect(context())->isOfflineContext();
-    auto reverb = makeUnique<Reverb>(bufferBus, AudioUtilities::renderQuantumSize, MaxFFTSize, useBackgroundThreads, m_normalize);
+    convolverPrepareBuffer(m_swift->kernel, bufferBus.ptr(), alignments[0], alignments[1], alignments[2], alignments[3], AudioUtilities::renderQuantumSize, MaxFFTSize, useBackgroundThreads, m_normalize);
 
     {
         // The context must be locked since changing the buffer can re-configure the number of channels that are output.
         Locker contextLocker { context().graphLock() };
 
         // Synchronize with process().
-        Locker locker { m_processLock };
-
-        m_reverb = WTF::move(reverb);
+        convolverInstallBuffer(m_swift->kernel);
         m_buffer = WTF::move(buffer);
 
         // This will propagate the channel count to any nodes connected further downstream in the graph.
-        protect(output(0))->setNumberOfChannels(computeNumberOfOutputChannels(protect(input(0))->numberOfChannels(), m_buffer->numberOfChannels()));
+        protect(output(0))->setNumberOfChannels(outputChannelsFor(protect(input(0))->numberOfChannels(), m_buffer->numberOfChannels()));
     }
 
     return { };
@@ -172,78 +148,21 @@ NODELETE AudioBuffer* ConvolverNode::bufferForBindings() WTF_IGNORES_THREAD_SAFE
     return m_buffer.get();
 }
 
-void ConvolverNode::setNormalizeForBindings(bool normalize)
-{
-    ASSERT(isMainThread());
-    m_normalize = normalize;
-}
-
 double ConvolverNode::tailTime() const
 {
     ASSERT(context().isAudioThread());
-    if (!m_processLock.tryLock())
-        return std::numeric_limits<double>::infinity();
-    Locker locker { AdoptLock, m_processLock };
-    return m_reverb ? m_reverb->impulseResponseLength() / static_cast<double>(sampleRate()) : 0;
+    return convolverTailTime(m_swift->kernel, sampleRate());
 }
 
 double ConvolverNode::latencyTime() const
 {
     ASSERT(context().isAudioThread());
-    if (!m_processLock.tryLock())
-        return std::numeric_limits<double>::infinity();
-    Locker locker { AdoptLock, m_processLock };
-    return m_reverb ? m_reverb->latencyFrames() / static_cast<double>(sampleRate()) : 0;
-}
-
-bool ConvolverNode::requiresTailProcessing() const
-{
-    // Always return true even if the tail time and latency might both be zero.
-    return true;
-}
-
-ExceptionOr<void> ConvolverNode::setChannelCount(unsigned count)
-{
-    if (count > 2)
-        return Exception { ExceptionCode::NotSupportedError, "ConvolverNode's channel count cannot be greater than 2"_s };
-    return AudioNode::setChannelCount(count);
-}
-
-ExceptionOr<void> ConvolverNode::setChannelCountMode(ChannelCountMode mode)
-{
-    if (mode == ChannelCountMode::Max)
-        return Exception { ExceptionCode::NotSupportedError, "ConvolverNode's channel count mode cannot be 'max'"_s };
-    return AudioNode::setChannelCountMode(mode);
+    return convolverLatencyTime(m_swift->kernel, sampleRate());
 }
 
 void ConvolverNode::checkNumberOfChannelsForInput(AudioNodeInput* input)
 {
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-    std::optional<unsigned> numberOfBufferChannels;
-    if (m_processLock.tryLock()) {
-        Locker locker { AdoptLock, m_processLock };
-        if (m_buffer)
-            numberOfBufferChannels = m_buffer->numberOfChannels();
-    }
-
-    if (numberOfBufferChannels) {
-        unsigned numberOfOutputChannels = computeNumberOfOutputChannels(input->numberOfChannels(), *numberOfBufferChannels);
-
-        if (isInitialized() && numberOfOutputChannels != output(0)->numberOfChannels()) {
-            // We're already initialized but the channel count has changed.
-            uninitialize();
-        }
-
-        if (!isInitialized()) {
-            // This will propagate the channel count to any nodes connected further
-            // downstream in the graph.
-            protect(output(0))->setNumberOfChannels(numberOfOutputChannels);
-            initialize();
-        }
-    }
-
-    // Update the input's internal bus if needed.
-    AudioNode::checkNumberOfChannelsForInput(input);
+    convolverNodeCheckNumberOfChannelsForInput(m_swift->kernel, this, input);
 }
 
 } // namespace WebCore

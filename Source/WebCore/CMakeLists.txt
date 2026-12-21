@@ -3554,14 +3554,38 @@ set(WebCore_MEDIA_SOURCE_SWIFT_SOURCES
 set(WebCore_AUDIO_DSP_SWIFT_SOURCES
     AudioDSP.swift
 
+    Modules/webaudio/AnalyserState.swift
+    Modules/webaudio/AudioBuffer.swift
+    Modules/webaudio/AudioBufferSourceState.swift
+    Modules/webaudio/AudioContext.swift
+    Modules/webaudio/AudioParam.swift
+    Modules/webaudio/AudioParamTimeline.swift
+    Modules/webaudio/AudioProcessorState.swift
+    Modules/webaudio/BasicNodes.swift
     Modules/webaudio/BiquadKernel.swift
     Modules/webaudio/CompressorKernel.swift
+    Modules/webaudio/ConvolverState.swift
     Modules/webaudio/DelayKernel.swift
+    Modules/webaudio/DestinationNodes.swift
     Modules/webaudio/IIRKernel.swift
+    Modules/webaudio/MediaSourceStates.swift
+    Modules/webaudio/NodeAPI.swift
+    Modules/webaudio/PeriodicWave.swift
+    Modules/webaudio/RenderPath.swift
+    Modules/webaudio/ScheduledSources.swift
     Modules/webaudio/WaveShaperKernel.swift
 
+    platform/audio/AudioBus.swift
     platform/audio/AudioResampler.swift
+    platform/audio/AudioUtilities.swift
+    platform/audio/DirectConvolver.swift
+    platform/audio/FFTConvolver.swift
+    platform/audio/FFTFrame.swift
+    platform/audio/HRTFPanner.swift
     platform/audio/PannerGeometry.swift
+    platform/audio/PushPullFIFO.swift
+    platform/audio/Reverb.swift
+    platform/audio/ReverbConvolver.swift
 )
 # The WebGPU DOM objects' members implemented in Swift, on every port, as in WebCore.xcodeproj; the sources are added
 # to WebCore below.
@@ -3603,22 +3627,32 @@ set(WebCore_WEBGPU_DOM_SWIFT_SOURCES
 )
 if (ENABLE_WEB_AUDIO)
     list(APPEND _webcore_swift_interop_sources_all_ports
-        Modules/webaudio/BiquadDSPKernel.cpp
-        Modules/webaudio/DelayDSPKernel.cpp
-        Modules/webaudio/IIRDSPKernel.cpp
-        Modules/webaudio/WaveShaperDSPKernel.cpp
+        Modules/webaudio/AnalyserNode.cpp
+        Modules/webaudio/AudioBasicProcessorNode.cpp
+        Modules/webaudio/AudioBufferSourceNode.cpp
+        Modules/webaudio/AudioParam.cpp
+        Modules/webaudio/AudioParamTimeline.cpp
+        Modules/webaudio/BiquadFilterNode.cpp
+        Modules/webaudio/ConvolverNode.cpp
+        Modules/webaudio/DelayNode.cpp
+        Modules/webaudio/DynamicsCompressorNode.cpp
+        Modules/webaudio/IIRFilterNode.cpp
+        Modules/webaudio/MediaElementAudioSourceNode.cpp
+        Modules/webaudio/MediaStreamAudioSourceNode.cpp
+        Modules/webaudio/OscillatorNode.cpp
+        Modules/webaudio/PannerNode.cpp
+        Modules/webaudio/PeriodicWave.cpp
+        Modules/webaudio/WaveShaperNode.cpp
 
+        platform/audio/AudioDSPBenchProcessor.cpp
         platform/audio/AudioResampler.cpp
-        platform/audio/Cone.cpp
-        platform/audio/DirectConvolver.cpp
-        platform/audio/Distance.cpp
-        platform/audio/DynamicsCompressor.cpp
-        platform/audio/DynamicsCompressorKernel.cpp
-        platform/audio/EqualPowerPanner.cpp
+        platform/audio/HRTFDatabaseLoader.cpp
+        platform/audio/HRTFElevation.cpp
+        platform/audio/HRTFPanner.cpp
+        platform/audio/PushPullFIFO.cpp
         platform/audio/SincResampler.cpp
-        platform/audio/StereoPanner.cpp
         platform/audio/VectorMath.cpp
-        platform/audio/ZeroPole.cpp)
+    )
 endif ()
 # The C++ of the Swift ports that only the Apple ports have.
 set(_webcore_swift_interop_sources_apple
@@ -3712,6 +3746,8 @@ if (APPLE)
         Modules/ShapeDetection/Implementation/Cocoa/FaceDetectorImplementation.mm
         Modules/ShapeDetection/Implementation/Cocoa/TextDetectorImplementation.mm
 
+        platform/audio/cocoa/AudioBusCocoa.mm
+        platform/audio/cocoa/AudioFileReaderCocoa.mm
         platform/audio/cocoa/AudioOutputUnit.cpp
         platform/audio/cocoa/AudioSampleBufferList.cpp
         platform/audio/cocoa/CAAudioStreamDescription.cpp
@@ -4053,22 +4089,32 @@ if (APPLE)
         ${WEBCORE_DIR}/loader/ServerTimingParser.swift
         ${WEBCORE_DIR}/loader/cocoa/PrivateClickMeasurementCocoa.swift
         ${WEBCORE_DIR}/platform/ReferrerPolicy.swift
+        ${WEBCORE_DIR}/platform/RemoteCommandListener.swift
         ${WEBCORE_DIR}/platform/network/CacheValidation.swift
         ${WEBCORE_DIR}/platform/network/FormDataBuilder.swift
         ${WEBCORE_DIR}/platform/network/HTTPParsers.swift
         ${WEBCORE_DIR}/platform/network/ParsedContentRange.swift
         ${WEBCORE_DIR}/platform/network/ParsedContentType.swift
         ${WEBCORE_DIR}/platform/network/RFC8941.swift
+        ${WEBCORE_DIR}/platform/audio/MediaSessionManagerInterface.swift
+        ${WEBCORE_DIR}/platform/audio/PlatformMediaSession.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/AudioCaptureUnit.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/AudioControlThread.swift
+        ${WEBCORE_DIR}/platform/audio/cocoa/AudioDestinationCocoa.swift
+        ${WEBCORE_DIR}/platform/audio/cocoa/AudioFileReaderCocoa.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/AudioOutputUnit.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/AudioSampleBufferList.swift
+        ${WEBCORE_DIR}/platform/audio/cocoa/AudioSession.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/AudioUnitOwner.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/AudioUnitRendering.swift
+        ${WEBCORE_DIR}/platform/audio/cocoa/AudioUtilitiesCocoa.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/CAAudioStreamDescription.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/CARingBuffer.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/CARingBufferMix.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/CARingBufferPlayout.swift
+        ${WEBCORE_DIR}/platform/audio/cocoa/MediaSessionManagerCocoa.swift
+        ${WEBCORE_DIR}/platform/audio/mac/AudioSessionMac.swift
+        ${WEBCORE_DIR}/platform/audio/mac/SharedRoutingArbitrator.swift
         ${WEBCORE_DIR}/platform/cocoa/SharedMemoryMapping.swift
         ${WEBCORE_DIR}/platform/graphics/PixelBufferConversion.swift
         ${WEBCORE_DIR}/platform/graphics/Arm64Truncating.swift
@@ -5441,6 +5487,8 @@ else ()
         ${WEBCORE_DIR}/platform/graphics/ShadowBlurKernel.swift
         ${WEBCORE_DIR}/platform/graphics/ShareableBitmapLayout.swift
         ${WEBCORE_DIR}/platform/graphics/VP9Utilities.swift
+        ${WEBCORE_DIR}/platform/audio/MediaSessionManagerInterface.swift
+        ${WEBCORE_DIR}/platform/audio/PlatformMediaSession.swift
         ${WEBCORE_DIR}/platform/media-parsers/AnnexB.swift
         ${WEBCORE_DIR}/platform/media-parsers/BitReader.swift
         ${WEBCORE_DIR}/platform/media-parsers/ByteCursor.swift
@@ -5453,6 +5501,7 @@ else ()
         ${WEBCORE_DIR}/platform/network/ParsedContentType.swift
         ${WEBCORE_DIR}/platform/network/RFC8941.swift
         ${WEBCORE_DIR}/platform/ReferrerPolicy.swift
+        ${WEBCORE_DIR}/platform/RemoteCommandListener.swift
         ${WEBCORE_DIR}/rendering/CSSFilterRenderer.swift
         ${WEBCORE_DIR}/svg/graphics/filters/SVGFilterRenderer.swift
     )
@@ -5466,6 +5515,11 @@ else ()
         platform/DateComponents.h
         platform/MediaParsersCxxBridging.h
         platform/ReferrerPolicy.h
+        platform/RemoteCommandListener.h
+
+        platform/audio/MediaSessionManagerInterface.h
+        platform/audio/PlatformMediaSession.h
+
         platform/graphics/AV1CodecConfigurationRecord.h
         platform/graphics/AlphaPremultiplication.h
         platform/graphics/AnnexBUtilities.h

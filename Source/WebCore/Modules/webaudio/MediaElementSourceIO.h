@@ -34,14 +34,21 @@
 
 namespace WebCore {
 
+class AudioBus;
 class MediaElementAudioSourceNode;
 
-// Only the node makes it.
+// Only the node makes it. After detach(), which the node's destructor calls, no member reaches the node.
 class SWIFT_SHARED_REFERENCE(.retainGlue, .releaseGlue) MediaElementSourceIO : public ThreadSafeRefCounted<MediaElementSourceIO> {
 public:
     SWIFT_UNSAFE void retainGlue() const { ref(); }
     SWIFT_UNSAFE void releaseGlue() const { deref(); }
     SWIFT_UNSAFE void detach() { m_node.store(nullptr, std::memory_order_release); }
+
+    // Both need the node's Swift Mutex held, which guards the resampler.
+    // Main thread: the resampler update, then the output's channel count under the graph lock, which nests inside the Mutex.
+    SWIFT_UNSAFE void applySourceFormat(unsigned sourceNumberOfChannels, double sourceSampleRate) const;
+    // Audio thread: tryLocks the node's engine lock and writes silence when it is busy.
+    SWIFT_UNSAFE void render(AudioBus& outputBus, size_t numberOfFrames) const;
 
 private:
     friend class MediaElementAudioSourceNode;

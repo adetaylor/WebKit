@@ -37,30 +37,39 @@ typedef struct AudioObjectPropertyAddress AudioObjectPropertyAddress;
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/P5w.swift") AudioSessionMac final : public AudioSessionCocoa {
+class SWIFT_PRIVATE_FILEID("WebCore/AudioSessionMac.swift") AudioSessionMac final : public AudioSessionCocoa {
     WTF_MAKE_TZONE_ALLOCATED(AudioSessionMac);
 public:
     NODELETE static Ref<AudioSessionMac> create();
     ~AudioSessionMac();
-    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it spells the parameter with this alias.
+
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it spells the parameters with these aliases.
     using OptionalBool = std::optional<bool>;
+    using OptionalSize = std::optional<size_t>;
+    using OptionalDouble = std::optional<double>;
+    using OptionalDeviceID = std::optional<AudioDeviceID>;
+
+private:
+    AudioSessionMac();
+
     // Swift's function takes the session, which this holds weakly and passes only while it lives.
     using ArbitrationFunction = Function<void(AudioSessionMac&, AudioSessionRoutingArbitrationError, AudioSessionRoutingArbitrationClient::DefaultRouteChanged)>;
     bool hasRoutingArbitrationClient() const { return !!m_routingArbitrationClient.get(); }
-    void leaveRoutingArbitrationThroughClient() { if (RefPtr client = m_routingArbitrationClient.get()) client->leaveRoutingArbitration(); }
+    void leaveRoutingArbitrationThroughClient()
+    {
+        if (RefPtr client = m_routingArbitrationClient)
+            client->leaveRoutingArbitration();
+    }
     void beginRoutingArbitrationThroughClient(CategoryType category, ArbitrationFunction&& function)
     {
-        RefPtr client = m_routingArbitrationClient.get();
+        RefPtr client = m_routingArbitrationClient;
         if (!client)
             return;
-        client->beginRoutingArbitrationWithCategory(category, [weakThis = ThreadSafeWeakPtr { *this }, function = WTF::move(function)] (AudioSessionRoutingArbitrationError error, AudioSessionRoutingArbitrationClient::DefaultRouteChanged changed) {
+        client->beginRoutingArbitrationWithCategory(category, [weakThis = ThreadSafeWeakPtr { *this }, function = WTF::move(function)](AudioSessionRoutingArbitrationError error, AudioSessionRoutingArbitrationClient::DefaultRouteChanged changed) {
             if (RefPtr protectedThis = weakThis.get())
                 function(*protectedThis, error, changed);
         });
     }
-
-private:
-    AudioSessionMac();
 
     void addSampleRateObserverIfNeeded() const;
     void addBufferSizeObserverIfNeeded() const;
@@ -69,14 +78,24 @@ private:
     void removeMuteChangeObserverIfNeeded() const;
 
     float sampleRateWithoutCaching() const;
-    std::optional<size_t> bufferSizeWithoutCaching() const;
+    OptionalSize bufferSizeWithoutCaching() const;
     void removePropertyListenersForDefaultDevice() const;
 
     void handleDefaultDeviceChange();
     void handleSampleRateChange() const;
     void handleBufferSizeChange() const;
 
+    // These notify through WeakHashSet::forEach, which iterates a snapshot of the observers; a Swift loop over the set compiles but is not safe
+    // while an observer removes itself.
+    void notifySampleRateDidChange() const { m_configurationChangeObservers.forEach([this](auto& observer) { observer.sampleRateDidChange(*this); }); }
+    void notifyBufferSizeDidChange() const;
+    void notifyHardwareMutedStateDidChange() const { m_configurationChangeObservers.forEach([this](auto& observer) { observer.hardwareMutedStateDidChange(*this); }); }
+
+    size_t configurationChangeObserverCount() const { return m_configurationChangeObservers.computeSize() + swiftConfigurationChangeObserverCount(); }
+    static size_t swiftConfigurationChangeObserverCount();
+
     AudioDeviceID defaultDevice() const;
+    static AudioDeviceID defaultDeviceWithoutCaching();
     NODELETE static const AudioObjectPropertyAddress& defaultOutputDeviceAddress();
     NODELETE static const AudioObjectPropertyAddress& nominalSampleRateAddress();
     NODELETE static const AudioObjectPropertyAddress& bufferSizeAddress();
@@ -97,7 +116,6 @@ private:
     size_t bufferSize() const final;
     size_t numberOfOutputChannels() const final;
     size_t maximumNumberOfOutputChannels() const final;
-    String routingContextUID() const final;
     size_t preferredBufferSize() const final;
     void setPreferredBufferSize(size_t) final;
     size_t outputLatency() const final;
@@ -105,6 +123,8 @@ private:
     void handleMutedStateChange() final;
     void addConfigurationChangeObserver(AudioSessionConfigurationChangeObserver&) final;
     void removeConfigurationChangeObserver(AudioSessionConfigurationChangeObserver&) final;
+    void swiftConfigurationChangeObserverWasAdded() final;
+    void swiftConfigurationChangeObserverWillBeRemoved() final;
 
     NODELETE WTFLogChannel& logChannel() const;
     uint64_t logIdentifier() const;

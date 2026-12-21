@@ -299,26 +299,6 @@ void AudioWorkletNode::didFinishProcessingOnRenderingThread(std::optional<Except
         context().sourceNodeDidFinishPlayback(*this);
 }
 
-void AudioWorkletNode::updatePullStatus()
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    bool hasConnectedOutput = false;
-    for (unsigned i = 0; i < numberOfOutputs(); ++i) {
-        if (output(i)->isConnected()) {
-            hasConnectedOutput = true;
-            break;
-        }
-    }
-
-    // If no output is connected, add the node to the automatic pull list.
-    // Otherwise, remove it out of the list.
-    if (!hasConnectedOutput)
-        protect(context())->addAutomaticPullNode(*this);
-    else
-        protect(context())->removeAutomaticPullNode(*this);
-}
-
 void AudioWorkletNode::checkNumberOfChannelsForInput(AudioNodeInput* input)
 {
     RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
@@ -361,11 +341,6 @@ void AudioWorkletNode::fireProcessorErrorOnMainThread(ProcessorError error, std:
         }
         queueTaskToDispatchEvent(*this, TaskSource::MediaElement, ErrorEvent::create(eventNames().processorerrorEvent, errorMessage, sourceURL, lineNumber, columnNumber));
     });
-}
-
-bool AudioWorkletNode::virtualHasPendingActivity() const
-{
-    return !context().isClosed();
 }
 
 } // namespace WebCore

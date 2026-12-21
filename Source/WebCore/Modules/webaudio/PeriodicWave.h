@@ -28,7 +28,8 @@
 
 #pragma once
 
-#include "AudioArray.h"
+#include "AudioDSPBoundaryTypes.h"
+#include "ExceptionOr.h"
 #include "PeriodicWaveOptions.h"
 #include <JavaScriptCore/Forward.h>
 #include <memory>
@@ -38,12 +39,14 @@
 namespace WebCore {
 
 class BaseAudioContext;
-template<typename> class ExceptionOr;
+class PeriodicWaveKernel;
 
 enum class ShouldDisableNormalization : bool { No, Yes };
 
 class PeriodicWave final : public ThreadSafeRefCounted<PeriodicWave, WTF::DestructionThread::Main> {
 public:
+    WEBCORE_EXPORT ~PeriodicWave();
+
     static Ref<PeriodicWave> createSine(float sampleRate);
     static Ref<PeriodicWave> createSquare(float sampleRate);
     static Ref<PeriodicWave> createSawtooth(float sampleRate);
@@ -52,25 +55,21 @@ public:
     // Creates an arbitrary wave given the frequency components (Fourier coefficients).
     // FIXME: Remove once old constructor is phased out
     static Ref<PeriodicWave> create(float sampleRate, Float32Array& real, Float32Array& imag);
-    
-    static ExceptionOr<Ref<PeriodicWave>> create(BaseAudioContext&, PeriodicWaveOptions&& = { });
 
-    // Returns pointers to the lower and higher wave data for the pitch range containing
-    // the given fundamental frequency. These two tables are in adjacent "pitch" ranges
-    // where the higher table will have the maximum number of partials which won't alias when played back
-    // at this fundamental frequency. The lower wave is the next range containing fewer partials than the higher wave.
-    // Interpolation between these two tables can be made according to tableInterpolationFactor.
-    // Where values from 0 -> 1 interpolate between lower -> higher.
-    void waveDataForFundamentalFrequency(float, std::span<float>& lowerWaveData, std::span<float>& higherWaveData, float& tableInterpolationFactor);
+    static ExceptionOr<Ref<PeriodicWave>> create(BaseAudioContext&, PeriodicWaveOptions&& = { });
+    static ExceptionOr<void> checkOptionLengths(bool hasReal, size_t realLength, bool hasImag, size_t imagLength);
+
+    // The tables, which OscillatorNode's Swift render reads.
+    const PeriodicWaveKernel& kernel() const;
 
     // Returns the scalar multiplier to the oscillator frequency to calculate wave table phase increment.
     float rateScale() const { return m_rateScale; }
 
-    NODELETE unsigned periodicWaveSize() const;
+    unsigned periodicWaveSize() const { return m_periodicWaveSize; }
     float sampleRate() const { return m_sampleRate; }
 
 private:
-    enum class Type {
+    enum class Type : uint8_t {
         Sine,
         Square,
         Sawtooth,
@@ -82,25 +81,14 @@ private:
     void generateBasicWaveform(Type);
 
     float m_sampleRate;
-    unsigned m_numberOfRanges;
-
-    // The lowest frequency (in Hertz) where playback will include all of the partials.
-    // Playing back lower than this frequency will gradually lose more high-frequency information.
-    // This frequency is quite low (~10Hz @ 44.1KHz)
-    float m_lowestFundamentalFrequency;
+    unsigned m_periodicWaveSize { 0 };
 
     float m_rateScale;
 
-    unsigned numberOfRanges() const { return m_numberOfRanges; }
-
-    // Maximum possible number of partials (before culling).
-    NODELETE unsigned maxNumberOfPartials() const;
-
-    NODELETE unsigned numberOfPartialsForRange(unsigned rangeIndex) const;
-
     // Creates tables based on numberOfComponents Fourier coefficients.
     void createBandLimitedTables(std::span<const float> real, std::span<const float> imag, ShouldDisableNormalization = ShouldDisableNormalization::No);
-    Vector<std::unique_ptr<AudioFloatArray>> m_bandLimitedTables;
+
+    std::unique_ptr<AudioDSPSwiftState<PeriodicWaveKernel>> m_swift;
 };
 
 } // namespace WebCore

@@ -67,8 +67,8 @@ public:
     // Port-specific device identification information for live/local input streams can be passed in the inputDeviceId.
     using CreationOptions = AudioDestinationCreationOptions;
     WEBCORE_EXPORT static Ref<AudioDestination> create(const CreationOptions&);
-    // create() for Swift, which cannot build CreationOptions (its reference members
-    // stop the memberwise initializer from importing). The options live for the call, as create() requires.
+    // create() for Swift, which does not build CreationOptions: its memberwise initializer imports, but takes the
+    // reference members as unsafe pointers and the String as a const String&. The options live for the call, as create() requires.
     static Ref<AudioDestination> createWithChannels(AudioIOCallback& callback, const String& inputDeviceId, unsigned numberOfInputChannels, unsigned numberOfOutputChannels, float sampleRate
 #if PLATFORM(IOS_FAMILY)
         , const String& sceneIdentifier

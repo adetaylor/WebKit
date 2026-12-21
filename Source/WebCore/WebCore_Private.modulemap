@@ -56,28 +56,21 @@ framework module WebCore_Private [system] {
         // AudioDestinationNode.h and DefaultAudioDestinationNode.h are in the module: WebCore's Swift imports them, and
         // their unsafe members are SWIFT_UNSAFE.
         exclude header "AudioContextState.h"
-        exclude header "AudioDSPKernel.h"
-        exclude header "AudioDSPKernelProcessor.h"
         exclude header "AudioParamTimeline.h"
-        exclude header "AudioProcessor.h"
         exclude header "AudioResampler.h"
         exclude header "AudioSinkInfo.h"
         exclude header "AudioSinkOptions.h"
         exclude header "AudioSinkType.h"
         exclude header "AudioSummingJunction.h"
         exclude header "AutomationRate.h"
-        exclude header "BiquadProcessor.h"
         exclude header "ChannelCountMode.h"
         exclude header "ChannelInterpretation.h"
-        exclude header "DelayProcessor.h"
-        exclude header "IIRProcessor.h"
         exclude header "MultiChannelResampler.h"
         exclude header "NoiseInjectionPolicy.h"
         exclude header "OfflineAudioContext.h"
         exclude header "OfflineAudioDestinationNode.h"
         exclude header "OscillatorType.h"
         exclude header "PeriodicWaveConstraints.h"
-        exclude header "WaveShaperProcessor.h"
 
         // In the explicit module HTMLFastPathParserTypes above, for WebCore's Swift.
         exclude header "HTMLFastPathParserTypes.h"

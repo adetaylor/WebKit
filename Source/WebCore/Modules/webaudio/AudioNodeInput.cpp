@@ -33,8 +33,6 @@
 #include "AudioNodeOutput.h"
 #include "AudioUtilities.h"
 #include "ChannelCountMode.h"
-#include <algorithm>
-#include <wtf/Borrow.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
@@ -54,24 +52,7 @@ AudioNodeInput::AudioNodeInput(AudioNode* node)
     // Set to mono by default.
 }
 
-void AudioNodeInput::connect(AudioNodeOutput* output)
-{
-    ASSERT(context());
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-    
-    ASSERT(output && node());
-    if (!output || !node())
-        return;
-
-    auto addPotentiallyDisabledOutput = [this](AudioNodeOutput& output) {
-        if (output.isEnabled())
-            return addOutput(output);
-        return m_disabledOutputs.add(&output).isNewEntry;
-    };
-
-    if (addPotentiallyDisabledOutput(*output))
-        output->addInput(this);
-}
+AudioNodeInput::~AudioNodeInput() = default;
 
 void AudioNodeInput::disconnect(AudioNodeOutput* output)
 {
@@ -146,88 +127,19 @@ void AudioNodeInput::enable(AudioNodeOutput* output)
     protect(node())->enableOutputsIfNecessary();
 }
 
-void AudioNodeInput::didUpdate()
+void AudioNodeInput::reallocateInternalSummingBus(unsigned numberOfChannels)
 {
-    protect(node())->checkNumberOfChannelsForInput(this);
-}
-
-void AudioNodeInput::updateInternalBus()
-{
-    ASSERT(context());
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-
-    unsigned numberOfInputChannels = numberOfChannels();
-
-    if (numberOfInputChannels == m_internalSummingBus->numberOfChannels())
-        return;
-
     // Heap allocations are forbidden on the audio thread for performance reasons so we need to
     // explicitly allow the following allocation(s).
     DisableMallocRestrictionsForCurrentThreadScope disableMallocRestrictions;
-    m_internalSummingBus = AudioBus::create(numberOfInputChannels, AudioUtilities::renderQuantumSize);
-}
-
-unsigned AudioNodeInput::numberOfChannels() const
-{
-    auto mode = node()->channelCountMode();
-    if (mode == ChannelCountMode::Explicit)
-        return node()->channelCount();
-
-    // Find the number of channels of the connection with the largest number of channels.
-    unsigned maxChannels = std::max(maximumNumberOfChannels(), 1u); // One channel is the minimum allowed.
-
-    if (mode == ChannelCountMode::ClampedMax)
-        maxChannels = std::min(maxChannels, static_cast<unsigned>(node()->channelCount()));
-
-    return maxChannels;
-}
-
-void AudioNodeInput::sumAllConnections(AudioBus& summingBus, size_t framesToProcess)
-{
-    ASSERT(context());
-    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
-
-    // We shouldn't be calling this method if there's only one connection, since it's less efficient.
-    ASSERT(numberOfRenderingConnections() > 1 || node()->channelCountMode() != ChannelCountMode::Max);
-
-    summingBus.zero();
-
-    auto interpretation = node()->channelInterpretation();
-
-    for (auto& output : borrow(m_renderingOutputs)) {
-        ASSERT(output);
-
-        // Render audio from this output.
-        Ref connectionBus = output->pull(nullptr, framesToProcess);
-
-        // Sum, with unity-gain.
-        summingBus.sumFrom(connectionBus, interpretation);
-    }
+    m_internalSummingBus = AudioBus::create(numberOfChannels, AudioUtilities::renderQuantumSize);
 }
 
 AudioBus& AudioNodeInput::pull(AudioBus* inPlaceBus, size_t framesToProcess)
 {
-    ASSERT(context());
-    ASSERT_WITH_SECURITY_IMPLICATION(context()->isAudioThread());
-
-    // Handle single connection case.
-    if (numberOfRenderingConnections() == 1 && node()->channelCountMode() == ChannelCountMode::Max) {
-        // The output will optimize processing using inPlaceBus if it's able.
-        CheckedPtr output = this->renderingOutput(0);
-        return output->pull(inPlaceBus, framesToProcess);
-    }
-
-    if (!numberOfRenderingConnections()) {
-        // At least, generate silence if we're not connected to anything.
-        // FIXME: if we wanted to get fancy, we could propagate a 'silent hint' here to optimize the downstream graph processing.
-        protect(m_internalSummingBus)->zero();
-        return m_internalSummingBus;
-    }
-
-    // Handle multiple connections case.
-    sumAllConnections(m_internalSummingBus, framesToProcess);
-
-    return m_internalSummingBus;
+    auto state = renderState();
+    pullConnections(state, inPlaceBus, framesToProcess);
+    return renderedBus(state);
 }
 
 } // namespace WebCore

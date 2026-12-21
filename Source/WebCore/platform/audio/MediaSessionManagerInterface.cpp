@@ -62,9 +62,9 @@ MediaSessionManagerInterface::~MediaSessionManagerInterface()
     m_taskGroup.cancel();
 }
 
-NODELETE static inline unsigned indexFromMediaType(PlatformMediaSession::MediaType type)
+bool MediaSessionManagerInterface::isSameSession(const PlatformMediaSessionInterface& a, const PlatformMediaSessionInterface& b)
 {
-    return static_cast<unsigned>(type);
+    return &a == &b;
 }
 
 Vector<WeakPtr<PlatformMediaSessionInterface>> MediaSessionManagerInterface::sessionsMatching(NOESCAPE const Function<bool(const PlatformMediaSessionInterface&)>& filter) const
@@ -88,27 +88,6 @@ WeakPtr<PlatformMediaSessionInterface> MediaSessionManagerInterface::firstSessio
     return nullptr;
 }
 
-void MediaSessionManagerInterface::forEachMatchingSession(NOESCAPE const Function<bool(const PlatformMediaSessionInterface&)>& predicate, NOESCAPE const Function<void(PlatformMediaSessionInterface&)>& callback)
-{
-    for (RefPtr session : sessionsMatching(predicate)) {
-        ASSERT(session);
-        if (session)
-            callback(*session);
-    }
-}
-
-void MediaSessionManagerInterface::forEachSessionInGroup(std::optional<MediaSessionGroupIdentifier> mediaSessionGroupIdentifier, NOESCAPE const Function<void(PlatformMediaSessionInterface&)>& callback)
-{
-    if (!mediaSessionGroupIdentifier)
-        return;
-
-    forEachMatchingSession([mediaSessionGroupIdentifier = *mediaSessionGroupIdentifier](auto& session) {
-        return protect(session.client())->mediaSessionGroupIdentifier() == mediaSessionGroupIdentifier;
-    }, [&callback](auto& session) {
-        callback(session);
-    });
-}
-
 void MediaSessionManagerInterface::forEachSession(NOESCAPE const Function<void(PlatformMediaSessionInterface&)>& callback)
 {
     for (auto& weakSession : copySessionsToVector()) {
@@ -128,15 +107,6 @@ bool MediaSessionManagerInterface::anyOfSessions(NOESCAPE const Function<bool(co
     return false;
 }
 
-void MediaSessionManagerInterface::resetRestrictions()
-{
-    m_restrictions[indexFromMediaType(PlatformMediaSession::MediaType::Video)] = MediaSessionRestriction::NoRestrictions;
-    m_restrictions[indexFromMediaType(PlatformMediaSession::MediaType::Audio)] = MediaSessionRestriction::NoRestrictions;
-    m_restrictions[indexFromMediaType(PlatformMediaSession::MediaType::VideoAudio)] = MediaSessionRestriction::NoRestrictions;
-    m_restrictions[indexFromMediaType(PlatformMediaSession::MediaType::WebAudio)] = MediaSessionRestriction::NoRestrictions;
-    m_restrictions[indexFromMediaType(PlatformMediaSession::MediaType::DOMMediaSession)] = MediaSessionRestriction::NoRestrictions;
-}
-
 void MediaSessionManagerInterface::resetToConsistentStateForTesting()
 {
 #if ENABLE(VIDEO)
@@ -153,18 +123,6 @@ void MediaSessionManagerInterface::resetToConsistentStateForTesting()
     AudioSession::singleton().tryToSetActive(false)->whenSettled(RunLoop::mainSingleton(), [](auto&&) { });
     AudioSession::singleton().endInterruptionForTesting();
 #endif
-}
-
-bool MediaSessionManagerInterface::isMediaSessionManagerGLib() const
-{
-    return false;
-}
-
-bool MediaSessionManagerInterface::has(PlatformMediaSession::MediaType type) const
-{
-    return anyOfSessions([type] (auto& session) {
-        return session.mediaType() == type;
-    });
 }
 
 bool MediaSessionManagerInterface::activeAudioSessionRequired() const
@@ -200,61 +158,12 @@ bool MediaSessionManagerInterface::audioSessionActivationRequired() const
 #endif
 }
 
-bool MediaSessionManagerInterface::hasActiveAudioSession(PlatformMediaSessionInterface&) const
-{
-#if USE(AUDIO_SESSION)
-    return m_becameActive;
-#else
-    return true;
-#endif
-}
-
-bool MediaSessionManagerInterface::canProduceAudio() const
-{
-    return anyOfSessions([] (auto& session) {
-        return session.canProduceAudio();
-    });
-}
-
-void MediaSessionManagerInterface::updateNowPlayingInfoIfNecessary()
-{
-    scheduleSessionStatusUpdate();
-}
-
-void MediaSessionManagerInterface::scheduleSessionStatusUpdate()
-{
-    if (m_sessionStatusUpdateIsPending)
-        return;
-
-    m_sessionStatusUpdateIsPending = true;
-    enqueueTaskOnMainThread([this, protectedThis = Ref { *this }] {
-        m_sessionStatusUpdateIsPending = false;
-        ++m_sessionStatusUpdateCountForTesting;
-        performSessionStatusUpdate();
-    });
-}
-
 void MediaSessionManagerInterface::performSessionStatusUpdate()
 {
 }
 
-void MediaSessionManagerInterface::updateNowPlayingInfo()
-{
-    updateNowPlayingInfoIfNecessary();
-}
-
 void MediaSessionManagerInterface::setNowPlayingUpdateInterval(double)
 {
-}
-
-double MediaSessionManagerInterface::nowPlayingUpdateInterval()
-{
-    return 0;
-}
-
-void MediaSessionManagerInterface::updateAudioSessionCategoryIfNecessary()
-{
-    scheduleUpdateSessionState();
 }
 
 void MediaSessionManagerInterface::addNowPlayingMetadataObserver(const NowPlayingMetadataObserver& observer)
@@ -284,96 +193,6 @@ void MediaSessionManagerInterface::enqueueTaskOnMainThread(Function<void()>&& ta
     }));
 }
 
-void MediaSessionManagerInterface::beginInterruption(PlatformMediaSession::InterruptionType type)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    m_currentInterruption = type;
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSession([type] (auto& session) {
-        session.beginInterruption(type);
-    });
-#endif
-    scheduleUpdateSessionState();
-}
-
-void MediaSessionManagerInterface::endInterruption(PlatformMediaSession::EndInterruptionFlags flags)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    m_currentInterruption = { };
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSession([flags] (auto& session) {
-        session.endInterruption(flags);
-    });
-#else
-    UNUSED_PARAM(flags);
-#endif
-}
-
-void MediaSessionManagerInterface::applicationWillEnterForeground(bool suspendedUnderLock)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, suspendedUnderLock);
-
-    if (!m_isApplicationInBackground)
-        return;
-
-    m_isApplicationInBackground = false;
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachMatchingSession([&](auto& session) {
-        return (suspendedUnderLock && restrictions(session.mediaType()).contains( MediaSessionRestriction::SuspendedUnderLockPlaybackRestricted)) || restrictions(session.mediaType()).contains( MediaSessionRestriction::BackgroundProcessPlaybackRestricted);
-    }, [](auto& session) {
-        session.endInterruption(PlatformMediaSession::EndInterruptionFlags::MayResumePlaying);
-    });
-#endif
-}
-
-void MediaSessionManagerInterface::applicationDidEnterBackground(bool suspendedUnderLock)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, suspendedUnderLock);
-
-    if (m_isApplicationInBackground)
-        return;
-
-    m_isApplicationInBackground = true;
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSession([&] (auto& session) {
-        if (suspendedUnderLock && restrictions(session.mediaType()).contains(MediaSessionRestriction::SuspendedUnderLockPlaybackRestricted))
-            session.beginInterruption(PlatformMediaSession::InterruptionType::SuspendedUnderLock);
-        else if (restrictions(session.mediaType()).contains(MediaSessionRestriction::BackgroundProcessPlaybackRestricted))
-            session.beginInterruption(PlatformMediaSession::InterruptionType::EnteringBackground);
-    });
-#endif
-}
-
-void MediaSessionManagerInterface::applicationWillBecomeInactive()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachMatchingSession([&](auto& session) {
-        return restrictions(session.mediaType()).contains(MediaSessionRestriction::InactiveProcessPlaybackRestricted);
-    }, [](auto& session) {
-        session.beginInterruption(PlatformMediaSession::InterruptionType::ProcessInactive);
-    });
-#endif
-}
-
-void MediaSessionManagerInterface::applicationDidBecomeActive()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachMatchingSession([&](auto& session) {
-        return restrictions(session.mediaType()).contains(MediaSessionRestriction::InactiveProcessPlaybackRestricted);
-    }, [](auto& session) {
-        session.endInterruption(PlatformMediaSession::EndInterruptionFlags::MayResumePlaying);
-    });
-#endif
-}
-
 void MediaSessionManagerInterface::processWillSuspend()
 {
     if (m_processIsSuspended)
@@ -395,101 +214,6 @@ void MediaSessionManagerInterface::processWillSuspend()
 #if USE(AUDIO_SESSION)
     maybeDeactivateAudioSession(ShouldCheckRequiredSession::No);
 #endif
-}
-
-void MediaSessionManagerInterface::processDidResume()
-{
-    if (!m_processIsSuspended)
-        return;
-    m_processIsSuspended = false;
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSession([&] (auto& session) {
-        protect(session.client())->processIsSuspendedChanged();
-    });
-#endif
-
-#if USE(AUDIO_SESSION)
-    if (!m_becameActive)
-        maybeActivateAudioSession();
-#endif
-}
-
-void MediaSessionManagerInterface::stopAllMediaPlaybackForProcess()
-{
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSession([] (auto& session) {
-        session.stopSession();
-    });
-#endif
-}
-
-bool MediaSessionManagerInterface::mediaPlaybackIsPaused(std::optional<MediaSessionGroupIdentifier> mediaSessionGroupIdentifier)
-{
-    bool mediaPlaybackIsPaused = false;
-    forEachSessionInGroup(mediaSessionGroupIdentifier, [&mediaPlaybackIsPaused](auto& session) {
-        if (session.state() == PlatformMediaSession::State::Paused)
-            mediaPlaybackIsPaused = true;
-    });
-    return mediaPlaybackIsPaused;
-}
-
-void MediaSessionManagerInterface::pauseAllMediaPlaybackForGroup(std::optional<MediaSessionGroupIdentifier> mediaSessionGroupIdentifier)
-{
-    forEachSessionInGroup(mediaSessionGroupIdentifier, [](auto& session) {
-        session.pauseSession();
-    });
-}
-
-void MediaSessionManagerInterface::suspendAllMediaPlaybackForGroup(std::optional<MediaSessionGroupIdentifier> mediaSessionGroupIdentifier)
-{
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSessionInGroup(mediaSessionGroupIdentifier, [](auto& session) {
-        session.beginInterruption(PlatformMediaSession::InterruptionType::PlaybackSuspended);
-    });
-#else
-    UNUSED_PARAM(mediaSessionGroupIdentifier);
-#endif
-}
-
-void MediaSessionManagerInterface::resumeAllMediaPlaybackForGroup(std::optional<MediaSessionGroupIdentifier> mediaSessionGroupIdentifier)
-{
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSessionInGroup(mediaSessionGroupIdentifier, [](auto& session) {
-        session.endInterruption(PlatformMediaSession::EndInterruptionFlags::MayResumePlaying);
-    });
-#else
-    UNUSED_PARAM(mediaSessionGroupIdentifier);
-#endif
-}
-
-void MediaSessionManagerInterface::suspendAllMediaBufferingForGroup(std::optional<MediaSessionGroupIdentifier> mediaSessionGroupIdentifier)
-{
-    forEachSessionInGroup(mediaSessionGroupIdentifier, [](auto& session) {
-        session.suspendBuffering();
-    });
-}
-
-void MediaSessionManagerInterface::resumeAllMediaBufferingForGroup(std::optional<MediaSessionGroupIdentifier> mediaSessionGroupIdentifier)
-{
-    forEachSessionInGroup(mediaSessionGroupIdentifier, [](auto& session) {
-        session.resumeBuffering();
-    });
-}
-
-void MediaSessionManagerInterface::addRestriction(PlatformMediaSession::MediaType type, MediaSessionRestrictions restriction)
-{
-    m_restrictions[indexFromMediaType(type)].add(restriction);
-}
-
-void MediaSessionManagerInterface::removeRestriction(PlatformMediaSession::MediaType type, MediaSessionRestrictions restriction)
-{
-    m_restrictions[indexFromMediaType(type)].remove(restriction);
-}
-
-MediaSessionRestrictions MediaSessionManagerInterface::restrictions(PlatformMediaSession::MediaType type)
-{
-    return m_restrictions[indexFromMediaType(type)];
 }
 
 Ref<GenericPromise> MediaSessionManagerInterface::sessionWillBeginPlayback(PlatformMediaSessionInterface& session)
@@ -619,46 +343,6 @@ Ref<GenericPromise> MediaSessionManagerInterface::startSessionAdmission(Platform
 #endif
 }
 
-void MediaSessionManagerInterface::enforceConcurrentPlaybackRestriction(PlatformMediaSessionInterface& newSession)
-{
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    auto restrictions = this->restrictions(newSession.mediaType());
-    if (!restrictions.contains(MediaSessionRestriction::ConcurrentPlaybackNotPermitted))
-        return;
-
-    // Only the current session claims exclusivity. A session that stopped being current while its
-    // admission was in flight, or whose mediaType changed after another session started, would
-    // otherwise pause the session that started last.
-    if (currentSession() != &newSession)
-        return;
-
-    forEachMatchingSession([&newSession](auto& otherSession) {
-        bool isOther = &otherSession == &newSession;
-        // Only sessions that reached Playing are candidates. A session with preparingToPlay() set hasn't
-        // earned that yet — whether it's merely queued behind another admission (sessionWillBeginPlayback()
-        // serializes those) or a call from outside that chain (canProduceAudioChanged()) catches it mid-
-        // admission — and evicting it here preempts its own admission, which is the only place that should
-        // decide its fate.
-        bool isPlaying = otherSession.state() == PlatformMediaSession::State::Playing;
-        bool canConcurrent = otherSession.canPlayConcurrently(newSession);
-        if (isOther)
-            return false;
-        if (!isPlaying)
-            return false;
-        return !canConcurrent;
-    }, [](auto& oneSession) {
-        oneSession.pauseSession();
-    });
-#else
-    UNUSED_PARAM(newSession);
-#endif
-}
-
-void MediaSessionManagerInterface::sessionCanProduceAudioChangedWhilePlaying(PlatformMediaSessionInterface& session)
-{
-    enforceConcurrentPlaybackRestriction(session);
-}
-
 void MediaSessionManagerInterface::sessionWillEndPlayback(PlatformMediaSessionInterface& pausingSession, DelayCallingUpdateNowPlaying)
 {
 #if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
@@ -690,62 +374,24 @@ void MediaSessionManagerInterface::sessionWillEndPlayback(PlatformMediaSessionIn
         sessions.appendOrMoveToLast(pausingSession);
 }
 
-void MediaSessionManagerInterface::sessionStateChanged(PlatformMediaSessionInterface& session)
-{
-    // Call updateSessionState() synchronously if the new state is Playing to ensure
-    // the audio session is active and has the correct category before playback starts.
-    if (session.state() == PlatformMediaSession::State::Playing)
-        updateSessionState();
-    else
-        scheduleUpdateSessionState();
-
-#if !RELEASE_LOG_DISABLED
-    scheduleStateLog();
-#endif
-}
-
-void MediaSessionManagerInterface::sessionCanProduceAudioChanged()
+void MediaSessionManagerInterface::logSessionCanProduceAudioChanged() const
 {
     MEDIASESSIONMANAGERINTERFACE_RELEASE_LOG(SessionCanProduceAudioChanged);
-
-    // Activate synchronously so isActive() reflects the newly-audible
-    // state immediately. The WebContent process always holds a RemoteAudioSession
-    // (GPU process is always enabled), whose tryToSetActive sets m_active
-    // optimistically+synchronously — so internals.audioSessionActive() (and any
-    // 'playing'-handler read) sees the correct state without waiting for the
-    // debounced task below, which can otherwise land after the 'playing' event.
-    // No-op unless activeAudioSessionRequired(); redundant with the deferred call,
-    // which coalesces at RemoteAudioSession's IPC FIFO.
-    maybeActivateAudioSession();
-
-    if (m_alreadyScheduledSessionStatedUpdate)
-        return;
-
-    m_alreadyScheduledSessionStatedUpdate = true;
-    enqueueTaskOnMainThread([this, protectedThis = Ref { *this }] {
-        m_alreadyScheduledSessionStatedUpdate = false;
-        maybeActivateAudioSession();
-        updateSessionState();
-    });
 }
 
-void MediaSessionManagerInterface::sessionIsPlayingToWirelessPlaybackTargetChanged(PlatformMediaSessionInterface& session)
+#if !RELEASE_LOG_DISABLED
+void MediaSessionManagerInterface::logFromSwift(const String& method) const
 {
-    if (!m_isApplicationInBackground || !(restrictions(session.mediaType()).contains(MediaSessionRestriction::BackgroundProcessPlaybackRestricted)))
-        return;
-
-    if (session.state() != PlatformMediaSession::State::Interrupted)
-        session.beginInterruption(PlatformMediaSession::InterruptionType::EnteringBackground);
+    auto methodUTF8 = method.ascii();
+    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), methodUTF8.data(), logIdentifier()));
 }
 
-void MediaSessionManagerInterface::setIsPlayingToAutomotiveHeadUnit(bool isPlayingToAutomotiveHeadUnit)
+void MediaSessionManagerInterface::logFromSwift(const String& method, bool argument) const
 {
-    if (isPlayingToAutomotiveHeadUnit == m_isPlayingToAutomotiveHeadUnit)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, isPlayingToAutomotiveHeadUnit);
-    m_isPlayingToAutomotiveHeadUnit = isPlayingToAutomotiveHeadUnit;
+    auto methodUTF8 = method.ascii();
+    ALWAYS_LOG(Logger::LogSiteIdentifier(logClassName(), methodUTF8.data(), logIdentifier()), argument);
 }
+#endif
 
 void MediaSessionManagerInterface::addAudioCaptureSource(AudioCaptureSource& source)
 {
@@ -827,76 +473,30 @@ bool MediaSessionManagerInterface::processDidReceiveRemoteControlCommand(Platfor
 #endif
 }
 
-void MediaSessionManagerInterface::processSystemWillSleep()
+void MediaSessionManagerInterface::logSessionChange(LoggedSessionChange change, PlatformMediaSessionInterface& session) const
 {
-    if (m_currentInterruption)
-        return;
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSession([] (auto& session) {
-        session.beginInterruption(PlatformMediaSession::InterruptionType::SystemSleep);
-    });
-#endif
-}
-
-void MediaSessionManagerInterface::processSystemDidWake()
-{
-    if (m_currentInterruption)
-        return;
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    forEachSession([] (auto& session) {
-        session.endInterruption(PlatformMediaSession::EndInterruptionFlags::MayResumePlaying);
-    });
-#endif
-}
-
-void MediaSessionManagerInterface::addSession(PlatformMediaSessionInterface& session)
-{
-#if !RELEASE_LOG_DISABLED && (ENABLE(VIDEO) || ENABLE(WEB_AUDIO))
-    m_logger->addLogger(protect(session.logger()));
-    MEDIASESSIONMANAGERINTERFACE_RELEASE_LOG(AddSession, session.logIdentifier());
-#endif
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    if (m_currentInterruption)
-        session.beginInterruption(*m_currentInterruption);
+#if !RELEASE_LOG_DISABLED
+    switch (change) {
+    case LoggedSessionChange::Added:
+        m_logger->addLogger(protect(session.logger()));
+        MEDIASESSIONMANAGERINTERFACE_RELEASE_LOG(AddSession, session.logIdentifier());
+        break;
+    case LoggedSessionChange::Removed:
+        MEDIASESSIONMANAGERINTERFACE_RELEASE_LOG(RemoveSession, session.logIdentifier());
+        break;
+    case LoggedSessionChange::LoggerRemoved:
+        m_logger->removeLogger(protect(session.logger()));
+        break;
+    }
 #else
+    UNUSED_PARAM(change);
     UNUSED_PARAM(session);
 #endif
-
-    scheduleUpdateSessionState();
-}
-
-void MediaSessionManagerInterface::removeSession(PlatformMediaSessionInterface& session)
-{
-    UNUSED_PARAM(session);
-
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    MEDIASESSIONMANAGERINTERFACE_RELEASE_LOG(RemoveSession, session.logIdentifier());
-#endif
-
-    if (hasNoSession())
-        maybeDeactivateAudioSession();
-
-#if !RELEASE_LOG_DISABLED && (ENABLE(VIDEO) || ENABLE(WEB_AUDIO))
-    m_logger->removeLogger(protect(session.logger()));
-#endif
-
-    scheduleUpdateSessionState();
 }
 
 bool MediaSessionManagerInterface::hasNoSession() const
 {
     return sessions().computeIsEmpty();
-}
-
-bool MediaSessionManagerInterface::computeSupportsSeeking() const
-{
-    if (RefPtr activeSession = currentSession())
-        return activeSession->supportsSeeking();
-
-    return false;
 }
 
 void MediaSessionManagerInterface::maybeDeactivateAudioSession(ShouldCheckRequiredSession shouldCheckRequiredSession)
@@ -989,18 +589,6 @@ Ref<GenericPromise> MediaSessionManagerInterface::maybeActivateAudioSession()
 #else
     return GenericPromise::createAndResolve();
 #endif
-}
-
-void MediaSessionManagerInterface::scheduleUpdateSessionState()
-{
-    if (m_hasScheduledSessionStateUpdate)
-        return;
-
-    m_hasScheduledSessionStateUpdate = true;
-    enqueueTaskOnMainThread([this, protectedThis = Ref { * this }] {
-        updateSessionState();
-        m_hasScheduledSessionStateUpdate = false;
-    });
 }
 
 #if !RELEASE_LOG_DISABLED

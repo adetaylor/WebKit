@@ -1,3 +1,6 @@
+// Copyright 2016 The Chromium Authors. All rights reserved.
+// Copyright (C) 2020 Apple Inc. All rights reserved.
+// Copyright (C) 2020-2022 Apple Inc. All rights reserved.
 // Copyright (C) 2026 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -21,14 +24,21 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-// The IIR filter, and IIRDSPKernel's state and maths. Multiply-adds are fused where Clang's -ffp-contract=on fuses them
-// (addingContractedProduct).
+// The IIR filter. Multiply-adds are fused where Clang's
+// -ffp-contract=on fuses them (addingContractedProduct).
 //
 // FIXME: (rdar://186723514) Receiving a std::span safely.
 // Each @_expose(Cxx) function views its std::span parameters through Span(_unsafeCxxSpan:). The C++ caller owns every
-// buffer, allocated at its length for the call; nothing else writes one during it (the Swift calls no C++) or reads an
-// output; the elements have no invalid bit patterns; and no input overlaps an output (an input that is the output comes
-// as an empty span, see inputUnlessOutput).
+// buffer, allocated at its length for the call; nothing else writes one during it (the Swift calls no C++); and the
+// elements have no invalid bit patterns.
+
+internal import WebCore_Private.Core.AudioBuffer
+internal import WebCore_Private.Core.AudioNode
+internal import WebCore_Private.Core.AudioUtilities
+internal import WebCore_Private.Core.Exception
+internal import WebCore_Private.Core.ExceptionCode
+internal import WebCore_Private.Core.IIRFilterNode
+internal import wtf.Core.text.WTFString
 
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
@@ -51,140 +61,17 @@ import Glibc
 import Musl
 #endif
 
-// The length of the memory buffers of the IIR filter: a power of two, greater than the filter order (IIRFilter::maxOrder,
-// 20).
+// The length of the memory buffers for the IIR filter. This MUST be a power of
+// two and must be greater than the possible length of the filter coefficients.
 private let iirBufferLength = 32
 
+// Use Horner's method to evaluate the polynomial P(z) = sum(coef[k]*z^k, k, 0, order);
 @inline(always)
-private func copySign(_ magnitude: Double, _ sign: Double) -> Double {
-    Double(signOf: sign, magnitudeOf: magnitude)
-}
-
-// copysign(isinf(x) ? 1.0 : 0.0, x)
-@inline(always)
-private func infinityToUnit(_ x: Double) -> Double {
-    copySign(x.isInfinite ? 1.0 : 0.0, x)
-}
-
-// if (isnan(x)) x = copysign(0.0, x)
-@inline(always)
-private func nanToZero(_ x: Double) -> Double {
-    x.isNaN ? copySign(0.0, x) : x
-}
-
-/// A std::complex<double> with Clang's and the system library's arithmetic: the product is
-/// clang's inline product with __muldc3's recovery, the quotient is compiler-rt's __divdc3 as the system library
-/// builds it (contraction on), `abs` is hypot.
-private struct IIRComplex {
-    var re: Double
-    var im: Double
-
-    @inline(always)
-    static func + (lhs: IIRComplex, rhs: IIRComplex) -> IIRComplex {
-        IIRComplex(re: lhs.re + rhs.re, im: lhs.im + rhs.im)
-    }
-
-    @inline(always)
-    static func * (z: IIRComplex, w: IIRComplex) -> IIRComplex {
-        let ac = z.re * w.re
-        let bd = z.im * w.im
-        let ad = z.re * w.im
-        let bc = z.im * w.re
-        let x = ac - bd
-        let y = ad + bc
-        if x.isNaN && y.isNaN {
-            return recoverProduct(z, w, ac, bd, ad, bc)
-        }
-        return IIRComplex(re: x, im: y)
-    }
-
-    // __muldc3: the recovery when both parts of the product are NaN.
-    @inline(never)
-    private static func recoverProduct(
-        _ z: IIRComplex,
-        _ w: IIRComplex,
-        _ ac: Double,
-        _ bd: Double,
-        _ ad: Double,
-        _ bc: Double
-    ) -> IIRComplex {
-        var a = z.re
-        var b = z.im
-        var c = w.re
-        var d = w.im
-        var recalc = false
-        if a.isInfinite || b.isInfinite {
-            a = infinityToUnit(a)
-            b = infinityToUnit(b)
-            c = nanToZero(c)
-            d = nanToZero(d)
-            recalc = true
-        }
-        if c.isInfinite || d.isInfinite {
-            c = infinityToUnit(c)
-            d = infinityToUnit(d)
-            a = nanToZero(a)
-            b = nanToZero(b)
-            recalc = true
-        }
-        if !recalc && (ac.isInfinite || bd.isInfinite || ad.isInfinite || bc.isInfinite) {
-            a = nanToZero(a)
-            b = nanToZero(b)
-            c = nanToZero(c)
-            d = nanToZero(d)
-            recalc = true
-        }
-        if recalc {
-            return IIRComplex(re: Double.infinity * (a * c - b * d), im: Double.infinity * (a * d + b * c))
-        }
-        return IIRComplex(re: ac - bd, im: ad + bc)
-    }
-
-    // __divdc3 as the system library builds it: denominator = fma(c, c, d * d), real = fma(a, c, b * d),
-    // imaginary = fma(b, c, -(a * d)).
-    @inline(always)
-    static func / (z: IIRComplex, w: IIRComplex) -> IIRComplex {
-        var a = z.re
-        var b = z.im
-        var c = w.re
-        var d = w.im
-        var ilogbw: Int32 = 0
-        let logbw = logb(fmax(abs(c), abs(d)))
-        if logbw.isFinite {
-            ilogbw = Int32(logbw)
-            c = scalbn(c, -ilogbw)
-            d = scalbn(d, -ilogbw)
-        }
-        let denominator = (d * d).addingContractedProduct(c, c)
-        var x = scalbn((b * d).addingContractedProduct(a, c) / denominator, -ilogbw)
-        var y = scalbn((-(a * d)).addingContractedProduct(b, c) / denominator, -ilogbw)
-        if x.isNaN && y.isNaN {
-            if denominator == 0.0 && (!a.isNaN || !b.isNaN) {
-                x = copySign(Double.infinity, c) * a
-                y = copySign(Double.infinity, c) * b
-            } else if (a.isInfinite || b.isInfinite) && c.isFinite && d.isFinite {
-                a = infinityToUnit(a)
-                b = infinityToUnit(b)
-                x = Double.infinity * (b * d).addingContractedProduct(a, c)
-                y = Double.infinity * (-(a * d)).addingContractedProduct(b, c)
-            } else if logbw.isInfinite && logbw > 0.0 && a.isFinite && b.isFinite {
-                c = infinityToUnit(c)
-                d = infinityToUnit(d)
-                x = 0.0 * (b * d).addingContractedProduct(a, c)
-                y = 0.0 * (-(a * d)).addingContractedProduct(b, c)
-            }
-        }
-        return IIRComplex(re: x, im: y)
-    }
-}
-
-// Horner's method to evaluate the polynomial P(z) = sum(coef[k]*z^k, k, 0, order).
-@inline(always)
-private func evaluatePolynomial(_ coefficients: Span<Double>, _ z: IIRComplex, _ order: Int) -> IIRComplex {
-    var result = IIRComplex(re: 0, im: 0)
+private func evaluatePolynomial(_ coefficients: Span<Double>, _ z: ComplexDouble, _ order: Int) -> ComplexDouble {
+    var result = ComplexDouble(0, 0)
     var k = order
     while k >= 0 {
-        result = result * z + IIRComplex(re: coefficients[k], im: 0)
+        result = result * z + ComplexDouble(coefficients[k], 0)
         k -= 1
     }
     return result
@@ -194,7 +81,7 @@ private func evaluatePolynomial(_ coefficients: Span<Double>, _ z: IIRComplex, _
 // saturate.
 @inline(always)
 func webAudioSizeFromDouble(_ value: Double) -> Int {
-    if !(value > 0) { return 0 }
+    guard value > 0 else { return 0 }
     if value >= 9.2e18 { return Int.max }
     return Int(value)
 }
@@ -208,18 +95,14 @@ private func int32FromDouble(_ value: Double) -> Int32 {
     return Int32(value)
 }
 
+/// An array holding a copy of the span's elements, for the coefficient and curve copies the processors keep.
 @inline(always)
-private func copyOf(_ span: Span<Double>) -> [Double] {
+func copyOf<Element>(_ span: Span<Element>) -> [Element] {
     span.indices.map { span[$0] }
 }
 
 /// The state of an IIR filter for one channel.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public struct IIRKernel {
+struct IIRKernel {
     // The old input and output values, as doubles to minimise roundoff. yBuffer[bufferIndex] is the most recent output.
     private var xBuffer: [32 of Double] = .init(repeating: 0)
     private var yBuffer: [32 of Double] = .init(repeating: 0)
@@ -244,7 +127,16 @@ public struct IIRKernel {
     }
 
     // Filters the first `count` frames of `buffer` in place. A frame is read before it is written.
-    // y[n] = sum(b[k] * x[n - k], k = 0, M) - sum(a[k] * y[n - k], k = 1, N), Direct Form I.
+    //
+    // Compute
+    //
+    //   y[n] = sum(b[k] * x[n - k], k = 0, M) - sum(a[k] * y[n - k], k = 1, N)
+    //
+    // where b[k] are the feedforward coefficients and a[k] are the feedback
+    // coefficients of the filter.
+    // This is a Direct Form I implementation of an IIR Filter. Should we
+    // consider doing a different implementation such as Transposed Direct Form
+    // II?
     @inline(always)
     mutating func process(_ buffer: inout MutableSpan<Float>, _ count: Int) {
         let feedforward = self.feedforward.span
@@ -253,13 +145,20 @@ public struct IIRKernel {
         let feedforwardLength = feedforward.count
         let minLength = min(feedbackLength, feedforwardLength)
 
+        // The history and its index are worked on as locals, so that the loop reads and writes registers and the stack,
+        // not the kernel, which the compiler would otherwise have to reload around the stores to `buffer`.
+        var xBuffer = self.xBuffer
+        var yBuffer = self.yBuffer
+        var bufferIndex = self.bufferIndex
+
         // The previous frame's input and output, which the k == 1 terms read. They are also in the buffers, but a load
         // that follows the store of the previous frame would sit on the dependency chain.
         var previousInput = xBuffer[(bufferIndex &- 1) & (iirBufferLength - 1)] // wraps on purpose, then masked
         var previousOutput = yBuffer[(bufferIndex &- 1) & (iirBufferLength - 1)]
 
         for n in 0..<count {
-            // The sums are computed in doubles, though the coefficients have single precision values.
+            // To help minimize roundoff, we compute using double's, even though the
+            // filter coefficients only have single precision values.
             let input = Double(buffer[n])
             var yn = feedforward[0] * input
 
@@ -289,6 +188,8 @@ public struct IIRKernel {
                 k += 1
             }
 
+            // Save the current input and output values in the memory buffers for the
+            // next output.
             xBuffer[bufferIndex] = input
             yBuffer[bufferIndex] = yn
             bufferIndex = (bufferIndex + 1) & (iirBufferLength - 1)
@@ -297,28 +198,53 @@ public struct IIRKernel {
 
             buffer[n] = Float(yn)
         }
+
+        self.xBuffer = xBuffer
+        self.yBuffer = yBuffer
+        self.bufferIndex = bufferIndex
     }
 
-    // Filters an impulse and finds the last render quantum whose peak is above one 16-bit PCM bit.
     private mutating func computeTailTime(sampleRate: Double, isFilterStable: Bool) -> Double {
-        // AudioUtilities::renderQuantumSize.
-        let renderQuantumSize = 128
-        // The maximum tail time. Somewhat arbitrary: nobody expects output this long after the inputs have stopped.
+        let renderQuantumSize = WebCore.AudioUtilities.renderQuantumSize
+        // The maximum tail time. This is somewhat arbitrary, but we're assuming that
+        // no one is going to expect the IIRFilter to produce an output after this
+        // much time after the inputs have stopped.
         let maxTailTime = 10.0
+
+        // If the maximum amplitude of the impulse response is less than this, we
+        // assume that we've reached the tail of the response. Currently, this means
+        // that the impulse is less than 1 bit of a 16-bit PCM value.
         let maxTailAmplitude = Float(1 / 32768.0)
 
-        // An unstable filter's impulse response does not converge to zero.
+        // If filter is not stable, just return max tail. Since the filter is not
+        // stable, the impulse response won't converge to zero, so we don't need to
+        // find the impulse response to find the actual tail time.
         if !isFilterStable || sampleRate == 0 {
             return maxTailTime
         }
 
+        // How to compute the tail time? We're going to filter an impulse
+        // for |maxTailTime| seconds, in blocks of kRenderQuantumFrames at
+        // a time. The maximum magnitude of this block is saved. After all
+        // of the samples have been computed, find the last block with a
+        // maximum magnitude greater than |kMaxTaileAmplitude|. That block
+        // index + 1 will be the tail time. We don't need to be
+        // super-accurate in computing the tail time since we process on
+        // blocks, block accuracy is good enough, and the value just needs
+        // to be larger than the "real" tail time, so we don't prematurely
+        // zero out the output of the node.
+
+        // Number of render quanta needed to reach the max tail time.
         let numberOfBlocks = Int(int32FromDouble((sampleRate * maxTailTime / Double(renderQuantumSize)).rounded(.up)))
         precondition(numberOfBlocks != 0)
 
         var block = [Float](repeating: 0, count: renderQuantumSize)
         var magnitudes = [Float](repeating: 0, count: numberOfBlocks)
 
+        // Create the impulse input signal.
         block[0] = 1
+
+        // Process the first block and get the max magnitude of the output.
         do {
             var blockSpan = block.mutableSpan
             process(&blockSpan, renderQuantumSize)
@@ -326,7 +252,9 @@ public struct IIRKernel {
         // An AudioFloatArray starts on a 16-byte boundary: alignment 0.
         magnitudes[0] = VectorMathPlatform.maximumMagnitude(block.span, 0)
 
-        for k in 1..<max(numberOfBlocks, 1) {
+        // Process the rest of the signal, getting the max magnitude of the
+        // output for each block.
+        for k in 1..<numberOfBlocks {
             do {
                 var blockSpan = block.mutableSpan
                 blockSpan.update(repeating: 0)
@@ -335,43 +263,51 @@ public struct IIRKernel {
             magnitudes[k] = VectorMathPlatform.maximumMagnitude(block.span, 0)
         }
 
-        // Done computing the impulse response; the actual node starts in the initial state.
+        // Done computing the impulse response; reset the state so the actual node
+        // starts in the expected initial state.
         reset()
 
-        var index = numberOfBlocks - 1
-        var k = index
-        while k >= 0 {
-            if magnitudes[k] > maxTailAmplitude {
-                index = k
-                break
-            }
-            k -= 1
-        }
+        // Find the last block with amplitude greater than the threshold.
+        let index = magnitudes.lastIndex { $0 > maxTailAmplitude } ?? numberOfBlocks - 1
 
-        // The magnitude first becomes lower than the threshold at the next block.
+        // The magnitude first become lower than the threshold at the next block.
+        // Compute the corresponding time value value; that's the tail time.
         return Double((index + 1) * renderQuantumSize) / sampleRate
     }
 
-    // Magnitude and phase of the z-transform H(z) = sum(b[k]*z^(-k)) / sum(a[k]*z^(-k)) at the given frequencies.
     func frequencyResponse(
         _ frequencyHz: Span<Float>,
         _ magResponse: inout MutableSpan<Float>,
         _ phaseResponse: inout MutableSpan<Float>,
         _ nyquist: Double
     ) {
+        // Evaluate the z-transform of the filter at the given normalized frequencies
+        // from 0 to 1. (One corresponds to the Nyquist frequency.)
+        //
+        // The z-tranform of the filter is
+        //
+        // H(z) = sum(b[k]*z^(-k), k, 0, M) / sum(a[k]*z^(-k), k, 0, N);
+        //
+        // The desired frequency response is H(exp(j*omega)), where omega is in [0,
+        // 1).
+        //
+        // Let P(x) = sum(c[k]*x^k, k, 0, P) be a polynomial of order P. Then each of
+        // the sums in H(z) is equivalent to evaluating a polynomial at the point
+        // 1/z.
         let feedforward = self.feedforward.span
         let feedback = self.feedback.span
         for k in 0..<frequencyHz.count {
+            // Convert from frequency in Hz to normalized frequency (0 -> 1), with 1 equal to the Nyquist frequency.
             let frequency = Float(Double(frequencyHz[k]) / nyquist)
 
             if frequency < 0 || frequency > 1 {
-                // Out-of-bounds frequencies return NaN.
+                // Out-of-bounds frequencies should return NaN.
                 magResponse[k] = Float.nan
                 phaseResponse[k] = Float.nan
             } else {
                 // zRecip = 1/z = exp(-j*frequency)
                 let omega = -Double.pi * Double(frequency)
-                let zRecip = IIRComplex(re: cos(omega), im: sin(omega))
+                let zRecip = ComplexDouble(cos(omega), sin(omega))
 
                 let numerator = evaluatePolynomial(feedforward, zRecip, feedforward.count - 1)
                 let denominator = evaluatePolynomial(feedback, zRecip, feedback.count - 1)
@@ -383,150 +319,112 @@ public struct IIRKernel {
     }
 }
 
-/// Builds the state of an IIR kernel and computes its tail time. `feedforward` and `feedback` are copied during the
-/// call.
-/// `knownTailTime` is the tail time of another kernel built from the same arguments, or NaN to compute it.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
+// Determine if filter is stable based on the feedback coefficients.
+// We compute the reflection coefficients for the filter. If, at any
+// point, the magnitude of the reflection coefficient is greater than
+// or equal to 1, the filter is declared unstable.
+//
+// Let A(z) be the feedback polynomial given by
+//   A[n](z) = 1 + a[1]/z + a[2]/z^2 + ... + a[n]/z^n
+//
+// The first reflection coefficient k[n] = a[n]. Then, recursively compute
+//
+//   A[n-1](z) = (A[n](z) - k[n]*A[n](1/z)/z^n)/(1-k[n]^2);
+//
+// stopping at A[1](z). If at any point |k[n]| >= 1, the filter is unstable.
 @_expose(Cxx)
-#endif
-public func makeIIRKernel(
-    _ feedforward: AudioDSPSpanConstDouble,
-    _ feedback: AudioDSPSpanConstDouble,
-    _ sampleRate: Float,
-    _ isFilterStable: Bool,
-    _ knownTailTime: Double
-) -> IIRKernel {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let feedforwardSpan = unsafe Span<Double>(_unsafeCxxSpan: feedforward)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
+public func iirIsFilterStable(_ feedback: AudioDSPSpanConstDouble) -> Bool {
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
     let feedbackSpan = unsafe Span<Double>(_unsafeCxxSpan: feedback)
-    return IIRKernel(
-        feedforward: feedforwardSpan,
-        feedback: feedbackSpan,
-        sampleRate: sampleRate,
-        isFilterStable: isFilterStable,
-        knownTailTime: knownTailTime
-    )
-}
+    // Make a copy of the feedback coefficients
+    var coefficients = copyOf(feedbackSpan)
+    let order = coefficients.count - 1
 
-/// Filters the `count` frames of `source` into `destination`, frame by frame; a source that is the destination comes as
-/// an empty span (inputUnlessOutput), and the destination's first `count` frames are filtered in place.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func iirProcess(_ kernel: inout IIRKernel, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let sourceSpan = unsafe Span<Float>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var destinationSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: destination)
-    if audioInputIsOutput(sourceSpan, count) {
-        precondition(destinationSpan.count >= count)
-    } else {
-        // The filter works in place, so the input goes to the destination first.
-        for i in 0..<count {
-            destinationSpan[i] = sourceSpan[i]
+    // If necessary, normalize filter coefficients so that constant term is 1.
+    if coefficients[0] != 1 {
+        for m in stride(from: 1, through: order, by: 1) {
+            coefficients[m] /= coefficients[0]
         }
+        coefficients[0] = 1
     }
-    kernel.process(&destinationSpan, count)
-}
 
-/// Clears the filter state.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func iirReset(_ kernel: inout IIRKernel) {
-    kernel.reset()
-}
+    // Begin recursion, using a work array to hold intermediate results.
+    var work = [Double](repeating: 0, count: order + 1)
+    for n in stride(from: order, through: 1, by: -1) {
+        let k = coefficients[n]
 
-/// The tail time in seconds.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func iirTailTime(_ kernel: borrowing IIRKernel) -> Double {
-    kernel.tailTime
-}
+        if abs(k) >= 1 {
+            return false
+        }
 
-/// Writes the magnitude and phase response at `frequencyHz`, one value per frequency. `magResponse` and `phaseResponse`
-/// overlap neither each other nor `frequencyHz`: script arrays that share memory are passed one frame at a time,
-/// through local copies (computeFrequencyResponseOnDisjointArrays).
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
-public func iirFrequencyResponse(
-    _ kernel: borrowing IIRKernel,
-    _ frequencyHz: AudioDSPSpanConstFloat,
-    _ magResponse: AudioDSPSpanFloat,
-    _ phaseResponse: AudioDSPSpanFloat,
-    _ nyquist: Double
-) {
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    let frequencySpan = unsafe Span<Float>(_unsafeCxxSpan: frequencyHz)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var magSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: magResponse)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the top of the file says.
-    var phaseSpan = unsafe MutableSpan<Float>(_unsafeCxxSpan: phaseResponse)
-    kernel.frequencyResponse(frequencySpan, &magSpan, &phaseSpan, nyquist)
-}
-
-#if hasFeature(Embedded)
-// Embedded Swift emits no type metadata, which the C++ header copies and destroys a Swift struct with, so in
-// Embedded Swift C++ holds a IIRKernel in this box, and calls these forms of its functions.
-@_expose(Cxx)
-public final class IIRKernelBox {
-    var kernel: IIRKernel
-
-    init(_ kernel: consuming IIRKernel) {
-        self.kernel = kernel
+        // Note that A[n](1/z)/z^n is basically the coefficients of A[n] in reverse order.
+        let factor = Double(1).addingContractedProduct(-k, k)
+        for m in 0...n {
+            work[m] = coefficients[m].addingContractedProduct(-k, coefficients[n - m]) / factor
+        }
+        swap(&coefficients, &work)
     }
+
+    return true
 }
 
+// IIRFilter::maxOrder; IIRFilterNode.cpp static_asserts they match.
+private let iirMaximumOrder = 20
+
+/// IIRFilterNode::create()'s checks of the coefficient arrays, in this order: each length, then that the
+/// feedforward has a non-zero value and the feedback does not start with zero.
 @_expose(Cxx)
-public func makeIIRKernelBox(
+public func iirCheckCoefficients(
     _ feedforward: AudioDSPSpanConstDouble,
-    _ feedback: AudioDSPSpanConstDouble,
-    _ sampleRate: Float,
-    _ isFilterStable: Bool,
-    _ knownTailTime: Double
-) -> IIRKernelBox {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe IIRKernelBox(makeIIRKernel(feedforward, feedback, sampleRate, isFilterStable, knownTailTime))
+    _ feedback: AudioDSPSpanConstDouble
+) -> WebCore.AudioNodeExceptionOrVoid {
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
+    let feedforwardSpan = unsafe Span<Double>(_unsafeCxxSpan: feedforward)
+    // Safety: the caller owns this buffer for the call and nothing else writes it, as the top of the file says.
+    let feedbackSpan = unsafe Span<Double>(_unsafeCxxSpan: feedback)
+
+    guard feedforwardSpan.count != 0 && feedforwardSpan.count <= iirMaximumOrder else {
+        return audioNodeException(.NotSupportedError, "feedforward array must have a length between 1 and 20")
+    }
+
+    let hasNonZeroValue = feedforwardSpan.indices.contains { feedforwardSpan[$0] != 0 }
+    guard hasNonZeroValue else {
+        return audioNodeException(.InvalidStateError, "feedforward array must contain a non-zero value")
+    }
+
+    guard feedbackSpan.count != 0 && feedbackSpan.count <= iirMaximumOrder else {
+        return audioNodeException(.NotSupportedError, "feedback array must have a length between 1 and 20")
+    }
+
+    guard feedbackSpan[0] != 0 else {
+        return audioNodeException(.InvalidStateError, "first value of feedback array cannot be zero")
+    }
+
+    return WebCore.AudioNodeExceptionOrVoid()
 }
 
-@_expose(Cxx)
-public func iirProcess(_ kernel: IIRKernelBox, _ source: AudioDSPSpanConstFloat, _ destination: AudioDSPSpanFloat, _ count: Int) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe iirProcess(&kernel.kernel, source, destination, count)
+/// The check of getFrequencyResponse() that the magnitude and phase arrays have the frequency array's length.
+func checkFrequencyResponseLengths(
+    _ frequencyLength: Int,
+    _ magnitudeLength: Int,
+    _ phaseLength: Int,
+    _ message: Swift.String
+) -> WebCore.AudioNodeExceptionOrVoid {
+    guard magnitudeLength == frequencyLength && phaseLength == frequencyLength else {
+        return audioNodeException(.InvalidAccessError, message)
+    }
+    return WebCore.AudioNodeExceptionOrVoid()
 }
 
-@_expose(Cxx)
-public func iirReset(_ kernel: IIRKernelBox) {
-    iirReset(&kernel.kernel)
+extension WebCore.IIRFilterNode {
+    /// IIRFilterNode::getFrequencyResponse()'s check that the three arrays have the same length.
+    @cxx
+    @implementation
+    public static func checkResponseLengths(
+        _ frequencyLength: Int,
+        _ magnitudeLength: Int,
+        _ phaseLength: Int
+    ) -> WebCore.AudioNodeExceptionOrVoid {
+        checkFrequencyResponseLengths(frequencyLength, magnitudeLength, phaseLength, "Arrays must have the same length")
+    }
 }
-
-@_expose(Cxx)
-public func iirTailTime(_ kernel: IIRKernelBox) -> Double {
-    iirTailTime(kernel.kernel)
-}
-
-@_expose(Cxx)
-public func iirFrequencyResponse(
-    _ kernel: IIRKernelBox,
-    _ frequencyHz: AudioDSPSpanConstFloat,
-    _ magResponse: AudioDSPSpanFloat,
-    _ phaseResponse: AudioDSPSpanFloat,
-    _ nyquist: Double
-) {
-    // Safety: passes the spans on, unchanged, to the entry above, with the contract at the top of the file.
-    unsafe iirFrequencyResponse(kernel.kernel, frequencyHz, magResponse, phaseResponse, nyquist)
-}
-#endif

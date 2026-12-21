@@ -30,13 +30,16 @@
 
 #include "ActiveDOMObject.h"
 #include "AudioNode.h"
+#include "OscillatorScheduling.h"
 
 namespace WebCore {
 
-class WEBCORE_EXPORT AudioScheduledSourceNode : public AudioNode, public ActiveDOMObject {
+class SWIFT_PRIVATE_FILEID("WebCore/ScheduledSources.swift") WEBCORE_EXPORT AudioScheduledSourceNode : public AudioNode, public ActiveDOMObject {
     WTF_MAKE_TZONE_ALLOCATED(AudioScheduledSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioScheduledSourceNode);
 public:
+    ~AudioScheduledSourceNode() override; // Out of line, first of the virtuals: the class's key function stays C++, not the Swift finish() below.
+
     // ActiveDOMObject.
     SWIFT_UNSAFE void ref() const final { AudioNode::ref(); }
     SWIFT_UNSAFE void deref() const final { AudioNode::deref(); }
@@ -65,24 +68,23 @@ public:
     bool isPlayingOrScheduled() const { return m_playbackState == PLAYING_STATE || m_playbackState == SCHEDULED_STATE; }
     bool hasFinished() const { return m_playbackState == FINISHED_STATE; }
 
-protected:
-    AudioScheduledSourceNode(BaseAudioContext&, NodeType);
-
-    bool isAudioScheduledSourceNode() const final { return true; }
+    // Called when we have no more sound to play or the noteOff() time has been reached. Public so that the Swift that
+    // implements it can call it: Swift reaches no protected member it implements.
+    virtual void finish();
 
     // Get frame information for the current time quantum.
     // We handle the transition into PLAYING_STATE and FINISHED_STATE here,
     // zeroing out portions of the outputBus which are outside the range of startFrame and endFrame.
     // Each frame time is relative to the context's currentSampleFrame().
-    // quantumFrameOffset: Offset frame in this time quantum to start rendering.
-    // nonSilentFramesToProcess: Number of frames rendering non-silence (will be <= quantumFrameSize).
-    // startFrameOffset : The fractional frame offset from quantumFrameOffset and the actual starting
-    //                    time of the source. This is non-zero only when transitioning from the
-    //                    SCHEDULED_STATE to the PLAYING_STATE.
-    void updateSchedulingInfo(size_t quantumFrameSize, AudioBus& outputBus, size_t& quantumFrameOffset, size_t& nonSilentFramesToProcess, double& startFrameOffset);
+    SchedulingResult schedulingInfo(size_t quantumFrameSize, AudioBus& outputBus);
 
-    // Called when we have no more sound to play or the noteOff() time has been reached.
-    virtual void finish();
+protected:
+    AudioScheduledSourceNode(BaseAudioContext&, NodeType);
+
+    bool isAudioScheduledSourceNode() const final { return true; }
+
+    // The ended event's dispatch on the main thread, from finish() on the audio thread.
+    void dispatchEndedEventLater();
 
     // ActiveDOMObject.
     bool virtualHasPendingActivity() const final;
@@ -90,6 +92,17 @@ protected:
     void eventListenersDidChange() final;
 
     bool requiresTailProcessing() const final { return false; }
+
+    // The log lines of startLater() and stopLater(), on the main thread (ALWAYS_LOG is a variadic template).
+    void logStartLater(double when) const;
+    void logStopLater(double when) const;
+
+    // One atomic load or store of m_playbackState, for Swift.
+    PlaybackState loadPlaybackState() const { return m_playbackState; }
+    void storePlaybackState(PlaybackState state) { m_playbackState = state; }
+
+    // A copy of m_endTime, for Swift: reading the member itself takes a dynamic exclusivity check per quantum.
+    std::optional<double> loadEndTime() const { return m_endTime; }
 
     // This is accessed from the main thread and the audio thread.
     std::atomic<PlaybackState> m_playbackState { UNSCHEDULED_STATE };

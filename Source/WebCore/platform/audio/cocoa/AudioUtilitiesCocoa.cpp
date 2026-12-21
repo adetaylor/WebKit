@@ -42,21 +42,6 @@
 
 namespace WebCore {
 
-AudioStreamBasicDescription audioStreamBasicDescriptionForAudioBus(AudioBus& bus)
-{
-    const int bytesPerFloat = sizeof(Float32);
-    AudioStreamBasicDescription streamFormat { };
-    streamFormat.mSampleRate = AudioSession::singleton().sampleRate();
-    streamFormat.mFormatID = kAudioFormatLinearPCM;
-    streamFormat.mFormatFlags = static_cast<AudioFormatFlags>(kAudioFormatFlagsNativeFloatPacked) | static_cast<AudioFormatFlags>(kAudioFormatFlagIsNonInterleaved);
-    streamFormat.mBytesPerPacket = bytesPerFloat;
-    streamFormat.mFramesPerPacket = 1;
-    streamFormat.mBytesPerFrame = bytesPerFloat;
-    streamFormat.mChannelsPerFrame = bus.numberOfChannels();
-    streamFormat.mBitsPerChannel = 8 * bytesPerFloat;
-    return streamFormat;
-}
-
 Vector<uint8_t> createESDescriptor(std::span<const uint8_t> audioSpecificConfig)
 {
     // Create an ES_Descriptor that wraps the AudioSpecificConfig

@@ -37,7 +37,7 @@ namespace WebCore {
 class AudioContext;
 class AudioDestination;
     
-class DefaultAudioDestinationNode final : public AudioDestinationNode, public AudioIOCallback {
+class SWIFT_PRIVATE_FILEID("WebCore/DestinationNodes.swift") DefaultAudioDestinationNode final : public AudioDestinationNode, public AudioIOCallback {
     WTF_MAKE_TZONE_ALLOCATED(DefaultAudioDestinationNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DefaultAudioDestinationNode);
 public:
@@ -87,7 +87,6 @@ private:
     SWIFT_UNSAFE void isPlayingDidChange() final;
 
     SWIFT_UNSAFE void setIsSilent(bool);
-    void updateIsEffectivelyPlayingAudio();
 
     Function<void(Function<void()>&&)> dispatchToRenderThreadFunction();
 

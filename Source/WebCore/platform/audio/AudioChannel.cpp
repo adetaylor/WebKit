@@ -32,89 +32,11 @@
 
 #include "AudioChannel.h"
 
-#include "VectorMath.h"
-#include <algorithm>
-#include <math.h>
-#include <wtf/StdLibExtras.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(AudioChannel);
-
-void AudioChannel::scale(float scale)
-{
-    if (isSilent())
-        return;
-
-    VectorMath::multiplyByScalar(span(), scale, mutableSpan());
-}
-
-void AudioChannel::copyFrom(const AudioChannel* sourceChannel)
-{
-    bool isSafe = (sourceChannel && sourceChannel->length() >= length());
-    ASSERT(isSafe);
-
-    if (!isSafe || sourceChannel->isSilent()) {
-        zero();
-        return;
-    }
-    memcpySpan(mutableSpan(), sourceChannel->span().first(length()));
-}
-
-void AudioChannel::copyFromRange(const AudioChannel* sourceChannel, unsigned startFrame, unsigned endFrame)
-{
-    // Check that range is safe for reading from sourceChannel.
-    bool isRangeSafe = sourceChannel && startFrame < endFrame && endFrame <= sourceChannel->length();
-    ASSERT(isRangeSafe);
-    if (!isRangeSafe)
-        return;
-
-    if (sourceChannel->isSilent() && isSilent())
-        return;
-
-    // Check that this channel has enough space.
-    size_t rangeLength = endFrame - startFrame;
-    bool isRangeLengthSafe = rangeLength <= length();
-    ASSERT(isRangeLengthSafe);
-    if (!isRangeLengthSafe)
-        return;
-
-    auto source = sourceChannel->span();
-    auto destination = mutableSpan();
-
-    if (sourceChannel->isSilent()) {
-        if (rangeLength == length())
-            zero();
-        else
-            zeroSpan(destination.first(rangeLength));
-    } else
-        memcpySpan(destination, source.subspan(startFrame, rangeLength));
-}
-
-void AudioChannel::sumFrom(const AudioChannel* sourceChannel)
-{
-    bool isSafe = sourceChannel && sourceChannel->length() >= length();
-    ASSERT(isSafe);
-    if (!isSafe)
-        return;
-
-    if (sourceChannel->isSilent())
-        return;
-
-    if (isSilent())
-        copyFrom(sourceChannel);
-    else
-        VectorMath::add(span(), sourceChannel->span().first(length()), mutableSpan());
-}
-
-float AudioChannel::maxAbsValue() const
-{
-    if (isSilent())
-        return 0;
-
-    return VectorMath::maximumMagnitude(span());
-}
 
 } // WebCore
 

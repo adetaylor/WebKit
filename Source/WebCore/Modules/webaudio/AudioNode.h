@@ -39,6 +39,7 @@
 namespace WebCore {
 
 class AudioNodeInput;
+struct AudioNodeInputRenderState;
 class AudioNodeOutput;
 class AudioParam;
 class BaseAudioContext;
@@ -47,14 +48,22 @@ template<typename> class ExceptionOr;
 
 enum class NoiseInjectionPolicy : uint8_t;
 
+// The context's time in the current render quantum, which processIfNecessary reads.
+struct AudioNodeContextTime {
+    double currentTime;
+    size_t currentSampleFrame;
+    float sampleRate;
+};
+
 // An AudioNode is the basic building block for handling audio within an AudioContext.
 // It may be an audio source, an intermediate processing module, or an audio destination.
 // Each AudioNode can have inputs and/or outputs. An AudioSourceNode has no inputs and a single output.
 // An AudioDestinationNode has one input and no outputs and represents the final destination to the audio hardware.
 // Most processing nodes such as filters will have one input and one output, although multiple inputs and outputs are possible.
 
-// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so its signatures name this alias.
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so its signatures name these aliases.
 using AudioNodeExceptionOrVoid = ExceptionOr<void>;
+using AudioNodeNoiseInjectionPolicies = OptionSet<NoiseInjectionPolicy>;
 
 class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") WEBCORE_EXPORT AudioNode
     : public EventTarget
@@ -111,15 +120,33 @@ public:
     SWIFT_UNSAFE void decrementConnectionCountWithLock();
     SWIFT_UNSAFE void derefWithLock() const;
 
-    // FIXME: (rdar://192678485) Swift does not import the uniquely owned AudioNodeOutput, so outputBus is output(i)->bus().
-    // What the Swift render path reads and writes of the node: the two times processIfNecessary keeps, and pullInputs,
-    // public because the Swift processIfNecessary calls the virtual. All audio thread, so SWIFT_UNSAFE.
+    // What the Swift render path reads and writes of the node: the two times processIfNecessary keeps, and
+    // dispatchPullInputs, through which the Swift processIfNecessary calls the virtual pullInputs.
+    // All audio thread, so SWIFT_UNSAFE.
     SWIFT_UNSAFE double lastProcessingTime() const { return m_lastProcessingTime; }
     SWIFT_UNSAFE void setLastProcessingTime(double time) { m_lastProcessingTime = time; }
     SWIFT_UNSAFE void setLastNonSilentTime(double time) { m_lastNonSilentTime = time; }
     // Defined in AudioNodeOutput.h, which includes this header.
+    // FIXME: (rdar://192678485) Swift reaches the uniquely owned AudioNodeOutput only through unsafe pointers, so
+    // outputBus is output(i)->bus().
     SWIFT_UNSAFE inline AudioBus& outputBus(unsigned);
+    SWIFT_UNSAFE inline unsigned outputRenderingFanOutCount(unsigned);
+    // FIXME: Swift cannot call a member it implements ("'pullInputs' is inaccessible due to '@_spi'"), so Swift calls
+    // pullInputs through dispatchPullInputs.
     SWIFT_UNSAFE virtual void pullInputs(size_t framesToProcess);
+    SWIFT_UNSAFE inline void dispatchPullInputs(size_t framesToProcess);
+    // FIXME: (rdar://191135319) Swift retains a reference it holds across a second C++ call, so the render path takes
+    // the context's time by value and an input's bus in one call. Defined in AudioNodeInput.h, which includes this header.
+    ALWAYS_INLINE AudioNodeContextTime contextTime() const;
+    SWIFT_UNSAFE ALWAYS_INLINE AudioBus& inputBus(unsigned);
+    // The bus the input's pull rendered into, by the state it branched on: renderedBus of the input.
+    SWIFT_UNSAFE ALWAYS_INLINE AudioBus& inputRenderedBus(unsigned, AudioNodeInputRenderState);
+    ALWAYS_INLINE AudioNodeInput& inputAt(unsigned);
+    // FIXME: Swift cannot call a member it implements ("'pullInputs' is inaccessible due to '@_spi'"), so Swift calls the
+    // base's virtual propagatesSilence and checkNumberOfChannelsForInput through these, as it calls pullInputs through
+    // dispatchPullInputs.
+    SWIFT_UNSAFE bool dispatchPropagatesSilence() const { return propagatesSilence(); }
+    SWIFT_UNSAFE void dispatchCheckNumberOfChannelsForInput(AudioNodeInput* input) { checkNumberOfChannelsForInput(input); }
 
     // The AudioNodeInput(s) (if any) will already have their input data available when process() is called.
     // Subclasses will take this input data and put the results in the AudioBus(s) of its AudioNodeOutput(s) (if any).
@@ -137,6 +164,9 @@ public:
     SWIFT_UNSAFE virtual void uninitialize();
 
     bool isInitialized() const { return m_isInitialized; }
+    // NodeAPI.swift's initialize() and uninitialize() set the flag here: on the main thread, unlocked, in node
+    // constructors and destructors, and on the audio thread, under the graph lock, in checkNumberOfChannelsForInput().
+    SWIFT_UNSAFE void setIsInitialized(bool);
 
     unsigned numberOfInputs() const { return m_inputs.size(); }
     unsigned numberOfOutputs() const { return m_outputs.size(); }
@@ -173,7 +203,8 @@ public:
     SWIFT_UNSAFE AudioNodeExceptionOrVoid setChannelInterpretationWithLock(ChannelInterpretation);
     SWIFT_UNSAFE void enableOutputsIfNecessaryWithLock();
 
-    // FIXME: (rdar://192678485) Swift does not import the uniquely owned AudioNodeOutput, so it reaches the outputs through these.
+    // FIXME: (rdar://192678485) Swift reaches the uniquely owned AudioNodeOutput only through unsafe pointers, so
+    // NodeAPI.swift reaches the outputs through these.
     // Each traps unless the caller holds the context's graph lock.
     unsigned outputNumberOfChannels(unsigned outputIndex);
     void connectOutput(unsigned outputIndex, AudioNodeInput&);
@@ -184,6 +215,7 @@ public:
     void disconnectOutput(unsigned outputIndex, AudioParam&);
     void disconnectAllFromOutput(unsigned outputIndex);
     void enableOutput(unsigned outputIndex);
+    void disableOutput(unsigned outputIndex);
 
     // Tells the context when this node is about to make the first connection to its default destination. Traps unless
     // the caller holds the context's graph lock.
@@ -192,8 +224,12 @@ public:
     // Queues this node for tail processing in its own context. Traps unless the caller holds the graph lock.
     void addToTailProcessingNodes();
 
-    // Swift does not import the std::atomic connection count, so enableOutputsIfNecessaryWithLock() reads it here.
-    int connectionRefCount() const { return m_connectionRefCount; }
+    // FIXME: Swift does not import the std::atomic counts, so NodeAPI.swift's graph-lock bodies read them here (the normal
+    // count's reader and the decrements are private, below). This reader is an atomic load and does not check the lock.
+    int connectionRefCountUnderGraphLock() const;
+
+    // FIXME: INFO_LOG is a variadic template, which Swift cannot call: this is disconnect()'s and disconnect(unsigned)'s line.
+    void logDisconnectFromSwift() const;
 
     // Sets output 0's channel count. Main thread only; takes the context's graph lock, which may already be held.
     // FIXME: Move taking the graph lock to Swift when the graph lock and its deferred deletion move to Swift.
@@ -239,12 +275,10 @@ public:
     // propagatesSilence() should return true if the node will generate silent output when given silent input. By default, AudioNode
     // will take tailTime() and latencyTime() into account when determining whether the node will propagate silence.
     SWIFT_UNSAFE virtual bool propagatesSilence() const;
-    SWIFT_UNSAFE NODELETE bool inputsAreSilent();
-    SWIFT_UNSAFE void silenceOutputs();
 
     SWIFT_UNSAFE void enableOutputsIfNecessary();
     SWIFT_UNSAFE void disableOutputsIfNecessary();
-    void disableOutputs();
+    SWIFT_UNSAFE void disableOutputs();
 
     unsigned channelCount() const { return m_channelCount; }
     virtual ExceptionOr<void> setChannelCount(unsigned);
@@ -255,6 +289,13 @@ public:
     ChannelInterpretation channelInterpretation() const { return m_channelInterpretation; }
     virtual ExceptionOr<void> setChannelInterpretation(ChannelInterpretation);
 
+    // Accessors for Swift, which cannot reach the private members directly.
+    bool isDisabled() const { return m_isDisabled; }
+    SWIFT_UNSAFE void setIsDisabled(bool isDisabled) { m_isDisabled = isDisabled; }
+    SWIFT_UNSAFE void storeChannelCount(unsigned channelCount) { m_channelCount = channelCount; }
+    SWIFT_UNSAFE void storeChannelCountMode(ChannelCountMode mode) { m_channelCountMode = mode; }
+    SWIFT_UNSAFE void storeChannelInterpretation(ChannelInterpretation interpretation) { m_channelInterpretation = interpretation; }
+
     bool isFinishedSourceNode() const { return m_isFinishedSourceNode; }
     SWIFT_UNSAFE void setIsFinishedSourceNode() { m_isFinishedSourceNode = true; }
 
@@ -263,8 +304,14 @@ public:
     bool isTailProcessing() const { return m_isTailProcessing; }
     SWIFT_UNSAFE void setIsTailProcessing(bool isTailProcessing) { m_isTailProcessing = isTailProcessing; }
 
-    OptionSet<NoiseInjectionPolicy> noiseInjectionPolicies() const;
+    AudioNodeNoiseInjectionPolicies noiseInjectionPolicies() const;
     virtual float noiseInjectionMultiplier() const { return 0; }
+
+    struct DefaultAudioNodeOptions {
+        unsigned channelCount;
+        ChannelCountMode channelCountMode;
+        ChannelInterpretation channelInterpretation;
+    };
 
 protected:
     // Inputs and outputs must be created before the AudioNode is initialized.
@@ -274,14 +321,8 @@ protected:
     void markNodeForDeletionIfNecessary();
     void unmarkNodeForDeletionIfNecessary();
 
-    struct DefaultAudioNodeOptions {
-        unsigned channelCount;
-        ChannelCountMode channelCountMode;
-        ChannelInterpretation channelInterpretation;
-    };
-
-    ExceptionOr<void> handleAudioNodeOptions(const AudioNodeOptions&, const DefaultAudioNodeOptions&);
-    
+    // By value, and DefaultAudioNodeOptions public, so that Swift can implement it.
+    ExceptionOr<void> handleAudioNodeOptions(AudioNodeOptions, DefaultAudioNodeOptions);
 
     // Force all inputs to take any channel interpretation changes into account.
     void updateChannelsForInputs();
@@ -321,6 +362,15 @@ private:
     void refEventTarget() override { ref(); }
     void derefEventTarget() override { deref(); }
 
+    // FIXME: Swift does not import the std::atomic counts: NodeAPI.swift's derefWithLock() and
+    // decrementConnectionCountWithLock() bodies decrement them here, through the file ID. Trap unless the caller holds
+    // the context's graph lock, and below zero.
+    void decrementConnectionRefCountForSwift();
+    void decrementNormalRefCountForSwift() const;
+
+    // An atomic load, with no check of its own: NodeAPI.swift's reader of it, whose callers each follow an ownership check.
+    int normalRefCountForSwift() const;
+
 #if !RELEASE_LOG_DISABLED
     const Ref<const Logger> m_logger;
     const uint64_t m_logIdentifier;
@@ -344,6 +394,11 @@ private:
 } SWIFT_SHARED_REFERENCE(retainAudioNodeChecked, releaseAudioNodeChecked) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 // Inline so Swift can inline them.
+inline int AudioNode::normalRefCountForSwift() const
+{
+    return m_normalRefCount;
+}
+
 inline AudioNodeInput* AudioNode::input(unsigned i)
 {
     if (i < m_inputs.size())
@@ -351,13 +406,16 @@ inline AudioNodeInput* AudioNode::input(unsigned i)
     return nullptr;
 }
 
-// FIXME: (rdar://130765784) Swift cannot compare two foreign references for identity, so it calls this.
-inline bool isSameAudioNode(const AudioNode& a, const AudioNode& b) { return &a == &b; }
+inline void AudioNode::dispatchPullInputs(size_t framesToProcess)
+{
+    pullInputs(framesToProcess);
+}
 
-// The render path's node entries, implemented in Swift (RenderPath.swift): AudioNode::processIfNecessary and the
-// base pullInputs forward here. Audio thread only (the render quantum's pull).
-SWIFT_UNSAFE void audioNodeProcessIfNecessary(AudioNode&, size_t framesToProcess);
-SWIFT_UNSAFE void audioNodePullInputs(AudioNode&, size_t framesToProcess);
+// FIXME: (rdar://130765784) Swift cannot compare two foreign references for identity, so it calls these.
+inline bool isSameAudioNode(const AudioNode& a, const AudioNode& b) { return &a == &b; }
+inline bool isSameAudioContext(const BaseAudioContext& a, const BaseAudioContext& b) { return &a == &b; }
+inline bool isSameAudioBus(const AudioBus& a, const AudioBus& b) { return &a == &b; }
+inline bool isSameAudioNodeInput(const AudioNodeInput& a, const AudioNodeInput& b) { return &a == &b; }
 
 template<typename T> struct AudioNodeConnectionRefDerefTraits {
     static ALWAYS_INLINE T* refIfNotNull(T* ptr)

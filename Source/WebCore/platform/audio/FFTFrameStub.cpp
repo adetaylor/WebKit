@@ -32,29 +32,16 @@
 #if !OS(DARWIN) && !USE(GSTREAMER)
 
 #include "FFTFrame.h"
+#include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
+
+WTF_MAKE_TZONE_ALLOCATED_IMPL(FFTFrame);
 
 // Normal constructor: allocates for a given fftSize.
 FFTFrame::FFTFrame(unsigned /*fftSize*/)
     : m_FFTSize(0)
     , m_log2FFTSize(0)
-{
-    ASSERT_NOT_REACHED();
-}
-
-// Creates a blank/empty frame (interpolate() must later be called).
-FFTFrame::FFTFrame()
-    : m_FFTSize(0)
-    , m_log2FFTSize(0)
-{
-    ASSERT_NOT_REACHED();
-}
-
-// Copy constructor.
-FFTFrame::FFTFrame(const FFTFrame& frame)
-    : m_FFTSize(frame.m_FFTSize)
-    , m_log2FFTSize(frame.m_log2FFTSize)
 {
     ASSERT_NOT_REACHED();
 }
@@ -65,11 +52,6 @@ FFTFrame::~FFTFrame()
 }
 
 void FFTFrame::doFFT(std::span<const float> data)
-{
-    ASSERT_NOT_REACHED();
-}
-
-void FFTFrame::doInverseFFT(std::span<float> data)
 {
     ASSERT_NOT_REACHED();
 }

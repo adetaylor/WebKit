@@ -54,7 +54,7 @@
 // Samples need not be aligned. Each loop moves 64-byte SIMD vectors, then single samples. The kernels stay out of line, which
 // keeps the copy path that calls them small.
 
-@inline(__always)
+@inline(always)
 private func checkMixRanges(
     _ source: borrowing RawSpan,
     _ sourceOffset: Int,

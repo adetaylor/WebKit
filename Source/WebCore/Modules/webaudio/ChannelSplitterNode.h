@@ -36,9 +36,10 @@ class ChannelSplitterNode final : public AudioNode {
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ChannelSplitterNode);
 public:
     static ExceptionOr<Ref<ChannelSplitterNode>> create(BaseAudioContext&, const ChannelSplitterOptions& = { });
+    ~ChannelSplitterNode() override; // Out of line, first of the virtuals: the class's key function stays C++, not the Swift process() below.
 
     // AudioNode
-    void process(size_t framesToProcess) override;
+    SWIFT_UNSAFE void process(size_t framesToProcess) override;
     
     ExceptionOr<void> setChannelCount(unsigned) final;
     ExceptionOr<void> setChannelCountMode(ChannelCountMode) final;

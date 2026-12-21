@@ -53,6 +53,9 @@ private:
     AudioObjectPropertyListenerBlock m_block;
 };
 
+// The default output device's buffer frame size range, zero when CoreAudio does not report it (AudioSessionMac.swift).
+AudioValueRange defaultOutputDeviceBufferFrameSizeRange();
+
 }
 
 #endif // PLATFORM(MAC)

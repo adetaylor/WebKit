@@ -32,7 +32,7 @@
 #include "AudioContext.h"
 #include "AudioNodeInput.h"
 #include "AudioNodeOutput.h"
-#include "AudioProcessor.h"
+#include "WebCore-Swift.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
@@ -45,31 +45,28 @@ AudioBasicProcessorNode::AudioBasicProcessorNode(BaseAudioContext& context, Node
     addInput();
     addOutput(1);
 
-    // The subclass must create m_processor.
+    // The subclass must create m_swiftProcessor.
 }
 
 AudioBasicProcessorNode::~AudioBasicProcessorNode() = default;
 
-void AudioBasicProcessorNode::initialize()
+void AudioBasicProcessorNode::setProcessorInitialized(bool initialized)
 {
-    if (isInitialized())
-        return;
-
-    ASSERT(processor());
-    processor()->initialize();
-
-    AudioNode::initialize();
+    ASSERT(hasProcessor());
+    if (initialized)
+        audioProcessorInitialize(m_swiftProcessor->kernel);
+    else
+        audioProcessorUninitialize(m_swiftProcessor->kernel);
 }
 
-void AudioBasicProcessorNode::uninitialize()
+unsigned AudioBasicProcessorNode::processorNumberOfChannels() const
 {
-    if (!isInitialized())
-        return;
+    return audioProcessorNumberOfChannels(m_swiftProcessor->kernel);
+}
 
-    ASSERT(processor());
-    processor()->uninitialize();
-
-    AudioNode::uninitialize();
+bool AudioBasicProcessorNode::hasProcessor() const
+{
+    return !!m_swiftProcessor;
 }
 
 void AudioBasicProcessorNode::process(size_t framesToProcess)
@@ -77,33 +74,26 @@ void AudioBasicProcessorNode::process(size_t framesToProcess)
     CheckedPtr firstOutput = output(0);
     Ref destinationBus = firstOutput->bus();
 
-    if (!isInitialized() || !processor() || processor()->numberOfChannels() != numberOfChannels())
+    if (!isInitialized() || !hasProcessor() || processorNumberOfChannels() != numberOfChannels())
         destinationBus->zero();
     else {
         CheckedPtr firstInput = input(0);
         Ref sourceBus = firstInput->bus();
 
-        // FIXME: if we take "tail time" into account, then we can avoid calling processor()->process() once the tail dies down.
+        // FIXME: if we take "tail time" into account, then we can avoid calling audioProcessorProcess() once the tail dies down.
         if (!firstInput->isConnected())
             sourceBus->zero();
 
-        processor()->process(sourceBus, destinationBus, framesToProcess);  
+        audioProcessorProcess(m_swiftProcessor->kernel, sourceBus.ptr(), destinationBus.ptr(), framesToProcess);
     }
 }
 
 void AudioBasicProcessorNode::processOnlyAudioParams(size_t framesToProcess)
 {
-    if (!isInitialized() || !processor())
+    if (!isInitialized() || !hasProcessor())
         return;
 
-    processor()->processOnlyAudioParams(framesToProcess);
-}
-
-// Nice optimization in the very common case allowing for "in-place" processing
-void AudioBasicProcessorNode::pullInputs(size_t framesToProcess)
-{
-    // Render input stream - suggest to the input to render directly into output bus for in-place processing in process() if possible.
-    protect(input(0))->pull(protect(output(0)->bus()).ptr(), framesToProcess);
+    audioProcessorProcessOnlyAudioParams(m_swiftProcessor->kernel, framesToProcess);
 }
 
 // As soon as we know the channel count of our input, we can lazily initialize.
@@ -117,8 +107,8 @@ void AudioBasicProcessorNode::checkNumberOfChannelsForInput(AudioNodeInput* inpu
     if (input != this->input(0))
         return;
 
-    ASSERT(processor());
-    if (!processor())
+    ASSERT(hasProcessor());
+    if (!hasProcessor())
         return;
 
     unsigned numberOfChannels = input->numberOfChannels();
@@ -133,7 +123,7 @@ void AudioBasicProcessorNode::checkNumberOfChannelsForInput(AudioNodeInput* inpu
         protect(output(0))->setNumberOfChannels(numberOfChannels);
 
         // Re-initialize the processor with the new channel count.
-        processor()->setNumberOfChannels(numberOfChannels);
+        audioProcessorSetNumberOfChannels(m_swiftProcessor->kernel, numberOfChannels);
         initialize();
     }
 
@@ -147,17 +137,12 @@ unsigned AudioBasicProcessorNode::numberOfChannels()
 
 double AudioBasicProcessorNode::tailTime() const
 {
-    return m_processor->tailTime();
+    return audioProcessorTailTime(m_swiftProcessor->kernel);
 }
 
 double AudioBasicProcessorNode::latencyTime() const
 {
-    return m_processor->latencyTime();
-}
-
-bool AudioBasicProcessorNode::requiresTailProcessing() const
-{
-    return m_processor->requiresTailProcessing();
+    return audioProcessorLatencyTime(m_swiftProcessor->kernel);
 }
 
 } // namespace WebCore

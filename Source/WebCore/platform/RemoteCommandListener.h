@@ -37,7 +37,7 @@ public:
     virtual void didReceiveRemoteControlCommand(PlatformMediaSessionRemoteControlCommandType, const PlatformMediaSessionRemoteCommandArgument&) = 0;
 };
 
-class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/P12.swift") RemoteCommandListener : public AbstractRefCounted {
+class SWIFT_PRIVATE_FILEID("WebCore/RemoteCommandListener.swift") WEBCORE_EXPORT RemoteCommandListener : public AbstractRefCounted {
 public:
     static RefPtr<RemoteCommandListener> create(RemoteCommandListenerClient&);
     RemoteCommandListener(RemoteCommandListenerClient&);

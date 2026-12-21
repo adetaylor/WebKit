@@ -32,10 +32,8 @@
 #include "AudioBus.h"
 #include "AudioContext.h"
 #include "AudioNodeInput.h"
-#include "AudioParam.h"
 #include "AudioUtilities.h"
 #include <wtf/TZoneMallocInlines.h>
-#include <wtf/Threading.h>
 
 namespace WebCore {
 
@@ -50,23 +48,6 @@ AudioNodeOutput::AudioNodeOutput(AudioNode* node, unsigned numberOfChannels)
     ASSERT(numberOfChannels <= AudioContext::maxNumberOfChannels);
 }
 
-void AudioNodeOutput::setNumberOfChannels(unsigned numberOfChannels)
-{
-    ASSERT(numberOfChannels <= AudioContext::maxNumberOfChannels);
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    m_desiredNumberOfChannels = numberOfChannels;
-
-    Ref context = this->context();
-    if (context->isAudioThread()) {
-        // If we're in the audio thread then we can take care of it right away (we should be at the very start or end of a rendering quantum).
-        updateNumberOfChannels();
-    } else {
-        // Let the context take care of it in the audio thread in the pre and post render tasks.
-        context->markAudioNodeOutputDirty(this);
-    }
-}
-
 void AudioNodeOutput::updateInternalBus()
 {
     if (numberOfChannels() == m_internalBus->numberOfChannels())
@@ -76,35 +57,6 @@ void AudioNodeOutput::updateInternalBus()
     // explicitly allow the following allocation(s).
     DisableMallocRestrictionsForCurrentThreadScope disableMallocRestrictions;
     m_internalBus = AudioBus::create(numberOfChannels(), AudioUtilities::renderQuantumSize);
-}
-
-void AudioNodeOutput::updateRenderingState()
-{
-    updateNumberOfChannels();
-    m_renderingFanOutCount = fanOutCount();
-    m_renderingParamFanOutCount = paramFanOutCount();
-}
-
-void AudioNodeOutput::updateNumberOfChannels()
-{
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-
-    if (m_numberOfChannels != m_desiredNumberOfChannels) {
-        m_numberOfChannels = m_desiredNumberOfChannels;
-        updateInternalBus();
-        propagateChannelCount();
-    }
-}
-
-void AudioNodeOutput::propagateChannelCount()
-{
-    RELEASE_ASSERT(protect(context())->isAudioThread() && protect(context())->isGraphOwner());
-    
-    if (isChannelCountKnown()) {
-        // Announce to any nodes we're connected to that we changed our channel count for its input.
-        for (auto& input : m_inputs.keys())
-            protect(input->node())->checkNumberOfChannelsForInput(input);
-    }
 }
 
 AudioBus& AudioNodeOutput::pull(AudioBus* inPlaceBus, size_t framesToProcess)
@@ -126,18 +78,7 @@ AudioBus& AudioNodeOutput::pull(AudioBus* inPlaceBus, size_t framesToProcess)
     return bus();
 }
 
-unsigned AudioNodeOutput::fanOutCount()
-{
-    ASSERT(context().isGraphOwner());
-    return m_inputs.size();
-}
-
-unsigned AudioNodeOutput::paramFanOutCount()
-{
-    ASSERT(context().isGraphOwner());
-    return m_params.size();
-}
-
+// Swift does not see an add member on the HashMap m_inputs, so addInput stays C++.
 void AudioNodeOutput::addInput(AudioNodeInput* input)
 {
     RELEASE_ASSERT(protect(context())->isGraphOwner());
@@ -149,90 +90,11 @@ void AudioNodeOutput::addInput(AudioNodeInput* input)
     m_inputs.add(input, input->node());
 }
 
-void AudioNodeOutput::removeInput(AudioNodeInput* input)
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    ASSERT(input);
-    if (!input)
-        return;
-
-    m_inputs.remove(input);
-}
-
 void AudioNodeOutput::forEachInputNode(NOESCAPE const Function<void(AudioNode&)>& callback) const
 {
     for (auto& node : m_inputs.values()) {
         if (node)
             callback(*node);
-    }
-}
-
-void AudioNodeOutput::disconnectAllInputs()
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-    
-    // AudioNodeInput::disconnect() changes m_inputs by calling removeInput().
-    while (!m_inputs.isEmpty()) {
-        RefPtr input = m_inputs.begin()->key;
-        input->disconnect(this);
-    }
-}
-
-void AudioNodeOutput::addParam(AudioParam* param)
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    ASSERT(param);
-    if (param)
-        m_params.add(*param);
-}
-
-void AudioNodeOutput::removeParam(AudioParam* param)
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    ASSERT(param);
-    if (param)
-        m_params.remove(param);
-}
-
-void AudioNodeOutput::disconnectAllParams()
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    // AudioParam::disconnect() changes m_params by calling removeParam().
-    while (!m_params.isEmpty()) {
-        Ref param = m_params.begin()->get();
-        param->disconnect(this);
-    }
-}
-
-void AudioNodeOutput::disconnectAll()
-{
-    disconnectAllInputs();
-    disconnectAllParams();
-}
-
-void AudioNodeOutput::disable()
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    if (m_isEnabled) {
-        m_isEnabled = false;
-        for (auto& input : m_inputs.keys())
-            input->disable(this);
-    }
-}
-
-void AudioNodeOutput::enable()
-{
-    RELEASE_ASSERT(protect(context())->isGraphOwner());
-
-    if (!m_isEnabled) {
-        m_isEnabled = true;
-        for (auto& input : m_inputs.keys())
-            input->enable(this);
     }
 }
 

@@ -24,13 +24,9 @@
 
 #include "FFTFrame.h"
 
-#include "VectorMath.h"
+#include <wtf/TZoneMallocInlines.h>
 
 namespace {
-
-// FIXME: It is unclear what the limits are for gst_fft so we use the same ones as on macOS for now.
-const int kMinFFTPow2Size = 2;
-const int kMaxFFTPow2Size = 24;
 
 size_t unpackedFFTDataSize(unsigned fftSize)
 {
@@ -40,6 +36,8 @@ size_t unpackedFFTDataSize(unsigned fftSize)
 } // anonymous namespace
 
 namespace WebCore {
+
+WTF_MAKE_TZONE_ALLOCATED_IMPL(FFTFrame);
 
 // Normal constructor: allocates for a given fftSize.
 FFTFrame::FFTFrame(unsigned fftSize)
@@ -51,34 +49,6 @@ FFTFrame::FFTFrame(unsigned fftSize)
 {
     int fftLength = gst_fft_next_fast_length(m_FFTSize);
     m_fft.reset(gst_fft_f32_new(fftLength, FALSE));
-    m_inverseFft.reset(gst_fft_f32_new(fftLength, TRUE));
-}
-
-// Creates a blank/empty frame (interpolate() must later be called).
-FFTFrame::FFTFrame()
-    : m_FFTSize(0)
-    , m_log2FFTSize(0)
-{
-    int fftLength = gst_fft_next_fast_length(m_FFTSize);
-    m_fft.reset(gst_fft_f32_new(fftLength, FALSE));
-    m_inverseFft.reset(gst_fft_f32_new(fftLength, TRUE));
-}
-
-// Copy constructor.
-FFTFrame::FFTFrame(const FFTFrame& frame)
-    : m_FFTSize(frame.m_FFTSize)
-    , m_log2FFTSize(frame.m_log2FFTSize)
-    , m_complexData(unpackedFFTDataSize(m_FFTSize))
-    , m_realData(unpackedFFTDataSize(frame.m_FFTSize))
-    , m_imagData(unpackedFFTDataSize(frame.m_FFTSize))
-{
-    int fftLength = gst_fft_next_fast_length(m_FFTSize);
-    m_fft.reset(gst_fft_f32_new(fftLength, FALSE));
-    m_inverseFft.reset(gst_fft_f32_new(fftLength, TRUE));
-
-    // Copy/setup frame data.
-    memcpySpan(m_realData.span(), frame.realData().span());
-    memcpySpan(m_imagData.span(), frame.imagData().span());
 }
 
 void FFTFrame::initialize()
@@ -97,32 +67,6 @@ void FFTFrame::doFFT(std::span<const float> data)
         imagData[i] = m_complexData[i].i;
         realData[i] = m_complexData[i].r;
     }
-}
-
-void FFTFrame::doInverseFFT(std::span<float> data)
-{
-    //  Merge the real and imaginary vectors to complex vector.
-    auto imagData = m_imagData.span();
-    auto realData = m_realData.span();
-    for (size_t i = 0; i < unpackedFFTDataSize(m_FFTSize); ++i) {
-        m_complexData[i].i = imagData[i];
-        m_complexData[i].r = realData[i];
-    }
-
-    gst_fft_f32_inverse_fft(m_inverseFft.get(), m_complexData.mutableSpan().data(), data.data());
-
-    // Scale so that a forward then inverse FFT yields exactly the original data.
-    VectorMath::multiplyByScalar(data.first(m_FFTSize), 1.0 / m_FFTSize, data);
-}
-
-int FFTFrame::minFFTSize()
-{
-    return 1 << kMinFFTPow2Size;
-}
-
-int FFTFrame::maxFFTSize()
-{
-    return 1 << kMaxFFTPow2Size;
 }
 
 } // namespace WebCore

@@ -45,6 +45,7 @@
 #import "MediaSampleAVFObjC.h"
 #import "SharedBuffer.h"
 #import "VideoTrackPrivate.h"
+#import "WebCore-Swift.h"
 #import "WebMAudioUtilitiesCocoa.h"
 #import <AVFoundation/AVAsset.h>
 #import <AVFoundation/AVAssetReader.h>
@@ -135,8 +136,8 @@ namespace WebCore {
 {
     if (!numberOfBuffers)
         return nullptr;
-    CheckedSize bufferListSize = sizeof(AudioBufferList) - sizeof(AudioBuffer);
-    bufferListSize += WTF::checkedProduct<size_t>(numberOfBuffers, sizeof(AudioBuffer));
+    CheckedSize bufferListSize = sizeof(AudioBufferList) - sizeof(::AudioBuffer);
+    bufferListSize += WTF::checkedProduct<size_t>(numberOfBuffers, sizeof(::AudioBuffer));
     if (bufferListSize.hasOverflowed())
         return nullptr;
 
@@ -212,55 +213,8 @@ static String mimeTypeFor(std::span<const uint8_t> data)
     if (PAL::AudioFileGetProperty(audioFileID, kAudioFilePropertyFileFormat, &typeIDSize, &typeID) != noErr)
         return emptyString();
 
-    switch (typeID) {
-    // AudioFileStream
-    case kAudioFileAMRType:
-        return "audio/amr"_s;
-    case kAudioFileMP1Type:
-    case kAudioFileMP2Type:
-    case kAudioFileMP3Type:
-        return "audio/mpeg"_s;
-    case kAudioFileLATMInLOASType:
-        return "audio/aac"_s;
-    case kAudioFileFLACType:
-        return "audio/flac"_s;
-    case kAudioFileAC3Type:
-        return "audio/ac3"_s;
-    case kAudioFileAAC_ADTSType:
-        return "audio/aac"_s;
-    // Audio Files
-    case kAudioFileAIFFType:
-    case kAudioFileAIFCType:
-        return "audio/aiff"_s;
-    case kAudioFileWAVEType:
-    case kAudioFileRF64Type:
-    case kAudioFileBW64Type:
-    case kAudioFileWave64Type:
-        return "audio/wav"_s;
-    case kAudioFileCAFType:
-        return "audio/x-caf"_s;
-    // ISO-BMFF containers. MIMESniffer::getMIMETypeFromContent() only recognizes an MP4 file
-    // when a compatible brand begins with "mp4", so files carrying other valid brands (such as
-    // an M4A whose brands are "M4A "/"isom"/"iso2") reach here and must be handled.
-    case kAudioFileMPEG4Type:
-    case kAudioFileM4AType:
-    case kAudioFileM4BType:
-        return "audio/mp4"_s;
-    case kAudioFile3GPType:
-        return "audio/3gpp"_s;
-    case kAudioFile3GP2Type:
-        return "audio/3gpp2"_s;
-    case 'MooV': // kAudioFileQTMovieType
-        return "video/quicktime"_s;
-    case 'ec-3': // kAudioFileEAC3Type
-        return "audio/eac3"_s;
-    case 'Oggf': // kAudioFileOggType
-        return "audio/ogg"_s;
-    case kAudioFileNextType:
-    default:
-        RELEASE_LOG_FAULT(WebAudio, "mimeTypeFor typeID: %u unsupported", static_cast<unsigned>(typeID));
-        return emptyString();
-    }
+    String mimeType = audioFileTypeMIMEType(typeID);
+    return mimeType.isNull() ? emptyString() : mimeType;
 }
 
 // On stack RAII class that will free the allocated AudioBufferList* as needed.
@@ -554,21 +508,6 @@ struct PassthroughUserData {
 // has gone wrong during decoding and we're done processing the packet.
 const uint32_t kNoMoreDataErr = 'MOAR';
 
-static bool isOggLayout(AudioChannelLayoutTag layoutTag)
-{
-    switch (layoutTag) {
-    case kAudioChannelLayoutTag_Ogg_3_0:
-    case kAudioChannelLayoutTag_Ogg_4_0:
-    case kAudioChannelLayoutTag_Ogg_5_0:
-    case kAudioChannelLayoutTag_Ogg_5_1:
-    case kAudioChannelLayoutTag_Ogg_6_1:
-    case kAudioChannelLayoutTag_Ogg_7_1:
-        return true;
-    default:
-        return false;
-    }
-}
-
 static OSStatus passthroughInputDataCallback(AudioConverterRef, UInt32* numDataPackets, AudioBufferList* data, AudioStreamPacketDescription** packetDesc, void* inUserData)
 {
     ASSERT(numDataPackets && data && inUserData);
@@ -719,16 +658,6 @@ std::optional<size_t> AudioFileReader::decodeData(AudioBufferList& bufferList, s
     return std::min<size_t>(totalDecodedFrames, convertedNumberOfFramesAfterTrim);
 }
 
-// Helper struct for AVF passthrough callback
-struct AVFPassthroughUserData {
-    const UInt32 m_channels;
-    std::span<const uint8_t> m_data;
-    const bool m_eos;
-    const Vector<AudioStreamPacketDescription>& m_packets;
-    UInt32 m_index;
-    AudioStreamPacketDescription m_packet;
-};
-
 std::optional<AudioStreamBasicDescription> AudioFileReader::fileDataFormat() const
 {
     if (!m_readerData || m_readerData->samples.isEmpty())
@@ -744,26 +673,6 @@ std::optional<AudioStreamBasicDescription> AudioFileReader::fileDataFormat() con
     return *asbd;
 }
 
-AudioStreamBasicDescription AudioFileReader::clientDataFormat(const AudioStreamBasicDescription& inFormat, float sampleRate) const
-{
-    // Make client format same number of channels as file format, but tweak a few things.
-    // Client format will be linear PCM (canonical), and potentially change sample-rate.
-    AudioStreamBasicDescription outFormat = inFormat;
-
-    const int bytesPerFloat = sizeof(Float32);
-    const int bitsPerByte = 8;
-    outFormat.mFormatID = kAudioFormatLinearPCM;
-    outFormat.mFormatFlags = static_cast<AudioFormatFlags>(kAudioFormatFlagsNativeFloatPacked) | static_cast<AudioFormatFlags>(kAudioFormatFlagIsNonInterleaved);
-    outFormat.mBytesPerPacket = outFormat.mBytesPerFrame = bytesPerFloat;
-    outFormat.mFramesPerPacket = 1;
-    outFormat.mBitsPerChannel = bitsPerByte * bytesPerFloat;
-
-    if (sampleRate)
-        outFormat.mSampleRate = sampleRate;
-
-    return outFormat;
-}
-
 RefPtr<AudioBus> AudioFileReader::createBus(float sampleRate, bool mixToMono)
 {
     auto inFormat = fileDataFormat();
@@ -775,7 +684,7 @@ RefPtr<AudioBus> AudioFileReader::createBus(float sampleRate, bool mixToMono)
         || inFormat->mFormatID == kCMAudioCodecType_AAC_AudibleProtected)
         return nullptr;
 
-    AudioStreamBasicDescription outFormat = clientDataFormat(*inFormat, sampleRate);
+    AudioStreamBasicDescription outFormat = audioFileClientDataFormat(*inFormat, sampleRate);
     size_t numberOfChannels = inFormat->mChannelsPerFrame;
     double fileSampleRate = inFormat->mSampleRate;
     SInt64 numberOfFramesOut64 = m_readerData->numberOfFrames * (outFormat.mSampleRate / fileSampleRate);

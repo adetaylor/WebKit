@@ -33,6 +33,7 @@
 #include "ExceptionOr.h"
 #include "IIRFilter.h"
 #include "ScriptExecutionContext.h"
+#include "WebCore-Swift.h"
 #include <JavaScriptCore/ConsoleTypes.h>
 #include <JavaScriptCore/TypedArrays.h>
 #include <wtf/TZoneMallocInlines.h>
@@ -41,67 +42,16 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IIRFilterNode);
 
-// Determine if filter is stable based on the feedback coefficients.
-// We compute the reflection coefficients for the filter. If, at any
-// point, the magnitude of the reflection coefficient is greater than
-// or equal to 1, the filter is declared unstable.
-//
-// Let A(z) be the feedback polynomial given by
-//   A[n](z) = 1 + a[1]/z + a[2]/z^2 + ... + a[n]/z^n
-//
-// The first reflection coefficient k[n] = a[n]. Then, recursively compute
-//
-//   A[n-1](z) = (A[n](z) - k[n]*A[n](1/z)/z^n)/(1-k[n]^2);
-//
-// stopping at A[1](z). If at any point |k[n]| >= 1, the filter is unstable.
-static bool isFilterStable(const Vector<double>& feedback)
-{
-    // Make a copy of the feedback coefficients
-    Vector<double> coefficients(feedback);
-    int order = coefficients.size() - 1;
-
-    // If necessary, normalize filter coefficients so that constant term is 1.
-    if (coefficients[0] != 1) {
-        for (int m = 1; m <= order; ++m)
-            coefficients[m] /= coefficients[0];
-        coefficients[0] = 1;
-    }
-
-    // Begin recursion, using a work array to hold intermediate results.
-    Vector<double> work(order + 1);
-    for (int n = order; n >= 1; --n) {
-        double k = coefficients[n];
-
-        if (std::abs(k) >= 1)
-            return false;
-
-        // Note that A[n](1/z)/z^n is basically the coefficients of A[n]
-        // in reverse order.
-        double factor = 1 - k * k;
-        for (int m = 0; m <= n; ++m)
-            work[m] = (coefficients[m] - k * coefficients[n - m]) / factor;
-        coefficients.swap(work);
-    }
-
-    return true;
-}
+// The Swift kernels' ring buffers have 32 entries.
+static_assert(IIRFilter::maxOrder == 20); // iirCheckCoefficients
+static_assert(IIRFilter::maxOrder < 32);
 
 ExceptionOr<Ref<IIRFilterNode>> IIRFilterNode::create(ScriptExecutionContext& scriptExecutionContext, BaseAudioContext& context, IIRFilterOptions&& options)
 {
-    if (!options.feedforward.size() || options.feedforward.size() > IIRFilter::maxOrder)
-        return Exception { ExceptionCode::NotSupportedError, "feedforward array must have a length between 1 and 20"_s };
+    if (auto check = iirCheckCoefficients(options.feedforward.span(), options.feedback.span()); check.hasException())
+        return check.releaseException();
 
-    auto nonZeroValueIndex = options.feedforward.findIf([](auto& value) { return !!value; });
-    if (nonZeroValueIndex == notFound)
-        return Exception { ExceptionCode::InvalidStateError, "feedforward array must contain a non-zero value"_s };
-
-    if (!options.feedback.size() || options.feedback.size() > IIRFilter::maxOrder)
-        return Exception { ExceptionCode::NotSupportedError, "feedback array must have a length between 1 and 20"_s };
-
-    if (!options.feedback[0])
-        return Exception { ExceptionCode::InvalidStateError, "first value of feedback array cannot be zero"_s };
-
-    bool isFilterStable = WebCore::isFilterStable(options.feedback);
+    bool isFilterStable = iirIsFilterStable(options.feedback.span());
     if (!isFilterStable)
         scriptExecutionContext.addConsoleMessage(MessageSource::Media, MessageLevel::Warning, "IIRFilter is unstable with provided feedback coefficients"_s);
 
@@ -116,21 +66,35 @@ ExceptionOr<Ref<IIRFilterNode>> IIRFilterNode::create(ScriptExecutionContext& sc
 
 IIRFilterNode::IIRFilterNode(BaseAudioContext& context, const Vector<double>& feedforward, const Vector<double>& feedback, bool isFilterStable)
     : AudioBasicProcessorNode(context, NodeTypeIIRFilter)
+#if USE(SWIFT_EMBEDDED)
+    , m_iirProcessor(makeUnique<AudioDSPSwiftState<IIRProcessorHandleBox>>(makeIIRProcessorHandleBox(context.sampleRate(), 1, feedforward.span(), feedback.span(), isFilterStable)))
+#else
+    , m_iirProcessor(makeUnique<AudioDSPSwiftState<IIRProcessorHandle>>(makeIIRProcessorHandle(context.sampleRate(), 1, feedforward.span(), feedback.span(), isFilterStable)))
+#endif
 {
-    lazyInitialize(m_processor, makeUnique<IIRProcessor>(context.sampleRate(), 1, feedforward, feedback, isFilterStable));
+#if USE(SWIFT_EMBEDDED)
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandleBox>>(audioProcessorHandle(m_iirProcessor->kernel)));
+#else
+    lazyInitialize(m_swiftProcessor, makeUnique<AudioDSPSwiftState<AudioProcessorHandle>>(audioProcessorHandle(m_iirProcessor->kernel)));
+#endif
 
     initialize();
 }
 
+IIRFilterNode::~IIRFilterNode() = default;
+
 ExceptionOr<void> IIRFilterNode::getFrequencyResponse(Float32Array& frequencyHz, Float32Array& magResponse, Float32Array& phaseResponse)
 {
     auto expectedLength = frequencyHz.length();
-    if (magResponse.length() != expectedLength || phaseResponse.length() != expectedLength)
-        return Exception { ExceptionCode::InvalidAccessError, "Arrays must have the same length"_s };
+    if (auto check = checkResponseLengths(expectedLength, magResponse.length(), phaseResponse.length()); check.hasException())
+        return check.releaseException();
 
     // Nothing to do if the length is 0.
-    if (expectedLength > 0)
-        protect(iirProcessor())->getFrequencyResponse(frequencyHz.typedSpan(), magResponse.typedMutableSpan(), phaseResponse.typedMutableSpan());
+    if (expectedLength > 0) {
+        computeFrequencyResponseOnDisjointArrays(frequencyHz.typedSpan(), magResponse.typedMutableSpan(), phaseResponse.typedMutableSpan(), [&](auto frequencies, auto magnitudes, auto phases) {
+            iirProcessorFrequencyResponse(m_iirProcessor->kernel, frequencies, magnitudes, phases);
+        });
+    }
 
     return { };
 }
