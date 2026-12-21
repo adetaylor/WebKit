@@ -971,6 +971,7 @@
 				WebCore/DisplayRefreshMonitorManager.cpp,
 				WebCore/DocumentCheckedPtr.cpp,
 				WebCore/DocumentOrder.cpp,
+				WebCore/ExponentialRampAtTimeTest.cpp,
 				WebCore/FidoHidMessageTest.cpp,
 				WebCore/FileMonitor.cpp,
 				WebCore/FlexLineBreakerTests.cpp,

@@ -312,6 +312,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/DisplayRefreshMonitorManager.cpp
         Tests/WebCore/DocumentCheckedPtr.cpp
         Tests/WebCore/DocumentOrder.cpp
+        Tests/WebCore/ExponentialRampAtTimeTest.cpp
         Tests/WebCore/FidoHidMessageTest.cpp
         Tests/WebCore/FileMonitor.cpp
         Tests/WebCore/FlexLineBreakerTests.cpp
