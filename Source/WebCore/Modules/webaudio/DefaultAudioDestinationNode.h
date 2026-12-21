@@ -68,6 +68,12 @@ public:
 #endif
 
 private:
+#if !RELEASE_LOG_DISABLED
+    // FIXME: Swift cannot call the variadic Logger templates, so Swift logs through this non-template wrapper, as
+    // AudioSession.h's logFromSwift does.
+    void logAlwaysFromSwift(const String& function, const String& message) const { logger().logAlways(logChannel(), Logger::LogSiteIdentifier(logClassName(), function.ascii().data(), logIdentifier()), message); }
+#endif
+
     void createDestination();
     void clearDestination();
     void recreateDestination();
@@ -75,16 +81,19 @@ private:
     // AudioIOCallback
     // The audio hardware calls render() to get the next render quantum of audio into destinationBus.
     // It will optionally give us local/live audio input in sourceBus (if it's not 0).
-    void render(AudioBus& destinationBus, size_t numberOfFrames, const AudioIOPosition& outputPosition) final;
-    void isPlayingDidChange() final;
+    // render() runs on the audio thread and isPlayingDidChange() on the device's callback thread, so they and what
+    // they call are SWIFT_UNSAFE.
+    SWIFT_UNSAFE void render(AudioBus& destinationBus, size_t numberOfFrames, const AudioIOPosition& outputPosition) final;
+    SWIFT_UNSAFE void isPlayingDidChange() final;
 
-    void setIsSilent(bool);
+    SWIFT_UNSAFE void setIsSilent(bool);
     void updateIsEffectivelyPlayingAudio();
 
     Function<void(Function<void()>&&)> dispatchToRenderThreadFunction();
 
-    void initialize() final;
-    void uninitialize() final;
+    // The base's are SWIFT_UNSAFE, and a redeclaration does not carry the mark.
+    SWIFT_UNSAFE void initialize() final;
+    SWIFT_UNSAFE void uninitialize() final;
     ExceptionOr<void> setChannelCount(unsigned) final;
 
     bool requiresTailProcessing() const final { return false; }

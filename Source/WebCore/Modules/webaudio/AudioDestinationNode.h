@@ -40,8 +40,9 @@ class AudioDestinationNode : public AudioNode {
 public:
     ~AudioDestinationNode();
     
-    // AudioNode   
-    void process(size_t) final { } // we're pulled by hardware so this is never called
+    // AudioNode
+    // The base's audio-thread members are SWIFT_UNSAFE, and a redeclaration does not carry the mark, so these repeat it.
+    SWIFT_UNSAFE void process(size_t) final { } // we're pulled by hardware so this is never called
 
     NODELETE float sampleRate() const final { return m_sampleRate; }
 
@@ -57,8 +58,8 @@ public:
     virtual void restartRendering() { }
 
     // AudioDestinationNodes are owned by the BaseAudioContext so we forward the refcounting to its BaseAudioContext.
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
 #if PLATFORM(IOS_FAMILY)
     virtual void setSceneIdentifier(const String&) { }
@@ -67,10 +68,11 @@ public:
 protected:
     AudioDestinationNode(BaseAudioContext&, float sampleRate);
 
-    double tailTime() const final { return 0; }
-    double latencyTime() const final { return 0; }
+    SWIFT_UNSAFE double tailTime() const final { return 0; }
+    SWIFT_UNSAFE double latencyTime() const final { return 0; }
 
-    void renderQuantum(AudioBus& destinationBus, size_t numberOfFrames, const AudioIOPosition& outputPosition);
+    // The audio thread's render callback.
+    SWIFT_UNSAFE void renderQuantum(AudioBus& destinationBus, size_t numberOfFrames, const AudioIOPosition& outputPosition);
 
 private:
     // Counts the number of sample-frames processed by the destination.
