@@ -27,6 +27,7 @@
 #pragma once
 
 #include <JavaScriptCore/Identifier.h>
+#include <JavaScriptCore/JSExportMacros.h>
 #include <JavaScriptCore/Strong.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RobinHoodHashMap.h>
@@ -152,17 +153,10 @@ enum class LinkTimeConstant : int32_t;
 #define JSC_COMMON_BYTECODE_INTRINSIC_CONSTANTS_CUSTOM_EACH_NAME(macro) \
     macro(orderedHashTableSentinel)
 
-enum class BytecodeIntrinsicType : uint8_t {
+enum class JSC_SWIFT_CLOSED_ENUM BytecodeIntrinsicType : uint8_t {
     Emitter = 0,
     LinkTimeConstant = 1,
 };
-
-// Closed for Swift, whose code generation switches over every id with no default.
-#if defined(__swift__)
-#define JSC_SWIFT_CLOSED_ENUM __attribute__((enum_extensibility(closed)))
-#else
-#define JSC_SWIFT_CLOSED_ENUM
-#endif
 
 // Suffixed: some names (MAX_ARRAY_INDEX) are macros, which pasting keeps from expanding.
 #define JSC_BYTECODE_INTRINSIC_ID_ENUM(name) name##Intrinsic,

@@ -36,6 +36,7 @@
 #include "CodeBlockHash.h"
 #include "ExpressionInfoInlines.h"
 #include "IndexingTypeInlines.h"
+#include "InitializeThreading.h"
 #include "JSArrayIterator.h"
 #include "JSAsyncDisposableStack.h"
 #include "JSAsyncFunctionGenerator.h"
@@ -67,6 +68,7 @@
 #include "UnlinkedModuleProgramCodeBlock.h"
 #include "UnlinkedProgramCodeBlock.h"
 #include "VariableEnvironmentInlines.h"
+#include "YarrErrorCode.h"
 #include "YarrFlags.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/Scope.h>
@@ -283,6 +285,7 @@ unsigned BytecodeGeneratorContext::addConstant(JSGenValue value, SourceCodeRepre
 }
 unsigned BytecodeGeneratorContext::addLinkTimeConstant(LinkTimeConstant constant)
 {
+    RELEASE_ASSERT(static_cast<unsigned>(constant) < numberOfLinkTimeConstants);
     return state().codeBlock().addConstant(constant);
 }
 JSGenValue BytecodeGeneratorContext::makeString(const Identifier& identifier) { return JSGenValue(jsString(state().vm(), identifier.string())); }
@@ -303,13 +306,15 @@ JSGenValue BytecodeGeneratorContext::stringForArrayBufferElement(const Identifie
 }
 JSGenValue BytecodeGeneratorContext::makeOwnedString(const Identifier& identifier) { return JSGenValue(jsOwnedString(state().vm(), identifier.string())); }
 
-JSGenValue BytecodeGeneratorContext::makeBigInt(const Identifier& identifier, uint8_t radix, bool sign)
+JSGenValue BytecodeGeneratorContext::makeBigInt(const Identifier& identifier, JSBigIntRadix radix, bool sign)
 {
+    const uint8_t rawRadix = static_cast<uint8_t>(radix);
+    RELEASE_ASSERT(rawRadix == 2 || rawRadix == 8 || rawRadix == 10 || rawRadix == 16);
     VM& vm = state().vm();
     DeferTermination deferScope(vm);
     auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
     auto parseIntSign = sign ? JSBigInt::ParseIntSign::Signed : JSBigInt::ParseIntSign::Unsigned;
-    JSValue bigInt = JSBigInt::parseInt(nullptr, vm, identifier.string(), radix, JSBigInt::ErrorParseMode::ThrowExceptions, parseIntSign);
+    JSValue bigInt = JSBigInt::parseInt(nullptr, vm, identifier.string(), rawRadix, JSBigInt::ErrorParseMode::IgnoreExceptions, parseIntSign);
     scope.assertNoException();
     return JSGenValue(bigInt);
 }
@@ -341,12 +346,16 @@ JSGenValue BytecodeGeneratorContext::constantValue(VirtualRegister reg)
     return JSGenValue(state().codeBlock().getConstant(reg));
 }
 
-TriState BytecodeGeneratorContext::pureToBoolean(JSGenValue value) { return value.value().pureToBoolean(); }
+TriState BytecodeGeneratorContext::pureToBoolean(JSGenValue value)
+{
+    RELEASE_ASSERT(!value.isEmpty());
+    return value.value().pureToBoolean();
+}
 
 JSGenConstantString BytecodeGeneratorContext::constantStringKind(VirtualRegister reg)
 {
     JSValue value = constantValue(reg).value();
-    if (!value.isString())
+    if (value.isEmpty() || !value.isString())
         return JSGenConstantString::NotString;
     String string = asString(value)->tryGetValue();
     if (string.isEmpty())
@@ -505,7 +514,12 @@ void BytecodeGeneratorContext::initSimpleJumpTable(unsigned table, int32_t min, 
     std::ranges::fill(jumpTable.m_branchOffsets, 0);
 }
 
-void BytecodeGeneratorContext::setSimpleJumpTableOffset(unsigned table, unsigned index, int32_t offset) { state().codeBlock().unlinkedSwitchJumpTable(table).m_branchOffsets[index] = offset; }
+void BytecodeGeneratorContext::setSimpleJumpTableOffset(unsigned table, unsigned index, int32_t offset)
+{
+    auto& branchOffsets = state().codeBlock().unlinkedSwitchJumpTable(table).m_branchOffsets;
+    RELEASE_ASSERT(index < branchOffsets.size());
+    branchOffsets[index] = offset;
+}
 void BytecodeGeneratorContext::setSimpleJumpTableDefault(unsigned table, int32_t offset) { state().codeBlock().unlinkedSwitchJumpTable(table).m_defaultOffset = offset; }
 
 void bytecodeGeneratorFillStringJumpTable(BytecodeGeneratorContext& context, unsigned table, std::span<const int32_t> clauses NOESCAPE, int32_t defaultOffset)
@@ -1230,12 +1244,12 @@ bool BytecodeGeneratorContext::rangeDefinesLocal(unsigned start, unsigned end, V
 static int32_t remapOffset(std::span<const BytecodeOffsetRemap> steps, int32_t offset)
 {
     auto step = std::upper_bound(steps.begin(), steps.end(), offset, [](int32_t value, const BytecodeOffsetRemap& step) {
-        return value < static_cast<int32_t>(step.offset);
+        return value < step.offset;
     });
     if (step == steps.begin())
         return offset;
     --step;
-    return offset + (static_cast<int32_t>(step->offset) == offset ? step->deltaAt : step->deltaPast);
+    return offset + (step->offset == offset ? step->deltaAt : step->deltaPast);
 }
 
 // GA2 + GA3, as BytecodeRewriter::adjustJumpTargets and UnlinkedCodeBlockGenerator::applyModification did; the Swift
@@ -1243,20 +1257,24 @@ static int32_t remapOffset(std::span<const BytecodeOffsetRemap> steps, int32_t o
 void bytecodeGeneratorRemapOffsets(BytecodeGeneratorContext& context, std::span<const BytecodeOffsetRemap> steps NOESCAPE)
 {
     auto& s = context.state();
-    for (size_t i = 1; i < steps.size(); ++i)
-        RELEASE_ASSERT(steps[i - 1].offset < steps[i].offset);
+    unsigned end = s.writer().size();
+    RELEASE_ASSERT(end <= static_cast<unsigned>(std::numeric_limits<int32_t>::max()));
+    for (size_t i = 0; i < steps.size(); ++i) {
+        RELEASE_ASSERT(steps[i].offset >= 0 && static_cast<unsigned>(steps[i].offset) <= end);
+        if (i)
+            RELEASE_ASSERT(steps[i - 1].offset < steps[i].offset);
+    }
     s.m_rewriteOffsets.clear();
     for (auto& step : steps)
-        s.m_rewriteOffsets.append(step.offset);
+        s.m_rewriteOffsets.append(static_cast<unsigned>(step.offset));
     auto* codeBlock = &s.codeBlock();
     auto outOfLineJumpTargets = codeBlock->replaceOutOfLineJumpTargets();
     // Every instruction is whole, and every step's offset is an instruction start or the end of the stream: the steps
     // are ascending, so a step inside an instruction is past the last start at the next one.
     size_t step = 0;
-    unsigned end = s.writer().size();
     for (JSInstructionStream::Offset i = 0; i < end;) {
-        RELEASE_ASSERT(step == steps.size() || steps[step].offset >= i);
-        if (step < steps.size() && steps[step].offset == i)
+        RELEASE_ASSERT(step == steps.size() || static_cast<unsigned>(steps[step].offset) >= i);
+        if (step < steps.size() && static_cast<unsigned>(steps[step].offset) == i)
             ++step;
         unsigned length = wholeInstructionLength(s.writer(), i, end);
         auto instruction = s.writer().ref(i);
@@ -1266,7 +1284,7 @@ void bytecodeGeneratorRemapOffsets(BytecodeGeneratorContext& context, std::span<
         }, outOfLineJumpTargets);
         i += length;
     }
-    RELEASE_ASSERT(step == steps.size() || (step + 1 == steps.size() && steps[step].offset == end));
+    RELEASE_ASSERT(step == steps.size() || (step + 1 == steps.size() && static_cast<unsigned>(steps[step].offset) == end));
     Vector<unsigned> labelPoints = s.m_rewriteOffsets;
     codeBlock->applyOffsetRemap(WTF::move(labelPoints), [&](int32_t offset) {
         return remapOffset(steps, offset);
@@ -1374,8 +1392,14 @@ unsigned BytecodeGeneratorContext::takeConstantArrayAsConstant(IndexingType reco
             memcpySpan(elements, encodedConstants);
         } else {
             if (allDenseStrings) {
+                for (JSValue value : constants) {
+                    RELEASE_ASSERT(!value.isEmpty() && value.isString() && !asString(value)->isRope());
+                    auto* impl = asString(value)->tryGetValueImpl();
+                    RELEASE_ASSERT(impl && impl->isAtom());
+                }
+            } else {
                 for (JSValue value : constants)
-                    RELEASE_ASSERT(value.isString() && !asString(value)->isRope());
+                    RELEASE_ASSERT(!value.isEmpty());
             }
             gcSafeMemcpySpan(elements, encodedConstants);
             vm.writeBarrier(array);
@@ -1536,6 +1560,39 @@ ParserError generateModuleProgramBytecode(VM& vm, ParsedRoot<ModuleProgramNode>&
 ParserError generateFunctionBytecode(VM& vm, ParsedRoot<FunctionNode>& root, const SourceCode& source, UnlinkedFunctionCodeBlock* codeBlock, OptionSet<CodeGenerationMode> codeGenerationMode, const RefPtr<TDZEnvironmentLink>& parentScopeTDZVariables, const FixedVector<Identifier>* generatorOrAsyncWrapperFunctionParameterNames, const PrivateNameEnvironment* privateNameEnvironment)
 {
     return generateBytecode(vm, root, source, codeBlock, codeGenerationMode, parentScopeTDZVariables, generatorOrAsyncWrapperFunctionParameterNames, privateNameEnvironment);
+}
+
+} // namespace JSC
+
+
+namespace JSC {
+
+static_assert(!std::is_default_constructible_v<JSGenValue>);
+
+bool verifyLiteralParserPurifyNaNForTesting();
+
+bool verifyJSCSwiftBoundaryPurifyNaNAndEmptyForTesting()
+{
+    const double impureNaN = std::bit_cast<double>(0xFFFE000041414140ULL);
+    JSGenValue boxed = BytecodeGeneratorContext::encodedNumber(impureNaN);
+    JSValue decoded = JSValue::decode(boxed.bits());
+    if (!decoded.isDouble() || decoded.isCell())
+        return false;
+    if (!verifyLiteralParserPurifyNaNForTesting())
+        return false;
+    JSC::initialize();
+    RefPtr<VM> vm = VM::create(HeapType::Small);
+    bool bigIntRejectedWithoutCrash = false;
+    {
+        JSLockHolder locker(vm.get());
+        JSValue invalidBigInt = JSBigInt::parseInt(nullptr, *vm, "not-a-bigint"_s, 10, JSBigInt::ErrorParseMode::IgnoreExceptions, JSBigInt::ParseIntSign::Unsigned);
+        bigIntRejectedWithoutCrash = !invalidBigInt;
+        vm = nullptr;
+    }
+    if (!bigIntRejectedWithoutCrash)
+        return false;
+    JSGenValue empty = BytecodeGeneratorContext::encodedEmpty();
+    return empty.isEmpty() && !boxed.isEmpty();
 }
 
 } // namespace JSC

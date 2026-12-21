@@ -35,9 +35,12 @@ class CallFrame;
 class JSGlobalObject;
 class JSObject;
 
+JS_EXPORT_PRIVATE bool verifyJSCSwiftBoundaryPurifyNaNAndEmptyForTesting();
+JS_EXPORT_PRIVATE void triggerJSBigIntCachedModOutOfRangeForTesting();
+
 namespace Yarr {
 
-enum class ErrorCode : uint8_t {
+enum class JSC_SWIFT_CLOSED_ENUM ErrorCode : uint8_t {
     NoError = 0,
 
     // A hard error means that no matter what string the RegExp is evaluated on, it will

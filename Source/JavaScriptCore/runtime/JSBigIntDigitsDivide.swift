@@ -1404,7 +1404,7 @@ func cachedModBarrettFixedDispatch(
     let n = b.count
     // The counts are digit counts, so n + 1 cannot overflow.
     precondition(n >= 2 && n <= maxFixedCachedModDivisorSize && inverse.count == n &+ 1 && remainder.count >= n)
-    assert(a.count >= n && a.count <= 2 * n)
+    precondition(a.count >= n && a.count <= 2 * n)
     switch (n, a.count) {
     case (2, 2): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 2)
     case (2, 3): cachedModBarrettFixed(&remainder, a, b, inverse, 2, 3)
@@ -1437,12 +1437,12 @@ func cachedModBarrett(
     let n = b.count
     // The counts are digit counts and scratchSpace > 2 * n >= 4, so these cannot overflow.
     precondition(n >= 2 && n <= maxCachedModDivisorSize && inverse.count == n &+ 1 && remainder.count >= n)
-    assert(a.count >= n && a.count <= 2 * n)
+    precondition(a.count >= n && a.count <= 2 * n)
+    // Since n >= 2, a.count >= n, a.count <= 2 * n, and inverse.count == n + 1, scratchSpace > 2 * n
+    // and highCount = a.count - n + 3 <= maxCachedModDivisorSize + 3 hold by construction.
     let scratchSpace = a.count &+ inverse.count
     let startPos = 2 * n - 2
-    precondition(scratchSpace > 2 * n)
     let highCount = scratchSpace &- startPos
-    precondition(highCount <= maxCachedModDivisorSize + 3)
 
     // Step 1: Compute only the high digits of A * Inv from column startPos onward into an uninitialized OutputSpan.
     withTemporaryAllocation(of: UInt64.self, capacity: highCount) { highOutput in
@@ -1496,7 +1496,7 @@ func cachedModFoldDispatch(
 ) -> Int {
     let n = b.count
     precondition(n >= 2 && n <= maxCachedModDivisorSize)
-    assert(a.count >= n && a.count <= 2 * n)
+    precondition(a.count >= n && a.count <= 2 * n)
     precondition(remainder.count >= n)
 
     // Divisors close to a power of the digit base reduce by folding the high half down with a single-digit multiply.

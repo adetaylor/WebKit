@@ -40,3 +40,11 @@
 #endif
 
 #endif
+
+#if !defined(JSC_SWIFT_CLOSED_ENUM)
+#if defined(__swift__)
+#define JSC_SWIFT_CLOSED_ENUM __attribute__((enum_extensibility(closed)))
+#else
+#define JSC_SWIFT_CLOSED_ENUM
+#endif
+#endif

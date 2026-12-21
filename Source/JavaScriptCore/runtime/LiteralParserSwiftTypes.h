@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <span>
 
+
 namespace JSC {
 
 // The characters to parse. uint8_t is Latin1Character.
@@ -78,22 +79,6 @@ protected:
 // Which parses a JSONParseSink serves: a StrictJSON or SloppyJSON parse that is not iterative, and so records no
 // source ranges, or any parse.
 enum class JSONParseSinkMode : uint8_t { Strict, Sloppy, Any };
-
-// An opaque, non-forgeable encoded JSValue produced by JSONParseSink's value-making helpers for immediate
-// commit through commitObjectValue(). Swift cannot read or construct its payload; an invalid (zero) value
-// represents an omitted/failed value.
-class JSONParseValue {
-public:
-    JSONParseValue() = default;
-    bool isValid() const { return m_bits; }
-private:
-    explicit JSONParseValue(int64_t bits)
-        : m_bits(bits)
-    {
-    }
-    int64_t m_bits { 0 };
-    template<typename, JSONParseSinkMode> friend class JSONParseSink;
-};
 
 // The parse's values: what Swift finds is reported here, and the C++ makes and holds every JavaScript value on
 // the stack of the C++ function that parses. Swift sees this class only as an inout parameter. CharType is the
@@ -145,13 +130,14 @@ public:
     bool int32Value(int32_t);
     bool numberValue(double);
     bool literalValue(JSONParseLiteral);
-    // Value builders for the object cursor loop, committed through a single commitObjectValue() call so
+    // Value staging helpers for the object cursor loop: values remain inside stack-resident JSONParseState
+    // (never crossing into Swift) and are committed through a single commitObjectValue() call so
     // storeTransition() is emitted once instead of duplicated across every value-type branch.
-    JSONParseValue makeCachedString(std::span<const CharType> remaining [[clang::noescape]], size_t& length);
-    JSONParseValue makeObjectString(size_t start, size_t length, bool cache);
-    JSONParseValue makeInt32(int32_t);
-    JSONParseValue makeNumber(double);
-    bool commitObjectValue(JSONParseValue);
+    bool stageCachedString(std::span<const CharType> remaining[[clang::noescape]], size_t& length);
+    void stageObjectString(size_t start, size_t length, bool cache);
+    void stageInt32(int32_t);
+    void stageNumber(double);
+    bool commitObjectValue();
     // The number WTF::parseJSONDouble reads at the start of the remaining input; length is 0 when it reads none.
     double parseNumber(std::span<const CharType> remaining [[clang::noescape]], size_t& length);
     // WTF::parseDoubleFromDecimalDigitsSlow for a mantissa of at most 19 significant digits.

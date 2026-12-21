@@ -143,7 +143,7 @@ JSParseState::JSParseState(VM& vm, ParserArena& arena, const SourceCode& source,
     // The well-known names are identifier handles 1 to Count, in JSParseWellKnownName's order; each one's pointer
     // and key are stored in one pass, in place.
     auto& names = *vm.propertyNames;
-    constexpr size_t wellKnownCount = static_cast<size_t>(JSParseWellKnownName::Count);
+    constexpr size_t wellKnownCount = numberOfJSParseWellKnownNames;
     m_identifiers.grow(1 + wellKnownCount);
     size_t wellKnownIndex = 0;
 #define JSC_PARSER_SWIFT_STORE_WELL_KNOWN(expression) { \
@@ -239,8 +239,9 @@ JSParseRootScope JSParseState::adoptRootScope(JSParseScope handle)
 
 std::unique_ptr<JSParseScopeStorage> JSParseState::takeRootScope(JSParseScope handle)
 {
-    RELEASE_ASSERT(handle.index);
+    RELEASE_ASSERT(handle.index == 1 && m_scopeDepth == 2);
     checkLiveScope(handle);
+    m_scopeDepth = 1;
     return WTF::move(m_scopes[handle.index]);
 }
 
@@ -526,14 +527,14 @@ bool JSParseState::isRegularExpressionCached(JSParseIdentifier pattern, JSParseI
     return parsedFlags && m_vm.regExpCache()->lookup(m_vm, identifier(pattern), *parsedFlags);
 }
 
-uint8_t JSParseState::checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags)
+Yarr::ErrorCode JSParseState::checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags)
 {
-    return static_cast<uint8_t>(Yarr::checkSyntax(StringView { identifier(pattern) }, StringView { identifier(flags) }));
+    return Yarr::checkSyntax(StringView { identifier(pattern) }, StringView { identifier(flags) });
 }
 
-void JSParseState::appendRegularExpressionErrorMessage(uint8_t errorCode)
+void JSParseState::appendRegularExpressionErrorMessage(Yarr::ErrorCode errorCode)
 {
-    m_errorMessage.append(Yarr::errorMessage(static_cast<Yarr::ErrorCode>(errorCode)));
+    m_errorMessage.append(Yarr::errorMessage(errorCode));
 }
 
 template<class ParsedNode> static constexpr JSParseRootKind swiftParseRootKind()

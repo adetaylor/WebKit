@@ -834,7 +834,7 @@ extension ASTBuilder {
         _ start: JSC.JSTextPosition,
         _ skipSyntaxCheck: Bool
     ) -> Node {
-        if !skipSyntaxCheck && facade.checkRegularExpressionSyntax(pattern, flags) != 0 {
+        if !skipSyntaxCheck && facade.checkRegularExpressionSyntax(pattern, flags) != .NoError {
             return .none
         }
         // + 2 for the two /'s

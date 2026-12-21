@@ -28,6 +28,7 @@
 #include <JavaScriptCore/JSStringRefCPP.h>
 #include <JavaScriptCore/JavaScript.h>
 #include <JavaScriptCore/RegularExpression.h>
+#include <JavaScriptCore/YarrErrorCode.h>
 #include <JavaScriptCore/YarrFlags.h>
 
 namespace TestWebKitAPI {
@@ -156,6 +157,28 @@ TEST(JavaScriptCore_RegularExpression, MatchWithSubpatternsAgreesWithJavaScriptM
     }
 
     JSGlobalContextRelease(context);
+}
+
+
+TEST(JSC_SwiftBoundarySafety, PurifyNaNAndEmptyValue)
+{
+    JSC::initialize();
+    EXPECT_TRUE(JSC::verifyJSCSwiftBoundaryPurifyNaNAndEmptyForTesting());
+    EXPECT_FALSE(JSC::Yarr::hasError(JSC::Yarr::ErrorCode::NoError));
+    EXPECT_TRUE(JSC::Yarr::hasError(JSC::Yarr::ErrorCode::PatternTooLarge));
+}
+
+TEST(JSC_SwiftBoundarySafetyDeathTest, YarrErrorCodeAndBigIntBarrettBoundsTrap)
+{
+    ::testing::FLAGS_gtest_death_test_style = "threadsafe";
+    EXPECT_DEATH_IF_SUPPORTED({
+        JSC::initialize();
+        UNUSED_PARAM(JSC::Yarr::errorMessage(static_cast<JSC::Yarr::ErrorCode>(255)));
+    }, "");
+    EXPECT_DEATH_IF_SUPPORTED({
+        JSC::initialize();
+        JSC::triggerJSBigIntCachedModOutOfRangeForTesting();
+    }, "");
 }
 
 } // namespace TestWebKitAPI

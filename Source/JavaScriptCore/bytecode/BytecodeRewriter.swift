@@ -327,7 +327,7 @@ struct BytecodeRewriter: ~Copyable {
             previousBytecodeOffset = offset
             steps.append(
                 JSC.BytecodeOffsetRemap(
-                    offset: UInt32(offset),
+                    offset: offset,
                     deltaAt: adjustAbsoluteOffset(offset) - offset,
                     deltaPast: difference(0..<lowerBound(InsertionPoint(bytecodeOffset: offset + 1, position: .entrypoint)))
                 )
