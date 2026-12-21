@@ -583,6 +583,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				WTF/cocoa/SwiftCxxInteropTests.swift,
+				WTF/cocoa/SwiftLoggingTests.swift,
 			);
 			target = 7C83DF951D0A5AE400FEBCF3 /* TestWTF */;
 		};
@@ -729,6 +730,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				SwiftCxxInteropTestbed.cpp,
+				SwiftLoggingTestbed.cpp,
 				TestWTFLibrary.swift,
 			);
 			target = 7C83DE951D0A590C00FEBCF3 /* TestWTFLibrary */;
