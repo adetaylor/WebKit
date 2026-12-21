@@ -28,15 +28,18 @@
 #include <WebCore/AnimationFrameRate.h>
 #include <WebCore/DisplayRefreshMonitor.h>
 #include <WebCore/PlatformScreen.h>
+#include <wtf/CheckedPtr.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 
 namespace WebCore {
 
-struct DisplayUpdate;
-
-class DisplayRefreshMonitorManager {
+class DisplayRefreshMonitorManager : public CanMakeCheckedPtr<DisplayRefreshMonitorManager> {
+    WTF_MAKE_TZONE_ALLOCATED(DisplayRefreshMonitorManager);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DisplayRefreshMonitorManager);
     friend class NeverDestroyed<DisplayRefreshMonitorManager>;
     friend class DisplayRefreshMonitor;
 public:
@@ -51,16 +54,16 @@ public:
 
     void clientPreferredFramesPerSecondChanged(DisplayRefreshMonitorClient&);
 
-    WEBCORE_EXPORT void displayDidRefresh(PlatformDisplayID, const DisplayUpdate&);
+    WEBCORE_EXPORT void displayDidRefresh(PlatformDisplayID, DisplayUpdate);
+
+    NODELETE void displayMonitorDisplayDidRefresh(DisplayRefreshMonitor&);
 
 private:
     DisplayRefreshMonitorManager() = default;
     virtual ~DisplayRefreshMonitorManager();
 
-    NODELETE void displayMonitorDisplayDidRefresh(DisplayRefreshMonitor&);
-
     size_t findMonitorForDisplayID(PlatformDisplayID) const;
-    DisplayRefreshMonitor* monitorForDisplayID(PlatformDisplayID) const;
+    RefPtr<DisplayRefreshMonitor> monitorForDisplayID(PlatformDisplayID) const;
     RefPtr<DisplayRefreshMonitor> monitorForClient(DisplayRefreshMonitorClient&);
 
     RefPtr<DisplayRefreshMonitor> ensureMonitorForDisplayID(PlatformDisplayID, DisplayRefreshMonitorFactory*);
@@ -76,6 +79,6 @@ private:
     };
 
     Vector<DisplayRefreshMonitorWrapper> m_monitors;
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/DisplayRefreshMonitorManager.swift");
 
 }

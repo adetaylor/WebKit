@@ -29,16 +29,19 @@
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
 
 #include <WebCore/CocoaView.h>
+#include <atomic>
+#include <wtf/Assertions.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/Ref.h>
 #include <wtf/RunLoop.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
 class FloatRect;
 class MediaPlaybackTarget;
 
-class MediaPlaybackTargetPicker : public CanMakeCheckedPtr<MediaPlaybackTargetPicker> {
+class SWIFT_SHARED_REFERENCE(.retainForSwift, .releaseForSwift) SWIFT_PRIVATE_FILEID("WebCore/MediaPlaybackTargetPicker.swift") MediaPlaybackTargetPicker : public CanMakeCheckedPtr<MediaPlaybackTargetPicker> {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(MediaPlaybackTargetPicker);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MediaPlaybackTargetPicker);
 public:
@@ -59,6 +62,15 @@ public:
     virtual void stopMonitoringPlaybackTargets();
     virtual void invalidatePlaybackTargets();
 
+    // Swift's reference count, separate from the checked-pointer count C++ uses: a Swift reference that outlives the owner
+    // stops the process in the destructor, not at a later use of a destroyed picker.
+    SWIFT_UNSAFE void retainForSwift() const { m_swiftReferenceCount.fetch_add(1, std::memory_order_relaxed); }
+    SWIFT_UNSAFE void releaseForSwift() const
+    {
+        auto previousCount = m_swiftReferenceCount.fetch_sub(1, std::memory_order_acq_rel);
+        RELEASE_ASSERT(previousCount);
+    }
+
     void availableDevicesDidChange() { addPendingAction(OutputDeviceAvailabilityChanged); }
     void currentDeviceDidChange() { addPendingAction(CurrentDeviceDidChange); }
     void playbackTargetPickerWasDismissed() { addPendingAction(PlaybackTargetPickerWasDismissed); }
@@ -76,6 +88,8 @@ protected:
     void addPendingAction(PendingActionFlags);
     void pendingActionTimerFired();
     Client* client() const { return m_client; }
+    // FIXME: (rdar://191435358) Swift cannot test the raw Client pointer for null without `unsafe`, so a Swift body asks through this.
+    bool hasClient() const { return !!m_client; }
     void setClient(Client* client) { m_client = client; }
 
 private:
@@ -85,6 +99,7 @@ private:
     PendingActionFlags m_pendingActionFlags { 0 };
     Client* m_client;
     RunLoop::Timer m_pendingActionTimer;
+    mutable std::atomic<uint32_t> m_swiftReferenceCount { 0 };
 };
 
 } // namespace WebCore

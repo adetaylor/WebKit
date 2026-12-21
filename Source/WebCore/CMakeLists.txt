@@ -3764,8 +3764,13 @@ if (APPLE)
         platform/graphics/ShadowBlur.cpp
         platform/graphics/ShareableBitmap.cpp
 
+        platform/graphics/avfoundation/objc/AVOutputDeviceMenuControllerTargetPicker.mm
+        platform/graphics/avfoundation/objc/AVRoutePickerViewTargetPicker.mm
+
         platform/graphics/cg/GraphicsContextCG.cpp
         platform/graphics/cg/ShareableBitmapCG.mm
+
+        platform/graphics/cocoa/MeshGradientRendererMetal.mm
 
         platform/graphics/filters/FEColorMatrix.cpp
         platform/graphics/filters/FEConvolveMatrix.cpp
@@ -4117,6 +4122,11 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/audio/mac/SharedRoutingArbitrator.swift
         ${WEBCORE_DIR}/platform/cocoa/SharedMemoryMapping.swift
         ${WEBCORE_DIR}/platform/graphics/PixelBufferConversion.swift
+        ${WEBCORE_DIR}/platform/graphics/AnimationFrameRate.swift
+        ${WEBCORE_DIR}/platform/graphics/DisplayRefreshMonitor.swift
+        ${WEBCORE_DIR}/platform/graphics/DisplayRefreshMonitorClient.swift
+        ${WEBCORE_DIR}/platform/graphics/DisplayRefreshMonitorManager.swift
+        ${WEBCORE_DIR}/platform/graphics/MediaPlaybackTargetPicker.swift
         ${WEBCORE_DIR}/platform/graphics/Arm64Truncating.swift
         ${WEBCORE_DIR}/platform/graphics/CheckedMath.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversion.swift
@@ -4253,8 +4263,13 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/cocoa/CMUtilitiesParsing.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/ISOBMFFPreParser.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/ISOBMFFTrackInfoParser.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/AVOutputDeviceMenuControllerTargetPicker.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/AVRoutePickerViewTargetPicker.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/MediaPlaybackTargetPickerMac.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/MediaPlayerPrivateWebM.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/PixelFormats.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/MeshGradientRendererMetal.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/MetalColorConversion.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParser.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParserWebM.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/VideoTrackPrivateWebM.swift
@@ -4263,6 +4278,8 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSessionQueueState.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSessionSampleHandoff.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSessionVideoToolboxSessionOwner.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/WebActionDisablingCALayerDelegate.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreCALayerExtras.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebMAudioUtilitiesCocoa.swift
         ${WEBCORE_DIR}/platform/graphics/iso/ISOBoxes.swift
         ${WEBCORE_DIR}/platform/graphics/iso/ISOVTTCue.swift
@@ -4274,6 +4291,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/network/cocoa/RangeResponseGenerator.swift
         ${WEBCORE_DIR}/platform/network/cocoa/WebCoreNSURLSession.swift
 
+        ${WEBCORE_DIR}/Modules/ShapeDetection/Implementation/Cocoa/BarcodeDetectorImplementation.swift
         ${WEBCORE_DIR}/Modules/ShapeDetection/Implementation/Cocoa/ShapeDetectionFacade.swift
         ${WEBCORE_DIR}/Modules/ShapeDetection/Implementation/Cocoa/ShapeDetectionVision.swift
     )
@@ -4604,7 +4622,8 @@ if (APPLE)
     # this file keeps the list complete for direct imports; MediaToolbox and VideoToolbox come through the C++ modules,
     # CoreML through Vision's.
     set(WebCore_SOFT_LINKED_SWIFT_FRAMEWORKS
-        AVFAudio AVFoundation AudioToolbox AudioToolboxCore CoreML CoreMedia MediaToolbox ScreenCaptureKit Vision VideoToolbox)
+        AVFAudio AVFoundation AVKit AudioToolbox AudioToolboxCore CoreML CoreMedia MediaToolbox ScreenCaptureKit Vision VideoToolbox
+    )
     foreach (_framework IN LISTS WebCore_SOFT_LINKED_SWIFT_FRAMEWORKS)
         webkit_target_add_swift_options(WebCore
             "-Xfrontend -disable-autolink-framework -Xfrontend ${_framework}"
@@ -5438,6 +5457,7 @@ else ()
         ${WEBCORE_DIR}/page/csp/ContentSecurityPolicySourceStore.swift
         ${WEBCORE_DIR}/page/csp/ContentSecurityPolicyTrustedTypesDirective.swift
         ${WEBCORE_DIR}/platform/DateComponents.swift
+        ${WEBCORE_DIR}/platform/graphics/AnimationFrameRate.swift
         ${WEBCORE_DIR}/platform/graphics/Arm64Truncating.swift
         ${WEBCORE_DIR}/platform/graphics/AV1Utilities.swift
         ${WEBCORE_DIR}/platform/graphics/CheckedMath.swift

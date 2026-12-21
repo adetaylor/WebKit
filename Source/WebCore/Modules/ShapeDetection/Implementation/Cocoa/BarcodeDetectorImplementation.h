@@ -28,13 +28,15 @@
 #if HAVE(SHAPE_DETECTION_API_IMPLEMENTATION) && HAVE(VISION)
 
 #include <WebCore/BarcodeDetectorInterface.h>
+#include <wtf/RefCountable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore::ShapeDetection {
 
 struct BarcodeDetectorOptions;
 
-class BarcodeDetectorImpl final : public BarcodeDetector {
+class SWIFT_PRIVATE_FILEID("WebCore/BarcodeDetectorImplementation.swift") BarcodeDetectorImpl final : public BarcodeDetector {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(BarcodeDetectorImpl, WEBCORE_EXPORT);
 public:
     static Ref<BarcodeDetectorImpl> create(const BarcodeDetectorOptions& barcodeDetectorOptions)
@@ -44,11 +46,15 @@ public:
 
     virtual ~BarcodeDetectorImpl();
 
-    WEBCORE_EXPORT static void getSupportedFormats(CompletionHandler<void(Vector<BarcodeFormat>&&)>&&);
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it names these through aliases.
+    using BarcodeFormats = Vector<BarcodeFormat>;
+    using SupportedFormatsReply = WTF::MoveOnlyArgument<CompletionHandler<void(Vector<BarcodeFormat>&&)>>;
+
+    WEBCORE_EXPORT static void getSupportedFormats(SupportedFormatsReply);
 
     // A set of formats as WebCore's Swift detector takes and gives them: bit n is the format whose value is n.
-    WEBCORE_EXPORT static uint16_t formatMask(const Vector<BarcodeFormat>&);
-    WEBCORE_EXPORT static Vector<BarcodeFormat> formats(uint16_t formatMask);
+    WEBCORE_EXPORT static uint16_t formatMask(BarcodeFormats);
+    WEBCORE_EXPORT static BarcodeFormats formats(uint16_t formatMask);
 
 private:
     WEBCORE_EXPORT BarcodeDetectorImpl(const BarcodeDetectorOptions&);

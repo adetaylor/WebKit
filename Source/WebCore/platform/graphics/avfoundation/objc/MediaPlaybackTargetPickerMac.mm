@@ -102,29 +102,6 @@ void MediaPlaybackTargetPickerMac::stopMonitoringPlaybackTargets()
     routePicker()->stopMonitoringPlaybackTargets();
 }
 
-void MediaPlaybackTargetPickerMac::invalidatePlaybackTargets()
-{
-    LOG(Media, "MediaPlaybackTargetPickerMac::invalidatePlaybackTargets");
-
-    m_routePicker = nullptr;
-    currentDeviceDidChange();
-}
-
-void MediaPlaybackTargetPickerMac::pickerWasDismissed()
-{
-    playbackTargetPickerWasDismissed();
-}
-
-void MediaPlaybackTargetPickerMac::availableDevicesChanged()
-{
-    availableDevicesDidChange();
-}
-
-void MediaPlaybackTargetPickerMac::currentDeviceChanged()
-{
-    currentDeviceDidChange();
-}
-
 
 } // namespace WebCore
 

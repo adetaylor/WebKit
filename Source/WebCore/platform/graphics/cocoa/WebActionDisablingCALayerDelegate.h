@@ -28,7 +28,8 @@
 
 #import <pal/spi/cocoa/QuartzCoreSPI.h>
 
-WEBCORE_EXPORT @interface WebActionDisablingCALayerDelegate : NSObject <CALayerDelegate>
+// Sendable because it is final and stateless: it has no instance variables and the shared instance is only read.
+WEBCORE_EXPORT NS_SWIFT_SENDABLE __attribute__((objc_subclassing_restricted)) @interface WebActionDisablingCALayerDelegate : NSObject <CALayerDelegate>
 
 + (instancetype)shared;
 

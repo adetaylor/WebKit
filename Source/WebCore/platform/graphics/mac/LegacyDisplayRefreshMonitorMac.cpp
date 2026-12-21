@@ -70,7 +70,7 @@ void LegacyDisplayRefreshMonitorMac::displayLinkCallbackFired()
     m_currentUpdate = m_currentUpdate.nextUpdate();
 }
 
-void LegacyDisplayRefreshMonitorMac::dispatchDisplayDidRefresh(const DisplayUpdate& displayUpdate)
+void LegacyDisplayRefreshMonitorMac::dispatchDisplayDidRefresh(DisplayUpdate displayUpdate)
 {
     RunLoop::mainSingleton().dispatch([this, displayUpdate, protectedThis = Ref { *this }] {
         if (m_displayLink)

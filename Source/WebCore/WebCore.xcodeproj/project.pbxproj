@@ -583,7 +583,11 @@
 		078E094C17D1709600420AA1 /* MediaStreamAudioDestinationNode.h in Headers */ = {isa = PBXBuildFile; fileRef = 078E094917D1709600420AA1 /* MediaStreamAudioDestinationNode.h */; };
 		078E3CC01FE1C73C00483C1D /* MediaStreamRequest.h in Headers */ = {isa = PBXBuildFile; fileRef = 078E3CBE1FE19F3000483C1D /* MediaStreamRequest.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		078E43DA1ABB6C7E001C2FA6 /* MediaPlaybackTargetPicker.h in Headers */ = {isa = PBXBuildFile; fileRef = 078E43D81ABB6C7E001C2FA6 /* MediaPlaybackTargetPicker.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		078E43DD1ABB6F6F001C2FA6 /* MediaPlaybackTargetPickerMac.h in Headers */ = {isa = PBXBuildFile; fileRef = 078E43DB1ABB6F6F001C2FA6 /* MediaPlaybackTargetPickerMac.h */; };
+		078E43DD1ABB6F6F001C2FA6 /* MediaPlaybackTargetPickerMac.h in Headers */ = {isa = PBXBuildFile; fileRef = 078E43DB1ABB6F6F001C2FA6 /* MediaPlaybackTargetPickerMac.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		AD87C1D1CEF244C6932D302F /* AVPlaybackTargetPicker.h in Headers */ = {isa = PBXBuildFile; fileRef = 0738E5EB2499690900DA101C /* AVPlaybackTargetPicker.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CE2057965ED542EC950D7E44 /* AVOutputDeviceMenuControllerTargetPicker.h in Headers */ = {isa = PBXBuildFile; fileRef = 0738E5E8249968AC00DA101C /* AVOutputDeviceMenuControllerTargetPicker.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		3B1EA3E412F54606A378BB71 /* AVRoutePickerViewTargetPicker.h in Headers */ = {isa = PBXBuildFile; fileRef = 07CB9E71249C226C00A69489 /* AVRoutePickerViewTargetPicker.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0263C1C0B91E49539A883963 /* MetalColorConversion.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B3C1E5B2F0D4A6E9C81D2F4 /* MetalColorConversion.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		078ED193216D079500775B33 /* ImageTransferSessionVT.h in Headers */ = {isa = PBXBuildFile; fileRef = 0746D30C2146EA38003DDF84 /* ImageTransferSessionVT.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		079216551AA560AA00A3C049 /* MediaPlaybackTargetClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 079216531AA560AA00A3C049 /* MediaPlaybackTargetClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07941792166E855F009416C2 /* InbandTextTrack.h in Headers */ = {isa = PBXBuildFile; fileRef = 07941790166E855F009416C2 /* InbandTextTrack.h */; };
@@ -849,6 +853,10 @@
 		B5FDB01712B14B4B9A1C5CAF /* HTTPParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06A97518243D47EC83E9FAAD /* HTTPParsers.swift */; };
 		07E047C8305A9DB000DFCC4B /* PixelBufferConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E047C9305A9DB000DFCC4B /* PixelBufferConversion.swift */; };
 		031A366633FC5C13DAF5FD89 /* Arm64Truncating.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89A4B5A802618BF7BCC9FFA5 /* Arm64Truncating.swift */; };
+		BE7D8A84F46C441A90EC408A /* AnimationFrameRate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3088B8A1D1140D3AB8B2775 /* AnimationFrameRate.swift */; };
+		16AB0DECB21F4A9BBC167177 /* DisplayRefreshMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6083633D8F645CCAD0C4808 /* DisplayRefreshMonitor.swift */; };
+		200CA738A15C490C89CBBF44 /* DisplayRefreshMonitorClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20839894A2394993931CBDF5 /* DisplayRefreshMonitorClient.swift */; };
+		28E3C5BC990E49B68EACE598 /* DisplayRefreshMonitorManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B69A015889C34F7FB720342F /* DisplayRefreshMonitorManager.swift */; };
 		23B6FEB7BC8E6912CC678555 /* CheckedMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16DD84A6049DB7051CB0DE93 /* CheckedMath.swift */; };
 		F8DE2B2A42FAA637D995EBEC /* PixelConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A7AD0E52EDA1968CFBAC45B /* PixelConversion.swift */; };
 		3A6C1BA2D5C013C4DFE39EDB /* PixelConversionSIMD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A42037BC09BC36546A8F619 /* PixelConversionSIMD.swift */; };
@@ -8508,6 +8516,15 @@
 		354C93A55960471382F69BAB /* CocoaGLPlatform.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3B3F9C7A3A4206B1B5E880 /* CocoaGLPlatform.swift */; };
 		598B28086F55413F84394B7E /* GLVideoUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D139DA094F4FC9807A98E3 /* GLVideoUpload.swift */; };
 		6B1B1D396B97422B8D0F43D2 /* ShapeDetectionFacade.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9075F063427F452AB05E6158 /* ShapeDetectionFacade.swift */; };
+		8EA081D67FCA4A3283FFA5F6 /* WebCoreCALayerExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0482E24F934F49920DDC9F /* WebCoreCALayerExtras.swift */; };
+		31AA271291A941059B0031F4 /* WebActionDisablingCALayerDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFE1E395CCF14963B7310127 /* WebActionDisablingCALayerDelegate.swift */; };
+		17F3C07CEAEF42878DA1510E /* MetalColorConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58BAB5D5915D49CF9B61BC87 /* MetalColorConversion.swift */; };
+		A4F420F0FF5E40DDAF0940A9 /* MeshGradientRendererMetal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EBC8FA657394F6886717BF3 /* MeshGradientRendererMetal.swift */; };
+		BE8116D0316542FB834000B6 /* AVOutputDeviceMenuControllerTargetPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8469906A093F4D83BE381CCF /* AVOutputDeviceMenuControllerTargetPicker.swift */; };
+		11C48725B0AE4A98AFFD0AA4 /* AVRoutePickerViewTargetPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8443EE3D5A1542679D242BD8 /* AVRoutePickerViewTargetPicker.swift */; };
+		5D63333A7A3D4536AD6358BB /* MediaPlaybackTargetPickerMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62C189F0C7574BB68855CF49 /* MediaPlaybackTargetPickerMac.swift */; };
+		EC978A8139B0474FBA83EAF2 /* MediaPlaybackTargetPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1024F9DED7432F8AA4AB2A /* MediaPlaybackTargetPicker.swift */; };
+		C445A969EAF0492F8D3BBF26 /* BarcodeDetectorImplementation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6886F6BD984CC0B95E51B7 /* BarcodeDetectorImplementation.swift */; };
 		89951BE58FFC41E788910653 /* ShapeDetectionVision.swift in Sources */ = {isa = PBXBuildFile; fileRef = 624CE21BB7124A9C925BD90D /* ShapeDetectionVision.swift */; };
 		D696FCA46C2D4F7EA0C6A4B2 /* DetectedShapes.h in Headers */ = {isa = PBXBuildFile; fileRef = 8191ABD46B0644988D632FB8 /* DetectedShapes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		B24B331C8A5341318D91D032 /* SoftLinkAccessors/CoreMLSoftLinkAccessors.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC91CC583F841EAB1620606 /* SoftLinkAccessors/CoreMLSoftLinkAccessors.swift */; };
@@ -11400,7 +11417,6 @@
 		2D2BEB2F2234A334005544CA /* NodeIdentifier.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NodeIdentifier.h; sourceTree = "<group>"; };
 		2D3A0E3513A7D76100E85AF0 /* SVGParsingError.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGParsingError.h; sourceTree = "<group>"; };
 		2D3EF4441917915C00034184 /* WebActionDisablingCALayerDelegate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebActionDisablingCALayerDelegate.h; sourceTree = "<group>"; };
-		2D3EF4451917915C00034184 /* WebActionDisablingCALayerDelegate.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = WebActionDisablingCALayerDelegate.mm; sourceTree = "<group>"; };
 		2D3EF4461917915C00034184 /* WebCoreCALayerExtras.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebCoreCALayerExtras.h; sourceTree = "<group>"; };
 		2D3EF4471917915C00034184 /* WebCoreCALayerExtras.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = WebCoreCALayerExtras.mm; sourceTree = "<group>"; };
 		2D43EB2D23472BC3002A1ED4 /* ReadableStreamSource.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ReadableStreamSource.cpp; sourceTree = "<group>"; };
@@ -20269,6 +20285,10 @@
 		BC0CA74D264AED0A004FDC62 /* PixelBufferConversion.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = PixelBufferConversion.cpp; sourceTree = "<group>"; };
 		07E047C9305A9DB000DFCC4B /* PixelBufferConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelBufferConversion.swift; sourceTree = "<group>"; };
 		89A4B5A802618BF7BCC9FFA5 /* Arm64Truncating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Arm64Truncating.swift; sourceTree = "<group>"; };
+		B3088B8A1D1140D3AB8B2775 /* AnimationFrameRate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimationFrameRate.swift; sourceTree = "<group>"; };
+		C6083633D8F645CCAD0C4808 /* DisplayRefreshMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayRefreshMonitor.swift; sourceTree = "<group>"; };
+		20839894A2394993931CBDF5 /* DisplayRefreshMonitorClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayRefreshMonitorClient.swift; sourceTree = "<group>"; };
+		B69A015889C34F7FB720342F /* DisplayRefreshMonitorManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayRefreshMonitorManager.swift; sourceTree = "<group>"; };
 		16DD84A6049DB7051CB0DE93 /* CheckedMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedMath.swift; sourceTree = "<group>"; };
 		7A7AD0E52EDA1968CFBAC45B /* PixelConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelConversion.swift; sourceTree = "<group>"; };
 		2A42037BC09BC36546A8F619 /* PixelConversionSIMD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelConversionSIMD.swift; sourceTree = "<group>"; };
@@ -25596,6 +25616,15 @@
 		091484CC41E64CC89E547D6C /* WebCoreWebGL.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WebCoreWebGL.xcconfig; sourceTree = "<group>"; };
 		425D04E4C6D6450DBED83554 /* libWebCoreWebGL.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWebCoreWebGL.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		9075F063427F452AB05E6158 /* ShapeDetectionFacade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeDetectionFacade.swift; sourceTree = "<group>"; };
+		EA0482E24F934F49920DDC9F /* WebCoreCALayerExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebCoreCALayerExtras.swift; sourceTree = "<group>"; };
+		EFE1E395CCF14963B7310127 /* WebActionDisablingCALayerDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebActionDisablingCALayerDelegate.swift; sourceTree = "<group>"; };
+		58BAB5D5915D49CF9B61BC87 /* MetalColorConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalColorConversion.swift; sourceTree = "<group>"; };
+		4EBC8FA657394F6886717BF3 /* MeshGradientRendererMetal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshGradientRendererMetal.swift; sourceTree = "<group>"; };
+		8469906A093F4D83BE381CCF /* AVOutputDeviceMenuControllerTargetPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AVOutputDeviceMenuControllerTargetPicker.swift; sourceTree = "<group>"; };
+		8443EE3D5A1542679D242BD8 /* AVRoutePickerViewTargetPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AVRoutePickerViewTargetPicker.swift; sourceTree = "<group>"; };
+		62C189F0C7574BB68855CF49 /* MediaPlaybackTargetPickerMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPlaybackTargetPickerMac.swift; sourceTree = "<group>"; };
+		9C1024F9DED7432F8AA4AB2A /* MediaPlaybackTargetPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPlaybackTargetPicker.swift; sourceTree = "<group>"; };
+		5C6886F6BD984CC0B95E51B7 /* BarcodeDetectorImplementation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarcodeDetectorImplementation.swift; sourceTree = "<group>"; };
 		624CE21BB7124A9C925BD90D /* ShapeDetectionVision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeDetectionVision.swift; sourceTree = "<group>"; };
 		8191ABD46B0644988D632FB8 /* DetectedShapes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DetectedShapes.h; sourceTree = "<group>"; };
 		CB93BA49C26546E88CDB2257 /* DetectedShapes.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = DetectedShapes.mm; sourceTree = "<group>"; };
@@ -27891,6 +27920,7 @@
 			children = (
 				1C38F28D29E3B497008795CC /* BarcodeDetectorImplementation.h */,
 				1C38F28C29E3B497008795CC /* BarcodeDetectorImplementation.mm */,
+				5C6886F6BD984CC0B95E51B7 /* BarcodeDetectorImplementation.swift */,
 				8191ABD46B0644988D632FB8 /* DetectedShapes.h */,
 				CB93BA49C26546E88CDB2257 /* DetectedShapes.mm */,
 				1C38F28F29E3B4D7008795CC /* FaceDetectorImplementation.h */,
@@ -38365,6 +38395,7 @@
 				7299BC6423D686A600CC6883 /* AlphaPremultiplication.h */,
 				0F7E475125EEB79A0013F909 /* AnimationFrameRate.cpp */,
 				722A815C238FD50500C00583 /* AnimationFrameRate.h */,
+				B3088B8A1D1140D3AB8B2775 /* AnimationFrameRate.swift */,
 				8F219E9CB0EB53F16947CCF2 /* AnnexBUtilities.cpp */,
 				149D439536B3216FDAEEB975 /* AnnexBUtilities.h */,
 				89A4B5A802618BF7BCC9FFA5 /* Arm64Truncating.swift */,
@@ -38438,11 +38469,14 @@
 				555130001E7CCCCA00A69E38 /* DecodingOptions.h */,
 				49FC7A4F1444AF5F00A5D864 /* DisplayRefreshMonitor.cpp */,
 				49AF2D6814435D050016A784 /* DisplayRefreshMonitor.h */,
+				C6083633D8F645CCAD0C4808 /* DisplayRefreshMonitor.swift */,
 				2D29ECC1192ECC8300984B78 /* DisplayRefreshMonitorClient.cpp */,
 				2D29ECC2192ECC8300984B78 /* DisplayRefreshMonitorClient.h */,
+				20839894A2394993931CBDF5 /* DisplayRefreshMonitorClient.swift */,
 				0FBB5FBD26095A9C0054572C /* DisplayRefreshMonitorFactory.h */,
 				2D29ECC3192ECC8300984B78 /* DisplayRefreshMonitorManager.cpp */,
 				2D29ECC4192ECC8300984B78 /* DisplayRefreshMonitorManager.h */,
+				B69A015889C34F7FB720342F /* DisplayRefreshMonitorManager.swift */,
 				0FBB5FC9260E9B430054572C /* DisplayUpdate.cpp */,
 				0FBB5FCB260E9B440054572C /* DisplayUpdate.h */,
 				2A9D2AC42E3495A800E1B1DB /* DoublePoint.cpp */,
@@ -38664,6 +38698,7 @@
 				079216531AA560AA00A3C049 /* MediaPlaybackTargetClient.h */,
 				078E43D71ABB6C7E001C2FA6 /* MediaPlaybackTargetPicker.cpp */,
 				078E43D81ABB6C7E001C2FA6 /* MediaPlaybackTargetPicker.h */,
+				9C1024F9DED7432F8AA4AB2A /* MediaPlaybackTargetPicker.swift */,
 				A15E66262EDBB930007FB56F /* MediaPlaybackTargetWirelessPlayback.cpp */,
 				A15E66252EDBB930007FB56F /* MediaPlaybackTargetWirelessPlayback.h */,
 				E4B41E0C0CBF90BD00AF2ECE /* MediaPlayer.cpp */,
@@ -39009,8 +39044,10 @@
 				D2EA4FB8649BAB43D1216E62 /* MediaPlayerPrivateWebM.swift */,
 				AACD2A2FE1349CC2796D24BE /* MeshGradientRendererMetal.h */,
 				DEB25EC9057671474CE9FBF8 /* MeshGradientRendererMetal.mm */,
+				4EBC8FA657394F6886717BF3 /* MeshGradientRendererMetal.swift */,
 				7B3C1E5B2F0D4A6E9C81D2F4 /* MetalColorConversion.h */,
 				7B3C1E5A2F0D4A6E9C81D2F4 /* MetalColorConversion.mm */,
+				58BAB5D5915D49CF9B61BC87 /* MetalColorConversion.swift */,
 				E59A1DCE2B7FEAE8007D9F0D /* MultiRepresentationHEICMetrics.h */,
 				0266086DEAF2F2D10EC0FF0F /* NativeImageCocoa.h */,
 				AFA81AFC192B3B83C4D127ED /* NativeImageCocoa.mm */,
@@ -39055,9 +39092,10 @@
 				CD6FE5B824BCE645009FCDA4 /* VP9UtilitiesCocoa.mm */,
 				0704D7BD2F16D3B8008CA1C0 /* VP9UtilitiesCocoaInternal.h */,
 				2D3EF4441917915C00034184 /* WebActionDisablingCALayerDelegate.h */,
-				2D3EF4451917915C00034184 /* WebActionDisablingCALayerDelegate.mm */,
+				EFE1E395CCF14963B7310127 /* WebActionDisablingCALayerDelegate.swift */,
 				2D3EF4461917915C00034184 /* WebCoreCALayerExtras.h */,
 				2D3EF4471917915C00034184 /* WebCoreCALayerExtras.mm */,
+				EA0482E24F934F49920DDC9F /* WebCoreCALayerExtras.swift */,
 				CD5D27761E8318E000D80A3D /* WebCoreDecompressionSession.h */,
 				CD5D27751E8318E000D80A3D /* WebCoreDecompressionSession.mm */,
 				5E0A7C21B3D94F6A8C1D2E31 /* WebCoreDecompressionSession.swift */,
@@ -42639,9 +42677,11 @@
 				CDECA8981EDF447D00DCB08B /* AVAssetTrackUtilities.mm */,
 				0738E5E8249968AC00DA101C /* AVOutputDeviceMenuControllerTargetPicker.h */,
 				0738E5EA249968AD00DA101C /* AVOutputDeviceMenuControllerTargetPicker.mm */,
+				8469906A093F4D83BE381CCF /* AVOutputDeviceMenuControllerTargetPicker.swift */,
 				0738E5EB2499690900DA101C /* AVPlaybackTargetPicker.h */,
 				07CB9E71249C226C00A69489 /* AVRoutePickerViewTargetPicker.h */,
 				07CB9E6F249C226C00A69489 /* AVRoutePickerViewTargetPicker.mm */,
+				8443EE3D5A1542679D242BD8 /* AVRoutePickerViewTargetPicker.swift */,
 				CD11B3DF227CAAA90023AFC7 /* AVStreamDataParserMIMETypeCache.h */,
 				CD11B3E0227CAAA90023AFC7 /* AVStreamDataParserMIMETypeCache.mm */,
 				A1C6A1862B9A857E0098956C /* CDMFairPlayStreamingAVFObjC.mm */,
@@ -42664,6 +42704,7 @@
 				414598C123C8AD79002B9CC8 /* LocalSampleBufferDisplayLayer.mm */,
 				078E43DB1ABB6F6F001C2FA6 /* MediaPlaybackTargetPickerMac.h */,
 				078E43DC1ABB6F6F001C2FA6 /* MediaPlaybackTargetPickerMac.mm */,
+				62C189F0C7574BB68855CF49 /* MediaPlaybackTargetPickerMac.swift */,
 				DF9AFD7013FC31D80015FEB7 /* MediaPlayerPrivateAVFoundationObjC.h */,
 				DF9AFD7113FC31D80015FEB7 /* MediaPlayerPrivateAVFoundationObjC.mm */,
 				CDC8B5A1180463470016E685 /* MediaPlayerPrivateMediaSourceAVFObjC.h */,
@@ -46546,6 +46587,9 @@
 				CDC675231EAEA9B700727C84 /* AVAudioSessionCaptureDeviceManager.h in Headers */,
 				070363E2181A1CDC00C074A5 /* AVCaptureDeviceManager.h in Headers */,
 				41F898F628ED702A0070549C /* AvcEncoderConfig.h in Headers */,
+				CE2057965ED542EC950D7E44 /* AVOutputDeviceMenuControllerTargetPicker.h in Headers */,
+				AD87C1D1CEF244C6932D302F /* AVPlaybackTargetPicker.h in Headers */,
+				3B1EA3E412F54606A378BB71 /* AVRoutePickerViewTargetPicker.h in Headers */,
 				CD336F6217F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.h in Headers */,
 				489DE32B2F3BA429008530FF /* AXAnnouncementTypes.h in Headers */,
 				2914E3081CAB5A440049966F /* AXAttachmentHelpers.h in Headers */,
@@ -50015,6 +50059,7 @@
 				51F645E01FF4594E00B54DED /* MessagePortIdentifier.h in Headers */,
 				CD5F16592DBBD72300CE85D9 /* MessageTargetForTesting.h in Headers */,
 				51A748E32005D0E80075BA68 /* MessageWithMessagePorts.h in Headers */,
+				0263C1C0B91E49539A883963 /* MetalColorConversion.h in Headers */,
 				073930DC2AC6452800C1D1B1 /* MeteringMode.h in Headers */,
 				72A64523294908A200C14BA3 /* MeterPart.h in Headers */,
 				53B895AF19DC7ED9009CAA93 /* Microtasks.h in Headers */,
@@ -53563,6 +53608,7 @@
 				C9F41E10AC30C9B0C1C7C27D /* ANGLEInstancedArrays.swift in Sources */,
 				7BE37F7D27BB86CD007A6CD3 /* ANGLEUtilities.cpp in Sources */,
 				7BE37F7C27BB86B8007A6CD3 /* ANGLEUtilitiesCocoa.mm in Sources */,
+				BE7D8A84F46C441A90EC408A /* AnimationFrameRate.swift in Sources */,
 				4614665A8FB982FD5C9CFB4D /* AnnexB.swift in Sources */,
 				79F1D0FF0FCF044BE4430E2E /* ApplePayButtonCocoa.swift in Sources */,
 				031A366633FC5C13DAF5FD89 /* Arm64Truncating.swift in Sources */,
@@ -53610,8 +53656,11 @@
 				0FCA293526FC3917006B4AEB /* AVAudioSessionCaptureDeviceManager.mm in Sources */,
 				DB51863CE0109E78B0C3ED83 /* AVCaptureDeviceManager.mm in Sources */,
 				0738E5EC2499839000DA101C /* AVOutputDeviceMenuControllerTargetPicker.mm in Sources */,
+				BE8116D0316542FB834000B6 /* AVOutputDeviceMenuControllerTargetPicker.swift in Sources */,
+				11C48725B0AE4A98AFFD0AA4 /* AVRoutePickerViewTargetPicker.swift in Sources */,
 				CD336F6117F9F64700DDDCD0 /* AVTrackPrivateAVFObjCImpl.mm in Sources */,
 				B4A4B0010000000000000002 /* AVTrackPrivateAVFObjCImpl.swift in Sources */,
+				C445A969EAF0492F8D3BBF26 /* BarcodeDetectorImplementation.swift in Sources */,
 				7C3E91A2B4D6F8051A2B3C4D /* BasicNodes.swift in Sources */,
 				F94B12816CDF409E961D0FD8 /* BiquadKernel.swift in Sources */,
 				08473BF78C412A3FCB42B366 /* BitReader.swift in Sources */,
@@ -53779,6 +53828,9 @@
 				07E4BDBF2A3A5FAB000D5509 /* DictationCaretAnimator.cpp in Sources */,
 				33E5C92F41034ACB922FFAC2 /* DirectConvolver.swift in Sources */,
 				DCDC6165505D8231123FAC1A /* DisplayCaptureSource.swift in Sources */,
+				16AB0DECB21F4A9BBC167177 /* DisplayRefreshMonitor.swift in Sources */,
+				200CA738A15C490C89CBBF44 /* DisplayRefreshMonitorClient.swift in Sources */,
+				28E3C5BC990E49B68EACE598 /* DisplayRefreshMonitorManager.swift in Sources */,
 				76777DF7AE454D3FB48A262F /* DocumentIsolationPolicy.swift in Sources */,
 				7E1A5C01A0B14D2E8F300006 /* DummyModelPlayer.swift in Sources */,
 				0749E9512E275A23009B912B /* EditingHTMLConverter.mm in Sources */,
@@ -54004,7 +54056,9 @@
 				9ACC079825C7267700DC6386 /* MediaKeySystemController.cpp in Sources */,
 				9ACC079625C725EE00DC6386 /* MediaKeySystemRequest.cpp in Sources */,
 				013A5C7FB27B4D92A53AE0A5 /* MediaParsersTesting.swift in Sources */,
+				EC978A8139B0474FBA83EAF2 /* MediaPlaybackTargetPicker.swift in Sources */,
 				A100D9532AB254E400E00D67 /* MediaPlaybackTargetPickerMac.mm in Sources */,
+				5D63333A7A3D4536AD6358BB /* MediaPlaybackTargetPickerMac.swift in Sources */,
 				B4A4A0010000000000000002 /* MediaPlayerAVFoundationCore.swift in Sources */,
 				CD3578AF2A28F5AA0059D97D /* MediaPlayerEnumsCocoa.mm in Sources */,
 				DEE095D5C54D4674A555E6F7 /* MediaPlayerPrivateAVFoundation.swift in Sources */,
@@ -54037,6 +54091,8 @@
 				FB50C874F6D94DCA83ABAA3D /* MemoryIDBRecords.swift in Sources */,
 				3890A73A6F24420484C2AB12 /* MemoryIDBTransaction.swift in Sources */,
 				7280E351A0DC459DB09B54A7 /* MemoryIndexValueStore.swift in Sources */,
+				A4F420F0FF5E40DDAF0940A9 /* MeshGradientRendererMetal.swift in Sources */,
+				17F3C07CEAEF42878DA1510E /* MetalColorConversion.swift in Sources */,
 				35328990440148048DB3641E /* MicrophoneCaptureSource.swift in Sources */,
 				8927B077D24E4704822D7E8C /* MIMESniffer.swift in Sources */,
 				E3952FF327C7CFDD0086F5D9 /* MockContentFilter.cpp in Sources */,
@@ -55036,6 +55092,7 @@
 				0D45CF6CECFD4D1C8FDDF884 /* WaveShaperKernel.swift in Sources */,
 				DE5F861E1FA281FD006DB63A /* WebAccessibilityObjectWrapperBase.mm in Sources */,
 				DE5F861D1FA2815B006DB63A /* WebAccessibilityObjectWrapperMac.mm in Sources */,
+				31AA271291A941059B0031F4 /* WebActionDisablingCALayerDelegate.swift in Sources */,
 				8D147B802F615E08A84501A2 /* WebAuthenticationUtils.swift in Sources */,
 				91A6735B735F6CEFCDCB0084 /* WebAuthnApdu.swift in Sources */,
 				F4A700189418780F7B636395 /* WebAuthnCBOR.swift in Sources */,
@@ -55052,6 +55109,7 @@
 				A180AD5B219F81B000DC039A /* WebCoreAdditions.mm in Sources */,
 				89F309A7B678775017195ADC /* WebCoreAVFLoaderDelegate.swift in Sources */,
 				A4C0A4C00000000000000002 /* WebCoreAVFResourceLoader.swift in Sources */,
+				8EA081D67FCA4A3283FFA5F6 /* WebCoreCALayerExtras.swift in Sources */,
 				5E0A7C21B3D94F6A8C1D2E32 /* WebCoreDecompressionSession.swift in Sources */,
 				43E8AB36996D422491E49CA8 /* WebCoreDecompressionSessionDecoderState.swift in Sources */,
 				07BB3B25DCFB462C9AB89ECE /* WebCoreDecompressionSessionQueueState.swift in Sources */,

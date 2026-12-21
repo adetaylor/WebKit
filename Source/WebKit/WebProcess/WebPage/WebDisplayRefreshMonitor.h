@@ -49,7 +49,7 @@ private:
     explicit WebDisplayRefreshMonitor(WebCore::PlatformDisplayID);
 
 #if PLATFORM(MAC)
-    void dispatchDisplayDidRefresh(const WebCore::DisplayUpdate&) final;
+    void dispatchDisplayDidRefresh(WebCore::DisplayUpdate) final;
 #endif
 
     bool startNotificationMechanism() final;

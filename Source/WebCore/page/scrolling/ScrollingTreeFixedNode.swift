@@ -156,12 +156,12 @@ extension WebCore.ScrollingTreeFixedNodeCocoa {
                 preconditionFailure("a node applies layer positions only while its tree is alive")
             }
             if !(unsafe scrollingTree.isScrollingSynchronizedWithMainThread()) { // U5(m_treeLock): the caller holds it
-                m_layer.get()?._web_setLayerTopLeftPosition(.zero)
+                m_layer.get()?.setLayerTopLeftPosition(.zero)
             }
         }
         #endif
 
-        m_layer.get()?._web_setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(layerPosition, alignmentOffset))
+        m_layer.get()?.setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(layerPosition, alignmentOffset))
     }
 }
 #endif

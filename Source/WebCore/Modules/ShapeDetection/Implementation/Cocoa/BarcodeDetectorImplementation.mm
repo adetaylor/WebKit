@@ -42,24 +42,6 @@ namespace WebCore::ShapeDetection {
 static constexpr auto lastBarcodeFormat = BarcodeFormat::Upc_e;
 static_assert(std::to_underlying(lastBarcodeFormat) < 16);
 
-uint16_t BarcodeDetectorImpl::formatMask(const Vector<BarcodeFormat>& formats)
-{
-    uint16_t result = 0;
-    for (auto format : formats)
-        result |= 1 << std::to_underlying(format);
-    return result;
-}
-
-Vector<BarcodeFormat> BarcodeDetectorImpl::formats(uint16_t formatMask)
-{
-    Vector<BarcodeFormat> result;
-    for (uint8_t value = 0; value <= std::to_underlying(lastBarcodeFormat); ++value) {
-        if (formatMask & (1 << value))
-            result.append(static_cast<BarcodeFormat>(value));
-    }
-    return result;
-}
-
 WTF_MAKE_TZONE_ALLOCATED_IMPL(BarcodeDetectorImpl);
 
 BarcodeDetectorImpl::BarcodeDetectorImpl(const BarcodeDetectorOptions& barcodeDetectorOptions)
@@ -70,12 +52,6 @@ BarcodeDetectorImpl::BarcodeDetectorImpl(const BarcodeDetectorOptions& barcodeDe
 }
 
 BarcodeDetectorImpl::~BarcodeDetectorImpl() = default;
-
-void BarcodeDetectorImpl::getSupportedFormats(CompletionHandler<void(Vector<BarcodeFormat>&&)>&& completionHandler)
-{
-    ASSERT(!isInGPUProcess());
-    completionHandler(formats(WebCore::shapeDetectionSupportedBarcodeFormats()));
-}
 
 void BarcodeDetectorImpl::detect(const NativeImage& image, CompletionHandler<void(Vector<DetectedBarcode>&&)>&& completionHandler)
 {

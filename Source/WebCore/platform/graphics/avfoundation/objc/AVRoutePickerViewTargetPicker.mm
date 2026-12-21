@@ -30,6 +30,7 @@
 
 #import "FloatRect.h"
 #import "Logging.h"
+#import "WebCore-Swift.h"
 #import <AVFoundation/AVRouteDetector.h>
 #import <pal/spi/cocoa/AVFoundationSPI.h>
 #import <pal/spi/cocoa/AVKitSPI.h>
@@ -41,16 +42,6 @@
 #import <pal/cocoa/AVKitSoftLink.h>
 
 using namespace WebCore;
-
-@interface WebAVRoutePickerViewHelper : NSObject <AVRoutePickerViewDelegate> {
-    WeakPtr<AVRoutePickerViewTargetPicker> m_callback;
-}
-
-- (instancetype)initWithCallback:(WeakPtr<AVRoutePickerViewTargetPicker>&&)callback;
-- (void)clearCallback;
-- (void)notificationHandler:(NSNotification *)notification;
-- (void)routePickerViewDidEndPresentingRoutes:(AVRoutePickerView *)routePickerView;
-@end
 
 namespace WebCore {
 
@@ -73,7 +64,12 @@ bool AVRoutePickerViewTargetPicker::isAvailable()
 
 AVRoutePickerViewTargetPicker::AVRoutePickerViewTargetPicker(AVPlaybackTargetPickerClient& client)
     : AVPlaybackTargetPicker(client)
-    , m_routePickerViewDelegate(adoptNS([[WebAVRoutePickerViewHelper alloc] initWithCallback:*this]))
+    , m_routePickerViewDelegate(adoptNS([[WebAVRoutePickerViewHelper alloc]
+        initWithOutputDevicesChangedName:PAL::AVOutputContextOutputDevicesDidChangeNotification
+        multipleRoutesChangedName:PAL::AVRouteDetectorMultipleRoutesDetectedDidChangeNotification
+        dismissed:weakNotifier(*this, &AVRoutePickerViewTargetPicker::devicePickerWasDismissed).get()
+        currentDeviceChanged:weakNotifier(*this, &AVRoutePickerViewTargetPicker::currentDeviceDidChange).get()
+        availableDevicesChanged:weakNotifier(*this, &AVRoutePickerViewTargetPicker::availableDevicesDidChange).get()]))
 {
     ASSERT(isAvailable());
 }
@@ -239,55 +235,5 @@ void AVRoutePickerViewTargetPicker::devicePickerWasDismissed()
 }
 
 } // namespace WebCore
-
-@implementation WebAVRoutePickerViewHelper
-- (instancetype)initWithCallback:(WeakPtr<AVRoutePickerViewTargetPicker>&&)callback
-{
-    if (!(self = [super init]))
-        return nil;
-
-    m_callback = WTF::move(callback);
-
-    return self;
-}
-
-- (void)clearCallback
-{
-    m_callback = nil;
-}
-
-- (void)routePickerViewDidEndPresentingRoutes:(AVRoutePickerView *)routePickerView
-{
-    UNUSED_PARAM(routePickerView);
-
-    if (!m_callback)
-        return;
-
-    callOnMainThread([self, protectedSelf = retainPtr(self)] {
-        if (CheckedPtr callback = m_callback)
-            callback->devicePickerWasDismissed();
-    });
-}
-
-- (void)notificationHandler:(NSNotification *)notification
-{
-    UNUSED_PARAM(notification);
-
-    if (!m_callback)
-        return;
-
-    callOnMainThread([self, protectedSelf = retainPtr(self), notification = retainPtr(notification)] {
-        CheckedPtr callback = m_callback;
-        if (!callback)
-            return;
-
-        if ([[notification name] isEqualToString:PAL::AVOutputContextOutputDevicesDidChangeNotification])
-            callback->currentDeviceDidChange();
-        else if ([[notification name] isEqualToString:PAL::AVRouteDetectorMultipleRoutesDetectedDidChangeNotification])
-            callback->availableDevicesDidChange();
-    });
-}
-
-@end
 
 #endif // ENABLE(WIRELESS_PLAYBACK_TARGET)

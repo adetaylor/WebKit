@@ -25,9 +25,7 @@
 
 #include <QuartzCore/QuartzCore.h>
 
-@interface WebSimpleLayer : CALayer {
-    BOOL _isRenderingInContext;
-}
+@interface WebSimpleLayer : CALayer
 @property (nonatomic, readonly) BOOL isRenderingInContext;
 @end
 

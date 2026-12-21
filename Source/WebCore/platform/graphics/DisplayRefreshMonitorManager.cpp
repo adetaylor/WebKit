@@ -30,9 +30,12 @@
 #include "DisplayRefreshMonitorClient.h"
 #include "DisplayRefreshMonitorFactory.h"
 #include "Logging.h"
+#include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/TextStream.h>
 
 namespace WebCore {
+
+WTF_MAKE_TZONE_ALLOCATED_IMPL(DisplayRefreshMonitorManager);
 
 DisplayRefreshMonitorManager::~DisplayRefreshMonitorManager() = default;
 
@@ -44,7 +47,7 @@ DisplayRefreshMonitorManager& DisplayRefreshMonitorManager::sharedManager()
 
 RefPtr<DisplayRefreshMonitor> DisplayRefreshMonitorManager::ensureMonitorForDisplayID(PlatformDisplayID displayID, DisplayRefreshMonitorFactory* factory)
 {
-    if (auto* existingMonitor = monitorForDisplayID(displayID))
+    if (RefPtr existingMonitor = monitorForDisplayID(displayID))
         return existingMonitor;
 
     RefPtr monitor = DisplayRefreshMonitor::create(factory, displayID);
@@ -56,64 +59,12 @@ RefPtr<DisplayRefreshMonitor> DisplayRefreshMonitorManager::ensureMonitorForDisp
     return monitor;
 }
 
-void DisplayRefreshMonitorManager::unregisterClient(DisplayRefreshMonitorClient& client)
-{
-    if (!client.hasDisplayID())
-        return;
-
-    PlatformDisplayID clientDisplayID = client.displayID();
-    auto index = findMonitorForDisplayID(clientDisplayID);
-    if (index == notFound)
-        return;
-
-    RefPtr<DisplayRefreshMonitor> monitor = m_monitors[index].monitor;
-    monitor->removeClient(client);
-}
-
-void DisplayRefreshMonitorManager::clientPreferredFramesPerSecondChanged(DisplayRefreshMonitorClient& client)
-{
-    if (RefPtr monitor = monitorForClient(client))
-        monitor->clientPreferredFramesPerSecondChanged(client);
-}
-
-bool DisplayRefreshMonitorManager::scheduleAnimation(DisplayRefreshMonitorClient& client)
-{
-    if (RefPtr monitor = monitorForClient(client)) {
-        bool scheduled = monitor->requestRefreshCallback();
-        client.setIsScheduled(scheduled);
-        return scheduled;
-    }
-    return false;
-}
-
-void DisplayRefreshMonitorManager::displayMonitorDisplayDidRefresh(DisplayRefreshMonitor&)
-{
-    // Maybe we should remove monitors that haven't been active for some time.
-}
-
-void DisplayRefreshMonitorManager::windowScreenDidChange(PlatformDisplayID displayID, DisplayRefreshMonitorClient& client)
-{
-    if (client.hasDisplayID() && client.displayID() == displayID)
-        return;
-    
-    unregisterClient(client);
-    client.setDisplayID(displayID);
-    if (client.isScheduled())
-        scheduleAnimation(client);
-}
-
 std::optional<FramesPerSecond> DisplayRefreshMonitorManager::nominalFramesPerSecondForDisplay(PlatformDisplayID displayID, DisplayRefreshMonitorFactory* factory)
 {
     if (RefPtr monitor = ensureMonitorForDisplayID(displayID, factory))
         return monitor->displayNominalFramesPerSecond();
 
     return std::nullopt;
-}
-
-void DisplayRefreshMonitorManager::displayDidRefresh(PlatformDisplayID displayID, const DisplayUpdate& displayUpdate)
-{
-    if (RefPtr monitor = monitorForDisplayID(displayID))
-        monitor->displayLinkFired(displayUpdate);
 }
 
 size_t DisplayRefreshMonitorManager::findMonitorForDisplayID(PlatformDisplayID displayID) const
@@ -135,10 +86,20 @@ RefPtr<DisplayRefreshMonitor> DisplayRefreshMonitorManager::monitorForClient(Dis
     return monitor;
 }
 
-DisplayRefreshMonitor* DisplayRefreshMonitorManager::monitorForDisplayID(PlatformDisplayID displayID) const
+bool DisplayRefreshMonitorManager::scheduleAnimation(DisplayRefreshMonitorClient& client)
+{
+    if (RefPtr monitor = monitorForClient(client)) {
+        bool scheduled = monitor->requestRefreshCallback();
+        client.setIsScheduled(scheduled);
+        return scheduled;
+    }
+    return false;
+}
+
+RefPtr<DisplayRefreshMonitor> DisplayRefreshMonitorManager::monitorForDisplayID(PlatformDisplayID displayID) const
 {
     auto index = findMonitorForDisplayID(displayID);
-    return index == notFound ? nullptr : m_monitors[index].monitor.get();
+    return index == notFound ? nullptr : m_monitors[index].monitor;
 }
 
 }

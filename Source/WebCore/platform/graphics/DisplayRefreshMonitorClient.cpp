@@ -39,15 +39,7 @@ DisplayRefreshMonitorClient::DisplayRefreshMonitorClient() = default;
 DisplayRefreshMonitorClient::~DisplayRefreshMonitorClient()
 {
     DisplayRefreshMonitorManager::sharedManager().unregisterClient(*this);
-}
-
-void DisplayRefreshMonitorClient::setPreferredFramesPerSecond(FramesPerSecond preferredFrameRate)
-{
-    if (preferredFrameRate == m_preferredFramesPerSecond)
-        return;
-
-    m_preferredFramesPerSecond = preferredFrameRate;
-    DisplayRefreshMonitorManager::sharedManager().clientPreferredFramesPerSecondChanged(*this);
+    RELEASE_ASSERT_WITH_MESSAGE(!m_swiftReferenceCount.load(std::memory_order_acquire), "A Swift reference to a DisplayRefreshMonitorClient outlived its owner");
 }
 
 void DisplayRefreshMonitorClient::fireDisplayRefreshIfNeeded(const DisplayUpdate& displayUpdate)
@@ -60,6 +52,17 @@ void DisplayRefreshMonitorClient::fireDisplayRefreshIfNeeded(const DisplayUpdate
 
     m_scheduled = false;
     displayRefreshFired();
+}
+
+void DisplayRefreshMonitorClient::retainForSwift() const
+{
+    m_swiftReferenceCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+void DisplayRefreshMonitorClient::releaseForSwift() const
+{
+    auto previousCount = m_swiftReferenceCount.fetch_sub(1, std::memory_order_acq_rel);
+    RELEASE_ASSERT(previousCount);
 }
 
 }

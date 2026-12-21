@@ -75,14 +75,6 @@ DisplayRefreshMonitor::DisplayRefreshMonitor(PlatformDisplayID displayID)
 
 DisplayRefreshMonitor::~DisplayRefreshMonitor() = default;
 
-void DisplayRefreshMonitor::stop()
-{
-    stopNotificationMechanism();
-
-    Locker locker { m_lock };
-    setIsScheduled(false);
-}
-
 void DisplayRefreshMonitor::addClient(DisplayRefreshMonitorClient& client)
 {
     auto addResult = m_clients.add(&client);
@@ -92,16 +84,14 @@ void DisplayRefreshMonitor::addClient(DisplayRefreshMonitorClient& client)
     }
 }
 
-bool DisplayRefreshMonitor::removeClient(DisplayRefreshMonitorClient& client)
+bool DisplayRefreshMonitor::eraseClient(DisplayRefreshMonitorClient& client)
 {
     if (m_clientsToBeNotified)
         m_clientsToBeNotified->remove(&client);
 
     bool removed = m_clients.remove(&client);
-    if (removed) {
+    if (removed)
         LOG_WITH_STREAM(DisplayLink, stream << "[Web] DisplayRefreshMonitor " << this << " removedClient " << &client);
-        computeMaxPreferredFramesPerSecond();
-    }
 
     return removed;
 }
@@ -113,22 +103,6 @@ std::optional<FramesPerSecond> DisplayRefreshMonitor::maximumClientPreferredFram
         maxFramesPerSecond = std::max<FramesPerSecond>(maxFramesPerSecond.value_or(0), client->preferredFramesPerSecond());
 
     return maxFramesPerSecond;
-}
-
-void DisplayRefreshMonitor::computeMaxPreferredFramesPerSecond()
-{
-    auto maxFramesPerSecond = maximumClientPreferredFramesPerSecond();
-    LOG_WITH_STREAM(DisplayLink, stream << "[Web] DisplayRefreshMonitor " << this << " computeMaxPreferredFramesPerSecond - displayID " << m_displayID << " adjusting max fps to " << maxFramesPerSecond);
-    if (maxFramesPerSecond != m_maxClientPreferredFramesPerSecond) {
-        m_maxClientPreferredFramesPerSecond = maxFramesPerSecond;
-        if (m_maxClientPreferredFramesPerSecond)
-            adjustPreferredFramesPerSecond(*m_maxClientPreferredFramesPerSecond);
-    }
-}
-
-void DisplayRefreshMonitor::clientPreferredFramesPerSecondChanged(DisplayRefreshMonitorClient&)
-{
-    computeMaxPreferredFramesPerSecond();
 }
 
 bool DisplayRefreshMonitor::requestRefreshCallback()
@@ -156,36 +130,7 @@ bool DisplayRefreshMonitor::firedAndReachedMaxUnscheduledFireCount()
     return m_unscheduledFireCount > m_maxUnscheduledFireCount;
 }
 
-void DisplayRefreshMonitor::displayLinkFired(const DisplayUpdate& displayUpdate)
-{
-    {
-        Locker locker { m_lock };
-
-        // This may be off the main thread.
-        if (!isPreviousFrameDone()) {
-            RELEASE_LOG(DisplayLink, "[Web] DisplayRefreshMonitor::displayLinkFired for display %u - previous frame is not complete", displayID());
-            return;
-        }
-
-        LOG_WITH_STREAM(DisplayLink, stream << "[Web] DisplayRefreshMonitor::displayLinkFired for display " << displayID() << " - scheduled " << isScheduled() << " unscheduledFireCount " << m_unscheduledFireCount << " of " << m_maxUnscheduledFireCount);
-        if (firedAndReachedMaxUnscheduledFireCount()) {
-            stopNotificationMechanism();
-            return;
-        }
-
-        setIsScheduled(false);
-        setIsPreviousFrameDone(false);
-    }
-    dispatchDisplayDidRefresh(displayUpdate);
-}
-
-void DisplayRefreshMonitor::dispatchDisplayDidRefresh(const DisplayUpdate& displayUpdate)
-{
-    RELEASE_ASSERT(isMainThread());
-    displayDidRefresh(displayUpdate);
-}
-
-void DisplayRefreshMonitor::displayDidRefresh(const DisplayUpdate& displayUpdate)
+void DisplayRefreshMonitor::displayDidRefresh(DisplayUpdate displayUpdate)
 {
     RELEASE_ASSERT(isMainThread());
 

@@ -118,7 +118,7 @@ extension WebCore.ScrollingTreeOverflowScrollProxyNodeCocoa {
             stream.append(scrollOffset)
         }
 
-        m_layer.get()?._web_setLayerBoundsOrigin(CGPoint(x: CGFloat(scrollOffset.x()), y: CGFloat(scrollOffset.y())))
+        m_layer.get()?.setLayerBoundsOrigin(CGPoint(x: CGFloat(scrollOffset.x()), y: CGFloat(scrollOffset.y())))
     }
 }
 #endif

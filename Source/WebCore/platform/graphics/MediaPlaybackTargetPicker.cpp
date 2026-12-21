@@ -33,8 +33,6 @@
 
 namespace WebCore {
 
-static const Seconds pendingActionInterval { 100_ms };
-
 MediaPlaybackTargetPicker::MediaPlaybackTargetPicker(Client& client)
     : m_client(&client)
     , m_pendingActionTimer(RunLoop::mainSingleton(), "MediaPlaybackTargetPicker::PendingActionTimer"_s, this, &MediaPlaybackTargetPicker::pendingActionTimerFired)
@@ -43,6 +41,7 @@ MediaPlaybackTargetPicker::MediaPlaybackTargetPicker(Client& client)
 
 MediaPlaybackTargetPicker::~MediaPlaybackTargetPicker()
 {
+    RELEASE_ASSERT_WITH_MESSAGE(!m_swiftReferenceCount.load(std::memory_order_acquire), "A Swift reference to a MediaPlaybackTargetPicker outlived its owner");
     m_pendingActionTimer.stop();
     m_client = nullptr;
 }
@@ -62,15 +61,6 @@ void MediaPlaybackTargetPicker::pendingActionTimerFired()
 
     if (pendingActions & PlaybackTargetPickerWasDismissed)
         m_client->playbackTargetPickerWasDismissed();
-}
-
-void MediaPlaybackTargetPicker::addPendingAction(PendingActionFlags action)
-{
-    if (!m_client)
-        return;
-
-    m_pendingActionFlags |= action;
-    m_pendingActionTimer.startOneShot(pendingActionInterval);
 }
 
 void MediaPlaybackTargetPicker::showPlaybackTargetPicker(CocoaView*, const FloatRect&, bool, bool)

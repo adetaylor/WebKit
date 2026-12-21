@@ -28,6 +28,7 @@
 #if ENABLE(WIRELESS_PLAYBACK_TARGET) && !PLATFORM(IOS_FAMILY)
 
 #include <wtf/AbstractCanMakeCheckedPtr.h>
+#include <wtf/BlockPtr.h>
 #include <wtf/CheckedRef.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/WeakPtr.h>
@@ -69,6 +70,16 @@ public:
     virtual AVOutputContext* outputContext() = 0;
 
     AVPlaybackTargetPickerClient* client() const { return m_client.get(); }
+
+protected:
+    // FIXME: (rdar://170854276) Swift cannot spell BlockPtr<void()>, a class template specialization, so C++ makes the block a Swift helper calls; it does nothing once the picker is gone.
+    template<typename Picker> static BlockPtr<void()> weakNotifier(Picker& picker, void (Picker::*notify)())
+    {
+        return makeBlockPtr([weakThis = WeakPtr { picker }, notify] {
+            if (CheckedPtr target = weakThis)
+                (target.get()->*notify)();
+        });
+    }
 
 private:
     WeakPtr<AVPlaybackTargetPickerClient> m_client;

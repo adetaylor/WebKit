@@ -26,13 +26,7 @@
 #pragma once
 
 #include <WebCore/MeshGradientRenderer.h>
-#include <memory>
-#include <wtf/RetainPtr.h>
 #include <wtf/TZoneMalloc.h>
-
-OBJC_PROTOCOL(MTLCommandQueue);
-OBJC_PROTOCOL(MTLDevice);
-OBJC_PROTOCOL(MTLRenderPipelineState);
 
 namespace WebCore {
 
@@ -43,17 +37,7 @@ public:
     // Returns nullptr if Metal is not available, as can happen in sandboxed processes, or if the shaders fail to compile.
     WEBCORE_EXPORT static MeshGradientRendererMetal* singleton();
 
-    MeshGradientRendererMetal(RetainPtr<MTLDevice>&&, RetainPtr<MTLCommandQueue>&&, RetainPtr<MTLRenderPipelineState>&& eightBitPipelineState, RetainPtr<MTLRenderPipelineState>&& floatPipelineState);
-
     WEBCORE_EXPORT bool render(const MeshGradient&, const PixelBufferConversionView& destination, const IntSize&, float scale) final;
-
-private:
-    static std::unique_ptr<MeshGradientRendererMetal> create();
-
-    const RetainPtr<MTLDevice> m_device;
-    const RetainPtr<MTLCommandQueue> m_commandQueue;
-    const RetainPtr<MTLRenderPipelineState> m_eightBitPipelineState;
-    const RetainPtr<MTLRenderPipelineState> m_floatPipelineState;
 };
 
 } // namespace WebCore

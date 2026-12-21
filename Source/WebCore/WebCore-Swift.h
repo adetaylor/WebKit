@@ -179,6 +179,16 @@
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "DetectedShapes.h"
 #endif
+#if PLATFORM(COCOA) // In a directory only the Apple ports have.
+#include "AVOutputDeviceMenuControllerTargetPicker.h"
+#include "AVRoutePickerViewTargetPicker.h"
+#include "MetalColorConversion.h"
+#endif
+#if PLATFORM(COCOA) && defined(__OBJC__)
+// The Objective-C types in the signatures of the playback target pickers' helpers and the mesh gradient's Metal entry points.
+#import <Metal/Metal.h>
+#import <pal/spi/cocoa/AVKitSPI.h>
+#endif
 #include "ShareableBitmapSwiftBridge.h"
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "SharedRoutingArbitrator.h"

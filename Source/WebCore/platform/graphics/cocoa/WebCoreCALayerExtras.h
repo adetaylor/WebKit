@@ -33,13 +33,19 @@
 
 @interface CALayer (WebCoreCALayerExtras)
 
+- (void)web_disableAllActions NS_SWIFT_NAME(disableAllActions());
+- (void)_web_setLayerBoundsOrigin:(CGPoint)origin NS_SWIFT_NAME(setLayerBoundsOrigin(_:));
+- (void)_web_setLayerTopLeftPosition:(CGPoint)position NS_SWIFT_NAME(setLayerTopLeftPosition(_:));
+- (BOOL)_web_maskContainsPoint:(CGPoint)point NS_SWIFT_NAME(maskContains(_:));
+- (BOOL)_web_maskMayIntersectRect:(CGRect)rect NS_SWIFT_NAME(maskMayIntersect(_:));
+
+@end
+
+// QuartzCore SPI that Swift cannot import (PAL's QuartzCoreSPI.h declares its interfaces and functions only outside modules).
+@interface CALayer (WebCoreCALayerSPIExtras)
+
 + (CALayer *)_web_renderLayerWithContextID:(uint32_t)contextID shouldPreserveFlip:(BOOL)preservesFlip;
 
-- (void)web_disableAllActions;
-- (void)_web_setLayerBoundsOrigin:(CGPoint)origin;
-- (void)_web_setLayerTopLeftPosition:(CGPoint)position;
-- (BOOL)_web_maskContainsPoint:(CGPoint)point;
-- (BOOL)_web_maskMayIntersectRect:(CGRect)rect;
 - (void)_web_clearContents;
 - (void)_web_setHidesFromScreenCapture:(BOOL)hides;
 
