@@ -34,6 +34,8 @@ namespace WTF {
 
 Lock loggerObserverLock;
 Lock messageHandlerLoggerObserverLock;
+std::atomic<unsigned> loggerObserverCount;
+std::atomic<unsigned> messageHandlerLoggerObserverCount;
 
 String Logger::LogSiteIdentifier::toString() const
 {

@@ -4145,6 +4145,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/MediaPlaybackTargetPicker.swift
         ${WEBCORE_DIR}/platform/graphics/Arm64Truncating.swift
         ${WEBCORE_DIR}/platform/graphics/CheckedMath.swift
+        ${WEBCORE_DIR}/platform/graphics/LogArguments.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversion.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversionSIMD.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversionScalar.swift

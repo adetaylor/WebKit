@@ -865,6 +865,7 @@
 		200CA738A15C490C89CBBF44 /* DisplayRefreshMonitorClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20839894A2394993931CBDF5 /* DisplayRefreshMonitorClient.swift */; };
 		28E3C5BC990E49B68EACE598 /* DisplayRefreshMonitorManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B69A015889C34F7FB720342F /* DisplayRefreshMonitorManager.swift */; };
 		23B6FEB7BC8E6912CC678555 /* CheckedMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16DD84A6049DB7051CB0DE93 /* CheckedMath.swift */; };
+		5E1A0C3F2B7D4E8A9C6F1D20 /* LogArguments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A0C3F2B7D4E8A9C6F1D21 /* LogArguments.swift */; };
 		F8DE2B2A42FAA637D995EBEC /* PixelConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A7AD0E52EDA1968CFBAC45B /* PixelConversion.swift */; };
 		3A6C1BA2D5C013C4DFE39EDB /* PixelConversionSIMD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A42037BC09BC36546A8F619 /* PixelConversionSIMD.swift */; };
 		6601DDA59C6A42DAC7EE4A20 /* PixelConversionScalar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6E88DBB1100584DD4D049F6 /* PixelConversionScalar.swift */; };
@@ -20268,6 +20269,7 @@
 		20839894A2394993931CBDF5 /* DisplayRefreshMonitorClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayRefreshMonitorClient.swift; sourceTree = "<group>"; };
 		B69A015889C34F7FB720342F /* DisplayRefreshMonitorManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayRefreshMonitorManager.swift; sourceTree = "<group>"; };
 		16DD84A6049DB7051CB0DE93 /* CheckedMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedMath.swift; sourceTree = "<group>"; };
+		5E1A0C3F2B7D4E8A9C6F1D21 /* LogArguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogArguments.swift; sourceTree = "<group>"; };
 		7A7AD0E52EDA1968CFBAC45B /* PixelConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelConversion.swift; sourceTree = "<group>"; };
 		2A42037BC09BC36546A8F619 /* PixelConversionSIMD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelConversionSIMD.swift; sourceTree = "<group>"; };
 		D6E88DBB1100584DD4D049F6 /* PixelConversionScalar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelConversionScalar.swift; sourceTree = "<group>"; };
@@ -38632,6 +38634,7 @@
 				141DC04E164834B900371E5A /* LayoutSize.h */,
 				CDDE02E918B3DFC700CF7FF1 /* LegacyCDMSession.h */,
 				7C3A1E2F4B5D6A7081920003 /* libYUV.h */,
+				5E1A0C3F2B7D4E8A9C6F1D21 /* LogArguments.swift */,
 				F796FB33E6A1B5857103996B /* MediaParsersShellSupport.cpp */,
 				AAAB94B92BC9B2EB0915B92B /* MediaParsersShellSupport.h */,
 				5F2C03A6ADD14EC291D0387C /* MediaParsersTesting.h */,
@@ -53621,6 +53624,7 @@
 				7E4ED3CA7732B72E6F8E734E /* CDMSupportedConfiguration.swift in Sources */,
 				61C029A6BD383110885018DE /* CGRenderer.swift in Sources */,
 				23B6FEB7BC8E6912CC678555 /* CheckedMath.swift in Sources */,
+				5E1A0C3F2B7D4E8A9C6F1D20 /* LogArguments.swift in Sources */,
 				5150B5DF27CDF499004FC81E /* CMUtilities.mm in Sources */,
 				5E0A7C21B3D94F6A8C1D2E02 /* CMUtilitiesBuilders.swift in Sources */,
 				B240ABE6B3772366E0BDCA3C /* CMUtilitiesParsing.swift in Sources */,

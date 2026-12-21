@@ -25,7 +25,9 @@
 
 #pragma once
 
+#include <atomic>
 #include <wtf/Assertions.h>
+#include <wtf/HexNumber.h>
 #include <wtf/Lock.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/text/MakeString.h>
@@ -131,6 +133,29 @@ struct ConsoleLogValue<Argument, false> {
 
 WTF_EXPORT_PRIVATE extern Lock loggerObserverLock;
 WTF_EXPORT_PRIVATE extern Lock messageHandlerLoggerObserverLock;
+WTF_EXPORT_PRIVATE extern std::atomic<unsigned> loggerObserverCount;
+WTF_EXPORT_PRIVATE extern std::atomic<unsigned> messageHandlerLoggerObserverCount;
+
+class LogValues {
+public:
+    void appendString(const String& value) { m_values.append(JSONLogValue { JSONLogValue::Type::String, value }); }
+    void appendJSON(const String& value) { m_values.append(JSONLogValue { JSONLogValue::Type::JSON, value }); }
+    void reserveCapacity(size_t capacity) { m_values.reserveCapacity(capacity); }
+
+    // Appends the text of Logger::LogSiteIdentifier::toString() for these names, as the first value of a line.
+    void appendIdentifier(ASCIILiteral className, const String& methodName, uint64_t objectIdentifier)
+    {
+        if (className)
+            m_values.append(JSONLogValue { JSONLogValue::Type::String, makeString(className, "::"_s, methodName, '(', hex(objectIdentifier), ") "_s) });
+        else
+            m_values.append(JSONLogValue { JSONLogValue::Type::String, makeString(methodName, '(', hex(objectIdentifier), ") "_s) });
+    }
+
+private:
+    friend class Logger;
+
+    Vector<JSONLogValue> m_values;
+};
 
 class Logger : public ThreadSafeRefCounted<Logger> {
     WTF_MAKE_NONCOPYABLE(Logger);
@@ -265,7 +290,7 @@ public:
     template<typename... Argument>
     inline bool willLog(const WTFLogChannel& channel, WTFLogLevel level, std::optional<WTFLogLocation> logLocation, const Argument&... arguments) const
     {
-        {
+        if (hasMessageHandlerObservers()) {
             if (!messageHandlerObserverLock().tryLock())
                 return false;
 
@@ -275,6 +300,11 @@ public:
                 observer.handleLogMessage(channel, level, logLocation, values);
         }
 
+        return willLogIgnoringMessageHandlers(channel, level);
+    }
+
+    ALWAYS_INLINE bool willLogIgnoringMessageHandlers(const WTFLogChannel& channel, WTFLogLevel level) const
+    {
         if (!m_enabled)
             return false;
 
@@ -334,6 +364,7 @@ public:
     {
         Locker locker { observerLock() };
         observers().append(observer);
+        loggerObserverCount.store(static_cast<unsigned>(observers().size()), std::memory_order_relaxed);
     }
     static inline void removeObserver(Observer& observer)
     {
@@ -341,12 +372,19 @@ public:
         observers().removeFirstMatching([&observer](auto anObserver) {
             return &anObserver.get() == &observer;
         });
+        loggerObserverCount.store(static_cast<unsigned>(observers().size()), std::memory_order_relaxed);
+    }
+
+    ALWAYS_INLINE static bool hasObservers()
+    {
+        return loggerObserverCount.load(std::memory_order_relaxed);
     }
 
     static inline void addMessageHandlerObserver(MessageHandlerObserver& observer)
     {
         Locker locker { messageHandlerObserverLock() };
         messageHandlerObservers().append(observer);
+        messageHandlerLoggerObserverCount.store(static_cast<unsigned>(messageHandlerObservers().size()), std::memory_order_relaxed);
     }
     static inline void removeMessageHandlerObserver(MessageHandlerObserver& observer)
     {
@@ -354,15 +392,68 @@ public:
         messageHandlerObservers().removeFirstMatching([&observer](auto anObserver) {
             return &anObserver.get() == &observer;
         });
+        messageHandlerLoggerObserverCount.store(static_cast<unsigned>(messageHandlerObservers().size()), std::memory_order_relaxed);
     }
 
-    static bool hasMessageHandlerObservers()
+    ALWAYS_INLINE static bool hasMessageHandlerObservers()
     {
+        return messageHandlerLoggerObserverCount.load(std::memory_order_relaxed);
+    }
+
+    static bool sendPreformattedToMessageHandlers(const WTFLogChannel& channel, WTFLogLevel level, const LogValues& values)
+    {
+        if (!hasMessageHandlerObservers())
+            return true;
+
         if (!messageHandlerObserverLock().tryLock())
             return false;
+
         Locker locker { AdoptLock, messageHandlerObserverLock() };
-        return !messageHandlerObservers().isEmpty();
+        for (MessageHandlerObserver& observer : messageHandlerObservers())
+            observer.handleLogMessage(channel, level, { }, values.m_values);
+        return true;
     }
+
+    static bool willSendToObservers(const WTFLogChannel& channel, WTFLogLevel level)
+    {
+        return channel.state != WTFLogChannelState::Off && level <= channel.level;
+    }
+
+    // Gives the last observer the values themselves, and each other observer a copy.
+    static void sendPreformattedToObservers(const WTFLogChannel& channel, WTFLogLevel level, LogValues& values)
+    {
+        if (!willSendToObservers(channel, level))
+            return;
+
+        if (!observerLock().tryLock())
+            return;
+
+        Locker locker { AdoptLock, observerLock() };
+        auto& allObservers = observers();
+        for (size_t index = 0; index < allObservers.size(); ++index) {
+            Observer& observer = allObservers[index];
+            if (index + 1 < allObservers.size())
+                observer.didLogMessage(channel, level, { }, Vector<JSONLogValue> { values.m_values });
+            else
+                observer.didLogMessage(channel, level, { }, WTF::move(values.m_values));
+        }
+    }
+
+#if !RELEASE_LOG_DISABLED && !USE(OS_LOG)
+    static void logPreformatted(const WTFLogChannel& channel, const String& message)
+    {
+#if OS(ANDROID)
+        SAFE_ANDROID_LOG_PRINT(ANDROID_LOG_VERBOSE, LOG_CHANNEL_WEBKIT_SUBSYSTEM, "[%s] %s", UTF8CStringView::unsafeFromUTF8(channel.name), makeUTF8CString(message));
+#elif ENABLE(JOURNALD_LOG)
+        if (WTFShouldLogToJournal())
+            SAFE_SD_JOURNAL_SEND("WEBKIT_SUBSYSTEM=" LOG_CHANNEL_WEBKIT_SUBSYSTEM, "WEBKIT_CHANNEL=%s", channel.name, "MESSAGE=%s", makeUTF8CString(message));
+        else
+            SAFE_FPRINTF(stderr, "[" LOG_CHANNEL_WEBKIT_SUBSYSTEM ":%s:-] %s\n", UTF8CStringView::unsafeFromUTF8(channel.name), makeUTF8CString(message));
+#else
+        SAFE_FPRINTF(stderr, "[" LOG_CHANNEL_WEBKIT_SUBSYSTEM ":%s:-] %s\n", UTF8CStringView::unsafeFromUTF8(channel.name), makeUTF8CString(message));
+#endif
+    }
+#endif
 
     bool hasEnabledInspector() const { return m_hasEnabledInspector; }
     void setHasEnabledInspector(bool hasEnabledInspector) { m_hasEnabledInspector = hasEnabledInspector; }
@@ -389,15 +480,8 @@ private:
         SAFE_WTFLOG(&channel, "%s", makeUTF8CString(logMessage));
 #elif USE(OS_LOG)
         osLog(channel, makeUTF8CString(logMessage));
-#elif OS(ANDROID)
-        SAFE_ANDROID_LOG_PRINT(ANDROID_LOG_VERBOSE, LOG_CHANNEL_WEBKIT_SUBSYSTEM, "[%s] %s", UTF8CStringView::unsafeFromUTF8(channel.name), makeUTF8CString(logMessage));
-#elif ENABLE(JOURNALD_LOG)
-        if (WTFShouldLogToJournal())
-            SAFE_SD_JOURNAL_SEND("WEBKIT_SUBSYSTEM=" LOG_CHANNEL_WEBKIT_SUBSYSTEM, "WEBKIT_CHANNEL=%s", channel.name, "MESSAGE=%s", makeUTF8CString(logMessage));
-        else
-            SAFE_FPRINTF(stderr, "[" LOG_CHANNEL_WEBKIT_SUBSYSTEM ":%s:-] %s\n", UTF8CStringView::unsafeFromUTF8(channel.name), makeUTF8CString(logMessage));
 #else
-        SAFE_FPRINTF(stderr, "[" LOG_CHANNEL_WEBKIT_SUBSYSTEM ":%s:-] %s\n", UTF8CStringView::unsafeFromUTF8(channel.name), makeUTF8CString(logMessage));
+        logPreformatted(channel, logMessage);
 #endif
 
         sendMessageToObservers(channel, level, { }, arguments...);
@@ -463,7 +547,7 @@ private:
     bool m_enabled { true };
     bool m_hasEnabledInspector { false };
     const void* m_owner;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 WTF_EXPORT_PRIVATE const Logger& emptyLogger();
 
