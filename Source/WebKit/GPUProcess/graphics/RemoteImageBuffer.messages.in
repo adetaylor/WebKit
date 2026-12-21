@@ -26,6 +26,7 @@
 # With the CG renderer in Swift, an image buffer's messages are received in Swift (RemoteImageBuffer.swift). Those that take
 # the C++ types that Swift has no form of take them as C++ decodes them, and C++ encodes the replies that Swift has no form of.
 [
+    CxxStreamSenders=WebCore::RenderingResourceIdentifier,
     ExceptionForEnabledBy,
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,

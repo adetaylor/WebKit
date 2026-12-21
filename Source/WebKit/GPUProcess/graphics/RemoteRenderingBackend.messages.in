@@ -23,6 +23,7 @@
 #if ENABLE(GPU_PROCESS)
 
 [
+    CxxStreamSenders=WebKit::RemoteRenderingBackendIdentifier,
     ExceptionForEnabledBy,
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,
