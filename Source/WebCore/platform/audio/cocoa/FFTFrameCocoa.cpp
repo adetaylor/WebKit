@@ -36,15 +36,13 @@
 
 #include "FFTFrame.h"
 
+#include "FFTFrameEntry.h"
 #include "VectorMath.h"
 #include <wtf/Lock.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/Vector.h>
 
 namespace WebCore {
-
-constexpr unsigned kMinFFTPow2Size = 2;
-constexpr unsigned kMaxFFTPow2Size = 24;
 
 static Lock fftSetupsLock;
 
@@ -131,17 +129,21 @@ void FFTFrame::doInverseFFT(std::span<float> data)
     VectorMath::multiplyByScalar(data.first(m_FFTSize), 1.0f / m_FFTSize, data);
 }
 
-FFTSetup FFTFrame::fftSetupForSize(unsigned fftSize)
+FFTSetup fftSetupForLog2Size(unsigned log2Size)
 {
-    auto pow2size = static_cast<size_t>(std::bit_width(fftSize) - 1);
-    ASSERT(pow2size < kMaxFFTPow2Size);
-
     Locker locker { fftSetupsLock };
-    auto& fftSetup = fftSetups().at(pow2size);
+    auto& fftSetup = fftSetups().at(log2Size);
     if (!fftSetup)
-        fftSetup = vDSP_create_fftsetup(pow2size, FFT_RADIX2);
+        fftSetup = vDSP_create_fftsetup(log2Size, FFT_RADIX2);
 
     return fftSetup;
+}
+
+FFTSetup FFTFrame::fftSetupForSize(unsigned fftSize)
+{
+    auto pow2size = static_cast<unsigned>(std::bit_width(fftSize) - 1);
+    ASSERT(pow2size < kMaxFFTPow2Size);
+    return fftSetupForLog2Size(pow2size);
 }
 
 int FFTFrame::minFFTSize()

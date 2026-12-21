@@ -33,14 +33,14 @@
 
 namespace WebCore {
 
-class RemoteCommandListenerCocoa : public RemoteCommandListener, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<RemoteCommandListenerCocoa> {
+class SWIFT_PRIVATE_FILEID("WebCore/P12.swift") RemoteCommandListenerCocoa : public RemoteCommandListener, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<RemoteCommandListenerCocoa> {
 public:
     static Ref<RemoteCommandListenerCocoa> create(RemoteCommandListenerClient&);
     RemoteCommandListenerCocoa(RemoteCommandListenerClient&);
     virtual ~RemoteCommandListenerCocoa();
 
-    void ref() const final { return ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<RemoteCommandListenerCocoa>::ref(); }
-    void deref() const { return ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<RemoteCommandListenerCocoa>::deref(); }
+    SWIFT_UNSAFE void ref() const final { return ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<RemoteCommandListenerCocoa>::ref(); }
+    SWIFT_UNSAFE void deref() const { return ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<RemoteCommandListenerCocoa>::deref(); }
 
 private:
     void updateSupportedCommands() final;
@@ -49,7 +49,7 @@ private:
 
     RemoteCommandsSet m_currentCommands;
     bool m_currentSupportsSeeking { false };
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }
 

@@ -38,8 +38,8 @@ class AudioScheduledSourceNode : public AudioNode, public ActiveDOMObject {
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioScheduledSourceNode);
 public:
     // ActiveDOMObject.
-    void ref() const final { AudioNode::ref(); }
-    void deref() const final { AudioNode::deref(); }
+    SWIFT_UNSAFE void ref() const final { AudioNode::ref(); }
+    SWIFT_UNSAFE void deref() const final { AudioNode::deref(); }
 
     // These are the possible states an AudioScheduledSourceNode can be in:
     //

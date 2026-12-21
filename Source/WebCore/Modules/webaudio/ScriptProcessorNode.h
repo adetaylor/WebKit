@@ -39,13 +39,16 @@ class AudioBuffer;
 class AudioContext;
 class AudioProcessingEvent;
 
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it spells createInputBufferForJS's result with this alias.
+using ScriptProcessorRefPtrAudioBuffer = RefPtr<AudioBuffer>;
+
 // ScriptProcessorNode is an AudioNode which allows for arbitrary synthesis or processing directly using JavaScript.
 // The API allows for a variable number of inputs and outputs, although it must have at least one input or output.
 // This basic implementation supports no more than one input and output.
 // The "onaudioprocess" attribute is an event listener which will get called periodically with an AudioProcessingEvent which has
 // AudioBuffers for each input and output.
 
-class ScriptProcessorNode final : public AudioNode, public ActiveDOMObject {
+class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") ScriptProcessorNode final : public AudioNode, public ActiveDOMObject {
     WTF_MAKE_TZONE_ALLOCATED(ScriptProcessorNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ScriptProcessorNode);
 public:
@@ -58,11 +61,11 @@ public:
     virtual ~ScriptProcessorNode();
 
     // ActiveDOMObject.
-    void ref() const final { AudioNode::ref(); }
-    void deref() const final { AudioNode::deref(); }
+    SWIFT_UNSAFE void ref() const final { AudioNode::ref(); }
+    SWIFT_UNSAFE void deref() const final { AudioNode::deref(); }
 
     // AudioNode
-    void process(size_t framesToProcess) override;
+    SWIFT_UNSAFE void process(size_t framesToProcess) override;
     void initialize() override;
     void uninitialize() override;
 

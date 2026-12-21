@@ -116,13 +116,13 @@ public:
 
 protected:
     virtual ~PlatformMediaSessionClient();
-};
+} SWIFT_SHARED_REFERENCE(incrementCheckedPtrCountOnPlatformMediaSessionClient, decrementCheckedPtrCountOnPlatformMediaSessionClient) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 inline bool PlatformMediaSessionClient::isRemoteSessionClientProxy() const { return false; }
 
 NODELETE WEBCORE_EXPORT PlatformMediaSessionClient& emptyPlatformMediaSessionClient();
 
-class WEBCORE_EXPORT PlatformMediaSessionInterface
+class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") PlatformMediaSessionInterface
     : public RefCountedAndCanMakeWeakPtr<PlatformMediaSessionInterface>
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     , public MediaPlaybackTargetClient
@@ -308,3 +308,7 @@ inline bool PlatformMediaSessionInterface::isPlayingOrPreparingToPlay() const { 
 inline MediaSessionIdentifier PlatformMediaSessionInterface::mediaSessionIdentifier() const { return m_mediaSessionIdentifier; }
 
 } // namespace WebCore
+
+// Swift holds a client as a CheckedPtr does, through two globals as WebViewImpl.h's are.
+SWIFT_UNSAFE inline void incrementCheckedPtrCountOnPlatformMediaSessionClient(WebCore::PlatformMediaSessionClient* obj) { obj->incrementCheckedPtrCount(); }
+SWIFT_UNSAFE inline void decrementCheckedPtrCountOnPlatformMediaSessionClient(WebCore::PlatformMediaSessionClient* obj) { obj->decrementCheckedPtrCount(); }

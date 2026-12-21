@@ -50,7 +50,7 @@ class PlatformMediaSessionInterface;
 struct NowPlayingMetadata;
 struct PlatformMediaConfiguration;
 
-class WEBCORE_EXPORT MediaSessionManagerInterface
+class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/S3Interface.swift") MediaSessionManagerInterface
     : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<MediaSessionManagerInterface>
 #if !RELEASE_LOG_DISABLED
     , private LoggerHelper

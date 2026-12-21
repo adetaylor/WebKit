@@ -34,6 +34,7 @@
 #include "AudioUtilities.h"
 #include "EventTargetInlines.h"
 #include "Logging.h"
+#include "MediaStream.h"
 #include "MediaStreamAudioSourceOptions.h"
 #include "WebAudioSourceProvider.h"
 #include <algorithm>
@@ -110,15 +111,7 @@ void MediaStreamAudioSourceNode::setFormat(size_t numberOfChannels, float source
     m_sourceNumberOfChannels = numberOfChannels;
     m_sourceSampleRate = sourceSampleRate;
 
-    float sampleRate = this->sampleRate();
-    if (sourceSampleRate == sampleRate)
-        m_multiChannelResampler = nullptr;
-    else {
-        double scaleFactor = sourceSampleRate / sampleRate;
-        m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, numberOfChannels, AudioUtilities::renderQuantumSize, [this, checkedThis = CheckedRef { *this }](AudioBus& bus, size_t framesToProcess) {
-            provideInput(bus, framesToProcess);
-        });
-    }
+    updateResamplerIfNeeded(m_sourceNumberOfChannels, sourceSampleRate);
 
     {
         // The context must be locked when changing the number of output channels.
@@ -126,6 +119,19 @@ void MediaStreamAudioSourceNode::setFormat(size_t numberOfChannels, float source
 
         // Do any necesssary re-configuration to the output's number of channels.
         protect(output(0))->setNumberOfChannels(numberOfChannels);
+    }
+}
+
+void MediaStreamAudioSourceNode::updateResamplerIfNeeded(unsigned sourceNumberOfChannels, float sourceSampleRate)
+{
+    float sampleRate = this->sampleRate();
+    if (sourceSampleRate == sampleRate)
+        m_multiChannelResampler = nullptr;
+    else {
+        double scaleFactor = sourceSampleRate / sampleRate;
+        m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, sourceNumberOfChannels, AudioUtilities::renderQuantumSize, [this, checkedThis = CheckedRef { *this }](AudioBus& bus, size_t framesToProcess) {
+            provideInput(bus, framesToProcess);
+        });
     }
 }
 

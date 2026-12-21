@@ -58,7 +58,7 @@ struct AudioWorkletNodeOptions;
 template<typename> class AudioArray;
 typedef AudioArray<float> AudioFloatArray;
 
-class AudioWorkletNode final : public AudioNode, public ActiveDOMObject {
+class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") AudioWorkletNode final : public AudioNode, public ActiveDOMObject {
     WTF_MAKE_TZONE_ALLOCATED(AudioWorkletNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioWorkletNode);
 public:
@@ -66,8 +66,8 @@ public:
     ~AudioWorkletNode();
 
     // ActiveDOMObject.
-    void ref() const final { AudioNode::ref(); }
-    void deref() const final { AudioNode::deref(); }
+    SWIFT_UNSAFE void ref() const final { AudioNode::ref(); }
+    SWIFT_UNSAFE void deref() const final { AudioNode::deref(); }
 
     AudioParamMap& parameters() LIFETIME_BOUND { return m_parameters.get(); }
     MessagePort& port() LIFETIME_BOUND { return m_port.get(); }
@@ -88,7 +88,7 @@ private:
     double tailTime() const final { return m_tailTime; }
     double latencyTime() const final { return 0; }
     bool requiresTailProcessing() const final { return true; }
-    void checkNumberOfChannelsForInput(AudioNodeInput*) final;
+    SWIFT_UNSAFE void checkNumberOfChannelsForInput(AudioNodeInput*) final;
     void updatePullStatus() final;
 
     // ActiveDOMObject.

@@ -37,7 +37,7 @@ public:
     virtual void didReceiveRemoteControlCommand(PlatformMediaSessionRemoteControlCommandType, const PlatformMediaSessionRemoteCommandArgument&) = 0;
 };
 
-class WEBCORE_EXPORT RemoteCommandListener : public AbstractRefCounted {
+class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/P12.swift") RemoteCommandListener : public AbstractRefCounted {
 public:
     static RefPtr<RemoteCommandListener> create(RemoteCommandListenerClient&);
     RemoteCommandListener(RemoteCommandListenerClient&);
@@ -67,6 +67,8 @@ private:
     RemoteCommandsSet m_supportedCommands;
     MainThreadDeferrableTask m_updateCommandsTask;
     bool m_supportsSeeking { false };
-};
+} SWIFT_SHARED_REFERENCE(refRemoteCommandListener, derefRemoteCommandListener) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }
+SWIFT_UNSAFE inline void refRemoteCommandListener(WebCore::RemoteCommandListener* WTF_NONNULL listener) { listener->ref(); }
+SWIFT_UNSAFE inline void derefRemoteCommandListener(WebCore::RemoteCommandListener* WTF_NONNULL listener) { listener->deref(); }

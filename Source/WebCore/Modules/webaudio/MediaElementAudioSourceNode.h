@@ -39,7 +39,7 @@ class AudioContext;
 class HTMLMediaElement;
 struct MediaElementAudioSourceOptions;
     
-class MediaElementAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
+class SWIFT_PRIVATE_FILEID("WebCore/MediaElementAudioSourceState.swift") MediaElementAudioSourceNode final : public AudioNode, public AudioSourceProviderClient {
     WTF_MAKE_TZONE_ALLOCATED(MediaElementAudioSourceNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MediaElementAudioSourceNode);
 public:
@@ -64,7 +64,9 @@ public:
 private:
     MediaElementAudioSourceNode(BaseAudioContext&, Ref<HTMLMediaElement>&&);
     void provideInput(AudioBus&, size_t framesToProcess);
-    void updateResamplerIfNeeded() WTF_REQUIRES_LOCK(m_processLock);
+    // Makes the resampler for a source format, or drops it when the format's rate is the context's. Requires the
+    // node's process lock: the setFormat that holds it is the only caller.
+    SWIFT_UNSAFE void updateResamplerIfNeeded(unsigned sourceNumberOfChannels, double sourceSampleRate) WTF_REQUIRES_LOCK(m_processLock);
 
     double tailTime() const override { return 0; }
     double latencyTime() const override { return 0; }

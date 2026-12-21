@@ -183,6 +183,83 @@ AudioNodeOutput* AudioNode::output(unsigned i)
     return nullptr;
 }
 
+unsigned AudioNode::outputNumberOfChannels(unsigned outputIndex)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    return m_outputs[outputIndex]->numberOfChannels();
+}
+
+void AudioNode::connectOutput(unsigned outputIndex, AudioNodeInput& input)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    CheckedPtr output = m_outputs[outputIndex].get();
+    input.connect(output.get());
+}
+
+void AudioNode::connectOutput(unsigned outputIndex, AudioParam& param)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    CheckedPtr output = m_outputs[outputIndex].get();
+    param.connect(output.get());
+}
+
+bool AudioNode::isOutputConnectedTo(unsigned outputIndex, AudioNodeInput& input)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    return m_outputs[outputIndex]->isConnectedTo(input);
+}
+
+bool AudioNode::isOutputConnectedTo(unsigned outputIndex, AudioParam& param)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    return m_outputs[outputIndex]->isConnectedTo(param);
+}
+
+void AudioNode::disconnectOutput(unsigned outputIndex, AudioNodeInput& input)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    CheckedPtr output = m_outputs[outputIndex].get();
+    input.disconnect(output.get());
+}
+
+void AudioNode::disconnectOutput(unsigned outputIndex, AudioParam& param)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    CheckedPtr output = m_outputs[outputIndex].get();
+    param.disconnect(output.get());
+}
+
+void AudioNode::disconnectAllFromOutput(unsigned outputIndex)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    CheckedPtr output = m_outputs[outputIndex].get();
+    output->disconnectAll();
+}
+
+void AudioNode::enableOutput(unsigned outputIndex)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    CheckedPtr output = m_outputs[outputIndex].get();
+    output->enable();
+}
+
+void AudioNode::willConnectTo(AudioNode& destination)
+{
+    RELEASE_ASSERT(context().isGraphOwner());
+    RefPtr audioContext = dynamicDowncast<AudioContext>(context());
+    if (audioContext && &destination == &audioContext->destination() && !audioContext->destination().isConnected())
+        audioContext->defaultDestinationWillBecomeConnected();
+}
+
+void AudioNode::setOutputChannelCountUnderGraphLock(unsigned numberOfChannels)
+{
+    RELEASE_ASSERT(isMainThread());
+    RELEASE_ASSERT(numberOfChannels && numberOfChannels <= AudioContext::maxNumberOfChannels);
+    Locker locker { context().graphLock() };
+    CheckedPtr output = m_outputs[0].get();
+    output->setNumberOfChannels(numberOfChannels);
+}
+
 ExceptionOr<void> AudioNode::connect(AudioNode& destination, unsigned outputIndex, unsigned inputIndex)
 {
     ASSERT(isMainThread());

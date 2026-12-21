@@ -81,6 +81,13 @@ public:
     NODELETE AudioChannel* channelByType(unsigned type) LIFETIME_BOUND;
     NODELETE const AudioChannel* channelByType(unsigned type) const LIFETIME_BOUND;
 
+    // By-value accessors over a channel, so Swift never imports AudioChannel as a reference.
+    std::span<const float> channelSpan(unsigned i) const LIFETIME_BOUND { return m_channels[i]->span(); }
+    std::span<float> mutableChannelSpan(unsigned i) LIFETIME_BOUND { return m_channels[i]->mutableSpan(); }
+    bool channelIsSilent(unsigned i) const { return m_channels[i]->isSilent(); }
+    void zeroChannel(unsigned i) { m_channels[i]->zero(); }
+    bool isSameBus(const AudioBus& other) const { return this == &other; }
+
     // Number of sample-frames
     size_t length() const { return m_length; }
 

@@ -103,7 +103,7 @@ void MediaElementAudioSourceNode::setFormat(size_t numberOfChannels, float sourc
         m_sourceNumberOfChannels = numberOfChannels;
         m_sourceSampleRate = sourceSampleRate;
 
-        updateResamplerIfNeeded();
+        updateResamplerIfNeeded(m_sourceNumberOfChannels, m_sourceSampleRate);
 
         {
             // The context must be locked when changing the number of output channels.
@@ -115,11 +115,11 @@ void MediaElementAudioSourceNode::setFormat(size_t numberOfChannels, float sourc
     }
 }
 
-void MediaElementAudioSourceNode::updateResamplerIfNeeded()
+void MediaElementAudioSourceNode::updateResamplerIfNeeded(unsigned sourceNumberOfChannels, double sourceSampleRate)
 {
-    if (m_sourceSampleRate != sampleRate()) {
-        double scaleFactor = m_sourceSampleRate / sampleRate();
-        m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, m_sourceNumberOfChannels, AudioUtilities::renderQuantumSize, [this, checkedThis = CheckedRef { *this }](AudioBus& bus, size_t framesToProcess) {
+    if (sourceSampleRate != sampleRate()) {
+        double scaleFactor = sourceSampleRate / sampleRate();
+        m_multiChannelResampler = makeUnique<MultiChannelResampler>(scaleFactor, sourceNumberOfChannels, AudioUtilities::renderQuantumSize, [this, checkedThis = CheckedRef { *this }](AudioBus& bus, size_t framesToProcess) {
             provideInput(bus, framesToProcess);
         });
     } else {

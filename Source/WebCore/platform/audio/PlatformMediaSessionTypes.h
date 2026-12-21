@@ -140,12 +140,15 @@ enum class MediaSessionRestriction : uint8_t {
     SuspendedUnderLockPlaybackRestricted = 1 << 5,
 };
 using MediaSessionRestrictions = OptionSet<MediaSessionRestriction>;
+using PlatformMediaSessionEndInterruptionFlagsSet = OptionSet<PlatformMediaSessionEndInterruptionFlags>;
 
 class AudioCaptureSource : public AbstractRefCountedAndCanMakeWeakPtr<AudioCaptureSource> {
 public:
     virtual ~AudioCaptureSource() = default;
     virtual bool isCapturingAudio() const = 0;
     virtual bool wantsToCaptureAudio() const = 0;
-};
+} SWIFT_SHARED_REFERENCE(refAudioCaptureSource, derefAudioCaptureSource) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore
+SWIFT_UNSAFE inline void refAudioCaptureSource(WebCore::AudioCaptureSource* WTF_NONNULL source) { source->ref(); }
+SWIFT_UNSAFE inline void derefAudioCaptureSource(WebCore::AudioCaptureSource* WTF_NONNULL source) { source->deref(); }

@@ -115,6 +115,17 @@
 #endif
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "CARingBufferSwiftBridge.h"
+// The audio session, media session and remote command types WebCore's Swift uses.
+#include "AudioSession.h"
+#include "SharedRoutingArbitrator.h"
+#include "AudioSessionMac.h"
+#include "AudioHardwareListener.h"
+#include "PlatformMediaSession.h"
+#include "MediaSessionManagerInterface.h"
+#include "PlatformMediaSessionManager.h"
+#include "MediaSessionManagerCocoa.h"
+#include "RemoteCommandListener.h"
+#include "RemoteCommandListenerCocoa.h"
 #endif
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "CDMInstanceFairPlayStreamingHost.h"
@@ -196,6 +207,13 @@
 #include "ScrollingTreeScrollingNode.h"
 
 #include "platform/audio/AudioDSPBoundaryTypes.h"
+// The audio graph's and nodes' types that public Swift signatures name.
+#include "AudioBus.h"
+#include "AudioParam.h"
+#include "AudioNode.h"
+#include "BaseAudioContext.h"
+#include "OscillatorScheduling.h"
+#include "BufferSourceIO.h"
 #include "WebAuthnSwiftTypes.h"
 
 #include "BiquadFilterType.h"

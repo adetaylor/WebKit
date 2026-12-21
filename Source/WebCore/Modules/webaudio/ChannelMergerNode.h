@@ -35,7 +35,10 @@ namespace WebCore {
 
 class AudioContext;
     
-class ChannelMergerNode final : public AudioNode {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it builds the factory's result through this alias.
+class ChannelMergerNode;
+using ChannelMergerExceptionOrRef = ExceptionOr<Ref<ChannelMergerNode>>;
+class SWIFT_PRIVATE_FILEID("WebCore/NodeAPI.swift") ChannelMergerNode final : public AudioNode {
     WTF_MAKE_TZONE_ALLOCATED(ChannelMergerNode);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ChannelMergerNode);
 public:

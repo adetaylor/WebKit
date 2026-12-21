@@ -48,6 +48,10 @@ public:
 
     virtual ~RemoteMediaSessionClientProxy();
 
+    // Swift imports the class as a shared reference with these, since its bases' annotations disagree.
+    SWIFT_UNSAFE void ref() const { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted::deref(); }
+
     WebCore::MediaSessionIdentifier sessionIdentifier() const { return m_state.sessionIdentifier; }
 
     void updateState(const RemoteMediaSessionState& state) { m_state = state; }
@@ -118,7 +122,7 @@ private:
 #if !RELEASE_LOG_DISABLED
     const Ref<const Logger> m_logger;
 #endif
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebKit
 

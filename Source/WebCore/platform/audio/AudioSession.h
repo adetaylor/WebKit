@@ -210,8 +210,8 @@ public:
     static AudioSessionObserverCallbacks* WTF_NONNULL create(Callback&& beginInterruption, EndInterruptionCallback&& endInterruption, Callback&& configurationChanged) SWIFT_RETURNS_RETAINED;
     ~AudioSessionObserverCallbacks();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     USING_CAN_MAKE_WEAKPTR(AudioSessionInterruptionObserver);
 
@@ -260,8 +260,8 @@ public:
     using CanLogCallback = Function<bool()>;
     static AudioSessionRoutingArbitrationCallbacks* WTF_NONNULL create(BeginCallback&&, LeaveCallback&&, CanLogCallback&&) SWIFT_RETURNS_RETAINED;
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     void becomeSharedSessionClient() { AudioSession::singleton().setRoutingArbitrationClient(*this); }
 
@@ -294,7 +294,7 @@ inline void refAudioSession(WebCore::AudioSession* WTF_NONNULL session)
     session->ref();
 }
 
-inline void derefAudioSession(WebCore::AudioSession* WTF_NONNULL session)
+SWIFT_UNSAFE inline void derefAudioSession(WebCore::AudioSession* WTF_NONNULL session)
 {
     session->deref();
 }
