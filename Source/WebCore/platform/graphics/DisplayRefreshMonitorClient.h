@@ -26,17 +26,19 @@
 #pragma once
 
 #include <WebCore/AnimationFrameRate.h>
+#include <WebCore/DisplayUpdate.h>
 #include <WebCore/PlatformScreen.h>
+#include <atomic>
 #include <optional>
+#include <wtf/Assertions.h>
 #include <wtf/CheckedRef.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
 class DisplayRefreshMonitor;
 class DisplayRefreshMonitorFactory;
-
-struct DisplayUpdate;
 
 class WEBCORE_EXPORT DisplayRefreshMonitorClient : public CanMakeCheckedPtr<DisplayRefreshMonitorClient> {
     WTF_MAKE_TZONE_ALLOCATED(DisplayRefreshMonitorClient);
@@ -62,10 +64,16 @@ public:
 
     void fireDisplayRefreshIfNeeded(const DisplayUpdate&);
 
+    // Swift's reference count, separate from the checked-pointer count C++ uses: a Swift reference that outlives the client
+    // stops the process in the destructor, not at a later use of a destroyed client.
+    SWIFT_UNSAFE void retainForSwift() const;
+    SWIFT_UNSAFE void releaseForSwift() const;
+
 private:
     std::optional<PlatformDisplayID> m_displayID;
     FramesPerSecond m_preferredFramesPerSecond { FullSpeedFramesPerSecond };
     bool m_scheduled { false };
-};
+    mutable std::atomic<uint32_t> m_swiftReferenceCount { 0 };
+} SWIFT_SHARED_REFERENCE(.retainForSwift, .releaseForSwift) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/DisplayRefreshMonitorClient.swift");
 
 }

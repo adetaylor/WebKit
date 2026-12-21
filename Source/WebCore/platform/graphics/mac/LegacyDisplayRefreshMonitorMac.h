@@ -47,7 +47,7 @@ public:
 private:
     explicit LegacyDisplayRefreshMonitorMac(PlatformDisplayID);
 
-    void dispatchDisplayDidRefresh(const DisplayUpdate&) final;
+    void dispatchDisplayDidRefresh(DisplayUpdate) final;
 
     void stop() final;
 

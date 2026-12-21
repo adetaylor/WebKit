@@ -206,9 +206,9 @@ extension WebCore.ScrollingTreeStickyNodeCocoa {
                 preconditionFailure("a node applies layer positions only while its tree is alive")
             }
             if !(unsafe scrollingTree.isScrollingSynchronizedWithMainThread()) { // U5(m_treeLock): the caller holds it
-                m_layer.get()?._web_setLayerTopLeftPosition(.zero)
+                m_layer.get()?.setLayerTopLeftPosition(.zero)
                 if hasSeparateViewportAnchorLayer {
-                    m_viewportAnchorLayer.get()?._web_setLayerTopLeftPosition(.zero)
+                    m_viewportAnchorLayer.get()?.setLayerTopLeftPosition(.zero)
                 }
             }
         }
@@ -221,7 +221,7 @@ extension WebCore.ScrollingTreeStickyNodeCocoa {
 
         if hasSeparateViewportAnchorLayer {
             let clippingLayerPosition = self.clippingLayerPosition
-            m_layer.get()?._web_setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(clippingLayerPosition, .init()))
+            m_layer.get()?.setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(clippingLayerPosition, .init()))
 
             logScrolling { stream in
                 stream.appendUTF8("ScrollingTreeStickyNodeCocoa::applyLayerPositions() ".utf8.span)
@@ -243,7 +243,7 @@ extension WebCore.ScrollingTreeStickyNodeCocoa {
             stream.append(anchorLayerPosition)
         }
 
-        m_viewportAnchorLayer.get()?._web_setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(anchorLayerPosition, alignmentOffset))
+        m_viewportAnchorLayer.get()?.setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(anchorLayerPosition, alignmentOffset))
 
         if let constrainingRect {
             unsafe setIsSticking(isSticking(at: constrainingRect)) // U5(m_treeLock): the caller holds it

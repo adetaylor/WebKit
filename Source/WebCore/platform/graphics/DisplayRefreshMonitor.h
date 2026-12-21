@@ -32,7 +32,9 @@
 #include <wtf/HashSet.h>
 #include <wtf/Lock.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakPtr.h>
+#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -66,35 +68,46 @@ public:
     PlatformDisplayID displayID() const { return m_displayID; }
 
     static RefPtr<DisplayRefreshMonitor> createDefaultDisplayRefreshMonitor(PlatformDisplayID);
-    WEBCORE_EXPORT virtual void displayLinkFired(const DisplayUpdate&);
+    WEBCORE_EXPORT virtual void displayLinkFired(DisplayUpdate);
 
 protected:
     WEBCORE_EXPORT explicit DisplayRefreshMonitor(PlatformDisplayID);
 
-    WEBCORE_EXPORT virtual void dispatchDisplayDidRefresh(const DisplayUpdate&);
+    WEBCORE_EXPORT virtual void dispatchDisplayDidRefresh(DisplayUpdate);
 
     Lock& lock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_lock) { return m_lock; }
-    void setMaxUnscheduledFireCount(unsigned count) WTF_REQUIRES_LOCK(m_lock) { m_maxUnscheduledFireCount = count; }
+    SWIFT_UNSAFE void setMaxUnscheduledFireCount(unsigned count) WTF_REQUIRES_LOCK(m_lock) { m_maxUnscheduledFireCount = count; }
+
+    // FIXME: (rdar://192229417) Swift cannot import WTF::Lock or its thread-safety annotations, so a Swift body takes m_lock through these two.
+    // Both are unsafe: a stray call leaves the lock held or released under a caller that did not take it.
+    SWIFT_UNSAFE void lockForSwift() WTF_ACQUIRES_LOCK(m_lock) { m_lock.lock(); }
+    SWIFT_UNSAFE void unlockForSwift() WTF_RELEASES_LOCK(m_lock) { m_lock.unlock(); }
+
+    // Swift imports the TextStream& that operator<< returns as an unsafe pointer, so Swift logs the monitor's address through this.
+    void writeAddress(TextStream& ts) const { ts << this; }
 
     // Returns true if the start was successful.
     WEBCORE_EXPORT virtual bool startNotificationMechanism() = 0;
     WEBCORE_EXPORT virtual void stopNotificationMechanism() = 0;
 
-    bool isScheduled() const WTF_REQUIRES_LOCK(m_lock) { return m_scheduled; }
-    void setIsScheduled(bool scheduled) WTF_REQUIRES_LOCK(m_lock) { m_scheduled = scheduled; }
+    SWIFT_UNSAFE bool isScheduled() const WTF_REQUIRES_LOCK(m_lock) { return m_scheduled; }
+    SWIFT_UNSAFE void setIsScheduled(bool scheduled) WTF_REQUIRES_LOCK(m_lock) { m_scheduled = scheduled; }
 
-    bool isPreviousFrameDone() const WTF_REQUIRES_LOCK(m_lock) { return m_previousFrameDone; }
-    void setIsPreviousFrameDone(bool done) WTF_REQUIRES_LOCK(m_lock) { m_previousFrameDone = done; }
+    SWIFT_UNSAFE bool isPreviousFrameDone() const WTF_REQUIRES_LOCK(m_lock) { return m_previousFrameDone; }
+    SWIFT_UNSAFE void setIsPreviousFrameDone(bool done) WTF_REQUIRES_LOCK(m_lock) { m_previousFrameDone = done; }
 
-    WEBCORE_EXPORT void displayDidRefresh(const DisplayUpdate&);
+    WEBCORE_EXPORT void displayDidRefresh(DisplayUpdate);
+
+    NODELETE SWIFT_UNSAFE bool firedAndReachedMaxUnscheduledFireCount() WTF_REQUIRES_LOCK(m_lock);
 
 private:
-    NODELETE bool firedAndReachedMaxUnscheduledFireCount() WTF_REQUIRES_LOCK(m_lock);
-
     virtual void adjustPreferredFramesPerSecond(FramesPerSecond) { }
 
     NODELETE std::optional<FramesPerSecond> maximumClientPreferredFramesPerSecond() const;
     void computeMaxPreferredFramesPerSecond();
+
+    // FIXME: (rdar://191435358) Swift cannot operate on a HashSet of CheckedPtr without `unsafe`, so the client set mechanics stay in this helper.
+    bool eraseClient(DisplayRefreshMonitorClient&);
 
     HashSet<CheckedPtr<DisplayRefreshMonitorClient>> m_clients;
     HashSet<CheckedPtr<DisplayRefreshMonitorClient>>* m_clientsToBeNotified { nullptr };
@@ -108,6 +121,6 @@ private:
     
     unsigned m_unscheduledFireCount WTF_GUARDED_BY_LOCK(m_lock) { 0 };
     unsigned m_maxUnscheduledFireCount WTF_GUARDED_BY_LOCK(m_lock) { 0 };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/DisplayRefreshMonitor.swift");
 
 }

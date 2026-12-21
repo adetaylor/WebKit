@@ -174,7 +174,7 @@ public:
         return adoptRef(*new EmptyDisplayRefreshMonitor(displayID));
     }
 
-    NODELETE void displayLinkFired(const DisplayUpdate&) final { }
+    NODELETE void displayLinkFired(DisplayUpdate) final { }
     NODELETE bool requestRefreshCallback() final { return false; }
     NODELETE void stop() final { }
 

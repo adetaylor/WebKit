@@ -61,7 +61,7 @@ WebDisplayRefreshMonitor::~WebDisplayRefreshMonitor()
 }
 
 #if PLATFORM(MAC)
-void WebDisplayRefreshMonitor::dispatchDisplayDidRefresh(const DisplayUpdate& displayUpdate)
+void WebDisplayRefreshMonitor::dispatchDisplayDidRefresh(DisplayUpdate displayUpdate)
 {
     // FIXME: This will perturb displayUpdate.
     if (!m_firstCallbackInCurrentRunloop) {

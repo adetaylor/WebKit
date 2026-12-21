@@ -27,7 +27,6 @@
 
 #include <optional>
 #include <simd/simd.h>
-#include <wtf/text/ASCIILiteral.h>
 
 namespace WebCore {
 
@@ -35,7 +34,7 @@ class ColorSpace;
 
 enum class ColorSpaceName : uint8_t;
 
-// Matches `TransferFunction` in `metalColorConversionShaderSource`.
+// Matches `TransferFunction` in the Metal source of MetalColorConversion.swift.
 struct MetalTransferFunction {
     float threshold;
     float linearThreshold;
@@ -45,7 +44,7 @@ struct MetalTransferFunction {
     float exponent;
 };
 
-// Matches `ColorConversionUniforms` in `metalColorConversionShaderSource`.
+// Matches `ColorConversionUniforms` in the Metal source of MetalColorConversion.swift.
 struct MetalColorConversionUniforms {
     simd_float3x3 toXYZD65;
     simd_float3x3 fromXYZD65;
@@ -61,11 +60,11 @@ struct MetalColorConversionUniforms {
     uint32_t model;
 };
 
-// Metal source to put before a shader that converts colors. For components in the source color space, of a color without
-// premultiplied alpha, `normalizedColorComponents()` does what makeColorTypeByNormalizingComponents() does, and
-// `convertColorComponents()` then gives the components in the destination color space. Those can be out of the range
-// of the destination, which the caller has to clamp if it needs to.
-extern const ASCIILiteral metalColorConversionShaderSource;
+// The Metal source to put before a shader that converts colors is `metalColorConversionShaderSource` in
+// MetalColorConversion.swift. For components in the source color space, of a color without premultiplied alpha,
+// `normalizedColorComponents()` does what makeColorTypeByNormalizingComponents() does, and `convertColorComponents()`
+// then gives the components in the destination color space. Those can be out of the range of the destination, which the
+// caller has to clamp if it needs to.
 
 // Returns nullopt if the shader can't convert to `destination`. Pass the result in as a `constant ColorConversionUniforms&`.
 std::optional<MetalColorConversionUniforms> makeMetalColorConversionUniforms(ColorSpaceName source, const ColorSpace& destination);

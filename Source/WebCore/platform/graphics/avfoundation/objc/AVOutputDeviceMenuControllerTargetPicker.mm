@@ -30,6 +30,7 @@
 
 #import "FloatRect.h"
 #import "Logging.h"
+#import "WebCore-Swift.h"
 #import <objc/runtime.h>
 #import <pal/cocoa/AVKitSoftLink.h>
 #import <pal/spi/cocoa/AVFoundationSPI.h>
@@ -43,17 +44,6 @@
 
 using namespace WebCore;
 
-static NSString * const externalOutputDeviceAvailableKeyName = @"externalOutputDeviceAvailable";
-static NSString * const externalOutputDevicePickedKeyName = @"externalOutputDevicePicked";
-
-@interface WebAVOutputDeviceMenuControllerHelper : NSObject {
-    WeakPtr<AVOutputDeviceMenuControllerTargetPicker> m_callback;
-}
-
-- (instancetype)initWithCallback:(AVOutputDeviceMenuControllerTargetPicker&)callback;
-- (void)clearCallback;
-- (void)observeValueForKeyPath:(id)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context;
-@end
 
 namespace WebCore {
 
@@ -61,7 +51,9 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(AVOutputDeviceMenuControllerTargetPicker);
 
 AVOutputDeviceMenuControllerTargetPicker::AVOutputDeviceMenuControllerTargetPicker(AVPlaybackTargetPickerClient& client)
     : AVPlaybackTargetPicker(client)
-    , m_outputDeviceMenuControllerDelegate(adoptNS([[WebAVOutputDeviceMenuControllerHelper alloc] initWithCallback:*this]))
+    , m_outputDeviceMenuControllerDelegate(adoptNS([[WebAVOutputDeviceMenuControllerHelper alloc]
+        initWithAvailableDevicesChanged:weakNotifier(*this, &AVOutputDeviceMenuControllerTargetPicker::availableDevicesDidChange).get()
+        currentDeviceChanged:weakNotifier(*this, &AVOutputDeviceMenuControllerTargetPicker::currentDeviceDidChange).get()]))
 {
 }
 
@@ -79,8 +71,7 @@ AVOutputDeviceMenuController *AVOutputDeviceMenuControllerTargetPicker::devicePi
         RetainPtr<AVOutputContext> context = adoptNS([PAL::allocAVOutputContextInstance() init]);
         m_outputDeviceMenuController = adoptNS([PAL::allocAVOutputDeviceMenuControllerInstance() initWithOutputContext:context.get()]);
 
-        [m_outputDeviceMenuController addObserver:m_outputDeviceMenuControllerDelegate.get() forKeyPath:externalOutputDeviceAvailableKeyName options:NSKeyValueObservingOptionNew context:nullptr];
-        [m_outputDeviceMenuController addObserver:m_outputDeviceMenuControllerDelegate.get() forKeyPath:externalOutputDevicePickedKeyName options:NSKeyValueObservingOptionNew context:nullptr];
+        [m_outputDeviceMenuControllerDelegate observe:m_outputDeviceMenuController.get()];
 
 ALLOW_DEPRECATED_DECLARATIONS_BEGIN
         if (m_outputDeviceMenuController.get().externalOutputDeviceAvailable)
@@ -138,8 +129,7 @@ void AVOutputDeviceMenuControllerTargetPicker::stopMonitoringPlaybackTargets()
 void AVOutputDeviceMenuControllerTargetPicker::invalidatePlaybackTargets()
 {
     if (m_outputDeviceMenuController) {
-        [m_outputDeviceMenuController removeObserver:m_outputDeviceMenuControllerDelegate.get() forKeyPath:externalOutputDeviceAvailableKeyName];
-        [m_outputDeviceMenuController removeObserver:m_outputDeviceMenuControllerDelegate.get() forKeyPath:externalOutputDevicePickedKeyName];
+        [m_outputDeviceMenuControllerDelegate stopObserving];
         m_outputDeviceMenuController = nullptr;
     }
     currentDeviceDidChange();
@@ -158,46 +148,5 @@ AVOutputContext * AVOutputDeviceMenuControllerTargetPicker::outputContext()
 }
 
 } // namespace WebCore
-
-@implementation WebAVOutputDeviceMenuControllerHelper
-- (instancetype)initWithCallback:(AVOutputDeviceMenuControllerTargetPicker&)callback
-{
-    if (!(self = [super init]))
-        return nil;
-
-    m_callback = WTF::move(callback);
-
-    return self;
-}
-
-- (void)clearCallback
-{
-    m_callback = nil;
-}
-
-- (void)observeValueForKeyPath:(id)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context
-{
-    UNUSED_PARAM(object);
-    UNUSED_PARAM(change);
-    UNUSED_PARAM(context);
-
-    if (!m_callback)
-        return;
-
-    if (![keyPath isEqualToString:externalOutputDeviceAvailableKeyName] && ![keyPath isEqualToString:externalOutputDevicePickedKeyName])
-        return;
-
-    callOnMainThread([self, protectedSelf = retainPtr(self), keyPath = retainPtr(keyPath)] {
-        CheckedPtr callback = m_callback;
-        if (!callback)
-            return;
-
-        if ([keyPath isEqualToString:externalOutputDeviceAvailableKeyName])
-            callback->availableDevicesDidChange();
-        else if ([keyPath isEqualToString:externalOutputDevicePickedKeyName])
-            callback->currentDeviceDidChange();
-    });
-}
-@end
 
 #endif // ENABLE(WIRELESS_PLAYBACK_TARGET)

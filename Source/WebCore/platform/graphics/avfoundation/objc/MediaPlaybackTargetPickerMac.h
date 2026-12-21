@@ -32,11 +32,12 @@
 #include "AVPlaybackTargetPicker.h"
 #include <WebCore/MediaPlaybackTargetPicker.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
-class MediaPlaybackTargetPickerMac final : public MediaPlaybackTargetPicker, public AVPlaybackTargetPickerClient {
+class SWIFT_PRIVATE_FILEID("WebCore/MediaPlaybackTargetPickerMac.swift") MediaPlaybackTargetPickerMac final : public MediaPlaybackTargetPicker, public AVPlaybackTargetPickerClient {
     WTF_MAKE_TZONE_ALLOCATED(MediaPlaybackTargetPickerMac);
     WTF_MAKE_NONCOPYABLE(MediaPlaybackTargetPickerMac);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MediaPlaybackTargetPickerMac);
@@ -67,6 +68,9 @@ private:
     void currentDeviceChanged() final;
 
     CheckedRef<AVPlaybackTargetPicker> routePicker();
+
+    // FIXME: (rdar://192678485) Swift has no initializer or null value for a std::unique_ptr, so a Swift body clears the picker here.
+    void clearRoutePicker() { m_routePicker = nullptr; }
 
     std::unique_ptr<AVPlaybackTargetPicker> m_routePicker;
 };

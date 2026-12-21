@@ -65,7 +65,7 @@ extension WebCore.VideoLayerManagerObjC {
 
     fileprivate func setVideoLayerBody(_ videoLayer: CALayer?, _ contentSize: WebCore.FloatSize) {
         m_videoLayer = .init(videoLayer)
-        videoLayer?.web_disableAllActions()
+        videoLayer?.disableAllActions()
 
         let container = WebVideoContainerLayer()
         m_videoInlineLayer = .init(container)

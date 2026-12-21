@@ -135,7 +135,7 @@ extension WebCore.ScrollingTreeScrollingNode {
     fileprivate func moveScrollContainerLayerToScrollOffset() {
         let scrollOffset = currentScrollOffset()
         let origin = CGPoint(x: CGFloat(scrollOffset.x()), y: CGFloat(scrollOffset.y()))
-        scrollContainerPlatformLayer()?._web_setLayerBoundsOrigin(origin)
+        scrollContainerPlatformLayer()?.setLayerBoundsOrigin(origin)
     }
 }
 

@@ -34,11 +34,6 @@ import WebCore_Private.Core.LandmarkTypeInterface
 // process never runs these, nor the C++ detectors.
 
 @_expose(Cxx)
-func shapeDetectionSupportedBarcodeFormats() -> UInt16 {
-    ShapeDetectionVision.BarcodeDetector.supportedFormatMask()
-}
-
-@_expose(Cxx)
 func shapeDetectionDetectBarcodes(_ requestedFormatMask: UInt16, _ image: CGImage, _ shapes: WebCore.ShapeDetection.DetectedShapes) {
     for barcode in ShapeDetectionVision.BarcodeDetector(requestedFormatMask: requestedFormatMask).detect(image) {
         let corners = barcode.cornerPoints.map(cgPoint)

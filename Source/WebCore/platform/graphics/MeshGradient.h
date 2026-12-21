@@ -91,11 +91,11 @@ public:
     WEBCORE_EXPORT Vector<Triangle> triangles(float scale) const;
 
     // The 16 control values of each patch, as the terms of a weighted mean in the interpolation color space. Rows run along u.
-    class ColorControlValues;
-    ColorControlValues colorControlValues() const LIFETIME_BOUND;
+    // Each is eight floats, the weighted values then the weights, as the Metal renderer's `WeightedColor`.
+    std::span<const uint8_t> colorControlValueBytes() const LIFETIME_BOUND { return asByteSpan(m_colorPatches.span()); }
 
     // The same for the points missing their alpha. Empty when no point is missing its alpha.
-    ColorControlValues colorControlValuesMissingAlpha() const LIFETIME_BOUND;
+    std::span<const uint8_t> colorControlValueMissingAlphaBytes() const LIFETIME_BOUND { return asByteSpan(m_colorPatchesMissingAlpha.span()); }
 
     RefPtr<NativeImage> renderedImage(const IntSize& pixelSize, float scale, const ColorSpace&) const;
     void setRenderedImage(const IntSize& pixelSize, float scale, Ref<NativeImage>&&) const;
@@ -157,6 +157,7 @@ private:
 
     using PositionPatch = BicubicBezierPatch<FloatPoint>;
     using ColorPatch = BicubicBezierPatch<WeightedColor>;
+    static_assert(sizeof(ColorPatch) == 16 * 8 * sizeof(float));
 
     MeshGradient(ColorInterpolationMethod, unsigned rows, unsigned columns, Vector<Point>&&, const Color& backgroundColor);
 
@@ -190,33 +191,6 @@ private:
 
     mutable WeakHashSet<RenderingResourceObserver> m_observers;
 };
-
-class MeshGradient::ColorControlValues : public std::ranges::view_interface<ColorControlValues> {
-public:
-    explicit ColorControlValues(const Vector<ColorPatch>& patches LIFETIME_BOUND)
-        : m_values { patches | std::views::transform(&ColorPatch::controlValues) | std::views::join }
-        , m_size { patches.size() * 16 }
-    {
-    }
-
-    auto begin() const { return m_values.begin(); }
-    auto end() const { return m_values.end(); }
-    size_t size() const { return m_size; }
-
-private:
-    std::ranges::join_view<std::ranges::transform_view<std::ranges::ref_view<const Vector<ColorPatch>>, decltype(&ColorPatch::controlValues)>> m_values;
-    size_t m_size;
-};
-
-inline MeshGradient::ColorControlValues MeshGradient::colorControlValues() const
-{
-    return ColorControlValues { m_colorPatches };
-}
-
-inline MeshGradient::ColorControlValues MeshGradient::colorControlValuesMissingAlpha() const
-{
-    return ColorControlValues { m_colorPatchesMissingAlpha };
-}
 
 WEBCORE_EXPORT TextStream& operator<<(TextStream&, const MeshGradient::Point&);
 WEBCORE_EXPORT TextStream& operator<<(TextStream&, const MeshGradient&);

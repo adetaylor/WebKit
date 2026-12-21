@@ -30,61 +30,6 @@
 
 namespace WebCore {
 
-static constexpr OptionSet<ThrottlingReason> halfSpeedThrottlingReasons { ThrottlingReason::LowPowerMode, ThrottlingReason::NonInteractedCrossOriginFrame, ThrottlingReason::VisuallyIdle, ThrottlingReason::AggressiveThermalMitigation };
-
-FramesPerSecond framesPerSecondNearestFullSpeed(FramesPerSecond nominalFramesPerSecond)
-{
-    if (nominalFramesPerSecond <= FullSpeedFramesPerSecond)
-        return nominalFramesPerSecond;
-
-    float fullSpeedRatio = nominalFramesPerSecond / FullSpeedFramesPerSecond;
-    FramesPerSecond floorSpeed = nominalFramesPerSecond / std::floor(fullSpeedRatio);
-    FramesPerSecond ceilSpeed = nominalFramesPerSecond / std::ceil(fullSpeedRatio);
-
-    return fullSpeedRatio - std::floor(fullSpeedRatio) <= 0.5 ? floorSpeed : ceilSpeed;
-}
-
-std::optional<FramesPerSecond> preferredFramesPerSecond(OptionSet<ThrottlingReason> reasons, std::optional<FramesPerSecond> nominalFramesPerSecond, bool preferFrameRatesNear60FPS)
-{
-    if (reasons.contains(ThrottlingReason::OutsideViewport))
-        return std::nullopt;
-
-    if (!nominalFramesPerSecond || *nominalFramesPerSecond == FullSpeedFramesPerSecond) {
-        // FIXME: handle ThrottlingReason::VisuallyIdle
-        if (reasons.containsAny(halfSpeedThrottlingReasons))
-            return HalfSpeedThrottlingFramesPerSecond;
-
-        return FullSpeedFramesPerSecond;
-    }
-
-    auto framesPerSecond = preferFrameRatesNear60FPS ? framesPerSecondNearestFullSpeed(*nominalFramesPerSecond) : *nominalFramesPerSecond;
-    if (reasons.containsAny(halfSpeedThrottlingReasons))
-        framesPerSecond /= IntervalThrottlingFactor;
-
-    return framesPerSecond;
-}
-
-Seconds preferredFrameInterval(OptionSet<ThrottlingReason> reasons, std::optional<FramesPerSecond> nominalFramesPerSecond, bool preferFrameRatesNear60FPS)
-{
-    if (reasons.contains(ThrottlingReason::OutsideViewport))
-        return AggressiveThrottlingAnimationInterval;
-
-    if (!nominalFramesPerSecond || *nominalFramesPerSecond == FullSpeedFramesPerSecond) {
-        // FIXME: handle ThrottlingReason::VisuallyIdle
-        if (reasons.containsAny(halfSpeedThrottlingReasons))
-            return HalfSpeedThrottlingAnimationInterval;
-        return FullSpeedAnimationInterval;
-    }
-
-    auto framesPerSecond = preferFrameRatesNear60FPS ? framesPerSecondNearestFullSpeed(*nominalFramesPerSecond) : *nominalFramesPerSecond;
-    auto interval = Seconds(1.0 / framesPerSecond);
-
-    if (reasons.containsAny(halfSpeedThrottlingReasons))
-        interval *= IntervalThrottlingFactor;
-
-    return interval;
-}
-
 FramesPerSecond preferredFramesPerSecondFromInterval(Seconds preferredFrameInterval)
 {
     if (preferredFrameInterval == FullSpeedAnimationInterval)

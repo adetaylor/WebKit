@@ -116,7 +116,7 @@ extension WebCore.ScrollingTreePositionedNodeCocoa {
             stream.append(layerPosition)
         }
 
-        m_layer.get()?._web_setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(layerPosition, constraintsAlignmentOffset))
+        m_layer.get()?.setLayerTopLeftPosition(scrollingTreeLayerTopLeftPosition(layerPosition, constraintsAlignmentOffset))
     }
 }
 #endif

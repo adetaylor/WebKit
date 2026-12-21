@@ -517,7 +517,6 @@ list(APPEND WebCore_SOURCES
     platform/graphics/cocoa/MediaPlayerEnumsCocoa.mm
     platform/graphics/cocoa/TextTransformCocoa.cpp
     platform/graphics/cocoa/UnrealizedCoreTextFont.cpp
-    platform/graphics/cocoa/WebActionDisablingCALayerDelegate.mm
     platform/graphics/cocoa/WebCoreCALayerExtras.mm
     platform/graphics/cocoa/WebCoreDecompressionSession.mm
     platform/graphics/cocoa/WebLayer.mm
@@ -1193,6 +1192,9 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/objc/AVAssetMIMETypeCache.h
     platform/graphics/avfoundation/objc/AVAssetMIMETypeCacheSwift.h
     platform/graphics/avfoundation/objc/AVAssetTrackUtilities.h
+    platform/graphics/avfoundation/objc/AVOutputDeviceMenuControllerTargetPicker.h
+    platform/graphics/avfoundation/objc/AVPlaybackTargetPicker.h
+    platform/graphics/avfoundation/objc/AVRoutePickerViewTargetPicker.h
     platform/graphics/avfoundation/objc/AudioTrackPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/AudioTrackPrivateMediaSourceAVFObjC.h
     platform/graphics/avfoundation/objc/CDMInstanceFairPlayStreamingAVFObjC.h
@@ -1201,6 +1203,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/objc/InbandChapterTrackPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/InbandTextTrackPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/LocalSampleBufferDisplayLayer.h
+    platform/graphics/avfoundation/objc/MediaPlaybackTargetPickerMac.h
     platform/graphics/avfoundation/objc/MediaPlayerPrivateAVFoundationObjC.h
     platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaSourceAVFObjC.h
     platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaStreamAVFObjC.h
@@ -1271,6 +1274,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/cocoa/MediaPlayerEnumsCocoa.h
     platform/graphics/cocoa/MediaPlayerPrivateWebM.h
     platform/graphics/cocoa/MeshGradientRendererMetal.h
+    platform/graphics/cocoa/MetalColorConversion.h
     platform/graphics/cocoa/NativeImageCocoa.h
     platform/graphics/cocoa/NullPlaybackSessionInterface.h
     platform/graphics/cocoa/NullVideoPresentationInterface.h
