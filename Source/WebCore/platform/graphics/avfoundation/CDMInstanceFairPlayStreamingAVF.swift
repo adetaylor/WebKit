@@ -674,6 +674,12 @@ public final class FairPlayInstance: FairPlayContentKeySessionClient {
         Self.instancesByToken[token] = FairPlayWeakInstance(instance: self)
     }
 
+    /// The logger of the C++ CDM instance, or nil where it has none.
+    @_spi(WebKitGPU)
+    public var logger: WTF.Logger? {
+        host.loggerForSwift()
+    }
+
     func log(_ level: FairPlayLogLevel, _ method: Swift.String, _ message: @autoclosure () -> Swift.String) {
         host.logContext(level.logLevel)?.log(level, method, message())
     }
@@ -1024,13 +1030,6 @@ public struct FairPlayRemoveSessionDataResult: Sendable {
     @_spi(WebKitGPU) public var succeeded = false
 }
 
-@_spi(WebKitGPU)
-@frozen public enum FairPlaySessionLogLevel: Sendable {
-    case always
-    case error
-    case info
-}
-
 /// What a FairPlay instance tells the GPU process's Swift CDM receiver of the key requests that no session asked for.
 ///
 /// The instance's other reports go to its C++ instance, whose observers are the media players.
@@ -1050,14 +1049,12 @@ public protocol FairPlaySessionHosting: AnyObject {
     func sessionKeyStatusesChanged(_ keyIDs: Span<UInt8>, _ keyIDSizes: Span<UInt32>, _ statuses: Span<UInt8>)
     /// The context of the session's lines at `level`, or nil when its logger takes none.
     func logContext(_ level: WTFLogLevel) -> WTF.LogContext?
-    func logFromSession(_ level: FairPlaySessionLogLevel, _ method: Swift.String, _ message: Swift.String)
 }
 
 // swift-format-ignore: NoAccessLevelOnExtensionDeclaration
 @_spi(WebKitGPU)
 public extension FairPlaySessionHosting {
     func logContext(_ level: WTFLogLevel) -> WTF.LogContext? { nil }
-    func logFromSession(_ level: FairPlaySessionLogLevel, _ method: Swift.String, _ message: Swift.String) {}
 }
 
 // How a session's license request completes: nil sessionId if the session has no identifier.
@@ -1073,19 +1070,6 @@ public protocol FairPlayLicenseUpdateCompleting: AnyObject {
     func succeedLicenseUpdate()
     func succeedLicenseUpdate(keyIDs: Span<UInt8>, keyIDSizes: Span<UInt32>, statuses: Span<UInt8>)
     func succeedLicenseUpdate(messageType: WebCore.CDMMessageType, message: Span<UInt8>)
-}
-
-private extension FairPlaySessionLogLevel {
-    init(_ level: FairPlayLogLevel) {
-        switch level {
-        case .Always:
-            self = .always
-        case .Error:
-            self = .error
-        case .Info:
-            self = .info
-        }
-    }
 }
 
 // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -1300,11 +1284,7 @@ public final class FairPlaySession: FairPlayContentKeySessionClient {
     }
 
     func log(_ level: FairPlayLogLevel, _ method: Swift.String, _ message: @autoclosure () -> Swift.String) {
-        if let logContext = host.logContext(level.logLevel) {
-            logContext.log(level, method, message())
-        } else {
-            host.logFromSession(FairPlaySessionLogLevel(level), "\(method)", message())
-        }
+        host.logContext(level.logLevel)?.log(level, method, message())
     }
 
     // MARK: Groups
