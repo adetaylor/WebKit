@@ -32,6 +32,7 @@
 #include <WebCore/SharedBuffer.h>
 #include <span>
 #include <wtf/EscapableByteSpan.h>
+#include <wtf/Logger.h>
 #include <wtf/RefCountable.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
@@ -62,12 +63,6 @@ struct SWIFT_VIEW FairPlayKeyIDSizes {
     ALWAYS_INLINE FairPlayUInt32Span span() const LIFETIME_BOUND { return sizes.empty() ? std::span { fairPlayEmptyKeyIDSizes }.first<0>() : sizes; }
 };
 
-enum class FairPlayLogLevel : uint8_t {
-    Always,
-    Error,
-    Info,
-};
-
 enum class FairPlayLoadSessionStatus : uint8_t {
     NotHandled,
     Succeeded,
@@ -83,7 +78,11 @@ public:
 
     void unrequestedInitializationDataReceived(WTF::SpanUInt8 initDataType NOESCAPE, WTF::SpanUInt8 initData NOESCAPE) const;
     void keyStatusesChanged() const;
-    void log(FairPlayLogLevel, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const;
+    const Logger* loggerForSwift() const;
+    // The check of ALWAYS_LOG, ERROR_LOG and INFO_LOG on the EME channel, which Swift makes before it builds a WTF.LogContext.
+    bool willLogFromSwift(WTFLogLevel) const;
+    ASCIILiteral logClassName() const;
+    uint64_t logIdentifier() const;
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
@@ -107,7 +106,11 @@ public:
     void sendMessage(CDMMessageType, WTF::SpanUInt8 message NOESCAPE) const;
     void sessionIdChanged(WTF::SpanUInt8 sessionId NOESCAPE) const;
     void updateKeyStatuses(WTF::SpanUInt8 keyIDs NOESCAPE, FairPlayUInt32Span keyIDSizes NOESCAPE, WTF::SpanUInt8 statuses NOESCAPE) const;
-    void log(FairPlayLogLevel, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const;
+    const Logger* loggerForSwift() const;
+    // The check of ALWAYS_LOG, ERROR_LOG and INFO_LOG on the EME channel, which Swift makes before it builds a WTF.LogContext.
+    bool willLogFromSwift(WTFLogLevel) const;
+    ASCIILiteral logClassName() const;
+    uint64_t logIdentifier() const;
 
 #ifdef __swift__
     SWIFT_UNSAFE void ref() const { RefCounted<FairPlaySessionHost>::ref(); }

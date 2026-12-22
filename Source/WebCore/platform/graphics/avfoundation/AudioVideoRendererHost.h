@@ -31,6 +31,7 @@
 #include <CoreVideo/CVBuffer.h>
 #include <dispatch/dispatch.h>
 #include <wtf/EscapableByteSpan.h>
+#include <wtf/Logger.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/ThreadSafeWeakPtr.h>
@@ -124,6 +125,9 @@ public:
     dispatch_queue_t dispatchQueue() const;
     bool willLog(AudioVideoRendererLogLevel) const;
     void log(AudioVideoRendererLogLevel, WTF::SpanUInt8 message NOESCAPE) const;
+    ALWAYS_INLINE const Logger& loggerForSwift() const { return m_logger.get(); }
+    ALWAYS_INLINE ASCIILiteral logClassName() const { return "AudioVideoRendererAVFObjC"_s; }
+    ALWAYS_INLINE uint64_t logIdentifier() const { return m_logIdentifier; }
     void storeSharedTimebaseSnapshot(CMTime currentTime, double playbackRate) const;
 
     // The video renderer's queue.
@@ -169,6 +173,8 @@ private:
     explicit AudioVideoRendererHost(AudioVideoRendererAVFObjC&);
 
     ThreadSafeWeakPtr<AudioVideoRendererAVFObjC> m_renderer;
+    const Ref<const Logger> m_logger;
+    const uint64_t m_logIdentifier;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 // The synchronizer's addRenderer: and removeRenderer:atTime:completionHandler:, which the SDK deprecates for Swift only.
