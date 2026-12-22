@@ -66,26 +66,6 @@ public:
     FairPlaySessionBridge bridge;
 };
 
-#if !RELEASE_LOG_DISABLED
-static void log(const Logger& logger, ASCIILiteral className, uint64_t logIdentifier, FairPlayLogLevel level, std::span<const uint8_t> method, std::span<const uint8_t> message)
-{
-    CString methodName { byteCast<char>(method) };
-    Logger::LogSiteIdentifier identifier { className, methodName.data(), logIdentifier };
-    auto text = String::fromUTF8(message);
-    switch (level) {
-    case FairPlayLogLevel::Always:
-        logger.logAlways(LogEME, identifier, text);
-        return;
-    case FairPlayLogLevel::Error:
-        logger.error(LogEME, identifier, text);
-        return;
-    case FairPlayLogLevel::Info:
-        logger.info(LogEME, identifier, text);
-        return;
-    }
-}
-#endif
-
 static CDMInstanceSession::KeyStatusVector keyStatuses(std::span<const uint8_t> keyIDs, std::span<const uint32_t> keyIDSizes, std::span<const uint8_t> statuses)
 {
     CDMInstanceSession::KeyStatusVector result;
@@ -158,17 +138,36 @@ void FairPlayInstanceHost::keyStatusesChanged() const
     });
 }
 
-void FairPlayInstanceHost::log(FairPlayLogLevel level, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const
-{
 #if !RELEASE_LOG_DISABLED
-    if (RefPtr instance = m_instance.get())
-        WebCore::log(instance->logger(), instance->logClassName(), instance->logIdentifier(), level, method, message);
-#else
-    UNUSED_PARAM(level);
-    UNUSED_PARAM(method);
-    UNUSED_PARAM(message);
-#endif
+const Logger* FairPlayInstanceHost::loggerForSwift() const
+{
+    auto* instance = m_instance.get();
+    return instance ? &instance->logger() : nullptr;
 }
+
+bool FairPlayInstanceHost::willLogFromSwift(WTFLogLevel level) const
+{
+    RefPtr instance = m_instance.get();
+    return instance && (Logger::hasMessageHandlerObservers() || instance->logger().willLogIgnoringMessageHandlers(logChannel(), level));
+}
+
+ASCIILiteral FairPlayInstanceHost::logClassName() const
+{
+    RefPtr instance = m_instance.get();
+    return instance ? instance->logClassName() : ASCIILiteral();
+}
+
+uint64_t FairPlayInstanceHost::logIdentifier() const
+{
+    RefPtr instance = m_instance.get();
+    return instance ? instance->logIdentifier() : 0;
+}
+#else
+const Logger* FairPlayInstanceHost::loggerForSwift() const { return nullptr; }
+bool FairPlayInstanceHost::willLogFromSwift(WTFLogLevel) const { return false; }
+ASCIILiteral FairPlayInstanceHost::logClassName() const { return ASCIILiteral(); }
+uint64_t FairPlayInstanceHost::logIdentifier() const { return 0; }
+#endif
 
 Ref<FairPlaySessionHost> FairPlaySessionHost::create(CDMInstanceSessionFairPlayStreamingAVFObjC& session)
 {
@@ -215,17 +214,36 @@ void FairPlaySessionHost::updateKeyStatuses(WTF::SpanUInt8 keyIDs NOESCAPE, Fair
         client->updateKeyStatuses(WebCore::keyStatuses(keyIDs, keyIDSizes, statuses));
 }
 
-void FairPlaySessionHost::log(FairPlayLogLevel level, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const
-{
 #if !RELEASE_LOG_DISABLED
-    if (RefPtr session = m_session.get())
-        WebCore::log(session->logger(), session->logClassName(), session->logIdentifier(), level, method, message);
-#else
-    UNUSED_PARAM(level);
-    UNUSED_PARAM(method);
-    UNUSED_PARAM(message);
-#endif
+const Logger* FairPlaySessionHost::loggerForSwift() const
+{
+    auto* session = m_session.get();
+    return session ? &session->logger() : nullptr;
 }
+
+bool FairPlaySessionHost::willLogFromSwift(WTFLogLevel level) const
+{
+    auto* session = m_session.get();
+    return session && (Logger::hasMessageHandlerObservers() || session->logger().willLogIgnoringMessageHandlers(logChannel(), level));
+}
+
+ASCIILiteral FairPlaySessionHost::logClassName() const
+{
+    RefPtr session { m_session };
+    return session ? session->logClassName() : ASCIILiteral();
+}
+
+uint64_t FairPlaySessionHost::logIdentifier() const
+{
+    RefPtr session { m_session };
+    return session ? session->logIdentifier() : 0;
+}
+#else
+const Logger* FairPlaySessionHost::loggerForSwift() const { return nullptr; }
+bool FairPlaySessionHost::willLogFromSwift(WTFLogLevel) const { return false; }
+ASCIILiteral FairPlaySessionHost::logClassName() const { return ASCIILiteral(); }
+uint64_t FairPlaySessionHost::logIdentifier() const { return 0; }
+#endif
 
 NSException *makeFairPlayStreamingContentKeyRequestData(AVContentKeyRequest *request, NSData *appIdentifier, NSData *contentIdentifier, NSDictionary *options, void (^completionHandler)(NSData *, NSError *))
 {

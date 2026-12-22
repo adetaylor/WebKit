@@ -1201,6 +1201,8 @@ Ref<AudioVideoRendererHost> AudioVideoRendererHost::create(AudioVideoRendererAVF
 
 AudioVideoRendererHost::AudioVideoRendererHost(AudioVideoRendererAVFObjC& renderer)
     : m_renderer(renderer)
+    , m_logger(renderer.logger())
+    , m_logIdentifier(renderer.logIdentifier())
 {
 }
 

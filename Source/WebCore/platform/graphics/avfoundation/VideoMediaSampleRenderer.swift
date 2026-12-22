@@ -40,6 +40,9 @@ internal import CoreVideo
 internal import Synchronization
 import WebCore_Private.Core.AudioVideoRendererHost
 import WebCore_Private.Core.CMParsingTypes
+import WebCore_Private.Core.Logging
+internal import os
+import wtf
 
 // MediaTime's semantics over CMTime, as PAL's toMediaTime() maps one to the other.
 
@@ -166,10 +169,6 @@ private func describe(_ time: RendererTime) -> Swift.String {
     return "{\(time.time.value)/\(time.time.timescale) = \(time.seconds)}"
 }
 
-private func utf8(_ string: Swift.String) -> ContiguousArray<UInt8> {
-    ContiguousArray(string.utf8)
-}
-
 // A decoded frame, or a sample already decoded when it was enqueued.
 private struct DecodedSample: @unchecked Sendable {
     let sampleBuffer: CMSampleBuffer
@@ -242,6 +241,7 @@ private final class PixelBufferConverterHolder {
 
 final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBufferListenerClient {
     private let host: WebCore.AudioVideoRendererHost
+    private let logContext: WTF.LogContext
     private let queue: DispatchQueue
     let identifier: UInt64
     private weak var client: (any VideoMediaSampleRendererClient)?
@@ -308,6 +308,12 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
 
     init(host: WebCore.AudioVideoRendererHost, configuration: WebCore.AudioVideoRendererConfiguration, identifier: UInt64, client: any VideoMediaSampleRendererClient, mainRenderer: VideoMediaSampleMainRenderer?) {
         self.host = host
+        logContext = WTF.LogContext(
+            logger: host.loggerForSwift(),
+            channel: WebCore.LogChannel.Media(),
+            className: host.logClassName(),
+            identifier: host.logIdentifier()
+        )
         queue = host.dispatchQueue()
         self.identifier = identifier
         self.client = client
@@ -338,11 +344,30 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
     // MARK: Logging
 
     private func log(_ level: WebCore.AudioVideoRendererLogLevel, _ message: @autoclosure () -> Swift.String) {
-        guard host.willLog(level) else {
+        switch level {
+        case .Always:
+            logContext.always("\(message())", function: "log")
+        case .Error:
+            logContext.error("\(message())", function: "log")
+        case .Debug:
+            logContext.debug("\(message())", function: "log")
+        case .Performance:
+            logPerformance(message())
+        @unknown default:
+            break
+        }
+    }
+
+    private var willLogPerformance: Bool {
+        WebCore.LogChannel.MediaPerformance().level.rawValue >= WTFLogLevel.Debug.rawValue
+    }
+
+    private func logPerformance(_ message: @autoclosure () -> Swift.String) {
+        guard willLogPerformance, let logger = WebCore.LogChannel.MediaPerformance().releaseLog(ifEnabled: .Debug) else {
             return
         }
-        let bytes = utf8(message())
-        host.log(level, bytes.span)
+        let text = message()
+        logger.debug("\(text, privacy: .public)")
     }
 
     private func assertOnQueue() {
@@ -983,7 +1008,7 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
 
         let decodedFrames: [CMSampleBuffer] = (frames as? [AnyObject] ?? []).map { $0 as! CMSampleBuffer }
 
-        if host.willLog(.Performance) {
+        if willLogPerformance {
             let now = ProcessInfo.processInfo.systemUptime
             let observedFrameRate = client?.videoRendererFrameRateUpdate() ?? 0
             var format = "----"
@@ -1158,15 +1183,17 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
             samplesPurged = purgeDecodedSampleQueueUntilTime(currentTime, client)
             if let nextSample = decodedSampleQueue.first {
                 let result = maybeQueueFrameForDisplay(currentTime, nextSample, sampleFlushId)
-                if host.willLog(.Debug) {
-                    let resultLiteral = switch result {
+                let resultLiteral =
+                    switch result {
                     case .tooEarly: "tooEarly"
                     case .tooLate: "tooLate"
                     case .alreadyDisplayed: "alreadyDisplayed"
                     case .displayed: "displayed"
                     }
-                    log(.Debug, "VideoMediaSampleRenderer::purgeDecodedSampleQueue maybeQueueFrameForDisplay: currentTime:\(describe(currentTime)) start:\(describe(nextSample.presentationTime)) end:\(describe(nextDecodedSampleEndTime())) result:\(resultLiteral)")
-                }
+                log(
+                    .Debug,
+                    "VideoMediaSampleRenderer::purgeDecodedSampleQueue maybeQueueFrameForDisplay: currentTime:\(describe(currentTime)) start:\(describe(nextSample.presentationTime)) end:\(describe(nextDecodedSampleEndTime())) result:\(resultLiteral)"
+                )
             }
         }
         if samplesPurged {

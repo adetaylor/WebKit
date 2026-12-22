@@ -42,6 +42,7 @@ import WebCore_Private.Core.CDMInstanceFairPlayStreamingHost
 import WebCore_Private.Core.CDMKeyStatus
 public import WebCore_Private.Core.CDMMessageType
 public import WebCore_Private.Core.CDMSessionType
+import WebCore_Private.Core.Logging
 import WebCore_Private.Core.MediaParsersCxxBridging
 public import WebCoreEME
 import wtf
@@ -673,8 +674,8 @@ public final class FairPlayInstance: FairPlayContentKeySessionClient {
         Self.instancesByToken[token] = FairPlayWeakInstance(instance: self)
     }
 
-    func log(_ level: WebCore.FairPlayLogLevel, _ method: Swift.String, _ message: Swift.String) {
-        host.log(level, utf8(method).span, utf8(message).span)
+    func log(_ level: FairPlayLogLevel, _ method: Swift.String, _ message: @autoclosure () -> Swift.String) {
+        host.logContext(level.logLevel)?.log(level, method, message())
     }
 
     private var liveSessions: [FairPlaySession] {
@@ -1047,7 +1048,16 @@ public protocol FairPlaySessionHosting: AnyObject {
     func sendSessionMessage(_ type: WebCore.CDMMessageType, _ message: Span<UInt8>)
     func sessionIdentifierChanged(_ sessionId: Swift.String)
     func sessionKeyStatusesChanged(_ keyIDs: Span<UInt8>, _ keyIDSizes: Span<UInt32>, _ statuses: Span<UInt8>)
+    /// The context of the session's lines at `level`, or nil when its logger takes none.
+    func logContext(_ level: WTFLogLevel) -> WTF.LogContext?
     func logFromSession(_ level: FairPlaySessionLogLevel, _ method: Swift.String, _ message: Swift.String)
+}
+
+// swift-format-ignore: NoAccessLevelOnExtensionDeclaration
+@_spi(WebKitGPU)
+public extension FairPlaySessionHosting {
+    func logContext(_ level: WTFLogLevel) -> WTF.LogContext? { nil }
+    func logFromSession(_ level: FairPlaySessionLogLevel, _ method: Swift.String, _ message: Swift.String) {}
 }
 
 // How a session's license request completes: nil sessionId if the session has no identifier.
@@ -1066,7 +1076,7 @@ public protocol FairPlayLicenseUpdateCompleting: AnyObject {
 }
 
 private extension FairPlaySessionLogLevel {
-    init(_ level: WebCore.FairPlayLogLevel) {
+    init(_ level: FairPlayLogLevel) {
         switch level {
         case .Always:
             self = .always
@@ -1074,22 +1084,56 @@ private extension FairPlaySessionLogLevel {
             self = .error
         case .Info:
             self = .info
-        @unknown default:
-            self = .info
         }
     }
 }
 
-private extension WebCore.FairPlayLogLevel {
-    init(_ level: FairPlaySessionLogLevel) {
-        switch level {
-        case .always:
-            self = .Always
-        case .error:
-            self = .Error
-        case .info:
-            self = .Info
+// swift-format-ignore: AlwaysUseLowerCamelCase
+enum FairPlayLogLevel {
+    case Always
+    case Error
+    case Info
+
+    var logLevel: WTFLogLevel {
+        switch self {
+        case .Always:
+            .Always
+        case .Error:
+            .Error
+        case .Info:
+            .Info
         }
+    }
+}
+
+extension WTF.LogContext {
+    func log(_ level: FairPlayLogLevel, _ method: Swift.String, _ message: @autoclosure () -> Swift.String) {
+        switch level {
+        case .Always:
+            always("\(message())", function: method)
+        case .Error:
+            error("\(message())", function: method)
+        case .Info:
+            info("\(message())", function: method)
+        }
+    }
+}
+
+extension WebCore.FairPlayInstanceHost {
+    func logContext(_ level: WTFLogLevel) -> WTF.LogContext? {
+        guard willLogFromSwift(level), let logger = loggerForSwift() else {
+            return nil
+        }
+        return WTF.LogContext(logger: logger, channel: WebCore.LogChannel.EME(), className: logClassName(), identifier: logIdentifier())
+    }
+}
+
+extension WebCore.FairPlaySessionHost {
+    func logContext(_ level: WTFLogLevel) -> WTF.LogContext? {
+        guard willLogFromSwift(level), let logger = loggerForSwift() else {
+            return nil
+        }
+        return WTF.LogContext(logger: logger, channel: WebCore.LogChannel.EME(), className: logClassName(), identifier: logIdentifier())
     }
 }
 
@@ -1105,6 +1149,10 @@ private final class FairPlayCxxSessionHost: FairPlaySessionHosting {
         host.hasClient()
     }
 
+    func logContext(_ level: WTFLogLevel) -> WTF.LogContext? {
+        host.logContext(level)
+    }
+
     func sendSessionMessage(_ type: WebCore.CDMMessageType, _ message: Span<UInt8>) {
         host.sendMessage(type, message)
     }
@@ -1115,10 +1163,6 @@ private final class FairPlayCxxSessionHost: FairPlaySessionHosting {
 
     func sessionKeyStatusesChanged(_ keyIDs: Span<UInt8>, _ keyIDSizes: Span<UInt32>, _ statuses: Span<UInt8>) {
         host.updateKeyStatuses(keyIDs, keyIDSizes, statuses)
-    }
-
-    func logFromSession(_ level: FairPlaySessionLogLevel, _ method: Swift.String, _ message: Swift.String) {
-        host.log(WebCore.FairPlayLogLevel(level), utf8(method).span, utf8(message).span)
     }
 }
 
@@ -1255,8 +1299,12 @@ public final class FairPlaySession: FairPlayContentKeySessionClient {
         Self.sessionsByToken[token] = FairPlayWeakSession(session: self)
     }
 
-    func log(_ level: WebCore.FairPlayLogLevel, _ method: Swift.String, _ message: Swift.String) {
-        host.logFromSession(FairPlaySessionLogLevel(level), method, message)
+    func log(_ level: FairPlayLogLevel, _ method: Swift.String, _ message: @autoclosure () -> Swift.String) {
+        if let logContext = host.logContext(level.logLevel) {
+            logContext.log(level, method, message())
+        } else {
+            host.logFromSession(FairPlaySessionLogLevel(level), "\(method)", message())
+        }
     }
 
     // MARK: Groups
