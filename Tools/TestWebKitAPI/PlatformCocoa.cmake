@@ -371,6 +371,8 @@ list(APPEND TestWebKit_SOURCES
 
     Tests/Misc/TestRunnerTests.cpp
 
+    Tests/WTF/SwiftLoggingBench.cpp
+
     Tests/WebCore/ASN1Utilities.cpp
     Tests/WebCore/CachedMatchFinder.cpp
     Tests/WebCore/TestPlatformStrategies.cpp
@@ -908,6 +910,7 @@ add_library(TestWebKitAPILibrary OBJECT
 
     ${TESTWEBKITAPI_DIR}/Tests/WebCore/SwiftDelegateBoxTest.swift
     ${TESTWEBKITAPI_DIR}/Tests/WebCore/TestIDBBackingStore.swift
+    ${TESTWEBKITAPI_DIR}/Tests/WTF/SwiftLoggingBench.swift
 )
 WEBKIT_TEST_SWIFT_HELPER_LIBRARY(TestWebKitAPILibrary TestWebKit)
 

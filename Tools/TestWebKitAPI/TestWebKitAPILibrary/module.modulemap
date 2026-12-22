@@ -14,4 +14,9 @@ module TestWebKitAPILibrary {
             export *
         }
     }
+
+    explicit module SwiftLoggingBenchSupport {
+        header "../Tests/WTF/SwiftLoggingBenchSupport.h"
+        export *
+    }
 }
