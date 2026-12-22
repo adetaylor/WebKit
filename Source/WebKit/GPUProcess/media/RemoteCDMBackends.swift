@@ -278,7 +278,13 @@ final class FairPlayCDMInstanceBackend: RemoteCDMInstanceBackend {
         connection: IPC.Connection,
         logIdentifier: UInt64
     ) -> (any RemoteCDMSessionBackend)? {
-        let host = RemoteFairPlaySessionHost(connection: connection, identifier: identifier, cdm: cdm, logIdentifier: logIdentifier)
+        let host = RemoteFairPlaySessionHost(
+            connection: connection,
+            identifier: identifier,
+            cdm: cdm,
+            logger: fairPlayInstance.logger,
+            logIdentifier: logIdentifier
+        )
         return FairPlayCDMSessionBackend(fairPlayInstance.makeSession(host: host), host)
     }
 }
@@ -315,13 +321,22 @@ final class RemoteFairPlaySessionHost: FairPlaySessionHosting {
     private let connection: IPC.Connection
     private let identifier: UInt64
     private weak var cdm: RemoteCDMProxy?
-    var logIdentifier: UInt64
+    private let logger: WTF.Logger?
+    // The context of the session's lines, built once for each identifier.
+    private var storedLogContext: WTF.LogContext?
+    var logIdentifier: UInt64 {
+        didSet {
+            storedLogContext = Self.logContext(logger, logIdentifier)
+        }
+    }
 
-    init(connection: IPC.Connection, identifier: UInt64, cdm: RemoteCDMProxy, logIdentifier: UInt64) {
+    init(connection: IPC.Connection, identifier: UInt64, cdm: RemoteCDMProxy, logger: WTF.Logger?, logIdentifier: UInt64) {
+        self.logger = logger
         self.connection = connection
         self.identifier = identifier
         self.cdm = cdm
         self.logIdentifier = logIdentifier
+        self.storedLogContext = Self.logContext(logger, logIdentifier)
     }
 
     var hasSessionClient: Bool {
@@ -362,19 +377,15 @@ final class RemoteFairPlaySessionHost: FairPlaySessionHosting {
         )
     }
 
-    func logFromSession(_ level: FairPlaySessionLogLevel, _ method: String, _ message: String) {
-        let identifier = logIdentifier
-        switch level {
-        case .always:
-            WebKit.LogChannel.EME().releaseLog
-                .notice("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
-        case .error:
-            WebKit.LogChannel.EME().releaseLog
-                .error("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
-        case .info:
-            WebKit.LogChannel.EME().releaseLog
-                .info("FairPlaySession::\(method, privacy: .public)(\(identifier, privacy: .public))\(message, privacy: .public)")
+    func logContext(_ level: WTFLogLevel) -> WTF.LogContext? {
+        storedLogContext?.willLog(level) == true ? storedLogContext : nil
+    }
+
+    private static func logContext(_ logger: WTF.Logger?, _ logIdentifier: UInt64) -> WTF.LogContext? {
+        guard let logger else {
+            return nil
         }
+        return WTF.LogContext(logger: logger, channel: WebKit.LogChannel.EME(), className: "FairPlaySession", identifier: logIdentifier)
     }
 }
 
