@@ -881,6 +881,8 @@
 				Misc/TestRunnerTests.cpp,
 				TestRunnerShared/TestFeaturesTests.cpp,
 				TestWebKitAPIAdditionsHook.mm,
+				WTF/SwiftLoggingBench.cpp,
+				WTF/SwiftLoggingBench.swift,
 				WebCore/AdaptiveDarkModeTests.mm,
 				WebCore/AffineTransform.cpp,
 				WebCore/AnimationFrameRate.cpp,
