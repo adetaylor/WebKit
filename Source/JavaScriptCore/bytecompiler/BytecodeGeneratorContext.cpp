@@ -285,6 +285,7 @@ unsigned BytecodeGeneratorContext::addLinkTimeConstant(LinkTimeConstant constant
 {
     return state().codeBlock().addConstant(constant);
 }
+JSGenValue BytecodeGeneratorContext::encodedNumber(double value) { return JSGenValue(jsNumber(value)); }
 JSGenValue BytecodeGeneratorContext::makeString(const Identifier& identifier) { return JSGenValue(jsString(state().vm(), identifier.string())); }
 
 // BytecodeGenerator::stringForArrayBufferElement: the VM's canonical string for the atom, adding no constant; `existing` is

@@ -269,7 +269,9 @@ public:
     // The values the generator loads as constants (JSGenValue: JSValue does not import as a safe type).
     static ALWAYS_INLINE JSGenValue encodedNumber(int32_t value) { return JSGenValue(jsNumber(value)); }
     static ALWAYS_INLINE JSGenValue encodedNumber(uint32_t value) { return JSGenValue(jsNumber(value)); }
-    static ALWAYS_INLINE JSGenValue encodedNumber(double value) { return JSGenValue(jsNumber(value)); }
+    // Out of line: jsNumber(double) is defined in JSCJSValueInlines.h, which the Swift module does not see, so an inline
+    // body here leaves Swift a reference that links only when some C++ object happens to keep a copy of it.
+    static JSGenValue encodedNumber(double);
     static ALWAYS_INLINE JSGenValue encodedNull() { return JSGenValue(jsNull()); }
     static ALWAYS_INLINE JSGenValue encodedUndefined() { return JSGenValue(jsUndefined()); }
     static ALWAYS_INLINE JSGenValue encodedEmpty() { return JSGenValue(JSValue()); }
