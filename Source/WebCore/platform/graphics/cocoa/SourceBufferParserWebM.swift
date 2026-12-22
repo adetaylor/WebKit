@@ -570,12 +570,6 @@ extension WebCore.SourceBufferParserWebM {
 
     @cxx
     @implementation
-    func parsedInitializationDataBody(_ initializationSegment: WebCore.SourceBufferParserWebM.InitializationSegmentArgument) {
-        self.callOnClientThread(consuming: .init { self.deliverInitializationSegment(initializationSegment) })
-    }
-
-    @cxx
-    @implementation
     func parsedTrimmingData(_ trackID: UInt64, _ padding: WTF.MediaTime) {
         self.callOnClientThread(
             consuming: .init {
@@ -584,19 +578,6 @@ extension WebCore.SourceBufferParserWebM {
                 }
             }
         )
-    }
-
-    @cxx
-    @implementation
-    func contentKeyRequestInitializationDataForTrackIDBody(_ keyID: WebCore.SourceBufferParserWebM.SharedBufferArgument, _ trackID: UInt64)
-    {
-        self.callOnClientThread(consuming: .init { self.deliverContentKeyRequestInitializationData(keyID, trackID) })
-    }
-
-    @cxx
-    @implementation
-    func formatDescriptionChangedForTrackIDBody(_ formatDescription: WebCore.SourceBufferParserWebM.TrackInfoArgument, _ trackID: UInt64) {
-        self.callOnClientThread(consuming: .init { self.deliverFormatDescription(formatDescription, trackID) })
     }
 }
 

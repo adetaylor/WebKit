@@ -46,13 +46,13 @@
 
 namespace PAL {
 
-enum class TextCodecKind : uint8_t { Latin1, UserDefined, UTF16LE, UTF16BE, SingleByte, CJK, UTF8, Replacement, ICU }; // NOLINT.
+enum class __attribute__((enum_extensibility(closed))) TextCodecKind : uint8_t { Latin1, UserDefined, UTF16LE, UTF16BE, SingleByte, CJK, UTF8, Replacement, ICU }; // NOLINT.
 
-enum class TextCodecSingleByteEncoding : uint8_t { ISO_8859_3, ISO_8859_6, ISO_8859_7, ISO_8859_8, Windows_874, Windows_1253, Windows_1255, Windows_1257, IBM866, KOI8U }; // NOLINT.
+enum class __attribute__((enum_extensibility(closed))) TextCodecSingleByteEncoding : uint8_t { ISO_8859_3, ISO_8859_6, ISO_8859_7, ISO_8859_8, Windows_874, Windows_1253, Windows_1255, Windows_1257, IBM866, KOI8U }; // NOLINT.
 
-enum class TextCodecCJKEncoding : uint8_t { EUC_JP, ISO2022JP, Shift_JIS, EUC_KR, Big5, GBK, GB18030 }; // NOLINT.
+enum class __attribute__((enum_extensibility(closed))) TextCodecCJKEncoding : uint8_t { EUC_JP, ISO2022JP, Shift_JIS, EUC_KR, Big5, GBK, GB18030 }; // NOLINT.
 
-enum class TextCodecISO2022JPDecoderState : uint8_t { ASCII, Roman, Katakana, LeadByte, TrailByte, EscapeStart, Escape }; // NOLINT.
+enum class __attribute__((enum_extensibility(closed))) TextCodecISO2022JPDecoderState : uint8_t { ASCII, Roman, Katakana, LeadByte, TrailByte, EscapeStart, Escape }; // NOLINT.
 
 // Which codec a call is for.
 struct TextCodecID {
@@ -110,23 +110,23 @@ struct TextCodecDecodeResult {
     bool needsUpconvert;
 };
 
-// What the registry knows of an encoding name: its canonical name (a null ASCIILiteral when the name is unknown), the codec
-// that decodes it, and the two flags TextEncoding keeps. `icuConverterName` is the name of the ICU converter of an encoding
-// the ICU codec decodes, and null for the others.
+// What the registry knows of an encoding name: its canonical name (non-null empty ""_s when the name is unknown), the
+// codec that decodes it, and the two flags TextEncoding keeps. `icuConverterName` is the name of the ICU converter of
+// an encoding the ICU codec decodes, and non-null empty ""_s for the others.
 struct TextEncodingLookup {
-    ASCIILiteral canonicalName;
-    TextCodecID codecID;
-    bool isJapanese;
-    bool backslashAsCurrencySymbol;
-    ASCIILiteral icuConverterName;
+    ASCIILiteral canonicalName { ""_s };
+    TextCodecID codecID { };
+    bool isJapanese { false };
+    bool backslashAsCurrencySymbol { false };
+    ASCIILiteral icuConverterName { ""_s };
 };
 
-// The registry's answer for an unknown name: a null canonical name and false flags.
+// The registry's answer for an unknown name: non-null empty canonical name and false flags.
 inline constexpr TextEncodingLookup textEncodingNotFound { };
 
-// The name of ICU's converter for the encoding `name`, or a null ASCIILiteral for an encoding ICU has none for, in which case
-// it logs that the encoding is decoded as UTF-8. The registry gives an ICU-group encoding that has none the UTF-8 codec;
-// newTextCodec asserts the lookup of any other has one.
+// The name of ICU's converter for the encoding `name`, or non-null empty ""_s for an encoding ICU has none for, in
+// which case it logs that the encoding is decoded as UTF-8. The registry gives an ICU-group encoding that has none the
+// UTF-8 codec; newTextCodec asserts the lookup of any other has one.
 ASCIILiteral resolveICUConverterName(ASCIILiteral);
 
 // A codec's initial decoding state.
@@ -134,7 +134,7 @@ inline constexpr TextCodecDecoderState textCodecInitialDecoderState { };
 
 // How decodeWithState allocates its result for one call. When `earlyError` is not None the call ends there, with a null or empty
 // String, and decodeWithState sets its caller's `sawError`.
-enum class TextCodecDecodeEarlyError : uint8_t { None, NullString, EmptyString }; // NOLINT.
+enum class __attribute__((enum_extensibility(closed))) TextCodecDecodeEarlyError : uint8_t { None, NullString, EmptyString }; // NOLINT.
 
 struct TextCodecDecodeCapacity {
     size_t capacity;

@@ -27,6 +27,7 @@
 
 #if ENABLE(WEB_AUTHN)
 
+#include "CtapDriver.h"
 #include "FidoAuthenticator.h"
 #include <wtf/RunLoop.h>
 #include <wtf/SwiftBridging.h>
@@ -69,7 +70,7 @@ private:
     bool m_isAppId { false };
 };
 
-using WeakPtrU2fAuthenticator = WeakPtr<U2fAuthenticator>;
+using WeakPtrU2fAuthenticator = MainRunLoopWeakPtr<U2fAuthenticator>;
 
 } // namespace WebKit
 

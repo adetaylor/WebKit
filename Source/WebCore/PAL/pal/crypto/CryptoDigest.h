@@ -49,9 +49,10 @@ public:
     void addBytes(std::span<const std::byte> input) { addBytes(byteCast<uint8_t>(input)); }
     PAL_EXPORT Vector<uint8_t> computeHash();
     String toHexString();
-    PAL_EXPORT CryptoDigest();
 
 private:
+    PAL_EXPORT CryptoDigest();
+
     std::unique_ptr<CryptoDigestContext> m_context;
 };
 

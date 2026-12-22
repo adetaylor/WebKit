@@ -1207,4 +1207,36 @@ TEST(WTF, StringViewUTF8Length)
     }
 }
 
+#if !PLATFORM(PLAYSTATION)
+TEST(WTF_StringViewDeathTest, CodePointBeforeZeroAndBoundsTraps)
+{
+    auto codePointBeforeZero = [] {
+        StringView view { "abc"_s };
+        UNUSED_PARAM(view.codePointBefore(0));
+    };
+    ASSERT_DEATH_IF_SUPPORTED(codePointBeforeZero(), "");
+
+    auto indexOutOfBounds = [] {
+        StringView view { "abc"_s };
+        UNUSED_PARAM(view[3]);
+    };
+    ASSERT_DEATH_IF_SUPPORTED(indexOutOfBounds(), "");
+
+    auto asciiCase16Bit = [] {
+        const char16_t chars[] = { 0x0100, 'A' };
+        StringView view { std::span<const char16_t> { chars } };
+        Latin1Character dst[2] { };
+        view.getCharactersWithASCIICase(StringView::CaseConvertType::Lower, std::span { dst });
+    };
+    ASSERT_DEATH_IF_SUPPORTED(asciiCase16Bit(), "");
+
+    auto builderOutOfBounds = [] {
+        StringBuilder builder;
+        builder.append("ab"_s);
+        UNUSED_PARAM(builder[2]);
+    };
+    ASSERT_DEATH_IF_SUPPORTED(builderOutOfBounds(), "");
+}
+#endif
+
 } // namespace TestWebKitAPI

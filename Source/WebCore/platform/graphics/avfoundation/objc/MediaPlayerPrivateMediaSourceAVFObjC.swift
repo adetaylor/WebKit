@@ -29,30 +29,30 @@ import WebCore_Private.Core.GraphicsContextSwiftBridge
 import WebCore_Private.Core.MediaPlayerPrivateMediaSourceAVFObjC
 import WebCore_Private.Core.MediaSourceSwiftTypes
 
-extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
-    // The MediaPlayer, while it is alive.
-    private var player: WebCore.MediaPlayer? {
-        m_player.get().get()
+/// Holds a weak player reference across renderer notification closures, enforcing main-thread access before dereferencing.
+///
+/// Safety: `DefaultWeakPtrImpl` is `ThreadSafeRefCounted` so retaining and releasing the weak pointer across queues is
+/// atomic, and `withPlayer` verifies `WTF.isMainThread()` before calling `.get()`.
+private struct MainThreadMediaSourcePlayerRef: Sendable, CustomReflectable {
+    private let weakPlayer: WebCore.MediaPlayerPrivateMediaSourceAVFObjC.MainThreadWeakPlayer
+
+    init(_ player: WebCore.MediaPlayerPrivateMediaSourceAVFObjC) {
+        self.weakPlayer = .init(player)
     }
 
-    fileprivate func installCurrentTimeObserver(_ callback: WebCore.MediaSourcePlayerCurrentTimeCallbackArgument) {
-        let weakThis = MediaPlayerPrivateMediaSourceAVFObjCWeakPtr(self)
-        // Safety: the box is taken once, here, and the std::function it held is owned by the tick closure from then on.
-        let callback = unsafe callback.take()
-        let tick = { (currentTime: WTF.MediaTime) in
-            // Only the RemoteMediaPlayerProxy and RemoteAudioVideoRendererProxyManager set the callback, with an
-            // AudioVideoRendererAVFObjC renderer, which runs on the main thread only.
-            assert(WTF.isMainThread())
-            if let protectedThis = weakThis.get() {
-                // Safety: the std::function is owned by this closure, which the renderer keeps while it calls it.
-                unsafe callback(protectedThis.clampTimeToSensicalValue(currentTime))
-            }
+    var customMirror: Mirror { Mirror(self, children: EmptyCollection()) }
+
+    func withPlayer(_ body: (WebCore.MediaPlayerPrivateMediaSourceAVFObjC) -> Void) {
+        if let player = weakPlayer.protectedGet().get() {
+            body(player)
         }
-        m_renderer.get()
-            .setTimeObserver(
-                WTF.Seconds(0.1),
-                consuming: .init(tick)
-            )
+    }
+}
+
+extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
+    // The MediaPlayer, while it is alive.
+    fileprivate var player: WebCore.MediaPlayer? {
+        m_player.get().get()
     }
 
     fileprivate func log(_ level: WTFLogLevel, _ method: Swift.String) {
@@ -125,14 +125,14 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
     @implementation
     func loadMediaSource(_ preferences: WebCore.VideoRendererPreferences, _ client: WebCore.MediaSourcePrivateClient) {
         log(.Always, "load")
-        let weakThis = MediaPlayerPrivateMediaSourceAVFObjCWeakPtr(self)
+        let weakThis = MainThreadMediaSourcePlayerRef(self)
         let renderer = m_renderer.get()
 
         renderer.notifyWhenErrorOccurs(
             consuming: .init { _ in
                 WTF.ensureOnMainThread(
                     consuming: .init {
-                        if let protectedThis = weakThis.get() {
+                        weakThis.withPlayer { protectedThis in
                             protectedThis.setNetworkState(.DecodeError)
                             protectedThis.setReadyState(.HaveNothing)
                         }
@@ -145,8 +145,10 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
             consuming: .init {
                 WTF.ensureOnMainThread(
                     consuming: .init {
-                        if let protectedThis = weakThis.get(), !protectedThis.seeking() {
-                            protectedThis.setHasAvailableVideoFrame(true)
+                        weakThis.withPlayer { protectedThis in
+                            if !protectedThis.seeking() {
+                                protectedThis.setHasAvailableVideoFrame(true)
+                            }
                         }
                     }
                 )
@@ -157,7 +159,7 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
             consuming: .init {
                 WTF.ensureOnMainThread(
                     consuming: .init {
-                        if let protectedThis = weakThis.get() {
+                        weakThis.withPlayer { protectedThis in
                             protectedThis.setLayerRequiresFlush()
                         }
                     }
@@ -169,8 +171,8 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
             consuming: .init {
                 WTF.ensureOnMainThread(
                     consuming: .init {
-                        if let player = weakThis.get()?.player {
-                            player.renderingModeChanged()
+                        weakThis.withPlayer { protectedThis in
+                            protectedThis.player?.renderingModeChanged()
                         }
                     }
                 )
@@ -181,7 +183,7 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
             consuming: .init { _, size in
                 WTF.ensureOnMainThread(
                     consuming: .init {
-                        if let protectedThis = weakThis.get() {
+                        weakThis.withPlayer { protectedThis in
                             protectedThis.setNaturalSize(size)
                         }
                     }
@@ -193,7 +195,7 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
             consuming: .init { _ in
                 WTF.ensureOnMainThread(
                     consuming: .init {
-                        if let protectedThis = weakThis.get() {
+                        weakThis.withPlayer { protectedThis in
                             protectedThis.effectiveRateChanged()
                         }
                     }
@@ -205,8 +207,8 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
             consuming: .init { _, size in
                 WTF.ensureOnMainThread(
                     consuming: .init {
-                        if let player = weakThis.get()?.player {
-                            player.videoLayerSizeDidChange(size)
+                        weakThis.withPlayer { protectedThis in
+                            protectedThis.player?.videoLayerSizeDidChange(size)
                         }
                     }
                 )
@@ -464,14 +466,6 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
             return self.duration()
         }
         return time
-    }
-
-    @cxx
-    @implementation
-    func setCurrentTimeDidChangeCallbackImpl(_ callback: WebCore.MediaSourcePlayerCurrentTimeCallbackArgument) -> Bool {
-        assert(WTF.isMainThread())
-        installCurrentTimeObserver(callback)
-        return true
     }
 
     @cxx
@@ -1224,13 +1218,13 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
         }
 
         m_isGatheringVideoFrameMetadata = true
-        let weakThis = MediaPlayerPrivateMediaSourceAVFObjCWeakPtr(self)
+        let weakThis = MainThreadMediaSourcePlayerRef(self)
         m_renderer.get()
             .notifyWhenHasAvailableVideoFrame(
                 consuming: .init { presentationTime, displayTime in
                     WTF.ensureOnMainThread(
                         consuming: .init {
-                            if let protectedThis = weakThis.get() {
+                            weakThis.withPlayer { protectedThis in
                                 protectedThis.checkNewVideoFrameMetadata(presentationTime, displayTime)
                             }
                         }
@@ -1282,7 +1276,7 @@ extension WebCore.MediaPlayerPrivateMediaSourceAVFObjC {
         assert(WTF.isMainThread())
         m_isGatheringVideoFrameMetadata = false
         m_videoFrameMetadata = .init()
-        m_renderer.get().notifyWhenHasAvailableVideoFrame(consuming: .init())
+        m_renderer.get().clearAvailableVideoFrameCallback()
     }
 
     @cxx

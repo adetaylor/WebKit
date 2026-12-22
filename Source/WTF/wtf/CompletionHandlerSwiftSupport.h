@@ -25,8 +25,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <type_traits>
 #include <wtf/Compiler.h>
+#include <wtf/ExportMacros.h>
 
 // The parts of CompletionHandler that the `CxxCompletionHandler` Swift protocol in WTF's Swift module names. They are
 // kept apart from CompletionHandler.h so that WTF's Swift does not import the rest of WTF along with them.
@@ -37,6 +39,8 @@ namespace WTF {
 // CompletionHandler out of a Swift closure.
 using SwiftClosureInvoke = void (* WTF_NONNULL)(void* WTF_NONNULL context, void* WTF_NULLABLE argument);
 using SwiftClosureDestroy = void (* WTF_NONNULL)(void* WTF_NONNULL context);
+
+WTF_EXPORT_PRIVATE uint32_t currentCompletionHandlerThreadUID();
 
 #ifdef __swift__
 // How a CompletionHandler passes its argument to a Swift closure, mirroring passArgumentToSwift(). The

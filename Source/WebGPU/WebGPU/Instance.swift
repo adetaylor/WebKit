@@ -281,7 +281,7 @@ public final class InstanceImpl: LinkedImpl {
         let webProcessID = webProcessIdentity()
         return withExtendedLifetime(webProcessID) {
             #if HAVE_IOSURFACE_SET_OWNERSHIP_IDENTITY && HAVE_TASK_IDENTITY_TOKEN
-            makePresentationContextIOSurfaceImpl(webProcessID.sendRight())
+            makePresentationContextIOSurfaceImpl(unsafe webProcessID.sendRight())
             #else
             makePresentationContextIOSurfaceImpl(mach_port_t(MACH_PORT_NULL))
             #endif

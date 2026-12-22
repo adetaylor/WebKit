@@ -49,6 +49,8 @@ public:
     // CheckedPtr interface
     SWIFT_UNSAFE void incrementCheckedPtrCount() const
     {
+        const auto count = this->refCount();
+        RELEASE_ASSERT(count && count != ~0u);
         this->ref();
     }
 
@@ -65,7 +67,9 @@ public:
         // If this ASSERT fires, it means that a CheckedPtr outlived a UniquelyOwnedPtr.
         // Note: There's no security risk here -- CheckedPtr is a strong pointer in release builds.
         ASSERT_WITH_SECURITY_IMPLICATION(!this->refCountDebugger().deletionHasBegun());
-        return this->refCount() - 1; // One refcount belongs to our owner
+        const auto count = this->refCount();
+        RELEASE_ASSERT(count);
+        return count - 1; // One refcount belongs to our owner
     }
 
     uint32_t checkedPtrCountWithoutThreadCheck() const
@@ -73,7 +77,9 @@ public:
         // If this ASSERT fires, it means that a CheckedPtr outlived a UniquelyOwnedPtr.
         // Note: There's no security risk here -- CheckedPtr is a strong pointer in release builds.
         ASSERT_WITH_SECURITY_IMPLICATION(!this->refCountDebugger().deletionHasBegun());
-        return this->refCount() - 1; // One refcount belongs to our owner
+        const auto count = this->refCount();
+        RELEASE_ASSERT(count);
+        return count - 1; // One refcount belongs to our owner
     }
 };
 

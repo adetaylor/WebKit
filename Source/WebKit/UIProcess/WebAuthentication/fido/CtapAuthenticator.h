@@ -27,6 +27,7 @@
 
 #if ENABLE(WEB_AUTHN)
 
+#include "CtapDriver.h"
 #include "FidoAuthenticator.h"
 #include <WebCore/AuthenticatorGetInfoResponse.h>
 #include <WebCore/CryptoKeyEC.h>
@@ -76,7 +77,7 @@ private:
     RefPtr<WebCore::CryptoKeyEC> m_cachedPeerKey;
 };
 
-using WeakPtrCtapAuthenticator = WeakPtr<CtapAuthenticator>;
+using WeakPtrCtapAuthenticator = MainRunLoopWeakPtr<CtapAuthenticator>;
 
 } // namespace WebKit
 

@@ -128,7 +128,8 @@ private:
     uint32_t checkedPtrCountWithoutThreadCheck() const final { return WebCore::PasteboardStrategy::checkedPtrCountWithoutThreadCheck(); }
     void incrementCheckedPtrCount() const final { WebCore::PasteboardStrategy::incrementCheckedPtrCount(); }
     void decrementCheckedPtrCount() const final { WebCore::PasteboardStrategy::decrementCheckedPtrCount(); }
-    void setDidBeginCheckedPtrDeletion() final { WebCore::PasteboardStrategy::setDidBeginCheckedPtrDeletion(); }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie() final { WebCore::PasteboardStrategy::poisonCheckedPtrZombie(); }
+    SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion() final { WebCore::PasteboardStrategy::setDidBeginCheckedPtrDeletion(); }
 #endif
 };
 

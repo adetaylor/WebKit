@@ -97,6 +97,11 @@ Vector<uint8_t> TextEncoding::encode(StringView string, PAL::UnencodableHandling
     return encodeNormalized(string);
 }
 
+bool textEncodingNoExtendedNameUsedForTesting()
+{
+    return pal::textEncodingNoExtendedNameUsed();
+}
+
 ASCIILiteral TextEncoding::domName() const
 {
     if (pal::textEncodingNoExtendedNameUsed())

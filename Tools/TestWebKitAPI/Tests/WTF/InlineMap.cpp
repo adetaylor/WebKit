@@ -3256,4 +3256,32 @@ TEST(WTF_InlineMap, TakeIteratorExactTransitionToInline)
     EXPECT_EQ(map.find(5)->value, 50u);
 }
 
+TEST(WTF_InlineMap, RefKeysMoveAndSwap)
+{
+    RefLogger k1("k1"), k2("k2"), k3("k3"), v1("v1"), v2("v2"), v3("v3");
+    {
+        InlineMap<Ref<RefLogger>, Ref<RefLogger>, 5> a;
+        a.add(Ref<RefLogger>(k1), Ref<RefLogger>(v1));
+        a.add(Ref<RefLogger>(k2), Ref<RefLogger>(v2));
+
+        // Move-construct while inline, then reuse the moved-from inline storage.
+        InlineMap<Ref<RefLogger>, Ref<RefLogger>, 5> b(WTF::move(a));
+        EXPECT_EQ(a.size(), 0u);
+        a.add(Ref<RefLogger>(k3), Ref<RefLogger>(v3));
+        EXPECT_EQ(a.size(), 1u);
+        EXPECT_EQ(b.size(), 2u);
+
+        // swap() and copy-assignment exercise move-out followed by placement-construct into inline storage.
+        a.swap(b);
+        EXPECT_EQ(a.size(), 2u);
+        EXPECT_EQ(b.size(), 1u);
+
+        b = a;
+        EXPECT_EQ(b.size(), 2u);
+        EXPECT_TRUE(b.contains(&k1));
+        EXPECT_TRUE(b.contains(&k2));
+    }
+    ASSERT_STREQ("ref(k1) ref(v1) ref(k2) ref(v2) ref(k3) ref(v3) ref(k1) ref(v1) ref(k2) ref(v2) deref(v3) deref(k3) deref(v1) deref(k1) deref(v2) deref(k2) deref(v1) deref(k1) deref(v2) deref(k2) ", takeLogStr().c_str());
+}
+
 } // namespace TestWebKitAPI

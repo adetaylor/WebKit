@@ -36,7 +36,11 @@
 #endif
 
 #ifndef SWIFT_NONCOPYABLE
+#if __has_attribute(swift_attr)
+#define SWIFT_NONCOPYABLE __attribute__((swift_attr("~Copyable")))
+#else
 #define SWIFT_NONCOPYABLE
+#endif
 #endif
 
 #ifndef SWIFT_NONCOPYABLE_WITH_DESTROY
@@ -48,23 +52,43 @@
 #endif
 
 #ifndef SWIFT_RETURNS_UNRETAINED
+#if __has_attribute(swift_attr)
+#define SWIFT_RETURNS_UNRETAINED __attribute__((swift_attr("returns_unretained")))
+#else
 #define SWIFT_RETURNS_UNRETAINED
+#endif
 #endif
 
 #ifndef SWIFT_PRIVATE_FILEID
+#if __has_attribute(swift_attr)
+#define SWIFT_PRIVATE_FILEID(_fileID) __attribute__((swift_attr("private_fileid:" _fileID)))
+#else
 #define SWIFT_PRIVATE_FILEID(_fileID)
+#endif
 #endif
 
 #ifndef SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT
+#if __has_attribute(swift_attr)
+#define SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT __attribute__((swift_attr("returned_as_unretained_by_default")))
+#else
 #define SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT
+#endif
 #endif
 
 #ifndef SWIFT_UNSAFE
+#if __has_attribute(swift_attr)
+#define SWIFT_UNSAFE __attribute__((swift_attr("unsafe")))
+#else
 #define SWIFT_UNSAFE
+#endif
 #endif
 
 #ifndef SWIFT_SAFE
+#if __has_attribute(swift_attr)
+#define SWIFT_SAFE __attribute__((swift_attr("safe")))
+#else
 #define SWIFT_SAFE
+#endif
 #endif
 
 #else
@@ -418,19 +442,35 @@
 
 #endif
 
+#ifndef SWIFT_CLOSED_ENUM
+#if __has_attribute(enum_extensibility)
+#define SWIFT_CLOSED_ENUM __attribute__((enum_extensibility(closed)))
+#else
+#define SWIFT_CLOSED_ENUM
+#endif
+#endif
+
 // Newer Swift compilers rename SWIFT_ESCAPABLE, SWIFT_ESCAPABLE_IF, and SWIFT_NONESCAPABLE to SWIFT_SELF_CONTAINED,
 // SWIFT_SELF_CONTAINED_IF, and SWIFT_VIEW respectively, replacing the original meaning of SWIFT_SELF_CONTAINED.
 
 #ifndef SWIFT_VIEW
 
 #ifndef SWIFT_ESCAPABLE
+#if __has_attribute(swift_attr)
+#define SWIFT_ESCAPABLE __attribute__((swift_attr("Escapable")))
+#else
 #define SWIFT_ESCAPABLE
+#endif
 #endif
 #ifndef SWIFT_ESCAPABLE_IF
 #define SWIFT_ESCAPABLE_IF(...)
 #endif
 #ifndef SWIFT_NONESCAPABLE
+#if __has_attribute(swift_attr)
+#define SWIFT_NONESCAPABLE __attribute__((swift_attr("~Escapable")))
+#else
 #define SWIFT_NONESCAPABLE
+#endif
 #endif
 #undef SWIFT_SELF_CONTAINED
 #define SWIFT_SELF_CONTAINED SWIFT_ESCAPABLE
@@ -483,16 +523,5 @@
 #define SWIFT_UNAVAILABLE_IN_SWIFT __attribute__((availability(swift, unavailable)))
 #else
 #define SWIFT_UNAVAILABLE_IN_SWIFT
-#endif
-#endif
-
-// SWIFT_NONSENDABLE makes Swift import a C++ type as ~Sendable, so safe Swift cannot send it across isolation domains.
-#if __has_attribute(swift_attr)
-#ifndef SWIFT_NONSENDABLE
-#define SWIFT_NONSENDABLE __attribute__((swift_attr("~Sendable")))
-#endif
-#else
-#ifndef SWIFT_NONSENDABLE
-#define SWIFT_NONSENDABLE
 #endif
 #endif

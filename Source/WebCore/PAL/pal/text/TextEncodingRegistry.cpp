@@ -62,7 +62,7 @@ ASCIILiteral resolveICUConverterName(ASCIILiteral name)
         return ASCIILiteral::fromLiteralUnsafe(canonicalConverterName);
     }
     RELEASE_LOG_ERROR(TextEncoding, "Can't find codec for valid encoding %" PUBLIC_LOG_STRING ". Will default to UTF-8.", name.characters());
-    return { };
+    return ""_s;
 }
 
 std::unique_ptr<TextCodec> newTextCodec(const TextEncoding& encoding)
@@ -72,7 +72,7 @@ std::unique_ptr<TextCodec> newTextCodec(const TextEncoding& encoding)
     ASSERT(encoding.isValid());
     // The converter name was resolved once, when the registry built the encoding's entry.
     auto lookup = encoding.lookup();
-    RELEASE_ASSERT(!lookup.icuConverterName.isNull());
+    RELEASE_ASSERT(!lookup.icuConverterName.isEmpty());
     return makeUnique<TextCodecICU>(lookup.icuConverterName, lookup.backslashAsCurrencySymbol);
 }
 

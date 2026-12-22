@@ -24,6 +24,7 @@
 #if ENABLE_WEB_AUTHN
 
 import CryptoKit
+import Synchronization
 internal import WebCore
 import WebCore_Private
 import WebKit_Internal
@@ -35,64 +36,113 @@ import wtf
 // Each step sends one command and goes on in the next step when the driver answers. The answers hold the
 // authenticator weakly: a step whose authenticator is gone does nothing.
 
-extension WebKit.CtapAuthenticator {
-    @cxx @implementation
-    override func makeCredential() {
-        log("makeCredential")
-        assert(!m_isDowngraded)
+@MainActor
+private enum PendingCtapCallbacks {
+    private static var nextID: UInt64 = 0
+    private static var stepTable: [UInt64: (WebKit.CtapAuthenticator, cbor.Bytes) -> Void] = [:]
+    private static var pinTable: [UInt64: (WTF.String) -> Void] = [:]
 
-        let options = creationOptions()
-        if options.excludeCredentials.size() > 1 {
-            makeBatches(options.excludeCredentials)
-            assert(!m_batches.isEmpty())
-            if m_batches.isEmpty() {
-                continueMakeCredentialAfterCheckExcludedCredentials()
-                return
+    static func registerStep(_ step: @escaping (WebKit.CtapAuthenticator, cbor.Bytes) -> Void) -> UInt64 {
+        nextID &+= 1
+        let id = nextID
+        stepTable[id] = step
+        return id
+    }
+
+    static func takeStep(_ id: UInt64) -> ((WebKit.CtapAuthenticator, cbor.Bytes) -> Void)? {
+        stepTable.removeValue(forKey: id)
+    }
+
+    static func registerPin(_ handler: @escaping (WTF.String) -> Void) -> UInt64 {
+        nextID &+= 1
+        let id = nextID
+        pinTable[id] = handler
+        return id
+    }
+
+    static func takePin(_ id: UInt64) -> ((WTF.String) -> Void)? {
+        pinTable.removeValue(forKey: id)
+    }
+}
+
+private final class CtapStepToken: Sendable {
+    let id: UInt64
+    private let consumed = Atomic<Bool>(false)
+
+    init(id: UInt64) {
+        self.id = id
+    }
+
+    func markConsumed() -> Bool {
+        !consumed.exchange(true, ordering: .acquiringAndReleasing)
+    }
+
+    deinit {
+        guard !consumed.exchange(true, ordering: .acquiringAndReleasing) else {
+            return
+        }
+        let id = self.id
+        WTF.ensureOnMainRunLoop(
+            consuming: .init {
+                precondition(WTF.RunLoop.isMain())
+                // Safety: WTF.ensureOnMainRunLoop executes on the main run loop, verified by precondition(WTF.RunLoop.isMain()).
+                MainActor.assumeIsolated {
+                    _ = PendingCtapCallbacks.takeStep(id)
+                }
             }
-            m_currentBatch = 0
-            let command = fido.encodeSilentGetAssertion(
-                options.rp.id, requestHash(), m_batches[m_currentBatch], pinParametersIfAuthorized()
-            )
-            transact(command) { this, data in
-                this.continueSilentlyCheckCredentials(data, .makeCredential)
+        )
+    }
+}
+
+private final class CtapPinToken: Sendable {
+    let id: UInt64
+    private let consumed = Atomic<Bool>(false)
+
+    init(id: UInt64) {
+        self.id = id
+    }
+
+    func markConsumed() -> Bool {
+        !consumed.exchange(true, ordering: .acquiringAndReleasing)
+    }
+
+    deinit {
+        guard !consumed.exchange(true, ordering: .acquiringAndReleasing) else {
+            return
+        }
+        let id = self.id
+        WTF.ensureOnMainRunLoop(
+            consuming: .init {
+                precondition(WTF.RunLoop.isMain())
+                // Safety: WTF.ensureOnMainRunLoop executes on the main run loop, verified by precondition(WTF.RunLoop.isMain()).
+                MainActor.assumeIsolated {
+                    _ = PendingCtapCallbacks.takePin(id)
+                }
             }
-        } else {
-            continueMakeCredentialAfterCheckExcludedCredentials()
+        )
+    }
+}
+
+extension WebKit.CtapAuthenticator {
+    @cxx
+    @implementation
+    override func makeCredential() {
+        precondition(WTF.RunLoop.isMain())
+        let weakThis = WebKit.WeakPtrCtapAuthenticator(self, .Yes)
+        // Safety: CtapAuthenticator is a UIProcess main-run-loop object, verified by precondition(WTF.RunLoop.isMain()).
+        MainActor.assumeIsolated {
+            weakThis.get()?.makeCredentialOnMainActor()
         }
     }
 
-    @cxx @implementation
+    @cxx
+    @implementation
     override func getAssertion() {
-        log("getAssertion")
-
-        let options = requestOptions()
-        if options.allowCredentials.size() > 1 {
-            makeBatches(options.allowCredentials)
-            assert(!m_batches.isEmpty())
-            if m_batches.isEmpty() {
-                continueGetAssertionAfterCheckAllowCredentials()
-                return
-            }
-            m_currentBatch = 0
-            let command = fido.encodeSilentGetAssertion(
-                options.rpId, requestHash(), m_batches[m_currentBatch], pinParametersIfAuthorized()
-            )
-            transact(command) { this, data in
-                this.continueSilentlyCheckCredentials(data, .getAssertion)
-            }
-        } else if options.allowCredentials.size() == 1 && canDowngradeToU2f() {
-            let command = fido.encodeSilentGetAssertion(
-                options.rpId, requestHash(), options.allowCredentials, pinParametersIfAuthorized()
-            )
-            transact(command) { this, data in
-                let error = fido.getResponseCode(data)
-                if error == .ctap2ErrNoCredentials && this.tryDowngrade() {
-                    return
-                }
-                this.continueGetAssertionAfterCheckAllowCredentials()
-            }
-        } else {
-            continueGetAssertionAfterCheckAllowCredentials()
+        precondition(WTF.RunLoop.isMain())
+        let weakThis = WebKit.WeakPtrCtapAuthenticator(self, .Yes)
+        // Safety: CtapAuthenticator is a UIProcess main-run-loop object, verified by precondition(WTF.RunLoop.isMain()).
+        MainActor.assumeIsolated {
+            weakThis.get()?.getAssertionOnMainActor()
         }
     }
 }
@@ -159,23 +209,101 @@ private func contains(_ strings: fido.StringVector, _ literal: Swift.String) -> 
     return false
 }
 
+@MainActor
 extension WebKit.CtapAuthenticator {
+    private func makeCredentialOnMainActor() {
+        log("makeCredential")
+        assert(!m_isDowngraded)
+
+        let options = creationOptions()
+        if options.excludeCredentials.size() > 1 {
+            makeBatches(options.excludeCredentials)
+            assert(!m_batches.isEmpty())
+            if m_batches.isEmpty() {
+                continueMakeCredentialAfterCheckExcludedCredentials()
+                return
+            }
+            m_currentBatch = 0
+            let command = fido.encodeSilentGetAssertion(
+                options.rp.id,
+                requestHash(),
+                m_batches[m_currentBatch],
+                pinParametersIfAuthorized()
+            )
+            transact(command) { this, data in
+                this.continueSilentlyCheckCredentials(data, .makeCredential)
+            }
+        } else {
+            continueMakeCredentialAfterCheckExcludedCredentials()
+        }
+    }
+
+    private func getAssertionOnMainActor() {
+        log("getAssertion")
+
+        let options = requestOptions()
+        if options.allowCredentials.size() > 1 {
+            makeBatches(options.allowCredentials)
+            assert(!m_batches.isEmpty())
+            if m_batches.isEmpty() {
+                continueGetAssertionAfterCheckAllowCredentials()
+                return
+            }
+            m_currentBatch = 0
+            let command = fido.encodeSilentGetAssertion(
+                options.rpId,
+                requestHash(),
+                m_batches[m_currentBatch],
+                pinParametersIfAuthorized()
+            )
+            transact(command) { this, data in
+                this.continueSilentlyCheckCredentials(data, .getAssertion)
+            }
+        } else if options.allowCredentials.size() == 1 && canDowngradeToU2f() {
+            let command = fido.encodeSilentGetAssertion(
+                options.rpId,
+                requestHash(),
+                options.allowCredentials,
+                pinParametersIfAuthorized()
+            )
+            transact(command) { this, data in
+                let error = fido.getResponseCode(data)
+                if error == .ctap2ErrNoCredentials && this.tryDowngrade() {
+                    return
+                }
+                this.continueGetAssertionAfterCheckAllowCredentials()
+            }
+        } else {
+            continueGetAssertionAfterCheckAllowCredentials()
+        }
+    }
+
     // CTAP_RELEASE_LOG: the step's name is public, the details private.
     private func log(_ step: Swift.String, _ details: Swift.String = "") {
-        WebKit.LogChannel.WebAuthn().releaseLog.log(
-            "[aaguid=\(self.aaguidForDebugging()), transport=\(self.transportName().description)] - CtapAuthenticator::\(step, privacy: .public)\(details)"
-        )
+        WebKit.LogChannel.WebAuthn().releaseLog
+            .log(
+                "[aaguid=\(self.aaguidForDebugging()), transport=\(self.transportName().description)] - CtapAuthenticator::\(step, privacy: .public)\(details)"
+            )
     }
 
     // Sends a command; the answer goes to `step` if the authenticator is still there.
     private func transact(
         _ command: cbor.Bytes,
-        _ step: @escaping (WebKit.CtapAuthenticator, cbor.Bytes) -> Void
+        _ step: @escaping @MainActor (WebKit.CtapAuthenticator, cbor.Bytes) -> Void
     ) {
+        precondition(WTF.RunLoop.isMain())
         let weakThis = WebKit.WeakPtrCtapAuthenticator(self, .Yes)
+        let token = CtapStepToken(id: PendingCtapCallbacks.registerStep(step))
         let callback = WebKit.CtapDriver.ResponseCallback { (data: cbor.Bytes) in
             precondition(WTF.RunLoop.isMain())
-            if let this = weakThis.get() {
+            guard token.markConsumed() else {
+                return
+            }
+            // Safety: CtapDriver invokes ResponseCallback on the UIProcess main run loop, verified by precondition(WTF.RunLoop.isMain()).
+            MainActor.assumeIsolated {
+                guard let step = PendingCtapCallbacks.takeStep(token.id), let this = weakThis.get() else {
+                    return
+                }
                 step(this, data)
             }
         }
@@ -280,11 +408,17 @@ extension WebKit.CtapAuthenticator {
         let command: cbor.Bytes
         if isCreationRequest() {
             command = fido.encodeSilentGetAssertion(
-                creationOptions().rp.id, requestHash(), m_batches[m_currentBatch], pinParameters
+                creationOptions().rp.id,
+                requestHash(),
+                m_batches[m_currentBatch],
+                pinParameters
             )
         } else {
             command = fido.encodeSilentGetAssertion(
-                requestOptions().rpId, requestHash(), m_batches[m_currentBatch], pinParameters
+                requestOptions().rpId,
+                requestHash(),
+                m_batches[m_currentBatch],
+                pinParameters
             )
         }
 
@@ -363,23 +497,44 @@ extension WebKit.CtapAuthenticator {
             && m_pinAuth.isEmpty()
         {
             command = fido.encodeMakeCredentialRequestAsCBOR(
-                requestHash(), options, internalUVAvailability, effectiveUVRequirement, residentKeyAvailability,
-                authenticatorSupportedExtensions, fido.OptionalPinParameters(), info.algorithms,
-                overrideExcludeCredentials, hmacSecretParameters
+                requestHash(),
+                options,
+                internalUVAvailability,
+                effectiveUVRequirement,
+                residentKeyAvailability,
+                authenticatorSupportedExtensions,
+                fido.OptionalPinParameters(),
+                info.algorithms,
+                overrideExcludeCredentials,
+                hmacSecretParameters
             )
         } else if info.clientPinAvailability == .supportedAndPinSet
             && effectiveUVRequirement != .Discouraged
         {
             command = fido.encodeMakeCredentialRequestAsCBOR(
-                requestHash(), options, internalUVAvailability, effectiveUVRequirement, residentKeyAvailability,
-                authenticatorSupportedExtensions, fido.OptionalPinParameters(pinParameters()), info.algorithms,
-                overrideExcludeCredentials, hmacSecretParameters
+                requestHash(),
+                options,
+                internalUVAvailability,
+                effectiveUVRequirement,
+                residentKeyAvailability,
+                authenticatorSupportedExtensions,
+                fido.OptionalPinParameters(pinParameters()),
+                info.algorithms,
+                overrideExcludeCredentials,
+                hmacSecretParameters
             )
         } else {
             command = fido.encodeMakeCredentialRequestAsCBOR(
-                requestHash(), options, internalUVAvailability, effectiveUVRequirement, residentKeyAvailability,
-                authenticatorSupportedExtensions, fido.OptionalPinParameters(), info.algorithms,
-                overrideExcludeCredentials, hmacSecretParameters
+                requestHash(),
+                options,
+                internalUVAvailability,
+                effectiveUVRequirement,
+                residentKeyAvailability,
+                authenticatorSupportedExtensions,
+                fido.OptionalPinParameters(),
+                info.algorithms,
+                overrideExcludeCredentials,
+                hmacSecretParameters
             )
         }
         log("makeCredential: Sending ", base64String(command))
@@ -395,7 +550,11 @@ extension WebKit.CtapAuthenticator {
         let error = fido.getResponseCode(data)
         log("continueMakeCredentialAfterResponseReceived: Got error code: \(error.rawValue) from authenticator.")
         let parsed = fido.readCTAPMakeCredentialResponse(
-            data, .CrossPlatform, transports(), creationOptions().attestation, m_hmacSecretSharedKey,
+            data,
+            .CrossPlatform,
+            transports(),
+            creationOptions().attestation,
+            m_hmacSecretSharedKey,
             m_hmacSecretProtocol
         )
         guard let response = parsed.get() else {
@@ -524,22 +683,37 @@ extension WebKit.CtapAuthenticator {
             && m_pinAuth.isEmpty()
         {
             command = fido.encodeGetAssertionRequestAsCBOR(
-                requestHash(), options, internalUVAvailability, effectiveUVRequirement,
-                authenticatorSupportedExtensions, fido.OptionalPinParameters(), overrideAllowCredentials,
+                requestHash(),
+                options,
+                internalUVAvailability,
+                effectiveUVRequirement,
+                authenticatorSupportedExtensions,
+                fido.OptionalPinParameters(),
+                overrideAllowCredentials,
                 hmacSecretParameters
             )
         } else if info.clientPinAvailability == .supportedAndPinSet
             && effectiveUVRequirement != .Discouraged
         {
             command = fido.encodeGetAssertionRequestAsCBOR(
-                requestHash(), options, internalUVAvailability, effectiveUVRequirement,
-                authenticatorSupportedExtensions, fido.OptionalPinParameters(pinParameters()), overrideAllowCredentials,
+                requestHash(),
+                options,
+                internalUVAvailability,
+                effectiveUVRequirement,
+                authenticatorSupportedExtensions,
+                fido.OptionalPinParameters(pinParameters()),
+                overrideAllowCredentials,
                 hmacSecretParameters
             )
         } else {
             command = fido.encodeGetAssertionRequestAsCBOR(
-                requestHash(), options, internalUVAvailability, effectiveUVRequirement,
-                authenticatorSupportedExtensions, fido.OptionalPinParameters(), overrideAllowCredentials,
+                requestHash(),
+                options,
+                internalUVAvailability,
+                effectiveUVRequirement,
+                authenticatorSupportedExtensions,
+                fido.OptionalPinParameters(),
+                overrideAllowCredentials,
                 hmacSecretParameters
             )
         }
@@ -676,14 +850,31 @@ extension WebKit.CtapAuthenticator {
         if hasObserver() {
             log("continueRequestPinAfterGetKeyAgreement: Requesting pin from observer.")
             m_cachedPeerKey = keyAgreement
+            precondition(WTF.RunLoop.isMain())
             let weakThis = WebKit.WeakPtrCtapAuthenticator(self, .Yes)
+            let token = CtapPinToken(
+                id: PendingCtapCallbacks.registerPin { pin in
+                    guard let this = weakThis.get() else {
+                        return
+                    }
+                    this.log("continueRequestPinAfterGetKeyAgreement: Got pin from observer.")
+                    this.continueGetPinTokenAfterRequestPin(pin, peerKey)
+                }
+            )
             let handler = WebKit.AuthenticatorPinHandler { (pin: WTF.String) in
                 precondition(WTF.RunLoop.isMain())
-                guard let this = weakThis.get() else {
+                guard token.markConsumed() else {
                     return
                 }
-                this.log("continueRequestPinAfterGetKeyAgreement: Got pin from observer.")
-                this.continueGetPinTokenAfterRequestPin(pin, peerKey)
+                let pinIsNull = pin.isNull()
+                let pinText = pinIsNull ? "" : stringKeepingUnpairedSurrogates(pin)
+                // Safety: AuthenticatorPinHandler runs on the UIProcess main run loop, verified by precondition(WTF.RunLoop.isMain()).
+                MainActor.assumeIsolated {
+                    guard let cont = PendingCtapCallbacks.takePin(token.id) else {
+                        return
+                    }
+                    cont(pinIsNull ? WTF.String() : WTF.String(pinText))
+                }
             }
             requestPinFromObserver(false, retries, consuming: handler)
         }
@@ -900,28 +1091,45 @@ extension WebKit.CtapAuthenticator {
         }
         log("setupPin: Requesting new pin from delegate")
         let minLength = UInt64(Optional(fromCxx: info.minPINLength) ?? 4)
+        precondition(WTF.RunLoop.isMain())
         let weakThis = WebKit.WeakPtrCtapAuthenticator(self, .Yes)
+        let token = CtapPinToken(
+            id: PendingCtapCallbacks.registerPin { pin in
+                guard let this = weakThis.get() else {
+                    return
+                }
+                let minPINLength = (Optional(fromCxx: this.info.minPINLength) ?? 4)
+                if UInt64(pin.length()) < UInt64(minPINLength) {
+                    this.observerStatusUpdatedOrCrash(.PINTooShort)
+                    this.performAuthenticatorSelectionForSetupPin()
+                    return
+                }
+                if Int(pin.sizeInBytes()) > Int(fido.kPINMaxSizeInBytes) {
+                    this.observerStatusUpdatedOrCrash(.PINTooLong)
+                    this.performAuthenticatorSelectionForSetupPin()
+                    return
+                }
+                let command = fido.pin.encodeAsCBOR(fido.pin.KeyAgreementRequest(protocol: this.selectPinProtocol()))
+                this.log("setupPin: Sending ", base64String(command))
+                this.transact(command) { this, data in
+                    this.log("setupPin: Response ", base64String(data))
+                    this.continueSetupPinAfterGetKeyAgreement(data, pin)
+                }
+            }
+        )
         let handler = WebKit.AuthenticatorPinHandler { (pin: WTF.String) in
             precondition(WTF.RunLoop.isMain())
-            guard let this = weakThis.get() else {
+            guard token.markConsumed() else {
                 return
             }
-            let minPINLength = (Optional(fromCxx: this.info.minPINLength) ?? 4)
-            if UInt64(pin.length()) < UInt64(minPINLength) {
-                this.observerStatusUpdatedOrCrash(.PINTooShort)
-                this.performAuthenticatorSelectionForSetupPin()
-                return
-            }
-            if Int(pin.sizeInBytes()) > Int(fido.kPINMaxSizeInBytes) {
-                this.observerStatusUpdatedOrCrash(.PINTooLong)
-                this.performAuthenticatorSelectionForSetupPin()
-                return
-            }
-            let command = fido.pin.encodeAsCBOR(fido.pin.KeyAgreementRequest(protocol: this.selectPinProtocol()))
-            this.log("setupPin: Sending ", base64String(command))
-            this.transact(command) { this, data in
-                this.log("setupPin: Response ", base64String(data))
-                this.continueSetupPinAfterGetKeyAgreement(data, pin)
+            let pinIsNull = pin.isNull()
+            let pinText = pinIsNull ? "" : stringKeepingUnpairedSurrogates(pin)
+            // Safety: AuthenticatorPinHandler runs on the UIProcess main run loop, verified by precondition(WTF.RunLoop.isMain()).
+            MainActor.assumeIsolated {
+                guard let cont = PendingCtapCallbacks.takePin(token.id) else {
+                    return
+                }
+                cont(pinIsNull ? WTF.String() : WTF.String(pinText))
             }
         }
         requestPinFromObserver(true, minLength, consuming: handler)
@@ -992,7 +1200,10 @@ extension WebKit.CtapAuthenticator {
     // readCTAPGetAssertionResponse with the pending hmac-secret request.
     private func readGetAssertionResponse(_ data: cbor.Bytes) -> fido.AssertionResponsePtr {
         fido.readCTAPGetAssertionResponse(
-            data, .CrossPlatform, m_hmacSecretSharedKey, m_hmacSecretProtocol
+            data,
+            .CrossPlatform,
+            m_hmacSecretSharedKey,
+            m_hmacSecretProtocol
         )
     }
 

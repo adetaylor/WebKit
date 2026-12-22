@@ -183,7 +183,7 @@ extension WKWebsiteDataStore {
             return
         }
         guard let callback else {
-            store.setStatisticsTestingCallback(consuming: .init())
+            store.clearStatisticsTestingCallback()
             return
         }
         store.setStatisticsTestingCallback(

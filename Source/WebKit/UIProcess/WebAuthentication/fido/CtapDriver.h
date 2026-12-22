@@ -33,9 +33,30 @@
 #include <wtf/Function.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/RunLoop.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit {
+
+// Safety: DefaultWeakPtrImpl is ThreadSafeRefCounted, and both construction and get() enforce RELEASE_ASSERT(RunLoop::isMain()).
+template<typename T>
+class SWIFT_UNCHECKED_SENDABLE MainRunLoopWeakPtr {
+public:
+    MainRunLoopWeakPtr(T* object, EnableWeakPtrThreadingAssertions shouldEnableAssertions = EnableWeakPtrThreadingAssertions::Yes)
+        : m_weakPtr(object, shouldEnableAssertions)
+    {
+        RELEASE_ASSERT(RunLoop::isMain());
+    }
+    T* get() const
+    {
+        RELEASE_ASSERT(RunLoop::isMain());
+        return m_weakPtr.get();
+    }
+
+private:
+    WeakPtr<T> m_weakPtr;
+};
 
 class CtapDriver : public RefCountedAndCanMakeWeakPtr<CtapDriver> {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(CtapDriver);

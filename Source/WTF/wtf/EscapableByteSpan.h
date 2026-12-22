@@ -96,6 +96,9 @@ public:
         count().fetch_add(1, std::memory_order_relaxed);
     }
 
+#if defined(__swift__)
+    EscapableByteSpan() = delete;
+#endif
     EscapableByteSpan(EscapableByteSpan&&) = delete;
     EscapableByteSpan& operator=(const EscapableByteSpan&) = delete;
     EscapableByteSpan& operator=(EscapableByteSpan&&) = delete;
@@ -120,7 +123,7 @@ public:
     SpanUInt8 span() const LIFETIME_BOUND { return m_span; }
 
 private:
-    using Count = std::atomic<unsigned>;
+    using Count = std::atomic<size_t>;
     using RootRef = std::reference_wrapper<const EscapableByteSpan>;
 
     static const EscapableByteSpan& rootOf(const EscapableByteSpan& bytes LIFETIME_BOUND)

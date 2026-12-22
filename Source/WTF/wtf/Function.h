@@ -62,6 +62,12 @@ struct SwiftClosureResultFrame {
 #define WTF_FUNCTION_SWIFT_UNAVAILABLE
 #endif
 
+#if defined(__swift__)
+#define WTF_FUNCTION_BLOCK_SENDABLE __attribute__((swift_attr("@Sendable")))
+#else
+#define WTF_FUNCTION_BLOCK_SENDABLE
+#endif
+
 namespace Detail {
 
 class CallableWrapperAllocatorBase {
@@ -102,10 +108,10 @@ class Function<Out(In...)> {
 public:
     using Impl = Detail::CallableWrapperBase<Out, In...>;
 
-    // Swift makes a Function only with init(sendable:) (WTFFunction+Extras.swift): never an empty one, which cannot
-    // be called, nor one from a closure that is not Sendable.
-    WTF_FUNCTION_SWIFT_UNAVAILABLE Function() = default;
-    WTF_FUNCTION_SWIFT_UNAVAILABLE Function(std::nullptr_t) { }
+    // Swift makes a Function only with init(sendable:) (WTFFunction+Extras.swift) or a @Sendable block: never an empty one,
+    // which cannot be called, nor one from a closure that is not Sendable.
+    SWIFT_UNAVAILABLE_IN_SWIFT Function() = default;
+    SWIFT_UNAVAILABLE_IN_SWIFT Function(std::nullptr_t) { }
 
     template<typename CallableType>
         requires (!(std::is_pointer_v<CallableType> && std::is_function_v<typename std::remove_pointer_t<CallableType>>) && std::is_rvalue_reference_v<CallableType&&>)
@@ -125,7 +131,7 @@ public:
     Function(Out (^block)(In... args)) = delete;
 #else
     __attribute__((swift_attr("@_disfavoredOverload")))
-    Function(Out (^ WTF_NONNULL block)(In... args))
+    Function(Out (^ WTF_NONNULL WTF_FUNCTION_BLOCK_SENDABLE block)(In... args))
         // Move a copy of the block: under ARC, moving from the strong parameter itself sets it to nil, which would fail
         // the assertion below for every block.
         : m_callableWrapper(makeCallableWrapper(static_cast<Out (^ WTF_NONNULL)(In...)>(block)))
@@ -185,7 +191,7 @@ public:
         return *this;
     }
 
-    [[nodiscard]] Impl* leak()
+    [[nodiscard]] SWIFT_UNSAFE Impl* leak()
     {
         return m_callableWrapper.release();
     }

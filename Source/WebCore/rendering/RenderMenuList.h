@@ -44,6 +44,7 @@ public:
     uint32_t checkedPtrCountWithoutThreadCheck() const { return RenderFlexibleBox::checkedPtrCountWithoutThreadCheck(); }
     SWIFT_UNSAFE void incrementCheckedPtrCount() const { RenderFlexibleBox::incrementCheckedPtrCount(); }
     SWIFT_UNSAFE void decrementCheckedPtrCount() const { RenderFlexibleBox::decrementCheckedPtrCount(); }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie() { RenderFlexibleBox::poisonCheckedPtrZombie(); }
     SWIFT_UNSAFE void setDidBeginCheckedPtrDeletion() { RenderFlexibleBox::setDidBeginCheckedPtrDeletion(); }
 
     void setOptionsChanged(bool changed) { m_needsOptionsWidthUpdate = changed; }

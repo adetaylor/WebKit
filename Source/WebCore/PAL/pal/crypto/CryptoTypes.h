@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <span>
 #include <wtf/EscapableByteSpan.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 
 namespace PAL::Crypto {
@@ -36,7 +37,7 @@ using VectorUInt8 = WTF::VectorUInt8;
 
 using SpanConstUInt8 = std::span<const uint8_t>;
 
-enum class CryptoDigestHashFunction: int {
+enum class SWIFT_CLOSED_ENUM CryptoDigestHashFunction : int {
     SHA_1,
     DEPRECATED_SHA_224,
     SHA_256,
@@ -44,7 +45,7 @@ enum class CryptoDigestHashFunction: int {
     SHA_512,
 };
 
-enum class Error: int {
+enum class SWIFT_CLOSED_ENUM Error : int {
     Success = 0,
     WrongTagSize,
     EncryptionFailed,
@@ -69,18 +70,18 @@ struct CryptoOperationReturnValue {
     VectorUInt8 result;
 };
 
-enum class ECNamedCurve : uint8_t {
+enum class SWIFT_CLOSED_ENUM ECNamedCurve : uint8_t {
     P256,
     P384,
     P521,
 };
 
-enum class EdSigningAlgorithm : uint8_t {
+enum class SWIFT_CLOSED_ENUM EdSigningAlgorithm : uint8_t {
     ED25519,
     ED448,
 };
 
-enum class EdKeyAgreementAlgorithm : uint8_t {
+enum class SWIFT_CLOSED_ENUM EdKeyAgreementAlgorithm : uint8_t {
     X25519,
     X448,
 };

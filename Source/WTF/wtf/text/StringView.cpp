@@ -448,7 +448,7 @@ void getCharactersWithASCIICaseInternal(StringView::CaseConvertType type, std::s
 
 void StringView::getCharactersWithASCIICase(CaseConvertType type, std::span<Latin1Character> destination) const
 {
-    ASSERT(is8Bit());
+    RELEASE_ASSERT(is8Bit());
     getCharactersWithASCIICaseInternal(type, destination, span8());
 }
 

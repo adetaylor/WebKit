@@ -174,6 +174,16 @@ TEST(WTF_BorrowDeathTest, MAYBE_ASSERT_ENABLED_DEATH_TEST(HeapAllocatedBorrowCra
     };
     ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
 }
+
+TEST(WTF_BorrowDeathTest, AssignmentWhileBorrowedCrashes)
+{
+    auto shouldCrash = [] {
+        Borrowable target;
+        Borrow borrow { target };
+        target = Borrowable { };
+    };
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
 #endif
 
 } // namespace TestWebKitAPI

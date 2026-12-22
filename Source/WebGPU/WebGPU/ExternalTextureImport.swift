@@ -389,7 +389,7 @@ private func isIntelDevice(_ deviceImpl: DeviceImpl) -> Bool {
 func setIOSurfaceOwnershipIdentity(_ surface: IOSurfaceRef, _ deviceImpl: DeviceImpl) {
     let webProcessID = deviceImpl.webProcessIdentity()
     withExtendedLifetime(webProcessID) {
-        let port = webProcessID.sendRight()
+        let port = unsafe webProcessID.sendRight()
         if port != MACH_PORT_NULL {
             _ = IOSurfaceSetOwnershipIdentity(surface, port, IOSurfaceMemoryLedgerTags.graphics.rawValue, 0)
         }

@@ -157,9 +157,14 @@ extension WebCore.SourceBufferParserAVFObjC {
     // The delegate's targets (Swift-only). Each is called by the listener for the parser it was made for.
     func didParseStreamDataAsAsset(_ asset: AVAsset) {
         log(.Info, "didParseStreamDataAsAsset", "\(asset)")
+        let retainedAsset = WebCore.RetainedAVAsset(asset)
         callOnClientThread(
             .init { [self] in
-                provideInitializationSegment(asset)
+                withExtendedLifetime(retainedAsset) {
+                    if let asset = retainedAsset.get() {
+                        provideInitializationSegment(asset)
+                    }
+                }
             }
         )
     }
@@ -201,17 +206,22 @@ extension WebCore.SourceBufferParserAVFObjC {
         setLastErrorCode(Int32(truncatingIfNeeded: error.code))
     }
 
-    // The media type is converted once, here, and every sample the callback receives shares it.
+    // Convert on the client thread so non-atomic WTF::StringImpl refcounts never cross threads.
     func didProvideMediaDataForTrackID(_ trackID: UInt64, _ sampleBuffer: CMSampleBuffer, _ nsMediaType: NSString, _ flags: UInt) {
         log(.Info, "didProvideMediaDataForTrackID", "trackID = \(trackID), mediaType = \(nsMediaType)")
-        let mediaType = WTF.String(nsMediaType as CFString)
+        let mediaTypeName = nsMediaType as Swift.String
+        let retainedSample = WebCore.RetainedCMSampleBuffer(sampleBuffer)
         let offset = emptyEditOffset(trackID)
         callOnClientThread(
             .init { [self] in
                 guard hasDidProvideMediaDataCallback() else {
                     return
                 }
-                let mediaSample = WebCore.MediaSampleAVFObjC.create(sampleBuffer, trackID)
+                guard let sample = withExtendedLifetime(retainedSample, { retainedSample.get() }) else {
+                    return
+                }
+                let mediaType = WTF.String(mediaTypeName)
+                let mediaSample = WebCore.MediaSampleAVFObjC.create(sample, trackID)
                 if offset.isValid() && WTF.MediaTime.zero.isLess(than: offset) {
                     mediaSample.ptr().offsetTimestampsBy(offset)
                 }

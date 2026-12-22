@@ -154,6 +154,7 @@ using VoidExpected = std::expected<void, ProbeError>;
 int callIntBoolFunction(bool, IntBoolFunction&&);
 
 void callIntCompletionHandler(int, IntCompletionHandler&&);
+void callIntCompletionHandlerOnBackgroundThread(int, IntCompletionHandler&&);
 
 void callVoidCompletionHandler(VoidCompletionHandler&&);
 

@@ -198,8 +198,6 @@ final class Digest {
             return digest(data, Insecure.SHA1.self)
         case .DEPRECATED_SHA_224:
             fatalError("DEPRECATED_SHA_224 is not supported")
-        @unknown default:
-            fatalError("Unknown PAL.Crypto.CryptoDigestHashFunction enum case value: \(hashFunction.rawValue)")
         }
     }
 }
@@ -234,8 +232,6 @@ struct ECKey {
             key = .privateKey(.p384(P384.Signing.PrivateKey(compactRepresentable: true)))
         case .P521:
             key = .privateKey(.p521(P521.Signing.PrivateKey(compactRepresentable: true)))
-        @unknown default:
-            fatalError()
         }
     }
 
@@ -278,8 +274,6 @@ struct ECKey {
                 ECKey(internalKey: .publicKey(.p384(try P384.Signing.PublicKey(span: data))))
             case .P521:
                 ECKey(internalKey: .publicKey(.p521(try P521.Signing.PublicKey(span: data))))
-            @unknown default:
-                fatalError()
             }
         } catch {
             return nil
@@ -315,8 +309,6 @@ struct ECKey {
                 ECKey(publicKey: .p384(try P384.Signing.PublicKey(spanCompressed: data)))
             case .P521:
                 ECKey(publicKey: .p521(try P521.Signing.PublicKey(spanCompressed: data)))
-            @unknown default:
-                fatalError()
             }
         } catch {
             return nil
@@ -333,8 +325,6 @@ struct ECKey {
                 ECKey(privateKey: .p384(try P384.Signing.PrivateKey(span: data)))
             case .P521:
                 ECKey(privateKey: .p521(try P521.Signing.PrivateKey(span: data)))
-            @unknown default:
-                fatalError()
             }
         } catch {
             return nil
@@ -468,6 +458,7 @@ struct ECKey {
                     break
                 }
                 returnValue.errorCode = .InvalidArgument
+                return returnValue
             case .p384(let signing):
                 let scalar = try P384.KeyAgreement.PrivateKey(
                     rawRepresentation: signing.rawRepresentation
@@ -482,6 +473,7 @@ struct ECKey {
                     break
                 }
                 returnValue.errorCode = .InvalidArgument
+                return returnValue
             case .p521(let signing):
                 let scalar = try P521.KeyAgreement.PrivateKey(
                     rawRepresentation: signing.rawRepresentation
@@ -496,6 +488,7 @@ struct ECKey {
                     break
                 }
                 returnValue.errorCode = .InvalidArgument
+                return returnValue
             }
             returnValue.errorCode = .Success
         } catch {
@@ -514,8 +507,6 @@ final class EdKey {
             makeVectorUInt8(copying: Curve25519.Signing.PrivateKey().rawRepresentation)
         case .ED448:
             makeVectorUInt8(copying: Data(count: 0))
-        @unknown default:
-            fatalError()
         }
     }
 
@@ -526,8 +517,6 @@ final class EdKey {
             makeVectorUInt8(copying: Curve25519.KeyAgreement.PrivateKey().rawRepresentation)
         case .X448:
             makeVectorUInt8(copying: Data(count: 0))
-        @unknown default:
-            fatalError()
         }
     }
 
@@ -552,8 +541,6 @@ final class EdKey {
                 returnValue.errorCode = .Success
             case .ED448:
                 returnValue.errorCode = .UnsupportedAlgorithm
-            @unknown default:
-                fatalError()
             }
         } catch {
             returnValue.errorCode = .FailedToImport
@@ -582,8 +569,6 @@ final class EdKey {
                 returnValue.errorCode = .Success
             case .X448:
                 returnValue.errorCode = .UnsupportedAlgorithm
-            @unknown default:
-                fatalError()
             }
         } catch {
             returnValue.errorCode = .FailedToImport
@@ -608,8 +593,6 @@ final class EdKey {
                 return derivedPublicKey == importedPublicKey
             case .ED448:
                 return false
-            @unknown default:
-                fatalError()
             }
         } catch {
             return false
@@ -633,8 +616,6 @@ final class EdKey {
                 return derivedPublicKey == importedPublicKey
             case .X448:
                 return false
-            @unknown default:
-                fatalError()
             }
         } catch {
             return false
@@ -656,8 +637,6 @@ final class EdKey {
                 returnValue.errorCode = .Success
             case .ED448:
                 returnValue.errorCode = .UnsupportedAlgorithm
-            @unknown default:
-                fatalError()
             }
         } catch {
             returnValue.errorCode = .FailedToSign
@@ -682,11 +661,9 @@ final class EdKey {
                     ? .Success : .FailedToVerify
             case .ED448:
                 returnValue.errorCode = .UnsupportedAlgorithm
-            @unknown default:
-                fatalError()
             }
         } catch {
-            returnValue.errorCode = .FailedToSign
+            returnValue.errorCode = .FailedToVerify
         }
         return returnValue
     }
@@ -706,8 +683,6 @@ final class EdKey {
                 returnValue.errorCode = .Success
             case .X448:
                 returnValue.errorCode = .UnsupportedAlgorithm
-            @unknown default:
-                fatalError()
             }
         } catch {
             returnValue.errorCode = .FailedToDerive
@@ -736,8 +711,6 @@ final class HMAC {
             return makeVectorUInt8(copying: CryptoKit.HMAC<SHA512>.authenticationCode(for: data.asNonNullBytes, using: key))
         case .DEPRECATED_SHA_224:
             fatalError("DEPRECATED_SHA_224 is not supported")
-        @unknown default:
-            fatalError("Unknown PAL.Crypto.CryptoDigestHashFunction enum case value: \(hashFunction.rawValue)")
         }
     }
 
@@ -761,8 +734,6 @@ final class HMAC {
             return CryptoKit.HMAC<SHA512>.isValidAuthenticationCode(mac.asNonNullBytes, authenticating: data.asNonNullBytes, using: key)
         case .DEPRECATED_SHA_224:
             fatalError("DEPRECATED_SHA_224 is not supported")
-        @unknown default:
-            fatalError("Unknown PAL.CryptoDigestHashFunction enum case value: \(hashFunction.rawValue)")
         }
     }
 }
@@ -858,9 +829,6 @@ final class HKDF {
 
         case .DEPRECATED_SHA_224:
             fatalError("DEPRECATED_SHA_224 is not supported")
-
-        @unknown default:
-            fatalError("Unknown PAL.CryptoDigestHashFunction enum case value: \(hashFunction.rawValue)")
         }
 
         return returnValue
@@ -966,10 +934,10 @@ extension Curve25519.Signing.PublicKey {
     }
 
     func isValidSignature(signature: WTF.EscapableByteSpan, data: WTF.EscapableByteSpan) -> Bool {
-        if signature.isEmpty || data.isEmpty {
+        if signature.isEmpty {
             return false
         }
-        return self.isValidSignature(signature, for: data)
+        return self.isValidSignature(signature, for: data.asNonNullBytes)
     }
 }
 

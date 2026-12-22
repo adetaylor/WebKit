@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<pre id="out"></pre>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+let ok = true;
+// Overlong 8-bit label (> 63 bytes) must reject in O(1) with RangeError.
+try {
+    new TextDecoder("a".repeat(100000));
+    ok = false;
+} catch (e) {
+    ok = ok && (e instanceof RangeError);
+}
+try {
+    new TextDecoder("x".repeat(64));
+    ok = false;
+} catch (e) {
+    ok = ok && (e instanceof RangeError);
+}
+// Valid labels still decode cleanly.
+ok = ok && (new TextDecoder("utf-8").decode(new Uint8Array([72, 105])) === "Hi");
+ok = ok && (new TextDecoder("windows-1252").decode(new Uint8Array([0x80])) === "\u20AC");
+document.getElementById("out").textContent = ok ? "PASS" : "FAIL";
+</script>

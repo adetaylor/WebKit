@@ -135,23 +135,6 @@ extension WebKit.WebGPU.RemoteQueueProxy {
 
     @cxx
     @implementation
-    public func getNativeImage(_ videoFrame: WebCore.VideoFrame) -> WebCore.RefPtrNativeImage {
-        var nativeImage: WebCore.NativeImage? = nil
-        #if ENABLE_VIDEO && WTF_PLATFORM_COCOA && ENABLE_WEB_CODECS
-        // swift-format-ignore: NeverForceUnwrap
-        let videoFrameHeap = m_videoFrameObjectHeapProxy.get()!
-        WTF.callOnMainRunLoopAndWait(
-            consuming: .init({
-                // FIXME: WebGPU uploads the native image as is, so the rotation has to be applied in GPU process. Apply the rotation when drawing instead.
-                nativeImage = videoFrameHeap.getNativeImage(videoFrame, .Yes).get()
-            })
-        )
-        #endif
-        return WebCore.RefPtrNativeImage(nativeImage)
-    }
-
-    @cxx
-    @implementation
     public override func setLabel(_ label: WTF.String) {
         _ = Messages.RemoteQueue.sendSetLabel(streamClientConnection(), m_backing, label)
     }

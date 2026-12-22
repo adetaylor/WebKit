@@ -133,7 +133,8 @@ protected:
     DidProvideContentKeyRequestInitializationDataForTrackIDCallback m_didProvideContentKeyRequestInitializationDataForTrackIDCallback;
     DidProvideContentKeyRequestIdentifierForTrackIDCallback m_didProvideContentKeyRequestIdentifierForTrackIDCallback;
     DidUpdateFormatDescriptionForTrackIDCallback m_didUpdateFormatDescriptionForTrackIDCallback;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParser.swift");
+// Safety: ThreadSafeRefCounted base parser whose operations are serialized on the parser WorkQueue and callOnClientThread.
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_UNCHECKED_SENDABLE SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParser.swift");
 
 }
 

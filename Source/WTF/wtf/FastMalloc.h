@@ -695,10 +695,7 @@ void operator delete(T* object, std::destroying_delete_t, size_t size) { \
     object->T::~T(); \
     if (object->checkedPtrCountWithoutThreadCheck()) [[unlikely]] { \
         secureZeroBytes(*object); \
-        [](auto* ptr) { \
-            if constexpr (requires { ptr->poisonCheckedPtrZombie(); }) \
-                ptr->poisonCheckedPtrZombie(); \
-        }(object); \
+        object->poisonCheckedPtrZombie(); \
         return; \
     } \
     T::operator delete(object); \

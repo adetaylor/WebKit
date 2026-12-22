@@ -28,6 +28,7 @@
 
 #include <optional>
 #include <wtf/Assertions.h>
+#include <wtf/Threading.h>
 
 namespace SwiftCxxInteropTestbed {
 
@@ -155,6 +156,13 @@ int callIntBoolFunction(bool argument, IntBoolFunction&& function)
 void callIntCompletionHandler(int argument, IntCompletionHandler&& completionHandler)
 {
     completionHandler(argument);
+}
+
+void callIntCompletionHandlerOnBackgroundThread(int argument, IntCompletionHandler&& completionHandler)
+{
+    WTF::Thread::create("SwiftCxxInteropCrossThread"_s, [argument, completionHandler = WTF::move(completionHandler)] mutable {
+        completionHandler(argument);
+    })->waitForCompletion();
 }
 
 void callVoidCompletionHandler(VoidCompletionHandler&& completionHandler)

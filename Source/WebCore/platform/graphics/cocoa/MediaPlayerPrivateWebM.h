@@ -498,6 +498,10 @@ private:
     // WorkQueue on which the player is running.
     WorkQueue& runningQueue() const LIFETIME_BOUND { return m_runningQueue.get(); }
     void ensureOnRunningQueue(WebMPlayerTaskArgument);
+    void addVideoTrackOnMainThread(VideoTrackPrivateWebM&);
+    void addAudioTrackOnMainThread(AudioTrackPrivateWebM&);
+    void removeVideoTrackOnMainThread(VideoTrackPrivateWebM&);
+    void removeAudioTrackOnMainThread(AudioTrackPrivateWebM&);
     NODELETE MediaTime durationOnRunningQueue() const;
 
     Timer m_seekTimer WTF_GUARDED_BY_CAPABILITY(mainThread);
@@ -516,7 +520,9 @@ private:
     const MediaPlayerIdentifier m_playerIdentifier;
     const Ref<AudioVideoRenderer> m_renderer;
     const Ref<WorkQueue> m_runningQueue;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateWebM.swift");
+// Safety: ThreadSafeRefCounted player instance whose mutable members are explicitly confined to m_runningQueue,
+// mainThread, or std::atomic; cross-queue hops pass through ensureOnRunningQueue / ensureOnMainThread.
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_UNCHECKED_SENDABLE SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateWebM.swift");
 
 } // namespace WebCore
 

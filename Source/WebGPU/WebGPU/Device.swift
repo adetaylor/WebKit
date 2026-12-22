@@ -403,16 +403,13 @@ public final class DeviceImpl: GPUObjectReference, LinkedImpl {
     }
 
     private static func instanceHasWebProcess(_ adapter: AdapterImpl) -> Bool {
-        let webProcessID = adapter.webProcessIdentity()
-        return withExtendedLifetime(webProcessID) {
-            webProcessID.sendRight() != MACH_PORT_NULL
-        }
+        adapter.webProcessIdentity().isValid()
     }
 
     private static func setOwnerWithIdentity(_ resource: (any MTLResource)?, _ adapter: AdapterImpl) {
         let webProcessID = adapter.webProcessIdentity()
         withExtendedLifetime(webProcessID) {
-            let port = webProcessID.sendRight()
+            let port = unsafe webProcessID.sendRight()
             guard port != MACH_PORT_NULL, let resource, resource.responds(to: setOwnerWithIdentitySelector) else {
                 return
             }

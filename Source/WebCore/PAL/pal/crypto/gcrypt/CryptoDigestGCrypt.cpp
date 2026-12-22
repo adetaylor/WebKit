@@ -69,7 +69,7 @@ std::unique_ptr<CryptoDigest> CryptoDigest::create(CryptoDigest::Algorithm algor
 {
     int gcryptAlgorithm = getGcryptAlgorithm(algorithm);
 
-    std::unique_ptr<CryptoDigest> digest = WTF::makeUnique<CryptoDigest>();
+    std::unique_ptr<CryptoDigest> digest(new CryptoDigest);
     digest->m_context->algorithm = gcryptAlgorithm;
 
     gcry_md_open(&digest->m_context->md, gcryptAlgorithm, 0);

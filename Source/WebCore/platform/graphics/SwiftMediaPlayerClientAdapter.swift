@@ -34,8 +34,8 @@ import WebCore_Private.Core.MediaPlayer
 import WebCore_Private.Core.SharedBuffer
 import WebCore_Private.Core.VideoTrackPrivate
 
-// What a Swift MediaPlayerClient implements: the MediaPlayerClient members that SwiftMediaPlayerClientAdapter doesn't
-// answer from its fields. The callbacks without a result default to doing nothing, as in MediaPlayerClient.
+/// Delegate receiving MediaPlayerClient notifications on the main actor.
+@MainActor
 @_spi(WebKitGPU) public protocol MediaPlayerClientDelegate: AnyObject {
     func mediaPlayerNetworkStateChanged()
     func mediaPlayerReadyStateChanged()
@@ -175,10 +175,11 @@ private typealias MediaPlayerClientDelegateBox = SwiftDelegateBox<any MediaPlaye
     MediaPlayerClientDelegateBox.retained { delegate }
 }
 
+@MainActor
 extension WebCore.SwiftMediaPlayerClientAdapter {
     @cxx
     @implementation
-    static func releaseDelegateBox(_ box: UInt) {
+    nonisolated static func releaseDelegateBox(_ box: UInt) {
         // Safety: the box is the one makeSwiftMediaPlayerClientDelegateBox() retained for this adapter, which releases it once.
         unsafe MediaPlayerClientDelegateBox.release(box)
     }

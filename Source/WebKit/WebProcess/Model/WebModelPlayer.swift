@@ -1848,7 +1848,7 @@ extension WebKit.ModelDisplayBufferDisplayDelegate {
     @cxx
     @implementation
     override func display(_ layer: WebCore.PlatformCALayer) {
-        if m_displayBuffer.sendRight() != mach_port_t(MACH_PORT_NULL) {
+        if m_displayBuffer.isValid() {
             layer.setContentsFormat(m_contentsFormat)
             setDelegatedContents(layer)
         } else {

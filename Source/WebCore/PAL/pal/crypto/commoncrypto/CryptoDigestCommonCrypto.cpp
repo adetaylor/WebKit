@@ -39,7 +39,7 @@ namespace PAL::Crypto {
 struct CryptoDigestContext {
     WTF_MAKE_STRUCT_TZONE_ALLOCATED(CryptoDigestContext);
 
-    CryptoDigest::Algorithm algorithm;
+    CryptoDigest::Algorithm algorithm { CryptoDigest::Algorithm::SHA_256 };
     std::unique_ptr<pal::Digest> ccContext;
 };
 
@@ -76,7 +76,7 @@ static std::unique_ptr<pal::Digest> createCryptoDigest(CryptoDigest::Algorithm a
 
 std::unique_ptr<CryptoDigest> CryptoDigest::create(CryptoDigest::Algorithm algorithm)
 {
-    std::unique_ptr<CryptoDigest> digest = WTF::makeUnique<CryptoDigest>();
+    std::unique_ptr<CryptoDigest> digest(new CryptoDigest);
     ASSERT(digest->m_context);
     digest->m_context->algorithm = algorithm;
     digest->m_context->ccContext = createCryptoDigest(algorithm);

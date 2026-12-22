@@ -881,8 +881,11 @@ extension WebCore.MediaPlayerPrivateWebM {
     @cxx
     @implementation
     func trackDidChangeSelected(_ track: WebCore.VideoTrackPrivate, _ selected: Bool) {
+        trackDidChangeSelectedByID(track.id(), selected)
+    }
+
+    private func trackDidChangeSelectedByID(_ trackId: UInt64, _ selected: Bool) {
         assert(m_runningQueue.get().isCurrent())
-        let trackId = track.id()
         if !hasTrackBuffer(trackId) {
             return
         }
@@ -910,8 +913,11 @@ extension WebCore.MediaPlayerPrivateWebM {
     @cxx
     @implementation
     func trackDidChangeEnabled(_ track: WebCore.AudioTrackPrivate, _ enabled: Bool) {
+        trackDidChangeEnabledByID(track.id(), enabled)
+    }
+
+    private func trackDidChangeEnabledByID(_ trackId: UInt64, _ enabled: Bool) {
         assert(m_runningQueue.get().isCurrent())
-        let trackId = track.id()
         if !hasTrackBuffer(trackId) {
             return
         }
@@ -973,19 +979,12 @@ extension WebCore.MediaPlayerPrivateWebM {
     @cxx
     @implementation
     func clearTracks() {
-        let weakThis = weakThisForSwift()
         for videoTrack in m_videoTracks {
             guard let track = videoTrack.get() else {
                 preconditionFailure("clearTracks: a null video track")
             }
-            track.setSelectedChangedCallback(consuming: .init())
-            WTF.ensureOnMainThread(
-                consuming: .init {
-                    if let player = weakThis.get().get()?.m_player.get().get() {
-                        player.removeVideoTrack(track)
-                    }
-                }
-            )
+            track.clearSelectedChangedCallback()
+            removeVideoTrackOnMainThread(track)
         }
         m_videoTracks.clear()
         setVideoFrameHasAlphaAtomic(false)
@@ -993,14 +992,8 @@ extension WebCore.MediaPlayerPrivateWebM {
             guard let track = audioTrack.get() else {
                 preconditionFailure("clearTracks: a null audio track")
             }
-            track.setEnabledChangedCallback(consuming: .init())
-            WTF.ensureOnMainThread(
-                consuming: .init {
-                    if let player = weakThis.get().get()?.m_player.get().get() {
-                        player.removeAudioTrack(track)
-                    }
-                }
-            )
+            track.clearEnabledChangedCallback()
+            removeAudioTrackOnMainThread(track)
         }
         m_audioTracks.clear()
     }
@@ -1298,6 +1291,7 @@ extension WebCore.MediaPlayerPrivateWebM {
             #endif
             addTrackBuffer(track.id(), WebCore.WebMPlayerMediaDescriptionArgument(consuming: videoTrackInfo.description))
             let selectedChangedCallback: VideoTrackSelectedChangedBlock = { track, selected in
+                let trackId = track.id()
                 guard let protectedThis = weakThis.get().get() else {
                     return
                 }
@@ -1306,7 +1300,7 @@ extension WebCore.MediaPlayerPrivateWebM {
                         WebCore.WebMPlayerTaskArgument(
                             consuming: .init {
                                 if let protectedThis = weakThis.get().get() {
-                                    protectedThis.trackDidChangeSelected(track, selected)
+                                    protectedThis.trackDidChangeSelectedByID(trackId, selected)
                                 }
                             }
                         )
@@ -1328,13 +1322,7 @@ extension WebCore.MediaPlayerPrivateWebM {
                 setVideoFrameHasAlphaAtomic(track.hasAlpha())
             }
             m_videoTracks.append(consuming: .init(track))
-            WTF.ensureOnMainThread(
-                consuming: .init {
-                    if let player = weakThis.get().get()?.m_player.get().get() {
-                        player.addVideoTrack(track)
-                    }
-                }
-            )
+            addVideoTrackOnMainThread(track)
         }
         for audioTrackInfo in segment.audioTracks {
             // Safety: segment comes only from m_parser, whose audio tracks are all AudioTrackPrivateWebM (SourceBufferParserWebM.cpp:523);
@@ -1344,6 +1332,7 @@ extension WebCore.MediaPlayerPrivateWebM {
             }
             addTrackBuffer(track.id(), WebCore.WebMPlayerMediaDescriptionArgument(consuming: audioTrackInfo.description))
             let enabledChangedCallback: AudioTrackEnabledChangedBlock = { track, enabled in
+                let trackId = track.id()
                 guard let protectedThis = weakThis.get().get() else {
                     return
                 }
@@ -1352,7 +1341,7 @@ extension WebCore.MediaPlayerPrivateWebM {
                         WebCore.WebMPlayerTaskArgument(
                             consuming: .init {
                                 if let protectedThis = weakThis.get().get() {
-                                    protectedThis.trackDidChangeEnabled(track, enabled)
+                                    protectedThis.trackDidChangeEnabledByID(trackId, enabled)
                                 }
                             }
                         )
@@ -1365,13 +1354,7 @@ extension WebCore.MediaPlayerPrivateWebM {
                 track.setEnabled(true)
             }
             m_audioTracks.append(consuming: .init(track))
-            WTF.ensureOnMainThread(
-                consuming: .init {
-                    if let player = weakThis.get().get()?.m_player.get().get() {
-                        player.addAudioTrack(track)
-                    }
-                }
-            )
+            addAudioTrackOnMainThread(track)
         }
         if segment.duration.isValid() {
             setDuration(segment.duration)
@@ -1597,7 +1580,7 @@ extension WebCore.MediaPlayerPrivateWebM {
         assert(WTF.isMainThread())
         m_isGatheringVideoFrameMetadata = false
         m_videoFrameMetadata = .init()
-        m_renderer.get().notifyWhenHasAvailableVideoFrame(consuming: .init())
+        m_renderer.get().clearAvailableVideoFrameCallback()
     }
 
     @cxx

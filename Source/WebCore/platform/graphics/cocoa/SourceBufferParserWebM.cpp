@@ -1247,6 +1247,30 @@ std::expected<void, PlatformMediaError> SourceBufferParserWebM::appendData(Ref<c
     return { };
 }
 
+void SourceBufferParserWebM::parsedInitializationData(SourceBufferParser::InitializationSegment&& segment)
+{
+    m_callOnClientThreadCallback([protectedThis = Ref { *this }, segment = WTF::move(segment)] mutable {
+        if (protectedThis->m_didParseInitializationDataCallback)
+            protectedThis->m_didParseInitializationDataCallback(WTF::move(segment));
+    });
+}
+
+void SourceBufferParserWebM::contentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&& keyID, uint64_t trackID)
+{
+    m_callOnClientThreadCallback([protectedThis = Ref { *this }, keyID = WTF::move(keyID), trackID] mutable {
+        if (protectedThis->m_didProvideContentKeyRequestInitializationDataForTrackIDCallback)
+            protectedThis->m_didProvideContentKeyRequestInitializationDataForTrackIDCallback(WTF::move(keyID), trackID);
+    });
+}
+
+void SourceBufferParserWebM::formatDescriptionChangedForTrackID(Ref<TrackInfo>&& description, uint64_t trackID)
+{
+    m_callOnClientThreadCallback([protectedThis = Ref { *this }, description = WTF::move(description), trackID] mutable {
+        if (protectedThis->m_didUpdateFormatDescriptionForTrackIDCallback)
+            protectedThis->m_didUpdateFormatDescriptionForTrackIDCallback(WTF::move(description), trackID);
+    });
+}
+
 WTFLogChannel& SourceBufferParserWebM::logChannel() const
 {
     return JOIN_LOG_CHANNEL_WITH_PREFIX(LOG_CHANNEL_PREFIX, Media);

@@ -131,7 +131,7 @@ extension WebKit.NetworkProcessProxy {
             currentQuota,
             currentSize,
             spaceRequired,
-            consuming: .init(isolation: nil) { quota in
+            consuming: .init { quota in
                 if let quota = Optional(fromCxx: quota) {
                     reply.complete(UInt64(quota))
                     return

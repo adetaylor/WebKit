@@ -874,7 +874,7 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         var pending = Optional(reply)
         Self.BitmapImagePromiseSettler.whenSettled(
             renderer.renderer.currentBitmapImage(),
-            consuming: .init(isolation: nil) { result in
+            consuming: .init { result in
                 if let reply = pending.take() {
                     reply.send { Self.encodeCurrentBitmapImageReply($0, result) }
                 }
@@ -896,7 +896,7 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         var pending = Optional(reply)
         Self.HostingContextPromiseSettler.whenSettled(
             hostingContextRequest(identifier.rawValue),
-            consuming: .init(isolation: nil) { result in
+            consuming: .init { result in
                 if let reply = pending.take() {
                     // A rejected request replies with an empty hosting context.
                     let hostingContext = (try? result.value) ?? WebCore.HostingContext()
@@ -976,7 +976,7 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         var pending = Optional(reply)
         Self.MediaPromiseSettler.whenSettled(
             renderer.renderer.setInitData(IPC.takeDecoded(initData)),
-            consuming: .init(isolation: nil) { result in
+            consuming: .init { result in
                 if let reply = pending.take() {
                     reply.send { CxxEncodedReplies.RemoteAudioVideoRendererProxyManager.encodeSetInitDataReply($0, result) }
                 }

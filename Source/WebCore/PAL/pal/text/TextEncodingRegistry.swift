@@ -44,9 +44,8 @@ extension WTF.ASCIILiteral {
 // The answers are `let` data, and the names that lead to them too (TextEncodingExtendedNames.swift has the extended ones). A
 // lookup folds ASCII case and takes the first name that matches: a name that is listed twice keeps its first answer.
 
-/// The name an encoding has when no ICU converter decodes it: a null ASCIILiteral, taken from the not-found answer
-/// because `ASCIILiteral()` is imported as unsafe.
-private let noICUConverterName = PAL.textEncodingNotFound.icuConverterName
+/// The name an encoding has when no ICU converter decodes it: a non-null empty ASCIILiteral.
+private let noICUConverterName = ASCIILiteral("")
 
 /// The answer for the canonical name `name`, decoded by the codec of `kind`, with neither flag.
 private func encodingLookup(_ name: StaticString, _ kind: PAL.TextCodecKind) -> PAL.TextEncodingLookup {
@@ -238,7 +237,7 @@ private let baseAndExtendedTable: EncodingNameTable = {
         var icuConverterName = noICUConverterName
         if codec.kind == .ICU {
             icuConverterName = PAL.resolveICUConverterName(ASCIILiteral(group.name))
-            if icuConverterName.isNull() {
+            if icuConverterName.isEmpty() {
                 codec = PAL.TextCodecID(kind: .UTF8, singleByte: .ISO_8859_3, cjk: .EUC_JP)
             }
         }
@@ -267,7 +266,7 @@ private let baseAndExtendedTable: EncodingNameTable = {
 private let extendedNameUsed = Atomic<Bool>(false)
 
 private func textEncodingLookup<Unit: FixedWidthInteger & UnsignedInteger>(_ name: Span<Unit>) -> PAL.TextEncodingLookup {
-    if name.isEmpty {
+    if name.isEmpty || name.count > 63 {
         return PAL.textEncodingNotFound
     }
     // One pass: the hash of the folded name, for both tables, and whether any character is not ASCII (a bit above
@@ -323,9 +322,6 @@ public func textEncodingLookup8(_ name: Span<UInt8>) -> PAL.TextEncodingLookup {
 public func textEncodingCanonicalID16(_ name: PAL.TextCodecUTF16Span) -> PAL.TextEncodingLookup {
     // Safety: the caller keeps the name alive and unchanged for the call.
     let characters = unsafe Span<UInt16>(_unsafeCxxSpan: name)
-    if characters.count > 63 {
-        return PAL.textEncodingNotFound
-    }
     return textEncodingLookup(characters)
 }
 

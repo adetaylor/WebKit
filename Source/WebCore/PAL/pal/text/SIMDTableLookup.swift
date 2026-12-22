@@ -109,38 +109,16 @@ func neon_tbx(
   )
   return result
 #else
-  // Scalar gather fallback
-  var result = initialValue
-  withUnsafeBytes(of: table) {
-    let src = RawSpan(_unsafeBytes: $0)
-    withUnsafeBytes(of: index) {
-      let idx = RawSpan(_unsafeBytes: $0)
-      withUnsafeMutableBytes(of: &result) {
-        var dst = MutableRawSpan(_unsafeBytes: $0)
-        neon_tbxScalar(into: &dst, from: src, index: idx)
-      }
+    // Safe lane-indexed scalar gather fallback (no unsafe buffer pointers or unchecked subscripts).
+    var result = initialValue
+    for i in 0..<16 {
+        let idx = Int(index[i])
+        if idx < 16 {
+            result[i] = table[idx]
+        }
     }
-  }
-  return result
+    return result
 #endif
 }
 
 import Builtin
-
-#if !(arch(arm64) || (arch(x86_64) || arch(i386)) && HAVE_SSSE3)
-// Out-of-line scalar fallback for TBL and TBX
-@inline(never)
-internal func neon_tbxScalar(
-    into result: inout MutableRawSpan,
-    from table: RawSpan,
-    index: RawSpan
-) {
-  precondition(result.byteCount == index.byteCount)
-  for i in 0..<index.byteCount {
-    let idx = Int(index[unchecked: i])
-    if idx < table.byteCount {
-      result[unchecked: i] = table[unchecked: idx]
-    }
-  }
-}
-#endif

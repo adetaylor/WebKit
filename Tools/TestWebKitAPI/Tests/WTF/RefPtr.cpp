@@ -793,4 +793,21 @@ TEST(WTF_RefPtr, DowncastAndDynamicDowncast)
     EXPECT_EQ(unmatchedPtr.get(), base.ptr());
 }
 
+#if !PLATFORM(PLAYSTATION)
+TEST(WTF_RefPtrDeathTest, NullDereferenceAndReleaseNonNullTrap)
+{
+    auto derefNull = [] {
+        RefPtr<RefPtrCastBase> empty;
+        UNUSED_PARAM(*empty);
+    };
+    ASSERT_DEATH_IF_SUPPORTED(derefNull(), "");
+
+    auto releaseNonNullOnEmpty = [] {
+        RefPtr<RefPtrCastBase> empty;
+        UNUSED_PARAM(empty.releaseNonNull());
+    };
+    ASSERT_DEATH_IF_SUPPORTED(releaseNonNullOnEmpty(), "");
+}
+#endif
+
 } // namespace TestWebKitAPI

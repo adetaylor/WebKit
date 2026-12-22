@@ -53,8 +53,9 @@ public:
     WTF_EXPORT_PRIVATE MachSendRight& operator=(MachSendRight&&);
 
     explicit operator bool() const { return m_port != MACH_PORT_NULL; }
+    bool isValid() const { return m_port != MACH_PORT_NULL; }
 
-    mach_port_t sendRight() const LIFETIME_BOUND { return m_port; }
+    SWIFT_UNSAFE mach_port_t sendRight() const LIFETIME_BOUND { return m_port; }
 
     NODELETE [[nodiscard]] WTF_EXPORT_PRIVATE mach_port_t leakSendRight();
 

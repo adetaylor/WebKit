@@ -162,12 +162,19 @@ extension CxxCompletionHandlerBase where Self: ~Copyable {
             },
             destroy: { context in
                 // Safety: context is the box retained once below, released here once by the C++ owner.
-                unsafe Unmanaged<AnyObject>.fromOpaque(context).release()
+                let box = unsafe Unmanaged<SwiftClosureBoxBase>.fromOpaque(context).takeRetainedValue()
+                box.willDestroy()
             },
             // Safety: the retain is released once by destroy, as the comment above says.
             context: unsafe Unmanaged.passRetained(box).toOpaque()
         )
     }
+}
+
+/// Sentinel passed as `isolation: nil` to require a `@Sendable` closure at compile time when constructing a
+/// cross-thread completion handler.
+struct CrossThreadIsolation: ExpressibleByNilLiteral, Sendable {
+    init(nilLiteral: ()) {}
 }
 
 extension CxxCompletionHandler where Self: ~Copyable {
@@ -183,17 +190,29 @@ extension CxxCompletionHandler where Self: ~Copyable {
     // C++ calls, where #isolation is nil, so this form records none; a caller with an isolation passes it.
     @safe
     init(_ body: @escaping (Argument) -> Void) {
-        self.init(box: SwiftCopyingClosureBox(isolation: nil, body))
+        self.init(box: SwiftCopyingClosureBox(isolation: nil, isSendable: false, body))
     }
 
     @safe
+    @_disfavoredOverload
     init(isolation: isolated (any Actor)?, _ body: @escaping (Argument) -> Void) {
-        self.init(box: SwiftCopyingClosureBox(isolation: isolation, body))
+        self.init(box: SwiftCopyingClosureBox(isolation: isolation, isSendable: false, body))
+    }
+
+    @safe
+    init(isolation: CrossThreadIsolation, _ body: @escaping @Sendable (Argument) -> Void) {
+        self.init(box: SwiftCopyingClosureBox(isolation: nil, isSendable: true, body))
     }
 #else
     @safe
+    @_disfavoredOverload
     init(isolation: isolated (any Actor)? = #isolation, _ body: @escaping (Argument) -> Void) {
-        self.init(box: SwiftCopyingClosureBox(isolation: isolation, body))
+        self.init(box: SwiftCopyingClosureBox(isolation: isolation, isSendable: false, body))
+    }
+
+    @safe
+    init(isolation: CrossThreadIsolation, _ body: @escaping @Sendable (Argument) -> Void) {
+        self.init(box: SwiftCopyingClosureBox(isolation: nil, isSendable: true, body))
     }
 #endif
 }
@@ -211,17 +230,29 @@ extension CxxConsumingCompletionHandler where Self: ~Copyable {
     // C++ calls, where #isolation is nil, so this form records none; a caller with an isolation passes it.
     @safe
     init(_ body: @escaping (consuming Argument) -> Void) {
-        self.init(box: SwiftTakingClosureBox(isolation: nil, body))
+        self.init(box: SwiftTakingClosureBox(isolation: nil, isSendable: false, body))
     }
 
     @safe
+    @_disfavoredOverload
     init(isolation: isolated (any Actor)?, _ body: @escaping (consuming Argument) -> Void) {
-        self.init(box: SwiftTakingClosureBox(isolation: isolation, body))
+        self.init(box: SwiftTakingClosureBox(isolation: isolation, isSendable: false, body))
+    }
+
+    @safe
+    init(isolation: CrossThreadIsolation, _ body: @escaping @Sendable (consuming Argument) -> Void) {
+        self.init(box: SwiftTakingClosureBox(isolation: nil, isSendable: true, body))
     }
 #else
     @safe
+    @_disfavoredOverload
     init(isolation: isolated (any Actor)? = #isolation, _ body: @escaping (consuming Argument) -> Void) {
-        self.init(box: SwiftTakingClosureBox(isolation: isolation, body))
+        self.init(box: SwiftTakingClosureBox(isolation: isolation, isSendable: false, body))
+    }
+
+    @safe
+    init(isolation: CrossThreadIsolation, _ body: @escaping @Sendable (consuming Argument) -> Void) {
+        self.init(box: SwiftTakingClosureBox(isolation: nil, isSendable: true, body))
     }
 #endif
 }
@@ -235,7 +266,7 @@ extension CxxCompletionHandler where Self: ~Copyable, Argument: Sendable {
     /// - Parameter continuation: A continuation vended by `withCheckedContinuation`.
     @safe
     init(_ continuation: CheckedContinuation<Argument, some Error>) {
-        self.init { continuation.resume(returning: $0) }
+        self.init(isolation: nil) { continuation.resume(returning: $0) }
     }
 }
 
@@ -252,17 +283,29 @@ extension CxxVoidCompletionHandler where Self: ~Copyable {
     // C++ calls, where #isolation is nil, so this form records none; a caller with an isolation passes it.
     @safe
     init(_ body: @escaping () -> Void) {
-        self.init(box: SwiftVoidClosureBox(isolation: nil, body))
+        self.init(box: SwiftVoidClosureBox(isolation: nil, isSendable: false, body))
     }
 
     @safe
+    @_disfavoredOverload
     init(isolation: isolated (any Actor)?, _ body: @escaping () -> Void) {
-        self.init(box: SwiftVoidClosureBox(isolation: isolation, body))
+        self.init(box: SwiftVoidClosureBox(isolation: isolation, isSendable: false, body))
+    }
+
+    @safe
+    init(isolation: CrossThreadIsolation, _ body: @escaping @Sendable () -> Void) {
+        self.init(box: SwiftVoidClosureBox(isolation: nil, isSendable: true, body))
     }
 #else
     @safe
+    @_disfavoredOverload
     init(isolation: isolated (any Actor)? = #isolation, _ body: @escaping () -> Void) {
-        self.init(box: SwiftVoidClosureBox(isolation: isolation, body))
+        self.init(box: SwiftVoidClosureBox(isolation: isolation, isSendable: false, body))
+    }
+
+    @safe
+    init(isolation: CrossThreadIsolation, _ body: @escaping @Sendable () -> Void) {
+        self.init(box: SwiftVoidClosureBox(isolation: nil, isSendable: true, body))
     }
 #endif
 
@@ -274,57 +317,95 @@ extension CxxVoidCompletionHandler where Self: ~Copyable {
     /// - Parameter continuation: A continuation vended by `withCheckedContinuation`.
     @safe
     init(_ continuation: CheckedContinuation<Void, some Error>) {
-        self.init { continuation.resume() }
+        self.init(isolation: nil) { continuation.resume() }
     }
 }
 
 private class SwiftClosureBoxBase {
     private let isolation: (any Actor)?
+    private let isSendable: Bool
+    private let creationThreadUID: UInt32
 
-    init(isolation: (any Actor)?) {
+    init(isolation: (any Actor)?, isSendable: Bool) {
         self.isolation = isolation
+        self.isSendable = isSendable
+        self.creationThreadUID = isSendable ? 0 : WTF.currentCompletionHandlerThreadUID()
     }
 
     func call(with argument: UnsafeMutableRawPointer?) {
         preconditionFailure("Subclasses must override call(with:)")
     }
 
+    func willDestroy() {
+        preconditionFailure("Subclasses must override willDestroy()")
+    }
+
     final func checkIsolation() {
+        guard !isSendable else {
+            return
+        }
 #if hasFeature(Embedded)
         // Embedded Swift has no preconditionIsolated(). The main actor's isolation is the main thread
         // (SwiftEmbeddedMainRunLoop.cpp), so this checks for it; another actor's is not checked.
         if let isolation, isolation === MainActor.shared {
-            precondition(WTF.isMainThread(), "A completion handler must be invoked on the isolation that created it")
+            precondition(WTF.isMainThread(), "A completion handler must be invoked and destroyed on the isolation that created it")
+        } else if isolation == nil {
+            precondition(
+                WTF.currentCompletionHandlerThreadUID() == creationThreadUID,
+                "A non-Sendable completion handler must be invoked and destroyed on the thread that created it"
+            )
         }
 #else
-        isolation?.preconditionIsolated("A completion handler must be invoked on the isolation that created it")
+        if let isolation {
+            isolation.preconditionIsolated("A completion handler must be invoked and destroyed on the isolation that created it")
+        } else {
+            precondition(
+                WTF.currentCompletionHandlerThreadUID() == creationThreadUID,
+                "A non-Sendable completion handler must be invoked and destroyed on the thread that created it"
+            )
+        }
 #endif
     }
 }
 
 private final class SwiftVoidClosureBox: SwiftClosureBoxBase {
-    private let body: () -> Void
+    private var body: (() -> Void)?
 
-    init(isolation: (any Actor)?, _ body: @escaping () -> Void) {
+    init(isolation: (any Actor)?, isSendable: Bool, _ body: @escaping () -> Void) {
         self.body = body
-        super.init(isolation: isolation)
+        super.init(isolation: isolation, isSendable: isSendable)
+    }
+
+    override func willDestroy() {
+        if body != nil {
+            checkIsolation()
+        }
     }
 
     override func call(with pointer: UnsafeMutableRawPointer?) {
         // Safety: only compares the pointer with nil.
         unsafe precondition(pointer == nil)
         checkIsolation()
+        guard let body = body.take() else {
+            preconditionFailure("A completion handler cannot be invoked more than once")
+        }
         body()
     }
 }
 
 /// Copies the argument out of the pointer C++ supplied, leaving C++ to destroy its own object.
 private final class SwiftCopyingClosureBox<Argument>: SwiftClosureBoxBase {
-    private let body: (Argument) -> Void
+    private var body: ((Argument) -> Void)?
 
-    init(isolation: (any Actor)?, _ body: @escaping (Argument) -> Void) {
+    init(isolation: (any Actor)?, isSendable: Bool, _ body: @escaping (Argument) -> Void) {
         self.body = body
-        super.init(isolation: isolation)
+        super.init(isolation: isolation, isSendable: isSendable)
+    }
+
+    override func willDestroy() {
+        if body != nil {
+            checkIsolation()
+        }
     }
 
     override func call(with pointer: UnsafeMutableRawPointer?) {
@@ -334,6 +415,9 @@ private final class SwiftCopyingClosureBox<Argument>: SwiftClosureBoxBase {
         }
 
         checkIsolation()
+        guard let body = body.take() else {
+            preconditionFailure("A completion handler cannot be invoked more than once")
+        }
 
         // Safety properties:
         //
@@ -357,11 +441,17 @@ private final class SwiftCopyingClosureBox<Argument>: SwiftClosureBoxBase {
 
 /// Takes the argument out of the pointer C++ supplied.
 private final class SwiftTakingClosureBox<Argument: ~Copyable>: SwiftClosureBoxBase {
-    private let body: (consuming Argument) -> Void
+    private var body: ((consuming Argument) -> Void)?
 
-    init(isolation: (any Actor)?, _ body: @escaping (consuming Argument) -> Void) {
+    init(isolation: (any Actor)?, isSendable: Bool, _ body: @escaping (consuming Argument) -> Void) {
         self.body = body
-        super.init(isolation: isolation)
+        super.init(isolation: isolation, isSendable: isSendable)
+    }
+
+    override func willDestroy() {
+        if body != nil {
+            checkIsolation()
+        }
     }
 
     override func call(with pointer: UnsafeMutableRawPointer?) {
@@ -371,6 +461,9 @@ private final class SwiftTakingClosureBox<Argument: ~Copyable>: SwiftClosureBoxB
         }
 
         checkIsolation()
+        guard let body = body.take() else {
+            preconditionFailure("A completion handler cannot be invoked more than once")
+        }
 
         // Safety properties:
         //

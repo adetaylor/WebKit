@@ -2998,4 +2998,22 @@ TEST(WTF_Vector, AppendVectorMoveRefPtrTriggersExpansion)
     EXPECT_EQ(nullptr, src[1]);
 }
 
+#if !PLATFORM(PLAYSTATION)
+TEST(WTF_VectorDeathTest, ReserveInitialCapacityAndInsertVectorBoundsTrap)
+{
+    auto reserveCrash = [] {
+        Vector<uint8_t> vec(32);
+        vec.reserveInitialCapacity(1);
+    };
+    ASSERT_DEATH_IF_SUPPORTED(reserveCrash(), "");
+
+    auto insertCrash = [] {
+        Vector<uint8_t> dst;
+        Vector<uint8_t> src(8);
+        dst.insertVector(4, src);
+    };
+    ASSERT_DEATH_IF_SUPPORTED(insertCrash(), "");
+}
+#endif
+
 } // namespace TestWebKitAPI

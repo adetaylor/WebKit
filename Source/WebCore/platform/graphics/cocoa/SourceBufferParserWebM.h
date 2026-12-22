@@ -468,19 +468,14 @@ public:
 private:
     SourceBufferParserWebM();
     // WebMParser::Callback
-    void parsedInitializationData(SourceBufferParser::InitializationSegment&& segment) final { parsedInitializationDataBody(WTF::move(segment)); }
+    void parsedInitializationData(SourceBufferParser::InitializationSegment&&) final;
     void parsedMediaData(MediaSamplesBlock&&) final;
     bool canDecrypt() const final { return !!m_didProvideContentKeyRequestInitializationDataForTrackIDCallback; }
-    void contentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&& keyID, uint64_t trackID) final { contentKeyRequestInitializationDataForTrackIDBody(WTF::move(keyID), trackID); }
+    void contentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&&, uint64_t) final;
     void parsedTrimmingData(uint64_t, MediaTime) final;
-    void formatDescriptionChangedForTrackID(Ref<TrackInfo>&& description, uint64_t trackID) final { formatDescriptionChangedForTrackIDBody(WTF::move(description), trackID); }
+    void formatDescriptionChangedForTrackID(Ref<TrackInfo>&&, uint64_t) final;
 
     void returnSamples(MediaSamplesBlock&&, CMFormatDescriptionRef);
-
-    // FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; these go when it can.
-    void parsedInitializationDataBody(InitializationSegmentArgument);
-    void contentKeyRequestInitializationDataForTrackIDBody(SharedBufferArgument, uint64_t);
-    void formatDescriptionChangedForTrackIDBody(TrackInfoArgument, uint64_t);
     // FIXME: Move this to Swift when parseVPCodecParameters returns a type Swift imports.
     static bool isVPCodecSupported(const String&);
     // FIXME: (rdar://N) Swift cannot use the C++ base class's protected members from an extension of this class.
@@ -508,7 +503,8 @@ private:
     bool m_audioDiscontinuity { true };
     RefPtr<const Logger> m_logger;
     uint64_t m_logIdentifier { 0 };
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserWebM.swift");
+// Safety: ThreadSafeRefCounted WebM parser serialized on its dedicated parser WorkQueue.
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_UNCHECKED_SENDABLE SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserWebM.swift");
 
 }
 

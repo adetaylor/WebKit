@@ -60,6 +60,34 @@ typedef struct opaqueCMSampleBuffer *CMSampleBufferRef;
 
 namespace WebCore {
 
+#ifdef __OBJC__
+// Safety: RetainPtr<AVAsset> uses atomic Objective-C retain/release, transferring an immutable parsed AVAsset once to the client thread.
+class SWIFT_UNCHECKED_SENDABLE RetainedAVAsset {
+public:
+    explicit RetainedAVAsset(AVAsset *asset)
+        : m_asset(asset)
+    {
+    }
+    AVAsset *get() const { return m_asset.get(); }
+
+private:
+    RetainPtr<AVAsset> m_asset;
+};
+#endif
+
+// Safety: RetainPtr<CMSampleBufferRef> uses atomic CoreFoundation CFRetain/CFRelease, transferring an immutable sample buffer once to the client thread.
+class SWIFT_UNCHECKED_SENDABLE RetainedCMSampleBuffer {
+public:
+    explicit RetainedCMSampleBuffer(CMSampleBufferRef sampleBuffer)
+        : m_sampleBuffer(sampleBuffer)
+    {
+    }
+    SWIFT_SAFE CF_RETURNS_NOT_RETAINED CMSampleBufferRef get() const { return m_sampleBuffer.get(); }
+
+private:
+    RetainPtr<CMSampleBufferRef> m_sampleBuffer;
+};
+
 class ContentType;
 class MediaSampleAVFObjC;
 
@@ -154,7 +182,8 @@ private:
     RefPtr<const Logger> m_logger;
     uint64_t m_logIdentifier { 0 };
 #endif
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserAVFObjC.swift");
+// Safety: ThreadSafeRefCounted parser dispatching AVStreamDataParser delegate outputs onto its serial parser/client queues.
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_UNCHECKED_SENDABLE SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserAVFObjC.swift");
 }
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::SourceBufferParserAVFObjC)

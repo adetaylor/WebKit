@@ -58,8 +58,8 @@ private:
     }
     bool hasObserver() const { return !!observer(); }
     // Strong references: a Swift call on a WeakPtr's get() would not keep the object alive across the call.
-    static RefPtr<FidoService> protectedService(const WeakPtr<FidoService>& service) { return service.get(); }
-    static RefPtr<CtapDriver> protectedDriver(const WeakPtr<CtapDriver>& driver) { return driver.get(); }
+    static RefPtr<FidoService> protectedService(const MainRunLoopWeakPtr<FidoService>& service) { return service.get(); }
+    static RefPtr<CtapDriver> protectedDriver(const MainRunLoopWeakPtr<CtapDriver>& driver) { return driver.get(); }
     void notifyAuthenticatorAdded(Authenticator&);
     // The CTAP2 authenticator for a getInfo response, after setting the driver's maximum message size; null when the
     // response is no CTAP2 device's. readCTAPGetInfoResponse gives a move-only optional, which Swift does not take.
@@ -70,8 +70,8 @@ private:
 };
 
 // The names FidoService.swift spells for the instantiations.
-using WeakPtrFidoService = WeakPtr<FidoService>;
-using WeakPtrCtapDriver = WeakPtr<CtapDriver>;
+using WeakPtrFidoService = MainRunLoopWeakPtr<FidoService>;
+using WeakPtrCtapDriver = MainRunLoopWeakPtr<CtapDriver>;
 
 } // namespace WebKit
 
