@@ -59,8 +59,9 @@ static void releaseFromSwift(T& object)
 
 } // namespace WebGPU::CAPI
 
+// Always inline, for the link-time inliner, as wgpuRenderPassEncoderAddRef() is.
 #define WEBGPU_DEFINE_SWIFT_RELEASE(Name) \
-    void wgpu##Name##ReleaseFromSwift(WGPU##Name handle) \
+    [[clang::always_inline]] void wgpu##Name##ReleaseFromSwift(WGPU##Name handle) \
     { \
         WebGPU::CAPI::releaseFromSwift(WebGPU::CAPI::fromAPI(handle)); \
     }
