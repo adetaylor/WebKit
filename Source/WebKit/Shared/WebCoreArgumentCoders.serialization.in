@@ -1439,7 +1439,7 @@ header: <WebCore/FrameGeometrySyncData.h>
 };
 
 header: <WebCore/VP9Utilities.h>
-[CustomHeader] struct WebCore::ScreenDataOverrides {
+[CustomHeader, Swift] struct WebCore::ScreenDataOverrides {
     double width;
     double height;
     double scale;
@@ -1557,7 +1557,7 @@ header: <WebCore/NetworkLoadInformation.h>
 
 [Nested] enum class WebCore::NetworkTransactionInformation::Type : bool
 
-class WebCore::ContentType {
+[Swift] class WebCore::ContentType {
     String raw();
     bool typeWasInferredFromExtension();
 }
@@ -3098,7 +3098,7 @@ struct WebCore::MediaSelectionOption {
     LegibleAuto,
 };
 
-enum class WebCore::PlatformMediaDecodingType : uint8_t {
+[Swift] enum class WebCore::PlatformMediaDecodingType : uint8_t {
     FileOrHLS,
     MediaSource,
     MediaStream
