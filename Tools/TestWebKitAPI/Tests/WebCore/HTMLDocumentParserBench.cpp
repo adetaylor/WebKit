@@ -261,9 +261,17 @@ static void runBenchmark(ASCIILiteral name, const Input& input, unsigned iterati
 // The HTML specification, the input of PerformanceTests/Parser/html-parser.html.
 static String specPage()
 {
-    String path = String::fromUTF8(__FILE__);
-    for (unsigned i = 0; i < 5; ++i)
-        path = FileSystem::parentPath(path);
+    String path = String::fromUTF8(getenv("WEBKIT_SRC_DIR") ?: "");
+    if (path.isEmpty()) {
+        // This file is <root>/Tools/TestWebKitAPI/Tests/WebCore/HTMLDocumentParserBench.cpp. A build that maps the
+        // source root to "." in __FILE__ (Apple's CMake build) leaves nothing after the fifth parent: the root is then
+        // the working directory.
+        path = String::fromUTF8(__FILE__);
+        for (unsigned i = 0; i < 5; ++i)
+            path = FileSystem::parentPath(path);
+        if (path.isEmpty())
+            path = "."_s;
+    }
     std::array<StringView, 4> components { "PerformanceTests"_s, "Parser"_s, "resources"_s, "html5.html"_s };
     path = FileSystem::pathByAppendingComponents(path, components);
     auto contents = FileSystem::readEntireFile(path);
