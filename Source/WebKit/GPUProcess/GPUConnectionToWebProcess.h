@@ -252,6 +252,11 @@ public:
 #endif
 
     const WebCore::ProcessIdentity& webProcessIdentity() const LIFETIME_BOUND { return m_webProcessIdentity; }
+    // FIXME: Remove these when Swift can read the reference accessor above without unsafe.
+    WebCore::ProcessIdentity webProcessIdentityValue() const { return m_webProcessIdentity; }
+#if HAVE(TASK_IDENTITY_TOKEN)
+    MachSendRight webProcessResourceOwnerValue() const { return MachSendRight { m_webProcessIdentity.taskId() }; }
+#endif
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
     // Implemented in Swift: whether the identifier is a CDM instance's at all, since the Swift ClearKey instances have no
     // C++ instance.

@@ -28,7 +28,8 @@
     DispatchedTo=GPU,
     EnabledBy=UseGPUProcessForMediaEnabled,
     SwiftImplementation,
-    SwiftReceiverBuildEnabledBy=GPU_PROCESS_MEDIA_SWIFT
+    SwiftReceiverBuildEnabledBy=GPU_PROCESS_MEDIA_SWIFT,
+    SwiftSends=MediaPlayerPrivateRemote
 ]
 messages -> RemoteMediaPlayerProxy {
     PrepareForPlayback(bool privateMode, enum:uint8_t WebCore::MediaPlayerPreload preload, bool preservesPitch, enum:uint8_t WebCore::MediaPlayerPitchCorrectionAlgorithm pitchCorrectionAlgorithm, bool prepareToPlay, bool prepareForRendering, WebCore::IntSize presentationSize, float videoContentScale, bool isFullscreen, enum:uint8_t WebCore::DynamicRangeMode mode, WebCore::PlatformDynamicRangeLimit platformDynamicRangeLimit)

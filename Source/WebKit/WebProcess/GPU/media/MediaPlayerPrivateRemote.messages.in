@@ -29,56 +29,56 @@
     CxxSenders=GPU_PROCESS_MEDIA_SWIFT
 ]
 messages -> MediaPlayerPrivateRemote {
-    NetworkStateChanged(struct WebKit::RemoteMediaPlayerState state)
-    ReadyStateChanged(struct WebKit::RemoteMediaPlayerState state, enum:uint8_t WebCore::MediaPlayerReadyState readyStat)
-    FirstVideoFrameAvailable()
-    VolumeChanged(double volume)
-    MuteChanged(bool mute)
-    TimeChanged(struct WebKit::RemoteMediaPlayerState state, struct WebCore::MediaTimeUpdateData timeData)
-    DurationChanged(struct WebKit::RemoteMediaPlayerState state)
-    RateChanged(double rate, struct WebCore::MediaTimeUpdateData timeData)
-    PlaybackStateChanged(bool paused, struct WebCore::MediaTimeUpdateData timeData)
-    EngineFailedToLoad(int64_t platformErrorCode)
-    UpdateCachedState(struct WebKit::RemoteMediaPlayerState state)
-    UpdatePlaybackQualityMetrics(struct WebCore::VideoPlaybackQualityMetrics metrics)
-    CharacteristicChanged(struct WebKit::RemoteMediaPlayerState state)
-    SizeChanged(WebCore::FloatSize naturalSize)
-    RenderingModeChanged()
+    NetworkStateChanged(struct WebKit::RemoteMediaPlayerState state) SentFromCxx
+    ReadyStateChanged(struct WebKit::RemoteMediaPlayerState state, enum:uint8_t WebCore::MediaPlayerReadyState readyStat) SentFromCxx
+    FirstVideoFrameAvailable() SentFromCxx
+    VolumeChanged(double volume) SentFromCxx
+    MuteChanged(bool mute) SentFromCxx
+    TimeChanged(struct WebKit::RemoteMediaPlayerState state, struct WebCore::MediaTimeUpdateData timeData) SentFromCxx
+    DurationChanged(struct WebKit::RemoteMediaPlayerState state) SentFromCxx
+    RateChanged(double rate, struct WebCore::MediaTimeUpdateData timeData) SentFromCxx
+    PlaybackStateChanged(bool paused, struct WebCore::MediaTimeUpdateData timeData) SentFromCxx
+    EngineFailedToLoad(int64_t platformErrorCode) SentFromCxx
+    UpdateCachedState(struct WebKit::RemoteMediaPlayerState state) SentFromCxx
+    UpdatePlaybackQualityMetrics(struct WebCore::VideoPlaybackQualityMetrics metrics) SentFromCxx
+    CharacteristicChanged(struct WebKit::RemoteMediaPlayerState state) SentFromCxx
+    SizeChanged(WebCore::FloatSize naturalSize) SentFromCxx
+    RenderingModeChanged() SentFromCxx
 
-    CurrentTimeChanged(struct WebCore::MediaTimeUpdateData timeData)
+    CurrentTimeChanged(struct WebCore::MediaTimeUpdateData timeData) SentFromCxx
 
-    AddRemoteAudioTrack(struct WebKit::AudioTrackPrivateRemoteConfiguration configuration)
-    RemoveRemoteAudioTrack(WebCore::TrackID trackID)
-    RemoteAudioTrackConfigurationChanged(WebCore::TrackID trackID, struct WebKit::AudioTrackPrivateRemoteConfiguration configuration)
+    AddRemoteAudioTrack(struct WebKit::AudioTrackPrivateRemoteConfiguration configuration) SentFromCxx
+    RemoveRemoteAudioTrack(WebCore::TrackID trackID) SentFromCxx
+    RemoteAudioTrackConfigurationChanged(WebCore::TrackID trackID, struct WebKit::AudioTrackPrivateRemoteConfiguration configuration) SentFromCxx
 
-    AddRemoteVideoTrack(struct WebKit::VideoTrackPrivateRemoteConfiguration configuration)
-    RemoveRemoteVideoTrack(WebCore::TrackID trackID)
-    RemoteVideoTrackConfigurationChanged(WebCore::TrackID trackID, struct WebKit::VideoTrackPrivateRemoteConfiguration configuration)
+    AddRemoteVideoTrack(struct WebKit::VideoTrackPrivateRemoteConfiguration configuration) SentFromCxx
+    RemoveRemoteVideoTrack(WebCore::TrackID trackID) SentFromCxx
+    RemoteVideoTrackConfigurationChanged(WebCore::TrackID trackID, struct WebKit::VideoTrackPrivateRemoteConfiguration configuration) SentFromCxx
 
-    AddRemoteTextTrack(struct WebKit::TextTrackPrivateRemoteConfiguration configuration)
-    RemoveRemoteTextTrack(WebCore::TrackID trackID)
-    RemoteTextTrackConfigurationChanged(WebCore::TrackID trackID, struct WebKit::TextTrackPrivateRemoteConfiguration configuration)
+    AddRemoteTextTrack(struct WebKit::TextTrackPrivateRemoteConfiguration configuration) SentFromCxx
+    RemoveRemoteTextTrack(WebCore::TrackID trackID) SentFromCxx
+    RemoteTextTrackConfigurationChanged(WebCore::TrackID trackID, struct WebKit::TextTrackPrivateRemoteConfiguration configuration) SentFromCxx
 
-    ParseWebVTTFileHeader(WebCore::TrackID trackID, String header)
+    ParseWebVTTFileHeader(WebCore::TrackID trackID, String header) SentFromCxx
     ParseWebVTTCueData(WebCore::TrackID trackID, std::span<const uint8_t> data)
-    ParseWebVTTCueDataStruct(WebCore::TrackID trackID, WebCore::ISOWebVTTCue cueData)
+    ParseWebVTTCueDataStruct(WebCore::TrackID trackID, WebCore::ISOWebVTTCue cueData) SentFromCxx
 
     AddDataCue(WebCore::TrackID trackID, MediaTime start, MediaTime end, std::span<const uint8_t> data)
 #if ENABLE(DATACUE_VALUE)
-    AddDataCueWithType(WebCore::TrackID trackID, MediaTime start, MediaTime end, WebCore::SerializedPlatformDataCueValue cueData, String type)
-    UpdateDataCue(WebCore::TrackID trackID, MediaTime start, MediaTime end, WebCore::SerializedPlatformDataCueValue cueData)
-    RemoveDataCue(WebCore::TrackID trackID, MediaTime start, MediaTime end, WebCore::SerializedPlatformDataCueValue cueData)
+    AddDataCueWithType(WebCore::TrackID trackID, MediaTime start, MediaTime end, WebCore::SerializedPlatformDataCueValue cueData, String type) SentFromCxx
+    UpdateDataCue(WebCore::TrackID trackID, MediaTime start, MediaTime end, WebCore::SerializedPlatformDataCueValue cueData) SentFromCxx
+    RemoveDataCue(WebCore::TrackID trackID, MediaTime start, MediaTime end, WebCore::SerializedPlatformDataCueValue cueData) SentFromCxx
 #endif
 
-    AddGenericCue(WebCore::TrackID trackID, struct WebCore::GenericCueData cue)
-    UpdateGenericCue(WebCore::TrackID trackID, struct WebCore::GenericCueData cue)
-    RemoveGenericCue(WebCore::TrackID trackID, struct WebCore::GenericCueData cue)
+    AddGenericCue(WebCore::TrackID trackID, struct WebCore::GenericCueData cue) SentFromCxx
+    UpdateGenericCue(WebCore::TrackID trackID, struct WebCore::GenericCueData cue) SentFromCxx
+    RemoveGenericCue(WebCore::TrackID trackID, struct WebCore::GenericCueData cue) SentFromCxx
 
-    ResourceNotSupported()
+    ResourceNotSupported() SentFromCxx
 
 #if ENABLE(ENCRYPTED_MEDIA)
-    WaitingForKeyChanged(bool waitingForKey)
-    InitializationDataEncountered(String initDataType, std::span<const uint8_t> initData)
+    WaitingForKeyChanged(bool waitingForKey) SentFromCxx
+    InitializationDataEncountered(String initDataType, std::span<const uint8_t> initData) SentFromCxx
 #endif
 
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
@@ -86,24 +86,24 @@ messages -> MediaPlayerPrivateRemote {
 #endif
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
-    CurrentPlaybackTargetIsWirelessChanged(bool isCurrentPlaybackTargetWireless)
+    CurrentPlaybackTargetIsWirelessChanged(bool isCurrentPlaybackTargetWireless) SentFromCxx
 #endif
 
 #if PLATFORM(IOS_FAMILY)
-    GetRawCookies(URL url) -> (Vector<WebCore::Cookie> result)
+    GetRawCookies(URL url) -> (Vector<WebCore::Cookie> result) SentFromCxx
 #endif
 
 #if PLATFORM(COCOA)
-    PushVideoFrameMetadata(struct WebCore::VideoFrameMetadata metadata, WebKit::RemoteVideoFrameReference reference, struct WebKit::RemoteVideoFrameProxyProperties frameProperties)
-    LayerHostingContextChanged(struct WebCore::HostingContext hostingContext, WebCore::FloatSize presentationSize);
+    PushVideoFrameMetadata(struct WebCore::VideoFrameMetadata metadata, WebKit::RemoteVideoFrameReference reference, struct WebKit::RemoteVideoFrameProxyProperties frameProperties) SentFromCxx
+    LayerHostingContextChanged(struct WebCore::HostingContext hostingContext, WebCore::FloatSize presentationSize) SentFromCxx
 #endif
 
-    CommitAllTransactions() -> ()
-    ReportGPUMemoryFootprint(uint64_t memoryFootPrint)
-    SendInternalMessage(struct WebCore::MessageForTesting message)
+    CommitAllTransactions() -> () SentFromCxx
+    ReportGPUMemoryFootprint(uint64_t memoryFootPrint) SentFromCxx
+    SendInternalMessage(struct WebCore::MessageForTesting message) SentFromCxx
 
-    CreateResourceLoader(WebKit::RemoteMediaResourceLoaderIdentifier loaderIdentifier)
-    DestroyResourceLoader(WebKit::RemoteMediaResourceLoaderIdentifier loaderIdentifier)
+    CreateResourceLoader(WebKit::RemoteMediaResourceLoaderIdentifier loaderIdentifier) SentFromCxx
+    DestroyResourceLoader(WebKit::RemoteMediaResourceLoaderIdentifier loaderIdentifier) SentFromCxx
 }
 
 #endif
