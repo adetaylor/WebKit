@@ -1120,6 +1120,8 @@
 				WebCore/WritingModeTests.cpp,
 				WebCore/XRCompositionLayer.cpp,
 				WebCore/YouTubePluginReplacement.cpp,
+				WebGPU/WebGPUCAPIBench.cpp,
+				WebGPU/WebGPUCAPIFake.cpp,
 				WebKit/DeviceIdHashSaltStorage.cpp,
 				WebKit/IDBClientBench.cpp,
 				WebKit/ScrollingTreeDelegateBenchMomentum.cpp,
