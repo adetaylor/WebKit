@@ -41,6 +41,7 @@
 #include <wtf/Function.h>
 #include <wtf/RefPtr.h>
 #include <wtf/RunLoop.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
 #if PLATFORM(COCOA)
@@ -69,7 +70,7 @@ class WEBCORE_EXPORT RealtimeMediaSourceCenter : public ThreadSafeRefCountedAndC
 public:
     ~RealtimeMediaSourceCenter();
 
-    WEBCORE_EXPORT static RealtimeMediaSourceCenter& singleton();
+    WEBCORE_EXPORT SWIFT_MAIN_ACTOR static RealtimeMediaSourceCenter& singleton();
 
     struct ValidDevices {
         Vector<CaptureDevice> audioDevices;
@@ -158,7 +159,7 @@ private:
 #endif
 
     bool m_useMockCaptureDevices { false };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebCore
 

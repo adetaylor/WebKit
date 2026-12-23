@@ -27,6 +27,7 @@
 
 #include <optional>
 #include <wtf/Function.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -38,9 +39,9 @@ NODELETE WEBCORE_EXPORT void setSystemHasAC(bool);
 WEBCORE_EXPORT bool systemHasAC();
 NODELETE WEBCORE_EXPORT std::optional<bool> cachedSystemHasAC();
 
-class WEBCORE_EXPORT SystemBatteryStatusTestingOverrides {
+class WEBCORE_EXPORT SWIFT_IMMORTAL_REFERENCE SystemBatteryStatusTestingOverrides {
 public:
-    NODELETE static SystemBatteryStatusTestingOverrides& singleton();
+    NODELETE SWIFT_MAIN_ACTOR static SystemBatteryStatusTestingOverrides& singleton();
 
     void setHasAC(std::optional<bool>&&);
     std::optional<bool> hasAC() { return m_hasAC; }
@@ -48,7 +49,7 @@ public:
     void setHasBattery(std::optional<bool>&&);
     std::optional<bool> hasBattery() { return  m_hasBattery; }
 
-    void setConfigurationChangedCallback(std::function<void(bool)>&&);
+    SWIFT_UNSAFE void setConfigurationChangedCallback(std::function<void(bool)>&&);
     void resetOverridesToDefaultValues();
 
 private:
