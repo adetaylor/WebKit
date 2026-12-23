@@ -27,6 +27,7 @@
 #include "ColorInterpolation.h"
 
 #include "Color.h"
+#include "ColorConversion.h"
 
 namespace WebCore {
 
@@ -106,6 +107,13 @@ Color interpolateColors(ColorInterpolationMethod colorInterpolationMethod, const
             RELEASE_ASSERT_NOT_REACHED();
         }
     );
+}
+
+ColorComponents<float, 4> normalizeAndConvertInterpolatedComponents(ColorSpaceName interpolation, ColorComponents<float, 4> components, ColorSpaceName output)
+{
+    return callWithColorType<float>(interpolation, [&]<typename ColorType> {
+        return convertAndResolveColorComponents(ColorSpaceFor<ColorType>, asColorComponents(makeColorTypeByNormalizingComponents<ColorType>(components).resolved()), output);
+    });
 }
 
 }
