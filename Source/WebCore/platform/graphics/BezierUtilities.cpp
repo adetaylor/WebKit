@@ -171,7 +171,7 @@ NODELETE std::pair<BezierSegment, BezierSegment> splitBezier(const BezierSegment
     return { before, after };
 }
 
-Vector<BezierSegment> trimBezierToLine(const BezierSegment& curve, const FloatPoint& lineStart, const FloatPoint& lineEnd, bool keepLeftOfLine)
+Vector<BezierSegment> trimBezierToLine(BezierSegment curve, FloatPoint lineStart, FloatPoint lineEnd, bool keepLeftOfLine)
 {
     auto crossings = intersectBezierAndLine(curve, lineStart, lineEnd);
 
@@ -303,7 +303,7 @@ static Vector<BezierSegment> curvesFromIntersection(const Vector<BezierSegment>&
 
 // `parameter` is the Bézier curve parameter t in [0, 1] (the variable of the Bernstein basis
 // below, and of solveCubicForParametersInUnitInterval): t = 0 is curve.start, t = 1 is curve.end.
-FloatPoint pointOnBezierAtParameter(const BezierSegment& curve, double parameter)
+FloatPoint pointOnBezierAtParameter(BezierSegment curve, double parameter)
 {
     double oneMinusParameter = 1.0 - parameter;
     double weightStart = oneMinusParameter * oneMinusParameter * oneMinusParameter;
@@ -346,7 +346,7 @@ void appendFlattenedBezier(Vector<FloatPoint>& points, const BezierSegment& curv
     appendFlattenedBezier(points, curve, tolerance, 0);
 }
 
-Vector<BezierSegment> trimBezierToRect(const BezierSegment& curve, const FloatRect& rect)
+Vector<BezierSegment> trimBezierToRect(BezierSegment curve, FloatRect rect)
 {
     auto controlBounds = controlPointBounds(curve);
 
@@ -418,7 +418,7 @@ void trimMonotonicBezierCurvesAtIntersection(Vector<BezierSegment>& first, Vecto
     second = curvesFromIntersection(second, intersection.indexOnSecond, intersection.parameterOnSecond);
 }
 
-unsigned numberOfCrossingsWithSegment(const BezierSegment& curve, const FloatPoint& segmentStart, const FloatPoint& segmentEnd)
+unsigned numberOfCrossingsWithSegment(BezierSegment curve, FloatPoint segmentStart, FloatPoint segmentEnd)
 {
     return intersectBezierAndLine(curve, segmentStart, segmentEnd).size();
 }
