@@ -29,7 +29,13 @@ import wtf
 @c
 @implementation
 public func wgpuRenderPassEncoderBeginOcclusionQuery(_ renderPassEncoder: WGPURenderPassEncoder, _ queryIndex: UInt32) {
+    // The entry's retain of a handle cannot move into the pool. Moving the handle into a local that the pool's body
+    // takes makes the body own it, so its release comes before the pool's pop instead of after it.
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderBeginOcclusionQuery: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).beginOcclusionQuery(queryIndex)
     }
 }
@@ -43,12 +49,12 @@ public func wgpuRenderPassEncoderDraw(
     _ firstVertex: UInt32,
     _ firstInstance: UInt32
 ) {
-    // The entry's retain of the handle cannot move into the pool. Moving the handle into a local that the pool's body
-    // takes makes the body own it, so its release comes before the pool's pop instead of after it.
-    var slot: WGPURenderPassEncoder? = renderPassEncoder
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
-        guard let owned = slot.take() else { preconditionFailure("wgpuRenderPassEncoderDraw: the handle was taken twice") }
-        WebGPU.CAPI.fromAPI(owned).draw(vertexCount, instanceCount, firstVertex, firstInstance)
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderDraw: the handle was taken twice")
+        }
+        WebGPU.CAPI.fromAPI(renderPassEncoder).draw(vertexCount, instanceCount, firstVertex, firstInstance)
     }
 }
 
@@ -62,7 +68,11 @@ public func wgpuRenderPassEncoderDrawIndexed(
     _ baseVertex: Int32,
     _ firstInstance: UInt32
 ) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderDrawIndexed: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance)
     }
 }
@@ -74,7 +84,12 @@ public func wgpuRenderPassEncoderDrawIndexedIndirect(
     _ indirectBuffer: WGPUBuffer,
     _ indirectOffset: UInt64
 ) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
+    var bufferSlot: WGPUBuffer? = indirectBuffer
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take(), let indirectBuffer = bufferSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderDrawIndexedIndirect: a handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).drawIndexedIndirect(WebGPU.CAPI.fromAPI(indirectBuffer), indirectOffset)
     }
 }
@@ -86,7 +101,12 @@ public func wgpuRenderPassEncoderDrawIndirect(
     _ indirectBuffer: WGPUBuffer,
     _ indirectOffset: UInt64
 ) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
+    var bufferSlot: WGPUBuffer? = indirectBuffer
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take(), let indirectBuffer = bufferSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderDrawIndirect: a handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).drawIndirect(WebGPU.CAPI.fromAPI(indirectBuffer), indirectOffset)
     }
 }
@@ -94,7 +114,11 @@ public func wgpuRenderPassEncoderDrawIndirect(
 @c
 @implementation
 public func wgpuRenderPassEncoderEndOcclusionQuery(_ renderPassEncoder: WGPURenderPassEncoder) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderEndOcclusionQuery: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).endOcclusionQuery()
     }
 }
@@ -137,7 +161,11 @@ public func wgpuRenderPassEncoderPushDebugGroup(_ renderPassEncoder: WGPURenderP
 @c
 @implementation
 public func wgpuRenderPassEncoderSetBlendConstant(_ renderPassEncoder: WGPURenderPassEncoder, _ color: WGPUColor) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderSetBlendConstant: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).setBlendConstant(fromAPI(color))
     }
 }
@@ -155,13 +183,18 @@ public func wgpuRenderPassEncoderSetIndexBuffer(
     _ offset: UInt64,
     _ size: UInt64
 ) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
+    var bufferSlot: WGPUBuffer? = buffer
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderSetIndexBuffer: the handle was taken twice")
+        }
         let protectedRenderPassEncoder = WebGPU.CAPI.fromAPI(renderPassEncoder)
         guard let apiFormat = fromAPI(format) else {
             protectedRenderPassEncoder.makeInvalid(consuming: WTF.String("setIndexBuffer: invalid index format"))
             return
         }
-        guard let buffer else { preconditionFailure("wgpuRenderPassEncoderSetIndexBuffer: null buffer") }
+        guard let buffer = bufferSlot.take() else { preconditionFailure("wgpuRenderPassEncoderSetIndexBuffer: null buffer") }
         let apiSize = size == UInt64.max ? WebGPU.CAPI.OptionalUInt64() : WebGPU.CAPI.OptionalUInt64(size)
         protectedRenderPassEncoder.setIndexBuffer(WebGPU.CAPI.fromAPI(buffer), apiFormat, offset, apiSize)
     }
@@ -170,7 +203,12 @@ public func wgpuRenderPassEncoderSetIndexBuffer(
 @c
 @implementation
 public func wgpuRenderPassEncoderSetPipeline(_ renderPassEncoder: WGPURenderPassEncoder, _ pipeline: WGPURenderPipeline) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
+    var pipelineSlot: WGPURenderPipeline? = pipeline
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take(), let pipeline = pipelineSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderSetPipeline: a handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).setPipeline(WebGPU.CAPI.fromAPI(pipeline))
     }
 }
@@ -184,7 +222,11 @@ public func wgpuRenderPassEncoderSetScissorRect(
     _ width: UInt32,
     _ height: UInt32
 ) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderSetScissorRect: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).setScissorRect(x, y, width, height)
     }
 }
@@ -192,7 +234,11 @@ public func wgpuRenderPassEncoderSetScissorRect(
 @c
 @implementation
 public func wgpuRenderPassEncoderSetStencilReference(_ renderPassEncoder: WGPURenderPassEncoder, _ reference: UInt32) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderSetStencilReference: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).setStencilReference(reference)
     }
 }
@@ -207,7 +253,13 @@ public func wgpuRenderPassEncoderSetVertexBuffer(
     _ offset: UInt64,
     _ size: UInt64
 ) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
+    var bufferSlot: WGPUBuffer? = buffer
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderSetVertexBuffer: the handle was taken twice")
+        }
+        let buffer = bufferSlot.take()
         let apiSize = size == UInt64.max ? WebGPU.CAPI.OptionalUInt64() : WebGPU.CAPI.OptionalUInt64(size)
         WebGPU.CAPI.fromAPI(renderPassEncoder).setVertexBuffer(slot, buffer.map { WebGPU.CAPI.fromAPI($0) }, offset, apiSize)
     }
@@ -224,7 +276,11 @@ public func wgpuRenderPassEncoderSetViewport(
     _ minDepth: Float,
     _ maxDepth: Float
 ) {
+    var encoderSlot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
+        guard let renderPassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderPassEncoderSetViewport: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderPassEncoder).setViewport(x, y, width, height, minDepth, maxDepth)
     }
 }

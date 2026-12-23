@@ -51,7 +51,15 @@ public func wgpuCommandEncoderCopyBufferToBuffer(
     _ destinationOffset: UInt64,
     _ size: UInt64
 ) {
+    // The entry's retain of a handle cannot move into the pool. Moving the handle into a local that the pool's body
+    // takes makes the body own it, so its release comes before the pool's pop instead of after it.
+    var encoderSlot: WGPUCommandEncoder? = commandEncoder
+    var sourceSlot: WGPUBuffer? = source
+    var destinationSlot: WGPUBuffer? = destination
     autoreleasepool {
+        guard let commandEncoder = encoderSlot.take(), let source = sourceSlot.take(), let destination = destinationSlot.take() else {
+            preconditionFailure("wgpuCommandEncoderCopyBufferToBuffer: a handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(commandEncoder).copyBufferToBuffer(
             WebGPU.CAPI.fromAPI(source),
             sourceOffset,
@@ -66,7 +74,12 @@ public func wgpuCommandEncoderCopyBufferToBuffer(
 @c
 @implementation
 public func wgpuCommandEncoderClearBuffer(_ commandEncoder: WGPUCommandEncoder, _ buffer: WGPUBuffer, _ offset: UInt64, _ size: UInt64) {
+    var encoderSlot: WGPUCommandEncoder? = commandEncoder
+    var bufferSlot: WGPUBuffer? = buffer
     autoreleasepool {
+        guard let commandEncoder = encoderSlot.take(), let buffer = bufferSlot.take() else {
+            preconditionFailure("wgpuCommandEncoderClearBuffer: a handle was taken twice")
+        }
         let apiSize = size == UInt64.max ? WebGPU.CAPI.OptionalUInt64() : WebGPU.CAPI.OptionalUInt64(size)
         WebGPU.CAPI.fromAPI(commandEncoder).clearBuffer(WebGPU.CAPI.fromAPI(buffer), offset, apiSize)
     }

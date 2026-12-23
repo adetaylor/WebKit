@@ -34,7 +34,13 @@ public func wgpuComputePassEncoderDispatchWorkgroups(
     _ workgroupCountY: UInt32,
     _ workgroupCountZ: UInt32
 ) {
+    // The entry's retain of a handle cannot move into the pool. Moving the handle into a local that the pool's body
+    // takes makes the body own it, so its release comes before the pool's pop instead of after it.
+    var encoderSlot: WGPUComputePassEncoder? = computePassEncoder
     autoreleasepool {
+        guard let computePassEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuComputePassEncoderDispatchWorkgroups: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(computePassEncoder).dispatch(workgroupCountX, workgroupCountY, workgroupCountZ)
     }
 }
@@ -46,7 +52,12 @@ public func wgpuComputePassEncoderDispatchWorkgroupsIndirect(
     _ indirectBuffer: WGPUBuffer,
     _ indirectOffset: UInt64
 ) {
+    var encoderSlot: WGPUComputePassEncoder? = computePassEncoder
+    var bufferSlot: WGPUBuffer? = indirectBuffer
     autoreleasepool {
+        guard let computePassEncoder = encoderSlot.take(), let indirectBuffer = bufferSlot.take() else {
+            preconditionFailure("wgpuComputePassEncoderDispatchWorkgroupsIndirect: a handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(computePassEncoder).dispatchIndirect(WebGPU.CAPI.fromAPI(indirectBuffer), indirectOffset)
     }
 }
@@ -88,7 +99,12 @@ public func wgpuComputePassEncoderPushDebugGroup(_ computePassEncoder: WGPUCompu
 @c
 @implementation
 public func wgpuComputePassEncoderSetPipeline(_ computePassEncoder: WGPUComputePassEncoder, _ pipeline: WGPUComputePipeline) {
+    var encoderSlot: WGPUComputePassEncoder? = computePassEncoder
+    var pipelineSlot: WGPUComputePipeline? = pipeline
     autoreleasepool {
+        guard let computePassEncoder = encoderSlot.take(), let pipeline = pipelineSlot.take() else {
+            preconditionFailure("wgpuComputePassEncoderSetPipeline: a handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(computePassEncoder).setPipeline(WebGPU.CAPI.fromAPI(pipeline))
     }
 }
