@@ -54,10 +54,10 @@ NODELETE inline void extendRect(FloatRect& rect, FloatPoint a, FloatPoint b, Flo
     rect.extend({ minX, minY }, { maxX, maxY });
 }
 
-FloatPoint PathMoveTo::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathMoveTo::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = point;
-    return lastMoveToPoint;
+    return { lastMoveToPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathMoveTo::tryGetEndPointWithoutContext() const
@@ -66,12 +66,14 @@ std::optional<FloatPoint> PathMoveTo::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathMoveTo::extendFastBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect&) const
+FloatRect PathMoveTo::extendedFastBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
+    return boundingRect;
 }
 
-void PathMoveTo::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect&) const
+FloatRect PathMoveTo::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
+    return boundingRect;
 }
 
 void PathMoveTo::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -79,7 +81,7 @@ void PathMoveTo::applyElements(NOESCAPE const PathElementApplier& applier) const
     applier({ PathElement::Type::MoveToPoint, { point } });
 }
 
-void PathMoveTo::transform(const AffineTransform& transform)
+void PathMoveTo::transform(AffineTransform transform)
 {
     point = transform.mapPoint(point);
 }
@@ -90,9 +92,9 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathMoveTo& data)
     return ts;
 }
 
-FloatPoint PathLineTo::calculateEndPoint(const FloatPoint&, FloatPoint&) const
+PathEndPoint PathLineTo::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
-    return point;
+    return { point, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathLineTo::tryGetEndPointWithoutContext() const
@@ -101,15 +103,16 @@ std::optional<FloatPoint> PathLineTo::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathLineTo::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathLineTo::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
-void PathLineTo::extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathLineTo::extendedBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     boundingRect.extend(currentPoint);
     boundingRect.extend(point);
+    return boundingRect;
 }
 
 void PathLineTo::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -117,7 +120,7 @@ void PathLineTo::applyElements(NOESCAPE const PathElementApplier& applier) const
     applier({ PathElement::Type::AddLineToPoint, { point } });
 }
 
-void PathLineTo::transform(const AffineTransform& transform)
+void PathLineTo::transform(AffineTransform transform)
 {
     point = transform.mapPoint(point);
 }
@@ -128,9 +131,9 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathLineTo& data)
     return ts;
 }
 
-FloatPoint PathQuadCurveTo::calculateEndPoint(const FloatPoint&, FloatPoint&) const
+PathEndPoint PathQuadCurveTo::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
-    return endPoint;
+    return { endPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathQuadCurveTo::tryGetEndPointWithoutContext() const
@@ -139,9 +142,10 @@ std::optional<FloatPoint> PathQuadCurveTo::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathQuadCurveTo::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathQuadCurveTo::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     extendRect(boundingRect, currentPoint, controlPoint, endPoint);
+    return boundingRect;
 }
 
 NODELETE static float calculateQuadratic(float t, float p0, float p1, float p2)
@@ -198,10 +202,11 @@ NODELETE static FloatPoint calculateQuadraticExtremity(const FloatPoint& current
     return { x, y };
 }
 
-void PathQuadCurveTo::extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathQuadCurveTo::extendedBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto extremity = calculateQuadraticExtremity(currentPoint, controlPoint, endPoint);
     extendRect(boundingRect, currentPoint, extremity, endPoint);
+    return boundingRect;
 }
 
 void PathQuadCurveTo::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -209,7 +214,7 @@ void PathQuadCurveTo::applyElements(NOESCAPE const PathElementApplier& applier) 
     applier({ PathElement::Type::AddQuadCurveToPoint, { controlPoint, endPoint } });
 }
 
-void PathQuadCurveTo::transform(const AffineTransform& transform)
+void PathQuadCurveTo::transform(AffineTransform transform)
 {
     controlPoint = transform.mapPoint(controlPoint);
     endPoint = transform.mapPoint(endPoint);
@@ -221,9 +226,9 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathQuadCurveTo& data)
     return ts;
 }
 
-FloatPoint PathBezierCurveTo::calculateEndPoint(const FloatPoint&, FloatPoint&) const
+PathEndPoint PathBezierCurveTo::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
-    return endPoint;
+    return { endPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathBezierCurveTo::tryGetEndPointWithoutContext() const
@@ -232,9 +237,10 @@ std::optional<FloatPoint> PathBezierCurveTo::tryGetEndPointWithoutContext() cons
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathBezierCurveTo::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathBezierCurveTo::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     extendRect(boundingRect, currentPoint, controlPoint1, controlPoint2, endPoint);
+    return boundingRect;
 }
 
 NODELETE static float calculateBezier(float t, float p0, float p1, float p2, float p3)
@@ -315,10 +321,11 @@ NODELETE static std::pair<FloatPoint, FloatPoint> calculateBezierExtremities(con
     return std::make_pair(FloatPoint(x.first, y.first), FloatPoint(x.second, y.second));
 }
 
-void PathBezierCurveTo::extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathBezierCurveTo::extendedBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto bezierExtremities = calculateBezierExtremities(currentPoint, controlPoint1, controlPoint2, endPoint);
     extendRect(boundingRect, currentPoint, bezierExtremities.first, bezierExtremities.second, endPoint);
+    return boundingRect;
 }
 
 void PathBezierCurveTo::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -326,7 +333,7 @@ void PathBezierCurveTo::applyElements(NOESCAPE const PathElementApplier& applier
     applier({ PathElement::Type::AddCurveToPoint, { controlPoint1, controlPoint2, endPoint } });
 }
 
-void PathBezierCurveTo::transform(const AffineTransform& transform)
+void PathBezierCurveTo::transform(AffineTransform transform)
 {
     controlPoint1 = transform.mapPoint(controlPoint1);
     controlPoint2 = transform.mapPoint(controlPoint2);
@@ -362,9 +369,9 @@ NODELETE static FloatPoint calculateArcToEndPoint(const FloatPoint& currentPoint
     return { x, y };
 }
 
-FloatPoint PathArcTo::calculateEndPoint(const FloatPoint& currentPoint, FloatPoint&) const
+PathEndPoint PathArcTo::calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const
 {
-    return calculateArcToEndPoint(currentPoint, controlPoint1, controlPoint2, radius);
+    return { calculateArcToEndPoint(currentPoint, controlPoint1, controlPoint2, radius), lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathArcTo::tryGetEndPointWithoutContext() const
@@ -372,15 +379,17 @@ std::optional<FloatPoint> PathArcTo::tryGetEndPointWithoutContext() const
     return std::nullopt;
 }
 
-void PathArcTo::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathArcTo::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     extendRect(boundingRect, currentPoint, controlPoint1, controlPoint2);
+    return boundingRect;
 }
 
-void PathArcTo::extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathArcTo::extendedBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto endPoint = calculateArcToEndPoint(currentPoint, controlPoint1, controlPoint2, radius);
     extendRect(boundingRect, currentPoint, controlPoint1, endPoint);
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathArcTo& data)
@@ -389,10 +398,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathArcTo& data)
     return ts;
 }
 
-FloatPoint PathArc::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathArc::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = center + FloatSize { radius * cos(startAngle), - radius * sin(startAngle) };
-    return center + FloatSize { radius * cos(endAngle), - radius * sin(endAngle) };
+    return { center + FloatSize { radius * cos(endAngle), - radius * sin(endAngle) }, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathArc::tryGetEndPointWithoutContext() const
@@ -401,11 +410,12 @@ std::optional<FloatPoint> PathArc::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathArc::extendFastBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathArc::extendedFastBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto minXMinYCorner = center - FloatSize { radius, radius };
     auto maxXMaxYCorner = center + FloatSize { radius, radius };
     boundingRect.extend(minXMinYCorner, maxXMaxYCorner);
+    return boundingRect;
 }
 
 NODELETE static float angleInClockwise(float angle, RotationDirection direction)
@@ -413,13 +423,13 @@ NODELETE static float angleInClockwise(float angle, RotationDirection direction)
     return direction == RotationDirection::Clockwise ? angle : angle - radiansPerTurnFloat;
 }
 
-void PathArc::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathArc::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto circleRect = FloatRect { center - FloatSize { radius, radius }, center + FloatSize { radius, radius } };
 
     if (endAngle - startAngle >= radiansPerTurnFloat) {
         boundingRect.extend(circleRect.minXMinYCorner(), circleRect.maxXMaxYCorner());
-        return;
+        return boundingRect;
     }
 
     float x1 = center.x() + radius * cos(startAngle);
@@ -456,6 +466,7 @@ void PathArc::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect
 
     boundingRect.extend({ x1, y1 });
     boundingRect.extend({ x2, y2 });
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathArc& data)
@@ -472,10 +483,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathArcColorThickness& da
     return ts;
 }
 
-FloatPoint PathClosedArc::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathClosedArc::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = arc.center + FloatSize { arc.radius * cos(arc.startAngle), - arc.radius * sin(arc.startAngle) };
-    return lastMoveToPoint;
+    return { lastMoveToPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathClosedArc::tryGetEndPointWithoutContext() const
@@ -484,14 +495,14 @@ std::optional<FloatPoint> PathClosedArc::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathClosedArc::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathClosedArc::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    arc.extendFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return arc.extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
-void PathClosedArc::extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathClosedArc::extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    arc.extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return arc.extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathClosedArc& data)
@@ -500,16 +511,16 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathClosedArc& data)
     return ts;
 }
 
-FloatPoint PathEllipse::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathEllipse::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = center + FloatSize { radiusX * cos(startAngle), - radiusY * sin(startAngle) };
     auto endPoint = center + FloatSize { radiusX * cos(endAngle), - radiusY * sin(endAngle) };
     if (!rotation)
-        return endPoint;
+        return { endPoint, lastMoveToPoint };
 
     auto rotation = AffineTransform::makeRotation(deg2rad(this->rotation));
     lastMoveToPoint = rotation.mapPoint(lastMoveToPoint);
-    return rotation.mapPoint(endPoint);
+    return { rotation.mapPoint(endPoint), lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathEllipse::tryGetEndPointWithoutContext() const
@@ -518,26 +529,28 @@ std::optional<FloatPoint> PathEllipse::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathEllipse::extendFastBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathEllipse::extendedFastBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto minXMinYCorner = center - FloatSize { radiusX, radiusY };
     auto maxXMaxYCorner = center + FloatSize { radiusX, radiusY };
 
     if (!rotation) {
         boundingRect.extend(minXMinYCorner, maxXMaxYCorner);
-        return;
+        return boundingRect;
     }
 
     auto rect = FloatRect { minXMinYCorner, maxXMaxYCorner };
     auto rotation = AffineTransform::makeRotation(deg2rad(this->rotation));
     rect = rotation.mapRect(rect);
     boundingRect.uniteEvenIfEmpty(rect);
+    return boundingRect;
 }
 
-void PathEllipse::extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathEllipse::extendedBoundingRect(FloatPoint currentPoint, FloatPoint, FloatRect boundingRect) const
 {
     // FIXME: Implement this function.
     boundingRect.extend(currentPoint);
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathEllipse& data)
@@ -546,10 +559,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathEllipse& data)
     return ts;
 }
 
-FloatPoint PathEllipseInRect::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathEllipseInRect::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = rect.center() + FloatSize { rect.width() / 2, 0 };
-    return lastMoveToPoint;
+    return { lastMoveToPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathEllipseInRect::tryGetEndPointWithoutContext() const
@@ -558,14 +571,15 @@ std::optional<FloatPoint> PathEllipseInRect::tryGetEndPointWithoutContext() cons
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathEllipseInRect::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathEllipseInRect::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
-void PathEllipseInRect::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathEllipseInRect::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     boundingRect.uniteEvenIfEmpty(rect);
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathEllipseInRect& data)
@@ -574,10 +588,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathEllipseInRect& data)
     return ts;
 }
 
-FloatPoint PathRect::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathRect::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = rect.location();
-    return lastMoveToPoint;
+    return { lastMoveToPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathRect::tryGetEndPointWithoutContext() const
@@ -586,14 +600,15 @@ std::optional<FloatPoint> PathRect::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathRect::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathRect::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
-void PathRect::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathRect::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     boundingRect.uniteEvenIfEmpty(rect);
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathRect& data)
@@ -602,10 +617,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathRect& data)
     return ts;
 }
 
-FloatPoint PathRoundedRect::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathRoundedRect::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = roundedRect.rect().location();
-    return lastMoveToPoint;
+    return { lastMoveToPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathRoundedRect::tryGetEndPointWithoutContext() const
@@ -614,14 +629,15 @@ std::optional<FloatPoint> PathRoundedRect::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathRoundedRect::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathRoundedRect::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
-void PathRoundedRect::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathRoundedRect::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     boundingRect.uniteEvenIfEmpty(roundedRect.rect());
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathRoundedRect& data)
@@ -630,10 +646,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathRoundedRect& data)
     return ts;
 }
 
-FloatPoint PathContinuousRoundedRect::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathContinuousRoundedRect::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = rect.location();
-    return lastMoveToPoint;
+    return { lastMoveToPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathContinuousRoundedRect::tryGetEndPointWithoutContext() const
@@ -642,14 +658,15 @@ std::optional<FloatPoint> PathContinuousRoundedRect::tryGetEndPointWithoutContex
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathContinuousRoundedRect::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathContinuousRoundedRect::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
-void PathContinuousRoundedRect::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathContinuousRoundedRect::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     boundingRect.uniteEvenIfEmpty(rect);
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathContinuousRoundedRect& data)
@@ -658,10 +675,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathContinuousRoundedRect
     return ts;
 }
 
-FloatPoint PathDataLine::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathDataLine::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = start();
-    return end();
+    return { end(), lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathDataLine::tryGetEndPointWithoutContext() const
@@ -670,15 +687,16 @@ std::optional<FloatPoint> PathDataLine::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathDataLine::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathDataLine::extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
-    extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    return extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
 }
 
-void PathDataLine::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathDataLine::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     boundingRect.extend(start());
     boundingRect.extend(end());
+    return boundingRect;
 }
 
 void PathDataLine::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -687,7 +705,7 @@ void PathDataLine::applyElements(NOESCAPE const PathElementApplier& applier) con
     applier({ PathElement::Type::AddLineToPoint, { end() } });
 }
 
-void PathDataLine::transform(const AffineTransform& transform)
+void PathDataLine::transform(AffineTransform transform)
 {
     setStart(transform.mapPoint(start()));
     setEnd(transform.mapPoint(end()));
@@ -709,10 +727,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathDataLineColorThicknes
     return ts;
 }
 
-FloatPoint PathDataQuadCurve::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathDataQuadCurve::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = start;
-    return endPoint;
+    return { endPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathDataQuadCurve::tryGetEndPointWithoutContext() const
@@ -721,15 +739,17 @@ std::optional<FloatPoint> PathDataQuadCurve::tryGetEndPointWithoutContext() cons
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathDataQuadCurve::extendFastBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathDataQuadCurve::extendedFastBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     extendRect(boundingRect, start, controlPoint, endPoint);
+    return boundingRect;
 }
 
-void PathDataQuadCurve::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathDataQuadCurve::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto extremity = calculateQuadraticExtremity(start, controlPoint, endPoint);
     extendRect(boundingRect, start, extremity, endPoint);
+    return boundingRect;
 }
 
 void PathDataQuadCurve::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -738,7 +758,7 @@ void PathDataQuadCurve::applyElements(NOESCAPE const PathElementApplier& applier
     applier({ PathElement::Type::AddQuadCurveToPoint, { controlPoint, endPoint } });
 }
 
-void PathDataQuadCurve::transform(const AffineTransform& transform)
+void PathDataQuadCurve::transform(AffineTransform transform)
 {
     start = transform.mapPoint(start);
     controlPoint = transform.mapPoint(controlPoint);
@@ -753,10 +773,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathDataQuadCurve& data)
     return ts;
 }
 
-FloatPoint PathDataBezierCurve::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathDataBezierCurve::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = start;
-    return endPoint;
+    return { endPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathDataBezierCurve::tryGetEndPointWithoutContext() const
@@ -765,15 +785,17 @@ std::optional<FloatPoint> PathDataBezierCurve::tryGetEndPointWithoutContext() co
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathDataBezierCurve::extendFastBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathDataBezierCurve::extendedFastBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     extendRect(boundingRect, start, controlPoint1, controlPoint2, endPoint);
+    return boundingRect;
 }
 
-void PathDataBezierCurve::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathDataBezierCurve::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto bezierExtremities = calculateBezierExtremities(start, controlPoint1, controlPoint2, endPoint);
     extendRect(boundingRect, start, bezierExtremities.first, bezierExtremities.second, endPoint);
+    return boundingRect;
 }
 
 void PathDataBezierCurve::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -782,7 +804,7 @@ void PathDataBezierCurve::applyElements(NOESCAPE const PathElementApplier& appli
     applier({ PathElement::Type::AddCurveToPoint, { controlPoint1, controlPoint2, endPoint } });
 }
 
-void PathDataBezierCurve::transform(const AffineTransform& transform)
+void PathDataBezierCurve::transform(AffineTransform transform)
 {
     start = transform.mapPoint(start);
     controlPoint1 = transform.mapPoint(controlPoint1);
@@ -798,10 +820,10 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathDataBezierCurve& data
     return ts;
 }
 
-FloatPoint PathDataArc::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathDataArc::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
     lastMoveToPoint = start;
-    return calculateArcToEndPoint(start, controlPoint1, controlPoint2, radius);
+    return { calculateArcToEndPoint(start, controlPoint1, controlPoint2, radius), lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathDataArc::tryGetEndPointWithoutContext() const
@@ -810,15 +832,17 @@ std::optional<FloatPoint> PathDataArc::tryGetEndPointWithoutContext() const
     return calculateEndPoint({ }, lastMoveToPoint);
 }
 
-void PathDataArc::extendFastBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathDataArc::extendedFastBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     extendRect(boundingRect, start, controlPoint1, controlPoint2);
+    return boundingRect;
 }
 
-void PathDataArc::extendBoundingRect(const FloatPoint&, const FloatPoint&, FloatRect& boundingRect) const
+FloatRect PathDataArc::extendedBoundingRect(FloatPoint, FloatPoint, FloatRect boundingRect) const
 {
     auto endPoint = calculateArcToEndPoint(start, controlPoint1, controlPoint2, radius);
     extendRect(boundingRect, start, controlPoint1, endPoint);
+    return boundingRect;
 }
 
 WTF::TextStream& operator<<(WTF::TextStream& ts, const PathDataArc& data)
@@ -829,9 +853,9 @@ WTF::TextStream& operator<<(WTF::TextStream& ts, const PathDataArc& data)
     return ts;
 }
 
-FloatPoint PathCloseSubpath::calculateEndPoint(const FloatPoint&, FloatPoint& lastMoveToPoint) const
+PathEndPoint PathCloseSubpath::calculatedEndPoint(FloatPoint, FloatPoint lastMoveToPoint) const
 {
-    return lastMoveToPoint;
+    return { lastMoveToPoint, lastMoveToPoint };
 }
 
 std::optional<FloatPoint> PathCloseSubpath::tryGetEndPointWithoutContext() const
@@ -839,14 +863,16 @@ std::optional<FloatPoint> PathCloseSubpath::tryGetEndPointWithoutContext() const
     return std::nullopt;
 }
 
-void PathCloseSubpath::extendFastBoundingRect(const FloatPoint&, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathCloseSubpath::extendedFastBoundingRect(FloatPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
     boundingRect.extend(lastMoveToPoint);
+    return boundingRect;
 }
 
-void PathCloseSubpath::extendBoundingRect(const FloatPoint&, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
+FloatRect PathCloseSubpath::extendedBoundingRect(FloatPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const
 {
     boundingRect.extend(lastMoveToPoint);
+    return boundingRect;
 }
 
 void PathCloseSubpath::applyElements(NOESCAPE const PathElementApplier& applier) const
@@ -854,7 +880,7 @@ void PathCloseSubpath::applyElements(NOESCAPE const PathElementApplier& applier)
     applier({ PathElement::Type::CloseSubpath, { } });
 }
 
-void PathCloseSubpath::transform(const AffineTransform&)
+void PathCloseSubpath::transform(AffineTransform)
 {
 }
 

@@ -66,10 +66,13 @@ public:
 
     FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
     std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
+    PathEndPoint calculatedEndPoint(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint) const;
 
     FloatRect fastBoundingRect() const;
     void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
     void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    FloatRect extendedFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, const FloatRect& boundingRect) const;
+    FloatRect extendedBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, const FloatRect& boundingRect) const;
 
     bool canApplyElements() const;
     bool applyElements(NOESCAPE const PathElementApplier&) const;

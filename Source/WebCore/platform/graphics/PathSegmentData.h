@@ -25,11 +25,14 @@
 
 #pragma once
 
+#include <WebCore/AffineTransform.h>
 #include <WebCore/ColorTypes.h>
 #include <WebCore/FloatRect.h>
 #include <WebCore/FloatRoundedRect.h>
 #include <WebCore/PathElement.h>
 #include <WebCore/RotationDirection.h>
+#include <cstddef>
+#include <type_traits>
 #include <wtf/SwiftBridging.h>
 
 namespace WTF {
@@ -37,6 +40,18 @@ class TextStream;
 }
 
 namespace WebCore {
+
+// The result of calculatedEndPoint: the segment's end point and the last move-to point after it.
+struct PathEndPoint {
+    FloatPoint endPoint;
+    FloatPoint lastMoveToPoint;
+};
+
+static_assert(std::is_trivially_copyable_v<PathEndPoint>);
+static_assert(std::is_standard_layout_v<PathEndPoint>);
+static_assert(sizeof(PathEndPoint) == 4 * sizeof(float));
+static_assert(offsetof(PathEndPoint, endPoint) == 0);
+static_assert(offsetof(PathEndPoint, lastMoveToPoint) == 2 * sizeof(float));
 
 struct PathMoveTo {
     FloatPoint point;
@@ -46,15 +61,17 @@ struct PathMoveTo {
 
     bool operator==(const PathMoveTo&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const PathMoveTo&);
@@ -67,15 +84,17 @@ struct PathLineTo {
 
     bool operator==(const PathLineTo&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const PathLineTo&);
@@ -89,15 +108,17 @@ struct PathQuadCurveTo {
 
     bool operator==(const PathQuadCurveTo&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const PathQuadCurveTo&);
@@ -112,15 +133,17 @@ struct PathBezierCurveTo {
 
     bool operator==(const PathBezierCurveTo&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const PathBezierCurveTo&);
@@ -135,11 +158,13 @@ struct PathArcTo {
 
     bool operator==(const PathArcTo&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -157,11 +182,13 @@ struct PathArc {
 
     bool operator==(const PathArc&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -196,11 +223,13 @@ struct PathClosedArc {
 
     bool operator==(const PathClosedArc&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -220,11 +249,13 @@ struct PathEllipse {
 
     bool operator==(const PathEllipse&) const = default;
 
-    FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -238,11 +269,13 @@ struct PathEllipseInRect {
 
     bool operator==(const PathEllipseInRect&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -256,11 +289,13 @@ struct PathRect {
 
     bool operator==(const PathRect&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -280,11 +315,13 @@ struct PathRoundedRect {
 
     bool operator==(const PathRoundedRect&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -300,11 +337,13 @@ struct PathContinuousRoundedRect {
 
     bool operator==(const PathContinuousRoundedRect&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -331,15 +370,17 @@ struct PathDataLine {
 
     bool operator==(const PathDataLine&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 private:
     std::array<float, 4> m_values { };
 };
@@ -366,15 +407,17 @@ struct PathDataQuadCurve {
 
     bool operator==(const PathDataQuadCurve&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const PathDataQuadCurve&);
@@ -390,15 +433,17 @@ struct PathDataBezierCurve {
 
     bool operator==(const PathDataBezierCurve&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const PathDataBezierCurve&);
@@ -414,11 +459,13 @@ struct PathDataArc {
 
     bool operator==(const PathDataArc&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
 };
 
@@ -430,15 +477,17 @@ struct PathCloseSubpath {
 
     bool operator==(const PathCloseSubpath&) const = default;
 
-    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    NODELETE PathEndPoint calculatedEndPoint(FloatPoint currentPoint, FloatPoint lastMoveToPoint) const;
+    NODELETE FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const { auto result = calculatedEndPoint(currentPoint, lastMoveToPoint); lastMoveToPoint = result.lastMoveToPoint; return result.endPoint; }
     NODELETE std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
 
-    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
-    NODELETE void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
+    NODELETE FloatRect extendedFastBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
+    NODELETE void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const { boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect); }
+    NODELETE FloatRect extendedBoundingRect(FloatPoint currentPoint, FloatPoint lastMoveToPoint, FloatRect boundingRect) const;
 
     void applyElements(NOESCAPE const PathElementApplier&) const;
 
-    NODELETE void transform(const AffineTransform&);
+    NODELETE void transform(AffineTransform);
 };
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, const PathCloseSubpath&);
