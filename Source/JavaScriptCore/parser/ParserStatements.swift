@@ -1130,7 +1130,7 @@ extension Parser {
             return fail("Try statements must have at least a catch or finally block")
         }
 
-        if tryBlockContainsReturn && finallyBlock.isNull && withScope(currentFunctionScope()) { $0.constructorKind } == .Extends {
+        if tryBlockContainsReturn && finallyBlock.isNull && withScope(currentFunctionScope(), { $0.constructorKind }) == .Extends {
             // Empty `finally` statement is necessary to prevent BytecodeGenerator::emitReturn() from being
             // called inside the `try` block, which would otherwise result in errors thrown at steps 10-12
             // of https://tc39.es/ecma262/#sec-ecmascript-function-objects-construct-argumentslist-newtarget

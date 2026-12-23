@@ -877,7 +877,7 @@ struct CodeBlockTraits {
 // generator in place with the root (ParsedRootSwift.withRootAndGeneratorScratch), and nothing in it is read before it
 // is written, so a reused scratch generates what a new one does. Every stack and list is empty when the generator
 // ends, or emptied after it.
-struct GeneratorScratch: ~Copyable, Sendable {
+struct GeneratorScratch: ~Copyable, @unchecked Sendable {
     // The sink's labels: the generator swaps them in at its start and back at its end.
     var labels = LabelPool()
     var registers = RegisterPool()
