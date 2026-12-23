@@ -29,6 +29,9 @@
 #include <WebCore/PlatformMediaSession.h>
 #include <WebCore/RemoteCommandListener.h>
 #include <wtf/AbstractRefCountedAndCanMakeWeakPtr.h>
+#include <wtf/Ref.h>
+#include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 
@@ -42,10 +45,10 @@ public:
     virtual void didReceiveRemoteControlCommand(PlatformMediaSession::RemoteControlCommandType, const PlatformMediaSession::RemoteCommandArgument&) = 0;
 };
 
-class WEBCORE_EXPORT NowPlayingManager : public RemoteCommandListenerClient {
+class WEBCORE_EXPORT NowPlayingManager : public RefCounted<NowPlayingManager>, public RemoteCommandListenerClient {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(NowPlayingManager, WEBCORE_EXPORT);
 public:
-    NODELETE NowPlayingManager();
+    SWIFT_MAIN_ACTOR static Ref<NowPlayingManager> create();
     ~NowPlayingManager();
 
     void didReceiveRemoteControlCommand(PlatformMediaSession::RemoteControlCommandType, const PlatformMediaSession::RemoteCommandArgument&) final;
@@ -58,11 +61,15 @@ public:
     void removeClient(NowPlayingManagerClient&);
 
     void clearNowPlayingInfoForPage(std::optional<PageIdentifier>);
-    bool setNowPlayingInfo(const NowPlayingInfo&, std::optional<PageIdentifier> = std::nullopt);
+    // FIXME: Take a const reference again when Swift can pass one without unsafe.
+    bool setNowPlayingInfo(NowPlayingInfo, std::optional<PageIdentifier> = std::nullopt);
     void updateNowPlayingCandidateState(const NowPlayingCandidateState&);
     void setSupportsSeeking(bool);
     void setSupportedRemoteCommands(const RemoteCommandListener::RemoteCommandsSet&);
     void updateSupportedCommands();
+
+protected:
+    NODELETE NowPlayingManager();
 
 private:
     virtual void clearNowPlayingInfoPrivate(std::optional<PageIdentifier>);
@@ -78,7 +85,7 @@ private:
     };
     std::optional<ArtworkCache> m_nowPlayingInfoArtwork;
     bool m_setAsNowPlayingApplication { false };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 inline void NowPlayingManager::updateNowPlayingCandidateStatePrivate(const NowPlayingCandidateState&) { }
 

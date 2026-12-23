@@ -53,7 +53,7 @@ private:
     bool canDecodeExtendedType(WebCore::PlatformMediaDecodingType, const WebCore::ContentType&) final;
     void ensureCodecsSupportChecksInitialized() final;
 #endif
-    std::unique_ptr<WebCore::NowPlayingManager> createNowPlayingManager() const final;
+    Ref<WebCore::NowPlayingManager> createNowPlayingManager() const final;
     void isActiveNowPlayingSessionInGPUProcessForTesting(WebCore::MediaSessionIdentifier, CompletionHandler<void(bool)>&&) final;
     void isRemoteCommandTargetSessionInGPUProcessForTesting(WebCore::MediaSessionIdentifier, CompletionHandler<void(bool)>&&) final;
     bool postNowPlayingRemoteControlCommandToGPUProcessForTesting(WebCore::PlatformMediaSession::RemoteControlCommandType, const WebCore::PlatformMediaSession::RemoteCommandArgument&) final;
