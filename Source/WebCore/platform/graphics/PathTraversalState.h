@@ -28,13 +28,14 @@
 
 #include "FloatPoint.h"
 #include "Path.h"
+#include <type_traits>
 #include <wtf/Vector.h>
 
 namespace WebCore {
 
 class PathTraversalState {
 public:
-    enum class Action {
+    enum class Action : uint8_t {
         TotalLength,
         VectorAtLength,
         SegmentAtLength,
@@ -82,5 +83,8 @@ private:
     float m_normalAngle { 0 }; // degrees
     bool m_isZeroVector { false };
 };
+
+static_assert(std::is_trivially_copyable_v<PathTraversalState>);
+static_assert(std::is_standard_layout_v<PathTraversalState>);
 
 } // namespace WebCore
