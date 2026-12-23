@@ -28,7 +28,9 @@
 #import "CAPIConversions.h"
 #import <wtf/Borrow.h>
 
-NODELETE void wgpuRenderPassEncoderAddRef(WGPURenderPassEncoder renderPassEncoder)
+// Always inline, for the link-time inliner: a Swift entry retains its handle with this function, and a call costs
+// more than the compare-and-swap itself.
+[[clang::always_inline]] NODELETE void wgpuRenderPassEncoderAddRef(WGPURenderPassEncoder renderPassEncoder)
 {
     WebGPU::CAPI::fromAPI(renderPassEncoder).ref();
 }
