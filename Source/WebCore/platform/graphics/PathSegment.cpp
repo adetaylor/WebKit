@@ -34,8 +34,15 @@ namespace WebCore {
 
 FloatPoint PathSegment::calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const
 {
+    auto result = calculatedEndPoint(currentPoint, lastMoveToPoint);
+    lastMoveToPoint = result.lastMoveToPoint;
+    return result.endPoint;
+}
+
+PathEndPoint PathSegment::calculatedEndPoint(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint) const
+{
     return WTF::switchOn(m_data, [&](auto& data) {
-        return data.calculateEndPoint(currentPoint, lastMoveToPoint);
+        return data.calculatedEndPoint(currentPoint, lastMoveToPoint);
     });
 }
 
@@ -64,15 +71,25 @@ FloatRect PathSegment::fastBoundingRect() const
 
 void PathSegment::extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
 {
-    WTF::switchOn(m_data, [&](auto& data) {
-        data.extendFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    boundingRect = extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+}
+
+FloatRect PathSegment::extendedFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, const FloatRect& boundingRect) const
+{
+    return WTF::switchOn(m_data, [&](auto& data) {
+        return data.extendedFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
     });
 }
 
 void PathSegment::extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const
 {
-    WTF::switchOn(m_data, [&](auto& data) {
-        data.extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+    boundingRect = extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
+}
+
+FloatRect PathSegment::extendedBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, const FloatRect& boundingRect) const
+{
+    return WTF::switchOn(m_data, [&](auto& data) {
+        return data.extendedBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
     });
 }
 
