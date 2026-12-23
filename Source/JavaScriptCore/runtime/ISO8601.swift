@@ -22,7 +22,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 internal import CxxStdlib
-public import JSCSwiftBoundary
+internal import JSCSwiftBoundary
 
 // MARK: - Calendar math
 
