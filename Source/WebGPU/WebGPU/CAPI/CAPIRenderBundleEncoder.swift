@@ -35,7 +35,13 @@ public func wgpuRenderBundleEncoderDraw(
     _ firstVertex: UInt32,
     _ firstInstance: UInt32
 ) {
+    // The entry's retain of a handle cannot move into the pool. Moving the handle into a local that the pool's body
+    // takes makes the body own it, so its release comes before the pool's pop instead of after it.
+    var encoderSlot: WGPURenderBundleEncoder? = renderBundleEncoder
     autoreleasepool {
+        guard let renderBundleEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderDraw: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderBundleEncoder).draw(vertexCount, instanceCount, firstVertex, firstInstance)
     }
 }
@@ -50,7 +56,11 @@ public func wgpuRenderBundleEncoderDrawIndexed(
     _ baseVertex: Int32,
     _ firstInstance: UInt32
 ) {
+    var encoderSlot: WGPURenderBundleEncoder? = renderBundleEncoder
     autoreleasepool {
+        guard let renderBundleEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderDrawIndexed: the handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderBundleEncoder).drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance)
     }
 }
@@ -63,8 +73,15 @@ public func wgpuRenderBundleEncoderDrawIndexedIndirect(
     _ indirectBuffer: WGPUBuffer?,
     _ indirectOffset: UInt64
 ) {
+    var encoderSlot: WGPURenderBundleEncoder? = renderBundleEncoder
+    var bufferSlot: WGPUBuffer? = indirectBuffer
     autoreleasepool {
-        guard let indirectBuffer else { preconditionFailure("wgpuRenderBundleEncoderDrawIndexedIndirect: null indirect buffer") }
+        guard let renderBundleEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderDrawIndexedIndirect: the handle was taken twice")
+        }
+        guard let indirectBuffer = bufferSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderDrawIndexedIndirect: null indirect buffer")
+        }
         WebGPU.CAPI.fromAPI(renderBundleEncoder).drawIndexedIndirect(WebGPU.CAPI.fromAPI(indirectBuffer), indirectOffset)
     }
 }
@@ -77,8 +94,15 @@ public func wgpuRenderBundleEncoderDrawIndirect(
     _ indirectBuffer: WGPUBuffer?,
     _ indirectOffset: UInt64
 ) {
+    var encoderSlot: WGPURenderBundleEncoder? = renderBundleEncoder
+    var bufferSlot: WGPUBuffer? = indirectBuffer
     autoreleasepool {
-        guard let indirectBuffer else { preconditionFailure("wgpuRenderBundleEncoderDrawIndirect: null indirect buffer") }
+        guard let renderBundleEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderDrawIndirect: the handle was taken twice")
+        }
+        guard let indirectBuffer = bufferSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderDrawIndirect: null indirect buffer")
+        }
         WebGPU.CAPI.fromAPI(renderBundleEncoder).drawIndirect(WebGPU.CAPI.fromAPI(indirectBuffer), indirectOffset)
     }
 }
@@ -122,13 +146,18 @@ public func wgpuRenderBundleEncoderSetIndexBuffer(
     _ offset: UInt64,
     _ size: UInt64
 ) {
+    var encoderSlot: WGPURenderBundleEncoder? = renderBundleEncoder
+    var bufferSlot: WGPUBuffer? = buffer
     autoreleasepool {
+        guard let renderBundleEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderSetIndexBuffer: the handle was taken twice")
+        }
         let protectedRenderBundleEncoder = WebGPU.CAPI.fromAPI(renderBundleEncoder)
         guard let apiFormat = fromAPI(format) else {
             protectedRenderBundleEncoder.makeInvalid(consuming: WTF.String("setIndexBuffer: invalid index format"))
             return
         }
-        guard let buffer else { preconditionFailure("wgpuRenderBundleEncoderSetIndexBuffer: null buffer") }
+        guard let buffer = bufferSlot.take() else { preconditionFailure("wgpuRenderBundleEncoderSetIndexBuffer: null buffer") }
         let apiSize = size == UInt64.max ? WebGPU.CAPI.OptionalUInt64() : WebGPU.CAPI.OptionalUInt64(size)
         protectedRenderBundleEncoder.setIndexBuffer(WebGPU.CAPI.fromAPI(buffer), apiFormat, offset, apiSize)
     }
@@ -137,7 +166,12 @@ public func wgpuRenderBundleEncoderSetIndexBuffer(
 @c
 @implementation
 public func wgpuRenderBundleEncoderSetPipeline(_ renderBundleEncoder: WGPURenderBundleEncoder, _ pipeline: WGPURenderPipeline) {
+    var encoderSlot: WGPURenderBundleEncoder? = renderBundleEncoder
+    var pipelineSlot: WGPURenderPipeline? = pipeline
     autoreleasepool {
+        guard let renderBundleEncoder = encoderSlot.take(), let pipeline = pipelineSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderSetPipeline: a handle was taken twice")
+        }
         WebGPU.CAPI.fromAPI(renderBundleEncoder).setPipeline(WebGPU.CAPI.fromAPI(pipeline))
     }
 }
@@ -152,7 +186,13 @@ public func wgpuRenderBundleEncoderSetVertexBuffer(
     _ offset: UInt64,
     _ size: UInt64
 ) {
+    var encoderSlot: WGPURenderBundleEncoder? = renderBundleEncoder
+    var bufferSlot: WGPUBuffer? = buffer
     autoreleasepool {
+        guard let renderBundleEncoder = encoderSlot.take() else {
+            preconditionFailure("wgpuRenderBundleEncoderSetVertexBuffer: the handle was taken twice")
+        }
+        let buffer = bufferSlot.take()
         let apiSize = size == UInt64.max ? WebGPU.CAPI.OptionalUInt64() : WebGPU.CAPI.OptionalUInt64(size)
         WebGPU.CAPI.fromAPI(renderBundleEncoder).setVertexBuffer(slot, buffer.map { WebGPU.CAPI.fromAPI($0) }, offset, apiSize)
     }
