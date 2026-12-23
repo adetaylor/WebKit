@@ -373,7 +373,7 @@ SandboxExtension::~SandboxExtension()
 
 bool SandboxExtension::revoke()
 {
-    ASSERT(m_sandboxExtension);
+    RELEASE_ASSERT(m_sandboxExtension);
     ASSERT(m_useCount);
     
     if (--m_useCount)
@@ -384,7 +384,7 @@ bool SandboxExtension::revoke()
 
 bool SandboxExtension::consume()
 {
-    ASSERT(m_sandboxExtension);
+    RELEASE_ASSERT(m_sandboxExtension);
 
     if (m_useCount++)
         return true;
@@ -394,7 +394,7 @@ bool SandboxExtension::consume()
 
 bool SandboxExtension::consumePermanently()
 {
-    ASSERT(m_sandboxExtension);
+    RELEASE_ASSERT(m_sandboxExtension);
 
     bool result = m_sandboxExtension->consume();
 

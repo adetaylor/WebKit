@@ -153,7 +153,7 @@ private:
     std::unique_ptr<SandboxExtensionImpl> m_sandboxExtension;
     size_t m_useCount { 0 };
 #endif
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 String stringByResolvingSymlinksInPath(StringView path);
 String resolvePathForSandboxExtension(StringView path);
