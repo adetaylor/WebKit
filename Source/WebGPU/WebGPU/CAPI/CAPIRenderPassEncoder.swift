@@ -43,8 +43,12 @@ public func wgpuRenderPassEncoderDraw(
     _ firstVertex: UInt32,
     _ firstInstance: UInt32
 ) {
+    // The entry's retain of the handle cannot move into the pool. Moving the handle into a local that the pool's body
+    // takes makes the body own it, so its release comes before the pool's pop instead of after it.
+    var slot: WGPURenderPassEncoder? = renderPassEncoder
     autoreleasepool {
-        WebGPU.CAPI.fromAPI(renderPassEncoder).draw(vertexCount, instanceCount, firstVertex, firstInstance)
+        guard let owned = slot.take() else { preconditionFailure("wgpuRenderPassEncoderDraw: the handle was taken twice") }
+        WebGPU.CAPI.fromAPI(owned).draw(vertexCount, instanceCount, firstVertex, firstInstance)
     }
 }
 
