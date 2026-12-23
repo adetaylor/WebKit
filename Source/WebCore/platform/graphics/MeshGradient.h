@@ -122,7 +122,14 @@ public:
     WEBCORE_EXPORT ResolvedPremultiplied<ColorComponents<float, 4>> premultipliedBackgroundColor(ColorSpaceName) const;
     WEBCORE_EXPORT ResolvedPremultiplied<ColorComponents<float, 4>> premultipliedColor(uint32_t patchIndex, float u, float v, ColorSpaceName) const;
 
-    WEBCORE_EXPORT Vector<Triangle> triangles(float scale) const;
+    using Triangles = Vector<Triangle>;
+
+    // Named so that Swift can import them: borrowed views of the patches, for one call.
+    using ConstWeightedColorSpan = std::span<const WeightedColor>;
+    using WeightedColorPatchSpan = std::span<WeightedColor, 16>;
+    using ConstFloatPointSpan = std::span<const FloatPoint>;
+    using FloatPointPatchSpan = std::span<FloatPoint, 16>;
+    WEBCORE_EXPORT Triangles triangles(float scale) const;
 
     // The 16 control points of one patch, rows along u. Fixed when the gradient is made. Returned by value (128 bytes) so that no borrowed view crosses into Swift.
     std::array<FloatPoint, 16> positionPatchControlPoints(uint32_t patchIndex) const { return m_positionPatches[patchIndex].controlValues; }
