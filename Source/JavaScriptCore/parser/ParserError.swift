@@ -33,8 +33,8 @@ enum ErrorMessagePart {
     case number(Int64)
     /// The characters of the provider from `start` to `end`.
     case source(start: Int, end: Int)
-    /// The message of a regular expression syntax error: Yarr::ErrorCode's raw value.
-    case regularExpressionError(UInt8)
+    /// The message of a regular expression syntax error.
+    case regularExpressionError(JSC.Yarr.ErrorCode)
 }
 
 /// The unexpected token an error message starts with: which words the message gives it, and where its characters are.

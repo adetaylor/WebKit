@@ -122,12 +122,16 @@ inline bool mappedPartReachesTarget(const AtomString& name, const Element* scope
 
 struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorScope {
     WTF_MAKE_NONCOPYABLE(ElementCursorScope);
+    WTF_FORBID_HEAP_ALLOCATION;
+public:
     ElementCursorScope() { detail::g_cursorTable.enterScope(); }
     ~ElementCursorScope() { detail::g_cursorTable.leaveScope(); }
 };
 
 struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorBatchScope {
     WTF_MAKE_NONCOPYABLE(ElementCursorBatchScope);
+    WTF_FORBID_HEAP_ALLOCATION;
+public:
     bool m_isOuter { false };
     ElementCursorBatchScope()
         : m_isOuter(!detail::g_cursorTable.scopeDepth)

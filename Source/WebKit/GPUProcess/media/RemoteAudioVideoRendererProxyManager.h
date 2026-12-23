@@ -71,8 +71,8 @@ public:
     static Ref<RemoteAudioVideoRendererProxyManager> create(GPUConnectionToWebProcess&);
     ~RemoteAudioVideoRendererProxyManager();
 
-    void ref() const final { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::ref(); }
-    void deref() const final { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::deref(); }
 
     void connectionToWebProcessClosed();
 
@@ -168,7 +168,7 @@ private:
 
     const Ref<RemoteVideoFrameObjectHeap> m_videoFrameObjectHeap;
 
-    ThreadSafeWeakRef<GPUConnectionToWebProcess> m_gpuConnectionToWebProcess;
+    ThreadSafeWeakPtr<GPUConnectionToWebProcess> m_gpuConnectionToWebProcess;
     HashMap<RemoteAudioVideoRendererIdentifier, RendererContext> m_renderers;
 #if !RELEASE_LOG_DISABLED
     uint64_t m_logIdentifier { 0 };

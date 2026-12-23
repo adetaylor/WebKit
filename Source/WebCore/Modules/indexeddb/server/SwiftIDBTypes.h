@@ -121,10 +121,11 @@ ALWAYS_INLINE void setEmptyIDBKeyBinaryValue(IDBKeyData& key)
     key.setBinaryValue(ThreadSafeDataBuffer::create(Vector<uint8_t>()));
 }
 
-// decodeKey's Array case: a vector with the declared capacity reserved before any element is read (a count too
-// large to allocate crashes here).
-ALWAYS_INLINE IDBKeyDataVector makeIDBKeyDataVector(size_t capacity)
+// decodeKey's Array case: reserves capacity bounded by remaining input bytes so an unvalidated
+// count cannot trigger an OOM allocation.
+ALWAYS_INLINE IDBKeyDataVector makeIDBKeyDataVector(size_t capacity, size_t maxCapacity)
 {
+    RELEASE_ASSERT(capacity <= maxCapacity);
     return IDBKeyDataVector(ReserveCapacityTag { }, capacity);
 }
 

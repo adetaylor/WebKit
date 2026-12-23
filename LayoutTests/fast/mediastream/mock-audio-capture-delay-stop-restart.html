@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mock audio capture delaySamples cancelled on stop</title>
+</head>
+<body>
+<pre id="out"></pre>
+<script>
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    testRunner.waitUntilDone();
+}
+
+async function run() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById("out").textContent = "PASS (getUserMedia unavailable)";
+        if (window.testRunner)
+            testRunner.notifyDone();
+        return;
+    }
+    if (window.internals) {
+        if (internals.settings && internals.settings.setMediaCaptureRequiresSecureConnection)
+            internals.settings.setMediaCaptureRequiresSecureConnection(false);
+        if (internals.setMockMediaCaptureDevicesEnabled)
+            internals.setMockMediaCaptureDevicesEnabled(true);
+    }
+    if (window.testRunner && testRunner.setUserMediaPermission)
+        testRunner.setUserMediaPermission(true);
+
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Rapid pause/resume within the 20 ms mock renderInterval must not spawn duplicate timer chains.
+    if (window.internals && internals.delayAudioCaptureSamples) {
+        internals.delayAudioCaptureSamples(0.005);
+        await new Promise(r => setTimeout(r, 15));
+        // Arm delay timer then stop immediately; timer must be cancelled by stopInternal().
+        internals.delayAudioCaptureSamples(0.02);
+    }
+    stream.getTracks().forEach(t => t.stop());
+    await new Promise(r => setTimeout(r, 60));
+
+    // Re-acquiring audio after stop + expired delay window must succeed without hitting precondition(!isRunning).
+    const stream2 = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream2.getTracks().forEach(t => t.stop());
+
+    document.getElementById("out").textContent = "PASS";
+    if (window.testRunner)
+        testRunner.notifyDone();
+}
+run().catch(err => {
+    document.getElementById("out").textContent = "FAIL: " + err;
+    if (window.testRunner)
+        testRunner.notifyDone();
+});
+</script>
+</body>
+</html>

@@ -51,16 +51,6 @@ extension WebKit.NetworkConnectionToWebProcess {
 
     @cxx
     @implementation
-    func unregisterSWConnection() {
-        // Holds no reference to the connection across removeConnection(), which may destroy it.
-        guard let swServer = m_swConnection.get()?.server(), let identifier = m_swConnection.get()?.identifier() else {
-            return
-        }
-        swServer.removeConnection(identifier)
-    }
-
-    @cxx
-    @implementation
     func closeSWContextConnection() {
         exchange(&m_swContextConnection, with: .init()).get()?.stop()
     }

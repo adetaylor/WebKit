@@ -123,7 +123,7 @@ struct ExternalCharacterTokenBuffer: ~Copyable {
     }
 
     mutating func skipAtMostOneLeadingNewline() {
-        if character(start) == 0x0A {
+        if start < end && character(start) == 0x0A {
             start += 1
         }
     }
@@ -479,8 +479,12 @@ final class HTMLTreeBuilder {
     /// Builds the tree from the parser's tokens until the parser stops, waits for a script or yields. Returns true
     /// if the parser should resume later (it yielded).
     @_expose(Cxx)
-    func pump(_ parser: consuming WebCore.HTMLDocumentParser, allowYield: Bool) -> Bool {
-        let saved = tree.enter(parser)
+    func pump(
+        _ parser: consuming WebCore.HTMLDocumentParser,
+        _ document: WebCore.Document?,
+        allowYield: Bool
+    ) -> Bool {
+        let saved = tree.enter(parser, document)
         defer {
             parser.clearPendingCharacterToken()
             tree.leave(saved)
@@ -511,19 +515,23 @@ final class HTMLTreeBuilder {
 
     /// The end of the document: tells the document that parsing has finished, which can destroy the parser.
     @_expose(Cxx)
-    func finished(_ parser: consuming WebCore.HTMLDocumentParser) {
+    func finished(_ document: WebCore.Document) {
         if tree.isParsingFragment {
             return
         }
         // The parser and this can be destroyed as an indirect result of finishing the parsing.
-        tree.finishedParsing(parser.document()!)
+        tree.finishedParsing(document)
     }
 
     /// Inserts the custom element, or its fallback, that the parser constructed for the last start tag, with that
     /// tag's attributes.
     @_expose(Cxx)
-    func didCreateCustomOrFallbackElement(_ parser: consuming WebCore.HTMLDocumentParser, _ element: WebCore.Element) {
-        let saved = tree.enter(parser)
+    func didCreateCustomOrFallbackElement(
+        _ parser: consuming WebCore.HTMLDocumentParser,
+        _ document: WebCore.Document,
+        _ element: WebCore.Element
+    ) {
+        let saved = tree.enter(parser, document)
         tree.insertCustomElement(element)
         tree.leave(saved)
     }
@@ -535,8 +543,11 @@ final class HTMLTreeBuilder {
 
     /// TextDocumentParser's <meta name=color-scheme content="light dark"> and <pre>, whose first newline is kept.
     @_expose(Cxx)
-    func insertTextDocumentFakeElements(_ parser: consuming WebCore.HTMLDocumentParser) {
-        let saved = tree.enter(parser)
+    func insertTextDocumentFakeElements(
+        _ parser: consuming WebCore.HTMLDocumentParser,
+        _ document: WebCore.Document?
+    ) {
+        let saved = tree.enter(parser, document)
         defer { tree.leave(saved) }
 
         var metaAttributes = WebCore.AttributeVector()

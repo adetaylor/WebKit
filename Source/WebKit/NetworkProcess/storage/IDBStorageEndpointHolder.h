@@ -39,18 +39,18 @@ class IDBStorageEndpointHolder : public RefCounted<IDBStorageEndpointHolder> {
 public:
     static Ref<IDBStorageEndpointHolder> create(IPC::Connection::UniqueID ipcConnection, WebCore::IDBConnectionIdentifier identifier, NetworkStorageManager& networkStorageManager)
     {
-        return adoptRef(*new IDBStorageEndpointHolder(makeUnique<IDBStorageConnectionToClient>(ipcConnection, identifier, networkStorageManager)));
+        return adoptRef(*new IDBStorageEndpointHolder(IDBStorageConnectionToClient::create(ipcConnection, identifier, networkStorageManager)));
     }
 
-    WebCore::IDBServer::IDBConnectionToClientDelegate* delegate() const { return m_endpoint.get(); }
+    WebCore::IDBServer::IDBConnectionToClientDelegate* delegate() const { return m_endpoint.ptr(); }
 
 private:
-    explicit IDBStorageEndpointHolder(std::unique_ptr<IDBStorageConnectionToClient>&& endpoint)
+    explicit IDBStorageEndpointHolder(Ref<IDBStorageConnectionToClient>&& endpoint)
         : m_endpoint(WTF::move(endpoint))
     {
     }
 
-    const std::unique_ptr<IDBStorageConnectionToClient> m_endpoint;
+    const Ref<IDBStorageConnectionToClient> m_endpoint;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refIDBStorageEndpointHolder, derefIDBStorageEndpointHolder);
 
 #if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)

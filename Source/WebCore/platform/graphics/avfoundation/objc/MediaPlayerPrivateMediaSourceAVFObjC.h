@@ -93,8 +93,8 @@ class MediaPlayerPrivateMediaSourceAVFObjC
     , private LoggerHelper
 {
 public:
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     // FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
     using MediaPlayerPrivateMediaSourceAVFObjCWeakPtr = WeakPtr<MediaPlayerPrivateMediaSourceAVFObjC>;

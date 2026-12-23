@@ -27,7 +27,11 @@
 #include "Helpers/Test.h"
 
 #include <WebCore/AudioSampleFormat.h>
+#if PLATFORM(COCOA)
+#include <WebCore/AudioSampleBufferList.h>
+#endif
 #include <cstdint>
+#include <wtf/Threading.h>
 #include <wtf/Vector.h>
 
 namespace TestWebKitAPI {
@@ -153,5 +157,50 @@ TEST(AudioSampleFormat, F32)
     EXPECT_EQ(1.0f, convertAudioSample<float>(convertAudioSample<int32_t>(1.1f)));
     EXPECT_EQ(-1.0f, convertAudioSample<float>(convertAudioSample<int32_t>(-1.1f)));
 }
+
+
+#if PLATFORM(COCOA)
+TEST(AudioSampleFormat, MixBuffersBoundedFrameCountInt32PrecisionAndCrossChannelOverlap)
+{
+    std::array<int32_t, 4> int32Samples { 0x12345679, -0x01020305, 0x0BADBEEF, 0x0CAFEBEE };
+    AudioBufferList singleABL { };
+    singleABL.mNumberBuffers = 1;
+    singleABL.mBuffers[0].mNumberChannels = 1;
+    singleABL.mBuffers[0].mDataByteSize = sizeof(int32Samples);
+    singleABL.mBuffers[0].mData = int32Samples.data();
+
+    Thread::create("AudioSampleBufferListMixSelf"_s, [&] {
+        AudioSampleBufferList::mixBuffers(singleABL, singleABL, AudioStreamDescription::Int32, 2);
+    })->waitForCompletion();
+    EXPECT_EQ(int32Samples[0], 0x2468ACF2);
+    EXPECT_EQ(int32Samples[1], -0x0204060A);
+    EXPECT_EQ(int32Samples[2], 0x0BADBEEF);
+    EXPECT_EQ(int32Samples[3], 0x0CAFEBEE);
+
+    std::array<float, 8> backing { 1.0f, 2.0f, 3.0f, 4.0f, 10.0f, 20.0f, 30.0f, 40.0f };
+    alignas(AudioBufferList) std::array<uint8_t, offsetof(AudioBufferList, mBuffers) + sizeof(AudioBuffer) * 2> destStorage { };
+    alignas(AudioBufferList) std::array<uint8_t, offsetof(AudioBufferList, mBuffers) + sizeof(AudioBuffer) * 2> srcStorage { };
+    auto& destABL = *reinterpret_cast<AudioBufferList*>(destStorage.data());
+    auto& srcABL = *reinterpret_cast<AudioBufferList*>(srcStorage.data());
+    destABL.mNumberBuffers = 2;
+    destABL.mBuffers[0] = { 1, 4 * sizeof(float), backing.data() };
+    destABL.mBuffers[1] = { 1, 4 * sizeof(float), backing.data() + 4 };
+    srcABL.mNumberBuffers = 2;
+    srcABL.mBuffers[0] = { 1, 4 * sizeof(float), backing.data() + 4 };
+    srcABL.mBuffers[1] = { 1, 4 * sizeof(float), backing.data() };
+
+    Thread::create("AudioSampleBufferListMixCross"_s, [&] {
+        AudioSampleBufferList::mixBuffers(destABL, srcABL, AudioStreamDescription::Float32, 3);
+    })->waitForCompletion();
+    EXPECT_FLOAT_EQ(backing[0], 11.0f);
+    EXPECT_FLOAT_EQ(backing[1], 22.0f);
+    EXPECT_FLOAT_EQ(backing[2], 33.0f);
+    EXPECT_FLOAT_EQ(backing[3], 4.0f);
+    EXPECT_FLOAT_EQ(backing[4], 11.0f);
+    EXPECT_FLOAT_EQ(backing[5], 22.0f);
+    EXPECT_FLOAT_EQ(backing[6], 33.0f);
+    EXPECT_FLOAT_EQ(backing[7], 40.0f);
+}
+#endif
 
 } // namespace TestWebKitAPI

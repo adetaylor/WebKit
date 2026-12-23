@@ -34,6 +34,7 @@
 #include "TemporalSwiftBoundary.h"
 #include "WasmSwiftBoundary.h"
 #include "YarrCanonicalize.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/DataLog.h>
 #include <wtf/HashMap.h>

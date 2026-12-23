@@ -29,6 +29,7 @@
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "JSCJSValueInlines.h"
 #include "Options.h"
@@ -41,6 +42,7 @@
 #include "WasmNameSection.h"
 #include "WasmSwiftBoundary.h"
 #include "WasmTypeDefinitionInlines.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/DataLog.h>
 #include <wtf/FileHandle.h>

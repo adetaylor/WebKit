@@ -126,7 +126,7 @@ private:
     std::span<uint32_t> m_pixelsSpan;
     IntSize m_size;
     bool m_premultiplyAlpha { true };
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_UNCHECKED_SENDABLE;
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_NONSENDABLE;
 
 inline ImageBackingStore::~ImageBackingStore() = default;
 
@@ -172,6 +172,8 @@ inline std::span<uint32_t> imageBackingStorePixels(ImageBackingStorePixelOwner& 
 {
     if (!owner.m_store)
         return { };
+    if (!owner.m_store->hasOneRef() || (owner.m_store->m_pixels && !owner.m_store->m_pixels->hasOneRef()))
+        owner.m_store = ImageBackingStore::createCopy(*owner.m_store);
     return owner.m_store->m_pixelsSpan;
 }
 

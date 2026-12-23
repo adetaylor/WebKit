@@ -101,28 +101,6 @@ extension WebKit.AuxiliaryProcessProxy {
 
     @cxx
     @implementation
-    func removeMessageReceiver(_ messageReceiverName: IPC.ReceiverName, _ destinationID: UInt64) {
-        removeFromMessageReceiverMap(messageReceiverName, destinationID)
-    }
-
-    @cxx
-    @implementation
-    func removeMessageReceiver(_ messageReceiverName: IPC.ReceiverName) {
-        removeFromMessageReceiverMap(messageReceiverName, nil)
-    }
-
-    private func removeFromMessageReceiverMap(_ messageReceiverName: IPC.ReceiverName, _ destinationID: UInt64?) {
-        if let destinationID {
-            // Safety: the map is this proxy's own member, and removing an entry reads no receiver.
-            unsafe m_messageReceiverMap.removeMessageReceiver(messageReceiverName, destinationID)
-        } else {
-            // Safety: see above.
-            unsafe m_messageReceiverMap.removeMessageReceiver(messageReceiverName)
-        }
-    }
-
-    @cxx
-    @implementation
     func outgoingMessageQueueIsGrowingLarge() {
         #if USE_RUNNINGBOARD
         wakeUpTemporarilyForIPC()
@@ -163,15 +141,6 @@ extension WebKit.AuxiliaryProcessProxy {
         let pid = processID()
         let log = WebKit.LogChannel.Process().releaseLog
         log.error("AuxiliaryProcessProxy::didBecomeUnresponsive: \(name, privacy: .public) process with PID \(pid) became unresponsive")
-    }
-
-    @cxx
-    @implementation
-    func environmentIdentifier() -> WTF.String {
-        if m_environmentIdentifier.isEmpty() {
-            m_environmentIdentifier = WTF.String(WTF.String(clientName()).description + Swift.String(processID()))
-        }
-        return m_environmentIdentifier
     }
 
     #if WTF_PLATFORM_COCOA

@@ -206,7 +206,7 @@ extension WKWebsiteDataStore {
         requestBackgroundFetchPermission topOrigin: URL?,
         frameOrigin: URL?,
         duplicateCallRaises: Bool,
-        completionHandler: @escaping (Bool) -> Void
+        completionHandler: @escaping @Sendable (Bool) -> Void
     ) {
         let checker = CompletionHandlerCallChecker(
             delegate,
@@ -230,7 +230,7 @@ extension WKWebsiteDataStore {
         currentSize: Int,
         spaceRequired: Int,
         duplicateCallRaises: Bool,
-        completionHandler: @escaping (UInt64, Bool) -> Void
+        completionHandler: @escaping @Sendable (UInt64, Bool) -> Void
     ) {
         let checker = CompletionHandlerCallChecker(
             delegate,

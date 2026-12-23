@@ -58,7 +58,10 @@ WEBCORE_EXPORT RefPtr<VideoInfo> createVideoInfoFromVP9Stream(std::span<const ui
 WEBCORE_EXPORT std::optional<VP8FrameHeader> parseVP8FrameHeader(std::span<const uint8_t>);
 WEBCORE_EXPORT bool vpxFrameIsKeyframe(uint32_t codec, std::span<const uint8_t> frameData);
 
-class SWIFT_IMMORTAL_REFERENCE VP9TestingOverrides {
+NODELETE WEBCORE_EXPORT void setVP9TestingShouldEnableDecoder(bool);
+NODELETE WEBCORE_EXPORT void setVP9TestingSWDecodersAlwaysEnabled(bool);
+
+class SWIFT_UNAVAILABLE_IN_SWIFT VP9TestingOverrides {
 public:
     NODELETE static WEBCORE_EXPORT VP9TestingOverrides& singleton();
 
@@ -77,16 +80,28 @@ public:
     }
 
     WEBCORE_EXPORT void setVP9DecoderDisabled(std::optional<bool>&&);
-    std::optional<bool> vp9DecoderDisabled() const { return m_vp9DecoderDisabled; }
+    std::optional<bool> vp9DecoderDisabled() const
+    {
+        Locker locker { m_hardwareDecoderLock };
+        return m_vp9DecoderDisabled;
+    }
 
     WEBCORE_EXPORT void setVP9ScreenSizeAndScale(std::optional<ScreenDataOverrides>&&);
-    std::optional<ScreenDataOverrides> vp9ScreenSizeAndScale() const { return m_screenSizeAndScale; }
+    std::optional<ScreenDataOverrides> vp9ScreenSizeAndScale() const
+    {
+        Locker locker { m_hardwareDecoderLock };
+        return m_screenSizeAndScale;
+    }
 
     WEBCORE_EXPORT void setConfigurationChangedCallback(std::function<void(bool)>&&);
     WEBCORE_EXPORT void resetOverridesToDefaultValues();
 
     NODELETE WEBCORE_EXPORT void setSWVPDecodersAlwaysEnabled(bool);
-    bool swVPDecodersAlwaysEnabled() const { return m_swVPDecodersAlwaysEnabled; }
+    bool swVPDecodersAlwaysEnabled() const
+    {
+        Locker locker { m_hardwareDecoderLock };
+        return m_swVPDecodersAlwaysEnabled;
+    }
 
     NODELETE WEBCORE_EXPORT void setShouldEnableVP9Decoder(bool);
     NODELETE WEBCORE_EXPORT bool shouldEnableVP9Decoder() const;
@@ -98,12 +113,12 @@ private:
 
     mutable Lock m_hardwareDecoderLock;
     std::optional<bool> m_hardwareDecoderDisabled WTF_GUARDED_BY_LOCK(m_hardwareDecoderLock);
-    std::optional<bool> m_vp9DecoderDisabled;
+    std::optional<bool> m_vp9DecoderDisabled WTF_GUARDED_BY_LOCK(m_hardwareDecoderLock);
     std::optional<bool> m_vp9HardwareDecoderEnabledOverride WTF_GUARDED_BY_LOCK(m_hardwareDecoderLock);
-    std::optional<ScreenDataOverrides> m_screenSizeAndScale;
-    Function<void(bool)> m_configurationChangedCallback;
-    bool m_vp9DecoderEnabled { false };
-    bool m_swVPDecodersAlwaysEnabled { false };
+    std::optional<ScreenDataOverrides> m_screenSizeAndScale WTF_GUARDED_BY_LOCK(m_hardwareDecoderLock);
+    std::function<void(bool)> m_configurationChangedCallback WTF_GUARDED_BY_LOCK(m_hardwareDecoderLock);
+    bool m_vp9DecoderEnabled WTF_GUARDED_BY_LOCK(m_hardwareDecoderLock) { false };
+    bool m_swVPDecodersAlwaysEnabled WTF_GUARDED_BY_LOCK(m_hardwareDecoderLock) { false };
 };
 
 }

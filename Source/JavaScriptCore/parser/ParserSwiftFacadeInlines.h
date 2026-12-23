@@ -78,6 +78,7 @@
 #include "VM.h"
 #include "VariableEnvironment.h"
 #include "VariableEnvironmentInlines.h"
+#include "YarrErrorCode.h"
 #include <array>
 #include <tuple>
 #include <wtf/CompactPointerTuple.h>
@@ -112,7 +113,7 @@ double parseIntOverflow8(std::span<const uint8_t> characters NOESCAPE, int radix
     macro(generatorFramePrivateName) macro(generatorStatePrivateName) macro(generatorValuePrivateName) \
     macro(generatorResumeModePrivateName) macro(hasOwnProperty) macro(construct) macro(Reflect)
 #define JSC_PARSER_SWIFT_OTHER_NAME(name) name,
-enum class JSParseWellKnownName : uint8_t {
+enum class JSC_SWIFT_CLOSED_ENUM JSParseWellKnownName : uint8_t {
     JSC_COMMON_IDENTIFIERS_EACH_KEYWORD(JSC_PARSER_SWIFT_KEYWORD_NAME)
     JSC_PARSER_SWIFT_OTHER_NAMES(JSC_PARSER_SWIFT_OTHER_NAME)
     JSC_PARSER_SWIFT_OTHER_NAME(meta) // builtinNames().metaPublicName(), import.meta's: CommonIdentifiers has no meta.
@@ -121,8 +122,8 @@ enum class JSParseWellKnownName : uint8_t {
     JSC_PARSER_SWIFT_OTHER_NAME(callPrivateName)
     JSC_PARSER_SWIFT_OTHER_NAME(applyPublicName)
     JSC_PARSER_SWIFT_OTHER_NAME(applyPrivateName)
-    Count
 };
+static constexpr size_t numberOfJSParseWellKnownNames = static_cast<size_t>(JSParseWellKnownName::applyPrivateName) + 1;
 #undef JSC_PARSER_SWIFT_OTHER_NAME
 #undef JSC_PARSER_SWIFT_KEYWORD_NAME
 
@@ -192,7 +193,7 @@ public:
     ALWAYS_INLINE JSParseIdentifier makeBuiltinIdentifier8(std::span<const uint8_t> characters NOESCAPE, bool isWellKnownSymbol) { auto& s = state(); auto span = spanReinterpretCast<const Latin1Character>(characters); auto& names = s.vm().propertyNames->builtinNames(); auto* symbol = isWellKnownSymbol ? names.lookUpWellKnownSymbol(span) : names.lookUpPrivateName(span); return symbol ? s.addIdentifier(s.identifierArena().makeIdentifier(s.vm(), symbol)) : JSParseIdentifier { }; }
     ALWAYS_INLINE JSParseIdentifier makeBuiltinIdentifier16(std::span<const char16_t> characters NOESCAPE, bool isWellKnownSymbol) { auto& s = state(); auto& names = s.vm().propertyNames->builtinNames(); auto* symbol = isWellKnownSymbol ? names.lookUpWellKnownSymbol(characters) : names.lookUpPrivateName(characters); return symbol ? s.addIdentifier(s.identifierArena().makeIdentifier(s.vm(), symbol)) : JSParseIdentifier { }; }
     // Well-known names are at fixed handles: Swift computes them as this does.
-    ALWAYS_INLINE JSParseIdentifier wellKnownIdentifier(JSParseWellKnownName name) { RELEASE_ASSERT(name < JSParseWellKnownName::Count); return { static_cast<uint32_t>(name) + 1 }; }
+    ALWAYS_INLINE JSParseIdentifier wellKnownIdentifier(JSParseWellKnownName name) { RELEASE_ASSERT(static_cast<size_t>(name) < numberOfJSParseWellKnownNames); return { static_cast<uint32_t>(name) + 1 }; }
     ALWAYS_INLINE uintptr_t identifierKey(JSParseIdentifier a) { auto* x = state().identifierOrNull(a); return std::bit_cast<uintptr_t>(x); }
     // Entry 0 and the null name's entry (the well-known nullIdentifier) are null; every other entry is non-null.
     ALWAYS_INLINE bool sameIdentifier(JSParseIdentifier a, JSParseIdentifier b) { auto& s = state(); return s.identifierOrNull(a) == s.identifierOrNull(b); }
@@ -307,7 +308,12 @@ public:
     void copyParentScopePrivateNames(JSParseScope scope) { state().copyParentScopePrivateNames(scope); }
     ALWAYS_INLINE unsigned classElementDefinitionCount() { return state().classElementDefinitionCount(); }
     // The class element definitions of a class field initializer reparse.
-    ALWAYS_INLINE JSParseIdentifier classElementDefinitionIdentifier(unsigned i) { auto& s = state(); return s.addIdentifierOrNull(s.classElementDefinition(i).ident.impl()); }
+    ALWAYS_INLINE JSParseIdentifier classElementDefinitionIdentifier(unsigned i)
+    {
+        auto& s = state();
+        const auto& ident = s.classElementDefinition(i).ident;
+        return ident.isNull() ? JSParseIdentifier { } : s.addIdentifier(s.rootStorage().keepIdentifier(ident));
+    }
     ALWAYS_INLINE JSParseClassElementKind classElementDefinitionKind(unsigned i) { return static_cast<JSParseClassElementKind>(state().classElementDefinition(i).kind); }
     ALWAYS_INLINE int32_t classElementDefinitionPosition(unsigned i) { return state().classElementDefinition(i).position.offset; }
     ALWAYS_INLINE std::optional<int32_t> classElementDefinitionInitializerPosition(unsigned i) { auto& position = state().classElementDefinition(i).initializerPosition; return position ? std::optional<int32_t>(position->offset) : std::nullopt; }
@@ -324,8 +330,8 @@ public:
     // A regular expression literal: the RegExpCache holds only patterns that compiled, so a hit
     // skips the syntax check; otherwise the check's Yarr::ErrorCode, as its raw value (0: none), and its message.
     bool isRegularExpressionCached(JSParseIdentifier pattern, JSParseIdentifier flags) { return state().isRegularExpressionCached(pattern, flags); }
-    uint8_t checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags) { return state().checkRegularExpressionSyntax(pattern, flags); }
-    void appendRegularExpressionErrorMessage(uint8_t errorCode) { state().appendRegularExpressionErrorMessage(errorCode); }
+    Yarr::ErrorCode checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags) { return state().checkRegularExpressionSyntax(pattern, flags); }
+    void appendRegularExpressionErrorMessage(Yarr::ErrorCode errorCode) { state().appendRegularExpressionErrorMessage(errorCode); }
     ALWAYS_INLINE double parseDouble8(std::span<const uint8_t> characters NOESCAPE, size_t& parsedLength) { return WTF::parseDouble(spanReinterpretCast<const Latin1Character>(characters), parsedLength); }
 
     // The Swift tree builder's members (ASTBuilder.swift, ASTBuilderStatements.swift, ParsedRootSwift.swift): the
@@ -517,7 +523,12 @@ public:
         RELEASE_ASSERT(handle.index < m_identifiers.size());
         return m_identifiers[handle.index];
     }
-    uintptr_t wellKnownKey(JSParseWellKnownName name) { return m_wellKnownKeys[static_cast<size_t>(name)]; }
+    uintptr_t wellKnownKey(JSParseWellKnownName name)
+    {
+        size_t index = static_cast<size_t>(name);
+        RELEASE_ASSERT(index < m_wellKnownKeys.size());
+        return m_wellKnownKeys[index];
+    }
     // Parser.h's isStrictModeReservedWord: its nine names, by key.
     bool isStrictModeReservedKey(uintptr_t key)
     {
@@ -625,7 +636,9 @@ public:
     ALWAYS_INLINE JSParseScopeStorage& scope(JSParseScope handle)
     {
         RELEASE_ASSERT(handle.index - 1 < m_scopeDepth - 1);
-        return *m_scopes[handle.index];
+        auto* storage = m_scopes[handle.index].get();
+        RELEASE_ASSERT(storage);
+        return *storage;
     }
     // scope() for a caller that may change the storage: it must not skip the reset of the next push.
     ALWAYS_INLINE JSParseScopeStorage& mutableScope(JSParseScope handle)
@@ -679,8 +692,8 @@ public:
     void markCapturedVariablesAsCaptured(JSParseScope, bool allDeclaredVariablesAreCaptured);
     void copyParentScopePrivateNames(JSParseScope);
     bool isRegularExpressionCached(JSParseIdentifier pattern, JSParseIdentifier flags);
-    uint8_t checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags);
-    void appendRegularExpressionErrorMessage(uint8_t errorCode);
+    Yarr::ErrorCode checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags);
+    void appendRegularExpressionErrorMessage(Yarr::ErrorCode);
 
 private:
     // pushScope's first push at a depth: the slot (when the depth is new) and the storage.
@@ -694,7 +707,7 @@ private:
     Vector<UniquedStringImpl*> m_identifiers;
     std::array<uint32_t, 128> m_shortIdentifierHandles { }; // Cached handles for ASCII 1-char identifiers.
     uint32_t m_emptyIdentifierHandle { 0 };
-    std::array<uintptr_t, static_cast<size_t>(JSParseWellKnownName::Count)> m_wellKnownKeys { }; // Each one's impl pointer.
+    std::array<uintptr_t, numberOfJSParseWellKnownNames> m_wellKnownKeys { }; // Each one's impl pointer.
     // The private names BuiltinNames returns by value, held here so that their well-known handles point at storage.
     Identifier m_callPrivateName;
     Identifier m_applyPrivateName;

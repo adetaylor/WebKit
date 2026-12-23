@@ -28,9 +28,8 @@ import WebGPU_Private.WebGPUCpp
 
 // The device's helper pipelines: the GPU-side clamps of index buffers and indirect draw arguments, the ICB encode and
 // clamp shaders of render bundles, and the indirect dispatch clamp's buffer and pipeline. DeviceImpl caches the
-// pipeline states per device. The shader functions other than the dispatch clamp's are compiled once per process, by
-// the first device that asks, so a device on another GPU reuses the first one's functions. The dispatch clamp is
-// compiled per device, with that device's limit.
+// pipeline states per device, and helper shader functions are partitioned per MTLDevice registryID so distinct GPUs
+// never cross-bind MTLFunctions or share another device's maxVerticesPerDrawCall limit.
 
 // The arguments the indirect draw clamps write for Metal's indirect draws, and the flag they set when the draw would read
 // out of bounds or the device is lost.
@@ -252,12 +251,16 @@ private let icbIndirectEncodeShaderSource = """
 
 // The MSL static_asserts that pin the clamp shader's index data struct to IndexData.
 private func indexDataLayoutAsserts(_ structName: String) -> String {
-    metalLayoutAsserts(structName, IndexData.self, [
-        ("renderCommand", \.renderCommand), ("minVertexCount", \.minVertexCount), ("minInstanceCount", \.minInstanceCount),
-        ("indexBuffer", \.bufferGpuAddress), ("indexBufferElementCountMinusOne", \.indexBufferElementCountMinusOne),
-        ("indexCount", \.indexCount), ("instanceCount", \.instanceCount), ("firstIndex", \.firstIndex),
-        ("baseVertex", \.baseVertex), ("baseInstance", \.firstInstance), ("primitiveType", \.primitiveType),
-    ])
+    metalLayoutAsserts(
+        structName,
+        IndexData.self,
+        [
+            ("renderCommand", \.renderCommand), ("minVertexCount", \.minVertexCount), ("minInstanceCount", \.minInstanceCount),
+            ("indexBuffer", \.bufferGpuAddress), ("indexBufferElementCountMinusOne", \.indexBufferElementCountMinusOne),
+            ("indexCount", \.indexCount), ("instanceCount", \.instanceCount), ("firstIndex", \.firstIndex),
+            ("baseVertex", \.baseVertex), ("baseInstance", \.firstInstance), ("primitiveType", \.primitiveType),
+        ]
+    )
 }
 
 private func icbCommandClampShaderSource() -> String {
@@ -343,17 +346,24 @@ private func icbCommandClampShaderSource() -> String {
     """
 }
 
-// A set of process-wide helper shader functions: compiled by the first caller, then shared.
+// A set of per-MTLDevice helper shader functions, keyed by MTLDevice.registryID.
+// Failed compiles (OOM or lost device) are never cached, so transient failures cannot poison the cache.
 private final class HelperFunctions: Sendable {
-    private let functions = Mutex<[(any MTLFunction)?]?>(nil)
+    private let functionsByDevice = Mutex<[UInt64: [any MTLFunction]]>([:])
 
-    func get(_ compile: () -> [(any MTLFunction)?]) -> [(any MTLFunction)?] {
-        functions.withLock { functions in
-            if let functions {
-                return functions
+    func get(for metalDevice: any MTLDevice, _ compile: () -> [any MTLFunction]?) -> [any MTLFunction]? {
+        let key = metalDevice.registryID
+        if let cached = functionsByDevice.withLock({ $0[key] }) {
+            return cached
+        }
+        guard let compiled = compile() else {
+            return nil
+        }
+        return functionsByDevice.withLock { map in
+            if let existing = map[key] {
+                return existing
             }
-            let compiled = compile()
-            functions = compiled
+            map[key] = compiled
             return compiled
         }
     }
@@ -365,27 +375,40 @@ private let indirectBufferClampFunctions = HelperFunctions()
 private let icbIndirectEncodeFunctions = HelperFunctions()
 private let icbCommandClampFunctions = HelperFunctions()
 
-// A library compiled with fast math. A failed compile is logged and is nil, as is a nil device.
-private func compileDeviceHelperLibrary(_ metalDevice: (any MTLDevice)?, _ source: String) -> (any MTLLibrary)? {
+// A library compiled with fast math. A failed compile is logged and returns nil.
+private func compileDeviceHelperLibrary(_ metalDevice: any MTLDevice, _ source: String) -> (any MTLLibrary)? {
     let options = MTLCompileOptions()
     options.mathMode = .fast
     do {
-        return try metalDevice?.makeLibrary(source: source, options: options)
+        return try metalDevice.makeLibrary(source: source, options: options)
     } catch {
         logAlways("\(error)")
         return nil
     }
 }
 
-// The named functions of a library compiled with fast math; a nil device or a failed compile gives nil functions.
-private func compileHelperFunctions(_ metalDevice: (any MTLDevice)?, _ source: String, _ names: [String]) -> [(any MTLFunction)?] {
-    let library = compileDeviceHelperLibrary(metalDevice, source)
-    return names.map { library?.makeFunction(name: $0) }
+// The named functions of a library compiled with fast math; a failed compile returns nil.
+private func compileHelperFunctions(_ metalDevice: any MTLDevice, _ source: String, _ names: [String]) -> [any MTLFunction]? {
+    guard let library = compileDeviceHelperLibrary(metalDevice, source) else {
+        return nil
+    }
+    var result: [any MTLFunction] = []
+    result.reserveCapacity(names.count)
+    for name in names {
+        guard let function = library.makeFunction(name: name) else {
+            return nil
+        }
+        result.append(function)
+    }
+    return result
 }
 
 // The vertex function of CommandEncoder's clear passes (DeviceImpl.nopVertexFunction()).
 func compileNopVertexFunction(_ metalDevice: (any MTLDevice)?) -> (any MTLFunction)? {
-    compileHelperFunctions(metalDevice, "[[vertex]] float4 vsNop() { return (float4)0; }", ["vsNop"])[0]
+    guard let metalDevice else {
+        return nil
+    }
+    return compileHelperFunctions(metalDevice, "[[vertex]] float4 vsNop() { return (float4)0; }", ["vsNop"])?[0]
 }
 
 // The indirect dispatch clamp: a workgroup count above maxComputeWorkgroupsPerDimension becomes 0.
@@ -452,13 +475,17 @@ extension DeviceImpl {
         if let result = cachedRenderPipelineState(slot) {
             return result
         }
-        let functions = indexBufferClampFunctions.get {
-            compileHelperFunctions(metalDevice, indexBufferClampShaderSource, ["vsUintIndexClamp", "vsUshortIndexClamp"])
+        guard
+            let functions = indexBufferClampFunctions.get(
+                for: metalDevice,
+                {
+                    compileHelperFunctions(metalDevice, indexBufferClampShaderSource, ["vsUintIndexClamp", "vsUshortIndexClamp"])
+                }
+            )
+        else {
+            return nil
         }
-        guard let function = functions[0], let functionUshort = functions[1] else {
-            preconditionFailure("the index buffer clamp functions did not compile")
-        }
-        return makeHelperRenderPipelineState(metalDevice, slot, isUint16 ? functionUshort : function, rasterSampleCount)
+        return makeHelperRenderPipelineState(metalDevice, slot, isUint16 ? functions[1] : functions[0], rasterSampleCount)
     }
 
     func indexedIndirectBufferClampPipeline(_ rasterSampleCount: UInt) -> (any MTLRenderPipelineState)? {
@@ -469,15 +496,18 @@ extension DeviceImpl {
         if let result = cachedRenderPipelineState(slot) {
             return result
         }
-        // The first device's vertex limit is compiled in for every device.
         let maxVertices = maxVerticesPerDrawCall()
-        let functions = indexedIndirectBufferClampFunctions.get {
-            compileHelperFunctions(metalDevice, indexedIndirectBufferClampShaderSource(maxVertices), ["vsIndexedIndirect"])
+        guard
+            let functions = indexedIndirectBufferClampFunctions.get(
+                for: metalDevice,
+                {
+                    compileHelperFunctions(metalDevice, indexedIndirectBufferClampShaderSource(maxVertices), ["vsIndexedIndirect"])
+                }
+            )
+        else {
+            return nil
         }
-        guard let function = functions[0] else {
-            preconditionFailure("the indexed indirect buffer clamp function did not compile")
-        }
-        return makeHelperRenderPipelineState(metalDevice, slot, function, rasterSampleCount)
+        return makeHelperRenderPipelineState(metalDevice, slot, functions[0], rasterSampleCount)
     }
 
     func indirectBufferClampPipeline(_ rasterSampleCount: UInt) -> (any MTLRenderPipelineState)? {
@@ -488,15 +518,18 @@ extension DeviceImpl {
         if let result = cachedRenderPipelineState(slot) {
             return result
         }
-        // The first device's vertex limit is compiled in for every device.
         let maxVertices = maxVerticesPerDrawCall()
-        let functions = indirectBufferClampFunctions.get {
-            compileHelperFunctions(metalDevice, indirectBufferClampShaderSource(maxVertices), ["vsIndirect"])
+        guard
+            let functions = indirectBufferClampFunctions.get(
+                for: metalDevice,
+                {
+                    compileHelperFunctions(metalDevice, indirectBufferClampShaderSource(maxVertices), ["vsIndirect"])
+                }
+            )
+        else {
+            return nil
         }
-        guard let function = functions[0] else {
-            preconditionFailure("the indirect buffer clamp function did not compile")
-        }
-        return makeHelperRenderPipelineState(metalDevice, slot, function, rasterSampleCount)
+        return makeHelperRenderPipelineState(metalDevice, slot, functions[0], rasterSampleCount)
     }
 
     func icbIndirectEncodePipeline(_ isIndexed: Bool, _ indexType: MTLIndexType, _ rasterSampleCount: UInt) -> (any MTLRenderPipelineState)?
@@ -512,7 +545,10 @@ extension DeviceImpl {
         if let result = cachedRenderPipelineState(slot) {
             return result
         }
-        return makeHelperRenderPipelineState(metalDevice, slot, icbIndirectEncodeFunction(isIndexed, indexType), rasterSampleCount)
+        guard let function = icbIndirectEncodeFunction(metalDevice, isIndexed, indexType) else {
+            return nil
+        }
+        return makeHelperRenderPipelineState(metalDevice, slot, function, rasterSampleCount)
     }
 
     func icbCommandClampPipeline(_ indexType: MTLIndexType, _ rasterSampleCount: UInt) -> (any MTLRenderPipelineState)? {
@@ -523,13 +559,17 @@ extension DeviceImpl {
         if let result = cachedRenderPipelineState(slot) {
             return result
         }
-        return makeHelperRenderPipelineState(metalDevice, slot, icbCommandClampVertexFunction(indexType), rasterSampleCount)
+        guard let function = icbCommandClampVertexFunction(metalDevice, indexType) else {
+            return nil
+        }
+        return makeHelperRenderPipelineState(metalDevice, slot, function, rasterSampleCount)
     }
 
-    // Never nil: RenderBundleEncoder makes the ICB container's argument encoder from it without checking the device, so
-    // a lost device compiling it first fails the precondition.
     func icbCommandClampFunction(_ indexType: MTLIndexType) -> (any MTLFunction)? {
-        icbCommandClampVertexFunction(indexType)
+        guard let metalDevice = device() else {
+            return nil
+        }
+        return icbCommandClampVertexFunction(metalDevice, indexType)
     }
 
     func bufferIndexForICBContainer() -> Int32 {
@@ -538,38 +578,45 @@ extension DeviceImpl {
 
     // Encodes an indirect draw into an ICB slot on the GPU, reading the draw counts from the args buffer (clamped shadow
     // args, or the app's raw buffer when no clamping is required) at executeBundles() time.
-    private func icbIndirectEncodeFunction(_ isIndexed: Bool, _ indexType: MTLIndexType) -> any MTLFunction {
+    private func icbIndirectEncodeFunction(_ metalDevice: any MTLDevice, _ isIndexed: Bool, _ indexType: MTLIndexType) -> (any MTLFunction)?
+    {
         precondition(bufferIndexForICBContainerValue == 1)
-        let metalDevice = device()
-        let functions = icbIndirectEncodeFunctions.get {
-            compileHelperFunctions(
-                metalDevice,
-                icbIndirectEncodeShaderSource,
-                ["vsICBIndirectDraw", "vsICBIndirectIndexedUint", "vsICBIndirectIndexedUshort"]
+        guard
+            let functions = icbIndirectEncodeFunctions.get(
+                for: metalDevice,
+                {
+                    compileHelperFunctions(
+                        metalDevice,
+                        icbIndirectEncodeShaderSource,
+                        ["vsICBIndirectDraw", "vsICBIndirectIndexedUint", "vsICBIndirectIndexedUshort"]
+                    )
+                }
             )
-        }
-        guard let functionDraw = functions[0], let functionIndexedUint = functions[1], let functionIndexedUshort = functions[2] else {
-            preconditionFailure("the ICB indirect encode functions did not compile")
+        else {
+            return nil
         }
         if !isIndexed {
-            return functionDraw
+            return functions[0]
         }
-        return indexType == .uint16 ? functionIndexedUshort : functionIndexedUint
+        return indexType == .uint16 ? functions[2] : functions[1]
     }
 
-    private func icbCommandClampVertexFunction(_ indexType: MTLIndexType) -> any MTLFunction {
-        let metalDevice = device()
-        let functions = icbCommandClampFunctions.get {
-            compileHelperFunctions(
-                metalDevice,
-                icbCommandClampShaderSource(),
-                ["vsICB", "vsUshortICB"]
+    private func icbCommandClampVertexFunction(_ metalDevice: any MTLDevice, _ indexType: MTLIndexType) -> (any MTLFunction)? {
+        guard
+            let functions = icbCommandClampFunctions.get(
+                for: metalDevice,
+                {
+                    compileHelperFunctions(
+                        metalDevice,
+                        icbCommandClampShaderSource(),
+                        ["vsICB", "vsUshortICB"]
+                    )
+                }
             )
+        else {
+            return nil
         }
-        guard let function = functions[0], let functionUshort = functions[1] else {
-            preconditionFailure("the ICB command clamp functions did not compile")
-        }
-        return indexType == .uint16 ? functionUshort : function
+        return indexType == .uint16 ? functions[1] : functions[0]
     }
 
     // The vertex-only pipeline of every helper, cached in `slot` whatever the outcome. A failure is logged and is nil.
@@ -627,7 +674,7 @@ extension DeviceImpl {
                 metalDevice,
                 dispatchClampShaderSource(capabilities.limits.maxComputeWorkgroupsPerDimension),
                 ["csDispatchClamp"]
-            )[0]
+            )?[0]
         else {
             return nil
         }

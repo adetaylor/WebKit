@@ -131,7 +131,8 @@ GraphicsContextGLEGL::~GraphicsContextGLEGL()
     // objects (context, sharing context, surface) in ~GraphicsContextGLANGLE; only this class's texture is left.
 #if !USE(COORDINATED_GRAPHICS)
     if (m_compositorTexture) {
-        if (!makeContextCurrent())
+        auto island = islandCalls();
+        if (!island.hasContext() || !island.makeCurrentForPlatform())
             return;
         GL_DeleteTextures(1, &m_compositorTexture);
     }
@@ -263,6 +264,7 @@ GLContextWrapper::Type GraphicsContextGLEGL::type() const
 
 bool GraphicsContextGLEGL::makeCurrentImpl()
 {
+    platformReleaseThreadResources();
     return !!EGL_MakeCurrent(m_displayObj, m_surfaceObj, m_surfaceObj, m_contextObj);
 }
 

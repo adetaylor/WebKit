@@ -544,8 +544,6 @@ public:
     void drawFocusRing(const Path& path, float outlineWidth, const Color& color, float zoomFactor) const { (**this).drawFocusRing(path, outlineWidth, color, zoomFactor); }
     // FIXME: (rdar://N) Swift does not import GraphicsContext.
     bool hasPlatformContext() const { return (**this).hasPlatformContext(); }
-    // FIXME: (rdar://N) A C++ member taking a lent view imports into Swift as unsafe.
-    void drawPlatformControl(PlatformControl&, FloatRoundedRect borderRect, float deviceScaleFactor, ControlStyle) const;
     void drawControlPart(ControlPart&, FloatRoundedRect borderRect, float deviceScaleFactor, const ControlStyle&) const;
 
 private:

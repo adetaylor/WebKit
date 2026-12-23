@@ -32,9 +32,11 @@
 #include "WebFullScreenManagerProxy.h"
 #include "WebViewImpl.h"
 #include <WebCore/DOMPasteAccess.h>
+#include <atomic>
 #include <wtf/CheckedPtr.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
+#include <wtf/MainThread.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/WeakObjCPtr.h>
 
@@ -423,21 +425,53 @@ private:
     CorrectionPanel m_correctionPanel;
 #endif
 
+public:
+    SWIFT_UNSAFE void retainForSwift() const
+    {
+        auto previous = m_swiftRefCount.fetch_add(1, std::memory_order_relaxed);
+        RELEASE_ASSERT(previous && previous != ~0u);
+    }
+
+    SWIFT_UNSAFE void releaseForSwift() const
+    {
+        uint32_t current = m_swiftRefCount.load(std::memory_order_relaxed);
+        while (current > 1) {
+            if (m_swiftRefCount.compare_exchange_weak(current, current - 1, std::memory_order_acq_rel, std::memory_order_relaxed))
+                return;
+        }
+        RELEASE_ASSERT(current == 1);
+        if (!isMainRunLoop()) {
+            SUPPRESS_UNCOUNTED_LAMBDA_CAPTURE ensureOnMainRunLoop([this] {
+                releaseForSwift();
+            });
+            return;
+        }
+        auto previous = m_swiftRefCount.fetch_sub(1, std::memory_order_acq_rel);
+        RELEASE_ASSERT(previous);
+        if (previous != 1)
+            return;
+        m_swiftRefCount.store(1, std::memory_order_relaxed);
+        delete this;
+    }
+
+    void revokeWeakPointers() { weakPtrFactory().revokeAll(); }
+    uint32_t swiftRefCountForTesting() const { return m_swiftRefCount.load(std::memory_order_relaxed); }
+
+private:
+    mutable std::atomic<uint32_t> m_swiftRefCount { 1 };
     bool m_shouldSuppressFirstResponderChanges { false };
-} SWIFT_SHARED_REFERENCE(incrementCheckedPtrCountOnPageClientImpl, decrementCheckedPtrCountOnPageClientImpl) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT NS_SWIFT_UI_ACTOR NS_SWIFT_SUPPRESS_SENDABLE;
+} SWIFT_SHARED_REFERENCE(retainPageClientImpl, releasePageClientImpl) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT NS_SWIFT_UI_ACTOR NS_SWIFT_SUPPRESS_SENDABLE;
 
 } // namespace WebKit
 
-// FIXME: (rdar://173210238) Use `SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount)` when possible.
-
-SWIFT_UNSAFE inline void incrementCheckedPtrCountOnPageClientImpl(WebKit::PageClientImpl* obj)
+SWIFT_UNSAFE inline void retainPageClientImpl(WebKit::PageClientImpl* obj)
 {
-    obj->incrementCheckedPtrCount();
+    obj->retainForSwift();
 }
 
-SWIFT_UNSAFE inline void decrementCheckedPtrCountOnPageClientImpl(WebKit::PageClientImpl* obj)
+SWIFT_UNSAFE inline void releasePageClientImpl(WebKit::PageClientImpl* obj)
 {
-    obj->decrementCheckedPtrCount();
+    obj->releaseForSwift();
 }
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebKit::PageClientImpl)

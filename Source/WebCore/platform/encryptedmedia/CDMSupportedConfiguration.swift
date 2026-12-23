@@ -262,7 +262,7 @@ private typealias CDMInstanceClientDelegateBox = SwiftDelegateBox<any CDMInstanc
 extension WebCore.CDMInstanceClientSwiftAdapter {
     private var delegate: (any CDMInstanceClientDelegate)? {
         // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
-        unsafe CDMInstanceClientDelegateBox.loadDelegate(m_delegateBox)
+        unsafe CDMInstanceClientDelegateBox.loadDelegate(of: self, box: m_delegateBox)
     }
 
     @cxx
@@ -333,7 +333,7 @@ private typealias LegacyCDMSessionClientDelegateBox = SwiftDelegateBox<any Legac
 extension WebCore.LegacyCDMClientSwiftAdapter {
     private var delegate: (any LegacyCDMClientDelegate)? {
         // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
-        unsafe LegacyCDMClientDelegateBox.loadDelegate(m_delegateBox)
+        unsafe LegacyCDMClientDelegateBox.loadDelegate(of: self, box: m_delegateBox)
     }
 
     @cxx
@@ -355,7 +355,7 @@ extension WebCore.LegacyCDMClientSwiftAdapter {
 extension WebCore.LegacyCDMSessionClientSwiftAdapter {
     private var delegate: (any LegacyCDMSessionClientDelegate)? {
         // Safety: m_delegateBox is the box this adapter's factory retained, which its destructor releases once.
-        unsafe LegacyCDMSessionClientDelegateBox.loadDelegate(m_delegateBox)
+        unsafe LegacyCDMSessionClientDelegateBox.loadDelegate(of: self, box: m_delegateBox)
     }
 
     @cxx

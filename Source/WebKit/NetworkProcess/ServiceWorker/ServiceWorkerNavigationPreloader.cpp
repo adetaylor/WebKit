@@ -71,7 +71,7 @@ void ServiceWorkerNavigationPreloader::start()
         return;
     }
 
-    if (auto* sessionCache = session->cache()) {
+    if (auto sessionCache = session->retainedCache()) {
         NetworkCache::GlobalFrameID globalID { *m_parameters.webPageProxyID, *m_parameters.webPageID, *m_parameters.webFrameID };
         NetworkCache::retrieveFromNetworkCache(*sessionCache, m_parameters.request, globalID, m_parameters.isNavigatingToAppBoundDomain, m_parameters.allowPrivacyProxy, m_parameters.advancedPrivacyProtections, [weakThis = WeakPtr { *this }](std::unique_ptr<NetworkCache::Entry> entry, const NetworkCache::RetrieveInfo&) mutable {
             RefPtr protectedThis = weakThis.get();

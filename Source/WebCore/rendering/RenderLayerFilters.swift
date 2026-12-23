@@ -627,7 +627,7 @@ func paintLayerContentsWithActiveFilterScope(
 
     var stateSaver = RenderLayerGraphicsContextStateSaver()
     if setup.hasSourceImage {
-        var regionContextStateSaver = RenderLayerRegionContextStateSaver(paintingInfo.regionContext())
+        var regionContextStateSaver = RenderLayerRegionContextStateSaver()
         layer.clipToRect(
             destinationContext,
             &stateSaver,
@@ -637,7 +637,7 @@ func paintLayerContentsWithActiveFilterScope(
             backgroundRect,
             WebCore.DoNotIncludeSelfForBorderRadius
         )
-        regionContextStateSaver.end()
+        regionContextStateSaver.end(paintingInfo)
     }
 
     let hasMatchingScope = layer.hasMatchingLayerFilterPaintScope(setup.paintScopeGeneration)

@@ -30,9 +30,11 @@
 #include "Helpers/WebCoreTestUtilities.h"
 #include <WebCore/Color.h>
 #include <WebCore/GraphicsContext.h>
+#include <WebCore/ImageBackingStore.h>
 #include <WebCore/ImageBuffer.h>
 #include <WebCore/NativeImage.h>
 #include <WebCore/PixelBuffer.h>
+#include <algorithm>
 #include <cmath>
 #include <type_traits>
 #include <wtf/MemoryFootprint.h>
@@ -581,5 +583,25 @@ TEST(ImageBufferTests, IOSurfaceBackendFlushesAndInvalidatesAsBefore)
 #endif // HAVE(IOSURFACE)
 
 #endif
+
+
+TEST(ImageBufferTests, ImageBackingStorePixelOwnerDetachesWhenStoreShared)
+{
+    auto owner = ImageBackingStorePixelOwner::create({ 2, 2 }, true);
+    ASSERT_NE(owner.store(), nullptr);
+    auto initialPixels = imageBackingStorePixels(owner);
+    ASSERT_EQ(initialPixels.size(), 4u);
+    std::ranges::fill(initialPixels, 0xFFFF0000u);
+
+    RefPtr snapshot = owner.store();
+    ASSERT_FALSE(snapshot->hasOneRef());
+
+    auto detachedPixels = imageBackingStorePixels(owner);
+    EXPECT_NE(owner.store(), snapshot.get());
+    EXPECT_NE(detachedPixels.data(), initialPixels.data());
+    std::ranges::fill(detachedPixels, 0xFF00FF00u);
+    EXPECT_EQ(initialPixels[0], 0xFFFF0000u);
+    EXPECT_EQ(detachedPixels[0], 0xFF00FF00u);
+}
 
 }

@@ -348,7 +348,7 @@ public:
 
 private:
     // On the heap: a CheckedPtr-capable object destroyed on the stack asserts in Debug (m_didBeginDeletion).
-    std::unique_ptr<NullDelegate> m_delegate { makeUnique<NullDelegate>() };
+    Ref<NullDelegate> m_delegate { NullDelegate::create() };
     IDBDatabaseIdentifier m_identifier;
     std::optional<TestIDBBackingStore> m_store;
 };

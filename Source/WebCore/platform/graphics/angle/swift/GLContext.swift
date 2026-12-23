@@ -53,9 +53,6 @@ typealias GLContextCallbacks = WebCore.GLContextCallbacks
 // The GL logic of a WebGL context over ANGLE, for every process and port: what GraphicsContextGLANGLE was. It is
 // confined to the thread that made it. Its client and platform are reached through the context's identifier.
 public final class GLContext {
-    // The identifier of the context whose EGL context is current on this thread, as far as the island knows.
-    private static let currentContextID = Atomic<UInt64>(0)
-
     let contextID: UInt64
     private let platform: any GLContextPlatform
 #if WTF_PLATFORM_COCOA
@@ -162,13 +159,13 @@ public final class GLContext {
     // Called by every entry point that calls ANGLE. Making a context current is expensive, so the island remembers
     // which one is.
     func makeContextCurrent() -> Bool {
-        if Self.currentContextID.load(ordering: .relaxed) == contextID {
+        if GLContextCallbacks.currentContextID() == contextID {
             return true
         }
         guard platform.makeCurrent() else {
             return false
         }
-        Self.currentContextID.store(contextID, ordering: .relaxed)
+        GLContextCallbacks.setCurrentContextID(contextID)
         return true
     }
 
@@ -178,7 +175,7 @@ public final class GLContext {
 
     // For the C++ that makes another EGL context current, or none.
     public static func forgetCurrentContext() {
-        currentContextID.store(0, ordering: .relaxed)
+        GLContextCallbacks.setCurrentContextID(0)
     }
 
     public static func makeCurrent(_ display: ANGLEDisplay, _ context: ANGLEContext) -> Bool {
@@ -192,7 +189,7 @@ public final class GLContext {
     }
 
     public func isCurrent() -> Bool {
-        Self.currentContextID.load(ordering: .relaxed) == contextID
+        GLContextCallbacks.currentContextID() == contextID
     }
 
     // Initializes the context after the platform made its EGL context. Returns false if it should not be used.

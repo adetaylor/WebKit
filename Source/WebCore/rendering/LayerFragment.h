@@ -26,6 +26,7 @@
 #pragma once
 
 #include <WebCore/ClipRect.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -127,15 +128,17 @@ typedef Vector<LayerFragment, 1> LayerFragments;
 // null; operator* is the fragment list.
 class LayerFragmentsView {
 public:
-    explicit LayerFragmentsView(LayerFragments& fragments LIFETIME_BOUND)
-        : m_fragments(&fragments)
+    LayerFragmentsView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit LayerFragmentsView(LayerFragments* fragments LIFETIME_BOUND)
+        : m_fragments(fragments)
     {
+        RELEASE_ASSERT(fragments);
     }
 
     LayerFragments& operator*() const LIFETIME_BOUND { return *m_fragments; }
 
 private:
     LayerFragments* m_fragments;
-} SWIFT_VIEW;
+} SWIFT_VIEW SWIFT_NONSENDABLE;
 
 } // namespace WebCore

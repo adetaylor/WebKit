@@ -193,6 +193,32 @@ void MediaSessionManagerInterface::enqueueTaskOnMainThread(Function<void()>&& ta
     }));
 }
 
+void MediaSessionManagerInterface::enqueueSessionStatusUpdateTask()
+{
+    enqueueTaskOnMainThread([this, protectedThis = Ref { *this }] {
+        m_sessionStatusUpdateIsPending = false;
+        ++m_sessionStatusUpdateCountForTesting;
+        performSessionStatusUpdate();
+    });
+}
+
+void MediaSessionManagerInterface::enqueueUpdateSessionStateTask()
+{
+    enqueueTaskOnMainThread([this, protectedThis = Ref { *this }] {
+        updateSessionState();
+        m_hasScheduledSessionStateUpdate = false;
+    });
+}
+
+void MediaSessionManagerInterface::enqueueActivateAndUpdateSessionStateTask()
+{
+    enqueueTaskOnMainThread([this, protectedThis = Ref { *this }] {
+        m_alreadyScheduledSessionStatedUpdate = false;
+        maybeActivateAudioSession();
+        updateSessionState();
+    });
+}
+
 void MediaSessionManagerInterface::processWillSuspend()
 {
     if (m_processIsSuspended)

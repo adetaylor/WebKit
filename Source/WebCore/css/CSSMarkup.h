@@ -31,7 +31,7 @@ namespace WebCore {
 
 // Common serializing methods. See: http://dev.w3.org/csswg/cssom/#common-serializing-idioms
 enum class ShouldSkipStartChecks : bool { No, Yes };
-void serializeIdentifier(StringBuilder&, StringView identifier, ShouldSkipStartChecks = ShouldSkipStartChecks::No);
+WEBCORE_EXPORT void serializeIdentifier(StringBuilder&, StringView identifier, ShouldSkipStartChecks = ShouldSkipStartChecks::No);
 
 void serializeString(StringBuilder&, StringView);
 String serializeString(StringView);

@@ -1126,10 +1126,9 @@ func httpHeaderExtent(_ extent: HTTPHeaderSubstringExtent?) -> WebCore.HTTPHeade
     guard let extent else {
         return WebCore.HTTPHeaderExtent(start: 0, length: 0, isNull: true)
     }
-    // An extent lies within a String, whose length is a 32-bit unsigned.
     return WebCore.HTTPHeaderExtent(
-        start: UInt32(truncatingIfNeeded: extent.start),
-        length: UInt32(truncatingIfNeeded: extent.length),
+        start: extent.start,
+        length: extent.length,
         isNull: false
     )
 }

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<body>
+<svg><defs><svg id="fs"></svg></defs></svg>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+const fs = document.getElementById("fs");
+if (window.internals && internals.webkitWillEnterFullScreenForElement)
+    internals.webkitWillEnterFullScreenForElement(fs);
+
+const inner = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+inner.style.opacity = "0.5";
+fs.appendChild(inner);
+document.body.offsetTop;
+
+if (window.internals && internals.webkitDidExitFullScreenForElement)
+    internals.webkitDidExitFullScreenForElement(fs);
+
+document.body.textContent = "PASS if no crash or null-reference dereference.";
+</script>
+</body>
+</html>

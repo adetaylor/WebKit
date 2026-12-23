@@ -27,6 +27,6 @@ extension WebCore.ModelDocumentParser {
     @cxx
     @implementation
     override func finish() {
-        self.document()?.finishedParsing()
+        self.documentIfNotDetached()?.finishedParsing()
     }
 }

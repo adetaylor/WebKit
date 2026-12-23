@@ -73,7 +73,7 @@ public:
     WEBCORE_EXPORT Ref<MediaSample> createNonDisplayingCopy() const override;
     Ref<MediaSample> createCopyWithAdjustedStartTime(MediaTime offset) const override;
 
-    CMSampleBufferRef sampleBuffer() const { return m_sample.get(); }
+    CMSampleBufferRef sampleBuffer() const CF_RETURNS_NOT_RETAINED { return m_sample.get(); }
 
     bool isHomogeneous() const;
     Vector<Ref<MediaSampleAVFObjC>> divideIntoHomogeneousSamples();

@@ -487,13 +487,7 @@ extension WebCore.MediaSessionManagerInterface {
 
         m_sessionStatusUpdateIsPending = true
         // The task keeps this manager alive.
-        enqueueTaskOnMainThread(
-            consuming: .init { [self] in
-                m_sessionStatusUpdateIsPending = false
-                m_sessionStatusUpdateCountForTesting += 1
-                performSessionStatusUpdate()
-            }
-        )
+        enqueueSessionStatusUpdateTask()
     }
 
     /// Runs updateSessionState() on the main thread's next turn, once for however many requests come before it.
@@ -505,12 +499,7 @@ extension WebCore.MediaSessionManagerInterface {
         }
 
         m_hasScheduledSessionStateUpdate = true
-        enqueueTaskOnMainThread(
-            consuming: .init { [self] in
-                updateSessionState()
-                m_hasScheduledSessionStateUpdate = false
-            }
-        )
+        enqueueUpdateSessionStateTask()
     }
 
     /// Activates the audio session now if a session needs it, and again, with a session state update, on the main
@@ -532,13 +521,7 @@ extension WebCore.MediaSessionManagerInterface {
         }
 
         m_alreadyScheduledSessionStatedUpdate = true
-        enqueueTaskOnMainThread(
-            consuming: .init { [self] in
-                m_alreadyScheduledSessionStatedUpdate = false
-                _ = self.maybeActivateAudioSession()
-                updateSessionState()
-            }
-        )
+        enqueueActivateAndUpdateSessionStateTask()
     }
 
     /// Interrupts every session, and each session added until the interruption ends.

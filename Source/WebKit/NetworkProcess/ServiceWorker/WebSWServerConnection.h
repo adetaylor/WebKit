@@ -86,8 +86,8 @@ public:
     WebSWServerConnection(const WebSWServerConnection&) = delete;
     ~WebSWServerConnection() final;
 
-    void ref() const final { WebCore::SWServer::Connection::ref(); }
-    void deref() const final { WebCore::SWServer::Connection::deref(); }
+    SWIFT_UNSAFE void ref() const final { WebCore::SWServer::Connection::ref(); }
+    SWIFT_UNSAFE void deref() const final { WebCore::SWServer::Connection::deref(); }
 
     USING_CAN_MAKE_WEAKPTR(WebCore::SWServer::Connection);
 
@@ -98,7 +98,7 @@ public:
     NODELETE std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess() const;
 
     NetworkSession* session();
-    NODELETE PAL::SessionID sessionID() const;
+    PAL::SessionID sessionID() const { return m_sessionID; }
 
     RefPtr<ServiceWorkerFetchTask> createFetchTask(NetworkResourceLoader&, const WebCore::ResourceRequest&);
     void fetchTaskTimedOut(WebCore::ServiceWorkerIdentifier);
@@ -211,6 +211,7 @@ private:
 
     WeakPtr<NetworkConnectionToWebProcess> m_networkConnectionToWebProcess;
     const Ref<IPC::Connection> m_contentConnection;
+    const PAL::SessionID m_sessionID;
     HashMap<WebCore::ScriptExecutionContextIdentifier, WebCore::ClientOrigin> m_clientOrigins;
     HashMap<WebCore::ServiceWorkerJobIdentifier, CompletionHandler<void(UnregisterJobResult&&)>> m_unregisterJobs;
     bool m_isThrottleable { true };

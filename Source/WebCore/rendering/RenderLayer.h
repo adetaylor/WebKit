@@ -270,7 +270,7 @@ public:
     using RefCountedWithInlineWeakPtr<RenderLayer>::RefCountedType; // For InlineWeakPtr.
     SWIFT_UNSAFE void incrementCheckedPtrCount() const
     {
-        ref();
+        retainForSwift();
     }
     SWIFT_UNSAFE void decrementCheckedPtrCount() const
     {
@@ -279,12 +279,16 @@ public:
     uint32_t checkedPtrCount() const
     {
         ASSERT(!refCountDebugger().deletionHasBegun());
-        return refCount() - 1;
+        const auto count = refCount();
+        RELEASE_ASSERT(count);
+        return count - 1;
     }
     uint32_t checkedPtrCountWithoutThreadCheck() const
     {
         ASSERT(!refCountDebugger().deletionHasBegun());
-        return refCount() - 1;
+        const auto count = refCount();
+        RELEASE_ASSERT(count);
+        return count - 1;
     }
 
     inline static RenderLayer* fromOwnerHandle(uint64_t);
@@ -1234,6 +1238,7 @@ public:
     RenderLayerBacking* backing() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_backing.get(); }
     RenderLayerBacking* ensureBacking() LIFETIME_BOUND_EXCEPT_IN_SWIFT;
     void clearBacking(OptionSet<UpdateBackingSharingFlags>, bool layerBeingDestroyed = false);
+    void clearBackingWithoutUpdatingFilterPaintingStrategy(OptionSet<UpdateBackingSharingFlags>);
 
     bool hasCompositedScrollingAncestor() const { return m_hasCompositedScrollingAncestor; }
     void setHasCompositedScrollingAncestor(bool hasCompositedScrollingAncestor) { m_hasCompositedScrollingAncestor = hasCompositedScrollingAncestor; }
@@ -1382,9 +1387,43 @@ public:
         {
             return m_objects ? static_cast<const LayerPaintingInfoObjects*>(m_objects)->subtreePaintRoot.get() : nullptr;
         }
-        RegionContext* regionContext() const
+        SWIFT_UNAVAILABLE_IN_SWIFT RegionContext* regionContext() const
         {
             return m_objects ? static_cast<const LayerPaintingInfoObjects*>(m_objects)->regionContext.get() : nullptr;
+        }
+        bool isEventRegionContext() const
+        {
+            CheckedPtr context = regionContext();
+            return context && context->isEventRegionContext();
+        }
+        bool isAccessibilityRegionContext() const
+        {
+            CheckedPtr context = regionContext();
+            return context && context->isAccessibilityRegionContext();
+        }
+        void pushRegionContextTransform(const AffineTransform& transform) const
+        {
+            if (CheckedPtr context = regionContext())
+                context->pushTransform(transform);
+        }
+        void popRegionContextTransform() const
+        {
+            if (CheckedPtr context = regionContext())
+                context->popTransform();
+        }
+        bool pushRegionContextClip(const IntRect& clipRect) const
+        {
+            CheckedPtr context = regionContext();
+            if (!context)
+                return false;
+            context->pushClip(clipRect);
+            return true;
+        }
+        void popRegionContextClip() const
+        {
+            CheckedPtr context = regionContext();
+            RELEASE_ASSERT(context);
+            context->popClip();
         }
 
         LayoutRect paintDirtyRect; // Relative to rootLayer;
@@ -1469,6 +1508,7 @@ private:
     [[clang::always_inline]] RenderLayer& paintOrderListLayerAt(PaintOrderList which, size_t index) const
     {
         auto& list = which == PaintOrderList::Positive ? m_posZOrderList : which == PaintOrderList::Negative ? m_negZOrderList : m_normalFlowList;
+        RELEASE_ASSERT(list);
         auto* layer = list->at(index).get();
         RELEASE_ASSERT(layer);
         return *layer;
@@ -1653,7 +1693,7 @@ private:
 
     void performOverlapTests(const LayerPaintingInfo&) const;
     void paintContentForRenderer(NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, LayoutRect paintRect, PaintPhase, PaintBehaviors, RenderObject* subtreePaintRoot, const RenderLayerModelObject& paintContainer, LayoutPoint paintOffset, bool isForegroundPhase);
-    void paintRegionContentForRenderer(NOESCAPE LentGraphicsContext, LayoutRect paintRect, PaintPhase, PaintBehaviors, RegionContext*, LayoutPoint paintOffset);
+    void paintRegionContentForRenderer(NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, LayoutRect paintRect, PaintPhase, PaintBehaviors, LayoutPoint paintOffset);
     void paintSVGNonLayerChildFragment(RenderElement&, NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, LayoutRect paintRect, PaintPhase, PaintBehaviors, RenderObject* subtreePaintRoot, const RenderLayerModelObject& paintContainer, LayoutPoint paintOffset, bool collectingEventRegion);
     bool hitTestContentForRenderer(const HitTestRequest&, HitTestResult&, const HitTestLocation&, const LayoutPoint& accumulatedOffset, HitTestFilter) const;
     // The spatial portal state of the backing, which Swift's hit testing reads. Without ENABLE(SPATIAL_PORTAL), no layer is hosted.

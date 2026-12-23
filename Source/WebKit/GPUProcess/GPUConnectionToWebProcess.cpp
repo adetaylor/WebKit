@@ -214,6 +214,7 @@ GPUConnectionToWebProcess::~GPUConnectionToWebProcess()
     RELEASE_ASSERT(RunLoop::isMain());
 
     m_connection->invalidate();
+    IPC::Connection::Client::weakPtrFactory().revokeAll();
 
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
     if (std::exchange(m_sampleBufferDisplayLayers, nullptr))
@@ -229,6 +230,14 @@ GPUConnectionToWebProcess::~GPUConnectionToWebProcess()
 
     --gObjectCountForTesting;
 }
+
+#if PLATFORM(COCOA) && USE(LIBWEBRTC)
+void GPUConnectionToWebProcess::stopLibWebRTCCodecsProxy()
+{
+    if (std::exchange(m_libWebRTCCodecsProxy, nullptr))
+        m_connection->removeWorkQueueMessageReceiver(Messages::LibWebRTCCodecsProxy::messageReceiverName());
+}
+#endif
 
 Ref<RemoteSharedResourceCache> GPUConnectionToWebProcess::sharedResourceCache()
 {

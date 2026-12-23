@@ -103,10 +103,16 @@ SourceBufferPrivateAVFObjC::~SourceBufferPrivateAVFObjC()
     ALWAYS_LOG(LOGIDENTIFIER);
 
     if (m_renderer) {
-        ensureOnDispatcher([trackIdentifiers = std::exchange(m_trackIdentifiers, { }), renderer = WTF::move(m_renderer)] {
+        // Dispatch directly in C++ so ~SourceBufferPrivateAVFObjC() never invokes @cxx @implementation on `this` at m_refCount == 0.
+        Ref dispatcher = m_dispatcher;
+        auto cleanup = [trackIdentifiers = std::exchange(m_trackIdentifiers, { }), renderer = WTF::move(m_renderer)] {
             for (auto& pair : trackIdentifiers)
                 renderer->removeTrack(pair.second);
-        });
+        };
+        if (dispatcher->isCurrent())
+            cleanup();
+        else
+            dispatcher->dispatch(WTF::move(cleanup));
     }
 
     callOnMainThread([weakMediaSource = m_mediaSource, videoTracks = std::exchange(m_videoTracks, { }), audioTracks = std::exchange(m_audioTracks, { }), textTracks = std::exchange(m_textTracks, { })] {

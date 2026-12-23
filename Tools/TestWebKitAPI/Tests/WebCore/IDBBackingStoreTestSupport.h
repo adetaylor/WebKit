@@ -54,11 +54,14 @@
 
 namespace TestWebKitAPI {
 
-class NullDelegate final : public WebCore::IDBServer::IDBConnectionToClientDelegate {
+class NullDelegate final : public WebCore::IDBServer::IDBConnectionToClientDelegate, public ThreadSafeRefCounted<NullDelegate> {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(NullDelegate);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(NullDelegate);
 
 public:
+    static Ref<NullDelegate> create() { return adoptRef(*new NullDelegate()); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
     std::optional<WebCore::IDBConnectionIdentifier> identifier() const final { return m_identifier; }
     void didDeleteDatabase(const WebCore::IDBResultData&) final { }
     void didOpenDatabase(const WebCore::IDBResultData&) final { }

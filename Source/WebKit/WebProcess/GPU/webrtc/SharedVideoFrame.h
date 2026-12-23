@@ -154,7 +154,7 @@ private:
 
     Lock m_lock;
     SharedVideoFrameWriter m_writer WTF_GUARDED_BY_LOCK(m_lock);
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 // The C++ face of SharedVideoFrameSource (SharedVideoFrameImpl.swift), for the readers written in C++.
 class SharedVideoFrameReader {

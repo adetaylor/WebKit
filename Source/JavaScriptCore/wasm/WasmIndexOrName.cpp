@@ -26,10 +26,12 @@
 #include "config.h"
 #include "WasmIndexOrName.h"
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "ParserSwiftTypes.h"
 #include "TemporalSwiftBoundary.h"
 #include "WasmSwiftBoundary.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/PrintStream.h>
 #include <wtf/text/MakeString.h>

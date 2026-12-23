@@ -59,6 +59,6 @@ protected:
     PlatformControl(ControlPart& owningPart);
 
     ThreadSafeWeakRef<ControlPart> m_owningPart;
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+};
 
 } // namespace WebCore

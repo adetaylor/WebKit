@@ -333,7 +333,7 @@ private:
     String m_youTubeCaptionQuirkScript;
     String m_cnnCaptionQuirkScript;
 #endif // ENABLE(VIDEO)
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderThemeCocoa.swift");
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.retainForSwift, .releaseForSwift) SWIFT_PRIVATE_FILEID("WebCore/RenderThemeCocoa.swift");
 
 }
 

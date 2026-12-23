@@ -1,0 +1,17 @@
+Tests PseudoClassChangeInvalidation when more than 4096 option elements are invalidated simultaneously (regression test for InvalidationWorkspace 12-bit slot mask truncation).
+
+On success, you will see a series of "PASS" messages, followed by "TEST COMPLETE".
+
+
+PASS getComputedStyle(lbls[0]).color is "rgb(0, 128, 0)"
+PASS getComputedStyle(lbls[4096]).color is "rgb(0, 128, 0)"
+PASS getComputedStyle(lbls[4199]).color is "rgb(0, 128, 0)"
+PASS getComputedStyle(lbls[0]).color is "rgb(255, 0, 0)"
+PASS getComputedStyle(lbls[4096]).color is "rgb(255, 0, 0)"
+PASS getComputedStyle(lbls[4199]).color is "rgb(255, 0, 0)"
+PASS getComputedStyle(lbls[0]).color is "rgb(0, 128, 0)"
+PASS getComputedStyle(lbls[4096]).color is "rgb(0, 128, 0)"
+PASS getComputedStyle(lbls[4199]).color is "rgb(0, 128, 0)"
+PASS successfullyParsed is true
+
+TEST COMPLETE

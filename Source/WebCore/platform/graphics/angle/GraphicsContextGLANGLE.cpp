@@ -67,7 +67,9 @@ static_assert(std::to_underlying(GCGLErrorCode::InvalidEnum) == 1 << 5);
 static_assert(std::to_underlying(GCGLExtension::HighestEnumValue) == 60, "GLExtensions.swift lists GCGLExtension's names in its order");
 static_assert(std::to_underlying(GCGLExtension::CHROMIUM_color_buffer_float_rgb) == 15 && std::to_underlying(GCGLExtension::CHROMIUM_color_buffer_float_rgba) == 16);
 
-static HashSet<GCGLDisplay>& LEGACY_NODELETE usedDisplays()
+static Lock usedDisplaysLock;
+
+static HashSet<GCGLDisplay>& LEGACY_NODELETE usedDisplays() WTF_REQUIRES_LOCK(usedDisplaysLock)
 {
     static NeverDestroyed<HashSet<GCGLDisplay>> s_usedDisplays;
     return s_usedDisplays;
@@ -92,6 +94,19 @@ struct CallbackContext {
 
 // The context the thread's last callback found, while no context has left contexts() since.
 static thread_local CallbackContext lastCallbackContext;
+
+// The context whose EGL context is current on this thread, tracked per-thread rather than process-wide.
+static thread_local uint64_t s_currentContextID = 0;
+
+uint64_t GLContextCallbacks::currentContextID()
+{
+    return s_currentContextID;
+}
+
+void GLContextCallbacks::setCurrentContextID(uint64_t contextID)
+{
+    s_currentContextID = contextID;
+}
 
 GraphicsContextGLANGLE* GraphicsContextGLANGLE::contextForCallback(uint64_t contextID)
 {
@@ -222,15 +237,15 @@ GraphicsContextGLANGLE::GraphicsContextGLANGLE(GraphicsContextGLAttributes attri
 
 GraphicsContextGLANGLE::~GraphicsContextGLANGLE()
 {
-    auto island = islandCalls();
-    if (island.hasContext()) {
-        island.destroy();
-        ASSERT(!island.isCurrent());
-    }
     {
         Locker locker { contextsLock };
         contexts().remove(m_contextID);
         contextsGeneration.fetch_add(1, std::memory_order_release);
+    }
+    auto island = islandCalls();
+    if (island.hasContext()) {
+        island.destroy();
+        ASSERT(!island.isCurrent());
     }
     GLIslandCalls::destroyShell(m_islandShell);
 }
@@ -264,6 +279,7 @@ bool GraphicsContextGLANGLE::initialize()
     if (tracksUsedDisplays) {
         // TODO: Move to ~GraphicsContextGLANGLE() when the function is moved to this file.
         ASSERT(m_displayObj);
+        Locker locker { usedDisplaysLock };
         usedDisplays().add(m_displayObj);
     }
 
@@ -310,9 +326,12 @@ bool GraphicsContextGLANGLE::releaseThreadResources(ReleaseThreadResourceBehavio
             ASSERT_NOT_REACHED(); // All resources must have been destroyed.
             EGL_MakeCurrent(currentDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         }
-        for (auto display : usedDisplays())
-            EGL_Terminate(display);
-        usedDisplays().clear();
+        {
+            Locker locker { usedDisplaysLock };
+            for (auto display : usedDisplays())
+                EGL_Terminate(display);
+            usedDisplays().clear();
+        }
     }
     // Called when we do not know if we will ever see another call from this thread again.
     // Unset the EGL current context by releasing whole EGL thread state.

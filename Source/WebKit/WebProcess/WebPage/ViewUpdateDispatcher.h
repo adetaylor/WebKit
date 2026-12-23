@@ -48,8 +48,8 @@ public:
     ViewUpdateDispatcher(WebProcess&);
     ~ViewUpdateDispatcher();
 
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     void initializeConnection(IPC::Connection&);
 

@@ -164,8 +164,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { RefCounted<CDMSupportedConfigurationQuery>::ref(); }
-    void deref() const { RefCounted<CDMSupportedConfigurationQuery>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<CDMSupportedConfigurationQuery>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<CDMSupportedConfigurationQuery>::deref(); }
 #endif
 
 private:
@@ -190,8 +190,8 @@ public:
     // Null if no CDM supports the key system.
     WEBCORE_EXPORT static CDMPrivateClientSwiftAdapter* WTF_NULLABLE create(const String& keySystem, const String& mediaKeysHashSalt, const Logger&) SWIFT_RETURNS_RETAINED;
     WEBCORE_EXPORT ~CDMPrivateClientSwiftAdapter();
-    void ref() const { RefCounted::ref(); }
-    void deref() const { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted::deref(); }
 
     // Null if the CDM makes none.
     WEBCORE_EXPORT CDMInstance* WTF_NULLABLE createInstance() SWIFT_RETURNS_RETAINED;
@@ -218,8 +218,8 @@ public:
     // Takes over `delegateBox`, a retained Swift delegate box.
     SWIFT_UNSAFE static CDMInstanceClientSwiftAdapter* WTF_NONNULL create(CDMPrivateClientSwiftAdapter&, CDMInstance&, uintptr_t delegateBox) SWIFT_RETURNS_RETAINED;
     WEBCORE_EXPORT ~CDMInstanceClientSwiftAdapter();
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     CDMInstance& instance() const { return m_instance; }
     String keySystem() const { return m_instance->keySystem(); }

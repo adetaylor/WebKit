@@ -47,8 +47,8 @@ public:
     GestureRecognizerConsistencyEnforcer(WKContentView *);
     ~GestureRecognizerConsistencyEnforcer();
 
-    void ref() const;
-    void deref() const;
+    SWIFT_UNSAFE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 
     void beginTracking(WKDeferringGestureRecognizer *);
     void endTracking(WKDeferringGestureRecognizer *);

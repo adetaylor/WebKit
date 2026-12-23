@@ -50,6 +50,9 @@ private func writeDrawIndexedIndirectArguments(
     _ baseVertex: Int32,
     _ baseInstance: UInt32
 ) {
+    guard let buffer else {
+        return
+    }
     let arguments = WebKitMTLDrawIndexedPrimitivesIndirectArguments(
         args: MTLDrawIndexedPrimitivesIndirectArguments(
             indexCount: indexCount,
@@ -2246,16 +2249,12 @@ public final class RenderPassEncoderImpl: GPUObjectReference {
                     parentImpl.addICB(icb.indirectCommandBuffer)
                     commandEncoder?.useResource(icb.indirectCommandBuffer, usage: [.read, .write], stages: .vertex)
                     parentImpl.addBuffer(icb.outOfBoundsReadFlag)
-                    if let outOfBoundsReadFlag = icb.outOfBoundsReadFlag {
-                        commandEncoder?.useResource(outOfBoundsReadFlag, usage: .write, stages: .vertex)
-                    }
+                    commandEncoder?.useResource(icb.outOfBoundsReadFlag, usage: .write, stages: .vertex)
                     commandEncoder?.drawPrimitives(type: .point, vertexStart: 0, vertexCount: Int(indexData.indexCount))
 
                     let validationGeneration = indexBuffer.indexContentsGeneration()
                     let outOfBoundsReadFlag = icb.outOfBoundsReadFlag
                     parentImpl.onCommandBufferCompletion { completed in
-                        // Without the flag (its allocation failed), whether the clamp saw an out-of-bounds read is unknown:
-                        // the draw is not recorded as validated.
                         guard completed, let outOfBoundsRead = outOfBoundsReadFlagValue(outOfBoundsReadFlag) else {
                             return
                         }
@@ -2458,9 +2457,7 @@ public final class RenderPassEncoderImpl: GPUObjectReference {
             parentImpl.addICB(icb.indirectCommandBuffer)
             commandEncoder.useResource(icb.indirectCommandBuffer, usage: [.read, .write], stages: .vertex)
             parentImpl.addBuffer(icb.outOfBoundsReadFlag)
-            if let outOfBoundsReadFlag = icb.outOfBoundsReadFlag {
-                commandEncoder.useResource(outOfBoundsReadFlag, usage: .write, stages: .vertex)
-            }
+            commandEncoder.useResource(icb.outOfBoundsReadFlag, usage: .write, stages: .vertex)
 
             commandEncoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: 1)
             icb.indirectDraws.modifyValue(forKey: work.slotIndex) { data in

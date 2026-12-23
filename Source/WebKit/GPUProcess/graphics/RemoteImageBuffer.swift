@@ -126,7 +126,8 @@ final class RemoteImageBuffer {
         let (recordedDrawing, forwarder) = RemoteCGRendererRecordedDrawing.create(
             resources: RemoteCGRendererResources(recorderOf: backend),
             displayLists: backendState.displayLists,
-            videoFrameSources: backendState.videoFrameSources
+            videoFrameSources: backendState.videoFrameSources,
+            backend: backend
         )
         guard WebKit.tryStartReceivingSwiftMessages(backend, forwarder, .RemoteCGRenderer, contextIdentifier.toUInt64())
         else {

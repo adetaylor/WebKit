@@ -252,6 +252,15 @@ WKJPEGResult wkJPEGReaderStartDecompress(WKJPEGReader* reader, const uint8_t* da
     if (setjmp(reader->error.setjmpBuffer))
         return fail(reader);
 
+    // Reject unsupported output color spaces (e.g. 5..10-component JCS_UNKNOWN) before decompression so libjpeg
+    // never writes more than 4 bytes per pixel into the caller's 4-byte-per-pixel row buffer.
+    bool supportedOutputColorSpace = reader->info.out_color_space == JCS_RGB || reader->info.out_color_space == JCS_CMYK;
+#if defined(JCS_EXTENSIONS)
+    supportedOutputColorSpace = supportedOutputColorSpace || reader->info.out_color_space == JCS_EXT_BGRA;
+#endif
+    if (!supportedOutputColorSpace)
+        return fail(reader);
+
     // Set parameters for decompression.
     // FIXME -- Should reset dct_method and dither mode for final pass of progressive JPEG.
     reader->info.dct_method = JDCT_ISLOW;
@@ -277,6 +286,9 @@ WKJPEGResult wkJPEGReaderReadScanline(WKJPEGReader* reader, const uint8_t* data,
     if (!width || width > SIZE_MAX / 4 || rowSize < width * 4)
         return fail(reader);
     bool convertsRGB = !hasBGRAOutput() && reader->info.out_color_space == JCS_RGB;
+    int expectedComponents = convertsRGB ? 3 : 4;
+    if (reader->info.output_components != expectedComponents)
+        return fail(reader);
     if (convertsRGB) {
         if (width > SIZE_MAX / 3)
             return fail(reader);

@@ -61,8 +61,8 @@ public:
     explicit RemoteCaptureSampleManager(UserMediaCaptureManager&);
     ~RemoteCaptureSampleManager();
 
-    void ref() const;
-    void deref() const;
+    SWIFT_UNSAFE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 
     void stopListeningForIPC();
 

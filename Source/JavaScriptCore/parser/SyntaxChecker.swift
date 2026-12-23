@@ -431,7 +431,7 @@ struct SyntaxChecker: TreeBuilder {
         _ flags: JSC.JSParseIdentifier,
         _ start: JSC.JSTextPosition,
         _ skipSyntaxCheck: Bool
-    ) -> Node { !skipSyntaxCheck && facade.checkRegularExpressionSyntax(pattern, flags) != 0 ? .null : Node(kind: .regExpExpr) }
+    ) -> Node { !skipSyntaxCheck && facade.checkRegularExpressionSyntax(pattern, flags) != .NoError ? .null : Node(kind: .regExpExpr) }
     @inline(always)
     mutating func createNewExpr(
         _ facade: inout JSC.JSParseFacade,

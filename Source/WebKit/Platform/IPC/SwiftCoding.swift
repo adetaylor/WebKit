@@ -23,6 +23,7 @@
 
 #if ENABLE_SWIFT_IPC_RECEIVERS
 
+import Synchronization
 import WebCore_Private
 import WebKit_Internal
 import wtf
@@ -63,7 +64,7 @@ struct IPCUnexpected<Failure: Sendable>: Error {
 /// A coder is separate from the type it decodes because one Swift type can stand for C++ types with
 /// different encodings: `String?` is both a WTF::String and a std::optional<String>.
 protocol IPCCoder {
-    associatedtype Value: Sendable
+    associatedtype Value
 
     static func decode(from decoder: inout IPC.SwiftDecoder) throws(IPCDecodingError) -> Value
     static func encode(_ value: Value, to encoder: IPC.SwiftReplyEncoder)
@@ -454,7 +455,7 @@ enum IPCCoding {
     }
 
     /// std::expected<Value, Error>: whether it has a value, then the value or the error.
-    enum Expected<Value: IPCCoder, Failure: IPCCoder>: IPCCoder {
+    enum Expected<Value: IPCCoder, Failure: IPCCoder>: IPCCoder where Failure.Value: Sendable {
         static func decode(from decoder: inout IPC.SwiftDecoder) throws(IPCDecodingError) -> Result<Value.Value, IPCUnexpected<Failure.Value>> {
             if try Bool.decode(from: &decoder) {
                 return .success(try Value.decode(from: &decoder))
@@ -475,7 +476,7 @@ enum IPCCoding {
     }
 
     /// std::expected<void, Error>: whether it has a value, then the error if it hasn't.
-    enum ExpectedVoid<Failure: IPCCoder>: IPCCoder {
+    enum ExpectedVoid<Failure: IPCCoder>: IPCCoder where Failure.Value: Sendable {
         static func decode(from decoder: inout IPC.SwiftDecoder) throws(IPCDecodingError) -> Result<Void, IPCUnexpected<Failure.Value>> {
             if try Bool.decode(from: &decoder) {
                 return .success(())
@@ -588,12 +589,12 @@ enum IPCCoding {
 
         /// WebCore::ClientOrigin, whose two origins C++ checks are not null as it decodes them.
         enum ClientOrigin: IPCCoder {
-            static func decode(from decoder: inout IPC.SwiftDecoder) throws(IPCDecodingError) -> WebCore.ClientOrigin {
+            static func decode(from decoder: inout IPC.SwiftDecoder) throws(IPCDecodingError) -> sending WebCore.ClientOrigin {
                 var origin = WebCore.ClientOrigin()
                 guard decoder.decodeClientOrigin(&origin) else {
                     throw IPCDecodingError()
                 }
-                return origin
+                return WebCore.ClientOrigin(topOrigin: origin.topOrigin, clientOrigin: origin.clientOrigin)
             }
 
             static func encode(_ value: WebCore.ClientOrigin, to encoder: IPC.SwiftReplyEncoder) {
@@ -1042,12 +1043,14 @@ enum IPCCoding {
                 return
             }
             if value.utf8.allSatisfy({ $0 < 0x80 }), #available(macOS 26, iOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
+                precondition(value.utf8.count < Int(nullStringLength))
                 encoder.encode(UInt32(value.utf8.count))
                 encoder.encode(true)
                 encoder.encodeASCIICharacters(value.utf8Span.span)
                 return
             }
             if value.unicodeScalars.allSatisfy({ $0.value <= 0xFF }) {
+                precondition(value.unicodeScalars.count < Int(nullStringLength))
                 encoder.encode(UInt32(value.unicodeScalars.count))
                 encoder.encode(true)
                 for scalar in value.unicodeScalars {
@@ -1055,6 +1058,7 @@ enum IPCCoding {
                 }
                 return
             }
+            precondition(value.utf16.count < Int(nullStringLength))
             encoder.encode(UInt32(value.utf16.count))
             encoder.encode(false)
             for unit in value.utf16 {
@@ -1463,6 +1467,7 @@ extension IPCTypes {
         ///
         /// Note: because the mapping is shared (`copy = 0`), the sending process may concurrently mutate its bytes.
         /// Callers must not assume immutability across repeated reads and must copy-then-validate untrusted fields.
+        @unsafe
         func withBytes<R>(_ body: (RawSpan) -> R) -> R {
             withExtendedLifetime(self) {
                 guard let byteCount = Int(exactly: size), byteCount > 0,
@@ -1477,6 +1482,24 @@ extension IPCTypes {
                     byteCount: byteCount
                 )
                 return body(bytes)
+            }
+        }
+
+        /// Copies the mapped bytes once into owned memory so callers cannot observe cross-process mutations across reads.
+        func copyBytes() -> [UInt8] {
+            copyBytesFromMapping()
+        }
+
+        private func copyBytesFromMapping() -> [UInt8] {
+            // Safety: each byte of the shared mapping is read once into the newly allocated owned array while self is held.
+            unsafe withBytes { rawSpan in
+                let byteSpan = Span<UInt8>(viewing: rawSpan)
+                var copied: [UInt8] = []
+                copied.reserveCapacity(byteSpan.count)
+                for index in byteSpan.indices {
+                    copied.append(byteSpan[index])
+                }
+                return copied
             }
         }
     }
@@ -1632,129 +1655,99 @@ private func roundAdvancesToFloatPrecision(_ advances: inout MutableSpan<CGSize>
     }
 }
 
-/// A recorded glyph run's header: how many glyphs it has, and the font that the recorder found for it, with its facts for the
-/// run, which the recorder sets once, before anything replays the run. Only IPCRecordedGlyphRun reaches it.
-fileprivate struct IPCRecordedGlyphRunHeader {
-    fileprivate let count: Int
-    fileprivate var font: CTFont?
-    // font's address, through which a replay borrows it without retaining it again; 0 for none.
-    fileprivate var fontAddress: UInt = 0
-    fileprivate var facts = CGRendererGlyphFontFacts()
-    fileprivate var hasFont = false
-
-    fileprivate init(count: Int) {
-        self.count = count
-    }
+private struct IPCRecordedGlyphRunFontState: Sendable {
+    var font = IPC.RetainedCTFont()
+    var facts = CGRendererGlyphFontFacts()
+    var hasFont = false
 }
 
-// A recorded glyph run's advances and glyphs, in one allocation: count advances, then count glyphs. Only IPCRecordedGlyphRun
-// reaches it, so that nothing else can change its header, which the unsafe accesses below rely on.
-private typealias IPCRecordedGlyphRunBuffer = ManagedBuffer<IPCRecordedGlyphRunHeader, CGSize>
+private final class IPCRecordedGlyphRunFontStorage: Sendable {
+    fileprivate let mutex = Mutex(IPCRecordedGlyphRunFontState())
+}
 
-/// A recorded glyph run's advances and glyphs, in one allocation, with the font that the recorder found for it.
-///
-/// Unchecked Sendable, as RemoteCGRendererRecordedGlyphs's run was thread-safe ref-counted: see IPCTypes.GlyphRun.Glyphs.
-struct IPCRecordedGlyphRun: @unchecked Sendable {
-    fileprivate let buffer: IPCRecordedGlyphRunBuffer
+/// A recorded glyph run's glyphs, advances, and the font that the recorder found for it.
+struct IPCRecordedGlyphRun: Sendable {
+    let count: Int
+    private let glyphs: ContiguousArray<CGGlyph>
+    private let advances: ContiguousArray<CGSize>
+    private let fontStorage = IPCRecordedGlyphRunFontStorage()
+
+    private init(count: Int, glyphs: ContiguousArray<CGGlyph>, advances: ContiguousArray<CGSize>) {
+        self.count = count
+        self.glyphs = glyphs
+        self.advances = advances
+    }
 
     /// Decodes a run of count glyphs, as IPC::ArrayReferenceTuple's spans of them and of their advances, with the advances at float
     /// precision: nil if they don't decode.
     static func decode(count: Int, from decoder: inout IPC.SwiftDecoder) -> IPCRecordedGlyphRun? {
         precondition(count >= 0)
-        let glyphSlots = (count * MemoryLayout<CGGlyph>.stride + MemoryLayout<CGSize>.stride - 1) / MemoryLayout<CGSize>.stride
-        let buffer = IPCRecordedGlyphRunBuffer.create(minimumCapacity: max(count + glyphSlots, 1)) { _ in
-            IPCRecordedGlyphRunHeader(count: count)
+        let bytesPerGlyph = MemoryLayout<CGGlyph>.stride + MemoryLayout<CGSize>.stride
+        guard count <= decoder.remainingByteCount() / bytesPerGlyph else {
+            decoder.markInvalid()
+            return nil
         }
         if count == 0 {
-            return IPCRecordedGlyphRun(buffer: buffer)
+            return IPCRecordedGlyphRun(count: 0, glyphs: ContiguousArray(), advances: ContiguousArray())
         }
-        // Safety: elements is the capacity that create() allocated for count advances and glyphs, valid here.
-        let decoded = unsafe buffer.withUnsafeMutablePointerToElements { elements in
-            // Sound: the advances are the first count elements, and the glyphs, bound as CGGlyph here and only ever read as
-            // CGGlyph, are the bytes after them, all within the capacity that create() allocated for count, which the header
-            // keeps and nothing outside this file can change; the decoder writes every byte of each, or fails, when the run is
-            // dropped, and every bit pattern of a CGGlyph and a CGSize is a value.
-            let glyphs = unsafe UnsafeMutableRawPointer(elements + count).bindMemory(to: CGGlyph.self, capacity: count)
-            // Safety: both byte ranges lie within that capacity, and the decoder writes only within them, as above.
-            guard unsafe decoder.decodeBytes(into: UnsafeMutableRawBufferPointer(start: glyphs, count: count * MemoryLayout<CGGlyph>.stride), alignment: MemoryLayout<CGGlyph>.alignment),
-                // Safety: see above.
-                unsafe decoder.decodeBytes(into: UnsafeMutableRawBufferPointer(start: elements, count: count * MemoryLayout<CGSize>.stride), alignment: MemoryLayout<CGSize>.alignment)
-            else {
-                return false
-            }
-            // Safety: the buffer covers the count advances that were just decoded, within that capacity.
-            var advances = unsafe UnsafeMutableBufferPointer(start: elements, count: count).mutableSpan
-            roundAdvancesToFloatPrecision(&advances, count: count)
-            return true
+        var glyphs = ContiguousArray<CGGlyph>()
+        var advances = ContiguousArray<CGSize>()
+        guard decoder.decodeElements(reusing: &glyphs, count: count),
+            decoder.decodeElements(reusing: &advances, count: count)
+        else {
+            return nil
         }
-        return decoded ? IPCRecordedGlyphRun(buffer: buffer) : nil
-    }
-
-    var count: Int {
-        buffer.header.count
+        var advancesSpan = advances.mutableSpan
+        roundAdvancesToFloatPrecision(&advancesSpan, count: count)
+        return IPCRecordedGlyphRun(count: count, glyphs: glyphs, advances: advances)
     }
 
     var facts: CGRendererGlyphFontFacts {
-        buffer.header.facts
+        fontStorage.mutex.withLock { $0.facts }
     }
 
     func setRecordedFont(_ font: CTFont?, facts: CGRendererGlyphFontFacts) {
-        precondition(!buffer.header.hasFont, "A recorded run gets its font once")
-        buffer.header.font = font
-        // Safety: only takes the font's address, which is stored with the font that keeps it alive.
-        buffer.header.fontAddress = font.map { UInt(bitPattern: unsafe Unmanaged.passUnretained($0).toOpaque()) } ?? 0
-        buffer.header.facts = facts
-        buffer.header.hasFont = true
+        let retained = font.map { IPC.RetainedCTFont(CTFontCreateCopyWithAttributes($0, 0.0, nil, nil)) } ?? IPC.RetainedCTFont()
+        fontStorage.mutex.withLock { state in
+            precondition(!state.hasFont, "A recorded run gets its font once")
+            state.font = retained
+            state.facts = facts
+            state.hasFont = true
+        }
     }
 
     /// Calls body with the run's glyphs and advances, which last only for the call.
     func withGlyphsAndAdvances(_ body: (Span<CGGlyph>, Span<CGSize>) -> Void) {
-        let count = buffer.header.count
         if count == 0 {
             body(Span(), Span())
             return
         }
-        // Safety: elements is the capacity that create() allocated for count advances and glyphs, valid in the closure.
-        unsafe buffer.withUnsafeMutablePointerToElements { elements in
-            // Sound: as in decode(); the run keeps its storage while body has the spans.
-            let glyphs = unsafe UnsafeRawPointer(elements + count).assumingMemoryBound(to: CGGlyph.self)
-            // Safety: the spans cover count elements of the run's storage, which outlives body.
-            body(unsafe Span(_unsafeStart: glyphs, count: count), unsafe Span(_unsafeStart: UnsafePointer(elements), count: count))
-        }
+        body(glyphs.span.extracting(first: count), advances.span.extracting(first: count))
     }
 
-    /// Calls body with the font that the recorder found for the run, without retaining it, and with the run's glyphs and advances,
+    /// Calls body with the font that the recorder found for the run and with the run's glyphs and advances,
     /// which last only for the call, unless the run has no font.
     func withFontGlyphsAndAdvances(_ body: (CTFont, Span<CGGlyph>, Span<CGSize>) -> Void) {
-        withExtendedLifetime(buffer) {
-            // Safety: only converts the stored address, which is 0 or the header's font's.
-            guard let address = unsafe UnsafeRawPointer(bitPattern: buffer.header.fontAddress) else {
+        let retained = fontStorage.mutex.withLock { $0.font }
+        withExtendedLifetime(retained) {
+            guard let font = retained.get() else {
                 return
             }
-            withGlyphsAndAdvances { glyphs, advances in
-                // Sound: the address is the header's font's, kept alive by withExtendedLifetime(buffer) even when
-                // count == 0, and nothing outside this file can change it.
-                unsafe Unmanaged<CTFont>.fromOpaque(address)._withUnsafeGuaranteedRef { body($0, glyphs, advances) }
+            if count == 0 {
+                body(font, Span(), Span())
+                return
             }
+            body(font, glyphs.span.extracting(first: count), advances.span.extracting(first: count))
         }
     }
 
     /// Encodes the run as C++ encodes an IPC::ArrayReferenceTuple of its glyphs and advances.
     func encode(to encoder: IPC.SwiftReplyEncoder) {
-        let count = buffer.header.count
         encoder.encode(UInt64(count))
         if count == 0 {
             return
         }
-        // Safety: elements is the capacity that create() allocated for count advances and glyphs, valid in the closure.
-        unsafe buffer.withUnsafeMutablePointerToElements { elements in
-            // Sound: as in decode(); the bytes are only read, while the run keeps its storage.
-            let glyphs = unsafe UnsafeRawPointer(elements + count)
-            // Safety: the span covers the count glyphs within that capacity, only read while the run keeps its storage.
-            encoder.encodeBytes(unsafe Span<UInt8>(_unsafeBytes: UnsafeRawBufferPointer(start: glyphs, count: count * MemoryLayout<CGGlyph>.stride)), MemoryLayout<CGGlyph>.alignment)
-            // Safety: the span covers the count advances within that capacity, only read while the run is kept.
-            encoder.encodeBytes(unsafe Span<UInt8>(_unsafeBytes: UnsafeRawBufferPointer(start: elements, count: count * MemoryLayout<CGSize>.stride)), MemoryLayout<CGSize>.alignment)
-        }
+        encoder.encodeGlyphRun(glyphs: glyphs, advances: advances, count: count)
     }
 }
 
@@ -1763,9 +1756,18 @@ extension IPCTypes {
     /// renderer reuses ('SwiftDecodeContext='), and a recorder's decode into storage of their own; count of its elements are
     /// the lines.
     struct LineStrokes: IPCCoder, Sendable {
-        /// Unchecked Sendable: only one queue decodes into and reads a live dispatch's.
-        final class Storage: @unchecked Sendable {
-            fileprivate(set) var elements = ContiguousArray<WebCore.PathDataLineColorThickness>()
+        final class Storage: Sendable {
+            private let elementsLock = Mutex(ContiguousArray<WebCore.PathDataLineColorThickness>())
+
+            var elements: ContiguousArray<WebCore.PathDataLineColorThickness> {
+                elementsLock.withLock { $0 }
+            }
+
+            fileprivate func decode(count: Int, from decoder: inout IPC.SwiftDecoder) -> Bool {
+                elementsLock.withLock { elements in
+                    decoder.decodeElements(reusing: &elements, count: count)
+                }
+            }
 
             init() {
             }
@@ -1777,7 +1779,7 @@ extension IPCTypes {
         static func decode(from decoder: inout IPC.SwiftDecoder, context storage: Storage) throws(IPCDecodingError) -> LineStrokes {
             let count = try decoder.decodeSpanCount(stride: MemoryLayout<WebCore.PathDataLineColorThickness>.stride)
             // C++ decodes an empty span without aligning the decoder.
-            guard count == 0 || decoder.decodeElements(reusing: &storage.elements, count: count) else {
+            guard count == 0 || storage.decode(count: count, from: &decoder) else {
                 throw IPCDecodingError()
             }
             return LineStrokes(storage: storage, count: count)
@@ -1797,8 +1799,18 @@ extension IPCTypes {
 
     /// DrawLinesForText's segments, a std::span of them, decoded as LineStrokes are.
     struct LineSegments: IPCCoder, Sendable {
-        final class Storage: @unchecked Sendable {
-            fileprivate(set) var elements = ContiguousArray<WebCore.FloatSegment>()
+        final class Storage: Sendable {
+            private let elementsLock = Mutex(ContiguousArray<WebCore.FloatSegment>())
+
+            var elements: ContiguousArray<WebCore.FloatSegment> {
+                elementsLock.withLock { $0 }
+            }
+
+            fileprivate func decode(count: Int, from decoder: inout IPC.SwiftDecoder) -> Bool {
+                elementsLock.withLock { elements in
+                    decoder.decodeElements(reusing: &elements, count: count)
+                }
+            }
 
             init() {
             }
@@ -1809,7 +1821,7 @@ extension IPCTypes {
 
         static func decode(from decoder: inout IPC.SwiftDecoder, context storage: Storage) throws(IPCDecodingError) -> LineSegments {
             let count = try decoder.decodeSpanCount(stride: MemoryLayout<WebCore.FloatSegment>.stride)
-            guard count == 0 || decoder.decodeElements(reusing: &storage.elements, count: count) else {
+            guard count == 0 || storage.decode(count: count, from: &decoder) else {
                 throw IPCDecodingError()
             }
             return LineSegments(storage: storage, count: count)

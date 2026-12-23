@@ -44,7 +44,7 @@ Ref<ScrollingTreeOverflowScrollingNode> ScrollingTreeOverflowScrollingNodeCoordi
 ScrollingTreeOverflowScrollingNodeCoordinated::ScrollingTreeOverflowScrollingNodeCoordinated(ScrollingTree& scrollingTree, ScrollingNodeID nodeID)
     : ScrollingTreeOverflowScrollingNode(scrollingTree, nodeID)
 {
-    m_delegate = makeUnique<ScrollingTreeScrollingNodeDelegateCoordinated>(*this, downcast<ThreadedScrollingTree>(scrollingTree).scrollAnimatorEnabled());
+    m_delegate = adoptRef(*new ScrollingTreeScrollingNodeDelegateCoordinated(*this, downcast<ThreadedScrollingTree>(scrollingTree).scrollAnimatorEnabled()));
 }
 
 ScrollingTreeOverflowScrollingNodeCoordinated::~ScrollingTreeOverflowScrollingNodeCoordinated() = default;

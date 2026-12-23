@@ -106,12 +106,13 @@ final class WebMesh {
         memoryOwner: task_id_token_t,
         standardDynamicRange: Bool
     ) -> WKBridgeReceiver? {
-        guard let device else {
+        guard let device,
+            let diffuseAsset = convert(diffuseTexture),
+            let specularAsset = convert(specularTexture)
+        else {
             return nil
         }
         let configuration = WKBridgeUSDConfiguration(device: device, memoryOwner: memoryOwner)
-        let diffuseAsset = convert(diffuseTexture)
-        let specularAsset = convert(specularTexture)
         configuration.standardDynamicRange = standardDynamicRange
         let ready = WebMeshSetUpWait.run(.standaloneResources, configuration)
         ready.createMaterialCompiler()
@@ -173,12 +174,7 @@ final class WebMesh {
         var updates: [WKBridgeUpdateMaterial] = []
         updates.reserveCapacity(Int(descriptors.size()))
         for descriptor in descriptors {
-            let converted = convert(descriptor)
-            try messageCheck(orReply: false) { converted != nil }
-            guard let converted else {
-                return false
-            }
-            updates.append(converted)
+            updates.append(try WKBridgeUpdateMaterial(validating: descriptor))
         }
         guard let receiver else {
             return false
@@ -278,7 +274,7 @@ final class WebMesh {
     }
 
     func setEnvironmentMap(_ descriptor: consuming WebModel.UpdateTextureDescriptor) throws(InvalidMessage) {
-        let converted = try messageChecked(convert(descriptor))
+        let converted = try messageChecked(convertEnvironmentMap(descriptor))
         guard let receiver else {
             return
         }

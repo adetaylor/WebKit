@@ -104,11 +104,24 @@ MediaPlayerPrivateMediaSourceAVFObjC::~MediaPlayerPrivateMediaSourceAVFObjC()
     if (m_stallRequest->hasCallback())
         protect(m_stallRequest)->disconnect();
 
-    cancelPendingSeek();
+    // Cancel pending seeks and shut down renderer directly in C++ so ~MediaPlayerPrivateMediaSourceAVFObjC()
+    // never invokes @cxx @implementation instance methods on `this` while m_refCount == 0.
+    if (m_waitForTargetRequest->hasCallback())
+        m_waitForTargetRequest->disconnect();
+    if (m_rendererPrepareSeekRequest->hasCallback())
+        m_rendererPrepareSeekRequest->disconnect();
+    if (m_rendererFinishSeekRequest->hasCallback())
+        m_rendererFinishSeekRequest->disconnect();
     m_seekTimer.stop();
-    dispatchToRendererQueue([](auto& renderer) {
-        renderer.shutdown();
-    });
+    Ref queue = MediaSourcePrivateAVFObjC::queueSingleton();
+    Ref renderer = m_renderer;
+    if (queue->isCurrent())
+        renderer->shutdown();
+    else {
+        queue->dispatch([renderer = WTF::move(renderer)] {
+            renderer->shutdown();
+        });
+    }
 }
 
 #pragma mark -

@@ -396,7 +396,7 @@ public:
     static void loadTrackingPreventionContentRuleList();
 #endif
     // Public for the Swift receiver's handlers (NetworkProcessProxy+Messages.swift).
-    NODELETE WebsiteDataStore* websiteDataStoreFromSessionID(PAL::SessionID);
+    NODELETE SWIFT_MAIN_ACTOR WebsiteDataStore* websiteDataStoreFromSessionID(PAL::SessionID);
 
 private:
     explicit NetworkProcessProxy();

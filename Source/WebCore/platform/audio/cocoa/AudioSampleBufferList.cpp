@@ -94,6 +94,75 @@ void AudioSampleBufferList::applyGain(float gain)
 
 void AudioSampleBufferList::mixBuffers(AudioBufferList& destinationBuffer, const AudioBufferList& sourceBuffer, AudioStreamDescription::PCMFormat format, size_t frameCount)
 {
+    if (!frameCount)
+        return;
+
+    size_t bytesPerSample = 0;
+    switch (format) {
+    case AudioStreamDescription::Int16:
+        bytesPerSample = sizeof(int16_t);
+        break;
+    case AudioStreamDescription::Int32:
+        bytesPerSample = sizeof(int32_t);
+        break;
+    case AudioStreamDescription::Float32:
+        bytesPerSample = sizeof(float);
+        break;
+    case AudioStreamDescription::Float64:
+        bytesPerSample = sizeof(double);
+        break;
+    case AudioStreamDescription::Uint8:
+    case AudioStreamDescription::Int24:
+    case AudioStreamDescription::None:
+        return;
+    }
+
+    auto destSpan = unsafeMakeSpan(destinationBuffer.mBuffers, destinationBuffer.mNumberBuffers);
+    auto srcSpan = unsafeMakeSpan(sourceBuffer.mBuffers, sourceBuffer.mNumberBuffers);
+    size_t channelCount = std::min(destSpan.size(), srcSpan.size());
+    RELEASE_ASSERT(frameCount <= std::numeric_limits<size_t>::max() / bytesPerSample);
+    size_t byteCount = frameCount * bytesPerSample;
+
+    bool overlaps = &destinationBuffer == &sourceBuffer;
+    if (!overlaps) {
+        for (size_t i = 0; i < channelCount && !overlaps; ++i) {
+            if (destSpan[i].mDataByteSize < byteCount)
+                continue;
+            auto destBytes = unsafeMakeSpan(static_cast<const uint8_t*>(destSpan[i].mData), byteCount);
+            for (size_t j = 0; j < channelCount; ++j) {
+                if (srcSpan[j].mDataByteSize < byteCount)
+                    continue;
+                auto srcBytes = unsafeMakeSpan(static_cast<const uint8_t*>(srcSpan[j].mData), byteCount);
+                if (spansOverlap(destBytes, srcBytes)) {
+                    overlaps = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (overlaps) [[unlikely]] {
+        // Copy all source channel slices up front before mutating any destination channel,
+        // using inline capacity to avoid realtime IO thread heap allocations for normal frames.
+        Vector<Vector<uint8_t, 2048>, 8> copiedChannels;
+        copiedChannels.reserveInitialCapacity(channelCount);
+        for (size_t i = 0; i < channelCount; ++i) {
+            size_t copyBytes = std::min<size_t>(srcSpan[i].mDataByteSize, byteCount);
+            Vector<uint8_t, 2048> channelCopy;
+            channelCopy.append(unsafeMakeSpan(static_cast<const uint8_t*>(srcSpan[i].mData), copyBytes));
+            copiedChannels.append(WTF::move(channelCopy));
+        }
+        for (size_t i = 0; i < channelCount; ++i) {
+            AudioBufferList singleDest { 1, { destSpan[i] } };
+            AudioBufferList singleSrc { 1, { srcSpan[i] } };
+            singleSrc.mBuffers[0].mData = copiedChannels[i].mutableSpan().data();
+            singleSrc.mBuffers[0].mDataByteSize = static_cast<UInt32>(copiedChannels[i].size());
+            AudioBufferListView destination { &singleDest };
+            audioSampleBufferListMixBuffers(destination, ConstAudioBufferListView { &singleSrc }, format, frameCount);
+        }
+        return;
+    }
+
     AudioBufferListView destination { &destinationBuffer };
     audioSampleBufferListMixBuffers(destination, ConstAudioBufferListView { &sourceBuffer }, format, frameCount);
 }

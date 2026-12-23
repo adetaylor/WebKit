@@ -30,31 +30,30 @@ internal import WebCore_Private.Core.FloatRoundedRect
 internal import WebCore_Private.Core.FloatSize
 internal import WebCore_Private.Core.FormControlsBoundaryTypesInlines
 internal import WebCore_Private.Core.GraphicsContext
-internal import WebCore_Private.Core.PlatformControl
 
 extension WebCore.ControlPart {
     // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
     @cxx
     @implementation
     public func sizeForBounds(_ bounds: WebCore.FloatRect, _ style: WebCore.ControlStyle) -> WebCore.FloatSize {
-        guard let platformControl = platformControl() else {
+        guard ensurePlatformControl() else {
             return bounds.size()
         }
 
-        platformControl.updateCellStates(bounds, style)
-        return platformControl.sizeForBounds(bounds, style)
+        updatePlatformControlCellStates(bounds, style)
+        return platformControlSizeForBounds(bounds, style)
     }
 
     // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
     @cxx
     @implementation
     public func rectForBounds(_ bounds: WebCore.FloatRect, _ style: WebCore.ControlStyle) -> WebCore.FloatRect {
-        guard let platformControl = platformControl() else {
+        guard ensurePlatformControl() else {
             return bounds
         }
 
-        platformControl.updateCellStates(bounds, style)
-        return platformControl.rectForBounds(bounds, style)
+        updatePlatformControlCellStates(bounds, style)
+        return platformControlRectForBounds(bounds, style)
     }
 
     fileprivate func drawPlatformControl(
@@ -63,18 +62,18 @@ extension WebCore.ControlPart {
         _ deviceScaleFactor: Float,
         _ style: WebCore.ControlStyle
     ) {
-        guard let platformControl = platformControl() else {
+        guard ensurePlatformControl() else {
             return
         }
 
         // It's important to get the clip from the context, because it may be significantly
         // smaller than the layer bounds (e.g. tiled layers)
-        platformControl.setFocusRingClipRect(WebCore.FloatRect(context.clipBounds()))
+        setPlatformControlFocusRingClipRect(WebCore.FloatRect(context.clipBounds()))
 
-        platformControl.updateCellStates(rectOf(borderRect), style)
-        context.drawPlatformControl(platformControl, borderRect, deviceScaleFactor, style)
+        updatePlatformControlCellStates(rectOf(borderRect), style)
+        drawPlatformControlInContext(context, borderRect, deviceScaleFactor, style)
 
-        platformControl.setFocusRingClipRect(WebCore.FloatRect())
+        setPlatformControlFocusRingClipRect(WebCore.FloatRect())
     }
 }
 

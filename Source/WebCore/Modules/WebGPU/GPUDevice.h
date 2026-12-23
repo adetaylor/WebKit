@@ -102,7 +102,7 @@ using ExceptionOrRefGPUBuffer = ExceptionOr<Ref<GPUBuffer>>;
 using ExceptionOrRefGPUSampler = ExceptionOr<Ref<GPUSampler>>;
 using OptionalGPUSamplerDescriptor = std::optional<GPUSamplerDescriptor>;
 
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/GPUDevice.swift") GPUDevice : public RefCounted<GPUDevice>, public ActiveDOMObject, public EventTarget {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/GPUDevice.swift") GPUDevice : public RefCounted<GPUDevice>, public ActiveDOMObject, public EventTarget {
     WTF_MAKE_TZONE_ALLOCATED(GPUDevice);
 public:
     // FIXME: (rdar://192728798) A @cxx @implementation returning a 16-byte std::optional does not write its engaged flag.

@@ -30,12 +30,13 @@
 #include "NotImplemented.h"
 #include "ScrollView.h"
 #include "Scrollbar.h"
+#include <wtf/NeverDestroyed.h>
 
 namespace WebCore {
 
 ScrollbarTheme& ScrollbarTheme::nativeTheme()
 {
-    static ScrollbarThemePlayStation theme;
+    static NeverDestroyed<ScrollbarThemePlayStation> theme;
     return theme;
 }
 

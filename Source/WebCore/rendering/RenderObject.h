@@ -100,6 +100,7 @@ class Settings;
 class TextStreamView;
 class TransformState;
 class TransformStateView;
+class VisibleRectContextView;
 class TransformationMatrix;
 class TreeScope;
 class UsedStyle;
@@ -1151,8 +1152,8 @@ public:
     public:
         NODELETE static Ref<StyleImageClient> create(RenderObject&);
 
-        void ref() const override final { RefCounted::ref(); }
-        void deref() const override final { RefCounted::deref(); }
+        SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+        SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     private:
         // Style::ImageClient.
@@ -1241,12 +1242,6 @@ protected:
     void runMapLocalToContainer(const RenderLayerModelObject* ancestorContainer, TransformState&, OptionSet<MapCoordinatesMode>, bool* wasFixed) const;
     void runMapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode>, TransformState&) const;
     std::optional<RepaintRects> runComputeVisibleRectsInContainer(const RepaintRects&, const RenderLayerModelObject* container, const VisibleRectContext&, VisibleRectState) const;
-    static const VisibleRectContext* swapActiveVisibleRectContext(const VisibleRectContext*);
-
-public:
-    static std::optional<LayoutRect> adjustScrollContainerClipRectWithActiveContext(const RenderBox& scrollContainer, LayoutRect scrollportRect);
-
-private:
     virtual RepaintRects localRectsForRepaint(RepaintOutlineBounds) const;
 
     void addAbsoluteRectForLayer(LayoutRect& result, RespectTransforms = RespectTransforms::No);
@@ -1387,8 +1382,9 @@ private:
     OptionalLayoutRect computeClippedRectInContentCoordinatesBody(LayoutRect localRect) const;
     int8_t mapLocalToContainerBody(const RenderLayerModelObject* ancestorContainer, NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>) const;
     void mapAbsoluteToLocalPointBody(OptionSet<MapCoordinatesMode>, NOESCAPE TransformStateView) const;
-    OptionalRepaintRects computeVisibleRectsInContainerBody(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster, VisibleRectState) const;
-    OptionalRepaintRects computeVisibleRectsInContainerBodySlow(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster, VisibleRectState) const;
+    OptionalRepaintRects computeVisibleRectsWithContext(RepaintRects, const RenderLayerModelObject* container, NOESCAPE VisibleRectContextView, VisibleRectState) const;
+    OptionalRepaintRects computeVisibleRectsWithContextSlow(RepaintRects, const RenderLayerModelObject* container, NOESCAPE VisibleRectContextView, VisibleRectState) const;
+    OptionalRepaintRects computeVisibleRectsWithoutAdjuster(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, VisibleRectState) const;
     TransformationMatrix computeTransformFromContainer(LayoutSize offsetInContainer) const;
     void pushOntoTransformStateBody(NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>, const RenderLayerModelObject* repaintContainer, const RenderElement* container, LayoutSize offsetInContainer, bool containerSkipped) const;
     LayoutSize offsetFromContainerBody(const RenderElement&, LayoutPoint) const;
@@ -1401,7 +1397,6 @@ private:
     void initializeFragmentedFlowStateOnInsertionSlow();
     bool isSkippedContentSlow() const;
     void invalidateContentLogicalWidthsSlow(MarkingBehavior, const RenderBoxModelObject* ancestorUpdateBoundary);
-public:
     inline RenderObject* tryFastParentContainerObjectWithRepaintForSwift(const RenderLayerModelObject* repaintContainer, bool& repaintContainerSkipped, bool& handled) const; // Defined in RenderElementStyleInlines.h.
     inline RenderObject* parentObjectForSwift() const; // Defined in RenderElementStyleInlines.h.
     inline bool documentPrintingForObject() const; // Defined in RenderCoreSwiftViews.h.
@@ -1410,9 +1405,6 @@ public:
     inline bool isPaintOffsetCacheEnabledForObject() const; // Defined in RenderCoreSwiftViews.h.
     inline bool renderViewHasLayerTransformForObject() const; // Defined in RenderCoreSwiftViews.h.
     inline bool isWritingModeRootForObject() const; // Defined in RenderCoreSwiftViews.h.
-    inline LayoutSize boxLocationOffsetForObject() const; // Defined in RenderCoreSwiftViews.h.
-    inline LayoutSize boxLayerOffsetForInFlowPositionForObject() const; // Defined in RenderCoreSwiftViews.h.
-private:
 
     IntRect absoluteBoundingBoxRectForSwift(bool useTransforms) const
     {
@@ -1422,8 +1414,8 @@ private:
     LayoutRect callClippedOverflowRectForRepaint(const RenderLayerModelObject* repaintContainer) const;
     void callRendererMapLocalToContainer(const RenderLayerModelObject* ancestorContainer, NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>, int8_t& wasFixedState) const;
     void callRendererMapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode>, NOESCAPE TransformStateView) const;
-    OptionalRepaintRects callRendererComputeVisibleRectsWithActiveContext(RepaintRects, const RenderLayerModelObject* targetContainer, uint8_t contextOptions, VisibleRectState) const;
-    bool applySVGClipAndScrollPositionWithActiveContext(const RenderLayerModelObject&, RepaintRects&, const RenderLayerModelObject*, uint8_t contextOptions) const;
+    OptionalRepaintRects callRendererComputeVisibleRects(RepaintRects, const RenderLayerModelObject* targetContainer, NOESCAPE VisibleRectContextView, uint8_t contextOptions, VisibleRectState) const;
+    bool applySVGClipAndScrollPosition(const RenderLayerModelObject&, RepaintRects&, const RenderLayerModelObject*, NOESCAPE VisibleRectContextView, uint8_t contextOptions) const;
     const RenderLayerModelObject* enclosingFragmentedFlowAsLayerModelObject() const;
     RenderLayerModelObject* enclosingCompositingLayerForRepaintRenderer(const RenderLayer&, bool& fullRepaintScheduled) const;
     void setStateFlagForSwift(StateFlag flag, bool value)

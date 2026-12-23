@@ -351,6 +351,11 @@ void IDBIndex::deref() const
     m_objectStore->deref();
 }
 
+void IDBIndex::assertCanAccessOriginThread() const
+{
+    m_objectStore->assertCanAccessOriginThread();
+}
+
 WebCoreOpaqueRoot IDBIndex::opaqueRoot()
 {
     return WebCoreOpaqueRoot { m_objectStore.ptr() };

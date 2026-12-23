@@ -112,21 +112,21 @@ inline void encodeNavigationResponseCancelLoad(IPC::SwiftReplyEncoder& encoder)
     encoder.encodeWithArgumentCoder(NavigationResponseProcessSwapResult { NavigationResponseWithoutProcessSwap::CancelLoad });
 }
 
-inline void navigateServiceWorkerClient(WebFrameProxy& frame, WebCore::ScriptExecutionContextIdentifier document, const URL& url, CompletionHandler<void(std::pair<std::optional<WebCore::PageIdentifier>, std::optional<WebCore::FrameIdentifier>>)>&& completionHandler)
+SWIFT_MAIN_ACTOR inline void navigateServiceWorkerClient(WebFrameProxy& frame, WebCore::ScriptExecutionContextIdentifier document, const URL& url, CompletionHandler<void(std::pair<std::optional<WebCore::PageIdentifier>, std::optional<WebCore::FrameIdentifier>>)>&& completionHandler)
 {
     frame.navigateServiceWorkerClient(document, url, [completionHandler = WTF::move(completionHandler)](auto page, auto frame) mutable {
         completionHandler({ page, frame });
     });
 }
 
-inline Vector<Ref<WebProcessProxy>> remoteProcesses(const WebPageProxy& page)
+SWIFT_MAIN_ACTOR inline Vector<Ref<WebProcessProxy>> remoteProcesses(const WebPageProxy& page)
 {
     Vector<Ref<WebProcessProxy>> processes;
     protect(page.browsingContextGroup())->forEachRemotePage(page, [&](auto& remotePage) { processes.append(remotePage.process()); });
     return processes;
 }
 
-inline void withMostVisibleWebPage(PAL::SessionID sessionID, const WebCore::SecurityOriginData& topOrigin, CompletionHandler<void(RefWebPageProxy&&)>&& found, CompletionHandler<void()>&& notFound)
+SWIFT_MAIN_ACTOR inline void withMostVisibleWebPage(PAL::SessionID sessionID, const WebCore::SecurityOriginData& topOrigin, CompletionHandler<void(RefWebPageProxy&&)>&& found, CompletionHandler<void()>&& notFound)
 {
     WebPageProxy::forMostVisibleWebPageIfAny(sessionID, topOrigin, [found = WTF::move(found), notFound = WTF::move(notFound)](WebPageProxy* page) mutable {
         if (page)
@@ -136,7 +136,7 @@ inline void withMostVisibleWebPage(PAL::SessionID sessionID, const WebCore::Secu
     });
 }
 
-inline void fetchAndRemoveDataForRegistrableDomains(WebsiteDataStore& store, OptionSet<WebsiteDataType> dataTypes, OptionSet<WebsiteDataFetchOption> fetchOptions, Vector<WebCore::RegistrableDomain>&& domains, CompletionHandler<void(HashSet<WebCore::RegistrableDomain>&&)>&& completionHandler)
+SWIFT_MAIN_ACTOR inline void fetchAndRemoveDataForRegistrableDomains(WebsiteDataStore& store, OptionSet<WebsiteDataType> dataTypes, OptionSet<WebsiteDataFetchOption> fetchOptions, Vector<WebCore::RegistrableDomain>&& domains, CompletionHandler<void(HashSet<WebCore::RegistrableDomain>&&)>&& completionHandler)
 {
     store.fetchDataForRegistrableDomains(dataTypes, fetchOptions, WTF::move(domains), [dataTypes, store = Ref { store }, completionHandler = WTF::move(completionHandler)](Vector<WebsiteDataRecord>&& matchingDataRecords, HashSet<WebCore::RegistrableDomain>&& domainsWithMatchingDataRecords) mutable {
         store->removeData(dataTypes, WTF::move(matchingDataRecords), [domainsWithMatchingDataRecords = WTF::move(domainsWithMatchingDataRecords), completionHandler = WTF::move(completionHandler)] mutable {
@@ -153,34 +153,34 @@ inline void originDirectoryForTesting(WebsiteDataStore& store, WebCore::ClientOr
     });
 }
 
-inline void cookiesDidChange(WebsiteDataStore& store)
+SWIFT_MAIN_ACTOR inline void cookiesDidChange(WebsiteDataStore& store)
 {
     store.cookieStore().cookiesDidChange();
 }
 
-inline bool pageIsAtOrigin(const WebPageProxy& page, const WebCore::SecurityOriginData& origin)
+SWIFT_MAIN_ACTOR inline bool pageIsAtOrigin(const WebPageProxy& page, const WebCore::SecurityOriginData& origin)
 {
     return WebCore::SecurityOriginData::fromURL(page.pageLoadState().url()) == origin;
 }
 
-inline Vector<Ref<WebProcessProxy>> storeProcesses(const WebsiteDataStore& store)
+SWIFT_MAIN_ACTOR inline Vector<Ref<WebProcessProxy>> storeProcesses(const WebsiteDataStore& store)
 {
     return WTF::map(store.processes(), [](auto& process) {
         return Ref { process };
     });
 }
 
-inline void sendDeleteWebsiteDataForOrigin(WebProcessProxy& process, OptionSet<WebsiteDataType> dataTypes, const WebCore::ClientOrigin& origin, CompletionHandler<void()>&& completionHandler)
+SWIFT_MAIN_ACTOR inline void sendDeleteWebsiteDataForOrigin(WebProcessProxy& process, OptionSet<WebsiteDataType> dataTypes, const WebCore::ClientOrigin& origin, CompletionHandler<void()>&& completionHandler)
 {
     process.sendWithAsyncReply(Messages::WebProcess::DeleteWebsiteDataForOrigin(dataTypes, origin), WTF::move(completionHandler));
 }
 
-inline void sendReloadExecutionContextsForOrigin(WebProcessProxy& process, const WebCore::ClientOrigin& origin, std::optional<WebCore::FrameIdentifier> triggeringFrame, CompletionHandler<void()>&& completionHandler)
+SWIFT_MAIN_ACTOR inline void sendReloadExecutionContextsForOrigin(WebProcessProxy& process, const WebCore::ClientOrigin& origin, std::optional<WebCore::FrameIdentifier> triggeringFrame, CompletionHandler<void()>&& completionHandler)
 {
     process.sendWithAsyncReply(Messages::WebProcess::ReloadExecutionContextsForOrigin(origin, triggeringFrame), WTF::move(completionHandler));
 }
 
-inline void sendDidIncreaseQuota(NetworkProcessProxy& process, PAL::SessionID sessionID, const WebCore::ClientOrigin& origin, QuotaIncreaseRequestIdentifier identifier, std::optional<uint64_t> result)
+SWIFT_MAIN_ACTOR inline void sendDidIncreaseQuota(NetworkProcessProxy& process, PAL::SessionID sessionID, const WebCore::ClientOrigin& origin, QuotaIncreaseRequestIdentifier identifier, std::optional<uint64_t> result)
 {
     process.send(Messages::NetworkProcess::DidIncreaseQuota(sessionID, origin, identifier, result), 0);
 }

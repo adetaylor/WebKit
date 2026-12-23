@@ -23,6 +23,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import Foundation
+import Synchronization
 import WebKit_Internal
 import wtf
 
@@ -129,6 +130,7 @@ extension WebKit.WebsiteDataStoreClientCocoa {
 
     @cxx
     @implementation
+    @MainActor
     func storageSpaceRequested(
         _ topOrigin: WTF.URL,
         _ frameOrigin: WTF.URL,
@@ -137,11 +139,12 @@ extension WebKit.WebsiteDataStoreClientCocoa {
         _ spaceRequired: UInt64,
         _ completionHandler: StorageSpaceHandlerArgument
     ) {
-        let reply = StorageSpaceReply(completionHandler.take())
         guard let clientHolder = delegateHolder else {
-            reply.complete(nil)
+            var handler = completionHandler.take()
+            handler(WebKit.OptionalUInt64())
             return
         }
+        let reply = StorageSpaceReplyToken(id: PendingWebsiteDataStoreReplies.registerStorageSpace(completionHandler.take()))
         clientHolder.requestStorageSpace(
             topOrigin: topOrigin.createNSURL().get() as Foundation.URL?,
             frameOrigin: frameOrigin.createNSURL().get() as Foundation.URL?,
@@ -156,16 +159,20 @@ extension WebKit.WebsiteDataStoreClientCocoa {
 
     @cxx
     @implementation
+    @MainActor
     func backgroundFetchPermissionRequested(
         _ topOrigin: WTF.URL,
         _ frameOrigin: WTF.URL,
         _ completionHandler: BoolHandlerArgument
     ) {
-        let reply = BackgroundFetchPermissionReply(completionHandler.take())
         guard let clientHolder = delegateHolder else {
-            reply.complete(false)
+            var handler = completionHandler.take()
+            handler(false)
             return
         }
+        let reply = BackgroundFetchPermissionReplyToken(
+            id: PendingWebsiteDataStoreReplies.registerBackgroundFetchPermission(completionHandler.take())
+        )
         clientHolder.requestBackgroundFetchPermission(
             topOrigin: topOrigin.createNSURL().get() as Foundation.URL?,
             frameOrigin: frameOrigin.createNSURL().get() as Foundation.URL?,
@@ -213,8 +220,10 @@ extension WebKit.WebsiteDataStoreClientCocoa {
         _ completionBox: AuthenticationChallengeHandlerBox
     ) {
         let completionHandler: @Sendable (WebKit.AuthenticationChallengeDisposition, URLCredential?) -> Void = { disposition, credential in
-            let coreCredential = WebCore.Credential(credential)
-            unsafe completionBox(disposition, coreCredential) // U5(the delegate's thread): the delegate's block runs there
+            dispatchToMainThread {
+                let coreCredential = WebCore.Credential(credential)
+                unsafe completionBox(disposition, coreCredential) // U5(main thread): the reply is run only there
+            }
         }
         guard let clientHolder = delegateHolder, let nsChallenge = challenge.wrapper() as? URLAuthenticationChallenge,
             clientHolder.didReceiveAuthenticationChallenge(
@@ -234,8 +243,10 @@ extension WebKit.WebsiteDataStoreClientCocoa {
     @implementation
     func masterKeyRequested(_ completionBox: MasterKeyHandlerBox) {
         let completionHandler: @Sendable (Data?) -> Void = { result in
-            let key = result.map { OptionalMasterKey(WTF.makeVector($0 as NSData)) } ?? OptionalMasterKey()
-            unsafe completionBox(key) // U5(the delegate's thread): the delegate's block runs there
+            dispatchToMainThread {
+                let key = result.map { OptionalMasterKey(WTF.makeVector($0 as NSData)) } ?? OptionalMasterKey()
+                unsafe completionBox(key) // U5(main thread): the reply is run only there
+            }
         }
         guard let clientHolder = delegateHolder,
             clientHolder.webCryptoMasterKey(duplicateCallRaises: duplicateCallRaises(), completionHandler)
@@ -252,14 +263,17 @@ extension WebKit.WebsiteDataStoreClientCocoa {
         _ completionBox: NotificationDataVectorHandlerBox
     ) {
         let completionHandler: @Sendable ([[AnyHashable: Any]]) -> Void = { notifications in
-            var notificationDatas = NotificationDataVector()
-            for notificationDictionary in notifications {
-                guard let notification = Optional(fromCxx: WebCore.NotificationData.fromDictionary(notificationDictionary)) else {
-                    fatalError("getDisplayedNotificationsForWorkerOrigin: Invalid notification dictionary passed back to WebKit")
+            let extracted = notifications.map(ExtractedNotificationFields.init)
+            dispatchToMainThread {
+                var notificationDatas = NotificationDataVector()
+                for fields in extracted {
+                    guard let notification = Optional(fromCxx: WebCore.NotificationData.fromDictionary(fields.toDictionary())) else {
+                        fatalError("getDisplayedNotificationsForWorkerOrigin: Invalid notification dictionary passed back to WebKit")
+                    }
+                    notificationDatas.append(consuming: notification)
                 }
-                notificationDatas.append(consuming: notification)
+                unsafe completionBox(notificationDatas) // U5(main thread): the reply is run only there
             }
-            unsafe completionBox(notificationDatas) // U5(the delegate's thread): the delegate's block runs there
         }
         guard let clientHolder = delegateHolder,
             clientHolder.getDisplayedNotifications(origin: wrapperOf(API.SecurityOrigin.create(origin).get()), completionHandler)
@@ -329,33 +343,189 @@ private nonisolated func wrapperOf(_ origin: API.SecurityOrigin) -> WKSecurityOr
     return wrapper
 }
 
-// The handler is completed once, from the delegate's block on the thread the delegate calls it, or here when there is no holder.
-private final class StorageSpaceReply {
-    private var completionHandler: WebKit.WebsiteDataStoreClientCocoa.StorageSpaceHandler?
+private nonisolated func dispatchToMainThread(_ body: @escaping @MainActor @Sendable () -> Void) {
+    guard Thread.isMainThread else {
+        // Safety: DispatchQueue.main executes blocks on the main thread (MainActor's executor).
+        DispatchQueue.main.async { MainActor.assumeIsolated(body) }
+        return
+    }
+    // Safety: Guarded by Thread.isMainThread immediately above.
+    MainActor.assumeIsolated(body)
+}
 
-    init(_ completionHandler: consuming WebKit.WebsiteDataStoreClientCocoa.StorageSpaceHandler) {
-        self.completionHandler = Optional(consume completionHandler)
+private struct ExtractedNotificationFields: Sendable {
+    var defaultActionURL: String?
+    var title: String?
+    var body: String?
+    var iconURL: String?
+    var tag: String?
+    var language: String?
+    var origin: String?
+    var serviceWorkerRegistrationURL: String?
+    var uuidString: String?
+    var contextUUIDString: String?
+    var sessionID: UInt64?
+    var creationTime: Double?
+    var data: Data?
+    var direction: UInt?
+    var silent: Bool?
+
+    init(_ dictionary: [AnyHashable: Any]) {
+        defaultActionURL = dictionary["WebNotificationDefaultActionURLKey"] as? String
+        title = dictionary["WebNotificationTitleKey"] as? String
+        body = dictionary["WebNotificationBodyKey"] as? String
+        iconURL = dictionary["WebNotificationIconURLKey"] as? String
+        tag = dictionary["WebNotificationTagKey"] as? String
+        language = dictionary["WebNotificationLanguageKey"] as? String
+        origin = dictionary["WebNotificationOriginKey"] as? String
+        serviceWorkerRegistrationURL = dictionary["WebNotificationServiceWorkerRegistrationURLKey"] as? String
+        uuidString = dictionary["WebNotificationUUIDStringKey"] as? String
+        contextUUIDString = dictionary["WebNotificationContextUUIDStringKey"] as? String
+        sessionID = (dictionary["WebNotificationSessionIDKey"] as? NSNumber)?.uint64Value
+        creationTime = (dictionary["WebNotificationCreationTimeKey"] as? NSNumber)?.doubleValue
+        data = dictionary["WebNotificationDataKey"] as? Data
+        direction = (dictionary["WebNotificationDirectionKey"] as? NSNumber)?.uintValue
+        silent = (dictionary["WebNotificationSilentKey"] as? NSNumber)?.boolValue
     }
 
-    func complete(_ quota: UInt64?) {
-        guard var completionHandler = completionHandler.take() else {
-            return
+    func toDictionary() -> [AnyHashable: Any] {
+        var result: [AnyHashable: Any] = [:]
+        if let defaultActionURL { result["WebNotificationDefaultActionURLKey"] = defaultActionURL }
+        if let title { result["WebNotificationTitleKey"] = title }
+        if let body { result["WebNotificationBodyKey"] = body }
+        if let iconURL { result["WebNotificationIconURLKey"] = iconURL }
+        if let tag { result["WebNotificationTagKey"] = tag }
+        if let language { result["WebNotificationLanguageKey"] = language }
+        if let origin { result["WebNotificationOriginKey"] = origin }
+        if let serviceWorkerRegistrationURL {
+            result["WebNotificationServiceWorkerRegistrationURLKey"] = serviceWorkerRegistrationURL
         }
-        completionHandler(quota.map { WebKit.OptionalUInt64($0) } ?? WebKit.OptionalUInt64())
+        if let uuidString { result["WebNotificationUUIDStringKey"] = uuidString }
+        if let contextUUIDString { result["WebNotificationContextUUIDStringKey"] = contextUUIDString }
+        if let sessionID { result["WebNotificationSessionIDKey"] = NSNumber(value: sessionID) }
+        if let creationTime { result["WebNotificationCreationTimeKey"] = NSNumber(value: creationTime) }
+        if let data { result["WebNotificationDataKey"] = data }
+        if let direction { result["WebNotificationDirectionKey"] = NSNumber(value: direction) }
+        if let silent { result["WebNotificationSilentKey"] = NSNumber(value: silent) }
+        return result
     }
 }
 
-private final class BackgroundFetchPermissionReply {
-    private var completionHandler: WTF.BoolCompletionHandler?
+@MainActor
+private final class StorageSpaceHandlerHolder {
+    var handler: WebKit.WebsiteDataStoreClientCocoa.StorageSpaceHandler?
 
-    init(_ completionHandler: consuming WTF.BoolCompletionHandler) {
-        self.completionHandler = Optional(consume completionHandler)
+    init(_ handler: consuming WebKit.WebsiteDataStoreClientCocoa.StorageSpaceHandler) {
+        self.handler = Optional(consume handler)
+    }
+}
+
+@MainActor
+private final class BackgroundFetchHandlerHolder {
+    var handler: WTF.BoolCompletionHandler?
+
+    init(_ handler: consuming WTF.BoolCompletionHandler) {
+        self.handler = Optional(consume handler)
+    }
+}
+
+@MainActor
+private enum PendingWebsiteDataStoreReplies {
+    private static var nextID: UInt64 = 0
+    private static var storageSpaceHandlers: [UInt64: StorageSpaceHandlerHolder] = [:]
+    private static var backgroundFetchHandlers: [UInt64: BackgroundFetchHandlerHolder] = [:]
+
+    static func registerStorageSpace(_ handler: consuming WebKit.WebsiteDataStoreClientCocoa.StorageSpaceHandler) -> UInt64 {
+        nextID &+= 1
+        let id = nextID
+        storageSpaceHandlers[id] = StorageSpaceHandlerHolder(consume handler)
+        return id
+    }
+
+    static func completeStorageSpace(_ id: UInt64, quota: UInt64?) {
+        guard let holder = storageSpaceHandlers.removeValue(forKey: id), var handler = holder.handler.take() else {
+            return
+        }
+        handler(quota.map { WebKit.OptionalUInt64($0) } ?? WebKit.OptionalUInt64())
+    }
+
+    static func dropStorageSpace(_ id: UInt64) {
+        _ = storageSpaceHandlers.removeValue(forKey: id)
+    }
+
+    static func registerBackgroundFetchPermission(_ handler: consuming WTF.BoolCompletionHandler) -> UInt64 {
+        nextID &+= 1
+        let id = nextID
+        backgroundFetchHandlers[id] = BackgroundFetchHandlerHolder(consume handler)
+        return id
+    }
+
+    static func completeBackgroundFetchPermission(_ id: UInt64, isGranted: Bool) {
+        guard let holder = backgroundFetchHandlers.removeValue(forKey: id), var handler = holder.handler.take() else {
+            return
+        }
+        handler(isGranted)
+    }
+
+    static func dropBackgroundFetchPermission(_ id: UInt64) {
+        _ = backgroundFetchHandlers.removeValue(forKey: id)
+    }
+}
+
+private final class StorageSpaceReplyToken: Sendable {
+    private let id: UInt64
+    private let didFinish = Atomic<Bool>(false)
+
+    init(id: UInt64) {
+        self.id = id
+    }
+
+    func complete(_ quota: UInt64?) {
+        guard !didFinish.exchange(true, ordering: .acquiringAndReleasing) else {
+            return
+        }
+        let id = self.id
+        dispatchToMainThread {
+            PendingWebsiteDataStoreReplies.completeStorageSpace(id, quota: quota)
+        }
+    }
+
+    deinit {
+        guard !didFinish.exchange(true, ordering: .acquiringAndReleasing) else {
+            return
+        }
+        let id = self.id
+        dispatchToMainThread {
+            PendingWebsiteDataStoreReplies.dropStorageSpace(id)
+        }
+    }
+}
+
+private final class BackgroundFetchPermissionReplyToken: Sendable {
+    private let id: UInt64
+    private let didFinish = Atomic<Bool>(false)
+
+    init(id: UInt64) {
+        self.id = id
     }
 
     func complete(_ isGranted: Bool) {
-        guard var completionHandler = completionHandler.take() else {
+        guard !didFinish.exchange(true, ordering: .acquiringAndReleasing) else {
             return
         }
-        completionHandler(isGranted)
+        let id = self.id
+        dispatchToMainThread {
+            PendingWebsiteDataStoreReplies.completeBackgroundFetchPermission(id, isGranted: isGranted)
+        }
+    }
+
+    deinit {
+        guard !didFinish.exchange(true, ordering: .acquiringAndReleasing) else {
+            return
+        }
+        let id = self.id
+        dispatchToMainThread {
+            PendingWebsiteDataStoreReplies.dropBackgroundFetchPermission(id)
+        }
     }
 }

@@ -34,8 +34,11 @@
 #include "JSModuleRecord.h"
 #include "ModuleScopeData.h"
 #include "Options.h"
+#include "ParserSwiftTypes.h"
 #include "StrongInlines.h"
 #include "TemporalSwiftBoundary.h"
+#include "WasmSwiftBoundary.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/text/MakeString.h>
 

@@ -95,6 +95,7 @@ public:
 
     ExceptionOr<DOMException*> error() const;
 
+    void assertCanAccessOriginThread() const { IDBActiveDOMObject::assertCanAccessOriginThread(); }
     NODELETE IDBTransaction* transaction() const;
     NODELETE IDBTransaction* transactionForBindings() const;
     

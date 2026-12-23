@@ -286,6 +286,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/CSSCalcBench.cpp
         Tests/WebCore/CSSConsumersBench.cpp
         Tests/WebCore/CSSFastPathsBench.cpp
+        Tests/WebCore/CSSMarkupTest.cpp
         Tests/WebCore/CSSOMBench.cpp
         Tests/WebCore/CDMClearKeyTests.cpp
         Tests/WebCore/CSSParser.cpp
@@ -346,8 +347,8 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/IDBBackingStore.cpp
         Tests/WebCore/IDBBackingStoreBench.cpp
         Tests/WebCore/IDBKeyData.cpp
-        Tests/WebCore/IDBServerBench.cpp
         Tests/WebCore/IDBSerializationTest.cpp
+        Tests/WebCore/IDBServerBench.cpp
         Tests/WebCore/IPAddressSpaceTests.cpp
         Tests/WebCore/IPAddressTests.cpp
         Tests/WebCore/ImageBufferTests.cpp

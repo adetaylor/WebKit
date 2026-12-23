@@ -84,10 +84,17 @@ public:
     enum class PumpStep : uint8_t { Token, NoToken, Yield, Stop };
     PumpStep nextTokenForTreeBuilder(HTMLTokenAttributes&);
     size_t characterTokenLength() const { return m_tokenizer.characterTokenData().size(); }
-    char16_t characterTokenUnit(size_t index) const { return m_tokenizer.characterTokenData()[index]; }
+    char16_t characterTokenUnit(size_t index) const
+    {
+        auto data = m_tokenizer.characterTokenData();
+        RELEASE_ASSERT(index < data.size());
+        return data[index];
+    }
     String characterTokenSubstring(size_t start, size_t length, bool force8Bit) const
     {
-        auto span = m_tokenizer.characterTokenData().subspan(start, length);
+        auto data = m_tokenizer.characterTokenData();
+        RELEASE_ASSERT(start <= data.size() && length <= data.size() - start);
+        auto span = data.subspan(start, length);
         return (force8Bit || m_tokenizer.characterTokenIsAll8Bit()) ? String::make8Bit(span) : String(span);
     }
     String characterTokenString16() const { return String(m_tokenizer.characterTokenData()); }

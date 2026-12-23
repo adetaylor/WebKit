@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<body>
+<pre id="out"></pre>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+// Case A: window.stop() inside synchronous custom element constructor.
+const stopFrame = document.createElement("iframe");
+document.body.appendChild(stopFrame);
+const docA = stopFrame.contentDocument;
+docA.open();
+docA.write(`<script>
+customElements.define("x-stop", class extends HTMLElement {
+    constructor() {
+        super();
+        window.stop();
+    }
+});
+<\/script><x-stop id="created"></x-stop><p id="after">parsed</p>`);
+docA.close();
+const okA = docA.getElementById("created") !== null;
+
+// Case B: document.open() inside synchronous custom element constructor detaches the active HTMLDocumentParser.
+const openFrame = document.createElement("iframe");
+document.body.appendChild(openFrame);
+const docB = openFrame.contentDocument;
+docB.open();
+docB.write(`<script>
+customElements.define("x-reopen", class extends HTMLElement {
+    constructor() {
+        super();
+        document.open();
+    }
+});
+<\/script><x-reopen id="reopened"></x-reopen>`);
+docB.close();
+
+// Case C: frameElement.remove() inside synchronous custom element constructor detaches the frame and parser.
+const removeFrame = document.createElement("iframe");
+document.body.appendChild(removeFrame);
+const docC = removeFrame.contentDocument;
+docC.open();
+docC.write(`<script>
+customElements.define("x-remove", class extends HTMLElement {
+    constructor() {
+        super();
+        window.frameElement.remove();
+    }
+});
+<\/script><x-remove id="removed-created"></x-remove>`);
+docC.close();
+const okC = !removeFrame.isConnected && docC.getElementById("removed-created") !== null;
+
+document.getElementById("out").textContent = (okA && okC) ? "PASS" : `FAIL (okA=${okA}, okC=${okC})`;
+</script>
+</body>

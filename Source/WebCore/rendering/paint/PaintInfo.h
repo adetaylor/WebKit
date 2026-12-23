@@ -239,9 +239,18 @@ public:
         return (**this).shouldPaintWithinRoot(renderer);
     }
 
-    EventRegionContext* eventRegionContext() const
+    SWIFT_UNAVAILABLE_IN_SWIFT EventRegionContext* eventRegionContext() const
     {
         return (**this).eventRegionContext();
+    }
+
+    bool uniteEventRegion(const FloatRoundedRect& roundedRect, const RenderObject& renderer, const Style::ComputedStyle& style, bool overrideUserModifyIsEditable = false) const
+    {
+        CheckedPtr context = (**this).eventRegionContext();
+        if (!context)
+            return false;
+        context->unite(roundedRect, renderer, style, overrideUserModifyIsEditable);
+        return true;
     }
 
 private:

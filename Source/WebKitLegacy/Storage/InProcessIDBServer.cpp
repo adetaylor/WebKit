@@ -42,6 +42,152 @@
 
 using namespace WebCore;
 
+class InProcessIDBServer::ClientDelegate final : public WebCore::IDBServer::IDBConnectionToClientDelegate, public ThreadSafeRefCounted<ClientDelegate> {
+    WTF_DEPRECATED_MAKE_FAST_ALLOCATED(ClientDelegate);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ClientDelegate);
+public:
+    static Ref<ClientDelegate> create(InProcessIDBServer& server)
+    {
+        return adoptRef(*new ClientDelegate(server));
+    }
+
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
+
+    std::optional<WebCore::IDBConnectionIdentifier> identifier() const final { return m_identifier; }
+
+    void didDeleteDatabase(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didDeleteDatabase(resultData);
+    }
+    void didOpenDatabase(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didOpenDatabase(resultData);
+    }
+    void didAbortTransaction(const WebCore::IDBResourceIdentifier& transactionIdentifier, const WebCore::IDBError& error) final
+    {
+        if (auto server = m_server.get())
+            server->didAbortTransaction(transactionIdentifier, error);
+    }
+    void didCommitTransaction(const WebCore::IDBResourceIdentifier& transactionIdentifier, const WebCore::IDBError& error) final
+    {
+        if (auto server = m_server.get())
+            server->didCommitTransaction(transactionIdentifier, error);
+    }
+    void didCreateObjectStore(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didCreateObjectStore(resultData);
+    }
+    void didDeleteObjectStore(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didDeleteObjectStore(resultData);
+    }
+    void didRenameObjectStore(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didRenameObjectStore(resultData);
+    }
+    void didClearObjectStore(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didClearObjectStore(resultData);
+    }
+    void didCreateIndex(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didCreateIndex(resultData);
+    }
+    void didDeleteIndex(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didDeleteIndex(resultData);
+    }
+    void didRenameIndex(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didRenameIndex(resultData);
+    }
+    void didPutOrAdd(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didPutOrAdd(resultData);
+    }
+    void didGetRecord(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didGetRecord(resultData);
+    }
+    void didGetAllRecords(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didGetAllRecords(resultData);
+    }
+    void didGetCount(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didGetCount(resultData);
+    }
+    void didDeleteRecord(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didDeleteRecord(resultData);
+    }
+    void didOpenCursor(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didOpenCursor(resultData);
+    }
+    void didIterateCursor(const WebCore::IDBResultData& resultData) final
+    {
+        if (auto server = m_server.get())
+            server->didIterateCursor(resultData);
+    }
+    void fireVersionChangeEvent(WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const WebCore::IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion) final
+    {
+        if (auto server = m_server.get())
+            server->fireVersionChangeEvent(databaseConnectionIdentifier, requestIdentifier, requestedVersion);
+    }
+    void generateIndexKeyForRecord(const WebCore::IDBResourceIdentifier& requestIdentifier, const WebCore::IDBIndexInfo& indexInfo, const std::optional<WebCore::IDBKeyPath>& keyPath, const WebCore::IDBKeyData& key, const WebCore::IDBValue& value, std::optional<int64_t> recordID) final
+    {
+        if (auto server = m_server.get())
+            server->generateIndexKeyForRecord(requestIdentifier, indexInfo, keyPath, key, value, recordID);
+    }
+    void didStartTransaction(const WebCore::IDBResourceIdentifier& transactionIdentifier, const WebCore::IDBError& error) final
+    {
+        if (auto server = m_server.get())
+            server->didStartTransaction(transactionIdentifier, error);
+    }
+    void didCloseFromServer(WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const WebCore::IDBError& error) final
+    {
+        if (auto server = m_server.get())
+            server->didCloseFromServer(databaseConnectionIdentifier, error);
+    }
+    void notifyOpenDBRequestBlocked(const WebCore::IDBResourceIdentifier& requestIdentifier, uint64_t oldVersion, uint64_t newVersion) final
+    {
+        if (auto server = m_server.get())
+            server->notifyOpenDBRequestBlocked(requestIdentifier, oldVersion, newVersion);
+    }
+    void didGetAllDatabaseNamesAndVersions(const WebCore::IDBResourceIdentifier& requestIdentifier, Vector<WebCore::IDBDatabaseNameAndVersion>&& databases) final
+    {
+        if (auto server = m_server.get())
+            server->didGetAllDatabaseNamesAndVersions(requestIdentifier, WTF::move(databases));
+    }
+
+private:
+    explicit ClientDelegate(InProcessIDBServer& server)
+        : m_server(server)
+        , m_identifier(Process::identifier())
+    {
+    }
+
+    ThreadSafeWeakPtr<InProcessIDBServer> m_server;
+    const WebCore::IDBConnectionIdentifier m_identifier;
+};
+
 Ref<InProcessIDBServer> InProcessIDBServer::create(PAL::SessionID sessionID)
 {
     ASSERT(sessionID.isEphemeral());
@@ -68,16 +214,17 @@ InProcessIDBServer::~InProcessIDBServer()
 }
 
 InProcessIDBServer::InProcessIDBServer(PAL::SessionID sessionID, const String& databaseDirectoryPath)
-    : m_queue(WorkQueue::create("com.apple.WebKit.IndexedDBServer"_s))
+    : m_clientDelegate(ClientDelegate::create(*this))
+    , m_queue(WorkQueue::create("com.apple.WebKit.IndexedDBServer"_s))
 {
     ASSERT(isMainThread());
     lazyInitialize(m_connectionToServer, IDBClient::IDBConnectionToServer::create(*this, sessionID));
-    dispatchTask([this, protectedThis = Ref { *this }, directory = databaseDirectoryPath.isolatedCopy()] () mutable {
+    dispatchTask([this, protectedThis = Ref { *this }, clientDelegate = m_clientDelegate, directory = databaseDirectoryPath.isolatedCopy()] mutable {
         assertIsCurrent(m_queue.get());
         m_server = makeUnique<IDBServer::IDBServer>(m_queue, directory, [](const ClientOrigin&, uint64_t) {
             return true;
         });
-        protect(m_server)->registerConnection(*this);
+        protect(m_server)->registerConnection(clientDelegate.get());
     });
 }
 

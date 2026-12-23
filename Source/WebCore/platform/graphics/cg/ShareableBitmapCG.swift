@@ -27,10 +27,14 @@ public import CoreGraphics
 public import WebCore_Private.Core.ShareableBitmap
 import WebCore_Private.Core.SharedMemory
 
-// A shareable bitmap's pixels, in the shared memory it keeps, and how Core Graphics reads them: the drawing and images
-// over the memory. WebCore::ShareableBitmap, which allocates, maps and shares the memory, holds one. Every property is
-// immutable, and the SharedMemory is thread-safe reference counted, with a mapping that lasts as long as it does.
-@_spi(WebKitGPU) public final class ShareableBitmapCore: @unchecked Sendable {
+// Safety: All stored properties are immutable `let` bindings, and the underlying `SharedMemory` mapping remains valid
+// for the lifetime of its thread-safe reference-counted (`ThreadSafeRefCounted`) backing.
+/// A shareable bitmap's pixels in shared memory and Core Graphics views over them.
+///
+/// `WebCore::ShareableBitmap` owns an instance whose properties are immutable and whose
+/// `SharedMemory` mapping lives for the lifetime of the thread-safe reference-counted backing.
+@_spi(WebKitGPU)
+public final class ShareableBitmapCore: @unchecked Sendable {
     public let width: Int32
     public let height: Int32
     public let colorSpace: CGColorSpace
@@ -42,7 +46,18 @@ import WebCore_Private.Core.SharedMemory
     public let sizeInBytes: Int
     private let memory: WebCore.SharedMemory
 
-    fileprivate init(memory: WebCore.SharedMemory, width: Int32, height: Int32, colorSpace: CGColorSpace, bitsPerComponent: Int, bytesPerPixel: Int, bytesPerRow: Int, bitmapInfo: UInt32, headroom: Float, sizeInBytes: Int) {
+    fileprivate init(
+        memory: WebCore.SharedMemory,
+        width: Int32,
+        height: Int32,
+        colorSpace: CGColorSpace,
+        bitsPerComponent: Int,
+        bytesPerPixel: Int,
+        bytesPerRow: Int,
+        bitmapInfo: UInt32,
+        headroom: Float,
+        sizeInBytes: Int
+    ) {
         self.memory = memory
         self.width = width
         self.height = height
@@ -58,14 +73,20 @@ import WebCore_Private.Core.SharedMemory
 
     // The start of the memory, which this object keeps.
     private var baseAddress: UnsafeMutableRawPointer? {
-        // Not std::span's data() or __dataUnsafe(): each toolchain imports only one of them.
-        unsafe UnsafeMutableRawPointer(
-            mutating: Span<UInt8>(_unsafeCxxSpan: memory.span()).withUnsafeBufferPointer { $0.baseAddress })
+        // Keep self (and SharedMemory) alive across mutableSpan() extraction; do not strip const from read-only span().
+        unsafe withExtendedLifetime(self) {
+            var span = unsafe MutableSpan<UInt8>(_unsafeCxxSpan: memory.mutableSpan())
+            return span.withUnsafeMutableBufferPointer {
+                UnsafeMutableRawPointer($0.baseAddress)
+            }
+        }
     }
 
     public func withBytes<Result>(_ body: (Span<UInt8>) throws -> Result) rethrows -> Result {
-        // The span is over the memory this object keeps, and cannot escape the call.
-        try body(unsafe Span(_unsafeCxxSpan: memory.span()))
+        // The span is over the memory this object keeps; withExtendedLifetime keeps self and SharedMemory alive for body.
+        try withExtendedLifetime(self) {
+            try body(unsafe Span(_unsafeCxxSpan: memory.span()))
+        }
     }
 
     // What a data provider over the pixels keeps: the bitmap, until the provider releases it.
@@ -161,23 +182,25 @@ import WebCore_Private.Core.SharedMemory
             // Safety: the +1 retain on box is balanced by the release callback below, or by the release on failure.
             let data = unsafe Unmanaged.passRetained(box)
             // Safety: baseAddress has sizeInBytes bytes, which init checks fit memory; the retained box keeps it alive.
-            guard let dataProvider = unsafe CGDataProvider(
-                dataInfo: data.toOpaque(),
-                data: baseAddress,
-                size: sizeInBytes,
-                releaseData: { info, _, _ in
+            guard
+                let dataProvider = unsafe CGDataProvider(
+                    dataInfo: data.toOpaque(),
+                    data: baseAddress,
+                    size: sizeInBytes,
+                    releaseData: { info, _, _ in
                         // Safety: only unwraps info, the retained ProviderData that was passed as dataInfo.
-                    guard let info = unsafe info else {
-                        return
-                    }
+                        guard let info = unsafe info else {
+                            return
+                        }
                         // Safety: info is the retained ProviderData passed as dataInfo, which CoreGraphics releases once.
-                    let data = unsafe Unmanaged<ProviderData>.fromOpaque(info)
+                        let data = unsafe Unmanaged<ProviderData>.fromOpaque(info)
                         // Safety: see above.
-                    unsafe data.takeUnretainedValue().released = true
+                        unsafe data.takeUnretainedValue().released = true
                         // Safety: this callback owns the +1 from passRetained, and releases it once.
-                    unsafe data.release()
-                }
-            ) else {
+                        unsafe data.release()
+                    }
+                )
+            else {
                 if !box.released {
                     // Safety: the callback has not run (box.released is false), so this releases the +1 once.
                     unsafe data.release()
@@ -243,9 +266,17 @@ import WebCore_Private.Core.SharedMemory
 }
 
 extension WebCore.ShareableBitmap {
-    @_spi(WebKitGPU) public var core: ShareableBitmapCore {
-        // Safety: m_swiftState is the pointer createSwiftState retained, owned by the bitmap until destroySwiftState().
-        unsafe Unmanaged<ShareableBitmapCore>.fromOpaque(UnsafeRawPointer(bitPattern: m_swiftState)!).takeUnretainedValue()
+    /// Returns the retained `ShareableBitmapCore` associated with this bitmap.
+    @_spi(WebKitGPU)
+    public var core: ShareableBitmapCore {
+        // Safety: m_swiftState is the pointer createSwiftState retained; withExtendedLifetime(self) prevents OSSA from
+        // releasing the bitmap and running destroySwiftState() before takeUnretainedValue() retains ShareableBitmapCore.
+        withExtendedLifetime(self) {
+            guard let raw = unsafe UnsafeRawPointer(bitPattern: m_swiftState) else {
+                fatalError("Null ShareableBitmap state")
+            }
+            return unsafe Unmanaged<ShareableBitmapCore>.fromOpaque(raw).takeUnretainedValue()
+        }
     }
 
     static func borrowed(_ swiftState: UInt) -> ShareableBitmapCore {
@@ -299,9 +330,11 @@ extension WebCore.ShareableBitmap {
 
     @cxx
     @implementation
-    static func swiftCreateBasePlatformImage(_ swiftState: UInt, _ copyBackingStore: Bool, _ shouldInterpolate: Bool) -> Unmanaged<CGImage>? {
+    static func swiftCreateBasePlatformImage(_ swiftState: UInt, _ copyBackingStore: Bool, _ shouldInterpolate: Bool) -> Unmanaged<CGImage>?
+    {
         // Safety: see borrowed() above; the +1 retain passes to the C++ caller, which adopts it.
-        unsafe borrowed(swiftState).createBasePlatformImage(copyBackingStore: copyBackingStore, shouldInterpolate: shouldInterpolate).map { unsafe Unmanaged.passRetained($0) }
+        unsafe borrowed(swiftState).createBasePlatformImage(copyBackingStore: copyBackingStore, shouldInterpolate: shouldInterpolate)
+            .map { unsafe Unmanaged.passRetained($0) }
     }
 
     @cxx

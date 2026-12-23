@@ -134,7 +134,7 @@ enum MemoryIDBKey {
                 WebCore.setIDBKeyBinaryValue(&result, bytes.span)
             }
         case .array(let elements):
-            var vector = WebCore.makeIDBKeyDataVector(elements.count)
+            var vector = WebCore.makeIDBKeyDataVector(elements.count, elements.count)
             for element in elements {
                 WebCore.appendIDBKeyData(&vector, element.makeIDBKeyData())
             }

@@ -150,6 +150,50 @@ TEST(WebKit, ShouldKeepCurrentBackForwardListItemInList)
     EXPECT_EQ(navigationNumber, 4);
 }
 
+static bool reentrantLoadFinished = false;
+static bool reentrantCallbackRan = false;
+
+static void reentrantDidFinishLoadForFrame(WKPageRef page, WKFrameRef frame, WKTypeRef, const void*)
+{
+    if (WKPageGetMainFrame(page) != frame)
+        return;
+    reentrantLoadFinished = true;
+}
+
+static bool reentrantShouldKeepCurrentBackForwardListItemInList(WKPageRef page, WKBackForwardListItemRef, const void*)
+{
+    reentrantCallbackRan = true;
+    WKBackForwardListClear(WKPageGetBackForwardList(page));
+    return false;
+}
+
+TEST(WebKit, ShouldKeepCurrentBackForwardListItemInListClearsListReentrantly)
+{
+    reentrantLoadFinished = false;
+    reentrantCallbackRan = false;
+
+    WKRetainPtr<WKContextRef> context = adoptWK(WKContextCreateWithConfiguration(nullptr));
+    PlatformWebView webView(context.get());
+
+    WKPageLoaderClientV5 loaderClient;
+    zeroBytes(loaderClient);
+    loaderClient.base.version = 5;
+    loaderClient.didFinishLoadForFrame = reentrantDidFinishLoadForFrame;
+    loaderClient.shouldKeepCurrentBackForwardListItemInList = reentrantShouldKeepCurrentBackForwardListItemInList;
+    WKPageSetPageLoaderClient(webView.page(), &loaderClient.base);
+
+    WKPageLoadURL(webView.page(), adoptWK(Util::createURLForResource("simple", "html")).get());
+    Util::run(&reentrantLoadFinished);
+
+    reentrantLoadFinished = false;
+    WKPageLoadURL(webView.page(), adoptWK(Util::createURLForResource("simple2", "html")).get());
+    Util::run(&reentrantLoadFinished);
+
+    EXPECT_TRUE(reentrantCallbackRan);
+    WKBackForwardListRef list = WKPageGetBackForwardList(webView.page());
+    EXPECT_NOT_NULL(WKBackForwardListGetCurrentItem(list));
+}
+
 } // namespace TestWebKitAPI
 
 

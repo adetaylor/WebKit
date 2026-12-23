@@ -893,6 +893,15 @@ void GraphicsLayer::traverse(GraphicsLayer& layer, NOESCAPE const Function<void(
         traverse(*maskLayer, traversalFunc);
 }
 
+bool GraphicsLayer::setTiledBackingIsInWindow(bool isInWindow)
+{
+    CheckedPtr backing = tiledBacking();
+    if (!backing)
+        return false;
+    backing->setIsInWindow(isInWindow);
+    return true;
+}
+
 void GraphicsLayer::setTileCoverage(TileCoverage coverage)
 {
     if (CheckedPtr backing = tiledBacking())

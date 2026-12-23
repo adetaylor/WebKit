@@ -40,19 +40,10 @@ void serializeIdentifier(StringBuilder& appendTo, StringView identifier, ShouldS
     bool skip = skipStartChecks == ShouldSkipStartChecks::Yes;
     if (identifier.is8Bit()) {
         auto span = identifier.span8();
-        if (!span.empty() && !appendTo.isEmpty() && appendTo.is8Bit()) {
-            auto dest = appendTo.span8();
-            auto srcStart = reinterpret_cast<uintptr_t>(span.data());
-            auto srcEnd = srcStart + span.size();
-            auto destStart = reinterpret_cast<uintptr_t>(dest.data());
-            auto destEnd = destStart + dest.size();
-            if (srcStart < destEnd && destStart < srcEnd) [[unlikely]] {
-                auto ownedCopy = identifier.toString();
-                cssomSerializeIdentifier8(appendTo, ownedCopy.span8(), skip);
-                return;
-            }
-        }
-        cssomSerializeIdentifier8(appendTo, span, skip);
+        if (cssomIdentifierNeedsNoEscaping8(span, skip))
+            appendTo.append(identifier);
+        else
+            appendTo.append(cssomSerializeIdentifier8(span, skip));
         return;
     }
     appendTo.append(cssomSerializeIdentifier16(identifier.span16(), skip));

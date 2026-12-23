@@ -311,6 +311,7 @@ public:
     [[no_unique_address]] std::conditional_t<sinkMode == JSONParseSinkMode::Any, Vector<JSONPPathEntry>, EmptyField<4>> jsonpPath;
     [[no_unique_address]] std::conditional_t<sinkMode == JSONParseSinkMode::Any, JSONPPathEntry, EmptyField<5>> jsonpEntry;
     JSValue result;
+    JSValue pendingObjectValue { };
     ASCIILiteral errorMessage { };
     JSONParseFailure failure { };
 };
@@ -508,7 +509,7 @@ ALWAYS_INLINE bool JSONParseSink<CharType, sinkMode>::int32Value(int32_t value)
 template<typename CharType, JSONParseSinkMode sinkMode>
 ALWAYS_INLINE bool JSONParseSink<CharType, sinkMode>::numberValue(double value)
 {
-    return jsonParseState(*this).leafValue(jsNumber(value));
+    return jsonParseState(*this).leafValue(jsNumber(purifyNaN(value)));
 }
 
 template<typename CharType, JSONParseSinkMode sinkMode>
@@ -518,21 +519,22 @@ ALWAYS_INLINE bool JSONParseSink<CharType, sinkMode>::literalValue(JSONParseLite
 }
 
 template<typename CharType, JSONParseSinkMode sinkMode>
-ALWAYS_INLINE JSONParseValue JSONParseSink<CharType, sinkMode>::makeCachedString(std::span<const CharType> remaining NOESCAPE, size_t& length)
+ALWAYS_INLINE bool JSONParseSink<CharType, sinkMode>::stageCachedString(std::span<const CharType> remaining[[clang::noescape]], size_t& length)
 {
     auto& state = jsonParseState(*this);
     RELEASE_ASSERT(state.top.kind == JSONParseFrameKind::Object && state.is8Bit && state.mode() == StrictJSON && !remaining.empty());
     if constexpr (std::is_same_v<CharType, uint8_t>) {
         if (auto* entry = state.jsonCache.findOrCreateString(state.vm, stateCharacters(remaining), state.top.propertyStructureID)) {
             length = entry->textLength();
-            return JSONParseValue(JSValue::encode(entry->string()));
+            state.pendingObjectValue = entry->string();
+            return true;
         }
     }
-    return JSONParseValue();
+    return false;
 }
 
 template<typename CharType, JSONParseSinkMode sinkMode>
-ALWAYS_INLINE JSONParseValue JSONParseSink<CharType, sinkMode>::makeObjectString(size_t start, size_t length, bool cache)
+ALWAYS_INLINE void JSONParseSink<CharType, sinkMode>::stageObjectString(size_t start, size_t length, bool cache)
 {
     auto& state = jsonParseState(*this);
     RELEASE_ASSERT(state.top.kind == JSONParseFrameKind::Object && start <= state.input.size() && length <= state.input.size() - start);
@@ -544,26 +546,28 @@ ALWAYS_INLINE JSONParseValue JSONParseSink<CharType, sinkMode>::makeObjectString
         if constexpr (std::is_same_v<CharType, uint8_t>)
             state.jsonCache.addString(state.input.subspan(start - 1), length + 2, string);
     }
-    return JSONParseValue(JSValue::encode(string));
+    state.pendingObjectValue = string;
 }
 
 template<typename CharType, JSONParseSinkMode sinkMode>
-ALWAYS_INLINE JSONParseValue JSONParseSink<CharType, sinkMode>::makeInt32(int32_t value)
+ALWAYS_INLINE void JSONParseSink<CharType, sinkMode>::stageInt32(int32_t value)
 {
-    return JSONParseValue(JSValue::encode(jsNumber(value)));
+    jsonParseState(*this).pendingObjectValue = jsNumber(value);
 }
 
 template<typename CharType, JSONParseSinkMode sinkMode>
-ALWAYS_INLINE JSONParseValue JSONParseSink<CharType, sinkMode>::makeNumber(double value)
+ALWAYS_INLINE void JSONParseSink<CharType, sinkMode>::stageNumber(double value)
 {
-    return JSONParseValue(JSValue::encode(jsNumber(value)));
+    jsonParseState(*this).pendingObjectValue = jsNumber(purifyNaN(value));
 }
 
 template<typename CharType, JSONParseSinkMode sinkMode>
-ALWAYS_INLINE bool JSONParseSink<CharType, sinkMode>::commitObjectValue(JSONParseValue value)
+ALWAYS_INLINE bool JSONParseSink<CharType, sinkMode>::commitObjectValue()
 {
-    RELEASE_ASSERT(value.isValid());
-    return jsonParseState(*this).storeObjectValue(JSValue::decode(value.m_bits));
+    auto& state = jsonParseState(*this);
+    JSValue value = std::exchange(state.pendingObjectValue, JSValue());
+    RELEASE_ASSERT(value);
+    return state.storeObjectValue(value);
 }
 
 template<typename CharType, JSONParseSinkMode sinkMode>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+#scroller {
+    width: 120px;
+    height: 100px;
+    overflow: scroll;
+    border: 4px solid black;
+    position: relative;
+}
+#spacer {
+    height: 260px;
+}
+#verticalRoot {
+    writing-mode: vertical-rl;
+    width: 80px;
+    height: 60px;
+    position: relative;
+    left: 6px;
+    top: 4px;
+}
+#inflowLayered {
+    position: relative;
+    top: 5px;
+    left: 3px;
+    will-change: transform;
+}
+#target {
+    width: 40px;
+    height: 30px;
+    background: green;
+}
+</style>
+</head>
+<body>
+<div id="scroller">
+    <span id="inlineText">inline text child in scroll container</span>
+    <div id="verticalRoot">
+        <span id="inflowLayered">layered inline
+            <div id="target"></div>
+        </span>
+    </div>
+    <div id="spacer"></div>
+</div>
+<pre id="out"></pre>
+<script>
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    testRunner.waitUntilDone();
+}
+
+const scroller = document.getElementById("scroller");
+const target = document.getElementById("target");
+const inflow = document.getElementById("inflowLayered");
+const inlineText = document.getElementById("inlineText");
+const log = [];
+
+const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+        log.push(`intersecting=${entry.isIntersecting} w=${Math.round(entry.intersectionRect.width)} h=${Math.round(entry.intersectionRect.height)}`);
+        if (log.length === 1) {
+            // Mutate layout and scroll position inside the callback, then force layout/repaint
+            // (rectsForRepaintingAfterLayout + non-box inline parent overflow clip).
+            scroller.scrollTop = 180;
+            inflow.style.top = "12px";
+            inlineText.textContent = "updated inline text after scroll";
+            document.body.offsetHeight;
+        } else if (log.length >= 2) {
+            observer.disconnect();
+            document.getElementById("out").textContent = "PASS: " + log.slice(0, 2).join(", ");
+            if (window.testRunner)
+                testRunner.notifyDone();
+        }
+    }
+}, { root: scroller, threshold: [0, 0.5, 1.0] });
+
+document.body.offsetHeight;
+observer.observe(target);
+</script>
+</body>
+</html>

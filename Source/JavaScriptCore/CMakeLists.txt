@@ -1895,17 +1895,48 @@ if (USE_SWIFT_EMBEDDED)
     set(_jsc_swift_expose_decls has-expose-attr)
 endif ()
 set(_jsc_swift_shared_flags
-    -wmo -swift-version 6 -cxx-interoperability-mode=default
-    -Xcc -std=c++2b -Xcc -fvisibility=hidden -Xcc -O2 -Xllvm -enable-dfa-jump-thread
-    -enable-upcoming-feature ExistentialAny -enable-upcoming-feature InternalImportsByDefault
-    -enable-upcoming-feature MemberImportVisibility
-    -enable-experimental-feature ImportCxxMembersLazily -enable-experimental-feature SuppressedAssociatedTypes
-    -enable-experimental-feature SuppressedAssociatedTypesWithDefaults
-    -enable-experimental-feature ImportNonPublicCxxMembers -enable-experimental-feature LifetimeDependence
-    -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers
-    -strict-memory-safety
+    -Werror ActorIsolatedCall
+    -Werror DeprecatedDeclaration
+    -Werror ExistentialAny
+    -Werror ForeignReferenceType
+    -Werror NoUsage
+    -Werror NoUseUnstructuredThrowingTask
+    -Werror RegionIsolation
+    -Werror SendableClosureCaptures
+    -Werror StrictMemorySafety
+    -Werror UnnecessaryEffectMarker
+    -Werror VariableNeverMutated
+    -Wwarning UnusedImportAccess
+    -Xcc -O2
+    -Xcc -fignore-exceptions
+    -Xcc -fno-exceptions
+    -Xcc -fvisibility=hidden
+    -Xcc -fwrapv
+    -Xcc -std=c++2b
     -Xfrontend -clang-header-expose-decls=${_jsc_swift_expose_decls}
-    -Xfrontend -emit-clang-header-min-access -Xfrontend internal)
+    -Xfrontend -emit-clang-header-min-access
+    -Xfrontend internal
+    -Xllvm -enable-dfa-jump-thread
+    -cxx-interoperability-mode=default
+    -enable-experimental-feature AddressableParameters
+    -enable-experimental-feature ForeignReferenceTypeInheritance
+    -enable-experimental-feature ImportCxxMembersLazily
+    -enable-experimental-feature ImportNonPublicCxxMembers
+    -enable-experimental-feature LifetimeDependence
+    -enable-experimental-feature Lifetimes
+    -enable-experimental-feature SafeInteropWrappers
+    -enable-experimental-feature SuppressedAssociatedTypes
+    -enable-experimental-feature SuppressedAssociatedTypesWithDefaults
+    -enable-upcoming-feature ExistentialAny
+    -enable-upcoming-feature InternalImportsByDefault
+    -enable-upcoming-feature MemberImportVisibility
+    -enable-upcoming-feature NonisolatedNonsendingByDefault
+    -strict-concurrency=complete
+    -strict-memory-safety
+    -swift-version 6
+    -warnings-as-errors
+    -wmo
+)
 
 # libJavaScriptCore's Swift, the module JSCSwift. It imports JSCSwiftBoundary.modulemap's headers, which include
 # JavaScriptCore's, WTF's and bmalloc's, so the Clang importer is given JavaScriptCore's installed headers and the
@@ -2093,18 +2124,17 @@ _webkit_generate_platform_swift_args(JSCSwift "${_jsc_swift_platform_resp}")
 _WEBKIT_COMPUTE_SWIFT_SHARED_CLANG_FLAGS(_jsc_swift_importer_defines)
 list(TRANSFORM _jsc_swift_importer_defines PREPEND "-Xcc;")
 set(_jsc_swift_flags
-    -module-name JSCSwift ${_jsc_swift_shared_flags} ${_jsc_swift_platform_flags}
-    "@${_jsc_swift_importer_resp}" "@${_jsc_swift_platform_resp}" "@${WEBKIT_SWIFT_THIRD_PARTY_DEFINES_RESP}"
+    "@${WEBKIT_SWIFT_THIRD_PARTY_DEFINES_RESP}"
+    "@${_jsc_swift_importer_resp}"
+    "@${_jsc_swift_platform_resp}"
     ${_jsc_swift_importer_defines}
+    ${_jsc_swift_platform_flags}
+    ${_jsc_swift_shared_flags}
     -Xcc "-fmodule-map-file=${_jsc_swift_boundary_dir}/module.modulemap"
-    -Xcc -fno-exceptions -Xcc -fignore-exceptions
-    -enable-experimental-feature ForeignReferenceTypeInheritance -enable-experimental-feature CxxImplementation
-    -enable-upcoming-feature NonisolatedNonsendingByDefault -Xfrontend -disable-round-trip-debug-types
-    -warnings-as-errors -Werror SendableClosureCaptures
-    -Werror StrictMemorySafety -Werror ForeignReferenceType -Werror ExistentialAny -Werror RegionIsolation
-    -Werror NoUsage -Werror NoUseUnstructuredThrowingTask -Werror UnnecessaryEffectMarker
-    # FIXME: Add -Werror UnusedImportAccess again with WebKitSwiftFlags.cmake's.
-    -Werror VariableNeverMutated)
+    -Xfrontend -disable-round-trip-debug-types
+    -enable-experimental-feature CxxImplementation
+    -module-name JSCSwift
+)
 if (APPLE)
     # JavaScriptCore_Private, the framework's private module, which the boundary's headers reach.
     list(APPEND _jsc_swift_flags -F "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
@@ -2238,14 +2268,17 @@ add_custom_command(
     COMMENT "Copying LiteralParserSwiftBoundary headers"
     VERBATIM)
 set(_jsc_json_swift_flags
-    -module-name JavaScriptCore -parse-as-library ${_jsc_swift_shared_flags} ${_jsc_swift_platform_flags}
-    "@${_jsc_swift_importer_resp}" "@${_jsc_swift_platform_resp}" "@${WEBKIT_SWIFT_THIRD_PARTY_DEFINES_RESP}"
+    "@${WEBKIT_SWIFT_THIRD_PARTY_DEFINES_RESP}"
+    "@${_jsc_swift_importer_resp}"
+    "@${_jsc_swift_platform_resp}"
     ${_jsc_swift_importer_defines}
-    -Xcc "-fmodule-map-file=${_jsc_json_swift_boundary_dir}/module.modulemap"
+    ${_jsc_swift_platform_flags}
+    ${_jsc_swift_shared_flags}
     -Xcc "-I${_jsc_json_swift_boundary_dir}"
-    -Xcc -fno-exceptions -Xcc -fignore-exceptions -Xcc -Wno-incomplete-umbrella
-    -enable-experimental-feature ForeignReferenceTypeInheritance
-    -warnings-as-errors -Werror StrictMemorySafety -Werror SendableClosureCaptures
+    -Xcc "-fmodule-map-file=${_jsc_json_swift_boundary_dir}/module.modulemap"
+    -Xcc -Wno-incomplete-umbrella
+    -module-name JavaScriptCore
+    -parse-as-library
 )
 if (APPLE)
     list(APPEND _jsc_json_swift_flags -F "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")

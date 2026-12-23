@@ -52,7 +52,7 @@ namespace WebCore {
 class AudioBuffer;
 class AudioBufferSourceNode;
 
-class SWIFT_SHARED_REFERENCE(.retainGlue, .releaseGlue) BufferSourceIO : public ThreadSafeRefCounted<BufferSourceIO> {
+class SWIFT_SHARED_REFERENCE(.retainGlue, .releaseGlue) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT BufferSourceIO : public ThreadSafeRefCounted<BufferSourceIO> {
 public:
     // The shared-reference import's retain and release: ThreadSafeRefCounted's atomic count.
     SWIFT_UNSAFE void retainGlue() const { ref(); }

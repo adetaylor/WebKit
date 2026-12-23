@@ -80,7 +80,8 @@ InbandTextTrackPrivateAVF::InbandTextTrackPrivateAVF(TrackID trackID, CueFormat 
 
 InbandTextTrackPrivateAVF::~InbandTextTrackPrivateAVF()
 {
-    disconnect();
+    // Avoid calling @cxx @implementation disconnect() while m_refCount == 0.
+    m_index = 0;
 }
 
 void InbandTextTrackPrivateAVF::resetCueValues()

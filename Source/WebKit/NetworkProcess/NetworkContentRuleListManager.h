@@ -89,7 +89,7 @@ private:
     void requestContentExtensionRules(UserContentControllerIdentifier);
 
     WeakRef<NetworkProcess> m_networkProcess;
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebKit
 

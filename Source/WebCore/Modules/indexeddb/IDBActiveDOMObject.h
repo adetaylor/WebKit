@@ -33,6 +33,7 @@ namespace WebCore {
 class IDBActiveDOMObject : public ActiveDOMObject {
 public:
     Thread& originThread() const LIFETIME_BOUND { return m_originThread.get(); }
+    void assertCanAccessOriginThread() const { RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread())); }
 
     // Defined out of line in IDBActiveDOMObject.cpp so this class has a key function: without one every
     // translation unit that uses it emits its vtable and typeinfo, and Swift's clang (which builds with RTTI)

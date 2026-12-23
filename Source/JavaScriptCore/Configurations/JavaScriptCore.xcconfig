@@ -103,7 +103,7 @@ WK_OTHER_SWIFT_FLAGS_WK_HAS_VALID_JSC_PRIVATE_MODULE_YES = -Xcc -std=c++2b -Xfro
 
 // WTF's Swift module is in the build products' or SDK's library Swift folder (see WTF.xcconfig).
 SWIFT_INCLUDE_PATHS = $(inherited) $(BUILT_PRODUCTS_DIR)/swift $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift;
-OTHER_SWIFT_FLAGS = $(inherited) $(WK_OTHER_SWIFT_FLAGS_WK_HAS_VALID_JSC_PRIVATE_MODULE_$(JSC_SUPPORTS_SWIFT)) $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) $(WK_SWIFT_JSON_PARSER_SWIFT_FLAGS);
+OTHER_SWIFT_FLAGS = $(inherited) -Werror ActorIsolatedCall -Werror DeprecatedDeclaration $(WK_OTHER_SWIFT_FLAGS_WK_HAS_VALID_JSC_PRIVATE_MODULE_$(JSC_SUPPORTS_SWIFT)) $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) $(WK_SWIFT_JSON_PARSER_SWIFT_FLAGS);
 // As WebCore's Swift step: the imported C++ is compiled with the C++'s own exception settings and optimisation,
 // so that C++ inline functions inline into the Swift; the generated header carries `internal` `@_expose(Cxx)`
 // declarations, since SWIFT_LIBRARY_LEVEL is `api` and boundary types therefore come in through an `internal import`;

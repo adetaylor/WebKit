@@ -434,8 +434,8 @@ public:
 
     const WebsiteDataStoreConfiguration& configuration() const LIFETIME_BOUND { return m_configuration.get(); }
 
-    WebsiteDataStoreClient& client() LIFETIME_BOUND { return m_client.get(); }
-    void setClient(Ref<WebsiteDataStoreClient>&& client) { m_client = WTF::move(client); }
+    SWIFT_MAIN_ACTOR WebsiteDataStoreClient& client() LIFETIME_BOUND { return m_client.get(); }
+    SWIFT_MAIN_ACTOR void setClient(Ref<WebsiteDataStoreClient>&& client) { m_client = WTF::move(client); }
 
     API::HTTPCookieStore& cookieStore() LIFETIME_BOUND;
     WebCore::LocalWebLockRegistry& webLockRegistry() LIFETIME_BOUND { return m_webLockRegistry.get(); }

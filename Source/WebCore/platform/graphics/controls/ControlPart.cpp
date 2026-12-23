@@ -59,6 +59,11 @@ PlatformControl* ControlPart::platformControl() const
     return m_platformControl.get();
 }
 
+void ControlPart::drawPlatformControlInContext(NOESCAPE LentGraphicsContext context, FloatRoundedRect borderRect, float deviceScaleFactor, ControlStyle style) const
+{
+    CheckedPtr { m_platformControl }->draw(*context, borderRect, deviceScaleFactor, style);
+}
+
 void ControlPart::draw(GraphicsContext& context, const FloatRoundedRect& borderRect, float deviceScaleFactor, const ControlStyle& style) const
 {
     controlPartDraw(*this, LentGraphicsContext(context), borderRect, deviceScaleFactor, style);

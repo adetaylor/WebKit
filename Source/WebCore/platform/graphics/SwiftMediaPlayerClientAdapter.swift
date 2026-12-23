@@ -196,7 +196,7 @@ extension WebCore.SwiftMediaPlayerClientAdapter {
         dispatchPrecondition(condition: .onQueue(.main))
         #endif
         // Safety: m_delegateBox is the adapter's box from its constructor to its destructor.
-        return unsafe MediaPlayerClientDelegateBox.loadDelegate(m_delegateBox)
+        return unsafe MediaPlayerClientDelegateBox.loadDelegate(of: self, box: m_delegateBox)
     }
 
     @cxx

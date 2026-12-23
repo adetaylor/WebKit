@@ -230,7 +230,10 @@ extension BytecodeGenerator {
         case .found(let position):
             return context.constantValue(scratch.value.bigIntMap.value(at: position).virtualRegister)
         case .absent(let slot):
-            let bigInt = context.makeBigInt(identifier, radix, sign)
+            guard let bigIntRadix = JSC.JSBigIntRadix(rawValue: radix) else {
+                preconditionFailure("Invalid BigInt literal radix")
+            }
+            let bigInt = context.makeBigInt(identifier, bigIntRadix, sign)
             let constant = addConstantValue(bigInt, in: &context)
             scratch.value.bigIntMap.append(key, constant, at: slot)
             return bigInt

@@ -185,8 +185,8 @@ private:
     public:
         DedicatedConnectionClient(StreamClientConnection&, Connection::Client&);
 
-        void ref() const final { m_owner->ref(); }
-        void deref() const final { m_owner->deref(); }
+        SWIFT_UNSAFE void ref() const final { m_owner->ref(); }
+        SWIFT_UNSAFE void deref() const final { m_owner->deref(); }
 
         // Connection::Client overrides.
         void didReceiveMessage(Connection&, Decoder&) final;

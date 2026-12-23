@@ -113,6 +113,8 @@ struct GLContextCallbacks final {
     static bool reshapeDrawingBuffer(uint64_t contextID);
     static void invalidateKnownTextureContent(uint64_t contextID, GLuint texture);
     static void didMakeCurrent(uint64_t contextID);
+    static uint64_t currentContextID();
+    static void setCurrentContextID(uint64_t);
 
 #if !defined(__swift__)
     static void addDebugMessage(uint64_t contextID, GLenum type, GLenum messageID, GLenum severity, std::span<const char8_t> message);
@@ -222,6 +224,7 @@ public:
     ANGLEReadPixelsStatus readPixelsWithStatus(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, GLboolean, GLLentMutableBytes) const;
     bool readRenderingResults(GLLentMutableBytes, int32_t, int32_t) const;
     uint64_t requestableExtensions() const;
+    void setDrawingBufferTexture(GLuint) const;
     GLint shaderInfoLogLength(GLuint) const;
     void shaderSource(GLuint, GLLentBytes) const;
     void texImage2D(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLenum, GLenum, GLLentBytes) const;

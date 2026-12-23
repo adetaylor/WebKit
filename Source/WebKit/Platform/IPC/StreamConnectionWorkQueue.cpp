@@ -37,7 +37,7 @@ StreamConnectionWorkQueue::~StreamConnectionWorkQueue()
 {
     // `StreamConnectionWorkQueue::stopAndWaitForCompletion()` should be called if anything has been dispatched or listened to:
     // the processing thread uses this.
-    eraseState();
+    eraseState(m_identityForSwift);
 }
 
 uint64_t StreamConnectionWorkQueue::nextIdentityForSwift()

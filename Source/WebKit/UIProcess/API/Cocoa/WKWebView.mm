@@ -24,7 +24,25 @@
  */
 
 #import "config.h"
+#import "ArgumentCodersCocoa.h"
+#import "Decoder.h"
+#import "Encoder.h"
+#import "MessageNames.h"
+#import "ModelBoundaryTypes.h"
+#import "NetworkCache.h"
+#import "NetworkProcess.h"
+#import "NetworkSession.h"
+#import "NetworkSessionCreationParameters.h"
+#import "NetworkStorageManager.h"
+#import "PageClientImplMac.h"
+#import "SwiftCoding.h"
 #import "WKWebViewInternal.h"
+#import "WebKit-Swift.h"
+#import "WebsiteDataStoreParameters.h"
+#import <wtf/FileSystem.h>
+#import <wtf/NonEscapableBorrow.h>
+#import <wtf/RuntimeApplicationChecks.h>
+#import <wtf/TZoneMallocInlines.h>
 
 #import "APIDataTask.h"
 #import "APIFormClient.h"
@@ -44,6 +62,7 @@
 #import "FindClient.h"
 #import "FullscreenClient.h"
 #import "GlobalFindInPageState.h"
+#import "HandleMessage.h"
 #import "IconLoadingDelegate.h"
 #import "ImageAnalysisUtilities.h"
 #import "JavaScriptEvaluationResult.h"
@@ -710,7 +729,7 @@ static void addBrowsingContextControllerMethodStubsIfNeeded()
 #endif
 
 #if PLATFORM(MAC)
-    lazyInitialize(_impl, makeUnique<WebKit::WebViewImpl>(self, processPool.get(), pageConfiguration.copyRef()));
+    lazyInitialize(_impl, adoptRef(*new WebKit::WebViewImpl(self, processPool.get(), pageConfiguration.copyRef())));
     lazyInitialize(_page, protect(_impl->page()));
 
     _impl->setAutomaticallyAdjustsContentInsets(true);
@@ -7587,3 +7606,226 @@ static Vector<Ref<API::TargetedElementInfo>> elementsFromWKElements(NSArray<_WKT
 #endif
 
 #undef WKWEBVIEW_RELEASE_LOG
+
+namespace IPC {
+
+RetainPtr<NSData> createMappedImageAssetNSDataForTesting(WebCore::SharedMemory::Handle&& handle, size_t width, size_t height)
+{
+#if ENABLE(GPU_PROCESS_MODEL) && ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
+    WebModel::ImageAsset asset;
+    asset.dataHandle = WTF::move(handle);
+    asset.width = width;
+    asset.height = height;
+    asset.depth = 1;
+    asset.mipmapLevelCount = 1;
+    asset.arrayLength = 1;
+    return adoptNS(WebModel::createMappedImageAssetNSData(asset));
+#else
+    UNUSED_PARAM(handle);
+    UNUSED_PARAM(width);
+    UNUSED_PARAM(height);
+    return nullptr;
+#endif
+}
+
+bool verifyReadOnlySharedMemoryCopyIsolatesMutationForTesting()
+{
+#if ENABLE(SWIFT_IPC_RECEIVERS)
+    static constexpr size_t byteCount = 64;
+    RefPtr senderMemory = WebCore::SharedMemory::allocate(byteCount);
+    if (!senderMemory)
+        return false;
+    auto writableBytes = senderMemory->mutableSpan();
+    std::ranges::fill(writableBytes, 0xA5);
+
+    auto readOnlyHandle = senderMemory->createHandle(WebCore::SharedMemory::Protection::ReadOnly);
+    if (!readOnlyHandle)
+        return false;
+
+    Encoder encoder(MessageName::IPCTester_EmptyMessage, 0);
+    encoder << WTF::move(*readOnlyHandle);
+    auto decoder = Decoder::create(encoder.span(), encoder.releaseAttachments());
+    if (!decoder)
+        return false;
+
+    WTF::NonEscapableBorrowLender<SwiftDecoder> lender { *decoder };
+    auto swiftDecoder = lender.view();
+    return WebKit::ipcTestDecodeAndCopyReadOnlySharedMemory(swiftDecoder) == static_cast<ptrdiff_t>(byteCount);
+#else
+    return true;
+#endif
+}
+
+bool verifySwiftIPCCodingAndModelSafetyForTesting()
+{
+    if (!IPC::testEncoderGrownCapacityFromZeroForTesting())
+        return false;
+    {
+        Encoder growthEncoder(MessageName::IPCTester_EmptyMessage, 0);
+        std::array<uint8_t, 5000> largePayload;
+        largePayload.fill(0x5A);
+        growthEncoder.encodeSpan(std::span { largePayload });
+        if (growthEncoder.span().size() < 5000)
+            return false;
+    }
+    if (!WebKit::ipcTestEmptyWTFStringIsNonNull())
+        return false;
+
+#if ENABLE(SWIFT_IPC_RECEIVERS)
+    if (!WebKit::ipcTestValidatedWriteCommandParse())
+        return false;
+    {
+        Ref swiftEncoder = adoptRef(*SwiftReplyEncoder::createForRecordedMessage(MessageName::IPCTester_EmptyMessage));
+        WebKit::ipcTestWTFStringEncodeNullAndEmpty(swiftEncoder.ptr());
+        Vector<uint8_t> recorded;
+        appendSwiftEncodedRecordedMessage(recorded, swiftEncoder.get());
+        bool stringRoundTripOK = false;
+        forEachRecordedMessage(recorded.span(), [&](Decoder& decoder) {
+            WTF::NonEscapableBorrowLender<SwiftDecoder> lender { decoder };
+            auto swiftDecoder = lender.view();
+            stringRoundTripOK = WebKit::ipcTestWTFStringDecodeNullAndEmpty(swiftDecoder);
+            return true;
+        });
+        if (!stringRoundTripOK)
+            return false;
+    }
+
+#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+    {
+        Encoder shortEncoder(MessageName::IPCTester_EmptyMessage, 0);
+        shortEncoder << static_cast<uint64_t>(0);
+        auto shortDecoder = Decoder::create(shortEncoder.span(), { });
+        if (!shortDecoder)
+            return false;
+
+        Encoder validEncoder(MessageName::IPCTester_EmptyMessage, 0);
+        const std::array<CGGlyph, 2> glyphs { 11, 22 };
+        const std::array<CGSize, 2> advances { CGSizeMake(4.5, 0), CGSizeMake(6.25, 0) };
+        validEncoder.encodeSpan(std::span { glyphs });
+        validEncoder.encodeSpan(std::span { advances });
+        auto validDecoder = Decoder::create(validEncoder.span(), { });
+        if (!validDecoder)
+            return false;
+
+        WTF::NonEscapableBorrowLender<SwiftDecoder> shortLender { *shortDecoder };
+        WTF::NonEscapableBorrowLender<SwiftDecoder> validLender { *validDecoder };
+        auto shortSwiftDecoder = shortLender.view();
+        auto validSwiftDecoder = validLender.view();
+        if (!WebKit::ipcTestGlyphRunDecodeAndFontSafety(shortSwiftDecoder, validSwiftDecoder))
+            return false;
+        if (!WebKit::ipcTestConsumingPendingRecordingRelease())
+            return false;
+    }
+#endif
+
+#if ENABLE(GPU_PROCESS) && ENABLE(VIDEO)
+    if (!WebKit::ipcTestVideoFrameHeapCloseUnblocksAndRejectsWaiters())
+        return false;
+#endif
+
+#if ENABLE(GPU_PROCESS_MODEL) && ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
+    if (!WebKit::ipcTestModelConverterRejectsMalformedDescriptors())
+        return false;
+#endif
+#endif // ENABLE(SWIFT_IPC_RECEIVERS)
+
+    return true;
+}
+
+namespace {
+
+class TestNetworkSession final : public WebKit::NetworkSession {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(TestNetworkSession);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(TestNetworkSession);
+public:
+    explicit TestNetworkSession(const WebKit::NetworkSessionCreationParameters& parameters)
+        : NetworkSession(parameters)
+    {
+    }
+};
+
+} // namespace
+
+bool verifyNetworkCacheRetainedCopySurvivesResetForTesting()
+{
+    String tempDirectory = FileSystem::createTemporaryDirectory("webkit-cache-safety"_s);
+    if (tempDirectory.isEmpty())
+        return false;
+
+    auto previousProcessType = WTF::processType();
+    WTF::setAuxiliaryProcessTypeForTesting(WTF::AuxiliaryProcessType::Network);
+
+    auto sessionID = PAL::SessionID::generatePersistentSessionID();
+    WebKit::WebsiteDataStoreParameters dataStoreParameters;
+    dataStoreParameters.networkSessionParameters.sessionID = sessionID;
+    dataStoreParameters.networkSessionParameters.networkCacheDirectory = tempDirectory;
+    dataStoreParameters.networkSessionParameters.shouldUseTestingNetworkSession = true;
+    dataStoreParameters.networkSessionParameters.sourceApplicationBundleIdentifier = "com.apple.WebKit.TestWebKitAPI"_s;
+
+    Ref networkProcess = WebKit::NetworkProcess::singleton();
+    networkProcess->addStorageSession(sessionID, dataStoreParameters);
+
+    auto session = makeUnique<TestNetworkSession>(dataStoreParameters.networkSessionParameters);
+    std::optional<WebKit::NetworkCache::Cache> retainedCache = session->retainedCache();
+    Ref storageManager = session->storageManager();
+    session->invalidateAndCancel();
+    bool clearedOnSession = !session->retainedCache().has_value();
+    session = nullptr;
+
+    bool closedStorage = false;
+    storageManager->close([&closedStorage] {
+        closedStorage = true;
+    });
+    while (!closedStorage)
+        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
+    networkProcess->destroySession(sessionID, [] { });
+    WTF::setAuxiliaryProcessTypeForTesting(previousProcessType);
+
+    if (!retainedCache || !clearedOnSession) {
+        retainedCache = std::nullopt;
+        FileSystem::deleteNonEmptyDirectory(tempDirectory);
+        return false;
+    }
+
+    retainedCache->updateCapacity();
+    retainedCache = std::nullopt;
+    FileSystem::deleteNonEmptyDirectory(tempDirectory);
+    return true;
+}
+
+#if PLATFORM(MAC)
+bool verifyPageClientIndependentSwiftRefCountForTesting(WKWebView *webView)
+{
+    if (!webView || !webView->_impl)
+        return false;
+    auto& pageClient = downcast<WebKit::PageClientImpl>(webView->_impl->pageClientForTesting());
+    if (pageClient.swiftRefCountForTesting() != 1)
+        return false;
+    uint32_t implRefsBefore = webView->_impl->refCount();
+    retainPageClientImpl(&pageClient);
+    bool independent = pageClient.swiftRefCountForTesting() == 2 && webView->_impl->refCount() == implRefsBefore;
+    releasePageClientImpl(&pageClient);
+    if (!independent || pageClient.swiftRefCountForTesting() != 1)
+        return false;
+
+    WebKit::PageClientImpl* survivingClient = nullptr;
+    RefPtr<WebKit::WebPageProxy> survivingPage;
+    @autoreleasepool {
+        RetainPtr transientWebView = adoptNS([[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 64, 64)]);
+        survivingPage = transientWebView->_page;
+        survivingClient = &downcast<WebKit::PageClientImpl>(transientWebView->_impl->pageClientForTesting());
+        if (!survivingPage || survivingPage->pageClient() != survivingClient)
+            return false;
+        retainPageClientImpl(survivingClient);
+        if (survivingClient->swiftRefCountForTesting() != 2) {
+            releasePageClientImpl(survivingClient);
+            return false;
+        }
+    }
+    bool survivedViewDestruction = survivingClient->swiftRefCountForTesting() == 1 && survivingPage && !survivingPage->pageClient();
+    releasePageClientImpl(survivingClient);
+    return survivedViewDestruction;
+}
+#endif
+
+} // namespace IPC

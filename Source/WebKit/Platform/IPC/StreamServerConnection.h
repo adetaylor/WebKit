@@ -157,7 +157,7 @@ private:
     StreamMessageReceiver* WTF_NULLABLE lookUpReceiver(uint8_t receiverName, uint64_t destinationID) SWIFT_RETURNS_RETAINED;
     bool hasNoReceivers();
     void invalidateReceivers();
-    void eraseReceivers();
+    static void eraseReceivers(uint64_t identityForSwift);
     // FIXME: Move incrementReceiversGeneration and receiversGeneration to StreamServerConnection.swift when Swift imports std::atomic<unsigned> members.
     // m_receiversGeneration changes only under StreamServerReceiversLock.
     void incrementReceiversGeneration() { m_receiversGeneration.fetch_add(1, std::memory_order_relaxed); }

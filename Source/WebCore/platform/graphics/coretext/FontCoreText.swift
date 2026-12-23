@@ -103,8 +103,10 @@ private func fontTable(_ font: CTFont?, _ tag: Int) -> CFData? {
 /// The byte at `offset` in the table; traps when the offset is outside it.
 private func byte(of table: CFData, at offset: Int) -> UInt8 {
     precondition(offset >= 0 && offset < CFDataGetLength(table))
-    // Safety: the offset is below the table's length, checked above.
-    return unsafe CFDataGetBytePtr(table)[offset]
+    // Safety: the offset is below the table's length, checked above; withExtendedLifetime keeps table alive across the read.
+    return withExtendedLifetime(table) {
+        unsafe CFDataGetBytePtr(table)[offset]
+    }
 }
 
 /// The big-endian 16-bit value at `offset` in the table.

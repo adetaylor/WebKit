@@ -34,6 +34,7 @@
 #include "ParsedRoot.h"
 #include "ParserSwiftTypes.h"
 #include "PrivateFieldPutKind.h"
+#include "PureNaN.h"
 #include "PutByIdFlags.h"
 #include "StackAlignment.h"
 #include "Strong.h"
@@ -72,6 +73,7 @@ class BytecodeGeneratorContext;
 // on its VM, so the value is not Sendable: no shared state can keep one past the call.
 class __attribute__((swift_attr("~Sendable"))) JSGenValue {
 public:
+    JSGenValue() = delete;
     EncodedJSValue bits() const { return m_bits; }
     bool isEmpty() const { return !m_bits; }
 
@@ -102,8 +104,15 @@ JSC_BYTECODE_GENERATOR_HANDLE(JSGenTemplateObject)
 
 // One step of an offset remap the Swift rewriter computes (BytecodeRewriter's insertions, cumulated): an original offset
 // x maps to x + deltaAt when x == offset, and to x + deltaPast when x lies after offset and before the next step.
+enum class JSC_SWIFT_CLOSED_ENUM JSBigIntRadix : uint8_t {
+    Binary = 2,
+    Octal = 8,
+    Decimal = 10,
+    Hex = 16,
+};
+
 struct BytecodeOffsetRemap {
-    unsigned offset;
+    int32_t offset;
     int deltaAt;
     int deltaPast;
 };
@@ -117,7 +126,7 @@ struct BytecodeStreamEdit {
 };
 
 // SymbolTable::ScopeType: SymbolTable is a cell class, which stays out of the Swift module (the .cpp checks the values).
-enum class JSGenScopeType : uint8_t { VarScope, GlobalLexicalScope, LexicalScope, CatchScope, CatchScopeWithSimpleParameter, FunctionNameScope };
+enum class JSC_SWIFT_CLOSED_ENUM JSGenScopeType : uint8_t { VarScope, GlobalLexicalScope, LexicalScope, CatchScope, CatchScopeWithSimpleParameter, FunctionNameScope };
 
 // What resolveVariable finds: the lexical scope stack level whose symbol table holds the name, its entry and the table's
 // scope type, or level -1 when a with scope or the bottom of the stack comes first (dynamic resolution).
@@ -270,7 +279,7 @@ public:
     // The values the generator loads as constants (JSGenValue: JSValue does not import as a safe type).
     static ALWAYS_INLINE JSGenValue encodedNumber(int32_t value) { return JSGenValue(jsNumber(value)); }
     static ALWAYS_INLINE JSGenValue encodedNumber(uint32_t value) { return JSGenValue(jsNumber(value)); }
-    static ALWAYS_INLINE JSGenValue encodedNumber(double value) { return JSGenValue(jsNumber(value)); }
+    static ALWAYS_INLINE JSGenValue encodedNumber(double value) { return JSGenValue(jsNumber(purifyNaN(value))); }
     static ALWAYS_INLINE JSGenValue encodedNull() { return JSGenValue(jsNull()); }
     static ALWAYS_INLINE JSGenValue encodedUndefined() { return JSGenValue(jsUndefined()); }
     static ALWAYS_INLINE JSGenValue encodedEmpty() { return JSGenValue(JSValue()); }
@@ -298,7 +307,7 @@ public:
     JSGenValue makeString(const Identifier&);
     JSGenValue stringForArrayBufferElement(const Identifier&, JSGenValue existing);
     JSGenValue makeOwnedString(const Identifier&);
-    JSGenValue makeBigInt(const Identifier&, uint8_t radix, bool sign);
+    JSGenValue makeBigInt(const Identifier&, JSBigIntRadix, bool sign);
     unsigned addSymbolTableConstant(JSGenSymbolTable);
     ALWAYS_INLINE void addExpressionInfo(unsigned instructionOffset, unsigned divot, unsigned startOffset, unsigned endOffset);
     void addTypeProfilerExpressionInfo(unsigned instructionOffset, unsigned startDivot, unsigned endDivot);

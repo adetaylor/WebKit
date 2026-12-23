@@ -66,22 +66,20 @@ extension WKSeparatedImageView {
 
         try await Task.sleep(for: SeparatedImageViewConstants.cancellationDelay)
 
-        try await Task { @MainActor [weak self] in
-            // Safety: older compiler versions can't guarantee this closure won't be called multiple times.
-            nonisolated(unsafe) let captured = spatial3DImage
-            guard let self, let imageHash = self.imageHash else { return }
+        guard let expectedHash = await MainActor.run(body: { [weak self] in self?.imageHash }) else { return }
 
+        let start = Date()
+        try await spatial3DImage.generate()
+        let elapsed = Date().timeIntervalSince(start)
+
+        await MainActor.run { [weak self] in
+            guard let self, self.imageHash == expectedHash else { return }
             self.spatial3DImage = spatial3DImage
             self.preparePortalEntity()
-
-            let start = Date()
-            // FIXME: rdar://173256879
-            try await unsafe captured.generate()
-            Logger.separatedImage.log("\(self.logPrefix) - Generation took \(Date().timeIntervalSince(start))")
-            ImagePresentationCache.shared[imageHash] =
+            Logger.separatedImage.log("\(self.logPrefix) - Generation took \(elapsed)")
+            ImagePresentationCache.shared[expectedHash] =
                 ImagePresentationCache.StoredData(spatial3DImage: spatial3DImage, desiredViewingModeSpatial: self.desiredViewingModeSpatial)
         }
-        .value
         #endif
     }
 }

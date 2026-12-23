@@ -55,8 +55,8 @@ public:
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the
     // type hierarchy.
-    void ref() const { RefCounted<SwiftReceiverRegistration>::ref(); }
-    void deref() const { RefCounted<SwiftReceiverRegistration>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<SwiftReceiverRegistration>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<SwiftReceiverRegistration>::deref(); }
 #endif
 
 private:

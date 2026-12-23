@@ -207,6 +207,9 @@ protected:
 
     void nowPlayingMetadataChanged(const NowPlayingMetadata&);
     void enqueueTaskOnMainThread(Function<void()>&&);
+    void enqueueSessionStatusUpdateTask();
+    void enqueueUpdateSessionStateTask();
+    void enqueueActivateAndUpdateSessionStateTask();
 
     virtual int countActiveAudioCaptureSources();
 

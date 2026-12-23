@@ -314,6 +314,11 @@ std::optional<IDBGetResult> IDBCursor::iterateWithPrefetchedRecords(unsigned cou
     return IDBGetResult(record.key, record.primaryKey, IDBValue(record.value), effectiveObjectStore().keyPath());
 }
 
+void IDBCursor::assertCanAccessOriginThread() const
+{
+    transaction().assertCanAccessOriginThread();
+}
+
 void IDBCursor::clearPrefetchedRecords()
 {
     m_prefetchedRecords.clear();

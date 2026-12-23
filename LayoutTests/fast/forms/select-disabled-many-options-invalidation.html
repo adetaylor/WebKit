@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+<script src="../../resources/js-test.js"></script>
+<style>
+option, .lbl { display: block; color: rgb(0, 128, 0); }
+option:disabled .lbl { color: rgb(255, 0, 0); }
+</style>
+</head>
+<body>
+<optgroup id="og"></optgroup>
+<script>
+description("Tests PseudoClassChangeInvalidation when more than 4096 option elements are invalidated simultaneously (regression test for InvalidationWorkspace 12-bit slot mask truncation).");
+
+const og = document.getElementById("og");
+const lbls = [];
+for (let i = 0; i < 4200; ++i) {
+    const opt = document.createElement("option");
+    const sp = document.createElement("span");
+    sp.className = "lbl";
+    sp.textContent = "o";
+    opt.appendChild(sp);
+    og.appendChild(opt);
+    lbls.push(sp);
+}
+
+shouldBeEqualToString("getComputedStyle(lbls[0]).color", "rgb(0, 128, 0)");
+shouldBeEqualToString("getComputedStyle(lbls[4096]).color", "rgb(0, 128, 0)");
+shouldBeEqualToString("getComputedStyle(lbls[4199]).color", "rgb(0, 128, 0)");
+
+og.disabled = true;
+shouldBeEqualToString("getComputedStyle(lbls[0]).color", "rgb(255, 0, 0)");
+shouldBeEqualToString("getComputedStyle(lbls[4096]).color", "rgb(255, 0, 0)");
+shouldBeEqualToString("getComputedStyle(lbls[4199]).color", "rgb(255, 0, 0)");
+
+og.disabled = false;
+shouldBeEqualToString("getComputedStyle(lbls[0]).color", "rgb(0, 128, 0)");
+shouldBeEqualToString("getComputedStyle(lbls[4096]).color", "rgb(0, 128, 0)");
+shouldBeEqualToString("getComputedStyle(lbls[4199]).color", "rgb(0, 128, 0)");
+og.remove();
+</script>
+</body>
+</html>

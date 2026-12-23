@@ -498,15 +498,21 @@ CGColorRef _Nonnull CGRendererCopyCachedColor(uint32_t packedColor) CF_RETURNS_R
 CGImageRef _Nullable CGRendererCopyImageBufferImage(WebCore::ImageBuffer&, float& headroom) CF_RETURNS_RETAINED;
 
 // Rects lent to CGRenderer.swift for one call.
-class SWIFT_VIEW SWIFT_SAFE CGRendererRects {
+class SWIFT_VIEW SWIFT_NONSENDABLE SWIFT_SAFE CGRendererRects {
 public:
+    CGRendererRects() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT
     explicit CGRendererRects(std::span<const CGRect> rects LIFETIME_BOUND)
         : m_rects(rects)
     {
     }
 
     size_t size() const { return m_rects.size(); }
-    CGRect at(size_t index) const { return m_rects[index]; }
+    CGRect at(size_t index) const
+    {
+        RELEASE_ASSERT(index < m_rects.size());
+        return m_rects[index];
+    }
 
 private:
     std::span<const CGRect> m_rects;

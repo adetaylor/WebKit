@@ -95,7 +95,7 @@ private typealias AudioTrackDelegateBox = SwiftDelegateBox<any AudioTrackPrivate
 extension WebCore.SwiftAudioTrackPrivateClientAdapter {
     private var delegate: (any AudioTrackPrivateClientDelegate)? {
         // Safety: m_delegateBox is the box that create() was given, which only the destructor releases.
-        unsafe AudioTrackDelegateBox.loadDelegate(m_delegateBox)
+        unsafe AudioTrackDelegateBox.loadDelegate(of: self, box: m_delegateBox)
     }
 
     @cxx
@@ -182,7 +182,7 @@ private typealias VideoTrackDelegateBox = SwiftDelegateBox<any VideoTrackPrivate
 extension WebCore.SwiftVideoTrackPrivateClientAdapter {
     private var delegate: (any VideoTrackPrivateClientDelegate)? {
         // Safety: m_delegateBox is the box that create() was given, which only the destructor releases.
-        unsafe VideoTrackDelegateBox.loadDelegate(m_delegateBox)
+        unsafe VideoTrackDelegateBox.loadDelegate(of: self, box: m_delegateBox)
     }
 
     @cxx
@@ -265,7 +265,7 @@ private typealias TextTrackDelegateBox = SwiftDelegateBox<any InbandTextTrackPri
 extension WebCore.SwiftInbandTextTrackPrivateClientAdapter {
     private var delegate: (any InbandTextTrackPrivateClientDelegate)? {
         // Safety: m_delegateBox is the box that create() was given, which only the destructor releases.
-        unsafe TextTrackDelegateBox.loadDelegate(m_delegateBox)
+        unsafe TextTrackDelegateBox.loadDelegate(of: self, box: m_delegateBox)
     }
 
     @cxx

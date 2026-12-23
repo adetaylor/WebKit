@@ -59,7 +59,6 @@ public typealias PresentationContextReference = PresentationContextIOSurfaceImpl
 // A canvas context that presents through the compositor's IOSurfaces, for a Swift caller.
 @_spi(WebKitGPU)
 extension PresentationContextIOSurfaceImpl {
-
     // https://gpuweb.github.io/gpuweb/#dom-gpucanvascontext-getcurrenttexture: the texture the canvas draws into for the
     // frame, or an invalid texture if the frame isn't one of the configuration's. nil before the first configure().
     public func getCurrentTexture(_ frameIndex: UInt32) -> TextureReference? {
@@ -88,7 +87,7 @@ extension PresentationContextIOSurfaceImpl {
         }
         #endif
         guard let deviceImpl = configuredDevice.first?.impl, Int(index) < renderBuffers.count,
-              let previousMTLTexture = renderBuffers[Int(index)].texture.texture()
+            let previousMTLTexture = renderBuffers[Int(index)].texture.texture()
         else {
             return
         }
@@ -309,7 +308,9 @@ public final class PresentationContextIOSurfaceImpl: GPUObjectReference {
         // a texture over a surface must not need more bytes than the surface has.
         let surfaceFormat = needsLuminanceClampFunction ? MTLPixelFormat.bgra8Unorm : textureDescriptor.pixelFormat
         if ioSurfaces.contains(where: { !surfaceHolds($0, surfaceFormat, width: Int(width), height: Int(height)) }) {
-            generateAValidationError("The backing surfaces don't have the layout of the requested texture format \(textureFormatName(format))")
+            generateAValidationError(
+                "The backing surfaces don't have the layout of the requested texture format \(textureFormatName(format))"
+            )
             return
         }
         let existingUsage = textureDescriptor.usage

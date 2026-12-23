@@ -130,7 +130,7 @@ public:
     }
 
 private:
-    std::unique_ptr<NullDelegate> m_delegate { makeUnique<NullDelegate>() };
+    Ref<NullDelegate> m_delegate { NullDelegate::create() };
     std::optional<TestIDBBackingStore> m_store;
     IDBDatabaseInfo m_info;
     std::optional<IDBObjectStoreInfo> m_objectStoreInfo;

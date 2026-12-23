@@ -64,6 +64,7 @@
 #include "ParserSwiftTypes.h"
 #include "TemporalSwiftBoundary.h" // JSCSwift-Swift.h declares the whole module's Swift, Temporal's too.
 #include "WasmSwiftBoundary.h" // JSCSwift-Swift.h declares the whole module's Swift, Wasm's too.
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include "JSCSwift-Swift.h"
 
@@ -2809,3 +2810,20 @@ JSBigInt* JSBigInt::tryCreateFrom(JSGlobalObject* nullOrGlobalObjectForOOM, VM& 
 } // namespace JSC
 
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
+
+
+namespace JSC {
+
+void triggerJSBigIntCachedModOutOfRangeForTesting()
+{
+    // n = 4 (dispatches to cachedModBarrettGeneric rather than fixed n=2/3), with a.count = 9 > 2 * n = 8
+    // and inverse.count = 5 so multiplySpecialLow's x.count >= y.count - 1 precondition is satisfied and
+    // cachedModBarrett's own a.count <= 2 * n precondition is what traps in Release.
+    uint64_t dividend[9] = { 1, 2, 3, 4, 5, 6, 7, 8, 1 };
+    uint64_t divisor[4] = { 3, 0, 0, 1 };
+    uint64_t inverse[5] = { 0, 0, 0, 0, 1 };
+    uint64_t remainder[4] = { 0, 0, 0, 0 };
+    UNUSED_PARAM(JSCSwift::jsBigIntCachedMod(std::span { remainder }, std::span<const uint64_t> { dividend }, std::span<const uint64_t> { divisor }, 0, std::span<const uint64_t> { inverse }));
+}
+
+} // namespace JSC

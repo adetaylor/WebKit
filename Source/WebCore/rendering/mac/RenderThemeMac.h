@@ -166,7 +166,7 @@ private:
     void setSearchFieldSize(Style::ComputedStyle&) const;
 
     const RetainPtr<WebCoreRenderThemeNotificationObserver> m_notificationObserver;
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderThemeMac.swift");
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.retainForSwift, .releaseForSwift) SWIFT_PRIVATE_FILEID("WebCore/RenderThemeMac.swift");
 
 } // namespace WebCore
 
