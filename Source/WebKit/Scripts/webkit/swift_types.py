@@ -44,6 +44,8 @@ _PRIMITIVE_TYPES = {
     # The Apple spelling, as in AudioStreamBasicDescription.
     'UInt32': 'UInt32',
     'uint64_t': 'UInt64',
+    # An alias of uint64_t (using TrackID = uint64_t), encoded as one.
+    'WebCore::TrackID': 'UInt64',
     # unsigned is 32 bits on every platform WebKit supports, and is encoded as uint32_t.
     'unsigned': 'UInt32',
     # So is int, as int32_t.
