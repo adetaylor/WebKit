@@ -40,9 +40,14 @@
 #include <wtf/FileSystem.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/StdLibExtras.h>
+#include <wtf/Vector.h>
 #include <wtf/text/CString.h>
 #include <wtf/text/MakeString.h>
 #include <wtf/text/WTFString.h>
+
+#if OS(DARWIN)
+#include <mach-o/dyld.h>
+#endif
 
 // GPU process benchmarks over the IPC testing API, which only Debug builds have, with the JavaScript client in
 // Resources/cocoa/coreipc.js (a classic script that defines CoreIPC): RenderingBackendResourceChurn creates, draws into
@@ -78,22 +83,58 @@ bool runsBenchmarks()
     return value && *value && std::string_view(value) != "0";
 }
 
+constexpr auto coreIPCRelativePath = "/Tools/TestWebKitAPI/Resources/cocoa/coreipc.js"_s;
+
+String currentExecutablePath()
+{
+#if OS(DARWIN)
+    uint32_t size { 0 };
+    _NSGetExecutablePath(nullptr, &size);
+    Vector<char> buffer;
+    buffer.grow(size + 1);
+    if (_NSGetExecutablePath(buffer.mutableSpan().data(), &size))
+        return { };
+    buffer[size] = '\0';
+    return String::fromUTF8(unsafeSpan(buffer.span().data()));
+#elif USE(GLIB)
+    return String::fromUTF8(FileSystem::currentExecutablePath().span());
+#else
+    return { };
+#endif
+}
+
+// The first of `directory` and its ancestors that holds coreipc.js, or the empty string.
+String sourceRootAbove(String directory)
+{
+    while (!directory.isEmpty()) {
+        if (FileSystem::fileExists(makeString(directory, coreIPCRelativePath)))
+            return directory;
+        auto parent = FileSystem::parentPath(directory);
+        if (parent == directory)
+            break;
+        directory = WTF::move(parent);
+    }
+    return { };
+}
+
 // The IPC testing API's JavaScript client, Resources/cocoa/coreipc.js, which is a classic script: its top-level
 // declarations are global to the page's own script. (The base read LayoutTests/ipc/coreipc.js, which the script that
 // followed could not use: CoreIPC was not defined.) Any "export " at the start of a line is dropped, for a copy that
-// has them.
+// has them. The source root is WEBKIT_SRC_DIR, else the tree of __FILE__, else the tree of the executable (a build
+// with relative debug info has a relative __FILE__).
 std::string coreIPCSource()
 {
     String root = String::fromUTF8(getenv("WEBKIT_SRC_DIR") ?: "");
-    if (root.isEmpty()) {
-        // This file is <root>/Tools/TestWebKitAPI/Tests/WebKit/WKPage/GPUProcessBench.cpp, and WEBKIT_SRC_DIR is <root>.
-        root = String::fromUTF8(__FILE__);
-        for (unsigned i = 0; i < 6; ++i)
-            root = FileSystem::parentPath(root);
-    }
-    auto contents = FileSystem::readEntireFile(makeString(root, "/Tools/TestWebKitAPI/Resources/cocoa/coreipc.js"_s));
-    if (!contents)
+    if (root.isEmpty())
+        root = sourceRootAbove(FileSystem::parentPath(String::fromUTF8(__FILE__)));
+    if (root.isEmpty())
+        root = sourceRootAbove(FileSystem::parentPath(currentExecutablePath()));
+    auto path = makeString(root, coreIPCRelativePath);
+    auto contents = FileSystem::readEntireFile(path);
+    if (!contents) {
+        ADD_FAILURE() << "Cannot read " << makeUTF8CString(path).legacyCStringPointer() << " (set WEBKIT_SRC_DIR to the source root)";
         return { };
+    }
     String source = String::fromUTF8(contents->span());
     // Every "export " at the start of a line.
     constexpr auto exportKeyword = "export "_s;
