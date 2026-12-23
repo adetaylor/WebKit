@@ -124,6 +124,9 @@ public:
 
     WEBCORE_EXPORT Vector<Triangle> triangles(float scale) const;
 
+    // The 16 control points of one patch, rows along u. Fixed when the gradient is made. Returned by value (128 bytes) so that no borrowed view crosses into Swift.
+    std::array<FloatPoint, 16> positionPatchControlPoints(uint32_t patchIndex) const { return m_positionPatches[patchIndex].controlValues; }
+
     // The 16 control values of each patch, as the terms of a weighted mean in the interpolation color space. Rows run along u.
     // Each is eight floats, the weighted values then the weights, as the Metal renderer's `WeightedColor`.
     std::span<const uint8_t> colorControlValueBytes() const LIFETIME_BOUND { return asByteSpan(m_colorPatches.span()); }
