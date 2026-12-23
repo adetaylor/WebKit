@@ -22,7 +22,7 @@
 
 #if ENABLE(GPU_PROCESS)
 
-struct WebKit::MediaOverridesForTesting {
+[Swift] struct WebKit::MediaOverridesForTesting {
     std::optional<bool> systemHasAC;
     std::optional<bool> systemHasBattery;
 
