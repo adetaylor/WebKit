@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuComputePipelineAddRef(WGPUComputePipeline computePipeline)
 {
@@ -37,19 +36,5 @@ void wgpuComputePipelineRelease(WGPUComputePipeline computePipeline)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(computePipeline).deref();
-    }
-}
-
-WGPUBindGroupLayout wgpuComputePipelineGetBindGroupLayout(WGPUComputePipeline computePipeline, uint32_t groupIndex)
-{
-    @autoreleasepool {
-        return WebGPU::CAPI::releaseToAPI(protect(WebGPU::CAPI::fromAPI(computePipeline))->getBindGroupLayout(groupIndex));
-    }
-}
-
-void wgpuComputePipelineSetLabel(WGPUComputePipeline computePipeline, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePipeline))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

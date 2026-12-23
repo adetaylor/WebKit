@@ -41,27 +41,6 @@ void wgpuBufferRelease(WGPUBuffer buffer)
     }
 }
 
-void wgpuBufferDestroy(WGPUBuffer buffer)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(buffer))->destroy();
-    }
-}
-
-WGPUBufferMapState wgpuBufferGetMapState(WGPUBuffer buffer)
-{
-    @autoreleasepool {
-        switch (protect(WebGPU::CAPI::fromAPI(buffer))->mapState()) {
-        case WebGPU::BufferMapState::Unmapped:
-            return WGPUBufferMapState_Unmapped;
-        case WebGPU::BufferMapState::Pending:
-            return WGPUBufferMapState_Pending;
-        case WebGPU::BufferMapState::Mapped:
-            return WGPUBufferMapState_Mapped;
-        }
-    }
-}
-
 void* wgpuBufferGetMappedRange(WGPUBuffer buffer, size_t offset, size_t size)
 {
     @autoreleasepool {
@@ -96,34 +75,5 @@ WGPUFuture wgpuBufferMapAsync(WGPUBuffer buffer, WGPUMapMode mode, size_t offset
             future.complete();
         });
         return future.future();
-    }
-}
-
-void wgpuBufferUnmap(WGPUBuffer buffer)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(buffer))->unmap();
-    }
-}
-
-void wgpuBufferSetLabel(WGPUBuffer buffer, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(buffer))->setLabel(WebGPU::CAPI::fromAPI(label));
-    }
-}
-
-// The size of the descriptor of the buffer.
-uint64_t wgpuBufferGetSize(WGPUBuffer buffer)
-{
-    @autoreleasepool {
-        return protect(WebGPU::CAPI::fromAPI(buffer))->size();
-    }
-}
-
-WGPUBufferUsage wgpuBufferGetUsage(WGPUBuffer buffer)
-{
-    @autoreleasepool {
-        return WebGPU::CAPI::toAPI(protect(WebGPU::CAPI::fromAPI(buffer))->usage());
     }
 }

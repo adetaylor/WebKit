@@ -27,6 +27,7 @@
 
 #include <WebGPU/WebGPU.h>
 #include <WebGPU/WebGPUCpp.h>
+#include <wtf/SwiftBridging.h>
 
 // The handles of the WebGPU C API for objects of the WebGPU C++ API, for a client that creates the
 // objects with the C++ API and gives them to a client of the C API. The objects can come from any
@@ -39,9 +40,9 @@
 
 namespace WebGPU {
 
-WEBGPU_EXPORT WGPUInstance retainCAPIHandle(Instance&);
-WEBGPU_EXPORT WGPUDevice retainCAPIHandle(Device&);
-WEBGPU_EXPORT WGPUTexture retainCAPIHandle(Texture&);
+WEBGPU_EXPORT SWIFT_RETURNS_RETAINED WGPUInstance _Nonnull retainCAPIHandle(Instance&);
+WEBGPU_EXPORT SWIFT_RETURNS_RETAINED WGPUDevice _Nonnull retainCAPIHandle(Device&);
+WEBGPU_EXPORT SWIFT_RETURNS_RETAINED WGPUTexture _Nonnull retainCAPIHandle(Texture&);
 
 } // namespace WebGPU
 

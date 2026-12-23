@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuBindGroupAddRef(WGPUBindGroup bindGroup)
 {
@@ -37,12 +36,5 @@ void wgpuBindGroupRelease(WGPUBindGroup bindGroup)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(bindGroup).deref();
-    }
-}
-
-void wgpuBindGroupSetLabel(WGPUBindGroup bindGroup, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(bindGroup))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

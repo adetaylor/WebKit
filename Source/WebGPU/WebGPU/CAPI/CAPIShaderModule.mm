@@ -69,10 +69,3 @@ WGPUFuture wgpuShaderModuleGetCompilationInfo(WGPUShaderModule shaderModule, WGP
         return future.future();
     }
 }
-
-void wgpuShaderModuleSetLabel(WGPUShaderModule shaderModule, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(shaderModule))->setLabel(WebGPU::CAPI::fromAPI(label));
-    }
-}

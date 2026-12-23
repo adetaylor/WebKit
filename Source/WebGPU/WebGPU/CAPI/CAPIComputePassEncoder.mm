@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuComputePassEncoderAddRef(WGPUComputePassEncoder computePassEncoder)
 {
@@ -40,48 +39,6 @@ void wgpuComputePassEncoderRelease(WGPUComputePassEncoder computePassEncoder)
     }
 }
 
-void wgpuComputePassEncoderDispatchWorkgroups(WGPUComputePassEncoder computePassEncoder, uint32_t x, uint32_t y, uint32_t z)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->dispatch(x, y, z);
-    }
-}
-
-void wgpuComputePassEncoderDispatchWorkgroupsIndirect(WGPUComputePassEncoder computePassEncoder, WGPUBuffer indirectBuffer, uint64_t indirectOffset)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->dispatchIndirect(protect(WebGPU::CAPI::fromAPI(indirectBuffer)), indirectOffset);
-    }
-}
-
-void wgpuComputePassEncoderEnd(WGPUComputePassEncoder computePassEncoder)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->end();
-    }
-}
-
-void wgpuComputePassEncoderInsertDebugMarker(WGPUComputePassEncoder computePassEncoder, WGPUStringView markerLabel)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->insertDebugMarker(WebGPU::CAPI::fromAPI(markerLabel));
-    }
-}
-
-void wgpuComputePassEncoderPopDebugGroup(WGPUComputePassEncoder computePassEncoder)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->popDebugGroup();
-    }
-}
-
-void wgpuComputePassEncoderPushDebugGroup(WGPUComputePassEncoder computePassEncoder, WGPUStringView groupLabel)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->pushDebugGroup(WebGPU::CAPI::fromAPI(groupLabel));
-    }
-}
-
 // No dynamic offsets is std::nullopt.
 void wgpuComputePassEncoderSetBindGroup(WGPUComputePassEncoder computePassEncoder, uint32_t groupIndex, WGPUBindGroup group, size_t dynamicOffsetCount, const uint32_t* dynamicOffsets)
 {
@@ -91,16 +48,3 @@ void wgpuComputePassEncoderSetBindGroup(WGPUComputePassEncoder computePassEncode
     }
 }
 
-void wgpuComputePassEncoderSetPipeline(WGPUComputePassEncoder computePassEncoder, WGPUComputePipeline pipeline)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->setPipeline(protect(WebGPU::CAPI::fromAPI(pipeline)));
-    }
-}
-
-void wgpuComputePassEncoderSetLabel(WGPUComputePassEncoder computePassEncoder, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(computePassEncoder))->setLabel(WebGPU::CAPI::fromAPI(label));
-    }
-}

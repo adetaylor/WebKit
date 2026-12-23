@@ -9,8 +9,13 @@ set(WebGPU_PUBLIC_FRAMEWORK_HEADERS
 
 set(WebGPU_PRIVATE_FRAMEWORK_HEADERS
     ${WebGPU_CPP_API_HEADERS}
+    WebGPUCAPIBoundary.h
     WebGPUCAPIHandles.h
     WebGPU.h
+    WebGPU_Private.apinotes
+
+    CAPI/CAPIConversions.h
+    CAPI/CAPIDescriptorBuilders.h
 )
 
 set(WebGPU_PRIVATE_INCLUDE_DIRECTORIES
@@ -157,6 +162,32 @@ target_sources(WebGPU PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/BindGroup.swift
     ${CMAKE_CURRENT_SOURCE_DIR}/BindGroupLayout.swift
     ${CMAKE_CURRENT_SOURCE_DIR}/Buffer.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIAdapter.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIBindGroup.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIBindGroupLayout.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIBuffer.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPICommandBuffer.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPICommandEncoder.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIComputePassEncoder.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIComputePipeline.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIDescriptorConversions.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIDevice.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIEnumConversions.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIExternalTexture.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIHandles.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIInstanceFunctions.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIPipelineLayout.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIPresentationContext.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIQuerySet.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIQueue.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIRenderBundle.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIRenderBundleEncoder.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIRenderPassEncoder.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIRenderPipeline.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPISampler.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPIShaderModule.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPITexture.swift
+    ${CMAKE_CURRENT_SOURCE_DIR}/CAPI/CAPITextureView.swift
     ${CMAKE_CURRENT_SOURCE_DIR}/CommandBuffer.swift
     ${CMAKE_CURRENT_SOURCE_DIR}/CommandEncoder.swift
     ${CMAKE_CURRENT_SOURCE_DIR}/ComputePassEncoder.swift
@@ -209,8 +240,15 @@ webkit_target_add_swift_options(WebGPU
     "-library-level spi"
     "-Werror SendableClosureCaptures"
     "-enable-experimental-feature CheckImplementationOnly"
+    "-enable-experimental-feature CxxImplementation"
     "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Debug>>:-DWEBGPU_PSO_REPRO>"
 )
+
+# WTF's Swift module (its CxxCompletionHandler protocol, which CompletionHandler.h conforms to on Apple), as for WebCore and
+# WebKit: without it on the import path, a CompletionHandler that Swift imports names a protocol not found in module wtf.
+if (APPLE)
+    webkit_target_add_swift_options(WebGPU "-I${CMAKE_BINARY_DIR}/Source/WTF/wtf")
+endif ()
 
 # Pipeline.swift's PSO repro tooling, in the builds that had it in C++ (!NDEBUG || (ENABLE_LIBFUZZER && ASAN_ENABLED)): the
 # Debug config above, and libFuzzer builds with ASan.

@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuExternalTextureAddRef(WGPUExternalTexture externalTexture)
 {
@@ -37,12 +36,5 @@ void wgpuExternalTextureRelease(WGPUExternalTexture externalTexture)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(externalTexture).deref();
-    }
-}
-
-void wgpuExternalTextureDestroy(WGPUExternalTexture externalTexture)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(externalTexture))->destroy();
     }
 }

@@ -26,6 +26,7 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
+#import "CAPIDescriptorBuilders.h"
 #import "CAPIFutures.h"
 #import "WebGPUCppConversions.h"
 
@@ -44,65 +45,10 @@ void wgpuDeviceRelease(WGPUDevice device)
     }
 }
 
-WGPUBindGroup wgpuDeviceCreateBindGroup(WGPUDevice device, const WGPUBindGroupDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::BindGroupDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError("GPUBindGroupDescriptor has no layout or an entry without exactly one resource"_s);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidBindGroup());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createBindGroup(*apiDescriptor));
-    }
-}
-
-WGPUBindGroupLayout wgpuDeviceCreateBindGroupLayout(WGPUDevice device, const WGPUBindGroupLayoutDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::BindGroupLayoutDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError("GPUBindGroupLayoutDescriptor has an invalid enum value or visibility bit"_s);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidBindGroupLayout());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createBindGroupLayout(*apiDescriptor));
-    }
-}
-
-WGPUBuffer wgpuDeviceCreateBuffer(WGPUDevice device, const WGPUBufferDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError("GPUBufferDescriptor.usage has unknown bits"_s);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidBuffer());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createBuffer(*apiDescriptor));
-    }
-}
-
 WGPUCommandEncoder wgpuDeviceCreateCommandEncoder(WGPUDevice device, const WGPUCommandEncoderDescriptor* descriptor)
 {
     @autoreleasepool {
         return WebGPU::CAPI::releaseToAPI(protect(WebGPU::CAPI::fromAPI(device))->createCommandEncoder({ .label = descriptor ? WebGPU::CAPI::fromAPI(descriptor->label) : String() }));
-    }
-}
-
-WGPUComputePipeline wgpuDeviceCreateComputePipeline(WGPUDevice device, const WGPUComputePipelineDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::ComputePipelineDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError(invalidComputePipelineDescriptorMessage);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidComputePipeline());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createComputePipeline(*apiDescriptor));
     }
 }
 
@@ -129,106 +75,52 @@ static void reportInvalidPipelineDescriptor(WebGPU::Device& device, ASCIILiteral
     callback(WGPUCreatePipelineAsyncStatus_ValidationError, nullptr, message);
 }
 
-static void createComputePipelineAsync(WGPUDevice device, const WGPUComputePipelineDescriptor& descriptor, Function<void(WGPUCreatePipelineAsyncStatus, WGPUComputePipeline, String&&)>&& callback)
+// The callback of the C API, which completes the future.
+template<typename Pipeline, typename CallbackInfo>
+static Function<void(WGPUCreatePipelineAsyncStatus, Pipeline, String&&)> pipelineCallback(CallbackInfo callbackInfo, WebGPU::CAPI::Future future)
 {
-    Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-    WebGPU::CAPI::ComputePipelineDescriptorStorage storage;
-    auto apiDescriptor = WebGPU::CAPI::fromAPI(descriptor, storage);
-    if (!apiDescriptor)
-        return reportInvalidPipelineDescriptor(protectedDevice, invalidComputePipelineDescriptorMessage, WTF::move(callback));
-    protectedDevice->createComputePipelineAsync(*apiDescriptor, createPipelineAsyncCompletion(WTF::move(callback)));
+    return [callbackInfo, future](WGPUCreatePipelineAsyncStatus status, Pipeline pipeline, String&& message) {
+        auto utf8 = makeUTF8CString(message);
+        callbackInfo.callback(status, pipeline, WebGPU::CAPI::toAPI(utf8), callbackInfo.userdata1, callbackInfo.userdata2);
+        future.complete();
+    };
 }
 
-WGPUFuture wgpuDeviceCreateComputePipelineAsync(WGPUDevice device, const WGPUComputePipelineDescriptor* descriptor, WGPUCreateComputePipelineAsyncCallbackInfo callbackInfo)
+// The asynchronous pipeline creations keep the future and the callback here: in Swift, the completion handler's
+// std::expected result is read through `.pointee` of an UnsafePointer, and a closure for a Function goes through
+// withMemoryRebind. The Swift entries convert the descriptor and call these.
+// FIXME: Move these to Swift when a std::expected can be read from Swift without an unsafe pointer.
+namespace WebGPU::CAPI {
+
+WGPUFuture createComputePipelineAsync(WebGPU::Device& device, const WebGPU::ComputePipelineDescriptor& descriptor, WGPUCreateComputePipelineAsyncCallbackInfo callbackInfo)
 {
-    @autoreleasepool {
-        WebGPU::CAPI::Future future { protect(WebGPU::CAPI::fromAPI(device))->instance() };
-        createComputePipelineAsync(device, *descriptor, [callbackInfo, future](WGPUCreatePipelineAsyncStatus status, WGPUComputePipeline pipeline, String&& message) {
-            auto utf8 = makeUTF8CString(message);
-            callbackInfo.callback(status, pipeline, WebGPU::CAPI::toAPI(utf8), callbackInfo.userdata1, callbackInfo.userdata2);
-            future.complete();
-        });
-        return future.future();
-    }
+    Future future { device.instance() };
+    device.createComputePipelineAsync(descriptor, createPipelineAsyncCompletion(pipelineCallback<WGPUComputePipeline>(callbackInfo, future)));
+    return future.future();
 }
 
-WGPUPipelineLayout wgpuDeviceCreatePipelineLayout(WGPUDevice device, const WGPUPipelineLayoutDescriptor* descriptor)
+WGPUFuture reportInvalidComputePipelineAsync(WebGPU::Device& device, WGPUCreateComputePipelineAsyncCallbackInfo callbackInfo)
 {
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::PipelineLayoutDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError("GPUPipelineLayoutDescriptor has a null bind group layout"_s);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidPipelineLayout());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createPipelineLayout(*apiDescriptor));
-    }
+    Future future { device.instance() };
+    reportInvalidPipelineDescriptor(device, invalidComputePipelineDescriptorMessage, pipelineCallback<WGPUComputePipeline>(callbackInfo, future));
+    return future.future();
 }
 
-WGPUQuerySet wgpuDeviceCreateQuerySet(WGPUDevice device, const WGPUQuerySetDescriptor* descriptor)
+WGPUFuture createRenderPipelineAsync(WebGPU::Device& device, const WebGPU::RenderPipelineDescriptor& descriptor, WGPUCreateRenderPipelineAsyncCallbackInfo callbackInfo)
 {
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor);
-        // An unknown query type makes an invalid query set without a validation error.
-        if (!apiDescriptor)
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidQuerySet());
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createQuerySet(*apiDescriptor));
-    }
+    Future future { device.instance() };
+    device.createRenderPipelineAsync(descriptor, createPipelineAsyncCompletion(pipelineCallback<WGPURenderPipeline>(callbackInfo, future)));
+    return future.future();
 }
 
-WGPURenderBundleEncoder wgpuDeviceCreateRenderBundleEncoder(WGPUDevice device, const WGPURenderBundleEncoderDescriptor* descriptor)
+WGPUFuture reportInvalidRenderPipelineAsync(WebGPU::Device& device, WGPUCreateRenderPipelineAsyncCallbackInfo callbackInfo)
 {
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::RenderBundleEncoderDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            constexpr auto error = "GPURenderBundleEncoderDescriptor has an invalid texture format"_s;
-            protectedDevice->generateAValidationError(error);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidRenderBundleEncoder(error));
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createRenderBundleEncoder(*apiDescriptor));
-    }
+    Future future { device.instance() };
+    reportInvalidPipelineDescriptor(device, invalidRenderPipelineDescriptorMessage, pipelineCallback<WGPURenderPipeline>(callbackInfo, future));
+    return future.future();
 }
 
-WGPURenderPipeline wgpuDeviceCreateRenderPipeline(WGPUDevice device, const WGPURenderPipelineDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::RenderPipelineDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError(invalidRenderPipelineDescriptorMessage);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidRenderPipeline());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createRenderPipeline(*apiDescriptor));
-    }
-}
-
-static void createRenderPipelineAsync(WGPUDevice device, const WGPURenderPipelineDescriptor& descriptor, Function<void(WGPUCreatePipelineAsyncStatus, WGPURenderPipeline, String&&)>&& callback)
-{
-    Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-    WebGPU::CAPI::RenderPipelineDescriptorStorage storage;
-    auto apiDescriptor = WebGPU::CAPI::fromAPI(descriptor, storage);
-    if (!apiDescriptor)
-        return reportInvalidPipelineDescriptor(protectedDevice, invalidRenderPipelineDescriptorMessage, WTF::move(callback));
-    protectedDevice->createRenderPipelineAsync(*apiDescriptor, createPipelineAsyncCompletion(WTF::move(callback)));
-}
-
-WGPUFuture wgpuDeviceCreateRenderPipelineAsync(WGPUDevice device, const WGPURenderPipelineDescriptor* descriptor, WGPUCreateRenderPipelineAsyncCallbackInfo callbackInfo)
-{
-    @autoreleasepool {
-        WebGPU::CAPI::Future future { protect(WebGPU::CAPI::fromAPI(device))->instance() };
-        createRenderPipelineAsync(device, *descriptor, [callbackInfo, future](WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline, String&& message) {
-            auto utf8 = makeUTF8CString(message);
-            callbackInfo.callback(status, pipeline, WebGPU::CAPI::toAPI(utf8), callbackInfo.userdata1, callbackInfo.userdata2);
-            future.complete();
-        });
-        return future.future();
-    }
-}
+} // namespace WebGPU::CAPI
 
 WGPUSampler wgpuDeviceCreateSampler(WGPUDevice device, const WGPUSamplerDescriptor* descriptor)
 {
@@ -245,41 +137,6 @@ WGPUSampler wgpuDeviceCreateSampler(WGPUDevice device, const WGPUSamplerDescript
     }
 }
 
-WGPUShaderModule wgpuDeviceCreateShaderModule(WGPUDevice device, const WGPUShaderModuleDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::ShaderModuleDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError("GPUShaderModuleDescriptor has no WGSL code or a null pipeline layout hint"_s);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidShaderModule());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createShaderModule(*apiDescriptor));
-    }
-}
-
-WGPUTexture wgpuDeviceCreateTexture(WGPUDevice device, const WGPUTextureDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        WebGPU::CAPI::TextureDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor) {
-            protectedDevice->generateAValidationError("GPUTextureDescriptor has an invalid enum value or usage bit"_s);
-            return WebGPU::CAPI::releaseToAPI(protectedDevice->createInvalidTexture());
-        }
-        return WebGPU::CAPI::releaseToAPI(protectedDevice->createTexture(*apiDescriptor));
-    }
-}
-
-void wgpuDeviceDestroy(WGPUDevice device)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(device))->destroy();
-    }
-}
-
 // The chained structs of limits are not filled in.
 WGPUStatus wgpuDeviceGetLimits(WGPUDevice device, WGPULimits* limits)
 {
@@ -288,14 +145,6 @@ WGPUStatus wgpuDeviceGetLimits(WGPUDevice device, WGPULimits* limits)
         *limits = WebGPU::CAPI::toAPI(protect(WebGPU::CAPI::fromAPI(device))->limits());
         limits->nextInChain = nextInChain;
         return WGPUStatus_Success;
-    }
-}
-
-// The caller owns the reference to the adapter, as for every object the C API returns.
-WGPUAdapter wgpuDeviceGetAdapter(WGPUDevice device)
-{
-    @autoreleasepool {
-        return WebGPU::CAPI::releaseToAPI(Ref { protect(WebGPU::CAPI::fromAPI(device))->adapter() });
     }
 }
 
@@ -312,22 +161,6 @@ WGPUFuture wgpuDeviceGetLostFuture(WGPUDevice device)
         if (!instance)
             return WGPU_FUTURE_INIT;
         return { WebGPU::CAPI::EventManager::ensure(*instance)->deviceLostFuture(protectedDevice) };
-    }
-}
-
-// The caller owns the reference to the queue, as for every object the C API returns.
-WGPUQueue wgpuDeviceGetQueue(WGPUDevice device)
-{
-    @autoreleasepool {
-        return WebGPU::CAPI::releaseToAPI(protect(WebGPU::CAPI::fromAPI(device))->queue());
-    }
-}
-
-WGPUBool wgpuDeviceHasFeature(WGPUDevice device, WGPUFeatureName feature)
-{
-    @autoreleasepool {
-        auto apiFeature = WebGPU::CAPI::fromAPI(feature);
-        return apiFeature && protect(WebGPU::CAPI::fromAPI(device))->features().contains(*apiFeature);
     }
 }
 
@@ -357,25 +190,5 @@ WGPUFuture wgpuDevicePopErrorScope(WGPUDevice device, WGPUPopErrorScopeCallbackI
             future.complete();
         });
         return future.future();
-    }
-}
-
-void wgpuDevicePushErrorScope(WGPUDevice device, WGPUErrorFilter filter)
-{
-    @autoreleasepool {
-        Ref protectedDevice = WebGPU::CAPI::fromAPI(device);
-        auto apiFilter = WebGPU::CAPI::fromAPI(filter);
-        if (!apiFilter) {
-            protectedDevice->generateAValidationError("pushErrorScope: invalid error filter"_s);
-            return;
-        }
-        protectedDevice->pushErrorScope(*apiFilter);
-    }
-}
-
-void wgpuDeviceSetLabel(WGPUDevice device, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(device))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

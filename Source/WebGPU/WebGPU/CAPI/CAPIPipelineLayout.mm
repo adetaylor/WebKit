@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuPipelineLayoutAddRef(WGPUPipelineLayout pipelineLayout)
 {
@@ -37,12 +36,5 @@ void wgpuPipelineLayoutRelease(WGPUPipelineLayout pipelineLayout)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(pipelineLayout).deref();
-    }
-}
-
-void wgpuPipelineLayoutSetLabel(WGPUPipelineLayout pipelineLayout, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(pipelineLayout))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

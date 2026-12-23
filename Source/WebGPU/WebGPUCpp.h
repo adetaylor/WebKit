@@ -53,6 +53,9 @@
 
 #include <wtf/Platform.h> // NOLINT
 
+// The C API's handle types, which WebGPU_Private.apinotes imports into Swift as shared references, so that
+// WebGPU_Private.WebGPUCpp has them.
+#include <WebGPU/WebGPU.h>
 #include <cstdint>
 #include <expected>
 #include <optional>

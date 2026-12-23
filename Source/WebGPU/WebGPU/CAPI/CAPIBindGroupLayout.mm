@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuBindGroupLayoutAddRef(WGPUBindGroupLayout bindGroupLayout)
 {
@@ -37,12 +36,5 @@ void wgpuBindGroupLayoutRelease(WGPUBindGroupLayout bindGroupLayout)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(bindGroupLayout).deref();
-    }
-}
-
-void wgpuBindGroupLayoutSetLabel(WGPUBindGroupLayout bindGroupLayout, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(bindGroupLayout))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

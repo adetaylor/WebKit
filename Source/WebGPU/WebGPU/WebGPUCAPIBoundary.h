@@ -23,31 +23,12 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#import "config.h"
+#pragma once
 
-#import "CAPIConversions.h"
-#import "WebGPUCAPIHandles.h"
+// What the Swift entry points of the WebGPU C API (CAPI/*.swift) need of the C++ side: the conversions between
+// the handles and the objects behind them, and the builders of the descriptors.
+// The WebGPU_Private module imports this header as WebGPUCAPIBoundary.
 
-namespace WebGPU {
-
-// A reference of the C API to one of these objects is a reference to the object.
-
-WGPUInstance retainCAPIHandle(Instance& instance)
-{
-    instance.ref();
-    return CAPI::toAPI(instance);
-}
-
-WGPUDevice retainCAPIHandle(Device& device)
-{
-    device.ref();
-    return CAPI::toAPI(device);
-}
-
-WGPUTexture retainCAPIHandle(Texture& texture)
-{
-    texture.ref();
-    return CAPI::toAPI(texture);
-}
-
-} // namespace WebGPU
+#include <WebGPU/CAPIConversions.h>
+#include <WebGPU/CAPIDescriptorBuilders.h>
+#include <WebGPU/WebGPUCAPIHandles.h>

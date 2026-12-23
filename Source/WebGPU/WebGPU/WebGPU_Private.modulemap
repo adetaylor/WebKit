@@ -4,5 +4,10 @@ framework module WebGPU_Private [system] {
         export *
     }
 
+    explicit module WebGPUCAPIBoundary {
+        header "WebGPUCAPIBoundary.h"
+        export *
+    }
+
     export *
 }

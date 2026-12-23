@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuQuerySetAddRef(WGPUQuerySet querySet)
 {
@@ -37,34 +36,5 @@ void wgpuQuerySetRelease(WGPUQuerySet querySet)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(querySet).deref();
-    }
-}
-
-void wgpuQuerySetDestroy(WGPUQuerySet querySet)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(querySet))->destroy();
-    }
-}
-
-void wgpuQuerySetSetLabel(WGPUQuerySet querySet, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(querySet))->setLabel(WebGPU::CAPI::fromAPI(label));
-    }
-}
-
-uint32_t wgpuQuerySetGetCount(WGPUQuerySet querySet)
-{
-    @autoreleasepool {
-        return protect(WebGPU::CAPI::fromAPI(querySet))->count();
-    }
-}
-
-WGPUQueryType wgpuQuerySetGetType(WGPUQuerySet querySet)
-{
-    @autoreleasepool {
-        auto type = protect(WebGPU::CAPI::fromAPI(querySet))->type();
-        return type ? WebGPU::CAPI::toAPI(*type) : WGPUQueryType_Force32;
     }
 }
