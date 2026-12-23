@@ -501,6 +501,36 @@ module WebCore_Internal [system] {
         export *
     }
 
+    explicit module ColorInterpolationMethod {
+        requires cplusplus20
+        header "../../platform/graphics/ColorInterpolationMethod.h"
+        export *
+    }
+
+    explicit module ColorNormalization {
+        requires cplusplus20
+        header "../../platform/graphics/ColorNormalization.h"
+        export *
+    }
+
+    explicit module ColorInterpolation {
+        requires cplusplus20
+        header "../../platform/graphics/ColorInterpolation.h"
+        export *
+    }
+
+    explicit module PathTraversalState {
+        requires cplusplus20
+        header "../../platform/graphics/PathTraversalState.h"
+        export *
+    }
+
+    explicit module Glyph {
+        requires cplusplus20
+        header "../../platform/graphics/Glyph.h"
+        export *
+    }
+
     explicit module RotationDirection {
         requires cplusplus20
         header "../../platform/graphics/RotationDirection.h"
