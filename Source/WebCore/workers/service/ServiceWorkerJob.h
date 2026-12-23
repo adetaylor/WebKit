@@ -34,9 +34,9 @@
 #include <WebCore/WorkerScriptLoader.h>
 #include <WebCore/WorkerScriptLoaderClient.h>
 #include <wtf/CompletionHandler.h>
-#include <wtf/CurrentThread.h>
 #include <wtf/RefPtr.h>
 #include <wtf/RunLoop.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeRefCounted.h>
 
@@ -47,7 +47,7 @@ class Exception;
 class ScriptExecutionContext;
 struct ServiceWorkerRegistrationData;
 
-class ServiceWorkerJob final : public RefCounted<ServiceWorkerJob>, public WorkerScriptLoaderClient {
+class SWIFT_PRIVATE_FILEID("WebCore/SWClientConnection.swift") ServiceWorkerJob final : public RefCounted<ServiceWorkerJob>, public WorkerScriptLoaderClient {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(ServiceWorkerJob, WEBCORE_EXPORT);
 public:
     NODELETE static Ref<ServiceWorkerJob> create(ServiceWorkerJobClient&, Ref<DeferredPromise>&&, ServiceWorkerJobData&&);
@@ -56,8 +56,8 @@ public:
     SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
     SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
-    void failedWithException(const Exception&);
-    void resolvedWithRegistration(ServiceWorkerRegistrationData&&, ShouldNotifyWhenResolved);
+    void failedWithException(Exception);
+    void resolvedWithRegistration(ServiceWorkerRegistrationData, ShouldNotifyWhenResolved);
     void resolvedWithUnregistrationResult(bool);
     void startScriptFetch(FetchOptions::Cache);
 
@@ -68,12 +68,14 @@ public:
     NODELETE Ref<DeferredPromise> takePromise();
 
     void fetchScriptWithContext(ScriptExecutionContext&, FetchOptions::Cache);
+    bool hasScriptLoader() const { return !!m_scriptLoader; }
+    RefPtr<WorkerScriptLoader> takeScriptLoader() { return std::exchange(m_scriptLoader, nullptr); }
 
     const ServiceWorkerOrClientIdentifier& contextIdentifier() LIFETIME_BOUND { return m_contextIdentifier; }
 
     bool cancelPendingLoad();
 
-    WEBCORE_EXPORT static ResourceError validateServiceWorkerResponse(const ServiceWorkerJobData&, const ResourceResponse&);
+    WEBCORE_EXPORT static ResourceError validateServiceWorkerResponse(ServiceWorkerJobData, ResourceResponse);
 
     NODELETE bool isRegistering() const;
 
@@ -81,21 +83,23 @@ private:
     ServiceWorkerJob(ServiceWorkerJobClient&, Ref<DeferredPromise>&&, ServiceWorkerJobData&&);
 
     // WorkerScriptLoaderClient
-    void didReceiveResponse(ScriptExecutionContextIdentifier, std::optional<ResourceLoaderIdentifier>, const ResourceResponse&) final;
+    void didReceiveResponse(ScriptExecutionContextIdentifier, std::optional<ResourceLoaderIdentifier>, const ResourceResponse& response) final
+    {
+        handleDidReceiveResponse(response);
+    }
     void notifyFinished(std::optional<ScriptExecutionContextIdentifier>) final;
+
+    void destroySwiftState();
+    void handleDidReceiveResponse(ResourceResponse);
+    bool hasClient() const { return !!m_client; }
+    Ref<ServiceWorkerJobClient> protectedClient() const { return *m_client; }
 
     WeakPtr<ServiceWorkerJobClient> m_client;
     ServiceWorkerJobData m_jobData;
     Ref<DeferredPromise> m_promise;
-
-    bool m_completed { false };
-
     ServiceWorkerOrClientIdentifier m_contextIdentifier;
     RefPtr<WorkerScriptLoader> m_scriptLoader;
-
-#if ASSERT_ENABLED || ENABLE(SECURITY_ASSERTIONS)
-    const uint32_t m_creationThreadID { currentThreadID() };
-#endif
+    const AtomicObjectIdentifier<ServiceWorkerJob> m_swiftKey { AtomicObjectIdentifier<ServiceWorkerJob>::generate() };
 };
 
 } // namespace WebCore

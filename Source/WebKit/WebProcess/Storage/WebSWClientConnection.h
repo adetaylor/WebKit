@@ -27,131 +27,175 @@
 
 #include "Connection.h"
 #include "MessageReceiver.h"
-#include "MessageSender.h"
+#include "NetworkProcessConnection.h"
 #include "RetrieveRecordResponseBodyCallbackIdentifier.h"
+#include "SharedBufferReference.h"
+#include "SwiftStateKey.h"
+#include "WebMessagePortChannelProvider.h"
+#include "WebPageProxyMessages.h"
+#include "WebProcess.h"
+#include "WebProcessProxyMessages.h"
+#include "WebSWOriginTable.h"
+#include "WebSWServerConnectionMessages.h"
+#include <WebCore/BackgroundFetchInformation.h>
+#include <WebCore/BackgroundFetchRecordInformation.h>
+#include <WebCore/BackgroundFetchRequest.h>
+#include <WebCore/CookieChangeSubscription.h>
+#include <WebCore/Document.h>
+#include <WebCore/DocumentLoader.h>
+#include <WebCore/EventLoop.h>
+#include <WebCore/ExceptionData.h>
+#include <WebCore/ExceptionOr.h>
+#include <WebCore/FocusController.h>
+#include <WebCore/LocalFrame.h>
 #include <WebCore/MessageWithMessagePorts.h>
+#include <WebCore/Page.h>
+#include <WebCore/ProcessIdentifier.h>
 #include <WebCore/SWClientConnection.h>
+#include <WebCore/ServiceWorkerClientData.h>
+#include <WebCore/ServiceWorkerRoute.h>
 #include <WebCore/SharedMemory.h>
+#include <WebCore/WorkerFetchResult.h>
 #include <wtf/Forward.h>
-#include <wtf/UniqueRef.h>
-
-namespace IPC {
-class SharedBufferReference;
-}
-
-namespace WebCore {
-struct CookieChangeSubscription;
-struct ExceptionData;
-class ResourceLoader;
-}
+#include <wtf/RefCountable.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebKit {
 
-class WebSWOriginTable;
-class WebServiceWorkerProvider;
-
-class WebSWClientConnection final : public WebCore::SWClientConnection, private IPC::MessageSender, public IPC::MessageReceiver {
+class SWIFT_PRIVATE_FILEID("WebKit/WebSWClientConnection.swift") WebSWClientConnection final : public WebCore::SWClientConnection, public IPC::MessageReceiver, public SwiftStateKey {
 public:
+    using SharedMemoryHandleArg = WTF::MoveOnlyArgument<WebCore::SharedMemory::Handle>;
+    using MessageWithPortsArg = WTF::MoveOnlyArgument<WebCore::MessageWithMessagePorts>;
+    static WebCore::URLVector blobURLsForMessage(const WebCore::MessageWithMessagePorts& message)
+    {
+        WebCore::URLVector result;
+        if (message.message) {
+            for (auto& url : message.message->blobURLs())
+                result.append(URL { url });
+        }
+        return result;
+    }
+
+    static void messagePortSentToRemote(const WebCore::MessagePortIdentifier& identifier) { WebMessagePortChannelProvider::singleton().messagePortSentToRemote(identifier); }
+    static WebCore::Document* documentForIdentifier(WebCore::ScriptExecutionContextIdentifier identifier) { return WebCore::Document::allDocumentsMap().get(identifier); }
+    static WebCore::Page* pageForDocumentLoader(WebCore::DocumentLoader& loader) { return loader.frame() ? loader.frame()->page() : nullptr; }
+    static void sendFocusFromServiceWorkerAsync(IPC::Connection& connection, uint64_t pageID, CompletionHandler<void()>&& cb) { connection.sendWithAsyncReply(Messages::WebPageProxy::FocusFromServiceWorker(), WTF::move(cb), pageID); }
+#if ENABLE(NOTIFICATION_EVENT)
+    static void sendGetNotificationsParentAsync(IPC::Connection& connection, const URL& url, const String& tag, GetNotificationsCallbackArgument cb) { connection.sendWithAsyncReply(Messages::WebProcessProxy::GetNotifications(url, tag), cb.take(), 0); }
+#endif
+    static WebCore::ExceptionOr<WebCore::PushPermissionState> toPushPermissionStateResult(const std::expected<uint8_t, WebCore::ExceptionData>& r) { return r ? WebCore::ExceptionOr<WebCore::PushPermissionState> { static_cast<WebCore::PushPermissionState>(*r) } : WebCore::ExceptionOr<WebCore::PushPermissionState> { r.error().toException() }; }
+    static void invokeRecordBodyError(RetrieveRecordResponseBodyCallbackArgument cb, WebCore::ResourceError err) { cb.take()(makeUnexpected(WTF::move(err))); }
+    static void queueFocusTask(WebCore::Document& document, WebCore::FindClientCallbackArgument callback)
+    {
+        document.eventLoop().queueTask(WebCore::TaskSource::Networking, [document = Ref { document }, callback = callback.take()] mutable {
+            RefPtr frame = document->frame();
+            RefPtr page = frame ? frame->page() : nullptr;
+            if (!page) {
+                callback(std::nullopt);
+                return;
+            }
+            page->focusController().setFocusedFrame(frame.get());
+            callback(WebCore::ServiceWorkerClientData::from(document.get()));
+        });
+    }
+
     static Ref<WebSWClientConnection> create() { return adoptRef(*new WebSWClientConnection); }
-    ~WebSWClientConnection();
+    ~WebSWClientConnection() override { destroyState(); }
 
     SWIFT_UNSAFE void ref() const final { WebCore::SWClientConnection::ref(); }
     SWIFT_UNSAFE void deref() const final { WebCore::SWClientConnection::deref(); }
 
     WebCore::SWServerConnectionIdentifier serverConnectionIdentifier() const final { return m_identifier; }
 
+    void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
     void addServiceWorkerRegistrationInServer(WebCore::ServiceWorkerRegistrationIdentifier) final;
     void removeServiceWorkerRegistrationInServer(WebCore::ServiceWorkerRegistrationIdentifier) final;
-
     void registerServiceWorkerInServer(WebCore::ServiceWorkerIdentifier) final;
     void unregisterServiceWorkerInServer(WebCore::ServiceWorkerIdentifier) final;
 
-    void disconnectedFromWebProcess();
-    void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
-
-    bool mayHaveServiceWorkerRegisteredForOrigin(const WebCore::SecurityOriginData&) const final;
-
+    bool mayHaveServiceWorkerRegisteredForOrigin(WebCore::SecurityOriginData) const final;
     void connectionToServerLost();
 
     bool isThrottleable() const { return m_isThrottleable; }
     void updateThrottleState();
-
-    void terminateWorkerForTesting(WebCore::ServiceWorkerIdentifier, CompletionHandler<void()>&&);
+    void terminateWorkerForTesting(WebCore::ServiceWorkerIdentifier, WebCore::VoidCompletionHandlerArgument);
 
 private:
-    WebSWClientConnection();
+    WebSWClientConnection()
+        : m_identifier(WebCore::Process::identifier())
+        , m_swOriginTable(WebSWOriginTable::create())
+    { }
 
-    void scheduleJobInServer(const WebCore::ServiceWorkerJobData&) final;
-    void finishFetchingScriptInServer(const WebCore::ServiceWorkerJobDataIdentifier&, WebCore::ServiceWorkerRegistrationKey&&, WebCore::WorkerFetchResult&&) final;
-    void postMessageToServiceWorker(WebCore::ServiceWorkerIdentifier destinationIdentifier, WebCore::MessageWithMessagePorts&&, const WebCore::ServiceWorkerOrClientIdentifier& source) final;
-    void postMessageToServiceWorkerClient(WebCore::ScriptExecutionContextIdentifier, WebCore::MessageWithMessagePorts&&, WebCore::ServiceWorkerData&& source, const WebCore::SecurityOriginData& sourceOrigin);
-    void postMessageToServiceWorkerClientAndNotifyWhenDispatched(WebCore::ScriptExecutionContextIdentifier, WebCore::MessageWithMessagePorts&&, WebCore::ServiceWorkerData&& source, const WebCore::SecurityOriginData& sourceOrigin, CompletionHandler<void()>&&);
-    void registerServiceWorkerClient(const WebCore::ClientOrigin&, WebCore::ServiceWorkerClientData&&, const std::optional<WebCore::ServiceWorkerRegistrationIdentifier>&, String&& userAgent) final;
+    void destroyState();
+    IPC::Connection& networkConnection() const { return WebProcess::singleton().ensureNetworkProcessConnection().connection(); }
+
+    void scheduleJobInServer(WebCore::ServiceWorkerJobData) final;
+    void finishFetchingScriptInServer(WebCore::ServiceWorkerJobDataIdentifier, WebCore::ServiceWorkerRegistrationKey, WorkerFetchResultArgument) final;
+    void postMessageToServiceWorker(WebCore::ServiceWorkerIdentifier, WebCore::MessageWithMessagePorts, WebCore::ServiceWorkerOrClientIdentifier) final;
+    void registerServiceWorkerClient(WebCore::ClientOrigin, WebCore::ServiceWorkerClientData, std::optional<WebCore::ServiceWorkerRegistrationIdentifier>, String) final;
     void unregisterServiceWorkerClient(WebCore::ScriptExecutionContextIdentifier) final;
-    void scheduleUnregisterJobInServer(WebCore::ServiceWorkerRegistrationIdentifier, WebCore::ServiceWorkerOrClientIdentifier, CompletionHandler<void(WebCore::ExceptionOr<bool>&&)>&&) final;
-
-    void matchRegistration(WebCore::SecurityOriginData&& topOrigin, const URL& clientURL, RegistrationCallback&&) final;
-    void didMatchRegistration(uint64_t matchRequestIdentifier, std::optional<WebCore::ServiceWorkerRegistrationData>&&);
-    void didGetRegistrations(uint64_t matchRequestIdentifier, Vector<WebCore::ServiceWorkerRegistrationData>&&);
-    void whenRegistrationReady(const WebCore::SecurityOriginData& topOrigin, const URL& clientURL, WhenRegistrationReadyCallback&&) final;
-
-    void setServiceWorkerClientIsControlled(WebCore::ScriptExecutionContextIdentifier, WebCore::ServiceWorkerRegistrationData&&, CompletionHandler<void(bool)>&&);
-    void setWorkerIsControlled(WebCore::ScriptExecutionContextIdentifier, WebCore::ServiceWorkerRegistrationData&&, CompletionHandler<void(bool)>&&);
-
-    void getRegistrations(WebCore::SecurityOriginData&& topOrigin, const URL& clientURL, GetRegistrationsCallback&&) final;
-    void whenServiceWorkerIsTerminatedForTesting(WebCore::ServiceWorkerIdentifier, CompletionHandler<void()>&&) final;
-
-    void didResolveRegistrationPromise(const WebCore::ServiceWorkerRegistrationKey&) final;
-    void storeRegistrationsOnDiskForTesting(CompletionHandler<void()>&&) final;
-
-    void subscribeToPushService(WebCore::ServiceWorkerRegistrationIdentifier, const Vector<uint8_t>& applicationServerKey, SubscribeToPushServiceCallback&&) final;
-    void unsubscribeFromPushService(WebCore::ServiceWorkerRegistrationIdentifier, WebCore::PushSubscriptionIdentifier, UnsubscribeFromPushServiceCallback&&) final;
-    void getPushSubscription(WebCore::ServiceWorkerRegistrationIdentifier, GetPushSubscriptionCallback&&) final;
-    void getPushPermissionState(WebCore::ServiceWorkerRegistrationIdentifier, GetPushPermissionStateCallback&&) final;
+    void scheduleUnregisterJobInServer(WebCore::ServiceWorkerRegistrationIdentifier, WebCore::ServiceWorkerOrClientIdentifier, ExceptionOrBoolCallbackArgument) final;
+    void matchRegistration(WebCore::SecurityOriginData, URL, RegistrationCallbackArgument) final;
+    void whenRegistrationReady(WebCore::SecurityOriginData, URL, WhenRegistrationReadyCallbackArgument) final;
+    void getRegistrations(WebCore::SecurityOriginData, URL, GetRegistrationsCallbackArgument) final;
+    void whenServiceWorkerIsTerminatedForTesting(WebCore::ServiceWorkerIdentifier, WebCore::VoidCompletionHandlerArgument) final;
+    void didResolveRegistrationPromise(WebCore::ServiceWorkerRegistrationKey) final;
+    void storeRegistrationsOnDiskForTesting(WebCore::VoidCompletionHandlerArgument) final;
+    void subscribeToPushService(WebCore::ServiceWorkerRegistrationIdentifier, Vector<uint8_t>, SubscribeToPushServiceCallbackArgument) final;
+    void unsubscribeFromPushService(WebCore::ServiceWorkerRegistrationIdentifier, WebCore::PushSubscriptionIdentifier, ExceptionOrBoolCallbackArgument) final;
+    void getPushSubscription(WebCore::ServiceWorkerRegistrationIdentifier, GetPushSubscriptionCallbackArgument) final;
+    void getPushPermissionState(WebCore::ServiceWorkerRegistrationIdentifier, GetPushPermissionStateCallbackArgument) final;
 #if ENABLE(NOTIFICATION_EVENT)
-    void getNotifications(const URL&, const String&, GetNotificationsCallback&&) final;
+    void getNotifications(URL, String, GetNotificationsCallbackArgument) final;
 #endif
-    void enableNavigationPreload(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallback&&) final;
-    void disableNavigationPreload(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallback&&) final;
-    void setNavigationPreloadHeaderValue(WebCore::ServiceWorkerRegistrationIdentifier, String&&, ExceptionOrVoidCallback&&) final;
-    void getNavigationPreloadState(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrNavigationPreloadStateCallback&&) final;
+    void enableNavigationPreload(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallbackArgument) final;
+    void disableNavigationPreload(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallbackArgument) final;
+    void setNavigationPreloadHeaderValue(WebCore::ServiceWorkerRegistrationIdentifier, String, ExceptionOrVoidCallbackArgument) final;
+    void getNavigationPreloadState(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrNavigationPreloadStateCallbackArgument) final;
+    void startBackgroundFetch(WebCore::ServiceWorkerRegistrationIdentifier, String, Vector<WebCore::BackgroundFetchRequest>, WebCore::BackgroundFetchOptions, ExceptionOrBackgroundFetchInformationCallbackArgument) final;
+    void backgroundFetchInformation(WebCore::ServiceWorkerRegistrationIdentifier, String, ExceptionOrBackgroundFetchInformationCallbackArgument) final;
+    void backgroundFetchIdentifiers(WebCore::ServiceWorkerRegistrationIdentifier, BackgroundFetchIdentifiersCallbackArgument) final;
+    void abortBackgroundFetch(WebCore::ServiceWorkerRegistrationIdentifier, String, AbortBackgroundFetchCallbackArgument) final;
+    void matchBackgroundFetch(WebCore::ServiceWorkerRegistrationIdentifier, String, WebCore::RetrieveRecordsOptions, MatchBackgroundFetchCallbackArgument) final;
+    void retrieveRecordResponse(WebCore::BackgroundFetchRecordIdentifier, RetrieveRecordResponseCallbackArgument) final;
+    void retrieveRecordResponseBody(WebCore::BackgroundFetchRecordIdentifier, RetrieveRecordResponseBodyCallbackArgument) final;
+    void addCookieChangeSubscriptions(WebCore::ServiceWorkerRegistrationIdentifier, Vector<WebCore::CookieChangeSubscription>, ExceptionOrVoidCallbackArgument) final;
+    void removeCookieChangeSubscriptions(WebCore::ServiceWorkerRegistrationIdentifier, Vector<WebCore::CookieChangeSubscription>, ExceptionOrVoidCallbackArgument) final;
+    void cookieChangeSubscriptions(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrCookieChangeSubscriptionsCallbackArgument) final;
+    Ref<AddRoutePromise> addRoutes(WebCore::ServiceWorkerRegistrationIdentifier id, Vector<WebCore::ServiceWorkerRoute>&& routes) final
+    {
+        struct Converter {
+            static auto convertError(IPC::Error) { return makeUnexpected(WebCore::ExceptionData { WebCore::ExceptionCode::TypeError, "Internal error"_s }); }
+        };
+        return networkConnection().sendWithPromisedReply<Converter>(Messages::WebSWServerConnection::AddRoutes { id, routes }, 0);
+    }
 
-    void startBackgroundFetch(WebCore::ServiceWorkerRegistrationIdentifier, const String&, Vector<WebCore::BackgroundFetchRequest>&&, WebCore::BackgroundFetchOptions&&, ExceptionOrBackgroundFetchInformationCallback&&) final;
-    void backgroundFetchInformation(WebCore::ServiceWorkerRegistrationIdentifier, const String&, ExceptionOrBackgroundFetchInformationCallback&&) final;
-    void backgroundFetchIdentifiers(WebCore::ServiceWorkerRegistrationIdentifier, BackgroundFetchIdentifiersCallback&&) final;
-    void abortBackgroundFetch(WebCore::ServiceWorkerRegistrationIdentifier, const String&, AbortBackgroundFetchCallback&&) final;
-    void matchBackgroundFetch(WebCore::ServiceWorkerRegistrationIdentifier, const String&, WebCore::RetrieveRecordsOptions&&, MatchBackgroundFetchCallback&&) final;
-    void retrieveRecordResponse(WebCore::BackgroundFetchRecordIdentifier, RetrieveRecordResponseCallback&&) final;
-    void retrieveRecordResponseBody(WebCore::BackgroundFetchRecordIdentifier, RetrieveRecordResponseBodyCallback&&) final;
-
-    void addCookieChangeSubscriptions(WebCore::ServiceWorkerRegistrationIdentifier, Vector<WebCore::CookieChangeSubscription>&&, ExceptionOrVoidCallback&&) final;
-    void removeCookieChangeSubscriptions(WebCore::ServiceWorkerRegistrationIdentifier, Vector<WebCore::CookieChangeSubscription>&&, ExceptionOrVoidCallback&&) final;
-    void cookieChangeSubscriptions(WebCore::ServiceWorkerRegistrationIdentifier, ExceptionOrCookieChangeSubscriptionsCallback&&) final;
-    Ref<AddRoutePromise> addRoutes(WebCore::ServiceWorkerRegistrationIdentifier, Vector<WebCore::ServiceWorkerRoute>&&) final;
-
-    void focusServiceWorkerClient(WebCore::ScriptExecutionContextIdentifier, CompletionHandler<void(std::optional<WebCore::ServiceWorkerClientData>&&)>&&);
-    void notifyRecordResponseBodyChunk(RetrieveRecordResponseBodyCallbackIdentifier, IPC::SharedBufferReference&&);
-    void notifyRecordResponseBodyEnd(RetrieveRecordResponseBodyCallbackIdentifier, WebCore::ResourceError&&);
-
-    void scheduleStorageJob(const WebCore::ServiceWorkerJobData&);
-
-    void runOrDelayTaskForImport(Function<void()>&& task);
-
-    IPC::Connection* messageSenderConnection() const final;
-    uint64_t messageSenderDestinationID() const final { return 0; }
-
-    void setSWOriginTableSharedMemory(WebCore::SharedMemory::Handle&&);
+    // IPC message handlers implemented in Swift.
+    void postMessageToServiceWorkerClient(WebCore::ScriptExecutionContextIdentifier, MessageWithPortsArg, WebCore::ServiceWorkerData, WebCore::SecurityOriginData);
+    void postMessageToServiceWorkerClientAndNotifyWhenDispatched(WebCore::ScriptExecutionContextIdentifier id, WebCore::MessageWithMessagePorts&& msg, WebCore::ServiceWorkerData&& src, WebCore::SecurityOriginData&& origin, CompletionHandler<void()>&& cb) { postMessageToServiceWorkerClientAndNotifyWhenDispatchedImpl(id, WTF::move(msg), WTF::move(src), WTF::move(origin), WTF::move(cb)); }
+    void postMessageToServiceWorkerClientAndNotifyWhenDispatchedImpl(WebCore::ScriptExecutionContextIdentifier, MessageWithPortsArg, WebCore::ServiceWorkerData, WebCore::SecurityOriginData, VoidCallbackArgument);
+    void setServiceWorkerClientIsControlled(WebCore::ScriptExecutionContextIdentifier id, WebCore::ServiceWorkerRegistrationData&& data, CompletionHandler<void(bool)>&& cb) { setServiceWorkerClientIsControlledImpl(id, WTF::move(data), WTF::move(cb)); }
+    void setServiceWorkerClientIsControlledImpl(WebCore::ScriptExecutionContextIdentifier, WebCore::ServiceWorkerRegistrationData, BoolCallbackArgument);
+    void focusServiceWorkerClient(WebCore::ScriptExecutionContextIdentifier id, CompletionHandler<void(std::optional<WebCore::ServiceWorkerClientData>&&)>&& cb) { focusServiceWorkerClientImpl(id, WTF::move(cb)); }
+    void focusServiceWorkerClientImpl(WebCore::ScriptExecutionContextIdentifier, WebCore::FindClientCallbackArgument);
+    void notifyRecordResponseBodyChunk(RetrieveRecordResponseBodyCallbackIdentifier, IPC::SharedBufferReference);
+    void notifyRecordResponseBodyEnd(RetrieveRecordResponseBodyCallbackIdentifier, WebCore::ResourceError);
+    void setSWOriginTableSharedMemory(SharedMemoryHandleArg);
     void setSWOriginTableIsImported();
 
-    void clear();
+    void dispatchMessageToClient(WebCore::ScriptExecutionContextIdentifier id, MessageWithPortsArg msg, WebCore::ServiceWorkerData src, WebCore::SecurityOriginData origin, bool notify, VoidCallbackArgument onDispatched)
+    {
+        if (!notify) {
+            if (auto cb = onDispatched.take())
+                cb();
+            return dispatchMessageToServiceWorkerClient(id, msg.take(), WTF::move(src), origin, CompletionHandlerCallingScope { });
+        }
+        dispatchMessageToServiceWorkerClient(id, msg.take(), WTF::move(src), origin, CompletionHandlerCallingScope { CompletionHandler<void()> { [cb = onDispatched.take()] mutable { ensureOnMainThread(WTF::move(cb)); }, CompletionHandlerCallThread::AnyThread } });
+    }
 
     WebCore::SWServerConnectionIdentifier m_identifier;
-
-    const UniqueRef<WebSWOriginTable> m_swOriginTable;
-
-    Deque<Function<void()>> m_tasksPendingOriginImport;
+    const Ref<WebSWOriginTable> m_swOriginTable;
     bool m_isThrottleable { true };
-    HashMap<RetrieveRecordResponseBodyCallbackIdentifier, RetrieveRecordResponseBodyCallback> m_retrieveRecordResponseBodyCallbacks;
 };
 
 } // namespace WebKit

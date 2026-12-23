@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2017 Apple Inc. All rights reserved.
+ * Copyright (C) 2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -24,18 +24,26 @@
  */
 
 #include "config.h"
-#include "ServiceWorkerRegistrationOptions.h"
+#include "SWServer.h"
 
 namespace WebCore {
 
-ServiceWorkerRegistrationOptions ServiceWorkerRegistrationOptions::isolatedCopy() const &
+Ref<SWServerTimer> SWServerTimer::create()
 {
-    return ServiceWorkerRegistrationOptions { scope.isolatedCopy(), type, updateViaCache };
+    return adoptRef(*new SWServerTimer);
 }
 
-ServiceWorkerRegistrationOptions ServiceWorkerRegistrationOptions::isolatedCopy() &&
+SWServerTimer::SWServerTimer()
+    : m_timer([this] {
+        if (auto callback = std::exchange(m_callback, { }))
+            callback(true);
+    })
 {
-    return ServiceWorkerRegistrationOptions { WTF::move(scope).isolatedCopy(), type, updateViaCache };
+}
+
+SWServerTimer::~SWServerTimer()
+{
+    stop();
 }
 
 } // namespace WebCore

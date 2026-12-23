@@ -25,20 +25,30 @@
 
 #pragma once
 
+#include <WebCore/BackgroundFetchInformation.h>
+#include <WebCore/BackgroundFetchOptions.h>
 #include <WebCore/BackgroundFetchRecordIdentifier.h>
 #include <WebCore/ExceptionData.h>
+#include <WebCore/MIMETypeRegistry.h>
 #include <WebCore/NavigationPreloadState.h>
 #include <WebCore/NotificationData.h>
 #include <WebCore/PushPermissionState.h>
 #include <WebCore/PushSubscriptionData.h>
+#include <WebCore/ResourceError.h>
+#include <WebCore/ResourceResponse.h>
+#include <WebCore/RetrieveRecordsOptions.h>
 #include <WebCore/ScriptExecutionContextIdentifier.h>
 #include <WebCore/ServiceWorkerJob.h>
 #include <WebCore/ServiceWorkerTypes.h>
+#include <WebCore/SharedBuffer.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
 #include <wtf/NativePromise.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefCounted.h>
+#include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -49,6 +59,7 @@ class ScriptExecutionContext;
 class SerializedScriptValue;
 class ServiceWorkerContainer;
 class ServiceWorkerRegistration;
+class SharedBuffer;
 enum class ServiceWorkerRegistrationState : uint8_t;
 enum class ServiceWorkerState : uint8_t;
 enum class ShouldNotifyWhenResolved : bool;
@@ -62,6 +73,7 @@ struct ClientOrigin;
 struct ExceptionData;
 struct MessageWithMessagePorts;
 struct NotificationData;
+struct ResourceResponseData;
 struct RetrieveRecordsOptions;
 struct ServiceWorkerClientData;
 struct ServiceWorkerClientPendingMessage;
@@ -71,124 +83,201 @@ struct ServiceWorkerRoute;
 struct WorkerFetchResult;
 template<typename> class ExceptionOr;
 
-class SWClientConnection : public RefCounted<SWClientConnection> {
+class SWIFT_PRIVATE_FILEID("WebCore/SWClientConnection.swift") SWClientConnection : public RefCounted<SWClientConnection> {
 public:
     WEBCORE_EXPORT virtual ~SWClientConnection();
 
     static Ref<SWClientConnection> fromScriptExecutionContext(ScriptExecutionContext&);
 
     using RegistrationCallback = CompletionHandler<void(std::optional<ServiceWorkerRegistrationData>&&)>;
-    virtual void matchRegistration(SecurityOriginData&& topOrigin, const URL& clientURL, RegistrationCallback&&) = 0;
+    using RegistrationCallbackArgument = WTF::MoveOnlyArgument<RegistrationCallback>;
+    virtual void matchRegistration(SecurityOriginData topOrigin, URL clientURL, RegistrationCallbackArgument) = 0;
 
     using GetRegistrationsCallback = CompletionHandler<void(Vector<ServiceWorkerRegistrationData>&&)>;
-    virtual void getRegistrations(SecurityOriginData&& topOrigin, const URL& clientURL, GetRegistrationsCallback&&) = 0;
+    using GetRegistrationsCallbackArgument = WTF::MoveOnlyArgument<GetRegistrationsCallback>;
+    virtual void getRegistrations(SecurityOriginData topOrigin, URL clientURL, GetRegistrationsCallbackArgument) = 0;
 
     using WhenRegistrationReadyCallback = Function<void(ServiceWorkerRegistrationData&&)>;
-    virtual void whenRegistrationReady(const SecurityOriginData& topOrigin, const URL& clientURL, WhenRegistrationReadyCallback&&) = 0;
+    using WhenRegistrationReadyCallbackArgument = WTF::MoveOnlyArgument<WhenRegistrationReadyCallback>;
+    virtual void whenRegistrationReady(SecurityOriginData topOrigin, URL clientURL, WhenRegistrationReadyCallbackArgument) = 0;
 
     virtual void addServiceWorkerRegistrationInServer(ServiceWorkerRegistrationIdentifier) = 0;
     virtual void removeServiceWorkerRegistrationInServer(ServiceWorkerRegistrationIdentifier) = 0;
-    virtual void scheduleUnregisterJobInServer(ServiceWorkerRegistrationIdentifier, ServiceWorkerOrClientIdentifier, CompletionHandler<void(ExceptionOr<bool>&&)>&&) = 0;
+    using ExceptionOrBoolCallbackArgument = WTF::MoveOnlyArgument<CompletionHandler<void(ExceptionOr<bool>&&)>>;
+    virtual void scheduleUnregisterJobInServer(ServiceWorkerRegistrationIdentifier, ServiceWorkerOrClientIdentifier, ExceptionOrBoolCallbackArgument) = 0;
 
     virtual void registerServiceWorkerInServer(ServiceWorkerIdentifier) = 0;
     virtual void unregisterServiceWorkerInServer(ServiceWorkerIdentifier) = 0;
 
-    WEBCORE_EXPORT virtual void scheduleJob(ServiceWorkerOrClientIdentifier, const ServiceWorkerJobData&);
+    WEBCORE_EXPORT virtual void scheduleJob(ServiceWorkerOrClientIdentifier, ServiceWorkerJobData);
 
-    virtual void didResolveRegistrationPromise(const ServiceWorkerRegistrationKey&) = 0;
+    virtual void didResolveRegistrationPromise(ServiceWorkerRegistrationKey) = 0;
 
-    virtual void postMessageToServiceWorker(ServiceWorkerIdentifier destination, MessageWithMessagePorts&&, const ServiceWorkerOrClientIdentifier& source) = 0;
+    virtual void postMessageToServiceWorker(ServiceWorkerIdentifier destination, MessageWithMessagePorts, ServiceWorkerOrClientIdentifier source) = 0;
 
     virtual SWServerConnectionIdentifier serverConnectionIdentifier() const = 0;
-    virtual bool mayHaveServiceWorkerRegisteredForOrigin(const SecurityOriginData&) const = 0;
+    virtual bool mayHaveServiceWorkerRegisteredForOrigin(SecurityOriginData) const = 0;
 
-    virtual void registerServiceWorkerClient(const ClientOrigin&, ServiceWorkerClientData&&, const std::optional<ServiceWorkerRegistrationIdentifier>&, String&& userAgent) = 0;
+    virtual void registerServiceWorkerClient(ClientOrigin, ServiceWorkerClientData, std::optional<ServiceWorkerRegistrationIdentifier>, String userAgent) = 0;
     virtual void unregisterServiceWorkerClient(ScriptExecutionContextIdentifier) = 0;
 
-    virtual void finishFetchingScriptInServer(const ServiceWorkerJobDataIdentifier&, ServiceWorkerRegistrationKey&&, WorkerFetchResult&&) = 0;
+    using WorkerFetchResultArgument = WTF::MoveOnlyArgument<WorkerFetchResult>;
+    virtual void finishFetchingScriptInServer(ServiceWorkerJobDataIdentifier, ServiceWorkerRegistrationKey, WorkerFetchResultArgument) = 0;
 
-    virtual void storeRegistrationsOnDiskForTesting(CompletionHandler<void()>&& callback) { callback(); }
-    virtual void whenServiceWorkerIsTerminatedForTesting(ServiceWorkerIdentifier, CompletionHandler<void()>&& callback) { callback(); }
+    virtual void storeRegistrationsOnDiskForTesting(VoidCompletionHandlerArgument callback) { callback.take()(); }
+    virtual void whenServiceWorkerIsTerminatedForTesting(ServiceWorkerIdentifier, VoidCompletionHandlerArgument callback) { callback.take()(); }
     
     using SubscribeToPushServiceCallback = CompletionHandler<void(ExceptionOr<PushSubscriptionData>&&)>;
-    virtual void subscribeToPushService(ServiceWorkerRegistrationIdentifier, const Vector<uint8_t>& applicationServerKey, SubscribeToPushServiceCallback&&) = 0;
+    using SubscribeToPushServiceCallbackArgument = WTF::MoveOnlyArgument<SubscribeToPushServiceCallback>;
+    virtual void subscribeToPushService(ServiceWorkerRegistrationIdentifier, Vector<uint8_t> applicationServerKey, SubscribeToPushServiceCallbackArgument) = 0;
     
     using UnsubscribeFromPushServiceCallback = CompletionHandler<void(ExceptionOr<bool>&&)>;
-    virtual void unsubscribeFromPushService(ServiceWorkerRegistrationIdentifier, PushSubscriptionIdentifier, UnsubscribeFromPushServiceCallback&&) = 0;
+    virtual void unsubscribeFromPushService(ServiceWorkerRegistrationIdentifier, PushSubscriptionIdentifier, ExceptionOrBoolCallbackArgument) = 0;
     
     using GetPushSubscriptionCallback = CompletionHandler<void(ExceptionOr<std::optional<PushSubscriptionData>>&&)>;
-    virtual void getPushSubscription(ServiceWorkerRegistrationIdentifier, GetPushSubscriptionCallback&&) = 0;
+    using GetPushSubscriptionCallbackArgument = WTF::MoveOnlyArgument<GetPushSubscriptionCallback>;
+    virtual void getPushSubscription(ServiceWorkerRegistrationIdentifier, GetPushSubscriptionCallbackArgument) = 0;
 
     using GetPushPermissionStateCallback = CompletionHandler<void(ExceptionOr<PushPermissionState>&&)>;
-    virtual void getPushPermissionState(ServiceWorkerRegistrationIdentifier, GetPushPermissionStateCallback&&) = 0;
+    using GetPushPermissionStateCallbackArgument = WTF::MoveOnlyArgument<GetPushPermissionStateCallback>;
+    virtual void getPushPermissionState(ServiceWorkerRegistrationIdentifier, GetPushPermissionStateCallbackArgument) = 0;
 
 #if ENABLE(NOTIFICATION_EVENT)
     using GetNotificationsCallback = CompletionHandler<void(ExceptionOr<Vector<NotificationData>>&&)>;
-    virtual void getNotifications(const URL&, const String&, GetNotificationsCallback&&) = 0;
+    using GetNotificationsCallbackArgument = WTF::MoveOnlyArgument<GetNotificationsCallback>;
+    virtual void getNotifications(URL, String, GetNotificationsCallbackArgument) = 0;
 #endif
 
     using ExceptionOrVoidCallback = CompletionHandler<void(ExceptionOr<void>&&)>;
-    virtual void enableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallback&&) = 0;
-    virtual void disableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallback&&) = 0;
-    virtual void setNavigationPreloadHeaderValue(ServiceWorkerRegistrationIdentifier, String&&, ExceptionOrVoidCallback&&) = 0;
+    using ExceptionOrVoidCallbackArgument = WTF::MoveOnlyArgument<ExceptionOrVoidCallback>;
+    virtual void enableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallbackArgument) = 0;
+    virtual void disableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallbackArgument) = 0;
+    virtual void setNavigationPreloadHeaderValue(ServiceWorkerRegistrationIdentifier, String, ExceptionOrVoidCallbackArgument) = 0;
     using ExceptionOrNavigationPreloadStateCallback = CompletionHandler<void(ExceptionOr<NavigationPreloadState>&&)>;
-    virtual void getNavigationPreloadState(ServiceWorkerRegistrationIdentifier, ExceptionOrNavigationPreloadStateCallback&&) = 0;
+    using ExceptionOrNavigationPreloadStateCallbackArgument = WTF::MoveOnlyArgument<ExceptionOrNavigationPreloadStateCallback>;
+    virtual void getNavigationPreloadState(ServiceWorkerRegistrationIdentifier, ExceptionOrNavigationPreloadStateCallbackArgument) = 0;
 
     WEBCORE_EXPORT void registerServiceWorkerClients();
     bool isClosed() const { return m_isClosed; }
 
     using ExceptionOrBackgroundFetchInformationCallback = CompletionHandler<void(ExceptionOr<std::optional<BackgroundFetchInformation>>&&)>;
-    virtual void startBackgroundFetch(ServiceWorkerRegistrationIdentifier, const String&, Vector<BackgroundFetchRequest>&&, BackgroundFetchOptions&&, ExceptionOrBackgroundFetchInformationCallback&&) = 0;
-    virtual void backgroundFetchInformation(ServiceWorkerRegistrationIdentifier, const String&, ExceptionOrBackgroundFetchInformationCallback&&) = 0;
+    using ExceptionOrBackgroundFetchInformationCallbackArgument = WTF::MoveOnlyArgument<ExceptionOrBackgroundFetchInformationCallback>;
+    virtual void startBackgroundFetch(ServiceWorkerRegistrationIdentifier, String, Vector<BackgroundFetchRequest>, BackgroundFetchOptions, ExceptionOrBackgroundFetchInformationCallbackArgument) = 0;
+    virtual void backgroundFetchInformation(ServiceWorkerRegistrationIdentifier, String, ExceptionOrBackgroundFetchInformationCallbackArgument) = 0;
     using BackgroundFetchIdentifiersCallback = CompletionHandler<void(Vector<String>&&)>;
-    virtual void backgroundFetchIdentifiers(ServiceWorkerRegistrationIdentifier, BackgroundFetchIdentifiersCallback&&) = 0;
+    using BackgroundFetchIdentifiersCallbackArgument = WTF::MoveOnlyArgument<BackgroundFetchIdentifiersCallback>;
+    virtual void backgroundFetchIdentifiers(ServiceWorkerRegistrationIdentifier, BackgroundFetchIdentifiersCallbackArgument) = 0;
     using AbortBackgroundFetchCallback = CompletionHandler<void(bool)>;
-    virtual void abortBackgroundFetch(ServiceWorkerRegistrationIdentifier, const String&, AbortBackgroundFetchCallback&&) = 0;
+    using AbortBackgroundFetchCallbackArgument = WTF::MoveOnlyArgument<AbortBackgroundFetchCallback>;
+    virtual void abortBackgroundFetch(ServiceWorkerRegistrationIdentifier, String, AbortBackgroundFetchCallbackArgument) = 0;
     using MatchBackgroundFetchCallback = CompletionHandler<void(Vector<BackgroundFetchRecordInformation>&&)>;
-    virtual void matchBackgroundFetch(ServiceWorkerRegistrationIdentifier, const String&, RetrieveRecordsOptions&&, MatchBackgroundFetchCallback&&) = 0;
+    using MatchBackgroundFetchCallbackArgument = WTF::MoveOnlyArgument<MatchBackgroundFetchCallback>;
+    virtual void matchBackgroundFetch(ServiceWorkerRegistrationIdentifier, String, RetrieveRecordsOptions, MatchBackgroundFetchCallbackArgument) = 0;
     using RetrieveRecordResponseCallback = CompletionHandler<void(ExceptionOr<ResourceResponse>&&)>;
-    virtual void retrieveRecordResponse(BackgroundFetchRecordIdentifier, RetrieveRecordResponseCallback&&) = 0;
+    using RetrieveRecordResponseCallbackArgument = WTF::MoveOnlyArgument<RetrieveRecordResponseCallback>;
+    virtual void retrieveRecordResponse(BackgroundFetchRecordIdentifier, RetrieveRecordResponseCallbackArgument) = 0;
     using RetrieveRecordResponseBodyCallback = Function<void(std::expected<RefPtr<SharedBuffer>, ResourceError>&&)>;
-    virtual void retrieveRecordResponseBody(BackgroundFetchRecordIdentifier, RetrieveRecordResponseBodyCallback&&) = 0;
+    using RetrieveRecordResponseBodyCallbackArgument = WTF::MoveOnlyArgument<RetrieveRecordResponseBodyCallback>;
+    virtual void retrieveRecordResponseBody(BackgroundFetchRecordIdentifier, RetrieveRecordResponseBodyCallbackArgument) = 0;
 
-    virtual void addCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>&&, ExceptionOrVoidCallback&&) = 0;
-    virtual void removeCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>&&, ExceptionOrVoidCallback&&) = 0;
+    virtual void addCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>, ExceptionOrVoidCallbackArgument) = 0;
+    virtual void removeCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>, ExceptionOrVoidCallbackArgument) = 0;
     using ExceptionOrCookieChangeSubscriptionsCallback = CompletionHandler<void(ExceptionOr<Vector<CookieChangeSubscription>>&&)>;
-    virtual void cookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, ExceptionOrCookieChangeSubscriptionsCallback&&) = 0;
+    using ExceptionOrCookieChangeSubscriptionsCallbackArgument = WTF::MoveOnlyArgument<ExceptionOrCookieChangeSubscriptionsCallback>;
+    virtual void cookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, ExceptionOrCookieChangeSubscriptionsCallbackArgument) = 0;
 
     using AddRoutePromise = NativePromise<void, ExceptionData>;
     virtual Ref<AddRoutePromise> addRoutes(ServiceWorkerRegistrationIdentifier, Vector<ServiceWorkerRoute>&&) = 0;
 
+    using OptionalServiceWorkerRegistrationData = std::optional<ServiceWorkerRegistrationData>;
+    using CookieChangeSubscriptionVector = Vector<CookieChangeSubscription>;
+    using BackgroundFetchRequestVector = Vector<BackgroundFetchRequest>;
+    using BackgroundFetchRecordInformationVector = Vector<BackgroundFetchRecordInformation>;
+    using ExceptionOrBool = ExceptionOr<bool>;
+    using ExceptionOrVoid = ExceptionOr<void>;
+    using ExceptionOrPushSubscriptionData = ExceptionOr<PushSubscriptionData>;
+    using ExceptionOrOptionalPushSubscriptionData = ExceptionOr<std::optional<PushSubscriptionData>>;
+    using ExceptionOrPushPermissionState = ExceptionOr<PushPermissionState>;
+#if ENABLE(NOTIFICATION_EVENT)
+    using ExceptionOrNotificationDataVector = ExceptionOr<Vector<NotificationData>>;
+#endif
+    using ExceptionOrNavigationPreloadState = ExceptionOr<NavigationPreloadState>;
+    using ExceptionOrOptionalBackgroundFetchInformation = ExceptionOr<std::optional<BackgroundFetchInformation>>;
+    using ExceptionOrResourceResponseData = ExceptionOr<ResourceResponseData>;
+    using ExceptionOrCookieChangeSubscriptionVector = ExceptionOr<Vector<CookieChangeSubscription>>;
+
+    static std::expected<RefPtr<SharedBuffer>, ResourceError> makeExpectedResponseBody(SharedBuffer* buffer) { return RefPtr { buffer }; }
+    static SharedBuffer* expectedResponseBodyBuffer(const std::expected<RefPtr<SharedBuffer>, ResourceError>& result) { return result.has_value() ? result.value().get() : nullptr; }
+    static ResourceError expectedResponseBodyError(const std::expected<RefPtr<SharedBuffer>, ResourceError>& result) { return result.has_value() ? ResourceError { } : result.error().isolatedCopy(); }
+    static bool isSupportedJavaScriptMIMEType(const String& mimeType) { return MIMETypeRegistry::isSupportedJavaScriptMIMEType(mimeType); }
+    static ExceptionOr<ResourceResponse> fromCrossThreadResponse(ExceptionOrResourceResponseData&& data) { return data.hasException() ? ExceptionOr<ResourceResponse> { data.releaseException() } : ExceptionOr<ResourceResponse> { ResourceResponse::fromCrossThreadData(data.releaseReturnValue()) }; }
+    static ExceptionOrResourceResponseData toCrossThreadResponse(ExceptionOr<ResourceResponse>&& result) { return result.hasException() ? ExceptionOrResourceResponseData { result.releaseException().isolatedCopy() } : ExceptionOrResourceResponseData { result.releaseReturnValue().crossThreadData() }; }
+
+    struct ContainerBroadcast {
+        enum class Kind : uint8_t {
+            UpdateRegistrationState,
+            UpdateWorkerState,
+            FireUpdateFoundEvent,
+            SetRegistrationLastUpdateTime,
+            SetRegistrationUpdateViaCache,
+            UpdateBackgroundFetchRegistration,
+            RegisterServiceWorkerClients,
+        };
+        ContainerBroadcast() = default;
+        Kind kind { Kind::RegisterServiceWorkerClients };
+        ServiceWorkerRegistrationIdentifier registrationIdentifier { MarkableTraits<ServiceWorkerRegistrationIdentifier>::emptyValue() };
+        ServiceWorkerRegistrationState registrationState { ServiceWorkerRegistrationState::Installing };
+        OptionalServiceWorkerData serviceWorkerData;
+        ServiceWorkerIdentifier workerIdentifier { MarkableTraits<ServiceWorkerIdentifier>::emptyValue() };
+        ServiceWorkerState workerState { ServiceWorkerState::Parsed };
+        WallTime lastUpdateTime;
+        ServiceWorkerUpdateViaCache updateViaCache { ServiceWorkerUpdateViaCache::Imports };
+        std::optional<BackgroundFetchInformation> backgroundFetchInformation;
+    };
+
+    static void applyContainerBroadcast(ScriptExecutionContext&, const ContainerBroadcast&);
+    static void updateBackgroundFetchRegistrationInContext(ScriptExecutionContext&, const BackgroundFetchInformation&);
+    static void forEachDedicatedWorker(NOESCAPE const Function<Function<void(ScriptExecutionContext&)>()>&);
+
+    static bool dispatchToJob(ServiceWorkerOrClientIdentifier, ServiceWorkerJobIdentifier, Function<void(Ref<ServiceWorkerJob>)>&&);
+    static void postMessageToClient(ScriptExecutionContextIdentifier, MessageWithMessagePorts, ServiceWorkerData, SecurityOriginData, CompletionHandlerCallingScopeArgument);
+    static void broadcastContainerUpdate(bool includeServiceWorkers, ContainerBroadcast);
+    static void updateControllerForClient(ScriptExecutionContextIdentifier, const OptionalServiceWorkerData&);
+    static String localizedDescription(const ResourceError& error) { return error.localizedDescription(); }
+#if ENABLE(CONTENT_EXTENSIONS)
+    static void reportNetworkUsageToDocument(ScriptExecutionContextIdentifier, uint64_t);
+#endif
+
 protected:
     WEBCORE_EXPORT SWClientConnection();
 
-    WEBCORE_EXPORT void jobRejectedInServer(ServiceWorkerJobIdentifier, ExceptionData&&);
-    WEBCORE_EXPORT void registrationJobResolvedInServer(ServiceWorkerJobIdentifier, ServiceWorkerRegistrationData&&, ShouldNotifyWhenResolved);
-    WEBCORE_EXPORT void startScriptFetchForServer(ServiceWorkerJobIdentifier, ServiceWorkerRegistrationKey&&, FetchOptions::Cache);
-    WEBCORE_EXPORT void dispatchMessageToServiceWorkerClient(ScriptExecutionContextIdentifier destinationContextIdentifier, MessageWithMessagePorts&&, ServiceWorkerData&& source, const SecurityOriginData& sourceOrigin, CompletionHandlerCallingScope&& messageDispatched);
-    WEBCORE_EXPORT void updateRegistrationState(ServiceWorkerRegistrationIdentifier, ServiceWorkerRegistrationState, const std::optional<ServiceWorkerData>&);
+    WEBCORE_EXPORT void jobRejectedInServer(ServiceWorkerJobIdentifier, ExceptionData);
+    WEBCORE_EXPORT void registrationJobResolvedInServer(ServiceWorkerJobIdentifier, ServiceWorkerRegistrationData, ShouldNotifyWhenResolved);
+    WEBCORE_EXPORT void startScriptFetchForServer(ServiceWorkerJobIdentifier, ServiceWorkerRegistrationKey, FetchOptions::Cache);
+    WEBCORE_EXPORT void dispatchMessageToServiceWorkerClient(ScriptExecutionContextIdentifier destinationContextIdentifier, MessageWithMessagePorts, ServiceWorkerData source, SecurityOriginData sourceOrigin, CompletionHandlerCallingScopeArgument messageDispatched);
+    WEBCORE_EXPORT void updateRegistrationState(ServiceWorkerRegistrationIdentifier, ServiceWorkerRegistrationState, OptionalServiceWorkerData);
     WEBCORE_EXPORT void updateWorkerState(ServiceWorkerIdentifier, ServiceWorkerState);
     WEBCORE_EXPORT void fireUpdateFoundEvent(ServiceWorkerRegistrationIdentifier);
     WEBCORE_EXPORT void setRegistrationLastUpdateTime(ServiceWorkerRegistrationIdentifier, WallTime);
     WEBCORE_EXPORT void setRegistrationUpdateViaCache(ServiceWorkerRegistrationIdentifier, ServiceWorkerUpdateViaCache);
-    WEBCORE_EXPORT void notifyClientsOfControllerChange(const HashSet<ScriptExecutionContextIdentifier>& contextIdentifiers, std::optional<ServiceWorkerData>&& newController);
-    WEBCORE_EXPORT void updateBackgroundFetchRegistration(const BackgroundFetchInformation&);
+    WEBCORE_EXPORT void notifyClientsOfControllerChange(ScriptExecutionContextIdentifierSet contextIdentifiers, OptionalServiceWorkerData newController);
+    WEBCORE_EXPORT void updateBackgroundFetchRegistration(BackgroundFetchInformation);
 
 #if ENABLE(CONTENT_EXTENSIONS)
     WEBCORE_EXPORT void reportNetworkUsageToWorkerClient(ScriptExecutionContextIdentifier, uint64_t bytesTransferredOverNetwork);
 #endif
 
+public:
     WEBCORE_EXPORT void clearPendingJobs();
     void setIsClosed() { m_isClosed = true; }
 
 private:
-    virtual void scheduleJobInServer(const ServiceWorkerJobData&) = 0;
+    virtual void scheduleJobInServer(ServiceWorkerJobData) = 0;
 
-    enum class IsJobComplete : bool { No, Yes };
-    bool postTaskForJob(ServiceWorkerJobIdentifier, IsJobComplete, Function<void(ServiceWorkerJob&)>&&);
+    void destroySwiftState();
 
     bool m_isClosed { false };
-    HashMap<ServiceWorkerJobIdentifier, ServiceWorkerOrClientIdentifier> m_scheduledJobSources;
+    const AtomicObjectIdentifier<SWClientConnection> m_swiftKey { AtomicObjectIdentifier<SWClientConnection>::generate() };
 };
 
 } // namespace WebCore

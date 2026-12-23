@@ -25,9 +25,11 @@
 
 #pragma once
 
-#include "SWClientConnection.h"
+#include <WebCore/SWClientConnection.h>
+#include <WebCore/WorkerFetchResult.h>
 #include <wtf/Forward.h>
-#include <wtf/ObjectIdentifier.h>
+#include <wtf/RefCountable.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -36,83 +38,70 @@ class WorkerThread;
 
 struct CookieChangeSubscription;
 
-class WorkerSWClientConnection final : public SWClientConnection {
+class SWIFT_PRIVATE_FILEID("WebCore/SWClientConnection.swift") WorkerSWClientConnection final : public SWClientConnection {
 public:
     static Ref<WorkerSWClientConnection> create(WorkerGlobalScope& scope) { return adoptRef(*new WorkerSWClientConnection { scope }); }
     ~WorkerSWClientConnection();
 
-    void registerServiceWorkerClient(const ClientOrigin&, ServiceWorkerClientData&&, const std::optional<ServiceWorkerRegistrationIdentifier>&, String&& userAgent) final;
+    void registerServiceWorkerClient(ClientOrigin, ServiceWorkerClientData, std::optional<ServiceWorkerRegistrationIdentifier>, String userAgent) final;
     void unregisterServiceWorkerClient(ScriptExecutionContextIdentifier) final;
+
+    static bool scheduleReplyDelivery(uint64_t connectionKey, uint64_t replyID);
+    void registerWorkerThread(uint64_t connectionKey);
+    static void unregisterWorkerThread(uint64_t connectionKey);
+    static void runSyncOnMainThread(uint64_t requestID);
 
 private:
     explicit WorkerSWClientConnection(WorkerGlobalScope&);
 
-    void matchRegistration(SecurityOriginData&& topOrigin, const URL& clientURL, RegistrationCallback&&) final;
-    void getRegistrations(SecurityOriginData&& topOrigin, const URL& clientURL, GetRegistrationsCallback&&) final;
-    void whenRegistrationReady(const SecurityOriginData& topOrigin, const URL& clientURL, WhenRegistrationReadyCallback&&) final;
+    void initializeWorkerSwiftState();
+    void destroyWorkerSwiftState();
+
+    void matchRegistration(SecurityOriginData, URL, RegistrationCallbackArgument) final;
+    void getRegistrations(SecurityOriginData, URL, GetRegistrationsCallbackArgument) final;
+    void whenRegistrationReady(SecurityOriginData, URL, WhenRegistrationReadyCallbackArgument) final;
     void addServiceWorkerRegistrationInServer(ServiceWorkerRegistrationIdentifier) final;
     void removeServiceWorkerRegistrationInServer(ServiceWorkerRegistrationIdentifier) final;
     void registerServiceWorkerInServer(ServiceWorkerIdentifier) final;
     void unregisterServiceWorkerInServer(ServiceWorkerIdentifier) final;
-    void didResolveRegistrationPromise(const ServiceWorkerRegistrationKey&) final;
-    void postMessageToServiceWorker(ServiceWorkerIdentifier destination, MessageWithMessagePorts&&, const ServiceWorkerOrClientIdentifier& source) final;
+    void didResolveRegistrationPromise(ServiceWorkerRegistrationKey) final;
+    void postMessageToServiceWorker(ServiceWorkerIdentifier destination, MessageWithMessagePorts, ServiceWorkerOrClientIdentifier source) final;
     SWServerConnectionIdentifier serverConnectionIdentifier() const final;
-    bool mayHaveServiceWorkerRegisteredForOrigin(const SecurityOriginData&) const final;
-    void finishFetchingScriptInServer(const ServiceWorkerJobDataIdentifier&, ServiceWorkerRegistrationKey&&, WorkerFetchResult&&) final;
-    void scheduleJobInServer(const ServiceWorkerJobData&) final;
-    void scheduleJob(ServiceWorkerOrClientIdentifier, const ServiceWorkerJobData&) final;
-    void scheduleUnregisterJobInServer(ServiceWorkerRegistrationIdentifier, ServiceWorkerOrClientIdentifier, CompletionHandler<void(ExceptionOr<bool>&&)>&&) final;
-    void subscribeToPushService(ServiceWorkerRegistrationIdentifier, const Vector<uint8_t>& applicationServerKey, SubscribeToPushServiceCallback&&) final;
-    void unsubscribeFromPushService(ServiceWorkerRegistrationIdentifier, PushSubscriptionIdentifier, UnsubscribeFromPushServiceCallback&&) final;
-    void getPushSubscription(ServiceWorkerRegistrationIdentifier, GetPushSubscriptionCallback&&) final;
-    void getPushPermissionState(ServiceWorkerRegistrationIdentifier, GetPushPermissionStateCallback&&) final;
+    bool mayHaveServiceWorkerRegisteredForOrigin(SecurityOriginData) const final;
+    void finishFetchingScriptInServer(ServiceWorkerJobDataIdentifier, ServiceWorkerRegistrationKey, WorkerFetchResultArgument) final;
+    void scheduleJobInServer(ServiceWorkerJobData) final;
+    void scheduleJob(ServiceWorkerOrClientIdentifier, ServiceWorkerJobData) final;
+    void scheduleUnregisterJobInServer(ServiceWorkerRegistrationIdentifier, ServiceWorkerOrClientIdentifier, ExceptionOrBoolCallbackArgument) final;
+    void subscribeToPushService(ServiceWorkerRegistrationIdentifier, Vector<uint8_t>, SubscribeToPushServiceCallbackArgument) final;
+    void unsubscribeFromPushService(ServiceWorkerRegistrationIdentifier, PushSubscriptionIdentifier, ExceptionOrBoolCallbackArgument) final;
+    void getPushSubscription(ServiceWorkerRegistrationIdentifier, GetPushSubscriptionCallbackArgument) final;
+    void getPushPermissionState(ServiceWorkerRegistrationIdentifier, GetPushPermissionStateCallbackArgument) final;
 #if ENABLE(NOTIFICATION_EVENT)
-    void getNotifications(const URL&, const String&, GetNotificationsCallback&&) final;
+    void getNotifications(URL, String, GetNotificationsCallbackArgument) final;
 #endif
 
-    void enableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallback&&) final;
-    void disableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallback&&) final;
-    void setNavigationPreloadHeaderValue(ServiceWorkerRegistrationIdentifier, String&&, ExceptionOrVoidCallback&&) final;
-    void getNavigationPreloadState(ServiceWorkerRegistrationIdentifier, ExceptionOrNavigationPreloadStateCallback&&) final;
+    void enableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallbackArgument) final;
+    void disableNavigationPreload(ServiceWorkerRegistrationIdentifier, ExceptionOrVoidCallbackArgument) final;
+    void setNavigationPreloadHeaderValue(ServiceWorkerRegistrationIdentifier, String, ExceptionOrVoidCallbackArgument) final;
+    void getNavigationPreloadState(ServiceWorkerRegistrationIdentifier, ExceptionOrNavigationPreloadStateCallbackArgument) final;
 
-    void startBackgroundFetch(ServiceWorkerRegistrationIdentifier, const String&, Vector<BackgroundFetchRequest>&&, BackgroundFetchOptions&&, ExceptionOrBackgroundFetchInformationCallback&&) final;
-    void backgroundFetchInformation(ServiceWorkerRegistrationIdentifier, const String&, ExceptionOrBackgroundFetchInformationCallback&&) final;
-    void backgroundFetchIdentifiers(ServiceWorkerRegistrationIdentifier, BackgroundFetchIdentifiersCallback&&) final;
-    void abortBackgroundFetch(ServiceWorkerRegistrationIdentifier, const String&, AbortBackgroundFetchCallback&&) final;
-    void matchBackgroundFetch(ServiceWorkerRegistrationIdentifier, const String&, RetrieveRecordsOptions&&, MatchBackgroundFetchCallback&&) final;
-    void retrieveRecordResponse(BackgroundFetchRecordIdentifier, RetrieveRecordResponseCallback&&) final;
-    void retrieveRecordResponseBody(BackgroundFetchRecordIdentifier, RetrieveRecordResponseBodyCallback&&) final;
+    void startBackgroundFetch(ServiceWorkerRegistrationIdentifier, String, Vector<BackgroundFetchRequest>, BackgroundFetchOptions, ExceptionOrBackgroundFetchInformationCallbackArgument) final;
+    void backgroundFetchInformation(ServiceWorkerRegistrationIdentifier, String, ExceptionOrBackgroundFetchInformationCallbackArgument) final;
+    void backgroundFetchIdentifiers(ServiceWorkerRegistrationIdentifier, BackgroundFetchIdentifiersCallbackArgument) final;
+    void abortBackgroundFetch(ServiceWorkerRegistrationIdentifier, String, AbortBackgroundFetchCallbackArgument) final;
+    void matchBackgroundFetch(ServiceWorkerRegistrationIdentifier, String, RetrieveRecordsOptions, MatchBackgroundFetchCallbackArgument) final;
+    void retrieveRecordResponse(BackgroundFetchRecordIdentifier, RetrieveRecordResponseCallbackArgument) final;
+    void retrieveRecordResponseBody(BackgroundFetchRecordIdentifier, RetrieveRecordResponseBodyCallbackArgument) final;
 
-    void addCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>&&, ExceptionOrVoidCallback&&) final;
-    void removeCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>&&, ExceptionOrVoidCallback&&) final;
-    void cookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, ExceptionOrCookieChangeSubscriptionsCallback&&) final;
+    void addCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>, ExceptionOrVoidCallbackArgument) final;
+    void removeCookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, Vector<CookieChangeSubscription>, ExceptionOrVoidCallbackArgument) final;
+    void cookieChangeSubscriptions(ServiceWorkerRegistrationIdentifier, ExceptionOrCookieChangeSubscriptionsCallbackArgument) final;
     Ref<AddRoutePromise> addRoutes(ServiceWorkerRegistrationIdentifier, Vector<ServiceWorkerRoute>&&) final;
 
+    void deliverQueuedReply(uint64_t replyID);
+    static void executeSyncRequestOnMainThread(uint64_t requestID);
+
     const Ref<WorkerThread> m_thread;
-
-    struct SWClientRequestIdentifierType;
-    using SWClientRequestIdentifier = AtomicObjectIdentifier<SWClientRequestIdentifierType>;
-
-    HashMap<SWClientRequestIdentifier, RegistrationCallback> m_matchRegistrationRequests;
-    HashMap<SWClientRequestIdentifier, GetRegistrationsCallback> m_getRegistrationsRequests;
-    HashMap<SWClientRequestIdentifier, WhenRegistrationReadyCallback> m_whenRegistrationReadyRequests;
-    HashMap<SWClientRequestIdentifier, CompletionHandler<void(ExceptionOr<bool>&&)>> m_unregisterRequests;
-    HashMap<SWClientRequestIdentifier, SubscribeToPushServiceCallback> m_subscribeToPushServiceRequests;
-    HashMap<SWClientRequestIdentifier, UnsubscribeFromPushServiceCallback> m_unsubscribeFromPushServiceRequests;
-    HashMap<SWClientRequestIdentifier, GetPushSubscriptionCallback> m_getPushSubscriptionRequests;
-    HashMap<SWClientRequestIdentifier, GetPushPermissionStateCallback> m_getPushPermissionStateCallbacks;
-    HashMap<SWClientRequestIdentifier, ExceptionOrVoidCallback> m_voidCallbacks;
-    HashMap<SWClientRequestIdentifier, ExceptionOrNavigationPreloadStateCallback> m_navigationPreloadStateCallbacks;
-#if ENABLE(NOTIFICATION_EVENT)
-    HashMap<SWClientRequestIdentifier, GetNotificationsCallback> m_getNotificationsCallbacks;
-#endif
-    HashMap<SWClientRequestIdentifier, ExceptionOrBackgroundFetchInformationCallback> m_backgroundFetchInformationCallbacks;
-    HashMap<SWClientRequestIdentifier, BackgroundFetchIdentifiersCallback> m_backgroundFetchIdentifiersCallbacks;
-    HashMap<SWClientRequestIdentifier, AbortBackgroundFetchCallback> m_abortBackgroundFetchCallbacks;
-    HashMap<SWClientRequestIdentifier, MatchBackgroundFetchCallback> m_matchBackgroundFetchCallbacks;
-    HashMap<SWClientRequestIdentifier, RetrieveRecordResponseCallback> m_retrieveRecordResponseCallbacks;
-    HashMap<SWClientRequestIdentifier, RetrieveRecordResponseBodyCallback> m_retrieveRecordResponseBodyCallbacks;
-    HashMap<SWClientRequestIdentifier, ExceptionOrCookieChangeSubscriptionsCallback> m_cookieChangeSubscriptionsCallback;
 };
 
 } // namespace WebCore
