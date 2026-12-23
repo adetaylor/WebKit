@@ -3593,6 +3593,7 @@ workers/service/background-fetch/ServiceWorkerRegistrationBackgroundFetchAPI.cpp
 workers/service/context/ServiceWorkerFetch.cpp
 workers/service/context/ServiceWorkerThread.cpp @cost:3
 workers/service/context/ServiceWorkerThreadProxy.cpp @cost:4
+workers/service/server/SWServerTimer.cpp
 workers/shared/SharedWorker.cpp
 workers/shared/SharedWorkerGlobalScope.cpp
 workers/shared/SharedWorkerObjectConnection.cpp

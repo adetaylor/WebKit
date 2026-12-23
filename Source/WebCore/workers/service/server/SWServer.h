@@ -107,8 +107,10 @@ using OptionalNotificationPayload = std::optional<NotificationPayload>;
 class SWServerTimer final : public RefCounted<SWServerTimer> {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(SWServerTimer);
 public:
-    static Ref<SWServerTimer> create() { return adoptRef(*new SWServerTimer); }
-    ~SWServerTimer() { stop(); }
+    // Out of line (SWServerTimer.cpp): constructing or destroying the Timer inline would make WebCore's Swift, which
+    // calls these, emit Timer's vtable with RTTI, whose typeinfo for TimerBase no -fno-rtti object defines.
+    static Ref<SWServerTimer> create();
+    ~SWServerTimer();
     bool isActive() const { return m_timer.isActive(); }
     void stop()
     {
@@ -124,13 +126,7 @@ public:
     }
 
 private:
-    SWServerTimer()
-        : m_timer([this] {
-            if (auto callback = std::exchange(m_callback, { }))
-                callback(true);
-        })
-    {
-    }
+    SWServerTimer();
     Timer m_timer;
     CompletionHandler<void(bool)> m_callback;
 };
