@@ -59,10 +59,6 @@ WGPUStatus wgpuSurfaceGetCapabilities(WGPUSurface, WGPUAdapter, WGPUSurfaceCapab
     }
 }
 
-void wgpuSurfaceCapabilitiesFreeMembers(WGPUSurfaceCapabilities)
-{
-}
-
 // A configuration that does not convert unconfigures the surface. WGPUCompositeAlphaMode_Auto is
 // opaque, and the present mode is always FIFO.
 void wgpuSurfaceConfigure(WGPUSurface surface, const WGPUSurfaceConfiguration* configuration)
@@ -96,13 +92,6 @@ void wgpuSurfaceConfigure(WGPUSurface surface, const WGPUSurfaceConfiguration* c
     }
 }
 
-void wgpuSurfaceUnconfigure(WGPUSurface surface)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(surface))->unconfigure();
-    }
-}
-
 // The caller owns the reference to the texture.
 void wgpuSurfaceGetCurrentTexture(WGPUSurface surface, WGPUSurfaceTexture* surfaceTexture)
 {
@@ -110,23 +99,5 @@ void wgpuSurfaceGetCurrentTexture(WGPUSurface surface, WGPUSurfaceTexture* surfa
         RefPtr texture = protect(WebGPU::CAPI::fromAPI(surface))->getCurrentTexture(0);
         surfaceTexture->status = texture ? WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal : WGPUSurfaceGetCurrentTextureStatus_Error;
         surfaceTexture->texture = WebGPU::CAPI::releaseToAPI(WTF::move(texture));
-    }
-}
-
-WGPUStatus wgpuSurfacePresent(WGPUSurface surface)
-{
-    @autoreleasepool {
-        Ref presentationContext = WebGPU::CAPI::fromAPI(surface);
-        if (!presentationContext->isValid())
-            return WGPUStatus_Error;
-        presentationContext->present(0);
-        return WGPUStatus_Success;
-    }
-}
-
-void wgpuSurfaceSetLabel(WGPUSurface surface, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(surface))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuCommandBufferAddRef(WGPUCommandBuffer commandBuffer)
 {
@@ -37,12 +36,5 @@ void wgpuCommandBufferRelease(WGPUCommandBuffer commandBuffer)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(commandBuffer).deref();
-    }
-}
-
-void wgpuCommandBufferSetLabel(WGPUCommandBuffer commandBuffer, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandBuffer))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

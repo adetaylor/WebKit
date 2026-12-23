@@ -30,15 +30,6 @@
 #import "WebGPUCppConversions.h"
 #import <wtf/text/MakeString.h>
 
-// The caller owns the reference to the instance. Null when the instance is gone. The wgpuInstance*
-// functions use the instance as a Metal instance, which it is: only Metal objects reach the C API.
-WGPUInstance wgpuAdapterGetInstance(WGPUAdapter adapter)
-{
-    @autoreleasepool {
-        return WebGPU::CAPI::releaseToAPI(protect(WebGPU::CAPI::fromAPI(adapter))->instance());
-    }
-}
-
 NODELETE void wgpuAdapterAddRef(WGPUAdapter adapter)
 {
     WebGPU::CAPI::fromAPI(adapter).ref();
@@ -89,14 +80,6 @@ void wgpuAdapterInfoFreeMembers(WGPUAdapterInfo info)
         WebGPU::CAPI::freeAllocated(info.architecture);
         WebGPU::CAPI::freeAllocated(info.device);
         WebGPU::CAPI::freeAllocated(info.description);
-    }
-}
-
-WGPUBool wgpuAdapterHasFeature(WGPUAdapter adapter, WGPUFeatureName feature)
-{
-    @autoreleasepool {
-        auto apiFeature = WebGPU::CAPI::fromAPI(feature);
-        return apiFeature && protect(WebGPU::CAPI::fromAPI(adapter))->features().contains(*apiFeature);
     }
 }
 

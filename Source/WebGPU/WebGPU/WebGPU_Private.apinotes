@@ -1,0 +1,684 @@
+Name: WebGPU_Private
+Tags:
+- Name: WGPUAdapterImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuAdapterAddRef
+  SwiftReleaseOp: wgpuAdapterReleaseFromSwift
+- Name: WGPUBindGroupImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuBindGroupAddRef
+  SwiftReleaseOp: wgpuBindGroupReleaseFromSwift
+- Name: WGPUBindGroupLayoutImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuBindGroupLayoutAddRef
+  SwiftReleaseOp: wgpuBindGroupLayoutReleaseFromSwift
+- Name: WGPUBufferImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuBufferAddRef
+  SwiftReleaseOp: wgpuBufferReleaseFromSwift
+- Name: WGPUCommandBufferImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuCommandBufferAddRef
+  SwiftReleaseOp: wgpuCommandBufferReleaseFromSwift
+- Name: WGPUCommandEncoderImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuCommandEncoderAddRef
+  SwiftReleaseOp: wgpuCommandEncoderReleaseFromSwift
+- Name: WGPUComputePassEncoderImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuComputePassEncoderAddRef
+  SwiftReleaseOp: wgpuComputePassEncoderReleaseFromSwift
+- Name: WGPUComputePipelineImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuComputePipelineAddRef
+  SwiftReleaseOp: wgpuComputePipelineReleaseFromSwift
+- Name: WGPUDeviceImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuDeviceAddRef
+  SwiftReleaseOp: wgpuDeviceReleaseFromSwift
+- Name: WGPUExternalTextureImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuExternalTextureAddRef
+  SwiftReleaseOp: wgpuExternalTextureReleaseFromSwift
+- Name: WGPUInstanceImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuInstanceAddRef
+  SwiftReleaseOp: wgpuInstanceRelease
+- Name: WGPUPipelineLayoutImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuPipelineLayoutAddRef
+  SwiftReleaseOp: wgpuPipelineLayoutReleaseFromSwift
+- Name: WGPUSurfaceImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuSurfaceAddRef
+  SwiftReleaseOp: wgpuSurfaceReleaseFromSwift
+- Name: WGPUQuerySetImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuQuerySetAddRef
+  SwiftReleaseOp: wgpuQuerySetReleaseFromSwift
+- Name: WGPUQueueImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuQueueAddRef
+  SwiftReleaseOp: wgpuQueueReleaseFromSwift
+- Name: WGPURenderBundleImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuRenderBundleAddRef
+  SwiftReleaseOp: wgpuRenderBundleReleaseFromSwift
+- Name: WGPURenderBundleEncoderImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuRenderBundleEncoderAddRef
+  SwiftReleaseOp: wgpuRenderBundleEncoderReleaseFromSwift
+- Name: WGPURenderPassEncoderImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuRenderPassEncoderAddRef
+  SwiftReleaseOp: wgpuRenderPassEncoderReleaseFromSwift
+- Name: WGPURenderPipelineImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuRenderPipelineAddRef
+  SwiftReleaseOp: wgpuRenderPipelineReleaseFromSwift
+- Name: WGPUSamplerImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuSamplerAddRef
+  SwiftReleaseOp: wgpuSamplerReleaseFromSwift
+- Name: WGPUShaderModuleImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuShaderModuleAddRef
+  SwiftReleaseOp: wgpuShaderModuleReleaseFromSwift
+- Name: WGPUTextureImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuTextureAddRef
+  SwiftReleaseOp: wgpuTextureReleaseFromSwift
+- Name: WGPUTextureViewImpl
+  SwiftImportAs: reference
+  SwiftRetainOp: wgpuTextureViewAddRef
+  SwiftReleaseOp: wgpuTextureViewReleaseFromSwift
+Functions:
+- Name: wgpuAdapterAddRef
+  SwiftSafety: unsafe
+- Name: wgpuAdapterCreateDevice
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuAdapterGetFeatures
+  Nullability: [ N, N ]
+- Name: wgpuAdapterGetFormatCapabilities
+  Nullability: [ N, S, N ]
+- Name: wgpuAdapterGetInfo
+  Nullability: [ N, N ]
+- Name: wgpuAdapterGetInstance
+  SwiftReturnOwnership: retained
+  Nullability: [ N ]
+  NullabilityOfRet: O
+- Name: wgpuAdapterGetLimits
+  Nullability: [ N, N ]
+- Name: wgpuAdapterHasFeature
+  Nullability: [ O, S ]
+- Name: wgpuAdapterRelease
+  SwiftSafety: unsafe
+- Name: wgpuAdapterReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuAdapterRequestDevice
+  Nullability: [ N, O, S ]
+- Name: wgpuBindGroupAddRef
+  SwiftSafety: unsafe
+- Name: wgpuBindGroupLayoutAddRef
+  SwiftSafety: unsafe
+- Name: wgpuBindGroupLayoutRelease
+  SwiftSafety: unsafe
+- Name: wgpuBindGroupLayoutReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuBindGroupLayoutSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuBindGroupRelease
+  SwiftSafety: unsafe
+- Name: wgpuBindGroupReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuBindGroupSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuBufferAddRef
+  SwiftSafety: unsafe
+- Name: wgpuBufferCreateTexelView
+  Nullability: [ N, N ]
+- Name: wgpuBufferDestroy
+  Nullability: [ N ]
+- Name: wgpuBufferGetConstMappedRange
+  Nullability: [ N, S, S ]
+  NullabilityOfRet: N
+- Name: wgpuBufferGetMapState
+  Nullability: [ N ]
+- Name: wgpuBufferGetMappedRange
+  Nullability: [ N, S, S ]
+  NullabilityOfRet: N
+- Name: wgpuBufferGetSize
+  Nullability: [ N ]
+- Name: wgpuBufferGetUsage
+  Nullability: [ N ]
+- Name: wgpuBufferMapAsync
+  Nullability: [ N, S, S, S, S ]
+- Name: wgpuBufferReadMappedRange
+  Nullability: [ N, S, N, S ]
+- Name: wgpuBufferRelease
+  SwiftSafety: unsafe
+- Name: wgpuBufferReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuBufferSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuBufferUnmap
+  Nullability: [ N ]
+- Name: wgpuBufferWriteMappedRange
+  Nullability: [ N, S, N, S ]
+- Name: wgpuCommandBufferAddRef
+  SwiftSafety: unsafe
+- Name: wgpuCommandBufferRelease
+  SwiftSafety: unsafe
+- Name: wgpuCommandBufferReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuCommandBufferSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuCommandEncoderAddRef
+  SwiftSafety: unsafe
+- Name: wgpuCommandEncoderBeginComputePass
+  SwiftReturnOwnership: retained
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuCommandEncoderBeginRenderPass
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuCommandEncoderClearBuffer
+  Nullability: [ N, N, S, S ]
+- Name: wgpuCommandEncoderCopyBufferToBuffer
+  Nullability: [ N, N, S, N, S, S ]
+- Name: wgpuCommandEncoderCopyBufferToTexture
+  Nullability: [ N, N, N, N ]
+- Name: wgpuCommandEncoderCopyTextureToBuffer
+  Nullability: [ N, N, N, N ]
+- Name: wgpuCommandEncoderCopyTextureToTexture
+  Nullability: [ N, N, N, N ]
+- Name: wgpuCommandEncoderFinish
+  SwiftReturnOwnership: retained
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuCommandEncoderInjectValidationError
+  Nullability: [ N, S ]
+- Name: wgpuCommandEncoderInsertDebugMarker
+  Nullability: [ N, S ]
+- Name: wgpuCommandEncoderPopDebugGroup
+  Nullability: [ N ]
+- Name: wgpuCommandEncoderPushDebugGroup
+  Nullability: [ N, S ]
+- Name: wgpuCommandEncoderRelease
+  SwiftSafety: unsafe
+- Name: wgpuCommandEncoderReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuCommandEncoderResolveQuerySet
+  Nullability: [ N, N, S, S, N, S ]
+- Name: wgpuCommandEncoderSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuCommandEncoderWriteBuffer
+  Nullability: [ N, N, S, N, S ]
+- Name: wgpuCommandEncoderWriteTimestamp
+  Nullability: [ N, N, S ]
+- Name: wgpuComputePassEncoderAddRef
+  SwiftSafety: unsafe
+- Name: wgpuComputePassEncoderDispatchWorkgroups
+  Nullability: [ N, S, S, S ]
+- Name: wgpuComputePassEncoderDispatchWorkgroupsIndirect
+  Nullability: [ N, N, S ]
+- Name: wgpuComputePassEncoderEnd
+  Nullability: [ N ]
+- Name: wgpuComputePassEncoderInsertDebugMarker
+  Nullability: [ N, S ]
+- Name: wgpuComputePassEncoderPopDebugGroup
+  Nullability: [ N ]
+- Name: wgpuComputePassEncoderPushDebugGroup
+  Nullability: [ N, S ]
+- Name: wgpuComputePassEncoderRelease
+  SwiftSafety: unsafe
+- Name: wgpuComputePassEncoderReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuComputePassEncoderSetBindGroup
+  Nullability: [ N, S, O, S, N ]
+- Name: wgpuComputePassEncoderSetImmediates
+  Nullability: [ N, S, N, S ]
+- Name: wgpuComputePassEncoderSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuComputePassEncoderSetPipeline
+  Nullability: [ N, N ]
+- Name: wgpuComputePassEncoderSetResourceTable
+  Nullability: [ N, S ]
+- Name: wgpuComputePassEncoderWriteTimestamp
+  Nullability: [ N, N, S ]
+- Name: wgpuComputePipelineAddRef
+  SwiftSafety: unsafe
+- Name: wgpuComputePipelineGetBindGroupLayout
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: N
+- Name: wgpuComputePipelineRelease
+  SwiftSafety: unsafe
+- Name: wgpuComputePipelineReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuComputePipelineSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuCreateInstance
+  SwiftReturnOwnership: retained
+  Nullability: [ O ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceAddRef
+  SwiftSafety: unsafe
+- Name: wgpuDeviceCreateBindGroup
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateBindGroupLayout
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateBuffer
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateCommandEncoder
+  SwiftReturnOwnership: retained
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceCreateComputePipeline
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateComputePipelineAsync
+  Nullability: [ N, S, S ]
+- Name: wgpuDeviceCreateErrorBuffer
+  Nullability: [ N, N ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceCreateErrorExternalTexture
+  Nullability: [ N ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceCreateErrorShaderModule
+  Nullability: [ N, N, S ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceCreateErrorTexture
+  Nullability: [ N, N ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceCreateExternalTexture
+  Nullability: [ N, N ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceCreatePipelineLayout
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateQuerySet
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateRenderBundleEncoder
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateRenderPipeline
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateRenderPipelineAsync
+  Nullability: [ N, S, S ]
+- Name: wgpuDeviceCreateResourceTable
+  Nullability: [ N, N ]
+- Name: wgpuDeviceCreateSampler
+  SwiftReturnOwnership: retained
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceCreateShaderModule
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceCreateTexture
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuDeviceDestroy
+  Nullability: [ N ]
+- Name: wgpuDeviceForceLoss
+  Nullability: [ N, S, S ]
+- Name: wgpuDeviceGetAHardwareBufferProperties
+  Nullability: [ N, N, N ]
+- Name: wgpuDeviceGetAdapter
+  SwiftReturnOwnership: retained
+  Nullability: [ N ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceGetAdapterInfo
+  Nullability: [ N, N ]
+- Name: wgpuDeviceGetFeatures
+  Nullability: [ N, N ]
+- Name: wgpuDeviceGetLimits
+  Nullability: [ N, N ]
+- Name: wgpuDeviceGetLostFuture
+  Nullability: [ N ]
+- Name: wgpuDeviceGetQueue
+  SwiftReturnOwnership: retained
+  Nullability: [ N ]
+  NullabilityOfRet: N
+- Name: wgpuDeviceHasFeature
+  Nullability: [ O, S ]
+- Name: wgpuDeviceImportSharedBufferMemory
+  Nullability: [ N, N ]
+- Name: wgpuDeviceImportSharedFence
+  Nullability: [ N, N ]
+- Name: wgpuDeviceImportSharedTextureMemory
+  Nullability: [ N, N ]
+- Name: wgpuDeviceInjectError
+  Nullability: [ N, S, S ]
+- Name: wgpuDevicePopErrorScope
+  Nullability: [ N, S ]
+- Name: wgpuDevicePushErrorScope
+  Nullability: [ N, S ]
+- Name: wgpuDeviceRelease
+  SwiftSafety: unsafe
+- Name: wgpuDeviceReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuDeviceSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuDeviceSetLoggingCallback
+  Nullability: [ N, S ]
+- Name: wgpuDeviceTick
+  Nullability: [ N ]
+- Name: wgpuDeviceValidateTextureDescriptor
+  Nullability: [ N, N ]
+- Name: wgpuExternalTextureAddRef
+  SwiftSafety: unsafe
+- Name: wgpuExternalTextureDestroy
+  Nullability: [ N ]
+- Name: wgpuExternalTextureExpire
+  Nullability: [ N ]
+- Name: wgpuExternalTextureRefresh
+  Nullability: [ N ]
+- Name: wgpuExternalTextureRelease
+  SwiftSafety: unsafe
+- Name: wgpuExternalTextureReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuExternalTextureSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuGetProcAddress
+  Nullability: [ S ]
+  NullabilityOfRet: O
+- Name: wgpuInstanceAddRef
+  SwiftSafety: unsafe
+- Name: wgpuInstanceCreateSurface
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: O
+- Name: wgpuInstanceGetWGSLLanguageFeatures
+  Nullability: [ N, N ]
+- Name: wgpuInstanceHasWGSLLanguageFeature
+  Nullability: [ N, S ]
+- Name: wgpuInstanceProcessEvents
+  Nullability: [ N ]
+- Name: wgpuInstanceRelease
+  SwiftSafety: unsafe
+- Name: wgpuInstanceRequestAdapter
+  Nullability: [ N, O, S ]
+- Name: wgpuInstanceWaitAny
+  Nullability: [ N, S, O, S ]
+- Name: wgpuPipelineLayoutAddRef
+  SwiftSafety: unsafe
+- Name: wgpuPipelineLayoutRelease
+  SwiftSafety: unsafe
+- Name: wgpuPipelineLayoutReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuPipelineLayoutSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuQuerySetAddRef
+  SwiftSafety: unsafe
+- Name: wgpuQuerySetDestroy
+  Nullability: [ N ]
+- Name: wgpuQuerySetGetCount
+  Nullability: [ N ]
+- Name: wgpuQuerySetGetType
+  Nullability: [ N ]
+- Name: wgpuQuerySetRelease
+  SwiftSafety: unsafe
+- Name: wgpuQuerySetReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuQuerySetSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuQueueAddRef
+  SwiftSafety: unsafe
+- Name: wgpuQueueCopyExternalTextureForBrowser
+  Nullability: [ N, N, N, N, N ]
+- Name: wgpuQueueCopyTextureForBrowser
+  Nullability: [ N, N, N, N, N ]
+- Name: wgpuQueueOnSubmittedWorkDone
+  Nullability: [ N, S ]
+- Name: wgpuQueueRelease
+  SwiftSafety: unsafe
+- Name: wgpuQueueReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuQueueSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuQueueSubmit
+  Nullability: [ N, S, N ]
+- Name: wgpuQueueWriteBuffer
+  Nullability: [ N, N, S, N, S ]
+- Name: wgpuQueueWriteTexture
+  Nullability: [ N, S, N, S, S, S ]
+- Name: wgpuRenderBundleAddRef
+  SwiftSafety: unsafe
+- Name: wgpuRenderBundleEncoderAddRef
+  SwiftSafety: unsafe
+- Name: wgpuRenderBundleEncoderDraw
+  Nullability: [ N, S, S, S, S ]
+- Name: wgpuRenderBundleEncoderDrawIndexed
+  Nullability: [ N, S, S, S, S, S ]
+- Name: wgpuRenderBundleEncoderDrawIndexedIndirect
+  Nullability: [ N, O, S ]
+- Name: wgpuRenderBundleEncoderDrawIndirect
+  Nullability: [ N, O, S ]
+- Name: wgpuRenderBundleEncoderFinish
+  SwiftReturnOwnership: retained
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuRenderBundleEncoderInsertDebugMarker
+  Nullability: [ N, S ]
+- Name: wgpuRenderBundleEncoderPopDebugGroup
+  Nullability: [ N ]
+- Name: wgpuRenderBundleEncoderPushDebugGroup
+  Nullability: [ N, S ]
+- Name: wgpuRenderBundleEncoderRelease
+  SwiftSafety: unsafe
+- Name: wgpuRenderBundleEncoderReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuRenderBundleEncoderSetBindGroup
+  Nullability: [ N, S, O, S, N ]
+- Name: wgpuRenderBundleEncoderSetImmediates
+  Nullability: [ N, S, N, S ]
+- Name: wgpuRenderBundleEncoderSetIndexBuffer
+  Nullability: [ N, O, S, S, S ]
+- Name: wgpuRenderBundleEncoderSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuRenderBundleEncoderSetPipeline
+  Nullability: [ N, N ]
+- Name: wgpuRenderBundleEncoderSetResourceTable
+  Nullability: [ N, S ]
+- Name: wgpuRenderBundleEncoderSetVertexBuffer
+  Nullability: [ N, S, O, S, S ]
+- Name: wgpuRenderBundleRelease
+  SwiftSafety: unsafe
+- Name: wgpuRenderBundleReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuRenderBundleSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderAddRef
+  SwiftSafety: unsafe
+- Name: wgpuRenderPassEncoderBeginOcclusionQuery
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderDraw
+  Nullability: [ N, S, S, S, S ]
+- Name: wgpuRenderPassEncoderDrawIndexed
+  Nullability: [ N, S, S, S, S, S ]
+- Name: wgpuRenderPassEncoderDrawIndexedIndirect
+  Nullability: [ N, N, S ]
+- Name: wgpuRenderPassEncoderDrawIndirect
+  Nullability: [ N, N, S ]
+- Name: wgpuRenderPassEncoderEnd
+  Nullability: [ N ]
+- Name: wgpuRenderPassEncoderEndOcclusionQuery
+  Nullability: [ N ]
+- Name: wgpuRenderPassEncoderExecuteBundles
+  Nullability: [ N, S, N ]
+- Name: wgpuRenderPassEncoderInsertDebugMarker
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderMultiDrawIndexedIndirect
+  Nullability: [ N, N, S, S, O, S ]
+- Name: wgpuRenderPassEncoderMultiDrawIndirect
+  Nullability: [ N, N, S, S, O, S ]
+- Name: wgpuRenderPassEncoderPixelLocalStorageBarrier
+  Nullability: [ N ]
+- Name: wgpuRenderPassEncoderPopDebugGroup
+  Nullability: [ N ]
+- Name: wgpuRenderPassEncoderPushDebugGroup
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderRelease
+  SwiftSafety: unsafe
+- Name: wgpuRenderPassEncoderReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuRenderPassEncoderSetBindGroup
+  Nullability: [ N, S, O, S, N ]
+- Name: wgpuRenderPassEncoderSetBlendConstant
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderSetImmediates
+  Nullability: [ N, S, N, S ]
+- Name: wgpuRenderPassEncoderSetIndexBuffer
+  Nullability: [ N, O, S, S, S ]
+- Name: wgpuRenderPassEncoderSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderSetPipeline
+  Nullability: [ N, N ]
+- Name: wgpuRenderPassEncoderSetResourceTable
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderSetScissorRect
+  Nullability: [ N, S, S, S, S ]
+- Name: wgpuRenderPassEncoderSetStencilReference
+  Nullability: [ N, S ]
+- Name: wgpuRenderPassEncoderSetVertexBuffer
+  Nullability: [ N, S, O, S, S ]
+- Name: wgpuRenderPassEncoderSetViewport
+  Nullability: [ N, S, S, S, S, S, S ]
+- Name: wgpuRenderPassEncoderWriteTimestamp
+  Nullability: [ N, N, S ]
+- Name: wgpuRenderPipelineAddRef
+  SwiftSafety: unsafe
+- Name: wgpuRenderPipelineGetBindGroupLayout
+  SwiftReturnOwnership: retained
+  Nullability: [ N, S ]
+  NullabilityOfRet: N
+- Name: wgpuRenderPipelineRelease
+  SwiftSafety: unsafe
+- Name: wgpuRenderPipelineReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuRenderPipelineSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuSamplerAddRef
+  SwiftSafety: unsafe
+- Name: wgpuSamplerRelease
+  SwiftSafety: unsafe
+- Name: wgpuSamplerReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuSamplerSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuShaderModuleAddRef
+  SwiftSafety: unsafe
+- Name: wgpuShaderModuleGetCompilationInfo
+  Nullability: [ N, S ]
+- Name: wgpuShaderModuleRelease
+  SwiftSafety: unsafe
+- Name: wgpuShaderModuleReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuShaderModuleSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuSharedBufferMemoryBeginAccess
+  Nullability: [ S, N, N ]
+- Name: wgpuSharedBufferMemoryCreateBuffer
+  Nullability: [ S, O ]
+  NullabilityOfRet: N
+- Name: wgpuSharedBufferMemoryEndAccess
+  Nullability: [ S, N, N ]
+- Name: wgpuSharedTextureMemoryBeginAccess
+  Nullability: [ S, N, N ]
+- Name: wgpuSharedTextureMemoryCreateTexture
+  Nullability: [ S, O ]
+  NullabilityOfRet: N
+- Name: wgpuSharedTextureMemoryEndAccess
+  Nullability: [ S, N, N ]
+- Name: wgpuSurfaceAddRef
+  SwiftSafety: unsafe
+- Name: wgpuSurfaceConfigure
+  Nullability: [ N, S ]
+- Name: wgpuSurfaceGetCapabilities
+  Nullability: [ N, N, N ]
+- Name: wgpuSurfaceGetCurrentTexture
+  Nullability: [ N, N ]
+- Name: wgpuSurfacePresent
+  Nullability: [ N ]
+- Name: wgpuSurfaceRelease
+  SwiftSafety: unsafe
+- Name: wgpuSurfaceReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuSurfaceSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuSurfaceUnconfigure
+  Nullability: [ N ]
+- Name: wgpuTextureAddRef
+  SwiftSafety: unsafe
+- Name: wgpuTextureCreateErrorView
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuTextureCreateView
+  SwiftReturnOwnership: retained
+  Nullability: [ N, O ]
+  NullabilityOfRet: N
+- Name: wgpuTextureDestroy
+  Nullability: [ N ]
+- Name: wgpuTextureGetDepthOrArrayLayers
+  Nullability: [ N ]
+- Name: wgpuTextureGetDimension
+  Nullability: [ N ]
+- Name: wgpuTextureGetFormat
+  Nullability: [ N ]
+- Name: wgpuTextureGetHeight
+  Nullability: [ N ]
+- Name: wgpuTextureGetMipLevelCount
+  Nullability: [ N ]
+- Name: wgpuTextureGetSampleCount
+  Nullability: [ N ]
+- Name: wgpuTextureGetTextureBindingViewDimension
+  Nullability: [ N ]
+- Name: wgpuTextureGetUsage
+  Nullability: [ N ]
+- Name: wgpuTextureGetWidth
+  Nullability: [ N ]
+- Name: wgpuTexturePin
+  Nullability: [ N, S ]
+- Name: wgpuTextureRelease
+  SwiftSafety: unsafe
+- Name: wgpuTextureReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuTextureSetLabel
+  Nullability: [ N, S ]
+- Name: wgpuTextureSetOwnershipForMemoryDump
+  Nullability: [ N, S ]
+- Name: wgpuTextureUnpin
+  Nullability: [ N ]
+- Name: wgpuTextureViewAddRef
+  SwiftSafety: unsafe
+- Name: wgpuTextureViewRelease
+  SwiftSafety: unsafe
+- Name: wgpuTextureViewReleaseFromSwift
+  SwiftSafety: unsafe
+- Name: wgpuTextureViewSetLabel
+  Nullability: [ N, S ]
+Namespaces:
+- Name: WebGPU
+  Namespaces:
+  - Name: CAPI
+    Functions:
+    - Name: toAPI
+      NullabilityOfRet: N

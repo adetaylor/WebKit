@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuRenderBundleAddRef(WGPURenderBundle renderBundle)
 {
@@ -37,12 +36,5 @@ void wgpuRenderBundleRelease(WGPURenderBundle renderBundle)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(renderBundle).deref();
-    }
-}
-
-void wgpuRenderBundleSetLabel(WGPURenderBundle renderBundle, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundle))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

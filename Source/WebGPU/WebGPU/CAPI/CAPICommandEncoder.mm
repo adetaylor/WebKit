@@ -53,25 +53,6 @@ WGPUComputePassEncoder wgpuCommandEncoderBeginComputePass(WGPUCommandEncoder com
     }
 }
 
-WGPURenderPassEncoder wgpuCommandEncoderBeginRenderPass(WGPUCommandEncoder commandEncoder, const WGPURenderPassDescriptor* descriptor)
-{
-    @autoreleasepool {
-        Ref protectedCommandEncoder = WebGPU::CAPI::fromAPI(commandEncoder);
-        WebGPU::CAPI::RenderPassDescriptorStorage storage;
-        auto apiDescriptor = WebGPU::CAPI::fromAPI(*descriptor, storage);
-        if (!apiDescriptor)
-            return WebGPU::CAPI::releaseToAPI(protectedCommandEncoder->beginInvalidRenderPass("GPURenderPassDescriptor has an invalid enum value, a depth stencil attachment without a view or timestamp writes without a query set"_s));
-        return WebGPU::CAPI::releaseToAPI(protectedCommandEncoder->beginRenderPass(*apiDescriptor));
-    }
-}
-
-void wgpuCommandEncoderCopyBufferToBuffer(WGPUCommandEncoder commandEncoder, WGPUBuffer source, uint64_t sourceOffset, WGPUBuffer destination, uint64_t destinationOffset, uint64_t size)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->copyBufferToBuffer(protect(WebGPU::CAPI::fromAPI(source)), sourceOffset, protect(WebGPU::CAPI::fromAPI(destination)), destinationOffset, size);
-    }
-}
-
 // A copy whose source or destination does not convert invalidates the encoder, as a failed copy
 // validation does.
 static constexpr auto invalidTexelCopyMessage = "GPUCommandEncoder copy has a null buffer or texture or an invalid aspect"_s;
@@ -112,58 +93,9 @@ void wgpuCommandEncoderCopyTextureToTexture(WGPUCommandEncoder commandEncoder, c
     }
 }
 
-void wgpuCommandEncoderClearBuffer(WGPUCommandEncoder commandEncoder, WGPUBuffer buffer, uint64_t offset, uint64_t size)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->clearBuffer(protect(WebGPU::CAPI::fromAPI(buffer)), offset, size == WGPU_WHOLE_SIZE ? std::nullopt : std::optional { size });
-    }
-}
-
 WGPUCommandBuffer wgpuCommandEncoderFinish(WGPUCommandEncoder commandEncoder, const WGPUCommandBufferDescriptor* descriptor)
 {
     @autoreleasepool {
         return WebGPU::CAPI::releaseToAPI(protect(WebGPU::CAPI::fromAPI(commandEncoder))->finish({ .label = descriptor ? WebGPU::CAPI::fromAPI(descriptor->label) : String() }));
-    }
-}
-
-void wgpuCommandEncoderInsertDebugMarker(WGPUCommandEncoder commandEncoder, WGPUStringView markerLabel)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->insertDebugMarker(WebGPU::CAPI::fromAPI(markerLabel));
-    }
-}
-
-void wgpuCommandEncoderPopDebugGroup(WGPUCommandEncoder commandEncoder)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->popDebugGroup();
-    }
-}
-
-void wgpuCommandEncoderPushDebugGroup(WGPUCommandEncoder commandEncoder, WGPUStringView groupLabel)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->pushDebugGroup(WebGPU::CAPI::fromAPI(groupLabel));
-    }
-}
-
-void wgpuCommandEncoderResolveQuerySet(WGPUCommandEncoder commandEncoder, WGPUQuerySet querySet, uint32_t firstQuery, uint32_t queryCount, WGPUBuffer destination, uint64_t destinationOffset)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->resolveQuerySet(protect(WebGPU::CAPI::fromAPI(querySet)), firstQuery, queryCount, protect(WebGPU::CAPI::fromAPI(destination)), destinationOffset);
-    }
-}
-
-void wgpuCommandEncoderWriteTimestamp(WGPUCommandEncoder commandEncoder, WGPUQuerySet querySet, uint32_t queryIndex)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->writeTimestamp(protect(WebGPU::CAPI::fromAPI(querySet)), queryIndex);
-    }
-}
-
-void wgpuCommandEncoderSetLabel(WGPUCommandEncoder commandEncoder, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(commandEncoder))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

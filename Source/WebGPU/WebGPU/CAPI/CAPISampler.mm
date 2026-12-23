@@ -26,7 +26,6 @@
 #import "config.h"
 
 #import "CAPIConversions.h"
-#import "WebGPUCppConversions.h"
 
 NODELETE void wgpuSamplerAddRef(WGPUSampler sampler)
 {
@@ -37,12 +36,5 @@ void wgpuSamplerRelease(WGPUSampler sampler)
 {
     @autoreleasepool {
         WebGPU::CAPI::fromAPI(sampler).deref();
-    }
-}
-
-void wgpuSamplerSetLabel(WGPUSampler sampler, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(sampler))->setLabel(WebGPU::CAPI::fromAPI(label));
     }
 }

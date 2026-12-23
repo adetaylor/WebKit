@@ -46,31 +46,42 @@ void wgpuInstanceRelease(WGPUInstance instance)
     }
 }
 
+namespace WebGPU::CAPI {
+
+// Releases the reference that Swift holds of an object for the length of an entry, without the autorelease pool
+// that the public wgpu*Release() push. The entry's caller holds a reference too, so this is the last deref only
+// after a client error, and then the destructor's autoreleases go to an enclosing pool.
+template <typename T>
+static void releaseFromSwift(T& object)
+{
+    object.deref();
+}
+
+} // namespace WebGPU::CAPI
+
+#define WEBGPU_DEFINE_SWIFT_RELEASE(Name) \
+    void wgpu##Name##ReleaseFromSwift(WGPU##Name handle) \
+    { \
+        WebGPU::CAPI::releaseFromSwift(WebGPU::CAPI::fromAPI(handle)); \
+    }
+WEBGPU_FOR_EACH_SWIFT_RELEASED_HANDLE(WEBGPU_DEFINE_SWIFT_RELEASE)
+#undef WEBGPU_DEFINE_SWIFT_RELEASE
+
 // There is no Metal instance behind the C API: creating one returns null.
+// FIXME: Create the Metal instance here, so that a C API client can create an instance of its own.
 WGPUInstance wgpuCreateInstance(const WGPUInstanceDescriptor*)
 {
     return nullptr;
 }
 
-NODELETE WGPUProc wgpuGetProcAddress(WGPUStringView)
+namespace WebGPU::CAPI {
+
+void processEvents(WebGPU::Instance& instance)
 {
-    return nullptr;
+    EventManager::ensure(instance)->processEvents();
 }
 
-// A surface presents nowhere; Metal layer sources are ignored.
-WGPUSurface wgpuInstanceCreateSurface(WGPUInstance instance, const WGPUSurfaceDescriptor*)
-{
-    @autoreleasepool {
-        return WebGPU::CAPI::releaseToAPI(protect(WebGPU::CAPI::fromAPI(instance))->createPresentationContext({ }));
-    }
-}
-
-void wgpuInstanceProcessEvents(WGPUInstance instance)
-{
-    @autoreleasepool {
-        WebGPU::CAPI::EventManager::ensure(protect(WebGPU::CAPI::fromAPI(instance)))->processEvents();
-    }
-}
+} // namespace WebGPU::CAPI
 
 // The C API reports an adapter that is not available with WGPURequestAdapterStatus_Unavailable
 // and no adapter. Null options are the default ones.

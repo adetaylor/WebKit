@@ -40,36 +40,6 @@ void wgpuRenderBundleEncoderRelease(WGPURenderBundleEncoder renderBundleEncoder)
     }
 }
 
-void wgpuRenderBundleEncoderDraw(WGPURenderBundleEncoder renderBundleEncoder, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->draw(vertexCount, instanceCount, firstVertex, firstInstance);
-    }
-}
-
-void wgpuRenderBundleEncoderDrawIndexed(WGPURenderBundleEncoder renderBundleEncoder, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t baseVertex, uint32_t firstInstance)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
-    }
-}
-
-void wgpuRenderBundleEncoderDrawIndexedIndirect(WGPURenderBundleEncoder renderBundleEncoder, WGPUBuffer indirectBuffer, uint64_t indirectOffset)
-{
-    @autoreleasepool {
-        RELEASE_ASSERT(indirectBuffer);
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->drawIndexedIndirect(protect(WebGPU::CAPI::fromAPI(indirectBuffer)), indirectOffset);
-    }
-}
-
-void wgpuRenderBundleEncoderDrawIndirect(WGPURenderBundleEncoder renderBundleEncoder, WGPUBuffer indirectBuffer, uint64_t indirectOffset)
-{
-    @autoreleasepool {
-        RELEASE_ASSERT(indirectBuffer);
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->drawIndirect(protect(WebGPU::CAPI::fromAPI(indirectBuffer)), indirectOffset);
-    }
-}
-
 WGPURenderBundle wgpuRenderBundleEncoderFinish(WGPURenderBundleEncoder renderBundleEncoder, const WGPURenderBundleDescriptor* descriptor)
 {
     @autoreleasepool {
@@ -77,62 +47,6 @@ WGPURenderBundle wgpuRenderBundleEncoderFinish(WGPURenderBundleEncoder renderBun
     }
 }
 
-void wgpuRenderBundleEncoderInsertDebugMarker(WGPURenderBundleEncoder renderBundleEncoder, WGPUStringView markerLabel)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->insertDebugMarker(WebGPU::CAPI::fromAPI(markerLabel));
-    }
-}
-
-void wgpuRenderBundleEncoderPopDebugGroup(WGPURenderBundleEncoder renderBundleEncoder)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->popDebugGroup();
-    }
-}
-
-void wgpuRenderBundleEncoderPushDebugGroup(WGPURenderBundleEncoder renderBundleEncoder, WGPUStringView groupLabel)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->pushDebugGroup(WebGPU::CAPI::fromAPI(groupLabel));
-    }
-}
-
 NODELETE void wgpuRenderBundleEncoderSetBindGroup(WGPURenderBundleEncoder, uint32_t, WGPUBindGroup, size_t, const uint32_t*)
 {
-}
-
-void wgpuRenderBundleEncoderSetIndexBuffer(WGPURenderBundleEncoder renderBundleEncoder, WGPUBuffer buffer, WGPUIndexFormat format, uint64_t offset, uint64_t size)
-{
-    @autoreleasepool {
-        Ref protectedRenderBundleEncoder = WebGPU::CAPI::fromAPI(renderBundleEncoder);
-        auto apiFormat = WebGPU::CAPI::fromAPI(format);
-        if (!apiFormat)
-            return protectedRenderBundleEncoder->makeInvalid("setIndexBuffer: invalid index format"_s);
-        protectedRenderBundleEncoder->setIndexBuffer(protect(WebGPU::CAPI::fromAPI(buffer)), *apiFormat, offset, size == WGPU_WHOLE_SIZE ? std::nullopt : std::optional { size });
-    }
-}
-
-void wgpuRenderBundleEncoderSetPipeline(WGPURenderBundleEncoder renderBundleEncoder, WGPURenderPipeline pipeline)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->setPipeline(protect(WebGPU::CAPI::fromAPI(pipeline)));
-    }
-}
-
-void wgpuRenderBundleEncoderSetVertexBuffer(WGPURenderBundleEncoder renderBundleEncoder, uint32_t slot, WGPUBuffer buffer, uint64_t offset, uint64_t size)
-{
-    @autoreleasepool {
-        RefPtr<WebGPU::Buffer> optionalBuffer;
-        if (buffer)
-            optionalBuffer = protect(WebGPU::CAPI::fromAPI(buffer)).ptr();
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->setVertexBuffer(slot, optionalBuffer.get(), offset, size == WGPU_WHOLE_SIZE ? std::nullopt : std::optional { size });
-    }
-}
-
-void wgpuRenderBundleEncoderSetLabel(WGPURenderBundleEncoder renderBundleEncoder, WGPUStringView label)
-{
-    @autoreleasepool {
-        protect(WebGPU::CAPI::fromAPI(renderBundleEncoder))->setLabel(WebGPU::CAPI::fromAPI(label));
-    }
 }

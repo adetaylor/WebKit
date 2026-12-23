@@ -32,6 +32,7 @@
 #import <WebGPU/WebGPU.h>
 #import <WebGPU/WebGPUCpp.h>
 #import <wtf/CompletionHandler.h>
+#import <wtf/SwiftBridging.h>
 
 // The conversions between the handles of the C API and the objects behind them. The Metal
 // implementation itself never includes the headers of the C API.
@@ -41,232 +42,232 @@ namespace WebGPU::CAPI {
 // The handles of the C API are the objects of the C++ API, so these conversions do not depend on
 // the implementation that created the objects. A WGPUInstance is the instance of the C++ API too.
 
-inline WebGPU::Adapter& fromAPI(WGPUAdapter handle)
+inline WebGPU::Adapter& fromAPI(WGPUAdapter _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::Adapter*>(handle);
 }
 
-inline WGPUAdapter toAPI(WebGPU::Adapter& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUAdapter toAPI(WebGPU::Adapter& object)
 {
     return reinterpret_cast<WGPUAdapter>(&object);
 }
 
-inline WebGPU::BindGroup& fromAPI(WGPUBindGroup handle)
+inline WebGPU::BindGroup& fromAPI(WGPUBindGroup _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::BindGroup*>(handle);
 }
 
-inline WGPUBindGroup toAPI(WebGPU::BindGroup& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUBindGroup toAPI(WebGPU::BindGroup& object)
 {
     return reinterpret_cast<WGPUBindGroup>(&object);
 }
 
-inline WebGPU::BindGroupLayout& fromAPI(WGPUBindGroupLayout handle)
+inline WebGPU::BindGroupLayout& fromAPI(WGPUBindGroupLayout _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::BindGroupLayout*>(handle);
 }
 
-inline WGPUBindGroupLayout toAPI(WebGPU::BindGroupLayout& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUBindGroupLayout toAPI(WebGPU::BindGroupLayout& object)
 {
     return reinterpret_cast<WGPUBindGroupLayout>(&object);
 }
 
-inline WebGPU::Buffer& fromAPI(WGPUBuffer handle)
+inline WebGPU::Buffer& fromAPI(WGPUBuffer _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::Buffer*>(handle);
 }
 
-inline WGPUBuffer toAPI(WebGPU::Buffer& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUBuffer toAPI(WebGPU::Buffer& object)
 {
     return reinterpret_cast<WGPUBuffer>(&object);
 }
 
-inline WebGPU::CommandBuffer& fromAPI(WGPUCommandBuffer handle)
+inline WebGPU::CommandBuffer& fromAPI(WGPUCommandBuffer _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::CommandBuffer*>(handle);
 }
 
-inline WGPUCommandBuffer toAPI(WebGPU::CommandBuffer& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUCommandBuffer toAPI(WebGPU::CommandBuffer& object)
 {
     return reinterpret_cast<WGPUCommandBuffer>(&object);
 }
 
-inline WebGPU::CommandEncoder& fromAPI(WGPUCommandEncoder handle)
+inline WebGPU::CommandEncoder& fromAPI(WGPUCommandEncoder _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::CommandEncoder*>(handle);
 }
 
-inline WGPUCommandEncoder toAPI(WebGPU::CommandEncoder& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUCommandEncoder toAPI(WebGPU::CommandEncoder& object)
 {
     return reinterpret_cast<WGPUCommandEncoder>(&object);
 }
 
-inline WebGPU::ComputePassEncoder& fromAPI(WGPUComputePassEncoder handle)
+inline WebGPU::ComputePassEncoder& fromAPI(WGPUComputePassEncoder _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::ComputePassEncoder*>(handle);
 }
 
-inline WGPUComputePassEncoder toAPI(WebGPU::ComputePassEncoder& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUComputePassEncoder toAPI(WebGPU::ComputePassEncoder& object)
 {
     return reinterpret_cast<WGPUComputePassEncoder>(&object);
 }
 
-inline WebGPU::ComputePipeline& fromAPI(WGPUComputePipeline handle)
+inline WebGPU::ComputePipeline& fromAPI(WGPUComputePipeline _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::ComputePipeline*>(handle);
 }
 
-inline WGPUComputePipeline toAPI(WebGPU::ComputePipeline& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUComputePipeline toAPI(WebGPU::ComputePipeline& object)
 {
     return reinterpret_cast<WGPUComputePipeline>(&object);
 }
 
-inline WebGPU::Device& fromAPI(WGPUDevice handle)
+inline WebGPU::Device& fromAPI(WGPUDevice _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::Device*>(handle);
 }
 
-inline WGPUDevice toAPI(WebGPU::Device& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUDevice toAPI(WebGPU::Device& object)
 {
     return reinterpret_cast<WGPUDevice>(&object);
 }
 
-inline WebGPU::ExternalTexture& fromAPI(WGPUExternalTexture handle)
+inline WebGPU::ExternalTexture& fromAPI(WGPUExternalTexture _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::ExternalTexture*>(handle);
 }
 
-inline WGPUExternalTexture toAPI(WebGPU::ExternalTexture& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUExternalTexture toAPI(WebGPU::ExternalTexture& object)
 {
     return reinterpret_cast<WGPUExternalTexture>(&object);
 }
 
-inline WebGPU::Instance& fromAPI(WGPUInstance handle)
+inline WebGPU::Instance& fromAPI(WGPUInstance _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::Instance*>(handle);
 }
 
-inline WGPUInstance toAPI(WebGPU::Instance& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUInstance toAPI(WebGPU::Instance& object)
 {
     return reinterpret_cast<WGPUInstance>(&object);
 }
 
-inline WebGPU::PipelineLayout& fromAPI(WGPUPipelineLayout handle)
+inline WebGPU::PipelineLayout& fromAPI(WGPUPipelineLayout _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::PipelineLayout*>(handle);
 }
 
-inline WGPUPipelineLayout toAPI(WebGPU::PipelineLayout& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUPipelineLayout toAPI(WebGPU::PipelineLayout& object)
 {
     return reinterpret_cast<WGPUPipelineLayout>(&object);
 }
 
-inline WebGPU::PresentationContext& fromAPI(WGPUSurface handle)
+inline WebGPU::PresentationContext& fromAPI(WGPUSurface _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::PresentationContext*>(handle);
 }
 
-inline WGPUSurface toAPI(WebGPU::PresentationContext& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUSurface toAPI(WebGPU::PresentationContext& object)
 {
     return reinterpret_cast<WGPUSurface>(&object);
 }
 
-inline WebGPU::QuerySet& fromAPI(WGPUQuerySet handle)
+inline WebGPU::QuerySet& fromAPI(WGPUQuerySet _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::QuerySet*>(handle);
 }
 
-inline WGPUQuerySet toAPI(WebGPU::QuerySet& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUQuerySet toAPI(WebGPU::QuerySet& object)
 {
     return reinterpret_cast<WGPUQuerySet>(&object);
 }
 
-inline WebGPU::Queue& fromAPI(WGPUQueue handle)
+inline WebGPU::Queue& fromAPI(WGPUQueue _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::Queue*>(handle);
 }
 
-inline WGPUQueue toAPI(WebGPU::Queue& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUQueue toAPI(WebGPU::Queue& object)
 {
     return reinterpret_cast<WGPUQueue>(&object);
 }
 
-inline WebGPU::RenderBundle& fromAPI(WGPURenderBundle handle)
+inline WebGPU::RenderBundle& fromAPI(WGPURenderBundle _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::RenderBundle*>(handle);
 }
 
-inline WGPURenderBundle toAPI(WebGPU::RenderBundle& object)
+inline SWIFT_RETURNS_UNRETAINED WGPURenderBundle toAPI(WebGPU::RenderBundle& object)
 {
     return reinterpret_cast<WGPURenderBundle>(&object);
 }
 
-inline WebGPU::RenderBundleEncoder& fromAPI(WGPURenderBundleEncoder handle)
+inline WebGPU::RenderBundleEncoder& fromAPI(WGPURenderBundleEncoder _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::RenderBundleEncoder*>(handle);
 }
 
-inline WGPURenderBundleEncoder toAPI(WebGPU::RenderBundleEncoder& object)
+inline SWIFT_RETURNS_UNRETAINED WGPURenderBundleEncoder toAPI(WebGPU::RenderBundleEncoder& object)
 {
     return reinterpret_cast<WGPURenderBundleEncoder>(&object);
 }
 
-inline WebGPU::RenderPassEncoder& fromAPI(WGPURenderPassEncoder handle)
+inline WebGPU::RenderPassEncoder& fromAPI(WGPURenderPassEncoder _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::RenderPassEncoder*>(handle);
 }
 
-inline WGPURenderPassEncoder toAPI(WebGPU::RenderPassEncoder& object)
+inline SWIFT_RETURNS_UNRETAINED WGPURenderPassEncoder toAPI(WebGPU::RenderPassEncoder& object)
 {
     return reinterpret_cast<WGPURenderPassEncoder>(&object);
 }
 
-inline WebGPU::RenderPipeline& fromAPI(WGPURenderPipeline handle)
+inline WebGPU::RenderPipeline& fromAPI(WGPURenderPipeline _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::RenderPipeline*>(handle);
 }
 
-inline WGPURenderPipeline toAPI(WebGPU::RenderPipeline& object)
+inline SWIFT_RETURNS_UNRETAINED WGPURenderPipeline toAPI(WebGPU::RenderPipeline& object)
 {
     return reinterpret_cast<WGPURenderPipeline>(&object);
 }
 
-inline WebGPU::Sampler& fromAPI(WGPUSampler handle)
+inline WebGPU::Sampler& fromAPI(WGPUSampler _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::Sampler*>(handle);
 }
 
-inline WGPUSampler toAPI(WebGPU::Sampler& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUSampler toAPI(WebGPU::Sampler& object)
 {
     return reinterpret_cast<WGPUSampler>(&object);
 }
 
-inline WebGPU::ShaderModule& fromAPI(WGPUShaderModule handle)
+inline WebGPU::ShaderModule& fromAPI(WGPUShaderModule _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::ShaderModule*>(handle);
 }
 
-inline WGPUShaderModule toAPI(WebGPU::ShaderModule& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUShaderModule toAPI(WebGPU::ShaderModule& object)
 {
     return reinterpret_cast<WGPUShaderModule>(&object);
 }
 
-inline WebGPU::Texture& fromAPI(WGPUTexture handle)
+inline WebGPU::Texture& fromAPI(WGPUTexture _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::Texture*>(handle);
 }
 
-inline WGPUTexture toAPI(WebGPU::Texture& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUTexture toAPI(WebGPU::Texture& object)
 {
     return reinterpret_cast<WGPUTexture>(&object);
 }
 
-inline WebGPU::TextureView& fromAPI(WGPUTextureView handle)
+inline WebGPU::TextureView& fromAPI(WGPUTextureView _Nonnull handle)
 {
     return *reinterpret_cast<WebGPU::TextureView*>(handle);
 }
 
-inline WGPUTextureView toAPI(WebGPU::TextureView& object)
+inline SWIFT_RETURNS_UNRETAINED WGPUTextureView toAPI(WebGPU::TextureView& object)
 {
     return reinterpret_cast<WGPUTextureView>(&object);
 }
@@ -287,4 +288,40 @@ inline auto releaseToAPI(RefPtr<T>&& pointer) -> decltype(toAPI(*pointer))
     return nullptr;
 }
 
+// Runs the work that the futures of the instance's C API wait for. The event manager is C++ that a
+// Swift entry does not reach: it is not a shared reference.
+// FIXME: Remove this when the event manager is Swift.
+WEBGPU_EXPORT void processEvents(WebGPU::Instance&);
+
 } // namespace WebGPU::CAPI
+
+// The SwiftReleaseOp of each handle type in WebGPU_Private.apinotes. The Instance keeps wgpuInstanceRelease(),
+// which destroys the instance first.
+#define WEBGPU_FOR_EACH_SWIFT_RELEASED_HANDLE(macro) \
+    macro(Adapter) \
+    macro(BindGroup) \
+    macro(BindGroupLayout) \
+    macro(Buffer) \
+    macro(CommandBuffer) \
+    macro(CommandEncoder) \
+    macro(ComputePassEncoder) \
+    macro(ComputePipeline) \
+    macro(Device) \
+    macro(ExternalTexture) \
+    macro(PipelineLayout) \
+    macro(QuerySet) \
+    macro(Queue) \
+    macro(RenderBundle) \
+    macro(RenderBundleEncoder) \
+    macro(RenderPassEncoder) \
+    macro(RenderPipeline) \
+    macro(Sampler) \
+    macro(ShaderModule) \
+    macro(Surface) \
+    macro(Texture) \
+    macro(TextureView)
+
+#define WEBGPU_DECLARE_SWIFT_RELEASE(Name) \
+    extern "C" void wgpu##Name##ReleaseFromSwift(WGPU##Name _Nonnull);
+WEBGPU_FOR_EACH_SWIFT_RELEASED_HANDLE(WEBGPU_DECLARE_SWIFT_RELEASE)
+#undef WEBGPU_DECLARE_SWIFT_RELEASE
