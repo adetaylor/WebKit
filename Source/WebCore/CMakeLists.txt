@@ -5572,6 +5572,7 @@ else ()
         platform/graphics/AlphaPremultiplication.h
         platform/graphics/AnnexBUtilities.h
         platform/graphics/Color.h
+        platform/graphics/ColorInterpolation.h
         platform/graphics/ColorSpace.h
         platform/graphics/FloatPoint3D.h
         platform/graphics/FloatQuad.h
@@ -5584,6 +5585,7 @@ else ()
         platform/graphics/NativeImage.h
         platform/graphics/Path.h
         platform/graphics/PathSegmentData.h
+        platform/graphics/PathTraversalState.h
         platform/graphics/PixelBuffer.h
         platform/graphics/PixelBufferConversion.h
         platform/graphics/PixelBufferFormat.h
