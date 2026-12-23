@@ -45,6 +45,9 @@ Color interpolateColors(ColorInterpolationMethod, const Color& color1, double co
 template<AlphaPremultiplication, typename InterpolationMethodColorSpace>
 typename InterpolationMethodColorSpace::ColorType addColorComponents(InterpolationMethodColorSpace, typename InterpolationMethodColorSpace::ColorType color1, typename InterpolationMethodColorSpace::ColorType color2);
 
+// Converts components from the color type of an interpolation color space, after hues have been normalized, to `output`.
+WEBCORE_EXPORT ColorComponents<float, 4> normalizeAndConvertInterpolatedComponents(ColorSpaceName interpolation, ColorComponents<float, 4>, ColorSpaceName output);
+
 // MARK: - Pre-interpolation normalization/fixup.
 
 std::pair<float, float> fixupHueComponentsPriorToInterpolation(HueInterpolationMethod, float component1, float component2);
