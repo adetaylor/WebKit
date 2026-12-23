@@ -124,15 +124,15 @@ extension WebCore.IDBDatabase {
     @cxx
     @implementation
     public func name() -> WTF.String {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
-        m_info.nameValue()
+        assertCanAccessOriginThread()
+        return m_info.nameValue()
     }
 
     /// Renames `objectStore` to `newName` in the database's info and in the running version change transaction.
     @cxx
     @implementation
     public func renameObjectStore(_ objectStore: WebCore.IDBObjectStore, _ newName: WTF.String) {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         guard let versionChangeTransaction = m_versionChangeTransaction.get() else {
             WTFCrash()
         }
@@ -148,7 +148,7 @@ extension WebCore.IDBDatabase {
     @implementation
     public func deleteObjectStore(_ objectStoreName: WTF.String) -> WebCore.IDBVoidResult {
         logIndexedDB("IDBDatabase::deleteObjectStore")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         guard let versionChangeTransaction = m_versionChangeTransaction.get() else {
             return .init(
@@ -240,7 +240,7 @@ extension WebCore.IDBDatabase {
     public func dispatchEvent(_ event: WebCore.Event) {
         Self.withProtectedSelf(self) {
             logIndexedDB("IDBDatabase::dispatchEvent (\(m_databaseConnectionIdentifier.toUInt64()))")
-            // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+            assertCanAccessOriginThread()
 
             guard let versionChangeEvent = dispatchEventToListeners(event).get() else {
                 return
@@ -260,7 +260,7 @@ extension WebCore.IDBDatabase {
         _ info: WebCore.IDBTransactionInfo,
         _ request: WebCore.IDBOpenDBRequest
     ) -> WebCore.IDBTransactionRef {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(m_versionChangeTransaction.get() == nil)
         assert(info.mode() == .Versionchange)
         assert(!m_closePending)
@@ -282,7 +282,7 @@ extension WebCore.IDBDatabase {
     public func didStartTransaction(_ transaction: WebCore.IDBTransaction) {
         let identifier = transaction.infoIdentifier
         logIndexedDB("IDBDatabase::didStartTransaction ", identifier)
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(m_versionChangeTransaction.get() == nil)
 
         // It is possible for the client to have aborted or committed a transaction
@@ -300,7 +300,7 @@ extension WebCore.IDBDatabase {
     public func willCommitTransaction(_ transaction: WebCore.IDBTransaction) {
         let identifier = transaction.infoIdentifier
         logIndexedDB("IDBDatabase::willCommitTransaction ", identifier)
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         guard let activeTransaction = m_activeTransactions.take(identifier).get() else {
             WTFCrash()
@@ -314,7 +314,7 @@ extension WebCore.IDBDatabase {
     public func didCommitTransaction(_ transaction: WebCore.IDBTransaction) {
         let identifier = transaction.infoIdentifier
         logIndexedDB("IDBDatabase::didCommitTransaction ", identifier)
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_versionChangeTransaction.get()?.infoIdentifier == identifier {
             m_info.setVersion(transaction.infoNewVersion)
@@ -329,7 +329,7 @@ extension WebCore.IDBDatabase {
     public func didCommitOrAbortTransaction(_ transaction: WebCore.IDBTransaction) {
         let identifier = transaction.infoIdentifier
         logIndexedDB("IDBDatabase::didCommitOrAbortTransaction ", identifier)
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_versionChangeTransaction.get()?.infoIdentifier == identifier {
             m_versionChangeTransaction = .init()

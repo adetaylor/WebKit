@@ -61,7 +61,8 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
 // Its typestate orders the calls: only a stopped unit can be disposed of, and the state its render callback uses is
 // allocated before the callback can be installed and freed only once the unit is disposed of. Dropping an owner without
 // disposing of it traps.
-@safe struct AudioUnitOwner: ~Copyable {
+@safe
+struct AudioUnitOwner: ~Copyable {
     private let unit: AudioUnit
     let renderState: RenderStateReference
 
@@ -101,7 +102,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         renderState = makeRenderState(sampleCapacity: renderSampleCapacity)
     }
 
-#if os(macOS)
+    #if os(macOS)
     // The stored voice processing unit, if there's one (storeForReuse(), prewarmVoiceProcessingUnit()).
     static func takeStoredVoiceProcessingUnit(renderSampleCapacity: Int) -> AudioUnitOwner? {
         precondition(WTF.isMainThread())
@@ -115,12 +116,31 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
 
     // Keeps a stopped voice processing unit for the next capture, which starts sooner with it, instead of disposing of it.
     // Its callbacks go, with the state they render with.
-    consuming func storeForReuse() {
+    consuming func storeForReuse(freeingBeforeState: () -> Void = {}) -> Bool {
         precondition(WTF.isMainThread())
         // Safety: unit is the live instance this owner made, which only dispose() disposes of.
-        _ = unsafe setRenderCallback(nil, nil, property: kAudioOutputUnitProperty_SetInputCallback, scope: kAudioUnitScope_Global, element: 1)
+        let inputStatus = unsafe setRenderCallback(
+            nil,
+            nil,
+            property: kAudioOutputUnitProperty_SetInputCallback,
+            scope: kAudioUnitScope_Global,
+            element: 1
+        )
         // Safety: see above.
-        _ = unsafe setRenderCallback(nil, nil, property: kAudioUnitProperty_SetRenderCallback, scope: kAudioUnitScope_Input, element: 0)
+        let renderStatus = unsafe setRenderCallback(
+            nil,
+            nil,
+            property: kAudioUnitProperty_SetRenderCallback,
+            scope: kAudioUnitScope_Input,
+            element: 0
+        )
+        // Safety: see above.
+        let uninitStatus = unsafe AudioUnitUninitialize(unit)
+        if inputStatus != noErr || renderStatus != noErr || uninitStatus != noErr {
+            dispose(freeingBeforeState: freeingBeforeState)
+            return false
+        }
+        freeingBeforeState()
         freeRenderState(renderState)
         // Safety: only converts the unit, which stays live until the atomic hands it on.
         let raw = unsafe UnsafeMutableRawPointer(unit)
@@ -130,6 +150,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
             // Safety: previous is a unit stored earlier, which this exchange removed, so nothing else uses it.
             _ = unsafe AudioComponentInstanceDispose(AudioUnit(OpaquePointer(previous)))
         }
+        return true
     }
 
     // On any thread: makes a voice processing unit and stores it, unless one is stored already. Returns whether one is.
@@ -168,7 +189,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
             _ = unsafe AudioComponentInstanceDispose(AudioUnit(OpaquePointer(stored)))
         }
     }
-#endif
+    #endif
 
     // An output unit of the given subtype whose render callback can remember renderSampleCapacity samples.
     init?(componentSubType: OSType, renderSampleCapacity: Int) {
@@ -214,7 +235,13 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     }
 
     // A property whose value is the first size bytes of value, at most 8, such as a UInt32 or a small struct.
-    func setSmallValue(_ value: UInt64, size: UInt32, for property: AudioUnitPropertyID, scope: AudioUnitScope, element: AudioUnitElement)
+    func setSmallValue(
+        _ value: UInt64,
+        size: UInt32,
+        for property: AudioUnitPropertyID,
+        scope: AudioUnitScope,
+        element: AudioUnitElement
+    )
         -> OSStatus
     {
         precondition(size <= 8)
@@ -224,7 +251,12 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
     }
 
     // A property whose value is a small plain struct.
-    func setValue<Value: BitwiseCopyable>(_ value: Value, for property: AudioUnitPropertyID, scope: AudioUnitScope, element: AudioUnitElement)
+    func setValue<Value: BitwiseCopyable>(
+        _ value: Value,
+        for property: AudioUnitPropertyID,
+        scope: AudioUnitScope,
+        element: AudioUnitElement
+    )
         -> OSStatus
     {
         var value = value
@@ -297,7 +329,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         )
     }
 
-#if os(iOS) || os(visionOS)
+    #if os(iOS) || os(visionOS)
     // CoreAudioCaptureInternalUnit::setVoiceActivityDetection(): while its output is muted, a voice processing unit tells
     // WebCore when speech starts.
     func setMutedSpeechActivityListener(_ enable: Bool) -> OSStatus {
@@ -327,7 +359,7 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
             )
         }
     }
-#endif
+    #endif
 
     // A capture unit's microphone callback renders the unit's input with AudioUnitRender(), through the pointer this copies
     // on the main thread, so that the IO thread never resolves the soft link.
@@ -393,11 +425,12 @@ import WebCore_Private.Core.CARingBufferSwiftBridge
         return .running(RunningAudioUnit(owner: self))
     }
 
-    consuming func dispose() {
+    consuming func dispose(freeingBeforeState: () -> Void = {}) {
         // Safety: unit is the live instance this owner made, which only dispose() disposes of.
         _ = unsafe AudioUnitUninitialize(unit)
         // Safety: see above.
         _ = unsafe AudioComponentInstanceDispose(unit)
+        freeingBeforeState()
         freeRenderState(renderState)
         discard self
     }
@@ -522,10 +555,11 @@ struct RunningAudioUnit: ~Copyable {
         return .stopped(owner)
     }
 
-    // AudioComponentInstanceDispose() stops a unit that is still running, so this hands the owner back either way.
-    consuming func stopForDisposal() -> AudioUnitOwner {
+    // Disposes of a running unit: stops, uninitializes, and disposes the AudioComponentInstance BEFORE running
+    // `freeingBeforeState` or freeing renderState so no IO callback can access freed snapshots/buffers.
+    consuming func dispose(freeingBeforeState: () -> Void = {}) {
         _ = owner.stopUnit()
-        return owner
+        owner.dispose(freeingBeforeState: freeingBeforeState)
     }
 }
 

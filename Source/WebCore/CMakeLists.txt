@@ -4410,6 +4410,7 @@ if (APPLE)
         ${WEBCORE_DIR}/Modules/indexeddb/IDBObjectStore.swift
         ${WEBCORE_DIR}/Modules/indexeddb/IDBRequest.swift
         ${WEBCORE_DIR}/Modules/indexeddb/IDBTransaction.swift
+        ${WEBCORE_DIR}/Modules/indexeddb/TransactionOperationTable.swift
         ${WEBCORE_DIR}/Modules/indexeddb/client/IDBConnectionProxy.swift
         ${WEBCORE_DIR}/Modules/indexeddb/client/IDBConnectionProxyRequestState.swift
         ${WEBCORE_DIR}/Modules/indexeddb/client/IDBConnectionProxyTransactionState.swift
@@ -4904,6 +4905,7 @@ else ()
         ${WEBCORE_DIR}/Modules/indexeddb/IDBObjectStore.swift
         ${WEBCORE_DIR}/Modules/indexeddb/IDBRequest.swift
         ${WEBCORE_DIR}/Modules/indexeddb/IDBTransaction.swift
+        ${WEBCORE_DIR}/Modules/indexeddb/TransactionOperationTable.swift
         ${WEBCORE_DIR}/Modules/indexeddb/client/IDBConnectionProxy.swift
         ${WEBCORE_DIR}/Modules/indexeddb/client/IDBConnectionProxyRequestState.swift
         ${WEBCORE_DIR}/Modules/indexeddb/client/IDBConnectionProxyTransactionState.swift

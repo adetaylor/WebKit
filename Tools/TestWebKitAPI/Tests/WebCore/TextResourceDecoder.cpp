@@ -1017,4 +1017,27 @@ TEST(TextResourceDecoder, StreamEncoderWritesTheReplacementForLoneSurrogates)
     expectBytes(pending->flush(), { 0xEF, 0xBF, 0xBD }, "second flush");
 }
 
+TEST(TextResourceDecoder, ChunkedBufferBorrowForCSSAndHTMLCharset)
+{
+    initialize();
+    auto cssDecoder = WebCore::TextResourceDecoder::create(WebCore::TextResourceDecoder::ContentType::CSS);
+    String out;
+    out = makeString(out, cssDecoder->decode(byteCast<uint8_t>("@char"_s.span8())));
+    out = makeString(out, cssDecoder->decode(byteCast<uint8_t>("set \"utf-"_s.span8())));
+    out = makeString(out, cssDecoder->decode(byteCast<uint8_t>("8\"; body{}"_s.span8())));
+    out = makeString(out, cssDecoder->flush());
+    EXPECT_EQ(StringView::fromLatin1(cssDecoder->encoding().canonicalName()), "UTF-8"_s);
+    EXPECT_TRUE(out.contains("body{}"_s));
+
+    auto htmlDecoder = WebCore::TextResourceDecoder::create(WebCore::TextResourceDecoder::ContentType::HTML);
+    String htmlOut;
+    htmlOut = makeString(htmlOut, htmlDecoder->decode(byteCast<uint8_t>("<!DOC"_s.span8())));
+    htmlOut = makeString(htmlOut, htmlDecoder->decode(byteCast<uint8_t>("TYPE html><meta charset=\"utf-8\">"_s.span8())));
+    const uint8_t cafeUTF8[] = { 'c', 'a', 'f', 0xC3, 0xA9 };
+    htmlOut = makeString(htmlOut, htmlDecoder->decode(std::span<const uint8_t> { cafeUTF8 }));
+    htmlOut = makeString(htmlOut, htmlDecoder->flush());
+    EXPECT_EQ(StringView::fromLatin1(htmlDecoder->encoding().canonicalName()), "UTF-8"_s);
+    EXPECT_TRUE(htmlOut.contains(stringOfUnits({ 'c', 'a', 'f', 0x00E9 })));
+}
+
 } // namespace TestWebKitAPI

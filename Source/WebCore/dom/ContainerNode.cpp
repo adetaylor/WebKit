@@ -1150,12 +1150,12 @@ void ContainerNode::parserAppendChild(Node& newChild)
 
 void ContainerNode::parserAppendChildIntoIsolatedTree(Node& newChild)
 {
-    ASSERT(!inRenderedDocument());
+    RELEASE_ASSERT(!inRenderedDocument());
     ASSERT(!newChild.traverseToRootNode().wrapper());
     RELEASE_ASSERT(!newChild.parentNode()); // Use appendChild if you need to handle reparenting (and want DOM mutation events).
     ASSERT(is<Element>(*this) || is<DocumentFragment>(*this)); // Only Element calls parserNotifyChildrenChanged
     ASSERT(is<DocumentFragment>(*this) || !isParsingChildrenFinished());
-    ASSERT(!newChild.isDocumentFragment());
+    RELEASE_ASSERT(!newChild.isDocumentFragment());
     ASSERT(!hasTagName(HTMLNames::templateTag));
     RELEASE_ASSERT(&newChild.document() == &document());
 

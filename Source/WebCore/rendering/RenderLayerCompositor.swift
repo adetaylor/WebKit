@@ -6366,10 +6366,9 @@ extension WebCore.RenderLayerCompositor {
     public func layerTiledBackingUsageChanged(_ graphicsLayer: WebCore.GraphicsLayer?, _ usingTiledBacking: Bool) {
         if usingTiledBacking {
             setLayersWithTiledBackingCountForSwift(layersWithTiledBackingCountForSwift() &+ 1)
-            guard let graphicsLayer, let tiledBacking = graphicsLayer.tiledBacking() else {
+            guard let graphicsLayer, graphicsLayer.setTiledBackingIsInWindow(page().isInWindow()) else {
                 preconditionFailure()
             }
-            tiledBacking.setIsInWindow(page().isInWindow())
         } else {
             assert(layersWithTiledBackingCountForSwift() > 0)
             setLayersWithTiledBackingCountForSwift(layersWithTiledBackingCountForSwift() &- 1)
@@ -6446,8 +6445,8 @@ extension WebCore.RenderLayerCompositor {
             #endif
             updateRootContentLayerClipping()
 
-            if let backing = layer.backing(), let tiledBacking = backing.tiledBacking() {
-                tiledBacking.setObscuredContentInsets(frameView.obscuredContentInsets(.WebCoreInset))
+            if let backing = layer.backing() {
+                backing.setTiledBackingObscuredContentInsetsForSwift(frameView.obscuredContentInsets(.WebCoreInset))
             }
         }
     }
@@ -6700,14 +6699,14 @@ extension WebCore.RenderLayerCompositor {
         let frameView = renderViewForSwift().frameView()
         let visibleRect = WebCore.FloatRect(frameView.visibleContentRect())
         #if WTF_PLATFORM_IOS_FAMILY
-        // Safety: copies the rect out of the temporary that exposedContentRect() returns, which lives to the end of the statement.
-        var coverageRect = unsafe frameView.exposedContentRect().raw().pointee
+        var coverageRect = frameView.exposedContentRect().rect()
         #else
         var coverageRect = visibleRect
         #endif
         // Tiled layers only retain tiles near the visible area.
-        if let backing = rootRenderLayer().backing(), let tiledBacking = backing.tiledBacking() {
-            coverageRect.unite(tiledBacking.coverageRect())
+        var tiledCoverageRect = WebCore.FloatRect()
+        if let backing = rootRenderLayer().backing(), backing.tiledBackingCoverageRectForSwift(&tiledCoverageRect) {
+            coverageRect.unite(tiledCoverageRect)
         }
 
         state.hasWillChangeAreaEstimate = true
@@ -6850,8 +6849,7 @@ extension WebCore.RenderLayerCompositor {
     public func visibleRectForLayerFlushing() -> WebCore.FloatRect {
         let frameView = renderViewForSwift().frameView()
         #if WTF_PLATFORM_IOS_FAMILY
-        // Safety: copies the rect out of the temporary that exposedContentRect() returns, which lives to the end of the statement.
-        return unsafe frameView.exposedContentRect().raw().pointee
+        return frameView.exposedContentRect().rect()
         #else
         // Having a m_scrolledContentsLayer indicates that we're doing scrolling via GraphicsLayers.
         var visibleRect = WebCore.FloatRect()
@@ -7623,8 +7621,7 @@ extension WebCore.RenderLayerCompositor {
     public func enclosingFrameViewVisibleSize() -> WebCore.FloatSize {
         let frameView = renderViewForSwift().frameView()
         #if WTF_PLATFORM_IOS_FAMILY
-        // Safety: reads the rect in the temporary that exposedContentRect() returns, which lives to the end of the statement.
-        return unsafe frameView.exposedContentRect().raw().pointee.size()
+        return frameView.exposedContentRect().rect().size()
         #else
         if graphicsLayerForSwift(.FrameScrolledContents) != nil {
             let size = frameView.sizeForVisibleContent(includeScrollbarsInVisibleRect() ? .Yes : .No)

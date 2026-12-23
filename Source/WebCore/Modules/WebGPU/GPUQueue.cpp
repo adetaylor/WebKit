@@ -353,7 +353,7 @@ static void imageBytesForSource(WebGPUIntegration& gpu, WebGPU::Queue& backing, 
             auto byteSpan = span(pixelDataCfData.get());
             GPUQueueImageBytes byteSpanBacking;
             if (bitsPerComponent != 8) {
-                if (byteSpanBacking = clipTo8bitsPerChannel({ byteSpan }, bitsPerComponent); !byteSpanBacking.supported)
+                if (byteSpanBacking = clipTo8bitsPerChannel(PixelBytes { byteSpan }, bitsPerComponent); !byteSpanBacking.supported)
                     return callback({ }, 0, 0);
                 byteSpan = byteSpanBacking.bytes.span();
             }
@@ -936,7 +936,7 @@ ExceptionOr<void> GPUQueue::copyExternalImageToTexture(ScriptExecutionContext& c
         if (source.origin)
             populdateXYFromOrigin(*source.origin, sourceX, sourceY);
 #if PLATFORM(COCOA)
-        auto [newImageBytes, supportedFormat] = copyToDestinationFormat({ imageBytes }, destination.texture->format(), rows, needsYFlip, needsPremultipliedAlpha, sourceX, sourceY);
+        auto [newImageBytes, supportedFormat] = copyToDestinationFormat(PixelBytes { imageBytes }, destination.texture->format(), rows, needsYFlip, needsPremultipliedAlpha, sourceX, sourceY);
 #else
         auto [newImageBytes, supportedFormat] = GPUQueueImageBytes { };
 #endif
@@ -1044,7 +1044,7 @@ ExceptionOr<void> GPUQueue::drawSnapshotToTexture(const CanvasElementSnapshot& s
 
         Ref destinationTexture = destination.texture;
 #if PLATFORM(COCOA)
-        auto [newImageBytes, supportedFormat] = copyToDestinationFormat({ imageBytes }, destinationTexture->format(), rows, false, needsPremultipliedAlpha, 0, 0);
+        auto [newImageBytes, supportedFormat] = copyToDestinationFormat(PixelBytes { imageBytes }, destinationTexture->format(), rows, false, needsPremultipliedAlpha, 0, 0);
 #else
         auto [newImageBytes, supportedFormat] = GPUQueueImageBytes { };
 #endif

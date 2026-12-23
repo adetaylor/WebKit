@@ -377,11 +377,13 @@ final class HTMLConstructionSite {
         fileprivate let document: WebCore.Document?
     }
 
-    /// Starts a call from `parser`. A nested call (document.write from script the call runs) starts its own.
-    func enter(_ parser: WebCore.HTMLDocumentParser) -> SavedCall {
+    /// Starts a call from `parser`.
+    ///
+    /// A nested call (`document.write` from script the call runs) starts its own.
+    func enter(_ parser: WebCore.HTMLDocumentParser, _ document: WebCore.Document?) -> SavedCall {
         let saved = SavedCall(parser: parserForCall, document: documentForCall)
         parserForCall = parser
-        documentForCall = fragmentDocument ?? parser.document()!
+        documentForCall = fragmentDocument ?? document
         return saved
     }
 

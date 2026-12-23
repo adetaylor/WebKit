@@ -54,6 +54,7 @@ private func ipcDomain(_ domain: WebCore.RegistrableDomain) -> IPCTypes.Registra
 
 // FIXME: (rdar://193769594) WebsiteDataStore::client() is a LIFETIME_BOUND accessor of a shared reference that returns a shared
 // reference, which makes every Swift call unsafe.
+@MainActor
 private func client(of store: WebKit.WebsiteDataStore) -> WebKit.WebsiteDataStoreClient {
     // Safe because the caller holds the store, which owns the client, for the whole call; only the client, which Swift retains, escapes.
     unsafe store.client()

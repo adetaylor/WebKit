@@ -26,6 +26,7 @@
 #pragma once
 
 #include <JavaScriptCore/JSCBuiltins.h>
+#include <JavaScriptCore/JSExportMacros.h>
 #include <cstdint>
 
 namespace JSC {
@@ -156,7 +157,7 @@ class JSGlobalObject;
 
 
 #define DECLARE_LINK_TIME_CONSTANT(name, code) name,
-enum class LinkTimeConstant : int32_t {
+enum class JSC_SWIFT_CLOSED_ENUM LinkTimeConstant : int32_t {
     JSC_FOREACH_LINK_TIME_CONSTANTS(DECLARE_LINK_TIME_CONSTANT)
 };
 #undef DECLARE_LINK_TIME_CONSTANT

@@ -248,9 +248,12 @@ private struct VideoFrameTable {
 // The frames of a RemoteVideoFrameObjectHeap, for any thread, which its Swift readers and producers use directly, and the
 // target of its messages, which its generated forwarder dispatches on the heap's work queue.
 final class VideoFrameHeap: Sendable {
-    fileprivate let frames = Mutex(VideoFrameTable())
-    // Whether the heap has stopped its messages, on the main thread.
-    fileprivate let isClosed = Atomic<Bool>(false)
+    private enum HeapState {
+        case open(VideoFrameTable)
+        case closed
+    }
+
+    private let heapState = Mutex(HeapState.open(VideoFrameTable()))
     #if WTF_PLATFORM_COCOA
     // The heap queue's reader of the frames the web process shares, and the writer of the frames it reads back, which
     // removeAll() disables on any thread.
@@ -262,7 +265,15 @@ final class VideoFrameHeap: Sendable {
     #endif
 
     fileprivate func add(_ reference: VideoFrameReference, _ frame: HeapFrame) {
-        let (_, waiters) = frames.withLock { ($0.add(reference, frame), $0.takeWaiters()) }
+        let waiters = heapState.withLock { state -> [DispatchSemaphore] in
+            guard case .open(var table) = state else {
+                return []
+            }
+            _ = table.add(reference, frame)
+            let waiters = table.takeWaiters()
+            state = .open(table)
+            return waiters
+        }
         for waiter in waiters {
             waiter.signal()
         }
@@ -272,7 +283,53 @@ final class VideoFrameHeap: Sendable {
         #if WTF_PLATFORM_COCOA
         writer.disable()
         #endif
-        let (_, waiters) = frames.withLock { ($0.removeAll(), $0.takeWaiters()) }
+        let waiters = heapState.withLock { state -> [DispatchSemaphore] in
+            guard case .open(var table) = state else {
+                return []
+            }
+            _ = table.removeAll()
+            let waiters = table.takeWaiters()
+            state = .open(table)
+            return waiters
+        }
+        for waiter in waiters {
+            waiter.signal()
+        }
+    }
+
+    var isClosed: Bool {
+        heapState.withLock {
+            if case .closed = $0 {
+                return true
+            }
+            return false
+        }
+    }
+
+    func beginClose() -> Bool {
+        heapState.withLock { state in
+            if case .closed = state {
+                return false
+            }
+            return true
+        }
+    }
+
+    func finishClose() {
+        #if WTF_PLATFORM_COCOA
+        writer.disable()
+        #endif
+        let waiters = heapState.withLock { state -> [DispatchSemaphore] in
+            switch state {
+            case .closed:
+                return []
+            case .open(var table):
+                _ = table.removeAll()
+                let waiters = table.takeWaiters()
+                state = .closed
+                return waiters
+            }
+        }
         for waiter in waiters {
             waiter.signal()
         }
@@ -284,32 +341,57 @@ final class VideoFrameHeap: Sendable {
     fileprivate func read(_ reference: VideoFrameReference) -> HeapFrame? {
         let timeout = WebKit.remoteVideoFrameReadTimeoutSeconds(reference.identifier)
         guard timeout > 0 else {
-            return frames.withLock { $0.read(reference) }
+            return heapState.withLock { state in
+                guard case .open(var table) = state else {
+                    return nil
+                }
+                let result = table.read(reference)
+                state = .open(table)
+                return result
+            }
         }
         let deadline = DispatchTime.now() + timeout
         while true {
             let waiter = DispatchSemaphore(value: 0)
-            let frame: HeapFrame?? = frames.withLock { table in
-                if let frame = table.read(reference) {
-                    return .some(frame)
+            let frame: HeapFrame?? = heapState.withLock { state in
+                switch state {
+                case .closed:
+                    return .some(nil)
+                case .open(var table):
+                    if let frame = table.read(reference) {
+                        state = .open(table)
+                        return .some(frame)
+                    }
+                    table.addWaiter(waiter)
+                    state = .open(table)
+                    return .none
                 }
-                table.addWaiter(waiter)
-                return .none
             }
             if let frame {
                 return frame
             }
             if waiter.wait(timeout: deadline) == .timedOut {
-                return frames.withLock { table in
+                return heapState.withLock { state in
+                    guard case .open(var table) = state else {
+                        return nil
+                    }
                     table.removeWaiter(waiter)
-                    return table.read(reference)
+                    let result = table.read(reference)
+                    state = .open(table)
+                    return result
                 }
             }
         }
     }
 
     fileprivate func release(_ reference: VideoFrameReference, pendingReads: UInt64) {
-        _ = frames.withLock { $0.remove(reference, pendingReads: pendingReads) }
+        heapState.withLock { state in
+            guard case .open(var table) = state else {
+                return
+            }
+            _ = table.remove(reference, pendingReads: pendingReads)
+            state = .open(table)
+        }
     }
 
     func releaseVideoFrame(connection: IPC.Connection, write: IPCTypes.RemoteVideoFrameWriteReference) {
@@ -486,7 +568,7 @@ extension WebKit.RemoteVideoFrameObjectHeap {
     static func destroySwiftState(_ swiftState: UInt) {
         // Safety: swiftState is the address that createSwiftState() retained, which is released only here.
         let state = unsafe Unmanaged<VideoFrameHeap>.fromOpaque(stateAddress(swiftState)).takeRetainedValue()
-        assert(state.isClosed.load(ordering: .sequentiallyConsistent))
+        assert(state.isClosed)
     }
 
     private static func stateAddress(_ swiftState: UInt) -> UnsafeMutableRawPointer {
@@ -544,11 +626,11 @@ extension WebKit.RemoteVideoFrameObjectHeap {
     func close() {
         assert(WTF.isMainThread())
         let state = self.state
-        if state.isClosed.exchange(true, ordering: .sequentiallyConsistent) {
+        guard state.beginClose() else {
             return
         }
         stopReceivingMessages()
-        state.removeAll()
+        state.finishClose()
     }
 
     #if WTF_PLATFORM_COCOA

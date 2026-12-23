@@ -560,6 +560,9 @@ WebProcessProxy::~WebProcessProxy()
     RELEASE_ASSERT(isMainThreadOrCheckDisabled());
     WEBPROCESSPROXY_RELEASE_LOG(Process, "destructor:");
 
+    ResponsivenessTimer::Client::weakPtrFactory().revokeAll();
+    IPC::Connection::Client::weakPtrFactory().revokeAll();
+
 #if ENABLE(OFFSCREEN_CANVAS) && ENABLE(GPU_PROCESS)
     removeOffscreenCanvasPlaceholdersForProcess(coreProcessIdentifier());
 #endif

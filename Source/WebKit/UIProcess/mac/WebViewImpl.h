@@ -205,6 +205,12 @@ namespace WebKit {
 
 class PageClient;
 class PageClientImpl;
+
+struct PageClientSwiftRefDerefTraits {
+    static PageClient* refIfNotNull(PageClient*);
+    static PageClient& ref(PageClient&);
+    static void derefIfNotNull(PageClient*);
+};
 class DrawingAreaProxy;
 class MediaSessionCoordinatorProxyPrivate;
 #if ENABLE(MAC_GESTURE_EVENTS)
@@ -306,7 +312,7 @@ private:
     static void dispatchOnMainRunLoopWithCandidatesForSwift(NSInteger sequenceNumber, NSArray<NSTextCheckingResult *> * _Nonnull candidates, NS_SWIFT_UI_ACTOR void (^ _Nonnull)(NSInteger sequenceNumber, NSArray<NSTextCheckingResult *> * _Nonnull candidates)) NS_SWIFT_NONISOLATED;
 };
 
-class SWIFT_PRIVATE_FILEID("WebKit/WebViewImpl.swift") WebViewImpl final : public CanMakeWeakPtr<WebViewImpl>, public CanMakeCheckedPtr<WebViewImpl> {
+class SWIFT_PRIVATE_FILEID("WebKit/WebViewImpl.swift") WebViewImpl final : public RefCounted<WebViewImpl>, public CanMakeWeakPtr<WebViewImpl>, public CanMakeCheckedPtr<WebViewImpl> {
     WTF_MAKE_NONCOPYABLE(WebViewImpl);
     WTF_MAKE_TZONE_ALLOCATED(WebViewImpl);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(WebViewImpl);
@@ -314,6 +320,7 @@ public:
     // FIXME: Swift does not honor SWIFT_UNSAFE on a constructor.
 #ifndef __swift__
     WebViewImpl(WKWebView *, WebProcessPool&, Ref<API::PageConfiguration>&&);
+    PageClient& pageClientForTesting() const { return m_pageClient.get(); }
 #endif
 
     ~WebViewImpl();
@@ -1151,7 +1158,7 @@ private:
 #endif
 
     WeakObjCPtr<WKWebView> m_view;
-    SWIFT_UNSAFE const UniqueRef<PageClient> m_pageClient;
+    SWIFT_UNSAFE const Ref<PageClient, RawPtrTraits<PageClient>, PageClientSwiftRefDerefTraits> m_pageClient;
     SWIFT_UNSAFE const Ref<WebPageProxy> m_page;
 
     bool m_willBecomeFirstResponderAgain { false };
@@ -1376,10 +1383,14 @@ private:
     SWIFT_UNSAFE const RetainPtr<WKTextSelectionController> m_textSelectionController;
 #endif
 
+public:
+    SWIFT_UNSAFE void ref() const { RefCounted<WebViewImpl>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<WebViewImpl>::deref(); }
+private:
 #if ENABLE(AX_CUSTOM_COLOR_MODE)
     SWIFT_UNSAFE const RetainPtr<WKAXCustomColorModePreferencesController> m_axCustomColorModeControlsController;
 #endif
-} SWIFT_SHARED_REFERENCE(incrementCheckedPtrCountOnWebViewImpl, decrementCheckedPtrCountOnWebViewImpl) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT NS_SWIFT_UI_ACTOR NS_SWIFT_SUPPRESS_SENDABLE;
+} SWIFT_SHARED_REFERENCE(retainWebViewImpl, releaseWebViewImpl) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT NS_SWIFT_UI_ACTOR NS_SWIFT_SUPPRESS_SENDABLE;
 
 using WeakPtrWebViewImpl = WeakPtr<WebViewImpl>;
 
@@ -1395,16 +1406,14 @@ inline WeakPtrWebViewImpl makeWeakPtr(WebViewImpl& impl)
 
 } // namespace WebKit::CxxInteropSupport
 
-// FIXME: (rdar://173210238) Use `SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount)` when possible.
-
-SWIFT_UNSAFE inline void incrementCheckedPtrCountOnWebViewImpl(WebKit::WebViewImpl* obj)
+SWIFT_UNSAFE inline void retainWebViewImpl(WebKit::WebViewImpl* obj)
 {
-    obj->incrementCheckedPtrCount();
+    obj->ref();
 }
 
-SWIFT_UNSAFE inline void decrementCheckedPtrCountOnWebViewImpl(WebKit::WebViewImpl* obj)
+SWIFT_UNSAFE inline void releaseWebViewImpl(WebKit::WebViewImpl* obj)
 {
-    obj->decrementCheckedPtrCount();
+    obj->deref();
 }
 
 #endif // PLATFORM(MAC)

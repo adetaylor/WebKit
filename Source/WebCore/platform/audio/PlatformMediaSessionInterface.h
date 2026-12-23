@@ -134,8 +134,8 @@ public:
     USING_CAN_MAKE_WEAKPTR(CanMakeWeakPtr<PlatformMediaSessionInterface>);
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
-    void ref() const final { RefCountedAndCanMakeWeakPtr::ref(); }
-    void deref() const final { RefCountedAndCanMakeWeakPtr::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCountedAndCanMakeWeakPtr::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCountedAndCanMakeWeakPtr::deref(); }
 #endif
 
     virtual void setActive(bool) = 0;

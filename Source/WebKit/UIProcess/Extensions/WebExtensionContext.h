@@ -197,8 +197,8 @@ public:
 
     virtual ~WebExtensionContext();
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::WebExtensionContext>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::WebExtensionContext>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::WebExtensionContext>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::WebExtensionContext>::deref(); }
 
     static String stateFileName()
     {

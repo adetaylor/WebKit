@@ -260,8 +260,8 @@ public:
     PageClient() = default;
     virtual ~PageClient() { }
 
-    void ref() { refView(); }
-    void deref() { derefView(); }
+    SWIFT_UNSAFE void ref() { refView(); }
+    SWIFT_UNSAFE void deref() { derefView(); }
 
     // Create a new drawing area proxy for the given page.
     virtual Ref<DrawingAreaProxy> createDrawingAreaProxy(WebProcessProxy&) = 0;

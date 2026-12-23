@@ -424,9 +424,7 @@ OTHER_SWIFT_FLAGS = $(inherited) $(WK_INSTALLED_MODULE_MAP_FLAGS) -Xcc -std=c++2
 // Swift zero-initializes a C++ type with no default constructor and only warns that this is deprecated; such a
 // value can hold a null pointer the type never allows. A Sendable closure capturing C++ state is also only a warning.
 // A call to main-actor C++ from a nonisolated context is also only a warning.
-// DeprecatedDeclaration is a warning: the open-source toolchain's SafeInteropWrappers deprecates the __<name>Unsafe()
-// accessors this target calls (WebBackForwardList.swift, WebPageProxy.swift) in favour of their safe <name>() wrappers.
-WK_SWIFT_ERROR_FLAGS = -Wwarning DeprecatedDeclaration -Werror SendableClosureCaptures -Werror ActorIsolatedCall;
+WK_SWIFT_ERROR_FLAGS = $(WK_SWIFT_DEPRECATED_DECLARATION_ERROR_FLAGS) -Werror SendableClosureCaptures -Werror ActorIsolatedCall;
 // Swift's importer reads C++ headers' bounds attributes, as in the CMake build (WebKitSwiftFlags.cmake).
 WK_SWIFT_BOUNDS_SAFETY_ATTRIBUTES_FLAGS = -Xcc -fexperimental-bounds-safety-attributes -Xcc -fexperimental-late-parse-attributes;
 

@@ -165,7 +165,11 @@ final class RemoteRenderingBackendResources {
 // A recording that another thread let go of, for the work queue to release. @unchecked Sendable: only the work queue uses it
 // after this.
 private struct PendingRecordingRelease: @unchecked Sendable {
-    let recording: RemoteCGRendererRecording
+    var recording: RemoteCGRendererRecording
+
+    init(recording: consuming RemoteCGRendererRecording) {
+        self.recording = recording
+    }
 }
 #endif
 
@@ -555,10 +559,38 @@ extension WebKit.RemoteRenderingBackend {
         return true
     }
 
+    fileprivate static func enqueuePendingRelease(
+        _ recording: consuming RemoteCGRendererRecording,
+        into pendingReleases: borrowing Mutex<[PendingRecordingRelease]>
+    ) {
+        var release: PendingRecordingRelease? = PendingRecordingRelease(recording: consume recording)
+        pendingReleases.withLock { list in
+            if let taken = release.take() {
+                list.append(consume taken)
+            }
+        }
+    }
+
+    static func verifyConsumingPendingReleaseTransfersUniqueReferenceForTesting() -> Bool {
+        let recorder = RemoteCGRendererRecorder(
+            resources: RemoteCGRendererResources.forReplay(),
+            displayLists: RemoteCGRendererDisplayLists(backendResources: nil),
+            videoFrameSources: nil
+        )
+        let recording = recorder.takeRecording()
+        let pendingReleases = Mutex<[PendingRecordingRelease]>([])
+        enqueuePendingRelease(consume recording, into: pendingReleases)
+        return pendingReleases.withLock { list in
+            guard list.count == 1 else {
+                return false
+            }
+            return isKnownUniquelyReferenced(&list[0].recording)
+        }
+    }
+
     // Lets go of a recording of a snapshot frame on the work queue, from any thread.
-    func releaseOnWorkQueue(_ recording: RemoteCGRendererRecording) {
-        let release = PendingRecordingRelease(recording: recording)
-        state.pendingReleases.withLock { $0.append(release) }
+    func releaseOnWorkQueue(_ recording: consuming RemoteCGRendererRecording) {
+        Self.enqueuePendingRelease(consume recording, into: state.pendingReleases)
         scheduleSwiftReleases()
     }
 

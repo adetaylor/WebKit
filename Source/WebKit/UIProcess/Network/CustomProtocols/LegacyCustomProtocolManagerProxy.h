@@ -63,8 +63,8 @@ public:
     void didFailWithError(LegacyCustomProtocolID, const WebCore::ResourceError&);
     void didFinishLoading(LegacyCustomProtocolID);
 
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
 private:
     // IPC::MessageReceiver

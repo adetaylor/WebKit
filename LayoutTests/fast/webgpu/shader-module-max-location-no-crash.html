@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>WebGPU ShaderModule @location(0xffffffffu) does not crash GPUProcess</title>
+</head>
+<body>
+<pre id="out"></pre>
+<script>
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    testRunner.waitUntilDone();
+}
+
+async function run() {
+    if (!navigator.gpu) {
+        document.getElementById("out").textContent = "PASS";
+        if (window.testRunner)
+            testRunner.notifyDone();
+        return;
+    }
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) {
+        document.getElementById("out").textContent = "PASS";
+        if (window.testRunner)
+            testRunner.notifyDone();
+        return;
+    }
+    const device = await adapter.requestDevice();
+    device.pushErrorScope("validation");
+    device.createShaderModule({
+        code: "@vertex fn vs(@location(0) a: f32, @location(0xfffffffeu) b: f32, @location(0xffffffffu) c: f32) -> @builtin(position) vec4f { return vec4f(a + b + c); }"
+    });
+    await device.popErrorScope();
+    document.getElementById("out").textContent = "PASS";
+    if (window.testRunner)
+        testRunner.notifyDone();
+}
+run().catch(err => {
+    document.getElementById("out").textContent = "FAIL: " + err;
+    if (window.testRunner)
+        testRunner.notifyDone();
+});
+</script>
+</body>
+</html>

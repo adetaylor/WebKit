@@ -47,29 +47,59 @@ inline uint8_t mediaParserEmptyMutableBytes[1] { };
 
 // Borrowed for one call from C++ into Swift; Swift reads span() as a lifetime-checked Span. The accessors and helpers
 // are ALWAYS_INLINE because Swift's optimizer leaves imported C++ functions out of line otherwise (Release builds).
-struct SWIFT_VIEW MediaParserBytes {
-    std::span<const uint8_t> bytes;
-    ALWAYS_INLINE std::span<const uint8_t> span() const LIFETIME_BOUND { return bytes.empty() ? std::span { mediaParserEmptyBytes }.first<0>() : bytes; }
+struct SWIFT_VIEW SWIFT_NONSENDABLE MediaParserBytes {
+    MediaParserBytes() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT MediaParserBytes(std::span<const uint8_t> bytes LIFETIME_BOUND)
+        : m_bytes(bytes)
+    {
+    }
+    ALWAYS_INLINE std::span<const uint8_t> span() const LIFETIME_BOUND { return m_bytes.empty() ? std::span { mediaParserEmptyBytes }.first<0>() : m_bytes; }
+
+private:
+    std::span<const uint8_t> m_bytes;
 };
 
-struct SWIFT_VIEW MediaParserLatin1 {
-    std::span<const Latin1Character> characters;
-    ALWAYS_INLINE std::span<const uint8_t> span() const LIFETIME_BOUND { return characters.empty() ? std::span { mediaParserEmptyBytes }.first<0>() : byteCast<uint8_t>(characters); }
+struct SWIFT_VIEW SWIFT_NONSENDABLE MediaParserLatin1 {
+    MediaParserLatin1() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT MediaParserLatin1(std::span<const Latin1Character> characters LIFETIME_BOUND)
+        : m_characters(characters)
+    {
+    }
+    ALWAYS_INLINE std::span<const uint8_t> span() const LIFETIME_BOUND { return m_characters.empty() ? std::span { mediaParserEmptyBytes }.first<0>() : byteCast<uint8_t>(m_characters); }
+
+private:
+    std::span<const Latin1Character> m_characters;
 };
 
-struct SWIFT_VIEW MediaParserUTF16 {
-    std::span<const char16_t> characters;
-    ALWAYS_INLINE std::span<const char16_t> span() const LIFETIME_BOUND { return characters.empty() ? std::span { mediaParserEmptyUTF16 }.first<0>() : characters; }
+struct SWIFT_VIEW SWIFT_NONSENDABLE MediaParserUTF16 {
+    MediaParserUTF16() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT MediaParserUTF16(std::span<const char16_t> characters LIFETIME_BOUND)
+        : m_characters(characters)
+    {
+    }
+    ALWAYS_INLINE std::span<const char16_t> span() const LIFETIME_BOUND { return m_characters.empty() ? std::span { mediaParserEmptyUTF16 }.first<0>() : m_characters; }
+
+private:
+    std::span<const char16_t> m_characters;
 };
 
 // A string of either width, borrowed for one call from C++ into Swift, which reads span8() if is8Bit and span16()
 // otherwise.
-struct SWIFT_VIEW MediaParserText {
-    std::span<const Latin1Character> characters8;
-    std::span<const char16_t> characters16;
+struct SWIFT_VIEW SWIFT_NONSENDABLE MediaParserText {
+    MediaParserText() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT MediaParserText(std::span<const Latin1Character> characters8 LIFETIME_BOUND, std::span<const char16_t> characters16 LIFETIME_BOUND, bool is8BitValue)
+        : is8Bit(is8BitValue)
+        , m_characters8(characters8)
+        , m_characters16(characters16)
+    {
+    }
     bool is8Bit { true };
-    ALWAYS_INLINE std::span<const uint8_t> span8() const LIFETIME_BOUND { return characters8.empty() ? std::span { mediaParserEmptyBytes }.first<0>() : byteCast<uint8_t>(characters8); }
-    ALWAYS_INLINE std::span<const char16_t> span16() const LIFETIME_BOUND { return characters16.empty() ? std::span { mediaParserEmptyUTF16 }.first<0>() : characters16; }
+    ALWAYS_INLINE std::span<const uint8_t> span8() const LIFETIME_BOUND { return m_characters8.empty() ? std::span { mediaParserEmptyBytes }.first<0>() : byteCast<uint8_t>(m_characters8); }
+    ALWAYS_INLINE std::span<const char16_t> span16() const LIFETIME_BOUND { return m_characters16.empty() ? std::span { mediaParserEmptyUTF16 }.first<0>() : m_characters16; }
+
+private:
+    std::span<const Latin1Character> m_characters8;
+    std::span<const char16_t> m_characters16;
 };
 
 inline MediaParserText mediaParserText(const StringView& string LIFETIME_BOUND)
@@ -135,7 +165,7 @@ inline String makeStringFromShortString(const MediaParserShortString& string)
 // mutableSpan() lends its characters, zeroed, and takeString() hands it over.
 // The span always points into m_string's own buffer, and is empty once the String has been taken or moved out. It is
 // noncopyable, so no other buffer lends the same characters.
-class SWIFT_SELF_CONTAINED SWIFT_NONCOPYABLE MediaParserLatin1StringBuffer {
+class SWIFT_SELF_CONTAINED SWIFT_NONCOPYABLE SWIFT_NONSENDABLE MediaParserLatin1StringBuffer {
     WTF_MAKE_NONCOPYABLE(MediaParserLatin1StringBuffer);
 public:
     explicit MediaParserLatin1StringBuffer(unsigned length)
@@ -201,7 +231,7 @@ ALWAYS_INLINE void appendTrackEdit(MediaParserTrackEditVector& vector, MediaPars
 // The kinds of MIME type that MIMESniffer.swift finds, which MIMESniffer.cpp names a string for. None is no type.
 // FIXME: Return the String from Swift when a @cxx @implementation can return a literal as fast as these kind codes do: Swift
 // could build the String from an ASCIILiteral, but the kind code was measured faster.
-enum class MIMESnifferAudioVideoType : uint8_t {
+enum class SWIFT_CLOSED_ENUM MIMESnifferAudioVideoType : uint8_t {
     None,
     Aiff,
     Mpeg,
@@ -214,7 +244,7 @@ enum class MIMESnifferAudioVideoType : uint8_t {
     Webm,
 };
 
-enum class MIMESnifferModelType : uint8_t {
+enum class SWIFT_CLOSED_ENUM MIMESnifferModelType : uint8_t {
     None,
     Usd,
     Usdz,

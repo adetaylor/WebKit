@@ -68,8 +68,8 @@ public:
     // They don't send DOM mutation events or handle reparenting.
     // However, arbitrary code may be run by beforeload handlers.
     SWIFT_UNSAFE void parserAppendChild(Node&);
-    void parserAppendChildIntoIsolatedTree(Node&);
-    void parserNotifyChildrenChanged();
+    SWIFT_UNSAFE void parserAppendChildIntoIsolatedTree(Node&);
+    SWIFT_UNAVAILABLE_IN_SWIFT void parserNotifyChildrenChanged();
     SWIFT_UNSAFE void parserRemoveChild(Node&);
     SWIFT_UNSAFE void parserInsertBefore(Node& newChild, Node& refChild);
 

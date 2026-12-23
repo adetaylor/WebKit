@@ -49,6 +49,7 @@
 #include <WebCore/StylePrimitiveNumericTypes+EvaluationMinimum.h>
 #include <WebCore/TransformState.h>
 #include <WebCore/TransformationMatrix.h>
+#include <WebCore/VisibleRectContext.h>
 #include <span>
 #include <wtf/SwiftBridging.h>
 #include <wtf/text/TextStream.h>
@@ -61,7 +62,32 @@ class RenderObject;
 
 // FIXME: Drop TransformStateView and TextStreamView when WebKit's C++ callers of
 // TransformState and TextStream move to Swift.
-class SWIFT_VIEW TransformStateView {
+// Safety: VisibleRectContextView is non-escapable (SWIFT_VIEW), non-Sendable (SWIFT_NONSENDABLE),
+// non-default-constructible, and bound via LIFETIME_BOUND to a stack VisibleRectContext& that outlives
+// every NOESCAPE traversal call; its raw m_context pointer is SWIFT_UNAVAILABLE_IN_SWIFT.
+class SWIFT_VIEW SWIFT_NONSENDABLE SWIFT_SAFE VisibleRectContextView {
+public:
+    VisibleRectContextView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit VisibleRectContextView(const VisibleRectContext& context LIFETIME_BOUND)
+        : m_context(&context)
+    {
+    }
+
+    SWIFT_UNAVAILABLE_IN_SWIFT
+    const VisibleRectContext& operator*() const LIFETIME_BOUND
+    {
+        return *m_context;
+    }
+
+    uint8_t optionsRaw() const { return m_context->options.toRaw(); }
+    bool hasScrollContainerClipRectAdjuster() const { return static_cast<bool>(m_context->scrollContainerClipRectAdjuster); }
+    std::optional<LayoutRect> adjustScrollContainerClipRect(const RenderBox& scrollContainer, LayoutRect scrollportRect) const;
+
+private:
+    const VisibleRectContext* m_context;
+};
+
+class SWIFT_VIEW SWIFT_NONSENDABLE TransformStateView {
 public:
     TransformStateView() = delete;
     explicit TransformStateView(TransformState& state LIFETIME_BOUND)
@@ -109,7 +135,7 @@ private:
     TransformState* m_state;
 };
 
-class SWIFT_VIEW HitTestLocationView {
+class SWIFT_VIEW SWIFT_NONSENDABLE HitTestLocationView {
 public:
     HitTestLocationView() = delete;
     explicit HitTestLocationView(const HitTestLocation& location LIFETIME_BOUND)
@@ -136,7 +162,7 @@ private:
     const HitTestLocation* m_location;
 };
 
-class SWIFT_VIEW TextStreamView {
+class SWIFT_VIEW SWIFT_NONSENDABLE TextStreamView {
 public:
     TextStreamView() = delete;
     explicit TextStreamView(WTF::TextStream& stream LIFETIME_BOUND)
@@ -545,8 +571,6 @@ ALWAYS_INLINE bool RenderObject::isWritingModeRootForObject() const
     const auto* el = dynamicDowncast<RenderElement>(*this);
     return el && el->isWritingModeRoot();
 }
-ALWAYS_INLINE LayoutSize RenderObject::boxLocationOffsetForObject() const { return uncheckedDowncast<const RenderBox>(*this).locationOffset(); }
-ALWAYS_INLINE LayoutSize RenderObject::boxLayerOffsetForInFlowPositionForObject() const { return uncheckedDowncast<const RenderBoxModelObject>(*this).layerOffsetForInFlowPosition(); }
 
 ALWAYS_INLINE bool RenderElement::documentPrintingForElement() const { return document().printing(); }
 ALWAYS_INLINE bool RenderElement::layerBasedSVGEngineEnabledForElement() const { return document().settings().layerBasedSVGEngineEnabled(); }

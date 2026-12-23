@@ -61,7 +61,7 @@ extension WebCore.IDBTransaction {
     @implementation
     public func abortDueToFailedRequest(_ error: WebCore.DOMException) {
         logIndexedDB("IDBTransaction::abortDueToFailedRequest")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if isFinishedOrFinishing() {
             return
@@ -76,7 +76,7 @@ extension WebCore.IDBTransaction {
     @implementation
     public func abort() -> WebCore.IDBVoidResult {
         logIndexedDB("IDBTransaction::abort")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if isFinishedOrFinishing() {
             return .init(
@@ -112,7 +112,7 @@ extension WebCore.IDBTransaction {
     @implementation
     public func commit() -> WebCore.IDBVoidResult {
         logIndexedDB("IDBTransaction::commit")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if !isActive() {
             return .init(
@@ -146,7 +146,7 @@ extension WebCore.IDBTransaction {
     @implementation
     public func didAbort(_ error: WebCore.IDBError) {
         logIndexedDB("IDBTransaction::didAbort")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_state == .Finished {
             return
@@ -162,7 +162,7 @@ extension WebCore.IDBTransaction {
     @implementation
     public func establishOnServer() {
         logIndexedDB("IDBTransaction::establishOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         connectionProxy().establishTransaction(self)
     }
@@ -182,7 +182,7 @@ extension WebCore.IDBTransaction {
     @cxx
     @implementation
     public func deactivate() {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         if m_state == .Active {
             m_state = .Inactive
         }
@@ -198,7 +198,7 @@ extension WebCore.IDBTransaction {
         _ keyRange: WebCore.IDBKeyRangeData
     ) {
         logIndexedDB("IDBTransaction::getCountOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         connectionProxy().getCount(operation, keyRange)
     }
@@ -211,7 +211,7 @@ extension WebCore.IDBTransaction {
         _ info: WebCore.IDBObjectStoreInfo
     ) {
         logIndexedDB("IDBTransaction::createObjectStoreOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(isVersionChange())
 
         connectionProxy().createObjectStore(operation, info)
@@ -226,7 +226,7 @@ extension WebCore.IDBTransaction {
         _ newName: WTF.String
     ) {
         logIndexedDB("IDBTransaction::renameObjectStoreOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(isVersionChange())
 
         connectionProxy().renameObjectStore(operation, objectStoreIdentifier, newName)
@@ -240,7 +240,7 @@ extension WebCore.IDBTransaction {
         _ info: WebCore.IDBIndexInfo
     ) {
         logIndexedDB("IDBTransaction::createIndexOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(isVersionChange())
 
         operation.setNextRequestCanGoToServer(false)
@@ -257,7 +257,7 @@ extension WebCore.IDBTransaction {
         _ newName: WTF.String
     ) {
         logIndexedDB("IDBTransaction::renameIndexOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(isVersionChange())
 
         connectionProxy().renameIndex(operation, objectStoreIdentifier, indexIdentifier, newName)
@@ -271,7 +271,7 @@ extension WebCore.IDBTransaction {
         _ info: WebCore.IDBCursorInfo
     ) {
         logIndexedDB("IDBTransaction::openCursorOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         connectionProxy().openCursor(operation, info)
     }
@@ -284,7 +284,7 @@ extension WebCore.IDBTransaction {
         _ getAllRecordsData: WebCore.IDBGetAllRecordsData
     ) {
         logIndexedDB("IDBTransaction::getAllRecordsOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         connectionProxy().getAllRecords(operation, getAllRecordsData)
     }
@@ -297,7 +297,7 @@ extension WebCore.IDBTransaction {
         _ getRecordData: WebCore.IDBGetRecordData
     ) {
         logIndexedDB("IDBTransaction::getRecordOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         connectionProxy().getRecord(operation, getRecordData)
     }
@@ -310,7 +310,7 @@ extension WebCore.IDBTransaction {
         _ keyRange: WebCore.IDBKeyRangeData
     ) {
         logIndexedDB("IDBTransaction::deleteRecordOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         connectionProxy().deleteRecord(operation, keyRange)
     }
@@ -323,7 +323,7 @@ extension WebCore.IDBTransaction {
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier
     ) {
         logIndexedDB("IDBTransaction::clearObjectStoreOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         connectionProxy().clearObjectStore(operation, objectStoreIdentifier)
     }
@@ -336,7 +336,7 @@ extension WebCore.IDBTransaction {
         _ objectStoreName: WTF.String
     ) {
         logIndexedDB("IDBTransaction::deleteObjectStoreOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(isVersionChange())
 
         connectionProxy().deleteObjectStore(operation, objectStoreName)
@@ -351,85 +351,35 @@ extension WebCore.IDBTransaction {
         _ indexName: WTF.String
     ) {
         logIndexedDB("IDBTransaction::deleteIndexOnServer")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(isVersionChange())
 
         connectionProxy().deleteIndex(operation, objectStoreIdentifier, indexName)
     }
 }
 
-/// The Swift closures of one transaction operation, which the operation owns through its token in the table.
-private final class TransactionOperationClosures {
-    let perform: (WebCore.IDBClient.TransactionOperation) -> Void
-    let complete: ((WebCore.IDBResultData) -> Void)?
-
-    init(
-        perform: @escaping (WebCore.IDBClient.TransactionOperation) -> Void,
-        complete: ((WebCore.IDBResultData) -> Void)?
-    ) {
-        self.perform = perform
-        self.complete = complete
-    }
-}
-
-/// Every live operation's closures by token, under one lock: makeOperation adds the entry and the operation's destruction,
-/// which can run on the thread of the last reference to the operation, removes it.
-///
-/// Every region under the lock is map operations only: a closure runs, and is released, after the lock is released.
-private final class TransactionOperationTable: @unchecked Sendable {
-    private let lock = Mutex<Void>(())
-    private var entries: [UInt64: TransactionOperationClosures] = [:]
-    private var nextToken: UInt64 = 1
-
-    func add(_ closures: TransactionOperationClosures) -> UInt64 {
-        lock.withLock { _ in
-            let token = nextToken
-            nextToken += 1
-            entries[token] = closures
-            return token
-        }
-    }
-
-    func closures(of token: UInt64) -> TransactionOperationClosures? {
-        lock.withLock { _ in entries[token] }
-    }
-
-    func remove(_ token: UInt64) -> TransactionOperationClosures? {
-        lock.withLock { _ in entries.removeValue(forKey: token) }
-    }
-}
-
 private let transactionOperations = TransactionOperationTable()
 
 extension WebCore.IDBTransaction {
-    private static func closures(of token: UInt64) -> TransactionOperationClosures {
-        // The operation holds its token until it has dropped both functions, and only then removes the entry.
-        guard let closures = transactionOperations.closures(of: token) else {
-            fatalError("TransactionOperation has no closures")
-        }
-        return closures
-    }
-
     /// Runs the perform closure of the operation with `token`, outside the table's lock.
     @cxx
     @implementation
     public static func performOperation(_ token: UInt64, _ operation: WebCore.IDBClient.TransactionOperation) {
-        closures(of: token).perform(operation)
+        transactionOperations.perform(token, operation)
     }
 
     /// Runs the complete closure of the operation with `token`, outside the table's lock.
     @cxx
     @implementation
     public static func completeOperation(_ token: UInt64, _ result: WebCore.IDBResultData) {
-        closures(of: token).complete?(result)
+        transactionOperations.complete(token, result)
     }
 
     /// Removes the closures of the operation with `token`, which are released after the table's lock; the operation calls it once.
     @cxx
     @implementation
     public static func destroyOperation(_ token: UInt64) {
-        let closures = transactionOperations.remove(token)
-        assert(closures != nil)
+        transactionOperations.destroy(token)
     }
 
     /// Makes an operation of this transaction, for `request` if it has one, that runs `perform` to send it and
@@ -439,7 +389,7 @@ extension WebCore.IDBTransaction {
         complete: ((WebCore.IDBResultData) -> Void)?,
         perform: @escaping (WebCore.IDBClient.TransactionOperation) -> Void
     ) -> WebCore.IDBClient.TransactionOperationRef {
-        let token = transactionOperations.add(TransactionOperationClosures(perform: perform, complete: complete))
+        let token = transactionOperations.add(perform: perform, complete: complete)
         let hasComplete = complete != nil
         // The operation owns the token and calls destroyOperation once, when it has dropped both of its functions.
         return WebCore.IDBClient.createTransactionOperation(self, request, hasComplete, token)
@@ -492,7 +442,7 @@ extension WebCore.IDBTransaction {
         logIndexedDB("IDBTransaction::requestCount (IDBObjectStore)")
         assert(isActive())
         assert(!range.isNull())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.create(requestContext, objectStore, self)
         addRequest(request.get())
@@ -509,7 +459,7 @@ extension WebCore.IDBTransaction {
         logIndexedDB("IDBTransaction::requestCount (IDBIndex)")
         assert(isActive())
         assert(!range.isNull())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.create(requestContext, index, self)
         addRequest(request.get())
@@ -551,7 +501,7 @@ extension WebCore.IDBTransaction {
         logIndexedDB("IDBTransaction::requestDeleteRecord")
         assert(isActive())
         assert(!range.isNull())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.create(requestContext, objectStore, self)
         addRequest(request.get())
@@ -588,7 +538,7 @@ extension WebCore.IDBTransaction {
     public func requestClearObjectStore(_ objectStore: WebCore.IDBObjectStore) -> WebCore.IDBRequestRef {
         logIndexedDB("IDBTransaction::requestClearObjectStore")
         assert(isActive())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.create(requestContext, objectStore, self)
         addRequest(request.get())
@@ -630,7 +580,7 @@ extension WebCore.IDBTransaction {
         logIndexedDB("IDBTransaction::requestGetRecord")
         assert(isActive())
         assert(!getRecordData.keyRangeData.isNull())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let type: WebCore.IndexedDB.ObjectStoreRecordType = getRecordData.type == .KeyAndValue ? .ValueOnly : .KeyOnly
 
@@ -669,7 +619,7 @@ extension WebCore.IDBTransaction {
         logIndexedDB("IDBTransaction::requestGetValue")
         assert(isActive())
         assert(!range.isNull())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.createIndexGet(requestContext, index, type, self)
         addRequest(request.get())
@@ -708,7 +658,7 @@ extension WebCore.IDBTransaction {
     ) -> WebCore.IDBRequestRef {
         logIndexedDB("IDBTransaction::requestGetAllObjectStoreRecords")
         assert(isActive())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.create(requestContext, objectStore, self)
         addRequest(request.get())
@@ -739,7 +689,7 @@ extension WebCore.IDBTransaction {
     ) -> WebCore.IDBRequestRef {
         logIndexedDB("IDBTransaction::requestGetAllIndexRecords")
         assert(isActive())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.create(requestContext, index, self)
         addRequest(request.get())
@@ -781,7 +731,7 @@ extension WebCore.IDBTransaction {
     @implementation
     public func doRequestOpenCursor(_ cursor: WebCore.IDBCursor) -> WebCore.IDBRequestRef {
         assert(isActive())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         let request = WebCore.IDBRequest.create(requestContext, cursor, self)
         let requestObject = request.get()
@@ -839,7 +789,7 @@ extension WebCore.IDBTransaction {
     public func iterateCursor(_ cursor: WebCore.IDBCursor, _ data: WebCore.IDBIterateCursorData) {
         logIndexedDB("IDBTransaction::iterateCursor")
         assert(isActive())
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         guard let request = cursor.request() else {
             preconditionFailure("A cursor being iterated has a request")
         }
@@ -869,7 +819,7 @@ extension WebCore.IDBTransaction {
     @implementation
     public func deleteIndex(_ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier, _ indexName: WTF.String) {
         logIndexedDB("IDBTransaction::deleteIndex")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(isVersionChange())
 
         logIndexedDB(WebCore.LogChannel.IndexedDBOperations()) { stream in

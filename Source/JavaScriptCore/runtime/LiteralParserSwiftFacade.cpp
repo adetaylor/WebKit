@@ -521,7 +521,7 @@ NEVER_INLINE static JSValue parseWithSink(JSGlobalObject* globalObject, CodeBloc
         RELEASE_ASSERT(!scope.exception());
         if constexpr (sinkMode == JSONParseSinkMode::Any)
             RELEASE_ASSERT(state.rangesStack.isEmpty());
-        RELEASE_ASSERT(state.top.kind == JSONParseFrameKind::None && !state.savedFrameCount && state.frames.isEmpty() && state.pendingPropertyNames.isEmpty() && state.elementStack.isEmpty());
+        RELEASE_ASSERT(state.top.kind == JSONParseFrameKind::None && !state.savedFrameCount && state.frames.isEmpty() && state.pendingPropertyNames.isEmpty() && state.elementStack.isEmpty() && !state.pendingObjectValue);
         RELEASE_ASSERT(state.result);
         RELEASE_ASSERT(entry != JSONParseEntry::PrimitiveValue || state.result.isPrimitive());
         RELEASE_ASSERT(entry != JSONParseEntry::Program || !jsonpResults->isEmpty());
@@ -610,5 +610,14 @@ template class JSONParseSink<char16_t, JSONParseSinkMode::Any>;
 
 // Swift moves a noncopyable C++ type that is trivially destructible by copying its bytes, without the move constructor.
 static_assert(!std::is_trivially_destructible_v<JSONParseSink8> && !std::is_trivially_destructible_v<JSONParseSink16> && !std::is_trivially_destructible_v<JSONParseErrorMessage>);
+
+
+bool verifyLiteralParserPurifyNaNForTesting();
+bool verifyLiteralParserPurifyNaNForTesting()
+{
+    const double impureNaN = std::bit_cast<double>(0xFFFE000041414140ULL);
+    JSValue staged = jsNumber(purifyNaN(impureNaN));
+    return staged.isDouble() && !staged.isCell();
+}
 
 } // namespace JSC

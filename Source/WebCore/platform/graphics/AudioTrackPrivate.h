@@ -130,8 +130,8 @@ public:
     SWIFT_UNSAFE static SwiftAudioTrackPrivateClientAdapter* WTF_NONNULL create(AudioTrackPrivate&, uintptr_t delegateBox) SWIFT_RETURNS_RETAINED;
     WEBCORE_EXPORT ~SwiftAudioTrackPrivateClientAdapter();
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     // For Swift, which doesn't import AudioTrackPrivate's configuration(), which returns a reference, or its operator==.
     static PlatformAudioTrackConfiguration configuration(const AudioTrackPrivate& track) { return track.configuration(); }

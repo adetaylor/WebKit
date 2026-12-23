@@ -39,12 +39,12 @@ class WebPageProxy;
 class WebFrameProxy;
 struct FrameInfoData;
 
-class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebKit/WebDeviceOrientationAndMotionAccessController.swift") WebDeviceOrientationAndMotionAccessController : public CanMakeWeakPtr<WebDeviceOrientationAndMotionAccessController> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebKit/WebDeviceOrientationAndMotionAccessController.swift") WebDeviceOrientationAndMotionAccessController : public CanMakeWeakPtr<WebDeviceOrientationAndMotionAccessController> {
 public:
     WebDeviceOrientationAndMotionAccessController(WebsiteDataStore&);
 
-    NODELETE void ref() const;
-    void deref() const;
+    NODELETE SWIFT_UNSAFE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 
     void shouldAllowAccess(WebPageProxy&, WebFrameProxy&, FrameInfoData&&, bool mayPrompt, CompletionHandler<void(WebCore::DeviceOrientationOrMotionPermissionState)>&&);
     void clearPermissions();

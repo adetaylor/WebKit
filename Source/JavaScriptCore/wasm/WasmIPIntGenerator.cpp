@@ -28,6 +28,7 @@
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "ParserSwiftTypes.h"
 #include "TemporalSwiftBoundary.h"
@@ -40,6 +41,7 @@
 #include "WasmModuleInformation.h"
 #include "WasmSwiftBoundary.h"
 #include "WasmTypeDefinitionInlines.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <algorithm>
 #include <bit>

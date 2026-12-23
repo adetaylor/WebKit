@@ -638,12 +638,13 @@ extension WebCore.SourceBufferPrivateAVFObjC {
         }
     }
 
-    // The sample keeps its CMSampleBufferRef alive for the call, so reading it without a retain is safe.
+    // The sample keeps its CMSampleBufferRef alive for the call via withExtendedLifetime.
     private static func formatDescription(of sample: WebCore.MediaSampleAVFObjC) -> CMFormatDescription? {
-        guard let buffer = unsafe sample.sampleBuffer() else {
+        // Safety: withExtendedLifetime keeps sample alive until ARC retains the returned CMSampleBuffer.
+        guard let buffer = withExtendedLifetime(sample, { unsafe sample.sampleBuffer() }) else {
             return nil
         }
-        return unsafe CMSampleBufferGetFormatDescription(buffer.takeUnretainedValue())
+        return CMSampleBufferGetFormatDescription(buffer)
     }
 
     @cxx

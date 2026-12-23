@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>IDBConnectionProxy worker termination race</title>
+</head>
+<body>
+<pre id="out"></pre>
+<script>
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    testRunner.waitUntilDone();
+}
+
+const workerCode = `
+    for (let i = 0; i < 16; ++i) {
+        if (indexedDB.databases)
+            indexedDB.databases().catch(() => {});
+        const req = indexedDB.open("idb-proxy-race-" + i, 1);
+        req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains("s"))
+                req.result.createObjectStore("s");
+        };
+        req.onsuccess = () => {
+            try {
+                const tx = req.result.transaction("s", "readonly");
+                tx.objectStore("s").get("k");
+            } catch (e) {}
+        };
+    }
+    setTimeout(() => self.close(), 0);
+`;
+const blobURL = URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
+let remaining = 24;
+for (let round = 0; round < 24; ++round) {
+    const worker = new Worker(blobURL);
+    // Concurrently trigger a main-thread versionchange against the worker's open connection.
+    const upgradeReq = indexedDB.open("idb-proxy-race-" + (round % 16), 2);
+    upgradeReq.onupgradeneeded = () => { upgradeReq.result.close(); };
+    upgradeReq.onsuccess = () => { upgradeReq.result.close(); };
+    upgradeReq.onerror = () => {};
+    setTimeout(() => {
+        worker.terminate();
+        if (--remaining === 0) {
+            URL.revokeObjectURL(blobURL);
+            document.getElementById("out").textContent = "PASS";
+            if (window.testRunner)
+                testRunner.notifyDone();
+        }
+    }, (round % 4));
+}
+</script>
+</body>
+</html>

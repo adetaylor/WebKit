@@ -99,8 +99,10 @@ using WebMPlayerMachSendRightArgument = WTF::MoveOnlyArgument<WTF::MachSendRight
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
 using WebMPlayerPlaybackTargetArgument = WTF::MoveOnlyArgument<Ref<MediaPlaybackTarget>>;
 #endif
-// FIXME: Move this to Swift when PlatformStrategies is reference counted.
-inline CheckedRef<MediaStrategy> webMPlayerMediaStrategy() { return platformStrategies()->mediaStrategy(); }
+inline bool webMPlayerIsEnabledByMediaStrategy()
+{
+    return !hasPlatformStrategies() || platformStrategies()->mediaStrategy()->enableWebMMediaPlayer();
+}
 // FIXME: (rdar://N) Swift cannot build a RetainPtr<CVPixelBufferRef> without an OpaquePointer.
 inline RetainPtr<CVPixelBufferRef> webMPlayerRetainedPixelBuffer(const VideoFrame& frame) { return frame.pixelBuffer(); }
 

@@ -549,14 +549,48 @@ final class WKBridgeUpdateMaterial: Sendable {
     let identifier: WKBridgeTypedResourceId
     let portalContentTextureIdentifier: WKBridgeTypedResourceId?
 
-    init(
+    private init(
         materialGraph: WKBridgeMaterialGraph?,
         identifier: WKBridgeTypedResourceId,
-        portalContentTextureIdentifier: WKBridgeTypedResourceId?,
+        portalContentTextureIdentifier: WKBridgeTypedResourceId?
     ) {
         self.materialGraph = materialGraph
         self.identifier = identifier
         self.portalContentTextureIdentifier = portalContentTextureIdentifier
+    }
+
+    convenience init(
+        trustedMaterialGraph: WKBridgeMaterialGraph?,
+        identifier: WKBridgeTypedResourceId,
+        portalContentTextureIdentifier: WKBridgeTypedResourceId?
+    ) {
+        self.init(
+            materialGraph: trustedMaterialGraph,
+            identifier: identifier,
+            portalContentTextureIdentifier: portalContentTextureIdentifier
+        )
+    }
+
+    convenience init?(
+        validatingMaterialGraph materialGraph: WKBridgeMaterialGraph?,
+        identifier: WKBridgeTypedResourceId,
+        portalContentTextureIdentifier: WKBridgeTypedResourceId?
+    ) {
+        guard let materialGraph, materialGraph.hasValidConstants else {
+            return nil
+        }
+        #if ENABLE_GPU_PROCESS_MODEL && USE_APPLE_INTERNAL_SDK && canImport(RealityCoreDeformation, _version: 23.0.2) && canImport(ShaderGraph, _version: 159.0.3) && arch(arm64)
+        if materialGraph.graphName != WKBridgePortalChildQuadGraphName {
+            guard ShaderGraph.fromWKDescriptor(materialGraph) != nil else {
+                return nil
+            }
+        }
+        #endif
+        self.init(
+            materialGraph: materialGraph,
+            identifier: identifier,
+            portalContentTextureIdentifier: portalContentTextureIdentifier
+        )
     }
 }
 
@@ -595,6 +629,30 @@ final class WKBridgeConstantContainer: Sendable {
         self.constantValues = constantValues
         self.name = name
         self.colorSpaceName = colorSpaceName
+    }
+
+    var requiredValueCount: Int {
+        switch constant {
+        case .bool, .uchar, .int, .uint, .half, .float, .string, .token, .asset, .timecode:
+            1
+        case .float2, .texCoord2f, .half2, .texCoord2h, .int2:
+            2
+        case .vector3f, .float3, .point3f, .normal3f, .texCoord3f,
+            .vector3h, .half3, .point3h, .normal3h, .texCoord3h,
+            .int3, .cgColor3, .color3f, .color3h:
+            3
+        case .float4, .matrix2f, .half4, .int4, .matrix2h, .quatf, .quath,
+            .cgColor4, .color4f, .color4h:
+            4
+        case .matrix3f, .matrix3h:
+            9
+        case .matrix4f, .matrix4h:
+            16
+        }
+    }
+
+    var hasValidConstantArity: Bool {
+        constantValues.count >= requiredValueCount
     }
 }
 
@@ -665,6 +723,27 @@ final class WKBridgeNode: Sendable {
         self.bridgeNodeType = bridgeNodeType
         self.builtin = builtin
         self.constant = constant
+    }
+}
+
+extension WKBridgeMaterialGraph {
+    var hasValidConstants: Bool {
+        for node in nodes where node.bridgeNodeType == .constant {
+            guard let constant = node.constant, constant.hasValidConstantArity else {
+                return false
+            }
+        }
+        for input in inputs {
+            if let defaultValue = input.defaultValue, !defaultValue.hasValidConstantArity {
+                return false
+            }
+        }
+        for output in outputs {
+            if let defaultValue = output.defaultValue, !defaultValue.hasValidConstantArity {
+                return false
+            }
+        }
+        return true
     }
 }
 

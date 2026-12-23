@@ -301,10 +301,59 @@ MediaPlayerPrivateAVFoundationObjC::~MediaPlayerPrivateAVFoundationObjC()
     if (RefPtr videoOutput = m_videoOutput)
         videoOutput->invalidate();
 
-    if (m_videoLayer)
-        destroyVideoLayer();
+    if (RetainPtr layer = std::exchange(m_videoLayer, nullptr)) {
+        [layer setPlayer:nil];
+        m_videoLayerManager->didDestroyVideoLayer();
+        m_haveBeenAskedToCreateLayer = false;
+    }
 
-    cancelLoad();
+    // Perform cancelLoad teardown directly in ObjC++ so ~MediaPlayerPrivateAVFoundationObjC() never
+    // invokes @cxx @implementation instance methods on `this` while m_refCount == 0.
+    m_core->swift.detach();
+    [m_objcObserver disconnect];
+    setIgnoreLoadStateChanges(true);
+
+    if (RetainPtr asset = std::exchange(m_avAsset, nullptr))
+        [asset cancelLoading];
+
+    if (RefPtr player = m_player) {
+        for (auto& track : m_textTracks) {
+            player->removeTextTrack(*track);
+            track->disconnect();
+        }
+    } else {
+        for (auto& track : m_textTracks)
+            track->disconnect();
+    }
+    m_textTracks.clear();
+
+    if (RetainPtr output = std::exchange(m_legibleOutput, nullptr))
+        [m_avPlayerItem removeOutput:output.get()];
+    m_metadataCollector = nil;
+    if (RetainPtr output = std::exchange(m_metadataOutput, nullptr))
+        [m_avPlayerItem removeOutput:output.get()];
+    m_avPlayerItem = nil;
+
+    if (RetainPtr player = std::exchange(m_avPlayer, nullptr)) {
+        if (RetainPtr observer = std::exchange(m_timeObserver, nullptr))
+            [player removeTimeObserver:observer.get()];
+        [player replaceCurrentItemWithPlayerItem:nil];
+#if !PLATFORM(IOS_FAMILY)
+        [player setValue:nil forKey:@"outputContext"];
+#endif
+        if (RetainPtr observer = std::exchange(m_videoFrameMetadataGatheringObserver, nullptr))
+            [player removeTimeObserver:observer.get()];
+#if ENABLE(LINEAR_MEDIA_PLAYER)
+        if (RetainPtr target = m_videoTarget)
+            [player removeVideoTarget:target.get()];
+#endif
+    }
+#if ENABLE(WEB_AUDIO) && USE(MEDIATOOLBOX)
+    if (RefPtr provider = m_provider) {
+        provider->clearPlayerItem();
+        provider->setAudioTrack(nullptr);
+    }
+#endif
     m_core->swift.unregister();
 }
 

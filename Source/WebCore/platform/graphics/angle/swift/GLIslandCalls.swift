@@ -533,6 +533,13 @@ extension WebCore.GLIslandCalls {
         context.makeCurrentForPlatform()
     }
 
+    /// Updates the GL texture attached to the platform drawing buffer.
+    @cxx
+    @implementation
+    public func setDrawingBufferTexture(_ texture: GLuint) {
+        context.setDrawingBufferTexture(texture)
+    }
+
     @cxx
     @implementation
     public func multiDrawArraysANGLE(_ mode: GLenum, _ firsts: WebCore.GLLentInts, _ counts: WebCore.GLLentInts, _ drawCount: GLsizei) {

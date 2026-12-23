@@ -56,6 +56,16 @@
 
 namespace WebCore {
 
+void setVP9TestingShouldEnableDecoder(bool enabled)
+{
+    VP9TestingOverrides::singleton().setShouldEnableVP9Decoder(enabled);
+}
+
+void setVP9TestingSWDecodersAlwaysEnabled(bool enabled)
+{
+    VP9TestingOverrides::singleton().setSWVPDecodersAlwaysEnabled(enabled);
+}
+
 VP9TestingOverrides& VP9TestingOverrides::singleton()
 {
     static NeverDestroyed<VP9TestingOverrides> instance;
@@ -64,46 +74,62 @@ VP9TestingOverrides& VP9TestingOverrides::singleton()
 
 void VP9TestingOverrides::setHardwareDecoderDisabled(std::optional<bool>&& disabled)
 {
+    std::function<void(bool)> callback;
     {
         Locker locker { m_hardwareDecoderLock };
         m_hardwareDecoderDisabled = WTF::move(disabled);
+        callback = m_configurationChangedCallback;
     }
-    if (m_configurationChangedCallback)
-        m_configurationChangedCallback(false);
+    if (callback)
+        callback(false);
 }
 
 void VP9TestingOverrides::setVP9HardwareDecoderEnabledOverride(std::optional<bool>&& enabled)
 {
+    std::function<void(bool)> callback;
     {
         Locker locker { m_hardwareDecoderLock };
         m_vp9HardwareDecoderEnabledOverride = WTF::move(enabled);
+        callback = m_configurationChangedCallback;
     }
-    if (m_configurationChangedCallback)
-        m_configurationChangedCallback(false);
+    if (callback)
+        callback(false);
 }
 
 void VP9TestingOverrides::setVP9DecoderDisabled(std::optional<bool>&& disabled)
 {
-    m_vp9DecoderDisabled = WTF::move(disabled);
-    if (m_configurationChangedCallback)
-        m_configurationChangedCallback(false);
+    std::function<void(bool)> callback;
+    {
+        Locker locker { m_hardwareDecoderLock };
+        m_vp9DecoderDisabled = WTF::move(disabled);
+        callback = m_configurationChangedCallback;
+    }
+    if (callback)
+        callback(false);
 }
 
 void VP9TestingOverrides::setSWVPDecodersAlwaysEnabled(bool enabled)
 {
+    Locker locker { m_hardwareDecoderLock };
     m_swVPDecodersAlwaysEnabled = enabled;
     // We don't call the configurationChangedCallback to prevent unnecessarily starting the GPU process.
 }
 
 void VP9TestingOverrides::setVP9ScreenSizeAndScale(std::optional<ScreenDataOverrides>&& overrides)
 {
-    m_screenSizeAndScale = WTF::move(overrides);
-    if (m_configurationChangedCallback)
-        m_configurationChangedCallback(false);
+    std::function<void(bool)> callback;
+    {
+        Locker locker { m_hardwareDecoderLock };
+        m_screenSizeAndScale = WTF::move(overrides);
+        callback = m_configurationChangedCallback;
+    }
+    if (callback)
+        callback(false);
 }
 
 void VP9TestingOverrides::setConfigurationChangedCallback(std::function<void(bool)>&& callback)
 {
+    Locker locker { m_hardwareDecoderLock };
     m_configurationChangedCallback = WTF::move(callback);
 }
 
@@ -112,17 +138,24 @@ void VP9TestingOverrides::resetOverridesToDefaultValues()
     setHardwareDecoderDisabled(std::nullopt);
     setVP9DecoderDisabled(std::nullopt);
     setVP9ScreenSizeAndScale(std::nullopt);
-    if (m_configurationChangedCallback)
-        m_configurationChangedCallback(true);
+    std::function<void(bool)> callback;
+    {
+        Locker locker { m_hardwareDecoderLock };
+        callback = m_configurationChangedCallback;
+    }
+    if (callback)
+        callback(true);
 }
 
 void VP9TestingOverrides::setShouldEnableVP9Decoder(bool enabled)
 {
+    Locker locker { m_hardwareDecoderLock };
     m_vp9DecoderEnabled = enabled;
 }
 
 bool VP9TestingOverrides::shouldEnableVP9Decoder() const
 {
+    Locker locker { m_hardwareDecoderLock };
     return m_vp9DecoderEnabled;
 }
 

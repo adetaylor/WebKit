@@ -250,8 +250,8 @@ public:
     using CanLogCallback = Function<bool()>;
     static AudioSessionRoutingArbitrationCallbacks* WTF_NONNULL create(BeginCallback&&, LeaveCallback&&, CanLogCallback&&) SWIFT_RETURNS_RETAINED;
 
-    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
-    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     void becomeSharedSessionClient() { AudioSession::singleton().setRoutingArbitrationClient(*this); }
 
@@ -268,6 +268,9 @@ private:
     const CanLogCallback m_canLog;
     const uint64_t m_logIdentifier;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+inline void AudioSessionRoutingArbitrationCallbacks::ref() const { RefCounted::ref(); }
+inline void AudioSessionRoutingArbitrationCallbacks::deref() const { RefCounted::deref(); }
 
 WEBCORE_EXPORT String convertEnumerationToString(RouteSharingPolicy);
 WEBCORE_EXPORT String convertEnumerationToString(AudioSession::CategoryType);

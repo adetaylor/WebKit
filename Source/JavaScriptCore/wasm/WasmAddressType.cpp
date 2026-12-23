@@ -28,11 +28,13 @@
 #if ENABLE(WEBASSEMBLY)
 
 #include "B3Type.h"
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "ParserSwiftTypes.h"
 #include "TemporalSwiftBoundary.h"
 #include "WasmOps.h"
 #include "WasmSwiftBoundary.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 
 #include "JSCSwift-Swift.h" // NOLINT(build/include_order)

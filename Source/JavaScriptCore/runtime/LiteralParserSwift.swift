@@ -171,11 +171,11 @@ private protocol JSONSink: ~Copyable {
     mutating func int32Value(_ value: Int32) -> Bool
     mutating func numberValue(_ value: Double) -> Bool
     mutating func literalValue(_ literal: JSC.JSONParseLiteral) -> Bool
-    mutating func makeCachedString(_ remaining: Span<CodeUnit>, _ length: inout Int) -> JSC.JSONParseValue
-    mutating func makeObjectString(_ start: Int, _ length: Int, _ cache: Bool) -> JSC.JSONParseValue
-    mutating func makeInt32(_ value: Int32) -> JSC.JSONParseValue
-    mutating func makeNumber(_ value: Double) -> JSC.JSONParseValue
-    mutating func commitObjectValue(_ value: JSC.JSONParseValue) -> Bool
+    mutating func stageCachedString(_ remaining: Span<CodeUnit>, _ length: inout Int) -> Bool
+    mutating func stageObjectString(_ start: Int, _ length: Int, _ cache: Bool)
+    mutating func stageInt32(_ value: Int32)
+    mutating func stageNumber(_ value: Double)
+    mutating func commitObjectValue() -> Bool
     mutating func parseNumber(_ remaining: Span<CodeUnit>, _ length: inout Int) -> Double
     mutating func parseDoubleFromDecimalDigitsSlow(_ mantissa: UInt64, _ exponent: Int64) -> Double
     mutating func fail(_ failure: JSC.JSONParseFailure)
@@ -2275,16 +2275,15 @@ private struct JSONParser<Unit: JSONCharacter, Sink: JSONSink & ~Copyable>: ~Cop
                     var cursor = position
                     while true {
                         // The name text ends at the colon. Whitespace after it is left to the code below.
-                        var value = JSC.JSONParseValue()
+                        var staged = false
                         if isInBounds(cursor, count) {
                             let first = input[cursor]
                             if Unit.bitWidth == 8 && first == quote {
                                 var length = 0
-                                let cached = sink.makeCachedString(input.extracting(droppingFirst: cursor), &length)
-                                if length != 0 {
-                                    value = cached
+                                if sink.stageCachedString(input.extracting(droppingFirst: cursor), &length) {
                                     // length is at most the count of characters after cursor, so this cannot overflow.
                                     cursor &+= length
+                                    staged = true
                                 } else {
                                     // Uncached unescaped string: scan to the closing quote and record in JSONCache
                                     // without leaving the cursor loop.
@@ -2294,8 +2293,9 @@ private struct JSONParser<Unit: JSONCharacter, Sink: JSONSink & ~Copyable>: ~Cop
                                     if isInBounds(end, count) && input[end] == quote {
                                         // end is at least runStart and below count, so these cannot overflow.
                                         let runLength = end &- runStart
-                                        value = sink.makeObjectString(runStart, runLength, true)
+                                        sink.stageObjectString(runStart, runLength, true)
                                         cursor = end &+ 1
+                                        staged = true
                                     } else {
                                         lookedUpString = true
                                     }
@@ -2307,8 +2307,9 @@ private struct JSONParser<Unit: JSONCharacter, Sink: JSONSink & ~Copyable>: ~Cop
                                 if digits &- cursor <= numberOfDigitsForSafeInt32 && isInBounds(digits, count)
                                     && (input[digits] == 0x2C || input[digits] == 0x7D)
                                 {
-                                    value = sink.makeInt32(Int32(truncatingIfNeeded: integer))
+                                    sink.stageInt32(Int32(truncatingIfNeeded: integer))
                                     cursor = digits
+                                    staged = true
                                 } else if let decimal = scanDecimalNumber(
                                     input,
                                     count: count,
@@ -2316,7 +2317,8 @@ private struct JSONParser<Unit: JSONCharacter, Sink: JSONSink & ~Copyable>: ~Cop
                                     integerEnd: digits,
                                     integer: integer
                                 ),
-                                    isInBounds(decimal.end, count) && (input[decimal.end] == 0x2C || input[decimal.end] == 0x7D)
+                                    isInBounds(decimal.end, count)
+                                        && (input[decimal.end] == 0x2C || input[decimal.end] == 0x7D)
                                 {
                                     let absValue = parseDoubleFromDecimalDigits(
                                         decimal.mantissa,
@@ -2324,16 +2326,17 @@ private struct JSONParser<Unit: JSONCharacter, Sink: JSONSink & ~Copyable>: ~Cop
                                         decimal.digitCount,
                                         &sink
                                     )
-                                    value = sink.makeNumber(absValue)
+                                    sink.stageNumber(absValue)
                                     cursor = decimal.end
+                                    staged = true
                                 }
                             }
                         }
-                        if !value.isValid() {
+                        if !staged {
                             position = cursor
                             break
                         }
-                        guard sink.commitObjectValue(value) else {
+                        guard sink.commitObjectValue() else {
                             return stop()
                         }
 

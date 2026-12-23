@@ -90,6 +90,7 @@ WebSWServerConnection::WebSWServerConnection(NetworkConnectionToWebProcess& netw
     : SWServer::Connection(server, processIdentifier)
     , m_networkConnectionToWebProcess(networkConnectionToWebProcess)
     , m_contentConnection(connection)
+    , m_sessionID(server.sessionID())
 {
     if (CheckedPtr session = this->session())
         session->registerSWServerConnection(*this);
@@ -97,6 +98,8 @@ WebSWServerConnection::WebSWServerConnection(NetworkConnectionToWebProcess& netw
 
 WebSWServerConnection::~WebSWServerConnection()
 {
+    WebCore::SWServer::Connection::weakPtrFactory().revokeAll();
+    IPC::MessageReceiver::weakPtrFactory().revokeAll();
     if (CheckedPtr session = this->session())
         session->unregisterSWServerConnection(*this);
     if (RefPtr server = this->server()) {
@@ -163,8 +166,10 @@ void WebSWServerConnection::startScriptFetchInClient(ServiceWorkerJobIdentifier 
 void WebSWServerConnection::updateRegistrationStateInClient(ServiceWorkerRegistrationIdentifier identifier, ServiceWorkerRegistrationState state, const std::optional<ServiceWorkerData>& serviceWorkerData)
 {
     send(Messages::WebSWClientConnection::UpdateRegistrationState(identifier, state, serviceWorkerData));
-    if (RefPtr contextConnection = m_networkConnectionToWebProcess->swContextConnection())
-        sendToContextProcess(*contextConnection, Messages::WebSWContextManagerConnection::UpdateRegistrationState(identifier, state, serviceWorkerData));
+    if (RefPtr connection = m_networkConnectionToWebProcess) {
+        if (RefPtr contextConnection = connection->swContextConnection())
+            sendToContextProcess(*contextConnection, Messages::WebSWContextManagerConnection::UpdateRegistrationState(identifier, state, serviceWorkerData));
+    }
 }
 
 void WebSWServerConnection::notifyClientsOfControllerChange(const HashSet<ScriptExecutionContextIdentifier>& contextIdentifiers, const std::optional<ServiceWorkerData>& newController)

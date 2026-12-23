@@ -55,8 +55,8 @@ public:
     static Ref<WebSWClientConnection> create() { return adoptRef(*new WebSWClientConnection); }
     ~WebSWClientConnection();
 
-    void ref() const final { WebCore::SWClientConnection::ref(); }
-    void deref() const final { WebCore::SWClientConnection::deref(); }
+    SWIFT_UNSAFE void ref() const final { WebCore::SWClientConnection::ref(); }
+    SWIFT_UNSAFE void deref() const final { WebCore::SWClientConnection::deref(); }
 
     WebCore::SWServerConnectionIdentifier serverConnectionIdentifier() const final { return m_identifier; }
 

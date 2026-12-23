@@ -60,6 +60,11 @@
 typedef struct CGColorSpace* CGColorSpaceRef;
 #endif
 
+#if PLATFORM(COCOA)
+#include <CoreText/CoreText.h>
+#include <wtf/RetainPtr.h>
+#endif
+
 namespace WebCore {
 class CaptureConstraints;
 struct ClientOrigin;
@@ -69,6 +74,22 @@ class PathImpl;
 }
 
 namespace IPC {
+
+#if PLATFORM(COCOA)
+// Safety: Retains an immutable CTFontCreateCopyWithAttributes copy via atomic CFRetain/CFRelease inside Mutex-guarded glyph run state.
+class SWIFT_UNCHECKED_SENDABLE RetainedCTFont {
+public:
+    RetainedCTFont() = default;
+    explicit RetainedCTFont(CTFontRef font)
+        : m_font(font)
+    {
+    }
+    SWIFT_SAFE CF_RETURNS_NOT_RETAINED CTFontRef get() const { return m_font.get(); }
+
+private:
+    RetainPtr<CTFontRef> m_font;
+};
+#endif
 
 // Writes the UTF-8 form of Latin-1 characters to utf8, which must have room for twice as many bytes, so that
 // Swift can make a String of them without converting one character at a time. Returns the length written.

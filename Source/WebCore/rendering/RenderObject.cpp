@@ -108,6 +108,7 @@
 #include "VisibleRectContext.h"
 #include <algorithm>
 #include <stdio.h>
+#include <wtf/Borrow.h>
 #include <wtf/HexNumber.h>
 #include <wtf/ScopedLambda.h>
 #include <wtf/Seconds.h>
@@ -302,10 +303,10 @@ RenderObject* RenderObject::nextInPreOrderAfterChildren(const RenderObject* stay
 
 RenderObject* RenderObject::previousInPreOrder() const
 {
-    if (RenderObject* o = previousSibling()) {
+    if (CheckedPtr o = previousSibling()) {
         while (CheckedPtr last = o->lastChildSlow())
             o = last;
-        return o;
+        return WTF::getPtr(o);
     }
 
     return parent();
@@ -321,15 +322,15 @@ RenderObject* RenderObject::previousInPreOrder(const RenderObject* stayWithin) c
 
 RenderObject* RenderObject::childAt(unsigned index) const
 {
-    RenderObject* child = firstChildSlow();
+    CheckedPtr child = firstChildSlow();
     for (unsigned i = 0; child && i < index; i++)
         child = child->nextSibling();
-    return child;
+    return WTF::getPtr(child);
 }
 
 RenderObject* RenderObject::firstLeafChild() const
 {
-    RenderObject* r = firstChildSlow();
+    CheckedPtr r = firstChildSlow();
     while (r) {
         CheckedPtr<RenderObject> n;
         n = r->firstChildSlow();
@@ -337,12 +338,12 @@ RenderObject* RenderObject::firstLeafChild() const
             break;
         r = n;
     }
-    return r;
+    return WTF::getPtr(r);
 }
 
 RenderObject* RenderObject::lastLeafChild() const
 {
-    RenderObject* r = lastChildSlow();
+    CheckedPtr r = lastChildSlow();
     while (r) {
         CheckedPtr<RenderObject> n;
         n = r->lastChildSlow();
@@ -350,7 +351,7 @@ RenderObject* RenderObject::lastLeafChild() const
             break;
         r = n;
     }
-    return r;
+    return WTF::getPtr(r);
 }
 
 RenderLayer* RenderObject::enclosingLayer() const
@@ -378,13 +379,13 @@ RenderBox* RenderObject::enclosingScrollableContainer() const
     // this RenderObject. The important thing here is that `container()` respects
     // the containing block chain for positioned elements. This is important because
     // scrollable overflow does not establish a new containing block for children.
-    for (auto* candidate = container(); candidate; candidate = candidate->container()) {
+    for (CheckedPtr candidate = container(); candidate; candidate = candidate->container()) {
         // Currently the RenderView can look like it has scrollable overflow, but we never
         // want to return this as our container. Instead we should use the root element.
         if (candidate->isRenderView())
             break;
         if (candidate->hasPotentiallyScrollableOverflow())
-            return downcast<RenderBox>(candidate);
+            return downcast<RenderBox>(WTF::getPtr(candidate));
     }
 
     // If we reach the root, then the root element is the scrolling container.
@@ -420,9 +421,9 @@ RenderBlock* RenderObject::containingBlock() const
         return containingBlockForPositionType(PositionType::Static, *this);
     if (isRenderElement() && !isRenderScrollbarPart()) [[likely]] {
         const auto& element = uncheckedDowncast<const RenderElement>(*this);
-        const auto& s = element.style();
+        CheckedRef s = element.style();
         if (!isInTopLayerOrBackdrop(s, element.element())) [[likely]] {
-            auto pos = s.position();
+            auto pos = s->position();
             if (pos != PositionType::Fixed) [[likely]]
                 return containingBlockForPositionType(pos, *this);
         }
@@ -441,7 +442,7 @@ void RenderObject::invalidateContentLogicalWidths(MarkingBehavior markParents, c
     }
     if (markParents == MarkingBehavior::ContainingBlockChain && !ancestorUpdateBoundary && !hasRareData() && !isRenderTableCell()) [[likely]] {
         bool handled = false;
-        if (auto* p = tryFastParentContainerForSwift(handled); handled && (!p || (p->hasInvalidContentLogicalWidths() && (!p->hasRareData() || !p->rareData().contentLogicalWidthsInvalidationIsMarkOnlyThis)))) [[likely]] {
+        if (CheckedPtr p = tryFastParentContainerForSwift(handled); handled && (!p || (p->hasInvalidContentLogicalWidths() && (!p->hasRareData() || !p->rareData().contentLogicalWidthsInvalidationIsMarkOnlyThis)))) [[likely]] {
             m_stateBitfields.setFlag(StateFlag::ContentLogicalWidthsInvalidated, true);
             return;
         }
@@ -457,7 +458,7 @@ void RenderObject::initializeFragmentedFlowStateOnInsertion()
                 return;
         } else {
             bool handled = false;
-            if (auto* c = tryFastParentContainerForSwift(handled); handled && (!c || c->fragmentedFlowState() == FragmentedFlowState::NotInsideFlow)) [[likely]]
+            if (CheckedPtr c = tryFastParentContainerForSwift(handled); handled && (!c || c->fragmentedFlowState() == FragmentedFlowState::NotInsideFlow)) [[likely]]
                 return;
         }
     }
@@ -488,7 +489,7 @@ void RenderObject::clearNeedsLayout(HadSkippedLayout hadSkippedLayout)
     setHadSkippedLayout(hadSkippedLayout == HadSkippedLayout::Yes);
 
     if (hasLayer())
-        downcast<RenderLayerModelObject>(*this).layer()->setSelfAndChildrenNeedPositionUpdate();
+        CheckedPtr { downcast<RenderLayerModelObject>(*this).layer() }->setSelfAndChildrenNeedPositionUpdate();
     m_stateBitfields.clearFlags(needsLayoutStateFlags);
 #if ASSERT_ENABLED
     auto checkIfOutOfFlowDescendantsNeedLayout = [&](auto& renderBlock) {
@@ -586,10 +587,10 @@ void RenderObject::notifyInspectorOfLayoutInvalidate()
 
 RenderBlock* RenderElement::nearestNonAnonymousContainingBlockIncludingSelf() const
 {
-    auto* renderer = const_cast<RenderElement*>(this);
+    CheckedPtr renderer = const_cast<RenderElement*>(this);
     while (renderer && (!is<RenderBlock>(*renderer) || renderer->isAnonymousBlock()))
         renderer = renderer->containingBlock();
-    return downcast<RenderBlock>(renderer);
+    return downcast<RenderBlock>(WTF::getPtr(renderer));
 }
 
 const RenderSVGModelObject* RenderObject::asRenderSVGModelObject() const
@@ -699,7 +700,7 @@ void RenderObject::collectSelectionGeometries(Vector<SelectionGeometry>& geometr
             child->absoluteQuads(quads);
     }
 
-    for (auto& quad : quads)
+    for (const auto& quad : WTF::borrow(quads))
         geometries.append(SelectionGeometry(quad, HTMLElement::selectionRenderingBehavior(protect(node())), isHorizontalWritingMode(), view().pageNumberForBlockProgressionOffset(quad.enclosingBoundingBox().x())));
 }
 
@@ -753,17 +754,15 @@ LayoutRect RenderObject::subtreePaintRootRect(LayoutRect& topLevelRect, RespectT
     return subtreePaintRootRectBody(topLevelRect, respectTransforms);
 }
 
-static const VisibleRectContext* s_activeVisibleRectContext = nullptr;
-
-const VisibleRectContext* RenderObject::swapActiveVisibleRectContext(const VisibleRectContext* context)
+std::optional<LayoutRect> VisibleRectContextView::adjustScrollContainerClipRect(const RenderBox& scrollContainer, LayoutRect scrollportRect) const
 {
-    return std::exchange(s_activeVisibleRectContext, context);
+    return m_context->adjustScrollContainerClipRect(Ref { scrollContainer.frame() }, scrollportRect);
 }
 
 RenderObject::RepaintContainerStatus RenderObject::containerForRepaint() const
 {
-    const auto& rv = view();
-    if (!rv.usesCompositing() && !rv.hasRenderersWithPixelMovingFilter() && fragmentedFlowState() == FragmentedFlowState::NotInsideFlow) [[likely]]
+    CheckedRef rv = view();
+    if (!rv->usesCompositing() && !rv->hasRenderersWithPixelMovingFilter() && fragmentedFlowState() == FragmentedFlowState::NotInsideFlow) [[likely]]
         return { false, nullptr };
     auto result = containerForRepaintImpl();
     return { result.flag, downcast<RenderLayerModelObject>(result.renderer()) };
@@ -773,13 +772,13 @@ void RenderObject::repaintUsingContainerForSwift(const RenderLayerModelObject* r
 {
     if (rect.isEmpty())
         return;
-    auto& rv = view();
-    if ((!repaintContainer || repaintContainer == &rv)
-        && !rv.usesCompositing()
-        && !rv.isRenderFragmentedFlow()
+    CheckedRef rv = view();
+    if ((!repaintContainer || repaintContainer == rv.ptr())
+        && !rv->usesCompositing()
+        && !rv->isRenderFragmentedFlow()
         && !hasOutlineAutoAncestor()
-        && !rv.hasFilter()) [[likely]] {
-        rv.repaintViewRectangle(rect);
+        && !rv->hasFilter()) [[likely]] {
+        rv->repaintViewRectangle(rect);
         return;
     }
     repaintUsingContainer(repaintContainer, rect);
@@ -789,17 +788,17 @@ void RenderObject::repaintUsingContainer(SingleThreadWeakPtr<const RenderLayerMo
 {
     if (r.isEmpty())
         return;
-    auto* container = repaintContainer.get();
-    auto& rv = view();
-    if ((!container || container == &rv)
-        && !rv.usesCompositing()
-        && !rv.isRenderFragmentedFlow()
+    CheckedPtr container = repaintContainer;
+    CheckedRef rv = view();
+    if ((!container || container.get() == rv.ptr())
+        && !rv->usesCompositing()
+        && !rv->isRenderFragmentedFlow()
         && !hasOutlineAutoAncestor()
-        && !rv.hasFilter()) [[likely]] {
-        rv.repaintViewRectangle(r);
+        && !rv->hasFilter()) [[likely]] {
+        rv->repaintViewRectangle(r);
         return;
     }
-    repaintUsingContainerBody(container, r, clipRepaintToLayer, rectIsPartial);
+    repaintUsingContainerBody(container.get(), r, clipRepaintToLayer, rectIsPartial);
 }
 
 void RenderObject::setLayerNeedsFullRepaint()
@@ -893,31 +892,32 @@ void RenderObject::callRendererMapAbsoluteToLocalPoint(OptionSet<MapCoordinatesM
     mapAbsoluteToLocalPoint(mode, *transformState);
 }
 
-auto RenderObject::callRendererComputeVisibleRectsWithActiveContext(RepaintRects rects, const RenderLayerModelObject* targetContainer, uint8_t contextOptions, VisibleRectState state) const -> OptionalRepaintRects
+auto RenderObject::callRendererComputeVisibleRects(RepaintRects rects, const RenderLayerModelObject* targetContainer, NOESCAPE VisibleRectContextView contextView, uint8_t contextOptions, VisibleRectState state) const -> OptionalRepaintRects
 {
-    VisibleRectContext ctx = s_activeVisibleRectContext ? *s_activeVisibleRectContext : VisibleRectContext { };
+    VisibleRectContext ctx = *contextView;
     ctx.options = OptionSet<VisibleRectContext::Option>::fromRaw(contextOptions);
     auto result = computeVisibleRectsInContainer(rects, targetContainer, ctx, state);
     return result ? OptionalRepaintRects(*result) : OptionalRepaintRects();
 }
 
-bool RenderObject::applySVGClipAndScrollPositionWithActiveContext(const RenderLayerModelObject& containerRenderer, RepaintRects& rects, const RenderLayerModelObject* repaintContainer, uint8_t contextOptions) const
+bool RenderObject::applySVGClipAndScrollPosition(const RenderLayerModelObject& containerRenderer, RepaintRects& rects, const RenderLayerModelObject* repaintContainer, NOESCAPE VisibleRectContextView contextView, uint8_t contextOptions) const
 {
-    VisibleRectContext ctx = s_activeVisibleRectContext ? *s_activeVisibleRectContext : VisibleRectContext { };
+    VisibleRectContext ctx = *contextView;
     ctx.options = OptionSet<VisibleRectContext::Option>::fromRaw(contextOptions);
     return containerRenderer.applyCachedClipAndScrollPosition(rects, repaintContainer, ctx);
 }
 
-std::optional<LayoutRect> RenderObject::adjustScrollContainerClipRectWithActiveContext(const RenderBox& scrollContainer, LayoutRect scrollportRect)
+auto RenderObject::computeVisibleRectsWithoutAdjuster(RepaintRects rects, const RenderLayerModelObject* container, uint8_t contextOptions, VisibleRectState state) const -> OptionalRepaintRects
 {
-    RELEASE_ASSERT(s_activeVisibleRectContext);
-    return s_activeVisibleRectContext->adjustScrollContainerClipRect(scrollContainer.frame(), scrollportRect);
+    VisibleRectContext context { .options = OptionSet<VisibleRectContext::Option>::fromRaw(contextOptions) };
+    return computeVisibleRectsWithContext(rects, container, VisibleRectContextView { context }, state);
 }
 
-auto RenderObject::computeVisibleRectsInContainerBody(RepaintRects initialRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster, VisibleRectState state) const -> OptionalRepaintRects
+auto RenderObject::computeVisibleRectsWithContext(RepaintRects initialRects, const RenderLayerModelObject* container, NOESCAPE VisibleRectContextView contextView, VisibleRectState state) const -> OptionalRepaintRects
 {
-    const RenderObject* current = this;
+    CheckedPtr current = this;
     RepaintRects rects = initialRects;
+    const uint8_t contextOptions = contextView.optionsRaw();
     const bool useEdgeInclusive = static_cast<bool>(contextOptions & static_cast<uint8_t>(VisibleRectContext::Option::UseEdgeInclusiveIntersection));
     const bool canUsePaintOffsetCache = !container && !useEdgeInclusive && view().frameView().layoutContext().isPaintOffsetCacheEnabled();
     bool isFirst = true;
@@ -925,37 +925,37 @@ auto RenderObject::computeVisibleRectsInContainerBody(RepaintRects initialRects,
     while (true) {
         if (current->isSVGRenderer()) [[unlikely]] {
             if (!isFirst)
-                return current->callRendererComputeVisibleRectsWithActiveContext(rects, container, contextOptions, state);
-            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+                return current->callRendererComputeVisibleRects(rects, container, contextView, contextOptions, state);
+            return current->computeVisibleRectsWithContextSlow(rects, container, contextView, state);
         }
         isFirst = false;
 
         if (current->isRenderView()) {
-            const auto& rv = uncheckedDowncast<const RenderView>(*current);
-            ASSERT(!container || container == &rv);
-            if (rv.printing()) [[unlikely]]
+            CheckedRef rv = uncheckedDowncast<const RenderView>(*current);
+            ASSERT(!container || container == rv.ptr());
+            if (rv->printing()) [[unlikely]]
                 return OptionalRepaintRects(rects);
-            auto wm = rv.writingMode();
-            bool needsLayerTransform = !container && rv.layer() && rv.layer()->transform();
+            auto wm = rv->writingMode();
+            bool needsLayerTransform = !container && rv->layer() && rv->layer()->transform();
             if (!wm.isBlockFlipped() && !state.hasPositionFixedDescendant && !needsLayerTransform) [[likely]]
                 return OptionalRepaintRects(rects);
-            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+            return current->computeVisibleRectsWithContextSlow(rects, container, contextView, state);
         }
 
         if (!current->isRenderBoxModelObject()) {
-            if (container == current)
+            if (container == current.get())
                 return OptionalRepaintRects(rects);
-            const RenderElement* parentObj = current->parent();
+            CheckedPtr parentObj = current->parent();
             if (!parentObj)
                 return OptionalRepaintRects(rects);
             if (parentObj->hasNonVisibleOverflow()) {
                 bool intersects = false;
                 if (parentObj->isRenderBox()) [[likely]] {
-                    VisibleRectContext ctx = s_activeVisibleRectContext ? *s_activeVisibleRectContext : VisibleRectContext { };
+                    VisibleRectContext ctx = *contextView;
                     ctx.options = OptionSet<VisibleRectContext::Option>::fromRaw(contextOptions);
                     intersects = uncheckedDowncast<const RenderBox>(*parentObj).applyCachedClipAndScrollPosition(rects, container, ctx);
                 } else if (parentObj->isSVGRenderer() && parentObj->isRenderLayerModelObject())
-                    intersects = current->applySVGClipAndScrollPositionWithActiveContext(uncheckedDowncast<const RenderLayerModelObject>(*parentObj), rects, container, contextOptions);
+                    intersects = current->applySVGClipAndScrollPosition(uncheckedDowncast<const RenderLayerModelObject>(*parentObj), rects, container, contextView, contextOptions);
                 if (!intersects)
                     return useEdgeInclusive ? OptionalRepaintRects() : OptionalRepaintRects(rects);
             }
@@ -968,10 +968,10 @@ auto RenderObject::computeVisibleRectsInContainerBody(RepaintRects initialRects,
             || current->isWritingModeRootForObject()
             || (current->isRenderReplaced() && current->isRenderWidget())
             || current->isRenderFragmentedFlow()) [[unlikely]] {
-            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+            return current->computeVisibleRectsWithContextSlow(rects, container, contextView, state);
         }
 
-        if (container == current) {
+        if (container == current.get()) {
             if (current->isRenderBox()) {
                 if (container->writingMode().isBlockFlipped())
                     uncheckedDowncast<const RenderBox>(*current).blockStartRelativeToPhysical(rects);
@@ -982,11 +982,11 @@ auto RenderObject::computeVisibleRectsInContainerBody(RepaintRects initialRects,
         }
 
         bool containerIsSkipped = false;
-        const RenderElement* localContainer = current->container(container, containerIsSkipped);
+        CheckedPtr localContainer = current->container(container, containerIsSkipped);
         if (!localContainer)
             return OptionalRepaintRects(rects);
         if (containerIsSkipped) [[unlikely]]
-            return current->computeVisibleRectsInContainerBodySlow(rects, container, contextOptions, hasScrollContainerClipRectAdjuster, state);
+            return current->computeVisibleRectsWithContextSlow(rects, container, contextView, state);
 
         const auto position = current->style().position();
         const bool isFixedPos = position == PositionType::Fixed;
@@ -995,23 +995,23 @@ auto RenderObject::computeVisibleRectsInContainerBody(RepaintRects initialRects,
         const bool isBox = current->isRenderBox();
 
         if (isBox) [[likely]] {
-            const auto& box = uncheckedDowncast<const RenderBox>(*current);
-            if (box.hasLayer()) {
-                if (CheckedPtr boxLayer = box.layer(); boxLayer && boxLayer->isTransformed()) {
+            CheckedRef box = uncheckedDowncast<const RenderBox>(*current);
+            if (box->hasLayer()) {
+                if (CheckedPtr boxLayer = box->layer(); boxLayer && boxLayer->isTransformed()) {
                     state.hasPositionFixedDescendant = isFixedPos;
                     if (auto* matrix = boxLayer->transform()) {
                         auto styleable = Styleable::fromRenderer(box);
                         if (styleable && styleable->isRunningAcceleratedTransformRelatedAnimation()) [[unlikely]]
-                            rects.transform(boxLayer->currentTransform(), box.document().deviceScaleFactor());
+                            rects.transform(boxLayer->currentTransform(), box->document().deviceScaleFactor());
                         else
-                            rects.transform(*matrix, box.document().deviceScaleFactor());
+                            rects.transform(*matrix, box->document().deviceScaleFactor());
                     }
                 } else if (isFixedPos)
                     state.hasPositionFixedDescendant = true;
             } else if (isFixedPos)
                 state.hasPositionFixedDescendant = true;
 
-            rects.move(box.locationOffset());
+            rects.move(box->locationOffset());
         }
 
         if (isOutOfFlowPos && localContainer->isInlineBox()) [[unlikely]]
@@ -1025,11 +1025,11 @@ auto RenderObject::computeVisibleRectsInContainerBody(RepaintRects initialRects,
                 effectiveOptions |= static_cast<uint8_t>(VisibleRectContext::Option::ApplyCompositedContainerScrolls);
             bool intersects = false;
             if (localContainer->isRenderBox()) [[likely]] {
-                VisibleRectContext ctx = s_activeVisibleRectContext ? *s_activeVisibleRectContext : VisibleRectContext { };
+                VisibleRectContext ctx = *contextView;
                 ctx.options = OptionSet<VisibleRectContext::Option>::fromRaw(effectiveOptions);
                 intersects = uncheckedDowncast<const RenderBox>(*localContainer).applyCachedClipAndScrollPosition(rects, container, ctx);
             } else if (localContainer->isSVGRenderer() && localContainer->isRenderLayerModelObject())
-                intersects = current->applySVGClipAndScrollPositionWithActiveContext(uncheckedDowncast<const RenderLayerModelObject>(*localContainer), rects, container, effectiveOptions);
+                intersects = current->applySVGClipAndScrollPosition(uncheckedDowncast<const RenderLayerModelObject>(*localContainer), rects, container, contextView, effectiveOptions);
             if (!intersects)
                 return useEdgeInclusive ? OptionalRepaintRects() : OptionalRepaintRects(rects);
         }
@@ -1048,9 +1048,8 @@ auto RenderObject::rectsForRepaintingAfterLayout(const RenderLayerModelObject* r
     if (isSVGRenderer()) [[unlikely]]
         result = computeRects(localRects, repaintContainer, visibleRectContextForRepaint());
     else {
-        constexpr uint8_t repaintOptions = static_cast<uint8_t>(VisibleRectContext::Option::ApplyContainerClip)
-            | static_cast<uint8_t>(VisibleRectContext::Option::ApplyCompositedContainerScrolls);
-        auto computed = computeVisibleRectsInContainerBody(localRects, repaintContainer, repaintOptions, false, { });
+        VisibleRectContext repaintContext = visibleRectContextForRepaint();
+        auto computed = computeVisibleRectsWithContext(localRects, repaintContainer, VisibleRectContextView { repaintContext }, { });
         RELEASE_ASSERT(computed.hasValue);
         result = computed.value;
     }
@@ -1061,14 +1060,7 @@ auto RenderObject::rectsForRepaintingAfterLayout(const RenderLayerModelObject* r
 
 std::optional<RenderObject::RepaintRects> RenderObject::runComputeVisibleRectsInContainer(const RepaintRects& rects, const RenderLayerModelObject* container, const VisibleRectContext& context, VisibleRectState state) const
 {
-    SetForScope activeContext(s_activeVisibleRectContext, &context);
-    auto result = computeVisibleRectsInContainerBody(
-        rects,
-        container,
-        context.options.toRaw(),
-        static_cast<bool>(context.scrollContainerClipRectAdjuster),
-        state
-    );
+    auto result = computeVisibleRectsWithContext(rects, container, VisibleRectContextView { context }, state);
     if (!result.hasValue)
         return std::nullopt;
     return result.value;
@@ -1124,9 +1116,9 @@ const RenderLayerModelObject* RenderObject::enclosingFragmentedFlowAsLayerModelO
 RenderLayerModelObject* RenderObject::enclosingCompositingLayerForRepaintRenderer(const RenderLayer& layer, bool& fullRepaintScheduled) const
 {
     auto status = layer.enclosingCompositingLayerForRepaint();
-    auto* compositingRenderer = status.renderer();
+    CheckedPtr compositingRenderer = status.renderer();
     fullRepaintScheduled = compositingRenderer ? status.fullRepaintAlreadyScheduled : false;
-    return compositingRenderer;
+    return WTF::getPtr(compositingRenderer);
 }
 
 bool RenderObject::repaintsBlocked() const
@@ -1683,16 +1675,16 @@ HostWindow* RenderObject::hostWindow() const
 RenderElement* RenderObject::container() const
 {
     bool handled = false;
-    if (auto* fast = tryFastParentContainerForSwift(handled); handled) [[likely]]
-        return fast;
+    if (CheckedPtr fast = tryFastParentContainerForSwift(handled); handled) [[likely]]
+        return WTF::getPtr(fast);
     return downcast<RenderElement>(containerImpl().renderer());
 }
 
 RenderElement* RenderObject::container(const RenderLayerModelObject* repaintContainer, bool& repaintContainerSkipped) const
 {
     bool handled = false;
-    if (auto* fast = tryFastParentContainerWithRepaintForSwift(repaintContainer, repaintContainerSkipped, handled); handled) [[likely]]
-        return fast;
+    if (CheckedPtr fast = tryFastParentContainerWithRepaintForSwift(repaintContainer, repaintContainerSkipped, handled); handled) [[likely]]
+        return WTF::getPtr(fast);
     auto result = containerWithRepaintContainerImpl(repaintContainer);
     repaintContainerSkipped = result.flag;
     return downcast<RenderElement>(result.renderer());
@@ -1764,12 +1756,14 @@ void RenderObject::notifyViewTransitionCapturedElementIfNeeded()
 
 bool RenderObject::useDarkAppearance() const
 {
-    return protect(document())->useDarkAppearance(&style());
+    CheckedRef currentStyle = style();
+    return protect(document())->useDarkAppearance(currentStyle.ptr());
 }
 
 OptionSet<StyleColorOptions> RenderObject::styleColorOptions(StyleColorOptionsPurpose purpose) const
 {
-    return protect(document())->styleColorOptions(&style(), purpose);
+    CheckedRef currentStyle = style();
+    return protect(document())->styleColorOptions(currentStyle.ptr(), purpose);
 }
 
 void RenderObject::setRareDataBooleanFlag(uint8_t which, bool value)
@@ -2223,17 +2217,17 @@ Vector<FloatRect> RenderObject::clientTextRects(const SimpleRange& range)
 ScrollAnchoringController* RenderObject::searchParentChainForScrollAnchoringController(const RenderObject& renderer)
 {
     if (renderer.hasLayer()) {
-        if (auto* scrollableArea = downcast<RenderLayerModelObject>(renderer).layer()->scrollableArea()) {
-            auto* controller = scrollableArea->scrollAnchoringController();
+        if (CheckedPtr scrollableArea = downcast<RenderLayerModelObject>(renderer).layer()->scrollableArea()) {
+            CheckedPtr controller = scrollableArea->scrollAnchoringController();
             if (controller && controller->hasAnchorElement())
-                return controller;
+                return WTF::getPtr(controller);
         }
     }
     for (CheckedPtr enclosingLayer = renderer.enclosingLayer(); enclosingLayer; enclosingLayer = enclosingLayer->parent()) {
-        if (RenderLayerScrollableArea* scrollableArea = enclosingLayer->scrollableArea()) {
-            auto* controller = scrollableArea->scrollAnchoringController();
+        if (CheckedPtr scrollableArea = enclosingLayer->scrollableArea()) {
+            CheckedPtr controller = scrollableArea->scrollAnchoringController();
             if (controller && controller->hasAnchorElement())
-                return controller;
+                return WTF::getPtr(controller);
         }
     }
     return protect(renderer.view().frameView())->scrollAnchoringController();
@@ -2515,7 +2509,7 @@ static std::optional<PlatformLayerIdentifier> primaryLayerID(const RenderObject&
     if (!layer)
         return { };
 
-    auto* layerBacking = layer->backing();
+    CheckedPtr layerBacking = layer->backing();
     if (!layerBacking)
         return { };
 
@@ -2564,7 +2558,7 @@ auto RenderObject::collectSelectionGeometriesInternal(const SimpleRange& range) 
             int beginSelectionOffset = isStartNode ? range.start.offset : 0;
             int endSelectionOffset = isEndNode ? range.end.offset : std::numeric_limits<int>::max();
             renderer->collectSelectionGeometries(newGeometries, beginSelectionOffset, endSelectionOffset);
-            for (auto& selectionGeometry : newGeometries) {
+            for (auto& selectionGeometry : WTF::borrow(newGeometries)) {
                 if (separateFromPreviousLine) {
                     selectionGeometry.setSeparateFromPreviousLine(true);
                     separateFromPreviousLine = false;
@@ -2773,13 +2767,14 @@ auto RenderObject::collectSelectionGeometries(const SimpleRange& range) -> Selec
     // On first and last lines, just avoid having overlaps by merging intersecting rectangles.
     Vector<SelectionGeometry> coalescedGeometries;
     IntRect interiorUnionRect;
+    auto borrowedGeometries = WTF::borrow(geometries);
     for (size_t i = 0; i < numberOfGeometries; ++i) {
-        auto& currentGeometry = geometries[i];
+        const auto& currentGeometry = borrowedGeometries[i];
         if (currentGeometry.behavior() == SelectionRenderingBehavior::UseIndividualQuads) {
             if (currentGeometry.quad().isEmpty())
                 continue;
 
-            if (coalescedGeometries.isEmpty() || !coalesceSelectionGeometryWithAdjacentQuadsIfPossible(coalescedGeometries.last(), currentGeometry))
+            if (coalescedGeometries.isEmpty() || !coalesceSelectionGeometryWithAdjacentQuadsIfPossible(WTF::borrow(coalescedGeometries)->last(), currentGeometry))
                 coalescedGeometries.append(currentGeometry);
             continue;
         }
@@ -2787,7 +2782,8 @@ auto RenderObject::collectSelectionGeometries(const SimpleRange& range) -> Selec
         if (currentGeometry.lineNumber() == 1) {
             ASSERT(interiorUnionRect.isEmpty());
             if (!coalescedGeometries.isEmpty()) {
-                auto& previousGeometry = coalescedGeometries.last();
+                auto borrowedCoalesced = WTF::borrow(coalescedGeometries);
+                auto& previousGeometry = borrowedCoalesced->last();
                 if (canCoalesceGeometries(range, previousGeometry, currentGeometry)) {
                     previousGeometry = coalesceSelectionGeometries(currentGeometry, previousGeometry);
                     continue;
@@ -2820,11 +2816,14 @@ auto RenderObject::collectSelectionGeometries(const SimpleRange& range) -> Selec
             }
 
             ASSERT(!coalescedGeometries.isEmpty());
-            auto& previousGeometry = coalescedGeometries.last();
-            if (previousGeometry.logicalTop() == currentGeometry.logicalTop() && canCoalesceGeometries(range, previousGeometry, currentGeometry)) {
-                // previousRect is also on the last line, and intersects the current one.
-                previousGeometry = coalesceSelectionGeometries(currentGeometry, previousGeometry);
-                continue;
+            {
+                auto borrowedCoalesced = WTF::borrow(coalescedGeometries);
+                auto& previousGeometry = borrowedCoalesced->last();
+                if (previousGeometry.logicalTop() == currentGeometry.logicalTop() && canCoalesceGeometries(range, previousGeometry, currentGeometry)) {
+                    // previousRect is also on the last line, and intersects the current one.
+                    previousGeometry = coalesceSelectionGeometries(currentGeometry, previousGeometry);
+                    continue;
+                }
             }
             // Couldn't merge with previous rect, so just appending.
             coalescedGeometries.append(currentGeometry);

@@ -125,7 +125,11 @@ static_assert(Color::green == SRGBA<uint8_t> { 0, 255, 0 });
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderTheme);
 
 RenderTheme::RenderTheme() = default;
-RenderTheme::~RenderTheme() = default;
+RenderTheme::~RenderTheme()
+{
+    RELEASE_ASSERT(m_swiftRefCount.load(std::memory_order_acquire) <= 1);
+    m_swiftRefCount.store(0, std::memory_order_relaxed);
+}
 
 float RenderTheme::usedZoomForComputedStyle(const Style::ComputedStyle&) const
 {

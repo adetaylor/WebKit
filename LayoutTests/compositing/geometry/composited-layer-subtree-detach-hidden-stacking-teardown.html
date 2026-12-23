@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+.stack-hidden {
+    position: relative;
+    z-index: 2;
+    visibility: hidden;
+    width: 100px;
+    height: 100px;
+}
+.stack-visible {
+    position: relative;
+    z-index: 5;
+    visibility: visible;
+    will-change: transform;
+    filter: blur(1px);
+    -webkit-box-reflect: below 2px;
+    width: 60px;
+    height: 40px;
+    background: steelblue;
+}
+.leaf-layer {
+    position: relative;
+    z-index: 3;
+    opacity: 0.85;
+    width: 30px;
+    height: 20px;
+    background: coral;
+}
+</style>
+</head>
+<body>
+<div id="host"></div>
+<iframe id="frame" style="width:120px;height:80px;border:0"></iframe>
+<pre id="out"></pre>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+const host = document.getElementById("host");
+
+// 1. Build nested hidden stacking contexts with visible composited/filtered/reflected descendants,
+// exercising addLayersInSubtreeImpl, dirtyHiddenStackingContextAncestorZOrderLists, and paint-order lists.
+const outerHidden = document.createElement("div");
+outerHidden.className = "stack-hidden";
+const midWrapper = document.createElement("div");
+const innerHidden = document.createElement("div");
+innerHidden.className = "stack-hidden";
+const compChild = document.createElement("div");
+compChild.className = "stack-visible";
+const leaf = document.createElement("div");
+leaf.className = "leaf-layer";
+
+compChild.appendChild(leaf);
+innerHidden.appendChild(compChild);
+midWrapper.appendChild(innerHidden);
+outerHidden.appendChild(midWrapper);
+host.appendChild(outerHidden);
+document.body.offsetHeight;
+
+// Hit-test across paint-order lists while LayerListMutationForbiddenScope is active.
+const hit = document.elementFromPoint(25, 25);
+
+// 2. Toggle compositing off (clearBacking updating filter painting strategy) and detach/reattach subtree
+// (removeLayersInSubtreeImpl + addLayersInSubtreeImpl).
+compChild.style.willChange = "auto";
+document.body.offsetHeight;
+host.removeChild(outerHidden);
+document.body.offsetHeight;
+compChild.style.willChange = "transform";
+host.appendChild(outerHidden);
+document.body.offsetHeight;
+
+// 3. Populate a composited subtree inside an iframe and tear down its entire render tree
+// (Document::destroyRenderTree -> RenderLayer::willBeDropped -> clearBackingWithoutUpdatingFilterPaintingStrategy
+// -> RenderLayerBacking::tearDownBeforeDestruction -> ~RenderLayerBacking -> ~RenderLayer).
+const frame = document.getElementById("frame");
+const fdoc = frame.contentDocument;
+fdoc.body.innerHTML = `
+    <div style="position:relative;z-index:1;will-change:transform;filter:invert(10%);-webkit-box-reflect:below 1px;width:50px;height:50px">
+        <div style="position:absolute;z-index:-1;will-change:opacity;width:20px;height:20px">x</div>
+    </div>
+`;
+fdoc.body.offsetHeight;
+frame.remove();
+host.remove();
+document.body.offsetHeight;
+
+document.getElementById("out").textContent = "PASS: hit=" + (hit ? hit.className || hit.tagName : "none");
+</script>
+</body>
+</html>

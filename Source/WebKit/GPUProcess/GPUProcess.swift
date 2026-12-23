@@ -125,9 +125,11 @@ extension WebKit.GPUProcess {
     }
 
     var state: GPUProcessState {
-        // Safety: m_swiftState is a retained GPUProcessState from the constructor to the destructor, and nothing else
-        // changes it.
-        unsafe Unmanaged<GPUProcessState>.fromOpaque(Self.stateAddress(swiftState())).takeUnretainedValue()
+        withExtendedLifetime(self) {
+            // Safety: m_swiftState is a retained GPUProcessState from the constructor to the destructor, and self is kept
+            // alive across swiftState() and takeUnretainedValue().
+            unsafe Unmanaged<GPUProcessState>.fromOpaque(Self.stateAddress(swiftState())).takeUnretainedValue()
+        }
     }
 }
 
@@ -787,7 +789,7 @@ extension WebKit.GPUProcess {
         #if ENABLE_VP9
         if updatePreference(&state.preferences.vp9DecoderEnabled, Optional(fromCxx: preferences.vp9DecoderEnabled)) {
             let enabled = state.preferences.vp9DecoderEnabled ?? false
-            WebCore.VP9TestingOverrides.singleton().setShouldEnableVP9Decoder(enabled)
+            WebCore.setVP9TestingShouldEnableDecoder(enabled)
             if !state.haveEnabledVP9Decoder && enabled {
                 state.haveEnabledVP9Decoder = true
                 WebCore.registerSupplementalVP9Decoder()
@@ -795,7 +797,7 @@ extension WebKit.GPUProcess {
         }
         if preferences.swVPDecodersAlwaysEnabled != state.preferences.swVPDecodersAlwaysEnabled {
             state.preferences.swVPDecodersAlwaysEnabled = preferences.swVPDecodersAlwaysEnabled
-            WebCore.VP9TestingOverrides.singleton().setSWVPDecodersAlwaysEnabled(preferences.swVPDecodersAlwaysEnabled)
+            WebCore.setVP9TestingSWDecodersAlwaysEnabled(preferences.swVPDecodersAlwaysEnabled)
         }
         if !state.haveEnabledSWVP9Decoder && WebCore.shouldEnableSWVP9Decoder() {
             WebCore.registerWebKitVP9Decoder()

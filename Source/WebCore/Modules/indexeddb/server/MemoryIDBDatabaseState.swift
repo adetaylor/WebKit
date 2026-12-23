@@ -1254,7 +1254,8 @@ extension MemoryIDBDatabaseState {
             WTFCrash()
         }
         objectStores[s].orderKeys()
-        var result = WebCore.makeIDBKeyDataVector(objectStores[s].keys.count)
+        let keyCount = objectStores[s].keys.count
+        var result = WebCore.makeIDBKeyDataVector(keyCount, keyCount)
         for key in objectStores[s].keys.keys {
             WebCore.appendIDBKeyData(&result, key.makeIDBKeyData())
         }

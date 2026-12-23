@@ -1270,8 +1270,8 @@ struct BundleIndirectDraw {
 /// RenderPassEncoderImpl reads it in executeBundles and updates the encode cache in `indirectDraws`.
 final class BundleICB {
     let indirectCommandBuffer: any MTLIndirectCommandBuffer
-    let indirectCommandBufferContainer: (any MTLBuffer)?
-    let outOfBoundsReadFlag: (any MTLBuffer)?
+    let indirectCommandBufferContainer: any MTLBuffer
+    let outOfBoundsReadFlag: any MTLBuffer
     let renderPipelineState: (any MTLRenderPipelineState)?
     let depthStencilState: (any MTLDepthStencilState)?
     let cullMode: MTLCullMode
@@ -1290,8 +1290,8 @@ final class BundleICB {
 
     init(
         indirectCommandBuffer: any MTLIndirectCommandBuffer,
-        indirectCommandBufferContainer: (any MTLBuffer)?,
-        outOfBoundsReadFlag: (any MTLBuffer)?,
+        indirectCommandBufferContainer: any MTLBuffer,
+        outOfBoundsReadFlag: any MTLBuffer,
         renderPipelineState: (any MTLRenderPipelineState)?,
         depthStencilState: (any MTLDepthStencilState)?,
         cullMode: MTLCullMode,

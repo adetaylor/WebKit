@@ -38,7 +38,7 @@ class AudioBus;
 class MediaStreamAudioSourceNode;
 
 // Only the node makes it. After detach(), which the node's destructor calls, no member reaches the node.
-class SWIFT_SHARED_REFERENCE(.retainGlue, .releaseGlue) MediaStreamSourceIO : public ThreadSafeRefCounted<MediaStreamSourceIO> {
+class SWIFT_SHARED_REFERENCE(.retainGlue, .releaseGlue) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT MediaStreamSourceIO : public ThreadSafeRefCounted<MediaStreamSourceIO> {
 public:
     SWIFT_UNSAFE void retainGlue() const { ref(); }
     SWIFT_UNSAFE void releaseGlue() const { deref(); }

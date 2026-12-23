@@ -240,7 +240,7 @@ private:
     HashMap<IDBResourceIdentifier, uint64_t> m_resourceOrdinals;
     HashMap<uint64_t, uint64_t> m_connectionOrdinals;
     std::unique_ptr<Server> m_server;
-    Vector<std::unique_ptr<Client>> m_clients;
+    Vector<Ref<Client>> m_clients;
 };
 
 // The client's view of a database connection the server opened for it, and of one of its transactions.
@@ -262,11 +262,14 @@ struct Cursor {
 
 // The web process of the in-process server: a delegate that counts and digests what the server sends it, remembers
 // what a script needs to answer, and the requests a web process makes.
-class Client final : public IDBConnectionToClientDelegate {
+class Client final : public IDBConnectionToClientDelegate, public ThreadSafeRefCounted<Client> {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(Client);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(Client);
 
 public:
+    static Ref<Client> create(World& world) { return adoptRef(*new Client(world)); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
     enum class Event : uint8_t {
         DeleteDatabase,
         OpenDatabase,
@@ -799,8 +802,8 @@ World::~World()
 
 Client& World::addClient(bool registered)
 {
-    m_clients.append(makeUnique<Client>(*this));
-    auto& client = *m_clients.last();
+    m_clients.append(Client::create(*this));
+    auto& client = m_clients.last().get();
     client.m_registered = registered;
     if (registered)
         m_server->registerConnection(client);

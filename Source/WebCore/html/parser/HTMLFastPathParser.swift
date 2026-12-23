@@ -1064,11 +1064,13 @@ private struct HTMLFastPathParser<CodeUnit: HTMLFastPathCodeUnit>: ~Copyable, ~E
 
     /// Appends `child` to `parent`, or to destinationParent if `parent` is nil.
     @inline(always)
-    func append(_ child: WebCore.Node, to parent: WebCore.HTMLElement?) {
+    private func append(_ child: WebCore.Node, to parent: WebCore.HTMLElement?) {
         if let parent {
-            parent.parserAppendChildIntoIsolatedTree(child)
+            // Safety: fast-path parser builds a detached subtree off any rendered document with newly created non-DocumentFragment children.
+            unsafe parent.parserAppendChildIntoIsolatedTree(child)
         } else {
-            destinationParent.parserAppendChildIntoIsolatedTree(child)
+            // Safety: destinationParent is the detached DocumentFragment/Element being parsed into; child is newly created and unparented.
+            unsafe destinationParent.parserAppendChildIntoIsolatedTree(child)
         }
     }
 

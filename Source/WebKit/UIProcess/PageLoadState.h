@@ -131,8 +131,8 @@ public:
         URL url;
     };
 
-    NODELETE void ref() const;
-    void deref() const;
+    NODELETE SWIFT_UNSAFE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 
     void addObserver(Observer&);
     void removeObserver(Observer&);

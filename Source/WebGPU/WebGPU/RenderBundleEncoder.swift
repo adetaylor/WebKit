@@ -2145,15 +2145,31 @@ public final class RenderBundleEncoderImpl: GPUObjectReference {
 
     // The draw-validation maps move into the ICB.
     private func appendICB(_ icb: any MTLIndirectCommandBuffer) {
-        let clampFunction: (any MTLFunction)? = deviceImpl.icbCommandClampFunction(.uint32)
-        let argumentEncoder = clampFunction?.makeArgumentEncoder(bufferIndex: Int(deviceImpl.bufferIndexForICBContainer()))
-        let container: (any MTLBuffer)? = deviceImpl.safeCreateBuffer(UInt(argumentEncoder?.encodedLength ?? 0))
-        let outOfBoundsRead: (any MTLBuffer)? = deviceImpl.safeCreateBuffer(UInt(MemoryLayout<UInt32>.size))
-        outOfBoundsRead?.label = "Out of bounds read flag"
-        container?.label = "ICB Argument Buffer"
-        argumentEncoder?.setArgumentBuffer(container, offset: 0)
-        argumentEncoder?.setBuffer(outOfBoundsRead, offset: 0, index: 0)
-        argumentEncoder?.setIndirectCommandBuffer(icb, index: 1)
+        guard let clampFunction = deviceImpl.icbCommandClampFunction(.uint32) else {
+            minVertexCountForDrawCommand.removeAll()
+            indirectDrawsForSlot.removeAll()
+            fragmentDynamicOffsetsHeaderOffsets.removeAll()
+            deviceImpl.generateAnOutOfMemoryError("RenderBundleEncoder: ICB clamp function compilation failed")
+            makeInvalid("RenderBundleEncoder: ICB clamp function compilation failed")
+            return
+        }
+        let argumentEncoder = clampFunction.makeArgumentEncoder(bufferIndex: Int(deviceImpl.bufferIndexForICBContainer()))
+        guard
+            let container = deviceImpl.safeCreateBuffer(UInt(argumentEncoder.encodedLength)),
+            let boundEncoder = BoundArgumentEncoder(encoder: argumentEncoder, buffer: container, offset: 0),
+            let outOfBoundsRead = deviceImpl.safeCreateBuffer(UInt(MemoryLayout<UInt32>.size))
+        else {
+            minVertexCountForDrawCommand.removeAll()
+            indirectDrawsForSlot.removeAll()
+            fragmentDynamicOffsetsHeaderOffsets.removeAll()
+            deviceImpl.generateAnOutOfMemoryError("RenderBundleEncoder: ICB container allocation failed")
+            makeInvalid("RenderBundleEncoder: ICB container allocation failed")
+            return
+        }
+        outOfBoundsRead.label = "Out of bounds read flag"
+        container.label = "ICB Argument Buffer"
+        boundEncoder.setRequiredBuffer(outOfBoundsRead, offset: 0, index: 0)
+        boundEncoder.setIndirectCommandBuffer(icb, index: 1)
 
         let bundleICB = BundleICB(
             indirectCommandBuffer: icb,
@@ -2509,7 +2525,6 @@ public typealias RenderBundleEncoderReference = RenderBundleEncoderImpl
 
 @_spi(WebKitGPU)
 extension RenderBundleEncoderImpl {
-
     public func setBindGroup(_ groupIndex: UInt32, _ group: BindGroupReference?, dynamicOffsets: [UInt32]?) {
         guard let group else {
             clearBindGroup(groupIndex, offsets: dynamicOffsets)

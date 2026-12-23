@@ -517,13 +517,37 @@ final class RemoteCGRendererRecordedDrawing: @unchecked Sendable {
     }
 
     private let lock: RemoteCGRendererRecorderLock
+    private let backend: WebKit.RemoteRenderingBackend
     private var recorder: RemoteCGRendererRecorder?
     private var recording: RemoteCGRendererRecording?
 
     @_expose(!Cxx)
-    private init(recorder: RemoteCGRendererRecorder, lock: RemoteCGRendererRecorderLock) {
+    private init(
+        recorder: RemoteCGRendererRecorder,
+        lock: RemoteCGRendererRecorderLock,
+        backend: WebKit.RemoteRenderingBackend
+    ) {
         self.recorder = recorder
         self.lock = lock
+        self.backend = backend
+    }
+
+    deinit {
+        if let recorder = self.recorder.take() {
+            releaseRecording(recorder.takeRecording())
+        }
+        releaseRecording(self.recording.take())
+    }
+
+    private func releaseRecording(_ recording: consuming RemoteCGRendererRecording?) {
+        guard let recording = consume recording else {
+            return
+        }
+        if backend.workQueue().isCurrent() {
+            withExtendedLifetime(recording) {}
+        } else {
+            backend.releaseOnWorkQueue(consume recording)
+        }
     }
 
     // The drawing, and the receiver of the buffer's drawing, which records it until stopRecording().
@@ -531,7 +555,8 @@ final class RemoteCGRendererRecordedDrawing: @unchecked Sendable {
     static func create(
         resources: RemoteCGRendererResources,
         displayLists: RemoteCGRendererDisplayLists,
-        videoFrameSources: GPUVideoFrameSources
+        videoFrameSources: GPUVideoFrameSources,
+        backend: WebKit.RemoteRenderingBackend
     ) -> (RemoteCGRendererRecordedDrawing, RefRemoteCGRendererRecorderMessageForwarder) {
         let lock = RemoteCGRendererRecorderLock()
         let recorder = RemoteCGRendererRecorder(
@@ -541,7 +566,7 @@ final class RemoteCGRendererRecordedDrawing: @unchecked Sendable {
             lock: lock
         )
         let forwarder = RemoteCGRendererRecorder.createMessageReceiver(recorder: recorder)
-        return (RemoteCGRendererRecordedDrawing(recorder: recorder, lock: lock), forwarder)
+        return (RemoteCGRendererRecordedDrawing(recorder: recorder, lock: lock, backend: backend), forwarder)
     }
 
     @_expose(!Cxx)
@@ -569,7 +594,9 @@ final class RemoteCGRendererRecordedDrawing: @unchecked Sendable {
     static func draw(_ drawing: UInt, state: inout CGRendererCore) {
         // Safety: the placeholder keeps the drawing retained from installRecordedDrawing() until it lets go of it (releaseDrawing()).
         let drawing = unsafe Unmanaged<RemoteCGRendererRecordedDrawing>.fromOpaque(address(drawing)).takeUnretainedValue()
-        drawing.currentRecording()?.draw(state: &state)
+        let recording = drawing.currentRecording()
+        recording?.draw(state: &state)
+        drawing.releaseRecording(consume recording)
     }
 
     @used
@@ -644,16 +671,25 @@ final class RemoteCGRendererDisplayLists {
 // can't release. None for a recording that the print process records again, which it lets go of where it draws it.
 // @unchecked Sendable: it is immutable, and is replayed on other threads as the C++ snapshot replayed its recordings.
 final class RemoteSnapshotFrameRecording: @unchecked Sendable {
-    let recording: RemoteCGRendererRecording
+    private var storedRecording: RemoteCGRendererRecording?
     private let backend: WebKit.RemoteRenderingBackend?
 
+    var recording: RemoteCGRendererRecording {
+        guard let storedRecording else {
+            preconditionFailure("Snapshot frame recording accessed during deinit")
+        }
+        return storedRecording
+    }
+
     init(recording: RemoteCGRendererRecording, backend: WebKit.RemoteRenderingBackend?) {
-        self.recording = recording
+        self.storedRecording = recording
         self.backend = backend
     }
 
     deinit {
-        backend?.releaseOnWorkQueue(recording)
+        if let recording = storedRecording.take(), let backend {
+            backend.releaseOnWorkQueue(consume recording)
+        }
     }
 }
 

@@ -44,8 +44,8 @@ public:
 
     void invalidateRequests();
 
-    NODELETE void ref() const;
-    void deref() const;
+    NODELETE SWIFT_UNSAFE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 
     // Create a request to be presented to the user.
     Ref<GeolocationPermissionRequestProxy> createRequest(GeolocationIdentifier, WebProcessProxy&, WebCore::RegistrableDomain&&);

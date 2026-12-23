@@ -89,8 +89,8 @@ public:
         auto styleCount = m_style.checkedPtrCountWithoutThreadCheck();
         return (boxCount + styleCount) | ((boxCount | styleCount) & 0x80000000u);
     }
-    NODELETE ALWAYS_INLINE void incrementCheckedPtrCount() const { m_checkedPtrCounter.incrementCheckedPtrCount(); }
-    NODELETE SUPPRESS_NODELETE ALWAYS_INLINE void decrementCheckedPtrCount() const { m_checkedPtrCounter.decrementCheckedPtrCount(); }
+    NODELETE SWIFT_UNSAFE ALWAYS_INLINE void incrementCheckedPtrCount() const { m_checkedPtrCounter.incrementCheckedPtrCount(); }
+    NODELETE SUPPRESS_NODELETE SWIFT_UNSAFE ALWAYS_INLINE void decrementCheckedPtrCount() const { m_checkedPtrCounter.decrementCheckedPtrCount(); }
     SWIFT_UNSAFE ALWAYS_INLINE void poisonCheckedPtrZombie()
     {
         auto poison = [](auto& target) {
@@ -100,7 +100,7 @@ public:
         poison(m_checkedPtrCounter);
         poison(m_style);
     }
-    ALWAYS_INLINE void setDidBeginCheckedPtrDeletion()
+    SWIFT_UNSAFE ALWAYS_INLINE void setDidBeginCheckedPtrDeletion()
     {
         m_checkedPtrCounter.setDidBeginCheckedPtrDeletion();
         m_style.setDidBeginCheckedPtrDeletion();

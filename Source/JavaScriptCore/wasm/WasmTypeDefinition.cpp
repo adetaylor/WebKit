@@ -28,6 +28,7 @@
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "JSCJSValueInlines.h"
 #include "JSWebAssemblyArray.h"
@@ -43,6 +44,7 @@
 #include "WasmSwiftBoundary.h"
 #include "WasmTypeDefinitionInlines.h"
 #include "WebAssemblyFunctionBase.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/CommaPrinter.h>
 #include <wtf/DataLog.h>

@@ -23,6 +23,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import Foundation
+import Synchronization
 import WebKit_Internal
 import WebKit_Private._WKWebsiteDataStoreDelegate
 
@@ -164,7 +165,11 @@ final class WKWebsiteDataStoreClientHolder: NSObject {
         guard delegateMethods.contains(.getDisplayedNotifications), let delegate, let dataStore else {
             return false
         }
+        let didCall = Atomic<Bool>(false)
         delegate.websiteDataStore?(dataStore, getDisplayedNotificationsForWorkerOrigin: origin) { notifications in
+            guard !didCall.exchange(true, ordering: .acquiringAndReleasing) else {
+                return
+            }
             completionHandler(notifications ?? [])
         }
         return true
@@ -264,7 +269,7 @@ final class WKWebsiteDataStoreClientHolder: NSObject {
         topOrigin: URL?,
         frameOrigin: URL?,
         duplicateCallRaises: Bool,
-        completionHandler: @escaping (Bool) -> Void
+        completionHandler: @escaping @Sendable (Bool) -> Void
     ) {
         guard delegateMethods.contains(.requestBackgroundFetchPermission), let delegate else {
             completionHandler(false)
@@ -287,7 +292,7 @@ final class WKWebsiteDataStoreClientHolder: NSObject {
         currentSize: Int,
         spaceRequired: Int,
         duplicateCallRaises: Bool,
-        completionHandler: @escaping (UInt64, Bool) -> Void
+        completionHandler: @escaping @Sendable (UInt64, Bool) -> Void
     ) {
         // The second argument tells the C++ whether the delegate answered: it completes with no quota when it did not.
         guard delegateMethods.contains(.requestStorageSpace), let delegate else {

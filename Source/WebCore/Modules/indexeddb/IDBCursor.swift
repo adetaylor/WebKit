@@ -60,7 +60,7 @@ extension WebCore.IDBCursor {
         logIndexedDB { stream in
             stream.appendUTF8("IDBCursor::advance".utf8.span)
         }
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_request.get() == nil {
             return .init(consuming: WebCore.Exception(.InvalidStateError, WTF.String()))
@@ -125,7 +125,7 @@ extension WebCore.IDBCursor {
             stream.append(key.loggingString())
             stream.appendUTF8(")".utf8.span)
         }
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_request.get() == nil {
             return .init(consuming: WebCore.Exception(.InvalidStateError, WTF.String()))
@@ -204,7 +204,7 @@ extension WebCore.IDBCursor {
     @cxx
     @implementation
     public func uncheckedIterateCursor(_ key: WebCore.IDBKeyData, _ count: UInt32) {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         iterateCursor(WebCore.IDBIterateCursorData(keyData: key, primaryKeyData: WebCore.IDBKeyData(), count: count, option: .Reply))
     }
 
@@ -212,7 +212,7 @@ extension WebCore.IDBCursor {
     @cxx
     @implementation
     public func uncheckedIterateCursor(_ key: WebCore.IDBKeyData, _ primaryKey: WebCore.IDBKeyData) {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         iterateCursor(WebCore.IDBIterateCursorData(keyData: key, primaryKeyData: primaryKey, count: 0, option: .Reply))
     }
 

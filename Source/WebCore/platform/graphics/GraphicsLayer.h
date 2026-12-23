@@ -533,7 +533,9 @@ public:
     virtual bool backingStoreAttached() const { return true; }
     virtual bool backingStoreAttachedForTesting() const { return backingStoreAttached(); }
 
-    virtual TiledBacking* tiledBacking() const { return 0; }
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual TiledBacking* tiledBacking() const { return 0; }
+    bool hasTiledBacking() const { return tiledBacking() != nullptr; }
+    bool setTiledBackingIsInWindow(bool);
     WEBCORE_EXPORT virtual void setTileCoverage(TileCoverage);
 
     void resetTrackedRepaints();

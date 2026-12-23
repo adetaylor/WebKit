@@ -904,6 +904,7 @@ add_library(TestWebKitAPILibrary OBJECT
 
     ${TESTWEBKITAPI_DIR}/InjectedBundle/cocoa/WebProcessPlugIn/WebProcessPlugInWithInternals.mm
 
+    ${TESTWEBKITAPI_DIR}/Tests/WebCore/SwiftDelegateBoxTest.swift
     ${TESTWEBKITAPI_DIR}/Tests/WebCore/TestIDBBackingStore.swift
 )
 WEBKIT_TEST_SWIFT_HELPER_LIBRARY(TestWebKitAPILibrary TestWebKit)

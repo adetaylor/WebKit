@@ -44,8 +44,8 @@ public:
     
     void initializeConnection(IPC::Connection&);
 
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
     
 private:
     // IPC::MessageReceiver overrides.

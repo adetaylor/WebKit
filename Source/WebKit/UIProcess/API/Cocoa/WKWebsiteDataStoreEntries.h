@@ -64,12 +64,6 @@ NS_HEADER_AUDIT_BEGIN(nullability, sendability)
 
 @end
 
-NS_HEADER_AUDIT_END(nullability, sendability)
-
-NS_HEADER_AUDIT_BEGIN(nullability)
-
-// As WKCheckedDelegateCompletionHandlers, for the two requests whose completion handlers own a C++ completion handler, which
-// is not Sendable.
 @interface WKWebsiteDataStore (WKCheckedDelegateRequests)
 
 + (void)_delegate:(id <_WKWebsiteDataStoreDelegate>)delegate requestBackgroundFetchPermission:(nullable NSURL *)topOrigin frameOrigin:(nullable NSURL *)frameOrigin duplicateCallRaises:(BOOL)duplicateCallRaises completionHandler:(void (^)(BOOL))completionHandler NS_SWIFT_NONISOLATED;
@@ -77,4 +71,4 @@ NS_HEADER_AUDIT_BEGIN(nullability)
 
 @end
 
-NS_HEADER_AUDIT_END(nullability)
+NS_HEADER_AUDIT_END(nullability, sendability)

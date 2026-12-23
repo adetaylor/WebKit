@@ -71,8 +71,8 @@ public:
     }
     ~NetworkProcessConnection();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     IPC::Connection& connection() LIFETIME_BOUND { return m_connection.get(); }
 

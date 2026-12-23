@@ -559,10 +559,10 @@ extension WebCore.RenderLayerModelObject {
         eventRegionBounds.move(
             WebCore.FloatSize(coordinateSystemOriginTranslation.width().toFloat(), coordinateSystemOriginTranslation.height().toFloat())
         )
-        guard let eventRegionContext = paintInfo.eventRegionContext() else {
+        guard paintInfo.uniteEventRegion(WebCore.FloatRoundedRect(eventRegionBounds, WebCore.CornerRadii()), self, self[.Style], false)
+        else {
             preconditionFailure()
         }
-        eventRegionContext.unite(WebCore.FloatRoundedRect(eventRegionBounds, WebCore.CornerRadii()), self, self[.Style], false)
     }
 
     // MARK: Content change

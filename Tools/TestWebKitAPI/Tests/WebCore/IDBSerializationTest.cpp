@@ -102,4 +102,38 @@ TEST(IDBSerialization, KeyDeserializationBinaryArraySlicing)
     EXPECT_EQ((*secondData)[0], 0xCC);
 }
 
+TEST(IDBSerialization, KeyDeserializationArrayOversizedLength)
+{
+    // 10-byte corrupt serialized IDBKeyData: version 0x00, Array 0xA0, length = 0x40000000.
+    // Must return false without attempting a multi-gigabyte Vector::reserveCapacity().
+    constexpr auto corruptArray = WTF::toArray<uint8_t>({
+        0x00, // version
+        0xA0, // SIDBKeyType::Array
+        0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00 // length = 0x40000000 (uint64_t LE)
+    });
+
+    IDBKeyData result;
+    EXPECT_FALSE(deserializeIDBKeyData(std::span { corruptArray }, result));
+}
+
+TEST(IDBSerialization, KeyDeserializationArrayExcessiveDepth)
+{
+    // Nested 1-element arrays deeper than maxSerializedIDBKeyDepth (1024) must return false
+    // gracefully rather than exhausting the stack.
+    constexpr size_t nesting = 1100;
+    Vector<uint8_t> deeplyNested;
+    deeplyNested.reserveInitialCapacity(1 + nesting * 9 + 1);
+    deeplyNested.append(0x00); // version
+    for (size_t i = 0; i < nesting; ++i) {
+        deeplyNested.append(0xA0); // SIDBKeyType::Array
+        deeplyNested.append(0x01); // length = 1 (uint64_t LE)
+        for (size_t z = 0; z < 7; ++z)
+            deeplyNested.append(0x00);
+    }
+    deeplyNested.append(0x00); // SIDBKeyType::Min leaf
+
+    IDBKeyData result;
+    EXPECT_FALSE(deserializeIDBKeyData(deeplyNested.span(), result));
+}
+
 } // namespace TestWebKitAPI

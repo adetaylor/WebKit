@@ -1707,6 +1707,39 @@ TEST_F(StreamWaitingMessageTest, HeapReadInSyncMessageDoesNotWait)
     EXPECT_EQ(reply, 0u);
 }
 
+TEST_F(StreamConnectionTest, DestroyServerConnectionErasesReceiversWithoutRetainingSelf)
+{
+    auto connectionPair = IPC::StreamClientConnection::create(12, defaultTimeout);
+    ASSERT_TRUE(!!connectionPair);
+    auto [clientConnection, serverConnectionHandle] = WTF::move(*connectionPair);
+    RefPtr serverConnection = IPC::StreamServerConnection::tryCreate(WTF::move(serverConnectionHandle), { });
+    ASSERT_TRUE(serverConnection);
+    Ref mockClientReceiver = MockStreamClientConnectionClient::create();
+    clientConnection->open(mockClientReceiver);
+    Ref mockServerReceiver = MockStreamServerConnectionClient::create();
+    auto destination = ObjectIdentifier<TestObjectIdentifierTag>(91);
+
+    BinarySemaphore didOpen;
+    serverQueue().dispatch([&] {
+        serverConnection->open(mockServerReceiver, serverQueue());
+        serverConnection->startReceivingMessages(mockServerReceiver, IPC::receiverName(MockStreamTestMessage1::name()), destination.toUInt64());
+        didOpen.signal();
+    });
+    didOpen.wait();
+
+    BinarySemaphore didInvalidate;
+    serverQueue().dispatch([&] {
+        serverConnection->stopReceivingMessages(IPC::receiverName(MockStreamTestMessage1::name()), destination.toUInt64());
+        serverConnection->invalidate();
+        didInvalidate.signal();
+    });
+    didInvalidate.wait();
+    clientConnection->invalidate();
+    localReferenceBarrier();
+    EXPECT_EQ(serverConnection->refCount(), 1u);
+    serverConnection = nullptr;
+}
+
 }
 
 }

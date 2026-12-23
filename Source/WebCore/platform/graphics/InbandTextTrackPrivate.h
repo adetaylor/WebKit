@@ -133,8 +133,8 @@ public:
     SWIFT_UNSAFE static SwiftInbandTextTrackPrivateClientAdapter* WTF_NONNULL create(InbandTextTrackPrivate&, uintptr_t delegateBox) SWIFT_RETURNS_RETAINED;
     WEBCORE_EXPORT ~SwiftInbandTextTrackPrivateClientAdapter();
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     // For Swift, which doesn't import InbandTextTrackPrivate's operator==.
     static bool equal(const InbandTextTrackPrivate& a, const InbandTextTrackPrivate& b) { return a == b; }

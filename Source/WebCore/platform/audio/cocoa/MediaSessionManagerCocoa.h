@@ -53,8 +53,8 @@ public:
 #endif
 
     // NowPlayingManagerClient.
-    void ref() const override { PlatformMediaSessionManager::ref(); }
-    void deref() const override { PlatformMediaSessionManager::deref(); }
+    SWIFT_UNSAFE void ref() const override { PlatformMediaSessionManager::ref(); }
+    SWIFT_UNSAFE void deref() const override { PlatformMediaSessionManager::deref(); }
     
     static WEBCORE_EXPORT void clearNowPlayingInfo();
     static WEBCORE_EXPORT void setNowPlayingInfo(bool setAsNowPlayingApplication, bool shouldUpdateNowPlayingSuppression, const NowPlayingInfo&);

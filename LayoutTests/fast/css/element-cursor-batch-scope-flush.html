@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+@scope (#container) {
+    span { color: rgb(1, 2, 3); }
+}
+</style>
+</head>
+<body>
+<div id="result"></div>
+<div id="container"></div>
+<script>
+if (window.testRunner)
+    testRunner.dumpAsText();
+
+const container = document.getElementById("container");
+const count = 265000;
+const frag = document.createDocumentFragment();
+for (let i = 0; i < count; ++i)
+    frag.appendChild(document.createElement("span"));
+container.appendChild(frag);
+
+const firstColor = getComputedStyle(container.firstChild).color;
+const lastColor = getComputedStyle(container.lastChild).color;
+const pass = firstColor === "rgb(1, 2, 3)" && lastColor === "rgb(1, 2, 3)";
+document.getElementById("result").textContent = pass
+    ? "PASS: ElementCursorBatchScope flushed across >262144 elements"
+    : `FAIL: first=${firstColor}, last=${lastColor}`;
+</script>
+</body>
+</html>

@@ -28,6 +28,7 @@
 #include <WebCore/FloatRect.h>
 #include <WebCore/IntRect.h>
 #include <type_traits>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -47,7 +48,8 @@ public:
     {
     }
 
-    constexpr const RectType& raw() const LIFETIME_BOUND { return m_rect; }
+    SWIFT_UNAVAILABLE_IN_SWIFT constexpr const RectType& raw() const LIFETIME_BOUND { return m_rect; }
+    constexpr RectType rect() const { return m_rect; }
 
     void intersect(const ViewCoordinateSpaceRect& other) { m_rect.intersect(other.m_rect); }
 

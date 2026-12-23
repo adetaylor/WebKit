@@ -128,8 +128,8 @@ public:
     SWIFT_UNSAFE static SwiftVideoTrackPrivateClientAdapter* WTF_NONNULL create(VideoTrackPrivate&, uintptr_t delegateBox) SWIFT_RETURNS_RETAINED;
     WEBCORE_EXPORT ~SwiftVideoTrackPrivateClientAdapter();
 
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     // For Swift, which doesn't import VideoTrackPrivate's configuration(), which returns a reference, or its operator==.
     static PlatformVideoTrackConfiguration configuration(const VideoTrackPrivate& track) { return track.configuration(); }

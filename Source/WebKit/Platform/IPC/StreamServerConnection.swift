@@ -153,8 +153,8 @@ extension IPC.StreamServerConnection {
 
     @cxx
     @implementation
-    func eraseReceivers() {
-        let connection = receiversKey
+    static func eraseReceivers(_ identityForSwift: UInt64) {
+        let connection = UInt(identityForSwift)
         // Released after the lock.
         var erased: StreamServerReceivers?
         StreamServerReceiversLock.shared.withLock { connections in

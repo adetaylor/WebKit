@@ -553,8 +553,6 @@ private final class WGSLCompileThreadCall<R>: @unchecked Sendable {
 func sortedInWTFHashTableOrder(_ keys: [UInt32]) -> [UInt32] {
     var table = WTFHashSet<UInt32>()
     for key in keys {
-        // The traits' empty and deleted values, which HashTable rejects.
-        precondition(key < UInt32.max - 1)
         table.add(key)
     }
     precondition(table.count == keys.count)

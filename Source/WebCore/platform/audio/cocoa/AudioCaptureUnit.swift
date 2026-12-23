@@ -95,8 +95,8 @@ final class CaptureUnit {
     }
 
     // Stops the unit if it runs, then disposes of it or, on macOS, keeps a voice processing unit for the next capture.
-    // Returns whether it kept it.
-    func destroy() -> Bool {
+    // Returns whether it kept the unit for reuse.
+    func destroy(allowReuse: Bool = true) -> Bool {
         if let mock {
             mock.stop()
             renderState.freeSnapshotsWhileStopped()
@@ -104,23 +104,31 @@ final class CaptureUnit {
             freeRenderState(renderState)
             return false
         }
+        let freeBuffers = {
+            self.renderState.freeSnapshotsWhileStopped()
+            self.renderState.freeMicrophoneBuffers()
+        }
         let owner: AudioUnitOwner
         if let unit = running.take() {
-            owner = unit.stopForDisposal()
+            switch unit.stop() {
+            case .stopped(let stoppedOwner):
+                owner = stoppedOwner
+            case .running(let stillRunning, _):
+                // AudioOutputUnitStop failed: must dispose the AudioComponentInstance before freeing any buffers/state.
+                stillRunning.dispose(freeingBeforeState: freeBuffers)
+                return false
+            }
         } else if let unit = stopped.take() {
             owner = unit
         } else {
             preconditionFailure()
         }
-        renderState.freeSnapshotsWhileStopped()
-        renderState.freeMicrophoneBuffers()
-#if os(macOS)
-        if kind == .voiceProcessing {
-            owner.storeForReuse()
-            return true
+        #if WTF_PLATFORM_MAC
+        if allowReuse && kind == .voiceProcessing {
+            return owner.storeForReuse(freeingBeforeState: freeBuffers)
         }
-#endif
-        owner.dispose()
+        #endif
+        owner.dispose(freeingBeforeState: freeBuffers)
         return false
     }
 
@@ -604,7 +612,8 @@ final class MockCaptureBackend: Sendable {
     private let enableEchoCancellation: Bool
     private let buffers = MockCaptureBuffers()
     private let state: Mutex<MockCaptureState>
-    private let isProducingData = Atomic<Bool>(false)
+    // Even values are stopped; odd values are running generations so stale asyncAfter timers from prior runs exit.
+    private let generation = Atomic<UInt64>(0)
     private let queue = DispatchQueue(label: "MockAudioCaptureInternalUnit Capture Queue", qos: .userInteractive)
 
     init(enableEchoCancellation: Bool) {
@@ -633,7 +642,7 @@ final class MockCaptureBackend: Sendable {
     }
 
     var isRunning: Bool {
-        isProducingData.load(ordering: .relaxed)
+        (generation.load(ordering: .acquiring) & 1) != 0
     }
 
     func initialize() -> OSStatus {
@@ -645,16 +654,23 @@ final class MockCaptureBackend: Sendable {
     }
 
     func start(_ state: RenderStateReference) {
-        isProducingData.store(true, ordering: .relaxed)
+        let current = generation.load(ordering: .acquiring)
+        let activeGeneration = (current & 1) == 0 ? (current &+ 1) : (current &+ 2)
+        generation.store(activeGeneration, ordering: .releasing)
         let format = inputFormat
         let renderTime = DispatchTime.now()
         queue.async { [self] in
-            generate(renderTime, state, format)
+            if generation.load(ordering: .acquiring) == activeGeneration {
+                generate(renderTime, state, format, activeGeneration)
+            }
         }
     }
 
     func stop() {
-        isProducingData.store(false, ordering: .relaxed)
+        let current = generation.load(ordering: .acquiring)
+        if (current & 1) != 0 {
+            generation.store(current &+ 1, ordering: .releasing)
+        }
         queue.sync {}
     }
 
@@ -673,7 +689,15 @@ final class MockCaptureBackend: Sendable {
         state.withLock { $0.bipBop = samples }
     }
 
-    private func generate(_ renderTime: DispatchTime, _ renderState: RenderStateReference, _ format: AudioStreamBasicDescription) {
+    private func generate(
+        _ renderTime: DispatchTime,
+        _ renderState: RenderStateReference,
+        _ format: AudioStreamBasicDescription,
+        _ activeGeneration: UInt64
+    ) {
+        guard generation.load(ordering: .acquiring) == activeGeneration else {
+            return
+        }
         var nextRenderTime = renderTime + renderInterval
         let now = DispatchTime.now()
         if nextRenderTime < now {
@@ -681,8 +705,8 @@ final class MockCaptureBackend: Sendable {
         }
         let renderTime = nextRenderTime
         queue.asyncAfter(deadline: renderTime) { [self] in
-            if isProducingData.load(ordering: .relaxed) {
-                generate(renderTime, renderState, format)
+            if generation.load(ordering: .acquiring) == activeGeneration {
+                generate(renderTime, renderState, format, activeGeneration)
             }
         }
         if !buffers.isAllocated || state.withLock({ $0.bipBop.isEmpty }) {

@@ -194,8 +194,10 @@ static Ref<PCM::ManagerInterface> managerOrProxy(NetworkSession& networkSession,
 {
 #if PLATFORM(COCOA)
     ApplicationBundleIdentifiersOrAuditToken applicationBundleIdentifier = std::make_pair(parameters.sourceApplicationBundleIdentifier, parameters.sourceApplicationSecondaryIdentifier);
-    if (auto data = NetworkProcess::singleton().sourceApplicationAuditData(); data && parameters.sourceApplicationBundleIdentifier.isEmpty())
-        applicationBundleIdentifier = makeVector(data.get());
+    if (parameters.sourceApplicationBundleIdentifier.isEmpty()) {
+        if (auto data = NetworkProcess::singleton().sourceApplicationAuditData())
+            applicationBundleIdentifier = makeVector(data.get());
+    }
 #else
     ApplicationBundleIdentifiersOrAuditToken applicationBundleIdentifier = std::make_pair(String(), String());
 #endif
@@ -224,11 +226,12 @@ static Ref<NetworkStorageManager> createNetworkStorageManager(const NetworkSessi
 static WebPushD::WebPushDaemonConnectionConfiguration configurationWithHostAuditToken(WebPushD::WebPushDaemonConnectionConfiguration configuration)
 {
 #if !USE(EXTENSIONKIT)
-    auto token = protect(NetworkProcess::singleton().parentProcessConnection())->getAuditToken();
-    if (token) {
-        Vector<uint8_t> auditTokenData(sizeof(*token));
-        memcpySpan(auditTokenData.mutableSpan(), asByteSpan(*token));
-        configuration.hostAppAuditTokenData = WTF::move(auditTokenData);
+    if (RefPtr connection = NetworkProcess::singleton().parentProcessConnection()) {
+        if (auto token = connection->getAuditToken()) {
+            Vector<uint8_t> auditTokenData(sizeof(*token));
+            memcpySpan(auditTokenData.mutableSpan(), asByteSpan(*token));
+            configuration.hostAppAuditTokenData = WTF::move(auditTokenData);
+        }
     }
 #endif
     return configuration;

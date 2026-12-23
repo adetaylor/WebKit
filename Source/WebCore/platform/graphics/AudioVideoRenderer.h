@@ -70,7 +70,7 @@ public:
 #endif
     SWIFT_UNSAFE virtual void ref() const = 0;
     SWIFT_UNSAFE virtual void deref() const = 0;
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 class VideoInterface {
 public:
@@ -110,7 +110,7 @@ public:
     virtual void setVideoLayerSizeFenced(FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) { }
     SWIFT_UNSAFE virtual void ref() const = 0;
     SWIFT_UNSAFE virtual void deref() const = 0;
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 class VideoFullscreenInterface {
 public:
@@ -125,7 +125,7 @@ public:
     virtual void syncTextTrackBounds() { }
     SWIFT_UNSAFE virtual void ref() const = 0;
     SWIFT_UNSAFE virtual void deref() const = 0;
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 class SynchronizerInterface {
 public:
@@ -145,7 +145,7 @@ public:
     virtual SharedTimebase* sharedTimebase() = 0;
     SWIFT_UNSAFE virtual void ref() const = 0;
     SWIFT_UNSAFE virtual void deref() const = 0;
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 struct SamplesRendererTrackIdentifierType;
 using SamplesRendererTrackIdentifier = AtomicObjectIdentifier<SamplesRendererTrackIdentifierType>;
@@ -204,7 +204,7 @@ public:
 #endif
     SWIFT_UNSAFE virtual void ref() const = 0;
     SWIFT_UNSAFE virtual void deref() const = 0;
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 class WEBCORE_EXPORT AudioVideoRenderer : public AudioInterface, public VideoInterface, public VideoFullscreenInterface, public SynchronizerInterface, public TracksRendererManager, public AbstractThreadSafeRefCountedAndCanMakeWeakPtr {
 public:

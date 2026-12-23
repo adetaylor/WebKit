@@ -79,7 +79,8 @@ private func makeMTLTextureFromImageAsset(
         imageAsset.width > 0, imageAsset.width <= maximumDimension,
         imageAsset.height > 0, imageAsset.height <= maximumDimension
     else {
-        fatalError("unsupported image asset dimensions \(imageAsset.width)x\(imageAsset.height)")
+        logError("unsupported image asset dimensions \(imageAsset.width)x\(imageAsset.height)")
+        return nil
     }
 
     let pixelFormat = imageAsset.pixelFormat
@@ -130,7 +131,8 @@ private func makeMTLTextureFromImageAsset(
     }
 
     guard let bytesPerPixel = imageAsset.pixelFormat.bytesPerPixel else {
-        fatalError("unexpected pixel format \(imageAsset.pixelFormat)")
+        logError("unexpected pixel format \(imageAsset.pixelFormat)")
+        return nil
     }
 
     var mipLevelsInData = 0
@@ -321,10 +323,12 @@ private func makeTextureFromImageAsset(
     let descriptor = LowLevelTextureResource.Descriptor.from(mtlTexture, swizzle: swizzle)
     if let textureResource = existingTexture ?? (try? renderContext.makeTextureResource(descriptor: descriptor)) {
         guard let commandBuffer = commandQueue.makeCommandBuffer() else {
-            fatalError("Could not create command buffer")
+            logError("Could not create command buffer")
+            return nil
         }
         guard let blitEncoder = commandBuffer.makeBlitCommandEncoder() else {
-            fatalError("Could not create blit encoder")
+            logError("Could not create blit encoder")
+            return nil
         }
         if generateMips && mtlTexture.mipmapLevelCount > mipLevelsInData {
             blitEncoder.generateMipmaps(for: mtlTexture)
@@ -877,7 +881,8 @@ final class WKBridgeReceiver {
                     try ctx.deformation.encode(into: computeEncoder)
                 } catch {
                     computeEncoder.endEncoding()
-                    fatalError("Failed to execute deformation work \(error)")
+                    logError("Failed to execute deformation work \(error)")
+                    continue
                 }
                 computeEncoder.endEncoding()
                 meshResourceToDeformationContext[identifier]?.dirty = false
@@ -958,7 +963,8 @@ final class WKBridgeReceiver {
                 }
 
                 guard let shaderGraph = ShaderGraph.fromWKDescriptor(data.materialGraph) else {
-                    fatalError("No materialGraph data provided for material \(identifier)")
+                    logError("No materialGraph data provided for material \(identifier)")
+                    continue
                 }
 
                 let shaderGraphOutput = try renderContext.shaderGraph.makeShaderGraphFunctions(
@@ -1173,13 +1179,15 @@ final class WKBridgeReceiver {
                         let skinMatrices = meshData.deformationData?.skinningData.map { rootSkinMatrices($0) } ?? []
                         for part in meshData.parts {
                             if part.materialIndex >= meshData.assignedMaterials.count {
-                                fatalError(
+                                logError(
                                     "index out of range: material index \(part.materialIndex) while only \(meshData.assignedMaterials.count) were found"
                                 )
+                                continue
                             }
                             let materialIdentifier = meshData.assignedMaterials[part.materialIndex]
                             guard let material = materialsAndParams[materialIdentifier] else {
-                                fatalError("Failed to get material instance \(materialIdentifier)")
+                                logError("Failed to get material instance \(materialIdentifier)")
+                                continue
                             }
 
                             let pipeline = try renderContext.makeRenderPipelineState(
@@ -1290,7 +1298,8 @@ final class WKBridgeReceiver {
                 fromEquirectangular: mtlTextureEquirectangular
             )
             guard let cubeMTLTexture = self.device.makeTexture(descriptor: cubeMTLTextureDescriptor) else {
-                fatalError("Failed to make the cube texture for the environment map")
+                logError("Failed to make the cube texture for the environment map")
+                return
             }
             cubeMTLTexture.__setOwnerWithIdentity(self.memoryOwner)
 
@@ -1333,7 +1342,7 @@ final class WKBridgeReceiver {
 
             commandBuffer.commit()
         } catch {
-            fatalError("Could not set the environment map: \(error)")
+            logError("Could not set the environment map: \(error)")
         }
     }
 
@@ -1963,9 +1972,13 @@ extension ShaderGraph {
             for bridgeNode in descriptor.nodes {
                 switch bridgeNode.bridgeNodeType {
                 case .constant:
-                    if let constant = bridgeNode.constant {
-                        try graph.addConstant(fromWKBridgeConstant(constant), named: constant.name)
+                    guard let constant = bridgeNode.constant,
+                        let constantValue = fromWKBridgeConstant(constant)
+                    else {
+                        logError("Invalid constant node in ShaderNodeGraph")
+                        return nil
                     }
+                    try graph.addConstant(constantValue, named: constant.name)
                 case .builtin:
                     if let builtin = bridgeNode.builtin, !builtin.definition.isEmpty,
                         let definition = library.definition(named: builtin.definition)
@@ -2050,17 +2063,19 @@ private func fromWKBridgeDataType(_ dataType: WKBridgeDataType) -> ShaderGraph.D
 
 private let cgColorComponentCount = 3
 
-private func makeCGColor3(colorSpace: CGColorSpace, _ a: CGFloat, _ b: CGFloat, _ c: CGFloat) -> CGColor {
+private func makeCGColor3(colorSpace: CGColorSpace, _ a: CGFloat, _ b: CGFloat, _ c: CGFloat) -> CGColor? {
     makeCGColor4(colorSpace: colorSpace, a, b, c, 1.0)
 }
 
-private func makeCGColor4(colorSpace: CGColorSpace, _ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGColor {
+private func makeCGColor4(colorSpace: CGColorSpace, _ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGColor? {
     guard colorSpace.numberOfComponents == cgColorComponentCount else {
-        fatalError("colorSpace \(colorSpace) has \(colorSpace.numberOfComponents) components, expected \(cgColorComponentCount)")
+        logError("colorSpace \(colorSpace) has \(colorSpace.numberOfComponents) components, expected \(cgColorComponentCount)")
+        return nil
     }
     // rdar://177971578 - CG should provide an API for not requiring unsafe
     guard let cs = unsafe CGColor(colorSpace: colorSpace, components: [a, b, c, d]) else {
-        fatalError("\(a) \(b) \(c) \(d) could not form a CGColor with colorSpace \(colorSpace)")
+        logError("\(a) \(b) \(c) \(d) could not form a CGColor with colorSpace \(colorSpace)")
+        return nil
     }
     return cs
 }
@@ -2084,38 +2099,63 @@ private func bridgeColorSpace(named name: String?) -> CGColorSpace {
     return fallback
 }
 
-private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> ShaderGraph.Value {
+private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> ShaderGraph.Value? {
     let values = constant.constantValues
     let colorSpace = bridgeColorSpace(named: constant.colorSpaceName)
 
     switch constant.constant {
     case .bool:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for bool constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for bool constant '\(constant.name)'")
+            return nil
+        }
         return .bool(v.number.boolValue)
     case .uchar:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for uchar constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for uchar constant '\(constant.name)'")
+            return nil
+        }
         return .uchar(v.number.uint8Value)
     case .int:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for int constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for int constant '\(constant.name)'")
+            return nil
+        }
         return .int(Int32(v.number.intValue))
     case .uint:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for uint constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for uint constant '\(constant.name)'")
+            return nil
+        }
         return .uint(UInt32(v.number.uintValue))
     case .half:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for half constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for half constant '\(constant.name)'")
+            return nil
+        }
         return .half(.init(bitPattern: v.number.uint16Value))
     case .float:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for float constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for float constant '\(constant.name)'")
+            return nil
+        }
         return .float(v.number.floatValue)
     case .string, .token, .asset:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for string constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for string constant '\(constant.name)'")
+            return nil
+        }
         return .string(v.string)
     case .timecode:
-        guard let v = values.first else { fatalError("fromWKBridgeConstant: missing value for timecode constant '\(constant.name)'") }
+        guard let v = values.first else {
+            logError("fromWKBridgeConstant: missing value for timecode constant '\(constant.name)'")
+            return nil
+        }
         return .float(Float(v.number.doubleValue))
     case .float2, .texCoord2f:
         guard values.count >= 2 else {
-            fatalError("fromWKBridgeConstant: expected 2 values for float2 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 2 values for float2 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .float2(
             SIMD2<Float>(
@@ -2126,7 +2166,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
     case .vector3f, .float3, .point3f, .normal3f, .texCoord3f:
         // All float3-based semantic types map to float3
         guard values.count >= 3 else {
-            fatalError("fromWKBridgeConstant: expected 3 values for float3 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 3 values for float3 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .float3(
             SIMD3<Float>(
@@ -2137,7 +2178,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .float4, .matrix2f:
         guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for float4 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 4 values for float4 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .float4(
             SIMD4<Float>(
@@ -2150,7 +2192,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
     case .half2, .texCoord2h:
         // half2-based semantic types map to half2
         guard values.count >= 2 else {
-            fatalError("fromWKBridgeConstant: expected 2 values for half2 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 2 values for half2 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .half2(
             SIMD2<Float16>(
@@ -2161,7 +2204,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
     case .vector3h, .half3, .point3h, .normal3h, .texCoord3h:
         // All half3-based semantic types map to half3
         guard values.count >= 3 else {
-            fatalError("fromWKBridgeConstant: expected 3 values for half3 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 3 values for half3 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .half3(
             SIMD3<Float16>(
@@ -2172,7 +2216,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .half4:
         guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for half4 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 4 values for half4 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .half4(
             SIMD4<Float16>(
@@ -2184,7 +2229,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .int2:
         guard values.count >= 2 else {
-            fatalError("fromWKBridgeConstant: expected 2 values for int2 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 2 values for int2 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .int2(
             SIMD2<Int32>(
@@ -2194,7 +2240,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .int3:
         guard values.count >= 3 else {
-            fatalError("fromWKBridgeConstant: expected 3 values for int3 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 3 values for int3 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .int3(
             SIMD3<Int32>(
@@ -2205,7 +2252,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .int4:
         guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for int4 constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 4 values for int4 constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .int4(
             SIMD4<Int32>(
@@ -2218,7 +2266,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
     case .matrix3f:
         // matrix3f maps to float3x3 - needs 9 values (3 columns of 3 rows each)
         guard values.count >= 9 else {
-            fatalError("fromWKBridgeConstant: expected 9 values for matrix3f constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 9 values for matrix3f constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .float3x3(
             .init(
@@ -2230,7 +2279,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
     case .matrix4f:
         // matrix4f maps to float4x4 - needs 16 values (4 columns of 4 rows each)
         guard values.count >= 16 else {
-            fatalError("fromWKBridgeConstant: expected 16 values for matrix4f constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 16 values for matrix4f constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .float4x4(
             .init(
@@ -2262,7 +2312,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .matrix2h:
         guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for matrix2h constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 4 values for matrix2h constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .half2x2(
             simd_half2x2(
@@ -2274,7 +2325,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .matrix3h:
         guard values.count >= 9 else {
-            fatalError("fromWKBridgeConstant: expected 9 values for matrix3h constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 9 values for matrix3h constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .half3x3(
             simd_half3x3(
@@ -2299,7 +2351,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
         )
     case .matrix4h:
         guard values.count >= 16 else {
-            fatalError("fromWKBridgeConstant: expected 16 values for matrix4h constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 16 values for matrix4h constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .half4x4(
             simd_half4x4(
@@ -2334,7 +2387,8 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
     case .quatf, .quath:
         // quath/quatf don't exist in the enum - map to float4
         guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for quat constant '\(constant.name)', got \(values.count)")
+            logError("fromWKBridgeConstant: expected 4 values for quat constant '\(constant.name)', got \(values.count)")
+            return nil
         }
         return .float4(
             SIMD4<Float>(
@@ -2345,84 +2399,90 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
             )
         )
     case .cgColor3:
-        guard values.count >= 3 else {
-            fatalError("fromWKBridgeConstant: expected 3 values for color3 constant '\(constant.name)', got \(values.count)")
-        }
-        return .cgColor3(
-            makeCGColor3(
+        guard values.count >= 3,
+            let color = makeCGColor3(
                 colorSpace: colorSpace,
                 CGFloat(values[0].number.floatValue),
                 CGFloat(values[1].number.floatValue),
                 CGFloat(values[2].number.floatValue)
             )
-        )
-    case .cgColor4:
-        guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for color4 constant '\(constant.name)', got \(values.count)")
+        else {
+            logError("fromWKBridgeConstant: invalid color3 constant '\(constant.name)' (count \(values.count))")
+            return nil
         }
-        return .cgColor4(
-            makeCGColor4(
+        return .cgColor3(color)
+    case .cgColor4:
+        guard values.count >= 4,
+            let color = makeCGColor4(
                 colorSpace: colorSpace,
                 CGFloat(values[0].number.floatValue),
                 CGFloat(values[1].number.floatValue),
                 CGFloat(values[2].number.floatValue),
                 CGFloat(values[3].number.floatValue)
             )
-        )
+        else {
+            logError("fromWKBridgeConstant: invalid color4 constant '\(constant.name)' (count \(values.count))")
+            return nil
+        }
+        return .cgColor4(color)
     case .color4f:
         // USD/MaterialX color4f — encoded as 4 raw floats without CGColor clamping.
-        guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for color4f constant '\(constant.name)', got \(values.count)")
-        }
-        return .cgColor4(
-            makeCGColor4(
+        guard values.count >= 4,
+            let color = makeCGColor4(
                 colorSpace: colorSpace,
                 CGFloat(values[0].number.floatValue),
                 CGFloat(values[1].number.floatValue),
                 CGFloat(values[2].number.floatValue),
                 CGFloat(values[3].number.floatValue)
             )
-        )
+        else {
+            logError("fromWKBridgeConstant: invalid color4f constant '\(constant.name)' (count \(values.count))")
+            return nil
+        }
+        return .cgColor4(color)
     case .color3f:
         // USD/MaterialX color3f — encoded as 3 raw floats without CGColor clamping.
-        guard values.count >= 3 else {
-            fatalError("fromWKBridgeConstant: expected 3 values for color3f constant '\(constant.name)', got \(values.count)")
-        }
-        return .cgColor3(
-            makeCGColor3(
+        guard values.count >= 3,
+            let color = makeCGColor3(
                 colorSpace: colorSpace,
                 CGFloat(values[0].number.floatValue),
                 CGFloat(values[1].number.floatValue),
                 CGFloat(values[2].number.floatValue)
             )
-        )
+        else {
+            logError("fromWKBridgeConstant: invalid color3f constant '\(constant.name)' (count \(values.count))")
+            return nil
+        }
+        return .cgColor3(color)
     case .color3h:
         // USD/MaterialX color3h — half-precision; represented as cgColor3 in ShaderGraph.Value.
-        guard values.count >= 3 else {
-            fatalError("fromWKBridgeConstant: expected 3 values for color3h constant '\(constant.name)', got \(values.count)")
-        }
-        return .cgColor3(
-            makeCGColor3(
+        guard values.count >= 3,
+            let color = makeCGColor3(
                 colorSpace: colorSpace,
                 CGFloat(values[0].number.floatValue),
                 CGFloat(values[1].number.floatValue),
                 CGFloat(values[2].number.floatValue)
             )
-        )
+        else {
+            logError("fromWKBridgeConstant: invalid color3h constant '\(constant.name)' (count \(values.count))")
+            return nil
+        }
+        return .cgColor3(color)
     case .color4h:
         // USD/MaterialX color4h — half-precision; represented as cgColor4 in ShaderGraph.Value.
-        guard values.count >= 4 else {
-            fatalError("fromWKBridgeConstant: expected 4 values for color4h constant '\(constant.name)', got \(values.count)")
-        }
-        return .cgColor4(
-            makeCGColor4(
+        guard values.count >= 4,
+            let color = makeCGColor4(
                 colorSpace: colorSpace,
                 CGFloat(values[0].number.floatValue),
                 CGFloat(values[1].number.floatValue),
                 CGFloat(values[2].number.floatValue),
                 CGFloat(values[3].number.floatValue)
             )
-        )
+        else {
+            logError("fromWKBridgeConstant: invalid color4h constant '\(constant.name)' (count \(values.count))")
+            return nil
+        }
+        return .cgColor4(color)
     }
 }
 
@@ -2779,7 +2839,7 @@ final class USDModelLoader {
         self.objcLoader.updateMaterial(
             webRequest: materialAdditions.map { material in
                 WKBridgeUpdateMaterial(
-                    materialGraph: toWebMaterialGraph(material.shaderGraph),
+                    trustedMaterialGraph: toWebMaterialGraph(material.shaderGraph),
                     identifier: makeTypedResourceId(
                         uuid: makeUUID(from: material.id.description),
                         path: material.primPath,

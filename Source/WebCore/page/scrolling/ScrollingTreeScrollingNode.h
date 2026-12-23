@@ -267,7 +267,7 @@ protected:
     // The snap offsets part of it, for Swift, which reaches the snap offset vectors only through unsafe API.
     String snapOffsetsPropertiesText(int indent, TextStreamFormattingFlags, unsigned containerSizeLimit) const;
 
-    std::unique_ptr<ScrollingTreeScrollingNodeDelegate> m_delegate;
+    RefPtr<ScrollingTreeScrollingNodeDelegate> m_delegate;
 
 private:
     FloatSize m_scrollableAreaSize;

@@ -137,7 +137,7 @@ extension WebCore.TextResourceDecoder {
         if !m_checkedForBOM {
             lengthOfBOM = checkForBOM(data)
             if !m_checkedForBOM {
-                m_buffer.append(contentsOf: data)
+                appendBuffer(data)
                 return WTF.String(ASCIILiteral(""))
             }
         }
@@ -179,11 +179,11 @@ extension WebCore.TextResourceDecoder {
         }
 
         if !movedDataToBuffer {
-            m_buffer.append(contentsOf: data)
+            appendBuffer(data)
         }
 
         let result = decodeBuffer(lengthOfBOM, false, m_contentType == .XML && !m_useLenientXMLDecoding)
-        m_buffer.clear()
+        clearBuffer()
         return result
     }
 }
@@ -249,15 +249,15 @@ extension WebCore.TextResourceDecoder {
             && ((!m_checkedForHeadCharset && (m_contentType == .HTML || m_contentType == .XML))
                 || (!m_checkedForCSSCharset && m_contentType == .CSS))
         {
-            // The detector reads a copy, since a span of m_buffer cannot outlive the member that makes it.
-            let bufferedBytes = m_buffer.copyOfBytes()
+            // Copy buffered bytes before calling detectEncoding / setEncoding.
+            let bufferedBytes = copyOfBufferedBytes()
             setEncoding(detectEncoding(bufferedBytes.span), .AutoDetected)
         }
 
         let result = decodeBuffer(0, true, m_contentType == .XML && !m_useLenientXMLDecoding)
-        // An empty buffer holds no storage, so skipping its clear only skips the write's dynamic exclusivity check.
+        // An empty buffer holds no storage, so skipping its clear avoids unnecessary work.
         if !isBufferEmpty() {
-            m_buffer.clear()
+            clearBuffer()
         }
         clearCodec()
         m_checkedForBOM = false // Skip BOM again when re-decoding.
@@ -294,7 +294,7 @@ extension WebCore.TextResourceDecoder {
 
         var buffered = (count: 0, first: UInt8(0), second: UInt8(0), third: UInt8(0))
         if !isBufferEmpty() {
-            buffered = m_buffer.leadingBytes()
+            buffered = leadingBufferedBytes()
         }
         let c1 = byteForBOM(0, buffered.count, buffered.first, data)
         let c2 = byteForBOM(1, buffered.count, buffered.second, data)
@@ -334,11 +334,12 @@ extension WebCore.TextResourceDecoder {
         if isBufferEmpty() {
             rule = cssCharsetRuleOf(data)
             if case .needsMoreData = rule {
-                m_buffer.append(toEmpty: data)
+                appendBuffer(data)
             }
         } else {
-            m_buffer.append(contentsOf: data)
-            rule = m_buffer.cssCharsetRule()
+            appendBuffer(data)
+            let borrow = borrowBuffer()
+            rule = cssCharsetRuleOf(borrow.span())
         }
 
         switch rule {
@@ -367,7 +368,7 @@ extension WebCore.TextResourceDecoder {
         // With nothing buffered, the check reads the chunk in place and buffers it only when it needs more.
         let scansInPlace = isBufferEmpty()
         if !scansInPlace {
-            m_buffer.append(contentsOf: data)
+            appendBuffer(data)
         }
 
         let isChecked: Bool
@@ -379,7 +380,7 @@ extension WebCore.TextResourceDecoder {
         }
 
         if scansInPlace && !isChecked {
-            m_buffer.append(toEmpty: data)
+            appendBuffer(data)
         }
         return isChecked ? .done : .needsMoreData
     }
@@ -387,7 +388,14 @@ extension WebCore.TextResourceDecoder {
     /// Sets the encoding the start of the head declares and returns whether the head check is over.
     @inline(always)
     fileprivate func checkForHeadCharsetStart(_ data: Span<UInt8>, scansInPlace: Bool) -> Bool {
-        switch scansInPlace ? headCharsetStartOf(data) : m_buffer.headCharsetStart() {
+        let start: HeadCharsetStart
+        if scansInPlace {
+            start = headCharsetStartOf(data)
+        } else {
+            let borrow = borrowBuffer()
+            start = headCharsetStartOf(borrow.span())
+        }
+        switch start {
         case .needsMoreData:
             return false
         case .utf16LittleEndian:
@@ -467,64 +475,30 @@ private enum HeadCharsetStart {
 
 // MARK: - Buffered bytes
 
-// FIXME: A const call on a C++ field of a reference type copies the field, so these members read m_buffer through its mutable span.
-extension WTF.VectorUInt8 {
-    @inline(always)
-    fileprivate mutating func countInPlace() -> Int {
-        let bytes: MutableSpan<UInt8> = mutableSpan()
-        return bytes.count
+extension WebCore.TextResourceDecoder {
+    fileprivate func appendBuffer(_ bytes: Span<UInt8>) {
+        if !bytes.isEmpty {
+            appendToBuffer(bytes)
+        }
     }
 
-    fileprivate mutating func append(contentsOf bytes: Span<UInt8>) {
-        let oldSize = countInPlace()
-        grow(oldSize + bytes.count)
-        var destination: MutableSpan<UInt8> = mutableSpan()
-        copyBytes(bytes, to: &destination, at: oldSize)
-    }
-
-    /// Sets the bytes of an empty vector to `bytes`.
-    fileprivate mutating func append(toEmpty bytes: Span<UInt8>) {
-        grow(bytes.count)
-        var destination: MutableSpan<UInt8> = mutableSpan()
-        copyBytes(bytes, to: &destination, at: 0)
-    }
-
-    /// The count and the first three bytes, zero where there are fewer.
-    fileprivate mutating func leadingBytes() -> (count: Int, first: UInt8, second: UInt8, third: UInt8) {
-        let bytes: MutableSpan<UInt8> = mutableSpan()
+    /// The count and the first three buffered bytes, zero where there are fewer.
+    fileprivate func leadingBufferedBytes() -> (count: Int, first: UInt8, second: UInt8, third: UInt8) {
+        let borrow = borrowBuffer()
+        let bytes: Span<UInt8> = borrow.span()
         let count = bytes.count
         return (count, count > 0 ? bytes[0] : 0, count > 1 ? bytes[1] : 0, count > 2 ? bytes[2] : 0)
     }
 
-    fileprivate mutating func copyOfBytes() -> [UInt8] {
-        let bytes: MutableSpan<UInt8> = mutableSpan()
+    fileprivate func copyOfBufferedBytes() -> [UInt8] {
+        let borrow = borrowBuffer()
+        let bytes: Span<UInt8> = borrow.span()
         var copy = [UInt8](repeating: 0, count: bytes.count)
         var destination = copy.mutableSpan
-        copyBytes(bytes.span, to: &destination, at: 0)
+        for index in 0..<bytes.count {
+            destination[index] = bytes[index]
+        }
         return copy
-    }
-
-    /// The `@charset` rule at the start of the bytes, which are a style sheet's.
-    fileprivate mutating func cssCharsetRule() -> CSSCharsetRule {
-        let bytes: MutableSpan<UInt8> = mutableSpan()
-        return cssCharsetRuleOf(bytes.span)
-    }
-
-    /// What the bytes, at least eight of them, say of an XML declaration at the start of a head.
-    fileprivate mutating func headCharsetStart() -> HeadCharsetStart {
-        let bytes: MutableSpan<UInt8> = mutableSpan()
-        return headCharsetStartOf(bytes.span)
-    }
-}
-
-/// Copies `source` into the end of `destination`, from `offset`.
-// FIXME: (rdar://162375123) Use MutableSpan.update(fromContentsOf:) once it is public.
-@inline(always)
-private func copyBytes(_ source: Span<UInt8>, to destination: inout MutableSpan<UInt8>, at offset: Int) {
-    // One check here lets the loop copy without checking each index.
-    precondition(destination.count - offset == source.count)
-    for index in offset..<destination.count {
-        destination[index] = source[index &- offset]
     }
 }
 

@@ -136,16 +136,17 @@ RemoteAudioVideoRendererProxyManager::RendererContext& RemoteAudioVideoRendererP
 
 AudioVideoRendererAVFObjC* RemoteAudioVideoRendererProxyManager::createRenderer(IPC::SwiftReplyEncoder& encoder)
 {
-    auto sharedTimebase = SharedTimebase::create();
+    RefPtr gpuConnection = m_gpuConnectionToWebProcess;
+    auto sharedTimebase = gpuConnection ? SharedTimebase::create() : nullptr;
     std::optional<SharedTimebaseHandle> handle = sharedTimebase ? sharedTimebase->createHandle() : std::nullopt;
     bool hasHandle = !!handle;
     encoder.encodeWithArgumentCoder(WTF::move(handle));
-    if (!hasHandle)
+    if (!hasHandle || !gpuConnection)
         return nullptr;
-    Ref rendererAVFObjC = AudioVideoRendererAVFObjC::create(Ref { m_gpuConnectionToWebProcess.get()->logger() }, LoggerHelper::uniqueLogIdentifier(), makeUniqueRefFromNonNullUniquePtr(WTF::move(sharedTimebase)));
+    Ref rendererAVFObjC = AudioVideoRendererAVFObjC::create(Ref { gpuConnection->logger() }, LoggerHelper::uniqueLogIdentifier(), makeUniqueRefFromNonNullUniquePtr(WTF::move(sharedTimebase)));
     Ref<AudioVideoRenderer> renderer = rendererAVFObjC.copyRef();
 
-    if (m_gpuConnectionToWebProcess.get()->sharedPreferencesForWebProcessValue().videoSoftwareDecodingInContentProcessEnabled)
+    if (gpuConnection->sharedPreferencesForWebProcessValue().videoSoftwareDecodingInContentProcessEnabled)
         renderer->setPreferences({ VideoRendererPreference::RequiresHardwareDecoder });
     return &rendererAVFObjC.leakRef();
 }
@@ -172,7 +173,10 @@ void RemoteAudioVideoRendererProxyManager::registerNotifications(AudioVideoRende
 #if ENABLE(LINEAR_MEDIA_PLAYER)
 void RemoteAudioVideoRendererProxyManager::setVideoTarget(AudioVideoRendererAVFObjC& renderer, HTMLMediaElementIdentifier mediaElementIdentifier, MediaPlayerIdentifier playerIdentifier)
 {
-    RetainPtr videoTarget = m_gpuConnectionToWebProcess.get()->videoReceiverEndpointManager().takeVideoTargetForMediaElementIdentifier(mediaElementIdentifier, playerIdentifier);
+    RefPtr gpuConnection = m_gpuConnectionToWebProcess;
+    if (!gpuConnection)
+        return;
+    RetainPtr videoTarget = gpuConnection->videoReceiverEndpointManager().takeVideoTargetForMediaElementIdentifier(mediaElementIdentifier, playerIdentifier);
     audioVideoRendererInterface(renderer).setVideoTarget(videoTarget.get());
 }
 
@@ -191,10 +195,13 @@ RefPtr<WebCore::AudioVideoRenderer> RemoteAudioVideoRendererProxyManager::render
 
 void RemoteAudioVideoRendererProxyManager::sendLayerHostingContextIfNeeded(uint64_t identifier, bool paused, AudioVideoRendererAVFObjC& renderer, bool canShowWhileLocked)
 {
+    RefPtr gpuConnection = m_gpuConnectionToWebProcess;
+    if (!gpuConnection)
+        return;
     auto& manager = contextFor(identifier).layerHostingContextManager;
     // See webkit.org/b/299655
     SUPPRESS_FORWARD_DECL_ARG if (auto maybeHostingContext = manager.createHostingContextIfNeeded(audioVideoRendererInterface(renderer).platformVideoLayer(), canShowWhileLocked))
-        m_gpuConnectionToWebProcess.get()->connection().send(Messages::AudioVideoRendererRemoteMessageReceiver::LayerHostingContextChanged({ .paused = paused }, *maybeHostingContext, manager.videoLayerSize()), RemoteAudioVideoRendererIdentifier(identifier));
+        gpuConnection->connection().send(Messages::AudioVideoRendererRemoteMessageReceiver::LayerHostingContextChanged({ .paused = paused }, *maybeHostingContext, manager.videoLayerSize()), RemoteAudioVideoRendererIdentifier(identifier));
 }
 
 void RemoteAudioVideoRendererProxyManager::setVideoLayerSizeFenced(uint64_t identifier, AudioVideoRendererAVFObjC& renderer, const FloatSize& size, IPC::CxxDecodedArgument<MachSendRightAnnotated>& argument)
@@ -253,7 +260,10 @@ void RemoteAudioVideoRendererProxyManager::setLegacyCDMSession(AudioVideoRendere
         audioVideoRendererInterface(renderer).setCDMSession(nullptr);
         return;
     }
-    if (RefPtr cdmSession = m_gpuConnectionToWebProcess.get()->legacyCDMSession(instanceId->toUInt64()))
+    RefPtr connection = m_gpuConnectionToWebProcess;
+    if (!connection)
+        return;
+    if (RefPtr cdmSession = connection->legacyCDMSession(instanceId->toUInt64()))
         audioVideoRendererInterface(renderer).setCDMSession(protect(cdmSession->session()).get());
     else
         ALWAYS_LOG(LOGIDENTIFIER, "Unable to find LegacyCDMSession: ", instanceId->loggingString());
@@ -272,7 +282,9 @@ void RemoteAudioVideoRendererProxyManager::setCDMInstance(AudioVideoRendererAVFO
         return;
     }
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
-    Ref connection = m_gpuConnectionToWebProcess.get();
+    RefPtr connection = m_gpuConnectionToWebProcess;
+    if (!connection)
+        return;
     if (RefPtr instance = connection->cdmInstance(instanceId->toUInt64())) {
         audioVideoRendererInterface(renderer).setCDMInstance(instance.get());
         return;

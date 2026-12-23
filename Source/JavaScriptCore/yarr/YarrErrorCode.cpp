@@ -80,6 +80,7 @@ ASCIILiteral errorMessage(ErrorCode error)
         REGEXP_ERROR_PREFIX "too many nested disjunctions"_s,                         // TooManyDisjunctions
     });
 
+    RELEASE_ASSERT(static_cast<unsigned>(error) < errorMessages.size());
     return errorMessages[static_cast<unsigned>(error)];
 }
 

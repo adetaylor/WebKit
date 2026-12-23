@@ -403,7 +403,7 @@ struct LiveResizeSnapshotState {
 #endif
 
 #if PLATFORM(MAC)
-    const std::unique_ptr<WebKit::WebViewImpl> _impl;
+    const RefPtr<WebKit::WebViewImpl> _impl;
     RetainPtr<WKTextFinderClient> _textFinderClient;
 #if HAVE(NSWINDOW_SNAPSHOT_READINESS_HANDLER)
     BlockPtr<void()> _windowSnapshotReadinessHandler;

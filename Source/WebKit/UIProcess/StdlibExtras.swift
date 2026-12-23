@@ -55,38 +55,7 @@ extension WTF.String {
 extension WTF.String {
     /// Construct a `WTF.String` from a `Swift.String`.
     init(_ string: Swift.String) {
-        // rdar://167712240 prevents us from simply writing
-        // self = WTF.String.fromUTF8(swiftString.utf8CString.span);
-        // withUTF8 lends the string's own UTF-8 (a small string's from the stack), so no array is made as
-        // utf8CString would, and no terminating NUL is passed.
-        // Safety - the buffer is valid for the duration of the closure, and the WTF::String takes a copy.
-        var contiguous = string
-        #if compiler(>=6.4)
-        self = contiguous.withUTF8 { utf8 in
-            // Safety: only reinterprets the UTF-8 bytes as CChar, which has the same size, inside the closure.
-            unsafe utf8.withMemoryRebound(to: CChar.self) { ptr in
-                guard let baseAddress = ptr.baseAddress else {
-                    return WTF.String()
-                }
-                let cppspan = unsafe SpanConstChar(UnsafeBufferPointer(start: baseAddress, count: ptr.count))
-                // Safety: the span covers the buffer, valid for the closure, and fromUTF8 copies it, as above.
-                return unsafe WTF.String.fromUTF8(cppspan)
-            }
-        }
-        #else
-        // Safety: the buffer is valid inside the closure, which does not let it escape, as the comment above says.
-        self = unsafe contiguous.withUTF8 { utf8 in
-            // Safety: see above.
-            unsafe utf8.withMemoryRebound(to: CChar.self) { ptr in
-                guard let baseAddress = ptr.baseAddress else {
-                    return WTF.String()
-                }
-                let cppspan = unsafe SpanConstChar(UnsafeBufferPointer(start: baseAddress, count: ptr.count))
-                // Safety: see above.
-                return unsafe WTF.String.fromUTF8(cppspan)
-            }
-        }
-        #endif
+        self.init(fromUTF8: string)
     }
 }
 

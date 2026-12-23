@@ -44,20 +44,41 @@ namespace WebCore {
 
 // Pixel bytes C++ lends to Swift for one call. Swift reads them with no `unsafe`, as long as it spells
 // the type: `let bytes: Span<UInt8> = view.span()`.
-struct SWIFT_VIEW PixelBytes {
-    std::span<const uint8_t> bytes;
+class SWIFT_VIEW SWIFT_NONSENDABLE PixelBytes {
+public:
+    PixelBytes() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit PixelBytes(std::span<const uint8_t> bytes LIFETIME_BOUND)
+        : m_bytes(bytes)
+    {
+    }
 
-    std::span<const uint8_t> span() const LIFETIME_BOUND { return bytes; }
+    std::span<const uint8_t> span() const LIFETIME_BOUND { return m_bytes; }
+
+private:
+    std::span<const uint8_t> m_bytes;
 };
 
 // Writable pixel bytes C++ lends to Swift for one call, as an `inout` parameter:
-// `var bytes: MutableSpan<UInt8> = view.mutableSpan()`. Swift assumes that no other view passed in the
-// same call covers the same memory.
-struct SWIFT_VIEW MutablePixelBytes {
-    std::span<uint8_t> bytes;
+// `var bytes: MutableSpan<UInt8> = view.mutableSpan()`. Non-copyable and non-Sendable so safe Swift
+// cannot mint two live aliasing MutableSpan<UInt8>s over the same backing buffer.
+class SWIFT_VIEW SWIFT_NONCOPYABLE SWIFT_NONSENDABLE MutablePixelBytes {
+public:
+    MutablePixelBytes() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit MutablePixelBytes(std::span<uint8_t> bytes LIFETIME_BOUND)
+        : m_bytes(bytes)
+    {
+    }
+    MutablePixelBytes(const MutablePixelBytes&) = delete;
+    MutablePixelBytes& operator=(const MutablePixelBytes&) = delete;
+    MutablePixelBytes(MutablePixelBytes&&) = default;
+    ~MutablePixelBytes() { }
 
-    std::span<uint8_t> mutableSpan() LIFETIME_BOUND { return bytes; }
+    std::span<uint8_t> mutableSpan() LIFETIME_BOUND { return m_bytes; }
+
+private:
+    std::span<uint8_t> m_bytes;
 };
+static_assert(!std::is_trivially_destructible_v<MutablePixelBytes>);
 
 // The bytes of a PixelBuffer that Swift holds. The Ref keeps them alive while any span from it is in use.
 // Non-copyable and non-Sendable, with per-thread active borrow tracking so two PixelBufferAccess values

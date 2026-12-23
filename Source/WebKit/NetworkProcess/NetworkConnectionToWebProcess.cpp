@@ -208,6 +208,8 @@ NetworkConnectionToWebProcess::~NetworkConnectionToWebProcess()
     RELEASE_ASSERT(RunLoop::isMain());
 
     m_connection->invalidate();
+    IPC::Connection::Client::weakPtrFactory().revokeAll();
+    IPC::MessageReceiver::weakPtrFactory().revokeAll();
 
     // This may call hasUploadStateChanged().
     m_networkResourceLoaders.clear();
@@ -902,7 +904,7 @@ void NetworkConnectionToWebProcess::removeLoadIdentifier(WebCore::ResourceLoader
 void NetworkConnectionToWebProcess::browsingContextRemoved(WebPageProxyIdentifier webPageProxyID, PageIdentifier webPageID, FrameIdentifier webFrameID)
 {
     if (CheckedPtr session = NetworkProcess::singleton().networkSession(sessionID())) {
-        if (auto* cache = session->cache())
+        if (auto cache = session->retainedCache())
             cache->browsingContextRemoved({ webPageProxyID, webPageID, webFrameID });
     }
     m_lastRootActivityCompletionCodesForTesting.remove(webPageID);
@@ -1818,6 +1820,13 @@ void NetworkConnectionToWebProcess::establishSharedWorkerServerConnection()
 
     m_sharedWorkerConnection = connection;
     server->addConnection(WTF::move(connection));
+}
+
+void NetworkConnectionToWebProcess::unregisterSWConnection()
+{
+    // Holds no reference to the connection across removeConnection(), which may destroy it.
+    if (RefPtr server = m_swConnection ? m_swConnection->server() : nullptr)
+        server->removeConnection(m_swConnection->identifier());
 }
 
 void NetworkConnectionToWebProcess::unregisterSharedWorkerConnection()

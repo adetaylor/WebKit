@@ -49,7 +49,7 @@ extension WebCore.IDBRequest {
     @cxx
     @implementation
     public func setVersionChangeTransaction(_ transaction: WebCore.IDBTransaction) {
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
         assert(m_transaction.get() == nil)
         assert(transaction.isVersionChange())
         assert(!transaction.isFinishedOrFinishing())
@@ -101,7 +101,7 @@ extension WebCore.IDBRequest {
     @implementation
     public func uncaughtExceptionInEventHandler() {
         logIndexedDB("IDBRequest::uncaughtExceptionInEventHandler")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        assertCanAccessOriginThread()
 
         if m_eventBeingDispatched.get() != nil {
             m_hasUncaughtException = true

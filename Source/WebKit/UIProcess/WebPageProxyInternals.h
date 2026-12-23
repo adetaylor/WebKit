@@ -288,11 +288,11 @@ public:
 
 #if PLATFORM(MACCATALYST)
     // EndowmentStateTrackerClient
-    void ref() const final { page->ref(); }
-    void deref() const final { page->deref(); }
+    SWIFT_UNSAFE void ref() const final { page->ref(); }
+    SWIFT_UNSAFE void deref() const final { page->deref(); }
 #else
-    void ref() const { page->ref(); }
-    void deref() const { page->deref(); }
+    SWIFT_UNSAFE void ref() const { page->ref(); }
+    SWIFT_UNSAFE void deref() const { page->deref(); }
 #endif
 
     WeakRef<WebPageProxy> page;

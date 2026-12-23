@@ -942,7 +942,7 @@ void NetworkDataTaskSoup::continueHTTPRedirection()
         if (m_compressionDictionary) {
             m_compressionDictionary->match = std::nullopt;
             if (m_session && request.url().protocolIs("https"_s) && !shouldBlockCookies(request, wasBlockingCookies)) {
-                if (auto* cache = m_session->cache()) {
+                if (auto cache = m_session->retainedCache()) {
                     if (auto match = cache->bestCompressionDictionaryMatch(request, m_compressionDictionary->destination))
                         m_compressionDictionary->match = CompressionDictionaryParameters::Match { match->key, match->hash, match->id };
                 }
@@ -1442,9 +1442,9 @@ gboolean NetworkDataTaskSoup::requestCompressionDictionaryCallback(SoupMessage* 
 
 void NetworkDataTaskSoup::requestCompressionDictionary(SoupCompressionDictionaryRequest* request)
 {
-    NetworkCache::Cache* cache = nullptr;
+    std::optional<NetworkCache::Cache> cache;
     if (m_state != State::Canceling && m_state != State::Completed && m_session)
-        cache = m_session->cache();
+        cache = m_session->retainedCache();
     if (!cache) {
         soup_compression_dictionary_request_cancel(request);
         return;

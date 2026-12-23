@@ -986,7 +986,7 @@ void NetworkProcess::registrableDomainsWithLastAccessedTime(PAL::SessionID sessi
 void NetworkProcess::diskCacheOriginAccessTimes(PAL::SessionID sessionID, CompletionHandler<void(HashMap<WebCore::RegistrableDomain, WallTime>&&)>&& completionHandler)
 {
     if (CheckedPtr session = networkSession(sessionID)) {
-        if (auto* cache = session->cache()) {
+        if (auto cache = session->retainedCache()) {
             NetworkCache::fetchOriginAccessTimes(*cache, WTF::move(completionHandler));
             return;
         }
@@ -1511,7 +1511,7 @@ void NetworkProcess::fetchWebsiteData(PAL::SessionID sessionID, OptionSet<Websit
         });
     }
     if (websiteDataTypes.contains(WebsiteDataType::DiskCache) && session) {
-        if (auto* cache = session->cache()) {
+        if (auto cache = session->retainedCache()) {
             NetworkCache::fetchData(*cache, fetchOptions.contains(WebsiteDataFetchOption::ComputeSizes), [callbackAggregator](auto entries) mutable {
                 callbackAggregator->m_websiteData.entries.appendVector(entries);
             });
@@ -1663,7 +1663,7 @@ void NetworkProcess::deleteWebsiteDataImpl(PAL::SessionID sessionID, OptionSet<W
         CrossOriginPreflightResultCache::singleton().clear();
 
     if (websiteDataTypes.contains(WebsiteDataType::DiskCache) && session) {
-        if (auto* cache = session->cache())
+        if (auto cache = session->retainedCache())
             cache->clear(modifiedSince, NetworkCache::VoidHandlerBox::create([clearTasksHandler] { }).ptr());
     }
 
@@ -1700,12 +1700,12 @@ void NetworkProcess::deleteWebsiteDataForOrigin(PAL::SessionID sessionID, Option
         // Compression dictionaries are cleared along with cookies, see
         // https://github.com/w3c/webappsec-clear-site-data/pull/94.
         if (!websiteDataTypes.contains(WebsiteDataType::DiskCache) && !sessionID.isEphemeral() && session) {
-            if (auto* cache = session->cache())
+            if (auto cache = session->retainedCache())
                 NetworkCache::deleteRecordsForOrigin(*cache, origin, NetworkCache::CacheRecordsToDelete::CompressionDictionariesOnly, clearTasksHandler.copyRef());
         }
     }
     if (websiteDataTypes.contains(WebsiteDataType::DiskCache) && !sessionID.isEphemeral() && session) {
-        if (auto* cache = session->cache())
+        if (auto cache = session->retainedCache())
             NetworkCache::deleteRecordsForOrigin(*cache, origin, NetworkCache::CacheRecordsToDelete::AllTypes, clearTasksHandler.copyRef());
     }
     if (NetworkStorageManager::canHandleTypes(websiteDataTypes) && session)
@@ -1768,7 +1768,7 @@ void NetworkProcess::deleteWebsiteDataForOrigins(PAL::SessionID sessionID, Optio
         CrossOriginPreflightResultCache::singleton().clear();
 
     if (websiteDataTypes.contains(WebsiteDataType::DiskCache) && session) {
-        if (auto* cache = session->cache())
+        if (auto cache = session->retainedCache())
             NetworkCache::deleteData(*cache, originDatas, [clearTasksHandler] { });
     }
 
@@ -1950,7 +1950,7 @@ void NetworkProcess::deleteAndRestrictWebsiteDataForRegistrableDomains(PAL::Sess
     }
 
     if (websiteDataTypes.contains(WebsiteDataType::DiskCache) && session) {
-        if (auto* cache = session->cache()) {
+        if (auto cache = session->retainedCache()) {
             NetworkCache::deleteDataForRegistrableDomains(*cache, domainsToDeleteAllScriptWrittenStorageFor, [callbackAggregator](auto&& deletedDomains) mutable {
                 for (auto domain : deletedDomains)
                     callbackAggregator->m_domains.add(WTF::move(domain));
@@ -2059,7 +2059,7 @@ void NetworkProcess::registrableDomainsWithWebsiteData(PAL::SessionID sessionID,
     }
     
     if (websiteDataTypes.contains(WebsiteDataType::DiskCache) && session) {
-        if (auto* cache = session->cache()) {
+        if (auto cache = session->retainedCache()) {
             NetworkCache::fetchData(*cache, false, [callbackAggregator](auto entries) mutable {
                 callbackAggregator->m_websiteData.entries.appendVector(entries);
             });
@@ -2208,7 +2208,7 @@ void NetworkProcess::setCacheModel(CacheModel cacheModel)
     m_cacheModel = cacheModel;
 
     forEachNetworkSession([](auto& session) {
-        if (auto* cache = session.cache())
+        if (auto cache = session.retainedCache())
             cache->updateCapacity();
     });
 }

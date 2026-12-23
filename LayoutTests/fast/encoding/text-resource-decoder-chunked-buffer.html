@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<pre id="out"></pre>
+<script>
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    testRunner.waitUntilDone();
+}
+
+const h = new Headers();
+h.append("X-Test", "alpha");
+h.append("X-Test", "beta");
+h.append("Set-Cookie", "a=1");
+h.append("Set-Cookie", "b=2");
+const headersOk = h.get("X-Test") === "alpha, beta" && h.getSetCookie().join("|") === "a=1|b=2";
+
+const encoder = new TextEncoder();
+const blob = new Blob([
+    encoder.encode("<!DOC"),
+    encoder.encode("TYPE html><me"),
+    encoder.encode('ta charset="utf-'),
+    new Uint8Array([0x38, 0x22, 0x3e, 0x3c, 0x70, 0x20, 0x69, 0x64, 0x3d, 0x22, 0x70, 0x22, 0x3e, 0x63, 0x61, 0x66, 0xc3, 0xa9, 0x3c, 0x2f, 0x70, 0x3e]),
+], { type: "text/html" });
+const blobURL = URL.createObjectURL(blob);
+
+const iframe = document.createElement("iframe");
+iframe.onload = () => {
+    URL.revokeObjectURL(blobURL);
+    const doc = iframe.contentDocument;
+    const ok = headersOk && doc.characterSet === "UTF-8" && doc.getElementById("p").textContent === "caf\u00e9";
+    document.getElementById("out").textContent = ok ? "PASS" : "FAIL";
+    if (window.testRunner)
+        testRunner.notifyDone();
+};
+iframe.src = blobURL;
+document.body.appendChild(iframe);
+</script>

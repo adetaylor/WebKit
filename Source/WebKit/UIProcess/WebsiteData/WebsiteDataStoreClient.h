@@ -54,7 +54,7 @@ public:
     static Ref<WebsiteDataStoreClient> create() { return adoptRef(*new WebsiteDataStoreClient); }
     virtual ~WebsiteDataStoreClient() { }
 
-    virtual void requestStorageSpace(const WebCore::SecurityOriginData& topOrigin, const WebCore::SecurityOriginData& frameOrigin, uint64_t quota, uint64_t currentSize, uint64_t spaceRequired, CompletionHandler<void(std::optional<uint64_t>)>&& completionHandler)
+    SWIFT_MAIN_ACTOR virtual void requestStorageSpace(const WebCore::SecurityOriginData& topOrigin, const WebCore::SecurityOriginData& frameOrigin, uint64_t quota, uint64_t currentSize, uint64_t spaceRequired, CompletionHandler<void(std::optional<uint64_t>)>&& completionHandler)
     {
         UNUSED_PARAM(topOrigin);
         UNUSED_PARAM(frameOrigin);
@@ -102,7 +102,7 @@ public:
     {
     }
 
-    virtual void requestBackgroundFetchPermission(const WebCore::SecurityOriginData& topOrigin, const WebCore::SecurityOriginData& frameOrigin, CompletionHandler<void(bool)>&& completionHandler)
+    SWIFT_MAIN_ACTOR virtual void requestBackgroundFetchPermission(const WebCore::SecurityOriginData& topOrigin, const WebCore::SecurityOriginData& frameOrigin, CompletionHandler<void(bool)>&& completionHandler)
     {
         UNUSED_PARAM(topOrigin);
         UNUSED_PARAM(frameOrigin);

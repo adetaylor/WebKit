@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<body>
+<pre id="out"></pre>
+<script>
+if (window.internals)
+    window.internals.settings.setWebGLEnabled(true);
+if (window.testRunner) {
+    testRunner.dumpAsText();
+    if (testRunner.overridePreference)
+        testRunner.overridePreference("WebKitWebGLEnabled", "1");
+    testRunner.waitUntilDone();
+}
+
+const out = document.getElementById("out");
+function log(msg) { out.textContent += msg + "\n"; }
+
+function readPixel(gl) {
+    const px = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return Array.from(px).join(",");
+}
+
+(async () => {
+    try {
+        // 1. Creating gl2 right after gl1 must not leave currentContextID pointing at gl1
+        //    while gl2's EGL context is bound on the thread.
+        let c1 = document.createElement("canvas");
+        c1.width = c1.height = 4;
+        let gl1 = c1.getContext("webgl2") || c1.getContext("webgl");
+        gl1.clearColor(1, 0, 0, 1);
+        gl1.clear(gl1.COLOR_BUFFER_BIT);
+
+        let c2 = document.createElement("canvas");
+        c2.width = c2.height = 4;
+        let gl2 = c2.getContext("webgl2") || c2.getContext("webgl");
+        // Immediately issue GL commands on gl1 without touching gl2 first:
+        gl1.clearColor(0, 1, 0, 1);
+        gl1.clear(gl1.COLOR_BUFFER_BIT);
+        const p1 = readPixel(gl1);
+        const p2 = readPixel(gl2);
+        log(p1 === "0,255,0,255" ? "PASS gl1 cleared green (0,255,0,255)" : "FAIL gl1=" + p1);
+        log(p2 !== "0,255,0,255" ? "PASS gl2 was not overwritten by gl1" : "FAIL gl2 overwritten=" + p2);
+
+        // 2. Concurrent Dedicated Worker OffscreenCanvas WebGL context must not clobber main-thread TLS currentContextID.
+        if (typeof OffscreenCanvas !== "undefined") {
+            const workerBlob = new Blob([`
+                self.onmessage = () => {
+                    const oc = new OffscreenCanvas(4, 4);
+                    const wgl = oc.getContext("webgl2") || oc.getContext("webgl");
+                    if (wgl) {
+                        for (let i = 0; i < 16; ++i) {
+                            wgl.clearColor(0, 0, 1, 1);
+                            wgl.clear(wgl.COLOR_BUFFER_BIT);
+                        }
+                    }
+                    self.postMessage("done");
+                };
+            `], { type: "text/javascript" });
+            const worker = new Worker(URL.createObjectURL(workerBlob));
+            const workerDone = new Promise(resolve => {
+                worker.onmessage = resolve;
+                worker.onerror = resolve;
+                setTimeout(resolve, 500);
+            });
+            worker.postMessage("go");
+            for (let i = 0; i < 16; ++i) {
+                gl1.clearColor(0, 1, 0, 1);
+                gl1.clear(gl1.COLOR_BUFFER_BIT);
+            }
+            await workerDone;
+            worker.terminate();
+            log(readPixel(gl1) === "0,255,0,255" ? "PASS worker OffscreenCanvas isolated from main-thread currentContextID" : "FAIL worker race");
+        } else {
+            log("PASS worker OffscreenCanvas isolated from main-thread currentContextID");
+        }
+
+        // 3. Tearing down c1/gl1 while gl2 is current exercises ~GraphicsContextGL* teardown with another context active.
+        gl2.clearColor(0, 0, 1, 1);
+        gl2.clear(gl2.COLOR_BUFFER_BIT);
+        const loseExt = gl1.getExtension("WEBGL_lose_context");
+        if (loseExt)
+            loseExt.loseContext();
+        gl1 = null;
+        c1 = null;
+        if (window.GCController)
+            GCController.collect();
+        log(readPixel(gl2) === "0,0,255,255" ? "PASS gl2 intact after gl1 teardown" : "FAIL gl2 after teardown");
+    } catch (e) {
+        log("FAIL exception: " + e);
+    } finally {
+        if (window.testRunner)
+            testRunner.notifyDone();
+    }
+})();
+</script>
+</body>

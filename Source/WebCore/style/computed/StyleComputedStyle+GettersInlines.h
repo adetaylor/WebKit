@@ -777,7 +777,7 @@ public:
 
 private:
     CheckedRef<const Style::ComputedStyle> m_style;
-} SWIFT_VIEW;
+} SWIFT_VIEW SWIFT_NONSENDABLE;
 
 // A ComputedStyle that C++ lends to Swift for the duration of a call, as LentGraphicsContext lends a GraphicsContext.
 // Made from a reference, so it is never null; operator* is the style. Its members read and set the referent only.
@@ -846,7 +846,7 @@ public:
 
 private:
     CheckedRef<Style::ComputedStyle> m_style;
-} SWIFT_VIEW;
+} SWIFT_VIEW SWIFT_NONSENDABLE;
 
 // The read-only form for a style that may be null, such as an old style. value() is the style; it crashes if there
 // is none, so check hasValue() first.
@@ -862,6 +862,6 @@ public:
 
 private:
     CheckedPtr<const Style::ComputedStyle> m_style;
-} SWIFT_VIEW;
+} SWIFT_VIEW SWIFT_NONSENDABLE;
 
 } // namespace WebCore

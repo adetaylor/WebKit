@@ -28,11 +28,13 @@
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "ParserSwiftTypes.h"
 #include "TemporalSwiftBoundary.h"
 #include "WasmContext.h"
 #include "WasmSwiftBoundary.h"
+#include "YarrErrorCode.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <limits>
 #include <wtf/CheckedArithmetic.h>

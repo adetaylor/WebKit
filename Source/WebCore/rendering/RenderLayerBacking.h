@@ -95,6 +95,7 @@ public:
 
     // Do cleanup while layer->backing() is still valid.
     void willBeDestroyed(OptionSet<UpdateBackingSharingFlags>);
+    void tearDownBeforeDestruction();
 
     RenderLayer& owningLayer() const { return m_owningLayer; }
 
@@ -335,7 +336,9 @@ public:
     
     bool isFrameLayerWithTiledBacking() const { return m_isFrameLayerWithTiledBacking; }
 
-    WEBCORE_EXPORT TiledBacking* tiledBacking() const;
+    SWIFT_UNAVAILABLE_IN_SWIFT WEBCORE_EXPORT TiledBacking* tiledBacking() const;
+    void setTiledBackingObscuredContentInsetsForSwift(const FloatBoxExtent&) const;
+    bool tiledBackingCoverageRectForSwift(FloatRect&) const;
     void adjustTiledBackingCoverage();
     void setTiledBackingHasMargins(BoxSideSet);
     
@@ -439,9 +442,9 @@ public:
     void markFrontBufferVolatileForTesting();
 
 private:
-    // Called only by the constructor and the destructor.
+    // Called only by the constructor and pre-destructor teardown.
     SWIFT_UNSAFE void didConstruct(bool requiresFullscreenBackdropLayer);
-    SWIFT_UNSAFE void didDestroy(uint64_t owningLayerHandle);
+    SWIFT_UNSAFE void tearDownLayers(uint64_t owningLayerHandle);
 
     bool rendererHasNonZeroTransformOrigin() const;
     bool rendererHasLocalBackgroundAttachmentImage() const;
@@ -623,9 +626,10 @@ private:
     GraphicsLayer* tileCacheFlatteningLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_isFrameLayerWithTiledBacking ? m_childContainmentLayer.get() : nullptr; }
 
     void paintIntoLayer(const GraphicsLayer*, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, RegionContext* = nullptr);
+    void paintIntoLayerWithoutRegionContext(const GraphicsLayer* graphicsLayer, NOESCAPE LentGraphicsContext context, IntRect paintDirtyRect, RenderLayer::PaintBehaviors behaviors) { paintIntoLayer(graphicsLayer, context, paintDirtyRect, behaviors, nullptr); }
     void paintDebugOverlays(const GraphicsLayer*, NOESCAPE LentGraphicsContext);
-    SWIFT_UNSAFE void paintIntoLayerInScope(const GraphicsLayer*, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, RegionContext*, bool isCollectingEventRegion);
-    void paintOneLayerWithInstrumentationForSwift(RenderLayer&, const GraphicsLayer&, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, RenderLayer::PaintLayerFlags, RegionContext*);
+    SWIFT_UNSAFE void paintIntoLayerInScope(const GraphicsLayer*, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, NOESCAPE RegionContextView, bool isCollectingEventRegion);
+    void paintOneLayerWithInstrumentationForSwift(RenderLayer&, const GraphicsLayer&, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, RenderLayer::PaintLayerFlags, NOESCAPE RegionContextView);
     SWIFT_UNSAFE void paintContentsInScope(const GraphicsLayer*, NOESCAPE LentGraphicsContext, FloatRect clip, GraphicsLayerPaintBehaviors);
 #if ENABLE(ASYNC_SCROLLING)
     SWIFT_UNSAFE void updateEventRegionInScope();
@@ -702,6 +706,7 @@ private:
     bool m_needsEventRegionUpdate { true };
 #endif
     bool m_shouldPaintUsingCompositeCopy { false };
+    bool m_didTearDownLayers { false };
 
 public:
     IntOutsets filterAnimationOutsetsForSwift() const { return m_filterAnimationOutsets; }
@@ -735,6 +740,10 @@ private:
 #endif
     bool shouldPaintUsingCompositeCopyForSwift() const { return m_shouldPaintUsingCompositeCopy; }
     void setShouldPaintUsingCompositeCopyForSwift(bool value) { m_shouldPaintUsingCompositeCopy = value; }
+    bool configureTiledBackingAfterCreationForSwift(bool isInWindow, bool setScrollingPerfTesting, bool scrollingPerfTestingEnabled) const;
+    void setTiledBackingMarginsForSwift(bool top, bool bottom, bool left, bool right) const;
+    bool tiledBackingMarginsForSwift(IntOutsets&) const;
+    bool tiledBackingBoundsForSwift(IntRect&) const;
     void clearScrollingNodeIDForRoleForSwift(ScrollCoordinationRole role)
     {
         switch (role) {

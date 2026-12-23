@@ -173,4 +173,33 @@ TEST_F(StreamConnectionWorkQueueTest, WorkDispatchedAfterStopWithoutWorkIsDroppe
     EXPECT_TRUE(wasDestroyed);
 }
 
+TEST_F(StreamConnectionWorkQueueTest, DestroyIdleAndStoppedQueuesWithoutRetainingDyingInstance)
+{
+    {
+        auto idleQueue = IPC::StreamConnectionWorkQueue::create("StreamConnectionWorkQueueTest idle queue"_s);
+        EXPECT_EQ(idleQueue->refCount(), 1u);
+    }
+
+    auto activeQueue = IPC::StreamConnectionWorkQueue::create("StreamConnectionWorkQueueTest active queue"_s);
+    BinarySemaphore ranWork;
+    activeQueue->dispatch([&] {
+        ranWork.signal();
+    });
+    ranWork.wait();
+    activeQueue->stopAndWaitForCompletion();
+    EXPECT_EQ(activeQueue->refCount(), 1u);
+}
+
+TEST_F(StreamConnectionWorkQueueTest, StopAndWaitOnIdleQueueRunsAndDestroysCleanupSynchronously)
+{
+    auto queue = IPC::StreamConnectionWorkQueue::create("StreamConnectionWorkQueueTest idle cleanup"_s);
+    bool cleanupRan = false;
+    bool cleanupDestroyed = false;
+    queue->stopAndWaitForCompletion([&cleanupRan, onDestroy = SetOnDestruction { cleanupDestroyed }] {
+        cleanupRan = true;
+    });
+    EXPECT_TRUE(cleanupRan);
+    EXPECT_TRUE(cleanupDestroyed);
+}
+
 }

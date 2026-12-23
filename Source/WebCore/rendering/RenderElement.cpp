@@ -375,7 +375,7 @@ Style::Difference RenderElement::adjustStyleDifference(Style::Difference diff) c
     }
 
     if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::ClipPath) {
-        if (hasLayer() && downcast<RenderLayerModelObject>(*this).layer()->willCompositeClipPath())
+        if (hasLayer() && CheckedPtr { downcast<RenderLayerModelObject>(*this).layer() }->willCompositeClipPath())
             diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
         else
             diff.result = std::max(diff.result, Style::DifferenceResult::Repaint);
@@ -422,8 +422,8 @@ bool RenderElement::shouldRepaintForStyleDifference(Style::Difference diff) cons
     if (diff == Style::DifferenceResult::RepaintIfText) {
         if (hasNonWhitespaceTextContent(*this))
             return true;
-        for (auto& blockChild : childrenOfType<RenderBlock>(*this)) {
-            if (blockChild.isAnonymousBlock() && hasNonWhitespaceTextContent(blockChild))
+        for (CheckedRef blockChild : childrenOfType<RenderBlock>(*this)) {
+            if (blockChild->isAnonymousBlock() && hasNonWhitespaceTextContent(blockChild))
                 return true;
         }
     }
@@ -449,8 +449,9 @@ static void forEachRegisteredImageInStyle(const Style::ComputedStyle& style, NOE
 
 void RenderElement::forEachStyleImage(NOESCAPE const ScopedLambda<void(Style::Image&)>& function)
 {
-    forEachRegisteredImageInStyle(style(), function);
-    if (auto* firstLineStyle = style().pseudoElementStyle({ PseudoElementType::FirstLine }))
+    CheckedRef currentStyle = style();
+    forEachRegisteredImageInStyle(currentStyle, function);
+    if (CheckedPtr firstLineStyle = currentStyle->pseudoElementStyle({ PseudoElementType::FirstLine }))
         forEachRegisteredImageInStyle(*firstLineStyle, function);
 }
 
@@ -497,10 +498,11 @@ template<typename FillLayers> void RenderElement::updateFillImages(const FillLay
     };
 
     // Add before removing, to avoid removing all clients of an image that is in both sets.
+    Ref imageClient = styleImageClient();
     if (newLayers) {
         for (auto& layer : newLayers->usedValues()) {
             if (RefPtr image = layer.image().tryStyleImage()) {
-                image->addClient(styleImageClient());
+                image->addClient(imageClient);
                 if (!oldLayersHaveEqualImage(*image))
                     didStartShowingImage(*image);
             }
@@ -509,7 +511,7 @@ template<typename FillLayers> void RenderElement::updateFillImages(const FillLay
     if (oldLayers) {
         for (auto& layer : oldLayers->usedValues()) {
             if (RefPtr image = layer.image().tryStyleImage())
-                image->removeClient(styleImageClient());
+                image->removeClient(imageClient);
         }
     }
 }
@@ -518,10 +520,11 @@ void RenderElement::updateImage(Style::Image* oldImage, Style::Image* newImage)
 {
     if (oldImage == newImage)
         return;
+    Ref imageClient = styleImageClient();
     if (oldImage)
-        oldImage->removeClient(styleImageClient());
+        oldImage->removeClient(imageClient);
     if (newImage) {
-        newImage->addClient(styleImageClient());
+        newImage->addClient(imageClient);
         if (!oldImage || *oldImage != *newImage)
             didStartShowingImage(*newImage);
     }
@@ -640,9 +643,9 @@ bool RenderElement::repaintBeforeStyleChange(Style::Difference diff, const Style
 
 void RenderElement::initializeStyle()
 {
-    Style::loadPendingResources(style(), protect(document()), protect(element()).get());
+    Style::loadPendingResources(CheckedRef { style() }, protect(document()), protect(element()).get());
 
-    styleWillChange(Style::DifferenceResult::NewStyle, style());
+    styleWillChange(Style::DifferenceResult::NewStyle, CheckedRef { style() });
     m_hasInitializedStyle = true;
     LayoutIntegration::BoxTreeUpdater::updateFirstLineStyleState(*this);
     styleDidChange(Style::DifferenceResult::NewStyle, nullptr);
@@ -680,9 +683,10 @@ UniqueRef<Style::ComputedStyle> RenderElement::setStyle(UniqueRef<Style::Compute
 
     auto diff = Style::Difference { };
     if (m_hasInitializedStyle) {
-        diff = Style::difference(this->style(), style);
+        CheckedRef currentStyle = this->style();
+        diff = Style::difference(currentStyle, style);
 #if !LOG_DISABLED
-        logStyleDifference(*this, this->style(), style, diff);
+        logStyleDifference(*this, currentStyle, style, diff);
 #endif
     }
 
@@ -691,7 +695,7 @@ UniqueRef<Style::ComputedStyle> RenderElement::setStyle(UniqueRef<Style::Compute
 
     Style::loadPendingResources(style, protect(document()), protect(element()).get());
 
-    auto didRepaint = repaintBeforeStyleChange(diff, this->style(), style);
+    auto didRepaint = repaintBeforeStyleChange(diff, CheckedRef { this->style() }, style);
     styleWillChange(diff, style);
     auto oldStyle = mutableStyle().replace(WTF::move(style));
     bool detachedFromParent = !parent();
@@ -705,7 +709,7 @@ UniqueRef<Style::ComputedStyle> RenderElement::setStyle(UniqueRef<Style::Compute
         hasTextChildren = true;
     }
 
-    adjustFragmentedFlowStateOnContainingBlockChangeIfNeeded(oldStyle, this->style());
+    adjustFragmentedFlowStateOnContainingBlockChangeIfNeeded(oldStyle, CheckedRef { this->style() });
 
     styleDidChange(diff, &oldStyle);
 
@@ -771,7 +775,7 @@ void RenderElement::clearIntrinsicBorderForFieldsetParent()
 
 void RenderElement::repaintAllClientsOfEnclosingSVGResourceContainer() const
 {
-    if (auto* enclosingResourceContainer = lineageOfType<RenderSVGResourceContainer>(*this).first())
+    if (CheckedPtr enclosingResourceContainer = lineageOfType<RenderSVGResourceContainer>(*this).first())
         enclosingResourceContainer->repaintAllClients();
 }
 
@@ -786,7 +790,7 @@ bool RenderElement::queryLayoutContextFlagHelper(uint8_t kind) const
     case 0:
         return view().frameView().layoutContext().subtreeLayoutRoot() == this;
     case 1:
-        return layoutContext().isSkippedContentForLayout(*this);
+        return CheckedRef { layoutContext() }->isSkippedContentForLayout(*this);
     case 2:
         return document().view()->layoutContext().needsFullRepaint();
     case 3:
@@ -801,13 +805,15 @@ void RenderElement::performLayoutContextActionHelper(uint8_t kind) const
     if (!kind)
         view().frameView().layoutContext().clearSubtreeLayoutRoot();
     else if (kind == 1)
-        view().layoutContext().markForUpdateLayerPositionsAfterSVGTransformChange();
+        CheckedRef { view().layoutContext() }->markForUpdateLayerPositionsAfterSVGTransformChange();
 }
 
 void RenderElement::removeOnlyThisLayerHelper(RenderObject& child)
 {
-    if (auto* modelObject = dynamicDowncast<RenderLayerModelObject>(child); modelObject && modelObject->layer() && modelObject->layer()->parent())
-        modelObject->layer()->removeOnlyThisLayer();
+    if (CheckedPtr modelObject = dynamicDowncast<RenderLayerModelObject>(child)) {
+        if (CheckedPtr layer = modelObject->layer(); layer && layer->parent())
+            layer->removeOnlyThisLayer();
+    }
 }
 
 bool RenderElement::layerCreationAllowedForSubtree() const
@@ -852,12 +858,16 @@ static RenderLayer* findNextLayer(const RenderElement& currRenderer, const Rende
 
 static RenderLayer* layerNextSiblingRespectingTopLayer(const RenderElement& renderer, RenderLayer& parentLayer)
 {
-    if (auto* layerModelObject = dynamicDowncast<RenderLayerModelObject>(renderer); layerModelObject && isInTopLayerOrBackdrop(renderer.style(), renderer.element())) {
-        ASSERT(layerModelObject->hasLayer());
-        return RenderLayer::topLayerRenderLayerAfter(renderer.view(), *layerModelObject->layer());
+    if (const auto* layerModelObject = dynamicDowncast<RenderLayerModelObject>(renderer); layerModelObject && isInTopLayerOrBackdrop(renderer.style(), renderer.element())) {
+        if (CheckedPtr layer = layerModelObject->layer())
+            return RenderLayer::topLayerRenderLayerAfter(CheckedRef { renderer.view() }, *layer);
+        return nullptr;
     }
 
-    return findNextLayer(*renderer.parent(), parentLayer, &renderer, true);
+    CheckedPtr parent = renderer.parent();
+    if (!parent)
+        return nullptr;
+    return findNextLayer(*parent, parentLayer, &renderer, true);
 }
 
 RenderLayer* RenderElement::layerNextSibling(RenderLayer& parentLayer) const
@@ -882,11 +892,10 @@ static void addLayersInSubtreeImpl(const RenderElement& insertedRenderer, Render
         return;
     }
 
-    for (auto* child = currentRenderer.firstChild(); child; child = child->nextSibling()) {
-        auto* element = dynamicDowncast<RenderElement>(*child);
-        if (!element || !element->mayHaveLayerInSubtree())
+    for (CheckedRef child : childrenOfType<RenderElement>(currentRenderer)) {
+        if (!child->mayHaveLayerInSubtree())
             continue;
-        addLayersInSubtreeImpl(insertedRenderer, *element, parentLayer);
+        addLayersInSubtreeImpl(insertedRenderer, child, parentLayer);
     }
 }
 
@@ -904,11 +913,10 @@ static void removeLayersInSubtreeImpl(RenderElement& currentRenderer, RenderLaye
         return;
     }
 
-    for (auto* child = currentRenderer.firstChild(); child; child = child->nextSibling()) {
-        auto* element = dynamicDowncast<RenderElement>(*child);
-        if (!element || !element->mayHaveLayerInSubtree())
+    for (CheckedRef child : childrenOfType<RenderElement>(currentRenderer)) {
+        if (!child->mayHaveLayerInSubtree())
             continue;
-        removeLayersInSubtreeImpl(*element, enclosingParentLayer);
+        removeLayersInSubtreeImpl(child, enclosingParentLayer);
     }
 }
 
@@ -973,7 +981,8 @@ bool RenderElement::hasEnclosingSVGHiddenContainer() const
 
 bool RenderElement::hasEnclosingHiddenOrResourceContainerForSVG() const
 {
-    return enclosingLayer()->enclosingHiddenOrResourceContainerForSVG() != nullptr;
+    CheckedPtr layer = enclosingLayer();
+    return layer && layer->enclosingHiddenOrResourceContainerForSVG() != nullptr;
 }
 
 bool RenderElement::areActiveDOMObjectsSuspended() const
@@ -1066,15 +1075,16 @@ void RenderElement::propagateStyleToAnonymousChildren(StylePropagationType propa
         if (is<RenderFragmentedFlow>(elementChild.get()))
             continue;
 
+        CheckedRef parentStyle = style();
         auto newStyle = [&] {
             if (display == Style::DisplayType::RubyBase || display == Style::DisplayType::InlineRuby)
-                return createAnonymousStyleForRuby(style(), display);
-            return Style::ComputedStyle::createAnonymousStyleWithDisplay(style(), display);
+                return createAnonymousStyleForRuby(parentStyle, display);
+            return Style::ComputedStyle::createAnonymousStyleWithDisplay(parentStyle, display);
         }();
 
-        if (style().specifiesColumns()) {
+        if (parentStyle->specifiesColumns()) {
             if (elementChild->style().specifiesColumns())
-                newStyle->inheritColumnPropertiesFrom(style());
+                newStyle->inheritColumnPropertiesFrom(parentStyle);
             if (elementChild->style().columnSpan() == ColumnSpan::All)
                 newStyle->setColumnSpan(ColumnSpan::All);
         }
@@ -1094,7 +1104,7 @@ void RenderElement::styleWillChange(Style::Difference diff, const Style::Compute
 {
     ASSERT(settings().shouldAllowUserInstalledFonts() || newStyle.fontDescription().shouldAllowUserInstalledFonts() == AllowUserInstalledFonts::No);
 
-    auto* oldStyle = hasInitializedStyle() ? &style() : nullptr;
+    CheckedPtr oldStyle = hasInitializedStyle() ? &style() : nullptr;
 
     auto updateContentVisibilityDocumentStateIfNeeded = [&] () {
         if (!element())
@@ -1115,10 +1125,12 @@ void RenderElement::styleWillChange(Style::Difference diff, const Style::Compute
         if (diff >= Style::DifferenceResult::Repaint) {
             // FIXME: It is highly unlikely that a style mutation has effect on both the formatting context the box lives in
             // and the one it establishes but calling only one would require to come up with a list of properties that only affects one or the other.
-            if (auto* inlineFormattingContextRoot = dynamicDowncast<RenderBlockFlow>(*this); inlineFormattingContextRoot && inlineFormattingContextRoot->inlineLayout())
-                inlineFormattingContextRoot->inlineLayout()->rootStyleWillChange(*inlineFormattingContextRoot, newStyle);
+            if (CheckedPtr inlineFormattingContextRoot = dynamicDowncast<RenderBlockFlow>(*this)) {
+                if (CheckedPtr inlineLayout = inlineFormattingContextRoot->inlineLayout())
+                    inlineLayout->rootStyleWillChange(*inlineFormattingContextRoot, newStyle);
+            }
             if (LayoutIntegration::BoxTreeUpdater::isInLiveFormattingContext(*this)) {
-                if (auto* lineLayout = LayoutIntegration::LineLayout::containing(*this))
+                if (CheckedPtr lineLayout = LayoutIntegration::LineLayout::containing(*this))
                     lineLayout->styleWillChange(*this, newStyle, diff);
             }
         }
@@ -1189,9 +1201,9 @@ void RenderElement::styleWillChange(Style::Difference diff, const Style::Compute
             ASSERT(locateEnclosingFragmentedFlow());
             if (oldStyle->position() == newStyle.position())
                 return;
-            auto* newContainingBlock = RenderObject::containingBlockForPositionType(newStyle.position(), *this);
+            CheckedPtr newContainingBlock = RenderObject::containingBlockForPositionType(newStyle.position(), *this);
             ASSERT(containingBlock() && newContainingBlock);
-            if (containingBlock() == newContainingBlock || !newContainingBlock)
+            if (containingBlock() == newContainingBlock.get() || !newContainingBlock)
                 return;
             if (CheckedPtr enclosingFragmentedFlow = locateEnclosingFragmentedFlow(); enclosingFragmentedFlow && !newContainingBlock->isDescendantOf(enclosingFragmentedFlow.get()))
                 enclosingFragmentedFlow->removeFlowChildInfo(*this);
@@ -1243,19 +1255,21 @@ void RenderElement::styleWillChange(Style::Difference diff, const Style::Compute
     bool newStyleSlowScroll = false;
     if (Style::hasImageWithAttachment(newStyle.backgroundLayers(), FillAttachment::FixedBackground) && !settings().fixedBackgroundsPaintRelativeToDocument()) {
         newStyleSlowScroll = true;
-        bool drawsRootBackground = isDocumentElementRenderer() || (isBody() && !rendererHasBackground(document().documentElement()->renderer()));
-        if (drawsRootBackground && Style::hasEntirelyFixedBackground(newStyle.backgroundLayers()) && view().compositor().supportsFixedRootBackgroundCompositing())
+        CheckedPtr docElementRenderer = document().documentElement() ? document().documentElement()->renderer() : nullptr;
+        bool drawsRootBackground = isDocumentElementRenderer() || (isBody() && !rendererHasBackground(docElementRenderer.get()));
+        if (drawsRootBackground && Style::hasEntirelyFixedBackground(newStyle.backgroundLayers()) && CheckedRef { view() }->compositor().supportsFixedRootBackgroundCompositing())
             newStyleSlowScroll = false;
     }
 
-    if (view().frameView().hasSlowRepaintObject(*this)) {
+    Ref frameView = view().frameView();
+    if (frameView->hasSlowRepaintObject(*this)) {
         if (!newStyleSlowScroll)
-            view().frameView().removeSlowRepaintObject(*this);
+            frameView->removeSlowRepaintObject(*this);
     } else if (newStyleSlowScroll)
-        view().frameView().addSlowRepaintObject(*this);
+        frameView->addSlowRepaintObject(*this);
 
     if (isDocumentElementRenderer() || isBody())
-        view().frameView().updateExtendBackgroundIfNecessary();
+        frameView->updateExtendBackgroundIfNecessary();
 }
 
 inline void RenderCounter::rendererStyleChanged(RenderElement& renderer, const Style::ComputedStyle* oldStyle, const Style::ComputedStyle& newStyle)
@@ -1271,11 +1285,11 @@ void RenderElement::styleDidChange(Style::Difference diff, const Style::Computed
     RefPtr protectedElement = element();
     if (protectedElement && protectedElement->shouldNotifyTextManipulationControllerIfDisplayed() && !isSkippedContent()) {
         protectedElement->clearShouldNotifyTextManipulationControllerIfDisplayed();
-        if (auto* textManipulationController = document().textManipulationControllerIfExists())
+        if (CheckedPtr textManipulationController = document().textManipulationControllerIfExists())
             textManipulationController->didAddOrCreateRendererForNode(*protectedElement);
     }
 
-    auto registerImages = [this](auto* style, auto* oldStyle) {
+    auto registerImages = [this](const Style::ComputedStyle* style, const Style::ComputedStyle* oldStyle) {
         if (!style && !oldStyle)
             return;
         if ((style && Style::hasImageInAnyLayer(style->backgroundLayers())) || (oldStyle && Style::hasImageInAnyLayer(oldStyle->backgroundLayers())))
@@ -1287,10 +1301,18 @@ void RenderElement::styleDidChange(Style::Difference diff, const Style::Computed
         updateShapeImage(oldStyle ? &oldStyle->shapeOutside() : nullptr, style ? &style->shapeOutside() : nullptr);
     };
 
-    registerImages(&style(), oldStyle);
+    CheckedPtr checkedOldStyle = oldStyle;
+    {
+        CheckedRef currentStyle = style();
+        registerImages(currentStyle.ptr(), checkedOldStyle.get());
+    }
 
     // Are there other pseudo-elements that need the resources to be registered?
-    registerImages(style().pseudoElementStyle({ PseudoElementType::FirstLine }), oldStyle ? oldStyle->pseudoElementStyle({ PseudoElementType::FirstLine }) : nullptr);
+    {
+        CheckedPtr firstLineStyle = style().pseudoElementStyle({ PseudoElementType::FirstLine });
+        CheckedPtr oldFirstLineStyle = checkedOldStyle ? checkedOldStyle->pseudoElementStyle({ PseudoElementType::FirstLine }) : nullptr;
+        registerImages(firstLineStyle.get(), oldFirstLineStyle.get());
+    }
 
     SVGRenderSupport::styleChanged(*this, oldStyle);
 
@@ -1314,7 +1336,7 @@ void RenderElement::styleDidChange(Style::Difference diff, const Style::Computed
     }
 
     if (diff == Style::DifferenceResult::Layout || diff == Style::DifferenceResult::Overflow) {
-        RenderCounter::rendererStyleChanged(*this, oldStyle, style());
+        RenderCounter::rendererStyleChanged(*this, oldStyle, CheckedRef { style() });
 
         // If the object already needs layout, then setNeedsLayout won't do
         // any work. But if the containing block has changed, then we may need
@@ -1322,7 +1344,7 @@ void RenderElement::styleDidChange(Style::Difference diff, const Style::Computed
         // directly affect the containing block of this object is a change to
         // the position style.
         if (needsLayout() && oldStyle && oldStyle->position() != style().position())
-            scheduleLayout(markContainingBlocksForLayout());
+            scheduleLayout(CheckedPtr { markContainingBlocksForLayout() }.get());
     }
 
     setNeedsLayoutForStyleDifference(diff, oldStyle);
@@ -1345,7 +1367,7 @@ void RenderElement::styleDidChange(Style::Difference diff, const Style::Computed
 
 #if !PLATFORM(IOS_FAMILY)
     if (oldStyle && oldStyle->cursor() != style().cursor())
-        frame().eventHandler().scheduleCursorUpdate();
+        CheckedRef { frame().eventHandler() }->scheduleCursorUpdate();
 #endif
 
     bool hadOutlineAuto = oldStyle && oldStyle->outlineStyle() == OutlineStyle::Auto;
@@ -1374,7 +1396,7 @@ void RenderElement::styleDidChange(Style::Difference diff, const Style::Computed
         return false;
     };
 
-    if (settings().cssScrollAnchoringEnabled() && isLayoutDiff(diff) && style().scrollAnchoringSuppressionStyleDidChange(oldStyle)) {
+    if (settings().cssScrollAnchoringEnabled() && isLayoutDiff(diff) && CheckedRef { style() }->scrollAnchoringSuppressionStyleDidChange(oldStyle)) {
         auto findNearestScrollAnchoringController = [](const RenderElement& renderer) -> CheckedPtr<ScrollAnchoringController> {
             // At this point we can't find the appropriate enclosing ScrollAnchoringController, because we haven't done layout.
             // We will, however, have created a ScrollAnchoringController for potentially scrollable ancestors, so store
@@ -1422,13 +1444,14 @@ void RenderElement::willBeDestroyed()
     clearSubtreeLayoutRootIfNeeded();
 
     auto unregisterImages = [&](const Style::ComputedStyle& style) {
+        Ref imageClient = styleImageClient();
         forEachRegisteredImageInStyle(style, [&](Style::Image& image) {
-            image.removeClient(styleImageClient());
+            image.removeClient(imageClient);
         });
     };
 
     if (hasInitializedStyle()) {
-        unregisterImages(style());
+        unregisterImages(CheckedRef { style() });
 
         if (protect(style())->hasOutline())
             view().decrementRendersWithOutline();
@@ -1457,9 +1480,9 @@ void RenderElement::setNeedsOutOfFlowMovementLayout(const Style::ComputedStyle* 
         return;
     InspectorInstrumentation::willInvalidateLayout(*this);
     setNeedsOutOfFlowMovementLayoutBit(true);
-    scheduleLayout(markContainingBlocksForLayout());
+    scheduleLayout(CheckedPtr { markContainingBlocksForLayout() }.get());
     if (hasLayer()) {
-        if (oldStyle && Style::differenceRequiresLayerRepaint(style(), *oldStyle, downcast<RenderLayerModelObject>(*this).layer()->isComposited()))
+        if (oldStyle && Style::differenceRequiresLayerRepaint(CheckedRef { style() }, *oldStyle, downcast<RenderLayerModelObject>(*this).layer()->isComposited()))
             setLayerNeedsFullRepaint();
         else
             setLayerNeedsFullRepaintForOutOfFlowMovementLayout();
@@ -1636,7 +1659,7 @@ void RenderElement::setContainingBlockNeedsLayoutForOverflowChange()
         return;
     InspectorInstrumentation::willInvalidateLayout(*containingBlock);
     containingBlock->setNeedsSimplifiedNormalFlowLayoutBit(true);
-    scheduleLayout(containingBlock->markContainingBlocksForLayout());
+    scheduleLayout(CheckedPtr { containingBlock->markContainingBlocksForLayout() }.get());
 }
 
 void RenderElement::setNeedsLayoutForOverflowChange()
@@ -1653,7 +1676,7 @@ void RenderElement::setNeedsLayoutForOverflowChange()
         return;
     InspectorInstrumentation::willInvalidateLayout(*this);
     setNeedsSimplifiedNormalFlowLayoutBit(true);
-    scheduleLayout(markContainingBlocksForLayout());
+    scheduleLayout(CheckedPtr { markContainingBlocksForLayout() }.get());
     if (hasLayer())
         setLayerNeedsFullRepaint();
 }
@@ -1663,7 +1686,7 @@ void RenderElement::layoutIfNeeded()
     if (!needsLayout())
         return;
     // FIXME: Replace this with ASSERT after fixing FC layout code not calling into child layout.
-    if (layoutContext().isSkippedContentForLayout(*this)) {
+    if (CheckedRef { layoutContext() }->isSkippedContentForLayout(*this)) {
         clearNeedsLayoutForSkippedContent();
         return;
     }
@@ -1977,9 +2000,8 @@ const Style::ComputedStyle* RenderElement::lazyPseudoElementStyle(const Style::P
     if (allPublicPseudoElementTypes.contains(pseudoElementIdentifier.type) && !style().hasPseudoStyle(pseudoElementIdentifier.type))
         return nullptr;
 
-    auto* cachedStyle = style().pseudoElementStyle(pseudoElementIdentifier);
-    if (cachedStyle)
-        return cachedStyle;
+    if (style().pseudoElementStyle(pseudoElementIdentifier))
+        return style().pseudoElementStyle(pseudoElementIdentifier);
 
     std::unique_ptr<Style::ComputedStyle> result = resolvePseudoElementStyle(pseudoElementIdentifier, parentStyle);
     if (result) {
@@ -2042,8 +2064,10 @@ const Style::ComputedStyle* RenderElement::textSegmentPseudoStyle(PseudoElementT
         return pseudoStyle;
     }
 
-    if (auto* renderer = rendererForPseudoStyleAcrossShadowBoundary())
-        return renderer->lazyPseudoElementStyle({ pseudoElementType });
+    if (CheckedPtr renderer = rendererForPseudoStyleAcrossShadowBoundary()) {
+        CheckedPtr result = renderer->lazyPseudoElementStyle({ pseudoElementType });
+        return WTF::getPtr(result);
+    }
 
     return nullptr;
 }
@@ -2067,9 +2091,10 @@ Color RenderElement::selectionColor() const
 
     auto styleColorOptions = this->styleColorOptions(StyleColorOptionsPurpose::Rendering);
 
+    CheckedRef renderTheme = theme();
     if (frame().selection().isFocusedAndActive())
-        return theme().activeSelectionForegroundColor(styleColorOptions);
-    return theme().inactiveSelectionForegroundColor(styleColorOptions);
+        return renderTheme->activeSelectionForegroundColor(styleColorOptions);
+    return renderTheme->inactiveSelectionForegroundColor(styleColorOptions);
 }
 
 const Style::ComputedStyle* RenderElement::selectionPseudoStyle() const
@@ -2093,9 +2118,10 @@ Color RenderElement::selectionBackgroundColor() const
         return Color();
 
     auto styleColorOptions = this->styleColorOptions(StyleColorOptionsPurpose::Rendering);
+    CheckedRef renderTheme = theme();
 
     if (frame().selection().shouldShowBlockCursor() && frame().selection().isCaret())
-        return theme().transformSelectionBackgroundColor(protect(style())->visitedDependentColorApplyingColorFilter(), styleColorOptions);
+        return renderTheme->transformSelectionBackgroundColor(protect(style())->visitedDependentColorApplyingColorFilter(), styleColorOptions);
 
     auto pseudoStyleCandidate = this;
     if (pseudoStyleCandidate->isAnonymous())
@@ -2104,12 +2130,12 @@ Color RenderElement::selectionBackgroundColor() const
     if (pseudoStyleCandidate) {
         CheckedPtr pseudoStyle = pseudoStyleCandidate->selectionPseudoStyle();
         if (pseudoStyle && pseudoStyle->hasAuthorHighlightColors() && pseudoStyle->visitedDependentUsedBackgroundColorApplyingColorFilter().isValid())
-            return theme().transformSelectionBackgroundColor(pseudoStyle->visitedDependentUsedBackgroundColorApplyingColorFilter(), styleColorOptions);
+            return renderTheme->transformSelectionBackgroundColor(pseudoStyle->visitedDependentUsedBackgroundColorApplyingColorFilter(), styleColorOptions);
     }
 
     if (frame().selection().isFocusedAndActive())
-        return theme().activeSelectionBackgroundColor(styleColorOptions);
-    return theme().inactiveSelectionBackgroundColor(styleColorOptions);
+        return renderTheme->activeSelectionBackgroundColor(styleColorOptions);
+    return renderTheme->inactiveSelectionBackgroundColor(styleColorOptions);
 }
 
 const Style::ComputedStyle* RenderElement::spellingErrorPseudoStyle() const
@@ -2129,7 +2155,7 @@ const Style::ComputedStyle* RenderElement::targetTextPseudoStyle() const
 
 FloatPoint RenderElement::svgTextOrLayerNominalLocationHelper() const
 {
-    if (auto* text = RenderSVGText::locateRenderSVGTextAncestor(*this))
+    if (CheckedPtr text = RenderSVGText::locateRenderSVGTextAncestor(*this))
         return text->nominalSVGLayoutLocation();
     if (auto* modelObject = dynamicDowncast<RenderLayerModelObject>(*this))
         return modelObject->nominalSVGLayoutLocation();
@@ -2255,18 +2281,18 @@ const RenderElement* RenderElement::pushMappingToContainer(const RenderLayerMode
 {
     ASSERT_UNUSED(ancestorToStopAt, ancestorToStopAt != this);
 
-    auto* container = parent();
+    CheckedPtr container = parent();
     if (!container)
         return nullptr;
 
     // FIXME: this should call offsetFromContainer to share code, but I'm not sure it's ever called.
     LayoutSize offset;
-    if (auto* box = dynamicDowncast<RenderBox>(*container))
+    if (CheckedPtr box = dynamicDowncast<RenderBox>(*container))
         offset = -toLayoutSize(box->scrollPosition());
 
     geometryMap.push(this, offset, false);
 
-    return container;
+    return WTF::getPtr(container);
 }
 
 RenderBoxModelObject* RenderElement::offsetParent() const
@@ -2294,7 +2320,7 @@ RenderBoxModelObject* RenderElement::offsetParent() const
 
     bool skipTables = isPositioned();
     float currZoom = style().usedZoom();
-    auto* current = parent();
+    CheckedPtr current = parent();
     while (current && (!current->element() || (!current->isBody() && !(isFixedPositioned() ? current->canContainFixedPositionObjects() : current->canContainAbsolutelyPositionedObjects())))) {
         auto* element = current->element();
         if (!skipTables && isAnyOf<HTMLTableElement, HTMLTableCellElement>(element))
@@ -2307,7 +2333,7 @@ RenderBoxModelObject* RenderElement::offsetParent() const
         current = current->parent();
     }
 
-    return dynamicDowncast<RenderBoxModelObject>(current);
+    return dynamicDowncast<RenderBoxModelObject>(WTF::getPtr(current));
 }
 
 bool RenderElement::hasViewTransitionName() const
@@ -2454,12 +2480,12 @@ bool RenderElement::addReferencedSVGResourceIfNeeded(SVGElement& targetElement, 
 
 static RenderObject::BlockContentHeightType includeNonFixedHeight(const RenderObject& renderer)
 {
-    const Style::ComputedStyle& style = renderer.style();
-    if (auto fixedHeight = style.height().tryFixed()) {
+    CheckedRef style = renderer.style();
+    if (auto fixedHeight = style->height().tryFixed()) {
         if (CheckedPtr block = dynamicDowncast<RenderBlock>(renderer)) {
             // For fixed height styles, if the overflow size of the element spills out of the specified
             // height, assume we can apply text auto-sizing.
-            if (block->effectiveOverflowY() == Overflow::Visible && fixedHeight->resolveZoom(style.usedZoomForLength()) < block->layoutOverflowRect().maxY())
+            if (block->effectiveOverflowY() == Overflow::Visible && fixedHeight->resolveZoom(style->usedZoomForLength()) < block->layoutOverflowRect().maxY())
                 return RenderObject::OverflowHeight;
         }
         return RenderObject::FixedHeight;
@@ -2532,7 +2558,7 @@ std::unique_ptr<Style::ComputedStyle> RenderElement::animatedStyle()
         result = styleable->computeAnimatedStyle();
 
     if (!result)
-        result = Style::ComputedStyle::clonePtr(style());
+        result = Style::ComputedStyle::clonePtr(CheckedRef { style() });
 
     return result;
 }
@@ -2603,8 +2629,11 @@ bool RenderElement::hasEligibleContainmentForSizeQuery() const
 
 RenderHTMLCanvas* RenderElement::drawableCanvas() const
 {
-    auto* canvasRenderer = ancestorsOfType<RenderHTMLCanvas>(*this).first();
-    return canvasRenderer && canvasRenderer->hasDrawableContent() ? const_cast<RenderHTMLCanvas*>(canvasRenderer) : nullptr;
+    for (CheckedPtr ancestor = parent(); ancestor; ancestor = ancestor->parent()) {
+        if (CheckedPtr canvasRenderer = dynamicDowncast<RenderHTMLCanvas>(*ancestor))
+            return canvasRenderer->hasDrawableContent() ? WTF::getPtr(canvasRenderer) : nullptr;
+    }
+    return nullptr;
 }
 
 }

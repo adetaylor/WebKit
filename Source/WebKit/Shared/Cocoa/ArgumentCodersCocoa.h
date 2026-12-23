@@ -31,6 +31,8 @@
 
 #import "WKKeyedCoder.h"
 #import <WebCore/AttributedString.h>
+#import <WebCore/SharedMemory.h>
+#import <WebKit/WKDeclarationSpecifiers.h>
 #import <wtf/RetainPtr.h>
 
 #if ENABLE(DATA_DETECTION)
@@ -70,6 +72,11 @@ OBJC_CLASS WebFilterEvaluator;
 
 OBJC_CLASS PlatformColor;
 OBJC_CLASS NSShadow;
+
+#ifdef __OBJC__
+OBJC_CLASS NSData;
+OBJC_CLASS WKWebView;
+#endif
 
 namespace IPC {
 
@@ -209,6 +216,14 @@ void encode(Encoder& encoder, T *object)
 {
     ArgumentCoder<T *>::encode(encoder, object);
 }
+
+WK_EXPORT RetainPtr<NSData> createMappedImageAssetNSDataForTesting(WebCore::SharedMemory::Handle&&, size_t width, size_t height);
+WK_EXPORT bool verifyReadOnlySharedMemoryCopyIsolatesMutationForTesting();
+WK_EXPORT bool verifySwiftIPCCodingAndModelSafetyForTesting();
+WK_EXPORT bool verifyNetworkCacheRetainedCopySurvivesResetForTesting();
+#if PLATFORM(MAC)
+WK_EXPORT bool verifyPageClientIndependentSwiftRefCountForTesting(WKWebView *);
+#endif
 
 #endif // __OBJC__
 

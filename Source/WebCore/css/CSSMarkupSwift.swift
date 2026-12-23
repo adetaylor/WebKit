@@ -636,20 +636,28 @@ private func identifierNeedsNoEscaping8(_ chars: Span<WTF.Latin1Character>, skip
 
 // MARK: - C++ Entry Points
 
-/// Serializes an 8-bit CSS identifier directly into `appendTo`.
-/// `appendTo` is the caller's stack-local `StringBuilder`, accessed synchronously with no escape.
+/// Returns whether an 8-bit CSS identifier can be appended directly without escaping.
+///
 /// `chars` views the caller's immutable `StringView` buffer for the duration of this synchronous call;
 /// nothing mutates it, and its element type is `Latin1Character` (`UInt8`) with no invalid bit patterns.
 /// FIXME: Receive `chars` as a `Span` once an exposed function can (rdar://186723514).
 @_expose(Cxx)
-public func cssomSerializeIdentifier8(_ appendTo: inout WTF.StringBuilder, _ chars: WebCore.CSSOMLatin1Span, _ skipStartChecks: Bool) {
+public func cssomIdentifierNeedsNoEscaping8(_ chars: WebCore.CSSOMLatin1Span, _ skipStartChecks: Bool) -> Bool {
     // Safety: chars views the caller's immutable StringView buffer for the duration of this call.
     let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: chars)
-    if identifierNeedsNoEscaping8(span, skipStartChecks: skipStartChecks) {
-        WebCore.cssomAppendLatin1Chars(&appendTo, span)
-        return
-    }
-    appendTo.append(serializeIdentifier8(span, skipStartChecks: skipStartChecks))
+    return identifierNeedsNoEscaping8(span, skipStartChecks: skipStartChecks)
+}
+
+/// Serializes an 8-bit CSS identifier into a new `WTF.String`.
+///
+/// `chars` views the caller's immutable `StringView` buffer for the duration of this synchronous call;
+/// nothing mutates it, and its element type is `Latin1Character` (`UInt8`) with no invalid bit patterns.
+/// FIXME: Receive `chars` as a `Span` once an exposed function can (rdar://186723514).
+@_expose(Cxx)
+public func cssomSerializeIdentifier8(_ chars: WebCore.CSSOMLatin1Span, _ skipStartChecks: Bool) -> WTF.String {
+    // Safety: chars views the caller's immutable StringView buffer for the duration of this call.
+    let span = unsafe Span<WTF.Latin1Character>(_unsafeCxxSpan: chars)
+    return serializeIdentifier8(span, skipStartChecks: skipStartChecks)
 }
 
 /// Serializes a 16-bit CSS identifier.

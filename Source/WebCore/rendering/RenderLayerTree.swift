@@ -5079,34 +5079,29 @@ extension WebCore.RenderLayer {
     }
 }
 
-/// Stack-allocated RAII guard matching C++ LayerListMutationDetector: forbids paint-order list mutation for the
-/// lifetime of the scope without introducing a closure wrapper or @inout_aliasable captures on local variables.
+/// Stack-allocated RAII guard forbidding paint-order list mutation in all build configurations,
+/// without introducing a closure wrapper or @inout_aliasable captures on local variables.
 struct LayerListMutationForbiddenScope: ~Copyable {
-    private let layer: WebCore.RenderLayer?
+    private let layer: WebCore.RenderLayer
     private let wasAllowed: Bool
     private var ended = false
 
     @inline(always)
     init(_ target: borrowing WebCore.RenderLayer) {
-        if let prev = target.beginLayerListMutationForbidden() {
-            wasAllowed = prev
-            layer = copy target
-        } else {
-            wasAllowed = false
-            layer = nil
-        }
+        wasAllowed = target.beginLayerListMutationForbidden()
+        layer = copy target
     }
 
     @inline(always)
     consuming func end() {
         ended = true
-        layer?.endLayerListMutationForbidden(wasAllowed)
+        layer.endLayerListMutationForbidden(wasAllowed)
     }
 
     @inline(always)
     deinit {
         if !ended {
-            layer?.endLayerListMutationForbidden(wasAllowed)
+            layer.endLayerListMutationForbidden(wasAllowed)
         }
     }
 }
@@ -5114,10 +5109,7 @@ struct LayerListMutationForbiddenScope: ~Copyable {
 // The paint-order lists and the private state that the compositor's Swift reads.
 extension WebCore.RenderLayer {
     @inline(always)
-    fileprivate borrowing func beginLayerListMutationForbidden() -> Bool? {
-        if !WebCore.RenderLayer.layerPositionsAssertEnabled() && !WebCore.RenderLayerCompositor.securityAssertionsEnabled() {
-            return nil
-        }
+    fileprivate borrowing func beginLayerListMutationForbidden() -> Bool {
         let wasAllowed = layerListMutationAllowed()
         setLayerListMutationAllowed(false)
         return wasAllowed
@@ -6698,9 +6690,7 @@ private func beginTransformPaintScope(
     let paintDirtyRect = transformedPaintingInfo.paintDirtyRect
     context.concatCTM(affineTransform)
 
-    if let regionContext = transformedPaintingInfo.regionContext() {
-        regionContext.pushTransform(affineTransform)
-    }
+    transformedPaintingInfo.pushRegionContextTransform(affineTransform)
 
     if let newRootLayer {
         transformedPaintingInfo.setRootLayer(newRootLayer)
@@ -6727,9 +6717,7 @@ private func endTransformPaintScope(
     _ transformedPaintingInfo: WebCore.RenderLayer.LayerPaintingInfo,
     _ scope: RenderLayerTransformPaintScope
 ) {
-    if let regionContext = transformedPaintingInfo.regionContext() {
-        regionContext.popTransform()
-    }
+    transformedPaintingInfo.popRegionContextTransform()
 
     if scope.savedTransform {
         // Fails if the painting inside the scope left a save(), a transparency layer or a saveTransform() open.
@@ -6756,32 +6744,20 @@ struct RenderLayerGraphicsContextStateSaver {
 
 // RegionContextStateSaver: pops the clip it pushed at the end of its scope.
 struct RenderLayerRegionContextStateSaver {
-    let regionContext: WebCore.RegionContext?
+    var attemptedPush = false
     var pushedClip = false
 
-    init(_ regionContext: WebCore.RegionContext?) {
-        self.regionContext = regionContext
+    mutating func pushClip(_ paintingInfo: WebCore.RenderLayer.LayerPaintingInfo, _ clipRect: WebCore.IntRect) {
+        assert(!attemptedPush)
+        attemptedPush = true
+        pushedClip = paintingInfo.pushRegionContextClip(clipRect)
     }
 
-    mutating func pushClip(_ clipRect: WebCore.IntRect) {
-        assert(!pushedClip)
-        regionContext?.pushClip(clipRect)
-        pushedClip = true
-    }
-
-    func end() {
+    func end(_ paintingInfo: WebCore.RenderLayer.LayerPaintingInfo) {
         if pushedClip {
-            regionContext?.popClip()
+            paintingInfo.popRegionContextClip()
         }
     }
-}
-
-private func isEventRegionContext(_ regionContext: WebCore.RegionContext?) -> Bool {
-    regionContext?.isEventRegionContext() ?? false
-}
-
-private func isAccessibilityRegionContext(_ regionContext: WebCore.RegionContext?) -> Bool {
-    regionContext?.isAccessibilityRegionContext() ?? false
 }
 
 @inline(always)
@@ -6896,7 +6872,7 @@ extension WebCore.RenderLayer {
             stateSaver.save(context)
         }
         if let regionClip = clipToRectAfterSave(context: context, paintingInfo, paintBehavior, clipRect, rule).value {
-            regionContextStateSaver.pushClip(regionClip)
+            regionContextStateSaver.pushClip(paintingInfo, regionClip)
         }
     }
 
@@ -7129,7 +7105,7 @@ extension WebCore.RenderLayer {
         // its place. Having the correct geometry is vital for ensuring VoiceOver can still press these
         // controls. We need to paint if we are collecting event regions as well to ensure that elements
         // with opacity:0 are included.
-        if opacityForPainting(paintingInfo.paintBehavior) == 0 && !isAccessibilityRegionContext(paintingInfo.regionContext())
+        if opacityForPainting(paintingInfo.paintBehavior) == 0 && !paintingInfo.isAccessibilityRegionContext()
             && !paintFlags.contains(.CollectingEventRegion)
         {
             return
@@ -7165,7 +7141,7 @@ extension WebCore.RenderLayer {
             // Make sure the parent's clip rects have been calculated.
             var clipRect = WebCore.ClipRect(paintingInfo.paintDirtyRect)
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(paintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
             if let parent = parent() {
                 var options =
                     paintFlags.contains(.PaintingOverflowContents)
@@ -7189,7 +7165,7 @@ extension WebCore.RenderLayer {
             }
 
             paintLayerByApplyingTransform(context, paintingInfo, paintFlags, WebCore.LayoutSize())
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(paintingInfo)
             stateSaver.end(context)
             return
         }
@@ -7340,11 +7316,11 @@ extension WebCore.RenderLayer {
             }
 
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(paintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
             parent()!.clipToRect(context, &stateSaver, &regionContextStateSaver, paintingInfo, paintBehavior, WebCore.ClipRect(clipRect))
             paintLayerByApplyingTransform(context, paintingInfo, paintFlags, fragment.paginationOffset)
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(paintingInfo)
             stateSaver.end(context)
         }
     }
@@ -7414,7 +7390,7 @@ extension WebCore.RenderLayer {
         let haveTransparency = localPaintFlags.contains(.HaveTransparency)
         let isPaintingOverlayScrollbars = localPaintFlags.contains(.PaintingOverlayScrollbars)
         let isCollectingEventRegion = localPaintFlags.contains(.CollectingEventRegion)
-        let isCollectingAccessibilityRegion = isAccessibilityRegionContext(paintingInfo.regionContext())
+        let isCollectingAccessibilityRegion = paintingInfo.isAccessibilityRegionContext()
 
         let isSelfPaintingLayer = isSelfPaintingLayer()
         let isInsideSkippedSubtree = layerRenderer.isSkippedContent()
@@ -7910,7 +7886,7 @@ extension WebCore.RenderLayer {
             && (svgPaintOrderItemRange.value.map { $0.distance() != 0 && !$0.contains(0) } ?? false)
         let isPaintingOverflowContents = localPaintFlags.contains(.PaintingOverflowContents)
         let isCollectingEventRegion = localPaintFlags.contains(.CollectingEventRegion)
-        let isCollectingAccessibilityRegion = isAccessibilityRegionContext(paintingInfo.regionContext())
+        let isCollectingAccessibilityRegion = paintingInfo.isAccessibilityRegionContext()
         let isCollectingAXCustomColorBackdrops = isCollectingAXCustomColorBackdrops(paintingInfo)
         let isSelfPaintingLayer = isSelfPaintingLayer()
         let isInsideSkippedSubtree = layerRenderer.isSkippedContent()
@@ -8160,7 +8136,7 @@ extension WebCore.RenderLayer {
             }
 
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(localPaintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
             // Paint our background first, before painting any child layers.
             // Establish the clip used to paint our background.
@@ -8186,7 +8162,7 @@ extension WebCore.RenderLayer {
                 paintOffsetForRenderer(fragment, localPaintingInfo),
                 false
             )
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(localPaintingInfo)
             stateSaver.end(context)
         }
     }
@@ -8227,7 +8203,7 @@ extension WebCore.RenderLayer {
         localPaintBehavior.add(paintBehaviorIntersection(localPaintingInfo.paintBehavior, paintBehaviorFlagsToCopyForForeground))
 
         var stateSaver = RenderLayerGraphicsContextStateSaver()
-        var regionContextStateSaver = RenderLayerRegionContextStateSaver(localPaintingInfo.regionContext())
+        var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
         // Optimize clipping for the single fragment case.
         let shouldClip =
@@ -8257,7 +8233,7 @@ extension WebCore.RenderLayer {
                 subtreePaintRootForRenderer
             )
         {
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(localPaintingInfo)
             stateSaver.end(context)
             return
         }
@@ -8308,7 +8284,7 @@ extension WebCore.RenderLayer {
                 subtreePaintRootForRenderer
             )
         }
-        regionContextStateSaver.end()
+        regionContextStateSaver.end(localPaintingInfo)
         stateSaver.end(context)
     }
 
@@ -8382,7 +8358,7 @@ extension WebCore.RenderLayer {
             }
 
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(localPaintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
             if shouldClip {
                 clipToRect(context, &stateSaver, &regionContextStateSaver, localPaintingInfo, paintBehavior, fragment.dirtyForegroundRect())
@@ -8398,7 +8374,7 @@ extension WebCore.RenderLayer {
                 paintOffsetForRenderer(fragment, localPaintingInfo),
                 true
             )
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(localPaintingInfo)
             stateSaver.end(context)
         }
     }
@@ -8420,7 +8396,7 @@ extension WebCore.RenderLayer {
 
             // Paint our own outline
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(localPaintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
             clipToRect(
                 context,
@@ -8441,7 +8417,7 @@ extension WebCore.RenderLayer {
                 paintOffsetForRenderer(fragment, localPaintingInfo),
                 false
             )
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(localPaintingInfo)
             stateSaver.end(context)
         }
     }
@@ -8462,7 +8438,7 @@ extension WebCore.RenderLayer {
             }
 
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(localPaintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
             clipToRect(
                 context,
@@ -8486,7 +8462,7 @@ extension WebCore.RenderLayer {
                 paintOffsetForRenderer(fragment, localPaintingInfo),
                 false
             )
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(localPaintingInfo)
             stateSaver.end(context)
         }
     }
@@ -8507,7 +8483,7 @@ extension WebCore.RenderLayer {
             }
 
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(localPaintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
             clipToRect(
                 context,
@@ -8530,7 +8506,7 @@ extension WebCore.RenderLayer {
                 paintOffsetForRenderer(fragment, localPaintingInfo),
                 false
             )
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(localPaintingInfo)
             stateSaver.end(context)
         }
     }
@@ -8541,22 +8517,22 @@ extension WebCore.RenderLayer {
         _ localPaintingInfo: WebCore.RenderLayer.LayerPaintingInfo,
         _ paintBehavior: WebCore.RenderLayer.PaintBehaviors
     ) {
-        let regionContext = localPaintingInfo.regionContext()
-        assert(isEventRegionContext(regionContext))
+        assert(localPaintingInfo.isEventRegionContext())
         var index = 0
         while index < Int(layerFragments.size()) {
             let fragment = layerFragments[index]
             index += 1
-            regionContext!.pushClip(WebCore.enclosingIntRect(fragment.dirtyBackgroundRect().rectValue()))
+            let pushed = localPaintingInfo.pushRegionContextClip(WebCore.enclosingIntRect(fragment.dirtyBackgroundRect().rectValue()))
+            precondition(pushed)
             paintFragmentForRegion(
                 context,
+                localPaintingInfo,
                 fragment.dirtyForegroundRect().rectValue(),
                 .EventRegion,
                 paintBehavior,
-                regionContext,
                 paintOffsetForRenderer(fragment, localPaintingInfo)
             )
-            regionContext!.popClip()
+            localPaintingInfo.popRegionContextClip()
         }
     }
 
@@ -8566,18 +8542,17 @@ extension WebCore.RenderLayer {
         _ localPaintingInfo: WebCore.RenderLayer.LayerPaintingInfo,
         _ paintBehavior: WebCore.RenderLayer.PaintBehaviors
     ) {
-        let regionContext = localPaintingInfo.regionContext()
-        assert(isAccessibilityRegionContext(regionContext))
+        assert(localPaintingInfo.isAccessibilityRegionContext())
         var index = 0
         while index < Int(layerFragments.size()) {
             let fragment = layerFragments[index]
             index += 1
             paintFragmentForRegion(
                 context,
+                localPaintingInfo,
                 fragment.dirtyForegroundRect().rectValue(),
                 .Accessibility,
                 paintBehavior,
-                regionContext,
                 paintOffsetForRenderer(fragment, localPaintingInfo)
             )
         }
@@ -8611,13 +8586,13 @@ extension WebCore.RenderLayer {
 
     func paintFragmentForRegion(
         _ context: WebCore.LentGraphicsContext,
+        _ paintingInfo: WebCore.RenderLayer.LayerPaintingInfo,
         _ paintRect: WebCore.LayoutRect,
         _ phase: WebCore.PaintPhase,
         _ paintBehavior: WebCore.RenderLayer.PaintBehaviors,
-        _ regionContext: WebCore.RegionContext?,
         _ paintOffset: WebCore.LayoutPoint
     ) {
-        paintRegionContentForRenderer(context, paintRect, phase, paintBehavior, regionContext, paintOffset)
+        paintRegionContentForRenderer(context, paintingInfo, paintRect, phase, paintBehavior, paintOffset)
     }
 
     func paintOverflowControlsForFragments(
@@ -8635,7 +8610,7 @@ extension WebCore.RenderLayer {
             }
 
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(localPaintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
 
             clipToRect(
                 context,
@@ -8652,7 +8627,7 @@ extension WebCore.RenderLayer {
                 WebCore.snappedIntRect(fragment.dirtyBackgroundRect().rectValue()),
                 true
             )
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(localPaintingInfo)
             stateSaver.end(context)
         }
     }
@@ -9296,7 +9271,7 @@ extension WebCore.RenderLayer {
             // Re-clip per shape only when the caller has not already applied a shared clip around the
             // whole child loop (see paintChildrenInDOMOrderForSVG).
             var stateSaver = RenderLayerGraphicsContextStateSaver()
-            var regionContextStateSaver = RenderLayerRegionContextStateSaver(paintingInfo.regionContext())
+            var regionContextStateSaver = RenderLayerRegionContextStateSaver()
             if !sharedClipApplied {
                 clipToRect(context, &stateSaver, &regionContextStateSaver, paintingInfo, paintBehavior, fragment.dirtyForegroundRect())
             }
@@ -9325,7 +9300,7 @@ extension WebCore.RenderLayer {
                 childPaintOffset,
                 collectingEventRegion
             )
-            regionContextStateSaver.end()
+            regionContextStateSaver.end(paintingInfo)
             stateSaver.end(context)
         }
     }
@@ -9409,7 +9384,7 @@ extension WebCore.RenderLayer {
 
         var sharedClipApplied = false
         var sharedClipSaver = RenderLayerGraphicsContextStateSaver()
-        var sharedRegionSaver = RenderLayerRegionContextStateSaver(paintingInfo.regionContext())
+        var sharedRegionSaver = RenderLayerRegionContextStateSaver()
         if !hasChildLayers && layerFragments.size() == 1 && layerFragments[0].shouldPaintContent && !isPaintingSVGResource {
             let dirtyForegroundRect = layerFragments[0].dirtyForegroundRect()
             if !dirtyForegroundRect.isEmpty() {
@@ -9474,7 +9449,7 @@ extension WebCore.RenderLayer {
 
                     // Re-clip per shape only when no shared clip was applied before the loop (multiple fragments, or child layers present).
                     var stateSaver = RenderLayerGraphicsContextStateSaver()
-                    var regionContextStateSaver = RenderLayerRegionContextStateSaver(paintingInfo.regionContext())
+                    var regionContextStateSaver = RenderLayerRegionContextStateSaver()
                     if !sharedClipApplied {
                         clipToRect(
                             context,
@@ -9501,7 +9476,7 @@ extension WebCore.RenderLayer {
                         subtreePaintRootForRenderer,
                         nominalCorrection
                     )
-                    regionContextStateSaver.end()
+                    regionContextStateSaver.end(paintingInfo)
                     stateSaver.end(context)
                 }
                 continue
@@ -9559,7 +9534,7 @@ extension WebCore.RenderLayer {
             }
         }
 
-        sharedRegionSaver.end()
+        sharedRegionSaver.end(paintingInfo)
         sharedClipSaver.end(context)
     }
 

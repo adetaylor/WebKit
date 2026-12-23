@@ -28,14 +28,6 @@ import WebKit_Internal
 extension WebKit.WebSWServerConnection {
     @cxx
     @implementation
-    func sessionID() -> PAL.SessionID {
-        // A connection never outlives its server.
-        // swift-format-ignore: NeverForceUnwrap
-        server()!.sessionID()
-    }
-
-    @cxx
-    @implementation
     func hasMatchingClient(_ domain: WebCore.RegistrableDomain) -> Bool {
         let origins = clientOriginValues()
         for index in 0..<origins.size() where domain.matches(origins[index].clientOrigin) {
@@ -84,8 +76,7 @@ extension WebKit.WebSWServerConnection {
 
     // The network connection's service worker context connection, if it has one.
     private var serviceWorkerContextConnection: WebKit.WebSWServerToContextConnection? {
-        // swift-format-ignore: NeverForceUnwrap
-        m_networkConnectionToWebProcess.get()!.swContextConnection()
+        m_networkConnectionToWebProcess.get()?.swContextConnection()
     }
 
     // MARK: Messages to the client web process, and to its context connection if it has one.

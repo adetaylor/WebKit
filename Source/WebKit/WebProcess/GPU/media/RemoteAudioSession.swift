@@ -181,7 +181,11 @@ extension WebKit.RemoteAudioSession {
     // configuration() returns *m_configuration after ensuring the connection, which sets m_configuration, so the
     // reference is to this session's own engaged optional.
     fileprivate func setConfiguration<Value>(_ member: WritableKeyPath<WebKit.RemoteAudioSessionConfiguration, Value>, _ value: Value) {
-        unsafe __configurationMutatingUnsafe().pointee[keyPath: member] = value // U7: self's own member
+        #if compiler(>=6.5)
+        unsafe configurationMutating().pointee[keyPath: member] = value
+        #else
+        unsafe __configurationMutatingUnsafe().pointee[keyPath: member] = value
+        #endif
     }
 }
 

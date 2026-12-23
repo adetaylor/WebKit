@@ -58,7 +58,8 @@ GraphicsContextGLCoordinated::GraphicsContextGLCoordinated(GraphicsContextGLAttr
 
 GraphicsContextGLCoordinated::~GraphicsContextGLCoordinated()
 {
-    if (!makeContextCurrent())
+    auto island = islandCalls();
+    if (!island.hasContext() || !island.makeCurrentForPlatform())
         return;
 
     while (!m_obsoleteDrawingBuffers.isEmpty()) {
@@ -69,9 +70,7 @@ GraphicsContextGLCoordinated::~GraphicsContextGLCoordinated()
     for (auto& buffer : m_drawingBuffers)
         destroyDrawingBuffer(buffer);
 
-    // WebCoreWebGL has no context if initialize() failed before it made one.
-    if (hasIslandContext())
-        setDrawingBufferTexture(0);
+    island.setDrawingBufferTexture(0);
 }
 
 bool GraphicsContextGLCoordinated::platformInitialize()
