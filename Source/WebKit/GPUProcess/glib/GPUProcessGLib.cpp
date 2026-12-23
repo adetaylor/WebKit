@@ -70,7 +70,7 @@ GPUProcess& GPUProcess::singleton()
 WebCore::NowPlayingManager& GPUProcess::nowPlayingManager()
 {
     if (!m_nowPlayingManager)
-        lazyInitialize(m_nowPlayingManager, makeUnique<WebCore::NowPlayingManager>());
+        lazyInitialize(m_nowPlayingManager, WebCore::NowPlayingManager::create());
     return *m_nowPlayingManager;
 }
 

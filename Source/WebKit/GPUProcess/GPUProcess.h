@@ -131,7 +131,7 @@ public:
     SWIFT_MAIN_ACTOR String mediaKeysStorageDirectory(PAL::SessionID) const;
 #endif
 
-    WebCore::NowPlayingManager& nowPlayingManager() LIFETIME_BOUND;
+    SWIFT_MAIN_ACTOR WebCore::NowPlayingManager& nowPlayingManager() LIFETIME_BOUND;
 
 #if ENABLE(MEDIA_STREAM)
 #if PLATFORM(COCOA)
@@ -345,7 +345,7 @@ private:
 #if USE(LIBWEBRTC)
     SWIFT_UNSAFE const Ref<WorkQueue> m_libWebRTCCodecsQueue { WorkQueue::create("LibWebRTCCodecsQueue"_s, WorkQueue::QOS::UserInitiated) };
 #endif
-    const std::unique_ptr<WebCore::NowPlayingManager> m_nowPlayingManager;
+    const RefPtr<WebCore::NowPlayingManager> m_nowPlayingManager;
 #if ENABLE(WEBXR)
     std::optional<WebCore::ProcessIdentity> m_processIdentity;
 #endif

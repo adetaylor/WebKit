@@ -119,7 +119,7 @@ bool WebMediaStrategy::canDecodeExtendedType(PlatformMediaDecodingType platformT
 }
 #endif
 
-std::unique_ptr<WebCore::NowPlayingManager> WebMediaStrategy::createNowPlayingManager() const
+Ref<WebCore::NowPlayingManager> WebMediaStrategy::createNowPlayingManager() const
 {
     ASSERT(isMainRunLoop());
 #if ENABLE(GPU_PROCESS)
@@ -144,7 +144,7 @@ std::unique_ptr<WebCore::NowPlayingManager> WebMediaStrategy::createNowPlayingMa
                 connection->send(Messages::GPUConnectionToWebProcess::SetNowPlayingCandidateState { candidateState }, 0);
             }
         };
-        return makeUnique<NowPlayingInfoForGPUManager>();
+        return adoptRef(*new NowPlayingInfoForGPUManager);
     }
 #endif
     return WebCore::MediaStrategy::createNowPlayingManager();

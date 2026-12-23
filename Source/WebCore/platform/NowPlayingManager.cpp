@@ -35,6 +35,11 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(NowPlayingManager);
 
+Ref<NowPlayingManager> NowPlayingManager::create()
+{
+    return adoptRef(*new NowPlayingManager);
+}
+
 NowPlayingManager::NowPlayingManager() = default;
 NowPlayingManager::~NowPlayingManager() = default;
 
@@ -75,7 +80,7 @@ void NowPlayingManager::clearNowPlayingInfoPrivate(std::optional<PageIdentifier>
 #endif
 }
 
-bool NowPlayingManager::setNowPlayingInfo(const NowPlayingInfo& nowPlayingInfo, std::optional<PageIdentifier> pageIdentifier)
+bool NowPlayingManager::setNowPlayingInfo(NowPlayingInfo nowPlayingInfo, std::optional<PageIdentifier> pageIdentifier)
 {
     if (m_nowPlayingInfo && *m_nowPlayingInfo == nowPlayingInfo)
         return false;

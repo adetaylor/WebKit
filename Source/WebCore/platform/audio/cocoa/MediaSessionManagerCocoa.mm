@@ -92,7 +92,7 @@ Ref<MediaSessionManagerCocoa> MediaSessionManagerCocoa::create(PageIdentifier pa
 
 MediaSessionManagerCocoa::MediaSessionManagerCocoa(std::optional<PageIdentifier> pageIdentifier)
     : PlatformMediaSessionManager(pageIdentifier)
-    , m_nowPlayingManager(hasPlatformStrategies() ? platformStrategies()->mediaStrategy()->createNowPlayingManager() : nullptr)
+    , m_nowPlayingManager(hasPlatformStrategies() ? RefPtr<NowPlayingManager> { platformStrategies()->mediaStrategy()->createNowPlayingManager() } : nullptr)
     , m_nowPlayingUpdateTimer(RunLoop::mainSingleton(), "MediaSessionManagerCocoa::NowPlayingUpdateTimer"_s, this, &MediaSessionManagerCocoa::updateNowPlayingInfo)
     , m_delayCategoryChangeTimer(RunLoop::mainSingleton(), "MediaSessionManagerCocoa::DelayCategoryChangeTimer"_s, this, &MediaSessionManagerCocoa::possiblyChangeAudioCategory)
 {

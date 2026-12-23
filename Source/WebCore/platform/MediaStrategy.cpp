@@ -46,9 +46,9 @@ MediaStrategy::MediaStrategy() = default;
 
 MediaStrategy::~MediaStrategy() = default;
 
-std::unique_ptr<NowPlayingManager> MediaStrategy::createNowPlayingManager() const
+Ref<NowPlayingManager> MediaStrategy::createNowPlayingManager() const
 {
-    return makeUnique<NowPlayingManager>();
+    return NowPlayingManager::create();
 }
 
 void MediaStrategy::isActiveNowPlayingSessionInGPUProcessForTesting(MediaSessionIdentifier, CompletionHandler<void(bool)>&& completion)
