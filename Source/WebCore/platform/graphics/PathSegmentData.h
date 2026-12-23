@@ -50,7 +50,7 @@ struct PathEndPoint {
 static_assert(std::is_trivially_copyable_v<PathEndPoint>);
 static_assert(std::is_standard_layout_v<PathEndPoint>);
 static_assert(sizeof(PathEndPoint) == 4 * sizeof(float));
-static_assert(offsetof(PathEndPoint, endPoint) == 0);
+static_assert(!offsetof(PathEndPoint, endPoint));
 static_assert(offsetof(PathEndPoint, lastMoveToPoint) == 2 * sizeof(float));
 
 struct PathMoveTo {
