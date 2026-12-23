@@ -68,9 +68,9 @@ struct RecordedChecksums {
     std::string_view messageSyncNoOp;
     std::string_view messageAsyncNoOp;
 };
-// Recorded on GTK. The buffer is unaccelerated, so its pixels do not depend on the GL driver.
-// The two no-op shapes' digests are PLACEHOLDERS: the first build prints them (EXPECT_EQ's "checksum=" message).
-constexpr RecordedChecksums recordedChecksums { "dbb45570", "a3a71bfc", "PLACEHOLDER", "PLACEHOLDER" };
+// The churn and startup digests were recorded on GTK. The churn buffer is unaccelerated, so its pixels do not depend on the
+// GL driver. The two no-op digests are the FNV-1a of the shape's own reply text (they depend on no clock, port or build).
+constexpr RecordedChecksums recordedChecksums { "dbb45570", "a3a71bfc", "7a12128d", "d81bcd80" };
 
 constexpr unsigned churnIterations = 10000;
 constexpr unsigned churnBufferSide = 16;
@@ -145,11 +145,21 @@ std::string coreIPCSource()
 }
 
 constexpr auto colorSpaceScript = R"JS(
-// WebCore::DestinationColorSpace on the wire: WebKit::CoreIPCCGColorSpace, whose one member is a variant that starts
-// with WebCore::ColorSpaceName.
+// A WebCore::ColorSpace holding sRGB (DestinationColorSpace, in the messages) on the wire: a struct whose one member,
+// serializableColorSpace, is a WebCore::PlatformColorSpace, a type the testing API lists as a struct with the one member
+// "alias". Under USE(CG) that is a WebKit::CoreIPCCGColorSpace, whose one member, m_cgColorSpace, is a typedef (again a
+// struct with the one member "alias") of a variant that starts with WebCore::ColorSpaceName; under USE(SKIA) sk_sp<SkColorSpace> crosses as the bytes SkColorSpace::serialize() produces,
+// which IPC.serializedSRGBColorSpace() obtains from the real serializer. (The Skia form is LayoutTests/ipc/coreipc.js's
+// sRGBColorSpace(), which the CG form here follows without its optional wrapper: this script's aliases table resolves
+// RetainPtr<CGColorSpaceRef> to the CoreIPCCGColorSpace itself.)
 function sRGBColorSpace() {
-    const names = enumValues('WebCore::ColorSpaceName');
-    return { m_cgColorSpace: { variantType: 'WebCore::ColorSpaceName', variant: names.SRGB } };
+    if ('WebKit::CoreIPCCGColorSpace' in CoreIPC.typeInfo) {
+        const names = enumValues('WebCore::ColorSpaceName');
+        return { serializableColorSpace: { alias: { m_cgColorSpace: { alias: { variantType: 'WebCore::ColorSpaceName', variant: names.SRGB } } } } };
+    }
+    if ('sk_sp<SkColorSpace>' in CoreIPC.typeInfo)
+        return { serializableColorSpace: { alias: { dataReference: IPC.serializedSRGBColorSpace() } } };
+    throw new Error('sRGBColorSpace() supports only the CG and Skia serialization formats');
 }
 )JS"_s;
 
@@ -254,6 +264,9 @@ function startBench() {
 // Messages of GPUConnectionToWebProcess itself, sent with the connection's destination 0. TakeInvalidMessageStringForTesting
 // is synchronous and does nothing but reply; ReleaseTransferredImageBuffer of an identifier nothing transferred is an
 // asynchronous message that does nothing, and a synchronous one after it makes the pass wait until it is dispatched.
+// A WebCore::ImageBufferTransferIdentifier is a WTF::UUID, which the testing API lists as a struct with the one member
+// "alias" holding the UUID's high and low halves. The reply's text is part of the digest, so a message the connection
+// found invalid (its error string is what the synchronous reply carries) changes it.
 constexpr auto noOpScript = R"JS(
 function takeInvalidMessageString() {
     let reply = '';
@@ -271,7 +284,7 @@ function syncPass(count) {
 function asyncPass(count) {
     const start = performance.now();
     for (let i = 0; i < count; ++i)
-        CoreIPC.GPU.GPUConnectionToWebProcess.ReleaseTransferredImageBuffer(0, { identifier: 900000 + i });
+        CoreIPC.GPU.GPUConnectionToWebProcess.ReleaseTransferredImageBuffer(0, { identifier: { alias: { high: 0, low: 900000 + i } } });
     const last = takeInvalidMessageString();
     const milliseconds = performance.now() - start;
     return milliseconds + '|' + fnvString('async ' + count + ' ' + last);
