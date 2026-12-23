@@ -38,7 +38,7 @@ struct BezierSegment {
     FloatPoint end;
 };
 
-WEBCORE_EXPORT Vector<BezierSegment> trimBezierToRect(const BezierSegment& curve, const FloatRect&);
+WEBCORE_EXPORT Vector<BezierSegment> trimBezierToRect(BezierSegment curve, FloatRect);
 
 struct BezierCurvesIntersection {
     size_t indexOnFirst { 0 };
@@ -55,10 +55,10 @@ WEBCORE_EXPORT std::optional<BezierCurvesIntersection> findMonotonicBezierCurves
 WEBCORE_EXPORT void trimMonotonicBezierCurvesAtIntersection(Vector<BezierSegment>& first, Vector<BezierSegment>& second, const BezierCurvesIntersection&);
 
 // How many times `curve` crosses the line segment from `segmentStart` to `segmentEnd`.
-WEBCORE_EXPORT unsigned numberOfCrossingsWithSegment(const BezierSegment& curve, const FloatPoint& segmentStart, const FloatPoint& segmentEnd);
+WEBCORE_EXPORT unsigned numberOfCrossingsWithSegment(BezierSegment curve, FloatPoint segmentStart, FloatPoint segmentEnd);
 
 // `parameter` is the Bézier curve parameter t in [0, 1]: 0 is the start point, 1 is the end point (not arc length).
-NODELETE FloatPoint pointOnBezierAtParameter(const BezierSegment& curve, double parameter);
+NODELETE FloatPoint pointOnBezierAtParameter(BezierSegment curve, double parameter);
 
 // Appends a polyline approximation of `curve` that stays within `tolerance` of it, excluding curve.start.
 void appendFlattenedBezier(Vector<FloatPoint>&, const BezierSegment& curve, float tolerance);

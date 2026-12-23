@@ -714,7 +714,7 @@ static double largestScaleWithoutIntersection(const Vector<FloatPoint>& first, c
 }
 
 // https://drafts.csswg.org/css-borders-4/#corner-shape-constrain-radii
-double oppositeCornerScaleFactor(const RectCorners<CornerInput>& cornerRects)
+double oppositeCornerScaleFactor(CornerInputs cornerRects)
 {
     auto pairScale = [](const CornerInput& first, const CornerInput& second) -> double {
         if (first.curvature >= 0.0 && second.curvature >= 0.0)

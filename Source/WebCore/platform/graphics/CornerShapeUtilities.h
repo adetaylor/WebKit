@@ -42,6 +42,9 @@ struct CornerInput {
     BoxCorner orientation { BoxCorner::TopRight };
 };
 
+// A non-template name for the corner inputs, which Swift can take by value.
+using CornerInputs = RectCorners<CornerInput>;
+
 enum class ContourStart : bool { FirstCorner, TopEdge };
 enum class ContourResult : bool { Contour, Empty };
 
@@ -49,6 +52,6 @@ enum class ContourResult : bool { Contour, Empty };
 ContourResult borderContourPath(Path&, const RectCorners<CornerInput>&, const FloatRect* targetRect = nullptr, ContourStart = ContourStart::FirstCorner);
 
 // https://drafts.csswg.org/css-borders-4/#corner-shape-constrain-radii
-double oppositeCornerScaleFactor(const RectCorners<CornerInput>&);
+double oppositeCornerScaleFactor(CornerInputs);
 
 } // namespace WebCore
