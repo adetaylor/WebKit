@@ -26,6 +26,7 @@
 #pragma once
 
 #include <WebCore/AlphaPremultiplication.h>
+#include <WebCore/ColorSpaceName.h>
 #include <WebCore/ColorTypes.h>
 #include <optional>
 #include <wtf/Hasher.h>
@@ -175,6 +176,63 @@ struct ColorInterpolationMethod {
     > colorSpace;
     AlphaPremultiplication alphaPremultiplication;
 };
+
+// What a renderer needs to know about a method, as plain values: the color space its interpolation happens in, and where
+// its hue is. When `hasHue` is false, `hueComponentIndex` is 0 and `hueInterpolationMethod` is Shorter, and neither means
+// anything.
+struct ColorInterpolationFacts {
+    ColorSpaceName colorSpace;
+    bool hasHue;
+    uint8_t hueComponentIndex;
+    HueInterpolationMethod hueInterpolationMethod;
+};
+
+inline ColorInterpolationFacts interpolationFacts(const ColorInterpolationMethod& method)
+{
+    return WTF::switchOn(method.colorSpace, []<typename MethodColorSpace>(const MethodColorSpace& methodColorSpace) {
+        using ColorType = typename MethodColorSpace::ColorType;
+
+        ColorInterpolationFacts facts { ColorSpaceFor<ColorType>, false, 0, HueInterpolationMethod::Shorter };
+
+        constexpr auto componentInfo = ColorType::Model::componentInfo;
+        for (uint8_t i = 0; i < 3; ++i) {
+            if (componentInfo[i].type == ColorComponentType::Angle) {
+                facts.hasHue = true;
+                facts.hueComponentIndex = i;
+                break;
+            }
+        }
+
+        if constexpr (hasHueInterpolationMethod<MethodColorSpace>)
+            facts.hueInterpolationMethod = methodColorSpace.hueInterpolationMethod;
+        else
+            UNUSED_PARAM(methodColorSpace);
+
+        return facts;
+    });
+}
+
+// A ColorSpaceName gives back the color type it was made from: callWithColorType<float>(ColorSpaceFor<T>) calls with T.
+// Anything that converts out of an interpolation color space by name (normalizeAndConvertInterpolatedComponents()) relies on it.
+template<typename MethodColorSpace> inline constexpr bool colorSpaceNameRoundTrips = callWithColorType<float>(ColorSpaceFor<typename MethodColorSpace::ColorType>, []<typename ColorType> {
+    return std::is_same_v<ColorType, typename MethodColorSpace::ColorType>;
+});
+
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::HSL>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::HWB>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::LCH>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::Lab>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::OKLCH>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::OKLab>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::SRGB>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::SRGBLinear>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::DisplayP3>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::DisplayP3Linear>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::A98RGB>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::ProPhotoRGB>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::Rec2020>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::XYZD50>);
+static_assert(colorSpaceNameRoundTrips<ColorInterpolationMethod::XYZD65>);
 
 inline void add(Hasher& hasher, const ColorInterpolationMethod& colorInterpolationMethod)
 {
