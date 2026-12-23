@@ -42,7 +42,7 @@
 namespace WebCore {
 
 class TrackBuffer final
-    : public CanMakeCheckedPtr<TrackBuffer>
+    : public CanMakeThreadSafeCheckedPtr<TrackBuffer>
 #if !RELEASE_LOG_DISABLED
     , public LoggerHelper
 #endif
