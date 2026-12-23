@@ -265,6 +265,15 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/cocoa/XMLParsing.mm
 )
 
+# The benchmark of the WebGPU C API, which calls the wgpu* entries of WebGPU.framework over a fake of the C++ API.
+if (ENABLE_WEBGPU)
+    list(APPEND TestWebCore_SOURCES
+        Tests/WebGPU/WebGPUCAPIBench.cpp
+        Tests/WebGPU/WebGPUCAPIFake.cpp
+    )
+    list(APPEND TestWebCore_FRAMEWORKS WebGPU)
+endif ()
+
 list(APPEND TestWebCore_LIBRARIES
     ${QUARTZCORE_LIBRARY}
 )
