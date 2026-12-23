@@ -32,6 +32,7 @@
 #include "WasmFunctionParser.h" // NOLINT(build/include_order)
 #undef WASM_FUNCTION_SINK_STATE_ONLY
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "Options.h"
 #include "ParserSwiftTypes.h"

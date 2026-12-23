@@ -28,6 +28,7 @@
 
 #if ENABLE(WEBASSEMBLY)
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "ParserSwiftTypes.h"
 #include "TemporalSwiftBoundary.h"

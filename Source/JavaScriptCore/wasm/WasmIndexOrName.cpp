@@ -26,6 +26,7 @@
 #include "config.h"
 #include "WasmIndexOrName.h"
 
+#include "BytecodeGeneratorContext.h"
 #include "JSBigIntSwiftDigits.h"
 #include "ParserSwiftTypes.h"
 #include "TemporalSwiftBoundary.h"

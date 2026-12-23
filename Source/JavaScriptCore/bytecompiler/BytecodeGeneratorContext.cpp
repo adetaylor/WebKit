@@ -67,6 +67,7 @@
 #include "UnlinkedModuleProgramCodeBlock.h"
 #include "UnlinkedProgramCodeBlock.h"
 #include "VariableEnvironmentInlines.h"
+#include "WasmSwiftBoundary.h"
 #include "YarrFlags.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/Scope.h>

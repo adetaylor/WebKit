@@ -218,7 +218,7 @@ EOF
     end
 
     def rt_swift_emit_call(sink, context, expressions, size)
-        args = (@args || []).each_with_index.map { |arg, i| "#{arg.swift_name}: #{rt_swift_construct(arg, expressions[i])}" }
+        args = (@args || []).each_with_index.map { |arg, i| "#{arg.name}: #{rt_swift_construct(arg, expressions[i])}" }
         args = ["into: &#{sink}", "context: &#{context}"] + args
         args << "size: #{size}" if size
         "#{capitalized_name}.emit(#{args.join(", ")})"
@@ -244,7 +244,7 @@ EOF
         return "        case #{id}:\n            return true // a size prefix is not read back as an instruction" if swift_is_size_prefix?
         args = (@args || []).map do |arg|
             value = "operands.#{arg.swift_name}"
-            "#{arg.swift_name}: #{arg.swift_is_label? ? ".offset(#{value})" : value}"
+            "#{arg.name}: #{arg.swift_is_label? ? ".offset(#{value})" : value}"
         end
         args = ["into: &copy", "context: &copyContext"] + args + ["size: size"]
         lines = ["        case #{id}:"]

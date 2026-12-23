@@ -1899,13 +1899,16 @@ set(_jsc_swift_shared_flags
     -Xcc -std=c++2b -Xcc -fvisibility=hidden -Xcc -O2 -Xllvm -enable-dfa-jump-thread
     -enable-upcoming-feature ExistentialAny -enable-upcoming-feature InternalImportsByDefault
     -enable-upcoming-feature MemberImportVisibility
-    -enable-experimental-feature ImportCxxMembersLazily -enable-experimental-feature SuppressedAssociatedTypes
+    -enable-experimental-feature ImportCxxMembersLazily
     -enable-experimental-feature SuppressedAssociatedTypesWithDefaults
     -enable-experimental-feature ImportNonPublicCxxMembers -enable-experimental-feature LifetimeDependence
     -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers
     -strict-memory-safety
     -Xfrontend -clang-header-expose-decls=${_jsc_swift_expose_decls}
     -Xfrontend -emit-clang-header-min-access -Xfrontend internal)
+if (CMAKE_Swift_COMPILER_VERSION VERSION_LESS 6.4)
+    list(APPEND _jsc_swift_shared_flags -enable-experimental-feature SuppressedAssociatedTypes)
+endif ()
 
 # libJavaScriptCore's Swift, the module JSCSwift. It imports JSCSwiftBoundary.modulemap's headers, which include
 # JavaScriptCore's, WTF's and bmalloc's, so the Clang importer is given JavaScriptCore's installed headers and the

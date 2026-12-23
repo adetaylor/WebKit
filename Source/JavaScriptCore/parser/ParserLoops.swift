@@ -219,8 +219,6 @@ extension Parser {
             var forInTarget = B.DestructuringPattern.null
             var forInInitializer = B.Expression.null
             allowsIn = false
-            var initStart = JSC.JSTextPosition()
-            var initEnd = JSC.JSTextPosition()
             let candidatesScope = current
             let candidateCountBeforeInitializer = facade.nameSetSize(scopes[topScope].storage, .ClosedVariableCandidates)
             var output = VariableDeclarationListOutput<B>(identStart: declsStart)
@@ -237,8 +235,6 @@ extension Parser {
             forInTarget = output.lastPattern
             forInInitializer = output.lastInitializer
             declsStart = output.identStart
-            initStart = output.initStart
-            initEnd = output.initEnd
             forLoopConstDoesNotHaveInitializer = output.forLoopConstDoesNotHaveInitializer
             forLoopInitializerContainsClosure =
                 facade.nameSetSize(withScope(candidatesScope) { $0.storage }, .ClosedVariableCandidates) > candidateCountBeforeInitializer

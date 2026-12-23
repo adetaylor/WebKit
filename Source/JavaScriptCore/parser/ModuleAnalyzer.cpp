@@ -36,6 +36,7 @@
 #include "Options.h"
 #include "StrongInlines.h"
 #include "TemporalSwiftBoundary.h"
+#include "WasmSwiftBoundary.h"
 #include "YarrInterpreterSwiftTypes.h"
 #include <wtf/text/MakeString.h>
 
