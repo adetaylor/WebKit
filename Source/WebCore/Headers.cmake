@@ -2906,6 +2906,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/PathSegment.h
     platform/graphics/PathSegmentData.h
     platform/graphics/PathStream.h
+    platform/graphics/PathTraversalState.h
     platform/graphics/PathUtilities.h
     platform/graphics/Pattern.h
     platform/graphics/PixelBuffer.h
