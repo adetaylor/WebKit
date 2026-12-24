@@ -219,6 +219,23 @@ private:
     std::span<const uint8_t> m_values;
 };
 
+// The bytes a C++ member lends to a Swift member to write, for one call (readPixels, getBufferSubData). Unlike the
+// views above it is move-only and its accessor is not const: Swift cannot take two MutableSpans of one lent view, so
+// it cannot write through two aliases of the same bytes.
+struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLLentMutableBytes {
+    explicit WebGLLentMutableBytes(std::span<uint8_t> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
+    WebGLLentMutableBytes(WebGLLentMutableBytes&&) = default;
+    WebGLLentMutableBytes(const WebGLLentMutableBytes&) = delete;
+
+    std::span<uint8_t> span() LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<uint8_t> m_values;
+};
+
 class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGLRenderingContextBase : public GraphicsContextGL::Client, public GPUBasedCanvasRenderingContext {
     WTF_MAKE_TZONE_ALLOCATED(WebGLRenderingContextBase);
     friend class WebGLDefaultFramebuffer;
