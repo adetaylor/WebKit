@@ -43,6 +43,7 @@ Ref<WebGLRenderbuffer> WebGLRenderbuffer::createLost()
 
 Ref<WebGLRenderbuffer> WebGLRenderbuffer::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createRenderbuffer();
     if (!object)
         return createLost();

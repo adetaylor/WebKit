@@ -41,6 +41,7 @@ Ref<WebGLSampler> WebGLSampler::createLost()
 
 Ref<WebGLSampler> WebGLSampler::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createSampler();
     if (!object)
         return createLost();

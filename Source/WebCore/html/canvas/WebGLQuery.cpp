@@ -41,6 +41,7 @@ Ref<WebGLQuery> WebGLQuery::createLost()
 
 Ref<WebGLQuery> WebGLQuery::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createQuery();
     if (!object)
         return createLost();

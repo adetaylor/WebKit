@@ -44,6 +44,7 @@ Ref<WebGLTransformFeedback> WebGLTransformFeedback::createLost()
 
 Ref<WebGLTransformFeedback> WebGLTransformFeedback::create(WebGL2RenderingContext& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createTransformFeedback();
     if (!object)
         return createLost();

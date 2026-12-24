@@ -42,6 +42,7 @@ Ref<WebGLVertexArrayObject> WebGLVertexArrayObject::createLost()
     
 Ref<WebGLVertexArrayObject> WebGLVertexArrayObject::create(WebGLRenderingContextBase& context, Type type)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createVertexArray();
     if (!object)
         return createLost();

@@ -42,6 +42,7 @@ Ref<WebGLShader> WebGLShader::createLost(GCGLenum type)
 
 Ref<WebGLShader> WebGLShader::create(WebGLRenderingContextBase& context, GCGLenum type)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createShader(type);
     if (!object)
         return createLost(type);

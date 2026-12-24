@@ -851,6 +851,7 @@ RefPtr<NativeImage> WebGLRenderingContextBase::surfaceBufferToNativeImage(Surfac
             clearIfComposited(CallerTypeOther);
             m_defaultFramebuffer->resolveColorIntoResult();
         }
+        RELEASE_ASSERT(m_context);
         readBuffer.image = protect(graphicsContextGL())->copyNativeImage(toGCGLSurfaceBuffer(sourceBuffer));
     }
     // A lost context or a failed read is transparent black.
@@ -951,6 +952,7 @@ RefPtr<VideoFrame> WebGLRenderingContextBase::surfaceBufferToVideoFrame(SurfaceB
         clearIfComposited(CallerTypeOther);
         m_defaultFramebuffer->resolveColorIntoResult();
     }
+    RELEASE_ASSERT(m_context);
     return protect(graphicsContextGL())->surfaceBufferToVideoFrame(toGCGLSurfaceBuffer(buffer));
 }
 #endif
@@ -970,6 +972,7 @@ RefPtr<ImageBuffer> WebGLRenderingContextBase::transferToImageBuffer()
         return nullptr;
     if (compositingResultsNeedUpdating())
         prepareForDisplay();
+    RELEASE_ASSERT(m_context);
     RefPtr image = protect(graphicsContextGL())->copyNativeImage(GraphicsContextGL::SurfaceBuffer::DisplayBuffer);
     if (image)
         GraphicsContextGL::paintToCanvas(*image, buffer->backendSize(), buffer->context());
@@ -1698,6 +1701,7 @@ std::optional<WebGLContextAttributes> WebGLRenderingContextBase::getContextAttri
 
 bool WebGLRenderingContextBase::updateErrors()
 {
+    RELEASE_ASSERT(m_context);
     auto newErrors = protect(graphicsContextGL())->getErrors();
     if (!newErrors)
         return false;
@@ -2834,14 +2838,17 @@ void WebGLRenderingContextBase::renderbufferStorageImpl(GCGLenum target, GCGLsiz
             synthesizeGLError(GraphicsContextGL::INVALID_ENUM, functionName, "WEBGL_color_buffer_float not enabled"_s);
             return;
         }
+        RELEASE_ASSERT(m_context);
         protect(graphicsContextGL())->renderbufferStorage(target, internalformat, width, height);
         m_renderbufferBinding->setInternalFormat(internalformat);
         m_renderbufferBinding->setIsValid(true);
         m_renderbufferBinding->setSize(width, height);
         break;
     case GraphicsContextGL::DEPTH_STENCIL:
-        if (isDepthStencilSupported())
+        if (isDepthStencilSupported()) {
+            RELEASE_ASSERT(m_context);
             protect(graphicsContextGL())->renderbufferStorage(target, GraphicsContextGL::DEPTH24_STENCIL8, width, height);
+        }
         m_renderbufferBinding->setSize(width, height);
         m_renderbufferBinding->setIsValid(isDepthStencilSupported());
         m_renderbufferBinding->setInternalFormat(internalformat);
@@ -3147,6 +3154,7 @@ std::optional<WebGLRenderingContextBase::VideoUploadDecision> WebGLRenderingCont
 WebGLRenderingContextBase::VideoUploadStatus WebGLRenderingContextBase::copyVideoFrameToTexture(VideoFrame& videoFrame, WebGLTexture& texture, ASCIILiteral functionName, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLenum type)
 {
     bool hardwareOnly = m_videoUploadPathForTesting == VideoUploadPathForTesting::Hardware;
+    RELEASE_ASSERT(m_context);
     bool copied = protect(m_context)->copyTextureFromVideoFrame(videoFrame, texture.object(), target, level, internalformat, type, m_unpackFlipY, m_unpackPremultiplyAlpha);
     m_lastVideoUploadForTesting = { m_lastVideoUploadForTesting.sequence + 1, VideoUploadDecision::Copy, hardwareOnly, copied, ++m_videoCopiesForTesting };
     if (copied)
@@ -3444,6 +3452,7 @@ void WebGLRenderingContextBase::texImageImpl(TexImageFunctionID functionID, GCGL
 
 void WebGLRenderingContextBase::texImage2DBase(GCGLenum target, GCGLint level, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels)
 {
+    RELEASE_ASSERT(m_context);
     protect(graphicsContextGL())->texImage2D(target, level, internalFormat, width, height, border, format, type, pixels);
 }
 
@@ -3790,6 +3799,7 @@ std::optional<std::span<const uint8_t>> WebGLRenderingContextBase::validateTexFu
     if (!validateImageFormatAndType(functionName, format, type))
         return std::nullopt;
 
+    RELEASE_ASSERT(m_context);
     auto packSizes = m_context->computeImageSize(format, type, { width, height }, depth, computeUnpackPixelStoreParameters(texDimension));
     if (!packSizes) {
         synthesizeGLError(GraphicsContextGL::INVALID_VALUE, functionName, "invalid texture dimensions"_s);
@@ -4589,6 +4599,7 @@ Vector<bool> WebGLRenderingContextBase::getBooleanArrayParameter(GCGLenum pname)
         return { };
     }
     std::array<GCGLboolean, 4> value = { };
+    RELEASE_ASSERT(m_context);
     protect(graphicsContextGL())->getBooleanv(pname, value);
     return WTF::map(value, [](auto& boolean) -> bool { return boolean; });
 }
@@ -4596,6 +4607,7 @@ Vector<bool> WebGLRenderingContextBase::getBooleanArrayParameter(GCGLenum pname)
 RefPtr<Float32Array> WebGLRenderingContextBase::getWebGLFloatArrayParameter(GCGLenum pname)
 {
     std::array<GCGLfloat, 4> value { };
+    RELEASE_ASSERT(m_context);
     protect(graphicsContextGL())->getFloatv(pname, value);
     unsigned length = 0;
     switch (pname) {
@@ -4626,6 +4638,7 @@ RefPtr<Int32Array> WebGLRenderingContextBase::getWebGLIntArrayParameter(GCGLenum
         notImplemented();
     }
     GCGLint value[4] { };
+    RELEASE_ASSERT(m_context);
     protect(graphicsContextGL())->getIntegerv(pname, value);
     return Int32Array::tryCreate(value, 4);
 }
@@ -5194,8 +5207,10 @@ GCGLint WebGLRenderingContextBase::maxColorAttachments()
 {
     if (!supportsDrawBuffers())
         return 0;
-    if (!m_maxColorAttachments)
+    if (!m_maxColorAttachments) {
+        RELEASE_ASSERT(m_context);
         m_maxColorAttachments = protect(graphicsContextGL())->getInteger(GraphicsContextGL::MAX_COLOR_ATTACHMENTS_EXT);
+    }
     return m_maxColorAttachments;
 }
 
