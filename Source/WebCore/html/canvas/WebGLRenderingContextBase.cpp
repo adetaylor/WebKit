@@ -5408,6 +5408,11 @@ void WebGLRenderingContextBase::recycleContext()
         printToConsole(MessageLevel::Error, "There are too many active WebGL contexts on this page, the oldest context will be lost."_s);
     // Using SyntheticLostContext means the developer won't be able to force the restoration
     // of the context by calling preventDefault() in a "webglcontextlost" event handler.
+    loseAndDestroyGraphicsContextGL();
+}
+
+void WebGLRenderingContextBase::loseAndDestroyGraphicsContextGL()
+{
     forceLostContext(SyntheticLostContext);
     destroyGraphicsContextGL();
 }

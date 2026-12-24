@@ -656,20 +656,26 @@ protected:
     friend class ScopedWebGLRestoreTexture;
 
     // Returns false if the context is unusable, and must be lost.
-    bool initializeNewContext(Ref<GraphicsContextGL>);
-    virtual void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock());
-    virtual void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock());
+    SWIFT_UNAVAILABLE_IN_SWIFT bool initializeNewContext(Ref<GraphicsContextGL>);
+    // The four members that reset or tear down the context's state (the bound and default vertex array objects, the
+    // GraphicsContextGL) are not available to Swift: Swift's members that reach the bound vertex array object or the
+    // GraphicsContextGL rely on a context that is not lost having both.
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock());
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock());
     // Destroys m_defaultFramebuffer. Must be called while m_context is still the GraphicsContextGL
     // instance that the default framebuffer objects were created with.
-    void destroyDefaultFramebuffer();
-    virtual void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock());
+    SWIFT_UNAVAILABLE_IN_SWIFT void destroyDefaultFramebuffer();
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock());
 
     // ActiveDOMObject
     void stop() override;
     void suspend(ReasonForSuspension) override;
     void resume() override;
 
-    void destroyGraphicsContextGL();
+    SWIFT_UNAVAILABLE_IN_SWIFT void destroyGraphicsContextGL();
+    // Loses the context for good, as recycleContext does, and then destroys the GraphicsContextGL. It is the way
+    // Swift (stop) reaches destroyGraphicsContextGL, which only a lost context may have destroyed.
+    void loseAndDestroyGraphicsContextGL();
 
 public:
     // Public, not protected or private: Swift (ImportNonPublicCxxMembers) crashes serializing references to the
@@ -743,7 +749,11 @@ public:
 
 protected:
 
-    RefPtr<GraphicsContextGL> m_context;
+    // The four members below are not available to Swift, which could empty them (assign, set, move or releaseNonNull)
+    // and so leave a context that is not lost with no GraphicsContextGL, bound vertex array object or lost state, as the
+    // C++ that dereferences them without a check does not expect. Swift reads them through graphicsContextGL(),
+    // boundVertexArrayObject(), defaultVertexArrayObjectOrNull() and contextLostState().
+    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsContextGL> m_context;
     Lock m_objectGraphLock;
 
     EventLoopTimerHandle m_restoreTimer;
@@ -753,8 +763,13 @@ protected:
     WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::ARRAY_BUFFER> m_boundArrayBuffer;
 
     std::unique_ptr<WebGLDefaultFramebuffer> m_defaultFramebuffer;
-    RefPtr<WebGLVertexArrayObjectBase> m_defaultVertexArrayObject;
-    WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
+    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<WebGLVertexArrayObjectBase> m_defaultVertexArrayObject;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
+
+    // Read-only views of the members above, for Swift.
+    WebGLVertexArrayObjectBase* boundVertexArrayObject() const { return m_boundVertexArrayObject.get(); }
+    WebGLVertexArrayObjectBase* defaultVertexArrayObjectOrNull() const { return m_defaultVertexArrayObject.get(); }
+    std::optional<ContextLostState> contextLostState() const { return m_contextLostState; }
 
     void setBoundVertexArrayObject(const AbstractLocker&, RefPtr<WebGLVertexArrayObjectBase>);
     void setBoundVertexArrayObject(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, WebGLVertexArrayObjectBase* arrayObject)
@@ -843,7 +858,7 @@ protected:
     bool m_unpackPremultiplyAlpha;
     GCGLenum m_unpackColorspaceConversion;
 
-    std::optional<ContextLostState>  m_contextLostState;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::optional<ContextLostState> m_contextLostState;
     WebGLContextAttributes m_attributes; // "actual context parameters" in WebGL 1 spec.
     WebGLContextAttributes m_creationAttributes; // "context creation parameters" in WebGL 1 spec.
 

@@ -73,7 +73,9 @@ public:
     T* operator->() const { return m_object.get(); }
     T& operator*() const { return *m_object; }
     operator RefPtr<T>() const { return m_object; }
-    Ref<T> releaseNonNull() { return m_object.releaseNonNull(); }
+    // Empties the binding point, which Swift must not do: a context's bound vertex array object is never null while the
+    // context is live.
+    SWIFT_UNSAFE Ref<T> releaseNonNull() { return m_object.releaseNonNull(); }
 
 private:
     void didBind(T& object)
