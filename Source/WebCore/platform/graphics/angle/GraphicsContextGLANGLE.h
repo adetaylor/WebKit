@@ -406,6 +406,11 @@ protected:
 
     void forceContextLost() final;
 
+    // A Swift body of this class cannot name GraphicsContextGL's protected extension sets: the compiler reports them
+    // private. So this assigns the known active one from its raw bits.
+    // FIXME: Remove when a Swift body of a subclass can reach its C++ base class's protected fields.
+    void setKnownActiveExtensionsFromRaw(uint64_t);
+
     // Did the most recent drawing operation leave the GPU in an acceptable state?
     void checkGPUStatus();
     // Called when WebCoreWebGL makes the context current on a thread where another one was.

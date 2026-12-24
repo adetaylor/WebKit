@@ -456,6 +456,13 @@ private:
     // C++, as it sets two of GraphicsContextGL's members, which Swift cannot set from here.
     // FIXME: Move initialize to Swift when a Swift body of a subclass can assign its C++ base class's fields.
     NODELETE void initialize(const RemoteGraphicsContextGLInitializationState&);
+    // GraphicsContextGL's extension sets, which its protected members hold, for the Swift bodies of this class: a Swift
+    // body reads them, but self is immutable there, so it can neither assign one nor call a member that changes one. The
+    // sets go by the EnumSet's raw bits.
+    // FIXME: Remove when a Swift body of a subclass can assign its C++ base class's fields.
+    void addKnownActiveExtension(WebCore::GCGLExtension extension) { m_knownActiveExtensions.add(extension); }
+    void setKnownActiveExtensionsFromRaw(uint64_t raw) { m_knownActiveExtensions = EnumSet<WebCore::GCGLExtension>::fromRaw(raw); }
+    void setRequestableExtensionsFromRaw(uint64_t raw) { m_requestableExtensions = EnumSet<WebCore::GCGLExtension>::fromRaw(raw); }
     // GraphicsContextGL's own supportsExtension, for the Swift override.
     // FIXME: Remove when a Swift override can call the C++ base class's implementation.
     bool baseSupportsExtension(WebCore::GCGLExtension extension) { return WebCore::GraphicsContextGL::supportsExtension(extension); }
