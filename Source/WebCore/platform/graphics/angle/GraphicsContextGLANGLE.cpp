@@ -345,6 +345,11 @@ void GraphicsContextGLANGLE::forceContextLost()
     GraphicsContextGL::forceContextLost();
 }
 
+void GraphicsContextGLANGLE::setKnownActiveExtensionsFromRaw(uint64_t raw)
+{
+    m_knownActiveExtensions = EnumSet<GCGLExtension>::fromRaw(raw);
+}
+
 RefPtr<PixelBuffer> GraphicsContextGLANGLE::createPixelBufferForPaintResults()
 {
     auto alphaFormat = contextAttributes().premultipliedAlpha ? AlphaPremultiplication::Premultiplied : AlphaPremultiplication::Unpremultiplied;
