@@ -1418,6 +1418,7 @@
 				WebKit/WKWebView/mac/WKWebViewMagnification.mm,
 				WebKit/WKWebView/mac/WKWebViewTitlebarSeparatorTests.mm,
 				WebKit/WKWebView/mac/WordBoundaryTypingAttributes.mm,
+				WebKit/WKWebView/MediaControlsBench.mm,
 				WebKit/WKWebView/MediaLoading.mm,
 				WebKit/WKWebView/MediaPlayerBenchRemote.mm,
 				WebKit/WKWebView/MediaStreamingActivitySuspended.mm,

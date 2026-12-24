@@ -443,6 +443,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKWebView/InjectedBundleHitTest.mm
     Tests/WebKit/WKWebView/InstanceMethodSwizzler.mm
     Tests/WebKit/WKWebView/MSEIsTypeSupportedCaching.mm
+    Tests/WebKit/WKWebView/MediaControlsBench.mm
     Tests/WebKit/WKWebView/MediaStreamTrackDetached.mm
     Tests/WebKit/WKWebView/MediaStreamingActivitySuspended.mm
     Tests/WebKit/WKWebView/ModelBridgeBench.mm
