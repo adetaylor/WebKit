@@ -237,7 +237,7 @@ ALWAYS_INLINE uint64_t ElementRuleCollectorFacade::elementAtomKey(uint8_t kind) 
     if (kind == 3)
         return std::bit_cast<uintptr_t>(el.localName().impl());
     if (kind == 4)
-        return std::bit_cast<uintptr_t>(el.userAgentPart().impl());
+        return std::bit_cast<uintptr_t>(el.attributeWithoutSynchronization(HTMLNames::useragentpartAttr).impl());
     return 0ull;
 }
 
