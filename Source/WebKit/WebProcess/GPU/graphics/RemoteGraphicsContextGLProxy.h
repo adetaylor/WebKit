@@ -120,14 +120,14 @@ public:
     GCGLint max3DTextureSize() final { return m_max3DTextureSize; }
     GCGLint maxArrayTextureLayers() final { return m_maxArrayTextureLayers; }
 
-    RefPtr<WebCore::NativeImage> copyNativeImage(SurfaceBuffer) final;
+    WebCore::RefPtrNativeImage copyNativeImage(SurfaceBuffer) final;
 #if ENABLE(MEDIA_STREAM) || ENABLE(WEB_CODECS)
     RefPtr<WebCore::VideoFrame> surfaceBufferToVideoFrame(SurfaceBuffer) final;
 #endif
     GCGLErrorCodeSet getErrors() final;
 #if ENABLE(VIDEO)
     bool copyTextureFromVideoFrame(WebCore::VideoFrame&, PlatformGLObject texture, GCGLenum target, GCGLint level, GCGLenum internalFormat, GCGLenum type, bool unpackFlipY, bool unpackPremultiplyAlpha) final;
-    RefPtr<WebCore::NativeImage> videoFrameToNativeImage(WebCore::VideoFrame&) final;
+    WebCore::RefPtrNativeImage videoFrameToNativeImage(WebCore::VideoFrame&) final;
     std::optional<VideoUploadRecord> lastVideoUploadForTesting() final;
 #endif
 

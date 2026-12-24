@@ -366,9 +366,9 @@ public:
     void deleteTexture(PlatformGLObject) final;
     void simulateEventForTesting(SimulatedEventForTesting) override;
 
-    RefPtr<PixelBuffer> readRenderingResultsForPainting();
+    RefPtrPixelBuffer readRenderingResultsForPainting();
 
-    RefPtr<NativeImage> copyNativeImage(SurfaceBuffer) override;
+    RefPtrNativeImage copyNativeImage(SurfaceBuffer) override;
 
     // Returns the span of valid data read on success.
     bool getBufferSubDataWithStatus(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data);
@@ -411,11 +411,11 @@ protected:
     // Called when WebCoreWebGL makes the context current on a thread where another one was.
     virtual void platformDidMakeCurrent();
 
-    RefPtr<PixelBuffer> readRenderingResults();
-    virtual RefPtr<PixelBuffer> readCompositedResults() = 0;
-    RefPtr<PixelBuffer> readPixelsForPaintResults();
+    RefPtrPixelBuffer readRenderingResults();
+    virtual RefPtrPixelBuffer readCompositedResults() = 0;
+    RefPtrPixelBuffer readPixelsForPaintResults();
     // A pixel buffer of the drawing buffer's size and format, for the paint results to be read into.
-    RefPtr<PixelBuffer> createPixelBufferForPaintResults();
+    RefPtrPixelBuffer createPixelBufferForPaintResults();
 
     void LEGACY_NODELETE prepareTexture();
     virtual bool reshapeDrawingBuffer() = 0;
