@@ -307,7 +307,7 @@ private:
     void bufferSubDataBody(GCGLenum target, long long offset, WebGLLentBytes data);
     bool isClientDataUploadAllowed(ASCIILiteral functionName);
     bool isClientData3DUploadAllowed(ASCIILiteral functionName, bool hasData);
-    void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock()) final;
 
     RefPtr<ArrayBufferView> arrayBufferViewSliceFactory(ASCIILiteral functionName, const ArrayBufferView& data, size_t startByte, size_t numElements);
     RefPtr<ArrayBufferView> sliceArrayBufferView(ASCIILiteral functionName, const ArrayBufferView& data, uint64_t srcOffset, GCGLuint length);
@@ -315,8 +315,8 @@ private:
     long long getInt64Parameter(GCGLenum) final;
     Vector<bool> getIndexedBooleanArrayParameter(GCGLenum pname, GCGLuint index);
 
-    void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
-    void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
     bool validateBufferTarget(ASCIILiteral functionName, GCGLenum target) final;
     bool validateBufferTargetCompatibility(ASCIILiteral, GCGLenum, WebGLBuffer&);
     RefPtr<WebGLBuffer> validateBufferDataParameters(ASCIILiteral functionName, GCGLenum target, GCGLenum usage) final;
