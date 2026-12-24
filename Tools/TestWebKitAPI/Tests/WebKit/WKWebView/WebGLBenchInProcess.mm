@@ -80,6 +80,8 @@ public:
         return result ? std::string(result.UTF8String) : std::string("error: the script returned no string");
     }
 
+    void pump() { Util::spinRunLoop(10); }
+
 private:
     RetainPtr<WebGLBenchLoadDelegate> m_delegate;
     RetainPtr<WebView> m_webView;
@@ -133,6 +135,18 @@ TEST(WebGLBench, ConformanceMixInProcess)
 {
     InProcessHost host;
     runShape(host, conformanceMix, Path::InProcess);
+}
+
+TEST(WebGLBench, ImageSourceUploadsInProcess)
+{
+    InProcessHost host;
+    runShape(host, imageSourceUploads, Path::InProcess);
+}
+
+TEST(WebGLBench, QueryMixInProcess)
+{
+    InProcessHost host;
+    runShape(host, queryMix, Path::InProcess);
 }
 
 } // namespace TestWebKitAPI
