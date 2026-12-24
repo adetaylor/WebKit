@@ -37,6 +37,7 @@ namespace WebCore {
 
 Ref<WebGLBuffer> WebGLBuffer::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createBuffer();
     if (!object)
         return createLost();

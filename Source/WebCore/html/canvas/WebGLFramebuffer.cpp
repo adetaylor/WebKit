@@ -129,6 +129,7 @@ Ref<WebGLFramebuffer> WebGLFramebuffer::createLost()
 
 Ref<WebGLFramebuffer> WebGLFramebuffer::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createFramebuffer();
     if (!object)
         return createLost();
@@ -138,6 +139,7 @@ Ref<WebGLFramebuffer> WebGLFramebuffer::create(WebGLRenderingContextBase& contex
 #if ENABLE(WEBXR)
 RefPtr<WebGLFramebuffer> WebGLFramebuffer::createOpaque(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createFramebuffer();
     if (!object)
         return nullptr;
