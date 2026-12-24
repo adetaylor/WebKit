@@ -887,6 +887,20 @@ bool SWClientConnection::dispatchToJob(ServiceWorkerOrClientIdentifier contextId
     });
 }
 
+bool SWClientConnection::dispatchExceptionToJob(ServiceWorkerOrClientIdentifier contextIdentifier, ServiceWorkerJobIdentifier jobIdentifier, ExceptionData exceptionData)
+{
+    return dispatchToJob(contextIdentifier, jobIdentifier, [exceptionData = WTF::move(exceptionData).isolatedCopy()](Ref<ServiceWorkerJob> job) {
+        job->failedWithException(exceptionData.toException());
+    });
+}
+
+bool SWClientConnection::dispatchRegistrationToJob(ServiceWorkerOrClientIdentifier contextIdentifier, ServiceWorkerJobIdentifier jobIdentifier, ServiceWorkerRegistrationData registrationData, ShouldNotifyWhenResolved shouldNotifyWhenResolved)
+{
+    return dispatchToJob(contextIdentifier, jobIdentifier, [registrationData = WTF::move(registrationData).isolatedCopy(), shouldNotifyWhenResolved](Ref<ServiceWorkerJob> job) {
+        job->resolvedWithRegistration(registrationData, shouldNotifyWhenResolved);
+    });
+}
+
 void ServiceWorkerJob::fetchScriptWithContext(ScriptExecutionContext& context, FetchOptions::Cache cachePolicy)
 {
     auto source = m_jobData.workerType == WorkerType::Module ? WorkerScriptLoader::Source::ModuleScript : WorkerScriptLoader::Source::ClassicWorkerScript;

@@ -1200,6 +1200,7 @@ if (APPLE)
 
         Shared/mac/AuxiliaryProcessMac.mm
 
+        UIProcess/API/Cocoa/WKWebView.mm
         UIProcess/API/ios/WKWebViewIOS.mm
         UIProcess/API/mac/WKWebViewMac.mm
 

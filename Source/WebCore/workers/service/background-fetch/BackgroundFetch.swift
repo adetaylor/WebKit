@@ -64,6 +64,16 @@ internal import JavaScriptCore_Private.Cxx.YarrInterpreter
 #endif
 
 private typealias Engine = WebCore.BackgroundFetchEngine
+
+@MainActor
+private final class MainActorWeakEngine {
+    let weakEngine: Engine.WeakPtrEngine
+
+    init(_ engine: Engine) {
+        weakEngine = Engine.WeakPtrEngine(engine, .Yes)
+    }
+}
+
 typealias ExceptionOrBackgroundFetchInformationCallbackArgument = WebCore.SWServer.Connection
     .ExceptionOrBackgroundFetchInformationCallbackArgument
 typealias MatchBackgroundFetchCallbackArgument = WebCore.SWServer.Connection.MatchBackgroundFetchCallbackArgument
@@ -1035,7 +1045,7 @@ extension WebCore.BackgroundFetchEngine {
         case .aborted:
             invokeBodyError(callback, internalResourceError("Background fetch was aborted", type: .Cancellation))
         case .fetchFromStore(let regKey, let fetchID, let index):
-            let weakEngine = WeakPtrEngine(self, .Yes)
+            let weakEngine = MainActorWeakEngine(self)
             m_store.get()
                 .retrieveResponseBody(
                     regKey,
@@ -1050,7 +1060,7 @@ extension WebCore.BackgroundFetchEngine {
                                 guard hasValue else { return }
                                 callback.restore(consuming: handler)
 
-                                guard let engine = weakEngine.get() else {
+                                guard let engine = weakEngine.weakEngine.get() else {
                                     invokeBodyError(callback, internalResourceError("Record is gone"))
                                     return
                                 }
