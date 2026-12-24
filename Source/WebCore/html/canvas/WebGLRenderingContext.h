@@ -57,7 +57,17 @@ public:
 protected:
     friend class EXTDisjointTimerQuery;
 
-    WebGLBindingPoint<WebGLTimerQueryEXT, GraphicsContextGL::TIME_ELAPSED_EXT> m_activeQuery;
+    // Graph state, which the collector reads under the object graph lock: not available to Swift, which could change it
+    // without the lock, or store an object of another context or a lost one. Swift reads it through activeTimerQueryOrNull()
+    // and changes it through setActiveTimerQuery(). C++ keeps using the member directly.
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLTimerQueryEXT, GraphicsContextGL::TIME_ELAPSED_EXT> m_activeQuery;
+
+    WebGLTimerQueryEXT* activeTimerQueryOrNull() const { return m_activeQuery.get(); }
+    void setActiveTimerQuery(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLTimerQueryEXT> query)
+    {
+        checkLinkableForGraph(held, query.get());
+        m_activeQuery = WTF::move(query);
+    }
 
 private:
     using WebGLRenderingContextBase::WebGLRenderingContextBase;
