@@ -131,25 +131,6 @@ void encodeDisplayBuffer(GraphicsContextGLCocoa& context, IPC::SwiftReplyEncoder
     encoder.encodeWithArgumentCoder(WTF::move(sendRight));
 }
 
-bool copyNativeImage(GraphicsContextGLCocoa& context, RemoteSharedResourceCache& cache, GraphicsContextGLSurfaceBuffer buffer, RemoteNativeImageReference reference)
-{
-    // FIXME: Handle OOM.
-    RefPtr image = context.copyNativeImage(buffer);
-    return image && cache.addNativeImage(reference, image.releaseNonNull());
-}
-
-#if ENABLE(MEDIA_STREAM) || ENABLE(WEB_CODECS)
-std::optional<RemoteVideoFrameProxyProperties> surfaceBufferToVideoFrame(GraphicsContextGLCocoa& context, RemoteVideoFrameObjectHeap& heap, GraphicsContextGLSurfaceBuffer buffer, RemoteVideoFrameReference reference)
-{
-    RefPtr videoFrame = context.surfaceBufferToVideoFrame(buffer);
-    if (!videoFrame)
-        return std::nullopt;
-    auto properties = RemoteVideoFrameProxy::properties(*videoFrame);
-    heap.add(reference, videoFrame.releaseNonNull());
-    return properties;
-}
-#endif
-
 bool copyTextureFromVideoFrame(GraphicsContextGLCocoa& context, CVBufferRef pixelBuffer, uint16_t rotation, bool isMirrored, uint32_t texture, uint32_t target, int32_t level, uint32_t internalFormat, uint32_t type, bool unpackFlipY, bool unpackPremultiplyAlpha)
 {
     Ref videoFrame = VideoFrameCV::create({ }, isMirrored, static_cast<VideoFrame::Rotation>(rotation), RetainPtr { static_cast<CVPixelBufferRef>(pixelBuffer) });

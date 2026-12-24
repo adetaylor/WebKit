@@ -29,6 +29,79 @@ internal import WebCore_Private.Core.GraphicsContextGL
 internal import WebCore_Private.Core.WebGLObject
 internal import WebCore_Private.Core.WebGLRenderingContextBase
 
+extension WebCore {
+    /// Blends the inspector's highlight color over the draw buffer 0, and returns the blend state it replaces.
+    @cxx
+    @implementation
+    public static func showShaderProgramHighlight(
+        _ context: WebCore.WebGLRenderingContextBase,
+        _ drawBuffersIndexed: Bool
+    ) -> WebCore.WebGLSavedBlend {
+        let gl = context.liveGraphicsContextGL
+        var saved = WebCore.WebGLSavedBlend()
+        // When OES_draw_buffers_indexed extension is enabled, these state queries return the state for draw buffer 0.
+        // Constant blend color is always the same for all draw buffers.
+        var color = InlineArray<4, Swift.Float>(repeating: 0)
+        var colorSpan = color.mutableSpan
+        gl.getFloatv(GLenum(GL_BLEND_COLOR), &colorSpan)
+        saved.red = color[0]
+        saved.green = color[1]
+        saved.blue = color[2]
+        saved.alpha = color[3]
+        saved.equationRGB = GLenum(bitPattern: gl.getInteger(GLenum(GL_BLEND_EQUATION_RGB)))
+        saved.equationAlpha = GLenum(bitPattern: gl.getInteger(GLenum(GL_BLEND_EQUATION_ALPHA)))
+        saved.srcRGB = GLenum(bitPattern: gl.getInteger(GLenum(GL_BLEND_SRC_RGB)))
+        saved.dstRGB = GLenum(bitPattern: gl.getInteger(GLenum(GL_BLEND_DST_RGB)))
+        saved.srcAlpha = GLenum(bitPattern: gl.getInteger(GLenum(GL_BLEND_SRC_ALPHA)))
+        saved.dstAlpha = GLenum(bitPattern: gl.getInteger(GLenum(GL_BLEND_DST_ALPHA)))
+        saved.enabled = gl.isEnabled(GLenum(GL_BLEND))
+
+        // Computed in double, then rounded once.
+        let highlightRed = Swift.Float(111.0 / 255.0 as Double)
+        let highlightGreen = Swift.Float(168.0 / 255.0 as Double)
+        let highlightBlue = Swift.Float(220.0 / 255.0 as Double)
+        let highlightAlpha = Swift.Float(2.0 / 3.0 as Double)
+        gl.blendColor(highlightRed, highlightGreen, highlightBlue, highlightAlpha)
+
+        if drawBuffersIndexed {
+            gl.enableiOES(GLenum(GL_BLEND), 0)
+            gl.blendEquationiOES(0, GLenum(GL_FUNC_ADD))
+            gl.blendFunciOES(0, GLenum(GL_CONSTANT_COLOR), GLenum(GL_ONE_MINUS_SRC_ALPHA))
+        } else {
+            gl.enable(GLenum(GL_BLEND))
+            gl.blendEquation(GLenum(GL_FUNC_ADD))
+            gl.blendFunc(GLenum(GL_CONSTANT_COLOR), GLenum(GL_ONE_MINUS_SRC_ALPHA))
+        }
+        return saved
+    }
+
+    /// Restores the blend state that showShaderProgramHighlight returned.
+    @cxx
+    @implementation
+    public static func hideShaderProgramHighlight(
+        _ context: WebCore.WebGLRenderingContextBase,
+        _ saved: WebCore.WebGLSavedBlend,
+        _ drawBuffersIndexed: Bool
+    ) {
+        let gl = context.liveGraphicsContextGL
+        gl.blendColor(saved.red, saved.green, saved.blue, saved.alpha)
+
+        if drawBuffersIndexed {
+            gl.blendEquationSeparateiOES(0, saved.equationRGB, saved.equationAlpha)
+            gl.blendFuncSeparateiOES(0, saved.srcRGB, saved.dstRGB, saved.srcAlpha, saved.dstAlpha)
+            if saved.enabled == 0 {
+                gl.disableiOES(GLenum(GL_BLEND), 0)
+            }
+        } else {
+            gl.blendEquationSeparate(saved.equationRGB, saved.equationAlpha)
+            gl.blendFuncSeparate(saved.srcRGB, saved.dstRGB, saved.srcAlpha, saved.dstAlpha)
+            if saved.enabled == 0 {
+                gl.disable(GLenum(GL_BLEND))
+            }
+        }
+    }
+}
+
 extension WebCore.WebGLRenderingContextBase {
     /// The graphics context of a context that is not lost, which always has one.
     var liveGraphicsContextGL: WebCore.GraphicsContextGL {

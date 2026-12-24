@@ -34,7 +34,29 @@ namespace WebCore {
 class WebGLDefaultFramebuffer;
 class WebGLFramebuffer;
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLUtilities.swift") ScopedInspectorShaderProgramHighlight {
+// The blend state the inspector's shader program highlight replaces, which showShaderProgramHighlight returns.
+struct WebGLSavedBlend {
+    GCGLfloat red { 0 };
+    GCGLfloat green { 0 };
+    GCGLfloat blue { 0 };
+    GCGLfloat alpha { 0 };
+    GCGLenum equationRGB { GraphicsContextGL::NONE };
+    GCGLenum equationAlpha { GraphicsContextGL::NONE };
+    GCGLenum srcRGB { GraphicsContextGL::ONE };
+    GCGLenum dstRGB { GraphicsContextGL::ZERO };
+    GCGLenum srcAlpha { GraphicsContextGL::ONE };
+    GCGLenum dstAlpha { GraphicsContextGL::ZERO };
+    GCGLboolean enabled { false };
+};
+
+
+// Implemented in Swift, in WebGLUtilities.swift. Blends the highlight color over the draw buffer 0, and returns the
+// blend state it replaces.
+WebGLSavedBlend showShaderProgramHighlight(WebGLRenderingContextBase&, bool drawBuffersIndexed);
+// Restores the blend state that showShaderProgramHighlight returned.
+void hideShaderProgramHighlight(WebGLRenderingContextBase&, WebGLSavedBlend, bool drawBuffersIndexed);
+
+class ScopedInspectorShaderProgramHighlight {
     WTF_MAKE_NONCOPYABLE(ScopedInspectorShaderProgramHighlight);
 public:
     ScopedInspectorShaderProgramHighlight(WebGLRenderingContextBase& context)
@@ -42,31 +64,19 @@ public:
     {
         if (!m_context) [[likely]]
             return;
-        showHighlight();
+        m_savedBlend = showShaderProgramHighlight(context, context.m_oesDrawBuffersIndexed);
     }
 
     ~ScopedInspectorShaderProgramHighlight()
     {
         if (!m_context) [[likely]]
             return;
-        hideHighlight();
+        hideShaderProgramHighlight(*m_context, m_savedBlend, m_context->m_oesDrawBuffersIndexed);
     }
 private:
     static bool shouldApply(WebGLRenderingContextBase&);
-    void showHighlight();
-    void hideHighlight();
 
-    struct {
-        std::array<GCGLfloat, 4> color = { };
-        GCGLenum equationRGB { GraphicsContextGL::NONE };
-        GCGLenum equationAlpha { GraphicsContextGL::NONE };
-        GCGLenum srcRGB { GraphicsContextGL::ONE };
-        GCGLenum dstRGB { GraphicsContextGL::ZERO };
-        GCGLenum srcAlpha { GraphicsContextGL::ONE };
-        GCGLenum dstAlpha { GraphicsContextGL::ZERO };
-        GCGLboolean enabled { false };
-    } m_savedBlend;
-
+    WebGLSavedBlend m_savedBlend;
     WeakPtr<WebGLRenderingContextBase> m_context;
 };
 

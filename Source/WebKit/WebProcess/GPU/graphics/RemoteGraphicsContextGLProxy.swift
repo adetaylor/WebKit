@@ -136,6 +136,24 @@ extension WebKit.RemoteGraphicsContextGLProxy {
         return baseSupportsExtension(ext)
     }
 
+    /// Enables the extension, once the GPU process has said it can, and tells the GPU process to.
+    @cxx
+    @implementation
+    public func enableExtension(_ ext: WebCore.GCGLExtension) -> Bool {
+        if m_knownActiveExtensions.contains(ext) {
+            return true
+        }
+        waitUntilInitialized()
+        if !m_requestableExtensions.contains(ext) {
+            return false
+        }
+        addKnownActiveExtension(ext)
+        sendOrLoseContext { connection in
+            Messages.RemoteGraphicsContextGL.sendEnsureExtensionEnabled(connection, m_identifier, ext.rawValue) == .NoError
+        }
+        return true
+    }
+
     /// Resizes the drawing buffer in the GPU process, unless it already has the size.
     @cxx
     @implementation
@@ -361,12 +379,41 @@ extension WebKit.RemoteGraphicsContextGLProxy {
         guard !isContextLost() else {
             return
         }
-        let cost = WebKit.RemoteGraphicsContextGLProxy.estimatedMemoryCostFromIPC(memoryCost)
+        let cost = estimatedMemoryCostFromIPC(memoryCost)
         if Optional(fromCxx: cost) == Optional(fromCxx: m_estimatedMemoryCost) {
             return
         }
         m_estimatedMemoryCost = cost
         didChangeMemoryCost()
+    }
+
+    /// The memory cost the GPU process reports, when a size_t holds it.
+    private func estimatedMemoryCostFromIPC(_ memoryCost: WebKit.RemoteGraphicsContextGLMemoryCost) -> WebKit.OptionalSize {
+        guard let cost = Optional(fromCxx: memoryCost), let size = UInt(exactly: cost) else {
+            return WebKit.OptionalSize()
+        }
+        return WebKit.OptionalSize(size)
+    }
+
+    /// Takes the context's attributes, limits and extensions as the GPU process created it with.
+    private func initialize(_ state: WebKit.RemoteGraphicsContextGLInitializationState) {
+        setContextAttributes(state.attributes)
+        setKnownActiveExtensionsFromRaw(state.knownActiveExtensions)
+        setRequestableExtensionsFromRaw(state.requestableExtensions)
+        m_maxCombinedTextureImageUnits = state.maxCombinedTextureImageUnits
+        m_maxVertexAttribs = state.maxVertexAttribs
+        m_maxTextureSize = state.maxTextureSize
+        m_maxCubeMapTextureSize = state.maxCubeMapTextureSize
+        m_maxRenderbufferSize = state.maxRenderbufferSize
+        m_maxViewportDims = state.maxViewportDims
+        m_maxDrawingBufferSize = state.maxDrawingBufferSize
+        m_maxSamples = state.maxSamples
+        m_maxTransformFeedbackSeparateAttribs = state.maxTransformFeedbackSeparateAttribs
+        m_maxUniformBufferBindings = state.maxUniformBufferBindings
+        m_uniformBufferOffsetAlignment = state.uniformBufferOffsetAlignment
+        m_max3DTextureSize = state.max3DTextureSize
+        m_maxArrayTextureLayers = state.maxArrayTextureLayers
+        m_estimatedMemoryCost = estimatedMemoryCostFromIPC(state.estimatedMemoryCost)
     }
 
     /// Reads data's size of the buffer bound to target, from offset, into data: through shared memory past the inline
@@ -538,6 +585,39 @@ extension WebKit.RemoteGraphicsContextGLProxy {
             markContextLost()
         }
     }
+
+    #if ENABLE_VIDEO
+    /// The record of the last video upload, for tests: the GPU process's, once an upload has been sent to it.
+    @cxx
+    @implementation
+    public func lastVideoUploadForTesting() -> WebCore.GraphicsContextGL.OptionalVideoUploadRecord {
+        #if WTF_PLATFORM_COCOA
+        if !m_lastVideoUploadWasSentForTesting {
+            return WebCore.GraphicsContextGL.OptionalVideoUploadRecord(m_lastVideoUploadForTesting)
+        }
+        // The GPU process rejects the test-only messages, and the sender with them, unless AllowTestOnlyIPC is set.
+        guard !isContextLost(), WebKit.RemoteGraphicsContextGLProxy.webProcessAllowsTestOnlyIPC(),
+            let connection = m_streamConnection.get()
+        else {
+            return WebCore.GraphicsContextGL.OptionalVideoUploadRecord()
+        }
+        let reply = Messages.RemoteGraphicsContextGLCompanion.sendGetLastVideoUploadForTesting(connection, m_identifier)
+        if !reply.succeeded {
+            markContextLost()
+            return WebCore.GraphicsContextGL.OptionalVideoUploadRecord()
+        }
+        var record = reply.record
+        // The stream is ordered, so the GPU process has handled every call sent so far.
+        if record.sequence != m_videoUploadsSentForTesting {
+            return WebCore.GraphicsContextGL.OptionalVideoUploadRecord()
+        }
+        record.sequence = m_lastVideoUploadForTesting.sequence
+        return WebCore.GraphicsContextGL.OptionalVideoUploadRecord(record)
+        #else
+        return WebCore.GraphicsContextGL.OptionalVideoUploadRecord(m_lastVideoUploadForTesting)
+        #endif
+    }
+    #endif
 }
 
 #endif

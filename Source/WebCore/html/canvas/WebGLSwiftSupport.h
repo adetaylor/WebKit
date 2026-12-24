@@ -45,6 +45,7 @@ namespace WebCore {
 // FIXME: Remove these when Swift can downcast a foreign reference.
 inline WebGLVertexArrayObject* dynamicDowncastWebGLVertexArrayObject(WebGLVertexArrayObjectBase* object) { return dynamicDowncast<WebGLVertexArrayObject>(object); }
 inline WebGL2RenderingContext* dynamicDowncastWebGL2RenderingContext(WebGLRenderingContextBase* context) { return dynamicDowncast<WebGL2RenderingContext>(context); }
+inline WebGLVertexArrayObjectOES* dynamicDowncastWebGLVertexArrayObjectOES(WebGLVertexArrayObjectBase* object) { return dynamicDowncast<WebGLVertexArrayObjectOES>(object); }
 
 // Names for the RefPtr parameters of the members whose bodies are Swift.
 // FIXME: Remove these when Swift can specialize a C++ class template.
@@ -97,6 +98,37 @@ inline WebGLAny webGLAnyNullableTexture(WebGLTexture* value) { return toWebGLAny
 inline WebGLAny webGLAnyNullableTimerQueryEXT(WebGLTimerQueryEXT* value) { return toWebGLAny(value); }
 inline WebGLAny webGLAnyNullableTransformFeedback(WebGLTransformFeedback* value) { return toWebGLAny(value); }
 inline WebGLAny webGLAnyNullableVertexArrayObject(WebGLVertexArrayObject* value) { return toWebGLAny(value); }
+inline WebGLAny webGLAnyNullableProgram(WebGLProgram* value) { return toWebGLAny(value); }
+inline WebGLAny webGLAnyNullableVertexArrayObjectOES(WebGLVertexArrayObjectOES* value) { return toWebGLAny(value); }
+
+// The typed arrays and the bool vectors, which copy their elements, so the spans are NOESCAPE and spell builtin types:
+// Swift imports a safe overload of each.
+// FIXME: Remove these when Swift can construct a C++ sum type.
+// The three are defined in WebGLRenderingContextBase.cpp, where the typed array templates' bodies are visible: Swift's
+// instantiation of an inline body here has no definition of GenericTypedArrayView::tryCreate to link against.
+WebGLAny webGLAnyFloat32Array(std::span<const float> values NOESCAPE);
+WebGLAny webGLAnyInt32Array(std::span<const int> values NOESCAPE);
+WebGLAny webGLAnyUint32Array(const Vector<unsigned>& values);
+inline WebGLAny webGLAnyBoolVectorFromBytes(std::span<const unsigned char> values NOESCAPE)
+{
+    return webGLAnyBoolVector(WTF::map(values, [](unsigned char value) -> bool {
+        return value;
+    }));
+}
+
+// The format that IMPLEMENTATION_COLOR_READ_FORMAT reports for the default framebuffer: RGB without an alpha channel
+// on GLIB, RGBA elsewhere.
+// FIXME: Remove this when Swift can test USE(GLIB).
+inline GCGLint defaultFramebufferColorReadFormat(bool hasAlpha)
+{
+#if USE(GLIB)
+    if (!hasAlpha)
+        return GraphicsContextGL::RGB;
+#else
+    UNUSED_PARAM(hasAlpha);
+#endif
+    return GraphicsContextGL::RGBA;
+}
 
 // The texture, or the renderbuffer, attached at the attachment point, or null when nothing or an object of the other
 // kind is attached: WebGLFramebuffer::getAttachmentObject's result, which is a Variant.

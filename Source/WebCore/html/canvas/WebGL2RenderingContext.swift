@@ -24,9 +24,12 @@
 #if ENABLE_WEBGL
 
 internal import CxxStdlib
+internal import WebCoreANGLE
 public import WebCore_Private.Core.GraphicsContextGL
 public import WebCore_Private.Core.WebGL2RenderingContext
 internal import WebCore_Private.Core.WebGLObject
+internal import WebCore_Private.Core.WebGLActiveInfo
+internal import WebCore_Private.Core.WebGLProgram
 internal import WebCore_Private.Core.WebGLQuery
 internal import WebCore_Private.Core.WebGLSampler
 internal import WebCore_Private.Core.WebGLSync
@@ -194,6 +197,115 @@ extension WebCore.WebGL2RenderingContext {
             return 0
         }
         return liveGraphicsContextGL.isVertexArray(object.object())
+    }
+}
+
+// MARK: - Transform feedback
+
+extension WebCore.WebGL2RenderingContext {
+    @cxx
+    @implementation
+    func getTransformFeedbackVarying(_ program: WebCore.WebGLProgram, _ index: GCGLuint) -> WebCore.RefPtrWebGLActiveInfo {
+        guard !isContextLost(), isValidProgram(ASCIILiteral("getTransformFeedbackVarying"), program) else {
+            return WebCore.RefPtrWebGLActiveInfo()
+        }
+        guard program.linkStatus() else {
+            reportGLError(
+                GLenum(GL_INVALID_OPERATION),
+                ASCIILiteral("getTransformFeedbackVarying"),
+                ASCIILiteral("program not linked")
+            )
+            return WebCore.RefPtrWebGLActiveInfo()
+        }
+        guard let info = Optional(fromCxx: liveGraphicsContextGL.getTransformFeedbackVarying(program.object(), index)) else {
+            return WebCore.RefPtrWebGLActiveInfo()
+        }
+        return WebCore.RefPtrWebGLActiveInfo(
+            WebCore.WebGLActiveInfo.create(WebCore.stringFromUTF8CString(info.name), info.type, info.size).get()
+        )
+    }
+}
+
+// MARK: - Uniforms
+
+extension WebCore.WebGL2RenderingContext {
+    @cxx
+    @implementation
+    func getUniformIndices(
+        _ program: WebCore.WebGLProgram,
+        _ names: WebCore.WebGL2RenderingContextStringVector
+    ) -> WebCore.WebGL2RenderingContextOptionalEnumVector {
+        guard !isContextLost(), isValidProgram(ASCIILiteral("getUniformIndices"), program) else {
+            return WebCore.WebGL2RenderingContextOptionalEnumVector()
+        }
+        // The program fills its uniform indices with a GL call on first use, whatever the number of names.
+        WebCore.webGLLoadUniformIndices(program)
+        var indices = WebCore.WebGL2RenderingContextEnumVector()
+        for index in 0..<Int(names.size()) {
+            indices.append(consuming: WebCore.webGLUniformIndex(program, names[index]))
+        }
+        return WebCore.WebGL2RenderingContextOptionalEnumVector(indices)
+    }
+
+    @cxx
+    @implementation
+    func getActiveUniformBlockParameter(
+        _ program: WebCore.WebGLProgram,
+        _ uniformBlockIndex: GCGLuint,
+        _ pname: GCGLenum
+    ) -> WebCore.WebGLAny {
+        guard !isContextLost(), isValidProgram(ASCIILiteral("getActiveUniformBlockParameter"), program) else {
+            return WebCore.webGLAnyNull()
+        }
+        switch pname {
+        case GLenum(GL_UNIFORM_BLOCK_BINDING), GLenum(GL_UNIFORM_BLOCK_DATA_SIZE), GLenum(GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS):
+            return WebCore.webGLAnyUnsigned(
+                GCGLuint(bitPattern: liveGraphicsContextGL.getActiveUniformBlocki(program.object(), uniformBlockIndex, pname))
+            )
+        case GLenum(GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES):
+            let size = liveGraphicsContextGL.getActiveUniformBlocki(
+                program.object(),
+                uniformBlockIndex,
+                GLenum(GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS)
+            )
+            var params = [Int32](repeating: 0, count: Int(max(size, 0)))
+            var span = params.mutableSpan
+            liveGraphicsContextGL.getActiveUniformBlockiv(program.object(), uniformBlockIndex, pname, &span)
+            var indices = WebCore.WebGL2RenderingContextEnumVector()
+            for index in 0..<params.count {
+                indices.append(consuming: GCGLuint(bitPattern: params[index]))
+            }
+            return WebCore.webGLAnyUint32Array(indices)
+        case GLenum(GL_UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER), GLenum(GL_UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER):
+            return WebCore.webGLAnyBool(
+                liveGraphicsContextGL.getActiveUniformBlocki(program.object(), uniformBlockIndex, pname) != 0
+            )
+        default:
+            reportGLError(
+                GLenum(GL_INVALID_ENUM),
+                ASCIILiteral("getActiveUniformBlockParameter"),
+                ASCIILiteral("invalid parameter name")
+            )
+            return WebCore.webGLAnyNull()
+        }
+    }
+}
+
+// MARK: - Indexed parameters
+
+extension WebCore.WebGL2RenderingContext {
+    @cxx
+    @implementation
+    func getIndexedBooleanArrayParameter(_ pname: GCGLenum, _ index: GCGLuint) -> WebCore.WebGL2RenderingContextBoolVector {
+        assert(pname == GLenum(GL_COLOR_WRITEMASK))
+        var value = InlineArray<4, Int32>(repeating: 0)
+        var span = value.mutableSpan
+        liveGraphicsContextGL.getIntegeri_v(pname, index, &span)
+        var result = WebCore.WebGL2RenderingContextBoolVector()
+        for i in 0..<4 {
+            result.append(consuming: value[i] != 0)
+        }
+        return result
     }
 }
 
