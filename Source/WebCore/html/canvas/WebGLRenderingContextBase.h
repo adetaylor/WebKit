@@ -1012,13 +1012,10 @@ protected:
 
     // Helpers for getParameter and other similar functions.
     bool getBooleanParameter(GCGLenum);
-    Vector<bool> getBooleanArrayParameter(GCGLenum);
     float getFloatParameter(GCGLenum);
     int getIntParameter(GCGLenum);
     unsigned getUnsignedIntParameter(GCGLenum);
     virtual long long getInt64Parameter(GCGLenum) = 0;
-    RefPtr<Float32Array> getWebGLFloatArrayParameter(GCGLenum);
-    RefPtr<Int32Array> getWebGLIntArrayParameter(GCGLenum);
 
     // Clear the backbuffer if it was composited since the last operation.
     // clearMask is set to the bitfield of any clear that would happen anyway at this time
@@ -1209,6 +1206,12 @@ protected:
     virtual bool isDefaultFramebufferBoundForRead() const { return !m_framebufferBinding; }
     // Validates a read of the default framebuffer, which must fail when its READ_BUFFER is NONE.
     bool validateDefaultFramebufferRead(ASCIILiteral functionName);
+    // The default framebuffer's attributes, which getParameter reports when no framebuffer is bound.
+    // FIXME: Remove these when Swift can reach a noncopyable C++ type through a std::unique_ptr.
+    GCGLint defaultFramebufferDepthBits() const;
+    GCGLint defaultFramebufferStencilBits() const;
+    GCGLsizei defaultFramebufferSampleCount() const;
+    bool defaultFramebufferDrawBufferIsNone() const;
 
     // Restore the GL framebuffer bindings to the state recorded by the WebGL layer
     // (used by ScopedWebGLRestoreFramebuffer on scope exit).
@@ -1315,6 +1318,7 @@ private:
     void vertexAttrib4fvBody(GCGLuint index, WebGLLentFloats data);
     void bufferDataBody(GCGLenum target, WebGLLentBytes data, GCGLenum usage);
     void bufferSubDataBody(GCGLenum target, long long offset, WebGLLentBytes data);
+    void readPixelsBody(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, WEBGL_NOESCAPE_VIEW WebGLLentMutableBytes data);
     void scheduleTaskToDispatchContextLostEvent();
     // Helper for restoration after context lost.
     void maybeRestoreContextSoon(Seconds timeout = 0_s);

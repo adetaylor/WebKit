@@ -74,6 +74,7 @@ struct RemoteGraphicsContextGLInitializationState;
 // The optional arguments of the messages RemoteGraphicsContextGLProxy receives, which Swift names through these.
 using OptionalRemoteGraphicsContextGLInitializationState = std::optional<RemoteGraphicsContextGLInitializationState>;
 using RemoteGraphicsContextGLMemoryCost = std::optional<uint64_t>;
+using OptionalSize = std::optional<size_t>;
 class RemoteSharedResourceCacheProxy;
 #if ENABLE(VIDEO)
 class RemoteVideoFrameObjectHeapProxy;
@@ -445,6 +446,10 @@ protected:
     bool m_hasPreparedForDisplay { false };
 
 private:
+#if ENABLE(VIDEO) && PLATFORM(COCOA)
+    // For the Swift lastVideoUploadForTesting: the preferences import as a pointer.
+    static bool webProcessAllowsTestOnlyIPC();
+#endif
     static Ref<RemoteGraphicsContextGLProxy> platformCreate(const WebCore::GraphicsContextGLAttributes&, RemoteRenderingBackendProxy&);
     void initializeIPC(Ref<IPC::StreamClientConnection>&&, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&, SerialFunctionDispatcher&);
     // Messages to be received.
@@ -453,9 +458,6 @@ private:
     void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t> message);
     void memoryCostChanged(RemoteGraphicsContextGLMemoryCost);
 
-    // C++, as it sets two of GraphicsContextGL's members, which Swift cannot set from here.
-    // FIXME: Move initialize to Swift when a Swift body of a subclass can assign its C++ base class's fields.
-    NODELETE void initialize(const RemoteGraphicsContextGLInitializationState&);
     // GraphicsContextGL's extension sets, which its protected members hold, for the Swift bodies of this class: a Swift
     // body reads them, but self is immutable there, so it can neither assign one nor call a member that changes one. The
     // sets go by the EnumSet's raw bits.
@@ -466,8 +468,6 @@ private:
     // GraphicsContextGL's own supportsExtension, for the Swift override.
     // FIXME: Remove when a Swift override can call the C++ base class's implementation.
     bool baseSupportsExtension(WebCore::GCGLExtension extension) { return WebCore::GraphicsContextGL::supportsExtension(extension); }
-    // The memory cost the GPU process reports, when a size_t holds it.
-    static std::optional<size_t> estimatedMemoryCostFromIPC(RemoteGraphicsContextGLMemoryCost);
     void waitUntilInitialized();
     void disconnectGpuProcessIfNeeded();
     void abandonGpuProcess();
@@ -517,7 +517,7 @@ private:
     GCGLint m_uniformBufferOffsetAlignment { 0 };
     GCGLint m_max3DTextureSize { 0 };
     GCGLint m_maxArrayTextureLayers { 0 };
-    std::optional<size_t> m_estimatedMemoryCost;
+    OptionalSize m_estimatedMemoryCost;
     uint32_t m_nextObjectName { 0 };
     WebCore::ColorSpace m_drawingBufferColorSpace { WebCore::ColorSpace::SRGB() };
     WeakPtr<RemoteRenderingBackendProxy> m_renderingBackend;

@@ -121,6 +121,13 @@ using RemoteGraphicsContextGLTask = Function<void()>;
 // After the last context goes, on the work queue.
 void releaseWebGLThreadResources();
 void encodeDisplayBuffer(WebCore::GraphicsContextGLCocoa&, IPC::SwiftReplyEncoder&);
+// The references that the shims below hand to the shared resource cache and the video frame heap, spelled as aliases
+// because Swift cannot spell a C++ class template instantiation.
+// FIXME: (rdar://170854276) Remove when Swift can spell a C++ class template instantiation.
+using RefNativeImage = Ref<WebCore::NativeImage>;
+#if ENABLE(MEDIA_STREAM) || ENABLE(WEB_CODECS)
+using RefVideoFrame = Ref<WebCore::VideoFrame>;
+#endif
 bool copyNativeImage(WebCore::GraphicsContextGLCocoa&, RemoteSharedResourceCache&, WebCore::GraphicsContextGLSurfaceBuffer, RemoteNativeImageReference);
 #if ENABLE(MEDIA_STREAM) || ENABLE(WEB_CODECS)
 std::optional<RemoteVideoFrameProxyProperties> surfaceBufferToVideoFrame(WebCore::GraphicsContextGLCocoa&, RemoteVideoFrameObjectHeap&, WebCore::GraphicsContextGLSurfaceBuffer, RemoteVideoFrameReference);

@@ -81,7 +81,6 @@ private:
     // Ends the active query and returns it, for the entry to make its result available from a microtask, or null
     // after an error.
     RefPtr<WebGLTimerQueryEXT> endQueryEXTBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target);
-    WebGLAny getQueryObjectEXTBody(WebGLTimerQueryEXT&, GCGLenum pname);
 };
 
 NODELETE WebCoreOpaqueRoot root(const WebGLExtension<WebGLRenderingContext>*);

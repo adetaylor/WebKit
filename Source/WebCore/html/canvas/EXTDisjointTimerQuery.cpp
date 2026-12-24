@@ -109,14 +109,6 @@ void EXTDisjointTimerQuery::queryCounterEXT(ScriptExecutionContext& scriptExecut
     });
 }
 
-WebGLAny EXTDisjointTimerQuery::getQueryObjectEXT(WebGLTimerQueryEXT& query, GCGLenum pname)
-{
-    if (isContextLost())
-        return nullptr;
-    Ref context = this->context();
-    return context->getQueryObjectEXTBody(query, pname);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

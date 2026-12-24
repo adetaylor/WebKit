@@ -52,7 +52,8 @@ extension WebCore.EXTDisjointTimerQuery {
         return context.liveGraphicsContextGL.isQueryEXT(object.object())
     }
 
-    /// queryCounterEXT up to its microtask, which its C++ caller queues when this returns true.
+    /// Validates query and target and starts the timestamp query, returning whether the caller goes on to queue the
+    /// microtask that completes it.
     @cxx
     @implementation
     func queryCounterEXTBody(_ query: WebCore.WebGLTimerQueryEXT, _ target: GCGLenum) -> Bool {
@@ -75,6 +76,16 @@ extension WebCore.EXTDisjointTimerQuery {
             return WebCore.webGLAnyNull()
         }
         return context.getQueryEXT(target, pname)
+    }
+
+    /// The context's answer to getQueryObjectEXT, or null if the context is lost.
+    @cxx
+    @implementation
+    public func getQueryObjectEXT(_ query: WebCore.WebGLTimerQueryEXT, _ pname: GCGLenum) -> WebCore.WebGLAny {
+        guard let context = contextIfNotLost() else {
+            return WebCore.webGLAnyNull()
+        }
+        return context.getQueryObjectEXTBody(query, pname)
     }
 }
 

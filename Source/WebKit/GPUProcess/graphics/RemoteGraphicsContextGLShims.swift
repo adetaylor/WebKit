@@ -38,6 +38,45 @@ extension WebKit.RemoteGraphicsContextGLClient {
         owner().scheduleWork()
     }
 }
+
+extension WebKit {
+    /// Copies the surface buffer to a native image and adds it to the cache under the reference; false if there is no
+    /// image or the cache refuses it.
+    @cxx
+    @implementation
+    static func copyNativeImage(
+        _ context: WebCore.GraphicsContextGLCocoa,
+        _ cache: WebKit.RemoteSharedResourceCache,
+        _ buffer: WebCore.GraphicsContextGLSurfaceBuffer,
+        _ reference: WebKit.RemoteNativeImageReference
+    ) -> Bool {
+        // FIXME: Handle OOM.
+        guard let image = context.copyNativeImage(buffer).get() else {
+            return false
+        }
+        return cache.addNativeImage(reference, WebKit.RefNativeImage(image))
+    }
+
+    #if ENABLE_MEDIA_STREAM || ENABLE_WEB_CODECS
+    /// Copies the surface buffer to a video frame and adds it to the heap under the reference, returning the frame's
+    /// properties; none if there is no frame.
+    @cxx
+    @implementation
+    static func surfaceBufferToVideoFrame(
+        _ context: WebCore.GraphicsContextGLCocoa,
+        _ heap: WebKit.RemoteVideoFrameObjectHeap,
+        _ buffer: WebCore.GraphicsContextGLSurfaceBuffer,
+        _ reference: WebKit.RemoteVideoFrameReference
+    ) -> WebKit.OptionalRemoteVideoFrameProxyProperties {
+        guard let videoFrame = context.surfaceBufferToVideoFrame(buffer).get() else {
+            return WebKit.OptionalRemoteVideoFrameProxyProperties()
+        }
+        let properties = WebKit.RemoteVideoFrameProxy.properties(videoFrame)
+        heap.add(reference, consuming: WebKit.RefVideoFrame(videoFrame))
+        return WebKit.OptionalRemoteVideoFrameProxyProperties(properties)
+    }
+    #endif
+}
 #endif
 
 #endif

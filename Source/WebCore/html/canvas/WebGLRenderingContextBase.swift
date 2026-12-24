@@ -576,6 +576,74 @@ extension WebCore.WebGLRenderingContextBase {
             return 0
         }
     }
+
+    /// readPixels's body, which the C++ readPixels calls with the bytes of the destination lent, after it has validated
+    /// that the destination exists and that its element type fits type.
+    @cxx
+    @implementation
+    func readPixelsBody(
+        _ x: GCGLint,
+        _ y: GCGLint,
+        _ width: GCGLsizei,
+        _ height: GCGLsizei,
+        _ format: GCGLenum,
+        _ type: GCGLenum,
+        _ data: consuming WebCore.WebGLLentMutableBytes
+    ) {
+        let functionName = ASCIILiteral("readPixels")
+        if !validateImageFormatAndType(functionName, format, type) {
+            return
+        }
+        if !validateReadPixelsDimensions(width, height) {
+            return
+        }
+
+        let rect = WebCore.IntRect(x, y, width, height)
+        guard
+            let sizes = Optional(
+                fromCxx: WebCore.GraphicsContextGL.computeImageSize(format, type, rect.size(), 1, packParameters)
+            )
+        else {
+            synthesizeGLError(GLenum(GL_INVALID_VALUE), functionName, ASCIILiteral("invalid dimensions"))
+            return
+        }
+        var bytes: MutableSpan<UInt8> = data.span()
+        let skipBytes = Int(sizes.initialSkipBytes)
+        let endBytes = skipBytes + Int(sizes.imageBytes)
+        if bytes.count < endBytes {
+            synthesizeGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("size too large"))
+            return
+        }
+        if !isValidDefaultFramebufferRead(functionName) {
+            return
+        }
+        if defaultFramebufferIsBoundForRead() {
+            if !didEnsureDefaultFramebufferSize() {
+                return
+            }
+            clearIfCompositedForOtherCaller()
+        }
+
+        // withDefaultFramebufferPreparedForRead's body cannot capture the span, which is not escapable.
+        let needsRebind = prepareDefaultFramebufferForReadIfBoundWithoutRestore(
+            WebCore.WebGL2RenderingContextOptionalIntRect(rect)
+        )
+        defer {
+            if needsRebind {
+                rebindFramebuffers()
+            }
+        }
+        var destination = bytes._mutatingExtracting(skipBytes..<endBytes)
+        liveGraphicsContextGL.readPixels(
+            rect,
+            format,
+            type,
+            &destination,
+            m_packParameters.alignment,
+            m_packParameters.rowLength,
+            0
+        )
+    }
 }
 
 // MARK: - WebGLRenderingContextBase: vertex attributes
@@ -678,6 +746,267 @@ extension WebCore.WebGLRenderingContextBase {
 
     @cxx
     @implementation
+    func getParameter(_ pname: GCGLenum) -> WebCore.WebGLAny {
+        guard !isContextLost() else {
+            return WebCore.webGLAnyNull()
+        }
+
+        switch pname {
+        case GLenum(GL_ACTIVE_TEXTURE), GLenum(GL_BLEND_DST_ALPHA), GLenum(GL_BLEND_DST_RGB), GLenum(GL_BLEND_EQUATION_ALPHA),
+            GLenum(GL_BLEND_EQUATION_RGB), GLenum(GL_BLEND_SRC_ALPHA), GLenum(GL_BLEND_SRC_RGB), GLenum(GL_CULL_FACE_MODE),
+            GLenum(GL_DEPTH_FUNC), GLenum(GL_FRONT_FACE), GLenum(GL_GENERATE_MIPMAP_HINT), GLenum(GL_STENCIL_BACK_FAIL),
+            GLenum(GL_STENCIL_BACK_FUNC), GLenum(GL_STENCIL_BACK_PASS_DEPTH_FAIL), GLenum(GL_STENCIL_BACK_PASS_DEPTH_PASS),
+            GLenum(GL_STENCIL_BACK_VALUE_MASK), GLenum(GL_STENCIL_BACK_WRITEMASK), GLenum(GL_STENCIL_FAIL),
+            GLenum(GL_STENCIL_FUNC), GLenum(GL_STENCIL_PASS_DEPTH_FAIL), GLenum(GL_STENCIL_PASS_DEPTH_PASS),
+            GLenum(GL_STENCIL_VALUE_MASK), GLenum(GL_STENCIL_WRITEMASK):
+            return WebCore.webGLAnyUnsigned(getUnsignedIntParameter(pname))
+        case GLenum(GL_BLEND), GLenum(GL_CULL_FACE), GLenum(GL_DEPTH_TEST), GLenum(GL_DEPTH_WRITEMASK), GLenum(GL_DITHER),
+            GLenum(GL_POLYGON_OFFSET_FILL), GLenum(GL_SAMPLE_ALPHA_TO_COVERAGE), GLenum(GL_SAMPLE_COVERAGE),
+            GLenum(GL_SAMPLE_COVERAGE_INVERT), GLenum(GL_SCISSOR_TEST), GLenum(GL_STENCIL_TEST):
+            return WebCore.webGLAnyBool(getBooleanParameter(pname))
+        case GLenum(GL_DEPTH_CLEAR_VALUE), GLenum(GL_LINE_WIDTH), GLenum(GL_POLYGON_OFFSET_FACTOR),
+            GLenum(GL_POLYGON_OFFSET_UNITS), GLenum(GL_SAMPLE_COVERAGE_VALUE):
+            return WebCore.webGLAnyFloat(getFloatParameter(pname))
+        case GLenum(GL_STENCIL_BACK_REF), GLenum(GL_STENCIL_CLEAR_VALUE), GLenum(GL_STENCIL_REF), GLenum(GL_SUBPIXEL_BITS),
+            GLenum(GL_MAX_FRAGMENT_UNIFORM_VECTORS), GLenum(GL_MAX_TEXTURE_IMAGE_UNITS), GLenum(GL_MAX_VARYING_VECTORS),
+            GLenum(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS), GLenum(GL_MAX_VERTEX_UNIFORM_VECTORS):
+            return WebCore.webGLAnyInt(getIntParameter(pname))
+        case GLenum(GL_ALPHA_BITS):
+            if framebufferBindingOrNull() == nil {
+                return WebCore.webGLAnyInt(m_attributes.alpha ? 8 : 0)
+            }
+            return WebCore.webGLAnyInt(getIntParameter(pname))
+        case GLenum(GL_BLUE_BITS), GLenum(GL_GREEN_BITS), GLenum(GL_RED_BITS):
+            if framebufferBindingOrNull() == nil {
+                return WebCore.webGLAnyInt(8)
+            }
+            return WebCore.webGLAnyInt(getIntParameter(pname))
+        case GLenum(GL_DEPTH_BITS):
+            if framebufferBindingOrNull() == nil {
+                return WebCore.webGLAnyInt(defaultFramebufferDepthBits())
+            }
+            return WebCore.webGLAnyInt(getIntParameter(pname))
+        case GLenum(GL_STENCIL_BITS):
+            if framebufferBindingOrNull() == nil {
+                return WebCore.webGLAnyInt(defaultFramebufferStencilBits())
+            }
+            return WebCore.webGLAnyInt(getIntParameter(pname))
+        case GLenum(GL_SAMPLES):
+            if framebufferBindingOrNull() == nil {
+                return WebCore.webGLAnyInt(defaultFramebufferSampleCount())
+            }
+            return WebCore.webGLAnyInt(getIntParameter(pname))
+        case GLenum(GL_SAMPLE_BUFFERS):
+            if framebufferBindingOrNull() == nil {
+                return WebCore.webGLAnyInt(defaultFramebufferSampleCount() != 0 ? 1 : 0)
+            }
+            return WebCore.webGLAnyInt(getIntParameter(pname))
+        case GLenum(GL_ALIASED_LINE_WIDTH_RANGE), GLenum(GL_ALIASED_POINT_SIZE_RANGE), GLenum(GL_DEPTH_RANGE):
+            return floatArrayParameter(pname, count: 2)
+        case GLenum(GL_BLEND_COLOR), GLenum(GL_COLOR_CLEAR_VALUE):
+            return floatArrayParameter(pname, count: 4)
+        case GLenum(GL_COLOR_WRITEMASK):
+            var values = InlineArray<4, UInt8>(repeating: 0)
+            var span = values.mutableSpan
+            liveGraphicsContextGL.getBooleanv(pname, &span)
+            return WebCore.webGLAnyBoolVectorFromBytes(values.span)
+        case GLenum(GL_COMPRESSED_TEXTURE_FORMATS):
+            return WebCore.webGLAnyUint32Array(m_compressedTextureFormats)
+        case GLenum(GL_MAX_VIEWPORT_DIMS):
+            let dimensions: InlineArray<2, Int32> = [m_maxViewportDims[0], m_maxViewportDims[1]]
+            return WebCore.webGLAnyInt32Array(dimensions.span)
+        case GLenum(GL_SCISSOR_BOX), GLenum(GL_VIEWPORT):
+            var values = InlineArray<4, Int32>(repeating: 0)
+            var span = values.mutableSpan
+            liveGraphicsContextGL.getIntegerv(pname, &span)
+            return WebCore.webGLAnyInt32Array(values.span)
+        case GLenum(GL_ARRAY_BUFFER_BINDING):
+            return WebCore.webGLAnyNullableBuffer(boundArrayBuffer)
+        case GLenum(GL_CURRENT_PROGRAM):
+            return WebCore.webGLAnyNullableProgram(currentProgram.get())
+        case GLenum(GL_ELEMENT_ARRAY_BUFFER_BINDING):
+            return WebCore.webGLAnyNullableBuffer(liveVertexArrayObjectBinding.getElementArrayBuffer())
+        case GLenum(GL_FRAMEBUFFER_BINDING):
+            return WebCore.webGLAnyNullableFramebuffer(framebufferBindingOrNull())
+        case GLenum(GL_RENDERBUFFER_BINDING):
+            return WebCore.webGLAnyNullableRenderbuffer(boundRenderbuffer)
+        case GLenum(GL_TEXTURE_BINDING_2D):
+            return WebCore.webGLAnyNullableTexture(activeTexture2DBinding)
+        case GLenum(GL_TEXTURE_BINDING_CUBE_MAP):
+            return WebCore.webGLAnyNullableTexture(activeTextureCubeMapBinding)
+        case GLenum(GL_IMPLEMENTATION_COLOR_READ_FORMAT), GLenum(GL_IMPLEMENTATION_COLOR_READ_TYPE):
+            if defaultFramebufferIsBoundForRead() {
+                // Match the implementation, which fails the query when the read buffer is NONE.
+                if !isValidDefaultFramebufferRead(ASCIILiteral("getParameter")) {
+                    return WebCore.webGLAnyNull()
+                }
+                if pname == GLenum(GL_IMPLEMENTATION_COLOR_READ_TYPE) {
+                    return WebCore.webGLAnyInt(GCGLint(GL_UNSIGNED_BYTE))
+                }
+                return WebCore.webGLAnyInt(WebCore.defaultFramebufferColorReadFormat(m_attributes.alpha))
+            }
+            let value = getIntParameter(pname)
+            if value == 0 {
+                // This indicates the read framebuffer is incomplete and an INVALID_OPERATION has been generated.
+                return WebCore.webGLAnyNull()
+            }
+            return WebCore.webGLAnyInt(value)
+        case GLenum(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS):
+            return WebCore.webGLAnyInt(GCGLint(textureUnitCount()))
+        case GLenum(GL_MAX_CUBE_MAP_TEXTURE_SIZE):
+            return WebCore.webGLAnyInt(m_maxCubeMapTextureSize)
+        case GLenum(GL_MAX_RENDERBUFFER_SIZE):
+            return WebCore.webGLAnyInt(m_maxRenderbufferSize)
+        case GLenum(GL_MAX_TEXTURE_SIZE):
+            return WebCore.webGLAnyInt(m_maxTextureSize)
+        case GLenum(GL_MAX_VERTEX_ATTRIBS):
+            return WebCore.webGLAnyInt(GCGLint(maxVertexAttribs()))
+        case GLenum(GL_PACK_ALIGNMENT):
+            return WebCore.webGLAnyInt(packParameters.alignment)
+        case GLenum(GL_UNPACK_ALIGNMENT):
+            return WebCore.webGLAnyInt(unpackParameters.alignment)
+        // FIXME: (rdar://186743273) Swift does not import GraphicsContextGL's static constexpr members; name these values by their constants when it does.
+        // The values are GraphicsContextGL's constants (UNPACK_FLIP_Y_WEBGL, DRAW_BUFFER0_EXT, and so on)
+        // and WebGLDebugRendererInfo's. Swift does not import those static constexpr members and unscoped enumerators
+        // as members of their classes, so the cases below carry the value and its name in a comment, and
+        // WebGLRenderingContextBase.cpp's static_asserts pin each value to its constant.
+        case GLenum(0x9240): // UNPACK_FLIP_Y_WEBGL
+            return WebCore.webGLAnyBool(m_unpackFlipY)
+        case GLenum(0x9241): // UNPACK_PREMULTIPLY_ALPHA_WEBGL
+            return WebCore.webGLAnyBool(m_unpackPremultiplyAlpha)
+        case GLenum(0x9243): // UNPACK_COLORSPACE_CONVERSION_WEBGL
+            return WebCore.webGLAnyUnsigned(m_unpackColorspaceConversion)
+        case GLenum(GL_RENDERER):
+            return WebCore.webGLAnyString(WTF.String(ASCIILiteral("WebKit WebGL")))
+        case GLenum(GL_SHADING_LANGUAGE_VERSION):
+            return WebCore.webGLAnyString(WTF.String(ASCIILiteral("WebGL GLSL ES 1.0 (1.0)")))
+        case GLenum(GL_VENDOR):
+            return WebCore.webGLAnyString(WTF.String(ASCIILiteral("WebKit")))
+        case GLenum(GL_VERSION):
+            return WebCore.webGLAnyString(WTF.String(ASCIILiteral("WebGL 1.0")))
+        case GLenum(0x8B8B): // FRAGMENT_SHADER_DERIVATIVE_HINT_OES
+            if Bool(fromCxx: m_oesStandardDerivatives) {
+                return WebCore.webGLAnyUnsigned(getUnsignedIntParameter(pname))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, OES_standard_derivatives not enabled"))
+        case GLenum(0x9246): // UNMASKED_RENDERER_WEBGL
+            if Bool(fromCxx: m_webglDebugRendererInfo) {
+                return WebCore.webGLAnyString(WTF.String(ASCIILiteral("Apple GPU")))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, WEBGL_debug_renderer_info not enabled"))
+        case GLenum(0x9245): // UNMASKED_VENDOR_WEBGL
+            if Bool(fromCxx: m_webglDebugRendererInfo) {
+                return WebCore.webGLAnyString(WTF.String(ASCIILiteral("Apple Inc.")))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, WEBGL_debug_renderer_info not enabled"))
+        case GLenum(0x85B5): // VERTEX_ARRAY_BINDING_OES
+            if Bool(fromCxx: m_oesVertexArrayObject) {
+                let vertexArrayObject = liveVertexArrayObjectBinding
+                if vertexArrayObject.isDefaultObject() {
+                    return WebCore.webGLAnyNull()
+                }
+                // A context with OES_vertex_array_object binds only OES vertex array objects, so the downcast succeeds.
+                guard let oesVertexArrayObject = WebCore.dynamicDowncastWebGLVertexArrayObjectOES(vertexArrayObject) else {
+                    preconditionFailure("The bound vertex array object of a context with OES_vertex_array_object is an OES one")
+                }
+                return WebCore.webGLAnyNullableVertexArrayObjectOES(oesVertexArrayObject)
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, OES_vertex_array_object not enabled"))
+        case GLenum(0x84FF): // MAX_TEXTURE_MAX_ANISOTROPY_EXT
+            if hasEXTTextureFilterAnisotropic {
+                return WebCore.webGLAnyUnsigned(getUnsignedIntParameter(pname))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, EXT_texture_filter_anisotropic not enabled"))
+        case GLenum(GL_DEPTH_CLAMP_EXT):
+            if hasEXTDepthClamp {
+                return WebCore.webGLAnyBool(getBooleanParameter(pname))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, EXT_depth_clamp not enabled"))
+        case GLenum(0x8E28), GLenum(0x8FBB): // TIMESTAMP_EXT, GPU_DISJOINT_EXT
+            if Bool(fromCxx: m_extDisjointTimerQuery) || hasEXTDisjointTimerQueryWebGL2 {
+                if pname == GLenum(0x8FBB) {
+                    return WebCore.webGLAnyBool(getBooleanParameter(pname))
+                }
+                return WebCore.webGLAnyLongLong(getInt64Parameter(pname))
+            }
+            return parameterNeedsExtension(
+                ASCIILiteral("invalid parameter name, EXT_disjoint_timer_query or EXT_disjoint_timer_query_webgl2 not enabled")
+            )
+        case GLenum(0x0B40), GLenum(GL_POLYGON_OFFSET_LINE_ANGLE): // POLYGON_MODE_ANGLE
+            if hasWebGLPolygonMode {
+                if pname == GLenum(GL_POLYGON_OFFSET_LINE_ANGLE) {
+                    return WebCore.webGLAnyBool(getBooleanParameter(pname))
+                }
+                return WebCore.webGLAnyUnsigned(getUnsignedIntParameter(pname))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, WEBGL_polygon_mode not enabled"))
+        case GLenum(0x8E1B): // POLYGON_OFFSET_CLAMP_EXT
+            if Bool(fromCxx: m_extPolygonOffsetClamp) {
+                return WebCore.webGLAnyFloat(getFloatParameter(pname))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, EXT_polygon_offset_clamp not enabled"))
+        case GLenum(0x935C), GLenum(0x935D): // CLIP_ORIGIN_EXT, CLIP_DEPTH_MODE_EXT
+            if Bool(fromCxx: m_extClipControl) {
+                return WebCore.webGLAnyUnsigned(getUnsignedIntParameter(pname))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, EXT_clip_control not enabled"))
+        case GLenum(0x88FC): // MAX_DUAL_SOURCE_DRAW_BUFFERS_EXT
+            if Bool(fromCxx: m_webglBlendFuncExtended) {
+                return WebCore.webGLAnyUnsigned(getUnsignedIntParameter(pname))
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, WEBGL_blend_func_extended not enabled"))
+        case GLenum(0x8CDF): // MAX_COLOR_ATTACHMENTS_EXT
+            if hasDrawBuffersParameters {
+                return WebCore.webGLAnyInt(maxColorAttachments())
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, WEBGL_draw_buffers not enabled"))
+        case GLenum(0x8824): // MAX_DRAW_BUFFERS_EXT
+            if hasDrawBuffersParameters {
+                return WebCore.webGLAnyInt(maxDrawBuffers())
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name, WEBGL_draw_buffers not enabled"))
+        default:
+            let drawBuffer0 = GLenum(0x8825) // DRAW_BUFFER0_EXT
+            // maxDrawBuffers() may issue a GL query, so it is evaluated only for a context that has the draw buffer
+            // parameters and a pname that is not below DRAW_BUFFER0_EXT: any other pname records one INVALID_ENUM
+            // and no query.
+            if hasDrawBuffersParameters && pname >= drawBuffer0 {
+                // The sum with the count wraps in GCGLenum.
+                if pname < drawBuffer0 &+ GCGLenum(bitPattern: maxDrawBuffers()) {
+                    var value = GCGLint(GL_NONE)
+                    if let framebuffer = framebufferBindingOrNull() {
+                        value = GCGLint(bitPattern: framebuffer.getDrawBuffer(pname))
+                    } else if pname == drawBuffer0 && !defaultFramebufferDrawBufferIsNone() {
+                        value = GCGLint(GL_BACK)
+                    }
+                    return WebCore.webGLAnyInt(value)
+                }
+            }
+            return parameterNeedsExtension(ASCIILiteral("invalid parameter name"))
+        }
+    }
+
+    /// Whether the draw buffer parameters are defined: WEBGL_draw_buffers is enabled, or the context is a WebGL 2 one.
+    fileprivate var hasDrawBuffersParameters: Bool {
+        Bool(fromCxx: m_webglDrawBuffers) || WebCore.dynamicDowncastWebGL2RenderingContext(self) != nil
+    }
+
+    /// The count floats of the parameter pname, as a Float32Array.
+    fileprivate func floatArrayParameter(_ pname: GCGLenum, count: Int) -> WebCore.WebGLAny {
+        var values = InlineArray<4, Float>(repeating: 0)
+        var span = values.mutableSpan
+        liveGraphicsContextGL.getFloatv(pname, &span)
+        return WebCore.webGLAnyFloat32Array(values.span.extracting(first: count))
+    }
+
+    /// The result of getParameter for a parameter that is not valid, or whose extension is not enabled: INVALID_ENUM and null.
+    fileprivate func parameterNeedsExtension(_ message: ASCIILiteral) -> WebCore.WebGLAny {
+        synthesizeGLError(GLenum(GL_INVALID_ENUM), ASCIILiteral("getParameter"), message)
+        return WebCore.webGLAnyNull()
+    }
+
+    @cxx
+    @implementation
     func supportsDrawBuffers() -> Bool {
         if !m_drawBuffersWebGLRequirementsChecked {
             m_drawBuffersWebGLRequirementsChecked = true
@@ -715,6 +1044,18 @@ extension WebCore.WebGLRenderingContextBase {
             return false
         }
         return true
+    }
+
+    /// Whether the program belongs to this context and is usable, with GL_INVALID_VALUE for a deleted one, as the
+    /// program functions of WebGL 2 report it.
+    @inline(always)
+    func isValidProgram(_ functionName: ASCIILiteral, _ program: WebCore.WebGLProgram) -> Bool {
+        isValidObject(
+            functionName,
+            program as WebCore.WebGLObject,
+            isUsable: program.isUsable(),
+            deletedObjectError: GLenum(GL_INVALID_VALUE)
+        )
     }
 
     /// Whether the object belongs to this context, is usable and has been initialized, with no error.
@@ -3279,12 +3620,7 @@ extension WebCore.WebGL2RenderingContext {
         guard !isContextLost() else {
             return
         }
-        if !isValidObject(
-            functionName,
-            program as WebCore.WebGLObject,
-            isUsable: program.isUsable(),
-            deletedObjectError: GLenum(GL_INVALID_VALUE)
-        ) {
+        if !isValidProgram(functionName, program) {
             return
         }
 
@@ -3508,12 +3844,7 @@ extension WebCore.WebGL2RenderingContext {
         guard !isContextLost() else {
             return
         }
-        if !isValidObject(
-            ASCIILiteral("uniformBlockBinding"),
-            program as WebCore.WebGLObject,
-            isUsable: program.isUsable(),
-            deletedObjectError: GLenum(GL_INVALID_VALUE)
-        ) {
+        if !isValidProgram(ASCIILiteral("uniformBlockBinding"), program) {
             return
         }
         liveGraphicsContextGL.uniformBlockBinding(program.object(), uniformBlockIndex, uniformBlockBinding)
@@ -3525,12 +3856,7 @@ extension WebCore.WebGL2RenderingContext {
         guard !isContextLost() else {
             return -1
         }
-        if !isValidObject(
-            ASCIILiteral("getFragDataLocation"),
-            program as WebCore.WebGLObject,
-            isUsable: program.isUsable(),
-            deletedObjectError: GLenum(GL_INVALID_VALUE)
-        ) {
+        if !isValidProgram(ASCIILiteral("getFragDataLocation"), program) {
             return -1
         }
         return liveGraphicsContextGL.getFragDataLocation(program.object(), WTF.makeUTF8CString(name))
@@ -3542,12 +3868,7 @@ extension WebCore.WebGL2RenderingContext {
         guard !isContextLost() else {
             return 0
         }
-        if !isValidObject(
-            ASCIILiteral("getUniformBlockIndex"),
-            program as WebCore.WebGLObject,
-            isUsable: program.isUsable(),
-            deletedObjectError: GLenum(GL_INVALID_VALUE)
-        ) {
+        if !isValidProgram(ASCIILiteral("getUniformBlockIndex"), program) {
             return 0
         }
         return liveGraphicsContextGL.getUniformBlockIndex(program.object(), WTF.makeUTF8CString(uniformBlockName))
@@ -3559,12 +3880,7 @@ extension WebCore.WebGL2RenderingContext {
         guard !isContextLost() else {
             return WTF.String()
         }
-        if !isValidObject(
-            ASCIILiteral("getActiveUniformBlockName"),
-            program as WebCore.WebGLObject,
-            isUsable: program.isUsable(),
-            deletedObjectError: GLenum(GL_INVALID_VALUE)
-        ) {
+        if !isValidProgram(ASCIILiteral("getActiveUniformBlockName"), program) {
             return WTF.String()
         }
         if !program.linkStatus() {
@@ -4367,8 +4683,6 @@ extension WebCore.WebGLRenderingContext {
     }
 
     /// EXTDisjointTimerQuery's getQueryObjectEXT: the value of query parameter pname of query, or null after an error.
-    @cxx
-    @implementation
     func getQueryObjectEXTBody(_ query: WebCore.WebGLTimerQueryEXT, _ pname: GCGLenum) -> WebCore.WebGLAny {
         let functionName = ASCIILiteral("getQueryObjectEXT")
         if !isValidObject(functionName, query as WebCore.WebGLObject, isUsable: query.isUsable()) {

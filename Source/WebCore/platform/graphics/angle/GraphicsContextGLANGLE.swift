@@ -28,6 +28,15 @@ internal import WebCoreANGLE
 internal import WebCoreWebGL
 public import WebCore_Private.Core.GraphicsContextGLANGLE
 
+// The string of the bytes the island returns: empty for no bytes, null where the island has none (the context isn't
+// current).
+private func utf8CString(from bytes: [UInt8]?) -> WTF.UTF8CString {
+    guard let bytes else {
+        return WTF.UTF8CString()
+    }
+    return WebCore.makeUTF8CStringFromBytes(bytes.span)
+}
+
 // The members of GraphicsContextGLANGLE that only call the WebGL island's context. The others, which lend it memory
 // or convert what it returns to WebCore types, are in GraphicsContextGLANGLE.cpp.
 extension WebCore.GraphicsContextGLANGLE {
@@ -1388,6 +1397,56 @@ extension WebCore.GraphicsContextGLANGLE {
     @implementation
     public override func deleteTexture(_ arg0: PlatformGLObject) {
         island.deleteTexture(arg0)
+    }
+
+    @cxx
+    @implementation
+    public override func getProgramInfoLog(_ program: PlatformGLObject) -> WTF.UTF8CString {
+        utf8CString(from: island.getProgramInfoLog(program))
+    }
+
+    @cxx
+    @implementation
+    public override func getShaderInfoLog(_ shader: PlatformGLObject) -> WTF.UTF8CString {
+        utf8CString(from: island.getShaderInfoLog(shader))
+    }
+
+    @cxx
+    @implementation
+    public override func getTranslatedShaderSourceANGLE(_ shader: PlatformGLObject) -> WTF.UTF8CString {
+        utf8CString(from: island.getTranslatedShaderSourceANGLE(shader))
+    }
+
+    /// Enables the extension in the island, then takes the island's known active extensions, which can include the
+    /// ones enabling it makes active.
+    @cxx
+    @implementation
+    public override func enableExtension(_ ext: WebCore.GCGLExtension) -> Bool {
+        let enabled = island.enableExtension(ext.rawValue)
+        setKnownActiveExtensionsFromRaw(island.knownActiveExtensions())
+        return enabled
+    }
+
+    /// The rendering results for painting, or null where the context cannot be made current or has no size.
+    @cxx
+    @implementation
+    public func readRenderingResultsForPainting() -> WebCore.RefPtrPixelBuffer {
+        guard makeContextCurrent(), !getInternalFramebufferSize().isEmpty() else {
+            return WebCore.RefPtrPixelBuffer()
+        }
+        return readRenderingResults()
+    }
+
+    /// The image of the surface buffer's results, or null where the context cannot be made current, has no size or
+    /// cannot be read.
+    @cxx
+    @implementation
+    public override func copyNativeImage(_ source: WebCore.GraphicsContextGLSurfaceBuffer) -> WebCore.RefPtrNativeImage {
+        guard makeContextCurrent(), !getInternalFramebufferSize().isEmpty() else {
+            return WebCore.RefPtrNativeImage()
+        }
+        let pixelBuffer = source == .DrawingBuffer ? readRenderingResults() : readCompositedResults()
+        return WebCore.nativeImageFromFlippedPixelBuffer(pixelBuffer)
     }
 }
 

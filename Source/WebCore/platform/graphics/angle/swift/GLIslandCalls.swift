@@ -349,12 +349,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func enableExtension(_ extension: UInt8) -> Bool {
-        context.enableExtension(`extension`)
-    }
-
-    @cxx
-    @implementation
     public func enableExtensionsForPlatform(_ names: WebCore.GLLentCStrings) -> Bool {
         context.enableExtensionsForPlatform(names)
     }
@@ -433,18 +427,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func getProgramInfoLog(_ program: GLuint, _ log: WebCore.GLLentMutableBytes) -> GLsizei {
-        context.getProgramInfoLog(program, log)
-    }
-
-    @cxx
-    @implementation
-    public func getShaderInfoLog(_ shader: GLuint, _ log: WebCore.GLLentMutableBytes) -> GLsizei {
-        context.getShaderInfoLog(shader, log)
-    }
-
-    @cxx
-    @implementation
     public func getShaderPrecisionFormat(_ shaderType: GLenum, _ precisionType: GLenum) -> ANGLEShaderPrecisionFormat {
         context.getShaderPrecisionFormat(shaderType, precisionType)
     }
@@ -459,12 +441,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func getTransformFeedbackVarying(_ program: GLuint, _ index: GLuint) -> ANGLEActiveVariableInfo {
         context.getTransformFeedbackVarying(program, index)
-    }
-
-    @cxx
-    @implementation
-    public func getTranslatedShaderSourceANGLE(_ shader: GLuint, _ source: WebCore.GLLentMutableBytes) -> GLsizei {
-        context.getTranslatedShaderSourceANGLE(shader, source)
     }
 
     @cxx
@@ -578,12 +554,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func programInfoLogLength(_ program: GLuint) -> GLint {
-        context.programInfoLogLength(program)
-    }
-
-    @cxx
-    @implementation
     public func readPixels(_ x: GLint, _ y: GLint, _ width: GLsizei, _ height: GLsizei, _ format: GLenum, _ type: GLenum, _ data: WebCore.GLLentMutableBytes, _ alignment: GLint, _ rowLength: GLint, _ reverseRowOrder: GLboolean) {
         context.readPixels(x, y, width, height, format, type, data, alignment, rowLength, reverseRowOrder)
     }
@@ -610,12 +580,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func requestableExtensions() -> UInt64 {
         context.requestableExtensions()
-    }
-
-    @cxx
-    @implementation
-    public func shaderInfoLogLength(_ shader: GLuint) -> GLint {
-        context.shaderInfoLogLength(shader)
     }
 
     @cxx
@@ -652,12 +616,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func transformFeedbackVaryings(_ program: GLuint, _ varyings: WebCore.GLLentCStrings, _ bufferMode: GLenum) {
         context.transformFeedbackVaryings(program, varyings, bufferMode)
-    }
-
-    @cxx
-    @implementation
-    public func translatedShaderSourceLength(_ shader: GLuint) -> GLint {
-        context.translatedShaderSourceLength(shader)
     }
 
     @cxx

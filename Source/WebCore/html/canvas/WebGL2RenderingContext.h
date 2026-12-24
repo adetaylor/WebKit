@@ -42,17 +42,25 @@ class WebGLSync;
 class WebGLTransformFeedback;
 class WebGLVertexArrayObject;
 
-// FIXME: Remove once Swift can name a Vector of GL enums without an alias.
+// FIXME: Remove once Swift can name a Vector of GL enums, strings or bools without an alias.
 using WebGL2RenderingContextEnumVector = Vector<GCGLenum>;
 using WebGL2RenderingContextStringVector = Vector<String>;
 using WebGL2RenderingContextUTF8CStringVector = Vector<UTF8CString>;
+using WebGL2RenderingContextBoolVector = Vector<bool>;
 // FIXME: Remove once Swift can specialize Ref and RefPtr without an alias.
 using RefWebGLQuery = Ref<WebGLQuery>;
 using RefWebGLSampler = Ref<WebGLSampler>;
 using RefWebGLTransformFeedback = Ref<WebGLTransformFeedback>;
 using RefWebGLVertexArrayObject = Ref<WebGLVertexArrayObject>;
+using RefPtrWebGLActiveInfo = RefPtr<WebGLActiveInfo>;
 // FIXME: Remove once Swift can construct a std::optional without an alias.
 using WebGL2RenderingContextOptionalIntRect = std::optional<IntRect>;
+using WebGL2RenderingContextOptionalEnumVector = std::optional<Vector<GCGLenum>>;
+// A program's uniform indices, which WebGLProgram fills on first use. Swift imports the accessor as unsafe, since it
+// returns a reference into the program's map, so these two call it and return a value.
+// FIXME: Remove these when WebGLProgram has an accessor Swift imports as safe.
+inline void webGLLoadUniformIndices(WebGLProgram& program) { program.uniformIndices(); }
+inline GCGLuint webGLUniformIndex(WebGLProgram& program, const String& name) { return program.uniformIndices().getOptional(name).value_or(GraphicsContextGL::INVALID_INDEX); }
 
 class SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGL2RenderingContext final : public WebGLRenderingContextBase {
     WTF_MAKE_TZONE_ALLOCATED(WebGL2RenderingContext);
@@ -313,7 +321,7 @@ private:
     RefPtr<ArrayBufferView> sliceArrayBufferView(ASCIILiteral functionName, const ArrayBufferView& data, uint64_t srcOffset, GCGLuint length);
 
     long long getInt64Parameter(GCGLenum) final;
-    Vector<bool> getIndexedBooleanArrayParameter(GCGLenum pname, GCGLuint index);
+    WebGL2RenderingContextBoolVector getIndexedBooleanArrayParameter(GCGLenum pname, GCGLuint index);
 
     SWIFT_UNAVAILABLE_IN_SWIFT void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
     SWIFT_UNAVAILABLE_IN_SWIFT void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;

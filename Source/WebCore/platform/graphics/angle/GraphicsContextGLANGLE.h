@@ -40,13 +40,23 @@ namespace WebCore {
 
 class GLIslandCalls;
 
-// A UTF8CString made from bytes Swift lends for the call.
+// A UTF8CString made from bytes Swift lends for the call: empty for no bytes, never null.
 // FIXME: Move to Swift when UTF8CString can be built from a Span.
-inline UTF8CString makeUTF8CStringFromBytes(std::span<const uint8_t> bytes NOESCAPE) { return UTF8CString::fromUTF8(byteCast<char>(bytes)); }
+inline UTF8CString makeUTF8CStringFromBytes(std::span<const uint8_t> bytes NOESCAPE)
+{
+    if (bytes.empty())
+        return ""_s;
+    return UTF8CString::fromUTF8(byteCast<char>(bytes));
+}
 
 // The result of maxViewportDims() and maxDrawingBufferSize(), named for their Swift implementations.
 // FIXME: Remove GCGLIntPair when WebKit's Swift can name std::array<GCGLint, 2> as a return type without a using declaration.
 using GCGLIntPair = std::array<GCGLint, 2>;
+
+// The image of the pixel buffer GL read, whose first row is the bottom row of the image: the buffer is flipped in place.
+// Null for a null buffer. For copyNativeImage in GraphicsContextGLANGLE.swift.
+// FIXME: Move to Swift when Swift can flip a PixelBuffer's rows and make a NativeImage of it.
+RefPtrNativeImage nativeImageFromFlippedPixelBuffer(const RefPtrPixelBuffer&);
 
 // Base class for GraphicsContextGL contexts that use ANGLE. Its GL logic is the WebGL island's (WebCoreWebGL); the members
 // that only call it are in GraphicsContextGLANGLE.swift.
