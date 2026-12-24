@@ -213,7 +213,11 @@ ALWAYS_INLINE Element* directPreviousElementSibling(const Element& element) { re
 ALWAYS_INLINE QualifiedName elementTagQNameCopy(const Element* element, uint32_t attrIndex) { return attrIndex == std::numeric_limits<uint32_t>::max() ? (element ? element->tagQName() : anyQName()) : ((element && element->hasAttributesWithoutUpdate() && attrIndex < element->attributeCount()) ? element->attributeAt(attrIndex).name() : nullQName()); }
 using CSSSelectorMutableUInt32Span = std::span<uint32_t>;
 using CSSSelectorMutableUInt64Span = std::span<uint64_t>;
-ALWAYS_INLINE uint64_t cursorAtomKey(ElementCursor el, uint8_t kind, uint32_t index) { const auto* p = el.targetElement(); return !p ? 0 : (!kind ? (p->hasID() ? std::bit_cast<uintptr_t>(p->idForStyleResolution().impl()) : 0) : (kind == 1 ? ((p->hasClass() && index < p->classNames().size()) ? std::bit_cast<uintptr_t>(p->classNames()[index].impl()) : 0) : (kind == 2 ? std::bit_cast<uintptr_t>(p->localNameLowercase().impl()) : (kind == 3 ? std::bit_cast<uintptr_t>(p->tagQName().impl()) : (kind == 4 ? std::bit_cast<uintptr_t>(p->userAgentPart().impl()) : 0))))); }
+ALWAYS_INLINE uint64_t cursorAtomKey(ElementCursor el, uint8_t kind, uint32_t index)
+{
+    const auto* p = el.targetElement();
+    return !p ? 0 : (!kind ? (p->hasID() ? std::bit_cast<uintptr_t>(p->idForStyleResolution().impl()) : 0) : (kind == 1 ? ((p->hasClass() && index < p->classNames().size()) ? std::bit_cast<uintptr_t>(p->classNames()[index].impl()) : 0) : (kind == 2 ? std::bit_cast<uintptr_t>(p->localNameLowercase().impl()) : (kind == 3 ? std::bit_cast<uintptr_t>(p->tagQName().impl()) : (kind == 4 ? std::bit_cast<uintptr_t>(p->attributeWithoutSynchronization(HTMLNames::useragentpartAttr).impl()) : 0)))));
+}
 ALWAYS_INLINE uint32_t cursorFillAttrKeys(ElementCursor el, [[clang::noescape]] CSSSelectorMutableUInt64Span out, bool lowercase) {
     const auto* p = el.targetElement();
     uint32_t total = (p && p->hasAttributesWithoutUpdate()) ? p->attributeCount() : 0;
