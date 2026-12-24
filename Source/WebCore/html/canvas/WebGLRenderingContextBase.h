@@ -593,7 +593,7 @@ public:
     // currently latched into the context - without traversing all of
     // the latched objects to find the current one, which would be
     // prohibitively expensive.
-    NODELETE Lock& objectGraphLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_objectGraphLock);
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE WebGLObjectGraphLock& objectGraphLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_objectGraphLock);
 
     // Crashes unless held names this context's object graph lock. The extensions' Swift bodies, which own no
     // WebGLObject, call it on their context first.
@@ -754,7 +754,7 @@ protected:
     // C++ that dereferences them without a check does not expect. Swift reads them through graphicsContextGL(),
     // boundVertexArrayObject(), defaultVertexArrayObjectOrNull() and contextLostState().
     SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsContextGL> m_context;
-    Lock m_objectGraphLock;
+    WebGLObjectGraphLock m_objectGraphLock;
 
     EventLoopTimerHandle m_restoreTimer;
     GCGLErrorCodeSet m_errors;

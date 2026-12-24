@@ -1434,11 +1434,12 @@ extension WebCore.WebGLRenderingContextBase {
 
     /// Binds buffer, or nothing for a null one, as the ARRAY_BUFFER binding, under held.
     ///
-    /// The WebGL 2 context's bindBuffer reaches the base's protected setArrayBufferBinding through this.
+    /// The WebGL 2 context's bindBuffer reaches the base's protected setArrayBufferBinding through this. It is
+    /// fileprivate: its one caller is in this file, and no other Swift file can empty the binding.
     ///
     /// It uses held for the call and hands out neither held nor the lock.
     @inline(always)
-    func bindArrayBuffer(
+    fileprivate func bindArrayBuffer(
         _ held: WebCore.WebGLObjectGraphLockHeld,
         _ buffer: WebCore.RefPtrWebGLBuffer
     ) {
