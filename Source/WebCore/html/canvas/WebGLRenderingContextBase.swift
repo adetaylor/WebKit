@@ -903,7 +903,7 @@ extension WebCore.WebGLRenderingContextBase {
     @cxx
     @implementation
     func isContextUnrecoverablyLost() -> Bool {
-        guard let state = Optional(fromCxx: m_contextLostState) else {
+        guard let state = Optional(fromCxx: contextLostState()) else {
             return false
         }
         return !state.restoreRequested
@@ -924,7 +924,7 @@ extension WebCore.WebGLRenderingContextBase {
     @cxx
     @implementation
     func forceRestoreContext() {
-        guard let state = Optional(fromCxx: m_contextLostState) else {
+        guard let state = Optional(fromCxx: contextLostState()) else {
             synthesizeGLError(GLenum(GL_INVALID_OPERATION), ASCIILiteral("restoreContext"), ASCIILiteral("context not lost"))
             return
         }
@@ -946,8 +946,7 @@ extension WebCore.WebGLRenderingContextBase {
     @implementation
     func stop() {
         if !isContextLost() {
-            forceLostContext(WebCore.WebGLRenderingContextBase.SyntheticLostContext)
-            destroyGraphicsContextGL()
+            loseAndDestroyGraphicsContextGL()
         }
     }
 
@@ -955,7 +954,7 @@ extension WebCore.WebGLRenderingContextBase {
     @cxx
     @implementation
     public func simulateEventForTesting(_ event: WebCore.GraphicsContextGLSimulatedEventForTesting) {
-        if let context = m_context.get() {
+        if let context = graphicsContextGL() {
             context.simulateEventForTesting(event)
         }
     }
@@ -1214,18 +1213,18 @@ extension WebCore.WebGLRenderingContextBase {
         deleteObject(held, object)
     }
 
-    /// m_boundVertexArrayObject, the bound vertex array object, which a context that is not lost always has.
+    /// The bound vertex array object, which a context that is not lost always has.
     fileprivate var liveVertexArrayObjectBinding: WebCore.WebGLVertexArrayObjectBase {
-        guard let vertexArrayObject = m_boundVertexArrayObject.get() else {
+        guard let vertexArrayObject = boundVertexArrayObject() else {
             preconditionFailure("A context that is not lost has a bound vertex array object")
         }
         return vertexArrayObject
     }
 
-    /// m_defaultVertexArrayObject, the default vertex array object, or nil before it is made.
+    /// The default vertex array object, or nil before it is made.
     @inline(always)
     fileprivate var defaultVertexArrayObject: WebCore.WebGLVertexArrayObjectBase? {
-        m_defaultVertexArrayObject.get()
+        defaultVertexArrayObjectOrNull()
     }
 
     /// Whether framebuffer is the one bound for drawing.
@@ -1425,7 +1424,7 @@ extension WebCore.WebGLRenderingContextBase {
 
     /// Whether object is the bound vertex array object.
     func isBoundVertexArray(_ object: WebCore.WebGLVertexArrayObjectBase) -> Bool {
-        guard let bound = m_boundVertexArrayObject.get() else {
+        guard let bound = boundVertexArrayObject() else {
             return false
         }
         return bound.isSameObject(object)

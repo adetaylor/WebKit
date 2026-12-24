@@ -61,8 +61,8 @@ protected:
 
 private:
     using WebGLRenderingContextBase::WebGLRenderingContextBase;
-    void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
-    void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
 
     // EXTDisjointTimerQuery's bodies, which reach m_activeQuery. Each that takes a WebGLObjectGraphLockHeld begins
     // with checkObjectGraphLock(held) in Swift; EXTDisjointTimerQuery's C++ members take the lock and make held.
