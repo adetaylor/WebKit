@@ -516,7 +516,7 @@ bool WebGLRenderingContextBase::initializeNewContext(Ref<GraphicsContextGL> cont
     if (!wasActive)
         addActiveContext(*this);
     {
-        Locker locker { objectGraphLock() };
+        WebGLObjectGraphLocker locker { objectGraphLock() };
         initializeContextState();
         initializeDefaultObjects();
     }
@@ -1055,7 +1055,7 @@ void WebGLRenderingContextBase::attachShader(WebGLProgram& program, WebGLShader&
 {
     if (isContextLost())
         return;
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     if (!validateWebGLObject("attachShader"_s, program) || !validateWebGLObject("attachShader"_s, shader))
         return;
     if (!program.attachShader(locker, shader)) {
@@ -1132,7 +1132,7 @@ void WebGLRenderingContextBase::bindBuffer(GCGLenum target, RefPtr<WebGLBuffer> 
 {
     if (isContextLost())
         return;
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     if (!validateNullableWebGLObject("bindBuffer"_s, buffer))
         return;
 
@@ -1147,7 +1147,7 @@ void WebGLRenderingContextBase::bindFramebuffer(GCGLenum target, RefPtr<WebGLFra
 {
     if (isContextLost())
         return;
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     if (!validateNullableWebGLObject("bindFramebuffer"_s, buffer))
         return;
 
@@ -1163,7 +1163,7 @@ void WebGLRenderingContextBase::bindRenderbuffer(GCGLenum target, RefPtr<WebGLRe
 {
     if (isContextLost())
         return;
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     if (!validateNullableWebGLObject("bindRenderbuffer"_s, renderBuffer))
         return;
     if (target != GraphicsContextGL::RENDERBUFFER) {
@@ -1178,7 +1178,7 @@ void WebGLRenderingContextBase::bindTexture(GCGLenum target, RefPtr<WebGLTexture
 {
     if (isContextLost())
         return;
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     if (!validateNullableWebGLObject("bindTexture"_s, texture))
         return;
     if (texture && texture->getTarget() && texture->getTarget() != target) {
@@ -1403,7 +1403,7 @@ void WebGLRenderingContextBase::setBoundVertexArrayObject(const AbstractLocker&,
 
 void WebGLRenderingContextBase::deleteBuffer(RefPtr<WebGLBuffer> buffer)
 {
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
 
     if (!deleteObject(locker, buffer))
         return;
@@ -1413,7 +1413,7 @@ void WebGLRenderingContextBase::deleteBuffer(RefPtr<WebGLBuffer> buffer)
 
 void WebGLRenderingContextBase::deleteFramebuffer(RefPtr<WebGLFramebuffer> framebuffer)
 {
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
 
 #if ENABLE(WEBXR)
     if (framebuffer && framebuffer->isOpaque()) {
@@ -1434,7 +1434,7 @@ void WebGLRenderingContextBase::deleteProgram(RefPtr<WebGLProgram> program)
     if (program)
         InspectorInstrumentation::willDestroyWebGLProgram(*program);
 
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
 
     deleteObject(locker, WTF::move(program));
     // We don't reset m_currentProgram to 0 here because the deletion of the
@@ -1443,7 +1443,7 @@ void WebGLRenderingContextBase::deleteProgram(RefPtr<WebGLProgram> program)
 
 void WebGLRenderingContextBase::deleteRenderbuffer(RefPtr<WebGLRenderbuffer> renderbuffer)
 {
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
 
     if (!deleteObject(locker, renderbuffer))
         return;
@@ -1457,13 +1457,13 @@ void WebGLRenderingContextBase::deleteRenderbuffer(RefPtr<WebGLRenderbuffer> ren
 
 void WebGLRenderingContextBase::deleteShader(RefPtr<WebGLShader> shader)
 {
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     deleteObject(locker, WTF::move(shader));
 }
 
 void WebGLRenderingContextBase::deleteTexture(RefPtr<WebGLTexture> texture)
 {
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
 
     if (!deleteObject(locker, texture))
         return;
@@ -1490,7 +1490,7 @@ void WebGLRenderingContextBase::detachShader(WebGLProgram& program, WebGLShader&
 {
     if (isContextLost())
         return;
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     if (!validateWebGLObject("detachShader"_s, program) || !validateWebGLObject("detachShader"_s, shader))
         return;
     if (!program.detachShader(locker, shader)) {
@@ -4427,7 +4427,7 @@ void WebGLRenderingContextBase::useProgram(RefPtr<WebGLProgram> program)
 {
     if (isContextLost())
         return;
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     if (!validateNullableWebGLObject("useProgram"_s, program))
         return;
     if (program && !program->linkStatus()) {
@@ -4486,7 +4486,7 @@ void WebGLRenderingContextBase::vertexAttrib4fv(GCGLuint index, Float32List v)
 
 void WebGLRenderingContextBase::vertexAttribPointer(GCGLuint index, GCGLint size, GCGLenum type, GCGLboolean normalized, GCGLsizei stride, long long offset)
 {
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
 
     if (isContextLost())
         return;
@@ -4567,7 +4567,7 @@ void WebGLRenderingContextBase::forceLostContext(WebGLRenderingContextBase::Lost
     m_contextLostState->errors.add(GCGLErrorCode::ContextLost);
 
     {
-        Locker locker { objectGraphLock() };
+        WebGLObjectGraphLocker locker { objectGraphLock() };
         detachAndRemoveAllObjects();
     }
     updateMemoryCost();
@@ -5113,7 +5113,7 @@ void WebGLRenderingContextBase::maybeRestoreContext()
         }
         // Remove the possible objects added during the initialization.
         {
-            Locker locker { objectGraphLock() };
+            WebGLObjectGraphLocker locker { objectGraphLock() };
             detachAndRemoveAllObjects();
         }
     }
@@ -5435,7 +5435,7 @@ void WebGLRenderingContextBase::loseAndDestroyGraphicsContextGL()
 IGNORE_CLANG_STATIC_ANALYZER_WARNINGS_ATTRIBUTE_ON_FUNCTION("alpha.webkit.UncountedCallArgsChecker")
 void WebGLRenderingContextBase::addMembersToOpaqueRoots(JSC::AbstractSlotVisitor& visitor)
 {
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
 
     addWebCoreOpaqueRoot(visitor, m_boundArrayBuffer.get());
 
@@ -5467,7 +5467,7 @@ void WebGLRenderingContextBase::addMembersToOpaqueRoots(JSC::AbstractSlotVisitor
     // roots for extensions.
 }
 
-Lock& WebGLRenderingContextBase::objectGraphLock()
+WebGLObjectGraphLock& WebGLRenderingContextBase::objectGraphLock()
 {
     return m_objectGraphLock;
 }

@@ -50,7 +50,7 @@ WebGLRenderingContextBase* WebGLObject::context() const
     return m_context.get();
 }
 
-Lock& WebGLObject::objectGraphLockForContext()
+WebGLObjectGraphLock& WebGLObject::objectGraphLockForContext()
 {
     // Should not call this if the object or context has been deleted.
     ASSERT(m_context);
@@ -65,9 +65,11 @@ GraphicsContextGL* WebGLObject::graphicsContextGL() const
 void WebGLObject::runDestructor()
 {
     auto& lock = objectGraphLockForContext();
-    if (lock.isHeld()) {
-        // Destruction of WebGLObjects can happen in chains triggered from GC.
-        // The lock must be held only once, at the beginning of the chain.
+    if (lock.isHeldByCurrentThread()) {
+        // Destruction of WebGLObjects can happen in chains triggered from GC, or from a release under any
+        // Locker of the lock. The lock must be held only once, at the beginning of the chain, and this thread holds it.
+        // A lock that another thread holds, the collector's marker for one, does not take this branch: Lock::isHeld
+        // would say it did, and the destructor would then run without the lock.
         auto locker = AbstractLocker(NoLockingNecessary);
         deleteObject(locker, nullptr);
     } else {
