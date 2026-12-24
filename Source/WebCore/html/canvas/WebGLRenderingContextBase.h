@@ -760,9 +760,10 @@ protected:
     GCGLErrorCodeSet m_errors;
 
     // List of bound VBO's. Used to maintain info about sizes for ARRAY_BUFFER and stored values for ELEMENT_ARRAY_BUFFER
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::ARRAY_BUFFER> m_boundArrayBuffer;
+    // Not available to Swift, like the graph state below: see arrayBufferBindingOrNull() and setArrayBufferBinding().
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::ARRAY_BUFFER> m_boundArrayBuffer;
 
-    std::unique_ptr<WebGLDefaultFramebuffer> m_defaultFramebuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::unique_ptr<WebGLDefaultFramebuffer> m_defaultFramebuffer;
     SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<WebGLVertexArrayObjectBase> m_defaultVertexArrayObject;
     SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
 
@@ -778,6 +779,46 @@ protected:
         if (arrayObject)
             arrayObject->checkLinkableUnder(held);
         setBoundVertexArrayObject(held.locker(), RefPtr { arrayObject });
+    }
+
+    // Read-only views of the graph state below, and the setters that Swift changes it through, for Swift. A setter begins
+    // with checkObjectGraphLock(held) and checks that the object it stores can join the graph, as setBoundVertexArrayObject
+    // does. C++ keeps using the members directly. Only the state Swift writes has a setter.
+    SWIFT_UNAVAILABLE_IN_SWIFT void checkLinkableForGraph(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, const WebGLObject* object) const
+    {
+        checkObjectGraphLock(held);
+        if (object)
+            object->checkLinkableUnder(held);
+    }
+    WebGLBuffer* arrayBufferBindingOrNull() const { return m_boundArrayBuffer.get(); }
+    void setArrayBufferBinding(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundArrayBuffer = WTF::move(buffer);
+    }
+    RefPtr<WebGLProgram> currentProgramOrNull() const { return m_currentProgram; }
+    WebGLFramebuffer* framebufferBindingOrNull() const { return m_framebufferBinding.get(); }
+    WebGLRenderbuffer* renderbufferBindingOrNull() const { return m_renderbufferBinding.get(); }
+    size_t textureUnitCount() const { return m_textureUnits.size(); }
+    WebGLTexture* texture2DBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].texture2DBinding.get();
+    }
+    WebGLTexture* textureCubeMapBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].textureCubeMapBinding.get();
+    }
+    WebGLTexture* texture3DBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].texture3DBinding.get();
+    }
+    WebGLTexture* texture2DArrayBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].texture2DArrayBinding.get();
     }
 
 public:
@@ -807,9 +848,12 @@ public:
 protected:
     Vector<VertexAttribValue> m_vertexAttribValue;
 
-    RefPtr<WebGLProgram> m_currentProgram;
-    WebGLBindingPoint<WebGLFramebuffer> m_framebufferBinding;
-    WebGLBindingPoint<WebGLRenderbuffer> m_renderbufferBinding;
+    // Graph state, which the collector reads under the object graph lock: not available to Swift, which could change it
+    // without the lock, or store an object of another context or a lost one. Swift reads it through the accessors
+    // after boundVertexArrayObject() above and changes it through the setters that take a WebGLObjectGraphLockHeld.
+    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<WebGLProgram> m_currentProgram;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLFramebuffer> m_framebufferBinding;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLRenderbuffer> m_renderbufferBinding;
 public:
     struct TextureUnitState {
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_2D> texture2DBinding;
@@ -818,7 +862,7 @@ public:
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_2D_ARRAY> texture2DArrayBinding;
     };
 protected:
-    Vector<TextureUnitState> m_textureUnits;
+    SWIFT_UNAVAILABLE_IN_SWIFT Vector<TextureUnitState> m_textureUnits;
     unsigned long m_activeTextureUnit;
 
     Vector<GCGLenum> m_compressedTextureFormats;

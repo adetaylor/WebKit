@@ -78,7 +78,7 @@ extension WebCore.WebGLRenderingContextBase {
             return
         }
         let textureUnit = texture &- GLenum(GL_TEXTURE0)
-        if Int(textureUnit) >= Int(m_textureUnits.size()) {
+        if Int(textureUnit) >= Int(textureUnitCount()) {
             synthesizeGLError(
                 GLenum(GL_INVALID_ENUM),
                 ASCIILiteral("activeTexture"),
@@ -1008,31 +1008,31 @@ extension WebCore.WebGLRenderingContextBase {
     /// The bound renderbuffer, or nil.
     @inline(always)
     fileprivate var boundRenderbuffer: WebCore.WebGLRenderbuffer? {
-        m_renderbufferBinding.get()
+        renderbufferBindingOrNull()
     }
 
     /// The texture bound to TEXTURE_2D on the active texture unit, or nil.
     @inline(always)
     fileprivate var activeTexture2DBinding: WebCore.WebGLTexture? {
-        m_textureUnits[activeTextureUnitIndex].texture2DBinding.get()
+        texture2DBindingOnUnit(activeTextureUnitIndex)
     }
 
     /// The texture bound to TEXTURE_CUBE_MAP on the active texture unit, or nil.
     @inline(always)
     fileprivate var activeTextureCubeMapBinding: WebCore.WebGLTexture? {
-        m_textureUnits[activeTextureUnitIndex].textureCubeMapBinding.get()
+        textureCubeMapBindingOnUnit(activeTextureUnitIndex)
     }
 
     /// The texture bound to TEXTURE_3D on the active texture unit, or nil.
     @inline(always)
     fileprivate var activeTexture3DBinding: WebCore.WebGLTexture? {
-        m_textureUnits[activeTextureUnitIndex].texture3DBinding.get()
+        texture3DBindingOnUnit(activeTextureUnitIndex)
     }
 
     /// The texture bound to TEXTURE_2D_ARRAY on the active texture unit, or nil.
     @inline(always)
     fileprivate var activeTexture2DArrayBinding: WebCore.WebGLTexture? {
-        m_textureUnits[activeTextureUnitIndex].texture2DArrayBinding.get()
+        texture2DArrayBindingOnUnit(activeTextureUnitIndex)
     }
 
     /// m_maxDrawBuffers, the cached MAX_DRAW_BUFFERS, or 0 before it is cached.
@@ -1049,10 +1049,10 @@ extension WebCore.WebGLRenderingContextBase {
         set { m_maxColorAttachments = newValue }
     }
 
-    /// m_currentProgram, the program in use, or null.
+    /// The program in use, or null.
     @inline(always)
     fileprivate var currentProgram: WebCore.RefPtrWebGLProgram {
-        m_currentProgram
+        currentProgramOrNull()
     }
 
     /// m_maxTextureLevel, the level count of a TEXTURE_2D texture.
@@ -1230,7 +1230,7 @@ extension WebCore.WebGLRenderingContextBase {
     /// Whether framebuffer is the one bound for drawing.
     @inline(always)
     fileprivate func isDrawFramebuffer(_ framebuffer: WebCore.WebGLFramebuffer) -> Bool {
-        guard let bound = m_framebufferBinding.get() else {
+        guard let bound = framebufferBindingOrNull() else {
             return false
         }
         return bound.isSameObject(framebuffer)
@@ -1249,20 +1249,10 @@ extension WebCore.WebGLRenderingContextBase {
         setFramebuffer(held, target, framebuffer)
     }
 
-    /// Sets m_boundArrayBuffer, the buffer bound to ARRAY_BUFFER, which the caller has checked, under held, as the
-    /// collector reads it under the object graph lock.
-    ///
-    /// It uses held for the call and hands out neither held nor the lock.
-    @inline(always)
-    fileprivate func setArrayBufferBinding(_ held: WebCore.WebGLObjectGraphLockHeld, _ buffer: WebCore.RefPtrWebGLBuffer) {
-        checkObjectGraphLock(held)
-        m_boundArrayBuffer.set(buffer)
-    }
-
     /// m_boundArrayBuffer, the buffer bound to ARRAY_BUFFER, or nil.
     @inline(always)
     fileprivate var boundArrayBuffer: WebCore.WebGLBuffer? {
-        m_boundArrayBuffer.get()
+        arrayBufferBindingOrNull()
     }
 
     /// The size in bytes of one element of vertex attribute type, or 0 for an unknown type.
@@ -1271,10 +1261,10 @@ extension WebCore.WebGLRenderingContextBase {
         sizeInBytes(type)
     }
 
-    /// m_framebufferBinding, the bound draw framebuffer, or nil for the default framebuffer.
+    /// The bound draw framebuffer, or nil for the default framebuffer.
     @inline(always)
     fileprivate var drawFramebufferBinding: WebCore.WebGLFramebuffer? {
-        m_framebufferBinding.get()
+        framebufferBindingOrNull()
     }
 
     /// Whether the scissor test is enabled.
@@ -1316,7 +1306,7 @@ extension WebCore.WebGLRenderingContextBase {
     @inline(always)
     fileprivate func prepareDrawingBufferForDrawOrClear() -> Bool {
         willUpdateDrawingBufferContents(WebCore.WebGLRenderingContextBase.CallerTypeDrawOrClear)
-        if m_framebufferBinding.get() == nil {
+        if framebufferBindingOrNull() == nil {
             if !ensureDefaultFramebufferSize() {
                 return false
             }
@@ -1441,6 +1431,19 @@ extension WebCore.WebGLRenderingContextBase {
     ) {
         setBoundVertexArrayObject(held, object)
     }
+
+    /// Binds buffer, or nothing for a null one, as the ARRAY_BUFFER binding, under held.
+    ///
+    /// The WebGL 2 context's bindBuffer reaches the base's protected setArrayBufferBinding through this.
+    ///
+    /// It uses held for the call and hands out neither held nor the lock.
+    @inline(always)
+    func bindArrayBuffer(
+        _ held: WebCore.WebGLObjectGraphLockHeld,
+        _ buffer: WebCore.RefPtrWebGLBuffer
+    ) {
+        setArrayBufferBinding(held, buffer)
+    }
 }
 
 // MARK: - WebGLRenderingContextBase: wrappers for WebGLRenderingContext
@@ -1490,8 +1493,8 @@ extension WebCore.WebGL2RenderingContext {
 
         // One sampler can be bound to multiple texture units.
         if let sampler {
-            for unit in 0..<Int(m_boundSamplers.size()) where m_boundSamplers[unit].get()?.isSameObject(sampler) == true {
-                m_boundSamplers[unit] = WebCore.RefPtrWebGLSampler()
+            for unit in 0..<Int(boundSamplerCount()) where boundSamplerOrNull(unit)?.isSameObject(sampler) == true {
+                setBoundSampler(held, unit, WebCore.RefPtrWebGLSampler())
             }
         }
     }
@@ -1528,14 +1531,14 @@ extension WebCore.WebGL2RenderingContext {
             return
         }
 
-        assert(m_defaultTransformFeedback.get()?.isSameObject(feedbackObject) != true)
+        assert(defaultTransformFeedbackOrNull()?.isSameObject(feedbackObject) != true)
 
         if !deleteGraphObject(held, feedbackObject) {
             return
         }
 
-        if let bound = m_boundTransformFeedback.get(), bound.isSameObject(feedbackObject) {
-            m_boundTransformFeedback.set(m_defaultTransformFeedback)
+        if let bound = boundTransformFeedbackOrNull(), bound.isSameObject(feedbackObject) {
+            setBoundTransformFeedback(held, WebCore.RefPtrWebGLTransformFeedback(defaultTransformFeedbackOrNull()))
         }
     }
 
@@ -1592,8 +1595,8 @@ extension WebCore.WebGL2RenderingContext {
             return
         }
 
-        if let read = m_readFramebufferBinding.get(), read.isSameObject(framebuffer) {
-            m_readFramebufferBinding.set(WebCore.RefPtrWebGLFramebuffer())
+        if let read = readFramebufferBindingOrNull(), read.isSameObject(framebuffer) {
+            setReadFramebufferBinding(held, WebCore.RefPtrWebGLFramebuffer())
             if isDrawFramebuffer(framebuffer) {
                 bindFramebufferObject(held, GLenum(GL_FRAMEBUFFER), WebCore.RefPtrWebGLFramebuffer())
             } else {
@@ -1614,11 +1617,12 @@ extension WebCore.WebGL2RenderingContext {
         else {
             return
         }
-        if query.target() != 0,
-            let index = (0..<Int(m_activeQueries.size())).first(where: { m_activeQueries[$0].get()?.isSameObject(query) == true })
-        {
-            liveGraphicsContextGL.endQuery(query.target())
-            m_activeQueries[index] = WebCore.RefPtrWebGLQuery()
+        if query.target() != 0 {
+            let keys = 0..<Int(WebCore.WebGL2RenderingContext.NumKeys.rawValue)
+            if let index = keys.first(where: { activeQueryOrNull($0)?.isSameObject(query) == true }) {
+                liveGraphicsContextGL.endQuery(query.target())
+                setActiveQuery(held, index, WebCore.RefPtrWebGLQuery())
+            }
         }
         _ = deleteGraphObject(held, query)
     }
@@ -1629,7 +1633,7 @@ extension WebCore.WebGL2RenderingContext {
 extension WebCore.WebGL2RenderingContext {
     /// The bound transform feedback object, which a WebGL 2 context that is not lost always has.
     fileprivate var boundTransformFeedback: WebCore.WebGLTransformFeedback {
-        guard let transformFeedback = m_boundTransformFeedback.get() else {
+        guard let transformFeedback = boundTransformFeedbackOrNull() else {
             preconditionFailure("A WebGL 2 context has a bound transform feedback object")
         }
         return transformFeedback
@@ -1656,12 +1660,12 @@ extension WebCore.WebGL2RenderingContext {
         if let sampler, !isValidObject(functionName, sampler as WebCore.WebGLObject, isUsable: sampler.isUsable()) {
             return
         }
-        if unit >= m_boundSamplers.size() {
+        if Int(unit) >= Int(boundSamplerCount()) {
             reportGLError(GLenum(GL_INVALID_VALUE), functionName, ASCIILiteral("invalid texture unit"))
             return
         }
 
-        let bound = m_boundSamplers[Int(unit)].get()
+        let bound = boundSamplerOrNull(Int(unit))
         let isAlreadyBound =
             if let bound, let sampler {
                 bound.isSameObject(sampler)
@@ -1672,7 +1676,7 @@ extension WebCore.WebGL2RenderingContext {
             return
         }
         liveGraphicsContextGL.bindSampler(unit, sampler?.object() ?? 0)
-        m_boundSamplers[Int(unit)] = WebCore.RefPtrWebGLSampler(sampler)
+        setBoundSampler(held, Int(unit), WebCore.RefPtrWebGLSampler(sampler))
     }
 
     /// bindTransformFeedback's body, which the C++ bindTransformFeedback calls holding the object graph lock.
@@ -1708,13 +1712,13 @@ extension WebCore.WebGL2RenderingContext {
         if let feedbackObject {
             toBeBound = feedbackObject
         } else {
-            guard let defaultObject = m_defaultTransformFeedback.get() else {
+            guard let defaultObject = defaultTransformFeedbackOrNull() else {
                 preconditionFailure("A WebGL 2 context has a default transform feedback object")
             }
             toBeBound = defaultObject
         }
         liveGraphicsContextGL.bindTransformFeedback(target, toBeBound.object())
-        m_boundTransformFeedback.set(WebCore.RefPtrWebGLTransformFeedback(toBeBound))
+        setBoundTransformFeedback(held, WebCore.RefPtrWebGLTransformFeedback(toBeBound))
     }
 
     /// bindVertexArray's body, which the C++ bindVertexArray calls holding the object graph lock.
@@ -1765,7 +1769,7 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_DRAW_FRAMEBUFFER):
             break
         case GLenum(GL_FRAMEBUFFER), GLenum(GL_READ_FRAMEBUFFER):
-            m_readFramebufferBinding.set(binding)
+            setReadFramebufferBinding(held, binding)
         default:
             reportGLError(GLenum(GL_INVALID_ENUM), functionName, ASCIILiteral("invalid target"))
             return
@@ -1781,7 +1785,7 @@ extension WebCore.WebGL2RenderingContext {
             return
         }
         let defaultFBO = defaultFramebufferObjectOrZero()
-        graphicsContext.bindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), m_readFramebufferBinding.get()?.object() ?? defaultFBO)
+        graphicsContext.bindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), readFramebufferBindingOrNull()?.object() ?? defaultFBO)
         graphicsContext.bindFramebuffer(GLenum(GL_DRAW_FRAMEBUFFER), drawFramebufferBinding?.object() ?? defaultFBO)
     }
 
@@ -1849,7 +1853,7 @@ extension WebCore.WebGL2RenderingContext {
                 return false
             }
         case GLenum(GL_UNIFORM_BUFFER):
-            if Int(index) >= Int(m_boundIndexedUniformBuffers.size()) {
+            if Int(index) >= Int(boundIndexedUniformBufferCount()) {
                 reportGLError(GLenum(GL_INVALID_VALUE), functionName, ASCIILiteral("index out of range"))
                 return false
             }
@@ -1866,7 +1870,7 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_TRANSFORM_FEEDBACK_BUFFER):
             boundTransformFeedback.setBoundIndexedTransformFeedbackBuffer(held, index, buffer)
         case GLenum(GL_UNIFORM_BUFFER):
-            m_boundIndexedUniformBuffers[Int(index)].set(buffer)
+            setBoundIndexedUniformBuffer(held, Int(index), buffer)
         default:
             reportGLError(GLenum(GL_INVALID_ENUM), functionName, ASCIILiteral("invalid target"))
             return false
@@ -1895,22 +1899,22 @@ extension WebCore.WebGL2RenderingContext {
 
         switch target {
         case GLenum(GL_ARRAY_BUFFER):
-            setArrayBufferBinding(held, buffer)
+            bindArrayBuffer(held, buffer)
         case GLenum(GL_COPY_READ_BUFFER):
-            m_boundCopyReadBuffer.set(buffer)
+            setBoundCopyReadBuffer(held, buffer)
         case GLenum(GL_COPY_WRITE_BUFFER):
-            m_boundCopyWriteBuffer.set(buffer)
+            setBoundCopyWriteBuffer(held, buffer)
         case GLenum(GL_ELEMENT_ARRAY_BUFFER):
             let arrayObject = liveVertexArrayObjectBinding
             arrayObject.setElementArrayBufferBody(held, buffer)
         case GLenum(GL_PIXEL_PACK_BUFFER):
-            m_boundPixelPackBuffer.set(buffer)
+            setBoundPixelPackBuffer(held, buffer)
         case GLenum(GL_PIXEL_UNPACK_BUFFER):
-            m_boundPixelUnpackBuffer.set(buffer)
+            setBoundPixelUnpackBuffer(held, buffer)
         case GLenum(GL_TRANSFORM_FEEDBACK_BUFFER):
-            m_boundTransformFeedbackBuffer.set(buffer)
+            setBoundTransformFeedbackBuffer(held, buffer)
         case GLenum(GL_UNIFORM_BUFFER):
-            m_boundUniformBuffer.set(buffer)
+            setBoundUniformBuffer(held, buffer)
         default:
             assertionFailure()
         }
@@ -1930,16 +1934,16 @@ extension WebCore.WebGL2RenderingContext {
                 clearBinding()
             }
         }
-        clearIfBound(m_boundCopyReadBuffer.get()) { m_boundCopyReadBuffer.set(WebCore.RefPtrWebGLBuffer()) }
-        clearIfBound(m_boundCopyWriteBuffer.get()) { m_boundCopyWriteBuffer.set(WebCore.RefPtrWebGLBuffer()) }
-        clearIfBound(m_boundPixelPackBuffer.get()) { m_boundPixelPackBuffer.set(WebCore.RefPtrWebGLBuffer()) }
-        clearIfBound(m_boundPixelUnpackBuffer.get()) { m_boundPixelUnpackBuffer.set(WebCore.RefPtrWebGLBuffer()) }
-        clearIfBound(m_boundTransformFeedbackBuffer.get()) { m_boundTransformFeedbackBuffer.set(WebCore.RefPtrWebGLBuffer()) }
-        clearIfBound(m_boundUniformBuffer.get()) { m_boundUniformBuffer.set(WebCore.RefPtrWebGLBuffer()) }
+        clearIfBound(boundCopyReadBufferOrNull()) { setBoundCopyReadBuffer(held, WebCore.RefPtrWebGLBuffer()) }
+        clearIfBound(boundCopyWriteBufferOrNull()) { setBoundCopyWriteBuffer(held, WebCore.RefPtrWebGLBuffer()) }
+        clearIfBound(boundPixelPackBufferOrNull()) { setBoundPixelPackBuffer(held, WebCore.RefPtrWebGLBuffer()) }
+        clearIfBound(boundPixelUnpackBufferOrNull()) { setBoundPixelUnpackBuffer(held, WebCore.RefPtrWebGLBuffer()) }
+        clearIfBound(boundTransformFeedbackBufferOrNull()) { setBoundTransformFeedbackBuffer(held, WebCore.RefPtrWebGLBuffer()) }
+        clearIfBound(boundUniformBufferOrNull()) { setBoundUniformBuffer(held, WebCore.RefPtrWebGLBuffer()) }
         boundTransformFeedback.unbindBufferBody(held, deleted)
 
-        for index in 0..<Int(m_boundIndexedUniformBuffers.size()) where isBound(deleted, m_boundIndexedUniformBuffers[index].get()) {
-            m_boundIndexedUniformBuffers[index].set(WebCore.RefPtrWebGLBuffer())
+        for index in 0..<Int(boundIndexedUniformBufferCount()) where isBound(deleted, boundIndexedUniformBufferOrNull(index)) {
+            setBoundIndexedUniformBuffer(held, index, WebCore.RefPtrWebGLBuffer())
         }
     }
 }
@@ -2057,17 +2061,17 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_ARRAY_BUFFER):
             bound = boundArrayBuffer
         case GLenum(GL_COPY_READ_BUFFER):
-            bound = m_boundCopyReadBuffer.get()
+            bound = boundCopyReadBufferOrNull()
         case GLenum(GL_COPY_WRITE_BUFFER):
-            bound = m_boundCopyWriteBuffer.get()
+            bound = boundCopyWriteBufferOrNull()
         case GLenum(GL_PIXEL_PACK_BUFFER):
-            bound = m_boundPixelPackBuffer.get()
+            bound = boundPixelPackBufferOrNull()
         case GLenum(GL_PIXEL_UNPACK_BUFFER):
-            bound = m_boundPixelUnpackBuffer.get()
+            bound = boundPixelUnpackBufferOrNull()
         case GLenum(GL_TRANSFORM_FEEDBACK_BUFFER):
-            bound = m_boundTransformFeedbackBuffer.get()
+            bound = boundTransformFeedbackBufferOrNull()
         case GLenum(GL_UNIFORM_BUFFER):
-            bound = m_boundUniformBuffer.get()
+            bound = boundUniformBufferOrNull()
         default:
             reportGLError(GLenum(GL_INVALID_ENUM), functionName, ASCIILiteral("invalid target"))
             return WebCore.RefPtrWebGLBuffer()
@@ -2079,14 +2083,14 @@ extension WebCore.WebGL2RenderingContext {
         let transformFeedback = boundTransformFeedback
         if transformFeedback.hasBoundIndexedTransformFeedbackBuffer(buffer) {
             assert(!isBound(buffer, vertexArrayObject.getElementArrayBuffer()))
-            let uniformBufferIndices = 0..<Int(m_boundIndexedUniformBuffers.size())
+            let uniformBufferIndices = 0..<Int(boundIndexedUniformBufferCount())
             let boundAsIndexedUniformBuffer = uniformBufferIndices.contains {
-                isBound(buffer, m_boundIndexedUniformBuffers[$0].get())
+                isBound(buffer, boundIndexedUniformBufferOrNull($0))
             }
             if boundAsIndexedUniformBuffer || vertexArrayObject.hasArrayBuffer(buffer) || isBound(buffer, boundArrayBuffer)
-                || isBound(buffer, m_boundCopyReadBuffer.get()) || isBound(buffer, m_boundCopyWriteBuffer.get())
-                || isBound(buffer, m_boundPixelPackBuffer.get()) || isBound(buffer, m_boundPixelUnpackBuffer.get())
-                || isBound(buffer, m_boundUniformBuffer.get())
+                || isBound(buffer, boundCopyReadBufferOrNull()) || isBound(buffer, boundCopyWriteBufferOrNull())
+                || isBound(buffer, boundPixelPackBufferOrNull()) || isBound(buffer, boundPixelUnpackBufferOrNull())
+                || isBound(buffer, boundUniformBufferOrNull())
             {
                 reportGLError(
                     GLenum(GL_INVALID_OPERATION),
@@ -2725,7 +2729,7 @@ extension WebCore.WebGL2RenderingContext {
 
     /// Whether a buffer is bound to PIXEL_UNPACK_BUFFER, which an upload from an offset reads, after an error if not.
     private func hasBoundPixelUnpackBuffer(_ functionName: ASCIILiteral) -> Bool {
-        if m_boundPixelUnpackBuffer.get() == nil {
+        if boundPixelUnpackBufferOrNull() == nil {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("no bound PIXEL_UNPACK_BUFFER"))
             return false
         }
@@ -2753,7 +2757,7 @@ extension WebCore.WebGL2RenderingContext {
         guard !isContextLost() else {
             return false
         }
-        if m_boundPixelUnpackBuffer.get() != nil {
+        if boundPixelUnpackBufferOrNull() != nil {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("a buffer is bound to PIXEL_UNPACK_BUFFER"))
             return false
         }
@@ -2890,7 +2894,7 @@ extension WebCore.WebGL2RenderingContext {
     @implementation
     override func isDefaultFramebufferBoundForRead() -> Bool {
         // WebGL2: read FB is separate. Default framebuffer is bound for reading when m_readFramebufferBinding is null.
-        m_readFramebufferBinding.get() == nil
+        readFramebufferBindingOrNull() == nil
     }
 
     @cxx
@@ -3740,11 +3744,11 @@ extension WebCore.WebGL2RenderingContext {
 
         // Only one query object can be active per target.
         let index = Int(activeQueryKey.rawValue)
-        if m_activeQueries[index].get() != nil {
+        if activeQueryOrNull(index) != nil {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("query object of target is already active"))
             return
         }
-        m_activeQueries[index] = WebCore.RefPtrWebGLQuery(query)
+        setActiveQuery(held, index, WebCore.RefPtrWebGLQuery(query))
         liveGraphicsContextGL.beginQuery(target, query.object())
         query.setTarget(target)
     }
@@ -3763,14 +3767,14 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.RefPtrWebGLQuery()
         }
         let index = Int(activeQueryKey.rawValue)
-        let active = m_activeQueries[index]
-        if active.get() == nil {
+        let active = activeQueryOrNull(index)
+        if active == nil {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("query object of target is not active"))
             return WebCore.RefPtrWebGLQuery()
         }
         liveGraphicsContextGL.endQuery(target)
-        m_activeQueries[index] = WebCore.RefPtrWebGLQuery()
-        return active
+        setActiveQuery(held, index, WebCore.RefPtrWebGLQuery())
+        return WebCore.RefPtrWebGLQuery(active)
     }
 
     @cxx
@@ -3813,7 +3817,7 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.webGLAnyNull()
         }
 
-        guard let query = m_activeQueries[Int(activeQueryKey.rawValue)].get(), query.target() == target else {
+        guard let query = activeQueryOrNull(Int(activeQueryKey.rawValue)), query.target() == target else {
             return WebCore.webGLAnyNull()
         }
         return WebCore.webGLAnyQuery(query)
@@ -3837,7 +3841,7 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.webGLAnyNull()
         }
         for index in 0..<Int(WebCore.WebGL2RenderingContext.NumKeys.rawValue) {
-            if let activeQuery = m_activeQueries[index].get(), activeQuery.isSameObject(query as WebCore.WebGLObject) {
+            if let activeQuery = activeQueryOrNull(index), activeQuery.isSameObject(query as WebCore.WebGLObject) {
                 reportGLError(
                     GLenum(GL_INVALID_OPERATION),
                     ASCIILiteral("getQueryParameter"),
@@ -3982,9 +3986,9 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.webGLAnyString(WTF.String(ASCIILiteral("WebGL 2.0")))
         // Values, not ANGLE's macros, which Mac Catalyst's OpenGLES headers also define (GraphicsContextGL.h has them).
         case GLenum(0x8F36): // GL_COPY_READ_BUFFER_BINDING
-            return WebCore.webGLAnyNullableBuffer(m_boundCopyReadBuffer.get())
+            return WebCore.webGLAnyNullableBuffer(boundCopyReadBufferOrNull())
         case GLenum(0x8F37): // GL_COPY_WRITE_BUFFER_BINDING
-            return WebCore.webGLAnyNullableBuffer(m_boundCopyWriteBuffer.get())
+            return WebCore.webGLAnyNullableBuffer(boundCopyWriteBufferOrNull())
         // Named in full: TextResourceDecoder.swift's import of pal makes OpenGL's alias of this constant visible too.
         case GLenum(WebCoreANGLE.GL_DRAW_FRAMEBUFFER_BINDING):
             return WebCore.webGLAnyNullableFramebuffer(drawFramebufferBinding)
@@ -4026,20 +4030,20 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_PACK_SKIP_ROWS):
             return WebCore.webGLAnyInt(packParameters.skipRows)
         case GLenum(GL_PIXEL_PACK_BUFFER_BINDING):
-            return WebCore.webGLAnyNullableBuffer(m_boundPixelPackBuffer.get())
+            return WebCore.webGLAnyNullableBuffer(boundPixelPackBufferOrNull())
         case GLenum(GL_PIXEL_UNPACK_BUFFER_BINDING):
-            return WebCore.webGLAnyNullableBuffer(m_boundPixelUnpackBuffer.get())
+            return WebCore.webGLAnyNullableBuffer(boundPixelUnpackBufferOrNull())
         case GLenum(GL_RASTERIZER_DISCARD):
             return WebCore.webGLAnyBool(booleanParameter(pname))
         case GLenum(GL_READ_BUFFER):
-            guard let readFramebuffer = m_readFramebufferBinding.get() else {
+            guard let readFramebuffer = readFramebufferBindingOrNull() else {
                 return WebCore.webGLAnyInt(GCGLint(bitPattern: readBufferIsNoneOnDefaultFramebuffer() ? GLenum(GL_NONE) : GLenum(GL_BACK)))
             }
             return WebCore.webGLAnyInt(GCGLint(bitPattern: readFramebuffer.getReadBuffer()))
         case GLenum(GL_READ_FRAMEBUFFER_BINDING):
-            return WebCore.webGLAnyNullableFramebuffer(m_readFramebufferBinding.get())
+            return WebCore.webGLAnyNullableFramebuffer(readFramebufferBindingOrNull())
         case GLenum(GL_SAMPLER_BINDING):
-            return WebCore.webGLAnyNullableSampler(m_boundSamplers[activeTextureUnitIndex].get())
+            return WebCore.webGLAnyNullableSampler(boundSamplerOrNull(activeTextureUnitIndex))
         case GLenum(GL_TEXTURE_BINDING_2D_ARRAY):
             return WebCore.webGLAnyNullableTexture(activeTexture2DArrayBinding)
         case GLenum(GL_TEXTURE_BINDING_3D):
@@ -4047,10 +4051,10 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_TRANSFORM_FEEDBACK_ACTIVE):
             return WebCore.webGLAnyBool(booleanParameter(pname))
         case GLenum(GL_TRANSFORM_FEEDBACK_BUFFER_BINDING):
-            return WebCore.webGLAnyNullableBuffer(m_boundTransformFeedbackBuffer.get())
+            return WebCore.webGLAnyNullableBuffer(boundTransformFeedbackBufferOrNull())
         case GLenum(GL_TRANSFORM_FEEDBACK_BINDING):
-            let transformFeedback = m_boundTransformFeedback.get()
-            if let transformFeedback, let defaultTransformFeedback = m_defaultTransformFeedback.get(),
+            let transformFeedback = boundTransformFeedbackOrNull()
+            if let transformFeedback, let defaultTransformFeedback = defaultTransformFeedbackOrNull(),
                 transformFeedback.isSameObject(defaultTransformFeedback as WebCore.WebGLObject)
             {
                 return WebCore.webGLAnyNull()
@@ -4059,7 +4063,7 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_TRANSFORM_FEEDBACK_PAUSED):
             return WebCore.webGLAnyBool(booleanParameter(pname))
         case GLenum(GL_UNIFORM_BUFFER_BINDING):
-            return WebCore.webGLAnyNullableBuffer(m_boundUniformBuffer.get())
+            return WebCore.webGLAnyNullableBuffer(boundUniformBufferOrNull())
         case GLenum(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT):
             return WebCore.webGLAnyInt(intParameter(pname))
         case GLenum(GL_UNPACK_IMAGE_HEIGHT):
@@ -4149,11 +4153,11 @@ extension WebCore.WebGL2RenderingContext {
             GLenum(GL_UNIFORM_BUFFER_SIZE), GLenum(GL_UNIFORM_BUFFER_START):
             return WebCore.webGLAnyLongLong(CLongLong(liveGraphicsContextGL.getInteger64i(target, index)))
         case GLenum(GL_UNIFORM_BUFFER_BINDING):
-            if Int(index) >= Int(m_boundIndexedUniformBuffers.size()) {
+            if Int(index) >= Int(boundIndexedUniformBufferCount()) {
                 reportGLError(GLenum(GL_INVALID_VALUE), ASCIILiteral("getIndexedParameter"), ASCIILiteral("index out of range"))
                 return WebCore.webGLAnyNull()
             }
-            return WebCore.webGLAnyNullableBuffer(m_boundIndexedUniformBuffers[Int(index)].get())
+            return WebCore.webGLAnyNullableBuffer(boundIndexedUniformBufferOrNull(Int(index)))
         // OES_draw_buffers_indexed
         case GLenum(GL_BLEND_EQUATION_RGB), GLenum(GL_BLEND_EQUATION_ALPHA), GLenum(GL_BLEND_SRC_RGB),
             GLenum(GL_BLEND_SRC_ALPHA), GLenum(GL_BLEND_DST_RGB), GLenum(GL_BLEND_DST_ALPHA), GLenum(GL_COLOR_WRITEMASK):
@@ -4254,12 +4258,12 @@ extension WebCore.WebGL2RenderingContext {
 
 // MARK: - WebGLRenderingContext
 
-// The WebGL 1 context's members that read m_activeQuery, which Swift sees only in the file that SWIFT_PRIVATE_FILEID
-// names, this one.
+// The WebGL 1 context's members that use the active timer query, which Swift sees only in the file that
+// SWIFT_PRIVATE_FILEID names, this one.
 extension WebCore.WebGLRenderingContext {
     /// Whether the query is the active one.
     private func isActiveQuery(_ query: WebCore.WebGLTimerQueryEXT) -> Bool {
-        guard let active = m_activeQuery.get() else {
+        guard let active = activeTimerQueryOrNull() else {
             return false
         }
         return active.isSameObject(query)
@@ -4281,7 +4285,7 @@ extension WebCore.WebGLRenderingContext {
             return
         }
         if isActiveQuery(query) {
-            m_activeQuery.set(WebCore.RefPtrWebGLTimerQueryEXT())
+            setActiveTimerQuery(held, WebCore.RefPtrWebGLTimerQueryEXT())
             assert(query.target() == GLenum(GL_TIME_ELAPSED_EXT))
             liveGraphicsContextGL.endQueryEXT(GLenum(GL_TIME_ELAPSED_EXT))
         }
@@ -4310,11 +4314,11 @@ extension WebCore.WebGLRenderingContext {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("query type does not match target"))
             return
         }
-        if m_activeQuery.get() != nil {
+        if activeTimerQueryOrNull() != nil {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("query object of target is already active"))
             return
         }
-        m_activeQuery.set(WebCore.RefPtrWebGLTimerQueryEXT(query))
+        setActiveTimerQuery(held, WebCore.RefPtrWebGLTimerQueryEXT(query))
         liveGraphicsContextGL.beginQueryEXT(target, query.object())
     }
 
@@ -4329,12 +4333,12 @@ extension WebCore.WebGLRenderingContext {
             reportGLError(GLenum(GL_INVALID_ENUM), functionName, ASCIILiteral("invalid target"))
             return WebCore.RefPtrWebGLTimerQueryEXT()
         }
-        guard let active = m_activeQuery.get() else {
+        guard let active = activeTimerQueryOrNull() else {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("query object of target is not active"))
             return WebCore.RefPtrWebGLTimerQueryEXT()
         }
         liveGraphicsContextGL.endQueryEXT(target)
-        m_activeQuery.set(WebCore.RefPtrWebGLTimerQueryEXT())
+        setActiveTimerQuery(held, WebCore.RefPtrWebGLTimerQueryEXT())
         return WebCore.RefPtrWebGLTimerQueryEXT(active)
     }
 
@@ -4349,7 +4353,7 @@ extension WebCore.WebGLRenderingContext {
         switch pname {
         case GLenum(GL_CURRENT_QUERY_EXT):
             if target == GLenum(GL_TIME_ELAPSED_EXT) {
-                return WebCore.webGLAnyNullableTimerQueryEXT(m_activeQuery.get())
+                return WebCore.webGLAnyNullableTimerQueryEXT(activeTimerQueryOrNull())
             }
             return WebCore.webGLAnyNull()
         case GLenum(GL_QUERY_COUNTER_BITS_EXT):
