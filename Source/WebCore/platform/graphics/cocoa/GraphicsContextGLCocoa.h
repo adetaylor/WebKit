@@ -91,11 +91,11 @@ public:
 #if ENABLE(MEDIA_STREAM) || ENABLE(WEB_CODECS)
     RefPtr<VideoFrame> surfaceBufferToVideoFrame(SurfaceBuffer) final;
 #endif
-    RefPtr<PixelBuffer> readCompositedResults() final;
+    RefPtrPixelBuffer readCompositedResults() final;
     void setDrawingBufferColorSpace(ColorSpace) final;
     void prepareForDisplay() override;
 
-    RefPtr<NativeImage> copyNativeImage(SurfaceBuffer) override;
+    RefPtrNativeImage copyNativeImage(SurfaceBuffer) override;
 
     // Prepares current frame for display. The `finishedSignal` will be invoked once the frame has finished rendering.
     void prepareForDisplayWithFinishedSignal(Function<void()> finishedSignal);
