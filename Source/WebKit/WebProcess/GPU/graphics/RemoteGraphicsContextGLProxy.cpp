@@ -110,50 +110,6 @@ void RemoteGraphicsContextGLProxy::initializeIPC(Ref<IPC::StreamClientConnection
 
 }
 
-bool RemoteGraphicsContextGLProxy::enableExtension(GCGLExtension extension)
-{
-    if (m_knownActiveExtensions.contains(extension))
-        return true;
-    waitUntilInitialized();
-    if (!m_requestableExtensions.contains(extension))
-        return false;
-    m_knownActiveExtensions.add(extension);
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGL::EnsureExtensionEnabled(std::to_underlying(extension)));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
-    return true;
-}
-
-std::optional<size_t> RemoteGraphicsContextGLProxy::estimatedMemoryCostFromIPC(RemoteGraphicsContextGLMemoryCost memoryCost)
-{
-    if (!memoryCost || *memoryCost > std::numeric_limits<size_t>::max())
-        return std::nullopt;
-    return static_cast<size_t>(*memoryCost);
-}
-
-void RemoteGraphicsContextGLProxy::initialize(const RemoteGraphicsContextGLInitializationState& initializationState)
-{
-    setContextAttributes(initializationState.attributes);
-    m_knownActiveExtensions = EnumSet<GCGLExtension>::fromRaw(initializationState.knownActiveExtensions);
-    m_requestableExtensions = EnumSet<GCGLExtension>::fromRaw(initializationState.requestableExtensions);
-    m_maxCombinedTextureImageUnits = initializationState.maxCombinedTextureImageUnits;
-    m_maxVertexAttribs = initializationState.maxVertexAttribs;
-    m_maxTextureSize = initializationState.maxTextureSize;
-    m_maxCubeMapTextureSize = initializationState.maxCubeMapTextureSize;
-    m_maxRenderbufferSize = initializationState.maxRenderbufferSize;
-    m_maxViewportDims = initializationState.maxViewportDims;
-    m_maxDrawingBufferSize = initializationState.maxDrawingBufferSize;
-    m_maxSamples = initializationState.maxSamples;
-    m_maxTransformFeedbackSeparateAttribs = initializationState.maxTransformFeedbackSeparateAttribs;
-    m_maxUniformBufferBindings = initializationState.maxUniformBufferBindings;
-    m_uniformBufferOffsetAlignment = initializationState.uniformBufferOffsetAlignment;
-    m_max3DTextureSize = initializationState.max3DTextureSize;
-    m_maxArrayTextureLayers = initializationState.maxArrayTextureLayers;
-    m_estimatedMemoryCost = estimatedMemoryCostFromIPC(initializationState.estimatedMemoryCost);
-}
-
 RefPtr<NativeImage> RemoteGraphicsContextGLProxy::copyNativeImage(SurfaceBuffer buffer)
 {
     if (isContextLost()) [[unlikely]]
@@ -243,29 +199,12 @@ bool RemoteGraphicsContextGLProxy::copyTextureFromVideoFrame(WebCore::VideoFrame
 #endif
 }
 
-std::optional<GraphicsContextGL::VideoUploadRecord> RemoteGraphicsContextGLProxy::lastVideoUploadForTesting()
-{
 #if PLATFORM(COCOA)
-    if (!m_lastVideoUploadWasSentForTesting)
-        return m_lastVideoUploadForTesting;
-    // The GPU process rejects the test-only messages, and the sender with them, unless AllowTestOnlyIPC is set.
-    if (isContextLost() || !WebProcess::singleton().sharedPreferencesForWebProcessValue().allowTestOnlyIPC)
-        return std::nullopt;
-    auto sendResult = sendSync(Messages::RemoteGraphicsContextGLCompanion::GetLastVideoUploadForTesting());
-    if (!sendResult.succeeded()) {
-        markContextLost();
-        return std::nullopt;
-    }
-    auto [record] = sendResult.takeReply();
-    // The stream is ordered, so the GPU process has handled every call sent so far.
-    if (record.sequence != m_videoUploadsSentForTesting)
-        return std::nullopt;
-    record.sequence = m_lastVideoUploadForTesting.sequence;
-    return record;
-#else
-    return GraphicsContextGL::lastVideoUploadForTesting();
-#endif
+bool RemoteGraphicsContextGLProxy::webProcessAllowsTestOnlyIPC()
+{
+    return WebProcess::singleton().sharedPreferencesForWebProcessValue().allowTestOnlyIPC;
 }
+#endif
 
 RefPtr<NativeImage> RemoteGraphicsContextGLProxy::videoFrameToNativeImage(WebCore::VideoFrame& frame)
 {

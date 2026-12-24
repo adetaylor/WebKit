@@ -897,50 +897,11 @@ void WebGL2RenderingContext::beginTransformFeedback(GCGLenum primitiveMode)
     beginTransformFeedbackBody(WebGLObjectGraphLockHeld { locker, objectGraphLock() }, primitiveMode);
 }
 
-RefPtr<WebGLActiveInfo> WebGL2RenderingContext::getTransformFeedbackVarying(WebGLProgram& program, GCGLuint index)
-{
-    if (isContextLost())
-        return nullptr;
-    if (!validateWebGLObject("getTransformFeedbackVarying"_s, program))
-        return nullptr;
-    if (!program.linkStatus()) {
-        synthesizeGLError(GraphicsContextGL::INVALID_OPERATION, "getTransformFeedbackVarying"_s, "program not linked"_s);
-        return nullptr;
-    }
-    auto info = protect(graphicsContextGL())->getTransformFeedbackVarying(program.object(), index);
-    if (!info)
-        return nullptr;
-    return WebGLActiveInfo::create(String::fromUTF8(info->name.span()), info->type, info->size);
-}
-
 bool WebGL2RenderingContext::setIndexedBufferBinding(ASCIILiteral functionName, GCGLenum target, GCGLuint index, RefPtr<WebGLBuffer> buffer)
 {
     Locker locker { objectGraphLock() };
 
     return setIndexedBufferBindingBody(WebGLObjectGraphLockHeld { locker, objectGraphLock() }, functionName, target, index, WTF::move(buffer));
-}
-
-Vector<bool> WebGL2RenderingContext::getIndexedBooleanArrayParameter(GCGLenum pname, GCGLuint index)
-{
-    ASSERT(pname == GraphicsContextGL::COLOR_WRITEMASK);
-    std::array<GCGLint, 4> value;
-    RELEASE_ASSERT(m_context);
-    protect(graphicsContextGL())->getIntegeri_v(pname, index, value);
-    return Vector<bool>(4, [&](size_t i) -> bool {
-        return value[i];
-    });
-}
-
-std::optional<Vector<GCGLuint>> WebGL2RenderingContext::getUniformIndices(WebGLProgram& program, Vector<String> names)
-{
-    if (isContextLost())
-        return std::nullopt;
-    if (!validateWebGLObject("getUniformIndices"_s, program))
-        return std::nullopt;
-    auto& uniformIndices = program.uniformIndices();
-    return names.map([&](const String& uniformName) -> GCGLuint {
-        return uniformIndices.getOptional(uniformName).value_or(GraphicsContextGL::INVALID_INDEX);
-    });
 }
 
 WebGLAny WebGL2RenderingContext::getActiveUniforms(WebGLProgram& program, Vector<GCGLuint> uniformIndices, GCGLenum pname)
@@ -997,32 +958,6 @@ WebGLAny WebGL2RenderingContext::getActiveUniforms(WebGLProgram& program, Vector
     }
 }
 
-WebGLAny WebGL2RenderingContext::getActiveUniformBlockParameter(WebGLProgram& program, GCGLuint uniformBlockIndex, GCGLenum pname)
-{
-    if (isContextLost())
-        return nullptr;
-    if (!validateWebGLObject("getActiveUniformBlockParameter"_s, program))
-        return nullptr;
-    switch (pname) {
-    case GraphicsContextGL::UNIFORM_BLOCK_BINDING:
-    case GraphicsContextGL::UNIFORM_BLOCK_DATA_SIZE:
-    case GraphicsContextGL::UNIFORM_BLOCK_ACTIVE_UNIFORMS:
-        return static_cast<GCGLuint>(protect(graphicsContextGL())->getActiveUniformBlocki(program.object(), uniformBlockIndex, pname));
-    case GraphicsContextGL::UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES: {
-        RefPtr context = m_context;
-        GCGLint size = context->getActiveUniformBlocki(program.object(), uniformBlockIndex, GraphicsContextGL::UNIFORM_BLOCK_ACTIVE_UNIFORMS);
-        Vector<GCGLint> params(FillWith { }, size, 0);
-        context->getActiveUniformBlockiv(program.object(), uniformBlockIndex, pname, params);
-        return toWebGLAny(Uint32Array::tryCreate(spanReinterpretCast<const GCGLuint>(params.span())));
-    }
-    case GraphicsContextGL::UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER:
-    case GraphicsContextGL::UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER:
-        return static_cast<bool>(protect(graphicsContextGL())->getActiveUniformBlocki(program.object(), uniformBlockIndex, pname));
-    default:
-        synthesizeGLError(GraphicsContextGL::INVALID_ENUM, "getActiveUniformBlockParameter"_s, "invalid parameter name"_s);
-        return nullptr;
-    }
-}
 
 void WebGL2RenderingContext::deleteVertexArray(RefPtr<WebGLVertexArrayObject> arrayObject)
 {

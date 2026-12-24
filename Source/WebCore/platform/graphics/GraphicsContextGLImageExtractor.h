@@ -32,13 +32,42 @@
 #include "PlatformImage.h"
 #include <wtf/MallocSpan.h>
 #include <wtf/SwiftBridging.h>
+#if USE(CG)
+#include <wtf/cf/VectorCF.h>
+#endif
 
 namespace WebCore {
+
+#if USE(CG)
+// What the Swift extractCGImage() makes of a CGImage, for the extractor to copy into its members. Meaningful only if succeeded.
+struct GraphicsContextGLExtractedCGImage {
+    RetainPtr<CFDataRef> pixelData;
+    unsigned width { 0 };
+    unsigned height { 0 };
+    unsigned sourceUnpackAlignment { 0 };
+    GraphicsContextGL::DataFormat sourceFormat { GraphicsContextGL::DataFormat::NumFormats };
+    GraphicsContextGL::AlphaOp alphaOp { GraphicsContextGL::AlphaOp::DoNothing };
+    size_t bytesPerRow { 0 };
+    bool succeeded { false };
+    bool needsOpaqueAlpha { false };
+
+    // So that Swift can store and read the pixels, as it cannot build a RetainPtr.
+    // FIXME: Remove once Swift builds a RetainPtr.
+    void setPixelData(CFDataRef data) { pixelData = data; }
+    std::span<const uint8_t> pixelBytes() LIFETIME_BOUND
+    {
+        if (!pixelData)
+            return { };
+        return span(pixelData.get());
+    }
+};
+#endif
 
 class SWIFT_PRIVATE_FILEID("WebCore/GraphicsContextGLImageExtractor.swift") GraphicsContextGLImageExtractor {
 public:
     using DataFormat = GraphicsContextGL::DataFormat;
     using AlphaOp = GraphicsContextGL::AlphaOp;
+    using OptionalAlphaPremultiplication = std::optional<AlphaPremultiplication>;
 
     // sourceAlphaPremultiplication states the premultiplication of the native image contents:
     //  - A value means the caller knows the premultiplication, e.g. because the contents were drawn
@@ -72,7 +101,7 @@ private:
     // Each platform must provide an implementation of this method.
     // Extracts the image and keeps track of its status, such as width, height, Source Alignment, format and AlphaOp etc,
     // needs to lock the resources or relevant data if needed and returns true upon success
-    bool extractImage(std::optional<AlphaPremultiplication> sourceAlphaPremultiplication, bool premultiplyAlpha);
+    bool extractImage(OptionalAlphaPremultiplication sourceAlphaPremultiplication, bool premultiplyAlpha);
 
     // The alpha op that converts contents of sourceAlphaPremultiplication to the premultiplication
     // the upload needs. Contents without a meaningful alpha channel must use AlphaOp::DoNothing
@@ -85,7 +114,13 @@ private:
     NODELETE static bool formatUsesAlpha(GCGLenum format);
 
 #if USE(CG)
-    bool makeAlphaChannelOpaque(size_t sourceBytesPerRow, bool pixelsAreConvertedRGBA8);
+    // Swift's extractCGImage() makes the extracted image; extractImage() copies it into the members.
+    // FIXME: Remove once the constructor moves to Swift.
+    static GraphicsContextGLExtractedCGImage extractCGImage(CGImageRef, OptionalAlphaPremultiplication sourceAlphaPremultiplication, bool premultiplyAlpha);
+
+    // Stays C++ until WebGL's release logging can be called from Swift.
+    // FIXME: Move to Swift with the logging, with its two RELEASE_LOG_ERRORs.
+    bool makeAlphaChannelOpaque(size_t sourceBytesPerRow);
 #endif
 
 #if USE(CAIRO)
