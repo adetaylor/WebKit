@@ -898,14 +898,19 @@ extension WebKit.WebSWClientConnection {
             Self.completeFocus(callback, .init())
             return
         }
+        let mainActorCallback = MainActorBox(callback)
         loader.whenDocumentIsCreated(
-            consuming: .init { doc in
-                guard let doc else {
-                    var fn = callback.take()
-                    fn.callAsFunction(consuming: .init())
-                    return
+            consuming: .init { createdDocument in
+                let documentIdentifier = createdDocument?.identifier()
+                MainActor.assumeIsolated {
+                    let callback = mainActorCallback.value
+                    guard let documentIdentifier, let doc = Self.documentForIdentifier(documentIdentifier) else {
+                        var fn = callback.take()
+                        fn.callAsFunction(consuming: .init())
+                        return
+                    }
+                    Self.queueFocusTask(doc, callback)
                 }
-                Self.queueFocusTask(doc, callback)
             }
         )
     }

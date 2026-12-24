@@ -22,6 +22,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import CoreFoundation
+internal import WebCore
 import WebKit_Internal
 import wtf
 
@@ -131,6 +132,15 @@ private let serverConnectionStates = MainActorStateTable<WebSWServerConnectionSt
 private let registrationStoreStates = MainActorStateTable { WebSWRegistrationStoreState() }
 @MainActor
 private let originStoreStates = MainActorStateTable { WebSWOriginStoreState() }
+
+@MainActor
+internal final class MainActorBox<Value> {
+    let value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
+}
 
 internal final class NonCopyableBox<T: ~Copyable> {
     private var value: T?
@@ -817,30 +827,25 @@ extension WebKit.WebSWServerConnection {
                         )
                     }
 
-                    server.runServiceWorkerIfNecessary(
-                        workerID,
-                        .init(
-                            consuming: .init { contextConnection in
-                                guard let protectedThis = weakThis.get() else {
-                                    task.cannotHandle()
-                                    return
-                                }
-                                guard let webContext = Self.asWebSWServerToContextConnection(contextConnection) else {
-                                    WebKit.LogChannel.ServiceWorker().releaseLog
-                                        .error(
-                                            "\(protectedThis.logPrefix, privacy: .public)startFetch: fetchIdentifier=\(task.fetchIdentifier().toUInt64()) DidNotHandle because failed to run service worker"
-                                        )
-                                    task.cannotHandle()
-                                    return
-                                }
-                                WebKit.LogChannel.ServiceWorker().releaseLog
-                                    .log(
-                                        "\(protectedThis.logPrefix, privacy: .public)startFetch: Starting fetch \(task.fetchIdentifier().toUInt64()) via service worker \(workerID.toUInt64())"
-                                    )
-                                webContext.startFetch(task)
-                            }
-                        )
-                    )
+                    server.runServiceWorkerIfNecessary(workerID) { contextConnection in
+                        guard let protectedThis = weakThis.get() else {
+                            task.cannotHandle()
+                            return
+                        }
+                        guard let webContext = Self.asWebSWServerToContextConnection(contextConnection) else {
+                            WebKit.LogChannel.ServiceWorker().releaseLog
+                                .error(
+                                    "\(protectedThis.logPrefix, privacy: .public)startFetch: fetchIdentifier=\(task.fetchIdentifier().toUInt64()) DidNotHandle because failed to run service worker"
+                                )
+                            task.cannotHandle()
+                            return
+                        }
+                        WebKit.LogChannel.ServiceWorker().releaseLog
+                            .log(
+                                "\(protectedThis.logPrefix, privacy: .public)startFetch: Starting fetch \(task.fetchIdentifier().toUInt64()) via service worker \(workerID.toUInt64())"
+                            )
+                        webContext.startFetch(task)
+                    }
                 }
             )
         )
@@ -1135,44 +1140,39 @@ extension WebKit.WebSWServerConnection {
         let blobURLsInFlight =
             m_networkConnectionToWebProcess.get()?.retainBlobURLsWhileMessageIsInFlight(urls) ?? WTF.CompletionHandlerCallingScope()
         let blobScopeBox = NonCopyableBox(consuming: blobURLsInFlight)
-        server.runServiceWorkerIfNecessary(
-            destinationID,
-            .init(
-                consuming: .init { contextConnection in
-                    guard let webContext = Self.asWebSWServerToContextConnection(contextConnection),
-                        let networkProcess = self.protectedNetworkProcess().get(),
-                        let contextIPC = webContext.ipcConnection()
-                    else { return }
-                    for i in 0..<decodedMessage.transferredPorts.size() {
-                        Self.recordPendingTransferDestination(
-                            networkProcess,
-                            decodedMessage.transferredPorts[i].first,
-                            webContext.webProcessIdentifier()
-                        )
-                    }
-                    let scope = blobScopeBox.take()
-                    if !Bool(fromCxx: scope) {
-                        Messages.WebSWContextManagerConnection.sendPostMessageToServiceWorker(
-                            contextIPC,
-                            0,
-                            destinationID,
-                            decodedMessage,
-                            sourceData
-                        )
-                        return
-                    }
-                    let scopeBox = NonCopyableBox(consuming: scope)
-                    _ = Messages.WebSWContextManagerConnection.sendWithAsyncReplyPostMessageToServiceWorkerAndNotifyWhenDispatched(
-                        contextIPC,
-                        0,
-                        destinationID,
-                        decodedMessage,
-                        sourceData,
-                        WTF.VoidCompletionHandler { _ = scopeBox.take() }
-                    )
-                }
+        server.runServiceWorkerIfNecessary(destinationID) { contextConnection in
+            guard let webContext = Self.asWebSWServerToContextConnection(contextConnection),
+                let networkProcess = self.protectedNetworkProcess().get(),
+                let contextIPC = webContext.ipcConnection()
+            else { return }
+            for i in 0..<decodedMessage.transferredPorts.size() {
+                Self.recordPendingTransferDestination(
+                    networkProcess,
+                    decodedMessage.transferredPorts[i].first,
+                    webContext.webProcessIdentifier()
+                )
+            }
+            let scope = blobScopeBox.take()
+            if !Bool(fromCxx: scope) {
+                Messages.WebSWContextManagerConnection.sendPostMessageToServiceWorker(
+                    contextIPC,
+                    0,
+                    destinationID,
+                    decodedMessage,
+                    sourceData
+                )
+                return
+            }
+            let scopeBox = NonCopyableBox(consuming: scope)
+            _ = Messages.WebSWContextManagerConnection.sendWithAsyncReplyPostMessageToServiceWorkerAndNotifyWhenDispatched(
+                contextIPC,
+                0,
+                destinationID,
+                decodedMessage,
+                sourceData,
+                WTF.VoidCompletionHandler { _ = scopeBox.take() }
             )
-        )
+        }
     }
 
     private func extractValidatedTopOrigin(_ untrusted: Self.UntrustedSecurityOriginData) -> WebCore.SecurityOriginData? {
@@ -1509,29 +1509,31 @@ extension WebKit.WebSWServerConnection {
     ) {
         let recordID = IPC.takeDecoded(recordIdentifier)
         let callbackID = IPC.takeDecoded(callbackIdentifier)
-        let weakThis = WebKit.WebSWServerConnection.WeakSelf(self, .Yes)
+        let weakThis = MainActorBox(WebKit.WebSWServerConnection.WeakSelf(self, .Yes))
         retrieveRecordResponseBody(
             recordID,
             .init(
                 consuming: .init { result in
-                    guard let protectedThis = weakThis.get() else { return }
-                    if !result.has_value() {
-                        Messages.WebSWClientConnection.sendNotifyRecordResponseBodyEnd(
+                    MainActor.assumeIsolated {
+                        guard let protectedThis = weakThis.value.get() else { return }
+                        if !result.has_value() {
+                            Messages.WebSWClientConnection.sendNotifyRecordResponseBodyEnd(
+                                protectedThis.m_contentConnection.get(),
+                                0,
+                                callbackID,
+                                WebCore.SWClientConnection.expectedResponseBodyError(result)
+                            )
+                            return
+                        }
+                        let buffer = WebCore.SWClientConnection.expectedResponseBodyBuffer(result)
+                        let ref = buffer.map { IPC.SharedBufferReference($0) } ?? IPC.SharedBufferReference()
+                        Messages.WebSWClientConnection.sendNotifyRecordResponseBodyChunk(
                             protectedThis.m_contentConnection.get(),
                             0,
                             callbackID,
-                            WebCore.SWClientConnection.expectedResponseBodyError(result)
+                            ref
                         )
-                        return
                     }
-                    let buffer = WebCore.SWClientConnection.expectedResponseBodyBuffer(result)
-                    let ref = buffer.map { IPC.SharedBufferReference($0) } ?? IPC.SharedBufferReference()
-                    Messages.WebSWClientConnection.sendNotifyRecordResponseBodyChunk(
-                        protectedThis.m_contentConnection.get(),
-                        0,
-                        callbackID,
-                        ref
-                    )
                 }
             )
         )

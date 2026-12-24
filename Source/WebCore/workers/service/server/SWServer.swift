@@ -3393,6 +3393,14 @@ extension WebCore.SWServer {
     }
 
     @MainActor
+    public func runServiceWorkerIfNecessary(
+        _ identifier: WebCore.ServiceWorkerIdentifier,
+        onMainActor callback: @escaping @MainActor (WebCore.SWServerToContextConnection?) -> Void
+    ) {
+        runServiceWorkerIfNecessarySwift(identifier, SWRunWorkerCallback(callback))
+    }
+
+    @MainActor
     private func runServiceWorkerIfNecessarySwift(
         _ identifier: WebCore.ServiceWorkerIdentifier,
         _ callback: SWRunWorkerCallback
