@@ -296,14 +296,7 @@ extension WebCore.SWClientConnection {
         guard let contextIdentifier = lookupJobSource(jobIdentifier, isJobComplete: true) else {
             return
         }
-        let isolatedException = exceptionData.isolatedCopy()
-        _ = Self.dispatchToJob(
-            contextIdentifier,
-            jobIdentifier,
-            consuming: .init { job in
-                job.get().failedWithException(isolatedException.toException())
-            }
-        )
+        _ = Self.dispatchExceptionToJob(contextIdentifier, jobIdentifier, exceptionData)
     }
 
     /// Implements `registrationJobResolvedInServer(_:_:_:)`.
@@ -317,14 +310,7 @@ extension WebCore.SWClientConnection {
         let registrationKey = registrationData.key
         let isPosted: Bool
         if let contextIdentifier = lookupJobSource(jobIdentifier, isJobComplete: true) {
-            let isolatedData = WebCore.ServiceWorkerRegistrationData.isolatedCopyOf(registrationData)
-            isPosted = Self.dispatchToJob(
-                contextIdentifier,
-                jobIdentifier,
-                consuming: .init { job in
-                    job.get().resolvedWithRegistration(isolatedData, shouldNotifyWhenResolved)
-                }
-            )
+            isPosted = Self.dispatchRegistrationToJob(contextIdentifier, jobIdentifier, registrationData, shouldNotifyWhenResolved)
         } else {
             isPosted = false
         }
@@ -486,13 +472,10 @@ extension WebCore.SWClientConnection {
         }
         for (rawJobID, contextIdentifier) in jobSources {
             let jobIdentifier = WebCore.ServiceWorkerJobIdentifier(rawJobID)
-            let internalError = WebCore.ExceptionData(code: .TypeError, message: WTF.String("Internal error")).isolatedCopy()
-            _ = Self.dispatchToJob(
+            _ = Self.dispatchExceptionToJob(
                 contextIdentifier,
                 jobIdentifier,
-                consuming: .init { job in
-                    job.get().failedWithException(internalError.toException())
-                }
+                WebCore.ExceptionData(code: .TypeError, message: WTF.String("Internal error"))
             )
         }
     }

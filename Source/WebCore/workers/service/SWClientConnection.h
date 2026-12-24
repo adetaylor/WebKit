@@ -240,6 +240,8 @@ public:
     static void forEachDedicatedWorker(NOESCAPE const Function<Function<void(ScriptExecutionContext&)>()>&);
 
     static bool dispatchToJob(ServiceWorkerOrClientIdentifier, ServiceWorkerJobIdentifier, Function<void(Ref<ServiceWorkerJob>)>&&);
+    static bool dispatchExceptionToJob(ServiceWorkerOrClientIdentifier, ServiceWorkerJobIdentifier, ExceptionData);
+    static bool dispatchRegistrationToJob(ServiceWorkerOrClientIdentifier, ServiceWorkerJobIdentifier, ServiceWorkerRegistrationData, ShouldNotifyWhenResolved);
     static void postMessageToClient(ScriptExecutionContextIdentifier, MessageWithMessagePorts, ServiceWorkerData, SecurityOriginData, CompletionHandlerCallingScopeArgument);
     static void broadcastContainerUpdate(bool includeServiceWorkers, ContainerBroadcast);
     static void updateControllerForClient(ScriptExecutionContextIdentifier, const OptionalServiceWorkerData&);

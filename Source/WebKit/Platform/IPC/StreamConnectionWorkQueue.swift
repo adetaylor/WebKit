@@ -131,7 +131,7 @@ extension IPC.StreamConnectionWorkQueue {
             )
         }
         previousCleanupFunction = nil
-        if var immediate = immediateCleanupFunction.take()?.take() {
+        if let immediate = immediateCleanupFunction.take()?.take() {
             if Bool(fromCxx: immediate) {
                 immediate()
             }
