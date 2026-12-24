@@ -62,6 +62,8 @@ public:
         return [result isKindOfClass:NSString.class] ? std::string([(NSString *)result UTF8String]) : std::string("error: the script returned no string");
     }
 
+    void pump() { Util::spinRunLoop(10); }
+
 private:
     RetainPtr<TestWKWebView> m_webView;
 };
@@ -119,6 +121,18 @@ TEST(WebGLBench, ConformanceMixOverIPC)
 {
     OverIPCHost host;
     runShape(host, conformanceMix, Path::OverIPC);
+}
+
+TEST(WebGLBench, ImageSourceUploadsOverIPC)
+{
+    OverIPCHost host;
+    runShape(host, imageSourceUploads, Path::OverIPC);
+}
+
+TEST(WebGLBench, QueryMixOverIPC)
+{
+    OverIPCHost host;
+    runShape(host, queryMix, Path::OverIPC);
 }
 
 } // namespace TestWebKitAPI
