@@ -178,7 +178,7 @@ private func runBgFetchInitCallbacks(_ ids: [UInt64]) {
 }
 
 private struct BackgroundFetchInformation {
-    let origin: WebCore.ClientOrigin
+    let origin: MainActorBox<WebCore.ClientOrigin>
     let scope: Swift.String
     let identifier: Swift.String
 }
@@ -283,6 +283,7 @@ extension WebKit.BackgroundFetchStoreImpl {
         backgroundFetchStoreImplStates.remove(for: swiftKey())
     }
 
+    @MainActor
     private func registerFetch(
         _ origin: WebCore.ClientOrigin,
         _ key: WebCore.ServiceWorkerRegistrationKey,
@@ -295,12 +296,9 @@ extension WebKit.BackgroundFetchStoreImpl {
         let storageID = fetchStorageIdentifier.description
         let fetchKey = BackgroundFetchKey(scope: scope, identifier: id)
 
+        let information = BackgroundFetchInformation(origin: MainActorBox(origin), scope: scope, identifier: id)
         backgroundFetchStoreImplStates.withState(for: swiftKey()) { state in
-            state.filenameToFetch[storageID] = BackgroundFetchInformation(
-                origin: origin,
-                scope: scope,
-                identifier: id
-            )
+            state.filenameToFetch[storageID] = information
             state.perClientOriginFetches[originKey]?.fetchToFilenames[fetchKey] = storageID
         }
     }
@@ -367,26 +365,34 @@ extension WebKit.BackgroundFetchStoreImpl {
         WebKit.callOnMainRunLoopHandler(consuming: callback)
     }
 
+    @MainActor
     private func dispatchInitializeOnWorkQueue(
         _ origin: WebCore.ClientOrigin,
         _ manager: WebKit.NetworkStorageManager
     ) {
+        let finish: @MainActor (WebKit.BackgroundFetchStoreManager.StoredFetches) -> Void = { [self] fetches in
+            finishInitializeOrigin(origin, fetches, manager)
+        }
         dispatchToBackgroundFetchManager(
             origin,
-            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { [self] bgManager in
+            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 guard let bgManager else {
                     Self.dispatchToMainRunLoop(
-                        .init { [self] in
-                            finishInitializeOrigin(origin, WebKit.BackgroundFetchStoreManager.StoredFetches(), manager)
+                        .init {
+                            MainActor.assumeIsolated {
+                                finish(WebKit.BackgroundFetchStoreManager.StoredFetches())
+                            }
                         }
                     )
                     return
                 }
                 bgManager.initializeFetches(
-                    consuming: .init { [self] fetches in
+                    consuming: .init { fetches in
                         Self.dispatchToMainRunLoop(
-                            .init { [self] in
-                                finishInitializeOrigin(origin, fetches, manager)
+                            .init {
+                                MainActor.assumeIsolated {
+                                    finish(fetches)
+                                }
                             }
                         )
                     }
@@ -395,6 +401,7 @@ extension WebKit.BackgroundFetchStoreImpl {
         )
     }
 
+    @MainActor
     private func finishInitializeOrigin(
         _ origin: WebCore.ClientOrigin,
         _ fetches: WebKit.BackgroundFetchStoreManager.StoredFetches,
@@ -413,11 +420,11 @@ extension WebKit.BackgroundFetchStoreImpl {
                     buffer,
                     Self.AddFetchCallback { [self] result in
                         if result.identifier.isEmpty() {
-                            let isolatedID = storageIdentifier.isolatedCopy()
+                            let storageIDUnits = storageIdentifier.utf16Units
                             dispatchToBackgroundFetchManager(
                                 origin,
                                 WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
-                                    bgManager?.clearFetch(isolatedID, consuming: .init {})
+                                    bgManager?.clearFetch(WTF.String(utf16Units: storageIDUnits), consuming: .init {})
                                 }
                             )
                             return
@@ -445,6 +452,7 @@ extension WebKit.BackgroundFetchStoreImpl {
 
     @cxx
     @implementation
+    @MainActor
     override func clearFetch(
         _ key: WebCore.ServiceWorkerRegistrationKey,
         _ identifier: WTF.String,
@@ -477,17 +485,21 @@ extension WebKit.BackgroundFetchStoreImpl {
         }
 
         let storageIDString = WTF.String(fetchStorageIdentifier)
-        let isolatedID = storageIDString.isolatedCopy()
+        let complete: @MainActor () -> Void = { [self] in
+            if let manager = m_manager.get().get() {
+                manager.notifyBackgroundFetchChange(storageIDString, .Removal)
+            }
+            reply.complete()
+        }
         dispatchToBackgroundFetchManager(
             origin,
-            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { [self] bgManager in
+            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 let finish = {
                     Self.dispatchToMainRunLoop(
-                        .init { [self] in
-                            if let manager = m_manager.get().get() {
-                                manager.notifyBackgroundFetchChange(storageIDString, .Removal)
+                        .init {
+                            MainActor.assumeIsolated {
+                                complete()
                             }
-                            reply.complete()
                         }
                     )
                 }
@@ -495,13 +507,14 @@ extension WebKit.BackgroundFetchStoreImpl {
                     finish()
                     return
                 }
-                bgManager.clearFetch(isolatedID, consuming: .init { finish() })
+                bgManager.clearFetch(WTF.String(fetchStorageIdentifier), consuming: .init { finish() })
             }
         )
     }
 
     @cxx
     @implementation
+    @MainActor
     override func clearAllFetches(
         _ key: WebCore.ServiceWorkerRegistrationKey,
         _ callback: WebKit.VoidCallbackArgument
@@ -537,29 +550,33 @@ extension WebKit.BackgroundFetchStoreImpl {
             return
         }
 
-        var cxxIdentifiers = WebCore.ServiceWorkerStringVector()
-        for storageID in removedIdentifiers {
-            cxxIdentifiers.append(consuming: WTF.String(storageID))
+        let complete: @MainActor () -> Void = { [self] in
+            if let manager = m_manager.get().get() {
+                for storageID in removedIdentifiers {
+                    manager.notifyBackgroundFetchChange(WTF.String(storageID), .Removal)
+                }
+            }
+            reply.complete()
         }
-
         dispatchToBackgroundFetchManager(
             origin,
-            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { [self] bgManager in
+            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 let finish = {
                     Self.dispatchToMainRunLoop(
-                        .init { [self] in
-                            if let manager = m_manager.get().get() {
-                                for storageID in removedIdentifiers {
-                                    manager.notifyBackgroundFetchChange(WTF.String(storageID), .Removal)
-                                }
+                        .init {
+                            MainActor.assumeIsolated {
+                                complete()
                             }
-                            reply.complete()
                         }
                     )
                 }
                 guard let bgManager else {
                     finish()
                     return
+                }
+                var cxxIdentifiers = WebCore.ServiceWorkerStringVector()
+                for storageID in removedIdentifiers {
+                    cxxIdentifiers.append(consuming: WTF.String(storageID))
                 }
                 bgManager.clearAllFetches(cxxIdentifiers, consuming: .init { finish() })
             }
@@ -568,6 +585,7 @@ extension WebKit.BackgroundFetchStoreImpl {
 
     @cxx
     @implementation
+    @MainActor
     override func storeFetch(
         _ key: WebCore.ServiceWorkerRegistrationKey,
         _ identifier: WTF.String,
@@ -607,23 +625,28 @@ extension WebKit.BackgroundFetchStoreImpl {
             isNew = true
             storageIDString = WebKit.BackgroundFetchStoreManager.createNewStorageIdentifier()
         }
-        let isolatedID = storageIDString.isolatedCopy()
+        let storageIDUnits = storageIDString.utf16Units
         let keyCopy = copy key
         let identifierCopy = copy identifier
+        let complete: @MainActor (WebCore.BackgroundFetchStore.StoreResult) -> Void = { [self] result in
+            if result == .OK {
+                if let manager = m_manager.get().get() {
+                    manager.notifyBackgroundFetchChange(storageIDString, isNew ? .Addition : .Update)
+                }
+                registerFetch(origin, keyCopy, identifierCopy, storageIDString)
+            }
+            reply.complete(result)
+        }
 
         dispatchToBackgroundFetchManager(
             origin,
-            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { [self] bgManager in
+            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 let finish: (WebCore.BackgroundFetchStore.StoreResult) -> Void = { result in
                     Self.dispatchToMainRunLoop(
-                        .init { [self] in
-                            if result == .OK {
-                                if let manager = m_manager.get().get() {
-                                    manager.notifyBackgroundFetchChange(storageIDString, isNew ? .Addition : .Update)
-                                }
-                                registerFetch(origin, keyCopy, identifierCopy, storageIDString)
+                        .init {
+                            MainActor.assumeIsolated {
+                                complete(result)
                             }
-                            reply.complete(result)
                         }
                     )
                 }
@@ -632,7 +655,7 @@ extension WebKit.BackgroundFetchStoreImpl {
                     return
                 }
                 bgManager.storeFetch(
-                    isolatedID,
+                    WTF.String(utf16Units: storageIDUnits),
                     downloadTotal,
                     uploadTotal,
                     responseBodyIndexToClear,
@@ -645,6 +668,7 @@ extension WebKit.BackgroundFetchStoreImpl {
 
     @cxx
     @implementation
+    @MainActor
     override func storeFetchResponseBodyChunk(
         _ key: WebCore.ServiceWorkerRegistrationKey,
         _ identifier: WTF.String,
@@ -671,18 +695,22 @@ extension WebKit.BackgroundFetchStoreImpl {
         }
 
         let storageIDString = WTF.String(existingID)
-        let isolatedID = storageIDString.isolatedCopy()
         let bufferCopy = copy data
+        let complete: @MainActor (WebCore.BackgroundFetchStore.StoreResult) -> Void = { [self] result in
+            if result == .OK, let manager = m_manager.get().get() {
+                manager.notifyBackgroundFetchChange(storageIDString, .Update)
+            }
+            reply.complete(result)
+        }
         dispatchToBackgroundFetchManager(
             origin,
-            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { [self] bgManager in
+            WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 let finish: (WebCore.BackgroundFetchStore.StoreResult) -> Void = { result in
                     Self.dispatchToMainRunLoop(
-                        .init { [self] in
-                            if result == .OK, let manager = m_manager.get().get() {
-                                manager.notifyBackgroundFetchChange(storageIDString, .Update)
+                        .init {
+                            MainActor.assumeIsolated {
+                                complete(result)
                             }
-                            reply.complete(result)
                         }
                     )
                 }
@@ -690,13 +718,19 @@ extension WebKit.BackgroundFetchStoreImpl {
                     finish(.InternalError)
                     return
                 }
-                bgManager.storeFetchResponseBodyChunk(isolatedID, index, bufferCopy, consuming: .init { result in finish(result) })
+                bgManager.storeFetchResponseBodyChunk(
+                    WTF.String(existingID),
+                    index,
+                    bufferCopy,
+                    consuming: .init { result in finish(result) }
+                )
             }
         )
     }
 
     @cxx
     @implementation
+    @MainActor
     override func retrieveResponseBody(
         _ key: WebCore.ServiceWorkerRegistrationKey,
         _ identifier: WTF.String,
@@ -721,19 +755,21 @@ extension WebKit.BackgroundFetchStoreImpl {
             return
         }
 
-        let isolatedID = WTF.String(existingID).isolatedCopy()
+        let complete: @MainActor (WebKit.SharedBufferRefPtr) -> Void = { buffer in
+            reply.complete(buffer)
+        }
         dispatchToBackgroundFetchManager(
             origin,
             WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 guard let bgManager else {
-                    Self.dispatchToMainRunLoop(.init { reply.complete(WebKit.SharedBufferRefPtr()) })
+                    Self.dispatchToMainRunLoop(.init { MainActor.assumeIsolated { complete(WebKit.SharedBufferRefPtr()) } })
                     return
                 }
                 bgManager.retrieveResponseBody(
-                    isolatedID,
+                    WTF.String(existingID),
                     index,
                     consuming: .init { buffer in
-                        Self.dispatchToMainRunLoop(.init { reply.complete(buffer) })
+                        Self.dispatchToMainRunLoop(.init { MainActor.assumeIsolated { complete(buffer) } })
                     }
                 )
             }
@@ -781,7 +817,7 @@ extension WebKit.BackgroundFetchStoreImpl {
                 return
             }
             let key = WebCore.ServiceWorkerRegistrationKey(
-                info.origin.topOrigin,
+                info.origin.value.topOrigin,
                 Self.makeURL(WTF.String(info.scope))
             )
             completion(key, WTF.String(info.identifier))
