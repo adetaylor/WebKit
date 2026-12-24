@@ -42,6 +42,7 @@ Ref<WebGLSync> WebGLSync::createLost()
 
 Ref<WebGLSync> WebGLSync::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->fenceSync(GraphicsContextGL::SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!object)
         return createLost();
