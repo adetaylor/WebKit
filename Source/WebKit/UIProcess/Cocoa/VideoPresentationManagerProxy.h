@@ -167,7 +167,7 @@ private:
 #endif
 };
 
-class VideoPresentationManagerProxy
+class SWIFT_PRIVATE_FILEID("WebKit/VideoPresentationManagerProxy.swift") VideoPresentationManagerProxy
     : public RefCounted<VideoPresentationManagerProxy>
     , public CanMakeWeakPtr<VideoPresentationManagerProxy>
     , private IPC::MessageReceiver {
@@ -230,6 +230,11 @@ private:
 
     template <typename Message> void sendToWebProcess(PlaybackSessionContextIdentifier, Message&&);
 
+    // For the Swift senders of the messages to VideoPresentationManager: the connection to the web process that holds the
+    // context's media element and the destination to send to, or null when nothing can be sent to it.
+    IPC::Connection* connectionToWebProcess(PlaybackSessionContextIdentifier, uint64_t& destinationID) const;
+    static uint64_t elementIdentifier(PlaybackSessionContextIdentifier contextId) { return contextId.object().toUInt64(); }
+
     typedef std::pair<Ref<VideoPresentationModelContext>, Ref<WebCore::PlatformVideoPresentationInterface>> ModelInterfacePair;
     ModelInterfacePair createModelAndInterface(PlaybackSessionContextIdentifier);
     const ModelInterfacePair& ensureModelAndInterface(PlaybackSessionContextIdentifier) LIFETIME_BOUND;
@@ -282,7 +287,7 @@ private:
     void textTrackRepresentationSetContentsScale(IPC::Connection&, WebCore::HTMLMediaElementIdentifier, float scale);
     void textTrackRepresentationSetHidden(IPC::Connection&, WebCore::HTMLMediaElementIdentifier, bool hidden);
     void setRequiresTextTrackRepresentation(PlaybackSessionContextIdentifier, bool);
-    void setTextTrackRepresentationBounds(PlaybackSessionContextIdentifier, const WebCore::IntRect&);
+    void setTextTrackRepresentationBounds(PlaybackSessionContextIdentifier, WebCore::IntRect);
 
 #if ENABLE(MEDIA_CONTROLS_CONTEXT_MENUS)
     void requestShowCaptionDisplaySettingsPreview(PlaybackSessionContextIdentifier, const String&);

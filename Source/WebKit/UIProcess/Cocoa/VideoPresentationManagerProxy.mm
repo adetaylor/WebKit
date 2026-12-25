@@ -219,6 +219,18 @@ void VideoPresentationManagerProxy::sendToWebProcess(PlaybackSessionContextIdent
     process->send(std::forward<Message>(message), page->webPageIDInProcess(*process));
 }
 
+IPC::Connection* VideoPresentationManagerProxy::connectionToWebProcess(PlaybackSessionContextIdentifier contextId, uint64_t& destinationID) const
+{
+    RefPtr page = m_page;
+    if (!page)
+        return nullptr;
+    RefPtr process = WebProcessProxy::processForIdentifier(contextId.processIdentifier());
+    if (!process || process->state() != AuxiliaryProcessProxy::State::Running)
+        return nullptr;
+    destinationID = page->webPageIDInProcess(*process).toUInt64();
+    return &process->connection();
+}
+
 #if PLATFORM(IOS_FAMILY) && !HAVE(AVKIT)
 
 RefPtr<VideoPresentationManagerProxy> VideoPresentationManagerProxy::create(WebPageProxy&)
@@ -1417,7 +1429,7 @@ void VideoPresentationManagerProxy::setRequiresTextTrackRepresentation(PlaybackS
     sendToWebProcess(contextId, Messages::VideoPresentationManager::SetRequiresTextTrackRepresentation(contextId.object(), requiresTextTrackRepresentation));
 }
 
-void VideoPresentationManagerProxy::setTextTrackRepresentationBounds(PlaybackSessionContextIdentifier contextId , const IntRect& bounds)
+void VideoPresentationManagerProxy::setTextTrackRepresentationBounds(PlaybackSessionContextIdentifier contextId , IntRect bounds)
 {
     sendToWebProcess(contextId, Messages::VideoPresentationManager::SetTextTrackRepresentationBounds(contextId.object(), bounds));
 }

@@ -254,7 +254,7 @@ private:
 #endif
 };
 
-class PlaybackSessionManagerProxy
+class SWIFT_PRIVATE_FILEID("WebKit/PlaybackSessionManagerProxy.swift") PlaybackSessionManagerProxy
     : public RefCounted<PlaybackSessionManagerProxy>
     , public CanMakeWeakPtr<PlaybackSessionManagerProxy>
     , private IPC::MessageReceiver {
@@ -289,6 +289,12 @@ private:
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
 
     template <typename Message> void sendToWebProcess(PlaybackSessionContextIdentifier, Message&&);
+
+    // For the Swift senders of the messages to PlaybackSessionManager: the connection to the web process that holds the
+    // context's media element and the destination to send to, or null when nothing can be sent to it.
+    IPC::Connection* connectionToWebProcess(PlaybackSessionContextIdentifier, uint64_t& destinationID) const;
+    IPC::Connection* connectionToMainFrameProcess(uint64_t& destinationID) const;
+    static uint64_t elementIdentifier(PlaybackSessionContextIdentifier contextId) { return contextId.object().toUInt64(); }
 
     typedef std::tuple<Ref<PlaybackSessionModelContext>, Ref<WebCore::PlatformPlaybackSessionInterface>> ModelInterfaceTuple;
     ModelInterfaceTuple createModelAndInterface(PlaybackSessionContextIdentifier);
@@ -368,7 +374,7 @@ private:
     void setMuted(PlaybackSessionContextIdentifier, bool);
     void setVolume(PlaybackSessionContextIdentifier, double);
     void setPlayingOnSecondScreen(PlaybackSessionContextIdentifier, bool);
-    void sendRemoteCommand(PlaybackSessionContextIdentifier, WebCore::PlatformMediaSession::RemoteControlCommandType, const WebCore::PlatformMediaSession::RemoteCommandArgument&);
+    void sendRemoteCommand(PlaybackSessionContextIdentifier, WebCore::PlatformMediaSession::RemoteControlCommandType, WebCore::PlatformMediaSession::RemoteCommandArgument);
     NODELETE void setVideoReceiverEndpoint(PlaybackSessionContextIdentifier, const WebCore::VideoReceiverEndpoint&, WebCore::VideoReceiverEndpointIdentifier);
     NODELETE void swapVideoReceiverEndpoints(PlaybackSessionContextIdentifier, PlaybackSessionContextIdentifier);
 #if HAVE(SPATIAL_TRACKING_LABEL)

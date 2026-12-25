@@ -626,6 +626,30 @@ void PlaybackSessionManagerProxy::sendToWebProcess(PlaybackSessionContextIdentif
     process->send(std::forward<Message>(message), page->webPageIDInProcess(*process));
 }
 
+IPC::Connection* PlaybackSessionManagerProxy::connectionToWebProcess(PlaybackSessionContextIdentifier contextId, uint64_t& destinationID) const
+{
+    RefPtr page = m_page;
+    if (!page)
+        return nullptr;
+    RefPtr process = WebProcessProxy::processForIdentifier(contextId.processIdentifier());
+    if (!process || process->state() != AuxiliaryProcessProxy::State::Running)
+        return nullptr;
+    destinationID = page->webPageIDInProcess(*process).toUInt64();
+    return &process->connection();
+}
+
+IPC::Connection* PlaybackSessionManagerProxy::connectionToMainFrameProcess(uint64_t& destinationID) const
+{
+    RefPtr page = m_page;
+    if (!page)
+        return nullptr;
+    Ref process = page->legacyMainFrameProcess();
+    if (process->state() != AuxiliaryProcessProxy::State::Running)
+        return nullptr;
+    destinationID = page->webPageIDInMainFrameProcess().toUInt64();
+    return &process->connection();
+}
+
 static Ref<PlatformPlaybackSessionInterface> playbackSessionInterface(WebPageProxy& page, PlaybackSessionModel& model)
 {
 #if HAVE(AVEXPERIENCECONTROLLER)
@@ -1052,7 +1076,7 @@ void PlaybackSessionManagerProxy::triggerCallToAction(PlaybackSessionContextIden
 }
 #endif
 
-void PlaybackSessionManagerProxy::sendRemoteCommand(PlaybackSessionContextIdentifier contextId, WebCore::PlatformMediaSession::RemoteControlCommandType command, const WebCore::PlatformMediaSession::RemoteCommandArgument& argument)
+void PlaybackSessionManagerProxy::sendRemoteCommand(PlaybackSessionContextIdentifier contextId, WebCore::PlatformMediaSession::RemoteControlCommandType command, WebCore::PlatformMediaSession::RemoteCommandArgument argument)
 {
     sendToWebProcess(contextId, Messages::PlaybackSessionManager::SendRemoteCommand(contextId.object(), command, argument));
 }
