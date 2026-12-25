@@ -244,7 +244,7 @@ private:
     bool m_shouldSuppressMediaSessionPauseActionOnInterruption { false };
 #endif
     bool m_needsYouTubeCaptionsQuirk { false };
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 String convertEnumerationToString(MediaSessionPlaybackState);
 String convertEnumerationToString(MediaSessionAction);
