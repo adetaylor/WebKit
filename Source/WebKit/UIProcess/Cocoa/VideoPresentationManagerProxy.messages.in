@@ -25,6 +25,8 @@
     DispatchedFrom=WebContent,
     DispatchedTo=UI,
     SharedPreferencesNeedsConnection,
+    SwiftImplementation,
+    SwiftSends=VideoPresentationManager,
     EnabledBy=VideoPresentationManagerEnabled || VideoPresentationModeAPIEnabled
 ]
 messages -> VideoPresentationManagerProxy {
